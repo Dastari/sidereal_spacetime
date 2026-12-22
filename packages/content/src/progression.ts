@@ -41,7 +41,12 @@ export const SKILLS: readonly SkillDefinition[] = Object.freeze([
     perRank: "Ship guns you fire make 1% less heat",
   },
   { id: "engineering", name: "Engineering" },
-  { id: "industry", name: "Industry" },
+  {
+    id: "industry",
+    name: "Industry",
+    trainedBy: "Repair bay batches made from parts you loaded",
+    perRank: "Batches you load the parts for finish 1% faster",
+  },
 ]);
 
 export const LEVELS = Object.freeze({
@@ -75,6 +80,9 @@ export const EXPERIENCE = Object.freeze({
   /** One owner's ships pay the same character once in this time, and the Sentinel likewise. */
   shipRepeatMs: 24 * 3_600_000,
   sentinelRepeatMs: 3_600_000,
+  /** A finished batch, paid to whoever loaded its parts: the first of each recipe, then the rest. */
+  firstBatch: 50,
+  batch: 5,
   /** Most people aboard the attacking ship who are paid for one kill. */
   crewLimit: 6,
 });

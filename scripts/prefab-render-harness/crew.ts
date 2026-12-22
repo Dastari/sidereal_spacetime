@@ -56,6 +56,11 @@ type RouteStep = {
   pitch?: number;
   /** Accepted reloads so far; the weapon is reloaded when it goes up. */
   reloads?: number;
+  /** Definition of the item in hand during this step only. */
+  hand?: string;
+  /** Clip that starts with this step and is broken off after it; `take` starts it again. */
+  play?: string;
+  take?: number;
 };
 declare global {
   interface Window {
@@ -409,6 +414,8 @@ async function main() {
   let accepted = 0;
   let follow: [number, number, number, number] | undefined;
   let stairs: ReturnType<typeof stage>;
+  let inHand = q.get("hand") ?? undefined;
+  let lastPlayed: string | undefined;
   // The game sets the height of the body on every frame; the stairs of the stage come on top.
   scene!.onBeforeAnimationsObservable.add(() => {
     const body = crew()?.root;
@@ -476,6 +483,19 @@ async function main() {
           : { active: true, drawn: true, angle: step.aim, range: 8 };
       const pitch = step.pitch,
         aim = step.aim ?? 0;
+      // Something else in the hand for this step, and a clip that ends with it at the latest.
+      const hand = step.hand ?? q.get("hand") ?? undefined;
+      if (hand !== inHand) {
+        inHand = hand;
+        Object.assign(state, appearanceFor(equip, hand));
+        world.update({ ...state });
+      }
+      const playing = step.play && `${step.play} ${step.take ?? 1}`;
+      if (playing !== lastPlayed) {
+        if (lastPlayed) crew()?.stop(lastPlayed.split(" ")[0] as never);
+        if (step.play) crew()?.play(step.play as never);
+        lastPlayed = playing;
+      }
       // The same finished result the game receives for an accepted reload.
       if (step.reloads !== undefined)
         Object.assign(state, {

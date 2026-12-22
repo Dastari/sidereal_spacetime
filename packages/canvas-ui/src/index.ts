@@ -59,6 +59,12 @@ import {
   hatchRevision,
   type HatchCue,
 } from "./hatch-guidance";
+import {
+  createDockingPanel,
+  dockingRevision,
+  type DockingPanelActions,
+  type DockingPanelState,
+} from "./docking-panel";
 import { drawNotice, drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
 import { logicalUiScale } from "@sidereal/ui/theme";
@@ -359,6 +365,10 @@ export type GameUIActions = FireActions &
     /** Project tracked contacts and points with the displayed camera. */
     targetFrames?: ReadTargetFrames;
     hatchGuidance?: () => readonly HatchCue[];
+    /** The station nearby and the own berth, read each frame. */
+    docking?: DockingPanelActions & {
+      read(): DockingPanelState | undefined;
+    };
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
@@ -947,6 +957,8 @@ export function createGameUI(
     if (tactical.open) return tactical.revision();
     const { framed, edge } = bearings();
     const cue =
+      dockingRevision(dockingState()) +
+      ";" +
       reticleRevision(framed, ui.width, ui.height) +
       ";" +
       edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|");
@@ -976,6 +988,16 @@ export function createGameUI(
       cue + (helmAim ?? "") + overlayRevision(overlay, ui.width, ui.height)
     );
   };
+  const docking = createDockingPanel();
+  const dockingState = () =>
+    state.hasActor &&
+    state.connected &&
+    state.status === "ready" &&
+    state.vitals?.state !== "dead" &&
+    !menu &&
+    !inventory?.isOpen()
+      ? actions.docking?.read()
+      : undefined;
   let breathTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
@@ -1672,6 +1694,20 @@ export function createGameUI(
         },
       );
     }
+    const berth = dockingState();
+    if (berth && actions.docking && topHud.bottom + 180 < status.y)
+      docking.draw(
+        ui,
+        {
+          x: 12,
+          y: topHud.bottom + 10,
+          w: w - 24,
+          h: status.y - topHud.bottom - 18,
+        },
+        berth,
+        actions.docking,
+        change,
+      );
     // Use the open space to the right of the instruments in landscape.
     // In portrait reserve the actual bounds of prompts and status below.
     const navX = w >= status.x + status.w + 292 ? w - 280 : 18;

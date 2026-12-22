@@ -21,6 +21,12 @@ export const characterProgress = table(
     gainMicros: t.u64(),
   },
 );
+/** Private (#471): what the last days already paid in each hour and day (sim `PastPay`), so work a
+ * machine finished in the past counts towards the limit of its own hour. */
+export const characterPastPay = table(
+  { name: "character_past_pay" },
+  { characterId: t.string().primaryKey(), pastJson: t.string() },
+);
 /** Private (#471): experience by use, one row for each skill a character has trained. */
 export const characterSkill = table(
   {

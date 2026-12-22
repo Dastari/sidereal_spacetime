@@ -69,6 +69,7 @@ import { clearAim } from "./combat";
 import { canConsumeConstructionPilot } from "./construction-pilot-authority";
 import { shipsActivelyDocked } from "./eva-docking";
 import { shipPrefabBinding } from "./ship-logic";
+import { isShipClamped } from "./station-berths";
 import { recordLifecycleEvent } from "./lifecycle";
 import type {
   transitGateState,
@@ -310,11 +311,12 @@ export function isShipLockedInTransit(
   return false;
 }
 
-/** True when `shipId` currently has any active `"docked"` collar link. */
+/** True when `shipId` has an active `"docked"` collar link or is held at a station berth. */
 function isShipActivelyDocked(
-  db: Pick<Context["db"], "shipDockingLink">,
+  db: Pick<Context["db"], "shipDockingLink" | "stationBerthClaim">,
   shipId: string,
 ): boolean {
+  if (isShipClamped(db, shipId)) return true;
   if (!db.shipDockingLink) return false;
   for (const link of db.shipDockingLink.by_ship_a.filter(shipId)) {
     if (

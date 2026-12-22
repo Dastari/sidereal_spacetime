@@ -24,7 +24,8 @@ import {
   type StationRoomStyle,
   type StationSide,
 } from "./layout";
-import { stationPaletteRow, type StationMaterials } from "./materials";
+import { stationCargoBay } from "./cargo-bay-place";
+import { stationRoomRow, type StationMaterials } from "./materials";
 import {
   STATION_CUT_M,
   STATION_OPENING_HEIGHT_M,
@@ -156,11 +157,12 @@ export function createStationRoom(
   const { room } = layout,
     { plan } = station,
     deck = station.decks.get(room.deck)!,
-    row = stationPaletteRow(plan, room.district),
+    row = stationRoomRow(plan, room),
     height = plan.clearHeightM,
     look = (at: StationPoint) => ({
       seed: stationSeed(roomId, Math.round(at[0]), Math.round(at[1])),
       style: stationRoomStyle(room),
+      factionId: room.factionId,
     });
   const node = new TransformNode(`station-room:${roomId}`, scene);
   node.parent = parent;
@@ -251,7 +253,10 @@ export function createStationRoom(
         pieces.railing(sink, { length });
         pieces.voidEdge(sink, { length });
       }
-      if (wall.kind === "curtain") {
+      const cargo =
+        wall.kind === "curtain" && stationCargoBay(station, roomId, side, from);
+      if (cargo) pieces.cargoBay(sink, { ...cargo, length, part: "floor" });
+      else if (wall.kind === "curtain") {
         pieces.bayMouth(sink, { length });
         pieces.curtain(curtains.at(from[0], from[1], 0, side.turn), {
           length,
@@ -315,6 +320,19 @@ export function createStationRoom(
           outer: wall.kind === "hull",
           ...look(from),
         });
+    for (const { from, length, wall } of side.walls) {
+      const cargo =
+        !low &&
+        wall.kind === "curtain" &&
+        stationCargoBay(station, roomId, side, from);
+      if (!cargo) continue;
+      const spec = { ...cargo, length, part: "frame" } as const;
+      pieces.cargoBay(solid.at(from[0], from[1], 0, side.turn), spec);
+      pieces.cargoBay(clear.at(from[0], from[1], 0, side.turn), {
+        ...spec,
+        clear: true,
+      });
+    }
     for (const { at, width, opening } of side.openings) {
       const sink = solid.at(at[0], at[1], 0, side.turn),
         top = STATION_OPENING_HEIGHT_M[opening.kind];
@@ -364,7 +382,11 @@ export function createStationRoom(
       (side) =>
         side.openings.length ||
         side.walls.some(
-          ({ wall }) => wall.kind === "wall" || wall.kind === "hull",
+          ({ wall, from }) =>
+            wall.kind === "wall" ||
+            wall.kind === "hull" ||
+            (wall.kind === "curtain" &&
+              stationCargoBay(station, roomId, side, from)),
         ),
     )
     .map((side) => ({
