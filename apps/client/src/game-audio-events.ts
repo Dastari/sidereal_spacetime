@@ -24,7 +24,7 @@ function sendsEvents(a: CombatActionState) {
   return !!item && !!weaponFeelId(item, a.definitionId);
 }
 const quick = new Set(["pistol", "heavy-pistol", "smg"]);
-/** Reload steps at the times the reload clips move the magazine, cell or pump. */
+/** Reload steps at the times the hand moves the magazine, cell or shell (crew-reload-hand.ts). */
 export function playReload(
   audio: Pick<Audio, "weapon">,
   profile: string,
@@ -33,18 +33,12 @@ export function playReload(
 ) {
   const { family } = splitProfile(profile);
   if (family === "melee") return;
-  const steps =
-    family === "shotgun"
-      ? ([
-          ["out", 0.12],
-          ["in", 0.34],
-          ["ready", 0.46],
-        ] as const)
-      : ([
-          ["out", 0.05],
-          ["in", 0.72],
-          ["ready", quick.has(family) ? 1 : 1.3],
-        ] as const);
+  const shell = family === "shotgun";
+  const steps = [
+    ["out", shell ? 0.12 : 0.3],
+    ["in", 1.04],
+    ["ready", shell || quick.has(family) ? 1.2 : 1.3],
+  ] as const;
   for (const [part, delay] of steps)
     audio.weapon({ kind: "part", part, profile, characterId, delay }, place);
 }
