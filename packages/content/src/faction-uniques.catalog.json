@@ -1,7 +1,7 @@
 {
   "revision": "faction-uniques-r001",
   "status": "look approved by the owner 2026-12-23",
-  "sourceCommit": "ab961d51ef9f092ff0df1eefe6c502e3c245fcce",
+  "sourceCommit": "c0b65bd1671022ffd34a406df778a646e4d6f242",
   "families": {
     "suit_primary": "plastic",
     "suit_secondary": "plastic_dark",
@@ -2109,9 +2109,9 @@
         },
         "lod1": {
           "file": "items/unique_aegis_bulkhead.lod1.glb",
-          "sha256": "b2efe6c990aa6bc46ba4cceda79c643f8a02c02b45533bab0bd02a6d71fc3064",
-          "bytes": 62452,
-          "tris": 1094
+          "sha256": "8ef1a33a3f724fd0651a5382f5036dfea65061941a7b889963c603d4f5f46618",
+          "bytes": 65800,
+          "tris": 1156
         }
       },
       "palette": "aegis.ballistic",
@@ -2131,9 +2131,9 @@
         },
         "lod1": {
           "file": "items/unique_aegis_casemate.lod1.glb",
-          "sha256": "b0ae45a0210a16ca83a3f8ad663b2e8e326e3f76ef25d2c7b11f45a167031b20",
-          "bytes": 62296,
-          "tris": 1086
+          "sha256": "bd632a8d4afce3e04d48d41c1c0494056e8a740e09d8720b38697d3bff026366",
+          "bytes": 65536,
+          "tris": 1146
         }
       },
       "palette": "aegis.plasma",
@@ -2153,9 +2153,9 @@
         },
         "lod1": {
           "file": "items/unique_aegis_drover.lod1.glb",
-          "sha256": "835bdacf276cd9a041492847d5c327933f4bbde74c3745847e8de3b7e5310163",
-          "bytes": 42984,
-          "tris": 716
+          "sha256": "a7d2e02921a694c962da932ea93eaf229c0488d31e6c4a6d4ebeff2223354c29",
+          "bytes": 45360,
+          "tris": 760
         }
       },
       "palette": "aegis.ballistic",
@@ -2178,9 +2178,9 @@
         },
         "lod1": {
           "file": "items/unique_aegis_outrider.lod1.glb",
-          "sha256": "cbe3e28c1da208f526350d962f46207d9ef52101e10e86df4ca71393d8726117",
-          "bytes": 59648,
-          "tris": 1056
+          "sha256": "e9fdebc73d2ae92c0359f2ffa61335813b12bbb78ecef6bea2312dc2a0cb63cd",
+          "bytes": 64292,
+          "tris": 1142
         }
       },
       "palette": "aegis.ballistic",
@@ -2200,9 +2200,9 @@
         },
         "lod1": {
           "file": "items/unique_aegis_palisade.lod1.glb",
-          "sha256": "5b18d7a63860e420ceffd9fd048067e5c70ae495f30be99f806c02e34ec53288",
-          "bytes": 73292,
-          "tris": 1310
+          "sha256": "04994009c09733c4bd8eac587a89d924f5596c2e59c8c51c183afd7f549bff9d",
+          "bytes": 80308,
+          "tris": 1440
         }
       },
       "palette": "aegis.ballistic",
@@ -2222,9 +2222,9 @@
         },
         "lod1": {
           "file": "items/unique_aegis_stockade.lod1.glb",
-          "sha256": "f376b4e7681a401fb21496531a0dd89f6d5d93c1ef725c8233440033d04a0898",
-          "bytes": 73944,
-          "tris": 1314
+          "sha256": "2d977efebde32fb80061ad328e5614471c7cc789afb8814f08ff32f6c525dae4",
+          "bytes": 76648,
+          "tris": 1364
         }
       },
       "palette": "aegis.laser",
@@ -2244,9 +2244,9 @@
         },
         "lod1": {
           "file": "items/unique_aegis_tenon.lod1.glb",
-          "sha256": "0948b4ed153da968bc9944084b6699166eaaea6496cc1040a88615b03de8705e",
-          "bytes": 42192,
-          "tris": 716
+          "sha256": "361b10a4056762cbae45622d511a3c9acd232234f14707fc4414f65318400bcd",
+          "bytes": 42960,
+          "tris": 732
         }
       },
       "palette": "aegis.ballistic",
@@ -2269,9 +2269,9 @@
         },
         "lod1": {
           "file": "items/unique_aegis_wicket.lod1.glb",
-          "sha256": "3697af8ef3558512c967544237a455b18d2cc0a08a85f6a1ffbe3138e36e9172",
-          "bytes": 39332,
-          "tris": 652
+          "sha256": "ca089c84a8d01422a39e447042fae283350f46079376cd8c7b61f1a19716d169",
+          "bytes": 43656,
+          "tris": 734
         }
       },
       "palette": "aegis.laser",
@@ -2294,9 +2294,9 @@
         },
         "lod1": {
           "file": "items/unique_aurelian_escarp.lod1.glb",
-          "sha256": "d9e49a3f093f9952fd7996f904ac686a2711ef8136f3110f6aa63fb3794b8d78",
-          "bytes": 46128,
-          "tris": 770
+          "sha256": "27f0a402275a953289c15b3cf3af4a7e17ff34b14306992d21c2cfddc8e28ebb",
+          "bytes": 55428,
+          "tris": 946
         }
       },
       "palette": "aurelian.laser",
@@ -2316,9 +2316,9 @@
         },
         "lod1": {
           "file": "items/unique_aurelian_gantry.lod1.glb",
-          "sha256": "47aa549dc86da3eda1fcc0431bc9e2ad08d13ab9e457049fbafbc56ff701a40b",
-          "bytes": 42112,
-          "tris": 706
+          "sha256": "41fe24ca8ec5094f18c763858b3a1eb93d087affd4e7a2a534b5db7f7ac3ead0",
+          "bytes": 51424,
+          "tris": 882
         }
       },
       "palette": "aurelian.laser",
@@ -2341,9 +2341,9 @@
         },
         "lod1": {
           "file": "items/unique_aurelian_glacis.lod1.glb",
-          "sha256": "534236f0f881fa7ce087b44d3fbe05f5a78e032ea4fe2d6790d22a131c6a2d09",
-          "bytes": 56352,
-          "tris": 966
+          "sha256": "d9f514caffa48128012b7ebe895a2d71fe15973b2a84f465e531732a8869fc87",
+          "bytes": 64368,
+          "tris": 1118
         }
       },
       "palette": "aurelian.plasma",
@@ -2363,9 +2363,9 @@
         },
         "lod1": {
           "file": "items/unique_aurelian_parapet.lod1.glb",
-          "sha256": "bca448342c5f6652be11e58cd2b0f36aa6f9ae50ad1c750fdd92cfd568ac68c6",
-          "bytes": 53948,
-          "tris": 958
+          "sha256": "e896db3b9b97353ecc9f1a1af83788278f91103b87f411fa273d4e5bee3eb730",
+          "bytes": 63256,
+          "tris": 1134
         }
       },
       "palette": "aurelian.ballistic",
@@ -2385,9 +2385,9 @@
         },
         "lod1": {
           "file": "items/unique_aurelian_sally.lod1.glb",
-          "sha256": "640fb92a98a9277c047dff8d46144f1a14fb353b2246e189590257bf6c88f364",
-          "bytes": 53072,
-          "tris": 908
+          "sha256": "32053a455e1d8df29ea19d6ea7add4220cd439ff02fd50bef2633f9532b10dfa",
+          "bytes": 59992,
+          "tris": 1040
         }
       },
       "palette": "aurelian.plasma",
@@ -2407,9 +2407,9 @@
         },
         "lod1": {
           "file": "items/unique_aurelian_sluice.lod1.glb",
-          "sha256": "30240cda7fd7234db403b619094ddc320a1a6f855ce0a425df966335ccf9f276",
-          "bytes": 60384,
-          "tris": 1040
+          "sha256": "00b07396df73c8c305e06864e91f7141cbc2e375d3e165a982b281b173c3e072",
+          "bytes": 74784,
+          "tris": 1312
         }
       },
       "palette": "aurelian.ballistic",
@@ -2429,9 +2429,9 @@
         },
         "lod1": {
           "file": "items/unique_aurelian_tenon.lod1.glb",
-          "sha256": "1ca47c1dbc1da402aebbc36bff1edff5e7c6dcda50cb267e921302fb200b0b90",
-          "bytes": 38728,
-          "tris": 644
+          "sha256": "44fef79a30f0f63fda77edfb57ce9f004a082bc7476cacb53ae23405e16881dd",
+          "bytes": 42632,
+          "tris": 720
         }
       },
       "palette": "aurelian.laser",
@@ -2454,9 +2454,9 @@
         },
         "lod1": {
           "file": "items/unique_aurelian_wicket.lod1.glb",
-          "sha256": "a4f6378f0f13e4f1fe263558f5252796e748e99ab1c2392af1073fc3b90f4b41",
-          "bytes": 35360,
-          "tris": 570
+          "sha256": "74f699709e229daf3e6a13e4d8a767fe325628b1764aa0e5280c0615e4e1ce81",
+          "bytes": 39692,
+          "tris": 654
         }
       },
       "palette": "aurelian.laser",
@@ -2479,9 +2479,9 @@
         },
         "lod1": {
           "file": "items/unique_corsair_abutment.lod1.glb",
-          "sha256": "44d2245c0acc674dfb0035c5c4895c2f714dd12384d7086667c938a9c438c55f",
-          "bytes": 64520,
-          "tris": 1168
+          "sha256": "3ea38baa6614c123e69e29ae6d6e6b164cceb790a0ab8a1df1d5904a52b89a7e",
+          "bytes": 67112,
+          "tris": 1216
         }
       },
       "palette": "corsair.plasma",
@@ -2501,9 +2501,9 @@
         },
         "lod1": {
           "file": "items/unique_corsair_barbican.lod1.glb",
-          "sha256": "19e5ef8779d5b47e75f220cb1795d25dfe0227ced8d53744690a71aa2ed417d4",
-          "bytes": 52460,
-          "tris": 976
+          "sha256": "cd54bb7392cdc8223dda0a510b4e9e83e80bec605b96d6b9057b06163c715155",
+          "bytes": 55916,
+          "tris": 1040
         }
       },
       "palette": "corsair.ballistic",
@@ -2523,9 +2523,9 @@
         },
         "lod1": {
           "file": "items/unique_corsair_casemate.lod1.glb",
-          "sha256": "e8b9dac00b8f25a7e4430e6146a90b5a68523d84f3f56742b83502a2b6c89e93",
-          "bytes": 59820,
-          "tris": 1106
+          "sha256": "d98ee5f98ee30dec0424bbb846decba46b00da1118fd33640c4bb19afb276453",
+          "bytes": 61116,
+          "tris": 1130
         }
       },
       "palette": "corsair.ballistic",
@@ -2545,9 +2545,9 @@
         },
         "lod1": {
           "file": "items/unique_corsair_culvert.lod1.glb",
-          "sha256": "db20d259ec5df60051ab80ab8990749b4d1554307c8b3da2d6db3aca6fcc9028",
-          "bytes": 53968,
-          "tris": 1010
+          "sha256": "f371bc49185a2800e898f7ce6e417663ec19696cffcfd812a66b9cc5c6cc2fe0",
+          "bytes": 56776,
+          "tris": 1062
         }
       },
       "palette": "corsair.ballistic",
@@ -2567,9 +2567,9 @@
         },
         "lod1": {
           "file": "items/unique_corsair_embrasure.lod1.glb",
-          "sha256": "542343e5f9d35808a9b69f7e082f5914594a48bb81e57bd3683614ee9674c167",
-          "bytes": 62632,
-          "tris": 1162
+          "sha256": "cff22ee72b391c9006e8809ab1eed8864c7981c19a4f19321508101b0b07536f",
+          "bytes": 67840,
+          "tris": 1262
         }
       },
       "palette": "corsair.ballistic",
@@ -2589,8 +2589,8 @@
         },
         "lod1": {
           "file": "items/unique_corsair_hasp.lod1.glb",
-          "sha256": "82e8ca947c2c89474cc706ed98e3ae67d9d29e9f055644220ab72529f4cffddd",
-          "bytes": 45072,
+          "sha256": "7da73b369acb20c1b5ebbb8563835d1e8e2c1a3874396e59e9d8da1cb476b3c7",
+          "bytes": 45076,
           "tris": 808
         }
       },
@@ -2614,9 +2614,9 @@
         },
         "lod1": {
           "file": "items/unique_corsair_mandrel.lod1.glb",
-          "sha256": "a37360a8fe527cdbeb6b1961bb55731d43d7e4b6d3cc01db421379eb56be13c1",
-          "bytes": 45880,
-          "tris": 830
+          "sha256": "efe2fd6166349dc208fee0e77e052eae73c132f8a3634966b4fb76d4721a1702",
+          "bytes": 46960,
+          "tris": 850
         }
       },
       "palette": "corsair.ballistic",
@@ -2639,9 +2639,9 @@
         },
         "lod1": {
           "file": "items/unique_corsair_turnstile.lod1.glb",
-          "sha256": "0a7770f8a9233d52b4c4c0f5e8f5569c666ce0ca304e65aba534cc530014cc8e",
-          "bytes": 50992,
-          "tris": 942
+          "sha256": "1de3a546e9113fbc847dfd8efa27fb6f19c821e84dce3e27697a1445eed9fb6e",
+          "bytes": 55000,
+          "tris": 1018
         }
       },
       "palette": "corsair.ballistic",
@@ -2664,9 +2664,9 @@
         },
         "lod1": {
           "file": "items/unique_covert_bastion.lod1.glb",
-          "sha256": "453965ef64bb7a360efdaae0aecbc9c17dfddbf554c67989cf5f706a0a60b32a",
-          "bytes": 52984,
-          "tris": 946
+          "sha256": "c8ac46508758cf0812a1adc8348cb231500ac9db61dc0a3b7879450bcea18d86",
+          "bytes": 61480,
+          "tris": 1106
         }
       },
       "palette": "covert.ballistic",
@@ -2686,9 +2686,9 @@
         },
         "lod1": {
           "file": "items/unique_covert_culvert.lod1.glb",
-          "sha256": "9a7ca13eaeec060c2b14a861097da436cb785e9babeef2e0da6fec3867cd3823",
-          "bytes": 42872,
-          "tris": 758
+          "sha256": "31dca89c76a31a4aeaa13a22d2e8a4afc164c87e6beea342c5dedeb4f57b18f7",
+          "bytes": 50288,
+          "tris": 898
         }
       },
       "palette": "covert.ballistic",
@@ -2708,9 +2708,9 @@
         },
         "lod1": {
           "file": "items/unique_covert_mandrel.lod1.glb",
-          "sha256": "0e9894987eef54bf0c4c7784b6d98995e09a322a3bdce173fdde8567b45793d8",
-          "bytes": 30896,
-          "tris": 506
+          "sha256": "83a36d12402b7139c9e2ef8e5d5b3fc6a800204457ad9bbb0604f8a5d57357b8",
+          "bytes": 32036,
+          "tris": 528
         }
       },
       "palette": "covert.ballistic",
@@ -2733,9 +2733,9 @@
         },
         "lod1": {
           "file": "items/unique_covert_palisade.lod1.glb",
-          "sha256": "24385d32e851ea9289da8bfe500474e025c9e958c5d56782c5d2ed9016e85c4d",
-          "bytes": 55728,
-          "tris": 1004
+          "sha256": "53b06146547b2db8cb94575d7019ab662e799a4013e1bb315c6db90c444ecb50",
+          "bytes": 65736,
+          "tris": 1192
         }
       },
       "palette": "covert.ballistic",
@@ -2755,9 +2755,9 @@
         },
         "lod1": {
           "file": "items/unique_covert_portcullis.lod1.glb",
-          "sha256": "aeb3cd9a53bfbeda9a796825fd76f1dbaa0c0843a9314fcd9a8b673f41d6a924",
-          "bytes": 41272,
-          "tris": 712
+          "sha256": "71e6584db9b2d340db6452c0761f78f29efa9c284d34f5cfbf0de5bdbbc6353b",
+          "bytes": 52144,
+          "tris": 916
         }
       },
       "palette": "covert.ballistic",
@@ -2777,9 +2777,9 @@
         },
         "lod1": {
           "file": "items/unique_covert_postern.lod1.glb",
-          "sha256": "8f43708e7457c429332f2fd62b9c2da8ef776e8622c2af89ad623c02b65fff0f",
-          "bytes": 31184,
-          "tris": 508
+          "sha256": "21a5be408149ef37cf8665764656836de3862a01c9d37c18f9cba3037b15833b",
+          "bytes": 37212,
+          "tris": 624
         }
       },
       "palette": "covert.ballistic",
@@ -2802,9 +2802,9 @@
         },
         "lod1": {
           "file": "items/unique_covert_traverse.lod1.glb",
-          "sha256": "fa3d30c98e1f867a3d9c97b8bd41ede80e1592c8951380d3a33fad8eb6169476",
-          "bytes": 46772,
-          "tris": 828
+          "sha256": "ae49108830ec0d372f1cdb39714fdcbcf958da6874e4b4958ce0e6d6355afd46",
+          "bytes": 55388,
+          "tris": 992
         }
       },
       "palette": "covert.ballistic",
@@ -2824,9 +2824,9 @@
         },
         "lod1": {
           "file": "items/unique_covert_turnstile.lod1.glb",
-          "sha256": "54834ef219e91c18de279df8d4b55b6a70c13b18a756c0a1a93808fbc6ee2eab",
-          "bytes": 37484,
-          "tris": 646
+          "sha256": "ed3da5e8566a514f981a077ef827b901836777687fc48d56e2f639d37a5e41c2",
+          "bytes": 49988,
+          "tris": 882
         }
       },
       "palette": "covert.ballistic",
@@ -2849,9 +2849,9 @@
         },
         "lod1": {
           "file": "items/unique_crystalline_barbican.lod1.glb",
-          "sha256": "d99e51b2707bf7b7f95fd11157e505e3947a8ad247a6586cab77a6b92b71ed3d",
-          "bytes": 70512,
-          "tris": 1218
+          "sha256": "61e46ca2cb9c623c13cd93e61b203333d5ab9a49037e1e7b430cce8e629dcfc6",
+          "bytes": 77976,
+          "tris": 1358
         }
       },
       "palette": "crystalline.plasma",
@@ -2871,9 +2871,9 @@
         },
         "lod1": {
           "file": "items/unique_crystalline_cairn.lod1.glb",
-          "sha256": "6b7e985e67c5664bd479f7106047acf7da1c4957c52bcd94a0971ee6b3105c7b",
-          "bytes": 60884,
-          "tris": 1030
+          "sha256": "a32a7705bb94b60c79b17adf9f301a6215fceb75f43a08ab26474ffd1046e8a5",
+          "bytes": 82196,
+          "tris": 1438
         }
       },
       "palette": "crystalline.laser",
@@ -2893,9 +2893,9 @@
         },
         "lod1": {
           "file": "items/unique_crystalline_casemate.lod1.glb",
-          "sha256": "3a3dd215646d6c37f050be1adf6f139a41d5a35286c189f23975dff382e5005b",
-          "bytes": 67688,
-          "tris": 1166
+          "sha256": "1afab22b579c97145ab263af75008336fcd5da39cdc7f0e529ce14cfc0ef1a24",
+          "bytes": 82164,
+          "tris": 1434
         }
       },
       "palette": "crystalline.laser",
@@ -2915,9 +2915,9 @@
         },
         "lod1": {
           "file": "items/unique_crystalline_drover.lod1.glb",
-          "sha256": "7cfa8abd253bbc3ab4ab0100370225192cd1178716d45ce2e875857523d06d35",
-          "bytes": 50196,
-          "tris": 824
+          "sha256": "5d87fccba8c149d44e0ca856833d8c375c04e66e1be043ca1e2c4c5ab644ece8",
+          "bytes": 64864,
+          "tris": 1108
         }
       },
       "palette": "crystalline.laser",
@@ -2940,9 +2940,9 @@
         },
         "lod1": {
           "file": "items/unique_crystalline_mandrel.lod1.glb",
-          "sha256": "7d19cefde5de6b7dcfda58d73e4720185b166baf753247c7498e3f1bce992792",
-          "bytes": 42836,
-          "tris": 694
+          "sha256": "b88c828770cbc7b992774f1e0eb029e89f5790130d37c2f4005e755078493aac",
+          "bytes": 57096,
+          "tris": 974
         }
       },
       "palette": "crystalline.plasma",
@@ -2965,9 +2965,9 @@
         },
         "lod1": {
           "file": "items/unique_crystalline_revet.lod1.glb",
-          "sha256": "a51356d5ce70cf38744081f336387ab847c01641075b5d608f41f33d3e73054c",
-          "bytes": 66444,
-          "tris": 1128
+          "sha256": "916889a99bfb18cead9ca3dc244595926f58652d7092e06f6eb9fed8d01a76d2",
+          "bytes": 86460,
+          "tris": 1512
         }
       },
       "palette": "crystalline.plasma",
@@ -2987,9 +2987,9 @@
         },
         "lod1": {
           "file": "items/unique_crystalline_sally.lod1.glb",
-          "sha256": "49ca2d0b86cbca05c56844ebe053cac0d75d81e3bb5ead404875ada793cc7519",
-          "bytes": 62904,
-          "tris": 1076
+          "sha256": "e1fa70b78ac540d578d502546e6a15c082058280f085742a4d6f268ec3eaa1dc",
+          "bytes": 72344,
+          "tris": 1260
         }
       },
       "palette": "crystalline.laser",
@@ -3009,9 +3009,9 @@
         },
         "lod1": {
           "file": "items/unique_crystalline_wicket.lod1.glb",
-          "sha256": "a7f189ba1257d6c1423f50aef993f18a9f15430dbcf89212ee99dcbb26d41820",
-          "bytes": 36452,
-          "tris": 572
+          "sha256": "fe35718298ad6d7b1493ab671aab3ccb060c237de98b7999b88554ce6487e731",
+          "bytes": 42200,
+          "tris": 684
         }
       },
       "palette": "crystalline.laser",
@@ -3034,9 +3034,9 @@
         },
         "lod1": {
           "file": "items/unique_federation_drover.lod1.glb",
-          "sha256": "17fea6bbcd236829706035b7aa648a87d3b30ef1b4a42bf16ff60781f388dbd4",
-          "bytes": 44712,
-          "tris": 746
+          "sha256": "24d0ed1331e54767f7377c6d1be2c9ad50715b4475237fce0b1522770f79db2d",
+          "bytes": 54216,
+          "tris": 922
         }
       },
       "palette": "federation.laser",
@@ -3059,9 +3059,9 @@
         },
         "lod1": {
           "file": "items/unique_federation_escarp.lod1.glb",
-          "sha256": "00cd8a89810761aba31142ff326ba72685497f557db3da8d97f814ec8441ad0d",
-          "bytes": 55312,
-          "tris": 946
+          "sha256": "8275eb64d5764712f31c63372bd22c1deed5df21763e07d503a8e37a14ff01b4",
+          "bytes": 65568,
+          "tris": 1136
         }
       },
       "palette": "federation.laser",
@@ -3081,9 +3081,9 @@
         },
         "lod1": {
           "file": "items/unique_federation_portcullis.lod1.glb",
-          "sha256": "fbe6125fc5b170c7fcf32b02cb4f498ae3c85481a16c72d17e313ba3a32fa8b2",
-          "bytes": 48764,
-          "tris": 844
+          "sha256": "2d735c49ada9c4e5da1cd6a81ab2d8a1abbc7c2af96d24773c55919b02ed3535",
+          "bytes": 59776,
+          "tris": 1048
         }
       },
       "palette": "federation.ballistic",
@@ -3103,9 +3103,9 @@
         },
         "lod1": {
           "file": "items/unique_federation_postern.lod1.glb",
-          "sha256": "4c25fd58b60d5fc2efb9b32ddc06521fca7af644145a6618f21dbdb613334613",
-          "bytes": 36024,
-          "tris": 594
+          "sha256": "1ab2bc8296ea8435dbff4500f3aa5c443f36de49a948b26a44ad32ba6ab99835",
+          "bytes": 40032,
+          "tris": 670
         }
       },
       "palette": "federation.laser",
@@ -3128,9 +3128,9 @@
         },
         "lod1": {
           "file": "items/unique_federation_redoubt.lod1.glb",
-          "sha256": "e3318954cf99ba0b38df26f7a9be76d2a735252c969486b4914ee7b1ddf7f741",
-          "bytes": 62396,
-          "tris": 1130
+          "sha256": "7679446d2a04da7f02d132517b491bb1ab60f74506d0a02576fec4a0c49fa77f",
+          "bytes": 72552,
+          "tris": 1318
         }
       },
       "palette": "federation.ballistic",
@@ -3150,9 +3150,9 @@
         },
         "lod1": {
           "file": "items/unique_federation_sally.lod1.glb",
-          "sha256": "681c76445287ac02908885e22d6e7fe3ad19d23ed0107a0a90462f4835f8604d",
-          "bytes": 57932,
-          "tris": 1006
+          "sha256": "8235c6748d8de76e0c8c03d355215ced6c753024dc0eaf1ff3d4bbec04804d83",
+          "bytes": 64408,
+          "tris": 1126
         }
       },
       "palette": "federation.plasma",
@@ -3172,9 +3172,9 @@
         },
         "lod1": {
           "file": "items/unique_federation_tenon.lod1.glb",
-          "sha256": "3095e9c561d6e2127f9bd1d64f0a6aa3181e363fb26de3b265b9c5d0c8d8b465",
-          "bytes": 38100,
-          "tris": 662
+          "sha256": "a6fcd64e054ffa2585fd0c8998d148ed98df181e5350167a7719ea0b174539cd",
+          "bytes": 47928,
+          "tris": 844
         }
       },
       "palette": "federation.ballistic",
@@ -3197,9 +3197,9 @@
         },
         "lod1": {
           "file": "items/unique_federation_vantage.lod1.glb",
-          "sha256": "6038c9215fc0f9c9263e6595643aa2cc78fa22985afb0d15a0e3199e5675ce49",
-          "bytes": 66576,
-          "tris": 1174
+          "sha256": "51ec9977260f39348898d2fccbd26e0d544a9774661276c1f95bedda5bc891d8",
+          "bytes": 80704,
+          "tris": 1436
         }
       },
       "palette": "federation.laser",
@@ -3219,9 +3219,9 @@
         },
         "lod1": {
           "file": "items/unique_helix_bastion.lod1.glb",
-          "sha256": "7297936dc2e0d28efe0f1b083083a9e62788355d7f2c2ecf0137a7d43e56f505",
-          "bytes": 81332,
-          "tris": 1452
+          "sha256": "138b0610b4c35f8c6af825a48ca3f8e2c0e50755d4cf3d84d92133bb953f5b81",
+          "bytes": 85224,
+          "tris": 1524
         }
       },
       "palette": "helix.laser",
@@ -3241,9 +3241,9 @@
         },
         "lod1": {
           "file": "items/unique_helix_bulkhead.lod1.glb",
-          "sha256": "91a85d8ee40cfd4f62119e032be3f09c34aa939cf3d50f24f3128b85c9c7af6c",
-          "bytes": 47004,
-          "tris": 806
+          "sha256": "905f5316a8aea5048df6b2509ebee0bbd3be967395c3e201c9111403107837b9",
+          "bytes": 48084,
+          "tris": 826
         }
       },
       "palette": "helix.laser",
@@ -3263,9 +3263,9 @@
         },
         "lod1": {
           "file": "items/unique_helix_gantry.lod1.glb",
-          "sha256": "e48ba68ceeeed5993b84d1d39b163ef7a844b6e131338cc816afdaf5df0a190b",
-          "bytes": 53816,
-          "tris": 930
+          "sha256": "a444aa08a936babc382770c95bede477e718df15a887fcbd79ee3127850dee3e",
+          "bytes": 56196,
+          "tris": 974
         }
       },
       "palette": "helix.laser",
@@ -3288,8 +3288,8 @@
         },
         "lod1": {
           "file": "items/unique_helix_sally.lod1.glb",
-          "sha256": "8ab418f1eea1bc3458aa8dabe0718954e1910b21dc44b383d7e1dc9bb921f6fc",
-          "bytes": 64696,
+          "sha256": "fc51206129739a66975ba7c60d9cb142d7a0e33416111ed5fca97616cb919545",
+          "bytes": 64700,
           "tris": 1132
         }
       },
@@ -3310,9 +3310,9 @@
         },
         "lod1": {
           "file": "items/unique_helix_tenon.lod1.glb",
-          "sha256": "afdb0327dd457effb0a885b16337a81ad8aa01db483a53b59d6ef31fa45e356e",
-          "bytes": 38996,
-          "tris": 658
+          "sha256": "d2b2df88fd31796755945cea8e70312feaa5e55477bee715fbb5fb86d8505cb7",
+          "bytes": 40076,
+          "tris": 678
         }
       },
       "palette": "helix.laser",
@@ -3335,9 +3335,9 @@
         },
         "lod1": {
           "file": "items/unique_helix_traverse.lod1.glb",
-          "sha256": "a16e466308117cc663c6191afcc2eed573b0247d35069fd9d56ec6ad736d94c2",
-          "bytes": 71608,
-          "tris": 1268
+          "sha256": "a35ef0359763073d896d8d8b673575e98d1f6cd4df88dc159744bf8057f666ec",
+          "bytes": 74320,
+          "tris": 1320
         }
       },
       "palette": "helix.laser",
@@ -3357,9 +3357,9 @@
         },
         "lod1": {
           "file": "items/unique_helix_vantage.lod1.glb",
-          "sha256": "0ecad1e5dbe81f51d55462542c6ae013de558197c544921f5c8f4e8e0921215c",
-          "bytes": 79812,
-          "tris": 1420
+          "sha256": "886ab9a506af66e5609c0f365d1bf63596c7fdd1d4394336ac348a7e02db2ccf",
+          "bytes": 83272,
+          "tris": 1484
         }
       },
       "palette": "helix.plasma",
@@ -3379,9 +3379,9 @@
         },
         "lod1": {
           "file": "items/unique_helix_wicket.lod1.glb",
-          "sha256": "c5fddfa949c8fb1d20094d70730c59b32a7b634d8e49031f14b689ab5fc34961",
-          "bytes": 36068,
-          "tris": 590
+          "sha256": "9a92fa6ce67001467f31990489dd9ce7a978272aadbd51a4d8082450aec85d22",
+          "bytes": 34988,
+          "tris": 570
         }
       },
       "palette": "helix.plasma",
@@ -3404,9 +3404,9 @@
         },
         "lod1": {
           "file": "items/unique_industrial_buttress.lod1.glb",
-          "sha256": "6d7442a505f85c319c897b4cce7db2ff62d3d67d77d22f9c7050e08d167203f5",
-          "bytes": 53952,
-          "tris": 928
+          "sha256": "cb8baab239c1145f466f9daea11dcc28b549ebea98ddf5ece0363f22ba35ed2b",
+          "bytes": 60648,
+          "tris": 1052
         }
       },
       "palette": "industrial.ballistic",
@@ -3426,9 +3426,9 @@
         },
         "lod1": {
           "file": "items/unique_industrial_cairn.lod1.glb",
-          "sha256": "1f9e288edeb3d761d4c628e7c269ba98047f1888b2ce9a3040bbda6978503a6e",
-          "bytes": 51112,
-          "tris": 874
+          "sha256": "41c70c4615b8681f113d88b249fa45a1735c934e6c371b5b60f2b9846eaa69c8",
+          "bytes": 58024,
+          "tris": 1002
         }
       },
       "palette": "industrial.ballistic",
@@ -3448,9 +3448,9 @@
         },
         "lod1": {
           "file": "items/unique_industrial_culvert.lod1.glb",
-          "sha256": "a17159cc88688c7e6bfe4fe790680bb919316660a75fa8afbb9f102064058578",
-          "bytes": 53036,
-          "tris": 914
+          "sha256": "e2e72b293163e158473b5e17c9aea197baf1c04d6eb98ac0181ea450be33d5b8",
+          "bytes": 59536,
+          "tris": 1034
         }
       },
       "palette": "industrial.plasma",
@@ -3470,9 +3470,9 @@
         },
         "lod1": {
           "file": "items/unique_industrial_gantry.lod1.glb",
-          "sha256": "8e78682e4b7f550a80b12729e578661a80a3059a48f0a8e1d2da7fab4414fcd4",
-          "bytes": 44996,
-          "tris": 766
+          "sha256": "bed7e383ea86f596c2aded991aa1477bb1d590eb0310a78d60058412e58fccbc",
+          "bytes": 52144,
+          "tris": 898
         }
       },
       "palette": "industrial.laser",
@@ -3495,9 +3495,9 @@
         },
         "lod1": {
           "file": "items/unique_industrial_glacis.lod1.glb",
-          "sha256": "9ef06a695c04d3ff7afd3c1c0e65d629022e0df39b06795aaac2d9eef2b80528",
-          "bytes": 53516,
-          "tris": 916
+          "sha256": "f4483577c5621e24594ee48f91d622873a5d7f6e477fb5316fa1351e89ca0194",
+          "bytes": 64532,
+          "tris": 1120
         }
       },
       "palette": "industrial.ballistic",
@@ -3517,9 +3517,9 @@
         },
         "lod1": {
           "file": "items/unique_industrial_hasp.lod1.glb",
-          "sha256": "fd224704656ab0494430302dd03b6eb01d82f4f2a6ab94740785801ded7005ec",
-          "bytes": 34992,
-          "tris": 578
+          "sha256": "7dc69f1b3dc409af655059786c376ba5088a19553c9a2ea029893511c43465ee",
+          "bytes": 36072,
+          "tris": 598
         }
       },
       "palette": "industrial.ballistic",
@@ -3542,9 +3542,9 @@
         },
         "lod1": {
           "file": "items/unique_industrial_revet.lod1.glb",
-          "sha256": "a244933cbba0a4c12964288b6e9e2b33e04cc61228eb3dc0f2cd5138fd2c4add",
-          "bytes": 50480,
-          "tris": 858
+          "sha256": "e741bdb6ccbc8c5c849b5d1c5e68c888ec4ae260c7ef8470836a55f4fd3e4101",
+          "bytes": 55252,
+          "tris": 946
         }
       },
       "palette": "industrial.ballistic",
@@ -3564,9 +3564,9 @@
         },
         "lod1": {
           "file": "items/unique_industrial_tenon.lod1.glb",
-          "sha256": "fb5d929a38e9fe5a8b856bcd82c01fe3b47a4c296a3e43715b903112cbb1e861",
-          "bytes": 32032,
-          "tris": 524
+          "sha256": "caf43a5597da67a851b69680589926dce5a44f4376c2a2599ab498a5e91127ee",
+          "bytes": 33112,
+          "tris": 544
         }
       },
       "palette": "industrial.ballistic",
@@ -3589,9 +3589,9 @@
         },
         "lod1": {
           "file": "items/unique_riftjack_abutment.lod1.glb",
-          "sha256": "254117c09b9f7d4beaf3cb70af971be6ef7e52efd25601f42b4358655d9f659f",
-          "bytes": 73548,
-          "tris": 1308
+          "sha256": "a9de8cf9f09b9b8f822d5dad95430fb0dc038175d8bc2bc461e7cf5ae6719257",
+          "bytes": 79596,
+          "tris": 1420
         }
       },
       "palette": "riftjack.ballistic",
@@ -3611,9 +3611,9 @@
         },
         "lod1": {
           "file": "items/unique_riftjack_culvert.lod1.glb",
-          "sha256": "f7d6b6db4a61796cbc9907cef1ad6d5d267957422d34240075a1d1f045c3ca64",
-          "bytes": 58160,
-          "tris": 1040
+          "sha256": "6fe19203cceafa9e9d55e7f8e5d7a3b8b28ca4dda87bc028a7e7d69f724ae0fc",
+          "bytes": 60968,
+          "tris": 1092
         }
       },
       "palette": "riftjack.ballistic",
@@ -3633,9 +3633,9 @@
         },
         "lod1": {
           "file": "items/unique_riftjack_embrasure.lod1.glb",
-          "sha256": "4228807dde597427210e46ae93b2ff946194b8d126b6010f6747f6d77d4f4e5f",
-          "bytes": 79780,
-          "tris": 1432
+          "sha256": "42ead98f90918b7ca9338dc194bc52eab55b0fa1e60ed826db89e057ed7e345e",
+          "bytes": 84988,
+          "tris": 1532
         }
       },
       "palette": "riftjack.ballistic",
@@ -3655,9 +3655,9 @@
         },
         "lod1": {
           "file": "items/unique_riftjack_hasp.lod1.glb",
-          "sha256": "c57830b97bc03def85fb1362b46ed5f26ce444d03f01632bbd9b4741301128f4",
-          "bytes": 39052,
-          "tris": 652
+          "sha256": "6b3d310a847cab47612cc870abda121ecfbd2b352b1e658f2968db9037e08390",
+          "bytes": 41336,
+          "tris": 696
         }
       },
       "palette": "riftjack.ballistic",
@@ -3680,9 +3680,9 @@
         },
         "lod1": {
           "file": "items/unique_riftjack_mandrel.lod1.glb",
-          "sha256": "800c0ab05b87ae92bbab194e2b81c5617b3064888c123d4c3a3f2fd82d7c6bb8",
-          "bytes": 48428,
-          "tris": 828
+          "sha256": "019ea012cb627d9b2adea7f672bddd5bf22362133f3f97a9810c89c632551896",
+          "bytes": 51884,
+          "tris": 892
         }
       },
       "palette": "riftjack.plasma",
@@ -3705,9 +3705,9 @@
         },
         "lod1": {
           "file": "items/unique_riftjack_redoubt.lod1.glb",
-          "sha256": "a375f9e484f617d1e4424106b2c220d698234e4630458925370d9bdf94f46baf",
-          "bytes": 89508,
-          "tris": 1608
+          "sha256": "92108be95a3fd02d82e495fa6f47b45022f88c1e827cad9b092e66331152e3c0",
+          "bytes": 93940,
+          "tris": 1690
         }
       },
       "palette": "riftjack.plasma",
@@ -3727,9 +3727,9 @@
         },
         "lod1": {
           "file": "items/unique_riftjack_sluice.lod1.glb",
-          "sha256": "edd6cfb54e33f8d5a3d3520363cf558806c87839fa8e2748d9a2019c10aaa0a4",
-          "bytes": 72620,
-          "tris": 1272
+          "sha256": "31ee17b00ef114a3793118fb32312dfa071549f45dafdf1fd7226ec916883346",
+          "bytes": 74564,
+          "tris": 1308
         }
       },
       "palette": "riftjack.ballistic",
@@ -3749,9 +3749,9 @@
         },
         "lod1": {
           "file": "items/unique_riftjack_turnstile.lod1.glb",
-          "sha256": "68afd1fa1d2ba40eb8a4f79359a8a7d9987c8cf53473a80e29f77faef6fca4ae",
-          "bytes": 54112,
-          "tris": 952
+          "sha256": "c6a4013f65f1d045e12d0842cd7ab6031ef1ca15b08a4fd2fd5236dedba27b65",
+          "bytes": 58120,
+          "tris": 1028
         }
       },
       "palette": "riftjack.ballistic",
@@ -3774,9 +3774,9 @@
         },
         "lod1": {
           "file": "items/unique_security_bulkhead.lod1.glb",
-          "sha256": "9d02b05cdd21c0dc40f09bababfdae1c51d4c1830145a095f097d3137b2246f1",
-          "bytes": 46864,
-          "tris": 822
+          "sha256": "f298a3efc17188d37b1990da5e036222e9da96ae639d106f1807f256798c2855",
+          "bytes": 50388,
+          "tris": 864
         }
       },
       "palette": "security.ballistic",
@@ -3796,9 +3796,9 @@
         },
         "lod1": {
           "file": "items/unique_security_gantry.lod1.glb",
-          "sha256": "47df4d7898ba42371c7d5af98d317d73eb6dd1da7c7bc1733df5a6905436fb11",
-          "bytes": 33608,
-          "tris": 576
+          "sha256": "2773e9f7c42face20a21a6bacdedf146882dc179f8189082b4600e3614495e0c",
+          "bytes": 37780,
+          "tris": 630
         }
       },
       "palette": "security.ballistic",
@@ -3821,9 +3821,9 @@
         },
         "lod1": {
           "file": "items/unique_security_glacis.lod1.glb",
-          "sha256": "2e431a514aa8aeac7dd770136501a138fe97541cac832d6debdfd9f4df4a0f99",
-          "bytes": 61192,
-          "tris": 1066
+          "sha256": "d6bed9ab95e9289bc9985aa9b74c3828beb1ad925f99c48635bbe4fa7a536793",
+          "bytes": 64280,
+          "tris": 1100
         }
       },
       "palette": "security.laser",
@@ -3843,9 +3843,9 @@
         },
         "lod1": {
           "file": "items/unique_security_mandrel.lod1.glb",
-          "sha256": "fa49b8a4e66b0548026796e3a66f8a9fe8f0e3782d75064e5f649f92dd3e0389",
-          "bytes": 32652,
-          "tris": 536
+          "sha256": "f24751d19e25ace98c96b8e3c143581b2c3d50e16f1cfc77e747abcc5e4e7363",
+          "bytes": 34448,
+          "tris": 546
         }
       },
       "palette": "security.ballistic",
@@ -3868,9 +3868,9 @@
         },
         "lod1": {
           "file": "items/unique_security_merlon.lod1.glb",
-          "sha256": "f9995a57c3ff5fceeb0e25ce82647f839a75d923358527f805151853eaa67228",
-          "bytes": 52696,
-          "tris": 914
+          "sha256": "455e9c0d4fa236853dc4e1d77ab3a400eedbb339cc2b5cc1277a73c70935fbce",
+          "bytes": 58164,
+          "tris": 992
         }
       },
       "palette": "security.laser",
@@ -3890,9 +3890,9 @@
         },
         "lod1": {
           "file": "items/unique_security_outrider.lod1.glb",
-          "sha256": "43e1b835a6f2c887b78525ccf5acdf6a894604ef0db1066a47b1808ad7813267",
-          "bytes": 51048,
-          "tris": 894
+          "sha256": "4b02d02d12016a81ec61120fc3be3c2041292fe89def6e2cae5693974ef1d145",
+          "bytes": 55212,
+          "tris": 948
         }
       },
       "palette": "security.laser",
@@ -3912,9 +3912,9 @@
         },
         "lod1": {
           "file": "items/unique_security_postern.lod1.glb",
-          "sha256": "ff0296747ca10482916474479a2029c8cd8c9a036d8845c0dab7f6668c3115be",
-          "bytes": 33292,
-          "tris": 522
+          "sha256": "a9bcc2343e9bbca43b77f4e888e6b5feb04b8820720676851d11ecaf45e6dacd",
+          "bytes": 33836,
+          "tris": 532
         }
       },
       "palette": "security.ballistic",
@@ -3937,9 +3937,9 @@
         },
         "lod1": {
           "file": "items/unique_security_stockade.lod1.glb",
-          "sha256": "8aa6b12b4117a730ec192b1343c71285d02b162c951fd9d8e15be208a2c318bb",
-          "bytes": 57976,
-          "tris": 1044
+          "sha256": "0dd4666b9ce2341cb098115b6812794204548f46dae16506da7279a2406c4dfd",
+          "bytes": 60840,
+          "tris": 1074
         }
       },
       "palette": "security.ballistic",
@@ -3959,9 +3959,9 @@
         },
         "lod1": {
           "file": "items/unique_umbra_hasp.lod1.glb",
-          "sha256": "d3adb8aa748556bbb538e7ce33dee0070a5ec2084b3988b49aff58b070373258",
-          "bytes": 33504,
-          "tris": 548
+          "sha256": "dd6acb27252a5c2703d09feba4ade8a93406960427c03ab5e6e6cb03e8a3200f",
+          "bytes": 34692,
+          "tris": 570
         }
       },
       "palette": "umbra.laser",
@@ -3984,9 +3984,9 @@
         },
         "lod1": {
           "file": "items/unique_umbra_merlon.lod1.glb",
-          "sha256": "5d10e9748a5817b029bf4c08501b2e01a6aa9de1fcafaa9b7727384204d49db2",
-          "bytes": 68076,
-          "tris": 1204
+          "sha256": "886530002df43b31c7c10f5f0817e6211fe6894eb26cd3d6bc758dd14acee02a",
+          "bytes": 74124,
+          "tris": 1316
         }
       },
       "palette": "umbra.plasma",
@@ -4006,9 +4006,9 @@
         },
         "lod1": {
           "file": "items/unique_umbra_outrider.lod1.glb",
-          "sha256": "cf96f1ff52b7e8a890d74b9e0c0c629ed246196b1e80988aaeebbb1b08fce7b7",
-          "bytes": 55128,
-          "tris": 974
+          "sha256": "9ed7b787c85e13e9dd2f9f1a1a25608431b994c3d0e8afc5e7181790b04cebbe",
+          "bytes": 59016,
+          "tris": 1046
         }
       },
       "palette": "umbra.plasma",
@@ -4028,9 +4028,9 @@
         },
         "lod1": {
           "file": "items/unique_umbra_portcullis.lod1.glb",
-          "sha256": "07f56b5a1febab9a9833ff0f8b74cc67b42fa36068a41cf8f723fb398d662ef8",
-          "bytes": 53872,
-          "tris": 926
+          "sha256": "5f50e5b8dca97f858ed804d7e7c7d71e6b82de627a8da2b312b33712f9670696",
+          "bytes": 60356,
+          "tris": 1046
         }
       },
       "palette": "umbra.plasma",
@@ -4050,9 +4050,9 @@
         },
         "lod1": {
           "file": "items/unique_umbra_redoubt.lod1.glb",
-          "sha256": "f6c26a02524f78b8309be5fd860e21acb75f0f243927e049279d17c1269858f7",
-          "bytes": 65496,
-          "tris": 1172
+          "sha256": "daac7cbee88cb11efdd96ea10b1e0c23c87581877a92420dcff37887de0eddef",
+          "bytes": 69924,
+          "tris": 1254
         }
       },
       "palette": "umbra.laser",
@@ -4072,9 +4072,9 @@
         },
         "lod1": {
           "file": "items/unique_umbra_tenon.lod1.glb",
-          "sha256": "78070ddf22996bdf5ba72d1592a52668189d6ff05beba74c16bb15ec72ffbd42",
-          "bytes": 45880,
-          "tris": 790
+          "sha256": "91c2f7ea87317cdf24f310b6369f23896af475e339474d98406e7957faaba3ee",
+          "bytes": 48256,
+          "tris": 834
         }
       },
       "palette": "umbra.plasma",
@@ -4097,9 +4097,9 @@
         },
         "lod1": {
           "file": "items/unique_umbra_traverse.lod1.glb",
-          "sha256": "999ac30890950c787d2fc35ae8b17649a678381c91da3985396cfd113ee2bf50",
-          "bytes": 60984,
-          "tris": 1074
+          "sha256": "a6c07e4c6b51953be22be9d3fce2797479d5ce90589694979587bb72991c64bd",
+          "bytes": 65208,
+          "tris": 1154
         }
       },
       "palette": "umbra.plasma",
@@ -4119,9 +4119,9 @@
         },
         "lod1": {
           "file": "items/unique_umbra_turnstile.lod1.glb",
-          "sha256": "f0776c20f71295f0d67bb35f8bf3fd7542d92004490e0786f8a166fbd4999b2e",
-          "bytes": 50792,
-          "tris": 870
+          "sha256": "efa4fd0fc9bbf8feb4cfe3c0acddb555759d722485e41316cc45ba9f61073962",
+          "bytes": 56312,
+          "tris": 974
         }
       },
       "palette": "umbra.plasma",
@@ -4144,9 +4144,9 @@
         },
         "lod1": {
           "file": "items/unique_verdant_bastion.lod1.glb",
-          "sha256": "1057c073395c1ef612ed43799c7637e30fa73b3b5a54c5b2cf24cdab78f38468",
-          "bytes": 72176,
-          "tris": 1298
+          "sha256": "423478124e26971bf316b2763c41651dc2e39466eea8eacd4ab96e79705da729",
+          "bytes": 82112,
+          "tris": 1482
         }
       },
       "palette": "verdant.plasma",
@@ -4166,9 +4166,9 @@
         },
         "lod1": {
           "file": "items/unique_verdant_buttress.lod1.glb",
-          "sha256": "a8295b08680bcf667b98e9eb7f5b74569588fd5b4765268efbbf92f7a4e06f1e",
-          "bytes": 66168,
-          "tris": 1174
+          "sha256": "680e85d1ce0b2ec3daad39d1f8b734fc2623f3d9d14b3490ad42556bbafc2059",
+          "bytes": 83200,
+          "tris": 1500
         }
       },
       "palette": "verdant.plasma",
@@ -4188,9 +4188,9 @@
         },
         "lod1": {
           "file": "items/unique_verdant_drover.lod1.glb",
-          "sha256": "db9f3671e43ad69a144f75569c2b3f7d0fd7e0757ee926f23f80a5c683e2a6d1",
-          "bytes": 47396,
-          "tris": 802
+          "sha256": "d0413e3942e32e327a2cdda6b897df674258c4d259cf566ec69d0b47d4f3e6a7",
+          "bytes": 56040,
+          "tris": 962
         }
       },
       "palette": "verdant.plasma",
@@ -4213,9 +4213,9 @@
         },
         "lod1": {
           "file": "items/unique_verdant_mandrel.lod1.glb",
-          "sha256": "9952289accd4bc297cf7cc97989014ac32d103bf6ac9b1afcc3b4acbf30a23d4",
-          "bytes": 42128,
-          "tris": 714
+          "sha256": "2d3e68bf285440d83103e30f4c035014039ebe7c74ee16d27f58402209d493aa",
+          "bytes": 45356,
+          "tris": 774
         }
       },
       "palette": "verdant.laser",
@@ -4238,9 +4238,9 @@
         },
         "lod1": {
           "file": "items/unique_verdant_outrider.lod1.glb",
-          "sha256": "6f9cd66f920a1af643b020dc75035981566caffbc223338b197b3e39de5e49a2",
-          "bytes": 60712,
-          "tris": 1080
+          "sha256": "e559c518946df724ac386a7d6a6047a49ab41c5c74a1c38818756094bb1c6866",
+          "bytes": 69148,
+          "tris": 1236
         }
       },
       "palette": "verdant.plasma",
@@ -4260,9 +4260,9 @@
         },
         "lod1": {
           "file": "items/unique_verdant_parapet.lod1.glb",
-          "sha256": "413c3b08d1aa4c1d0f47963734cdee5ac64b3785c3238fa6f996545f51efeb9c",
-          "bytes": 63640,
-          "tris": 1136
+          "sha256": "bc4247af93be53f21f4c73322dadbfe7f0a6719fb0258c7c9d1feffd45ed500d",
+          "bytes": 73144,
+          "tris": 1312
         }
       },
       "palette": "verdant.ballistic",
@@ -4282,9 +4282,9 @@
         },
         "lod1": {
           "file": "items/unique_verdant_postern.lod1.glb",
-          "sha256": "c5b211b8507ecb87b159d467148499cc71584230cbcb8490125b3218dc4c3215",
-          "bytes": 38448,
-          "tris": 634
+          "sha256": "63f369ba32172109de4d11f5cef3fb177c6f5d817dd8673ed35df0b1273d1c23",
+          "bytes": 43348,
+          "tris": 730
         }
       },
       "palette": "verdant.plasma",
@@ -4307,9 +4307,9 @@
         },
         "lod1": {
           "file": "items/unique_verdant_stockade.lod1.glb",
-          "sha256": "82484fd8619a746cd562d06ac218a4af2786ce4aefc6e10bb4758b0c84be025a",
-          "bytes": 71260,
-          "tris": 1282
+          "sha256": "dc7a99490d0e2427ff920ed613c205bc2a917a1d9b062a848c966035beabd060",
+          "bytes": 79480,
+          "tris": 1434
         }
       },
       "palette": "verdant.ballistic",
