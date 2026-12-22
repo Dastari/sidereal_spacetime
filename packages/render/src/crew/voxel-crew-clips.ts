@@ -13,6 +13,8 @@ export type VoxelCrewMotion = {
   combat?: boolean;
   /** Presentation-only cursor in render space. */
   aimPoint?: import("@babylonjs/core/Maths/math.vector").Vector3;
+  /** Something to look at while not aiming, in render space. The head follows within its limits. */
+  lookPoint?: import("@babylonjs/core/Maths/math.vector").Vector3;
   /** Optional preview override. Combat defaults to scoped. */
   holdPose?: "hip" | "aim" | "scoped";
   /** A separate carried prop already owns the other hand. */
