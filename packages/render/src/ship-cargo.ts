@@ -84,6 +84,71 @@ function designFor(kind: CargoContainerSizeClass): Design {
   };
 }
 
+/** The authored model of a crate, checked against its digest and ready for thin instances: `fit` brings it
+ * onto its footprint, middle of the underside at the origin. Undefined when stopped or not available. */
+export async function loadFreight(
+  scene: Scene,
+  kind: CargoContainerSizeClass,
+  paint: ReturnType<typeof freightPaintKey>,
+  signal: AbortSignal,
+): Promise<{ asset: AssetContainer; meshes: Mesh[]; fit: Matrix } | undefined> {
+  const design = designFor(kind);
+  let asset: AssetContainer | undefined;
+  try {
+    const response = await fetch(design.source, { signal });
+    if (!response.ok) throw Error("Missing cargo prop " + design.source);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if ((await assetSha256(bytes)) !== design.sha256)
+      throw Error("Changed cargo prop " + design.source);
+    if (signal.aborted || scene.isDisposed) return;
+    asset = await LoadAssetContainerAsync(bytes, scene, {
+      pluginExtension: ".glb",
+    });
+    if (signal.aborted || scene.isDisposed) {
+      asset.dispose();
+      return;
+    }
+    const meshes = asset.meshes.filter(
+      (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
+    );
+    const min = new Vector3(Infinity, Infinity, Infinity),
+      max = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (const mesh of meshes) {
+      finishFreight(mesh, paint);
+      const box = mesh.getBoundingInfo().boundingBox;
+      min.minimizeInPlace(box.minimum);
+      max.maximizeInPlace(box.maximum);
+      // Automatic Babylon pointer picking is disabled by the world scene.
+      // The object action uses only this nearest hit's thin-instance index.
+      mesh.isPickable = true;
+      mesh.thinInstanceEnablePicking = true;
+      mesh.receiveShadows = true;
+      setMeshRole(mesh, "cargo");
+      if (mesh.material instanceof PBRMaterial) {
+        mesh.material.emissiveIntensity = Math.min(
+          mesh.material.emissiveIntensity,
+          1,
+        );
+        setPbrLightBudget(mesh.material, GAME_PBR_LIGHT_LIMIT);
+      }
+    }
+    const size = max.subtract(min);
+    if (![size.x, size.y, size.z].every((v) => v > 0 && Number.isFinite(v)))
+      throw Error("Empty cargo bounds");
+    const [w, d, h] = design.size;
+    const fit = Matrix.Translation(
+      -(min.x + max.x) / 2,
+      -min.y,
+      -(min.z + max.z) / 2,
+    ).multiply(Matrix.Scaling(w / size.x, h / size.y, d / size.z));
+    return { asset, meshes, fit };
+  } catch (error) {
+    asset?.dispose();
+    if (!signal.aborted && !scene.isDisposed)
+      console.warn("Ship cargo visual unavailable", kind, error);
+  }
+}
+
 /** Match world.deckCargoGridBounds, including its fallback for non-prefab decks. */
 function deckBounds({ doc, floor }: Deck): DeckCargoGridBounds {
   if (!doc?.rooms.length) return { minX: 0, minY: 0, maxX: 16, maxY: 16 };
@@ -226,68 +291,14 @@ export function createShipCargo(
   }
 
   async function load(kind: CargoContainerSizeClass, batch: Batch) {
-    const design = designFor(kind);
-    const signal = batch.abort.signal;
-    let asset: AssetContainer | undefined;
-    try {
-      const response = await fetch(design.source, { signal });
-      if (!response.ok) throw Error("Missing cargo prop " + design.source);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if ((await assetSha256(bytes)) !== design.sha256)
-        throw Error("Changed cargo prop " + design.source);
-      if (signal.aborted || scene.isDisposed) return;
-      asset = await LoadAssetContainerAsync(bytes, scene, {
-        pluginExtension: ".glb",
-      });
-      if (signal.aborted || scene.isDisposed) {
-        asset.dispose();
-        return;
-      }
-      const meshes = asset.meshes.filter(
-        (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
-      );
-      const min = new Vector3(Infinity, Infinity, Infinity),
-        max = new Vector3(-Infinity, -Infinity, -Infinity);
-      for (const mesh of meshes) {
-        finishFreight(mesh, paint);
-        const box = mesh.getBoundingInfo().boundingBox;
-        min.minimizeInPlace(box.minimum);
-        max.maximizeInPlace(box.maximum);
-        // Automatic Babylon pointer picking is disabled by the world scene.
-        // The object action uses only this nearest hit's thin-instance index.
-        mesh.isPickable = true;
-        mesh.thinInstanceEnablePicking = true;
-        mesh.receiveShadows = true;
-        setMeshRole(mesh, "cargo");
-        if (mesh.material instanceof PBRMaterial) {
-          mesh.material.emissiveIntensity = Math.min(
-            mesh.material.emissiveIntensity,
-            1,
-          );
-          setPbrLightBudget(mesh.material, GAME_PBR_LIGHT_LIMIT);
-        }
-      }
-      const size = max.subtract(min);
-      if (![size.x, size.y, size.z].every((v) => v > 0 && Number.isFinite(v)))
-        throw Error("Empty cargo bounds");
-      const [w, d, h] = design.size;
-      batch.fit = Matrix.Translation(
-        -(min.x + max.x) / 2,
-        -min.y,
-        -(min.z + max.z) / 2,
-      ).multiply(Matrix.Scaling(w / size.x, h / size.y, d / size.z));
-      batch.meshes = meshes;
-      batch.asset = asset;
-      rebuild(kind);
-      asset.addAllToScene();
-      for (const node of asset.rootNodes) node.parent = root;
-      hooks.loaded?.(meshes);
-      hooks.changed?.();
-    } catch (error) {
-      asset?.dispose();
-      if (!signal.aborted && !scene.isDisposed)
-        console.warn("Ship cargo visual unavailable", kind, error);
-    }
+    const model = await loadFreight(scene, kind, paint, batch.abort.signal);
+    if (!model) return;
+    Object.assign(batch, model);
+    rebuild(kind);
+    model.asset.addAllToScene();
+    for (const node of model.asset.rootNodes) node.parent = root;
+    hooks.loaded?.(model.meshes);
+    hooks.changed?.();
   }
 
   function clearPreview() {

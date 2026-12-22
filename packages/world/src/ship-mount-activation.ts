@@ -1,7 +1,5 @@
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import {
   addComponentSignature,
@@ -14,6 +12,7 @@ import {
   SIGNATURE_GRADES,
 } from "@sidereal/content/component-grades";
 import { scannerDisposition, stationDisposition } from "./faction-relations";
+import { scannerMarks } from "./scanner-marks";
 import {
   Range,
   SenderError,
@@ -1680,11 +1679,13 @@ export function ownScannerPlot(ctx: ReadContext) {
     sensitivity:
       SIGNATURE_GRADES[componentGrade(rig.installed(arc.mount)!)].sensitivity,
   }));
+  const mark = scannerMarks(ctx.db, characterId, source.shipId);
   function receive(
     id: string,
     point: { x: number; y: number },
     station: boolean,
   ) {
+    if (!mark) return;
     let signal;
     for (const { arc, sensitivity } of receivers) {
       if (scanBearing(source, doc, arc, point) === undefined) continue;
@@ -1701,14 +1702,8 @@ export function ownScannerPlot(ctx: ReadContext) {
         return {
           channel,
           station,
-          // Opaque chart key, never an entity ID accepted by a game action.
-          contactId: bytesToHex(
-            sha256(
-              new TextEncoder().encode(
-                JSON.stringify([characterId, source.shipId, id]),
-              ),
-            ),
-          ).slice(0, 32),
+          // Chart key only: no game action takes it and it does not name the ship.
+          contactId: mark(id),
           x: Math.round(point.x / 100) * 100 || 0,
           y: Math.round(point.y / 100) * 100 || 0,
         };

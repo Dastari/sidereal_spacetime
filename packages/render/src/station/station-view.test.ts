@@ -7,9 +7,15 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { stationDeckId } from "@sidereal/sim/station-structure";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  CLOSED_PASSAGES,
+  stationStructure,
+} from "@sidereal/sim/station-structure";
+import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
+import { stationBeamModel } from "@sidereal/sim/station-walk";
 import { createStationGeometry } from "./geometry";
 import { stationRoomLayout, stationWallIsLow } from "./layout";
+import { createStationPieces } from "./pieces";
 import { createStationView } from "./station-view";
 import {
   STATION_OUTSIDE_ROW,
@@ -215,6 +221,14 @@ it("draws the outside only for people who are not in it", () => {
   outside.setOpenRoofs("k", new Set(["h1"]));
   show();
   expect(near()).not.toContain("station-exterior:roof:h1");
+  // A floor lies under it, and it goes away with the roof back on.
+  expect(near()).toContain("station:h1:floor");
+  outside.setOpenRoofs("k", new Set());
+  show();
+  expect(near()).toContain("station-exterior:roof:h1");
+  expect(near()).not.toContain("station:h1:floor");
+  outside.setOpenRoofs("k", new Set(["h1"]));
+  show();
   camera.position.y = 9000;
   camera.computeWorldMatrix();
   show();
@@ -264,10 +278,18 @@ it("shows the real room through open glass from near by, and glow from afar", ()
       .filter((mesh) => mesh.isEnabled())
       .map(({ name }) => name);
   };
+  // The large cargo bay is open to space, so its room is always there.
+  const rooms = (names: string[]) => [
+    ...new Set(
+      names
+        .filter((name) => name.startsWith("station:"))
+        .map((name) => name.split(":")[1]),
+    ),
+  ];
   let drawn = from(100, 200);
   expect([...outside.roomsSeen("k")]).toEqual([]);
   expect(drawn).toContain("station-exterior:glow:wharf");
-  expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  expect(rooms(drawn)).toEqual(["cargo"]);
   drawn = from(100, 160);
   expect(drawn).toContain("station-exterior:clear:wharf");
   expect(drawn).not.toContain("station-exterior:glow:wharf");
@@ -280,6 +302,110 @@ it("shows the real room through open glass from near by, and glow from afar", ()
   outside.syncPeople([]);
   expect(synced).toEqual([["ann"], []]);
   drawn = from(100, 200);
-  expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  expect(rooms(drawn)).toEqual(["cargo"]);
+  engine.dispose();
+});
+
+it("puts the frame of the cargo bay on its open wall, with a head at each beam", () => {
+  const { scene, root, engine } = setup();
+  const calls: { part: string; clear?: boolean; beams: readonly number[] }[] =
+      [],
+    plain = createStationPieces().cargoBay,
+    view = createStationView(scene, root, KEYSTONE, {
+      pieces: {
+        cargoBay(sink, spec) {
+          calls.push(spec);
+          expect(spec.length).toBe(46);
+          expect(spec.depth).toBeCloseTo(12, 6);
+          const [x0, y0, x1, y1] = spec.landing;
+          expect(x0).toBeGreaterThanOrEqual(0);
+          expect(y0).toBeGreaterThanOrEqual(0);
+          expect(x1).toBeLessThanOrEqual(spec.length);
+          expect(y1).toBeLessThanOrEqual(12);
+          plain(sink, spec);
+        },
+      },
+    });
+  const see = (toCamera: [number, number]) => {
+    view.update({
+      deck: 2,
+      player: [41, 138],
+      toCamera,
+      people: [],
+      dt: Infinity,
+    });
+    return scene.meshes
+      .filter(
+        (mesh) => mesh.isEnabled() && mesh.name.startsWith("station:cargo:"),
+      )
+      .map(({ name }) => name.split(":")[2]);
+  };
+  // The mouth faces north: whole from the south, away when seen over it.
+  const south = see([0, -1]);
+  expect(
+    calls.map(({ part, clear }) => (clear ? "field" : part)).sort(),
+  ).toEqual(["field", "floor", "frame"]);
+  expect(calls[0]!.beams).toHaveLength(4);
+  const north = see([0, 1]);
+  expect(south).not.toEqual(north);
+  engine.dispose();
+});
+
+it("knows the face and material of an accepted hit on every deck", () => {
+  const { scene, engine, root } = setup();
+  const view = createStationView(scene, root, KEYSTONE);
+  const seen = new Set<string>();
+  let hits = 0,
+    agreed = 0;
+  for (const [number, deck] of view.station.decks) {
+    const model = stationBeamModel(view.station, number, CLOSED_PASSAGES)!;
+    const wanted = new Map<string, string>([
+      ...deck.walls.map((w) => [w.id, w.glass ? "glass" : "wall"] as const),
+      ...deck.openings.map(
+        ({ id, kind }) =>
+          [
+            id,
+            kind === "window" || kind === "glass" ? "glass" : "door",
+          ] as const,
+      ),
+    ]);
+    const crates = new Set(
+      deck.blockers.filter((b) => b.kind.includes("crate")).map((b) => b.id),
+    );
+    for (const room of deck.rooms)
+      for (let k = 0; k < 24; k++) {
+        const from = [
+          room.polygon.reduce((sum, p) => sum + p[0], 0) / room.polygon.length,
+          room.polygon.reduce((sum, p) => sum + p[1], 0) / room.polygon.length,
+        ] as [number, number];
+        const angle = 0.13 + k * 0.2618,
+          slope = k % 2 ? -0.05 : 0;
+        const hit = castPrefabBeam(model, from, angle, 30, undefined, slope);
+        const height = 1.3 + slope * hit.distanceM;
+        if (hit.kind === "none" || hit.distanceM < 0.4 || height < 0.05)
+          continue;
+        hits++;
+        const face = view.surface(number, from, hit.point, height);
+        if (!face) continue;
+        expect(
+          Math.sin(angle) * face.normal.x -
+            Math.cos(angle) * face.normal.z +
+            slope * face.normal.y,
+        ).toBeLessThan(0);
+        seen.add(face.material);
+        const want =
+          wanted.get(hit.targetId) ??
+          (crates.has(hit.targetId) ? "crate" : "machine");
+        if (face.material === want) agreed++;
+      }
+  }
+  expect(hits).toBeGreaterThan(300);
+  expect(agreed / hits).toBeGreaterThan(0.97);
+  for (const m of ["wall", "glass", "door"]) expect(seen).toContain(m);
+  const [deck] = view.station.decks.keys();
+  expect(view.surface(deck!, [0, 0], [0, 2], 0)).toMatchObject({
+    material: "floor",
+  });
+  view.dispose();
   engine.dispose();
 });

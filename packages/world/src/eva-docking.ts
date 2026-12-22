@@ -24,6 +24,7 @@ import {
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { isDead } from "./combat-damage";
 import { shipPrefabBinding, openExteriorDoors } from "./ship-logic";
+import { isShipClamped } from "./station-berths";
 import { shipFeatureQualified } from "./ship-feature-qualification";
 import { spaceObserver } from "./shared-world-views";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -87,7 +88,7 @@ function requireOpId(operationId: string) {
   }
 }
 
-function checkReceipt(
+export function checkReceipt(
   ctx: Context,
   actorId: string,
   operationId: string,
@@ -104,7 +105,7 @@ function checkReceipt(
   return true;
 }
 
-function writeReceipt(
+export function writeReceipt(
   ctx: Context,
   actorId: string,
   operationId: string,
@@ -155,6 +156,9 @@ function loadDockableShip(db: Db, shipId: string, entryId: string) {
   if (!ship || !instance || !motion) {
     throw new SenderError(`Ship ${shipId} is not available for docking`);
   }
+  if (isShipClamped(db, shipId)) {
+    throw new SenderError("A ship at a station berth cannot dock with a ship");
+  }
   if (!shipFeatureQualified("docking", instance.blueprintSha256)) {
     throw new SenderError(`Ship ${shipId} is not qualified for collar docking`);
   }
@@ -179,7 +183,7 @@ function loadDockableShip(db: Db, shipId: string, entryId: string) {
   return { ship, instance, motion, binding, entry, state };
 }
 
-function updateShipWorldPose(
+export function updateShipWorldPose(
   ctx: Context,
   motion: NonNullable<ReturnType<Db["shipWorldMotion"]["shipId"]["find"]>>,
   pose: {
@@ -206,7 +210,7 @@ function updateShipWorldPose(
   });
 }
 
-function zeroShipPilotInputs(ctx: Context, shipId: string) {
+export function zeroShipPilotInputs(ctx: Context, shipId: string) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const actor of ctx.db.character.iter()) {
     if (actor.shipId !== shipId) continue;
@@ -272,6 +276,19 @@ export function shipsActivelyDocked(
   for (const link of db.shipDockingLink.by_ship_b.filter(shipAId)) {
     if (link.state === "docked" && link.shipAId === shipBId) return true;
   }
+  return false;
+}
+
+/** The ship is coupled to any other ship. */
+export function shipsDockedTo(
+  db: Partial<Pick<Db, "shipDockingLink">>,
+  shipId: string,
+): boolean {
+  if (!db.shipDockingLink) return false;
+  for (const link of db.shipDockingLink.by_ship_a.filter(shipId))
+    if (link.state === "docked") return true;
+  for (const link of db.shipDockingLink.by_ship_b.filter(shipId))
+    if (link.state === "docked") return true;
   return false;
 }
 

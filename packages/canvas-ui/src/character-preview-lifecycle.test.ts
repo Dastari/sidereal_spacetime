@@ -152,6 +152,7 @@ describe("createGameUI character preview release wiring", () => {
       pending: false,
       vistaId: "default",
       reducedMotion: false,
+      reducedFlash: false,
       destinations: [],
       inventory: {
         revision: "1",
@@ -181,6 +182,7 @@ describe("createGameUI character preview release wiring", () => {
         rename: noop,
         vista: noop,
         motion: noop,
+        flash: noop,
         camera: noop,
         focusDestination: noop,
         crew: noop,
