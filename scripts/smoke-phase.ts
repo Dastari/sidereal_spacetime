@@ -163,6 +163,8 @@ function expectedShipInstanceRevision(
  * matching `instanceRevision` when subscribed) advancing past the current cached tick
  * (at least `minTickDelta` ticks, and at least `minTick` when supplied).
  *
+ * Only for a seated pilot: nobody else sees the tick of every solve (#512).
+ *
  * Subscribes to `ownShipPower.onInsert`/`onUpdate` so the caller wakes immediately
  * on the WebSocket delivery of `step_world`'s power solve instead of burning part
  * of the server's 100 ms freshness gate in a blind `setTimeout` sleep.
@@ -252,18 +254,16 @@ export function isStaleShipPowerError(error: unknown): boolean {
   );
 }
 
+/** The server is behind for about this long before it solves power again. */
+export const STALE_POWER_PAUSE_MS = 100;
 /**
- * Acquire a native authored pilot seat synchronized to a freshly solved server
- * `ownShipPower` tick (`corePowered === true`, matching `instanceRevision`, and
- * strictly advancing past any cached tick via live subscription events).
+ * Take a native authored pilot seat once the ship is admitted, compiled and powered.
  *
  * Preserves all server power and station authority checks:
- * - Waits for flight admission and compiled physics first so a late physics/flight
- *   row cannot dispatch against an already-aging power tick.
  * - Uses a fresh `operationId` on every attempt.
- * - Strictly bounds retries (default `maxAttempts = 4`) ONLY when the server
- *   rejects with the exact transient `STALE_SHIP_POWER_MESSAGE`, waiting for the
- *   next advancing `ownShipPower` tick before retrying.
+ * - Strictly bounds retries (default `maxAttempts = 8`) ONLY when the server
+ *   rejects with the exact transient `STALE_SHIP_POWER_MESSAGE`, after a short pause:
+ *   somebody who is not seated does not see the tick of the last solve (#512).
  * - Immediately rethrows any non-stale rejection (invalid seat, unauthorized,
  *   unpowered, lease loss, revision conflict, approach distance, etc.).
  */
@@ -275,7 +275,7 @@ export async function enterNativePilotSeatFresh(input: {
   readonly timeoutMs?: number;
   readonly extraDiagnostics?: SmokePhaseDiagnostics;
 }): Promise<void> {
-  const maxAttempts = Math.max(1, input.maxAttempts ?? 4);
+  const maxAttempts = Math.max(1, input.maxAttempts ?? 8);
   const timeoutMs = input.timeoutMs ?? 20_000;
   const currentFlight = () => {
     const shipId = [...input.conn.db.ownCharacters.iter()][0]?.shipId;
@@ -294,9 +294,18 @@ export async function enterNativePilotSeatFresh(input: {
     );
   }
 
-  // Wait for active flight admission and compiled physics BEFORE waiting for a
-  // fresh power tick so late flight/physics readiness never dispatches against
-  // an aged power solve.
+  const powered = () => {
+    const shipId = currentFlight()?.shipId;
+    if (!shipId) return false;
+    const row = input.conn.db.ownShipPower.shipId.find(shipId),
+      expected = expectedShipInstanceRevision(input.conn, shipId);
+    return (
+      !!row?.corePowered &&
+      (expected === undefined ||
+        row.instanceRevision === undefined ||
+        row.instanceRevision === expected)
+    );
+  };
   await waitForTableCondition(
     [
       input.conn.db.ownAuthoredFlights as unknown as SubscribableTable,
@@ -318,21 +327,21 @@ export async function enterNativePilotSeatFresh(input: {
     timeoutMs,
   );
 
-  let lastAttemptedTick: bigint | undefined;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const freshTick = await waitForFreshShipPowerTick(input.conn, {
-      phase: `${input.phase}:wait-power`,
-      minTickDelta: 1n,
-      minTick:
-        lastAttemptedTick !== undefined ? lastAttemptedTick + 1n : undefined,
+    await waitForTableCondition(
+      [input.conn.db.ownShipPower as unknown as SubscribableTable],
+      powered,
+      () =>
+        new Error(
+          `[smoke phase=${input.phase}:wait-power] Timeout waiting for a powered ship ${JSON.stringify(smokePilotDiagnostics(input.conn, input.extraDiagnostics))}`,
+        ),
       timeoutMs,
-    });
-    lastAttemptedTick = freshTick;
+    );
 
     const flight = currentFlight();
     if (!flight?.active || !flight.flightAdmitted) {
       throw new Error(
-        `[smoke phase=${input.phase}] Ship lost active flight admission before pilot entry ${JSON.stringify(smokePilotDiagnostics(input.conn, { ...input.extraDiagnostics, attempt, observedPowerTick: freshTick.toString() }))}`,
+        `[smoke phase=${input.phase}] Ship lost active flight admission before pilot entry ${JSON.stringify(smokePilotDiagnostics(input.conn, { ...input.extraDiagnostics, attempt }))}`,
       );
     }
 
@@ -351,7 +360,6 @@ export async function enterNativePilotSeatFresh(input: {
             ...input.extraDiagnostics,
             attempt,
             operationId,
-            observedPowerTick: freshTick.toString(),
           }),
       );
       await waitForTableCondition(
@@ -369,8 +377,9 @@ export async function enterNativePilotSeatFresh(input: {
         throw error;
       }
       console.warn(
-        `[smoke phase=${input.phase}] transient stale-power rejection on enterAuthoredPilot under load (attempt ${attempt + 1}/${maxAttempts}); waiting for next server power tick`,
+        `[smoke phase=${input.phase}] transient stale-power rejection on enterAuthoredPilot under load (attempt ${attempt + 1}/${maxAttempts}); trying again`,
       );
+      await new Promise((resolve) => setTimeout(resolve, STALE_POWER_PAUSE_MS));
     }
   }
 }
