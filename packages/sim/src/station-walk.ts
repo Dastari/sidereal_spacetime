@@ -121,21 +121,30 @@ export function stationDeckFrame(
   if (!deck) return undefined;
   const index = indexOf(deck),
     part = at ? near(index, at.x, at.y) : index.whole;
-  const shut = part.links
-    .filter(({ key }) => !passages.links?.has(key))
-    .map(({ obstacle }) => obstacle);
-  const obstacles = shut.length ? [...part.obstacles, ...shut] : part.obstacles;
+  const extra = passages.extra?.(deckNumber, at);
+  const obstacles = [
+    ...part.obstacles,
+    ...part.links
+      .filter(({ key }) => !passages.ownLinks && !passages.links?.has(key))
+      .map(({ obstacle }) => obstacle),
+    ...(extra?.obstacles ?? []),
+  ];
   return {
     shipId: stationId,
     deckId: stationDeckId(stationId, deckNumber),
     fingerprint: `${station.plan.id}@${station.plan.revision}`,
     elevationM: deck.elevationM,
-    floors: part.floors,
+    floors: extra?.floors ? [...part.floors, ...extra.floors] : part.floors,
     obstacles,
     segments: [
       ...part.segments,
+      ...(extra?.segments ?? []),
       ...part.openings
-        .filter((o) => !stationOpeningOpen(o, passages))
+        .filter(
+          (o) =>
+            !stationOpeningOpen(o, passages) &&
+            !(passages.ownDoors && o.passable && o.kind !== "berth"),
+        )
         .map(({ id, a, b }) => ({
           id: `opening:${id}`,
           a,
@@ -232,7 +241,9 @@ export function doorsNearPeople(
   for (const { deck, x, y } of people)
     for (const { id, kind, passable, a, b } of station.decks.get(deck)
       ?.openings ?? []) {
-      if (!passable || stationOpeningAlwaysOpen(kind)) continue;
+      // A hatch to space is never opened by walking up to it.
+      if (!passable || kind === "berth" || stationOpeningAlwaysOpen(kind))
+        continue;
       const dx = b[0] - a[0],
         dy = b[1] - a[1],
         t = Math.max(
