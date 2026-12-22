@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./game-sound": "./src/game-sound.ts",
+    "./station-drones": "./src/station-drones/index.ts",
     "./asset-library": "./src/asset-library.ts",
     "./asteroid-preview": "./src/environment/asteroid-preview.ts",
     "./atlas": "./src/atlas.ts",

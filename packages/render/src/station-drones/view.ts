@@ -1,0 +1,386 @@
+/**
+ * The arena's combat drones on screen (#490). Every part of a drone type is one
+ * mesh drawn once for all drones of that type, so twenty drones cost no more
+ * draw calls than one of each. Server rows decide; this only shows them.
+ */
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { Material } from "@babylonjs/core/Materials/material";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import {
+  DRONE_TYPES,
+  DRONES,
+  MAX_DRONES,
+  type DroneType,
+} from "@sidereal/sim/drones";
+import {
+  loadDroneModel,
+  PAINT_SLOTS,
+  standInModel,
+  type DroneModel,
+  type PaintSlot,
+} from "./model";
+import {
+  createDroneMotion,
+  type DroneLight,
+  type DronePose,
+  type DroneRow,
+} from "./motion";
+
+/** Wrecks lie among the next wave for a moment. */
+const CAPACITY = MAX_DRONES * 2;
+const PAINT: Record<Exclude<PaintSlot, "accent" | "emit_b">, string> = {
+  primary: "#d9d7d0",
+  secondary: "#3b4150",
+  trim: "#565d6d",
+  metal: "#9aa3b5",
+  dark: "#12151d",
+  emit_a: "#ffae42",
+};
+export const DRONE_ACCENT: Readonly<Record<DroneType, string>> = {
+  scout: "#2fd6c3",
+  trooper: "#4aa8ff",
+  shield: "#9ad53a",
+  sniper: "#b57bff",
+  brute: "#ff8f2e",
+};
+const LIGHTS: Record<DroneLight, string> = {
+  calm: "#6fcaff",
+  aim: "#fff000",
+  fire: "#ff1408",
+  off: "#1a1f27",
+};
+const linear = (hex: string) => {
+  const c = Color3.FromHexString(hex).toLinearSpace();
+  return [c.r, c.g, c.b] as const;
+};
+
+interface Batch {
+  mesh: Mesh;
+  matrices: Float32Array;
+  colours: Float32Array;
+  count: number;
+}
+interface Kit {
+  model: DroneModel;
+  bodies: (Batch | undefined)[];
+  lights: (Batch | undefined)[];
+  /** World matrix of each part of the drone being placed. */
+  at: Matrix[];
+  dispose(): void;
+}
+export interface StationDronesOptions {
+  /** Address of an exported model. Plain grey stand-ins without it. */
+  modelUrl?: (type: DroneType) => string | undefined;
+  /** Free length of the sniper's line, metres. */
+  reach?: (x: number, y: number, aim: number) => number;
+  onMesh?: (mesh: Mesh, kind: "body" | "light" | "line") => void;
+}
+
+export function createStationDrones(
+  scene: Scene,
+  /** Node in the station frame: x, height, -y. */
+  parent: TransformNode,
+  options: StationDronesOptions = {},
+) {
+  const motion = createDroneMotion();
+  const kits = new Map<DroneType, Kit>();
+  const loading = new Set<DroneType>();
+  const nodes = new Map<string, { floor: TransformNode; muzzle: Matrix }>();
+  const lights = Object.fromEntries(
+    Object.entries(LIGHTS).map(([k, hex]) => [k, linear(hex)]),
+  ) as Record<DroneLight, readonly [number, number, number]>;
+  let disposed = false,
+    glow: StandardMaterial | undefined,
+    beam: StandardMaterial | undefined,
+    line: Batch | undefined;
+
+  const plain = (name: string, alpha = 1) => {
+    const m = new StandardMaterial(name, scene);
+    m.disableLighting = true;
+    m.emissiveColor = Color3.White();
+    m.alpha = alpha;
+    return m;
+  };
+  function paint(type: DroneType) {
+    const albedo = new Uint8Array(PAINT_SLOTS.length * 4),
+      lamp = new Uint8Array(PAINT_SLOTS.length * 4);
+    PAINT_SLOTS.forEach((slot, i) => {
+      const c = Color3.FromHexString(
+        slot === "accent"
+          ? DRONE_ACCENT[type]
+          : slot === "emit_b"
+            ? "#000000"
+            : PAINT[slot],
+      );
+      const bytes = [c.r, c.g, c.b].map((v) => Math.round(v * 255));
+      albedo.set([...bytes, 255], i * 4);
+      if (slot === "emit_a") lamp.set([...bytes, 255], i * 4);
+    });
+    const strip = (data: Uint8Array) =>
+      RawTexture.CreateRGBATexture(
+        data,
+        PAINT_SLOTS.length,
+        1,
+        scene,
+        false,
+        false,
+        Texture.NEAREST_SAMPLINGMODE,
+      );
+    const m = new PBRMaterial(`station-drone-paint:${type}`, scene);
+    m.albedoTexture = strip(albedo);
+    m.emissiveTexture = strip(lamp);
+    m.emissiveColor = Color3.White();
+    m.emissiveIntensity = 1.6;
+    m.metallic = 0.05;
+    m.roughness = 0.5;
+    return m;
+  }
+  function batch(
+    name: string,
+    mesh: Mesh,
+    material: Material,
+    kind: "body" | "light" | "line",
+  ): Batch {
+    mesh.name = name;
+    mesh.parent = parent;
+    mesh.material = material;
+    mesh.isPickable = false;
+    mesh.hasVertexAlpha = false;
+    // Instances move every frame: testing one box around them all is no gain.
+    mesh.alwaysSelectAsActiveMesh = true;
+    mesh.metadata = { ...mesh.metadata, role: "effect" };
+    const matrices = new Float32Array(CAPACITY * 16),
+      colours = new Float32Array(CAPACITY * 4).fill(1);
+    mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+    mesh.thinInstanceSetBuffer("color", colours, 4, false);
+    mesh.thinInstanceCount = 0;
+    mesh.setEnabled(false);
+    options.onMesh?.(mesh, kind);
+    return { mesh, matrices, colours, count: 0 };
+  }
+  function build(type: DroneType, model: DroneModel): Kit {
+    glow ??= plain("station-drone-light");
+    const material = paint(type);
+    const make = (kind: "body" | "light") =>
+      model.parts.map((part) => {
+        const data = part[kind];
+        if (!data) return undefined;
+        const mesh = new Mesh(part.name, scene);
+        data.applyToMesh(mesh);
+        return batch(
+          `station-drone:${type}:${part.name}.${kind}`,
+          mesh,
+          kind === "body" ? material : glow!,
+          kind,
+        );
+      });
+    const bodies = make("body"),
+      lamps = make("light");
+    return {
+      model,
+      bodies,
+      lights: lamps,
+      at: model.parts.map(() => new Matrix()),
+      dispose() {
+        for (const b of [...bodies, ...lamps]) b?.mesh.dispose();
+        material.dispose(false, true);
+      },
+    };
+  }
+  function kitOf(type: DroneType) {
+    let kit = kits.get(type);
+    if (kit) return kit;
+    kits.set(type, (kit = build(type, standInModel(type))));
+    const url = options.modelUrl?.(type);
+    if (url && !loading.has(type)) {
+      loading.add(type);
+      void loadDroneModel(scene, url)
+        .then((model) => {
+          if (disposed) return;
+          kits.get(type)?.dispose();
+          kits.set(type, build(type, model));
+        })
+        // Without its model a drone stays a grey one: it must still be seen.
+        .catch(() => undefined);
+    }
+    return kit;
+  }
+  function put(b: Batch, m: Matrix, r: number, g: number, blue: number) {
+    if (b.count >= CAPACITY) return;
+    m.copyToArray(b.matrices, b.count * 16);
+    b.colours.set([r, g, blue, 1], b.count * 4);
+    b.count++;
+  }
+
+  const turn = new Matrix(),
+    other = new Matrix(),
+    root = new Matrix();
+  /** Turn of one part around its own pivot. */
+  function partTurn(tags: readonly string[], name: string, p: DronePose) {
+    if (tags.includes("spin")) return Matrix.RotationYToRef(p.fan, turn);
+    if (tags.includes("tilt")) return Matrix.RotationXToRef(-p.pitch, turn);
+    if (tags.includes("head")) return Matrix.RotationYToRef(-p.swing, turn);
+    if (tags.includes("gun")) return Matrix.RotationYToRef(-p.swing, turn);
+    if (tags.includes("brace"))
+      return Matrix.RotationXToRef(-0.9 * (1 - p.brace), turn);
+    if (tags.includes("guard"))
+      return Matrix.RotationYToRef(
+        name.endsWith(".l") ? p.open : name.endsWith(".r") ? -p.open : 0,
+        turn,
+      );
+    Matrix.IdentityToRef(turn);
+  }
+  function place(p: DronePose) {
+    const kit = kitOf(p.type),
+      { parts, muzzle } = kit.model;
+    // Nose down, right side down, then the clockwise turn, seen from above.
+    Matrix.RotationXToRef(-p.pitch, root);
+    Matrix.RotationZToRef(-p.roll, other);
+    root.multiplyToRef(other, root);
+    Matrix.RotationYToRef(-p.yaw, other);
+    root.multiplyToRef(other, root);
+    root.setTranslationFromFloats(p.x, p.z, -p.y);
+    const shine = (p.wreck ? 0.45 : p.hurt ? 0.8 : 1) + 2.2 * p.flash,
+      light = lights[p.light];
+    parts.forEach((part, i) => {
+      const at = kit.at[i]!,
+        [x, y, z] = part.pivot,
+        { tags } = part;
+      partTurn(tags, part.name, p);
+      const gun = tags.includes("gun"),
+        sunk = part.name === "guard.c" ? p.open * 0.2 : 0;
+      // A kick along the barrel, whichever way it points.
+      const back = gun ? p.recoil * 0.07 : 0;
+      turn.setTranslationFromFloats(
+        x - Math.sin(p.swing) * back,
+        y - sunk,
+        z + Math.cos(p.swing) * back,
+      );
+      turn.multiplyToRef(i ? kit.at[part.parent]! : root, at);
+      const gone =
+        (tags.includes("shed") && (p.hurt || p.wreck)) ||
+        (tags.includes("wreck") && p.wreck) ||
+        (tags.includes("guard") && !p.guarded);
+      if (gone) return;
+      const body = kit.bodies[i],
+        lamp = kit.lights[i];
+      if (body) put(body, at, shine, shine, shine);
+      if (lamp) put(lamp, at, light[0], light[1], light[2]);
+    });
+    let node = nodes.get(p.id);
+    if (!node) {
+      const floor = new TransformNode(`station-drone:${p.id}`, scene);
+      floor.parent = parent;
+      nodes.set(p.id, (node = { floor, muzzle: new Matrix() }));
+    }
+    node.floor.position.set(p.x, 0, -p.y);
+    Matrix.TranslationToRef(...muzzle.at, turn);
+    turn.multiplyToRef(kit.at[muzzle.part]!, node.muzzle);
+    if (p.line) aimLine(p, node.muzzle);
+  }
+  /** The sniper's warning: thin and yellow, then red once the aim is locked. */
+  function aimLine(p: DronePose, from: Matrix) {
+    if (!line) {
+      beam = plain("station-drone-line", 0.55);
+      line = batch(
+        "station-drone:line",
+        CreateBox("line", { size: 1 }, scene),
+        beam,
+        "line",
+      );
+    }
+    const aim = motion.aim(p.id) ?? p.yaw,
+      m = from.m,
+      long = options.reach?.(p.x, p.y, aim) ?? DRONES.sniper.rangeM,
+      wide = p.light === "fire" ? 0.05 : 0.022,
+      sin = Math.sin(aim),
+      cos = Math.cos(aim);
+    Matrix.ScalingToRef(wide, wide, long, root);
+    Matrix.RotationYToRef(-aim, other);
+    root.multiplyToRef(other, root);
+    root.setTranslationFromFloats(
+      m[12]! + (sin * long) / 2,
+      m[13]!,
+      m[14]! - (cos * long) / 2,
+    );
+    const c = lights[p.light];
+    put(line, root, c[0], c[1], c[2]);
+  }
+  const batches = function* () {
+    for (const kit of kits.values()) {
+      for (const b of kit.bodies) if (b) yield b;
+      for (const b of kit.lights) if (b) yield b;
+    }
+    if (line) yield line;
+  };
+
+  return {
+    /** Once per frame. `now` in milliseconds of a steady clock, `dt` seconds. */
+    update(rows: readonly DroneRow[], now: number, dt: number) {
+      if (disposed || (!rows.length && !nodes.size)) return;
+      for (const b of batches()) b.count = 0;
+      const poses = motion.step(rows, now, dt);
+      for (const p of poses) place(p);
+      for (const b of batches()) {
+        b.mesh.setEnabled(b.count > 0);
+        b.mesh.thinInstanceCount = b.count;
+        if (!b.count) continue;
+        b.mesh.thinInstanceBufferUpdated("matrix");
+        b.mesh.thinInstanceBufferUpdated("color");
+      }
+      const here = new Set(poses.map((p) => p.id));
+      for (const [id, node] of nodes)
+        if (!here.has(id)) {
+          node.floor.dispose();
+          nodes.delete(id);
+        }
+    },
+    /** A drone as the shooter of a combat effect, for `createCombatFx`. */
+    body(id: string, itemId: string) {
+      const node = nodes.get(id);
+      if (!node) return undefined;
+      return {
+        root: node.floor,
+        held: {
+          itemId,
+          muzzle() {
+            const world = node.muzzle.multiply(parent.computeWorldMatrix(true));
+            return {
+              position: world.getTranslation(),
+              direction: Vector3.TransformNormal(
+                new Vector3(0, 0, -1),
+                world,
+              ).normalize(),
+            };
+          },
+          playItem() {},
+          reload() {},
+        },
+      };
+    },
+    /** Load every type now, for a loading screen or a review. */
+    prepare: () => {
+      for (const type of DRONE_TYPES) kitOf(type);
+    },
+    dispose() {
+      disposed = true;
+      for (const kit of kits.values()) kit.dispose();
+      for (const { floor } of nodes.values()) floor.dispose();
+      line?.mesh.dispose();
+      beam?.dispose();
+      glow?.dispose();
+      kits.clear();
+      nodes.clear();
+    },
+  };
+}
+export type StationDrones = ReturnType<typeof createStationDrones>;
