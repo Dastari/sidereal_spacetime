@@ -3,9 +3,10 @@
  * modal dialogs, and compact context menus across desktop and touch viewports.
  * Local sample state only; never mutates live game state.
  */
-import { drawReadout } from "./glass-controls";
 import type { ItemAction } from "./item-actions";
 import { grid, type Rect } from "./layout";
+import { createMachineDemo } from "./machines/gallery";
+import { machineWindowSize } from "./machines/machine-window";
 import { type CanvasUI, palette } from "./toolkit";
 import { createWindowManager, type ManagedWindowSpec } from "./window-manager";
 
@@ -66,8 +67,7 @@ const initialCargo = (): SampleCargo[] => [
 
 export function createWindowGallery(ui: CanvasUI) {
   let cargo = initialCargo();
-  let smelterRunning = true;
-  let queuedBatches = 3;
+  let smelter = createMachineDemo(ui, "small-smelter");
   let forceTouch = false;
   let revision = 0;
   let note =
@@ -81,8 +81,12 @@ export function createWindowGallery(ui: CanvasUI) {
     },
   });
 
-  const smelterRect: Rect = { x: 0, y: 0, w: 360, h: 356 };
-  const cargoRect: Rect = { x: 0, y: 0, w: 380, h: 356 };
+  const smelterRect: Rect = {
+    x: 0,
+    y: 0,
+    ...machineWindowSize(smelter.bench.view(), Infinity, Infinity),
+  };
+  const cargoRect: Rect = { x: 0, y: 0, w: 320, h: 356 };
 
   const openDefaults = () => {
     manager.open("wm-smelter", smelterRect, 240);
@@ -100,33 +104,10 @@ export function createWindowGallery(ui: CanvasUI) {
     manager.closeContextMenu();
     ui.closeDialog?.("invalidated");
     cargo = initialCargo();
-    smelterRunning = true;
-    queuedBatches = 3;
+    smelter = createMachineDemo(ui, "small-smelter");
     for (const win of [...manager.windows]) manager.close(win.id, true);
     openDefaults();
     bump("Reset sample windows and manifest.");
-  };
-
-  const confirmPurge = (returnFocus?: string) => {
-    manager.openDialog({
-      id: "purge-smelter",
-      title: "Purge smelter queue?",
-      message:
-        "Clear all queued batches from the sample Small smelter. No live ship or stock is changed.",
-      tone: "danger",
-      acceptLabel: "Purge",
-      cancelLabel: "Cancel",
-      returnFocus,
-      onAccept: () => {
-        queuedBatches = 0;
-        smelterRunning = false;
-        bump("Confirmed: smelter queue purged.");
-      },
-      onCancel: () => {
-        note = "Cancelled queue purge.";
-        ui.invalidate();
-      },
-    });
   };
 
   const confirmJettison = (item: SampleCargo, returnFocus?: string) => {
@@ -189,15 +170,6 @@ export function createWindowGallery(ui: CanvasUI) {
         },
       },
       {
-        id: `wm-menu-transfer-${item.id}`,
-        label: "Send to smelter",
-        disabled: item.id !== "iron-ore" || !!item.locked,
-        action: () => {
-          queuedBatches++;
-          bump(`Queued ${item.name} batch (${queuedBatches}).`);
-        },
-      },
-      {
         id: `wm-menu-jettison-${item.id}`,
         label: "Jettison…",
         danger: true,
@@ -230,6 +202,7 @@ export function createWindowGallery(ui: CanvasUI) {
         6,
       );
       const barBottom = area.y + toolbarH + 8;
+      const spare = cargo.find((item) => !item.locked);
 
       ui.button(
         "wm-toggle-smelter",
@@ -249,8 +222,8 @@ export function createWindowGallery(ui: CanvasUI) {
         "wm-open-dialog",
         "Dialog",
         toolbarButtons[2],
-        () => confirmPurge("wm-open-dialog"),
-        { variant: "secondary" },
+        () => confirmJettison(spare!, "wm-open-dialog"),
+        { variant: "secondary", disabled: !spare },
       );
       ui.button(
         "wm-toggle-touch",
@@ -297,154 +270,32 @@ export function createWindowGallery(ui: CanvasUI) {
                 title: "Small smelter",
                 placement: "below",
                 revision: String(revision),
-                entries: () => [
-                  {
-                    id: "wm-smelter-run",
-                    label: smelterRunning ? "Set standby" : "Resume smelting",
-                    checked: smelterRunning,
-                    action: () => {
-                      smelterRunning = !smelterRunning;
-                      bump(
-                        smelterRunning
-                          ? "Small smelter resumed."
-                          : "Small smelter on standby.",
-                      );
+                entries: () => {
+                  const { bench } = smelter,
+                    { order, state } = bench.view();
+                  return [
+                    {
+                      id: "wm-smelter-pause",
+                      label:
+                        state === "paused"
+                          ? "Resume production"
+                          : "Pause production",
+                      disabled: !order?.active,
+                      action: () => bench.actions.pause?.(state !== "paused"),
                     },
-                  },
-                  {
-                    id: "wm-smelter-queue",
-                    label: "Queue batch",
-                    hint: "+1",
-                    action: () => {
-                      queuedBatches++;
-                      bump(`Queued batch (${queuedBatches}).`);
+                    {
+                      id: "wm-smelter-cancel",
+                      label: "Stop production",
+                      danger: true,
+                      disabled: !order?.active,
+                      dividerBefore: true,
+                      action: () => bench.actions.cancel?.(),
                     },
-                  },
-                  {
-                    id: "wm-smelter-focus-next",
-                    label: "Switch window",
-                    disabled: manager.windows.length < 2,
-                    action: () => {
-                      manager.cycle(1);
-                    },
-                  },
-                  {
-                    id: "wm-smelter-purge",
-                    label: "Purge queue…",
-                    danger: true,
-                    disabled: queuedBatches <= 0,
-                    dividerBefore: true,
-                    action: () => confirmPurge("wm-smelter-actions"),
-                  },
-                ],
+                  ];
+                },
               }),
           },
-          draw: ({ content, touch: isTouch, openContextMenu }) => {
-            const rowH = isTouch ? 44 : 36;
-            drawReadout(
-              ui,
-              { x: content.x, y: content.y, w: content.w, h: 26 },
-              "Status",
-              smelterRunning ? "Active" : "Standby",
-              smelterRunning ? palette.green : palette.gold,
-            );
-            drawReadout(
-              ui,
-              { x: content.x, y: content.y + 30, w: content.w, h: 26 },
-              "Queued",
-              `${queuedBatches} ${queuedBatches === 1 ? "batch" : "batches"}`,
-            );
-            const batchRect: Rect = {
-              x: content.x,
-              y: content.y + 66,
-              w: content.w,
-              h: rowH,
-            };
-            ui.button(
-              "wm-smelter-batch",
-              "Iron ore batch · right-click / tap",
-              batchRect,
-              () => {
-                queuedBatches++;
-                bump(`Queued iron batch (${queuedBatches}).`);
-              },
-              { variant: "secondary" },
-            );
-            const batchHit = ui.hits.at(-1)!;
-            batchHit.actionsOnActivate = true;
-            batchHit.context = (event) => {
-              openContextMenu({
-                id: "wm-batch-menu",
-                anchor: { x: event.x, y: event.y, w: 0, h: 0 },
-                triggerId: "wm-smelter-batch",
-                title: "Iron ore batch",
-                subtitle: `${queuedBatches} queued`,
-                revision: String(revision),
-                entries: () => [
-                  {
-                    id: "wm-batch-add",
-                    label: "Add batch",
-                    hint: "+1",
-                    action: () => {
-                      queuedBatches++;
-                      bump(`Queued batch (${queuedBatches}).`);
-                    },
-                  },
-                  {
-                    id: "wm-batch-toggle",
-                    label: smelterRunning ? "Standby" : "Resume",
-                    checked: !smelterRunning,
-                    action: () => {
-                      smelterRunning = !smelterRunning;
-                      bump(
-                        smelterRunning
-                          ? "Small smelter active."
-                          : "Small smelter on standby.",
-                      );
-                    },
-                  },
-                  {
-                    id: "wm-batch-purge",
-                    label: "Purge queue…",
-                    danger: true,
-                    disabled: queuedBatches <= 0,
-                    dividerBefore: true,
-                    action: () => confirmPurge("wm-smelter-batch"),
-                  },
-                ],
-              });
-            };
-
-            const btnY = content.y + 66 + rowH + 10;
-            const halves = grid(
-              { x: content.x, y: btnY, w: content.w, h: rowH },
-              2,
-              2,
-              8,
-            );
-            ui.button(
-              "wm-smelter-toggle",
-              smelterRunning ? "Standby" : "Start",
-              halves[0],
-              () => {
-                smelterRunning = !smelterRunning;
-                bump(
-                  smelterRunning
-                    ? "Small smelter active."
-                    : "Small smelter on standby.",
-                );
-              },
-              { variant: smelterRunning ? "secondary" : "success" },
-            );
-            ui.button(
-              "wm-smelter-purge-btn",
-              "Purge",
-              halves[1],
-              () => confirmPurge("wm-smelter-purge-btn"),
-              { variant: "danger", disabled: queuedBatches <= 0 },
-            );
-            return btnY + rowH - content.y + 12;
-          },
+          draw: ({ content }) => smelter.draw(content),
         },
         {
           id: "wm-cargo",
