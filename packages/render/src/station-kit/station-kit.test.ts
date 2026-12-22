@@ -304,12 +304,47 @@ describe("station hull", () => {
       expect(dome.z[1]).toBeGreaterThan(5);
     }
   });
+  it("divides a wall of glass into sections of different bays", () => {
+    const kinds = new Set<string>(),
+      bays = (run: ReturnType<typeof glassRun>) =>
+        run.filter(({ id }) => !/rib|fin/.test(id));
+    for (const length of [3, 8, 13, 22.4, 58, 156])
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const run = glassRun(length, seed);
+        expect(run).toEqual(glassRun(length, seed));
+        let at = 0;
+        for (const part of run) {
+          expect(kit.piece(part.id), part.id).toBeDefined();
+          expect(part.at).toBeCloseTo(at, 4);
+          at += part.length;
+          kinds.add(part.id);
+        }
+        expect(at).toBeCloseTo(length, 4);
+        // A bay that stands out would run into another wall at a corner.
+        for (const { id, at: from, length: long } of run)
+          if (/oriel|lean|fin/.test(id)) {
+            expect(from).toBeGreaterThan(1.9);
+            expect(length - from - long).toBeGreaterThan(0.9);
+          }
+        // At most three equal bays in a row, then a rib and another kind.
+        let same = 0,
+          before = "";
+        for (const { id } of bays(run)) {
+          same = id === before ? same + 1 : 1;
+          before = id;
+          expect(same).toBeLessThanOrEqual(3);
+        }
+      }
+    for (const kind of ["glass", "brace", "blind", "band", "oriel", "lean"])
+      expect(kinds, kind).toContain(`hull.${kind}.4`);
+    expect(kinds).toContain("hull.fin.1");
+  });
   it("shows something large every 20 to 30 m, but one number at most", () => {
     for (const glass of [false, true])
       for (const seed of [1, 2, 3, 4, 5]) {
         const far = (number: boolean) =>
           hullRun(120, seed, glass, number).filter(({ id }) =>
-            /number|alcove/.test(id),
+            /number|alcove|tanks|armour|array/.test(id),
           );
         expect(far(true).length).toBeGreaterThanOrEqual(3);
         far(true)
@@ -322,6 +357,8 @@ describe("station hull", () => {
           far(true).filter(({ id }) => id === "hull.number.8"),
         ).toHaveLength(1);
         expect(far(false).some(({ id }) => id === "hull.number.8")).toBe(false);
+        const ids = far(true).map(({ id }) => id);
+        ids.slice(1).forEach((id, i) => expect(id).not.toBe(ids[i]));
       }
   });
   it("paints a section code once on Keystone, and not on every section", () => {

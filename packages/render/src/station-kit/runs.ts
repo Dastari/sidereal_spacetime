@@ -388,6 +388,8 @@ export function leafPanels(
 // ---- outside ----------------------------------------------------------------
 type HullPanel = [name: string, width: number];
 const CALM: HullPanel[] = [
+  // Twice, because the wide plate carries the big prints.
+  ["plate", 4],
   ["plate", 4],
   ["plate", 3],
   ["split", 4],
@@ -424,12 +426,21 @@ const GLASS: HullPanel[] = [
   ["strip", 3],
   ["window", 2],
   ["glass", 2],
+  ["brace", 4],
+  ["blind", 4],
+  ["oriel", 4],
+  ["band", 4],
+  ["blind", 2],
+  ["band", 2],
 ];
 
-/** Seen from afar: one section number, then deep bays every 20 to 30 m. */
+/** Seen from afar: one section number, then something large every 20 to 30 m. */
+const NUMBER: HullPanel = ["number", 8];
 const FAR: HullPanel[] = [
-  ["number", 8],
   ["alcove", 6],
+  ["tanks", 6],
+  ["armour", 6],
+  ["array", 6],
 ];
 
 /**
@@ -449,7 +460,8 @@ export function hullRun(
     whole = metres(length);
   let left = whole,
     due = whole < 14 ? Infinity : 3 + Math.floor(random() * 8),
-    far = number ? 0 : 1;
+    turn = Math.floor(random() * FAR.length),
+    far = number ? NUMBER : FAR[turn]!;
   const pick = (options: HullPanel[]): HullPanel => {
     const free = options.filter(
       (option) =>
@@ -463,11 +475,15 @@ export function hullRun(
     );
   };
   for (let busy = false; left > 0; busy = !busy) {
-    if (whole - left >= due && left > FAR[far]![1]) {
+    if (whole - left >= due && left > far[1]) {
       due = whole - left + 20 + Math.floor(random() * 10);
-      out.push(FAR[far]!, ["rib", 1]);
-      left -= FAR[far]![1] + 1;
-      far = 1;
+      out.push(far, ["rib", 1]);
+      left -= far[1] + 1;
+      // Never the same one twice running.
+      if (far !== NUMBER)
+        turn =
+          (turn + 1 + Math.floor(random() * (FAR.length - 1))) % FAR.length;
+      far = FAR[turn]!;
     }
     const count = 2 + Math.floor(random() * 2);
     for (let i = 0; i < count && left > 0; i++) {
@@ -487,7 +503,7 @@ export function hullRun(
 }
 
 const UNSTRIPED =
-  /^hull\.(window|glass|strip|lean|control|emitter|number|alcove|ladder|rib)\./;
+  /^hull\.(window|glass|strip|lean|brace|oriel|blind|band|fin|control|emitter|number|alcove|tanks|armour|array|ladder|rib)\./;
 /** One long rail in the faction's colour, broken by windows and ribs only. */
 export const hullStripe = (run: readonly KitRun[]): KitRun[] =>
   run
@@ -503,6 +519,9 @@ export const hullStripe = (run: readonly KitRun[]): KitRun[] =>
 const DECALS: Record<string, string[]> = {
   "hull.plate.4": [
     "decal.slashes",
+    "decal.lines",
+    "decal.chevrons",
+    "decal.block",
     "decal.hazard.4",
     "decal.text.load",
     "decal.arrow",
@@ -512,7 +531,8 @@ const DECALS: Record<string, string[]> = {
   "hull.plate.3": ["decal.text.step", "decal.stain", "decal.scuff"],
   "hull.split.4": ["decal.text.power", "decal.scuff", "decal.stain"],
 };
-/** Print for about half of the calm panels; never the same one twice running. */
+/** Print on every wide plate and on about half of the other calm panels; never
+ * the same one twice running. */
 export function hullDecals(run: readonly KitRun[], seed: number): KitRun[] {
   const random = kitRandom(seed + 90_001),
     out: KitRun[] = [];
@@ -520,7 +540,7 @@ export function hullDecals(run: readonly KitRun[], seed: number): KitRun[] {
     const options = (DECALS[id] ?? []).filter(
       (name) => name !== out.at(-1)?.id,
     );
-    if (!options.length || random() > 0.55) continue;
+    if (!options.length || (random() > 0.55 && id !== "hull.plate.4")) continue;
     out.push({
       id: options[Math.floor(random() * options.length)]!,
       at: at + 0.35 * stretch,
@@ -588,18 +608,33 @@ export function lowRun(length: number, seed: number): KitRun[] {
 }
 
 /** A wall of glass: panes of up to 4 m, with a rib after every second one. */
-export function glassRun(length: number): KitRun[] {
-  const ids: [string, number][] = [];
-  let left = metres(length);
-  for (let i = 1; left > 0; i++) {
-    const n = Math.min(4, left);
-    ids.push([`hull.glass.${n}`, n]);
-    left -= n;
-    if (i % 2 === 0 && left > 1) {
-      ids.push(["hull.rib.1", 1]);
+/** Bays of a wall of glass, 4 m each. Those that stand out keep clear of the
+ * ends of a wall, where another one may meet it. */
+const FLAT_BAYS = ["glass", "brace", "blind", "band"];
+const DEEP_BAYS = ["oriel", "lean"];
+/** A wall of glass in sections of two or three equal bays, with a rib or a
+ * blade in the faction's colour between them. No section is like the last. */
+export function glassRun(length: number, seed = 0): KitRun[] {
+  const random = kitRandom(seed + 40_009),
+    ids: [string, number][] = [],
+    whole = metres(length);
+  let left = whole,
+    last = "";
+  while (left >= 4) {
+    const bays = Math.min(Math.floor(left / 4), 2 + Math.floor(random() * 2)),
+      inside = left < whole && left - bays * 4 >= 4,
+      kinds = (inside ? [...DEEP_BAYS, ...FLAT_BAYS] : FLAT_BAYS).filter(
+        (kind) => kind !== last,
+      );
+    last = kinds[Math.floor(random() * kinds.length)]!;
+    for (let i = 0; i < bays; i++) ids.push([`hull.${last}.4`, 4]);
+    left -= bays * 4;
+    if (left > 1) {
+      ids.push([random() < 0.5 ? "hull.fin.1" : "hull.rib.1", 1]);
       left -= 1;
     }
   }
+  if (left > 0) ids.push([`hull.glass.${left}`, left]);
   return laid(length, ids);
 }
 
