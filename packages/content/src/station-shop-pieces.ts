@@ -217,10 +217,10 @@ export const PLACED_SHOP_PIECES: Readonly<Record<string, Placed>> = {
 };
 /** Places on the shell a kiosk stands in: two in front, one on either side. */
 export const KIOSK_SLOTS: readonly ShopSlot[] = [
-  slot(-0.72, -1.18, 1.035, [0.6, 0.5, 0.42]),
-  slot(0.72, -1.18, 1.035, [0.6, 0.5, 0.42]),
-  slot(1.18, -0.2, 1.035, [0.6, 0.5, 0.42], { turnDeg: 90 }),
-  slot(-1.18, -0.2, 1.035, [0.6, 0.5, 0.42], { turnDeg: 270 }),
+  slot(-0.72, -1.18, 0.905, [0.6, 0.5, 0.42]),
+  slot(0.72, -1.18, 0.905, [0.6, 0.5, 0.42]),
+  slot(1.18, -0.2, 0.905, [0.6, 0.5, 0.42], { turnDeg: 90 }),
+  slot(-1.18, -0.2, 0.905, [0.6, 0.5, 0.42], { turnDeg: 270 }),
 ];
 
 /** The shop furniture the station's list has in a room: what carries goods, the
@@ -284,7 +284,7 @@ export function placedShopPieces(furnish: StationFurnish, room: string) {
       kind: "counter",
       at: [tidy(x), tidy(y)],
       rotationDeg,
-      size: [tidy(to - from), 0.8, 1.05],
+      size: [tidy(to - from), 0.8, 0.9],
       placed: true,
     };
   }

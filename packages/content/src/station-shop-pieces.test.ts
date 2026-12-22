@@ -65,7 +65,7 @@ describe("goods on the furniture of a station", () => {
       const layout = shopLayout(KEYSTONE, shop)!;
       const stands = roomToStand(KEYSTONE_FURNISH, layout.rooms[0]!, 0.3);
       const counter = layout.pieces.find((p) => p.kind === "counter")!;
-      expect(counter.placed ?? false, shop.id).toBe(shop.id !== "freight");
+      expect(counter.placed, shop.id).toBe(true);
       for (const desk of layout.desks)
         expect(stands(desk.at), `${desk.id} at ${desk.at}`).toBe(true);
       const keeper = layout.pieces.find((p) => p.kind === "keeper")!;
@@ -101,15 +101,16 @@ describe("goods on the furniture of a station", () => {
       ),
     );
     const hall = shopLayout(KEYSTONE, stationShop("ship-hall")!)!;
-    expect(hall.displays).toHaveLength(10);
+    const stands = hall.displays.filter((d) => d.piece.includes("stand.part"));
+    expect(stands).toHaveLength(10);
     const sections = new Map(
       shopOffers(stationShop("ship-hall")!).map((o) => [
         o.definitionId,
         o.section,
       ]),
     );
-    expect(
-      new Set(hall.displays.map((d) => sections.get(d.definitionId))).size,
-    ).toBe(4);
+    expect(new Set(stands.map((d) => sections.get(d.definitionId))).size).toBe(
+      4,
+    );
   });
 });

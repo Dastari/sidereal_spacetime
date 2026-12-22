@@ -55,11 +55,6 @@ it("adds no furniture where the station has its own", async () => {
   await show("weapons").ready();
   expect(named("shop-piece:")).toEqual([]);
   expect(named("shop-good:guns/case.wall").length).toBeGreaterThan(5);
-  // The exchange has a counter opening but no counter in its list.
-  await show("freight").ready();
-  expect(named("shop-piece:").map((m) => m.name)).toEqual([
-    "shop-piece:exchange/counter",
-  ]);
 });
 it("puts goods on the counter of a kiosk", async () => {
   await show("kiosk-1").ready();

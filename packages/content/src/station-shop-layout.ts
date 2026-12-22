@@ -190,11 +190,14 @@ function shelve(
     .map(({ o }) => o);
   // In the window: the first good of the first sections, besides its shelf.
   for (const o of inTurn.slice(0, seen.size)) put(o, ["stand"]);
-  // A figure for every chest piece, suit and uniform, best first.
-  for (const slot of ["chest", "uniform"])
-    for (const o of offers)
-      if (inventoryDefinition(o.definitionId).equipSlot === slot)
-        put(o, ["mannequin"]);
+  // A figure for every chest piece, suit and uniform; no stand stays empty.
+  const dressy = ["chest", "uniform"].flatMap((slot) =>
+    offers.filter(
+      (o) => inventoryDefinition(o.definitionId).equipSlot === slot,
+    ),
+  );
+  while (dressy.length && free.some((f) => f.kind === "mannequin"))
+    for (const o of dressy) put(o, ["mannequin"]);
   for (const o of inTurn) put(o, wanted(o));
   // A long gun lying on a short shelf would look like a toy, so only a case or
   // a rack repeats it.

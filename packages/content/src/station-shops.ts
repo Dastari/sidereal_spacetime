@@ -4,7 +4,7 @@ import {
   OPERATOR_ITEM_KITS,
   REPAIR_STOCK_ITEM_IDS,
 } from "./inventory";
-import { crewWardrobeItem } from "./crew-wardrobe";
+import { crewWardrobeItem, evaRating } from "./crew-wardrobe";
 import { STUDY_RP_WEARABLES } from "./crew-study-equipment";
 import { provision } from "./provisions";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
@@ -97,7 +97,7 @@ export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
   if (RETIRED(d)) return undefined;
   const wearable = d.wardrobeId ? crewWardrobeItem(d.wardrobeId) : undefined;
   if (wearable)
-    return wearable.eva || wearable.pressureCoverage
+    return evaRating(d.id)
       ? "eva"
       : d.storage
         ? "bag"
