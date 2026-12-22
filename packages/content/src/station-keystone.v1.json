@@ -4192,26 +4192,26 @@
         {
           "id": "C1-beam-1",
           "component": "tractor-projector.sm",
-          "at": [24, 143],
-          "upM": 3.4
+          "at": [23, 144],
+          "upM": 3.7
         },
         {
           "id": "C1-beam-2",
           "component": "tractor-projector.sm",
-          "at": [34, 143],
-          "upM": 3.4
+          "at": [35, 144],
+          "upM": 3.7
         },
         {
           "id": "C1-beam-3",
           "component": "tractor-projector.sm",
-          "at": [48, 143],
-          "upM": 3.4
+          "at": [47, 144],
+          "upM": 3.7
         },
         {
           "id": "C1-beam-4",
           "component": "tractor-projector.sm",
-          "at": [58, 143],
-          "upM": 3.4
+          "at": [59, 144],
+          "upM": 3.7
         }
       ]
     }

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import {
   STATION_SLOTS,
@@ -535,6 +536,24 @@ describe("cargo bay", () => {
     }
     expect(approach.every(([, y]) => y < -10)).toBe(true);
     expect(() => cargoBay(kit, 10, 14)).toThrow();
+  });
+  it("has a place under the header for each beam of the Keystone plan", () => {
+    const { emitters } = KEYSTONE_PLAN.cargoBays![0]!,
+      // The mouth of C1 ends 3 m from the corner of its room at 64, 144.
+      bay = cargoBay(kit, 40, 12, {
+        arms: false,
+        yokes: emitters.map(({ at }) => 61 - at[0]),
+      });
+    expect(bay.emitters).toHaveLength(emitters.length);
+    for (const { at, upM } of emitters)
+      expect(
+        bay.emitters.some(
+          (head) =>
+            Math.hypot(61 - head.at[0] - at[0], 144 - head.at[1] - at[1]) <
+              0.2 && Math.abs(head.at[2] - upM) < 0.1,
+        ),
+        `${at}`,
+      ).toBe(true);
   });
   it("hangs its beams and lays its pads where a plan wants them", () => {
     const bay = cargoBay(kit, 40, 12, {
