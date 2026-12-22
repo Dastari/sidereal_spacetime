@@ -12,6 +12,11 @@ import {
   systemPlace,
 } from "./ship-place-tables";
 import { syncShipPlaces } from "./ship-place";
+import {
+  changeMarkKey,
+  gatherMarkChance,
+  scannerMarkKey,
+} from "./scanner-marks";
 import { checkSight, syncSight } from "./character-sight";
 import {
   fillPlaces,
@@ -817,6 +822,7 @@ const db = schema(
     shipCell,
     systemPlace,
     spaceContacts,
+    scannerMarkKey,
     shipPowerLevel,
     activeCharacterSession,
     characterSelectionReceipt,
@@ -1065,6 +1071,7 @@ export const enterLab = db.reducer({ name: t.string() }, (ctx, { name }) => {
 });
 export const connectSession = db.clientConnected((ctx) => {
   componentCatalog.syncComponentSnapshots(ctx.db);
+  gatherMarkChance(ctx);
   connected(ctx);
 });
 export const bindGameSession = db.reducer(
@@ -1598,6 +1605,7 @@ export const stepWorld = db.reducer(
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
     fillPlaces(ctx.db);
+    changeMarkKey(ctx);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);

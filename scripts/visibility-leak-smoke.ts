@@ -64,6 +64,7 @@ const PRIVATE_TABLES = [
   "ship_world_motion",
   "ship_place",
   "space_contacts",
+  "scanner_mark_key",
   "ship_power_level",
   "construction_flight_fitting",
   "station",
