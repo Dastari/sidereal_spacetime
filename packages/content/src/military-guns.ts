@@ -1,4 +1,4 @@
-import type { WeaponFamily } from "./weapon-feel";
+import type { WeaponDamage, WeaponFamily } from "./weapon-feel";
 
 /**
  * The ordinary military guns: ten new shapes for weapon classes the game already has. Each one is its
@@ -6,7 +6,7 @@ import type { WeaponFamily } from "./weapon-feel";
  * `rules`, so owning one is a matter of looks. The server module reads this file; the models are listed
  * in `military-guns.catalog.json`, which only the client reads.
  */
-export interface MilitaryGun {
+export interface GunItem {
   /** Inventory definition, weapon rules and crew item. Never renamed: players own instances. */
   id: string;
   name: string;
@@ -18,17 +18,19 @@ export interface MilitaryGun {
     "pistol" | "smg" | "compact-carbine" | "rifle" | "shotgun" | "heavy-gun";
   massKg: number;
   /** Firing look in `weapon-feel.ts`, and the sound of the same name. */
-  fxProfile: `ballistic.${WeaponFamily}`;
+  fxProfile: `${WeaponDamage}.${WeaponFamily}`;
+  /** Folder under `assets/crew/` with its models and icon. */
+  art: string;
 }
 const gun = (
   id: string,
   name: string,
   role: string,
   rules: string,
-  hold: MilitaryGun["hold"],
+  hold: GunItem["hold"],
   massKg: number,
   family: WeaponFamily,
-): MilitaryGun => ({
+): GunItem => ({
   id,
   name,
   role,
@@ -36,9 +38,10 @@ const gun = (
   hold,
   massKg,
   fxProfile: `ballistic.${family}`,
+  art: "military-guns-r001",
 });
 
-export const MILITARY_GUNS: readonly MilitaryGun[] = [
+export const MILITARY_GUNS: readonly GunItem[] = [
   gun(
     "postern-ballistic",
     "Postern pistol",
@@ -130,18 +133,11 @@ export const MILITARY_GUNS: readonly MilitaryGun[] = [
     "heavy-gun",
   ),
 ];
-const BY_ID = new Map(MILITARY_GUNS.map((g) => [g.id, g]));
 
-export function militaryGun(id: string | null | undefined) {
-  return id ? BY_ID.get(id) : undefined;
-}
 /** Seconds into the reload when the old magazine leaves, the new one is home and the action closes, as
- * the models move. The Mandrel swings its cylinder out instead. Other weapons: undefined. */
-export function militaryGunReload(id: string | null | undefined) {
-  if (!militaryGun(id)) return undefined;
+ * the models move. The Mandrel swings its cylinder out instead. */
+export function militaryGunReload(id: string) {
   return id === "mandrel-ballistic"
     ? { out: 0.1, in: 0.8, ready: 0.9 }
     : { out: 0.1, in: 1, ready: 1.2 };
 }
-export const militaryGunIconUrl = (id: string) =>
-  `/assets/crew/military-guns-r001/icons/${id}.png`;
