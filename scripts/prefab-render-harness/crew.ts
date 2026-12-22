@@ -37,6 +37,8 @@ type RouteStep = {
   aim?: number;
   /** Motion fields the harness forces, e.g. crouching or carrying. */
   motion?: Record<string, unknown>;
+  /** Degrees above level the weapon points, with its own aim point; from the cursor otherwise. */
+  pitch?: number;
 };
 declare global {
   interface Window {
@@ -331,7 +333,8 @@ async function main() {
         step.aim === undefined
           ? undefined
           : { active: true, drawn: true, angle: step.aim, range: 8 };
-      crew()?.setMotionOverride(step.motion);
+      const pitch = step.pitch,
+        aim = step.aim ?? 0;
       const steps = Math.max(1, Math.round(ms / 16));
       for (let i = 0; i < steps; i++) {
         accepted += 16;
@@ -341,6 +344,22 @@ async function main() {
           state.localY += (step.vy ?? 0) * 0.05;
           world.update({ ...state });
         }
+        const at = crew()?.root.getAbsolutePosition();
+        // The cursor lies on the deck, so a raised weapon needs its own point.
+        crew()?.setMotionOverride(
+          pitch === undefined || !at
+            ? step.motion
+            : {
+                ...step.motion,
+                aimPoint: at.add(
+                  new Vector3(
+                    Math.sin(aim) * 6,
+                    1.3 + Math.tan((pitch * Math.PI) / 180) * 6,
+                    -Math.cos(aim) * 6,
+                  ),
+                ),
+              },
+        );
         // Advance everything on every step, but only pay for pixels on the frame being kept.
         const camera = scene!.activeCamera;
         const mask = camera?.layerMask ?? 0x0fffffff;

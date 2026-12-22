@@ -486,10 +486,12 @@ test("rejects unknown sockets, unknown items, another character's ship and overf
       stockArgs(characterId, shipId, Array(60).fill("wardrobe-t2-chest")),
     ),
   ).toThrow("No room");
-  // Nothing beyond the EVA suit the Wren was issued with.
+  // Nothing beyond the EVA suit the Wren was issued with and the clothes being worn.
   expect(
     f.db.inventoryItem.rows
-      .filter((i: Row) => i.definitionId.startsWith("wardrobe-"))
+      .filter(
+        (i: Row) => i.definitionId.startsWith("wardrobe-") && !i.equipmentSlot,
+      )
       .map((i: Row) => i.definitionId)
       .sort(),
   ).toEqual([...CREW_WARDROBE_KITS["eva-suit"]].sort());
