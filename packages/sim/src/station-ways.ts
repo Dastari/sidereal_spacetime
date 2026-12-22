@@ -1,0 +1,672 @@
+import {
+  stationLinkOpening,
+  stationStairRun,
+  type StationDoor,
+  type StationLink,
+  type StationPlan,
+  type StationPoint,
+  type StationRect,
+  type StationRoom,
+  type StationSide,
+} from "@sidereal/content/station-plan";
+import type { DeckColliderSegment } from "./construction-collision";
+import { stationDockDeck } from "./station-structure";
+import {
+  stationDoorClearance,
+  stationDoorOpen,
+  stationDoorTiming,
+  type StationDoorState,
+  type StationDoorTiming,
+} from "./station-door";
+import {
+  restingLift,
+  stationLiftDoor,
+  stationLiftHeight,
+  stationLiftSpec,
+  type StationLiftSpec,
+  type StationLiftState,
+} from "./station-lift";
+
+/** Everything a person passes through, worked out once per plan revision: doors,
+ * stairs, lift shafts and arches in wing metres. The live part is only the door
+ * and lift states and the clock. Server and client use the same functions. */
+
+/** Where a body is. Its height is not part of it: `stationHeight` works that out. */
+export interface StationPlace {
+  wing: string;
+  /** Always a real deck. On a stair it changes half way, in a lift on arrival. */
+  deck: number;
+  x: number;
+  y: number;
+  /** The stair or lift the body is on, else "". */
+  link: string;
+}
+export interface StationLive {
+  door(id: string): StationDoorState | undefined;
+  lift(id: string): StationLiftState | undefined;
+}
+/** One set of leaves. A plan door has one; an airlock has two (`id` and `id~b`). */
+export interface StationDoorway {
+  id: string;
+  door: StationDoor;
+  timing: StationDoorTiming;
+  a: StationPoint;
+  b: StationPoint;
+  /** 0: the wall runs along x; 1: along y. */
+  axis: 0 | 1;
+  /** Room behind it that people may always leave, whatever the lock or permit. */
+  inner: string;
+  /** Asks for permission, except on the way out. */
+  staffOnly: boolean;
+  /** The other leaves of the same airlock. */
+  pair?: string;
+  /** The lock between the two. */
+  chamber?: StationRect;
+}
+export interface StationStair {
+  link: StationLink;
+  lower: number;
+  upper: number;
+  /** Climbing metres; beyond them the landing is flat. */
+  run: number;
+  rise: number;
+}
+export interface StationShaft {
+  link: StationLink;
+  spec: StationLiftSpec;
+  /** Deck where an unused cabin stands. */
+  home: number;
+  /** Door opening at each deck. */
+  doors: ReadonlyMap<
+    number,
+    { side: StationSide; a: StationPoint; b: StationPoint }
+  >;
+}
+interface Cell {
+  segments: DeckColliderSegment[];
+  floors: StationRect[];
+  doorways: StationDoorway[];
+  stairs: StationStair[];
+  shafts: StationShaft[];
+}
+export interface StationWays {
+  plan: StationPlan;
+  /** Heights count from the floor of this deck, where the ships dock. */
+  zeroDeck: number;
+  doorways: ReadonlyMap<string, StationDoorway>;
+  stairs: ReadonlyMap<string, StationStair>;
+  shafts: ReadonlyMap<string, StationShaft>;
+  rooms: ReadonlyMap<string, StationRoom>;
+  cells: ReadonlyMap<string, Cell>;
+}
+
+export const BODY_RADIUS_M = 0.3;
+const LEAF_HALF_M = 0.08;
+const RAIL_HALF_M = 0.06;
+/** A body this close to the line of the leaves is in their way. */
+const IN_THE_WAY_M = BODY_RADIUS_M + LEAF_HALF_M + 0.07;
+const CELL_M = 8;
+/** Every cell also holds what lies this near to it. More than any sensor reach,
+ * and more than a body walks in the longest single step. */
+const REACH_M = 4;
+const NONE: Cell = {
+  segments: [],
+  floors: [],
+  doorways: [],
+  stairs: [],
+  shafts: [],
+};
+const cellKey = (wing: string, deck: number, cx: number, cy: number) =>
+  `${wing}:${deck}:${cx}:${cy}`;
+const within = (x: number, y: number, r: StationRect, pad = 0) =>
+  x >= r[0] - pad && x <= r[2] + pad && y >= r[1] - pad && y <= r[3] + pad;
+
+export function compileStationWays(plan: StationPlan): StationWays {
+  const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
+  const zeroDeck = stationDockDeck(plan);
+  const doorways = new Map<string, StationDoorway>(),
+    stairs = new Map<string, StationStair>(),
+    shafts = new Map<string, StationShaft>(),
+    cells = new Map<string, Cell>();
+  const near = (
+    wing: string,
+    deck: number,
+    [x0, y0, x1, y1]: StationRect,
+    put: (cell: Cell) => void,
+  ) => {
+    const at = (v: number) => Math.floor(v / CELL_M);
+    for (let cx = at(x0 - REACH_M); cx <= at(x1 + REACH_M); cx++)
+      for (let cy = at(y0 - REACH_M); cy <= at(y1 + REACH_M); cy++) {
+        const key = cellKey(wing, deck, cx, cy);
+        let cell = cells.get(key);
+        if (!cell)
+          cells.set(
+            key,
+            (cell = {
+              segments: [],
+              floors: [],
+              doorways: [],
+              stairs: [],
+              shafts: [],
+            }),
+          );
+        put(cell);
+      }
+  };
+  const wall = (
+    wing: string,
+    deck: number,
+    id: string,
+    a: StationPoint,
+    b: StationPoint,
+    halfWidthM: number,
+  ) => {
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) return;
+    const segment: DeckColliderSegment = { id, a, b, halfWidthM };
+    near(
+      wing,
+      deck,
+      [
+        Math.min(a[0], b[0]),
+        Math.min(a[1], b[1]),
+        Math.max(a[0], b[0]),
+        Math.max(a[1], b[1]),
+      ],
+      (cell) => cell.segments.push(segment),
+    );
+  };
+
+  for (const door of plan.doors) {
+    const axis = door.axis === "x" ? 0 : 1,
+      half = door.width / 2,
+      ends = (at: StationPoint): [StationPoint, StationPoint] =>
+        axis === 0
+          ? [
+              [at[0] - half, at[1]],
+              [at[0] + half, at[1]],
+            ]
+          : [
+              [at[0], at[1] - half],
+              [at[0], at[1] + half],
+            ];
+    const [a, b] = ends(door.at);
+    if (door.kind === "window") {
+      wall(door.wing, door.deck, `window:${door.id}`, a, b, LEAF_HALF_M);
+      continue;
+    }
+    if (door.kind === "arch" || door.kind === "counter") continue;
+    const roomA = rooms.get(door.a)!,
+      roomB = rooms.get(door.b)!;
+    // The staff side of a door is its inside; between equals it is room b.
+    const inner =
+      roomA.access === "staff" && roomB.access !== "staff" ? door.a : door.b;
+    const timing = stationDoorTiming(door.kind, door.width);
+    const add = (
+      id: string,
+      at: StationPoint,
+      extra: Partial<StationDoorway> = {},
+    ) => {
+      const [p, q] = ends(at);
+      const way: StationDoorway = {
+        id,
+        door,
+        timing,
+        a: p,
+        b: q,
+        axis,
+        inner,
+        staffOnly:
+          door.kind === "staff" || rooms.get(inner)!.access === "staff",
+        ...extra,
+      };
+      doorways.set(id, way);
+      near(door.wing, door.deck, [p[0], p[1], q[0], q[1]], (cell) =>
+        cell.doorways.push(way),
+      );
+    };
+    if (door.kind !== "airlock" || !door.chamber) {
+      add(door.id, door.at);
+      continue;
+    }
+    const across = 1 - axis;
+    const into = roomB.rect[across]! >= door.at[across]! ? 1 : -1;
+    const far: StationPoint = [...door.at];
+    far[across] = far[across]! + into * door.chamber;
+    const [fa, fb] = ends(far);
+    const chamber: StationRect = [
+      Math.min(a[0], fa[0]),
+      Math.min(a[1], fa[1]),
+      Math.max(b[0], fb[0]),
+      Math.max(b[1], fb[1]),
+    ];
+    const other = `${door.id}~b`;
+    add(door.id, door.at, { pair: other, chamber });
+    add(other, far, { pair: door.id, chamber });
+    wall(door.wing, door.deck, `lock:${door.id}:1`, a, fa, LEAF_HALF_M);
+    wall(door.wing, door.deck, `lock:${door.id}:2`, b, fb, LEAF_HALF_M);
+  }
+
+  for (const link of plan.links) {
+    const decks = link.stops.map((s) => s.deck),
+      lower = Math.min(...decks),
+      upper = Math.max(...decks);
+    if (link.kind === "stair")
+      stairs.set(link.id, {
+        link,
+        lower,
+        upper,
+        run: stationStairRun(link),
+        rise: (upper - lower) * plan.deckPitchM,
+      });
+    else {
+      const spec = stationLiftSpec(link.kind, decks, plan.deckPitchM, zeroDeck);
+      const doors = new Map<
+        number,
+        { side: StationSide; a: StationPoint; b: StationPoint }
+      >();
+      for (const deck of decks) {
+        const open = stationLinkOpening(link, deck);
+        if (!open) continue;
+        const length = Math.hypot(open.b[0] - open.a[0], open.b[1] - open.a[1]);
+        const width = Math.min(
+          length - 0.8,
+          link.kind === "goods-lift" ? 5 : 2.4,
+        );
+        const mid: StationPoint = [
+            (open.a[0] + open.b[0]) / 2,
+            (open.a[1] + open.b[1]) / 2,
+          ],
+          ux = (open.b[0] - open.a[0]) / length,
+          uy = (open.b[1] - open.a[1]) / length;
+        doors.set(deck, {
+          side: open.side,
+          a: [mid[0] - (ux * width) / 2, mid[1] - (uy * width) / 2],
+          b: [mid[0] + (ux * width) / 2, mid[1] + (uy * width) / 2],
+        });
+      }
+      shafts.set(link.id, {
+        link,
+        spec,
+        home: decks.includes(2) ? 2 : lower,
+        doors,
+      });
+    }
+    for (const deck of decks) {
+      const stair = stairs.get(link.id),
+        shaft = shafts.get(link.id);
+      near(link.wing, deck, link.rect, (cell) => {
+        cell.floors.push(link.rect);
+        if (stair) cell.stairs.push(stair);
+        if (shaft) cell.shafts.push(shaft);
+      });
+      // Four sides, with a gap where people step on and off. A hoist has none.
+      const opening = stair
+        ? stationLinkOpening(link, deck)
+        : link.kind === "hoist"
+          ? undefined
+          : shaft?.doors.get(deck);
+      const [x0, y0, x1, y1] = link.rect;
+      const sides: [StationSide, StationPoint, StationPoint][] = [
+        ["s", [x0, y0], [x1, y0]],
+        ["n", [x0, y1], [x1, y1]],
+        ["w", [x0, y0], [x0, y1]],
+        ["e", [x1, y0], [x1, y1]],
+      ];
+      for (const [side, a, b] of sides) {
+        const id = `${link.kind}:${link.id}:${deck}:${side}`;
+        if (opening?.side !== side) {
+          wall(link.wing, deck, id, a, b, RAIL_HALF_M);
+          continue;
+        }
+        wall(link.wing, deck, `${id}:1`, a, opening.a, RAIL_HALF_M);
+        wall(link.wing, deck, `${id}:2`, opening.b, b, RAIL_HALF_M);
+      }
+    }
+  }
+  return { plan, zeroDeck, doorways, stairs, shafts, rooms, cells };
+}
+
+const cellAt = (
+  ways: StationWays,
+  p: Pick<StationPlace, "wing" | "deck" | "x" | "y">,
+) =>
+  ways.cells.get(
+    cellKey(p.wing, p.deck, Math.floor(p.x / CELL_M), Math.floor(p.y / CELL_M)),
+  ) ?? NONE;
+
+/** Gaps a railing around an opening in the floor must leave: the tops of stairs
+ * and lift doors on this deck. */
+export function stationWayGaps(ways: StationWays, wing: string, deck: number) {
+  return ways.plan.links.flatMap((link) => {
+    const opening =
+      link.wing === wing && link.kind !== "hoist"
+        ? stationLinkOpening(link, deck)
+        : undefined;
+    return opening ? [opening] : [];
+  });
+}
+/** Where the floor of this deck is missing, because a stair or shaft comes up. */
+export function stationFloorHoles(
+  ways: StationWays,
+  wing: string,
+  deck: number,
+) {
+  return ways.plan.links
+    .filter(
+      (link) =>
+        link.wing === wing &&
+        link.stops.some((s) => s.deck === deck) &&
+        link.stops.some((s) => s.deck < deck),
+    )
+    .map((link) => link.rect);
+}
+
+export const liftOf = (shaft: StationShaft, live: StationLive) =>
+  live.lift(shaft.link.id) ?? restingLift(shaft.home);
+
+/** The two halves of a sliding door, as far as they reach now. */
+function leaves(
+  id: string,
+  a: StationPoint,
+  b: StationPoint,
+  open: number,
+): DeckColliderSegment[] {
+  if (open >= 1) return [];
+  const part = (1 - open) / 2;
+  const at = (t: number): StationPoint => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+  ];
+  if (!open) return [{ id, a, b, halfWidthM: LEAF_HALF_M }];
+  return [
+    { id: `${id}:1`, a, b: at(part), halfWidthM: LEAF_HALF_M },
+    { id: `${id}:2`, a: at(1 - part), b, halfWidthM: LEAF_HALF_M },
+  ];
+}
+function distance(x: number, y: number, s: DeckColliderSegment) {
+  const dx = s.b[0] - s.a[0],
+    dy = s.b[1] - s.a[1];
+  const t = Math.max(
+    0,
+    Math.min(
+      1,
+      ((x - s.a[0]) * dx + (y - s.a[1]) * dy) /
+        Math.max(1e-12, dx * dx + dy * dy),
+    ),
+  );
+  return Math.hypot(x - s.a[0] - dx * t, y - s.a[1] - dy * t);
+}
+
+/** What this lane adds to the walls and floors of a deck around one body. Covers
+ * every way within 4 m; ask again after each step. */
+export function stationWayCollision(
+  ways: StationWays,
+  live: StationLive,
+  place: StationPlace,
+  now: bigint,
+): { floors: readonly StationRect[]; segments: DeckColliderSegment[] } {
+  const cell = cellAt(ways, place);
+  const moving: DeckColliderSegment[] = [];
+  for (const way of cell.doorways)
+    moving.push(
+      ...leaves(
+        `door:${way.id}`,
+        way.a,
+        way.b,
+        stationDoorClearance(live.door(way.id), way.timing, now),
+      ),
+    );
+  for (const shaft of cell.shafts) {
+    const door = shaft.link.kind !== "hoist" && shaft.doors.get(place.deck);
+    if (!door) continue;
+    const lift = liftOf(shaft, live);
+    // Closing doors are ahead of what is drawn, like `stationDoorClearance`.
+    const at = lift.phase === "closing" ? now + 150_000n : now;
+    moving.push(
+      ...leaves(
+        `lift:${shaft.link.id}`,
+        door.a,
+        door.b,
+        stationLiftDoor(shaft.spec, lift, place.deck, at),
+      ),
+    );
+  }
+  return {
+    floors: cell.floors,
+    segments: [
+      ...cell.segments,
+      // Leaves that reached a body all the same (a long server pause) let it go;
+      // they open again on the next look.
+      ...moving.filter(
+        (s) =>
+          distance(place.x, place.y, s) >= BODY_RADIUS_M + s.halfWidthM - 1e-6,
+      ),
+    ],
+  };
+}
+
+/** Metres a body has climbed on a stair, measured along it. */
+function stairProgress(stair: StationStair, x: number, y: number) {
+  const [x0, y0, x1, y1] = stair.link.rect;
+  const s = { n: y - y0, e: x - x0, s: y1 - y, w: x1 - x }[stair.link.up!];
+  return Math.max(0, Math.min(1, s / stair.run));
+}
+const deckFloor = (ways: StationWays, deck: number) =>
+  (deck - ways.zeroDeck) * ways.plan.deckPitchM;
+
+/** Call after a step was walked: is the body on a stair or in a cabin now, and
+ * which deck does it belong to? The client predicts with the same call. */
+export function settleStationPlace(
+  ways: StationWays,
+  live: StationLive,
+  place: StationPlace,
+): StationPlace {
+  const cell = cellAt(ways, place);
+  for (const stair of cell.stairs)
+    if (within(place.x, place.y, stair.link.rect)) {
+      const deck =
+        stairProgress(stair, place.x, place.y) < 0.5
+          ? stair.lower
+          : stair.upper;
+      return deck === place.deck && place.link === stair.link.id
+        ? place
+        : { ...place, deck, link: stair.link.id };
+    }
+  for (const shaft of cell.shafts)
+    if (
+      shaft.link.kind !== "hoist" &&
+      within(place.x, place.y, shaft.link.rect)
+    ) {
+      const lift = liftOf(shaft, live);
+      const deck = lift.phase === "moving" ? place.deck : lift.to;
+      return place.link === shaft.link.id && place.deck === deck
+        ? place
+        : { ...place, deck, link: shaft.link.id };
+    }
+  return place.link ? { ...place, link: "" } : place;
+}
+
+/** Metres above the floor of the dock deck: smooth on a slope, the cabin floor in a lift. */
+export function stationHeight(
+  ways: StationWays,
+  live: StationLive,
+  place: StationPlace,
+  now: bigint,
+): number {
+  const stair = ways.stairs.get(place.link);
+  if (stair)
+    return (
+      deckFloor(ways, stair.lower) +
+      stairProgress(stair, place.x, place.y) * stair.rise
+    );
+  const shaft = ways.shafts.get(place.link);
+  if (shaft) return stationLiftHeight(shaft.spec, liftOf(shaft, live), now);
+  return deckFloor(ways, place.deck);
+}
+
+/** For feet on steps: the tread under a point of a stair. Hook for the animation. */
+export function stationStairTread(stair: StationStair, x: number, y: number) {
+  const count = Math.ceil(stair.rise / 0.18);
+  const index = Math.min(
+    count,
+    Math.floor(stairProgress(stair, x, y) * count + 1e-6),
+  );
+  return {
+    index,
+    count,
+    treadM: stair.run / count,
+    riserM: stair.rise / count,
+    /** Height of the tread above the foot of the stair. */
+    heightM: (index * stair.rise) / count,
+  };
+}
+
+/** Rooms a body belongs to for the visibility rules. On a stair that is both ends;
+ * in a cabin with shut doors it is none: it sees and is seen by nobody outside. */
+export function stationPlaceRooms(
+  ways: StationWays,
+  live: StationLive,
+  place: StationPlace,
+): string[] {
+  const stair = ways.stairs.get(place.link);
+  if (stair) return stair.link.stops.map((s) => s.room);
+  const shaft = ways.shafts.get(place.link);
+  if (shaft) {
+    const lift = liftOf(shaft, live);
+    if (lift.phase === "moving" || lift.phase === "idle") return [];
+    return shaft.link.stops
+      .filter((s) => s.deck === lift.to)
+      .map((s) => s.room);
+  }
+  for (const room of ways.plan.rooms)
+    if (
+      room.wing === place.wing &&
+      room.deck === place.deck &&
+      room.kind !== "void" &&
+      within(place.x, place.y, room.rect)
+    )
+      return [room.id];
+  return [];
+}
+/** Is this plan door open to sight? An airlock counts while either side is open. */
+export function stationDoorSeesThrough(
+  ways: StationWays,
+  live: StationLive,
+  door: StationDoor,
+): boolean {
+  if (["arch", "counter", "window"].includes(door.kind)) return true;
+  const way = ways.doorways.get(door.id);
+  if (!way) return true;
+  const open = (w: StationDoorway) => stationDoorOpen(live.door(w.id));
+  const other = way.pair && ways.doorways.get(way.pair);
+  return door.kind === "glass" || open(way) || (!!other && open(other));
+}
+
+export interface StationWalker extends StationPlace {
+  id: string;
+  /** May this person open staff doors here? */
+  staff: boolean;
+}
+export interface StationDoorCrowd {
+  way: StationDoorway;
+  /** Somebody in reach may pass if the door is not locked. */
+  welcome: boolean;
+  /** Somebody in reach is staff or on the way out: a lock does not stop them. */
+  free: boolean;
+  /** Somebody who is neither stands right in front of it. */
+  stranger: boolean;
+  /** A body stands between the leaves. */
+  blocked: boolean;
+}
+/** Doors somebody is in reach of. Doors nobody is near are not in the result and
+ * cost nothing. */
+export function senseStationDoors(
+  ways: StationWays,
+  people: readonly StationWalker[],
+): Map<string, StationDoorCrowd> {
+  const found = new Map<string, StationDoorCrowd>();
+  for (const person of people)
+    for (const way of cellAt(ways, person).doorways) {
+      const along = way.axis,
+        across = along === 0 ? 1 : 0,
+        at: StationPoint = [person.x, person.y];
+      const off = Math.abs(at[across] - way.a[across]);
+      const beside = Math.max(
+        way.a[along] - at[along],
+        at[along] - way.b[along],
+      );
+      const blocked = off < IN_THE_WAY_M && beside < BODY_RADIUS_M;
+      // In a lock the half a person stands in tells which side they want.
+      const inLock = !!way.chamber && within(person.x, person.y, way.chamber);
+      const near = inLock
+        ? off <= way.door.chamber! / 2
+        : off <= way.timing.senseM &&
+          beside <= 0.4 &&
+          inRooms(ways, way.door, person);
+      if (!blocked && !near) continue;
+      const free =
+        person.staff ||
+        inLock ||
+        within(person.x, person.y, ways.rooms.get(way.inner)!.rect);
+      const crowd = found.get(way.id) ?? {
+        way,
+        welcome: false,
+        free: false,
+        stranger: false,
+        blocked: false,
+      };
+      crowd.welcome ||= free || !way.staffOnly;
+      crowd.free ||= free;
+      crowd.stranger ||= !free && off < 1.3;
+      crowd.blocked ||= blocked;
+      found.set(way.id, crowd);
+    }
+  return found;
+}
+function inRooms(ways: StationWays, door: StationDoor, p: StationPlace) {
+  return [door.a, door.b].some((id) =>
+    within(p.x, p.y, ways.rooms.get(id)!.rect),
+  );
+}
+
+/** Is anybody in the doorway of this shaft at the deck where its cabin stands? */
+export function stationShaftBlocked(
+  shaft: StationShaft,
+  deck: number,
+  people: Iterable<StationPlace>,
+): boolean {
+  const door = shaft.doors.get(deck);
+  if (!door) return false;
+  const line: DeckColliderSegment = {
+    id: "",
+    a: door.a,
+    b: door.b,
+    halfWidthM: 0,
+  };
+  for (const p of people)
+    if (
+      p.wing === shaft.link.wing &&
+      p.deck === deck &&
+      distance(p.x, p.y, line) < IN_THE_WAY_M
+    )
+      return true;
+  return false;
+}
+/** May somebody at this place press the call button of this deck? */
+export function stationLiftInReach(
+  shaft: StationShaft,
+  place: StationPlace,
+  reachM = 2.5,
+): "cabin" | "landing" | undefined {
+  if (shaft.link.kind === "hoist" || place.wing !== shaft.link.wing) return;
+  if (place.link === shaft.link.id) return "cabin";
+  const door = shaft.doors.get(place.deck);
+  if (!door || within(place.x, place.y, shaft.link.rect)) return;
+  const near = distance(place.x, place.y, {
+    id: "",
+    a: door.a,
+    b: door.b,
+    halfWidthM: 0,
+  });
+  return near <= reachM ? "landing" : undefined;
+}

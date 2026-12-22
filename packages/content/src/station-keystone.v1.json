@@ -1648,7 +1648,8 @@
       "axis": "x",
       "at": [196, 54],
       "width": 4,
-      "kind": "airlock"
+      "kind": "airlock",
+      "chamber": 3
     },
     {
       "id": "lobby--ready",
@@ -1736,7 +1737,8 @@
       "axis": "y",
       "at": [172, 11],
       "width": 2,
-      "kind": "airlock"
+      "kind": "airlock",
+      "chamber": 3
     },
     {
       "id": "arena--drones",
@@ -2118,7 +2120,10 @@
           "deck": 3,
           "room": "ring"
         }
-      ]
+      ],
+      "up": "n",
+      "landing": 2,
+      "exit": "w"
     },
     {
       "id": "l1-lift-2",
@@ -2129,15 +2134,18 @@
       "stops": [
         {
           "deck": 1,
-          "room": "wlobby"
+          "room": "wlobby",
+          "side": "e"
         },
         {
           "deck": 2,
-          "room": "atrium"
+          "room": "atrium",
+          "side": "e"
         },
         {
           "deck": 3,
-          "room": "ring"
+          "room": "ring",
+          "side": "w"
         }
       ]
     },
@@ -2150,15 +2158,18 @@
       "stops": [
         {
           "deck": 1,
-          "room": "wlobby"
+          "room": "wlobby",
+          "side": "w"
         },
         {
           "deck": 2,
-          "room": "atrium"
+          "room": "atrium",
+          "side": "w"
         },
         {
           "deck": 3,
-          "room": "ring"
+          "room": "ring",
+          "side": "e"
         }
       ]
     },
@@ -2177,7 +2188,8 @@
           "deck": 2,
           "room": "atrium"
         }
-      ]
+      ],
+      "up": "s"
     },
     {
       "id": "l2-stair-5",
@@ -2194,7 +2206,10 @@
           "deck": 2,
           "room": "flift"
         }
-      ]
+      ],
+      "up": "s",
+      "landing": 2,
+      "exit": "w"
     },
     {
       "id": "l2-goods-lift-6",
@@ -2205,11 +2220,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "lifth"
+          "room": "lifth",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "flift"
+          "room": "flift",
+          "side": "n"
         }
       ]
     },
@@ -2222,11 +2239,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "lifth"
+          "room": "lifth",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "flift"
+          "room": "flift",
+          "side": "n"
         }
       ]
     },
@@ -2245,7 +2264,10 @@
           "deck": 2,
           "room": "hall"
         }
-      ]
+      ],
+      "up": "n",
+      "landing": 2,
+      "exit": "e"
     },
     {
       "id": "l3-lift-9",
@@ -2256,11 +2278,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "shops"
+          "room": "shops",
+          "side": "e"
         },
         {
           "deck": 2,
-          "room": "hall"
+          "room": "hall",
+          "side": "e"
         }
       ]
     },
@@ -2279,7 +2303,10 @@
           "deck": 3,
           "room": "view"
         }
-      ]
+      ],
+      "up": "w",
+      "landing": 1.5,
+      "exit": "s"
     },
     {
       "id": "l4-lift-11",
@@ -2290,11 +2317,13 @@
       "stops": [
         {
           "deck": 2,
-          "room": "lobby"
+          "room": "lobby",
+          "side": "n"
         },
         {
           "deck": 3,
-          "room": "view"
+          "room": "view",
+          "side": "s"
         }
       ]
     },
@@ -2313,7 +2342,8 @@
           "deck": 3,
           "room": "hotel"
         }
-      ]
+      ],
+      "up": "e"
     },
     {
       "id": "l5-lift-13",
@@ -2324,11 +2354,13 @@
       "stops": [
         {
           "deck": 2,
-          "room": "lounge"
+          "room": "lounge",
+          "side": "s"
         },
         {
           "deck": 3,
-          "room": "hotel"
+          "room": "hotel",
+          "side": "s"
         }
       ]
     },
@@ -2341,11 +2373,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "ware"
+          "room": "ware",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "guns"
+          "room": "guns",
+          "side": "s"
         }
       ]
     },
@@ -2358,11 +2392,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "ware"
+          "room": "ware",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "armour"
+          "room": "armour",
+          "side": "s"
         }
       ]
     },
@@ -2375,11 +2411,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "general"
+          "room": "general",
+          "side": "n"
         }
       ]
     },
@@ -2392,11 +2430,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "eva-shop"
+          "room": "eva-shop",
+          "side": "n"
         }
       ]
     },
@@ -2409,11 +2449,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "food"
+          "room": "food",
+          "side": "n"
         }
       ]
     },
@@ -2426,11 +2468,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "plant"
+          "room": "plant",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "engines"
+          "room": "engines",
+          "side": "s"
         }
       ]
     },
@@ -2443,11 +2487,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "plant"
+          "room": "plant",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "power-s"
+          "room": "power-s",
+          "side": "s"
         }
       ]
     },
@@ -2460,11 +2506,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "shops"
+          "room": "shops",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "mounts"
+          "room": "mounts",
+          "side": "n"
         }
       ]
     },
@@ -2477,11 +2525,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "shops"
+          "room": "shops",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "paint"
+          "room": "paint",
+          "side": "n"
         }
       ]
     },
@@ -2494,11 +2544,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "armoury"
+          "room": "armoury",
+          "side": "s"
         }
       ]
     }
