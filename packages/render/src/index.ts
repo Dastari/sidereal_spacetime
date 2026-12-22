@@ -235,6 +235,7 @@ import {
   type StationPose,
 } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
+import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
@@ -260,6 +261,8 @@ export type SceneState = {
   shipCargoContainers?: readonly ShipCargoPlacement[];
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
+  /** The way a map kiosk lit on the station floor, for this player only. */
+  stationGuide?: StationGuide;
   /** People the server shows through the glass of a station near by. */
   stationPeople?: readonly StationPersonSeen[];
   /** Accepted deck speeds for the player's own walk. Absent when this client

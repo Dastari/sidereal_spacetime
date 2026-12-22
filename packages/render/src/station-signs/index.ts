@@ -496,10 +496,13 @@ export function createStationSigns(
   }
   /** Rooms to look at again; done once a frame, after all the news is in. */
   const stale = new Set<string>();
+  /** Meshes came or went since the last `update`. */
+  let swapped = false;
   function flush() {
     if (!stale.size) return;
     refresh(stale);
     stale.clear();
+    swapped = true;
   }
   return {
     floor,
@@ -561,6 +564,7 @@ export function createStationSigns(
           parent,
         );
       guideLine?.show(shown);
+      swapped = true;
     },
     /** An alarm: red ways on the floor from each unsafe room to a safe one. */
     setAlarm(unsafe: ReadonlySet<string> | undefined) {
@@ -578,6 +582,7 @@ export function createStationSigns(
           )
         : undefined;
       escape?.show(shown);
+      swapped = true;
     },
     /** The print on the roof: on while the station is seen from outside. */
     setRoofVisible(on: boolean) {
@@ -607,7 +612,7 @@ export function createStationSigns(
     },
     /**
      * Once a frame. `still` holds every tube steady: pass it for reduced
-     * motion or reduced flashing.
+     * motion or reduced flashing. True when meshes came or went.
      */
     update(seconds: number, still: boolean) {
       flush();
@@ -616,6 +621,9 @@ export function createStationSigns(
       fade(seconds, still);
       guideLine?.update(seconds, still);
       escape?.update(seconds, still);
+      const changed = swapped;
+      swapped = false;
+      return changed;
     },
     /** Compass bearing the camera looks along, clockwise from +Y, in radians. */
     setView(bearing: number) {
@@ -624,6 +632,7 @@ export function createStationSigns(
       if (next === facing) return;
       facing = next;
       refresh();
+      swapped = true;
     },
     stats: () => (
       flush(),

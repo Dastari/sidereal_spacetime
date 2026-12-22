@@ -9,6 +9,7 @@ import {
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { stationFloor } from "@sidereal/sim/station-floor-signs";
 import { createStationView } from "../station/station-view";
+import { createStationVessel } from "../station/vessel";
 import { attachStationSigns } from "./attach";
 import { createStationSigns, onceEach } from "./index";
 
@@ -132,4 +133,48 @@ it("says each thing once when all print is turned to the camera", () => {
         print.id,
       ).toBe(true);
   }
+});
+
+it("comes to the player's station once the letters have loaded", async () => {
+  let loaded = () => {};
+  vi.stubGlobal("document", {
+    fonts: { ready: new Promise<void>((done) => (loaded = done)) },
+  });
+  const own = new Scene(engine),
+    root = new TransformNode("station", own);
+  const vessel = createStationVessel(own, root, {
+    id: "s",
+    planId: plan.id,
+    planRevision: plan.revision,
+  });
+  const camera = { alpha: Math.PI / 2 } as never,
+    state = { constructionDeckId: "s/deck-2", reducedMotion: true },
+    at = { localX: 134, localY: 80, heading: 0 };
+  const signs = () =>
+    own.meshes.filter((m) => m.name.startsWith("station-signs-"));
+  vessel.update(state, at, camera, Infinity);
+  expect(signs()).toHaveLength(0);
+  loaded();
+  await Promise.resolve();
+  await Promise.resolve();
+  // Attached late, they still learn the rooms in view and the walls cut low.
+  expect(vessel.update(state, at, camera, 0.1)).toBe(true);
+  expect(signs().some((m) => m.isEnabled())).toBe(true);
+  expect(vessel.update(state, at, camera, 0.1)).toBe(false);
+  // The way a kiosk lit comes and goes with the state of this player.
+  const lit = stationGuide(
+    stationWays(plan),
+    { wing: "main", deck: 2, room: "atrium", at: [134, 80] },
+    "arrivals",
+  );
+  const lines = () =>
+    own.meshes.filter((m) => m.name.startsWith("station-guide-"));
+  vessel.update({ ...state, stationGuide: lit }, at, camera, 0.1);
+  expect(lines().length).toBeGreaterThan(1);
+  vessel.update(state, at, camera, 0.1);
+  expect(lines()).toHaveLength(0);
+  vessel.dispose();
+  expect(signs()).toHaveLength(0);
+  own.dispose();
+  vi.unstubAllGlobals();
 });

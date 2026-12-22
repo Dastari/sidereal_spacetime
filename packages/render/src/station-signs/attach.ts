@@ -3,10 +3,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { StationView, StationViewFrame } from "../station/station-view";
 import { createStationSigns, type StationSignsOptions } from "./index";
 
-/**
- * All signs of the station the player walks in, hung on its view. Attach
- * before the view's first `update`, so every cut wall is heard of.
- */
+/** All signs of the station the player walks in, hung on its view. */
 export function attachStationSigns(
   scene: Scene,
   parent: TransformNode,
@@ -41,7 +38,7 @@ export function attachStationSigns(
           .filter(({ deck }) => deck === frame.deck)
           .map(({ x, y }) => [x, y]),
       );
-      signs.update(seconds, still);
+      return signs.update(seconds, still);
     },
     dispose() {
       for (const off of stop) off();
