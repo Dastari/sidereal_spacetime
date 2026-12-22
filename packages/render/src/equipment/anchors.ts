@@ -43,9 +43,15 @@ export function equipmentAimSource(
   const matrix = () => {
     // A solved hand can change after the attachment intermediates were cached
     // this frame. Refresh the complete chain before reading the physical socket.
-    const chain:TransformNode[]=[];
-    for(let node:TransformNode|null=importedRoot;node;node=node.parent as TransformNode|null)chain.push(node);
-    for(let i=chain.length-1;i>=0;i--)chain[i].computeWorldMatrix(true);
+    const chain: TransformNode[] = [];
+    for (
+      let node: TransformNode | null = importedRoot;
+      node;
+      node = node.parent as TransformNode | null
+    )
+      chain.push(node);
+    for (let i = chain.length - 1; i >= 0; i--)
+      chain[i].computeWorldMatrix(true);
     return importedRoot.getWorldMatrix();
   };
   return {

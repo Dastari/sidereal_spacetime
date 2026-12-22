@@ -1,6 +1,7 @@
 /** Immutable catalogue revision; provisional, not owner-approved. Existing inventory identities remain authoritative. */
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
+import evaPack from "./crew-eva-pack.catalog.json";
 import { characterComponent } from "./character-components";
 import { crewWardrobeItem } from "./crew-wardrobe";
 
@@ -38,7 +39,12 @@ export type StudyItem = {
   palette: Record<string, string>;
   families?: Record<string, string>;
 };
-export const CREW_STUDY = raw as unknown as {
+/** Game-owned part beside the pinned study: the EVA jetpack. Provisional. */
+export const CREW_EVA_PACK = evaPack;
+export const CREW_STUDY = {
+  ...raw,
+  parts: { ...raw.parts, ...evaPack.parts },
+} as unknown as {
   revision: string;
   sourceCommit: string;
   manifestSha256: string;
@@ -82,7 +88,9 @@ export const CREW_REFIT = refit;
 export const crewStudyUrl = (file: string) =>
   (Object.hasOwn(CREW_REFIT.files, file)
     ? `/assets/crew/${CREW_REFIT.revision}/`
-    : CREW_STUDY_BASE) + file.split("/").map(encodeURIComponent).join("/");
+    : Object.hasOwn(CREW_EVA_PACK.packs, file)
+      ? `/assets/crew/${CREW_EVA_PACK.revision}/`
+      : CREW_STUDY_BASE) + file.split("/").map(encodeURIComponent).join("/");
 export type StudyPartRequest = { id: string; regions?: string[] };
 
 export function crewStudyPartFile(
@@ -128,7 +136,7 @@ export function crewStudyEquipment(
     const eva: Record<string, StudyPartRequest> = {
       uniform: { id: "uniform.pilot" },
       helmet: { id: "headwear.eva_helmet" },
-      back: { id: "armor.back.t3" },
+      back: { id: "back.eva_jetpack" },
       boots: { id: "boots.heavy" },
     };
     return eva[slot];

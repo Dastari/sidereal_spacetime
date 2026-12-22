@@ -4,6 +4,8 @@ import { setItemPresentationSource } from "@sidereal/content/item-presentation";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import type { DbConnection } from "@sidereal/net";
 import { openInventoryOperations } from "./inventory-operations";
+import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
+import type { OwnMedkitRow } from "./medkit-use";
 
 afterEach(() => setItemPresentationSource(null));
 const grid = {
@@ -77,6 +79,7 @@ function setup(
     }[],
     ownReachableCargoSlotPolicies: [],
     ownReachableCargoContainers: [] as (typeof grid & { revision: bigint })[],
+    ownMedkitUse: [] as OwnMedkitRow[],
     ownCharacterVitals: [{ health: 20, maxHealth: 100, state: "alive" }],
     ownCombat: [
       { weaponItemId: "device", energy: 80, capacity: 100, shotCost: 8 },
@@ -116,16 +119,7 @@ function setup(
     >();
     const messages: string[] = [];
     let input: ((value: string) => void) | undefined;
-    const ui = {
-      width: 980,
-      height: 780,
-      hits: [],
-      invalidate() {},
-      windowFrame() {},
-      scrollRegion(_r: unknown, draw: () => void) {
-        draw();
-      },
-      text() {},
+    const ui = serviceTestUi({
       paragraph(text: string) {
         messages.push(text);
       },
@@ -152,8 +146,8 @@ function setup(
       ) {
         input = change;
       },
-    };
-    display.draw(ui as unknown as Parameters<typeof display.draw>[0]);
+    });
+    display.draw(ui);
     return { buttons, messages, input };
   }
   const press = (id: string) => {
@@ -302,9 +296,10 @@ it("reviews only the requested medkit and waits for explicit confirmation", asyn
     expectedRevision: 7n,
     operationId: expect.any(String),
   });
-  await Promise.resolve();
+  await vi.waitFor(() =>
+    expect(paint().messages).toContain("Using the medkit."),
+  );
   expect(paint().buttons.has("use-other-")).toBe(false);
-  expect(paint().messages).toContain("Inventory updated.");
 });
 it("never substitutes another stack if a quick supply leaves the character", () => {
   const { press, paint, data, reducers } = setup("kit");
@@ -357,6 +352,60 @@ it("requires a compatible target to confirm the requested power cell", () => {
     expectedRevision: 7n,
     operationId: expect.any(String),
   });
+});
+it("says how long a medkit takes, and why the next one cannot start yet", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    const { paint, data, dispose } = setup("kit");
+    data.ownInventoryItems.push(item("kit", "medkit"));
+    const button = () => paint().buttons.get("use-kit-")!;
+    expect(button()).toMatchObject({
+      label: "Restore up to 50 health · takes 2 s",
+      disabled: false,
+    });
+    const row = {
+      characterId: "me",
+      itemId: "",
+      startedMicros: 0n,
+      finishMicros: 0n,
+      readyMicros: 0n,
+      sequence: 0n,
+      endedMicros: 0n,
+      outcome: "",
+      healed: 0,
+    };
+    data.ownMedkitUse.push(row);
+    button();
+    data.ownMedkitUse[0] = {
+      ...row,
+      itemId: "kit",
+      startedMicros: 5_000_000n,
+      finishMicros: 7_000_000n,
+    };
+    expect(button()).toMatchObject({
+      label: "Already using a medkit",
+      disabled: true,
+    });
+    data.ownMedkitUse[0] = {
+      ...row,
+      sequence: 1n,
+      endedMicros: 7_000_000n,
+      readyMicros: 27_000_000n,
+      outcome: "healed",
+      healed: 50,
+    };
+    expect(button()).toMatchObject({
+      label: "Next medkit in 20 s",
+      disabled: true,
+    });
+    vi.advanceTimersByTime(12_500);
+    expect(button().label).toBe("Next medkit in 8 s");
+    vi.advanceTimersByTime(7_600);
+    expect(button().disabled).toBe(false);
+    dispose();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("requires missing health or energy and only uses a carried supply", () => {
   const { press, paint, data, reducers } = setup();

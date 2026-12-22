@@ -77,6 +77,7 @@ export { createDrag, type Drag, type DropTarget } from "./drag";
 export {
   drawDetailTile,
   drawFactList,
+  factListHeight,
   type DetailTile,
   type Fact,
 } from "./facts";

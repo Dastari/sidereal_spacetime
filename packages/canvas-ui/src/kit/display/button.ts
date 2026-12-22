@@ -661,6 +661,39 @@ export interface CooldownOptions {
   readonly disabled?: boolean;
   readonly variant?: ControlVariant;
 }
+/** The clockwise sweep and seconds of a wait, over any square control or item slot. */
+export function drawCooldownSweep(
+  ui: CanvasUI,
+  r: Rect,
+  remaining: number,
+  duration: number,
+) {
+  if (!(remaining > 0) || !(duration > 0)) return;
+  const shown =
+    remaining >= 10 ? String(Math.ceil(remaining)) : remaining.toFixed(1);
+  const c = ui.ctx;
+  const left = Math.min(1, remaining / duration);
+  const wedge = (from: number, to: number, inset: number, fill: string) => {
+    c.save();
+    chamfer(ui, r, 8, inset);
+    c.clip();
+    c.beginPath();
+    c.moveTo(r.x + r.w / 2, r.y + r.h / 2);
+    c.arc(r.x + r.w / 2, r.y + r.h / 2, r.w, from, to);
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+    c.restore();
+  };
+  const hand = -Math.PI / 2 + (1 - left) * Math.PI * 2;
+  wedge(hand, Math.PI * 1.5, 2, alpha(uiTheme.surface.scrim, 0.62));
+  wedge(-Math.PI / 2, hand, 0.5, alpha(palette.blue, 0.2));
+  drawText(ui, shown, r.x + r.w / 2, r.y + r.h / 2 - 9, {
+    size: 18,
+    align: "center",
+  });
+}
+
 /** Square ability with a clockwise sweep and the seconds left. */
 export function drawCooldownButton(
   ui: CanvasUI,
@@ -713,46 +746,8 @@ export function drawCooldownButton(
           glow: options.active,
         },
       );
-      if (waiting && options.duration) {
-        const c = ui.ctx;
-        c.save();
-        chamfer(ui, r, 8, 2);
-        c.clip();
-        c.beginPath();
-        c.moveTo(r.x + r.w / 2, r.y + r.h / 2);
-        const left = Math.min(1, remaining / options.duration);
-        c.arc(
-          r.x + r.w / 2,
-          r.y + r.h / 2,
-          r.w,
-          -Math.PI / 2 + (1 - left) * Math.PI * 2,
-          Math.PI * 1.5,
-        );
-        c.closePath();
-        c.fillStyle = alpha(uiTheme.surface.scrim, 0.62);
-        c.fill();
-        c.restore();
-        c.save();
-        chamfer(ui, r, 8, 0.5);
-        c.clip();
-        c.beginPath();
-        c.moveTo(r.x + r.w / 2, r.y + r.h / 2);
-        c.arc(
-          r.x + r.w / 2,
-          r.y + r.h / 2,
-          r.w,
-          -Math.PI / 2,
-          -Math.PI / 2 + (1 - left) * Math.PI * 2,
-        );
-        c.closePath();
-        c.fillStyle = alpha(palette.blue, 0.2);
-        c.fill();
-        c.restore();
-        drawText(ui, shown, r.x + r.w / 2, r.y + r.h / 2 - 9, {
-          size: 18,
-          align: "center",
-        });
-      }
+      if (waiting && options.duration)
+        drawCooldownSweep(ui, r, remaining, options.duration);
       if (options.hint) {
         const size = Math.min(18, r.w * 0.34);
         drawInputHint(ui, r.x + 4, r.y + 4, options.hint, {

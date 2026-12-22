@@ -1,4 +1,5 @@
 import { test, expect, vi } from "vitest";
+import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
@@ -190,26 +191,16 @@ test("owner service handles live power ticks, access loss and listener disposal"
   power.demandW = 3000;
   updates.get("ownShipPower")!();
   expect(invalidate).toHaveBeenCalledTimes(1);
-  const labels: string[] = [];
-  const ui = {
-    width: 900,
-    height: 800,
-    windowFrame() {},
-    scrollRegion(_: unknown, f: () => void) {
-      f();
-    },
-    text() {},
-    button(id: string) {
-      labels.push(id);
-    },
-  } as unknown as Parameters<typeof svc.display.draw>[0];
-  svc.display.draw(ui);
-  expect(labels).toContain("systems-tab-Mounts");
+  const ui = serviceTestUi({}, { width: 900, height: 800 });
+  const draw = () => {
+    ui.hits = [];
+    svc.display.draw(ui);
+    return ui.hits.map((hit) => hit.id);
+  };
+  expect(draw()).toContain("systems-tab-Mounts");
   rows.ownShips = [];
   updates.get("ownShips")!();
-  labels.length = 0;
-  svc.display.draw(ui);
-  expect(labels).not.toContain("systems-tab-Mounts");
+  expect(draw()).not.toContain("systems-tab-Mounts");
   updates.get("visibleShipLogic")!();
   svc.dispose();
   invalidate.mockClear();

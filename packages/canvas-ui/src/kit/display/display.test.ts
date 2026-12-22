@@ -15,6 +15,7 @@ import {
   drawCallout,
   drawCompareSlider,
   drawCooldownButton,
+  drawCooldownSweep,
   drawCrewDetails,
   drawCrewSlot,
   drawEmptyState,
@@ -213,6 +214,23 @@ it("blocks an ability during its cooldown and without charges", () => {
   kit.click("a");
   expect(fired).toBe(1);
   expect(kit.find("a").label).toContain("no charges");
+});
+
+it("sweeps a wait over an item slot, and draws nothing once it is over", () => {
+  const fillText = vi.fn();
+  Object.assign(kit.ui.ctx, { fillText });
+  const paint = (remaining: number, duration: number) => {
+    fillText.mockClear();
+    show(() =>
+      drawCooldownSweep(kit.ui, { ...r, w: 60, h: 60 }, remaining, duration),
+    );
+    kit.paint();
+    return fillText.mock.calls.map((call) => String(call[0]));
+  };
+  expect(paint(12.2, 20)).toContain("13");
+  expect(paint(1.44, 20)).toContain("1.4");
+  expect(paint(0, 20)).toEqual([]);
+  expect(paint(5, 0)).toEqual([]);
 });
 
 it("keeps a cooldown counting without other repaints", () => {
