@@ -94,10 +94,7 @@ export function objectDetails(
             },
           ]
         : []),
-      ...["Width", "Depth", "Height"].map((label, i) => ({
-        label,
-        value: size[i] + " m",
-      })),
+      { label: "Size", value: size.join(" × ") + " m" },
       ...(row?.kind === "light"
         ? [{ label: "Grow light", value: row.enabled ? "On" : "Off" }]
         : []),
@@ -119,9 +116,7 @@ export function objectDetails(
         ? "You are seated here"
         : undefined
       : knownStorage
-        ? storage
-          ? "Storage available"
-          : undefined
+        ? undefined
         : isHelm
           ? "Control station · Tab changes camera"
           : "Inspection only",

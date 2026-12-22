@@ -64,6 +64,10 @@ const PRIMARY: Record<string, string> = {
   personalStarterReceipt: "owner",
   gameShipAccess: "shipId",
   shipWorldMotion: "shipId",
+  shipPlace: "shipId",
+  shipCell: "shipId",
+  spaceContacts: "observerId",
+  shipPowerLevel: "shipId",
   bodyWorldMotion: "bodyId",
   worldAdmission: "characterId",
   constructionFlightBinding: "shipId",
@@ -595,6 +599,22 @@ test("stocks a loose crate aboard by its cargo id, and refuses one aboard anothe
         }),
       ),
     ).toThrow("Unknown loose crate");
+  // The gun kit goes into the same crate with ammunition to fire it.
+  const guns = [
+    ...OPERATOR_ITEM_KITS["legendary-guns"],
+    ...OPERATOR_ITEM_KITS.ammunition,
+  ];
+  stockShipCargo(
+    f.ctx,
+    stockArgs(characterId, shipId, guns, {
+      operationId: "stock-wren-loose-guns",
+      socketKey: "cargo:crate-here",
+    }),
+  );
+  const stocked = f.db.inventoryItem.rows
+    .filter((i: Row) => i.containerId === "crate-here")
+    .map((i: Row) => i.definitionId);
+  for (const id of guns) expect(stocked).toContain(id);
 });
 
 test("stocks Wren's crate additively; the owner takes a uniform and equips it (visual follows)", async () => {

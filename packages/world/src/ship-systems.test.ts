@@ -21,6 +21,7 @@ vi.mock("./construction-passenger-access", () => ({
 }));
 vi.mock("./shared-world-views", () => ({
   visibleShipMotion: () => access.visible.map((shipId) => ({ shipId })),
+  visibleShipIds: () => access.visible,
 }));
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";

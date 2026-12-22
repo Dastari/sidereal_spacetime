@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("./shared-world-views", () => ({
   visibleShipMotion: (ctx: { contacts: string[] }) =>
     ctx.contacts.map((shipId) => ({ shipId })),
+  visibleShipIds: (ctx: { contacts: string[] }) => ctx.contacts,
 }));
 vi.mock("./game-ship-access-authority", () => ({
   ownGameShipAccess: (ctx: { access?: string }) =>

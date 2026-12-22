@@ -8,7 +8,7 @@
  * a manual reload intent that refills it to capacity after `reloadMs` (cell/magazine swap); firing
  * is refused while it reloads.
  */
-import { MILITARY_GUNS } from "./military-guns";
+import { GUN_ITEMS } from "./gun-items";
 
 export type WeaponFireMode =
   /** One hitscan ray along the aim: the first body or structure it reaches takes `damage`. */
@@ -178,11 +178,11 @@ const BASE_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
   },
 };
 
-/** Every handheld weapon. The military guns copy the rules of the weapon they stand beside. */
+/** Every handheld weapon. The military and legendary guns copy the rules of the weapon they stand beside. */
 export const LAB_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
   ...BASE_WEAPONS,
   ...Object.fromEntries(
-    MILITARY_GUNS.map((g) => [g.id, { ...BASE_WEAPONS[g.rules] }]),
+    GUN_ITEMS.map((g) => [g.id, { ...BASE_WEAPONS[g.rules] }]),
   ),
 };
 

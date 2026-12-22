@@ -238,6 +238,10 @@ import {
 import type { StationInput } from "./station/station-view";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationVessel, type StationVessel } from "./station/vessel";
+import {
+  stationPiecesFromKit,
+  stationPiecesOrPlain,
+} from "./station-kit/game-kit";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -280,6 +284,8 @@ export type SceneState = {
     range: number;
     itemId?: string;
     shotSequence?: bigint;
+    /** The weapon in hand has no shot left. */
+    empty?: boolean;
     /** Server-resolved end of the latest accepted shot (ship-local metres). */
     impact?: { shotSequence: bigint; x: number; y: number; kind: string };
   };
@@ -646,6 +652,7 @@ async function buildWorld(
       )
     : undefined;
   const stationExteriors = createStationExteriors(scene, {
+    pieces: () => stationPiecesFromKit(true),
     onError: (error) => console.warn("station exterior unavailable", error),
     crew: (root) =>
       createRemoteCrew(scene, root, {
@@ -768,7 +775,9 @@ async function buildWorld(
           for (const mesh of imported.meshes) mesh.setEnabled(false);
       }
     } else if (options.station) {
-      stationVessel = createStationVessel(scene, vesselRoot, options.station);
+      stationVessel = createStationVessel(scene, vesselRoot, options.station, {
+        pieces: await stationPiecesOrPlain(),
+      });
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
       disposeConstruction = stationVessel.dispose;
@@ -2502,7 +2511,9 @@ async function buildWorld(
         let prefab: PrefabShipViewHandle | undefined;
         try {
           loaded = input.station
-            ? createStationVessel(scene, root, input.station)
+            ? createStationVessel(scene, root, input.station, {
+                pieces: await stationPiecesOrPlain(),
+              })
             : input.constructionEgress
               ? await loadNativeStairEgress(
                   scene,
@@ -3169,6 +3180,7 @@ async function buildWorld(
       }
       objects.lights(next.objectLights ?? []);
       if (next.crewAppearance) customizeCrew(next.crewAppearance);
+      heldItem?.setEmpty(!!next.combat?.empty);
       if (!state.interior && !focusedBodyId) up();
     },
     /** The walking command being sent, or nothing. Moves only the drawn body. */

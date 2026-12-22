@@ -98,6 +98,7 @@ import {
   isCharacterInVacuumInterior,
 } from "./compartment-pressure";
 import { recordLifecycleEvent } from "./lifecycle";
+import { effectsOf } from "./progression";
 import {
   activeDockedCollarPartner,
   pairedCollarDoorsOpen,
@@ -1603,14 +1604,21 @@ function persistSuitStep(
     dt: EVA.tickSeconds,
     mode: base.mode === "free" ? "free" : "hold",
   });
+  const { oxygenUse, suitUse } = effectsOf(ctx.db, suit.characterId);
+  const used = (before: number, after: number, share: number) =>
+    before - (before - after) * share;
   const next: SuitRow = {
     ...base,
     omega,
     facing,
     massKg: suit.massKg,
-    oxygenLitres: nextResources.oxygenLitres,
-    powerJ: nextResources.powerJ,
-    propellantKg: nextResources.propellantKg,
+    oxygenLitres: used(
+      base.oxygenLitres,
+      nextResources.oxygenLitres,
+      oxygenUse,
+    ),
+    powerJ: used(base.powerJ, nextResources.powerJ, suitUse),
+    propellantKg: used(base.propellantKg, nextResources.propellantKg, suitUse),
   };
   if (
     latest &&
@@ -2434,7 +2442,7 @@ export function ownEvaAirlockCycle(ctx: ReadContext) {
 export function visibleEvaBodies(ctx: ReadContext) {
   const origin = spaceObserver(ctx);
   if (!origin) return [];
-  const { admitted: admission, point: center, cells } = origin;
+  const { admitted: admission, cells } = origin;
   const actor = ctx.db.character.id.find(admission.characterId);
   if (!actor) return [];
   const out = [];
@@ -2447,7 +2455,10 @@ export function visibleEvaBodies(ctx: ReadContext) {
     ])) {
       if (++examined > 512) return out;
       if (body.systemId !== admission.systemId) continue;
-      if (body.characterId !== actor.id && !withinSpaceDiscovery(center, body))
+      if (
+        body.characterId !== actor.id &&
+        !withinSpaceDiscovery(origin.point, body)
+      )
         continue;
       const character = ctx.db.character.id.find(body.characterId);
       if (!character) continue;

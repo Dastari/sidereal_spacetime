@@ -34,10 +34,8 @@ import type {
 import { currentShipPower } from "./ship-power";
 import { prefabBindingOf } from "./combat-damage";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
-import {
-  visibleShipMotion,
-  type SharedViewContext,
-} from "./shared-world-views";
+import { isDark } from "./ship-power-level";
+import { visibleShipIds, type SharedViewContext } from "./shared-world-views";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
 import { persistedMountSlotsOf } from "./ship-mounts";
@@ -494,16 +492,16 @@ export function shipPowerEffect(row: {
 /** Inspect scope: ships the viewer currently discovers, effects only (no figures). */
 export function visibleShipSystemEffects(ctx: SharedViewContext) {
   const db = ctx.db as unknown as ReadContext["db"];
-  return visibleShipMotion(ctx).flatMap((m) => {
-    const row = db.shipSystemsState.shipId.find(m.shipId);
+  return visibleShipIds(ctx).flatMap((shipId) => {
+    const row = db.shipSystemsState.shipId.find(shipId);
     if (!row) return [];
-    const runtime = currentShipPower({ db }, m.shipId);
+    const runtime = currentShipPower({ db }, shipId);
     const power =
-      !runtime || (runtime.generationW <= 0 && runtime.energyJ <= 0)
+      !runtime || isDark(runtime)
         ? "dark"
         : runtime.brownout
           ? "brownout"
           : "powered";
-    return [{ shipId: m.shipId, power }];
+    return [{ shipId, power }];
   });
 }
