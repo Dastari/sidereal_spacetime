@@ -153,6 +153,21 @@ describe("published exteriors (hard rule 6: exterior only)", () => {
     });
   });
 
+  it("names an uncrewed ship of the Watch, and no other uncrewed hull", () => {
+    const f = setup();
+    for (const prefab of ["cw.s.patrol", "fed.s.wren"]) {
+      installPrefab(f, prefab, `trusted-prefab:${prefab}:r1`);
+      f.db.gameShipAccess.rows.delete(prefab);
+    }
+    expect(publishedShipExterior(f.db, "cw.s.patrol")).toEqual({
+      publishedExteriorAssetId: "prefab:cw.s.patrol",
+      appearanceRevision: 1n,
+    });
+    expect(publishedShipExterior(f.db, "fed.s.wren")).toMatchObject({
+      publishedExteriorAssetId: UNPUBLISHED_EXTERIOR_ID,
+    });
+  });
+
   it("a non-occupant's ship views carry the exterior pose and hull id, and no interior row or column", () => {
     const f = setup();
     f.place("ship1", 0, 0);

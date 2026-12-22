@@ -23,6 +23,7 @@ import {
   spatialCell,
   withinSpaceDiscovery,
 } from "@sidereal/sim/spatial-cells";
+import { isWatchShip } from "./faction-relations";
 import { HATCH_RANGE_M, placedCellOf, rememberedContacts } from "./ship-place";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
 import {
@@ -126,9 +127,11 @@ export function publishedShipExterior(
   shipId: string,
 ): { publishedExteriorAssetId: string; appearanceRevision: bigint } {
   const access = db.gameShipAccess.shipId.find(shipId);
-  const instance = access
-    ? db.constructionInstance.id.find(access.instanceId)
-    : undefined;
+  // A ship of the Watch has nobody aboard and so no access row.
+  const instance =
+    access || isWatchShip({ db }, shipId)
+      ? db.constructionInstance.id.find(access?.instanceId ?? shipId)
+      : undefined;
   const match = instance
     ? TRUSTED_PREFAB_BLUEPRINT.exec(instance.blueprintId)
     : null;

@@ -134,7 +134,16 @@ const blueprints = WATCH_SHIPS.map(
   ({ id }) => `${TRUSTED_PREFAB_BLUEPRINT_PREFIX}${id}:`,
 );
 /** One of the Watch's own ships, whoever put it there. */
-export function isWatchShip(ctx: Pick<Reader, "db">, shipId: string) {
+export function isWatchShip(
+  ctx: {
+    db: {
+      constructionInstance: {
+        id: { find(id: string): { blueprintId: string } | null | undefined };
+      };
+    };
+  },
+  shipId: string,
+) {
   const instance = ctx.db.constructionInstance.id.find(shipId);
   return (
     !!instance && blueprints.some((b) => instance.blueprintId.startsWith(b))
