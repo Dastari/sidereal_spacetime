@@ -7,22 +7,31 @@ import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder";
 import { Mesh as BabylonMesh } from "@babylonjs/core/Meshes/mesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { MedkitClip } from "./crew/crew-medkit-clips";
 import { setMeshRole } from "./mesh-roles";
 
 /** One body using a medkit now (the `visible_medkit_use` row). */
 export interface MedkitUseState {
   characterId: string;
+  /** Which medkit it is. */
+  definitionId?: string;
   startedMicros: bigint;
 }
 interface Body {
   /** Ship-frame root of the body, at its feet. */
   root: TransformNode;
-  /** Play the use clip once. Absent for a seated body. */
-  play?: () => void;
+  /** Play a clip once. Absent for a seated body. */
+  play?: (clip: MedkitClip) => void;
+  /** Break that clip off. */
+  stop?: (clip: MedkitClip) => void;
 }
 
-/** `use_interact` lasts 1 s and does not loop, so a 2 s use plays it twice. */
-const CLIP_MS = 1000;
+/** Each lasts as long as the server gives that kind. An unknown kind moves like the medkit. */
+const CLIPS: Readonly<Record<string, MedkitClip>> = {
+  "medkit-ampoule": "use_medkit_ampoule",
+  medkit: "use_medkit_plate",
+  "medkit-cuff": "use_medkit_cuff",
+};
 const MARK_HEIGHT_M = 2.25;
 
 /**
@@ -43,7 +52,8 @@ export function createMedkitFx(
   interface Live {
     started: bigint;
     at: number;
-    played: number;
+    clip: MedkitClip;
+    played: boolean;
     node: TransformNode;
     ring: Mesh;
     cross: Mesh;
@@ -89,6 +99,8 @@ export function createMedkitFx(
   };
   const drop = (id: string, entry: Live) => {
     live.delete(id);
+    // Over or broken off: the hands are free again.
+    if (entry.played) options.bodyOf(id)?.stop?.(entry.clip);
     entry.node.setEnabled(false);
     spare.push(entry);
   };
@@ -112,9 +124,9 @@ export function createMedkitFx(
       : Math.sin(((t - entry.at) / 500) * Math.PI);
     entry.cross.scaling.setAll(1 + 0.12 * wave);
     entry.ring.scaling.setAll(1 + 0.05 * wave);
-    if (t - entry.played >= CLIP_MS) {
-      entry.played = t;
-      body.play?.();
+    if (!entry.played) {
+      entry.played = true;
+      body.play?.(entry.clip);
     }
   };
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -131,7 +143,8 @@ export function createMedkitFx(
           ...marker(),
           started: use.startedMicros,
           at: now(),
-          played: -Infinity,
+          clip: CLIPS[use.definitionId ?? "medkit"] ?? CLIPS.medkit,
+          played: false,
         };
         live.set(use.characterId, entry);
         place(use.characterId, entry);

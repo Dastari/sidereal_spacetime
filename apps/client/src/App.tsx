@@ -3795,8 +3795,9 @@ export default function App({
     const medkitUses =
       ready && c && actor?.connected
         ? [...c.db.visibleMedkitUse.iter()].map(
-            ({ characterId, startedMicros }) => ({
+            ({ characterId, definitionId, startedMicros }) => ({
               characterId,
+              definitionId,
               startedMicros,
             }),
           )
