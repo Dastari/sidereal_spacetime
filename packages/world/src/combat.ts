@@ -1,4 +1,5 @@
 import { stationDeckOf } from "./station-visit";
+import { noteStationFight } from "./station-ways";
 import { calibreBallisticsForWeapon } from "@sidereal/sim/combat-damage";
 import {
   SenderError,
@@ -437,6 +438,7 @@ function executeShot(
     throw new SenderError((error as Error).message);
   }
   interruptMedkit(ctx, actor.id, "fired");
+  noteStationFight(ctx, actor.id);
   if (writeAim) upsertAim(ctx, actor.id, true, angle, now);
   const row = {
     itemId: item.id,

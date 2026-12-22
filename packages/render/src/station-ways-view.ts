@@ -1,0 +1,397 @@
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Material } from "@babylonjs/core/Materials/material";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
+import type { Scene } from "@babylonjs/core/scene";
+import { setMeshRole } from "./mesh-roles";
+import { stationWallIsLow } from "./station/layout";
+import {
+  stationDoorGlazed,
+  type StationPoint,
+} from "@sidereal/content/station-plan";
+import { stationDoorFraction } from "@sidereal/sim/station-door";
+import { stationLiftDoor, stationLiftHeight } from "@sidereal/sim/station-lift";
+import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
+import {
+  liftOf,
+  stationStairTread,
+  type StationDoorway,
+  type StationLive,
+  type StationWays,
+} from "@sidereal/sim/station-ways";
+import {
+  airlockSides,
+  doorLeaves,
+  doorPortal,
+  liftCabin,
+  liftLanding,
+  liftLandingDoors,
+  scannerGate,
+  stairSteps,
+  stairWell,
+  type DoorLamp,
+  type TowardsCamera,
+  type WayBox,
+  type WayTone,
+} from "./station-ways-pieces";
+
+/** The highest deck to draw for eyes at this height above the dock deck. A deck
+ * appears when the head of a climber comes through its floor and goes when it
+ * drops below, a little later, so standing on one step never makes it blink. */
+export function stationShownDeck(
+  ways: Pick<StationWays, "plan" | "zeroDeck">,
+  heightM: number,
+  shown?: number,
+): number {
+  const decks = heightM / ways.plan.deckPitchM + ways.zeroDeck;
+  const above = (metres: number) =>
+    Math.floor(decks + metres / ways.plan.deckPitchM + 1e-6);
+  const up = above(1.3),
+    down = above(1.6);
+  return shown !== undefined && shown >= up && shown <= down ? shown : up;
+}
+
+const grounds = new WeakMap<
+  StationWays,
+  Map<string, (x: number, z: number) => number>
+>();
+/** The step under a point of a stair, for feet: metres above the dock deck, asked in
+ * the frame of the station's node (x, and z = minus the plan's y). The same function
+ * comes back each time. Undefined when the link is no stair. */
+export function stationStairGround(ways: StationWays, linkId: string) {
+  const stair = ways.stairs.get(linkId);
+  if (!stair) return undefined;
+  let known = grounds.get(ways);
+  if (!known) grounds.set(ways, (known = new Map()));
+  let ground = known.get(linkId);
+  if (!ground) {
+    const wing = ways.plan.wings.find((w) => w.id === stair.link.wing)!,
+      foot = (stair.lower - ways.zeroDeck) * ways.plan.deckPitchM;
+    ground = (x, z) => {
+      const at = stationToWing(wing, [x, -z]);
+      return foot + stationStairTread(stair, at[0], at[1]).heightM;
+    };
+    known.set(linkId, ground);
+  }
+  return ground;
+}
+
+export interface StationWaysFocus {
+  /** Who the camera follows. */
+  wing: string;
+  x: number;
+  y: number;
+  /** Metres above the floor of the dock deck. */
+  height: number;
+  /** From the player to the camera, in the station frame. Sides and portals in its
+   * way stay low. */
+  camera?: readonly [number, number];
+  /** Rooms that may be seen now. Without it every room is. */
+  rooms?: ReadonlySet<string>;
+}
+
+type Layer = "solid" | "glass" | "glow";
+const TONES: Record<WayTone, { layer: Layer; color: string }> = {
+  frame: { layer: "solid", color: "#3b4654" },
+  panel: { layer: "solid", color: "#76828f" },
+  tread: { layer: "solid", color: "#5a6673" },
+  rail: { layer: "solid", color: "#a9b3bd" },
+  stripe: { layer: "solid", color: "#e0a02c" },
+  glass: { layer: "glass", color: "#8fc4d8" },
+  lamp: { layer: "glow", color: "#ffb45a" },
+  go: { layer: "glow", color: "#4fe08a" },
+  stop: { layer: "glow", color: "#ff4a3d" },
+  scan: { layer: "glow", color: "#66d9ff" },
+};
+const LAYERS: Layer[] = ["solid", "glass", "glow"];
+/** Lit by the deck's own light, not by the sun (cabin-lighting). */
+const COVERED = 0x10000000;
+
+/** All boxes of one deck, or of the cabins, in three draws. */
+class Boxes {
+  private meshes = new Map<Layer, { mesh: Mesh; room: number }>();
+  readonly node: TransformNode;
+  constructor(
+    name: string,
+    private scene: Scene,
+    parent: TransformNode,
+    private materials: Record<Layer, Material>,
+  ) {
+    this.node = new TransformNode(name, scene);
+    this.node.parent = parent;
+  }
+  set(boxes: readonly WayBox[]) {
+    for (const layer of LAYERS) {
+      const mine = boxes.filter(
+        (b) => TONES[b.tone].layer === layer && Math.min(...b.size) > 1e-4,
+      );
+      let entry = this.meshes.get(layer);
+      if (!mine.length) {
+        entry?.mesh.setEnabled(false);
+        continue;
+      }
+      if (!entry) {
+        const mesh = CreateBox(`${this.node.name} ${layer}`, {}, this.scene);
+        mesh.parent = this.node;
+        mesh.material = this.materials[layer];
+        mesh.isPickable = false;
+        mesh.receiveShadows = layer === "solid";
+        mesh.layerMask |= COVERED;
+        setMeshRole(mesh, layer === "solid" ? "wall" : "effect");
+        this.meshes.set(layer, (entry = { mesh, room: 0 }));
+      }
+      const { mesh } = entry;
+      // Buffers grow in steps: a moving leaf must not make a new one each frame.
+      if (mine.length > entry.room)
+        entry.room = Math.ceil(mine.length / 32) * 32;
+      const matrices = new Float32Array(entry.room * 16),
+        colors = new Float32Array(entry.room * 4);
+      mine.forEach((box, i) => {
+        poseOf(box).copyToArray(matrices, i * 16);
+        colors.set(colorOf(box.tone), i * 4);
+      });
+      mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+      mesh.thinInstanceSetBuffer("color", colors, 4, false);
+      mesh.thinInstanceCount = mine.length;
+      mesh.thinInstanceRefreshBoundingInfo(true);
+      mesh.setEnabled(true);
+    }
+  }
+}
+const colors = new Map<WayTone, [number, number, number, number]>();
+function colorOf(tone: WayTone) {
+  let color = colors.get(tone);
+  if (!color) {
+    const c = Color3.FromHexString(TONES[tone].color).toLinearSpace();
+    colors.set(tone, (color = [c.r, c.g, c.b, 1]));
+  }
+  return color;
+}
+/** Wing x, y and up become Babylon x, -z and y. */
+function poseOf({ at, size, climb }: WayBox): Matrix {
+  const turn = !climb
+    ? Quaternion.Identity()
+    : climb.axis === "x"
+      ? Quaternion.RotationAxis(Vector3.Backward(), climb.angle)
+      : Quaternion.RotationAxis(Vector3.Right(), climb.angle);
+  return Matrix.Compose(
+    new Vector3(size[0], size[2], size[1]),
+    turn,
+    new Vector3(at[0], at[2], -at[1]),
+  );
+}
+const raised = (boxes: WayBox[], by: number): WayBox[] =>
+  boxes.map((b) => ({ ...b, at: [b.at[0], b.at[1], b.at[2] + by] }));
+
+/** Draws the doors, stairs, lifts and scanner gates of one wing. Give it the live
+ * rows and the server time of this frame; it writes to the GPU only when
+ * something it shows has changed or moves, and then answers true. Its node is in the station frame. */
+export function createStationWaysView(
+  scene: Scene,
+  ways: StationWays,
+  wingId: string,
+  parent: TransformNode,
+) {
+  const { plan } = ways,
+    wing = plan.wings.find((w) => w.id === wingId)!;
+  const root = new TransformNode(`station ways ${wingId}`, scene);
+  root.parent = parent;
+  root.position.set(wing.origin[0], 0, -wing.origin[1]);
+  root.rotation.y = (wing.angleDeg * Math.PI) / 180;
+
+  const solid = new PBRMaterial("station ways solid", scene);
+  solid.metallic = 0.15;
+  solid.roughness = 0.62;
+  const glass = new PBRMaterial("station ways glass", scene);
+  glass.metallic = 0;
+  glass.roughness = 0.12;
+  glass.alpha = 0.22;
+  const glow = new PBRMaterial("station ways lamps", scene);
+  glow.unlit = true;
+  const materials = { solid, glass, glow };
+
+  const doorways = [...ways.doorways.values()].filter(
+      (w) => w.door.wing === wingId,
+    ),
+    stairs = [...ways.stairs.values()].filter((s) => s.link.wing === wingId),
+    shafts = [...ways.shafts.values()].filter((s) => s.link.wing === wingId),
+    gates = [...ways.gates.values()].filter((g) => g.wing === wingId);
+  const decks = wing.decks.map((deck) => {
+    const node = new TransformNode(`station ways deck ${deck}`, scene);
+    node.parent = root;
+    node.position.y = (deck - ways.zeroDeck) * plan.deckPitchM;
+    return {
+      deck,
+      node,
+      still: new Boxes("still", scene, node, materials),
+      moving: new Boxes("moving", scene, node, materials),
+      stillKey: "",
+      movingKey: "",
+    };
+  });
+  const cabins = new Boxes("station cabins", scene, root, materials);
+  let camera: TowardsCamera = [0, -1],
+    cabinsKey = "",
+    shown: number | undefined;
+
+  const lampOf = (way: StationDoorway, live: StationLive): DoorLamp => {
+    const state = live.door(way.id);
+    if (state?.refused) return "refused";
+    if (state?.open) return "open";
+    return state?.locked ? "locked" : "ready";
+  };
+  /** Player and camera in this wing's own frame. */
+  let player: StationPoint = [0, 0],
+    exact: StationPoint = [0, -1];
+  /** Does this doorway stand between the camera and the player? Its wall answers
+   * the same, or a portal would stand in a wall that is cut. */
+  const inFront = (way: StationDoorway) =>
+    stationWallIsLow(
+      { at: way.a, normal: way.axis === 0 ? [0, 1] : [1, 0] },
+      player,
+      exact,
+    );
+
+  return {
+    root,
+    /** The deck on top now, for the floors, walls and people of the other lanes. */
+    get shownDeck() {
+      return shown;
+    },
+    update(live: StationLive, now: bigint, focus: StationWaysFocus) {
+      shown = stationShownDeck(ways, focus.height, shown);
+      // Sixteen directions are enough, and a slow turn rebuilds only between them.
+      const [cx, cy] = focus.camera ?? [0, -1],
+        turn = (wing.angleDeg * Math.PI) / 180,
+        direction = Math.atan2(cy, cx) - turn;
+      exact = [Math.cos(direction), Math.sin(direction)];
+      const other = plan.wings.find((w) => w.id === focus.wing) ?? wing;
+      player = stationToWing(wing, wingToStation(other, [focus.x, focus.y]));
+      let changed = false;
+      const way = (Math.round((direction * 8) / Math.PI) * Math.PI) / 8;
+      camera = [Math.cos(way), Math.sin(way)];
+      const from = way.toFixed(2);
+      const seen = (...rooms: (string | undefined)[]) =>
+        !focus.rooms || rooms.some((r) => r && focus.rooms!.has(r));
+      const stop = (
+        link: { stops: { deck: number; room: string }[] },
+        deck: number,
+      ) => link.stops.find((s) => s.deck === deck)?.room;
+      for (const level of decks) {
+        const { deck } = level;
+        if (level.node.isEnabled(false) !== deck <= shown) {
+          level.node.setEnabled(deck <= shown);
+          changed = true;
+        }
+        if (deck > shown) continue;
+        const doors = doorways.filter(
+          (w) => w.door.deck === deck && seen(w.door.a, w.door.b),
+        );
+        const landings = shafts.filter(
+          (s) => s.doors.has(deck) && seen(stop(s.link, deck)),
+        );
+        const flights = stairs.filter(
+            (s) => s.lower === deck && seen(stop(s.link, deck)),
+          ),
+          wells = stairs.filter(
+            (s) => s.upper === deck && seen(stop(s.link, deck)),
+          ),
+          scanners = gates.filter(
+            (g) =>
+              g.deck === deck &&
+              seen(plan.fixtures.find((f) => f.id === g.id)?.room),
+          );
+        const lit = (id: string) => {
+          const lift = live.lift(id);
+          return !!lift && (lift.calls & (1 << deck)) !== 0;
+        };
+        const stillKey = [
+          from,
+          ...doors.map((w) => w.id + lampOf(w, live) + inFront(w)),
+          ...landings.map((s) => s.link.id + lit(s.link.id)),
+          ...flights.map((s) => s.link.id),
+          "^",
+          ...wells.map((s) => s.link.id),
+          ...scanners.map((g) => {
+            const state = live.gate(g.id);
+            return `${g.id}${state?.shows}${state?.closed}`;
+          }),
+        ].join();
+        if (stillKey !== level.stillKey) {
+          level.stillKey = stillKey;
+          changed = true;
+          level.still.set([
+            ...doors.flatMap((w) => [
+              ...doorPortal(w, lampOf(w, live), inFront(w)),
+              ...(w.id === w.door.id ? airlockSides(w) : []),
+            ]),
+            ...landings.flatMap((s) =>
+              liftLanding(s, deck, plan.deckPitchM, camera, lit(s.link.id)),
+            ),
+            ...flights.flatMap(stairSteps),
+            ...wells.flatMap(stairWell),
+            ...scanners.flatMap((g) => scannerGate(g, live.gate(g.id))),
+          ]);
+        }
+        const open = doors.map((w) =>
+          stationDoorFraction(live.door(w.id), w.timing, now),
+        );
+        const landed = landings.map((s) =>
+          stationLiftDoor(s.spec, liftOf(s, live), deck, now),
+        );
+        const movingKey = [
+          from,
+          ...doors.map((w, i) => `${w.id}${open[i]}${inFront(w)}`),
+          ...landings.map((s, i) => s.link.id + landed[i]),
+        ].join();
+        if (movingKey !== level.movingKey) {
+          level.movingKey = movingKey;
+          changed = true;
+          level.moving.set([
+            ...doors.flatMap((w, i) =>
+              doorLeaves(w, open[i]!, stationDoorGlazed(w.door), inFront(w)),
+            ),
+            ...landings.flatMap((s, i) =>
+              liftLandingDoors(s, deck, landed[i]!, camera),
+            ),
+          ]);
+        }
+      }
+      const stand = shafts.map((s) => {
+        const lift = liftOf(s, live);
+        return { s, lift, z: stationLiftHeight(s.spec, lift, now) };
+      });
+      // The cabin somebody rides in always passes, by the same rule as the decks.
+      const drawn = stand.filter(
+        ({ s, z, lift }) =>
+          stationShownDeck(ways, z) <= shown! &&
+          (lift.phase === "moving" ||
+            seen(stop(s.link, lift.to)) ||
+            Math.abs(z - focus.height) < 0.5),
+      );
+      const key = drawn
+        .map(({ s, z, lift }) => `${s.link.id}${z}${lift.phase === "moving"}`)
+        .concat(from)
+        .join();
+      if (key !== cabinsKey) {
+        cabinsKey = key;
+        changed = true;
+        cabins.set(
+          drawn.flatMap(({ s, z, lift }) =>
+            raised(liftCabin(s, lift.to, lift.phase === "moving", camera), z),
+          ),
+        );
+      }
+      return changed;
+    },
+    dispose() {
+      root.dispose();
+      for (const material of Object.values(materials)) material.dispose();
+    },
+  };
+}
+export type StationWaysView = ReturnType<typeof createStationWaysView>;

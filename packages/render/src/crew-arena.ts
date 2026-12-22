@@ -131,6 +131,10 @@ export async function createArenaCrew(
   parent.setEnabled(true);
   return {
     setAppearance,
+    /** Out of sight, for example behind a shut door. */
+    show(on: boolean) {
+      if (!disposed && parent.isEnabled(false) !== on) parent.setEnabled(on);
+    },
     muzzle(id: string) {
       if (!disposed && combat && held?.itemId === id) return held.muzzle();
       return undefined;

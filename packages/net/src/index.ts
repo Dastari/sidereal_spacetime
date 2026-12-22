@@ -128,6 +128,10 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownPassengerVisit: "admission",
     ownStationVisit: "admission",
     visibleStations: "admission",
+    // A door or lift that waits for the next slow refresh looks stuck.
+    visibleStationDoors: "admission",
+    visibleStationLifts: "admission",
+    visibleStationGates: "admission",
     ownConstructionGrants: "admission",
     // Remote actuator exhaust plumes
     visibleActuatorExhaust: "exhaust",

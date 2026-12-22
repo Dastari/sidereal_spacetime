@@ -334,7 +334,7 @@ function visibleStationBodies(
     ctx,
     place.stationId,
   )) {
-    if (body.id !== a.id && !sight.sees({ deck, x, y })) continue;
+    if (body.id !== a.id && !sight.seesPerson({ deck, x, y, visit })) continue;
     bodies.push({
       body,
       location: {

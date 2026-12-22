@@ -121,6 +121,13 @@
     "./station-conveyor": "./src/station-conveyor.ts",
     "./station-hosting": "./src/station-hosting.ts",
     "./station-hull": "./src/station-hull.ts",
+    "./station-door": "./src/station-door.ts",
+    "./station-lift": "./src/station-lift.ts",
+    "./station-checkpoint": "./src/station-checkpoint.ts",
+    "./station-ways": "./src/station-ways.ts",
+    "./station-ways-step": "./src/station-ways-step.ts",
+    "./station-ways-passages": "./src/station-ways-passages.ts",
+    "./station-ways-double": "./src/station-ways-double.ts",
     "./station-structure": "./src/station-structure.ts",
     "./station-walk": "./src/station-walk.ts",
     "./station-visibility": "./src/station-visibility.ts",
@@ -136,7 +143,8 @@
     "./sensor-signature": "./src/sensor-signature.ts",
     "./ship-service-routes": "./src/ship-service-routes.ts",
     "./transit-gate": "./src/transit-gate.ts",
-    "./interior-visibility": "./src/interior-visibility.ts"
+    "./interior-visibility": "./src/interior-visibility.ts",
+    "./station-ways-client": "./src/station-ways-client.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.5.1",
