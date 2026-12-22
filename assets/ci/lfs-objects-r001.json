@@ -18823,8 +18823,8 @@
     },
     {
       "path": "assets/ci/legendary-guns-r001-lfs.tar.xz",
-      "bytes": 451656,
-      "sha256": "ed6699671c6f0f1115bc041f27faabad74e320158c3e6e34571452ddeac72dd4",
+      "bytes": 452356,
+      "sha256": "4eff1c59080156e5f69dbc2fb98a7935749ffa4ce25431f063f4822aa0aeed00",
       "objects": [
         {
           "sha256": "966d4ede3d981dbc632bacc57c7dadaa14944bf68e2bf996fcf2cc52c0598b71",
@@ -18851,48 +18851,48 @@
           "bytes": 30519
         },
         {
-          "sha256": "33081f9acf3a881acb6eb1633b5b2101af033429677b849f72183f49988c2f10",
-          "bytes": 404856
+          "sha256": "1d540097cb3fde487b3824f5dcd92019bffa3ce5a621c91199cae5e5f5eac3fc",
+          "bytes": 404280
         },
         {
           "sha256": "37cc18d3b39c7566377d0e413946f3e34e1561350fa090ae48bb14a68f509322",
           "bytes": 67900
         },
         {
-          "sha256": "72561623937cc94663044f3efccc301e2813981f705c20309e03b69ac87ca1c0",
-          "bytes": 206824
+          "sha256": "775c8ba6d7ee43921e67a68efb19fd616a87834a7492f79ed553228ca36022de",
+          "bytes": 206432
         },
         {
           "sha256": "4f085f04e855d1ec37dbd946495ef21afe348566c2ea9361f71137f6c5a3188c",
           "bytes": 59172
         },
         {
-          "sha256": "114814d1a1c43c897c467f87f643ceeb292256c1eee0191824454c63f8feb183",
-          "bytes": 441916
+          "sha256": "15c4a333f041674adef14c8e73372ca0fce93284b25c2dd740e50246374369b0",
+          "bytes": 440572
         },
         {
           "sha256": "eada031552cec61beedc09e3c0c9eff20b3e59b5d251856a625cbe69b32f3afe",
           "bytes": 85260
         },
         {
-          "sha256": "6fd2a60cd8620faeb5e98635ab45ca04822646d2fc92433c71e292717f794284",
-          "bytes": 240360
+          "sha256": "7744ef8c6c55028ca95329b18d64c2b2960f898bfaf68d04e10bc0d536bf1c3b",
+          "bytes": 239928
         },
         {
           "sha256": "a929872db28440144a2ede80e0c0e3dd6fedfd75d3399f366bfddce04a34804e",
           "bytes": 41920
         },
         {
-          "sha256": "8723864f45cdd7c87b89a13cbfd831661c94ebe8f0b1abe2e373fefd61c0fd3b",
-          "bytes": 315784
+          "sha256": "9ab8e81e6184d71e5dccb4432d38d503ef23acc8a5e3a74d81e8c742c4eb0885",
+          "bytes": 315256
         },
         {
           "sha256": "12c1e5e46828a2e8723d7c8e05b9e2bb0c2118cf1dd0189cc0f1a800eb7c419b",
           "bytes": 77548
         },
         {
-          "sha256": "57efaa1d146549ec35915af01d112088c8710315662056678c1da97bd6c3d3c6",
-          "bytes": 191464
+          "sha256": "5c82b9a716b21923004c66c0ce96de69baaa6db14d1ceb39b181f8c9eca2541c",
+          "bytes": 191200
         },
         {
           "sha256": "217f62eacfda1a6d248c1fafe1e528ae3f7032d34ce7e83b26205ebe2a27ff80",
