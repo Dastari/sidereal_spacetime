@@ -309,7 +309,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
         y += height + gap;
       }
       y += prose(
-        `Experience comes from new map areas (${EXPERIENCE.mapArea}), first visits to stations (${EXPERIENCE.station}), the Sentinel (${EXPERIENCE.sentinel}) and enemy ships (${EXPERIENCE.ship.S} to ${EXPERIENCE.ship.XL}).`,
+        `Experience comes from new map areas (${EXPERIENCE.mapArea}), first visits to stations (${EXPERIENCE.station}), the Sentinel (${EXPERIENCE.sentinel}), enemy ships (${EXPERIENCE.ship.S} to ${EXPERIENCE.ship.XL}) and finished repair bay batches (${EXPERIENCE.batch}, the first of each kind ${EXPERIENCE.firstBatch}).`,
         { x, y: y + 2, w, h: 0 },
         14,
         palette.muted,

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CREW_STUDY, FIELD_ITEMS, MILITARY_GUN_CATALOG } from "./crew-study";
+import { CREW_STUDY, FIELD_ITEMS } from "./crew-study";
 import { gunItem } from "./gun-items";
 import iconCatalog from "./item-icons.catalog.json";
 import { INVENTORY_DEFINITIONS } from "./inventory";

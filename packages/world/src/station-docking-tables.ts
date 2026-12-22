@@ -1,0 +1,98 @@
+/** Private tables for ships at station berths (issue #490). Clients read the two filtered views. */
+import { table, t } from "spacetimedb/server";
+
+/** One ship's visit to one station: waiting, reserved, held or leaving. */
+export const stationBerthClaim = table(
+  {
+    name: "station_berth_claim",
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    shipId: t.string().primaryKey(),
+    stationId: t.string(),
+    /** `<stationId>/<berthId>`, or `hold/<shipId>` while the ship waits. */
+    berthKey: t.string().unique(),
+    berthId: t.string(),
+    /** A berth the pilot asked for by name; empty means any. */
+    wantedBerthId: t.string(),
+    entryId: t.string(),
+    /** collar, gate, bay or cargo; empty while the ship waits. */
+    kind: t.string(),
+    characterId: t.string(),
+    phase: t.string(),
+    collarM: t.f64(),
+    shiftM: t.f64(),
+    /** Where the clamps took the ship, and its rest pose, in the station frame. */
+    fromX: t.f64(),
+    fromY: t.f64(),
+    fromVx: t.f64(),
+    fromVy: t.f64(),
+    fromHeading: t.f64(),
+    fromOmega: t.f64(),
+    toX: t.f64(),
+    toY: t.f64(),
+    toHeading: t.f64(),
+    moveSeconds: t.f64(),
+    /** The collar is all the way out and people may use it. */
+    collarOut: t.bool(),
+    /** The ship's door was told to open for this visit. */
+    doorOpened: t.bool(),
+    queuedMicros: t.u64(),
+    phaseMicros: t.u64(),
+    expiresMicros: t.u64(),
+    revision: t.u64(),
+  },
+);
+
+/** Berths closed by traffic control. No row means open. */
+export const stationBerthState = table(
+  {
+    name: "station_berth_state",
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    key: t.string().primaryKey(),
+    stationId: t.string(),
+    berthId: t.string(),
+    closed: t.bool(),
+    revision: t.u64(),
+    updatedMicros: t.u64(),
+  },
+);
+
+export const stationBerthProjection = t.row("StationBerthStatus", {
+  key: t.string().primaryKey(),
+  stationId: t.string(),
+  berthId: t.string(),
+  /** closed, or the phase of the ship that has the berth. */
+  state: t.string(),
+  /** Known once the ship is at the berth; a reservation names nobody. */
+  shipId: t.string(),
+  collarM: t.f64(),
+  shiftM: t.f64(),
+  phaseMicros: t.u64(),
+  revision: t.u64(),
+});
+
+export const ownStationBerthProjection = t.row("OwnStationBerthStatus", {
+  shipId: t.string().primaryKey(),
+  stationId: t.string(),
+  berthId: t.string(),
+  entryId: t.string(),
+  phase: t.string(),
+  /** Place in the queue while waiting, from 1. */
+  queue: t.u32(),
+  collarM: t.f64(),
+  shiftM: t.f64(),
+  toX: t.f64(),
+  toY: t.f64(),
+  toHeading: t.f64(),
+  moveSeconds: t.f64(),
+  phaseMicros: t.u64(),
+  expiresMicros: t.u64(),
+  revision: t.u64(),
+});

@@ -2,6 +2,7 @@
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
 import guns from "./military-guns.catalog.json";
+import guns2 from "./military-guns-r002.catalog.json";
 import legends from "./legendary-guns.catalog.json";
 import type { WeaponLights } from "./weapon-lights";
 import evaPack from "./crew-eva-pack.catalog.json";
@@ -59,7 +60,6 @@ export type StudyItem = {
 /** Game-owned items beside the pinned study. One with a study name takes its place. */
 export const FIELD_ITEMS = fieldItems;
 /** Game-owned guns beside the pinned study, drawn and held the same way. */
-export const MILITARY_GUN_CATALOG = guns;
 export const LEGENDARY_GUN_CATALOG = legends;
 /** Game-owned parts beside the pinned study, each with a revision of its own. Provisional. */
 export const CREW_EVA_PACK = evaPack;
@@ -74,7 +74,13 @@ export const crewAdditionRevision = (file: string) =>
   additions.find((a) => Object.hasOwn(a.packs, file))?.revision;
 export const CREW_STUDY = {
   ...raw,
-  items: { ...raw.items, ...guns.items, ...legends.items, ...fieldItems.items },
+  items: {
+    ...raw.items,
+    ...guns.items,
+    ...guns2.items,
+    ...legends.items,
+    ...fieldItems.items,
+  },
   parts: {
     ...raw.parts,
     ...evaPack.parts,
@@ -124,7 +130,7 @@ export const CREW_REFIT = refit;
 const GUN_CATALOGS: readonly {
   revision: string;
   items: Record<string, { files: Record<string, StudyFile> }>;
-}[] = [guns, legends];
+}[] = [guns, guns2, legends];
 const GUN_FILES = new Map(
   GUN_CATALOGS.flatMap(({ revision, items }) =>
     Object.values(items).flatMap(({ files }) =>

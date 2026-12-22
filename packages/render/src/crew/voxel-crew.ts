@@ -18,6 +18,11 @@ import { bootProfiles, type BootProfile } from "./crew-boot-profile";
 import { createCrewGaze } from "./crew-gaze";
 import { createHeadCut } from "./crew-visor";
 import { createCrewStride, type StrideInput } from "./crew-stride";
+import {
+  createMedkitClip,
+  isMedkitClip,
+  medkitClipSeconds,
+} from "./crew-medkit-clips";
 import { createCrewUse } from "./crew-use";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
@@ -55,6 +60,7 @@ import {
 import { createVoxelFace, loadVoxelFaceAtlas } from "./voxel-face";
 import {
   createFootPlanting,
+  slideWithinReach,
   solveTwoBone,
   leanSeatSpine,
   studyBootContact,
@@ -99,6 +105,8 @@ import {
 } from "./crew-asset-cache";
 
 type Mask = "full" | "upper" | "lower";
+/** How far the supporting hand may slide back on a fore-end that is out of reach, metres. */
+const GRIP_SLIDE = 0.045;
 /** Clips of the study that the first library did not have. */
 const SIT_DOWN = "sit_down" as VoxelCrewAction,
   STAND_UP = "stand_up" as VoxelCrewAction;
@@ -311,6 +319,7 @@ export async function createVoxelCrewVisual(
   let gripping = false;
   const gripScratch = new Matrix();
   const gripGoal = new Matrix();
+  const gripBack = new Vector3();
   let gripDriver: Track | undefined;
   let gripClip: VoxelCrewAction | undefined;
   const rigRoot = nodes.get("crew_rig") ?? visual;
@@ -505,6 +514,15 @@ export async function createVoxelCrewVisual(
     gripping = false;
     supportError = 0;
     if (!supportTarget || !joints.get("upper_arm.L")) return;
+    const chain = {
+      root: rigRoot,
+      upper: joints.get("upper_arm.L")!,
+      lower: joints.get("forearm.L")!,
+      end: joints.get("hand.L")!,
+      effector:
+        (study ? joints.get("prop.L") : socketNodes["socket.hand.L"]) ??
+        joints.get("hand.L")!,
+    };
     if (study) {
       const item = joints.get("prop.R");
       const hand = joints.get("prop.L");
@@ -530,6 +548,14 @@ export async function createVoxelCrewVisual(
       gripWeight = heldMotion?.rising
         ? 1
         : Math.max(gripWeight, gripDriver.weight);
+      Vector3.TransformNormalFromFloatsToRef(
+        0,
+        0,
+        1,
+        item.getWorldMatrix(),
+        gripBack,
+      );
+      slideWithinReach(chain, gripGoal, gripBack.normalize(), GRIP_SLIDE);
       // Keep authored motion as the starting point of a blend. Once settled,
       // skip the expensive solve when the baked grip is already on target.
       const current = hand.computeWorldMatrix(true);
@@ -545,15 +571,7 @@ export async function createVoxelCrewVisual(
     }
     supportError =
       solveTwoBone(
-        {
-          root: rigRoot,
-          upper: joints.get("upper_arm.L")!,
-          lower: joints.get("forearm.L")!,
-          end: joints.get("hand.L")!,
-          effector:
-            (study ? joints.get("prop.L") : socketNodes["socket.hand.L"]) ??
-            joints.get("hand.L")!,
-        },
+        chain,
         study ? gripGoal : supportTarget.computeWorldMatrix(true),
       ) * modelScale;
   }
@@ -769,10 +787,17 @@ export async function createVoxelCrewVisual(
     studyAnimationSource?.animationGroups.map((group) => [group.name, group]) ??
       [],
   );
-  const hasClip = (name: string) => clips.has(name) || studyClips.has(name);
-  const ensureClip = (name: string) => {
+  const hasClip = (name: string) =>
+    clips.has(name) || studyClips.has(name) || (study && isMedkitClip(name));
+  const ensureClip = (name: string): AnimationGroup | undefined => {
     const existing = clips.get(name);
     if (existing) return existing;
+    if (study && isMedkitClip(name)) {
+      const built = createMedkitClip(name, ensureClip("idle")!);
+      clips.set(name, built);
+      owned.push(built);
+      return built;
+    }
     const source = studyClips.get(name);
     if (!source) return undefined;
     const clone = source.clone(
@@ -1286,11 +1311,14 @@ export async function createVoxelCrewVisual(
     motion: VoxelCrewMotion,
     speed = 1,
   ) => {
+    clip = resolveClip(clip);
     if (poseClass(motion) === "pistol1h" && clip.startsWith("pistol."))
       clip = clip.replace("pistol.", "pistol1h.") as VoxelCrewAction;
     const layer = voxelCrewActionLayer(clip, motion.moving || !!motion.eva);
     const group = groupFor(clip, layer === "upper" ? "upper" : "full");
     if (!group) return;
+    // Babylon does not start a group again that is still fading out from being broken off.
+    if (group.isStarted && isMedkitClip(clip)) group.goToFrame(group.from);
     oneShot = { clip, layer, group, speed };
     group.onAnimationGroupEndObservable.addOnce(() => {
       if (oneShot?.group === group) {
@@ -1669,12 +1697,18 @@ export async function createVoxelCrewVisual(
     /** Play a gesture once, over its own time or stretched to `lastsS` seconds. */
     play(action: VoxelCrewAction, lastsS?: number) {
       if (operatorPose || options.mannequin) return;
-      const clip = CREW_STUDY.clips[action];
-      startOneShot(
-        action,
-        lastMotion,
-        lastsS && clip ? clip.frames / clip.fps / lastsS : 1,
-      );
+      const clip = resolveClip(action);
+      const study = CREW_STUDY.clips[clip];
+      const ownS = isMedkitClip(clip)
+        ? medkitClipSeconds(clip)
+        : study && study.frames / study.fps;
+      startOneShot(clip, lastMotion, lastsS && ownS ? ownS / lastsS : 1);
+    },
+    /** Break an action off. The body goes back to what it was doing. */
+    stop(action: VoxelCrewAction) {
+      if (oneShot?.clip !== resolveClip(action)) return;
+      oneShot = undefined;
+      apply(lastMotion);
     },
     /** The r002/r003 equipment pose controller targets the legacy 16-bone rig; not available here. */
     createPoseController: undefined,

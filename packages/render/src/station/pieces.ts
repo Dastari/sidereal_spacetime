@@ -68,6 +68,20 @@ export interface StationFixtureSpec {
   /** Width, depth and height, metres. */
   size: [number, number, number];
 }
+export interface StationCargoBaySpec {
+  /** Metres of the wall that the bay opens in. */
+  length: number;
+  /** Metres from the wall line to the back wall. */
+  depth: number;
+  /** Metres along the wall of each tractor beam, from the plan. */
+  beams: readonly number[];
+  /** Where crates land: x0, y0, x1, y1 in the frame of the wall. */
+  landing: readonly [number, number, number, number];
+  /** `floor` is always seen; `frame` goes when the camera looks over the wall. */
+  part: "floor" | "frame";
+  /** The see-through field of the mouth, for the clear material. */
+  clear?: boolean;
+}
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
 export interface StationFloorSpec extends StationLookSpec {
@@ -309,6 +323,24 @@ const bayMouth: StationPiece<{ length: number }> = (sink, { length }) => {
   sink.box("emit_b", [0, 0.02, 0], [length, 0.12, 0.02]);
   sink.box("secondary", [0, 0.2, 0], [length, 0.5, 0.03]);
 };
+/** The mouth of a large cargo bay: threshold, landing zone, frame and beams. */
+const cargoBay: StationPiece<StationCargoBaySpec> = (
+  sink,
+  { length, beams, landing: [x0, y0, x1, y1], part, clear },
+) => {
+  if (clear) {
+    if (part === "frame") curtain(sink, { length, height: 4 });
+  } else if (part === "floor") {
+    bayMouth(sink, { length });
+    sink.box("accent", [x0, y0, 0], [x1, y1, 0.02], { skip: "d", shade: 0.4 });
+  } else {
+    for (const x of [0, length - 3])
+      sink.box("secondary", [x, -2, 0], [x + 3, 0, 5]);
+    sink.box("secondary", [0, -1.5, 5], [length, 0, 6]);
+    for (const x of beams)
+      sink.box("dark", [x - 0.6, -1.5, 3], [x + 0.6, 0, 5]);
+  }
+};
 
 export interface StationLinkSpec {
   w: number;
@@ -389,10 +421,16 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
       [w / 2 - 0.08, -d / 2, h - 0.15],
     );
   },
-  // A frame over the walkway; the signs lane fills it.
-  "sign-hanging"(sink) {
-    sink.box("metal", [-1.5, -0.06, 2.9], [1.5, 0.06, 3.5]);
+  /** Its round planter. The furniture brings the tree itself. */
+  tree(sink, { size: [w] }) {
+    sink.drum("secondary", [0, 0, 0], w / 2, 0.45, { sides: 48 });
+    sink.drum("dark", [0, 0, 0.45], w / 2 - 0.35, 0.02, { sides: 48 });
   },
+  // Drawn whole by station-signs: the frame, the board and the tubes.
+  "sign-hanging"() {},
+  neon() {},
+  "berth-board"() {},
+  "route-map"() {},
   "drone-pad"(sink, { size: [w, d] }) {
     const r = Math.max(w, d, 2) / 2;
     sink.drum("secondary", [0, 0, 0], r, 0.03, { sides: 24 });
@@ -659,6 +697,7 @@ const plain = {
   voidEdge,
   curtain,
   bayMouth,
+  cargoBay,
   roof,
   roofEdge,
   hull,
