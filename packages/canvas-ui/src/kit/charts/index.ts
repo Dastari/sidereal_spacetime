@@ -94,6 +94,7 @@ export {
   drawLevelScale,
   drawMeter,
   drawMeterBar,
+  drawBalance,
   drawMeterCell,
   drawMeterStack,
   drawMilestoneTrack,

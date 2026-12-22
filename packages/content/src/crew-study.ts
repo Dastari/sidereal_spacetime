@@ -1,6 +1,7 @@
 /** Immutable catalogue revision; provisional, not owner-approved. Existing inventory identities remain authoritative. */
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
+import evaPack from "./crew-eva-pack.catalog.json";
 import { characterComponent } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { ROLE_HELMETS, type VisorContract } from "./eva-rating";
@@ -43,11 +44,25 @@ export type StudyItem = {
   palette: Record<string, string>;
   families?: Record<string, string>;
 };
-/** Game-owned helmets beside the pinned study: the same looks with a visor that opens. Provisional. */
+/** Game-owned parts beside the pinned study, each with a revision of its own. Provisional. */
+export const CREW_EVA_PACK = evaPack;
+/** The same helmets with a visor that opens. */
 export const CREW_VISORS = visors;
+const additions: readonly { revision: string; packs: object }[] = [
+  evaPack,
+  visors,
+];
+/** The revision of an added part's file; undefined for the pinned study. */
+export const crewAdditionRevision = (file: string) =>
+  additions.find((a) => Object.hasOwn(a.packs, file))?.revision;
 export const CREW_STUDY = {
   ...raw,
-  parts: { ...raw.parts, ...visors.parts, ...ARSENAL_PARTS },
+  parts: {
+    ...raw.parts,
+    ...evaPack.parts,
+    ...visors.parts,
+    ...ARSENAL_PARTS,
+  },
 } as unknown as {
   revision: string;
   sourceCommit: string;
@@ -89,13 +104,17 @@ export const CREW_STUDY_BASE = `/assets/crew/${CREW_STUDY.revision}/`;
 /** Game-owned Blender refit; the imported study snapshots remain byte-exact. Provisional. */
 export const CREW_REFIT = refit;
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
-export const crewStudyUrl = (file: string) =>
-  arsenalPackUrl(file) ??
-  (Object.hasOwn(CREW_REFIT.files, file)
-    ? `/assets/crew/${CREW_REFIT.revision}/`
-    : Object.hasOwn(CREW_VISORS.packs, file)
-      ? `/assets/crew/${CREW_VISORS.revision}/`
-      : CREW_STUDY_BASE) + file.split("/").map(encodeURIComponent).join("/");
+export const crewStudyUrl = (file: string) => {
+  const pack = arsenalPackUrl(file);
+  if (pack) return pack;
+  const revision = Object.hasOwn(CREW_REFIT.files, file)
+    ? CREW_REFIT.revision
+    : crewAdditionRevision(file);
+  return (
+    (revision ? `/assets/crew/${revision}/` : CREW_STUDY_BASE) +
+    file.split("/").map(encodeURIComponent).join("/")
+  );
+};
 export type StudyPartRequest = { id: string; regions?: string[] };
 
 export function crewStudyPartFile(
@@ -141,7 +160,7 @@ export function crewStudyEquipment(
     const eva: Record<string, StudyPartRequest> = {
       uniform: { id: "uniform.pilot" },
       helmet: { id: "headwear.eva_helmet" },
-      back: { id: "armor.back.t3" },
+      back: { id: "back.eva_jetpack" },
       boots: { id: "boots.heavy" },
     };
     return eva[slot];

@@ -3,6 +3,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { crewItem } from "@sidereal/content/crew-items";
+import { weaponFeel, weaponFeelId } from "@sidereal/content/weapon-feel";
 import { createVoxelFxPlayer } from "../equipment/voxel-item-fx";
 import { createLocalLightBudget } from "../local-light-budget";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -257,11 +258,16 @@ export function createRange(
           follow: () => actor.muzzle(item.id),
           direction: new Vector3(dir.x, 0, -dir.y).normalize(),
         },
-        result.map(({ x, y, struck }) => ({
+        result.map(({ x, y, struck, target }) => ({
           end: new Vector3(x, 1.08, -y),
           struck,
+          deckY: height,
+          surface: target === undefined ? "structure" : "body",
         })),
+        { shooterId: "trainee", definitionId: id, eject: actor.eject },
       );
+      const profile = weaponFeelId(item, id);
+      if (profile) actor.recoil(weaponFeel(profile));
       const hit = result.find((r) => r.target !== undefined);
       if (hit?.target !== undefined)
         announce(

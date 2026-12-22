@@ -5,7 +5,10 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { FloatArray } from "@babylonjs/core/types";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { arsenalPackUrl } from "@sidereal/content/crew-arsenal";
-import { CREW_VISORS, crewStudyUrl } from "@sidereal/content/crew-study";
+import {
+  crewAdditionRevision,
+  crewStudyUrl,
+} from "@sidereal/content/crew-study";
 import { linearColour } from "./crew-recolor";
 
 export const FLIGHTLINE_REVISION = "flightline-r005";
@@ -21,9 +24,7 @@ export function flightlineUrl(file: string) {
     )
   )
     return;
-  const revision = Object.hasOwn(CREW_VISORS.packs, file)
-    ? CREW_VISORS.revision
-    : FLIGHTLINE_REVISION;
+  const revision = crewAdditionRevision(file) ?? FLIGHTLINE_REVISION;
   return `/assets/crew/${revision}/${file.replace(/[@#]/g, "-")}.pack`;
 }
 
