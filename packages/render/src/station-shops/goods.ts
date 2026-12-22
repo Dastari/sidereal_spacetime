@@ -2,12 +2,14 @@
  * The goods on a shop's racks and stands (#490). Presentation only: what stands
  * where comes from the shop layout, how much is left from the server.
  *
- * Every definition is loaded once. Its copies are instances, so a full rack
- * costs the draws of one item.
+ * Every definition is loaded once and baked to one or two meshes; its copies are
+ * instances, so a full rack costs the draws of one item.
  */
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -59,19 +61,50 @@ export function goodsCopies(
 }
 
 interface Model {
-  parts: { mesh: Mesh; local: Matrix }[];
-  /** Placed upright, bottom at 0, centred. */
+  /** At most two: what is lit and what glows. Centred on the origin. */
+  parts: Mesh[];
   size: GoodsBox;
-  dispose(): void;
 }
 
 /** Lay a long thing along the shelf, or stand it on end in a case, and shrink
  * what is too big. */
-function settle(
-  meshes: readonly Mesh[],
+export function seatGood(
+  size: GoodsBox,
   box: GoodsBox,
   hold: ShopDisplay["hold"],
-): Pick<Model, "parts" | "size"> {
+): { matrix: Matrix; size: GoodsBox } {
+  const tilt =
+    hold === "upright"
+      ? size[0] > size[1]
+      : size[1] > size[0] && size[1] > box[1];
+  const [w, h] = tilt ? [size[1], size[0]] : size;
+  const scale = Math.min(1, box[0] / w, box[1] / h, box[2] / size[2]);
+  return {
+    matrix: Matrix.RotationZ(
+      tilt ? (hold === "upright" ? Math.PI / 2 : -Math.PI / 2) : 0,
+    )
+      .multiply(Matrix.Scaling(scale, scale, scale))
+      .multiply(Matrix.Translation(0, (h * scale) / 2, 0)),
+    size: [w * scale, h * scale, size[2] * scale],
+  };
+}
+
+interface Finishes {
+  lit: PBRMaterial;
+  glow: PBRMaterial;
+}
+/**
+ * One item as one or two meshes that carry their colours in the points. The
+ * item models have a material for every colour and no pictures, so all goods
+ * can share two materials: a gun costs two draws instead of twelve.
+ */
+function bake(
+  name: string,
+  meshes: readonly Mesh[],
+  finishes: Finishes,
+  scene: Scene,
+  profile: boolean,
+): Model {
   const min = new Vector3(Infinity, Infinity, Infinity),
     max = min.scale(-1);
   for (const mesh of meshes) {
@@ -81,29 +114,71 @@ function settle(
     max.maximizeInPlace(b.maximumWorld);
   }
   const size = max.subtract(min);
-  const onSide =
-    hold === "upright" ? size.x > size.y : size.y > size.x && size.y > box[1];
-  const w = onSide ? size.y : size.x,
-    h = onSide ? size.x : size.y;
-  const scale = Math.min(1, box[0] / w, box[1] / h, box[2] / size.z);
-  const seat = Matrix.Translation(
+  // Handhelds point away from the model's own front; shoppers see their side.
+  const side = profile && size.z > size.x;
+  const home = Matrix.Translation(
     -(min.x + max.x) / 2,
     -(min.y + max.y) / 2,
     -(min.z + max.z) / 2,
-  )
-    .multiply(
-      Matrix.RotationZ(
-        onSide ? (hold === "upright" ? Math.PI / 2 : -Math.PI / 2) : 0,
-      ),
-    )
-    .multiply(Matrix.Scaling(scale, scale, scale))
-    .multiply(Matrix.Translation(0, (h * scale) / 2, 0));
+  ).multiply(Matrix.RotationY(side ? Math.PI / 2 : 0));
+  const groups = { lit: [] as VertexData[], glow: [] as VertexData[] };
+  for (const mesh of meshes) {
+    const data = VertexData.ExtractFromMesh(mesh, true, true);
+    if (!data.positions || !data.indices) continue;
+    const material = mesh.material;
+    const pbr = material instanceof PBRMaterial ? material : undefined;
+    const shine = pbr?.emissiveColor.scale(pbr.emissiveIntensity);
+    const glows = !!shine && Math.max(shine.r, shine.g, shine.b) > 0.2;
+    const tint = glows
+      ? shine
+      : (pbr?.albedoColor ?? new Color3(0.4, 0.4, 0.4));
+    const count = data.positions.length / 3;
+    const own = glows ? null : data.colors;
+    const colors = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) {
+      colors[i * 4] = Math.min(1, tint.r * (own?.[i * 4] ?? 1));
+      colors[i * 4 + 1] = Math.min(1, tint.g * (own?.[i * 4 + 1] ?? 1));
+      colors[i * 4 + 2] = Math.min(1, tint.b * (own?.[i * 4 + 2] ?? 1));
+      colors[i * 4 + 3] = 1;
+    }
+    const part = new VertexData();
+    part.positions = data.positions;
+    part.indices = data.indices;
+    part.colors = colors;
+    part.transform(mesh.getWorldMatrix().multiply(home));
+    // The faces must turn the same way as the model's own shading says.
+    const facing: number[] = [];
+    VertexData.ComputeNormals(part.positions, part.indices, facing);
+    if (data.normals) {
+      const shaded = new VertexData();
+      shaded.positions = [...data.positions];
+      shaded.normals = data.normals;
+      shaded.transform(mesh.getWorldMatrix().multiply(home));
+      let agree = 0;
+      for (let i = 0; i < facing.length; i++)
+        agree += facing[i]! * shaded.normals![i]!;
+      if (agree < 0) {
+        const turned = Array.from(part.indices);
+        for (let i = 0; i < turned.length; i += 3)
+          [turned[i], turned[i + 1]] = [turned[i + 1]!, turned[i]!];
+        part.indices = turned;
+      }
+      part.normals = shaded.normals;
+    } else part.normals = facing;
+    groups[glows ? "glow" : "lit"].push(part);
+  }
+  const parts = (["lit", "glow"] as const).flatMap((kind) => {
+    const [first, ...rest] = groups[kind];
+    if (!first) return [];
+    const mesh = new Mesh(`${name}:${kind}`, scene);
+    (rest.length ? first.merge(rest, true) : first).applyToMesh(mesh);
+    mesh.material = finishes[kind];
+    mesh.isVisible = false;
+    return [mesh];
+  });
   return {
-    parts: meshes.map((mesh) => ({
-      mesh,
-      local: mesh.getWorldMatrix().multiply(seat),
-    })),
-    size: [w * scale, h * scale, size.z * scale],
+    parts,
+    size: side ? [size.z, size.y, size.x] : [size.x, size.y, size.z],
   };
 }
 
@@ -181,6 +256,13 @@ function seatNode(
 export function createShopGoods(scene: Scene) {
   const models = new Map<string, Promise<Model | undefined>>();
   let grey: StandardMaterial | undefined;
+  const finishes: Finishes = {
+    lit: new PBRMaterial("shop-goods", scene),
+    glow: new PBRMaterial("shop-goods-glow", scene),
+  };
+  finishes.lit.metallic = 0.25;
+  finishes.lit.roughness = 0.55;
+  finishes.glow.unlit = true;
   let disposed = false;
   const plain = () => {
     if (!grey) {
@@ -191,23 +273,19 @@ export function createShopGoods(scene: Scene) {
     return grey;
   };
 
-  function model(d: InventoryDefinition, { box, hold }: ShopDisplay) {
-    const key = `${d.id}:${box.join()}:${hold}`;
-    let loading = models.get(key);
-    if (!loading) models.set(key, (loading = load(d, box, hold)));
+  function model(d: InventoryDefinition) {
+    let loading = models.get(d.id);
+    if (!loading) models.set(d.id, (loading = load(d)));
     return loading;
   }
-  async function load(
-    d: InventoryDefinition,
-    box: GoodsBox,
-    hold: ShopDisplay["hold"],
-  ) {
+  async function load(d: InventoryDefinition): Promise<Model | undefined> {
     const url = provision(d.id) ? undefined : groundItemMeshUrl(d);
+    const name = `shop-model:${d.id}`;
     if (!url) {
       const mesh = plainGood(scene, d);
-      mesh.material = plain();
-      mesh.isVisible = false;
-      return { ...settle([mesh], box, hold), dispose: () => mesh.dispose() };
+      const baked = bake(name, [mesh], finishes, scene, false);
+      mesh.dispose();
+      return baked;
     }
     try {
       const asset = await SceneLoader.LoadAssetContainerAsync(
@@ -217,17 +295,14 @@ export function createShopGoods(scene: Scene) {
         undefined,
         ".glb",
       );
-      if (disposed) {
-        asset.dispose();
-        return undefined;
-      }
-      asset.addAllToScene();
       const meshes = asset.meshes.filter(
         (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
       );
-      const settled = settle(meshes, box, hold);
-      for (const mesh of meshes) mesh.isVisible = false;
-      return { ...settled, dispose: () => asset.dispose() };
+      const baked = disposed
+        ? undefined
+        : bake(name, meshes, finishes, scene, !d.wardrobeId);
+      asset.dispose();
+      return baked;
     } catch {
       // A good without its model stays for sale; only its picture is missing.
       return undefined;
@@ -259,10 +334,11 @@ export function createShopGoods(scene: Scene) {
     async function place(display: ShopDisplay) {
       const d = inventoryDefinition(display.definitionId);
       if (!d) return;
-      const goods = await model(d, display);
+      const goods = await model(d);
       if (!goods || gone) return;
+      const seat = seatGood(goods.size, display.box, display.hold);
       const spots = goodsCopies(
-        goods.size,
+        seat.size,
         display.box,
         left.get(display.definitionId) ?? Infinity,
         (d.maxStack ?? 1) > 1,
@@ -274,12 +350,12 @@ export function createShopGoods(scene: Scene) {
       node.parent = root;
       seatNode(node, display.at, display.rotationDeg, display.heightM);
       for (const [x, z] of spots)
-        for (const { mesh, local } of goods.parts) {
+        for (const mesh of goods.parts) {
           const copy = mesh.createInstance(`shop-good:${display.id}`);
           copy.parent = node;
           copy.isPickable = false;
           copy.rotationQuaternion ??= new Quaternion();
-          local
+          seat.matrix
             .multiply(Matrix.Translation(x, 0, z))
             .decompose(copy.scaling, copy.rotationQuaternion, copy.position);
         }
@@ -311,9 +387,11 @@ export function createShopGoods(scene: Scene) {
     dispose() {
       disposed = true;
       for (const loading of models.values())
-        void loading.then((m) => m?.dispose());
+        void loading.then((m) => m?.parts.forEach((part) => part.dispose()));
       models.clear();
       grey?.dispose();
+      finishes.lit.dispose();
+      finishes.glow.dispose();
     },
   };
 }

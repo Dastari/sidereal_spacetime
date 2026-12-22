@@ -6,7 +6,8 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
-import { Color4 } from "@babylonjs/core/Maths/math.color";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -25,8 +26,8 @@ document.body.append(canvas);
 const engine = new Engine(canvas, true);
 const scene = new Scene(engine);
 scene.clearColor = new Color4(0.05, 0.06, 0.08, 1);
-new HemisphericLight("sky", new Vector3(0, 1, 0), scene).intensity = 0.9;
-new DirectionalLight("key", new Vector3(-0.4, -1, -0.5), scene).intensity = 1.6;
+new HemisphericLight("sky", new Vector3(0, 1, 0), scene).intensity = 0.55;
+new DirectionalLight("key", new Vector3(-0.4, -1, -0.5), scene).intensity = 1.1;
 
 const layout = shopLayout(
   KEYSTONE_PLAN,
@@ -40,11 +41,18 @@ const floor = MeshBuilder.CreateGround(
   { width: x1 - x0, height: y1 - y0 },
   scene,
 );
+const dark = new StandardMaterial("floor", scene);
+dark.diffuseColor = new Color3(0.12, 0.13, 0.15);
+floor.material = dark;
 floor.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
 const counter = layout.pieces.find((p) => p.kind === "counter")!;
 const turn = (counter.rotationDeg * Math.PI) / 180;
-const close = query.get("view") === "front";
+const view = query.get("view");
+const close = view === "front" || view === "case";
 const rack =
+  (view === "case"
+    ? layout.pieces.find((p) => p.kind === "wall-case")
+    : undefined) ??
   layout.pieces.find((p) => p.kind === "island") ??
   layout.pieces.find((p) => p.kind === "shelf");
 const target =

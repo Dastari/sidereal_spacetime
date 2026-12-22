@@ -29,12 +29,16 @@ import { createWindowManager } from "./window-manager";
 
 type Worn = ShopView["items"][number];
 const TILE_H = 132;
+const ALL = "All";
 const lowerIsBetter = new Set([
   "Reload",
   "Energy cost",
   "Battery cost",
   "Mass",
 ]);
+
+/** Named after a size, but a bigger one is not a better one. */
+const notASum = new Set(["Footprint", "Size", "Supply"]);
 
 /** The numbers two items share, as "yours to this". */
 export function compareItems(
@@ -57,7 +61,7 @@ export function compareItems(
     const a = /\d\s*\/\s*\d/.test(before) ? NaN : total(before),
       b = /\d\s*\/\s*\d/.test(value) ? NaN : total(value);
     const plain =
-      Number.isNaN(a) || Number.isNaN(b) || a === b || label === "Footprint";
+      Number.isNaN(a) || Number.isNaN(b) || a === b || notASum.has(label);
     return [
       {
         label,
@@ -477,10 +481,12 @@ export function createShopWindow(
     }
     if (!view.goods.length)
       return empty(view.closed ?? "The shelves are empty", "");
-    const sections = [...new Set(view.goods.map((g) => g.section))];
+    const kinds = [...new Set(view.goods.map((g) => g.section))];
+    const sections = kinds.length > 1 ? [ALL, ...kinds] : kinds;
     const good = view.goods.find((g) => g.definition.id === chosen);
-    if (!sections.includes(section)) section = good?.section ?? sections[0]!;
-    const shown = view.goods.filter((g) => g.section === section);
+    if (!sections.includes(section)) section = sections[0]!;
+    const inSection = (g: ShopGood) => section === ALL || g.section === section;
+    const shown = view.goods.filter(inSection);
     const current = good ?? (wide ? shown[0] : undefined);
     if (wide || !opened || !current) {
       const tabs = sections.length > 1 ? control + 8 : 0;
@@ -495,7 +501,7 @@ export function createShopWindow(
             change: (id) => {
               section = id;
               shelf.scrollTo({ y: 0 });
-              const first = view.goods.find((g) => g.section === id);
+              const first = view.goods.find(inSection);
               if (first && wide) pick(first);
               ui.invalidate();
             },

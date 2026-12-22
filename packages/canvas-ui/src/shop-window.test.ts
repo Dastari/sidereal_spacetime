@@ -40,14 +40,16 @@ function open(
 describe("full shop", () => {
   it("buys the chosen good at the price shown", () => {
     const f = open("weapons");
+    // Opens on everything; a section narrows it.
+    expect(f.find("shop-good-ammo-mag-carbine")).toBeTruthy();
     f.click("Rifles");
+    expect(f.ui.hits.some((h) => h.id === "shop-good-pistol")).toBe(false);
     f.click("shop-good-rifle");
     f.click("shop-buy");
     expect(f.actions.buy).toHaveBeenCalledWith("rifle", 1, 720);
   });
   it("buys several of a stacking good and never more than the wallet allows", () => {
     const f = open("weapons", undefined, { credits: 40 });
-    f.click("Ammunition");
     f.click("shop-good-ammo-mag-carbine");
     f.click("shop-quantity-all");
     f.click("shop-buy");
@@ -165,5 +167,10 @@ describe("shop sums", () => {
     expect(tone("Damage")).toBe("success");
     expect(tone("Fire rate")).toBe("danger");
     expect(tone("Mass")).toBe("danger");
+    const supply = compareItems(
+      inventoryDefinition("rifle"),
+      inventoryDefinition("pistol"),
+    ).find((r) => r.label === "Supply");
+    expect(supply?.tone).toBe("neutral");
   });
 });

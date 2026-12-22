@@ -7,6 +7,7 @@ const port = Number(process.argv[3] ?? 5391);
 const pages = [
   "weapons",
   "weapons:front",
+  "weapons:case",
   "armour",
   "armour:front",
   "general",

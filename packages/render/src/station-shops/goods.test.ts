@@ -52,10 +52,10 @@ describe("a shop's goods in the scene", () => {
       async (_root, url) => {
         loads(url);
         const asset = new AssetContainer(scene);
-        // A tall thin thing, like a gun standing on its stock.
+        // Long front to back, as the gun models are.
         const body = MeshBuilder.CreateBox(
           "body",
-          { width: 0.2, height: 1.2, depth: 0.1 },
+          { width: 0.1, height: 0.2, depth: 1.2 },
           scene,
         );
         scene.removeMesh(body);
@@ -107,13 +107,8 @@ describe("a shop's goods in the scene", () => {
     const twice = [goods.show(layout, wing), goods.show(layout, wing)];
     await Promise.all(twice.map((s) => s.ready()));
     const calls = loads.mock.calls.length;
-    const kinds = new Set(
-      layout.displays.map(
-        (d) =>
-          `${d.definitionId}:${layout.pieces.find((p) => p.id === d.piece)!.kind}`,
-      ),
-    );
-    expect(calls).toBeLessThanOrEqual(kinds.size);
+    const loaded = new Set(layout.displays.map((d) => d.definitionId));
+    expect(calls).toBe(loaded.size);
   });
   it("empties a place that sold out and fills it again", async () => {
     const layout = shopLayout(KEYSTONE_PLAN, stationShop("weapons")!)!;
@@ -145,5 +140,6 @@ describe("a shop's goods in the scene", () => {
     await new Promise((done) => setTimeout(done));
     expect(scene.transformNodes).toEqual([wing]);
     expect(scene.meshes).toEqual([]);
+    expect(scene.materials).toEqual([]);
   });
 });
