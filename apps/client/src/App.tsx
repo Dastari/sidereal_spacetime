@@ -107,6 +107,7 @@ import {
   openStationShopService,
   shopOfPanel,
   shopPrompt,
+  shopStock,
   shopsInReach,
 } from "./station-shop-service";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
@@ -3654,6 +3655,7 @@ export default function App({
             ? constructionVisit?.standingElevationM
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
+      shopStock: c && stationVisit ? shopStock(c) : undefined,
       constructionTraversal: deliverInterior
         ? (constructionScene.acceptedStair ??
           (c && constructionVisit

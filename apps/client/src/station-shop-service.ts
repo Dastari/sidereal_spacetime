@@ -84,6 +84,23 @@ export function shopPrompt(
   return undefined;
 }
 
+/** What is left on the shelves that are not full, for the goods on show. */
+export const shopStock = (connection: DbConnection, now = Date.now()) =>
+  [...connection.db.visibleShopShelves.iter()].flatMap((row) => {
+    const shop = stationShop(row.shopId);
+    const offer =
+      shop && shopOffers(shop).find((o) => o.definitionId === row.definitionId);
+    return offer
+      ? [
+          {
+            shopId: row.shopId,
+            definitionId: row.definitionId,
+            left: shelfNow(row, offer, BigInt(now) * 1000n).quantity,
+          },
+        ]
+      : [];
+  });
+
 const reason = (e: unknown) => {
   const text = (e instanceof Error ? e.message : String(e)).trim();
   return text ? text[0]!.toUpperCase() + text.slice(1) : "The order failed";

@@ -7,6 +7,7 @@
  */
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/core/Meshes/instancedMesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -28,6 +29,7 @@ import type {
   ShopPieceKind,
 } from "@sidereal/content/station-shop-layout";
 import { groundItemMeshUrl } from "../ground-items";
+import { setMeshRole } from "../mesh-roles";
 
 /** The space one good may fill: along the rack, up, and out from the wall. */
 export type GoodsBox = readonly [number, number, number];
@@ -87,6 +89,14 @@ export function seatGood(
       .multiply(Matrix.Translation(0, (h * scale) / 2, 0)),
     size: [w * scale, h * scale, size[2] * scale],
   };
+}
+
+/** Indoor light and picking, as the station's own rooms have them. */
+const COVERED = 0x10000000;
+function dress(mesh: AbstractMesh) {
+  mesh.layerMask |= COVERED;
+  mesh.isPickable = false;
+  setMeshRole(mesh, "equipment");
 }
 
 interface Finishes {
@@ -174,6 +184,7 @@ function bake(
     (rest.length ? first.merge(rest, true) : first).applyToMesh(mesh);
     mesh.material = finishes[kind];
     mesh.isVisible = false;
+    dress(mesh);
     return [mesh];
   });
   return {
@@ -317,15 +328,24 @@ export function createShopGoods(scene: Scene) {
   ) {
     const root = new TransformNode(`shop:${layout.rooms[0]}`, scene);
     root.parent = parent;
+    // One node a piece, so furniture on a cut wall goes away with its goods.
+    const groups = new Map(
+      layout.pieces.map((piece) => {
+        const node = new TransformNode(`shop-group:${piece.id}`, scene);
+        node.parent = root;
+        return [piece.id, { piece, node }] as const;
+      }),
+    );
     if (options.pieces)
       for (const piece of layout.pieces) {
         const body = plainPiece(scene, piece);
         if (!body) continue;
         const node = new TransformNode(`shop-node:${piece.id}`, scene);
-        node.parent = root;
+        node.parent = groups.get(piece.id)!.node;
         seatNode(node, piece.at, piece.rotationDeg);
         body.parent = node;
         body.material = plain();
+        dress(body);
       }
     const left = new Map<string, number>();
     const drawn = new Map<string, { count: number; node: TransformNode }>();
@@ -347,13 +367,13 @@ export function createShopGoods(scene: Scene) {
       if (now?.count === spots.length) return;
       now?.node.dispose();
       const node = new TransformNode(`shop-good:${display.id}`, scene);
-      node.parent = root;
+      node.parent = groups.get(display.piece)!.node;
       seatNode(node, display.at, display.rotationDeg, display.heightM);
       for (const [x, z] of spots)
         for (const mesh of goods.parts) {
           const copy = mesh.createInstance(`shop-good:${display.id}`);
           copy.parent = node;
-          copy.isPickable = false;
+          dress(copy);
           copy.rotationQuaternion ??= new Quaternion();
           seat.matrix
             .multiply(Matrix.Translation(x, 0, z))
@@ -375,6 +395,17 @@ export function createShopGoods(scene: Scene) {
         for (const [id, n] of units) left.set(id, n);
         if (changed.length)
           work = work.then(() => Promise.all(changed.map(place)));
+      },
+      /** A wall was cut or rose again; `normal` points into the shop, in the
+       * wing's frame. What stands along it follows. */
+      setWallLow(normal: readonly [number, number], low: boolean) {
+        for (const { piece, node } of groups.values()) {
+          if (piece.kind !== "wall-case" && piece.kind !== "shelf") continue;
+          const turn = (piece.rotationDeg * Math.PI) / 180;
+          const facing =
+            normal[0] * Math.sin(turn) - normal[1] * Math.cos(turn);
+          if (facing > 0.99) node.setEnabled(!low);
+        }
       },
       dispose() {
         gone = true;

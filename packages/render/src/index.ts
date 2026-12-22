@@ -236,6 +236,7 @@ import {
 } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
+import type { ShopStock } from "./station-shops/attach";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -260,6 +261,8 @@ export type SceneState = {
   shipCargoContainers?: readonly ShipCargoPlacement[];
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
+  /** Shop shelves there that are not full. */
+  shopStock?: readonly ShopStock[];
   /** People the server shows through the glass of a station near by. */
   stationPeople?: readonly StationPersonSeen[];
   /** Accepted deck speeds for the player's own walk. Absent when this client

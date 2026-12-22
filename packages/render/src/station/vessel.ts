@@ -6,6 +6,7 @@ import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import type { InstalledPlacement } from "../installed-equipment";
+import { attachStationShops, type ShopStock } from "../station-shops/attach";
 import {
   createStationView,
   type StationInput,
@@ -15,6 +16,7 @@ import {
 interface StationSceneState {
   constructionDeckId?: string;
   crewmates?: readonly { localX: number; localY: number }[];
+  shopStock?: readonly ShopStock[];
 }
 interface Displayed {
   localX: number;
@@ -29,6 +31,7 @@ export function createStationVessel(
   options: Parameters<typeof createStationView>[3] = {},
 ) {
   const view = createStationView(scene, parent, input, options);
+  const shops = attachStationShops(scene, view);
   const people = (
     state: StationSceneState,
     displayed: Displayed,
@@ -85,6 +88,7 @@ export function createStationVessel(
     ) {
       const deck = deckOf(state);
       if (deck === undefined) return false;
+      if (state.shopStock) shops.stock(state.shopStock);
       // Renderer (cos a, -sin a) is station (cos, sin) turned back by heading.
       const angle = -camera.alpha - displayed.heading;
       return view.update({
@@ -96,6 +100,7 @@ export function createStationVessel(
       });
     },
     dispose() {
+      shops.dispose();
       view.dispose();
     },
   };

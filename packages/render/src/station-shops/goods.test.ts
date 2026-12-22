@@ -110,6 +110,27 @@ describe("a shop's goods in the scene", () => {
     const loaded = new Set(layout.displays.map((d) => d.definitionId));
     expect(calls).toBe(loaded.size);
   });
+  it("takes the furniture on a cut wall away with its goods", async () => {
+    const layout = shopLayout(KEYSTONE_PLAN, stationShop("weapons")!)!;
+    const shop = createShopGoods(scene).show(layout, wing, { pieces: true });
+    await shop.ready();
+    const drawn = () => copies().filter((m) => m.isEnabled()).length;
+    const all = drawn();
+    // The back wall of this shop faces the door, to the south.
+    shop.setWallLow([0, -1], true);
+    const cut = drawn();
+    expect(cut).toBeLessThan(all);
+    expect(
+      copies().some((m) => m.name.includes("/case-") && m.isEnabled()),
+    ).toBe(false);
+    expect(
+      copies().some((m) => m.name.includes("/island-") && m.isEnabled()),
+    ).toBe(true);
+    shop.setWallLow([0, 1], true);
+    expect(drawn()).toBe(cut);
+    shop.setWallLow([0, -1], false);
+    expect(drawn()).toBe(all);
+  });
   it("empties a place that sold out and fills it again", async () => {
     const layout = shopLayout(KEYSTONE_PLAN, stationShop("weapons")!)!;
     const shop = createShopGoods(scene).show(layout, wing);
