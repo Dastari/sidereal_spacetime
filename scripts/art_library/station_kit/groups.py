@@ -1,0 +1,286 @@
+"""Show rooms for the kit, one per group: every piece in use, seen by the game's own camera."""
+
+import corner
+from corner import ROWS, put
+from openings import LEAVES, STYLES
+
+
+def side(names, x, y, turn, **k):
+    """Lay pieces side by side. turn 0: north wall, from the west; 3: east wall, from the south;
+    1: west wall, from the south; 2: south wall, from the west."""
+    for name in names:
+        n = length(name)
+        if turn == 0:
+            put(name, x, y, turn=0, **k)
+            x += n
+        elif turn == 1:
+            put(name, x, y, turn=1, **k)
+            y += n
+        elif turn == 2:
+            put(name, x + n, y, turn=2, **k)
+            x += n
+        else:
+            put(name, x, y + n, turn=3, **k)
+            y += n
+
+
+def length(name):
+    part = name.split(".")[-1]
+    return int(part) if part.isdigit() else 0
+
+
+def door(kind, w, x, y, turn, open_=0.0, both=True, paint="faction"):
+    """A portal with its leaves. x, y is its left end seen from the room at -Y (turn 0)."""
+    dx, dy = ((1, 0), (0, 1), (-1, 0), (0, -1))[turn]
+    put(f"face.portal.{kind}.{w}", x, y, turn=turn, paint=paint)
+    if both:
+        put(f"face.portal.{kind}.{w}", x + dx * w, y + dy * w, turn=(turn + 2) % 4, paint=paint)
+    for leaf in LEAVES.get(f"portal.{kind}.{w}", ()):
+        a, b = leaf["at"]
+        a += leaf["travel"] * open_ * (1 if leaf["turn"] == 0 else -1)
+        put(leaf["piece"], x + dx * a - dy * b, y + dy * a + dx * b, turn=(turn + leaf["turn"]) % 4, paint=paint)
+
+
+def floor(kind, x0, y0, x1, y1, skip=()):
+    """Cover a rectangle with 4, 2 and 1 m plates; `skip` lists cells that other pieces take."""
+    free = {(x, y) for x in range(x0, x1) for y in range(y0, y1)} - set(skip)
+    for n in (4, 2, 1):
+        for x in range(x0, x1 - n + 1, n):
+            for y in range(y0, y1 - n + 1, n):
+                cells = {(x + i, y + j) for i in range(n) for j in range(n)}
+                if cells <= free:
+                    put(f"floor.{kind}.{n}", x, y)
+                    free -= cells
+
+
+def structure():
+    # A public hall, 20 x 10 m.
+    side(["face.wall.4"], 0, 10, 0)
+    door("cargo", 4, 4, 10, 0, 0.55)
+    side(["face.wall.service.2", "face.rib.1"], 8, 10, 0)
+    door("sliding", 3, 11, 10, 0, 0.35)
+    side(["face.rib.1", "bay.screen.2"], 14, 10, 0)
+    door("staff", 2, 17, 10, 0)
+    side(["face.wall.1"], 19, 10, 0)
+    side(["face.window.3", "face.wall.1", "face.glass.3", "face.wall.1", "bay.vent.2"], 20, 0, 3)
+    side(["face.low.4", "face.low.4", "face.low.2"], 0, 0, 1)
+    side(["face.low.4", "face.low.4"], 0, 0, 2)
+    put("face.jamb.low.r", 8, 0, turn=2)
+    put("face.jamb.low.l", 12, 0, turn=2)
+    for i in range(4):
+        put("desk.front.1", 8 + i, 0)
+    side(["rail.4", "rail.4"], 12, 0, 0)
+    side(["edge.deck.4"] * 5, 0, 0, 0)
+    for x in (12, 20):
+        put("rail.post", x, 0)
+    put("post.corner", 20, 10)
+    put("post.corner", 0, 10, turn=1)
+    put("post.corner.low", 0, 0, turn=2)
+    for x, y in ((3.4, 10), (14.2, 10)):
+        put("lamp.wall", x - 1.9, y, 3.86)
+    grate = [(x, 8) for x in range(0, 12)] + [(x, 3) for x in range(12, 20)]
+    floor("deck", 0, 0, 20, 10, grate)
+    side(["floor.grate.run.4", "floor.grate.run.4", "floor.grate.run.4"], 0, 8, 0)
+    side(["floor.glass.run.4", "floor.glass.run.4"], 12, 3, 0)
+
+
+def works():
+    # A plant room, 20 x 10 m: every wall bay, plinths over the service deck.
+    side(["bay.power.2", "bay.battery.2", "bay.pipes.2", "bay.riser.2", "bay.fire.2", "face.wall.2"], 0, 10, 0)
+    door("blast", 4, 12, 10, 0, 0.4)
+    side(["face.case.4"], 16, 10, 0)
+    side(["face.wall.1"], 20, 0, 3)
+    door("airlock", 2, 20, 3, 3, 0.0)
+    side(["face.wall.1", "face.window.2", "face.wall.4"], 20, 3, 3)
+    side(["face.low.4", "face.low.4", "face.low.2"], 0, 0, 1)
+    side(["face.low.4"] * 2, 0, 0, 2)
+    put("post.end.low", 8, 0)
+    side(["edge.deck.4"] * 2, 0, 0, 0)
+    put("post.corner", 20, 10)
+    put("post.corner", 0, 10, turn=1)
+    put("post.corner.low", 0, 0, turn=2)
+    # South-east part of the floor is taken off to show the service deck.
+    open_ = [(x, y) for x in range(8, 20) for y in range(0, 4)]
+    taken = [(x, 6) for x in range(0, 20)] + [(1, 2), (2, 2)] + [(x, y) for x in range(3, 7) for y in range(1, 5)]
+    floor("works", 0, 0, 12, 10, open_ + taken)
+    floor("hangar", 12, 4, 20, 10, [(x, 6) for x in range(12, 20)])
+    side(["floor.grate.run.4"] * 5, 0, 6, 0)
+    put("floor.hatch.1", 1, 2)
+    put("floor.hatch.open.1", 2, 2)
+    floor("works", 3, 1, 7, 5)
+    put("plinth.lg", 3, 1)
+    put("plinth.md", 9, 7.6)
+    put("plinth.sm", 13, 8)
+    put("battery.rack.2", 16, 8.7)
+    side(["service.run.4"], 8, 1, 0)
+    put("service.tee", 12, 1)
+    side(["service.run.2", "service.run.1"], 13, 1, 0)
+    put("service.turn", 16, 1)
+    put("service.run.1", 17, 2, turn=1)
+    put("service.up", 12, 3, turn=0)
+    put("riser.shaft.1", 18, 1, -0.6)
+    side(["tray.wall.2"] * 4, 0, 10, 0)
+    put("breaker.box", 20, 9.6, turn=3)
+
+
+def stair(w, run, x, y, rise=5.0):
+    """A stair that climbs north from y, in 28 steps like the ways lane's treads."""
+    n = 28
+    tread, riser = run / n, rise / n
+    fit = (1, tread / 0.36, riser * 28 / 5)
+    for i in range(1, n):
+        put(f"stair.step.{'lit.' if i % 3 == 0 else ''}{w}", x, y + i * tread, i * riser, scale=fit)
+    for i in range(n):
+        for sx in (x + 0.075, x + w - 0.075):
+            put("stair.side" if sx > x + 1 else "stair.side.low", sx, y + i * tread, i * riser, scale=fit)
+            if i % 4 == 2 and sx > x + 1:
+                put("stair.side.post", sx, y + i * tread, i * riser)
+    for sx in (x + 0.075, x + w - 0.075):
+        put("stair.newel", sx, y)
+
+
+def lift(kind, w, x, y, door):
+    """One storey of a shaft of w x w metres with its door on the south side, and the cabin."""
+    for px, py in ((x, y), (x + w, y), (x, y + w), (x + w, y + w)):
+        put("lift.post.low" if py == y or px == x else "lift.post", px, py)
+    half = door / 2
+    gap = w / 2 - half
+    size = lambda n: 4 if n >= 3 else 2 if n >= 1.5 else 1
+    pane = lambda n, px, py, turn, low="": put(f"lift.pane.{low}{size(n)}", px, py, turn=turn, scale=(n / size(n), 1, 1))
+    pane(gap, x, y, 0, "low.")
+    pane(gap, x + w - gap, y, 0, "low.")
+    pane(w, x, y + w, 0)
+    pane(w, x, y, 1, "low.")
+    pane(w, x + w, y, 1)
+    made = 5.0 if kind == "goods" else 2.4
+    put(f"lift.door.{kind}", x + w / 2, y, scale=(door / made, 1, 1))
+    for turn in (0, 2):
+        put(f"leaf.lift.{kind}", x + w / 2 + (half * 0.6 if turn == 0 else -half * 0.6), y, turn=turn, scale=(door / made, 1, 1))
+    cab = w - 0.32
+    n = 6 if w > 5 else 4 if w > 3 else 2
+    put(f"cab.floor.{n}", x + w / 2, y + w / 2, 0.03, scale=(cab / n, cab / n, 1))
+    m = 4 if cab > 3 else 2
+    put(f"cab.side.{m}", x + 0.16, y + w - 0.16, 0.03, scale=(cab / m, 1, 1))
+    put(f"cab.side.{m}", x + w - 0.16, y + 0.16, 0.03, turn=1, scale=(cab / m, 1, 1))
+    put(f"cab.side.low.{m}", x + 0.16, y + 0.16, 0.03, turn=1, scale=(cab / m, 1, 1))
+    put("button.post", x + w / 2 + half + 0.45, y - 0.3)
+
+
+def ways():
+    floor("deck", 0, 0, 20, 13, [(x, y) for x in range(5, 9) for y in range(6, 10)] + [(x, y) for x in range(10, 16) for y in range(6, 12)])
+    side(["edge.deck.4"] * 5, 0, 0, 0)
+    stair(4, 12, 0, 1)
+    lift("glass", 4, 5, 6, 2.4)
+    lift("goods", 6, 10, 6, 5.0)
+    for px, py in ((17, 8), (19, 8), (17, 10), (19, 10)):
+        put("hoist.post", px, py)
+    put("hoist.hatch.2", 17, 8)
+    put("hoist.side.2", 17, 10)
+    put("hoist.side.2", 17, 8, turn=1)
+    put("hoist.side.2", 19, 8, turn=1)
+    put("gate.scan", 7, 3)
+    put("gate.scan", 9.4, 3)
+    side(["airlock.side.2", "airlock.side.1"], 18, 1, 1)
+    side(["airlock.side.low.2", "airlock.side.low.1"], 15, 1, 1)
+    door("airlock", 3, 15, 4, 0, 0.5)
+    put("face.jamb.low.l", 15, 1)
+    put("face.jamb.low.r", 18, 1)
+    side(["rail.4"], 0, 13, 0)
+
+
+# ---- outside ------------------------------------------------------------------------------------------
+def rng(seed):
+    """mulberry32: the same numbers as `kitRandom` in runs.ts."""
+    state = [seed & 0xFFFFFFFF]
+    imul = lambda a, b: (a * b) & 0xFFFFFFFF
+
+    def next_():
+        state[0] = (state[0] + 0x6D2B79F5) & 0xFFFFFFFF
+        t = state[0]
+        t = imul(t ^ (t >> 15), t | 1)
+        t ^= (t + imul(t ^ (t >> 7), t | 61)) & 0xFFFFFFFF
+        return ((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296
+
+    return next_
+
+
+CALM = [("plate", 4), ("plate", 3), ("split", 4), ("raised", 4), ("notch", 3), ("split", 2), ("plate", 2), ("raised", 3), ("tiles", 2), ("notch", 4)]
+BUSY = [("vent", 2), ("pipes", 2), ("hatch", 2), ("radiator", 2), ("box", 2), ("patch", 2), ("dark", 1), ("vent", 1), ("box", 1), ("ladder", 1),
+        ("window", 1), ("window", 2), ("pipes", 4), ("radiator", 4), ("dark", 2)]
+GLASS = [("glass", 4), ("strip", 4), ("glass", 3), ("lean", 4), ("strip", 3), ("window", 2), ("glass", 2)]
+
+
+def hull_run(length_, seed, glass=False):
+    """The same choice as `hullRun` in runs.ts."""
+    random = rng(seed)
+    left, out = length_, []
+
+    def pick(options):
+        free = [o for o in options if o[1] <= left and o not in out[-3:]]
+        return free[int(random() * len(free))] if free else ("plate", min(left, 4))
+
+    busy = False
+    while left > 0:
+        for _ in range(2 + int(random() * 2)):
+            if left > 0:
+                out.append(pick(BUSY if busy else GLASS if glass else CALM))
+                left -= out[-1][1]
+        if left >= 3:
+            out.append(("rib", 1))
+            left -= 1
+        busy = not busy
+    return [f"hull.{k}.{n}" for k, n in out]
+
+
+def word(text, x, y, z, turn=0, size=1.0, paint="faction"):
+    """Compose a code or a name from the big letters."""
+    widths = {"1": 0.95, "I": 0.62, "M": 2.05, "W": 2.45, "-": 0.95}
+    for c in text:
+        if c != " ":
+            put(f"decal.char.{'dash' if c == '-' else c.lower()}", x, y, z, turn=turn, paint=paint, scale=(size, 1, size))
+        x += (widths.get(c, 1.42) + 0.22) * size if c != " " else 0.8 * size
+
+
+def hull():
+    # A two-deck outer wall 40 m long, its corner, and part of the roof behind the lip.
+    side(["hull.plate.4", "hull.plate.4", "hull.rib.1"] + hull_run(31, 7), 0, 0, 0, )
+    for x, n in ((0, 4), (4, 4), (8, 4), (12, 4), (16, 4), (20, 4), (24, 4), (28, 4), (32, 4), (36, 4)):
+        put(f"hull.lip.{n}", x, 0, 9.5)
+        put(f"hull.keel.{n}", x, 0)
+    upper = ["hull.split.4", "hull.notch.4", "hull.rib.1", "hull.emitter.3", "hull.rib.1"] + ["hull.lean.4", "hull.strip.4", "hull.strip.4", "hull.rib.1"] + hull_run(10, 21) + ["hull.control.4"]
+    at = 0
+    for name in upper:
+        put(name, at, 0, 5)
+        at += length(name)
+    assert at == 40, at
+    east = hull_run(12, 5)
+    for z, names in ((0, ["hull.glass.4", "hull.glass.4", "hull.rib.1"] + hull_run(7, 3)), (5, ["hull.rib.1"] + hull_run(15, 12))):
+        side(names, 40, 0, 1, z=z)
+        put("hull.corner", 40, 0, z, turn=1)
+        put("hull.corner", 0, 0, z)
+    assert east
+    for y in range(0, 16, 4):
+        put("hull.lip.4", 40, y, 9.5, turn=1)
+    put("hull.lip.corner", 40, 0, 9.5, turn=1)
+    put("hull.lip.corner", 0, 0, 9.5)
+    word("S1", 0.7, 0, 0.2)
+    put("decal.slashes", 4.6, 0, 0)
+    put("decal.text.dock", 5.0, 0, 5.2)
+    for x in range(0, 40, 4):
+        for y in range(1, 13, 4):
+            k = (x * 7 + y * 3) % 5
+            put("roof.armour.4x4" if k < 2 else "roof.armour.split.4x4" if k == 2 else "roof.deck.4", x, y, 9.5)
+
+
+SCENES = dict(structure=structure, works=works, ways=ways, hull=hull)
+
+
+def build(scene):
+    if scene not in SCENES:
+        return corner.build(scene)
+    ROWS.clear()
+    SCENES[scene]()
+    return list(ROWS)
+
+
+assert STYLES

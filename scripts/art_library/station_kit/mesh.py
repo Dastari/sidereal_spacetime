@@ -40,10 +40,13 @@ def fillet(points, radius, closed=False, steps=3):
 
 
 class Piece:
+    lod = 0  # set on the class while the far version of a piece is built
+
     def __init__(self, name, size, note="", tags=()):
         self.name, self.size, self.note, self.tags = name, size, note, tags
         self.verts, self.faces, self.normals, self.slots, self.shades = [], [], [], [], []
-        self.lights, self.sockets = [], []
+        self.parts, self.part = [], ""
+        self.lights, self.sockets, self.panes = [], [], []
         self.matrix = Matrix.Identity(4)
 
     # ---- low level -----------------------------------------------------------------------------
@@ -60,12 +63,29 @@ class Piece:
         else:
             rot = self.matrix.to_3x3()
             normals = [(rot @ Vector(v)).normalized() for v in normals]
+            if any(v.length < 0.5 for v in normals):  # opposite neighbours cancel on a sliver of a bevel
+                own = sum((p.cross(pts[(i + 1) % len(pts)]) for i, p in enumerate(pts)), Vector()).normalized()
+                normals = [v if v.length > 0.5 else own for v in normals]
         base = len(self.verts)
         self.verts += pts
         self.faces.append(list(range(base, base + len(pts))))
         self.normals.append(normals)
         self.slots.append(slot)
         self.shades.append(shade)
+        self.parts.append(self.part)
+
+    def signal(self):
+        """Faces drawn in here become a node of their own, `.signal`: a lamp that code recolours."""
+        piece = self
+
+        class Part:
+            def __enter__(self):
+                piece.part = "signal"
+
+            def __exit__(self, *_):
+                piece.part = ""
+
+        return Part()
 
     def at(self, x=0, y=0, z=0, turn=0.0, tilt=0.0, roll=0.0):
         """Local frame for a sub-assembly: `with p.at(...):`"""
@@ -88,6 +108,11 @@ class Piece:
         return Frame()
 
     def _solid(self, bm, slot, bevel, segments, shade, keep=lambda n: True):
+        if self.lod:
+            size = sorted(max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts) for i in range(3))
+            if size[2] < 0.15 or (size[1] < 0.05 and not slot.startswith("emit")):
+                return bm.free()
+            bevel, segments = 0, 1
         bm.normal_update()
         for f in [f for f in bm.faces if not keep(f.normal)]:
             bm.faces.remove(f)
@@ -168,6 +193,10 @@ class Piece:
 
     def lathe(self, slot, profile, centre=(0, 0), sides=16, start=0.0, sweep=2 * pi, shade=1.0, sharp=0.72):
         """Revolve (radius, z) points, listed so that the outside is on the right when walking up."""
+        if self.lod:
+            if max(r for r, _ in profile) < 0.04:
+                return
+            sides = max(6, sides // 2)
         cx, cy = centre
         segs = []
         for (r0, z0), (r1, z1) in zip(profile, profile[1:]):
@@ -211,10 +240,16 @@ class Piece:
 
     def cylinder_front(self, slot, x, z, radius, y=-0.125, depth=0.012, sides=8, shade=1.0):
         """A small button on a wall face."""
+        if self.lod:
+            return
         ring = [(x + radius * cos(2 * pi * i / sides), z + radius * sin(2 * pi * i / sides)) for i in range(sides)]
         self.prism(slot, ring, y - depth, y + 0.001, "y", 0, shade=shade, skip_ends="1")
 
     def tube(self, slot, points, radius, sides=6, closed=False, shade=1.0, caps=True):
+        if self.lod:
+            if radius < 0.025:
+                return
+            sides, caps = 4, False
         pts = [Vector(p) for p in points]
         n = len(pts)
         tangents = []
@@ -263,6 +298,10 @@ class Piece:
 
     def text(self, slot, string, x, y, z, cap=0.3, align="left", plane="front", shade=1.0, resolution=2, face="Rajdhani-Bold.ttf"):
         """Flat glyphs from the bundled UI font. `cap` is the height of a capital in metres."""
+        if self.lod:
+            if cap < 0.24:
+                return 0.0
+            resolution = 1
         if face not in _font:
             _font[face] = bpy.data.fonts.load(str(FONTS / face))
         curve = bpy.data.curves.new("glyphs", "FONT")
@@ -286,6 +325,13 @@ class Piece:
         bpy.data.meshes.remove(mesh)
         bpy.data.curves.remove(curve)
         return width
+
+    def pane(self, points):
+        """Glass seen from its front, with a lit and blurred twin that code can show instead."""
+        self.face("glass", points)
+        pts = [self.matrix @ Vector(p) for p in points]
+        n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalized()
+        self.panes.append((pts, [n] * len(pts)))
 
     def light(self, x, y, z, colour, watts, radius=0.3, kind="POINT", size=(1, 1), aim=(0, 0, -1)):
         """Fixture hint: `colour` is a slot name (follows the paint set) or a linear RGB."""

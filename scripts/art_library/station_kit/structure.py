@@ -63,11 +63,11 @@ def core(p, x0, x1, top=H):
     p.box("metal", (x0, x1), (-0.05, 0.05), (0, top - 0.05), 0, skip="lrud", shade=GRAPHITE * 0.8)
 
 
-def crown(p, x0, x1):
+def crown(p, x0, x1, top=H):
     """Finished wall top: a chamfered graphite cap with a dark inlay; seen all the time in the cutaway."""
-    cap = [(-0.05, 3.44), (-0.09, 3.44), (-T, 3.50), (-T, 3.93), (-0.08, H), (0.08, H), (T, 3.93), (T, 3.50), (0.09, 3.44), (0.05, 3.44)]
-    p.prism("secondary", cap, x0, x1, "x", 0)
-    p.box("metal", (x0 + 0.04, x1 - 0.04), (-0.05, 0.05), (H - 0.004, H + 0.012), 0.006, skip="d", shade=0.55)
+    cap = [(-0.05, -0.56), (-0.09, -0.56), (-T, -0.50), (-T, -0.07), (-0.08, 0), (0.08, 0), (T, -0.07), (T, -0.50), (0.09, -0.56), (0.05, -0.56)]
+    p.prism("secondary", [(y, top + z) for y, z in cap], x0, x1, "x", 0)
+    p.box("metal", (x0 + 0.04, x1 - 0.04), (-0.05, 0.05), (top - 0.004, top + 0.012), 0.006, skip="d", shade=0.55)
 
 
 def dado(p, x0, x1, top=1.0):
@@ -77,35 +77,42 @@ def dado(p, x0, x1, top=1.0):
     bolts(p, [(x0 + 0.17, 0.2), (x1 - 0.17, 0.2)], shade=0.7)
 
 
-def wall_face(p, x0, x1, detail=0):
+PANEL = -0.165  # face of the big armour plates: 11 cm proud of the frame, so their edges throw a shadow
+
+
+def wall_face(p, x0, x1, detail=0, top=H):
     dado(p, x0, x1)
     p.box("accent", (x0, x1), (-0.088, -0.05), (1.05, 1.14), 0.01, skip="lrb")
-    w = x1 - x0
+    w, hi = x1 - x0, top - 0.62
+    plate = lambda a, z0, b, z1, cut, shade=1.0: armour(p, "primary", a, z0, b, z1, cut, front=PANEL, bevel=0.034, shade=shade)
     if w < 1.5 or detail == 0:
-        armour(p, "primary", x0 + 0.03, 1.19, x1 - 0.03, 3.38, 0.13, bevel=0.028)
+        plate(x0 + 0.035, 1.19, x1 - 0.035, hi, 0.13)
     else:
         # A tall calm plate beside a narrow service plate with a handle and a vent.
         m = x0 + w * 0.68
-        armour(p, "primary", x0 + 0.03, 1.19, m - 0.012, 3.38, (0.13, 0.05, 0.05, 0.13), bevel=0.028)
-        armour(p, "primary", m + 0.012, 2.30, x1 - 0.03, 3.38, (0.05, 0.05, 0.13, 0.05), bevel=0.028)
-        armour(p, "primary", m + 0.012, 1.19, x1 - 0.03, 2.276, (0.05, 0.13, 0.05, 0.05), bevel=0.028, shade=0.86)
-        grille(p, m + 0.10, 2.86, w * 0.32 - 0.22, 4)
-        p.box("dark", (m + 0.08, m + 0.13), (-T - 0.02, -T), (1.62, 1.84), 0.01, skip="b")
-    bolts(p, [(x0 + 0.13, 1.42), (x0 + 0.13, 3.16), (x1 - 0.13, 1.42), (x1 - 0.13, 3.16)], shade=0.45)
+        plate(x0 + 0.035, 1.19, m - 0.016, hi, (0.13, 0.05, 0.05, 0.13))
+        plate(m + 0.016, 2.30, x1 - 0.035, hi, (0.05, 0.05, 0.13, 0.05))
+        plate(m + 0.016, 1.19, x1 - 0.035, 2.268, (0.05, 0.13, 0.05, 0.05), 0.86)
+        grille(p, m + 0.10, hi - 0.52, w * 0.32 - 0.22, 4, PANEL)
+        p.box("dark", (m + 0.08, m + 0.13), (PANEL - 0.02, PANEL), (1.62, 1.84), 0.01, skip="b")
+    bolts(p, [(x, z) for x in (x0 + 0.13, x1 - 0.13) for z in (1.42, hi - 0.22)], PANEL, 0.024, shade=0.4)
 
+
+TALL = 5.0  # a far wall fills the whole deck pitch: room for a big code above the shelves
 
 for n in (1, 2, 4):
+    for kind, top, use in (("bay", H, "Full wall"), ("tall", TALL, "Full wall for far sides, one deck pitch high")):
 
-    def _wall(p, n=n):
-        core(p, 0, n)
-        crown(p, 0, n)
-        for side in both(p, n):
-            wall_face(p, 0, n, 1 if n == 2 else 0)
-            if n == 4:
-                for x in (1.36, 2.64):
-                    p.box("dark", (x - 0.008, x + 0.008), (-T - 0.003, -T + 0.01), (1.25, 3.32), 0, skip="budlr")
+        def _wall(p, n=n, top=top):
+            core(p, 0, n, top)
+            crown(p, 0, n, top)
+            for side in both(p, n):
+                wall_face(p, 0, n, 1 if n == 2 else 0, top)
+                if n == 4:
+                    for x in (1.36, 2.64):
+                        p.box("dark", (x - 0.008, x + 0.008), (PANEL - 0.003, PANEL + 0.01), (1.25, top - 0.68), 0, skip="budlr")
 
-    piece(f"wall.bay.{n}", (n, 0, 4), "Full wall, both faces finished" + (": one wide calm plate for print" if n == 4 else ""))(_wall)
+        piece(f"wall.{kind}.{n}", (n, 0, top), use + ", both faces finished" + (": one wide calm plate for print" if n == 4 else ""))(_wall)
 
     def _low(p, n=n):
         core(p, 0, n, CUT)
@@ -119,17 +126,26 @@ for n in (1, 2, 4):
         piece(f"wall.low.{n}", (n, 0, CUT), "Cut wall for the near side of the game camera")(_low)
 
 
-@piece("wall.case.2", (2, 0, 4), "Wall bay with a dark lower part for built-in cases and a pale print band above")
+for n in (2, 4):
+
+    def _case(p, n=n):
+        core(p, 0, n, TALL)
+        crown(p, 0, n, TALL)
+        for side in both(p, n):
+            if side:
+                wall_face(p, 0, n, 1 if n == 2 else 0, TALL)
+                continue
+            p.box("metal", (0, n), (-0.08, -0.05), (0, 2.62), 0, skip="lrb", shade=GRAPHITE)
+            armour(p, "primary", 0.02, 2.72, n - 0.02, 4.36, 0.12, front=PANEL, bevel=0.034)
+            bolts(p, [(x, z) for x in (0.14, n - 0.14) for z in (2.90, 4.18)], PANEL, 0.024, shade=0.4)
+
+    piece(f"wall.case.{n}", (n, 0, TALL), "Tall wall bay: dark lower part for built-in cases, pale print band above")(_case)
+
+
+@piece("wall.post.tall", (0, 0, TALL), "Closes corners and free ends of tall walls")
 def _(p):
-    core(p, 0, 2)
-    crown(p, 0, 2)
-    for side in both(p, 2):
-        if side:
-            wall_face(p, 0, 2)
-            continue
-        p.box("metal", (0, 2), (-0.08, -0.05), (0, 2.62), 0, skip="lrb", shade=GRAPHITE)
-        armour(p, "primary", 0.012, 2.66, 1.988, 3.40, 0.03, bevel=0.025)
-        bolts(p, [(0.12, 2.76), (1.88, 2.76), (0.12, 3.3), (1.88, 3.3)], shade=0.45)
+    p.box("secondary", (-0.18, 0.18), (-0.18, 0.18), (0, TALL + 0.012), 0.035, 2, skip="d")
+    p.box("metal", (-0.195, 0.195), (-0.195, 0.195), (0, 0.24), 0.025, skip="d")
 
 
 @piece("lamp.wall", (1, 0, 1), "Amber bar lamp for wall frames and case tops", ("light",))
@@ -234,10 +250,18 @@ def _(p):
     p.light(1, -0.5, 0.6, "emit_b", 10, 0.3)
 
 
+@piece("wall.over.1", (1, 0, 1), "Panel over a one-cell door in a tall wall")
+def _(p):
+    p.box("metal", (0, 1), (-0.05, 0.05), (3.9, TALL - 0.05), 0, skip="lrud", shade=GRAPHITE * 0.8)
+    crown(p, 0, 1, TALL)
+    for side in both(p, 1):
+        armour(p, "primary", 0.035, 4.03, 0.965, 4.38, 0.06, front=PANEL, bevel=0.03)
+
+
 @piece("wall.post", (0, 0, 4), "Closes corners and free wall ends; also takes the wing joint")
 def _(p):
-    p.box("secondary", (-0.15, 0.15), (-0.15, 0.15), (0, H + 0.012), 0.035, 2, skip="d")
-    p.box("metal", (-0.165, 0.165), (-0.165, 0.165), (0, 0.24), 0.025, skip="d")
+    p.box("secondary", (-0.18, 0.18), (-0.18, 0.18), (0, H + 0.012), 0.035, 2, skip="d")
+    p.box("metal", (-0.195, 0.195), (-0.195, 0.195), (0, 0.24), 0.025, skip="d")
 
 
 @piece("wall.post.low", (0, 0, CUT), "Cut post")
@@ -285,7 +309,7 @@ def _(p):
     p.plate("metal", 0.53, 0.53, 1.47, 1.47, 0.006, 0.12, "top", G * 1.25)
     for x in (0.66, 1.24):
         p.plate("dark", x, 0.90, x + 0.10, 1.10, 0.009, 0.03, "top")
-    p.box("metal", (2.7, 3.3), (0.02, 1.98), (-0.01, 0.012), 0.008, skip="d", shade=G * 1.35)
+    p.box("metal", (2.7, 3.3), (0.02, 1.98), (-0.01, 0.006), 0.004, skip="d", shade=G * 1.08)
 
 
 @piece("floor.street.2", (2, 2, 0), "Graphite deck filler")
@@ -494,7 +518,8 @@ def jamb_lamp(p, x, y, z0, z1, side):
     a, b = sorted((y, y + side * 0.02))
     p.box("dark", (x - 0.065, x + 0.065), (a, b), (z0 - 0.06, z1 + 0.06), 0.008, skip="b" if side < 0 else "f")
     a, b = sorted((y + side * 0.015, y + side * 0.04))
-    p.box("emit_b", (x - 0.03, x + 0.03), (a, b), (z0, z1), 0.008)
+    with p.signal():
+        p.box("emit_b", (x - 0.03, x + 0.03), (a, b), (z0, z1), 0.008)
 
 
 def bar_lamp(p, a, b, z, y, h=0.075, side=-1):
