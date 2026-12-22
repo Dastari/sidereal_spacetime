@@ -9,13 +9,15 @@ import armor from "./crew-arsenal-armor.catalog.json";
 import clothing from "./crew-arsenal-clothing.catalog.json";
 import looks from "./crew-arsenal-looks.catalog.json";
 import standard from "./crew-arsenal-standard.catalog.json";
+import epics from "./crew-arsenal-epics.catalog.json";
 
 /**
  * Clothing and armour made after the pinned crew study. Each art lane owns one catalogue here, with
  * its own asset revision; its parts are drawn exactly like study parts (`CREW_STUDY.parts`), and
  * every part is one wearable item. Item ids follow from part ids: never rename a released part.
  */
-export type ArsenalQuality = "common" | "uncommon" | "rare" | "superior";
+export type ArsenalQuality =
+  "common" | "uncommon" | "rare" | "superior" | "epic" | "legendary";
 export type ArsenalWeight = "cloth" | "light" | "medium" | "heavy";
 export type ArsenalPart = StudyPart & {
   label: string;
@@ -26,6 +28,8 @@ export type ArsenalPart = StudyPart & {
   weight: ArsenalWeight;
   /** The garment that shows at the joints of a chest or legs worn without a uniform. Looks only. */
   under?: string;
+  /** The colours that garment has here, in place of its own. */
+  underPalette?: Readonly<Record<string, string>>;
   /** Its lights keep their own colour, whatever light colour the wearer chose. */
   ownGlow?: boolean;
   /** A pack that rises behind the head: long hair is worn tucked in. */
@@ -41,6 +45,7 @@ export const ARSENAL_CATALOGUES: readonly ArsenalCatalogue[] = [
   standard as unknown as ArsenalCatalogue,
   looks as unknown as ArsenalCatalogue,
   clothing as unknown as ArsenalCatalogue,
+  epics as unknown as ArsenalCatalogue,
 ];
 export const ARSENAL_PARTS: Readonly<Record<string, ArsenalPart>> =
   Object.assign({}, ...ARSENAL_CATALOGUES.map((c) => c.parts));

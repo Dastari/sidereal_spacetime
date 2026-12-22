@@ -1,5 +1,8 @@
 /** Which worn model each gear icon is drawn from. The sheet builder and its test share this. */
-import { ARSENAL_CATALOGUES } from "@sidereal/content/crew-arsenal";
+import {
+  ARSENAL_CATALOGUES,
+  ARSENAL_PARTS,
+} from "@sidereal/content/crew-arsenal";
 import {
   CREW_STUDY,
   crewStudyEquipment,
@@ -58,7 +61,14 @@ export async function gearIconSource(
       const file = crewStudyPartFile(row.part, false)!.file;
       const { palette, families } = CREW_STUDY.parts[row.part];
       const url = flightlineUrl(file) ?? crewStudyUrl(file);
-      return [row, palette, families, await hex(await read(url))];
+      const under = ARSENAL_PARTS[row.part]?.underPalette;
+      return [
+        row,
+        palette,
+        families,
+        await hex(await read(url)),
+        ...(under ? [under] : []),
+      ];
     }),
   );
   return hex(new TextEncoder().encode(JSON.stringify(models)));

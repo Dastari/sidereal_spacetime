@@ -1,5 +1,6 @@
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import { insertCharacter } from "./character-place";
 import type world from "./index";
 import {
   archiveJson,
@@ -125,7 +126,7 @@ export function createShiplessCharacter(
     if (i > 8) throw new SenderError("Fresh character UUID required");
     id = ctx.newUuidV4().toString();
   }
-  ctx.db.character.insert({
+  insertCharacter(ctx, {
     id,
     owner: ctx.sender,
     name: clean,

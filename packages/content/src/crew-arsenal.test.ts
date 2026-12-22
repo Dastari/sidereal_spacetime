@@ -65,6 +65,8 @@ it("makes each part one wearable item that the game knows everywhere", () => {
 
 it("gives the four qualities of a piece the same weight and size", () => {
   for (const w of ARSENAL_WEARABLES) {
+    // A bespoke set comes in one quality only.
+    if (/^(epic|legendary)$/.test(ARSENAL_PARTS[w.study.id].quality)) continue;
     const plain = crewWardrobeItem(w.id.replace(/-[a-z]+$/, "-common"))!;
     expect([w.massKg, w.grid], w.id).toEqual([plain.massKg, plain.grid]);
   }
@@ -92,4 +94,35 @@ it("offers each set as one kit, with the suit liner under armour", () => {
     "wardrobe-uniform-liner-rare",
   );
   expect(ARSENAL_KITS["arsenal-garrison-rare"]).toHaveLength(9);
+});
+
+it("holds the 24 bespoke sets, each of eight pieces", () => {
+  const bespoke = Object.values(ARSENAL_PARTS).filter((p) =>
+    /^(epic|legendary)$/.test(p.quality),
+  );
+  const bySet = new Map(
+    [...new Set(bespoke.map((p) => p.set))].map((set) => [
+      set,
+      bespoke.filter((p) => p.set === set),
+    ]),
+  );
+  expect(bySet.size).toBe(24);
+  for (const [set, pieces] of bySet) {
+    expect(new Set(pieces.map((p) => p.slot)).size, set).toBe(8);
+    expect(new Set(pieces.map((p) => p.weight)).size, set).toBe(1);
+    expect(ARSENAL_KITS[`arsenal-${set.replaceAll(".", "-")}`]).toHaveLength(8);
+    for (const piece of pieces) {
+      expect(piece.ownGlow, piece.label).toBe(true);
+      if (piece.under) expect(CREW_STUDY.parts[piece.under]).toBeDefined();
+    }
+  }
+  // Goggles, a lantern hat and a shako seal nothing.
+  const open = [...bySet.keys()].filter(
+    (set) => !evaSuitCheck(worn(set)).ready,
+  );
+  expect(open.sort()).toEqual([
+    "epic.lamplighter",
+    "epic.ridgeline",
+    "legend.calliope",
+  ]);
 });

@@ -21,6 +21,7 @@ import {
 } from "@sidereal/content/crew-study";
 import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import { flowingHair } from "./crew-hair-motion";
+import { createArmorMotion } from "./crew-armor-motion";
 import {
   acceptsBones,
   createVisorMotion,
@@ -84,6 +85,7 @@ type Attachment = {
   recolor(): void;
   stow(on: boolean): void;
   visor?: ReturnType<typeof createVisorMotion>;
+  motion?: ReturnType<typeof createArmorMotion>;
   pack?: PackFit;
   fitHair?: ReturnType<typeof fitStudyHair>;
   occlude(regions: ReadonlySet<string>): void;
@@ -94,6 +96,8 @@ type Wanted = StudyPartRequest & {
   state?: string;
   /** Cut to the opening of a helmet with its visor open. */
   behindVisor?: boolean;
+  /** Colours in place of the part's own: the cloth under a set. */
+  palette?: Readonly<Record<string, string>>;
 };
 
 // Dedicated eyewear uses the helmet slot. The recon helmet also has its
@@ -201,7 +205,7 @@ export function createStudyCrewOutfit(
     options.load
       ? options.load(crewStudyUrl(file))
       : loadFlightlinePart(scene, file);
-  function fabricPalette(id: string) {
+  function fabricPalette(id: string, own?: Wanted["palette"]) {
     const gear = appearance.equippedComponents;
     const plain = [gear?.uniform, gear?.boots].some(
       (item) =>
@@ -209,11 +213,11 @@ export function createStudyCrewOutfit(
     );
     return studyCrewPalette(
       plain ? { ...appearance, ...schemeColours(appearance) } : appearance,
-      CREW_STUDY.parts[id].palette,
+      { ...CREW_STUDY.parts[id].palette, ...own },
     );
   }
-  function garmentPalette(id: string) {
-    const palette = fabricPalette(id);
+  function garmentPalette(id: string, own?: Wanted["palette"]) {
+    const palette = fabricPalette(id, own);
     // Vacuum gear reuses the pilot cut and heavy boots. Match by the actual
     // item, so mixed loadouts retain the other role's paint.
     const gear = appearance.equippedComponents;
@@ -283,6 +287,7 @@ export function createStudyCrewOutfit(
             request.mode,
             female,
             request.behindVisor,
+            request.palette,
           ])
         : "";
     if ((wanted.get(slot) ?? "") === key) {
@@ -348,7 +353,7 @@ export function createStudyCrewOutfit(
         });
         const repaint = (palette: Record<string, string>) =>
           swatches.forEach((paint) => paint(palette));
-        const initial = garmentPalette(request.id);
+        const initial = garmentPalette(request.id, request.palette);
         repaint(initial);
         const unattach = crew.attachPart(container);
         const registry = studyMaterials(
@@ -382,6 +387,7 @@ export function createStudyCrewOutfit(
         visor?.set(!!appearance.visorOpen, true);
         const attachment = {
           visor,
+          motion: createArmorMotion(container),
           id: request.id,
           covers,
           pack: slot === "back" ? fitStudyPack(meshes) : undefined,
@@ -391,7 +397,7 @@ export function createStudyCrewOutfit(
               ? fitStudyHair(meshes, request.id)
               : undefined,
           recolor() {
-            const palette = garmentPalette(request.id);
+            const palette = garmentPalette(request.id, request.palette);
             registry.setPalette(palette);
             repaint(palette);
           },
@@ -423,6 +429,8 @@ export function createStudyCrewOutfit(
         if (slot === "back") attachment.stow(seated);
         active.set(slot, attachment);
         changed();
+        attachment.motion?.captureLights();
+        attachment.motion?.play("equip");
       })
       .catch((error) => {
         if (disposed || generations.get(slot) !== generation) return;
@@ -480,15 +488,22 @@ export function createStudyCrewOutfit(
       }
     // Existing armor items own their authored underlayers without granting a uniform item.
     const uniform = !requests.has("uniform") ? "none" : plain ? "plain" : "own";
+    const underColours = (slot: string) =>
+      ARSENAL_PARTS[requests.get(slot)!.id]?.underPalette;
     const chest = underSuit("chest", requests.get("chest")?.id, uniform);
     if (chest)
       requests.set("chest-cloth", {
         id: chest,
         regions: ["torso", "upperArms", "forearms"],
+        palette: underColours("chest"),
       });
     const legs = underSuit("legs", requests.get("legs")?.id, uniform);
     if (legs)
-      requests.set("legs-cloth", { id: legs, regions: ["hips", "legs"] });
+      requests.set("legs-cloth", {
+        id: legs,
+        regions: ["hips", "legs"],
+        palette: underColours("legs"),
+      });
     // The body study includes an anatomy layer for rig review. The game uses
     // civilian clothing where no equipped garment owns the region. Both
     // pieces are presentation only, with no armour or pressure coverage.
@@ -685,6 +700,9 @@ export function createStudyCrewOutfit(
   let heldFor = 0;
   const observer = scene.onBeforeRenderObservable.add(() => {
     const clips = crew.activeClips;
+    const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
+    for (const { motion } of active.values())
+      motion?.update(clips, dt, crew.reducedMotion);
     const nextSeated = clips.some((clip) => /sit|pilot_/.test(clip));
     if (nextSeated !== seated) {
       seated = nextSeated;

@@ -1057,14 +1057,14 @@ export function visibleSalvageContainers(ctx: ReadContext) {
         instance && loc && ctx.db.constructionDeck?.id
           ? ctx.db.constructionDeck.id.find(loc.deckId)
           : undefined;
-      const visibility =
-        instance && deck && deck.instanceId === instance.id
-          ? resolveInteriorVisibility(ctx, actor, instance, deck)
-          : undefined;
+      // Resolved at the first container: it reads the position, which changes at every walking step.
+      let visibility: ReturnType<typeof resolveInteriorVisibility> | undefined;
       let scanned = 0;
       for (const row of ctx.db.salvageContainer.by_ship.filter(actor.shipId)) {
         if (++scanned > MAX_VISIBLE_SCAN) break;
         if (loc?.deckId && row.deckId && row.deckId !== loc.deckId) continue;
+        if (instance && deck && deck.instanceId === instance.id)
+          visibility ??= resolveInteriorVisibility(ctx, actor, instance, deck);
         if (visibility && !visibility.isPointVisible(row.x, row.y)) continue;
         found.set(row.id, projectSalvage(row));
       }

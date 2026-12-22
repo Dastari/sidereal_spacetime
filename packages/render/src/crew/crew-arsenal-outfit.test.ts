@@ -6,6 +6,7 @@ import "@babylonjs/loaders/glTF";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
@@ -102,6 +103,24 @@ it("shows the suit liner at the joints of armour worn without a uniform", async 
   });
   expect(outfit.armour["chest-cloth"]).toBeUndefined();
   expect(outfit.armour.uniform).toBe("uniform.garrison.common");
+}, 30_000);
+
+it("colours the cloth under a set to match it, also straight after another set", async () => {
+  const cloth = () =>
+    crew.root
+      .getChildMeshes()
+      .filter((m) => m.isEnabled() && m.name.includes("uniform.marine"))
+      .map((m) => (m.material as PBRMaterial).albedoColor.toHexString());
+  await wear(worn("epic.kilnborn"));
+  const kilnborn = cloth();
+  expect(kilnborn.length).toBeGreaterThan(0);
+  await wear(worn("legend.orrery"));
+  expect(outfit.armour["chest-cloth"]).toBe("uniform.marine");
+  expect(cloth()).not.toEqual(kilnborn);
+  const orrery = cloth();
+  await wear({ chest: "marine-chest", legs: "marine-legs" });
+  expect(outfit.armour["chest-cloth"]).toBe("uniform.marine");
+  expect(cloth()).not.toEqual(orrery);
 }, 30_000);
 
 it("shows the face behind the open visor of a visored helmet only", async () => {

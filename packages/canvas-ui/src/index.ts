@@ -58,6 +58,7 @@ import { onboardingCopy } from "./onboarding-copy";
 import { COMBAT_CURSOR } from "./combat-cursor";
 import {
   drawSharedEntry,
+  sharedEntryHeight,
   type SharedEntryState,
   type SharedEntryActions,
 } from "./shared-entry";
@@ -1569,35 +1570,49 @@ export function createGameUI(
       showCombat ? clearance(weapon) : h,
     );
     let destinationPanel: Rect | undefined;
-    let navigationTop = Math.max(
-      topHud.bottom + 14,
-      Math.min(narrow ? 106 : 140, navBottom - 245),
-    );
-    if (
+    const offer =
       state.hasActor &&
       state.connected &&
       navVisible &&
-      state.sharedEntry &&
+      h > 360 &&
       currentActions.sharedEntry &&
-      h > 360
-    ) {
-      navigationTop += drawSharedEntry(
+      state.sharedEntry;
+    // Beside the ship's own bar the panels may start right under Menu.
+    const besideBar = navX > topHud.vessel.x + topHud.vessel.w + 8;
+    const navLimit =
+      (besideBar ? menuButton.y + menuButton.h : topHud.bottom) + 10;
+    const navRoom = navBottom - navLimit;
+    const destinationRoom = state.destinations.length ? 163 : 0;
+    // The full offer when it fits above the destination, else a brief one.
+    const brief =
+      !!offer &&
+      sharedEntryHeight(ui, navWidth, offer) + destinationRoom > navRoom;
+    const offerHeight = offer
+      ? sharedEntryHeight(ui, navWidth, offer, brief) + 10
+      : 0;
+    let navigationTop = Math.max(
+      offer ? navLimit : topHud.bottom + 14,
+      Math.min(
+        narrow ? 106 : 140,
+        navBottom - (offer ? offerHeight + destinationRoom - 10 : 245),
+      ),
+    );
+    if (offer) {
+      drawSharedEntry(
         ui,
-        {
-          x: navX,
-          y: navigationTop,
-          w: navWidth,
-        },
-        state.sharedEntry,
+        { x: navX, y: navigationTop, w: navWidth },
+        offer,
         liveSharedEntryActions,
+        brief,
       );
+      navigationTop += offerHeight;
     }
     if (
       state.hasActor &&
       state.connected &&
       navVisible &&
       state.destinations.length &&
-      h - navigationTop >= 153 &&
+      (offer ? navBottom : h) - navigationTop >= 153 &&
       h > 360
     ) {
       const destination =
