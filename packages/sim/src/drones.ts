@@ -189,6 +189,8 @@ export const DRONES: Readonly<Record<DroneType, DroneDefinition>> = {
     aimSpeed: 0.3,
   },
 };
+/** Metres before its cover in which a drone does nothing but hurry. */
+const DASH_M = 3.5;
 /** Gentle, as the owner asked for levels: 50 is about 2.5 times level 1. */
 export const levelHealth = (level: number) => 1 + 0.03 * (level - 1);
 export const levelDamage = (level: number) => 1 + 0.015 * (level - 1);
@@ -666,7 +668,8 @@ export function stepDrones(
           score:
             Math.hypot(c.x - d.x, c.y - d.y) +
             Math.max(0, def.nearM - range) * 2 +
-            Math.max(0, range - def.farM) * 1.2 +
+            // From cover to cover, not across the whole floor at once.
+            Math.max(0, range - def.farM) * 0.6 +
             (c.x === d.spotX && c.y === d.spotY ? 6 : 0),
         };
       })
@@ -680,13 +683,12 @@ export function stepDrones(
       if (open === undefined) break;
       if (open) continue;
       // It must be able to shoot from there too.
-      let useful = c.low;
-      for (const [x, y] of useful ? [] : c.peeks) {
+      let useful = false;
+      for (const [x, y] of c.low ? [[c.x, c.y] as const, ...c.peeks] : c.peeks)
         if (sees(x, y, def.hoverM, target)) {
           useful = true;
           break;
         }
-      }
       if (!useful) continue;
       d.spotX = d.goalX = c.x;
       d.spotY = d.goalY = c.y;
@@ -711,7 +713,10 @@ export function stepDrones(
         d.ducked ||
         now < d.nextShot ||
         (d.behaviour === "cover" && d.stance === "hide") ||
-        (d.behaviour === "cover" && d.stance === "go")
+        // It shoots back on a long way, and saves the last metres for the dash.
+        (d.behaviour === "cover" &&
+          d.stance === "go" &&
+          Math.hypot(d.goalX - d.x, d.goalY - d.y) < DASH_M)
       )
         return;
       const toward = bearing(target.x - d.x, target.y - d.y);
