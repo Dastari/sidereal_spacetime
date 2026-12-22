@@ -133,6 +133,56 @@ class Fitting(Piece):
         return out
 
 
+# The crew are small: hips at 0.5 m, shoulders at 0.98 m. Counters end at 0.9 m, cushions at 0.3 m and tables at
+# 0.58 m. Pieces are drawn at everyday heights and lowered here: (drawn height, height in the game), straight between.
+COUNTER, SEAT, TABLE = [(1.05, 0.90)], [(0.42, 0.30), (1.05, 0.82)], [(0.75, 0.58)]
+LOWER = {
+    "hero.": COUNTER, "till.": COUNTER, "bar.mid": COUNTER, "bar.end": COUNTER, "bar.turn": COUNTER, "bar.back.2": COUNTER, "range.table.2": COUNTER,
+    "kiosk.shell": [(1.03, 0.90), (2.8, 2.8)], "booth.guard": [(1.05, 0.90), (2.7, 2.7)],
+    "seat.": SEAT, "bench.2": SEAT, "booth.seat": SEAT, "chair.": SEAT, "planter.ring": SEAT, "planter.round": SEAT, "stool.medical": SEAT,
+    "stool.bar": [(0.80, 0.54)], "table.cafe": TABLE, "table.long": TABLE, "table.council": TABLE, "table.low": [(0.42, 0.30)],
+    "desk.": TABLE, "console.desk.2": TABLE, "console.end": TABLE,
+}  # fmt: skip
+
+
+def lowered(name):
+    """Height map of a piece and its slope, or nothing."""
+    steps = next((v for k, v in LOWER.items() if name.startswith(k)), None)
+    if not steps:
+        return None
+    steps = [(0.0, 0.0)] + steps
+
+    def of(z):
+        for (a, a1), (b, b1) in zip(steps, steps[1:]):
+            if z <= b:
+                break
+        else:
+            return z - b + b1, 1.0
+        k = (b1 - a1) / (b - a)
+        return a1 + (z - a) * k, k
+
+    return of
+
+
+def lower(p, of):
+    drop = lambda z: of(z)[0]
+    for face, normals in zip(p.faces, p.normals):
+        k = of(sum(p.verts[i].z for i in face) / len(face))[1]
+        for i, n in enumerate(normals):
+            normals[i] = Vector((n.x, n.y, n.z / k)).normalized()
+    for v in p.verts:
+        v.z = drop(v.z)
+    for s in p.sockets:
+        s["at"][2] = round(drop(s["at"][2]), 3)
+    for part in p.hinges.values():
+        part[2] = round(drop(part[2]), 3)
+    for row in p.lights:
+        row["at"] = (*row["at"][:2], drop(row["at"][2]))
+    p.size = (*p.size[:2], round(drop(p.size[2]), 3))
+    for box in p.solids or ():
+        box[4] = round(drop(box[4]), 3)
+
+
 def fitting(name, size, note, group, paint="faction"):
     """Declare a piece: size is width, depth, height in metres."""
 
@@ -140,6 +190,8 @@ def fitting(name, size, note, group, paint="faction"):
         def make(lod=0):
             p = Fitting(name, size, note, group, lod)
             fn(p)
+            if of := lowered(name):
+                lower(p, of)
             return p
 
         make.paint, make.group = paint, group

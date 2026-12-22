@@ -767,7 +767,7 @@ def zenith():
     r.on(run[1], "top.1", "bar.taps", 180)
     r.on(run[3], "top.1", "bar.taps", 180)
     for i in range(11):
-        r.put("stool.bar", 11.4, 20.9 + i * 1.02, 90)
+        r.put("stool.bar", 11.55, 20.9 + i * 1.02, 90)
     # Low back bar under the glass: bottles on the counter, the view above it.
     r.on(run[2], "top.1", "bar.case.1")
     r.on(run[5], "top.1", "bar.case.1")
@@ -898,7 +898,7 @@ def _line(r, x, y, n):
 
 def refinery():
     """Tanks and pipes around the working floor."""
-    r = Room("refinery", window=(0, 24, 26, 48))
+    r = Room("refinery", window=(4, 20, 34, 46))
     for y in (6.0, 10.6, 26.0, 30.6, 35.2, 39.8):
         r.put("tank.4", 2.6, y, 90)
     for x in (6.8, 11.4, 29.0, 33.6):
@@ -923,14 +923,20 @@ def refinery():
     r.put("cart.tool", 44.6, 14.0, 250, "cargo:red")
     r.put("drum.cable", 10.0, 6.0, 30, "cargo:amber")
     # The game's own machines: refineries on the pipe, smelters on their line, both with room to walk round.
-    for x in (19.0, 24.5):
-        r.put("machine.chemical_refinery", x, 33.6)
+    for y in (31.0, 25.2):
+        r.put("machine.chemical_refinery", 12.6, y)
+    r.put("machine.smelter", 28.0, 34.0)
+    r.put("machine.advanced_alloy_forge", 28.0, 27.4)
+    _line(r, 30.2, 33.0, 4)
+    _line(r, 30.2, 26.4, 3)
+    r.put("lifter", 19.0, 26.4, 160)
     for i, (x, y) in enumerate(((12.6, 13.0), (12.6, 20.0), (29.0, 13.0), (29.0, 20.0))):
         r.put("machine.smelter" if i % 2 == 0 else "machine.advanced_alloy_forge", x, y)
     _line(r, 14.6, 12.0, 6)
     _line(r, 14.6, 19.0, 6)
-    r.person("crew.b", 11.6, 36.4, 200)
-    r.person("crew.a", 18.0, 36.0, 120)
+    r.person("crew.b", 15.6, 28.2, 270)
+    r.person("crew.c", 24.4, 33.0, 90)
+    r.person("crew.a", 19.6, 35.4, 120)
     return r
 
 
@@ -1041,6 +1047,20 @@ def factory():
                     _line(r, x + w / 2 + (gap - 2 * n) / 2, y - 1.0, n)
     for x in (12.0, 18.0, 44.0, 50.0):
         r.put("console.end", x, 27.4)
+    # Yellow rails keep people off the lines; loads wait where a line starts and ends.
+    for y in (30.0, 22.0):
+        for x in (12.0, 14.0, 20.0, 22.0, 44.0, 46.0, 52.0, 54.0):
+            r.put("rail.guard.2", x, y)
+    for x in (5.0, 29.0, 37.0, 61.0):
+        for y in (33.0, 19.0):
+            r.put("pallet", x, y)
+            for i, (dx, dy, z) in enumerate(((0, 0, 0.16), (0, 0, 1.01), (0.1, -1.2, 0))):
+                r.put("crate.store", x + dx, y + dy, 0, ("cargo:amber", "cargo:dark", "cargo:white", "cargo:amber")[(i + int(x)) % 4], z)
+    for x, y in ((8.0, 26.0), (24.0, 25.6), (40.0, 26.0), (56.0, 25.6)):
+        r.put("barrel.4", x, y)
+        r.put("cart.tool", x + 1.8, y + 0.2, 20, "cargo:red")
+    for x, y in ((16.0, 35.6), (48.0, 35.6)):
+        r.put("drum.cable", x, y, 15, "cargo:amber")
     r.put("lifter", 24.0, 38.0, 200)
     r.person("crew.b", 13.6, 29.0, 200)
     r.person("crew.a", 20.0, 28.6, 0)

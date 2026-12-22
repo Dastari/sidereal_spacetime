@@ -302,23 +302,30 @@ def main():
         names = [n for n in FACTS if any(n.startswith(t[:-1]) if t.endswith("*") else n == t for t in names)]
         rows, x, y, deep, wide = [], 0.0, 0.0, 0.0, 1e9
         big = 0.30 if a.sheet else 0.13
+        rise = lambda n: 0.6 + 0.78 * FACTS[n]["size"][2] if a.sheet else 0  # a tall piece covers what stands behind it
         need = lambda n: max(FACTS[n]["size"][0] + 0.5, len(n) * 0.62 * big + 0.3)
         if a.sheet:
             # Rows as wide as the picture needs, so that the pieces fill it.
             for wide in range(20, 90):
                 x = y = deep = 0.0
+                lines = [[]]
                 for n in names:
                     if x + need(n) > wide:
-                        x, y, deep = 0.0, y + deep + 1.1, 0.0
-                    x, deep = x + need(n), max(deep, FACTS[n]["size"][1] + 0.35)
-                if (y + deep) * 0.8 + 2 < wide * size[1] / size[0]:
+                        x = 0.0
+                        lines.append([])
+                    x += need(n)
+                    lines[-1].append(n)
+                gaps = [max(rise(n) for n in line) for line in lines]
+                y = sum(g + max(FACTS[n]["size"][1] + 0.35 for n in line) for g, line in zip(gaps, lines)) - gaps[0]
+                if y * 0.8 + 2 + gaps[0] * 0.8 < wide * size[1] / size[0]:
                     break
             x = y = deep = 0.0
         for n in names:
             w, d, _ = FACTS[n]["size"]
             step = need(n)
             if x + step > wide:
-                x, y, deep = 0.0, y - deep - 1.1, 0.0
+                line = next(l for l in lines if l[0] == n)
+                x, y, deep = 0.0, y - deep - max(rise(m) for m in line), 0.0
             rows.append(dict(piece=n, x=x + step / 2, y=y - d / 2 if a.sheet else 0, z=0.0, turn=0, paint=FACTS[n]["paint"]))
             label(n, x + step / 2, y - d - 0.42 if a.sheet else -d / 2 - 0.32, big)
             x, deep = x + step, max(deep, d + 0.35)
