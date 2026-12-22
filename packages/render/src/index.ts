@@ -159,6 +159,7 @@ import {
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
 import { createCombatFx, type CombatActionState } from "./combat-fx";
+import { isPlateArmor } from "@sidereal/content/weapon-feel";
 import { weaponFeelSettings } from "./weapon-feel/settings";
 import type { WeaponEventListener } from "./weapon-events";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
@@ -1324,8 +1325,8 @@ async function buildWorld(
               root: avatar,
               held: heldItem,
               joints: "joints" in crew ? crew.joints : undefined,
-              play: (clip) =>
-                crew && "play" in crew && crew.play(clip as never),
+              play: (clip, lastsS) =>
+                crew && "play" in crew && crew.play(clip as never, lastsS),
             };
           const body = remoteCrew?.body(id);
           return body
@@ -1333,16 +1334,34 @@ async function buildWorld(
                 root: body.crew.root,
                 held: body.held,
                 joints: body.crew.joints,
-                play: (clip) => body.crew.play(clip as never),
+                play: (clip, lastsS) => body.crew.play(clip as never, lastsS),
               }
             : arenaDrones.body(id);
         },
         {
           // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
-          onBody: (x, y) =>
-            [state, ...(state.crewmates ?? [])].some(
-              (c) => Math.hypot(c.localX - x, c.localY - y) < 0.55,
-            ) || arenaDrones.at(x, y),
+          onBody: (x, y, shooterId) => {
+            const near = (c: { localX: number; localY: number }) =>
+              Math.hypot(c.localX - x, c.localY - y) < 0.55;
+            const hit =
+              shooterId !== state.selfCharacterId && near(state)
+                ? { appearance: state.crewAppearance }
+                : state.crewmates?.find((c) => c.id !== shooterId && near(c));
+            if (hit)
+              return isPlateArmor(hit.appearance?.equippedComponents?.chest)
+                ? "armor"
+                : "body";
+            return arenaDrones.at(x, y) ? "drone" : undefined;
+          },
+          surface: (from, end, height) =>
+            stationVessel
+              ? stationVessel.surface(
+                  state.constructionDeckId,
+                  from,
+                  end,
+                  height,
+                )
+              : prefabBeamClip?.surface(from, end, height),
         },
       )
     : undefined;
@@ -2981,6 +3000,10 @@ async function buildWorld(
       pointerClient =
         Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
       combatAim.pointer(x, y);
+    },
+    /** The player's own trigger clicked on an empty weapon. Presentation only. */
+    emptyTrigger() {
+      if (state.selfCharacterId) combatFx?.dry(state.selfCharacterId);
     },
     /**
      * Ship-local unit direction from the own body's screen position to the pointer (the EVA suit

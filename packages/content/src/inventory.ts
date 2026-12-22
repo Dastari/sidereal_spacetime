@@ -344,7 +344,7 @@ export const HANDHELD_DEFINITIONS: readonly InventoryDefinition[] =
         ...(handheldPose(item) ? { pose: handheldPose(item) } : {}),
       },
   );
-/** The military and legendary guns: new items beside the r001 handhelds, each with the bag cells of its class. */
+/** The military and Unique guns: new items beside the r001 handhelds, each with the bag cells of its class. */
 export const GUN_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
   GUN_ITEMS.map((g) => {
     const art = handheldItem(g.hold);
@@ -450,7 +450,7 @@ export const OPERATOR_ITEM_KITS: Readonly<Record<string, readonly string[]>> = {
   "military-guns-2": MILITARY_GUNS.filter(
     (g) => g.art === "military-guns-r002",
   ).map((g) => g.id),
-  "legendary-guns": LEGENDARY_GUNS.map((g) => g.id),
+  "unique-guns": LEGENDARY_GUNS.map((g) => g.id),
   medical: ["medkit-ampoule", "medkit", "medkit-cuff"],
   "ship-missiles": Array<string>(8).fill(shipAmmoItemId("missile-std")),
   "weapons-and-tools": HANDHELD_DEFINITIONS.map((d) => d.id),

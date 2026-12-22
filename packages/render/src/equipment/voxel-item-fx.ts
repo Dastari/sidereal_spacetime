@@ -18,12 +18,11 @@ import {
   type CrewItemFxDefinition,
 } from "@sidereal/content/crew-items";
 import { setMeshRole } from "../mesh-roles";
-import { handheldStyle } from "./handheld-style";
-import { createHandheldFeedback } from "./handheld-impact";
 import {
-  STUN_COLOR,
+  closeWeapon,
   weaponFeel,
   weaponFeelId,
+  type HitMaterial,
 } from "@sidereal/content/weapon-feel";
 import { createFeelPlayer } from "../weapon-feel/player";
 import type { WeaponEventListener } from "../weapon-events";
@@ -35,8 +34,8 @@ export interface FxRay {
   struck: boolean;
   /** Support elevation in this frame, for short-lived deck marks only. */
   deckY?: number;
-  /** What the ray stopped at, when known. A body takes no lasting mark. */
-  surface?: "structure" | "body";
+  /** What the ray stopped at, when known. */
+  surface?: HitMaterial;
   /** Outward normal of the struck surface, when known. */
   normal?: Vector3;
 }
@@ -88,7 +87,6 @@ interface Bundle {
   baseAlpha: number[];
   baseIntensity: number[];
   baseEmissive: Color3[];
-  baseAlbedo: Color3[];
 }
 export type SocketPose = { position: Vector3; direction: Vector3 };
 type Follow = () => SocketPose | undefined;
@@ -119,16 +117,12 @@ export interface FxSpawnOptions {
   /** Beams stretch to this length (m). */
   lengthM?: number;
   tint?: Color3;
-  /** Preserve a white-hot core and soften the tail on family-coloured effects. */
-  glow?: Color3;
   scale?: number;
   /** Projectiles travel here at their authored speed. */
   travelTo?: Vector3;
   holdS?: number;
   onEnd?: () => void;
 }
-
-const STUN_GLOW = Color3.FromHexString(STUN_COLOR).toLinearSpace();
 
 /**
  * Presentation-only player for the r001 effects library (muzzle flash, tracer, beam lance, stun arc,
@@ -156,7 +150,6 @@ export function createVoxelFxPlayer(
   const base = options.baseUrl ?? CREW_ITEM_CATALOG.assetBase;
   const onMesh = options.onMesh;
   const maxLive = Math.max(0, Math.floor(options.maxLive ?? 96));
-  const feedback = createHandheldFeedback(scene, parent);
   const feel = createFeelPlayer(scene, parent, {
     timeScale: options.timeScale,
     onEvent: options.onEvent,
@@ -211,7 +204,6 @@ export function createVoxelFxPlayer(
     frame++;
     const dt =
       Math.min(scene.getEngine().getDeltaTime() / 1000, 0.1) * timeScale;
-    feedback.tick(dt);
     for (let i = live.length - 1; i >= 0; i--) {
       const fx = live[i];
       if (!fx) continue;
@@ -333,7 +325,6 @@ export function createVoxelFxPlayer(
         baseAlpha: materials.map((m) => m.alpha),
         baseIntensity: materials.map((m) => m.emissiveIntensity),
         baseEmissive: materials.map((m) => m.emissiveColor.clone()),
-        baseAlbedo: materials.map((m) => m.albedoColor.clone()),
       };
     }
     try {
@@ -366,21 +357,11 @@ export function createVoxelFxPlayer(
       material.alpha = bundle.baseAlpha[i];
       material.emissiveIntensity = bundle.baseIntensity[i];
       material.emissiveColor.copyFrom(bundle.baseEmissive[i]);
-      material.albedoColor.copyFrom(bundle.baseAlbedo[i]);
     });
     if (spawn.tint && fx.tint !== "fixed")
       for (const m of materials)
         if (m.emissiveColor.toLuminance() > 0)
           m.emissiveColor = spawn.tint.clone();
-    if (spawn.glow)
-      for (const m of materials) {
-        if (m.emissiveColor.toLuminance() <= 0) continue;
-        const hot = m.name.includes("fx:core@");
-        m.emissiveColor = hot
-          ? Color3.Lerp(spawn.glow, Color3.White(), 0.65)
-          : spawn.glow.clone();
-        m.albedoColor.copyFrom(m.emissiveColor);
-      }
     const entry: Live = {
       ...bundle,
       fx,
@@ -419,7 +400,6 @@ export function createVoxelFxPlayer(
   function dispose() {
     if (disposed) return;
     disposed = true;
-    feedback.dispose();
     feel.dispose();
     scene.onBeforeRenderObservable.remove(observer);
     scene.onDisposeObservable.remove(sceneDisposal);
@@ -456,8 +436,8 @@ export function createVoxelFxPlayer(
       await instance(fxId, spawn);
     },
     /**
-     * An accepted shot of `item`. Guns play their firing profile (`@sidereal/content/weapon-feel`);
-     * anything without one (the stun gun) plays the authored effect models below.
+     * An accepted shot of `item`. Guns play their firing profile (`@sidereal/content/weapon-feel`)
+     * and the stun gun its arc; a tool that fires plays the authored effect models below.
      */
     shot(
       item: CrewItemDefinition,
@@ -468,6 +448,11 @@ export function createVoxelFxPlayer(
       if (disposed || !maxLive || parent.isDisposed() || scene.isDisposed)
         return;
       const profile = detail.profile ?? weaponFeelId(item, detail.definitionId);
+      const close = closeWeapon(item.id);
+      if (!profile && close === "stun-gun") {
+        feel.shock({ shooterId: detail.shooterId, muzzle, rays });
+        return;
+      }
       if (profile) {
         feel.shot({
           feel: weaponFeel(profile),
@@ -493,18 +478,6 @@ export function createVoxelFxPlayer(
           }
         : undefined;
       const attachment = follow ? { follow } : undefined;
-      const style = handheldStyle(item);
-      const glow = style && Color3.FromHexString(style.light).toLinearSpace();
-      const scatter = style?.family === "scatter";
-      const plasma = style?.family === "plasma";
-      const laser = style?.family === "laser";
-      if (glow)
-        feedback.launch(
-          muzzle.position,
-          glow,
-          plasma ? 2.6 : scatter ? 2.1 : 1.55,
-          follow ? () => follow()?.position : undefined,
-        );
       const tintOf = (id: string | undefined) =>
         id ? crewItemFxTint(item, crewItemFx(id)) : undefined;
       fire(item.fx.fire, {
@@ -512,8 +485,7 @@ export function createVoxelFxPlayer(
         at: muzzle.position,
         direction: muzzle.direction,
         tint: tintOf(item.fx.fire),
-        glow,
-        scale: plasma ? 1.25 : scatter ? 1.1 : laser ? 0.7 : 0.9,
+        scale: 0.9,
       });
       const projectile = item.fx.projectile;
       for (const ray of rays) {
@@ -525,19 +497,10 @@ export function createVoxelFxPlayer(
             scene.isDisposed
           )
             return;
-          if (glow)
-            feedback.impact(
-              ray.end,
-              ray.deckY ?? 0,
-              glow,
-              plasma ? 0.24 : scatter ? 0.085 : 0.145,
-            );
           fire(item.fx.impact, {
             at: ray.end,
             direction: muzzle.direction.scale(-1),
             tint: tintOf(item.fx.impact),
-            glow,
-            scale: plasma ? 1.55 : scatter ? 0.52 : 1,
           });
         };
         const length = Vector3.Distance(muzzle.position, ray.end);
@@ -552,8 +515,7 @@ export function createVoxelFxPlayer(
             attachment,
             travelTo: ray.end,
             tint: tintOf(projectile),
-            glow,
-            scale: scatter ? 0.56 : plasma ? 1.35 : 0.92,
+            scale: 0.92,
             onEnd: impact,
           });
         else {
@@ -563,7 +525,6 @@ export function createVoxelFxPlayer(
             attachment: follow ? { follow, end: ray.end.clone() } : undefined,
             lengthM: length,
             tint: tintOf(projectile),
-            glow,
             holdS: fx.loop ? fx.durationS * 0.8 : undefined,
           });
           impact();
@@ -575,43 +536,30 @@ export function createVoxelFxPlayer(
         scale: 0.6,
       });
     },
-    /** A melee swing that struck: the item's `hit` effect (stun arc) and an impact spark. */
-    melee(item: CrewItemDefinition, from: Vector3, point: Vector3) {
+    /** An accepted melee swing. Its ray says whether it struck and what. */
+    melee(
+      item: CrewItemDefinition,
+      muzzle: SocketPose & { follow?: Follow },
+      rays: readonly FxRay[],
+      shooterId?: string,
+    ) {
       if (disposed) return;
-      const glow = item.fx.hit === "stun-arc" ? STUN_GLOW : undefined;
+      if (closeWeapon(item.id) === "baton") {
+        feel.swing({ shooterId, muzzle, rays });
+        return;
+      }
+      const ray = rays[0];
+      if (!ray?.struck) return;
+      const from = muzzle.position;
       fire(item.fx.hit, {
         at: from,
-        direction: point.subtract(from),
-        lengthM: Math.max(0.2, Vector3.Distance(from, point)),
-        glow,
+        direction: ray.end.subtract(from),
+        lengthM: Math.max(0.2, Vector3.Distance(from, ray.end)),
       });
-      fire(item.fx.impact, { at: point, glow });
+      fire(item.fx.impact, { at: ray.end });
     },
-    /** A detonation of `radiusM` at `at`: a large spark burst and smoke. */
-    blast(item: CrewItemDefinition, at: Vector3, radiusM: number) {
-      if (disposed) return;
-      const size = Math.max(1, radiusM / 0.45);
-      fire(item.fx.impact ?? "impact-spark", { at, scale: size * 0.9 });
-      fire("impact-spark", {
-        at: at.add(new Vector3(0, 0.3, 0)),
-        scale: size * 0.6,
-      });
-      fire(item.fx.after ?? "smoke-puff", { at, scale: size * 0.8 });
-    },
-    /** A stun landed on a body: the stun arc crackles around it for a moment. */
-    stun(at: Vector3) {
-      fire("stun-arc", {
-        at: at.add(new Vector3(0, 0.6, 0)),
-        direction: new Vector3(0, 1, 0),
-        lengthM: 0.9,
-        glow: STUN_GLOW,
-      });
-    },
-    getLocalLightSources: (allowed = true) => [
-      ...feedback.getLocalLightSources(allowed),
-      ...feel.getLocalLightSources(allowed),
-    ],
-    /** Firing effects of guns: events and review counters. */
+    getLocalLightSources: feel.getLocalLightSources,
+    /** Effects of weapons: events and review counters. */
     feel,
     get count() {
       return live.length;

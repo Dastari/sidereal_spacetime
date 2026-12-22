@@ -4,7 +4,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { CrewItemDefinition } from "@sidereal/content/crew-items";
-import { ENERGY_COLOR, STUN_COLOR } from "@sidereal/content/weapon-feel";
+import { ENERGY_COLOR, SHOCK_COLOR } from "@sidereal/content/weapon-feel";
 
 // Enamel shells, satin insets and luminous family colours. The same swatch
 // supplies the display rack, both handheld LODs and their transient effects.
@@ -46,7 +46,7 @@ const styles = new Map([
     "rail-rifle",
     finish("plasma", "#b2a6ea", "#322251", "#a956f1", ENERGY_COLOR.plasma, 2),
   ],
-  ["stun-gun", finish("arc", "#2f4a6e", "#434b56", "#e2b32a", STUN_COLOR, 0)],
+  ["stun-gun", finish("arc", "#2f4a6e", "#434b56", "#e2b32a", SHOCK_COLOR, 0)],
 ]);
 
 export function handheldStyle(item: CrewItemDefinition) {
