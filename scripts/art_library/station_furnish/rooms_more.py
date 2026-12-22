@@ -29,6 +29,7 @@ def wharf():
 
 def lounge():
     r = Room("lounge")
+    r.put("rug.6", 17.2, 13.4)
     for y in (3.0, 6.4):
         r.seats(9.0, y, 0, 3)
         r.seats(18.4, y + 0.98, 180, 3)
@@ -575,6 +576,8 @@ def ring():
 
 def council():
     r = Room("council")
+    r.put("rug.6", 9.0, 7.0)
+    r.put("rug.6", 15.05, 7.0)
     for x in (9.0, 15.05):
         t = r.put("table.council", x, 7.0)
         for k in (-1.8, -0.6, 0.6, 1.8):
@@ -601,6 +604,9 @@ def council():
 
 def director():
     r = Room("director")
+    r.put("rug.6", 9.6, 14.6)
+    r.put("rug.4", 8.0, 6.4)
+    r.put("rug.4", 3.4, 9.6, 90)
     r.desk(8.6, 14.6, 0, ("top.monitor", "top.lamp"))
     r.desk(10.65, 14.6, 0, ("top.tablet", "top.trays"))
     for i, s in enumerate(r.wall("n", 0.8, ["shelf.office", "slats.2", "shelf.office", "slats.2", "shelf.office", "slats.2"])):
@@ -613,10 +619,12 @@ def director():
     r.put("booth.seat", 8.0, 7.9)
     r.put("booth.seat", 8.0, 4.9, 180)
     r.hedge(10.2, 6.4, 90)
-    t = r.put("table.cafe", 3.2, 10.4)
-    r.on(t, "top.1", "good.cup")
-    r.put("chair.cafe", 3.2, 11.2, 0)
-    r.put("chair.cafe", 3.2, 9.6, 180)
+    t = r.put("table.long", 3.4, 9.6, 90)
+    r.on(t, "top.1", "top.tablet")
+    r.on(t, "top.3", "good.cup")
+    for i in (-1, 0, 1):
+        r.put("chair.desk", 2.5, 9.6 + i * 0.95, 90)
+        r.put("chair.desk", 4.3, 9.6 + i * 0.95, 270)
     r.tree(3.0, 18.6)
     r.green(12.9, 1.1)
     r.green(1.1, 1.1, "plant.fern")
@@ -629,6 +637,7 @@ def director():
 
 def quarters():
     r = Room("quarters")
+    r.put("rug.4", 7.4, 6.9, 90)
     r.wall("n", 0.8, ["bunk.pod.2"] * 8)
     r.wall("w", 1.0, ["shower.1", "shower.1", "shower.1", 0.2, "wash.2", "wash.2"])
     r.wall("e", 1.0, ["kitchen.run.2", "kitchen.run.2", "fridge.1", 0.3, "locker.row.2", "locker.row.2", "locker.row.2"])
@@ -659,6 +668,8 @@ def _nook(r, x, y, paint="fit:warm"):
 
 def guild():
     r = Room("guild", "fit:dark")
+    for x, y in ((12.0, 5.0), (15.6, 5.0), (12.0, 10.6), (15.6, 10.6)):
+        r.put("rug.3", x, y, 90)
     run = r.along(["bar.end.l", "bar.mid.2", "bar.mid.2", "bar.end.r"], 7.2, 5.4, 180, "fit:warm")
     r.on(run[1], "top.1", "bar.taps", 180)
     for s in r.wall("s", 1.2, ["shelf", "shelf", "shelf"], "fit:warm"):
@@ -749,6 +760,12 @@ def canteen():
         t = r.put("table.cafe", 23.6, y)
         r.on(t, "top.1", "good.bowl")
         r.put("booth.seat", 23.6, y - 1.2, 180, "fit:warm")
+    # Green between the tables and a quiet row of benches at the back.
+    for x in (6.0, 14.0, 18.0):
+        r.hedge(x, 10.8, 90)
+    for x in (9.4, 14.6):
+        r.put("bench.2", x, 17.6)
+        r.hedge(x + 2.1, 17.6, 0, ("plant.flowers", "plant.fern", "plant.flowers"))
     for y in (17.0,):
         r.tree(4.0, y)
         r.tree(20.4, y + 0.8)
@@ -824,6 +841,7 @@ def dcontrol():
 
 def hq():
     r = Room("hq", "fit:dark")
+    r.put("rug.6", 9.0, 8.4)
     t = r.put("table.council", 9.0, 8.4)
     for k in (-1.8, -0.6, 0.6, 1.8):
         r.put("chair.desk", 9 + k, 6.8, 0)
@@ -846,6 +864,8 @@ def hq():
 
 def library():
     r = Room("library", "fit:warm")
+    r.put("rug.6", 13.4, 3.4)
+    r.put("rug.3", 3.6, 2.6)
     for y in (7.0, 9.6, 12.2):
         for x in (3.0, 5.05, 13.0, 15.05):
             s = r.put("shelf.office", x, y)

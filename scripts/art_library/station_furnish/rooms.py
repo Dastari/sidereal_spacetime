@@ -655,6 +655,8 @@ def traffic():
 def hotel():
     """Capsule hotel: reception by the stair, a lounge, two aisles of pods and the washrooms."""
     r = Room("hotel", window=(22, 4, 44, 22))
+    for x in (15.0, 20.0):
+        r.put("rug.4", x, 6.4, 90)
     r.wall("n", 24.4, ["bunk.pod.2"] * 15)
     for i in range(8):
         r.put("bunk.pod.2", 27.0 + i * 2.25, 13.5, 180)
