@@ -6,6 +6,23 @@ import {
 import { enterNativePilotSeatFresh } from "./smoke-phase";
 import assert from "node:assert/strict";
 import type { DbConnection } from "../packages/net/src/generated";
+type Shot = Parameters<DbConnection["reducers"]["fireWeapon"]>[0];
+/**
+ * Aim, then fire. An aim lasts 300 ms on the server, which one slow commit on a busy
+ * machine can use up, so aim again when that is the refusal. A refused shot changes nothing.
+ */
+async function aimAndFire(c: DbConnection, angle: number, shot: Shot) {
+  for (let attempt = 1; ; attempt++) {
+    await c.reducers.setCombatAim({ active: true, angle });
+    try {
+      return await c.reducers.fireWeapon(shot);
+    } catch (error) {
+      if (attempt >= 5 || !String(error).includes("Aim intent expired"))
+        throw error;
+      console.warn(`[combat smoke] aim expired before the shot (${attempt}/5)`);
+    }
+  }
+}
 export async function combatSmoke(
   a: DbConnection,
   b: DbConnection,
@@ -60,7 +77,7 @@ export async function combatSmoke(
     operationId: crypto.randomUUID(),
   };
   await assert.rejects(b.reducers.fireWeapon(shot));
-  await a.reducers.fireWeapon(shot);
+  await aimAndFire(a, 5 * Math.PI, shot);
   await a.reducers.fireWeapon(shot);
   assert.equal(state().shotSequence, 1n);
   assert.equal(state().energy, 92);
@@ -88,15 +105,14 @@ export async function combatSmoke(
   await assert.rejects(
     a.reducers.fireWeapon({ ...shot, operationId: crypto.randomUUID() }),
   );
-  await a.reducers.fireWeapon({
+  await aimAndFire(a, 0.25, {
     itemId: pistol.id,
     expectedRevision: 1n,
     operationId: crypto.randomUUID(),
   });
   for (let i = 0; i < 10; i++) {
     await new Promise((r) => setTimeout(r, 270));
-    await a.reducers.setCombatAim({ active: true, angle: 0.25 });
-    await a.reducers.fireWeapon({
+    await aimAndFire(a, 0.25, {
       itemId: pistol.id,
       expectedRevision: state().revision,
       operationId: crypto.randomUUID(),
@@ -158,9 +174,8 @@ export async function combatSmoke(
     "reload consumes exactly one compatible magazine (replay does not double-consume)",
   );
   assert.equal(inventory().revision, invRevBeforeReload + 1n);
-  await a.reducers.setCombatAim({ active: true, angle: 0.25 });
   await assert.rejects(
-    a.reducers.fireWeapon({
+    aimAndFire(a, 0.25, {
       itemId: pistol.id,
       expectedRevision: state().revision,
       operationId: crypto.randomUUID(),
@@ -168,8 +183,7 @@ export async function combatSmoke(
     /Reloading/,
   );
   await new Promise((r) => setTimeout(r, 1300));
-  await a.reducers.setCombatAim({ active: true, angle: 0.25 });
-  await a.reducers.fireWeapon({
+  await aimAndFire(a, 0.25, {
     itemId: pistol.id,
     expectedRevision: state().revision,
     operationId: crypto.randomUUID(),
