@@ -11,577 +11,253 @@
       "sha256": "41afc89188f72aae36114590b257bd7245944827f639acd5f4194629026ffead",
       "bytes": 17381572,
       "sourceSha256": "fd33f4973bb0eee434cbda37431fa72859e63f73ab12ca884f8217390077f522",
-      "changedAccessors": [
-        6675,
-        6699
-      ]
+      "changedAccessors": [6675, 6699]
     },
     "crew-body.glb": {
       "sha256": "a665c0bff5e0fe4d1ef831d028cd9046bced7b22c377bd60beed7a5e06c58047",
       "bytes": 295200,
       "sourceSha256": "6c1deca21af7aae0f205d0e406f4bb8b3a6a0cf40db9a9a7e430efe8bcdce870",
-      "changedAccessors": [
-        0,
-        1,
-        13,
-        14,
-        24,
-        25,
-        27,
-        28,
-        30,
-        31,
-        33,
-        34
-      ]
+      "changedAccessors": [0, 1, 13, 14, 24, 25, 27, 28, 30, 31, 33, 34]
     },
     "parts/outfits/gloves.black@narrow.glb": {
       "sha256": "29a08422d126e9852e3aeae42f382246cdc43f61b066ad0b2d76a1f3abda1285",
       "bytes": 56680,
       "sourceSha256": "90f7d6acfcb9f2a7fe37ba4f81ff92d50d5f2047037d938f4b812017f3f22da8",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4
-      ]
+      "changedAccessors": [0, 1, 3, 4]
     },
     "parts/outfits/gloves.black@wide.glb": {
       "sha256": "c5cd4c79dab682dcf3f4fd4fe6fb509f7fc0ce695a9f7fe464b9b87fca2a07f2",
       "bytes": 56676,
       "sourceSha256": "2b9b2092e905542f56be3f4b68aafc79ab2c57669d0a7b11cc5dd51bad7d87ff",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4
-      ]
+      "changedAccessors": [0, 1, 3, 4]
     },
     "parts/outfits/gloves.flight@narrow.glb": {
       "sha256": "b4bf7fba8069b515927b3fd9882ad133780e3b34864e3b369e694da38bd587e9",
       "bytes": 65300,
       "sourceSha256": "ae24c1c4d409d0b021f604d9d57455cc3e9ee88749e3a8c4e18c82c5b6f2ab46",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        9,
-        10,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 6, 7, 9, 10, 12, 13]
     },
     "parts/outfits/gloves.flight@wide.glb": {
       "sha256": "cfab9aa0c558636286bdfa17ab791fb39fb64c01a49766e8e9788003bc4d331c",
       "bytes": 65296,
       "sourceSha256": "c3cecdaf56c94ad5777867cab1e4a7d85ed634f56ecc4c51f31264422a87337a",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        9,
-        10,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 6, 7, 9, 10, 12, 13]
     },
     "parts/outfits/gloves.guard_t1@narrow.glb": {
       "sha256": "168af48618f10f9e2e23ba54228da6061b5bbf5056d2baecf7a4a56d534b5c19",
       "bytes": 91348,
       "sourceSha256": "3c4f043aa109d8bae0e1a851cb7c21c73a5bb199f8a1d7f0f0d9257a00a8e5d5",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        9,
-        10,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 9, 10, 12, 13]
     },
     "parts/outfits/gloves.guard_t1@wide.glb": {
       "sha256": "112962b31adfe942d74e1a531661681451c5dc357103ce5e569c243f6efb9cb8",
       "bytes": 91344,
       "sourceSha256": "efa92d718b27230e44829a433996810ecb5a570b39d5136712d6acc34e513b78",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        9,
-        10,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 9, 10, 12, 13]
     },
     "parts/outfits/gloves.guard_t2@narrow.glb": {
       "sha256": "2c06445eda77b6808d842f90c6e42485fd3e92fc2d2536131b2942f8b05dfeda",
       "bytes": 94236,
       "sourceSha256": "455348fe40b10fe869dc7234d4c1418471552a164163522c1b3d459dfdb5a2fc",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        12,
-        13,
-        15,
-        16
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 12, 13, 15, 16]
     },
     "parts/outfits/gloves.guard_t2@wide.glb": {
       "sha256": "e298d571c64ba0d03ce35b2a444628c1ea84b7631afa58e50b7fd8ea7389ae2e",
       "bytes": 94232,
       "sourceSha256": "81e6a479546df895febdb4cc683e2cdc51f49383954177feae75f88e68bbf3fd",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        12,
-        13,
-        15,
-        16
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 12, 13, 15, 16]
     },
     "parts/outfits/gloves.heavy@narrow.glb": {
       "sha256": "776aea6e0784a3691e5f258ff0a111f95460d9b4a756c13fb67aff65fab6d4a3",
       "bytes": 84344,
       "sourceSha256": "a385c43d90fdd3eb81350dde124f65cdbd9b9a83482adc93bd74a1a52f11d724",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        12,
-        13,
-        15,
-        16
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 12, 13, 15, 16]
     },
     "parts/outfits/gloves.heavy@wide.glb": {
       "sha256": "12e083bbbd7aa7fba5b2dee5bea17d8c29b942c6addd95f7908fa732ba9e5eb8",
       "bytes": 84340,
       "sourceSha256": "54f9516c4a6e2818c02261400af33cd007de88b721a5a7f57351fcbfc15d38c0",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        12,
-        13,
-        15,
-        16
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 12, 13, 15, 16]
     },
     "parts/outfits/gloves.tactical@narrow.glb": {
       "sha256": "38c9fc0869cbdbf8f86501d6e1bffd6493030b87cc3c3885e9b0ccfc6741a450",
       "bytes": 63984,
       "sourceSha256": "ec07652ec63f8de3cd70abfcf88a19ff713729f6cb3d094532ae1bceaf16e6d2",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        9,
-        10
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 9, 10]
     },
     "parts/outfits/gloves.tactical@wide.glb": {
       "sha256": "639794d304447222377ab7431e9eb45d329527aa4e7669c6135eec01cb438380",
       "bytes": 63980,
       "sourceSha256": "d6de22dfefe58f555cda4b4bd29f6b8e6880e03542489a94fbd6766854b8c326",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        9,
-        10
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 9, 10]
     },
     "parts/outfits/gloves.white@narrow.glb": {
       "sha256": "abeb140bb9d8be8c921d9341b9cccc2ba9f91269a188b16a9aa36f885aab67e4",
       "bytes": 56676,
       "sourceSha256": "17860fd3aadc05d26111d39f95ec6f552e29dbf35bf0296c1316b8fbb7905dcb",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4
-      ]
+      "changedAccessors": [0, 1, 3, 4]
     },
     "parts/outfits/gloves.white@wide.glb": {
       "sha256": "717d9711e4dd571f2149039bbaaa249f490b339f78cdd560b5e3d6ae1c9c6106",
       "bytes": 56672,
       "sourceSha256": "2deeceabf08ecb66d31734bf57f2850aee4da7e698683a8c284e803ea34533cd",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4
-      ]
+      "changedAccessors": [0, 1, 3, 4]
     },
     "parts/outfits/gloves.work@narrow.glb": {
       "sha256": "9cb853cb61c97840f2a47aa3c4640808d68862e11ce664e3bdbfdcde2165fad8",
       "bytes": 63944,
       "sourceSha256": "676a2a7c94f13f911f4e1ac9247ed3f47904f94050da77733fc7611ad331a42b",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        9,
-        10
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 9, 10]
     },
     "parts/outfits/gloves.work@wide.glb": {
       "sha256": "1447d6c49bb85135ef9101c374e9e1b475d3331d14e28099cd339b25e8496fc6",
       "bytes": 63940,
       "sourceSha256": "050d0f489f089a2e04d6f625e9bcc5ce8de3bdf9af2fe17e8f0a65a752724853",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        9,
-        10
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 9, 10]
     },
     "parts/outfits/uniform.captain@narrow.glb": {
       "sha256": "593e9cf2a695857c790ca40641daa275e4e1c2e6ef594ec3a3514a70ac5f6060",
       "bytes": 343928,
       "sourceSha256": "82a7d46b7f6b158eaac3552f06780a3fe77b4deb1dd781e2a8c80f33764f829e",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        18,
-        19,
-        21,
-        22
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 18, 19, 21, 22]
     },
     "parts/outfits/uniform.captain@wide.glb": {
       "sha256": "4a547be0431a01d40ce1430f76b17209fad35c0f3afb7c3ddb0e04466672d314",
       "bytes": 336700,
       "sourceSha256": "051691471fdb1a6815aeb0354d37ea659d5acbd8543842db8fca481063cc48df",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        18,
-        19,
-        21,
-        22
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 18, 19, 21, 22]
     },
     "parts/outfits/uniform.civilian@narrow.glb": {
       "sha256": "93e000c89ab534ce0878aa34544c4bd457bd227d8411c835feef917ab08b1376",
       "bytes": 262728,
       "sourceSha256": "a07216fb780f14d65e349b4ed2206765f8a0657517251bbc47deb275c769b82f",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7
-      ]
+      "changedAccessors": [0, 1, 6, 7]
     },
     "parts/outfits/uniform.civilian@wide.glb": {
       "sha256": "c632792cb5488a1dcbbec33f602e51570ec66caee245938cb5d777f3b7fdb39e",
       "bytes": 259776,
       "sourceSha256": "577b8190477719e404e4d3ff136c1b96209bd4f0dbc03b4f883daad573f38a0f",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7
-      ]
+      "changedAccessors": [0, 1, 6, 7]
     },
     "parts/outfits/uniform.civilian_f@narrow.glb": {
       "sha256": "c5ff3a38631ee540fbb1fa29a8b552c5c17167c8cb5a45eddef5ee9a2ccb1343",
       "bytes": 206840,
       "sourceSha256": "1cb36decd8b79631413e97a3d996c0b8afe8fda43751f4bf8b2c799cd50a17a3",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7
-      ]
+      "changedAccessors": [0, 1, 6, 7]
     },
     "parts/outfits/uniform.civilian_f@wide.glb": {
       "sha256": "cd3129c21066724aa56c52be098cfecab9f0cd197019cd0a88ebc573c9577af0",
       "bytes": 203912,
       "sourceSha256": "e0b248fe4be1f727ffc517d00d50a60ce7ef3f55a39caed255e196846790734d",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7
-      ]
+      "changedAccessors": [0, 1, 6, 7]
     },
     "parts/outfits/uniform.engineer@narrow.glb": {
       "sha256": "890dc37ca45aa1f47764af65bd01c6753ffc8d9ae9bb818d545b8e46a69d808e",
       "bytes": 378656,
       "sourceSha256": "ad17192940b15753823e163ab5f978be1e6b1673e3ef42d6a7a88aacb21a1f13",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 6, 7, 12, 13]
     },
     "parts/outfits/uniform.engineer@wide.glb": {
       "sha256": "87da32beb6eda7a94d3b5474a90cc9f648d5760a5c81b68b18e6627f4e93b959",
       "bytes": 367232,
       "sourceSha256": "4efadcd7ff00ee3178b4975821faf77069e110f5174af1f213f547ae3b992ec3",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 6, 7, 12, 13]
     },
     "parts/outfits/uniform.marine@narrow.glb": {
       "sha256": "6b45f3e30c90c5b56a168bcadd242f3ee9be653661e3f91ac3bc01388ae08c23",
       "bytes": 291380,
       "sourceSha256": "57a6b51e488e245b29aad4d77d5209fadb5bc6a2a2836b49d25c58de096c44e0",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 6, 7, 12, 13]
     },
     "parts/outfits/uniform.marine@wide.glb": {
       "sha256": "0f8da7629c4c8d1de90ee0b974b7f58d98b3f525524dd70c5648083570828534",
       "bytes": 288428,
       "sourceSha256": "e18c500cc63924268756d7241a085de3d096d30c2aee93e76b9d21f4a86666bc",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 6, 7, 12, 13]
     },
     "parts/outfits/uniform.mechanic@narrow.glb": {
       "sha256": "9730ebeeb19528bd205c9f3a9a9860a1eabcf8d8f7d266b551042f5076d35f4f",
       "bytes": 255976,
       "sourceSha256": "b706c0b1eb8dece9613165bb1bf816f366f7587ebb9a5c3eb8868ffe0dd37d49",
-      "changedAccessors": [
-        6,
-        7,
-        18,
-        19
-      ]
+      "changedAccessors": [6, 7, 18, 19]
     },
     "parts/outfits/uniform.mechanic@wide.glb": {
       "sha256": "db03a9e82d9321208379c2a574760e912b33f197d315b3e51cf7756e1f93a6cc",
       "bytes": 331524,
       "sourceSha256": "7721f863d103e03d156864898ce3fac4ab2eee31ea7d111d83920c3ebab03c48",
-      "changedAccessors": [
-        6,
-        7,
-        12,
-        13
-      ]
+      "changedAccessors": [6, 7, 12, 13]
     },
     "parts/outfits/uniform.medic@narrow.glb": {
       "sha256": "dff7e1e5d51b225c03d74468a9ed909aaf78c39fbe17f1ef34bf54065c758c7e",
       "bytes": 360348,
       "sourceSha256": "a552dabf65ee3006fe91fd1afb6de5ae902d57f222e5e5da213a096a3129a2d9",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 6, 7, 12, 13]
     },
     "parts/outfits/uniform.medic@wide.glb": {
       "sha256": "79c1b4775968cf361b0a75609a0ac7afd728fa785486e4c9aeb7c9fd225ea15a",
       "bytes": 355308,
       "sourceSha256": "2a3fb20bf2cb14d51837a811392e708287a8cd9d4388b8bd4e275eb690159dd5",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 6, 7, 12, 13]
     },
     "parts/outfits/uniform.pilot@narrow.glb": {
       "sha256": "7c88b98e9eb8bf63e2373f85ecf56890b0c0046a7c47fd41025ddbf5be48243c",
       "bytes": 358852,
       "sourceSha256": "de7df2e348af98257d2f0148755d40b65dd660a88ecfde16c5838c44e7e2e9de",
-      "changedAccessors": [
-        0,
-        1,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 12, 13]
     },
     "parts/outfits/uniform.pilot@wide.glb": {
       "sha256": "78b5e8650164ab98c1deaaf1739682c697de3a35a4d33298ffcf3213772b7656",
       "bytes": 346668,
       "sourceSha256": "82ca5797befe88797a396bb5d798cdb9e1de5e41bb5656d89b03737f5f2a9a13",
-      "changedAccessors": [
-        0,
-        1,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 12, 13]
     },
     "parts/outfits/uniform.salvage@narrow.glb": {
       "sha256": "419a816c3c310dfc120575aac86b4166ed901835e5db6d5817b40fa3e5cc3bb7",
       "bytes": 359180,
       "sourceSha256": "7b4ad43f247b94d21b5f4718d5b0dcd2fbdf79272f78f77b242bb366b5968bfb",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 6, 7, 12, 13]
     },
     "parts/outfits/uniform.salvage@wide.glb": {
       "sha256": "e2821015bd72c1e8c39d6cb822dd4eab40830b2de515b3245f09ed00d71f02ba",
       "bytes": 347748,
       "sourceSha256": "326e85e7693e9076116a68e8e79d1492ce0e60c8b3ef6ab54f7f35fcadc9174e",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        12,
-        13
-      ]
+      "changedAccessors": [0, 1, 6, 7, 12, 13]
     },
     "parts/outfits/uniform.scientist@narrow.glb": {
       "sha256": "d2930f70429da7d144f8cbcd3e0285525d481a5a2ed9ea948d844d8681b302a8",
       "bytes": 366240,
       "sourceSha256": "9595417e0d217667c0dbd1e26ad90e00b7fd88eb426237db24690ff3b2b222e7",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        9,
-        10,
-        12,
-        13,
-        15,
-        16
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16]
     },
     "parts/outfits/uniform.scientist@wide.glb": {
       "sha256": "44f88949af481aee6dcfefec5d9fc023e8a93a0e3953bba466b57695488cd2fd",
       "bytes": 372496,
       "sourceSha256": "e00fae0e8109c9225fb99227c7c5daa4ff7af72bb42574a35e9656977cb69f74",
-      "changedAccessors": [
-        0,
-        1,
-        3,
-        4,
-        6,
-        7,
-        9,
-        10
-      ]
+      "changedAccessors": [0, 1, 3, 4, 6, 7, 9, 10]
     },
     "parts/outfits/uniform.scout@narrow.glb": {
       "sha256": "ea2524f401e9904188dcc79ef0d5e5a9d9602f4a7a8f4cc83a6a7a0bbccf4eee",
       "bytes": 376936,
       "sourceSha256": "aa46b328e9588398a8bd1f84164121a4ab586889161d993003fc1608f929b653",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7
-      ]
+      "changedAccessors": [0, 1, 6, 7]
     },
     "parts/outfits/uniform.scout@wide.glb": {
       "sha256": "e22d135d6fbf69c120c1dbf279abb0b124c438bee879622780ef11de8987edbf",
       "bytes": 365500,
       "sourceSha256": "ae4422fad7ded4ee9a82c33756af25a8ce421f8eb8bb268a492909f77d305f09",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7
-      ]
+      "changedAccessors": [0, 1, 6, 7]
     },
     "parts/outfits/uniform.security@narrow.glb": {
       "sha256": "c944d717d244867603a90572bf73632298f07abe3e427f0b23193b79e482708f",
       "bytes": 364888,
       "sourceSha256": "dfc37944fafbc0b252e0dd49972057936e823549758e58d19b23b3073c48c2ad",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        12,
-        13,
-        18,
-        19
-      ]
+      "changedAccessors": [0, 1, 6, 7, 12, 13, 18, 19]
     },
     "parts/outfits/uniform.security@wide.glb": {
       "sha256": "7571869a61489a61aef069f217a9148999e8e35b68d3c9feb6a340229ce15acc",
       "bytes": 350428,
       "sourceSha256": "de330578c933934ef28e6a41ca6676e8fa53933ef02816a6094b84a16c3aa6bd",
-      "changedAccessors": [
-        0,
-        1,
-        6,
-        7,
-        12,
-        13,
-        18,
-        19
-      ]
+      "changedAccessors": [0, 1, 6, 7, 12, 13, 18, 19]
     }
   }
 }
