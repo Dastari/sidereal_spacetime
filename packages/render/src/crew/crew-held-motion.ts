@@ -1,7 +1,16 @@
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { blendProgress } from "./animation";
-import type { HeadProfile } from "./crew-worn-profile";
+import { createArmRaise } from "./crew-arm-raise";
+import {
+  heldAhead,
+  heldRoom,
+  heldTurn,
+  type HeadProfile,
+  type HeldRoom,
+  type StockProfile,
+} from "./crew-worn-profile";
 import { solveTwoBone } from "./voxel-ik";
 import type { VoxelCrewMotion } from "./voxel-crew-clips";
 
@@ -29,6 +38,8 @@ export function createHeldMotion(
   model: TransformNode,
   /** Room to leave for the headgear being worn; none for a bare head. */
   headgear?: () => HeadProfile,
+  /** What the weapon in the hand takes up behind its grip. */
+  stock?: () => StockProfile | undefined,
   /** How far below the horizon the eyes follow the weapon, radians. */
   sight?: () => number,
   /** How far the chest has been raised behind the weapon, taking the arms with it, radians. */
@@ -85,10 +96,27 @@ export function createHeldMotion(
     shown = false,
     aiming = false,
     since = 0;
-  /** An aim that starts or ends sets out from where the weapon is shown. Returns how far it got. */
-  const handOver = (to: boolean, dt: number) => {
-    if (aiming !== to) {
-      aiming = to;
+  let fitted: { stock: StockProfile; gear: HeadProfile } | undefined,
+    room: HeldRoom | undefined;
+  /** Room for this stock in front of this head, worked out once for the pair. */
+  const roomFor = (
+    gear: HeadProfile | undefined,
+    drop: number,
+    bladed: boolean,
+  ) => {
+    const held = stock?.();
+    if (!gear || !held) return;
+    if (fitted?.stock !== held || fitted.gear !== gear) {
+      fitted = { stock: held, gear };
+      room = heldRoom(held, gear, drop, bladed);
+    }
+    return room;
+  };
+  const raise = createArmRaise(joints);
+  /** An aim that ends sets out from where the weapon is shown. Returns how far it got. */
+  const lowerWeapon = (dt: number) => {
+    if (aiming) {
+      aiming = false;
       since = shown ? 0 : HANDOVER_S;
       from.copyFrom(carried);
       for (const shoulder of shoulders) shoulder.swung = shoulder.angle;
@@ -96,7 +124,7 @@ export function createHeldMotion(
     since += Math.max(0, dt);
     return blendProgress(since, HANDOVER_S);
   };
-  /** Where an aim that is starting or ending set out from, in the model's frame, into `rotation`. */
+  /** Where an aim that is ending set out from, in the model's frame, into `rotation`. */
   const origin = (world: Matrix) => {
     world.invertToRef(scratch);
     chest.computeWorldMatrix(true).multiplyToRef(scratch, scratch);
@@ -106,7 +134,9 @@ export function createHeldMotion(
   /** Take the right hand, and the weapon in it, to the goal in the model's frame. */
   const reachGoal = (world: Matrix) => {
     goal.multiplyToRef(world, scratch);
-    for (const entry of saved) entry.rotation = entry.joint.rotationQuaternion;
+    if (!applied)
+      for (const entry of saved)
+        entry.rotation = entry.joint.rotationQuaternion;
     for (const { joint, offset, angle } of shoulders) {
       if (!angle || !joint.rotationQuaternion || !joint.parent) continue;
       // Work in the rig's parent frame so the model's handedness is applied once.
@@ -125,6 +155,15 @@ export function createHeldMotion(
     effector.computeWorldMatrix(true).multiplyToRef(scratch, carried);
   };
   return {
+    /** On the way up to an aim. */
+    get rising() {
+      return aiming && raise.rising;
+    },
+    /** Both hands have been placed for the aim: bring them there from wherever they were. */
+    finish(dt: number) {
+      if (aiming) raise.ease();
+      raise.note(dt);
+    },
     restore() {
       if (!applied) return;
       for (const entry of saved)
@@ -136,6 +175,8 @@ export function createHeldMotion(
       cls: string | null,
       clip: string | undefined,
       dt: number,
+      /** Plays that clip. */
+      driver?: AnimationGroup,
     ) {
       if (
         !m.combat ||
@@ -147,7 +188,7 @@ export function createHeldMotion(
         !/\.(aim|shoot|idle_armed|walk_armed|run_armed)$/.test(clip)
       ) {
         scoped = reach = lift = side = tilt = steady = 0;
-        const eased = handOver(false, dt);
+        const eased = lowerWeapon(dt);
         if (
           !shown ||
           eased === 1 ||
@@ -159,6 +200,7 @@ export function createHeldMotion(
           m.climbing
         ) {
           shown = false;
+          if (m.eva || m.seated || m.reducedMotion) raise.forget();
           return;
         }
         // Another pose has the arms now. Lower the weapon to it from where it was.
@@ -171,7 +213,16 @@ export function createHeldMotion(
         reachGoal(world);
         return;
       }
-      const eased = m.reducedMotion ? 1 : handOver(true, dt);
+      const fresh = !aiming;
+      if (m.reducedMotion || m.eva) raise.forget();
+      if (fresh) raise.begin();
+      raise.step(dt);
+      aiming = true;
+      if (driver && raise.rising) {
+        for (const entry of saved)
+          entry.rotation = entry.joint.rotationQuaternion;
+        applied = raise.pose(driver);
+      }
       const profile =
         cls === "pistol" || cls === "pistol1h" || cls === "smg"
           ? compact
@@ -179,9 +230,10 @@ export function createHeldMotion(
       // The authored carry already has distinct compact and long strides.
       const pose = m.holdPose ?? "scoped";
       const target = profile[pose];
-      const t = m.reducedMotion
-        ? 1
-        : -Math.expm1(-Math.min(0.1, Math.max(0, dt)) * 20);
+      const t =
+        m.reducedMotion || fresh
+          ? 1
+          : -Math.expm1(-Math.min(0.1, Math.max(0, dt)) * 20);
       const upright = !m.eva && pose === "scoped";
       scoped += ((upright ? 1 : 0) - scoped) * t;
       lift += (target.lift - lift) * t;
@@ -200,6 +252,7 @@ export function createHeldMotion(
         steady + raised < 0.0001 &&
         Math.abs(lift) + Math.abs(side) + Math.abs(tilt) + reach < 0.0001
       ) {
+        raise.forget();
         shown = false;
         return;
       }
@@ -224,34 +277,31 @@ export function createHeldMotion(
         : !bulky || /^(smg|heavy)$/.test(cls)
           ? Math.max(gear.chin, gear.brow)
           : gear.chin;
+      const level = !bulky ? 0.035 : cls === "smg" ? 0.05 : 0.12;
+      const fit = bulky ? roomFor(gear, level, cls === "heavy") : undefined;
+      let turned = 0;
       if (head && scoped > 0.0001) {
         head.computeWorldMatrix(true).getTranslationToRef(visor);
         Vector3.TransformCoordinatesToRef(visor, scratch, visor);
-        const drop =
-          (!bulky ? 0.035 : cls === "smg" ? 0.05 : 0.12) + proud * 0.5;
-        // Chin or brow swing out as the head tips to follow a steeper aim.
-        const tipped = sight?.() ?? 0,
-          // These two are already held out further, near the end of the support arm.
-          clear =
-            proud * (/^(carbine|rail)$/.test(cls) ? 0.2 : 0.5) +
-            Math.abs(tipped) * 0.25;
-        const dip = !bulky
-          ? Math.max(0, tipped) * 0.6
-          : cls === "heavy"
-            ? // Its deep receiver swings up at the jaw as the barrel rises.
-              Math.max(0, -tipped) * 1.1
-            : 0;
-        position.y += (visor.y - drop - dip - position.y) * scoped;
+        const tipped = sight?.() ?? 0;
         if (bulky) {
-          // The longer rail and beam stocks need 15 mm more visor clearance during a sprint.
-          const depth = /^(rail|beam)$/.test(cls)
-            ? 0.495
-            : /^(carbine|heavy)$/.test(cls)
-              ? 0.48
-              : 0.42;
+          // It comes up and goes down with the eyes, square to the line of sight.
+          const drop = fit?.drop ?? level,
+            depth = fit ? heldAhead(fit, tipped) : 0.5,
+            c = Math.cos(tipped),
+            s = Math.sin(tipped);
+          const y = -drop * c - depth * s,
+            z = drop * s - depth * c;
           position.x += (visor.x + handed * 0.05 - position.x) * scoped;
-          position.z += (visor.z - depth - clear - position.z) * scoped;
-        } else position.z -= clear * scoped;
+          position.y += (visor.y + y - position.y) * scoped;
+          position.z += (visor.z + z - position.z) * scoped;
+          turned = heldTurn(0.05, y, z, tipped, cls === "heavy");
+        } else {
+          // Chin or brow swing out as the head tips to follow a steeper aim.
+          const drop = level + proud * 0.5 + Math.max(0, tipped) * 0.6;
+          position.y += (visor.y - drop - position.y) * scoped;
+          position.z -= (proud * 0.5 + Math.abs(tipped) * 0.25) * scoped;
+        }
       }
       // Aim from the animated grip, preserving its roll. The support hand
       // follows the corrected socket. Never bend back towards a near cursor.
@@ -300,25 +350,20 @@ export function createHeldMotion(
         }
       }
       goal.setTranslation(position);
-      if (eased < 1) {
-        Matrix.DecomposeLerpToRef(origin(world), goal, eased, local);
-        goal.copyFrom(local);
-      }
       shown = true;
       // Swing both clavicles forward to leave room for the head.
-      const swing = (!bulky ? 0 : cls === "heavy" ? 0.8 : 0.58) + proud * 3,
+      const usual = !bulky ? 0 : cls === "heavy" ? 0.8 : 0.58,
         // Further round than this a shoulder takes its hand away from the weapon again.
-        most = cls === "heavy" ? 1.2 : cls === "smg" ? 0.9 : 1.05,
-        spread = cls === "heavy" ? 0.9 : most;
+        most = cls === "heavy" ? 1.45 : cls === "smg" ? 0.9 : 1.05,
+        spread = cls === "heavy" ? 0.65 : most;
+      const swing = bulky ? usual + (most - usual) * turned : proud * 3;
       for (const shoulder of shoulders)
         shoulder.angle =
-          shoulder.swung * (1 - eased) +
-          (scoped > 0.0001 && (bulky || proud > 0)
-            ? eased *
-              shoulder.turn *
+          scoped > 0.0001 && (bulky || proud > 0)
+            ? shoulder.turn *
               scoped *
               Math.min(swing, shoulder.turn > 0 ? most : spread)
-            : 0);
+            : 0;
       reachGoal(world);
     },
   };
