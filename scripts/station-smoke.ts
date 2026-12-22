@@ -133,17 +133,30 @@ export async function stationSmoke(
   wait: Wait,
   operator: (reducer: string, ...args: string[]) => void,
 ) {
-  const [a, b, stranger] = await Promise.all(
-    ["Keystone One", "Keystone Two", "Keystone None"].map((name) =>
+  const players = await Promise.all(
+    ["Keystone One", "Keystone Two", "Keystone Three"].map((name) =>
       stationPlayer(client, wait, name),
     ),
   );
-  const players = [a!, b!, stranger!];
+  const motionOf = (p: StationPlayer) =>
+    [...p.c.db.visibleShipMotion.iter()].find(
+      (m) => m.shipId === p.actor().shipId,
+    )!;
+  // New ships berth left and right of the middle in turn, so any two may lie
+  // far apart: the two that are nearest to each other are the testers.
+  const gap = (one: StationPlayer, two: StationPlayer) => {
+    const p = motionOf(one),
+      q = motionOf(two);
+    return Math.hypot(p.x - q.x, p.y - q.y);
+  };
+  const [a, b, stranger] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 2, 0],
+  ]
+    .map((order) => order.map((n) => players[n]!))
+    .sort((p, q) => gap(p[0]!, p[1]!) - gap(q[0]!, q[1]!))[0]!;
   try {
-    const motionOf = (p: StationPlayer) =>
-      [...p.c.db.visibleShipMotion.iter()].find(
-        (m) => m.shipId === p.actor().shipId,
-      )!;
     const home = motionOf(a!);
     const shipOf = new Map(players.map((p) => [p, p.actor().shipId]));
     placeKeystone(
