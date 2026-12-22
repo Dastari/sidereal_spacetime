@@ -566,14 +566,14 @@ it.each(["pistol", "smg", ...LONG])(
     const arms = ["upper_arm.R", "forearm.R", "hand.R"]
       .concat(["upper_arm.L", "forearm.L", "hand.L"])
       .map((name) => d.crew.joints.get(name)!);
-    for (const aimPoint of ["given", undefined])
+    for (const how of [AIM, { ...AIM, aimPoint: undefined }])
       // Wherever the arms were in their swing.
       for (const frames of [40, 46, 53]) {
         for (let i = 0; i < frames; i++) d.step(0, SPRINT_SPEED_MPS, SPRINT);
         let last = arms.map((n) => n.rotationQuaternion!.clone()),
           level = Infinity;
         for (let i = 0; i < 40; i++) {
-          d.step(0, 0, aimPoint ? AIM : { ...AIM, aimPoint });
+          d.step(0, 0, how);
           const now = arms.map((n) => n.rotationQuaternion!.clone());
           now.forEach((q, k) => {
             const cos = Math.min(1, Math.abs(Quaternion.Dot(q, last[k])));
