@@ -39,8 +39,8 @@ export async function inventorySmoke(
   const original = items()
     .map((i) => i.id)
     .sort();
-  assert.equal(original.length, 9);
-  assert(Math.abs(state().carriedMassKg - 11.1) < 1e-8);
+  assert.equal(original.length, 11);
+  assert(Math.abs(state().carriedMassKg - 12.65) < 1e-8);
   await a.reducers.claimStarterKit({});
   assert.deepEqual(
     items()

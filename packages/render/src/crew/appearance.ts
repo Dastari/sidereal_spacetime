@@ -14,6 +14,7 @@ import {
   type CharacterFaceVariant,
   CHARACTER_FACE_VARIANTS,
 } from "@sidereal/content/appearance";
+import { isPlainClothing } from "@sidereal/content/crew-wardrobe";
 import looks from "../../../content/src/crew-looks.json";
 export type CrewLook = keyof typeof looks;
 /** Local visual slots only: these values grant no equipment or gameplay capability. */
@@ -149,6 +150,33 @@ export function resolveCrewAppearance(
     input.faceVariant ??
     (resolved.bodyType === "female" ? "f_classic" : "m_classic");
   return resolved;
+}
+
+/** The clothing colours of a character's crew role, as the appearance editor names
+ * them. A colour the player chose always wins. */
+export function schemeColours(look: CrewAppearance): CrewAppearance {
+  const role = resolveCrewAppearance({ outfit: look.outfit });
+  return {
+    suit: look.suit ?? role.suit,
+    accent: look.accent ?? role.accent,
+    trim: look.trim ?? role.trim,
+    insignia: look.insignia ?? role.insignia,
+    light: look.light ?? role.light,
+  };
+}
+const CLOTHING = new Set(["uniform", "chest", "legs"]);
+/** A character in basic clothing, or in none, wears its scheme from head to foot. Any
+ * other clothing keeps its own colours, and only the basic pieces follow the scheme. */
+export function wornColours(
+  look: CrewAppearance,
+  items: readonly { definitionId: string; equipmentSlot: string }[],
+): CrewAppearance {
+  return items.some(
+    (item) =>
+      CLOTHING.has(item.equipmentSlot) && !isPlainClothing(item.definitionId),
+  )
+    ? {}
+    : schemeColours(look);
 }
 
 /** A uniform changes its preset slots, while explicitly chosen features persist. */

@@ -40,6 +40,14 @@ test("plain clothes take the role colours, and worn clothing keeps its own", () 
   expect(suit([pack], { suit: "#345678" })).toBe("#345678");
   expect(suit([chest])).toBeUndefined();
   expect(suit([chest], { suit: "#345678" })).toBe("#345678");
+  // The basic jumpsuit wears the scheme, on or off. Armour over it keeps its own.
+  const jumpsuit = {
+    definitionId: "wardrobe-basic-jumpsuit",
+    equipmentSlot: "uniform",
+  };
+  for (const look of [{}, { outfit: "mechanic" as const }, { suit: "#345678" }])
+    expect(suit([pack, jumpsuit], look)).toBe(suit([pack], look));
+  expect(suit([jumpsuit, chest])).toBeUndefined();
 });
 test("same-pose weapons keep their distinct actual asset and backpack equipment follows authority", () => {
   for (const [definitionId, asset] of [

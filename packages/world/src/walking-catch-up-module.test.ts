@@ -119,9 +119,9 @@ describe("production world module: walking while the world step is late (#435)",
     // Ship power is only fresh for 100 ms; later heartbeats must keep deck gravity.
     f.place(...start);
     f.send({ dx: 1 });
-    f.wait(170);
+    f.wait(140);
     f.send({ dx: 1 });
-    f.step(30);
+    f.step(60);
     expect(f.at()[0]).toBeCloseTo(start[0] + 4 * WALK_STEP_M, 6);
     f.send({});
     f.step(50);
@@ -161,9 +161,8 @@ describe("production world module: walking while the world step is late (#435)",
     expect(f.at()).toEqual(released);
   });
 
-  test("stale commands, old sequences and long stalls do not teleport", () => {
+  test("stale commands and old sequences do not walk on their own", () => {
     const f = aboardBastion();
-    const start = f.at();
     f.send({ dx: 1 });
     f.step(50);
     const [walked] = f.at();
@@ -171,22 +170,115 @@ describe("production world module: walking while the world step is late (#435)",
     f.wait(100);
     f.send({ dx: 1 }, 1n);
     expect(f.at()[0]).toBe(walked);
-    // The command goes stale during the stall.
+    // The command goes stale during the stall, and a second of silence forfeits its time.
     f.step(400);
     expect(f.at()[0]).toBe(walked);
-    // Neither a replacement nor a release revives stale time.
-    f.wait(400);
+    for (let i = 0; i < 20; i++) f.step(50);
     f.send({ dx: 1 });
     expect(f.at()[0]).toBe(walked);
     f.send({});
     f.step(50);
     expect(f.at()[0]).toBe(walked);
-    // Held through a 1 s stall: bounded to 250 ms.
-    f.place(...start);
-    f.hold({ dx: 1 }, 1000, 1000);
-    expect(f.at()[0] - start[0]).toBeGreaterThanOrEqual(4 * WALK_STEP_M - 1e-6);
-    expect(f.at()[0] - start[0]).toBeLessThanOrEqual(5 * WALK_STEP_M + 1e-6);
   });
+
+  test(
+    "a key held through a standstill keeps its walking time, up to one second",
+    { timeout: 30_000 },
+    () => {
+      for (const [gap, queued, steps] of [
+        [500, 5, 10],
+        [800, 8, 16],
+        // Only a second is ever owed, however long the server stood still.
+        [3000, 30, 20],
+      ] as const) {
+        const f = aboardBastion();
+        // The long corridor, with nothing in the way for eight metres.
+        const x = -0.5,
+          y = -10;
+        f.place(x, y);
+        f.send({ dy: 1 });
+        f.step(gap);
+        // The server cannot know yet that the key was still down.
+        expect(f.at()[1]).toBeCloseTo(y, 6);
+        for (let i = 0; i < queued; i++) f.send({ dy: 1 });
+        expect(f.at()[0]).toBe(x);
+        expect(f.at()[1]).toBeCloseTo(y + steps * WALK_STEP_M, 6);
+        f.step(50);
+        expect(f.at()[1]).toBeCloseTo(y + (steps + 1) * WALK_STEP_M, 6);
+        f.send({});
+        f.step(50);
+        expect(f.at()[1]).toBeCloseTo(y + (steps + 1) * WALK_STEP_M, 6);
+        expect(f.db.input.characterId.find(f.characterId)!.walkOwedMicros).toBe(
+          0n,
+        );
+      }
+    },
+  );
+
+  test(
+    "owed time is lost on release, seat, death, disconnect and a lost control lease",
+    { timeout: 30_000 },
+    () => {
+      const edit = (
+        f: ReturnType<typeof aboardBastion>,
+        change: (ctx: any) => void,
+      ) => f.world.harness.withReducerTx(f.world.operatorAuth, change);
+      const cases: [string, (f: ReturnType<typeof aboardBastion>) => void][] = [
+        ["release", (f) => f.send({})],
+        [
+          "seat",
+          (f) =>
+            edit(f, (ctx) =>
+              ctx.db.couchSeat.insert({
+                characterId: f.characterId,
+                objectId: "test-couch",
+              }),
+            ),
+        ],
+        [
+          "death",
+          (f) =>
+            edit(f, (ctx) => {
+              ctx.db.characterVitals.insert({
+                characterId: f.characterId,
+                health: 0,
+                maxHealth: 100,
+                state: "dead",
+                lastDamageMicros: 0n,
+                downedUntilMicros:
+                  ctx.timestamp.microsSinceUnixEpoch + 60_000_000n,
+                checkpointMicros: 0n,
+                hitSequence: 0n,
+                lastHitDamage: 0,
+              });
+            }),
+        ],
+        ["disconnect", (f) => f.reconnect()],
+        [
+          "lease",
+          (f) =>
+            edit(f, (ctx) =>
+              ctx.db.inputControl.characterId.delete(f.characterId),
+            ),
+        ],
+      ];
+      for (const [name, lose] of cases) {
+        const f = aboardBastion();
+        f.send({ dx: 1 });
+        f.step(600);
+        const owed = () =>
+          f.db.input.characterId.find(f.characterId)!.walkOwedMicros;
+        expect(owed(), name).toBe(600_000n);
+        lose(f);
+        const lost = f.at();
+        if (name !== "release") f.step(50);
+        expect(owed(), name).toBe(0n);
+        f.send({ dx: 1 });
+        f.send({ dx: 1 });
+        expect(f.at(), name).toEqual(lost);
+      }
+    },
+  );
 
   test("a new login and a seated body get no walking time", () => {
     const f = aboardBastion();
