@@ -220,8 +220,13 @@ describe("Keystone's floor", () => {
         ?.icon,
     ).toBe("shield");
     const missing = floor.missing.filter((id) => id.startsWith("deck/"));
-    // This one lands in a passage 1 m wide; its number goes on the wall.
-    expect(missing).toEqual(["deck/l2-stair-5/2"]);
+    // No room on the floor: a passage 1 m wide, and the landings of the cargo
+    // lifts. The follow-up lays words along the picture and finds a place.
+    expect(missing).toEqual([
+      "deck/l2-stair-5/2",
+      "deck/cargo-lift-1/1",
+      "deck/cargo-lift-2/1",
+    ]);
   });
 
   it("can be read at the normal zoom on both common screens", () => {
