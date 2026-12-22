@@ -52,6 +52,8 @@ export type StudyItem = {
   lights?: WeaponLights;
   /** Bespoke colours and glow, never replaced by the wearer's own. */
   ownColours?: boolean;
+  /** Fit at the hip: raised to clear the floor, and a blade slanted down and back from upright. */
+  hip?: { liftM: number; slantDeg?: number };
 };
 /** Game-owned guns beside the pinned study, drawn and held the same way. */
 export const MILITARY_GUN_CATALOG = guns;

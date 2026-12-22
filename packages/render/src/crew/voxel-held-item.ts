@@ -236,6 +236,25 @@ export function studySlingTransform(
   };
 }
 
+/** A holstered barrel points down and the item's top faces forward: raise it along the barrel, and turn a
+ * blade, which stands on that top, down and back. */
+export function hangAtHip(
+  root: TransformNode,
+  hip: { liftM: number; slantDeg?: number },
+) {
+  const rest = root.rotationQuaternion!;
+  root.position.addInPlace(
+    new Vector3(0, 0, hip.liftM).applyRotationQuaternion(rest),
+  );
+  if (hip.slantDeg)
+    root.rotationQuaternion = rest.multiply(
+      Quaternion.RotationAxis(
+        Vector3.Right(),
+        -Math.PI / 2 - (hip.slantDeg * Math.PI) / 180,
+      ),
+    );
+}
+
 type Phase = "held" | "stowed";
 interface Held {
   item: CrewItemDefinition;
@@ -350,11 +369,15 @@ export function createVoxelHeldItem(
     const name = sourceItem(h.item)?.holster;
     const rest = stowed && name && holsters?.get(name);
     if (rest) {
-      h.visual.root.scaling.setAll(name === "back" ? (h.fit?.scale ?? 1) : 1);
+      const hip = sourceItem(h.item)?.hip;
+      h.visual.root.scaling.setAll(
+        name === "back" || hip ? (h.fit?.scale ?? 1) : 1,
+      );
       h.phase = "stowed";
       h.visual.root.parent = rest.parent;
       h.visual.root.position.copyFrom(rest.position);
       h.visual.root.rotationQuaternion = rest.rotation.clone();
+      if (hip) hangAtHip(h.visual.root, hip);
       if (name === "back") sling(h);
       crew.setArmedClass(null);
     } else {

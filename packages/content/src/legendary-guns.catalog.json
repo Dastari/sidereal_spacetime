@@ -1,6 +1,6 @@
 {
   "revision": "legendary-guns-r001",
-  "sourceCommit": "544ef0180dbb8ee6bbb274c3e04896e74cafb65d",
+  "sourceCommit": "98a89e412773ee5a014ad75729ef1029539e42a5",
   "items": {
     "item.legend_hr12_bailiff": {
       "class": "pistol",
@@ -20,6 +20,9 @@
           "bytes": 41920,
           "tris": 468
         }
+      },
+      "hip": {
+        "liftM": 0.1344
       },
       "palette": {
         "suit_primary": "#33568f",
@@ -136,6 +139,9 @@
           "bytes": 50544,
           "tris": 596
         }
+      },
+      "hip": {
+        "liftM": 0.0734
       },
       "palette": {
         "suit_primary": "#66704a",
@@ -791,6 +797,9 @@
           "tris": 456
         }
       },
+      "hip": {
+        "liftM": 0.0
+      },
       "palette": {
         "suit_primary": "#dfe2e4",
         "suit_secondary": "#474d56",
@@ -943,6 +952,9 @@
           "bytes": 74760,
           "tris": 968
         }
+      },
+      "hip": {
+        "liftM": 0.0
       },
       "palette": {
         "suit_primary": "#d2601f",
@@ -2055,6 +2067,10 @@
           "bytes": 36856,
           "tris": 402
         }
+      },
+      "hip": {
+        "liftM": 0.0843,
+        "slantDeg": 50
       },
       "palette": {
         "suit_primary": "#c23a22",
