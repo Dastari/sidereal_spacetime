@@ -1,4 +1,5 @@
 import { studyCrewPalette, studyMaterials } from "./crew-study-materials";
+import { BATON } from "@sidereal/content/weapon-feel";
 import {
   CREW_STUDY,
   CREW_STUDY_SCALE,
@@ -171,6 +172,9 @@ export function voxelCrewVariant(appearance: CrewAppearance): VoxelCrewVariant {
   const body = resolveCrewAppearance(appearance).bodyType as string;
   return body === "female" || body === "neutral" ? body : "male";
 }
+
+/** Length of the bundle's `melee.shoot`. */
+const MELEE_CLIP_S = 25 / 24;
 
 /**
  * Presentation only: pinned provisional crew-study v2 by default, with source animations
@@ -1173,6 +1177,8 @@ export async function createVoxelCrewVisual(
             ? "shoot_rifle"
             : "shoot_pistol",
         motion,
+        // The clip's blow lands after half a second, long after the hit it shows.
+        activeClass === "melee" ? MELEE_CLIP_S / BATON.swingS : 1,
       );
     lastShot = motion.shotSequence;
     if (

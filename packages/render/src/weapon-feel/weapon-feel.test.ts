@@ -7,6 +7,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import {
+  BATON,
   defineLegend,
   flightSeconds,
   WEAPON_FEEL_IDS,
@@ -524,7 +525,8 @@ describe("stun gun, baton and grenade", () => {
     });
     tick(4);
     expect(player.stats().core).toBeGreaterThan(5);
-    tick(6);
+    expect(kinds()).toEqual(["shot", "impact", "swing"]);
+    tick(Math.ceil(BATON.contactS * 60) - 3);
     expect(kinds()).toEqual(["shot", "impact", "swing", "impact"]);
     player.stunned(() => Vector3.Zero());
     let flying: Vector3 | undefined = new Vector3(0, 1, 0);

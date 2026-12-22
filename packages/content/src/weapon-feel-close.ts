@@ -50,11 +50,11 @@ export const BATON = {
   id: "close.baton",
   color: SHOCK_COLOR,
   /** The tip leaves a trail for this long; it follows the arm, whatever the clip does. */
-  trailS: 0.32,
+  trailS: 0.3,
   trailM: 0.05,
-  /** The body's swing, squeezed to a blow: the arm comes down at `contactS`. */
-  swingS: 0.5,
-  contactS: 0.14,
+  /** The body's swing takes this long and comes down at `contactS`; its clip alone takes 1 s. */
+  swingS: 0.38,
+  contactS: 0.18,
   impact: shock(0.22, 14),
 };
 export const GRENADE = {

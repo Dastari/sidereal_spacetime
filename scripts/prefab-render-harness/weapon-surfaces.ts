@@ -162,8 +162,7 @@ async function main() {
   engine.getDeltaTime = () => step * 1000;
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
-  const animate = scene._animate.bind(scene);
-  scene._animate = () => animate(step * 1000);
+  scene.useConstantAnimationDeltaTime = true;
   scene.clearColor = new Color4(0.03, 0.04, 0.075, 1);
   scene.environmentTexture = new HDRCubeTexture(
     "/assets/materials/frontier-workshop.hdr",
@@ -509,6 +508,7 @@ async function main() {
     const nudge = combat.cameraKick(dt, kick);
     if (nudge) camera.target.addInPlace(kick);
     budget.update(effects.getLocalLightSources(), { focus: camera.target });
+    scene.animationTimeScale = step / 0.016;
     scene.render();
     if (nudge) camera.target.subtractInPlace(kick);
   }
