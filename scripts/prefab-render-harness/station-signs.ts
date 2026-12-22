@@ -30,6 +30,8 @@ import {
 } from "../../packages/render/src/station/station-view";
 import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
 import { RPG_BETA } from "../../packages/render/src/camera";
+import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
+import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 import { createStationMap } from "../../packages/canvas-ui/src/station-map";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
@@ -79,11 +81,15 @@ const input = {
 // "?plain" shows the stand-in walls and floors instead of the station kit.
 const kit = (outside: boolean) =>
   params.has("plain") ? Promise.resolve({}) : stationPiecesFromKit(outside);
+const furniture = params.has("plain") ? {} : await stationFurnishPieces();
 const view = createStationView(scene, root, input, {
+  paintSets: stationFurnishPaintSets(),
   pieces: {
     ...(await kit(false)),
+    ...furniture,
     // The scanner gates come with the live ways; here only their shape.
     fixture: {
+      ...furniture.fixture,
       "scanner-gate"(sink) {
         for (const x of [-1.1, 0.6])
           sink.box("primary", [x, -0.6, 0], [x + 0.5, 0.6, 2.4]);
@@ -92,7 +98,10 @@ const view = createStationView(scene, root, input, {
     },
   },
 });
-const exteriors = createStationExteriors(scene, { pieces: () => kit(true) });
+const exteriors = createStationExteriors(scene, {
+  pieces: async () => ({ ...(await kit(true)), ...furniture }),
+  paintSets: stationFurnishPaintSets(),
+});
 let extras: TransformNode | undefined;
 let signs: ReturnType<typeof attachStationSigns>;
 
@@ -242,6 +251,7 @@ void loadCanvasFonts().then(async () => {
   signs = attachStationSigns(scene, root, view, {
     floorFaces: params.get("faces") === "view" ? "view" : "walker",
     factionId: input.factionId,
+    furnished: !!furniture.dress,
   });
   look({ x: 134, y: 122 });
   await scene.whenReadyAsync();

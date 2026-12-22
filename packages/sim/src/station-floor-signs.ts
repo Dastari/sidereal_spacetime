@@ -25,6 +25,7 @@ import {
   signTextWidth,
 } from "@sidereal/content/station-sign-text";
 import { stationSignShadows } from "./station-sign-shadow";
+import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { stationFixtureSize } from "./station-structure";
 
 /**
@@ -216,10 +217,15 @@ const partsOf = (plan: StationPlan) => ({
 });
 
 /**
+ * Lines, words and bands. Words also keep off the furniture, if it is given.
  * @param lay the way all words run: 0 for a camera that looks north or south, 1
  * for east or west. Left out, each print lies across the way of its reader.
  */
-export function stationFloor(plan: StationPlan, lay?: 0 | 1): StationFloor {
+export function stationFloor(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+  lay?: 0 | 1,
+): StationFloor {
   let parts = sharedParts.get(plan);
   if (!parts) sharedParts.set(plan, (parts = partsOf(plan)));
   const { lines, rings, signs, shadows, ways, doors } = parts;
@@ -578,6 +584,23 @@ export function stationFloor(plan: StationPlan, lay?: 0 | 1): StationFloor {
         rect: [x - 0.3, y - 0.3, x + 0.3, y + 0.3],
       });
   }
+  // Only now: the plan holds the posts, and they do not follow the furniture.
+  for (const [id, boxes] of Object.entries(furnish?.blockers ?? {})) {
+    const room = roomById.get(id);
+    if (room)
+      for (const [x, y, w, d, , turnDeg = 0] of boxes) {
+        const turn = (turnDeg * Math.PI) / 180,
+          c = Math.abs(Math.cos(turn)),
+          s = Math.abs(Math.sin(turn)),
+          hw = (w * c + d * s) / 2,
+          hd = (w * s + d * c) / 2;
+        take({
+          wing: room.wing,
+          deck: room.deck,
+          rect: [x - hw, y - hd, x + hw, y + hd],
+        });
+      }
+  }
   // What a sign hides from the camera when a player arrives.
   const hiddenHere = new Map(
     rooms.map((room) => [
@@ -810,6 +833,19 @@ export function stationFloor(plan: StationPlan, lay?: 0 | 1): StationFloor {
       if (s > 4 && (!last || s - last.s > 5))
         marks.push({ line, s: s - 3.2, arrow: turn, must: true });
       if (length - s > 7)
+        marks.push({ line, s: s + 3.6, arrow: 0, must: true });
+    }
+    // Where another line ends on this one, people have to find the next name.
+    for (const other of lines) {
+      if (
+        other === line ||
+        other.wing !== line.wing ||
+        other.deck !== line.deck ||
+        other.tile.district !== line.tile.district
+      )
+        continue;
+      const { s, d } = nearestOn(line.corners, other.corners.at(-1)!);
+      if (d < 1.5 && s > 4 && length - s > 7)
         marks.push({ line, s: s + 3.6, arrow: 0, must: true });
     }
     marks.unshift({ line, s: Math.min(1.6, length / 2), arrow: 0, must: true });
@@ -1177,6 +1213,33 @@ export function pathAt(points: readonly StationPoint[], s: number) {
     left -= d;
   }
   return { p: points[0], dir: [0, 1] as Dir };
+}
+/** The point of a path closest to p: how far off, and how far along. */
+export function nearestOn(
+  points: readonly StationPoint[],
+  [x, y]: StationPoint,
+) {
+  let best = { d: Infinity, s: 0 },
+    run = 0;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [a, b] = [points[i], points[i + 1]],
+      l = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (!l) continue;
+    const t = Math.max(
+      0,
+      Math.min(
+        1,
+        ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (l * l),
+      ),
+    );
+    const d = Math.hypot(
+      a[0] + (b[0] - a[0]) * t - x,
+      a[1] + (b[1] - a[1]) * t - y,
+    );
+    if (d < best.d) best = { d, s: run + t * l };
+    run += l;
+  }
+  return best;
 }
 const facingOf = ([x, y]: Dir): StationFacing =>
   Math.abs(y) >= Math.abs(x) ? (y > 0 ? 0 : 2) : x > 0 ? 1 : 3;

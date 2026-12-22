@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import {
   KEYSTONE_PLAN as plan,
   stationPlanErrors,
@@ -23,7 +24,7 @@ import { walkByFloor } from "./station-floor-walk";
 import { compileStation, stationFixtureSize } from "./station-structure";
 
 /** As the game draws it: words along the picture of a camera to the south. */
-const inPicture = stationFloor(plan, 0);
+const inPicture = stationFloor(plan, KEYSTONE_FURNISH, 0);
 const roomOf = new Map(plan.rooms.map((r) => [r.id, r]));
 const box = (p: FloorPrint): StationRect => {
   const [w, d] = p.laid ? [p.depth, p.width] : [p.width, p.depth];
@@ -47,8 +48,8 @@ it("keeps the plan sound", () => expect(stationPlanErrors(plan)).toEqual([]));
 
 describe.each([
   ["laid along the picture", inPicture],
-  ["laid for a camera from the side", stationFloor(plan, 1)],
-  ["laid for each walker", stationFloor(plan)],
+  ["laid for a camera from the side", stationFloor(plan, KEYSTONE_FURNISH, 1)],
+  ["laid for each walker", stationFloor(plan, KEYSTONE_FURNISH)],
 ])("Keystone's floor, %s", (_, floor) => {
   it("leads a new player from every dock to every area by the floor alone", () => {
     const lost = docks

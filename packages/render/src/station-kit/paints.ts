@@ -44,7 +44,8 @@ export const stationKitFaction = (
 export const stationHasBand = (factionId: string | undefined) =>
   stationKitFaction(factionId) === "security";
 
-interface Paint {
+/** One paint: the finish of each slot and its lamps, linear. */
+export interface StationKitPaint {
   surface: Record<
     StationSlot,
     { color: number[]; roughness: number; metallic: number }
@@ -80,7 +81,7 @@ const byte = (linear: number) => {
  * fixed paints; changing `state` and writing `emissive` again dims a station.
  */
 export function stationKitTables(
-  rows: readonly (StationKitRow | undefined)[],
+  rows: readonly (StationKitRow | StationKitPaint | undefined)[],
   state: StationLampState | ((row: number) => StationLampState) = "normal",
 ) {
   const size = COLUMNS * rows.length * 4,
@@ -88,19 +89,21 @@ export function stationKitTables(
     emissive = new Uint8Array(size).fill(255),
     finish = new Uint8Array(size).fill(255);
   rows.forEach((name, row) => {
-    const [plain, room] = (name ?? "safety").split(":").reverse() as [
-        string,
-        ("public" | "works")?,
-      ],
+    const [plain, room] = (typeof name === "string" ? name : "safety")
+        .split(":")
+        .reverse() as [string, ("public" | "works")?],
       works = room === "works",
       plate = room
         ? ((file.plate[room] as Record<string, number>)[plain] ?? 1)
         : 1,
-      paint = { ...file.fixed, ...file.factions }[
-        plain as StationKitFaction | StationKitFixedPaint
-      ] as unknown as Paint,
+      paint =
+        typeof name === "object"
+          ? name
+          : ({ ...file.fixed, ...file.factions }[
+              plain as StationKitFaction | StationKitFixedPaint
+            ] as unknown as StationKitPaint),
       lit = typeof state === "string" ? state : state(row),
-      amber = (file.fixed.safety as unknown as Paint).lamps[lit],
+      amber = (file.fixed.safety as unknown as StationKitPaint).lamps[lit],
       lamps = paint.lamps[lit];
     STATION_SLOTS.forEach((slot, column) => {
       const at = (row * COLUMNS + column) * 4,

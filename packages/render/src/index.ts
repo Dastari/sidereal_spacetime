@@ -253,6 +253,8 @@ import { droneActions } from "./station-drones/actions";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
+import { stationFurnishPaintSets } from "./station-furnish/furnish";
+import { stationFurnishPieces } from "./station-furnish/game-furnish";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -376,6 +378,8 @@ export type SceneState = {
   vistaId?: string;
   spaceRegion?: SpaceRegion;
   reducedMotion?: boolean;
+  /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
+  reducedFlash?: boolean;
   bodies?: readonly SpaceBodyState[];
   crewAppearance?: CrewAppearance;
   /** Other characters on this deck (server views only; never inventory or health). */
@@ -504,6 +508,14 @@ export function createWorld(
   canvasStarts.set(canvas, pending);
   return pending;
 }
+/** What draws the inside of a hosted station: walls and furniture. */
+const stationInside = async () => {
+  const [kit, pieces] = await Promise.all([
+    stationKitOrNone(),
+    stationFurnishPieces(),
+  ]);
+  return { kit, pieces, paintSets: stationFurnishPaintSets() };
+};
 async function buildWorld(
   canvas: HTMLCanvasElement,
   onReady: (text: string) => void,
@@ -680,7 +692,14 @@ async function buildWorld(
   let glowOn = () => true;
   const stationGlow = () => glowOn();
   const stationExteriors = createStationExteriors(scene, {
-    pieces: () => stationPiecesFromKit(true),
+    pieces: async () => {
+      const [walls, furniture] = await Promise.all([
+        stationPiecesFromKit(true),
+        stationFurnishPieces(),
+      ]);
+      return { ...walls, ...furniture };
+    },
+    paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
     onError: (error) => console.warn("station exterior unavailable", error),
     crew: (root) =>
@@ -805,7 +824,7 @@ async function buildWorld(
       }
     } else if (options.station) {
       stationVessel = createStationVessel(scene, vesselRoot, options.station, {
-        kit: await stationKitOrNone(),
+        ...(await stationInside()),
         glow: stationGlow,
         ...stationBerths,
       });
@@ -2064,6 +2083,7 @@ async function buildWorld(
     options.onFrameCamera?.(camera);
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
+    feelSettings.reducedFlash = state.reducedFlash;
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
     if (kicked) camera.target.addInPlace(viewKick);
@@ -2611,7 +2631,7 @@ async function buildWorld(
         try {
           loaded = input.station
             ? createStationVessel(scene, root, input.station, {
-                kit: await stationKitOrNone(),
+                ...(await stationInside()),
                 glow: stationGlow,
                 ...stationBerths,
               })

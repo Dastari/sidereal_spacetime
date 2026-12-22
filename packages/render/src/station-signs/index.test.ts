@@ -1,6 +1,7 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import {
   stationGuide,
@@ -184,7 +185,7 @@ it("says what doors, gates and berths really do, and draws only what changed", (
 
 it("says each thing once when all print is turned to the camera", () => {
   for (const view of [0, 1, 2, 3] as const) {
-    const { prints } = stationFloor(plan, (view % 2) as 0 | 1);
+    const { prints } = stationFloor(plan, undefined, (view % 2) as 0 | 1);
     const kept = onceEach(prints, view);
     expect(kept.length).toBeLessThan(prints.length);
     // Nothing is lost: what is left out has its like close by.
@@ -280,4 +281,22 @@ it("turns every sign to the camera of the game, from all four sides", async () =
   vessel.dispose();
   own.dispose();
   vi.unstubAllGlobals();
+});
+
+it("numbers the lockers only where the furniture is drawn, in no extra mesh", () => {
+  const count = (furnished: boolean) => {
+    const signs = createStationSigns(scene, plan, {
+      floorFaces: "view",
+      furnish: KEYSTONE_FURNISH,
+      furnished,
+    });
+    signs.setRoomVisible("armoury", true);
+    const { meshes, triangles } = signs.stats();
+    signs.dispose();
+    return { meshes, triangles };
+  };
+  const [bare, full] = [count(false), count(true)];
+  expect(full.meshes).toBe(bare.meshes);
+  // Five rows of four lockers stand along the wall the camera looks at.
+  expect(full.triangles).toBeGreaterThan(bare.triangles + 20 * 6);
 });

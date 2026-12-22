@@ -57,7 +57,7 @@ export const WEAPON_SOUNDS: Readonly<Record<string, WeaponSound>> = {
     MILITARY_GUNS.map((g): [string, WeaponSound] => [
       g.id,
       {
-        profile: g.fxProfile,
+        profile: g.fxProfile!,
         reload: militaryGunReload(g.id),
         // Its reload clip swings a cylinder out.
         ...(CYLINDER.has(g.id) && { cylinder: true }),
@@ -67,7 +67,9 @@ export const WEAPON_SOUNDS: Readonly<Record<string, WeaponSound>> = {
   ...Object.fromEntries(
     LEGENDARY_GUNS.map((g): [string, WeaponSound] => [
       g.id,
-      { profile: g.fxProfile, reload: legendaryGunReload(g.id) },
+      g.fxProfile
+        ? { profile: g.fxProfile, reload: legendaryGunReload(g.id) }
+        : { profile: "laser.melee" },
     ]),
   ),
   "legend-hr12-bailiff": {

@@ -15,9 +15,8 @@ const INK = signColor("#14181d"),
 
 /** Middle of the plain part of a wall panel, 1.4 to 3.2 m above the floor. */
 const PRINT_Z = 2.37;
-/** The same above a checker band, which ends at 2.12 m. */
-const BAND_PRINT_Z = 2.83,
-  BAND_SCALE = 0.68;
+/** The same above a checker band, which ends at 2.12 m, or above shelves. */
+const HIGH_PRINT_Z = 2.83;
 /** Dark stencil print on the pale upper panels of a wall. */
 export function wallPrint(
   out: SignQuads,
@@ -29,13 +28,14 @@ export function wallPrint(
   band = false,
 ) {
   const [fx, fy] = FACING_DIR[print.facing];
-  const k = band ? BAND_SCALE : 1;
+  const high = band || print.high;
+  const k = high ? WALL_PRINT.high : 1;
   const page = new SignPage(
     out,
     [
       print.at[0] - fx * face,
       print.at[1] - fy * face,
-      floorZ + (band ? BAND_PRINT_Z : PRINT_Z),
+      floorZ + (high ? HIGH_PRINT_Z : PRINT_Z),
     ],
     [fy, -fx, 0],
     [0, 0, 1],

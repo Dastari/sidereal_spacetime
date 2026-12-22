@@ -1,3 +1,4 @@
+import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { isMedicalLetter } from "@sidereal/content/station-medical-mark";
 import type {
   StationPlan,
@@ -28,6 +29,8 @@ export interface WallPrint {
   name: string;
   /** The medical mark stands before the code. */
   medical?: boolean;
+  /** Smaller and higher up: shelves or cases stand against the wall below. */
+  high?: boolean;
 }
 export const WALL_PRINT = {
   code: 1.15,
@@ -36,11 +39,14 @@ export const WALL_PRINT = {
   /** Width of the medical mark, and of the clear wall after it. */
   mark: 1.05,
   gap: 0.35,
+  /** Size of a print that stands high on the wall. */
+  high: 0.68,
 } as const;
-/** Lower edge of the print, and how much higher a thing hides for each metre it
- * stands nearer to the camera. */
+/** Lower edge of a print, and of one high on the wall. */
 const PRINT_FOOT_M = 1.4,
-  VIEW_RISE = Math.SQRT1_2;
+  HIGH_FOOT_M = 2.2;
+/** How much higher a thing hides for each metre it stands nearer to the camera. */
+const VIEW_RISE = Math.SQRT1_2;
 /** Clear wall kept beside doors for their headers and lamps. */
 const DOOR_SIDE_M = 1.4;
 
@@ -63,8 +69,9 @@ export function freeWall(
   plan: StationPlan,
   room: StationRoom,
   facing: StationFacing,
-  /** Also without what stands further off, but hides the print from above. */
-  seen = false,
+  /** Lower edge of the print: also without what hides it from above. */
+  foot?: number,
+  furnish?: StationFurnish,
 ) {
   const [x0, y0, x1, y1] = room.rect;
   const axis = facing % 2 ? 1 : 0;
@@ -105,7 +112,7 @@ export function freeWall(
           : facing === 2
             ? rect[1] - y0
             : rect[0] - x0;
-    const reach = seen ? (height - PRINT_FOOT_M) / VIEW_RISE : 0;
+    const reach = foot ? (height - foot) / VIEW_RISE : 0;
     if (near > -0.5 && near < Math.max(1.5, reach))
       cut(rect[axis] - 0.2, rect[axis + 2] + 0.2);
   };
@@ -128,10 +135,24 @@ export function freeWall(
       );
     }
   }
+  for (const [x, y, w, d, height, turnDeg = 0] of (foot &&
+    furnish?.blockers[room.id]) ||
+    [])
+    if (height > foot! + 0.2) {
+      const turn = (turnDeg * Math.PI) / 180,
+        c = Math.abs(Math.cos(turn)) / 2,
+        s = Math.abs(Math.sin(turn)) / 2,
+        [hw, hd] = [w * c + d * s, w * s + d * c];
+      block([x - hw, y - hd, x + hw, y + hd], height);
+    }
   return { line, axis, spans: spans.sort((a, b) => b[1] - b[0] - a[1] + a[0]) };
 }
 
-export function stationWallPrints(plan: StationPlan): WallPrint[] {
+/** Codes and names keep clear of the furniture, if it is given. */
+export function stationWallPrints(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): WallPrint[] {
   const out: WallPrint[] = [];
   for (const room of plan.rooms) {
     if (room.kind === "void") continue;
@@ -149,12 +170,14 @@ export function stationWallPrints(plan: StationPlan): WallPrint[] {
       )
         continue;
       const { line, axis, spans } = freeWall(plan, room, facing),
-        open = freeWall(plan, room, facing, true).spans;
+        open = freeWall(plan, room, facing, PRINT_FOOT_M, furnish).spans,
+        above = freeWall(plan, room, facing, HIGH_FOOT_M, furnish).spans;
       const place = (
-        print: Pick<WallPrint, "kind" | "code" | "name">,
+        print: Pick<WallPrint, "kind" | "code" | "name" | "high">,
         [a, b]: [number, number],
       ) => {
-        const width = wallPrintWidth(print);
+        const width =
+          wallPrintWidth(print) * (print.high ? WALL_PRINT.high : 1);
         if (b - a < width + 0.4) return false;
         const m = (a + b) / 2;
         out.push({
@@ -179,7 +202,9 @@ export function stationWallPrints(plan: StationPlan): WallPrint[] {
       } as const;
       // Where nothing hides it, if there is such a place.
       const span =
-        open.find((s) => place(own, s)) ?? spans.find((s) => place(own, s));
+        open.find((s) => place(own, s)) ??
+        above.find((s) => place({ ...own, high: true }, s)) ??
+        spans.find((s) => place(own, s));
       // The station's name only in public rooms with wall to spare.
       const next = span && open.find(([a, b]) => b <= span[0] || a >= span[1]);
       if (room.access === "public" && next)
@@ -189,11 +214,12 @@ export function stationWallPrints(plan: StationPlan): WallPrint[] {
   return out;
 }
 
-const known = new WeakMap<StationPlan, WallPrint[]>();
-/** The same, worked out once for each plan. */
-export function wallPrintsOf(plan: StationPlan) {
-  let prints = known.get(plan);
-  if (!prints) known.set(plan, (prints = stationWallPrints(plan)));
+const known = new WeakMap<StationPlan | StationFurnish, WallPrint[]>();
+/** The same, worked out once for each plan and its furniture. */
+export function wallPrintsOf(plan: StationPlan, furnish?: StationFurnish) {
+  const key = furnish ?? plan;
+  let prints = known.get(key);
+  if (!prints) known.set(key, (prints = stationWallPrints(plan, furnish)));
   return prints;
 }
 

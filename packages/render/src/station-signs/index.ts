@@ -5,6 +5,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { StationFurnish } from "@sidereal/content/station-furnish";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import {
   stationBerthBoards,
@@ -26,6 +27,7 @@ import {
   type FloorPrint,
   type StationFloor,
 } from "@sidereal/sim/station-floor-signs";
+import { stationFurnishTags } from "@sidereal/sim/station-furnish-signs";
 import { stationFixtureSize } from "@sidereal/sim/station-structure";
 import {
   stationRoofPrints,
@@ -34,6 +36,7 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { stationHasBand } from "../station-kit/paints";
 import { createSignAtlas, createWearTexture } from "./atlas";
+import { furnishTag } from "./furniture";
 import { floorBand, floorPrint, floorRuns } from "./floor";
 import {
   createNeonGlow,
@@ -90,6 +93,10 @@ export interface StationSignsOptions {
   roofHeight?: number;
   /** Whose station it is. */
   factionId?: string;
+  /** Loose furniture; the words on the floor keep off it. */
+  furnish?: StationFurnish;
+  /** The furniture is drawn as well: it gets its numbers. */
+  furnished?: boolean;
 }
 
 /** Turned to the camera, prints for two ways of walking say the same twice. */
@@ -137,6 +144,8 @@ export function createStationSigns(
     wallFace = 0.17,
     roofHeight = plan.deckPitchM + 0.28,
     factionId,
+    furnish,
+    furnished = false,
   }: StationSignsOptions = {},
 ) {
   const { texture, atlas } = createSignAtlas(scene);
@@ -167,11 +176,12 @@ export function createStationSigns(
   const layoutFor = (view: StationFacing | undefined) => {
     const lay = view === undefined ? undefined : ((view % 2) as 0 | 1);
     let layout = layouts.get(lay);
-    if (!layout) layouts.set(lay, (layout = stationFloor(plan, lay)));
+    if (!layout) layouts.set(lay, (layout = stationFloor(plan, furnish, lay)));
     return layout;
   };
   const floor = layoutFor(floorFaces === "view" ? 0 : undefined);
-  const wallPrints = wallPrintsOf(plan);
+  const wallPrints = wallPrintsOf(plan, furnish);
+  const tags = furnish && furnished ? stationFurnishTags(plan, furnish) : [];
   const overhead = stationSigns(plan);
   const boards = plan.fixtures.some((f) => f.kind === "berth-board")
     ? stationBerthBoards(plan, stationWays(plan))
@@ -289,6 +299,10 @@ export function createStationSigns(
     const prints = layoutFor(view).prints.filter((p) => p.room === room);
     for (const print of view === undefined ? prints : onceEach(prints, view))
       floorPrint(out, print, z, view);
+    // The numbers on lockers and desks are paint too: no mesh of their own.
+    for (const tag of tags)
+      if (tag.room === room)
+        furnishTag(out, tag, z - PAINT_HEIGHT_M, view ?? facing);
     return meshOf(out, `station-floor-signs-${room}`, paint, -1000);
   }
   /** Print on the far wall, the one the camera looks at. */

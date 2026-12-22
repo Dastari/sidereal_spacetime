@@ -102,6 +102,7 @@ export function createStationVessel(
       signs = attachStationSigns(scene, parent, view, {
         floorFaces: "view",
         factionId: input.factionId,
+        furnished: !!options.pieces?.dress,
       });
     } catch (error) {
       console.warn("station signs unavailable", error);

@@ -5,6 +5,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import "@babylonjs/loaders/glTF";
 import {
@@ -16,6 +17,9 @@ import {
   type ShipAccessDoorPart,
   type ShipAccessDoorPiece,
 } from "@sidereal/content/ship-access-doors";
+import { hullPaint } from "@sidereal/content/ship-hull-paint";
+import type { ShipThemeId } from "@sidereal/content/ship-prefab";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { readAuthoredGlb } from "./wayfarer-authored-study";
 import { setMeshRole } from "../mesh-roles";
 import type { PrefabDoorSpec } from "./doors";
@@ -97,6 +101,7 @@ async function sourcePart(
   id: string,
   fetchBytes: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>,
   pack: ShipAccessDoorPack,
+  theme?: ShipThemeId,
 ) {
   let library = libraries.get(scene);
   if (!library) {
@@ -113,7 +118,9 @@ async function sourcePart(
     boundsMin: Object.freeze([...piece.boundsMin]),
     boundsMax: Object.freeze([...piece.boundsMax]),
   });
-  const cacheKey = `${id}:${expectedSha}`;
+  // Every ship with the same paint shares one source; another paint needs its own.
+  const paint = theme && SHIP_THEMES[theme];
+  const cacheKey = `${id}:${expectedSha}:${paint?.modelPaint ? "" : (theme ?? "")}`;
   let pending = library.get(cacheKey);
   if (!pending) {
     pending = (async () => {
@@ -128,6 +135,12 @@ async function sourcePart(
         throw Error("Authored access door load cancelled");
       }
       scene.onDisposeObservable.addOnce(() => container.dispose());
+      if (paint)
+        for (const material of container.materials) {
+          const colour = hullPaint(paint, material.name);
+          if (colour && material instanceof PBRMaterial)
+            material.albedoColor.copyFromFloats(...colour);
+        }
       if (shipBatchesEnabled(scene)) batchAccessPaint(container);
       return container;
     })();
@@ -149,6 +162,8 @@ export async function loadAuthoredAccessDoors(
   options: {
     fetchBytes: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>;
     pack?: ShipAccessDoorPack;
+    /** Faction paint; without it the doors keep their model colours. */
+    theme?: ShipThemeId;
     /** Share rigid source geometry for remote exteriors; deck cutaways use clones. */
     instanceMeshes?: boolean;
     /** Cabin-side relief for the r002 personnel housing and pressure seal. */
@@ -226,6 +241,7 @@ export async function loadAuthoredAccessDoors(
             ]!,
             options.fetchBytes,
             pack,
+            options.theme,
           ),
         ),
       );
