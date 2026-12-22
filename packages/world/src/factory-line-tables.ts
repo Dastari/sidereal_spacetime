@@ -8,7 +8,7 @@ import { table, t } from "spacetimedb/server";
 
 const lineColumns = {
   id: t.string().primaryKey(),
-  /** The station, or later the ship, that the line stands on. */
+  /** The station or the ship that the line stands on. */
   instanceId: t.string(),
   deckId: t.string(),
   designId: t.string(),
@@ -65,6 +65,20 @@ export const factoryWake = table(
     scheduledId: t.u64().primaryKey().autoInc(),
     scheduledAt: t.scheduleAt(),
     lineId: t.string().unique(),
+  },
+);
+/** What a line aboard a ship draws, for the power solve of that ship: a small row,
+ * so that the solve never reads the line itself. 0 while the line rests. */
+export const factoryLoad = table(
+  {
+    name: "factory_load",
+    public: false,
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    lineId: t.string().primaryKey(),
+    shipId: t.string(),
+    loadW: t.f64(),
   },
 );
 export const factoryLineProjection = t.row("VisibleFactoryLine", {

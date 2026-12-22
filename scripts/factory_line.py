@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Set up, fill or take away a production line on a plan station (#565).
+"""Set up, fill or take away a production line on a station or a ship (#565).
 
-  factory_line.py place   STATION_ID [--design keystone-iron]
-  factory_line.py supply  STATION_ID --quantity 1200 [--store ore --item iron-ore]
-  factory_line.py remove  STATION_ID
+  factory_line.py place   PLACE_ID [--design keystone-iron]
+  factory_line.py supply  PLACE_ID --quantity 1200 [--store ore --item iron-ore]
+  factory_line.py remove  PLACE_ID
 
-Server and database are always explicit, and the database name is repeated to confirm. Taking a line
-away deletes the goods in its crates.
+Designs: keystone-iron for the station, bastion-iron for a ship of the kind fed.l.bastion.
+
+Server and database are always explicit, and the database name is repeated to confirm. Taking a
+station's line away deletes the goods in its crates; the crates of a ship's line must be empty.
 """
 import argparse
 import json
@@ -18,7 +20,7 @@ from ship_wipe import call, ledger, require_operation_id
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('action', choices=('place', 'supply', 'remove'))
-    parser.add_argument('station', help='Station id, for example keystone')
+    parser.add_argument('place', help='Station id, for example keystone, or ship id')
     parser.add_argument('--design', default='keystone-iron')
     parser.add_argument('--store', default='ore')
     parser.add_argument('--item', default='iron-ore')
@@ -33,10 +35,10 @@ def main(argv=None):
     if args.quantity <= 0:
         raise SystemExit('--quantity must be above zero')
     operation = require_operation_id(args.operation_id or f'factory-{uuid.uuid4()}')
-    line = f'{args.station}/{args.design}'
+    line = f'{args.place}/{args.design}'
     print(f'{args.action} {line} in {args.database} ({operation})', flush=True)
     if args.action == 'place':
-        call(args.server, args.database, 'operator_place_factory_line', operation, args.station, args.design)
+        call(args.server, args.database, 'operator_place_factory_line', operation, args.place, args.design)
     elif args.action == 'supply':
         call(args.server, args.database, 'operator_supply_factory_line', operation, line, args.store, args.item,
              args.quantity)

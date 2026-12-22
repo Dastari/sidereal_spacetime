@@ -17,6 +17,67 @@ type Wait = Parameters<typeof stationPlayer>[1];
 type Operator = Parameters<typeof placeKeystone>[0];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** A line in the hold of a new player's Bastion. The starter ship is a Bastion
+ * while this runs; `restore` sets the usual one again. */
+export async function shipFactorySmoke(
+  client: Client,
+  wait: Wait,
+  operator: Operator,
+  starter: (prefabId: string) => void,
+  restore: () => void,
+) {
+  starter("fed.l.bastion");
+  const p = await stationPlayer(client, wait, "Hold Check").finally(restore);
+  const op = `hold-${Date.now()}`;
+  const { db, reducers } = p.c;
+  try {
+    const shipId = p.actor().shipId;
+    const lineId = `${shipId}/bastion-iron`;
+    let ready = false;
+    p.c
+      .subscriptionBuilder()
+      .onApplied(() => (ready = true))
+      .subscribe([tables.visibleFactoryLines]);
+    await wait(() => ready, "factory view");
+    const operate = (reducer: string, ...args: (string | number)[]) =>
+      operator(reducer, ...args.map((arg) => JSON.stringify(arg)));
+    const began = Date.now();
+    operate(
+      "operator_place_factory_line",
+      op + "-place",
+      shipId,
+      "bastion-iron",
+    );
+    const placeMs = Date.now() - began;
+    operate(
+      "operator_supply_factory_line",
+      op + "-ore",
+      lineId,
+      "ore",
+      "iron-ore",
+      400,
+    );
+    const line = () => db.visibleFactoryLines.id.find(lineId);
+    await wait(() => !!line(), "the line aboard");
+    await wait(() => JSON.parse(line()!.stateJson).powered, "power aboard");
+    const first = line()!;
+    await sleep(20_000);
+    await reducers.lookAtFactory({});
+    await wait(() => line()!.savedMicros > first.savedMicros, "brought to now");
+    const now = line()!;
+    const stock = JSON.parse(now.stockJson);
+    assert(stock.goods.stock["iron-ingot"] > 0, "ingots aboard");
+    assert.deepEqual(
+      createLiveLine(manufacturingCatalog(), first, now.savedMicros).floor.state
+        .bins.goods!.stock,
+      stock.goods.stock,
+    );
+    return { placeMs, ingotsAboard: stock.goods.stock["iron-ingot"] };
+  } finally {
+    p.c.disconnect();
+  }
+}
+
 /** Needs a station that is there already, as the other station checks leave it. */
 export async function factorySmoke(
   client: Client,
@@ -54,7 +115,7 @@ export async function factorySmoke(
 
     const design = lineDesign("keystone-iron")!,
       plan = stationStructure("keystone", 1)!,
-      room = plan.rooms.get(design.room)!,
+      room = plan.rooms.get("factory")!,
       [ox, oy] = design.origin,
       z = plan.decks.get(room.deck)!.elevationM;
     const put = (x: number, y: number) => {

@@ -40,6 +40,8 @@ const VIEWS = {
   hip: [0.72, 1.36, 3.2, 0.95],
   // From the front on the left, where the free hand works.
   hand: [-2.35, 1.4, 2.8, 1.08],
+  // A production line in the hold of a ship (--query line=bastion-iron).
+  line: [0.5, 0.95, 13, 0.6],
   game: undefined,
 };
 const W1 = 4.8,

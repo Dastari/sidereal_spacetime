@@ -18,7 +18,7 @@ import {
 import { armouryOf, fixtureSide } from "@sidereal/sim/station-armoury";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { DbConnection, tables } from "../packages/net/src/generated";
-import { factorySmoke } from "./factory-smoke";
+import { factorySmoke, shipFactorySmoke } from "./factory-smoke";
 import { STARTER_CATALOG, STARTER_PREFAB_ID } from "./native-starter-smoke";
 import { operatorCall, operatorSql } from "./smoke-operator";
 import {
@@ -421,13 +421,15 @@ if (process.argv[1]?.endsWith("drone-smoke.ts")) {
   };
   const operator: Operator = (reducer, ...args) =>
     operatorCall(host, database, reducer, ...args);
-  operator(
-    "operator_set_starter_prefab",
-    JSON.stringify(`arena-starter-${Date.now()}`),
-    JSON.stringify(STARTER_PREFAB_ID),
-    JSON.stringify(STARTER_CATALOG.revision),
-    "false",
-  );
+  const starter = (prefabId: string) =>
+    operator(
+      "operator_set_starter_prefab",
+      JSON.stringify(`arena-starter-${Date.now()}`),
+      JSON.stringify(prefabId),
+      JSON.stringify(STARTER_CATALOG.revision),
+      "false",
+    );
+  starter(STARTER_PREFAB_ID);
   const put = (id: string, x: number, y: number) =>
     operatorSql(
       host,
@@ -437,6 +439,11 @@ if (process.argv[1]?.endsWith("drone-smoke.ts")) {
   if (process.argv[2] === "load") await load(client, wait, operator, put, host);
   else if (process.argv[2] === "factory") {
     // `factory again`: the station of an earlier run is still there.
+    console.log(
+      await shipFactorySmoke(client, wait, operator, starter, () =>
+        starter(STARTER_PREFAB_ID),
+      ),
+    );
     if (process.argv[3] !== "again") await stationSmoke(client, wait, operator);
     console.log(
       await factorySmoke(client, wait, operator, (query) =>

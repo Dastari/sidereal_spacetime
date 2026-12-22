@@ -239,8 +239,14 @@ import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
-import { createStationFactory } from "./station-factory/scene";
-import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
+import {
+  createFactoryScene,
+  stationFactoryHeight,
+} from "./station-factory/scene";
+import {
+  factoryGround,
+  type FactoryLineRow,
+} from "@sidereal/sim/factory-line-client";
 import { droneActions } from "./station-drones/actions";
 import type { StationWaysState } from "./station-ways-link";
 export type { StationWaysState } from "./station-ways-link";
@@ -271,7 +277,7 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
-  /** Machines and belts of the station, while the player can see them. */
+  /** Machines and belts of the station or ship, while the player can see them. */
   factoryLines?: readonly FactoryLineRow[];
   arenaBoard?: ArenaBoardState;
   /** Live doors, lifts and gates of the station the player is on. */
@@ -871,6 +877,8 @@ async function buildWorld(
   );
   const fixturePlacements = shipEquipment;
   let debugCollision = createDebugCollisionSource(options.construction);
+  /** The floor that production lines take up, for prediction. */
+  const shipLines = factoryGround();
   const debugEquipment = [
     ...fixturePlacements.map((p) => p.node),
     ...imported.meshes.filter((m) =>
@@ -902,6 +910,7 @@ async function buildWorld(
               doors: state.constructionDoors,
               logicDoors: state.shipLogic?.doors,
               cargo: state.shipCargoContainers,
+              lines: shipLines(state.factoryLines),
             }).scope,
       collisionFrames: () => {
         if (options.constructionEgress) return [];
@@ -910,6 +919,7 @@ async function buildWorld(
           doors: state.constructionDoors,
           logicDoors: state.shipLogic?.doors,
           cargo: state.shipCargoContainers,
+          lines: shipLines(state.factoryLines),
         });
         const world = shipRoot.computeWorldMatrix(true);
         return source.frames.map((frame, i) => ({
@@ -1142,10 +1152,16 @@ async function buildWorld(
   const groundItems = createGroundItems(scene, shipRoot);
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel);
-  const stationFactory = createStationFactory(
+  let cabinShown = false;
+  const factoryScene = createFactoryScene(
     scene,
     shipRoot,
-    () => stationVessel,
+    (row, x, y) =>
+      stationVessel
+        ? stationFactoryHeight(stationVessel, row, x, y)
+        : row.deckId === state.constructionDeckId && cabinShown
+          ? walkingElevation
+          : undefined,
     (mesh) => moldedLightRig(scene).include([mesh]),
   );
   const graphics = createGraphicsSettings(scene);
@@ -1460,6 +1476,7 @@ async function buildWorld(
         doors: state.constructionDoors,
         logicDoors: state.shipLogic?.doors,
         cargo: state.shipCargoContainers,
+        lines: shipLines(state.factoryLines),
       });
       walkFrame = {
         state,
@@ -2190,7 +2207,8 @@ async function buildWorld(
       camera.radius * Math.tan(camera.fov / 2),
       state.arenaBoard,
     );
-    const factoryChanged = stationFactory.update(
+    cabinShown = cabinVisible;
+    const factoryChanged = factoryScene.update(
       vesselPresented ? state.factoryLines : undefined,
       dt,
     );
@@ -3288,7 +3306,7 @@ async function buildWorld(
       scene.onAfterAnimationsObservable.remove(combatObserver);
       repairDrones.dispose();
       arenaDrones.dispose();
-      stationFactory.dispose();
+      factoryScene.dispose();
       groundItems.dispose();
       stationExteriors.dispose();
       combatAim.dispose();

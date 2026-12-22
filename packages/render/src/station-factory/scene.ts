@@ -1,4 +1,4 @@
-/** Machines and belts of a station inside the game's scene (#565). The server
+/** Machines and belts of a station or a ship inside the game's scene (#565). The server
  * says what stands there and when it was in which state; this works out the
  * present moment by the same rules and draws it. */
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -96,10 +96,26 @@ function createLine(
   };
 }
 
-export function createStationFactory(
+/** The floor of the room that a point of a station is in, while it is in view. */
+export function stationFactoryHeight(
+  { station: { station, rooms } }: StationVessel,
+  { deckId }: FactoryLineRow,
+  x: number,
+  y: number,
+) {
+  const deck = readStationDeckId(deckId)?.deck;
+  const room = deck === undefined ? undefined : station.roomAt(deck, x, y)?.id;
+  return room && rooms.visible.has(room)
+    ? station.decks.get(deck!)?.elevationM
+    : undefined;
+}
+
+export function createFactoryScene(
   scene: Scene,
   shipRoot: TransformNode,
-  station: () => StationVessel | undefined,
+  /** Height of the floor under a line with its middle at x and y, or undefined
+   * while nobody sees it. */
+  heightOf: (row: FactoryLineRow, x: number, y: number) => number | undefined,
   onMesh: (mesh: AbstractMesh, casts: boolean) => void = () => {},
   url = assetUrl,
 ) {
@@ -125,8 +141,7 @@ export function createStationFactory(
       dt: number,
       localMs = Date.now(),
     ): boolean {
-      const vessel = station();
-      const here = vessel && rows?.length ? rows : [];
+      const here = rows ?? [];
       if (!here.length && !lines.size) return false;
       seconds += dt;
       const now = live.update(here, localMs, dt);
@@ -155,26 +170,17 @@ export function createStationFactory(
           lines.set(row.id, known);
         }
         const { bounds } = known.line.layout;
-        const deck = readStationDeckId(row.deckId)?.deck;
-        const { decks, roomAt } = vessel!.station.station;
-        const room =
-          deck === undefined
-            ? undefined
-            : roomAt(
-                deck,
-                row.x + (bounds.x0 + bounds.x1) / 2,
-                row.y + (bounds.y0 + bounds.y1) / 2,
-              )?.id;
+        const z = heightOf(
+          row,
+          row.x + (bounds.x0 + bounds.x1) / 2,
+          row.y + (bounds.y0 + bounds.y1) / 2,
+        );
         counts.push(
           known.line.update(
             now.get(row.id)!,
-            {
-              x: row.x,
-              y: row.y,
-              z: decks.get(deck ?? 0)?.elevationM ?? 0,
-            },
+            { x: row.x, y: row.y, z: z ?? 0 },
             seconds,
-            !!room && vessel!.station.rooms.visible.has(room),
+            z !== undefined,
           ),
         );
       }

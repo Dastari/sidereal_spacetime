@@ -48,7 +48,10 @@ import {
   WATCH_FROM,
   watchWalk,
 } from "./walk";
-import { createStationFactory } from "../../packages/render/src/station-factory/scene";
+import {
+  createFactoryScene,
+  stationFactoryHeight,
+} from "../../packages/render/src/station-factory/scene";
 import { moldedLightRig } from "../../packages/render/src/molded-plastic";
 import { factoryReview } from "./factory";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
@@ -149,10 +152,10 @@ const route = query.get("route") === "stair" ? "stair" : "milestone";
 const factory = query.has("factory")
   ? factoryReview(stationId, plan, () => drawnNow, query)
   : undefined;
-const factoryScene = createStationFactory(
+const factoryScene = createFactoryScene(
   scene,
   root,
-  () => vessel,
+  (row, x, y) => stationFactoryHeight(vessel, row, x, y),
   (mesh) => moldedLightRig(scene).include([mesh]),
 );
 const walk =

@@ -892,6 +892,7 @@ const db = schema(
     factoryRun: factoryTables.factoryRun,
     factoryStore: factoryTables.factoryStore,
     factoryWake: factoryTables.factoryWake,
+    factoryLoad: factoryTables.factoryLoad,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -4052,7 +4053,7 @@ export const wakeFactoryLine = db.reducer(
   factoryLines.wakeLine,
 );
 export const operatorPlaceFactoryLine = db.reducer(
-  { operationId: t.string(), stationId: t.string(), designId: t.string() },
+  { operationId: t.string(), instanceId: t.string(), designId: t.string() },
   factoryLines.placeFactoryLine,
 );
 export const operatorRemoveFactoryLine = db.reducer(

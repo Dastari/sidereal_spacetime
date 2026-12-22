@@ -169,10 +169,25 @@ export function createLiveLines(catalog: ReadonlyMap<string, Product>) {
 /** The floor that lines take up, for walking. The same function until a line is
  * built or taken away. */
 export function factoryStanding() {
+  const decks = factoryGround();
+  let known: ((deck: number) => DeckObstacle[]) | undefined;
+  let last: ReturnType<typeof decks>;
+  return (stationId: string, rows?: readonly FactoryLineRow[]) => {
+    const next = decks(rows);
+    if (next !== last) {
+      last = next;
+      known =
+        next && ((deck) => next.get(stationDeckId(stationId, deck)) ?? []);
+    }
+    return known;
+  };
+}
+/** The same by deck id, for ships as well. The same map until something changes. */
+export function factoryGround() {
   let key = "";
   let last: readonly FactoryLineRow[] | undefined;
-  let known: ((deck: number) => DeckObstacle[]) | undefined;
-  return (stationId: string, rows?: readonly FactoryLineRow[]) => {
+  let known: ReadonlyMap<string, DeckObstacle[]> | undefined;
+  return (rows?: readonly FactoryLineRow[]) => {
     if (rows === last) return known;
     last = rows;
     const next = JSON.stringify(
@@ -192,9 +207,7 @@ export function factoryStanding() {
         ...(decks.get(row.deckId) ?? []),
         ...lineObstacles(row.id, JSON.parse(row.layoutJson), [row.x, row.y]),
       ]);
-    known = rows?.length
-      ? (deck) => decks.get(stationDeckId(stationId, deck)) ?? []
-      : undefined;
+    known = rows?.length ? decks : undefined;
     return known;
   };
 }

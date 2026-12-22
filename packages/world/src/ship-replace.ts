@@ -5,6 +5,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { LINE_ABOARD } from "./factory-floor-space";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import {
   isPrefabConstruction,
@@ -169,6 +170,8 @@ export function planPrefabReplacement(
     fail("explicit discardShipStorage authorization required");
   if (actor.connected)
     fail("target character must disconnect before replacement");
+  if ([...(ctx.db.factoryLine?.by_instance.filter(S) ?? [])].length)
+    fail(LINE_ABOARD);
   if (access.lifecycle !== "active") fail("active game-ship access required");
   if (Math.hypot(motion.vx, motion.vy) > 0.05 || Math.abs(motion.omega) > 0.01)
     fail("ship must be stationary");

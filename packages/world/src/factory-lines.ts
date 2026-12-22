@@ -12,7 +12,6 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
-import { ScheduleAt } from "spacetimedb";
 import type world from "./index";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { createFloor, type Floor } from "@sidereal/sim/factory-floor";
@@ -30,8 +29,12 @@ import {
 import {
   LINE_CRATE,
   lineDesign,
+  lineLoadKw,
   lineObstacles,
+  type LineDesign,
 } from "@sidereal/sim/factory-line-designs";
+import { canOccupyDeck } from "@sidereal/sim/construction-collision";
+import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import {
   readStationDeckId,
@@ -46,6 +49,15 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { layoutOf } from "./factory-floor-space";
+import { wakeAt } from "./factory-timer";
+import { shipLinesPowered } from "./factory-power";
+import { constructionCollision } from "./construction-doors";
+import { cargoOnGround, stowCrates } from "./factory-stow";
+import { markShipFlightDirty } from "./construction-flight-dirty";
+import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { resolveInteriorVisibility } from "./interior-visibility";
+import { prefabBindingOf } from "./combat-damage";
 import { stationPowered } from "./station-hooks";
 import {
   stationPeople,
@@ -239,14 +251,26 @@ const stockJson = ({ state }: Floor) =>
       ]),
     ),
   );
-/** Power of the place now. Later the station says when it changed as well. */
-const powered = (ctx: Context, line: LineRow) => {
-  const at = readStationDeckId(line.deckId);
-  return (
-    !at ||
-    stationPowered(ctx, line.instanceId, { kind: "machine", id: line.id })
-  );
-};
+/** Power of the place now, or undefined while a ship works out its own. Later a
+ * station says when it changed as well, as a ship does (factory-power.ts). */
+const powered = (ctx: Context, line: LineRow) =>
+  readStationDeckId(line.deckId)
+    ? stationPowered(ctx, line.instanceId, { kind: "machine", id: line.id })
+    : shipLinesPowered(ctx, line.instanceId);
+/** Tell the ship what its line draws. A line that has come to rest draws nothing;
+ * one that waits for power goes on asking for it. */
+function syncLoad(ctx: Context, line: LineRow, on: boolean) {
+  if (readStationDeckId(line.deckId)) return;
+  const run = ctx.db.factoryRun.lineId.find(line.id)!;
+  const resting = run.restMicros && run.savedMicros >= run.restMicros;
+  const loadW =
+    resting && on ? 0 : lineLoadKw(layoutOf(line.layoutJson).layout) * 1000;
+  const old = ctx.db.factoryLoad.lineId.find(line.id);
+  if (old?.loadW === loadW) return;
+  const row = { lineId: line.id, shipId: line.instanceId, loadW };
+  if (old) ctx.db.factoryLoad.lineId.update(row);
+  else ctx.db.factoryLoad.insert(row);
+}
 
 /**
  * Bring a line up to now, then let `change` alter it. A line whose saved state
@@ -274,7 +298,7 @@ export function settleLine(
   const { defs, floor, stock, crates } = open;
   for (const [id, crate] of crates)
     writeCrate(ctx, defs, crate, stock[id]!.stock, floor.state.bins[id]!.stock);
-  const on = powered(ctx, line);
+  const on = powered(ctx, line) ?? floor.state.powered;
   const turned = floor.state.powered !== on;
   floor.state.powered = on;
   change?.(floor);
@@ -287,6 +311,7 @@ export function settleLine(
     restMicros: change || turned || behind ? 0n : run.restMicros,
   });
   if (change || turned || behind) wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
+  syncLoad(ctx, line, on);
   return floor;
 }
 
@@ -295,36 +320,20 @@ export function settleLine(
 /** After a change, the next stop is worked out this much later, not in the
  * transaction of the person who made the change. */
 const SOON_MICROS = 200_000n;
-/** Timers keep this distance, so that lines due together never share a step. */
-const APART_MICROS = 100_000n;
 /** Look again at a line whose stop is too far off to work out in one go. */
 const UNKNOWN_REST_MICROS = 600_000_000n;
 
-export function wakeAt(ctx: Context, lineId: string, at: bigint) {
-  const old = ctx.db.factoryWake.lineId.find(lineId);
-  if (old) ctx.db.factoryWake.scheduledId.delete(old.scheduledId);
-  const others = [...ctx.db.factoryWake.iter()]
-    .map(({ scheduledAt }) =>
-      scheduledAt.tag === "Time" ? scheduledAt.value.microsSinceUnixEpoch : 0n,
-    )
-    .sort((a, b) => (a < b ? -1 : 1));
-  for (const other of others)
-    if (at < other + APART_MICROS && other < at + APART_MICROS)
-      at = other + APART_MICROS;
-  ctx.db.factoryWake.insert({
-    scheduledId: 0n,
-    scheduledAt: ScheduleAt.time(at),
-    lineId,
-  });
-}
 /** The timer of a line: it stops now, or somebody changed it a moment ago. */
 export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   if (!ctx.sender.isEqual(ctx.databaseIdentity)) fail("Server schedule only");
   const { lineId } = wake;
   const floor = settleLine(ctx, lineId);
   const run = ctx.db.factoryRun.lineId.find(lineId);
-  // Without a floor it cannot go on; behind, the next timer is set already.
-  if (!floor || !run || run.restMicros) return;
+  if (!floor || !run) return; // It cannot go on.
+  // The ship woke it, but nothing changed: it still stops when it would have.
+  if (run.restMicros > nowOf(ctx)) wakeAt(ctx, lineId, run.restMicros);
+  if (run.restMicros) return;
+  // Behind: the next timer is set already.
   if (ticksBetween(run.savedMicros, nowOf(ctx))) return;
   const line = ctx.db.factoryLine.id.find(lineId)!;
   const ticks = ticksToRest(openLine(ctx, line, run).floor, STEP_BUDGET);
@@ -334,6 +343,10 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   if (ticks === undefined)
     wakeAt(ctx, lineId, nowOf(ctx) + UNKNOWN_REST_MICROS);
   else if (rest > nowOf(ctx)) wakeAt(ctx, lineId, rest);
+  syncLoad(ctx, line, floor.state.powered);
+  // What it made weighs other than what it took.
+  if (!readStationDeckId(line.deckId))
+    markShipFlightDirty(ctx, line.instanceId);
 }
 
 // --------------------------------------------------- calls from other parts
@@ -356,22 +369,51 @@ export function beforeCrateChange(
 function middleOf(line: LineRow) {
   const { bounds } = layoutOf(line.layoutJson).layout;
   return {
-    deck: readStationDeckId(line.deckId)!.deck,
     x: line.x + (bounds.x0 + bounds.x1) / 2,
     y: line.y + (bounds.y0 + bounds.y1) / 2,
   };
 }
+/** Lines of the ship somebody is aboard: the owner sees all, a guest the rooms in
+ * view. */
+function* shipLinesInView(
+  ctx: ViewContext,
+  actor: NonNullable<ReturnType<typeof activeCharacterFor>>,
+) {
+  const at = ctx.db.constructionLocation.characterId.find(actor.id);
+  const near =
+    at && at.instanceId === actor.shipId
+      ? [...ctx.db.factoryLine.by_instance.filter(at.instanceId)].filter(
+          ({ deckId }) => deckId === at.deckId,
+        )
+      : [];
+  if (!at || !near.length) return;
+  if (
+    !ownedGameShipAccess(ctx, at.instanceId, at.deckId).readInterior &&
+    !acceptedPassengerAccess(ctx, actor.id).readInterior
+  )
+    return;
+  const instance = ctx.db.constructionInstance.id.find(at.instanceId);
+  const deck = ctx.db.constructionDeck.id.find(at.deckId);
+  if (!instance || !deck) return;
+  const sight = resolveInteriorVisibility(ctx, actor, instance, deck);
+  for (const line of near) {
+    const { x, y } = middleOf(line);
+    if (sight.isPointVisible(x, y)) yield line;
+  }
+}
 function* linesInView(ctx: ViewContext & StationReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
-  const place = actor && stationPlace(ctx, actor);
-  if (!place) return;
+  if (!actor) return;
+  const place = stationPlace(ctx, actor);
+  if (!place) return yield* shipLinesInView(ctx, actor);
   const near = [
     ...ctx.db.factoryLine.by_instance.filter(place.stationId),
   ].filter(({ deckId }) => deckId === place.deckId);
   // Nothing on this deck: the position stays unread.
   if (!near.length) return;
   const { sees } = stationSight(ctx, place);
-  for (const line of near) if (sees(middleOf(line))) yield line;
+  for (const line of near)
+    if (sees({ deck: place.deck, ...middleOf(line) })) yield line;
 }
 export function visibleFactoryLines(ctx: ViewContext) {
   const out = [];
@@ -401,7 +443,10 @@ export function lookAtFactory(ctx: Context) {
     const run = ctx.db.factoryRun.lineId.find(line.id);
     if (!run || nowOf(ctx) - run.savedMicros < 1_000_000n) continue;
     const resting = run.restMicros && run.savedMicros >= run.restMicros;
-    if (resting && JSON.parse(run.stateJson).powered === powered(ctx, line))
+    if (
+      resting &&
+      JSON.parse(run.stateJson).powered === (powered(ctx, line) ?? true)
+    )
       continue;
     settleLine(ctx, line.id);
   }
@@ -429,42 +474,141 @@ function record(
     createdMicros: nowOf(ctx),
   });
 }
-const lineIdOf = (stationId: string, designId: string) =>
-  `${stationId}/${designId}`;
+const lineIdOf = (instanceId: string, designId: string) =>
+  `${instanceId}/${designId}`;
 
-/** Set up a line on a station. The station owns it and everything in it. */
+type Spot = {
+  deckId: string;
+  /** Corner of the layout, in metres of the place. */
+  x: number;
+  y: number;
+  elevationM: number;
+  revision: bigint;
+  /** Of a station; what is aboard a ship belongs to its owner. */
+  roomId?: string;
+  people: { x: number; y: number }[];
+  /** Says if a person could stand at this point now. */
+  clear?: (x: number, y: number) => boolean;
+  /** Moves what is loose out of the way, once the line stands. */
+  makeRoom?: () => void;
+};
+function stationSpot(ctx: Context, stationId: string, design: LineDesign) {
+  const host = ctx.db.stationPlanHost.stationId.find(stationId);
+  const station = host && stationStructureFor(ctx.db, host);
+  if (!station) return undefined;
+  const { place } = design;
+  const room = "room" in place ? station.rooms.get(place.room) : undefined;
+  if (!room || !("planId" in place) || place.planId !== host.planId)
+    return fail("No such line for this station");
+  const wing = station.plan.wings.find((w) => w.id === room.wing)!;
+  if (wing.angleDeg) fail("Lines stand in wings that are not turned");
+  const [x, y] = wingToStation(wing, design.origin);
+  return {
+    deckId: stationDeckId(stationId, room.deck),
+    x,
+    y,
+    elevationM: station.decks.get(room.deck)!.elevationM,
+    revision: 1n,
+    roomId: room.id,
+    people: [...stationPeople(ctx, stationId)].filter(
+      ({ deck }) => deck === room.deck,
+    ),
+  } satisfies Spot;
+}
+function shipSpot(ctx: Context, shipId: string, design: LineDesign) {
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  const prefab = instance && prefabBindingOf(instance)?.doc.id;
+  if (!instance || !prefab || !ctx.db.ship.id.find(shipId)) return undefined;
+  const { place } = design;
+  if (!("prefabId" in place) || place.prefabId !== prefab)
+    return fail("No such line for this kind of ship");
+  const deckId = instance.spawnDeckId;
+  const deck = ctx.db.constructionDeck.id.find(deckId);
+  if (!deck) return fail("Unknown deck");
+  const [x, y] = design.origin;
+  const { x0, y0, x1, y1 } = design.layout.bounds;
+  const crates = cargoOnGround(ctx, shipId, deckId, {
+    x0: x + x0,
+    y0: y + y0,
+    x1: x + x1,
+    y1: y + y1,
+  }).map(({ id }) => id);
+  const { obstacles, segments, ...rest } = constructionCollision(
+    ctx,
+    instance,
+    deckId,
+  );
+  // Those move once the line stands.
+  const other = ({ id }: { id: string }) =>
+    !crates.some((crate) => id.includes(crate));
+  const frame = {
+    ...rest,
+    obstacles: obstacles.filter(other),
+    segments: segments.filter(other),
+  };
+  return {
+    deckId,
+    x,
+    y,
+    elevationM: deck.elevation + CARGO_STANDING_OFFSET_M,
+    revision: instance.revision,
+    people: [...ctx.db.character.by_ship.filter(shipId)]
+      .filter(
+        ({ id }) =>
+          ctx.db.constructionLocation.characterId.find(id)?.deckId === deckId,
+      )
+      .map(({ localX, localY }) => ({ x: localX, y: localY })),
+    clear: (x: number, y: number) =>
+      canOccupyDeck(frame, { shipId, deckId, position: [x, y] }, CLEAR_M),
+    makeRoom: () =>
+      stowCrates(
+        ctx,
+        instance,
+        deckId,
+        crates,
+        design.crates.map(({ access }) => [x + access[0], y + access[1]]),
+      ),
+  } satisfies Spot;
+}
+/** Free floor around each point of the ground a line will stand on. */
+const CLEAR_M = 0.15;
+
+/** Set up a line on a station or a ship. A station owns its line and everything
+ * in it; aboard a ship all of it belongs to the owner of the ship. */
 export function placeFactoryLine(
   ctx: Context,
-  args: { operationId: string; stationId: string; designId: string },
+  args: { operationId: string; instanceId: string; designId: string },
 ) {
   record(ctx, args, "place-factory-line", () => {
     const { db } = ctx;
-    const host = db.stationPlanHost.stationId.find(args.stationId);
-    const station = host && stationStructureFor(db, host);
+    const { instanceId } = args;
     const design = lineDesign(args.designId);
-    if (!station) return fail("Unknown station");
-    const room = design && station.rooms.get(design.room);
-    if (!design || design.planId !== host.planId || !room)
-      return fail("No such line for this station");
-    const id = lineIdOf(args.stationId, design.id);
+    if (!design) return fail("No such line");
+    const spot: Spot =
+      stationSpot(ctx, instanceId, design) ??
+      shipSpot(ctx, instanceId, design) ??
+      fail("Unknown station or ship");
+    const { x, y, deckId, roomId } = spot;
+    const id = lineIdOf(instanceId, design.id);
     if (db.factoryLine.id.find(id)) fail("This line is already there");
-    const wing = station.plan.wings.find((w) => w.id === room.wing)!;
-    if (wing.angleDeg) fail("Lines stand in wings that are not turned");
-    const [x, y] = wingToStation(wing, design.origin);
-    const deckId = stationDeckId(args.stationId, room.deck);
     const own = lineObstacles(id, design.layout, [x, y]);
     const xs = own.flatMap(({ vertices }) => vertices.map(([px]) => px));
     const ys = own.flatMap(({ vertices }) => vertices.map(([, py]) => py));
-    for (const person of stationPeople(ctx, args.stationId))
+    for (const person of spot.people)
       if (
-        person.deck === room.deck &&
         person.x > Math.min(...xs) - 0.5 &&
         person.x < Math.max(...xs) + 0.5 &&
         person.y > Math.min(...ys) - 0.5 &&
         person.y < Math.max(...ys) + 0.5
       )
         fail("Someone stands there");
-    const elevationM = station.decks.get(room.deck)!.elevationM;
+    for (const { vertices } of own) {
+      const [[x0, y0], , [x1, y1]] = vertices;
+      for (let px = x0 + CLEAR_M; px < x1; px += CLEAR_M * 2)
+        for (let py = y0 + CLEAR_M; py < y1; py += CLEAR_M * 2)
+          if (spot.clear && !spot.clear(px, py))
+            fail("Something stands in the way");
+    }
     const bins: Floor["state"]["bins"] = {};
     for (const crate of design.crates) {
       const containerId = `${id}/${crate.store}`;
@@ -479,7 +623,7 @@ export function placeFactoryLine(
         capacityLitres: 0,
         amountLitres: 0,
         liquidType: "",
-        shipId: args.stationId,
+        shipId: instanceId,
         localX: x + at.x,
         localY: y + at.y,
         carried: false,
@@ -490,26 +634,31 @@ export function placeFactoryLine(
         revision: 1n,
         rootKind: "instance",
         rootCharacterId: "",
-        instanceId: args.stationId,
+        instanceId,
         deckId,
         placedObjectId: `factory:${containerId}`,
-        instanceRevision: 1n,
+        instanceRevision: spot.revision,
         definitionRevision: "factory-crate",
         accessX: x + crate.access[0],
         accessY: y + crate.access[1],
-        accessZ: elevationM,
+        accessZ: spot.elevationM,
         lifecycle: "active",
       });
-      db.stationContainerPolicy.insert({
-        containerId,
-        stationId: args.stationId,
-        roomId: room.id,
-        transferPolicy: crate.policy,
-        unitPriceCredits: 0n,
-        lesseeCharacterId: "",
-        revision: 1n,
-        updatedMicros: nowOf(ctx),
-      });
+      // A ship crate follows the cargo access of its ship.
+      if (roomId) {
+        // A wipe of all ships leaves the policies of station crates behind.
+        db.stationContainerPolicy.containerId.delete(containerId);
+        db.stationContainerPolicy.insert({
+          containerId,
+          stationId: instanceId,
+          roomId,
+          transferPolicy: crate.policy ?? "read_only",
+          unitPriceCredits: 0n,
+          lesseeCharacterId: "",
+          revision: 1n,
+          updatedMicros: nowOf(ctx),
+        });
+      }
       db.factoryStore.insert({
         containerId,
         lineId: id,
@@ -520,7 +669,7 @@ export function placeFactoryLine(
     const floor = createFloor(catalog(), design.layout, design.orders, bins);
     db.factoryLine.insert({
       id,
-      instanceId: args.stationId,
+      instanceId,
       deckId,
       designId: design.id,
       name: design.name,
@@ -536,11 +685,13 @@ export function placeFactoryLine(
       savedMicros: nowOf(ctx),
       restMicros: 0n,
     });
+    spot.makeRoom?.();
     settleLine(ctx, id, () => {});
     return { lineId: id };
   });
 }
-/** Take a line away with everything in it. All of it belongs to the station. */
+/** Take a line away with everything in it. On a station all of it belongs to the
+ * station; aboard a ship somebody has to empty the crates first. */
 export function removeFactoryLine(
   ctx: Context,
   args: { operationId: string; lineId: string },
@@ -550,12 +701,14 @@ export function removeFactoryLine(
     const floor = settleLine(ctx, args.lineId);
     const line = db.factoryLine.id.find(args.lineId);
     if (!line) return fail("No such line");
-    if (!readStationDeckId(line.deckId)) fail("Not a line of a station");
+    const aboard = !readStationDeckId(line.deckId);
     for (const store of [...db.factoryStore.by_line.filter(args.lineId)]) {
       const { containerId } = store;
       const members = [
         ...db.inventoryItemMembership.by_root.filter(containerId),
       ];
+      if (aboard && members.length)
+        fail("Take the goods out of its crates first");
       // A bag somebody left in a crate is theirs, not the station's.
       if (members.some(({ containerId: inside }) => inside !== containerId))
         fail("Empty the bags in the crates first");
@@ -572,6 +725,8 @@ export function removeFactoryLine(
     const wake = db.factoryWake.lineId.find(args.lineId);
     if (wake) db.factoryWake.scheduledId.delete(wake.scheduledId);
     db.factoryRun.lineId.delete(args.lineId);
+    db.factoryLoad.lineId.delete(args.lineId);
+    if (aboard) markShipFlightDirty(ctx, line.instanceId);
     db.factoryLine.id.delete(args.lineId);
     return { line, last: floor && saveLine(floor) };
   });

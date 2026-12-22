@@ -32,6 +32,11 @@ import {
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabBindingOf } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import {
+  joinLines,
+  linesSupplyChanged,
+  shipLinesDevice,
+} from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { persistedMountSlotsOf } from "./ship-mounts";
@@ -679,9 +684,12 @@ export function stepShipPower(ctx: Context) {
       isolated,
       fieldActive,
     );
+    const lines = shipLinesDevice(ctx, shipId);
     const result = stepPower(
-      devices,
-      compiled.report.networks,
+      lines ? [...devices, lines] : devices,
+      lines
+        ? joinLines(compiled.report.networks, devices)
+        : compiled.report.networks,
       installed.map((r) => ({
         id: r.mountId,
         uuid: r.id,
@@ -690,6 +698,7 @@ export function stepShipPower(ctx: Context) {
       })),
     );
     for (const state of result.devices) {
+      if (state.id === lines?.id) continue;
       const old = installed.find((r) => r.id === state.uuid)!;
       if (old.energyJ !== state.energyJ || old.running !== state.running)
         ctx.db.shipPowerDevice.id.update({
@@ -746,6 +755,7 @@ export function stepShipPower(ctx: Context) {
         );
       }
     }
+    if (lines) supply[lines.id] = result.supply[lines.id] ?? 0;
     for (const charge of chargeLasers) charge(supply);
     advanceBays?.(supply);
     const coreIds = compiled.input.components
@@ -800,7 +810,7 @@ export function stepShipPower(ctx: Context) {
       generationW:
         result.networks.reduce((n, r) => n + r.generationJ, 0) /
         POWER_STEP_SECONDS,
-      demandW: devices.reduce((n, d) => n + d.demandW, 0),
+      demandW: devices.reduce((n, d) => n + d.demandW, lines?.demandW ?? 0),
       brownout: result.networks.some((r) => r.brownout),
       corePowered,
       supplyJson,
@@ -812,6 +822,7 @@ export function stepShipPower(ctx: Context) {
       else ctx.db.shipPowerState.insert(next);
     }
     current.add(shipId);
+    if (lines) linesSupplyChanged(ctx, shipId, previous, supply);
     if (
       !previous ||
       previous.supplyJson !== supplyJson ||

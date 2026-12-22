@@ -1,5 +1,5 @@
 /**
- * Machines and belts of a station in the client (#565): the machine beside the
+ * Machines and belts of a station or a ship in the client (#565): the machine beside the
  * character, its window, and the request that brings the crates up to now. The
  * server works out every change; this shows it.
  */
@@ -15,7 +15,6 @@ import {
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
-import { stationDeckId } from "@sidereal/sim/station-structure";
 import {
   createFloorLine,
   createMachineService,
@@ -23,7 +22,7 @@ import {
 } from "@sidereal/canvas-ui/machines";
 import { requestImage } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
-import type { FixtureAction, StationSpot } from "./station-arena";
+import type { FixtureAction } from "./station-arena";
 
 const layouts = new Map<string, FactoryLayout>();
 function layoutOf({ layoutJson }: Pick<FactoryLineRow, "layoutJson">) {
@@ -37,11 +36,11 @@ function layoutOf({ layoutJson }: Pick<FactoryLineRow, "layoutJson">) {
 
 /** The machine next to the character, nearest first. */
 export function factoryAction(
-  here: StationSpot | undefined,
+  here: { deckId: string; x: number; y: number } | undefined,
   rows: Iterable<FactoryLineRow>,
 ): FixtureAction | undefined {
   if (!here) return undefined;
-  const deckId = stationDeckId(here.station.stationId, here.deck);
+  const { deckId } = here;
   let best: FixtureAction | undefined,
     reach = FIXTURE_REACH_M;
   for (const row of rows) {

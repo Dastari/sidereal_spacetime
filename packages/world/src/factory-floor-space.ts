@@ -6,6 +6,10 @@ import type { DeckObstacle } from "@sidereal/sim/construction-collision";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import { lineObstacles } from "@sidereal/sim/factory-line-designs";
 
+/** A line does not survive a change of the ship around it yet (#565). */
+export const LINE_ABOARD =
+  "a production line is aboard: take the goods out of its crates, then take the line away";
+
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
 /** Parsed once per text: walking asks for the same few layouts at each step. */
 const layouts = new Map<

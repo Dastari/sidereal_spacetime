@@ -101,6 +101,12 @@ export const WIPED_SHIP_TABLES = [
   "shipCargoContainer",
   "stationConveyorLane",
   "instanceInventoryBinding",
+  // Production lines: their crates go with all other storage (#565)
+  "factoryLine",
+  "factoryRun",
+  "factoryStore",
+  "factoryWake",
+  "factoryLoad",
   // Character presence aboard a ship (character rows themselves are preserved)
   "constructionLocation",
   "evaBody",

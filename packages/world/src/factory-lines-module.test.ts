@@ -7,7 +7,7 @@ import {
   type TestSession,
   type WorldTestContext,
 } from "./module-test-harness";
-import { wakeAt } from "./factory-lines";
+import { wakeAt } from "./factory-timer";
 import { placeOnStation } from "./station-plan-host";
 
 const STATION = "keystone-test";
@@ -102,7 +102,7 @@ beforeEach(() => {
     stage: "testers",
   });
   operator("operatorPlaceFactoryLine", {
-    stationId: STATION,
+    instanceId: STATION,
     designId: "keystone-iron",
   });
   timers();

@@ -1253,8 +1253,13 @@ export default function App({
         }
       : undefined;
   const factoryLines =
-    c && stationVisit ? [...c.db.visibleFactoryLines.iter()] : undefined;
+    c && acceptedInterior ? [...c.db.visibleFactoryLines.iter()] : undefined;
   const factoryHere = !!factoryLines?.length;
+  const deckHere = !acceptedInterior
+    ? undefined
+    : stationVisit
+      ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+      : constructionVisit?.deckId;
   useEffect(
     () => (c && factoryHere ? watchFactory(c) : undefined),
     [c, factoryHere],
@@ -1262,7 +1267,12 @@ export default function App({
   const stationFixture = seated
     ? undefined
     : (stationFixtureAction(stationSpot.current) ??
-      factoryAction(stationSpot.current, factoryLines ?? []));
+      (deckHere && actor
+        ? factoryAction(
+            { deckId: deckHere, x: actor.localX, y: actor.localY },
+            factoryLines ?? [],
+          )
+        : undefined));
   const interactionPrompt =
     evaAction && (evaBody || !contextObject)
       ? evaAction.label

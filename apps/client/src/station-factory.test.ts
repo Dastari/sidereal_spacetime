@@ -49,9 +49,10 @@ function lineRow(broken?: string[]): FactoryLineRow {
 }
 
 it("offers the machine from beside it, on its own deck only", () => {
-  const station = { stationId: "s", planId: "keystone", planRevision: 1 };
   const at = (x: number, y: number, deck = 1) =>
-    factoryAction({ station, deck, x: 126 + x, y: 63 + y }, [lineRow()]);
+    factoryAction({ deckId: stationDeckId("s", deck), x: 126 + x, y: 63 + y }, [
+      lineRow(),
+    ]);
   // The smelter is centred at 9.5, 4.5.
   expect(at(9.5, 1.5)).toEqual({
     id: "s/keystone-iron#smelter",

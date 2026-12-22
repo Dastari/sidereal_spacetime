@@ -1,14 +1,11 @@
 /** The iron line on the Works floor of the station plan (#565), as rows a client
  * would get, and the machine window over it. No server: the ore is made up. */
 import type { StationPlan } from "@sidereal/content/station-plan";
-import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import type { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
-import { createFloor } from "@sidereal/sim/factory-floor";
-import { advanceFloor, saveLine } from "@sidereal/sim/factory-line";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
-import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { stationDeckId, wingToStation } from "@sidereal/sim/station-structure";
 import { openMachineService } from "../../apps/client/src/station-factory";
+import { lineRow } from "./line-row";
 
 export function factoryReview(
   stationId: string,
@@ -17,48 +14,19 @@ export function factoryReview(
   query: URLSearchParams,
 ) {
   const design = lineDesign("keystone-iron")!;
-  const room = plan.rooms.find(({ id }) => id === design.room)!;
+  const room = plan.rooms.find(({ id }) => id === "factory")!;
   const wing = plan.wings.find(({ id }) => id === room.wing)!;
   const [x, y] = wingToStation(wing, design.origin);
-  const floor = createFloor(
-    manufacturingCatalog(),
-    design.layout,
-    design.orders,
+  const row = lineRow(
+    design,
     {
-      ore: {
-        stock: { "iron-ore": Number(query.get("ore") ?? 1200) },
-        capacity: 1200,
-        lanes: design.crates[0]!.lanes,
-      },
-      goods: { stock: {}, capacity: 1200 },
+      instanceId: stationId,
+      deckId: stationDeckId(stationId, room.deck),
+      x,
+      y,
     },
-  );
-  // At work for a minute and a half when the picture starts.
-  const row: FactoryLineRow = {
-    id: `${stationId}/${design.id}`,
-    instanceId: stationId,
-    deckId: stationDeckId(stationId, room.deck),
-    designId: design.id,
-    name: design.name,
-    x,
-    y,
-    layoutJson: JSON.stringify(design.layout),
-    stateJson: "",
-    stockJson: "",
-    savedMicros: now(),
-    cratesJson: "{}",
-  };
-  advanceFloor(floor, Number(query.get("warm") ?? 90) * 20);
-  if (query.get("factory") === "power") floor.state.powered = false;
-  if (query.get("factory") === "damaged") floor.state.broken = ["smelter"];
-  row.stateJson = saveLine(floor);
-  row.stockJson = JSON.stringify(
-    Object.fromEntries(
-      Object.entries(floor.state.bins).map(([id, { stock, capacity }]) => [
-        id,
-        { stock, capacity },
-      ]),
-    ),
+    now(),
+    query,
   );
   const [startX, startY] = (query.get("at") ?? "8,-1.2").split(",").map(Number);
   const connection = {

@@ -12,6 +12,6 @@ import {
 
 export default {
   operationId: __t.string(),
-  stationId: __t.string(),
+  instanceId: __t.string(),
   designId: __t.string(),
 };
