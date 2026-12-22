@@ -29,6 +29,18 @@ export interface DockingPanelState {
     speedMs: number;
     offsetM: number;
   };
+  /** At a cargo bay: how many of the pilot's crates are where. */
+  cargo?: {
+    /** Aboard and not released. */
+    aboard: number;
+    /** Released and waiting, and in a beam. */
+    waiting: number;
+    flying: number;
+    /** At the station and not released. */
+    stored: number;
+    /** Why the next one waits. */
+    wait?: string;
+  };
   pending: boolean;
   error?: string;
 }
@@ -37,6 +49,10 @@ export interface DockingPanelActions {
   requestBerth(berthId: string): void;
   cancelBerth(): void;
   leaveBerth(): void;
+  /** Give every crate aboard to the bay, or bring every own crate from the station aboard. */
+  moveCargo(load: boolean): void;
+  /** Take back the crates that still wait or fly. */
+  stopCargo(): void;
 }
 
 const signal: Record<string, string> = {
@@ -80,6 +96,7 @@ export function dockingRevision(s: DockingPanelState | undefined) {
     s.queue,
     s.approach?.text,
     s.approach && readings(s.approach).join(),
+    s.cargo && Object.values(s.cargo).join(),
     s.pending,
     s.error,
   ].join("|");
@@ -129,6 +146,12 @@ export function createDockingPanel() {
       if (errors.length) h += errors.length * 18 + 6;
       for (const ids of groups.values())
         h += 22 + Math.ceil(ids.length / columns) * (button + 6);
+      const cargo = state.cargo ? cargoButtons(state.cargo) : [],
+        cargoText = state.cargo
+          ? clampLines(ui, cargoNote(state.cargo), inner, 2, 15, "label").lines
+          : [];
+      h += cargoText.length * 19 + cargo.length * (button + 6);
+      if (cargoText.length) h += 6;
       const command = primary(state);
       if (command || choosing) h += button + 8;
       h += 6;
@@ -194,6 +217,27 @@ export function createDockingPanel() {
         y += 18;
       }
       if (errors.length) y += 6;
+      for (const line of cargoText) {
+        drawText(ui, line, x, y, { size: 15, color: palette.muted });
+        y += 19;
+      }
+      if (cargoText.length) y += 6;
+      for (const { id, text } of cargo) {
+        drawButton(
+          ui,
+          id,
+          text,
+          { x, y, w: inner, h: button },
+          id === "dock-stop"
+            ? () => actions.stopCargo()
+            : () => actions.moveCargo(id === "dock-load"),
+          {
+            variant: id === "dock-unload" ? "primary" : "secondary",
+            pending: state.pending,
+          },
+        );
+        y += button + 6;
+      }
       if (choosing) {
         drawButton(
           ui,
@@ -259,6 +303,29 @@ export function createDockingPanel() {
   };
 }
 
+type Cargo = NonNullable<DockingPanelState["cargo"]>;
+const crates = (n: number) => (n === 1 ? "1 crate" : `${n} crates`);
+function cargoNote({ aboard, waiting, flying, stored, wait }: Cargo) {
+  if (flying || waiting)
+    return [
+      flying && `${crates(flying)} in the beams.`,
+      waiting && `${crates(waiting)} waiting${wait ? `: ${wait}` : "."}`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  return aboard || stored
+    ? `${crates(aboard)} aboard, ${stored} at the station.`
+    : "No crates aboard or at the station.";
+}
+function cargoButtons({ aboard, waiting, flying, stored }: Cargo) {
+  if (waiting || flying) return [{ id: "dock-stop", text: "Take crates back" }];
+  return [
+    ...(aboard
+      ? [{ id: "dock-unload", text: `Unload ${crates(aboard)}` }]
+      : []),
+    ...(stored ? [{ id: "dock-load", text: `Load ${crates(stored)}` }] : []),
+  ];
+}
 const badge = (s: DockingPanelState) => (s.phase === "hold" ? "" : s.berthId);
 function note(s: DockingPanelState) {
   if (s.phase === "hold") return "All berths are taken. Wait at the hold ring.";

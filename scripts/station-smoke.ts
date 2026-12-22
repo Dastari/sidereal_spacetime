@@ -92,25 +92,16 @@ export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
 /**
  * Keystone 32 m from a ship, its Wharf windows facing it, visible to the given
  * characters only. South of the ship, or turned so that a second ship is near
- * enough to go over too: behind the first one, or beyond the station. Or the
- * ship at any point `at` of the plan, with the station turned by `heading`.
+ * enough to go over too: behind the first one, or beyond the station.
+ * `pose` puts the ship at a point of the plan instead.
  */
 export function placeKeystone(
   operator: (reducer: string, ...args: string[]) => void,
   ship: { x: number; y: number },
   systemId: string,
   testers: readonly string[],
-  {
-    second,
-    at: [x, y] = [134, 170],
-    heading,
-  }: {
-    second?: { x: number; y: number };
-    /** The default is 32 m from the window wall of the Wharf: near enough to
-     * look in. */
-    at?: readonly [number, number];
-    heading?: number;
-  } = {},
+  second?: { x: number; y: number },
+  pose?: { at: readonly [number, number]; heading: number },
 ) {
   let up: readonly [number, number] = [0, 1];
   if (second) {
@@ -121,8 +112,11 @@ export function placeKeystone(
     const side = d < 215 ? 1 : -1;
     up = [(side * dx) / d, (side * dy) / d];
   }
-  const turn = heading ?? Math.atan2(-up[0], up[1]);
-  const [s, c] = [Math.sin(turn), Math.cos(turn)];
+  // 32 m from the window wall of the Wharf: near enough to look in.
+  const [x, y] = pose?.at ?? [134, 170],
+    [s, c] = pose
+      ? [Math.sin(pose.heading), Math.cos(pose.heading)]
+      : [-up[0], up[1]];
   const op = `station-${Date.now()}`;
   operator(
     "operator_place_station",
@@ -136,7 +130,7 @@ export function placeKeystone(
       "federation",
       ship.x - (x * c - y * s),
       ship.y - (x * s + y * c),
-      turn,
+      Math.atan2(s, c),
       "testers",
     ].map((v) => JSON.stringify(v)),
   );
@@ -186,7 +180,7 @@ export async function stationSmoke(
       home,
       home.systemId,
       [a!.actor().id, b!.actor().id],
-      { second: motionOf(b!) },
+      motionOf(b!),
     );
     await wait(
       () =>

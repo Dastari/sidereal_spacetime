@@ -32,6 +32,8 @@ export const GAME_VIEW_KEYS = [
   "ownStationVisit",
   "visibleStationBerths",
   "ownStationBerth",
+  "visibleStationCargo",
+  "ownStationCargo",
   "ownEvaTetherLinks",
   "visibleEvaTetherLinks",
   "visibleActuatorExhaust",

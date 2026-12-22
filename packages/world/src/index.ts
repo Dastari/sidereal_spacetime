@@ -21,6 +21,7 @@ import * as exploration from "./exploration";
 import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
+  LATE_COMMAND_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
   STALE_SHIP_POWER_ERROR,
 } from "./pilot-intent-guard";
@@ -471,6 +472,8 @@ import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
+import * as stationCargo from "./station-cargo";
+import * as stationCargoTables from "./station-cargo-tables";
 import { isShipClamped } from "./station-berths";
 import {
   transitGateStructure,
@@ -840,6 +843,9 @@ const db = schema(
     stationVisit: stationPlanTables.stationVisit,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
+    stationCargoRelease: stationCargoTables.stationCargoRelease,
+    stationBeamJob: stationCargoTables.stationBeamJob,
+    stationCrate: stationCargoTables.stationCrate,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -1332,7 +1338,9 @@ export const setIntent = db.reducer(
           ? STALE_SHIP_POWER_ERROR
           : reason === "damage-update"
             ? DAMAGE_UPDATE_ERROR
-            : OCCUPY_CONTROL_STATION_ERROR,
+            : reason === "late-command"
+              ? LATE_COMMAND_ERROR
+              : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
@@ -1734,6 +1742,7 @@ export const stepWorld = db.reducer(
     // and doorway hand-offs (eva.ts).
     evaDocking.stepDockedShips(ctx);
     stationDocking.stepStationBerths(ctx);
+    stationCargo.stepStationCargo(ctx);
     transitGate.stepTransitGatesTick(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
@@ -3920,6 +3929,31 @@ export const operatorSetStationBerthClosed = db.reducer(
     closed: t.bool(),
   },
   stationDocking.setStationBerthClosed,
+);
+export const visibleStationCargo = db.view(
+  { name: "visible_station_cargo", public: true },
+  t.array(stationCargoTables.visibleStationCargoProjection),
+  auth.gameView(stationCargo.visibleStationCargo),
+);
+export const ownStationCargo = db.view(
+  { name: "own_station_cargo", public: true },
+  t.array(stationCargoTables.ownStationCargoProjection),
+  auth.gameView(stationCargo.ownStationCargo),
+);
+export const releaseStationCargo = db.reducer(
+  {
+    stationId: t.string(),
+    bayId: t.string(),
+    shipId: t.string(),
+    containerIds: t.array(t.string()),
+    load: t.bool(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(stationCargo.releaseStationCargo), true),
+);
+export const withdrawStationCargo = db.reducer(
+  { containerIds: t.array(t.string()), operationId: t.string() },
+  auth.gameAction(alive(stationCargo.withdrawStationCargo), true),
 );
 export const enterStation = db.reducer(
   { stationId: t.string() },

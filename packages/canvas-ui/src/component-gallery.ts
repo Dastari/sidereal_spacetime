@@ -217,7 +217,7 @@ export function createComponentGallery(
     note: "Sample only. No ship changes.",
   };
   let weaponGroup: "guns" | "missiles" = "guns";
-  const galleryDocking = Array.from({ length: 4 }, createDockingPanel);
+  const galleryDocking = Array.from({ length: 6 }, createDockingPanel);
   let unlimited = false,
     cruiseActive = false,
     autoDefense = false,
@@ -1202,8 +1202,24 @@ export function createComponentGallery(
             reducedMotion(),
           );
         });
-        for (const [i, phase] of ["", "assigned", "hold", "docked"].entries())
-          add(i ? 152 : 290, (r) =>
+        const atCargoBay = [
+          { aboard: 6, waiting: 0, flying: 0, stored: 2 },
+          {
+            aboard: 0,
+            waiting: 4,
+            flying: 2,
+            stored: 2,
+            wait: "Landing zone full",
+          },
+        ];
+        for (const [i, phase] of [
+          "",
+          "assigned",
+          "hold",
+          "docked",
+          ...atCargoBay.map(() => "docked"),
+        ].entries())
+          add(i > 3 ? 240 : i ? 152 : 290, (r) =>
             galleryDocking[i]!.draw(
               ui,
               r,
@@ -1215,12 +1231,13 @@ export function createComponentGallery(
                   id,
                   place: id === "H2" ? "Hangars" : "The Wharf",
                 })),
-                berthId: phase && phase !== "hold" ? "N2" : "",
+                berthId: phase && phase !== "hold" ? (i > 3 ? "C1" : "N2") : "",
                 queue: 2,
+                cargo: atCargoBay[i - 4],
                 approach:
                   phase === "assigned"
                     ? {
-                        text: "Follow the green lights to N2.",
+                        text: "Fly down the lane to N2.",
                         distanceM: 212,
                         speedMs: 24,
                         offsetM: 3,
@@ -1232,6 +1249,8 @@ export function createComponentGallery(
                 requestBerth: example,
                 cancelBerth: example,
                 leaveBerth: example,
+                moveCargo: example,
+                stopCargo: example,
               },
               change,
             ),

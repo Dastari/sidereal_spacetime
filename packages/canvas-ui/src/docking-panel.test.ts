@@ -35,6 +35,8 @@ function draw(
     requestBerth: vi.fn(),
     cancelBerth: vi.fn(),
     leaveBerth: vi.fn(),
+    moveCargo: vi.fn(),
+    stopCargo: vi.fn(),
   };
   const changed = vi.fn();
   const rect = panel.draw(ui, area, { ...base, ...change }, actions, changed);
@@ -70,13 +72,13 @@ it("says what to do next, with distance, speed and sideways offset", () => {
     phase: "assigned",
     berthId: "N2",
     approach: {
-      text: "Follow the green lights to N2.",
+      text: "Fly down the lane to N2.",
       distanceM: 212.4,
       speedMs: 8.31,
       offsetM: -4.2,
     },
   });
-  expect(words.join(" ")).toContain("green lights");
+  expect(words.join(" ")).toContain("down the lane");
   for (const word of ["N2", "212 m", "8.3 m/s", "4 m"])
     expect(words).toContain(word);
   buttons.get("dock-cancel")!();
@@ -97,6 +99,31 @@ it("offers the queue, undocking and nothing at all when a ship cannot dock", () 
     refusal: "This ship has no airlock that can open to a station.",
   });
   expect(refused.buttons.size).toBe(0);
+});
+
+it("unloads and loads at a cargo bay, and says why crates wait", () => {
+  const at = (cargo: DockingPanelState["cargo"]) =>
+    draw(createDockingPanel(), { phase: "docked", berthId: "C1", cargo });
+  const idle = at({ aboard: 6, waiting: 0, flying: 0, stored: 1 });
+  expect([...idle.buttons.keys()]).toEqual([
+    "dock-unload",
+    "dock-load",
+    "dock-leave",
+  ]);
+  expect(idle.words).toContain("6 crates aboard, 1 at the station.");
+  idle.buttons.get("dock-unload")!();
+  idle.buttons.get("dock-load")!();
+  expect(idle.actions.moveCargo.mock.calls).toEqual([[false], [true]]);
+  const busy = at({
+    aboard: 0,
+    waiting: 3,
+    flying: 2,
+    stored: 0,
+    wait: "Landing zone full",
+  });
+  expect(busy.words.join(" ")).toContain("Landing zone full");
+  busy.buttons.get("dock-stop")!();
+  expect(busy.actions.stopCargo).toHaveBeenCalled();
 });
 
 it("paints again only when something readable changes", () => {

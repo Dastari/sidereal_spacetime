@@ -101,12 +101,40 @@ export interface StationBerth {
   id: string;
   wing: string;
   room: string;
-  kind: "collar" | "gate" | "bay" | "eva";
+  /**
+   * collar and gate: a tube to the ship's airlock. bay: the ship lands inside. cargo: the ship stops
+   * in front, and the station's tractor beams move crates through its cargo door. eva: people in suits.
+   */
+  kind: "collar" | "gate" | "bay" | "cargo" | "eva";
   at: StationPoint;
   /** Unit vector pointing away from the station. */
   normal: StationPoint;
   maxClass: "S" | "M" | "L" | "XL";
   lane: string;
+  /** Rows of lamps lead in from the lane. Only large cargo bays have them (owner, 2026-12-23). */
+  approachLights?: boolean;
+}
+/** The whole side of the room is open to space, behind a force curtain. */
+export const berthOpensToSpace = (kind: StationBerth["kind"]) =>
+  kind === "bay" || kind === "cargo";
+/** A large cargo bay: beams between a waiting ship and the landing zone, lifts down to the store. */
+export interface StationCargoBay {
+  id: string;
+  berth: string;
+  /** Marked floor where crates come down, in the berth's room. */
+  landing: StationRect;
+  /** Goods lifts (`links`) that take crates between the landing zone and the store. */
+  lifts: string[];
+  /** Where crates are kept. */
+  store: { room: string; rect: StationRect };
+  /** Tractor projectors, the same component as on ships, under the ceiling at the mouth. */
+  emitters: {
+    id: string;
+    component: string;
+    at: StationPoint;
+    /** Height of its lens above the floor (m). */
+    upM: number;
+  }[];
 }
 export interface StationLane {
   id: string;
@@ -163,6 +191,7 @@ export interface StationPlan {
   routes: StationRoute[];
   fixtures: StationFixture[];
   outside?: StationOutsideItem[];
+  cargoBays?: StationCargoBay[];
 }
 
 export const KEYSTONE_PLAN = keystone as unknown as StationPlan;
@@ -199,6 +228,8 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     berth: plan.berths,
     fixture: plan.fixtures,
     outside: plan.outside ?? [],
+    "cargo bay": plan.cargoBays ?? [],
+    emitter: (plan.cargoBays ?? []).flatMap(({ emitters }) => emitters),
   }))
     if (new Set(list.map(({ id }) => id)).size !== list.length)
       errors.push(`duplicate ${name} id`);
@@ -304,6 +335,35 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   for (const { id, lane } of plan.outside ?? [])
     if (lane && !plan.lanes.some((l) => l.id === lane))
       errors.push(`${id} belongs to a missing lane`);
+  for (const bay of plan.cargoBays ?? []) {
+    const berth = plan.berths.find(({ id }) => id === bay.berth),
+      room = berth && rooms.get(berth.room),
+      store = rooms.get(bay.store.room);
+    if (berth?.kind !== "cargo" || !room || !store) {
+      errors.push(`${bay.id} is not at a cargo berth`);
+      continue;
+    }
+    const within = (r: StationRect, of: StationRoom) =>
+      inside([r[0], r[1]], of.rect) && inside([r[2], r[3]], of.rect);
+    if (!within(bay.landing, room))
+      errors.push(`${bay.id} has its landing zone outside ${room.id}`);
+    if (!within(bay.store.rect, store))
+      errors.push(`${bay.id} has its store outside ${store.id}`);
+    for (const { id, at } of bay.emitters)
+      if (!inside(at, room.rect)) errors.push(`${id} is outside ${room.id}`);
+    for (const id of bay.lifts) {
+      const lift = plan.links.find((link) => link.id === id);
+      if (!lift?.stops.some((stop) => stop.room === room.id))
+        errors.push(`${bay.id} uses ${id}, which does not stop there`);
+      else if (
+        Math.min(lift.rect[2], bay.landing[2]) >
+          Math.max(lift.rect[0], bay.landing[0]) &&
+        Math.min(lift.rect[3], bay.landing[3]) >
+          Math.max(lift.rect[1], bay.landing[1])
+      )
+        errors.push(`${bay.id} lands crates on ${id}`);
+    }
+  }
   const seen = new Set<string>(),
     queue = [plan.berths[0]?.room].filter((id): id is string => !!id);
   for (let id = queue.pop(); id; id = queue.pop()) {

@@ -166,7 +166,10 @@ async function visitBerth(
     inside[0] - normal[0] * 0.5,
     inside[1] - normal[1] * 0.5,
   ];
-  await walkStarterTo(p.c, lock);
+  // On a busy server the last step may already carry them across the open door.
+  await walkStarterTo(p.c, lock).catch((error) => {
+    if (p.actor().shipId !== stationId) throw error;
+  });
   for (let i = 0; i < 200 && p.actor().shipId === shipId; i++) {
     await p.push(normal[0], normal[1]);
     await sleep(60);
@@ -223,6 +226,7 @@ export async function stationDockSmoke(
       start,
       start.systemId,
       players.map((p) => p.actor().id),
+      undefined,
       { at: [44, 186], heading: 0 },
     );
     await Promise.all(players.map((p) => subscribeBerths(p, wait)));
@@ -291,13 +295,10 @@ export async function stationHangarSmoke(
     const stationId = "keystone-test";
     // Ships of earlier players wait in a row every 50 m along x. The station is turned by a quarter, so
     // that its freight lane does not lead through them.
-    placeKeystone(
-      operator,
-      start,
-      start.systemId,
-      [p.actor().id],
-      { at: [-110, 84], heading: Math.PI / 2 },
-    );
+    placeKeystone(operator, start, start.systemId, [p.actor().id], undefined, {
+      at: [-110, 84],
+      heading: Math.PI / 2,
+    });
     await subscribeBerths(p, wait);
     await wait(() => {
       const row = p.c.db.visibleStations.stationId.find(stationId);

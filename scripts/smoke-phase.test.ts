@@ -4,6 +4,7 @@ import {
   enterNativePilotSeatFresh,
   runSmokePhase,
   sendSeatedPilotIntent,
+  LATE_COMMAND_MESSAGE,
   STALE_SHIP_POWER_MESSAGE,
   waitForFreshShipPowerTick,
 } from "./smoke-phase";
@@ -232,11 +233,15 @@ describe("smoke-phase (#230)", () => {
     let calls = 0;
     f.setIntent.mockImplementation(async () => {
       calls++;
-      if (calls === 1) {
-        setTimeout(() => f.advanceTick(102n, true), 5);
-        throw Object.assign(new Error(STALE_SHIP_POWER_MESSAGE), {
-          name: "SenderError",
-        });
+      if (calls <= 2) {
+        const tick = 101n + BigInt(calls);
+        setTimeout(() => f.advanceTick(tick, true), 5);
+        throw Object.assign(
+          new Error(
+            calls === 1 ? STALE_SHIP_POWER_MESSAGE : LATE_COMMAND_MESSAGE,
+          ),
+          { name: "SenderError" },
+        );
       }
     });
     setTimeout(() => f.advanceTick(101n, true), 5);
@@ -247,9 +252,9 @@ describe("smoke-phase (#230)", () => {
       throttle: 1,
       turn: 1,
     });
-    expect(f.setIntent).toHaveBeenCalledTimes(2);
+    expect(f.setIntent).toHaveBeenCalledTimes(3);
     expect(f.setIntent.mock.calls[0]?.[0]).toMatchObject({ sequence: 1n });
-    expect(f.setIntent.mock.calls[1]?.[0]).toMatchObject({ sequence: 2n });
+    expect(f.setIntent.mock.calls[2]?.[0]).toMatchObject({ sequence: 3n });
 
     // Case 2: real authority rejection ("Occupy the control station to pilot") must fail IMMEDIATELY without retry.
     f.setIntent.mockReset();
@@ -258,7 +263,7 @@ describe("smoke-phase (#230)", () => {
         name: "SenderError",
       }),
     );
-    setTimeout(() => f.advanceTick(103n, true), 5);
+    setTimeout(() => f.advanceTick(104n, true), 5);
     await expect(
       sendSeatedPilotIntent({
         phase: "alpha:authoritative-flight:set-intent",

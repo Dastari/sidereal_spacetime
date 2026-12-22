@@ -22,6 +22,7 @@ vi.mock("./station-outside", () => ({
   },
   stationPeopleSeenFromSpace: () => [],
 }));
+vi.mock("./station-berths", () => ({ berthedShips: () => [] }));
 vi.mock("./combat", () => ({ clearAim: () => {} }));
 vi.mock("./construction-doors", () => ({ constructionCollision: () => ({}) }));
 vi.mock("../../sim/src/construction-collision", () => ({

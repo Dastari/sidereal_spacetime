@@ -295,6 +295,22 @@ it("reports repeated stale ticks and stops when power updates stall", async () =
     expect(f.send).toHaveBeenCalledTimes(advancing ? 4 : 1);
   }
 });
+it("keeps steering when a command waited too long in the server's queue", async () => {
+  const f = setup(),
+    c = {};
+  f.send.mockRejectedValueOnce(
+    new Error(
+      "SenderError: Steering command arrived too late; send the current controls again",
+    ),
+  );
+  f.tx.offer(c, ahead, true, 1n);
+  await flush();
+  f.at(100);
+  expect(f.tx.offer(c, { ...idle, turn: -1 }, true, 2n)).toBe(true);
+  await flush();
+  expect(f.send).toHaveBeenLastCalledWith(c, { ...idle, turn: -1 });
+  expect(f.error).not.toHaveBeenCalled();
+});
 it("never retries a control refusal as a stale tick", async () => {
   const f = setup(),
     c = {};

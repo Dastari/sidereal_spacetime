@@ -9,6 +9,7 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   KEYSTONE_PLAN,
+  berthOpensToSpace,
   stationDoorPassable,
   stationPlanErrors,
   type StationDoorKind,
@@ -251,7 +252,7 @@ export function compileStation(
 
   const mouths = new Map(
     plan.berths
-      .filter(({ kind }) => kind === "bay")
+      .filter(({ kind }) => berthOpensToSpace(kind))
       .map(({ room, at }) => [room, at]),
   );
 
@@ -333,7 +334,7 @@ export function compileStation(
         ...plan.berths
           .filter(
             (b) =>
-              b.kind !== "bay" &&
+              !berthOpensToSpace(b.kind) &&
               b.wing === wing.id &&
               rooms.get(b.room)!.deck === number,
           )
@@ -406,7 +407,7 @@ export function compileStation(
     });
   }
   for (const { id, kind, wing: wingId, room, normal, at } of plan.berths) {
-    if (kind === "bay") continue;
+    if (berthOpensToSpace(kind)) continue;
     const wing = wings.get(wingId)!,
       { deck } = rooms.get(room)!,
       half = BERTH_HATCH_M / 2,
@@ -682,7 +683,7 @@ export const stationStructure = (planId: string, revision: number) =>
 
 /** Something on a station that needs power. The id is a door, link or room. */
 export interface StationPowerUse {
-  kind: "door" | "lift" | "light";
+  kind: "door" | "lift" | "light" | "beam";
   id: string;
 }
 
