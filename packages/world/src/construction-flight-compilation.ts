@@ -1,3 +1,4 @@
+import { dropJets } from "./shown-figures";
 import { Range, type Infer } from "spacetimedb/server";
 import type {
   constructionFlightCompiled,
@@ -143,6 +144,8 @@ export function compileShipFlight(
   // Stable rejection and unchanged input are quiet, including malformed inputs
   // that cannot be hashed. The next real dirty event still retries compilation.
   if (!old || !sameCompiledState(old, row)) {
+    if (old?.status !== row.status || old.actuatorsJson !== row.actuatorsJson)
+      dropJets(db, shipId);
     if (old) db.constructionFlightCompiled.shipId.update(row);
     else db.constructionFlightCompiled.insert(row);
     report.changed++;

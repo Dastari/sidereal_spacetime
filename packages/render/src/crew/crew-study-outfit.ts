@@ -704,7 +704,8 @@ export function createStudyCrewOutfit(
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     for (const { motion } of active.values())
       motion?.update(clips, dt, crew.reducedMotion);
-    const nextSeated = clips.some((clip) => /sit|pilot_/.test(clip));
+    const nextSeated =
+      !crew.openSeat && clips.some((clip) => /sit|pilot_/.test(clip));
     if (nextSeated !== seated) {
       seated = nextSeated;
       active.get("back")?.stow(seated);

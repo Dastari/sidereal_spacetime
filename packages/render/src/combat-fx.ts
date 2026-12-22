@@ -47,8 +47,10 @@ export interface CombatActionState {
 interface Body {
   /** Ship-frame root of the body (x, elevation, -y). */
   root: TransformNode;
-  held?: Pick<VoxelHeldItem, "muzzle" | "itemId" | "playItem" | "reload"> &
-    Partial<Pick<VoxelHeldItem, "visual">>;
+  held?: Pick<VoxelHeldItem, "muzzle" | "itemId"> & {
+    playItem(...args: Parameters<VoxelHeldItem["playItem"]>): unknown;
+    reload(...args: Parameters<VoxelHeldItem["reload"]>): unknown;
+  } & Partial<Pick<VoxelHeldItem, "visual">>;
   play?: (clip: string) => void;
   /** Rig joints, for recoil. Without them the shot still shows. */
   joints?: ReadonlyMap<string, TransformNode>;
