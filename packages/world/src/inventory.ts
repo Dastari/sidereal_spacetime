@@ -17,7 +17,7 @@ import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import { AMMO_REFILL_SPECS } from "@sidereal/content/weapon-ammunition";
 import { clearAim } from "./combat";
 import { useItemInternal } from "./inventory-consumables";
-import { ensureStarterAmmo } from "./personal-kit";
+import { ensureStarterAmmo, settleStarterClothing } from "./personal-kit";
 import {
   SenderError,
   t,
@@ -319,6 +319,8 @@ function claimKitInternal(ctx: Context) {
   };
   grid("Pockets", 4, 2, 6, true);
   const pack = item("field-pack", "", 0, 0, "back");
+  item("wardrobe-basic-jumpsuit", "", 0, 0, "uniform");
+  item("wardrobe-basic-deck-boots", "", 0, 0, "boots");
   const packGrid = grid("Field backpack", 8, 6, 24, false, pack);
   item("compact-pistol", packGrid, 0, 0);
   item("carbine", packGrid, 2, 0);
@@ -379,6 +381,7 @@ function claimKitInternal(ctx: Context) {
       slot,
       itemId: "",
     });
+  settleStarterClothing(ctx, characterId);
 }
 type Mutation = { expectedRevision: bigint; operationId: string };
 export function transaction(
