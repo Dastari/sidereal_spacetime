@@ -1,0 +1,346 @@
+/**
+ * Where ships are, for views that do not need the exact position (#512).
+ *
+ * A flying ship writes its `ship_world_motion` row at every step, and SpacetimeDB runs a view again
+ * when any row it read has changed. Most views read that row only to learn the ship's system, and
+ * others only to learn who is in range. Both change seldom. `ship_place`, `ship_cell`,
+ * `system_place` and `space_contacts` hold those answers.
+ *
+ * They are remembered answers, never an authority. Reducers do not read them. Views get them through
+ * `auth.gameView`: `ctx.db.shipWorldMotion` answers the system from the place row and reads the real
+ * row when a view uses a position, and `rememberedContacts` gives the ids in range. Without a row a
+ * view measures as before.
+ *
+ * Contacts are written at the end of the world step, in the transaction that moved the ships. Every
+ * other write of a motion goes through `saveShipMotion` or `addShipMotion`, which drop all contacts
+ * until the next step (ship-place.test.ts looks for writes that do not).
+ */
+import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
+import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
+import type world from "./index";
+import type * as tables from "./ship-place-tables";
+import type { BodyMotionRow, ShipMotionRow, SystemRow } from "./shared-world";
+
+type Db = ReducerCtx<InferSchema<typeof world>>["db"];
+type PlaceTables = "shipPlace" | "shipCell" | "systemPlace" | "spaceContacts";
+/** Small databases of older tests have none of the place tables. */
+type PlaceDb = Pick<Db, "shipWorldMotion"> & Partial<Pick<Db, PlaceTables>>;
+type StepDb = PlaceDb &
+  Pick<Db, "worldSystem" | "systemBody" | "bodyWorldMotion"> &
+  Partial<Pick<Db, "worldAdmission" | "stationVisit" | "stationPlanHost">>;
+type Contacts = Infer<typeof tables.spaceContacts.rowType>;
+
+/** Detailed hatch state of other ships is public this far, less than discovery. */
+export const HATCH_RANGE_M = 250;
+
+type Cell = Infer<typeof tables.shipCell.rowType>;
+type Place = Infer<typeof tables.shipPlace.rowType>;
+/** `place` and `cell` are the stored rows, when the caller has them already. */
+function syncShipPlace(
+  db: PlaceDb,
+  row: ShipMotionRow,
+  place = db.shipPlace?.shipId.find(row.shipId),
+  old = db.shipCell?.shipId.find(row.shipId),
+) {
+  const { shipPlace, shipCell } = db;
+  if (!shipPlace || !shipCell) return;
+  const { shipId, systemId } = row;
+  let cell;
+  try {
+    cell = spatialCell(row);
+  } catch {
+    // No valid point: views look at the row itself.
+    return dropShipPlace(db, shipId);
+  }
+  if (!place) shipPlace.insert({ shipId, systemId });
+  else if (place.systemId !== systemId)
+    shipPlace.shipId.update({ shipId, systemId });
+  const next = {
+    shipId,
+    cellX: BigInt(cell.cellX),
+    cellY: BigInt(cell.cellY),
+  };
+  if (!old) shipCell.insert(next);
+  else if (old.cellX !== next.cellX || old.cellY !== next.cellY)
+    shipCell.shipId.update(next);
+}
+function dropShipPlace({ shipPlace, shipCell }: PlaceDb, shipId: string) {
+  if (shipPlace?.shipId.find(shipId)) shipPlace.shipId.delete(shipId);
+  if (shipCell?.shipId.find(shipId)) shipCell.shipId.delete(shipId);
+}
+/** Views measure for themselves until the next world step. */
+function forgetContacts(db: Partial<Pick<Db, "spaceContacts">>) {
+  const contacts = db.spaceContacts;
+  if (!contacts) return;
+  for (const { observerId } of [...contacts.iter()])
+    contacts.observerId.delete(observerId);
+}
+/** The one way to change where a ship is, outside the physics of the world step. */
+export function saveShipMotion(db: object, row: ShipMotionRow) {
+  const at = db as PlaceDb;
+  at.shipWorldMotion.shipId.update(row);
+  syncShipPlace(at, row);
+  forgetContacts(at);
+}
+/** The one way to add a ship to a system. */
+export function addShipMotion(db: object, row: ShipMotionRow) {
+  const at = db as PlaceDb;
+  at.shipWorldMotion.insert(row);
+  syncShipPlace(at, row);
+  forgetContacts(at);
+}
+/** After bodies were added, removed or moved outside the world step. */
+export const bodiesChanged = (db: object) => forgetContacts(db as PlaceDb);
+
+const sorted = (ids: string[]) =>
+  JSON.stringify(ids.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+type Observer = { id: string; systemId: string; x: number; y: number };
+/** Exactly the ships and bodies that `shipContacts` and `bodyContacts` measure. */
+function contactsOf(
+  observer: Observer,
+  ships: readonly ShipMotionRow[],
+  bodies: readonly BodyMotionRow[],
+): Contacts | undefined {
+  try {
+    const cell = spatialCell(observer),
+      { x, y } = observer;
+    const inReach = (row: ShipMotionRow | BodyMotionRow) =>
+      row.systemId === observer.systemId &&
+      Math.abs(Number(row.cellX) - cell.cellX) <= 1 &&
+      Math.abs(Number(row.cellY) - cell.cellY) <= 1 &&
+      withinSpaceDiscovery(observer, row);
+    // The observer's own ship always belongs to it.
+    const found = ships.filter((s) => s.shipId === observer.id || inReach(s));
+    return {
+      observerId: observer.id,
+      systemId: observer.systemId,
+      shipsJson: sorted(found.map((s) => s.shipId)),
+      nearJson: sorted(
+        found
+          .filter((s) => Math.hypot(s.x - x, s.y - y) <= HATCH_RANGE_M)
+          .map((s) => s.shipId),
+      ),
+      bodiesJson: sorted(bodies.filter(inReach).map((b) => b.bodyId)),
+    };
+  } catch {
+    return undefined;
+  }
+}
+/**
+ * End of the world step, after everything that moves a ship. `connected` are the characters in the
+ * game. `moved` says that physics changed a position or that it is time to look at everything again,
+ * which covers rows an operator changed with SQL. Otherwise only missing rows are filled in: after an
+ * upgrade, a login, or a write that dropped the contacts.
+ */
+export function syncShipPlaces(
+  db: StepDb,
+  connected: readonly { id: string }[],
+  moved: boolean,
+) {
+  const { shipPlace, shipCell, systemPlace, spaceContacts } = db;
+  if (!shipPlace || !shipCell || !systemPlace || !spaceContacts) return;
+  if (systemPlace.count() !== db.worldSystem.count()) {
+    for (const { id } of [...systemPlace.iter()])
+      if (!db.worldSystem.id.find(id)) systemPlace.id.delete(id);
+    for (const { id } of db.worldSystem.iter())
+      if (!systemPlace.id.find(id)) systemPlace.insert({ id });
+  }
+
+  // Where connected players look from: the ship they are admitted with, or the station they are on.
+  const lookouts = new Set<string>(),
+    stations = new Set<string>();
+  for (const { id } of connected) {
+    const admission = db.worldAdmission?.characterId.find(id);
+    if (admission) lookouts.add(admission.shipId);
+    const visit = db.stationVisit?.characterId.find(id);
+    if (visit) stations.add(visit.stationId);
+  }
+  const old = new Map([...spaceContacts.iter()].map((c) => [c.observerId, c]));
+  const ships = db.shipWorldMotion.count();
+  if (
+    !moved &&
+    shipPlace.count() === ships &&
+    shipCell.count() === ships &&
+    old.size === lookouts.size + stations.size &&
+    [...lookouts, ...stations].every((id) => old.has(id))
+  )
+    return;
+
+  const rows = [...db.shipWorldMotion.iter()],
+    byId = new Map(rows.map((row) => [row.shipId, row])),
+    places = new Map<string, Place>([...shipPlace.iter()].map(keyed)),
+    cells = new Map<string, Cell>([...shipCell.iter()].map(keyed));
+  for (const row of rows)
+    syncShipPlace(db, row, places.get(row.shipId), cells.get(row.shipId));
+  for (const id of new Set([...places.keys(), ...cells.keys()]))
+    if (!byId.has(id)) dropShipPlace(db, id);
+
+  const observers: Observer[] = [];
+  for (const id of lookouts) {
+    const ship = byId.get(id);
+    if (ship) observers.push({ ...ship, id });
+  }
+  for (const id of stations) {
+    const host = db.stationPlanHost?.stationId.find(id);
+    if (host) observers.push({ ...host, id });
+  }
+  const bodies = observers.length ? unchartedBodies(db) : [];
+  for (const observer of observers) {
+    const before = old.get(observer.id),
+      next = contactsOf(observer, rows, bodies);
+    if (!next) continue;
+    old.delete(observer.id);
+    if (!before) spaceContacts.insert(next);
+    else if (
+      (Object.keys(next) as (keyof Contacts)[]).some(
+        (key) => next[key] !== before[key],
+      )
+    )
+      spaceContacts.observerId.update(next);
+  }
+  for (const id of old.keys()) spaceContacts.observerId.delete(id);
+}
+const keyed = <T extends { shipId: string }>(row: T) =>
+  [row.shipId, row] as const;
+/** Charted bodies are always shown, so only the others are measured. */
+function unchartedBodies(db: StepDb) {
+  const rows: BodyMotionRow[] = [];
+  for (const body of db.systemBody.iter()) {
+    if (body.charted) continue;
+    const motion = db.bodyWorldMotion.bodyId.find(body.id);
+    if (motion && motion.systemId === body.systemId) rows.push(motion);
+  }
+  return rows;
+}
+
+/** A motion row whose position is read only when somebody asks for it. */
+type PlacedMotion = ShipMotionRow & {
+  /** The cell of the position, without reading it. The position is then a valid point. */
+  placedCell?: () => { cellX: number; cellY: number };
+};
+function placedMotion(db: PlaceDb, place: Place): PlacedMotion {
+  let row: ShipMotionRow | null | undefined;
+  const exact = () => (row ??= db.shipWorldMotion.shipId.find(place.shipId))!;
+  return Object.defineProperty(
+    {
+      shipId: place.shipId,
+      systemId: place.systemId,
+      // Enumerable on purpose: a view that copies the row gets a true copy.
+      get x() {
+        return exact().x;
+      },
+      get y() {
+        return exact().y;
+      },
+      get vx() {
+        return exact().vx;
+      },
+      get vy() {
+        return exact().vy;
+      },
+      get heading() {
+        return exact().heading;
+      },
+      get omega() {
+        return exact().omega;
+      },
+      get serverTick() {
+        return exact().serverTick;
+      },
+      get cellX() {
+        return exact().cellX;
+      },
+      get cellY() {
+        return exact().cellY;
+      },
+    },
+    "placedCell",
+    {
+      value: () => {
+        const cell = db.shipCell?.shipId.find(place.shipId);
+        return cell
+          ? { cellX: Number(cell.cellX), cellY: Number(cell.cellY) }
+          : spatialCell(exact());
+      },
+      enumerable: false,
+    },
+  );
+}
+/** Asks for the cell, or undefined for a plain motion row. */
+export const placedCellOf = (row: object) => (row as PlacedMotion).placedCell;
+
+const REMEMBERS = Symbol("view that may use remembered answers");
+/** True in the context `auth.gameView` makes. Inside a reducer the answers may be old. */
+export const remembers = (db: object) =>
+  (db as { [REMEMBERS]?: boolean })[REMEMBERS] === true;
+/** Who and what is in range of a ship or station, or undefined: measure it. */
+export function rememberedContacts(
+  db: object,
+  observerId: string,
+  systemId: string,
+) {
+  if (!remembers(db)) return undefined;
+  const row = (db as PlaceDb).spaceContacts?.observerId.find(observerId);
+  if (row?.systemId !== systemId) return undefined;
+  const ids = (json: string) => JSON.parse(json) as string[];
+  return {
+    ships: () => ids(row.shipsJson),
+    near: () => ids(row.nearJson),
+    bodies: () => ids(row.bodiesJson),
+  };
+}
+/** The tables a view sees instead of the fast ones. Part of `viewContext` (auth.ts). */
+export function placedShips(db: PlaceDb & Partial<Pick<Db, "worldSystem">>) {
+  const out: PropertyDescriptorMap = { [REMEMBERS]: { value: true } };
+  const places = db.shipPlace,
+    motions = db.shipWorldMotion;
+  if (places && motions)
+    out.shipWorldMotion = {
+      enumerable: true,
+      value: {
+        shipId: {
+          find(id: string) {
+            const place = places.shipId.find(id);
+            return place ? placedMotion(db, place) : motions.shipId.find(id);
+          },
+        },
+        by_system: motions.by_system,
+        by_cell: motions.by_cell,
+        iter: () => motions.iter(),
+        count: () => motions.count(),
+      },
+    };
+  const systems = db.worldSystem,
+    known = db.systemPlace;
+  if (systems && known)
+    out.worldSystem = {
+      enumerable: true,
+      value: {
+        id: {
+          find(id: string) {
+            if (!known.id.find(id)) return systems.id.find(id);
+            let row: SystemRow | null | undefined;
+            const exact = () => (row ??= systems.id.find(id))!;
+            return {
+              id,
+              get seedRevision() {
+                return exact().seedRevision;
+              },
+              get seedSha256() {
+                return exact().seedSha256;
+              },
+              get migrationRevision() {
+                return exact().migrationRevision;
+              },
+              get lastSimulationTick() {
+                return exact().lastSimulationTick;
+              },
+            };
+          },
+        },
+        iter: () => systems.iter(),
+        count: () => systems.count(),
+      },
+    };
+  return out;
+}

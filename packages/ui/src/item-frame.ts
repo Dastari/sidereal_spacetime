@@ -425,7 +425,7 @@ export function drawItemFrame(
   drawItemFrameDirect(c, rect, { ...options, rarity });
 }
 
-/** Stable appearance examples, not a server-owned rarity or loot valuation. */
+/** Looks of the first items. Everything newer carries its quality in its id. */
 export const ITEM_PRESENTATION: Readonly<
   Record<string, { rarity: ItemRarity }>
 > = {
@@ -440,6 +440,18 @@ export const ITEM_PRESENTATION: Readonly<
   "field-pack": { rarity: "uncommon" },
   "resource-canister": { rarity: "common" },
 };
+/** Arsenal ids name their set (`wardrobe-epic-…`, `wardrobe-legend-…`) or end in
+ * their quality. A superior piece is an ordinary one with epic statistics. */
+function arsenalRarity(definitionId: string): ItemRarity | undefined {
+  if (/^(wardrobe-)?legend-/.test(definitionId)) return "legendary";
+  if (definitionId.startsWith("wardrobe-epic-")) return "epic";
+  const quality = /^wardrobe-.+-(uncommon|rare|superior)$/.exec(
+    definitionId,
+  )?.[1];
+  return quality === "superior"
+    ? "epic"
+    : (quality as "uncommon" | "rare" | undefined);
+}
 export function itemRarity(definitionId: string): ItemRarity {
   const archetype = definitionId.startsWith("crew-")
     ? definitionId.split("-")[1]
@@ -458,6 +470,12 @@ export function itemRarity(definitionId: string): ItemRarity {
   return (
     ITEM_PRESENTATION[definitionId]?.rarity ??
     armor[archetype] ??
-    (definitionId.startsWith("legend-") ? "legendary" : "common")
+    arsenalRarity(definitionId) ??
+    "common"
   );
+}
+/** The rarity in words, for a card or a spoken name. Nothing for a common item. */
+export function rarityLabel(definitionId: string, before = "") {
+  const rarity = itemRarity(definitionId);
+  return rarity === "common" ? "" : before + ITEM_RARITY_PALETTES[rarity].label;
 }
