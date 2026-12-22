@@ -91,8 +91,6 @@ def row(p, seed, kinds, depth=2, gap=0.012, w=W):
                     break
                 for k in range(depth):
                     y = -0.12 + k * 0.15
-                    if k and p.lod:
-                        continue
                     c = x + pw / 2
                     if k:  # the back row shows only between the front ones and from above
                         s = 0.5 * pw - 0.012

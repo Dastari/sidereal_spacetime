@@ -81,7 +81,7 @@ void (async () => {
   const started = performance.now(),
     dressed = async (far: boolean) => ({
       ...(await stationPiecesFromKit(far)),
-      ...(params.has("empty") ? {} : await stationFurnishPieces(far)),
+      ...(params.has("empty") ? {} : await stationFurnishPieces()),
     }),
     paintSets = stationFurnishPaintSets(),
     pieces = await dressed(false),

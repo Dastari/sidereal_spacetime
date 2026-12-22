@@ -14,7 +14,7 @@ import type {
   StationLinkKind,
   StationRect,
 } from "@sidereal/content/station-plan";
-import type { StationFurnish } from "@sidereal/content/station-furnish";
+import type { StationFurnishRow } from "@sidereal/content/station-furnish";
 import type { StationSink } from "./geometry";
 import type { StationRoomStyle } from "./layout";
 
@@ -70,6 +70,8 @@ export interface StationFixtureSpec {
   /** Of the plan: what a crate holds, what a cover is made of. */
   group?: string;
   material?: string;
+  /** Seen from another room or from far: the simple version. */
+  far?: boolean;
 }
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
@@ -672,7 +674,7 @@ export type StationPieceSet = typeof plain & {
   dress?: (
     solid: StationSink,
     clear: StationSink,
-    spec: { room: string; furnish: StationFurnish },
+    spec: { row: StationFurnishRow; far?: boolean },
   ) => void;
 };
 export const createStationPieces = (

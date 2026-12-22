@@ -2,12 +2,22 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  stationFixtureSize,
+  stationStructure,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
+import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import {
   createStationGeometry,
   STATION_PAINT_SET_ROW,
   STATION_PALETTE_ROWS,
 } from "../station/geometry";
+import {
+  stationFurnitureIsNear,
+  stationFurnitureSquares,
+  type StationFurnitureItem,
+} from "../station/furniture";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import {
   STATION_FURNISH_PAINTS,
@@ -16,6 +26,7 @@ import {
   stationFurnishFixtures,
   stationFurnishPaintSets,
   stationFurnishRow,
+  stationFurnishSmall,
 } from "./furnish";
 
 const folder = new URL(
@@ -36,13 +47,12 @@ const kit = createStationKit(
     }),
   stationFurnishRow,
 );
+const draw = stationFurnishDress(kit);
 const dress = (room: string, lod: 0 | 1) => {
   const solid = createStationGeometry(0),
     clear = createStationGeometry(0);
-  stationFurnishDress(kit, { lod })(solid, clear, {
-    room,
-    furnish: KEYSTONE_FURNISH,
-  });
+  for (const row of KEYSTONE_FURNISH.rooms[room]!)
+    draw(solid, clear, { row, far: lod === 1 });
   return solid.triangles + clear.triangles;
 };
 
@@ -83,6 +93,102 @@ describe("station furniture", () => {
       expect(dress(room, 1)).toBeLessThan(150_000);
     },
   );
+  it("leaves room for the walls in every view, all doors open", () => {
+    const station = stationStructure("keystone", 1)!,
+      { plan } = station,
+      fixtures = stationFurnishFixtures(kit),
+      wing = (id: string) => plan.wings.find((own) => own.id === id)!,
+      cost = (draw: StationFurnitureItem["draw"], far: boolean) => {
+        const geometry = createStationGeometry(0);
+        draw(geometry, geometry, far);
+        return geometry.triangles;
+      },
+      known = new Map<string, number[]>(),
+      squares = new Map<string, { box: number[]; cost: number[] }[]>();
+    for (const [id, room] of station.rooms) {
+      const items: (StationFurnitureItem & { cost: number[] })[] = [],
+        add = (
+          key: string,
+          at: StationFurnitureItem["at"],
+          draw: StationFurnitureItem["draw"],
+        ) => {
+          if (!known.has(key))
+            known.set(key, [cost(draw, false), cost(draw, true)]);
+          items.push({ at, draw, cost: known.get(key)! });
+        };
+      for (const fixture of plan.fixtures)
+        if (fixture.room === id && fixtures[fixture.kind])
+          add(
+            fixture.id,
+            wingToStation(wing(fixture.wing), fixture.at),
+            (solid, _clear, far) =>
+              fixtures[fixture.kind]!(solid, {
+                ...fixture,
+                size: stationFixtureSize(fixture) ?? [1, 1, 1],
+                far,
+              }),
+          );
+      for (const row of KEYSTONE_FURNISH.rooms[id] ?? [])
+        add(
+          row[0],
+          wingToStation(wing(room.wing), [row[1], row[2]]),
+          (solid, clear, far) => draw(solid, clear, { row, far }),
+        );
+      squares.set(
+        id,
+        stationFurnitureSquares(items).map((square) => ({
+          box: square.box,
+          cost: [0, 1].map((far) =>
+            (square.items as typeof items).reduce(
+              (sum, item) => sum + item.cost[far]!,
+              0,
+            ),
+          ),
+        })),
+      );
+    }
+    // What the camera of the game takes in around the player, metres.
+    const REACH_M = 30;
+    let most = 0,
+      where = "";
+    for (const deck of station.decks.values()) {
+      const doors = new Set(deck.openings.map(({ id }) => id)),
+        points = deck.rooms.flatMap(({ polygon }) => [...polygon]),
+        [xs, ys] = [0, 1].map((k) => points.map((p) => p[k]!)) as [
+          number[],
+          number[],
+        ];
+      for (let x = Math.min(...xs) + 1; x < Math.max(...xs); x += 4)
+        for (let y = Math.min(...ys) + 1; y < Math.max(...ys); y += 4) {
+          const own = station.roomAt(deck.deck, x, y)?.id;
+          if (!own) continue;
+          let triangles = 0;
+          for (const id of visibleStationRooms(station, deck.deck, x, y, doors))
+            for (const { box, cost } of squares.get(id) ?? []) {
+              const [x0, y0, x1, y1] = box as [number, number, number, number],
+                distance = Math.hypot(
+                  Math.max(x0 - x, 0, x - x1),
+                  Math.max(y0 - y, 0, y - y1),
+                );
+              if (distance < REACH_M)
+                triangles +=
+                  cost[stationFurnitureIsNear(distance, id === own) ? 0 : 1]!;
+            }
+          if (triangles > most) {
+            most = triangles;
+            where = `${own} ${x},${y}`;
+          }
+        }
+    }
+    expect(most, where).toBeGreaterThan(100_000);
+    expect(most, where).toBeLessThan(280_000);
+  });
+  it("leaves cups and papers out of the far view, and nothing else", () => {
+    const small = stationFurnishSmall(kit);
+    for (const id of ["top.mug", "good.can", "top.tablet"])
+      expect(small.has(id), id).toBe(true);
+    for (const id of small) expect(id).toMatch(/^(top|good)\./);
+  });
   it("draws every fixture of the plan, and a lid that something else opens apart", () => {
     const own = stationFurnishFixtures(kit),
       open = stationFurnishFixtures(kit, { closed: false });

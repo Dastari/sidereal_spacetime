@@ -95,7 +95,7 @@ def shells(points, triangles):
     return out.values()
 
 
-def machine(p, path, scale=1.0):
+def machine(p, path, scale=1.0, far=0.18):
     for paint, points, normals, triangles in read(path):
         # Ship parts name their materials after the slots: `slot0_primary`.
         slot, pin, shade = (paint.split("_", 1)[1], "", 1.0) if paint.startswith("slot") else PAINT[paint]
@@ -103,7 +103,7 @@ def machine(p, path, scale=1.0):
         for shell in shells(points, triangles):
             corners = [points[i] for t in shell for i in t]
             size = sorted(max(c[k] for c in corners) - min(c[k] for c in corners) for k in range(3))
-            if size[1] < (0.30 if p.lod else 0.055):  # bolts, and far away every small part
+            if size[1] < (far if p.lod else 0.055):  # bolts, and far away every small part
                 continue
             with p.pin(pin):
                 for t in shell:
@@ -118,4 +118,4 @@ for _name, _w, _h, _note in (
 
 @fitting("machine.reactor", (4.4, 4.8, 3.8), "Station reactor: the game's large ship reactor, a quarter bigger", "machines")
 def _(p):
-    machine(p, PARTS / "reactor.lg.glb", 1.25)
+    machine(p, PARTS / "reactor.lg.glb", 1.25, 0.055)

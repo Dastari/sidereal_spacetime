@@ -665,7 +665,7 @@ async function buildWorld(
         {},
         ...(await Promise.all([
           stationPiecesFromKit(true),
-          stationFurnishPieces(true),
+          stationFurnishPieces(),
         ])),
       ),
     paintSets: stationFurnishPaintSets(),

@@ -39,19 +39,13 @@ export function stationFurnishKit() {
     throw error;
   }));
 }
-/** Furniture for a view; `outside` uses the version for flight distance.
- * Rooms stay empty, and fixtures plain, when the files cannot be had. */
-export const stationFurnishPieces = (
-  outside = false,
-): Promise<Partial<StationPieceSet>> =>
+/** Rooms stay empty, and fixtures plain, when the files cannot be had. */
+export const stationFurnishPieces = (): Promise<Partial<StationPieceSet>> =>
   stationFurnishKit().then(
-    (kit) => {
-      const options = { lod: outside ? 1 : 0 } as const;
-      return {
-        dress: stationFurnishDress(kit, options),
-        fixture: stationFurnishFixtures(kit, options),
-      };
-    },
+    (kit) => ({
+      dress: stationFurnishDress(kit),
+      fixture: stationFurnishFixtures(kit),
+    }),
     (error: unknown) => {
       console.warn("station furniture unavailable", error);
       return {};

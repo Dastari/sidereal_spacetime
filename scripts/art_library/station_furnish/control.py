@@ -130,13 +130,16 @@ def _(p):
     with p.at(0, 0.33, 0.792, pi, 0):
         with p.at(0, 0, 0, 0, tilt):
             p.box("dark", (-0.90, 0.90), (-0.19, 0.20), (-0.004, 0.008), 0.003, skip="d")
-            with p.fine():
-                for bx in (-0.82, 0.10):
-                    for r in range(4):
-                        for c in range(9):
-                            k = (r * 5 + c * 3) % 11
-                            slot, paint = ("metal", "") if k > 2 else ("emit_a", "screen") if k == 0 else ("emit_b", "")
-                            with p.pin(paint or p._pin):
+            for bx in (-0.82, 0.10):
+                for r in range(4):
+                    for c in range(9):
+                        k = (r * 5 + c * 3) % 11
+                        slot, paint = ("metal", "") if k > 2 else ("emit_a", "screen") if k == 0 else ("emit_b", "")
+                        with p.pin(paint or p._pin):
+                            if p.lod:  # far away only the lit keys show
+                                if k < 3:
+                                    p.plate(slot, bx + c * 0.082, -0.15 + r * 0.082, bx + c * 0.082 + 0.062, -0.092 + r * 0.082, 0.012, 0, "top", 0.8)
+                            else:
                                 p.box(slot, (bx + c * 0.082, bx + c * 0.082 + 0.062), (-0.15 + r * 0.082, -0.092 + r * 0.082), (0.008, 0.020), 0, shade=0.55 if slot == "metal" else 0.8, skip="d")
     for x, kind in ((-0.48, "chart"), (0.48, "map")):
         with p.at(x, -0.22, 0.98, pi, -0.20):
