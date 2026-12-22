@@ -37,7 +37,7 @@ import {
   CREW_LOD,
   type CrewLodTier,
 } from "../presentation-lod";
-import type { VoxelCrewEva } from "./voxel-crew-clips";
+import type { VoxelCrewEva, VoxelCrewMotion } from "./voxel-crew-clips";
 import {
   createEvaBodyPresentation,
   evaHipLiftCorrection,
@@ -629,6 +629,12 @@ export function createRemoteCrew(
         /** The floor under a walker where it is drawn: stairs and lift cabins.
          * Undefined while that floor itself is not drawn. */
         heightOf?: (x: number, y: number, z: number) => number | undefined;
+        /** The steps at somebody's feet, or undefined on a level floor. */
+        groundAt?: (
+          x: number,
+          y: number,
+          z: number,
+        ) => VoxelCrewMotion["ground"];
       } = {},
     ) {
       if (disposed) return;
@@ -776,6 +782,10 @@ export function createRemoteCrew(
           dead: state.dead,
           reducedMotion,
           shotSequence: state.shotSequence,
+          ground:
+            state.eva || state.seated
+              ? undefined
+              : options.groundAt?.(d.x, d.y, d.z),
         });
         if (
           entry.lastShot !== undefined &&

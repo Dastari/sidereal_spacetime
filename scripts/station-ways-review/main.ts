@@ -346,6 +346,7 @@ function frame(time: number) {
       sprinting: speed > 5.5,
       crouching: false,
       combat: false,
+      ground: vessel.groundAt(x, y, height),
     });
   }
   const me = actors.find((a) => a.id === following)!,
