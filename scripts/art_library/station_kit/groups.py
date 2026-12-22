@@ -1,5 +1,9 @@
 """Show rooms for the kit, one per group: every piece in use, seen by the game's own camera."""
 
+import json
+from math import cos, pi, sin
+from pathlib import Path
+
 import corner
 from corner import ROWS, put
 from openings import LEAVES, STYLES
@@ -210,10 +214,17 @@ BUSY = [("vent", 2), ("pipes", 2), ("hatch", 2), ("radiator", 2), ("box", 2), ("
 GLASS = [("glass", 4), ("strip", 4), ("glass", 3), ("lean", 4), ("strip", 3), ("window", 2), ("glass", 2)]
 
 
+FAR = [("number", 8), ("alcove", 6)]
+COVERED = ("window", "glass", "strip", "lean", "control", "emitter", "number", "alcove", "ladder", "rib")
+
+
 def hull_run(length_, seed, glass=False):
     """The same choice as `hullRun` in runs.ts."""
     random = rng(seed)
     left, out = length_, []
+    # Every 20 to 30 m something for the eye from afar.
+    due = None if glass or length_ < 14 else 3 + int(random() * 8)
+    far = int(random() * 2)
 
     def pick(options):
         free = [o for o in options if o[1] <= left and o not in out[-3:]]
@@ -221,6 +232,11 @@ def hull_run(length_, seed, glass=False):
 
     busy = False
     while left > 0:
+        if due is not None and length_ - left >= due and left > FAR[far][1]:
+            due = length_ - left + 20 + int(random() * 10)
+            out += [FAR[far], ("rib", 1)]
+            left -= FAR[far][1] + 1
+            far = 1 - far
         for _ in range(2 + int(random() * 2)):
             if left > 0:
                 out.append(pick(BUSY if busy else GLASS if glass else CALM))
@@ -230,6 +246,21 @@ def hull_run(length_, seed, glass=False):
             left -= 1
         busy = not busy
     return [f"hull.{k}.{n}" for k, n in out]
+
+
+def hull_stripe(names):
+    """The same choice as `hullStripe` in runs.ts: (piece, metres from the start)."""
+    out, at = [], 0
+    for name in names:
+        n = length(name)
+        if name.split(".")[1] not in COVERED:
+            left, x = n, at
+            for size in (4, 2, 1):
+                while left >= size:
+                    out.append((f"hull.stripe.{size}", x))
+                    x, left = x + size, left - size
+        at += n
+    return out
 
 
 DECALS = {
@@ -259,6 +290,12 @@ def word(text, x, y, z, turn=0, size=1.0, paint="faction", flat=False):
         x += (widths.get(c, 1.42) + 0.22) * size if c != " " else 0.8 * size
 
 
+def section(text, x, y, z, turn=0):
+    """A section number on `hull.number.8`, as `sectionNumber` in kit-pieces.ts sets it."""
+    size = 1.35
+    word(text, x + 5.0 + (0.22 - sum(0.95 if c == "1" else 1.42 for c in text) - 0.22 * len(text)) * size / 2, y, z + 0.45 - 0.86 * size, turn=turn, size=size)
+
+
 def hull():
     # A two-deck outer wall 64 m long with a glass lounge, a control room and a mount, its corner, and the roof behind the lip.
     lower = ["hull.plate.4", "hull.plate.4", "hull.rib.1"] + hull_run(55, 7)
@@ -268,7 +305,12 @@ def hull():
         at = 0
         for name in names:
             put(name, at, 0, z)
+            if name == "hull.number.8":
+                section("21" if z else "11", at, 0, z)
             at += length(name)
+        for name, x in hull_stripe(names) if not z else ():
+            if x > skip:
+                put(name, x, 0, z)
         assert at == 64, at
         for name, x in hull_decals(names, seed):
             if x > skip:
@@ -431,10 +473,55 @@ def collar(x, y, reach, open_=1.0):
         put("dock.clamp.hand", x + m * 3, y - reach + 1)
 
 
-def docks():
-    # One deck of dock front: a collar berth, a liner gate and a hangar with its door half open.
+def sockets(name, x, y, z, turn=0.0):
+    """The sockets of a piece that stands at x, y, z, turned by `turn` radians: {name: [(x, y, z, turn, tilt)]}."""
+    row = next(p for p in json.loads((Path(__file__).parent / "pieces.json").read_text())["pieces"] if p["id"] == name)
+    out = {}
+    for s in row.get("sockets", ()):
+        a, b, c = s["at"]
+        out.setdefault(s["name"], []).append((x + a * cos(turn) - b * sin(turn), y + a * sin(turn) + b * cos(turn), z + c, turn + s.get("turn", 0.0), s.get("tilt", 0.0)))
+    return out
+
+
+def cargo_bay(x, y, width, depth=12, working=()):
+    """The same bay as `cargoBay` in cargo-bay.ts. `working` lists the emitters that pull: {index: (length, load)}."""
+    work, heads = dict(working), []
+    quarter = lambda turn: turn / (pi / 2)
+    for side, at in (("l", x - 3), ("r", x + width + 3)):
+        name = f"dock.cargo.jamb.{side}"
+        put(name, at, y)
+        on = sockets(name, at, y, 0)
+        heads += on["emitter"]
+        ax, ay, az, *_ = on["arm"][0]
+        put(f"dock.tractor.arm.{side}", ax, ay, az)
+        heads += sockets(f"dock.tractor.arm.{side}", ax, ay, az)["emitter"]
+        sx, sy, sz, *_ = on["strobe"][0]
+        put("dock.strobe" if work else "dock.strobe.off", sx, sy, sz, scale=1.6)
+    for i in range(width // 4):
+        put("dock.cargo.beam.4", x + i * 4, y)
+        put("dock.cargo.sill.4", x + i * 4, y)
+        put("dock.cargo.field.4", x + i * 4, y)
+        if i % 2 == 1 or width < 8:
+            hx, hy, hz, *_ = sockets("dock.cargo.beam.4", x + i * 4, y, 0)["yoke"][0]
+            put("dock.tractor.yoke", hx, hy, hz)
+            heads += sockets("dock.tractor.yoke", hx, hy, hz)["emitter"]
+    for i, (hx, hy, hz, turn, tilt) in enumerate(heads):
+        reach, wide, lean, yaw = work.get(i, (0, 0, tilt, 0))
+        put("dock.tractor.head" if i in work else "dock.tractor.head.off", hx, hy, hz, turn=quarter(turn + yaw), tilt=lean)
+        if i in work:
+            put("dock.tractor.beam", hx, hy, hz, turn=quarter(turn + yaw), tilt=lean, scale=(wide, reach, wide), local=(0, -1.3, 0))
+    for i in range((width - 4) // 4):
+        for j in range((depth - 6) // 4):
+            put("dock.cargo.pad.4", x + 4 + i * 4, y + 4 + j * 4)
+    put("dock.cargo.booth", x + 0.4, y + 1.0, turn=0)
+    put("dock.strobe" if work else "dock.strobe.off", x + 0.4 + 3.72, y + 1.0 + 2.9, 2.8)
+    return heads
+
+
+def docks(working=True):
+    # One deck of dock front: a collar berth and a liner gate without approach lights, and a large cargo bay with them.
     x = 0
-    for name in hull_run(8, 41):
+    for name in ("hull.plate.4", "hull.rib.1", "hull.vent.2", "hull.rib.1"):
         put(name, x, 0)
         x += length(name)
     collar(12, 0, 9)
@@ -445,42 +532,52 @@ def docks():
         put(name, x + 8, 0)
         x += length(name)
     put("dock.gate.8", 20, 0)
-    for name, at in (("hull.rib.1", 28), ("hull.vent.2", 29), ("hull.rib.1", 31)):
+    for name, at in (("hull.rib.1", 28), ("hull.vent.2", 29), ("hull.split.2", 31), ("hull.rib.1", 33)):
         put(name, at, 0)
-    put("dock.mouth.post.l", 32, 0)
-    put("dock.mouth.post.r", 56, 0)
-    for i in range(6):
-        put("dock.mouth.beam.4", 32 + i * 4, 0)
-        put("dock.mouth.sill.4", 32 + i * 4, 0)
-    for i, at in enumerate((33, 34.2, 50.8, 51)):
-        put("dock.door.4", at, 0.65 + (i % 2) * 0.24)
-    floor("hangar", 32, 1, 56, 13)
-    side(["face.wall.4"] * 6, 32, 13, 0)
-    side(["face.wall.4"] * 3, 56, 1, 3)
-    for i in range(14):
+    cargo_bay(37, 0, 24, 14, {1: (10.4, 3.0, -0.47, 0.60), 5: (6.4, 2.8, -0.22, 0.21)}.items() if working else ())
+    for name, at in (("hull.rib.1", 64), ("hull.split.4", 65), ("hull.pipes.2", 69), ("hull.rib.1", 71)):
+        put(name, at, 0)
+    pads = [(37 + 4 + a, 4 + b) for a in range(20) for b in range(8)]
+    floor("hangar", 34, 1, 64, 14, pads)
+    side(["face.wall.4", "bay.riser.2", "face.wall.4", "bay.pipes.2", "face.wall.4", "face.wall.4", "bay.power.2", "face.wall.4", "face.wall.4"], 34, 14, 0, paint="works")
+    side(["face.wall.4", "bay.pipes.2", "face.wall.4", "face.wall.2"], 64, 1, 3, paint="works")
+    for cx, cy, kind, paint in ((42.4, 5.6, "crate.m", "cargo:amber"), (43.5, 5.6, "crate.m", "cargo:amber"), (42.4, 6.8, "crate.m", "cargo:white"), (43.5, 6.8, "crate.m", "cargo:blue"),
+                                (46.6, 5.4, "crate.m", "cargo:red"), (47.7, 5.4, "crate.m", "cargo:red"), (54.4, 9.2, "crate.m", "cargo:white"), (55.5, 9.2, "crate.m", "cargo:white")):
+        put(kind, cx, cy, 0.02, paint=paint, scale=1.05)
+        if cy < 6:
+            put(kind, cx, cy, 0.9, paint=paint, scale=1.05)
+    for i in list(range(8)) + [16, 17]:
         put("hull.lip.4", i * 4, 0, 4.5)
+    for i in range(18):
         put("hull.keel.4", i * 4, 0)
     roof(0, 0, 32, 16, 4.5, 77, lips="")
     put("sign.frame.12", 14, 1.4, 4.9)
     put("aerial.dish.6", 4, 11, 4.9)
-    put("aerial.array.4", 10, 9, 4.9)
-    for i in range(9):
-        for m in (-6, 6):
-            put("dock.pad.light", 12 + m, -10 - i * 2.4)
-    put("dock.mast", 25, -9)
-    put("dock.buoy", 20, -20)
-    put("dock.buoy", 34, -20)
-    put("dock.lane.post", 44, -20)
-    for i in range(3):
-        put("truss.4", -4, -4 - i * 4)
-    put("platform.gun", -4, -16.4)
-    put("roof.mount.turret.xl", -6, -18.4, 0.30)
-    put("platform.pylon", 62, -8)
+    # Bars down the middle of the lane, buoys and posts at its sides: only in front of the cargo bay.
     for i in range(4):
-        put("joint.collar.4", 0, 16 - 4 * i, 4.9, turn=3)
+        put("dock.approach.bar", 49, -13 - i * 5.5, 0)
+    for x in (39, 59):
+        put("dock.buoy", x, -13)
+        put("dock.buoy", x, -21)
+    if working:
+        # Two crates on their way in.
+        for cx, cy, cz, turn, paint in ((46.2, -9.4, 1.5, 0.3, "cargo:amber"), (52.6, -8.2, 2.0, 0.7, "cargo:white")):
+            put("crate.m", cx, cy, cz, turn=turn, paint=paint, scale=1.8)
 
 
-SCENES = dict(hullfar=hull, docks=docks, dockside=docks, structure=structure, works=works, ways=ways, hull=hull, hullnear=hull, roofs=roofs, roofnear=roofs)
+def docks_idle():
+    docks(False)
+
+
+def docks_inside():
+    # What somebody in the bay sees: everything overhead is hidden with the roofs.
+    docks()
+    beams = [r for r in ROWS if r[0] == "dock.tractor.beam"]
+    ROWS[:] = [r for r in ROWS if not r[0].startswith(("dock.cargo.beam", "dock.tractor.")) or (r[0].startswith("dock.tractor.head") and r[3] < 3)]
+    ROWS.extend(beams[1:])
+
+
+SCENES = dict(hullfar=hull, docks=docks, dockside=docks, cargo=docks, cargoidle=docks_idle, cargoinside=docks_inside, structure=structure, works=works, ways=ways, hull=hull, hullnear=hull, roofs=roofs, roofnear=roofs)
 
 
 def build(scene):

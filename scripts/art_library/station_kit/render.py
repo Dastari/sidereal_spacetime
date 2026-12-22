@@ -18,13 +18,13 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
 import groups  # noqa: E402
-from themes import AMBER, EMBLEM, FACTIONS, FINISH, FIXED, faction, works  # noqa: E402
+from themes import AMBER, EMBLEM, FACTIONS, FINISH, FIXED, faction, public, works  # noqa: E402
 
 # packages/render: camera.fov = 0.5 (vertical), RPG_BETA = acos(1/sqrt 3), default orbit 0.45.
 FOV = 0.5
 ELEVATION = math.pi / 2 - math.acos(1 / math.sqrt(3))
 ORBIT = 0.45
-WARM, COOL = (1.0, 0.70, 0.42), (0.78, 0.89, 1.0)
+WARM, COOL, BEAM = (1.0, 0.70, 0.42), (0.78, 0.89, 1.0), FIXED["tractor"]["emit_a"]
 
 VIEWS = {  # target, half height at the target, orbit, elevation, fov
     "game": ((12.6, 9.9, 0.8), 9.7, ORBIT, ELEVATION, FOV),
@@ -41,15 +41,18 @@ VIEWS = {  # target, half height at the target, orbit, elevation, fov
     "hull": ((32.0, 3.0, 2.0), 19.0, ORBIT, ELEVATION, FOV),
     "hullnear": ((15.0, -0.3, 3.2), 5.2, 0.35, math.radians(20), FOV),
     "roofs": ((36.0, 30.0, 0.0), 34.0, ORBIT, ELEVATION, FOV),
-    "docks": ((28.0, -4.0, 0.0), 21.0, ORBIT, ELEVATION, FOV),
+    "docks": ((38.0, -5.5, 0.0), 19.0, ORBIT, ELEVATION, FOV),
+    "cargo": ((49.0, 0.5, 1.0), 13.0, ORBIT, ELEVATION, FOV),
+    "cargoidle": ((49.0, 0.5, 1.0), 13.0, ORBIT, ELEVATION, FOV),
     "dockside": ((16.0, -4.0, 1.6), 7.5, ORBIT, ELEVATION, FOV),
+    "cargoinside": ((47.0, 5.0, 0.6), 8.6, ORBIT, ELEVATION, FOV),
     "roofnear": ((20.0, 10.0, 0.0), 11.0, ORBIT, ELEVATION, FOV),
     "shop": ((3.9, 14.5, 1.5), 3.4, 0.40, math.radians(30), FOV),
 }
 
 
-def materials(name):
-    cache, themes = {}, {"faction": faction(name), "works": works(faction(name)), **FIXED}
+def materials(name, inside=False):
+    cache, themes = {}, {"faction": public(faction(name), name) if inside else faction(name), "works": works(faction(name), name), **FIXED}
 
     def get(paint, slot):
         key = (paint, slot)
@@ -98,9 +101,9 @@ def materials(name):
     return get, themes
 
 
-def place(rows, name, kit, lights=True):
+def place(rows, name, kit, lights=True, inside=False):
     """Lay out built kit pieces. `kit` is the folder written by build.py."""
-    get, themes = materials(name)
+    get, themes = materials(name, inside)
     manifest = {p["id"]: p for p in json.loads((HERE / "pieces.json").read_text())["pieces"]}
     fixtures = json.loads((Path(kit) / "fixtures.json").read_text())
     wanted = sorted({"badge." + EMBLEM[name] if r[0] == "badge" else r[0] for r in rows})
@@ -127,11 +130,11 @@ def place(rows, name, kit, lights=True):
             slot, _, fixed = me.materials[k].name.split(".", 1)[1].partition("@")
             s.material = get(fixed or paint, slot)
         stats["placed"] += 1
-        stats["triangles"] += manifest[piece]["triangles"]
+        stats["triangles"] += manifest[piece.removesuffix(".off")]["triangles"]
         stats["pieces"].add(piece)
         if lights:
             for l in fixtures.get(piece, ()):
-                c = {"warm": WARM, "cool": COOL, "amber": AMBER}.get(l["colour"]) or themes[paint][l["colour"]]
+                c = {"warm": WARM, "cool": COOL, "amber": AMBER, "beam": BEAM}.get(l["colour"]) or themes[paint][l["colour"]]
                 top = max(c)
                 data = bpy.data.lights.new("fixture", "POINT")
                 data.color, data.energy = [v / top for v in c], l["watts"]
@@ -263,11 +266,11 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.addons.get("cycles") or __import__("addon_utils").enable("cycles")
     scene = {"flight": "roof", "hullnear": "hull"}.get(a.view, a.view if a.view == "roof" or a.view in groups.SCENES else "corner")
-    stats = place(groups.build(scene), a.faction, a.kit)
+    stats = place(groups.build(scene), a.faction, a.kit, inside=scene in ("structure", "ways", "corner"))
     outside = a.view in ("roof", "flight")
     for d in json.loads(Path(a.dress).read_text()) if a.dress and scene == "corner" else ():
         props_from(d["blend"], d["rows"])
-    void(-16 if scene in ("hull", "hullnear", "hullfar", "roofs", "roofnear", "docks", "dockside") else -8 if scene == "roof" else -1.4)
+    void(-16 if scene in ("hull", "hullnear", "hullfar", "roofs", "roofnear", "docks", "dockside", "cargo", "cargoidle", "cargoinside") else -8 if scene == "roof" else -1.4)
     # Public rooms are brighter than the works.
     stage(*(1.35, 1.6) if scene in ("structure", "ways") else (1, 1))
     size = tuple(int(v) for v in a.size.split("x"))
