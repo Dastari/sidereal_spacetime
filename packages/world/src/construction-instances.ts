@@ -1,3 +1,4 @@
+import { saveCharacter, saveWalkStep, supportedBody } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -561,7 +562,7 @@ export function refitInstance(
           localY: nextInstance.spawnY,
           sprinting: false,
         },
-        (row) => ctx.db.character.id.update(row),
+        (row) => saveCharacter(ctx, row),
       );
       clearControls(ctx, actor.id);
     }
@@ -704,7 +705,7 @@ export function enterReview(
       localY: entry[1],
       sprinting: false,
     },
-    (row) => ctx.db.character.id.update(row),
+    (row) => saveCharacter(ctx, row),
   );
   clearControls(ctx, actor.id);
   receipt(ctx, op.key, op.request, instance.id, 1n);
@@ -800,7 +801,7 @@ export function switchReview(
       ...saved,
       reviewInstanceId: target.id,
     });
-  ctx.db.character.id.update({
+  saveCharacter(ctx, {
     ...actor,
     shipId: target.id,
     localX: entry[0],
@@ -882,7 +883,7 @@ export function leaveReview(
       localY: location.returnY,
       sprinting: false,
     },
-    (row) => ctx.db.character.id.update(row),
+    (row) => saveCharacter(ctx, row),
   );
   ctx.db.constructionLocation.characterId.delete(actor.id);
   clearControls(ctx, actor.id);
@@ -925,7 +926,7 @@ export function ownLocation(ctx: ReadContext) {
     return [];
   try {
     const standingElevationM = standingSupport({
-      actor,
+      actor: supportedBody(actor),
       location,
       instance,
       deck,
@@ -1105,7 +1106,7 @@ export function stepActor(
         localY: next.position[1],
         sprinting,
       },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveWalkStep(ctx, row),
     );
   return true;
 }

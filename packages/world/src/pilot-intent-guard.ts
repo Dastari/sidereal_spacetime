@@ -3,7 +3,7 @@ import {
   constructionPilotRepository,
   type ConstructionPilotContext,
 } from "./construction-pilot-authority";
-import { shipPowerExpired } from "./ship-power";
+import { shipPowerExpired, shipPowerPassedCommand } from "./ship-power";
 
 /** Exact `SenderError` message when a seated, authorized pilot's ship power solve lagged past 100 ms. */
 export const STALE_SHIP_POWER_ERROR =
@@ -14,8 +14,12 @@ export const OCCUPY_CONTROL_STATION_ERROR =
   "Occupy the control station to pilot";
 
 export const DAMAGE_UPDATE_ERROR = "Ship systems recalculating after damage";
+/** Exact message when a seated, authorized pilot's command waited so long in the server's
+ * queue that its input has expired (#230). Sending the current controls again is right. */
+export const LATE_COMMAND_ERROR =
+  "Steering command arrived too late; send the current controls again";
 export type PilotIntentRejectionReason =
-  "stale-power" | "damage-update" | "occupy-station";
+  "stale-power" | "damage-update" | "late-command" | "occupy-station";
 
 /**
  * Pure read-only check: returns true ONLY when a prefab ship has a clean,
@@ -88,7 +92,8 @@ export function classifyPilotIntentRejection(
     ctx.db.shipPowerState.shipId.find(station.shipId)?.corePowered
   )
     return "damage-update";
-  return isPrefabPowerStale(ctx, station.shipId)
-    ? "stale-power"
+  if (isPrefabPowerStale(ctx, station.shipId)) return "stale-power";
+  return shipPowerPassedCommand(ctx, station.shipId)
+    ? "late-command"
     : "occupy-station";
 }

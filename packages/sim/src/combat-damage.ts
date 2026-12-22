@@ -19,7 +19,7 @@ import {
 } from "@sidereal/content/ship-components-source";
 import { characterComponent } from "@sidereal/content/character-components";
 import { crewArmorPart } from "@sidereal/content/crew-armor";
-import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import { crewWardrobeItem, evaRating } from "@sidereal/content/crew-wardrobe";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import {
   weaponCalibre,
@@ -106,6 +106,18 @@ export interface CharacterArmorMitigation {
   pieces: number;
 }
 
+/** The rating of a crew set piece, from the tier of its archetype. */
+function componentRating(id: string, equippedSlot: string): number {
+  const component = characterComponent(id);
+  if (!component || component.slot !== equippedSlot) return 0;
+  const slotWeight = ARMOR_SLOT_WEIGHTS[equippedSlot] ?? 0;
+  const tier =
+    LEGACY_ARMORED_COMPONENT_TIER[component.id] ??
+    LEGACY_ARCHETYPE_ARMOR_TIER[component.archetype];
+  if (slotWeight <= 0 || !tier) return 0;
+  return round4(slotWeight * ARMOR_TIER_MULTIPLIERS[tier]);
+}
+
 /**
  * Resolve a single equipped item's provisional combat damage mitigation rating.
  * Fail-closed: unknown definitions, mismatched/empty slots, ordinary uniforms/clothing,
@@ -123,6 +135,9 @@ export function armorRatingForDefinition(
     const w = crewWardrobeItem(def.wardrobeId);
     if (!w || w.slot !== equippedSlot) return 0;
 
+    // Arsenal pieces protect exactly like the crew piece of their weight class.
+    if (w.comparable) return componentRating(w.comparable, equippedSlot);
+
     const slotWeight = ARMOR_SLOT_WEIGHTS[equippedSlot] ?? 0;
 
     // 1. Explicit armour-v1 part with tier >= 1 in a protective armor slot.
@@ -136,7 +151,7 @@ export function armorRatingForDefinition(
 
     // 2. Explicit study armored EVA hardware (e.g. `armor.chest.t3`, `armor.helmet.t2`, `armor.helmet.t1`).
     //    `t0` study clothing has tier 0 and yields strictly 0.
-    if (w.study && slotWeight > 0 && (w.eva || w.pressureCoverage?.length)) {
+    if (w.study && slotWeight > 0 && w.set) {
       const match = /^armor\.([a-z]+)\.t([1-3])$/.exec(w.study.id);
       if (match && match[1] === equippedSlot) {
         const tier = Number(match[2]) as 1 | 2 | 3;
@@ -146,34 +161,20 @@ export function armorRatingForDefinition(
 
     // 3. Rated EVA / pressure hardware (never RP wearables or ordinary clothing):
     //    modest light protection equivalent to tier 1 * 0.5 for that slot.
-    if (w.eva === "suit" && equippedSlot === "uniform") {
+    const rated = !!evaRating(w.id);
+    if (rated && equippedSlot === "uniform") {
       return round4(ARMOR_SLOT_WEIGHTS.chest * EVA_LIGHT_PROTECTION_FACTOR);
     }
-    if (
-      slotWeight > 0 &&
-      (w.eva === "helmet" ||
-        w.eva === "boots" ||
-        (w.pressureCoverage !== undefined && w.pressureCoverage.length > 0))
-    ) {
+    if (slotWeight > 0 && rated) {
       return round4(slotWeight * EVA_LIGHT_PROTECTION_FACTOR);
     }
 
     return 0;
   }
 
-  if (def.characterComponentId) {
-    const component = characterComponent(def.characterComponentId);
-    if (!component || component.slot !== equippedSlot) return 0;
-    const slotWeight = ARMOR_SLOT_WEIGHTS[equippedSlot] ?? 0;
-    if (slotWeight <= 0) return 0;
-    const tier =
-      LEGACY_ARMORED_COMPONENT_TIER[component.id] ??
-      LEGACY_ARCHETYPE_ARMOR_TIER[component.archetype];
-    if (!tier) return 0;
-    return round4(slotWeight * ARMOR_TIER_MULTIPLIERS[tier]);
-  }
-
-  return 0;
+  return def.characterComponentId
+    ? componentRating(def.characterComponentId, equippedSlot)
+    : 0;
 }
 
 /**

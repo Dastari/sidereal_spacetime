@@ -216,6 +216,45 @@ function story(awake: boolean) {
 }
 
 describe("a world with nobody online (#501)", () => {
+  test("shows exact motion to people aboard a station, and to nobody else far away", () => {
+    const w = busyWorld();
+    w.logout();
+    w.login();
+    // Bob goes elsewhere, so only the station is near the drifting ship.
+    const move = (name: string, shipId: string) =>
+      w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+        const actor = [...ctx.db.character.iter()].find(
+          (c) => c.name === name,
+        )!;
+        ctx.db.character.id.update({ ...actor, shipId });
+      });
+    move("Bob", w.shipId);
+    const row = () => ({ ...w.db.shipWorldMotion.shipId.find(w.far)! });
+    w.pass(100, true);
+    const waiting = row();
+    w.pass(300, true);
+    expect(row()).toEqual(waiting);
+    w.harness.withReducerTx(w.operatorAuth, (ctx) =>
+      ctx.db.stationPlanHost.insert({
+        stationId: "test-station",
+        planId: "none",
+        planRevision: 1,
+        systemId: waiting.systemId,
+        name: "Test",
+        factionId: "",
+        ...{ x: FAR + 3_000, y: -FAR, heading: 0, stage: "off" },
+        ...{ revision: 1n, updatedMicros: 0n },
+      }),
+    );
+    move("Bob", "test-station");
+    for (let i = 0; i < 3; i++) {
+      const before = row();
+      w.stepWorldTicks(1);
+      expect(row().serverTick).toBeGreaterThan(before.serverTick);
+      expect(row().x).toBeGreaterThan(before.x);
+    }
+  });
+
   test(
     "sleeps, wakes and restarts with exactly the state of a world that stepped all along",
     { timeout: 120_000 },

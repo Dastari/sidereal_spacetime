@@ -70,7 +70,13 @@ export function acceptedPassengerAccess(
     principalId: ctx.sender.toHexString(),
     liveGame,
     nowMicros,
-    actor: { ...a, ownerId: a.owner.toHexString() },
+    // Named fields: copying the row would read the exact position (character-place.ts).
+    actor: {
+      id: a.id,
+      ownerId: a.owner.toHexString(),
+      shipId: a.shipId,
+      connected: a.connected,
+    },
     visit: { ...v, ownerId: v.owner.toHexString() },
     grant: g
       ? {

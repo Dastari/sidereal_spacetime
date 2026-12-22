@@ -153,6 +153,11 @@ export function stepSharedWorld(
     hullForShip?(shipId: string): EvaShipModel | undefined;
     /** Unmanned platforms only. They accept no helm or transit control. */
     stationKeeping?(shipId: string): StationBerth | undefined;
+    /** Stations: bodies that never move and are never written back. */
+    fixedBodies?(
+      systemId: string,
+      ships: readonly ShipMotionRow[],
+    ): readonly RigidBody[];
     definitionForShip(
       shipId: string,
     ): ReturnType<typeof resolveShipFlightDefinition>;
@@ -460,6 +465,9 @@ export function stepSharedWorld(
       halfLength: 0,
     });
   }
+  // A crowded system flies on without its stations rather than standing still.
+  const fixed = hooks.fixedBodies?.(systemId, ships) ?? [];
+  if (bodies.length + fixed.length <= 64) bodies.push(...fixed);
   report.bodyCount = bodies.length;
   // Do not truncate/partition an over-budget shared island or move a subset of it.
   if (bodies.length > 64) return rejectIsland("body-budget");
@@ -499,11 +507,13 @@ export function stepSharedWorld(
     recordEngineHeat(ships, overdriven, result.commands, hooks.afterburner);
   hooks.recordConsumption(sampleTick, result.consumption);
   const changed = new Set(result.changedBodyIds);
+  for (const { id } of fixed) changed.delete(id);
   report.advanced = !result.exhausted;
   const before = new Map(bodies.map((body) => [body.id, body]));
   for (const body of result.bodies) {
-    const old = stored.get(body.id)!;
-    if (!changed.has(body.id) && !old.behind) continue;
+    // Stations are in the solver but have no motion row.
+    const old = stored.get(body.id);
+    if (!old || (!changed.has(body.id) && !old.behind)) continue;
     const mass = masses.get(body.id);
     const motion = motionFields(
       mass ? toAuthoredFrameMotion(body, mass) : body,

@@ -268,12 +268,12 @@ function systems(scene: string): Tables {
     ],
     ownAuthoredFlights: [{ shipId: "a", revision: 5n, lifecycle: "active" }],
     ownAuthoredFlightPowerFittings: [
-      ["drives-main--3.6", true],
-      ["drives-main-3.6", !damaged],
-      ["drives-maneuver--1-6.5", true],
-      ["drives-maneuver-1-6.5", true],
-      ["drives-retro--1", false],
-      ["drives-retro-1", true],
+      ["mount-main-c", true],
+      ["mount-main-c#reverser", true],
+      ["mount-main-p", !damaged],
+      ["mount-rcs-bow-p#aft", true],
+      ["mount-rcs-bow-p#starboard", true],
+      ["mount-rcs-stern-s#fore", false],
     ].map(([sourceDeviceId, powered], i) => ({
       shipId: "a",
       kind: "actuator",

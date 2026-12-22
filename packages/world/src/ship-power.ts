@@ -936,6 +936,8 @@ function matchedSolve(
     ahead: row.tick > fleet.tick,
   };
 }
+/** Steering, walking and aim input expire this long after they were sent. */
+const COMMAND_LIFE_MICROS = 300_000n;
 /** Enqueue timestamps can precede a committed scheduled solve by microseconds.
  * The transaction reads that committed state, including across a tick boundary.
  * Permit at most one fixed step ahead; old-state expiry remains exactly 100 ms.
@@ -943,12 +945,19 @@ function matchedSolve(
 function solveAge(
   ctx: PowerReadContext,
   { row, ahead }: NonNullable<ReturnType<typeof matchedSolve>>,
-): "fresh" | "stale" | "future" {
+): "fresh" | "stale" | "late-command" | "future" {
   if (ahead) return "future";
   if (!ctx.timestamp) return "fresh";
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const age = now - row.solvedMicros;
-  if (age < -50_000n || row.tick > now / 50_000n + 1n) return "future";
+  if (age < -50_000n || row.tick > now / 50_000n + 1n) {
+    // On a busy server a command waits while a later step commits (#230). The state is
+    // then newer than the command, not older. Only the stamp of the last world step proves
+    // that; after a clock was set back it lies before the solve and nothing is accepted.
+    const last = ctx.db.simulationWindow?.id.find(0)?.last;
+    if (last === undefined || last / 50_000n !== row.tick) return "future";
+    return age < -COMMAND_LIFE_MICROS ? "late-command" : "fresh";
+  }
   return age > 100_000n ? "stale" : "fresh";
 }
 /** Current authority only. A missing/dirty compile must never reuse yesterday's power.
@@ -966,6 +975,12 @@ export function currentShipPower(
 export function shipPowerExpired(ctx: PowerReadContext, shipId: string) {
   const solve = matchedSolve(ctx, shipId);
   return !!solve?.row.corePowered && solveAge(ctx, solve) === "stale";
+}
+/** A clean powered solve of the last world step, read by a command that waited so long that
+ * its input has expired. */
+export function shipPowerPassedCommand(ctx: PowerReadContext, shipId: string) {
+  const solve = matchedSolve(ctx, shipId);
+  return !!solve?.row.corePowered && solveAge(ctx, solve) === "late-command";
 }
 export type PrefabPowerStatus = "ready" | "stale-power" | "unpowered";
 

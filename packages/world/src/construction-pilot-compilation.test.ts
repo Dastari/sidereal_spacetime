@@ -17,6 +17,7 @@ vi.mock("./ship-power", () => ({
   prefabPowerReady: () => state.power,
   prefabPowerStatus: () => state.powerStatus,
 }));
+vi.mock("./character-sight", () => ({ syncSight: () => {} }));
 vi.mock("./auth", () => ({ requireGame: () => {} }));
 vi.mock("./input-control", () => ({ consumeInputControl: () => true }));
 vi.mock("./combat", () => ({ clearAim: () => {} }));
