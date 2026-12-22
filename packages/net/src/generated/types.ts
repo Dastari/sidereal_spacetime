@@ -291,6 +291,7 @@ export const CharacterSight = __t.object("CharacterSight", {
   openDoors: __t.string(),
   visibleRoomsJson: __t.string(),
   visiblePortalsJson: __t.string(),
+  nearDoorsJson: __t.string(),
 });
 export type CharacterSight = __Infer<typeof CharacterSight>;
 
