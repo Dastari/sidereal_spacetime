@@ -2,7 +2,7 @@
 /**
  * Run weapon-feel.ts in headless Chrome (software WebGL, 127.0.0.1 only).
  *   node weapon-feel-capture.mjs --web BUILD --out DIR --jobs jobs.json [--port 5491] [--size 1280x540]
- *   [--page weapon-surfaces]
+ *   [--page weapon-surfaces | station-arena], the last with --data its recorded fight.
  * jobs: [{ "kind": "play" | "stills" | "measure", "clip", "take", "mode", "options" | "times" | "frames" }]
  * Frames go to DIR/frames/<clip>/NNNN.jpg, clips to DIR/<clip>.mp4 at 60 fps, numbers to stdout.
  */
@@ -56,11 +56,15 @@ const server = createServer((req, res) => {
     );
   }
   const path = normalize(decodeURIComponent(url.pathname));
-  const file = path.startsWith("/web/")
-    ? join(web, path.slice(5))
-    : path.startsWith("/assets/")
-      ? join(repo, "assets/runtime", path.slice(8))
-      : "";
+  const file = path.startsWith("/web/fonts/")
+    ? join(repo, "packages/canvas-ui/src/fonts", path.slice(11))
+    : path === "/data/recording.json" && opt("--data")
+      ? resolve(opt("--data"))
+      : path.startsWith("/web/")
+        ? join(web, path.slice(5))
+        : path.startsWith("/assets/")
+          ? join(repo, "assets/runtime", path.slice(8))
+          : "";
   if (
     !file ||
     path.includes("..") ||

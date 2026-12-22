@@ -59,6 +59,12 @@ import {
   hatchRevision,
   type HatchCue,
 } from "./hatch-guidance";
+import {
+  createDockingPanel,
+  dockingRevision,
+  type DockingPanelActions,
+  type DockingPanelState,
+} from "./docking-panel";
 import { drawNotice, drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
 import { logicalUiScale } from "@sidereal/ui/theme";
@@ -126,6 +132,13 @@ import {
   type AirlockStatus,
 } from "./airlock-status";
 export type { AirlockStatus } from "./airlock-status";
+import {
+  drawStationLiftPanel,
+  drawStationWayNotice,
+  stationLiftPanelHeight,
+  type StationLiftPanelState,
+  type StationWayNotice,
+} from "./station-lift";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
 import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
@@ -286,6 +299,10 @@ export type GameUIState = {
   };
   objectMenuAt?: { x: number; y: number };
   interactionPrompt?: string;
+  /** On a station: the panel of the lift the player stands in. */
+  stationLift?: StationLiftPanelState;
+  /** On a station: why the door or gate in front stays shut. */
+  stationNotice?: StationWayNotice;
   airlock?: AirlockStatus;
   /** Outside the hull (EVA, wiki Systems/EVA): status line, controls and key offers. */
   eva?: {
@@ -348,6 +365,10 @@ export type GameUIActions = FireActions &
     /** Project tracked contacts and points with the displayed camera. */
     targetFrames?: ReadTargetFrames;
     hatchGuidance?: () => readonly HatchCue[];
+    /** The station nearby and the own berth, read each frame. */
+    docking?: DockingPanelActions & {
+      read(): DockingPanelState | undefined;
+    };
     audio?: (patch: Partial<AudioMix>) => void;
     sound?: (cue: "open" | "close" | "click" | "scan") => void;
     graphics?: (patch: Partial<GraphicsSettings>) => void;
@@ -376,6 +397,7 @@ export type GameUIActions = FireActions &
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
     interact?: () => void;
+    chooseLiftDeck?: (liftId: string, deck: number) => void;
     diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
     frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
     diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
@@ -935,6 +957,8 @@ export function createGameUI(
     if (tactical.open) return tactical.revision();
     const { framed, edge } = bearings();
     const cue =
+      dockingRevision(dockingState()) +
+      ";" +
       reticleRevision(framed, ui.width, ui.height) +
       ";" +
       edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|");
@@ -964,6 +988,16 @@ export function createGameUI(
       cue + (helmAim ?? "") + overlayRevision(overlay, ui.width, ui.height)
     );
   };
+  const docking = createDockingPanel();
+  const dockingState = () =>
+    state.hasActor &&
+    state.connected &&
+    state.status === "ready" &&
+    state.vitals?.state !== "dead" &&
+    !menu &&
+    !inventory?.isOpen()
+      ? actions.docking?.read()
+      : undefined;
   let breathTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
@@ -1543,6 +1577,34 @@ export function createGameUI(
       });
       hudReadings = readings;
       if (lock) drawAirlockStatus(ui, airlock, lock);
+      const { stationLift, stationNotice } = state;
+      if (stationLift && state.connected) {
+        const width = Math.min(230, w - 24),
+          height = stationLiftPanelHeight(stationLift.stops.length);
+        drawStationLiftPanel(
+          ui,
+          {
+            x: w - 16 - width,
+            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
+            w: width,
+            h: height,
+          },
+          stationLift,
+          (deck) => currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
+        );
+      } else if (stationNotice) {
+        const width = Math.min(300, w - 24);
+        drawStationWayNotice(
+          ui,
+          {
+            x: (w - width) / 2,
+            y: Math.max(topHud.bottom + 6, h * 0.24),
+            w: width,
+            h: 58,
+          },
+          stationNotice,
+        );
+      }
       if (prompt)
         drawButton(
           ui,
@@ -1632,6 +1694,20 @@ export function createGameUI(
         },
       );
     }
+    const berth = dockingState();
+    if (berth && actions.docking && topHud.bottom + 180 < status.y)
+      docking.draw(
+        ui,
+        {
+          x: 12,
+          y: topHud.bottom + 10,
+          w: w - 24,
+          h: status.y - topHud.bottom - 18,
+        },
+        berth,
+        actions.docking,
+        change,
+      );
     // Use the open space to the right of the instruments in landscape.
     // In portrait reserve the actual bounds of prompts and status below.
     const navX = w >= status.x + status.w + 292 ? w - 280 : 18;

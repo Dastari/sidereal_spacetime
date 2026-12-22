@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import {
   KEYSTONE_PLAN,
+  berthOpensToSpace,
+  stationLinkOpening,
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
@@ -173,7 +175,8 @@ it("builds every Keystone deck with the dock deck at height zero", () => {
   expect(keystone.decks.get(3)!.elevationM).toBe(5);
   expect(keystone.decks.get(2)!.openings).toHaveLength(
     KEYSTONE_PLAN.doors.filter((d) => d.deck === 2).length +
-      KEYSTONE_PLAN.berths.filter(({ kind }) => kind !== "bay").length,
+      KEYSTONE_PLAN.berths.filter(({ kind }) => !berthOpensToSpace(kind))
+        .length,
   );
 });
 
@@ -187,6 +190,22 @@ it("finds the room under every cell the plan draws", () => {
   expect(keystone.roomAt(2, 300, 50)).toBeUndefined();
 });
 
+/** Metres of the rail around a void that stair tops and lift doors open. */
+const openRail = (room: { deck: number; rect: number[] }) =>
+  KEYSTONE_PLAN.links.reduce((sum, link) => {
+    const open = link.kind !== "hoist" && stationLinkOpening(link, room.deck);
+    if (!open) return sum;
+    const across = open.side === "n" || open.side === "s" ? 1 : 0,
+      along = 1 - across,
+      [x0, y0, x1, y1] = room.rect as [number, number, number, number],
+      from = [x0, y0],
+      to = [x1, y1];
+    return [from[across], to[across]].includes(open.a[across]) &&
+      open.a[along]! >= from[along]! &&
+      open.b[along]! <= to[along]!
+      ? sum + open.b[along]! - open.a[along]!
+      : sum;
+  }, 0);
 it("leaves no gap in the walls around a room", () => {
   for (const deck of keystone.decks.values())
     for (const room of deck.rooms) {
@@ -197,7 +216,7 @@ it("leaves no gap in the walls around a room", () => {
         .filter((w) => !(w.kind === "rail" && room.kind !== "void"))
         .reduce(
           (sum, { a, b }) => sum + Math.hypot(b[0] - a[0], b[1] - a[1]),
-          0,
+          room.kind === "void" ? openRail(room) : 0,
         );
       expect([room.id, length]).toEqual([
         room.id,

@@ -387,7 +387,12 @@
       "code": "2-A8",
       "access": "public",
       "storeys": 1,
-      "outer": [{ "side": "n", "skin": "glass" }],
+      "outer": [
+        {
+          "side": "n",
+          "skin": "glass"
+        }
+      ],
       "glassMode": "open"
     },
     {
@@ -461,7 +466,12 @@
       "code": "2-S6",
       "access": "public",
       "storeys": 2,
-      "outer": [{ "side": "e", "skin": "glass" }]
+      "outer": [
+        {
+          "side": "e",
+          "skin": "glass"
+        }
+      ]
     },
     {
       "id": "refitgal",
@@ -507,7 +517,7 @@
       "kind": "room",
       "district": "medical",
       "name": "Medical",
-      "code": "2-H1",
+      "code": "2-T1",
       "access": "public",
       "storeys": 1
     },
@@ -680,7 +690,12 @@
       "code": "3-C5",
       "access": "staff",
       "storeys": 1,
-      "outer": [{ "side": "n", "skin": "glass" }]
+      "outer": [
+        {
+          "side": "n",
+          "skin": "glass"
+        }
+      ]
     },
     {
       "id": "fcontrol",
@@ -693,7 +708,12 @@
       "code": "3-F1",
       "access": "staff",
       "storeys": 1,
-      "outer": [{ "side": "w", "skin": "glass" }],
+      "outer": [
+        {
+          "side": "w",
+          "skin": "glass"
+        }
+      ],
       "glassMode": "open"
     },
     {
@@ -743,7 +763,12 @@
       "code": "3-A1",
       "access": "public",
       "storeys": 1,
-      "outer": [{ "side": "e", "skin": "glass" }]
+      "outer": [
+        {
+          "side": "e",
+          "skin": "glass"
+        }
+      ]
     },
     {
       "id": "v-hall",
@@ -768,7 +793,12 @@
       "code": "3-M3",
       "access": "public",
       "storeys": 1,
-      "outer": [{ "side": "e", "skin": "glass" }]
+      "outer": [
+        {
+          "side": "e",
+          "skin": "glass"
+        }
+      ]
     },
     {
       "id": "eastgal",
@@ -1021,6 +1051,30 @@
       "code": "1-W14",
       "access": "staff",
       "storeys": 1
+    },
+    {
+      "id": "cargo",
+      "wing": "main",
+      "deck": 2,
+      "rect": [18, 132, 64, 144],
+      "kind": "bay",
+      "district": "freight",
+      "name": "Cargo bay",
+      "code": "2-F12",
+      "access": "public",
+      "storeys": 1
+    },
+    {
+      "id": "cargolift",
+      "wing": "main",
+      "deck": 1,
+      "rect": [54, 128, 64, 144],
+      "kind": "room",
+      "district": "works",
+      "name": "Cargo lifts",
+      "code": "1-W15",
+      "access": "staff",
+      "storeys": 1
     }
   ],
   "doors": [
@@ -1066,7 +1120,7 @@
       "axis": "y",
       "at": [54, 30],
       "width": 2,
-      "kind": "staff"
+      "kind": "sliding"
     },
     {
       "id": "street--inspect",
@@ -1704,7 +1758,8 @@
       "axis": "x",
       "at": [196, 54],
       "width": 4,
-      "kind": "airlock"
+      "kind": "airlock",
+      "chamber": 3
     },
     {
       "id": "lobby--ready",
@@ -1792,7 +1847,8 @@
       "axis": "y",
       "at": [172, 11],
       "width": 2,
-      "kind": "airlock"
+      "kind": "airlock",
+      "chamber": 3
     },
     {
       "id": "arena--drones",
@@ -1825,7 +1881,8 @@
       "axis": "y",
       "at": [122, 110],
       "width": 2,
-      "kind": "staff"
+      "kind": "staff",
+      "glazed": true
     },
     {
       "id": "counter--council",
@@ -1924,7 +1981,8 @@
       "axis": "x",
       "at": [167, 88],
       "width": 4,
-      "kind": "sliding"
+      "kind": "sliding",
+      "glazed": true
     },
     {
       "id": "eastgal--guild",
@@ -1935,7 +1993,8 @@
       "axis": "x",
       "at": [167, 76],
       "width": 4,
-      "kind": "sliding"
+      "kind": "sliding",
+      "glazed": true
     },
     {
       "id": "ring--view",
@@ -2087,7 +2146,7 @@
       "a": "lifth",
       "b": "factory",
       "axis": "y",
-      "at": [84, 54],
+      "at": [84, 60],
       "width": 6,
       "kind": "cargo"
     },
@@ -2156,6 +2215,28 @@
       "at": [174, 36],
       "width": 4,
       "kind": "staff"
+    },
+    {
+      "id": "cargo--street",
+      "wing": "main",
+      "deck": 2,
+      "a": "cargo",
+      "b": "street",
+      "axis": "x",
+      "at": [59, 132],
+      "width": 6,
+      "kind": "cargo"
+    },
+    {
+      "id": "cargolift--ware",
+      "wing": "main",
+      "deck": 1,
+      "a": "cargolift",
+      "b": "ware",
+      "axis": "x",
+      "at": [59, 128],
+      "width": 8,
+      "kind": "cargo"
     }
   ],
   "links": [
@@ -2174,7 +2255,10 @@
           "deck": 3,
           "room": "ring"
         }
-      ]
+      ],
+      "up": "n",
+      "landing": 2,
+      "exit": "w"
     },
     {
       "id": "l1-lift-2",
@@ -2185,15 +2269,18 @@
       "stops": [
         {
           "deck": 1,
-          "room": "wlobby"
+          "room": "wlobby",
+          "side": "e"
         },
         {
           "deck": 2,
-          "room": "atrium"
+          "room": "atrium",
+          "side": "e"
         },
         {
           "deck": 3,
-          "room": "ring"
+          "room": "ring",
+          "side": "w"
         }
       ]
     },
@@ -2206,15 +2293,18 @@
       "stops": [
         {
           "deck": 1,
-          "room": "wlobby"
+          "room": "wlobby",
+          "side": "w"
         },
         {
           "deck": 2,
-          "room": "atrium"
+          "room": "atrium",
+          "side": "w"
         },
         {
           "deck": 3,
-          "room": "ring"
+          "room": "ring",
+          "side": "e"
         }
       ]
     },
@@ -2233,14 +2323,15 @@
           "deck": 2,
           "room": "atrium"
         }
-      ]
+      ],
+      "up": "s"
     },
     {
       "id": "l2-stair-5",
       "name": "Freight",
       "wing": "main",
       "kind": "stair",
-      "rect": [65, 45, 68, 55],
+      "rect": [81, 45, 84, 55],
       "stops": [
         {
           "deck": 1,
@@ -2250,22 +2341,27 @@
           "deck": 2,
           "room": "flift"
         }
-      ]
+      ],
+      "up": "s",
+      "landing": 2,
+      "exit": "w"
     },
     {
       "id": "l2-goods-lift-6",
       "name": "Freight",
       "wing": "main",
       "kind": "goods-lift",
-      "rect": [69, 45, 75, 51],
+      "rect": [65, 45, 71, 51],
       "stops": [
         {
           "deck": 1,
-          "room": "lifth"
+          "room": "lifth",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "flift"
+          "room": "flift",
+          "side": "n"
         }
       ]
     },
@@ -2274,15 +2370,17 @@
       "name": "Freight",
       "wing": "main",
       "kind": "goods-lift",
-      "rect": [77, 45, 83, 51],
+      "rect": [73, 45, 79, 51],
       "stops": [
         {
           "deck": 1,
-          "room": "lifth"
+          "room": "lifth",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "flift"
+          "room": "flift",
+          "side": "n"
         }
       ]
     },
@@ -2301,7 +2399,10 @@
           "deck": 2,
           "room": "hall"
         }
-      ]
+      ],
+      "up": "n",
+      "landing": 2,
+      "exit": "e"
     },
     {
       "id": "l3-lift-9",
@@ -2312,11 +2413,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "shops"
+          "room": "shops",
+          "side": "e"
         },
         {
           "deck": 2,
-          "room": "hall"
+          "room": "hall",
+          "side": "e"
         }
       ]
     },
@@ -2335,7 +2438,10 @@
           "deck": 3,
           "room": "view"
         }
-      ]
+      ],
+      "up": "w",
+      "landing": 1.5,
+      "exit": "s"
     },
     {
       "id": "l4-lift-11",
@@ -2346,11 +2452,13 @@
       "stops": [
         {
           "deck": 2,
-          "room": "lobby"
+          "room": "lobby",
+          "side": "n"
         },
         {
           "deck": 3,
-          "room": "view"
+          "room": "view",
+          "side": "s"
         }
       ]
     },
@@ -2369,7 +2477,8 @@
           "deck": 3,
           "room": "hotel"
         }
-      ]
+      ],
+      "up": "e"
     },
     {
       "id": "l5-lift-13",
@@ -2380,11 +2489,13 @@
       "stops": [
         {
           "deck": 2,
-          "room": "lounge"
+          "room": "lounge",
+          "side": "s"
         },
         {
           "deck": 3,
-          "room": "hotel"
+          "room": "hotel",
+          "side": "s"
         }
       ]
     },
@@ -2397,11 +2508,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "ware"
+          "room": "ware",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "guns"
+          "room": "guns",
+          "side": "s"
         }
       ]
     },
@@ -2414,11 +2527,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "ware"
+          "room": "ware",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "armour"
+          "room": "armour",
+          "side": "s"
         }
       ]
     },
@@ -2431,11 +2546,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "general"
+          "room": "general",
+          "side": "n"
         }
       ]
     },
@@ -2448,11 +2565,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "eva-shop"
+          "room": "eva-shop",
+          "side": "n"
         }
       ]
     },
@@ -2465,11 +2584,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "food"
+          "room": "food",
+          "side": "n"
         }
       ]
     },
@@ -2482,11 +2603,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "plant"
+          "room": "plant",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "engines"
+          "room": "engines",
+          "side": "s"
         }
       ]
     },
@@ -2499,11 +2622,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "plant"
+          "room": "plant",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "power-s"
+          "room": "power-s",
+          "side": "s"
         }
       ]
     },
@@ -2516,11 +2641,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "shops"
+          "room": "shops",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "mounts"
+          "room": "mounts",
+          "side": "n"
         }
       ]
     },
@@ -2533,11 +2660,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "shops"
+          "room": "shops",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "paint"
+          "room": "paint",
+          "side": "n"
         }
       ]
     },
@@ -2550,12 +2679,36 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "armoury"
+          "room": "armoury",
+          "side": "s"
         }
+      ]
+    },
+    {
+      "id": "cargo-lift-1",
+      "name": "Cargo",
+      "wing": "main",
+      "kind": "goods-lift",
+      "rect": [56, 134, 62, 138],
+      "stops": [
+        { "deck": 1, "room": "cargolift", "side": "w" },
+        { "deck": 2, "room": "cargo", "side": "w" }
+      ]
+    },
+    {
+      "id": "cargo-lift-2",
+      "name": "Cargo",
+      "wing": "main",
+      "kind": "goods-lift",
+      "rect": [56, 139, 62, 143],
+      "stops": [
+        { "deck": 1, "room": "cargolift", "side": "w" },
+        { "deck": 2, "room": "cargo", "side": "w" }
       ]
     }
   ],
@@ -2658,7 +2811,8 @@
       "at": [14, 30],
       "normal": [-1, 0],
       "maxClass": "M",
-      "lane": "freight"
+      "lane": "freight",
+      "approachLights": true
     },
     {
       "id": "REFIT",
@@ -2679,6 +2833,27 @@
       "normal": [0, 1],
       "maxClass": "S",
       "lane": "people"
+    },
+    {
+      "id": "EVA-S",
+      "wing": "main",
+      "room": "street",
+      "kind": "eva",
+      "at": [59, 20],
+      "normal": [0, -1],
+      "maxClass": "S",
+      "lane": "freight"
+    },
+    {
+      "id": "C1",
+      "wing": "main",
+      "room": "cargo",
+      "kind": "cargo",
+      "at": [41, 144],
+      "normal": [0, 1],
+      "maxClass": "L",
+      "lane": "cargo",
+      "approachLights": true
     }
   ],
   "lanes": [
@@ -2725,16 +2900,27 @@
         [385, 40],
         [228, 40]
       ]
+    },
+    {
+      "id": "cargo",
+      "district": "freight",
+      "width": 22,
+      "oneWay": false,
+      "points": [
+        [-165, 164],
+        [10, 164]
+      ]
     }
   ],
   "routes": [
     {
-      "id": "tree",
-      "district": "atrium",
+      "id": "control",
+      "district": "control",
       "deck": 2,
       "points": [
-        [134, 138],
-        [134, 82]
+        [131.5, 129.4],
+        [131.5, 92],
+        [120.4, 92]
       ]
     },
     {
@@ -2742,29 +2928,27 @@
       "district": "market",
       "deck": 2,
       "points": [
-        [133, 130],
-        [133, 83],
+        [132.5, 129.4],
+        [132.5, 83],
         [74, 83]
       ]
     },
     {
-      "id": "freight",
-      "district": "freight",
+      "id": "tree",
+      "district": "atrium",
       "deck": 2,
       "points": [
-        [56, 129],
-        [56, 82],
-        [134, 82]
+        [133.5, 136],
+        [133.5, 82]
       ]
     },
     {
-      "id": "ships",
-      "district": "ships",
+      "id": "arrivals",
+      "district": "arrivals",
       "deck": 2,
       "points": [
-        [135, 132],
-        [135, 82],
-        [176, 82]
+        [134.5, 82],
+        [134.5, 129.4]
       ]
     },
     {
@@ -2772,10 +2956,163 @@
       "district": "proving",
       "deck": 2,
       "points": [
-        [136, 82],
-        [136, 56],
+        [135.5, 129.4],
+        [135.5, 56],
         [110, 56],
         [110, 46]
+      ]
+    },
+    {
+      "id": "ships",
+      "district": "ships",
+      "deck": 2,
+      "points": [
+        [136.5, 129.4],
+        [136.5, 82],
+        [176, 82]
+      ]
+    },
+    {
+      "id": "wharf-west",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [72, 136],
+        [72, 130.6],
+        [133.5, 130.6]
+      ]
+    },
+    {
+      "id": "berth-n1",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [100, 136],
+        [100, 130.6]
+      ]
+    },
+    {
+      "id": "berth-n3",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [168, 136],
+        [168, 130.6]
+      ]
+    },
+    {
+      "id": "wharf-east",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [202, 136],
+        [202, 130.6],
+        [133.5, 130.6]
+      ]
+    },
+    {
+      "id": "liner",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [216, 117],
+        [133.5, 117]
+      ]
+    },
+    {
+      "id": "street-north",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [57, 126],
+        [57, 81],
+        [134, 81]
+      ]
+    },
+    {
+      "id": "street-south",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [57, 24],
+        [57, 81]
+      ]
+    },
+    {
+      "id": "hangar-ore",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [34, 30],
+        [57, 30]
+      ]
+    },
+    {
+      "id": "hangar-h3",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [34, 56],
+        [57, 56]
+      ]
+    },
+    {
+      "id": "hangar-h2",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [34, 84],
+        [57, 84]
+      ]
+    },
+    {
+      "id": "hangar-h1",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [27, 116],
+        [57, 116]
+      ]
+    },
+    {
+      "id": "refit",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [196, 40],
+        [196, 56.3],
+        [150, 56.3],
+        [150, 55],
+        [136.5, 55],
+        [136.5, 82]
+      ]
+    },
+    {
+      "id": "row",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [182, 81],
+        [134, 81]
+      ]
+    },
+    {
+      "id": "freight",
+      "district": "freight",
+      "deck": 2,
+      "points": [
+        [134, 82],
+        [56, 82],
+        [56, 126]
+      ]
+    },
+    {
+      "id": "freight-south",
+      "district": "freight",
+      "deck": 2,
+      "points": [
+        [56, 82],
+        [56, 24]
       ]
     },
     {
@@ -2783,18 +3120,120 @@
       "district": "medical",
       "deck": 2,
       "points": [
-        [137, 82],
-        [137, 57],
+        [132.5, 82],
+        [132.5, 57],
         [105, 57]
       ]
     },
     {
-      "id": "wharf",
-      "district": "arrivals",
+      "id": "works",
+      "district": "works",
       "deck": 2,
       "points": [
-        [68, 134],
-        [216, 134]
+        [136.5, 95],
+        [141.2, 95],
+        [141.2, 89.4],
+        [144.5, 89.4]
+      ]
+    },
+    {
+      "id": "works-freight",
+      "district": "works",
+      "deck": 2,
+      "points": [
+        [58, 79],
+        [58, 52.6],
+        [68, 52.6],
+        [68, 51.4]
+      ]
+    },
+    {
+      "id": "control-3",
+      "district": "control",
+      "deck": 3,
+      "points": [
+        [115.6, 92],
+        [113, 92],
+        [113, 103],
+        [134, 103],
+        [134, 109]
+      ]
+    },
+    {
+      "id": "control-3-stair",
+      "district": "control",
+      "deck": 3,
+      "points": [
+        [115.6, 74],
+        [113, 74],
+        [113, 92]
+      ]
+    },
+    {
+      "id": "market-3",
+      "district": "market",
+      "deck": 3,
+      "points": [
+        [112, 80],
+        [112, 83],
+        [97, 83],
+        [97, 73]
+      ]
+    },
+    {
+      "id": "ships-3",
+      "district": "ships",
+      "deck": 3,
+      "points": [
+        [152.4, 92],
+        [155, 92],
+        [155, 82],
+        [167, 82],
+        [167, 87]
+      ]
+    },
+    {
+      "id": "works-1",
+      "district": "works",
+      "deck": 1,
+      "points": [
+        [147.6, 92],
+        [134, 92],
+        [134, 82],
+        [118, 82],
+        [118, 73]
+      ]
+    },
+    {
+      "id": "works-1-stair",
+      "district": "works",
+      "deck": 1,
+      "points": [
+        [144.5, 100.4],
+        [134, 100.4],
+        [134, 92]
+      ]
+    },
+    {
+      "id": "works-1-freight",
+      "district": "works",
+      "deck": 1,
+      "points": [
+        [68, 51.4],
+        [68, 60],
+        [118, 60]
+      ]
+    },
+    {
+      "id": "up-1",
+      "district": "atrium",
+      "deck": 1,
+      "points": [
+        [119, 73],
+        [119, 81],
+        [135, 81],
+        [135, 91],
+        [147.6, 91]
       ]
     }
   ],
@@ -2899,21 +3338,69 @@
       "rotationDeg": 0
     },
     {
+      "id": "route-map-1",
+      "wing": "main",
+      "deck": 2,
+      "room": "arrivals",
+      "kind": "route-map",
+      "at": [152, 111],
+      "rotationDeg": 0,
+      "size": [5.8, 0.3, 4.4],
+      "text": "Keystone, deck 2"
+    },
+    {
+      "id": "route-map-2",
+      "wing": "main",
+      "deck": 2,
+      "room": "atrium",
+      "kind": "route-map",
+      "at": [143, 66.5],
+      "rotationDeg": 0,
+      "size": [5.8, 0.3, 4.4],
+      "text": "Keystone, deck 2"
+    },
+    {
+      "id": "berth-board-1",
+      "wing": "main",
+      "deck": 2,
+      "room": "arrivals",
+      "kind": "berth-board",
+      "at": [121, 114],
+      "rotationDeg": 0,
+      "size": [13.16, 0.3, 4.47],
+      "text": "Departures"
+    },
+    {
+      "id": "berth-board-2",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "berth-board",
+      "at": [122, 135.5],
+      "rotationDeg": 0,
+      "size": [6.76, 0.3, 4.47],
+      "text": "Berths",
+      "group": "people,big"
+    },
+    {
+      "id": "berth-board-3",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "berth-board",
+      "at": [181, 135],
+      "rotationDeg": 0,
+      "size": [6.76, 0.3, 4.47],
+      "text": "Berths",
+      "group": "people,big"
+    },
+    {
       "id": "sign-hanging-12",
       "wing": "main",
       "deck": 2,
       "room": "promw",
       "kind": "sign-hanging",
       "at": [112, 82],
-      "rotationDeg": 90
-    },
-    {
-      "id": "sign-hanging-13",
-      "wing": "main",
-      "deck": 2,
-      "room": "promw",
-      "kind": "sign-hanging",
-      "at": [100, 82],
       "rotationDeg": 90
     },
     {
@@ -2935,31 +3422,17 @@
       "rotationDeg": 90
     },
     {
-      "id": "sign-hanging-16",
-      "wing": "main",
-      "deck": 2,
-      "room": "row",
-      "kind": "sign-hanging",
-      "at": [172, 82],
-      "rotationDeg": 90
-    },
-    {
       "id": "sign-hanging-17",
       "wing": "main",
       "deck": 2,
       "room": "atrium",
       "kind": "sign-hanging",
-      "at": [134, 97],
-      "rotationDeg": 0
-    },
-    {
-      "id": "sign-hanging-18",
-      "wing": "main",
-      "deck": 2,
-      "room": "atrium",
-      "kind": "sign-hanging",
-      "at": [134, 63],
-      "rotationDeg": 0
+      "at": [134, 95],
+      "rotationDeg": 0,
+      "posts": [
+        [126.35, 95],
+        [141.65, 95]
+      ]
     },
     {
       "id": "sign-hanging-19",
@@ -2967,35 +3440,12 @@
       "deck": 2,
       "room": "arrivals",
       "kind": "sign-hanging",
-      "at": [134, 109],
-      "rotationDeg": 0
-    },
-    {
-      "id": "sign-hanging-20",
-      "wing": "main",
-      "deck": 2,
-      "room": "arrivals",
-      "kind": "sign-hanging",
-      "at": [118, 126],
-      "rotationDeg": 0
-    },
-    {
-      "id": "sign-hanging-21",
-      "wing": "main",
-      "deck": 2,
-      "room": "arrivals",
-      "kind": "sign-hanging",
-      "at": [150, 126],
-      "rotationDeg": 0
-    },
-    {
-      "id": "sign-hanging-22",
-      "wing": "main",
-      "deck": 2,
-      "room": "arrivals",
-      "kind": "sign-hanging",
-      "at": [134, 126],
-      "rotationDeg": 0
+      "at": [134, 115.5],
+      "rotationDeg": 0,
+      "posts": [
+        [129.6, 115.5],
+        [138.4, 115.5]
+      ]
     },
     {
       "id": "sign-hanging-23",
@@ -3004,7 +3454,8 @@
       "room": "lobby",
       "kind": "sign-hanging",
       "at": [110, 53],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [[114.4, 53]]
     },
     {
       "id": "map-kiosk-24",
@@ -3075,7 +3526,7 @@
       "deck": 2,
       "room": "atrium",
       "kind": "map-kiosk",
-      "at": [142.5, 88.5],
+      "at": [150.5, 87.5],
       "rotationDeg": 0
     },
     {
@@ -4025,6 +4476,596 @@
       "at": [113.2, 38.1],
       "rotationDeg": 0,
       "group": "ammo"
+    },
+    {
+      "id": "tree-127",
+      "wing": "main",
+      "deck": 2,
+      "room": "atrium",
+      "kind": "tree",
+      "at": [134, 80],
+      "rotationDeg": 0,
+      "size": [10, 10, 9]
+    },
+    {
+      "id": "sign-hanging-128",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "sign-hanging",
+      "at": [100, 133],
+      "rotationDeg": 0,
+      "posts": [
+        [95.6, 133],
+        [104.4, 133]
+      ]
+    },
+    {
+      "id": "sign-hanging-129",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "sign-hanging",
+      "at": [134, 133],
+      "rotationDeg": 0,
+      "posts": [
+        [129.6, 133],
+        [138.4, 133]
+      ]
+    },
+    {
+      "id": "sign-hanging-130",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "sign-hanging",
+      "at": [168, 133],
+      "rotationDeg": 0,
+      "posts": [
+        [163.6, 133],
+        [172.4, 133]
+      ]
+    },
+    {
+      "id": "sign-hanging-131",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "sign-hanging",
+      "at": [202, 133],
+      "rotationDeg": 0,
+      "posts": [
+        [197.6, 133],
+        [206.4, 133]
+      ]
+    },
+    {
+      "id": "sign-hanging-132",
+      "wing": "main",
+      "deck": 2,
+      "room": "liner",
+      "kind": "sign-hanging",
+      "at": [206, 117],
+      "rotationDeg": 90,
+      "posts": [
+        [206, 112.6],
+        [206, 121.4]
+      ]
+    },
+    {
+      "id": "sign-hanging-133",
+      "wing": "main",
+      "deck": 2,
+      "room": "lounge",
+      "kind": "sign-hanging",
+      "at": [172, 117],
+      "rotationDeg": 90,
+      "posts": [
+        [172, 112.6],
+        [172, 121.4]
+      ]
+    },
+    {
+      "id": "sign-hanging-134",
+      "wing": "main",
+      "deck": 2,
+      "room": "street",
+      "kind": "sign-hanging",
+      "at": [59, 108],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-136",
+      "wing": "main",
+      "deck": 2,
+      "room": "street",
+      "kind": "sign-hanging",
+      "at": [59, 72],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-137",
+      "wing": "main",
+      "deck": 2,
+      "room": "street",
+      "kind": "sign-hanging",
+      "at": [59, 38],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-138",
+      "wing": "main",
+      "deck": 2,
+      "room": "hall",
+      "kind": "sign-hanging",
+      "at": [184, 82],
+      "rotationDeg": 90,
+      "posts": [
+        [184, 77.6],
+        [184, 86.4]
+      ]
+    },
+    {
+      "id": "sign-hanging-139",
+      "wing": "main",
+      "deck": 2,
+      "room": "hall",
+      "kind": "sign-hanging",
+      "at": [200, 64],
+      "rotationDeg": 0,
+      "posts": [
+        [195.6, 64],
+        [204.4, 64]
+      ]
+    },
+    {
+      "id": "sign-hanging-140",
+      "wing": "main",
+      "deck": 2,
+      "room": "refitgal",
+      "kind": "sign-hanging",
+      "at": [184, 57],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-141",
+      "wing": "main",
+      "deck": 2,
+      "room": "lobby",
+      "kind": "sign-hanging",
+      "at": [134, 57],
+      "rotationDeg": 0,
+      "posts": [[141.4, 57]]
+    },
+    {
+      "id": "sign-hanging-142",
+      "wing": "main",
+      "deck": 2,
+      "room": "gunsmith",
+      "kind": "sign-hanging",
+      "at": [100, 9],
+      "rotationDeg": 0,
+      "posts": [
+        [95.6, 9],
+        [104.4, 9]
+      ]
+    },
+    {
+      "id": "sign-hanging-143",
+      "wing": "main",
+      "deck": 3,
+      "room": "ring",
+      "kind": "sign-hanging",
+      "at": [113, 84],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-144",
+      "wing": "main",
+      "deck": 3,
+      "room": "ring",
+      "kind": "sign-hanging",
+      "at": [155, 80],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-145",
+      "wing": "main",
+      "deck": 3,
+      "room": "ring",
+      "kind": "sign-hanging",
+      "at": [134, 103],
+      "rotationDeg": 0,
+      "posts": [[138.4, 103]]
+    },
+    {
+      "id": "sign-hanging-146",
+      "wing": "main",
+      "deck": 3,
+      "room": "ring",
+      "kind": "sign-hanging",
+      "at": [134, 57],
+      "rotationDeg": 0,
+      "posts": [
+        [129.6, 57],
+        [138.4, 57]
+      ]
+    },
+    {
+      "id": "sign-hanging-149",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "kind": "sign-hanging",
+      "at": [190, 117],
+      "rotationDeg": 90,
+      "posts": [
+        [190, 112.6],
+        [190, 121.4]
+      ]
+    },
+    {
+      "id": "sign-hanging-151",
+      "wing": "main",
+      "deck": 1,
+      "room": "wlobby",
+      "kind": "sign-hanging",
+      "at": [134, 93],
+      "rotationDeg": 0,
+      "posts": [
+        [129.6, 93],
+        [138.4, 93]
+      ]
+    },
+    {
+      "id": "sign-hanging-152",
+      "wing": "main",
+      "deck": 1,
+      "room": "belts",
+      "kind": "sign-hanging",
+      "at": [108, 82],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-153",
+      "wing": "main",
+      "deck": 1,
+      "room": "belts",
+      "kind": "sign-hanging",
+      "at": [160, 82],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-154",
+      "wing": "main",
+      "deck": 1,
+      "room": "lifth",
+      "kind": "sign-hanging",
+      "at": [74, 56],
+      "rotationDeg": 0,
+      "posts": [
+        [69.6, 56],
+        [78.4, 56]
+      ]
+    },
+    {
+      "id": "sign-hanging-156",
+      "wing": "main",
+      "deck": 1,
+      "room": "refinery",
+      "kind": "sign-hanging",
+      "at": [56, 82],
+      "rotationDeg": 90,
+      "posts": [[56, 77.6]]
+    },
+    {
+      "id": "sign-hanging-157",
+      "wing": "main",
+      "deck": 1,
+      "room": "shops",
+      "kind": "sign-hanging",
+      "at": [174, 72],
+      "rotationDeg": 0,
+      "posts": [
+        [169.6, 72],
+        [181.15, 72]
+      ]
+    },
+    {
+      "id": "neon-158",
+      "wing": "main",
+      "deck": 2,
+      "room": "guns",
+      "kind": "neon",
+      "at": [92, 88],
+      "rotationDeg": 0,
+      "text": "SIDEARM & RIFLE",
+      "icon": "pistol",
+      "color": "#ff5a4a"
+    },
+    {
+      "id": "neon-159",
+      "wing": "main",
+      "deck": 2,
+      "room": "armour",
+      "kind": "neon",
+      "at": [108, 88],
+      "rotationDeg": 0,
+      "text": "SECOND SKIN",
+      "icon": "helmet",
+      "color": "#c58bff"
+    },
+    {
+      "id": "neon-160",
+      "wing": "main",
+      "deck": 2,
+      "room": "general",
+      "kind": "neon",
+      "at": [89, 76],
+      "rotationDeg": 180,
+      "text": "EVERYDAY",
+      "icon": "bag",
+      "color": "#5fe0a0"
+    },
+    {
+      "id": "neon-161",
+      "wing": "main",
+      "deck": 2,
+      "room": "eva-shop",
+      "kind": "neon",
+      "at": [99, 76],
+      "rotationDeg": 180,
+      "text": "OUTSIDE",
+      "icon": "helmet",
+      "color": "#57d2ff"
+    },
+    {
+      "id": "neon-162",
+      "wing": "main",
+      "deck": 2,
+      "room": "food",
+      "kind": "neon",
+      "at": [110, 76],
+      "rotationDeg": 180,
+      "text": "NOODLES",
+      "icon": "bowl",
+      "color": "#ffb36b"
+    },
+    {
+      "id": "neon-163",
+      "wing": "main",
+      "deck": 2,
+      "room": "engines",
+      "kind": "neon",
+      "at": [158, 88],
+      "rotationDeg": 0,
+      "text": "THRUST",
+      "icon": "engine",
+      "color": "#2fd6c3"
+    },
+    {
+      "id": "neon-164",
+      "wing": "main",
+      "deck": 2,
+      "room": "power-s",
+      "kind": "neon",
+      "at": [170, 88],
+      "rotationDeg": 0,
+      "text": "CORE",
+      "icon": "bolt",
+      "color": "#ffd84a"
+    },
+    {
+      "id": "neon-165",
+      "wing": "main",
+      "deck": 2,
+      "room": "mounts",
+      "kind": "neon",
+      "at": [158, 76],
+      "rotationDeg": 180,
+      "text": "HARDPOINT",
+      "icon": "turret",
+      "color": "#ff7a5c"
+    },
+    {
+      "id": "neon-166",
+      "wing": "main",
+      "deck": 2,
+      "room": "paint",
+      "kind": "neon",
+      "at": [170, 76],
+      "rotationDeg": 180,
+      "text": "NEW SKIN",
+      "icon": "paint",
+      "color": "#ff8ad0"
+    },
+    {
+      "id": "neon-167",
+      "wing": "main",
+      "deck": 3,
+      "room": "canteen",
+      "kind": "neon",
+      "at": [97, 76],
+      "rotationDeg": 180,
+      "text": "TERRACE",
+      "icon": "bowl",
+      "color": "#ffb36b"
+    },
+    {
+      "id": "neon-168",
+      "wing": "main",
+      "deck": 3,
+      "room": "zenith",
+      "kind": "neon",
+      "at": [212, 106],
+      "rotationDeg": 180,
+      "text": "ZENITH",
+      "icon": "glass",
+      "color": "#ff4fb8"
+    },
+    {
+      "id": "drone-console-ready",
+      "wing": "main",
+      "deck": 2,
+      "room": "ready",
+      "kind": "drone-console",
+      "at": [114.5, 45.25],
+      "rotationDeg": 0
+    },
+    {
+      "id": "drone-console-dcontrol",
+      "wing": "main",
+      "deck": 3,
+      "room": "dcontrol",
+      "kind": "drone-console",
+      "at": [114.5, 45],
+      "rotationDeg": 270
+    },
+    {
+      "id": "damage-board-arena",
+      "wing": "main",
+      "deck": 2,
+      "room": "arena",
+      "kind": "damage-board",
+      "at": [124, 51.25],
+      "rotationDeg": 180
+    },
+    {
+      "id": "scanner-gate-1",
+      "wing": "main",
+      "deck": 2,
+      "room": "security",
+      "kind": "scanner-gate",
+      "at": [128.3, 103.5],
+      "rotationDeg": 0
+    },
+    {
+      "id": "scanner-gate-2",
+      "wing": "main",
+      "deck": 2,
+      "room": "security",
+      "kind": "scanner-gate",
+      "at": [131.3, 103.5],
+      "rotationDeg": 0
+    },
+    {
+      "id": "scanner-gate-3",
+      "wing": "main",
+      "deck": 2,
+      "room": "security",
+      "kind": "scanner-gate",
+      "at": [134.3, 103.5],
+      "rotationDeg": 0
+    }
+  ],
+  "outside": [
+    {
+      "id": "turret-1",
+      "kind": "turret",
+      "at": [6, 146],
+      "mount": [14, 132],
+      "rotationDeg": 138,
+      "holdFire": { "lanes": ["cargo", "people"], "berths": ["C1"] }
+    },
+    {
+      "id": "turret-2",
+      "kind": "turret",
+      "at": [4, 8],
+      "mount": [16, 20],
+      "rotationDeg": 223,
+      "holdFire": { "moorings": ["mooring-1"] }
+    },
+    {
+      "id": "turret-3",
+      "kind": "turret",
+      "at": [212, 12],
+      "mount": [196, 18],
+      "rotationDeg": 320,
+      "holdFire": { "moorings": ["mooring-1"] }
+    },
+    {
+      "id": "turret-4",
+      "kind": "turret",
+      "at": [232, 156],
+      "mount": [220, 137],
+      "rotationDeg": 40
+    },
+    {
+      "id": "turret-5",
+      "kind": "turret",
+      "at": [74, 6],
+      "mount": [84, 14],
+      "rotationDeg": 252,
+      "holdFire": { "moorings": ["mooring-1"] }
+    },
+    {
+      "id": "turret-6",
+      "kind": "turret",
+      "at": [204, -14],
+      "mount": [194, 0],
+      "rotationDeg": 297,
+      "holdFire": { "moorings": ["mooring-1"] }
+    },
+    { "id": "shield-pylon-1", "kind": "shield-pylon", "at": [-10, 122] },
+    { "id": "shield-pylon-2", "kind": "shield-pylon", "at": [2, 60] },
+    { "id": "shield-pylon-3", "kind": "shield-pylon", "at": [100, -14] },
+    { "id": "shield-pylon-4", "kind": "shield-pylon", "at": [150, -14] },
+    { "id": "shield-pylon-5", "kind": "shield-pylon", "at": [234, 80] },
+    { "id": "shield-pylon-6", "kind": "shield-pylon", "at": [117, 150] },
+    {
+      "id": "mooring-1",
+      "kind": "mooring",
+      "at": [95, -70],
+      "airlock": "EVA-S"
+    },
+    {
+      "id": "hold-people",
+      "kind": "hold",
+      "at": [-105, 214],
+      "lane": "people"
+    },
+    {
+      "id": "hold-freight",
+      "kind": "hold",
+      "at": [-105, 112],
+      "lane": "freight"
+    },
+    { "id": "hold-big", "kind": "hold", "at": [318, 132], "lane": "big" },
+    { "id": "hold-cargo", "kind": "hold", "at": [-195, 134], "lane": "cargo" }
+  ],
+  "cargoBays": [
+    {
+      "id": "C1",
+      "berth": "C1",
+      "landing": [20, 134, 54, 143],
+      "lifts": ["cargo-lift-1", "cargo-lift-2"],
+      "store": { "room": "ware", "rect": [66, 104, 90, 124] },
+      "emitters": [
+        {
+          "id": "C1-beam-1",
+          "component": "tractor-projector.sm",
+          "at": [23, 144],
+          "upM": 3.7
+        },
+        {
+          "id": "C1-beam-2",
+          "component": "tractor-projector.sm",
+          "at": [35, 144],
+          "upM": 3.7
+        },
+        {
+          "id": "C1-beam-3",
+          "component": "tractor-projector.sm",
+          "at": [47, 144],
+          "upM": 3.7
+        },
+        {
+          "id": "C1-beam-4",
+          "component": "tractor-projector.sm",
+          "at": [59, 144],
+          "upM": 3.7
+        }
+      ]
     }
   ]
 }

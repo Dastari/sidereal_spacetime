@@ -429,6 +429,9 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
 export const OPERATOR_ITEM_KITS: Readonly<Record<string, readonly string[]>> = {
   ...CREW_WARDROBE_KITS,
   "military-guns": MILITARY_GUNS.map((g) => g.id),
+  "military-guns-2": MILITARY_GUNS.filter(
+    (g) => g.art === "military-guns-r002",
+  ).map((g) => g.id),
   "legendary-guns": LEGENDARY_GUNS.map((g) => g.id),
   "ship-missiles": Array<string>(8).fill(shipAmmoItemId("missile-std")),
   "weapons-and-tools": HANDHELD_DEFINITIONS.map((d) => d.id),

@@ -78,7 +78,17 @@ type BeltEvent = Located & {
     | "jam"
     | "power-loss";
 };
+/** Something that keeps running where it stands: a lift cabin, a drone, its siren. */
+export type LocatedLoop = Located & {
+  kind: "lift-cabin" | "drone-hover" | "drone-heavy" | "drone-siren";
+  /** 0..1 before distance. */
+  level?: number;
+  rate?: number;
+};
 export type ShipTelemetry = {
+  loops?: readonly LocatedLoop[];
+  /** Cues of nearby things, loaded ahead: a first play that must load is dropped after 0.18 s. */
+  soon?: readonly ShipCue[];
   room?: "bridge" | "quarters" | "cargo" | "corridor" | "engine-room";
   alarms?: readonly Alarm[];
   machines?: readonly Machine[];
@@ -328,6 +338,18 @@ export function shipBeds(
       bed("belt", b.level * (0.51 + 0.49 * b.load), b.rate, b.pan);
       bed("rollers", b.load * b.level * 0.73, b.rate * 1.03, b.pan);
       bed("lift", b.lift * 0.48, b.rate, b.pan);
+      // A swarm is one bed at its nearest member, not a pile of copies.
+      const near = new Map<LocatedLoop["kind"], LocatedLoop>();
+      for (const l of s.loops ?? [])
+        if (l.distance < (near.get(l.kind)?.distance ?? 60))
+          near.set(l.kind, l);
+      for (const [kind, l] of near)
+        bed(
+          kind,
+          range(l) * unit(l.level ?? 1),
+          Math.min(1.5, Math.max(0.6, finite(l.rate ?? 1) || 1)),
+          l.pan,
+        );
       const close = [...(s.machines ?? [])]
         .sort((a, b) => a.distance - b.distance)
         .slice(0, 3);

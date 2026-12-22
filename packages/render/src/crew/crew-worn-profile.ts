@@ -1,3 +1,4 @@
+import type { Bone } from "@babylonjs/core/Bones/bone";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 
@@ -80,9 +81,16 @@ function measure(mesh: AbstractMesh): HeadProfile | undefined {
     corners = mesh.getIndices();
   const head = bones.findIndex((b) => b.name === "head");
   if (at && index && weight && corners && head >= 0) {
+    // A visor hangs on a joint of its own below the head's. It counts as closed also while it is
+    // open, so the weapon does not move with it.
+    const carried = bones.map((bone) => {
+      let b: Bone | null = bone;
+      while (b && b !== bones[head]) b = b.getParent();
+      return !!b;
+    });
     const on = (v: number) =>
       [0, 1, 2, 3].some(
-        (k) => index[v * 4 + k] === head && weight[v * 4 + k] > 0.5,
+        (k) => carried[index[v * 4 + k]] && weight[v * 4 + k] > 0.5,
       );
     const joint = bones[head]
       .getAbsoluteInverseBindMatrix()
@@ -167,8 +175,10 @@ const NEAR = 0.42,
  * locking its elbow: right, up, behind. The left one goes to the support grip. */
 const RIGHT = { x: 0.195, y: -0.124, z: -0.035, reach: 0.485 },
   LEFT = { x: 0.114, y: -0.129, z: -0.185, reach: 0.505, ahead: 0.197 },
-  /** The heavy gun is held from the side, with that shoulder forward and the hand turned over. */
-  LEFT_HEAVY = { ...LEFT, x: 0.02, z: -0.222, reach: 0.447 };
+  /** A heavy gun is held further out to the right with the hand turned over: nearer to the right
+   * shoulder, and further from the left one, which stays back out of its way. */
+  RIGHT_HEAVY = { ...RIGHT, x: 0.125 },
+  LEFT_HEAVY = { ...LEFT, x: 0.13, z: -0.222, reach: 0.447 };
 /** Aims this far up and down are measured, and the drop is chosen for the inner ones, radians. */
 const STEP = 0.12,
   AIMS = 5,
@@ -183,7 +193,8 @@ export type HeldRoom = {
 
 /** Furthest ahead both hands can hold a weapon this far down, looking this far below the horizon. */
 function furthest(down: number, tip: number, bladed: boolean) {
-  const left = bladed ? LEFT_HEAVY : LEFT;
+  const left = bladed ? LEFT_HEAVY : LEFT,
+    right = bladed ? RIGHT_HEAVY : RIGHT;
   const c = Math.cos(tip),
     s = Math.sin(tip);
   let lo = 0.2,
@@ -193,7 +204,7 @@ function furthest(down: number, tip: number, bladed: boolean) {
     const y = -(down * c + at * s),
       z = -(at * c - down * s);
     const inReach =
-      Math.hypot(RIGHT.x, y - RIGHT.y, z - RIGHT.z) < RIGHT.reach &&
+      Math.hypot(right.x, y - right.y, z - right.z) < right.reach &&
       Math.hypot(
         left.x,
         y - left.ahead * s - left.y,
@@ -203,6 +214,26 @@ function furthest(down: number, tip: number, bladed: boolean) {
     else hi = at;
   }
   return lo;
+}
+
+/** Least distance ahead of the head joint that keeps a weapon off the head, with its grip this far
+ * below the joint, square to the line of sight. */
+export function clearAhead(
+  stock: StockProfile,
+  head: HeadProfile,
+  down: number,
+) {
+  // Bands of the head that lie level with each band of the weapon at this height.
+  const whole = Math.floor((BELOW - UNDER - down) / BAND);
+  let need = 0;
+  for (let i = 0; i < stock.rear.length; i++) {
+    if (stock.rear[i] < 0) continue;
+    for (const j of [i + whole, i + whole + 1]) {
+      const front = head.front[j] ?? -1;
+      if (front > 0) need = Math.max(need, stock.rear[i] + front + AIR);
+    }
+  }
+  return need;
 }
 
 /**
@@ -219,17 +250,7 @@ export function heldRoom(
   let best: (HeldRoom & { short: number }) | undefined;
   for (let lower = 0; lower <= 0.24; lower += 0.005) {
     const down = drop + lower;
-    // Bands of the head that lie level with each band of the weapon at this height.
-    const shift = (BELOW - UNDER - down) / BAND,
-      whole = Math.floor(shift);
-    let need = NEAR;
-    for (let i = 0; i < stock.rear.length; i++) {
-      if (stock.rear[i] < 0) continue;
-      for (const j of [i + whole, i + whole + 1]) {
-        const front = head.front[j] ?? -1;
-        if (front > 0) need = Math.max(need, stock.rear[i] + front + AIR);
-      }
-    }
+    const need = Math.max(NEAR, clearAhead(stock, head, down));
     let short = 0;
     const ahead: number[] = [];
     for (let i = -AIMS; i <= AIMS; i++) {
@@ -273,7 +294,7 @@ const LIGHT = [
   ],
   HEAVY = [
     [0.269, -0.123, 0.091],
-    [0.039, -0.131, -0.223],
+    [-0.1, -0.131, -0.223],
   ];
 
 /** Distance ahead of the head joint for eyes this far below the horizon. */
