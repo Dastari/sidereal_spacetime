@@ -5,6 +5,7 @@ import {
   milestoneWalk,
   WALK_START,
   WATCH_FROM,
+  watchWalk,
 } from "./station-ways-review/walk";
 
 it("walks the whole milestone route, from deck 2 up to 3 and down to 1", () => {
@@ -14,11 +15,16 @@ it("walks the whole milestone route, from deck 2 up to 3 and down to 1", () => {
   const walk = milestoneWalk(world, "walker", {
     choose: (id, deck) => callLift(world, "walker", id, deck),
   });
+  const watching = watchWalk(world, "watcher", "walker");
   const decks = [WALK_START[0]];
   let seconds = 0;
   while (walk.route().step < walk.route().of && seconds < 60) {
-    const move = walk.next();
-    world.step(move ? { walker: move } : {});
+    const move = walk.next(),
+      after = watching();
+    world.step({
+      ...(move && { walker: move }),
+      ...(after && { watcher: after }),
+    });
     seconds += 0.05;
     const { deck } = world.people.get("walker")!;
     if (deck !== decks.at(-1)) decks.push(deck);
@@ -27,5 +33,9 @@ it("walks the whole milestone route, from deck 2 up to 3 and down to 1", () => {
   expect(decks).toEqual([2, 3, 1]);
   // The capture script films 45 seconds.
   expect(seconds).toBeLessThan(44);
-  expect(world.people.get("watcher")).toMatchObject({ deck: 2 });
+  expect(world.people.get("watcher")).toMatchObject({
+    deck: 2,
+    x: expect.closeTo(122.6, 1),
+    y: expect.closeTo(87.6, 1),
+  });
 });

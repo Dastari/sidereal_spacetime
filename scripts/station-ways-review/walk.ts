@@ -100,3 +100,28 @@ export function milestoneWalk(
   }
   return { next, route: () => ({ step: at, of: steps.length }) };
 }
+
+/** The second person looks on until the walker is upstairs, then goes to the lift on
+ * deck 2 and sees the cabin pass. */
+export function watchWalk(world: StationWaysDouble, who: string, whom: string) {
+  const way: [number, number][] = [
+    [122.6, 66],
+    [122.6, 87.6],
+  ];
+  let at = 0;
+  return (): [number, number] | undefined => {
+    const to = way[at],
+      seen = world.people.get(whom)!;
+    if (!to || (!at && !(seen.deck === 3 && seen.y > 76))) return undefined;
+    const me = world.people.get(who)!,
+      dx = to[0] - me.x,
+      dy = to[1] - me.y,
+      left = Math.hypot(dx, dy);
+    if (left < 0.05) {
+      at++;
+      return undefined;
+    }
+    const v = Math.min(4.8, left / TICK_S);
+    return [(dx / left) * v, (dy / left) * v];
+  };
+}

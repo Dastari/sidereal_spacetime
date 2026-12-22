@@ -37,7 +37,13 @@ import {
   stationPlaceRooms,
   type StationWalker,
 } from "@sidereal/sim/station-ways";
-import { callLift, milestoneWalk, WALK_START, WATCH_FROM } from "./walk";
+import {
+  callLift,
+  milestoneWalk,
+  WALK_START,
+  WATCH_FROM,
+  watchWalk,
+} from "./walk";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
 
 const query = new URLSearchParams(location.search);
@@ -132,9 +138,13 @@ async function enter(
 /** What the server does with a call: check the reach, then the lift's own rule. */
 const ask = (id: string, deck: number) => callLift(world, "walker", id, deck);
 const walk = milestoneWalk(world, "walker", {
-  // Through the panel, with a real press.
-  choose: (id, deck) => press(`station-lift-${id}-${deck}`),
+  // Through the panel, with a real press. Another person's screen has no panel.
+  choose: (id, deck) =>
+    following === "walker"
+      ? press(`station-lift-${id}-${deck}`)
+      : callLift(world, "walker", id, deck),
 });
+const watching = watchWalk(world, "watcher", "walker");
 
 // ---- Interface ----
 const hudCanvas = document.querySelector<HTMLCanvasElement>("#hud")!;
@@ -249,8 +259,12 @@ const counters = new SceneInstrumentation(scene);
 function frame(time: number) {
   while (ticked < time) {
     for (const a of actors) a.before = world.people.get(a.id)!;
-    const move = play ? steered() : walk.next();
-    world.step(move ? { walker: move } : {});
+    const move = play ? steered() : walk.next(),
+      after = play ? undefined : watching();
+    world.step({
+      ...(move && { walker: move }),
+      ...(after && { watcher: after }),
+    });
     ticked += TICK;
   }
   // Drawn between the last two world steps, like the game draws other people.

@@ -107,6 +107,8 @@ try {
       console.log("Out of time after", i / fps, "seconds of the walk");
       break;
     }
+    // A later part of the walk needs only a second of run-up.
+    if (!stills && i / fps < from - 1) continue;
     const time = i / fps + 0.1;
     await evaluate(`review.frame(${time})`);
     const { step, of } = await evaluate("review.route()");
