@@ -7,8 +7,10 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import {
   stationDoorSigns,
+  stationEscapes,
   stationSigns,
   type StationFacing,
+  type StationGuide,
 } from "@sidereal/content/station-wayfinding";
 import { FACING_DIR, stationFloor } from "@sidereal/sim/station-floor-signs";
 import { setMeshRole } from "../mesh-roles";
@@ -20,6 +22,7 @@ import {
   createNeonRoom,
   type NeonSign,
 } from "./neon";
+import { createGuideLine } from "./guide";
 import { doorSign, overheadSign, type SignDoorState } from "./overhead";
 import { SignQuads } from "./quads";
 
@@ -212,6 +215,17 @@ export function createStationSigns(
     mesh.freezeWorldMatrix();
     return mesh;
   }
+  // The lit way is brighter than paint and has no wear.
+  const lamp = new StandardMaterial("station-guide-line", scene);
+  lamp.diffuseTexture = texture;
+  lamp.useAlphaFromDiffuseTexture = true;
+  lamp.disableLighting = true;
+  lamp.emissiveColor = Color3.White();
+  lamp.backFaceCulling = false;
+  lamp.disableDepthWrite = true;
+  const lineZ = (deck: number) => (deck - 2) * pitch + PAINT_HEIGHT_M + 0.006;
+  let guideLine: ReturnType<typeof createGuideLine> | undefined,
+    escape: ReturnType<typeof createGuideLine> | undefined;
   function refresh(only: Iterable<string> = rooms.keys()) {
     const view = floorFaces === "view" ? facing : undefined;
     for (const room of only) {
@@ -235,6 +249,8 @@ export function createStationSigns(
         if (name.startsWith(`${room}/`))
           for (const mesh of pair) mesh.setEnabled(on && name === lit);
     }
+    guideLine?.show(shown);
+    escape?.show(shown);
   }
   return {
     floor,
@@ -257,6 +273,40 @@ export function createStationSigns(
             }
       refresh();
     },
+    /** Lights the way one player asked the map for; only their client calls it. */
+    setGuide(guide: StationGuide | undefined) {
+      guideLine?.dispose();
+      guideLine =
+        guide &&
+        createGuideLine(
+          scene,
+          "station-guide",
+          [guide],
+          "#ffc93c",
+          atlas,
+          lamp,
+          lineZ,
+          parent,
+        );
+      guideLine?.show(shown);
+    },
+    /** An alarm: red ways on the floor from each unsafe room to a safe one. */
+    setAlarm(unsafe: ReadonlySet<string> | undefined) {
+      escape?.dispose();
+      escape = unsafe?.size
+        ? createGuideLine(
+            scene,
+            "station-escape",
+            stationEscapes(plan, (room) => unsafe.has(room)),
+            "#ff3b30",
+            atlas,
+            lamp,
+            lineZ,
+            parent,
+          )
+        : undefined;
+      escape?.show(shown);
+    },
     /** A shop that is shut has its neon off. */
     setNeonLit(id: string, lit: boolean) {
       if (lit) dark.delete(id);
@@ -270,6 +320,8 @@ export function createStationSigns(
     update(seconds: number, still: boolean) {
       for (const [name, neon] of neons)
         if (shown.has(name.split("/")[0])) neon.update(seconds, still);
+      guideLine?.update(seconds, still);
+      escape?.update(seconds, still);
     },
     /** Compass bearing the camera looks along, clockwise from +Y, in radians. */
     setView(bearing: number) {
@@ -297,6 +349,9 @@ export function createStationSigns(
     dispose() {
       for (const mesh of meshes.values()) mesh?.dispose();
       for (const neon of neons.values()) neon.dispose();
+      guideLine?.dispose();
+      escape?.dispose();
+      lamp.dispose();
       neonMaterials.tube.dispose();
       neonMaterials.halo.dispose();
       glow.texture.dispose();

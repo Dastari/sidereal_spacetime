@@ -12,6 +12,15 @@
     background: #05070b;
     overflow: hidden;
   }
+  #board {
+    position: fixed;
+    inset: 0;
+    background: transparent;
+  }
+  #board[hidden] {
+    display: none;
+  }
 </style>
 <canvas id="view"></canvas>
+<canvas id="board" hidden></canvas>
 <script type="module" src="./station-signs.ts"></script>

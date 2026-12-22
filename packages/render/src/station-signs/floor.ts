@@ -24,7 +24,7 @@ const PAINT = signColor("#e9edf1"),
   BLACK = signColor("#15181d");
 
 /** Joined strip along a path, `offset` metres to its left. */
-function ribbon(
+export function ribbon(
   out: SignQuads,
   points: readonly StationPoint[],
   width: number,

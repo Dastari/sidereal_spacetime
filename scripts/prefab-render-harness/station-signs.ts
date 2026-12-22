@@ -22,11 +22,17 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import {
+  stationGuide,
+  stationWays,
+} from "@sidereal/content/station-wayfinding";
+import {
   compileStation,
   stationFixtureSize,
 } from "@sidereal/sim/station-structure";
 import { createStationSigns } from "@sidereal/render/station-signs";
 import { RPG_BETA } from "../../packages/render/src/camera";
+import { createStationMap } from "../../packages/canvas-ui/src/station-map";
+import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 
 const params = new URLSearchParams(location.search);
@@ -111,8 +117,23 @@ interface Look {
   /** Rooms in view. Left out: every room of the deck within 45 m. */
   rooms?: string[];
   people?: [number, number][];
+  /** Light the way to this room from where the camera looks. */
+  guideTo?: string;
+  /** Areas with an alarm. */
+  alarm?: string[];
 }
-function look({ x, y, deck = 2, orbit = 0, zoom = 12, rooms, people }: Look) {
+const ways = stationWays(plan);
+function look({
+  x,
+  y,
+  deck = 2,
+  orbit = 0,
+  zoom = 12,
+  rooms,
+  people,
+  guideTo,
+  alarm,
+}: Look) {
   world?.dispose(false, false);
   world = new TransformNode("station", scene);
   const z = (deck - 2) * plan.deckPitchM;
@@ -227,6 +248,30 @@ function look({ x, y, deck = 2, orbit = 0, zoom = 12, rooms, people }: Look) {
   for (const room of plan.rooms)
     signs.setRoomVisible(room.id, seen.has(room.id));
   signs.setView(a);
+  const from = plan.rooms.find(
+    (r) =>
+      r.deck === deck &&
+      r.kind !== "void" &&
+      x >= r.rect[0] &&
+      x <= r.rect[2] &&
+      y >= r.rect[1] &&
+      y <= r.rect[3],
+  );
+  signs.setGuide(
+    guideTo && from
+      ? stationGuide(
+          ways,
+          { wing: from.wing, deck, room: from.id, at: [x, y] },
+          guideTo,
+        )
+      : undefined,
+  );
+  signs.setAlarm(
+    alarm &&
+      new Set(
+        plan.rooms.filter((r) => alarm.includes(r.district)).map((r) => r.id),
+      ),
+  );
   // The game: alpha = pi - heading + orbit looks east; north is a quarter on.
   camera.alpha = Math.PI / 2 - a;
   camera.beta = RPG_BETA;
@@ -248,8 +293,34 @@ void loadCanvasFonts().then(async () => {
     signs.update(performance.now() / 1000, still);
     scene.render();
   });
+  const board = document.getElementById("board") as HTMLCanvasElement;
+  /** The map window over the scene, as at a board in the Arrivals hall. */
+  function kiosk(room?: string) {
+    board.hidden = false;
+    let guiding: string | undefined;
+    const ui = new CanvasUI(board);
+    const map = createStationMap(
+      () => ({
+        plan,
+        here: { wing: "main", deck: 2, room: "arrivals", at: [130, 123] },
+        guiding,
+      }),
+      {
+        guide: (to) => {
+          guiding = to;
+        },
+        close: () => {},
+        reducedMotion: () => true,
+      },
+    );
+    ui.draw = () => map.draw(ui);
+    ui.invalidate();
+    ui.paint();
+    map.select(room);
+    return {};
+  }
   Object.assign(window, {
-    __signs: { look, scene, signs, engine },
+    __signs: { look, kiosk, scene, signs, engine },
     __signsReady: true,
   });
 });
