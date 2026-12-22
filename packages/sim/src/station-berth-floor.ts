@@ -120,9 +120,9 @@ export function withBerthPassages(
           const a = extra(deck, at),
             b = berths.extra(deck, at);
           return {
+            ...a,
             floors: [...(a.floors ?? []), ...(b.floors ?? [])],
             segments: [...(a.segments ?? []), ...(b.segments ?? [])],
-            obstacles: a.obstacles,
           };
         }
       : berths.extra,

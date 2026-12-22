@@ -67,9 +67,16 @@ it("shows the way up a stair without a gap, a jump or a floor over the head", ()
         // A floor may be drawn above the feet only when the head is through it.
         expect(stationDeckElevation(plan, deck) - now.z).toBeLessThan(1.7);
       }
+      // The feet get the step under the body, at most one step below it.
+      if (now.me.y > 62) {
+        const step = vessel.groundAt(now.me.x, now.me.y, now.z)!;
+        expect(now.z - step(now.me.x, -now.me.y)).toBeGreaterThan(-1e-6);
+        expect(now.z - step(now.me.x, -now.me.y)).toBeLessThan(0.18);
+      }
       last = now;
     },
   });
+  expect(vessel.groundAt(130, 70, 0)).toBeUndefined();
   expect(last.z).toBeCloseTo(5, 6);
   expect([...decks].sort()).toEqual([2, 3]);
   vessel.dispose();

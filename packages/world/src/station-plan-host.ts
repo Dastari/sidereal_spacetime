@@ -13,7 +13,7 @@ import type world from "./index";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import {
   canOccupyDeck,
-  sweepDeckCircle,
+  walkDeckCircle,
   withoutPenetratedObstacles,
 } from "@sidereal/sim/construction-collision";
 import {
@@ -455,7 +455,7 @@ export function stepStationActor(
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     reach =
       ((command.sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) * seconds) / norm;
-  const [localX, localY] = sweepDeckCircle(
+  const [localX, localY] = walkDeckCircle(
     frame,
     start,
     [command.dx * reach, command.dy * reach],

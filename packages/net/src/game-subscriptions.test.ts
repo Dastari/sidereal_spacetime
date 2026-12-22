@@ -46,6 +46,9 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS).toContain("visibleDrones");
   expect(GAME_VIEW_KEYS).toContain("arenaBoard");
   expect(GAME_VIEW_KEYS).toContain("ownTestItems");
+  for (const key of ["visibleStationDoors", "visibleStationLifts"])
+    expect(GAME_VIEW_KEYS).toContain(key);
+  expect(GAME_VIEW_KEYS).toContain("visibleStationGates");
   expect(GAME_VIEW_KEYS.length).toBe(107);
   expect(new Set(GAME_VIEW_KEYS).size).toBe(107);
   for (const key of gameViewKeys()) expect(tables[key]).toBeDefined();

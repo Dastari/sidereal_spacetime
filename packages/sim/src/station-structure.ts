@@ -137,6 +137,8 @@ export interface StationPassages {
     floors?: StationPoint[][];
     segments?: DeckColliderSegment[];
     obstacles?: DeckObstacle[];
+    /** Part of the walking speed left at a point: stairs are slower. */
+    pace?: (x: number, y: number) => number;
   };
   /** `extra` has its own collision for these: core then shuts none of them. */
   ownDoors?: boolean;

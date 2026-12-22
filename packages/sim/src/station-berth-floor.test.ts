@@ -19,8 +19,11 @@ import {
   berthPassages,
   shipToStation,
   stationToShip,
+  withBerthPassages,
   type BerthedShip,
 } from "./station-berth-floor";
+
+import { createStationFooting, stationLiveOfRows } from "./station-ways-client";
 
 const station = stationStructure("keystone", plan.revision)!;
 function berthed(berthId: string, prefab: string, open = true): BerthedShip {
@@ -178,4 +181,46 @@ it("does not take a walker aboard who is on the way out", () => {
     [134, 133],
   ]);
   expect(end[1]).toBeLessThan(133.5);
+});
+
+it("leaves the stairs, doors and lifts of the station as they are", () => {
+  const pace = () => 0.7,
+    obstacles = [{ id: "crate" }] as never[];
+  const both = withBerthPassages(
+    {
+      doors: new Set(["a"]),
+      ownDoors: true,
+      extra: () => ({ pace, obstacles }),
+    },
+    berthPassages(plan, [berthed("N2", "fed.s.wren")]),
+  );
+  expect(both.ownDoors).toBe(true);
+  expect([...both.doors]).toEqual(["a", "N2"]);
+  const extra = both.extra!(2);
+  expect(extra).toMatchObject({ pace, obstacles });
+  expect(extra.floors!.length).toBeGreaterThan(0);
+});
+
+it("lets the client walk through a collar that has just opened", () => {
+  const live = stationLiveOfRows({ doors: [], lifts: [], gates: [] }),
+    footing = createStationFooting();
+  const frame = (ship?: BerthedShip) =>
+    footing.frame(
+      station,
+      "k",
+      live,
+      0n,
+      0.01,
+      ship && berthPassages(plan, [ship]),
+    )!;
+  footing.settle(station, live, "v", { deck: 2 }, { x: 134, y: 133 }, 0n);
+  const north = (f: ReturnType<typeof frame>) => {
+    let at: StationPoint = [134, 136];
+    for (let i = 0; i < 20; i++)
+      at = sweepDeckCircle(f, { ...f, position: at }, [0, 0.2], 0.3).position;
+    return at[1];
+  };
+  expect(north(frame())).toBeLessThan(138);
+  expect(north(frame(berthed("N2", "fed.s.wren")))).toBeCloseTo(140);
+  expect(north(frame())).toBeLessThan(138);
 });
