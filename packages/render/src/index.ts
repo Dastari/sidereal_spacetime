@@ -1594,6 +1594,8 @@ async function buildWorld(
         instanceId: construction.instanceId,
         deckId: construction.deckId,
         documentJson: construction.documentJson,
+        prefab: prefabBinding?.doc,
+        onCover: (mesh) => view.setRoomCover?.(mesh),
         glowMasks: () => view.glowMasks?.() ?? [],
         setFittings: (shown) => view.setFittings?.(shown),
         cratePosition: (id) => {

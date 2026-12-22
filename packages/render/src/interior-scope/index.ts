@@ -2,7 +2,9 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { LayoutDocument } from "@sidereal/content/ship-layout";
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import { compileDeckVisibilityGraph } from "@sidereal/sim/interior-visibility";
+import { hullFill } from "./hull-fill";
 import { createRoomCovers } from "./room-covers";
 import { createRoomMap } from "./room-map";
 import { createRoomScope } from "./room-scope";
@@ -35,8 +37,16 @@ function deckRooms(documentJson: string, deckId: string) {
   try {
     const { layout } = JSON.parse(documentJson) as { layout?: LayoutDocument };
     if (!layout) return;
-    const graph = compileDeckVisibilityGraph(layout, deckId);
-    return graph.rooms.length ? graph : undefined;
+    // Every opening of a ship is a doorway. A live ship has new ids, so the ids cannot tell.
+    const doorIdMap = Object.fromEntries(
+      (layout.openings ?? []).map(({ id }) => [id, id]),
+    );
+    const graph = compileDeckVisibilityGraph(layout, deckId, { doorIdMap });
+    if (!graph.rooms.length) return;
+    return {
+      ...graph,
+      order: layout.decks?.find((deck) => deck.id === deckId)?.order ?? 0,
+    };
   } catch {
     // A deck without readable rooms has nothing to hide by; the server sends no list for it either.
     return;
@@ -51,6 +61,10 @@ export function createInteriorScope(
     instanceId: string;
     deckId: string;
     documentJson: string;
+    /** The plan the hull was built from. */
+    prefab?: ShipPrefabDocumentV1;
+    /** The closed cover, or none: it hides the halo of whatever is under it. */
+    onCover?: (mesh: Mesh | undefined) => void;
     glowMasks: () => readonly Mesh[];
     /** Doors and wall panels draw their own instances. Called when their filter changes. */
     setFittings: (
@@ -65,7 +79,14 @@ export function createInteriorScope(
   const map = createRoomMap(graph.rooms);
   const doors = graph.portals.filter((portal) => portal.kind === "door");
   const cull = createVesselCull(scene, input.root, map, input.glowMasks);
-  const covers = createRoomCovers(scene, input.root, map, doors);
+  const covers = createRoomCovers(
+    scene,
+    input.root,
+    map,
+    doors,
+    input.prefab ? hullFill(input.prefab, graph.order, map) : [],
+    input.onCover,
+  );
   let rooms = createRoomScope(map);
   let listed: readonly string[] | undefined;
   let active = false;

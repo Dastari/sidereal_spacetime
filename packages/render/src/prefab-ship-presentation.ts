@@ -59,6 +59,8 @@ export interface PrefabShipViewHandle {
   ): void;
   /** Merged glow masks drawn now. A rebuild replaces the array. */
   glowMasks?(): readonly Mesh[];
+  /** The closed cover over hidden rooms: no lamp under it may glow through. */
+  setRoomCover?(mesh: AbstractMesh | undefined): void;
   /** Which interior doors and buttons are drawn, by ship-local place; all when absent. */
   setFittings?(shown: ((x: number, y: number) => boolean) | undefined): void;
   /** Door leaf states (review diagnostics). */
@@ -266,6 +268,10 @@ export async function loadPrefabShipPresentation(
     // housings, walls and hull plates do not bloom through them.
     const occluders = createGlowOccluders(glow);
     cleanups.push(() => occluders.dispose());
+    let surfaces: readonly AbstractMesh[] = [],
+      roomCover: AbstractMesh | undefined;
+    const setOccluders = () =>
+      occluders.set(roomCover ? [...surfaces, roomCover] : surfaces);
     // Shared molded light rig (cool fill + camera-relative rim), also lighting the crew.
     const rig = moldedLightRig(scene);
     const detail =
@@ -389,7 +395,8 @@ export async function loadPrefabShipPresentation(
       }
       for (const mesh of emissive) glowing.add(mesh);
       const opaque = meshes.filter((m) => !glowing.has(m));
-      occluders.set(opaque);
+      surfaces = opaque;
+      setOccluders();
       // Match the black-mask owner. Transparent non-emitters (decals,
       // lenses) must not re-enter as retained draws on the second list.
       glowBatches.set(
@@ -504,6 +511,11 @@ export async function loadPrefabShipPresentation(
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
       glowMasks: () => glowBatches.proxies,
+      setRoomCover(mesh) {
+        if (roomCover === mesh || disposed) return;
+        roomCover = mesh;
+        setOccluders();
+      },
       setFittings(shown) {
         // One access profile has no plain interior leaves; its housings are ordinary batches.
         (doors as Partial<Pick<PrefabDoors, "setShown">>).setShown?.(shown);

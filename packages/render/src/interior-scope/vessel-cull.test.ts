@@ -223,6 +223,51 @@ describe("drawing only the rooms a visitor is shown", () => {
     expect(covers()).toEqual([]);
   });
 
+  it("marks the shut doors of a live ship, whose openings have new ids", () => {
+    batch("shared", [2, 6, 10]);
+    const live = JSON.parse(documentJson);
+    Object.assign(live.layout.openings[0], {
+      id: "0d90c22f-69c0-4c2a-b2f8-226ac88bb5ac",
+      kind: "passage",
+    });
+    const covers: (Mesh | undefined)[] = [];
+    const scope = createInteriorScope(scene, {
+      root,
+      instanceId: "ship",
+      deckId: "deck",
+      documentJson: JSON.stringify(live),
+      glowMasks: () => [],
+      setFittings: () => {},
+      onCover: (mesh) => covers.push(mesh),
+    })!;
+    const place = { instanceId: "ship", deckId: "deck" };
+    const frame = (visibleRooms: string[]) =>
+      scope.frame({
+        scope: { ...place, visibleRooms },
+        interior: true,
+        x: 2,
+        y: 2,
+        dt: 0.1,
+      });
+    const red = (mesh: Mesh) => {
+      const colours = mesh.getVerticesData("color")!;
+      let corners = 0;
+      for (let i = 0; i < colours.length; i += 4)
+        if (colours[i] > 0.8 && colours[i + 1] < 0.5) corners++;
+      return corners;
+    };
+    frame(["a"]);
+    // One mark, on the door between the shown and the covered cabin.
+    expect(red(covers.at(-1)!)).toBe(4);
+    frame(["a", "b"]);
+    expect(red(covers.at(-1)!)).toBe(0);
+    // The halo mask never keeps a cover that is gone.
+    const last = covers.at(-1)!;
+    scope.dispose();
+    expect(covers.at(-1)).toBeUndefined();
+    expect(last.isDisposed()).toBe(true);
+  });
+
   it("gives the whole ship back untouched when the scope ends", () => {
     const shared = batch("shared", [2, 6, 10]);
     const far = batch("far", [6, 10]);

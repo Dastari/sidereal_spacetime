@@ -6,6 +6,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { VisibilityPortal } from "@sidereal/sim/interior-visibility";
 import { setMeshRole } from "../mesh-roles";
+import type { HullFill } from "./hull-fill";
 import type { RoomMap } from "./room-map";
 import { COVER_HEIGHT_M } from "./triangle-rooms";
 
@@ -29,6 +30,7 @@ export function coverGeometry(
   covered: (room: number) => boolean,
   shown: (room: number) => boolean,
   doors: readonly Pick<VisibilityPortal, "a" | "b">[],
+  fill: readonly HullFill[] = [],
 ) {
   const positions: number[] = [],
     colours: number[] = [],
@@ -72,6 +74,8 @@ export function coverGeometry(
       colour,
     );
   };
+  for (const { room, polygon } of fill)
+    if (covered(room)) face(polygon, COVER_HEIGHT_M, COVER);
   map.rooms.forEach((room, index) => {
     if (!covered(index)) return;
     for (const polygon of room.polygons) {
@@ -170,6 +174,9 @@ export function createRoomCovers(
   parent: TransformNode,
   map: RoomMap,
   doors: readonly Pick<VisibilityPortal, "a" | "b">[],
+  fill: readonly HullFill[] = [],
+  /** Hears about the closed cover, which must also hide the halo of lamps under it. */
+  onCover?: (mesh: Mesh | undefined) => void,
 ) {
   const paint = (name: string) => {
     const material = new StandardMaterial(name, scene);
@@ -197,6 +204,7 @@ export function createRoomCovers(
       covered,
       (room) => !covered(room) && drawn.has(map.ids[room]),
       doors,
+      fill,
     );
     if (!indices.length) return;
     const mesh = new Mesh(name, scene);
@@ -213,8 +221,11 @@ export function createRoomCovers(
     return mesh;
   };
   const clear = () => {
-    base?.dispose();
-    base = undefined;
+    if (base) {
+      onCover?.(undefined);
+      base.dispose();
+      base = undefined;
+    }
     for (const mesh of fades.values()) mesh.dispose();
     fades.clear();
     revision = -1;
@@ -229,7 +240,10 @@ export function createRoomCovers(
         clear();
         revision = nextRevision;
         base = build("room-cover", (room) => !drawn.has(map.ids[room]), drawn);
-        if (base) base.material = material;
+        if (base) {
+          base.material = material;
+          onCover?.(base);
+        }
       }
       for (const [id, mesh] of fades)
         if (!fading.has(id)) {
