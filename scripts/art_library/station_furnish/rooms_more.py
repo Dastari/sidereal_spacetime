@@ -188,7 +188,7 @@ def row():
 
 def powershop():
     r = Room("power-s", "fit:clean")
-    for i, (x, y) in enumerate(((2.4, 13.4), (2.4, 9.6), (2.4, 5.8), (6.6, 6.4))):
+    for i, (x, y) in enumerate(((2.4, 13.4), (2.4, 9.6), (2.4, 5.8), (6.4, 7.6), (6.4, 3.8), (2.4, 2.4))):
         r.goods(r.put("stand.part.2", x, y), ["part:reactor"])
     run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 5.4, 12.0)
     r.on(run[1], "top.1", "top.monitor", 180)
@@ -207,7 +207,7 @@ def mounts():
     """Guns and tools for ships; its door is on the north side."""
     r = Room("mounts", "fit:dark")
     parts = ("part:turret", "part:laser")
-    for i, (x, y) in enumerate(((9.6, 12.4), (9.6, 9.0), (9.6, 5.6), (5.4, 6.2))):
+    for i, (x, y) in enumerate(((9.6, 12.4), (9.6, 9.0), (9.6, 5.6), (5.8, 6.2), (5.8, 3.2), (9.6, 2.6))):
         r.goods(r.put("stand.part.2", x, y), [parts[i % 2]])
     run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 1.4, 10.0)
     r.on(run[1], "top.1", "top.monitor", 180)
@@ -414,8 +414,11 @@ def street():
 def exchange():
     """The goods exchange: a long counter to the street, staff behind it."""
     r = Room("exchange")
+    run = r.along(["till.end.l", "till.mid.2", "till.mid.1", "till.mid.2", "till.end.r"], 10.5, 1.0)
+    r.on(run[1], "top.1", "top.monitor", 180)
+    r.on(run[3], "top.1", "top.terminal")
     for i, x in enumerate((11.4, 14.0, 16.6)):
-        r.desk(x, 4.4 + 0.2, 180, ("top.monitor", "top.trays"))
+        r.desk(x, 5.6, 180, ("top.monitor", "top.trays"))
     for s in r.wall("n", 0.8, ["shelf.office"] * 3) + r.wall("n", 12.4, ["shelf.office"] * 3):
         r.fill(s, "boxes", "books", "books")
     r.wall("e", 5.0, ["chart.orbit", 0.4, "chart.orbit"])
@@ -429,7 +432,8 @@ def exchange():
     r.on(t, "top.5", "top.mug")
     r.green(1.0, 5.6)
     r.green(18.9, 14.9, "plant.fern")
-    r.person("sit.a", 14.0, 3.9, 0)
+    r.person("sit.a", 14.0, 4.9, 0)
+    r.person("crew.b", 13.0, 2.0, 0)
     r.person("crew.c", 5.0, 6.0, 40)
     return r
 
@@ -765,6 +769,8 @@ def zenith():
     for i in range(11):
         r.put("stool.bar", 11.4, 20.9 + i * 1.02, 90)
     # Low back bar under the glass: bottles on the counter, the view above it.
+    r.on(run[2], "top.1", "bar.case.1")
+    r.on(run[5], "top.1", "bar.case.1")
     for i in range(6):
         b = r.put("bar.back.2", 15.35, 21.0 + i * 2.0, 270)
         r.on(b, "top.1", "fill.bottles")

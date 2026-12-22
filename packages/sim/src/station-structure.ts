@@ -219,7 +219,7 @@ export const rectsWithout = (
 /** Footprint (w, d) and height of each fixture kind that has none in the plan. */
 const FIXTURE_SIZE: Record<string, [number, number, number]> = {
   "armoury-crate": [1.4, 0.9, 1.1],
-  "kiosk-shop": [2, 2, 2.4],
+  "kiosk-shop": [3, 3, 2.8],
   "map-kiosk": [0.8, 0.8, 2],
   "drone-dock": [1.6, 1.6, 1.2],
 };

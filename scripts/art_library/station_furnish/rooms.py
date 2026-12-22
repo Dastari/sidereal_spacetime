@@ -362,7 +362,7 @@ def noodles():
     run = r.along(["bar.end.l", "bar.mid.2", "bar.mid.2", "bar.mid.2", "bar.end.r"], 7.9, 13.6, 270)
     for i in range(7):
         r.put("stool.bar", 7.05, 13.0 - i * 1.05, 90)
-    for i, g in enumerate(("bowl", "cup", "bowl", "bottle", "bowl", "cup")):
+    for i, g in enumerate(("bowl", "cup", "bowl", "bottle", "bowl")):
         r.put("good." + g, 7.75, 12.85 - i * 1.05, 0, None, 1.065)
     r.on(run[3], "top.1", "bar.case.1")
     r.east("kitchen.range.2", 11.4, 0.8)
@@ -865,6 +865,24 @@ def free_wall(r, side, sign=3.2):
     return left(cuts)
 
 
+# Rooms where the shops lane puts real goods on every free board.
+SHOPS = {"general", "eva-shop", "engines", "power-s", "mounts", "paint", "hall", "food", "canteen", "guns", "armour", "gunsmith"}
+
+
+def stocked(scene):
+    """The room with only the lowest shelf boards filled: the upper ones, and all of a gondola, are for real goods."""
+
+    def make():
+        r = scene()
+        if r.id in SHOPS:
+            for q in r.rows:
+                if q["piece"].startswith("fill.") and "on" in q and (q["on"]["piece"] == "shelf.gondola" or q["on"]["piece"] == "shelf" and q["socket"] != "board.1"):
+                    q["plan"] = True
+        return r
+
+    return make
+
+
 HIGH = {p["id"]: p["size"][2] for p in FACTS}
 
 
@@ -928,7 +946,7 @@ def _more():
     import rooms_more
 
     SCENES.update(rooms_more.SCENES)
-    SCENES.update({name: hung(scene) for name, scene in SCENES.items()})
+    SCENES.update({name: stocked(hung(scene)) for name, scene in SCENES.items()})
 
 
 if __name__ != "__main__":
