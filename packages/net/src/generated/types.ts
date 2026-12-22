@@ -2637,6 +2637,12 @@ export const ScannerSector = __t.object("ScannerSector", {
 });
 export type ScannerSector = __Infer<typeof ScannerSector>;
 
+export const ScannerSight = __t.object("ScannerSight", {
+  observerId: __t.string(),
+  sightJson: __t.string(),
+});
+export type ScannerSight = __Infer<typeof ScannerSight>;
+
 export const ScopedCargoContainerStatus = __t.object("ScopedCargoContainerStatus", {
   capacityLitres: __t.f64(),
   amountLitres: __t.f64(),
@@ -2868,6 +2874,15 @@ export const ShipBarrelStatus = __t.object("ShipBarrelStatus", {
 });
 export type ShipBarrelStatus = __Infer<typeof ShipBarrelStatus>;
 
+export const ShipBurnerShown = __t.object("ShipBurnerShown", {
+  shipId: __t.string(),
+  requested: __t.bool(),
+  active: __t.bool(),
+  locked: __t.bool(),
+  heat: __t.f64(),
+});
+export type ShipBurnerShown = __Infer<typeof ShipBurnerShown>;
+
 export const ShipCargoContainer = __t.object("ShipCargoContainer", {
   id: __t.string(),
   shipId: __t.string(),
@@ -3057,6 +3072,13 @@ export const ShipDockingReceipt = __t.object("ShipDockingReceipt", {
 });
 export type ShipDockingReceipt = __Infer<typeof ShipDockingReceipt>;
 
+export const ShipFuelShown = __t.object("ShipFuelShown", {
+  shipId: __t.string(),
+  remainingL: __t.f64(),
+  capacityL: __t.f64(),
+});
+export type ShipFuelShown = __Infer<typeof ShipFuelShown>;
+
 export const ShipFurnishingState = __t.object("ShipFurnishingState", {
   shipId: __t.string(),
   revision: __t.u64(),
@@ -3104,6 +3126,12 @@ export const ShipInventoryGrantStatus = __t.object("ShipInventoryGrantStatus", {
   issuedByYou: __t.bool(),
 });
 export type ShipInventoryGrantStatus = __Infer<typeof ShipInventoryGrantStatus>;
+
+export const ShipJetsShown = __t.object("ShipJetsShown", {
+  shipId: __t.string(),
+  jetsJson: __t.string(),
+});
+export type ShipJetsShown = __Infer<typeof ShipJetsShown>;
 
 export const ShipLogicDeviceStatus = __t.object("ShipLogicDeviceStatus", {
   key: __t.string(),
@@ -3693,6 +3721,12 @@ export const ShipTankStatus = __t.object("ShipTankStatus", {
   capacityL: __t.f64(),
 });
 export type ShipTankStatus = __Infer<typeof ShipTankStatus>;
+
+export const ShipTanksShown = __t.object("ShipTanksShown", {
+  shipId: __t.string(),
+  tanksJson: __t.string(),
+});
+export type ShipTanksShown = __Infer<typeof ShipTanksShown>;
 
 export const ShipTransit = __t.object("ShipTransit", {
   shipId: __t.string(),

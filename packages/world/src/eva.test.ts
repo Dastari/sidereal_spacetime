@@ -311,6 +311,7 @@ function fixture() {
     }),
     constructionFlightBinding: table("shipId"),
     constructionFlightReview: table("characterId"),
+    constructionFlightCompiled: table("shipId"),
     constructionFlightDirty: table("shipId"),
     couchSeat: table("characterId"),
     station: table("id", {}, ["shipId"]),
