@@ -14,5 +14,6 @@ export default __t.row({
   id: __t.string().primaryKey(),
   stationId: __t.string().name("station_id"),
   definitionId: __t.string().name("definition_id"),
+  quality: __t.string(),
   quantity: __t.u32(),
 });

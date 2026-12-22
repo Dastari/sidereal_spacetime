@@ -10,7 +10,7 @@ import {
   LEGACY_CREW_WARDROBE,
 } from "./crew-wardrobe";
 import { STUDY_RP_WEARABLES } from "./crew-study-equipment";
-import { ARSENAL_PARTS } from "./crew-arsenal";
+import { ARSENAL_PARTS, type ArsenalQuality } from "./crew-arsenal";
 import { provision } from "./provisions";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
 import { shipPart } from "./ship-part-items";
@@ -105,10 +105,13 @@ const arsenalPart = (d: InventoryDefinition) => {
 const SHOP_QUALITIES = new Set(["common", "uncommon"]);
 /** The first wardrobe, whose pieces have newer ones in the same slots. */
 const OUTDATED = new Set(LEGACY_CREW_WARDROBE.map((item) => item.id));
+/** Until items carry their own quality, that of the one version there is. */
+const qualityOf = (d: InventoryDefinition): ArsenalQuality =>
+  arsenalPart(d)?.quality ?? "common";
 const isShopQuality = (d: InventoryDefinition) =>
   !OUTDATED.has(d.wardrobeId ?? "") &&
   !/^(epic|legend)-/.test(d.id) &&
-  SHOP_QUALITIES.has(arsenalPart(d)?.quality ?? "common");
+  SHOP_QUALITIES.has(qualityOf(d));
 
 /** What kind of goods an item is. Undefined: no shop carries it. */
 export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
@@ -242,6 +245,9 @@ export const SHOP_SELL_SHARE = 0.4;
 
 export interface ShopOffer {
   definitionId: string;
+  /** Quality belongs to the single item, not to its model: one model can be
+   * for sale in several, each with its own price and shelf. */
+  quality: ArsenalQuality;
   section: string;
   goods: ShopGoods;
   /** Credits for one. */
@@ -543,6 +549,10 @@ export const stationShop = (id: string, plan = planId) =>
 /** What weighs more goes to the Freight exchange instead of into the bag. */
 export const SHOP_CARRY_MAX_KG = 20;
 
+/** One shelf holds one model in one quality. */
+export const wareKey = (ware: { definitionId: string; quality: string }) =>
+  JSON.stringify([ware.definitionId, ware.quality]);
+
 /** Everything a shop carries, in shelf order. Pure: same catalogue, same list. */
 export function buildShopOffers(
   shop: StationShop,
@@ -586,6 +596,7 @@ export function buildShopOffers(
       return [
         {
           definitionId: d.id,
+          quality: qualityOf(d),
           section: rule.section,
           goods,
           price: round(basePrice(d, levelOf) * shop.markup),

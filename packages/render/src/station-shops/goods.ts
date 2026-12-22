@@ -20,6 +20,7 @@ import {
   type InventoryDefinition,
   inventoryDefinition,
 } from "@sidereal/content/inventory";
+import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationShop } from "@sidereal/content/station-shops";
 import { componentVisualUrl } from "@sidereal/content/ship-prefab-catalog";
 import { shipPart } from "@sidereal/content/ship-part-items";

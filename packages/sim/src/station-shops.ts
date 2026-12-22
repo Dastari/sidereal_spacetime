@@ -71,6 +71,7 @@ export function quotePurchase(input: {
   shop: StationShop;
   open: boolean;
   definitionId: string;
+  quality: string;
   quantity: number;
   expectedUnitPrice: bigint;
   shelf: ShelfRow | undefined;
@@ -82,7 +83,7 @@ export function quotePurchase(input: {
   const no = (reason: ShopRefusal) => ({ ok: false as const, reason });
   if (!input.open || input.shop.closed) return no("closed");
   const offer = shopOffers(input.shop).find(
-    (o) => o.definitionId === input.definitionId,
+    (o) => o.definitionId === input.definitionId && o.quality === input.quality,
   );
   if (!offer) return no("not-sold");
   const { quantity } = input;

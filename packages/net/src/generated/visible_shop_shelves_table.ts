@@ -14,6 +14,7 @@ export default __t.row({
   id: __t.string().primaryKey(),
   shopId: __t.string().name("shop_id"),
   definitionId: __t.string().name("definition_id"),
+  quality: __t.string(),
   quantity: __t.u32(),
   sinceMicros: __t.i64().name("since_micros"),
 });

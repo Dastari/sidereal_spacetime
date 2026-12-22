@@ -47,6 +47,7 @@ export async function stationShopSmoke(
   const order = (definitionId: string, over = {}) => ({
     shopId: shop.id,
     definitionId,
+    quality: "common",
     quantity: 1,
     expectedUnitPrice: price(definitionId),
     expectedRevision: [...c.db.ownInventoryState.iter()][0]!.revision,

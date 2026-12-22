@@ -191,7 +191,7 @@ export function deliverFreight(
   ctx: Context,
   actor: Character,
   stationId: string,
-  definitionId: string,
+  { definitionId, quality }: { definitionId: string; quality: string },
   quantity: number,
   causationId: string,
 ): string {
@@ -216,7 +216,10 @@ export function deliverFreight(
   if (!left) return where;
   const mine = [...ctx.db.stationFreight.by_character.filter(actor.id)];
   const same = mine.find(
-    (row) => row.stationId === stationId && row.definitionId === definitionId,
+    (row) =>
+      row.stationId === stationId &&
+      row.definitionId === definitionId &&
+      row.quality === quality,
   );
   if ((same?.quantity ?? 0) + left > FREIGHT_QUANTITY_MAX)
     fail("Collect what waits at the Freight exchange first");
@@ -230,10 +233,11 @@ export function deliverFreight(
     if (mine.length >= FREIGHT_ROWS_MAX)
       fail("Collect what waits at the Freight exchange first");
     ctx.db.stationFreight.insert({
-      id: JSON.stringify([actor.id, stationId, definitionId]),
+      id: JSON.stringify([actor.id, stationId, definitionId, quality]),
       characterId: actor.id,
       stationId,
       definitionId,
+      quality,
       quantity: left,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
@@ -287,10 +291,11 @@ export function ownStationFreight(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
   return [...ctx.db.stationFreight.by_character.filter(actor.id)].map(
-    ({ id, stationId, definitionId, quantity }) => ({
+    ({ id, stationId, definitionId, quality, quantity }) => ({
       id,
       stationId,
       definitionId,
+      quality,
       quantity,
     }),
   );

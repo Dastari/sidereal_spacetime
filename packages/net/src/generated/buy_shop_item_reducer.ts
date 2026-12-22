@@ -13,6 +13,7 @@ import {
 export default {
   shopId: __t.string(),
   definitionId: __t.string(),
+  quality: __t.string(),
   quantity: __t.u32(),
   expectedUnitPrice: __t.u64(),
   expectedRevision: __t.u64(),

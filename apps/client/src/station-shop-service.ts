@@ -16,6 +16,7 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   SHOP_BUY_LIMIT,
   shopOffers,
+  wareKey,
   type StationShop,
   stationShop,
 } from "@sidereal/content/station-shops";
@@ -72,14 +73,17 @@ export function shopPrompt(
     const shelves = new Map(
       [...db.visibleShopShelves.iter()]
         .filter((r) => r.shopId === shop.id)
-        .map((r) => [r.definitionId, r]),
+        .map((r) => [wareKey(r), r]),
     );
     const found = shopOfferAt(
       layout,
       { room: room.id, at: stationToWing(wing, [place.x, place.y]) },
       (id) =>
-        shelfNow(shelves.get(id), offers.get(id)!, BigInt(now) * 1000n)
-          .quantity,
+        shelfNow(
+          shelves.get(wareKey(offers.get(id)!)),
+          offers.get(id)!,
+          BigInt(now) * 1000n,
+        ).quantity,
     );
     if (!found) continue;
     const offer = offers.get(found.definitionId ?? "");
@@ -104,7 +108,7 @@ export const shopStock = (connection: DbConnection, now = Date.now()) =>
   [...connection.db.visibleShopShelves.iter()].flatMap((row) => {
     const shop = stationShop(row.shopId);
     const offer =
-      shop && shopOffers(shop).find((o) => o.definitionId === row.definitionId);
+      shop && shopOffers(shop).find((o) => wareKey(o) === wareKey(row));
     return offer
       ? [
           {
@@ -283,7 +287,7 @@ export function openStationShopService(
     const shelves = new Map(
       [...db.visibleShopShelves.iter()]
         .filter((r) => r.shopId === shopId)
-        .map((r) => [r.definitionId, r]),
+        .map((r) => [wareKey(r), r]),
     );
     const { items } = host.inventory();
     const carried = new Map(items.map((i) => [i.id, i]));
@@ -294,7 +298,7 @@ export function openStationShopService(
         definition,
         section: offer.section,
         price: offer.price,
-        left: shelfNow(shelves.get(offer.definitionId), offer, now).quantity,
+        left: shelfNow(shelves.get(wareKey(offer)), offer, now).quantity,
         level: offer.level,
         freight: offer.freight,
       })),
@@ -312,9 +316,11 @@ export function openStationShopService(
     };
   }
   const expectedRevision = () => BigInt(host.inventory().revision);
+  const offerOf = (definitionId: string) =>
+    shopOffers(shop).find((o) => o.definitionId === definitionId);
   /** Where heavy goods went is known once the server has sold them. */
   const sentTo = (definitionId: string) =>
-    !shopOffers(shop).find((o) => o.definitionId === definitionId)?.freight
+    !offerOf(definitionId)?.freight
       ? ""
       : [...connection.db.ownStationFreight.iter()].some(
             (g) => g.definitionId === definitionId,
@@ -331,6 +337,7 @@ export function openStationShopService(
           connection.reducers.buyShopItem({
             shopId,
             definitionId,
+            quality: offerOf(definitionId)?.quality ?? "common",
             quantity,
             expectedUnitPrice: BigInt(price),
             expectedRevision: expectedRevision(),

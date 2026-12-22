@@ -66,8 +66,10 @@ function fail(message: string): never {
 }
 const shopKeyOf = (stationId: string, shopId: string) =>
   JSON.stringify([stationId, shopId]);
-const stockIdOf = (stationId: string, shopId: string, definitionId: string) =>
-  JSON.stringify([stationId, shopId, definitionId]);
+/** What a shop sells: a model in one quality. */
+type Ware = { definitionId: string; quality: string };
+const stockIdOf = (stationId: string, shopId: string, ware: Ware) =>
+  JSON.stringify([stationId, shopId, ware.definitionId, ware.quality]);
 
 function reachableShops(place: ShopPlace, definitionId?: string) {
   return STATION_SHOPS.filter((shop) => {
@@ -125,11 +127,11 @@ function putShelf(
   ctx: Context,
   stationId: string,
   shopId: string,
-  definitionId: string,
+  { definitionId, quality }: Ware,
   shelf: { quantity: number; sinceMicros: bigint },
   full: number,
 ) {
-  const id = stockIdOf(stationId, shopId, definitionId);
+  const id = stockIdOf(stationId, shopId, { definitionId, quality });
   const old = ctx.db.stationShopStock.id.find(id);
   if (shelf.quantity >= full) {
     if (old) ctx.db.stationShopStock.id.delete(id);
@@ -139,6 +141,7 @@ function putShelf(
     id,
     shopKey: shopKeyOf(stationId, shopId),
     definitionId,
+    quality,
     ...shelf,
   };
   if (old) ctx.db.stationShopStock.id.update(row);
@@ -336,6 +339,7 @@ export function buyShopItem(
   args: Mutation & {
     shopId: string;
     definitionId: string;
+    quality: string;
     quantity: number;
     expectedUnitPrice: bigint;
   },
@@ -343,6 +347,7 @@ export function buyShopItem(
   const request = [
     args.shopId,
     args.definitionId,
+    args.quality,
     args.quantity,
     args.expectedUnitPrice.toString(),
   ];
@@ -366,11 +371,12 @@ export function buyShopItem(
       shop,
       open: isOpen(ctx, place, shop),
       definitionId: args.definitionId,
+      quality: args.quality,
       quantity: args.quantity,
       expectedUnitPrice: args.expectedUnitPrice,
       shelf:
         ctx.db.stationShopStock.id.find(
-          stockIdOf(place.stationId, shop.id, args.definitionId),
+          stockIdOf(place.stationId, shop.id, args),
         ) ?? undefined,
       credits:
         ctx.db.characterWallet.characterId.find(a.actor.id)?.credits ?? 0n,
@@ -378,12 +384,14 @@ export function buyShopItem(
     });
     if (!quote.ok) fail(SHOP_REFUSAL_TEXT[quote.reason]);
     const cause = a.causationId ?? receipt.id;
+    // An item has no quality of its own yet, and shops sell a model only in
+    // the one it is made in. When items get one, both deliveries set it.
     const itemId = quote.offer.freight
       ? deliverFreight(
           ctx,
           a.actor,
           place.stationId,
-          args.definitionId,
+          quote.offer,
           args.quantity,
           cause,
         )
@@ -393,7 +401,7 @@ export function buyShopItem(
       ctx,
       place.stationId,
       shop.id,
-      args.definitionId,
+      quote.offer,
       quote.shelf,
       quote.offer.full,
     );
@@ -470,15 +478,18 @@ export function sellShopItem(
     markShipFlightDirty(ctx, a.actor.shipId);
 
     const offer = shopOffers(shop).find((o) => o.definitionId === d.id);
-    const stockId = stockIdOf(place.stationId, shop.id, d.id);
-    const row = ctx.db.stationShopStock.id.find(stockId);
+    const row =
+      offer &&
+      ctx.db.stationShopStock.id.find(
+        stockIdOf(place.stationId, shop.id, offer),
+      );
     if (offer && row) {
       const shelf = shelfNow(row, offer, ctx.timestamp.microsSinceUnixEpoch);
       putShelf(
         ctx,
         place.stationId,
         shop.id,
-        d.id,
+        offer,
         { ...shelf, quantity: Math.min(offer.full, shelf.quantity + 1) },
         offer.full,
       );
@@ -623,6 +634,7 @@ export function visibleShopShelves(ctx: ReadContext) {
       id: row.id,
       shopId: shop.id,
       definitionId: row.definitionId,
+      quality: row.quality,
       quantity: row.quantity,
       sinceMicros: row.sinceMicros,
     })),

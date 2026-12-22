@@ -34,6 +34,7 @@ const quote = (over: Partial<Parameters<typeof quotePurchase>[0]> = {}) =>
     shop,
     open: true,
     definitionId: "rifle",
+    quality: "common",
     quantity: 1,
     expectedUnitPrice: 720n,
     shelf: undefined,

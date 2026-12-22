@@ -251,11 +251,7 @@ import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import { droneActions } from "./station-drones/actions";
 import type { StationWaysState } from "./station-ways-link";
 export type { StationWaysState } from "./station-ways-link";
-import {
-  stationKitOrNone,
-  stationPiecesFromKit,
-  stationPiecesOrPlain,
-} from "./station-kit/game-kit";
+import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -503,12 +499,9 @@ export function createWorld(
   canvasStarts.set(canvas, pending);
   return pending;
 }
-/** What draws the inside of a hosted station: walls and furniture. */
+/** The furniture of a hosted station; its walls come with the kit. */
 const stationInside = async () => ({
-  pieces: Object.assign(
-    {},
-    ...(await Promise.all([stationPiecesOrPlain(), stationFurnishPieces()])),
-  ) as Partial<StationPieceSet>,
+  pieces: await stationFurnishPieces(),
   paintSets: stationFurnishPaintSets(),
 });
 async function buildWorld(

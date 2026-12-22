@@ -15,11 +15,12 @@ export const stationShopStock = table(
     ],
   },
   {
-    /** JSON [stationId, shopId, definitionId]. */
+    /** JSON [stationId, shopId, definitionId, quality]. */
     id: t.string().primaryKey(),
     /** JSON [stationId, shopId]. */
     shopKey: t.string(),
     definitionId: t.string(),
+    quality: t.string(),
     quantity: t.u32(),
     /** When the next delivery started counting. */
     sinceMicros: t.i64(),
@@ -50,11 +51,13 @@ export const stationFreight = table(
     ],
   },
   {
-    /** JSON [characterId, stationId, definitionId]. */
+    /** JSON [characterId, stationId, definitionId, quality]. */
     id: t.string().primaryKey(),
     characterId: t.string(),
     stationId: t.string(),
     definitionId: t.string(),
+    /** Goods are not items yet while they wait; this is what they become. */
+    quality: t.string(),
     quantity: t.u32(),
     updatedMicros: t.i64(),
   },
@@ -63,6 +66,7 @@ export const ownStationFreightProjection = t.row("OwnFreightGoods", {
   id: t.string().primaryKey(),
   stationId: t.string(),
   definitionId: t.string(),
+  quality: t.string(),
   quantity: t.u32(),
 });
 /** A shop this player can be served at. */
@@ -79,6 +83,7 @@ export const visibleShopShelfProjection = t.row("VisibleShopShelf", {
   id: t.string().primaryKey(),
   shopId: t.string(),
   definitionId: t.string(),
+  quality: t.string(),
   quantity: t.u32(),
   sinceMicros: t.i64(),
 });

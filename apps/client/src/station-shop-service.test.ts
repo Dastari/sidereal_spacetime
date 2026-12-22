@@ -127,6 +127,7 @@ it("shows a full shelf where there is no row, and restocks by the clock", () => 
         {
           shopId: "weapons",
           definitionId: offer.definitionId,
+          quality: offer.quality,
           quantity: 0,
           sinceMicros: BigInt(NOW - minutesAgo * 60_000) * 1000n,
         },
@@ -147,6 +148,7 @@ it("sends the price shown and the inventory revision, one order at a time", asyn
   expect(w.buyShopItem.mock.calls[0]![0]).toMatchObject({
     shopId: "weapons",
     definitionId: "rifle",
+    quality: "common",
     quantity: 1,
     expectedUnitPrice: 720n,
     expectedRevision: 41n,
@@ -252,6 +254,7 @@ it("offers the item in front of the player, or the counter", () => {
   const sold = {
     shopId: "weapons",
     definitionId: stand.definitionId,
+    quality: offer.quality,
     quantity: 0,
     sinceMicros: BigInt(NOW) * 1000n,
   };
@@ -279,8 +282,20 @@ it("says where a part too heavy to carry went", async () => {
 });
 it("lists what waits at this station and loads it into the ship docked here", async () => {
   const goods = [
-    { id: "f1", stationId: "s1", definitionId: "part.rcs.sm", quantity: 2 },
-    { id: "f2", stationId: "s2", definitionId: "part.rcs.sm", quantity: 1 },
+    {
+      id: "f1",
+      stationId: "s1",
+      definitionId: "part.rcs.sm",
+      quality: "common",
+      quantity: 2,
+    },
+    {
+      id: "f2",
+      stationId: "s2",
+      definitionId: "part.rcs.sm",
+      quality: "common",
+      quantity: 1,
+    },
   ];
   const away = world("freight", {
     ownStationFreight: goods,

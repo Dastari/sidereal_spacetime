@@ -4236,6 +4236,7 @@ export const buyShopItem = db.reducer(
   {
     shopId: t.string(),
     definitionId: t.string(),
+    quality: t.string(),
     quantity: t.u32(),
     expectedUnitPrice: t.u64(),
     expectedRevision: t.u64(),

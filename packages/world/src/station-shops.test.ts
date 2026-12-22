@@ -121,6 +121,7 @@ function fixture() {
     buyShopItem(ctx, {
       shopId,
       definitionId,
+      quality: "common",
       quantity,
       expectedUnitPrice: BigInt(price),
       expectedRevision: revision(),
@@ -169,7 +170,12 @@ describe("station shops", () => {
     expect(f.db.inventoryItemPin.itemId.find(rifle.id).source).toBe("shop");
     expect(f.db.inventoryItemMembership.itemId.find(rifle.id)).toBeTruthy();
     expect(visibleShopShelves(f.ctx)).toMatchObject([
-      { shopId: "weapons", definitionId: "rifle", quantity: 3 },
+      {
+        shopId: "weapons",
+        definitionId: "rifle",
+        quality: "common",
+        quantity: 3,
+      },
     ]);
     expect(f.db.stationCommerceReceipt.iter().at(-1)).toMatchObject({
       kind: "shop-buy",
@@ -191,6 +197,10 @@ describe("station shops", () => {
     expect(() => f.buy("weapons", "rifle", 5, 720)).toThrow(/that many/);
     expect(() => f.buy("weapons", "drink-tea", 1, 5)).toThrow(/not sell/);
     expect(() => f.buy("engines", "rifle", 1, 720)).toThrow(/not sell/);
+    // The model is on the shelf, but not in that quality.
+    expect(() =>
+      f.buy("weapons", "rifle", 1, 720, { quality: "epic" }),
+    ).toThrow(/not sell/);
     expect(() =>
       f.buy("weapons", "rifle", 1, 720, { expectedRevision: 99n }),
     ).toThrow(/revision/);
@@ -414,7 +424,12 @@ describe("station shops", () => {
       expect(ownStationFreight(f.ctx)).toEqual([]);
       const spent = f.credits();
       loadStationFreight(f.ctx, {
-        freightId: JSON.stringify(["me", "test:keystone", "part.rcs.sm"]),
+        freightId: JSON.stringify([
+          "me",
+          "test:keystone",
+          "part.rcs.sm",
+          "common",
+        ]),
         shipId: "wren",
         operationId: "b",
       });
