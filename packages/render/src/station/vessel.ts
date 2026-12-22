@@ -91,6 +91,7 @@ export function createStationVessel(
   );
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
+    signsLeft = !globalThis.document?.fonts,
     disposed = false;
   // Letters are drawn once, so they wait for their typefaces.
   void globalThis.document?.fonts?.ready.then(() => {
@@ -98,6 +99,7 @@ export function createStationVessel(
     try {
       signs = attachStationSigns(scene, parent, view, { floorFaces: "view" });
     } catch (error) {
+      signsLeft = true;
       console.warn("station signs unavailable", error);
     }
   });
@@ -185,12 +187,16 @@ export function createStationVessel(
       const deck = deckOf({ constructionDeckId: deckId });
       return deck === undefined ? undefined : view.surface(deck, ...hit);
     },
-    /** `dt` Infinity: the first look, with doors already where they belong. */
+    /** The first look at the rooms and signs is complete. */
+    settled: () => view.settled() && (signs !== undefined || signsLeft),
+    /** `dt` Infinity: the first look, with doors already where they belong.
+     * With `sliceMs` it stops after that time and goes on in the next frame. */
     update(
       state: StationSceneState,
       displayed: Displayed,
       camera: Camera & { alpha: number },
       dt: number,
+      sliceMs?: number,
     ) {
       const deck = deckOf(state);
       if (deck === undefined) return false;
@@ -205,6 +211,7 @@ export function createStationVessel(
         toCamera,
         people: people(state, displayed, deck),
         dt,
+        sliceMs,
         rooms: look?.rooms,
       };
       let changed = view.update(frame);

@@ -27,6 +27,10 @@ import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import { renderRootReady } from "./mesh-readiness";
+import { installBabylonDownloads } from "./babylon-downloads";
+import { fetchWorldFiles } from "./entry-files";
+export { fetchStationFiles } from "./entry-files";
+import { loadProgress } from "./load-progress";
 import { publishedShipAccessBytes as publishedAccessBytes } from "./prefab-ship/wayfarer-access-assets";
 import { createFurnishingPreview } from "./furnishing-preview";
 import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings";
@@ -243,6 +247,7 @@ import {
   type StationPersonSeen,
   type StationPose,
 } from "./station/exterior";
+import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationVessel, type StationVessel } from "./station/vessel";
@@ -480,6 +485,8 @@ export interface WorldOptions {
   onLoadStage?: (
     stage: "ship" | "environment" | "crew" | "equipment" | "finishing",
   ) => void;
+  /** The rooms round the player are built and on the picture. */
+  onStationShown?: (stationId: string) => void;
   onPreviewError?: (message: string) => void;
   signal?: AbortSignal;
 }
@@ -506,6 +513,9 @@ export function createWorld(
   canvasStarts.set(canvas, pending);
   return pending;
 }
+/** Building a station takes this much of a frame until it is shown, so the
+ * character and the bar on the loading screen keep moving. */
+const STATION_SLICE_MS = 8;
 /** What draws the inside of a hosted station: walls and furniture. */
 const stationInside = async () => {
   const [kit, pieces] = await Promise.all([
@@ -520,6 +530,9 @@ async function buildWorld(
   options: WorldOptions,
 ) {
   options.onLoadStage?.("ship");
+  installBabylonDownloads();
+  fetchWorldFiles();
+  loadProgress.begin("space");
   let initialStateApplied = false;
   let backendStorage: Storage | undefined;
   try {
@@ -699,6 +712,7 @@ async function buildWorld(
     },
     paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
+    fadeInMs: FADE_IN_MS,
     onError: (error) => console.warn("station exterior unavailable", error),
     crew: (root) =>
       createRemoteCrew(scene, root, {
@@ -744,6 +758,7 @@ async function buildWorld(
     | undefined;
   /** The plan station the player stands on; then there is no construction. */
   let stationVessel: StationVessel | undefined;
+  let shownStation: StationVessel | undefined;
   let updateConstructionTraversal:
     | ((
         occupiedDeckId: string | undefined,
@@ -837,7 +852,9 @@ async function buildWorld(
     }
     options.onLoadStage?.("environment");
     await environment.ready;
+    loadProgress.end("space");
     options.onLoadStage?.("crew");
+    loadProgress.begin("crew");
     {
       // Voxel crew: authored actions drive the arms. The head kit and armour follow the
       // character's appearance and equipped inventory (see customizeCrew).
@@ -861,6 +878,7 @@ async function buildWorld(
       avatar.dispose();
       avatar = crew.root;
     }
+    loadProgress.end("crew");
   } catch (error) {
     const message = "Ship model could not load: " + String(error);
     if (!options.onLoadError) {
@@ -2096,6 +2114,7 @@ async function buildWorld(
         displayed,
         camera,
         vesselPresented ? dt : Infinity,
+        STATION_SLICE_MS,
       )
     ) {
       fastSnapshot?.invalidate();
@@ -2229,9 +2248,15 @@ async function buildWorld(
     // Installation only stages the candidate. Its first visible frame uses
     // the matching admitted deck/view, current doors/lights and ready shaders.
     // Until then the accepted public exterior remains the ship representation.
-    if (stageVessel && renderRootReady(vesselRoot)) {
+    // A station is built over several frames, a room or two in each.
+    if (
+      stageVessel &&
+      (stationVessel?.settled() ?? true) &&
+      renderRootReady(vesselRoot)
+    ) {
       vesselRoot.setEnabled(true);
       vesselPresented = true;
+      loadProgress.end("place");
       cabinVisible = preparedCabin;
       groundItems.update(carried(state.groundItems ?? []), cabinVisible);
       remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
@@ -2243,6 +2268,10 @@ async function buildWorld(
       antialiasing.resetHistory();
     }
     if (!vesselPresented) vesselRoot.setEnabled(false);
+    else if (stationVessel && shownStation !== stationVessel) {
+      shownStation = stationVessel;
+      options.onStationShown?.(stationVessel.station.input.id);
+    }
     const dronesChanged = arenaDrones.update(
       vesselPresented ? state.drones : undefined,
       frameStarted,
@@ -2258,6 +2287,9 @@ async function buildWorld(
         camera,
         engine.getRenderHeight(),
         viewerPoint(),
+        !firstFrame &&
+          !state.awaitingInterior &&
+          (vesselPresented || !options.station),
       ) ||
       dronesChanged
     ) {
@@ -2391,6 +2423,11 @@ async function buildWorld(
       frameCpuMs,
       updateCpuMs,
     });
+    if (firstFrame) {
+      const waiting = firstFrameGate.waiting(frameStarted);
+      loadProgress.begin("finish");
+      loadProgress.advance("finish", waiting.part, undefined, waiting.parts);
+    }
     if (
       firstFrame &&
       initialStateApplied &&
@@ -2399,6 +2436,7 @@ async function buildWorld(
       !assetFailure
     ) {
       firstFrame = false;
+      loadProgress.end("finish");
       worldPipelinePrewarm.markFirstFrameReady();
       evaPrewarmDirty = true;
       onReady("Vessel ready");
@@ -2628,6 +2666,7 @@ async function buildWorld(
           | undefined;
         let prefab: PrefabShipViewHandle | undefined;
         try {
+          loadProgress.begin("place");
           loaded = input.station
             ? createStationVessel(scene, root, input.station, {
                 ...(await stationInside()),
