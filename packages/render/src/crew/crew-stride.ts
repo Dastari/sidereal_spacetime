@@ -33,6 +33,8 @@ export type StrideInput = {
   /** Metres per second the owner reports, used only while the body is not carried along (previews). */
   speed: number;
   travelYaw: number;
+  /** Height of the floor under a point of the deck frame, where it is not level (stairs). */
+  ground?: (x: number, z: number) => number;
 };
 
 /** Thighs and shins hinge about their own x. */
@@ -103,6 +105,27 @@ const EDGE = 0.022;
  * this many times faster than the stride for that long. */
 const CATCH = 0.13,
   RUSH = 1.7;
+/** On stairs: how much shorter the steps get, how far the hips come down for the lower foot, how
+ * far the trunk leans into the climb, all per metre of rise over a metre of run. */
+const SHORTER = 0.75,
+  SETTLE = 0.14,
+  DOWN_SETTLE = 0.21,
+  INTO = 0.16;
+/** The lower of two feet may be this far down, moving and standing. */
+const STAIR_GIVE = 0.13,
+  DOWN_GIVE = 0.24,
+  STAIR_STAND = 0.3;
+/** How much further along the slope a foot lands than on the flat, metres per metre of rise. */
+const LEAD = 0.15,
+  ASIDE = 0.36;
+/** Shortest a folded leg gets, of its length. */
+const FOLDED = 0.46;
+/** A foot is moved at most this far to stand whole on one step, this much inside its edges. */
+const FOOTING = 0.24,
+  SHY = 0.14,
+  LEDGE = 0.03,
+  OVERHANG = 0.08,
+  SIGHT = 0.4;
 /** Closer to the deck than this counts as touching it. */
 const TOUCH = 0.005;
 
@@ -151,6 +174,22 @@ class Foot {
   leaving = false;
   /** Cycle position, 0 as this foot lands. */
   phase = 0;
+  /** Height in the deck frame of the floor this foot goes by, and from the rig's own, rig units. */
+  level = 0;
+  base = 0;
+  /** Where it left the floor, and where it is going to land: x, height, z. */
+  from = Vector3.Zero();
+  land = Vector3.Zero();
+  /** The step it lands on has been chosen; how far it goes out of its way to stand on it. */
+  chosen = false;
+  asideX = 0;
+  asideZ = 0;
+  /** How far in front of the hip it lands, going by its last landing. */
+  before = -1;
+  /** How far its ankle still travels over a planted heel until the foot is flat, likewise. */
+  roll = 0;
+  struck = Vector3.Zero();
+  held = false;
   constructor(
     joints: ReadonlyMap<string, TransformNode>,
     public side: "L" | "R",
@@ -216,6 +255,13 @@ export function createCrewStride(
   const legLayer = new Map(layer.map((l) => [l.joint, l]));
   const rootQ = rootNode.rotationQuaternion!.clone(),
     rootInv = rootQ.conjugate();
+  /** A foot at rest, flat on the floor and pointing ahead. */
+  const flatFoot = feet.map((f) =>
+    [pelvis, f.thigh, f.shin, f.foot].reduce(
+      (q, joint) => q.multiply(joint.rotationQuaternion!),
+      rootQ.clone(),
+    ),
+  );
 
   const rigToDeck = new Matrix(),
     deckToRig = new Matrix(),
@@ -235,6 +281,14 @@ export function createCrewStride(
     lastPelvis = Vector3.Zero(),
     hipsRate = [0, 0, 0],
     pelvisOffset = [new Spring(), new Spring(), new Spring()];
+  /** Rise of the floor per metre along the deck's x and z, and whether it is uneven at all. */
+  const riseX = new Spring(),
+    riseZ = new Spring();
+  let uneven = false,
+    ground: StrideInput["ground"],
+    /** Rise along the travel, metres per metre. */
+    climb = 0,
+    pitch = 0;
   /** Speed over the deck, and the deck-frame direction of it. */
   const pace = new Spring(),
     course = new Spring(),
@@ -338,8 +392,146 @@ export function createCrewStride(
     return low;
   };
 
+  /** Floor height under a point that may lie on the conveyor, in the deck frame. */
+  const floorAt = (x: number, z: number) => {
+    const h = ground?.(x - conveyor.x, z - conveyor.z);
+    return Number.isFinite(h) ? h! : rigToDeck.m[13];
+  };
+  const toBase = (height: number) =>
+    (height - rigToDeck.m[13]) / rigToDeck.m[5];
+  /** Uneven floors: the slope under the body, and each foot's floor seen from where it now is. */
+  const survey = (input: StrideInput, dt: number, afresh: boolean) => {
+    ground = input.ground;
+    if (!ground && !uneven) return;
+    const x = was.x + conveyor.x,
+      z = was.z + conveyor.z;
+    let gx = 0,
+      gz = 0;
+    // Steps come in whole treads, so one distance alone would see too few or too many of them.
+    for (const d of [0.32, 0.45, 0.6, 0.75]) {
+      gx += (floorAt(x + d, z) - floorAt(x - d, z)) / d / 8;
+      gz += (floorAt(x, z + d) - floorAt(x, z - d)) / d / 8;
+    }
+    if (afresh) {
+      riseX.set(gx);
+      riseZ.set(gz);
+    } else {
+      riseX.to(gx, 0.08, dt);
+      riseZ.to(gz, 0.08, dt);
+    }
+    for (const f of feet) {
+      if (afresh || !uneven) f.level = floorAt(f.shown.x, f.shown.z);
+      f.base = toBase(f.level);
+    }
+    climb = moving
+      ? riseX.x * Math.sin(course.x) + riseZ.x * Math.cos(course.x)
+      : 0;
+    uneven =
+      !!ground ||
+      Math.abs(riseX.x) + Math.abs(riseZ.x) > 0.004 ||
+      feet.some((f) => Math.abs(f.base) > 0.0005);
+    if (!uneven) for (const f of feet) f.base = f.asideX = f.asideZ = 0;
+  };
+  const steepness = () => Math.max(0.02, Math.hypot(riseX.x, riseZ.x));
+  /** How far the floor stays level from here, up the slope or down it, metres. */
+  const levelFor = (x: number, z: number, upX: number, upZ: number) => {
+    const here = floorAt(x, z);
+    const same = (d: number) =>
+      Math.abs(floorAt(x + upX * d, z + upZ * d) - here) < 0.02;
+    let near = 0,
+      far = 0.04;
+    while (same(far)) {
+      if (far >= SIGHT) return SIGHT;
+      near = far;
+      far += 0.04;
+    }
+    for (let i = 0; i < 4; i++) {
+      const mid = (near + far) / 2;
+      if (same(mid)) near = mid;
+      else far = mid;
+    }
+    return near;
+  };
+  /** The line along the edges of the steps here, on the way up or down them. */
+  const edgesAt = (x: number, z: number) => {
+    const upX = riseX.x / steepness(),
+      upZ = riseZ.x / steepness();
+    const here = floorAt(x, z),
+      ahead = levelFor(x, z, upX, upZ);
+    if (ahead >= SIGHT) return here;
+    const behind = levelFor(x, z, -upX, -upZ),
+      next = floorAt(x + upX * (ahead + 0.01), z + upZ * (ahead + 0.01));
+    return here + (next - here) * (behind / (ahead + behind));
+  };
+  /** Highest floor under this foot with its ankle here, and what it covers along the slope. */
+  const cover = { top: 0, back: 0, front: 0 };
+  const under = (
+    shape: BootProfile,
+    f: Foot,
+    x: number,
+    z: number,
+    upX = 0,
+    upZ = 0,
+    /** Standing flat there, whatever it is doing now. */
+    flat = false,
+  ) => {
+    cover.top = -Infinity;
+    cover.back = Infinity;
+    cover.front = -Infinity;
+    const see = (p: Vector3) => {
+      Vector3.TransformNormalToRef(p, rigToDeck, v4);
+      cover.top = Math.max(cover.top, floorAt(x + v4.x, z + v4.z));
+      const along = v4.x * upX + v4.z * upZ;
+      cover.back = Math.min(cover.back, along);
+      cover.front = Math.max(cover.front, along);
+    };
+    if (flat) {
+      turn(shape.forward, f.rotation, v3);
+      aboutUp(yawOf(v3), q3).multiplyToRef(flatFoot[feet.indexOf(f)], q4);
+    } else aboutUp(f.twist.x, q3).multiplyToRef(f.rotation, q4);
+    for (const p of shape.foot) see(turn(p, q4, v4));
+    turn(shape.toeJoint, q4, v3);
+    if (!flat) q3.multiplyToRef(f.toeRotation, q4);
+    for (const p of shape.toe) see(turn(p, q4, v4).addInPlace(v3));
+    return cover;
+  };
+  /** Moves a landing so the whole foot stands on one step, if one is deep enough. */
+  const footing = (shape: BootProfile, f: Foot, x: number, z: number) => {
+    const steep = Math.hypot(riseX.x, riseZ.x);
+    let aside = 0;
+    if (steep > 0.15) {
+      const upX = riseX.x / steep,
+        upZ = riseZ.x / steep;
+      const { back, front } = under(shape, f, x, z, upX, upZ, true);
+      const mid = (back + front) / 2,
+        half = (front - back) / 2 + LEDGE;
+      const mx = x + upX * mid,
+        mz = z + upZ * mid;
+      const ahead = levelFor(mx, mz, upX, upZ),
+        behind = levelFor(mx, mz, -upX, -upZ);
+      const wall = half + (moving && climb < 0 ? 0.045 : 0);
+      // The wall of the next step is always uphill; downhill the sole may reach out over the edge.
+      aside =
+        ahead < wall
+          ? ahead - wall
+          : behind < half - OVERHANG
+            ? Math.min(half - OVERHANG - behind, ahead - wall)
+            : 0;
+      // Rather onto the next step than back from it, which would leave the leg behind.
+      if (moving && climb > 0.15 && aside < -SHY) aside = ahead + half;
+      aside = clamp(aside, -FOOTING, FOOTING);
+      f.asideX = upX * aside;
+      f.asideZ = upZ * aside;
+    } else f.asideX = f.asideZ = 0;
+    f.land.x = x + f.asideX;
+    f.land.z = z + f.asideZ;
+    f.land.y = under(shape, f, f.land.x, f.land.z, 0, 0, true).top;
+  };
+
   const forget = () => {
     history = 0;
+    uneven = false;
+    climb = pitch = 0;
     placed = false;
     owed = false;
     moving = false;
@@ -353,7 +545,9 @@ export function createCrewStride(
       l.offsetRate.setAll(0);
     }
     for (const f of feet) {
-      f.locked = f.released = f.leaving = false;
+      f.locked = f.released = f.leaving = f.held = f.chosen = false;
+      f.base = f.asideX = f.asideZ = 0;
+      f.before = -1;
       f.step = -1;
       f.offX.set(0);
       f.offZ.set(0);
@@ -373,6 +567,7 @@ export function createCrewStride(
     Vector3.TransformNormalToRef(v2, rigToDeck, v3);
     const heading = Math.atan2(v3.x, v3.z);
     const dt = input.dt;
+    let afresh = !placed;
     if (!placed) {
       was.copyFrom(v1);
       facing.set(heading);
@@ -383,6 +578,7 @@ export function createCrewStride(
     // A relocation is not a step: keep the pose and plant the feet afresh.
     if (Math.hypot(travelled.x, travelled.z) > Math.max(0.5, dt * 14)) {
       travelled.setAll(0);
+      afresh = true;
       for (const f of feet) {
         f.locked = false;
         f.offX.set(0);
@@ -450,6 +646,7 @@ export function createCrewStride(
     v3.copyFromFloats(Math.sin(facing.x), 0, Math.cos(facing.x));
     Vector3.TransformNormalToRef(v3, deckToRig, v2);
     lag = wrapAngle(yawOf(v2));
+    survey(input, dt, afresh);
   };
 
   /** Travel heading relative to the hips, clockwise. */
@@ -491,6 +688,7 @@ export function createCrewStride(
     f.stepZ = f.offZ.x;
     f.stepTwist = f.twist.x;
     f.stepGap = 0;
+    f.chosen = false;
     f.stepTime =
       0.2 +
       0.3 * Math.min(0.3, Math.hypot(f.stepX, f.stepZ)) +
@@ -509,7 +707,141 @@ export function createCrewStride(
       f.stepZ = f.offZ.x;
       f.stepTwist = f.twist.x;
       f.stepGap = f.gap;
+      f.chosen = false;
     });
+  };
+
+  /** Uneven floor: the height a foot in the air goes by on its way to the step it will land on. */
+  const approach = (
+    f: Foot,
+    shape: BootProfile,
+    aimed: Vector3,
+    hipsAt: Vector3,
+    dt: number,
+  ) => {
+    if (f.locked) {
+      f.held = true;
+      if (moving && blend && f.phase > blend.duty * 0.35 && f.phase < 0.5) {
+        const went =
+          (f.shown.x - f.struck.x) * Math.sin(heeding.x) +
+          (f.shown.z - f.struck.z) * Math.cos(heeding.x);
+        f.roll += (clamp(went, -0.08, 0.08) - f.roll) * 0.3;
+      }
+      return;
+    }
+    if (f.held) {
+      f.held = false;
+      f.chosen = false;
+      f.from.copyFromFloats(f.shown.x, f.level, f.shown.z);
+    }
+    let share: number;
+    if (moving && blend) {
+      const dx = Math.sin(heeding.x),
+        dz = Math.cos(heeding.x);
+      onDeckPoint(turn(f.thigh.position, pelvisQ, v2).addInPlace(hipsAt), v3);
+      const ahead = (aimed.x - v3.x) * dx + (aimed.z - v3.z) * dz;
+      // One that let go early is on its way to the next step already.
+      const left = f.phase < (f.released ? 0.1 : blend.duty) ? 0 : 1 - f.phase;
+      if (f.before < 0 || swerved < 0.02)
+        [f.before, f.roll] = [
+          blend.stride * blend.duty * 0.5,
+          leading ? 0.025 : 0,
+        ];
+      // Straight on from here, it comes down this much further along.
+      const more = left > 0 ? left * blend.stride + f.before - ahead : 0;
+      if (left > 0 && left < 0.04) f.before += (ahead - f.before) * 0.5;
+      const x = aimed.x + dx * more,
+        z = aimed.z + dz * more;
+      // Settled on one step half way there, unless the body goes somewhere else after all.
+      if (
+        !f.chosen ||
+        Math.hypot(f.land.x - f.asideX - x, f.land.z - f.asideZ - z) > 0.12
+      ) {
+        // Further up on the way up and closer in on the way down, where the lower leg has to reach.
+        const lead = clamp(Math.min(0, climb) * LEAD, -f.before, 0) + f.roll;
+        footing(shape, f, x + dx * lead, z + dz * lead);
+        f.land.x -= dx * f.roll;
+        f.land.z -= dz * f.roll;
+      }
+      f.asideX = clamp(f.land.x - x, -ASIDE, ASIDE);
+      f.asideZ = clamp(f.land.z - z, -ASIDE, ASIDE);
+      f.chosen = left < 0.3;
+      share = 1 - left / Math.max(0.05, 1 - blend.duty);
+    } else {
+      if (!f.chosen) footing(shape, f, aimed.x, aimed.z);
+      f.chosen = true;
+      share = f.step < 0 ? 1 : Math.min(1, f.step / f.stepTime / 0.8);
+    }
+    const x = f.land.x - f.from.x,
+      z = f.land.z - f.from.z,
+      far = x * x + z * z;
+    if (far > 0.02)
+      share = ((f.shown.x - f.from.x) * x + (f.shown.z - f.from.z) * z) / far;
+    share = clamp(share, 0, 1);
+    // In between it passes over the edges of the steps.
+    const { front } = under(
+      shape,
+      f,
+      f.shown.x,
+      f.shown.z,
+      riseX.x / steepness(),
+      riseZ.x / steepness(),
+    );
+    const over = edgesAt(
+      f.shown.x + (riseX.x / steepness()) * front + f.shownRate.x * dt * 0.4,
+      f.shown.z + (riseZ.x / steepness()) * front + f.shownRate.z * dt * 0.4,
+    );
+    const off = Math.min(1, share * 8 + 0.4),
+      down = Math.min(1, (1 - share) * 2.2);
+    const goal =
+      f.from.y + (f.land.y + (over - f.land.y) * down - f.from.y) * off;
+    f.level += (goal - f.level) * (1 - Math.exp(-rate(0.008) * dt));
+    f.base = toBase(f.level);
+  };
+  /** Uneven floor: never through a step on the way, and down on the one under the sole. */
+  const touchDown = (
+    f: Foot,
+    shape: BootProfile,
+    aimed: Vector3,
+    authoredGap: number,
+    dt: number,
+  ) => {
+    const x = aimed.x + f.offX.x,
+      z = aimed.z + f.offZ.x;
+    if (f.locked) {
+      if (f.held) return;
+      f.struck.copyFromFloats(x, 0, z);
+      const roll = moving ? f.roll : 0;
+      const top = under(
+        shape,
+        f,
+        x + Math.sin(heeding.x) * roll,
+        z + Math.cos(heeding.x) * roll,
+        0,
+        0,
+        true,
+      ).top;
+      f.lift.x += f.base - toBase(top);
+      f.level = top;
+      f.base = toBase(top);
+      if (authoredGap + f.lift.x < 0) f.lift.x = -authoredGap;
+      return;
+    }
+    const over = (top: number) =>
+      toBase(top) - f.base - (authoredGap + f.lift.x);
+    // What it will be above a moment from now counts already, a little less.
+    const now = over(under(shape, f, x, z).top),
+      soon =
+        over(
+          under(
+            shape,
+            f,
+            x + f.shownRate.x * dt * 2,
+            z + f.shownRate.z * dt * 2,
+          ).top,
+        ) + 0.01;
+    const up = Math.max(now, soon * 0.5);
+    if (up > 0) f.lift.x += moving ? Math.min(up, dt * 5) : up;
   };
 
   return {
@@ -575,7 +907,9 @@ export function createCrewStride(
         // The frame that decides whether the body has stopped or only stuttered coasts along.
         const coasting = moving && halted > 0 && !!blend;
         const heading = travelHeading();
-        if (!coasting) blend = space(speed, heading);
+        // Up and down stairs the steps are shorter and there are more of them.
+        const short = 1 - SHORTER * Math.min(0.8, Math.abs(climb));
+        if (!coasting) blend = space(speed * short, heading);
         if (!moving && speed > 0.3 && setOff > 0) {
           moving = true;
           startStride(heading, blend!.duty);
@@ -604,7 +938,7 @@ export function createCrewStride(
         }
         hurry.to(rush, rush > hurry.x ? 0.02 : 0.03, dt);
         if (moving) phase = wrap01(phase + Math.min(0.2, cycles * hurry.x));
-        playback = blend!.playback * hurry.x;
+        playback = (blend!.playback / short) * hurry.x;
         const amplitude = moving ? blend!.amplitude : 0;
         idleTime += dt;
         const rest = still[stance];
@@ -713,9 +1047,14 @@ export function createCrewStride(
             f.offX.set(v1.x);
             f.offZ.set(v1.z);
             inRig(f.shown, v3);
-            f.lift.set(v3.y - f.aim.y);
+            f.lift.set(v3.y - f.aim.y - f.base);
             f.twist.set(0);
             f.fresh = true;
+            if (!f.locked) {
+              // On to another step from wherever it has got to.
+              f.from.copyFromFloats(f.shown.x, f.level, f.shown.z);
+              f.chosen = false;
+            }
           }
         if (settling) settle();
       }
@@ -753,6 +1092,24 @@ export function createCrewStride(
           }
           for (const s of pelvisOffset) s.set(0);
         }
+      }
+      // Into the climb, and back from the way down.
+      if (uneven || Math.abs(pitch) > 1e-4) {
+        v3.copyFromFloats(0, 0, -1);
+        Vector3.TransformNormalToRef(v3, rigToDeck, v4);
+        const facingRise = uneven
+          ? (riseX.x * v4.x + riseZ.x * v4.z) / v4.length()
+          : 0;
+        const goal =
+          input.stance && !input.aiming
+            ? facingRise * INTO * Math.min(1, speed / 2)
+            : 0;
+        pitch += (goal - pitch) * (1 - Math.exp(-rate(0.09) * dt));
+        rootQ.multiplyToRef(hips.pose, q1);
+        q1.conjugateToRef(q2);
+        Quaternion.RotationAxisToRef(ACROSS, -pitch, q3);
+        q2.multiplyInPlace(q3).multiplyInPlace(q1);
+        q2.multiplyToRef(trunk[0].pose, trunk[0].pose);
       }
       for (const l of layer) {
         l.before.copyFrom(l.last);
@@ -848,7 +1205,7 @@ export function createCrewStride(
           let pick: Foot | undefined,
             most = 1;
           for (const f of feet) {
-            const far = Math.hypot(f.offX.x, f.offZ.x),
+            const far = Math.hypot(f.offX.x - f.asideX, f.offZ.x - f.asideZ),
               turned = Math.abs(f.twist.x);
             const need = Math.max(
               far / (tidy ? TIDY_DRIFT : STEP_DRIFT),
@@ -864,7 +1221,12 @@ export function createCrewStride(
 
       // -------------------------------------------------- each foot over the deck
       // Setting off, the hips dip so the foot being pushed from can stay down a little longer.
-      const give = setOff < LAUNCH ? LAUNCH_DIP : REACH_SLACK;
+      const give =
+        (setOff < LAUNCH ? LAUNCH_DIP : REACH_SLACK) +
+        (uneven
+          ? (climb < 0 ? DOWN_GIVE : STAIR_GIVE) *
+            Math.min(1, Math.abs(climb) * 2)
+          : 0);
       // A body that has just turned away leaves its standing foot behind. That foot lets go, or
       // does not land, while its knee is still bent; held to the end of its reach it would be
       // pulled straight and snap back.
@@ -879,7 +1241,9 @@ export function createCrewStride(
           v3.copyFromFloats(x, 0, z);
           return Vector3.TransformNormalToRef(v3, deckToRig, out);
         };
-        onDeckPoint(f.aim, aimDeck);
+        v2.copyFrom(f.aim);
+        v2.y += f.base;
+        onDeckPoint(v2, aimDeck);
         const authoredGap =
           f.ankle.y + lowest(shape, f.rotation, f.toeRotation);
         const duty = blend?.duty ?? 1;
@@ -898,6 +1262,7 @@ export function createCrewStride(
             : input.stance
               ? true
               : near);
+        if (uneven) approach(f, shape, aimDeck, pelvisAt, dt);
         const pivotOf = (onHeel: boolean) => (onHeel ? shape.heel : shape.ball);
         const solve = () => {
           // Correction that puts the current pivot back on its anchor.
@@ -928,8 +1293,8 @@ export function createCrewStride(
           const t = Math.min(1, f.step / f.stepTime),
             // Off the deck before it travels, and over its spot before it comes down.
             k = 1 - ease(clamp((t - (f.stepGap ? 0 : 0.06)) / 0.84, 0, 1));
-          f.offX.set(f.stepX * k);
-          f.offZ.set(f.stepZ * k);
+          f.offX.set(f.stepX * k + f.asideX * (1 - k));
+          f.offZ.set(f.stepZ * k + f.asideZ * (1 - k));
           f.twist.set(f.stepTwist * k);
           const arc =
             0.028 + 0.12 * Math.min(0.3, Math.hypot(f.stepX, f.stepZ));
@@ -954,7 +1319,7 @@ export function createCrewStride(
               v2,
             ).addInPlace(f.ankle);
             turn(f.thigh.position, pelvisQ, v3).addInPlace(pelvisAt);
-            v2.y += f.lift.x;
+            v2.y += f.lift.x + f.base;
             return Vector3.Distance(v2, v3) - (f.l1 + f.l2) - give;
           };
           if (!f.locked && wants && (gap < TOUCH || near)) {
@@ -979,7 +1344,7 @@ export function createCrewStride(
                 (deckToRig.determinant() < 0 ? -1 : 1);
               at = solve();
             }
-            const far = Math.hypot(at.x, at.z);
+            const far = Math.hypot(at.x - f.asideX, at.z - f.asideZ);
             // A leg stretched past its length would tear the foot off its spot; let it go first.
             const gone = moving && stretch(at.x, at.z, 0) > 0,
               going = moving && stretch(at.x, at.z, outlook) > 0;
@@ -1032,9 +1397,11 @@ export function createCrewStride(
           }
           if (!f.locked && !f.fresh) {
             const follow =
-              leading && thrown < 0.15 ? THROWN_HALF_LIFE : SWING_HALF_LIFE;
-            f.offX.to(0, follow, dt);
-            f.offZ.to(0, follow, dt);
+              uneven || (leading && thrown < 0.15)
+                ? THROWN_HALF_LIFE
+                : SWING_HALF_LIFE;
+            f.offX.to(f.asideX, follow, dt);
+            f.offZ.to(f.asideZ, follow, dt);
             f.twist.to(0, follow, dt);
           }
           if (f.locked) f.lift.to(-authoredGap, 0.012, dt);
@@ -1048,8 +1415,13 @@ export function createCrewStride(
             const clear =
               CLEARANCE * (f.released ? 0.8 : Math.sin(Math.PI * swing)) -
               authoredGap;
+            // The way over the edges of the steps is counted already.
+            const low = uneven
+              ? -Math.max(0, authoredGap - CLEARANCE) *
+                Math.min(0.8, Math.abs(climb) * 1.5)
+              : 0;
             f.lift.to(
-              Math.max(0, clear),
+              Math.max(low, clear),
               clear > 0 ? (f.released || setOff < 0.1 ? QUICK : 0.018) : 0.032,
               dt,
             );
@@ -1070,6 +1442,7 @@ export function createCrewStride(
             }
           }
         }
+        if (uneven) touchDown(f, shape, aimDeck, authoredGap, dt);
         planted ||= f.locked;
         f.aimed.copyFrom(aimDeck);
         f.gap = Math.max(0, authoredGap + f.lift.x);
@@ -1079,9 +1452,22 @@ export function createCrewStride(
         turn(f.hinge, q1, f.hinge);
         toRig(f.offX.x, f.offZ.x, v2);
         f.ankle.addInPlace(v2);
-        f.ankle.y += f.lift.x;
+        f.ankle.y += f.lift.x + f.base;
         // -------------------------------------------- how far the hips must come down
         turn(f.thigh.position, pelvisQ, v2).addInPlace(pelvisAt);
+        if (uneven && !f.locked) {
+          // A high step ahead of the body folds the knee only so far, and gently.
+          v2.y -= drop.x;
+          f.ankle.subtractToRef(v2, v3);
+          const far = v3.length(),
+            soft = (f.l1 + f.l2) * 0.08,
+            near = (f.l1 + f.l2) * FOLDED + soft;
+          if (far < near && far > 0.01)
+            v3.scaleInPlace(
+              (near - soft + soft * Math.exp((far - near) / soft)) / far,
+            ).addToRef(v2, f.ankle);
+          v2.y += drop.x;
+        }
         const flat = Math.hypot(f.ankle.x - v2.x, f.ankle.z - v2.z),
           reach = f.l1 + f.l2 - SOFT_REACH * 0.3;
         if (f.locked && flat < reach)
@@ -1094,10 +1480,27 @@ export function createCrewStride(
           side = (other.ankle.x - pelvisAt.x) * 0.22;
         }
       }
-      sink = Math.min(moving ? give : 0.075, sink);
+      sink = Math.min(moving ? give : uneven ? STAIR_STAND : 0.075, sink);
+      if (uneven)
+        // The body moves up a smooth slope along the edges of the steps: the feet stand below it.
+        sink = Math.max(
+          sink,
+          moving
+            ? (climb < 0 ? DOWN_SETTLE : SETTLE) *
+                Math.min(0.8, Math.abs(climb))
+            : Math.min(STAIR_STAND, -(feet[0].base + feet[1].base) / 2),
+        );
       drop.to(
         sink,
-        sink > drop.x ? (setOff < LAUNCH ? 0.01 : 0.018) : 0.07,
+        sink > drop.x
+          ? setOff < LAUNCH
+            ? 0.01
+            : uneven
+              ? moving
+                ? 0.022
+                : 0.06
+              : 0.018
+          : 0.07,
         dt,
       );
       shift.to(side, 0.07, dt);
@@ -1148,7 +1551,7 @@ export function createCrewStride(
           let low = Infinity;
           for (const p of shape.cuff) low = Math.min(low, turn(p, shinQ, v4).y);
           low += turn(f.shin.position, thighQ, v4).y;
-          low += hip.y;
+          low += hip.y - f.base;
           if (low >= -0.0004) break;
           // Lean of the shin over the deck, from ankle to knee.
           turn(f.foot.position, shinQ, v3).scaleInPlace(-1);
@@ -1181,7 +1584,8 @@ export function createCrewStride(
           legRotation(thighQ, shinQ);
         }
         if (rolled) {
-          const low = f.ankle.y + lowest(shape, f.rotation, f.toeRotation);
+          const low =
+            f.ankle.y - f.base + lowest(shape, f.rotation, f.toeRotation);
           if (low < 0) {
             f.ankle.y -= low;
             legRotation(thighQ, shinQ);

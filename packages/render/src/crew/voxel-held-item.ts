@@ -3,8 +3,10 @@ import { studyCrewPalette } from "./crew-study-materials";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { createSlingStrap } from "./crew-sling-strap";
+import { createPackClips, createSlingStrap } from "./crew-sling-strap";
 import { stockProfile, type StockProfile } from "./crew-worn-profile";
+import { createGunTravel } from "./crew-gun-travel";
+import { createReloadHand, type ReloadHand } from "./crew-reload-hand";
 import { itemTriangles, slingWeapon, type WornBack } from "./crew-sling";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF";
@@ -172,6 +174,11 @@ export function studyHolsterTransform(crew: VoxelCrew, name: string) {
     rotation: Quaternion.Inverse(restRotation).multiply(
       Quaternion.FromRotationMatrix(frame),
     ),
+    /** Towards the body from there. */
+    inward: Vector3.TransformNormal(
+      new Vector3(name.endsWith(".L") ? 1 : -1, 0, 0),
+      inverse,
+    ).normalize(),
   };
 }
 
@@ -241,6 +248,27 @@ export function studySlingTransform(
   };
 }
 
+/** How far a weapon carried on the leg has to move in, in its joint's frame, once it is shown at
+ * this scale, to touch what its full size did. */
+function holsterGap(
+  root: TransformNode,
+  { rotation, inward }: { rotation: Quaternion; inward: Vector3 },
+  scale: number,
+) {
+  const item = itemTriangles(
+    root,
+    root.computeWorldMatrix(true).clone().invert(),
+  );
+  const facing = inward.applyRotationQuaternion(Quaternion.Inverse(rotation));
+  let reach = 0;
+  for (let i = 0; i < item.length; i += 3)
+    reach = Math.max(
+      reach,
+      item[i] * facing.x + item[i + 1] * facing.y + item[i + 2] * facing.z,
+    );
+  return inward.scale(reach * (1 - scale));
+}
+
 type Phase = "held" | "stowed";
 interface Held {
   item: CrewItemDefinition;
@@ -250,9 +278,15 @@ interface Held {
   lod: "lod0" | "lod1";
   /** Its size and shape as held, measured once. */
   fit?: { scale: number; stock?: StockProfile };
+  /** Where it belongs, in the hand or on the body; on its way there it is shown elsewhere. */
+  place?: { position: Vector3; rotation: Quaternion };
   /** Back it was last slung against, and how, going by which of its models. */
   against?: WornBack;
   slung?: NonNullable<ReturnType<typeof studySlingTransform>>;
+  /** Changes its magazine by hand; null when it does that by itself. */
+  reload?: ReloadHand | null;
+  /** What brings a weapon shown smaller back against the leg it is carried on. */
+  gap?: Vector3;
   slungLod?: Held["lod"];
   strap?: ReturnType<typeof createSlingStrap>;
   /** Lamps that follow what the gun does, for items that come with light keys. */
@@ -316,10 +350,93 @@ export function createVoxelHeldItem(
       : crewItemHandSocketRotation();
     visual.root.position.setAll(0);
   };
+  // It takes a short way between the hand and the body instead of jumping there.
+  const travel = createGunTravel();
+  const chest = crew.study ? crew.joints.get("chest") : undefined,
+    chestBind = crew.skeleton?.bones
+      .find((b) => b.name === "chest")
+      ?.getAbsoluteInverseBindMatrix();
+  const frame = new Matrix(),
+    inverse = new Matrix(),
+    shown = new Matrix(),
+    turned = new Quaternion(),
+    led = { goal: new Matrix(), weight: 0 },
+    /** Where the last frame showed it: by the time it sets out, the arms are being posed anew. */
+    last = new Matrix();
+  let seen = false;
+  /** Remember where it belongs now. */
+  const settle = (h: Held) => {
+    const { position, rotationQuaternion } = h.visual.root;
+    h.place = {
+      position: position.clone(),
+      rotation: rotationQuaternion?.clone() ?? Quaternion.Identity(),
+    };
+  };
+  const putInPlace = (h: Held) => {
+    if (!h.place) return;
+    h.visual.root.position.copyFrom(h.place.position);
+    h.visual.root.rotationQuaternion = h.place.rotation.clone();
+  };
+  /** Where it is now, in the chest's rest frame. Leaves that frame's own place in `frame`. */
+  const fromChest = (h: Held) => {
+    chestBind!.multiplyToRef(chest!.computeWorldMatrix(true), frame);
+    frame.invertToRef(inverse);
+    return h.visual.root.computeWorldMatrix(true).multiplyToRef(inverse, shown);
+  };
+  /** Where it is on its way, in the world. It has to be in its place when this is asked. */
+  const onTheWay = (h: Held) =>
+    travel.pose(fromChest(h)).multiplyToRef(frame, led.goal);
+  const show = (h: Held, world: Matrix) => {
+    const parent = h.visual.root.parent as TransformNode;
+    parent.computeWorldMatrix(true).invertToRef(inverse);
+    world.multiplyToRef(inverse, shown);
+    shown.decompose(undefined, turned, h.visual.root.position);
+    h.visual.root.rotationQuaternion = turned.clone();
+  };
+  /** The hand goes along with a weapon it puts away until it lets go. */
+  const gripGuide = () => {
+    if (!held || !travel.active) return;
+    led.weight = travel.grip;
+    if (led.weight <= 0) return;
+    onTheWay(held);
+    return led;
+  };
+  /** The left hand is led to the magazine it takes out or brings. */
+  const magazineGuide = () => {
+    const hand = crew.joints.get("prop.L");
+    if (hand && held?.phase === "held") return held.reload?.guide(hand);
+  };
+  if (crew.study) {
+    crew.setGripGuide(gripGuide);
+    crew.setFreeHandGuide(magazineGuide);
+  }
+  const travelObserver = scene.onAfterAnimationsObservable.add(() => {
+    seen = false;
+    if (!held || !chest || !chestBind || held.lod !== "lod0") return;
+    if (travel.active) show(held, onTheWay(held));
+    const hand = held.reload?.active && crew.joints.get("prop.L");
+    if (hand) held.reload!.apply(hand, scene.getEngine().getDeltaTime() / 1000);
+    last.copyFrom(fromChest(held));
+    seen = held.visual.root.isEnabled(false);
+  });
+  /** Look at it where it belongs, whatever it is shown at. */
+  const inPlace = <T>(h: Held, look: () => T): T => {
+    if (!travel.active) return look();
+    const { position, rotationQuaternion } = h.visual.root;
+    const at = position.clone(),
+      turn = rotationQuaternion?.clone() ?? null;
+    putInPlace(h);
+    const seen = look();
+    position.copyFrom(at);
+    h.visual.root.rotationQuaternion = turn;
+    return seen;
+  };
   const wearStrap = (h: Held, seat?: Held["slung"]) => {
     h.strap?.dispose();
     h.strap = seat
-      ? createSlingStrap(crew.root.getChildMeshes(), seat.pose.slant)
+      ? seat.pose.clips
+        ? createPackClips(crew.root.getChildMeshes(), seat.pose.clips)
+        : createSlingStrap(crew.root.getChildMeshes(), seat.pose.slant)
       : undefined;
     h.strap?.mesh.setEnabled(!crew.seated);
     if (crew.study) crew.setSlungRoom(seat?.pose.room);
@@ -331,11 +448,13 @@ export function createVoxelHeldItem(
     h.against = back;
     const seat = studySlingTransform(crew, h.visual.root, back, h.fit?.scale);
     if (!seat) return;
-    wearStrap(h, seat);
     h.slung = seat;
     h.slungLod = h.lod;
     h.visual.root.position.copyFrom(seat.position);
     h.visual.root.rotationQuaternion = seat.rotation;
+    settle(h);
+    if (!travel.active) wearStrap(h, seat);
+    else crew.setSlungRoom(seat.pose.room);
   };
   const unsling = (h: Held) => {
     h.against = h.slung = h.slungLod = undefined;
@@ -350,22 +469,36 @@ export function createVoxelHeldItem(
       );
       h.fit = { scale: h.visual.root.scaling.x, stock };
     }
-    unsling(h);
-    h.visual.root.setEnabled(true);
     const name = sourceItem(h.item)?.holster;
     const rest = stowed && name && holsters?.get(name);
+    if (h.place && name && seen && crew.upright)
+      travel.begin(
+        last,
+        name === "back" ? name : name.endsWith(".L") ? "hip.L" : "hip.R",
+        !rest,
+      );
+    else travel.end();
+    unsling(h);
+    h.visual.root.setEnabled(true);
     if (rest) {
-      h.visual.root.scaling.setAll(name === "back" ? (h.fit?.scale ?? 1) : 1);
+      const scale = h.fit?.scale ?? 1;
+      h.visual.root.scaling.setAll(scale);
       h.phase = "stowed";
       h.visual.root.parent = rest.parent;
       h.visual.root.position.copyFrom(rest.position);
       h.visual.root.rotationQuaternion = rest.rotation.clone();
+      if (name !== "back" && scale !== 1)
+        h.visual.root.position.addInPlace(
+          (h.gap ??= holsterGap(h.visual.root, rest, scale)),
+        );
+      settle(h);
       if (name === "back") sling(h);
       crew.setArmedClass(null);
     } else {
       h.phase = "held";
       toHand(h.visual);
       if (h.fit) h.visual.root.scaling.setAll(h.fit.scale);
+      settle(h);
       crew.setArmedClass(h.cls, h.fit?.stock);
     }
     updateSupport();
@@ -434,6 +567,8 @@ export function createVoxelHeldItem(
         visual.root.setEnabled(current.visual.root.isEnabled(false));
         const { against, slung, slungLod } = current;
         unsling(current);
+        current.reload?.dispose();
+        current.reload = undefined;
         current.lamp?.bind(visual.root);
         current.visual.dispose();
         current.visual = visual;
@@ -441,7 +576,8 @@ export function createVoxelHeldItem(
         if (against && slung && (lod === "lod1" || slungLod === "lod0")) {
           // Coming nearer or going away must not shift it on the back.
           Object.assign(current, { against, slung, slungLod });
-          wearStrap(current, slung);
+          if (travel.active) crew.setSlungRoom(slung.pose.room);
+          else wearStrap(current, slung);
         } else if (against) sling(current);
         updateSupport();
         options.onChange?.();
@@ -455,7 +591,17 @@ export function createVoxelHeldItem(
   }
   // The solver runs onAfterAnimations: select/release its target before that frame animates.
   const supportObserver = scene.onBeforeAnimationsObservable.add(() => {
+    if (held && travel.active) {
+      putInPlace(held);
+      if (crew.upright) travel.step(scene.getEngine().getDeltaTime() / 1000);
+      else travel.end();
+      if (!travel.active) {
+        if (held.slung && !held.strap) wearStrap(held, held.slung);
+        options.onChange?.();
+      }
+    }
     step();
+    if (held) stepReload(held);
     updateSupport();
   });
   function updateSupport() {
@@ -475,6 +621,14 @@ export function createVoxelHeldItem(
         crewUsesSupportGrip(crew.activeClips)
         ? held.visual.supportTarget
         : null,
+    );
+  }
+  /** How far the body is into changing the magazine. */
+  function stepReload(h: Held) {
+    if (!h.reload) return;
+    const acting = h.phase === "held" ? crew.acting : undefined;
+    h.reload.at(
+      acting?.clip.endsWith(".reload") ? acting.seconds * 24 : undefined,
     );
   }
   function step() {
@@ -508,8 +662,10 @@ export function createVoxelHeldItem(
       wanted = itemId;
       if (held) {
         lodGeneration++;
+        travel.end();
         crew.setSupportTarget(null);
         unsling(held);
+        held.reload?.dispose();
         held.lamp?.dispose();
         held.visual.dispose();
         held = undefined;
@@ -530,10 +686,16 @@ export function createVoxelHeldItem(
     /** Muzzle (or emitter) of the held item in world space, while it is in the hand. */
     muzzle() {
       if (!held || held.phase !== "held") return undefined;
-      return held.visual.getMuzzleWorld();
+      const { visual } = held;
+      return inPlace(held, () => visual.getMuzzleWorld());
     },
     /** Play the held item's part clip for an accepted action (slide, pump, barrel spin, cell). */
     playItem(action: "fire" | "reload" | "use") {
+      if (action === "fire" && held && travel.active) {
+        // A shot does not wait for it: from here on it comes from the hand.
+        putInPlace(held);
+        travel.hurry();
+      }
       held?.lamp?.play(action);
       return held?.visual.play(action);
     },
@@ -546,6 +708,13 @@ export function createVoxelHeldItem(
     reload() {
       if (!held || held.phase !== "held") return false;
       const info = held.cls ? crewArmedClipInfo(held.item, "reload") : null;
+      if (crew.study && held.lod === "lod0")
+        held.reload ??=
+          createReloadHand(
+            held.visual.root,
+            held.visual.partClip("reload"),
+            held.cls,
+          ) ?? null;
       if (info) crew.play(info.animation as VoxelCrewAction);
       held.lamp?.play("reload");
       held.visual.play("reload");
@@ -557,8 +726,14 @@ export function createVoxelHeldItem(
       lodGeneration++;
       scene.onBeforeRenderObservable.remove(observer);
       scene.onBeforeAnimationsObservable.remove(supportObserver);
+      scene.onAfterAnimationsObservable.remove(travelObserver);
+      if (crew.study) {
+        crew.setGripGuide(undefined);
+        crew.setFreeHandGuide(undefined);
+      }
       crew.setSupportTarget(null);
       if (held) unsling(held);
+      held?.reload?.dispose();
       held?.lamp?.dispose();
       held?.visual.dispose();
       held = undefined;
