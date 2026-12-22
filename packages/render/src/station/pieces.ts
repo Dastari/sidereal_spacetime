@@ -15,6 +15,7 @@ import type {
   StationRect,
   StationPlan,
 } from "@sidereal/content/station-plan";
+import type { StationFurnishRow } from "@sidereal/content/station-furnish";
 import type { StationSink } from "./geometry";
 import type { StationRoomStyle } from "./layout";
 
@@ -69,6 +70,11 @@ export interface StationFixtureSpec {
   kind: string;
   /** Width, depth and height, metres. */
   size: [number, number, number];
+  /** Of the plan: what a crate holds, what a cover is made of. */
+  group?: string;
+  material?: string;
+  /** Seen from another room or from far: the simple version. */
+  far?: boolean;
 }
 export interface StationCargoBaySpec {
   /** Metres of the wall that the bay opens in. */
@@ -712,6 +718,13 @@ export type StationPieceSet = typeof plain & {
   /** By fixture kind of the plan; `box` stands in for a kind without one. */
   fixture: typeof fixture;
   box: typeof box;
+  /** All loose furniture of a room at once. Both sinks stand at the origin of
+   * the room's wing, not of the room. */
+  dress?: (
+    solid: StationSink,
+    clear: StationSink,
+    spec: { row: StationFurnishRow; far?: boolean },
+  ) => void;
 };
 export const createStationPieces = (
   kit: Partial<StationPieceSet> = {},

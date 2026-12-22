@@ -30,6 +30,7 @@ import {
   type ShipThemeId,
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
+import { canopyShift, hullPaint } from "@sidereal/content/ship-hull-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
 import { compileAuthoredTemplatePlan } from "@sidereal/sim/authored-template-plan";
@@ -772,6 +773,29 @@ export async function buildAuthoredTemplateView(
             },
           )
         : [];
+    // Surfaces outside the slots keep the model colour or follow the theme, and can change back.
+    const modelColours = new Map<PBRMaterial, [Color3, Color3]>();
+    const repaintModel = (material: PBRMaterial, theme: ShipThemeId) => {
+      const t = SHIP_THEMES[theme];
+      const shift =
+        material.name === "glass_canopy"
+          ? canopyShift(t, SHIP_THEMES.federation)
+          : undefined;
+      const colour = shift ? undefined : hullPaint(t, material.name);
+      let model = modelColours.get(material);
+      if (!model) {
+        if (!shift && !colour) return;
+        model = [material.albedoColor.clone(), material.emissiveColor.clone()];
+        modelColours.set(material, model);
+      }
+      material.albedoColor.copyFrom(model[0]);
+      material.emissiveColor.copyFrom(model[1]);
+      if (shift) {
+        const tint = Color3.FromArray(shift);
+        material.albedoColor.multiplyInPlace(tint);
+        material.emissiveColor.multiplyInPlace(tint);
+      } else if (colour) material.albedoColor.copyFromFloats(...colour);
+    };
     const patterns = banks.map(() => shipPatternLayer(doc));
     const applyTheme = (theme: ShipThemeId, initial = false) => {
       for (const [i, b] of banks.entries())
@@ -797,12 +821,14 @@ export async function buildAuthoredTemplateView(
           }
           if (b === deck)
             tintCabinBounce(material, emit_b.colour, emit_a.colour);
+          let dyed = false;
           if (review) {
             const dye = berthDye(
               material.name,
               SHIP_THEMES[theme].slots.emit_a.colour,
             );
             if (dye) {
+              dyed = true;
               const mapping =
                 review.paintMapping?.get(material.name) ??
                 review.paintMapping?.get("fabric_blue");
@@ -829,11 +855,14 @@ export async function buildAuthoredTemplateView(
             tintShipPaint(mesh, (name) => {
               if (raiderPanel && name === "trim") return gunmetal;
               const slot = authoredThemeSlot(name, kit.palette);
-              return slot ? SHIP_THEMES[theme].slots[slot].colour : undefined;
+              return slot
+                ? SHIP_THEMES[theme].slots[slot].colour
+                : hullPaint(SHIP_THEMES[theme], name);
             })
           )
             continue;
           const slot = authoredThemeSlot(material.name, kit.palette);
+          if (!slot && !dyed) repaintModel(material, theme);
           if (slot && slot !== "emit_a" && slot !== "emit_b") {
             const paint =
               review?.paintMapping?.get(material.name.split("~")[0]) ?? slot;

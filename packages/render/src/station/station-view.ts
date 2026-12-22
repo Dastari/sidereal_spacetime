@@ -33,12 +33,9 @@ import { createHitSurface, type HitSurfaceQuery } from "../hit-surface";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { stationWallIsLow } from "./layout";
+import type { StationKitPaint } from "../station-kit/paints";
 import { createStationGlow } from "./glow-cards";
-import {
-  createStationMaterials,
-  stationPaletteRow,
-  type StationPaintSet,
-} from "./materials";
+import { createStationMaterials, stationPaletteRow } from "./materials";
 import {
   createStationPieces,
   STATION_CUT_M,
@@ -96,7 +93,7 @@ export function createStationView(
   input: StationInput,
   options: {
     pieces?: Partial<StationPieceSet>;
-    paintSets?: readonly StationPaintSet[];
+    paintSets?: readonly StationKitPaint[];
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
     /** Ships at the berths: open hatches, collars, hulls in the bays. The same object while nothing changes. */
@@ -396,9 +393,16 @@ export function createStationView(
         visible = next;
         changed = true;
       }
+      const own = station.roomAt(frame.deck, ...frame.player)?.id;
+      // One square of furniture in full detail a frame, so walking stays even.
+      let most = frame.dt === Infinity ? Infinity : 1;
       for (const id of visible) {
         const view = rooms.get(id),
           state = shown.get(id)!;
+        if (view?.furniture.update(frame.player, id === own, most)) {
+          changed = true;
+          most--;
+        }
         view?.sides.forEach(({ side, full, low }, i) => {
           const isLow = stationWallIsLow(side, frame.player, frame.toCamera);
           if (state[i] === isLow) return;

@@ -699,7 +699,7 @@ it.each([
 it.each(
   [MILITARY_GUN_CATALOG, LEGENDARY_GUN_CATALOG].flatMap(({ items }) =>
     Object.entries(items)
-      .filter(([, item]) => item.class !== "pistol")
+      .filter(([, item]) => item.two_handed)
       .map(([id]) => id.slice("item.".length).replaceAll("_", "-")),
   ),
 )(
