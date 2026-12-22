@@ -42,7 +42,7 @@ def tables(paints):
     return out
 
 
-text = json.dumps(dict(schema="sidereal.station-paints/1", factions=tables({k: faction(k) for k in FACTIONS}), plate=PLATE, fixed=tables({k: FIXED[k] for k in ("fire", "medical", "safety", "tractor")})), indent=2)
+text = json.dumps(dict(schema="sidereal.station-paints/1", factions=tables({k: faction(k) for k in FACTIONS}), plate=PLATE, fixed=tables({k: FIXED[k] for k in ("checker", "fire", "medical", "safety", "tractor")})), indent=2)
 # Lists on one line, as the formatter wants them.
 text = re.sub(r"\[\s+([^\[\]]+?)\s+\]", lambda m: "[" + re.sub(r",\s+", ", ", m[1]) + "]", text) + "\n"
 if "--check" in sys.argv:
