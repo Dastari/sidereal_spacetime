@@ -1,0 +1,1229 @@
+"""The other dressed rooms of Keystone, deck by deck. Same rules as rooms.py."""
+
+from rooms import LONG, SIZE, SMALL, Room
+
+BOX = "boxes", "boxes", "boxes"
+STACK = "crate.stack.a", "crate.stack.b"
+
+
+# ---- deck 2: the public ways --------------------------------------------------------------------------
+def wharf():
+    r = Room("wharf", window=(56, 0, 84, 10))
+    for x in (13, 41, 62, 78, 98, 116, 130):
+        r.wall("n", x - 2.1, ["bench.2", "bench.2"])
+        r.green(x - 2.9, 9.2, "plant.big")
+        r.green(x + 2.9, 9.2, "plant.fern")
+    for x in (20.5, 36.0, 80.0, 99.0, 112.0, 128.0, 151.0):
+        r.wall("s", x - 1.05, [("vend.drink", "rack.news")[int(x) % 2], ("vend.snack", "bin.sort")[int(x) % 2]])
+    for x in (15.0, 62.3, 76.2, 106.0, 118.0):
+        r.put("bench.2", x, 1.0, 180)
+        r.hedge(x + 2.2, 0.9)
+    r.put("trolley", 66.0, 3.0, 15)
+    r.put("crate.m", 65.8, 2.95, 15, "cargo:amber", 0.315)
+    r.person("crew.a", 68.0, 4.6, 40)
+    r.person("crew.c", 72.4, 5.2, 250)
+    r.person("sit.a", 61.4, 9.3, 0)
+    r.person("crew.b", 78.6, 3.0, 160)
+    return r
+
+
+def lounge():
+    r = Room("lounge")
+    r.put("rug.6", 17.2, 13.4)
+    for y in (3.0, 6.4):
+        r.seats(9.0, y, 0, 3)
+        r.seats(18.4, y + 0.98, 180, 3)
+    r.hedge(20.2, 4.0, 90)
+    r.hedge(20.2, 6.8, 90, ("plant.flowers", "plant.big", "plant.flowers"))
+    r.tree(12.0, 12.6)
+    for x in (16.0, 18.2):
+        r.cafe(x, 13.4)
+    r.wall("s", 1.4, ["vend.drink", "vend.snack", 0.3, "bin.sort", 0.5, "locker.row.2"])
+    r.wall("n", 1.0, ["rack.news", 0.4, "bench.2"])
+    r.wall("e", 1.0, ["bench.2", "bench.2"])
+    r.green(1.0, 6.0)
+    r.green(23.0, 17.0, "plant.sword")
+    r.put("kiosk.info", 8.4, 14.6, 20)
+    r.person("sit.a", 12.0, 2.9, 0)
+    r.person("sit.c", 15.0, 6.3, 0)
+    r.person("crew.b", 9.4, 10.4, 230)
+    return r
+
+
+def liner():
+    """The gate hall of the big liners."""
+    r = Room("liner")
+    for y in (3.4, 6.8):
+        r.seats(12.0, y, 0, 3)
+        r.seats(21.4, y + 0.98, 180, 3)
+        r.seats(23.6, y, 0, 3)
+        r.seats(33.0, y + 0.98, 180, 3)
+    run = r.along(["hero.end.l", "hero.mid.2", "hero.mid.2", "hero.end.r"], 24.0, 14.6)
+    for i in (1, 2):
+        r.on(run[i], "top.1", "top.monitor", 180)
+        r.put("chair.desk", 24 + 2 * i, 15.7, 180)
+    r.on(run[0], "top.1", "top.trays")
+    for x in (23.4, 25.6, 27.8, 30.0, 32.2):
+        r.put("post.queue", x, 12.2)
+    for x in (24.5, 26.7, 28.9, 31.1):
+        r.put("belt.queue.2", x, 12.2)
+    r.tree(9.4, 12.6)
+    r.tree(14.0, 15.8)
+    r.wall("n", 22.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
+    r.wall("s", 2.0, ["vend.drink", "vend.snack", 0.3, "bin.sort", 0.5, "rack.news", 1.0, "bench.2", "bench.2", 0.6, "locker.row.2", "locker.row.2"])
+    r.wall("n", 1.0, ["bench.2", "bench.2", 0.3, "vend.drink"])
+    r.hedge(22.5, 5.4, 90)
+    r.person("crew.c", 26.2, 15.8, 0)
+    r.person("crew.a", 26.6, 13.4, 180)
+    r.person("sit.b", 14.7, 3.3, 0)
+    r.person("sit.a", 25.3, 6.7, 0)
+    return r
+
+
+def eva():
+    """Suit room beside the outer lock."""
+    r = Room("eva")
+    for i, s in enumerate(r.wall("w", 2.0, ["stand.armour"] * 8, gap=0.4)):
+        r.goods(s, [("suit:marine", "suit:salvage", "suit:scout")[i % 3]])
+    r.wall("n", 0.8, ["locker.row.2", "locker.row.2", "locker.row.2", 0.4])
+    r.wall("n", 13.0, ["locker.row.2"] * 5)
+    for y in (5.0, 9.0):
+        for x in (7.0, 9.2, 13.6, 15.8):
+            r.put("bench.2", x, y)
+    r.wall("s", 3.0, ["locker.row.2"] * 4)
+    for s in r.wall("s", 13.0, ["shelf"] * 4):
+        r.fill(s, "boxes", "clothes", "boxes")
+    r.wall("e", 1.0, ["cabinet.power", "cabinet.power", 0.5, "tank.2"])
+    r.wall("e", 18.0, ["bench.work.3"])
+    r.put("cart.tool", 20.4, 16.6, 250, "cargo:red")
+    r.wall("w", 17.0, ["cabinet.medical", 0.4, "bench.2"])
+    r.put("kiosk.info", 9.0, 15.0, 20)
+    r.person("crew.b", 8.0, 12.0, 90)
+    r.person("sit.a", 13.2, 9.0, 0)
+    return r
+
+
+def interview():
+    r = Room("interview")
+    t = r.put("table.cafe", 3.0, 2.6)
+    r.on(t, "top.1", "top.tablet")
+    for a, x, y in ((180, 3.0, 1.75), (0, 3.0, 3.45)):
+        r.put("chair.cafe", x, y, a)
+    r.wall("n", 0.6, ["slats.2", "shelf.office"])
+    r.wall("w", 1.0, ["bench.2"])
+    r.green(5.2, 0.9, "plant.sword")
+    r.put("rug.3", 3.0, 3.0)
+    return r
+
+
+def secoff():
+    r = Room("secoff")
+    r.desk(3.4, 3.4, 0)
+    r.wall("n", 0.6, ["locker.row.2", "shelf.office"])
+    r.wall("e", 0.8, ["rack.gun"])
+    r.wall("s", 0.8, ["vend.drink", 0.2, "bench.2"])
+    r.person("crew.b", 1.7, 1.9, 90)
+    return r
+
+
+# ---- deck 2: Market Row -------------------------------------------------------------------------------
+def promw():
+    r = Room("promw", "faction", window=(8, 0, 36, 12))
+    for x in (12.4, 31.0):
+        r.put("bench.2", x, 2.4)
+        r.hedge(x + 2.2, 2.4)
+        r.hedge(x - 2.2, 2.4, 0, ("plant.flowers", "plant.big", "plant.flowers"))
+    for x in (12.6, 28.6):
+        r.tree(x, 9.7)
+    r.wall("n", 24.4, ["vend.drink", "vend.snack"])
+    r.wall("n", 40.0, ["bench.2"])
+    r.wall("s", 20.6, ["vend.drink", "vend.snack", 0.3, "bin.sort"])
+    r.wall("s", 1.2, ["rack.news", 0.2, "bin.sort"])
+    r.green(9.9, 1.0)
+    r.green(43.0, 1.0, "plant.sword")
+    r.person("crew.a", 18.6, 4.4, 110)
+    r.person("crew.c", 22.0, 9.4, 200)
+    r.person("crew.b", 30.4, 5.0, 60)
+    r.person("sit.a", 12.0, 2.3, 0)
+    return r
+
+
+def evashop():
+    r = Room("eva-shop", "fit:clean")
+    suits = ("suit:marine", "suit:salvage", "suit:scout")
+    for i, s in enumerate(r.wall("w", 1.0, ["stand.armour"] * 7, gap=0.55)):
+        r.goods(s, [suits[i % 3]])
+    for s in r.wall("s", 1.6, ["shelf"] * 3):
+        r.fill(s, "boxes", "clothes", "boxes")
+    for i, s in enumerate(r.wall("e", 2.4, ["shelf"] * 5)):
+        r.fill(s, "boxes", "clothes" if i % 2 else "boxes", "clothes")
+    i = r.put("island", 5.6, 5.4)
+    r.goods(i, [("armour:helmet.bulwark.common", "item:scanner", "armour:helmet.carapace.rare", "item:cell")[j % 4] for j in range(16)])
+    run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 3.6, 9.4)
+    r.on(run[1], "top.1", "top.monitor", 180)
+    r.goods(r.put("stand.armour", 2.6, 14.8), [suits[0]])
+    r.goods(r.put("stand.armour", 7.4, 14.8), [suits[2]])
+    r.green(9.1, 14.9)
+    r.person("crew.b", 5.6, 10.5, 0)
+    r.person("crew.e", 3.4, 12.6, 60)
+    return r
+
+
+# ---- deck 2: Shipwright ways and shops ----------------------------------------------------------------
+def row():
+    r = Room("row")
+    r.put("bench.2", 12.0, 10.9)
+    r.hedge(14.2, 10.9)
+    r.hedge(9.8, 10.9, 0, ("plant.flowers", "plant.big", "plant.flowers"))
+    r.put("bench.2", 11.6, 1.1, 180)
+    r.hedge(9.4, 1.1)
+    r.wall("n", 1.0, ["bin.sort"])
+    r.wall("n", 21.4, ["vend.drink", "vend.snack"])
+    r.wall("s", 21.4, ["rack.news"])
+    r.wall("s", 1.0, ["vend.drink"])
+    r.put("trolley", 13.4, 8.6, 100)
+    r.put("crate.m", 13.4, 8.3, 100, "cargo:amber", 0.315)
+    r.person("crew.a", 10.6, 8.4, 200)
+    r.person("crew.c", 19.0, 8.6, 30)
+    return r
+
+
+def powershop():
+    r = Room("power-s", "fit:clean")
+    for i, (x, y) in enumerate(((2.4, 13.4), (2.4, 9.6), (2.4, 5.8), (6.4, 7.6), (6.4, 3.8), (2.4, 2.4))):
+        r.goods(r.put("stand.part.2", x, y), ["part:reactor"])
+    run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 5.4, 12.0)
+    r.on(run[1], "top.1", "top.monitor", 180)
+    for s in r.wall("n", 1.0, ["shelf"] * 4):
+        r.fill(s, *BOX)
+    r.wall("e", 11.6, ["cabinet.power"] * 4)
+    for s in r.wall("e", 3.0, ["shelf"] * 4):
+        r.fill(s, *BOX)
+    r.green(1.0, 1.0)
+    r.green(10.9, 1.0, "plant.sword")
+    r.person("crew.b", 7.4, 13.2, 0)
+    return r
+
+
+def mounts():
+    """Guns and tools for ships; its door is on the north side."""
+    r = Room("mounts", "fit:dark")
+    parts = ("part:turret", "part:laser")
+    for i, (x, y) in enumerate(((9.6, 12.4), (9.6, 9.0), (9.6, 5.6), (5.8, 6.2), (5.8, 3.2), (9.6, 2.6))):
+        r.goods(r.put("stand.part.2", x, y), [parts[i % 2]])
+    run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 1.4, 10.0)
+    r.on(run[1], "top.1", "top.monitor", 180)
+    for s in r.wall("s", 2.6, ["shelf"] * 4):
+        r.fill(s, *BOX)
+    r.wall("w", 3.0, ["bench.work.3"])
+    r.wall("w", 7.0, ["cabinet.power"])
+    r.put("cart.tool", 2.6, 3.0, 30, "cargo:red")
+    r.goods(r.put("stand.plinth", 2.3, 13.8), ["stockade_ballistic"])
+    r.green(1.0, 15.0)
+    r.green(11.0, 15.0, "plant.sword")
+    r.person("crew.a", 3.2, 11.2, 0)
+    return r
+
+
+def paintshop():
+    """Paint, plates and glass; its door is on the north side."""
+    r = Room("paint", "fit:bright")
+    r.wall("w", 2.0, ["rack.paint"] * 5)
+    r.wall("s", 0.9, ["rack.paint"] * 4)
+    for s in r.wall("e", 3.0, ["shelf"] * 4):
+        r.fill(s, *BOX)
+    for x, y, m in ((3.6, 5.2, "metal"), (5.4, 5.2, "thick"), (7.2, 5.2, "glass")):
+        r.put(f"cover.{m}.2", x, y, 0, "cargo:amber" if m == "metal" else None)
+    r.goods(r.put("stand.part.2", 9.0, 13.0), [None])
+    run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 4.2, 9.2)
+    r.on(run[1], "top.1", "top.terminal")
+    r.put("barrel.4", 2.0, 13.2)
+    r.put("barrel", 3.2, 13.9, 0, "cargo:blue")
+    r.green(1.0, 15.0, "plant.fern")
+    r.person("crew.e", 6.2, 10.4, 0)
+    return r
+
+
+def hall():
+    """The Ship Hall: big parts on lit stands around a green middle."""
+    r = Room("hall", window=(14, 14, 40, 36))
+    parts = ("part:reactor", "part:thruster", "part:turret", "part:laser")
+    for i, (x, y) in enumerate(((14, 14), (14, 32), (30, 14), (30, 32), (14, 23.0), (30, 23.0))):
+        r.goods(r.put("stand.part.4", x, y), [parts[i % 4]])
+    for i, x in enumerate((8.0, 36.0)):
+        for j, y in enumerate((20.0, 26.0) if i else (24.0, 30.0)):
+            r.goods(r.put("stand.part.2", x, y), [parts[(i * 2 + j) % 4]])
+    r.tree(22, 18.5)
+    r.tree(22, 27.5)
+    for x, y, t in ((22, 21.6, 0), (22, 24.6, 180)):
+        r.put("bench.2", x, y, t)
+    run = r.along(["hero.end.l", "hero.mid.2", "hero.mid.1", "hero.mid.2", "hero.end.r"], 18.5, 37.0)
+    r.on(run[1], "top.1", "top.monitor", 180)
+    r.on(run[3], "top.1", "top.monitor", 180)
+    r.put("chair.desk", 20.5, 38.2, 180)
+    r.wall("n", 10.0, ["slats.2", "chart.orbit", "slats.2", "chart.orbit", "slats.2", "chart.orbit", "slats.2"])
+    r.wall("w", 26.8, ["vend.drink", "vend.snack"])
+    for s in r.wall("w", 30.0, ["shelf"] * 6):
+        r.fill(s, *BOX)
+    for s in r.wall("e", 4.0, ["shelf"] * 6):
+        r.fill(s, *BOX)
+    r.wall("e", 20.0, ["bench.work.3", 0.4, "rack.paint", "rack.paint", 0.4, "bench.2", "bench.2"])
+    r.hedge(7.0, 1.0)
+    r.hedge(37.0, 1.0)
+    r.green(17.0, 1.0)
+    r.green(28.0, 1.0)
+    r.person("crew.a", 18.4, 20.2, 90)
+    r.person("crew.c", 21.4, 38.2, 0)
+    r.person("crew.b", 26.6, 30.0, 230)
+    r.person("sit.a", 21.5, 21.5, 0)
+    return r
+
+
+def refitgal():
+    """The gallery above the refit bay."""
+    r = Room("refitgal", window=(14, 0, 42, 6))
+    for x in (12.0, 18.0, 34.0, 40.0):
+        r.wall("n", x - 1, ["bench.2"])
+        r.green(x + 1.7, 5.2, ("plant.big", "plant.fern")[int(x) % 4 == 0])
+    r.wall("s", 8.0, ["locker.row.2"] * 4 + ["rack.paint"])
+    r.wall("s", 28.0, ["bench.work.3", 0.3, "cabinet.power", "cabinet.power"])
+    r.wall("e", 1.0, ["vend.drink", "vend.snack", "bin.sort"])
+    r.person("crew.b", 16.0, 3.0, 200)
+    return r
+
+
+def refit():
+    r = Room("refit", window=(0, 10, 24, 28))
+    r.wall("n", 1.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "rack.paint", 0.3, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2"])
+    r.wall("n", 28.0, ["locker.row.2", 0.4, "bench.work.3", 0.4, "rack.paint", "rack.paint", 0.4, "bench.work.3", 0.4, "cabinet.power"])
+    r.put("arm.loader", 3.0, 22.0, 90)
+    r.put("arm.loader", 45.0, 22.0, 270)
+    r.wall("w", 9.0, ["gantry.4", "gantry.4"])
+    r.put("cart.tool", 6.6, 24.4, 200, "cargo:red")
+    r.put("cart.tool", 35.0, 24.4, 160, "cargo:red")
+    r.put("drum.cable", 13.4, 24.0, 30, "cargo:amber")
+    r.wall("e", 6.0, ["crate.stack.a", "crate.stack.b", 0.6, "barrel.4", "barrel.4"])
+    r.person("crew.b", 6.2, 23.2, 60)
+    r.person("crew.a", 18.0, 24.4, 0)
+    return r
+
+
+# ---- deck 2: Proving ----------------------------------------------------------------------------------
+def lobby():
+    r = Room("lobby", window=(8, 0, 36, 8))
+    r.wall("n", 8.0, ["bench.2", "bench.2", 0.3, "vend.drink", "vend.snack", 0.3, "bench.2", "bench.2", 0.3, "bin.sort"])
+    r.wall("n", 40.0, ["locker.row.2"] * 4 + [0.4, "bench.2", "bench.2", 0.4, "vend.drink"])
+    r.wall("s", 10.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
+    run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 22.4, 2.2)
+    r.on(run[1], "top.1", "top.monitor", 180)
+    r.wall("s", 56.0, ["bench.2", "bench.2", 0.4, "locker.row.2"])
+    r.hedge(37.9, 1.1)
+    r.green(1.1, 7.0)
+    r.green(66.8, 7.0, "plant.fern")
+    r.green(19.4, 1.1, "plant.sword")
+    r.person("crew.c", 24.4, 1.0 + 2.2, 0)
+    r.person("crew.b", 26.0, 0.9, 180)
+    r.person("crew.a", 14.0, 6.0, 30)
+    return r
+
+
+def ready():
+    r = Room("ready")
+    for side in "ns":
+        r.wall(side, 0.9, ["locker.row.2"])
+        r.wall(side, 8.9, ["locker.row.2"])
+    r.put("bench.2", 2.4, 5.6)
+    r.put("bench.2", 9.2, 2.6)
+    r.put("bench.2", 9.2, 5.6)
+    r.person("crew.b", 6.6, 3.4, 60)
+    r.person("sit.a", 2.0, 5.6, 0)
+    return r
+
+
+def gunsmith():
+    r = Room("gunsmith", "fit:workshop")
+    r.wall("s", 1.6, ["bench.work.3", 0.3, "bench.work.3", 0.3, "bench.work.3", 0.5, "cabinet.power", 0.5, "bench.work.3", 0.3, "bench.work.3", 0.3, "rack.paint"])
+    for i, c in enumerate(r.wall("n", 1.0, ["rack.gun"] * 5)):
+        r.goods(c, [LONG[(i + j) % 11] for j in range(6)])
+    for i, c in enumerate(r.wall("n", 20.0, ["case.wall"] * 4 + ["rack.gun"] * 3, gap=0)):
+        r.goods(c, [LONG[i]] if i < 4 else LONG[i - 4:i + 2])
+    for x in (6.0, 24.0):
+        i = r.put("island", x, 6.0)
+        r.goods(i, [SMALL[j % 8] for j in range(16)])
+    r.put("cart.tool", 13.0, 3.4, 20, "cargo:red")
+    r.put("cart.tool", 27.6, 3.2, 340, "cargo:red")
+    run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 14.0, 5.8)
+    r.on(run[1], "top.1", "top.monitor", 180)
+    r.green(1.0, 10.9)
+    r.person("crew.b", 15.8, 7.0, 0)
+    r.person("crew.a", 12.4, 2.0 + 0.6, 180)
+    return r
+
+
+def vacuum():
+    """Test chamber without air."""
+    r = Room("vacuum")
+    r.put("frame.wall.3", 8, 8)
+    r.put("frame.wall.3", 14, 8)
+    for x, m in ((5, "metal"), (11, "thick"), (17, "glass")):
+        for i in range(2):
+            r.put(f"cover.{m}.1", x + i, 4.0, 0, "cargo:amber" if m == "metal" else None)
+    for x in (6, 10, 14, 18):
+        r.put("rail.target.2", x, 11.4)
+        r.put("frame.target", x, 11.4)
+    for y in (3.0, 5.4):
+        r.wall("e", y, ["tank.2"])
+    r.wall("e", 9.0, ["cabinet.power", "cabinet.power"])
+    r.wall("n", 1.0, ["locker.row.2"])
+    r.wall("s", 1.0, ["cabinet.power", 0.4, "locker.row.2"])
+    r.person("crew.b", 3.4, 5.6, 90)
+    return r
+
+
+def drones():
+    """Drone store: charging docks of the plan and the service bench."""
+    r = Room("drones")
+    r.wall("n", 1.0, ["cabinet.power", "cabinet.power", 0.3, "bench.work.3", 0.3, "bench.work.3", 0.3, "rack.paint", 0.3, "bench.work.3", 0.3, "locker.row.2", "locker.row.2"])
+    r.wall("e", 1.0, ["cabinet.power"] * 4)
+    r.put("cart.tool", 8.0, 7.0, 200, "cargo:red")
+    r.put("cart.tool", 16.0, 7.0, 160, "cargo:red")
+    r.person("crew.a", 6.2, 7.8, 200)
+    return r
+
+
+# ---- deck 2: Freight ----------------------------------------------------------------------------------
+def street():
+    """Freight Street: vehicles keep to the west side."""
+    r = Room("street", window=(0, 60, 10, 86))
+    for y, k in ((108.5, "a"), (90.5, "b"), (88.0, "a"), (84.0, "c"), (70.4, "b"), (54.0, "a"), (51.4, "b"), (38.0, "a"), (24.0, "b"), (21.4, "a"), (3.2, "b")):
+        r.wall("e", y - 1, ["crate.stack." + k])
+    for y in (81.0, 57.0, 19.0, 6.0):
+        r.wall("e", y - 0.7, ["barrel.4"])
+    for y in (105.0, 72.8, 41.0, 17.0):
+        r.wall("e", y - 0.5, ["cabinet.power", "bin.sort"])
+    for y in (86.0, 53.0, 24.5):
+        r.put("lifter", 6.6, y, 100)
+        r.put("pallet", 6.9, y + 1.9, 10, "cargo:amber")
+        r.put("crate.m", 6.9, y + 1.9, 10, "cargo:white", 0.16)
+    for y in (79.0, 47.0 + 3, 33.0):
+        r.put("trolley", 7.0, y, 80)
+        r.put("crate.s", 7.0, y, 80, "cargo:amber", 0.315)
+    r.person("crew.b", 7.6, 85.0, 90)
+    r.person("crew.a", 5.4, 73.6, 200)
+    return r
+
+
+def exchange():
+    """The goods exchange: a long counter to the street, staff behind it."""
+    r = Room("exchange")
+    run = r.along(["till.end.l", "till.mid.2", "till.mid.1", "till.mid.2", "till.end.r"], 10.5, 1.0)
+    r.on(run[1], "top.1", "top.monitor", 180)
+    r.on(run[3], "top.1", "top.terminal")
+    for i, x in enumerate((11.4, 14.0, 16.6)):
+        r.desk(x, 5.6, 180, ("top.monitor", "top.trays"))
+    for s in r.wall("n", 0.8, ["shelf.office"] * 3) + r.wall("n", 12.4, ["shelf.office"] * 3):
+        r.fill(s, "boxes", "books", "books")
+    r.wall("e", 5.0, ["chart.orbit", 0.4, "chart.orbit"])
+    r.wall("w", 0.8, ["locker.row.2", "locker.row.2"])
+    r.wall("w", 10.4, ["vend.drink", 0.3, "bench.2"])
+    t = r.put("table.council", 9.0, 9.8)
+    for x in (-1.8, -0.6, 0.6, 1.8):
+        r.put("chair.desk", 9 + x, 8.2, 0)
+        r.put("chair.desk", 9 + x, 11.4, 180)
+    r.on(t, "top.2", "top.tablet")
+    r.on(t, "top.5", "top.mug")
+    r.green(1.0, 5.6)
+    r.green(18.9, 14.9, "plant.fern")
+    r.person("sit.a", 14.0, 4.9, 0)
+    r.person("crew.b", 13.0, 2.0, 0)
+    r.person("crew.c", 5.0, 6.0, 40)
+    return r
+
+
+def fcheck():
+    """Small checkpoint between freight and market."""
+    r = Room("fcheck")
+    r.put("gate.scan.wide", 4.0, 6.0, 90)
+    b = r.put("scan.bag", 4.4, 2.6)
+    r.on(b, "goods.1", "tray.bag")
+    r.wall("s", 1.0, ["locker.row.2", 0.3, "locker.row.2", "bin.sort"])
+    r.wall("n", 4.6, ["bench.2"])
+    r.person("crew.b", 6.0, 8.6, 250)
+    return r
+
+
+def vault():
+    r = Room("vault")
+    for i in range(3):
+        for s in [r.put("rack.pallet.3", 5.0 + i * 4.8, 4.0)]:
+            for k in range(1, 7):
+                r.on(s, f"crate.{k}", "crate.store", 0, ("cargo:dark", "cargo:white", "cargo:amber")[(i + k) % 3])
+    r.wall("n", 0.8, ["locker.row.2"] * 6)
+    r.wall("e", 5.0, ["cage.2", "cage.2", "cage.2", 0.4, "locker.row.2", "locker.row.2"])
+    r.wall("w", 0.8, ["cage.2", "cage.2", 0.3])
+    r.wall("w", 13.6, ["locker.row.2", "locker.row.2"])
+    for x in (7.0, 13.0):
+        r.put("cell.front.3", x, 16.0 - 1.4)
+    r.desk(10.0, 8.8, 0)
+    r.put("lifter", 15.0, 10.6, 200)
+    r.put("crate.l", 14.8, 13.0, 0, "cargo:dark")
+    r.person("crew.b", 7.6, 10.4, 200)
+    return r
+
+
+def flift():
+    r = Room("flift")
+    r.wall("n", 5.4, ["cabinet.power", "cabinet.power", 0.4, "crate.stack.c", 0.4, "bench.2", 0.4, "locker.row.2"])
+    r.wall("n", 16.6, ["barrel.4"])
+    r.person("crew.a", 12.0, 9.0, 0)
+    return r
+
+
+def mess():
+    r = Room("mess", "fit:warm")
+    for x in (3.0, 6.05, 9.1):
+        for y in (4.0, 8.2):
+            t = r.put("table.long", x, y)
+            r.on(t, "top.1", ("good.bowl", "good.cup")[int(y) % 8 == 0])
+            r.on(t, "top.3", "good.cup")
+            for s in (-1, 1):
+                for k in (-0.5, 0.5):
+                    r.put("chair.cafe", x + 2 * k, y + s * 0.8, 0 if s > 0 else 180)
+    run = r.along(["bar.end.l", "bar.mid.2", "bar.mid.2", "bar.mid.1", "bar.end.r"], 3.0, 19.0)
+    r.on(run[1], "top.1", "bar.taps", 180)
+    r.on(run[3], "top.1", "bar.case.1", 0)
+    r.wall("n", 1.6, ["kitchen.range.2", "kitchen.prep.2", "kitchen.sink.2", "fridge.1", "fridge.1"])
+    for s in r.wall("n", 10.2, ["shelf", "shelf"]):
+        r.fill(s, "food", "drink", "food")
+    r.wall("e", 1.0, ["vend.drink", "vend.snack", 0.3, "bin.sort"])
+    for y in (15.8,):
+        r.wall("e", 6.0, ["bench.2", "bench.2"])
+    r.hedge(1.0, 14.6 + 0.3, 90)
+    r.green(18.8, 22.8)
+    r.person("crew.b", 6.2, 20.2, 0)
+    r.person("sit.a", 6.55, 9.0, 0)
+    r.person("sit.c", 3.5, 4.8, 0)
+    r.person("crew.a", 7.6, 17.4, 180)
+    for x in (3.0, 6.05, 9.1):
+        t = r.put("table.long", x, 12.4)
+        r.on(t, "top.2", "good.bowl")
+        for s in (-1, 1):
+            for k in (-0.5, 0.5):
+                r.put("chair.cafe", x + 2 * k, 12.4 + s * 0.8, 0 if s > 0 else 180)
+    _nook(r, 14.6, 5.2)
+    _nook(r, 14.6, 10.4)
+    r.tree(14.8, 19.6)
+    return r
+
+
+def _bay(name, w, d, door, window):
+    """Edges of a hangar bay: the middle stays free for the ship."""
+    r = Room(name, window=window)
+    hi = d - 2.2
+    y, i = 1.0, 0
+    kinds = ("crate.stack.a", "crate.stack.b", "barrel.4", "cabinet.power", "crate.stack.b", "bench.work.3", "crate.stack.a", "locker.row.2")
+    while y < hi:
+        k = kinds[i % 8]
+        step = SIZE[k][0]
+        if y + step < door - 4.6 or y > door + 4.6:
+            r.wall("e", y, [k])
+            y += step + 0.4
+            i += 1
+        elif y + step >= door - 4.6:
+            y = door + 4.7
+    for x in (w - 6.0, w - 14.0):
+        r.put("drum.cable", x, d - 1.4, 20, "cargo:amber")
+        r.put("cart.tool", x + 1.8, d - 1.2, 0, "cargo:red")
+        r.put("barrel", x - 1.2, d - 1.0, 0, "cargo:blue")
+    r.put("arm.loader", w - 4.4, 3.0, 200)
+    r.put("arm.loader", w - 4.4, d - 3.6, 160)
+    r.person("crew.b", w - 6.4, door, 90)
+    return r
+
+
+def h1():
+    return _bay("h1", 54, 32, 16, (34, 4, 54, 28))
+
+
+def h2():
+    return _bay("h2", 40, 24, 12, (22, 2, 40, 22))
+
+
+def h3():
+    return _bay("h3", 40, 24, 12, (22, 2, 40, 22))
+
+
+def ore():
+    r = _bay("ore", 40, 20, 10, (22, 0, 40, 20))
+    r.put("hopper.4", 33.6, 14.6)
+    return r
+
+
+# ---- deck 3 -------------------------------------------------------------------------------------------
+def ring():
+    """The gallery around the Atrium."""
+    r = Room("ring", window=(0, 0, 24, 20))
+    for y in (6.0, 14.0, 40.0, 46.0):
+        r.wall("w", y, ["bench.2"])
+        r.hedge(0.9, y + 3.4, 90)
+    for y in (6.0, 14.0, 40.0, 46.0):
+        r.wall("e", y, ["bench.2"])
+        r.hedge(47.1, y + 3.4, 90, ("plant.flowers", "plant.big", "plant.flowers"))
+    for x in (10.0, 16.0, 31.0, 37.0):
+        r.wall("s", x, ["bench.2"])
+        r.hedge(x - 1.4, 0.9)
+        r.wall("n", x, ["bench.2"])
+        r.hedge(x - 1.4, 51.1, 0, ("plant.flowers", "plant.big", "plant.flowers"))
+    for x, y in ((2.6, 2.6), (45.4, 2.6), (2.6, 49.4), (45.4, 49.4)):
+        r.tree(x, y)
+    r.wall("s", 34.0, ["vend.drink", "vend.snack"])
+    r.wall("n", 12.6, ["vend.drink", 0.2, "bin.sort"])
+    r.person("sit.a", 10.6, 1.0, 180)
+    r.person("crew.a", 4.0, 9.4, 90)
+    r.person("crew.c", 18.0, 3.6, 0)
+    return r
+
+
+def council():
+    r = Room("council")
+    r.put("rug.6", 9.0, 7.0)
+    r.put("rug.6", 15.05, 7.0)
+    for x in (9.0, 15.05):
+        t = r.put("table.council", x, 7.0)
+        for k in (-1.8, -0.6, 0.6, 1.8):
+            r.put("chair.desk", x + k, 5.4, 0)
+            r.put("chair.desk", x + k, 8.6, 180)
+        r.on(t, "top.1", "top.tablet")
+        r.on(t, "top.4", "top.mug")
+        r.on(t, "top.6", "top.lamp")
+    r.wall("w", 5.0, ["chart.orbit"])
+    r.wall("e", 5.0, ["chart.orbit"])
+    r.wall("n", 1.0, ["slats.2", "shelf.office", "slats.2", "shelf.office"])
+    r.wall("n", 14.6, ["shelf.office", "slats.2", "shelf.office", "slats.2"])
+    r.wall("s", 1.0, ["slats.2", "bench.2", "bench.2", "slats.2"])
+    r.wall("s", 14.6, ["slats.2", "bench.2", "bench.2", "slats.2"])
+    r.green(1.1, 2.0 + 0.6)
+    r.green(22.9, 2.6)
+    r.green(1.1, 11.2, "plant.sword")
+    r.green(22.9, 11.2, "plant.sword")
+    r.person("sit.a", 9.6, 8.7, 0)
+    r.person("sit.c", 14.4, 5.3, 180)
+    r.person("crew.c", 3.4, 7.0, 90)
+    return r
+
+
+def director():
+    r = Room("director")
+    r.put("rug.6", 9.6, 14.6)
+    r.put("rug.4", 8.0, 6.4)
+    r.put("rug.4", 3.4, 9.6, 90)
+    r.desk(8.6, 14.6, 0, ("top.monitor", "top.lamp"))
+    r.desk(10.65, 14.6, 0, ("top.tablet", "top.trays"))
+    for i, s in enumerate(r.wall("n", 0.8, ["shelf.office", "slats.2", "shelf.office", "slats.2", "shelf.office", "slats.2"])):
+        if i % 2 == 0:
+            r.fill(s, "boxes", "books", "books")
+        else:
+            r.put("plant.hang", s["x"], 21.55, z=1.7)
+    r.wall("e", 15.0, ["chart.orbit"])
+    r.put("table.low", 8.0, 6.4)
+    r.put("booth.seat", 8.0, 7.9)
+    r.put("booth.seat", 8.0, 4.9, 180)
+    r.hedge(10.2, 6.4, 90)
+    t = r.put("table.long", 3.4, 9.6, 90)
+    r.on(t, "top.1", "top.tablet")
+    r.on(t, "top.3", "good.cup")
+    for i in (-1, 0, 1):
+        r.put("chair.desk", 2.5, 9.6 + i * 0.95, 90)
+        r.put("chair.desk", 4.3, 9.6 + i * 0.95, 270)
+    r.tree(3.0, 18.6)
+    r.green(12.9, 1.1)
+    r.green(1.1, 1.1, "plant.fern")
+    r.hedge(5.4, 1.1)
+    r.hedge(7.6, 1.1, 0, ("plant.flowers", "plant.sword", "plant.flowers"))
+    r.person("sit.c", 8.35, 15.5, 180)
+    r.person("crew.a", 8.8, 12.6, 180)
+    return r
+
+
+def quarters():
+    r = Room("quarters")
+    r.put("rug.4", 7.4, 6.9, 90)
+    r.wall("n", 0.8, ["bunk.pod.2"] * 8)
+    r.wall("w", 1.0, ["shower.1", "shower.1", "shower.1", 0.2, "wash.2", "wash.2"])
+    r.wall("e", 1.0, ["kitchen.run.2", "kitchen.run.2", "fridge.1", 0.3, "locker.row.2", "locker.row.2", "locker.row.2"])
+    for x in (18.4, 21.45):
+        t = r.put("table.long", x, 4.6)
+        r.on(t, "top.2", "good.bowl")
+        for s in (-1, 1):
+            for k in (-0.5, 0.5):
+                r.put("chair.cafe", x + 2 * k, 4.6 + s * 0.8, 0 if s > 0 else 180)
+    r.wall("s", 3.0, ["locker.row.2"] * 4)
+    r.put("booth.seat", 7.4, 8.4)
+    r.put("booth.seat", 7.4, 5.4, 180)
+    r.put("table.low", 7.4, 6.9)
+    r.hedge(10.0, 6.9, 90)
+    r.wall("s", 15.6, ["vend.drink", 0.3, "bin.sort"])
+    r.person("crew.b", 12.0, 11.0, 0)
+    r.person("sit.a", 18.9, 5.4, 0)
+    return r
+
+
+def _nook(r, x, y, paint="fit:warm"):
+    """Two sofas around a low table."""
+    t = r.put("table.low", x, y)
+    r.on(t, "top.1", "plant.flowers")
+    r.put("booth.seat", x, y + 1.5, 0, paint)
+    r.put("booth.seat", x, y - 1.5, 180, paint)
+
+
+def guild():
+    r = Room("guild", "fit:dark")
+    for x, y in ((12.0, 5.0), (15.6, 5.0), (12.0, 10.6), (15.6, 10.6)):
+        r.put("rug.3", x, y, 90)
+    run = r.along(["bar.end.l", "bar.mid.2", "bar.mid.2", "bar.end.r"], 7.2, 5.4, 180, "fit:warm")
+    r.on(run[1], "top.1", "bar.taps", 180)
+    for s in r.wall("s", 1.2, ["shelf", "shelf", "shelf"], "fit:warm"):
+        r.fill(s, "bottles", "bottles", "bottles")
+    for i in range(6):
+        r.put("stool.bar", 1.8 + i * 0.95, 6.5, 180)
+    for x, y in ((12.0, 5.0), (15.6, 5.0), (12.0, 10.6), (15.6, 10.6)):
+        _nook(r, x, y)
+    for i, s in enumerate(r.wall("e", 14.0, ["stand.armour"] * 4, gap=0.3)):
+        r.goods(s, [("suit:marine", "suit:salvage", "suit:scout")[i % 3]])
+    for x in (2.4, 4.4):
+        r.goods(r.put("stand.plinth", x, 12.8), [LONG[int(x)]])
+    r.wall("w", 13.8, ["chart.orbit"])
+    r.wall("n", 1.0, ["slats.2", "shelf.office", "slats.2"])
+    r.wall("n", 11.4, ["slats.2", "shelf.office", "slats.2"])
+    r.tree(4.0, 17.2)
+    r.person("crew.b", 4.2, 4.2, 180)
+    r.person("crew.a", 4.0, 7.4, 180)
+    r.person("sit.c", 11.5, 6.4, 0)
+    return r
+
+
+def fcontrol():
+    r = Room("fcontrol")
+    r.wall("n", 1.6, ["screen.wall.4"] * 6)
+    r.wall("w", 14.0, ["screen.wall.4", "screen.wall.4", "screen.wall.4"])
+    for y in (25.6, 21.2):
+        r.consoles(9.0, y, 6)
+        r.put("console.end", 8.5, y)
+        r.put("console.end", 21.5, y, 0)
+    t = r.put("table.council", 14.4, 14.6)
+    for k in (-1.8, -0.6, 0.6, 1.8):
+        r.put("chair.desk", 14.4 + k, 13.0, 0)
+        r.put("chair.desk", 14.4 + k, 16.2, 180)
+    r.on(t, "top.2", "top.tablet")
+    for i, x in enumerate((4.0, 8.0, 12.0, 16.0, 20.0)):
+        r.desk(x, 6.0)
+    for s in r.wall("s", 1.4, ["shelf.office"] * 6):
+        r.fill(s, "boxes", "books", "books")
+    r.wall("s", 15.0, ["locker.row.2"] * 3 + [0.3, "vend.drink", "vend.snack", 0.3, "bin.sort"])
+    r.hedge(25.6, 14.6, 90)
+    r.green(1.1, 12.6)
+    r.green(28.8, 1.2)
+    r.person("crew.c", 14.0, 18.8, 180)
+    r.person("sit.a", 12.0, 22.3, 180)
+    r.person("sit.c", 16.0, 26.7, 180)
+    return r
+
+
+def westgal():
+    r = Room("westgal")
+    r.tree(4.6, 3.0)
+    r.wall("w", 1.0, ["bench.2"])
+    r.wall("n", 1.0, ["bench.2", 0.2, "bench.2", 0.3, "vend.drink", "vend.snack"])
+    r.wall("n", 16.0, ["bench.2", 0.4, "bench.2", 0.4, "rack.news"])
+    r.wall("s", 19.0, ["bin.sort", 0.4, "bench.2", 0.3])
+    r.green(24.9, 10.9)
+    r.person("crew.a", 9.0, 7.0, 60)
+    r.person("crew.c", 16.0, 6.0, 200)
+    r.put("rug.6", 21.6, 3.2)
+    r.cafe(20.2, 3.2)
+    r.cafe(23.0, 3.2)
+    r.hedge(4.6, 8.6)
+    return r
+
+
+def eastgal():
+    r = Room("eastgal")
+    r.wall("n", 0.8, ["bench.2", 0.3, "bench.2"])
+    r.wall("n", 12.4, ["vend.drink", "vend.snack", 0.3, "bench.2"])
+    r.wall("s", 12.4, ["bench.2", 0.3, "bin.sort"])
+    r.tree(15.2, 5.8)
+    r.wall("s", 0.8, ["rack.news", 0.3, "bench.2"])
+    r.person("crew.c", 9.6, 5.4, 220)
+    for x, y in ((4.4, 8.9), (4.4, 3.1)):
+        r.put("rug.3", x, y)
+        r.cafe(x, y)
+    return r
+
+
+def canteen():
+    r = Room("canteen", "fit:bright", window=(2, 2, 26, 20))
+    run = r.along(["bar.end.l", "bar.mid.2", "bar.mid.2", "bar.mid.2", "bar.mid.1", "bar.end.r"], 17.0, 4.4, 180, "fit:warm")
+    r.on(run[1], "top.1", "bar.taps", 180)
+    r.on(run[4], "top.1", "bar.case.1")
+    r.wall("s", 4.0, ["fridge.1", "fridge.1", "kitchen.prep.2", "kitchen.range.2", "kitchen.range.2", "kitchen.prep.2", "kitchen.sink.2"])
+    for i, x in enumerate((4.0, 8.0, 12.0, 16.0, 20.0)):
+        for y in (9.0, 12.6):
+            if i % 2:
+                r.cafe(x, y, 45)
+            else:
+                r.cafe(x, y)
+    for y in (3.0, 6.6, 10.2, 13.8):
+        r.put("booth.seat", 23.6, y + 1.2, 0, "fit:warm")
+        t = r.put("table.cafe", 23.6, y)
+        r.on(t, "top.1", "good.bowl")
+        r.put("booth.seat", 23.6, y - 1.2, 180, "fit:warm")
+    # Green between the tables and a quiet row of benches at the back.
+    for x in (6.0, 14.0, 18.0):
+        r.hedge(x, 10.8, 90)
+    for x in (9.4, 14.6):
+        r.put("bench.2", x, 17.6)
+        r.hedge(x + 2.1, 17.6, 0, ("plant.flowers", "plant.fern", "plant.flowers"))
+    for y in (17.0,):
+        r.tree(4.0, y)
+        r.tree(20.4, y + 0.8)
+    r.wall("n", 1.2, ["vend.drink", "vend.snack", 0.3, "bin.sort"])
+    r.person("crew.b", 12.0, 3.2, 180)
+    r.person("crew.a", 12.4, 6.0, 180)
+    r.person("sit.a", 23.2, 7.7, 0)
+    r.person("crew.c", 14.0, 15.4, 0)
+    return r
+
+
+def zenith():
+    """The bar with the view: long bar, booths along the glass, trees."""
+    r = Room("zenith", "fit:warm", window=(0, 18, 16, 42))
+    run = r.along(["bar.end.l"] + ["bar.mid.2"] * 5 + ["bar.end.r"], 12.6, 32.0, 270)
+    r.on(run[1], "top.1", "bar.taps", 180)
+    r.on(run[3], "top.1", "bar.taps", 180)
+    for i in range(11):
+        r.put("stool.bar", 11.55, 20.9 + i * 1.02, 90)
+    # Low back bar under the glass: bottles on the counter, the view above it.
+    r.on(run[2], "top.1", "bar.case.1")
+    r.on(run[5], "top.1", "bar.case.1")
+    for i in range(6):
+        b = r.put("bar.back.2", 15.35, 21.0 + i * 2.0, 270)
+        r.on(b, "top.1", "fill.bottles")
+    for y in (8.0, 14.0, 20.0, 26.0, 32.0, 38.0):
+        _nook(r, 2.6, y)
+    for y in (11.0, 23.0, 35.0):
+        r.hedge(1.6, y)
+    for y in (6.0, 10.0, 14.0):
+        r.cafe(11.0, y)
+    for i, (x, y) in enumerate(((7.4, 21.6), (7.0, 25.4), (7.4, 29.2), (7.0, 33.0))):
+        r.cafe(x, y, 45 * (i % 2), 3)
+    r.tree(8.0, 8.0 - 4.4)
+    r.tree(7.0, 17.0)
+    r.tree(12.6, 38.4)
+    r.wall("e", 2.0, ["slats.2", "slats.2", "slats.2", "slats.2"])
+    r.wall("s", 1.0, ["bench.2"])
+    r.person("crew.b", 13.8, 26.0, 90 + 180)
+    r.person("crew.a", 10.6, 29.4, 90)
+    r.person("sit.a", 2.1, 27.4, 0)
+    r.person("sit.c", 2.1, 33.4, 0)
+    return r
+
+
+def view():
+    """Stand for spectators above the arena."""
+    r = Room("view")
+    for x in (2.2, 9.0, 24.0, 31.0):
+        r.seats(x + 6.4, 1.6, 180, 2)
+        r.seats(x + 6.4, 3.6, 180, 2)
+    r.green(20.0, 1.4)
+    r.wall("n", 2.0, ["vend.drink", "vend.snack", 0.3, "bin.sort", 0.4, "bench.2"])
+    r.green(26.4, 7.0, "plant.fern")
+    r.person("sit.a", 5.0, 1.5, 180)
+    r.person("crew.a", 18.0, 4.4, 160)
+    return r
+
+
+def dcontrol():
+    r = Room("dcontrol")
+    r.wall("s", 1.6, ["screen.wall.4", "screen.wall.4"])
+    r.consoles(9.0, 4.4, 3, 180)
+    r.consoles(9.0, 8.8, 3, 180)
+    r.wall("n", 1.0, ["locker.row.2", "shelf.office", "shelf.office", 0.3, "vend.drink"])
+    r.wall("e", 5.0, ["cabinet.power"] * 4)
+    r.green(1.1, 15.6)
+    r.wall("w", 6.4, ["bench.2"])
+    r.person("sit.b", 6.0, 3.2, 0)
+    r.person("crew.c", 6.0, 12.2, 0)
+    return r
+
+
+def hq():
+    r = Room("hq", "fit:dark")
+    r.put("rug.6", 9.0, 8.4)
+    t = r.put("table.council", 9.0, 8.4)
+    for k in (-1.8, -0.6, 0.6, 1.8):
+        r.put("chair.desk", 9 + k, 6.8, 0)
+        r.put("chair.desk", 9 + k, 10.0, 180)
+    r.on(t, "top.3", "top.tablet")
+    r.on(t, "top.6", "top.mug")
+    r.wall("n", 1.4, ["screen.wall.4", "slats.2", "screen.wall.4", "slats.2", "screen.wall.4"])
+    r.wall("w", 2.0, ["chart.orbit", 0.4, "locker.row.2", "locker.row.2", 0.4, "chart.orbit"])
+    for i, s in enumerate(r.wall("s", 2.0, ["stand.armour"] * 6, gap=0.5)):
+        r.goods(s, [("suit:marine", "suit:salvage", "suit:scout")[i % 3]])
+    for i, c in enumerate(r.wall("e", 2.0, ["rack.gun", "rack.gun", "rack.gun"])):
+        r.goods(c, LONG[i:i + 6])
+    r.green(18.8, 16.6)
+    r.green(16.0, 1.2, "plant.sword")
+    r.consoles(6.0, 14.2, 3)
+    r.person("sit.a", 8.4, 10.1, 0)
+    r.person("crew.b", 13.2, 9.0, 110)
+    return r
+
+
+def library():
+    r = Room("library", "fit:warm")
+    r.put("rug.6", 13.4, 3.4)
+    r.put("rug.3", 3.6, 2.6)
+    for y in (7.0, 9.6, 12.2):
+        for x in (3.0, 5.05, 13.0, 15.05):
+            s = r.put("shelf.office", x, y)
+            r.fill(s, "books", "books", "books")
+            s = r.put("shelf.office", x, y + 0.5, 180)
+            r.fill(s, "books", "boxes", "books")
+    for s in r.wall("w", 2.0, ["shelf.office"] * 2) + r.wall("n", 0.8, ["shelf.office"] * 3) + r.wall("n", 12.6, ["shelf.office"] * 2):
+        r.fill(s, "books", "books", "books")
+    r.desk(3.6, 2.6, 0, ("top.lamp", "top.trays"))
+    for x in (13.4,):
+        t = r.put("table.long", x, 3.4)
+        r.on(t, "top.1", "top.lamp")
+        r.on(t, "top.3", "top.lamp")
+        for s in (-1, 1):
+            for k in (-1, 0, 1):
+                r.put("chair.cafe", x + k, 3.4 + s * 0.8, 0 if s > 0 else 180)
+    r.tree(9.0, 10.0)
+    r.green(16.9, 16.9, "plant.fern")
+    r.person("sit.a", 12.4, 4.2, 0)
+    r.person("crew.c", 9.6, 6.4, 200)
+    return r
+
+
+# ---- deck 1: works. The machines come from the factory lane; the middle of each hall stays free. ------
+def hopper():
+    r = Room("hopper", window=(0, 0, 24, 20))
+    for x in (4.0, 9.0, 31.0, 36.0):
+        r.put("hopper.4", x, 14.6)
+    for x in (11.4, 26.0):
+        r.put("gantry.4", x + 2, 17.6 - 6.4)
+    r.put("gantry.stair", 9.4, 11.2)
+    for i in range(9):
+        r.put("scan.belt.2", 4.0 + i * 2, 5.6)
+    for i in range(6):
+        r.put("scan.belt.2", 26.0 + i * 2, 5.6)
+    r.wall("s", 1.0, ["cabinet.power"] * 3 + [0.4, "bench.work.3", 0.4, "locker.row.2", 0.4, "crate.stack.b"])
+    r.wall("s", 24.0, ["barrel.4", "barrel.4", 0.4, "tank.2", 0.2, "tank.2", 0.2, "tank.2"])
+    r.put("cart.tool", 20.0, 2.6, 20, "cargo:red")
+    r.person("crew.b", 14.0, 8.4, 60)
+    return r
+
+
+def _line(r, x, y, n):
+    """A roller line of n metres/2 pieces from x, with a few loads on it."""
+    for i in range(n):
+        r.put("scan.belt.2", x + 1 + 2 * i, y)
+        if i % 2 == 0:
+            r.put(("crate.m", "crate.s")[i // 2 % 2], x + 0.8 + 2 * i, y, 4 * i, ("cargo:amber", "cargo:white", "cargo:dark")[i // 2 % 3], 0.73)
+
+
+def refinery():
+    """Tanks and pipes around the working floor."""
+    r = Room("refinery", window=(4, 20, 34, 46))
+    for y in (6.0, 10.6, 26.0, 30.6, 35.2, 39.8):
+        r.put("tank.4", 2.6, y, 90)
+    for x in (6.8, 11.4, 29.0, 33.6):
+        r.put("tank.4", x, 45.2)
+    for x in (28.0, 30.4, 32.8, 35.2):
+        r.put("tank.2", x, 1.6, 180)
+    r.put("gantry.stair", 6.9, 23.4, 90)
+    for y in (27.5, 31.5, 35.5):
+        r.put("gantry.4", 6.9, y, 90)
+    for i in range(12):
+        r.put("pipe." + ("valve" if i in (3, 8) else "tee" if i == 5 else "straight"), 9.0 + i, 40.6, 0, "cargo:amber")
+    r.put("pipe.pump", 22.5, 40.6, 0, "cargo:amber")
+    for i in range(5):
+        r.put("pipe.straight", 14.5, 39.6 - i, 90, "cargo:amber")
+    r.put("pipe.riser", 14.5, 34.4, 90, "cargo:amber")
+    for i in (0, 1, 3, 4, 5):
+        r.put("rail.guard.2", 10.0 + 2 * i, 38.0)
+    r.wall("e", 4.0, ["cabinet.power"] * 6 + [0.5, "bench.work.3", 0.4, "bench.work.3", 0.5, "locker.row.2", "locker.row.2"])
+    r.wall("e", 24.0, ["tank.2", 0.3, "tank.2", 0.3, "tank.2", 0.4, "barrel.4", "barrel.4"])
+    r.wall("s", 2.0, ["crate.stack.a", "crate.stack.b", 0.6, "barrel.4", 0.4, "locker.row.2"])
+    r.put("hopper.4", 40.0, 28.0)
+    r.put("cart.tool", 44.6, 14.0, 250, "cargo:red")
+    r.put("drum.cable", 10.0, 6.0, 30, "cargo:amber")
+    # The game's own machines: refineries on the pipe, smelters on their line, both with room to walk round.
+    for y in (31.0, 25.2):
+        r.put("machine.chemical_refinery", 12.6, y)
+    r.put("machine.smelter", 28.0, 34.0)
+    r.put("machine.advanced_alloy_forge", 28.0, 27.4)
+    _line(r, 30.2, 33.0, 4)
+    _line(r, 30.2, 26.4, 3)
+    r.put("lifter", 19.0, 26.4, 160)
+    for i, (x, y) in enumerate(((12.6, 13.0), (12.6, 20.0), (29.0, 13.0), (29.0, 20.0))):
+        r.put("machine.smelter" if i % 2 == 0 else "machine.advanced_alloy_forge", x, y)
+    _line(r, 14.6, 12.0, 6)
+    _line(r, 14.6, 19.0, 6)
+    r.person("crew.b", 15.6, 28.2, 270)
+    r.person("crew.c", 24.4, 33.0, 90)
+    r.person("crew.a", 19.6, 35.4, 120)
+    return r
+
+
+def ware():
+    """The big store: racks in streets, free ways from door to door."""
+    r = Room("ware", window=(18, 14, 44, 40))
+    colours = ("cargo:amber", "cargo:dark", "cargo:white", "cargo:blue", "cargo:dark", "cargo:amber", "cargo:red")
+    n = 0
+    for y in (6.0, 10.0, 26.0, 30.0, 34.0):
+        for x in [8 + 3.05 * i for i in range(6)] + [38 + 3.05 * i for i in range(6)]:
+            s = r.put("rack.pallet.3", x, y)
+            for k in range(1, 10):
+                n += 1
+                if (n * 7) % 5:
+                    r.on(s, f"crate.{k}", "crate.store", 0, colours[(n * 3) % 7])
+    r.wall("n", 2.0, ["crate.stack.a", "crate.stack.b", "crate.stack.a", 1.0, "cage.2", "cage.2", "cage.2", 1.0, "crate.stack.b", "crate.stack.a"])
+    r.wall("n", 36.0, ["crate.stack.b", "crate.stack.a", 1.0, "barrel.4", "barrel.4", "barrel.4", 1.0, "crate.stack.a", "crate.stack.b"])
+    r.put("lifter", 30.0, 27.8, 30)
+    r.put("pallet", 31.4, 29.6, 20, "cargo:amber")
+    r.put("crate.m", 31.4, 29.6, 20, "cargo:white", 0.16)
+    r.put("lifter", 27.0, 16.0, 200)
+    d = r.put("desk.staff.l", 4.0, 34.0, 90)
+    r.on(d, "top.1", "top.monitor", 180)
+    r.person("crew.b", 28.6, 27.0, 200)
+    r.person("crew.a", 32.4, 22.0, 60)
+    return r
+
+
+def recycle():
+    r = Room("recycle")
+    for x in (3.0, 7.6):
+        r.put("hopper.4", x, 3.2, 180)
+    for i in range(5):
+        r.put("scan.belt.2", 5.0 + i * 2, 9.0)
+    r.wall("e", 2.0, ["crate.stack.a", "crate.stack.b", 0.4, "barrel.4", "barrel.4", 0.4, "cabinet.power", "cabinet.power", 0.4, "locker.row.2"])
+    r.wall("w", 11.0, ["cage.2", "cage.2", 0.4, "bin.sort", "bin.sort", 0.4, "bench.work.3"])
+    r.put("arm.loader", 15.4, 12.0, 160)
+    r.put("cart.tool", 4.4, 14.0, 20, "cargo:red")
+    r.person("crew.a", 9.0, 11.6, 0)
+    return r
+
+
+def lifth():
+    r = Room("lifth")
+    r.wall("n", 0.8, ["locker.row.2", "locker.row.2", "locker.row.2"])
+    r.wall("n", 13.0, ["cabinet.power", "cabinet.power", 0.3, "bench.2", 0.2, "bin.sort"])
+    r.wall("e", 14.4, ["crate.stack.a"])
+    r.wall("w", 12.6, ["crate.stack.c", 0.4, "barrel.4"])
+    r.person("crew.b", 9.0, 12.4, 40)
+    return r
+
+
+def wlock():
+    r = Room("wlock")
+    for side in "we":
+        r.wall(side, 1.0, ["locker.row.2", "locker.row.2", 0.3, "bench.2", 0.3, "locker.row.2"])
+    r.wall("n", 1.4, ["cabinet.power", "cabinet.power", 0.3, "stand.armour", 0.3, "stand.armour"])
+    s = r.wall("n", 13.0, ["stand.armour", 0.3, "stand.armour", 0.3, "cabinet.medical"])
+    r.put("bench.2", 4.6, 6.0)
+    r.put("bench.2", 15.4, 6.0)
+    r.person("crew.b", 10.0, 6.4, 0)
+    return r
+
+
+def belts():
+    """The conveyor hall: three long belts and the ways across."""
+    r = Room("belts", window=(28, 0, 52, 12))
+    for x0, n in ((28.0, 9), (72.0, 15)):
+        for i in range(n):
+            r.put("scan.belt.2", x0 + 2 * i, 3.0)
+    for x, k in ((31.0, "a"), (35.5, "c"), (41.0, "a"), (76.0, "b"), (84.0, "c"), (92.0, "a"), (98.0, "b")):
+        r.wall("n", x, ["crate.stack." + k])
+    for i, x in enumerate((29.0, 33.0, 37.0, 42.0, 74.0, 79.0, 86.0, 95.0)):
+        r.put(("crate.m", "crate.s")[i % 2], x, 3.0, 5 * i, ("cargo:amber", "cargo:white", "cargo:dark")[i % 3], 0.73)
+    r.put("arm.loader", 39.0, 6.4, 180)
+    r.put("arm.loader", 88.0, 6.4, 180)
+    r.wall("n", 45.0, ["cabinet.power"] * 4 + [0.4, "bench.work.3"])
+    r.wall("n", 114.0, ["cabinet.power"] * 3 + [0.4, "bench.work.3", 0.4, "locker.row.2"])
+    r.wall("s", 118.0, ["barrel.4", "barrel.4", 0.4, "crate.stack.a"])
+    r.wall("e", 3.0, ["tank.2", 0.3, "tank.2"])
+    r.put("lifter", 47.6, 7.2, 200)
+    r.person("crew.b", 40.6, 8.2, 30)
+    r.person("crew.a", 34.0, 6.4, 0)
+    return r
+
+
+def factory():
+    """Assembly hall: two lines of the game's factory machines on roller belts, stores and benches at the walls."""
+    r = Room("factory", window=(0, 14, 30, 40))
+    r.wall("n", 1.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "rack.paint", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2", "locker.row.2", 0.4, "bench.work.3", 0.4])
+    r.wall("n", 42.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "tank.2", 0.2, "tank.2", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2"])
+    r.wall("w", 2.0, ["crate.stack.a", "crate.stack.b", 0.4, "barrel.4", "barrel.4", 0.6, "crate.stack.a", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.4, "cabinet.power", "cabinet.power"])
+    r.wall("w", 38.4, ["locker.row.2", 0.4, "bench.work.3", 0.4, "crate.stack.b", 0.4, "tank.2"])
+    r.wall("e", 2.0, ["tank.4", 0.3, "tank.4", 0.3, "tank.4", 0.5, "cabinet.power", "cabinet.power", 0.5, "crate.stack.a", "crate.stack.b", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.5, "crate.stack.a", 0.4, "barrel.4", "barrel.4", 0.5, "bench.work.3"])
+    r.wall("s", 2.0, ["crate.stack.b", "crate.stack.a", 1.0, "gantry.4", "gantry.4", "gantry.4", "gantry.4", 1.0, "crate.stack.a", "crate.stack.b", 1.0, "barrel.4", "barrel.4", 1.0, "hopper.4", 0.4, "hopper.4"])
+    for x, y in ((12.0, 46.0), (26.0, 46.0), (44.0, 46.0)):
+        r.put("arm.loader", x, y, 180)
+        r.put("cart.tool", x + 2.6, y + 1.4, 30, "cargo:red")
+    for y, kinds in ((33.0, ("fabricator_sm", "composite_fabricator", "recycler")), (19.0, ("smelter", "advanced_alloy_forge", "composite_fabricator"))):
+        for x0 in (9.0, 41.0):
+            for k, kind in enumerate(kinds):
+                x = x0 + 8.0 * k
+                r.put("machine." + kind, x, y)
+                if k < 2:
+                    w, nxt = SIZE["machine." + kind][0], SIZE["machine." + kinds[k + 1]][0]
+                    gap = 8.0 - w / 2 - nxt / 2
+                    n = int(gap // 2)
+                    _line(r, x + w / 2 + (gap - 2 * n) / 2, y - 1.0, n)
+    for x in (12.0, 18.0, 44.0, 50.0):
+        r.put("console.end", x, 27.4)
+    # Yellow rails keep people off the lines; loads wait where a line starts and ends.
+    for y in (30.0, 22.0):
+        for x in (12.0, 14.0, 20.0, 22.0, 44.0, 46.0, 52.0, 54.0):
+            r.put("rail.guard.2", x, y)
+    for x in (5.0, 29.0, 37.0, 61.0):
+        for y in (33.0, 19.0):
+            r.put("pallet", x, y)
+            for i, (dx, dy, z) in enumerate(((0, 0, 0.16), (0, 0, 1.01), (0.1, -1.2, 0))):
+                r.put("crate.store", x + dx, y + dy, 0, ("cargo:amber", "cargo:dark", "cargo:white", "cargo:amber")[(i + int(x)) % 4], z)
+    for x, y in ((8.0, 26.0), (24.0, 25.6), (40.0, 26.0), (56.0, 25.6)):
+        r.put("barrel.4", x, y)
+        r.put("cart.tool", x + 1.8, y + 0.2, 20, "cargo:red")
+    for x, y in ((16.0, 35.6), (48.0, 35.6)):
+        r.put("drum.cable", x, y, 15, "cargo:amber")
+    r.put("lifter", 24.0, 38.0, 200)
+    r.person("crew.b", 13.6, 29.0, 200)
+    r.person("crew.a", 20.0, 28.6, 0)
+    r.person("crew.c", 11.0, 27.2, 90)
+    return r
+
+
+def wlobby():
+    r = Room("wlobby")
+    run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 7.0, 7.4)
+    r.on(run[1], "top.1", "top.monitor", 180)
+    r.on(run[0], "top.1", "top.trays")
+    r.put("chair.desk", 9.0, 8.5, 180)
+    r.wall("n", 1.0, ["slats.2", "chart.orbit", "slats.2", "shelf.office", 0.4, "locker.row.2"])
+    r.wall("n", 20.4, ["locker.row.2"])
+    r.wall("n", 31.2, ["vend.drink", "vend.snack", 0.2, "bin.sort"])
+    r.wall("s", 6.4, ["bench.2", 0.2, "bench.2", 0.2, "bench.2"])
+    r.wall("s", 21.4, ["bench.2", 0.2, "rack.news"])
+    r.green(14.2, 1.1)
+    r.green(5.6, 1.1, "plant.fern")
+    r.tree(22.6, 7.0)
+    r.person("crew.c", 8.8, 8.6, 0)
+    r.person("crew.a", 14.4, 5.6, 70)
+    r.put("rug.3", 14.2, 9.8)
+    r.cafe(14.2, 9.8)
+    r.put("rug.4", 9.0, 5.4)
+    return r
+
+
+def life():
+    """Air and water: tanks, pipes, green racks of plants."""
+    r = Room("life")
+    for x in (3.2, 7.8, 12.4, 17.0):
+        r.put("tank.4", x, 23.2)
+    for i in range(14):
+        r.put("pipe." + ("valve" if i in (2, 9) else "tee" if i in (5, 12) else "straight"), 3.0 + i, 19.4, 0, "cargo:blue")
+    r.put("pipe.pump", 18.5, 19.4, 0, "cargo:blue")
+    for y in (6.0, 9.0, 12.0, 15.0):
+        for i, x in enumerate((24.0, 26.1, 28.2, 30.3)):
+            r.hedge(x, y, 0, ("plant.fern", "plant.big", "plant.fern") if (i + int(y)) % 2 else ("plant.flowers", "plant.big", "plant.fern"))
+    for x in (22.0, 24.4, 26.8, 29.2):
+        r.put("tank.2", x, 24.6)
+    r.wall("w", 3.0, ["cabinet.power"] * 5 + [0.5, "bench.work.3", 0.4, "locker.row.2"])
+    r.wall("s", 1.2, ["tank.2", 0.2, "tank.2", 0.2, "tank.2", 0.4, "cabinet.power", "cabinet.power"])
+    r.consoles(6.6, 9.0, 3)
+    r.wall("e", 20.0, ["locker.row.2", "locker.row.2"])
+    r.person("crew.b", 21.4, 10.6, 90)
+    r.person("sit.a", 9.6, 10.1, 180)
+    return r
+
+
+def plant():
+    """Power plant: cabinets and pipes at the walls, the reactors of the factory lane in the middle."""
+    r = Room("plant", window=(0, 18, 24, 40))
+    r.wall("n", 1.0, ["cabinet.power"] * 8 + [0.6, "tank.2", 0.2, "tank.2", 0.2, "tank.2", 0.6] + ["cabinet.power"] * 8)
+    r.wall("e", 4.0, ["tank.4", 0.4, "tank.4", 0.6, "bench.work.3", 0.4, "locker.row.2", 0.6, "tank.4", 0.4, "tank.4"])
+    r.wall("w", 20.0, ["bench.work.3", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.5, "locker.row.2", "locker.row.2"])
+    for i in range(16):
+        r.put("pipe." + ("valve" if i in (4, 11) else "straight"), 5.0 + i, 35.0, 0, "cargo:red")
+    r.put("pipe.pump", 22.5, 35.0, 0, "cargo:red")
+    for i in (0, 1, 2, 3, 5, 6, 7):
+        r.put("rail.guard.2", 6.0 + 2 * i, 32.4)
+    r.consoles(6.0, 27.0, 4)
+    r.wall("s", 2.0, ["crate.stack.a", 0.4, "barrel.4", 0.4, "drum.cable", 0.4, "cabinet.power", "cabinet.power"])
+    r.wall("s", 28.0, ["crate.stack.b", 0.4, "barrel.4", 0.4, "bench.work.3", 0.4])
+    r.put("cart.tool", 17.4, 28.8, 250, "cargo:red")
+    r.person("crew.b", 16.4, 27.6, 200)
+    r.person("sit.a", 9.0, 28.1, 180)
+    for x in (9.0, 16.0, 29.0, 36.0):
+        r.put("machine.reactor", x, 21.0)
+        for k in range(2):
+            r.put("pipe.straight", x + k - 0.5, 24.4, 0, "cargo:amber")
+    return r
+
+
+def shops():
+    """Workshops: rows of benches with stores between them."""
+    r = Room("shops", window=(0, 14, 24, 40))
+    for y in (8.0, 13.0, 30.0):
+        for x in (5.0, 8.2, 14.0, 17.2):
+            r.put("bench.work.3", x, y)
+        r.put("cart.tool", 11.0, y - 1.6, 30, "cargo:red")
+    for y in (8.0, 13.0):
+        for x in (30.0, 33.2, 38.0):
+            r.put("bench.work.3", x, y)
+    for i, s in enumerate(r.wall("w", 3.0, ["shelf"] * 8)):
+        r.fill(s, *BOX)
+    for s in r.wall("e", 3.0, ["shelf"] * 6):
+        r.fill(s, *BOX)
+    r.wall("n", 1.0, ["rack.paint", "rack.paint", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2", "locker.row.2"])
+    r.wall("n", 32.0, ["locker.row.2", "locker.row.2", 0.4, "tank.2"])
+    r.put("arm.loader", 9.0, 21.0, 180)
+    r.put("arm.loader", 34.0, 21.0, 180)
+    r.put("crate.stack.a", 15.0, 21.0)
+    r.put("crate.stack.b", 39.0, 30.0)
+    r.put("crate.stack.a", 39.0, 27.6, 90)
+    r.put("drum.cable", 5.4, 21.4, 30, "cargo:amber")
+    r.wall("s", 2.0, ["barrel.4", "barrel.4", 0.4, "crate.stack.b"])
+    r.person("crew.a", 8.6, 28.8, 180)
+    r.person("crew.b", 12.0, 14.6, 40)
+    for x in (30.0, 34.0):
+        r.put("machine.fabricator_sm", x, 30.0)
+    return r
+
+
+def shield():
+    r = Room("shield")
+    for x in (4.0, 8.6, 31.0, 35.6, 40.2):
+        r.put("tank.4", x, 3.0, 180)
+    r.wall("n", 1.0, ["cabinet.power"] * 12)
+    r.wall("n", 27.0, ["cabinet.power"] * 12)
+    for i in range(14):
+        r.put("pipe." + ("valve" if i in (3, 10) else "straight"), 13.0 + i, 3.0, 0, "cargo:blue")
+    r.consoles(16.0, 8.4, 3)
+    r.consoles(23.0, 8.4, 3)
+    r.wall("w", 7.4, ["bench.work.3", 0.4, "locker.row.2"])
+    r.wall("e", 7.4, ["bench.work.3", 0.4, "locker.row.2"])
+    r.person("sit.a", 19.0, 9.5, 180)
+    r.person("crew.b", 12.6, 8.0, 90)
+    return r
+
+
+SCENES = dict(wharf=wharf, lounge=lounge, liner=liner, eva=eva, interview=interview, secoff=secoff, promw=promw, evashop=evashop, row=row,
+              powershop=powershop, mounts=mounts, paintshop=paintshop, hall=hall, refitgal=refitgal, refit=refit, lobby=lobby, ready=ready,
+              gunsmith=gunsmith, vacuum=vacuum, drones=drones, street=street, exchange=exchange, fcheck=fcheck, vault=vault, flift=flift,
+              mess=mess, h1=h1, h2=h2, h3=h3, ore=ore, ring=ring, council=council, director=director, quarters=quarters, guild=guild,
+              fcontrol=fcontrol, westgal=westgal, eastgal=eastgal, canteen=canteen, zenith=zenith, view=view, dcontrol=dcontrol, hq=hq,
+              library=library, hopper=hopper, refinery=refinery, ware=ware, recycle=recycle, lifth=lifth, wlock=wlock, belts=belts,
+              factory=factory, wlobby=wlobby, life=life, plant=plant, shops=shops, shield=shield)

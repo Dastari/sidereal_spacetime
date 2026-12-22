@@ -19561,6 +19561,82 @@
       ]
     },
     {
+      "path": "assets/ci/station-furnish-r001-lfs.tar.xz",
+      "bytes": 1023396,
+      "sha256": "f7bd4aa490c14c9a24f5c7be9e929523c39e474f829152636f87e05575ebab46",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "00d21bcb28c058f338d08f339289ba8afb0a2cc290635513c55c1fe3285dde80",
+          "bytes": 228092
+        },
+        {
+          "sha256": "0ac4ac7a441e1098af45242e85f09d825e030775adabb211093b449a1b977ee7",
+          "bytes": 5342608
+        },
+        {
+          "sha256": "1471dc4a4e6f38441f8049ecbaf4f4ced1c77a498e140d72b611563098d6114b",
+          "bytes": 232568
+        },
+        {
+          "sha256": "161674d2e672594685e964da0aebeffd848f5e1d26a131a6d7905a64cbaec986",
+          "bytes": 1076932
+        },
+        {
+          "sha256": "1ba23c274c6c13cde77a8505a6da1d509abf6c8eef45a06cb46f7f820cb2be16",
+          "bytes": 969724
+        },
+        {
+          "sha256": "29a1a011ad6351ddb38ac9f5150a8271134dbd3004aec9f51f15d2536c59757a",
+          "bytes": 333748
+        },
+        {
+          "sha256": "2c0f8dbffb3949402f5b4e919c7dddee605c0df44fb817a387d5ba20bc9edc88",
+          "bytes": 167656
+        },
+        {
+          "sha256": "42f63a673c8d46c90ec7bd5ddc1cb7cd4bc15f381f10ad4ab1458c782d88bcab",
+          "bytes": 244164
+        },
+        {
+          "sha256": "6258970e2a5ce669b8aa11840c9b848caa80ec9c48b4d50ed4646d7e1be98bcf",
+          "bytes": 786256
+        },
+        {
+          "sha256": "7113cc81abf7f748b123a256b935c6eb63030e7304a2f834c379d677bbb42593",
+          "bytes": 75328
+        },
+        {
+          "sha256": "734568be665c0add35441b43a744f31edc89caca80863eed141730b43fac7142",
+          "bytes": 40988
+        },
+        {
+          "sha256": "8d79f65aa48a0dd6605d896e18315d14f44e72262632a00c74d2080c91a19ed6",
+          "bytes": 122496
+        },
+        {
+          "sha256": "a2072d5272afe364c69ad3713a14996a2540d761199f3f27b58f84c5c033ea54",
+          "bytes": 466520
+        },
+        {
+          "sha256": "ade5adf5adff926db382a3c32ca1d2359b8c8659083a20f9508eeb89b931cd1f",
+          "bytes": 1115620
+        },
+        {
+          "sha256": "bea9b3a0ab43ec721970c8ee2733e6908d7e86713597673f6bf975417d86b887",
+          "bytes": 167212
+        },
+        {
+          "sha256": "d773f05c7ba6373d7325634e93832dae681c358d701202bda7a4bdd04f7a9a74",
+          "bytes": 649128
+        },
+        {
+          "sha256": "e509edb0a96f6a52023ef6cf7cfa1e414e794a6e64fced1226bcf62113492dc6",
+          "bytes": 303656
+        }
+      ]
+    },
+    {
       "path": "assets/ci/station-drones-r001-lfs.tar.xz",
       "bytes": 202884,
       "sha256": "61cdcd18227ca83bbb4e778997eb06e104c8d624b6f73c3bff5a7c5b194a2d7a",

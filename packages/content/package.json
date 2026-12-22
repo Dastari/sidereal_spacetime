@@ -10,6 +10,7 @@
     "./station-space": "./src/station-space.ts",
     "./station-plan": "./src/station-plan.ts",
     "./gear-sets": "./src/gear-sets.ts",
+    "./station-furnish": "./src/station-furnish.ts",
     "./station-display": "./src/station-display.ts",
     "./station-layout": "./src/station-layout.ts",
     "./station-assembly": "./src/station-assembly.ts",

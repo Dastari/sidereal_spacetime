@@ -24,10 +24,10 @@ import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import { createStationGeometry, type StationGeometry } from "./geometry";
 import { stationRoomStyle, stationSeed } from "./layout";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
+import type { StationKitPaint } from "../station-kit/paints";
 import {
   createStationMaterials,
   STATION_OUTSIDE_ROW,
-  type StationPaintSet,
   type StationMaterials,
 } from "./materials";
 import { createStationPieces, type StationPieceSet } from "./pieces";
@@ -332,7 +332,7 @@ export function createStationExteriors(
       Partial<StationPieceSet> | (() => Promise<Partial<StationPieceSet>>);
     /** Names on the roofs, which stay clear of machines. */
     roofFields?: (plan: StationPlan) => readonly StationRoofField[];
-    paintSets?: readonly StationPaintSet[];
+    paintSets?: readonly StationKitPaint[];
     onError?: (error: unknown) => void;
     /** Draws the people behind the glass, in the frame of the station. */
     crew?: (root: TransformNode) => StationCrew;

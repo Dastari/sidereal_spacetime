@@ -20,6 +20,8 @@ import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationView } from "../../packages/render/src/station/station-view";
 import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
+import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
+import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
 const params = new URLSearchParams(location.search);
 const plan = KEYSTONE_PLAN;
@@ -77,7 +79,12 @@ interface Look {
 
 void (async () => {
   const started = performance.now(),
-    pieces = await stationPiecesFromKit(),
+    dressed = async (far: boolean) => ({
+      ...(await stationPiecesFromKit(far)),
+      ...(params.has("empty") ? {} : await stationFurnishPieces(far)),
+    }),
+    paintSets = stationFurnishPaintSets(),
+    pieces = await dressed(false),
     loadedMs = performance.now() - started;
   const root = new TransformNode("station", scene),
     input = {
@@ -86,9 +93,10 @@ void (async () => {
       planRevision: plan.revision,
       factionId: params.get("faction") ?? "federation",
     };
-  const view = createStationView(scene, root, input, { pieces }),
+  const view = createStationView(scene, root, input, { pieces, paintSets }),
     exteriors = createStationExteriors(scene, {
-      pieces: () => stationPiecesFromKit(!params.has("near")),
+      pieces: () => dressed(!params.has("near")),
+      paintSets,
     });
   async function look({
     x,
