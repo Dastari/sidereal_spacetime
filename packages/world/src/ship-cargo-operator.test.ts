@@ -497,6 +497,106 @@ test("rejects unknown sockets, unknown items, another character's ship and overf
   ).toEqual([...CREW_WARDROBE_KITS["eva-suit"]].sort());
 });
 
+test("stocks a loose crate aboard by its cargo id, and refuses one aboard another ship", async () => {
+  const { f, characterId, shipId } = await wrenOwner();
+  const deck = f.db.constructionDeck.rows.find(
+    (d: Row) => d.instanceId === shipId,
+  );
+  const scope = {
+    rootKind: "instance",
+    rootCharacterId: "",
+    deckId: deck.id,
+    instanceRevision: 1n,
+    definitionRevision: "cargo-container:large",
+    accessX: 1,
+    accessY: 2,
+    accessZ: 3,
+    lifecycle: "active",
+    revision: 1n,
+  };
+  for (const [id, instanceId] of [
+    ["crate-here", shipId],
+    ["crate-away", "another-ship"],
+  ]) {
+    f.db.inventoryContainer.insert({
+      id,
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      name: "Large crate",
+      width: 16,
+      height: 12,
+      maxMassKg: 1200,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      shipId: instanceId,
+      localX: 4,
+      localY: 5,
+      carried: false,
+    });
+    f.db.inventoryContainerScope.insert({
+      ...scope,
+      instanceId,
+      containerId: id,
+      rootContainerId: id,
+      placedObjectId: `cargo:${id}`,
+    });
+  }
+  const bindings = f.db.instanceInventoryBinding.rows.length;
+  f.as(SHIP_OPERATOR);
+  stockShipCargo(
+    f.ctx,
+    stockArgs(characterId, shipId, ["wardrobe-t1-chest", "wardrobe-t1-back"], {
+      socketKey: "cargo:crate-here",
+    }),
+  );
+  const inside = f.db.inventoryItem.rows.filter(
+    (i: Row) => i.containerId === "crate-here",
+  );
+  expect(inside.map((i: Row) => i.definitionId).sort()).toEqual([
+    "wardrobe-t1-back",
+    "wardrobe-t1-chest",
+  ]);
+  // The crate keeps its name, size, place and access point; only its revision moves.
+  expect(f.db.inventoryContainer.id.find("crate-here")).toMatchObject({
+    name: "Large crate",
+    width: 16,
+    height: 12,
+    localX: 4,
+  });
+  expect(
+    f.db.inventoryContainerScope.containerId.find("crate-here"),
+  ).toMatchObject({
+    ...scope,
+    instanceId: shipId,
+    placedObjectId: "cargo:crate-here",
+    revision: 2n,
+  });
+  const backpack = f.db.inventoryContainer.rows.find((c: Row) =>
+    inside.some((i: Row) => i.id === c.parentItemId),
+  );
+  expect(
+    f.db.inventoryContainerScope.containerId.find(backpack.id),
+  ).toMatchObject({
+    placedObjectId: "cargo:crate-here",
+    rootContainerId: "crate-here",
+    definitionRevision: "cargo-container:large",
+    accessX: 1,
+  });
+  expect(f.db.instanceInventoryBinding.rows).toHaveLength(bindings);
+  for (const key of ["cargo:crate-away", "cargo:none", `cargo:${backpack.id}`])
+    expect(() =>
+      stockShipCargo(
+        f.ctx,
+        stockArgs(characterId, shipId, ["wardrobe-t1-chest"], {
+          operationId: "stock-wren-loose-02",
+          socketKey: key,
+        }),
+      ),
+    ).toThrow("Unknown loose crate");
+});
+
 test("stocks Wren's crate additively; the owner takes a uniform and equips it (visual follows)", async () => {
   const { f, characterId, shipId } = await wrenOwner();
   const personalBefore = f.db.inventoryItem.rows
