@@ -11,6 +11,7 @@ export function attachStationSigns(
   options: Omit<StationSignsOptions, "parent"> = {},
 ) {
   const signs = createStationSigns(scene, view.station.plan, {
+    furnish: view.station.furnish,
     ...options,
     parent,
   });

@@ -3358,7 +3358,7 @@
       "deck": 2,
       "room": "atrium",
       "kind": "route-map",
-      "at": [143, 66.5],
+      "at": [142.4, 66.5],
       "rotationDeg": 0,
       "size": [5.8, 0.3, 4.4],
       "text": "Keystone, deck 2"
@@ -4639,7 +4639,7 @@
       "kind": "sign-hanging",
       "at": [134, 57],
       "rotationDeg": 0,
-      "posts": [[141.4, 57]]
+      "posts": [[141.9, 57]]
     },
     {
       "id": "sign-hanging-142",
