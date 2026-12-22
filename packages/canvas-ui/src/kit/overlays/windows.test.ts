@@ -36,15 +36,15 @@ function desk(
   f.ui.modal = true;
   f.ui.draw = () => {
     manager.draw(specs, { bounds: area });
-    const items = manager.desktop!.items();
+    const items = manager.desktop.items();
     drawDock(
       f.ui,
       "dock",
       { x: 0, y: 584, w, h: 50 },
       {
         items,
-        activate: manager.desktop!.activate,
-        menu: manager.desktop!.menu,
+        activate: manager.desktop.activate,
+        menu: manager.desktop.menu,
       },
     );
     switcher.draw({ items, choose: manager.focus, close: manager.close });
@@ -55,7 +55,7 @@ function desk(
     ...f,
     manager,
     switcher,
-    place: manager.desktop!,
+    place: manager.desktop,
     specs,
     win: (id = "cargo") => manager.stack.get(id)!.rect,
     area: (next: typeof area) => {

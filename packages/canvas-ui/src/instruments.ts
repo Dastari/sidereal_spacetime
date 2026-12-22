@@ -86,7 +86,7 @@ export function createInstrumentWindow(
     readonly onClose: () => void;
   },
 ) {
-  const manager = createWindowManager(ui, { layout: "free" });
+  const manager = createWindowManager(ui);
   const page = createScrollArea(ui, `${id}-page`, { label: "readings" });
   const charts = new Map<string, CartesianChart>();
   const chart = (key: string) => {

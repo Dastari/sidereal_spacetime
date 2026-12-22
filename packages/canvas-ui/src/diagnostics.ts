@@ -225,7 +225,7 @@ export function createDiagnosticsUI(
     | undefined;
   const kit = () =>
     (parts ??= {
-      manager: createWindowManager(ui, { layout: "free" }),
+      manager: createWindowManager(ui),
       page: createScrollArea(ui, "diagnostics-page", { label: "readings" }),
     });
   let refresh: ReturnType<typeof setInterval> | undefined;

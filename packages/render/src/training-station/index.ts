@@ -40,6 +40,8 @@ export type Settings = {
   combat: boolean;
   secondaryHandOccupied?: boolean;
   crouching: boolean;
+  /** Open the visor of a helmet that has one. */
+  visorOpen?: boolean;
   pitch: number;
   lane: Lane;
   revision: number;

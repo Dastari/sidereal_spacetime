@@ -119,7 +119,7 @@ export function createShipSystemsWindow(
       ? parts
       : (parts = {
           ui,
-          manager: createWindowManager(ui, { layout: "free" }),
+          manager: createWindowManager(ui),
           page: createScrollArea(ui, "systems-page", {
             label: "ship systems",
           }),

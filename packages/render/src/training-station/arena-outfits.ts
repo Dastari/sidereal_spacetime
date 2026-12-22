@@ -11,6 +11,7 @@ import {
 } from "@sidereal/content/crew-study-equipment";
 import {
   CREW_WARDROBE_KITS,
+  isVisoredHelmet,
   LEGACY_CREW_WARDROBE,
   WARDROBE_DEFINITION_PREFIX,
 } from "@sidereal/content/crew-wardrobe";
@@ -112,7 +113,10 @@ export const arenaOutfits: readonly Choice[] = [
       )!;
       const id = `arsenal-${set.replaceAll(".", "-")}`;
       return kit(
-        "New armour",
+        // Each list of sets is long, so the best two have a heading of their own.
+        quality === "epic" || quality === "legendary"
+          ? `${capital(quality)} armour`
+          : "New armour",
         id,
         `${capital(family)} · ${capital(quality)}`,
         ARSENAL_KITS[id],
@@ -156,3 +160,7 @@ export function arenaOutfit(
 ): CharacterPreviewAppearance {
   return arenaOutfits.find((choice) => choice.id === id)?.gear ?? original;
 }
+
+/** Whether the helmet of an outfit has a visor that opens. */
+export const hasVisor = (gear: CharacterPreviewAppearance) =>
+  isVisoredHelmet(gear.equippedComponents?.helmet);

@@ -87,7 +87,7 @@ const review = {
   },
   /** The training station has a canvas and an interface of its own. */
   async training(patch: object = {}) {
-    const [{ createTrainingHud, ...kit }, fixture] = await Promise.all([
+    const [{ createTrainingHud }, fixture] = await Promise.all([
       import("../../packages/canvas-ui/src/training"),
       import("./readings"),
     ]);
@@ -95,14 +95,9 @@ const review = {
     own.style.cssText = "position:fixed;inset:0;width:100%;height:100%";
     document.body.append(own);
     let shown = fixture.trainingState(patch);
-    // Older code cuts the outfits into short menus; newer code takes the list.
-    const groups =
-      "trainingGroups" in kit
-        ? (kit.trainingGroups as (o: object) => object)(fixture.outfitList)
-        : undefined;
     createTrainingHud(
       own,
-      () => ({ ...shown, groups, outfits: fixture.outfitList }) as never,
+      () => shown,
       (name, value) => {
         calls.push([name, value]);
         if (name === "wear") shown = { ...shown, worn: value! };

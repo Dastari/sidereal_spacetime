@@ -368,7 +368,7 @@ export const outfitList = outfits.flatMap(([group, names]) =>
 );
 export const trainingState = (
   patch: Partial<TrainingState> = {},
-): Omit<TrainingState, "groups"> => ({
+): TrainingState => ({
   kit: [
     ["compact-carbine", "Compact carbine"],
     ["marksman-rifle", "Marksman rifle"],
@@ -381,6 +381,8 @@ export const trainingState = (
   rate: 1,
   selected: "compact-carbine",
   worn: "bulwark",
+  outfits: outfitList,
+  visor: false,
   combat: true,
   crouch: false,
   flashlight: false,

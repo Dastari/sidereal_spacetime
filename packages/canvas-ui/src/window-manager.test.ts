@@ -121,7 +121,6 @@ describe("createWindowManager", () => {
     const bounds = { x: 20, y: 40, w: 980, h: 620 };
     const focusLog: string[] = [];
     const manager = createWindowManager(f.ui, {
-      isolated: true,
       onFocusChange: (id) => {
         if (id) focusLog.push(id);
       },
@@ -134,7 +133,7 @@ describe("createWindowManager", () => {
       {
         id: "smelter",
         title: "Small smelter",
-        rect: { x: 0, y: 0, w: 320, h: 280 },
+        rect: { x: 40, y: 60, w: 320, h: 280 },
         draw: ({ content, openContextMenu, openDialog }) => {
           f.ui.button(
             "smelter-btn",
@@ -172,7 +171,7 @@ describe("createWindowManager", () => {
       {
         id: "cargo",
         title: "Cargo manifest",
-        rect: { x: 0, y: 0, w: 320, h: 280 },
+        rect: { x: 400, y: 60, w: 320, h: 280 },
         draw: ({ content }) => {
           for (let i = 0; i < 12; i++) {
             f.ui.button(
@@ -216,18 +215,16 @@ describe("createWindowManager", () => {
     expect(onAction).toHaveBeenCalledOnce();
     expect(focusLog.at(-1)).toBe("smelter");
 
-    // Dragging titlebar clamps strictly within bounds.
+    // Dragging the title bar moves the window and keeps it on the screen.
     const titleHit = f.ui.hits.find((h) => h.id === "smelter-title")!;
+    const from = manager.stack.get("smelter")!.rect;
     f.pointer("pointerdown", titleHit.rect.x + 20, titleHit.rect.y + 16);
-    f.pointer("pointermove", titleHit.rect.x - 500, titleHit.rect.y - 500);
-    f.pointer("pointerup", titleHit.rect.x - 500, titleHit.rect.y - 500);
+    f.pointer("pointermove", titleHit.rect.x + 40, titleHit.rect.y + 216);
+    f.pointer("pointerup", titleHit.rect.x + 40, titleHit.rect.y + 216);
     f.paint();
-    expect(manager.stack.get("smelter")!.rect.x).toBeGreaterThanOrEqual(
-      bounds.x + 8,
-    );
-    expect(manager.stack.get("smelter")!.rect.y).toBeGreaterThanOrEqual(
-      bounds.y + 8,
-    );
+    const moved = manager.stack.get("smelter")!.rect;
+    expect([moved.x, moved.y]).toEqual([from.x + 20, from.y + 200]);
+    expect(moved.y + moved.h).toBeLessThanOrEqual(bounds.y + bounds.h);
 
     // Scrolling over Cargo manifest scrolls only Cargo manifest.
     f.wheel(100, cargoRect.x + 40, cargoRect.y + 90);
@@ -272,7 +269,7 @@ describe("createWindowManager", () => {
 
   it("switches to accessible tab bar and >=44px touch targets on narrow/touch viewports and restores desktop layout", () => {
     const f = createManagerFixture(390, 680);
-    const manager = createWindowManager(f.ui, { isolated: true });
+    const manager = createWindowManager(f.ui);
     const specs: ManagedWindowSpec[] = [
       {
         id: "smelter",
@@ -346,7 +343,7 @@ describe("createWindowManager", () => {
 
   it("auto-dismisses context menus on revision change or owning window close and skips non-closable windows on closeTop", () => {
     const f = createManagerFixture(960, 640);
-    const manager = createWindowManager(f.ui, { isolated: true });
+    const manager = createWindowManager(f.ui);
     let revision = "r1";
     const menuClosed = vi.fn();
     const specs: ManagedWindowSpec[] = [

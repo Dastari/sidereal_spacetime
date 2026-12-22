@@ -6,7 +6,10 @@
 import { createGameUI, type GameUIState } from "@sidereal/canvas-ui";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
-import { mountComponentGallery } from "../../packages/canvas-ui/src/component-gallery";
+import {
+  kitSections,
+  mountKitGallery,
+} from "../../packages/canvas-ui/src/kit/gallery";
 import { fixtureBay, fixtureInventory, RHEA } from "./fixtures";
 
 const query = new URLSearchParams(location.search);
@@ -227,29 +230,20 @@ const review = {
     game.openRepairStock("bay");
     await this.run(500, 8);
   },
-  /** Swap the game for the component gallery and open one of its pages. */
+  /** Swap the game for the kit gallery and open one of its pages, by its title. */
   async gallery(name: string) {
     game.dispose();
-    mountComponentGallery(canvas, nothing);
-    const settle = async () => {
-      for (let i = 0; i < 8; i++) {
-        ui().invalidate();
-        await new Promise((r) => setTimeout(r, 60));
-      }
-    };
-    await settle();
-    for (let i = 0; i < 40; i++) {
-      const page = ui().hits.find((h) => h.label === name);
-      if (page?.action) {
-        page.action();
-        break;
-      }
-      ui()
-        .hits.find((h) => h.id === "gallery-next")
-        ?.action?.();
-      await settle();
+    const path = kitSections
+      .flatMap((s) =>
+        s.pages.map((p) => ({ title: p.title, at: `${s.id}/${p.id}` })),
+      )
+      .find((p) => p.title === name)?.at;
+    if (!path) throw new Error(`No gallery page ${name}`);
+    mountKitGallery(canvas, nothing, { initial: path });
+    for (let i = 0; i < 16; i++) {
+      ui().invalidate();
+      await new Promise((r) => setTimeout(r, 60));
     }
-    await settle();
   },
   has: (id: string) => ui().hits.some((h) => h.id === id),
   async hover(id: string) {
