@@ -47,6 +47,8 @@ import {
   shipBerths,
 } from "@sidereal/sim/station-docking";
 import { FED_WREN_PIN } from "./prefab-ship-pins";
+import { FEDERATION_FLEET_PINS } from "./faction-fleet-pins";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
   logicDoorOpen,
   shipPrefabBinding,
@@ -106,9 +108,27 @@ const STATION = "keystone";
 /** The station stands turned and away from the origin, so that a mixed-up frame shows. */
 const HOST = { x: 5000, y: -3000, heading: 0.7 };
 const wren = PREFAB_SHIPS.find((ship) => ship.id === "fed.s.wren")!;
-const documentJson = JSON.stringify(
-  prefabConstructionDocument(wren, defaultPrefabComponentCatalog()),
-);
+// The server keeps parsed ships by id and revision, so the two kinds differ in it.
+const SMALL = {
+  revision: 1n,
+  pin: FED_WREN_PIN,
+  documentJson: JSON.stringify(
+    prefabConstructionDocument(wren, defaultPrefabComponentCatalog()),
+  ),
+};
+const kestrel = FEDERATION_FLEET_PINS.find(
+  ({ prefabId }) => prefabId === "fed.l.kestrel-fleet",
+)!;
+const LARGE = {
+  revision: 2n,
+  pin: kestrel,
+  documentJson: JSON.stringify(
+    prefabConstructionDocument(
+      PREFAB_SHIPS.find((ship) => ship.id === kestrel.prefabId)!,
+      prefabComponentCatalogFor(kestrel.catalogRevision),
+    ),
+  ),
+};
 
 function fixture() {
   const tables: Record<string, [string, Record<string, string>?]> = {
@@ -191,6 +211,7 @@ function fixture() {
   const install = (
     n: number,
     at: { x: number; y: number; heading: number },
+    { pin, documentJson, revision } = SMALL,
   ) => {
     const owner = Identity.fromString(String(n).repeat(64)),
       id = `char-${n}`,
@@ -211,12 +232,12 @@ function fixture() {
       id: shipId,
       owner,
       workspaceId: "trusted-starter-templates",
-      blueprintId: `trusted-prefab:fed.s.wren@${FED_WREN_PIN.catalogRevision}`,
-      blueprintSha256: FED_WREN_PIN.blueprintSha256,
+      blueprintId: `trusted-prefab:${pin.prefabId}@${pin.catalogRevision}`,
+      blueprintSha256: pin.blueprintSha256,
       documentJson,
       spawnX: 0,
       spawnY: 0,
-      revision: 1n,
+      revision,
     });
     db.constructionDeck.insert({
       id: deckId,
@@ -242,8 +263,8 @@ function fixture() {
       deckId,
       characterId: id,
       owner,
-      templateSha256: FED_WREN_PIN.blueprintSha256,
-      instanceRevision: 1n,
+      templateSha256: pin.blueprintSha256,
+      instanceRevision: revision,
       lifecycle: "active",
       revoked: false,
     });
@@ -350,12 +371,13 @@ function fixture() {
 type Fixture = ReturnType<typeof fixture>;
 
 /** The rest pose of a Wren at a berth, moved out by some metres. */
-const poseAt = (berthId: string, out: number) => {
+const poseAt = (berthId: string, out: number, kind = SMALL) => {
   const probe = fixture();
-  probe.install(1, { x: 0, y: 0, heading: 0 });
+  probe.install(1, { x: 0, y: 0, heading: 0 }, kind);
   const ship = shipDockingProfile(shipPrefabBinding(probe.db, "ship-1")!);
   const result = fitBerth(plan, berthId, ship);
-  if (!result.ok) throw Error(`${berthId} does not fit`);
+  if (!result.ok)
+    throw Error(`${berthId}: ${result.code} ${JSON.stringify(ship.airlocks)}`);
   const f = berthFrame(
     plan,
     shipBerths(plan).find(({ id }) => id === berthId)!,
@@ -367,8 +389,8 @@ const poseAt = (berthId: string, out: number) => {
     heading: pose.heading,
   };
 };
-const dock = (f: Fixture, n: number, berthId: string) => {
-  const who = f.install(n, poseAt(berthId, 6));
+const dock = (f: Fixture, n: number, berthId: string, kind = SMALL) => {
+  const who = f.install(n, poseAt(berthId, 5, kind), kind);
   f.ask(who, berthId);
   f.run(20);
   return who;
@@ -463,6 +485,50 @@ describe("station berths", () => {
     last = point(inside);
     expect(follow(berth.out[0], berth.out[1], who.shipId)).toBe(true);
     expect(f.db.stationVisit.characterId.find(who.id)).toBeUndefined();
+  });
+
+  it.each([
+    ["L1", LARGE],
+    ["H1", LARGE],
+    ["H2", SMALL],
+    ["REFIT", SMALL],
+  ])("lets people out at %s, and the ship away again", (berthId, kind) => {
+    const who = dock(f, 1, berthId, kind);
+    const claim = f.claim(who);
+    expect(claim).toMatchObject({ phase: "docked", doorOpened: true });
+    const entry = shipPrefabBinding(f.db, who.shipId)!.eva.entries.find(
+      ({ id }) => id === claim.entryId,
+    )!;
+    const actor = f.db.character.id.find(who.id);
+    f.db.constructionPilotSeat.characterId.delete(who.id);
+    Object.assign(actor, { localX: entry.inside[0], localY: entry.inside[1] });
+    for (let i = 0; i < 60 && actor.shipId !== STATION; i++)
+      Object.assign(actor, f.walk(who, entry.normal[0], entry.normal[1]));
+    expect(actor.shipId).toBe(STATION);
+    // A few steps on from the ship's door, still on a floor of the station.
+    const c = Math.cos(claim.toHeading),
+      s = Math.sin(claim.toHeading),
+      out = [
+        entry.normal[0] * c - entry.normal[1] * s,
+        entry.normal[0] * s + entry.normal[1] * c,
+      ] as const;
+    const from = [actor.localX, actor.localY];
+    const later = f.walk(who, out[0], out[1], 20);
+    expect(
+      Math.hypot(later.localX - from[0]!, later.localY - from[1]!),
+    ).toBeGreaterThan(1.5);
+    // Back aboard, and the ship may go.
+    for (let i = 0; i < 80 && later.shipId === STATION; i++)
+      Object.assign(later, f.walk(who, -out[0], -out[1]));
+    expect(later.shipId).toBe(who.shipId);
+    f.db.constructionPilotSeat.insert({
+      characterId: who.id,
+      shipId: who.shipId,
+    });
+    Object.assign(f.db.character.id.find(who.id), { localX: 0, localY: 0 });
+    f.leave(who);
+    f.run(14);
+    expect(f.claim(who).phase).toBe("departing");
   });
 
   it("refuses to undock with somebody in the collar, then shuts, retracts and pushes off", () => {
