@@ -102,7 +102,11 @@ it("points to needed protection only, leaving optional mag boots and duplicates 
   const body = { ...helmet, id: "suit", definitionId: "wardrobe-suit-body" };
   // The whole suit covers the feet. Without it, the boots seal them.
   const boots = { ...helmet, definitionId: "wardrobe-suit-boots" };
-  const wornBody = { ...body, equipmentSlot: "uniform", containerId: "" };
+  const wornBody: InventoryItem = {
+    ...body,
+    equipmentSlot: "uniform",
+    containerId: "",
+  };
   expect(hasNearbyEvaGear({ ...reachable, items: [boots, wornBody] })).toBe(
     false,
   );

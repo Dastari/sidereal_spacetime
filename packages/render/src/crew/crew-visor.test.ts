@@ -13,6 +13,7 @@ import {
   CREW_VISORS,
   crewStudyUrl,
 } from "@sidereal/content/crew-study";
+import { visorContract } from "@sidereal/content/eva-rating";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
 import type { VisorEvent } from "./crew-visor";
 import { createVoxelCrewVisual } from "./voxel-crew";
@@ -94,7 +95,7 @@ const joint = (name: string) =>
     .find((n) => n.name === name && !n.isDisposed()) as TransformNode;
 /** Degrees each moving part stands away from closed. */
 const turned = (helmet: string) =>
-  CREW_VISORS.parts[helmet].visor!.nodes.map((name) => {
+  visorContract(helmet)!.nodes.map((name) => {
     const q = joint(name).rotationQuaternion!;
     return (2 * Math.acos(Math.min(1, Math.abs(q.w))) * 180) / Math.PI;
   });
@@ -157,7 +158,7 @@ it("covers every helmet that has a visor", () => {
 it.each(HELMETS)(
   "%s opens and closes in its own time, turns back half way, and costs nothing at rest",
   async (helmet) => {
-    const visor = CREW_VISORS.parts[helmet].visor!;
+    const visor = visorContract(helmet)!;
     const ms = visor.seconds * 1000;
     const full = visor.nodes.map((n) =>
       Math.max(...visor.open[n].rotateDeg.map(Math.abs)),
@@ -212,7 +213,7 @@ it.each(HELMETS)(
     const meshes = enabled(helmet);
     const bones = meshes[0].skeleton!.bones;
     const moving = new Set(
-      CREW_VISORS.parts[helmet].visor!.nodes.map((name) =>
+      visorContract(helmet)!.nodes.map((name) =>
         bones.findIndex((b) => b.name === name),
       ),
     );

@@ -196,7 +196,7 @@ it("loads real compressed equipment through the default path and repaints withou
     // inventory ID alone must repaint the boot without swapping its meshes.
     const eva = {
       ...look,
-      hairStyle: "none",
+      hairStyle: "none" as const,
       equippedComponents: {
         helmet: "wardrobe-suit-helmet",
         boots: "wardrobe-suit-boots",
