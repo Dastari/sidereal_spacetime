@@ -69,7 +69,11 @@ export function changeMarkKey(ctx: Context) {
 
 /** Makes the mark ids for one observer. Undefined until the first world step has made a key. */
 export function scannerMarks(
-  db: { scannerMarkKey: Context["db"]["scannerMarkKey"] },
+  db: {
+    scannerMarkKey: {
+      id: { find(id: number): { value: string } | null | undefined };
+    };
+  },
   characterId: string,
   observerId: string,
 ): ((targetId: string) => string) | undefined {
