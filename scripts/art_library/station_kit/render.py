@@ -37,7 +37,8 @@ VIEWS = {  # target, half height at the target, orbit, elevation, fov
     "structure": ((10.3, 5.0, 0.6), 7.2, ORBIT, ELEVATION, FOV),
     "works": ((10.3, 5.0, 0.4), 7.2, ORBIT, ELEVATION, FOV),
     "ways": ((10.0, 6.5, 1.2), 8.6, ORBIT, ELEVATION, FOV),
-    "hull": ((20.0, 3.0, 1.0), 18.0, ORBIT, ELEVATION, FOV),
+    "hullfar": ((32.0, 5.0, 3.0), 34.0, ORBIT, ELEVATION, FOV),
+    "hull": ((32.0, 3.0, 2.0), 19.0, ORBIT, ELEVATION, FOV),
     "hullnear": ((15.0, -0.3, 3.2), 5.2, 0.35, math.radians(20), FOV),
     "roofs": ((36.0, 30.0, 0.0), 34.0, ORBIT, ELEVATION, FOV),
     "docks": ((28.0, -4.0, 0.0), 21.0, ORBIT, ELEVATION, FOV),
@@ -266,7 +267,7 @@ def main():
     outside = a.view in ("roof", "flight")
     for d in json.loads(Path(a.dress).read_text()) if a.dress and scene == "corner" else ():
         props_from(d["blend"], d["rows"])
-    void(-16 if scene in ("hull", "hullnear", "roofs", "roofnear", "docks", "dockside") else -8 if scene == "roof" else -1.4)
+    void(-16 if scene in ("hull", "hullnear", "hullfar", "roofs", "roofnear", "docks", "dockside") else -8 if scene == "roof" else -1.4)
     stage()
     size = tuple(int(v) for v in a.size.split("x"))
     camera(a.view, size)

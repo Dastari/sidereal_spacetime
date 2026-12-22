@@ -48,14 +48,41 @@ for kind, top in (("wall", H), ("tall", TALL)):
     piece(f"face.{kind}.service.2", (2, 0, top), "Wall face with a service plate, handle and vent")(lambda p, top=top: plain(p, 2, top, 1))
 
 
-for n in (1, 2, 4):
+def low(p, n, kind="plain"):
+    """A cut wall: the player looks at its top and, from behind, at its back all the time, so both are finished.
+    The back lies just inside the wall line and is hidden when a second room draws its own half there."""
+    sheet(p, 0, n, 1.0)
+    dado(p, 0, n, 0.96)
+    run(p, "secondary", [(-BACK, 0.98), (-T, 0.98), (-T, 1.05), (-0.08, CUT), (0, CUT)], 0, n)
+    run(p, "primary", [(-0.074, CUT + 0.002), (-0.066, CUT + 0.012), (-0.022, CUT + 0.012), (-0.014, CUT + 0.002)], 0, n)
+    with p.at(n, 0, 0, pi):
+        p.box("metal", (0, n), (0.03, 0.06), (0, CUT), 0, skip="lrudb", shade=GRAPHITE * 0.6)
+        run(p, "secondary", [(0.03, 0.86), (0.0, 0.90), (0.0, CUT)], 0, n)
+        p.box("accent" if kind != "mark" else "yellow", (0, n), (0.012, 0.03), (0.795, 0.845), 0, skip="lrb")
+        for x in range(0, n, 2):
+            w = min(2, n - x)
+            armour(p, "metal", x + 0.03, 0.05, x + w - 0.03, 0.76, 0.08, 0.03, 0.0, 0.012, 1, STEEL * (0.95 if x % 4 else 0.8))
+        if kind == "lamp":
+            for a in (0.35, 1.25):
+                p.box("dark", (a - 0.03, a + 0.43), (-0.002, 0.01), (0.36, 0.48), 0, skip="lrb")
+                p.box("emit_b", (a, a + 0.40), (-0.006, 0.01), (0.39, 0.45), 0, skip="b")
+        elif kind == "vent":
+            for i in range(5):
+                p.box("dark", (0.5, 1.5), (-0.002, 0.01), (0.18 + i * 0.10, 0.23 + i * 0.10), 0, skip="lrudb")
+        elif kind == "mark":
+            for i in range(5):
+                a = 0.60 + i * 0.16
+                p.flat("yellow", [(a, 0.26), (a + 0.08, 0.26), (a + 0.22, 0.54), (a + 0.14, 0.54)], 0, -0.003, 0)
+        elif kind == "case":
+            armour(p, "primary", 0.30, 0.16, 1.05, 0.66, 0.06, 0.01, -0.012, 0.008, 1)
+            p.plate("dark", 1.20, 0.30, 1.62, 0.52, -0.002, 0.03)
+            p.plate("emit_a", 1.24, 0.34, 1.34, 0.48, -0.005, 0.01, shade=0.4)
 
-    @piece(f"face.low.{n}", (n, 0, CUT), "Cut wall face for the near side of the game camera")
-    def _(p, n=n):
-        sheet(p, 0, n, 1.0)
-        dado(p, 0, n, 0.96)
-        run(p, "secondary", [(-BACK, 0.98), (-T, 0.98), (-T, 1.05), (-0.08, CUT), (0, CUT)], 0, n)
-        p.face("metal", [(0, -0.05, CUT + 0.004), (n, -0.05, CUT + 0.004), (n, 0, CUT + 0.004), (0, 0, CUT + 0.004)], shade=0.55)
+
+for n in (1, 2, 4):
+    piece(f"face.low.{n}", (n, 0, CUT), "Cut wall face for the near side of the game camera")(lambda p, n=n: low(p, n))
+for kind, note in dict(lamp="two floor lamps", vent="an air grille", mark="yellow slashes", case="a service case").items():
+    piece(f"face.low.{kind}.2", (2, 0, CUT), "Cut wall face with " + note + " on its back", ("light",))(lambda p, kind=kind: low(p, 2, kind))
 
 
 # ---- wall equipment --------------------------------------------------------------------------------

@@ -63,8 +63,8 @@ def structure():
     door("staff", 2, 17, 10, 0)
     side(["face.wall.1"], 19, 10, 0)
     side(["face.window.3", "face.wall.1", "face.glass.3", "face.wall.1", "bay.vent.2"], 20, 0, 3)
-    side(["face.low.4", "face.low.4", "face.low.2"], 0, 0, 1)
-    side(["face.low.4", "face.low.4"], 0, 0, 2)
+    side(["face.low.4", "face.low.vent.2", "face.low.2", "face.low.lamp.2"], 0, 0, 1)
+    side(["face.low.2", "face.low.lamp.2", "face.low.2", "face.low.case.2"], 0, 0, 2)
     put("face.jamb.low.r", 8, 0, turn=2)
     put("face.jamb.low.l", 12, 0, turn=2)
     for i in range(4):
@@ -92,8 +92,8 @@ def works():
     side(["face.wall.1"], 20, 0, 3)
     door("airlock", 2, 20, 3, 3, 0.0)
     side(["face.wall.1", "face.window.2", "face.wall.4"], 20, 3, 3)
-    side(["face.low.4", "face.low.4", "face.low.2"], 0, 0, 1)
-    side(["face.low.4"] * 2, 0, 0, 2)
+    side(["face.low.4", "face.low.lamp.2", "face.low.4"], 0, 0, 1)
+    side(["face.low.2", "face.low.mark.2", "face.low.2", "face.low.lamp.2"], 0, 0, 2)
     put("post.end.low", 8, 0)
     side(["edge.deck.4"] * 2, 0, 0, 0)
     put("post.corner", 20, 10)
@@ -232,6 +232,24 @@ def hull_run(length_, seed, glass=False):
     return [f"hull.{k}.{n}" for k, n in out]
 
 
+DECALS = {
+    "hull.plate.4": ["decal.slashes", "decal.hazard.4", "decal.text.load", "decal.arrow", "decal.stain", "decal.scuff"],
+    "hull.plate.3": ["decal.text.step", "decal.stain", "decal.scuff"],
+    "hull.split.4": ["decal.text.power", "decal.scuff", "decal.stain"],
+}
+
+
+def hull_decals(names, seed):
+    """The same choice as `hullDecals` in runs.ts: (piece, metres from the start)."""
+    random, out, at = rng(seed + 90001), [], 0
+    for name in names:
+        options = [d for d in DECALS.get(name, ()) if not out or d != out[-1][0]]
+        if options and random() <= 0.55:
+            out.append((options[int(random() * len(options))], at + 0.35))
+        at += length(name)
+    return out
+
+
 def word(text, x, y, z, turn=0, size=1.0, paint="faction", flat=False):
     """Compose a code or a name from the big letters."""
     widths = {"1": 0.95, "I": 0.62, "M": 2.05, "W": 2.45, "-": 0.95}
@@ -242,34 +260,29 @@ def word(text, x, y, z, turn=0, size=1.0, paint="faction", flat=False):
 
 
 def hull():
-    # A two-deck outer wall 40 m long, its corner, and part of the roof behind the lip.
-    side(["hull.plate.4", "hull.plate.4", "hull.rib.1"] + hull_run(31, 7), 0, 0, 0, )
-    for x, n in ((0, 4), (4, 4), (8, 4), (12, 4), (16, 4), (20, 4), (24, 4), (28, 4), (32, 4), (36, 4)):
-        put(f"hull.lip.{n}", x, 0, 9.5)
-        put(f"hull.keel.{n}", x, 0)
-    upper = ["hull.split.4", "hull.notch.4", "hull.rib.1", "hull.emitter.3", "hull.rib.1"] + ["hull.lean.4", "hull.strip.4", "hull.strip.4", "hull.rib.1"] + hull_run(10, 21) + ["hull.control.4"]
-    at = 0
-    for name in upper:
-        put(name, at, 0, 5)
-        at += length(name)
-    assert at == 40, at
-    east = hull_run(12, 5)
-    for z, names in ((0, ["hull.glass.4", "hull.glass.4", "hull.rib.1"] + hull_run(7, 3)), (5, ["hull.rib.1"] + hull_run(15, 12))):
-        side(names, 40, 0, 1, z=z)
-        put("hull.corner", 40, 0, z, turn=1)
+    # A two-deck outer wall 64 m long with a glass lounge, a control room and a mount, its corner, and the roof behind the lip.
+    lower = ["hull.plate.4", "hull.plate.4", "hull.rib.1"] + hull_run(55, 7)
+    middle = ["hull.lean.4"] * 3 + ["hull.rib.1"]
+    upper = ["hull.split.4", "hull.notch.4", "hull.rib.1", "hull.emitter.3", "hull.rib.1"] + middle + hull_run(12, 21) + ["hull.control.4"] * 2 + hull_run(17, 33)
+    for z, names, seed, skip in ((0, lower, 7, 9), (5, upper, 21, 9)):
+        at = 0
+        for name in names:
+            put(name, at, 0, z)
+            at += length(name)
+        assert at == 64, at
+        for name, x in hull_decals(names, seed):
+            if x > skip:
+                put(name, x, 0, z)
+    for z, names in ((0, ["hull.glass.4", "hull.glass.4", "hull.rib.1", "hull.glass.4", "hull.glass.3"]), (5, hull_run(16, 12))):
+        side(names, 64, 0, 1, z=z)
+        put("hull.corner", 64, 0, z, turn=1)
         put("hull.corner", 0, 0, z)
-    assert east
-    for y in range(0, 16, 4):
-        put("hull.lip.4", 40, y, 9.5, turn=1)
-    put("hull.lip.corner", 40, 0, 9.5, turn=1)
-    put("hull.lip.corner", 0, 0, 9.5)
+    for x in range(0, 64, 4):
+        put("hull.keel.4", x, 0)
     word("S1", 0.7, 0, 0.2)
     put("decal.slashes", 4.6, 0, 0)
     put("decal.text.dock", 5.0, 0, 5.2)
-    for x in range(0, 40, 4):
-        for y in range(1, 13, 4):
-            k = (x * 7 + y * 3) % 5
-            put("roof.armour.4x4" if k < 2 else "roof.armour.split.4x4" if k == 2 else "roof.deck.4", x, y, 9.5)
+    roof(0, 0, 64, 16, 9.5, 5, lips="se")
 
 
 ROOF_BUSY = ["roof.machine.4x4", "roof.radiator.4x4", "roof.tanks.4x4", "roof.skylight.4x4"]
@@ -355,7 +368,10 @@ def roof(x, y, w, d, z, seed, bay=False, lips="snwe"):
 
 def face(x, y, n, z, seed, turn=0, glass=False):
     dx, dy = ((1, 0), (0, 1))[turn]
-    for name in hull_run(n, seed, glass):
+    names = hull_run(n, seed, glass)
+    for name, at in hull_decals(names, seed):
+        put(name, x + dx * at, y + dy * at, z, turn=turn)
+    for name in names:
         put(name, x, y, z, turn=turn)
         x, y = x + dx * length(name), y + dy * length(name)
 
@@ -458,7 +474,7 @@ def docks():
         put("joint.collar.4", 0, 16 - 4 * i, 4.9, turn=3)
 
 
-SCENES = dict(docks=docks, dockside=docks, structure=structure, works=works, ways=ways, hull=hull, hullnear=hull, roofs=roofs, roofnear=roofs)
+SCENES = dict(hullfar=hull, docks=docks, dockside=docks, structure=structure, works=works, ways=ways, hull=hull, hullnear=hull, roofs=roofs, roofnear=roofs)
 
 
 def build(scene):

@@ -14,9 +14,11 @@ import { stationKitTables } from "./paints";
 import {
   floorTiles,
   glassRun,
+  hullDecals,
   hullRun,
   hullRunWith,
   leafPanels,
+  lowRun,
   plainRun,
   portalFor,
   roofTiles,
@@ -108,6 +110,7 @@ describe("station kit runs", () => {
     for (const length of [1, 2, 3.4, 5, 7.5, 24, 61])
       for (const run of [
         plainRun("face.low", length),
+        lowRun(length, 3),
         wallRun(length, 7),
         wallRun(length, 8, "works"),
       ]) {
@@ -208,6 +211,18 @@ describe("station hull", () => {
       expect(dome.x[1]).toBeLessThan(36.01);
       expect(dome.y[1]).toBeLessThan(40.01);
       expect(dome.z[1]).toBeGreaterThan(5);
+    }
+  });
+  it("prints on calm panels only, inside their edges", () => {
+    const run = hullRun(220, 9),
+      print = hullDecals(run, 9);
+    expect(print.length).toBeGreaterThan(5);
+    for (const { id, at } of print) {
+      const panel = run.find((p) => at >= p.at && at < p.at + p.length)!,
+        box = measure((sink) => kit.stamp(sink, id, at));
+      expect(panel.id).toMatch(/plate|split/);
+      expect(box.x[1], id).toBeLessThan(panel.at + panel.length + 0.05);
+      expect(box.z[1], id).toBeLessThan(4);
     }
   });
   it("leaves the place of an emitter free and closes the wall round it", () => {

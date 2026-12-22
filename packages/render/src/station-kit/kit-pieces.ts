@@ -14,8 +14,10 @@ import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   floorTiles,
   glassRun,
+  hullDecals,
   hullRunWith,
   leafPanels,
+  lowRun,
   plainRun,
   portalFor,
   roofTiles,
@@ -98,7 +100,7 @@ export function stationKitPieces(
       faces(
         sink,
         low
-          ? plainRun("face.low", length)
+          ? lowRun(length, seed ?? Math.round(length * 8))
           : wallRun(length, seed ?? Math.round(length * 8), style),
       );
     },
@@ -120,7 +122,7 @@ export function stationKitPieces(
       if (kind === "window") {
         faces(
           sink,
-          low ? plainRun("face.low", width) : plainWindow(width),
+          low ? lowRun(width, Math.round(width * 8)) : plainWindow(width),
           -half,
         );
         return;
@@ -170,7 +172,10 @@ export function stationKitPieces(
     },
     /** Inside of an outer wall of glass. */
     windowWall(sink, { length, low }) {
-      faces(sink, low ? plainRun("face.low", length) : glassFaces(length));
+      faces(
+        sink,
+        low ? lowRun(length, Math.round(length * 8)) : glassFaces(length),
+      );
     },
     /** One half, closed: from the jamb at 0 to the meeting edge at `width`. */
     doorLeaf(sink, { width, kind }) {
@@ -191,12 +196,14 @@ export function stationKitPieces(
         glass,
         emitters = [],
       } = spec as typeof spec & StationKitHints;
-      for (const { id, at, stretch } of hullRunWith(
-        length,
-        seed ?? Math.round(length * 8),
-        emitters.map((at) => ({ id: "hull.emitter.3", at, width: 3 })),
-        glass,
-      ))
+      const from = seed ?? Math.round(length * 8),
+        run = hullRunWith(
+          length,
+          from,
+          emitters.map((at) => ({ id: "hull.emitter.3", at, width: 3 })),
+          glass,
+        );
+      for (const { id, at, stretch } of [...run, ...hullDecals(run, from)])
         kit.stamp(sink, id, at, 0, 0, 0, {
           stretch: [stretch, 1, 1],
           lod: options.hullLod,

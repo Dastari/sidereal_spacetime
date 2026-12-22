@@ -291,6 +291,38 @@ export function hullRun(length: number, seed: number, glass = false): KitRun[] {
   );
 }
 
+/** What each calm panel may carry, by its width. */
+const DECALS: Record<string, string[]> = {
+  "hull.plate.4": [
+    "decal.slashes",
+    "decal.hazard.4",
+    "decal.text.load",
+    "decal.arrow",
+    "decal.stain",
+    "decal.scuff",
+  ],
+  "hull.plate.3": ["decal.text.step", "decal.stain", "decal.scuff"],
+  "hull.split.4": ["decal.text.power", "decal.scuff", "decal.stain"],
+};
+/** Print for about half of the calm panels; never the same one twice running. */
+export function hullDecals(run: readonly KitRun[], seed: number): KitRun[] {
+  const random = kitRandom(seed + 90_001),
+    out: KitRun[] = [];
+  for (const { id, at, stretch } of run) {
+    const options = (DECALS[id] ?? []).filter(
+      (name) => name !== out.at(-1)?.id,
+    );
+    if (!options.length || random() > 0.55) continue;
+    out.push({
+      id: options[Math.floor(random() * options.length)]!,
+      at: at + 0.35 * stretch,
+      length: 0,
+      stretch: 1,
+    });
+  }
+  return out;
+}
+
 /** An outer wall that leaves room for given panels, such as emitter mounts. */
 export function hullRunWith(
   length: number,
@@ -316,6 +348,29 @@ export function hullRunWith(
     });
   fill(length, fixed.length);
   return out;
+}
+
+/** A cut wall: plain lengths with a lamp, a grille or a mark now and then. */
+export function lowRun(length: number, seed: number): KitRun[] {
+  const random = kitRandom(seed),
+    ids: [string, number][] = [];
+  let left = metres(length),
+    last = "";
+  while (left > 0) {
+    const special = ["lamp", "vent", "lamp", "mark", "case"].filter(
+      (kind) => kind !== last,
+    );
+    if (left >= 2 && ids.length % 2 === 1 && random() < 0.75) {
+      last = special[Math.floor(random() * special.length)]!;
+      ids.push([`face.low.${last}.2`, 2]);
+      left -= 2;
+    } else {
+      const n = left >= 4 && random() < 0.6 ? 4 : left >= 2 ? 2 : 1;
+      ids.push([`face.low.${n}`, n]);
+      left -= n;
+    }
+  }
+  return laid(length, ids);
 }
 
 /** A wall of glass: panes of up to 4 m, with a rib after every second one. */
