@@ -72,6 +72,32 @@ it("gives the four qualities of a piece the same weight and size", () => {
   }
 });
 
+it("puts every scarf, shawl and bow in the neck slot, apart from the hat of its set", () => {
+  const neckwear = ARSENAL_WEARABLES.filter((w) => w.slot === "neck");
+  expect([
+    ...new Set(neckwear.map((w) => w.id.replace(/-[a-z]+$/, ""))),
+  ]).toEqual([
+    "wear-bow-gala",
+    "wear-neck-drifter",
+    "wear-scarf-layover",
+    "wear-shawl-homeport",
+  ]);
+  for (const w of neckwear) {
+    expect(w.comparable, w.id).toBeUndefined();
+    expect(evaRating(w.id), w.id).toBeUndefined();
+  }
+  expect(ARSENAL_KITS["arsenal-drifter-common"]).toEqual(
+    expect.arrayContaining([
+      "wardrobe-wear-hat-drifter-common",
+      "wardrobe-wear-neck-drifter-common",
+    ]),
+  );
+  for (const set of sets) {
+    const slots = worn(set).map(({ slot }) => slot);
+    expect(new Set(slots).size, set).toBe(slots.length);
+  }
+});
+
 it("makes a set an EVA suit exactly when its helmet has a visor", () => {
   for (const set of sets) {
     const pieces = worn(set);

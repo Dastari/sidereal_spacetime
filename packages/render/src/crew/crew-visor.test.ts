@@ -308,3 +308,34 @@ it("reduced motion shows the new state at once, and makes no move to hear", asyn
   expect(stage.observers()).toBe(idle);
   expect(stage.events).toEqual([]);
 });
+
+it("hides neckwear under a sealed helmet, also with its visor open, and shows it with any hat", async () => {
+  const scarf = "wear.scarf.layover.common";
+  const dress = async (helmet?: string, visorOpen = false) => {
+    stage.outfit.apply({
+      bodyType: "male",
+      hairStyle: "none",
+      equippedComponents: {
+        neck: "wardrobe-wear-scarf-layover-common",
+        ...(helmet ? { helmet } : {}),
+      },
+      visorOpen,
+    });
+    await settled();
+    return enabled(scarf).length > 0;
+  };
+  expect(await dress()).toBe(true);
+  expect(await dress("wardrobe-wear-hat-drifter-common")).toBe(true);
+  expect(await dress("wardrobe-study-goggles_blue")).toBe(true);
+  for (const helmet of [
+    "wardrobe-suit-helmet",
+    "crew-marine-helmet",
+    "wardrobe-armor-helmet-cordon-common",
+  ]) {
+    expect(await dress(helmet), helmet).toBe(false);
+    expect(await dress(helmet, true), helmet).toBe(false);
+    // Still worn, and back at once when the helmet comes off.
+    expect(stage.outfit.armour.neck).toBe(scarf);
+    expect(await dress(), helmet).toBe(true);
+  }
+});

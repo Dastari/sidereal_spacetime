@@ -36,6 +36,7 @@ const hudIcons = [
 const equipmentIcons = [
   "helmet",
   "visor",
+  "neck",
   "shoulders",
   "back",
   "chest",
@@ -79,7 +80,7 @@ export const iconGroups: readonly {
   },
   {
     title: "Crew",
-    icons: `user users user-plus user-x user-check helmet suit jetpack backpack oxygen heart medkit stamina food bed seat rank handshake fingerprint face-scan hair shirt headphones equipment-helmet equipment-visor equipment-shoulders equipment-back equipment-chest equipment-gloves equipment-belt equipment-legs equipment-boots`,
+    icons: `user users user-plus user-x user-check helmet suit jetpack backpack oxygen heart medkit stamina food bed seat rank handshake fingerprint face-scan hair shirt headphones equipment-helmet equipment-visor equipment-neck equipment-shoulders equipment-back equipment-chest equipment-gloves equipment-belt equipment-legs equipment-boots`,
   },
   {
     title: "Status and alerts",

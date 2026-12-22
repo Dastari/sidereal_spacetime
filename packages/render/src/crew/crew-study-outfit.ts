@@ -111,6 +111,12 @@ function coversVisor(helmet?: string, visor?: string) {
   );
 }
 
+/** A helmet over the whole head leaves no room for neckwear, also while its visor is open. */
+const coversNeck = (helmet?: string) =>
+  !!helmet &&
+  (!!CREW_STUDY.parts[helmet].visor ||
+    CREW_STUDY.parts[helmet].covers.includes("head"));
+
 /** Successful loaded parts own coverage. Requests retain old visibility until they settle. */
 export function createStudyCrewOutfit(
   scene: Scene,
@@ -158,6 +164,7 @@ export function createStudyCrewOutfit(
     const helmet = active.get("helmet")?.id;
     const integrated = coversVisor(helmet, visor?.id);
     visor?.stow(integrated);
+    active.get("neck")?.stow(coversNeck(helmet));
     const hair = active.get("hair");
     const pack = active.get("back")?.pack;
     const loose = !seated && hairState === "stand" && !pack?.tall;

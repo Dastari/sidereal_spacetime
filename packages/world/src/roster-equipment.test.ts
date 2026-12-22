@@ -428,6 +428,171 @@ describe("the clothing gift for characters made before it", () => {
   });
 });
 
+describe("neckwear in its own slot", () => {
+  const SCARF = "wardrobe-study-scarf_olive";
+  const SHAWL = "wardrobe-wear-shawl-homeport-rare";
+  const HAT = "wardrobe-wear-hat-drifter-common";
+  function wearer(name: string) {
+    const world = createWorldTestContext();
+    const { db } = world.harness;
+    const session = world.connectDevPlayer(name);
+    const id = create(world, session, "Scarf");
+    const items = () =>
+      [...db.inventoryItem.by_character.filter(id)].sort((a, b) =>
+        a.id < b.id ? -1 : 1,
+      );
+    const revision = () => db.inventoryState.characterId.find(id)!.revision;
+    const pack = [...db.inventoryContainer.by_character.filter(id)].find(
+      (c) => c.name === "Field backpack",
+    )!;
+    /** An owned item, worn in `slot` or lying in the pack. */
+    const add = (definitionId: string, slot: string, x = 0, y = 0) => {
+      const itemId = `${name}-${definitionId}`;
+      world.harness.withReducerTx(session.auth, (ctx) => {
+        ctx.db.inventoryItem.insert({
+          id: itemId,
+          characterId: id,
+          definitionId,
+          containerId: slot ? "" : pack.id,
+          equipmentSlot: slot,
+          x,
+          y,
+          rotated: false,
+          quantity: 1,
+        });
+        ctx.db.inventoryItemPin.insert({
+          itemId,
+          definitionId,
+          itemRevision: 1n,
+          weaponRevision: 0n,
+          source: "created",
+          pinnedMicros: 0n,
+        });
+      });
+      return itemId;
+    };
+    const enter = () =>
+      world.harness.withReducerTx(session.auth, (ctx) =>
+        worldModule.enterLab(ctx, { name: "Scarf" }),
+      );
+    const equip = (itemId: string, operationId: string) => {
+      const expectedRevision = revision();
+      world.harness.withReducerTx(session.auth, (ctx) =>
+        worldModule.equipInventoryItem(ctx, {
+          itemId,
+          expectedRevision,
+          operationId,
+        }),
+      );
+    };
+    const worn = () => slots(world, session, id);
+    return {
+      world,
+      db,
+      session,
+      id,
+      items,
+      revision,
+      pack,
+      add,
+      enter,
+      equip,
+      worn,
+    };
+  }
+
+  test("a scarf worn as headwear moves across on entry, once, and nothing else changes", () => {
+    const f = wearer("neck-move");
+    const scarf = f.add(SCARF, "helmet");
+    // Far over the carry limit: the move needs no room and takes none.
+    f.world.harness.withReducerTx(f.session.auth, (ctx) => {
+      const tank = [
+        ...ctx.db.inventoryContainer.by_character.filter(f.id),
+      ].find((c) => c.kind === "liquid")!;
+      ctx.db.inventoryContainer.id.update({
+        ...tank,
+        capacityLitres: 100,
+        maxMassKg: 80,
+        amountLitres: 60,
+      });
+    });
+    const before = f.items(),
+      at = f.revision();
+    expect(f.worn().neck).toBeUndefined();
+    f.enter();
+    const after = before.map((i) =>
+      i.id === scarf ? { ...i, equipmentSlot: "neck" } : i,
+    );
+    expect(f.items()).toEqual(after);
+    expect(f.worn()).toEqual({ ...STARTER, neck: SCARF });
+    expect(f.revision()).toBe(at + 1n);
+    expect(f.db.inventoryItemPin.itemId.find(scarf)).toMatchObject({
+      itemRevision: 1n,
+    });
+    f.enter();
+    f.enter();
+    expect(f.items()).toEqual(after);
+    expect(f.revision()).toBe(at + 1n);
+  });
+
+  test("hats, eyewear and stored neckwear stay where they are", () => {
+    const f = wearer("neck-leave");
+    f.add(HAT, "helmet");
+    f.add(SCARF, "", 0, 4);
+    f.enter();
+    const before = f.items(),
+      at = f.revision();
+    f.enter();
+    expect(f.items()).toEqual(before);
+    expect(f.revision()).toBe(at);
+    expect(f.worn()).toEqual({ ...STARTER, helmet: HAT });
+  });
+
+  test("goes on beside a hat, and swaps with the one worn when the backpack is full", () => {
+    const f = wearer("neck-swap");
+    f.add(HAT, "helmet");
+    const scarf = f.add(SCARF, "neck");
+    // The kit leaves the pack partly free. Fill every other cell with the shawl's neighbours.
+    const shawl = f.add(SHAWL, "", 0, 4);
+    const taken = new Set<string>();
+    for (const i of f.items().filter((i) => i.containerId === f.pack.id)) {
+      const { width, height } = inventoryDefinition(i.definitionId);
+      const [w, h] = i.rotated ? [height, width] : [width, height];
+      for (let x = i.x; x < i.x + w; x++)
+        for (let y = i.y; y < i.y + h; y++) taken.add(`${x},${y}`);
+    }
+    f.world.harness.withReducerTx(f.session.auth, (ctx) => {
+      for (let x = 0; x < f.pack.width; x++)
+        for (let y = 0; y < f.pack.height; y++)
+          if (!taken.has(`${x},${y}`)) {
+            const id = `fill-${x}-${y}`;
+            ctx.db.inventoryItem.insert({
+              id,
+              characterId: f.id,
+              definitionId: "power-cell",
+              containerId: f.pack.id,
+              equipmentSlot: "",
+              x,
+              y,
+              rotated: false,
+              quantity: 1,
+            });
+          }
+    });
+    const place = f.items().find((i) => i.id === shawl)!;
+    const count = f.items().length;
+    f.equip(shawl, "shawl-on");
+    expect(f.worn()).toEqual({ ...STARTER, helmet: HAT, neck: SHAWL });
+    expect(f.items().find((i) => i.id === scarf)).toMatchObject({
+      containerId: f.pack.id,
+      equipmentSlot: "",
+      x: place.x,
+      y: place.y,
+    });
+    expect(f.items()).toHaveLength(count);
+  });
+});
+
 describe("own_roster_equipment", () => {
   test("returns equipped definition ids for the caller's active and inactive characters", () => {
     const world = createWorldTestContext();

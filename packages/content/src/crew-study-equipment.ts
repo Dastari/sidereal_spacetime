@@ -59,8 +59,6 @@ export const STUDY_RP_WEARABLES: readonly StudyWearable[] = [
   ),
   ...[
     ["balaclava", "Balaclava"],
-    ["scarf_yellow", "Yellow scarf"],
-    ["scarf_olive", "Olive scarf"],
     ["earpiece_medic", "Medic earpiece"],
     ["headset_blue", "Blue headset"],
     ["headset_orange", "Orange headset"],
@@ -68,6 +66,10 @@ export const STUDY_RP_WEARABLES: readonly StudyWearable[] = [
   ].map(([id, name]) =>
     wearable(id, name, "helmet", `acc.${id}`, "pilot-visor"),
   ),
+  ...[
+    ["scarf_yellow", "Yellow scarf"],
+    ["scarf_olive", "Olive scarf"],
+  ].map(([id, name]) => wearable(id, name, "neck", `acc.${id}`, "pilot-visor")),
   wearable(
     "nurse-cap",
     "Nurse cap",

@@ -83,7 +83,9 @@ export interface ArsenalWearable extends StudyWearable {
 export const ARSENAL_WEARABLES: readonly ArsenalWearable[] = Object.entries(
   ARSENAL_PARTS,
 ).map(([part, { slot, label, set, weight }]) => {
-  const comparable = `${CLASS_REFERENCE[weight]}-${slot === "uniform" ? "chest" : slot}`;
+  // No crew set has neckwear. It is as big and heavy as the cap of its weight class.
+  const like = slot === "uniform" ? "chest" : slot === "neck" ? "helmet" : slot;
+  const comparable = `${CLASS_REFERENCE[weight]}-${like}`;
   const reference = characterComponent(comparable);
   if (!reference) throw new Error(`Arsenal part ${part} has no comparable`);
   const { massKg, grid } = slot === "uniform" ? UNIFORM : reference;
@@ -97,7 +99,7 @@ export const ARSENAL_WEARABLES: readonly ArsenalWearable[] = Object.entries(
     study: { id: part },
     iconUrl: characterComponentImageUrl(comparable),
     set,
-    ...(slot === "uniform" ? {} : { comparable }),
+    ...(like === slot ? { comparable } : {}),
   };
 });
 

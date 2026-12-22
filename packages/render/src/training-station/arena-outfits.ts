@@ -75,7 +75,7 @@ const ARSENAL_GROUPS: Readonly<Record<string, string>> = {
   "arsenal-clothing-r001": "New clothing",
   "arsenal-epics-r001": "Epic armour",
 };
-/** "Drifter", "Garrison beret", or "Drifter neck" for a piece that is a set of its own. */
+/** "Drifter", or "Garrison beret" for a piece that is a set of its own. */
 const setName = (set: string, family: string) =>
   capital(set.startsWith(family + "_") ? set.split(".")[0] : family).replaceAll(
     "_",
