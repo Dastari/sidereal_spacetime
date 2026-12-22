@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { stationWaysView, type StationWaysInput } from "./station-ways";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 
@@ -14,7 +15,9 @@ const at = (
   deck: number,
   x: number,
   y: number,
-  rows: Partial<Pick<StationWaysInput, "doors" | "lifts" | "gates">> = {},
+  rows: Partial<
+    Pick<StationWaysInput, "doors" | "lifts" | "gates" | "sections" | "clock">
+  > = {},
 ) =>
   stationWaysView({
     characterId: "me",
@@ -116,4 +119,66 @@ it("offers the button of a blast door while it is shut", () => {
     id: way.id,
   });
   expect(at(way.door.deck, p[0]!, p[1]!, rows(true)).action).toBeUndefined();
+});
+
+const dark = (sinceMicros: bigint) =>
+  KEYSTONE_SERVICES.sections.map(({ id }) => ({
+    sectionId: id,
+    level: "emergency",
+    motion: false,
+    sinceMicros,
+  }));
+const clock = () => 3_600_000;
+it("sends people to the stairs when a lift has no power", () => {
+  const door = lift.doors.get(2)!,
+    out = door.side === "e" ? 1 : -1,
+    y = (door.a[1] + door.b[1]) / 2;
+  const view = at(2, door.a[0] + out * 1.2, y, { sections: dark(1n), clock });
+  expect(view.action).toBeUndefined();
+  expect(view.notice).toEqual({ kind: "no-power", way: "lift" });
+  const inside = at(2, (x0 + x1) / 2, (y0 + y1) / 2, {
+    sections: dark(1n),
+    clock,
+  });
+  expect(inside.lift?.dead).toBe(true);
+});
+it("offers the crank only when the door's own cell is empty", () => {
+  const {
+      id,
+      at: spot,
+      deck,
+    } = KEYSTONE_PLAN.doors.find((d) => d.kind === "sliding")!,
+    along = ways.doorways.get(id)!.axis === 0,
+    here = [spot[0] + (along ? 0 : 1), spot[1] + (along ? 1 : 0)] as const;
+  const look = (since: bigint, open = false) =>
+    at(deck, ...here, {
+      sections: dark(since),
+      clock,
+      doors: open
+        ? [
+            {
+              wayId: id,
+              open,
+              fromOpen: 0,
+              sinceMicros: 1n,
+              locked: false,
+              refused: false,
+            },
+          ]
+        : [],
+    });
+  expect(look(3_500_000_000n).action).toBeUndefined();
+  expect(look(1n).action).toEqual({ kind: "door", id, label: "Crank open" });
+  expect(look(1n).notice).toEqual({ kind: "no-power", way: "door" });
+  expect(look(1n, true).action?.label).toBe("Crank shut");
+});
+it("offers the switch panel in the reactor hall", () => {
+  const panel = KEYSTONE_SERVICES.consoles.find((c) => c.room === "plant")!;
+  expect(at(panel.deck, panel.at[0], panel.at[1] - 1.6).action).toMatchObject({
+    kind: "power-console",
+    id: panel.id,
+  });
+  expect(at(panel.deck, panel.at[0], panel.at[1] - 6).action?.kind).not.toBe(
+    "power-console",
+  );
 });

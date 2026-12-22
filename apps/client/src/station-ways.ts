@@ -4,7 +4,16 @@
 import type { StationWayNotice } from "@sidereal/canvas-ui/station-lift";
 import type { StationLiftPanelState } from "@sidereal/canvas-ui/station-lift";
 import type { StationWaysState } from "@sidereal/render";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  stationDoorDrive,
+  stationPowerAnswers,
+  type StationPowerLevel,
+  type StationSectionState,
+} from "@sidereal/sim/station-sections";
+import {
+  stationStructure,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import {
   stationLiveOfRows,
   type StationDoorRow,
@@ -30,10 +39,15 @@ export interface StationWaysInput {
   doors: Iterable<StationDoorRow>;
   lifts: Iterable<StationLiftRow>;
   gates: Iterable<StationGateRow>;
+  /** Sections that do not have all their power. */
+  sections?: Iterable<Omit<StationSectionState, "level"> & { level: string }>;
+  /** Milliseconds, about the server's time. */
+  clock?: () => number;
 }
 export type StationWayAction =
   | { kind: "lift"; id: string; deck: number; label: string }
-  | { kind: "door"; id: string; label: string };
+  | { kind: "door"; id: string; label: string }
+  | { kind: "power-console"; id: string; label: string };
 export interface StationWaysView {
   scene: StationWaysState;
   action?: StationWayAction;
@@ -42,6 +56,8 @@ export interface StationWaysView {
 }
 /** Metres from a door or gate where it concerns the person. */
 const DOOR_M = 2.2;
+/** The server's reach to a switch panel, less a step. */
+const CONSOLE_M = 2.4;
 
 export function stationWaysView(
   input: StationWaysInput,
@@ -53,6 +69,10 @@ export function stationWaysView(
       doors: [...input.doors],
       lifts: [...input.lifts],
       gates: [...input.gates],
+      sections: [...(input.sections ?? [])].map((s) => ({
+        ...s,
+        level: s.level as StationPowerLevel,
+      })),
     },
     view: StationWaysView = {
       scene: {
@@ -66,11 +86,15 @@ export function stationWaysView(
     feet = settleStationWalk(station, live, { deck: visit.deck, ...at }, 0n),
     place = wingPlace(station, { deck: feet.deck, ...at }, feet.linkId);
   if (!place) return view;
+  const sections = new Map(rows.sections.map((s) => [s.sectionId, s])),
+    power = stationPowerAnswers(station.plan, (id) => sections.get(id)),
+    now = BigInt(Math.round((input.clock ?? Date.now)() * 1000));
 
   for (const [id, shaft] of ways.shafts) {
     const reach = stationLiftInReach(shaft, place);
     if (!reach) continue;
-    const state = liftOf(shaft, live);
+    const state = liftOf(shaft, live),
+      dead = power.link(id).level !== "mains";
     if (reach === "cabin")
       view.lift = {
         liftId: id,
@@ -81,8 +105,10 @@ export function stationWaysView(
         at: state.phase === "moving" ? state.from : state.to,
         to: state.to,
         phase: state.phase,
+        ...(dead ? { dead } : {}),
         called: shaft.spec.decks.filter((deck) => state.calls & (1 << deck)),
       };
+    else if (dead) view.notice = { kind: "no-power", way: "lift" };
     // With the doors open in front of us there is nothing to ask for.
     else if (
       state.phase === "moving" ||
@@ -114,11 +140,27 @@ export function stationWaysView(
     if (metres > nearest) continue;
     nearest = metres;
     const state = live.door(id);
+    const crank = stationDoorDrive(power.door(id), now) === "crank";
     view.notice = state?.refused
       ? { kind: state.locked ? "locked" : "staff-only" }
-      : undefined;
-    if (way.timing.mode === "button" && !view.action && !state?.open)
-      view.action = { kind: "door", id, label: "Open door" };
+      : crank && !state?.open
+        ? { kind: "no-power", way: "door" }
+        : undefined;
+    if (way.timing.mode === "none" || view.action?.kind === "lift") continue;
+    view.action = crank
+      ? { kind: "door", id, label: state?.open ? "Crank shut" : "Crank open" }
+      : way.timing.mode === "button" && !state?.open
+        ? { kind: "door", id, label: "Open door" }
+        : undefined;
+  }
+  for (const { id, kind, wing, deck, at: spot } of station.plan.fixtures) {
+    if (kind !== "power-console" || deck !== place.deck) continue;
+    const [x, y] = wingToStation(
+      station.plan.wings.find((w) => w.id === wing)!,
+      spot,
+    );
+    if (Math.hypot(x - at.x, y - at.y) <= CONSOLE_M)
+      view.action = { kind: "power-console", id, label: "Power console" };
   }
   for (const [id, gate] of ways.gates) {
     if (gate.wing !== place.wing || gate.deck !== place.deck) continue;

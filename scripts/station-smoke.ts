@@ -9,6 +9,7 @@ import {
   stationDeckId,
   stationStructure,
 } from "../packages/sim/src/station-structure";
+import { stationPowerSmoke } from "./station-power-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
@@ -29,6 +30,8 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
       tables.visibleStationDoors,
       tables.visibleStationLifts,
       tables.visibleStationGates,
+      tables.visibleStationSections,
+      tables.ownStationPower,
     ]);
   await wait(
     () =>
@@ -191,7 +194,8 @@ export async function stationSmoke(
       [wharf[0], wharf[1] + 2],
     ]);
     await wait(() => !!sees(a!, b!), "an open door shows the Wharf again");
-    const ways = await stationWaysSmoke(a!, b!, stranger!, wait);
+    const { liftId, ...ways } = await stationWaysSmoke(a!, b!, stranger!, wait);
+    const power = await stationPowerSmoke(a!, b!, stranger!, liftId, wait);
     for (const p of [a!, b!]) {
       await p.c.reducers.leaveStation({});
       await wait(
@@ -207,6 +211,7 @@ export async function stationSmoke(
       hiddenFromStrangers: true,
       doorHidesRoom: true,
       ...ways,
+      ...power,
     };
   } finally {
     for (const p of players) p.c.disconnect();

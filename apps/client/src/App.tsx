@@ -170,6 +170,7 @@ import {
 } from "./container-selection";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stationAction } from "./station-visit";
+import { openStationPowerService } from "./station-power-service";
 import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -586,6 +587,12 @@ export default function App({
         }
         case "atmosphere":
           return openAtmosphereService(
+            connection,
+            closeServicePanel,
+            invalidate,
+          );
+        case "station-power":
+          return openStationPowerService(
             connection,
             closeServicePanel,
             invalidate,
@@ -1160,6 +1167,7 @@ export default function App({
           doors: c.db.visibleStationDoors.iter(),
           lifts: c.db.visibleStationLifts.iter(),
           gates: c.db.visibleStationGates.iter(),
+          sections: c.db.visibleStationSections.iter(),
         })
       : undefined;
   const onStationWays =
@@ -2663,6 +2671,8 @@ export default function App({
       gui.current?.openContainer(live.current.storageId);
     else if (live.current.stationWay && current) {
       const way = live.current.stationWay;
+      if (way.kind === "power-console")
+        return openServicePanel("station-power");
       void perform(() =>
         way.kind === "lift"
           ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })

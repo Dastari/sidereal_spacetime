@@ -83,3 +83,20 @@ it("tells a refused person why, also for a reason it does not know", () => {
     stationWayNotice({ kind: "gate", reasons: ["constructor"] }).text,
   ).toBe("Not allowed");
 });
+
+it("shows a lift without power as dark, and says what to do instead", () => {
+  const choose = vi.fn();
+  kit.ui.draw = () => {
+    drawStationLiftPanel(kit.ui, area, { ...state, dead: true }, choose);
+  };
+  kit.paint();
+  kit.click("station-lift-west-1");
+  expect(choose).not.toHaveBeenCalled();
+  expect(stationLiftStatus({ ...state, dead: true })).toBe("No power");
+  expect(stationWayNotice({ kind: "no-power", way: "lift" }).text).toBe(
+    "Use the stairs",
+  );
+  expect(stationWayNotice({ kind: "no-power", way: "door" }).text).toContain(
+    "crank",
+  );
+});

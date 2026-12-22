@@ -24,6 +24,16 @@ const paints = (district: string): Record<StationSlot, string> => ({
   emit_b: "#ff9d3a",
   glass: "#7fd0ff",
 });
+/** How a row of the table is lit: all of it, without the machines and signs, or
+ * by emergency lamps only. */
+export type StationLighting = "mains" | "low" | "emergency";
+const EMERGENCY = {
+  /** What is left of a painted surface. */
+  paint: 0.2,
+  /** Door frames and edges of the floor show the way out. */
+  emit_a: [120, 58, 14],
+  emit_b: [255, 120, 28],
+} as const;
 /** Row of the paint table for a district. The last row is the outside. */
 export const stationPaletteRow = (plan: StationPlan, district: string) =>
   Math.max(
@@ -78,9 +88,28 @@ export function createStationMaterials(scene: Scene, plan: StationPlan) {
   clear.roughness = 0.15;
   clear.alpha = 0.22;
   clear.backFaceCulling = false;
+  const paint = albedo.slice(),
+    glow = emissive.slice();
   return {
     solid,
     clear,
+    /** Light one row differently. Cheap: two textures of 16 by 16. */
+    light(row: number, how: StationLighting) {
+      STATION_SLOTS.forEach((slot, column) => {
+        const texel = (row * COLUMNS + column) * 4;
+        for (let i = 0; i < 3; i++) {
+          albedo[texel + i] =
+            paint[texel + i]! * (how === "emergency" ? EMERGENCY.paint : 1);
+          emissive[texel + i] =
+            how === "emergency" && (slot === "emit_a" || slot === "emit_b")
+              ? EMERGENCY[slot][i]!
+              : glow[texel + i]! *
+                (how === "low" && slot === "emit_a" ? 0.4 : 1);
+        }
+      });
+      colors.update(albedo);
+      lamps.update(emissive);
+    },
     dispose() {
       solid.dispose();
       clear.dispose();

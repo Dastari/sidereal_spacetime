@@ -13,6 +13,7 @@ import {
   stationPiecesWithoutWays,
   type StationWaysState,
 } from "../station-ways-link";
+import { createStationPowerLights } from "../station-power-lights";
 import {
   createStationView,
   type StationInput,
@@ -25,6 +26,7 @@ interface StationSceneState {
   stationWays?: StationWaysState;
   localX?: number;
   localY?: number;
+  reducedMotion?: boolean;
   crewmates?: readonly { localX: number; localY: number }[];
 }
 interface Displayed {
@@ -61,6 +63,7 @@ export function createStationVessel(
     input.id,
     options.localMs,
   );
+  const lights = createStationPowerLights(view.station.plan, view.materials);
   const people = (
     state: StationSceneState,
     displayed: Displayed,
@@ -162,7 +165,14 @@ export function createStationVessel(
         dt,
         rooms: look?.rooms,
       });
-      return (live && ways.draw(at, toCamera, view.rooms.visible)) || changed;
+      const lit = lights.update(
+        state.stationWays?.sections ?? [],
+        dt,
+        state.reducedMotion,
+      );
+      return (
+        (live && ways.draw(at, toCamera, view.rooms.visible)) || lit || changed
+      );
     },
     dispose() {
       ways.dispose();

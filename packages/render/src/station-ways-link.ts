@@ -11,6 +11,11 @@ import {
   type StationOpening,
   type StationPassages,
 } from "@sidereal/sim/station-structure";
+import {
+  stationDoorDrive,
+  stationPowerAnswers,
+  type StationSectionState,
+} from "@sidereal/sim/station-sections";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import {
   createStationClock,
@@ -48,6 +53,8 @@ export interface StationWaysState {
   doors: readonly StationDoorRow[];
   lifts: readonly StationLiftRow[];
   gates: readonly StationGateRow[];
+  /** Sections of the station that do not have all their power. */
+  sections?: readonly StationSectionState[];
 }
 
 /** Kinds of opening whose portal and leaves are drawn here. */
@@ -116,6 +123,9 @@ export function createStationWaysLink(
     feet = { deck: ways.zeroDeck, z: 0, linkId: "" },
     shown: number | undefined;
 
+  const power = stationPowerAnswers(plan, (sectionId) =>
+    rows?.sections?.find((s) => s.sectionId === sectionId),
+  );
   function read(next: StationWaysState) {
     if (next === rows) return;
     const { doors, lifts, gates } = next;
@@ -193,6 +203,9 @@ export function createStationWaysLink(
         received,
         { deck: feet.deck, x: at.x, y: at.y },
         now,
+        next.sections?.length
+          ? (id) => stationDoorDrive(power.door(id), now) === "crank"
+          : undefined,
       );
     },
     /** Walls, doors and shafts of the deck under the feet, for prediction. */
