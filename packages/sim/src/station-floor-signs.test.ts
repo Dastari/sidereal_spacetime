@@ -16,7 +16,7 @@ import {
   type FloorPrint,
 } from "./station-floor-signs";
 import { walkByFloor } from "./station-floor-walk";
-import { stationFixtureSize } from "./station-structure";
+import { compileStation, stationFixtureSize } from "./station-structure";
 
 const floor = stationFloor(plan);
 const roomOf = new Map(plan.rooms.map((r) => [r.id, r]));
@@ -318,4 +318,23 @@ it("works on a small station with a turned second wing", () => {
   expect(
     new Set(prints.filter((p) => p.kind === "room").map((p) => p.room)),
   ).toEqual(new Set(["Dock", "Hall", "Shop"]));
+});
+
+it("keeps the posts of the overhead signs in the plan, where nobody walks through them", () => {
+  // The plan carries them so the server does not have to work out the floor.
+  const { frames } = stationFloor(plan);
+  for (const fixture of plan.fixtures)
+    if (frames.has(fixture.id))
+      expect([fixture.id, fixture.posts ?? []]).toEqual([
+        fixture.id,
+        frames
+          .get(fixture.id)!
+          .posts.map((p) => p.map((v) => Math.round(v * 100) / 100)),
+      ]);
+  const blockers = [...compileStation(plan).decks.values()].flatMap((deck) =>
+    deck.blockers.filter(({ kind }) => kind === "sign-post"),
+  );
+  expect(blockers.length).toBe(
+    [...frames.values()].reduce((n, { posts }) => n + posts.length, 0),
+  );
 });

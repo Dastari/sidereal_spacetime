@@ -473,23 +473,41 @@ export function stationFloor(plan: StationPlan): StationFloor {
         x0 > d.at[0] - d.width / 2 &&
         x1 < d.at[0] + d.width / 2,
     );
+  /** What lies in one room, so a spot is not checked against the whole deck. */
+  type Near = { rects: StationRect[]; lines: [StationPoint, StationPoint][] };
+  const nearby = new Map<string, Near>();
+  const inRoom = (room: StationRoom, s: Solid) =>
+    s.wing === room.wing && s.deck === room.deck && hit(room.rect, s.rect, 0.2);
+  const near = (room: StationRoom) => {
+    let list = nearby.get(room.id);
+    if (!list) {
+      list = {
+        rects: taken.filter((s) => inRoom(room, s)).map((s) => s.rect),
+        lines: runs
+          .filter((run) => run.room === room.id)
+          .flatMap((run) =>
+            run.points
+              .slice(1)
+              .map((p, i): Near["lines"][number] => [run.points[i], p]),
+          ),
+      };
+      nearby.set(room.id, list);
+    }
+    return list;
+  };
+  const take = (solid: Solid) => {
+    taken.push(solid);
+    for (const [id, list] of nearby)
+      if (inRoom(roomById.get(id)!, solid)) list.rects.push(solid.rect);
+  };
   const free = (room: StationRoom, box: StationRect, hidden = false) =>
     box[0] >= room.rect[0] + PRINT_WALL_M &&
     box[1] >= room.rect[1] + PRINT_WALL_M &&
     (hidden || box[1] >= room.rect[1] + NEAR_WALL_M || doorAt(room, box)) &&
     box[2] <= room.rect[2] - PRINT_WALL_M &&
     box[3] <= room.rect[3] - PRINT_WALL_M &&
-    !taken.some(
-      (s) =>
-        s.wing === room.wing && s.deck === room.deck && hit(box, s.rect, 0.15),
-    ) &&
-    !runs.some(
-      (run) =>
-        run.room === room.id &&
-        run.points.some(
-          (p, i) => i > 0 && segmentHits(run.points[i - 1], p, box, 0.3),
-        ),
-    );
+    !near(room).rects.some((rect) => hit(box, rect, 0.15)) &&
+    !near(room).lines.some(([a, b]) => segmentHits(a, b, box, 0.3));
   // Frames of the overhead signs: posts stand clear of lines, doors and stairs.
   const frames = new Map<string, SignFrame>();
   for (const sign of stationSigns(plan)) {
@@ -523,7 +541,7 @@ export function stationFloor(plan: StationPlan): StationFloor {
     const posts = [a, b].filter((e) => e.post).map((e) => e.p);
     frames.set(sign.id, { a: a.p, b: b.p, posts });
     for (const [x, y] of posts)
-      taken.push({
+      take({
         wing: room.wing,
         deck: room.deck,
         rect: [x - 0.3, y - 0.3, x + 0.3, y + 0.3],
@@ -543,6 +561,14 @@ export function stationFloor(plan: StationPlan): StationFloor {
     scales: readonly number[],
     ...shorter: { drop: readonly (keyof Wish)[]; scales: readonly number[] }[]
   ) => {
+    // The same size is tried with several fields: work its spots out once.
+    const known = new Map<string, StationPoint[]>();
+    const once = (size: [number, number]) => {
+      const key = size.join();
+      let list = known.get(key);
+      if (!list) known.set(key, (list = spots(size)));
+      return list;
+    };
     for (const hidden of [false, true])
       for (const { drop, scales: sizes } of [
         { drop: [], scales },
@@ -552,7 +578,7 @@ export function stationFloor(plan: StationPlan): StationFloor {
         for (const key of drop) delete less[key];
         // A narrower field, or none, before a smaller or shorter print.
         for (const field of hasField(wish) ? [FLOOR_FIELD_M, 0.2, 0] : [0]) {
-          const print = placeOne(less, spots, sizes, hidden, field);
+          const print = placeOne(less, once, sizes, hidden, field);
           if (print) return print;
         }
       }
@@ -569,25 +595,16 @@ export function stationFloor(plan: StationPlan): StationFloor {
     const room = roomById.get(wish.room)!;
     const [w, d] = floorPrintSize(wish);
     for (const scale of scales) {
-      const size: [number, number] = [w * scale, d * scale];
-      for (const at of spots(size)) {
-        const print: FloorPrint = {
-          ...wish,
-          wing: room.wing,
-          deck: room.deck,
-          at,
-          scale,
-          width: size[0],
-          depth: size[1],
-          field,
-        };
-        const box = boxOf({
-          ...print,
-          width: size[0] + field * 2,
-          depth: size[1] + field * 2,
-        });
+      const width = w * scale,
+        depth = d * scale;
+      const x = (wish.facing % 2 ? depth : width) / 2 + field,
+        y = (wish.facing % 2 ? width : depth) / 2 + field;
+      for (const at of spots([width, depth])) {
+        const box: StationRect = [at[0] - x, at[1] - y, at[0] + x, at[1] + y];
         if (!free(room, box, hidden)) continue;
-        taken.push({ wing: room.wing, deck: room.deck, rect: box });
+        take({ wing: room.wing, deck: room.deck, rect: box });
+        const { wing, deck } = room;
+        const print = { ...wish, wing, deck, at, scale, width, depth, field };
         prints.push(print);
         return print;
       }
@@ -749,6 +766,9 @@ export function stationFloor(plan: StationPlan): StationFloor {
   }
   const wayPrint = ({ line, s, arrow, must }: Stop) => {
     const roomId = roomAt(line.wing, line.deck, pathAt(line.points, s).p)?.id;
+    const others = runs.filter(
+      (run) => run.room === roomId && run.line !== line.id,
+    );
     const spots = (size: [number, number]) => {
       const out: { p: StationPoint; cost: number }[] = [];
       for (const slide of [
@@ -762,25 +782,16 @@ export function stationFloor(plan: StationPlan): StationFloor {
             const off = side * (size[0] / 2 + 0.36 + k * 0.35);
             const at: StationPoint = [p[0] + fy * off, p[1] - fx * off];
             // Best with no other line between the name and its own line.
-            const between = runs.filter(
-              (run) =>
-                run.room === roomId &&
-                run.line !== line.id &&
-                run.points.some(
-                  (q, i) =>
-                    i > 0 &&
-                    segmentHits(
-                      run.points[i - 1],
-                      q,
-                      [
-                        Math.min(p[0], at[0]),
-                        Math.min(p[1], at[1]),
-                        Math.max(p[0], at[0]),
-                        Math.max(p[1], at[1]),
-                      ],
-                      0.01,
-                    ),
-                ),
+            const across: StationRect = [
+              Math.min(p[0], at[0]),
+              Math.min(p[1], at[1]),
+              Math.max(p[0], at[0]),
+              Math.max(p[1], at[1]),
+            ];
+            const between = others.filter(({ points }) =>
+              points.some(
+                (q, i) => i > 0 && segmentHits(points[i - 1], q, across, 0.01),
+              ),
             ).length;
             out.push({
               p: at,

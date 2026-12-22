@@ -3247,7 +3247,11 @@
       "room": "atrium",
       "kind": "sign-hanging",
       "at": [134, 97],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [125.35, 97],
+        [142.65, 97]
+      ]
     },
     {
       "id": "sign-hanging-18",
@@ -3256,7 +3260,11 @@
       "room": "atrium",
       "kind": "sign-hanging",
       "at": [134, 63],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [127.6, 63],
+        [140.4, 63]
+      ]
     },
     {
       "id": "sign-hanging-19",
@@ -3265,7 +3273,11 @@
       "room": "arrivals",
       "kind": "sign-hanging",
       "at": [134, 109],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [125.35, 109],
+        [142.65, 109]
+      ]
     },
     {
       "id": "sign-hanging-20",
@@ -3301,7 +3313,8 @@
       "room": "lobby",
       "kind": "sign-hanging",
       "at": [110, 53],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [[114.4, 53]]
     },
     {
       "id": "map-kiosk-24",
@@ -4340,7 +4353,11 @@
       "room": "wharf",
       "kind": "sign-hanging",
       "at": [100, 133],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [95.6, 133],
+        [104.4, 133]
+      ]
     },
     {
       "id": "sign-hanging-129",
@@ -4349,7 +4366,11 @@
       "room": "wharf",
       "kind": "sign-hanging",
       "at": [134, 133],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [129.6, 133],
+        [138.4, 133]
+      ]
     },
     {
       "id": "sign-hanging-130",
@@ -4358,7 +4379,11 @@
       "room": "wharf",
       "kind": "sign-hanging",
       "at": [168, 133],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [163.6, 133],
+        [172.4, 133]
+      ]
     },
     {
       "id": "sign-hanging-131",
@@ -4367,7 +4392,11 @@
       "room": "wharf",
       "kind": "sign-hanging",
       "at": [202, 133],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [197.6, 133],
+        [206.4, 133]
+      ]
     },
     {
       "id": "sign-hanging-132",
@@ -4376,7 +4405,11 @@
       "room": "liner",
       "kind": "sign-hanging",
       "at": [206, 117],
-      "rotationDeg": 90
+      "rotationDeg": 90,
+      "posts": [
+        [206, 112.6],
+        [206, 121.4]
+      ]
     },
     {
       "id": "sign-hanging-133",
@@ -4385,7 +4418,11 @@
       "room": "lounge",
       "kind": "sign-hanging",
       "at": [172, 117],
-      "rotationDeg": 90
+      "rotationDeg": 90,
+      "posts": [
+        [172, 112.6],
+        [172, 121.4]
+      ]
     },
     {
       "id": "sign-hanging-134",
@@ -4430,7 +4467,11 @@
       "room": "hall",
       "kind": "sign-hanging",
       "at": [184, 82],
-      "rotationDeg": 90
+      "rotationDeg": 90,
+      "posts": [
+        [184, 77.6],
+        [184, 86.4]
+      ]
     },
     {
       "id": "sign-hanging-139",
@@ -4439,7 +4480,11 @@
       "room": "hall",
       "kind": "sign-hanging",
       "at": [200, 64],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [195.6, 64],
+        [204.4, 64]
+      ]
     },
     {
       "id": "sign-hanging-140",
@@ -4457,7 +4502,8 @@
       "room": "lobby",
       "kind": "sign-hanging",
       "at": [134, 57],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [[141.4, 57]]
     },
     {
       "id": "sign-hanging-142",
@@ -4466,7 +4512,11 @@
       "room": "gunsmith",
       "kind": "sign-hanging",
       "at": [100, 9],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [95.6, 9],
+        [104.4, 9]
+      ]
     },
     {
       "id": "sign-hanging-143",
@@ -4493,7 +4543,8 @@
       "room": "ring",
       "kind": "sign-hanging",
       "at": [134, 103],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [[138.4, 103]]
     },
     {
       "id": "sign-hanging-146",
@@ -4502,7 +4553,11 @@
       "room": "ring",
       "kind": "sign-hanging",
       "at": [134, 57],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [129.6, 57],
+        [138.4, 57]
+      ]
     },
     {
       "id": "sign-hanging-147",
@@ -4529,7 +4584,11 @@
       "room": "hotel",
       "kind": "sign-hanging",
       "at": [190, 117],
-      "rotationDeg": 90
+      "rotationDeg": 90,
+      "posts": [
+        [190, 112.6],
+        [190, 121.4]
+      ]
     },
     {
       "id": "sign-hanging-150",
@@ -4538,7 +4597,11 @@
       "room": "view",
       "kind": "sign-hanging",
       "at": [134, 49],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [129.6, 49],
+        [138.4, 49]
+      ]
     },
     {
       "id": "sign-hanging-151",
@@ -4547,7 +4610,8 @@
       "room": "wlobby",
       "kind": "sign-hanging",
       "at": [134, 91],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [[129.6, 91]]
     },
     {
       "id": "sign-hanging-152",
@@ -4574,7 +4638,11 @@
       "room": "lifth",
       "kind": "sign-hanging",
       "at": [74, 60],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [69.6, 60],
+        [78.4, 60]
+      ]
     },
     {
       "id": "sign-hanging-155",
@@ -4583,7 +4651,11 @@
       "room": "factory",
       "kind": "sign-hanging",
       "at": [118, 72],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [112.1, 72],
+        [123.9, 72]
+      ]
     },
     {
       "id": "sign-hanging-156",
@@ -4592,7 +4664,8 @@
       "room": "refinery",
       "kind": "sign-hanging",
       "at": [56, 82],
-      "rotationDeg": 90
+      "rotationDeg": 90,
+      "posts": [[56, 77.6]]
     },
     {
       "id": "sign-hanging-157",
@@ -4601,7 +4674,11 @@
       "room": "shops",
       "kind": "sign-hanging",
       "at": [174, 72],
-      "rotationDeg": 0
+      "rotationDeg": 0,
+      "posts": [
+        [169.6, 72],
+        [181.15, 72]
+      ]
     },
     {
       "id": "neon-158",

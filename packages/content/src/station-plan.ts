@@ -149,6 +149,8 @@ export interface StationFixture {
   /** A drawn shape beside the text, for example "bowl". */
   icon?: string;
   color?: string;
+  /** Where the posts of an overhead sign stand; `stationFloor` works them out. */
+  posts?: StationPoint[];
 }
 export interface StationPlan {
   schema: "sidereal.station-plan.v1";

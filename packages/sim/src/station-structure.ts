@@ -29,6 +29,8 @@ const BERTH_HATCH_M = 3;
 /** Half the thickness of every wall. Walls stand centred on tile edges. */
 export const STATION_WALL_HALF_M = 0.125;
 export const STATION_BODY_RADIUS_M = 0.3;
+/** Half the width of the foot of an overhead sign's post. */
+export const SIGN_POST_HALF_M = 0.16;
 
 /** Where a person, item, container, drone or shop is on a station. */
 export interface StationLocation {
@@ -519,6 +521,20 @@ export function compileStation(plan: StationPlan): CompiledStation {
       );
     }
   for (const fixture of plan.fixtures) {
+    for (const [i, [x, y]] of (fixture.posts ?? []).entries())
+      decks.get(fixture.deck)!.blockers.push({
+        id: `${fixture.id}:post-${i + 1}`,
+        deck: fixture.deck,
+        room: fixture.room,
+        kind: "sign-post",
+        heightM: 2.6,
+        polygon: corners([
+          x - SIGN_POST_HALF_M,
+          y - SIGN_POST_HALF_M,
+          x + SIGN_POST_HALF_M,
+          y + SIGN_POST_HALF_M,
+        ]).map((p) => wingToStation(wings.get(fixture.wing)!, p)),
+      });
     const size = stationFixtureSize(fixture);
     if (!size) continue;
     const wing = wings.get(fixture.wing)!,
