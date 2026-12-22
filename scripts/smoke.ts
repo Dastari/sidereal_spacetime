@@ -73,6 +73,32 @@ const wait = async (fn: () => boolean, message: string) => {
   }
   throw new Error("Timeout: " + message);
 };
+/**
+ * Holds a walk key like the game does: the command is sent again until `done`. The server uses a
+ * walk command for 300 ms only, so a single one is lost when a busy machine delays the world step.
+ */
+const holdWalk = async (
+  conn: Parameters<typeof nextSequence>[0],
+  walk: { dx: number; dy: number; sprint: boolean },
+  done: () => boolean,
+  message: string,
+) => {
+  const end = Date.now() + 7000;
+  while (Date.now() < end) {
+    await conn.reducers.setIntent({
+      sequence: nextSequence(conn),
+      throttle: 0,
+      turn: 0,
+      ...walk,
+    });
+    const again = Date.now() + 100;
+    while (Date.now() < again) {
+      if (done()) return;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
+  throw new Error("Timeout: " + message);
+};
 async function client(token?: string) {
   let saved = "";
   let ready = false;
@@ -678,15 +704,9 @@ if (restore) {
       /Occupy the control station to pilot/,
     );
     summary.unseated_control_rejected = true;
-    await a.reducers.setIntent({
-      sprint: false,
-      sequence: nextSequence(a),
-      throttle: 0,
-      turn: 0,
-      dx: 1,
-      dy: 0,
-    });
-    await wait(
+    await holdWalk(
+      a,
+      { dx: 1, dy: 0, sprint: false },
       () => [...a.db.ownCharacters.iter()][0].localX > 0,
       "local-frame walking",
     );
@@ -716,15 +736,9 @@ if (restore) {
     );
     const ownActor = () => [...a.db.ownCharacters.iter()][0];
     const sprintStartX = ownActor().localX;
-    await a.reducers.setIntent({
-      sequence: nextSequence(a),
-      throttle: 0,
-      turn: 0,
-      dx: 1,
-      dy: 0,
-      sprint: true,
-    });
-    await wait(
+    await holdWalk(
+      a,
+      { dx: 1, dy: 0, sprint: true },
       () => ownActor().sprinting && ownActor().localX > sprintStartX,
       "authoritative sprint displacement",
     );
@@ -769,15 +783,12 @@ if (restore) {
       () => leaveNativePilot(a),
       () => smokePilotDiagnostics(a),
     );
-    await a.reducers.setIntent({
-      sequence: nextSequence(a),
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: -1,
-      sprint: true,
-    });
-    await wait(() => ownActor().sprinting, "sprint before input timeout");
+    await holdWalk(
+      a,
+      { dx: 0, dy: -1, sprint: true },
+      () => ownActor().sprinting,
+      "sprint before input timeout",
+    );
     await wait(() => !ownActor().sprinting, "input timeout clears sprint");
     await enterNativePilotSeatFresh({
       phase: "alpha:seated-walk-block:enter-pilot",
@@ -803,17 +814,14 @@ if (restore) {
       () => leaveNativePilot(a),
       () => smokePilotDiagnostics(a),
     );
-    await a.reducers.setIntent({
-      sequence: nextSequence(a),
-      throttle: 0,
-      turn: 0,
-      // Keep a live sprint inside pilot reach while waiting for the next
-      // power sample. Full lateral sprint now clears that radius in two ticks.
-      dx: 0.15,
-      dy: 0,
-      sprint: true,
-    });
-    await wait(() => ownActor().sprinting, "sprint before station acquisition");
+    // Keep a live sprint inside pilot reach while waiting for the next power
+    // sample. Full lateral sprint clears that radius in two ticks.
+    await holdWalk(
+      a,
+      { dx: 0.15, dy: 0, sprint: true },
+      () => ownActor().sprinting,
+      "sprint before station acquisition",
+    );
     await enterNativePilotSeatFresh({
       phase: "alpha:sprint-acquisition:acquire-pilot",
       conn: a,

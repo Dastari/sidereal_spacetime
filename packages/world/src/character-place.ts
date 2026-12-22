@@ -1,0 +1,183 @@
+/**
+ * Who and where a character is, without the exact position (#498).
+ *
+ * The `character` row changes at every step somebody walks, and SpacetimeDB runs a view again when
+ * any row it read has changed. Almost every view reads the caller's own character to learn who it
+ * is, so walking ran all of them 20 times a second. `character_place` repeats the slow columns and
+ * is written only when one of them changes.
+ *
+ * Views do not read it by name: `auth.gameView` hands them a `ctx.db.character` that answers from
+ * this row and reads the real `character` row only when a view uses `localX`, `localY` or
+ * `sprinting`. So a view always returns what it returned before, and runs again at a step only
+ * when it used the position.
+ *
+ * `character` stays the authority. Reducers read and write it, and every write goes through
+ * `saveCharacter` or `insertCharacter`, which bring this row along in the same transaction
+ * (character-place.test.ts looks for writes that do not).
+ */
+import type { Identity } from "spacetimedb";
+import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
+import type { characterPlace } from "./character-place-tables";
+import type world from "./index";
+
+type Place = Infer<typeof characterPlace.rowType>;
+type Db = ReducerCtx<InferSchema<typeof world>>["db"];
+type CharacterTable = Db["character"];
+type Character = NonNullable<ReturnType<CharacterTable["id"]["find"]>>;
+/** Small databases of older tests have no place table; everything then reads `character`. */
+type PlaceDb = Pick<Db, "character"> & Partial<Pick<Db, "characterPlace">>;
+
+const isPlaced = (row: { localX: number; localY: number }) =>
+  Number.isFinite(row.localX) && Number.isFinite(row.localY);
+const placeOf = (row: Character): Place => ({
+  id: row.id,
+  owner: row.owner,
+  name: row.name,
+  shipId: row.shipId,
+  connected: row.connected,
+  placed: isPlaced(row),
+});
+
+/** Bring a character's place row in line with its `character` row. */
+export function syncPlace(db: PlaceDb, row: Character) {
+  const places = db.characterPlace;
+  if (!places) return;
+  const old = places.id.find(row.id);
+  if (!old) return syncAllPlaces(db);
+  if (
+    old.shipId !== row.shipId ||
+    old.connected !== row.connected ||
+    old.name !== row.name ||
+    old.placed !== isPlaced(row) ||
+    !old.owner.isEqual(row.owner)
+  )
+    places.id.update(placeOf(row));
+}
+/**
+ * All characters at once: the first write after this table was added must not leave an account
+ * with a place for only some of its characters.
+ */
+function syncAllPlaces(db: PlaceDb) {
+  const places = db.characterPlace;
+  if (!places) return;
+  for (const place of [...places.iter()])
+    if (!db.character.id.find(place.id)) places.id.delete(place.id);
+  for (const row of [...db.character.iter()])
+    if (places.id.find(row.id)) syncPlace(db, row);
+    else places.insert(placeOf(row));
+}
+/** World step: fills the table after an upgrade. Costs two counts when nothing is missing. */
+export function fillPlaces(db: PlaceDb) {
+  if (db.characterPlace && db.characterPlace.count() !== db.character.count())
+    syncAllPlaces(db);
+}
+
+/**
+ * The one way to change a `character` row. Some callers describe only the tables and columns they
+ * use; the row they pass on is still the whole stored row.
+ */
+export function saveCharacter<T extends { id: string; connected: boolean }>(
+  ctx: { db: { character: { id: { update(row: T): unknown } } } },
+  row: T,
+) {
+  const saved = ctx.db.character.id.update(row);
+  syncPlace(ctx.db as PlaceDb, row as unknown as Character);
+  return saved;
+}
+/** The one way to add a `character` row. */
+export function insertCharacter(ctx: { db: PlaceDb }, row: Character) {
+  const saved = ctx.db.character.insert(row);
+  syncPlace(ctx.db, row);
+  return saved;
+}
+
+/** A character row whose position is read only when somebody asks for it. */
+function placedCharacter(
+  db: PlaceDb,
+  place: Place,
+): Character & { placed: boolean } {
+  let row: Character | null | undefined;
+  const exact = () => (row ??= db.character.id.find(place.id));
+  return {
+    id: place.id,
+    owner: place.owner,
+    name: place.name,
+    shipId: place.shipId,
+    connected: place.connected,
+    placed: place.placed,
+    // Enumerable on purpose: a view that copies the row gets a true copy.
+    get localX() {
+      return exact()?.localX ?? NaN;
+    },
+    get localY() {
+      return exact()?.localY ?? NaN;
+    },
+    get sprinting() {
+      return exact()?.sprinting ?? false;
+    },
+  };
+}
+/**
+ * The body for `standingSupport`. Decks are flat: the height does not depend on where the body
+ * stands, only on whether it has a position at all, so the position itself is not read.
+ */
+export function supportedBody(
+  body: Pick<Character, "id" | "shipId" | "localX" | "localY"> & {
+    placed?: boolean;
+  },
+) {
+  const at = (body.placed ?? isPlaced(body)) ? 0 : NaN;
+  return { id: body.id, shipId: body.shipId, localX: at, localY: at };
+}
+/**
+ * `db.character` for views. A key without a place row falls back to the real table, which covers
+ * the moment between an upgrade and the first world step.
+ */
+function placedCharacters(db: PlaceDb) {
+  const places = db.characterPlace!;
+  function* rows(
+    found: Iterable<Place>,
+    real: () => Iterable<Character>,
+  ): Generator<Character, undefined> {
+    let any = false;
+    for (const place of found) {
+      any = true;
+      yield placedCharacter(db, place);
+    }
+    if (!any) yield* real();
+    return undefined;
+  }
+  return {
+    id: {
+      find(id: string) {
+        const place = places.id.find(id);
+        return place ? placedCharacter(db, place) : db.character.id.find(id);
+      },
+    },
+    by_owner: {
+      filter: (owner: Identity) =>
+        rows(places.by_owner.filter(owner), () =>
+          db.character.by_owner.filter(owner),
+        ),
+    },
+    by_ship: {
+      filter: (shipId: string) =>
+        rows(places.by_ship.filter(shipId), () =>
+          db.character.by_ship.filter(shipId),
+        ),
+    },
+    iter: () => db.character.iter(),
+    count: () => db.character.count(),
+  };
+}
+/** The same view context with `db.character` answered from the place rows. */
+export function placedContext<C extends { db: object }>(ctx: C): C {
+  const db = ctx.db as PlaceDb;
+  if (!db.characterPlace) return ctx;
+  return {
+    ...ctx,
+    db: Object.create(db, {
+      character: { value: placedCharacters(db), enumerable: true },
+    }),
+  };
+}
