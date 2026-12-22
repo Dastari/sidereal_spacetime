@@ -27,10 +27,13 @@ export const WATCH_BEATS: Readonly<Record<string, readonly WatchBeat[]>> = {
       drones: ["trooper", "trooper"],
       level: 5,
       round: [
-        [117, 109.5],
-        [151, 109.5],
-        [151, 120],
-        [117, 120],
+        [117, 108.8],
+        [144, 108.8],
+        [144, 117.2],
+        [117, 117.2],
+        // Back past the berth board, which stands across the west end.
+        [128.5, 117.2],
+        [128.5, 108.8],
       ],
     },
   ],
