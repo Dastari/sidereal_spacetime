@@ -108,7 +108,7 @@ export function createStationCargo(scene: Scene, root: TransformNode) {
     );
     beams.bakeTransformIntoVertices(Matrix.Translation(0, 0.5, 0));
     const material = new StandardMaterial("station-cargo-beams", scene);
-    material.emissiveColor = Color3.FromHexString("#46d8ff");
+    material.emissiveColor = Color3.FromHexString("#19e9fd");
     material.disableLighting = true;
     material.alpha = 0.2;
     material.alphaMode = Constants.ALPHA_ADD;
