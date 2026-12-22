@@ -1,6 +1,10 @@
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import {
+  CREW_PACK_MOUNTS,
+  type PackMount,
+} from "@sidereal/content/crew-pack-mounts";
 
 /**
  * Lays a slung weapon against whatever is worn on the back, from the shapes alone.
@@ -80,8 +84,15 @@ export type WornBack = {
   chest: Heights;
   /** That and everything else a weapon has to stay behind. */
   clear: Heights;
+  /** The same without the pack, for a weapon that hangs beside it. */
+  body: Heights;
+  /** Catalogue part that is worn as a pack. */
+  pack?: string;
 };
 
+/** The catalogue part a mesh on the back belongs to, if it is one. */
+export const packOf = (mesh: string) =>
+  /(?:^|-)((?:[a-z0-9_]+\.)*back(?:\.[a-z0-9_]+)*)(?:-|$)/.exec(mesh)?.[1];
 const same = (a: Heights, b: Heights) => a.every((z, i) => z === b[i]);
 
 /** The back as it is worn now; the one measured before if nothing about it has changed. */
@@ -90,7 +101,9 @@ export function wornBack(
   before?: WornBack,
 ): WornBack {
   const chest = heights(),
-    clear = heights();
+    clear = heights(),
+    body = heights();
+  let pack: string | undefined;
   const tri = new Float64Array(9);
   for (const mesh of meshes) {
     const bones =
@@ -103,12 +116,15 @@ export function wornBack(
       weight = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind),
       corners = mesh.getIndices();
     if (!at || !index || !weight || !corners) continue;
+    const packed = packOf(mesh.name);
+    pack ??= packed;
     for (let i = 0; i < corners.length; i += 3) {
       const v = corners[i];
       let most = 0;
       for (let k = 1; k < 4; k++)
         if (weight[v * 4 + k] > weight[v * 4 + most]) most = k;
-      const bone = bones[index[v * 4 + most]]?.name ?? "";
+      // Whatever moves on a pack rides on it.
+      const bone = packed ? "chest" : (bones[index[v * 4 + most]]?.name ?? "");
       const more =
         bone === "chest" || bone === "neck"
           ? 0
@@ -123,6 +139,7 @@ export function wornBack(
           tri[c * 3 + k] = at[corners[i + c] * 3 + k] / VOX;
       if (bone === "chest") raise(chest, tri, 0);
       else raise(clear, tri, 0, more);
+      if (!packed) raise(body, tri, 0, more);
     }
   }
   for (let y = 0; y < TALL; y++) {
@@ -134,11 +151,17 @@ export function wornBack(
       const arms = beside > besideArms(up) ? ARMS.behind : EMPTY;
       const k = y * WIDE + x;
       clear[k] = Math.max(clear[k], chest[k], legs, arms);
+      // Heels kick up behind the body, not beside it.
+      body[k] = Math.max(body[k], beside < 9.5 ? legs : EMPTY, arms);
     }
   }
-  return before && same(before.chest, chest) && same(before.clear, clear)
+  return before &&
+    before.pack === pack &&
+    same(before.chest, chest) &&
+    same(before.clear, clear) &&
+    same(before.body, body)
     ? before
-    : { chest, clear };
+    : { chest, clear, body, pack };
 }
 
 export type SlungPose = {
@@ -148,6 +171,8 @@ export type SlungPose = {
   room: readonly [Float32Array, Float32Array];
   /** Lean of the weapon's muzzle across the body, radians. */
   slant: number;
+  /** Clips that hold it to the side of a pack: opposite corners, rest-pose voxels. */
+  clips?: { from: Vector3; to: Vector3 }[];
 };
 
 /** Triangles of an item in its own frame, rig metres. */
@@ -364,6 +389,9 @@ export function slingWeapon(
   back: WornBack,
 ): SlungPose | undefined {
   if (!item.length) return;
+  const mount = back.pack && CREW_PACK_MOUNTS[back.pack];
+  const beside = mount && besidePack(item, back, mount);
+  if (beside) return beside;
   // Either side of it may be the one that lies closer. An outline tells the good ways from the bad;
   // which of those lies best shows once it is laid down.
   const ways = ([1, -1] as const)
@@ -376,6 +404,158 @@ export function slingWeapon(
     if (laid && (!best || laid.cost < best.cost)) best = laid;
   }
   return best?.pose;
+}
+
+/** Muzzle this much further back than the butt, so the hand swings past it, radians. */
+const TURNED = (11 * Math.PI) / 180;
+/** Air between the weapon and the side of the pack, the furthest out it may reach, how far behind
+ * the pack it may stick out, and the least of it that has to lie along the pack, voxels. It
+ * starts this far behind the spine, clear of an upper arm that swings back. */
+const BESIDE = { air: 0.15, from: 8.5, out: 16.5, behind: 15, along: 6 };
+/** The butt of a weapon beside a pack comes about this high, and a long one hangs down to here. */
+const BUTT = 38,
+  DEEPEST = 8;
+
+/** Upright against the right side of the pack, muzzle down and sights to the front. */
+function besidePack(
+  item: Float32Array,
+  back: WornBack,
+  mount: PackMount,
+): SlungPose | undefined {
+  const s = Math.sin(TURNED),
+    c = Math.cos(TURNED);
+  // Item axes in the rest pose: its left side to the pack.
+  const x = new Vector3(1, 0, 0),
+    y = new Vector3(0, -s, -c),
+    z = new Vector3(0, c, -s);
+  const placed = new Float64Array(item.length);
+  const low = [Infinity, Infinity, Infinity],
+    high = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < item.length; i += 3) {
+    const a = item[i] / VOX,
+      b = item[i + 1] / VOX,
+      d = item[i + 2] / VOX;
+    placed[i] = a * x.x;
+    placed[i + 1] = b * y.y + d * z.y;
+    placed[i + 2] = b * y.z + d * z.z;
+    for (let k = 0; k < 3; k++) {
+      low[k] = Math.min(low[k], placed[i + k]);
+      high[k] = Math.max(high[k], placed[i + k]);
+    }
+  }
+  const at = new Vector3(mount.side + BESIDE.air - low[0], 0, 0);
+  if (high[0] + at.x > BESIDE.out) return;
+  // Middle on the middle of the pack, off the heels and no higher than a sling hangs one.
+  const tall = high[1] - low[1];
+  const top = Math.max(
+    DEEPEST + tall,
+    Math.min(
+      Math.max(LOWEST + tall, (mount.top + mount.bottom + tall) / 2),
+      TOP,
+      mount.lid - 0.3,
+    ),
+  );
+  if (top > mount.lid) return;
+  at.y = top - high[1];
+  if (
+    Math.min(top, mount.top) - Math.max(top - tall, mount.bottom) <
+    BESIDE.along
+  )
+    return;
+  for (let i = 0; i < placed.length; i += 3) {
+    placed[i] += at.x;
+    placed[i + 1] += at.y;
+    placed[i + 2] = -placed[i + 2];
+  }
+  const under = heights();
+  for (let i = 0; i < placed.length; i += 9) raise(under, placed, i);
+  // Pushed forward until it meets the body, or is in line with the front of the pack.
+  at.z = Math.max(BESIDE.from, mount.front) - low[2];
+  for (let k = 0; k < under.length; k++)
+    if (under[k] > EMPTY / 2 && back.body[k] > EMPTY / 2)
+      at.z = Math.max(at.z, back.body[k] + under[k]);
+  if (high[2] + at.z > mount.rear + BESIDE.behind) return;
+  for (let k = 0; k < under.length; k++)
+    if (under[k] > EMPTY / 2) under[k] -= at.z;
+  const bottom = Math.max(mount.bottom, top - tall),
+    middle = (bottom + Math.min(top, mount.top)) / 2,
+    reach = (Math.min(top, mount.top) - bottom) / 2 - 1.6;
+  // Brackets on the side of the pack, reaching back to the weapon where it is at that height.
+  const clips = [-1, 1].map((n) => {
+    const up = middle + n * reach;
+    let near = Infinity;
+    for (let v = Math.floor((up - 0.8) / CELL); v * CELL < up + 0.8; v++)
+      for (let u = 0; u < WIDE; u++)
+        if (under[v * WIDE + u] > EMPTY / 2)
+          near = Math.min(near, -under[v * WIDE + u]);
+    if (near === Infinity) near = low[2] + at.z;
+    const from = Math.min(mount.rear - 3, Math.max(mount.front + 1, near));
+    return {
+      from: new Vector3(mount.side - 0.6, up - 0.8, from),
+      to: new Vector3(
+        mount.side + BESIDE.air + 0.5,
+        up + 0.8,
+        Math.max(mount.rear - 1.2, near + 3),
+      ),
+    };
+  });
+  return {
+    frame: Matrix.FromValues(
+      ...[x.x, x.y, x.z, 0],
+      ...[y.x, y.y, y.z, 0],
+      ...[z.x, z.y, z.z, 0],
+      ...[at.x * VOX, at.y * VOX, at.z * VOX, 1],
+    ),
+    room: roomForArms(under, ELBOW),
+    slant: 0,
+    clips,
+  };
+}
+
+/** The side of a pack that can carry a weapon, or undefined if it is too wide or has no flat of
+ * its own there. `CREW_PACK_MOUNTS` keeps the result for every pack; a test compares the two. */
+export function measurePackMount(tri: Float32Array): PackMount | undefined {
+  // Furthest out in each cell of its right side, by height and depth.
+  const deep = 40,
+    out = new Float32Array(TALL * deep).fill(EMPTY);
+  const n = 12;
+  for (let i = 0; i < tri.length; i += 9)
+    for (let p = 0; p <= n; p++)
+      for (let q = 0; p + q <= n; q++) {
+        const at = (k: number) =>
+          (tri[i + k] * (n - p - q) + tri[i + 3 + k] * p + tri[i + 6 + k] * q) /
+          n /
+          VOX;
+        const v = Math.floor(at(1) / CELL),
+          w = Math.floor(at(2));
+        if (v < 0 || v >= TALL || w < ARMS.behind || w >= deep) continue;
+        out[v * deep + w] = Math.max(out[v * deep + w], at(0));
+      }
+  // Wings and lids above the hung weapon do not count, but they are what it has to stay under.
+  let side = EMPTY;
+  const over = (from: number, to: number) => {
+    let most = EMPTY;
+    for (let v = from / CELL; v < to / CELL; v++)
+      for (let w = 0; w < deep; w++) most = Math.max(most, out[v * deep + w]);
+    return most;
+  };
+  side = over(LOWEST, BUTT);
+  let lid = HIGHEST;
+  for (let up = HIGHEST - 1; up >= BUTT; up--)
+    if (over(up, up + 1) > side) lid = up;
+  const near = side - 1.6;
+  const mount = { side, top: 0, bottom: TOP, front: deep, rear: 0, lid };
+  for (let v = LOWEST / CELL; v < Math.min(TOP, lid) / CELL; v++)
+    for (let w = 0; w < deep; w++) {
+      if (out[v * deep + w] < near) continue;
+      mount.top = Math.max(mount.top, (v + 1) * CELL);
+      mount.bottom = Math.min(mount.bottom, v * CELL);
+      mount.front = Math.min(mount.front, w);
+      mount.rear = Math.max(mount.rear, w + 1);
+    }
+  if (side > 14.2 || mount.top - mount.bottom < 7 || mount.rear < 9) return;
+  mount.side = Math.round(side * 10) / 10;
+  return mount;
 }
 
 /** Laid on the back this way, its own surface on that of the back. */
@@ -502,12 +682,14 @@ function layDown(
 }
 
 /** An arm is about this thick around its bones, voxels, with 18 mm of air. */
-const ARM = 2.5 + 0.63;
+const ARM = 2.5 + 0.63,
+  /** A bent elbow reaches this much further towards a weapon that hangs right behind it. */
+  ELBOW = 1.4;
 /** Height of one step of the room for the arms, voxels. */
 export const LEVEL = 1;
 
 /** How far back each arm can swing before it meets the weapon, by height. */
-function roomForArms(under: Heights): SlungPose["room"] {
+function roomForArms(under: Heights, more = 0): SlungPose["room"] {
   return ([1, -1] as const).map((side) => {
     const front = new Float32Array(Math.round((TALL * CELL) / LEVEL)).fill(1e3);
     for (let v = 0; v < TALL; v++) {
@@ -521,7 +703,7 @@ function roomForArms(under: Heights): SlungPose["room"] {
         for (let d = -2; d <= 2; d++) {
           const i = Math.floor(up / LEVEL) + d;
           if (i >= 0 && i < front.length)
-            front[i] = Math.min(front[i], -reach - ARM);
+            front[i] = Math.min(front[i], -reach - ARM - more);
         }
       }
     }
@@ -536,7 +718,8 @@ function roomForArms(under: Heights): SlungPose["room"] {
         sum += Math.min(z, far);
         n++;
       }
-      eased[i] = front[i] > 100 && sum / n >= far ? 1e3 : sum / n;
+      eased[i] =
+        front[i] > 100 && sum / n >= far ? 1e3 : Math.min(front[i], sum / n);
     }
     return eased;
   }) as unknown as SlungPose["room"];

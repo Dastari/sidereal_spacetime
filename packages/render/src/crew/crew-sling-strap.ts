@@ -6,7 +6,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { setMeshRole } from "../mesh-roles";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
-import { STRAP } from "./crew-sling";
+import { packOf, STRAP, type SlungPose } from "./crew-sling";
 
 const VOX = 1 / 32;
 /** Webbing, voxels. */
@@ -34,7 +34,7 @@ function slice(meshes: readonly AbstractMesh[], lean: number) {
   for (const mesh of meshes) {
     // Worn under a pack, over everything else.
     const bones =
-      mesh.isEnabled() && mesh.name !== STRAP && !/\bback\./.test(mesh.name)
+      mesh.isEnabled() && mesh.name !== STRAP && !packOf(mesh.name)
         ? mesh.skeleton?.bones
         : undefined;
     if (!bones) continue;
@@ -178,14 +178,82 @@ export function createSlingStrap(
       indices.push(a, b, c, b, d, c);
     }
   }
-  const scene = body.getScene();
-  const strap = new Mesh(STRAP, scene);
   const data = new VertexData();
   data.positions = positions;
   data.normals = normals;
   data.indices = indices;
   data.matricesIndices = joints;
   data.matricesWeights = weights;
+  return wear(body, data, new Color3(0.035, 0.036, 0.034), 0, 0.85);
+}
+
+/** Clips that hold a weapon to the side of a pack: small dark blocks that move with the chest,
+ * given by opposite corners in rest-pose voxels. */
+export function createPackClips(
+  meshes: readonly AbstractMesh[],
+  clips: NonNullable<SlungPose["clips"]>,
+) {
+  const body = meshes.find(
+    (m) => m.isEnabled() && m.skeleton && m.name !== STRAP,
+  );
+  if (!body) return;
+  const chest = body.skeleton!.bones.findIndex((b) => b.name === "chest");
+  const data = new VertexData();
+  const positions: number[] = [],
+    normals: number[] = [],
+    indices: number[] = [];
+  for (const { from, to } of clips) {
+    const low = from.asArray(),
+      high = to.asArray();
+    for (let axis = 0; axis < 3; axis++)
+      for (const end of [0, 1]) {
+        const first = positions.length / 3,
+          [u, w] = [(axis + 1) % 3, (axis + 2) % 3];
+        for (const [i, k] of [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ]) {
+          const p = [0, 0, 0],
+            n = [0, 0, 0];
+          p[axis] = end ? high[axis] : low[axis];
+          p[u] = i ? high[u] : low[u];
+          p[w] = k ? high[w] : low[w];
+          n[axis] = end ? 1 : -1;
+          positions.push(...p.map((q) => q * VOX));
+          normals.push(...n);
+        }
+        const [b, d] = end ? [1, 3] : [3, 1];
+        indices.push(first, first + b, first + 2, first, first + 2, first + d);
+      }
+  }
+  const count = positions.length / 3;
+  data.positions = positions;
+  data.normals = normals;
+  data.indices = indices;
+  data.matricesIndices = Array.from({ length: count }, () => [
+    chest,
+    0,
+    0,
+    0,
+  ]).flat();
+  data.matricesWeights = Array.from({ length: count }, () => [
+    1, 0, 0, 0,
+  ]).flat();
+  return wear(body, data, new Color3(0.045, 0.047, 0.05), 0.6, 0.5);
+}
+
+/** Put a small mesh on the skeleton the outfit is worn on. */
+function wear(
+  body: AbstractMesh,
+  data: VertexData,
+  color: Color3,
+  metallic: number,
+  roughness: number,
+) {
+  const scene = body.getScene();
+  const strap = new Mesh(STRAP, scene);
   data.applyToMesh(strap);
   strap.parent = body.parent;
   strap.position.copyFrom(body.position);
@@ -197,9 +265,9 @@ export function createSlingStrap(
   strap.alwaysSelectAsActiveMesh = body.alwaysSelectAsActiveMesh;
   strap.receiveShadows = body.receiveShadows;
   const material = new PBRMaterial(STRAP, scene);
-  material.albedoColor = new Color3(0.035, 0.036, 0.034);
-  material.metallic = 0;
-  material.roughness = 0.85;
+  material.albedoColor = color;
+  material.metallic = metallic;
+  material.roughness = roughness;
   material.backFaceCulling = false;
   setPbrLightBudget(material, GAME_PBR_LIGHT_LIMIT);
   strap.material = material;

@@ -93,6 +93,9 @@ import {
 } from "./crew-asset-cache";
 
 type Mask = "full" | "upper" | "lower";
+/** Where a hand should be in the world, and how firmly it is taken there. */
+export type HandGuide = () => { goal: Matrix; weight: number } | undefined;
+
 export type VoxelCrewBodyRegion = VoxelCrewRegion;
 type Track = {
   group: AnimationGroup;
@@ -385,6 +388,7 @@ export async function createVoxelCrewVisual(
       )
     : undefined;
   let slungRoom: SlungPose["room"] | undefined;
+  let gripGuide: HandGuide | undefined;
   const slingArms =
     study && !options.mannequin
       ? createSlingArms(joints, container.skeletons[0])
@@ -541,6 +545,25 @@ export async function createVoxelCrewVisual(
         study ? gripGoal : supportTarget.computeWorldMatrix(true),
       ) * modelScale;
   }
+  /** Lead a hand towards something that moves by itself. */
+  function leadHand(side: "R" | "L", guide: HandGuide | undefined) {
+    const led = guide?.();
+    const upper = joints.get("upper_arm." + side),
+      lower = joints.get("forearm." + side),
+      end = joints.get("hand." + side),
+      effector = joints.get("prop." + side);
+    if (!led || led.weight <= 0 || !upper || !lower || !end || !effector)
+      return;
+    if (led.weight < 1)
+      Matrix.DecomposeLerpToRef(
+        effector.computeWorldMatrix(true),
+        led.goal,
+        led.weight,
+        gripScratch,
+      );
+    else gripScratch.copyFrom(led.goal);
+    solveTwoBone({ root: rigRoot, upper, lower, end, effector }, gripScratch);
+  }
   // A display has no frame callbacks, including procedural sway, IK and blinking.
   const animationScene = options.mannequin ? undefined : scene;
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
@@ -660,6 +683,7 @@ export async function createVoxelCrewVisual(
       gripDriver?.group,
     );
     placeSupportHand();
+    leadHand("R", gripGuide);
     heldMotion?.finish(frameS);
   });
   /**
@@ -1302,6 +1326,23 @@ export async function createVoxelCrewVisual(
     /** How far back the arms may swing in front of a slung weapon. */
     setSlungRoom(room: SlungPose["room"] | undefined) {
       slungRoom = room;
+    },
+    /** Keeps the right hand on a weapon that is being put away. */
+    setGripGuide(guide: HandGuide | undefined) {
+      gripGuide = guide;
+    },
+    /** On its feet, with both arms free to put something away. */
+    get upright() {
+      const m = lastMotion;
+      return !(
+        m.reducedMotion ||
+        m.eva ||
+        m.seated ||
+        m.dead ||
+        m.downed ||
+        m.climbing ||
+        m.hovering
+      );
     },
     /** In a seat, with its back rest right behind the spine. */
     get seated() {

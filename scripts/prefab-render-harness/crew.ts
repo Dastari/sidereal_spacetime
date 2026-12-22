@@ -6,6 +6,8 @@
  * Query: ?prefab=<id>&body=male|female&equip=<definition ids, comma separated>
  *        &hand=<definition id>&x=&y=&heading=&cam=alpha,beta,radius[,tx,ty]&moving=1
  *        &handscale=0.85 shows the weapon at that size instead of its catalogue size
+ *        &mount=off slings weapons over every pack instead of beside it
+ *        &packwidth=20 squeezes the pack to that many voxels, a stand-in for a narrower model
  * window.__crew.dress(ids[], hand?) re-dresses live; window.__crewReady / __crewError as game.html.
  * &clear=1 hides ship meshes between the review camera and the crew (walls of a small deck would
  * otherwise block full-body views at the game's narrow field of view); the deck stays drawn.
@@ -19,6 +21,9 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { CREW_PACK_MOUNTS } from "@sidereal/content/crew-pack-mounts";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -115,7 +120,43 @@ function resize(hand: string | null, scale: string | null) {
   Object.assign(entry, { handScale: Number(scale) });
 }
 
+function packs() {
+  if (q.get("mount") === "off")
+    for (const id of Object.keys(CREW_PACK_MOUNTS)) CREW_PACK_MOUNTS[id] = null;
+  const half = Number(q.get("packwidth")) / 2;
+  if (!half) return;
+  const load = SceneLoader.LoadAssetContainerAsync.bind(SceneLoader);
+  SceneLoader.LoadAssetContainerAsync = async (...args) => {
+    const container = await load(...args);
+    for (const mesh of container.meshes) {
+      const id = /(?:^|-)((?:[a-z0-9_]+\.)*back(?:\.[a-z0-9_]+)*)(?:-|$)/.exec(
+        mesh.name,
+      )?.[1];
+      const at = id && mesh.getVerticesData(VertexBuffer.PositionKind);
+      if (!at) continue;
+      let wide = 0;
+      for (let i = 0; i < at.length; i += 3)
+        if (at[i + 1] * 32 < 40) wide = Math.max(wide, Math.abs(at[i] * 32));
+      if (wide <= half) continue;
+      const slim = at.map((v, i) => (i % 3 ? v : (v * half) / wide));
+      mesh.setVerticesData(VertexBuffer.PositionKind, slim);
+      const mount = CREW_PACK_MOUNTS[id] ?? {
+        side: wide,
+        top: 38,
+        bottom: 25,
+        front: 7,
+        rear: 13,
+        lid: 48,
+      };
+      if (q.get("mount") !== "off")
+        CREW_PACK_MOUNTS[id] = { ...mount, side: half };
+    }
+    return container;
+  };
+}
+
 async function main() {
+  packs();
   resize(q.get("hand"), q.get("handscale"));
   const construction = prefabConstructionDocument(
     doc,

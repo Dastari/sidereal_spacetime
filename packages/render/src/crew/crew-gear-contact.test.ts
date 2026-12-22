@@ -5,7 +5,10 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
+import {
+  CHARACTER_COMPONENT_SETS,
+  type EquippedCharacterComponents,
+} from "@sidereal/content/character-components";
 import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
@@ -52,7 +55,7 @@ type Triangles = Float32Array;
 const CELL = 1 / 64;
 
 async function dressed(
-  set: string,
+  set: string | EquippedCharacterComponents,
   item?: string,
   /** Stretches the item: thickness, height, length. */
   shape = Vector3.One(),
@@ -70,7 +73,10 @@ async function dressed(
     },
   );
   const outfit = createStudyCrewOutfit(scene, crew, { face: false });
-  outfit.apply({ equippedComponents: CHARACTER_COMPONENT_SETS[set] });
+  outfit.apply({
+    equippedComponents:
+      typeof set === "string" ? CHARACTER_COMPONENT_SETS[set] : set,
+  });
   await vi.waitFor(() => expect(outfit.pending).toBe(0), {
     interval: 5,
     timeout: 20000,
@@ -758,12 +764,51 @@ function lying(d: Dressed) {
   };
 }
 
+/** How a weapon hangs beside the pack, voxels; undefined when it lies on the back. */
+function hanging(d: Dressed) {
+  const rest = Matrix.Invert(d.carried("chest")),
+    span = [Infinity, -Infinity, Infinity, -Infinity],
+    p = new Vector3();
+  for (const { mesh, at } of d.props()) {
+    const m = mesh.computeWorldMatrix(true).multiply(rest);
+    for (let i = 0; i < at.length; i += 3) {
+      Vector3.TransformCoordinatesFromFloatsToRef(
+        at[i],
+        at[i + 1],
+        at[i + 2],
+        m,
+        p,
+      ).scaleInPlace(32);
+      span[0] = Math.min(span[0], p.x);
+      span[1] = Math.max(span[1], p.x);
+      span[2] = Math.min(span[2], p.y);
+      span[3] = Math.max(span[3], p.y);
+    }
+  }
+  if (span[0] < 0) return;
+  const pack = d.worn(/./, /back\./);
+  let side = 0;
+  for (let i = 0; i < pack.length; i += 3)
+    if (pack[i + 1] * 32 > span[2] && pack[i + 1] * 32 < span[3])
+      side = Math.max(side, pack[i] * 32);
+  return { gap: span[0] - side, out: span[1] };
+}
+
 it.each([...Object.keys(CHARACTER_COMPONENT_SETS), "none"])(
   "rests every slung weapon on the back of the %s set",
   async (set) => {
     for (const gun of LONG) {
       const d = await dressed(set, gun);
       d.step(0, 0);
+      const h = hanging(d);
+      if (h) {
+        // Against the side of the pack, and hardly further out than the arm in front of it.
+        expect(h.gap, gun).toBeGreaterThan(0);
+        expect(h.gap, gun).toBeLessThan(0.4);
+        expect(h.out, gun).toBeLessThan(16.6);
+        d.dispose();
+        continue;
+      }
       const s = lying(d);
       expect(s.sunk, gun).toBeLessThan(3);
       // On a bare back the hips turn under it, so it lies just clear of the chest.
@@ -786,10 +831,12 @@ it.each([
     for (const set of ["marine", "medic", "captain", "none"]) {
       const d = await dressed(set, "rifle", shape);
       d.step(0, 0);
+      const h = hanging(d);
+      if (h) expect(h.gap, set).toBeGreaterThan(0);
       const s = lying(d);
-      expect(s.sunk, set).toBeLessThan(3);
+      if (!h) expect(s.sunk, set).toBeLessThan(3);
       if (set === "none") expect(s.off).toBeLessThan(0.08);
-      else expect(s.apart, set).toBeGreaterThan(0.1);
+      else if (!h) expect(s.apart, set).toBeGreaterThan(0.1);
       d.dispose();
     }
   },
@@ -829,6 +876,37 @@ it.each(LONG)(
   30000,
 );
 
+it.each(LONG)(
+  "hangs a larger %s beside a pack of the usual width, clear of the arm",
+  async (gun) => {
+    const d = await dressed(
+      { ...CHARACTER_COMPONENT_SETS.pilot, back: "wardrobe-t1-back" },
+      gun,
+      undefined,
+      0.85,
+    );
+    d.step(0, 0);
+    const h = hanging(d)!;
+    expect(h.gap).toBeGreaterThan(0);
+    // In line with the arms, and the heaviest gun hardly past them.
+    expect(h.out).toBeLessThan(16.6);
+    const gap = itemGap(d, ["upper_arm.R", "forearm.R", "hand.R", "head"]);
+    for (const [speed, more] of [
+      [WALK_SPEED_MPS, {}],
+      [SPRINT_SPEED_MPS, SPRINT],
+      [0.6 * WALK_SPEED_MPS, { crouching: true }],
+    ] as const) {
+      for (let i = 0; i < 30; i++) d.step(0, speed, more);
+      for (let i = 0; i < 40; i++) {
+        d.step(0, speed, more);
+        if (i % 4 === 0) expect(gap()).toBeGreaterThan(0.015);
+      }
+    }
+    d.dispose();
+  },
+  30000,
+);
+
 it.each([...Object.keys(CHARACTER_COMPONENT_SETS), "none"])(
   "carries a slung weapon on a strap over the %s set",
   async (set) => {
@@ -836,6 +914,8 @@ it.each([...Object.keys(CHARACTER_COMPONENT_SETS), "none"])(
     const strap = () => d.worn(/./, /^sling-strap$/);
     d.step(0, 0);
     expect(strap().length).toBeGreaterThan(0);
+    // Two clips on the side of a pack do without one.
+    if (hanging(d)) return expect(strap().length).toBe(2 * 12 * 9);
     // It crosses the chest outside whatever is worn there, and close to it.
     const front = silhouette(
       d.worn(/^(chest|spine|neck)$/, /^(?!sling-strap$)/),
@@ -854,6 +934,56 @@ it.each([...Object.keys(CHARACTER_COMPONENT_SETS), "none"])(
     // In the hand it needs none.
     for (let i = 0; i < 40; i++) d.step(0, 0, AIM);
     expect(strap().length).toBe(0);
+  },
+  30000,
+);
+
+it.each(["pistol", "smg", ...LONG])(
+  "takes a %s between the hand and the body without a jump",
+  async (item) => {
+    const at = await dressed("recon", item);
+    const { crew, held } = at;
+    const place = () => {
+      const m = held
+        .visual!.root.computeWorldMatrix(true)
+        .multiply(Matrix.Invert(at.carried("chest")));
+      return m.getTranslation();
+    };
+    const run = (n: number, more: Partial<VoxelCrewMotion>) => {
+      let most = 0,
+        last = place(),
+        frames = 0;
+      for (let i = 0; i < n; i++) {
+        at.step(0, more.sprinting ? SPRINT_SPEED_MPS : 0, more);
+        const now = place(),
+          went = Vector3.Distance(now, last);
+        most = Math.max(most, went);
+        if (went > 0.03) frames++;
+        last = now;
+      }
+      return { most, frames };
+    };
+    run(60, { combat: true });
+    const stowing = run(40, {});
+    run(40, { sprinting: true });
+    const drawing = run(30, { combat: true });
+    if (process.env.MEASURE)
+      console.log(
+        `@@ ${item} stow ${stowing.most.toFixed(3)} (${stowing.frames}) draw ${drawing.most.toFixed(3)} (${drawing.frames})`,
+      );
+    // Carried on the body it used to be half a metre away one frame later.
+    expect(stowing.most).toBeLessThan(0.135);
+    expect(drawing.most).toBeLessThan(0.23);
+    // A shot in the middle of it leaves from the hand.
+    run(40, {});
+    run(3, { combat: true });
+    const early = held.muzzle()!.position;
+    held.playItem("fire");
+    expect(Vector3.Distance(held.muzzle()!.position, early)).toBeLessThan(1e-6);
+    run(3, { combat: true });
+    expect(held.visual!.root.position.length()).toBeLessThan(1e-6);
+    expect(crew.upright).toBe(true);
+    at.dispose();
   },
   30000,
 );
