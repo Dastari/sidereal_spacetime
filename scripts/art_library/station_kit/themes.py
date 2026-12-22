@@ -1,0 +1,65 @@
+"""Paint tables. Faction colours are read from the ship themes, so a station matches its ships."""
+
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+SHIP = (ROOT / "packages/content/src/ship-themes.ts").read_text()
+FACTIONS = ("federation", "riftjack", "aurelian", "industrial", "crystalline")
+EMBLEM = dict(federation="planet", riftjack="skull", aurelian="crystal", industrial="gear", crystalline="crystal")
+
+
+AMBER = (1.0, 0.40, 0.075)
+
+
+def lin(h):
+    c = [int(h[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
+
+
+def faction(name):
+    block = re.search(r"\n  %s: theme\((.*?)\n  \)," % name, SHIP, re.S)[1]
+    vec = lambda k: tuple(float(v) for v in re.search(r"\b%s: \[([^\]]+)\]" % k, block)[1].split(","))
+    num = lambda k: float(re.search(r"\b%s: ([\d.]+)" % k, block)[1])
+    out = {k: vec(k) for k in ("primary", "secondary", "accent", "trim", "metal", "dark", "glass")}
+    # Station frames are graphite with a hint of the faction's second colour; ships wear it at full strength.
+    out["secondary"] = tuple(0.62 * g + 0.38 * v for g, v in zip((0.030, 0.031, 0.036), out["secondary"]))
+    # emit_a is the faction's own light line; emit_b is the station's amber lamp, the same for everyone.
+    out["emit_a"], out["emit_b"] = vec("emitA"), AMBER
+    out["strength"] = dict(emit_a=num("emitAStrength") * 0.22, emit_b=3.0)
+    return out
+
+
+AREAS = {"A": "#4aa8ff", "F": "#ffb02e", "M": "#ff4fb8", "S": "#2fd6c3", "P": "#ff5a4a", "C": "#e9d8a6",
+         "W": "#b9896a", "H": "#49d17d", "0": "#c9d6e8", "ok": "#49d17d"}
+
+
+def table(primary, secondary, accent, trim, metal, dark, emit_a, emit_b, a=3.0, b=3.0, glass="#7fd0ff"):
+    keys = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass")
+    out = dict(zip(keys, map(lin, (primary, secondary, accent, trim, metal, dark, emit_a, emit_b, glass))))
+    out["strength"] = dict(emit_a=a, emit_b=b)
+    return out
+
+
+FIXED = {
+    **{f"sign:{k}": table("#eef3fb", "#10151f", c, "#c9d6e8", "#9aa3b5", "#05080f", c, "#ffffff", 0.85, 1.1) for k, c in AREAS.items()},
+    "neon:red": table("#ffffff", "#10151f", "#ff3b2a", "#888888", "#6b7280", "#05080f", "#ff2a1c", "#ffd9c8", 5.5, 3.5),
+    "neon:amber": table("#ffffff", "#10151f", "#ff9a3c", "#888888", "#6b7280", "#05080f", "#ff8420", "#fff0d0", 4.2, 3.0),
+    "livery:arms": table("#d8dae2", "#2a2f3c", "#e8a420", "#7b8397", "#a9b0bf", "#0a0d14", "#ffb14c", "#dcecff", 3.0, 3.2),
+    "livery:noodle": table("#e2b27a", "#5a2d22", "#a63420", "#7a4327", "#b9bcc6", "#1a0d0b", "#ffb347", "#ffb45e", 2.6, 2.6),
+    "livery:brew": table("#e8dccb", "#3a2620", "#3fae6a", "#7a4a2b", "#9aa0ad", "#140d0b", "#4fc3e8", "#ff9a3c", 2.0, 2.0),
+    "nature": table("#4f9a35", "#2c6e33", "#86bd3f", "#5b3a27", "#777777", "#1d130d", "#ff7fc0", "#ffffff", 0.5, 1.0),
+    "nature:pink": table("#4f9a35", "#2c6e33", "#86bd3f", "#5b3a27", "#777777", "#1d130d", "#ff6fb8", "#ffffff", 0.7, 1.0),
+    "cargo:amber": table("#c9851b", "#2b3040", "#20242f", "#20242f", "#8d94a6", "#0b0e16", "#57d2ff", "#7dffae", 2.0, 2.0),
+    "cargo:dark": table("#3a4256", "#1b2030", "#e8a420", "#e8a420", "#8d94a6", "#0b0e16", "#57d2ff", "#ffb14c", 2.0, 2.0),
+    "safety": table("#e9b21f", "#2a2f3c", "#f0b01c", "#0b0e16", "#a9b0bf", "#0b0e16", "#ffb14c", "#ffb14c", 2.0, 2.0),
+    "screen": table("#dfe9f7", "#1b2030", "#3f8cff", "#2a2f3c", "#8d94a6", "#05080f", "#2f8dff", "#dcecff", 2.2, 2.0),
+    "cargo:white": table("#c6cad6", "#343a4c", "#a8242c", "#343a4c", "#8d94a6", "#0b0e16", "#57d2ff", "#7dffae", 2.0, 2.0),
+    "cargo:red": table("#a3262f", "#343a4c", "#d9dce6", "#343a4c", "#8d94a6", "#0b0e16", "#57d2ff", "#7dffae", 2.0, 2.0),
+    "cargo:blue": table("#2f5fa8", "#343a4c", "#d9dce6", "#343a4c", "#8d94a6", "#0b0e16", "#57d2ff", "#7dffae", 2.0, 2.0),
+}
+
+# roughness, metallic, coat: SURFACE_FINISHES in packages/render/src/molded-plastic.ts
+FINISH = dict(primary=(0.32, 0, 0.08), secondary=(0.38, 0, 0.08), accent=(0.27, 0, 0.08), trim=(0.38, 0, 0.08),
+              metal=(0.34, 0.85, 0), dark=(0.38, 0, 0.08), glass=(0.05, 0, 0), emit_a=(0.4, 0, 0), emit_b=(0.4, 0, 0))
