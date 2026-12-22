@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
+import { markShipFlightDirty } from "./construction-flight-dirty";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import {
   logicDeviceState,
@@ -97,6 +98,35 @@ describe("production world module: walking while the world step is late (#435)",
     f.send({});
     f.world.stepWorldTicks(4);
     expect(f.at()[0]).toBeCloseTo(x + 8 * WALK_STEP_M, 9);
+  });
+
+  test("a walk leaves the ship's flight compiled, within a centimetre of its true centre", () => {
+    const f = aboardBastion();
+    const row = () => f.db.constructionFlightCompiled.shipId.find(f.shipId)!;
+    f.world.stepWorldTicks(2);
+    const start = row(),
+      from = f.at();
+    for (const move of [{ dy: -1 }, { dy: 1 }, { dx: 1 }, { dx: -1 }]) {
+      f.hold(move, 1_000, 50);
+      expect(row().revision).toBe(start.revision);
+      expect(f.db.constructionFlightDirty.count()).toBe(0n);
+    }
+    f.hold({ dy: -1 }, 600, 50);
+    expect(
+      Math.hypot(f.at()[0] - from[0], f.at()[1] - from[1]),
+    ).toBeGreaterThan(1);
+    // Any other change to the ship compiles it with the crew where they really are.
+    f.world.harness.withReducerTx(f.world.operatorAuth, (ctx) =>
+      markShipFlightDirty(ctx, f.shipId),
+    );
+    f.step(50);
+    expect(row().revision).toBe(start.revision + 1n);
+    const shift = Math.hypot(
+      row().centerX - start.centerX,
+      row().centerY - start.centerY,
+    );
+    expect(shift).toBeGreaterThan(0);
+    expect(shift).toBeLessThan(0.01);
   });
 
   test("5 Hz keeps the 20 Hz speed with a held key and 100 ms heartbeats", () => {
