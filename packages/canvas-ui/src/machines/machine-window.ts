@@ -5,7 +5,7 @@ import type { Product } from "@sidereal/content/industry-core";
 import { drawStepper } from "../glass-controls";
 import { drawSearchField, drawStackBadge } from "../inventory-controls";
 import type { Rect } from "../layout";
-import { drawTransferSlot, type SlotStack } from "../slot-grid";
+import { drawTransferSlot, heldStack, type SlotStack } from "../slot-grid";
 import { palette, type CanvasUI } from "../toolkit";
 import { drawSparkline } from "../kit/charts/spark";
 import { createScrollArea } from "../kit/data/scroll-area";
@@ -1188,6 +1188,27 @@ export function createMachineWindow(
     );
   }
 
+  /** The stack under the pointer, raised so a finger does not cover it. */
+  function drawDragged(v: MachineView) {
+    const stack = heldStack(ui);
+    // Another window on this canvas draws its own.
+    const mine =
+      stack &&
+      (stack.id === `${id}-input` ||
+        stack.id === `${id}-output` ||
+        v.carried?.some((s) => s.id === stack.id));
+    if (!mine) return;
+    const { x, y } = ui.pointerPosition();
+    const box = {
+      x: x - 24,
+      y: y - (ui.pointerType === "touch" ? 62 : 30),
+      w: 48,
+      h: 48,
+    };
+    drawItemArt(ui, box, v.itemOf(stack.definitionId), art);
+    drawStackBadge(ui, box, stack.quantity);
+  }
+
   return {
     get picking() {
       return picking;
@@ -1293,6 +1314,7 @@ export function createMachineWindow(
           used += production({ ...r, y: r.y + used }, v);
           return { h: used };
         });
+      drawDragged(v);
     },
   };
 }

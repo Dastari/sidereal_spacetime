@@ -132,6 +132,7 @@ const find = (id: string) => {
     y: (hit.rect.y + hit.rect.h / 2) * k,
   };
 };
+const loaded = (image: HTMLImageElement) => image.complete;
 const review = {
   ui,
   demo,
@@ -142,7 +143,7 @@ const review = {
   ready: () =>
     frame > 0 &&
     document.fonts.status === "loaded" &&
-    [...pictures.values()].every((image) => image.complete),
+    [...pictures.values()].every(loaded),
   async run(ms = 0, frames = 3) {
     for (let i = 0; i < frames; i++) {
       clock += 16;
@@ -151,6 +152,11 @@ const review = {
       if (ms) await new Promise((r) => setTimeout(r, ms / frames));
     }
     await new Promise((r) => setTimeout(r, 40));
+    // A new view can ask for more pictures; paint again once they are here.
+    for (let i = 0; i < 40 && ![...pictures.values()].every(loaded); i++)
+      await new Promise((r) => setTimeout(r, 50));
+    ui.invalidate();
+    await new Promise(requestAnimationFrame);
   },
   /** Move the fake clock and paint one frame. */
   async step(ms: number) {

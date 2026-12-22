@@ -91,6 +91,38 @@ test("dragging a carried stack loads it, and the output takes nothing", () => {
   expect(m.find("m-carried-0").disabled).toBe(true);
 });
 
+test("the dragged stack follows the pointer, and only while it is held", () => {
+  const seen: string[] = [];
+  const f = kitFixture(1200, 900);
+  const bench = createMachineBench(
+    MACHINE_BENCHES["small-smelter"] as BenchOptions,
+  );
+  const window = createMachineWindow(f.ui, "m", {
+    art: {
+      item: (id) => {
+        seen.push(id);
+        return undefined;
+      },
+    },
+  });
+  // Counts the last frame only: one paint can take several.
+  f.ui.draw = () => {
+    seen.length = 0;
+    window.draw({ x: 20, y: 60, w: 880, h: 660 }, bench.view(), bench.actions);
+  };
+  const drawn = () => {
+    f.paint();
+    return seen.filter((id) => id === "iron-ore").length;
+  };
+  const before = drawn();
+  const { x, y } = f.find("m-carried-0").rect;
+  f.pointer("pointerdown", x + 10, y + 10);
+  f.pointer("pointermove", x + 90, y - 40);
+  expect(drawn()).toBe(before + 1);
+  f.pointer("pointerup", x + 90, y - 40);
+  expect(drawn()).toBe(before);
+});
+
 test("keyboard and controller reach the same loading path", () => {
   const m = mount("small-smelter");
   m.ui.focus = "m-carried-0";
