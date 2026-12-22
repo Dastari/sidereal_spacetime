@@ -149,8 +149,10 @@ export type StageSpot = {
   /** 1 in the centre, 0 elsewhere. */
   focus: number;
   yaw: number;
-  /** Presence, for characters entering or leaving the stage. */
+  /** Presence of the platform and its character on the stage. */
   shown: number;
+  /** Presence of the character alone, while it changes platforms by fading. */
+  body: number;
 };
 export type StageArrangement = {
   ids: readonly string[];
@@ -164,13 +166,55 @@ export type StageArrangement = {
 };
 
 const ease = (t: number) => t * t * (3 - 2 * t);
-const MOVE_MS = 720;
+/** One change of places, from the first frame to the last. */
+export const MOVE_MS = 460;
+/** Platforms closer than this touch. */
+const CLEARANCE = PLATFORM.radius * 2;
+/** How far a platform swings out to pass the one it trades places with. */
+const SWING = 0.72;
 type Moving = StageSpot & {
   key: string;
+  place: number;
   from: StageSpot;
   to: StageSpot;
   start: number;
+  /** `slide` keeps its platform, `arc` carries it round the other one and `fade`
+   * leaves the platforms where they are. */
+  move: "slide" | "arc" | "fade";
 };
+
+type Path = Pick<Moving, "from" | "to">;
+/** Half an ellipse around the middle of the way. Two characters who trade places
+ * are always opposite each other on it; whoever comes forward passes in front. */
+function arcPoint({ from, to }: Path, t: number) {
+  const dx = (to.x - from.x) / 2,
+    dz = (to.z - from.z) / 2;
+  const length = Math.hypot(dx, dz);
+  if (length < 1e-6) return { x: to.x, z: to.z };
+  const along = -Math.cos(Math.PI * t);
+  const forward = Math.sign(to.focus - from.focus) || 1;
+  const side =
+    (forward * (Math.sign(dx) || 1) * SWING * Math.sin(Math.PI * t)) / length;
+  return {
+    x: from.x + dx + dx * along - dz * side,
+    z: from.z + dz + dz * along + dx * side,
+  };
+}
+/** Whether two characters can carry their platforms past each other and everyone else. */
+function clearArc(
+  a: Path,
+  b: Path,
+  others: readonly { x: number; z: number }[],
+) {
+  for (let i = 0; i <= 24; i++) {
+    const at = [arcPoint(a, i / 24), arcPoint(b, i / 24)] as const;
+    const apart = (p: { x: number; z: number }, q: { x: number; z: number }) =>
+      Math.hypot(p.x - q.x, p.z - q.z) >= CLEARANCE;
+    if (!apart(...at) || at.some((p) => !others.every((q) => apart(p, q))))
+      return false;
+  }
+  return true;
+}
 
 export function createStageLayout() {
   let arrangement: StageArrangement = { ids: [] };
@@ -186,6 +230,9 @@ export function createStageLayout() {
     reduced = false,
     placed = false;
   let revision = 0;
+  /** An arrangement that arrived during a move. The move finishes first, so every
+   * move starts from a standing place; only the newest one waits. */
+  let waiting: StageArrangement | undefined;
   const turns = new Map<string, number>();
 
   const stand = (place: number): StageSpot => {
@@ -200,6 +247,7 @@ export function createStageLayout() {
       focus: place ? 0 : 1,
       yaw: Math.atan2(x, -at.z) * -1 + inwards,
       shown: arrangement.solo && place ? 0 : 1,
+      body: 1,
     };
   };
   function assign() {
@@ -236,14 +284,19 @@ export function createStageLayout() {
       const to = { id, ...stand(place) };
       const key = id ?? "empty-" + place;
       const old = previous.find((spot) => spot.key === key);
-      const start = old ?? { ...to, shown: placed ? 0 : 1 };
+      const at = old ?? {
+        ...to,
+        shown: placed ? 0 : 1,
+        body: placed ? 0 : 1,
+      };
       const from = {
         id,
-        x: start.x,
-        z: start.z,
-        focus: start.focus,
-        yaw: start.yaw,
-        shown: start.shown,
+        x: at.x,
+        z: at.z,
+        focus: at.focus,
+        yaw: at.yaw,
+        shown: at.shown,
+        body: at.body,
       };
       const same =
         !!old &&
@@ -252,29 +305,47 @@ export function createStageLayout() {
         old.to.shown === to.shown &&
         old.to.focus === to.focus;
       if (same) return old;
-      return { ...from, key, from, to, start: now };
+      // The first arrangement is simply there.
+      const start = placed ? now : -Infinity;
+      const move =
+        !old || (id && old.place !== place) ? ("fade" as const) : "slide";
+      return { ...from, key, place, from, to, start, move };
     });
+    const moved = spots.filter(
+      (spot) => spot.move === "fade" && spot.start === now,
+    );
+    const [a, b] = moved;
+    if (
+      moved.length === 2 &&
+      a.from.shown === 1 &&
+      b.from.shown === 1 &&
+      a.to.shown === 1 &&
+      b.to.shown === 1 &&
+      a.from.x === b.to.x &&
+      a.from.z === b.to.z &&
+      b.from.x === a.to.x &&
+      b.from.z === a.to.z &&
+      clearArc(
+        a,
+        b,
+        spots.filter((spot) => spot !== a && spot !== b).map(({ to }) => to),
+      )
+    )
+      a.move = b.move = "arc";
     placed = true;
     revision++;
   }
+  const arriving = () =>
+    !reduced && spots.some((spot) => now - spot.start < MOVE_MS);
   function advance() {
-    for (const spot of spots) {
-      const raw = reduced ? 1 : Math.min(1, (now - spot.start) / MOVE_MS);
-      const t = ease(Math.max(0, raw));
-      const { from, to } = spot;
-      const mix = (a: number, b: number) => a + (b - a) * t;
-      spot.x = mix(from.x, to.x);
-      // Whoever comes forward passes in front of whoever steps back.
-      const swing =
-        Math.sin(Math.PI * t) *
-        0.42 *
-        (to.focus - from.focus) *
-        Math.min(1, Math.abs(to.x - from.x));
-      spot.z = mix(from.z, to.z) + swing;
-      spot.focus = mix(from.focus, to.focus);
-      spot.yaw = mix(from.yaw, to.yaw);
-      spot.shown = mix(from.shown, to.shown);
+    if (waiting && !arriving()) {
+      arrangement = waiting;
+      waiting = undefined;
+      // Settle the finished move, then start the next one from there.
+      pose();
+      assign();
     }
+    pose();
     const t = reduced
       ? 1
       : ease(Math.max(0, Math.min(1, (now - viewStart) / 560)));
@@ -285,9 +356,35 @@ export function createStageLayout() {
       y: viewFrom.y + (viewTo.y - viewFrom.y) * t,
     };
   }
-  const moving = () =>
-    !reduced &&
-    (spots.some((spot) => now - spot.start < MOVE_MS) || now - viewStart < 560);
+  function pose() {
+    for (const spot of spots) {
+      const raw = reduced ? 1 : Math.min(1, (now - spot.start) / MOVE_MS);
+      const t = ease(Math.max(0, raw));
+      const { from, to } = spot;
+      const mix = (a: number, b: number) => a + (b - a) * t;
+      // A fading character changes platforms while nobody can see it.
+      const jump = spot.move === "fade" ? (t < 0.5 ? 0 : 1) : t;
+      const at =
+        spot.move === "arc"
+          ? arcPoint(spot, t)
+          : {
+              x: from.x + (to.x - from.x) * jump,
+              z: from.z + (to.z - from.z) * jump,
+            };
+      spot.x = at.x;
+      spot.z = at.z;
+      spot.focus = mix(from.focus, to.focus);
+      spot.yaw = from.yaw + (to.yaw - from.yaw) * jump;
+      spot.shown = mix(from.shown, to.shown);
+      spot.body =
+        spot.move === "fade"
+          ? t < 0.5
+            ? from.body * (1 - 2 * t)
+            : to.body * (2 * t - 1)
+          : mix(from.body, to.body);
+    }
+  }
+  const moving = () => arriving() || (!reduced && now - viewStart < 560);
 
   return {
     get view() {
@@ -307,8 +404,15 @@ export function createStageLayout() {
     },
     arrange(next: StageArrangement) {
       const key = JSON.stringify(next);
-      if (key === JSON.stringify(arrangement) && placed) return;
-      arrangement = { ...next, ids: [...next.ids] };
+      if (key === JSON.stringify(waiting ?? arrangement) && placed) return;
+      const copy = { ...next, ids: [...next.ids] };
+      if (arriving()) {
+        waiting = copy;
+        revision++;
+        return;
+      }
+      waiting = undefined;
+      arrangement = copy;
       assign();
       advance();
     },
