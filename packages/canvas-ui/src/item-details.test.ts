@@ -80,6 +80,18 @@ describe("item details from definition data", () => {
   });
 });
 
+it("describes the starter clothing as clothing, without protection", () => {
+  for (const id of ["wardrobe-basic-jumpsuit", "wardrobe-basic-deck-boots"]) {
+    const details = itemDetails(inventoryDefinition(id));
+    expect(details.description).toMatch(/No armour|no armour/);
+    expect(details.rarity).toBe("common");
+    expect(details.stats.map((stat) => stat.label)).toEqual([
+      "Equipment slot",
+      "Footprint",
+    ]);
+  }
+});
+
 it("reports actual EVA gear properties and omits seeded combat and economic values", () => {
   const helmet = itemDetails(inventoryDefinition("wardrobe-suit-helmet"));
   expect(helmet.description).toContain("seal it");

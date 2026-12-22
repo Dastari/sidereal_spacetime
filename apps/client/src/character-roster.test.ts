@@ -1,3 +1,4 @@
+import { STARTER_EQUIPMENT } from "@sidereal/content/definition-references";
 import { describe, expect, it, vi } from "vitest";
 import {
   activeAppearance,
@@ -176,14 +177,47 @@ describe("the roster", () => {
     expect(list[1]).toMatchObject({
       id: "new",
       preset: "engineer",
-      // The starter kit: a pack, and plain clothes in the default role's colours.
+      // The starter kit: a pack and basic clothes in the default role's colours.
       appearance: {
         hair: "#aaaaaa",
         backpack: true,
-        equippedComponents: {},
+        equippedComponents: {
+          back: "engineer-back",
+          uniform: "wardrobe-basic-jumpsuit",
+          boots: "wardrobe-basic-deck-boots",
+        },
         suit: "#C96D22",
       },
     });
+  });
+  it("previews a new character exactly as the roster shows it once created", () => {
+    for (const look of [
+      {},
+      { outfit: "medic" as const },
+      { suit: "#345678" },
+    ]) {
+      const [preview] = stageCharacters([{ id: "new", look }]);
+      const [created] = createRosterReader().read(
+        database({
+          ownCharacters: rows(character("new")),
+          ownActiveCharacter: rows(),
+          ownAppearance: rows({
+            characterId: "new",
+            appearanceJson: JSON.stringify(look),
+          }),
+          ownRosterEquipment: rows({
+            characterId: "new",
+            // The world test compares this list with the issued kit.
+            equipmentJson: JSON.stringify(
+              Object.fromEntries(
+                STARTER_EQUIPMENT.map((i) => [i.equipmentSlot, i.definitionId]),
+              ),
+            ),
+          }),
+        }),
+      );
+      expect(preview.appearance).toEqual(created.appearance);
+    }
   });
 });
 

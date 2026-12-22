@@ -21,7 +21,7 @@ import {
   type SlotStack,
 } from "./slot-grid";
 import { drawSupplyIcon } from "./supply-icons";
-import { paintedIcon, paintKey, type GearPaint } from "./gear-paint";
+import { paintedIcon, paintKey } from "./gear-paint";
 import { drawGlassMedia } from "./glass-media";
 import { drawNotice, drawServiceAction } from "./glass-controls";
 import type { HudIcon } from "./hud-icons";
@@ -43,8 +43,13 @@ import {
   crewWardrobeIconUrl,
   crewWardrobeItem,
   isMaglockBoots,
+  isPlainClothing,
   WARDROBE_DEFINITION_PREFIX,
 } from "@sidereal/content/crew-wardrobe";
+import {
+  schemeColours,
+  type CrewAppearance,
+} from "@sidereal/render/crew/appearance";
 import { drawItemActions, type ItemAction } from "./item-actions";
 import { drawAppearanceIcon } from "./appearance-icons";
 import {
@@ -80,6 +85,7 @@ import { contains, type Rect } from "./layout";
 import { WindowStack, type FloatingWindow } from "./windows";
 import {
   createCharacterSheet,
+  wornLook,
   type CharacterCosmetics,
   type CrewStatus,
 } from "./character-sheet";
@@ -451,12 +457,13 @@ function getScaledIcon(
   w: number,
   h: number,
   dpr: number,
+  tint = "",
 ): ScaledIconSurface | null {
   const pw = Math.max(1, Math.round(w * dpr));
   const ph = Math.max(1, Math.round(h * dpr));
   if (!Number.isFinite(pw + ph) || pw > 512 || ph > 512) return null;
   const cropKey = crop ? `${crop.x},${crop.y},${crop.w},${crop.h}` : "full";
-  const cacheKey = `${iconImageId(source)}:${cropKey}:${pw}x${ph}`;
+  const cacheKey = `${iconImageId(source)}:${cropKey}:${pw}x${ph}:${tint}`;
   const cached = scaledIconCache.get(cacheKey);
   if (cached) {
     scaledIconCache.delete(cacheKey);
@@ -499,7 +506,7 @@ function icon(
   ui: CanvasUI,
   d: InventoryDefinition,
   r: Rect,
-  paint?: GearPaint,
+  look?: CrewAppearance,
 ) {
   if (r.w <= 0 || r.h <= 0) return;
   if (drawSupplyIcon(ui, r, d.id)) return;
@@ -521,7 +528,13 @@ function icon(
   if (bitmap.complete && bitmap.naturalWidth) {
     const [sx, sy, ex, ey] = crop ??
       iconBounds[key] ?? [0, 0, bitmap.naturalWidth, bitmap.naturalHeight];
-    const tint = crop && paintKey(paint);
+    const tint =
+      crop &&
+      paintKey(
+        look && isPlainClothing(d.id)
+          ? { ...look, ...schemeColours(look) }
+          : look,
+      );
     const painted =
       tint &&
       paintedIcon(
@@ -556,6 +569,8 @@ function icon(
       w,
       h,
       resolveIconScale(ctx),
+      // Repainting a cell reuses its canvas.
+      painted ? tint : "",
     );
     ctx.save();
     ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
@@ -758,6 +773,14 @@ export function createInventoryUI(
     };
   }
   const reducedMotion = () => cosmetics?.reducedMotion?.() ?? false;
+  /** Basic clothing keeps the wearer's colours in a bag too. */
+  const itemIcon: typeof icon = (ui, d, r, look) =>
+    icon(
+      ui,
+      d,
+      r,
+      look ?? (isPlainClothing(d.id) ? cosmetics?.appearance?.() : undefined),
+    );
   /** Release glide, about 100 ms, from where the item was let go to where it lands. */
   function glide(d: InventoryDefinition, from: Rect, to: Rect, fade = false) {
     settle = reducedMotion()
@@ -879,7 +902,7 @@ export function createInventoryUI(
   let compatibleSlot: ReturnType<typeof equipTarget>;
   const characterSheet = createCharacterSheet(ui, {
     cosmetics,
-    icon,
+    icon: itemIcon,
     onPageChange: () => {
       const sheet = stack.windows.find((w) => w.id === "character");
       if (sheet) sheet.scroll = 0;
@@ -1368,11 +1391,11 @@ export function createInventoryUI(
       focused: ui.focus === id && !ui.keyboard,
       selected: item.id === selected,
     });
-    icon(
+    itemIcon(
       ui,
       d,
       { x: box.x + 6, y: box.y + 6, w: box.w - 12, h: box.h - 12 },
-      item.equipmentSlot ? cosmetics?.appearance?.() : undefined,
+      item.equipmentSlot ? wornLook(cosmetics, state.items) : undefined,
     );
     drawStackBadge(ui, box, item.quantity);
     ui.ctx.restore();
@@ -1396,7 +1419,7 @@ export function createInventoryUI(
     ui.ctx.save();
     ui.ctx.globalAlpha *= Math.max(0, Math.min(1, alpha));
     drawOccupiedSlot(ui, box, { rarity: itemRarity(d.id), selected: true });
-    icon(ui, d, { x: box.x + 4, y: box.y + 4, w: box.w - 8, h: box.h - 8 });
+    itemIcon(ui, d, { x: box.x + 4, y: box.y + 4, w: box.w - 8, h: box.h - 8 });
     ui.ctx.restore();
   }
   function toolbar(
@@ -2409,7 +2432,7 @@ export function createInventoryUI(
       quickAllowed:
         !selected ||
         state.items.some((i) => i.id === selected && isCarried(state, i)),
-      icon,
+      icon: itemIcon,
       activate: (n) => {
         if (assign && selected) {
           actions.assignHotbar(n, selected);
@@ -2455,7 +2478,7 @@ export function createInventoryUI(
         item = hit && itemHits.get(hit.id)?.item,
         d = item && definition(item);
       if (hit && d)
-        drawItemTooltip(ui, d, hit.rect, icon, weaponDefinitionOf(item));
+        drawItemTooltip(ui, d, hit.rect, itemIcon, weaponDefinitionOf(item));
     }
   }
   function drawContext(state: InventoryState, pending: boolean) {
@@ -2793,7 +2816,7 @@ export function createInventoryUI(
             pending ? undefined : actions.transferRepairStock,
             (definitionId, box) => {
               const d = itemDefinitionOf({ definitionId });
-              if (d) icon(ui, d, box);
+              if (d) itemIcon(ui, d, box);
             },
           )
         : window.id === "character"
@@ -2951,7 +2974,7 @@ export function createInventoryUI(
         // Preview the item inside that slot while the pointer is over it.
         if (target.equipment && target.rect) {
           const { x, y, w, h } = target.rect;
-          icon(ui, d, { x: x + 6, y: y + 6, w: w - 12, h: h - 12 });
+          itemIcon(ui, d, { x: x + 6, y: y + 6, w: w - 12, h: h - 12 });
         } else drawHeld(d, box, 0.9);
         if (target.rect && !target.equipment) {
           if (target.clip) {
@@ -3009,7 +3032,7 @@ export function createInventoryUI(
             active
               ? { ...hit.rect, x: active.rect.x, w: active.rect.w }
               : hit.rect,
-            icon,
+            itemIcon,
             weaponDefinitionOf(entry.item),
             !!hit.actionsOnActivate,
           );

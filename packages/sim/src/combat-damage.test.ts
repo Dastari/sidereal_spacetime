@@ -27,6 +27,7 @@ import {
 } from "./combat-damage";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import {
+  STARTER_CLOTHING,
   STUDY_CLOTHING,
   STUDY_RP_WEARABLES,
 } from "@sidereal/content/crew-study-equipment";
@@ -270,8 +271,12 @@ describe("equipped armor combat mitigation", () => {
       mitigation: 0,
       pieces: 0,
     });
-    // Exhaustive contract guard: every STUDY_RP_WEARABLES and STUDY_CLOTHING item grants strictly 0.
-    for (const w of [...STUDY_RP_WEARABLES, ...STUDY_CLOTHING]) {
+    // Exhaustive contract guard: every STUDY_RP_WEARABLES, STUDY_CLOTHING and STARTER_CLOTHING item grants strictly 0.
+    for (const w of [
+      ...STUDY_RP_WEARABLES,
+      ...STUDY_CLOTHING,
+      ...STARTER_CLOTHING,
+    ]) {
       expect(armorRatingForDefinition(`wardrobe-${w.id}`, w.slot)).toBe(0);
     }
   });

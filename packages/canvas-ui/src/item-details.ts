@@ -45,6 +45,10 @@ const descriptions: Record<string, string> = {
     "A replaceable energy cell with protected contacts and a durable transport shell.",
   "field-pack":
     "A practical expedition backpack with reinforced compartments for tools and supplies. Contents travel with the pack.",
+  "wardrobe-basic-jumpsuit":
+    "A plain crew jumpsuit in your own colours. Everyday clothing with no armour or pressure rating. Fits either body type and wears under other gear.",
+  "wardrobe-basic-deck-boots":
+    "Plain soft-soled boots for walking the deck, in your own colours. No armour and no magnetic grip.",
   "resource-canister":
     "A pressure-rated fuel vessel with a sealed cap. Its reservoir remains attached when the canister changes hands.",
 };
