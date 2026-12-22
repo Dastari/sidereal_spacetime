@@ -13,6 +13,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
 import {
+  CLOSED_PASSAGES,
   hostedStation,
   readStationDeckId,
   type StationOpening,
@@ -28,6 +29,7 @@ import {
   stationBeamModel,
   stationDeckFrame,
 } from "@sidereal/sim/station-walk";
+import { createHitSurface, type HitSurfaceQuery } from "../hit-surface";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { stationWallIsLow } from "./layout";
@@ -251,6 +253,31 @@ export function createStationView(
     key: "",
     model: undefined,
   };
+  /** Faces for hits, per deck, with every door shut: a shot that passed an open
+   * door does not end in it, and one that ended in it was stopped by it. */
+  const surfaces = new Map<number, HitSurfaceQuery | undefined>();
+  const surfaceOf = (deckNumber: number) => {
+    if (surfaces.has(deckNumber)) return surfaces.get(deckNumber);
+    const deck = station.decks.get(deckNumber),
+      model = stationBeamModel(station, deckNumber, CLOSED_PASSAGES);
+    const kinds = new Map(deck?.blockers.map(({ id, kind }) => [id, kind])),
+      glass = new Set(deck?.walls.filter((w) => w.glass).map(({ id }) => id)),
+      openings = new Map(deck?.openings.map(({ id, kind }) => [id, kind]));
+    const query =
+      model &&
+      createHitSurface(
+        model,
+        (id) => kinds.get(id),
+        (id) => {
+          const opening = openings.get(id);
+          if (opening === "window" || opening === "glass" || glass.has(id))
+            return "glass";
+          return opening && "door";
+        },
+      );
+    surfaces.set(deckNumber, query);
+    return query;
+  };
   const doorKey = () => [...passages.doors].sort().join();
   let walk: {
     key: string;
@@ -328,6 +355,10 @@ export function createStationView(
         along.y / flat,
       );
       return hit.kind === "none" ? undefined : hit.distanceM / flat;
+    },
+    /** Face and material an accepted shot stopped at on a deck. */
+    surface(deckNumber: number, ...hit: Parameters<HitSurfaceQuery>) {
+      return surfaceOf(deckNumber)?.(...hit);
     },
     update(frame: StationViewFrame) {
       let changed = false;

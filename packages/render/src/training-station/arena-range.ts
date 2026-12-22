@@ -267,7 +267,7 @@ export function createRange(
           end: new Vector3(x, 1.08, -y),
           struck,
           deckY: height,
-          surface: target === undefined ? "structure" : "body",
+          surface: target === undefined ? "wall" : "body",
         })),
         { shooterId: "trainee", definitionId: id, eject: actor.eject },
       );

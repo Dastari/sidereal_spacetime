@@ -38,8 +38,10 @@ describe.each(MILITARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
       item = inventoryDefinition(id);
     expect([item.width, item.height]).toEqual([held.width, held.height]);
     expect(crewArmedClass(crewItem(id))).toBe(crewArmedClass(crewItem(g.hold)));
-    const feel = weaponFeelId(crewItem(id), id);
-    expect(weaponFeel(feel).id).toBe(feel);
+    // Fires with the look of the class whose rules it copies.
+    const feel = weaponFeel(weaponFeelId(crewItem(id), id)).id;
+    expect(feel).toBe(g.fxProfile);
+    expect(feel).toBe(weaponFeelId(crewItem(g.hold), g.rules));
   });
 
   it("ships the pinned models and an icon at its bag shape", () => {
