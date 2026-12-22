@@ -30,8 +30,9 @@ PAINTS = {
     "pack:b": table("#e27a2c", "#7a4aa8", "#e8e2d2", "#2aa39a", "#c98a55", "#1a1c20", "#dcefff", "#ffb050", 1.0, 1.0),
     "leaf": table("#4e9a35", "#2a6a31", "#8abf42", "#5b3a27", "#777777", "#1a120c", "#ff7fc0", "#ffffff", 0.5, 1.0),
     "leaf:dark": table("#2f7a46", "#1d5334", "#5fae5a", "#5b3a27", "#777777", "#1a120c", "#ffb347", "#ffffff", 0.5, 1.0),
-    # The station's own medical mark is teal; there is no red cross anywhere.
+    # Sick bay teal. There is no cross anywhere; "mark" holds the approved colours.
     "medical": table("#dfe6e6", "#2f4a4c", "#1fb8a6", "#7fa6a8", "#aab6b8", "#0a1112", "#5fffe6", "#d8f5ff", 2.4, 2.4),
+    "mark": table("#dfe6e6", "#2f4a4c", "#1c7f72", "#7fa6a8", "#aab6b8", "#0a1112", "#2ff0a4", "#2ff0a4", 1.6, 1.6),
     # Armoury crates: one body, one set per category of the plan's `group`.
     "crate:weapon": table("#70767e", "#23262b", "#e0a01e", "#3a3f46", "#8d9299", "#090a0c", "#ffb14c", "#ff9430", 2.4, 2.8),
     "crate:legendary": table("#5b4a86", "#201a2e", "#e6b84a", "#3b2f5c", "#a08fc8", "#0a0810", "#c79bff", "#ffc45e", 2.8, 2.8),
@@ -41,7 +42,7 @@ PAINTS = {
     "crate:ammo": table("#a3372c", "#2b2220", "#e8dfc9", "#6b231c", "#9a8f8b", "#0c0807", "#ff8a6a", "#ff9430", 2.4, 2.8),
 }
 # Row 0 of the export means "the set of the placement"; the pinned sets follow in this order.
-PINNED = ("lamp", "signal", "safety", "wood", "leather", "paper", "pack:a", "pack:b", "leaf", "leaf:dark", "medical", "screen",
+PINNED = ("lamp", "signal", "safety", "wood", "leather", "paper", "pack:a", "pack:b", "leaf", "leaf:dark", "medical", "mark", "screen",
           "cargo:dark", "cargo:white", "cargo:amber", "cargo:blue", "cargo:red")
 
 

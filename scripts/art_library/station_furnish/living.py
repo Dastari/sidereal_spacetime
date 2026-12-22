@@ -1,23 +1,13 @@
-"""Hotel, crew rooms, kitchen and sick bay. The medical mark is the station's own teal one, never a red cross."""
+"""Hotel, crew rooms, kitchen and sick bay. The medical mark is the owner-approved one, never a cross."""
 
 from math import atan2, pi, sin, cos
 
-from forms import GRAPHITE, STEEL, bar_lamp, cut_rect, fillet, fitting, handle, inset, octagon, panel, rect, ring, screen, slashes, strip, structure, studs
+from forms import GRAPHITE, STEEL, bar_lamp, cut_rect, fillet, fitting, handle, inset, medmark, octagon, panel, rect, ring, screen, slashes, strip, structure, studs
 
 
 def cloth(p, slot, x, y, z, bevel=0.05, shade=1.0, paint="paper"):
     with p.pin(paint):
         p.box(slot, x, y, z, bevel, 2, shade)
-
-
-def medmark(p, x, z, r, y):
-    """A teal ring with a pulse line: stand-in for the items lane's mark, on the same socket."""
-    with p.pin("medical"):
-        a, b = ring(r, 20, 0, (x, z)), ring(r * 0.82, 20, 0, (x, z))
-        for i in range(20):
-            j = (i + 1) % 20
-            p.flat("accent", [a[i], a[j], b[j], b[i]], 0, y)
-    p.socket("sign.medical", x, y - 0.002, z, [r * 1.2, r * 1.2])
 
 
 @fitting("bunk.pod.2", (2.2, 2.4, 2.6), "Two sleeping pods one above the other: pale shell, warm light inside, ladder; heads at the back", "living")
@@ -148,15 +138,18 @@ def _(p):
     with p.at(0, 0.40, 0.47, 0, 0.42):
         cloth(p, "primary", (-0.43, 0.43), (0, 0.66), (0.0, 0.11), 0.045)
         cloth(p, "primary", (-0.30, 0.30), (0.28, 0.60), (0.10, 0.18), 0.05, 1.06)
-    p.box("accent", (-0.44, 0.44), (-0.92, -0.30), (0.50, 0.60), 0.04, 2, 0.95)
+    with p.pin("medical"):
+        p.box("accent", (-0.44, 0.44), (-0.92, -0.30), (0.50, 0.60), 0.04, 2, 0.8)
     p.box("primary", (-0.46, 0.46), (1.02, 1.09), (0.44, 1.05), 0.025, 2)
+    p.box("primary", (-0.46, 0.46), (-1.09, -1.03), (0.28, 0.74), 0.025, 2)
+    medmark(p, 0, 0.51, 0.14, -1.0915)
     for s in (-1, 1):
         p.tube("metal", fillet([(s * 0.47, -0.30, 0.45), (s * 0.47, -0.30, 0.76), (s * 0.47, 0.34, 0.76), (s * 0.47, 0.34, 0.45)], 0.07), 0.016, 6)
     p.use(0, 0, 180, "lie")
     p.light(0, -0.2, 0.25, "emit_a", 3, 0.3)
 
 
-@fitting("cabinet.medical", (1.0, 0.5, 2.0), "Medicine cabinet: glass doors, lit shelves, teal mark", "medical", "medical")
+@fitting("cabinet.medical", (1.0, 0.5, 2.0), "Medicine cabinet: glass doors, lit shelves, the medical mark", "medical", "medical")
 def _(p):
     p.box("dark", (-0.46, 0.46), (-0.18, 0.24), (0, 0.08), 0, skip="db")
     for s in (-1, 1):
@@ -167,7 +160,7 @@ def _(p):
     panel(p, "primary", -0.43, 0.11, -0.01, 0.69, -0.22, 0.05, 0.02, 0.012, 1.04)
     panel(p, "primary", 0.01, 0.11, 0.43, 0.69, -0.22, 0.05, 0.02, 0.012, 1.04)
     p.box("primary", (-0.45, 0.45), (-0.23, 0.25), (1.66, 1.98), 0.016, 2, skip="b")
-    medmark(p, 0, 1.82, 0.115, -0.2315)
+    medmark(p, 0, 1.825, 0.11, -0.2315)
     with p.pin("lamp"):
         p.box("emit_a", (-0.42, 0.42), (-0.19, -0.165), (1.625, 1.65), 0)
     from goods import bottle, carton, jar
@@ -211,7 +204,8 @@ def _(p):
             p.box("metal", (0.02, 0.19), (-0.018, 0.018), (0.045, 0.07), 0.005, shade=0.6)
             p.cylinder("dark", (0.19, 0), 0.026, (0, 0.045), 8, 0.006)
     p.cylinder("metal", (0, 0), 0.025, (0.06, 0.36), 8, 0)
-    p.lathe("accent", [(0.17, 0.35), (0.19, 0.37), (0.19, 0.41), (0.165, 0.43), (0, 0.435)], (0, 0), 18)
+    with p.pin("medical"):
+        p.lathe("accent", [(0.17, 0.35), (0.19, 0.37), (0.19, 0.41), (0.165, 0.43), (0, 0.435)], (0, 0), 18)
     p.use(0, 0, 0, "sit")
 
 

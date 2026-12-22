@@ -576,6 +576,8 @@ def medical():
     # Treatment corner: a bench with trays, a trolley and the scanner table.
     for i in range(3):
         r.wall("w", 1.0 + i * 1.02, ["cabinet.medical"], "medical")
+    for x, y, z in ((1.6, 5.0, 0), (1.6, 5.95, 0), (1.6, 5.45, 0.85)):
+        r.put("crate.medical", x, y, 90, "medical", z)
     r.put("bed.medical", 5.0, 2.6, 90)
     r.put("monitor.medical", 3.4, 3.6, 30)
     r.put("monitor.medical", 3.4, 1.5, 140)

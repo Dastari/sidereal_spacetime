@@ -195,6 +195,15 @@ def slashes(p, x, z, h, y, n=3, slot="accent"):
         p.flat(slot, [(a, z), (a + w, z), (a + w + h * 0.5, z + h), (a + h * 0.5, z + h)], 0, y)
 
 
+def medmark(p, x, z, r, y, lit=True):
+    """The station's medical mark, approved by the owner on 2026-12-23: a diamond above an open V, half width r.
+    It stands instead of any cross. Numbers from the item models lane; do not redraw, stretch or turn it."""
+    with p.pin("mark"):
+        for q in ([(-1.0, 0.2), (0.0, -0.9), (0.0, -0.33), (-0.48, 0.2)], [(0.0, -0.9), (1.0, 0.2), (0.48, 0.2), (0.0, -0.33)],
+                  [(0.0, 0.08), (0.42, 0.5), (0.0, 0.92), (-0.42, 0.5)]):
+            p.flat("emit_a" if lit else "accent", [(x + r * a, z + r * b) for a, b in q], 0, y)
+
+
 def ticks(p, x, z, w, h, y):
     """Yellow hazard ticks, the same in every faction."""
     with p.pin("safety"):

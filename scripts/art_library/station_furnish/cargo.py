@@ -2,7 +2,7 @@
 
 from math import atan2, cos, pi, radians, sin
 
-from forms import GRAPHITE, STEEL, bar_lamp, bolts, cut_rect, feet, fillet, fitting, handle, inset, octagon, panel, ring, slashes, structure, studs, ticks
+from forms import GRAPHITE, STEEL, bar_lamp, bolts, cut_rect, feet, fillet, fitting, handle, inset, medmark, octagon, panel, ring, slashes, structure, studs, ticks
 
 
 def crate(p, w, d, h, marks=True, lid_slot="primary", plain=False, store=False):
@@ -55,6 +55,15 @@ for size, (w, d, h), note in (("s", (0.7, 0.7, 0.55), "Small case"), ("m", (0.96
 
 
 fitting("crate.store", (0.96, 0.96, 0.85), "Medium crate for racks and big piles", "cargo", "cargo:dark")(lambda p: crate(p, 0.96, 0.96, 0.85, store=True))
+
+
+@fitting("crate.medical", (0.96, 0.96, 0.85), "Medium crate with medical supplies: the mint mark on the front and the back", "medical", "medical")
+def _(p):
+    crate(p, 0.96, 0.96, 0.85, marks=False)
+    for turn in (0, pi):
+        with p.at(0, 0, 0, turn):
+            medmark(p, 0, 0.32, 0.13, -0.4745)
+    p.socket("top.1", 0, 0, 0.85)
 
 
 @fitting("pallet", (1.2, 1.2, 0.16), "Steel pallet with fork slots", "cargo", "cargo:amber")
