@@ -4,7 +4,11 @@ import {
   OPERATOR_ITEM_KITS,
   REPAIR_STOCK_ITEM_IDS,
 } from "./inventory";
-import { crewWardrobeItem, evaRating } from "./crew-wardrobe";
+import {
+  crewWardrobeItem,
+  evaRating,
+  LEGACY_CREW_WARDROBE,
+} from "./crew-wardrobe";
 import { STUDY_RP_WEARABLES } from "./crew-study-equipment";
 import { ARSENAL_PARTS } from "./crew-arsenal";
 import { provision } from "./provisions";
@@ -99,7 +103,10 @@ const arsenalPart = (d: InventoryDefinition) => {
 };
 /** Finer pieces are found or made, not bought new; shops do buy them used. */
 const SHOP_QUALITIES = new Set(["common", "uncommon"]);
+/** The first wardrobe, whose pieces have newer ones in the same slots. */
+const OUTDATED = new Set(LEGACY_CREW_WARDROBE.map((item) => item.id));
 const isShopQuality = (d: InventoryDefinition) =>
+  !OUTDATED.has(d.wardrobeId ?? "") &&
   !/^(epic|legend)-/.test(d.id) &&
   SHOP_QUALITIES.has(arsenalPart(d)?.quality ?? "common");
 

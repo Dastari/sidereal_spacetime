@@ -23,7 +23,7 @@ import {
 import type { StationShop } from "@sidereal/content/station-shops";
 import { componentVisualUrl } from "@sidereal/content/ship-prefab-catalog";
 import { shipPart } from "@sidereal/content/ship-part-items";
-import { crewStudyPartFile, crewStudyUrl } from "@sidereal/content/crew-study";
+import { CREW_STUDY, crewStudyPartFile } from "@sidereal/content/crew-study";
 import { provision } from "@sidereal/content/provisions";
 import type {
   ShopDisplay,
@@ -31,6 +31,8 @@ import type {
   ShopPiece,
   ShopPieceKind,
 } from "@sidereal/content/station-shop-layout";
+import { flightlinePaint, loadFlightlinePart } from "../crew/crew-flightline";
+import { studyMaterials } from "../crew/crew-study-materials";
 import { groundItemMeshUrl } from "../ground-items";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { createShopKeepers } from "./keeper";
@@ -101,12 +103,21 @@ const NO_MODEL = new Set([
   "missile-pod.sm",
   "shield-generator.sm",
 ]);
-/** The file that shows a good, and whether it is drawn as worn: those models
- * look the other way. */
+/** A piece of clothing or armour in its own colours, as on a body. */
+async function wornModel(scene: Scene, id: string) {
+  const { palette = {}, families } = CREW_STUDY.parts[id]!;
+  const asset = await loadFlightlinePart(
+    scene,
+    crewStudyPartFile(id, false)!.file,
+  );
+  for (const mesh of asset.meshes)
+    if (mesh instanceof Mesh) flightlinePaint(mesh)?.(palette);
+  studyMaterials(asset.materials, palette, families);
+  return asset;
+}
+/** The file that shows a good which is not worn. */
 function modelOf(d: InventoryDefinition): string | undefined {
   if (provision(d.id) || foldedColors(d)) return undefined;
-  const worn = wornPart(d);
-  if (worn) return crewStudyUrl(crewStudyPartFile(worn, false)?.file ?? "");
   const part = shipPart(d.id);
   if (!part) return groundItemMeshUrl(d);
   return part.art.glb && !NO_MODEL.has(part.id)
@@ -177,9 +188,10 @@ export function createShopGoods(scene: Scene) {
     return loading;
   }
   async function load(d: InventoryDefinition): Promise<Model | undefined> {
-    const url = modelOf(d);
+    const worn = foldedColors(d) ? undefined : wornPart(d);
+    const url = worn ? undefined : modelOf(d);
     const name = `shop-model:${d.id}`;
-    if (!url) {
+    if (!url && !worn) {
       const meshes = await standIn(scene, d);
       const baked =
         disposed || !meshes.length
@@ -189,13 +201,15 @@ export function createShopGoods(scene: Scene) {
       return baked;
     }
     try {
-      const asset = await SceneLoader.LoadAssetContainerAsync(
-        "",
-        url,
-        scene,
-        undefined,
-        ".glb",
-      );
+      const asset = worn
+        ? await wornModel(scene, worn)
+        : await SceneLoader.LoadAssetContainerAsync(
+            "",
+            url!,
+            scene,
+            undefined,
+            ".glb",
+          );
       const meshes = asset.meshes.filter(
         (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
       );
