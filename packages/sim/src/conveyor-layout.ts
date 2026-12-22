@@ -49,9 +49,9 @@ export type MachineSpot = {
   turns: Heading;
 };
 export type StoreSpot = { id: string; x: number; y: number; turns: Heading };
-/** A liquid tank stands behind its machine and feeds the fluid port there by a
- * short pipe. Liquids never ride a belt. */
-export type TankSpot = { id: string; machine: string };
+/** A liquid tank stands at a pipe inlet of its machine and feeds it by a short
+ * pipe. Liquids never ride a belt. Each lane of the machine has one inlet. */
+export type TankSpot = { id: string; machine: string; lane?: number };
 /** A wall on the edge of cell x,y that faces `side`. */
 export type WallEdge = { x: number; y: number; side: Heading };
 export type FactoryLayout = {
@@ -232,10 +232,10 @@ export const storeCells = (s: StoreSpot) =>
   footprint(s.x, s.y, STORE.widthM, STORE.depthM, s.turns);
 
 /** The fluid inlet a tank feeds: its place, and the free cell outside it. */
-export function tankPort(m: MachineSpot) {
-  const port = machineLayout(m.facility, m.size).ports.find(
+export function tankPort(m: MachineSpot, lane = 0) {
+  const port = machineLayout(m.facility, m.size).ports.filter(
     (p) => p.kind === "fluid" && p.direction === "in",
-  );
+  )[lane];
   if (!port) return;
   const { position, normal } = placedPort(port, m.x, m.y, 0, m.turns);
   const [x, y] = [0, 1].map((i) => Math.floor(position[i] + normal[i] * 0.5));
@@ -275,7 +275,7 @@ export class FloorIndex {
     }
     for (const t of layout.tanks ?? []) {
       const machine = layout.machines.find((m) => m.id === t.machine);
-      const at = machine && tankPort(machine);
+      const at = machine && tankPort(machine, t.lane);
       if (at)
         this.blocks.set(spot(at.x, at.y), {
           id: t.id,
@@ -608,10 +608,10 @@ export function checkFixture(
   return found;
 }
 
-/** A tank needs a machine that takes liquid, and the cell behind its port. */
+/** A tank needs a machine that takes liquid, and the cell in front of its inlet. */
 export function checkTank(layout: FactoryLayout, tank: TankSpot): Problem[] {
   const machine = layout.machines.find((m) => m.id === tank.machine);
-  const at = machine && tankPort(machine);
+  const at = machine && tankPort(machine, tank.lane);
   if (!at) return [problem("no-inlet", undefined, tank.machine)];
   const cell = { x: at.x, y: at.y, level: 0 };
   const { bounds } = layout;

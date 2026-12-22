@@ -96,17 +96,22 @@ describe("the complete test factory", () => {
       // A hundred in normal running, less the time the line needs to refill.
     ).toBeGreaterThan(70);
   }, 60000);
-  test("a tank stands behind a fluid port and takes only liquid", () => {
+  test("a tank stands at a pipe inlet and takes only liquid", () => {
     const layout = testFactoryLayout();
     expect(checkTank(layout, { id: "resin", machine: "fiber" })).toEqual([]);
     // A smelter has no fluid port.
     expect(checkTank(layout, { id: "t", machine: "copper" })[0].code).toBe(
       "no-inlet",
     );
-    const blocked = { ...layout, walkways: [{ x: 21, y: 18 }] };
+    const blocked = { ...layout, walkways: [{ x: 19, y: 15 }] };
     expect(checkTank(blocked, { id: "resin", machine: "fiber" })[0].code).toBe(
       "walkway",
     );
+    // The second lane has an inlet of its own, a third lane does not exist.
+    const second = { id: "extra", machine: "fiber", lane: 1 };
+    expect(checkTank(layout, second)).toEqual([]);
+    expect(checkTank(layout, { ...second, lane: 0 })[0].code).toBe("overlap");
+    expect(checkTank(layout, { ...second, lane: 2 })[0].code).toBe("no-inlet");
     const floor = testFactory(catalog);
     floor.state.powered = false;
     run(floor, 5);

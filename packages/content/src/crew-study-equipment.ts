@@ -14,10 +14,8 @@ export interface StudyWearable {
   colourway: string;
   study: { id: string; regions?: string[] };
   iconUrl: string;
-  /** Explicit pressure coverage, counted only in this item's equipment slot. */
-  pressureCoverage?: readonly string[];
-  eva?: "helmet" | "pack" | "boots";
-  maglock?: boolean;
+  /** See `CrewWardrobeItem.set`. */
+  set?: string;
   /** See `CrewWardrobeItem.plain`. */
   plain?: boolean;
 }
@@ -154,7 +152,7 @@ const LABELS = {
   recon: "Recon Scout",
 };
 
-/** Explicit rated variants. A role label or an open study headpiece is never a pressure rating. */
+/** Suit variants of the role sets. Their vacuum rating follows from the helmet's visor (`eva-rating.ts`). */
 export const STUDY_EVA_WEARABLES: readonly StudyWearable[] =
   STUDY_EVA_FAMILIES.flatMap((family) => {
     const role = family === "recon" ? "scout" : family;
@@ -195,32 +193,18 @@ export const STUDY_EVA_WEARABLES: readonly StudyWearable[] =
         parts[slot],
         `${family}-${slot}`,
         {
-          ...(slot === "chest"
+          set: `study-eva-${family}`,
+          ...(family !== "marine" && (slot === "chest" || slot === "legs")
             ? {
-                pressureCoverage: ["torso", "arms"],
-                ...(family !== "marine"
-                  ? {
-                      study: {
-                        id: parts[slot],
-                        regions: ["torso", "upperArms", "forearms"],
-                      },
-                    }
-                  : {}),
+                study: {
+                  id: parts[slot],
+                  regions:
+                    slot === "chest"
+                      ? ["torso", "upperArms", "forearms"]
+                      : ["hips", "legs"],
+                },
               }
-            : slot === "legs"
-              ? {
-                  pressureCoverage: ["legs"],
-                  ...(family !== "marine"
-                    ? { study: { id: parts[slot], regions: ["hips", "legs"] } }
-                    : {}),
-                }
-              : slot === "gloves"
-                ? { pressureCoverage: ["hands"] }
-                : slot === "boots"
-                  ? { pressureCoverage: ["feet"], eva: "boots", maglock: true }
-                  : slot === "helmet"
-                    ? { eva: "helmet" }
-                    : { eva: "pack" }),
+            : {}),
         },
       ),
     );

@@ -62,7 +62,7 @@ export async function createMachine(
   /** Moves the whole hall. */
   hall?: TransformNode,
 ) {
-  const path = `industry/r003/${spot.facility}/${theme}-${spot.size}.glb`;
+  const path = `industry/r004/${spot.facility}/${theme}-${spot.size}.glb`;
   const cache = containers.get(scene) ?? new Map();
   containers.set(scene, cache);
   if (!cache.has(path))

@@ -1,4 +1,4 @@
-import { crewWardrobeItem } from "./crew-wardrobe";
+import { crewWardrobeItem, isVisoredHelmet } from "./crew-wardrobe";
 import {
   DEFAULT_HEAD_LOADOUT,
   validateHeadLoadout,
@@ -99,7 +99,7 @@ function helmetVisual(
   // Wardrobe helmets (EVA suit) name their head-kit helmet directly.
   const wardrobe = crewWardrobeItem(id);
   if (wardrobe?.slot === "helmet" && wardrobe.helmet)
-    return { helmet: wardrobe.helmet, sealed: wardrobe.eva === "helmet" };
+    return { helmet: wardrobe.helmet, sealed: isVisoredHelmet(id) };
   return VOXEL_HELMET_VISUALS[id.replace(/^crew-/, "")];
 }
 

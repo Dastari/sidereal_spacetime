@@ -6,6 +6,7 @@ const equipment = {
   ready: true,
   boots: true,
   missing: [],
+  names: [],
   sources: [],
   revision: 1n,
   pocketsId: "pockets",
@@ -165,7 +166,9 @@ it("rechecks equipped slots and reachable gear when inventory changes under the 
   const incomplete = paint();
   expect(incomplete.text).toContain("Suit status changed");
   expect(incomplete.text).toContain("No vacuum protection");
-  expect(incomplete.text).toContain("Equip pressure suit, helmet, EVA jetpack");
+  expect(incomplete.text).toContain(
+    "Equip pressure suit, helmet with a visor, EVA jetpack",
+  );
   expect(incomplete.text).toContain("Carried inventory · EVA suit locker");
   expect(incomplete.text).not.toContain("Sealed HELMET");
   expect(incomplete.buttons.has("suit-seal")).toBe(false);

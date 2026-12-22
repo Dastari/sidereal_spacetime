@@ -53,7 +53,7 @@ export function hallBlocks(layout: FactoryLayout) {
   for (const s of layout.stores) storeCells(s).forEach(add);
   for (const t of layout.tanks ?? []) {
     const machine = layout.machines.find((m) => m.id === t.machine);
-    const port = machine && tankPort(machine);
+    const port = machine && tankPort(machine, t.lane);
     if (port) add(port);
   }
   return [...cells].map((cell) => {

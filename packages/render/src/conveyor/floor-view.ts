@@ -424,9 +424,9 @@ export function createFloorView(
         tint,
       );
     }
-    for (const { id, machine } of state.layout.tanks ?? []) {
+    for (const { id, machine, lane } of state.layout.tanks ?? []) {
       const spot = state.layout.machines.find((m) => m.id === machine);
-      const port = spot && tankPort(spot);
+      const port = spot && tankPort(spot, lane);
       if (!port) continue;
       const [nx, ny] = port.normal;
       const at = {
