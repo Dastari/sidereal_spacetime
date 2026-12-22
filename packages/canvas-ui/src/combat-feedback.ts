@@ -100,6 +100,8 @@ export function createCombatFeedback(
     redraw: () => void,
     /** Top of the player's own readings; the damage taken shows above it. */
     readings = h - 190,
+    /** Top of the panels at the weapon; the damage dealt shows above it. */
+    weapon = contextHudRects(w, h, true).weapon.y,
   ) {
     const now = clock();
     const hit = state.combat?.lastHit;
@@ -173,7 +175,7 @@ export function createCombatFeedback(
             12,
             Math.min(w - width - 12, rect.x + (rect.w - width) / 2),
           ),
-          y: Math.max(60, rect.y - 53 - lift),
+          y: Math.max(60, weapon - 53 - lift),
           w: width,
           h: 36,
         },

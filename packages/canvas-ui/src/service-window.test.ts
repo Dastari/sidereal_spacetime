@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { drawServiceChoice } from "./service-window";
 import type { CanvasUI } from "./toolkit";
+const measureWidth = (_: string, text: string) => text.length * 7;
+
 it.each([188, 276, 386])(
   "keeps the labelled choice and action together at %i px",
   (w) => {
@@ -14,7 +16,12 @@ it.each([188, 276, 386])(
       detail: "12 slots",
       run: vi.fn(),
     };
-    drawServiceChoice({ button, text } as unknown as CanvasUI, r, choice);
+    const ctx = { save() {}, restore() {} };
+    drawServiceChoice(
+      { ctx, button, text, measureWidth } as unknown as CanvasUI,
+      r,
+      choice,
+    );
     expect(button).toHaveBeenCalledExactlyOnceWith(
       "locker",
       "",
@@ -22,8 +29,10 @@ it.each([188, 276, 386])(
       choice.run,
       expect.objectContaining({ description: "Storage. Wall. 12 slots" }),
     );
-    for (const [, x, y, size, , width] of text.mock.calls) {
-      expect(x + width).toBeLessThanOrEqual(r.x + w);
+    for (const [shown, x, y, size, , width] of text.mock.calls) {
+      expect(x + (width ?? measureWidth("", shown))).toBeLessThanOrEqual(
+        r.x + w,
+      );
       expect(y + size).toBeLessThanOrEqual(r.y + r.h);
     }
     button.mock.calls[0][3]();
@@ -50,6 +59,7 @@ function thumbnailFixture() {
   const ui = {
     button: vi.fn(),
     text: vi.fn(),
+    measureWidth,
     invalidate: vi.fn(),
     ctx: new Proxy(
       { drawImage },

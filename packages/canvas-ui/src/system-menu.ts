@@ -175,7 +175,7 @@ export function createSystemMenu(ui: CanvasUI) {
         },
         command.run,
         {
-          icon: w >= 150 ? command.icon : undefined,
+          icon: w >= 170 ? command.icon : undefined,
           hint: command.hint || undefined,
           align: "start",
           fontSize: 15,
@@ -489,7 +489,7 @@ export function createSystemMenu(ui: CanvasUI) {
             h: viewport.h - top,
           };
           if (tab === "Crew") {
-            const inner = { ...page, x: page.x + 8, w: page.w - 8 };
+            const inner = { ...page, x: page.x + 8, w: page.w - 16 };
             editor.draw(inner, p.crew.look, p.crew.change, {
               disabled: p.crew.disabled,
               compact: page.h < 320,

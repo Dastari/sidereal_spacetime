@@ -1,4 +1,4 @@
-import { drawButton } from "./kit/display/button";
+import { buttonWidth, drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
@@ -53,7 +53,7 @@ export function drawShipRearm(
   const right = r.x + r.w - 8;
   const end = right - (toggleWidth ? toggleWidth + 6 : 0);
   const controlsEnd = narrow ? right : end;
-  const start = narrow ? r.x + 8 : controlsEnd - (s.stationId ? 253 : 106);
+  const start = narrow ? r.x + 8 : controlsEnd - (s.stationId ? 270 : 106);
   const width = (narrow ? end : start) - r.x - 16;
   const noun = s.bank === "guns" ? "round" : "salvo";
   const supply = s.left + " " + noun + (s.left === 1 ? "" : "s");
@@ -96,7 +96,7 @@ export function drawShipRearm(
   const y = r.y + (narrow ? 50 : 10);
   const reload = cargoReload(s);
   const reloadWidth = s.stationId
-    ? Math.min(106, (controlsEnd - start) * 0.43)
+    ? Math.min(100, (controlsEnd - start) * 0.43)
     : controlsEnd - start;
   // A different bank, quote or ship must invalidate a held pointer press.
   const key = s.shipId + ":" + s.bank;
@@ -118,7 +118,7 @@ export function drawShipRearm(
     const label =
       s.price === 0
         ? "Full"
-        : (controlsEnd - x < 140 || price.length > 9
+        : (buttonWidth(ui, "Buy refill · " + price) > controlsEnd - x
             ? "Buy "
             : "Buy refill · ") + price;
     drawButton(

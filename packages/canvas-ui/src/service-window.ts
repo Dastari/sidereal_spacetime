@@ -119,14 +119,12 @@ export function drawServiceChoice(
     disabled ? palette.muted : palette.text,
     compact ? w : w - 78,
   );
-  ui.text(
-    badge,
-    compact ? x : x + w - 72,
-    r.y + (compact ? 23 : 10),
-    14,
-    disabled ? palette.muted : palette.blue,
-    compact ? w : 72,
-  );
+  drawText(ui, badge, compact ? x : x + w, r.y + (compact ? 23 : 10), {
+    size: 14,
+    color: disabled ? palette.muted : palette.blue,
+    width: compact ? w : 72,
+    align: compact ? "left" : "right",
+  });
   ui.text(
     detail,
     x,

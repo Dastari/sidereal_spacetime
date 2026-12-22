@@ -1485,7 +1485,16 @@ export function createGameUI(
         );
     }
     if (state.hasActor && !menu)
-      drawFeedback(ui, w, h, state, change, readings?.y);
+      drawFeedback(
+        ui,
+        w,
+        h,
+        state,
+        change,
+        readings?.y,
+        // On a phone the prompt sits above the weapon.
+        prompt && w < 600 ? Math.min(interaction.y, weapon.y) : weapon.y,
+      );
     if (state.status !== "ready" || !state.connected) {
       const label = state.connected ? state.status : "No connection";
       const r = {
@@ -1696,10 +1705,21 @@ export function createGameUI(
       }
     }
     if (state.error && (!inventory?.isOpen() || state.status !== "ready")) {
+      const beside = topHud.vessel.x + topHud.vessel.w + 12;
+      const wide = w - beside >= 260;
+      const noticeX = wide ? beside : 12;
       drawNotice(
         ui,
         "dismiss",
-        { x: 18, y: Math.min(155, h - 108), w: Math.min(500, w - 36), h: 98 },
+        // A short screen has room only under the Menu button.
+        h < 500
+          ? {
+              x: noticeX,
+              y: (wide ? menuButton.y + menuButton.h : topHud.bottom) + 8,
+              w: Math.min(500, w - 12 - noticeX),
+              h: 72,
+            }
+          : { x: 18, y: 155, w: Math.min(500, w - 36), h: 76 },
         "Action could not complete",
         state.error,
         "danger",
@@ -1897,7 +1917,7 @@ export function createGameUI(
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
         });
-      else if (inventory && state.inventory)
+      else if (inventory && state.inventory && state.vitals?.state !== "dead")
         inventory.hotbar(
           state.inventory,
           actionBarRect(w, h),
