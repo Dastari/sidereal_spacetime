@@ -2,6 +2,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { stationCratePose } from "./cargo";
 import {
   createStationDockingView,
   roofHeight,
@@ -124,4 +125,46 @@ it("finds the top of the building for the roof numbers", () => {
   expect(roofHeight(plan, [120, 133])).toBe(10);
   expect(roofHeight(plan, [20, 116])).toBe(5);
   expect(roofHeight(plan, [-200, 0])).toBe(0);
+});
+
+it("draws a crate where the server's own path has it", () => {
+  const bay = plan.cargoBays![0]!;
+  const row = {
+    containerId: "a",
+    bayId: bay.id,
+    sizeClass: "cargo-crate-large",
+    place: "beam",
+    slotX: 30,
+    slotY: 136,
+    slotTurns: 0,
+    emitterId: bay.emitters[0]!.id,
+    holdX: 41,
+    holdY: 152,
+    holdZ: 0,
+    holdTurn: 0,
+    doorX: 41,
+    doorY: 149,
+    atSeconds: 0,
+    markSeconds: 100,
+    heading: 1,
+  };
+  const start = stationCratePose(plan, row, 100);
+  expect([start.pose.x, start.pose.y]).toEqual([41, 152]);
+  expect(start.emitter?.[2]).toBe(bay.emitters[0]!.upM);
+  const end = stationCratePose(plan, row, 200).pose;
+  const rest = stationCratePose(plan, { ...row, place: "landing" }, 0);
+  expect(end.x).toBeCloseTo(rest.pose.x, 5);
+  expect(end.y).toBeCloseTo(rest.pose.y, 5);
+  expect(rest.emitter).toBeUndefined();
+  // One draw for all beams, and none once the crates are down.
+  const view = createStationDockingView(scene);
+  const beams = () => scene.getMeshByName("station-cargo-beams");
+  view.update(state(), origin, 0);
+  expect(beams()).toBeNull();
+  view.update(state({ cargo: { rows: [row], serverSeconds: 103 } }), origin, 1);
+  expect(beams()!.isEnabled()).toBe(true);
+  expect(view.update(state({ cargo: undefined }), origin, 2)).toBe(true);
+  expect(beams()!.isEnabled()).toBe(false);
+  view.dispose();
+  expect(scene.meshes).toHaveLength(0);
 });

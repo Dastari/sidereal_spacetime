@@ -166,7 +166,10 @@ async function visitBerth(
     inside[0] - normal[0] * 0.5,
     inside[1] - normal[1] * 0.5,
   ];
-  await walkStarterTo(p.c, lock);
+  // On a busy server the last step may already carry them across the open door.
+  await walkStarterTo(p.c, lock).catch((error) => {
+    if (p.actor().shipId !== stationId) throw error;
+  });
   for (let i = 0; i < 200 && p.actor().shipId === shipId; i++) {
     await p.push(normal[0], normal[1]);
     await sleep(60);

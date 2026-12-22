@@ -45,9 +45,11 @@ import {
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
+import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { solidBuilder, solidMaterial } from "./solids";
 
+export type { StationCargoRow } from "./cargo";
 export interface DockedShipState {
   berthId: string;
   phase: string;
@@ -62,6 +64,8 @@ export interface StationDockingState {
   traffic: BerthTraffic;
   viewer?: LaneViewer;
   ships: readonly DockedShipState[];
+  /** Crates in the cargo bays, and the server's clock (s). */
+  cargo?: { rows: readonly StationCargoRow[]; serverSeconds: number };
   /** The viewer walks on the station or in a ship: roofs and roof signs are away. */
   inside: boolean;
   /** For the walker on the station; the same object while nothing changes. */
@@ -621,6 +625,7 @@ function createStation(scene: Scene, plan: StationPlan) {
   const glow = createGlowMesh(scene, root, quads);
   const solids = placeSolids(plan, scene, root);
   const numbers = createNumbers(plan, scene, root);
+  const cargo = createStationCargo(scene, root);
   const collars = new Map(
     shipBerths(plan)
       .filter(({ kind }) => !berthOpensToSpace(kind))
@@ -686,6 +691,14 @@ function createStation(scene: Scene, plan: StationPlan) {
         glow.set(light.quad, color, level * light.gain);
       }
       glow.flush();
+      if (
+        cargo.update(
+          plan,
+          state.cargo?.rows ?? [],
+          state.cargo?.serverSeconds ?? 0,
+        )
+      )
+        changed = true;
       for (const [berthId, collar] of collars) {
         const ship = state.ships.find((s) => s.berthId === berthId),
           t = ship ? seconds - (seen.get(berthId)?.since ?? 0) : 0;
@@ -719,6 +732,7 @@ function createStation(scene: Scene, plan: StationPlan) {
     dispose() {
       for (const collar of collars.values()) collar.dispose();
       numbers?.dispose();
+      cargo.dispose();
       glow.dispose();
       solids.mesh.dispose();
       solids.material.dispose();

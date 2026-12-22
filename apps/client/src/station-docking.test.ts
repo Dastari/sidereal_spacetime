@@ -7,6 +7,7 @@ import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { publishedExteriorModels } from "./eva";
 import {
   atStationBerth,
+  cratesInBeams,
   dockingPanel,
   stationDockingScene,
 } from "./station-docking";
@@ -37,6 +38,9 @@ function world(options: {
   claim?: Record<string, unknown>;
   berths?: Record<string, unknown>[];
   visit?: boolean;
+  crates?: Record<string, unknown>[];
+  own?: Record<string, unknown>[];
+  aboard?: Record<string, unknown>[];
 }) {
   const host = { x: 900, y: -400, heading: 0.6 },
     [x, y] = options.at ?? [134, 147.5],
@@ -87,6 +91,9 @@ function world(options: {
     visibleShipLogic: table("key"),
     ownStationBerth: table("shipId", options.claim ? [options.claim] : []),
     visibleStationBerths: table("key", options.berths),
+    visibleStationCargo: table("containerId", options.crates),
+    ownStationCargo: table("containerId", options.own),
+    ownShipCargoContainers: table("id", options.aboard),
   };
   return db as unknown as DbConnection["db"];
 }
@@ -128,6 +135,61 @@ describe("docking panel", () => {
     expect(dockingPanel(world({ at: [2000, 0] }), true, idle)).toMatchObject({
       tooFar: true,
     });
+  });
+});
+
+describe("the cargo bay", () => {
+  it("stays in the list for a ship without a cargo door, so that the pilot is told why not", () => {
+    const panel = dockingPanel(world({ at: [60, 186] }), true, idle)!;
+    expect(panel.free.map(({ id }) => id)).toContain("C1");
+  });
+  it("counts the pilot's crates and names what holds up the next one", () => {
+    const at = { stationId: "keystone", bayId: "C1", load: false, note: "" };
+    const db = world({
+      claim: { ...claim, berthId: "C1" },
+      aboard: ["a", "b", "c"].map((id) => ({ id, shipId: "wren" })),
+      own: [
+        {
+          ...at,
+          containerId: "b",
+          place: "ship",
+          released: true,
+          note: "busy",
+        },
+        {
+          ...at,
+          containerId: "c",
+          place: "ship",
+          released: true,
+          note: "door",
+        },
+        { ...at, containerId: "d", place: "beam", released: true },
+        { ...at, containerId: "e", place: "store", released: false },
+      ],
+    });
+    expect(dockingPanel(db, true, idle)!.cargo).toEqual({
+      aboard: 1,
+      waiting: 2,
+      flying: 1,
+      stored: 1,
+      wait: "Open the cargo door",
+    });
+  });
+  it("gives the scene the crates of this station and the server's time", () => {
+    const crate = {
+      containerId: "a",
+      stationId: "keystone",
+      place: "beam",
+      markMicros: 5_000_000_000n,
+    };
+    const db = world({
+      crates: [crate, { ...crate, containerId: "z", stationId: "other" }],
+    });
+    const { cargo } = stationDockingScene(db, false)!;
+    expect(cargo!.rows.map(({ containerId }) => containerId)).toEqual(["a"]);
+    expect(cargo!.rows[0]!.markSeconds).toBe(5000);
+    expect(cargo!.serverSeconds).toBeGreaterThanOrEqual(5000);
+    expect([...cratesInBeams(db)]).toEqual(["a", "z"]);
   });
 });
 

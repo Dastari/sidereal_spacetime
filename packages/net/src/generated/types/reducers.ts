@@ -119,6 +119,7 @@ import RefitConstructionInstanceReducer from "../refit_construction_instance_red
 import RefreshDefinitionUsageReducer from "../refresh_definition_usage_reducer";
 import RegisterTransitGateReducer from "../register_transit_gate_reducer";
 import ReleaseInputControlReducer from "../release_input_control_reducer";
+import ReleaseStationCargoReducer from "../release_station_cargo_reducer";
 import ReleaseTractorBeamReducer from "../release_tractor_beam_reducer";
 import ReloadWeaponReducer from "../reload_weapon_reducer";
 import RemoveStationConveyorParcelReducer from "../remove_station_conveyor_parcel_reducer";
@@ -182,6 +183,7 @@ import UnsocketShipComponentReducer from "../unsocket_ship_component_reducer";
 import UpdateTractorTargetReducer from "../update_tractor_target_reducer";
 import UseInventoryItemReducer from "../use_inventory_item_reducer";
 import UseStationReducer from "../use_station_reducer";
+import WithdrawStationCargoReducer from "../withdraw_station_cargo_reducer";
 
 export type AcceptDockedBoardingRequestParams = __Infer<typeof AcceptDockedBoardingRequestReducer>;
 export type AcceptIdentityLinkParams = __Infer<typeof AcceptIdentityLinkReducer>;
@@ -296,6 +298,7 @@ export type RefitConstructionInstanceParams = __Infer<typeof RefitConstructionIn
 export type RefreshDefinitionUsageParams = __Infer<typeof RefreshDefinitionUsageReducer>;
 export type RegisterTransitGateParams = __Infer<typeof RegisterTransitGateReducer>;
 export type ReleaseInputControlParams = __Infer<typeof ReleaseInputControlReducer>;
+export type ReleaseStationCargoParams = __Infer<typeof ReleaseStationCargoReducer>;
 export type ReleaseTractorBeamParams = __Infer<typeof ReleaseTractorBeamReducer>;
 export type ReloadWeaponParams = __Infer<typeof ReloadWeaponReducer>;
 export type RemoveStationConveyorParcelParams = __Infer<typeof RemoveStationConveyorParcelReducer>;
@@ -359,4 +362,5 @@ export type UnsocketShipComponentParams = __Infer<typeof UnsocketShipComponentRe
 export type UpdateTractorTargetParams = __Infer<typeof UpdateTractorTargetReducer>;
 export type UseInventoryItemParams = __Infer<typeof UseInventoryItemReducer>;
 export type UseStationParams = __Infer<typeof UseStationReducer>;
+export type WithdrawStationCargoParams = __Infer<typeof WithdrawStationCargoReducer>;
 

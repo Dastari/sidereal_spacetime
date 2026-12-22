@@ -147,6 +147,7 @@ import RefitConstructionInstanceReducer from "./refit_construction_instance_redu
 import RefreshDefinitionUsageReducer from "./refresh_definition_usage_reducer";
 import RegisterTransitGateReducer from "./register_transit_gate_reducer";
 import ReleaseInputControlReducer from "./release_input_control_reducer";
+import ReleaseStationCargoReducer from "./release_station_cargo_reducer";
 import ReleaseTractorBeamReducer from "./release_tractor_beam_reducer";
 import ReloadWeaponReducer from "./reload_weapon_reducer";
 import RemoveStationConveyorParcelReducer from "./remove_station_conveyor_parcel_reducer";
@@ -210,6 +211,7 @@ import UnsocketShipComponentReducer from "./unsocket_ship_component_reducer";
 import UpdateTractorTargetReducer from "./update_tractor_target_reducer";
 import UseInventoryItemReducer from "./use_inventory_item_reducer";
 import UseStationReducer from "./use_station_reducer";
+import WithdrawStationCargoReducer from "./withdraw_station_cargo_reducer";
 
 // Import all procedure arg schemas
 
@@ -314,6 +316,7 @@ import OwnSimulationStatsRow from "./own_simulation_stats_table";
 import OwnSpaceBodiesRow from "./own_space_bodies_table";
 import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationBerthRow from "./own_station_berth_table";
+import OwnStationCargoRow from "./own_station_cargo_table";
 import OwnStationConveyorLanesRow from "./own_station_conveyor_lanes_table";
 import OwnStationConveyorParcelsRow from "./own_station_conveyor_parcels_table";
 import OwnStationVisitRow from "./own_station_visit_table";
@@ -349,6 +352,7 @@ import VisibleShipMountTracesRow from "./visible_ship_mount_traces_table";
 import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
 import VisibleStationBerthsRow from "./visible_station_berths_table";
+import VisibleStationCargoRow from "./visible_station_cargo_table";
 import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleStationsRow from "./visible_stations_table";
 import VisibleTractorBeamLinksRow from "./visible_tractor_beam_links_table";
@@ -1058,6 +1062,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationBerthRow),
+  ownStationCargo: __table({
+    name: 'own_station_cargo',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationCargoRow),
   ownStationConveyorLanes: __table({
     name: 'own_station_conveyor_lanes',
     indexes: [
@@ -1303,6 +1314,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleStationBerthsRow),
+  visibleStationCargo: __table({
+    name: 'visible_station_cargo',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleStationCargoRow),
   visibleStationInstances: __table({
     name: 'visible_station_instances',
     indexes: [
@@ -1448,6 +1466,7 @@ const reducersSchema = __reducers(
   __reducerSchema("refresh_definition_usage", RefreshDefinitionUsageReducer),
   __reducerSchema("register_transit_gate", RegisterTransitGateReducer),
   __reducerSchema("release_input_control", ReleaseInputControlReducer),
+  __reducerSchema("release_station_cargo", ReleaseStationCargoReducer),
   __reducerSchema("release_tractor_beam", ReleaseTractorBeamReducer),
   __reducerSchema("reload_weapon", ReloadWeaponReducer),
   __reducerSchema("remove_station_conveyor_parcel", RemoveStationConveyorParcelReducer),
@@ -1511,6 +1530,7 @@ const reducersSchema = __reducers(
   __reducerSchema("update_tractor_target", UpdateTractorTargetReducer),
   __reducerSchema("use_inventory_item", UseInventoryItemReducer),
   __reducerSchema("use_station", UseStationReducer),
+  __reducerSchema("withdraw_station_cargo", WithdrawStationCargoReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */

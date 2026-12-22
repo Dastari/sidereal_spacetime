@@ -1232,6 +1232,8 @@ export function createComponentGallery(
                 requestBerth: example,
                 cancelBerth: example,
                 leaveBerth: example,
+                moveCargo: example,
+                stopCargo: example,
               },
               change,
             ),

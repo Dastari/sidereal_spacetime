@@ -118,6 +118,7 @@ import { openAtmosphereService } from "./atmosphere-service";
 import { openEvaLinksService } from "./eva-links-service";
 import {
   atStationBerth,
+  cratesInBeams,
   createDockingCommands,
   dockingPanel,
   stationDockingScene,
@@ -3648,7 +3649,7 @@ export default function App({
               c,
               constructionVisit.instanceId,
               constructionVisit.deckId,
-            )
+            ).filter((crate) => !cratesInBeams(c.db).has(crate.id))
           : [],
       groundItems:
         deliverInterior && ready && c && stationVisit

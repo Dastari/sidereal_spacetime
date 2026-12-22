@@ -28,6 +28,12 @@ import {
   type ShipDockProfile,
 } from "@sidereal/sim/station-docking";
 import { approachAdvice } from "@sidereal/sim/station-lanes";
+import {
+  CARGO_WAIT_TEXT,
+  STATION_CARGO,
+  cargoBayAt,
+  type CargoWait,
+} from "@sidereal/sim/station-cargo";
 import { activeCharacter } from "./character-roster";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
 import { logicDoorStates, publishedExteriorModels } from "./eva";
@@ -106,6 +112,35 @@ function around(db: Db) {
     : undefined;
 }
 
+/** The server's clock (s), read from the newest time in what it sent: at most a message behind. */
+const clock = { offset: -Infinity };
+function serverSeconds(times: Iterable<bigint>) {
+  const here = performance.now() / 1000;
+  for (const micros of times)
+    clock.offset = Math.max(clock.offset, Number(micros) / 1e6 - here);
+  return here + clock.offset;
+}
+/** Crates that a station's beam holds: they are not in the hold, though their place is kept. */
+export function cratesInBeams(db: Db): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const row of db.visibleStationCargo.iter())
+    if (row.place === "beam") ids.add(row.containerId);
+  return ids;
+}
+function cargoOf(db: Db, stationId: string) {
+  const rows = [...db.visibleStationCargo.iter()].filter(
+    (row) => row.stationId === stationId,
+  );
+  if (!rows.length) return;
+  return {
+    rows: rows.map((row) => ({
+      ...row,
+      markSeconds: Number(row.markMicros) / 1e6,
+    })),
+    serverSeconds: serverSeconds(rows.map(({ markMicros }) => markMicros)),
+  };
+}
+
 /** For the scene. `inside` is true while the player looks at a deck instead of space. */
 export function stationDockingScene(
   db: Db,
@@ -142,6 +177,7 @@ export function stationDockingScene(
       collarM,
       shiftM,
     })),
+    cargo: cargoOf(db, host.stationId),
     inside: within,
     berths: visit ? berthsForWalker(db, host, plan) : undefined,
   };
@@ -225,9 +261,13 @@ function freeBerths(
   };
   offers = {
     key: full,
-    any: all.some(({ state }) => state !== "unfit"),
+    any: all.some(({ state, kind }) => state !== "unfit" && kind !== "cargo"),
     free: all
-      .filter(({ state }) => state === "free")
+      // A bay for freighters stays in the list without a cargo door: asked for, traffic control says why.
+      .filter(
+        ({ state, kind }) =>
+          state === "free" || (kind === "cargo" && !profile.cargoDoors?.length),
+      )
       .map(({ berthId }) => ({ id: berthId, place: name(berthId) })),
   };
   return offers;
@@ -237,6 +277,30 @@ function freeBerths(
 export function atStationBerth(db: Db): boolean {
   const phase = around(db)?.claim?.phase;
   return !!phase && berthHoldsShip(phase);
+}
+
+/** The pilot's crates at the cargo bay that holds the ship. */
+function cargoAtBay(db: Db, shipId: string, stationId: string, bayId: string) {
+  const own = [...db.ownStationCargo.iter()].filter(
+      (row) => row.stationId === stationId && row.bayId === bayId,
+    ),
+    released = new Set(own.map(({ containerId }) => containerId)),
+    count = (test: (row: (typeof own)[number]) => boolean) =>
+      own.filter(test).length;
+  const waiting = own.filter((row) => row.released && row.place !== "beam"),
+    // The reason of the one that is next: "busy" only says that others come first.
+    note = (
+      waiting.find((row) => row.note && row.note !== "busy") ?? waiting[0]
+    )?.note as CargoWait | undefined;
+  return {
+    aboard: [...db.ownShipCargoContainers.iter()].filter(
+      (row) => row.shipId === shipId && !released.has(row.id),
+    ).length,
+    waiting: waiting.length,
+    flying: count((row) => row.place === "beam"),
+    stored: count((row) => !row.released && !/ship|beam/.test(row.place)),
+    wait: (note && CARGO_WAIT_TEXT[note]) || undefined,
+  };
 }
 
 /** For the HUD, while the player is in the pilot seat near a station. */
@@ -263,8 +327,11 @@ export function dockingPanel(
   };
   if (claim) {
     const result = profile && fitBerth(plan, claim.berthId, profile);
+    const bay =
+      claim.phase === "docked" ? cargoBayAt(plan, claim.berthId) : undefined;
     return {
       ...base,
+      cargo: bay && cargoAtBay(db, shipId, host.stationId, bay.id),
       phase: claim.phase,
       approach: approachAdvice(
         plan,
@@ -333,6 +400,48 @@ export function createDockingCommands(
     leaveBerth: () =>
       void send((c) =>
         c.reducers.leaveStationBerth({ operationId: createOperationId() }),
+      ),
+    moveCargo: (load: boolean) =>
+      void send(async (c) => {
+        const near = around(c.db),
+          bay = near?.claim && cargoBayAt(near.plan, near.claim.berthId);
+        if (!near || !bay) return;
+        const { stationId } = near.host,
+          own = [...c.db.ownStationCargo.iter()],
+          released = new Set(own.map(({ containerId }) => containerId));
+        const ids = load
+          ? own
+              .filter(
+                (row) =>
+                  row.stationId === stationId &&
+                  row.bayId === bay.id &&
+                  !row.released &&
+                  row.place !== "beam",
+              )
+              .map(({ containerId }) => containerId)
+          : [...c.db.ownShipCargoContainers.iter()]
+              .filter(
+                (row) => row.shipId === near.shipId && !released.has(row.id),
+              )
+              .map(({ id }) => id);
+        await c.reducers.releaseStationCargo({
+          stationId,
+          bayId: bay.id,
+          shipId: near.shipId,
+          containerIds: ids.slice(0, STATION_CARGO.releaseLimit),
+          load,
+          operationId: createOperationId(),
+        });
+      }),
+    stopCargo: () =>
+      void send((c) =>
+        c.reducers.withdrawStationCargo({
+          containerIds: [...c.db.ownStationCargo.iter()]
+            .filter((row) => row.released)
+            .map(({ containerId }) => containerId)
+            .slice(0, STATION_CARGO.releaseLimit),
+          operationId: createOperationId(),
+        }),
       ),
     dispose: () => clearTimeout(clear),
   };
