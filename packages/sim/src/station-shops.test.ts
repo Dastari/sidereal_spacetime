@@ -83,6 +83,9 @@ describe("shop rules", () => {
     expect(resalePrice(def("scanner"), undefined)).toBeUndefined();
     expect(resalePrice(def("scanner"), "shop")).toBeGreaterThan(0n);
     expect(resalePrice(def("wardrobe-suit-helmet"), "created")).toBeUndefined();
+    // The clothes every new character arrives in.
+    expect(resalePrice(def("wardrobe-basic-jumpsuit"), "x")).toBeUndefined();
+    expect(resalePrice(def("wardrobe-basic-deck-boots"), "x")).toBeUndefined();
     expect(resalePrice(def("ammo-mag-carbine"), "shop")).toBeUndefined();
     expect(shopTakesBack(shop, def("rifle"))).toBe(true);
     expect(shopTakesBack(shop, def("wrench"))).toBe(false);

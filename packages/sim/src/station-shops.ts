@@ -18,7 +18,12 @@ import {
   LAB_KIT_DEFINITION_IDS,
   SHIP_ISSUE_KIT_IDS,
 } from "@sidereal/content/definition-references";
-import { CREW_WARDROBE_KITS } from "@sidereal/content/crew-wardrobe";
+import {
+  CREW_WARDROBE_KITS,
+  CREW_WARDROBE_STARTER_DELIVERY,
+  WARDROBE_DEFINITION_PREFIX,
+} from "@sidereal/content/crew-wardrobe";
+import { STARTER_CLOTHING } from "@sidereal/content/crew-study-equipment";
 
 /** What the database remembers about one kind of goods. No row: a full shelf. */
 export interface ShelfRow {
@@ -101,6 +106,8 @@ export function quotePurchase(input: {
  * cannot, or a new character would be worth money. */
 const ISSUED = new Set<string>([
   ...LAB_KIT_DEFINITION_IDS,
+  ...CREW_WARDROBE_STARTER_DELIVERY,
+  ...STARTER_CLOTHING.map(({ id }) => WARDROBE_DEFINITION_PREFIX + id),
   ...SHIP_ISSUE_KIT_IDS.flatMap((kit) => CREW_WARDROBE_KITS[kit] ?? []),
 ]);
 export const SHOP_ITEM_SOURCE = "shop";
