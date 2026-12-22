@@ -732,7 +732,7 @@ export function createCharacterSheet(
     const title = filter ? slotLabel(filter) : "Available gear";
     drawText(
       ui,
-      `${title}: ${rows.length}`,
+      rows.length ? `${title}: ${rows.length}` : title,
       r.x + control + 10,
       r.y + (control - 18) / 2,
       { size: 18, color: palette.text, width: r.w - control - 18 - pager },

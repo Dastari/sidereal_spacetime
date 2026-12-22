@@ -1728,7 +1728,7 @@ export function createInventoryUI(
         );
         return h;
       }
-      return Math.max(cell, Math.ceil(visible.length / cols) * (cell + 7));
+      return Math.max(1, Math.ceil(visible.length / cols)) * (cell + 7) - 7;
     }
     // Keep the physical layout visible, including filtered-out occupied cells.
     f.scrollX = Math.max(0, Math.min(limitX, f.scrollX));
@@ -3054,6 +3054,9 @@ export function createInventoryUI(
     }
     if (selected && ui.keyboard && !dragging) {
       drawKeyboardPlacement(state);
+    } else if (selected && touch && !dragging) {
+      // No finger is down, so there is no place to preview: the held bar shows
+      // the item and its slot keeps the ghost until the next tap.
     } else if (selected) {
       const item = state.items.find((i) => i.id === selected),
         d = item && definition(item),
@@ -3190,15 +3193,26 @@ export function createInventoryUI(
     const d = definition(item);
     if (!d) return;
     ui.panel(r, false);
-    drawText(ui, d.name, r.x + 14, r.y + 8, {
+    // Drawn in the footprint's own proportions, so a rotation shows here.
+    const w = rotated ? d.height : d.width,
+      h = rotated ? d.width : d.height,
+      cell = 40 / Math.max(w, h);
+    icon(ui, d, {
+      x: r.x + 30 - (w * cell) / 2,
+      y: r.y + (r.h - h * cell) / 2,
+      w: w * cell,
+      h: h * cell,
+    });
+    const text = { x: r.x + 58, w: r.w - 204 };
+    drawText(ui, d.name, text.x, r.y + 8, {
       size: 16,
       color: palette.text,
-      width: r.w - 164,
+      width: text.w,
     });
-    drawText(ui, "Tap where it should go", r.x + 14, r.y + 29, {
+    drawText(ui, "Tap where it goes", text.x, r.y + 29, {
       size: 13,
       color: palette.muted,
-      width: r.w - 164,
+      width: text.w,
     });
     const at = (n: number) => ({
       x: r.x + r.w - 4 - (3 - n) * 46,
