@@ -159,6 +159,8 @@ export function createStationDrones(
     mesh: Mesh,
     material: Material,
     kind: "body" | "light" | "line",
+    /** How many times one drone has it. */
+    each = 1,
   ): Batch {
     mesh.name = name;
     mesh.parent = parent;
@@ -168,8 +170,8 @@ export function createStationDrones(
     // Instances move every frame: testing one box around them all is no gain.
     mesh.alwaysSelectAsActiveMesh = true;
     mesh.metadata = { ...mesh.metadata, role: "effect" };
-    const matrices = new Float32Array(CAPACITY * 16),
-      colours = new Float32Array(CAPACITY * 4).fill(1);
+    const matrices = new Float32Array(CAPACITY * each * 16),
+      colours = new Float32Array(CAPACITY * each * 4).fill(1);
     mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
     mesh.thinInstanceSetBuffer("color", colours, 4, false);
     mesh.thinInstanceCount = 0;
@@ -181,25 +183,36 @@ export function createStationDrones(
     glow ??= plain("station-drone-light");
     const material = paint(type);
     // Four lift fans of one drone are one mesh, drawn once.
-    const shared = new Map<string, Batch>();
+    const keyOf = (data: VertexData) =>
+      `${data.indices!.length}:${data.positions!.join()}:${data.uvs?.join()}`;
+    const each = new Map<string, number>(),
+      shared = new Map<string, Batch>();
+    const all = model.parts.flatMap((p) => [
+      p.body,
+      p.light,
+      p.far?.body,
+      p.far?.light,
+    ]);
+    for (const data of all)
+      if (data) each.set(keyOf(data), (each.get(keyOf(data)) ?? 0) + 1);
     const make = (kind: "body" | "light") =>
       model.parts.map((part): Shape | undefined => {
         const one = (data: VertexData | undefined, level: string) => {
           if (!data) return undefined;
-          const key = `${kind}${level}:${data.indices!.length}:${data.positions!.join()}:${data.uvs?.join()}`;
+          const shape = keyOf(data),
+            key = `${kind}${level}:${shape}`;
           let b = shared.get(key);
           if (!b) {
             const mesh = new Mesh(part.name, scene);
             data.applyToMesh(mesh);
-            shared.set(
-              key,
-              (b = batch(
-                `station-drone:${type}:${part.name}.${kind}${level}`,
-                mesh,
-                kind === "body" ? material : glow!,
-                kind,
-              )),
+            b = batch(
+              `station-drone:${type}:${part.name}.${kind}${level}`,
+              mesh,
+              kind === "body" ? material : glow!,
+              kind,
+              each.get(shape),
             );
+            shared.set(key, b);
           }
           return b;
         };
@@ -238,7 +251,7 @@ export function createStationDrones(
     return kit;
   }
   function put(b: Batch, m: Matrix, r: number, g: number, blue: number) {
-    if (b.count >= CAPACITY) return;
+    if (b.count * 16 >= b.matrices.length) return;
     m.copyToArray(b.matrices, b.count * 16);
     b.colours.set([r, g, blue, 1], b.count * 4);
     b.count++;

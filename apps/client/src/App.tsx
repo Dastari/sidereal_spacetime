@@ -3887,6 +3887,8 @@ export default function App({
         deliverInterior && ready && c && stationVisit
           ? [...c.db.visibleDrones.iter()]
           : undefined,
+      arenaBoard:
+        c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,

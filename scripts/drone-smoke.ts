@@ -16,15 +16,19 @@ import {
   distanceField,
   downhill,
 } from "@sidereal/sim/station-arena";
+import { armouryOf, fixtureSide } from "@sidereal/sim/station-armoury";
+import { stationStructure } from "@sidereal/sim/station-structure";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { STARTER_CATALOG, STARTER_PREFAB_ID } from "./native-starter-smoke";
 import { operatorCall } from "./smoke-operator";
 import {
   placeKeystone,
   stationPlayer,
+  stationSmoke,
   type StationPlayer,
 } from "./station-smoke";
 
+type Put = (characterId: string, x: number, y: number) => void;
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
 type Operator = Parameters<typeof placeKeystone>[0];
@@ -53,6 +57,7 @@ async function subscribeArena(p: StationPlayer, wait: Wait) {
       tables.visibleCombatActions,
       tables.ownInventoryState,
       tables.ownInventoryItems,
+      tables.ownTestItems,
     ]);
   await wait(() => ready, p.name + " reads the arena");
 }
@@ -293,6 +298,91 @@ export async function droneSmoke(
   }
 }
 
+/**
+ * The short check for every smoke run: take a test copy from an armoury crate,
+ * be shot at by drones and clear them, and leave without the copy. The station
+ * stands already (`stationSmoke` placed it).
+ */
+export async function arenaSmoke(
+  client: Client,
+  wait: Wait,
+  operator: Operator,
+  put: Put,
+) {
+  const p = await stationPlayer(client, wait, "Arena Check");
+  try {
+    operator(
+      "operator_set_station_tester",
+      JSON.stringify(`arena-tester-${Date.now()}`),
+      JSON.stringify(p.actor().id),
+      "true",
+    );
+    await wait(() => p.c.db.visibleStations.count() === 1n, "station seen");
+    await subscribeArena(p, wait);
+    await arm(p, "carbine", wait);
+    const { stationId } = [...p.c.db.visibleStations.iter()][0]!,
+      home = p.actor().shipId,
+      items = () => [...p.c.db.ownInventoryItems.iter()],
+      own = items().length;
+    await p.c.reducers.enterStation({ stationId });
+    await wait(() => p.actor().shipId === stationId, "aboard");
+    const hatch = p.at();
+
+    const crates = armouryOf(
+        stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
+      ),
+      crate = [...crates.values()].find((c) => c.group === "weapon")!,
+      take = () =>
+        p.c.reducers.takeFromArmoury({
+          crateId: crate.id,
+          entryId: crate.entries[0]!.id,
+          expectedRevision: [...p.c.db.ownInventoryState.iter()][0]!.revision,
+          operationId: crypto.randomUUID(),
+        });
+    await assert.rejects(take(), "far from the crate");
+    const spot = fixtureSide(crate, 100, 28),
+      off = Math.hypot(100 - spot.x, 28 - spot.y) || 1;
+    put(
+      p.actor().id,
+      spot.x + (100 - spot.x) / off,
+      spot.y + (28 - spot.y) / off,
+    );
+    await wait(
+      () => Math.hypot(p.at()[0] - spot.x, p.at()[1] - spot.y) < 1.5,
+      "at the crate",
+    );
+    await take();
+    await wait(() => p.c.db.ownTestItems.count() === 1n, "a test copy");
+    const copy = [...p.c.db.ownTestItems.iter()][0]!.itemId;
+    assert(items().some((i) => i.id === copy));
+
+    put(p.actor().id, 110, 47.5);
+    await wait(() => !!boardOf(p)?.usable, "console in reach");
+    await p.c.reducers.spawnDrones({ ...order, count: 2, behaviour: "hunt" });
+    put(p.actor().id, 150, 24);
+    await wait(() => p.c.db.visibleDrones.count() === 2n, "drones in view");
+    await wait(
+      () => ([...p.c.db.ownCharacterVitals.iter()][0]?.health ?? 100) < 100,
+      "a drone hits",
+    );
+    put(p.actor().id, 110, 47.5);
+    await wait(() => !!boardOf(p)?.usable, "back at the console");
+    await p.c.reducers.clearDrones({});
+    await wait(() => boardOf(p)?.standing === 0, "arena cleared");
+
+    put(p.actor().id, ...hatch);
+    await wait(() => p.at()[1] === hatch[1], "at the hatch");
+    await p.c.reducers.leaveStation({});
+    await wait(() => p.actor().shipId === home, "home");
+    await wait(() => p.c.db.ownTestItems.count() === 0n, "copy given back");
+    assert(!items().some((i) => i.id === copy), "no test copy goes home");
+    assert.equal(items().length, own, "own things stay");
+    return { tookFrom: crate.id, dronesHit: true, copyStayed: false };
+  } finally {
+    p.c.disconnect();
+  }
+}
+
 // ------------------------------------------------------------- on its own
 
 if (process.argv[1]?.endsWith("drone-smoke.ts")) {
@@ -354,7 +444,10 @@ if (process.argv[1]?.endsWith("drone-smoke.ts")) {
       { stdio: "pipe" },
     );
   if (process.argv[2] === "load") await load(client, wait, operator, put, host);
-  else
+  else if (process.argv[2] === "short") {
+    await stationSmoke(client, wait, operator);
+    console.log(await arenaSmoke(client, wait, operator, put));
+  } else
     console.log(await droneSmoke(client, wait, operator, put, process.argv[2]));
   process.exit(0);
 }

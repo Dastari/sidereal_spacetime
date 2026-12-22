@@ -4,8 +4,9 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { DroneType } from "@sidereal/sim/drones";
-import { stationDeckId } from "@sidereal/sim/station-structure";
+import { stationDeckId, wingToStation } from "@sidereal/sim/station-structure";
 import type { StationVessel } from "../station/vessel";
+import { createArenaBoard, type ArenaBoardState } from "./board";
 import type { DroneRow } from "./motion";
 import { createStationDrones, type StationDrones } from "./view";
 
@@ -13,6 +14,9 @@ export type SceneDrone = DroneRow & { deck: number };
 /** Half the picture's height in metres from where the far models do. */
 const FAR_M = 10;
 const BEAM_M = 1.3;
+/** The middle of the damage board: over heads, and back against its wall. */
+const BOARD_HIGH_M = 2.5,
+  BOARD_BACK_M = 0.35;
 
 export const droneModelUrl = (type: DroneType) =>
   `/assets/station/drones-r001/${type}.glb`;
@@ -23,6 +27,29 @@ export function createArenaDrones(
   station: () => StationVessel | undefined,
   onMesh?: (mesh: AbstractMesh) => void,
 ) {
+  let board: ReturnType<typeof createArenaBoard> | undefined,
+    boardOf: StationVessel | undefined,
+    boardRoom = "";
+  /** The screen on the plan's damage board, a little in front of its wall. */
+  function hangBoard(vessel: StationVessel) {
+    board?.dispose();
+    board = undefined;
+    boardOf = vessel;
+    const { plan, decks } = vessel.station.station,
+      f = plan.fixtures.find(({ kind }) => kind === "damage-board"),
+      wing = f && plan.wings.find(({ id }) => id === f.wing);
+    if (!f || !wing) return;
+    const [x, y] = wingToStation(wing, f.at),
+      facing = (-(wing.angleDeg + f.rotationDeg) * Math.PI) / 180;
+    boardRoom = f.room;
+    board = createArenaBoard(scene, shipRoot, {
+      x: x - Math.sin(facing) * BOARD_BACK_M,
+      y: y - Math.cos(facing) * BOARD_BACK_M,
+      z: (decks.get(f.deck)?.elevationM ?? 0) + BOARD_HIGH_M,
+      facing,
+    });
+    onMesh?.(board.mesh);
+  }
   let view: StationDrones | undefined,
     drawn = "",
     deck = 0;
@@ -36,9 +63,19 @@ export function createArenaDrones(
       now: number,
       dt: number,
       halfExtentM: number,
+      numbers?: ArenaBoardState,
     ) {
       const vessel = station();
-      if (!vessel || (!rows?.length && !view)) return false;
+      if (vessel !== boardOf) {
+        board?.dispose();
+        board = boardOf = undefined;
+        if (vessel) hangBoard(vessel);
+      }
+      const near = !!vessel?.station.rooms.visible.has(boardRoom),
+        turned = !!board && board.mesh.isEnabled() !== near;
+      if (turned) board!.mesh.setEnabled(near);
+      if (near) board?.update(numbers);
+      if (!vessel || (!rows?.length && !view)) return turned;
       deck = rows?.[0]?.deck ?? deck;
       view ??= createStationDrones(scene, shipRoot, {
         modelUrl: droneModelUrl,
@@ -67,7 +104,7 @@ export function createArenaDrones(
         floorM: floorOf(),
         far: halfExtentM > FAR_M,
       });
-      const changed = next !== drawn;
+      const changed = turned || next !== drawn;
       drawn = next;
       return changed;
     },
@@ -88,6 +125,8 @@ export function createArenaDrones(
     dispose() {
       view?.dispose();
       view = undefined;
+      board?.dispose();
+      board = boardOf = undefined;
     },
   };
 }

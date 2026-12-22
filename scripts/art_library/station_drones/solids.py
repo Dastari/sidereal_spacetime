@@ -41,17 +41,17 @@ class Part(Piece):
         super().__init__(name, None, tags=tags)
         self.pivot, self.parent = pivot, parent
 
-    def _solid(self, bm, slot, bevel, segments, shade, **more):
+    def _solid(self, bm, slot, bevel, segments, shade, *more, **named):
         if Part.far:
             size = [max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts) for i in range(3)]
             if sorted(size)[1] < self.FINE and not slot.startswith("emit"):
                 bm.free()
                 return
             bevel = 0
-        super()._solid(bm, slot, bevel, segments, shade, **more)
+        super()._solid(bm, slot, bevel, segments, shade, *more, **named)
 
-    def lathe(self, slot, profile, centre=(0, 0), sides=16, **more):
-        super().lathe(slot, profile, centre, max(6, sides // 2) if Part.far else sides, **more)
+    def lathe(self, slot, profile, centre=(0, 0), sides=16, *more, **named):
+        super().lathe(slot, profile, centre, max(6, sides // 2) if Part.far else sides, *more, **named)
 
     def loft(self, slot, layers, axis="z", bevel=0.02, seg=2, shade=1.0):
         """Join outlines of the same point count: [(t, outline), ...] along the axis."""

@@ -27,6 +27,7 @@ import { crewEquipmentSmoke } from "./crew-equipment-smoke";
 import { constructionDenialSmoke } from "./construction-smoke";
 import { identityLinkSmoke } from "./identity-link-smoke";
 import { persistenceSmoke, verifyPersistence } from "./persistence-smoke";
+import { arenaSmoke } from "./drone-smoke";
 import { stationSmoke } from "./station-smoke";
 import { combatSmoke } from "./combat-smoke";
 import { inventorySmoke } from "./inventory-smoke";
@@ -985,6 +986,15 @@ if (restore) {
       client,
       wait,
       (reducer, ...args) => operatorCall(host, database, reducer, ...args),
+    );
+    summary.arena_and_armoury = await arenaSmoke(
+      client,
+      wait,
+      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
+      (id, x, y) =>
+        lifecycleSql(
+          `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
+        ),
     );
     summary.two_account_appearance_inventory_equipment_reconnect = true;
     if (process.env.SIDEREAL_SMOKE_OIDC_TOKEN_FILE)

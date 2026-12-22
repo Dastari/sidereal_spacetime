@@ -8,7 +8,13 @@ import { afterEach, describe, expect, test } from "vitest";
 import { DRONE_TYPES, DRONES } from "@sidereal/sim/drones";
 import { crewItem } from "@sidereal/content/crew-items";
 import { droneActions } from "./actions";
-import { PAINT_SLOTS, standInModel } from "./model";
+import { boardLines } from "./board";
+import {
+  loadDroneModel,
+  PAINT_SLOTS,
+  standInModel,
+  type DronePart,
+} from "./model";
 import { createDroneMotion, shortTurn, type DroneRow } from "./motion";
 import { createStationDrones } from "./view";
 
@@ -180,6 +186,72 @@ describe("view", () => {
     expect(scene.meshes).toHaveLength(0);
     expect(scene.materials).toHaveLength(0);
   });
+  test("a lift fan all rings share is drawn once, for every ring of 20 Brutes", () => {
+    const { scene, view } = stage();
+    view.update(
+      Array.from({ length: 20 }, (_, i) =>
+        row({ id: `d${i}`, x: i, droneType: "brute" }),
+      ),
+      0,
+      0.016,
+    );
+    const fans = shown(scene).filter((m) => m.name.includes(":fan."));
+    expect(fans).toHaveLength(1);
+    expect(fans[0]!.thinInstanceCount).toBe(80);
+  });
+  test("stands on the arena's floor and stops an aim line", () => {
+    const { scene, view } = stage();
+    view.update([row({ x: 10, y: 20 })], 0, 0, { floorM: 4.5 });
+    const body = scene.meshes.find((m) => m.name.endsWith("body.body")) as Mesh;
+    expect(matrix(body).getTranslation().y).toBeGreaterThan(5.2);
+    expect(view.body("a")!.root.position.y).toBe(4.5);
+    // From the south, looking north, then just past its side.
+    expect(view.beam(10, 0, 0, 1, 45)).toBeCloseTo(20 - 0.42);
+    expect(view.beam(11, 0, 0, 1, 45)).toBeUndefined();
+    expect(view.beam(10, 0, 0, 1, 15)).toBeUndefined();
+    expect(view.at(10.5, 20)).toBe(true);
+    expect(view.at(12, 20)).toBe(false);
+  });
+  test("the finished models load, and the far ones cost a fraction", async () => {
+    engine = new NullEngine();
+    const scene = new Scene(engine);
+    scene.useRightHandedSystem = true;
+    for (const type of DRONE_TYPES) {
+      const file = readFileSync(
+          `assets/runtime/station/drones-r001/${type}.glb`,
+        ),
+        model = await loadDroneModel(
+          scene,
+          `data:model/gltf-binary;base64,${file.toString("base64")}`,
+        );
+      const triangles = (level: (p: DronePart) => DronePart["far"]) =>
+        model.parts.reduce(
+          (n, p) =>
+            n +
+            ((level(p)?.body?.indices?.length ?? 0) +
+              (level(p)?.light?.indices?.length ?? 0)) /
+              3,
+          0,
+        );
+      const near = triangles((p) => p),
+        far = triangles((p) => p.far);
+      // Twenty of the heaviest stay under a third of the station's 600,000.
+      expect(near, type).toBeLessThan(9_000);
+      expect(far, type).toBeGreaterThan(100);
+      expect(far / near, type).toBeLessThan(0.4);
+      const stand = standInModel(type);
+      expect(model.parts[model.muzzle.part]!.tags).toContain("gun");
+      expect(model.parts.filter((p) => p.light && p.far?.light).length).toBe(
+        model.parts.filter((p) => p.light).length,
+      );
+      for (const tag of ["gun", "head", "spin", "guard", "brace"])
+        expect(
+          model.parts.some((p) => p.tags.includes(tag)),
+          `${type} ${tag}`,
+        ).toBe(stand.parts.some((p) => p.tags.includes(tag)));
+    }
+    expect(scene.meshes).toHaveLength(0);
+  });
   test("the front looks where the server says: north, then east", () => {
     const { view } = stage();
     const ahead = (yaw: number) => {
@@ -218,6 +290,32 @@ describe("view", () => {
     show({ health: 30, guard: 0 });
     expect([has("top.body"), has("guard.c.body")]).toEqual([false, false]);
   });
+});
+
+test("the wall board lists the best player first, in whole numbers", () => {
+  const score = {
+    name: "Somebody with a long name",
+    own: false,
+    damage: 1234.4,
+    shots: 66,
+    hits: 45,
+    kills: 3,
+    farthestM: 33.4,
+    bestDps: 31.3,
+  };
+  const lines = boardLines({
+    standing: 0,
+    wave: 0,
+    scores: [
+      { ...score, name: "Slow", bestDps: 2, shots: 0, hits: 0 },
+      { ...score, own: true },
+    ],
+  });
+  expect(lines[0]).toEqual({
+    own: true,
+    cells: ["Somebody with a…", "31", "1,234", "68%", "33 m", "3"],
+  });
+  expect(lines[1]!.cells[3]).toBe("0%");
 });
 
 describe("parts", () => {

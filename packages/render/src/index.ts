@@ -232,6 +232,7 @@ import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
 import { createStationExteriors, type StationPose } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
+import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import { droneActions } from "./station-drones/actions";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
@@ -260,6 +261,7 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
+  arenaBoard?: ArenaBoardState;
   /** Accepted deck speeds for the player's own walk. Absent when this client
    * cannot know every rule the server applies here; the body then only replays
    * accepted positions. */
@@ -2121,6 +2123,7 @@ async function buildWorld(
       frameStarted,
       dt,
       camera.radius * Math.tan(camera.fov / 2),
+      state.arenaBoard,
     );
     if (
       stationExteriors.update(

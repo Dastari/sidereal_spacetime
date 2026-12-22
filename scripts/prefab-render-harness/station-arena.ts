@@ -214,6 +214,7 @@ async function main() {
       },
       combatActions: combatActionsFromView(f.actions),
       drones: f.drones,
+      arenaBoard: f.board as State["arenaBoard"],
       ...extra,
     } as State;
   }
