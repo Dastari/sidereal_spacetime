@@ -3,8 +3,8 @@ import {
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import {
-  crewWardrobeItem,
-  EVA_SUIT_NAMES,
+  evaMissingNames,
+  evaPieceHelps,
   evaSuitCheck,
   isMaglockBoots,
 } from "@sidereal/content/crew-wardrobe";
@@ -42,10 +42,7 @@ function readEquipment(db: DbConnection["db"]) {
   const boots = worn.some((i) => i.slot === "boots" && isMaglockBoots(i.id));
   const sources = new Set<string>();
   if (!check.ready) {
-    const needed = (definitionId: string) => {
-      const part = crewWardrobeItem(definitionId)?.eva;
-      return part && part !== "boots" && check.missing.includes(part);
-    };
+    const needed = (definitionId: string) => evaPieceHelps(definitionId, worn);
     const stored = new Set(
       items
         .filter((i) => !i.equipmentSlot && needed(i.definitionId))
@@ -64,6 +61,7 @@ function readEquipment(db: DbConnection["db"]) {
   }
   return {
     ...check,
+    names: evaMissingNames(worn),
     boots,
     sources: [...sources],
     revision: state.revision,
@@ -93,9 +91,7 @@ export function suitRows(
     const advice = [
       equipment.ready
         ? exposure === "hypoxia" && "Check oxygen and battery."
-        : "Equip " +
-          equipment.missing.map((part) => EVA_SUIT_NAMES[part]).join(", ") +
-          ".",
+        : "Equip " + equipment.names.join(", ") + ".",
       !equipment.ready &&
         (equipment.sources.length
           ? "In reach: " + equipment.sources.join(" · ")
@@ -171,7 +167,7 @@ export function suitRows(
       rows.push({
         kind: "button",
         id: "suit-seal",
-        text: suit.helmetSealed ? "Open helmet" : "Seal helmet",
+        text: suit.helmetSealed ? "Open visor" : "Close visor",
         icon: suit.helmetSealed ? "unlock" : "lock",
         primary: !suit.helmetSealed,
         disabled: pending,

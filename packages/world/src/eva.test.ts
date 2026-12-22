@@ -437,6 +437,15 @@ function suitUp(who: string) {
     });
 }
 /** Press the inside button, wait out the 3 s cycle, walk out through the open hatch. */
+function setVisor(sealed: boolean, operationId: string) {
+  const suit = ctx.db.evaSuit.characterId.find("cap");
+  evaSetHelmetSeal(ctx, {
+    sealed,
+    expectedRevision: suit?.revision ?? 0n,
+    operationId,
+  });
+}
+
 function goOutside(who = "cap") {
   if (!ctx.db.inventoryItem.rows.has(`${who}-suit-body`)) suitUp(who);
   place(who, panel("btn-lock-in").front);
@@ -1555,19 +1564,14 @@ describe("EVA authority gaps slice 1: persistent suit life support & servicing",
     expect(ctx.db.evaBody.characterId.find("cap").vx).toBeCloseTo(vxBefore, 6);
   });
 
-  it("gives one breath reserve, keeps it on repeated open and clears it when safe", () => {
+  it("gives one breath reserve, keeps it on a refused open and clears it when safe", () => {
     goOutside();
-    const toggle = (sealed: boolean, id: string) =>
-      evaSetHelmetSeal(ctx, {
-        sealed,
-        expectedRevision: ctx.db.evaSuit.characterId.find("cap").revision,
-        operationId: id,
-      });
-    toggle(false, "open");
+    const pack = ctx.db.inventoryItem.id.find("cap-suit-pack");
+    ctx.db.inventoryItem.id.delete(pack.id);
     stepDamage(ctx);
     expect(ownExposure(ctx)[0].exposureDueMicros).toBe(now + 5_000_000n);
     now += 4_999_999n;
-    toggle(false, "open-again");
+    expect(() => setVisor(false, "open")).toThrow("The visor stays shut");
     stepDamage(ctx);
     expect(ctx.db.characterVitals.characterId.find("cap")?.health ?? 100).toBe(
       100,
@@ -1575,9 +1579,71 @@ describe("EVA authority gaps slice 1: persistent suit life support & servicing",
     now += 1n;
     stepDamage(ctx);
     expect(ctx.db.characterVitals.characterId.find("cap").health).toBe(96.25);
-    toggle(true, "seal");
+    ctx.db.inventoryItem.insert(pack);
     stepDamage(ctx);
     expect(ownExposure(ctx)).toEqual([]);
+  });
+
+  it("closes an open visor before the first breath counts: hatch, stale requests, refusals (#475)", () => {
+    suitUp("cap");
+    setVisor(false, "open-aboard");
+    const suit = () => ctx.db.evaSuit.characterId.find("cap");
+    stepDamage(ctx);
+    expect(suit().helmetSealed).toBe(false); // Good air: the player decides.
+    const { revision } = suit();
+
+    goOutside();
+    stepDamage(ctx);
+    expect(suit()).toMatchObject({
+      helmetSealed: true,
+      lastExposureMicros: 0n,
+    });
+    expect(ownExposure(ctx)).toEqual([]);
+    now += 10_000_000n;
+    stepDamage(ctx);
+    expect(ctx.db.characterVitals.characterId.find("cap")?.health ?? 100).toBe(
+      100,
+    );
+
+    // The player pressed the key in the same moment, on the reading from before the breach.
+    const seal = { sealed: true, expectedRevision: revision - 1n };
+    evaSetHelmetSeal(ctx, { ...seal, operationId: "same-moment" });
+    evaSetHelmetSeal(ctx, { ...seal, operationId: "same-moment" });
+    expect(suit().helmetSealed).toBe(true);
+    // An open request that arrives late is refused; the visor never flickers.
+    for (const expectedRevision of [revision, suit().revision])
+      expect(() =>
+        evaSetHelmetSeal(ctx, {
+          sealed: false,
+          expectedRevision,
+          operationId: `late-open-${expectedRevision}`,
+        }),
+      ).toThrow("No air here. The visor stays shut.");
+    expect(suit().helmetSealed).toBe(true);
+  });
+
+  it("closes the visor without a pack too, and only a helmet that has one (#475)", () => {
+    goOutside();
+    const helmet = ctx.db.inventoryItem.id.find("cap-suit-helmet");
+    const suit = () => ctx.db.evaSuit.characterId.find("cap");
+    ctx.db.inventoryItem.id.delete("cap-suit-pack");
+    ctx.db.evaSuit.characterId.update({ ...suit(), helmetSealed: false });
+    stepDamage(ctx);
+    expect(suit().helmetSealed).toBe(true);
+    // The breath reserve still counts, because the pack is missing.
+    expect(ownExposure(ctx)[0].exposureDueMicros).toBe(now + 5_000_000n);
+
+    // A cap has no visor: nothing to close. Putting a visored helmet on closes it at once.
+    ctx.db.inventoryItem.id.update({
+      ...helmet,
+      definitionId: "crew-captain-helmet",
+    });
+    ctx.db.evaSuit.characterId.update({ ...suit(), helmetSealed: false });
+    stepDamage(ctx);
+    expect(suit().helmetSealed).toBe(false);
+    ctx.db.inventoryItem.id.update(helmet);
+    stepDamage(ctx);
+    expect(suit().helmetSealed).toBe(true);
   });
   it("degrades sealIntegrity on impact damage, applies bounded 4 Hz exposure damage in stepDamage, and restores on respawn", () => {
     goOutside();
@@ -1632,26 +1698,8 @@ describe("EVA authority gaps slice 1: persistent suit life support & servicing",
       6,
     );
 
-    // Unsealing helmet switches to vacuum exposure (15 * 0.25 = 3.75 per step).
-    const suitRev = ctx.db.evaSuit.characterId.find("cap").revision;
-    evaSetHelmetSeal(ctx, {
-      sealed: false,
-      expectedRevision: suitRev,
-      operationId: "unseal-1",
-    });
-    // Idempotent replay succeeds; conflicting payload throws.
-    evaSetHelmetSeal(ctx, {
-      sealed: false,
-      expectedRevision: suitRev,
-      operationId: "unseal-1",
-    });
-    expect(() =>
-      evaSetHelmetSeal(ctx, {
-        sealed: true,
-        expectedRevision: suitRev,
-        operationId: "unseal-1",
-      }),
-    ).toThrow("Operation ID already used");
+    // Losing the helmet switches to vacuum exposure (15 * 0.25 = 3.75 per step).
+    ctx.db.inventoryItem.id.delete("cap-suit-helmet");
     now += 250_000n;
     stepDamage(ctx);
     expect(ctx.db.characterVitals.characterId.find("cap").health).toBeCloseTo(

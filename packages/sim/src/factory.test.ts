@@ -475,7 +475,7 @@ test("placed MD+ conveyors and fluid pipes enforce orthogonal same-deck snapping
   );
   expect(cast.input["iron-ore"]).toBe(4);
 
-  // Rear fluid ports snap directly back-to-back (turns=2) or via orthogonal U-pipe side-by-side.
+  // A pipe leaves at the rear and enters on the intake face of the next machine.
   const brine = machine("lithium-brine");
   const salts = machine("lithium-salts");
   brine.output = { "lithium-brine": 8 };
@@ -489,13 +489,16 @@ test("placed MD+ conveyors and fluid pipes enforce orthogonal same-deck snapping
     "md",
     salts.placement,
   ).find((p) => p.name === "fluid_in")!;
-  const uPipe: [number, number, number][] = [
+  const rear = fluidOut.position[1] + 1;
+  const between = fluidIn.position[0] - 0.25;
+  const pipe: [number, number, number][] = [
     fluidOut.position,
-    [fluidOut.position[0], fluidOut.position[1] + 1, fluidOut.position[2]],
-    [fluidIn.position[0], fluidIn.position[1] + 1, fluidIn.position[2]],
+    [fluidOut.position[0], rear, fluidOut.position[2]],
+    [between, rear, fluidOut.position[2]],
+    [between, fluidIn.position[1], fluidIn.position[2]],
     fluidIn.position,
   ];
-  expect(canConnectProductRun(fluidOut, fluidIn, uPipe)).toBe(true);
+  expect(canConnectProductRun(fluidOut, fluidIn, pipe)).toBe(true);
   stepFactory(
     catalog,
     { brine, salts },
@@ -505,12 +508,57 @@ test("placed MD+ conveyors and fluid pipes enforce orthogonal same-deck snapping
         to: "salts",
         product: "lithium-brine",
         via: "liquid",
-        path: uPipe,
+        path: pipe,
       },
     ],
     { brine: tap(), salts: tap() },
   );
   expect(salts.input["lithium-brine"]).toBe(8);
+});
+
+test("every recipe with fluids can be piped at some size, coolant from large (#492)", () => {
+  const isFluid = (id: string) => {
+    const via = transportFor(catalog.get(id)!);
+    return via === "liquid" || via === "gas";
+  };
+  /** Smallest size whose own pipe inlets take every fluid of the recipe. */
+  const sizeFor = (id: string) => {
+    const { recipe } = catalog.get(id)!;
+    const fluids = Object.keys(recipe!.inputs).filter(isFluid);
+    return (["md", "lg", "xl"] as const).find((size) => {
+      // Makers that can send this fluid, one pipe each into its own lane.
+      const user: Plant = { ...machine(id), size };
+      const plants: Record<string, Plant> = { user };
+      const links = fluids.map((product, lane): Link => {
+        plants[product] = {
+          ...machine(product),
+          output: { [product]: 1 },
+        };
+        const via = transportFor(catalog.get(product)!);
+        return { from: product, to: "user", product, via, toLane: lane };
+      });
+      const taps = Object.fromEntries(
+        Object.keys(plants).map((key) => [key, tap()]),
+      );
+      try {
+        stepFactory(catalog, plants, links, taps);
+      } catch (error) {
+        expect((error as Error).message).toBe("Missing transport port");
+        return false;
+      }
+      // Every fluid arrives, whether or not the batch can start already.
+      return fluids.every((f) => user.input[f] === 1 || user.job);
+    });
+  };
+  const sizes = new Map<string, string | undefined>();
+  for (const p of catalog.values())
+    if (Object.keys(p.recipe?.inputs ?? {}).some(isFluid))
+      sizes.set(p.id, sizeFor(p.id));
+  expect(sizes.size).toBeGreaterThan(5);
+  expect([...sizes].filter(([, size]) => !size)).toEqual([]);
+  expect(sizes.get("coolant")).toBe("lg");
+  for (const id of ["thermal-gel", "cryoceramic", "med-gel", "item:medkit"])
+    expect(sizes.get(id), id).toBe("md");
 });
 
 test("underfloor power, closed coolant loop and fuel risers gate machine execution", () => {
