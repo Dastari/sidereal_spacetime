@@ -1,5 +1,7 @@
 import type { Rect } from "./layout";
-import { palette, type CanvasUI } from "./toolkit";
+import { alpha, chartInk, seriesStyle } from "./kit/charts/colors";
+import { drawSwatch } from "./kit/charts/frame";
+import type { CanvasUI } from "./toolkit";
 
 export type Trace = {
   label: string;
@@ -42,13 +44,12 @@ export function drawTraces(
   if (legend)
     series.forEach(({ label, color }, i) => {
       const x = r.x + (i * r.w) / series.length;
-      c.fillStyle = color;
-      c.fillRect(x, r.y + 5, 11, 3);
-      ui.text(label, x + 16, r.y, 12, palette.text, r.w / series.length - 19);
+      drawSwatch(ui, { color, dash: seriesStyle(i).dash }, x, r.y + 8);
+      ui.text(label, x + 28, r.y, 13, chartInk.label, r.w / series.length - 32);
     });
-  c.fillStyle = palette.well;
+  c.fillStyle = alpha(chartInk.well, 0.6);
   c.fillRect(l, t, w, h);
-  c.strokeStyle = "#174368";
+  c.strokeStyle = alpha(chartInk.axis, 0.25);
   c.beginPath();
   for (let i = 0; i <= 4; i++) {
     const y = t + (i * h) / 4;
@@ -62,22 +63,24 @@ export function drawTraces(
   }
   c.stroke();
   const label = (n: number) => (n === 0 ? "0" : String(+n.toPrecision(3)));
-  ui.text(label(max), r.x, t - 3, 11, palette.muted, 38);
-  if (h >= 21) ui.text(domain.unit, r.x, t + h - 10, 11, palette.muted, 38);
-  ui.text(label(domain.start) + " s", l, t + h + 4, 11, palette.muted, w / 2);
+  ui.text(label(max), r.x, t - 3, 12, chartInk.label, 38);
+  if (h >= 21) ui.text(domain.unit, r.x, t + h - 10, 12, chartInk.label, 38);
+  ui.text(label(domain.start) + " s", l, t + h + 4, 12, chartInk.label, w / 2);
   c.textAlign = "right";
   ui.text(
     domain.end === 0 ? "Now" : label(domain.end) + " s",
     l + w,
     t + h + 4,
-    11,
-    palette.muted,
+    12,
+    chartInk.label,
     w / 2,
   );
   c.beginPath();
   c.rect(l - 2, t - 2, w + 4, h + 4);
   c.clip();
-  for (const { points, color } of series) {
+  series.forEach(({ points, color }, i) => {
+    // The dash tells two lines apart where their colours look the same.
+    c.setLineDash(seriesStyle(i).dash as number[]);
     c.strokeStyle = color;
     c.lineWidth = 2;
     c.lineJoin = "round";
@@ -102,7 +105,7 @@ export function drawTraces(
       c.fillStyle = color;
       c.fillRect(px - 2, py - 2, 4, 4);
     }
-  }
+  });
   c.restore();
 }
 
@@ -112,31 +115,20 @@ export function drawMetrics(
   rows: readonly (readonly [string, string, string?])[],
 ) {
   const h = Math.min(38, r.h / rows.length),
-    size = Math.min(17, Math.max(11, h * 0.64));
+    size = Math.min(16, Math.max(11, h * 0.64));
   const c = ui.ctx;
-  c.save();
   rows.forEach(([key, value, color], i) => {
-    const y = r.y + i * h;
-    c.fillStyle = i % 2 ? "#09214275" : "#020d2380";
-    c.fillRect(r.x, y, r.w, h - 1);
+    const y = r.y + i * h,
+      top = y + (h - size) / 2;
+    if (i) {
+      c.fillStyle = alpha(chartInk.axis, 0.25);
+      c.fillRect(r.x, Math.round(y), r.w, 1);
+    }
     c.textAlign = "left";
-    ui.text(
-      key,
-      r.x + 8,
-      y + (h - size) / 2,
-      size,
-      palette.muted,
-      r.w * 0.58 - 10,
-    );
+    ui.text(key, r.x + 2, top, size, chartInk.label, r.w * 0.58 - 4);
     c.textAlign = "right";
-    ui.text(
-      value,
-      r.x + r.w - 8,
-      y + (h - size) / 2,
-      size,
-      color ?? palette.text,
-      r.w * 0.42 - 6,
-    );
+    const x = r.x + r.w - 2;
+    ui.text(value, x, top, size, color ?? chartInk.text, r.w * 0.42 - 2);
   });
-  c.restore();
+  c.textAlign = "left";
 }
