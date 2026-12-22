@@ -1,24 +1,12 @@
-import { it, expect, vi } from "vitest";
-import {
-  chartPoint,
-  projectChart,
-  zoomChart,
-  createTacticalMap,
-  routeLabel,
-} from "./tactical-map";
+import { afterEach, expect, it, vi } from "vitest";
+import { kitFixture } from "./kit/test-fixture";
+import { createTacticalMap, routeLabel, type Survey } from "./tactical-map";
 import type { CanvasUI } from "./toolkit";
 import type { GameUIState, GameUIActions } from "./index";
-const r = { x: 11, y: 31, w: 1010, h: 540 },
-  view = { x: -32931, y: 3881, scale: 4 };
-it("keeps a north-up world point under the cursor at every zoom including the limits", () => {
-  const cursor = { x: 112, y: 90 };
-  const world = chartPoint(view, r, cursor);
-  expect(world.y).toBeGreaterThan(view.y);
-  for (const factor of [0.0001, 0.7, 2, 1e10]) {
-    const next = zoomChart(view, r, cursor, factor);
-    expect(projectChart(next, r, world).x).toBeCloseTo(cursor.x);
-    expect(projectChart(next, r, world).y).toBeCloseTo(cursor.y);
-  }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 it("scopes and releases survey subscriptions, leaving the helm unblocked before engaging", () => {
   const ui = {
@@ -60,104 +48,103 @@ it("scopes and releases survey subscriptions, leaving the helm unblocked before 
   ).toContain("270°");
 });
 
-it("tracks the broadcast station and the saved bilateral verdict through Fit, war and withdrawal", () => {
-  const ui = {
-    ctx: new Proxy(
-      { arc: vi.fn() },
-      { get: (t, k) => Reflect.get(t, k) ?? vi.fn() },
-    ),
-    width: 900,
-    height: 620,
-    hits: [],
-    invalidate: vi.fn(),
-    panel: vi.fn(),
-    text: vi.fn(),
-    button: vi.fn(),
-    pointerPosition: () => ({ x: 0, y: 0 }),
+const tactical = {
+  scope: "a",
+  characterId: "a",
+  systemId: "sys",
+  canPilot: true,
+  active: false,
+};
+const fed = {
+  id: "fed",
+  name: "Federation",
+  yourWar: false,
+  theirWar: false,
+  yours: 0,
+  theirs: 0,
+};
+const base = {
+  x: 0,
+  y: 0,
+  shipName: "Bastion",
+  reducedMotion: true,
+  connected: true,
+  status: "ready",
+  destinations: [],
+  tactical,
+} as unknown as GameUIState;
+/** The chart on a real interface, with every text it paints. */
+function open(
+  actions: Partial<GameUIActions>,
+  first: Partial<GameUIState>,
+  size = [1000, 640],
+) {
+  const f = kitFixture(...(size as [number, number]));
+  const words: string[] = [],
+    circles: number[][] = [];
+  const text = f.ui.text.bind(f.ui);
+  vi.spyOn(f.ui, "text").mockImplementation((...a) => {
+    words.push(a[0]);
+    return text(...a);
+  });
+  Object.assign(f.ui.ctx, {
+    arc: (x: number, y: number, r: number) => circles.push([x, y, r]),
+  });
+  const chart = createTacticalMap(f.ui, actions as GameUIActions);
+  let state = { ...base, ...first } as GameUIState;
+  f.ui.draw = () => void chart.draw(state);
+  const show = (patch: Partial<GameUIState> = {}) => {
+    state = { ...state, ...patch };
+    words.length = circles.length = 0;
+    f.paint();
+    return words;
   };
-  const chart = createTacticalMap(
-    ui as unknown as CanvasUI,
-    {} as GameUIActions,
-  );
-  const fed = {
-    id: "fed",
-    name: "Federation",
-    yourWar: false,
-    theirWar: false,
-    yours: 0,
-    theirs: 0,
+  chart.show(state);
+  show();
+  const menu = (x: number, y: number) => {
+    f.pointer("pointermove", x, y);
+    f.pointer("pointerdown", x, y, { button: 2 });
+    f.pointer("pointerup", x, y, { button: 2 });
+    show();
   };
-  const state: Partial<GameUIState> = {
-    x: 0,
-    y: 0,
-    shipName: "Bastion",
-    reducedMotion: true,
-    connected: true,
-    status: "ready",
-    destinations: [],
-    tactical: {
-      scope: "a",
-      characterId: "a",
-      systemId: "sys",
-      canPilot: true,
-      active: false,
-    },
-    factions: {
-      rows: [fed],
-      sentinel: { factionId: "fed", distanceM: 6000, x: 6000, y: 0 },
-    },
+  return {
+    ...f,
+    click: (id: string) => f.click(id),
+    chart,
+    show,
+    words,
+    circles,
+    menu,
   };
-  const render = (snapshot: Partial<GameUIState>) => {
-    ui.text.mockClear();
-    ui.ctx.arc.mockClear();
-    chart.draw(snapshot as GameUIState);
-    return ui.text.mock.calls.map(([text]) => text);
-  };
-  chart.show(state as GameUIState);
-  expect(render(state)).not.toContain("Sentinel  ·  6 km");
-  ui.button.mock.calls.find(([id]) => id === "chart-fit")![3]();
-  expect(render(state)).toEqual(
+}
+
+it("tracks the broadcast station and the saved bilateral verdict through Show all, war and withdrawal", () => {
+  const sentinel = { factionId: "fed", distanceM: 6000, x: 6000, y: 0 };
+  const { show, click, circles } = open({}, {
+    factions: { rows: [fed], sentinel },
+  } as Partial<GameUIState>);
+  expect(show()).not.toContain("Sentinel  ·  6 km");
+  click("chart-fit");
+  expect(show()).toEqual(
     expect.arrayContaining(["Sentinel  ·  6 km", "Federation  ·  At peace"]),
   );
   const verdict = (update: Partial<typeof fed> & { hostile?: boolean }) =>
-    render({
-      ...state,
-      factions: { ...state.factions, rows: [{ ...fed, ...update }] },
-    });
+    show({ factions: { rows: [{ ...fed, ...update }], sentinel } });
   expect(verdict({ hostile: true })).toContain("Federation  ·  Hostile");
+  // The reach of a hostile station, 400 m at the fitted scale.
   expect(
-    ui.ctx.arc.mock.calls.some(
-      ([x, , radius]) =>
-        x > 450 && Math.abs(radius - (400 * (900 - 132)) / 6000) < 0.01,
+    circles.some(
+      ([x, , r]) => x > 500 && Math.abs(r - (400 * (1000 - 144)) / 6000) < 0.01,
     ),
   ).toBe(true);
   for (const war of [{ theirWar: true }, { yourWar: true }])
     expect(verdict(war)).toContain("Federation  ·  AT WAR");
   expect(verdict({ theirs: -75 })).toContain("Federation  ·  Hostile");
   expect(verdict({ theirs: -74 })).toContain("Federation  ·  At peace");
-  expect(render({ ...state, factions: undefined })).not.toContain(
-    "Sentinel  ·  6 km",
-  );
+  expect(show({ factions: undefined })).not.toContain("Sentinel  ·  6 km");
 });
 
-it("uses the full canvas, fits offscreen contacts, and resolves context choices against coordinates or the station approach", () => {
-  const ui = {
-    ctx: new Proxy({}, { get: () => vi.fn() }),
-    width: 1000,
-    height: 640,
-    hits: [] as {
-      id: string;
-      rect: typeof r;
-      context: (p: { x: number; y: number }) => void;
-      action: (p: { x: number; y: number }) => void;
-    }[],
-    invalidate: vi.fn(),
-    panel: vi.fn(),
-    text: vi.fn(),
-    button: vi.fn(),
-    captureActionMenu: vi.fn(),
-    releaseActionMenu: vi.fn(),
-  };
+it("sets waypoints from the menu of a place, a contact, an echo or the station", () => {
   const waypoint = vi.fn(),
     sentinelWaypoint = vi.fn();
   const contact = {
@@ -170,7 +157,15 @@ it("uses the full canvas, fits offscreen contacts, and resolves context choices 
     hostile: true,
     atWar: false,
   };
-  const chartContacts = vi.fn(() => [contact]);
+  const echo = {
+    ...contact,
+    contactId: "far",
+    x: 0,
+    y: 4500,
+    channel: "EM",
+    platform: false,
+    station: false,
+  };
   const survey = {
     detail: new Map(),
     overview: new Map(),
@@ -180,106 +175,76 @@ it("uses the full canvas, fits offscreen contacts, and resolves context choices 
     scanner: {
       arcs: [{ x: 0, y: 0, arcDeg: 120, boresightRad: 0, rangeM: 6000 }],
       gravity: [],
-      echoes: [
-        {
-          ...contact,
-          contactId: "far",
-          x: 0,
-          y: 4500,
-          channel: "EM",
-          platform: false,
-          station: false,
-        },
-      ],
+      echoes: [echo],
     },
-  };
-  const chart = createTacticalMap(
-    ui as unknown as CanvasUI,
+  } satisfies Survey;
+  const chartContacts = vi.fn(() => [contact]);
+  const { show, click, clickAt, find, has, menu, words } = open(
+    { waypoint, sentinelWaypoint, chartContacts, chart: () => survey },
     {
-      waypoint,
-      sentinelWaypoint,
-      chartContacts,
-      chart: () => survey,
-    } as unknown as GameUIActions,
-  );
-  const state: Partial<GameUIState> = {
-    x: 0,
-    y: 0,
-    shipName: "Bastion",
-    tactical: {
-      scope: "a",
-      characterId: "a",
-      systemId: "sys",
-      canPilot: true,
-      active: false,
-    },
-    destinations: [
-      { id: "planet", name: "Dunes", x: 1e6, y: 0, kind: "planet" },
-    ],
-    reducedMotion: true,
-    status: "ready",
-    connected: true,
-    factions: {
-      rows: [
-        {
-          id: "fed",
-          name: "Federation",
-          yourWar: false,
-          theirWar: false,
-          yours: 0,
-          theirs: 0,
-        },
+      destinations: [
+        { id: "planet", name: "Dunes", x: 1e6, y: 0, kind: "planet" },
       ],
-      sentinel: { factionId: "fed", distanceM: 850, x: 850, y: 0 },
-    },
-  };
-  const draw = () => {
-    ui.hits.length = 0;
-    ui.button.mockClear();
-    ui.text.mockClear();
-    chart.draw(state as GameUIState);
-    return ui.hits[0];
-  };
-  const choose = (label: string) =>
-    ui.button.mock.calls.find(([, text]) => text === label)![3]();
-  chart.show(state as GameUIState);
-  const plot = draw();
-  expect(plot.rect).toEqual({ x: 0, y: 0, w: 1000, h: 640 });
-  expect(ui.panel).not.toHaveBeenCalled();
-  plot.context({ x: 300, y: 250 });
+      factions: {
+        rows: [fed],
+        sentinel: { factionId: "fed", distanceM: 850, x: 850, y: 0 },
+      },
+    } as Partial<GameUIState>,
+  );
+  expect(find("chart-plot").rect).toEqual({ x: 0, y: 0, w: 1000, h: 640 });
+  menu(300, 250);
   expect(waypoint).not.toHaveBeenCalled();
-  draw();
-  choose("Set waypoint");
+  click("Set waypoint");
   expect(waypoint).toHaveBeenCalledWith({ x: -800, y: 280 });
-  draw().action({ x: 712.5, y: 320 });
-  draw();
-  choose("Set approach waypoint");
+  // The station is 850 m to starboard at four metres per pixel.
+  clickAt(712.5, 320);
+  click("Set approach waypoint");
   expect(sentinelWaypoint).toHaveBeenCalledOnce();
-  draw().action({ x: 420, y: 260 });
-  draw();
-  expect(
-    ui.text.mock.calls.some(([s]) => s === "Independent  ·  Hostile"),
-  ).toBe(true);
-  choose("Set waypoint");
+  clickAt(420, 260);
+  expect(show()).toContain("Independent  ·  Hostile");
+  click("Set waypoint");
   expect(waypoint).toHaveBeenLastCalledWith({ x: -320, y: 240 });
-  draw().context({ x: 420, y: 260 });
-  draw();
+  // A contact that leaves takes its menu with it.
+  menu(420, 260);
+  expect(has("chart-menu-waypoint")).toBe(true);
   chartContacts.mockReturnValue([]);
-  draw();
-  expect(ui.releaseActionMenu).toHaveBeenCalled();
-  expect(ui.text.mock.calls.some(([s]) => s === "Marauder")).toBe(false);
-  draw();
-  choose("Scan · 6 km");
-  draw();
-  expect(ui.text.mock.calls.some(([s]) => s === "EM · ~4.5 km")).toBe(true);
-  draw().context({ x: 500, y: 130 });
-  draw();
-  choose("Set waypoint");
+  expect(show()).not.toContain("Marauder");
+  show();
+  expect(has("chart-menu-waypoint")).toBe(false);
+  click("chart-scan");
+  expect(show()).toContain("EM · ~4.5 km");
+  const range = (2 * 6032) / (640 - 132);
+  menu(500, 320 - 4500 / range);
+  click("Set waypoint");
   expect(waypoint).toHaveBeenLastCalledWith({ x: 0, y: 4500 });
   survey.scanner.echoes = [];
-  draw();
-  expect(ui.text.mock.calls.some(([s]) => s === "EM · ~4.5 km")).toBe(false);
-  choose("System");
-  draw();
-  expect(ui.text.mock.calls.some(([s]) => s === "Dunes")).toBe(true);
+  expect(show()).not.toContain("EM · ~4.5 km");
+  click("chart-fit");
+  show();
+  expect(words).toContain("Dunes");
+});
+it("offers the autopilot and clears the waypoint from the panel of the way", () => {
+  const waypoint = vi.fn(),
+    autopilot = vi.fn();
+  for (const size of [
+    [1000, 640],
+    [390, 844],
+  ]) {
+    const { click, chart, find, show } = open(
+      { waypoint, autopilot },
+      { tactical: { ...tactical, waypoint: { x: 1000, y: 0 } } },
+      size,
+    );
+    expect(show()).toContain("1 km  ·  270°");
+    for (const id of ["chart-pilot", "chart-clear", "chart-exit", "chart-in"]) {
+      const { x, w } = find(id).rect;
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x + w).toBeLessThanOrEqual(size[0]);
+    }
+    click("chart-clear");
+    expect(waypoint).toHaveBeenLastCalledWith();
+    click("chart-pilot");
+    expect(chart.open).toBe(false);
+  }
+  expect(autopilot).toHaveBeenCalledTimes(2);
 });

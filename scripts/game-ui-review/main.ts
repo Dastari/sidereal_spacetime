@@ -85,6 +85,40 @@ const review = {
     if (wait) await review.until(wait);
     await settle(200);
   },
+  /** The training station has a canvas and an interface of its own. */
+  async training(patch: object = {}) {
+    const [{ createTrainingHud, ...kit }, fixture] = await Promise.all([
+      import("../../packages/canvas-ui/src/training"),
+      import("./readings"),
+    ]);
+    const own = document.createElement("canvas");
+    own.style.cssText = "position:fixed;inset:0;width:100%;height:100%";
+    document.body.append(own);
+    let shown = fixture.trainingState(patch);
+    // Older code cuts the outfits into short menus; newer code takes the list.
+    const groups =
+      "trainingGroups" in kit
+        ? (kit.trainingGroups as (o: object) => object)(fixture.outfitList)
+        : undefined;
+    createTrainingHud(
+      own,
+      () => ({ ...shown, groups, outfits: fixture.outfitList }) as never,
+      (name, value) => {
+        calls.push([name, value]);
+        if (name === "wear") shown = { ...shown, worn: value! };
+        if (name === "gear") shown = { ...shown, selected: value! };
+        ui.invalidate();
+      },
+      () => {},
+      () =>
+        ({
+          getDiagnostics: (on: boolean) =>
+            on ? fixture.renderReading() : undefined,
+          frameCapture: fixture.readingActions.frameCapture,
+        }) as never,
+    );
+    await settle(300);
+  },
   async show(name: string) {
     if (!states[name]) throw new Error("No state " + name);
     // Keep the menu, focus and windows; change only what the server would send.
