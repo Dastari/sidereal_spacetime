@@ -128,6 +128,19 @@ it("chooses pressable places and marks; a pan never presses one", () => {
   expect(at[0]).toBeGreaterThan(50);
   expect(at[1]).toBeLessThan(25);
 });
+it("spreads marks beside a caption and not under it", () => {
+  const clear = open({}, scene).find("map-mark-a").rect;
+  const { find } = open({}, { ...scene, keepClear: [clear] });
+  for (const id of ["map-mark-a", "map-mark-b"]) {
+    const m = find(id).rect;
+    expect(
+      m.x >= clear.x + clear.w ||
+        clear.x >= m.x + m.w ||
+        m.y >= clear.y + clear.h ||
+        clear.y >= m.y + m.h,
+    ).toBe(true);
+  }
+});
 it("moves with the arrow keys and zooms with plus, minus and Home", () => {
   const { map, key, ui, paint } = open();
   ui.keyboard = true;

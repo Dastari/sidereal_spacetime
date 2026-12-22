@@ -213,8 +213,10 @@ export function createSystemsMapView(ui: CanvasUI) {
   }
 
   /** A line of text on the map, on a strip that keeps it readable. */
+  const stripWidth = (text: string, w: number) =>
+    Math.min(w, textWidth(ui, text, 14) + 16);
   function strip(text: string, x: number, y: number, w: number, color: string) {
-    const width = Math.min(w, textWidth(ui, text, 14) + 16);
+    const width = stripWidth(text, w);
     ui.ctx.fillStyle = alpha(MAP_PAPER, 0.84);
     chamfer(ui, { x, y, w: width, h: 24 }, 5);
     ui.ctx.fill();
@@ -337,6 +339,14 @@ export function createSystemsMapView(ui: CanvasUI) {
             ...runs.filter((r) => !r.dim),
           ],
           spread: true,
+          keepClear: [
+            {
+              x: viewport.x + 8,
+              y: viewport.y + 8,
+              w: stripWidth(caption, viewport.w - 16),
+              h: 24,
+            },
+          ],
           marks: rows.flatMap((row, i) => {
             const at = model.locations.get(row.id);
             return at && Number.isFinite(at[0] + at[1])

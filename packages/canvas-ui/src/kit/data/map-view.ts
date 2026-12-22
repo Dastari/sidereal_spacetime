@@ -71,6 +71,8 @@ export interface MapScene {
   readonly marks?: readonly MapMark[];
   /** Marks that fall on each other step aside, each with a line to its place. */
   readonly spread?: boolean;
+  /** Captions over the map, in pixels, that spread marks stay out of. */
+  readonly keepClear?: readonly Rect[];
   readonly here?: {
     readonly at: MapPoint;
     readonly facing?: number;
@@ -386,7 +388,7 @@ export function createMapView(
 
   /** Every mark's box. Crowded marks look for the nearest free place. */
   function placeMarks(frame: MapFrame, scene: MapScene) {
-    const taken: Rect[] = [];
+    const taken: Rect[] = [...(scene.keepClear ?? [])];
     const metre = 1 / camera.scale,
       r = frame.rect;
     return (scene.marks ?? []).map((mark) => {
