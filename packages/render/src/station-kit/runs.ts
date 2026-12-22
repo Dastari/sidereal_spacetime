@@ -758,6 +758,23 @@ export function roofTiles(
       } else put(kind, x, y);
     }
   }
+  // A long strip gets a skylight, a hatch or a vent group after every few plates.
+  if (rows === 1 && columns >= 4)
+    for (
+      let i = 2 + (first % 2), n = first;
+      i < columns - 1;
+      i += 4 + (n % 2), n++
+    ) {
+      if (!take(i, 0, 1, 1)) continue;
+      const x = x0 + i * 4,
+        kind = ["roof.skylight.4x4", "vents", "roof.radiator.4x4"][n % 3]!;
+      if (kind !== "vents") put(kind, x, y0);
+      else {
+        put("roof.deck.4", x, y0);
+        put("roof.vent.2", x, y0 + 1, 0.02);
+        put("roof.hatch.2", x + 2, y0 + 1, 0.02);
+      }
+    }
   // The rest stays calm: the largest plates first, small ones only where
   // nothing else fits.
   for (const [id, n, m] of [

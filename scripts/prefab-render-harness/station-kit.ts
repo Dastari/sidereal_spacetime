@@ -80,6 +80,8 @@ void (async () => {
     dressed = async (far: boolean) => ({
       ...(await stationPiecesFromKit(far, factionId)),
       ...(params.has("empty") ? {} : await stationFurnishPieces()),
+      // Every outside wall by itself, for a comparison.
+      ...(params.has("panels") && { front: undefined }),
     }),
     paintSets = stationFurnishPaintSets(),
     pieces = await dressed(false),

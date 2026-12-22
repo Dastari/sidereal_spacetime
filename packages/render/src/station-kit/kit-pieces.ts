@@ -12,6 +12,7 @@ import type {
 import type { StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
 import { cargoBay } from "./cargo-bay";
+import { stampFacade, stampFacadeCorner } from "./facade-pieces";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   STATION_FIXED_PAINT_ROW,
@@ -61,6 +62,7 @@ type Kinds =
   | "roof"
   | "roofGlass"
   | "roofEdge"
+  | "front"
   | "cargoBay";
 
 /** Factions with a checker band on the inside of their walls. */
@@ -425,6 +427,13 @@ export function stationKitPieces(
           sectionNumber(sink.at(at + 5 * stretch, 0), spec.section);
       }
     },
+    /** Several walls as one front, composed from large blocks. */
+    front(sink, { front, part, room }) {
+      const layer = FRONT_LAYER[part],
+        own = { lod: options.hullLod, room };
+      stampFacade(kit, sink, front.facade, layer, own);
+      stampFacadeCorner(kit, sink, front, layer, own);
+    },
     /** Outside of a glass wall: tall panes, a rib where two groups meet. */
     hullGlass(sink, { length, part, seed }) {
       for (const { id, at, stretch } of glassRun(length, seed))
@@ -573,6 +582,11 @@ const LETTER_WIDTH: Record<string, number> = {
   M: 2.05,
   W: 2.45,
 };
+const FRONT_LAYER = {
+  frame: "solid",
+  glow: "stage",
+  clear: "clear",
+} as const satisfies Record<StationGlassPart, string>;
 const GLASS_LAYER = {
   frame: "solid",
   glow: "glow",

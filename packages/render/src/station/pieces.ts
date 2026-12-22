@@ -17,6 +17,7 @@ import type {
 } from "@sidereal/content/station-plan";
 import type { StationFurnishRow } from "@sidereal/content/station-furnish";
 import type { StationSink } from "./geometry";
+import type { StationFront } from "./facades";
 import type { StationRoomStyle } from "./layout";
 
 export const STATION_CUT_M = 1.1;
@@ -726,6 +727,17 @@ export type StationPieceSet = typeof plain & {
     solid: StationSink,
     clear: StationSink,
     spec: { row: StationFurnishRow; far?: boolean },
+  ) => void;
+  /** A whole outside front with the corner at its end. Without it every wall is
+   * drawn by itself with `hull` and `hullGlass`. */
+  front?: (
+    sink: StationSink,
+    spec: {
+      front: StationFront;
+      part: StationGlassPart;
+      /** Draws only what lies behind the glass of these rooms. */
+      room?: (id: string | undefined) => boolean;
+    },
   ) => void;
 };
 export const createStationPieces = (

@@ -23,6 +23,7 @@ export type StationLampState = "normal" | "emergency" | "off";
 export const STATION_LAMP_GAIN = 3.2;
 /** Rows of a station's paint table that every station has: the last ones. */
 export const STATION_FIXED_PAINT_ROW = {
+  interior: ROWS - 6,
   checker: ROWS - 5,
   tractor: ROWS - 4,
   medical: ROWS - 3,

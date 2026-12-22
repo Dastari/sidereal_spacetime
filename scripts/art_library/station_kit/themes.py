@@ -114,6 +114,9 @@ FIXED["checker"] = table("#f3f5f7", "#101728", "#101728", "#5b6880", "#8d97a6", 
 # The tractor beam as ships have it (packages/render/src/orbital-effects.ts).
 FIXED["tractor"] = table("#e8e4dc", "#2a2f3c", "#19e9fd", "#0b0e16", "#a9b0bf", "#0b0e16", "#19e9fd", "#19e9fd", 2.6, 2.6, "#19e9fd")
 
+# Halls and cabins as seen from space: warm light against the cool hull, the same behind every faction's glass.
+FIXED["interior"] = table("#e0bd8c", "#2b2430", "#58a83a", "#b04a2c", "#dcc4a0", "#d8dde2", "#ffd9a0", "#ffae4d", 2.0, 3.0)
+
 # roughness, metallic, coat: SURFACE_FINISHES in packages/render/src/molded-plastic.ts
 FINISH = dict(primary=(0.32, 0, 0.08), secondary=(0.38, 0, 0.08), accent=(0.27, 0, 0.08), trim=(0.38, 0, 0.08),
               metal=(0.34, 0.85, 0), dark=(0.38, 0, 0.08), glass=(0.05, 0, 0), emit_a=(0.4, 0, 0), emit_b=(0.4, 0, 0))

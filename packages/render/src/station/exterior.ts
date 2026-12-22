@@ -22,6 +22,7 @@ import { setMeshRole } from "../mesh-roles";
 import { projectedRadiusPx } from "../presentation-lod";
 import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import { createStationGeometry, type StationGeometry } from "./geometry";
+import { stationFronts } from "./facades";
 import { stationRoomStyle, stationSeed } from "./layout";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
@@ -220,17 +221,46 @@ function buildExterior(
           ]),
       });
   }
-  for (const [room, geometry] of bayRoofs) {
-    const mesh = finish(geometry, `roof:${room}`, near);
-    if (mesh) roofs.set(room, mesh);
-  }
   const sections = stationSections(station),
     isPublic = (room: CompiledStationRoom) =>
       room.access === "public" &&
       ["public", "medical", "garden"].includes(stationRoomStyle(room));
+  // Walls in one line are one front; what the pieces cannot do is drawn below.
+  const fronted = new Set<StationWall>();
+  if (pieces.front)
+    for (const front of stationFronts(station, sections, cargoRooms(station))) {
+      const { at, turn, elevationM, walls } = front,
+        place = (geometry: StationGeometry) =>
+          geometry.at(at[0], at[1], elevationM, turn),
+        closed = (id: string | undefined) =>
+          !isOpen(id === undefined ? id : station.rooms.get(id));
+      for (const wall of walls) fronted.add(wall);
+      pieces.front(place(shell), { front, part: "frame" });
+      pieces.front(place(shell), {
+        front,
+        part: "glow",
+        room: (id) => closed(id) && !bayRoofs.has(id ?? ""),
+      });
+      // What shows in the mouth of a bay goes with its roof.
+      for (const [id, roof] of bayRoofs)
+        pieces.front(place(roof), {
+          front,
+          part: "glow",
+          room: (other) => other === id,
+        });
+      for (const id of new Set(
+        front.facade.parts.flatMap(({ room }) => (closed(room) ? [] : [room!])),
+      )) {
+        const { glow, clear } = glassOf(station.rooms.get(id)!),
+          room = (other: string | undefined) => other === id;
+        pieces.front(place(glow), { front, part: "glow", room });
+        pieces.front(place(clear), { front, part: "clear", room });
+      }
+    }
   for (const deck of station.decks.values())
     for (const wall of deck.walls) {
       if (wall.kind !== "hull" && wall.kind !== "curtain") continue;
+      if (fronted.has(wall)) continue;
       // Seen from outside: the room is on the far side of the wall.
       const outsideLeft = wall.rooms[0] === undefined,
         [from, to] = outsideLeft ? [wall.b, wall.a] : [wall.a, wall.b],
@@ -281,6 +311,10 @@ function buildExterior(
         });
       pieces.roofEdge(place(shell).at(0, 0, top), { length });
     }
+  for (const [room, geometry] of bayRoofs) {
+    const mesh = finish(geometry, `roof:${room}`, near);
+    if (mesh) roofs.set(room, mesh);
+  }
   const panes = new Map<string, { glow?: Mesh; clear?: Mesh }>();
   for (const [room, parts] of glass) {
     const clear = finish(parts.clear, `clear:${room}`, near, materials.clear);
