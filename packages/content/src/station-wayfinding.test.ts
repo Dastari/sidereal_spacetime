@@ -6,7 +6,6 @@ import {
   type StationPoint,
 } from "./station-plan";
 import {
-  SIGN_CELL,
   signCharacters,
   signRowWidth,
   signTextWidth,
@@ -209,14 +208,14 @@ describe("Keystone's overhead signs", () => {
       for (const { rows } of sign.faces) {
         const cells = rows.reduce((n, r) => n + r.cells, 0);
         expect(cells, sign.id).toBeLessThanOrEqual(
-          sign.columns * SIGN_MOST_LINES,
+          sign.columns * SIGN_MOST_LINES[sign.columns],
         );
         expect(rows.length, sign.id).toBeGreaterThan(0);
         for (const row of rows)
           expect(
             signRowWidth(row),
             `${sign.id} ${row.name}`,
-          ).toBeLessThanOrEqual(row.cells * SIGN_CELL.width + 1e-6);
+          ).toBeLessThanOrEqual(row.cells * sign.cellWidth + 1e-6);
       }
   });
 

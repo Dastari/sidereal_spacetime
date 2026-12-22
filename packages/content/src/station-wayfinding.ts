@@ -335,6 +335,8 @@ export interface StationSign {
   across: readonly [StationFacing, StationFacing];
   /** 1 in a narrow passage. */
   columns: 1 | 2;
+  /** Width of one column in metres. */
+  cellWidth: number;
   /** One list for each side the panel can be turned to. */
   faces: readonly [SignFace, SignFace, SignFace, SignFace];
 }
@@ -362,7 +364,9 @@ export const berthCode = (berths: readonly StationBerth[]) =>
 /** Lines on a panel: two columns of three, or one of four in a narrow passage. */
 export const SIGN_LINES = { 1: 4, 2: 3 } as const;
 /** Where ways part in many directions a wide panel may be one line taller. */
-export const SIGN_MOST_LINES = 4;
+export const SIGN_MOST_LINES = { 1: 5, 2: 4 } as const;
+/** Widest a panel with one column may be, where the passage allows it. */
+const SINGLE_PANEL_M = 5.2;
 /** Clear floor left beside a panel's frame. */
 const PANEL_SIDE_M = 0.4;
 
@@ -442,6 +446,10 @@ export function stationSigns(
       2 * Math.min(place.at[i] - rect[i], rect[i + 2] - place.at[i]) -
       2 * PANEL_SIDE_M;
     const columns = clear >= SIGN_CELL.width * 2 ? 2 : 1;
+    const cellWidth =
+      columns === 2
+        ? SIGN_CELL.width
+        : Math.max(SIGN_CELL.width, Math.min(SINGLE_PANEL_M, clear));
     // Chosen once, then told from each side, so every side says the same.
     const choose = (facing: StationFacing): SignRow[] => {
       const groups = new Map<SignArrow, Draft[]>();
@@ -479,7 +487,7 @@ export function stationSigns(
           ...(groups.get(arrow) ?? []),
         ]);
       }
-      return chooseRows(groups, columns * SIGN_LINES[columns]);
+      return chooseRows(groups, columns, cellWidth);
     };
     const rows = choose(front);
     const face = (facing: StationFacing): SignFace => ({
@@ -501,6 +509,7 @@ export function stationSigns(
       at: fixture.at,
       across: turned ? [1, 3] : [0, 2],
       columns,
+      cellWidth,
       faces: [face(0), face(1), face(2), face(3)],
     };
   });
@@ -530,7 +539,12 @@ export const walkingDistance = (metres: number) =>
   `${Math.max(10, Math.round(metres / 5) * 5)} m`;
 
 type Draft = Omit<SignRow, "arrow" | "cells"> & { inView?: boolean };
-const asRow = (row: Draft, arrow: SignArrow, more: Draft[] = []): SignRow => {
+const asRow = (
+  row: Draft,
+  arrow: SignArrow,
+  width: number,
+  more: Draft[] = [],
+): SignRow => {
   const { inView: _inView, ...rest } = row;
   const full = {
     ...rest,
@@ -539,7 +553,7 @@ const asRow = (row: Draft, arrow: SignArrow, more: Draft[] = []): SignRow => {
       ? { more: more.map((r) => ({ ...r.tile, room: r.to.room })) }
       : {}),
   };
-  return { ...full, cells: signRowWidth(full) <= SIGN_CELL.width ? 1 : 2 };
+  return { ...full, cells: signRowWidth(full) <= width ? 1 : 2 };
 };
 /**
  * Every other area is on every face, named or as a letter, so nobody is ever
@@ -547,8 +561,10 @@ const asRow = (row: Draft, arrow: SignArrow, more: Draft[] = []): SignRow => {
  */
 function chooseRows(
   groups: Map<SignArrow, Draft[]>,
-  maxCells: number,
+  columns: 1 | 2,
+  width: number,
 ): SignRow[] {
+  const maxCells = columns * SIGN_LINES[columns];
   const arrows = ARROW_ORDER.filter((arrow) => groups.has(arrow));
   const named = new Map<SignArrow, number>(),
     rooms = new Map<SignArrow, Draft[]>();
@@ -565,8 +581,10 @@ function chooseRows(
       return [
         ...list
           .slice(0, n)
-          .map((row, i) => asRow(row, arrow, i === n - 1 ? list.slice(n) : [])),
-        ...rooms.get(arrow)!.map((row) => asRow(row, arrow)),
+          .map((row, i) =>
+            asRow(row, arrow, width, i === n - 1 ? list.slice(n) : []),
+          ),
+        ...rooms.get(arrow)!.map((row) => asRow(row, arrow, width)),
       ];
     });
   const cells = (rows: SignRow[]) => rows.reduce((n, r) => n + r.cells, 0);
@@ -616,20 +634,15 @@ function chooseRows(
   rows = rows.map((row) =>
     signRowWidth(row) > SIGN_CELL.wide ? { ...row, code: "" } : row,
   );
-  // Many directions and long names: give up a distance before a direction.
-  const most = (maxCells / SIGN_LINES[2]) * SIGN_MOST_LINES;
-  while (cells(rows) > most) {
-    const i = rows.findIndex(
-      (row) =>
-        row.cells === 2 &&
-        row.code &&
-        signRowWidth({ ...row, code: "" }) <= SIGN_CELL.width,
-    );
-    if (i < 0) break;
-    rows = rows.map((row, k) =>
-      k === i ? { ...row, code: "", cells: 1 } : row,
-    );
-  }
+  // Many directions and long names: give up a distance before a direction,
+  // then the stair picture: the stair has a sign of its own.
+  const most = columns * SIGN_MOST_LINES[columns];
+  for (const less of [{ code: "" }, { code: "", link: undefined }])
+    for (let i = 0; i < rows.length && cells(rows) > most; i++) {
+      const row = { ...rows[i], ...less };
+      if (row.cells === 2 && signRowWidth(row) <= width)
+        rows = rows.map((old, k) => (k === i ? { ...row, cells: 1 } : old));
+    }
   return rows;
 }
 

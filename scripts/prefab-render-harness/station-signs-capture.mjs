@@ -51,17 +51,24 @@ const js = async (expression) => {
   return r.result.value;
 };
 await size(1920, 1080);
-await page("Page.navigate", {
-  url: `http://127.0.0.1:${port}/station-signs.html${query}`,
-});
-const started = Date.now();
-while (!(await js("window.__signsReady===true").catch(() => false))) {
-  if (Date.now() - started > 90000)
-    throw Error("The review scene did not start");
-  await sleep(250);
+let shown;
+async function open(query) {
+  if (query === shown) return;
+  shown = query;
+  await page("Page.navigate", {
+    url: `http://127.0.0.1:${port}/station-signs.html${query}`,
+  });
+  await sleep(500);
+  const started = Date.now();
+  while (!(await js("window.__signsReady===true").catch(() => false))) {
+    if (Date.now() - started > 90000)
+      throw Error("The review scene did not start");
+    await sleep(250);
+  }
 }
 for (const shot of shots) {
   const [w, h] = shot.size ?? [1920, 1080];
+  await open(shot.query ?? query);
   await size(w, h);
   const stats = await js(
     `(${shot.js ?? "(s)=>window.__signs.look(s)"})(${JSON.stringify(shot)})`,
