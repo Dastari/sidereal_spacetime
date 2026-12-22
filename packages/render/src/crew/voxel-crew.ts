@@ -8,6 +8,7 @@ import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { loadStudyAnimations, loadStudyGaits } from "./crew-study-assets";
 import { parseGaitSet, type GaitSet, type GaitStance } from "./crew-gait";
 import { bootProfiles, type BootProfile } from "./crew-boot-profile";
+import { createCrewGaze } from "./crew-gaze";
 import { createCrewStride, type StrideInput } from "./crew-stride";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
@@ -377,6 +378,7 @@ export async function createVoxelCrewVisual(
             )),
         )
       : undefined;
+  const gaze = stride && createCrewGaze(joints, root.uniqueId);
   const strideInput: StrideInput = {
     dt: 0,
     onDeck: false,
@@ -445,6 +447,7 @@ export async function createVoxelCrewVisual(
       if (operatorPose?.frozen) return;
       heldMotion?.restore();
       hairMotion?.restore();
+      gaze?.restore();
       followThrough?.restore();
       stride?.restore();
       const spine = joints.get("spine");
@@ -482,11 +485,21 @@ export async function createVoxelCrewVisual(
     followThrough?.update(
       m,
       scene.getEngine().getDeltaTime() / 1000,
-      !!layers && "full" in layers && layers.full === "idle",
+      !gaze && !!layers && "full" in layers && layers.full === "idle",
       oneShot?.layer === "full",
       stride?.ownsUpper ? 0 : tracks.get("run|full")?.weight,
       proneWeight,
+      // The stride's own lean already sits near the limit of the neck; packs rise behind the head.
+      stride ? 0.2 : undefined,
     );
+    if (gaze)
+      gaze.update({
+        dt: frameS,
+        free: onDeck && !m.reducedMotion && !m.combat && !oneShot,
+        idle: !m.moving && !stride?.travelling,
+        ahead: stride?.ahead ?? 0,
+        point: m.lookPoint,
+      });
     if (m.seated && seatContact && !m.dead) {
       const spine = joints.get("spine");
       if (spine && seatContact.lean) {

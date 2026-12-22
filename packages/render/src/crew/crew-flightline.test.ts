@@ -839,12 +839,12 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
       .getChildMeshes()
       .find((mesh) => mesh.name === "GEO-boots.heavy-narrow")!;
     const bind = boots.getVerticesData(VertexBuffer.PositionKind)!;
-    const feet = ["foot.L", "foot.R"].map((n) => crew.joints.get(n)!);
-    let previous: { p: Vector3; height: number }[] | undefined;
+    // Deck-frame sole points of each boot, so a heel may roll up over a planted toe.
+    let previous: Map<number, [number, number]>[] | undefined;
     let slip = 0,
       contacts = 0;
     for (let i = 0; i < 86; i++) {
-      const moving = (i > 7 && i <= 23) || (i > 47 && i <= 69);
+      const moving = (i > 7 && i <= 20) || (i > 47 && i <= 65);
       ship.position.x += 0.03;
       ship.rotation.y += 0.008;
       crew.update({
@@ -859,49 +859,48 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
       const points = boots.getPositionData(true)!;
       const m = boots.computeWorldMatrix(true).multiply(inverse).m;
       const heights = [Infinity, Infinity];
+      const touching = [0, 1].map(() => new Map<number, [number, number]>());
       for (let k = 0; k < points.length; k += 3) {
         const leg = bind[k] < 0 ? 0 : 1;
-        heights[leg] = Math.min(
-          heights[leg],
-          points[k] * m[1] +
-            points[k + 1] * m[5] +
-            points[k + 2] * m[9] +
-            m[13],
+        const [x, y, z] = [0, 1, 2].map(
+          (axis) =>
+            points[k] * m[axis] +
+            points[k + 1] * m[axis + 4] +
+            points[k + 2] * m[axis + 8] +
+            m[axis + 12],
         );
+        heights[leg] = Math.min(heights[leg], y);
+        if (y < 0.009) touching[leg].set(k, [x, z]);
       }
-      const now = feet.map((foot, idx) => ({
-        p: Vector3.TransformCoordinates(
-          foot.computeWorldMatrix(true).getTranslation(),
-          inverse,
-        ),
-        height: heights[idx],
-      }));
       // At 6.72 m/s the first burst ends on stance, the second during flight.
-      if (i === 23) expect(Math.min(...heights)).toBeLessThan(0.009);
-      if (i === 69) expect(Math.min(...heights)).toBeGreaterThan(0.04);
-      if ([8, 24, 48, 70].includes(i)) {
+      if (i === 20) expect(Math.min(...heights)).toBeLessThan(0.009);
+      if (i === 65) expect(Math.min(...heights)).toBeGreaterThan(0.03);
+      if ([8, 21, 48, 66].includes(i)) {
         slip = contacts = 0;
       }
-      for (const [idx, { p, height }] of now.entries()) {
-        const prior = previous?.[idx];
+      for (const [idx, height] of heights.entries()) {
         expect(height, "boot height at " + i).toBeGreaterThan(
           i === 0 ? -0.005 : -0.004,
         );
-        if (prior && Math.max(height, prior.height) < 0.009) {
-          slip += Math.hypot(p.x - prior.p.x, p.z - prior.p.z);
+        const moved = [...touching[idx]].flatMap(([k, [x, z]]) => {
+          const prior = previous?.[idx].get(k);
+          return prior ? [Math.hypot(x - prior[0], z - prior[1])] : [];
+        });
+        if (moved.length) {
+          slip += moved.reduce((sum, d) => sum + d, 0) / moved.length;
           contacts++;
         }
       }
-      if ([23, 36, 63, 82].includes(i)) {
+      if ([20, 36, 63, 82].includes(i)) {
         expect(contacts).toBeGreaterThan(0);
         expect(
           slip,
           "deck slide in contact window ending at " + i,
         ).toBeLessThan(moving ? 0.015 : 0.16);
       }
-      previous = now;
+      previous = touching;
     }
-    expect(crew.root.position.z).toBeCloseTo(-38 * SPRINT_SPEED_MPS * 0.016, 5);
+    expect(crew.root.position.z).toBeCloseTo(-31 * SPRINT_SPEED_MPS * 0.016, 5);
   } finally {
     vi.unstubAllGlobals();
     outfit.dispose();

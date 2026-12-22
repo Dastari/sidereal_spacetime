@@ -1,8 +1,8 @@
 {
-  "revision": "gait-r002",
+  "revision": "gait-r003",
   "file": "crew-gaits.bin",
-  "sha256": "5babd802c565519a7a4c44c6fea8126908ff9c952534a9e2f42dfb6e65d7b9f2",
-  "bytes": 286552,
+  "sha256": "7ab27913d61f56d74028c2f2ddb11310c02c7fd2aa1c0731dbf715a8178f5bf1",
+  "bytes": 465766,
   "scale": 0.9,
   "joints": [
     "pelvis",
@@ -165,143 +165,327 @@
       "heading": -45
     },
     "gait.run.n": {
-      "frames": 22,
+      "frames": 21,
       "fps": 48,
       "tier": "run",
       "speed": 6.72,
-      "duty": 0.2,
+      "duty": 0.16,
       "heading": 0
     },
     "gait.run.ne": {
-      "frames": 22,
+      "frames": 21,
       "fps": 48,
       "tier": "run",
       "speed": 6.72,
-      "duty": 0.2,
+      "duty": 0.16,
       "heading": 45
     },
     "gait.run.e": {
-      "frames": 22,
+      "frames": 21,
       "fps": 48,
       "tier": "run",
       "speed": 6.72,
-      "duty": 0.176,
+      "duty": 0.1408,
       "heading": 90
     },
     "gait.run.se": {
-      "frames": 19,
+      "frames": 18,
       "fps": 48,
       "tier": "run",
       "speed": 6.72,
-      "duty": 0.184,
+      "duty": 0.128,
       "heading": 135
     },
     "gait.run.s": {
-      "frames": 19,
+      "frames": 18,
       "fps": 48,
       "tier": "run",
       "speed": 6.72,
-      "duty": 0.184,
+      "duty": 0.128,
       "heading": 180
     },
     "gait.run.sw": {
-      "frames": 19,
+      "frames": 18,
       "fps": 48,
       "tier": "run",
       "speed": 6.72,
-      "duty": 0.184,
+      "duty": 0.128,
       "heading": -135
     },
     "gait.run.w": {
-      "frames": 22,
+      "frames": 21,
       "fps": 48,
       "tier": "run",
       "speed": 6.72,
-      "duty": 0.176,
+      "duty": 0.1408,
       "heading": -90
     },
     "gait.run.nw": {
-      "frames": 22,
+      "frames": 21,
       "fps": 48,
       "tier": "run",
       "speed": 6.72,
-      "duty": 0.2,
+      "duty": 0.16,
       "heading": -45
     },
     "gait.crouch.n": {
       "frames": 27,
       "fps": 48,
       "tier": "crouch",
-      "speed": 2.4,
-      "duty": 0.5,
+      "speed": 2.88,
+      "duty": 0.44,
       "heading": 0
     },
     "gait.crouch.ne": {
       "frames": 27,
       "fps": 48,
       "tier": "crouch",
-      "speed": 2.4,
-      "duty": 0.5,
+      "speed": 2.88,
+      "duty": 0.44,
       "heading": 45
     },
     "gait.crouch.e": {
       "frames": 27,
       "fps": 48,
       "tier": "crouch",
-      "speed": 2.4,
-      "duty": 0.44,
+      "speed": 2.88,
+      "duty": 0.3872,
       "heading": 90
     },
     "gait.crouch.se": {
       "frames": 26,
       "fps": 48,
       "tier": "crouch",
-      "speed": 2.4,
-      "duty": 0.46,
+      "speed": 2.88,
+      "duty": 0.4048,
       "heading": 135
     },
     "gait.crouch.s": {
       "frames": 26,
       "fps": 48,
       "tier": "crouch",
-      "speed": 2.4,
-      "duty": 0.46,
+      "speed": 2.88,
+      "duty": 0.4048,
       "heading": 180
     },
     "gait.crouch.sw": {
       "frames": 26,
       "fps": 48,
       "tier": "crouch",
-      "speed": 2.4,
-      "duty": 0.46,
+      "speed": 2.88,
+      "duty": 0.4048,
       "heading": -135
     },
     "gait.crouch.w": {
       "frames": 27,
       "fps": 48,
       "tier": "crouch",
-      "speed": 2.4,
-      "duty": 0.44,
+      "speed": 2.88,
+      "duty": 0.3872,
       "heading": -90
     },
     "gait.crouch.nw": {
       "frames": 27,
       "fps": 48,
       "tier": "crouch",
-      "speed": 2.4,
-      "duty": 0.5,
+      "speed": 2.88,
+      "duty": 0.44,
+      "heading": -45
+    },
+    "gait.scuttle.n": {
+      "frames": 24,
+      "fps": 48,
+      "tier": "scuttle",
+      "speed": 4.8,
+      "duty": 0.27,
+      "heading": 0
+    },
+    "gait.scuttle.ne": {
+      "frames": 24,
+      "fps": 48,
+      "tier": "scuttle",
+      "speed": 4.8,
+      "duty": 0.27,
+      "heading": 45
+    },
+    "gait.scuttle.e": {
+      "frames": 24,
+      "fps": 48,
+      "tier": "scuttle",
+      "speed": 4.8,
+      "duty": 0.2376,
+      "heading": 90
+    },
+    "gait.scuttle.se": {
+      "frames": 21,
+      "fps": 48,
+      "tier": "scuttle",
+      "speed": 4.8,
+      "duty": 0.2484,
+      "heading": 135
+    },
+    "gait.scuttle.s": {
+      "frames": 21,
+      "fps": 48,
+      "tier": "scuttle",
+      "speed": 4.8,
+      "duty": 0.2484,
+      "heading": 180
+    },
+    "gait.scuttle.sw": {
+      "frames": 21,
+      "fps": 48,
+      "tier": "scuttle",
+      "speed": 4.8,
+      "duty": 0.2484,
+      "heading": -135
+    },
+    "gait.scuttle.w": {
+      "frames": 24,
+      "fps": 48,
+      "tier": "scuttle",
+      "speed": 4.8,
+      "duty": 0.2376,
+      "heading": -90
+    },
+    "gait.scuttle.nw": {
+      "frames": 24,
+      "fps": 48,
+      "tier": "scuttle",
+      "speed": 4.8,
+      "duty": 0.27,
       "heading": -45
     },
     "gait.carry.n": {
-      "frames": 25,
+      "frames": 24,
       "fps": 48,
       "tier": "carry",
-      "speed": 2.4,
-      "duty": 0.52,
+      "speed": 2.88,
+      "duty": 0.46,
       "heading": 0
     },
+    "gait.carry.ne": {
+      "frames": 24,
+      "fps": 48,
+      "tier": "carry",
+      "speed": 2.88,
+      "duty": 0.46,
+      "heading": 45
+    },
+    "gait.carry.e": {
+      "frames": 24,
+      "fps": 48,
+      "tier": "carry",
+      "speed": 2.88,
+      "duty": 0.4048,
+      "heading": 90
+    },
+    "gait.carry.se": {
+      "frames": 23,
+      "fps": 48,
+      "tier": "carry",
+      "speed": 2.88,
+      "duty": 0.4232,
+      "heading": 135
+    },
+    "gait.carry.s": {
+      "frames": 23,
+      "fps": 48,
+      "tier": "carry",
+      "speed": 2.88,
+      "duty": 0.4232,
+      "heading": 180
+    },
+    "gait.carry.sw": {
+      "frames": 23,
+      "fps": 48,
+      "tier": "carry",
+      "speed": 2.88,
+      "duty": 0.4232,
+      "heading": -135
+    },
+    "gait.carry.w": {
+      "frames": 24,
+      "fps": 48,
+      "tier": "carry",
+      "speed": 2.88,
+      "duty": 0.4048,
+      "heading": -90
+    },
+    "gait.carry.nw": {
+      "frames": 24,
+      "fps": 48,
+      "tier": "carry",
+      "speed": 2.88,
+      "duty": 0.46,
+      "heading": -45
+    },
+    "gait.haul.n": {
+      "frames": 23,
+      "fps": 48,
+      "tier": "haul",
+      "speed": 4.8,
+      "duty": 0.24,
+      "heading": 0
+    },
+    "gait.haul.ne": {
+      "frames": 23,
+      "fps": 48,
+      "tier": "haul",
+      "speed": 4.8,
+      "duty": 0.24,
+      "heading": 45
+    },
+    "gait.haul.e": {
+      "frames": 23,
+      "fps": 48,
+      "tier": "haul",
+      "speed": 4.8,
+      "duty": 0.2112,
+      "heading": 90
+    },
+    "gait.haul.se": {
+      "frames": 20,
+      "fps": 48,
+      "tier": "haul",
+      "speed": 4.8,
+      "duty": 0.2208,
+      "heading": 135
+    },
+    "gait.haul.s": {
+      "frames": 20,
+      "fps": 48,
+      "tier": "haul",
+      "speed": 4.8,
+      "duty": 0.2208,
+      "heading": 180
+    },
+    "gait.haul.sw": {
+      "frames": 20,
+      "fps": 48,
+      "tier": "haul",
+      "speed": 4.8,
+      "duty": 0.2208,
+      "heading": -135
+    },
+    "gait.haul.w": {
+      "frames": 23,
+      "fps": 48,
+      "tier": "haul",
+      "speed": 4.8,
+      "duty": 0.2112,
+      "heading": -90
+    },
+    "gait.haul.nw": {
+      "frames": 23,
+      "fps": 48,
+      "tier": "haul",
+      "speed": 4.8,
+      "duty": 0.24,
+      "heading": -45
+    },
     "gait.stand": {
-      "frames": 180,
+      "frames": 288,
       "fps": 24,
       "tier": "still",
       "speed": 0,
@@ -309,7 +493,7 @@
       "heading": 0
     },
     "gait.crouch": {
-      "frames": 180,
+      "frames": 288,
       "fps": 24,
       "tier": "still",
       "speed": 0,

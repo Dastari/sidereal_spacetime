@@ -174,6 +174,51 @@ export const SCENARIOS: Record<string, Scenario> = {
       [1.2, rest],
     ],
   },
+  "spin-180": {
+    steps: [
+      [0.6, rest],
+      ...Array.from(
+        { length: 6 },
+        (_, i) =>
+          [0.62 + 0.07 * i, { vy: i % 2 ? -W : W }] as [number, Command],
+      ),
+      [1, rest],
+    ],
+  },
+  "strafe-reverse": {
+    steps: [
+      [0.6, { combat: true, aim: 0 }],
+      ...Array.from(
+        { length: 6 },
+        (_, i) =>
+          [0.62 + 0.07 * i, { vx: i % 2 ? -W : W, combat: true, aim: 0 }] as [
+            number,
+            Command,
+          ],
+      ),
+      [0.7, { vy: W, combat: true, aim: 0 }],
+      [0.7, { vy: -W, combat: true, aim: 0 }],
+      [0.8, { combat: true, aim: 0 }],
+    ],
+  },
+  back: {
+    steps: [
+      [0.6, { combat: true, aim: 0 }],
+      [2.4, { vy: -W, combat: true, aim: 0 }],
+      [1.6, { vy: -1.8, combat: true, aim: 0 }],
+      [0.8, { combat: true, aim: 0 }],
+    ],
+  },
+  "armed-walk": {
+    item: "rifle",
+    steps: [
+      [0.8, rest],
+      [2, { vy: 1.8 }],
+      [2, { vy: W }],
+      [1.6, { vy: S, sprinting: true }],
+      [1, rest],
+    ],
+  },
   crouch: {
     steps: [
       [1, { crouching: true }],
@@ -190,6 +235,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       [1, { carrying: true }],
       [2, { vy: W * 0.6, carrying: true }],
       [1.6, { vy: W, carrying: true }],
+      [1, { vx: W * 0.6, carrying: true }],
       [1.2, { carrying: true }],
     ],
   },
@@ -391,6 +437,14 @@ export function createProbe(actor: ReviewActor) {
   const last = nodes.map((n) => n.rotationQuaternion!.clone());
   const rate = nodes.map(() => 0);
   const lastRate = nodes.map(() => Vector3.Zero());
+  // Rest-space turns of the chest and head, whatever their joint axes are.
+  const [chestTurn, headTurn] = ["chest", "head"].map((name) => {
+    const inverse = crew
+      .skeleton!.bones.find((b) => b.name === name)!
+      .getAbsoluteInverseBindMatrix();
+    const node = crew.joints.get(name)!;
+    return () => inverse.multiply(node.getWorldMatrix()).getRotationMatrix();
+  });
   let previous: Vector3[][] | undefined;
   const delta = new Quaternion();
   return (dt: number) => {
@@ -469,6 +523,10 @@ export function createProbe(actor: ReviewActor) {
         crew.joints.get(name)!.getWorldMatrix().getTranslation(),
         scratch,
       );
+    const up = Vector3.TransformNormal(
+      Vector3.TransformNormal(Vector3.Up(), headTurn()),
+      Matrix.Transpose(chestTurn()),
+    );
     return {
       feet,
       ankles: [at("foot.L"), at("foot.R")],
@@ -476,6 +534,8 @@ export function createProbe(actor: ReviewActor) {
       pelvis: at("pelvis"),
       head: at("head"),
       headYaw: 0,
+      /** Degrees the head is tipped back from the chest, against the rest pose. */
+      nod: (Math.atan2(up.z, up.y) * 180) / Math.PI,
       /** Largest change of any joint's angular velocity in one frame (rad/s). */
       spike,
       spikeJoint,

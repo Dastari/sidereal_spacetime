@@ -79,6 +79,8 @@ export function flightlineMotion(joints: ReadonlyMap<string, TransformNode>) {
       fullBodyAction: boolean,
       freeRunWeight = 0,
       prone = 0,
+      /** How far the head undoes the torso's pitch to stay level. */
+      level = 0.7,
     ) {
       if (
         (m.reducedMotion && !prone) ||
@@ -172,7 +174,7 @@ export function flightlineMotion(joints: ReadonlyMap<string, TransformNode>) {
       if (Math.abs(roll) + Math.abs(glance) + Math.abs(pitch) > 0.0001)
         gaze.apply(
           glance,
-          0.18 * glance - 0.7 * pitch - prone * 1.62 + neckLift,
+          0.18 * glance - level * pitch - prone * 1.62 + neckLift,
           -0.66 * roll,
         );
     },
