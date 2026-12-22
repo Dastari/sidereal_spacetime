@@ -44,6 +44,13 @@ export function createStationPowerLights(
   );
   let first = true;
   return {
+    /** Rooms that show emergency lamps only at this moment. */
+    dark: (): ReadonlySet<string> =>
+      new Set(
+        [...(sections?.ofRoom ?? [])].flatMap(([room, id]) =>
+          lamps.get(id)?.shown === "emergency" ? [room] : [],
+        ),
+      ),
     /** True when something looks different. The first look does not flicker. */
     update(
       states: readonly StationSectionState[],

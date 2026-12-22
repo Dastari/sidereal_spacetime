@@ -7,6 +7,8 @@ import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { StationPowerLevel } from "@sidereal/sim/station-sections";
 import type world from "./index";
 import { stepStationPower } from "./station-power";
+import { eraseTestItems } from "./armoury";
+import { leaveArena, stepStationDrones } from "./drones";
 import { stepStationWaysFor } from "./station-ways";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
@@ -14,16 +16,20 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
  * doors and lifts move, drones think, ships settle in their berths. */
 export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationPower(ctx, stationId);
+  stepStationDrones(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
 }
 
 /** Just before a visit ends, while the character still stands on the station:
  * armoury test gear goes back. */
 export function onStationLeave(
-  _ctx: Context,
-  _characterId: string,
+  ctx: Context,
+  characterId: string,
   _stationId: string,
-) {}
+) {
+  eraseTestItems(ctx, characterId);
+  leaveArena(ctx, characterId);
+}
 
 /** The light of a section changed: `level` counts from `atMicros` on, which may
  * be long ago when nobody was there. Called once for each change, oldest first. */

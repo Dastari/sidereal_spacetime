@@ -124,8 +124,10 @@ export function createStationVessel(
         ? ways.settle({ x: displayed.localX, y: displayed.localY }).z
         : undefined;
     },
-    /** Steps under the feet while on a stair, for foot placement. */
-    ground: () => (live ? ways.ground() : undefined),
+    /** The steps at somebody's feet on or beside the ends of a stair, for foot
+     * placement; undefined on a level floor. */
+    groundAt: (x: number, y: number, z: number) =>
+      live ? ways.groundAt({ x, y }, z) : undefined,
     heightOf: (x: number, y: number, z: number) =>
       live ? ways.heightOf({ x, y }, z) : z,
     carry: <T extends { localX: number; localY: number; elevationM?: number }>(
@@ -180,9 +182,10 @@ export function createStationVessel(
         dt,
         state.reducedMotion,
       );
-      return (
-        (live && ways.draw(at, toCamera, view.rooms.visible)) || lit || changed
-      );
+      if (lit) view.setDark(lights.dark());
+      if (!live) return lit || changed;
+      const drawn = ways.draw(at, toCamera, view.rooms.visible);
+      return view.addGlow(ways.glows()) || drawn || lit || changed;
     },
     dispose() {
       ways.dispose();

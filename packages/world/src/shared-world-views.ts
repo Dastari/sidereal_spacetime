@@ -1,4 +1,9 @@
 import {
+  measuredJets,
+  shownJets,
+  type ExhaustReadDatabase,
+} from "./shown-figures";
+import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
 } from "./active-character";
@@ -493,57 +498,6 @@ export const visibleActuatorExhaustProjection = t.row(
     throttle: t.f64(),
   },
 );
-export const EXHAUST_THROTTLE_STEPS = 16;
-export interface ExhaustReadDatabase {
-  constructionFlightCompiled: {
-    shipId: {
-      find(
-        id: string,
-      ): { status: string; actuatorsJson: string } | null | undefined;
-    };
-  };
-  constructionFlightDirty: { shipId: { find(id: string): unknown } };
-  actuatorOutput: {
-    id: { find(id: string): { throttle: number } | null | undefined };
-  };
-}
-/** Prefab flight source ids only (published blueprint mounts); anything else is withheld. */
-const PREFAB_FLIGHT_SOURCE =
-  /^mount-[A-Za-z0-9][A-Za-z0-9._-]{0,63}(#[A-Za-z0-9._-]{1,32})?$/;
-const EXHAUST_SOURCES = new Map<
-  string,
-  { json: string; sources: { id: string; sourceId: string }[] }
->();
-export function exhaustSources(shipId: string, json: string) {
-  const cached = EXHAUST_SOURCES.get(shipId);
-  if (cached?.json === json) return cached.sources;
-  let sources: { id: string; sourceId: string }[] = [];
-  try {
-    const parsed = JSON.parse(json) as unknown;
-    // Prefab placed objects are `<shipId>:<sourceId>`; only the blueprint source id is disclosed.
-    const prefix = shipId + ":";
-    if (Array.isArray(parsed) && parsed.length <= 256)
-      sources = parsed.flatMap(
-        (a: { id?: unknown; placedObjectId?: unknown }) => {
-          if (
-            typeof a?.id !== "string" ||
-            typeof a.placedObjectId !== "string" ||
-            !a.placedObjectId.startsWith(prefix)
-          )
-            return [];
-          const sourceId = a.placedObjectId.slice(prefix.length);
-          return PREFAB_FLIGHT_SOURCE.test(sourceId)
-            ? [{ id: a.id, sourceId }]
-            : [];
-        },
-      );
-  } catch {
-    sources = [];
-  }
-  if (EXHAUST_SOURCES.size >= 256) EXHAUST_SOURCES.clear();
-  EXHAUST_SOURCES.set(shipId, { json, sources });
-  return sources;
-}
 /**
  * Firing thrusters of every perceived ship, for remote plumes and RCS puffs (exterior only): the
  * ship, the blueprint mount the jet belongs to and a coarse achieved throttle. No fitting UUID,
@@ -560,24 +514,8 @@ export function visibleActuatorExhaust(
   }[] = [];
   for (const shipId of visibleShipIds(ctx)) {
     if (ctx.db.constructionFlightDirty.shipId.find(shipId)) continue;
-    const compiled = ctx.db.constructionFlightCompiled.shipId.find(shipId);
-    if (compiled?.status !== "ready") continue;
-    for (const s of exhaustSources(shipId, compiled.actuatorsJson)) {
-      const raw =
-        ctx.db.actuatorOutput.id.find(`${shipId}:${s.id}`)?.throttle ?? 0;
-      const throttle =
-        Math.round(
-          Math.max(0, Math.min(1, Number.isFinite(raw) ? raw : 0)) *
-            EXHAUST_THROTTLE_STEPS,
-        ) / EXHAUST_THROTTLE_STEPS;
-      if (throttle > 0)
-        out.push({
-          key: `${shipId}/${s.sourceId}`,
-          shipId,
-          sourceId: s.sourceId,
-          throttle,
-        });
-    }
+    for (const jet of shownJets(ctx.db, shipId) ?? measuredJets(ctx.db, shipId))
+      out.push({ key: `${shipId}/${jet.sourceId}`, shipId, ...jet });
   }
   return out;
 }

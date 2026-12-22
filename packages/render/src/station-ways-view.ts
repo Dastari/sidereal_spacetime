@@ -84,6 +84,38 @@ export function stationStairGround(ways: StationWays, linkId: string) {
   return ground;
 }
 
+/** How far from its ends a stair already counts for feet: a long running step. */
+const STAIR_NEAR_M = 1.5;
+/** `stationStairGround` of the stair that somebody at this point (station frame,
+ * metres above the dock deck) stands on or is about to step on, in line with it.
+ * Beside a stair, or on the other deck at its end, the floor is level. */
+export function stationGroundNear(
+  ways: StationWays,
+  x: number,
+  y: number,
+  z: number,
+) {
+  for (const [id, stair] of ways.stairs) {
+    const [x0, y0, x1, y1] = stair.link.rect,
+      wing = ways.plan.wings.find((w) => w.id === stair.link.wing)!,
+      [px, py] = stationToWing(wing, [x, y]),
+      along = stair.link.up === "n" || stair.link.up === "s",
+      nearX = along ? 0 : STAIR_NEAR_M,
+      nearY = along ? STAIR_NEAR_M : 0;
+    if (
+      px < x0 - nearX ||
+      px > x1 + nearX ||
+      py < y0 - nearY ||
+      py > y1 + nearY
+    )
+      continue;
+    const ground = stationStairGround(ways, id)!;
+    // The body is on the slope, up to one step above the tread.
+    if (Math.abs(ground(x, -y) - z) < 0.4) return ground;
+  }
+  return undefined;
+}
+
 export interface StationWaysFocus {
   /** Who the camera follows. */
   wing: string;
@@ -209,6 +241,9 @@ export interface StationWaysPainters {
   ): {
     still(look: StationDeckLook): void;
     moving(motion: StationDeckMotion): void;
+    /** Glow cards for the lamps that stand still; `place` puts the deck in the
+     * station frame. */
+    glow?(place: Matrix): Float32Array[];
   };
   cabins(
     node: TransformNode,
@@ -327,10 +362,12 @@ export function createStationWaysView(
       ...paint.deck(node, deck),
       stillKey: "",
       movingKey: "",
+      cards: [] as Float32Array[],
     };
   });
   const cabins = paint.cabins(root);
-  let camera: TowardsCamera = [0, -1],
+  let glows: readonly Float32Array[] = [],
+    camera: TowardsCamera = [0, -1],
     cabinsKey = "",
     shown: number | undefined;
 
@@ -358,6 +395,8 @@ export function createStationWaysView(
     get shownDeck() {
       return shown;
     },
+    /** Glow cards of the lamps in view; the same array while nothing changes. */
+    glows: () => glows,
     update(live: StationLive, now: bigint, focus: StationWaysFocus) {
       shown = stationShownDeck(ways, focus.height, shown);
       // Sixteen directions are enough, and a slow turn rebuilds only between them.
@@ -367,7 +406,8 @@ export function createStationWaysView(
       exact = [Math.cos(direction), Math.sin(direction)];
       const other = plan.wings.find((w) => w.id === focus.wing) ?? wing;
       player = stationToWing(wing, wingToStation(other, [focus.x, focus.y]));
-      let changed = false;
+      let changed = false,
+        relit = false;
       const way = (Math.round((direction * 8) / Math.PI) * Math.PI) / 8;
       camera = [Math.cos(way), Math.sin(way)];
       const from = way.toFixed(2);
@@ -381,7 +421,7 @@ export function createStationWaysView(
         const { deck } = level;
         if (level.node.isEnabled(false) !== deck <= shown) {
           level.node.setEnabled(deck <= shown);
-          changed = true;
+          changed = relit = true;
         }
         if (deck > shown) continue;
         const doors = doorways.filter(
@@ -446,6 +486,13 @@ export function createStationWaysView(
             camera,
             rooms: focus.rooms,
           });
+          level.cards =
+            level.glow?.(
+              level.node
+                .computeWorldMatrix(true)
+                .multiply(parent.computeWorldMatrix(true).clone().invert()),
+            ) ?? [];
+          relit = true;
         }
         const open = doors.map((w) =>
           stationDoorFraction(live.door(w.id), w.timing, now),
@@ -475,6 +522,10 @@ export function createStationWaysView(
           });
         }
       }
+      if (relit)
+        glows = decks.flatMap(({ node, cards }) =>
+          node.isEnabled(false) ? cards : [],
+        );
       const stand = shafts.map((s) => {
         const lift = liftOf(s, live);
         return { s, lift, z: stationLiftHeight(s.spec, lift, now) };

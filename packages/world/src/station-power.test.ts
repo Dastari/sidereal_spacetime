@@ -82,6 +82,9 @@ beforeEach(() => {
     stationPowerDevice: table("id", byStation),
     stationPowerFault: table("id", byStation),
     stationSectionPower: table("id", byStation),
+    // Nobody is in the drone arena here.
+    droneArena: table("arenaId"),
+    arenaFighter: table("characterId"),
     constructionLocation: table("characterId", { by_instance: "instanceId" }),
     constructionFlightBinding: table("shipId"),
     constructionInstance: table("id"),

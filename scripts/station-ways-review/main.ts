@@ -9,7 +9,6 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
-import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -84,7 +83,6 @@ sky.groundColor = new Color3(0.12, 0.13, 0.16);
 const sun = new DirectionalLight("key", new Vector3(-0.45, -1, -0.35), scene);
 sun.intensity = 1.3;
 cabinLighting(scene, [sky, sun]);
-new GlowLayer("glow", scene, { blurKernelSize: 32 }).intensity = 0.5;
 
 const world = new StationWaysDouble();
 const { ways } = world,
@@ -104,6 +102,7 @@ const vessel = createStationVessel(
   },
   {
     localMs: () => Number(drawnNow) / 1000,
+    glow: () => !query.has("noglow"),
     // `?boxes` leaves the kit out.
     kit: query.has("boxes") ? undefined : await stationKit(),
   },
@@ -330,6 +329,7 @@ function frame(time: number) {
       sprinting: speed > 5.5,
       crouching: false,
       combat: false,
+      ground: vessel.groundAt(x, y, height),
     });
   }
   const me = actors.find((a) => a.id === following)!,

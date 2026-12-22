@@ -43,7 +43,7 @@ import { stationPortalTop } from "./station-ways-pieces";
 import {
   createStationWaysView,
   stationShownDeck,
-  stationStairGround,
+  stationGroundNear,
   type StationWaysPainters,
 } from "./station-ways-view";
 
@@ -141,7 +141,11 @@ export function createStationWaysLink(
     now = 0n,
     visit = "",
     feet = { deck: ways.zeroDeck, z: 0, linkId: "" },
-    shown: number | undefined;
+    shown: number | undefined,
+    lamps: {
+      parts: (readonly Float32Array[])[];
+      all: readonly Float32Array[];
+    } = { parts: [], all: [] };
 
   const power = stationPowerAnswers(plan, (sectionId) =>
     rows?.sections?.find((s) => s.sectionId === sectionId),
@@ -244,8 +248,9 @@ export function createStationWaysLink(
         );
       return feet;
     },
-    /** The steps under the feet on a stair; nothing on a flat floor. */
-    ground: () => stationStairGround(ways, feet.linkId),
+    /** The steps at the feet of somebody drawn here, on a stair and just before and
+     * after it; nothing on a flat floor. */
+    groundAt: (at: At, z: number) => stationGroundNear(ways, at.x, at.y, z),
     /** The floor under somebody else, from where they are drawn, or undefined
      * while that deck is not drawn. */
     heightOf(at: At, storedZ: number) {
@@ -324,6 +329,13 @@ export function createStationWaysLink(
         )
           changed = true;
       return changed;
+    },
+    /** Glow cards of the lamps in view; the same array while nothing changes. */
+    glows() {
+      const now = views.map((view) => view.glows());
+      if (now.some((cards, i) => cards !== lamps.parts[i]))
+        lamps = { parts: now, all: now.flat() };
+      return lamps.all;
     },
     /** For the panel in a cabin: the lift the player stands in, as it is now. */
     lift() {

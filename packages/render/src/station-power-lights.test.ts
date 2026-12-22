@@ -28,11 +28,16 @@ it("flickers one section into emergency light and back, then rests", () => {
   expect(calls.length).toBeLessThan(12);
   expect(calls.every(([row]) => row === market)).toBe(true);
   expect(calls.at(-1)).toEqual([market, "emergency"]);
+  // Lamps there lose their soft edge; every other room keeps it.
+  const rooms = lights.dark();
+  expect(rooms.has("street")).toBe(false);
+  expect(rooms.has("armour")).toBe(true);
   const rest = calls.length;
   for (let i = 0; i < 100; i++) expect(lights.update(dark, 0.016)).toBe(false);
   expect(calls).toHaveLength(rest);
   for (let t = 0; t < 2; t += 0.016) lights.update([], 0.016);
   expect(calls.at(-1)).toEqual([market, "mains"]);
+  expect(lights.dark().size).toBe(0);
 });
 it("does not flicker on arrival, with reduced motion or when only shops go", () => {
   for (const [level, still, before] of [

@@ -173,6 +173,13 @@ import {
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stationAction } from "./station-visit";
 import { openStationPowerService } from "./station-power-service";
+import {
+  openArmouryService,
+  openDroneService,
+  stationFixtureAction,
+  type FixtureAction,
+  type StationSpot,
+} from "./station-arena";
 import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -318,6 +325,9 @@ export default function App({
   const [burner] = useState(createAfterburnerControl);
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState("");
+  /** On a hosted station: where the character stands, and what it opened. */
+  const stationSpot = useRef<StationSpot | undefined>(undefined),
+    fixture = useRef<FixtureAction | undefined>(undefined);
   const servicePanelOpen = useRef("");
   servicePanelOpen.current = furnishingEdit
     ? "furnishing-editor"
@@ -606,6 +616,21 @@ export default function App({
           return openEvaSuitService(connection, closeServicePanel, invalidate);
         case "ship-systems":
           return openShipSystemsService(connection, options);
+        case "drones":
+          return openDroneService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            fixture.current?.label === "Damage board" ? "board" : "setup",
+          );
+        case "armoury":
+          return openArmouryService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            () => stationSpot.current,
+            () => fixture.current?.id ?? "",
+          );
         case "account":
           return openAccountService(connection, {
             name: accountName,
@@ -634,6 +659,8 @@ export default function App({
         "atmosphere",
         "inventory-operations",
         "cargo",
+        "drones",
+        "armoury",
       ].includes(servicePanel),
     };
     invalidate();
@@ -1211,6 +1238,18 @@ export default function App({
           stations: stationRows,
         }))
       : undefined;
+  stationSpot.current =
+    ready && actor?.connected && acceptedInterior && stationVisit && stationHere
+      ? {
+          station: stationHere,
+          deck: stationVisit.deck,
+          x: actor.localX,
+          y: actor.localY,
+        }
+      : undefined;
+  const stationFixture = seated
+    ? undefined
+    : stationFixtureAction(stationSpot.current);
   const interactionPrompt =
     evaAction && (evaBody || !contextObject)
       ? evaAction.label
@@ -1220,7 +1259,9 @@ export default function App({
           ? "Leave control seat"
           : nearStation
             ? "Control seat"
-            : (reachableStorage?.name ?? stationWay?.label);
+            : (reachableStorage?.name ??
+              stationFixture?.label ??
+              stationWay?.label);
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
   // wayfarer.json) belongs to the retired Wayfarer assets that the game client
   // no longer delivers, so it is never fetched.
@@ -2210,6 +2251,7 @@ export default function App({
     combatEnabled,
     constructionInstance,
     stationWay,
+    stationFixture,
     storageId: reachableStorage?.id,
     evaAction,
     evaPhase: evaView?.phase,
@@ -2220,6 +2262,7 @@ export default function App({
   });
   live.current = {
     stationWay,
+    stationFixture,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     actor,
     ship,
@@ -2723,7 +2766,11 @@ export default function App({
       useControlStation();
     else if (live.current.storageId)
       gui.current?.openContainer(live.current.storageId);
-    else if (live.current.stationWay && current) {
+    else if (live.current.stationFixture) {
+      fixture.current = live.current.stationFixture;
+      setServicePanel(fixture.current.service);
+      gui.current?.invalidate();
+    } else if (live.current.stationWay && current) {
       const way = live.current.stationWay;
       if (way.kind === "power-console")
         return openServicePanel("station-power");
@@ -3959,6 +4006,12 @@ export default function App({
         deliverInterior && ready && c && actor?.connected
           ? combatActionsFromView(c.db.visibleCombatActions.iter())
           : [],
+      drones:
+        deliverInterior && ready && c && stationVisit
+          ? [...c.db.visibleDrones.iter()]
+          : undefined,
+      arenaBoard:
+        c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,

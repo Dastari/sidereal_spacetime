@@ -134,7 +134,7 @@ describe("stairs", () => {
   it.each([
     ["l1-stair-1", [118, 61], [118, 74], [112, 74], 3],
     ["l1-stair-4", [144.5, 100.5], [144.5, 91], [144.5, 88.5], 2],
-    ["l2-stair-5", [66.5, 57], [66.5, 46], [64.5, 46], 2],
+    ["l2-stair-5", [82.5, 57], [82.5, 46], [80, 46], 2],
     ["l3-stair-8", [178.5, 59.5], [178.5, 70], [184, 70], 2],
     ["l4-stair-10", [160, 53], [148.7, 53], [148.7, 50], 3],
     ["l5-stair-12", [166, 127], [178.8, 127], [178.8, 122], 3],
@@ -159,6 +159,51 @@ describe("stairs", () => {
       expect(Math.max(...heights)).toBe((deck - 2) * 5);
     },
   );
+  it("take 70% of the speed, walking and running, however the time is cut", () => {
+    const stair = ways.stairs.get("l1-stair-1")!,
+      top = stair.link.rect[1] + stair.run;
+    for (const speed of [4.8, 6.72]) {
+      const ends = [1, 3, 12].map((cuts) => {
+        const w = world();
+        w.add("a", 2, 118, 60.8);
+        for (let i = 0; i < 24 * cuts; i++)
+          w.walk("a", 0, (speed * 0.05) / cuts);
+        return w.people.get("a")!.y;
+      });
+      expect(Math.max(...ends) - Math.min(...ends)).toBeLessThan(0.005);
+      const w = world();
+      w.add("a", 2, 118, 60.8);
+      const paces: [number, number][] = [];
+      while (w.people.get("a")!.y < 73.4) {
+        const { y } = w.people.get("a")!;
+        w.step({ a: [0, speed] });
+        paces.push([y, (w.people.get("a")!.y - y) / 0.05 / speed]);
+      }
+      for (const [y, pace] of paces)
+        if (y > stair.link.rect[1] + 0.5 && y < top - 1)
+          expect(pace, `at ${y}`).toBeCloseTo(0.7, 6);
+        else if (y < stair.link.rect[1] - 0.4 || y > top)
+          expect(pace, `at ${y}`).toBeCloseTo(1, 6);
+    }
+  });
+  it("leave the freight lifts and doors free", () => {
+    const w = world();
+    // From the street to the front of both goods lifts, and to the head of the stair.
+    w.add("a", 2, 60, 53, true);
+    w.walkTo("a", 68, 53);
+    w.walkTo("a", 76, 53);
+    w.walkTo("a", 80, 53);
+    w.walkTo("a", 80, 46);
+    w.walkTo("a", 82.5, 46);
+    w.walkTo("a", 82.5, 57);
+    expect(w.people.get("a")).toMatchObject({ deck: 1, link: "" });
+    // Factory and recycling, on deck 1.
+    w.walkTo("a", 82.5, 60);
+    w.walkTo("a", 88, 60);
+    w.walkTo("a", 72, 60);
+    w.walkTo("a", 72, 40);
+    expect(w.people.get("a")).toMatchObject({ deck: 1, link: "" });
+  });
   it("cannot be entered from the side", () => {
     const w = world();
     w.add("a", 2, 123, 70);

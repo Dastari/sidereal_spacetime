@@ -17,8 +17,10 @@ const JUT = 0.38;
 /** Behind a weapon the chest comes up to this lean, so the head can be level without going back. */
 const BRACE = 0.06;
 
-/** Share of an upward aim that the chest takes, and both shoulders with it. */
-const ARCH = 0.6;
+/** Share of an upward aim that the chest takes, and both shoulders with it: with a stock, and with
+ * a sidearm, whose short reach would otherwise leave it under a chin that swings forward. */
+const ARCH = 0.6,
+  ARCH_SIDEARM = 1;
 /** Rig metres the head comes forward to a stock at the shoulder, clear of the pack behind it. */
 const PEER = 0.035;
 
@@ -227,7 +229,7 @@ export function createCrewGaze(
         const rise =
           held *
           (Math.max(0, lean - BRACE) +
-            (input.stock ? ARCH : 0) * Math.max(0, -sight));
+            (input.stock ? ARCH : ARCH_SIDEARM) * Math.max(0, -sight));
         if (rise > 1e-4) {
           chestRaw = chest.rotationQuaternion!;
           chestPose.copyFrom(chestRaw);
