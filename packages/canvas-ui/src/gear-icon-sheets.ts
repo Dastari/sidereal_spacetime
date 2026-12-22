@@ -1,4 +1,5 @@
 import arsenalArmor from "./gear-icons-arsenal-armor-r001.json";
+import arsenalClothing from "./gear-icons-arsenal-clothing-r001.json";
 import arsenalLooks from "./gear-icons-arsenal-looks-r001.json";
 import arsenalStandard from "./gear-icons-arsenal-standard-r001.json";
 import crew from "./crew-inventory-icons.json";
@@ -23,4 +24,5 @@ export const GEAR_ICON_SHEETS: readonly GearIconSheet[] = [
   { catalogue: "arsenal-armor-r001", ...arsenalArmor },
   { catalogue: "arsenal-standard-r001", ...arsenalStandard },
   { catalogue: "arsenal-looks-r001", ...arsenalLooks },
+  { catalogue: "arsenal-clothing-r001", ...arsenalClothing },
 ];

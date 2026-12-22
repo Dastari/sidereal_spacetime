@@ -6,6 +6,7 @@ import {
 import type { StudyPart } from "./crew-study";
 import type { StudyWearable } from "./crew-study-equipment";
 import armor from "./crew-arsenal-armor.catalog.json";
+import clothing from "./crew-arsenal-clothing.catalog.json";
 import looks from "./crew-arsenal-looks.catalog.json";
 import standard from "./crew-arsenal-standard.catalog.json";
 
@@ -39,6 +40,7 @@ export const ARSENAL_CATALOGUES: readonly ArsenalCatalogue[] = [
   armor as unknown as ArsenalCatalogue,
   standard as unknown as ArsenalCatalogue,
   looks as unknown as ArsenalCatalogue,
+  clothing as unknown as ArsenalCatalogue,
 ];
 export const ARSENAL_PARTS: Readonly<Record<string, ArsenalPart>> =
   Object.assign({}, ...ARSENAL_CATALOGUES.map((c) => c.parts));
