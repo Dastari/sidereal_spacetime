@@ -4,12 +4,15 @@ import {
   stepStationDoor,
   type StationDoorState,
 } from "./station-door";
+import { stepStationGate, type StationGateState } from "./station-checkpoint";
 import { stepStationLift, type StationLiftState } from "./station-lift";
 import {
   liftOf,
   senseStationDoors,
+  senseStationGates,
   stationShaftBlocked,
   type StationDoorCrowd,
+  type StationGate,
   type StationLive,
   type StationWalker,
   type StationWays,
@@ -20,6 +23,9 @@ export interface StationWaysInput {
   /** Doors and lifts that have a stored state. */
   doors: Iterable<string>;
   lifts: Iterable<string>;
+  gates: Iterable<string>;
+  /** The rules of this station's checkpoint. Everybody may pass without them. */
+  mayPass?: (person: StationWalker, gate: StationGate) => boolean;
   /** Doors whose button was pressed by somebody who may. */
   pressed?: ReadonlySet<string>;
   /** Rooms with a fight in them: their blast doors stay shut. */
@@ -31,6 +37,7 @@ export interface StationWaysChanges {
   /** Only what has to be written. undefined: remove the state. */
   doors: Map<string, StationDoorState | undefined>;
   lifts: Map<string, StationLiftState>;
+  gates: Map<string, StationGateState | undefined>;
   /** Everybody and everything in this cabin is on this deck now. */
   arrivals: { lift: string; deck: number }[];
 }
@@ -48,6 +55,7 @@ export function stepStationWays(
   const changes: StationWaysChanges = {
     doors: new Map(),
     lifts: new Map(),
+    gates: new Map(),
     arrivals: [],
   };
   const crowds = senseStationDoors(ways, input.people);
@@ -118,6 +126,23 @@ export function stepStationWays(
       if (!next && side.state && sides.some((s) => s.wanted)) return;
       write(side.way.id, next);
     });
+  }
+
+  const queues = senseStationGates(
+    ways,
+    input.people,
+    input.mayPass ?? (() => true),
+  );
+  for (const id of new Set([...queues.keys(), ...input.gates])) {
+    const state = live.gate(id);
+    const next = ways.gates.has(id)
+      ? stepStationGate(
+          state,
+          queues.get(id) ?? { scanning: false, refused: false },
+          now,
+        )
+      : undefined;
+    if (next !== state) changes.gates.set(id, next);
   }
 
   const riders = new Map<string, StationWalker[]>();

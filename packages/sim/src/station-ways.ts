@@ -1,4 +1,5 @@
 import {
+  stationDoorGlazed,
   stationLinkOpening,
   stationStairRun,
   type StationDoor,
@@ -9,6 +10,7 @@ import {
   type StationRoom,
   type StationSide,
 } from "@sidereal/content/station-plan";
+import { stationGateRed, type StationGateState } from "./station-checkpoint";
 import type { DeckColliderSegment } from "./construction-collision";
 import { stationDockDeck } from "./station-structure";
 import {
@@ -44,6 +46,7 @@ export interface StationPlace {
 export interface StationLive {
   door(id: string): StationDoorState | undefined;
   lift(id: string): StationLiftState | undefined;
+  gate(id: string): StationGateState | undefined;
 }
 /** One set of leaves. A plan door has one; an airlock has two (`id` and `id~b`). */
 export interface StationDoorway {
@@ -82,7 +85,17 @@ export interface StationShaft {
     { side: StationSide; a: StationPoint; b: StationPoint }
   >;
 }
+/** A scanner gate: two thick posts, `a` to `b` is the clear way between them. */
+export interface StationGate {
+  id: string;
+  wing: string;
+  deck: number;
+  a: StationPoint;
+  b: StationPoint;
+  axis: 0 | 1;
+}
 interface Cell {
+  gates: StationGate[];
   segments: DeckColliderSegment[];
   floors: StationRect[];
   doorways: StationDoorway[];
@@ -96,8 +109,11 @@ export interface StationWays {
   doorways: ReadonlyMap<string, StationDoorway>;
   stairs: ReadonlyMap<string, StationStair>;
   shafts: ReadonlyMap<string, StationShaft>;
+  gates: ReadonlyMap<string, StationGate>;
   rooms: ReadonlyMap<string, StationRoom>;
   cells: ReadonlyMap<string, Cell>;
+  /** The same for a whole deck, keyed `wing:deck`. */
+  decks: ReadonlyMap<string, Cell>;
 }
 
 export const BODY_RADIUS_M = 0.3;
@@ -105,6 +121,8 @@ const LEAF_HALF_M = 0.08;
 const RAIL_HALF_M = 0.06;
 /** A body this close to the line of the leaves is in their way. */
 const IN_THE_WAY_M = BODY_RADIUS_M + LEAF_HALF_M + 0.07;
+/** Scanner gate: clear width, post thickness and depth. */
+export const GATE_SIZE_M = { clear: 1.2, post: 0.5, deep: 1.2 } as const;
 const CELL_M = 8;
 /** Every cell also holds what lies this near to it. More than any sensor reach,
  * and more than a body walks in the longest single step. */
@@ -115,6 +133,7 @@ const NONE: Cell = {
   doorways: [],
   stairs: [],
   shafts: [],
+  gates: [],
 };
 const cellKey = (wing: string, deck: number, cx: number, cy: number) =>
   `${wing}:${deck}:${cx}:${cy}`;
@@ -127,31 +146,36 @@ export function compileStationWays(plan: StationPlan): StationWays {
   const doorways = new Map<string, StationDoorway>(),
     stairs = new Map<string, StationStair>(),
     shafts = new Map<string, StationShaft>(),
-    cells = new Map<string, Cell>();
+    gates = new Map<string, StationGate>(),
+    cells = new Map<string, Cell>(),
+    decks = new Map<string, Cell>();
   const near = (
     wing: string,
     deck: number,
     [x0, y0, x1, y1]: StationRect,
     put: (cell: Cell) => void,
   ) => {
+    const into = (map: Map<string, Cell>, key: string) => {
+      let cell = map.get(key);
+      if (!cell)
+        map.set(
+          key,
+          (cell = {
+            segments: [],
+            floors: [],
+            doorways: [],
+            stairs: [],
+            shafts: [],
+            gates: [],
+          }),
+        );
+      put(cell);
+    };
     const at = (v: number) => Math.floor(v / CELL_M);
+    into(decks, `${wing}:${deck}`);
     for (let cx = at(x0 - REACH_M); cx <= at(x1 + REACH_M); cx++)
-      for (let cy = at(y0 - REACH_M); cy <= at(y1 + REACH_M); cy++) {
-        const key = cellKey(wing, deck, cx, cy);
-        let cell = cells.get(key);
-        if (!cell)
-          cells.set(
-            key,
-            (cell = {
-              segments: [],
-              floors: [],
-              doorways: [],
-              stairs: [],
-              shafts: [],
-            }),
-          );
-        put(cell);
-      }
+      for (let cy = at(y0 - REACH_M); cy <= at(y1 + REACH_M); cy++)
+        into(cells, cellKey(wing, deck, cx, cy));
   };
   const wall = (
     wing: string,
@@ -323,7 +347,51 @@ export function compileStationWays(plan: StationPlan): StationWays {
       }
     }
   }
-  return { plan, zeroDeck, doorways, stairs, shafts, rooms, cells };
+  for (const fixture of plan.fixtures) {
+    if (fixture.kind !== "scanner-gate") continue;
+    const axis = Math.round(fixture.rotationDeg / 90) % 2 ? 1 : 0;
+    const at = (along: number, across: number): StationPoint =>
+      axis === 0
+        ? [fixture.at[0] + along, fixture.at[1] + across]
+        : [fixture.at[0] + across, fixture.at[1] + along];
+    const { clear, post, deep } = GATE_SIZE_M,
+      half = post / 2;
+    const gate: StationGate = {
+      id: fixture.id,
+      wing: fixture.wing,
+      deck: fixture.deck,
+      a: at(-clear / 2, 0),
+      b: at(clear / 2, 0),
+      axis,
+    };
+    gates.set(gate.id, gate);
+    near(
+      fixture.wing,
+      fixture.deck,
+      [...at(-clear / 2 - post, -deep), ...at(clear / 2 + post, deep)],
+      (cell) => cell.gates.push(gate),
+    );
+    for (const side of [-1, 1])
+      wall(
+        fixture.wing,
+        fixture.deck,
+        `gate:${gate.id}:${side}`,
+        at(side * (clear / 2 + half), half - deep / 2),
+        at(side * (clear / 2 + half), deep / 2 - half),
+        half,
+      );
+  }
+  return {
+    plan,
+    zeroDeck,
+    doorways,
+    stairs,
+    shafts,
+    gates,
+    rooms,
+    cells,
+    decks,
+  };
 }
 
 const cellAt = (
@@ -398,14 +466,19 @@ function distance(x: number, y: number, s: DeckColliderSegment) {
 }
 
 /** What this lane adds to the walls and floors of a deck around one body. Covers
- * every way within 4 m; ask again after each step. */
+ * every way within 4 m; ask again after each step. Without x and y it is the
+ * whole deck of that wing. */
 export function stationWayCollision(
   ways: StationWays,
   live: StationLive,
-  place: StationPlace,
+  place: { wing: string; deck: number; x?: number; y?: number },
   now: bigint,
 ): { floors: readonly StationRect[]; segments: DeckColliderSegment[] } {
-  const cell = cellAt(ways, place);
+  const { x, y } = place;
+  const cell =
+    x === undefined || y === undefined
+      ? (ways.decks.get(`${place.wing}:${place.deck}`) ?? NONE)
+      : cellAt(ways, { ...place, x, y });
   const moving: DeckColliderSegment[] = [];
   for (const way of cell.doorways)
     moving.push(
@@ -431,6 +504,14 @@ export function stationWayCollision(
       ),
     );
   }
+  for (const gate of cell.gates)
+    if (stationGateRed(live.gate(gate.id)))
+      moving.push({
+        id: `gate:${gate.id}`,
+        a: gate.a,
+        b: gate.b,
+        halfWidthM: LEAF_HALF_M,
+      });
   return {
     floors: cell.floors,
     segments: [
@@ -439,7 +520,9 @@ export function stationWayCollision(
       // they open again on the next look.
       ...moving.filter(
         (s) =>
-          distance(place.x, place.y, s) >= BODY_RADIUS_M + s.halfWidthM - 1e-6,
+          x === undefined ||
+          y === undefined ||
+          distance(x, y, s) >= BODY_RADIUS_M + s.halfWidthM - 1e-6,
       ),
     ],
   };
@@ -559,7 +642,7 @@ export function stationDoorSeesThrough(
   if (!way) return true;
   const open = (w: StationDoorway) => stationDoorOpen(live.door(w.id));
   const other = way.pair && ways.doorways.get(way.pair);
-  return door.kind === "glass" || open(way) || (!!other && open(other));
+  return stationDoorGlazed(door) || open(way) || (!!other && open(other));
 }
 
 export interface StationWalker extends StationPlace {
@@ -620,6 +703,29 @@ export function senseStationDoors(
       crowd.stranger ||= !free && off < 1.3;
       crowd.blocked ||= blocked;
       found.set(way.id, crowd);
+    }
+  return found;
+}
+/** Scanner gates somebody stands in or in front of. */
+export function senseStationGates(
+  ways: StationWays,
+  people: readonly StationWalker[],
+  mayPass: (person: StationWalker, gate: StationGate) => boolean,
+) {
+  const found = new Map<string, { scanning: boolean; refused: boolean }>();
+  for (const person of people)
+    for (const gate of cellAt(ways, person).gates) {
+      const along = gate.axis,
+        across = along === 0 ? 1 : 0,
+        at: StationPoint = [person.x, person.y];
+      if (at[along] < gate.a[along] || at[along] > gate.b[along]) continue;
+      const off = Math.abs(at[across] - gate.a[across]);
+      if (off > GATE_SIZE_M.deep / 2 + 1) continue;
+      const may = mayPass(person, gate),
+        sense = found.get(gate.id) ?? { scanning: false, refused: false };
+      sense.scanning ||= may && off < GATE_SIZE_M.deep / 2;
+      sense.refused ||= !may;
+      found.set(gate.id, sense);
     }
   return found;
 }

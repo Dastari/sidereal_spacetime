@@ -1,116 +1,39 @@
-import type { StationPoint, StationRect } from "@sidereal/content/station-plan";
 import {
   canOccupyDeck,
   sweepDeckCircle,
-  type DeckColliderSegment,
   type DeckCollisionFrame,
 } from "./construction-collision";
+import type { StationGateState } from "./station-checkpoint";
 import type { StationDoorState } from "./station-door";
 import type { StationLiftState } from "./station-lift";
+import { stationStructure } from "./station-structure";
+import { stationDeckFrame } from "./station-walk";
 import {
   BODY_RADIUS_M,
   settleStationPlace,
-  stationWayCollision,
-  stationWayGaps,
   type StationLive,
   type StationWalker,
-  type StationWays,
 } from "./station-ways";
+import { stationWaysOf, stationWaysPassages } from "./station-ways-passages";
 import { stepStationWays, type StationWaysInput } from "./station-ways-step";
 
-/** Stands in for the station hosting of the core lane in tests and in the review
- * page: plain room walls, floors and one walking step. Not used by the game. */
-const WALL_HALF_M = 0.1;
-
-type Deck = { segments: DeckColliderSegment[]; floors: StationRect[] };
-export function doubleDeck(ways: StationWays, deck: number): Deck {
-  const { plan } = ways;
-  const rooms = plan.rooms.filter((r) => r.deck === deck);
-  const gaps: [StationPoint, StationPoint][] = plan.doors
-    .filter((d) => d.deck === deck)
-    .map((d) =>
-      d.axis === "x"
-        ? [
-            [d.at[0] - d.width / 2, d.at[1]],
-            [d.at[0] + d.width / 2, d.at[1]],
-          ]
-        : [
-            [d.at[0], d.at[1] - d.width / 2],
-            [d.at[0], d.at[1] + d.width / 2],
-          ],
-    );
-  const rails = stationWayGaps(ways, "main", deck).map(
-    ({ a, b }) => [a, b] as [StationPoint, StationPoint],
-  );
-  const segments: DeckColliderSegment[] = [];
-  for (const room of rooms) {
-    const [x0, y0, x1, y1] = room.rect;
-    const edges: [StationPoint, StationPoint][] = [
-      [
-        [x0, y0],
-        [x1, y0],
-      ],
-      [
-        [x0, y1],
-        [x1, y1],
-      ],
-      [
-        [x0, y0],
-        [x0, y1],
-      ],
-      [
-        [x1, y0],
-        [x1, y1],
-      ],
-    ];
-    edges.forEach(([a, b], i) => {
-      const along = i < 2 ? 0 : 1,
-        across = 1 - along;
-      const cuts = [...gaps, ...(room.kind === "void" ? rails : [])]
-        .filter(([p, q]) => p[across] === a[across] && q[across] === a[across])
-        .map(([p, q]) => [p[along]!, q[along]!] as const)
-        .filter(([p, q]) => q > a[along]! && p < b[along]!)
-        .sort((p, q) => p[0] - q[0]);
-      let from = a[along]!;
-      const put = (to: number) => {
-        if (to - from > 1e-6) {
-          const p: StationPoint = [...a],
-            q: StationPoint = [...a];
-          p[along] = from;
-          q[along] = to;
-          segments.push({
-            id: `${room.id}:${i}:${from}`,
-            a: p,
-            b: q,
-            halfWidthM: WALL_HALF_M,
-          });
-        }
-      };
-      for (const [p, q] of cuts) {
-        put(p);
-        from = Math.max(from, q);
-      }
-      put(b[along]!);
-    });
-  }
-  return {
-    segments,
-    floors: rooms.filter((r) => r.kind !== "void").map((r) => r.rect),
-  };
-}
-
+/** A station without a database, for tests and the review page: the real walls,
+ * doors, stairs and lifts of the plan and the walking step of the server. Not
+ * used by the game. The plan has one unturned wing. */
 export class StationWaysDouble {
   now = 1_000_000_000n;
   people = new Map<string, StationWalker>();
   doors = new Map<string, StationDoorState>();
   lifts = new Map<string, StationLiftState>();
+  gates = new Map<string, StationGateState>();
   writes = 0;
-  private decks = new Map<number, Deck>();
+  readonly station = stationStructure("keystone", 1)!;
+  readonly ways = stationWaysOf(this.station);
   live: StationLive = {
     door: (id) => this.doors.get(id),
     lift: (id) => this.lifts.get(id),
+    gate: (id) => this.gates.get(id),
   };
-  constructor(readonly ways: StationWays) {}
   add(id: string, deck: number, x: number, y: number, staff = false) {
     this.people.set(
       id,
@@ -141,14 +64,18 @@ export class StationWaysDouble {
         people: [...this.people.values()],
         doors: [...this.doors.keys()],
         lifts: [...this.lifts.keys()],
+        gates: [...this.gates.keys()],
         ...extra,
       },
       this.now,
     );
-    this.writes += changes.doors.size + changes.lifts.size;
+    this.writes += changes.doors.size + changes.lifts.size + changes.gates.size;
     for (const [id, state] of changes.doors)
       if (state) this.doors.set(id, state);
       else this.doors.delete(id);
+    for (const [id, state] of changes.gates)
+      if (state) this.gates.set(id, state);
+      else this.gates.delete(id);
     for (const [id, state] of changes.lifts) this.lifts.set(id, state);
     for (const { lift, deck } of changes.arrivals)
       for (const [id, person] of this.people)
@@ -158,31 +85,20 @@ export class StationWaysDouble {
     return changes;
   }
   frame(person: StationWalker): DeckCollisionFrame {
-    let deck = this.decks.get(person.deck);
-    if (!deck)
-      this.decks.set(person.deck, (deck = doubleDeck(this.ways, person.deck)));
-    const mine = stationWayCollision(this.ways, this.live, person, this.now);
-    return {
-      shipId: "station",
-      deckId: String(person.deck),
-      fingerprint: "",
-      elevationM: 0,
-      floors: [...deck.floors, ...mine.floors].map(([x0, y0, x1, y1]) => [
-        [x0, y0],
-        [x1, y0],
-        [x1, y1],
-        [x0, y1],
-      ]),
-      obstacles: [],
-      segments: [...deck.segments, ...mine.segments],
-    };
+    return stationDeckFrame(
+      this.station,
+      "station",
+      person.deck,
+      stationWaysPassages(this.station, this.live, this.doors.keys(), this.now),
+      person,
+    )!;
   }
   walk(id: string, dx: number, dy: number) {
     const person = this.people.get(id)!;
     const frame = this.frame(person);
     const start = {
       shipId: "station",
-      deckId: String(person.deck),
+      deckId: frame.deckId,
       position: [person.x, person.y] as [number, number],
     };
     if (!canOccupyDeck(frame, start, BODY_RADIUS_M))

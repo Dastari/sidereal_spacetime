@@ -75,6 +75,8 @@ export interface StationDoor {
   /** Airlock only: length of the lock inside room `b`. A second set of leaves
    * stands at its far end; the two never open together. */
   chamber?: number;
+  /** The leaves are glass: people see through it while it is shut. */
+  glazed?: boolean;
 }
 export interface StationLink {
   id: string;
@@ -151,6 +153,10 @@ export const KEYSTONE_PLAN = keystone as unknown as StationPlan;
 
 /** Doors a person can walk through when they are open. */
 export const stationDoorPassable = (kind: StationDoorKind) => kind !== "window";
+
+/** Doors people see through while they are shut. */
+export const stationDoorGlazed = (door: Pick<StationDoor, "kind" | "glazed">) =>
+  door.kind === "glass" || door.kind === "window" || !!door.glazed;
 
 const inside = ([x, y]: StationPoint, [x0, y0, x1, y1]: StationRect) =>
   x >= x0 && x <= x1 && y >= y0 && y <= y1;

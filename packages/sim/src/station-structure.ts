@@ -7,7 +7,9 @@
  */
 import {
   KEYSTONE_PLAN,
+  stationDoorGlazed,
   stationDoorPassable,
+  stationLinkOpening,
   stationPlanErrors,
   type StationDoorKind,
   type StationFixture,
@@ -64,6 +66,8 @@ export interface StationOpening {
   rooms: [string, string];
   /** A person may ever pass. Whether it is open now is live state. */
   passable: boolean;
+  /** Seen through while it is shut. */
+  glazed?: boolean;
 }
 /** The footprint of a stair, lift or hoist on one deck it stops at. */
 export interface StationLinkArea {
@@ -324,6 +328,24 @@ export function compileStation(plan: StationPlan): CompiledStation {
             at,
             width: BERTH_HATCH_M,
           })),
+        // The top of a stair and a lift door open the rail around a void.
+        ...plan.links
+          .filter((link) => link.wing === wing.id && link.kind !== "hoist")
+          .flatMap((link) => {
+            const open = stationLinkOpening(link, number);
+            if (!open) return [];
+            const { side, a, b } = open;
+            return [
+              {
+                axis:
+                  side === "n" || side === "s"
+                    ? ("x" as const)
+                    : ("y" as const),
+                at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as StationPoint,
+                width: Math.hypot(b[0] - a[0], b[1] - a[1]),
+              },
+            ];
+          }),
         ...plan.joints
           .filter((j) => j.deck === number)
           .flatMap((j) =>
@@ -385,6 +407,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
       b: wingToStation(wing, [door.at[0] + along[0], door.at[1] + along[1]]),
       rooms: [door.a, door.b],
       passable: stationDoorPassable(door.kind),
+      glazed: stationDoorGlazed(door),
     });
   }
   for (const { id, kind, wing: wingId, room, normal, at } of plan.berths) {
