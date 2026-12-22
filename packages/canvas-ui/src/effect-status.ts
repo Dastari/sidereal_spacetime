@@ -1,0 +1,80 @@
+/**
+ * What is at work on the player: one plate for each effect, with the time left. The server decides
+ * all of it; times are local clock moments derived from accepted rows
+ * (`apps/client/src/item-effects.ts`).
+ */
+import { ITEM_EFFECTS, type ItemEffect } from "@sidereal/content/item-effects";
+import { drawPlate } from "./kit/display/hud";
+import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { drawText, textWidth } from "./kit/display/text";
+import { palette, type CanvasUI } from "./toolkit";
+
+export interface EffectStatus {
+  effect: ItemEffect;
+  /** In `performance.now()` milliseconds. */
+  startedAt: number;
+  endsAt: number;
+  /** What a shield can still take. */
+  shieldLeft?: number;
+}
+const LOOK: Record<ItemEffect, { icon: KitIcon; color: string; name: string }> =
+  {
+    burning: { icon: "flame", color: palette.red, name: "Burning" },
+    knockout: { icon: "bolt", color: palette.gold, name: "Stunned" },
+    shield: { icon: "shield", color: palette.blue, name: "Shield" },
+  };
+const HEIGHT = 32,
+  GAP = 5;
+
+/** The effects at work at `now`, the one that ends first on top. */
+export const effectsNow = (
+  effects: readonly EffectStatus[] | undefined,
+  now = performance.now(),
+) =>
+  (effects ?? [])
+    .filter((e) => e.endsAt > now && Object.hasOwn(ITEM_EFFECTS, e.effect))
+    .sort((a, b) => a.endsAt - b.endsAt);
+
+export function effectLine(e: EffectStatus, now = performance.now()) {
+  const left = Math.max(0, (e.endsAt - now) / 1000);
+  return {
+    label:
+      e.effect === "shield" && e.shieldLeft
+        ? `${LOOK.shield.name} ${Math.ceil(e.shieldLeft)}`
+        : LOOK[e.effect].name,
+    time: left.toFixed(1) + " s",
+    share: Math.min(1, (left * 1000) / Math.max(1, e.endsAt - e.startedAt)),
+  };
+}
+
+/** Draws upward from `bottom`. Returns the top of what it drew. */
+export function drawEffectStatus(
+  ui: CanvasUI,
+  x: number,
+  bottom: number,
+  effects: readonly EffectStatus[] | undefined,
+  now = performance.now(),
+) {
+  const list = effectsNow(effects, now);
+  let y = bottom;
+  for (const e of list.reverse()) {
+    const { icon, color } = LOOK[e.effect],
+      { label, time, share } = effectLine(e, now),
+      // The widest time, so that the plate does not change its width as it counts.
+      wide = textWidth(ui, "00.0 s", 14),
+      w = 36 + textWidth(ui, label, 15) + 14 + wide + 12;
+    y -= HEIGHT + GAP;
+    drawPlate(ui, { x, y, w, h: HEIGHT }, { accent: color, passive: true });
+    drawIcon(ui, { x: x + 10, y: y + 6, w: 18, h: 18 }, icon, { color });
+    drawText(ui, label, x + 36, y + 6, { size: 15 });
+    drawText(ui, time, x + w - 12, y + 7, {
+      size: 14,
+      color: palette.muted,
+      align: "right",
+    });
+    ui.ctx.fillStyle = color;
+    ui.ctx.fillRect(x + 6, y + HEIGHT - 4, (w - 12) * share, 2);
+  }
+  if (list.length) ui.wake(50);
+  return y;
+}

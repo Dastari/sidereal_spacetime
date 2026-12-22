@@ -6,6 +6,7 @@
  * reducers resolve pins from the database (`packages/world/src/item-definitions.ts`).
  */
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
+import type { ItemEffect } from "./item-effects";
 import { bindRule, type ItemQuality, type ItemStat } from "./item-rolls";
 import { LAB_WEAPONS, type WeaponDefinition } from "./weapons";
 
@@ -17,6 +18,7 @@ export interface ItemRollView {
   readonly itemLevel: number;
   readonly points: Readonly<Partial<Record<ItemStat, number>>>;
   readonly makerName: string;
+  readonly effects?: readonly ItemEffect[];
 }
 export interface ItemPresentationSource {
   /** "bound": the viewer's own for good. "test": goes back when they leave the station. */

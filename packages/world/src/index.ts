@@ -344,6 +344,9 @@ import * as itemDefinitionViews from "./item-definition-views";
 import * as itemRollTables from "./item-roll-tables";
 import * as itemBindings from "./item-binding";
 import * as itemBindingTables from "./item-binding-tables";
+import * as itemEffects from "./item-effects";
+import * as itemEffectTables from "./item-effect-tables";
+import { stepItemEffects } from "./item-effect-steps";
 import * as itemRolls from "./item-rolls";
 import { resyncItemDefinitions } from "./item-definition-resync";
 import {
@@ -896,6 +899,7 @@ const db = schema(
     inventoryItemPin,
     ...itemRollTables,
     ...itemBindingTables,
+    ...itemEffectTables,
     combatActionPin,
     componentCatalogSnapshot,
     interactionObjectPin,
@@ -1771,6 +1775,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     combat.stepCombat(ctx);
     compartmentPressure.stepShipAtmospheres(ctx);
     combatDamage.stepDamage(ctx);
+    stepItemEffects(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
     medkits.stepMedkits(ctx);
     shipSystems.stepShipSystems(ctx);
@@ -3010,6 +3015,24 @@ export const ownItemRolls = db.view(
   { name: "own_item_rolls", public: true },
   t.array(itemRolls.itemRollProjection),
   auth.gameView(itemRolls.ownItemRolls),
+);
+/** What effects the items have that `own_item_rolls` shows. */
+export const ownItemEffects = db.view(
+  { name: "own_item_effects", public: true },
+  t.array(itemRolls.itemEffectProjection),
+  auth.gameView(itemRolls.ownItemEffects),
+);
+/** Fires, knock-outs and shields on the bodies and drones around the viewer. */
+export const visibleActiveEffects = db.view(
+  { name: "visible_active_effects", public: true },
+  t.array(itemEffects.activeEffectProjection),
+  auth.gameView((ctx) =>
+    itemEffects.visibleActiveEffects(
+      ctx,
+      passengerViews.visibleInteriorBodies(ctx),
+      drones.visibleDrones(ctx),
+    ),
+  ),
 );
 /** Items that are the viewer's own for good. They cannot be dropped, given away or sent. */
 export const ownItemBindings = db.view(

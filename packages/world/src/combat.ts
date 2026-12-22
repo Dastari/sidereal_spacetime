@@ -46,6 +46,7 @@ import {
   type ShotHit,
 } from "./combat-impact";
 import { itemDefinitions, registryReader } from "./item-definitions";
+import { startShotEffects } from "./item-effect-steps";
 import { wornFigures } from "./item-gear";
 import { resolveWeaponDefinition } from "@sidereal/sim/pinned-definitions";
 import {
@@ -545,6 +546,15 @@ function executeShot(
       rays.main.kind === "asteroid"
         ? ""
         : rays.main.targetId;
+    if (!evaBody)
+      startShotEffects(ctx, {
+        actor,
+        item,
+        definition,
+        sequence: row.shotSequence,
+        hits: rays.hits,
+        stun: (characterId, ms) => stun(ctx, characterId, ms, now),
+      });
     points = rays.hits.map((h) => {
       const deckContact =
         target &&

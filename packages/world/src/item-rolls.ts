@@ -26,6 +26,8 @@ import {
   rollItem,
   rollModel,
 } from "@sidereal/sim/item-rolls";
+import { ITEM_EFFECT_REVISION } from "@sidereal/content/item-effects";
+import { rollEffects } from "@sidereal/sim/item-effects";
 import { itemDefinitions, commitPin } from "./item-definitions";
 import { deckCargoItemIds, visibleItemIds } from "./item-definition-views";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -90,6 +92,19 @@ export function createRoll(ctx: Context, request: RollRequest) {
   if (chain) ctx.db.itemRollChain.id.update({ id: 0, link });
   else ctx.db.itemRollChain.insert({ id: 0, link });
   const roll = rollItem(seed, definitionId, request.level, source, quality)!;
+  const effects = rollEffects(
+    seed,
+    definitionId,
+    roll.quality,
+    roll.itemLevel,
+    source,
+  );
+  if (effects.length)
+    ctx.db.itemEffect?.insert({
+      itemId,
+      effectsJson: JSON.stringify(effects),
+      ruleRevision: ITEM_EFFECT_REVISION,
+    });
   return ctx.db.itemRoll.insert({
     itemId,
     definitionId,
@@ -111,6 +126,7 @@ export function createRoll(ctx: Context, request: RollRequest) {
 export function forgetRoll(ctx: Pick<Context, "db">, itemId: string) {
   ctx.db.itemRoll?.itemId.delete(itemId);
   ctx.db.itemBinding?.itemId.delete(itemId);
+  ctx.db.itemEffect?.itemId.delete(itemId);
 }
 
 export const itemRollProjection = t.row("VisibleItemRoll", {
@@ -139,6 +155,20 @@ export function ownItemRolls(ctx: ReadContext) {
             },
           ]
         : [];
+    },
+  );
+}
+
+export const itemEffectProjection = t.row("VisibleItemEffect", {
+  itemId: t.string().primaryKey(),
+  effectsJson: t.string(),
+});
+/** Effects of the same items that `own_item_rolls` shows. */
+export function ownItemEffects(ctx: ReadContext) {
+  return [...visibleItemIds(ctx, () => deckCargoItemIds(ctx))].flatMap(
+    (itemId) => {
+      const row = ctx.db.itemEffect.itemId.find(itemId);
+      return row ? [{ itemId, effectsJson: row.effectsJson }] : [];
     },
   );
 }
@@ -299,7 +329,20 @@ export function checkItemRolls(ctx: Context) {
       row.source as RollSource,
       row.qualityChosen && isItemQuality(row.quality) ? row.quality : undefined,
     );
+    const effects = ctx.db.itemEffect.itemId.find(row.itemId);
     if (
+      (effects &&
+        effects.ruleRevision === ITEM_EFFECT_REVISION &&
+        effects.effectsJson !==
+          JSON.stringify(
+            rollEffects(
+              row.seed,
+              row.definitionId,
+              row.quality as ItemQuality,
+              row.itemLevel,
+              row.source as RollSource,
+            ),
+          )) ||
       again?.quality !== row.quality ||
       again.itemLevel !== row.itemLevel ||
       JSON.stringify(again.points) !== row.statsJson

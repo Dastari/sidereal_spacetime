@@ -49,6 +49,7 @@ import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
 import { progressState } from "./progress";
+import { createEffectClock } from "./item-effects";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
@@ -423,6 +424,7 @@ export default function App({
   const reloadingUntil = useRef(0);
   const reloadSeen = useRef<bigint | undefined>(undefined);
   const medkitClock = useRef(createMedkitClock());
+  const effectClock = useRef(createEffectClock());
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
@@ -1639,6 +1641,11 @@ export default function App({
     actor?.id,
     ready && !!actor?.connected,
   );
+  const itemEffects = effectClock.current(
+    c && ready && actor?.connected
+      ? c.db.visibleActiveEffects.iter()
+      : undefined,
+  );
   const ownVitals =
     c && ready && actor?.connected
       ? [...c.db.ownCharacterVitals.iter()].find(
@@ -2272,6 +2279,7 @@ export default function App({
       medkit,
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
     },
+    effects: itemEffects.filter((e) => e.targetId === actor?.id),
     status,
     error,
     modelStatus,
@@ -4148,6 +4156,7 @@ export default function App({
       arenaBoard:
         c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,
+      itemEffects,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
       transitSpeed: transit?.speed,

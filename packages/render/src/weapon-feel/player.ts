@@ -1608,6 +1608,13 @@ export function createFeelPlayer(
     swing: (shot: CloseShot) => void (gone() || effects.swing(shot)),
     stunned: (at: () => Vector3 | undefined) =>
       void (gone() || effects.stunned(at)),
+    /** Effects of good items on a body or a drone, for as long as `at` gives a place. */
+    burning: (id: string, at: () => Vector3 | undefined) =>
+      void (gone() || effects.burning(id, at)),
+    shielded: (id: string, at: () => Vector3 | undefined) =>
+      void (gone() || effects.shielded(id, at)),
+    knocked: (id: string, at: Vector3) =>
+      void (gone() || effects.knocked(id, at)),
     fuse: (shooterId: string, at: () => Vector3 | undefined, deck: number) =>
       void (gone() || effects.fuse(shooterId, at, deck)),
     blast: (shooterId: string, at: Vector3, deck: number, radiusM: number) =>

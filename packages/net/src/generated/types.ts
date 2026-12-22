@@ -25,6 +25,21 @@ export const ActiveCharacterStatus = __t.object("ActiveCharacterStatus", {
 });
 export type ActiveCharacterStatus = __Infer<typeof ActiveCharacterStatus>;
 
+export const ActiveEffect = __t.object("ActiveEffect", {
+  id: __t.string(),
+  targetId: __t.string(),
+  drone: __t.bool(),
+  effect: __t.string(),
+  sourceId: __t.string(),
+  weaponId: __t.string(),
+  startedMicros: __t.u64(),
+  untilMicros: __t.u64(),
+  readyMicros: __t.u64(),
+  amount: __t.f64(),
+  stepMicros: __t.u64(),
+});
+export type ActiveEffect = __Infer<typeof ActiveEffect>;
+
 export const ActuatorOutput = __t.object("ActuatorOutput", {
   id: __t.string(),
   shipId: __t.string(),
@@ -2021,6 +2036,13 @@ export const ItemBinding = __t.object("ItemBinding", {
 });
 export type ItemBinding = __Infer<typeof ItemBinding>;
 
+export const ItemEffect = __t.object("ItemEffect", {
+  itemId: __t.string(),
+  effectsJson: __t.string(),
+  ruleRevision: __t.u32(),
+});
+export type ItemEffect = __Infer<typeof ItemEffect>;
+
 export const ItemOrigin = __t.object("ItemOrigin", {
   eventKey: __t.string(),
   itemId: __t.string(),
@@ -2391,6 +2413,9 @@ export type OwnItemBindings = __Infer<typeof OwnItemBindings>;
 
 export const OwnItemDefinitionPins = __t.object("OwnItemDefinitionPins", {});
 export type OwnItemDefinitionPins = __Infer<typeof OwnItemDefinitionPins>;
+
+export const OwnItemEffects = __t.object("OwnItemEffects", {});
+export type OwnItemEffects = __Infer<typeof OwnItemEffects>;
 
 export const OwnItemRolls = __t.object("OwnItemRolls", {});
 export type OwnItemRolls = __Infer<typeof OwnItemRolls>;
@@ -4944,6 +4969,19 @@ export const TransitGateStructure = __t.object("TransitGateStructure", {
 });
 export type TransitGateStructure = __Infer<typeof TransitGateStructure>;
 
+export const VisibleActiveEffect = __t.object("VisibleActiveEffect", {
+  id: __t.string(),
+  targetId: __t.string(),
+  effect: __t.string(),
+  startedMicros: __t.u64(),
+  untilMicros: __t.u64(),
+  shieldLeft: __t.f64(),
+});
+export type VisibleActiveEffect = __Infer<typeof VisibleActiveEffect>;
+
+export const VisibleActiveEffects = __t.object("VisibleActiveEffects", {});
+export type VisibleActiveEffects = __Infer<typeof VisibleActiveEffects>;
+
 export const VisibleActuatorExhaust = __t.object("VisibleActuatorExhaust", {});
 export type VisibleActuatorExhaust = __Infer<typeof VisibleActuatorExhaust>;
 
@@ -5116,6 +5154,12 @@ export const VisibleItemDefinitionPin = __t.object("VisibleItemDefinitionPin", {
   weaponRevision: __t.u64(),
 });
 export type VisibleItemDefinitionPin = __Infer<typeof VisibleItemDefinitionPin>;
+
+export const VisibleItemEffect = __t.object("VisibleItemEffect", {
+  itemId: __t.string(),
+  effectsJson: __t.string(),
+});
+export type VisibleItemEffect = __Infer<typeof VisibleItemEffect>;
 
 export const VisibleItemRoll = __t.object("VisibleItemRoll", {
   itemId: __t.string(),

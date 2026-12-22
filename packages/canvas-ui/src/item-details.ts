@@ -23,6 +23,7 @@ import {
   ITEM_STATS,
   type ItemStat,
 } from "@sidereal/content/item-rolls";
+import { ITEM_EFFECTS } from "@sidereal/content/item-effects";
 import { requiredLevel, rollModel, statFigure } from "@sidereal/sim/item-rolls";
 import { drawSurface } from "./kit/display/card";
 import { drawHintRow } from "./kit/display/input-hint";
@@ -300,7 +301,7 @@ function itemRollText(
 ) {
   if (!roll)
     return real && rollModel(d.id)
-      ? { level: "Standard issue", effects: [], maker: "" }
+      ? { level: "Standard issue", effects: [], special: [], maker: "" }
       : undefined;
   const needed = requiredLevel(roll.itemLevel);
   return {
@@ -308,6 +309,9 @@ function itemRollText(
       `Item level ${roll.itemLevel}` +
       (needed > 1 ? ` · Needs level ${needed}` : ""),
     maker: roll.makerName,
+    special: (roll.effects ?? []).map(
+      (id) => `${ITEM_EFFECTS[id].label}: ${ITEM_EFFECTS[id].text}`,
+    ),
     effects: (Object.keys(ITEM_STATS) as ItemStat[]).flatMap((stat) => {
       const figure = statFigure(stat, roll.points[stat] ?? 0),
         { unit, label } = ITEM_STATS[stat];
@@ -388,9 +392,20 @@ export function itemCard(
             ? "Binds to you when you pick it up or put it on"
             : "";
   const headH = Math.max(64, headBase + 1 + (binding ? 19 : 0));
-  const effects = (own?.effects ?? []).flatMap(
-    (text) => clampLines(ui, text, inner, 2, 15, "label").lines,
-  );
+  const effects = [
+    ...(own?.effects ?? []).flatMap((text) =>
+      clampLines(ui, text, inner, 2, 15, "label").lines.map((line) => ({
+        line,
+        color: palette.green,
+      })),
+    ),
+    ...(own?.special ?? []).flatMap((text) =>
+      clampLines(ui, text, inner, 4, 15, "label").lines.map((line) => ({
+        line,
+        color: palette.gold,
+      })),
+    ),
+  ];
   const effectsH = effects.length ? effects.length * 21 + 13 : 0;
   const factsH = Math.ceil(facts.length / columns) * 43 + 5;
   const hintsH = options.hints?.length ? 35 : 0;
@@ -446,8 +461,8 @@ export function itemCard(
       };
       rule();
       if (effects.length) {
-        for (const line of effects) {
-          drawText(ui, line, x, y, { size: 15, color: palette.green });
+        for (const { line, color } of effects) {
+          drawText(ui, line, x, y, { size: 15, color });
           y += 21;
         }
         rule();

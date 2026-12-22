@@ -47,6 +47,7 @@ import { effectsOf, payShipDestroyed } from "./progression";
 import { wornFigures } from "./item-gear";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
+import { raiseShield, shieldDamage } from "./item-effects";
 
 import { activeCharacterFor } from "./active-character";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -186,7 +187,10 @@ export function damageCharacter(
     damage > 0
       ? mitigateCharacterDamage(damage, mitigation, armorPenetration)
       : damage;
-  const result = hitCharacter(baseVitals, effectiveDamage, now);
+  const passed = bypassArmor
+    ? effectiveDamage
+    : shieldDamage(ctx, characterId, effectiveDamage);
+  const result = hitCharacter(baseVitals, passed, now);
   const next = {
     characterId,
     ...result.vitals,
@@ -216,6 +220,13 @@ export function damageCharacter(
       },
     );
   if (result.killed) releaseForDeath(ctx, characterId);
+  else if (result.applied > 0 && !bypassArmor)
+    raiseShield(
+      ctx,
+      characterId,
+      result.vitals.health,
+      result.vitals.maxHealth,
+    );
   return {
     damage: result.applied,
     targetState: result.killed ? "dead" : "",

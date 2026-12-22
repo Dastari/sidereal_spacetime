@@ -19,6 +19,7 @@ import {
   readStatPoints,
   rolledWeapon,
 } from "@sidereal/sim/item-rolls";
+import { readEffects } from "@sidereal/sim/item-effects";
 import type { DbConnection } from "./generated";
 
 export function installItemPresentation(connection: DbConnection) {
@@ -35,6 +36,12 @@ export function installItemPresentation(connection: DbConnection) {
       : implicitPin(i.definitionId);
   };
   const rolls = new Map<string, ItemRollView & { definitionId: string }>();
+  const effects = new Map(
+    [...connection.db.ownItemEffects.iter()].map((e) => [
+      e.itemId,
+      readEffects(e.effectsJson),
+    ]),
+  );
   for (const r of connection.db.ownItemRolls.iter())
     if (isItemQuality(r.quality))
       rolls.set(r.itemId, {
@@ -43,6 +50,7 @@ export function installItemPresentation(connection: DbConnection) {
         itemLevel: r.itemLevel,
         points: readStatPoints(r.statsJson),
         makerName: r.makerName,
+        effects: effects.get(r.itemId),
       });
   const rollOf = (i: ItemInstanceRef) => {
     const r = i.id ? rolls.get(i.id) : undefined;

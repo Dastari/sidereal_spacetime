@@ -159,6 +159,7 @@ export { carriedRefills } from "./combat-feedback";
 export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
 import { cargoReload, type RearmIntent } from "./ship-rearm";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
+import { drawEffectStatus, type EffectStatus } from "./effect-status";
 import { drawMedkitHud, medkitPanel } from "./medkit-hud";
 import {
   drawHudStatus,
@@ -287,6 +288,8 @@ export type GameUIState = {
   };
   /** Own authoritative health (own_character_vitals). */
   vitals?: VitalsFeedback;
+  /** Fires, stuns and shields at work on the player. */
+  effects?: readonly EffectStatus[];
   suit?: CrewStatus["suit"];
   flightTelemetry?: { id: string; read(): FlightReading };
   networkTelemetry?: () => NetworkReading | undefined;
@@ -1707,6 +1710,11 @@ export function createGameUI(
           waiting ? palette.gold : palette.blue,
         );
     }
+    // The damage taken shows above what is at work on the player.
+    const effectsTop =
+      readings && state.connected && state.vitals?.state !== "dead"
+        ? drawEffectStatus(ui, readings.x, readings.y, state.effects)
+        : readings?.y;
     if (state.hasActor && !menu)
       drawFeedback(
         ui,
@@ -1714,7 +1722,7 @@ export function createGameUI(
         h,
         state,
         change,
-        readings?.y,
+        effectsTop,
         // On a phone the prompt sits above the weapon.
         prompt && w < 600 ? Math.min(interaction.y, weapon.y) : weapon.y,
       );

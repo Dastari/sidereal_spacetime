@@ -66,6 +66,15 @@ interface Body {
   /** Rig joints, for recoil. Without them the shot still shows. */
   joints?: ReadonlyMap<string, TransformNode>;
 }
+/** An effect at work on a body or a drone now (a timed `visible_active_effects` row). */
+export interface BodyEffect {
+  /** Another one for each start. */
+  key: string;
+  targetId: string;
+  effect: string;
+  /** In `performance.now()` milliseconds. */
+  endsAt: number;
+}
 export interface CombatFxOptions {
   /** Something that moves at this ship-local point, so a hit there leaves no mark in the air. */
   onBody?: (x: number, y: number, shooterId: string) => HitMaterial | undefined;
@@ -403,7 +412,42 @@ export function createCombatFx(
     for (const id of seen.keys()) watch(id);
   });
 
+  const effectEnds = new Map<string, number>();
   return {
+    /** Fires, knock-outs and shields. Each is drawn until its time is over or its row changes. */
+    syncEffects(list: readonly BodyEffect[]) {
+      if (disposed) return;
+      const before = new Set(effectEnds.keys());
+      for (const { key, targetId, effect, endsAt } of list) {
+        const known = before.delete(key);
+        effectEnds.set(key, endsAt);
+        if (known) continue;
+        const at = () => {
+          const root = bodyOf(targetId)?.root;
+          return !disposed &&
+            performance.now() < (effectEnds.get(key) ?? 0) &&
+            root &&
+            !root.isDisposed() &&
+            root.isEnabled()
+            ? root.position
+            : undefined;
+        };
+        const place = at();
+        // Out of sight now. It is looked at again with the next change of the list.
+        if (!place) {
+          effectEnds.delete(key);
+          continue;
+        }
+        if (effect === "burning") fx.feel.burning(targetId, at);
+        else if (effect === "shield") fx.feel.shielded(targetId, at);
+        else if (effect === "knockout") {
+          fx.feel.knocked(targetId, place);
+          // The accepted stun of a character draws its own charge.
+          if (!seen.get(targetId)?.stun) fx.feel.stunned(at);
+        }
+      }
+      for (const key of before) effectEnds.delete(key);
+    },
     /** The player's own trigger on an empty weapon. Nothing was sent and nothing was fired. */
     dry(characterId: string) {
       const body = bodyOf(characterId);

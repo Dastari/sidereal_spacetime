@@ -291,6 +291,7 @@ import OwnInventoryItemsRow from "./own_inventory_items_table";
 import OwnInventoryStateRow from "./own_inventory_state_table";
 import OwnItemBindingsRow from "./own_item_bindings_table";
 import OwnItemDefinitionPinsRow from "./own_item_definition_pins_table";
+import OwnItemEffectsRow from "./own_item_effects_table";
 import OwnItemRollsRow from "./own_item_rolls_table";
 import OwnMapShipsRow from "./own_map_ships_table";
 import OwnMedkitUseRow from "./own_medkit_use_table";
@@ -351,6 +352,7 @@ import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
 import ReachableStationContainerPoliciesRow from "./reachable_station_container_policies_table";
+import VisibleActiveEffectsRow from "./visible_active_effects_table";
 import VisibleActuatorExhaustRow from "./visible_actuator_exhaust_table";
 import VisibleBodyDescriptionsRow from "./visible_body_descriptions_table";
 import VisibleBodyMotionRow from "./visible_body_motion_table";
@@ -802,6 +804,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnItemDefinitionPinsRow),
+  ownItemEffects: __table({
+    name: 'own_item_effects',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnItemEffectsRow),
   ownItemRolls: __table({
     name: 'own_item_rolls',
     indexes: [
@@ -1222,6 +1231,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ReachableStationContainerPoliciesRow),
+  visibleActiveEffects: __table({
+    name: 'visible_active_effects',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleActiveEffectsRow),
   visibleActuatorExhaust: __table({
     name: 'visible_actuator_exhaust',
     indexes: [

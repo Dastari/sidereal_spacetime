@@ -1,3 +1,6 @@
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
+import { burnStep } from "@sidereal/sim/item-effects";
+import { startShotEffects, stepItemEffects } from "./item-effect-steps";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", () => {
@@ -80,6 +83,9 @@ function world() {
     droneArena: table("arenaId"),
     droneGroup: table("id", { by_arena: "arenaId" }),
     stationDrone: table("id", { by_arena: "arenaId", by_group: "groupId" }),
+    itemEffect: table("itemId"),
+    itemRoll: table("itemId"),
+    activeEffect: table("id", { by_target: "targetId" }),
     droneScore: table("id", { by_arena: "arenaId" }),
     droneBoard: table("arenaId"),
     arenaFighter: table("characterId", { by_owner: "owner" }),
@@ -474,4 +480,33 @@ describe("what a player may know and lose", () => {
     shoot(d.id, 1000);
     expect(droneInRay(w.ctx, actor, 0, 30, 0)).toBeUndefined();
   });
+});
+
+test("burns and stuns with the effects of the gun that hit it", () => {
+  spawnDrones(w.as(1), { ...order, count: 1 });
+  w.run(1500);
+  const [target] = drones(),
+    definition = LAB_WEAPONS.carbine!;
+  w.db.itemEffect.insert({
+    itemId: "gun",
+    effectsJson: '["burning","knockout"]',
+    ruleRevision: 1,
+  });
+  w.db.itemRoll.insert({ itemId: "gun", seed: "seed" });
+  const shoot = (sequence: bigint) =>
+    startShotEffects(w.as(1), {
+      actor: { id: "c1", localX: READY[0], localY: READY[1] },
+      item: { id: "gun", definitionId: "carbine" },
+      definition,
+      sequence,
+      hits: [{ kind: "drone", targetId: target.id, distanceM: 6 }],
+      stun: () => expect.unreachable(),
+    });
+  for (let n = 0n; w.db.activeEffect.rows.size < 2; n++) shoot(n);
+  expect(w.db.stationDrone.id.find(target.id).intent).toBe("wake");
+  const { health } = w.db.stationDrone.id.find(target.id);
+  w.run(4000, () => stepItemEffects(w.ctx));
+  const left = w.db.stationDrone.id.find(target.id).health;
+  expect(left).toBeLessThan(health);
+  expect(health - left).toBeLessThanOrEqual(burnStep(definition) * 3 + 1e-6);
 });

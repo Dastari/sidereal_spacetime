@@ -172,12 +172,14 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownItemDefinitionPins: "inventory",
     ownItemRolls: "inventory",
     ownItemBindings: "inventory",
+    ownItemEffects: "inventory",
     // Character/crew appearance & component catalog snapshots
     ownAppearance: "appearance",
     visibleCrewPresentation: "appearance",
     componentCatalogSnapshots: "appearance",
     // Combat & vitals
     visibleCombatActions: "combat",
+    visibleActiveEffects: "combat",
     visibleShipMountTraces: "combat",
     visibleShipBarrels: "combat",
     visibleShipRailCharges: "combat",
@@ -417,6 +419,7 @@ export function bindGameTableRevisions(options: {
       key === "ownItemDefinitionPins" ||
       key === "ownItemRolls" ||
       key === "ownItemBindings" ||
+      key === "ownItemEffects" ||
       key === "ownTestItems"
     ) {
       attachTable(db[key], domain, { sideEffect: "presentation" });
