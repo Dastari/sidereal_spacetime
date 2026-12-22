@@ -4969,6 +4969,13 @@ export const TransitGateStructure = __t.object("TransitGateStructure", {
 });
 export type TransitGateStructure = __Infer<typeof TransitGateStructure>;
 
+export const UniqueGrant = __t.object("UniqueGrant", {
+  id: __t.string(),
+  itemId: __t.string(),
+  grantedMicros: __t.u64(),
+});
+export type UniqueGrant = __Infer<typeof UniqueGrant>;
+
 export const VisibleActiveEffect = __t.object("VisibleActiveEffect", {
   id: __t.string(),
   targetId: __t.string(),
