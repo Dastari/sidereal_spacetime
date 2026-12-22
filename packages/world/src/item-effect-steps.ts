@@ -3,11 +3,13 @@ import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
   BURNING,
+  GROUND_FAULT,
   KNOCKOUT,
   type ItemEffect,
 } from "@sidereal/content/item-effects";
 import type { WeaponDefinition } from "@sidereal/content/weapons";
 import { burnStep, effectStarts } from "@sidereal/sim/item-effects";
+import { caughtNear } from "./combat-area";
 import { damageCharacter, isDead } from "./combat-damage";
 import { hitDrone } from "./drones";
 import { effectsOfItem, startEffect } from "./item-effects";
@@ -18,11 +20,17 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 export function startShotEffects(
   ctx: Context,
   shot: {
-    actor: { id: string; localX: number; localY: number };
+    actor: { id: string; shipId: string; localX: number; localY: number };
+    deckId: string;
     item: { id: string; definitionId: string };
     definition: WeaponDefinition;
     sequence: bigint;
-    hits: readonly { kind: string; targetId: string; distanceM: number }[];
+    hits: readonly {
+      kind: string;
+      targetId: string;
+      distanceM: number;
+      point: readonly [number, number];
+    }[];
     stun: (characterId: string, stunMs: number) => void;
   },
 ) {
@@ -48,34 +56,69 @@ export function startShotEffects(
       stepMs: BURNING.stepMs,
       amount: burnStep(definition),
     });
-  if (
-    comesUp("knockout", KNOCKOUT.chancePerSecond) &&
-    startEffect(ctx, "knockout", target, source, {
-      lastsMs: KNOCKOUT.stunMs,
-      pauseMs: KNOCKOUT.pauseMs,
-    })
-  )
+  /** One pause for each body, whatever knocked it out. */
+  const knockOut = (
+    { id, drone }: typeof target,
+    distanceM: number,
+    from: { x: number; y: number },
+    stunMs: number,
+  ) => {
+    if (
+      !startEffect(ctx, "knockout", { id, drone }, source, {
+        lastsMs: stunMs,
+        pauseMs: KNOCKOUT.pauseMs,
+      })
+    )
+      return;
     if (drone)
       hitDrone(ctx, {
-        droneId: hit.targetId,
+        droneId: id,
         characterId: actor.id,
-        from: { x: actor.localX, y: actor.localY },
+        from,
         damage: 0,
-        distanceM: hit.distanceM,
+        distanceM,
         weaponId: item.definitionId,
         how: "shot",
-        stunMs: KNOCKOUT.stunMs,
+        stunMs,
       });
-    else shot.stun(hit.targetId, KNOCKOUT.stunMs);
+    else shot.stun(id, stunMs);
+  };
+  if (comesUp("knockout", KNOCKOUT.chancePerSecond))
+    knockOut(
+      target,
+      hit.distanceM,
+      { x: actor.localX, y: actor.localY },
+      KNOCKOUT.stunMs,
+    );
+  if (
+    comesUp("groundfault", GROUND_FAULT.chancePerSecond) &&
+    startEffect(ctx, "groundfault", target, source, {
+      lastsMs: GROUND_FAULT.showsMs,
+      pauseMs: GROUND_FAULT.pauseMs,
+      pauses: actor.id,
+    })
+  ) {
+    const [x, y] = hit.point;
+    for (const near of caughtNear(
+      ctx,
+      actor.id,
+      { shipId: actor.shipId, deckId: shot.deckId, x, y },
+      GROUND_FAULT.radiusM,
+    ))
+      knockOut(near, hit.distanceM, { x, y }, GROUND_FAULT.stunMs);
+  }
 }
 
 /** World step: burn, and clear what is over. */
 export function stepItemEffects(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const row of [...ctx.db.activeEffect.iter()]) {
-    const gone = row.drone
-      ? !ctx.db.stationDrone.id.find(row.targetId)
-      : isDead(ctx, row.targetId);
+    // A pause of the one who caused it outlives the target.
+    const gone = !row.id.startsWith(row.targetId + "|")
+      ? false
+      : row.drone
+        ? !ctx.db.stationDrone.id.find(row.targetId)
+        : isDead(ctx, row.targetId);
     if (gone || row.readyMicros <= now) {
       ctx.db.activeEffect.id.delete(row.id);
       continue;

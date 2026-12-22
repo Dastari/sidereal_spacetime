@@ -37,6 +37,7 @@ function fakeFx() {
       burning: vi.fn(),
       shielded: vi.fn(),
       knocked: vi.fn(),
+      groundFault: vi.fn(),
       fuse: vi.fn(),
       blast: vi.fn(),
       handle: vi.fn(),
@@ -130,7 +131,16 @@ describe("combat FX from accepted combat actions", () => {
     clock = 4000;
     expect(at()).toBeUndefined();
     // A shield that is used up ends with its row.
-    combat.syncEffects([row("shield", 9000), row("knockout", 5000)]);
+    combat.syncEffects([
+      row("shield", 9000),
+      row("knockout", 5000),
+      row("groundfault", 4700),
+    ]);
+    expect(fx.feel.groundFault).toHaveBeenCalledWith(
+      "drone",
+      body.root.position,
+      3.5,
+    );
     expect(fx.feel.knocked).toHaveBeenCalledTimes(1);
     expect(fx.feel.stunned).toHaveBeenCalledTimes(1);
     const shield = fx.feel.shielded.mock.calls[0][1];

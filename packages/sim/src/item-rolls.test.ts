@@ -20,6 +20,7 @@ import {
   rollItem,
   rollModel,
   rollQuality,
+  uniqueItem,
 } from "./item-rolls";
 
 const MODELS = INVENTORY_DEFINITIONS.filter((d) => rollModel(d.id));
@@ -157,4 +158,16 @@ test("levels, names and stored points", () => {
     damage: 4,
   });
   expect(readStatPoints("nonsense")).toEqual({});
+});
+
+test("every Unique gun and piece has fixed stats of its own quality", () => {
+  const uniques = INVENTORY_DEFINITIONS.filter((d) => uniqueQuality(d.id));
+  expect(uniques.length).toBeGreaterThan(16);
+  for (const { id } of uniques) {
+    const item = uniqueItem(id, 30, "found")!;
+    expect([id, item?.quality]).toEqual([id, uniqueQuality(id)]);
+    expect(uniqueItem(id, 30, "found")).toEqual(item);
+    expect(rollItem("s", id, 30, "found")).toBeUndefined();
+  }
+  expect(uniqueItem("carbine", 30, "found")).toBeUndefined();
 });

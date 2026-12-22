@@ -8,8 +8,13 @@ import {
   ITEM_EFFECTS,
   type ItemEffect,
 } from "@sidereal/content/item-effects";
-import type { ItemQuality, RollSource } from "@sidereal/content/item-rolls";
+import {
+  uniqueQuality,
+  type ItemQuality,
+  type RollSource,
+} from "@sidereal/content/item-rolls";
 import type { WeaponDefinition } from "@sidereal/content/weapons";
+import { uniqueEffectOf } from "@sidereal/content/uniques";
 import { rollModel } from "./item-rolls";
 import { createSeededPrng } from "./salvage";
 
@@ -22,6 +27,11 @@ export function rollEffects(
   itemLevel: number,
   source: RollSource,
 ): ItemEffect[] {
+  // A Unique has its own effect at any level, and nothing from the shared list.
+  if (uniqueQuality(definitionId)) {
+    const own = uniqueEffectOf(definitionId);
+    return own ? [own] : [];
+  }
   const model = rollModel(definitionId),
     slots = EFFECT_SLOTS[quality] ?? 0;
   // A test copy has its effects at any level, so that they can be tried.

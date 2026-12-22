@@ -25,9 +25,12 @@ import {
   isItemQuality,
   rollItem,
   rollModel,
+  uniqueItem,
+  uniqueModel,
 } from "@sidereal/sim/item-rolls";
 import { ITEM_EFFECT_REVISION } from "@sidereal/content/item-effects";
 import { rollEffects } from "@sidereal/sim/item-effects";
+import { bindPickedUp } from "./item-binding";
 import { itemDefinitions, commitPin } from "./item-definitions";
 import { deckCargoItemIds, visibleItemIds } from "./item-definition-views";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -61,18 +64,34 @@ export interface RollRequest {
   makerId?: string;
   /** Only for an operator. */
   quality?: ItemQuality;
+  /** The source of a Unique gives it to `characterId`. */
+  unique?: boolean;
 }
 /**
  * Roll a new item. Call it for everything that is made or found: a model that cannot roll, such as
- * a stack or a Unique, is left as it is. A machine calls it when the job starts, not when somebody
+ * a stack, is left as it is. A machine calls it when the job starts, not when somebody
  * takes the item out, so that cancelling cannot change the result.
  */
 export function createRoll(ctx: Context, request: RollRequest) {
   const { itemId, definitionId, source, quality } = request;
-  if (!ctx.db.itemRoll || !rollModel(definitionId)) return;
+  const unique = !!uniqueModel(definitionId);
+  if (!ctx.db.itemRoll || !(unique || rollModel(definitionId))) return;
+  // Loot and machines never make a Unique. It comes from its source, by name.
+  if (unique && source !== "test" && !request.unique) return;
   if (ctx.db.itemRoll.itemId.find(itemId)) fail("This item already has a roll");
   // A test copy disappears again, so it leaves no receipt.
   if (source !== "test") {
+    if (unique) {
+      const id = `${request.characterId}|${definitionId}`;
+      if (!request.characterId) fail("A Unique needs somebody to get it");
+      if (ctx.db.uniqueGrant.id.find(id))
+        fail("This character already had this Unique");
+      ctx.db.uniqueGrant.insert({
+        id,
+        itemId,
+        grantedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      });
+    }
     if (ctx.db.itemOrigin.eventKey.find(request.event))
       fail("This event already made its item");
     ctx.db.itemOrigin.insert({
@@ -91,7 +110,9 @@ export function createRoll(ctx: Context, request: RollRequest) {
     );
   if (chain) ctx.db.itemRollChain.id.update({ id: 0, link });
   else ctx.db.itemRollChain.insert({ id: 0, link });
-  const roll = rollItem(seed, definitionId, request.level, source, quality)!;
+  const roll = unique
+    ? uniqueItem(definitionId, request.level, source)!
+    : rollItem(seed, definitionId, request.level, source, quality)!;
   const effects = rollEffects(
     seed,
     definitionId,
@@ -116,7 +137,7 @@ export function createRoll(ctx: Context, request: RollRequest) {
       ? (ctx.db.character.id.find(request.makerId)?.name ?? "")
       : "",
     source,
-    qualityChosen: !!quality,
+    qualityChosen: !unique && !!quality,
     ruleRevision: ITEM_ROLL_REVISION,
     seed,
     rolledMicros: ctx.timestamp.microsSinceUnixEpoch,
@@ -196,7 +217,10 @@ export function issueRolledItem(
   if (priorOperation(ctx.db, ctx.sender, args.operationId, kind, request))
     return;
   if (args.quality && !isItemQuality(args.quality)) fail("Unknown quality");
-  if (!rollModel(args.definitionId)) fail("This model cannot have a roll");
+  const unique = !!uniqueModel(args.definitionId);
+  if (!unique && !rollModel(args.definitionId))
+    fail("This model cannot have a roll");
+  if (unique && args.quality) fail("The quality of a Unique is fixed");
   const actor = ctx.db.character.id.find(args.characterId),
     state = ctx.db.inventoryState.characterId.find(args.characterId);
   if (!actor || !state?.kitGranted)
@@ -276,7 +300,9 @@ export function issueRolledItem(
       event: `operator:${args.operationId}:0`,
       characterId: actor.id,
       quality: isItemQuality(args.quality) ? args.quality : undefined,
+      unique,
     });
+    bindPickedUp(ctx, actor.id, id);
     ctx.db.inventoryState.characterId.update({
       ...state,
       revision: state.revision + 1n,
@@ -322,13 +348,17 @@ export function checkItemRolls(ctx: Context) {
   const wrong: string[] = [];
   for (const row of ctx.db.itemRoll.iter()) {
     if (row.ruleRevision !== ITEM_ROLL_REVISION) continue;
-    const again = rollItem(
-      row.seed,
-      row.definitionId,
-      row.itemLevel,
-      row.source as RollSource,
-      row.qualityChosen && isItemQuality(row.quality) ? row.quality : undefined,
-    );
+    const again = uniqueModel(row.definitionId)
+      ? uniqueItem(row.definitionId, row.itemLevel, row.source as RollSource)
+      : rollItem(
+          row.seed,
+          row.definitionId,
+          row.itemLevel,
+          row.source as RollSource,
+          row.qualityChosen && isItemQuality(row.quality)
+            ? row.quality
+            : undefined,
+        );
     const effects = ctx.db.itemEffect.itemId.find(row.itemId);
     if (
       (effects &&

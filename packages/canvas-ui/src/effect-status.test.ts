@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
-import {
-  drawEffectStatus,
-  effectLine,
-  effectsNow,
-  type EffectStatus,
-} from "./effect-status";
+import { drawEffectStatus, effectLine, effectsNow } from "./effect-status";
 
 let kit: ReturnType<typeof kitFixture>;
 beforeEach(() => (kit = kitFixture()));
@@ -13,22 +8,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-const burning: EffectStatus = {
+const burning = {
     effect: "burning",
     startedAt: 1000,
     endsAt: 4000,
-  },
-  shield: EffectStatus = {
+  } as const,
+  shield = {
     effect: "shield",
     startedAt: 1000,
     endsAt: 6000,
     shieldLeft: 9.2,
-  };
+  } as const;
 
 it("says what is at work and for how long", () => {
   expect(effectsNow([shield, burning], 2000)).toEqual([burning, shield]);
   expect(effectsNow([shield, burning], 4000)).toEqual([shield]);
   expect(effectsNow(undefined, 0)).toEqual([]);
+  expect(effectsNow([{ ...burning, effect: "groundfault" }], 2000)).toEqual([]);
   expect(effectLine(burning, 2500)).toEqual({
     label: "Burning",
     time: "1.5 s",

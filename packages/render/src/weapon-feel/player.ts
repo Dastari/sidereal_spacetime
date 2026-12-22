@@ -1613,6 +1613,8 @@ export function createFeelPlayer(
       void (gone() || effects.burning(id, at)),
     shielded: (id: string, at: () => Vector3 | undefined) =>
       void (gone() || effects.shielded(id, at)),
+    groundFault: (id: string, at: Vector3, radiusM: number) =>
+      void (gone() || effects.groundFault(id, at, radiusM)),
     knocked: (id: string, at: Vector3) =>
       void (gone() || effects.knocked(id, at)),
     fuse: (shooterId: string, at: () => Vector3 | undefined, deck: number) =>

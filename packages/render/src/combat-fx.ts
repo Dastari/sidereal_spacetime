@@ -1,4 +1,5 @@
 import type { Scene } from "@babylonjs/core/scene";
+import { GROUND_FAULT } from "@sidereal/content/item-effects";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import {
@@ -440,6 +441,8 @@ export function createCombatFx(
         }
         if (effect === "burning") fx.feel.burning(targetId, at);
         else if (effect === "shield") fx.feel.shielded(targetId, at);
+        else if (effect === "groundfault")
+          fx.feel.groundFault(targetId, place, GROUND_FAULT.radiusM);
         else if (effect === "knockout") {
           fx.feel.knocked(targetId, place);
           // The accepted stun of a character draws its own charge.

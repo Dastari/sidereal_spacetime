@@ -1,5 +1,7 @@
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { burnStep } from "@sidereal/sim/item-effects";
+import { visibleActiveEffects } from "./item-effects";
+import { stationDeckId } from "@sidereal/sim/station-structure";
 import { startShotEffects, stepItemEffects } from "./item-effect-steps";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
@@ -82,6 +84,9 @@ function world() {
     stationVisit: table("characterId", { by_station: "stationId" }),
     droneArena: table("arenaId"),
     droneGroup: table("id", { by_arena: "arenaId" }),
+    constructionLocation: table("characterId"),
+    constructionTraversal: table("characterId"),
+    constructionStairWalk: table("characterId"),
     stationDrone: table("id", { by_arena: "arenaId", by_group: "groupId" }),
     itemEffect: table("itemId"),
     itemRoll: table("itemId"),
@@ -495,11 +500,19 @@ test("burns and stuns with the effects of the gun that hit it", () => {
   w.db.itemRoll.insert({ itemId: "gun", seed: "seed" });
   const shoot = (sequence: bigint) =>
     startShotEffects(w.as(1), {
-      actor: { id: "c1", localX: READY[0], localY: READY[1] },
+      deckId: "",
+      actor: { id: "c1", shipId: STATION, localX: READY[0], localY: READY[1] },
       item: { id: "gun", definitionId: "carbine" },
       definition,
       sequence,
-      hits: [{ kind: "drone", targetId: target.id, distanceM: 6 }],
+      hits: [
+        {
+          kind: "drone",
+          targetId: target.id,
+          distanceM: 6,
+          point: [READY[0], READY[1] + 6],
+        },
+      ],
       stun: () => expect.unreachable(),
     });
   for (let n = 0n; w.db.activeEffect.rows.size < 2; n++) shoot(n);
@@ -509,4 +522,62 @@ test("burns and stuns with the effects of the gun that hit it", () => {
   const left = w.db.stationDrone.id.find(target.id).health;
   expect(left).toBeLessThan(health);
   expect(health - left).toBeLessThanOrEqual(burnStep(definition) * 3 + 1e-6);
+});
+
+test("the large effect of the Scour stuns the drones around the target, with a pause for the shooter", () => {
+  spawnDrones(w.as(1), { ...order, count: 3 });
+  w.run(1500);
+  const [target, near, far] = drones();
+  for (const [d, x] of [
+    [near, target.x + 2],
+    [far, target.x + 6],
+  ] as const)
+    w.db.stationDrone.id.update({ ...d, x, y: target.y });
+  w.db.itemEffect.insert({
+    itemId: "gun",
+    effectsJson: '["groundfault"]',
+    ruleRevision: 1,
+  });
+  w.db.itemRoll.insert({ itemId: "gun", seed: "seed" });
+  const effects = (effect: string) =>
+      w.db.activeEffect.iter().filter((e: any) => e.effect === effect),
+    shoot = (sequence: bigint) =>
+      startShotEffects(w.as(1), {
+        deckId: stationDeckId(STATION, 2),
+        actor: {
+          id: "c1",
+          shipId: STATION,
+          localX: READY[0],
+          localY: READY[1],
+        },
+        item: { id: "gun", definitionId: "legend-ps16-scour" },
+        definition: LAB_WEAPONS["legend-ps16-scour"]!,
+        sequence,
+        hits: [
+          {
+            kind: "drone",
+            targetId: target.id,
+            distanceM: 6,
+            point: [target.x, target.y],
+          },
+        ],
+        stun: () => expect.unreachable(),
+      });
+  let n = 0n;
+  while (!effects("groundfault").length) shoot(n++);
+  expect(
+    effects("knockout")
+      .map((e: any) => e.targetId)
+      .sort(),
+  ).toEqual([target.id, near.id].sort());
+  // It is kept under the shooter, but nobody is told who that is.
+  expect(effects("groundfault")[0].id).toBe("c1|groundfault");
+  const seen = visibleActiveEffects({ db: w.db } as never, undefined, [target]);
+  expect(JSON.stringify(seen, (_, v) => String(v))).toBeTruthy();
+  expect(seen.map((e) => e.id).join()).not.toContain("c1");
+  // The pause outlives the target.
+  w.db.stationDrone.id.delete(target.id);
+  stepItemEffects(w.ctx);
+  expect(effects("groundfault")).toHaveLength(1);
+  expect(effects("knockout")).toHaveLength(1);
 });

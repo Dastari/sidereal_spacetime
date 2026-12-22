@@ -43,6 +43,17 @@ export const EMERGENCY_SHIELD = {
   pauseMs: 60_000,
 } as const;
 
+/** PS-16 Scour. The large effect of a Unique: everybody around the target is stunned. */
+export const GROUND_FAULT = {
+  chancePerSecond: 0.2,
+  radiusM: 3.5,
+  stunMs: 1500,
+  /** For the shooter. The pause of a knock-out holds for each body as well. */
+  pauseMs: 20_000,
+  /** How long the discharge is drawn. */
+  showsMs: 700,
+} as const;
+
 const percent = (share: number) => Math.round(share * 100);
 export const ITEM_EFFECTS = {
   burning: {
@@ -55,6 +66,11 @@ export const ITEM_EFFECTS = {
     on: "weapon",
     text: `${percent(KNOCKOUT.chancePerSecond)}% chance each second of hits to stun the target for ${KNOCKOUT.stunMs / 1000} s`,
   },
+  groundfault: {
+    label: "Ground Fault",
+    on: "unique",
+    text: `${percent(GROUND_FAULT.chancePerSecond)}% chance each second of hits to stun everybody within ${GROUND_FAULT.radiusM} m of the target for ${GROUND_FAULT.stunMs / 1000} s, friends too. Once in ${GROUND_FAULT.pauseMs / 1000} s`,
+  },
   shield: {
     label: "Emergency shield",
     on: "armour",
@@ -62,8 +78,14 @@ export const ITEM_EFFECTS = {
   },
 } as const satisfies Record<
   string,
-  { label: string; on: "weapon" | "armour"; text: string }
+  { label: string; on: "weapon" | "armour" | "unique"; text: string }
 >;
 export type ItemEffect = keyof typeof ITEM_EFFECTS;
+/** The large effects, each on one Unique. The shared list never gives them. */
+export type UniqueEffect = {
+  [K in ItemEffect]: (typeof ITEM_EFFECTS)[K]["on"] extends "unique"
+    ? K
+    : never;
+}[ItemEffect];
 export const isItemEffect = (value: string): value is ItemEffect =>
   Object.hasOwn(ITEM_EFFECTS, value);

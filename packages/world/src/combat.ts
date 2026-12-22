@@ -549,6 +549,7 @@ function executeShot(
     if (!evaBody)
       startShotEffects(ctx, {
         actor,
+        deckId,
         item,
         definition,
         sequence: row.shotSequence,

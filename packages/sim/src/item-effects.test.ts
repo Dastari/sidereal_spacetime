@@ -94,3 +94,12 @@ test("a shield takes what it can and comes up below the limit only", () => {
   expect(raisesShield(49, 100)).toBe(true);
   expect(raisesShield(0, 100)).toBe(false);
 });
+
+test("only its own Unique has a large effect, at any level", () => {
+  expect(rollEffects("s", "legend-ps16-scour", "epic", 1, "found")).toEqual([
+    "groundfault",
+  ]);
+  expect(rollEffects("s", "legend-br71-treeline", "epic", 60, "found")).toEqual(
+    [],
+  );
+});

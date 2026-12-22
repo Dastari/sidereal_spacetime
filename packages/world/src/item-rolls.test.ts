@@ -92,9 +92,6 @@ test(
       issue(world, characterId, "carbine", 30, "epic", { auth: alice.auth }),
     ).toThrow(/operator/i);
     expect(() => issue(world, characterId, "medkit", 1)).toThrow(/cannot/);
-    expect(() => issue(world, characterId, "legend-br71-treeline", 1)).toThrow(
-      /cannot/,
-    );
     const gun = issue(world, characterId, "carbine", 30, "epic");
     expect(gun).toMatchObject({
       definitionId: "carbine",
@@ -214,5 +211,48 @@ test(
     );
     expect(vitals().maxHealth).toBeCloseTo(100 + before.health, 5);
     expect(vitals().health).toBeLessThanOrEqual(vitals().maxHealth);
+  },
+);
+
+test(
+  "a Unique has one design, comes once to a character, and is theirs at once",
+  { timeout: 30_000 },
+  () => {
+    const { world, characterId, db } = setup(),
+      SCOUR = "legend-ps16-scour";
+    expect(() => issue(world, characterId, SCOUR, 30, "rare")).toThrow(/fixed/);
+    // Loot and machines leave it alone.
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      expect(
+        createRoll(ctx, {
+          itemId: "loot",
+          definitionId: SCOUR,
+          level: 30,
+          source: "found",
+          event: "wreck:1:0",
+          characterId,
+        }),
+      ).toBeUndefined();
+    });
+    const first = issue(world, characterId, SCOUR, 30);
+    expect(first).toMatchObject({ quality: "epic", itemLevel: 30 });
+    expect(db.itemEffect.itemId.find(first.itemId)?.effectsJson).toBe(
+      '["groundfault"]',
+    );
+    expect(db.itemBinding.itemId.find(first.itemId)?.characterId).toBe(
+      characterId,
+    );
+    expect(() => issue(world, characterId, SCOUR, 30)).toThrow(/already had/);
+    // Gone for good is gone for good.
+    db.inventoryItem.id.delete(first.itemId);
+    expect(() => issue(world, characterId, SCOUR, 40)).toThrow(/already had/);
+    const bob = world.connectDevPlayer("bob-rolls"),
+      { characterId: bobId } = world.enterPlayer(bob, "Bob"),
+      second = issue(world, bobId, SCOUR, 30);
+    expect(second.statsJson).toBe(first.statsJson);
+    expect(second.seed).not.toBe(first.seed);
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      worldModule.operatorCheckItemRolls(ctx, {}),
+    );
   },
 );

@@ -21,10 +21,16 @@ import {
 import {
   bindRule,
   ITEM_STATS,
+  uniqueQuality,
   type ItemStat,
 } from "@sidereal/content/item-rolls";
 import { ITEM_EFFECTS } from "@sidereal/content/item-effects";
-import { requiredLevel, rollModel, statFigure } from "@sidereal/sim/item-rolls";
+import {
+  requiredLevel,
+  rollModel,
+  statFigure,
+  uniqueModel,
+} from "@sidereal/sim/item-rolls";
 import { drawSurface } from "./kit/display/card";
 import { drawHintRow } from "./kit/display/input-hint";
 import {
@@ -300,7 +306,7 @@ function itemRollText(
   real: boolean,
 ) {
   if (!roll)
-    return real && rollModel(d.id)
+    return real && (rollModel(d.id) || uniqueModel(d.id))
       ? { level: "Standard issue", effects: [], special: [], maker: "" }
       : undefined;
   const needed = requiredLevel(roll.itemLevel);
@@ -376,7 +382,11 @@ export function itemCard(
     );
   const columns = fits(3) ? 3 : 2;
   const rarity =
-    quality === "common" ? "" : ITEM_RARITY_PALETTES[quality].label;
+    quality === "common"
+      ? ""
+      : ITEM_RARITY_PALETTES[quality].label +
+        // Not on a copy from before its source: that one is standard issue.
+        (roll && uniqueQuality(d.id) ? " · Unique" : "");
   const headBase =
     name.length * 23 + 2 + (rarity ? 19 : 0) + 19 + (own ? 19 : 0);
   const hold = itemHoldOf({ id: options.itemId, definitionId: d.id }),

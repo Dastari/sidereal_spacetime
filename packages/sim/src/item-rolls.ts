@@ -47,21 +47,21 @@ export interface RollModel {
 
 const DEFINITIONS = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d]));
 const models = new Map<string, RollModel | undefined>();
-/** What a model can roll, or undefined when it cannot: stacks, tools without rules and Uniques. */
-export function rollModel(definitionId: string): RollModel | undefined {
+/** What a model can roll, or undefined when it cannot: stacks and tools without rules. */
+function anyModel(definitionId: string) {
   if (!models.has(definitionId)) models.set(definitionId, model(definitionId));
   return models.get(definitionId);
 }
+/** The same without the Uniques: they are never drawn. */
+export const rollModel = (definitionId: string): RollModel | undefined =>
+  uniqueQuality(definitionId) ? undefined : anyModel(definitionId);
+/** A Unique that can have stats: one that is worn, or a gun. */
+export const uniqueModel = (definitionId: string): RollModel | undefined =>
+  uniqueQuality(definitionId) ? anyModel(definitionId) : undefined;
 function model(definitionId: string): RollModel | undefined {
   const d = DEFINITIONS.get(definitionId),
     slot = d?.equipSlot;
-  if (
-    !d ||
-    !slot ||
-    (d.maxStack ?? 1) > 1 ||
-    !Object.hasOwn(SLOT_SHARE, slot) ||
-    uniqueQuality(definitionId)
-  )
+  if (!d || !slot || (d.maxStack ?? 1) > 1 || !Object.hasOwn(SLOT_SHARE, slot))
     return;
   if (slot === "hand") {
     const w = LAB_WEAPONS[definitionId];
@@ -133,7 +133,33 @@ export function rollItem(
   quality?: ItemQuality,
 ): ItemRoll | undefined {
   const m = rollModel(definitionId);
-  if (!m) return;
+  return m && drawItem(m, seed, level, source, quality);
+}
+/** A Unique has one design, so every copy has the same stats. Only the level of its source counts. */
+export function uniqueItem(
+  definitionId: string,
+  level: number,
+  source: RollSource,
+): ItemRoll | undefined {
+  const m = uniqueModel(definitionId);
+  return (
+    m &&
+    drawItem(
+      m,
+      "unique:" + definitionId,
+      level,
+      source,
+      uniqueQuality(definitionId),
+    )
+  );
+}
+function drawItem(
+  m: RollModel,
+  seed: string,
+  level: number,
+  source: RollSource,
+  quality?: ItemQuality,
+): ItemRoll {
   const next = createSeededPrng(seed),
     drawn = rollQuality(next(), source);
   const q = quality ?? drawn,

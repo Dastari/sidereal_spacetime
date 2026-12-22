@@ -89,11 +89,17 @@ test(
       s.harness.withReducerTx(alice.auth, (ctx) =>
         startShotEffects(ctx, {
           actor,
+          deckId: "",
           item: { id: gun.itemId, definitionId: "carbine" },
           definition,
           sequence,
           hits: [
-            { kind: "character", targetId: bob.characterId, distanceM: 4 },
+            {
+              kind: "character",
+              targetId: bob.characterId,
+              distanceM: 4,
+              point: [0, 0],
+            },
           ],
           stun: () => expect.unreachable(),
         }),
@@ -114,7 +120,7 @@ test(
     const seen = viewed(s, bob).filter((e) => e.targetId === bob.characterId);
     expect(seen).toEqual([
       {
-        id: `${bob.characterId}|burning`,
+        id: `${bob.characterId}|burning|${fire.startedMicros}`,
         targetId: bob.characterId,
         effect: "burning",
         startedMicros: fire.startedMicros,
@@ -166,12 +172,23 @@ test(
       s.harness.withReducerTx(alice.auth, (ctx) =>
         startShotEffects(ctx, {
           actor,
+          deckId: "",
           item: { id: gun.itemId, definitionId: "carbine" },
           definition,
           sequence,
           hits: [
-            { kind: "structure", targetId: "wall", distanceM: 2 },
-            { kind: "character", targetId: bob.characterId, distanceM: 4 },
+            {
+              kind: "structure",
+              targetId: "wall",
+              distanceM: 2,
+              point: [0, 0],
+            },
+            {
+              kind: "character",
+              targetId: bob.characterId,
+              distanceM: 4,
+              point: [0, 0],
+            },
           ],
           stun: (id, ms) => {
             expect(id).toBe(bob.characterId);

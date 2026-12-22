@@ -360,6 +360,85 @@ export function createCloseEffects(kit: EffectKit) {
       });
     },
 
+    /** The large discharge of a Unique: arcs run along the deck to its edge. `feet` is its middle. */
+    groundFault(id: string, feet: Vector3, radiusM: number) {
+      const calm = kit.calm(),
+        { x, y, z } = feet,
+        deck = y + 0.05;
+      emit({
+        characterId: id,
+        profile: "plasma.launcher",
+        kind: "blast",
+        radiusM,
+        x,
+        y: -z,
+      });
+      pool(shock, x, y, z, radiusM * 1.15, 0.65, calm ? 0.35 : 0.6, 2);
+      add(Shape.Glow, shock, {
+        fade: Fade.Quick,
+        hot: 0.7,
+        x,
+        y: y + 0.8,
+        z,
+        size: 1.8,
+        life: 0.35,
+        power: 0.8,
+        bright: true,
+      });
+      const SPOKES = 10,
+        RUNS = calm ? 1 : 4;
+      for (let run = 0; run < RUNS; run++)
+        later(run * 0.12, () => {
+          for (let i = 0; i < SPOKES; i++) {
+            const a = ((i + random() * 0.7) / SPOKES) * 6.283,
+              // Three legs, each with a turn of its own, out to the edge.
+              turn = spread(0.35);
+            let px = x,
+              pz = z;
+            for (let leg = 1; leg <= 3; leg++) {
+              const way = a + (leg - 2) * turn,
+                far = (radiusM * leg) / 3,
+                nx = x + Math.cos(way) * far,
+                nz = z + Math.sin(way) * far;
+              add(Shape.Arc, shock, {
+                fade: Fade.Burst,
+                hot: calm ? 0 : 0.9,
+                x: px,
+                y: deck,
+                z: pz,
+                ax: nx - px,
+                az: nz - pz,
+                size: 0.16,
+                life: calm ? 0.5 : 0.16,
+                delay: run ? 0 : leg * 0.03,
+                bright: true,
+              });
+              px = nx;
+              pz = nz;
+            }
+          }
+        });
+      // The edge, so that everyone sees how far it reaches.
+      const SIDES = 28;
+      for (let i = 0; i < SIDES; i++) {
+        const a = (i / SIDES) * 6.283,
+          b = ((i + 1) / SIDES) * 6.283;
+        add(Shape.Beam, shock, {
+          fade: Fade.Mark,
+          hot: 0.2,
+          x: x + Math.cos(a) * radiusM,
+          y: deck,
+          z: z + Math.sin(a) * radiusM,
+          ax: (Math.cos(b) - Math.cos(a)) * radiusM,
+          az: (Math.sin(b) - Math.sin(a)) * radiusM,
+          size: 0.03,
+          life: 0.6,
+          delay: 0.09,
+          power: 0.8,
+        });
+      }
+    },
+
     /** An emergency shield: panes of light that turn around the body while it is up. */
     shielded(id: string, at: () => Vector3 | undefined) {
       const PANES = 6,

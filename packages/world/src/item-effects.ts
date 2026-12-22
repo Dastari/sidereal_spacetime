@@ -36,13 +36,21 @@ export function startEffect(
   effect: ItemEffect,
   target: { id: string; drone: boolean },
   source: { id: string; weaponId: string },
-  for_: { lastsMs: number; pauseMs: number; amount?: number; stepMs?: number },
+  for_: {
+    lastsMs: number;
+    pauseMs: number;
+    amount?: number;
+    stepMs?: number;
+    /** Who has to pause, when that is not the target. */
+    pauses?: string;
+  },
 ): ActiveEffect | undefined {
   const now = ctx.timestamp.microsSinceUnixEpoch,
-    old = activeOn(ctx.db, target.id, effect);
+    who = for_.pauses ?? target.id,
+    old = activeOn(ctx.db, who, effect);
   if (!ctx.db.activeEffect || (old && old.readyMicros > now)) return;
   const row: ActiveEffect = {
-    id: `${target.id}|${effect}`,
+    id: `${who}|${effect}`,
     targetId: target.id,
     drone: target.drone,
     effect,
@@ -128,7 +136,8 @@ export function visibleActiveEffects(
   for (const drone of drones) ids.push(drone.id);
   return ids.flatMap((id) =>
     [...ctx.db.activeEffect.by_target.filter(id)].map((row) => ({
-      id: row.id,
+      // The row can be kept under the one who caused it, and that is not shown.
+      id: `${row.targetId}|${row.effect}|${row.startedMicros}`,
       targetId: row.targetId,
       effect: row.effect,
       startedMicros: row.startedMicros,

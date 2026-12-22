@@ -3,7 +3,7 @@
  * all of it; times are local clock moments derived from accepted rows
  * (`apps/client/src/item-effects.ts`).
  */
-import { ITEM_EFFECTS, type ItemEffect } from "@sidereal/content/item-effects";
+import type { ItemEffect } from "@sidereal/content/item-effects";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawText, textWidth } from "./kit/display/text";
@@ -17,12 +17,13 @@ export interface EffectStatus {
   /** What a shield can still take. */
   shieldLeft?: number;
 }
-const LOOK: Record<ItemEffect, { icon: KitIcon; color: string; name: string }> =
-  {
-    burning: { icon: "flame", color: palette.red, name: "Burning" },
-    knockout: { icon: "bolt", color: palette.gold, name: "Stunned" },
-    shield: { icon: "shield", color: palette.blue, name: "Shield" },
-  };
+/** A discharge around somebody is seen in the world; what it does to the player is a stun. */
+type Shown = Exclude<ItemEffect, "groundfault">;
+const LOOK: Record<Shown, { icon: KitIcon; color: string; name: string }> = {
+  burning: { icon: "flame", color: palette.red, name: "Burning" },
+  knockout: { icon: "bolt", color: palette.gold, name: "Stunned" },
+  shield: { icon: "shield", color: palette.blue, name: "Shield" },
+};
 const HEIGHT = 32,
   GAP = 5;
 
@@ -32,10 +33,16 @@ export const effectsNow = (
   now = performance.now(),
 ) =>
   (effects ?? [])
-    .filter((e) => e.endsAt > now && Object.hasOwn(ITEM_EFFECTS, e.effect))
+    .filter(
+      (e): e is EffectStatus & { effect: Shown } =>
+        e.endsAt > now && Object.hasOwn(LOOK, e.effect),
+    )
     .sort((a, b) => a.endsAt - b.endsAt);
 
-export function effectLine(e: EffectStatus, now = performance.now()) {
+export function effectLine(
+  e: EffectStatus & { effect: Shown },
+  now = performance.now(),
+) {
   const left = Math.max(0, (e.endsAt - now) / 1000);
   return {
     label:
