@@ -134,8 +134,8 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
   // only the few that are worn nearby.
   expect(current).toBeLessThan(previous * 0.65);
   expect(size).toBeLessThan(original * 0.32);
-  // One more than the study: the mark on the medic's field cap is lit.
-  expect(current).toBeLessThanOrEqual(326);
+  // Three more than the study: the marks on the medic's field cap, pack and narrow suit are lit.
+  expect(current).toBeLessThanOrEqual(328);
   expect(triangles).toBeLessThan(460_000);
   expect(decoded).toBeLessThan(28_500_000);
   expect(size).toBeLessThan(6_100_000);

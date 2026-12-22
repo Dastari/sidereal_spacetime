@@ -4,7 +4,7 @@
   "status": "released for the owner to test",
   "studyRevision": "study-v2-r003",
   "studyCommit": "b50fc654f45417d169ecb7431d60171bed7a0e05",
-  "sourceBlendSha256": "0a1dea0c28de51459b98965a6b1ec044494313fdb46fa200f1431fe8f044057d",
+  "sourceBlendSha256": "34377c046b5e5748ec591bb842dcb9e5ccb6bc5aa48915f454df3014cc4fa639",
   "parts": {
     "uniform.medic": {
       "slot": "uniform",
@@ -29,8 +29,8 @@
         },
         "narrow": {
           "file": "parts/outfits/uniform.medic_mark@narrow.glb",
-          "sha256": "4e463a063fd04c358fb2e726432d99e0ef97450563747f43e6b02e0ec452e29c",
-          "bytes": 364872,
+          "sha256": "e686a8b1252e7ba19de83d255b3fe433c5978758d820f7f39d5fdadc7d229de2",
+          "bytes": 364856,
           "tris": 4430
         }
       },
@@ -56,8 +56,8 @@
       "files": {
         "all": {
           "file": "parts/headwear/headwear.medic_helmet_mark@all.glb",
-          "sha256": "69b4eb4384943c66035e22695c86e1c08783674b51680f852d38a7337eaf2de5",
-          "bytes": 190960,
+          "sha256": "2458496a1aabb527a1aadff0f446fd4c44ed46d673e738231afcd0f84bc01552",
+          "bytes": 190952,
           "tris": 2437
         }
       },
@@ -91,8 +91,8 @@
       "files": {
         "all": {
           "file": "parts/headwear/headwear.nurse_cap_mark@all.glb",
-          "sha256": "c69c0db3a9cc1d222ecd28f1dfd96cf39ab227b459da64dbebfb7824d002eebd",
-          "bytes": 36476,
+          "sha256": "3d41a723b9ad39bd7c40b1fa9dbf9f4cee43366f551f7ec4beab93f08ce2fef1",
+          "bytes": 36468,
           "tris": 294
         }
       },
@@ -119,8 +119,8 @@
       "files": {
         "all": {
           "file": "parts/armor/back.medic_mark@all.glb",
-          "sha256": "f0a190170083c1c17c8553791105781898353892c20351fa8ef6837edebfc3cc",
-          "bytes": 100844,
+          "sha256": "2a4412b48364f0f1b4fdc8656e0b528a20cedebdb5f589929cfebedf8a70866f",
+          "bytes": 100828,
           "tris": 1040
         }
       },
@@ -134,24 +134,24 @@
       "bytes": 50129
     },
     "parts/outfits/uniform.medic_mark@narrow.glb": {
-      "source": "4e463a063fd04c358fb2e726432d99e0ef97450563747f43e6b02e0ec452e29c",
-      "sha256": "e5e914b4215b9944d3037f120a0be90cbf0c59471a561392d07994a655ae627f",
-      "bytes": 50661
+      "source": "e686a8b1252e7ba19de83d255b3fe433c5978758d820f7f39d5fdadc7d229de2",
+      "sha256": "77eae150be327a732627c46e16e2f648efc9110b5b38bf900aacfbbea13f5b42",
+      "bytes": 50974
     },
     "parts/headwear/headwear.medic_helmet_mark@all.glb": {
-      "source": "69b4eb4384943c66035e22695c86e1c08783674b51680f852d38a7337eaf2de5",
-      "sha256": "0543c5c861e6d1239691af865099c42d0f2e04c6fe27b4d594e32d15d54b3514",
-      "bytes": 28552
+      "source": "2458496a1aabb527a1aadff0f446fd4c44ed46d673e738231afcd0f84bc01552",
+      "sha256": "81634bafd2e26d33e30d972676415b2a0a4e341ee5079abf4d342671945bfb4f",
+      "bytes": 28549
     },
     "parts/headwear/headwear.nurse_cap_mark@all.glb": {
-      "source": "c69c0db3a9cc1d222ecd28f1dfd96cf39ab227b459da64dbebfb7824d002eebd",
-      "sha256": "678052a7052b893836c30f7a72a0a05a3620df60bb68ec22a10c024b898788e4",
-      "bytes": 6856
+      "source": "3d41a723b9ad39bd7c40b1fa9dbf9f4cee43366f551f7ec4beab93f08ce2fef1",
+      "sha256": "c14924963a75437eaf42a4ef62b8045f61bfa1d4528353209316d955ff1c6e1c",
+      "bytes": 6853
     },
     "parts/armor/back.medic_mark@all.glb": {
-      "source": "f0a190170083c1c17c8553791105781898353892c20351fa8ef6837edebfc3cc",
-      "sha256": "5fbed5623890b89d5bfb62070441b5383171b1cf255ee442f66e33d9166e36f6",
-      "bytes": 14995
+      "source": "2a4412b48364f0f1b4fdc8656e0b528a20cedebdb5f589929cfebedf8a70866f",
+      "sha256": "7c250e7c4ef7528acfd428c5f3e1d9f46b07aa3c6479c163292a9279760d5971",
+      "bytes": 14879
     }
   }
 }

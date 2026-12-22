@@ -150,6 +150,10 @@ def main():
             visor = visors.slide() if name == "headwear.medic_helmet" else None
             if visor:
                 visors.add_joints(arm, visor)
+            # The game reads a paint slot from its material's name: no "crew.dark.002".
+            for old in bpy.data.materials:
+                if old.name.startswith("crew.") and " " not in old.name:
+                    old.name = f"{old.name} {row}"
             slots = mats.palette_materials({k: mats.srgb(v) for k, v in palette.items()}, study["families"],
                                            emit_strength=strength)
             blocks, = build(fit)
@@ -172,14 +176,14 @@ def main():
             arm.name = f"rig {name} {fit}"
             arm.location.x = row
             row += 1
-            for material in slots.values():
-                material.name = f"{material.name} {name} {fit}"
             if name.startswith("uniform."):
                 # Sleeves and waist reach into the joints like those of the other uniforms.
                 refit = Glb(str(source))
                 edit_meshes(refit)
                 refit.write()
             glb = Glb(source)
+            named = {m["name"].removeprefix("crew.") for m in glb.doc["materials"]}
+            assert named <= set(palette) | {"metal"}, (name, sorted(named - set(palette)))
             garment = Garment(glb, name)
             triangles = len(garment.triangles)
             garment.bake()
