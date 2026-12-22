@@ -6,11 +6,16 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import {
+  stationBerthBoards,
+  type BerthNow,
+} from "@sidereal/content/station-berth-board";
 import { roomIcon } from "@sidereal/content/station-sign-icons";
 import {
   stationDoorSigns,
   stationEscapes,
   stationSigns,
+  stationWays,
   type StationFacing,
   type StationGuide,
 } from "@sidereal/content/station-wayfinding";
@@ -35,6 +40,7 @@ import {
 import { createGuideLine } from "./guide";
 import { neonStrokes } from "./neon-strokes";
 import {
+  berthBoard,
   doorSign,
   NEON_BOARD,
   NEON_CODE_M,
@@ -141,6 +147,10 @@ export function createStationSigns(
   const floor = stationFloor(plan);
   const wallPrints = stationWallPrints(plan);
   const overhead = stationSigns(plan);
+  const boards = plan.fixtures.some((f) => f.kind === "berth-board")
+    ? stationBerthBoards(plan, stationWays(plan))
+    : [];
+  let berths: ReadonlyMap<string, BerthNow> = new Map();
   const doors = stationDoorSigns(plan).filter((d) => d.kind !== "arch");
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
   const doorStates = new Map<string, SignDoorState>();
@@ -339,6 +349,18 @@ export function createStationSigns(
         want: 1,
       });
     }
+    for (const spec of boards) {
+      if (spec.room !== id) continue;
+      const from = out.colors.length / 4;
+      const cover = berthBoard(out, spec, view, z, color, plan.name, berths);
+      covers.push({
+        cover,
+        from,
+        to: out.colors.length / 4,
+        level: 1,
+        want: 1,
+      });
+    }
     for (const door of doors)
       if (door.from === id)
         doorSign(
@@ -436,6 +458,15 @@ export function createStationSigns(
     guideLine?.show(shown);
     escape?.show(shown);
   }
+  /** What a panel says has changed: make it again when it is next seen. */
+  function repaint(room: string) {
+    for (const [name, mesh] of meshes)
+      if (name.startsWith(`${room}/panel/`)) {
+        mesh?.dispose();
+        meshes.delete(name);
+      }
+    stale.add(room);
+  }
   /** Rooms to look at again; done once a frame, after all the news is in. */
   const stale = new Set<string>();
   function flush() {
@@ -469,14 +500,15 @@ export function createStationSigns(
     setDoorState(door: string, state: SignDoorState) {
       if ((doorStates.get(door) ?? "open") === state) return;
       doorStates.set(door, state);
-      for (const sign of doors)
-        if (sign.door === door)
-          for (const [name, mesh] of meshes)
-            if (name.startsWith(`${sign.from}/panel/`)) {
-              mesh?.dispose();
-              meshes.delete(name);
-            }
-      refresh();
+      for (const sign of doors) if (sign.door === door) repaint(sign.from);
+    },
+    /** The berths now, from the docking lane; the boards show them. */
+    setBerths(list: readonly BerthNow[]) {
+      const same = (b: BerthNow) =>
+        JSON.stringify(berths.get(b.berthId)) === JSON.stringify(b);
+      if (list.length === berths.size && list.every(same)) return;
+      berths = new Map(list.map((b) => [b.berthId, b]));
+      for (const { room } of boards) repaint(room);
     },
     /** Lights the way one player asked the map for; only their client calls it. */
     setGuide(guide: StationGuide | undefined) {

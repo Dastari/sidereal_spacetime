@@ -7,9 +7,10 @@ import {
   stationWays,
 } from "@sidereal/content/station-wayfinding";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { stationFloor } from "@sidereal/sim/station-floor-signs";
 import { createStationView } from "../station/station-view";
 import { attachStationSigns } from "./attach";
-import { createStationSigns } from "./index";
+import { createStationSigns, onceEach } from "./index";
 
 /** A canvas that takes every call and draws nothing. */
 const context = new Proxy({} as Record<PropertyKey, unknown>, {
@@ -69,9 +70,10 @@ it("builds every sign of Keystone from all four sides, in few draw calls", () =>
   );
   signs.setAlarm(new Set(["atrium", "promw"]));
   signs.setRoofVisible(true);
-  signs.setDoorState("promw--guns", "locked");
-  signs.update(50, true);
   expect(scene.meshes.length).toBeGreaterThan(before);
+  signs.setDoorState("promw--guns", "locked");
+  signs.setBerths([{ berthId: "N2", state: "docked", shipName: "Wren" }]);
+  signs.update(50, true);
   signs.dispose();
   expect(scene.meshes.length).toBe(0);
   expect(scene.materials.length).toBe(0);
@@ -110,4 +112,24 @@ it("hangs on the rooms the player sees, and moves signs with cut walls", () => {
   expect(drawn()).not.toContain("atrium");
   signs.dispose();
   view.dispose();
+});
+
+it("says each thing once when all print is turned to the camera", () => {
+  const { prints } = stationFloor(plan);
+  for (const view of [0, 1, 2, 3] as const) {
+    const kept = onceEach(prints, view);
+    expect(kept.length).toBeLessThan(prints.length);
+    // Nothing is lost: what is left out has its like close by.
+    for (const print of prints)
+      expect(
+        kept.some(
+          (p) =>
+            p.kind === print.kind &&
+            p.code === print.code &&
+            p.name === print.name &&
+            Math.hypot(p.at[0] - print.at[0], p.at[1] - print.at[1]) < 9,
+        ),
+        print.id,
+      ).toBe(true);
+  }
 });

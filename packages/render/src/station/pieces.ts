@@ -364,6 +364,7 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
   // Drawn whole by station-signs: the frame, the board and the tubes.
   "sign-hanging"() {},
   neon() {},
+  "berth-board"() {},
   "drone-pad"(sink, { size: [w, d] }) {
     const r = Math.max(w, d, 2) / 2;
     sink.drum("secondary", [0, 0, 0], r, 0.03, { sides: 24 });

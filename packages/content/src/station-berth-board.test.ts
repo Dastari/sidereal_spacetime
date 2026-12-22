@@ -22,10 +22,7 @@ const board = {
 };
 
 it("lists every berth a visitor can walk to, with the way in metres", () => {
-  const [all] = stationBerthBoards(
-    { ...plan, fixtures: [...plan.fixtures, board] },
-    ways,
-  );
+  const [all] = stationBerthBoards({ ...plan, fixtures: [board] }, ways);
   const reachable = plan.berths.filter(
     (b) => b.kind !== "eva" && walkToBerth(ways, board, b.id) !== undefined,
   );
@@ -66,4 +63,12 @@ it("cuts a long ship's name to its column", () => {
   expect(cut.endsWith("...")).toBe(true);
   expect(signTextWidth(cut, 0.3, "label")).toBeLessThanOrEqual(2);
   expect(fitText("WREN", 0.3, 2)).toBe("WREN");
+});
+it("keeps the boards of Keystone as large in the plan as they are drawn", () => {
+  const boards = stationBerthBoards(plan, ways);
+  expect(boards.length).toBeGreaterThan(1);
+  for (const { id, size } of boards) {
+    const planned = plan.fixtures.find((f) => f.id === id)!.size!;
+    size.forEach((v, i) => expect(planned[i]).toBeCloseTo(v, 5));
+  }
 });

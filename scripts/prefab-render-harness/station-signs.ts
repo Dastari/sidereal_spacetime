@@ -195,6 +195,24 @@ void loadCanvasFonts().then(async () => {
   signs = attachStationSigns(scene, root, view, {
     floorFaces: params.get("faces") === "view" ? "view" : "walker",
   });
+  // Made-up ships, so the boards have something to say.
+  signs.setBerths([
+    { berthId: "N1", state: "docked", shipName: "Kestrel" },
+    { berthId: "N2", state: "docked", shipName: "Second Breakfast" },
+    { berthId: "N3", state: "assigned", tone: "warn", lines: ["Reserved"] },
+    { berthId: "N4", state: "free", tone: "ok" },
+    {
+      berthId: "L1",
+      state: "arriving",
+      tone: "warn",
+      shipName: "Meridian Star",
+    },
+    { berthId: "L2", state: "free", tone: "bad", lines: ["Closed"] },
+    { berthId: "H1", state: "docked", shipName: "Long Haul" },
+    { berthId: "H2", state: "leaving", tone: "warn", shipName: "Ox" },
+    { berthId: "H3", state: "free", tone: "ok" },
+    { berthId: "REFIT", state: "docked", shipName: "Tin Whistle" },
+  ]);
   look({ x: 134, y: 122 });
   await scene.whenReadyAsync();
   const still = params.has("still");

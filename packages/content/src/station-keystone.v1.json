@@ -3196,6 +3196,41 @@
       "rotationDeg": 0
     },
     {
+      "id": "berth-board-1",
+      "wing": "main",
+      "deck": 2,
+      "room": "arrivals",
+      "kind": "berth-board",
+      "at": [121, 114],
+      "rotationDeg": 0,
+      "size": [11.56, 0.3, 3.95],
+      "text": "Departures"
+    },
+    {
+      "id": "berth-board-2",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "berth-board",
+      "at": [122, 135.5],
+      "rotationDeg": 0,
+      "size": [5.96, 0.3, 4.47],
+      "text": "Berths",
+      "group": "people,big"
+    },
+    {
+      "id": "berth-board-3",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "berth-board",
+      "at": [181, 135],
+      "rotationDeg": 0,
+      "size": [5.96, 0.3, 4.47],
+      "text": "Berths",
+      "group": "people,big"
+    },
+    {
       "id": "sign-hanging-12",
       "wing": "main",
       "deck": 2,

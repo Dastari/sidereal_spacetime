@@ -8,6 +8,13 @@ import {
   signTextScale,
   signTextWidth,
 } from "@sidereal/content/station-sign-text";
+import {
+  BERTH_BOARD,
+  berthLine,
+  fitText,
+  type BerthBoard,
+  type BerthNow,
+} from "@sidereal/content/station-berth-board";
 import type { StationPoint, StationRect } from "@sidereal/content/station-plan";
 import type {
   SignTile,
@@ -221,6 +228,8 @@ export interface SignCover {
   facing: StationFacing;
   width: number;
   height: number;
+  /** Underside above the floor, when not that of an overhead sign. */
+  bottom?: number;
 }
 /** Rise of the deck camera's view for each metre along the floor. */
 const VIEW_RISE = Math.SQRT1_2;
@@ -235,8 +244,8 @@ export function signHides(cover: SignCover, [x, y]: StationPoint) {
   return (
     behind > 0 &&
     beside < cover.width / 2 + 0.5 &&
-    rise + PERSON_M > SIGN_BOTTOM_M &&
-    rise < SIGN_BOTTOM_M + cover.height
+    rise + PERSON_M > (cover.bottom ?? SIGN_BOTTOM_M) &&
+    rise < (cover.bottom ?? SIGN_BOTTOM_M) + cover.height
   );
 }
 
@@ -503,4 +512,96 @@ export function doorSign(
     lamp,
     1,
   );
+}
+
+const TONE: Record<ReturnType<typeof berthLine>["tone"], Rgba> = {
+  ok: signColor("#46d17a"),
+  on: signColor("#8fd0ff"),
+  warn: signColor("#f2b52c"),
+  bad: signColor("#ff5148"),
+  off: QUIET,
+};
+/**
+ * The list of berths on a standing board. It has two faces, so the one on the
+ * side of the camera is drawn.
+ */
+export function berthBoard(
+  out: SignQuads,
+  spec: BerthBoard,
+  view: StationFacing,
+  floorZ: number,
+  color: string,
+  station: string,
+  now: ReadonlyMap<string, BerthNow>,
+): SignCover {
+  const own = ((4 - Math.round(spec.rotationDeg / 90)) % 4) as StationFacing;
+  const facing = ((view - own + 4) % 4 === 2 ? view : own) as StationFacing;
+  const { row, head, foot, cap, pad, column } = BERTH_BOARD;
+  const [width, , top] = spec.size,
+    height = top - foot;
+  const [fx, fy] = FACING_DIR[facing];
+  const page = board(
+    out,
+    [spec.at[0] - (fx * THICK_M) / 2, spec.at[1] - (fy * THICK_M) / 2],
+    floorZ + foot,
+    width,
+    height,
+    facing,
+    signColor(color),
+    0,
+  );
+  for (const side of [-1, 1]) {
+    const s = side * (width / 2 - 0.7);
+    const [x, y] = [spec.at[0] + fy * s, spec.at[1] - fx * s];
+    boxPart(
+      out,
+      [x - 0.12, y - 0.12, floorZ],
+      [x + 0.12, y + 0.12, floorZ + foot],
+      STEEL,
+    );
+  }
+  const left = -width / 2 + pad,
+    y0 = height / 2 - head;
+  page.text(spec.title, left + 0.16, y0 + 0.18, 0.36, TEXT, { layer: 1 });
+  page.text(station.toUpperCase(), width / 2 - 0.34, y0 + 0.2, 0.24, QUIET, {
+    align: "right",
+    layer: 1,
+  });
+  page.mark("solid", 0, y0 + 0.02, width - 0.5, 0.03, signColor(color), 1);
+  const lines = Math.ceil(spec.rows.length / spec.columns);
+  for (const [i, { berth, tile: sign, walk }] of spec.rows.entries()) {
+    const x = left + Math.floor(i / lines) * column,
+      y = y0 - ((i % lines) + 0.5) * row,
+      low = y - cap / 2;
+    tile(page, sign, x + 0.36, y, 0.4);
+    page.text(berth, x + 0.68, low, cap, TEXT, { layer: 1 });
+    const { ship, word, tone } = berthLine(now.get(berth));
+    const end = x + column - 0.16;
+    page.text(walk, end, y - 0.11, 0.22, QUIET, { align: "right", layer: 1 });
+    const says = end - 0.98;
+    const long = page.text(word, says, y - 0.11, 0.22, TONE[tone], {
+      align: "right",
+      layer: 1,
+    });
+    const from = x + 0.68 + 1.12;
+    page.text(
+      fitText(ship, 0.24, says - long - 0.16 - from),
+      from,
+      y - 0.12,
+      0.24,
+      TEXT,
+      { layer: 1 },
+    );
+    if (i % lines)
+      page.mark(
+        "solid",
+        x + column / 2,
+        y + row / 2,
+        column - 0.4,
+        0.012,
+        EDGE,
+        1,
+      );
+  }
+  return { at: spec.at, facing, width, height, bottom: foot };
 }

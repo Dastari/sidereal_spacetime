@@ -47,7 +47,7 @@ export const BERTH_BOARD = {
   foot: 0.45,
   cap: 0.3,
   pad: 0.18,
-  column: 4.7,
+  column: 5.6,
 } as const;
 
 /** From a place to a berth on foot, through doors, stairs and lifts. */
