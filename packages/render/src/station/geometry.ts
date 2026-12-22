@@ -1,0 +1,383 @@
+/**
+ * Merged station geometry. A piece draws itself in its own metres with Z up and
+ * its origin where the caller put it; the sink turns that into one mesh for a
+ * whole room. Nothing here knows what a piece is.
+ */
+import type { Scene } from "@babylonjs/core/scene";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+
+/** The nine paint slots of the station kit, in palette order, then the
+ * two lamp colours dimmed: vertex colour does not dim a glowing surface. */
+export const STATION_SLOTS = [
+  "primary",
+  "secondary",
+  "accent",
+  "trim",
+  "metal",
+  "dark",
+  "emit_a",
+  "emit_b",
+  "glass",
+  "emit_a_mid",
+  "emit_a_low",
+  "emit_b_mid",
+  "emit_b_low",
+] as const;
+export type StationSlot = (typeof STATION_SLOTS)[number];
+export type Point3 = [number, number, number];
+
+export interface StationSink {
+  /** A box between two corners. `skip` leaves out faces nobody can see. */
+  box(
+    slot: StationSlot,
+    from: Point3,
+    to: Point3,
+    options?: { shade?: number; skip?: string },
+  ): void;
+  /** A flat polygon at one height, counter-clockwise, facing up. */
+  plate(
+    slot: StationSlot,
+    points: readonly [number, number][],
+    z: number,
+    shade?: number,
+  ): void;
+  /** An upright column with `sides` faces. */
+  drum(
+    slot: StationSlot,
+    center: Point3,
+    radius: number,
+    height: number,
+    options?: { sides?: number; shade?: number; topRadius?: number },
+  ): void;
+  /** Ready-made triangles, for kit meshes: positions and normals in metres. */
+  mesh(part: {
+    slot: StationSlot;
+    positions: ArrayLike<number>;
+    normals: ArrayLike<number>;
+    uvs?: ArrayLike<number>;
+    shades?: ArrayLike<number>;
+    /** Row of the paint table, when it is not the one of the room. */
+    palette?: number;
+    indices: ArrayLike<number>;
+  }): void;
+  /** A lamp that `light` may use. Draws nothing. */
+  lamp?(at: Point3, watts: number, slot: StationSlot, palette?: number): void;
+  /** The same sink with its origin moved and turned (radians, about Z). */
+  at(x: number, y: number, z?: number, turn?: number): StationSink;
+}
+
+/** A lamp in the frame of the finished mesh. */
+export interface StationLamp {
+  at: Point3;
+  watts: number;
+  slot: StationSlot;
+  row: number;
+}
+export type StationLight = Omit<StationLamp, "slot" | "row"> & {
+  /** Linear, the strongest part 1. */
+  color: readonly [number, number, number];
+};
+/** A lamp lights nothing beyond this distance, metres. */
+const LAMP_REACH_M = 8;
+const LAMP_GAIN = 0.34;
+
+export interface StationGeometry extends StationSink {
+  readonly triangles: number;
+  readonly lamps: readonly StationLamp[];
+  /**
+   * Bakes light into the vertex colours, once, before `build`: `ambient` of the
+   * scene's own light, and the lamps around. It costs no light and no draw.
+   */
+  light(lights: readonly StationLight[], ambient: number): void;
+  /** Vertex colours as they stand, four numbers each. */
+  shades(): readonly number[];
+  build(name: string, scene: Scene): Mesh | undefined;
+}
+
+/** `palette` is the row of the paint table: one row for each district. */
+export function createStationGeometry(palette: number): StationGeometry {
+  const positions: number[] = [],
+    normals: number[] = [],
+    uvs: number[] = [],
+    paints: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [],
+    lamps: StationLamp[] = [];
+
+  function sink(ox: number, oy: number, oz: number, turn: number): StationSink {
+    const c = Math.cos(turn),
+      s = Math.sin(turn);
+    const vertex = (
+      slot: StationSlot,
+      x: number,
+      y: number,
+      z: number,
+      nx: number,
+      ny: number,
+      nz: number,
+      u: number,
+      v: number,
+      shade: number,
+      row = palette,
+    ) => {
+      // Station (x, y, up z) is (x, z, -y) in the renderer.
+      positions.push(ox + x * c - y * s, oz + z, -(oy + x * s + y * c));
+      normals.push(nx * c - ny * s, nz, -(nx * s + ny * c));
+      uvs.push(u, v);
+      paints.push(STATION_SLOTS.indexOf(slot), row);
+      colors.push(shade, shade, shade, 1);
+      return positions.length / 3 - 1;
+    };
+    /** Counter-clockwise from outside; the scene is right-handed. */
+    const fan = (corners: number[]) => {
+      for (let i = 2; i < corners.length; i++)
+        indices.push(corners[0]!, corners[i]!, corners[i - 1]!);
+    };
+    const face = (
+      slot: StationSlot,
+      points: Point3[],
+      n: Point3,
+      shade: number,
+    ) => {
+      const [nx, ny, nz] = n;
+      fan(
+        points.map(([x, y, z]) =>
+          vertex(
+            slot,
+            x,
+            y,
+            z,
+            nx,
+            ny,
+            nz,
+            Math.abs(nx) > 0.7 ? y : x,
+            Math.abs(nz) > 0.7 ? y : z,
+            shade,
+          ),
+        ),
+      );
+    };
+    return {
+      box(slot, [x0, y0, z0], [x1, y1, z1], { shade = 1, skip = "" } = {}) {
+        // u(p) d(own) f(ront, -y) b(ack, +y) l(eft, -x) r(ight, +x)
+        const faces: [string, Point3[], Point3][] = [
+          [
+            "u",
+            [
+              [x0, y0, z1],
+              [x1, y0, z1],
+              [x1, y1, z1],
+              [x0, y1, z1],
+            ],
+            [0, 0, 1],
+          ],
+          [
+            "d",
+            [
+              [x0, y1, z0],
+              [x1, y1, z0],
+              [x1, y0, z0],
+              [x0, y0, z0],
+            ],
+            [0, 0, -1],
+          ],
+          [
+            "f",
+            [
+              [x0, y0, z0],
+              [x1, y0, z0],
+              [x1, y0, z1],
+              [x0, y0, z1],
+            ],
+            [0, -1, 0],
+          ],
+          [
+            "b",
+            [
+              [x1, y1, z0],
+              [x0, y1, z0],
+              [x0, y1, z1],
+              [x1, y1, z1],
+            ],
+            [0, 1, 0],
+          ],
+          [
+            "l",
+            [
+              [x0, y1, z0],
+              [x0, y0, z0],
+              [x0, y0, z1],
+              [x0, y1, z1],
+            ],
+            [-1, 0, 0],
+          ],
+          [
+            "r",
+            [
+              [x1, y0, z0],
+              [x1, y1, z0],
+              [x1, y1, z1],
+              [x1, y0, z1],
+            ],
+            [1, 0, 0],
+          ],
+        ];
+        for (const [key, points, n] of faces)
+          if (!skip.includes(key)) face(slot, points, n, shade);
+      },
+      plate(slot, points, z, shade = 1) {
+        face(
+          slot,
+          points.map(([x, y]) => [x, y, z]),
+          [0, 0, 1],
+          shade,
+        );
+      },
+      drum(slot, [x, y, z], radius, height, options = {}) {
+        const { sides = 12, shade = 1, topRadius = radius } = options;
+        const ring = (r: number, i: number, h: number): Point3 => [
+          x + r * Math.cos((i * 2 * Math.PI) / sides),
+          y + r * Math.sin((i * 2 * Math.PI) / sides),
+          h,
+        ];
+        for (let i = 0; i < sides; i++) {
+          const middle = ((i + 0.5) * 2 * Math.PI) / sides;
+          face(
+            slot,
+            [
+              ring(radius, i, z),
+              ring(radius, i + 1, z),
+              ring(topRadius, i + 1, z + height),
+              ring(topRadius, i, z + height),
+            ],
+            [Math.cos(middle), Math.sin(middle), 0],
+            shade,
+          );
+        }
+        if (topRadius > 0)
+          face(
+            slot,
+            Array.from({ length: sides }, (_, i) =>
+              ring(topRadius, i, z + height),
+            ),
+            [0, 0, 1],
+            shade,
+          );
+      },
+      mesh(part) {
+        const first = positions.length / 3;
+        for (let i = 0; i < part.positions.length / 3; i++)
+          vertex(
+            part.slot,
+            part.positions[i * 3]!,
+            part.positions[i * 3 + 1]!,
+            part.positions[i * 3 + 2]!,
+            part.normals[i * 3]!,
+            part.normals[i * 3 + 1]!,
+            part.normals[i * 3 + 2]!,
+            part.uvs?.[i * 2] ?? 0,
+            part.uvs?.[i * 2 + 1] ?? 0,
+            part.shades?.[i] ?? 1,
+            part.palette,
+          );
+        for (let i = 0; i < part.indices.length; i += 3)
+          indices.push(
+            first + part.indices[i]!,
+            first + part.indices[i + 2]!,
+            first + part.indices[i + 1]!,
+          );
+      },
+      lamp([x, y, z], watts, slot, row = palette) {
+        lamps.push({
+          at: [ox + x * c - y * s, oz + z, -(oy + x * s + y * c)],
+          watts,
+          slot,
+          row,
+        });
+      },
+      at: (x, y, z = 0, by = 0) =>
+        sink(ox + x * c - y * s, oy + x * s + y * c, oz + z, turn + by),
+    };
+  }
+  return {
+    ...sink(0, 0, 0, 0),
+    get triangles() {
+      return indices.length / 3;
+    },
+    lamps,
+    shades: () => colors,
+    light(lights, ambient) {
+      // Lamps by the squares of a grid, so a vertex asks only those near it.
+      const grid = new Map<string, StationLight[]>(),
+        cell = (v: number) => Math.floor(v / LAMP_REACH_M);
+      for (const light of lights)
+        for (let i = -1; i <= 1; i++)
+          for (let j = -1; j <= 1; j++) {
+            const key = `${cell(light.at[0]) + i},${cell(light.at[2]) + j}`,
+              list = grid.get(key);
+            if (list) list.push(light);
+            else grid.set(key, [light]);
+          }
+      let key = "",
+        near: StationLight[] = [],
+        cx = NaN,
+        cz = NaN;
+      for (let v = 0; v < positions.length; v += 3) {
+        const x = positions[v]!,
+          y = positions[v + 1]!,
+          z = positions[v + 2]!,
+          sum = [ambient, ambient, ambient];
+        if (cell(x) !== cx || cell(z) !== cz) {
+          key = `${(cx = cell(x))},${(cz = cell(z))}`;
+          near = grid.get(key) ?? [];
+        }
+        for (const { at, watts, color } of near) {
+          const dx = at[0] - x,
+            dy = at[1] - y,
+            dz = at[2] - z,
+            square = dx * dx + dy * dy + dz * dz,
+            edge = 1 - square / (LAMP_REACH_M * LAMP_REACH_M);
+          if (edge <= 0) continue;
+          const facing =
+            (dx * normals[v]! + dy * normals[v + 1]! + dz * normals[v + 2]!) /
+            Math.sqrt(square + 1e-6);
+          // A lamp is a bar, not a point: faces along it still catch some.
+          const lit = facing * 0.75 + 0.25;
+          if (lit <= 0) continue;
+          const share = (LAMP_GAIN * watts * lit * edge * edge) / (square + 1);
+          for (let k = 0; k < 3; k++) sum[k]! += share * color[k]!;
+        }
+        for (let k = 0; k < 3; k++) colors[(v / 3) * 4 + k]! *= sum[k]!;
+      }
+    },
+    build(name, scene) {
+      if (!indices.length) return undefined;
+      const mesh = new Mesh(name, scene),
+        data = new VertexData();
+      data.positions = new Float32Array(positions);
+      data.normals = new Float32Array(normals);
+      data.uvs = new Float32Array(uvs);
+      // The second UV set picks the paint: column is the slot, row the district.
+      data.uvs2 = new Float32Array(
+        paints.map(
+          (value, i) =>
+            (value + 0.5) /
+            (i % 2 ? STATION_PALETTE_ROWS : STATION_PALETTE_COLUMNS),
+        ),
+      );
+      data.colors = new Float32Array(colors);
+      data.indices =
+        positions.length / 3 < 65_536
+          ? new Uint16Array(indices)
+          : new Uint32Array(indices);
+      data.applyToMesh(mesh);
+      mesh.isPickable = false;
+      return mesh;
+    },
+  };
+}
+export const STATION_PALETTE_COLUMNS = 16;
+export const STATION_PALETTE_ROWS = 64;
+/** The first row after the districts: paint sets of the kit and furniture. */
+export const STATION_PAINT_SET_ROW = 16;

@@ -1,0 +1,385 @@
+/** Builds the meshes of one room from the pieces. */
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Scene } from "@babylonjs/core/scene";
+import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import {
+  stationDeckElevation,
+  stationFixtureSize,
+  wingToStation,
+  type CompiledStation,
+  type StationOpening,
+} from "@sidereal/sim/station-structure";
+import { setMeshRole, type MeshRole } from "../mesh-roles";
+import {
+  createStationGeometry,
+  type StationGeometry,
+  type StationLight,
+} from "./geometry";
+import {
+  stationRoomLayout,
+  stationRoomStyle,
+  stationSeed,
+  type StationRoomStyle,
+  type StationSide,
+} from "./layout";
+import { stationPaletteRow, type StationMaterials } from "./materials";
+import {
+  STATION_CUT_M,
+  STATION_OPENING_HEIGHT_M,
+  type StationPieceSet,
+  type StationFloorSpec,
+} from "./pieces";
+
+/** Same bit as cabin-lighting: lit by the deck's own light, not by the sun. */
+const COVERED = 0x10000000;
+
+/** Openings with leaves that slide. */
+export const STATION_LEAF_KINDS = new Set<StationOpening["kind"]>([
+  "sliding",
+  "glass",
+  "staff",
+  "cargo",
+  "blast",
+  "airlock",
+  "berth",
+]);
+
+/** How much of the deck's even light a room keeps beside its own lamps. */
+const AMBIENT: Record<StationRoomStyle, number> = {
+  public: 0.52,
+  medical: 0.62,
+  garden: 0.55,
+  bay: 0.42,
+  works: 0.42,
+};
+/**
+ * The ceiling is not drawn, but its lamps are felt: pools of light in rows, this
+ * far apart and this strong. `tint` is the share of the room's own lamp colour.
+ */
+const CEILING: Record<
+  StationRoomStyle,
+  { step: number; watts: number; tint: number }
+> = {
+  public: { step: 8, watts: 26, tint: 0.35 },
+  medical: { step: 6, watts: 12, tint: 0.2 },
+  garden: { step: 8, watts: 16, tint: 0.3 },
+  bay: { step: 12, watts: 34, tint: 0.4 },
+  works: { step: 8, watts: 34, tint: 0.45 },
+};
+
+/** Height of the lamps that are not drawn. */
+const CEILING_M = 3.5;
+
+export interface StationRoomView {
+  id: string;
+  /** Station frame, at the floor of the room. Other parts hang on this. */
+  node: TransformNode;
+  sides: {
+    side: StationSide;
+    full: Mesh[];
+    low: Mesh[];
+  }[];
+  triangles: number;
+}
+
+const wingOf = (plan: StationPlan, id: string) =>
+  plan.wings.find((wing) => wing.id === id)!;
+
+/** Walls and doors on the edges of one floor, in the floor's own metres. */
+function wallsOfFloor(
+  sides: readonly StationSide[],
+  a: StationPoint,
+  b: StationPoint,
+  d: StationPoint,
+) {
+  const w = Math.hypot(b[0] - a[0], b[1] - a[1]),
+    h = Math.hypot(d[0] - a[0], d[1] - a[1]),
+    ux = [(b[0] - a[0]) / w, (b[1] - a[1]) / w] as const,
+    uy = [(d[0] - a[0]) / h, (d[1] - a[1]) / h] as const,
+    out: NonNullable<StationFloorSpec["walls"]>[number][] = [];
+  for (const { turn, walls, openings } of sides)
+    for (const { from, length, door } of [
+      ...walls
+        .filter(({ wall }) => /^(wall|hull|glass)$/.test(wall.kind))
+        .map(({ from, length }) => ({ from, length, door: false })),
+      ...openings.map(({ at, width }) => ({
+        from: [
+          at[0] - (Math.cos(turn) * width) / 2,
+          at[1] - (Math.sin(turn) * width) / 2,
+        ],
+        length: width,
+        door: true,
+      })),
+    ]) {
+      const local = (at: number): [number, number] => {
+          const x = from[0]! + Math.cos(turn) * at - a[0],
+            y = from[1]! + Math.sin(turn) * at - a[1];
+          return [x * ux[0] + y * ux[1], x * uy[0] + y * uy[1]];
+        },
+        [p, q] = [local(0), local(length)],
+        on = (v: number, line: number) => Math.abs(v - line) < 0.02,
+        add = (side: 0 | 1 | 2 | 3, s: number, t: number, most: number) => {
+          const [lo, hi] = [
+            Math.max(0, Math.min(s, t)),
+            Math.min(most, Math.max(s, t)),
+          ];
+          if (hi - lo > 0.5) out.push({ side, from: lo, to: hi, door });
+        };
+      if (on(p[1], 0) && on(q[1], 0)) add(0, p[0], q[0], w);
+      if (on(p[0], w) && on(q[0], w)) add(1, p[1], q[1], h);
+      if (on(p[1], h) && on(q[1], h)) add(2, w - p[0], w - q[0], w);
+      if (on(p[0], 0) && on(q[0], 0)) add(3, h - p[1], h - q[1], h);
+    }
+  return out;
+}
+
+export function createStationRoom(
+  scene: Scene,
+  parent: TransformNode,
+  station: CompiledStation,
+  roomId: string,
+  pieces: StationPieceSet,
+  materials: StationMaterials,
+  /** Seen from space through glass: lit from outside, its doors shut, whole
+   * walls only. */
+  fromSpace = false,
+): StationRoomView | undefined {
+  const layout = stationRoomLayout(station, roomId);
+  if (!layout) return undefined;
+  const { room } = layout,
+    { plan } = station,
+    deck = station.decks.get(room.deck)!,
+    row = stationPaletteRow(plan, room.district),
+    height = plan.clearHeightM,
+    look = (at: StationPoint) => ({
+      seed: stationSeed(roomId, Math.round(at[0]), Math.round(at[1])),
+      style: stationRoomStyle(room),
+    });
+  const node = new TransformNode(`station-room:${roomId}`, scene);
+  node.parent = parent;
+  node.position.y = layout.elevationM;
+  let triangles = 0;
+  const lights: StationLight[] = [],
+    lampsOf = (geometry: StationGeometry) => {
+      for (const { at, watts, slot, row } of geometry.lamps)
+        lights.push({ at, watts, color: materials.lampColor(slot, row) });
+    };
+  const finish = (
+    geometry: ReturnType<typeof createStationGeometry>,
+    name: string,
+    role: MeshRole,
+    material = materials.solid,
+  ) => {
+    // From space the sun lights a room as well.
+    geometry.light(lights, fromSpace ? 1 : AMBIENT[stationRoomStyle(room)]);
+    const mesh = geometry.build(`station:${roomId}:${name}`, scene);
+    if (!mesh) return [];
+    triangles += geometry.triangles;
+    mesh.parent = node;
+    mesh.material = material;
+    if (!fromSpace) mesh.layerMask |= COVERED;
+    mesh.receiveShadows = false;
+    setMeshRole(mesh, role);
+    return [mesh];
+  };
+
+  const base = createStationGeometry(row);
+  const turnOf = (wing: string) =>
+    ((plan.wings.find(({ id }) => id === wing)?.angleDeg ?? 0) * Math.PI) / 180;
+  for (const floor of layout.room.floors) {
+    // Floors are rectangles of the wing grid, or a joint's own small shape.
+    const a = floor[0]!,
+      b = floor[1]!,
+      d = floor[floor.length - 1]!;
+    if (floor.length !== 4 || roomId.startsWith("joint:")) {
+      base.plate("metal", floor, 0, 0.7);
+      continue;
+    }
+    const sink = base.at(a[0], a[1], 0, Math.atan2(b[1] - a[1], b[0] - a[0])),
+      size = {
+        w: Math.hypot(b[0] - a[0], b[1] - a[1]),
+        d: Math.hypot(d[0] - a[0], d[1] - a[1]),
+      };
+    pieces.floor(sink, {
+      ...size,
+      bay: room.kind === "bay",
+      walls: wallsOfFloor(layout.sides, a, b, d),
+      // Many doors: people pass through here on their way.
+      street:
+        deck.openings.filter(({ rooms }) => rooms.includes(roomId)).length > 3,
+      ...look(a),
+    });
+    if (fromSpace) continue;
+    const { step, watts, tint } = CEILING[stationRoomStyle(room)],
+      own = materials.lampColor("emit_b", row),
+      color = own.map((v) => 1 + (v - 1) * tint) as [number, number, number],
+      [nx, ny] = [size.w, size.d].map((n) =>
+        Math.max(1, Math.round(n / step)),
+      ) as [number, number];
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < ny; j++) {
+        const [u, v] = [(i + 0.5) / nx, (j + 0.5) / ny];
+        lights.push({
+          at: [
+            a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * v,
+            CEILING_M,
+            -(a[1] + (b[1] - a[1]) * u + (d[1] - a[1]) * v),
+          ],
+          watts,
+          color,
+        });
+      }
+  }
+  const curtains = createStationGeometry(row);
+  for (const side of layout.sides)
+    for (const { from, length, wall } of side.walls) {
+      const sink = base.at(from[0], from[1], 0, side.turn);
+      if (wall.kind === "rail" && room.kind !== "void") {
+        pieces.railing(sink, { length });
+        pieces.voidEdge(sink, { length });
+      }
+      if (wall.kind === "curtain") {
+        pieces.bayMouth(sink, { length });
+        pieces.curtain(curtains.at(from[0], from[1], 0, side.turn), {
+          length,
+          height,
+        });
+      }
+    }
+  for (const area of deck.links) {
+    if (area.room !== roomId) continue;
+    const spec = plan.links.find(({ id }) => id === area.id)!,
+      floors = spec.stops.map((stop) => stationDeckElevation(plan, stop.deck)),
+      origin = area.polygon[0]!;
+    pieces.link[spec.kind](
+      base.at(origin[0], origin[1], 0, turnOf(spec.wing)),
+      {
+        w: spec.rect[2] - spec.rect[0],
+        d: spec.rect[3] - spec.rect[1],
+        from: Math.min(...floors),
+        to: Math.max(...floors),
+        at: layout.elevationM,
+      },
+    );
+  }
+  for (const fixture of plan.fixtures) {
+    if (fixture.room !== roomId) continue;
+    const [x, y] = wingToStation(wingOf(plan, fixture.wing), fixture.at);
+    const size = stationFixtureSize(fixture) ?? [1, 1, 1];
+    (pieces.fixture[fixture.kind] ?? pieces.box)(
+      base.at(
+        x,
+        y,
+        0,
+        turnOf(fixture.wing) + (fixture.rotationDeg * Math.PI) / 180,
+      ),
+      { id: fixture.id, kind: fixture.kind, size },
+    );
+  }
+  const drawSide = (side: StationSide, low: boolean) => {
+    const solid = createStationGeometry(row),
+      clear = createStationGeometry(row);
+    for (const { from, length, wall } of side.walls)
+      if (wall.glass) {
+        pieces.windowWall(solid.at(from[0], from[1], 0, side.turn), {
+          length,
+          height,
+          low,
+          outer: true,
+          ...look(from),
+        });
+        if (!low && !fromSpace)
+          pieces.pane(
+            clear.at(from[0], from[1], 0, side.turn).at(length / 2, 0),
+            { width: length, from: 0.95, to: height - 0.5 },
+          );
+      } else if (wall.kind === "wall" || wall.kind === "hull")
+        pieces.wall(solid.at(from[0], from[1], 0, side.turn), {
+          length,
+          height,
+          low,
+          outer: wall.kind === "hull",
+          ...look(from),
+        });
+    for (const { at, width, opening } of side.openings) {
+      const sink = solid.at(at[0], at[1], 0, side.turn),
+        top = STATION_OPENING_HEIGHT_M[opening.kind];
+      pieces.opening(sink, {
+        width,
+        height: top,
+        wallHeight: height,
+        kind: opening.kind,
+        low,
+      });
+      if (opening.kind === "counter") pieces.counter(sink, { width });
+      if (fromSpace && STATION_LEAF_KINDS.has(opening.kind))
+        for (const leaf of [
+          sink.at(-width / 2, 0),
+          sink.at(width / 2, 0, 0, Math.PI),
+        ])
+          pieces.doorLeaf(leaf, {
+            width: width / 2,
+            height: top,
+            kind: opening.kind as "sliding",
+          });
+      if (!low && opening.kind === "window")
+        pieces.pane(clear.at(at[0], at[1], 0, side.turn), {
+          width,
+          from: STATION_CUT_M,
+          to: top,
+        });
+    }
+    for (const corner of side.posts)
+      pieces.wallPost(solid.at(corner[0], corner[1], 0, side.turn), {
+        height,
+        low,
+      });
+    if (!low) lampsOf(solid);
+    const name = `${low ? "low" : "full"}:${Math.round((side.turn * 180) / Math.PI)}:${side.at.map((v) => v.toFixed(1)).join()}`;
+    return () => [
+      ...finish(solid, name, "wall"),
+      ...finish(clear, `${name}:glass`, "effect", materials.clear),
+    ];
+  };
+  // First everything is laid out, so that each mesh knows all lamps around it.
+  const drawn = layout.sides
+    .filter(
+      (side) =>
+        side.openings.length ||
+        side.walls.some(
+          ({ wall }) => wall.kind === "wall" || wall.kind === "hull",
+        ),
+    )
+    .map((side) => ({
+      side,
+      full: drawSide(side, false),
+      low: fromSpace ? undefined : drawSide(side, true),
+    }));
+  lampsOf(base);
+  finish(base, "floor", "floor");
+  finish(curtains, "curtain", "effect", materials.clear);
+  return {
+    id: roomId,
+    node,
+    sides: drawn.map(({ side, full, low }) => ({
+      side,
+      full: full(),
+      low: low?.() ?? [],
+    })),
+    triangles,
+  };
+}
+/** The middle of a room, station frame. */
+export function stationRoomCenter(
+  station: CompiledStation,
+  roomId: string,
+): StationPoint | undefined {
+  const room = station.rooms.get(roomId);
+  if (!room) return undefined;
+  const n = room.polygon.length;
+  return room.polygon.reduce<StationPoint>(
+    ([x, y], p) => [x + p[0] / n, y + p[1] / n],
+    [0, 0],
+  );
+}

@@ -18,6 +18,7 @@ import {
   spatialCell,
   withinSpaceDiscovery,
 } from "@sidereal/sim/spatial-cells";
+import { HATCH_RANGE_M, placedCellOf, rememberedContacts } from "./ship-place";
 import { TRUSTED_PREFAB_BLUEPRINT_PREFIX } from "@sidereal/sim/game-ship-access";
 import {
   prefabExteriorAssetId,
@@ -59,6 +60,20 @@ export interface SharedViewContext {
             shipId: string;
             connected: boolean;
           }>;
+        };
+      };
+      stationVisit?: {
+        characterId: {
+          find(
+            id: string,
+          ): { stationId: string; returnShipId: string } | null | undefined;
+        };
+      };
+      stationPlanHost?: {
+        stationId: {
+          find(
+            id: string,
+          ): { systemId: string; x: number; y: number } | null | undefined;
         };
       };
       activeCharacterSession?: ActiveCharacterReadDb["activeCharacterSession"];
@@ -217,7 +232,7 @@ function admission(ctx: SharedViewContext): AdmissionRow | undefined {
     !row.owner.isEqual(ctx.sender) ||
     !actor?.connected ||
     !actor.owner.isEqual(ctx.sender) ||
-    actor.shipId !== row.shipId ||
+    (actor.shipId !== row.shipId && !visitingFrom(ctx, actor, row)) ||
     (ctx.db.constructionLocation.characterId.find(actor.id) &&
       !hasAcceptedAuthoredFlight(ctx, actor) &&
       !acceptedPassengerAccess(ctx, actor.id).readInterior) ||
@@ -226,10 +241,22 @@ function admission(ctx: SharedViewContext): AdmissionRow | undefined {
     return undefined;
   return row;
 }
+/** On a station the admission still names the ship they came from. */
+const visitingFrom = (
+  ctx: SharedViewContext,
+  actor: { id: string; shipId: string },
+  row: { shipId: string },
+) => {
+  const visit = ctx.db.stationVisit?.characterId.find(actor.id);
+  return visit?.stationId === actor.shipId && visit.returnShipId === row.shipId;
+};
 /**
  * The admitted viewer's discovery centre: their EVA body while outside a ship (EVA milestone 1),
  * otherwise their ship. `center` stays the admitted ship's motion row (always visible to its own
  * character); `point` is where discovery is measured from.
+ *
+ * In a view `point` reads the ship's exact position when it is used, and `cells` only its map cell.
+ * Use `point` as late as possible: a view that used it runs again at every step of a flight.
  */
 export function spaceObserver(ctx: SharedViewContext) {
   const admitted = admission(ctx);
@@ -237,14 +264,37 @@ export function spaceObserver(ctx: SharedViewContext) {
   const center = ctx.db.shipWorldMotion.shipId.find(admitted.shipId);
   if (!center || center.systemId !== admitted.systemId) return undefined;
   const eva = ctx.db.evaBody?.characterId.find(admitted.characterId);
-  const point =
-    eva && eva.systemId === admitted.systemId
-      ? { x: eva.x, y: eva.y }
-      : { x: center.x, y: center.y };
+  const visit = ctx.db.stationVisit?.characterId.find(admitted.characterId),
+    host = visit && ctx.db.stationPlanHost?.stationId.find(visit.stationId);
+  const outside = eva && eva.systemId === admitted.systemId ? eva : undefined,
+    aboard = host?.systemId === admitted.systemId ? host : undefined,
+    from = outside ?? aboard;
+  /** Whose contacts the world step remembers. Nobody's while outside. */
+  const observerId = outside
+    ? undefined
+    : aboard
+      ? visit!.stationId
+      : admitted.shipId;
+  const cell = from ? undefined : placedCellOf(center);
+  if (cell)
+    return {
+      admitted,
+      center,
+      observerId,
+      get point() {
+        return { x: center.x, y: center.y };
+      },
+      get cells() {
+        return neighboringSpatialCells(cell());
+      },
+    };
+  const { x, y } = from ?? center,
+    point = { x, y };
   try {
     return {
       admitted,
       center,
+      observerId,
       point,
       cells: neighboringSpatialCells(spatialCell(point)),
     };
@@ -288,17 +338,75 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
     a.shipId < b.shipId ? -1 : a.shipId > b.shipId ? 1 : 0,
   );
 }
-function bodyContacts(
+const contactsFrom = (
   ctx: SharedViewContext,
-): { body: SystemBodyRow; motion: BodyMotionRow }[] {
+  origin: NonNullable<ReturnType<typeof spaceObserver>>,
+) =>
+  origin.observerId === undefined
+    ? undefined
+    : rememberedContacts(ctx.db, origin.observerId, origin.admitted.systemId);
+/**
+ * Ids of the ships in `visible_ship_motion`, in the same order. Views that show something about
+ * these ships other than their motion ask this: it changes only when a ship comes or goes.
+ */
+export function visibleShipIds(ctx: SharedViewContext): string[] {
+  const origin = observer(ctx),
+    ids = origin && contactsFrom(ctx, origin)?.ships();
+  if (!origin || !ids) return shipContacts(ctx).map((m) => m.shipId);
+  const own = origin.center.shipId;
+  return ids.includes(own)
+    ? ids
+    : [...ids, own].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+/** Of these, the ships whose public hatch state can be read. */
+export function hatchShipIds(ctx: SharedViewContext): string[] {
   const origin = observer(ctx);
   if (!origin) return [];
-  const found = new Map<
-    string,
-    { body: SystemBodyRow; motion: BodyMotionRow }
-  >();
+  const near = contactsFrom(ctx, origin)?.near();
+  if (near && near.length <= HATCH_SHIP_LIMIT) return near;
+  return shipContacts(ctx)
+    .map((motion) => ({
+      motion,
+      distance: Math.hypot(
+        motion.x - origin.point.x,
+        motion.y - origin.point.y,
+      ),
+    }))
+    .filter(
+      (contact) =>
+        Number.isFinite(contact.distance) && contact.distance <= HATCH_RANGE_M,
+    )
+    .sort(
+      (a, b) =>
+        a.distance - b.distance ||
+        a.motion.shipId.localeCompare(b.motion.shipId),
+    )
+    .slice(0, HATCH_SHIP_LIMIT)
+    .map((contact) => contact.motion.shipId);
+}
+const HATCH_SHIP_LIMIT = 128;
+type BodyContact = {
+  readonly body: SystemBodyRow;
+  readonly motion: BodyMotionRow | null | undefined;
+};
+function bodyContacts(ctx: SharedViewContext): BodyContact[] {
+  const origin = observer(ctx);
+  if (!origin) return [];
+  const remembered = contactsFrom(ctx, origin)?.bodies();
+  const found = new Map<string, BodyContact>();
   let examined = 0;
-  for (const cell of origin.cells)
+  for (const id of remembered ?? []) {
+    const body = ctx.db.systemBody.id.find(id);
+    // A drifting rock moves at every step, and its description does not need to know.
+    if (body)
+      found.set(id, {
+        body,
+        get motion() {
+          return ctx.db.bodyWorldMotion.bodyId.find(id);
+        },
+      });
+  }
+  for (const cell of remembered ? [] : origin.cells)
     for (const motion of ctx.db.bodyWorldMotion.by_cell.filter([
       origin.admitted.systemId,
       BigInt(cell.cellX),
@@ -358,13 +466,13 @@ export function visibleShipDescriptions(
   ctx: SharedViewContext,
   resolve: PublishedExteriorResolver,
 ) {
-  return shipContacts(ctx).flatMap((m) => {
-    const ship = ctx.db.ship.id.find(m.shipId),
-      asset = resolve(m.shipId);
+  return visibleShipIds(ctx).flatMap((shipId) => {
+    const ship = ctx.db.ship.id.find(shipId),
+      asset = resolve(shipId);
     return ship && asset
       ? [
           {
-            shipId: m.shipId,
+            shipId,
             publishedExteriorAssetId: asset.publishedExteriorAssetId,
             appearanceRevision: asset.appearanceRevision,
             displayName: ship.name,
@@ -450,13 +558,13 @@ export function visibleActuatorExhaust(
     sourceId: string;
     throttle: number;
   }[] = [];
-  for (const m of shipContacts(ctx)) {
-    if (ctx.db.constructionFlightDirty.shipId.find(m.shipId)) continue;
-    const compiled = ctx.db.constructionFlightCompiled.shipId.find(m.shipId);
+  for (const shipId of visibleShipIds(ctx)) {
+    if (ctx.db.constructionFlightDirty.shipId.find(shipId)) continue;
+    const compiled = ctx.db.constructionFlightCompiled.shipId.find(shipId);
     if (compiled?.status !== "ready") continue;
-    for (const s of exhaustSources(m.shipId, compiled.actuatorsJson)) {
+    for (const s of exhaustSources(shipId, compiled.actuatorsJson)) {
       const raw =
-        ctx.db.actuatorOutput.id.find(`${m.shipId}:${s.id}`)?.throttle ?? 0;
+        ctx.db.actuatorOutput.id.find(`${shipId}:${s.id}`)?.throttle ?? 0;
       const throttle =
         Math.round(
           Math.max(0, Math.min(1, Number.isFinite(raw) ? raw : 0)) *
@@ -464,8 +572,8 @@ export function visibleActuatorExhaust(
         ) / EXHAUST_THROTTLE_STEPS;
       if (throttle > 0)
         out.push({
-          key: `${m.shipId}/${s.sourceId}`,
-          shipId: m.shipId,
+          key: `${shipId}/${s.sourceId}`,
+          shipId,
           sourceId: s.sourceId,
           throttle,
         });
@@ -474,10 +582,9 @@ export function visibleActuatorExhaust(
   return out;
 }
 export function visibleBodyMotion(ctx: SharedViewContext) {
-  return bodyContacts(ctx).map(({ body, motion }) => ({
-    bodyId: body.id,
-    ...projectMotion(motion),
-  }));
+  return bodyContacts(ctx).flatMap(({ body, motion }) =>
+    motion ? [{ bodyId: body.id, ...projectMotion(motion) }] : [],
+  );
 }
 export function visibleBodyDescriptions(ctx: SharedViewContext) {
   return bodyContacts(ctx).map(({ body }) => ({

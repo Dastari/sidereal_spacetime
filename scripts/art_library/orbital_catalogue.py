@@ -401,6 +401,19 @@ def classify(path, crew):
         )
     if family in {"ship-access", "wayfarer-access", "hull-access"}:
         return "Structure", label(family), name
+    if family == "factory" and revision == "conveyor":
+        # Each file holds a whole set: all belt pieces, or half of the goods.
+        title = "Belt pieces" if stem == "pieces" else name.replace("Stock", "Belt goods")
+        return "Interiors", "Conveyors", title
+    if family == "factory" and revision == "industry":
+        theme, size = stem.rsplit("-", 1)
+        machine = {
+            "fabricator_sm": "Small fabricator",
+            "fabricator_md": "Medium fabricator",
+            "fabricator_lg": "Large fabricator",
+        }.get(parent, label(parent))
+        size = {"sm": "Small", "md": "Medium", "lg": "Large", "xl": "Extra large"}[size]
+        return "Interiors", "Factory machines", f"{machine} · {size} · {label(theme)}"
     raise ValueError(f"Unclassified asset {path}")
 
 
@@ -412,6 +425,8 @@ def include(path):
             "crew/study-v2-r001/",
             "crew/heads/refinement-",
             "construction/boundary-r001/",
+            # Station files hold hundreds of loose pieces, all at one place.
+            "station/",
         )
     ):
         return False

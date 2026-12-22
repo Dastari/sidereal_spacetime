@@ -23,3 +23,6 @@ packages/content/src/wayfarer-rebuild-r002.json
 packages/content/src/wayfarer-threshold-proof.json
 packages/content/src/wayfarer-walking-proof.json
 packages/sim/src/wayfarer-refit-fuel-proof.json
+
+# Written by scripts/art_library/station_kit/build.py, one piece a line.
+scripts/art_library/station_kit/pieces.json

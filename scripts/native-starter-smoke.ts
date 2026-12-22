@@ -6,6 +6,7 @@ import { WALK_SPEED_MPS } from "../packages/sim/src/index";
 import { prefabFlightModel } from "../packages/sim/src/prefab-flight";
 import { prefabPilotPose } from "../packages/sim/src/construction-pilot";
 import { prefabWalkRoute } from "../packages/sim/src/prefab-construction";
+import { enterOnFreshPower } from "../apps/client/src/pilot-power";
 import { traversalWait as wait } from "./traversal-smoke";
 
 /** The starter ship the standard smoke configures (the owner-picked Wren). */
@@ -48,12 +49,16 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
     });
   let stopped = false;
   let brakingDistance = 0.35;
+  let nudge = 1;
+  const begun = Date.now(),
+    seen: string[] = [];
   try {
     while (Date.now() < Math.min(stallAt, end)) {
       const { localX, localY } = [...c.db.ownCharacters.iter()][0]!;
       const dx = x - localX,
         dy = y - localY;
       const remaining = Math.hypot(dx, dy);
+      seen.push(`${Date.now() - begun}:${remaining.toFixed(2)}`);
       if (remaining < 0.07) {
         // A late server step can advance the outgoing command while accepting
         // the stop. Qualify the settled pose before asking for the seat.
@@ -68,7 +73,12 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
         best = remaining;
         stallAt = Date.now() + 15000;
       }
-      const scale = Math.max(brakingDistance, remaining);
+      // Late server steps pay a held command for up to 350 ms at once. Close by, that walks
+      // past the point again and again (#516): nudge, stop, and look where that ended.
+      const near = remaining < 1;
+      const scale = near
+        ? Math.max(1 / nudge, remaining)
+        : Math.max(brakingDistance, remaining);
       stopped = false;
       await c.reducers.setIntent({
         sequence: nextSequence(c),
@@ -79,6 +89,16 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
         sprint: false,
       });
       await new Promise((r) => setTimeout(r, 60));
+      if (near) {
+        await stop();
+        stopped = true;
+        // Without gravity the body moves at a quarter of the speed: push harder.
+        const at = [...c.db.ownCharacters.iter()][0]!;
+        const moved = Math.hypot(at.localX - localX, at.localY - localY);
+        if (moved < remaining * 0.3) nudge = Math.min(8, nudge * 2);
+        else if (moved > remaining) nudge = Math.max(1, nudge / 2);
+        continue;
+      }
       // Brake over at least one observed command interval. On a powered
       // deck several sweeps can arrive together between observations.
       const after = [...c.db.ownCharacters.iter()][0]!;
@@ -90,7 +110,7 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
     }
     const a = [...c.db.ownCharacters.iter()][0]!;
     throw Error(
-      `Native walk blocked at ${a.localX},${a.localY} toward ${x},${y}`,
+      `Native walk blocked at ${a.localX},${a.localY} toward ${x},${y}; last ms:metres left ${seen.slice(-12).join(" ")}`,
     );
   } finally {
     if (!stopped) await stop();
@@ -122,9 +142,7 @@ type EventTable = {
 };
 
 /**
- * Wake immediately when SpacetimeDB delivers a fresh power/flight row update
- * instead of burning up to 40 ms in `traversalWait` polling against the
- * server's 100 ms power-freshness window. Falls back to `traversalWait` for
+ * Wake when SpacetimeDB delivers a power or flight row. Falls back to `traversalWait` for
  * minimal test doubles that omit event registration methods.
  */
 async function waitForPilotReadiness(
@@ -182,19 +200,13 @@ async function waitForPilotReadiness(
 }
 
 export async function acquireNativePilot(c: DbConnection) {
-  // Wait for a newly observed powered solve. The actor-filtered power view is
-  // already server-freshness checked. Its tick is floor(solvedMicros / 50_000),
-  // not the exact solve timestamp: local wall-clock age adds quantization, clock
-  // skew and delivery latency, so it cannot impose a tighter freshness gate.
-  // The single entry command below still receives exact server-time, station
-  // proximity, access and power validation; never retry an authority rejection.
+  // The entry command still receives exact server-time, station proximity, access and power
+  // validation. It is repeated only while the server says that its power solve is too old:
+  // somebody who is not seated does not see the tick of the last solve (#512).
   const currentFlight = () => {
     const shipId = [...c.db.ownCharacters.iter()][0]?.shipId;
     return [...c.db.ownAuthoredFlights.iter()].find((f) => f.shipId === shipId);
   };
-  const initial = currentFlight();
-  const initialPowerTick =
-    (initial && c.db.ownShipPower.shipId.find(initial.shipId)?.tick) ?? 0n;
   let lastReadiness: Record<string, unknown> = {};
   const ready = () => {
     const flight = currentFlight();
@@ -206,21 +218,19 @@ export async function acquireNativePilot(c: DbConnection) {
       flightAdmitted: flight?.flightAdmitted,
       physicsStatus: physics?.status,
       corePowered: power?.corePowered,
-      newPoweredTickObserved: !!power && power.tick > initialPowerTick,
     };
     return (
       !!flight?.active &&
       flight.flightAdmitted &&
       physics?.status === "ready" &&
-      !!power?.corePowered &&
-      power.tick > initialPowerTick
+      !!power?.corePowered
     );
   };
   try {
     await waitForPilotReadiness(
       c,
       ready,
-      "starter fresh powered tick and compiled flight ready",
+      "starter powered and compiled flight ready",
     );
   } catch (error) {
     console.error(
@@ -233,12 +243,13 @@ export async function acquireNativePilot(c: DbConnection) {
     f?.active && f.flightAdmitted,
     "starter ship has accepted active flight admission",
   );
-  // Send one command; a real authority failure still fails the smoke.
-  await c.reducers.enterAuthoredPilot({
+  const entry = {
     stationId: f.stationId,
     expectedStationRevision: f.stationRevision,
     operationId: crypto.randomUUID(),
-  });
+  };
+  // One request; a real authority failure still fails the smoke.
+  await enterOnFreshPower(() => c.reducers.enterAuthoredPilot(entry), ready);
   await wait(
     () => currentFlight()?.seatState === "seated",
     "native pilot entry",

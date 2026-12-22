@@ -16,6 +16,12 @@ vi.mock("./auth", () => ({
     if (!ctx.live) throw Error("Live game required");
   },
 }));
+vi.mock("./station-outside", () => ({
+  personOf: () => {
+    throw Error("Nobody is on a station here");
+  },
+  stationPeopleSeenFromSpace: () => [],
+}));
 vi.mock("./combat", () => ({ clearAim: () => {} }));
 vi.mock("./construction-doors", () => ({ constructionCollision: () => ({}) }));
 vi.mock("../../sim/src/construction-collision", () => ({
@@ -115,6 +121,10 @@ function fixture() {
     constructionLocation: "characterId",
     worldAdmission: "characterId",
     shipWorldMotion: "shipId",
+    shipPlace: "shipId",
+    shipCell: "shipId",
+    spaceContacts: "observerId",
+    shipPowerLevel: "shipId",
     constructionPassengerGrant: "id",
     constructionPassengerVisit: "characterId",
     constructionPassengerReceipt: "id",

@@ -93,6 +93,31 @@ test.each([10, 30])(
   },
 );
 
+test("late server steps cannot carry the final approach past the point for ever", async () => {
+  vi.useFakeTimers();
+  // A held command keeps walking at full deck speed and is only seen again 300 ms later.
+  const actor = { localX: 2.8, localY: -1.42 };
+  let held = { dx: 0, dy: 0 };
+  const connection = {
+    db: { ownCharacters: { iter: () => [{ ...actor }] } },
+    reducers: {
+      setIntent: async (next: { dx: number; dy: number }) => {
+        await new Promise((resolve) => setTimeout(resolve, 240));
+        actor.localX += held.dx * 4.8 * 0.3;
+        actor.localY += held.dy * 4.8 * 0.3;
+        held = { dx: next.dx, dy: next.dy };
+      },
+    },
+  } as unknown as DbConnection;
+  const walk = walkNative(connection, 2.65, -1.25);
+  const done = expect(walk).resolves.toBeUndefined();
+  await vi.runAllTimersAsync();
+  await done;
+  expect(Math.hypot(actor.localX - 2.65, actor.localY + 1.25)).toBeLessThan(
+    0.07,
+  );
+});
+
 test("a stop that settles past the helm needs a second approach", async () => {
   vi.useFakeTimers();
   const { actor, connection, setIntent } = darkDeck();
@@ -137,15 +162,8 @@ test("a blocked walk still fails and clears input after 15 seconds", async () =>
   );
 });
 
-test("new server-filtered powered tick dispatches once despite tick-floor wallclock age", async () => {
+test("a powered ship dispatches one entry without waiting for a newer tick", async () => {
   const f = fixture();
-  // Reproduce a 75ms local age at the next tick floor, with only 26ms actual
-  // solve age. The former client <=50ms check prevented any entry dispatch.
-  vi.spyOn(Date, "now").mockReturnValue(101 * 50 + 75);
-  probe.afterFirstRead = () => {
-    expect(probe.firstReady).toBe(false);
-    f.power.tick++;
-  };
   await acquireNativePilot(f.connection);
   expect(f.enter).toHaveBeenCalledTimes(1);
   expect(f.enter).toHaveBeenCalledWith({
@@ -155,8 +173,9 @@ test("new server-filtered powered tick dispatches once despite tick-floor wallcl
   });
 });
 
-test("cached powered state cannot dispatch and timeout diagnostics omit private IDs", async () => {
+test("an unpowered ship cannot dispatch and timeout diagnostics omit private IDs", async () => {
   const f = fixture();
+  f.power.corePowered = false;
   const diagnostic = vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(acquireNativePilot(f.connection)).rejects.toThrow(
     "READINESS_NOT_OBSERVED",
@@ -165,7 +184,7 @@ test("cached powered state cannot dispatch and timeout diagnostics omit private 
   const printed = JSON.stringify(diagnostic.mock.calls);
   expect(printed).not.toContain(f.flight.shipId);
   expect(printed).not.toContain(f.flight.stationId);
-  expect(printed).toContain("newPoweredTickObserved");
+  expect(printed).toContain("corePowered");
 });
 
 test.each(["inactive", "unadmitted", "unpowered", "uncompiled"])(
@@ -195,54 +214,58 @@ test("exact server station rejection propagates without retry or movement mutati
   expect(f.flight.seatState).toBe("none");
 });
 
-test("event-capable tables wake immediately on ownShipPower update without polling delay and clean up listeners", async () => {
-  const f = fixture();
-  const powerListeners = new Set<() => void>();
-  const addPower = vi.fn((cb: () => void) => powerListeners.add(cb));
-  const removePower = vi.fn((cb: () => void) => powerListeners.delete(cb));
+/** Power is away at first; `restore` delivers the row to whoever listens. */
+function withPowerEvents(f: ReturnType<typeof fixture>) {
+  const listeners = new Set<() => void>(),
+    add = (cb: () => void) => listeners.add(cb),
+    remove = (cb: () => void) => listeners.delete(cb);
   Object.assign(f.connection.db.ownShipPower, {
-    onInsert: addPower,
-    removeOnInsert: removePower,
-    onUpdate: addPower,
-    removeOnUpdate: removePower,
+    onInsert: add,
+    removeOnInsert: remove,
+    onUpdate: add,
+    removeOnUpdate: remove,
   });
-
+  f.power.corePowered = false;
+  return {
+    listeners,
+    restore() {
+      f.power.corePowered = true;
+      for (const cb of [...listeners]) cb();
+    },
+  };
+}
+test("event-capable tables wake immediately on ownShipPower update without polling delay and clean up listeners", async () => {
+  const f = fixture(),
+    { listeners, restore } = withPowerEvents(f);
   const pending = acquireNativePilot(f.connection);
-  // Cached power tick must not dispatch before an update arrives.
   await Promise.resolve();
   expect(f.enter).not.toHaveBeenCalled();
-  expect(powerListeners.size).toBe(1);
-
-  // Server delivers a fresh powered tick: event wake dispatches immediately with zero polling calls for readiness.
-  f.power.tick++;
-  for (const cb of [...powerListeners]) cb();
+  expect(listeners.size).toBe(1);
+  restore();
   await pending;
-
   expect(f.enter).toHaveBeenCalledTimes(1);
-  expect(powerListeners.size).toBe(0);
+  expect(listeners.size).toBe(0);
   // Only the post-dispatch seated check uses traversalWait (1 call, not 2).
   expect(probe.waitCalls).toBe(1);
 });
 
-test("stale-power and lease-loss SenderErrors propagate directly without blanket retries and release event listeners", async () => {
-  for (const message of [
-    "Ship power state is stale; wait for the next server power tick",
-    "Current input lease required",
-  ]) {
-    const f = fixture();
-    const powerListeners = new Set<() => void>();
-    Object.assign(f.connection.db.ownShipPower, {
-      onUpdate: (cb: () => void) => powerListeners.add(cb),
-      removeOnUpdate: (cb: () => void) => powerListeners.delete(cb),
-    });
-    const rejection = Error(message);
-    f.enter.mockRejectedValue(rejection);
+test("a server that is behind gets the same request again, a lost lease does not", async () => {
+  const stale = fixture();
+  stale.enter.mockRejectedValueOnce(
+    Error("Ship power state is stale; wait for the next server power tick"),
+  );
+  await acquireNativePilot(stale.connection);
+  expect(stale.enter).toHaveBeenCalledTimes(2);
+  const [first, second] = stale.enter.mock.calls as unknown[][];
+  expect(second).toEqual(first);
 
-    const pending = acquireNativePilot(f.connection);
-    f.power.tick++;
-    for (const cb of [...powerListeners]) cb();
-    await expect(pending).rejects.toBe(rejection);
-    expect(f.enter).toHaveBeenCalledTimes(1);
-    expect(powerListeners.size).toBe(0);
-  }
+  const lost = fixture(),
+    { listeners, restore } = withPowerEvents(lost),
+    rejection = Error("Current input lease required");
+  lost.enter.mockRejectedValue(rejection);
+  const pending = acquireNativePilot(lost.connection);
+  restore();
+  await expect(pending).rejects.toBe(rejection);
+  expect(lost.enter).toHaveBeenCalledTimes(1);
+  expect(listeners.size).toBe(0);
 });

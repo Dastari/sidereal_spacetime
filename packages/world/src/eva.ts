@@ -1,3 +1,4 @@
+import { stationContact } from "./station-hull";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { saveCharacter } from "./character-place";
 import { requireShipOperator } from "./ship-operator";
@@ -97,6 +98,7 @@ import {
   isCharacterInVacuumInterior,
 } from "./compartment-pressure";
 import { recordLifecycleEvent } from "./lifecycle";
+import { effectsOf } from "./progression";
 import {
   activeDockedCollarPartner,
   pairedCollarDoorsOpen,
@@ -1209,7 +1211,8 @@ function stepAboard(
   return true;
 }
 
-function commitAboard(
+/** The one write that puts a character on a ship's deck. */
+export function commitAboard(
   ctx: Context,
   actor: CharacterRow,
   body: EvaRow | undefined,
@@ -1601,14 +1604,21 @@ function persistSuitStep(
     dt: EVA.tickSeconds,
     mode: base.mode === "free" ? "free" : "hold",
   });
+  const { oxygenUse, suitUse } = effectsOf(ctx.db, suit.characterId);
+  const used = (before: number, after: number, share: number) =>
+    before - (before - after) * share;
   const next: SuitRow = {
     ...base,
     omega,
     facing,
     massKg: suit.massKg,
-    oxygenLitres: nextResources.oxygenLitres,
-    powerJ: nextResources.powerJ,
-    propellantKg: nextResources.propellantKg,
+    oxygenLitres: used(
+      base.oxygenLitres,
+      nextResources.oxygenLitres,
+      oxygenUse,
+    ),
+    powerJ: used(base.powerJ, nextResources.powerJ, suitUse),
+    propellantKg: used(base.propellantKg, nextResources.propellantKg, suitUse),
   };
   if (
     latest &&
@@ -1739,6 +1749,12 @@ function stepLocal(
     worldState = { ...worldState, ...contact.body };
     contacted = true;
     applyImpact(ctx, actor.id, contact.impactSpeed);
+  }
+  const wall = stationContact(ctx.db, actor.owner, body.systemId, worldState);
+  if (wall) {
+    worldState = { ...worldState, ...wall.body };
+    contacted = true;
+    applyImpact(ctx, actor.id, wall.impactSpeed);
   }
   if (!ctx.db.evaBody.characterId.find(actor.id)) return;
   const captured = evaRecaptureShip(
@@ -1879,6 +1895,11 @@ function stepFree(
     if (!contact) continue;
     state = contact.body;
     applyImpact(ctx, actor.id, contact.impactSpeed);
+  }
+  const wall = stationContact(ctx.db, actor.owner, body.systemId, state);
+  if (wall) {
+    state = wall.body;
+    applyImpact(ctx, actor.id, wall.impactSpeed);
   }
   if (!ctx.db.evaBody.characterId.find(actor.id)) return;
   const shown = evaSuitPresentation(step.allocation);
@@ -2421,7 +2442,7 @@ export function ownEvaAirlockCycle(ctx: ReadContext) {
 export function visibleEvaBodies(ctx: ReadContext) {
   const origin = spaceObserver(ctx);
   if (!origin) return [];
-  const { admitted: admission, point: center, cells } = origin;
+  const { admitted: admission, cells } = origin;
   const actor = ctx.db.character.id.find(admission.characterId);
   if (!actor) return [];
   const out = [];
@@ -2434,7 +2455,10 @@ export function visibleEvaBodies(ctx: ReadContext) {
     ])) {
       if (++examined > 512) return out;
       if (body.systemId !== admission.systemId) continue;
-      if (body.characterId !== actor.id && !withinSpaceDiscovery(center, body))
+      if (
+        body.characterId !== actor.id &&
+        !withinSpaceDiscovery(origin.point, body)
+      )
         continue;
       const character = ctx.db.character.id.find(body.characterId);
       if (!character) continue;

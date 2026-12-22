@@ -40,6 +40,11 @@ import {
   persistedServiceRoutesOf,
 } from "./ship-service-routes";
 import { allocateShipChannelViaRoutes } from "@sidereal/sim/ship-service-routes";
+import {
+  dropPowerLevel,
+  powerLevelFor,
+  syncPowerLevels,
+} from "./ship-power-level";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -233,6 +238,7 @@ export function installPrefabPower(ctx: Context, shipId: string) {
   const pinned = pinnedShip(ctx, shipId);
   reconcile(ctx, shipId, pinned.binding.catalog, compile(ctx, pinned), "issue");
   ctx.db.shipPowerState.shipId.delete(shipId);
+  dropPowerLevel(ctx.db, shipId);
 }
 function initializeLegacy(
   ctx: Context,
@@ -463,6 +469,7 @@ export function stepShipPower(ctx: Context) {
         suspendShipShields(ctx, actor.shipId);
         clearShipControl(ctx.db, actor.shipId);
       }
+    syncPowerLevels(ctx.db, nextClock, []);
     return;
   }
   const selected = admitted
@@ -483,6 +490,7 @@ export function stepShipPower(ctx: Context) {
     );
   // Ships whose solved row is current for the new stamp. Any other row is dropped below.
   const current = new Set<string>();
+  const written = new Set<string>();
   for (const pinned of selected) {
     const { instance, binding, motion } = pinned;
     const shipId = instance.id;
@@ -796,9 +804,11 @@ export function stepShipPower(ctx: Context) {
       supplyJson,
       networksJson: JSON.stringify(result.networks),
     };
-    if (!previous) ctx.db.shipPowerState.insert(next);
-    else if (!sameSolve(previous, next))
-      ctx.db.shipPowerState.shipId.update(next);
+    if (!previous || !sameSolve(previous, next)) {
+      written.add(shipId);
+      if (previous) ctx.db.shipPowerState.shipId.update(next);
+      else ctx.db.shipPowerState.insert(next);
+    }
     current.add(shipId);
     if (
       !previous ||
@@ -814,6 +824,7 @@ export function stepShipPower(ctx: Context) {
   if (ctx.db.shipPowerState.count() !== BigInt(current.size))
     for (const row of [...ctx.db.shipPowerState.iter()])
       if (!current.has(row.shipId)) dropSolve(ctx, row, clock.lastTick);
+  syncPowerLevels(ctx.db, nextClock, written);
 }
 /** Everything a consumer reads except when it was solved. */
 function sameSolve(a: StateRow, b: StateRow) {
@@ -851,6 +862,7 @@ function solvedMicrosOf(
  * tick nor loses the flight impulse that still has to be paid for. */
 function dropSolve(ctx: Context, row: StateRow, fleetTick: bigint) {
   ctx.db.shipPowerState.shipId.delete(row.shipId);
+  dropPowerLevel(ctx.db, row.shipId);
   const marker = ctx.db.shipPowerInstallation.shipId.find(row.shipId);
   const lastSolvedTick = solvedTickOf(row, fleetTick);
   if (marker && marker.lastSolvedTick < lastSolvedTick)
@@ -891,12 +903,22 @@ function matchedSolve(
   shipId: string,
   instance?: InstanceRow,
 ) {
-  const row = ctx.db.shipPowerState.shipId.find(shipId);
-  const clock = ctx.db.shipPowerClock.id.find(0);
+  // Views have no clock. Which tick was solved last does not change their answer, so they read
+  // the level, and the state only for a figure or a tick (ship-power-level.ts).
+  const level = powerLevelFor(ctx.db, shipId, (stored) => {
+    const { lastTick } = ctx.db.shipPowerClock.id.find(0)!;
+    return {
+      ...stored,
+      tick: solvedTickOf(stored, lastTick),
+      solvedMicros: solvedMicrosOf(ctx, stored, lastTick),
+    };
+  });
+  const row = level ?? ctx.db.shipPowerState.shipId.find(shipId);
+  const clock = level ? undefined : ctx.db.shipPowerClock.id.find(0);
   if (
     !row ||
-    !clock?.admissionValid ||
-    row.tick !== row.solvedMicros / 50_000n ||
+    (!level &&
+      (!clock?.admissionValid || row.tick !== row.solvedMicros / 50_000n)) ||
     ctx.db.shipSystemsDirty.shipId.find(shipId)
   )
     return undefined;
@@ -911,6 +933,7 @@ function matchedSolve(
     compiled.instanceRevision !== revision
   )
     return undefined;
+  if (!clock) return { row, ahead: false };
   return {
     row: {
       ...row,
@@ -921,6 +944,8 @@ function matchedSolve(
     ahead: row.tick > clock.lastTick,
   };
 }
+/** Steering, walking and aim input expire this long after they were sent. */
+const COMMAND_LIFE_MICROS = 300_000n;
 /** Enqueue timestamps can precede a committed scheduled solve by microseconds.
  * The transaction reads that committed state, including across a tick boundary.
  * Permit at most one fixed step ahead; old-state expiry remains exactly 100 ms.
@@ -928,12 +953,19 @@ function matchedSolve(
 function solveAge(
   ctx: PowerReadContext,
   { row, ahead }: NonNullable<ReturnType<typeof matchedSolve>>,
-): "fresh" | "stale" | "future" {
+): "fresh" | "stale" | "late-command" | "future" {
   if (ahead) return "future";
   if (!ctx.timestamp) return "fresh";
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const age = now - row.solvedMicros;
-  if (age < -50_000n || row.tick > now / 50_000n + 1n) return "future";
+  if (age < -50_000n || row.tick > now / 50_000n + 1n) {
+    // On a busy server a command waits while a later step commits (#230). The state is
+    // then newer than the command, not older. Only the stamp of the last world step proves
+    // that; after a clock was set back it lies before the solve and nothing is accepted.
+    const last = ctx.db.simulationWindow?.id.find(0)?.last;
+    if (last === undefined || last / 50_000n !== row.tick) return "future";
+    return age < -COMMAND_LIFE_MICROS ? "late-command" : "fresh";
+  }
   return age > 100_000n ? "stale" : "fresh";
 }
 /** Current authority only. A missing/dirty compile must never reuse yesterday's power.
@@ -951,6 +983,12 @@ export function currentShipPower(
 export function shipPowerExpired(ctx: PowerReadContext, shipId: string) {
   const solve = matchedSolve(ctx, shipId);
   return !!solve?.row.corePowered && solveAge(ctx, solve) === "stale";
+}
+/** A clean powered solve of the last world step, read by a command that waited so long that
+ * its input has expired. */
+export function shipPowerPassedCommand(ctx: PowerReadContext, shipId: string) {
+  const solve = matchedSolve(ctx, shipId);
+  return !!solve?.row.corePowered && solveAge(ctx, solve) === "late-command";
 }
 export type PrefabPowerStatus = "ready" | "stale-power" | "unpowered";
 
@@ -1063,14 +1101,27 @@ export const powerDeviceProjection = t.row("ShipPowerDeviceStatus", {
   energyJ: t.f64(),
   running: t.bool(),
 });
+/** The sender's active character sits at the helm of this ship. */
+function pilotsShip(ctx: ReadContext, shipId: string) {
+  return activeCharacterListFor(ctx.db, ctx.sender).some(
+    ({ id }) =>
+      ctx.db.constructionPilotSeat.characterId.find(id)?.shipId === shipId ||
+      ctx.db.station.shipId.find(shipId)?.occupantId === id,
+  );
+}
+/** `tick` is the last solve for the pilot, whose client paces steering by it. For everybody else
+ * it is the last solve that changed something, so the row changes only with its figures and the
+ * view does not run at every step (#512). */
 export function ownShipPower(ctx: ReadContext) {
   return [...readableShips(ctx)].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
+    const { tick } = pilotsShip(ctx, id)
+      ? row
+      : ctx.db.shipPowerState.shipId.find(id)!;
     const {
       shipId,
       instanceRevision,
-      tick,
       energyJ,
       generationW,
       demandW,

@@ -137,6 +137,14 @@ export class WindowStack {
   at(x: number, y: number) {
     return [...this.windows].reverse().find((w) => contains(w.rect, x, y));
   }
+  /** Fit a window to its content. A new width makes room beside its neighbours. */
+  resize(id: string, size: { w: number; h: number }) {
+    const window = this.get(id);
+    if (!window) return;
+    if (this.desktop && window.preferredSize?.w !== size.w)
+      this.desktop.width = undefined;
+    window.preferredSize = size;
+  }
   clamp(width: number, height: number, bounds?: Rect) {
     const boundsKey = bounds
       ? `${bounds.x}:${bounds.y}:${bounds.w}:${bounds.h}`
