@@ -1,19 +1,37 @@
-import type { RenderDiagnostics } from "../../render/src/diagnostics";
+import type {
+  CaptureControls,
+  RenderDiagnostics,
+} from "@sidereal/render/diagnostics";
 import type { DebugFeature } from "@sidereal/render/debug-features";
 import {
   RENDER_QUALITY_DEFAULTS,
   RENDER_SCALES,
   type RenderQuality,
 } from "@sidereal/render/render-quality";
-export type { DebugFeature } from "@sidereal/render/debug-features";
-import { CanvasUI, palette } from "./toolkit";
 import {
-  drawRenderBackendMenu,
+  choiceRowHeight,
+  drawSegmented,
+  drawSwitch,
+} from "./kit/choices/toggles";
+import { drawFactList, type Fact } from "./kit/data/facts";
+import { drawStatusMessage } from "./kit/data/paint";
+import { createScrollArea } from "./kit/data/scroll-area";
+import {
+  drawButton,
+  drawSectionHeading,
+  drawText,
+  iconPainter,
+} from "./kit/display";
+import { drawTabs } from "./kit/overlays/tabs";
+import {
+  drawRendererSetting,
   renderBackendReadout,
-  RENDER_BACKEND_COMPACT_HEIGHT,
   type RenderBackendControls,
 } from "./render-backend-menu";
-import { WindowStack } from "./windows";
+import { CanvasUI, palette } from "./toolkit";
+import { createWindowManager } from "./window-manager";
+export type { DebugFeature } from "@sidereal/render/debug-features";
+
 const features: readonly [DebugFeature, string][] = [
   ["lighting", "Lighting"],
   ["equipment", "Equipment"],
@@ -33,552 +51,470 @@ const experiments: readonly [DebugFeature, string][] = [
   ["captureGlobalsOnly", "Capture globals only"],
   ["exhaustInstances", "Exhaust instances"],
 ];
+type Finish = Exclude<keyof RenderQuality, "renderScale">;
+const finishes: readonly [Finish, string][] = [
+  ["plastic", "Plastic finish"],
+  ["ssao", "SSAO"],
+  ["clearCoat", "Clear coat"],
+  ["glow", "Glow and bloom"],
+];
+const ID = "diagnostics";
+const known = (v: number | undefined, unit: string, digits = 2) =>
+  v === undefined ? undefined : `${v.toFixed(digits)}\u00a0${unit}`;
 
-/** Height of the render-cost group near the top of the Visuals tab. */
-const QUALITY_HEIGHT = 172;
-/** The renderer (Auto / WebGPU / WebGL2) group opens the Visuals tab. */
-const BACKEND_HEIGHT = RENDER_BACKEND_COMPACT_HEIGHT + 8;
+/** Every reading of the renderer, by subject. */
+function measured(
+  data: RenderDiagnostics,
+  backend?: RenderBackendControls,
+): readonly (readonly [string, readonly Fact[]])[] {
+  const { planetBuild, localLightBudget: local, sceneCapture: scene } = data;
+  const snapshot = data.snapshotRendering;
+  const roles = Object.entries(data.meshesByRole ?? {}).filter(
+    ([, count]) => count.total > 0,
+  );
+  return [
+    [
+      "Frame",
+      [
+        {
+          label: "Frame rate",
+          value: known(data.fps, "fps", 1),
+          tone: "primary",
+        },
+        { label: "Frame interval", value: known(data.frameMs, "ms") },
+        { label: "Frame CPU", value: known(data.frameCpuMs, "ms") },
+        { label: "Update CPU", value: known(data.updateCpuMs, "ms") },
+        { label: "Render CPU", value: known(data.renderCpuMs, "ms") },
+        {
+          label: "GPU frame",
+          value: known(data.gpuFrameMs, "ms") ?? "Unavailable",
+        },
+        { label: "Draw calls", value: data.drawCalls },
+      ],
+    ],
+    [
+      "Meshes",
+      [
+        {
+          label: "Active / total",
+          value: `${data.activeMeshes} / ${data.totalMeshes}`,
+        },
+        ...roles.map(([label, count]): Fact => ({
+          label,
+          value: `${count.active} / ${count.total}`,
+        })),
+        { label: "Transparent", value: data.transparentMeshes },
+        { label: "Active indices", value: data.activeIndices.toLocaleString() },
+        {
+          label: "Materials / textures",
+          value: `${data.materials} / ${data.textures}`,
+        },
+        {
+          label: "Last planet build",
+          value: known(planetBuild?.lastBuildMs, "ms"),
+        },
+        {
+          label: "Pending planet builds",
+          value: planetBuild?.pendingBuilds ?? 0,
+        },
+      ],
+    ],
+    [
+      "Lights",
+      [
+        {
+          label: "Lit lights / eligible maps",
+          value: `${data.lights} / ${data.shadowMaps}`,
+        },
+        {
+          label: "Local light limit",
+          value: local?.limit === "all" ? "All" : local?.limit,
+        },
+        {
+          label: "Local enabled / eligible",
+          value: local && `${local.enabledLights} / ${local.eligibleLights}`,
+        },
+        { label: "Local shadow lights", value: local?.enabledShadowLights },
+        { label: "Allocated shadow maps", value: data.allocatedShadowMaps },
+      ],
+    ],
+    [
+      "Picture",
+      [
+        {
+          label: "Renderer",
+          value: backend
+            ? renderBackendReadout(backend.state)
+            : data.renderBackend === "webgpu"
+              ? "WebGPU"
+              : "WebGL2",
+        },
+        {
+          label: "Render resolution",
+          value: `${data.renderWidth} × ${data.renderHeight}`,
+        },
+        { label: "Hardware scale", value: data.hardwareScale.toFixed(2) },
+        {
+          label: "Scene IBL texture",
+          value:
+            data.environmentTexturePresent === undefined
+              ? undefined
+              : data.environmentTexturePresent
+                ? "Present"
+                : "None",
+        },
+        {
+          label: "Camera passes",
+          value: data.cameraPostProcesses?.length,
+        },
+        {
+          label: "Pass names",
+          value: data.cameraPostProcesses?.join(", ") || "None",
+        },
+        { label: "Scene capture", value: scene?.name ?? "None" },
+        {
+          label: "Capture size / MSAA",
+          value: !scene
+            ? "None"
+            : scene.width === undefined
+              ? "Awaiting allocation"
+              : `${scene.width} × ${scene.height} / ${scene.samples}×`,
+        },
+        { label: "Custom targets", value: data.customRenderTargets },
+        {
+          label: "Snapshot rendering",
+          value: !snapshot
+            ? "Unavailable"
+            : snapshot.enabled
+              ? "Enabled"
+              : snapshot.armed
+                ? "Preparing"
+                : snapshot.reason,
+        },
+        {
+          label: "Camera radius / elevation",
+          value:
+            data.cameraRadius === undefined ||
+            data.cameraElevationDegrees === undefined
+              ? undefined
+              : `${data.cameraRadius.toFixed(1)} m / ${data.cameraElevationDegrees.toFixed(1)}°`,
+        },
+      ],
+    ],
+  ];
+}
 
-/** Debug instrumentation is requested only while the movable F3 window is open. */
+/** The F3 window. It asks the renderer to measure only while it is open. */
 export function createDiagnosticsUI(
   ui: CanvasUI,
   sample?: (enabled: boolean) => RenderDiagnostics | undefined,
   controls?: {
     metricsOnly?: boolean;
-    capture?: import("@sidereal/render/diagnostics").CaptureControls;
+    capture?: CaptureControls;
     toggle?: (key: DebugFeature) => void;
     reset?: () => void;
     quality?: (patch: Partial<RenderQuality>) => void;
     backend?: () => RenderBackendControls | undefined;
   },
 ) {
-  const stack = new WindowStack(ui);
+  let parts:
+    | {
+        manager: ReturnType<typeof createWindowManager>;
+        page: ReturnType<typeof createScrollArea>;
+      }
+    | undefined;
+  const kit = () =>
+    (parts ??= {
+      manager: createWindowManager(ui, { layout: "free" }),
+      page: createScrollArea(ui, "diagnostics-page", { label: "readings" }),
+    });
   let refresh: ReturnType<typeof setInterval> | undefined;
   let enabled: Partial<Record<DebugFeature, boolean>> = {};
+  let quality: RenderQuality = { ...RENDER_QUALITY_DEFAULTS };
   let tab: "metrics" | "visuals" = "metrics";
+  let copied: "" | "Copied" | "Copy failed" = "";
   const remember = (data: RenderDiagnostics | undefined) => {
     if (data?.debugFeatures) enabled = { ...data.debugFeatures };
     if (data?.renderQuality) quality = { ...data.renderQuality };
   };
-  let copyStatus = "Copy JSON";
-  let quality: RenderQuality = { ...RENDER_QUALITY_DEFAULTS };
   const disabled = () => [
     ...features
       .filter(([key]) => enabled[key] === false)
       .map(([, label]) => label.toLowerCase()),
-    // Glow lives with the render-cost switches but is still a visible "off" state.
+    // Glow is a render cost, and a player still sees that it is off.
     ...(enabled.glow === false ? ["glow"] : []),
   ];
+  const changed = () =>
+    disabled().length > 0 ||
+    [...overlays, ...experiments].some(([key]) => enabled[key] === true) ||
+    (Object.keys(RENDER_QUALITY_DEFAULTS) as (keyof RenderQuality)[]).some(
+      (key) => quality[key] !== RENDER_QUALITY_DEFAULTS[key],
+    );
   const close = () => {
-    stack.close("diagnostics");
+    parts?.manager.close(ID);
     if (refresh !== undefined) clearInterval(refresh);
     refresh = undefined;
     sample?.(false);
     ui.invalidate();
   };
+  const isOpen = () => refresh !== undefined;
+
+  type Column = { readonly x: number; y: number; readonly w: number };
+  const heading = (at: Column, title: string, trailing?: string) => {
+    at.y +=
+      drawSectionHeading(ui, { ...at, h: 18 }, title, { trailing, size: 15 }) +
+      8;
+  };
+  const write = (at: Column, text: string) => {
+    for (const line of ui.wrap(text, at.w, 13, "body")) {
+      drawText(ui, line.trimEnd(), at.x, at.y, {
+        size: 13,
+        color: palette.muted,
+        face: "body",
+      });
+      at.y += 18;
+    }
+    at.y += 5;
+  };
+  const toggle = (
+    at: Column,
+    id: string,
+    label: string,
+    on: boolean,
+    change?: (on: boolean) => void,
+  ) => {
+    const row = { label, on, disabled: !change, change: change ?? (() => {}) };
+    drawSwitch(ui, id, { x: at.x - 8, y: at.y, w: at.w + 16, h: 0 }, row);
+    at.y += choiceRowHeight(ui, row) + 2;
+  };
+
+  function report(at: Column, capture: CaptureControls) {
+    const remaining = capture.remainingMs(),
+      json = capture.json(),
+      w = (at.w - 12) / 3;
+    const box = (i: number) => ({ x: at.x + i * (w + 6), y: at.y, w, h: 34 });
+    drawButton(
+      ui,
+      "diagnostics-record",
+      remaining ? `Recording ${Math.ceil(remaining / 1000)} s` : "Capture 10 s",
+      box(0),
+      () => {
+        copied = "";
+        capture.start();
+        ui.invalidate();
+      },
+      { disabled: remaining > 0, variant: "primary", fontSize: 14 },
+    );
+    drawButton(
+      ui,
+      "diagnostics-copy",
+      copied || "Copy JSON",
+      box(1),
+      async () => {
+        if (!json) return;
+        try {
+          await navigator.clipboard.writeText(json);
+          copied = "Copied";
+        } catch {
+          copied = "Copy failed";
+        }
+        if (capture.json() === json) ui.invalidate();
+      },
+      { disabled: !json, fontSize: 14 },
+    );
+    drawButton(ui, "diagnostics-save", "Save JSON", box(2), capture.download, {
+      disabled: !json,
+      fontSize: 14,
+    });
+    at.y += 46;
+  }
+
+  function visuals(at: Column, data: RenderDiagnostics) {
+    const setQuality = controls?.quality;
+    at.y += drawRendererSetting(ui, at, controls?.backend?.()) + 14;
+    heading(at, "Render cost");
+    drawText(
+      ui,
+      `${data.fps.toFixed(0)} fps · ${data.frameMs.toFixed(1)} ms · ${data.drawCalls} draws · ${data.renderWidth}×${data.renderHeight}`,
+      at.x,
+      at.y,
+      { size: 13, color: palette.blue, width: at.w },
+    );
+    at.y += 22;
+    for (const [key, label] of finishes)
+      toggle(
+        at,
+        `diagnostics-quality-${key}`,
+        label,
+        quality[key] === true,
+        setQuality &&
+          ((on) => {
+            quality = { ...quality, [key]: on };
+            setQuality({ [key]: on });
+            remember(sample?.(true));
+            ui.invalidate();
+          }),
+      );
+    drawText(ui, "Render scale", at.x, at.y + 6, { size: 15 });
+    at.y += 30;
+    drawSegmented(
+      ui,
+      "diagnostics-scale",
+      { x: at.x, y: at.y, w: at.w, h: 36 },
+      {
+        label: "Render scale",
+        options: RENDER_SCALES.map((scale) => {
+          const percent = String(Math.round(scale * 100));
+          return { value: percent, label: percent + "%" };
+        }),
+        value: String(Math.round(quality.renderScale * 100)),
+        disabled: !setQuality,
+        change: (value) => {
+          const scale = RENDER_SCALES.find(
+            (s) => String(Math.round(s * 100)) === value,
+          );
+          if (scale === undefined) return;
+          quality = { ...quality, renderScale: scale };
+          setQuality?.({ renderScale: scale });
+          ui.invalidate();
+        },
+      },
+    );
+    at.y += 54;
+    const group = (
+      title: string,
+      entries: readonly [DebugFeature, string][],
+      usual: boolean,
+    ) => {
+      heading(at, title);
+      for (const [key, label] of entries)
+        toggle(
+          at,
+          `diagnostics-${key}`,
+          label,
+          enabled[key] ?? usual,
+          controls?.toggle &&
+            (() => {
+              controls.toggle?.(key);
+              remember(sample?.(true));
+              ui.invalidate();
+            }),
+        );
+      at.y += 12;
+    };
+    group("Render features", features, true);
+    group("Debug overlays", overlays, false);
+    group("Experiments", experiments, false);
+    drawButton(
+      ui,
+      "diagnostics-reset",
+      "Reset visuals",
+      { x: at.x, y: at.y, w: at.w, h: 36 },
+      () => {
+        controls?.reset?.();
+        remember(sample?.(true));
+        ui.invalidate();
+      },
+      { icon: "refresh", disabled: !controls?.reset || !changed() },
+    );
+    at.y += 50;
+    const scopes = data.debugOverlays?.collisionScopes ?? [];
+    for (const line of [
+      "Global illumination covers environment, ambient and hemispheric fill. Surfaces with baked or glowing textures stay visible.",
+      "Lights without a range show their source and direction only.",
+      ...(scopes.length
+        ? scopes
+        : ["Collision shows the footprints the simulation supplies."]),
+      "Capture on motion can lag behind idle animation. Capture globals only changes glass lighting.",
+      "Exhaust instances covers exterior plumes. Glow and glass can keep their own draws.",
+      "These settings change this screen only and stay when F3 is closed.",
+    ])
+      write(at, line);
+  }
+
   return {
     disabled,
     toggle() {
-      if (stack.windows.length) close();
-      else {
-        refresh = setInterval(() => ui.invalidate(), 500);
-        stack.open("diagnostics", {
-          x: 8,
-          y: 75,
-          w: 376,
-          h: 580,
-        });
-        ui.invalidate();
-      }
+      if (isOpen()) return close();
+      refresh = setInterval(() => ui.invalidate(), 500);
+      ui.invalidate();
     },
     scroll(delta: number, x?: number, y?: number) {
-      const window =
-        x !== undefined && y !== undefined ? stack.at(x, y) : stack.windows[0];
-      if (!window) return false;
-      window.scroll = Math.max(
-        0,
-        Math.min(window.limit, window.scroll + delta),
-      );
-      ui.invalidate();
+      if (!parts || !isOpen()) return false;
+      // Under a pointer the page takes the wheel itself.
+      if (x !== undefined && y !== undefined)
+        return parts.manager.scroll(delta, x, y);
+      parts.page.scrollBy(0, delta);
       return true;
     },
     draw() {
-      const window = stack.windows[0];
-      if (!window) return;
-      stack.clamp(ui.width, ui.height);
-      const r = window.rect;
+      if (!isOpen()) return;
+      const { manager, page } = kit();
       const data = sample?.(true);
       remember(data);
-      const backendControls = controls?.backend?.();
-      ui.windowFrame(
-        "diagnostics",
-        "PERFORMANCE / F3",
-        r,
-        true,
-        (dx, dy) => {
-          stack.move("diagnostics", dx, dy, ui.width, ui.height);
-          ui.invalidate();
+      const tabs = !!controls && !controls.metricsOnly;
+      const rect = { x: 8, y: 75, w: 396, h: Math.min(600, ui.height - 91) };
+      if (!manager.isOpen(ID)) manager.open(ID, rect);
+      manager.draw([
+        {
+          id: ID,
+          title: "Performance",
+          icon: iconPainter("activity"),
+          rect,
+          minimumWidth: 320,
+          minimumHeight: 240,
+          minimizable: false,
+          onClose: close,
+          draw: ({ viewport: v }) => {
+            let y = v.y;
+            if (tabs) {
+              drawTabs(
+                ui,
+                "diagnostics-tab",
+                { x: v.x, y, w: v.w, h: 36 },
+                {
+                  items: [
+                    { id: "metrics", label: "Performance" },
+                    { id: "visuals", label: "Visuals and debug" },
+                  ],
+                  value: tab,
+                  change: (next) => {
+                    tab = next === "visuals" ? next : "metrics";
+                    page.scrollTo({ y: 0 });
+                    ui.invalidate();
+                  },
+                },
+              );
+              y += 46;
+            }
+            const area = { x: v.x, y, w: v.w, h: v.y + v.h - y };
+            if (!data) {
+              drawStatusMessage(ui, ID, area, {
+                kind: "loading",
+                label: "Renderer starting…",
+              });
+              return;
+            }
+            page.draw(area, (view) => {
+              const at: Column = { x: view.x + 2, y: view.y, w: view.w - 8 };
+              if (tabs && tab === "visuals") visuals(at, data);
+              else {
+                if (controls?.capture) report(at, controls.capture);
+                for (const [title, facts] of measured(
+                  data,
+                  controls?.backend?.(),
+                )) {
+                  heading(at, title);
+                  at.y +=
+                    drawFactList(ui, { ...at, h: 0 }, facts, { size: 14 }) + 16;
+                }
+                write(at, "Measured on this device, twice each second.");
+              }
+              return at.y - view.y;
+            });
+          },
         },
-        close,
-      );
-      const tabs = controls && !controls.metricsOnly;
-      if (tabs) {
-        for (const [i, value] of (["metrics", "visuals"] as const).entries()) {
-          ui.button(
-            `diagnostics-tab-${value}`,
-            value === "metrics" ? "Performance" : "Visuals / debug",
-            {
-              x: r.x + 16 + (i * (r.w - 24)) / 2,
-              y: r.y + 53,
-              w: (r.w - 40) / 2,
-              h: 30,
-            },
-            () => {
-              tab = value;
-              window.scroll = 0;
-              ui.invalidate();
-            },
-            { selected: tab === value },
-          );
-        }
-      }
-      if (!data) {
-        ui.text("Renderer starting", r.x + 16, r.y + 99, 15, palette.muted);
-        return;
-      }
-      const rows: [string, string][] = [
-        ["Frame rate", `${data.fps.toFixed(1)} fps`],
-        ["Frame interval", `${data.frameMs.toFixed(2)} ms`],
-        [
-          "Frame CPU",
-          data.frameCpuMs === undefined
-            ? "—"
-            : `${data.frameCpuMs.toFixed(2)} ms`,
-        ],
-        [
-          "Update CPU",
-          data.updateCpuMs === undefined
-            ? "—"
-            : `${data.updateCpuMs.toFixed(2)} ms`,
-        ],
-        ["Render CPU", `${data.renderCpuMs.toFixed(2)} ms`],
-        [
-          "GPU frame",
-          data.gpuFrameMs === undefined
-            ? "Unavailable"
-            : `${data.gpuFrameMs.toFixed(2)} ms`,
-        ],
-        ["Draw calls", String(data.drawCalls)],
-        [
-          "Last planet build",
-          data.planetBuild?.lastBuildMs === undefined
-            ? "—"
-            : `${data.planetBuild.lastBuildMs.toFixed(2)} ms`,
-        ],
-        ["Pending planet builds", String(data.planetBuild?.pendingBuilds ?? 0)],
-        ["Active / total meshes", `${data.activeMeshes} / ${data.totalMeshes}`],
-        ["Meshes by role", "Active / total"],
-        ...Object.entries(data.meshesByRole ?? {})
-          .filter(([, count]) => count.total > 0)
-          .map(([role, count]): [string, string] => [
-            role,
-            `${count.active} / ${count.total}`,
-          ]),
-        ["Active indices", data.activeIndices.toLocaleString()],
-        ["Materials / textures", `${data.materials} / ${data.textures}`],
-        ["Lit lights / eligible maps", `${data.lights} / ${data.shadowMaps}`],
-        [
-          "Local light limit",
-          data.localLightBudget
-            ? String(
-                data.localLightBudget.limit === "all"
-                  ? "All"
-                  : data.localLightBudget.limit,
-              )
-            : "—",
-        ],
-        [
-          "Local enabled / eligible",
-          data.localLightBudget
-            ? `${data.localLightBudget.enabledLights} / ${data.localLightBudget.eligibleLights}`
-            : "—",
-        ],
-        [
-          "Local shadow lights",
-          data.localLightBudget
-            ? String(data.localLightBudget.enabledShadowLights)
-            : "—",
-        ],
-        ["Allocated shadow maps", String(data.allocatedShadowMaps ?? "—")],
-        ["Transparent meshes", String(data.transparentMeshes ?? "—")],
-        ["Render resolution", `${data.renderWidth} × ${data.renderHeight}`],
-        ["Hardware scale", data.hardwareScale.toFixed(2)],
-        [
-          "Scene IBL texture",
-          data.environmentTexturePresent === undefined
-            ? "—"
-            : data.environmentTexturePresent
-              ? "Present"
-              : "None",
-        ],
-        [
-          "Attached camera passes",
-          String(data.cameraPostProcesses?.length ?? "—"),
-        ],
-        ["Camera pass names", data.cameraPostProcesses?.join(", ") || "None"],
-        ["Scene capture", data.sceneCapture?.name ?? "None"],
-        [
-          "Renderer",
-          backendControls
-            ? renderBackendReadout(backendControls.state)
-            : data.renderBackend === "webgpu"
-              ? "WebGPU"
-              : "WebGL2",
-        ],
-        [
-          "Snapshot rendering",
-          !data.snapshotRendering
-            ? "Unavailable"
-            : data.snapshotRendering.enabled
-              ? "Enabled"
-              : data.snapshotRendering.armed
-                ? "Preparing"
-                : data.snapshotRendering.reason,
-        ],
-        [
-          "Capture size / MSAA",
-          !data.sceneCapture
-            ? "None"
-            : data.sceneCapture.width === undefined
-              ? "Awaiting allocation"
-              : `${data.sceneCapture.width} × ${data.sceneCapture.height} / ${data.sceneCapture.samples}×`,
-        ],
-        ["Custom targets", String(data.customRenderTargets ?? "—")],
-        [
-          "Camera radius / elev",
-          data.cameraRadius === undefined ||
-          data.cameraElevationDegrees === undefined
-            ? "—"
-            : `${data.cameraRadius.toFixed(1)} m / ${data.cameraElevationDegrees.toFixed(1)}°`,
-        ],
-      ];
-      const capture = tab === "metrics" ? controls?.capture : undefined;
-      if (capture) {
-        const remaining = capture.remainingMs();
-        const json = capture.json();
-        const w = (r.w - 44) / 3;
-        const at = (col: number) => ({
-          x: r.x + 16 + col * (w + 6),
-          y: r.y + (tabs ? 91 : 51),
-          w,
-          h: 32,
-        });
-        ui.button(
-          "diagnostics-record",
-          remaining
-            ? "Recording " + Math.ceil(remaining / 1000) + " s"
-            : "Capture 10 s",
-          at(0),
-          () => {
-            copyStatus = "Copy JSON";
-            capture.start();
-            ui.invalidate();
-          },
-          { disabled: remaining > 0, variant: "primary" },
-        );
-        ui.button(
-          "diagnostics-copy",
-          copyStatus,
-          at(1),
-          async () => {
-            if (!json) return;
-            try {
-              await navigator.clipboard.writeText(json);
-              copyStatus = "Copied";
-            } catch {
-              copyStatus = "Copy failed";
-            }
-            if (capture.json() === json) ui.invalidate();
-          },
-          { disabled: !json },
-        );
-        ui.button("diagnostics-save", "Save JSON", at(2), capture.download, {
-          disabled: !json,
-        });
-      }
-      const extra = capture ? 40 : 0;
-      const viewport = {
-        x: r.x + 16,
-        y: r.y + extra + (tabs ? 99 : 59),
-        w: r.w - 48,
-        h: Math.max(24, r.h - extra - (tabs ? 121 : 81)),
-      };
-      const visualLines = [
-        "GI: environment, ambient and hemispheric fill.",
-        "Emissive / baked surface textures stay visible.",
-        "Unbounded lights use source/direction markers.",
-        ...(data.debugOverlays?.collisionScopes.length
-          ? data.debugOverlays.collisionScopes
-          : ["Collision: supplied simulation footprints only."]),
-        "Capture on motion can lag idle animation; globals only changes glass lighting.",
-        "Exhaust instances: eligible exterior plumes; glow/glass can keep individual draws.",
-        "Local presentation only · F3 keeps overrides.",
-      ];
-      const visualHeight =
-        508 +
-        BACKEND_HEIGHT +
-        QUALITY_HEIGHT +
-        visualLines.reduce(
-          (sum, line) =>
-            sum +
-            Math.max(
-              1,
-              Math.ceil(
-                line.length / Math.max(20, Math.floor(viewport.w / 5.8)),
-              ),
-            ) *
-              16,
-          0,
-        );
-      window.limit = Math.max(
-        0,
-        (controls && tab === "visuals" ? visualHeight : rows.length * 30 + 44) -
-          viewport.h,
-      );
-      window.scroll = Math.min(window.scroll, window.limit);
-      ui.ctx.save();
-      ui.ctx.beginPath();
-      ui.ctx.rect(viewport.x, viewport.y, viewport.w, viewport.h);
-      ui.ctx.clip();
-      if (controls && tab === "visuals") {
-        const width = (viewport.w - 8) / 2;
-        const inView = (b: { y: number; h: number }) =>
-          b.y >= viewport.y && b.y + b.h <= viewport.y + viewport.h;
-        drawRenderBackendMenu(
-          ui,
-          {
-            x: viewport.x,
-            y: viewport.y - window.scroll,
-            w: viewport.w,
-            h: RENDER_BACKEND_COMPACT_HEIGHT,
-          },
-          backendControls,
-          { visible: inView },
-        );
-        const top = viewport.y - window.scroll + BACKEND_HEIGHT;
-        const drawGroup = (
-          entries: readonly [DebugFeature, string][],
-          title: string,
-          y: number,
-          overlay: boolean,
-          columns = 2,
-        ) => {
-          ui.text(title, viewport.x, y, 11, palette.muted, viewport.w);
-          entries.forEach(([key, label], i) => {
-            const on = overlay ? enabled[key] === true : enabled[key] !== false;
-            const r = {
-              x: viewport.x + (i % columns) * (width + 8),
-              y: y + 22 + Math.floor(i / columns) * 34,
-              w:
-                columns === 1 ||
-                (i === entries.length - 1 && entries.length % 2)
-                  ? viewport.w
-                  : width,
-              h: 28,
-            };
-            // Canvas clipping does not clip hit regions. Register only controls
-            // fully within the scroll viewport, including on compact screens.
-            if (r.y < viewport.y || r.y + r.h > viewport.y + viewport.h) return;
-            ui.button(
-              `diagnostics-${key}`,
-              `${label}: ${on ? "On" : "Off"}`,
-              r,
-              () => {
-                controls.toggle?.(key);
-                remember(sample?.(true));
-                ui.invalidate();
-              },
-              { disabled: !controls.toggle, accent: overlay ? on : !on },
-            );
-          });
-        };
-        // Render-cost switches (owner live feedback 2026-09-29): saved on this device, applied live.
-        ui.text("RENDER COST", viewport.x, top, 11, palette.muted, viewport.w);
-        ui.text(
-          `${data.fps.toFixed(0)} fps · ${data.frameMs.toFixed(1)} ms · ${data.drawCalls} draws · ${data.renderWidth}×${data.renderHeight}`,
-          viewport.x,
-          top + 18,
-          12,
-          palette.blue,
-          viewport.w,
-        );
-        const switches: [keyof RenderQuality, string][] = [
-          ["plastic", "Plastic finish"],
-          ["ssao", "SSAO"],
-          ["clearCoat", "Clear coat"],
-          ["glow", "Glow / bloom"],
-        ];
-        switches.forEach(([key, label], i) => {
-          const on = quality[key] === true;
-          const b = {
-            x: viewport.x + (i % 2) * (width + 8),
-            y: top + 40 + Math.floor(i / 2) * 34,
-            w: width,
-            h: 28,
-          };
-          if (!inView(b)) return;
-          ui.button(
-            `diagnostics-quality-${key}`,
-            `${label}: ${on ? "On" : "Off"}`,
-            b,
-            () => {
-              quality = { ...quality, [key]: !on };
-              controls.quality?.({ [key]: !on });
-              remember(sample?.(true));
-              ui.invalidate();
-            },
-            { disabled: !controls.quality, accent: on },
-          );
-        });
-        ui.text(
-          `Render scale ${Math.round(quality.renderScale * 100)}%`,
-          viewport.x,
-          top + 112,
-          11,
-          palette.muted,
-          viewport.w,
-        );
-        const step =
-          (viewport.w - 4 * (RENDER_SCALES.length - 1)) / RENDER_SCALES.length;
-        RENDER_SCALES.forEach((scale, i) => {
-          const b = {
-            x: viewport.x + i * (step + 4),
-            y: top + 130,
-            w: step,
-            h: 28,
-          };
-          if (!inView(b)) return;
-          ui.button(
-            `diagnostics-scale-${Math.round(scale * 100)}`,
-            `${Math.round(scale * 100)}%`,
-            b,
-            () => {
-              quality = { ...quality, renderScale: scale };
-              controls.quality?.({ renderScale: scale });
-              ui.invalidate();
-            },
-            {
-              disabled: !controls.quality,
-              selected: Math.abs(quality.renderScale - scale) < 0.005,
-            },
-          );
-        });
-        const featuresTop = top + QUALITY_HEIGHT;
-        drawGroup(features, "RENDER FEATURES", featuresTop, false);
-        drawGroup(overlays, "DEBUG OVERLAYS", featuresTop + 131, true);
-        drawGroup(
-          experiments,
-          "RENDER EXPERIMENTS",
-          featuresTop + 222,
-          true,
-          1,
-        );
-        const reset = {
-          x: viewport.x,
-          y: featuresTop + 400,
-          w: viewport.w,
-          h: 28,
-        };
-        if (
-          reset.y >= viewport.y &&
-          reset.y + reset.h <= viewport.y + viewport.h
-        )
-          ui.button(
-            "diagnostics-reset",
-            "Reset visuals",
-            reset,
-            () => {
-              controls.reset?.();
-              remember(sample?.(true));
-              ui.invalidate();
-            },
-            {
-              disabled:
-                !controls.reset ||
-                (disabled().length === 0 &&
-                  !overlays.some(([key]) => enabled[key] === true) &&
-                  !experiments.some(([key]) => enabled[key] === true) &&
-                  (
-                    Object.keys(
-                      RENDER_QUALITY_DEFAULTS,
-                    ) as (keyof RenderQuality)[]
-                  ).every(
-                    (key) => quality[key] === RENDER_QUALITY_DEFAULTS[key],
-                  )),
-            },
-          );
-        let y = reset.y + reset.h + 13;
-        for (const line of visualLines) {
-          const count = Math.max(20, Math.floor(viewport.w / 5.8));
-          const words = line.split(" ");
-          let current = "";
-          for (const word of words) {
-            if (current && (current + " " + word).length > count) {
-              ui.text(current, viewport.x, y, 10, palette.muted, viewport.w);
-              y += 16;
-              current = "";
-            }
-            current += (current ? " " : "") + word;
-          }
-          if (current) {
-            ui.text(current, viewport.x, y, 10, palette.muted, viewport.w);
-            y += 16;
-          }
-        }
-      } else {
-        rows.forEach(([label, value], i) => {
-          const y = viewport.y + i * 30 - window.scroll;
-          ui.text(label, viewport.x, y, 13, palette.muted, viewport.w * 0.56);
-          ui.text(
-            value,
-            viewport.x + viewport.w * 0.57,
-            y,
-            14,
-            i === 0 ? palette.blue : palette.text,
-            viewport.w * 0.43,
-          );
-        });
-        ui.text(
-          "Measured locally · updated twice per second",
-          viewport.x,
-          viewport.y + rows.length * 30 + 14 - window.scroll,
-          11,
-          palette.muted,
-          viewport.w,
-        );
-      }
-      ui.ctx.restore();
-      if (window.limit) {
-        const x = r.x + r.w - 23;
-        ui.button(
-          "diagnostics-up",
-          "↑",
-          { x, y: viewport.y, w: 18, h: 23 },
-          () => {
-            window.scroll = Math.max(0, window.scroll - 90);
-            ui.invalidate();
-          },
-        );
-        ui.button(
-          "diagnostics-down",
-          "↓",
-          { x, y: viewport.y + viewport.h - 23, w: 18, h: 23 },
-          () => {
-            window.scroll = Math.min(window.limit, window.scroll + 90);
-            ui.invalidate();
-          },
-        );
-      }
+      ]);
     },
     dispose: close,
   };
