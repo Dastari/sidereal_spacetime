@@ -1,0 +1,164 @@
+import { expect, it } from "vitest";
+import {
+  KEYSTONE_PLAN as plan,
+  type StationPoint,
+} from "@sidereal/content/station-plan";
+import { prefabById } from "@sidereal/content/prefabs";
+import { prefabComponentCatalogFor } from "./prefab-catalog";
+import { evaExitThrough, prefabEvaModel, rotate } from "./eva";
+import { sweepDeckCircle } from "./construction-collision";
+import { fitBerth, shipDockProfile } from "./station-docking";
+import { stationStructure, CLOSED_PASSAGES } from "./station-structure";
+import { stationDeckFrame } from "./station-walk";
+import {
+  berthBoarding,
+  shipToStation,
+  stationToShip,
+  withBerthedShips,
+  type BerthedShip,
+} from "./station-berth-floor";
+
+const station = stationStructure("keystone", plan.revision)!;
+function berthed(berthId: string, prefab: string, open = true): BerthedShip {
+  const doc = prefabById(prefab)!;
+  const model = prefabEvaModel(
+    doc,
+    prefabComponentCatalogFor("ship-components-v1@4"),
+  );
+  const r = fitBerth(plan, berthId, shipDockProfile(model, doc.sizeClass));
+  if (!r.ok) throw Error(r.code);
+  return {
+    ...r.fit,
+    model,
+    openEntries: new Set(open ? [r.fit.entryId] : []),
+    open,
+  };
+}
+/** Walk in 0.24 m steps until the ship takes the walker, or the steps run out. */
+function walkTo(
+  ship: BerthedShip,
+  from: StationPoint,
+  way: StationPoint[],
+  steps = 400,
+) {
+  let at = from;
+  for (const goal of way)
+    for (let i = 0; i < steps; i++) {
+      const d: StationPoint = [goal[0] - at[0], goal[1] - at[1]],
+        l = Math.hypot(...d);
+      if (l < 0.15) break;
+      const walk: StationPoint = [d[0] / l, d[1] / l];
+      const board = berthBoarding([ship], at, walk);
+      if (board) return { at, board };
+      const here = { x: at[0], y: at[1] };
+      const frame = withBerthedShips(
+        stationDeckFrame(station, "s", 2, CLOSED_PASSAGES, here)!,
+        plan,
+        2,
+        [ship],
+        here,
+      );
+      at = sweepDeckCircle(
+        frame,
+        { shipId: "s", deckId: frame.deckId, position: at },
+        [walk[0] * Math.min(l, 0.24), walk[1] * Math.min(l, 0.24)],
+        0.3,
+      ).position;
+    }
+  return { at, board: undefined };
+}
+
+it.each(["fed.s.wren", "fed.m.meridian", "fed.m.wayfarer-fleet"])(
+  "walks from the Wharf through the collar into %s at one unbroken point",
+  (prefab) => {
+    const ship = berthed("N2", prefab);
+    const inside = ship.collarM + 1;
+    const { at, board } = walkTo(
+      ship,
+      [134, 133],
+      [
+        [134, 139.5],
+        [134 + ship.shiftM, 139.5],
+        [134 + ship.shiftM, 138 + inside],
+      ],
+    );
+    expect(board?.entry.id).toBe(ship.entryId);
+    const back = shipToStation(ship.pose, board!.point);
+    expect(Math.hypot(back[0] - at[0], back[1] - at[1])).toBeLessThan(1e-9);
+  },
+);
+
+it("has a solid wall while the collar is not out", () => {
+  const ship = berthed("N2", "fed.s.wren", false);
+  const { at, board } = walkTo(ship, [134, 133], [[134, 146]], 60);
+  expect(board).toBeUndefined();
+  expect(at[1]).toBeLessThan(137.7);
+  expect(
+    withBerthedShips(
+      stationDeckFrame(station, "s", 2, CLOSED_PASSAGES)!,
+      plan,
+      2,
+      [ship],
+    ),
+  ).toEqual(stationDeckFrame(station, "s", 2, CLOSED_PASSAGES));
+});
+
+it("cannot step off the side of a collar", () => {
+  const ship = berthed("N2", "fed.m.meridian");
+  const x = 134 + ship.shiftM;
+  for (const side of [-1, 1]) {
+    const { at } = walkTo(
+      ship,
+      [134, 133],
+      [
+        [134, 139.5],
+        [x, 139.5],
+        [x, 143],
+        [x + side * 9, 143],
+      ],
+      60,
+    );
+    expect(Math.abs(at[0] - x)).toBeLessThan(1);
+  }
+});
+
+it("walks round a ship in a hangar and in through its open door only", () => {
+  const ship = berthed("H2", "fed.m.wayfarer-fleet");
+  const entry = ship.model.entries.find(({ id }) => id === ship.entryId)!;
+  const out = (m: number) =>
+    shipToStation(ship.pose, [
+      entry.hatch[0] + entry.normal[0] * m,
+      entry.hatch[1] + entry.normal[1] * m,
+    ]);
+  const { board } = walkTo(ship, out(2.5), [out(-1)]);
+  expect(board?.entry.id).toBe(ship.entryId);
+  const shut = { ...ship, openEntries: new Set<string>() };
+  const blocked = walkTo(shut, out(2.5), [out(-1)], 40);
+  expect(blocked.board).toBeUndefined();
+  expect(
+    Math.hypot(blocked.at[0] - out(0)[0], blocked.at[1] - out(0)[1]),
+  ).toBeGreaterThan(0.29);
+});
+
+it("does not take a walker aboard who is on the way out", () => {
+  const ship = berthed("N2", "fed.s.wren");
+  const entry = ship.model.entries.find(({ id }) => id === ship.entryId)!;
+  // Where the ship lets go of a walker, the station must have floor.
+  const p: StationPoint = [
+    entry.hatch[0] - entry.normal[0] * 0.3,
+    entry.hatch[1] - entry.normal[1] * 0.3,
+  ];
+  expect(
+    evaExitThrough(ship.model as never, p, entry.normal, ship.openEntries)?.id,
+  ).toBe(entry.id);
+  const at = shipToStation(ship.pose, p);
+  expect(stationToShip(ship.pose, at)[0]).toBeCloseTo(p[0]);
+  const outward = rotate(entry.normal, ship.pose.heading);
+  expect(berthBoarding([ship], at, outward)).toBeUndefined();
+  const { at: end } = walkTo(ship, at, [
+    [134 + ship.shiftM, 139.5],
+    [134, 139.5],
+    [134, 133],
+  ]);
+  expect(end[1]).toBeLessThan(133.5);
+});

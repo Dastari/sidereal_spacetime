@@ -28,6 +28,7 @@
     "./eva-docking": "./src/eva-docking.ts",
     "./station-docking": "./src/station-docking.ts",
     "./station-lanes": "./src/station-lanes.ts",
+    "./station-berth-floor": "./src/station-berth-floor.ts",
     "./eva-tether": "./src/eva-tether.ts",
     "./ship-logic": "./src/ship-logic.ts",
     "./ship-logic-model": "./src/ship-logic-model.ts",
