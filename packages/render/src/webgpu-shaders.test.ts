@@ -56,6 +56,7 @@ import type { SurfaceGeometry } from "./environment/planet-terrain";
 
 import { createHandheldFeedback } from "./equipment/handheld-impact";
 import { createCombatBatch } from "./ship-activation-batch";
+import { createFeelPlayer } from "./weapon-feel/player";
 import { createFogVolume } from "./environment/fog-volume";
 
 let harness: WebGPUShaderHarness;
@@ -159,6 +160,18 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     scene.dispose();
   });
 
+  it("compiles the weapon feel batches", async () => {
+    const scene = sceneWithCamera();
+    // These compile as they are made, so that they are warm before the first shot.
+    const stages = harness.glslStages.count;
+    const failed = harness.failures.length;
+    const feel = createFeelPlayer(scene, new TransformNode("ship", scene));
+    await compileScene(scene);
+    expectClean(harness.failures.slice(failed), "weapon feel shaders");
+    expect(harness.glslStages.count - stages).toBe(4);
+    feel.dispose();
+    scene.dispose();
+  });
   it("compiles handheld radiance, missile smoke and spatial fog", async () => {
     const scene = sceneWithCamera(),
       root = new TransformNode("ship", scene);
