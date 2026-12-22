@@ -42,7 +42,12 @@ function sharedName(items: readonly InventoryDefinition[]) {
     if (!words.every((w) => w[i] === word)) break;
     same.push(word);
   }
-  if (same.length) return `${same.join(" ")} set`;
+  const last = / (Mk \d)$/.exec(items[0]!.name)?.[1];
+  const mk =
+    last && items.every(({ name }) => name.endsWith(` ${last}`))
+      ? ` ${last}`
+      : "";
+  if (same.length) return `${same.join(" ")}${mk} set`;
   const mark = /\(T\d\)$/.exec(items[0]!.name)?.[0].slice(1, 3);
   const first = [...items]
     .map(({ name }) => name.split(" ")[0]!)
@@ -51,7 +56,7 @@ function sharedName(items: readonly InventoryDefinition[]) {
         words.filter((w) => w[0] === b).length -
         words.filter((w) => w[0] === a).length,
     )[0]!;
-  return `${first}${mark ? ` ${mark}` : ""} set`;
+  return `${first}${mark ? ` ${mark}` : mk} set`;
 }
 export const GEAR_SETS: readonly GearSet[] = (() => {
   const sets = new Map<string, InventoryDefinition[]>();

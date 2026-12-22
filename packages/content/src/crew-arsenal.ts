@@ -18,6 +18,16 @@ import epics from "./crew-arsenal-epics.catalog.json";
  */
 export type ArsenalQuality =
   "common" | "uncommon" | "rare" | "superior" | "epic" | "legendary";
+/** The four shapes of a family, from plain to elaborate. A mark says nothing about quality: that
+ * belongs to the single item. */
+const MARKS: Readonly<Partial<Record<ArsenalQuality, string>>> = {
+  common: "Mk 1",
+  uncommon: "Mk 2",
+  rare: "Mk 3",
+  superior: "Mk 4",
+};
+/** "Mk 3", or nothing for a design that comes in one shape. */
+export const arsenalMark = (part: ArsenalPart) => MARKS[part.quality];
 export type ArsenalWeight = "cloth" | "light" | "medium" | "heavy";
 export type ArsenalPart = StudyPart & {
   label: string;
