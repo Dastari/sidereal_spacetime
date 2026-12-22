@@ -1,3 +1,5 @@
+import type { WeaponFamily } from "./weapon-feel";
+
 /**
  * The ordinary military guns: ten new shapes for weapon classes the game already has. Each one is its
  * own item, and copies damage, range, ammunition, mass, bag cells and reload from the weapon named in
@@ -16,7 +18,7 @@ export interface MilitaryGun {
     "pistol" | "smg" | "compact-carbine" | "rifle" | "shotgun" | "heavy-gun";
   massKg: number;
   /** Firing look in `weapon-feel.ts`, and the sound of the same name. */
-  fxProfile: string;
+  fxProfile: `ballistic.${WeaponFamily}`;
 }
 const gun = (
   id: string,
@@ -25,7 +27,7 @@ const gun = (
   rules: string,
   hold: MilitaryGun["hold"],
   massKg: number,
-  family: string,
+  family: WeaponFamily,
 ): MilitaryGun => ({
   id,
   name,

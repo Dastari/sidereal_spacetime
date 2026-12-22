@@ -16602,8 +16602,8 @@
     },
     {
       "path": "assets/ci/recorded-weapons-r002-lfs.tar.xz",
-      "sha256": "3d0f75eb1e41a53d722e79b50235d475770ed169f32223b0d6c2200fffacb5c6",
-      "bytes": 8780220,
+      "sha256": "2dc29350c0398d78a956e23c05769a6d61d8dd6fd0887ee8e3fb890b827dd1f9",
+      "bytes": 8954092,
       "objects": [
         {
           "sha256": "00c307dd86b9b369ae3ecfc11fe74a22fa97756c36c6ddc40547ab5f668b426e",
@@ -16758,6 +16758,10 @@
           "bytes": 32180
         },
         {
+          "sha256": "23c267a9b5e803b3bc777d8095bd40571be9186cbfeeeafa380f4f74d1dd4e9a",
+          "bytes": 24500
+        },
+        {
           "sha256": "23d90fcbfcb9596c62e8184f260b17445aa224e3addc5a48ecf2dffb8958f45b",
           "bytes": 29540
         },
@@ -16792,6 +16796,10 @@
         {
           "sha256": "29677253fe5b7f79527b2cbebce81a05c247b849ed4bc98f1cd86d7b34936114",
           "bytes": 32180
+        },
+        {
+          "sha256": "2ad980b55c23f2cb0019c78533d15f9728afa77ed0d3992c3aaa6bec5925853e",
+          "bytes": 27854
         },
         {
           "sha256": "2afc7c59dea1118faab1496b9f71ded392b9f37dc213b9bfbf171210c4eefbab",
@@ -16940,6 +16948,10 @@
         {
           "sha256": "5880b78b0d52b40fed211f6f45895b38947815f001a1b7c7017548f991230f2a",
           "bytes": 35156
+        },
+        {
+          "sha256": "58db616f3eaf91911be71115d76ba3a8a4af51c436cded8a2dbe24c595e6bea6",
+          "bytes": 39620
         },
         {
           "sha256": "5a7ae1217124a9e04a7d1d0aa84397c18281b11229f241643df1425d25a837b8",
@@ -17306,6 +17318,10 @@
           "bytes": 26228
         },
         {
+          "sha256": "ac74c20e2c9aeaf76bf3b65b9759393c317665a47d1f7629a7812d4d6edf2763",
+          "bytes": 24500
+        },
+        {
           "sha256": "ac7b86812bd029b0bb16cf48e9925c6dc7f4f7c469149632ba3ba91218dfc8df",
           "bytes": 24747
         },
@@ -17558,6 +17574,10 @@
           "bytes": 23060
         },
         {
+          "sha256": "e3f418df62abf19114ede6fb397c61194e5200236b2f9f46b98eb636ca2a7074",
+          "bytes": 23822
+        },
+        {
           "sha256": "e5799cb35f07812baeb7911fd7ef6870a3d4db43a27c4a6dcb7267cd93acddb6",
           "bytes": 19220
         },
@@ -17580,6 +17600,10 @@
         {
           "sha256": "e85f14e6ea9a64da9632893eb51eb40f808ed3e02faf2c031f0544fb02f3d2e9",
           "bytes": 26791
+        },
+        {
+          "sha256": "e87346322f785e45af00b4d88c603cbe34b5697de135e4dfc57f076eb8282855",
+          "bytes": 38348
         },
         {
           "sha256": "e9e36a35f5bd4f81a28fe24d124084a07c12444eedb6ceccbd91e23b6ab85b63",
