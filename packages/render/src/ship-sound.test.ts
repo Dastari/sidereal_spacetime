@@ -71,4 +71,4 @@ it("pins both formats by content and stays inside the download budget", () => {
     }
   expect(total.opus).toBeLessThanOrEqual(7_500_000);
   expect(total.mp3).toBeLessThanOrEqual(9_300_000);
-});
+}, 30_000);

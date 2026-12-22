@@ -87,6 +87,8 @@ export type LocatedLoop = Located & {
 };
 export type ShipTelemetry = {
   loops?: readonly LocatedLoop[];
+  /** Cues of nearby things, loaded ahead: a first play that must load is dropped after 0.18 s. */
+  soon?: readonly ShipCue[];
   room?: "bridge" | "quarters" | "cargo" | "corridor" | "engine-room";
   alarms?: readonly Alarm[];
   machines?: readonly Machine[];
