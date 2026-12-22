@@ -8,6 +8,7 @@ import {
   type HitMaterial,
   type ImpactFeel,
   type ProjectileFeel,
+  type SwingFeel,
   type WeaponDamage,
   type WeaponFeel,
 } from "@sidereal/content/weapon-feel";
@@ -1613,7 +1614,8 @@ export function createFeelPlayer(
     shot,
     /** Stun gun, baton and grenade. */
     shock: (shot: CloseShot) => void (gone() || effects.shock(shot)),
-    swing: (shot: CloseShot) => void (gone() || effects.swing(shot)),
+    swing: (shot: CloseShot, look?: SwingFeel) =>
+      void (gone() || effects.swing(shot, look)),
     stunned: (at: () => Vector3 | undefined) =>
       void (gone() || effects.stunned(at)),
     fuse: (shooterId: string, at: () => Vector3 | undefined, deck: number) =>

@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import * as skillsWindow from "./skills-window";
 import * as meters from "./kit/charts/meters";
 import * as shipHud from "./ship-hud";
 import { shipActionRects } from "./ship-hud";
@@ -23,6 +24,7 @@ vi.mock("./toolkit", async (original) => {
     },
   };
 });
+import { buttonWidth } from "./kit/display/button";
 import type { CanvasUI } from "./toolkit";
 import {
   MENU_TABS,
@@ -131,6 +133,7 @@ function hud(overrides: Partial<GameUIState> = {}) {
     rename: vi.fn(),
     vista: vi.fn(),
     motion: vi.fn(),
+    flash: vi.fn(),
     camera: vi.fn(),
     focusDestination: vi.fn(),
     crew: vi.fn(),
@@ -166,6 +169,7 @@ function hud(overrides: Partial<GameUIState> = {}) {
     pending: false,
     vistaId: "",
     reducedMotion: false,
+    reducedFlash: false,
     destinations: [],
     accountKind: "oidc",
     account: { name: "Dastari", note: "Saved.", transfer: false },
@@ -218,6 +222,21 @@ test("the system menu opens on Controls with key hints and window buttons", () =
   ui.hits.find((hit) => hit.id === "open-combat")!.action!();
   expect(actions.combat).toHaveBeenCalledOnce();
   expect(draw()).not.toContain("tab-Controls");
+});
+
+test("Display has a Reduced flashing switch of its own", () => {
+  const { ui, game, draw, actions, state } = hud();
+  ui.escape();
+  draw();
+  ui.hits.find((hit) => hit.id === "tab-Display")!.action!();
+  expect(draw()).toEqual(expect.arrayContaining(["motion", "flash"]));
+  ui.hits.find((hit) => hit.id === "flash")!.action!();
+  expect(actions.flash).toHaveBeenCalledWith(true);
+  expect(actions.motion).not.toHaveBeenCalled();
+  game.update({ ...state, reducedFlash: true });
+  draw();
+  ui.hits.find((hit) => hit.id === "flash")!.action!();
+  expect(actions.flash).toHaveBeenLastCalledWith(false);
 });
 
 test("Account lives in the menu: sign out and character transfer", () => {
@@ -574,6 +593,7 @@ test.each([
           const { ui, draw } = hud({
             seated,
             interior,
+            progress,
             nearStation: true,
             x: 0,
             y: 0,
@@ -623,6 +643,83 @@ test.each([
   },
 );
 
+const progress = {
+  characterId: "me",
+  experience: 0,
+  skills: {},
+  owned: [],
+  dayBonusLeft: 1000,
+};
+test.each([
+  [320, 568],
+  [390, 844],
+  [667, 375],
+  [844, 390],
+  [1280, 720],
+])(
+  "the level fits its button and a gain is told clear of the panels at %i × %i",
+  (width, height) => {
+    for (const experience of [0, 80_000])
+      for (const flying of [false, true]) {
+        const own = { ...progress, experience };
+        const { ui, draw, game, actions, state } = hud({
+          interior: !flying,
+          seated: flying,
+          shipHud: flying ? helm : undefined,
+          progress: own,
+        });
+        ui.width = width;
+        ui.height = height;
+        draw();
+        const level = ui.hits.find((h) => h.id === "skills")!;
+        if (level.rect.w > 44)
+          expect(level.rect.w).toBeGreaterThanOrEqual(
+            buttonWidth(
+              ui,
+              `${width < 700 ? "Lv" : "Level"} ${level.label!.match(/\d+/)![0]}`,
+              {
+                icon: experience ? "star" : undefined,
+                size: "lg",
+              },
+            ),
+          );
+        const gain = {
+          sequence: 1,
+          deed: "Ship destroyed",
+          skill: "gunnery",
+          amount: 340,
+        };
+        const told = vi.spyOn(skillsWindow, "drawGainMessage");
+        const warned = {
+          reason: "Helmet open",
+          note: "",
+          danger: false,
+          due: 0n,
+        } as unknown as GameUIState["suitWarning"];
+        for (const [n, suitWarning] of [undefined, warned].entries()) {
+          game.update(
+            {
+              ...state,
+              suitWarning,
+              progress: { ...own, gain: { ...gain, sequence: n + 1 } },
+            },
+            actions,
+          );
+          draw();
+          const message = told.mock.lastCall && told.mock.results.at(-1)!.value;
+          for (const other of [
+            playerStatusRect(width, height, flying),
+            ...ui.hits.map((h) => h.rect),
+          ])
+            expect(
+              overlaps(message, other),
+              JSON.stringify({ flying, message, other }),
+            ).toBe(false);
+        }
+        told.mockRestore();
+      }
+  },
+);
 const magazines = {
   shipId: "wren",
   bank: "missiles" as const,
@@ -657,7 +754,12 @@ test.each([
 ])(
   "helm actions stay clear of the status and the world has no reload strip or flight hints at %i × %i",
   (width, height) => {
-    const { ui, draw } = hud({ interior: false, seated: true, shipHud: helm });
+    const { ui, draw } = hud({
+      interior: false,
+      seated: true,
+      shipHud: helm,
+      progress,
+    });
     ui.width = width;
     ui.height = height;
     const labels = vi.spyOn(ui, "text");
@@ -673,7 +775,16 @@ test.each([
     expect(ui.panels).toContainEqual(navigation);
     expect(ui.panels).toContainEqual(weapons);
     expect(labels.mock.calls.filter(([s]) => s === "Wren")).toHaveLength(1);
-    for (const hit of ui.hits.filter((h) => h.id.startsWith("ship-"))) {
+    const level = ui.hits.find((h) => h.id === "skills")!.rect;
+    expect(Math.min(level.w, level.h)).toBeGreaterThanOrEqual(44);
+    expect(level.x + level.w).toBeLessThanOrEqual(width - 12);
+    for (const r of [
+      navigation,
+      weapons,
+      playerStatusRect(width, height, true),
+    ])
+      expect(overlaps(level, r)).toBe(false);
+    for (const hit of ui.hits.filter((h) => /^(ship-|skills$)/.test(h.id))) {
       expect(overlaps(hit.rect, playerStatusRect(width, height, true))).toBe(
         false,
       );

@@ -42,7 +42,7 @@ def weapon(name):
 
 
 def ship(name):
-    return importlib.import_module("ship").clip(name, LEVELS["ship"][name], sprite)
+    return importlib.import_module("station").clip(name, LEVELS["ship"][name], sprite)
 
 
 def job(a):

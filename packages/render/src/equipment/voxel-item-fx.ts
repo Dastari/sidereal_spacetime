@@ -20,6 +20,7 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import {
   closeWeapon,
+  swingFeel,
   weaponFeel,
   weaponFeelId,
   type HitMaterial,
@@ -544,8 +545,9 @@ export function createVoxelFxPlayer(
       shooterId?: string,
     ) {
       if (disposed) return;
-      if (closeWeapon(item.id) === "baton") {
-        feel.swing({ shooterId, muzzle, rays });
+      const swing = swingFeel(item.id);
+      if (swing) {
+        feel.swing({ shooterId, muzzle, rays }, swing);
         return;
       }
       const ray = rays[0];

@@ -9,6 +9,8 @@ import {
   stationDeckId,
   stationStructure,
 } from "../packages/sim/src/station-structure";
+import { nextSequence } from "./native-starter-smoke";
+import { stationWaysSmoke } from "./station-ways-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
@@ -25,6 +27,9 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
       tables.ownStationVisit,
       tables.currentInteriorCrew,
       tables.visibleCrewPresentation,
+      tables.visibleStationDoors,
+      tables.visibleStationLifts,
+      tables.visibleStationGates,
     ]);
   await wait(
     () =>
@@ -34,15 +39,24 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     name + " aboard",
   );
   const actor = () => [...c.db.ownCharacters.iter()][0]!;
-  let sequence = 0n;
   const push = (dx: number, dy: number, sprint = false) =>
     c.reducers.setIntent({
-      sequence: ++sequence,
+      sequence: nextSequence(c),
       throttle: 0,
       turn: 0,
       dx,
       dy,
       sprint,
+    });
+  /** From the pilot seat. */
+  const fly = (throttle: number, turn: number) =>
+    c.reducers.setIntent({
+      sequence: nextSequence(c),
+      throttle,
+      turn,
+      dx: 0,
+      dy: 0,
+      sprint: false,
     });
   return {
     c,
@@ -51,6 +65,7 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     actor,
     at: () => [actor().localX, actor().localY] as [number, number],
     push,
+    fly,
     /** Hold the way to each point in turn; fails when no progress is made. */
     async walkTo(
       points: readonly (readonly [number, number])[],
@@ -81,6 +96,7 @@ export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
  * Keystone 32 m from a ship, its Wharf windows facing it, visible to the given
  * characters only. South of the ship, or turned so that a second ship is near
  * enough to go over too: behind the first one, or beyond the station.
+ * `pose` puts the ship at a point of the plan instead.
  */
 export function placeKeystone(
   operator: (reducer: string, ...args: string[]) => void,
@@ -88,6 +104,7 @@ export function placeKeystone(
   systemId: string,
   testers: readonly string[],
   second?: { x: number; y: number },
+  pose?: { at: readonly [number, number]; heading: number },
 ) {
   let up: readonly [number, number] = [0, 1];
   if (second) {
@@ -99,8 +116,10 @@ export function placeKeystone(
     up = [(side * dx) / d, (side * dy) / d];
   }
   // 32 m from the window wall of the Wharf: near enough to look in.
-  const [x, y] = [134, 170],
-    [s, c] = [-up[0], up[1]];
+  const [x, y] = pose?.at ?? [134, 170],
+    [s, c] = pose
+      ? [Math.sin(pose.heading), Math.cos(pose.heading)]
+      : [-up[0], up[1]];
   const op = `station-${Date.now()}`;
   operator(
     "operator_place_station",
@@ -221,24 +240,32 @@ export async function stationSmoke(
       walkable.find(
         (d) => (d.a === p && d.b === q) || (d.a === q && d.b === p),
       )!.at as [number, number];
-    const wharf = between("wharf", "eva");
+    // Into the EVA room, five metres past its door: the reach of a door grows
+    // with its width. A solid wall and a shut door hide Two in the Wharf.
+    const eva = between("wharf", "eva"),
+      wharf = between("wharf", "arrivals");
     await a!.walkTo([
-      [a!.at()[0], wharf[1] + 2],
-      [wharf[0], wharf[1] + 2],
-      [wharf[0], wharf[1] - 3],
+      [a!.at()[0], eva[1] + 2],
+      [eva[0], eva[1] + 2],
+      [eva[0], eva[1] - 5],
     ]);
     assert.equal(station.roomAt(2, ...a!.at())?.id, "eva");
-    // The door shuts behind One: Two in the Wharf is no longer sent.
     await wait(() => !sees(a!, b!) && !sees(b!, a!), "door hides the Wharf");
     assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);
+    await a!.walkTo([
+      [eva[0], eva[1] + 2],
+      [wharf[0], wharf[1] + 2],
+    ]);
+    await wait(() => !!sees(a!, b!), "back in the Wharf, both in view");
 
-    // Back in view together, then home.
-    // A walk ends within 0.5 m of its goal and a door opens at 2.2 m.
+    // On to the Arrivals hall together.
+    await a!.walkTo([[wharf[0], wharf[1] - 5]]);
+    assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
     await b!.walkTo([
       [b!.at()[0], wharf[1] + 2],
       [wharf[0], wharf[1] + 1.5],
     ]);
-    await wait(() => !!sees(a!, b!), "an open door shows the Wharf again");
+    const ways = await stationWaysSmoke(a!, b!, stranger!, wait);
     for (const p of [a!, b!]) {
       await p.c.reducers.leaveStation({});
       await wait(
@@ -249,7 +276,12 @@ export async function stationSmoke(
         p.name + " back on their ship",
       );
     }
-    return { entered: 2, hiddenFromStrangers: true, doorHidesRoom: true };
+    return {
+      entered: 2,
+      hiddenFromStrangers: true,
+      doorHidesRoom: true,
+      ...ways,
+    };
   } finally {
     for (const p of players) p.c.disconnect();
   }

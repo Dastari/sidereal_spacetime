@@ -10,7 +10,6 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
-import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -19,7 +18,10 @@ import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationView } from "../../packages/render/src/station/station-view";
+import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
 import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
+import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
+import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
 const params = new URLSearchParams(location.search);
 const plan = KEYSTONE_PLAN;
@@ -56,11 +58,8 @@ sky.groundColor = new Color3(0.12, 0.13, 0.16);
 const sun = new DirectionalLight("key", new Vector3(-0.45, -1, -0.35), scene);
 sun.intensity = 1.3;
 cabinLighting(scene, [sky, sun]);
-// The game's own bloom leaves stations out; this is only to try one.
-if (params.has("glow")) {
-  const glow = new GlowLayer("glow", scene, { blurKernelSize: 32 });
-  glow.intensity = 0.5;
-}
+/** The player's choice for glow; `?noglow` starts without. */
+const glow = { on: !params.has("noglow") };
 
 interface Look {
   x: number;
@@ -77,19 +76,35 @@ interface Look {
 
 void (async () => {
   const started = performance.now(),
-    pieces = await stationPiecesFromKit(),
+    factionId = params.get("faction") ?? "federation",
+    dressed = async (far: boolean) => ({
+      ...(await stationPiecesFromKit(far, factionId)),
+      ...(params.has("empty") ? {} : await stationFurnishPieces()),
+    }),
+    paintSets = stationFurnishPaintSets(),
+    pieces = await dressed(false),
     loadedMs = performance.now() - started;
   const root = new TransformNode("station", scene),
     input = {
       id: "keystone",
       planId: plan.id,
       planRevision: plan.revision,
-      factionId: params.get("faction") ?? "federation",
+      factionId,
     };
-  const view = createStationView(scene, root, input, { pieces }),
+  const view = createStationView(scene, root, input, {
+      pieces,
+      paintSets,
+      glow: () => glow.on,
+    }),
     exteriors = createStationExteriors(scene, {
-      pieces: () => stationPiecesFromKit(!params.has("near")),
+      glow: () => glow.on,
+      pieces: () => dressed(!params.has("near")),
+      paintSets,
     });
+  await document.fonts.ready;
+  const signs = params.has("nosigns")
+    ? undefined
+    : attachStationSigns(scene, root, view, { floorFaces: "view" });
   async function look({
     x,
     y,
@@ -108,14 +123,17 @@ void (async () => {
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
     camera.maxZ = 3000;
     camera.target.set(x, (deck - 2) * plan.deckPitchM + 0.8, -y);
-    if (!outside)
-      view.update({
+    if (!outside) {
+      const frame = {
         deck,
         player: people[0]!,
-        toCamera: [-Math.sin(a), -Math.cos(a)],
+        toCamera: [-Math.sin(a), -Math.cos(a)] as [number, number],
         people: people.map(([px, py]) => ({ deck, x: px, y: py })),
         dt: Infinity,
-      });
+      };
+      view.update(frame);
+      signs?.update(frame, 0, true);
+    }
     const hull = () =>
       exteriors.update(
         outside ? [{ ...input, x: 0, y: 0, heading: 0 }] : [],
@@ -147,6 +165,9 @@ void (async () => {
     };
   }
   engine.runRenderLoop(() => scene.render());
-  Object.assign(window, { __kit: { look, scene, engine }, __kitReady: true });
+  Object.assign(window, {
+    __kit: { look, scene, engine, glow },
+    __kitReady: true,
+  });
 })();
 addEventListener("resize", () => engine.resize());

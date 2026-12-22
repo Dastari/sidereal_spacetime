@@ -128,6 +128,13 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownPassengerVisit: "admission",
     ownStationVisit: "admission",
     visibleStations: "admission",
+    visibleDrones: "combat",
+    arenaBoard: "combat",
+    ownTestItems: "inventory",
+    // A door or lift that waits for the next slow refresh looks stuck.
+    visibleStationDoors: "admission",
+    visibleStationLifts: "admission",
+    visibleStationGates: "admission",
     ownConstructionGrants: "admission",
     // Remote actuator exhaust plumes
     visibleActuatorExhaust: "exhaust",
@@ -205,6 +212,10 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipDockingLinks: "eva",
     ownDockedBoardingRequests: "eva",
     visibleShipDockingLinks: "eva",
+    visibleStationBerths: "eva",
+    ownStationBerth: "eva",
+    visibleStationCargo: "eva",
+    ownStationCargo: "eva",
     ownEvaTetherLinks: "eva",
     visibleEvaTetherLinks: "eva",
     // World, characters, ships, stations, space bodies & construction interior

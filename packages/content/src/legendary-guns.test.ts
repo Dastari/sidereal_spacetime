@@ -8,7 +8,12 @@ import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions
 import { LEGENDARY_GUNS } from "./legendary-guns";
 import { LAMP_CHANNEL } from "./weapon-lights";
 import { weaponCalibre } from "./weapon-ammunition";
-import { flightSeconds, weaponFeel, weaponFeelId } from "./weapon-feel";
+import {
+  flightSeconds,
+  swingFeel,
+  weaponFeel,
+  weaponFeelId,
+} from "./weapon-feel";
 import { LAB_WEAPONS } from "./weapons";
 
 const asset = (url: string) =>
@@ -31,7 +36,7 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
       INVENTORY_PHYSICAL_DEFINITIONS.find((p) => p.id === "inventory:" + id)
         ?.massKg,
     ).toBe(item.massKg);
-    expect(OPERATOR_ITEM_KITS["legendary-guns"]).toContain(id);
+    expect(OPERATOR_ITEM_KITS["unique-guns"]).toContain(id);
   });
 
   it("is held, carried in the bag and heard like its class", () => {
@@ -42,9 +47,19 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
   });
 
   it("fires with its own profile, of its class and damage, and hits at the same moment", () => {
-    const feel = weaponFeel(weaponFeelId(crewItem(id), id));
+    expect(crewItem(id).fxProfile).toBe(g.fxProfile);
+    const own = weaponFeelId(crewItem(id), id);
+    if (!g.fxProfile) {
+      // The blade does not fire; it has a swing of its own.
+      expect(own).toBeUndefined();
+      expect(swingFeel(id)).toBeDefined();
+      expect(swingFeel(id)).not.toBe(swingFeel(g.rules));
+      expect(swingFeel(id)!.contactS).toBe(swingFeel(g.rules)!.contactS);
+      return;
+    }
+    const feel = weaponFeel(own);
     expect(feel.id).toBe(id.replace("legend-", "legend."));
-    const plain = weaponFeel(crewItem(id).fxProfile);
+    const plain = weaponFeel(g.fxProfile);
     expect(plain.id).not.toBe(feel.id);
     expect([feel.damage, feel.projectile.kind]).toEqual([
       plain.damage,
@@ -95,4 +110,15 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
         if (channel !== "light") expect(channels).toContain(channel);
     }
   });
+});
+
+it("moves the Shearline's cutting line together with its steel edge", () => {
+  const glb = asset(
+    crewStudyUrl(CREW_STUDY.items["item.legend_cb1_shearline"].files.lod0.file),
+  );
+  const { nodes } = JSON.parse(
+    glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8"),
+  ) as { nodes: { name: string; children?: number[] }[] };
+  const edge = nodes.find((n) => n.name === "part.edge")!;
+  expect(edge.children?.map((i) => nodes[i].name)).toContain("part.line");
 });

@@ -68,7 +68,8 @@ describe("face of an accepted hit", () => {
     expect(agreed / hits).toBeGreaterThan(0.97);
     for (const m of ["hull", "wall", "glass", "crate", "machine", "soft"])
       expect(seen).toContain(m);
-  });
+    // Every ship, some thousand casts: more than the usual time on a busy machine.
+  }, 20_000);
 
   const box = {
     prefabId: "t",

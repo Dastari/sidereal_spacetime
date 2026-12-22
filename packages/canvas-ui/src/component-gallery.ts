@@ -1,5 +1,6 @@
 import { drawRepairStock } from "./repair-stock";
 import { createWindowGallery } from "./window-gallery";
+import { createDroneGallery } from "./drone-gallery";
 import { createMachineDemo } from "./machines/gallery";
 import { drawText } from "./kit/display/text";
 import { drawSlot } from "./slot-grid";
@@ -22,6 +23,7 @@ import { drawChartGrid, drawStationBeacon } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
 import { createObjectDetailsUI, drawObjectActions } from "./object-details";
 import { drawHatchGuidance } from "./hatch-guidance";
+import { createDockingPanel } from "./docking-panel";
 import { drawTrainingSelectors, trainingGroups } from "./training";
 import { createAppearancePicker } from "./appearance-controls";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -75,6 +77,7 @@ import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
 import { drawHudStatus, drawShipActions, drawShipNavigation } from "./ship-hud";
 import { airlockCountdown, drawAirlockStatus } from "./airlock-status";
+import { drawStationLiftPanel, drawStationWayNotice } from "./station-lift";
 import {
   drawStackBadge,
   drawSlotWell,
@@ -106,6 +109,7 @@ export const galleryPages = [
   "Fabricator",
   "Windows",
   "Factions",
+  "Drones",
   "Placement",
 ] as const;
 
@@ -220,6 +224,7 @@ export function createComponentGallery(
     note: "Sample only. No ship changes.",
   };
   let weaponGroup: "guns" | "missiles" = "guns";
+  const galleryDocking = Array.from({ length: 6 }, createDockingPanel);
   let unlimited = false,
     cruiseActive = false,
     autoDefense = false,
@@ -227,7 +232,8 @@ export function createComponentGallery(
   let groupNumber = 1,
     payload: Payload = "standard",
     warhead: Warhead = "he";
-  let telemetry = true,
+  let liftDeck = 1,
+    telemetry = true,
     sampleQuantity = "2";
   let inspect = false,
     helmetOn = false;
@@ -256,6 +262,7 @@ export function createComponentGallery(
   };
   let sampleRevision = 1n;
   const windowsDemo = createWindowGallery(ui);
+  const drones = createDroneGallery(ui);
   const close = () => {
     chairMenu = undefined;
     inspect = false;
@@ -592,6 +599,10 @@ export function createComponentGallery(
       }
       if (galleryPages[page] === "Recycler") {
         recycler.draw(content);
+        return true;
+      }
+      if (galleryPages[page] === "Drones") {
+        maximumScroll = drones(content, scrollY);
         return true;
       }
       if (galleryPages[page] === "Smelter") {
@@ -1226,6 +1237,59 @@ export function createComponentGallery(
             reducedMotion(),
           );
         });
+        const atCargoBay = [
+          { aboard: 6, waiting: 0, flying: 0, stored: 2 },
+          {
+            aboard: 0,
+            waiting: 4,
+            flying: 2,
+            stored: 2,
+            wait: "Landing zone full",
+          },
+        ];
+        for (const [i, phase] of [
+          "",
+          "assigned",
+          "hold",
+          "docked",
+          ...atCargoBay.map(() => "docked"),
+        ].entries())
+          add(i > 3 ? 240 : i ? 152 : 290, (r) =>
+            galleryDocking[i]!.draw(
+              ui,
+              r,
+              {
+                station: "Keystone",
+                phase,
+                rangeM: 640,
+                free: ["N1", "N2", "H2"].map((id) => ({
+                  id,
+                  place: id === "H2" ? "Hangars" : "The Wharf",
+                })),
+                berthId: phase && phase !== "hold" ? (i > 3 ? "C1" : "N2") : "",
+                queue: 2,
+                cargo: atCargoBay[i - 4],
+                approach:
+                  phase === "assigned"
+                    ? {
+                        text: "Fly down the lane to N2.",
+                        distanceM: 212,
+                        speedMs: 24,
+                        offsetM: 3,
+                      }
+                    : undefined,
+                pending: false,
+              },
+              {
+                requestBerth: example,
+                cancelBerth: example,
+                leaveBerth: example,
+                moveCargo: example,
+                stopCargo: example,
+              },
+              change,
+            ),
+          );
         add(104, (r) =>
           drawShipNavigation(
             ui,
@@ -1345,14 +1409,21 @@ export function createComponentGallery(
           ),
         );
         add(50, (r) => {
-          (["waypoint", "selection", "objective", "target"] as const).forEach(
-            (kind, i) =>
-              drawMarker(
-                ui,
-                { kind, dx: 0, dy: 1, distance: 1320 * (i + 1) },
-                r.x + ((i + 0.5) * r.w) / 4,
-                r.y + 19,
-              ),
+          (
+            ["waypoint", "selection", "objective", "target", "airlock"] as const
+          ).forEach((kind, i) =>
+            drawMarker(
+              ui,
+              {
+                kind,
+                dx: 0,
+                dy: 1,
+                distance: 1320 * (i + 1),
+                label: kind === "airlock" ? "Keystone" : undefined,
+              },
+              r.x + ((i + 0.5) * r.w) / 5,
+              r.y + 19,
+            ),
           );
         });
         // On-screen form: two scanned contacts, an unscanned one and a point.
@@ -1481,6 +1552,38 @@ export function createComponentGallery(
               cycle: { endsMicros: 0n },
             },
           );
+        });
+        add(206, (r) => {
+          drawStationLiftPanel(
+            ui,
+            r,
+            {
+              liftId: "gallery",
+              stops: [
+                { deck: 1, name: "West lobby" },
+                { deck: 2, name: "The Atrium" },
+                { deck: 3, name: "Ring walk" },
+              ],
+              at: 3,
+              phase: "open",
+              to: 3,
+              called: [liftDeck],
+            },
+            (deck) => {
+              liftDeck = deck;
+              change();
+            },
+          );
+        });
+        add(206, (r) => {
+          for (const [i, notice] of (
+            [
+              { kind: "staff-only" },
+              { kind: "locked" },
+              { kind: "gate", reasons: ["weapon-drawn"] },
+            ] as const
+          ).entries())
+            drawStationWayNotice(ui, { ...r, y: r.y + i * 66, h: 58 }, notice);
         });
         add(168, (r) => {
           ui.panel(r);
@@ -2324,6 +2427,21 @@ export function createComponentGallery(
                 mediaSample = mediaSample === "ready" ? "pending" : "ready";
                 change();
               },
+            },
+          ),
+        );
+        add(72, (r) =>
+          drawServiceChoice(
+            ui,
+            { ...r, h: 64 },
+            {
+              id: "gallery-item-choice",
+              text: inventoryDefinition("carbine")!.name,
+              detail: "An item with its own picture",
+              badge: "Take",
+              icon: (ui, r) =>
+                drawInventoryIcon(ui, inventoryDefinition("carbine")!, r),
+              run: change,
             },
           ),
         );

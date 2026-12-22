@@ -15,7 +15,14 @@ import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
 import { stationBeamModel } from "@sidereal/sim/station-walk";
 import { createStationGeometry } from "./geometry";
 import { stationRoomLayout, stationWallIsLow } from "./layout";
+import { createStationPieces } from "./pieces";
 import { createStationView } from "./station-view";
+import {
+  STATION_OUTSIDE_ROW,
+  stationPaletteRow,
+  stationRoomRow,
+} from "./materials";
+import { stationKitFaction } from "../station-kit/paints";
 import { createStationExteriors, stationRoofs } from "./exterior";
 
 const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
@@ -139,6 +146,63 @@ it("keeps one walking frame while no door changes", () => {
   engine.dispose();
 });
 
+it("paints a room of another faction by itself, up to its own side of the wall", () => {
+  const { scene, root, engine } = setup();
+  const { plan } = station(),
+    roomOf = (id: string) => plan.rooms.find((room) => room.id === id)!,
+    watch = plan.rooms.filter(({ factionId }) => factionId === "security");
+  expect(watch.map(({ id }) => id).sort()).toEqual([
+    "hq",
+    "interview",
+    "secoff",
+    "security",
+  ]);
+  // Every faction in the plan has a paint, and a row that no district has.
+  for (const room of plan.rooms) {
+    const row = stationRoomRow(plan, room);
+    if (!room.factionId) {
+      expect(row).toBe(stationPaletteRow(plan, room.district));
+      continue;
+    }
+    expect(stationKitFaction(room.factionId), room.id).toBeDefined();
+    expect(row).toBeGreaterThanOrEqual(plan.districts.length);
+    expect(row).toBeLessThan(STATION_OUTSIDE_ROW);
+  }
+  // Rooms of one faction in two districts can still be lit apart.
+  expect(stationRoomRow(plan, roomOf("hq"))).not.toBe(
+    stationRoomRow(plan, roomOf("security")),
+  );
+  expect(stationRoomRow(plan, roomOf("secoff"))).toBe(
+    stationRoomRow(plan, roomOf("security")),
+  );
+  // A faction without a paint wears the colours of the station.
+  expect(
+    stationRoomRow(plan, { district: "market", factionId: "nobody" }),
+  ).toBe(stationPaletteRow(plan, "market"));
+
+  const view = createStationView(scene, root, KEYSTONE);
+  view.update({
+    deck: 2,
+    player: [134, 102],
+    toCamera: [0, -1],
+    people: [{ deck: 2, x: 134, y: 102 }],
+    dt: Infinity,
+  });
+  const rowsOf = (id: string) => {
+    const rows = new Set<number>();
+    for (const mesh of scene.meshes)
+      if (mesh.name.startsWith(`station:${id}:`)) {
+        const uv = mesh.getVerticesData("uv2") ?? [];
+        for (let i = 1; i < uv.length; i += 2)
+          rows.add(Math.floor(uv[i]! * 64));
+      }
+    return [...rows];
+  };
+  for (const id of ["security", "atrium", "arrivals"])
+    expect(rowsOf(id), id).toEqual([stationRoomRow(plan, roomOf(id))]);
+  engine.dispose();
+});
+
 it("draws the outside only for people who are not in it", () => {
   const { scene, engine } = setup();
   const roofs = stationRoofs(station()).map(({ room }) => room.id);
@@ -157,6 +221,14 @@ it("draws the outside only for people who are not in it", () => {
   outside.setOpenRoofs("k", new Set(["h1"]));
   show();
   expect(near()).not.toContain("station-exterior:roof:h1");
+  // A floor lies under it, and it goes away with the roof back on.
+  expect(near()).toContain("station:h1:floor");
+  outside.setOpenRoofs("k", new Set());
+  show();
+  expect(near()).toContain("station-exterior:roof:h1");
+  expect(near()).not.toContain("station:h1:floor");
+  outside.setOpenRoofs("k", new Set(["h1"]));
+  show();
   camera.position.y = 9000;
   camera.computeWorldMatrix();
   show();
@@ -206,10 +278,18 @@ it("shows the real room through open glass from near by, and glow from afar", ()
       .filter((mesh) => mesh.isEnabled())
       .map(({ name }) => name);
   };
+  // The large cargo bay is open to space, so its room is always there.
+  const rooms = (names: string[]) => [
+    ...new Set(
+      names
+        .filter((name) => name.startsWith("station:"))
+        .map((name) => name.split(":")[1]),
+    ),
+  ];
   let drawn = from(100, 200);
   expect([...outside.roomsSeen("k")]).toEqual([]);
   expect(drawn).toContain("station-exterior:glow:wharf");
-  expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  expect(rooms(drawn)).toEqual(["cargo"]);
   drawn = from(100, 160);
   expect(drawn).toContain("station-exterior:clear:wharf");
   expect(drawn).not.toContain("station-exterior:glow:wharf");
@@ -222,7 +302,52 @@ it("shows the real room through open glass from near by, and glow from afar", ()
   outside.syncPeople([]);
   expect(synced).toEqual([["ann"], []]);
   drawn = from(100, 200);
-  expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  expect(rooms(drawn)).toEqual(["cargo"]);
+  engine.dispose();
+});
+
+it("puts the frame of the cargo bay on its open wall, with a head at each beam", () => {
+  const { scene, root, engine } = setup();
+  const calls: { part: string; clear?: boolean; beams: readonly number[] }[] =
+      [],
+    plain = createStationPieces().cargoBay,
+    view = createStationView(scene, root, KEYSTONE, {
+      pieces: {
+        cargoBay(sink, spec) {
+          calls.push(spec);
+          expect(spec.length).toBe(46);
+          expect(spec.depth).toBeCloseTo(12, 6);
+          const [x0, y0, x1, y1] = spec.landing;
+          expect(x0).toBeGreaterThanOrEqual(0);
+          expect(y0).toBeGreaterThanOrEqual(0);
+          expect(x1).toBeLessThanOrEqual(spec.length);
+          expect(y1).toBeLessThanOrEqual(12);
+          plain(sink, spec);
+        },
+      },
+    });
+  const see = (toCamera: [number, number]) => {
+    view.update({
+      deck: 2,
+      player: [41, 138],
+      toCamera,
+      people: [],
+      dt: Infinity,
+    });
+    return scene.meshes
+      .filter(
+        (mesh) => mesh.isEnabled() && mesh.name.startsWith("station:cargo:"),
+      )
+      .map(({ name }) => name.split(":")[2]);
+  };
+  // The mouth faces north: whole from the south, away when seen over it.
+  const south = see([0, -1]);
+  expect(
+    calls.map(({ part, clear }) => (clear ? "field" : part)).sort(),
+  ).toEqual(["field", "floor", "frame"]);
+  expect(calls[0]!.beams).toHaveLength(4);
+  const north = see([0, 1]);
+  expect(south).not.toEqual(north);
   engine.dispose();
 });
 

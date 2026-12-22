@@ -13,7 +13,9 @@ import type {
   StationDoorKind,
   StationLinkKind,
   StationRect,
+  StationPlan,
 } from "@sidereal/content/station-plan";
+import type { StationFurnishRow } from "@sidereal/content/station-furnish";
 import type { StationSink } from "./geometry";
 import type { StationRoomStyle } from "./layout";
 
@@ -43,6 +45,8 @@ export const STATION_OPENING_HEIGHT_M: Record<
 export interface StationLookSpec {
   seed?: number;
   style?: StationRoomStyle;
+  /** Who runs the room, when it is not the faction of the station. */
+  factionId?: string;
 }
 export interface StationWallSpec extends StationLookSpec {
   length: number;
@@ -66,6 +70,25 @@ export interface StationFixtureSpec {
   kind: string;
   /** Width, depth and height, metres. */
   size: [number, number, number];
+  /** Of the plan: what a crate holds, what a cover is made of. */
+  group?: string;
+  material?: string;
+  /** Seen from another room or from far: the simple version. */
+  far?: boolean;
+}
+export interface StationCargoBaySpec {
+  /** Metres of the wall that the bay opens in. */
+  length: number;
+  /** Metres from the wall line to the back wall. */
+  depth: number;
+  /** Metres along the wall of each tractor beam, from the plan. */
+  beams: readonly number[];
+  /** Where crates land: x0, y0, x1, y1 in the frame of the wall. */
+  landing: readonly [number, number, number, number];
+  /** `floor` is always seen; `frame` goes when the camera looks over the wall. */
+  part: "floor" | "frame";
+  /** The see-through field of the mouth, for the clear material. */
+  clear?: boolean;
 }
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
@@ -308,11 +331,35 @@ const bayMouth: StationPiece<{ length: number }> = (sink, { length }) => {
   sink.box("emit_b", [0, 0.02, 0], [length, 0.12, 0.02]);
   sink.box("secondary", [0, 0.2, 0], [length, 0.5, 0.03]);
 };
+/** The mouth of a large cargo bay: threshold, landing zone, frame and beams. */
+const cargoBay: StationPiece<StationCargoBaySpec> = (
+  sink,
+  { length, beams, landing: [x0, y0, x1, y1], part, clear },
+) => {
+  if (clear) {
+    if (part === "frame") curtain(sink, { length, height: 4 });
+  } else if (part === "floor") {
+    bayMouth(sink, { length });
+    sink.box("accent", [x0, y0, 0], [x1, y1, 0.02], { skip: "d", shade: 0.4 });
+  } else {
+    for (const x of [0, length - 3])
+      sink.box("secondary", [x, -2, 0], [x + 3, 0, 5]);
+    sink.box("secondary", [0, -1.5, 5], [length, 0, 6]);
+    for (const x of beams)
+      sink.box("dark", [x - 0.6, -1.5, 3], [x + 0.6, 0, 5]);
+  }
+};
 
-const link: Record<
-  StationLinkKind,
-  StationPiece<{ w: number; d: number; from: number; to: number; at: number }>
-> = {
+export interface StationLinkSpec {
+  w: number;
+  d: number;
+  from: number;
+  to: number;
+  at: number;
+  /** Which one it is, for pieces that draw its real doors and steps. */
+  of: { plan: StationPlan; id: string; deck: number };
+}
+const link: Record<StationLinkKind, StationPiece<StationLinkSpec>> = {
   // `from` and `to` are the floors it joins, `at` the deck being drawn.
   stair(sink, { w, d, from, to, at }) {
     const along = d >= w,
@@ -382,10 +429,16 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
       [w / 2 - 0.08, -d / 2, h - 0.15],
     );
   },
-  // A frame over the walkway; the signs lane fills it.
-  "sign-hanging"(sink) {
-    sink.box("metal", [-1.5, -0.06, 2.9], [1.5, 0.06, 3.5]);
+  /** Its round planter. The furniture brings the tree itself. */
+  tree(sink, { size: [w] }) {
+    sink.drum("secondary", [0, 0, 0], w / 2, 0.45, { sides: 48 });
+    sink.drum("dark", [0, 0, 0.45], w / 2 - 0.35, 0.02, { sides: 48 });
   },
+  // Drawn whole by station-signs: the frame, the board and the tubes.
+  "sign-hanging"() {},
+  neon() {},
+  "berth-board"() {},
+  "route-map"() {},
   "drone-pad"(sink, { size: [w, d] }) {
     const r = Math.max(w, d, 2) / 2;
     sink.drum("secondary", [0, 0, 0], r, 0.03, { sides: 24 });
@@ -405,7 +458,8 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
   },
   platform(sink, { size: [w, d, h] }) {
     sink.box("metal", [-w / 2, -d / 2, 0], [w / 2, d / 2, h], { skip: "d" });
-    sink.box("accent", [-w / 2, -d / 2, h], [w / 2, d / 2, h + 0.02], {
+    // Grey, like the covers: in the arena red only ever means danger.
+    sink.box("trim", [-w / 2, -d / 2, h], [w / 2, d / 2, h + 0.02], {
       shade: 0.7,
     });
   },
@@ -414,7 +468,7 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
       skip: "ud",
       shade: 0.8,
     });
-    sink.box("accent", [-w / 2, -d / 2, h - 0.12], [w / 2, d / 2, h]);
+    sink.box("trim", [-w / 2, -d / 2, h - 0.12], [w / 2, d / 2, h]);
   },
   "armoury-crate"(sink, { size: [w, d, h] }) {
     sink.box("secondary", [-w / 2, -d / 2, 0], [w / 2, d / 2, h - 0.2], {
@@ -651,6 +705,7 @@ const plain = {
   voidEdge,
   curtain,
   bayMouth,
+  cargoBay,
   roof,
   roofEdge,
   hull,
@@ -663,6 +718,13 @@ export type StationPieceSet = typeof plain & {
   /** By fixture kind of the plan; `box` stands in for a kind without one. */
   fixture: typeof fixture;
   box: typeof box;
+  /** All loose furniture of a room at once. Both sinks stand at the origin of
+   * the room's wing, not of the room. */
+  dress?: (
+    solid: StationSink,
+    clear: StationSink,
+    spec: { row: StationFurnishRow; far?: boolean },
+  ) => void;
 };
 export const createStationPieces = (
   kit: Partial<StationPieceSet> = {},

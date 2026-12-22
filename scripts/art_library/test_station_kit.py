@@ -9,6 +9,7 @@ HERE = Path(__file__).resolve().parent / "station_kit"
 sys.path.insert(0, str(HERE))
 
 import corner  # noqa: E402
+import themes  # noqa: E402
 
 SLOTS = {"primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass"}
 PIECES = {p["id"]: p for p in json.loads((HERE / "pieces.json").read_text())["pieces"]}
@@ -27,6 +28,20 @@ def footprint(row):
 
 
 class Kit(unittest.TestCase):
+    def test_common_watch_wears_the_approved_colours(self):
+        watch = themes.faction("security")
+        self.assertEqual(watch["primary"], themes.lin("#d5dae2"))
+        self.assertEqual(watch["emit_b"], themes.AMBER)
+        # Two colours of the band, one pale and one nearly black.
+        band = themes.FIXED["checker"]
+        self.assertGreater(min(band["primary"]), 0.85)
+        self.assertLess(max(band["secondary"]), 0.03)
+
+    def test_every_faction_has_all_paints(self):
+        for name in themes.FACTIONS:
+            self.assertEqual(set(themes.faction(name)), SLOTS | {"strength"}, name)
+            self.assertGreater(themes.public(themes.faction(name), name)["primary"], themes.works(themes.faction(name), name)["primary"], name)
+
     def test_pieces_use_only_the_nine_slots(self):
         for p in PIECES.values():
             self.assertLessEqual(set(p["slots"]), SLOTS, p["id"])

@@ -1,3 +1,4 @@
+import { shownThrottles } from "./shown-figures";
 import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
@@ -378,6 +379,7 @@ export const authoredFlightActuatorProjection = t.row(
     height: t.f64(),
     exhaustX: t.f64(),
     exhaustY: t.f64(),
+    /** Achieved 0..1, in whole percent. */
     throttle: t.f64(),
   },
 );
@@ -403,6 +405,7 @@ export function ownAuthoredFlightActuators(
   }
   if (!Array.isArray(actuators) || actuators.length > 256) return [];
   const fittings = new Map(acceptedOwnerFittings(ctx).map((f) => [f.id, f]));
+  const throttleOf = shownThrottles(ctx.db, a.shipId);
   return actuators
     .filter((a) => fittings.get(a.id)?.installed)
     .map((device) => ({
@@ -416,8 +419,6 @@ export function ownAuthoredFlightActuators(
       height: device.height,
       exhaustX: device.exhaustX,
       exhaustY: device.exhaustY,
-      throttle:
-        ctx.db.actuatorOutput.id.find(a.shipId + ":" + device.id)?.throttle ??
-        0,
+      throttle: throttleOf(device.id),
     }));
 }

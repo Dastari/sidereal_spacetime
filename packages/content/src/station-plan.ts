@@ -63,6 +63,10 @@ export interface StationRoom {
   /** bay: open to space behind a force curtain. void: open to the deck below. */
   kind: "room" | "bay" | "void";
   district: string;
+  /** Who runs this room, when it is not the faction of the station: a post of
+   * the Common Watch, say. The inside of the room wears that faction's paint.
+   * It gives no rights. */
+  factionId?: string;
   name: string;
   /** Printed on the door plate, for example 2-M1. */
   code: string;
@@ -88,6 +92,11 @@ export interface StationDoor {
   at: StationPoint;
   width: number;
   kind: StationDoorKind;
+  /** Airlock only: length of the lock inside room `b`. A second set of leaves
+   * stands at its far end; the two never open together. */
+  chamber?: number;
+  /** The leaves are glass: people see through it while it is shut. */
+  glazed?: boolean;
 }
 export interface StationLink {
   id: string;
@@ -95,18 +104,53 @@ export interface StationLink {
   wing: string;
   kind: StationLinkKind;
   rect: StationRect;
-  stops: { deck: number; room: string }[];
+  /** Lifts and hoists: the side the door is on may differ from deck to deck. */
+  stops: { deck: number; room: string; side?: StationSide }[];
+  /** Stairs: the side they climb towards. People step on at the other end. */
+  up?: StationSide;
+  /** Stairs: flat metres at the top, inside `rect`. */
+  landing?: number;
+  /** Stairs: the side people step off at the top; the end itself if absent. */
+  exit?: StationSide;
 }
 export interface StationBerth {
   id: string;
   wing: string;
   room: string;
-  kind: "collar" | "gate" | "bay" | "eva";
+  /**
+   * collar and gate: a tube to the ship's airlock. bay: the ship lands inside. cargo: the ship stops
+   * in front, and the station's tractor beams move crates through its cargo door. eva: people in suits.
+   */
+  kind: "collar" | "gate" | "bay" | "cargo" | "eva";
   at: StationPoint;
   /** Unit vector pointing away from the station. */
   normal: StationPoint;
   maxClass: "S" | "M" | "L" | "XL";
   lane: string;
+  /** Rows of lamps lead in from the lane. Only large cargo bays have them (owner, 2026-12-23). */
+  approachLights?: boolean;
+}
+/** The whole side of the room is open to space, behind a force curtain. */
+export const berthOpensToSpace = (kind: StationBerth["kind"]) =>
+  kind === "bay" || kind === "cargo";
+/** A large cargo bay: beams between a waiting ship and the landing zone, lifts down to the store. */
+export interface StationCargoBay {
+  id: string;
+  berth: string;
+  /** Marked floor where crates come down, in the berth's room. */
+  landing: StationRect;
+  /** Goods lifts (`links`) that take crates between the landing zone and the store. */
+  lifts: string[];
+  /** Where crates are kept. */
+  store: { room: string; rect: StationRect };
+  /** Tractor projectors, the same component as on ships, under the ceiling at the mouth. */
+  emitters: {
+    id: string;
+    component: string;
+    at: StationPoint;
+    /** Height of its lens above the floor (m). */
+    upM: number;
+  }[];
 }
 export interface StationLane {
   id: string;
@@ -118,6 +162,8 @@ export interface StationLane {
 export interface StationRoute {
   id: string;
   district: string;
+  /** Left out on a station with one wing. */
+  wing?: string;
   deck: number;
   points: StationPoint[];
 }
@@ -132,6 +178,29 @@ export interface StationFixture {
   size?: [number, number, number];
   material?: string;
   group?: string;
+  /** What a sign or a neon says, when it is not simply the room's name. */
+  text?: string;
+  /** A drawn shape beside the text, for example "bowl". */
+  icon?: string;
+  color?: string;
+  /** Where the posts of an overhead sign stand; `stationFloor` works them out. */
+  posts?: StationPoint[];
+}
+/** Things in space around the station, in the station frame. */
+export interface StationOutsideItem {
+  id: string;
+  /** mooring: a ship may be parked here for good, clear of every lane. */
+  kind: "turret" | "shield-pylon" | "hold" | "mooring";
+  at: StationPoint;
+  /** Turrets: where the arm meets the hull, and the aim, counter-clockwise from +x. */
+  mount?: StationPoint;
+  rotationDeg?: number;
+  /** Turrets: lanes, ships held at berths, and moorings with the way from their airlock, that no shot may cross. */
+  holdFire?: { lanes?: string[]; berths?: string[]; moorings?: string[] };
+  /** Moorings: the airlock (berth of kind eva) people come and go by. */
+  airlock?: string;
+  /** Hold rings: the lane they belong to. */
+  lane?: string;
 }
 export interface StationPlan {
   schema: "sidereal.station-plan.v1";
@@ -151,6 +220,8 @@ export interface StationPlan {
   lanes: StationLane[];
   routes: StationRoute[];
   fixtures: StationFixture[];
+  outside?: StationOutsideItem[];
+  cargoBays?: StationCargoBay[];
 }
 
 export const KEYSTONE_PLAN = keystone as unknown as StationPlan;
@@ -158,8 +229,46 @@ export const KEYSTONE_PLAN = keystone as unknown as StationPlan;
 /** Doors a person can walk through when they are open. */
 export const stationDoorPassable = (kind: StationDoorKind) => kind !== "window";
 
+/** Doors people see through while they are shut. */
+export const stationDoorGlazed = (door: Pick<StationDoor, "kind" | "glazed">) =>
+  door.kind === "glass" || door.kind === "window" || !!door.glazed;
+
 const inside = ([x, y]: StationPoint, [x0, y0, x1, y1]: StationRect) =>
   x >= x0 && x <= x1 && y >= y0 && y <= y1;
+
+/** The opening people use to step on or off a link at one of its stops. */
+export function stationLinkOpening(
+  link: StationLink,
+  deck: number,
+): { side: StationSide; a: StationPoint; b: StationPoint } | undefined {
+  const stop = link.stops.find((s) => s.deck === deck);
+  if (!stop) return;
+  const [x0, y0, x1, y1] = link.rect;
+  const edge = (side: StationSide, from = 0, to = Infinity) => {
+    const vertical = side === "e" || side === "w";
+    const [lo, hi] = vertical ? [y0, y1] : [x0, x1];
+    const at = { n: y1, e: x1, s: y0, w: x0 }[side];
+    const p = Math.max(lo, from),
+      q = Math.min(hi, to);
+    return {
+      side,
+      a: (vertical ? [at, p] : [p, at]) as StationPoint,
+      b: (vertical ? [at, q] : [q, at]) as StationPoint,
+    };
+  };
+  if (link.kind !== "stair") return stop.side && edge(stop.side);
+  if (!link.up) return;
+  const opposite = { n: "s", e: "w", s: "n", w: "e" } as const;
+  if (deck === Math.min(...link.stops.map((s) => s.deck)))
+    return edge(opposite[link.up]);
+  const exit = link.exit ?? link.up,
+    landing = link.landing ?? 0;
+  if (exit === link.up) return edge(exit);
+  const top = { n: y1, e: x1, s: y0, w: x0 }[link.up];
+  return link.up === "n" || link.up === "e"
+    ? edge(exit, top - landing, top)
+    : edge(exit, top, top + landing);
+}
 
 export function stationRoomAt(
   plan: StationPlan,
@@ -176,6 +285,54 @@ export function stationRoomAt(
   );
 }
 
+/** Metres of a stair that climb; the rest is its flat landing. */
+export function stationStairRun(link: StationLink) {
+  const [x0, y0, x1, y1] = link.rect;
+  return (
+    (link.up === "e" || link.up === "w" ? x1 - x0 : y1 - y0) -
+    (link.landing ?? 0)
+  );
+}
+
+/** The first metre outside an opening is floor of the room the stop names. */
+function stationOpeningClear(
+  plan: StationPlan,
+  link: StationLink,
+  stop: StationLink["stops"][number],
+  open: NonNullable<ReturnType<typeof stationLinkOpening>>,
+) {
+  const room = plan.rooms.find(({ id }) => id === stop.room);
+  if (!room) return false;
+  const [nx, ny] = { n: [0, 1], e: [1, 0], s: [0, -1], w: [-1, 0] }[open.side];
+  const length = Math.hypot(open.b[0] - open.a[0], open.b[1] - open.a[1]);
+  for (let along = 0.5; along < length; along++) {
+    const t = along / length;
+    const at: StationPoint = [
+      open.a[0] + (open.b[0] - open.a[0]) * t + nx! / 2,
+      open.a[1] + (open.b[1] - open.a[1]) * t + ny! / 2,
+    ];
+    if (
+      !inside(at, room.rect) ||
+      plan.rooms.some(
+        (r) =>
+          r.kind === "void" &&
+          r.wing === link.wing &&
+          r.deck === stop.deck &&
+          inside(at, r.rect),
+      ) ||
+      plan.links.some(
+        (other) =>
+          other !== link &&
+          other.wing === link.wing &&
+          other.stops.some(({ deck }) => deck === stop.deck) &&
+          inside(at, other.rect),
+      )
+    )
+      return false;
+  }
+  return true;
+}
+
 /** Everything wrong with a plan, in words. Empty means it can be built. */
 export function stationPlanErrors(plan: StationPlan): string[] {
   const errors: string[] = [];
@@ -186,6 +343,9 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     link: plan.links,
     berth: plan.berths,
     fixture: plan.fixtures,
+    outside: plan.outside ?? [],
+    "cargo bay": plan.cargoBays ?? [],
+    emitter: (plan.cargoBays ?? []).flatMap(({ emitters }) => emitters),
   }))
     if (new Set(list.map(({ id }) => id)).size !== list.length)
       errors.push(`duplicate ${name} id`);
@@ -279,7 +439,20 @@ export function stationPlanErrors(plan: StationPlan): string[] {
           `${link.id} stops at a room that is not on deck ${stop.deck}`,
         );
       if (i && link.kind !== "hoist") join(link.stops[i - 1]!.room, stop.room);
+      const open = stationLinkOpening(link, stop.deck);
+      if (!open || Math.hypot(open.a[0] - open.b[0], open.a[1] - open.b[1]) < 1)
+        errors.push(`${link.id} has no way on or off at deck ${stop.deck}`);
+      else if (!stationOpeningClear(plan, link, stop, open))
+        errors.push(`${link.id} opens onto no floor at deck ${stop.deck}`);
     });
+    if (link.kind === "stair" && link.up) {
+      const run = stationStairRun(link),
+        rise =
+          plan.deckPitchM *
+          Math.abs(link.stops.at(-1)!.deck - link.stops[0]!.deck);
+      if (link.stops.length !== 2 || !(run > 0) || rise / run > 0.75)
+        errors.push(`${link.id} is too steep to walk`);
+    }
   }
   for (const item of [...plan.fixtures, ...plan.berths])
     if (!rooms.has(item.room)) errors.push(`${item.id} is in a missing room`);
@@ -287,6 +460,56 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     const room = rooms.get(fixture.room);
     if (room && !inside(fixture.at, room.rect))
       errors.push(`${fixture.id} is outside ${room.id}`);
+  }
+  for (const { id, holdFire } of plan.outside ?? [])
+    for (const [known, asked] of [
+      [plan.lanes, holdFire?.lanes ?? []],
+      [plan.berths, holdFire?.berths ?? []],
+      [
+        plan.outside!.filter(({ kind }) => kind === "mooring"),
+        holdFire?.moorings ?? [],
+      ],
+    ] as const)
+      for (const other of asked)
+        if (!known.some((k) => k.id === other))
+          errors.push(`${id} holds fire for unknown ${other}`);
+  for (const { id, lane } of plan.outside ?? [])
+    if (lane && !plan.lanes.some((l) => l.id === lane))
+      errors.push(`${id} belongs to a missing lane`);
+  for (const { id, kind, airlock } of plan.outside ?? [])
+    if (
+      kind === "mooring" &&
+      !plan.berths.some((b) => b.id === airlock && b.kind === "eva")
+    )
+      errors.push(`${id} has no airlock`);
+  for (const bay of plan.cargoBays ?? []) {
+    const berth = plan.berths.find(({ id }) => id === bay.berth),
+      room = berth && rooms.get(berth.room),
+      store = rooms.get(bay.store.room);
+    if (berth?.kind !== "cargo" || !room || !store) {
+      errors.push(`${bay.id} is not at a cargo berth`);
+      continue;
+    }
+    const within = (r: StationRect, of: StationRoom) =>
+      inside([r[0], r[1]], of.rect) && inside([r[2], r[3]], of.rect);
+    if (!within(bay.landing, room))
+      errors.push(`${bay.id} has its landing zone outside ${room.id}`);
+    if (!within(bay.store.rect, store))
+      errors.push(`${bay.id} has its store outside ${store.id}`);
+    for (const { id, at } of bay.emitters)
+      if (!inside(at, room.rect)) errors.push(`${id} is outside ${room.id}`);
+    for (const id of bay.lifts) {
+      const lift = plan.links.find((link) => link.id === id);
+      if (!lift?.stops.some((stop) => stop.room === room.id))
+        errors.push(`${bay.id} uses ${id}, which does not stop there`);
+      else if (
+        Math.min(lift.rect[2], bay.landing[2]) >
+          Math.max(lift.rect[0], bay.landing[0]) &&
+        Math.min(lift.rect[3], bay.landing[3]) >
+          Math.max(lift.rect[1], bay.landing[1])
+      )
+        errors.push(`${bay.id} lands crates on ${id}`);
+    }
   }
   const seen = new Set<string>(),
     queue = [plan.berths[0]?.room].filter((id): id is string => !!id);

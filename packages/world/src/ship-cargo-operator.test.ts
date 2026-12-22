@@ -68,6 +68,12 @@ const PRIMARY: Record<string, string> = {
   shipCell: "shipId",
   spaceContacts: "observerId",
   shipPowerLevel: "shipId",
+  shipBurnerShown: "shipId",
+  shipFuelShown: "shipId",
+  shipTanksShown: "shipId",
+  shipJetsShown: "shipId",
+  shipEnginesShown: "shipId",
+  scannerSight: "observerId",
   bodyWorldMotion: "bodyId",
   worldAdmission: "characterId",
   constructionFlightBinding: "shipId",
@@ -601,7 +607,7 @@ test("stocks a loose crate aboard by its cargo id, and refuses one aboard anothe
     ).toThrow("Unknown loose crate");
   // The gun kit goes into the same crate with ammunition to fire it.
   const guns = [
-    ...OPERATOR_ITEM_KITS["legendary-guns"],
+    ...OPERATOR_ITEM_KITS["unique-guns"],
     ...OPERATOR_ITEM_KITS.ammunition,
   ];
   stockShipCargo(

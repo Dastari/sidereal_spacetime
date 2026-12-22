@@ -7,10 +7,17 @@ import {
   STUNNED_S,
   type HitMaterial,
   type ImpactFeel,
+  type SwingFeel,
 } from "@sidereal/content/weapon-feel";
 import type { WeaponEvent } from "../weapon-events";
 import { Shape } from "./batch";
-import { Fade, type EffectKit, type FeelPose, type FeelRay } from "./player";
+import {
+  Fade,
+  type EffectKit,
+  type FeelPose,
+  type FeelRay,
+  type HitLook,
+} from "./player";
 
 export interface CloseShot {
   shooterId?: string;
@@ -48,12 +55,14 @@ export function createCloseEffects(kit: EffectKit) {
     source: { id: string; impact: ImpactFeel },
     shot: CloseShot,
     ray: FeelRay,
+    look: HitLook = "shock",
+    color = shock,
   ) =>
     kit.hit({
       id: source.id,
-      look: "shock",
+      look,
       impact: source.impact,
-      color: shock,
+      color,
       shooterId: shot.shooterId ?? "",
       from: shot.muzzle.position,
       at: ray.end,
@@ -177,15 +186,16 @@ export function createCloseEffects(kit: EffectKit) {
       touch(STUN_GUN, shot, ray);
     },
 
-    swing(shot: CloseShot) {
+    swing(shot: CloseShot, look: SwingFeel = BATON) {
       const { muzzle, rays } = shot;
+      const color = look === BATON ? shock : linear(look.color);
       say(BATON.id, shot.shooterId, muzzle.position, { kind: "swing" });
       if (muzzle.follow)
         trail(
           () => muzzle.follow!()?.position,
-          BATON.trailS,
+          look.trailS,
           (a, b) => {
-            add(Shape.Beam, shock, {
+            add(Shape.Beam, color, {
               fade: Fade.Quick,
               hot: 0.7,
               x: a.x,
@@ -194,12 +204,12 @@ export function createCloseEffects(kit: EffectKit) {
               ax: b.x - a.x,
               ay: b.y - a.y,
               az: b.z - a.z,
-              size: BATON.trailM,
+              size: look.trailM,
               life: 0.13,
               power: 0.75,
             });
             if (random() < 0.4)
-              add(Shape.Spark, shock, {
+              add(Shape.Spark, color, {
                 hot: 1,
                 x: b.x,
                 y: b.y,
@@ -216,7 +226,12 @@ export function createCloseEffects(kit: EffectKit) {
           },
         );
       const ray = rays[0];
-      if (ray?.struck) later(BATON.contactS, () => touch(BATON, shot, ray));
+      if (ray?.struck)
+        later(look.contactS, () =>
+          look === BATON
+            ? touch(look, shot, ray)
+            : touch(look, shot, ray, "laser", color),
+        );
     },
 
     /** A stun landed: charge crawls over the body for a moment. */

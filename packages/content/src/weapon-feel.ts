@@ -614,7 +614,7 @@ export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {
         sparks: 7,
         plumeM: 0.72,
         sideM: 0,
-        gap: { backM: 0.32, lengthM: 0.3 },
+        gap: { backM: 0.45, lengthM: 0.3 },
         pool: { radiusM: 2, power: 0.6 },
       },
       projectile: { widthM: 0.034, lengthM: 1.7 },
@@ -727,6 +727,120 @@ export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {
       impact: { sizeM: 0.25, sparks: 17, chips: 3, dust: 2 },
       heat: { perShot: 0.05, coolS: 3.5, showAt: 0.4 },
       smoke: { wisps: 0.7, sizeM: 0.2, lifeS: 1 },
+    },
+  },
+  // Three shutters on each side open with the shot; the beam is short, thick and gone at once.
+  "legend.lp4-proctor": {
+    base: "laser.pistol",
+    over: {
+      color: "#1fb6ff",
+      flash: {
+        sizeM: 0.19,
+        gap: { backM: 0.22, lengthM: 0.13 },
+        pool: { radiusM: 1.1, power: 0.4 },
+      },
+      projectile: { widthM: 0.032, lingerS: 0.09 },
+      impact: { sizeM: 0.16, sparks: 9, markM: 0.12 },
+    },
+  },
+  // A stream of short hard darts, and heat that shows early.
+  "legend.ls9-tandem": {
+    base: "laser.smg",
+    over: {
+      color: "#1fb6ff",
+      flash: { sizeM: 0.16, lifeS: 0.05 },
+      projectile: { widthM: 0.03, lengthM: 0.42 },
+      impact: { sizeM: 0.13, sparks: 7 },
+      eject: { sizeM: [0.035, 0.035], speedMps: 1.2 },
+      heat: { showAt: 0.3, coolS: 2.4 },
+    },
+  },
+  // Charge jumps off three open prongs before it leaves as a tight bolt.
+  "legend.pc17-vedette": {
+    base: "plasma.carbine",
+    over: {
+      color: "#ff1fb4",
+      flash: { sizeM: 0.2, sparks: 7, plumeM: 0.3, sideM: 0.17 },
+      projectile: { widthM: 0.085, lengthM: 1.15, motesPerM: 2.2 },
+      impact: { sparks: 11, markM: 0.17 },
+    },
+  },
+  // One clean thin line that stays a moment, then the cooling fins blow out.
+  "legend.la8-halyard": {
+    base: "laser.assault-rifle",
+    over: {
+      color: "#1fb6ff",
+      flash: { sizeM: 0.17 },
+      projectile: { widthM: 0.022, lingerS: 0.2 },
+      impact: { sizeM: 0.15, sparks: 11, markM: 0.09, markS: 2.6 },
+      eject: { sizeM: [0.05, 0.05], speedMps: 1.3, lifeS: 0.6 },
+    },
+  },
+  // Made to stop machines: nearly all the gas goes sideways through a brake as big as a fist.
+  "legend.am20-headland": {
+    base: "ballistic.sniper-rifle",
+    over: {
+      color: "#ff9a2e",
+      flash: {
+        sizeM: 0.42,
+        lifeS: 0.08,
+        sparks: 9,
+        plumeM: 0.5,
+        sideM: 0.8,
+        pool: { radiusM: 2.6, power: 0.65 },
+      },
+      projectile: { widthM: 0.048, lengthM: 4.2 },
+      impact: {
+        sizeM: 0.42,
+        sparks: 32,
+        chips: 8,
+        dust: 5,
+        markM: 0.15,
+        markS: 3.2,
+      },
+      eject: { sizeM: [0.04, 0.125], speedMps: 1.9 },
+      smoke: { wisps: 5, sizeM: 0.3, lifeS: 1.2 },
+      recoil: { backM: 0.13, riseRad: 0.23, chestRad: 0.125, settleS: 0.3 },
+      kick: { metres: 0.062, settleS: 0.42 },
+    },
+  },
+  // A line drawn from the lens to the hole, and hardly anything else.
+  "legend.lx14-plumbline": {
+    base: "laser.sniper-rifle",
+    over: {
+      color: "#1fb6ff",
+      flash: { sizeM: 0.24, lifeS: 0.1, pool: { radiusM: 1.5, power: 0.35 } },
+      projectile: { widthM: 0.028, lingerS: 0.42 },
+      impact: { sizeM: 0.24, sparks: 18, markM: 0.12, markS: 3.4 },
+      eject: { sizeM: [0.06, 0.06], speedMps: 1, lifeS: 0.9 },
+    },
+  },
+  // Open rails: charge runs off them forward and to both sides, and the bolt drags a long tail.
+  "legend.pr2-overmatch": {
+    base: "plasma.sniper-rifle",
+    over: {
+      color: "#ff1fb4",
+      flash: {
+        sizeM: 0.36,
+        sparks: 9,
+        plumeM: 0.95,
+        sideM: 0.34,
+        gap: { backM: 0.35, lengthM: 0.26 },
+      },
+      projectile: { widthM: 0.15, lengthM: 2.3, motesPerM: 2.6 },
+      impact: { sizeM: 0.5, sparks: 18, markM: 0.36, markS: 3.4 },
+      eject: { sizeM: [0.09, 0.09], speedMps: 1.7, lifeS: 0.9 },
+    },
+  },
+  // Three bores of burning gel: wide, wet and close.
+  "legend.ps16-scour": {
+    base: "plasma.shotgun",
+    over: {
+      color: "#ff1fb4",
+      flash: { sizeM: 0.34, sparks: 9, plumeM: 0.42, sideM: 0.24 },
+      projectile: { widthM: 0.105, lengthM: 0.5, motesPerM: 2 },
+      impact: { sizeM: 0.32, sparks: 9, markM: 0.27, markS: 3.4 },
+      eject: { sizeM: [0.08, 0.08], speedMps: 1.4, lifeS: 0.8 },
     },
   },
 };

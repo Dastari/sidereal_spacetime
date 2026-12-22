@@ -310,6 +310,7 @@ function fixture() {
       by_instance: "instanceId",
     }),
     constructionFlightBinding: table("shipId"),
+    constructionFlightCompiled: table("shipId"),
     constructionFlightReview: table("characterId"),
     constructionFlightDirty: table("shipId"),
     couchSeat: table("characterId"),

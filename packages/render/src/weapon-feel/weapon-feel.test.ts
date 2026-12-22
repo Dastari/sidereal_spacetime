@@ -11,6 +11,7 @@ import {
   BATON,
   defineLegend,
   flightSeconds,
+  swingFeel,
   WEAPON_FEEL_IDS,
   type HitMaterial,
   weaponFeel,
@@ -591,6 +592,16 @@ describe("stun gun, baton and grenade", () => {
     tick(40);
     expect(nearest).toBeGreaterThan(15);
     expect(nearest).toBeLessThan(40);
+  });
+  it("the blade lands when the baton does, in its own colour", () => {
+    const { player, heard, kinds } = listen();
+    const blade = swingFeel("legend-cb1-shearline")!;
+    player.swing({ ...close, shooterId: "a" }, blade);
+    tick(Math.ceil(BATON.contactS * 60) - 2);
+    expect(kinds()).toEqual(["swing"]);
+    tick(3);
+    expect(heard.at(-1)).toMatchObject({ kind: "impact", profile: BATON.id });
+    expect(blade.color).not.toBe(BATON.color);
   });
   it("a swing at nothing strikes nothing", () => {
     const { player, kinds } = listen();

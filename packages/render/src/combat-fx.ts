@@ -54,8 +54,10 @@ export interface CombatActionState {
 interface Body {
   /** Ship-frame root of the body (x, elevation, -y). */
   root: TransformNode;
-  held?: Pick<VoxelHeldItem, "muzzle" | "itemId" | "playItem" | "reload"> &
+  held?: Pick<VoxelHeldItem, "muzzle" | "itemId"> &
     Partial<Pick<VoxelHeldItem, "visual">> & {
+      playItem(...args: Parameters<VoxelHeldItem["playItem"]>): unknown;
+      reload(...args: Parameters<VoxelHeldItem["reload"]>): unknown;
       /** "held", "stowed", or on its way there. */
       phase?: string | null;
     };

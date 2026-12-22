@@ -414,7 +414,7 @@ async function main() {
       });
       return;
     }
-    const melee = item === "baton";
+    const melee = LAB_WEAPONS[item]?.mode === "melee";
     const reach = melee ? 1.8 : item === "stun-gun" ? 12 : 60;
     const rays = LAB_WEAPONS[item]?.mode === "pellets" ? 8 : 1;
     const points = Array.from({ length: rays }, (_, i) => {

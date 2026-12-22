@@ -1,4 +1,8 @@
-import type { CombatActionState, SceneState } from "@sidereal/render";
+import type {
+  CombatActionState,
+  SceneState,
+  StationMoment,
+} from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
 import { CREW_ITEMS } from "@sidereal/content/crew-items";
 import { weaponFeelId } from "@sidereal/content/weapon-feel";
@@ -8,12 +12,14 @@ import {
   weaponProfileOf,
   type DriveSound,
   type SoundCue,
+  type SoundState,
   type Surface,
   type WeaponPlace,
 } from "@sidereal/render/game-sound";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { gameAudio } from "./game-audio";
+import { createStationSounds } from "./station-sounds";
 type Audio = Pick<
   typeof gameAudio,
   "play" | "weapon" | "arm" | "cancelWeapon" | "update" | "cameraAlpha"
@@ -31,7 +37,7 @@ function sendsHandling(s: SceneState, heldItem?: string | null) {
   return !!item && !!weaponFeelId(item);
 }
 const quick = new Set(["pistol", "heavy-pistol", "smg"]);
-/** Reload steps at the times the reload clips move the magazine, cell or pump. */
+/** Reload steps at the times the hand moves the magazine, cell or shell (crew-reload-hand.ts). */
 export function playReload(
   audio: Pick<Audio, "weapon">,
   profile: string,
@@ -41,24 +47,13 @@ export function playReload(
 ) {
   const { family } = splitProfile(profile);
   if (family === "melee") return;
-  const own = weaponSound(weaponId)?.reload;
-  const steps = own
-    ? ([
-        ["out", own.out],
-        ["in", own.in],
-        ["ready", own.ready],
-      ] as const)
-    : family === "shotgun"
-      ? ([
-          ["out", 0.12],
-          ["in", 0.34],
-          ["ready", 0.46],
-        ] as const)
-      : ([
-          ["out", 0.05],
-          ["in", 0.72],
-          ["ready", quick.has(family) ? 1 : 1.3],
-        ] as const);
+  const own = weaponSound(weaponId)?.reload,
+    shell = family === "shotgun";
+  const steps = [
+    ["out", own?.out ?? (shell ? 0.12 : 0.3)],
+    ["in", own?.in ?? 1.04],
+    ["ready", own?.ready ?? (shell || quick.has(family) ? 1.2 : 1.3)],
+  ] as const;
   for (const [part, delay] of steps)
     audio.weapon({ kind: "part", part, profile, characterId, delay }, place);
 }
@@ -184,8 +179,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
       ? "body"
       : "metal";
   }
+  const onStation = createStationSounds(play, (x, y) =>
+    previous ? placeOf(previous, x, y).pan : 0,
+  );
   let previous: SceneState | undefined,
     last: Feedback | undefined,
+    mix: SoundState | undefined,
     stride = 0,
     armed = "",
     armedOutside = false;
@@ -209,6 +208,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       previous = last = undefined;
       recent.clear();
       doors.clear();
+      onStation.clear();
       audio.update();
       return;
     }
@@ -225,22 +225,25 @@ export function createWorldSound(audio: Audio = gameAudio) {
         (level, d) => Math.max(level, d.throttle),
         0,
       );
-    audio.update({
-      scene: eva ? "eva" : s.seated ? "helm" : "deck",
-      thrust,
-      drives: engines?.drives,
-      jets: eva ? thrust : engines?.jets,
-      exterior: !s.interior && !eva,
-      alarms:
-        s.shipSystems?.pressureWarnings?.length && !eva
-          ? ["oxygen"]
-          : s.shipSystems?.power?.brownout
-            ? ["warning"]
-            : [],
-      speed: Math.hypot(s.vx ?? 0, s.vy ?? 0),
-      powered: meta.powered ?? true,
-      cruise: meta.cruise,
-    });
+    audio.update(
+      (mix = {
+        ...onStation.update(s),
+        scene: eva ? "eva" : s.seated ? "helm" : "deck",
+        thrust,
+        drives: engines?.drives,
+        jets: eva ? thrust : engines?.jets,
+        exterior: !s.interior && !eva,
+        alarms:
+          s.shipSystems?.pressureWarnings?.length && !eva
+            ? ["oxygen"]
+            : s.shipSystems?.power?.brownout
+              ? ["warning"]
+              : [],
+        speed: Math.hypot(s.vx ?? 0, s.vy ?? 0),
+        powered: meta.powered ?? true,
+        cruise: meta.cruise,
+      }),
+    );
     // Prepare the weapon in hand, and again where the way it rings changes.
     const hand = meta.weaponDefinitionId ?? "";
     const where = !!eva;
@@ -550,7 +553,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
       const length = s.sprinting ? 0.91 : 0.67;
       if (stride >= length) {
         stride %= length;
-        play(eva ? "magboot" : "step", s.sprinting ? 0.88 : 0.63);
+        play(
+          eva ? "magboot" : onStation.onStair() ? "grating" : "step",
+          s.sprinting ? 0.88 : 0.63,
+        );
       }
     } else stride = 0;
   }
@@ -626,5 +632,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
         audio.weapon({ ...base, kind: "blast" }, placeOf(s, e.x, e.y));
     }
   }
-  return Object.assign(update, { weaponEvent });
+  return Object.assign(update, {
+    weaponEvent,
+    stationMoment(moment: StationMoment) {
+      const s = previous;
+      if (onStation.moment(moment) && s?.stationWays && mix)
+        audio.update((mix = { ...mix, ...onStation.update(s) }));
+    },
+  });
 }
