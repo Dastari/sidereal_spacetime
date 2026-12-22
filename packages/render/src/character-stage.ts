@@ -277,6 +277,8 @@ function build({
     let portrait: HTMLCanvasElement | undefined;
     let portraitDue = true,
       shown = 1;
+    // Nobody appears before their first hair, face and clothes have arrived.
+    let dressed = false;
 
     const changed = () => {
       if (gone) return;
@@ -357,7 +359,7 @@ function build({
     return {
       root,
       get status() {
-        return status;
+        return status === "ready" && !dressed ? "loading" : status;
       },
       get problem() {
         return problem;
@@ -365,8 +367,11 @@ function build({
       get portrait() {
         return portrait;
       },
+      get waiting() {
+        return status !== "error" && !dressed;
+      },
       get portraitDue() {
-        return portraitDue && status === "ready" && shown > 0.5;
+        return portraitDue && dressed && shown > 0.5;
       },
       set(next: StageCharacter) {
         const key = JSON.stringify([next.preset, next.appearance]);
@@ -391,7 +396,11 @@ function build({
         root.position.set(x, PLATFORM.height, z);
         // Crew models face away from the viewer's side of the stage.
         root.rotation.y = Math.PI + yaw;
-        const enabled = visible > 0.01;
+        if (!dressed && status === "ready" && !outfit?.pending) {
+          dressed = true;
+          changed();
+        }
+        const enabled = dressed && visible > 0.01;
         if (root.isEnabled() !== enabled) root.setEnabled(enabled);
         if (visible !== shown) {
           shown = visible;
@@ -566,7 +575,10 @@ function build({
       engine.beginFrame();
       scene.render();
       const settled = scene.isReady();
-      dirty = !settled || moving;
+      dirty =
+        !settled ||
+        moving ||
+        [...actors.values()].some((actor) => actor.waiting);
       if (settled && !moving) {
         const due = [...actors.values()].find((actor) => actor.portraitDue);
         if (due) {

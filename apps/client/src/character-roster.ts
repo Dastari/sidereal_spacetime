@@ -121,7 +121,12 @@ export function createRosterReader() {
       const ships = [...db.ownShips.iter()];
       const looks = [...db.ownAppearance.iter()];
       const equipped = rosterEquipment(db.ownRosterEquipment?.iter() ?? []);
-      return [...db.ownCharacters.iter()].map((row) => {
+      // The server sends rows in no fixed order, and an update moves a row in the
+      // cache. Slots must not change places.
+      const rows = [...db.ownCharacters.iter()].sort((a, b) =>
+        a.id < b.id ? -1 : 1,
+      );
+      return rows.map((row) => {
         const look = parseLook(
           looks.find((entry) => entry.characterId === row.id)?.appearanceJson,
         );

@@ -95,6 +95,15 @@ describe("the roster", () => {
     for (const key of ["health", "suit", "carried", "equipment", "location"])
       expect(b).not.toHaveProperty(key);
   });
+  it("keeps every character in its slot whatever order the rows arrive in", () => {
+    const read = (...ids: string[]) =>
+      createRosterReader()
+        .read(
+          database({ ownCharacters: rows(...ids.map((i) => character(i))) }),
+        )
+        .map((entry) => entry.id);
+    expect(read("c", "a", "b")).toEqual(read("b", "c", "a"));
+  });
   it("does not lend one character's inventory to another during a switch", () => {
     const [a] = createRosterReader().read(
       database({ ownCharacters: rows(character("a"), character("b")) }),
