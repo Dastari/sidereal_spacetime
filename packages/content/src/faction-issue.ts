@@ -1,5 +1,5 @@
 import type { ArsenalCatalogue, ArsenalPart } from "./crew-arsenal";
-import type { ShipThemeId } from "./ship-themes";
+import type { ShipThemeId } from "./ship-prefab";
 
 /**
  * Uniforms and armour that a faction issues to its people: released pieces in the faction's own
