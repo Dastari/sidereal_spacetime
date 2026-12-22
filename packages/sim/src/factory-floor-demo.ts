@@ -192,10 +192,8 @@ export function trace(
   }
   const next = applyRun(layout, pieces);
   const index = new FloorIndex(next);
-  for (const p of pieces) {
-    const [wrong] = index.check(p);
-    if (wrong) throw Error(p.id + ": " + wrong.message);
-  }
+  const [wrong] = index.problems();
+  if (wrong) throw Error(name + " " + wrong.other + ": " + wrong.message);
   return next;
 }
 

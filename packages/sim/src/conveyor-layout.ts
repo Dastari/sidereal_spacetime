@@ -15,6 +15,7 @@ import {
   MAX_SPAN,
   pieceShape,
   STORE,
+  TANK,
   turn,
   WALK_CLEAR_M,
   type Heading,
@@ -48,6 +49,9 @@ export type MachineSpot = {
   turns: Heading;
 };
 export type StoreSpot = { id: string; x: number; y: number; turns: Heading };
+/** A liquid tank stands behind its machine and feeds the fluid port there by a
+ * short pipe. Liquids never ride a belt. */
+export type TankSpot = { id: string; machine: string };
 /** A wall on the edge of cell x,y that faces `side`. */
 export type WallEdge = { x: number; y: number; side: Heading };
 export type FactoryLayout = {
@@ -56,6 +60,7 @@ export type FactoryLayout = {
   pieces: ConveyorPiece[];
   machines: MachineSpot[];
   stores: StoreSpot[];
+  tanks?: TankSpot[];
   walls: WallEdge[];
   /** Walkways: belts may only cross these above head height. */
   walkways: { x: number; y: number }[];
@@ -84,6 +89,7 @@ export const PROBLEMS = {
   wall: "A wall is in the way.",
   support: "This piece needs a floor support, and the space below is taken.",
   span: "Too long without a support. Leave a gap below at least every fifth metre.",
+  anchor: "A bridge must join a belt that stands on this level.",
   overlap: "Machines and stock bins need their own floor space.",
   grid: "The ports of this machine miss the belt grid. Move it by half a metre.",
   "too-many": "Too many belts meet here. Use a splitter, a merger or a sorter.",
@@ -199,7 +205,11 @@ export function storePorts(s: StoreSpot): FloorPort[] {
   return out;
 }
 
-type Block = { id: string; kind: "machine" | "store"; heightM: number };
+type Block = {
+  id: string;
+  kind: "machine" | "store" | "tank";
+  heightM: number;
+};
 function footprint(
   x: number,
   y: number,
@@ -220,6 +230,17 @@ export function machineCells(m: MachineSpot) {
 }
 export const storeCells = (s: StoreSpot) =>
   footprint(s.x, s.y, STORE.widthM, STORE.depthM, s.turns);
+
+/** The fluid inlet a tank feeds: its place, and the free cell outside it. */
+export function tankPort(m: MachineSpot) {
+  const port = machineLayout(m.facility, m.size).ports.find(
+    (p) => p.kind === "fluid" && p.direction === "in",
+  );
+  if (!port) return;
+  const { position, normal } = placedPort(port, m.x, m.y, 0, m.turns);
+  const [x, y] = [0, 1].map((i) => Math.floor(position[i] + normal[i] * 0.5));
+  return { x, y, position, normal };
+}
 
 /** Everything looked up while snapping. Rebuild after a layout change. */
 export class FloorIndex {
@@ -251,6 +272,16 @@ export class FloorIndex {
           heightM: STORE.heightM,
         });
       for (const p of storePorts(s)) this.link(p, true);
+    }
+    for (const t of layout.tanks ?? []) {
+      const machine = layout.machines.find((m) => m.id === t.machine);
+      const at = machine && tankPort(machine);
+      if (at)
+        this.blocks.set(spot(at.x, at.y), {
+          id: t.id,
+          kind: "tank",
+          heightM: TANK.heightM,
+        });
     }
     for (const p of layout.pieces) this.add(p);
   }
@@ -356,6 +387,39 @@ export class FloorIndex {
         n++;
       }
     return n;
+  }
+  /** A hung piece must reach a standing one through its own bridge. */
+  anchored(p: ConveyorPiece) {
+    if (this.support(p) !== "hung") return true;
+    const [dx, dy] = HEADINGS[p.turns];
+    return [1, -1].some((s) => {
+      for (let i = 1; i <= MAX_SPAN + 1; i++) {
+        const x = p.x + s * i * dx,
+          y = p.y + s * i * dy;
+        const q = this.piece(x, y, p.level);
+        if (!q) return false;
+        // Only a belt that runs the same way here carries the bridge.
+        const joins = piecePorts(q).some(
+          (o) =>
+            o.level === p.level &&
+            o.fx === 2 * x + 1 - s * dx &&
+            o.fy === 2 * y + 1 - s * dy,
+        );
+        if (!joins) return false;
+        if (this.support(q) !== "hung") return true;
+      }
+      return false;
+    });
+  }
+  /** Everything wrong with the pieces as they stand together. */
+  problems(): Problem[] {
+    const found: Problem[] = [];
+    // A copy, because a check takes pieces out for a moment.
+    for (const p of [...this.pieces.values()]) {
+      found.push(...this.check(p));
+      if (!this.anchored(p)) found.push(problem("anchor", p, p.id));
+    }
+    return found;
   }
   /** Reasons a piece cannot stand here. Empty when it fits. */
   check(p: ConveyorPiece): Problem[] {
@@ -540,6 +604,36 @@ export function checkFixture(
       if (p && undersideM(level) < height + 0.05)
         found.push(problem("occupied", { ...c, level }, p.id));
     }
+  }
+  return found;
+}
+
+/** A tank needs a machine that takes liquid, and the cell behind its port. */
+export function checkTank(layout: FactoryLayout, tank: TankSpot): Problem[] {
+  const machine = layout.machines.find((m) => m.id === tank.machine);
+  const at = machine && tankPort(machine);
+  if (!at) return [problem("no-inlet", undefined, tank.machine)];
+  const cell = { x: at.x, y: at.y, level: 0 };
+  const { bounds } = layout;
+  if (
+    at.x < bounds.x0 ||
+    at.y < bounds.y0 ||
+    at.x >= bounds.x1 ||
+    at.y >= bounds.y1
+  )
+    return [problem("bounds", cell)];
+  const index = new FloorIndex({
+    ...layout,
+    tanks: (layout.tanks ?? []).filter((t) => t.id !== tank.id),
+  });
+  const found: Problem[] = [];
+  const block = index.block(at.x, at.y);
+  if (block) found.push(problem("overlap", cell, block.id));
+  if (index.walkway(at.x, at.y)) found.push(problem("walkway", cell));
+  for (let level = 0; level <= MAX_LEVEL; level++) {
+    const p = index.piece(at.x, at.y, level);
+    if (p && undersideM(level) < TANK.heightM + 0.05)
+      found.push(problem("occupied", { ...cell, level }, p.id));
   }
   return found;
 }
@@ -1048,8 +1142,7 @@ export function planRun(
   // Everything together must still stand: long spans and new overlaps.
   const next = applyRun(layout, named);
   const after = new FloorIndex(next);
-  const problems: Problem[] = [];
-  for (const p of next.pieces) problems.push(...after.check(p));
+  const problems = after.problems();
   if (!swapEnd && endPiece) {
     const joined = piecePorts(named[named.length - 1]).some(
       (p) => p.direction === "out" && after.mate(p)?.owner === endPiece.id,
