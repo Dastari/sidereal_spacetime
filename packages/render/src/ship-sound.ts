@@ -1,0 +1,400 @@
+import type { Facility } from "@sidereal/content/industry-core";
+import type { MachineSize } from "@sidereal/content/factory";
+import type { SoundState, MountAudio } from "./game-sound";
+import { sampleBank } from "./sample-bank";
+import { takes, type ShipCue, type ShipLoop } from "./ship-sound-catalogue";
+
+export type DriveSound = {
+  size: "SM" | "MD" | "LG";
+  throttle: number;
+  x: number;
+  z: number;
+};
+type Located = { distance: number; pan: number };
+type Machine = Located & {
+  id: string;
+  facility: Facility;
+  size: MachineSize;
+  state:
+    | "start"
+    | "idle"
+    | "working"
+    | "starved"
+    | "blocked"
+    | "stopping"
+    | "fault"
+    | "batch-done";
+  power: number;
+};
+type Belt = Located & {
+  kind:
+    | "straight"
+    | "corner-left"
+    | "corner-right"
+    | "ramp-up"
+    | "ramp-down"
+    | "lift-up"
+    | "lift-down"
+    | "splitter"
+    | "merger"
+    | "sorter"
+    | "buffer";
+  state:
+    "running" | "idle" | "blocked" | "unpowered" | "damaged" | "obstructed";
+  /** Surface metres per second and fraction of occupied slots. */
+  speed: number;
+  load: number;
+};
+// Repetition intervals double as priority. Only the most urgent call repeats.
+const periods = {
+  incoming: 2.6,
+  critical: 3,
+  breach: 3.7,
+  fire: 4,
+  "reactor-alarm": 4.2,
+  oxygen: 4.4,
+  warning: 5,
+  lock: 5.5,
+  intruder: 6,
+  caution: 8,
+  docking: 10,
+  notice: 15,
+};
+type Alarm = keyof typeof periods;
+type BeltEvent = Located & {
+  cue:
+    | "gate"
+    | "merge"
+    | "item"
+    | "feed"
+    | "corner"
+    | "ramp-roller"
+    | "jam"
+    | "power-loss";
+};
+export type ShipTelemetry = {
+  room?: "bridge" | "quarters" | "cargo" | "corridor" | "engine-room";
+  alarms?: readonly Alarm[];
+  machines?: readonly Machine[];
+  belts?: readonly Belt[];
+  beltBeat?: { beat: number; events: readonly BeltEvent[] };
+  boost?: number;
+  jets?: number;
+  breach?: boolean;
+  exterior?: boolean;
+};
+const finite = (v: number) => (Number.isFinite(v) ? v : 0);
+const unit = (v: number) => Math.min(1, Math.max(0, finite(v)));
+const range = (v: Located) => 1 / (1 + Math.max(0, finite(v.distance)) / 8);
+export function beltMix(belts: readonly Belt[]) {
+  let weight = 0,
+    load = 0,
+    pan = 0,
+    speed = 0,
+    lift = 0;
+  for (const b of belts) {
+    if (b.state !== "running" || !(b.speed > 0)) continue;
+    const w = range(b) ** 2;
+    weight += w;
+    load += unit(b.load) * w;
+    speed += finite(b.speed) * w;
+    pan += finite(b.pan) * w;
+    if (b.kind.startsWith("lift")) lift = Math.max(lift, w);
+  }
+  const divisor = weight || 1;
+  return {
+    level: Math.min(0.76, Math.sqrt(weight) * 0.29),
+    load: load / divisor,
+    pan: pan / divisor,
+    rate: Math.min(1.8, 0.46 + (0.42 * speed) / divisor),
+    lift,
+  };
+}
+export const shipUrl = (key: ShipCue | ShipLoop) =>
+  "/audio/ship/r001/" + key + ".opus";
+export function shipSamples(ctx: BaseAudioContext) {
+  const bank = sampleBank(ctx),
+    last = new Map<ShipCue, number>();
+  function prepare(key: ShipCue | ShipLoop) {
+    return bank.preload(shipUrl(key));
+  }
+  function sample(key: ShipCue) {
+    const buffer = bank.get(shipUrl(key));
+    if (!buffer) {
+      void prepare(key);
+      return;
+    }
+    const count = takes[key],
+      prev = last.get(key) ?? -1;
+    const i =
+      count === 1
+        ? 0
+        : (prev + 1 + Math.floor(Math.random() * (count - 1))) % count;
+    last.set(key, i);
+    const duration = buffer.duration / count;
+    return {
+      buffer,
+      offset: duration * i,
+      duration,
+      release: bank.hold(buffer),
+    };
+  }
+  return { sample, prepare, ready: (key: ShipCue) => !!bank.get(shipUrl(key)) };
+}
+
+export function shipBeds(
+  ctx: BaseAudioContext,
+  output: AudioNode,
+  play: (cue: ShipCue, level?: number, pan?: number, delay?: number) => void,
+) {
+  const bank = sampleBank(ctx);
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.Q.value = -3;
+  filter.connect(output);
+  const voices = new Map<
+    string,
+    {
+      source: AudioBufferSourceNode;
+      volume: GainNode;
+      pan: StereoPannerNode;
+      release: () => void;
+    }
+  >();
+  const fading = new Set<() => void>();
+  const targets = new WeakMap<AudioParam, number>();
+  function target(param: AudioParam, v: number, time = 0.12) {
+    v = Math.round(finite(v) * 1024) / 1024;
+    if (targets.get(param) === v) return;
+    targets.set(param, v);
+    param.setTargetAtTime(v, ctx.currentTime, time);
+  }
+  const used = new Set<string>();
+  let camera: Parameters<MountAudio>[2] | undefined;
+  let current: SoundState | undefined;
+  let disposed = false;
+  const waiting = new Set<ShipLoop>();
+  function bed(key: ShipLoop, level: number, rate = 1, pan = 0) {
+    if (!(level > 0.0005)) return;
+    used.add(key);
+    let v = voices.get(key);
+    if (!v) {
+      if (waiting.has(key) || voices.size + fading.size >= 14) return;
+      const buffer = bank.get(shipUrl(key));
+      if (!buffer) {
+        waiting.add(key);
+        void bank.preload(shipUrl(key)).then(() => {
+          waiting.delete(key);
+          if (!disposed && current && bank.get(shipUrl(key))) update(current);
+        });
+        return;
+      }
+      const source = ctx.createBufferSource(),
+        volume = ctx.createGain(),
+        stereo = ctx.createStereoPanner();
+      volume.gain.value = 0;
+      source.loop = true;
+      source.buffer = buffer;
+      source.connect(volume).connect(stereo).connect(filter);
+      source.start(0, Math.random() * buffer.duration);
+      v = { source, volume, pan: stereo, release: bank.hold(buffer) };
+      voices.set(key, v);
+    }
+    target(v.volume.gain, unit(level));
+    target(v.source.playbackRate, rate, 0.21);
+    target(v.pan.pan, Math.max(-1, Math.min(1, pan)), 0.045);
+  }
+  function drives(s: SoundState) {
+    if (!s.powered || s.scene === "menu" || s.scene === "training") return;
+    const suit = s.scene === "eva";
+    const thrust = unit(s.thrust);
+    bed(
+      "jet-burst",
+      0.44 * unit(s.jets ?? (suit ? thrust : 0)),
+      0.84 + thrust * 0.37,
+    );
+    if (suit && !s.drives?.length) return;
+    const proximity = suit ? 0.14 : s.scene === "deck" ? 0.48 : 1;
+    const speed = unit(s.speed / 110);
+    bed(
+      "idle",
+      proximity * (0.29 - 0.23 * thrust),
+      0.83 + 0.16 * speed + 0.21 * thrust,
+    );
+    bed("cruise", s.cruise ? 0.6 * proximity : 0, 0.93 + speed * 0.18);
+    bed(
+      "burn",
+      proximity *
+        (0.55 * unit((thrust - 0.6) / 0.4) + 0.41 * unit(s.boost ?? 0)),
+      0.92 + 0.19 * thrust,
+    );
+    for (const size of ["SM", "MD", "LG"] as const) {
+      let w = 0,
+        x = 0,
+        z = 0,
+        t = 0;
+      for (const d of s.drives ?? []) {
+        if (d.size !== size) continue;
+        const a = unit(d.throttle);
+        w += a;
+        t = Math.max(t, a);
+        x += a * finite(d.x);
+        z += a * finite(d.z);
+      }
+      if (!w) {
+        if (size !== "MD" || s.drives?.length || suit) continue;
+        t = thrust;
+        w = 1;
+      }
+      x = x / w - (camera?.target.x ?? 0);
+      z = z / w - (camera?.target.z ?? 0);
+      const zoom = Math.max(1, Math.sqrt((camera?.radius ?? 130) / 130));
+      const a = camera?.alpha ?? Math.PI / 2,
+        d = Math.hypot(x, z);
+      const pan = (x * Math.sin(a) - z * Math.cos(a)) / Math.hypot(8 * zoom, d);
+      const body = Math.min(1.3, 1 + 0.15 * (w - t));
+      bed(
+        size === "SM" ? "drive-sm" : size === "LG" ? "drive-lg" : "drive-md",
+        (t * proximity * body * (size === "LG" ? 0.73 : 0.57)) /
+          (zoom * (1 + d / 55)),
+        (size === "LG" ? 0.72 : size === "SM" ? 1.08 : 0.84) + 0.31 * t,
+        pan,
+      );
+    }
+  }
+  let nextAlarm = 0,
+    alarm: Alarm | undefined;
+  let beat: number | undefined;
+  function beltEvents(next: ShipTelemetry["beltBeat"]) {
+    const last = beat;
+    beat = next?.beat;
+    if (!next || last === undefined || next.beat <= last) return;
+    // One simultaneous network step can contain hundreds of changes.
+    // Keep only the nearest of each kind, then two distinct details.
+    const nearest = new Map<BeltEvent["cue"], BeltEvent>();
+    for (const e of next.events) {
+      if (
+        e.distance < 18 &&
+        e.distance < (nearest.get(e.cue)?.distance ?? Infinity)
+      )
+        nearest.set(e.cue, e);
+    }
+    const ranked = [...nearest.values()].sort(
+      (a, b) => a.distance - b.distance,
+    );
+    for (const [i, e] of ranked.slice(0, 2).entries())
+      play(e.cue, 0.62 * range(e), e.pan, i * 0.058);
+  }
+  const previous = new Map<string, Machine["state"]>();
+  function update(s: SoundState) {
+    const before = current;
+    current = s;
+    used.clear();
+    const menu = s.scene === "menu",
+      eva = s.scene === "eva";
+    target(filter.frequency, eva ? 1450 : s.exterior ? 10800 : 5900);
+    if (!menu) {
+      bed(
+        eva ? "suit" : (s.room ?? (s.scene === "helm" ? "bridge" : "corridor")),
+        s.powered || eva ? 0.56 : 0.17,
+      );
+      if (!eva && s.powered) {
+        bed("reactor", 0.27);
+        bed("air", 0.32);
+        if (s.room === "engine-room") bed("coolant", 0.53);
+      }
+      if (s.breach) bed("rush", 0.65);
+      drives(s);
+      if (before && before.scene === s.scene) {
+        if (before.powered !== s.powered)
+          play(s.powered ? "ignite" : "shutdown", 0.63);
+        if (!!before.boost !== !!s.boost) play(s.boost ? "boost" : "boost-off");
+        if (before.thrust < 0.78 && s.thrust >= 0.78 && !eva)
+          play("creak", 0.52);
+        if (!before.jets && s.jets) play("puff", 0.51);
+      }
+      beltEvents(s.beltBeat);
+      const b = beltMix(s.belts ?? []);
+      bed("belt", b.level * (0.51 + 0.49 * b.load), b.rate, b.pan);
+      bed("rollers", b.load * b.level * 0.73, b.rate * 1.03, b.pan);
+      bed("lift", b.lift * 0.48, b.rate, b.pan);
+      const close = [...(s.machines ?? [])]
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, 3);
+      const heard = new Set<ShipLoop>();
+      for (const m of close) {
+        const level = range(m),
+          key = m.state === "working" ? m.facility : "machine-idle";
+        const last = previous.get(m.id);
+        if (
+          last &&
+          last !== m.state &&
+          m.state !== "working" &&
+          m.state !== "idle"
+        )
+          play(m.state === "start" ? "machine-start" : m.state, level, m.pan);
+        if (!heard.has(key) && m.state !== "stopping" && m.state !== "fault") {
+          const speed = { sm: 1.23, md: 1, lg: 0.83, xl: 0.69 }[m.size];
+          bed(
+            key,
+            level * unit(m.power) * 0.81,
+            speed * (0.67 + 0.33 * unit(m.power)),
+            m.pan,
+          );
+          heard.add(key);
+        }
+      }
+      previous.clear();
+      for (const m of close) previous.set(m.id, m.state);
+      let call: Alarm | undefined;
+      for (const a of s.alarms ?? [])
+        if (!call || periods[a] < periods[call]) call = a;
+      if (call && (call !== alarm || ctx.currentTime >= nextAlarm)) {
+        play(call, 0.65);
+        nextAlarm = ctx.currentTime + periods[call];
+      }
+      alarm = call;
+    } else {
+      beat = undefined;
+      alarm = undefined;
+      previous.clear();
+    }
+    for (const [key, v] of voices)
+      if (!used.has(key)) {
+        target(v.volume.gain, 0, 0.085);
+        v.source.stop(ctx.currentTime + 0.48);
+        const release = () => {
+          fading.delete(release);
+          v.release();
+          v.source.onended = null;
+          v.source.disconnect();
+          v.volume.disconnect();
+          v.pan.disconnect();
+        };
+        fading.add(release);
+        v.source.onended = release;
+        voices.delete(key);
+      }
+  }
+  return {
+    update,
+    listener(c: Parameters<MountAudio>[2]) {
+      camera = c;
+      if (current) drives(current);
+    },
+    dispose() {
+      disposed = true;
+      filter.disconnect();
+      for (const release of fading) release();
+      fading.clear();
+      for (const v of voices.values()) {
+        v.release();
+        v.source.stop();
+        v.source.disconnect();
+        v.volume.disconnect();
+        v.pan.disconnect();
+      }
+      voices.clear();
+    },
+  };
+}

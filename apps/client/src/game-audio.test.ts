@@ -359,7 +359,7 @@ it("leaves exterior and cabin ballistics to the render clock without doubling re
   expect(play).not.toHaveBeenCalled();
 });
 
-it("positions medium and large main engines using achieved thrust and the current ship's mounted components", () => {
+it("positions small, medium and large main engines using achieved thrust and the current ship's mounted components", () => {
   const update = vi.fn();
   const tick = createWorldSound({ ...createGameAudio(), update });
   const jet = (id: string, throttle = 1, ship = "ship") => ({
@@ -407,10 +407,12 @@ it("positions medium and large main engines using achieved thrust and the curren
     ],
   };
   tick(state, feedback);
+  expect(update.mock.lastCall![0].jets).toBe(1);
   const drives = update.mock.lastCall![0].drives;
   expect(drives).toMatchObject([
     { size: "MD", throttle: 0.47 },
     { size: "LG", throttle: 1 },
+    { size: "SM", throttle: 1 },
   ]);
   expect(drives[0].x).toBeCloseTo(6);
   expect(drives[0].z).toBeCloseTo(-2);
@@ -576,4 +578,65 @@ it("plays no weapon while muted, hidden or with effects at zero, and stops what 
   }
   audio.weapon({ kind: "shot", profile: "laser.smg", characterId: "me" });
   expect(started).toHaveLength(1);
+});
+it("follows accepted airlock direction once and suppresses the completion handoff", () => {
+  const play = vi.fn(),
+    update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), play, update });
+  const state = { ...deck, selfCharacterId: "me", mountShipId: "ship" };
+  const eva = {
+    phase: "free" as const,
+    forward: 0,
+    strafe: 0,
+    turn: 0,
+    walking: false,
+    cycling: false,
+    elevation: 0,
+    localHeading: 0,
+  };
+  const airlockCycle = {
+    airlockId: "starboard",
+    direction: "out",
+    startedMicros: 2,
+    endsMicros: 12,
+  };
+  const feedback = { cruise: false };
+  tick(state, feedback);
+  tick({ ...state, airlockCycle }, feedback);
+  tick({ ...state, airlockCycle }, feedback);
+  tick({ ...state, eva }, feedback);
+  tick(
+    {
+      ...state,
+      eva,
+      airlockCycle: { ...airlockCycle, direction: "in", startedMicros: 14 },
+    },
+    feedback,
+  );
+  tick(state, feedback);
+  expect(play.mock.calls.map((c) => c[0])).toEqual(["airlock", "repressurize"]);
+});
+it("reports new damage and coupling without replaying them on baseline", () => {
+  const play = vi.fn(),
+    update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), play, update });
+  const frame = (hp: number, coupled: boolean) => ({
+    ...deck,
+    selfCharacterId: "me",
+    mountShipId: "ship",
+    evaDocking: {
+      collars: [],
+      coupled: new Map(coupled ? [["port", { x: 1, y: 0, heading: 0 }]] : []),
+    },
+    shipSystems: {
+      shipId: "ship",
+      revision: 2n,
+      pressureWarnings: ["lock"],
+      damage: [{ id: "motor", hp, maxHp: 100, revision: 2n }],
+    },
+  });
+  for (const state of [frame(80, false), frame(66, true), frame(66, true)])
+    tick(state, { cruise: false });
+  expect(play.mock.calls.map((c) => c[0])).toEqual(["clamps", "hull-hit"]);
+  expect(update.mock.lastCall![0].alarms).toEqual(["oxygen"]);
 });

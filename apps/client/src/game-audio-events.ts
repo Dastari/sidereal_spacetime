@@ -68,7 +68,7 @@ export type WeaponEvent = {
 function battery(id: string): SoundCue {
   if (/missile|torpedo/.test(id)) return "missile";
   if (/laser|beam/.test(id)) return "ship-laser";
-  if (/plasma/.test(id)) return "plasma";
+  if (/plasma/.test(id)) return "ship-plasma";
   if (/rail/.test(id)) return "railgun";
   return /point-defense|flak|pdc|gatling|autocannon\.(sm|xs|md)/.test(id)
     ? "pdc"
@@ -88,7 +88,7 @@ type Feedback = {
   engineSlots?: readonly { mountId: string; componentDefinitionId: string }[];
 };
 
-function mainDrives(s: SceneState, meta: Feedback): DriveSound[] | undefined {
+function propulsion(s: SceneState, meta: Feedback) {
   if (
     !s.mountShipId ||
     !meta.engineMounts ||
@@ -102,6 +102,7 @@ function mainDrives(s: SceneState, meta: Feedback): DriveSound[] | undefined {
   const c = Math.cos(s.heading),
     sin = Math.sin(s.heading);
   const drives: DriveSound[] = [];
+  let jets = 0;
   for (const a of s.flightActuators) {
     if (
       !a.placedObjectId?.startsWith(prefix) ||
@@ -119,9 +120,13 @@ function mainDrives(s: SceneState, meta: Feedback): DriveSound[] | undefined {
       meta.engineMounts.find((m) => m.id === mount)?.component;
     if (!id) continue;
     const part = prefabComponentDefinition(id, meta.engineCatalog);
+    if (part?.propulsion?.role === "maneuver")
+      jets = Math.max(jets, Math.min(1, a.throttle));
     if (
       part?.propulsion?.role !== "main" ||
-      (part.sizeClass !== "MD" && part.sizeClass !== "LG")
+      (part.sizeClass !== "SM" &&
+        part.sizeClass !== "MD" &&
+        part.sizeClass !== "LG")
     )
       continue;
     drives.push({
@@ -131,7 +136,7 @@ function mainDrives(s: SceneState, meta: Feedback): DriveSound[] | undefined {
       z: -sin * a.nozzleX - c * a.nozzleY,
     });
   }
-  return drives;
+  return { drives, jets };
 }
 
 export function createWorldSound(audio: Audio = gameAudio) {
@@ -216,10 +221,24 @@ export function createWorldSound(audio: Audio = gameAudio) {
       for (const a of s.flightActuators ?? [])
         if (Number.isFinite(a.throttle))
           thrust = Math.max(thrust, Math.min(1, a.throttle));
+    const engines = propulsion(s, meta);
+    if (engines)
+      thrust = engines.drives.reduce(
+        (level, d) => Math.max(level, d.throttle),
+        0,
+      );
     audio.update({
       scene: eva ? "eva" : s.seated ? "helm" : "deck",
       thrust,
-      drives: mainDrives(s, meta),
+      drives: engines?.drives,
+      jets: eva ? thrust : engines?.jets,
+      exterior: !s.interior && !eva,
+      alarms:
+        s.shipSystems?.pressureWarnings?.length && !eva
+          ? ["oxygen"]
+          : s.shipSystems?.power?.brownout
+            ? ["warning"]
+            : [],
       speed: Math.hypot(s.vx ?? 0, s.vy ?? 0),
       powered: meta.powered ?? true,
       cruise: meta.cruise,
@@ -410,8 +429,37 @@ export function createWorldSound(audio: Audio = gameAudio) {
         doors.set(d.openingId, d.fraction);
     }
     if (baseline || !prev || !before) return;
-    if ((s.eva?.cycling && !prev.eva?.cycling) || !!eva !== !!prev.eva)
-      play("airlock");
+    // Some scenes expose only the EVA hand-off. If a cycle was already
+    // announced, its completion must not play the entire chamber a second time.
+    if (s.airlockCycle) {
+      if (s.airlockCycle.startedMicros !== prev.airlockCycle?.startedMicros)
+        play(s.airlockCycle.direction === "in" ? "repressurize" : "airlock");
+    } else if (!prev.airlockCycle && !prev.eva?.cycling) {
+      if (eva && !prev.eva) play("airlock");
+      else if (prev.eva && (!eva || eva.cycling)) play("repressurize");
+    }
+    if (s.evaDocking && prev.evaDocking) {
+      const prior = prev.evaDocking.coupled;
+      for (const [id, pose] of s.evaDocking.coupled) {
+        if (!prior.has(id)) {
+          play(
+            "clamps",
+            1 / (1 + Math.hypot(pose.x, pose.y) / 55),
+            pose.x / 35,
+          );
+          break;
+        }
+      }
+    }
+    if (s.shipLogic && prev.shipLogic) {
+      for (const [id, panel] of s.shipLogic.panels) {
+        const prior = prev.shipLogic.panels.get(id);
+        if (prior && panel.pressedMicros > prior.pressedMicros) {
+          play("console", 0.55);
+          break;
+        }
+      }
+    }
     if (eva?.phase === "maglocked" && prev.eva?.phase === "free") play("land");
     if (!!s.seated !== !!prev.seated) play("seat");
     if (
@@ -456,8 +504,18 @@ export function createWorldSound(audio: Audio = gameAudio) {
         ),
         characterId: s.selfCharacterId,
       });
-    if (s.shipSystems?.power?.brownout && !prev.shipSystems?.power?.brownout)
-      play("warning");
+    const systems = s.shipSystems,
+      prior = prev.shipSystems;
+    if (
+      systems &&
+      prior &&
+      systems.shipId === prior.shipId &&
+      systems.damage !== prior.damage
+    ) {
+      const health = new Map(prior.damage?.map((d) => [d.id, d.hp]));
+      if (systems.damage?.some((d) => d.hp < (health.get(d.id) ?? d.maxHp)))
+        play("hull-hit", 0.68);
+    }
     if (s.dead && !prev.dead) play("death");
     else if ((meta.health ?? Infinity) < (before.health ?? 0)) play("hurt");
     if ((meta.mass ?? 0) > (before.mass ?? Infinity)) play("pickup");
@@ -492,7 +550,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       const length = s.sprinting ? 0.91 : 0.67;
       if (stride >= length) {
         stride %= length;
-        play("step", s.sprinting ? 0.88 : 0.63);
+        play(eva ? "magboot" : "step", s.sprinting ? 0.88 : 0.63);
       }
     } else stride = 0;
   }
