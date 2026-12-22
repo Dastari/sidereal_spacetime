@@ -5,6 +5,7 @@ import {
   weaponMaxWholeShots,
 } from "@sidereal/content/weapon-ammunition";
 import { provision } from "@sidereal/content/provisions";
+import { shipPart } from "@sidereal/content/ship-part-items";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
@@ -154,6 +155,8 @@ export function itemDescription(d: InventoryDefinition) {
     );
   const eatable = provision(d.id);
   if (eatable) return eatable.about;
+  if (shipPart(d.id))
+    return `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
   const part = crewWardrobeItem(d.id)?.eva;
   if (part === "suit")
     return "Wear in the uniform slot with a sealed helmet and EVA jetpack for vacuum protection.";
@@ -197,14 +200,14 @@ export function itemDetails(
 ) {
   const category = itemCategory(d);
   /** Category line of the detail panel: the item's own data where it has a family. */
-  const eatable = provision(d.id);
+  const plain = provision(d.id) ?? shipPart(d.id);
   const label = d.category
     ? HANDHELD_LABELS[d.category] + (d.role ? " · " + d.role : "")
-    : eatable
+    : plain
       ? d.role!
       : category;
   const effect = supplyEffect(d.id);
-  const usable = (!d.category && !eatable) || !!weapon || !!effect;
+  const usable = (!d.category && !plain) || !!weapon || !!effect;
   const description = itemDescription(d);
   const values: [string, string][] = effect
     ? [
@@ -229,7 +232,7 @@ export function itemDetails(
           ["Contents", d.reservoir.liquidType],
         ]
       : (weaponStats(d.id, weapon) ??
-        (eatable
+        (plain
           ? [["Use", "Not yet usable"]]
           : d.category
             ? [

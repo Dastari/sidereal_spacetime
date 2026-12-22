@@ -12,6 +12,7 @@ import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ShopFitout } from "@sidereal/content/station-shops";
+import type { CrewAppearance } from "../crew/appearance";
 import {
   shopFigureLook,
   shopKeeperLook,
@@ -20,6 +21,9 @@ import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
 import { bake, dress, type Finishes, still } from "./bake";
 
+type Look = CrewAppearance & { figure?: true };
+/** The crew body looks to -Z, a customer stands at +Z. */
+const FACING = Matrix.RotationY(Math.PI);
 const textureOf = (mesh: Mesh) =>
   mesh.material instanceof PBRMaterial ? mesh.material.albedoTexture : null;
 
@@ -57,7 +61,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     const { width, height } = picture.getSize();
     const pixels = await picture.readPixels();
     const data = still(mesh);
-    data.transform(mesh.computeWorldMatrix(true));
+    data.transform(mesh.computeWorldMatrix(true).multiply(FACING));
     const copy = new Mesh("shop-keeper:face", scene);
     data.applyToMesh(copy);
     copy.removeVerticesData(VertexBuffer.ColorKind);
@@ -89,7 +93,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
   let line: Promise<unknown> = Promise.resolve();
   const inLine = (
     name: string,
-    look: ReturnType<typeof shopKeeperLook>,
+    look: Look,
   ): Promise<TransformNode | undefined> => {
     const next = line.then(() => (disposed ? undefined : make(name, look)));
     line = next;
@@ -97,7 +101,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
   };
   async function make(
     name: string,
-    look: ReturnType<typeof shopKeeperLook>,
+    look: Look,
   ): Promise<TransformNode | undefined> {
     const stage = new TransformNode("shop-keeper-fitting", scene);
     let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined;
@@ -129,13 +133,14 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         body.filter((m) => !textureOf(m)),
         finishes,
         scene,
-        { origin: Matrix.Identity() },
+        { origin: FACING },
       );
       for (const part of parts) {
         part.parent = node;
         part.isVisible = true;
       }
-      for (const mesh of body) if (textureOf(mesh)) await face(mesh, node);
+      if (!look.figure)
+        for (const mesh of body) if (textureOf(mesh)) await face(mesh, node);
       return node;
     } catch (error) {
       // The shop still trades with nobody behind the counter.

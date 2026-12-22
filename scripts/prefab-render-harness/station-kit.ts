@@ -142,7 +142,10 @@ void (async () => {
       hull();
     }
     const builtMs = performance.now() - from;
+    // People dress over a few drawn frames; small ones do for that.
+    engine.setHardwareScalingLevel(16);
     await shops?.ready();
+    engine.setHardwareScalingLevel(1);
     await scene.whenReadyAsync();
     scene.render();
     const active = scene.getActiveMeshes();

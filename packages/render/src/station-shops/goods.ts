@@ -23,6 +23,7 @@ import {
 import type { StationShop } from "@sidereal/content/station-shops";
 import { componentVisualUrl } from "@sidereal/content/ship-prefab-catalog";
 import { shipPart } from "@sidereal/content/ship-part-items";
+import { crewStudyPartFile, crewStudyUrl } from "@sidereal/content/crew-study";
 import { provision } from "@sidereal/content/provisions";
 import type {
   ShopDisplay,
@@ -33,6 +34,7 @@ import type {
 import { groundItemMeshUrl } from "../ground-items";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { createShopKeepers } from "./keeper";
+import { foldedColors, standIn, wornPart } from "./stand-ins";
 
 /** How often a good repeats in its place, side by side and one behind another,
  * so shelves of small things look full. `left` caps it: the last one shows. */
@@ -99,53 +101,17 @@ const NO_MODEL = new Set([
   "missile-pod.sm",
   "shield-generator.sm",
 ]);
+/** The file that shows a good, and whether it is drawn as worn: those models
+ * look the other way. */
 function modelOf(d: InventoryDefinition): string | undefined {
-  if (provision(d.id)) return undefined;
+  if (provision(d.id) || foldedColors(d)) return undefined;
+  const worn = wornPart(d);
+  if (worn) return crewStudyUrl(crewStudyPartFile(worn, false)?.file ?? "");
   const part = shipPart(d.id);
   if (!part) return groundItemMeshUrl(d);
   return part.art.glb && !NO_MODEL.has(part.id)
     ? componentVisualUrl(part.id)
     : undefined;
-}
-
-/** Plain stand-ins until the station kit has its own pieces: food and folded
- * clothes have no model yet. One function, so a kit model can replace each. */
-function plainGood(scene: Scene, d: InventoryDefinition): Mesh {
-  const name = `shop-plain:${d.id}`;
-  const food = provision(d.id);
-  const round = (h: number, bottom: number, top: number) =>
-    MeshBuilder.CreateCylinder(
-      name,
-      { height: h, diameterBottom: bottom, diameterTop: top, tessellation: 12 },
-      scene,
-    );
-  const brick = (width: number, height: number, depth: number) =>
-    MeshBuilder.CreateBox(name, { width, height, depth }, scene);
-  const part = shipPart(d.id);
-  if (part) {
-    const [low, high] = part.mount.envelopeM;
-    return brick(high[0] - low[0], high[2] - low[2], high[1] - low[1]);
-  }
-  switch (food?.shape) {
-    case "bowl":
-      return round(0.09, 0.1, 0.17);
-    case "cup":
-      return round(0.13, 0.065, 0.09);
-    case "glass":
-      return round(0.11, 0.06, 0.08);
-    case "bottle":
-      return round(0.22, 0.075, 0.05);
-    case "can":
-      return round(0.12, 0.065, 0.065);
-    case "box":
-      return brick(0.16, 0.08, 0.12);
-    case "wrap":
-      return brick(0.17, 0.06, 0.07);
-    case "bar":
-      return brick(0.12, 0.03, 0.05);
-    default:
-      return brick(0.3, 0.12, 0.26);
-  }
 }
 
 /** Grey bodies of the furniture, one per kind, until the kit has them. */
@@ -214,9 +180,9 @@ export function createShopGoods(scene: Scene) {
     const url = modelOf(d);
     const name = `shop-model:${d.id}`;
     if (!url) {
-      const mesh = plainGood(scene, d);
-      const baked = bake(name, [mesh], finishes, scene);
-      mesh.dispose();
+      const meshes = standIn(scene, d);
+      const baked = bake(name, meshes, finishes, scene);
+      for (const mesh of meshes) mesh.dispose();
       return baked;
     }
     try {
@@ -232,7 +198,10 @@ export function createShopGoods(scene: Scene) {
       );
       const baked = disposed
         ? undefined
-        : bake(name, meshes, finishes, scene, { profile: !d.wardrobeId });
+        : bake(name, meshes, finishes, scene, {
+            profile: !d.wardrobeId,
+            turned: !!d.wardrobeId,
+          });
       asset.dispose();
       return baked;
     } catch {

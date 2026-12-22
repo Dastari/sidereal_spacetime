@@ -41,10 +41,14 @@ export function shopKeeperLook(shopId: string, fitout: ShopFitout) {
   };
 }
 
-/** A figure on a stand: the goods it shows over plain work clothes. */
+/** A shop figure on a stand: a plain pale body without a face or hair, in the
+ * goods it shows over plain work clothes. */
 export function shopFigureLook(definitionIds: readonly string[]) {
   return {
     ...shopKeeperLook(definitionIds[0]!, "clean"),
+    figure: true as const,
+    skin: "#B9BECB",
+    hairStyle: "none" as const,
     equippedComponents: {
       uniform: "wardrobe-basic-jumpsuit",
       boots: "wardrobe-basic-deck-boots",

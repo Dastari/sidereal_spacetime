@@ -62,10 +62,23 @@ it("leaves one still, dressed person of a few draws and no rig", async () => {
     expect(max.y).toBeGreaterThan(1.5);
     expect(max.y).toBeLessThan(2.1);
     expect(max.x - min.x).toBeLessThan(1);
+    // Looks at the customer: the face is in front of the middle of the body.
+    const face = meshes.find((m) => m.name === "shop-keeper:face")!;
+    expect(face.getBoundingInfo().boundingBox.centerWorld.z).toBeGreaterThan(
+      (min.z + max.z) / 2,
+    );
     // Only what stands there is left.
     expect(scene.meshes.filter((m) => m.isVisible && m.isEnabled())).toEqual(
       meshes,
     );
+    // A shop figure has the goods on, and no face.
+    const figure = await keepers.wear([
+      "wardrobe-study-eva-pilot-chest",
+      "wardrobe-study-eva-pilot-helmet",
+    ]);
+    expect(
+      figure!.getChildMeshes().some((m) => m.name === "shop-keeper:face"),
+    ).toBe(false);
   } finally {
     clearInterval(turn);
     keepers.dispose();

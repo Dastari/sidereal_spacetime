@@ -51,7 +51,16 @@ export function bake(
   meshes: readonly Mesh[],
   finishes: Finishes,
   scene: Scene,
-  { profile = false, origin }: { profile?: boolean; origin?: Matrix } = {},
+  {
+    profile = false,
+    turned = false,
+    origin,
+  }: {
+    profile?: boolean;
+    /** Worn models look to the back of a shelf. */
+    turned?: boolean;
+    origin?: Matrix;
+  } = {},
 ): Model {
   const min = new Vector3(Infinity, Infinity, Infinity),
     max = min.scale(-1);
@@ -70,7 +79,7 @@ export function bake(
       -(min.x + max.x) / 2,
       -(min.y + max.y) / 2,
       -(min.z + max.z) / 2,
-    ).multiply(Matrix.RotationY(side ? Math.PI / 2 : 0));
+    ).multiply(Matrix.RotationY(side ? Math.PI / 2 : turned ? Math.PI : 0));
   const groups = { lit: [] as VertexData[], glow: [] as VertexData[] };
   for (const mesh of meshes) {
     const data = still(mesh);
@@ -81,7 +90,9 @@ export function bake(
     const glows = !!shine && Math.max(shine.r, shine.g, shine.b) > 0.2;
     const tint = glows
       ? shine
-      : (pbr?.albedoColor ?? new Color3(0.4, 0.4, 0.4));
+      : (pbr?.albedoColor ??
+        // Without a material the points carry the whole colour.
+        (data.colors ? Color3.White() : new Color3(0.4, 0.4, 0.4)));
     const count = data.positions.length / 3;
     const own = glows ? null : data.colors;
     const colors = new Float32Array(count * 4);
