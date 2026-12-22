@@ -179,7 +179,7 @@ export const droneProjection = t.row("VisibleDrone", {
   raysJson: t.string(),
   hitSequence: t.u32(),
 });
-export const droneScoreProjection = t.row("DroneScore", {
+export const droneScoreProjection = t.row("DroneScoreStatus", {
   id: t.string().primaryKey(),
   own: t.bool(),
   name: t.string(),
@@ -194,7 +194,7 @@ export const droneScoreProjection = t.row("DroneScore", {
   dps: t.f64(),
   bestDps: t.f64(),
 });
-export const droneDeathProjection = t.row("DroneDeath", {
+export const droneDeathProjection = t.row("DroneDeathStatus", {
   id: t.string().primaryKey(),
   name: t.string(),
   droneType: t.string(),

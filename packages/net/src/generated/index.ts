@@ -59,6 +59,7 @@ import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
 import ClaimStarterKitReducer from "./claim_starter_kit_reducer";
+import ClearDronesReducer from "./clear_drones_reducer";
 import CommitShipServiceGraphReducer from "./commit_ship_service_graph_reducer";
 import ConfigureStationContainerPolicyReducer from "./configure_station_container_policy_reducer";
 import ConfigureStationRoomPolicyReducer from "./configure_station_room_policy_reducer";
@@ -164,6 +165,7 @@ import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "./save_prefab_ship_draft_reducer";
 import SelectCharacterReducer from "./select_character_reducer";
 import SetAfterburnerReducer from "./set_afterburner_reducer";
+import SetArenaAmmoReducer from "./set_arena_ammo_reducer";
 import SetCharacterAppearanceReducer from "./set_character_appearance_reducer";
 import SetCombatAimReducer from "./set_combat_aim_reducer";
 import SetConstructionComputerPowerReducer from "./set_construction_computer_power_reducer";
@@ -189,6 +191,7 @@ import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
+import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
 import StepStationConveyorTickReducer from "./step_station_conveyor_tick_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
@@ -217,6 +220,9 @@ import AdmittedSystemScapesRow from "./admitted_system_scapes_table";
 import ComponentCatalogSnapshotsRow from "./component_catalog_snapshots_table";
 import CurrentInteriorCrewRow from "./current_interior_crew_table";
 import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
+import DroneConsoleRow from "./drone_console_table";
+import DroneDeathsRow from "./drone_deaths_table";
+import DroneScoresRow from "./drone_scores_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
 import OwnActiveCharacterRow from "./own_active_character_table";
 import OwnActuatorOutputsRow from "./own_actuator_outputs_table";
@@ -325,6 +331,7 @@ import VisibleBodyDescriptionsRow from "./visible_body_descriptions_table";
 import VisibleBodyMotionRow from "./visible_body_motion_table";
 import VisibleCombatActionsRow from "./visible_combat_actions_table";
 import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
+import VisibleDronesRow from "./visible_drones_table";
 import VisibleEvaBodiesRow from "./visible_eva_bodies_table";
 import VisibleEvaTetherLinksRow from "./visible_eva_tether_links_table";
 import VisibleGroundItemsRow from "./visible_ground_items_table";
@@ -401,6 +408,27 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, CurrentPassengerInteriorRow),
+  droneConsole: __table({
+    name: 'drone_console',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, DroneConsoleRow),
+  droneDeaths: __table({
+    name: 'drone_deaths',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, DroneDeathsRow),
+  droneScores: __table({
+    name: 'drone_scores',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, DroneScoresRow),
   nearbyFieldAsteroids: __table({
     name: 'nearby_field_asteroids',
     indexes: [
@@ -1157,6 +1185,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleCrewPresentationRow),
+  visibleDrones: __table({
+    name: 'visible_drones',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleDronesRow),
   visibleEvaBodies: __table({
     name: 'visible_eva_bodies',
     indexes: [
@@ -1340,6 +1375,7 @@ const reducersSchema = __reducers(
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
   __reducerSchema("claim_starter_kit", ClaimStarterKitReducer),
+  __reducerSchema("clear_drones", ClearDronesReducer),
   __reducerSchema("commit_ship_service_graph", CommitShipServiceGraphReducer),
   __reducerSchema("configure_station_container_policy", ConfigureStationContainerPolicyReducer),
   __reducerSchema("configure_station_room_policy", ConfigureStationRoomPolicyReducer),
@@ -1445,6 +1481,7 @@ const reducersSchema = __reducers(
   __reducerSchema("save_prefab_ship_draft", SavePrefabShipDraftReducer),
   __reducerSchema("select_character", SelectCharacterReducer),
   __reducerSchema("set_afterburner", SetAfterburnerReducer),
+  __reducerSchema("set_arena_ammo", SetArenaAmmoReducer),
   __reducerSchema("set_character_appearance", SetCharacterAppearanceReducer),
   __reducerSchema("set_combat_aim", SetCombatAimReducer),
   __reducerSchema("set_construction_computer_power", SetConstructionComputerPowerReducer),
@@ -1470,6 +1507,7 @@ const reducersSchema = __reducers(
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),
   __reducerSchema("socket_ship_component", SocketShipComponentReducer),
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
+  __reducerSchema("spawn_drones", SpawnDronesReducer),
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
   __reducerSchema("step_station_conveyor_tick", StepStationConveyorTickReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),

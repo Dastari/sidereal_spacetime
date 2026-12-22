@@ -31,6 +31,7 @@ import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reduce
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
 import ClaimInputControlReducer from "../claim_input_control_reducer";
 import ClaimStarterKitReducer from "../claim_starter_kit_reducer";
+import ClearDronesReducer from "../clear_drones_reducer";
 import CommitShipServiceGraphReducer from "../commit_ship_service_graph_reducer";
 import ConfigureStationContainerPolicyReducer from "../configure_station_container_policy_reducer";
 import ConfigureStationRoomPolicyReducer from "../configure_station_room_policy_reducer";
@@ -136,6 +137,7 @@ import SaveDefinitionDraftReducer from "../save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "../save_prefab_ship_draft_reducer";
 import SelectCharacterReducer from "../select_character_reducer";
 import SetAfterburnerReducer from "../set_afterburner_reducer";
+import SetArenaAmmoReducer from "../set_arena_ammo_reducer";
 import SetCharacterAppearanceReducer from "../set_character_appearance_reducer";
 import SetCombatAimReducer from "../set_combat_aim_reducer";
 import SetConstructionComputerPowerReducer from "../set_construction_computer_power_reducer";
@@ -161,6 +163,7 @@ import SetTransitGateServiceReducer from "../set_transit_gate_service_reducer";
 import SnapTractorCargoToGridReducer from "../snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "../socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "../spawn_construction_blueprint_reducer";
+import SpawnDronesReducer from "../spawn_drones_reducer";
 import SplitInventoryStackReducer from "../split_inventory_stack_reducer";
 import StepStationConveyorTickReducer from "../step_station_conveyor_tick_reducer";
 import StoreAllInventoryItemsReducer from "../store_all_inventory_items_reducer";
@@ -204,6 +207,7 @@ export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFitti
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
 export type ClaimInputControlParams = __Infer<typeof ClaimInputControlReducer>;
 export type ClaimStarterKitParams = __Infer<typeof ClaimStarterKitReducer>;
+export type ClearDronesParams = __Infer<typeof ClearDronesReducer>;
 export type CommitShipServiceGraphParams = __Infer<typeof CommitShipServiceGraphReducer>;
 export type ConfigureStationContainerPolicyParams = __Infer<typeof ConfigureStationContainerPolicyReducer>;
 export type ConfigureStationRoomPolicyParams = __Infer<typeof ConfigureStationRoomPolicyReducer>;
@@ -309,6 +313,7 @@ export type SaveDefinitionDraftParams = __Infer<typeof SaveDefinitionDraftReduce
 export type SavePrefabShipDraftParams = __Infer<typeof SavePrefabShipDraftReducer>;
 export type SelectCharacterParams = __Infer<typeof SelectCharacterReducer>;
 export type SetAfterburnerParams = __Infer<typeof SetAfterburnerReducer>;
+export type SetArenaAmmoParams = __Infer<typeof SetArenaAmmoReducer>;
 export type SetCharacterAppearanceParams = __Infer<typeof SetCharacterAppearanceReducer>;
 export type SetCombatAimParams = __Infer<typeof SetCombatAimReducer>;
 export type SetConstructionComputerPowerParams = __Infer<typeof SetConstructionComputerPowerReducer>;
@@ -334,6 +339,7 @@ export type SetTransitGateServiceParams = __Infer<typeof SetTransitGateServiceRe
 export type SnapTractorCargoToGridParams = __Infer<typeof SnapTractorCargoToGridReducer>;
 export type SocketShipComponentParams = __Infer<typeof SocketShipComponentReducer>;
 export type SpawnConstructionBlueprintParams = __Infer<typeof SpawnConstructionBlueprintReducer>;
+export type SpawnDronesParams = __Infer<typeof SpawnDronesReducer>;
 export type SplitInventoryStackParams = __Infer<typeof SplitInventoryStackReducer>;
 export type StepStationConveyorTickParams = __Infer<typeof StepStationConveyorTickReducer>;
 export type StoreAllInventoryItemsParams = __Infer<typeof StoreAllInventoryItemsReducer>;
