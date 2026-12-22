@@ -33,7 +33,7 @@ export interface ItemModel {
 
 /** Items that are never held, by the model that shows them. Hand magazines have the shape of the ones
  * the military guns load. Repair stock is packed: its box is shared, its picture shows the contents. */
-const GOODS: ReadonlyMap<string, { key: string; packed?: true }> = new Map([
+const GOODS = new Map<string, { key: string; packed?: true }>([
   ["power-cell", { key: "item.power_cell" }],
   ["resource-canister", { key: "item.resource_canister" }],
   ["ammo-mag-sidearm", { key: "item.mag_sidearm" }],
