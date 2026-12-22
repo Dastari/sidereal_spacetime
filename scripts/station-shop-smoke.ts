@@ -34,8 +34,9 @@ export async function stationShopSmoke(
   const layout = shopLayout(KEYSTONE, shop)!;
   const wing = KEYSTONE_PLAN.wings.find((w) => w.id === layout.wing)!;
   const desk = wingToStation(wing, layout.desks[0]!.at);
+  /** One credit for goods this kiosk does not sell. */
   const price = (id: string) =>
-    BigInt(shopOffers(shop).find((o) => o.definitionId === id)!.price);
+    BigInt(shopOffers(shop).find((o) => o.definitionId === id)?.price ?? 1);
   const credits = () => [...c.db.ownCharacterWallet.iter()][0]!.credits;
   const carried = (id: string) =>
     [...c.db.ownInventoryItems.iter()]
@@ -92,9 +93,7 @@ export async function stationShopSmoke(
   await assert.rejects(
     c.reducers.buyShopItem(order("medkit", { quantity: 0 })),
   );
-  await assert.rejects(
-    c.reducers.buyShopItem(order("rifle", { expectedUnitPrice: 1n })),
-  );
+  await assert.rejects(c.reducers.buyShopItem(order("rifle")));
   const drink = order("drink-water");
   await c.reducers.buyShopItem(drink);
   const spent = price("medkit") + price("drink-water");
