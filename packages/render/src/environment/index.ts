@@ -213,14 +213,14 @@ export function createSpaceEnvironment(
     { ...options, lightDirection: light, manageGlowEnabled: false },
   );
   const nebula = new Texture(
-    "/assets/environment/veil-nebula-v1.png",
+    "/assets/environment/veil-nebula-v1.webp",
     scene,
     false,
     false,
     Texture.NEAREST_SAMPLINGMODE,
   );
   const violet = new Texture(
-    "/assets/environment/orion-veil-v1.png",
+    "/assets/environment/orion-veil-v1.webp",
     scene,
     false,
     false,
