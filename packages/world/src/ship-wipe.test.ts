@@ -184,6 +184,8 @@ function fixture() {
   return { ctx, raw, db, tables, as, snapshot };
 }
 
+// Item rows in one personal kit: the pack, what is in it, and the clothes being worn.
+const KIT = 11;
 const OWNER_A = "04".repeat(32);
 const OWNER_B = "05".repeat(32);
 
@@ -461,7 +463,7 @@ test("new players are shipless with the personal kit by default", () => {
   expect(f.db.constructionInstance.rows).toEqual([]);
   expect(
     f.db.inventoryItem.rows.filter((r: Row) => r.characterId === id),
-  ).toHaveLength(9);
+  ).toHaveLength(KIT);
   expect(f.db.inventoryContainer.rows.every((c: Row) => c.shipId === "")).toBe(
     true,
   );
@@ -515,7 +517,7 @@ test("dry-run reports counts and a per-item manifest and changes nothing but its
     ships: 2,
     instances: 3,
     characters: 2,
-    personalItemsPreserved: 18,
+    personalItemsPreserved: 2 * KIT,
     personalContainersPreserved: 6,
   });
   expect(summary.expectedCountsMatch).toBe(false);
@@ -605,7 +607,7 @@ test("apply refuses a legacy starter or stale counts, then wipes all ships and p
       .map((r: Row) => r.id)
       .sort(),
   ).toEqual(personalA);
-  expect(f.db.inventoryItem.rows).toHaveLength(18);
+  expect(f.db.inventoryItem.rows).toHaveLength(2 * KIT);
   expect(f.db.inventoryContainer.rows).toHaveLength(6);
   expect(f.db.inventoryContainer.rows.every((c: Row) => c.shipId === "")).toBe(
     true,
@@ -615,7 +617,7 @@ test("apply refuses a legacy starter or stale counts, then wipes all ships and p
   ).toBe(false);
   expect(f.db.storageBinding.rows).toEqual([]);
   expect(f.db.weaponEnergy.rows).toEqual([]);
-  expect(f.db.inventoryItemMembership.rows).toHaveLength(18);
+  expect(f.db.inventoryItemMembership.rows).toHaveLength(2 * KIT);
   expect(f.db.inventoryContainerScope.rows).toHaveLength(6);
   // Seeding (operator assignment) archives its own rows; inspect only this wipe.
   const archived = f.db.shipWipeArchive.rows.filter(
@@ -776,7 +778,7 @@ test("a legacy spawner is reachable only with an explicit operator opt-in", () =
   expect(actor.shipId).toMatch(/^probe-ship-/);
   expect(
     f.db.inventoryItem.rows.filter((r: Row) => r.characterId === a.actor.id),
-  ).toHaveLength(9);
+  ).toHaveLength(KIT);
 });
 
 test("a spawner that ignores the requested pose is rolled back by the reducer checks", () => {
