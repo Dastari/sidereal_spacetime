@@ -118,6 +118,7 @@ import {
 } from "./airlock-status";
 export type { AirlockStatus } from "./airlock-status";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
+import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawStatusDot } from "./kit/display/badge";
@@ -265,7 +266,13 @@ export type GameUIState = {
   shipHud?: ShipHudState;
   inventory?: InventoryState;
   objectDetails?: ObjectDetailsState;
-  suitWarning?: { reason: string; danger: boolean; due: bigint };
+  /** `note`: nothing is wrong, so show the reason alone. */
+  suitWarning?: {
+    reason: string;
+    danger: boolean;
+    due: bigint;
+    note?: boolean;
+  };
   objectMenuAt?: { x: number; y: number };
   interactionPrompt?: string;
   airlock?: AirlockStatus;
@@ -1309,18 +1316,23 @@ export function createGameUI(
         ? left > 0.25
           ? "Holding breath · " + Math.min(5, Math.ceil(left)) + " s"
           : "No air"
-        : "Unsafe for EVA";
+        : warning.note
+          ? ""
+          : "Unsafe for EVA";
       const wide = zoneSpace >= 252;
       const width = Math.min(330, wide ? zoneSpace : w - 24);
       const helmet = state.inventory?.items.find(
         (item) => item.equipmentSlot === "helmet",
       );
       const seal =
-        helmet && !state.suit?.helmetSealed && actions.inventory?.setSuitGear;
+        helmet &&
+        isVisoredHelmet(helmet.definitionId) &&
+        !state.suit?.helmetSealed &&
+        actions.inventory?.setSuitGear;
       drawButton(
         ui,
         "suit-warning",
-        warning.reason + " · " + text + (seal ? " · Seal" : ""),
+        [warning.reason, text, seal ? "Close" : ""].filter(Boolean).join(" · "),
         {
           x: wide ? zoneLeft + (zoneSpace - width) / 2 : (w - width) / 2,
           y: wide ? 14 : topHud.bottom + 6,

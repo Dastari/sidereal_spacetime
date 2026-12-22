@@ -99,6 +99,7 @@
     "./crew-armor": "./src/crew-armor.ts",
     "./prefabs/builders": "./src/prefabs/builders.ts",
     "./crew-items": "./src/crew-items.ts",
+    "./eva-rating": "./src/eva-rating.ts",
     "./crew-wardrobe": "./src/crew-wardrobe.ts",
     "./crew-voxel-appearance": "./src/crew-voxel-appearance.ts",
     "./content-definition-seed": "./src/content-definition-seed.ts",

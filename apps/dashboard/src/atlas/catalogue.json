@@ -30303,6 +30303,101 @@
     ]
   },
   {
+    "id": "crew/visors-r001/parts/armor/armor.helmet.t1@all",
+    "name": "Armor helmet t1 all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/armor/armor.helmet.t1@all.glb",
+    "triangles": 2996,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.suit_primary",
+      "crew.suit_secondary",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/visors-r001/parts/armor/armor.helmet.t2@all",
+    "name": "Armor helmet t2 all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/armor/armor.helmet.t2@all.glb",
+    "triangles": 2908,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.suit_primary",
+      "crew.suit_secondary",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/visors-r001/parts/armor/armor.helmet.t3@all",
+    "name": "Armor helmet t3 all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/armor/armor.helmet.t3@all.glb",
+    "triangles": 2762,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/visors-r001/parts/headwear/headwear.eva_helmet@all",
+    "name": "Headwear eva helmet all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/headwear/headwear.eva_helmet@all.glb",
+    "triangles": 2230,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.suit_primary",
+      "crew.suit_secondary",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/visors-r001/parts/headwear/headwear.medic_helmet@all",
+    "name": "Headwear medic helmet all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/headwear/headwear.medic_helmet@all.glb",
+    "triangles": 2413,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.suit_primary",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/visors-r001/parts/headwear/headwear.pilot_helmet@all",
+    "name": "Headwear pilot helmet all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/headwear/headwear.pilot_helmet@all.glb",
+    "triangles": 3230,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.suit_primary",
+      "crew.suit_secondary",
+      "crew.visor"
+    ]
+  },
+  {
     "id": "crew/voxel/r005/crew-body",
     "name": "Crew body",
     "group": "Crew",

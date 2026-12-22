@@ -3,7 +3,9 @@ import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
 import evaPack from "./crew-eva-pack.catalog.json";
 import { characterComponent } from "./character-components";
-import { crewWardrobeItem } from "./crew-wardrobe";
+import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
+import { ROLE_HELMETS, type VisorContract } from "./eva-rating";
+import visors from "./crew-visors.catalog.json";
 
 export type StudyFile = { file: string; sha256: string; bytes: number };
 export type StudyPart = {
@@ -14,6 +16,8 @@ export type StudyPart = {
   covers_by_mode?: Record<string, string[]>;
   hair_mode?: string | null;
   files: Record<string, StudyFile>;
+  /** A helmet whose visor opens (`crew-visors.catalog.json`). */
+  visor?: VisorContract;
 };
 export type StudyClip = {
   loop: boolean;
@@ -39,11 +43,20 @@ export type StudyItem = {
   palette: Record<string, string>;
   families?: Record<string, string>;
 };
-/** Game-owned part beside the pinned study: the EVA jetpack. Provisional. */
+/** Game-owned parts beside the pinned study, each with a revision of its own. Provisional. */
 export const CREW_EVA_PACK = evaPack;
+/** The same helmets with a visor that opens. */
+export const CREW_VISORS = visors;
+const additions: readonly { revision: string; packs: object }[] = [
+  evaPack,
+  visors,
+];
+/** The revision of an added part's file; undefined for the pinned study. */
+export const crewAdditionRevision = (file: string) =>
+  additions.find((a) => Object.hasOwn(a.packs, file))?.revision;
 export const CREW_STUDY = {
   ...raw,
-  parts: { ...raw.parts, ...evaPack.parts },
+  parts: { ...raw.parts, ...evaPack.parts, ...visors.parts },
 } as unknown as {
   revision: string;
   sourceCommit: string;
@@ -85,12 +98,15 @@ export const CREW_STUDY_BASE = `/assets/crew/${CREW_STUDY.revision}/`;
 /** Game-owned Blender refit; the imported study snapshots remain byte-exact. Provisional. */
 export const CREW_REFIT = refit;
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
-export const crewStudyUrl = (file: string) =>
-  (Object.hasOwn(CREW_REFIT.files, file)
-    ? `/assets/crew/${CREW_REFIT.revision}/`
-    : Object.hasOwn(CREW_EVA_PACK.packs, file)
-      ? `/assets/crew/${CREW_EVA_PACK.revision}/`
-      : CREW_STUDY_BASE) + file.split("/").map(encodeURIComponent).join("/");
+export const crewStudyUrl = (file: string) => {
+  const revision = Object.hasOwn(CREW_REFIT.files, file)
+    ? CREW_REFIT.revision
+    : crewAdditionRevision(file);
+  return (
+    (revision ? `/assets/crew/${revision}/` : CREW_STUDY_BASE) +
+    file.split("/").map(encodeURIComponent).join("/")
+  );
+};
 export type StudyPartRequest = { id: string; regions?: string[] };
 
 export function crewStudyPartFile(
@@ -132,7 +148,7 @@ export function crewStudyEquipment(
       : key.split("-")[0] === "recon"
         ? "scout"
         : key.split("-")[0];
-  if (wardrobe?.eva) {
+  if (wardrobe?.set === EVA_SUIT_SET) {
     const eva: Record<string, StudyPartRequest> = {
       uniform: { id: "uniform.pilot" },
       helmet: { id: "headwear.eva_helmet" },
@@ -163,17 +179,6 @@ export function crewStudyEquipment(
     };
     return pieces[slot];
   }
-  const helmets: Record<string, string> = {
-    captain: "captain_cap",
-    engineer: "hardhat_lamp",
-    medic: "medic_helmet",
-    pilot: "pilot_helmet",
-    security: "police_cap",
-    marine: "nv_helmet",
-    salvage: "salvage_hardhat",
-    scout: "nv_helmet",
-    mechanic: "mechanic_cap",
-  };
   const gloves: Record<string, string> = {
     captain: "white",
     engineer: "work",
@@ -211,10 +216,8 @@ export function crewStudyEquipment(
     mechanic: "tool",
   };
   let request: StudyPartRequest | undefined;
-  if (slot === "helmet" && helmets[role])
-    request = {
-      id: role === "marine" ? "armor.helmet.t3" : `headwear.${helmets[role]}`,
-    };
+  if (slot === "helmet" && ROLE_HELMETS[role])
+    request = { id: ROLE_HELMETS[role] };
   if (slot === "visor")
     request = {
       id:

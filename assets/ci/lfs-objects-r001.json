@@ -18693,6 +18693,42 @@
           "bytes": 23729
         }
       ]
+    },
+    {
+      "path": "assets/ci/crew-visors-r001-lfs.tar.xz",
+      "bytes": 499828,
+      "sha256": "b238dd5ad38a7e2c3050d87ab25880e78ee8d68e5067485d2b77995184478e91",
+      "status": "Moving helmet visors, provisional, not owner-approved; CI hydration only",
+      "objects": [
+        {
+          "sha256": "48db1b025f1a599543d11a49f29de417bae3ee705a38ccff952d8b1478871512",
+          "bytes": 217380
+        },
+        {
+          "sha256": "610c053f7297307eda0120a2355c242fdc0c6f4f248aee054eec42561271158b",
+          "bytes": 250432
+        },
+        {
+          "sha256": "6872443bc80df606f7c40f5401a8d239f23e2e058ea1ac23627c3b349d22cbc7",
+          "bytes": 230876
+        },
+        {
+          "sha256": "785888a95f47cd795284d48f0d43d65c92ebe49c41847b4260236ab69b1488a3",
+          "bytes": 439221
+        },
+        {
+          "sha256": "99ab0c6929f93fca7f34ff8379fd369358e4d40b70e41a520b16f481b9fd032d",
+          "bytes": 225224
+        },
+        {
+          "sha256": "a6a08f281c0ffa9a1a9969f6a700097a6f973f1aff8f66e09cebe90b3457b7aa",
+          "bytes": 178292
+        },
+        {
+          "sha256": "e8b8d1a8950c87ec34d3523cea2dc2382cb8959295f4ecdb1a8f45b1538aa40a",
+          "bytes": 188472
+        }
+      ]
     }
   ]
 }
