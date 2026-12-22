@@ -1,5 +1,9 @@
 /** Which worn model each gear icon is drawn from. The sheet builder and its test share this. */
 import {
+  ARSENAL_CATALOGUES,
+  ARSENAL_PARTS,
+} from "@sidereal/content/crew-arsenal";
+import {
   CREW_STUDY,
   crewStudyEquipment,
   crewStudyPartFile,
@@ -11,7 +15,12 @@ import {
 } from "@sidereal/content/inventory";
 import { flightlineUrl } from "../../packages/render/src/crew/crew-flightline";
 
-export function gearIconPlan() {
+/** Each armour catalogue has a sheet of its own, so two art lanes never redraw the same file.
+ * No revision: the sheet of everything else. */
+const sheetOf = (part: string) =>
+  ARSENAL_CATALOGUES.find((c) => Object.hasOwn(c.parts, part))?.revision;
+
+export function gearIconPlan(revision?: string) {
   const cells: Record<string, number> = {};
   const unique = new Map<string, number>();
   const rows = INVENTORY_DEFINITIONS.flatMap((d) => {
@@ -22,7 +31,7 @@ export function gearIconPlan() {
     ])[slot];
     if (!id) return [];
     const part = crewStudyEquipment(slot, id);
-    if (!part) return [];
+    if (!part || sheetOf(part.id) !== revision) return [];
     // The pressure kit shares base pieces with other roles but paints them separately.
     const key = d.id.startsWith("wardrobe-suit-")
       ? d.id
@@ -40,18 +49,26 @@ export function gearIconPlan() {
  * the worn models, so a sheet that was not redrawn no longer matches. */
 export async function gearIconSource(
   read: (url: string) => Promise<BufferSource>,
+  revision?: string,
 ) {
   const hex = async (data: BufferSource) =>
     [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))]
       .map((byte) => byte.toString(16).padStart(2, "0"))
       .join("");
-  const { rows } = gearIconPlan();
+  const { rows } = gearIconPlan(revision);
   const models = await Promise.all(
     rows.map(async (row) => {
       const file = crewStudyPartFile(row.part, false)!.file;
       const { palette, families } = CREW_STUDY.parts[row.part];
       const url = flightlineUrl(file) ?? crewStudyUrl(file);
-      return [row, palette, families, await hex(await read(url))];
+      const under = ARSENAL_PARTS[row.part]?.underPalette;
+      return [
+        row,
+        palette,
+        families,
+        await hex(await read(url)),
+        ...(under ? [under] : []),
+      ];
     }),
   );
   return hex(new TextEncoder().encode(JSON.stringify(models)));

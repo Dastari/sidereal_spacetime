@@ -9,6 +9,7 @@ import { characterComponent } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { ROLE_HELMETS, type VisorContract } from "./eva-rating";
 import visors from "./crew-visors.catalog.json";
+import { ARSENAL_PARTS, arsenalPackUrl } from "./crew-arsenal";
 
 export type StudyFile = { file: string; sha256: string; bytes: number };
 export type StudyPart = {
@@ -69,7 +70,12 @@ export const crewAdditionRevision = (file: string) =>
 export const CREW_STUDY = {
   ...raw,
   items: { ...raw.items, ...guns.items, ...legends.items },
-  parts: { ...raw.parts, ...evaPack.parts, ...visors.parts },
+  parts: {
+    ...raw.parts,
+    ...evaPack.parts,
+    ...visors.parts,
+    ...ARSENAL_PARTS,
+  },
 } as unknown as {
   revision: string;
   sourceCommit: string;
@@ -123,6 +129,8 @@ const GUN_FILES = new Map(
 );
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
 export const crewStudyUrl = (file: string) => {
+  const pack = arsenalPackUrl(file);
+  if (pack) return pack;
   const revision = Object.hasOwn(CREW_REFIT.files, file)
     ? CREW_REFIT.revision
     : (GUN_FILES.get(file) ?? crewAdditionRevision(file));
