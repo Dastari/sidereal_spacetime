@@ -10,6 +10,11 @@ import {
   type CompiledStation,
   type StationOpening,
 } from "@sidereal/sim/station-structure";
+import {
+  createStationFurniture,
+  type StationFurniture,
+  type StationFurnitureItem,
+} from "./furniture";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import {
   createStationGeometry,
@@ -24,7 +29,8 @@ import {
   type StationRoomStyle,
   type StationSide,
 } from "./layout";
-import { stationPaletteRow, type StationMaterials } from "./materials";
+import { stationCargoBay } from "./cargo-bay-place";
+import { stationRoomRow, type StationMaterials } from "./materials";
 import {
   STATION_CUT_M,
   STATION_OPENING_HEIGHT_M,
@@ -76,6 +82,7 @@ export interface StationRoomView {
   id: string;
   /** Station frame, at the floor of the room. Other parts hang on this. */
   node: TransformNode;
+  furniture: StationFurniture;
   sides: {
     side: StationSide;
     full: Mesh[];
@@ -156,11 +163,12 @@ export function createStationRoom(
   const { room } = layout,
     { plan } = station,
     deck = station.decks.get(room.deck)!,
-    row = stationPaletteRow(plan, room.district),
+    row = stationRoomRow(plan, room),
     height = plan.clearHeightM,
     look = (at: StationPoint) => ({
       seed: stationSeed(roomId, Math.round(at[0]), Math.round(at[1])),
       style: stationRoomStyle(room),
+      factionId: room.factionId,
     });
   const node = new TransformNode(`station-room:${roomId}`, scene);
   node.parent = parent;
@@ -251,7 +259,10 @@ export function createStationRoom(
         pieces.railing(sink, { length });
         pieces.voidEdge(sink, { length });
       }
-      if (wall.kind === "curtain") {
+      const cargo =
+        wall.kind === "curtain" && stationCargoBay(station, roomId, side, from);
+      if (cargo) pieces.cargoBay(sink, { ...cargo, length, part: "floor" });
+      else if (wall.kind === "curtain") {
         pieces.bayMouth(sink, { length });
         pieces.curtain(curtains.at(from[0], from[1], 0, side.turn), {
           length,
@@ -276,20 +287,54 @@ export function createStationRoom(
       },
     );
   }
+  const items: StationFurnitureItem[] = [];
   for (const fixture of plan.fixtures) {
     if (fixture.room !== roomId) continue;
-    const [x, y] = wingToStation(wingOf(plan, fixture.wing), fixture.at);
-    const size = stationFixtureSize(fixture) ?? [1, 1, 1];
-    (pieces.fixture[fixture.kind] ?? pieces.box)(
-      base.at(
-        x,
-        y,
-        0,
-        turnOf(fixture.wing) + (fixture.rotationDeg * Math.PI) / 180,
-      ),
-      { id: fixture.id, kind: fixture.kind, size },
-    );
+    const at = wingToStation(wingOf(plan, fixture.wing), fixture.at),
+      turn = turnOf(fixture.wing) + (fixture.rotationDeg * Math.PI) / 180,
+      { id, kind, group, material } = fixture,
+      size = stationFixtureSize(fixture) ?? [1, 1, 1],
+      piece = pieces.fixture[kind] ?? pieces.box;
+    items.push({
+      at,
+      draw: (solid, _clear, far) =>
+        piece(solid.at(at[0], at[1], 0, turn), {
+          id,
+          kind,
+          size,
+          group,
+          material,
+          far,
+        }),
+    });
   }
+  const { dress } = pieces;
+  if (dress) {
+    const wing = wingOf(plan, room.wing),
+      [x, y] = wingToStation(wing, [0, 0]),
+      turn = turnOf(room.wing);
+    for (const row of station.furnish?.rooms[roomId] ?? [])
+      items.push({
+        at: wingToStation(wing, [row[1], row[2]]),
+        draw: (solid, clear, far) =>
+          dress(solid.at(x, y, 0, turn), clear.at(x, y, 0, turn), {
+            row,
+            far,
+          }),
+      });
+  }
+  // From space everything is far, and one mesh with the floor.
+  const glass = createStationGeometry(row);
+  if (fromSpace) for (const { draw } of items) draw(base, glass, true);
+  const furniture = createStationFurniture(
+    fromSpace ? [] : items,
+    row,
+    lampsOf,
+    (geometry, name, clear) =>
+      clear
+        ? finish(geometry, name, "effect", materials.clear)
+        : finish(geometry, name, "floor"),
+  );
   const drawSide = (side: StationSide, low: boolean) => {
     const solid = createStationGeometry(row),
       clear = createStationGeometry(row);
@@ -315,6 +360,19 @@ export function createStationRoom(
           outer: wall.kind === "hull",
           ...look(from),
         });
+    for (const { from, length, wall } of side.walls) {
+      const cargo =
+        !low &&
+        wall.kind === "curtain" &&
+        stationCargoBay(station, roomId, side, from);
+      if (!cargo) continue;
+      const spec = { ...cargo, length, part: "frame" } as const;
+      pieces.cargoBay(solid.at(from[0], from[1], 0, side.turn), spec);
+      pieces.cargoBay(clear.at(from[0], from[1], 0, side.turn), {
+        ...spec,
+        clear: true,
+      });
+    }
     for (const { at, width, opening } of side.openings) {
       const sink = solid.at(at[0], at[1], 0, side.turn),
         top = STATION_OPENING_HEIGHT_M[opening.kind];
@@ -364,7 +422,11 @@ export function createStationRoom(
       (side) =>
         side.openings.length ||
         side.walls.some(
-          ({ wall }) => wall.kind === "wall" || wall.kind === "hull",
+          ({ wall, from }) =>
+            wall.kind === "wall" ||
+            wall.kind === "hull" ||
+            (wall.kind === "curtain" &&
+              stationCargoBay(station, roomId, side, from)),
         ),
     )
     .map((side) => ({
@@ -375,9 +437,11 @@ export function createStationRoom(
   lampsOf(base);
   finish(base, "floor", "floor");
   finish(curtains, "curtain", "effect", materials.clear);
+  finish(glass, "furniture:glass", "effect", materials.clear);
   return {
     id: roomId,
     node,
+    furniture: furniture(),
     sides: drawn.map(({ side, full, low }) => {
       const [whole, cut] = [full(), low?.()];
       return {

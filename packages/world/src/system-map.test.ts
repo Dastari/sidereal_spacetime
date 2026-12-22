@@ -62,6 +62,7 @@ function fixture() {
     systemMapEdit: table("id", { by_system: "systemId" }),
     systemBody: table("id", { by_system: "systemId" }),
     bodyWorldMotion: table("bodyId"),
+    worldDrift: table("id"),
     shipWorldMotion: table("shipId", { by_system: "systemId" }),
     ship: table("id"),
     fieldAsteroid: table("id", {

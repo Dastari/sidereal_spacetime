@@ -260,7 +260,8 @@ export function voxelCrewActionLayer(
   action: VoxelCrewAction,
   moving: boolean,
 ): "upper" | "full" {
-  if (action.startsWith("shoot")) return "upper";
+  if (action.startsWith("shoot") || action.startsWith("use_medkit"))
+    return "upper";
   // CHAR-WEAPONS armed clips `<class>.<clip>`: shots over any gait; reload/draw/holster keep the
   // legs walking while moving.
   const armed = /^[a-z0-9]+\.(shoot|reload|draw|holster)$/.exec(action)?.[1];

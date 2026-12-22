@@ -40,7 +40,7 @@ const milestone: Step[] = [
   { wait: 1 },
 ];
 /** `?route=stair`: up the stair, a look round, down again and up in the lift. */
-export const STAIR_START: Start = [2, 123.5, 60.9];
+export const STAIR_START: Start = [2, 123.5, 62];
 const upAndDown: Step[] = [
   { wait: 0.4 },
   { go: [118, 61.6] },

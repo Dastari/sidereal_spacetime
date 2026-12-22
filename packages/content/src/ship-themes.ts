@@ -19,10 +19,23 @@ export interface ShipSlotMaterial {
   alpha?: number;
 }
 
+/** A two-colour pattern in a faction's paint. Colours are linear RGB, `cell` is in metres. */
+export interface SurfacePattern {
+  kind: "checker";
+  a: [number, number, number];
+  b: [number, number, number];
+  rows: number;
+  /** Edge of one square on a ship hull, a drone, a person and station parts. */
+  cell: { ship: number; drone: number; crew: number; station: number };
+}
+
 export interface ShipTheme {
   id: ShipThemeId;
   label: string;
   slots: Record<ShipKitSlot, ShipSlotMaterial>;
+  /** Keep the models' own colours outside the slots. Without it they follow the slots too
+   * (ship-hull-paint.ts). */
+  modelPaint?: true;
   /** 0..1 noise-masked grime/rust amount and its colour. */
   wear: number;
   wearColour: [number, number, number];
@@ -32,6 +45,8 @@ export interface ShipTheme {
   defaultEmblem: EmblemId;
   /** Engine plume colour (presentation only). */
   plume: [number, number, number];
+  /** Pattern band on large outer plates; none of the current themes has one. */
+  pattern?: SurfacePattern;
 }
 
 const PBR: Record<
@@ -138,6 +153,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       glassAlpha: 0.28,
     },
     {
+      modelPaint: true,
       wear: 0,
       wearColour: [0.05, 0.045, 0.04],
       inkOnDark: [0.85, 0.84, 0.8],
@@ -163,6 +179,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       glass: [0.9, 0.45, 0.2],
     },
     {
+      modelPaint: true,
       wear: 0.35,
       wearColour: [0.11, 0.045, 0.018],
       inkOnDark: [0.8, 0.78, 0.7],
@@ -188,6 +205,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       glass: [0.6, 0.35, 1.0],
     },
     {
+      modelPaint: true,
       wear: 0,
       wearColour: [0.1, 0.1, 0.1],
       inkOnDark: [0.9, 0.8, 1.0],
@@ -213,6 +231,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       glass: [0.55, 0.75, 0.85],
     },
     {
+      modelPaint: true,
       wear: 0.2,
       wearColour: [0.09, 0.07, 0.05],
       inkOnDark: [0.95, 0.75, 0.1],
@@ -238,6 +257,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       glass: [0.4, 1.0, 0.95],
     },
     {
+      modelPaint: true,
       wear: 0,
       wearColour: [0.1, 0.1, 0.1],
       inkOnDark: [0.75, 1.0, 0.95],

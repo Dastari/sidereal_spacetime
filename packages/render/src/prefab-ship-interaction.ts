@@ -53,6 +53,7 @@ import {
   prefabBeamModel,
   type PrefabBeamModel,
 } from "@sidereal/sim/prefab-beam";
+import { createHitSurface } from "./hit-surface";
 import { setMeshRole } from "./mesh-roles";
 
 /** Selection ids handed to the client are namespaced so they never collide with native parts. */
@@ -106,7 +107,7 @@ export function createPrefabBeamClip(
   const inner = prefabDoorSpecs(binding.doc, binding.catalog).filter(
     (d) => !d.exterior,
   );
-  return (
+  const clip = (
     origin: Vector3,
     direction: Vector3,
     range: number,
@@ -156,6 +157,19 @@ export function createPrefabBeamClip(
       best = Math.min(best, (o.y - FLOOR_TOP) / -d.y);
     return best <= range ? best : undefined;
   };
+  let designs: Map<string, string | null> | undefined;
+  return Object.assign(clip, {
+    /** Face and material an accepted shot stopped at, read off the same structure. */
+    surface: createHitSurface(model, (id) => {
+      designs ??= new Map(
+        prefabShipObjects(binding.doc, binding.catalog).map((object) => [
+          object.id,
+          object.componentId ?? object.designId,
+        ]),
+      );
+      return designs.get(id);
+    }),
+  });
 }
 
 /** Short emissive burst at the authoritative impact point (ship-local game metres). */
