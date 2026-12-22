@@ -311,12 +311,9 @@ export async function arenaSmoke(
 ) {
   const p = await stationPlayer(client, wait, "Arena Check");
   try {
-    operator(
-      "operator_set_station_tester",
-      JSON.stringify(`arena-tester-${Date.now()}`),
-      JSON.stringify(p.actor().id),
-      "true",
-    );
+    // The docking and cargo steps moved the station to their own ships.
+    const ship = p.c.db.visibleShipMotion.shipId.find(p.actor().shipId)!;
+    placeKeystone(operator, ship, ship.systemId, [p.actor().id]);
     await wait(() => p.c.db.visibleStations.count() === 1n, "station seen");
     await subscribeArena(p, wait);
     await arm(p, "carbine", wait);

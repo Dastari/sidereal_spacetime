@@ -380,6 +380,33 @@ describe("coming back", () => {
   });
 });
 
+describe("an arena after the fight (#501)", () => {
+  test("stays open for who is near, almost without writing", () => {
+    spawnDrones(w.as(1), { ...order, count: 1 });
+    shoot(drones()[0].id, 10_000);
+    w.run(6_000);
+    expect(drones()).toHaveLength(0);
+    const tables = ["droneArena", "droneBoard", "arenaFighter", "droneGroup"];
+    const writes = () => tables.reduce((n, name) => n + w.db[name].writes, 0);
+    const before = writes();
+    w.run(100_000);
+    expect(writes() - before).toBeLessThanOrEqual(10);
+    expect(w.db.droneArena.iter()).toHaveLength(1);
+    w.move(1, MEDICAL);
+    w.run(62_000);
+    expect(w.db.droneArena.iter()).toHaveLength(0);
+  });
+  test("the next drones start with an ordinary step", () => {
+    spawnDrones(w.as(1), { ...order, count: 1 });
+    shoot(drones()[0].id, 10_000);
+    w.run(15_000);
+    spawnDrones(w.as(1), order);
+    expect(w.db.droneArena.iter()[0].steppedMs).toBe(
+      Number(w.ctx.timestamp.microsSinceUnixEpoch) / 1000,
+    );
+  });
+});
+
 describe("what a player may know and lose", () => {
   test("drones are sent only to who can see into the arena", () => {
     w.add(2, ARENA);

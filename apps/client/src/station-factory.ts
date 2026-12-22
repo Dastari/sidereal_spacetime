@@ -86,6 +86,7 @@ export function openMachineService(
   close: () => void,
   /** `line#machine` that the character opened. */
   open: () => string,
+  localMs: () => number = Date.now,
 ) {
   const live = createLiveLines(manufacturingCatalog());
   const history = (made: number[], output: number) =>
@@ -99,7 +100,7 @@ export function openMachineService(
       if (!row || !machine) return undefined;
       const now = performance.now();
       const state = live
-        .update([row], Date.now(), (now - last) / 1000)
+        .update([row], localMs(), (now - last) / 1000)
         .get(row.id)!;
       last = now;
       const { floor } = state;

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   KEYSTONE_PLAN,
+  berthOpensToSpace,
   stationLinkOpening,
   type StationPlan,
   type StationPoint,
@@ -174,7 +175,8 @@ it("builds every Keystone deck with the dock deck at height zero", () => {
   expect(keystone.decks.get(3)!.elevationM).toBe(5);
   expect(keystone.decks.get(2)!.openings).toHaveLength(
     KEYSTONE_PLAN.doors.filter((d) => d.deck === 2).length +
-      KEYSTONE_PLAN.berths.filter(({ kind }) => kind !== "bay").length,
+      KEYSTONE_PLAN.berths.filter(({ kind }) => !berthOpensToSpace(kind))
+        .length,
   );
 });
 
@@ -477,18 +479,21 @@ it("compiles a plan once per station and revision, and survives a bad one", () =
     own = { ...bentPlan(), id: "home" };
   expect(hostedStation(ref)).toBeUndefined();
   let reads = 0;
-  const source = () => (reads++, own);
+  const source = () => (reads++, { plan: own });
   const first = hostedStation(ref, source)!;
   expect(first.plan).toBe(own);
   expect(hostedStation(ref, source)).toBe(first);
   expect(reads).toBe(1);
   // Another station's own plan with the same name is another layout.
   const other = structuredClone(own);
-  expect(hostedStation({ ...ref, stationId: "yours" }, () => other)!.plan).toBe(
-    other,
-  );
+  expect(
+    hostedStation({ ...ref, stationId: "yours" }, () => ({ plan: other }))!
+      .plan,
+  ).toBe(other);
   const bad = { ...structuredClone(own), rooms: [] };
-  expect(hostedStation({ ...ref, planRevision: 2 }, () => bad)).toBeUndefined();
+  expect(
+    hostedStation({ ...ref, planRevision: 2 }, () => ({ plan: bad })),
+  ).toBeUndefined();
   // Two stations with a pinned plan share one compiled layout.
   const pinned = { planId: "keystone", planRevision: 1 };
   expect(hostedStation({ stationId: "a", ...pinned })).toBe(

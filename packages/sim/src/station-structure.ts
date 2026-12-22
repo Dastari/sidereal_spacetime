@@ -7,6 +7,7 @@
  */
 import {
   KEYSTONE_PLAN,
+  berthOpensToSpace,
   stationDoorGlazed,
   stationDoorPassable,
   stationLinkOpening,
@@ -21,6 +22,10 @@ import {
   type StationSide,
   type StationWing,
 } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_FURNISH,
+  type StationFurnish,
+} from "@sidereal/content/station-furnish";
 import type {
   DeckColliderSegment,
   DeckObstacle,
@@ -31,6 +36,8 @@ const BERTH_HATCH_M = 3;
 /** Half the thickness of every wall. Walls stand centred on tile edges. */
 export const STATION_WALL_HALF_M = 0.125;
 export const STATION_BODY_RADIUS_M = 0.3;
+/** Half the width of the foot of an overhead sign's post. */
+export const SIGN_POST_HALF_M = 0.16;
 
 /** Where a person, item, container, drone or shop is on a station. */
 export interface StationLocation {
@@ -112,6 +119,8 @@ export interface CompiledStationDeck {
 }
 export interface CompiledStation {
   plan: StationPlan;
+  /** Loose furniture of the same plan and revision. */
+  furnish?: StationFurnish;
   /** Deck number to deck. */
   decks: ReadonlyMap<number, CompiledStationDeck>;
   rooms: ReadonlyMap<string, CompiledStationRoom>;
@@ -204,6 +213,12 @@ const corners = ([x0, y0, x1, y1]: StationRect): StationPoint[] => [
   [x1, y1],
   [x0, y1],
 ];
+/** Round things, as a polygon of twelve sides. */
+const circle = (r: number): StationPoint[] =>
+  Array.from({ length: 12 }, (_, i) => {
+    const a = ((i + 0.5) * Math.PI) / 6;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
 const overlap = (a: StationRect, b: StationRect): StationRect | undefined => {
   const r: StationRect = [
     Math.max(a[0], b[0]),
@@ -236,7 +251,7 @@ export const rectsWithout = (
 /** Footprint (w, d) and height of each fixture kind that has none in the plan. */
 const FIXTURE_SIZE: Record<string, [number, number, number]> = {
   "armoury-crate": [1.4, 0.9, 1.1],
-  "kiosk-shop": [2, 2, 2.4],
+  "kiosk-shop": [3, 3, 2.8],
   "map-kiosk": [0.8, 0.8, 2],
   "drone-dock": [1.6, 1.6, 1.2],
 };
@@ -244,7 +259,10 @@ const FIXTURE_SIZE: Record<string, [number, number, number]> = {
 export const stationFixtureSize = (fixture: StationFixture) =>
   fixture.size ?? FIXTURE_SIZE[fixture.kind];
 
-export function compileStation(plan: StationPlan): CompiledStation {
+export function compileStation(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): CompiledStation {
   const errors = stationPlanErrors(plan);
   if (errors.length) throw new Error(`Station plan: ${errors[0]}`);
   const wings = new Map(plan.wings.map((wing) => [wing.id, wing]));
@@ -263,7 +281,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
 
   const mouths = new Map(
     plan.berths
-      .filter(({ kind }) => kind === "bay")
+      .filter(({ kind }) => berthOpensToSpace(kind))
       .map(({ room, at }) => [room, at]),
   );
 
@@ -361,7 +379,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
         ...plan.berths
           .filter(
             (b) =>
-              b.kind !== "bay" &&
+              !berthOpensToSpace(b.kind) &&
               b.wing === wing.id &&
               rooms.get(b.room)!.deck === number,
           )
@@ -453,7 +471,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
     });
   }
   for (const { id, kind, wing: wingId, room, normal, at } of plan.berths) {
-    if (kind === "bay") continue;
+    if (berthOpensToSpace(kind)) continue;
     const wing = wings.get(wingId)!,
       { deck } = rooms.get(room)!,
       half = BERTH_HATCH_M / 2,
@@ -578,6 +596,20 @@ export function compileStation(plan: StationPlan): CompiledStation {
       );
     }
   for (const fixture of plan.fixtures) {
+    for (const [i, [x, y]] of (fixture.posts ?? []).entries())
+      decks.get(fixture.deck)!.blockers.push({
+        id: `${fixture.id}:post-${i + 1}`,
+        deck: fixture.deck,
+        room: fixture.room,
+        kind: "sign-post",
+        heightM: 2.6,
+        polygon: corners([
+          x - SIGN_POST_HALF_M,
+          y - SIGN_POST_HALF_M,
+          x + SIGN_POST_HALF_M,
+          y + SIGN_POST_HALF_M,
+        ]).map((p) => wingToStation(wings.get(fixture.wing)!, p)),
+      });
     const size = stationFixtureSize(fixture);
     if (!size) continue;
     const wing = wings.get(fixture.wing)!,
@@ -591,12 +623,34 @@ export function compileStation(plan: StationPlan): CompiledStation {
       room: fixture.room,
       kind: fixture.kind,
       heightM,
-      polygon: corners([-w / 2, -d / 2, w / 2, d / 2]).map(([x, y]) =>
+      polygon: (fixture.kind === "tree"
+        ? circle(w / 2)
+        : corners([-w / 2, -d / 2, w / 2, d / 2])
+      ).map(([x, y]) =>
         wingToStation(wing, [
           fixture.at[0] + c * x - s * y,
           fixture.at[1] + s * x + c * y,
         ]),
       ),
+    });
+  }
+  for (const [id, boxes] of Object.entries(furnish?.blockers ?? {})) {
+    const room = plan.rooms.find((spec) => spec.id === id);
+    if (!room) continue;
+    const wing = wings.get(room.wing)!;
+    boxes.forEach(([x, y, w, d, heightM, turnDeg = 0], i) => {
+      const c = Math.cos((turnDeg * Math.PI) / 180),
+        s = Math.sin((turnDeg * Math.PI) / 180);
+      decks.get(room.deck)!.blockers.push({
+        id: `${id}:furnish:${i}`,
+        deck: room.deck,
+        room: id,
+        kind: "furnish",
+        heightM,
+        polygon: corners([-w / 2, -d / 2, w / 2, d / 2]).map(([u, v]) =>
+          wingToStation(wing, [x + c * u - s * v, y + s * u + c * v]),
+        ),
+      });
     });
   }
 
@@ -616,7 +670,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
             room.id.startsWith("joint:") && insideConvex([x, y], room.polygon),
         );
   };
-  return { plan, decks, rooms, roomAt };
+  return { plan, furnish, decks, rooms, roomAt };
 }
 
 /** Which plan a hosted station uses. Players will change the plan of their own
@@ -630,12 +684,18 @@ export interface StationPlanRef {
  * use, so it may read a table and parse text. */
 export type StationPlanSource = (
   ref: StationPlanRef,
-) => StationPlan | undefined;
+) => StationPlanDocument | undefined;
+export interface StationPlanDocument {
+  plan: StationPlan;
+  furnish?: StationFurnish;
+}
 
 /** Plans that ship with the game. */
-const PINNED: readonly StationPlan[] = [KEYSTONE_PLAN];
+const PINNED: readonly StationPlanDocument[] = [
+  { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+];
 export const pinnedStationPlan = (planId: string, revision: number) =>
-  PINNED.find((plan) => plan.id === planId && plan.revision === revision);
+  PINNED.find(({ plan }) => plan.id === planId && plan.revision === revision);
 
 const byPlan = new WeakMap<StationPlan, CompiledStation | "broken">();
 const byStation = new Map<string, CompiledStation | "broken">();
@@ -654,13 +714,14 @@ export function hostedStation(
   const key = `${ref.stationId}|${ref.planId}@${ref.planRevision}`;
   let station = byStation.get(key);
   if (!station) {
-    const plan =
+    const document =
       source?.(ref) ?? pinnedStationPlan(ref.planId, ref.planRevision);
-    if (!plan) return undefined;
+    if (!document) return undefined;
+    const { plan, furnish } = document;
     station = byPlan.get(plan);
     if (!station) {
       try {
-        station = compileStation(plan);
+        station = compileStation(plan, furnish);
       } catch {
         station = "broken";
       }
@@ -679,7 +740,7 @@ export const stationStructure = (planId: string, revision: number) =>
 /** Something on a station that needs power. The id is a door, link or room, or
  * the room a production line stands in. */
 export interface StationPowerUse {
-  kind: "door" | "lift" | "light" | "machine";
+  kind: "door" | "lift" | "light" | "beam" | "machine";
   id: string;
 }
 

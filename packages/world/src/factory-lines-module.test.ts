@@ -163,7 +163,7 @@ describe("people at the line", () => {
   test("a tester sees it, takes ingots, and cannot take ore", () => {
     supply(640);
     pass(1_000_000n);
-    const { session, characterId } = visitor("Ada", true, 144, 69.5);
+    const { session, characterId } = visitor("Ada", true, 144, 63.5);
     pass(HOUR / 60n);
     // The crates are as they were when the line was last saved.
     expect(crate("goods")).toEqual({});
@@ -213,7 +213,7 @@ describe("people at the line", () => {
     // The line counted up to this moment before the stack left the crate.
     expect(crate("goods")["iron-ingot"] + 10).toBeGreaterThan(made);
     world.harness.withReducerTx(world.operatorAuth, (ctx) => {
-      placeOnStation(ctx, characterId, STATION, { deck: 1, x: 128, y: 69.5 });
+      placeOnStation(ctx, characterId, STATION, { deck: 1, x: 128, y: 63.5 });
     });
     expect(() => take("ore")).toThrow();
     // Nothing is lost or made up over the whole story.
@@ -221,7 +221,7 @@ describe("people at the line", () => {
     expect((crate("goods")["iron-ingot"] ?? 0) + carried.quantity!).toBe(512);
   });
   test("a visitor who is not on the deck is told nothing", () => {
-    const { session, characterId } = visitor("Bo", true, 144, 69.5);
+    const { session, characterId } = visitor("Bo", true, 144, 63.5);
     world.harness.withReducerTx(world.operatorAuth, (ctx) => {
       placeOnStation(ctx, characterId, STATION, { deck: 2, x: 118, y: 131 });
     });

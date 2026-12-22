@@ -96,8 +96,8 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
     id: "keystone-iron",
     name: "Iron line",
     place: { planId: "keystone", room: "factory" },
-    // Beside the way in from Belt Street, clear of the goods hoists.
-    origin: [126, 63],
+    // Beside the way in from Belt Street, clear of the goods hoists and the furniture.
+    origin: [126, 57],
     layout: ironLayout(),
     orders: { smelter: "iron-ingot" },
     crates: [

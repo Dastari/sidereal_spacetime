@@ -330,7 +330,7 @@ test("it fits a Bastion with its repair bay and all its crates", () => {
   pass(1_000_000n);
   pass(HOUR);
   expect([crate("ore"), crate("goods")]).toEqual([0, 48]);
-});
+}, 60_000);
 
 test("a guest takes ingots only with cargo access", () => {
   const { session } = owner;

@@ -49,6 +49,11 @@ import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { shipPrefabBinding } from "./ship-logic";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
+import {
+  CRATE_IN_BEAM,
+  crateInStationBeam,
+  placeKeptForBeam,
+} from "./cargo-in-beam";
 import { clearAim } from "./combat";
 import { recordItemMove } from "./lifecycle";
 import {
@@ -570,6 +575,8 @@ export function placeCargoContainer(
     deckClearHeightM: deckClearHeightM(ctx, args.deckId),
   });
   if (!validation.ok) fail(validation.message);
+  if (placeKeptForBeam(ctx.db, args.shipId, args.deckId, validation.footprint))
+    fail(CRATE_IN_BEAM);
 
   const projected = resolveShipLocalCargoPlacement(ctx, {
     shipId: args.shipId,
@@ -768,6 +775,7 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const existing = ctx.db.shipCargoContainer.id.find(args.containerId);
   if (!existing) fail("Cargo container not found");
+  if (crateInStationBeam(ctx.db, existing.id)) fail(CRATE_IN_BEAM);
   if (!canAccessShipCargo(ctx, existing.shipId, actor, now))
     fail("Ship cargo access denied");
   const currentRevision = effectiveCargoRevision(
@@ -795,6 +803,10 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
     deckClearHeightM: deckClearHeightM(ctx, args.deckId),
   });
   if (!validation.ok) fail(validation.message);
+  if (
+    placeKeptForBeam(ctx.db, existing.shipId, args.deckId, validation.footprint)
+  )
+    fail(CRATE_IN_BEAM);
 
   const projected = resolveShipLocalCargoPlacement(ctx, {
     containerId: existing.id,
@@ -881,6 +893,7 @@ export function resolveContainerAccess(
   if (cargoRow) {
     if (!canAccessShipCargo(ctx, cargoRow.shipId, actor, nowMicros))
       fail("Cargo container access denied");
+    if (crateInStationBeam(ctx.db, cargoRow.id)) fail(CRATE_IN_BEAM);
     const spec = cargoContainerSpec(cargoRow.sizeClass);
     return {
       kind: "cargo",

@@ -345,3 +345,52 @@ test("reset clears held trigger, pending click, stance and aim on disconnect wit
   expect(sendAim).toHaveBeenLastCalledWith(true, 0.4);
   input.dispose();
 });
+
+test("an empty weapon clicks once per pull of the trigger, not once per tick", async () => {
+  const state: CombatInputState = {
+    active: true,
+    allowed: true,
+    blocked: false,
+    weapon: {
+      itemId: "gun",
+      revision: 1n,
+      energy: 0,
+      shotCost: 4,
+      cooldownMs: 100,
+    },
+  };
+  const empty = vi.fn(),
+    fire = vi.fn(async () => {});
+  const input = createCombatInput({
+    state: () => state,
+    aim: () => 0.5,
+    sendAim: async () => {},
+    fire,
+    empty,
+    error: () => {},
+  });
+  const pull = async () => {
+    input.trigger(true);
+    await vi.waitFor(() => expect(empty).toHaveBeenCalled());
+  };
+  await pull();
+  await input.tick();
+  await input.tick();
+  expect(empty).toHaveBeenCalledTimes(1);
+  input.trigger(false);
+  empty.mockClear();
+  await pull();
+  expect(empty).toHaveBeenCalledTimes(1);
+  // While it reloads the hand is busy, and a menu blocks the trigger.
+  input.trigger(false);
+  empty.mockClear();
+  state.weapon!.reloading = true;
+  input.trigger(true);
+  await input.tick();
+  state.weapon!.reloading = false;
+  state.blocked = true;
+  await input.tick();
+  expect(empty).not.toHaveBeenCalled();
+  expect(fire).not.toHaveBeenCalled();
+  input.dispose();
+});

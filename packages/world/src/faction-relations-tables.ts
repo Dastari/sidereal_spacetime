@@ -15,6 +15,7 @@ export const defensePlatform = table(
     shipId: t.string().unique(),
     factionId: t.string(),
     revision: t.u64(),
+    /** Unused since the step clock times the scans (#501). Kept: removing it is a migration. */
     nextScanMicros: t.u64(),
   },
 );

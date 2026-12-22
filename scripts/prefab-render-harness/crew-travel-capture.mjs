@@ -238,6 +238,22 @@ const ROUTES = {
     [0.9, rest],
   ],
 };
+// Using a medkit of each kind: standing, walking and broken off halfway.
+for (const [kind, item, seconds] of [
+  ["ampoule", "medkit-ampoule", 1],
+  ["plate", "medkit", 2],
+  ["cuff", "medkit-cuff", 3],
+])
+  for (const [name, move, share] of [
+    ["", rest, 1],
+    ["-walk", { vy: W1 }, 1],
+    ["-cut", rest, 0.5],
+  ])
+    ROUTES[`${kind}${name}`] = [
+      [0.5, move],
+      [seconds * share, { ...move, hand: item, play: `use_medkit_${kind}` }],
+      [0.9, move],
+    ];
 const route = opt("--route") && ROUTES[opt("--route")];
 const clock = route ? route.reduce((sum, [t]) => sum + t, 0) : 0;
 const leg = (t) => {
