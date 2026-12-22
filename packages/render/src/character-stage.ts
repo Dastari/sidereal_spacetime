@@ -201,7 +201,7 @@ function build({
   key.position = new Vector3(-2, 5, 0);
   const rim = new DirectionalLight(
     "stage-rim",
-    new Vector3(-0.9, -0.28, -0.14).normalize(),
+    new Vector3(-0.9, -0.28, 0.2).normalize(),
     scene,
   );
   rim.diffuse = new Color3(0.45, 0.38, 1);
