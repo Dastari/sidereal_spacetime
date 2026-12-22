@@ -85,10 +85,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.cordon.superior@all.glb",
-          "sha256": "da34a79d86a906f0a40a628a004c4631011f5db8dac7e6f2492c7cfb912c9a05",
-          "bytes": 21929
+          "sha256": "848beec8f0ace77226b67874a3b8796b418da01f8f898470a0615287828f7401",
+          "bytes": 21935
         }
-      }
+      },
+      "revision": "arsenal-armor-r002"
     },
     "armor.back.cordon.uncommon": {
       "slot": "back",
@@ -204,10 +205,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.picket.superior@all.glb",
-          "sha256": "373a71753048458f90a490fd31e97656b133f0ba5d2ba3a13661eeff9672640a",
-          "bytes": 22938
+          "sha256": "9737c24319786d694f6f46224c80e640dea3bdfe1425b04a3fcd3c0ead330835",
+          "bytes": 22950
         }
-      }
+      },
+      "revision": "arsenal-armor-r002"
     },
     "armor.back.picket.uncommon": {
       "slot": "back",
@@ -263,10 +265,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.sapper.common@all.glb",
-          "sha256": "7fd6647309f7ce724294dbbbc6470c29b10129bfe766a0c0bb92107d1ddb744c",
-          "bytes": 11206
+          "sha256": "32c3d869fbcfb26125f517fd6525c116093def05ffe353a13d657749544d7760",
+          "bytes": 10719
         }
-      }
+      },
+      "revision": "arsenal-armor-r002"
     },
     "armor.back.sapper.rare": {
       "slot": "back",
@@ -293,10 +296,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.sapper.rare@all.glb",
-          "sha256": "b338fb6d091d56ff036bed726bd32885f14d69b4f8e725a8a11b6fbb6c79cf27",
-          "bytes": 17050
+          "sha256": "e3121625503ab73ecf3efa353e9cde229987d6cbe2591dd3d5a8656df9a9df96",
+          "bytes": 16455
         }
-      }
+      },
+      "revision": "arsenal-armor-r002"
     },
     "armor.back.sapper.superior": {
       "slot": "back",
@@ -324,10 +328,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.sapper.superior@all.glb",
-          "sha256": "c4b9c536a6ddfeae390487d779c78145bbde57c45581bc47c60085d6e64f13c7",
-          "bytes": 19374
+          "sha256": "dc9a860d4c4720483664bcf8b37b86ab5e3c3c75d9b317a1b58acb7974eab851",
+          "bytes": 18794
         }
-      }
+      },
+      "revision": "arsenal-armor-r002"
     },
     "armor.back.sapper.uncommon": {
       "slot": "back",
@@ -354,10 +359,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.sapper.uncommon@all.glb",
-          "sha256": "c9f8bd1fbe07a2e1dc40ccc45ccd3e6ab711bf9e56a41a5aabbedc93ad7aa245",
-          "bytes": 14438
+          "sha256": "9bd54c08eed99509c11caa467282063df936376189d1bdf8788bcc12596a652e",
+          "bytes": 13951
         }
-      }
+      },
+      "revision": "arsenal-armor-r002"
     },
     "armor.chest.cordon.common": {
       "slot": "chest",

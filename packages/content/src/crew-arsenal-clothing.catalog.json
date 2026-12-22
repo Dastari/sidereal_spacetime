@@ -2014,10 +2014,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/wear.back.regent.superior@all.glb",
-          "sha256": "84773506076c3ba06df8214928bf80c0d949f91af9199812077c0a7eab7c900f",
-          "bytes": 14652
+          "sha256": "0ba9da1650872435c18c2315ae57b7cbe96a4e4e1ae1036c6bef99b1b36a70f5",
+          "bytes": 14612
         }
-      }
+      },
+      "revision": "arsenal-clothing-r002"
     },
     "wear.back.regent.uncommon": {
       "slot": "back",

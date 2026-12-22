@@ -34,6 +34,9 @@ export type ArsenalPart = StudyPart & {
   ownGlow?: boolean;
   /** A pack that rises behind the head: long hair is worn tucked in. */
   highPack?: boolean;
+  /** Folder of its own for a model that changed after its catalogue was released, so that no
+   * browser shows the old one under the same address. */
+  revision?: string;
 };
 export interface ArsenalCatalogue {
   /** Folder below /assets/crew that holds the fitted packs. */
@@ -55,7 +58,7 @@ const PACKS: ReadonlyMap<string, string> = new Map(
     Object.values(c.parts).flatMap((part) =>
       Object.values(part.files).map(({ file }): [string, string] => [
         file,
-        `/assets/crew/${c.revision}/${file.replace(/[@#]/g, "-")}.pack`,
+        `/assets/crew/${part.revision ?? c.revision}/${file.replace(/[@#]/g, "-")}.pack`,
       ]),
     ),
   ),

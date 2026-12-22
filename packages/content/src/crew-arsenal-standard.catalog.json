@@ -299,10 +299,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.bulwark.rare@all.glb",
-          "sha256": "46ba7dda9e293394d6dd10d36abeb6a40f3ecfcb31557b3a9bce9ad7f9358a0c",
-          "bytes": 25607
+          "sha256": "601c1f36ab687af07998f62ab0ea676266cafc7e2571849334f4bdbd67a19500",
+          "bytes": 25641
         }
-      }
+      },
+      "revision": "arsenal-standard-r002"
     },
     "armor.back.bulwark.superior": {
       "slot": "back",
@@ -330,10 +331,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.bulwark.superior@all.glb",
-          "sha256": "8c002e579f085390c104d20866c74b09e48e2fc9639511b5a431a892f1c5e267",
-          "bytes": 28638
+          "sha256": "5705b1452f404592e863faf0689fa156b1e0a5bd957134776e6c30ff91530a2f",
+          "bytes": 28642
         }
-      }
+      },
+      "revision": "arsenal-standard-r002"
     },
     "armor.back.bulwark.uncommon": {
       "slot": "back",
@@ -360,10 +362,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.bulwark.uncommon@all.glb",
-          "sha256": "9c6a292e54589c1761e511339b1dbecc5b4054b4c0e634a12e232d6461db8326",
-          "bytes": 17401
+          "sha256": "9ede1b71504bc237f56892b1fcf2982eb12d2177de68aad02892f3b0ffe7f270",
+          "bytes": 17428
         }
-      }
+      },
+      "revision": "arsenal-standard-r002"
     },
     "armor.back.carapace.common": {
       "slot": "back",
@@ -451,10 +454,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.carapace.superior@all.glb",
-          "sha256": "f1271d44b863a4d0b7f5ccb0cca70a06c8e09071526152b11f35dea4961d95b3",
-          "bytes": 32610
+          "sha256": "9ec7fbd85722aee0ec7f95da9328e274be9cbea11e96b5019211c4728792d6f8",
+          "bytes": 32595
         }
-      }
+      },
+      "revision": "arsenal-standard-r002"
     },
     "armor.back.carapace.uncommon": {
       "slot": "back",
@@ -1019,10 +1023,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.strider.rare@all.glb",
-          "sha256": "c362a607b745faf52e1650f28490359080959e7b37a0f7d0a27bd9ab25918303",
-          "bytes": 19495
+          "sha256": "062450e7d0028fa517ab38b43b713dfbfe41d7f80f9e66d4ab9147a3a938c85d",
+          "bytes": 19494
         }
-      }
+      },
+      "revision": "arsenal-standard-r002"
     },
     "armor.back.strider.superior": {
       "slot": "back",
@@ -1050,10 +1055,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.strider.superior@all.glb",
-          "sha256": "dfdd23c27eae783ae5f29072d7191a5a350fd54ddf404de704b92b7039dc17eb",
-          "bytes": 22103
+          "sha256": "f752b2411a8234e3870184f84ef6ac0b13e9bbd3cadf9c7db8faefdf20c08b58",
+          "bytes": 21827
         }
-      }
+      },
+      "revision": "arsenal-standard-r002"
     },
     "armor.back.strider.uncommon": {
       "slot": "back",
@@ -1079,10 +1085,11 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.strider.uncommon@all.glb",
-          "sha256": "6571cf4afb2a08b18d689b57daeab2a475d1291beaac88cdaf1872ae05b2df42",
-          "bytes": 15822
+          "sha256": "397187a70fa77bbdf4be5cb7221f7496c6a79cdf4b8397fffa9becb885bd67c6",
+          "bytes": 15801
         }
-      }
+      },
+      "revision": "arsenal-standard-r002"
     },
     "armor.chest.anvil.common": {
       "slot": "chest",
