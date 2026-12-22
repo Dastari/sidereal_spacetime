@@ -552,7 +552,7 @@ describe("neckwear in its own slot", () => {
     const f = wearer("neck-swap");
     f.add(HAT, "helmet");
     const scarf = f.add(SCARF, "neck");
-    // The kit leaves the pack partly free. Fill every other cell with the shawl's neighbours.
+    // The kit leaves the pack partly free. Fill every other cell with magazines of one cell.
     const shawl = f.add(SHAWL, "", 0, 4);
     const taken = new Set<string>();
     for (const i of f.items().filter((i) => i.containerId === f.pack.id)) {
@@ -562,6 +562,7 @@ describe("neckwear in its own slot", () => {
         for (let y = i.y; y < i.y + h; y++) taken.add(`${x},${y}`);
     }
     f.world.harness.withReducerTx(f.session.auth, (ctx) => {
+      ctx.db.inventoryContainer.id.update({ ...f.pack, maxMassKg: 100 });
       for (let x = 0; x < f.pack.width; x++)
         for (let y = 0; y < f.pack.height; y++)
           if (!taken.has(`${x},${y}`)) {
@@ -569,7 +570,7 @@ describe("neckwear in its own slot", () => {
             ctx.db.inventoryItem.insert({
               id,
               characterId: f.id,
-              definitionId: "power-cell",
+              definitionId: "ammo-mag-heavy-slug",
               containerId: f.pack.id,
               equipmentSlot: "",
               x,

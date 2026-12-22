@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "@babylonjs/loaders/glTF";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -18,13 +19,15 @@ import { createStudyCrewOutfit } from "./crew-study-outfit";
 import type { VisorEvent } from "./crew-visor";
 import { createVoxelCrewVisual } from "./voxel-crew";
 
-const read = (url: string) =>
-  readFileSync(
+const read = (url: string) => {
+  const data = readFileSync(
     new URL(
       "../../../../assets/runtime/" + url.slice("/assets/".length),
       import.meta.url,
     ),
   );
+  return url.endsWith(".pack") ? gunzipSync(data) : data;
+};
 const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
 const HELMETS = Object.keys(CREW_VISORS.parts);
 /** A worn item for each drawn helmet. */
