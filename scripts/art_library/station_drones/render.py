@@ -92,7 +92,7 @@ def stage():
     sc.collection.objects.link(so)
     w = bpy.data.worlds.new("w")
     w.use_nodes = True
-    w.node_tree.nodes["Background"].inputs[0].default_value = (0.05, 0.06, 0.09, 1)
+    w.node_tree.nodes["Background"].inputs[0].default_value = (0.13, 0.145, 0.19, 1)
     w.node_tree.nodes["Background"].inputs[1].default_value = 0.9
     sc.world = w
 
@@ -102,6 +102,7 @@ def lamp(loc, target, watts, colour, size):
     d.energy, d.color, d.size = watts, colour, size
     o = bpy.data.objects.new("l", d)
     o.location = loc
+    o.visible_glossy = size < 1  # large lamps would show as squares in the floor
     o.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
     bpy.context.collection.objects.link(o)
 
@@ -123,7 +124,69 @@ VIEWS = dict(hero=(35, 22, 60), top=(35, 55, 60), front=(0, 6, 60), side=(90, 6,
 SPAN = dict(scout=1.15, trooper=1.45, shield=1.45, sniper=2.2, brute=1.95)
 
 
-def main(key, view, out, state="calm", turn="", size=480, samples=48):
+def person(at, yaw=0.0):
+    """A plain 1.8 m figure, only for scale."""
+    from solids import Part
+
+    p = Part("person")
+    for s in (-1, 1):
+        p.loft("trim", [(0.0, [(s * 0.10 + x, y + 0.03) for x, y in designs.cut(0.12, 0.28, 0.03)]), (0.10, [(s * 0.10 + x, y) for x, y in designs.cut(0.13, 0.15, 0.03)]),
+                        (0.86, [(s * 0.095 + x, y) for x, y in designs.cut(0.17, 0.19, 0.04)])], bevel=0.02)
+        p.loft("trim", [(0.80, [(s * 0.29 + x, y + 0.04) for x, y in designs.cut(0.09, 0.10, 0.02)]), (1.42, [(s * 0.25 + x, y) for x, y in designs.cut(0.13, 0.14, 0.03)])], bevel=0.02)
+    p.loft("trim", [(0.82, designs.cut(0.34, 0.21, 0.05)), (1.10, designs.cut(0.31, 0.20, 0.05)), (1.38, designs.cut(0.42, 0.24, 0.06)), (1.50, designs.cut(0.22, 0.16, 0.05))], bevel=0.02)
+    p.loft("trim", [(1.52, designs.cut(0.15, 0.17, 0.05)), (1.66, designs.cut(0.21, 0.24, 0.06)), (1.80, designs.cut(0.14, 0.16, 0.05))], bevel=0.03)
+    me = p.mesh()
+    for i in range(len(me.materials)):
+        me.materials[i] = material("person", "#6d7585", "trim")
+    o = bpy.data.objects.new("person", me)
+    o.location, o.rotation_euler = at, (0, 0, yaw)
+    bpy.context.collection.objects.link(o)
+
+
+def lineup(out, state="calm", frames="", width=1800, samples=24, elevation=34):
+    """All five beside a person, at their true heights, from the game's side. `a:b/n` renders turntable frames."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    stage()
+    place = dict(scout=-2.75, trooper=-1.45, shield=0.10, sniper=1.62, brute=3.50)
+    roots = [build(k, at=(-x, 0, 0), yaw=radians(-28 if k != "sniper" else -52), state=state)[1] for k, x in place.items()]
+    person((3.95, 0, 0), radians(-12))
+    for x in (-3.4, 0.0, 3.4):
+        lamp((x + 0.8, 3.2, 4.2), (x, 0, 1.1), 330, (1.0, 0.95, 0.88), 1.8)
+        lamp((x + 1.6, -2.8, 3.0), (x, 0, 1.1), 260, (1.0, 0.68, 0.36), 1.0)
+        lamp((x - 1.6, -2.6, 2.4), (x, 0, 1.1), 150, (0.5, 0.7, 1.0), 1.0)
+    camera((-0.10, 0, 0.98), 19.0, 0, float(elevation), 72)
+    render_setup(int(width), int(int(width) * 0.36), samples)
+    if not frames:
+        sc.render.filepath = out
+        bpy.ops.render.render(write_still=True)
+        return
+    span, n = frames.split("/")
+    a, b = map(int, span.split(":"))
+    base = [r.rotation_euler.z for r in roots]
+    fans = [o for o in sc.objects if o.name.startswith("fan.")]
+    for i in range(a, b):
+        for r, z in zip(roots, base):
+            r.rotation_euler.z = z + 2 * pi * i / int(n)
+        for f in fans:
+            f.rotation_euler.z = 0.3 + i * 0.9
+        sc.render.filepath = f"{out}{i:03d}.png"
+        bpy.ops.render.render(write_still=True)
+
+
+def render_setup(w, h, samples):
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples, sc.cycles.use_denoising = int(samples), True
+    sc.cycles.sample_clamp_indirect, sc.cycles.caustics_reflective = 2.0, False
+    sc.cycles.max_bounces = 5
+    sc.render.use_persistent_data = True
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    sc.view_settings.view_transform = "AgX"
+    sc.view_settings.look = "AgX - Medium High Contrast"
+
+
+def main(key, view, out, state="calm", turn="", size=480, samples=24):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     stage()
@@ -133,20 +196,14 @@ def main(key, view, out, state="calm", turn="", size=480, samples=48):
         yaw, spin = 2 * pi * i / n, 0.3 + i * 0.9
     d, _ = build(key, yaw=yaw, state=state, spin=spin)
     h = 0.42 if state == "wreck" else d["hover"]
-    lamp((1.6, 2.6, h + 2.6), (0, 0, h), 170, (1.0, 0.95, 0.88), 1.6)
-    lamp((-2.8, 1.4, h + 1.0), (0, 0, h), 60, (0.62, 0.76, 1.0), 2.0)
-    lamp((-1.4, -2.6, h + 1.6), (0, 0, h), 130, (1.0, 0.68, 0.36), 0.8)
-    lamp((2.2, -2.2, h + 1.2), (0, 0, h), 80, (0.5, 0.7, 1.0), 0.8)
+    lamp((1.6, 2.6, h + 2.6), (0, 0, h), 230, (1.0, 0.95, 0.88), 1.6)
+    lamp((-2.8, 1.4, h + 1.0), (0, 0, h), 110, (0.62, 0.76, 1.0), 2.0)
+    lamp((-1.4, -2.6, h + 1.6), (0, 0, h), 190, (1.0, 0.68, 0.36), 1.0)
+    lamp((2.2, -2.2, h + 1.2), (0, 0, h), 130, (0.5, 0.7, 1.0), 1.0)
     az, el, lens = VIEWS[view]
     aim = (0, 0.12 if key == "sniper" and not turn else 0, h - 0.02)
-    camera(aim, SPAN[key] * lens / 36 * 1.28, az, el, lens)
-    sc.render.engine = "CYCLES"
-    sc.cycles.samples, sc.cycles.use_denoising = int(samples), False
-    sc.cycles.sample_clamp_indirect, sc.cycles.caustics_reflective = 2.0, False
-    sc.cycles.max_bounces = 5
-    sc.render.resolution_x = sc.render.resolution_y = int(size)
-    sc.view_settings.view_transform = "AgX"
-    sc.view_settings.look = "AgX - Medium High Contrast"
+    camera(aim, SPAN[key] * lens / 36 * (1.55 if view == "top" else 1.12), az, el, lens)
+    render_setup(int(size), int(size), samples)
     sc.render.filepath = out
     bpy.ops.render.render(write_still=True)
 
@@ -159,5 +216,7 @@ if __name__ == "__main__":
             d = f()
             rows.append(dict(id=k, parts=len(d["parts"]), triangles=sum(p.report()["triangles"] for p in d["parts"])))
         print(json.dumps(rows))
+    elif args[0] == "lineup":
+        lineup(*args[1:])
     else:
         main(*args)
