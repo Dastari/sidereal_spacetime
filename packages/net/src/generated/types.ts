@@ -4253,6 +4253,31 @@ export const StationConveyorReceipt = __t.object("StationConveyorReceipt", {
 });
 export type StationConveyorReceipt = __Infer<typeof StationConveyorReceipt>;
 
+export const StationDoorInView = __t.object("StationDoorInView", {
+  id: __t.string(),
+  stationId: __t.string(),
+  wayId: __t.string(),
+  open: __t.bool(),
+  fromOpen: __t.f64(),
+  sinceMicros: __t.u64(),
+  locked: __t.bool(),
+  refused: __t.bool(),
+});
+export type StationDoorInView = __Infer<typeof StationDoorInView>;
+
+export const StationDoorState = __t.object("StationDoorState", {
+  id: __t.string(),
+  stationId: __t.string(),
+  wayId: __t.string(),
+  open: __t.bool(),
+  fromOpen: __t.f64(),
+  sinceMicros: __t.u64(),
+  locked: __t.bool(),
+  refused: __t.bool(),
+  clearedMicros: __t.u64(),
+});
+export type StationDoorState = __Infer<typeof StationDoorState>;
+
 export const StationDrone = __t.object("StationDrone", {
   id: __t.string(),
   arenaId: __t.string(),
@@ -4291,31 +4316,6 @@ export const StationDrone = __t.object("StationDrone", {
   hitSequence: __t.u32(),
 });
 export type StationDrone = __Infer<typeof StationDrone>;
-
-export const StationDoorInView = __t.object("StationDoorInView", {
-  id: __t.string(),
-  stationId: __t.string(),
-  wayId: __t.string(),
-  open: __t.bool(),
-  fromOpen: __t.f64(),
-  sinceMicros: __t.u64(),
-  locked: __t.bool(),
-  refused: __t.bool(),
-});
-export type StationDoorInView = __Infer<typeof StationDoorInView>;
-
-export const StationDoorState = __t.object("StationDoorState", {
-  id: __t.string(),
-  stationId: __t.string(),
-  wayId: __t.string(),
-  open: __t.bool(),
-  fromOpen: __t.f64(),
-  sinceMicros: __t.u64(),
-  locked: __t.bool(),
-  refused: __t.bool(),
-  clearedMicros: __t.u64(),
-});
-export type StationDoorState = __Infer<typeof StationDoorState>;
 
 export const StationGateInView = __t.object("StationGateInView", {
   id: __t.string(),
