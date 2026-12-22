@@ -923,7 +923,8 @@ export function ownLocation(ctx: ReadContext) {
     return [];
   try {
     const standingElevationM = standingSupport({
-      actor,
+      // Decks are flat: the height does not depend on where the body stands.
+      actor: { id: actor.id, shipId: actor.shipId, localX: 0, localY: 0 },
       location,
       instance,
       deck,
