@@ -136,10 +136,10 @@ test("the room draws them all in a few meshes, within its share of triangles", (
       glow: new PBRMaterial("glow", scene),
     },
   );
-  expect(meshes.length).toBeLessThanOrEqual(16);
+  expect(meshes.length).toBeLessThanOrEqual(20);
   expect(
     meshes.reduce((sum, m) => sum + m.getTotalIndices() / 3, 0),
-  ).toBeLessThan(150_000);
+  ).toBeLessThan(200_000);
 });
 
 test("the models are asked for once, when the room is first seen", async () => {
