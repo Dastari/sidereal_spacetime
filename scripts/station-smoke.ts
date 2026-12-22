@@ -84,13 +84,30 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
 }
 export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
 
-/** Keystone 40 m south of a ship, visible to the given characters only. */
+/**
+ * Keystone 32 m from a ship, its Wharf windows facing it, visible to the given
+ * characters only. South of the ship, or turned so that a second ship is near
+ * enough to go over too: behind the first one, or beyond the station.
+ */
 export function placeKeystone(
   operator: (reducer: string, ...args: string[]) => void,
   ship: { x: number; y: number },
   systemId: string,
   testers: readonly string[],
+  second?: { x: number; y: number },
 ) {
+  let up: readonly [number, number] = [0, 1];
+  if (second) {
+    const dx = second.x - ship.x,
+      dy = second.y - ship.y,
+      d = Math.hypot(dx, dy) || 1;
+    assert(d < 420, `ships ${d.toFixed(0)} m apart, too far for one station`);
+    const side = d < 215 ? 1 : -1;
+    up = [(side * dx) / d, (side * dy) / d];
+  }
+  // 32 m from the window wall of the Wharf: near enough to look in.
+  const [x, y] = [134, 170],
+    [s, c] = [-up[0], up[1]];
   const op = `station-${Date.now()}`;
   operator(
     "operator_place_station",
@@ -102,10 +119,9 @@ export function placeKeystone(
       systemId,
       "Keystone",
       "federation",
-      ship.x - 134,
-      // 32 m from the window wall of the Wharf: near enough to look in.
-      ship.y - 170,
-      0,
+      ship.x - (x * c - y * s),
+      ship.y - (x * s + y * c),
+      Math.atan2(s, c),
       "testers",
     ].map((v) => JSON.stringify(v)),
   );
@@ -124,21 +140,39 @@ export async function stationSmoke(
   wait: Wait,
   operator: (reducer: string, ...args: string[]) => void,
 ) {
-  const [a, b, stranger] = await Promise.all(
-    ["Keystone One", "Keystone Two", "Keystone None"].map((name) =>
+  const players = await Promise.all(
+    ["Keystone One", "Keystone Two", "Keystone Three"].map((name) =>
       stationPlayer(client, wait, name),
     ),
   );
-  const players = [a!, b!, stranger!];
-  try {
-    const home = [...a!.c.db.visibleShipMotion.iter()].find(
-      (m) => m.shipId === a!.actor().shipId,
+  const motionOf = (p: StationPlayer) =>
+    [...p.c.db.visibleShipMotion.iter()].find(
+      (m) => m.shipId === p.actor().shipId,
     )!;
+  // New ships berth left and right of the middle in turn, so any two may lie
+  // far apart: the two that are nearest to each other are the testers.
+  const gap = (one: StationPlayer, two: StationPlayer) => {
+    const p = motionOf(one),
+      q = motionOf(two);
+    return Math.hypot(p.x - q.x, p.y - q.y);
+  };
+  const [a, b, stranger] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 2, 0],
+  ]
+    .map((order) => order.map((n) => players[n]!))
+    .sort((p, q) => gap(p[0]!, p[1]!) - gap(q[0]!, q[1]!))[0]!;
+  try {
+    const home = motionOf(a!);
     const shipOf = new Map(players.map((p) => [p, p.actor().shipId]));
-    placeKeystone(operator, home, home.systemId, [
-      a!.actor().id,
-      b!.actor().id,
-    ]);
+    placeKeystone(
+      operator,
+      home,
+      home.systemId,
+      [a!.actor().id, b!.actor().id],
+      motionOf(b!),
+    );
     await wait(
       () =>
         a!.c.db.visibleStations.count() === 1n &&
@@ -217,7 +251,7 @@ export async function stationSmoke(
     assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
     await b!.walkTo([
       [b!.at()[0], wharf[1] + 2],
-      [wharf[0], wharf[1] + 2],
+      [wharf[0], wharf[1] + 1.5],
     ]);
     const { liftId, ...ways } = await stationWaysSmoke(a!, b!, stranger!, wait);
     const power = await stationPowerSmoke(a!, b!, stranger!, liftId, wait);

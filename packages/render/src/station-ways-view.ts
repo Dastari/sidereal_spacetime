@@ -13,6 +13,7 @@ import {
   stationDoorGlazed,
   type StationPoint,
 } from "@sidereal/content/station-plan";
+import type { StationGateState } from "@sidereal/sim/station-checkpoint";
 import { stationDoorFraction } from "@sidereal/sim/station-door";
 import { stationLiftDoor, stationLiftHeight } from "@sidereal/sim/station-lift";
 import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
@@ -20,7 +21,10 @@ import {
   liftOf,
   stationStairTread,
   type StationDoorway,
+  type StationGate,
   type StationLive,
+  type StationShaft,
+  type StationStair,
   type StationWays,
 } from "@sidereal/sim/station-ways";
 import {
@@ -171,6 +175,47 @@ function colorOf(tone: WayTone) {
   }
   return color;
 }
+/** What a painter is told of one deck. Only what may be seen is in it. */
+export interface StationDeckLook {
+  doors: { way: StationDoorway; lamp: DoorLamp; low: boolean }[];
+  landings: { shaft: StationShaft; called: boolean }[];
+  flights: StationStair[];
+  wells: StationStair[];
+  gates: { gate: StationGate; state: StationGateState | undefined }[];
+  camera: TowardsCamera;
+  /** Rooms in view; without it all are. */
+  rooms?: ReadonlySet<string>;
+}
+export interface StationDeckMotion {
+  /** How far each is open, 0 to 1. */
+  doors: { way: StationDoorway; open: number; low: boolean }[];
+  landings: { shaft: StationShaft; open: number }[];
+  camera: TowardsCamera;
+}
+export interface StationCabinLook {
+  shaft: StationShaft;
+  /** The deck it stands at or goes to. */
+  deck: number;
+  moving: boolean;
+  /** Metres above the floor of the dock deck. */
+  z: number;
+}
+/** Two ways to draw the same thing: plain boxes, or the pieces of the station kit.
+ * Each call says all there is to draw; the frame before is forgotten. */
+export interface StationWaysPainters {
+  deck(
+    node: TransformNode,
+    deck: number,
+  ): {
+    still(look: StationDeckLook): void;
+    moving(motion: StationDeckMotion): void;
+  };
+  cabins(
+    node: TransformNode,
+  ): (cabins: readonly StationCabinLook[], camera: TowardsCamera) => void;
+  dispose?(): void;
+}
+
 /** Wing x, y and up become Babylon x, -z and y. */
 function poseOf({ at, size, climb }: WayBox): Matrix {
   const turn = !climb
@@ -187,22 +232,11 @@ function poseOf({ at, size, climb }: WayBox): Matrix {
 const raised = (boxes: WayBox[], by: number): WayBox[] =>
   boxes.map((b) => ({ ...b, at: [b.at[0], b.at[1], b.at[2] + by] }));
 
-/** Draws the doors, stairs, lifts and scanner gates of one wing. Give it the live
- * rows and the server time of this frame; it writes to the GPU only when
- * something it shows has changed or moves, and then answers true. Its node is in the station frame. */
-export function createStationWaysView(
+/** Everything as plain boxes of the right size. */
+export function stationWayBoxes(
   scene: Scene,
-  ways: StationWays,
-  wingId: string,
-  parent: TransformNode,
-) {
-  const { plan } = ways,
-    wing = plan.wings.find((w) => w.id === wingId)!;
-  const root = new TransformNode(`station ways ${wingId}`, scene);
-  root.parent = parent;
-  root.position.set(wing.origin[0], 0, -wing.origin[1]);
-  root.rotation.y = (wing.angleDeg * Math.PI) / 180;
-
+  pitchM: number,
+): StationWaysPainters {
   const solid = new PBRMaterial("station ways solid", scene);
   solid.metallic = 0.15;
   solid.roughness = 0.62;
@@ -213,6 +247,69 @@ export function createStationWaysView(
   const glow = new PBRMaterial("station ways lamps", scene);
   glow.unlit = true;
   const materials = { solid, glass, glow };
+  return {
+    deck(node, deck) {
+      const still = new Boxes("still", scene, node, materials),
+        moving = new Boxes("moving", scene, node, materials);
+      return {
+        still: ({ doors, landings, flights, wells, gates, camera }) =>
+          still.set([
+            ...doors.flatMap(({ way, lamp, low }) => [
+              ...doorPortal(way, lamp, low),
+              ...(way.id === way.door.id ? airlockSides(way) : []),
+            ]),
+            ...landings.flatMap(({ shaft, called }) =>
+              liftLanding(shaft, deck, pitchM, camera, called),
+            ),
+            ...flights.flatMap(stairSteps),
+            ...wells.flatMap(stairWell),
+            ...gates.flatMap(({ gate, state }) => scannerGate(gate, state)),
+          ]),
+        moving: ({ doors, landings, camera }) =>
+          moving.set([
+            ...doors.flatMap(({ way, open, low }) =>
+              doorLeaves(way, open, stationDoorGlazed(way.door), low),
+            ),
+            ...landings.flatMap(({ shaft, open }) =>
+              liftLandingDoors(shaft, deck, open, camera),
+            ),
+          ]),
+      };
+    },
+    cabins(node) {
+      const boxes = new Boxes("station cabins", scene, node, materials);
+      return (cabins, camera) =>
+        boxes.set(
+          cabins.flatMap(({ shaft, deck, moving, z }) =>
+            raised(liftCabin(shaft, deck, moving, camera), z),
+          ),
+        );
+    },
+    dispose() {
+      for (const material of Object.values(materials)) material.dispose();
+    },
+  };
+}
+
+/** Draws the doors, stairs, lifts and scanner gates of one wing. Give it the live
+ * rows and the server time of this frame; it writes to the GPU only when
+ * something it shows has changed or moves, and then answers true. Its node is in the station frame. */
+export function createStationWaysView(
+  scene: Scene,
+  ways: StationWays,
+  wingId: string,
+  parent: TransformNode,
+  /** Draws with the station kit instead of plain boxes. */
+  kit?: StationWaysPainters,
+) {
+  const { plan } = ways,
+    wing = plan.wings.find((w) => w.id === wingId)!;
+  const root = new TransformNode(`station ways ${wingId}`, scene);
+  root.parent = parent;
+  root.position.set(wing.origin[0], 0, -wing.origin[1]);
+  root.rotation.y = (wing.angleDeg * Math.PI) / 180;
+
+  const paint = kit ?? stationWayBoxes(scene, plan.deckPitchM);
 
   const doorways = [...ways.doorways.values()].filter(
       (w) => w.door.wing === wingId,
@@ -227,13 +324,12 @@ export function createStationWaysView(
     return {
       deck,
       node,
-      still: new Boxes("still", scene, node, materials),
-      moving: new Boxes("moving", scene, node, materials),
+      ...paint.deck(node, deck),
       stillKey: "",
       movingKey: "",
     };
   });
-  const cabins = new Boxes("station cabins", scene, root, materials);
+  const cabins = paint.cabins(root);
   let camera: TowardsCamera = [0, -1],
     cabinsKey = "",
     shown: number | undefined;
@@ -311,7 +407,14 @@ export function createStationWaysView(
         };
         const stillKey = [
           from,
-          ...doors.map((w) => w.id + lampOf(w, live) + inFront(w)),
+          ...doors.map(
+            (w) =>
+              w.id +
+              lampOf(w, live) +
+              inFront(w) +
+              seen(w.door.a) +
+              seen(w.door.b),
+          ),
           ...landings.map((s) => s.link.id + lit(s.link.id)),
           ...flights.map((s) => s.link.id),
           "^",
@@ -324,18 +427,25 @@ export function createStationWaysView(
         if (stillKey !== level.stillKey) {
           level.stillKey = stillKey;
           changed = true;
-          level.still.set([
-            ...doors.flatMap((w) => [
-              ...doorPortal(w, lampOf(w, live), inFront(w)),
-              ...(w.id === w.door.id ? airlockSides(w) : []),
-            ]),
-            ...landings.flatMap((s) =>
-              liftLanding(s, deck, plan.deckPitchM, camera, lit(s.link.id)),
-            ),
-            ...flights.flatMap(stairSteps),
-            ...wells.flatMap(stairWell),
-            ...scanners.flatMap((g) => scannerGate(g, live.gate(g.id))),
-          ]);
+          level.still({
+            doors: doors.map((way) => ({
+              way,
+              lamp: lampOf(way, live),
+              low: inFront(way),
+            })),
+            landings: landings.map((shaft) => ({
+              shaft,
+              called: lit(shaft.link.id),
+            })),
+            flights,
+            wells,
+            gates: scanners.map((gate) => ({
+              gate,
+              state: live.gate(gate.id),
+            })),
+            camera,
+            rooms: focus.rooms,
+          });
         }
         const open = doors.map((w) =>
           stationDoorFraction(live.door(w.id), w.timing, now),
@@ -351,27 +461,37 @@ export function createStationWaysView(
         if (movingKey !== level.movingKey) {
           level.movingKey = movingKey;
           changed = true;
-          level.moving.set([
-            ...doors.flatMap((w, i) =>
-              doorLeaves(w, open[i]!, stationDoorGlazed(w.door), inFront(w)),
-            ),
-            ...landings.flatMap((s, i) =>
-              liftLandingDoors(s, deck, landed[i]!, camera),
-            ),
-          ]);
+          level.moving({
+            doors: doors.map((way, i) => ({
+              way,
+              open: open[i]!,
+              low: inFront(way),
+            })),
+            landings: landings.map((shaft, i) => ({
+              shaft,
+              open: landed[i]!,
+            })),
+            camera,
+          });
         }
       }
       const stand = shafts.map((s) => {
         const lift = liftOf(s, live);
         return { s, lift, z: stationLiftHeight(s.spec, lift, now) };
       });
-      // The cabin somebody rides in always passes, by the same rule as the decks.
+      const rides = ({ rect: [x0, y0, x1, y1] }: StationShaft["link"]) =>
+        player[0] >= x0 &&
+        player[0] <= x1 &&
+        player[1] >= y0 &&
+        player[1] <= y1;
+      // The cabin the person rides in always passes, by the same rule as the decks.
       const drawn = stand.filter(
         ({ s, z, lift }) =>
-          stationShownDeck(ways, z) <= shown! &&
-          (lift.phase === "moving" ||
-            seen(stop(s.link, lift.to)) ||
-            Math.abs(z - focus.height) < 0.5),
+          (stationShownDeck(ways, z) <= shown! &&
+            (lift.phase === "moving"
+              ? seen(...s.link.stops.map(({ room }) => room))
+              : seen(stop(s.link, lift.to)))) ||
+          (rides(s.link) && Math.abs(z - focus.height) < 0.5),
       );
       const key = drawn
         .map(({ s, z, lift }) => `${s.link.id}${z}${lift.phase === "moving"}`)
@@ -380,17 +500,21 @@ export function createStationWaysView(
       if (key !== cabinsKey) {
         cabinsKey = key;
         changed = true;
-        cabins.set(
-          drawn.flatMap(({ s, z, lift }) =>
-            raised(liftCabin(s, lift.to, lift.phase === "moving", camera), z),
-          ),
+        cabins(
+          drawn.map(({ s, z, lift }) => ({
+            shaft: s,
+            deck: lift.to,
+            moving: lift.phase === "moving",
+            z,
+          })),
+          camera,
         );
       }
       return changed;
     },
     dispose() {
       root.dispose();
-      for (const material of Object.values(materials)) material.dispose();
+      if (!kit) paint.dispose?.();
     },
   };
 }

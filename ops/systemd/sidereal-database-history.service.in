@@ -1,0 +1,17 @@
+# Template rendered by ops/systemd/install-history-trim.sh.
+[Unit]
+Description=Trim old Sidereal database history that no restart needs
+Documentation=https://wiki.sidereal.dastari.net/Operations/Boot%%20Services
+ConditionPathIsDirectory=@ROOT@/.spacetime-data/replicas
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=@PYTHON@ @LIB@/database_history.py --data-dir @ROOT@/.spacetime-data --apply
+Nice=15
+IOSchedulingClass=idle
+SyslogIdentifier=sidereal-database-history
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

@@ -9,8 +9,8 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
-import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
-import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
+import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -23,9 +23,14 @@ import {
 } from "@sidereal/canvas-ui/station-lift";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { createArenaCrew } from "@sidereal/render/crew-arena";
+import { cabinLighting } from "../../packages/render/src/cabin-lighting";
+import {
+  stationKit,
+  stationPiecesFromKit,
+} from "../../packages/render/src/station-kit/game-kit";
+import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationVessel } from "../../packages/render/src/station/vessel";
 import { arenaOutfits } from "@sidereal/render/training-station";
-import { callStationLift } from "@sidereal/sim/station-lift";
 import {
   stationDeckElevation,
   stationDeckId,
@@ -36,6 +41,14 @@ import {
   stationPlaceRooms,
   type StationWalker,
 } from "@sidereal/sim/station-ways";
+import {
+  callLift,
+  milestoneWalk,
+  STAIR_START,
+  WALK_START,
+  WATCH_FROM,
+  watchWalk,
+} from "./walk";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
 
 const query = new URLSearchParams(location.search);
@@ -55,14 +68,23 @@ const camera = new ArcRotateCamera(
 camera.mode = Camera.PERSPECTIVE_CAMERA;
 camera.fov = 0.5;
 camera.minZ = 0.5;
-const sun = new DirectionalLight("key", new Vector3(0.45, -1, -0.55), scene);
-sun.intensity = 2.2;
-const fill = new HemisphericLight("fill", Vector3.Up(), scene);
-fill.intensity = 0.75;
-fill.groundColor = new Color3(0.25, 0.3, 0.4);
-const shadows = new ShadowGenerator(2048, sun);
-shadows.usePercentageCloserFiltering = true;
-sun.autoUpdateExtends = true;
+scene.environmentTexture = new HDRCubeTexture(
+  "/assets/materials/frontier-workshop.hdr",
+  scene,
+  128,
+  false,
+  true,
+  false,
+  true,
+);
+scene.environmentIntensity = 0.28;
+const sky = new HemisphericLight("fill", new Vector3(0.2, 1, 0.1), scene);
+sky.intensity = 0.55;
+sky.groundColor = new Color3(0.12, 0.13, 0.16);
+const sun = new DirectionalLight("key", new Vector3(-0.45, -1, -0.35), scene);
+sun.intensity = 1.3;
+cabinLighting(scene, [sky, sun]);
+new GlowLayer("glow", scene, { blurKernelSize: 32 }).intensity = 0.5;
 
 const world = new StationWaysDouble();
 const { ways } = world,
@@ -74,11 +96,24 @@ const stationId = "review";
 const vessel = createStationVessel(
   scene,
   root,
-  { id: stationId, planId: plan.id, planRevision: plan.revision },
-  { localMs: () => Number(drawnNow) / 1000 },
+  {
+    id: stationId,
+    planId: plan.id,
+    planRevision: plan.revision,
+    factionId: query.get("faction") ?? "federation",
+  },
+  {
+    localMs: () => Number(drawnNow) / 1000,
+    // `?boxes` leaves the kit out.
+    kit: query.has("boxes") ? undefined : await stationKit(),
+  },
 );
 // ---- People ----
-const outfit = (id: string) => arenaOutfits.find((o) => o.id === id)!.gear;
+const outfit = (id: string) => {
+  const gear = arenaOutfits.find((o) => o.id === id)?.gear;
+  if (!gear) throw Error(`No outfit ${id}`);
+  return gear;
+};
 type Actor = {
   id: string;
   crew: Awaited<ReturnType<typeof createArenaCrew>>;
@@ -105,83 +140,22 @@ async function enter(
 }
 
 // ---- The walk ----
-type Step =
-  | { go: [number, number]; speed?: number }
-  | { wait: number }
-  | { call: string; deck: number }
-  | { choose: string; deck: number }
-  | { until: () => boolean };
-const lift = "l1-lift-2";
-const landed = (deck: number) => () => {
-  const state = world.lifts.get(lift);
-  return state?.phase === "open" && state.to === deck;
-};
-const steps: Step[] = [
-  { wait: 0.8 },
-  { go: [130, 58] },
-  { go: [130, 62] },
-  { go: [118, 61.5] },
-  { go: [118, 74] },
-  { go: [113.4, 74] },
-  { go: [113.4, 91.4] },
-  { go: [114.2, 91.4] },
-  { call: lift, deck: 3 },
-  { go: [114.4, 92] },
-  { until: landed(3) },
-  { wait: 0.4 },
-  { go: [118.4, 92.4] },
-  { wait: 0.5 },
-  { choose: lift, deck: 1 },
-  { until: landed(1) },
-  { wait: 0.3 },
-  { go: [123, 92] },
-  { go: [126, 90] },
-  { wait: 1 },
-];
-let at = 0,
-  waited = 0;
-const route = () => ({ step: at, of: steps.length });
-function nextMove(): [number, number] | undefined {
-  const step = steps[at];
-  if (!step) return undefined;
-  const me = world.people.get("walker")!;
-  if ("wait" in step) {
-    waited += 0.05;
-    if (waited >= step.wait) (at++, (waited = 0));
-  } else if ("until" in step) {
-    if (step.until()) at++;
-  } else if ("call" in step) {
-    ask(step.call, step.deck);
-    at++;
-  } else if ("choose" in step) {
-    // Through the panel, with a real press.
-    press(`station-lift-${step.choose}-${step.deck}`);
-    at++;
-  } else {
-    const dx = step.go[0] - me.x,
-      dy = step.go[1] - me.y,
-      left = Math.hypot(dx, dy);
-    if (left < 0.05) {
-      at++;
-      return nextMove();
-    }
-    const v = Math.min(step.speed ?? 4.8, left / 0.05);
-    return [(dx / left) * v, (dy / left) * v];
-  }
-  return undefined;
-}
-
 /** What the server does with a call: check the reach, then the lift's own rule. */
-function ask(id: string, deck: number) {
-  const shaft = ways.shafts.get(id)!,
-    where = stationLiftInReach(shaft, world.people.get("walker")!);
-  if (!where) throw Error(`No reach to ${id}`);
-  const state = liftOf(shaft, world.live);
-  world.lifts.set(
-    id,
-    callStationLift(shaft.spec, state, deck, where === "cabin", world.now),
-  );
-}
+const ask = (id: string, deck: number) => callLift(world, "walker", id, deck);
+const route = query.get("route") === "stair" ? "stair" : "milestone";
+const walk = milestoneWalk(
+  world,
+  "walker",
+  {
+    // Through the panel, with a real press. Another person's screen has no panel.
+    choose: (id, deck) =>
+      following === "walker"
+        ? press(`station-lift-${id}-${deck}`)
+        : callLift(world, "walker", id, deck),
+  },
+  route,
+);
+const watching = watchWalk(world, "watcher", "walker");
 
 // ---- Interface ----
 const hudCanvas = document.querySelector<HTMLCanvasElement>("#hud")!;
@@ -296,8 +270,12 @@ const counters = new SceneInstrumentation(scene);
 function frame(time: number) {
   while (ticked < time) {
     for (const a of actors) a.before = world.people.get(a.id)!;
-    const move = play ? steered() : nextMove();
-    world.step(move ? { walker: move } : {});
+    const move = play ? steered() : walk.next(),
+      after = play ? undefined : watching();
+    world.step({
+      ...(move && { walker: move }),
+      ...(after && { watcher: after }),
+    });
     ticked += TICK;
   }
   // Drawn between the last two world steps, like the game draws other people.
@@ -375,19 +353,51 @@ function frame(time: number) {
 }
 addEventListener("resize", () => engine.resize());
 
+/** The same station from space, close enough to see in through the Atrium dome. */
+async function outside(x: number, y: number, half: number) {
+  root.setEnabled(false);
+  for (const { crew } of actors) crew.show(false);
+  const exteriors = createStationExteriors(scene, {
+    pieces: () => stationPiecesFromKit(true),
+    onError: (error) => console.error(error),
+  });
+  camera.radius = half / Math.tan(camera.fov / 2);
+  camera.target.set(x, 0, -y);
+  const pose = { id: stationId, planId: plan.id, planRevision: plan.revision };
+  const look = () =>
+    exteriors.update(
+      [{ ...pose, factionId: "federation", x: 0, y: 0, heading: 0 }],
+      { x: 0, y: 0 },
+      undefined,
+      camera,
+      engine.getRenderHeight(),
+      { x, y },
+    );
+  for (let i = 0; i < 100 && !exteriors.root(stationId); i++) {
+    look();
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  look();
+  await scene.whenReadyAsync();
+  scene.render();
+  document.querySelector<HTMLCanvasElement>("#hud")!.hidden = true;
+  return counters.drawCallsCounter.current;
+}
+
 let ready = false;
 Object.assign(window, {
   review: {
     ready: () => ready,
     frame,
-    route,
+    route: walk.route,
+    outside,
     worst,
     world,
     at: () => ({ ...world.people.get("walker")!, time: ticked }),
   },
 });
-await enter("walker", "t1", 2, 130, 52);
-await enter("watcher", "explorer", 2, 121.5, 63.5, "walker");
+await enter("walker", "t1", ...(route === "stair" ? STAIR_START : WALK_START));
+await enter("watcher", "mechanic", ...WATCH_FROM, "walker");
 engine.resize();
 frame(0.05);
 await scene.whenReadyAsync();

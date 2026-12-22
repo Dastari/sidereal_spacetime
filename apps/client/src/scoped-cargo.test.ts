@@ -181,6 +181,74 @@ test("a batch stops instead of following the second item into another locker", a
   expect(calls).toEqual(["gun"]);
 });
 
+test("taking everything skips what does not fit and says what stayed", async () => {
+  const batch = async (names: string[]) => {
+    const s = fixture();
+    const pockets = { ...box("pockets", true), width: 2, height: 2 };
+    const loot = names.map((definitionId, i) => ({
+      ...s.inventory.items[0],
+      id: "loot-" + i,
+      definitionId,
+      containerId: "cargo",
+      x: 0,
+      y: i * 2,
+      revision: 1n,
+    }));
+    const taken: string[] = [];
+    const list = <T>(read: () => T[]) => ({ iter: () => read().values() });
+    const inside = (id: string) => loot.filter((i) => i.containerId === id);
+    const c = {
+      isActive: true,
+      db: {
+        ownInventoryState: list(() => [
+          { revision: 9n, pocketsId: "pockets", carryLimitKg: 32 },
+        ]),
+        ownInventoryHotbar: list(() => []),
+        ownInventoryContainers: list(() => [pockets]),
+        ownInventoryItems: list(() => inside("pockets")),
+        ownReachableCargoItems: list(() => inside("cargo")),
+        ownShipCargoContainers: list(() => []),
+        ownReachableCargoSlotPolicies: list(() => []),
+        ownReachableCargoContainers: list(() => [
+          { ...box("cargo"), revision: 3n },
+        ]),
+        ownCarriedInventoryRevisions: list(() => [
+          ...s.carried,
+          ...inside("pockets").map((i) => ({ ...i, kind: "item" })),
+        ]),
+      },
+      reducers: {
+        transferScopedCargoItem: async (move: { itemId: string }) => {
+          const item = loot.find((i) => i.id === move.itemId)!;
+          Object.assign(item, move, { containerId: "pockets", revision: 2n });
+          taken.push(item.definitionId);
+        },
+      },
+    };
+    const error = await moveCargoBatch(
+      c as unknown as Parameters<typeof moveCargoBatch>[0],
+      "cargo",
+      "",
+    ).then(
+      () => "",
+      (e: Error) => e.message,
+    );
+    return { taken, error };
+  };
+  // The rifle comes first and is larger than the pockets.
+  expect(await batch(["rifle", "power-cell"])).toEqual({
+    taken: ["power-cell"],
+    error: "1 of 2 items transferred. No room for the other 1, or too heavy.",
+  });
+  expect(await batch(["power-cell"])).toEqual({
+    taken: ["power-cell"],
+    error: "",
+  });
+  const none = await batch(["rifle"]);
+  expect(none.taken).toEqual([]);
+  expect(none.error).toContain("None of these items fit");
+});
+
 test("a confirmed stow stops waiting once the destination leaves the actor view", async () => {
   const s = fixture();
   const rows = <T>(list: T[]) => ({ iter: () => list.values() });

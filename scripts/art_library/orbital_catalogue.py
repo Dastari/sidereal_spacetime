@@ -290,6 +290,11 @@ def classify(path, crew):
             if kind == "facial":
                 category = "Facial hair"
             return "Crew", category, title + (" · " + variant if variant else "")
+        if revision == "military-guns-r001":
+            return "Equipment", "Firearms", name
+        if revision == "legendary-guns-r001":
+            code, title = stem.split("_")[1:]
+            return "Equipment", "Firearms", f"{code.upper()} {title.title()}"
         if revision == "items":
             return "Equipment", "Effects" if parent == "fx" else "Field equipment", name
         return (
@@ -300,6 +305,7 @@ def classify(path, crew):
                 "heads": "Heads and accessories",
                 "refit-r002": "Refit clothing",
                 "eva-pack-r001": "Armor",
+                "visors-r001": "Headwear",
             }.get(revision, "Character rigs"),
             name,
         )
@@ -395,6 +401,19 @@ def classify(path, crew):
         )
     if family in {"ship-access", "wayfarer-access", "hull-access"}:
         return "Structure", label(family), name
+    if family == "factory" and revision == "conveyor":
+        # Each file holds a whole set: all belt pieces, or half of the goods.
+        title = "Belt pieces" if stem == "pieces" else name.replace("Stock", "Belt goods")
+        return "Interiors", "Conveyors", title
+    if family == "factory" and revision == "industry":
+        theme, size = stem.rsplit("-", 1)
+        machine = {
+            "fabricator_sm": "Small fabricator",
+            "fabricator_md": "Medium fabricator",
+            "fabricator_lg": "Large fabricator",
+        }.get(parent, label(parent))
+        size = {"sm": "Small", "md": "Medium", "lg": "Large", "xl": "Extra large"}[size]
+        return "Interiors", "Factory machines", f"{machine} · {size} · {label(theme)}"
     raise ValueError(f"Unclassified asset {path}")
 
 
@@ -406,6 +425,8 @@ def include(path):
             "crew/study-v2-r001/",
             "crew/heads/refinement-",
             "construction/boundary-r001/",
+            # Station files hold hundreds of loose pieces, all at one place.
+            "station/",
         )
     ):
         return False
@@ -434,6 +455,8 @@ def icon_path(path, crew):
         key = crew["items"]["item." + path.stem].get("live_id")
         if key:
             return f"crew/items/r001/icons/{key}.png"
+    if path.parent.as_posix() in ("crew/military-guns-r001/items", "crew/legendary-guns-r001/items"):
+        return f"{path.parent.parent.as_posix()}/icons/{path.stem.replace('_', '-')}.png"
     if path.parent.as_posix() == "crew/items/r001":
         return f"crew/items/r001/icons/{path.stem}.png"
 

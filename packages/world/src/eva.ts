@@ -1,5 +1,6 @@
 import { stationContact } from "./station-hull";
 import { isBackdrop } from "@sidereal/content/shared-system";
+import { saveCharacter } from "./character-place";
 import { requireShipOperator } from "./ship-operator";
 /**
  * EVA milestone 2 authority, the same-plane model (wiki `Systems/EVA`; owner decision
@@ -92,8 +93,12 @@ import {
 } from "./ship-logic";
 import { prefabPowerReady } from "./ship-power";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
-import { isCharacterInVacuumInterior } from "./compartment-pressure";
+import {
+  isAirUnsafe,
+  isCharacterInVacuumInterior,
+} from "./compartment-pressure";
 import { recordLifecycleEvent } from "./lifecycle";
+import { effectsOf } from "./progression";
 import {
   activeDockedCollarPartner,
   pairedCollarDoorsOpen,
@@ -651,8 +656,9 @@ export function evaServiceSuit(
 }
 
 /**
- * Seal or unseal the suit helmet. Unsealing while outside exposes the wearer to vacuum on the
- * damage step. Idempotent via `eva_suit_receipt`, CAS on `eva_suit.revision`.
+ * Seal or unseal the suit helmet. While the air is unsafe the damage step keeps a visor shut
+ * (`closeVisor`), so opening is refused here. Idempotent via `eva_suit_receipt`, CAS on
+ * `eva_suit.revision`; a request to seal what the server has just sealed simply succeeds.
  */
 export function evaSetHelmetSeal(
   ctx: Context,
@@ -669,6 +675,12 @@ export function evaSetHelmetSeal(
   const base = existing
     ? normalizeSuit(existing)
     : defaultSuitRow(ctx, actor.id, actor.owner, 0);
+  if (args.sealed && base.helmetSealed) {
+    writeSuitReceipt(ctx, actor, op.id, op.request);
+    return;
+  }
+  if (!args.sealed && isAirUnsafe(ctx, actor.id))
+    throw new SenderError("No air here. The visor stays shut.");
   if (base.revision !== args.expectedRevision)
     throw new SenderError("Suit revision conflict");
   writeSuit(ctx, {
@@ -1018,10 +1030,10 @@ export function tryStepOut(
     commitFlightCharacter(
       ctx,
       { ...actor, shipId: visit.sourceShipId, sprinting: false },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
   } else if (actor.sprinting) {
-    ctx.db.character.id.update({ ...actor, sprinting: false });
+    saveCharacter(ctx, { ...actor, sprinting: false });
   }
   writeBody(ctx, {
     characterId: actor.id,
@@ -1318,7 +1330,7 @@ export function commitAboard(
       localY: point[1],
       sprinting: false,
     },
-    (row) => ctx.db.character.id.update(row),
+    (row) => saveCharacter(ctx, row),
   );
   markShipFlightDirty(ctx, shipId);
 }
@@ -1592,14 +1604,21 @@ function persistSuitStep(
     dt: EVA.tickSeconds,
     mode: base.mode === "free" ? "free" : "hold",
   });
+  const { oxygenUse, suitUse } = effectsOf(ctx.db, suit.characterId);
+  const used = (before: number, after: number, share: number) =>
+    before - (before - after) * share;
   const next: SuitRow = {
     ...base,
     omega,
     facing,
     massKg: suit.massKg,
-    oxygenLitres: nextResources.oxygenLitres,
-    powerJ: nextResources.powerJ,
-    propellantKg: nextResources.propellantKg,
+    oxygenLitres: used(
+      base.oxygenLitres,
+      nextResources.oxygenLitres,
+      oxygenUse,
+    ),
+    powerJ: used(base.powerJ, nextResources.powerJ, suitUse),
+    propellantKg: used(base.propellantKg, nextResources.propellantKg, suitUse),
   };
   if (
     latest &&
@@ -2423,7 +2442,7 @@ export function ownEvaAirlockCycle(ctx: ReadContext) {
 export function visibleEvaBodies(ctx: ReadContext) {
   const origin = spaceObserver(ctx);
   if (!origin) return [];
-  const { admitted: admission, point: center, cells } = origin;
+  const { admitted: admission, cells } = origin;
   const actor = ctx.db.character.id.find(admission.characterId);
   if (!actor) return [];
   const out = [];
@@ -2436,7 +2455,10 @@ export function visibleEvaBodies(ctx: ReadContext) {
     ])) {
       if (++examined > 512) return out;
       if (body.systemId !== admission.systemId) continue;
-      if (body.characterId !== actor.id && !withinSpaceDiscovery(center, body))
+      if (
+        body.characterId !== actor.id &&
+        !withinSpaceDiscovery(origin.point, body)
+      )
         continue;
       const character = ctx.db.character.id.find(body.characterId);
       if (!character) continue;

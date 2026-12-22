@@ -12,7 +12,7 @@ export interface StationLiftState {
   to: number;
   /** The way it went last. It finishes that way before it turns round. */
   up: boolean;
-  /** One bit for each deck somebody asked for. */
+  /** One bit for each deck somebody asked for, and above those the goods errands. */
   calls: number;
 }
 export interface StationLiftSpec {
@@ -41,6 +41,17 @@ export interface StationLiftSense {
 const S = 1_000_000;
 const micros = (seconds: number) => BigInt(Math.round(seconds * S));
 const bit = (deck: number) => 1 << deck;
+/** An errand waits in `calls` until the cabin has been where the goods are. */
+const ERRAND_DECKS = 4;
+const errand = (spec: StationLiftSpec, from: number, to: number) =>
+  1 << (8 + spec.decks.indexOf(from) * ERRAND_DECKS + spec.decks.indexOf(to));
+/** At a deck: errands that begin here become calls for the deck they go to. */
+function pickUp(spec: StationLiftSpec, calls: number, deck: number) {
+  for (const to of spec.decks)
+    if (to !== deck && calls & errand(spec, deck, to))
+      calls = (calls & ~errand(spec, deck, to)) | bit(to);
+  return calls;
+}
 
 export function stationLiftSpec(
   kind: "lift" | "goods-lift" | "hoist",
@@ -189,6 +200,27 @@ export function callStationLift(
   }
   return next;
 }
+/** The server sends a goods lift: fetch at one deck, bring to another. Whatever else
+ * was asked, the cabin comes to the second deck after the first. */
+export function sendStationLift(
+  spec: StationLiftSpec,
+  state: StationLiftState,
+  from: number,
+  to: number,
+  now: bigint,
+): StationLiftState | undefined {
+  if (
+    from === to ||
+    spec.decks.length > ERRAND_DECKS ||
+    !spec.decks.includes(from) ||
+    !spec.decks.includes(to)
+  )
+    return undefined;
+  if (state.phase !== "moving" && state.to === from)
+    return callStationLift(spec, state, to, false, now);
+  const calls = state.calls | bit(from) | errand(spec, from, to);
+  return calls === state.calls ? state : { ...state, calls };
+}
 function reopen(
   spec: StationLiftSpec,
   state: StationLiftState,
@@ -269,7 +301,7 @@ export function stepStationLift(
             phase: "opening",
             since: now,
             from: state.to,
-            calls: state.calls & ~bit(state.to),
+            calls: pickUp(spec, state.calls & ~bit(state.to), state.to),
           },
           arrived: state.to,
         };

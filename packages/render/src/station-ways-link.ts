@@ -37,11 +37,14 @@ import {
   STATION_WALL_FACE_M,
   type StationPieceSet,
 } from "./station/pieces";
+import type { StationKit } from "./station-kit/kit-file";
+import { portalFor } from "./station-kit/runs";
 import { stationPortalTop } from "./station-ways-pieces";
 import {
   createStationWaysView,
   stationShownDeck,
   stationStairGround,
+  type StationWaysPainters,
 } from "./station-ways-view";
 
 /** What the client hands over with the scene: the rows it was sent. */
@@ -70,9 +73,10 @@ export const STATION_WAY_KINDS: ReadonlySet<StationOpening["kind"]> = new Set([
 /** The station's pieces without those drawn here. Over a portal only the wall
  * itself stays in the mesh of the room. */
 export function stationPiecesWithoutWays(
-  kit: Partial<StationPieceSet> = {},
+  given: Partial<StationPieceSet> = {},
+  kit?: StationKit,
 ): StationPieceSet {
-  const pieces = createStationPieces(kit),
+  const pieces = createStationPieces(given),
     none = () => {};
   return {
     ...pieces,
@@ -80,6 +84,20 @@ export function stationPiecesWithoutWays(
     fixture: { ...pieces.fixture, "scanner-gate": none },
     opening(sink, spec) {
       if (!STATION_WAY_KINDS.has(spec.kind)) return pieces.opening(sink, spec);
+      // The frame belongs to the wall, its lamps to the door. An airlock has two
+      // frames beside the wall line, so both are drawn with the door.
+      const portal =
+        kit && spec.kind !== "airlock"
+          ? portalFor(kit, spec.kind, spec.width)
+          : undefined;
+      if (portal) {
+        if (spec.low) pieces.opening(sink, spec);
+        else
+          kit!.stamp(sink, portal.id, spec.width / 2, 0, 0, Math.PI, {
+            stretch: [portal.stretch, 1, 1],
+          });
+        return;
+      }
       const top = stationPortalTop(spec.kind);
       if (!spec.low && spec.wallHeight > top)
         sink.box(
@@ -104,11 +122,13 @@ export function createStationWaysLink(
   stationId: string,
   /** The computer's clock in milliseconds. */
   localMs: () => number = Date.now,
+  /** Draws with the station kit; plain boxes without it. */
+  painters?: StationWaysPainters,
 ) {
   const ways = stationWaysOf(station),
     { plan } = station;
   const views = plan.wings.map((wing) =>
-    createStationWaysView(scene, ways, wing.id, parent),
+    createStationWaysView(scene, ways, wing.id, parent, painters),
   );
   const clock = createStationClock(),
     guess = createStationDoorGuess(),
@@ -312,6 +332,7 @@ export function createStationWaysLink(
     },
     dispose() {
       for (const view of views) view.dispose();
+      painters?.dispose?.();
     },
   };
 }

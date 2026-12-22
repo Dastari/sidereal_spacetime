@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   callStationLift,
   restingLift,
+  sendStationLift,
   stationLiftDoor,
   stationLiftHeight,
   stationLiftRideSeconds,
@@ -169,4 +170,32 @@ it("without power an empty lift stays shut and forgets its calls", () => {
   lift.for(20, { ...empty, dead: true });
   expect(lift.stops).toEqual([]);
   expect(lift.state).toMatchObject({ phase: "idle", calls: 0 });
+});
+it("fetches goods first, wherever the cabin stands and whoever else called", () => {
+  const goods = stationLiftSpec("goods-lift", [1, 2, 3], 5);
+  for (const start of goods.decks)
+    for (const from of goods.decks)
+      for (const to of goods.decks)
+        for (const other of [undefined, 1, 2, 3])
+          for (const ridden of [0, 1.5]) {
+            if (from === to) continue;
+            const lift = new Run(restingLift(start), goods);
+            if (other) lift.call(other);
+            lift.for(ridden);
+            const atFrom =
+              lift.state.phase !== "moving" && lift.state.to === from;
+            lift.state = sendStationLift(
+              goods,
+              lift.state,
+              from,
+              to,
+              lift.now,
+            )!;
+            lift.for(80);
+            const fetched = atFrom ? -1 : lift.stops.indexOf(from);
+            expect(fetched >= 0 || atFrom).toBe(true);
+            expect(lift.stops.slice(fetched + 1)).toContain(to);
+            expect(lift.state).toMatchObject({ phase: "idle", calls: 0 });
+          }
+  expect(sendStationLift(goods, restingLift(1), 1, 7, 0n)).toBeUndefined();
 });

@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  aimAndFire,
   enterNativePilotSeatFresh,
   runSmokePhase,
   sendSeatedPilotIntent,
+  LATE_COMMAND_MESSAGE,
   STALE_SHIP_POWER_MESSAGE,
   waitForFreshShipPowerTick,
 } from "./smoke-phase";
@@ -130,6 +132,48 @@ function makeConn(
   };
 }
 
+describe("aimAndFire", () => {
+  const shot = { itemId: "gun", expectedRevision: 3n, operationId: "op" };
+  const conn = (refusals: string[]) => ({
+    reducers: {
+      setCombatAim: vi.fn(async () => {}),
+      fireWeapon: vi.fn(async () => {
+        const message = refusals.shift();
+        if (message) throw new Error(message);
+      }),
+    },
+  });
+
+  it("sends a fresh aim and the same shot again after a late aim", async () => {
+    const c = conn(["Aim intent expired", "Aim intent expired"]);
+    await aimAndFire(c, 0.5, shot);
+    expect(c.reducers.setCombatAim).toHaveBeenCalledTimes(3);
+    expect(c.reducers.fireWeapon.mock.calls).toEqual([[shot], [shot], [shot]]);
+  });
+
+  it("sends a second shot right behind the first and says why it was refused", async () => {
+    const next = { ...shot, expectedRevision: 4n, operationId: "op-2" };
+    const c = conn(["Aim intent expired", "Stale", "", "Weapon cooldown"]);
+    expect(await aimAndFire(c, 0.5, shot, 8, next)).toBe("Weapon cooldown");
+    expect(c.reducers.fireWeapon.mock.calls).toEqual([
+      [shot],
+      [next],
+      [shot],
+      [next],
+    ]);
+    expect(await aimAndFire(conn([]), 0, shot, 8, next)).toBeUndefined();
+  });
+
+  it("never retries another refusal, and gives up in the end", async () => {
+    const other = conn(["Reloading"]);
+    await expect(aimAndFire(other, 0, shot)).rejects.toThrow("Reloading");
+    expect(other.reducers.fireWeapon).toHaveBeenCalledTimes(1);
+    const late = conn(Array(9).fill("Aim intent expired"));
+    await expect(aimAndFire(late, 0, shot, 2)).rejects.toThrow("expired");
+    expect(late.reducers.fireWeapon).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("smoke-phase (#230)", () => {
   it("stamps phase name and diagnostics onto rejected reducer errors while preserving cause", async () => {
     const f = makeConn(42n);
@@ -189,11 +233,15 @@ describe("smoke-phase (#230)", () => {
     let calls = 0;
     f.setIntent.mockImplementation(async () => {
       calls++;
-      if (calls === 1) {
-        setTimeout(() => f.advanceTick(102n, true), 5);
-        throw Object.assign(new Error(STALE_SHIP_POWER_MESSAGE), {
-          name: "SenderError",
-        });
+      if (calls <= 2) {
+        const tick = 101n + BigInt(calls);
+        setTimeout(() => f.advanceTick(tick, true), 5);
+        throw Object.assign(
+          new Error(
+            calls === 1 ? STALE_SHIP_POWER_MESSAGE : LATE_COMMAND_MESSAGE,
+          ),
+          { name: "SenderError" },
+        );
       }
     });
     setTimeout(() => f.advanceTick(101n, true), 5);
@@ -204,9 +252,9 @@ describe("smoke-phase (#230)", () => {
       throttle: 1,
       turn: 1,
     });
-    expect(f.setIntent).toHaveBeenCalledTimes(2);
+    expect(f.setIntent).toHaveBeenCalledTimes(3);
     expect(f.setIntent.mock.calls[0]?.[0]).toMatchObject({ sequence: 1n });
-    expect(f.setIntent.mock.calls[1]?.[0]).toMatchObject({ sequence: 2n });
+    expect(f.setIntent.mock.calls[2]?.[0]).toMatchObject({ sequence: 3n });
 
     // Case 2: real authority rejection ("Occupy the control station to pilot") must fail IMMEDIATELY without retry.
     f.setIntent.mockReset();
@@ -215,7 +263,7 @@ describe("smoke-phase (#230)", () => {
         name: "SenderError",
       }),
     );
-    setTimeout(() => f.advanceTick(103n, true), 5);
+    setTimeout(() => f.advanceTick(104n, true), 5);
     await expect(
       sendSeatedPilotIntent({
         phase: "alpha:authoritative-flight:set-intent",
@@ -254,26 +302,21 @@ describe("smoke-phase (#230)", () => {
     expect(f.updateCbs.size).toBe(0);
   });
 
-  it("enterNativePilotSeatFresh waits for flight/physics readiness before observing a new live power tick", async () => {
+  it("enterNativePilotSeatFresh waits for flight, physics and power, not for a newer tick", async () => {
     const f = makeConn(50n, { seatState: "none", physicsStatus: "pending" });
+    f.advanceTick(50n, false);
     const pending = enterNativePilotSeatFresh({
       phase: "alpha:hull-collision:enter-pilot",
       conn: f.conn,
       timeoutMs: 2000,
     });
-
-    // Power ticks while physics is still pending must NOT satisfy the post-readiness freshness gate.
-    f.advanceTick(51n, true);
     await Promise.resolve();
     expect(f.enterAuthoredPilot).not.toHaveBeenCalled();
-
-    // Physics becomes ready: helper must still wait for a brand-new power tick (> 51n), not dispatch on cached 51n!
     f.setPhysicsStatus("ready");
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 5));
     expect(f.enterAuthoredPilot).not.toHaveBeenCalled();
-
-    // Live power tick 52n arrives -> immediately dispatches enterAuthoredPilot and seats.
-    f.advanceTick(52n, true);
+    // Power comes back. Somebody beside the helm sees the same tick for as long as nothing changes.
+    f.advanceTick(50n, true);
     await pending;
 
     expect(f.enterAuthoredPilot).toHaveBeenCalledTimes(1);
@@ -289,7 +332,7 @@ describe("smoke-phase (#230)", () => {
     expect(f.physicsUpdateCbs.size).toBe(0);
   });
 
-  it("enterNativePilotSeatFresh retries strictly on exact stale-power with fresh operationId and next tick without re-walking", async () => {
+  it("enterNativePilotSeatFresh retries strictly on exact stale-power with fresh operationId without re-walking", async () => {
     const f = makeConn(200n, { seatState: "none" });
     const walkToApproach = vi.fn(async () => {});
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -297,13 +340,9 @@ describe("smoke-phase (#230)", () => {
     f.enterAuthoredPilot.mockImplementation(async () => {
       calls++;
       if (calls === 1) {
-        // Simulate server deleting ownShipPower row transiently during stale window before next tick arrives.
+        // The row can be away for a moment. The next attempt waits until it is back.
         f.clearPowerRow();
-        setTimeout(() => {
-          // Even if an old tick 201 somehow reappeared, minTick=202 must skip it until 202 arrives.
-          f.advanceTick(201n, true);
-          f.advanceTick(202n, true);
-        }, 5);
+        setTimeout(() => f.advanceTick(200n, true), 150);
         throw Object.assign(new Error(STALE_SHIP_POWER_MESSAGE), {
           name: "SenderError",
         });
@@ -312,7 +351,6 @@ describe("smoke-phase (#230)", () => {
       for (const cb of [...f.flightUpdateCbs]) cb();
     });
 
-    setTimeout(() => f.advanceTick(201n, true), 5);
     await enterNativePilotSeatFresh({
       phase: "alpha:hull-collision:enter-pilot",
       conn: f.conn,
@@ -336,16 +374,12 @@ describe("smoke-phase (#230)", () => {
   it("enterNativePilotSeatFresh bounds stale-power retries to maxAttempts and surfaces phase diagnostics", async () => {
     const f = makeConn(300n, { seatState: "none" });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    let nextTick = 301n;
     f.enterAuthoredPilot.mockImplementation(async () => {
-      const tickToEmit = ++nextTick;
-      setTimeout(() => f.advanceTick(tickToEmit, true), 2);
       throw Object.assign(new Error(STALE_SHIP_POWER_MESSAGE), {
         name: "SenderError",
       });
     });
 
-    setTimeout(() => f.advanceTick(301n, true), 2);
     await expect(
       enterNativePilotSeatFresh({
         phase: "alpha:hull-collision:enter-pilot",
@@ -377,7 +411,6 @@ describe("smoke-phase (#230)", () => {
       f.enterAuthoredPilot.mockRejectedValueOnce(
         Object.assign(new Error(message), { name: "SenderError" }),
       );
-      setTimeout(() => f.advanceTick(401n, true), 2);
       await expect(
         enterNativePilotSeatFresh({
           phase: "alpha:hull-collision:enter-pilot",

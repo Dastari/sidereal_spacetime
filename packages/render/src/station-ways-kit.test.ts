@@ -1,0 +1,283 @@
+import { readFileSync } from "node:fs";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { describe, expect, it } from "vitest";
+import { stationDeckId } from "@sidereal/sim/station-structure";
+import { callStationLift } from "@sidereal/sim/station-lift";
+import { liftOf, type StationDoorway } from "@sidereal/sim/station-ways";
+import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
+import { createStationKit, readStationKitFile } from "./station-kit/kit-file";
+import {
+  cabinStamps,
+  doorPanelStamps,
+  gateSignal,
+  liftPanelStamps,
+  roomsBeside,
+  sideStart,
+  stationKitLinks,
+} from "./station-ways-kit";
+import { createStationGeometry } from "./station/geometry";
+import { createStationVessel } from "./station/vessel";
+
+const folder = new URL(
+  "../../../assets/runtime/station/kit-r001/",
+  import.meta.url,
+);
+const kit = createStationKit(
+  ["structure", "ways"].flatMap((group) => {
+    const file = readFileSync(new URL(`${group}.glb`, folder));
+    return readStationKitFile(
+      file.buffer.slice(
+        file.byteOffset,
+        file.byteOffset + file.byteLength,
+      ) as ArrayBuffer,
+    );
+  }),
+);
+const world = () => new StationWaysDouble();
+/** From and to of a stamped panel along the wall of its door. */
+function spans(way: StationDoorway, open: number, low = false) {
+  return doorPanelStamps(kit, way, open, low).map(
+    ({ id, x, y, turn, stretch }) => {
+      const along = way.axis === 0 ? x : y,
+        ahead = way.axis === 0 ? Math.cos(turn) : Math.sin(turn),
+        length = kit.piece(id)!.cells[0] * stretch[0];
+      return [along, along + ahead * length].sort((p, q) => p - q);
+    },
+  );
+}
+
+describe("station ways in kit pieces", () => {
+  it("closes every door of Keystone from jamb to jamb and hides it when open", () => {
+    const { ways } = world();
+    for (const way of ways.doorways.values())
+      for (const low of [false, true]) {
+        const from = way.a[way.axis],
+          to = way.b[way.axis],
+          shut = spans(way, 0, low).sort((p, q) => p[0]! - q[0]!);
+        expect(shut.length, way.id).toBeGreaterThan(1);
+        let end = from;
+        for (const [a, b] of shut) {
+          expect(a, way.id).toBeCloseTo(end, 5);
+          end = b!;
+        }
+        expect(end, way.id).toBeCloseTo(to, 5);
+        for (const [a, b] of spans(way, 1, low))
+          expect(b! <= from + 1e-6 || a! >= to - 1e-6, way.id).toBe(true);
+      }
+  });
+
+  it("knows the two rooms of a door and the side each lies on", () => {
+    const { ways } = world();
+    for (const way of ways.doorways.values()) {
+      const beside = roomsBeside(ways.plan, way);
+      for (const { id, from } of beside) {
+        const { rect } = ways.plan.rooms.find((r) => r.id === id)!,
+          across = 1 - way.axis,
+          middle = (rect[across]! + rect[across + 2]!) / 2;
+        expect(Math.sign(middle - way.a[across]!), way.id).toBe(from);
+      }
+      if (beside.length === 2)
+        expect(beside[0]!.from, way.id).toBe(-beside[1]!.from);
+    }
+  });
+
+  it("starts a run along any side at its left end, seen from outside", () => {
+    expect(sideStart(0, 5, 1, 3, [0, -1])).toMatchObject({ x: 1, y: 5 });
+    expect(sideStart(0, 5, 1, 3, [0, 1])).toMatchObject({ x: 3, y: 5 });
+    expect(sideStart(1, 5, 1, 3, [1, 0])).toMatchObject({ x: 5, y: 1 });
+    expect(sideStart(1, 5, 1, 3, [-1, 0])).toMatchObject({ x: 5, y: 3 });
+  });
+
+  it("builds every cabin inside its shaft and leaves the way out free", () => {
+    const { ways } = world();
+    for (const shaft of ways.shafts.values()) {
+      if (shaft.link.kind === "hoist") continue;
+      const [x0, y0, x1, y1] = shaft.link.rect;
+      for (const deck of shaft.spec.decks) {
+        const still = cabinStamps(shaft, deck, false, 0, [0, -1]),
+          moving = cabinStamps(shaft, deck, true, 0, [0, -1]);
+        expect(moving.length).toBeGreaterThan(still.length);
+        for (const { x, y, id } of moving) {
+          expect(kit.has(id), id).toBe(true);
+          expect(x).toBeGreaterThan(x0);
+          expect(x).toBeLessThan(x1);
+          expect(y).toBeGreaterThan(y0);
+          expect(y).toBeLessThan(y1);
+        }
+        expect(liftPanelStamps(kit, shaft, deck, 0, [0, -1])).toHaveLength(2);
+        expect(liftPanelStamps(kit, shaft, deck, 1, [0, -1])).toEqual([]);
+      }
+    }
+  });
+
+  it("shows red for a closed gate and a refusal, blue while it scans", () => {
+    expect(gateSignal(undefined)).toBe("go");
+    const state = { closed: false, shows: "pass", since: 0n, until: 0n };
+    expect(gateSignal({ ...state, closed: true } as never)).toBe("stop");
+    expect(gateSignal({ ...state, shows: "refused" } as never)).toBe("stop");
+    expect(gateSignal({ ...state, shows: "scan" } as never)).toBe("scan");
+  });
+});
+
+/** The station in kit pieces as the game draws it, without a screen. */
+function visit(deck: number, x: number, y: number) {
+  const scene = new Scene(new NullEngine());
+  scene.useRightHandedSystem = true;
+  const camera = new ArcRotateCamera(
+      "camera",
+      Math.PI / 2,
+      0.95,
+      30,
+      Vector3.Zero(),
+      scene,
+    ),
+    game = world(),
+    { plan } = game.station;
+  game.add("me", deck, x, y);
+  const vessel = createStationVessel(
+    scene,
+    new TransformNode("ship", scene),
+    { id: "s", planId: plan.id, planRevision: plan.revision },
+    { kit, localMs: () => Number(game.now) / 1000 },
+  );
+  const look = () => {
+    const me = game.people.get("me")!,
+      displayed = { localX: me.x, localY: me.y, heading: 0 },
+      state = {
+        constructionDeckId: stationDeckId("s", me.deck),
+        ...displayed,
+        stationWays: { visit: "me/s/1", deck: me.deck, ...game.rows() },
+      };
+    vessel.begin(state, displayed, 0.05);
+    vessel.standing(displayed);
+    vessel.update(state, displayed, camera, 0.05);
+  };
+  const drawn = (name: RegExp) =>
+    scene.meshes.filter(
+      (m) => name.test(m.name) && m.isEnabled() && m.getTotalVertices(),
+    ) as Mesh[];
+  return { game, vessel, look, drawn, scene };
+}
+
+it("moves a door without building anything again", () => {
+  const { game, vessel, look, drawn } = visit(2, 130, 55);
+  look();
+  const still = drawn(/^station ways \d/);
+  expect(still.length).toBeGreaterThan(0);
+  let lit = 0;
+  game.walkTo("me", 130, 66, {
+    each() {
+      look();
+      if (drawn(/^station signal \d go/).length) lit++;
+    },
+  });
+  expect(lit).toBeGreaterThan(0);
+  const counts = new Set<number>();
+  for (let i = 0; i < 40; i++) {
+    game.step();
+    look();
+    counts.add(vesselMeshes());
+  }
+  // Leaves close and lamps change; the number of meshes stays small.
+  expect(Math.max(...counts)).toBeLessThan(60);
+  vessel.dispose();
+  function vesselMeshes() {
+    return drawn(/^station (ways|signal|cabin)/).length;
+  }
+});
+
+it("draws the cabin at the height of the feet all the way down", () => {
+  const { game, vessel, look, drawn } = visit(3, 118.4, 92.4);
+  const lift = "l1-lift-2",
+    shaft = game.ways.shafts.get(lift)!;
+  game.lifts.set(
+    lift,
+    callStationLift(shaft.spec, liftOf(shaft, game.live), 3, false, game.now),
+  );
+  for (let i = 0; i < 240; i++) game.step();
+  game.lifts.set(
+    lift,
+    callStationLift(shaft.spec, game.lifts.get(lift)!, 1, true, game.now),
+  );
+  const heights: number[] = [];
+  for (let i = 0; i < 300; i++) {
+    game.step();
+    look();
+    const [floor] = drawn(/cab\.floor/);
+    if (!floor) continue;
+    const at = Matrix.FromArray(floor.thinInstanceGetWorldMatrices()[0]!.m);
+    heights.push(at.getTranslation().y);
+  }
+  expect(Math.max(...heights)).toBeCloseTo(5, 1);
+  expect(Math.min(...heights)).toBeCloseTo(-5, 1);
+  for (let i = 1; i < heights.length; i++)
+    expect(heights[i]! - heights[i - 1]!).toBeLessThan(1e-6);
+  vessel.dispose();
+});
+
+it("draws every stair, lift and hoist at rest for a view from outside", () => {
+  const { ways } = world(),
+    links = stationKitLinks(kit),
+    engine = new NullEngine(),
+    scene = new Scene(engine);
+  for (const { id, kind, rect, stops } of ways.plan.links)
+    for (const { deck } of stops) {
+      const geometry = createStationGeometry(0),
+        floors = stops.map((s) => (s.deck - 2) * 5);
+      links[kind](geometry, {
+        w: rect[2] - rect[0],
+        d: rect[3] - rect[1],
+        from: Math.min(...floors),
+        to: Math.max(...floors),
+        at: (deck - 2) * 5,
+        of: { plan: ways.plan, id, deck },
+      });
+      const mesh = geometry.build(id, scene)!;
+      expect(mesh, `${id} on deck ${deck}`).toBeTruthy();
+      expect(geometry.triangles).toBeLessThan(20_000);
+      const { minimum, maximum } = mesh.getBoundingInfo().boundingBox;
+      // Handrails and frames may stand a little over the edge of the hole.
+      expect(minimum.x).toBeGreaterThan(-0.6);
+      expect(maximum.x).toBeLessThan(rect[2] - rect[0] + 0.6);
+      expect(minimum.z).toBeGreaterThan(-(rect[3] - rect[1]) - 0.6);
+      expect(maximum.z).toBeLessThan(0.6);
+      expect(maximum.y).toBeGreaterThan(0.8);
+    }
+  engine.dispose();
+});
+
+it("does not wash a stair out with the lamps of its own handrails", () => {
+  const { ways } = world(),
+    stair = ways.stairs.get("l1-stair-1")!,
+    [x0, y0, x1, y1] = stair.link.rect;
+  const drawn = () => {
+    const geometry = createStationGeometry(0);
+    stationKitLinks(kit).stair(geometry, {
+      w: x1 - x0,
+      d: y1 - y0,
+      from: 0,
+      to: 5,
+      at: 0,
+      of: { plan: ways.plan, id: stair.link.id, deck: stair.lower },
+    });
+    return geometry;
+  };
+  const plain = drawn().shades(),
+    lit = drawn();
+  lit.light(
+    lit.lamps.map(({ at, watts }) => ({ at, watts, color: [1, 1, 1] })),
+    0.62,
+  );
+  const gain = lit
+    .shades()
+    .map((v, i) => v / (plain[i] || 1))
+    .filter((_, i) => i % 4 === 0)
+    .sort((a, b) => a - b);
+  expect(gain[gain.length >> 1]).toBeGreaterThan(0.7);
+  expect(gain[Math.floor(gain.length * 0.9)]).toBeLessThan(1.5);
+});

@@ -93,7 +93,7 @@ it("describes the starter clothing as clothing, without protection", () => {
 
 it("reports actual EVA gear properties and omits seeded combat and economic values", () => {
   const helmet = itemDetails(inventoryDefinition("wardrobe-suit-helmet"));
-  expect(helmet.description).toContain("seal it");
+  expect(helmet.description).toContain("opens and closes with H");
   expect(helmet.stats.map(({ label, value }) => [label, value])).toEqual([
     ["Equipment slot", "helmet"],
     ["Footprint", "2 × 2"],
@@ -117,6 +117,19 @@ it("shows magazine, battery and armour stats from the game catalogue", () => {
     details("rifle").stats.some((stat) => stat.label === "Armour bypass"),
   ).toBe(true);
   expect(details("ammo-mag-sidearm").description).toMatch(/sealed refill/);
+});
+
+it("describes arsenal clothing and armour by what it does", () => {
+  const details = (id: string) => itemDetails(inventoryDefinition(id));
+  expect(details("wardrobe-uniform-garrison-rare").description).toMatch(
+    /no armour or pressure rating/,
+  );
+  expect(details("wardrobe-armor-chest-picket-rare").description).toMatch(
+    /^Light armour/,
+  );
+  expect(details("wardrobe-armor-helmet-cordon-common").description).toContain(
+    "opens and closes with H",
+  );
 });
 
 describe("item card", () => {

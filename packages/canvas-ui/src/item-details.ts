@@ -4,7 +4,11 @@ import {
   weaponCalibre,
   weaponMaxWholeShots,
 } from "@sidereal/content/weapon-ammunition";
-import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import {
+  ARSENAL_PARTS,
+  type ArsenalWeight,
+} from "@sidereal/content/crew-arsenal";
+import { crewWardrobeItem, evaRating } from "@sidereal/content/crew-wardrobe";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
@@ -18,7 +22,9 @@ import {
   textWidth,
 } from "./kit/display/text";
 import { placePopup, popupPanel } from "./kit/overlays/place";
+import { ITEM_RARITY_PALETTES, itemRarity, rarityLabel } from "./item-frame";
 import type { Rect } from "./layout";
+import { drawRarity } from "./slot-grid";
 import { palette, type CanvasUI } from "./toolkit";
 
 export const ITEM_CATEGORIES = [
@@ -137,11 +143,37 @@ export function supplyEffect(id: string) {
     : undefined;
 }
 
+/** What a worn piece seals, in the words of the item text. */
+const PRESSURE_PIECES: Readonly<Record<string, string>> = {
+  chest: "torso and arms",
+  legs: "legs",
+  gloves: "hands",
+};
 const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
 const article = (role: string) => {
   const text = role.split(" · ")[0].toLowerCase();
   return (/^[aeiou]/.test(text) ? "An " : "A ") + text;
 };
+
+const ARSENAL_CLASS: Readonly<Record<ArsenalWeight, string>> = {
+  cloth: "Clothing, with no armour or pressure rating.",
+  light: "Light armour for scouts and patrols.",
+  medium: "Medium armour for general duty.",
+  heavy: "Heavy armour with the thickest plates.",
+};
+function arsenalDescription(d: InventoryDefinition) {
+  const part = crewWardrobeItem(d.wardrobeId ?? "")?.study?.id;
+  const arsenal = part ? ARSENAL_PARTS[part] : undefined;
+  if (!arsenal) return;
+  const { family, slot, weight } = arsenal;
+  const what =
+    slot === "back"
+      ? "A pack with secured compartments."
+      : family === "liner"
+        ? "A soft suit liner that shows at the joints under armour. No armour or pressure rating."
+        : ARSENAL_CLASS[weight];
+  return `${what} Compatible with either body type.`;
+}
 
 export function itemDescription(d: InventoryDefinition) {
   const supply = supplyEffect(d.id);
@@ -151,21 +183,21 @@ export function itemDescription(d: InventoryDefinition) {
       WEAPON_CALIBRES[supply.calibreId].label +
       " equipment. One pack refills one magazine."
     );
-  const part = crewWardrobeItem(d.id)?.eva;
-  if (part === "suit")
+  const rating = evaRating(d.id);
+  if (rating && d.equipSlot === "uniform")
     return "Wear in the uniform slot with a sealed helmet and EVA jetpack for vacuum protection.";
-  if (part === "helmet")
-    return "Equip this helmet and seal it in Vessel → EVA suit. A pressure layer and EVA jetpack complete the suit.";
-  if (part === "pack")
+  if (rating?.helmet)
+    return "Its visor opens and closes with H, and closes by itself when the air goes. A sealed suit and an EVA jetpack complete the protection.";
+  if (rating?.pack)
     return "Wear on your back for EVA life support and propulsion. Check oxygen, battery and propellant in Vessel → EVA suit.";
-  if (
-    part === "boots" &&
-    crewWardrobeItem(d.id)?.pressureCoverage?.includes("feet")
-  )
-    return "Protects feet as part of a full pressure set. Magnetic grip operates aboard ship.";
-  if (part === "boots")
-    return "Optional boots for zero-gravity decks. Enable magnetic grip in Vessel → EVA suit while aboard.";
+  if (rating?.magBoots)
+    return "Seals the feet as part of a full pressure set. Enable magnetic grip in Vessel → EVA suit while aboard.";
+  const piece = rating && PRESSURE_PIECES[d.equipSlot ?? ""];
+  if (piece)
+    return `Seals the ${piece}. With a visored helmet, the other sealed pieces and a jetpack it works as an EVA suit.`;
 
+  const arsenal = arsenalDescription(d);
+  if (arsenal) return arsenal;
   return (
     descriptions[d.id] ??
     (d.category === "weapon"
@@ -302,7 +334,11 @@ export function itemCard(
         inner / columns - 10,
     );
   const columns = fits(3) ? 3 : 2;
-  const headH = Math.max(64, name.length * 23 + 22 + (options.level ? 19 : 0));
+  const rarity = rarityLabel(d.id);
+  const headH = Math.max(
+    64,
+    name.length * 23 + 22 + (rarity ? 19 : 0) + (options.level ? 19 : 0),
+  );
   const effects = (options.effects ?? []).flatMap(
     (text) => clampLines(ui, text, inner, 2, 15, "label").lines,
   );
@@ -321,6 +357,7 @@ export function itemCard(
       let y = r.y + CARD_PAD;
       const art = { x, y, w: 64, h: 64 };
       drawSurface(ui, art, { kind: "inset" });
+      drawRarity(ui, art, itemRarity(d.id), { cut: 9 });
       options.icon(ui, d, { x: x + 5, y: y + 5, w: 54, h: 54 });
       name.forEach((line, i) =>
         drawText(ui, line, x + 78, y + i * 23, {
@@ -329,7 +366,13 @@ export function itemCard(
           width: inner - 78,
         }),
       );
-      const type = y + name.length * 23 + 2;
+      const type = y + name.length * 23 + 2 + (rarity ? 19 : 0);
+      if (rarity)
+        drawText(ui, rarity, x + 78, type - 19, {
+          size: 15,
+          color: ITEM_RARITY_PALETTES[itemRarity(d.id)].edge,
+          width: inner - 78,
+        });
       drawText(ui, data.label, x + 78, type, {
         size: 14,
         color: data.usable ? palette.blue : palette.gold,

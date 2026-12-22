@@ -3,7 +3,10 @@ import {
   markShipFlightDirty,
   markCharacterFlightDirty,
 } from "./construction-flight-dirty";
-import { withCargoCarrierApproaches } from "./construction-cargo-access";
+import {
+  cargoOutOfReach,
+  withCargoCarrierApproaches,
+} from "./construction-cargo-access";
 import { assertCargoStackMass } from "./construction-cargo-carriers";
 import {
   ownedGameShipAccess,
@@ -24,6 +27,7 @@ import {
   equipScopedCargo,
   transferScopedCargo,
   inspectScopedCargo,
+  resolveCargoAccess,
   type CargoInventoryReader,
   type CargoRepository,
 } from "./scoped-inventory";
@@ -772,6 +776,21 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
   }
 }
 /** Bounded server-derived reachable roots, not client query authorization. */
+/** The same reader, asking for the actor and each deck only once. For views, never for a reducer
+ * that writes between two reads. */
+function steady(reader: CargoInventoryReader): CargoInventoryReader {
+  let actor: { row: ReturnType<CargoInventoryReader["actor"]> } | undefined;
+  const decks = new Map<string, ReturnType<CargoInventoryReader["geometry"]>>();
+  return {
+    ...reader,
+    actor: () => (actor ??= { row: reader.actor() }).row,
+    geometry: (instanceId, deckId) => {
+      const key = JSON.stringify([instanceId, deckId]);
+      if (!decks.has(key)) decks.set(key, reader.geometry(instanceId, deckId));
+      return decks.get(key);
+    },
+  };
+}
 function reachableCargo(ctx: ReadContext) {
   const actor = actorFor(ctx),
     onStation = stationCargo(ctx, actor),
@@ -787,6 +806,8 @@ function reachableCargo(ctx: ReadContext) {
   ].filter(
     (m) => m.rootContainerId === m.containerId && m.lifecycle === "active",
   );
+  // Nothing to reach on this deck: the position stays unread.
+  if (!roots.length) return { containers: [], items: [] };
   const station = onStation
     ? { lifecycle: "active", maxRootsPerQuery: 32 }
     : ctx.db.stationInstance?.constructionInstanceId?.find(visit.instanceId);
@@ -801,9 +822,15 @@ function reachableCargo(ctx: ReadContext) {
   } else if (roots.length > 96) {
     return { containers: [], items: [] };
   }
-  const reader = readCargo(ctx),
+  // These views run at every step the player walks. Only crates near the player are looked at, and
+  // the actor, the deck and the access are the same for all of them, so they are read once.
+  const outOfReach = cargoOutOfReach(ctx, actor);
+  candidateRoots = candidateRoots.filter((r) => !outOfReach(r));
+  if (!candidateRoots.length) return { containers: [], items: [] };
+  const reader = withCargoCarrierApproaches(ctx, steady(readCargoBase(ctx))),
+    access = resolveCargoAccess(reader),
     results = candidateRoots.map((r) =>
-      inspectScopedCargo(reader, r.containerId),
+      inspectScopedCargo(reader, r.containerId, access),
     );
   return {
     containers: results.flatMap((r) => r.containers),

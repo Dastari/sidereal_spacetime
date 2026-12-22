@@ -180,7 +180,7 @@ it("guesses only doors that must open for anybody", () => {
     return live.openRows.includes(door);
   };
   expect(guessed("atrium--lobby")).toBe(true);
-  expect(guessed("ore--street")).toBe(false);
+  expect(guessed("inspect--exchange")).toBe(false);
   expect(guessed("refitgal--refit")).toBe(false);
   world.doors.set("atrium--lobby", {
     open: false,

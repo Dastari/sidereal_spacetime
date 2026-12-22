@@ -17,9 +17,11 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SPRINT_SPEED_MPS } from "@sidereal/sim";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import {
   CREW_EVA_PACK,
   CREW_STUDY,
+  CREW_VISORS,
   crewStudyUrl,
 } from "@sidereal/content/crew-study";
 import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
@@ -45,9 +47,11 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
   const manifest = JSON.parse(
     read(`/assets/crew/${FLIGHTLINE_REVISION}/manifest.json`).toString(),
   );
-  // The jetpack is added beside the pinned study, with its own revision.
-  Object.assign(manifest.files, CREW_EVA_PACK.packs);
-  const files = Object.values(CREW_STUDY.parts)
+  // The jetpack and the helmets with a moving visor have revisions of their own.
+  Object.assign(manifest.files, CREW_EVA_PACK.packs, CREW_VISORS.packs);
+  // `crew-arsenal.test.ts` pins the parts made after the study.
+  const files = Object.entries(CREW_STUDY.parts)
+    .flatMap(([id, part]) => (Object.hasOwn(ARSENAL_PARTS, id) ? [] : [part]))
     .flatMap((p) => Object.values(p.files))
     .map((f) => f.file)
     .filter((f) => flightlineUrl(f));
@@ -196,6 +200,7 @@ it("loads real compressed equipment through the default path and repaints withou
     // inventory ID alone must repaint the boot without swapping its meshes.
     const eva = {
       ...look,
+      hairStyle: "none" as const,
       equippedComponents: {
         helmet: "wardrobe-suit-helmet",
         boots: "wardrobe-suit-boots",
@@ -230,9 +235,9 @@ it("loads real compressed equipment through the default path and repaints withou
         .getChildMeshes()
         .some((m) => m.name.startsWith("GEO-crew-head") && m.isEnabled());
     expect(head()).toBe(false);
+    // The glass is part of the helmet and only moves.
     outfit.apply({ ...eva, visorOpen: true });
-    expect(helmet.isEnabled()).toBe(true);
-    expect(lens.isEnabled()).toBe(false);
+    expect(helmet.isEnabled() && lens.isEnabled()).toBe(true);
     expect(head()).toBe(true);
     expect(helmet.getTotalIndices()).toBe(count);
     outfit.apply(eva);
@@ -702,7 +707,7 @@ it("loads the original pinned GLB when a pack is missing, invalid or gzip is una
     for (let i = 0; i < 3; i++) {
       if (i === 2) vi.stubGlobal("DecompressionStream", undefined);
       const part = await loadFlightlinePart(scene, file);
-      expect(part.skeletons[0].bones).toHaveLength(32);
+      expect(part.skeletons[0].bones).toHaveLength(34);
       expect(sceneLoader.mock.calls.at(-1)?.[1]).toBe(source);
       part.dispose();
     }

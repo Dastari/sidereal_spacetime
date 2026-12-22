@@ -146,6 +146,7 @@ import type { EquipmentAsset } from "./equipment";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { CrewAppearance } from "./crew/appearance";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
+import type { VisorEvent } from "./crew/crew-visor";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
 import {
   createVoxelHeldItem,
@@ -238,6 +239,7 @@ import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { StationWaysState } from "./station-ways-link";
 export type { StationWaysState } from "./station-ways-link";
+import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -280,6 +282,8 @@ export type SceneState = {
     range: number;
     itemId?: string;
     shotSequence?: bigint;
+    /** The weapon in hand has no shot left. */
+    empty?: boolean;
     /** Server-resolved end of the latest accepted shot (ship-local metres). */
     impact?: { shotSequence: bigint; x: number; y: number; kind: string };
   };
@@ -443,6 +447,9 @@ export interface WorldOptions {
   /** Opt-in Babylon 9.40 WebGPUEngine.asynchronousPipelineCreation (default false).
    * Always stays off during initial first-frame readiness and falls back to synchronous on error. */
   webgpuAsyncPipelines?: boolean;
+  /** A helmet visor starts to open or close, for its sound. `id` is null for the player's own
+   * character. A state that is shown without a move raises nothing. */
+  onVisor?: (id: string | null, event: VisorEvent) => void;
   onLoadError?: (message: string) => void;
   onLoadStage?: (
     stage: "ship" | "environment" | "crew" | "equipment" | "finishing",
@@ -643,6 +650,7 @@ async function buildWorld(
       )
     : undefined;
   const stationExteriors = createStationExteriors(scene, {
+    pieces: () => stationPiecesFromKit(true),
     onError: (error) => console.warn("station exterior unavailable", error),
     crew: (root) =>
       createRemoteCrew(scene, root, {
@@ -765,7 +773,9 @@ async function buildWorld(
           for (const mesh of imported.meshes) mesh.setEnabled(false);
       }
     } else if (options.station) {
-      stationVessel = createStationVessel(scene, vesselRoot, options.station);
+      stationVessel = createStationVessel(scene, vesselRoot, options.station, {
+        kit: await stationKitOrNone(),
+      });
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
       disposeConstruction = stationVessel.dispose;
@@ -787,6 +797,7 @@ async function buildWorld(
       crew = voxel;
       crewOutfit = createVoxelCrewOutfit(scene, voxel, {
         onChange: () => refreshCrewPresentation(),
+        onVisor: (event) => options.onVisor?.(null, event),
       });
       heldItem = createVoxelHeldItem(scene, voxel, {
         onChange: () => {
@@ -1238,6 +1249,7 @@ async function buildWorld(
   if (crewOutfit && !assetFailure)
     remoteCrew = createRemoteCrew(scene, shipRoot, {
       onMeshesChanged: () => refreshCrewPresentation(),
+      onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
       // Shots of other bodies play the r001 weapon FX from visible_combat_actions.
       tracers: false,
@@ -1249,6 +1261,7 @@ async function buildWorld(
     });
     evaCrew = createRemoteCrew(scene, shipRoot, {
       onMeshesChanged: () => refreshCrewPresentation(),
+      onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
       onShot: (impact) => {
         if (impact.struck)
@@ -2507,7 +2520,9 @@ async function buildWorld(
         let prefab: PrefabShipViewHandle | undefined;
         try {
           loaded = input.station
-            ? createStationVessel(scene, root, input.station)
+            ? createStationVessel(scene, root, input.station, {
+                kit: await stationKitOrNone(),
+              })
             : input.constructionEgress
               ? await loadNativeStairEgress(
                   scene,
@@ -3174,6 +3189,7 @@ async function buildWorld(
       }
       objects.lights(next.objectLights ?? []);
       if (next.crewAppearance) customizeCrew(next.crewAppearance);
+      heldItem?.setEmpty(!!next.combat?.empty);
       if (!state.interior && !focusedBodyId) up();
     },
     /** The walking command being sent, or nothing. Moves only the drawn body. */

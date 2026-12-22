@@ -200,6 +200,19 @@ describe("suit rule (vacuum needs suit, helmet and jetpack)", () => {
 });
 
 describe("suit life-support resources, exposure, availability and weapon recoil", () => {
+  it("lasts well over ten minutes at full thrust on a full tank", () => {
+    const fullThrustN = 2 * EVA_SUIT.nozzleN;
+    const seconds =
+      EVA_SUIT_RESOURCES.maxPropellantKg /
+      (fullThrustN * EVA_SUIT_RESOURCES.propellantKgPerNs);
+    expect(seconds).toBeCloseTo(1000, 6);
+    // Fuel runs out before power or air, so a stranded player can still be rescued.
+    expect(seconds).toBeLessThan(
+      EVA_SUIT_RESOURCES.maxPowerJ /
+        (EVA_SUIT_RESOURCES.basePowerW + EVA_SUIT_RESOURCES.ifcsPowerW),
+    );
+  });
+
   const fullResources = () => ({
     oxygenLitres: EVA_SUIT_RESOURCES.maxOxygenLitres,
     powerJ: EVA_SUIT_RESOURCES.maxPowerJ,

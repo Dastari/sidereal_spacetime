@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import * as meters from "./kit/charts/meters";
+import * as shipHud from "./ship-hud";
 import { shipActionRects } from "./ship-hud";
 import { actionBarRect, playerStatusRect } from "./action-bar";
 import type { Rect } from "./layout";
@@ -139,6 +140,7 @@ function hud(overrides: Partial<GameUIState> = {}) {
     openService: vi.fn(),
     closeService: vi.fn(() => false),
     signOut: vi.fn(),
+    sharedEntry: { join: vi.fn(), review: vi.fn() },
     inventory: overrides.inventory
       ? {
           claimKit: noop,
@@ -404,6 +406,31 @@ test("deck labels identify vessel motion and preserve zero readings", () => {
   expect(bars.mock.calls[0][1]).toBe(75 / 120);
 });
 
+test("a ground label moves out from behind the player's readings", () => {
+  const { ui, draw, actions } = hud({ vitals });
+  ui.width = 844;
+  ui.height = 390;
+  const readings = vi.spyOn(shipHud, "drawHudStatus");
+  // The first paint finds out where the readings are.
+  draw();
+  const plate = readings.mock.results[0].value as Rect;
+  (actions as GameUIActions).groundItems = () =>
+    [
+      {
+        id: "scanner",
+        definitionId: "scanner",
+        x: plate.x + plate.w / 2,
+        y: plate.y + plate.h / 2,
+        localX: 0,
+        localY: 0,
+        reachable: true,
+      },
+    ] as never;
+  draw();
+  const label = ui.hits.find((hit) => hit.id === "ground-pickup-scanner")!;
+  expect(overlaps(label.rect, plate)).toBe(false);
+});
+
 test("EVA shows suit velocity and four aligned reserve readings in a compact viewport", () => {
   const { ui, draw } = hud({
     interior: false,
@@ -528,6 +555,71 @@ test.each([
     draw();
     activate("look-destination");
     expect(actions.focusDestination).toHaveBeenCalledWith("0");
+  },
+);
+
+test.each([
+  [390, 700],
+  [390, 844],
+  [667, 375],
+  [844, 390],
+  [960, 540],
+  [1280, 720],
+])(
+  "the shared system offer keeps clear of the seat, actions and status at %i×%i",
+  (width, height) => {
+    for (const seated of [true, false])
+      for (const interior of [true, false])
+        for (const admitted of [true, false]) {
+          const { ui, draw } = hud({
+            seated,
+            interior,
+            nearStation: true,
+            x: 0,
+            y: 0,
+            heading: 0,
+            shipHud: {
+              flight: "Core powered",
+              cruiseAvailable: true,
+              cruiseActive: false,
+            },
+            destinations: [
+              { id: "dock", name: "Dock", kind: "station", x: 0, y: 10 },
+            ],
+            sharedEntry: {
+              admitted,
+              ready: true,
+              canJoin: false,
+              pending: false,
+              contactCount: 1,
+              message: "Return from construction review first.",
+              reviewRequired: false,
+            },
+          });
+          ui.width = width;
+          ui.height = height;
+          ui.shortcut("KeyN");
+          draw();
+          const rects = (...ids: string[]) =>
+            ui.hits.filter((h) => ids.includes(h.id)).map((h) => h.rect);
+          const own = rects("shared-world-join", "look-destination");
+          if (!admitted) expect(own.length).toBeGreaterThan(0);
+          const panels = ui.panels.filter((p) =>
+            own.some((r) => overlaps(p, r)),
+          );
+          for (const other of [
+            ...rects("station"),
+            playerStatusRect(width, height, !interior),
+            interior
+              ? actionBarRect(width, height)
+              : shipActionRects(width, height).weapons,
+          ])
+            for (const r of [...own, ...panels])
+              expect(
+                overlaps(r, other),
+                JSON.stringify({ seated, interior, admitted, r, other }),
+              ).toBe(false);
+        }
   },
 );
 

@@ -47,6 +47,7 @@ import { openShipSystemsService } from "./ship-systems-service";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
+import { progressState } from "./progress";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
@@ -68,6 +69,7 @@ import {
   moveScopedCargo,
   moveCargoBatch,
 } from "./scoped-cargo";
+import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip } from "./remote-exhaust";
 import {
@@ -209,6 +211,7 @@ import {
   evaReserves,
   evaStatusLabel,
   suitWarning,
+  visorClosedItself,
   localAimAngle,
   airlockNotice,
   logicButtonAction,
@@ -850,6 +853,7 @@ export default function App({
             id: stationHere.stationId,
             planId: stationHere.planId,
             planRevision: stationHere.planRevision,
+            factionId: stationHere.factionId,
           }
         : undefined,
     authoredFlightEffects: true,
@@ -1050,9 +1054,29 @@ export default function App({
     () => (appearanceJson ? JSON.parse(appearanceJson) : {}),
     [appearanceJson],
   );
+  const wornGear = inventory.items
+    .filter((i) => i.equipmentSlot)
+    .map((i) => ({ slot: i.equipmentSlot, id: i.definitionId }));
+  // Say briefly that the server closed the visor. It does so in the step that loses the air.
+  const lastSuit = useRef(evaSuitRow);
+  const [visorNote, setVisorNote] = useState(false);
+  useEffect(() => {
+    const itself = visorClosedItself(lastSuit.current, evaSuitRow);
+    lastSuit.current = evaSuitRow;
+    if (itself) setVisorNote(true);
+  }, [evaSuitRow]);
+  useEffect(() => {
+    if (!visorNote) return;
+    const timer = setTimeout(() => setVisorNote(false), 4000);
+    return () => clearTimeout(timer);
+  }, [visorNote]);
   // Suit telemetry is transient. Never include it in a saved paint operation.
   const wornLook = useMemo(
-    () => ({ ...cosmetics, visorOpen: evaSuitRow?.helmetSealed === false }),
+    // Unknown until the suit row arrives: the first state is shown without a move.
+    () => ({
+      ...cosmetics,
+      visorOpen: evaSuitRow && !evaSuitRow.helmetSealed,
+    }),
     [cosmetics, evaSuitRow?.helmetSealed],
   );
   function saveAppearance(patch: CrewAppearance) {
@@ -1833,6 +1857,15 @@ export default function App({
               : undefined,
         }
       : undefined,
+    progress:
+      c && ready && actor?.connected
+        ? progressState(
+            actor.id,
+            c.db.ownProgress.iter(),
+            c.db.ownSkills.iter(),
+            c.db.ownTalents.iter(),
+          )
+        : undefined,
     markerTarget,
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
@@ -2101,6 +2134,8 @@ export default function App({
             ?.exposureDueMicros ?? 0n,
       },
       !!evaBody,
+      wornGear,
+      visorNote,
     ),
     eva: evaHud,
     inventory: {
@@ -2329,6 +2364,25 @@ export default function App({
       );
     refresh((v) => v + 1);
   };
+  /** H: only a worn helmet with a visor has something to open or close. */
+  function toggleVisor() {
+    void perform(async () => {
+      const current = connection.current!;
+      const actorId = activeCharacter(current.db)?.id;
+      const suit = [...current.db.ownEvaSuit.iter()].find(
+        (s) => s.characterId === actorId,
+      );
+      const helmet = [...current.db.ownInventoryItems.iter()].find(
+        (i) => i.equipmentSlot === "helmet",
+      );
+      if (!suit || !isVisoredHelmet(helmet?.definitionId)) return;
+      await current.reducers.evaSetHelmetSeal({
+        sealed: !suit.helmetSealed,
+        expectedRevision: suit.revision,
+        operationId: createOperationId(),
+      });
+    });
+  }
   const perform = async (
     action: () => Promise<unknown>,
     allowDuringEntry = false,
@@ -2420,9 +2474,9 @@ export default function App({
             document.hidden ||
             entryBlocked.current
           )
-            return;
-          const power = current.db.ownShipPower.shipId.find(actorNow.shipId);
-          return power?.corePowered ? power.tick : undefined;
+            return false;
+          return !!current.db.ownShipPower.shipId.find(actorNow.shipId)
+            ?.corePowered;
         },
       ),
     );
@@ -2892,6 +2946,29 @@ export default function App({
                         : conn.reducers.rearmShip({ ...intent, operationId }),
                     );
                   },
+                  learnTalent: (node) => {
+                    const conn = connection.current;
+                    const row = conn && [...conn.db.ownProgress.iter()][0];
+                    if (conn?.isActive && row)
+                      void perform(() =>
+                        conn.reducers.learnTalent({
+                          node,
+                          expectedRevision: row.treeRevision,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                  },
+                  resetTalents: () => {
+                    const conn = connection.current;
+                    const row = conn && [...conn.db.ownProgress.iter()][0];
+                    if (conn?.isActive && row)
+                      void perform(() =>
+                        conn.reducers.resetTalents({
+                          expectedRevision: row.treeRevision,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                  },
                   setStanding: (factionId, standing) => {
                     const conn = connection.current;
                     if (conn?.isActive)
@@ -3180,13 +3257,7 @@ export default function App({
                           throw Error("Equipment changed. Select it again.");
                         if (slot === "helmet") {
                           if (suit.helmetSealed === value) return;
-                          if (
-                            !value &&
-                            [...current.db.ownEvaBody.iter()].some(
-                              (b) => b.characterId === actorId,
-                            )
-                          )
-                            throw Error("Keep your helmet sealed during EVA.");
+                          // The server refuses to open it without air.
                           await current.reducers.evaSetHelmetSeal({
                             sealed: value,
                             expectedRevision: suit.revision,
@@ -3636,6 +3707,7 @@ export default function App({
         range: combat?.rangeMeters ?? 60,
         itemId: combat?.weaponItemId,
         shotSequence: combat?.shotSequence,
+        empty: !!combat?.weaponItemId && combat.energy < combat.shotCost,
         impact: combatImpact
           ? {
               shotSequence: combatImpact.shotSequence,
@@ -4360,6 +4432,11 @@ export default function App({
         send();
         return;
       }
+      if (e.code === "KeyH" && !e.repeat) {
+        e.preventDefault();
+        toggleVisor();
+        return;
+      }
       if (e.code === "KeyB" && !e.repeat && live.current.evaBeaconAvailable) {
         e.preventDefault();
         const current = connection.current;
@@ -4694,7 +4771,7 @@ export default function App({
         ? {
             kind: "character",
             characters: roster.read(c.db, {
-              helmetOpen: evaSuitRow?.helmetSealed === false,
+              helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
               location:
                 ownVitals?.state === "dead"
                   ? "Dead"

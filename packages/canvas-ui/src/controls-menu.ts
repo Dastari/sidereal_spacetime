@@ -23,6 +23,7 @@ export const CONTROL_GROUPS: readonly {
       ["KeyR", "Reload"],
       ["1–5", "Action bar"],
       ["Digit9+Digit0", "Quick slots"],
+      ["KeyH", "Open or close the helmet visor"],
     ],
   },
   {
@@ -62,6 +63,7 @@ export const CONTROL_GROUPS: readonly {
       ["KeyN", "Navigation"],
       ["KeyY", "Ship systems"],
       ["KeyF", "Factions and war"],
+      ["KeyK", "Skills, level and points"],
       ["KeyV", "Combat mode"],
       ["Tab", "Deck or flight view"],
       ["KeyZ", "Loot labels"],

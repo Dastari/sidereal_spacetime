@@ -30,7 +30,7 @@ import {
   lockDoor,
   noteStationFight,
   pressDoor,
-  sendHoist,
+  sendGoods,
   visibleStationDoors,
   visibleStationGates,
   visibleStationLifts,
@@ -235,7 +235,7 @@ test("a pause of the server in the middle of a ride only ends the ride", () => {
 });
 
 /** A loose crate on deck 2. */
-const drop = (id: string, x: number, y: number) => {
+const drop = (id: string, x: number, y: number, deck = 2) => {
   db.inventoryContainer.insert({
     id,
     shipId: "keystone",
@@ -251,8 +251,8 @@ const drop = (id: string, x: number, y: number) => {
       version: 2,
       itemId: id,
       instanceId: "keystone",
-      deckId: stationDeckId("keystone", 2),
-      elevationM: 0,
+      deckId: stationDeckId("keystone", deck),
+      elevationM: (deck - 2) * 5,
     }),
   });
 };
@@ -285,13 +285,17 @@ test("a hoist fetches goods and brings them to another deck, never people", () =
     { id } = hoist.link;
   drop("goods", (x0 + x1) / 2, (y0 + y1) / 2);
   put(0, 134, 80);
-  expect(sendHoist(ctx, "keystone", id, 2, 1)).toBe(true);
+  expect(sendGoods(ctx, "keystone", id, 2, 1)).toBe(true);
   until(() => lies("goods").deckId === stationDeckId("keystone", 1));
   expect(lies("goods")).toMatchObject({ elevationM: -5 });
-  expect(sendHoist(ctx, "keystone", id, 1, 2)).toBe(true);
+  expect(sendGoods(ctx, "keystone", id, 1, 2)).toBe(true);
   until(() => lies("goods").deckId === stationDeckId("keystone", 2));
-  expect(sendHoist(ctx, "keystone", id, 2, 7)).toBe(false);
-  expect(sendHoist(ctx, "keystone", lift, 2, 1)).toBe(false);
+  // The cell rests on deck 2, and the next goods wait on deck 1 for deck 2.
+  drop("more", (x0 + x1) / 2, (y0 + y1) / 2, 1);
+  expect(sendGoods(ctx, "keystone", id, 1, 2)).toBe(true);
+  until(() => lies("more").deckId === stationDeckId("keystone", 2));
+  expect(sendGoods(ctx, "keystone", id, 2, 7)).toBe(false);
+  expect(sendGoods(ctx, "keystone", lift, 2, 1)).toBe(false);
   expect(() => callLift(as(0), { liftId: id, deck: 1 })).toThrow(/lift/);
 });
 

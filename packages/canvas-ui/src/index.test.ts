@@ -420,10 +420,9 @@ describe("createGameUI unchanged-state invalidation skip & callback freshness", 
     f.renderFrame(40);
     expect(f.game.paintMetrics().repaints).toBe(repaintsBeforeV4);
 
-    // Shared entry panel sits at top-right (navX = 1280 - 280 = 1000, y = 140, w = 262, h = 208).
-    // Join button is at x = 1012..1250, y = 140 + 208 - 46 = 302..334.
-    f.emitPointer("pointerdown", 1100, 315);
-    f.emitPointer("pointerup", 1100, 315);
+    // Join is the last row of the shared entry panel, top right.
+    f.emitPointer("pointerdown", 1100, 270);
+    f.emitPointer("pointerup", 1100, 270);
     expect(actionsV3.sharedEntry!.join).not.toHaveBeenCalled();
     expect(actionsV4.sharedEntry!.join).toHaveBeenCalledTimes(1);
 
@@ -993,6 +992,43 @@ test("F toggles diplomacy, blocks helm input and releases focus on Escape or los
     expect(f.game.blocked()).toBe(true);
     f.game.update({ ...state, factions: undefined });
     f.renderFrame();
+    expect(f.game.blocked()).toBe(false);
+  } finally {
+    f.dispose();
+  }
+});
+
+test("K and the Level button open Skills, which holds input until it closes", () => {
+  const progress = {
+    characterId: "me",
+    experience: 0,
+    skills: {},
+    owned: [],
+    dayBonusLeft: 1000,
+  };
+  const state = makeState({ interior: true, progress });
+  const f = createGameUIFixture(state);
+  const press = (key: string, code: string) => {
+    f.emitKey(key, code);
+    f.renderFrame();
+  };
+  try {
+    f.renderFrame();
+    press("k", "KeyK");
+    expect(f.game.movementBlocked()).toBe(true);
+    press("f", "KeyF");
+    expect(f.game.blocked()).toBe(true);
+    press("Escape", "Escape");
+    expect(f.game.movementBlocked()).toBe(false);
+    press("k", "KeyK");
+    press("k", "KeyK");
+    expect(f.game.blocked()).toBe(false);
+    // Losing the character closes it, and an older server never opens it.
+    press("k", "KeyK");
+    f.game.update({ ...state, progress: undefined });
+    f.renderFrame();
+    expect(f.game.blocked()).toBe(false);
+    press("k", "KeyK");
     expect(f.game.blocked()).toBe(false);
   } finally {
     f.dispose();

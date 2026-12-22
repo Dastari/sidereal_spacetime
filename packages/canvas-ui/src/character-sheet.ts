@@ -26,6 +26,7 @@ import { drawSeparator, drawText, drawTextTip } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import { vitalColors } from "./kit/charts/colors";
 import { CanvasUI, palette } from "./toolkit";
+import { itemRarity, rarityLabel } from "./item-frame";
 import type { Rect } from "./layout";
 import { availableGear, drawGearRow, gearRowHeight } from "./gear-list";
 import { drawCountTabs } from "./inventory-controls";
@@ -69,6 +70,9 @@ export type CrewStatus = {
     maglockRequested: boolean;
   };
   openSuit?: () => void;
+  /** Own level (#471). Absent until the server sends it. */
+  progress?: { level: number; into: number; step: number; free: number };
+  openSkills?: () => void;
 };
 
 export function protectionReport(state: InventoryState, status?: CrewStatus) {
@@ -316,6 +320,40 @@ export function createCharacterSheet(
       );
       return 190;
     }
+    const { progress, openSkills } = status;
+    if (progress) {
+      const button = openSkills ? 104 : 0;
+      drawText(ui, `Level ${progress.level}`, r.x, r.y, { size: 20 });
+      drawText(
+        ui,
+        progress.free
+          ? `${progress.free} ${progress.free === 1 ? "point" : "points"} to spend`
+          : progress.step
+            ? `${progress.into} of ${progress.step} to level ${progress.level + 1}`
+            : "Highest level",
+        r.x,
+        r.y + 25,
+        {
+          size: 14,
+          color: progress.free ? palette.gold : palette.muted,
+          width: r.w - button - 10,
+        },
+      );
+      if (openSkills)
+        drawButton(
+          ui,
+          "vitals-skills",
+          "Skills",
+          { x: r.x + r.w - button, y: r.y, w: button, h: 44 },
+          openSkills,
+          { icon: "star" },
+        );
+      drawSeparator(ui, { x: r.x, y: r.y + 54, w: r.w, h: 1 });
+      return 68 + readings({ ...r, y: r.y + 68, h: r.h - 68 }, state, status);
+    }
+    return readings(r, state, status);
+  }
+  function readings(r: Rect, state: InventoryState, status: CrewStatus) {
     const wide = r.w >= 500;
     const gap = 28;
     const w = wide ? (r.w - gap) / 2 : r.w;
@@ -460,7 +498,7 @@ export function createCharacterSheet(
         );
         preview.setAppearance(preset, {
           ...wornLook(options.cosmetics, state.items),
-          visorOpen: liveStatus?.suit?.helmetSealed === false,
+          visorOpen: liveStatus?.suit && !liveStatus.suit.helmetSealed,
           civilianBase: true,
           equippedComponents: characterEquipmentFromInventory(state.items),
           weapon: heldDef?.pose ?? "none",
@@ -608,11 +646,12 @@ export function createCharacterSheet(
           hovered: ui.hover === id,
           focused: ui.focus === id,
           empty: !item,
+          rarity: item && itemRarity(item.definitionId),
         });
         ui.hits.push({
           id,
           rect: box,
-          label: `${label}: ${d?.name ?? "empty"}`,
+          label: `${label}: ${d?.name ?? "empty"}${d ? rarityLabel(d.id, ", ") : ""}`,
           disabled: pending,
           action: () =>
             item ? options.equipment(slot) : navigate("Gear", slot),

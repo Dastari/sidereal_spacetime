@@ -2,6 +2,9 @@ import type { DbConnection } from "../packages/net/src/generated";
 
 export const STALE_SHIP_POWER_MESSAGE =
   "Ship power state is stale; wait for the next server power tick";
+/** The command waited in the server's queue until its input had expired (#230). */
+export const LATE_COMMAND_MESSAGE =
+  "Steering command arrived too late; send the current controls again";
 
 export interface SmokePhaseDiagnostics {
   readonly [key: string]: unknown;
@@ -160,6 +163,8 @@ function expectedShipInstanceRevision(
  * matching `instanceRevision` when subscribed) advancing past the current cached tick
  * (at least `minTickDelta` ticks, and at least `minTick` when supplied).
  *
+ * Only for a seated pilot: nobody else sees the tick of every solve (#512).
+ *
  * Subscribes to `ownShipPower.onInsert`/`onUpdate` so the caller wakes immediately
  * on the WebSocket delivery of `step_world`'s power solve instead of burning part
  * of the server's 100 ms freshness gate in a blind `setTimeout` sleep.
@@ -243,21 +248,22 @@ export async function waitForFreshShipPowerTick(
 
 export function isStaleShipPowerError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
-  return message.includes(STALE_SHIP_POWER_MESSAGE);
+  return (
+    message.includes(STALE_SHIP_POWER_MESSAGE) ||
+    message.includes(LATE_COMMAND_MESSAGE)
+  );
 }
 
+/** The server is behind for about this long before it solves power again. */
+export const STALE_POWER_PAUSE_MS = 100;
 /**
- * Acquire a native authored pilot seat synchronized to a freshly solved server
- * `ownShipPower` tick (`corePowered === true`, matching `instanceRevision`, and
- * strictly advancing past any cached tick via live subscription events).
+ * Take a native authored pilot seat once the ship is admitted, compiled and powered.
  *
  * Preserves all server power and station authority checks:
- * - Waits for flight admission and compiled physics first so a late physics/flight
- *   row cannot dispatch against an already-aging power tick.
  * - Uses a fresh `operationId` on every attempt.
- * - Strictly bounds retries (default `maxAttempts = 4`) ONLY when the server
- *   rejects with the exact transient `STALE_SHIP_POWER_MESSAGE`, waiting for the
- *   next advancing `ownShipPower` tick before retrying.
+ * - Strictly bounds retries (default `maxAttempts = 8`) ONLY when the server
+ *   rejects with the exact transient `STALE_SHIP_POWER_MESSAGE`, after a short pause:
+ *   somebody who is not seated does not see the tick of the last solve (#512).
  * - Immediately rethrows any non-stale rejection (invalid seat, unauthorized,
  *   unpowered, lease loss, revision conflict, approach distance, etc.).
  */
@@ -269,7 +275,7 @@ export async function enterNativePilotSeatFresh(input: {
   readonly timeoutMs?: number;
   readonly extraDiagnostics?: SmokePhaseDiagnostics;
 }): Promise<void> {
-  const maxAttempts = Math.max(1, input.maxAttempts ?? 4);
+  const maxAttempts = Math.max(1, input.maxAttempts ?? 8);
   const timeoutMs = input.timeoutMs ?? 20_000;
   const currentFlight = () => {
     const shipId = [...input.conn.db.ownCharacters.iter()][0]?.shipId;
@@ -288,9 +294,18 @@ export async function enterNativePilotSeatFresh(input: {
     );
   }
 
-  // Wait for active flight admission and compiled physics BEFORE waiting for a
-  // fresh power tick so late flight/physics readiness never dispatches against
-  // an aged power solve.
+  const powered = () => {
+    const shipId = currentFlight()?.shipId;
+    if (!shipId) return false;
+    const row = input.conn.db.ownShipPower.shipId.find(shipId),
+      expected = expectedShipInstanceRevision(input.conn, shipId);
+    return (
+      !!row?.corePowered &&
+      (expected === undefined ||
+        row.instanceRevision === undefined ||
+        row.instanceRevision === expected)
+    );
+  };
   await waitForTableCondition(
     [
       input.conn.db.ownAuthoredFlights as unknown as SubscribableTable,
@@ -312,21 +327,21 @@ export async function enterNativePilotSeatFresh(input: {
     timeoutMs,
   );
 
-  let lastAttemptedTick: bigint | undefined;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const freshTick = await waitForFreshShipPowerTick(input.conn, {
-      phase: `${input.phase}:wait-power`,
-      minTickDelta: 1n,
-      minTick:
-        lastAttemptedTick !== undefined ? lastAttemptedTick + 1n : undefined,
+    await waitForTableCondition(
+      [input.conn.db.ownShipPower as unknown as SubscribableTable],
+      powered,
+      () =>
+        new Error(
+          `[smoke phase=${input.phase}:wait-power] Timeout waiting for a powered ship ${JSON.stringify(smokePilotDiagnostics(input.conn, input.extraDiagnostics))}`,
+        ),
       timeoutMs,
-    });
-    lastAttemptedTick = freshTick;
+    );
 
     const flight = currentFlight();
     if (!flight?.active || !flight.flightAdmitted) {
       throw new Error(
-        `[smoke phase=${input.phase}] Ship lost active flight admission before pilot entry ${JSON.stringify(smokePilotDiagnostics(input.conn, { ...input.extraDiagnostics, attempt, observedPowerTick: freshTick.toString() }))}`,
+        `[smoke phase=${input.phase}] Ship lost active flight admission before pilot entry ${JSON.stringify(smokePilotDiagnostics(input.conn, { ...input.extraDiagnostics, attempt }))}`,
       );
     }
 
@@ -345,7 +360,6 @@ export async function enterNativePilotSeatFresh(input: {
             ...input.extraDiagnostics,
             attempt,
             operationId,
-            observedPowerTick: freshTick.toString(),
           }),
       );
       await waitForTableCondition(
@@ -363,8 +377,9 @@ export async function enterNativePilotSeatFresh(input: {
         throw error;
       }
       console.warn(
-        `[smoke phase=${input.phase}] transient stale-power rejection on enterAuthoredPilot under load (attempt ${attempt + 1}/${maxAttempts}); waiting for next server power tick`,
+        `[smoke phase=${input.phase}] transient stale-power rejection on enterAuthoredPilot under load (attempt ${attempt + 1}/${maxAttempts}); trying again`,
       );
+      await new Promise((resolve) => setTimeout(resolve, STALE_POWER_PAUSE_MS));
     }
   }
 }
@@ -373,7 +388,8 @@ export async function enterNativePilotSeatFresh(input: {
  * Send a seated piloting `setIntent` paced to a fresh server `ownShipPower` tick.
  *
  * Preserves all server authority checks: never retries `"Occupy the control station to pilot"`,
- * unpowered/unleased/invalid rejections, or non-stale failures. Only re-syncs to the next
+ * unpowered/unleased/invalid rejections, or non-stale failures. Besides stale power it only
+ * repeats the exact `LATE_COMMAND_MESSAGE`. Only re-syncs to the next
  * server `ownShipPower` tick (bounded by `maxStalePowerResyncs`) if host CPU load delays
  * `step_world` past 100 ms in the narrow window between the fresh power tick and reducer commit.
  */
@@ -433,3 +449,48 @@ export async function sendSeatedPilotIntent(input: {
     }
   }
 }
+
+/**
+ * Aim and fire. The server refuses a shot whose aim is older than 300 ms, which a busy machine can
+ * cause between the two calls (#508); only that refusal is retried, with a fresh aim. A refused shot
+ * changes nothing, so the same operation id is used again.
+ *
+ * `next` is a second shot sent right behind the first, without waiting for its answer, so a busy
+ * machine cannot let the weapon's cooldown pass in between. Returns why it was refused, if it was.
+ */
+export async function aimAndFire(
+  conn: {
+    reducers: {
+      setCombatAim(aim: { active: boolean; angle: number }): Promise<unknown>;
+      fireWeapon(shot: AimedShot): Promise<unknown>;
+    };
+  },
+  angle: number,
+  shot: AimedShot,
+  attempts = 8,
+  next?: AimedShot,
+): Promise<string | undefined> {
+  for (let attempt = 1; ; attempt++) {
+    await conn.reducers.setCombatAim({ active: true, angle });
+    const messageOf = (error: unknown) =>
+      error instanceof Error ? error.message : String(error);
+    const first = conn.reducers.fireWeapon(shot);
+    const second = next
+      ? conn.reducers.fireWeapon(next).then(() => undefined, messageOf)
+      : undefined;
+    try {
+      await first;
+      return await second;
+    } catch (error) {
+      const message = messageOf(error);
+      await second;
+      if (!message.includes("Aim intent expired") || attempt >= attempts)
+        throw error;
+    }
+  }
+}
+type AimedShot = {
+  itemId: string;
+  expectedRevision: bigint;
+  operationId: string;
+};

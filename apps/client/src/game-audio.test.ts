@@ -1,3 +1,8 @@
+import { GUN_ITEMS } from "@sidereal/content/gun-items";
+import {
+  WEAPON_SOUNDS,
+  type WeaponSound,
+} from "@sidereal/content/weapon-sound";
 import { it, expect, vi } from "vitest";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import { createWorldSound, playReload } from "./game-audio-events";
@@ -84,6 +89,29 @@ it("plays one step on accepted travel and never for a teleport or standing still
     );
   expect(play.mock.calls.map((c) => c[0])).toEqual(["step"]);
 });
+it("gives each gun with its own model the sound of its look, timed to its own reload", () => {
+  const extra: Record<string, string> = {
+    "mandrel-ballistic": ".cylinder",
+    "legend-hr12-bailiff": ".cylinder",
+    "legend-sx5-stillwater": ".quiet",
+  };
+  for (const g of GUN_ITEMS)
+    expect(weaponProfileOf(g.id)).toBe(g.fxProfile + (extra[g.id] ?? ""));
+  const weapon = vi.fn();
+  playReload(
+    { weapon },
+    "ballistic.assault-rifle",
+    "me",
+    undefined,
+    "stockade-ballistic",
+  );
+  expect(weapon.mock.calls.map(([e]) => [e.part, e.delay])).toEqual([
+    ["out", 0.1],
+    ["in", 1],
+    ["ready", 1.2],
+  ]);
+});
+
 it("gives every personal weapon a sound profile of its own damage type and family", () => {
   const ids = Object.keys(LAB_WEAPONS).map((id) => [id, weaponProfileOf(id)]);
   expect(Object.fromEntries(ids)).toMatchObject({
@@ -269,6 +297,44 @@ it("steps a reload with the motion, and hands over to renderer events without do
       undefined,
     ],
   ]);
+});
+it("takes a weapon's own sound and reload times over those of its look", () => {
+  const rows = WEAPON_SOUNDS as Record<string, WeaponSound>;
+  rows["test-revolver"] = {
+    profile: "ballistic.heavy-pistol",
+    suppressed: true,
+    cylinder: true,
+    reload: { out: 0.1, in: 0.8, ready: 0.9 },
+  };
+  try {
+    const weapon = vi.fn();
+    const tick = createWorldSound({ ...createGameAudio(), weapon });
+    const state = { ...deck, selfCharacterId: "me", localX: 0 };
+    tick(state, { cruise: false });
+    const event = {
+      kind: "shot",
+      profile: "ballistic.heavy-pistol",
+      characterId: "me",
+      x: 0,
+      y: 0,
+    } as const;
+    tick.weaponEvent({ ...event, weaponId: "test-revolver" });
+    // A weapon nobody described keeps the sound of its look.
+    tick.weaponEvent({ ...event, weaponId: "unknown-silenced-gun" });
+    expect(weapon.mock.calls.map(([c]) => c.profile)).toEqual([
+      "ballistic.heavy-pistol.quiet.cylinder",
+      "ballistic.heavy-pistol",
+    ]);
+    weapon.mockClear();
+    playReload({ weapon }, "x", "me", undefined, "test-revolver");
+    expect(weapon.mock.calls.map(([c]) => [c.part, c.delay])).toEqual([
+      ["out", 0.1],
+      ["in", 0.8],
+      ["ready", 0.9],
+    ]);
+  } finally {
+    delete rows["test-revolver"];
+  }
 });
 it("uses the equipped definition outside the deck action view without playing shots on equip", () => {
   const weapon = vi.fn(),

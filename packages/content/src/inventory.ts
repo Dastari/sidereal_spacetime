@@ -16,6 +16,9 @@ import {
 import handheldCatalog from "./crew-items-r001.json";
 import { AMMO_ITEM_DEFINITIONS, AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { REPAIR_RECIPES } from "./industry-core";
+import { GUN_ITEMS, gunIconUrl } from "./gun-items";
+import { LEGENDARY_GUNS } from "./legendary-guns";
+import { MILITARY_GUNS } from "./military-guns";
 /** Handheld item families (inventory filters, detail panels, HUD). */
 export type HandheldCategory = "weapon" | "medical" | "tool" | "utility";
 /** Versioned laboratory item definitions. Grid dimensions are storage footprints,
@@ -340,6 +343,27 @@ export const HANDHELD_DEFINITIONS: readonly InventoryDefinition[] =
         ...(handheldPose(item) ? { pose: handheldPose(item) } : {}),
       },
   );
+/** The military and legendary guns: new items beside the r001 handhelds, each with the bag cells of its class. */
+export const GUN_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
+  GUN_ITEMS.map((g) => {
+    const art = handheldItem(g.hold);
+    return {
+      id: g.id,
+      name: g.name,
+      width: art.grid.width,
+      height: art.grid.height,
+      massKg: g.massKg,
+      assetId: g.id,
+      equipSlot: "hand",
+      iconUrl: gunIconUrl(g),
+      crewItemId: g.id,
+      category: "weapon",
+      role: g.role,
+      twoHanded: art.twoHanded,
+      maxStack: 1,
+      pose: handheldPose(art),
+    };
+  });
 /** Repair bay fabricator stock items (1x1, maxStack 64, 1 kg/unit to match industry-core). */
 export const REPAIR_STOCK_MAX_STACK = 64;
 const REPAIR_STOCK_METADATA: Readonly<
@@ -391,6 +415,7 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
   ...HANDHELD_DEFINITIONS.filter(
     (d) => !LAB_DEFINITIONS.some((lab) => lab.id === d.id),
   ),
+  ...GUN_ITEM_DEFINITIONS,
   ...AMMO_ITEM_DEFINITIONS,
   ...REPAIR_STOCK_DEFINITIONS,
   ...CHARACTER_ARMOR_DEFINITIONS,
@@ -403,6 +428,8 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
  */
 export const OPERATOR_ITEM_KITS: Readonly<Record<string, readonly string[]>> = {
   ...CREW_WARDROBE_KITS,
+  "military-guns": MILITARY_GUNS.map((g) => g.id),
+  "legendary-guns": LEGENDARY_GUNS.map((g) => g.id),
   "ship-missiles": Array<string>(8).fill(shipAmmoItemId("missile-std")),
   "weapons-and-tools": HANDHELD_DEFINITIONS.map((d) => d.id),
   weapons: HANDHELD_DEFINITIONS.filter((d) => d.category === "weapon").map(
