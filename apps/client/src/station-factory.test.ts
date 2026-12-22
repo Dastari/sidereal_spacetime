@@ -6,7 +6,7 @@ import { advanceFloor, saveLine } from "@sidereal/sim/factory-line";
 import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { stationDeckId } from "@sidereal/sim/station-structure";
-import { kitFixture } from "../../../packages/canvas-ui/src/kit/test-fixture";
+import { kitFixture } from "@sidereal/canvas-ui/test-fixture";
 import { factoryAction, openMachineService } from "./station-factory";
 
 vi.stubGlobal(
