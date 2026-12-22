@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
+import cargo  # noqa: E402,F401
 import docks  # noqa: E402,F401
 import floors  # noqa: E402,F401
 import hull  # noqa: E402,F401
@@ -64,6 +65,15 @@ def main():
         m = p.mesh()
         m.use_fake_user = True
         meshes.add(m)
+        if name.startswith(("dock.tractor.", "dock.strobe")) and "signal" in p.parts:
+            # The same piece at rest, for pictures.
+            q = make()
+            for key in ("faces", "normals", "slots", "shades", "paints", "parts"):
+                setattr(q, key, [v for v, part in zip(getattr(q, key), p.parts) if part != "signal"])
+            q.name += ".off"
+            off = q.mesh()
+            off.use_fake_user = True
+            meshes.add(off)
         rows.append(p.report())
         if name in openings.LEAVES:
             rows[-1]["leaves"] = openings.LEAVES[name]

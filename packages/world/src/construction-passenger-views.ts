@@ -5,10 +5,14 @@ import {
   isStationAdmissionSource,
 } from "@sidereal/sim/station-hosting";
 import { activeCharacterFor } from "./active-character";
+import { supportedBody } from "./character-place";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createConstructionStandingSupport } from "./construction-standing-support";
-import { resolveInteriorVisibility } from "./interior-visibility";
+import {
+  isBodyVisible,
+  resolveInteriorVisibility,
+} from "./interior-visibility";
 import { personOf, stationPeopleSeenFromSpace } from "./station-outside";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
 import { currentNavigationOperatorSnapshots } from "./navigation-operator-presentation";
@@ -283,7 +287,11 @@ export function visibleInteriorBodies(ctx: Context) {
   const instance = ctx.db.constructionInstance.id.find(a.shipId),
     deck = ctx.db.constructionDeck.id.find(l.deckId);
   if (!instance || !deck || deck.instanceId !== instance.id) return undefined;
-  const visibility = resolveInteriorVisibility(ctx, a, instance, deck);
+  // The owner sees the whole deck. No position is read for them here, so the crew views that show
+  // no position do not run again at every step somebody walks (character-place.ts).
+  const visibility = instance.owner.isEqual(ctx.sender)
+    ? undefined
+    : resolveInteriorVisibility(ctx, a, instance, deck);
   const bodies = [];
   for (const location of ctx.db.constructionLocation.by_instance.filter(
     instance.id,
@@ -293,8 +301,9 @@ export function visibleInteriorBodies(ctx: Context) {
     const body = ctx.db.character.id.find(location.characterId);
     if (!body || body.shipId !== instance.id) continue;
     if (
+      visibility &&
       body.id !== a.id &&
-      !visibility.isPointVisible(body.localX, body.localY)
+      !isBodyVisible(ctx, visibility, body, instance, deck)
     )
       continue;
     // Stair/traversal projections own moving vertical poses; do not expose stale
@@ -306,7 +315,7 @@ export function visibleInteriorBodies(ctx: Context) {
       continue;
     try {
       const standingElevationM = support({
-        actor: body,
+        actor: supportedBody(body),
         location,
         instance,
         deck,
@@ -328,10 +337,14 @@ function visibleStationBodies(
 ) {
   const place = stationPlace(ctx, a);
   if (!place) return undefined;
-  const sight = stationSight(ctx, place),
-    bodies = [];
+  const bodies = [];
+  // Positions are read only once somebody else is on the station.
+  let sight: ReturnType<typeof stationSight> | undefined;
   for (const person of stationPeople(ctx, place.stationId))
-    if (person.body.id === a.id || sight.sees(person))
+    if (
+      person.body.id === a.id ||
+      (sight ??= stationSight(ctx, place)).sees(person)
+    )
       bodies.push(personOf(place.stationId, person));
   return { actor: a, instance: undefined, deck: undefined, bodies };
 }

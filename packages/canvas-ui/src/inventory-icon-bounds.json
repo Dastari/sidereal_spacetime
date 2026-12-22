@@ -267,6 +267,24 @@
   "/assets/crew/items/r001/icons/grid/wrench.png?revision=r001": [
     61, 12, 227, 91
   ],
+  "/assets/crew/legendary-guns-r001/icons/legend-br71-treeline.png": [
+    44, 7, 356, 180
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-bs12-hatchway.png": [
+    30, 18, 373, 173
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-hg30-drumfire.png": [
+    29, 9, 372, 177
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-hr12-bailiff.png": [
+    23, 11, 280, 176
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-pa21-mainstay.png": [
+    44, 9, 356, 178
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-sx5-stillwater.png": [
+    31, 9, 270, 176
+  ],
   "/assets/crew/military-guns-r001/icons/bastion-ballistic.png": [
     25, 9, 359, 183
   ],

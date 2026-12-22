@@ -2,6 +2,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { sampleLight, type WeaponFeel } from "@sidereal/content/weapon-feel";
+import { hasLampLight } from "./lamp-light";
 import { flashReduced, weaponFeelSettings } from "./settings";
 
 /**
@@ -23,7 +24,8 @@ export function createItemLight(
   const collect = (node: TransformNode | undefined) => {
     shown = node;
     const found = new Set<PBRMaterial>();
-    for (const mesh of node?.getChildMeshes() ?? [])
+    // A gun with keys for each lamp lights itself (lamp-light.ts).
+    for (const mesh of hasLampLight(node) ? [] : (node?.getChildMeshes() ?? []))
       if (
         mesh.material instanceof PBRMaterial &&
         /^slot:(emit|glass)/.test(mesh.material.name)

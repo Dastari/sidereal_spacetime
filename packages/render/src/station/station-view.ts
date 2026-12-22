@@ -152,6 +152,7 @@ export function createStationView(
         height: STATION_OPENING_HEIGHT_M[kind],
         kind: kind as "sliding",
       });
+      geometry.light([], 0.7);
       source = geometry.build(`station-door:${key}`, scene)!;
       source.parent = parent;
       source.material = materials.solid;
