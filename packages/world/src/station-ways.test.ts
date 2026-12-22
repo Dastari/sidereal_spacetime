@@ -287,7 +287,7 @@ test("a hoist fetches goods and brings them to another deck, never people", () =
     [x0, y0, x1, y1] = hoist.link.rect,
     { id } = hoist.link;
   drop("goods", (x0 + x1) / 2, (y0 + y1) / 2);
-  put(0, 134, 80);
+  put(0, 126, 80);
   expect(sendGoods(ctx, "keystone", id, 2, 1)).toBe(true);
   until(() => lies("goods").deckId === stationDeckId("keystone", 1));
   expect(lies("goods")).toMatchObject({ elevationM: -5 });
@@ -395,7 +395,7 @@ test("blast doors shut while there is a fight and open by their button after it"
 });
 
 test("a station at rest writes nothing and keeps no rows", () => {
-  put(0, 134, 80);
+  put(0, 126, 80);
   put(1, 140, 80);
   let writes = 0;
   for (const name of ["stationDoorState", "stationLiftState", "stationVisit"]) {

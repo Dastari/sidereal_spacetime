@@ -218,6 +218,8 @@ import {
   angleDelta,
   screenToDeck,
   RPG_BETA,
+  SHIP_ORBIT,
+  STATION_ORBIT,
   deckCameraActorWeight,
   orbitalDeckFrame,
   createObservationCamera,
@@ -236,6 +238,7 @@ import {
   type StationPose,
 } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
+import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
@@ -269,6 +272,8 @@ export type SceneState = {
   shipCargoContainers?: readonly ShipCargoPlacement[];
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
+  /** The way a map kiosk lit on the station floor, for this player only. */
+  stationGuide?: StationGuide;
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
   arenaBoard?: ArenaBoardState;
@@ -1488,8 +1493,10 @@ async function buildWorld(
   const initialFlightZoom = constructionFrame
     ? Math.max(4, constructionFrame.halfExtent * 1.5)
     : 55;
+  const firstOrbit = () => (stationVessel ? STATION_ORBIT : SHIP_ORBIT);
   let blend = 0,
-    orbit = 0.45,
+    orbitOnStation = !!stationVessel,
+    orbit = firstOrbit(),
     zoom = initialDeckZoom;
   let flightZoom = initialFlightZoom;
   // Each view keeps its own wheel setting across transitions.
@@ -2635,6 +2642,11 @@ async function buildWorld(
       imported = { meshes: loaded.meshes };
       stationVessel =
         "beamClip" in loaded ? (loaded as StationVessel) : undefined;
+      // Between two decks of a kind the player keeps the turn they chose.
+      if (orbitOnStation !== !!stationVessel) {
+        orbitOnStation = !!stationVessel;
+        orbit = firstOrbit();
+      }
       installedDeck = loaded;
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
@@ -3275,7 +3287,7 @@ async function buildWorld(
       up();
       flightZoom = initialFlightZoom;
       evaZoom = EVA_FLIGHT_ZOOM;
-      orbit = 0.45;
+      orbit = firstOrbit();
       zoom = initialDeckZoom;
     },
     dispose() {

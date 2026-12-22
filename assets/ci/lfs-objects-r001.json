@@ -19862,8 +19862,8 @@
     },
     {
       "path": "assets/ci/station-furnish-r001-lfs.tar.xz",
-      "bytes": 1053360,
-      "sha256": "2521aa0d1844c51233ef47cfcfeff46ce5d23b58ab9a6f0dd67f2b2aac6327c2",
+      "bytes": 1045732,
+      "sha256": "cd4db32aa400e762332bb04423dccb2462a69f6bdf0a872ae8cd2ef1b7266a77",
       "status": "provisional, not owner-approved; CI-only runtime fixtures",
       "objects": [
         {
@@ -19893,10 +19893,6 @@
         {
           "sha256": "46a3012fc107ff692e58093208de3959bbb7eebcbfb503cc8e3c57fe078164ef",
           "bytes": 663032
-        },
-        {
-          "sha256": "75bd0efa8b4b08a5e3424ba6a713a9291a4019401553f28b4ba1781843413620",
-          "bytes": 472584
         },
         {
           "sha256": "7a2bc5b06649ac14fb6b6e4ae329f95fa12202923867948a16effbeea042feac",
@@ -19933,6 +19929,10 @@
         {
           "sha256": "ec738bc4d093ae21587e15acd4bac66552e26723c39a894068c5d1c3de6556ec",
           "bytes": 244200
+        },
+        {
+          "sha256": "fb0c5be074441bea3584c2a127e10fa863bdc0d56816e47da76f04995249a140",
+          "bytes": 388996
         }
       ]
     }

@@ -35,6 +35,8 @@ const BERTH_HATCH_M = 3;
 /** Half the thickness of every wall. Walls stand centred on tile edges. */
 export const STATION_WALL_HALF_M = 0.125;
 export const STATION_BODY_RADIUS_M = 0.3;
+/** Half the width of the foot of an overhead sign's post. */
+export const SIGN_POST_HALF_M = 0.16;
 
 /** Where a person, item, container, drone or shop is on a station. */
 export interface StationLocation {
@@ -196,6 +198,12 @@ const corners = ([x0, y0, x1, y1]: StationRect): StationPoint[] => [
   [x1, y1],
   [x0, y1],
 ];
+/** Round things, as a polygon of twelve sides. */
+const circle = (r: number): StationPoint[] =>
+  Array.from({ length: 12 }, (_, i) => {
+    const a = ((i + 0.5) * Math.PI) / 6;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
 const overlap = (a: StationRect, b: StationRect): StationRect | undefined => {
   const r: StationRect = [
     Math.max(a[0], b[0]),
@@ -573,6 +581,20 @@ export function compileStation(
       );
     }
   for (const fixture of plan.fixtures) {
+    for (const [i, [x, y]] of (fixture.posts ?? []).entries())
+      decks.get(fixture.deck)!.blockers.push({
+        id: `${fixture.id}:post-${i + 1}`,
+        deck: fixture.deck,
+        room: fixture.room,
+        kind: "sign-post",
+        heightM: 2.6,
+        polygon: corners([
+          x - SIGN_POST_HALF_M,
+          y - SIGN_POST_HALF_M,
+          x + SIGN_POST_HALF_M,
+          y + SIGN_POST_HALF_M,
+        ]).map((p) => wingToStation(wings.get(fixture.wing)!, p)),
+      });
     const size = stationFixtureSize(fixture);
     if (!size) continue;
     const wing = wings.get(fixture.wing)!,
@@ -586,7 +608,10 @@ export function compileStation(
       room: fixture.room,
       kind: fixture.kind,
       heightM,
-      polygon: corners([-w / 2, -d / 2, w / 2, d / 2]).map(([x, y]) =>
+      polygon: (fixture.kind === "tree"
+        ? circle(w / 2)
+        : corners([-w / 2, -d / 2, w / 2, d / 2])
+      ).map(([x, y]) =>
         wingToStation(wing, [
           fixture.at[0] + c * x - s * y,
           fixture.at[1] + s * x + c * y,

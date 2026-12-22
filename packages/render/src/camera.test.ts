@@ -14,6 +14,7 @@ import {
   screenToDeck,
   angleDelta,
   RPG_BETA,
+  STATION_ORBIT,
   easeCameraZoom,
   createObservationCamera,
   deckCameraActorWeight,
@@ -38,6 +39,14 @@ test("wheel zoom converges consistently across frame rates and reverses without 
   expect(easeCameraZoom(55, 650, 0)).toBe(55);
   expect(easeCameraZoom(55, 650, 1 / 60)).toBeLessThan(200);
   expect(easeCameraZoom(55, 650, 10)).toBe(650);
+});
+test("on a station the first view looks north whatever way the station lies", () => {
+  for (const heading of [0, 0.7, -2.1]) {
+    const alpha = cameraAlpha(heading, true, STATION_ORBIT);
+    const up = screenToDeck(0, 1, alpha, heading);
+    expect(up.dx).toBeCloseTo(0);
+    expect(up.dy).toBeCloseTo(1);
+  }
 });
 test("top-down camera projects north up and keeps cabin bow left as the ship turns", () => {
   const engine = new NullEngine();

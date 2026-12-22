@@ -18,9 +18,9 @@ def wharf():
     for x in (15.0, 62.3, 76.2, 106.0, 118.0):
         r.put("bench.2", x, 1.0, 180)
         r.hedge(x + 2.2, 0.9)
-    r.put("trolley", 66.0, 3.0, 15)
-    r.put("crate.m", 65.8, 2.95, 15, "cargo:amber", 0.315)
-    r.person("crew.a", 68.0, 4.6, 40)
+    r.put("trolley", 63.2, 4.3, 15)
+    r.put("crate.m", 63.0, 4.25, 15, "cargo:amber", 0.315)
+    r.person("crew.a", 70.4, 4.6, 40)
     r.person("crew.c", 72.4, 5.2, 250)
     r.person("sit.a", 61.4, 9.3, 0)
     r.person("crew.b", 78.6, 3.0, 160)
@@ -30,12 +30,12 @@ def wharf():
 def lounge():
     r = Room("lounge")
     r.put("rug.6", 17.2, 13.4)
-    for y in (3.0, 6.4):
+    for y in (3.0, 7.4):
         r.seats(9.0, y, 0, 3)
         r.seats(18.4, y + 0.98, 180, 3)
     r.hedge(20.2, 4.0, 90)
-    r.hedge(20.2, 6.8, 90, ("plant.flowers", "plant.big", "plant.flowers"))
-    r.tree(12.0, 12.6)
+    r.hedge(20.2, 7.8, 90, ("plant.flowers", "plant.big", "plant.flowers"))
+    r.tree(12.0, 13.4)
     for x in (16.0, 18.2):
         r.cafe(x, 13.4)
     r.wall("s", 1.4, ["vend.drink", "vend.snack", 0.3, "bin.sort", 0.5, "locker.row.2"])
@@ -45,7 +45,7 @@ def lounge():
     r.green(23.0, 17.0, "plant.sword")
     r.put("kiosk.info", 8.4, 14.6, 20)
     r.person("sit.a", 12.0, 2.9, 0)
-    r.person("sit.c", 15.0, 6.3, 0)
+    r.person("sit.c", 15.0, 7.3, 0)
     r.person("crew.b", 9.4, 10.4, 230)
     return r
 
@@ -67,7 +67,7 @@ def liner():
         r.put("post.queue", x, 12.2)
     for x in (24.5, 26.7, 28.9, 31.1):
         r.put("belt.queue.2", x, 12.2)
-    r.tree(9.4, 12.6)
+    r.tree(9.4, 13.4)
     r.tree(14.0, 15.8)
     r.wall("n", 22.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
     r.wall("s", 2.0, ["vend.drink", "vend.snack", 0.3, "bin.sort", 0.5, "rack.news", 1.0, "bench.2", "bench.2", 0.6, "locker.row.2", "locker.row.2"])
@@ -406,9 +406,9 @@ def street():
         r.put("lifter", 6.6, y, 100)
         r.put("pallet", 6.9, y + 1.9, 10, "cargo:amber")
         r.put("crate.m", 6.9, y + 1.9, 10, "cargo:white", 0.16)
-    for y in (79.0, 47.0 + 3, 33.0):
-        r.put("trolley", 7.0, y, 80)
-        r.put("crate.s", 7.0, y, 80, "cargo:amber", 0.315)
+    for y in (79.0, 50.0, 36.0):
+        r.put("trolley", 7.5, y, 80)
+        r.put("crate.s", 7.5, y, 80, "cargo:amber", 0.315)
     r.person("crew.b", 7.6, 85.0, 90)
     r.person("crew.a", 5.4, 73.6, 200)
     return r
@@ -574,7 +574,7 @@ def ring():
         r.hedge(x - 1.4, 0.9)
         r.wall("n", x, ["bench.2"])
         r.hedge(x - 1.4, 51.1, 0, ("plant.flowers", "plant.big", "plant.flowers"))
-    for x, y in ((2.6, 2.6), (45.4, 2.6), (2.6, 49.4), (45.4, 49.4)):
+    for x, y in ((2.6, 2.6), (45.4, 2.6), (45.4, 49.4)):
         r.tree(x, y)
     r.wall("s", 34.0, ["vend.drink", "vend.snack"])
     r.wall("n", 12.6, ["vend.drink", 0.2, "bin.sort"])
@@ -833,7 +833,8 @@ def view():
     r = Room("view")
     for x in (2.2, 9.0, 24.0, 31.0):
         r.seats(x + 6.4, 1.6, 180, 2)
-        r.seats(x + 6.4, 3.6, 180, 2)
+        if x < 30:  # the stair to the arena comes out behind the last block
+            r.seats(x + 6.4, 3.6, 180, 2)
     r.green(20.0, 1.4)
     r.wall("n", 2.0, ["vend.drink", "vend.snack", 0.3, "bin.sort", 0.4, "bench.2"])
     r.green(26.4, 7.0, "plant.fern")
@@ -990,7 +991,7 @@ def ware():
                 n += 1
                 if (n * 7) % 5:
                     r.on(s, f"crate.{k}", "crate.store", 0, colours[(n * 3) % 7])
-    r.wall("n", 2.0, ["crate.stack.a", "crate.stack.b", "crate.stack.a", 1.0, "cage.2", "cage.2", "cage.2", 1.0, "crate.stack.b", "crate.stack.a"])
+    r.wall("n", 10.6, ["crate.stack.a", "crate.stack.b", 0.8, "cage.2", "cage.2", "cage.2", 0.8, "crate.stack.b", "crate.stack.a"])
     r.wall("n", 36.0, ["crate.stack.b", "crate.stack.a", 1.0, "barrel.4", "barrel.4", "barrel.4", 1.0, "crate.stack.a", "crate.stack.b"])
     r.put("lifter", 30.0, 27.8, 30)
     r.put("pallet", 31.4, 29.6, 20, "cargo:amber")
