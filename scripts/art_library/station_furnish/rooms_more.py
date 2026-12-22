@@ -135,9 +135,10 @@ def promw():
         r.put("bench.2", x, 2.4)
         r.hedge(x + 2.2, 2.4)
         r.hedge(x - 2.2, 2.4, 0, ("plant.flowers", "plant.big", "plant.flowers"))
-    for x in (12.6, 28.6):
+    # The floor before the EVA shop stays free for its name.
+    for x in (12.6, 24.6):
         r.tree(x, 9.7)
-    r.wall("n", 24.4, ["vend.drink", "vend.snack"])
+    r.wall("n", 27.6, ["vend.drink", "vend.snack"])
     r.wall("n", 40.0, ["bench.2"])
     r.wall("s", 20.6, ["vend.drink", "vend.snack", 0.3, "bin.sort"])
     r.wall("s", 1.2, ["rack.news", 0.2, "bin.sort"])

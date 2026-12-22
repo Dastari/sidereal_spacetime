@@ -4,6 +4,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
+import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import type { HitSurfaceQuery } from "../hit-surface";
@@ -40,6 +41,8 @@ interface StationSceneState {
   localY?: number;
   crewmates?: readonly { localX: number; localY: number }[];
   stationGuide?: StationGuide;
+  /** Ships at the berths, for the boards. */
+  stationBerths?: readonly BerthNow[];
   reducedMotion?: boolean;
 }
 interface Displayed {
@@ -96,7 +99,11 @@ export function createStationVessel(
   void globalThis.document?.fonts?.ready.then(() => {
     if (disposed) return;
     try {
-      signs = attachStationSigns(scene, parent, view, { floorFaces: "view" });
+      signs = attachStationSigns(scene, parent, view, {
+        floorFaces: "view",
+        factionId: input.factionId,
+        furnished: !!options.pieces?.dress,
+      });
     } catch (error) {
       console.warn("station signs unavailable", error);
     }
@@ -215,6 +222,11 @@ export function createStationVessel(
       if (!signs) return changed;
       if (guide !== state.stationGuide)
         signs.setGuide((guide = state.stationGuide));
+      signs.setNews({
+        doors: state.stationWays?.doors,
+        gates: state.stationWays?.gates,
+        berths: state.stationBerths,
+      });
       return (
         signs.update(
           frame,

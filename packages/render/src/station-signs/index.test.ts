@@ -1,6 +1,7 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import {
   stationGuide,
@@ -73,7 +74,10 @@ it("builds every sign of Keystone from all four sides, in few draw calls", () =>
   signs.setAlarm(new Set(["atrium", "promw"]));
   signs.setRoofVisible(true);
   expect(scene.meshes.length).toBeGreaterThan(before);
-  signs.setDoorState("promw--guns", "locked");
+  signs.setWays({
+    doorShut: (door) => door === "promw--guns",
+    gateShut: (gate) => gate === "scanner-gate-2",
+  });
   signs.setBerths([{ berthId: "N2", state: "docked", shipName: "Wren" }]);
   signs.update(50, true);
   signs.dispose();
@@ -116,9 +120,72 @@ it("hangs on the rooms the player sees, and moves signs with cut walls", () => {
   view.dispose();
 });
 
+it("says what doors, gates and berths really do, and draws only what changed", () => {
+  const root = new TransformNode("root", scene);
+  const view = createStationView(scene, root, {
+    id: "keystone",
+    planId: plan.id,
+    planRevision: plan.revision,
+  });
+  const signs = attachStationSigns(scene, root, view);
+  const look = (room: string, at: [number, number]) => {
+    const frame = {
+      deck: 2,
+      player: at,
+      toCamera: [0, -1] as [number, number],
+      people: [],
+      dt: Infinity,
+    };
+    view.update(frame);
+    signs.update(frame, 1, true);
+    const mesh = scene.meshes.find(
+      (m) => m.name === `station-signs-${room}` && m.isEnabled(),
+    )!;
+    return { mesh, colors: [...mesh.getVerticesData(VertexBuffer.ColorKind)!] };
+  };
+  const gates = () => look("security", [130, 103]);
+  const calm = gates();
+  const gate = {
+    gateId: "scanner-gate-2",
+    closed: false,
+    shows: "scan",
+    sinceMicros: 1n,
+  };
+  // Somebody walks through: the arrow stays green, nothing is made again.
+  signs.setNews({ gates: [gate] });
+  expect(gates().mesh).toBe(calm.mesh);
+  signs.setNews({ gates: [{ ...gate, closed: true }] });
+  expect(gates().mesh).not.toBe(calm.mesh);
+  expect(gates().colors).not.toEqual(calm.colors);
+  // No row: the gate is open again.
+  signs.setNews({});
+  expect(gates().colors).toEqual(calm.colors);
+
+  // A locked door says so where it keeps people out; from inside they may leave.
+  const outside = () => look("lobby", [120, 56]).colors,
+    inside = () => look("ready", [110, 48]).colors;
+  const open = [outside(), inside()];
+  signs.setNews({
+    doors: [
+      {
+        wayId: "lobby--ready",
+        open: false,
+        fromOpen: 0,
+        sinceMicros: 1n,
+        locked: true,
+        refused: false,
+      },
+    ],
+  });
+  expect(outside()).not.toEqual(open[0]);
+  expect(inside()).toEqual(open[1]);
+  signs.dispose();
+  view.dispose();
+});
+
 it("says each thing once when all print is turned to the camera", () => {
-  const { prints } = stationFloor(plan);
   for (const view of [0, 1, 2, 3] as const) {
+    const { prints } = stationFloor(plan, undefined, (view % 2) as 0 | 1);
     const kept = onceEach(prints, view);
     expect(kept.length).toBeLessThan(prints.length);
     // Nothing is lost: what is left out has its like close by.
@@ -214,4 +281,22 @@ it("turns every sign to the camera of the game, from all four sides", async () =
   vessel.dispose();
   own.dispose();
   vi.unstubAllGlobals();
+});
+
+it("numbers the lockers only where the furniture is drawn, in no extra mesh", () => {
+  const count = (furnished: boolean) => {
+    const signs = createStationSigns(scene, plan, {
+      floorFaces: "view",
+      furnish: KEYSTONE_FURNISH,
+      furnished,
+    });
+    signs.setRoomVisible("armoury", true);
+    const { meshes, triangles } = signs.stats();
+    signs.dispose();
+    return { meshes, triangles };
+  };
+  const [bare, full] = [count(false), count(true)];
+  expect(full.meshes).toBe(bare.meshes);
+  // Five rows of four lockers stand along the wall the camera looks at.
+  expect(full.triangles).toBeGreaterThan(bare.triangles + 20 * 6);
 });
