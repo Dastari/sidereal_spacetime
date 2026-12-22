@@ -45,8 +45,6 @@ export interface FeelRay {
 }
 export interface FeelShot {
   feel: WeaponFeel;
-  /** Energy colour, `#rrggbb`. */
-  color?: string;
   shooterId?: string;
   muzzle: FeelPose & { follow?: () => FeelPose | undefined };
   /** Casing or vent exit. Falls back to a point beside the grip. */
@@ -480,23 +478,26 @@ export function createFeelPlayer(
     const white = s.color;
     // Each burst differs. In a stream only some shots flare fully, so single shots stay visible.
     const size = f.sizeM * dim * (0.82 + random() * 0.4);
-    if (f.shape === "star") {
-      add(Shape.Star, white, {
+    const jet = (length: number, width: number, hot: number, power = 1) =>
+      add(Shape.Plume, white, {
+        ...shared,
+        hot,
+        size: width,
+        length,
+        life: f.lifeS,
+        power,
+      });
+    if (f.shape === "burst") {
+      add(Shape.Flame, white, {
         ...shared,
         hot: 1,
-        ahead: size * 0.35,
+        ahead: size * 0.25,
         size,
         roll: random() * 6.28,
         life: f.lifeS,
-        grow: 1.15,
+        grow: 1.2,
       });
-      add(Shape.Plume, white, {
-        ...shared,
-        hot: 1,
-        size: f.plumeM * 0.27 * (0.85 + random() * 0.3),
-        length: f.plumeM * dim * (0.7 + random() * 0.6),
-        life: f.lifeS,
-      });
+      jet(f.plumeM * dim * (0.7 + random() * 0.6), f.plumeM * 0.15, 1);
       if (f.sideM)
         for (const side of [-1, 1]) {
           const l = f.sideM * dim * (0.75 + random() * 0.5);
@@ -507,90 +508,69 @@ export function createFeelPlayer(
             x: anchor.x - anchor.dx * 0.03,
             y: anchor.y,
             z: anchor.z - anchor.dz * 0.03,
-            // Jets lean back from the muzzle.
+            // Brake jets lean back from the muzzle.
             ax: (-anchor.dz * side - anchor.dx * 0.35) * l,
             ay: 0.12 * l,
             az: (anchor.dx * side - anchor.dz * 0.35) * l,
-            size: l * 0.3,
-            life: f.lifeS * 0.85,
+            size: l * 0.16,
+            life: f.lifeS * 0.8,
           });
         }
-    } else if (f.shape === "lens") {
+      // Burning grains out of the barrel.
+      for (let i = some(f.sparks * dim); i > 0; i--) {
+        const v = 5 + random() * 8;
+        add(Shape.Spark, white, {
+          hot: 1,
+          x: anchor.x,
+          y: anchor.y,
+          z: anchor.z,
+          vx: anchor.dx * v + spread(1.3),
+          vy: anchor.dy * v + spread(1),
+          vz: anchor.dz * v + spread(1.3),
+          drag: 5,
+          gravity: 6,
+          streak: 0.016,
+          size: 0.008,
+          life: 0.05 + random() * 0.09,
+          fade: Fade.Linear,
+        });
+      }
+    } else if (f.shape === "lens")
       add(Shape.Flare, white, {
         ...shared,
         hot: 1,
-        size: size * 2.9,
+        size: size * 2.2,
         life: f.lifeS,
-        grow: 0.7,
-        roll: spread(0.06),
+        grow: 0.6,
       });
-      if (s.feel.family === "sniper-rifle")
-        for (let i = 0; i < 3; i++)
-          add(Shape.FlatRing, white, {
-            fade: Fade.Linear,
-            ax: anchor.dx,
-            ay: anchor.dy,
-            az: anchor.dz,
-            x: anchor.x + anchor.dx * (0.12 + i * 0.22),
-            y: anchor.y + anchor.dy * (0.12 + i * 0.22),
-            z: anchor.z + anchor.dz * (0.12 + i * 0.22),
-            size: 0.05 + 0.02 * i,
-            grow: 3.4 - i * 0.6,
-            life: 0.2 + i * 0.05,
-            delay: i * 0.018,
-            power: 0.7,
-          });
-    } else {
-      add(Shape.Plasma, white, {
+    else {
+      // The coils dump forward: a hard discharge and embers, no ball.
+      add(Shape.Flame, white, {
         ...shared,
-        hot: 0.8,
-        ahead: size * 0.3,
-        size: size * 0.62,
-        grow: 1.6,
+        hot: 0.9,
+        ahead: size * 0.2,
+        size: size * 0.8,
+        roll: random() * 6.28,
         life: f.lifeS,
+        grow: 1.15,
       });
-      add(Shape.FlatRing, white, {
-        fade: Fade.Linear,
-        anchor,
-        ahead: 0.06,
-        ax: anchor.dx,
-        ay: anchor.dy,
-        az: anchor.dz,
-        size: size * 0.5,
-        grow: 2.1,
-        life: f.lifeS * 1.1,
-        power: 0.5 * dim,
-      });
-      add(Shape.Plume, white, {
-        ...shared,
-        hot: 0.6,
-        size: f.plumeM * 0.34,
-        length: f.plumeM * dim,
-        life: f.lifeS,
-        power: 0.8,
-      });
-      for (let i = some(3 * dim); i > 0; i--)
-        add(
-          Shape.Mote,
-          white,
-          {
-            hot: 0.35,
-            x: anchor.x,
-            y: anchor.y,
-            z: anchor.z,
-            vx: anchor.dx * (1 + random() * 2.4) + spread(0.9),
-            vy: 0.3 + spread(0.8),
-            vz: anchor.dz * (1 + random() * 2.4) + spread(0.9),
-            drag: 5,
-            gravity: -0.4,
-            size: 0.032 + random() * 0.026,
-            grow: 0.3,
-            life: 0.25 + random() * 0.25,
-            roll: random() * 3,
-            spin: spread(6),
-          },
-          true,
-        );
+      jet(f.plumeM * dim * (0.85 + random() * 0.4), f.plumeM * 0.17, 0.9);
+      for (let i = some(f.sparks * dim); i > 0; i--)
+        add(Shape.Spark, white, {
+          hot: 0.7,
+          x: anchor.x,
+          y: anchor.y,
+          z: anchor.z,
+          vx: anchor.dx * (3 + random() * 6) + spread(1.4),
+          vy: spread(1.4),
+          vz: anchor.dz * (3 + random() * 6) + spread(1.4),
+          drag: 5,
+          gravity: 5,
+          streak: 0.018,
+          size: 0.01,
+          life: 0.08 + random() * 0.12,
+          fade: Fade.Linear,
+        });
     }
     add(Shape.Glow, white, {
       ...shared,
@@ -682,68 +662,44 @@ export function createFeelPlayer(
       life: damage === "plasma" ? 0.2 : 0.12,
       power: 0.8,
     });
-    if (damage === "ballistic")
-      add(Shape.Star, s.color, {
-        ...burst,
-        hot: 1,
-        size: size * 0.95,
-        roll: random() * 6.28,
-        life: 0.07,
-      });
-    else if (damage === "laser")
+    if (damage === "laser")
       add(Shape.Flare, s.color, {
         ...burst,
         hot: 1,
-        size: size * 2.1,
-        life: 0.1,
-        roll: spread(0.1),
+        size: size * 1.7,
+        life: 0.09,
       });
-    else {
-      add(Shape.Plasma, s.color, {
+    else
+      add(Shape.Flame, s.color, {
         ...burst,
-        hot: 0.6,
-        size: size * 0.8,
-        grow: 1.8,
-        life: 0.16,
+        hot: 1,
+        size: size * (damage === "plasma" ? 1 : 0.7),
+        roll: random() * 6.28,
+        life: damage === "plasma" ? 0.11 : 0.05,
       });
-      add(Shape.FlatRing, s.color, {
-        x,
-        y,
-        z,
-        ax: n.x,
-        ay: n.y,
-        az: n.z,
-        size: size * 0.55,
-        grow: 2.2,
-        life: 0.13,
-        power: 0.5 * share,
-      });
-    }
     // Reflect off the surface, spread wide.
     out.copyFrom(at).subtractInPlace(round.from).normalize();
     const d = 2 * Vector3.Dot(out, n);
     out.subtractInPlace(n.scale(d));
     const sparks = some(f.sparks * share * (body ? 0.6 : 1));
     for (let i = 0; i < sparks; i++) {
-      const v = 2.4 + random() * 4.6;
-      const mote = damage === "plasma";
-      add(mote ? Shape.Mote : Shape.Spark, s.color, {
-        hot: mote ? 0.35 : 1,
+      const v = 2.6 + random() * 6;
+      // Plasma throws heavier molten drops that arc and live longer.
+      const drop = damage === "plasma";
+      add(Shape.Spark, s.color, {
+        hot: drop ? 0.7 : 1,
         x,
         y,
         z,
-        vx: (n.x * 0.7 + out.x * 0.5 + spread(0.85)) * v * (mote ? 0.5 : 1),
-        vy: (0.25 + random() * 0.8) * v * 0.62,
-        vz: (n.z * 0.7 + out.z * 0.5 + spread(0.85)) * v * (mote ? 0.5 : 1),
-        gravity: mote ? 5 : 11,
-        drag: mote ? 2.2 : 1.6,
+        vx: (n.x * 0.7 + out.x * 0.5 + spread(0.9)) * v * (drop ? 0.6 : 1),
+        vy: (0.15 + random() * 0.85) * v * 0.55,
+        vz: (n.z * 0.7 + out.z * 0.5 + spread(0.9)) * v * (drop ? 0.6 : 1),
+        gravity: 12,
+        drag: 1.8,
         floor: deck + 0.02,
-        streak: mote ? 0 : 0.03,
-        size: mote ? 0.03 + random() * 0.03 : 0.014,
-        grow: mote ? 0.35 : 1,
-        life: mote ? 0.4 + random() * 0.4 : 0.16 + random() * 0.24,
-        roll: random() * 3,
-        spin: mote ? spread(8) : 0,
+        streak: drop ? 0.034 : 0.024,
+        size: drop ? 0.016 : 0.009,
+        life: (drop ? 0.24 : 0.12) + random() * 0.24,
         fade: Fade.Linear,
       });
     }
@@ -820,7 +776,8 @@ export function createFeelPlayer(
         ax: n.x,
         ay: n.y,
         az: n.z,
-        roll: random() * 6.28,
+        // Molten metal runs down, whatever the shot.
+        roll: mark === Shape.Splash ? spread(0.2) : random() * 6.28,
         size: f.markM * (0.85 + random() * 0.35) * (0.6 + 0.4 * share),
         life: f.markS,
       });
@@ -902,30 +859,7 @@ export function createFeelPlayer(
     else if (p.kind === "bolt")
       line(Shape.Bolt, 1, p.widthM * 1.6, Math.max(0.05, seg), 1);
     else if (p.kind === "plasma") {
-      line(Shape.Tracer, 0.25, p.widthM * 1.3, Math.max(0.05, seg) * 1.9, 0.8);
-      const size =
-        p.widthM *
-        2.4 *
-        (1 + p.wobble * 0.5 * Math.sin(clock * 47 + b.seed * 9));
-      batch.soft(
-        Shape.Plasma,
-        1,
-        x,
-        y,
-        z,
-        0,
-        0,
-        0,
-        b.seed * 6.28 + clock * 5,
-        r,
-        g,
-        blue,
-        1,
-        size,
-        size * (1 + p.wobble * 0.35 * Math.cos(clock * 39)),
-        0,
-        b.seed,
-      );
+      line(Shape.Slug, 1, p.widthM, Math.max(0.05, seg), 1);
       batch.soft(
         Shape.Glow,
         0,
@@ -939,9 +873,9 @@ export function createFeelPlayer(
         r,
         g,
         blue,
-        0.5 * gain,
-        p.widthM * 4.4,
-        p.widthM * 4.4,
+        0.4 * gain,
+        p.widthM * 3.4,
+        p.widthM * 3.4,
         0,
         b.seed,
       );
@@ -1301,7 +1235,7 @@ export function createFeelPlayer(
     const shooterId = input.shooterId ?? "";
     const s: LiveShot = {
       feel,
-      color: Color3.FromHexString(input.color ?? feel.color),
+      color: Color3.FromHexString(feel.color),
       shooterId,
     };
     const who = shooters.get(shooterId) ?? { heat: 0, streak: 0, last: -9 };

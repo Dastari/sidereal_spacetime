@@ -56,10 +56,8 @@ interface Body {
 export interface CombatFxOptions {
   /** Ship-local point on a character, so a hit there leaves no mark hanging in the air. */
   onBody?: (x: number, y: number) => boolean;
-  /** Firing look and energy colour to show for an action, instead of its item's own. */
-  look?: (
-    action: CombatActionState,
-  ) => { profile?: string; color?: string } | undefined;
+  /** Firing look (profile id) to show for an action, instead of its item's own. */
+  look?: (action: CombatActionState) => string | undefined;
 }
 interface Seen {
   shot: bigint;
@@ -119,8 +117,7 @@ export function createCombatFx(
     action: CombatActionState,
   ): WeaponFeel | undefined => {
     const id =
-      options.look?.(action)?.profile ??
-      weaponFeelId(item, action.definitionId);
+      options.look?.(action) ?? weaponFeelId(item, action.definitionId);
     return id ? weaponFeel(id) : undefined;
   };
   const toShip = (world: Vector3) =>
@@ -248,7 +245,6 @@ export function createCombatFx(
     fx.shot(item, muzzle, rays, {
       shooterId: action.characterId,
       profile: feel.id,
-      color: options.look?.(action)?.color,
       eject: hand
         ? () => {
             const pose = hand.eject();

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WEAPON_FEEL,
   defineLegend,
+  ENERGY_COLOR,
   flightSeconds,
   sampleLight,
   WEAPON_DAMAGE,
@@ -29,6 +30,18 @@ describe("weapon feel profiles", () => {
         expect(feel.color).toMatch(/^#[0-9a-f]{6}$/);
         numbers(feel, id);
       }
+  });
+
+  it("fixes energy colour by damage type; only a legend brings its own", () => {
+    for (const damage of WEAPON_DAMAGE)
+      for (const family of WEAPON_FAMILIES)
+        expect(weaponFeel(`${damage}.${family}`).color).toBe(
+          ENERGY_COLOR[damage],
+        );
+    const over = { color: "#ffd75a" };
+    expect(defineLegend("legend.x", { base: "plasma.smg", over }).color).toBe(
+      over.color,
+    );
   });
 
   it("falls back for ids it does not know instead of failing", () => {

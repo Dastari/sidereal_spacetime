@@ -13,6 +13,16 @@ export const WEAPON_DAMAGE: readonly WeaponDamage[] = [
   "laser",
   "plasma",
 ];
+/**
+ * Energy light is fixed by damage type, whatever faction theme the weapon wears, so a shot always
+ * says what it does. The glow on the gun, its flash, projectile, impact and reload cell all use it.
+ * Only a legendary weapon brings its own colour.
+ */
+export const ENERGY_COLOR: Readonly<Record<WeaponDamage, string>> = {
+  ballistic: "#ffa63d",
+  laser: "#2fdcff",
+  plasma: "#ff3fd0",
+};
 export type WeaponFamily =
   | "pistol"
   | "heavy-pistol"
@@ -42,8 +52,10 @@ export interface FlashFeel {
   /** Radius of the burst at the muzzle, metres. */
   sizeM: number;
   lifeS: number;
-  /** star: powder burst. lens: thin flare. bloom: round energy pop. */
-  shape: "star" | "lens" | "bloom";
+  /** burst: burning powder. lens: hard point of light. discharge: energy dumped forward. */
+  shape: "burst" | "lens" | "discharge";
+  /** Burning grains thrown from the barrel. */
+  sparks: number;
   /** Length of the forward flame or discharge, metres (0 = none). */
   plumeM: number;
   /** Side jets from a muzzle brake, metres (0 = none). */
@@ -64,9 +76,7 @@ export interface ProjectileFeel {
   maxFlightS: number;
   /** Seconds a beam or trail stays after the shot. */
   lingerS: number;
-  /** Size wobble of a plasma core, 0..1. */
-  wobble: number;
-  /** Motes or trail puffs shed per metre. */
+  /** Embers shed per metre. */
   motesPerM: number;
   /** Coloured light travelling along the deck with it. */
   pool: { radiusM: number; power: number };
@@ -116,7 +126,7 @@ export interface WeaponFeel {
   id: string;
   damage: WeaponDamage;
   family: WeaponFamily;
-  /** Energy colour when the item supplies none (its `emit_b` normally wins). */
+  /** `ENERGY_COLOR`, or a legendary weapon's own. Never the faction theme's. */
   color: string;
   flash: FlashFeel;
   projectile: ProjectileFeel;
@@ -175,7 +185,7 @@ const FAMILY: Readonly<Record<WeaponFamily, FamilyRow>> = {
     smoke: 1,
     recoil: {
       backM: 0.035,
-      riseRad: 0.3,
+      riseRad: 0.19,
       yawRad: 0.035,
       rollRad: 0.05,
       shoulderRad: 0.045,
@@ -198,7 +208,7 @@ const FAMILY: Readonly<Record<WeaponFamily, FamilyRow>> = {
     smoke: 2,
     recoil: {
       backM: 0.06,
-      riseRad: 0.5,
+      riseRad: 0.34,
       yawRad: 0.05,
       rollRad: 0.09,
       shoulderRad: 0.09,
@@ -423,29 +433,29 @@ function build(damage: WeaponDamage, family: WeaponFamily): WeaponFeel {
   if (damage === "ballistic")
     return {
       ...base,
-      color: "#ffa63d",
+      color: ENERGY_COLOR.ballistic,
       flash: {
-        sizeM: 0.26 * f.scale,
-        lifeS: 0.055 * f.hold,
-        shape: "star",
-        plumeM: 0.46 * f.scale,
+        sizeM: 0.21 * f.scale,
+        lifeS: 0.045 * f.hold,
+        shape: "burst",
+        sparks: 3 * f.scale,
+        plumeM: 0.44 * f.scale,
         sideM: f.side,
         pool: { radiusM: 1.5 * f.scale, power: 0.5 },
       },
       projectile: {
         kind: "tracer",
-        widthM: 0.03 * w,
-        lengthM: 1.5 * l,
+        widthM: 0.024 * w,
+        lengthM: 1.7 * l,
         speedMps: 110,
         maxFlightS: 0.09,
         lingerS: family === "sniper-rifle" ? 0.5 : 0.09,
-        wobble: 0,
         motesPerM: 0,
         pool: { radiusM: 0.5, power: 0.12 },
       },
       impact: {
         sizeM: 0.2 * f.scale,
-        sparks: Math.round(7 * f.scale),
+        sparks: Math.round(11 * f.scale),
         chips: Math.round(2.4 * f.scale),
         dust: Math.max(1, Math.round(1.6 * f.scale)),
         mark: "dent",
@@ -466,7 +476,7 @@ function build(damage: WeaponDamage, family: WeaponFamily): WeaponFeel {
   if (damage === "laser")
     return {
       ...base,
-      color: "#28e4ff",
+      color: ENERGY_COLOR.laser,
       // Light has no kick of its own: what is left is the cell and the shutter.
       recoil: soften(0.45),
       kick: { metres: f.kick.metres * 0.6, settleS: f.kick.settleS * 0.8 },
@@ -474,6 +484,7 @@ function build(damage: WeaponDamage, family: WeaponFamily): WeaponFeel {
         sizeM: 0.2 * f.scale,
         lifeS: 0.085 * f.hold,
         shape: "lens",
+        sparks: 0,
         plumeM: 0,
         sideM: 0,
         pool: { radiusM: 1.25 * f.scale, power: 0.38 },
@@ -489,13 +500,12 @@ function build(damage: WeaponDamage, family: WeaponFamily): WeaponFeel {
         speedMps: 170,
         maxFlightS: 0.055,
         lingerS: 0.13 * f.hold,
-        wobble: 0,
-        motesPerM: family === "sniper-rifle" ? 2.5 : 0,
+        motesPerM: 0,
         pool: { radiusM: 0.55, power: 0.2 },
       },
       impact: {
         sizeM: 0.17 * f.scale,
-        sparks: Math.round(4 * f.scale),
+        sparks: Math.round(7 * f.scale),
         chips: 0,
         dust: 1,
         mark: "scorch",
@@ -515,35 +525,35 @@ function build(damage: WeaponDamage, family: WeaponFamily): WeaponFeel {
     };
   return {
     ...base,
-    color: "#c559ff",
+    color: ENERGY_COLOR.plasma,
     recoil: { ...soften(0.85), settleS: f.recoil.settleS * 1.2 },
     flash: {
-      sizeM: 0.27 * f.scale,
-      lifeS: 0.11 * f.hold,
-      shape: "bloom",
-      plumeM: 0.24 * f.scale,
+      sizeM: 0.2 * f.scale,
+      lifeS: 0.07 * f.hold,
+      shape: "discharge",
+      sparks: 3 * f.scale,
+      plumeM: 0.42 * f.scale,
       sideM: 0,
       pool: { radiusM: 1.45 * f.scale, power: 0.42 },
     },
     projectile: {
       kind: "plasma",
       widthM: 0.105 * (0.5 + 0.5 * w),
-      lengthM: 0.34 * (0.6 + 0.4 * l),
-      speedMps: 46,
-      maxFlightS: 0.17,
+      lengthM: 0.95 * (0.6 + 0.4 * l),
+      speedMps: 60,
+      maxFlightS: 0.14,
       lingerS: 0.3,
-      wobble: 0.24,
-      motesPerM: 3.2,
+      motesPerM: 1.4,
       pool: { radiusM: 1.05 * (0.6 + 0.4 * w), power: 0.4 },
     },
     impact: {
       sizeM: 0.27 * f.scale,
-      sparks: Math.round(5 * f.scale),
+      sparks: Math.round(8 * f.scale),
       chips: 0,
       dust: 1,
       mark: "splash",
-      markM: 0.2 * Math.sqrt(f.scale),
-      markS: 1.5,
+      markM: 0.22 * Math.sqrt(f.scale),
+      markS: 2.6,
       pool: { radiusM: 1.1 * f.scale, power: 0.5 },
     },
     eject: {
@@ -590,11 +600,10 @@ export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {};
 const OVERRIDES: Readonly<
   Record<string, Deep<Omit<WeaponFeel, "id" | "damage" | "family">>>
 > = {
-  // Two pulses read as light at this size where one would look like a tracer.
   "laser.pistol": { projectile: { widthM: 0.026, lingerS: 0.11 } },
   "laser.sniper-rifle": { projectile: { lingerS: 0.42, widthM: 0.05 } },
   "plasma.sniper-rifle": {
-    projectile: { lingerS: 0.7, motesPerM: 5, speedMps: 80 },
+    projectile: { lingerS: 0.45, motesPerM: 2, speedMps: 90 },
   },
 };
 

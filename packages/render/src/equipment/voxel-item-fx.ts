@@ -44,8 +44,6 @@ export interface FxShotDetail {
   definitionId?: string;
   /** Firing look to use instead of the item's own. */
   profile?: string;
-  /** Energy colour, `#rrggbb`, instead of the item's own. */
-  color?: string;
   /** Casing or vent exit of the weapon in hand. */
   eject?: () => SocketPose | undefined;
 }
@@ -467,7 +465,6 @@ export function createVoxelFxPlayer(
       if (profile) {
         feel.shot({
           feel: weaponFeel(profile),
-          color: detail.color ?? handheldStyle(item)?.light,
           shooterId: detail.shooterId,
           muzzle,
           eject: detail.eject,

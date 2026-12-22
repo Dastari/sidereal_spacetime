@@ -15,23 +15,21 @@ import { setMeshRole } from "../mesh-roles";
 /** Below 16 the shape faces the camera, 16 to 31 it runs along an axis, from 32 it lies flat. */
 export const enum Shape {
   Glow = 0,
-  Star = 1,
-  Ring = 2,
-  Smoke = 3,
-  Plasma = 4,
-  Flare = 5,
-  Mote = 6,
+  Flame = 1,
+  Smoke = 2,
+  Flare = 3,
+  Mote = 4,
   Tracer = 16,
   Beam = 17,
   Plume = 18,
   Spark = 19,
   Wisp = 20,
   Bolt = 21,
+  Slug = 22,
   Pool = 32,
   Scorch = 33,
   Dent = 34,
   Splash = 35,
-  FlatRing = 36,
 }
 
 const softVertex = `
@@ -124,25 +122,17 @@ void main(){
     float f=max(0.0,1.0-r);
     col=tint*f*f*f+vec3(1.0)*hot*pow(max(0.0,1.0-2.6*r),2.0);
   } else if(shape<1.5){
-    // Powder burst: uneven spikes in three flat layers.
+    // Burning gas: a hot knot and a few thin ragged jets, never the same twice.
     float a=atan(p.y,p.x);
-    float n=5.0+floor(seed*3.99);
-    float lobe=(a/6.2831853+0.5)*n;
-    float id=mod(floor(lobe+0.5),n);
-    float spike=pow(1.0-2.0*abs(lobe-floor(lobe+0.5)),1.9);
-    float reach=mix(0.2,0.45+0.55*hash(vec2(id,seed*71.0)),spike)*(1.0-0.35*age);
-    float d=r/reach;
-    cover=inside(d,0.94,0.05);
-    col=tint*cover;
-    col=mix(col,pale,inside(d,0.62,0.05));
-    col=mix(col,vec3(1.0),inside(d,0.4,0.05)*hot);
-    col+=tint*0.35*pow(max(0.0,1.0-r),2.0);
+    float jet=noise(vec2(a*1.9+20.0,seed*83.0))*noise(vec2(a*4.3+40.0,seed*47.0));
+    float reach=0.2+1.5*jet*jet;
+    float d=r/(reach*(1.0-0.3*age));
+    float gas=exp(-2.6*d*d)*(0.75+0.5*noise(p*7.0+seed*29.0));
+    float core=exp(-34.0*r*r);
+    col=tint*gas*1.1+pale*gas*gas*0.6+vec3(1.0)*hot*core*1.2;
+    col*=inside(r,0.92,0.08);
+    cover=min(1.0,gas*0.55+core*0.5)*inside(r,0.92,0.08);
   } else if(shape<2.5){
-    float w=mix(0.16,0.05,age);
-    float d=abs(r-0.86);
-    col=pale*inside(d,w,0.05)*0.8+tint*exp(-28.0*d*d)*0.5*step(r,1.0);
-    col*=inside(r,0.98,0.02);
-  } else if(shape<3.5){
     float d=r+0.55*(noise(p*2.1+seed*37.0+vec2(0.0,-age*1.4))-0.5);
     float puff=inside(d,mix(0.62,0.7,age),0.2);
     float shade=0.78+0.3*p.y+0.18*(noise(p*3.0+seed*11.0)-0.5);
@@ -150,37 +140,16 @@ void main(){
     // Smoke near a hot barrel still carries the flash.
     gl_FragColor=vec4((tint*shade+vec3(1.0,0.5,0.18)*hot*(1.0-r))*cover,cover);
     return;
+  } else if(shape<3.5){
+    // Optic bloom: a small hard point and a short thin streak.
+    float h=exp(-2200.0*p.y*p.y)*pow(max(0.0,1.0-abs(p.x)),3.0);
+    col=pale*h*0.7+tint*exp(-46.0*r*r)*0.8;
+    col+=vec3(1.0)*hot*exp(-260.0*r*r);
+    cover=exp(-120.0*r*r)*0.7;
   } else if(shape<4.5){
-    // A blob that never holds one outline, with a churning core and a bright skin.
-    float a=atan(p.y,p.x);
-    float t=time*9.0+seed*40.0;
-    float edge=0.62+0.07*sin(3.0*a+t)+0.05*sin(5.0*a-1.7*t)+0.03*sin(2.0*a+2.3*t);
-    float d=r/edge;
-    float body=inside(d,0.95,0.05);
-    float swirl=smoothstep(0.25,0.75,noise(p*4.6+vec2(sin(t*0.4),cos(t*0.33))*1.6));
-    // Deep colour with bright veins: the middle is hot, the bulk is never white.
-    vec3 deep=tint*tint*0.75;
-    col=mix(deep,tint,0.25+0.75*swirl);
-    col=mix(col,pale,exp(-60.0*(d-0.82)*(d-0.82))*0.4);
-    vec2 heart=p-0.1*vec2(sin(t),cos(1.3*t));
-    col=mix(col,pale,inside(length(heart),0.3,0.08)*hot);
-    col=mix(col,vec3(1.0),inside(length(heart),0.17,0.06)*hot);
-    col*=body;
-    cover=body*0.92;
-    col+=tint*0.5*pow(max(0.0,1.0-r),1.6)*(1.0-0.6*body);
-  } else if(shape<5.5){
-    // Lens flare: one long line, a short cross line and a trace of a ring.
-    float h=exp(-900.0*p.y*p.y)*pow(max(0.0,1.0-abs(p.x)),1.7);
-    float v=exp(-900.0*p.x*p.x)*pow(max(0.0,1.0-1.9*abs(p.y)),2.0);
-    col=pale*h+tint*(0.7*v+0.9*exp(-90.0*p.y*p.y)*pow(max(0.0,1.0-abs(p.x)),3.0)*0.5);
-    float d=r-0.42;
-    col+=tint*0.07*exp(-700.0*d*d);
-    col+=vec3(1.0)*hot*pow(max(0.0,1.0-6.0*r),1.4);
-  } else if(shape<6.5){
-    float d=max(abs(p.x),abs(p.y));
-    col=mix(tint*inside(d,0.42,0.05),vec3(1.0),inside(d,0.25,0.05)*hot);
-    cover=inside(d,0.42,0.05)*0.8;
-    col+=tint*0.5*pow(max(0.0,1.0-r),2.0);
+    // Ember.
+    col=tint*exp(-9.0*r*r)*inside(r,0.9,0.1)+vec3(1.0)*hot*exp(-38.0*r*r);
+    cover=exp(-14.0*r*r)*0.7*inside(r,0.9,0.1);
   } else if(shape<16.5){
     // Tracer: hot slug in front, tapering tail behind.
     float t=clamp(p.y/ratio,0.0,1.0);
@@ -233,6 +202,21 @@ void main(){
     col=tint*cover;
     col=mix(col,vec3(1.0),inside(d,0.29,0.06)*hot);
     col+=tint*0.5*pow(max(0.0,1.0-d),1.8);
+  } else if(shape<22.5){
+    // Plasma slug: a dense hot head, and a sheath that tears off behind it.
+    float t=clamp(p.y/ratio,0.0,1.0);
+    float over=max(0.0,p.y-ratio);
+    float tear=noise(vec2(p.x*2.6+seed*31.0,p.y*1.5-time*46.0));
+    float fine=noise(vec2(p.x*6.0+seed*13.0,p.y*3.4-time*70.0));
+    float w=mix(0.22,0.8,pow(t,0.7))*(0.62+0.38*mix(tear,1.0,t*t));
+    float d=length(vec2(p.x/w,over/0.8));
+    float torn=mix(smoothstep(0.3,0.62,0.6*tear+0.4*fine+0.5*t),1.0,t*t);
+    float body=inside(d,0.88,0.16)*torn*smoothstep(0.0,0.25,t);
+    cover=body*0.9;
+    col=mix(tint*tint*0.7,tint,0.35+0.65*fine)*body;
+    float heart=inside(length(vec2(p.x/(0.42*w+0.05),over/0.42)),0.8,0.3)*smoothstep(0.45,0.95,t);
+    col=mix(col,vec3(1.0),heart*hot);
+    col+=tint*0.35*exp(-3.4*p.x*p.x)*pow(t,1.5)*step(over,0.9)*(1.0-over);
   } else if(shape<32.5){
     float f=max(0.0,1.0-r*r);
     col=tint*f*f*f;
@@ -258,29 +242,20 @@ void main(){
     float heat=pow(max(0.0,1.0-age*5.0),2.0);
     gl_FragColor=vec4(base*cover+(vec3(1.0,0.55,0.2)*inside(d,0.42,0.2)*heat)*power,cover);
     return;
-  } else if(shape<35.5){
-    // Plasma that sticks: blobs that shrink into beads.
-    float field=0.13/(dot(p,p)+0.02);
-    for(int i=0;i<6;i++){
-      float k=float(i);
-      float a=k*0.9+seed*6.28+1.7*hash(vec2(k,seed*19.0));
-      float l=0.2+0.52*hash(vec2(k+7.0,seed*29.0));
-      vec2 c=p-vec2(cos(a),sin(a))*l;
-      field+=0.034*(0.15+hash(vec2(k+3.0,seed*13.0)))/(dot(c,c)+0.004);
-    }
-    float need=1.0+3.2*age*age;
-    float body=smoothstep(need,need*1.18,field);
-    float skin=body*(1.0-smoothstep(need*1.18,need*2.1,field));
-    float cool=1.0-age;
-    col=tint*body*(0.35+0.5*cool)+mix(tint,pale,0.35)*skin*(0.1+0.35*cool);
-    col=mix(col,vec3(1.0),smoothstep(need*3.2,need*5.0,field)*cool*cool*hot);
-    cover=body*0.55*power;
-    col+=tint*0.3*cool*pow(max(0.0,1.0-r),2.0);
-    gl_FragColor=vec4(col*power,cover);
-    return;
   } else {
-    float d=abs(r-0.88);
-    col=(pale*inside(d,mix(0.09,0.02,age),0.03)+tint*0.35*exp(-90.0*d*d))*inside(r,0.99,0.01);
+    // Plasma burn: molten metal that runs down the plate, cools through dull red and leaves char.
+    float run=smoothstep(0.5,0.8,noise(vec2(p.x*7.0+seed*91.0,seed*17.0)))*smoothstep(0.0,0.3,age+0.12);
+    vec2 q=vec2(p.x,p.y>0.0?p.y/(1.0+0.9*run):p.y);
+    float d=length(q)+0.5*(noise(p*4.2+seed*53.0)-0.5)+0.16*(noise(p*11.0+seed*7.0)-0.5);
+    float heat=pow(max(0.0,1.0-age*1.15),1.7);
+    float burnt=inside(d,0.52,0.14);
+    float melt=inside(d,0.2+0.24*heat,0.09);
+    float vein=smoothstep(0.42,0.6,noise(p*8.0+seed*23.0));
+    vec3 glow=mix(vec3(0.62,0.07,0.02),mix(tint,vec3(1.0),heat*heat*0.55),smoothstep(0.08,0.5,heat));
+    cover=burnt*0.86*power;
+    col=glow*melt*(0.45+0.55*vein)*smoothstep(0.0,0.12,heat);
+    gl_FragColor=vec4(vec3(0.03,0.025,0.035)*cover+(col+tint*0.16*heat*exp(-5.0*r*r))*power,cover);
+    return;
   }
   gl_FragColor=vec4(col*power,cover*min(1.0,power));
 }`;

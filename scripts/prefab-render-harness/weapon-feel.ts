@@ -33,6 +33,7 @@ import { createVoxelHeldItem } from "../../packages/render/src/crew/voxel-held-i
 import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
 import { createCrewLocomotion } from "../../packages/render/src/crew/crew-locomotion";
 import { moldedLightRig } from "../../packages/render/src/molded-plastic";
+import { createLocalLightBudget } from "../../packages/render/src/local-light-budget";
 import { createVoxelFxPlayer } from "../../packages/render/src/equipment/voxel-item-fx";
 import {
   createCombatFx,
@@ -53,8 +54,8 @@ const MODEL: Record<string, { item: string; everyS: number }> = {
 };
 export const COLOURS: Record<string, string> = {
   ballistic: "#ffa63d",
-  laser: "#28e4ff",
-  plasma: "#c559ff",
+  laser: "#2fdcff",
+  plasma: "#ff3fd0",
 };
 const OUTFITS = [
   "crew-marine-chest,crew-marine-legs,crew-marine-boots,crew-marine-gloves,crew-marine-belt",
@@ -178,6 +179,8 @@ async function main() {
   for (let x = -7; x <= 7; x += 2) panel(x, WALL_Y + 0.15, false);
 
   const effects = createVoxelFxPlayer(scene, ship);
+  // The game shares its few local lights through this; weapon light waits for its answer.
+  const budget = createLocalLightBudget();
   const events: Record<string, number> = {};
   (
     effects as { feel?: { onEvent(f: (e: { kind: string }) => void): void } }
@@ -354,9 +357,7 @@ async function main() {
     {
       look: (action: CombatActionState) => {
         const fighter = bodies.get(action.characterId)?.fighter;
-        if (!fighter || fighter.item) return undefined;
-        const { profile } = fighter;
-        return { profile, color: COLOURS[profile.split(".")[0]] };
+        return fighter?.item ? undefined : fighter?.profile;
       },
     },
   );
@@ -425,6 +426,7 @@ async function main() {
       combat as { cameraKick?: (dt: number, out: Vector3) => boolean }
     ).cameraKick?.(dt, kick);
     if (nudge) game.target.addInPlace(kick);
+    budget.update(effects.getLocalLightSources(), { focus: game.target });
     scene.render();
     if (nudge) game.target.subtractInPlace(kick);
   }
@@ -566,12 +568,14 @@ async function main() {
       await stage(take);
       view("game", take);
       const meter = new SceneInstrumentation(scene);
-      const run = (shoot: boolean, count: number) => {
+      const run = async (shoot: boolean, count: number) => {
         const cpu: number[] = [];
         let draws = 0,
           drawsMax = 0,
           peak: Record<string, number> = {};
         for (let i = 0; i < count; i++) {
+          // Older effects load on demand, so let them, outside the clock.
+          await new Promise((r) => setTimeout(r, 0));
           const a = performance.now();
           frame(i * STEP, STEP, take, shoot);
           cpu.push(performance.now() - a);
@@ -583,6 +587,7 @@ async function main() {
         }
         cpu.sort((x, y) => x - y);
         return {
+          cpuP10Ms: cpu[Math.floor(count * 0.1)],
           cpuMedianMs: cpu[count >> 1],
           cpuP95Ms: cpu[Math.floor(count * 0.95)],
           drawsMean: draws / count,
@@ -590,10 +595,14 @@ async function main() {
           peak,
         };
       };
-      run(false, 30);
-      const quiet = run(false, frames);
-      run(true, 60);
-      const firing = run(true, frames);
+      await run(false, 30);
+      const quiet = await run(false, frames);
+      await run(true, 90);
+      await new Promise((r) => setTimeout(r, 1500));
+      squad.forEach((s, i) => s.place(take.fighters[i]));
+      await run(true, 30);
+      squad.forEach((s, i) => s.place(take.fighters[i]));
+      const firing = await run(true, frames);
       const result = {
         quiet,
         firing,
