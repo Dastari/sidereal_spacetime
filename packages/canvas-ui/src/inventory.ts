@@ -3302,7 +3302,7 @@ export function createInventoryUI(
       inspecting = undefined;
       return;
     }
-    tooltip(item, d, inspecting!.anchor, false);
+    tooltip(state, item, d, inspecting!.anchor, false);
     ui.hits.push({
       id: "item-details-close",
       label: "Close details",
