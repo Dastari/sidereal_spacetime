@@ -2,14 +2,22 @@
  * How often the server runs each view again while people walk and shoot (#498).
  * Judge by runs, not by milliseconds: runs do not depend on how busy the
  * machine is. Needs an isolated `-smoke` database that was just published:
- *   SIDEREAL_SMOKE_URL=... SIDEREAL_SMOKE_DATABASE=...-smoke tsx scripts/view-load.ts [out.json]
+ *   SIDEREAL_SMOKE_URL=... SIDEREAL_SMOKE_DATABASE=...-smoke tsx scripts/view-load.ts [out.json] [scene]
+ * Scenes: crew (default) walks and shoots aboard one ship, flight flies one with passengers and
+ * another player beside it, station visits Keystone. Use a new database for each.
  */
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { gameViewKeys } from "../packages/net/src/game-subscriptions";
-import { STARTER_CATALOG, STARTER_PREFAB_ID } from "./native-starter-smoke";
+import {
+  STARTER_CATALOG,
+  STARTER_PREFAB_ID,
+  enterNativePilot,
+  nextSequence,
+} from "./native-starter-smoke";
+import { placeKeystone } from "./station-smoke";
 import { operatorCall } from "./smoke-operator";
 
 const host = process.env.SIDEREAL_SMOKE_URL!,
@@ -67,8 +75,7 @@ async function player(name: string) {
     () => first(c.db.ownCombat.iter())?.weaponItemId === gun()!.id,
     name + " holds it",
   );
-  let sequence = 0n,
-    path = 0,
+  let path = 0,
     shots = 0;
   const actor = () => first(c.db.ownCharacters.iter());
   c.db.ownCharacters.onUpdate((_e, a, b) => {
@@ -76,7 +83,7 @@ async function player(name: string) {
   });
   const push = (dx: number, dy: number) =>
     c.reducers.setIntent({
-      sequence: ++sequence,
+      sequence: nextSequence(c),
       throttle: 0,
       turn: 0,
       dx,
@@ -89,6 +96,26 @@ async function player(name: string) {
     push,
     walked: () => path,
     shots: () => shots,
+    /** Steers a gentle curve and brakes again, as a pilot's client sends it. */
+    async fly(until: () => boolean) {
+      const steer = (throttle: number, turn: number) =>
+        c.reducers
+          .setIntent({
+            sequence: nextSequence(c),
+            throttle,
+            turn,
+            dx: 0,
+            dy: 0,
+            sprint: false,
+          })
+          .catch((error) => (refused.set(String(error), 1), undefined));
+      while (!until()) {
+        const phase = Math.floor(Date.now() / 1500) % 4;
+        await steer(phase < 2 ? 0.5 : -0.5, phase % 2 ? 0.3 : -0.3);
+        await sleep(100);
+      }
+      await steer(0, 0);
+    },
     /** Walks to and fro, one intent every 100 ms as the client sends them. */
     async act(until: () => boolean, walk: boolean, shoot: boolean) {
       let next = 0;
@@ -123,9 +150,10 @@ async function player(name: string) {
     },
   };
 }
+const refused = new Map<string, number>();
 type Player = Awaited<ReturnType<typeof player>>;
 
-/** Test database only: parks a guest's ship near enough to the host's to board. */
+/** Test database only: puts a ship somewhere, at rest. */
 function park(shipId: string, x: number, y: number) {
   execFileSync(".tools/spacetime/spacetime", [
     "--root-dir=.tools/spacetime",
@@ -135,7 +163,7 @@ function park(shipId: string, x: number, y: number) {
     "--yes",
     "--no-config",
     database,
-    `UPDATE ship_world_motion SET x = ${x}, y = ${y} WHERE ship_id = '${shipId}'`,
+    `UPDATE ship_world_motion SET x = ${x}, y = ${y}, vx = 0, vy = 0, omega = 0 WHERE ship_id = '${shipId}'`,
   ]);
 }
 const motionOf = (p: Player) =>
@@ -249,7 +277,7 @@ async function measure(name: string, players: Player[], seconds = 10) {
   );
   console.log(
     Object.entries(runs)
-      .slice(0, 45)
+      .slice(0, 60)
       .map(
         ([view, count]) =>
           `    ${view.padEnd(36)} ${(count / n).toFixed(2).padStart(6)} /step ${(count / s).toFixed(1).padStart(7)} /s ${((b.micros.get(view)! - (a.micros.get(view) ?? 0)) / 1000 / count).toFixed(2).padStart(6)} ms`,
@@ -276,32 +304,122 @@ async function during(
   await sleep(500);
 }
 
-operatorCall(
-  host,
-  database,
+const operator = (reducer: string, ...args: string[]) =>
+  operatorCall(host, database, reducer, ...args);
+/** Runs `measure` while the given players act. */
+async function whileActing(
+  acts: ((until: () => boolean) => Promise<void>)[],
+  name: string,
+  players: Player[],
+) {
+  let stop = false;
+  const work = acts.map((act) => act(() => stop));
+  await sleep(1000);
+  try {
+    await measure(name, players);
+  } finally {
+    stop = true;
+    await Promise.all(work);
+  }
+  await sleep(500);
+}
+
+const scenes: Record<string, () => Promise<void>> = {
+  async crew() {
+    const owner = await player("Load Host");
+    await sleep(3000);
+    await measure("1 player standing", [owner]);
+    await during("1 player walking", [owner], [owner], true, false);
+    const guests: Player[] = [];
+    for (let i = 1; i < 5; i++) {
+      const guest = await player(`Load Guest ${i}`);
+      await board(owner, guest, i);
+      guests.push(guest);
+    }
+    const all = [owner, ...guests];
+    await sleep(2000);
+    await measure("5 players standing", all);
+    await during("5 players, owner walking", [owner], all, true, false);
+    await during("5 players walking", all, all, true, false);
+    await during("5 players shooting", all, all, false, true);
+    await during("5 players walking and shooting", all, all, true, true);
+  },
+  async flight() {
+    const pilot = await player("Load Pilot");
+    await sleep(2000);
+    await enterNativePilot(pilot.c);
+    await sleep(1000);
+    await measure("1 pilot at rest", [pilot]);
+    const berth = motionOf(pilot);
+    await whileActing([pilot.fly], "1 pilot flying", [pilot]);
+    park(berth.shipId, berth.x, berth.y);
+    await sleep(500);
+    const guests: Player[] = [];
+    for (let i = 1; i < 4; i++) {
+      const guest = await player(`Load Guest ${i}`);
+      await board(pilot, guest, i);
+      guests.push(guest);
+    }
+    // Stays in their own ship close by and watches.
+    const watcher = await player("Load Watcher");
+    park(watcher.actor().shipId, berth.x + 90, berth.y + 90);
+    await sleep(2000);
+    const all = [pilot, ...guests, watcher];
+    await measure("pilot at rest, 3 guests, 1 ship watching", all);
+    await whileActing(
+      [pilot.fly],
+      "pilot flying, 3 guests, 1 ship watching",
+      all,
+    );
+    await whileActing(
+      [
+        pilot.fly,
+        ...guests.map(
+          (g) => (until: () => boolean) => g.act(until, true, false),
+        ),
+      ],
+      "pilot flying, 3 guests walking, 1 ship watching",
+      all,
+    );
+  },
+  async station() {
+    const [a, b] = [await player("Keystone One"), await player("Keystone Two")];
+    const home = motionOf(a);
+    park(b.actor().shipId, home.x + 60, home.y);
+    await sleep(1500);
+    await measure("2 players at home, no station", [a, b]);
+    placeKeystone(operator, home, home.systemId, [a.actor().id, b.actor().id], {
+      x: home.x + 60,
+      y: home.y,
+    });
+    await wait(() => a.c.db.visibleStations.count() === 1n, "station");
+    await sleep(1500);
+    await measure("2 players at home beside Keystone", [a, b]);
+    const { stationId } = first(a.c.db.visibleStations.iter());
+    const visit = async (p: Player) => {
+      await p.c.reducers.enterStation({ stationId });
+      await wait(() => p.actor().shipId === stationId, "aboard Keystone");
+      await sleep(1000);
+    };
+    await visit(a);
+    await measure("1 standing in Keystone, 1 at home", [a, b]);
+    await visit(b);
+    await measure("2 standing in Keystone", [a, b]);
+    await during("2 in Keystone, 1 walking", [a], [a, b], true, false);
+    await during("2 walking in Keystone", [a, b], [a, b], true, false);
+  },
+};
+const scene = scenes[process.argv[3] ?? "crew"];
+if (!scene) throw Error("Unknown scene");
+operator(
   "operator_set_starter_prefab",
   JSON.stringify(`view-load-${Date.now()}`),
   JSON.stringify(STARTER_PREFAB_ID),
   JSON.stringify(STARTER_CATALOG.revision),
   "false",
 );
-const owner = await player("Load Host");
-await sleep(3000);
-await measure("1 player standing", [owner]);
-await during("1 player walking", [owner], [owner], true, false);
-const guests: Player[] = [];
-for (let i = 1; i < 5; i++) {
-  const guest = await player(`Load Guest ${i}`);
-  await board(owner, guest, i);
-  guests.push(guest);
-}
-const all = [owner, ...guests];
-await sleep(2000);
-await measure("5 players standing", all);
-await during("5 players, owner walking", [owner], all, true, false);
-await during("5 players walking", all, all, true, false);
-await during("5 players shooting", all, all, false, true);
-await during("5 players walking and shooting", all, all, true, true);
+await scene();
+if (refused.size) console.log("refused:", [...refused.keys()].join("; "));
 if (process.argv[2])
   writeFileSync(process.argv[2], JSON.stringify(results, null, 1));
 process.exit(0);

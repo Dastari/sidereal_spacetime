@@ -1,9 +1,13 @@
 import { drawSlot, slotGrid } from "./slot-grid";
 import { createGlassFocusRing } from "./glass-focus";
 import { drawGlassMedia } from "./glass-media";
-import { drawCapacity } from "./inventory-controls";
+import { drawListRow } from "./kit/data/list-row";
+import { drawButton } from "./kit/display/button";
+import { drawEmptyState } from "./kit/display/card";
+import { drawSeparator, drawText } from "./kit/display/text";
+import { drawPager } from "./kit/overlays/toolbar";
 import type { Rect } from "./layout";
-import { drawServiceChoice, requestImage } from "./service-window";
+import { requestImage } from "./service-window";
 import { CanvasUI, palette } from "./toolkit";
 
 export interface RackInventoryState {
@@ -19,7 +23,6 @@ export interface RackInventoryState {
 type RackAction = (id: string, slot: number) => void;
 
 const slotId = (i: number) => "rack-slot-" + i;
-const slotNumber = (i: number) => String(i + 1).padStart(2, "0");
 
 /** Selection and paging are local. The owning inventory supplies all item locations. */
 export function createRackInventory(
@@ -50,21 +53,15 @@ export function createRackInventory(
       const occupied = slots[current];
       const stock = items.filter((item) => !slots.includes(item.id));
       const start = ui.hits.length;
-      ui.windowFrame("rack", title, r, true, () => {}, close);
+      const touch = ui.pointerType === "touch";
+      ui.windowFrame("rack", title, r, true, () => {}, close, { touch });
       if (ui.hits[start]?.id === "rack-surface") ui.hits[start].skipTab = true;
-      const x = r.x + 15,
-        w = r.w - 30;
-      drawCapacity(
-        ui,
-        { x, y: r.y + 54, w, h: 29 },
-        "Slots",
-        slots.filter((id) => id !== null).length,
-        slots.length,
-      );
+      const x = r.x + 14,
+        w = r.w - 28;
       const columns = slots.length === 4 ? 4 : 3;
       const rows = Math.max(1, Math.ceil(slots.length / columns));
       const width = (w + 6) / columns;
-      const height = Math.min(88, Math.max(148, r.h - 350) / rows);
+      const height = Math.min(96, Math.max(148, r.h - 330) / rows);
       const first = ui.hits.length;
       const targets: CanvasUI["hits"] = [];
       const grid = createGlassFocusRing(
@@ -73,138 +70,143 @@ export function createRackInventory(
         () => ui.invalidate(),
         { wrap: false },
       );
-      const top = r.y + 95;
+      const top = r.y + 54;
       const layout = slotGrid(
         { x, y: top },
         { columns, rows, width: width - 6, height: height - 6, gap: 6 },
       );
       slots.forEach((id, i) => {
         const item = items.find((entry) => entry.id === id);
-        const active = i === current;
         const rect = layout.at(i % columns, Math.floor(i / columns));
         const label = item?.name ?? (id === null ? "Empty" : "Unavailable");
         const key = slotId(i);
         drawSlot(ui, rect, {
-          well: true,
-          active,
-          focused: ui.focus === key,
+          empty: id === null,
+          selected: i === current,
+          focused: ui.keyboard && ui.focus === key,
           hovered: ui.hover === key,
         });
         ui.hits.push({
           id: key,
-          label: "Slot " + slotNumber(i) + ", " + label,
+          label: "Slot " + (i + 1) + ", " + label,
           rect,
           action: () => select(i),
           grid,
           a11y: {
             role: "slot",
             label,
+            selected: i === current,
             position: { index: i, total: slots.length },
           },
         });
-        ui.text(
-          slotNumber(i),
-          rect.x + 7,
-          rect.y + 6,
-          12,
-          active ? palette.text : palette.blue,
-        );
-        if (item?.icon && typeof Image !== "undefined") {
+        drawText(ui, String(i + 1), rect.x + 7, rect.y + 5, {
+          size: 12,
+          color: palette.muted,
+        });
+        if (item?.icon && typeof Image !== "undefined")
           drawGlassMedia(
             ui,
-            { x: rect.x + 18, y: rect.y + 5, w: rect.w - 24, h: rect.h - 10 },
+            { x: rect.x + 16, y: rect.y + 5, w: rect.w - 22, h: rect.h - 10 },
+            { image: requestImage(ui, item.icon), fit: "contain" },
+          );
+        else if (id !== null)
+          drawText(
+            ui,
+            label,
+            rect.x + rect.w / 2,
+            rect.y + (rect.h - 13) / 2 + 5,
             {
-              image: requestImage(ui, item.icon),
-              fit: "contain",
-              fallback: "◇",
+              size: 13,
+              align: "center",
+              width: rect.w - 12,
+              color: item ? palette.text : palette.muted,
             },
           );
-        } else {
-          const empty = id === null;
-          ui.text(
-            empty ? "+" : label,
-            empty ? rect.x + rect.w / 2 - 4 : rect.x + 8,
-            rect.y + rect.h / 2 - 6,
-            empty ? 18 : 12,
-            palette.muted,
-            rect.w - 16,
-          );
-        }
       });
-      const detail = top + rows * height + 4;
+      const button = touch ? 44 : 34;
+      const detail = top + rows * height + 6;
       const selectedItem = items.find((i) => i.id === occupied);
-      ui.text("SLOT " + slotNumber(current), x, detail + 2, 12, palette.blue);
-      ui.text(
+      drawText(
+        ui,
         selectedItem?.name ??
-          (occupied === null ? "Choose from stock" : "Unavailable"),
+          (occupied === null
+            ? `Slot ${current + 1} is empty`
+            : "Item unavailable"),
         x,
-        detail + 18,
-        17,
-        palette.text,
-        w - 114,
-      );
-      ui.button(
-        "rack-take",
-        "Take",
-        { x: x + w - 102, y: detail + 1, w: 102, h: 38 },
-        () => {
-          if (
-            current !== selected ||
-            !selectedItem ||
-            read().slots[current] !== selectedItem.id
-          )
-            return;
-          act(selectedItem.id, -1);
-          select(current);
+        detail + (button - 16) / 2,
+        {
+          size: 16,
+          color: selectedItem ? palette.text : palette.muted,
+          width: w - (selectedItem ? 104 : 0),
         },
-        { variant: "primary", disabled: !selectedItem, grid },
       );
-      const y = detail + 58;
-      const count = Math.max(1, Math.floor((r.y + r.h - y - 48) / 70));
+      if (selectedItem) {
+        drawButton(
+          ui,
+          "rack-take",
+          "Take",
+          { x: x + w - 92, y: detail, w: 92, h: button },
+          () => {
+            if (
+              current !== selected ||
+              read().slots[current] !== selectedItem.id
+            )
+              return;
+            act(selectedItem.id, -1);
+            select(current);
+          },
+          { variant: "primary", icon: "upload", grid },
+        );
+      }
+      let y = detail + button + 10;
+      drawSeparator(ui, { x, y: y - 6, w, h: 2 });
+      drawText(ui, "In stock", x, y + 3, { size: 16 });
+      drawText(ui, String(stock.length), x + w, y + 4, {
+        size: 15,
+        color: palette.muted,
+        align: "right",
+      });
+      y += 28;
+      const bottom = r.y + r.h - 12;
+      const rowH = touch ? 48 : 44;
+      const fitting = (space: number) =>
+        Math.max(1, Math.floor((space + 4) / (rowH + 4)));
+      const whole = fitting(bottom - y);
+      const paged = stock.length > whole;
+      const pager = touch ? 44 : 30;
+      const count = paged ? fitting(bottom - y - pager - 6) : whole;
       last = Math.max(0, Math.ceil(stock.length / count) - 1);
       page = Math.min(page, last);
-      ui.text("Stock  ·  " + stock.length, x, y + 6, 19, palette.text, w - 146);
-      ui.button(
-        "rack-prev",
-        "‹",
-        { x: x + w - 130, y, w: 34, h: 32 },
-        () => turn(-1),
-        { disabled: !page, grid },
-      );
-      ui.text(
-        page + 1 + " / " + (last + 1),
-        x + w - 84,
-        y + 8,
-        14,
-        palette.muted,
-        48,
-      );
-      ui.button(
-        "rack-next",
-        "›",
-        { x: x + w - 34, y, w: 34, h: 32 },
-        () => turn(1),
-        { disabled: page >= last, grid },
-      );
       if (!stock.length)
-        ui.text("No spare items in stock.", x, y + 57, 15, palette.muted, w);
+        drawEmptyState(
+          ui,
+          "rack-empty",
+          { x, y, w, h: Math.min(120, bottom - y) },
+          { title: "Nothing in stock" },
+        );
       stock.slice(page * count, (page + 1) * count).forEach((item, i) => {
         const canPlace = occupied === null && item.compatible;
-        drawServiceChoice(
+        drawListRow(
           ui,
-          { x, y: y + 40 + i * 70, w, h: 64 },
+          "rack-stock-" + item.id,
+          { x, y: y + i * (rowH + 4), w, h: rowH },
           {
-            id: "rack-stock-" + item.id,
-            text: item.name,
-            thumbnail: item.icon,
-            badge: canPlace ? "Place" : item.compatible ? "Occupied" : "No fit",
-            detail: !item.compatible
-              ? "Requires a different display"
-              : canPlace
-                ? "Place in slot " + slotNumber(current)
-                : "Select an empty slot or take its item",
+            title: item.name,
+            card: true,
+            icon: item.icon
+              ? (target, box) =>
+                  drawGlassMedia(target, box, {
+                    image: requestImage(target, item.icon),
+                    fit: "contain",
+                  })
+              : undefined,
+            meta: canPlace
+              ? "Place"
+              : item.compatible
+                ? "Slot in use"
+                : "Does not fit",
             disabled: !canPlace,
-            run: () => {
+            onPress: () => {
               const live = read();
               if (
                 !canPlace ||
@@ -222,6 +224,17 @@ export function createRackInventory(
         ui.hits.at(-1)!.grid = grid;
       });
       targets.push(...ui.hits.slice(first));
+      if (paged)
+        drawPager(
+          ui,
+          "rack-pager",
+          { x, y: bottom - pager, w, h: pager },
+          {
+            page: page + 1,
+            pages: last + 1,
+            change: (next) => turn(next - 1 - page),
+          },
+        );
       // Paging and fresh inventory snapshots may remove the focused button.
       // Keep arrow navigation inside this display even on the last page.
       if (

@@ -1173,6 +1173,8 @@ export function createGameUI(
       },
     });
   };
+  /** Where the last paint put the readings, so ground labels stay clear. */
+  let hudReadings: Rect | undefined;
   ui.draw = () => {
     if (
       inventory &&
@@ -1268,6 +1270,7 @@ export function createGameUI(
           backpackEquipped: state.inventory?.items.some(
             (i) => i.equipmentSlot === "back",
           ),
+          avoid: hudReadings && [hudReadings],
         },
       );
     else dismissGroundLootMenu(ui);
@@ -1511,6 +1514,7 @@ export function createGameUI(
       interaction.x = right - interaction.w;
     }
     let readings: Rect | undefined;
+    hudReadings = undefined;
     if (showStatus) {
       const r = status;
       const locker =
@@ -1549,6 +1553,7 @@ export function createGameUI(
                 ? "Emergency return"
                 : undefined,
       });
+      hudReadings = readings;
       if (lock) drawAirlockStatus(ui, airlock, lock);
       const { stationLift, stationNotice } = state;
       if (stationLift && state.connected) {
@@ -2346,7 +2351,6 @@ export { mountRackInventory, type RackInventoryState } from "./rack-inventory";
 export { mountComponentGallery } from "./component-gallery";
 export {
   drawSlot,
-  drawSlotInventory,
   drawTransferSlot,
   slotGrid,
   slotRefusal,

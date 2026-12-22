@@ -1,35 +1,45 @@
-import { it, expect, vi } from "vitest";
-import { enterOnFreshPower } from "./pilot-power";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SEAT_ATTEMPTS, SEAT_RETRY_MS, enterOnFreshPower } from "./pilot-power";
 const stale = new Error(
   "Ship power state is stale; wait for the next server power tick",
 );
-it("waits for a newer solve before retrying the same entry request", async () => {
-  vi.useFakeTimers();
-  try {
-    let tick = 10n;
-    const enter = vi.fn().mockRejectedValueOnce(stale).mockResolvedValue("ok");
-    const pending = enterOnFreshPower(enter, () => tick);
-    await vi.advanceTimersByTimeAsync(80);
-    expect(enter).toHaveBeenCalledOnce();
-    tick++;
-    await vi.advanceTimersByTimeAsync(20);
-    await expect(pending).resolves.toBe("ok");
-    expect(enter).toHaveBeenCalledTimes(2);
-  } finally {
-    vi.useRealTimers();
-  }
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+it("repeats the same entry request after a pause while the server is behind", async () => {
+  const enter = vi.fn().mockRejectedValueOnce(stale).mockResolvedValue("ok");
+  const pending = enterOnFreshPower(enter, () => true);
+  await vi.advanceTimersByTimeAsync(SEAT_RETRY_MS - 1);
+  expect(enter).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  await expect(pending).resolves.toBe("ok");
+  expect(enter).toHaveBeenCalledTimes(2);
 });
-it("stops for missing context, non-power errors or repeated refusals", async () => {
-  for (const [error, valid, attempts] of [
+it("stops without power or context, for other errors and after repeated refusals", async () => {
+  for (const [error, powered, attempts] of [
     [stale, false, 1],
     [new Error("Denied"), true, 1],
-    [stale, true, 3],
+    [new Error("Occupy the control station to pilot"), true, 1],
+    [stale, true, SEAT_ATTEMPTS],
   ] as const) {
-    let tick = 0n;
     const enter = vi.fn().mockRejectedValue(error);
-    await expect(
-      enterOnFreshPower(enter, () => (valid ? ++tick : undefined)),
+    const refused = expect(
+      enterOnFreshPower(enter, () => powered),
     ).rejects.toBe(error);
+    await vi.runAllTimersAsync();
+    await refused;
     expect(enter).toHaveBeenCalledTimes(attempts);
   }
+});
+it("does not ask again when the power fails or the window closes during the pause", async () => {
+  let powered = true;
+  const enter = vi.fn().mockRejectedValue(stale);
+  const refused = expect(enterOnFreshPower(enter, () => powered)).rejects.toBe(
+    stale,
+  );
+  await vi.advanceTimersByTimeAsync(SEAT_RETRY_MS / 2);
+  powered = false;
+  await vi.runAllTimersAsync();
+  await refused;
+  expect(enter).toHaveBeenCalledOnce();
 });
