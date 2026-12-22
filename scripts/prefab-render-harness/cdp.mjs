@@ -36,6 +36,25 @@ export async function up(url) {
   }
 }
 
+/** Stop a child when this process ends for any reason, including a kill it cannot catch. */
+function endWithUs(child, marker) {
+  // The watcher reads a pipe only we hold open, so our death is its end of file.
+  const watcher = spawn(
+    "/bin/sh",
+    [
+      "-c",
+      'ours() { grep -qaF -- "$2" "/proc/$1/cmdline" 2>/dev/null; }; cat >/dev/null; ours "$@" && kill "$1"; sleep 3; ours "$@" && kill -9 "$1"; :',
+      "watcher",
+      String(child.pid),
+      marker,
+    ],
+    { stdio: ["pipe", "ignore", "ignore"], detached: true },
+  );
+  watcher.unref();
+  watcher.stdin.unref();
+  child.once("exit", () => watcher.kill());
+}
+
 export async function startHarness(port) {
   const base = `http://127.0.0.1:${port}/`;
   if (await up(base)) return null;
@@ -54,6 +73,7 @@ export async function startHarness(port) {
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
+  endWithUs(vite, "prefab-render-harness/vite.config.ts");
   vite.stderr.on("data", (d) => process.stderr.write(d));
   for (let i = 0; i < 120; i++) {
     if (await up(base)) return vite;
@@ -84,6 +104,7 @@ export async function launchChrome(width, height) {
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
+  endWithUs(chrome, profile);
   const endpoint = await new Promise((ok, fail) => {
     let buf = "";
     const timer = setTimeout(
