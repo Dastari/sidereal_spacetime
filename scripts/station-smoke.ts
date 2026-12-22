@@ -11,6 +11,7 @@ import {
 } from "../packages/sim/src/station-structure";
 import { stationShopSmoke } from "./station-shop-smoke";
 import { nextSequence } from "./native-starter-smoke";
+import { roundFurniture } from "./station-smoke-route";
 import { stationWaysSmoke } from "./station-ways-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
@@ -72,21 +73,28 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
       points: readonly (readonly [number, number])[],
       sprint = true,
     ) {
-      for (const [x, y] of points)
-        for (let tries = 0; ; tries++) {
-          const { localX, localY } = actor(),
-            dx = x - localX,
-            dy = y - localY,
-            d = Math.hypot(dx, dy);
-          if (d < 0.5) break;
-          assert(
-            tries < 400,
-            `${name} stuck at ${localX.toFixed(2)},${localY.toFixed(2)} on the way to ${x},${y}`,
-          );
-          const scale = Math.min(1, d / 1.2) / d;
-          await push(dx * scale, dy * scale, sprint && d > 3);
-          await new Promise((r) => setTimeout(r, 60));
-        }
+      for (const point of points)
+        for (const [i, [x, y], way] of roundFurniture(
+          station,
+          [...c.db.ownStationVisit.iter()][0]?.deck ?? 2,
+          [actor().localX, actor().localY],
+          point,
+        ).map((p, i, all) => [i, p, all] as const))
+          for (let tries = 0; ; tries++) {
+            const { localX, localY } = actor(),
+              dx = x - localX,
+              dy = y - localY,
+              d = Math.hypot(dx, dy);
+            // A corner is turned close, or the wall catches a shoulder.
+            if (d < (i < way.length - 1 ? 0.3 : 0.5)) break;
+            assert(
+              tries < 400,
+              `${name} stuck at ${localX.toFixed(2)},${localY.toFixed(2)} on the way to ${x},${y}`,
+            );
+            const scale = Math.min(1, d / 1.2) / d;
+            await push(dx * scale, dy * scale, sprint && d > 3);
+            await new Promise((r) => setTimeout(r, 60));
+          }
       await push(0, 0);
     },
   };

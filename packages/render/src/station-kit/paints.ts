@@ -86,9 +86,7 @@ export function stationKitTables(
     emissive = new Uint8Array(size).fill(255),
     finish = new Uint8Array(size).fill(255);
   rows.forEach((name, row) => {
-    const [plain, room] = (
-        typeof name === "string" ? name : "safety"
-      )
+    const [plain, room] = (typeof name === "string" ? name : "safety")
         .split(":")
         .reverse() as [string, ("public" | "works")?],
       works = room === "works",

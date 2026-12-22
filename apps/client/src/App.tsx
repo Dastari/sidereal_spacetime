@@ -200,7 +200,11 @@ import {
   type FixtureAction,
   type StationSpot,
 } from "./station-arena";
-import { stationAirlockAction } from "./station-airlock";
+import {
+  airlockBearings,
+  stationAirlockAction,
+  stationHatchCues,
+} from "./station-airlock";
 import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -2287,6 +2291,14 @@ export default function App({
       visorNote,
     ),
     eva: evaHud,
+    airlocks:
+      c && ready && actor?.connected && evaBody
+        ? airlockBearings({
+            stations: stationRows,
+            body: evaBody,
+            home: ship,
+          })
+        : undefined,
     inventory: {
       ...inventory,
       medkit,
@@ -4034,13 +4046,16 @@ export default function App({
         evaShipPose &&
         !awaitingInterior &&
         evaBody
-          ? exteriorHatches({
-              reference: evaShipPose,
-              body: evaBody,
-              rows: logicRows,
-              motions: c.db.visibleShipMotion.iter(),
-              descriptions: c.db.visibleShipDescriptions.iter(),
-            })
+          ? [
+              ...exteriorHatches({
+                reference: evaShipPose,
+                body: evaBody,
+                rows: logicRows,
+                motions: c.db.visibleShipMotion.iter(),
+                descriptions: c.db.visibleShipDescriptions.iter(),
+              }),
+              ...stationHatchCues(stationRows, evaBody, evaShipPose),
+            ]
           : [],
       eva: evaView ?? null,
       airlockCycle: null,
