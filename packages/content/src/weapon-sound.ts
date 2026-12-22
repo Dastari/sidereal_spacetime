@@ -1,3 +1,4 @@
+import { LEGENDARY_GUNS, legendaryGunReload } from "./legendary-guns";
 import { MILITARY_GUNS, militaryGunReload } from "./military-guns";
 import type { WeaponDamage, WeaponFamily } from "./weapon-feel";
 
@@ -61,6 +62,22 @@ export const WEAPON_SOUNDS: Readonly<Record<string, WeaponSound>> = {
       },
     ]),
   ),
+  ...Object.fromEntries(
+    LEGENDARY_GUNS.map((g): [string, WeaponSound] => [
+      g.id,
+      { profile: g.fxProfile, reload: legendaryGunReload(g.id) },
+    ]),
+  ),
+  "legend-hr12-bailiff": {
+    profile: "ballistic.heavy-pistol",
+    reload: legendaryGunReload("legend-hr12-bailiff"),
+    cylinder: true,
+  },
+  "legend-sx5-stillwater": {
+    profile: "ballistic.smg",
+    reload: legendaryGunReload("legend-sx5-stillwater"),
+    suppressed: true,
+  },
 };
 
 export function weaponSound(id: string | null | undefined) {
