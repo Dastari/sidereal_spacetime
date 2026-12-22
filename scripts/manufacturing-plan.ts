@@ -1,5 +1,5 @@
-import { SHIP_THEME_IDS } from "@sidereal/content/ship-prefab";
 import {
+  FACTORY_THEMES,
   MACHINE_CLIPS,
   MACHINE_SIZES,
   machineLayout,
@@ -43,7 +43,7 @@ if (!target) {
                 : {}),
               clips: MACHINE_CLIPS,
               models: Object.fromEntries(
-                SHIP_THEME_IDS.map((theme) => [
+                FACTORY_THEMES.map((theme) => [
                   theme,
                   "assets/art-library/industry/r004/" +
                     id +
