@@ -311,7 +311,7 @@ export function createCharacterSheet(
     const armor = characterArmorMitigation(worn);
     const held = itemDefinitionOf(worn.find((i) => i.equipmentSlot === "hand"));
     const calibre = held && calibreBallisticsForWeapon(held.id);
-    let y = r.y + 4;
+    let y = r.y;
     drawIcon(ui, { x: r.x, y: y + 4, w: 28, h: 28 }, "map-pin", {
       color: palette.text,
     });
@@ -372,7 +372,7 @@ export function createCharacterSheet(
     );
     const left = y;
     const x = wide ? r.x + w + gap : r.x;
-    y = wide ? r.y + 4 : y + 6;
+    y = wide ? r.y : y + 6;
     const facts = (
       title: string,
       rows: readonly { label: string; value: string }[],
@@ -404,7 +404,7 @@ export function createCharacterSheet(
           : "None",
       },
     ]);
-    return Math.max(left, y) - r.y;
+    return Math.max(left - 11, y - 14) - r.y;
   }
   const drawPaint = createGearPaintControls("character-paint");
   function equipment(
@@ -622,14 +622,20 @@ export function createCharacterSheet(
             options.cosmetics?.appearance?.(),
           );
         else {
-          const size = Math.round(cell * 0.5);
+          const lit = over || focused;
+          // The gear marks are small pictures, so fade them or they look worn.
+          const picture = glyph.startsWith("equipment-");
+          const size = Math.round(cell * (picture ? 0.62 : 0.5));
           const at = (cell - size) / 2;
+          ui.ctx.save();
+          if (picture) ui.ctx.globalAlpha *= lit ? 0.85 : 0.4;
           drawIcon(
             ui,
             { x: box.x + at, y: box.y + at, w: size, h: size },
             glyph,
-            { color: over || focused ? palette.blue : palette.line },
+            { color: lit ? palette.blue : palette.line },
           );
+          ui.ctx.restore();
           if (
             !options.holdingItem?.() &&
             (focused || (over && ui.pointerType === "mouse"))
@@ -784,17 +790,18 @@ export function createCharacterSheet(
       );
     }
     if (!rows.length) {
+      const emptyH = Math.max(100, Math.min(170, h - titleH));
       drawEmptyState(
         ui,
         "gear-empty",
-        { x: r.x, y: r.y + titleH, w: r.w, h: 170 },
+        { x: r.x, y: r.y + titleH, w: r.w, h: emptyH },
         {
           icon: "shirt",
           title: "No gear to equip",
           detail: "Gear you carry or that is in a nearby locker shows here.",
         },
       );
-      return titleH + 170;
+      return titleH + emptyH;
     }
     shown.forEach((row, i) =>
       drawGearRow(
