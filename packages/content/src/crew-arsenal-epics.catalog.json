@@ -5,7 +5,7 @@
   "parts": {
     "epic.kilnborn.helmet": {
       "label": "Kilnborn helmet",
-      "family": "kilnborn",
+      "family": "Kilnborn",
       "set": "epic.kilnborn",
       "quality": "epic",
       "weight": "heavy",
@@ -50,7 +50,7 @@
     },
     "epic.kilnborn.chest": {
       "label": "Kilnborn chest",
-      "family": "kilnborn",
+      "family": "Kilnborn",
       "set": "epic.kilnborn",
       "quality": "epic",
       "weight": "heavy",
@@ -90,7 +90,7 @@
     },
     "epic.kilnborn.shoulders": {
       "label": "Kilnborn shoulders",
-      "family": "kilnborn",
+      "family": "Kilnborn",
       "set": "epic.kilnborn",
       "quality": "epic",
       "weight": "heavy",
@@ -129,7 +129,7 @@
     },
     "epic.kilnborn.gloves": {
       "label": "Kilnborn gloves",
-      "family": "kilnborn",
+      "family": "Kilnborn",
       "set": "epic.kilnborn",
       "quality": "epic",
       "weight": "heavy",
@@ -168,7 +168,7 @@
     },
     "epic.kilnborn.belt": {
       "label": "Kilnborn belt",
-      "family": "kilnborn",
+      "family": "Kilnborn",
       "set": "epic.kilnborn",
       "quality": "epic",
       "weight": "heavy",
@@ -207,7 +207,7 @@
     },
     "epic.kilnborn.legs": {
       "label": "Kilnborn legs",
-      "family": "kilnborn",
+      "family": "Kilnborn",
       "set": "epic.kilnborn",
       "quality": "epic",
       "weight": "heavy",
@@ -247,7 +247,7 @@
     },
     "epic.kilnborn.boots": {
       "label": "Kilnborn boots",
-      "family": "kilnborn",
+      "family": "Kilnborn",
       "set": "epic.kilnborn",
       "quality": "epic",
       "weight": "heavy",
@@ -286,7 +286,7 @@
     },
     "epic.kilnborn.back": {
       "label": "Kilnborn pack",
-      "family": "kilnborn",
+      "family": "Kilnborn",
       "set": "epic.kilnborn",
       "quality": "epic",
       "weight": "heavy",
@@ -320,7 +320,7 @@
     },
     "epic.understory.helmet": {
       "label": "Understory helmet",
-      "family": "understory",
+      "family": "Understory",
       "set": "epic.understory",
       "quality": "epic",
       "weight": "medium",
@@ -367,7 +367,7 @@
     },
     "epic.understory.chest": {
       "label": "Understory chest",
-      "family": "understory",
+      "family": "Understory",
       "set": "epic.understory",
       "quality": "epic",
       "weight": "medium",
@@ -409,7 +409,7 @@
     },
     "epic.understory.shoulders": {
       "label": "Understory shoulders",
-      "family": "understory",
+      "family": "Understory",
       "set": "epic.understory",
       "quality": "epic",
       "weight": "medium",
@@ -450,7 +450,7 @@
     },
     "epic.understory.gloves": {
       "label": "Understory gloves",
-      "family": "understory",
+      "family": "Understory",
       "set": "epic.understory",
       "quality": "epic",
       "weight": "medium",
@@ -491,7 +491,7 @@
     },
     "epic.understory.belt": {
       "label": "Understory belt",
-      "family": "understory",
+      "family": "Understory",
       "set": "epic.understory",
       "quality": "epic",
       "weight": "medium",
@@ -532,7 +532,7 @@
     },
     "epic.understory.legs": {
       "label": "Understory legs",
-      "family": "understory",
+      "family": "Understory",
       "set": "epic.understory",
       "quality": "epic",
       "weight": "medium",
@@ -574,7 +574,7 @@
     },
     "epic.understory.boots": {
       "label": "Understory boots",
-      "family": "understory",
+      "family": "Understory",
       "set": "epic.understory",
       "quality": "epic",
       "weight": "medium",
@@ -615,7 +615,7 @@
     },
     "epic.understory.back": {
       "label": "Understory pack",
-      "family": "understory",
+      "family": "Understory",
       "set": "epic.understory",
       "quality": "epic",
       "weight": "medium",
@@ -651,7 +651,7 @@
     },
     "epic.lamplighter.helmet": {
       "label": "Lamplighter helmet",
-      "family": "lamplighter",
+      "family": "Lamplighter",
       "set": "epic.lamplighter",
       "quality": "epic",
       "weight": "light",
@@ -685,7 +685,7 @@
     },
     "epic.lamplighter.chest": {
       "label": "Lamplighter chest",
-      "family": "lamplighter",
+      "family": "Lamplighter",
       "set": "epic.lamplighter",
       "quality": "epic",
       "weight": "light",
@@ -725,7 +725,7 @@
     },
     "epic.lamplighter.shoulders": {
       "label": "Lamplighter shoulders",
-      "family": "lamplighter",
+      "family": "Lamplighter",
       "set": "epic.lamplighter",
       "quality": "epic",
       "weight": "light",
@@ -764,7 +764,7 @@
     },
     "epic.lamplighter.gloves": {
       "label": "Lamplighter gloves",
-      "family": "lamplighter",
+      "family": "Lamplighter",
       "set": "epic.lamplighter",
       "quality": "epic",
       "weight": "light",
@@ -803,7 +803,7 @@
     },
     "epic.lamplighter.belt": {
       "label": "Lamplighter belt",
-      "family": "lamplighter",
+      "family": "Lamplighter",
       "set": "epic.lamplighter",
       "quality": "epic",
       "weight": "light",
@@ -842,7 +842,7 @@
     },
     "epic.lamplighter.legs": {
       "label": "Lamplighter legs",
-      "family": "lamplighter",
+      "family": "Lamplighter",
       "set": "epic.lamplighter",
       "quality": "epic",
       "weight": "light",
@@ -882,7 +882,7 @@
     },
     "epic.lamplighter.boots": {
       "label": "Lamplighter boots",
-      "family": "lamplighter",
+      "family": "Lamplighter",
       "set": "epic.lamplighter",
       "quality": "epic",
       "weight": "light",
@@ -921,7 +921,7 @@
     },
     "epic.lamplighter.back": {
       "label": "Lamplighter pack",
-      "family": "lamplighter",
+      "family": "Lamplighter",
       "set": "epic.lamplighter",
       "quality": "epic",
       "weight": "light",
@@ -955,7 +955,7 @@
     },
     "epic.magpie.helmet": {
       "label": "Magpie helmet",
-      "family": "magpie",
+      "family": "Magpie",
       "set": "epic.magpie",
       "quality": "epic",
       "weight": "light",
@@ -1000,7 +1000,7 @@
     },
     "epic.magpie.chest": {
       "label": "Magpie chest",
-      "family": "magpie",
+      "family": "Magpie",
       "set": "epic.magpie",
       "quality": "epic",
       "weight": "light",
@@ -1040,7 +1040,7 @@
     },
     "epic.magpie.shoulders": {
       "label": "Magpie shoulders",
-      "family": "magpie",
+      "family": "Magpie",
       "set": "epic.magpie",
       "quality": "epic",
       "weight": "light",
@@ -1079,7 +1079,7 @@
     },
     "epic.magpie.gloves": {
       "label": "Magpie gloves",
-      "family": "magpie",
+      "family": "Magpie",
       "set": "epic.magpie",
       "quality": "epic",
       "weight": "light",
@@ -1118,7 +1118,7 @@
     },
     "epic.magpie.belt": {
       "label": "Magpie belt",
-      "family": "magpie",
+      "family": "Magpie",
       "set": "epic.magpie",
       "quality": "epic",
       "weight": "light",
@@ -1157,7 +1157,7 @@
     },
     "epic.magpie.legs": {
       "label": "Magpie legs",
-      "family": "magpie",
+      "family": "Magpie",
       "set": "epic.magpie",
       "quality": "epic",
       "weight": "light",
@@ -1197,7 +1197,7 @@
     },
     "epic.magpie.boots": {
       "label": "Magpie boots",
-      "family": "magpie",
+      "family": "Magpie",
       "set": "epic.magpie",
       "quality": "epic",
       "weight": "light",
@@ -1236,7 +1236,7 @@
     },
     "epic.magpie.back": {
       "label": "Magpie pack",
-      "family": "magpie",
+      "family": "Magpie",
       "set": "epic.magpie",
       "quality": "epic",
       "weight": "light",
@@ -1269,7 +1269,7 @@
     },
     "epic.nightshift.helmet": {
       "label": "Nightshift helmet",
-      "family": "nightshift",
+      "family": "Nightshift",
       "set": "epic.nightshift",
       "quality": "epic",
       "weight": "light",
@@ -1315,7 +1315,7 @@
     },
     "epic.nightshift.chest": {
       "label": "Nightshift chest",
-      "family": "nightshift",
+      "family": "Nightshift",
       "set": "epic.nightshift",
       "quality": "epic",
       "weight": "light",
@@ -1356,7 +1356,7 @@
     },
     "epic.nightshift.shoulders": {
       "label": "Nightshift shoulders",
-      "family": "nightshift",
+      "family": "Nightshift",
       "set": "epic.nightshift",
       "quality": "epic",
       "weight": "light",
@@ -1396,7 +1396,7 @@
     },
     "epic.nightshift.gloves": {
       "label": "Nightshift gloves",
-      "family": "nightshift",
+      "family": "Nightshift",
       "set": "epic.nightshift",
       "quality": "epic",
       "weight": "light",
@@ -1436,7 +1436,7 @@
     },
     "epic.nightshift.belt": {
       "label": "Nightshift belt",
-      "family": "nightshift",
+      "family": "Nightshift",
       "set": "epic.nightshift",
       "quality": "epic",
       "weight": "light",
@@ -1476,7 +1476,7 @@
     },
     "epic.nightshift.legs": {
       "label": "Nightshift legs",
-      "family": "nightshift",
+      "family": "Nightshift",
       "set": "epic.nightshift",
       "quality": "epic",
       "weight": "light",
@@ -1517,7 +1517,7 @@
     },
     "epic.nightshift.boots": {
       "label": "Nightshift boots",
-      "family": "nightshift",
+      "family": "Nightshift",
       "set": "epic.nightshift",
       "quality": "epic",
       "weight": "light",
@@ -1557,7 +1557,7 @@
     },
     "epic.nightshift.back": {
       "label": "Nightshift pack",
-      "family": "nightshift",
+      "family": "Nightshift",
       "set": "epic.nightshift",
       "quality": "epic",
       "weight": "light",
@@ -1592,7 +1592,7 @@
     },
     "epic.honeywarden.helmet": {
       "label": "Honeywarden helmet",
-      "family": "honeywarden",
+      "family": "Honeywarden",
       "set": "epic.honeywarden",
       "quality": "epic",
       "weight": "medium",
@@ -1638,7 +1638,7 @@
     },
     "epic.honeywarden.chest": {
       "label": "Honeywarden chest",
-      "family": "honeywarden",
+      "family": "Honeywarden",
       "set": "epic.honeywarden",
       "quality": "epic",
       "weight": "medium",
@@ -1679,7 +1679,7 @@
     },
     "epic.honeywarden.shoulders": {
       "label": "Honeywarden shoulders",
-      "family": "honeywarden",
+      "family": "Honeywarden",
       "set": "epic.honeywarden",
       "quality": "epic",
       "weight": "medium",
@@ -1719,7 +1719,7 @@
     },
     "epic.honeywarden.gloves": {
       "label": "Honeywarden gloves",
-      "family": "honeywarden",
+      "family": "Honeywarden",
       "set": "epic.honeywarden",
       "quality": "epic",
       "weight": "medium",
@@ -1759,7 +1759,7 @@
     },
     "epic.honeywarden.belt": {
       "label": "Honeywarden belt",
-      "family": "honeywarden",
+      "family": "Honeywarden",
       "set": "epic.honeywarden",
       "quality": "epic",
       "weight": "medium",
@@ -1799,7 +1799,7 @@
     },
     "epic.honeywarden.legs": {
       "label": "Honeywarden legs",
-      "family": "honeywarden",
+      "family": "Honeywarden",
       "set": "epic.honeywarden",
       "quality": "epic",
       "weight": "medium",
@@ -1840,7 +1840,7 @@
     },
     "epic.honeywarden.boots": {
       "label": "Honeywarden boots",
-      "family": "honeywarden",
+      "family": "Honeywarden",
       "set": "epic.honeywarden",
       "quality": "epic",
       "weight": "medium",
@@ -1880,7 +1880,7 @@
     },
     "epic.honeywarden.back": {
       "label": "Honeywarden pack",
-      "family": "honeywarden",
+      "family": "Honeywarden",
       "set": "epic.honeywarden",
       "quality": "epic",
       "weight": "medium",
@@ -1915,7 +1915,7 @@
     },
     "epic.firstlight.helmet": {
       "label": "Firstlight helmet",
-      "family": "firstlight",
+      "family": "Firstlight",
       "set": "epic.firstlight",
       "quality": "epic",
       "weight": "medium",
@@ -1961,7 +1961,7 @@
     },
     "epic.firstlight.chest": {
       "label": "Firstlight chest",
-      "family": "firstlight",
+      "family": "Firstlight",
       "set": "epic.firstlight",
       "quality": "epic",
       "weight": "medium",
@@ -2002,7 +2002,7 @@
     },
     "epic.firstlight.shoulders": {
       "label": "Firstlight shoulders",
-      "family": "firstlight",
+      "family": "Firstlight",
       "set": "epic.firstlight",
       "quality": "epic",
       "weight": "medium",
@@ -2042,7 +2042,7 @@
     },
     "epic.firstlight.gloves": {
       "label": "Firstlight gloves",
-      "family": "firstlight",
+      "family": "Firstlight",
       "set": "epic.firstlight",
       "quality": "epic",
       "weight": "medium",
@@ -2082,7 +2082,7 @@
     },
     "epic.firstlight.belt": {
       "label": "Firstlight belt",
-      "family": "firstlight",
+      "family": "Firstlight",
       "set": "epic.firstlight",
       "quality": "epic",
       "weight": "medium",
@@ -2122,7 +2122,7 @@
     },
     "epic.firstlight.legs": {
       "label": "Firstlight legs",
-      "family": "firstlight",
+      "family": "Firstlight",
       "set": "epic.firstlight",
       "quality": "epic",
       "weight": "medium",
@@ -2163,7 +2163,7 @@
     },
     "epic.firstlight.boots": {
       "label": "Firstlight boots",
-      "family": "firstlight",
+      "family": "Firstlight",
       "set": "epic.firstlight",
       "quality": "epic",
       "weight": "medium",
@@ -2203,7 +2203,7 @@
     },
     "epic.firstlight.back": {
       "label": "Firstlight pack",
-      "family": "firstlight",
+      "family": "Firstlight",
       "set": "epic.firstlight",
       "quality": "epic",
       "weight": "medium",
@@ -2238,7 +2238,7 @@
     },
     "epic.tidewall.helmet": {
       "label": "Tidewall helmet",
-      "family": "tidewall",
+      "family": "Tidewall",
       "set": "epic.tidewall",
       "quality": "epic",
       "weight": "heavy",
@@ -2288,7 +2288,7 @@
     },
     "epic.tidewall.chest": {
       "label": "Tidewall chest",
-      "family": "tidewall",
+      "family": "Tidewall",
       "set": "epic.tidewall",
       "quality": "epic",
       "weight": "heavy",
@@ -2329,7 +2329,7 @@
     },
     "epic.tidewall.shoulders": {
       "label": "Tidewall shoulders",
-      "family": "tidewall",
+      "family": "Tidewall",
       "set": "epic.tidewall",
       "quality": "epic",
       "weight": "heavy",
@@ -2369,7 +2369,7 @@
     },
     "epic.tidewall.gloves": {
       "label": "Tidewall gloves",
-      "family": "tidewall",
+      "family": "Tidewall",
       "set": "epic.tidewall",
       "quality": "epic",
       "weight": "heavy",
@@ -2409,7 +2409,7 @@
     },
     "epic.tidewall.belt": {
       "label": "Tidewall belt",
-      "family": "tidewall",
+      "family": "Tidewall",
       "set": "epic.tidewall",
       "quality": "epic",
       "weight": "heavy",
@@ -2449,7 +2449,7 @@
     },
     "epic.tidewall.legs": {
       "label": "Tidewall legs",
-      "family": "tidewall",
+      "family": "Tidewall",
       "set": "epic.tidewall",
       "quality": "epic",
       "weight": "heavy",
@@ -2490,7 +2490,7 @@
     },
     "epic.tidewall.boots": {
       "label": "Tidewall boots",
-      "family": "tidewall",
+      "family": "Tidewall",
       "set": "epic.tidewall",
       "quality": "epic",
       "weight": "heavy",
@@ -2530,7 +2530,7 @@
     },
     "epic.tidewall.back": {
       "label": "Tidewall pack",
-      "family": "tidewall",
+      "family": "Tidewall",
       "set": "epic.tidewall",
       "quality": "epic",
       "weight": "heavy",
@@ -2565,7 +2565,7 @@
     },
     "epic.bulkhead.helmet": {
       "label": "Bulkhead helmet",
-      "family": "bulkhead",
+      "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
       "weight": "heavy",
@@ -2612,7 +2612,7 @@
     },
     "epic.bulkhead.chest": {
       "label": "Bulkhead chest",
-      "family": "bulkhead",
+      "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
       "weight": "heavy",
@@ -2654,7 +2654,7 @@
     },
     "epic.bulkhead.shoulders": {
       "label": "Bulkhead shoulders",
-      "family": "bulkhead",
+      "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
       "weight": "heavy",
@@ -2695,7 +2695,7 @@
     },
     "epic.bulkhead.gloves": {
       "label": "Bulkhead gloves",
-      "family": "bulkhead",
+      "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
       "weight": "heavy",
@@ -2736,7 +2736,7 @@
     },
     "epic.bulkhead.belt": {
       "label": "Bulkhead belt",
-      "family": "bulkhead",
+      "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
       "weight": "heavy",
@@ -2777,7 +2777,7 @@
     },
     "epic.bulkhead.legs": {
       "label": "Bulkhead legs",
-      "family": "bulkhead",
+      "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
       "weight": "heavy",
@@ -2819,7 +2819,7 @@
     },
     "epic.bulkhead.boots": {
       "label": "Bulkhead boots",
-      "family": "bulkhead",
+      "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
       "weight": "heavy",
@@ -2860,7 +2860,7 @@
     },
     "epic.bulkhead.back": {
       "label": "Bulkhead pack",
-      "family": "bulkhead",
+      "family": "Bulkhead",
       "set": "epic.bulkhead",
       "quality": "epic",
       "weight": "heavy",
@@ -2896,7 +2896,7 @@
     },
     "epic.longcomet.helmet": {
       "label": "Long Comet helmet",
-      "family": "longcomet",
+      "family": "Long Comet",
       "set": "epic.longcomet",
       "quality": "epic",
       "weight": "heavy",
@@ -2942,7 +2942,7 @@
     },
     "epic.longcomet.chest": {
       "label": "Long Comet chest",
-      "family": "longcomet",
+      "family": "Long Comet",
       "set": "epic.longcomet",
       "quality": "epic",
       "weight": "heavy",
@@ -2983,7 +2983,7 @@
     },
     "epic.longcomet.shoulders": {
       "label": "Long Comet shoulders",
-      "family": "longcomet",
+      "family": "Long Comet",
       "set": "epic.longcomet",
       "quality": "epic",
       "weight": "heavy",
@@ -3023,7 +3023,7 @@
     },
     "epic.longcomet.gloves": {
       "label": "Long Comet gloves",
-      "family": "longcomet",
+      "family": "Long Comet",
       "set": "epic.longcomet",
       "quality": "epic",
       "weight": "heavy",
@@ -3063,7 +3063,7 @@
     },
     "epic.longcomet.belt": {
       "label": "Long Comet belt",
-      "family": "longcomet",
+      "family": "Long Comet",
       "set": "epic.longcomet",
       "quality": "epic",
       "weight": "heavy",
@@ -3103,7 +3103,7 @@
     },
     "epic.longcomet.legs": {
       "label": "Long Comet legs",
-      "family": "longcomet",
+      "family": "Long Comet",
       "set": "epic.longcomet",
       "quality": "epic",
       "weight": "heavy",
@@ -3144,7 +3144,7 @@
     },
     "epic.longcomet.boots": {
       "label": "Long Comet boots",
-      "family": "longcomet",
+      "family": "Long Comet",
       "set": "epic.longcomet",
       "quality": "epic",
       "weight": "heavy",
@@ -3184,7 +3184,7 @@
     },
     "epic.longcomet.back": {
       "label": "Long Comet pack",
-      "family": "longcomet",
+      "family": "Long Comet",
       "set": "epic.longcomet",
       "quality": "epic",
       "weight": "heavy",
@@ -3219,7 +3219,7 @@
     },
     "legend.moonmoth.helmet": {
       "label": "Moonmoth helmet",
-      "family": "moonmoth",
+      "family": "Moonmoth",
       "set": "legend.moonmoth",
       "quality": "legendary",
       "weight": "light",
@@ -3265,7 +3265,7 @@
     },
     "legend.moonmoth.chest": {
       "label": "Moonmoth chest",
-      "family": "moonmoth",
+      "family": "Moonmoth",
       "set": "legend.moonmoth",
       "quality": "legendary",
       "weight": "light",
@@ -3306,7 +3306,7 @@
     },
     "legend.moonmoth.shoulders": {
       "label": "Moonmoth shoulders",
-      "family": "moonmoth",
+      "family": "Moonmoth",
       "set": "legend.moonmoth",
       "quality": "legendary",
       "weight": "light",
@@ -3346,7 +3346,7 @@
     },
     "legend.moonmoth.gloves": {
       "label": "Moonmoth gloves",
-      "family": "moonmoth",
+      "family": "Moonmoth",
       "set": "legend.moonmoth",
       "quality": "legendary",
       "weight": "light",
@@ -3386,7 +3386,7 @@
     },
     "legend.moonmoth.belt": {
       "label": "Moonmoth belt",
-      "family": "moonmoth",
+      "family": "Moonmoth",
       "set": "legend.moonmoth",
       "quality": "legendary",
       "weight": "light",
@@ -3426,7 +3426,7 @@
     },
     "legend.moonmoth.legs": {
       "label": "Moonmoth legs",
-      "family": "moonmoth",
+      "family": "Moonmoth",
       "set": "legend.moonmoth",
       "quality": "legendary",
       "weight": "light",
@@ -3467,7 +3467,7 @@
     },
     "legend.moonmoth.boots": {
       "label": "Moonmoth boots",
-      "family": "moonmoth",
+      "family": "Moonmoth",
       "set": "legend.moonmoth",
       "quality": "legendary",
       "weight": "light",
@@ -3507,7 +3507,7 @@
     },
     "legend.moonmoth.back": {
       "label": "Moonmoth pack",
-      "family": "moonmoth",
+      "family": "Moonmoth",
       "set": "legend.moonmoth",
       "quality": "legendary",
       "weight": "light",
@@ -3541,7 +3541,7 @@
     },
     "legend.orrery.helmet": {
       "label": "Orrery helmet",
-      "family": "orrery",
+      "family": "Orrery",
       "set": "legend.orrery",
       "quality": "legendary",
       "weight": "medium",
@@ -3588,7 +3588,7 @@
     },
     "legend.orrery.chest": {
       "label": "Orrery chest",
-      "family": "orrery",
+      "family": "Orrery",
       "set": "legend.orrery",
       "quality": "legendary",
       "weight": "medium",
@@ -3630,7 +3630,7 @@
     },
     "legend.orrery.shoulders": {
       "label": "Orrery shoulders",
-      "family": "orrery",
+      "family": "Orrery",
       "set": "legend.orrery",
       "quality": "legendary",
       "weight": "medium",
@@ -3671,7 +3671,7 @@
     },
     "legend.orrery.gloves": {
       "label": "Orrery gloves",
-      "family": "orrery",
+      "family": "Orrery",
       "set": "legend.orrery",
       "quality": "legendary",
       "weight": "medium",
@@ -3712,7 +3712,7 @@
     },
     "legend.orrery.belt": {
       "label": "Orrery belt",
-      "family": "orrery",
+      "family": "Orrery",
       "set": "legend.orrery",
       "quality": "legendary",
       "weight": "medium",
@@ -3753,7 +3753,7 @@
     },
     "legend.orrery.legs": {
       "label": "Orrery legs",
-      "family": "orrery",
+      "family": "Orrery",
       "set": "legend.orrery",
       "quality": "legendary",
       "weight": "medium",
@@ -3795,7 +3795,7 @@
     },
     "legend.orrery.boots": {
       "label": "Orrery boots",
-      "family": "orrery",
+      "family": "Orrery",
       "set": "legend.orrery",
       "quality": "legendary",
       "weight": "medium",
@@ -3836,7 +3836,7 @@
     },
     "legend.orrery.back": {
       "label": "Orrery pack",
-      "family": "orrery",
+      "family": "Orrery",
       "set": "legend.orrery",
       "quality": "legendary",
       "weight": "medium",
@@ -3871,7 +3871,7 @@
     },
     "legend.slipway.helmet": {
       "label": "Slipway helmet",
-      "family": "slipway",
+      "family": "Slipway",
       "set": "legend.slipway",
       "quality": "legendary",
       "weight": "light",
@@ -3918,7 +3918,7 @@
     },
     "legend.slipway.chest": {
       "label": "Slipway chest",
-      "family": "slipway",
+      "family": "Slipway",
       "set": "legend.slipway",
       "quality": "legendary",
       "weight": "light",
@@ -3960,7 +3960,7 @@
     },
     "legend.slipway.shoulders": {
       "label": "Slipway shoulders",
-      "family": "slipway",
+      "family": "Slipway",
       "set": "legend.slipway",
       "quality": "legendary",
       "weight": "light",
@@ -4001,7 +4001,7 @@
     },
     "legend.slipway.gloves": {
       "label": "Slipway gloves",
-      "family": "slipway",
+      "family": "Slipway",
       "set": "legend.slipway",
       "quality": "legendary",
       "weight": "light",
@@ -4042,7 +4042,7 @@
     },
     "legend.slipway.belt": {
       "label": "Slipway belt",
-      "family": "slipway",
+      "family": "Slipway",
       "set": "legend.slipway",
       "quality": "legendary",
       "weight": "light",
@@ -4083,7 +4083,7 @@
     },
     "legend.slipway.legs": {
       "label": "Slipway legs",
-      "family": "slipway",
+      "family": "Slipway",
       "set": "legend.slipway",
       "quality": "legendary",
       "weight": "light",
@@ -4125,7 +4125,7 @@
     },
     "legend.slipway.boots": {
       "label": "Slipway boots",
-      "family": "slipway",
+      "family": "Slipway",
       "set": "legend.slipway",
       "quality": "legendary",
       "weight": "light",
@@ -4166,7 +4166,7 @@
     },
     "legend.slipway.back": {
       "label": "Slipway pack",
-      "family": "slipway",
+      "family": "Slipway",
       "set": "legend.slipway",
       "quality": "legendary",
       "weight": "light",
@@ -4202,7 +4202,7 @@
     },
     "legend.calliope.helmet": {
       "label": "Calliope helmet",
-      "family": "calliope",
+      "family": "Calliope",
       "set": "legend.calliope",
       "quality": "legendary",
       "weight": "medium",
@@ -4237,7 +4237,7 @@
     },
     "legend.calliope.chest": {
       "label": "Calliope chest",
-      "family": "calliope",
+      "family": "Calliope",
       "set": "legend.calliope",
       "quality": "legendary",
       "weight": "medium",
@@ -4278,7 +4278,7 @@
     },
     "legend.calliope.shoulders": {
       "label": "Calliope shoulders",
-      "family": "calliope",
+      "family": "Calliope",
       "set": "legend.calliope",
       "quality": "legendary",
       "weight": "medium",
@@ -4318,7 +4318,7 @@
     },
     "legend.calliope.gloves": {
       "label": "Calliope gloves",
-      "family": "calliope",
+      "family": "Calliope",
       "set": "legend.calliope",
       "quality": "legendary",
       "weight": "medium",
@@ -4358,7 +4358,7 @@
     },
     "legend.calliope.belt": {
       "label": "Calliope belt",
-      "family": "calliope",
+      "family": "Calliope",
       "set": "legend.calliope",
       "quality": "legendary",
       "weight": "medium",
@@ -4398,7 +4398,7 @@
     },
     "legend.calliope.legs": {
       "label": "Calliope legs",
-      "family": "calliope",
+      "family": "Calliope",
       "set": "legend.calliope",
       "quality": "legendary",
       "weight": "medium",
@@ -4439,7 +4439,7 @@
     },
     "legend.calliope.boots": {
       "label": "Calliope boots",
-      "family": "calliope",
+      "family": "Calliope",
       "set": "legend.calliope",
       "quality": "legendary",
       "weight": "medium",
@@ -4479,7 +4479,7 @@
     },
     "legend.calliope.back": {
       "label": "Calliope pack",
-      "family": "calliope",
+      "family": "Calliope",
       "set": "legend.calliope",
       "quality": "legendary",
       "weight": "medium",
@@ -4514,7 +4514,7 @@
     },
     "legend.thunderhead.helmet": {
       "label": "Thunderhead helmet",
-      "family": "thunderhead",
+      "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
       "weight": "heavy",
@@ -4561,7 +4561,7 @@
     },
     "legend.thunderhead.chest": {
       "label": "Thunderhead chest",
-      "family": "thunderhead",
+      "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
       "weight": "heavy",
@@ -4603,7 +4603,7 @@
     },
     "legend.thunderhead.shoulders": {
       "label": "Thunderhead shoulders",
-      "family": "thunderhead",
+      "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
       "weight": "heavy",
@@ -4644,7 +4644,7 @@
     },
     "legend.thunderhead.gloves": {
       "label": "Thunderhead gloves",
-      "family": "thunderhead",
+      "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
       "weight": "heavy",
@@ -4685,7 +4685,7 @@
     },
     "legend.thunderhead.belt": {
       "label": "Thunderhead belt",
-      "family": "thunderhead",
+      "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
       "weight": "heavy",
@@ -4726,7 +4726,7 @@
     },
     "legend.thunderhead.legs": {
       "label": "Thunderhead legs",
-      "family": "thunderhead",
+      "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
       "weight": "heavy",
@@ -4768,7 +4768,7 @@
     },
     "legend.thunderhead.boots": {
       "label": "Thunderhead boots",
-      "family": "thunderhead",
+      "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
       "weight": "heavy",
@@ -4809,7 +4809,7 @@
     },
     "legend.thunderhead.back": {
       "label": "Thunderhead pack",
-      "family": "thunderhead",
+      "family": "Thunderhead",
       "set": "legend.thunderhead",
       "quality": "legendary",
       "weight": "heavy",
@@ -4845,7 +4845,7 @@
     },
     "legend.anglermaw.helmet": {
       "label": "Anglermaw helmet",
-      "family": "anglermaw",
+      "family": "Anglermaw",
       "set": "legend.anglermaw",
       "quality": "legendary",
       "weight": "heavy",
@@ -4892,7 +4892,7 @@
     },
     "legend.anglermaw.chest": {
       "label": "Anglermaw chest",
-      "family": "anglermaw",
+      "family": "Anglermaw",
       "set": "legend.anglermaw",
       "quality": "legendary",
       "weight": "heavy",
@@ -4934,7 +4934,7 @@
     },
     "legend.anglermaw.shoulders": {
       "label": "Anglermaw shoulders",
-      "family": "anglermaw",
+      "family": "Anglermaw",
       "set": "legend.anglermaw",
       "quality": "legendary",
       "weight": "heavy",
@@ -4975,7 +4975,7 @@
     },
     "legend.anglermaw.gloves": {
       "label": "Anglermaw gloves",
-      "family": "anglermaw",
+      "family": "Anglermaw",
       "set": "legend.anglermaw",
       "quality": "legendary",
       "weight": "heavy",
@@ -5016,7 +5016,7 @@
     },
     "legend.anglermaw.belt": {
       "label": "Anglermaw belt",
-      "family": "anglermaw",
+      "family": "Anglermaw",
       "set": "legend.anglermaw",
       "quality": "legendary",
       "weight": "heavy",
@@ -5057,7 +5057,7 @@
     },
     "legend.anglermaw.legs": {
       "label": "Anglermaw legs",
-      "family": "anglermaw",
+      "family": "Anglermaw",
       "set": "legend.anglermaw",
       "quality": "legendary",
       "weight": "heavy",
@@ -5099,7 +5099,7 @@
     },
     "legend.anglermaw.boots": {
       "label": "Anglermaw boots",
-      "family": "anglermaw",
+      "family": "Anglermaw",
       "set": "legend.anglermaw",
       "quality": "legendary",
       "weight": "heavy",
@@ -5140,7 +5140,7 @@
     },
     "legend.anglermaw.back": {
       "label": "Anglermaw pack",
-      "family": "anglermaw",
+      "family": "Anglermaw",
       "set": "legend.anglermaw",
       "quality": "legendary",
       "weight": "heavy",
@@ -5176,7 +5176,7 @@
     },
     "epic.ridgeline.helmet": {
       "label": "Ridgeline helmet",
-      "family": "ridgeline",
+      "family": "Ridgeline",
       "set": "epic.ridgeline",
       "quality": "epic",
       "weight": "light",
@@ -5211,7 +5211,7 @@
     },
     "epic.ridgeline.chest": {
       "label": "Ridgeline chest",
-      "family": "ridgeline",
+      "family": "Ridgeline",
       "set": "epic.ridgeline",
       "quality": "epic",
       "weight": "light",
@@ -5252,7 +5252,7 @@
     },
     "epic.ridgeline.shoulders": {
       "label": "Ridgeline shoulders",
-      "family": "ridgeline",
+      "family": "Ridgeline",
       "set": "epic.ridgeline",
       "quality": "epic",
       "weight": "light",
@@ -5292,7 +5292,7 @@
     },
     "epic.ridgeline.gloves": {
       "label": "Ridgeline gloves",
-      "family": "ridgeline",
+      "family": "Ridgeline",
       "set": "epic.ridgeline",
       "quality": "epic",
       "weight": "light",
@@ -5332,7 +5332,7 @@
     },
     "epic.ridgeline.belt": {
       "label": "Ridgeline belt",
-      "family": "ridgeline",
+      "family": "Ridgeline",
       "set": "epic.ridgeline",
       "quality": "epic",
       "weight": "light",
@@ -5372,7 +5372,7 @@
     },
     "epic.ridgeline.legs": {
       "label": "Ridgeline legs",
-      "family": "ridgeline",
+      "family": "Ridgeline",
       "set": "epic.ridgeline",
       "quality": "epic",
       "weight": "light",
@@ -5413,7 +5413,7 @@
     },
     "epic.ridgeline.boots": {
       "label": "Ridgeline boots",
-      "family": "ridgeline",
+      "family": "Ridgeline",
       "set": "epic.ridgeline",
       "quality": "epic",
       "weight": "light",
@@ -5453,7 +5453,7 @@
     },
     "epic.ridgeline.back": {
       "label": "Ridgeline pack",
-      "family": "ridgeline",
+      "family": "Ridgeline",
       "set": "epic.ridgeline",
       "quality": "epic",
       "weight": "light",
@@ -5487,7 +5487,7 @@
     },
     "epic.standfast.helmet": {
       "label": "Standfast helmet",
-      "family": "standfast",
+      "family": "Standfast",
       "set": "epic.standfast",
       "quality": "epic",
       "weight": "heavy",
@@ -5533,7 +5533,7 @@
     },
     "epic.standfast.chest": {
       "label": "Standfast chest",
-      "family": "standfast",
+      "family": "Standfast",
       "set": "epic.standfast",
       "quality": "epic",
       "weight": "heavy",
@@ -5574,7 +5574,7 @@
     },
     "epic.standfast.shoulders": {
       "label": "Standfast shoulders",
-      "family": "standfast",
+      "family": "Standfast",
       "set": "epic.standfast",
       "quality": "epic",
       "weight": "heavy",
@@ -5614,7 +5614,7 @@
     },
     "epic.standfast.gloves": {
       "label": "Standfast gloves",
-      "family": "standfast",
+      "family": "Standfast",
       "set": "epic.standfast",
       "quality": "epic",
       "weight": "heavy",
@@ -5654,7 +5654,7 @@
     },
     "epic.standfast.belt": {
       "label": "Standfast belt",
-      "family": "standfast",
+      "family": "Standfast",
       "set": "epic.standfast",
       "quality": "epic",
       "weight": "heavy",
@@ -5694,7 +5694,7 @@
     },
     "epic.standfast.legs": {
       "label": "Standfast legs",
-      "family": "standfast",
+      "family": "Standfast",
       "set": "epic.standfast",
       "quality": "epic",
       "weight": "heavy",
@@ -5735,7 +5735,7 @@
     },
     "epic.standfast.boots": {
       "label": "Standfast boots",
-      "family": "standfast",
+      "family": "Standfast",
       "set": "epic.standfast",
       "quality": "epic",
       "weight": "heavy",
@@ -5775,7 +5775,7 @@
     },
     "epic.standfast.back": {
       "label": "Standfast pack",
-      "family": "standfast",
+      "family": "Standfast",
       "set": "epic.standfast",
       "quality": "epic",
       "weight": "heavy",
@@ -5809,7 +5809,7 @@
     },
     "epic.goldenhour.helmet": {
       "label": "Golden Hour helmet",
-      "family": "goldenhour",
+      "family": "Golden Hour",
       "set": "epic.goldenhour",
       "quality": "epic",
       "weight": "medium",
@@ -5856,7 +5856,7 @@
     },
     "epic.goldenhour.chest": {
       "label": "Golden Hour chest",
-      "family": "goldenhour",
+      "family": "Golden Hour",
       "set": "epic.goldenhour",
       "quality": "epic",
       "weight": "medium",
@@ -5898,7 +5898,7 @@
     },
     "epic.goldenhour.shoulders": {
       "label": "Golden Hour shoulders",
-      "family": "goldenhour",
+      "family": "Golden Hour",
       "set": "epic.goldenhour",
       "quality": "epic",
       "weight": "medium",
@@ -5939,7 +5939,7 @@
     },
     "epic.goldenhour.gloves": {
       "label": "Golden Hour gloves",
-      "family": "goldenhour",
+      "family": "Golden Hour",
       "set": "epic.goldenhour",
       "quality": "epic",
       "weight": "medium",
@@ -5980,7 +5980,7 @@
     },
     "epic.goldenhour.belt": {
       "label": "Golden Hour belt",
-      "family": "goldenhour",
+      "family": "Golden Hour",
       "set": "epic.goldenhour",
       "quality": "epic",
       "weight": "medium",
@@ -6021,7 +6021,7 @@
     },
     "epic.goldenhour.legs": {
       "label": "Golden Hour legs",
-      "family": "goldenhour",
+      "family": "Golden Hour",
       "set": "epic.goldenhour",
       "quality": "epic",
       "weight": "medium",
@@ -6063,7 +6063,7 @@
     },
     "epic.goldenhour.boots": {
       "label": "Golden Hour boots",
-      "family": "goldenhour",
+      "family": "Golden Hour",
       "set": "epic.goldenhour",
       "quality": "epic",
       "weight": "medium",
@@ -6104,7 +6104,7 @@
     },
     "epic.goldenhour.back": {
       "label": "Golden Hour pack",
-      "family": "goldenhour",
+      "family": "Golden Hour",
       "set": "epic.goldenhour",
       "quality": "epic",
       "weight": "medium",
@@ -6139,7 +6139,7 @@
     },
     "epic.alertfive.helmet": {
       "label": "Alert Five helmet",
-      "family": "alertfive",
+      "family": "Alert Five",
       "set": "epic.alertfive",
       "quality": "epic",
       "weight": "light",
@@ -6185,7 +6185,7 @@
     },
     "epic.alertfive.chest": {
       "label": "Alert Five chest",
-      "family": "alertfive",
+      "family": "Alert Five",
       "set": "epic.alertfive",
       "quality": "epic",
       "weight": "light",
@@ -6226,7 +6226,7 @@
     },
     "epic.alertfive.shoulders": {
       "label": "Alert Five shoulders",
-      "family": "alertfive",
+      "family": "Alert Five",
       "set": "epic.alertfive",
       "quality": "epic",
       "weight": "light",
@@ -6266,7 +6266,7 @@
     },
     "epic.alertfive.gloves": {
       "label": "Alert Five gloves",
-      "family": "alertfive",
+      "family": "Alert Five",
       "set": "epic.alertfive",
       "quality": "epic",
       "weight": "light",
@@ -6306,7 +6306,7 @@
     },
     "epic.alertfive.belt": {
       "label": "Alert Five belt",
-      "family": "alertfive",
+      "family": "Alert Five",
       "set": "epic.alertfive",
       "quality": "epic",
       "weight": "light",
@@ -6346,7 +6346,7 @@
     },
     "epic.alertfive.legs": {
       "label": "Alert Five legs",
-      "family": "alertfive",
+      "family": "Alert Five",
       "set": "epic.alertfive",
       "quality": "epic",
       "weight": "light",
@@ -6387,7 +6387,7 @@
     },
     "epic.alertfive.boots": {
       "label": "Alert Five boots",
-      "family": "alertfive",
+      "family": "Alert Five",
       "set": "epic.alertfive",
       "quality": "epic",
       "weight": "light",
@@ -6427,7 +6427,7 @@
     },
     "epic.alertfive.back": {
       "label": "Alert Five pack",
-      "family": "alertfive",
+      "family": "Alert Five",
       "set": "epic.alertfive",
       "quality": "epic",
       "weight": "light",
@@ -6461,7 +6461,7 @@
     },
     "epic.rallypoint.helmet": {
       "label": "Rally Point helmet",
-      "family": "rallypoint",
+      "family": "Rally Point",
       "set": "epic.rallypoint",
       "quality": "epic",
       "weight": "medium",
@@ -6507,7 +6507,7 @@
     },
     "epic.rallypoint.chest": {
       "label": "Rally Point chest",
-      "family": "rallypoint",
+      "family": "Rally Point",
       "set": "epic.rallypoint",
       "quality": "epic",
       "weight": "medium",
@@ -6548,7 +6548,7 @@
     },
     "epic.rallypoint.shoulders": {
       "label": "Rally Point shoulders",
-      "family": "rallypoint",
+      "family": "Rally Point",
       "set": "epic.rallypoint",
       "quality": "epic",
       "weight": "medium",
@@ -6588,7 +6588,7 @@
     },
     "epic.rallypoint.gloves": {
       "label": "Rally Point gloves",
-      "family": "rallypoint",
+      "family": "Rally Point",
       "set": "epic.rallypoint",
       "quality": "epic",
       "weight": "medium",
@@ -6628,7 +6628,7 @@
     },
     "epic.rallypoint.belt": {
       "label": "Rally Point belt",
-      "family": "rallypoint",
+      "family": "Rally Point",
       "set": "epic.rallypoint",
       "quality": "epic",
       "weight": "medium",
@@ -6668,7 +6668,7 @@
     },
     "epic.rallypoint.legs": {
       "label": "Rally Point legs",
-      "family": "rallypoint",
+      "family": "Rally Point",
       "set": "epic.rallypoint",
       "quality": "epic",
       "weight": "medium",
@@ -6709,7 +6709,7 @@
     },
     "epic.rallypoint.boots": {
       "label": "Rally Point boots",
-      "family": "rallypoint",
+      "family": "Rally Point",
       "set": "epic.rallypoint",
       "quality": "epic",
       "weight": "medium",
@@ -6749,7 +6749,7 @@
     },
     "epic.rallypoint.back": {
       "label": "Rally Point pack",
-      "family": "rallypoint",
+      "family": "Rally Point",
       "set": "epic.rallypoint",
       "quality": "epic",
       "weight": "medium",
@@ -6784,7 +6784,7 @@
     },
     "legend.harddock.helmet": {
       "label": "Hard Dock helmet",
-      "family": "harddock",
+      "family": "Hard Dock",
       "set": "legend.harddock",
       "quality": "legendary",
       "weight": "heavy",
@@ -6831,7 +6831,7 @@
     },
     "legend.harddock.chest": {
       "label": "Hard Dock chest",
-      "family": "harddock",
+      "family": "Hard Dock",
       "set": "legend.harddock",
       "quality": "legendary",
       "weight": "heavy",
@@ -6873,7 +6873,7 @@
     },
     "legend.harddock.shoulders": {
       "label": "Hard Dock shoulders",
-      "family": "harddock",
+      "family": "Hard Dock",
       "set": "legend.harddock",
       "quality": "legendary",
       "weight": "heavy",
@@ -6914,7 +6914,7 @@
     },
     "legend.harddock.gloves": {
       "label": "Hard Dock gloves",
-      "family": "harddock",
+      "family": "Hard Dock",
       "set": "legend.harddock",
       "quality": "legendary",
       "weight": "heavy",
@@ -6955,7 +6955,7 @@
     },
     "legend.harddock.belt": {
       "label": "Hard Dock belt",
-      "family": "harddock",
+      "family": "Hard Dock",
       "set": "legend.harddock",
       "quality": "legendary",
       "weight": "heavy",
@@ -6996,7 +6996,7 @@
     },
     "legend.harddock.legs": {
       "label": "Hard Dock legs",
-      "family": "harddock",
+      "family": "Hard Dock",
       "set": "legend.harddock",
       "quality": "legendary",
       "weight": "heavy",
@@ -7038,7 +7038,7 @@
     },
     "legend.harddock.boots": {
       "label": "Hard Dock boots",
-      "family": "harddock",
+      "family": "Hard Dock",
       "set": "legend.harddock",
       "quality": "legendary",
       "weight": "heavy",
@@ -7079,7 +7079,7 @@
     },
     "legend.harddock.back": {
       "label": "Hard Dock pack",
-      "family": "harddock",
+      "family": "Hard Dock",
       "set": "legend.harddock",
       "quality": "legendary",
       "weight": "heavy",
@@ -7115,7 +7115,7 @@
     },
     "legend.longwatch.helmet": {
       "label": "Longwatch helmet",
-      "family": "longwatch",
+      "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
       "weight": "light",
@@ -7162,7 +7162,7 @@
     },
     "legend.longwatch.chest": {
       "label": "Longwatch chest",
-      "family": "longwatch",
+      "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
       "weight": "light",
@@ -7204,7 +7204,7 @@
     },
     "legend.longwatch.shoulders": {
       "label": "Longwatch shoulders",
-      "family": "longwatch",
+      "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
       "weight": "light",
@@ -7245,7 +7245,7 @@
     },
     "legend.longwatch.gloves": {
       "label": "Longwatch gloves",
-      "family": "longwatch",
+      "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
       "weight": "light",
@@ -7286,7 +7286,7 @@
     },
     "legend.longwatch.belt": {
       "label": "Longwatch belt",
-      "family": "longwatch",
+      "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
       "weight": "light",
@@ -7327,7 +7327,7 @@
     },
     "legend.longwatch.legs": {
       "label": "Longwatch legs",
-      "family": "longwatch",
+      "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
       "weight": "light",
@@ -7369,7 +7369,7 @@
     },
     "legend.longwatch.boots": {
       "label": "Longwatch boots",
-      "family": "longwatch",
+      "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
       "weight": "light",
@@ -7410,7 +7410,7 @@
     },
     "legend.longwatch.back": {
       "label": "Longwatch pack",
-      "family": "longwatch",
+      "family": "Longwatch",
       "set": "legend.longwatch",
       "quality": "legendary",
       "weight": "light",
@@ -7446,7 +7446,7 @@
     },
     "legend.strongback.helmet": {
       "label": "Strongback helmet",
-      "family": "strongback",
+      "family": "Strongback",
       "set": "legend.strongback",
       "quality": "legendary",
       "weight": "heavy",
@@ -7493,7 +7493,7 @@
     },
     "legend.strongback.chest": {
       "label": "Strongback chest",
-      "family": "strongback",
+      "family": "Strongback",
       "set": "legend.strongback",
       "quality": "legendary",
       "weight": "heavy",
@@ -7535,7 +7535,7 @@
     },
     "legend.strongback.shoulders": {
       "label": "Strongback shoulders",
-      "family": "strongback",
+      "family": "Strongback",
       "set": "legend.strongback",
       "quality": "legendary",
       "weight": "heavy",
@@ -7576,7 +7576,7 @@
     },
     "legend.strongback.gloves": {
       "label": "Strongback gloves",
-      "family": "strongback",
+      "family": "Strongback",
       "set": "legend.strongback",
       "quality": "legendary",
       "weight": "heavy",
@@ -7617,7 +7617,7 @@
     },
     "legend.strongback.belt": {
       "label": "Strongback belt",
-      "family": "strongback",
+      "family": "Strongback",
       "set": "legend.strongback",
       "quality": "legendary",
       "weight": "heavy",
@@ -7658,7 +7658,7 @@
     },
     "legend.strongback.legs": {
       "label": "Strongback legs",
-      "family": "strongback",
+      "family": "Strongback",
       "set": "legend.strongback",
       "quality": "legendary",
       "weight": "heavy",
@@ -7700,7 +7700,7 @@
     },
     "legend.strongback.boots": {
       "label": "Strongback boots",
-      "family": "strongback",
+      "family": "Strongback",
       "set": "legend.strongback",
       "quality": "legendary",
       "weight": "heavy",
@@ -7741,7 +7741,7 @@
     },
     "legend.strongback.back": {
       "label": "Strongback pack",
-      "family": "strongback",
+      "family": "Strongback",
       "set": "legend.strongback",
       "quality": "legendary",
       "weight": "heavy",
