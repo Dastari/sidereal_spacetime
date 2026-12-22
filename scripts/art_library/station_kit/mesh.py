@@ -17,6 +17,7 @@ from mathutils import Matrix, Vector
 SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass")
 # Two marks keep their colour in every faction: a slot of a fixed paint set (themes.FIXED).
 PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire"), "amber": ("emit_b", "safety")}
+OUTSIDE = ("hull.", "roof.", "dock.", "platform.", "aerial.", "truss.", "sign.frame.", "joint.")
 FONTS = Path(__file__).resolve().parents[3] / "packages/canvas-ui/src/fonts"
 _font = {}
 
@@ -50,7 +51,9 @@ class Piece:
         self.verts, self.faces, self.normals, self.slots, self.shades = [], [], [], [], []
         self.parts, self.part, self.paints = [], "", []
         self.lights, self.sockets, self.panes = [], [], []
-        self.amber = False  # lamps of a heavy or dangerous piece: amber in every faction
+        # Lamps of the outside and of heavy or dangerous pieces are amber in every faction; lit windows are not.
+        self.amber = name.startswith(OUTSIDE)
+        self.calm = False  # a great roof of glass glows evenly
         self.glazed, self.lit = set(), False  # `lit`: the preview shows the lit panes instead of clear glass
         self.matrix = Matrix.Identity(4)
 
@@ -367,10 +370,12 @@ class Piece:
             if len(poly) > 2:
                 self.panes.append(("dark" if shade == 0 else "emit_b", shade or 1.0, poly, [n] * len(poly)))
 
-        if roof:
+        if roof or self.calm:
             part(0.15, 0, 1, 0, 1, 0)
-            if not self.lod:
-                part(0.4, 0.2, 0.8, 0.12, 0.88, 0.004)
+            if n.z < 0.35:
+                part(0.4, 0, 1, 0, 0.22, 0.004)
+            elif not self.calm:
+                part(0.4, 0.44, 0.56, 0.08, 0.92, 0.004)
             return
         part(0.4, 0, 1, 0, 0.42, 0)
         part(0.15, 0, 1, 0.42, 1, 0)
@@ -412,6 +417,7 @@ class Piece:
             for name in ("faces", "normals", "slots", "shades", "parts", "paints"):
                 setattr(self, name, [getattr(self, name)[i] for i in keep])
             at, self.matrix, self.glazed = self.matrix, Matrix.Identity(4), set()
+            self.amber = False
             for slot, shade, points, normals in self.panes:
                 self.face(slot, points, normals, shade)
             self.matrix = at

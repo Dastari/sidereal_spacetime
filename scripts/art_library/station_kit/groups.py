@@ -488,9 +488,9 @@ def build(scene):
         return corner.build(scene)
     ROWS.clear()
     SCENES[scene]()
-    if scene in ("structure", "ways"):
+    if scene != "works":
         return list(ROWS)
-    # Works rooms and the outside keep amber lamps.
+    # Works rooms keep amber lamps.
     return [(*row[:5], "works" if row[5] == "faction" else row[5], *row[6:]) for row in ROWS]
 
 

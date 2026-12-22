@@ -11,7 +11,7 @@ EMBLEM = dict(federation="planet", riftjack="skull", aurelian="crystal", industr
 
 
 AMBER = (1.0, 0.40, 0.075)
-# The lamps of public rooms, by faction: colour and strength. Works rooms, warnings and the outside keep AMBER.
+# The lamps of public rooms, by faction: colour and strength. Works rooms, warnings and the hull keep AMBER.
 LAMPS = dict(
     federation=((0.70, 0.86, 1.0), 2.5),
     riftjack=((1.0, 0.235, 0.028), 3.2),

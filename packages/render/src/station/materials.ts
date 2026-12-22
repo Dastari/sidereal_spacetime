@@ -104,10 +104,12 @@ export function createStationMaterials(
   const faction = stationKitFaction(factionId);
   if (faction)
     for (let row = 0; row < STATION_PAINT_SET_ROW; row++) {
-      // Works rooms and the outside burn amber, public rooms the faction's lamp.
-      const amber =
-        row === STATION_OUTSIDE_ROW || stationIsWorks(plan.districts[row]?.id);
-      wear(amber ? `works:${faction}` : faction, row);
+      // Works rooms burn amber, public rooms the faction's lamp. Outside, the
+      // kit's own hull lamps are amber and the windows show the room's light.
+      wear(
+        stationIsWorks(plan.districts[row]?.id) ? `works:${faction}` : faction,
+        row,
+      );
     }
   wear("safety", STATION_FIXED_PAINT_ROW.safety);
   wear("fire", STATION_FIXED_PAINT_ROW.fire);
