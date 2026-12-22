@@ -36,6 +36,7 @@ import {
   plateProjection,
   type StageLayout,
 } from "./character-stage-layout";
+import { dissolveMaterials } from "./character-stage-dissolve";
 import {
   createHangarPlate,
   createStageSet,
@@ -114,6 +115,7 @@ function build({
   });
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
+  dissolveMaterials(scene);
   scene.clearColor = Color4.FromHexString("#070b22ff");
   scene.skipPointerMovePicking =
     scene.skipPointerDownPicking =
