@@ -115,6 +115,17 @@ export interface StationFixture {
   material?: string;
   group?: string;
 }
+/** Things in space around the station, in the station frame. */
+export interface StationOutsideItem {
+  id: string;
+  kind: "turret" | "shield-pylon" | "hold";
+  at: StationPoint;
+  /** Turrets: where the arm meets the hull, and the aim, counter-clockwise from +x. */
+  mount?: StationPoint;
+  rotationDeg?: number;
+  /** Hold rings: the lane they belong to. */
+  lane?: string;
+}
 export interface StationPlan {
   schema: "sidereal.station-plan.v1";
   id: string;
@@ -133,6 +144,7 @@ export interface StationPlan {
   lanes: StationLane[];
   routes: StationRoute[];
   fixtures: StationFixture[];
+  outside?: StationOutsideItem[];
 }
 
 export const KEYSTONE_PLAN = keystone as unknown as StationPlan;
@@ -168,6 +180,7 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     link: plan.links,
     berth: plan.berths,
     fixture: plan.fixtures,
+    outside: plan.outside ?? [],
   }))
     if (new Set(list.map(({ id }) => id)).size !== list.length)
       errors.push(`duplicate ${name} id`);
@@ -233,6 +246,9 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     if (room && !inside(fixture.at, room.rect))
       errors.push(`${fixture.id} is outside ${room.id}`);
   }
+  for (const { id, lane } of plan.outside ?? [])
+    if (lane && !plan.lanes.some((l) => l.id === lane))
+      errors.push(`${id} belongs to a missing lane`);
   const seen = new Set<string>(),
     queue = [plan.berths[0]?.room].filter((id): id is string => !!id);
   for (let id = queue.pop(); id; id = queue.pop()) {
