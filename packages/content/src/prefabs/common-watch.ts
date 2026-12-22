@@ -13,7 +13,8 @@ const watch = (
     markings: { name: string; number: string };
   },
 ): ShipPrefabDocumentV1 => ({
-  ...structuredClone(hull),
+  // The plan itself is shared, not copied: the database has no structuredClone.
+  ...hull,
   ...own,
   revision: 1,
   faction: "Common Watch",
