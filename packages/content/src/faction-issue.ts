@@ -41,14 +41,14 @@ const COMMON_WATCH: FactionIssue = {
   revision: "arsenal-security-r001",
   suffix: "security",
   colours: {
-    navy: "#232c43",
-    night: "#0f1421",
-    white: "#eef1f5",
-    slate: "#5b6880",
+    navy: "#1a2d66",
+    night: "#0d1530",
+    white: "#f4f7fc",
+    slate: "#4668b0",
     steel: "#8d97a6",
     black: "#0a0d15",
     lamp: "#e8f0ff",
-    lens: "#3f536f",
+    lens: "#2f62b0",
   },
   // Dark body and light head: no other faction has that.
   paint: {
@@ -84,8 +84,8 @@ const COMMON_WATCH: FactionIssue = {
   // plate carrier: its pouches and straps would leave only scraps of it.
   bands: {
     "wear.chest.garrison": {
-      bottom: 30.4,
-      top: 35.4,
+      bottom: 31.5,
+      top: 36.4,
       slots: ["suit_primary", "suit_secondary", "accent"],
       look: "arms",
       along: 3,
@@ -101,6 +101,8 @@ const COMMON_WATCH: FactionIssue = {
       bottom: 32,
       top: 38,
       slots: ["suit_primary"],
+      // Not beside the strap on the outside, where only slivers of it would show.
+      exposed: 0.75,
     },
     "armor.chest.sapper": {
       bottom: 30,

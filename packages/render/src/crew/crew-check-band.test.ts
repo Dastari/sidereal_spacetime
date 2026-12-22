@@ -122,7 +122,7 @@ it("puts the checks on whole plates of every piece that has a band", async () =>
         "back": 60,
         "front": 60,
         "left": 0,
-        "right": 22,
+        "right": 0,
       },
       "armor.shoulders.sapper.security narrow": {
         "back": 54,
