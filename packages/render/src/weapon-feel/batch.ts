@@ -187,8 +187,8 @@ void main(){
     col*=body*(1.0-0.5*age);
   } else if(shape<19.5){
     float t=clamp(p.y/ratio,0.0,1.0);
-    float d=abs(p.x)/mix(0.25,0.8,t);
-    col=tint*inside(d,0.8,0.25)*t;
+    float d=length(vec2(p.x/mix(0.12,0.72,t),max(0.0,p.y-ratio)));
+    col=tint*inside(d,0.75,0.25)*t;
     col=mix(col,vec3(1.0),inside(d,0.4,0.15)*t*hot);
   } else if(shape<20.5){
     // Hot air: thin lines that waver as they climb.
@@ -252,14 +252,15 @@ void main(){
     gl_FragColor=vec4(vec3(0.03,0.025,0.035)*cover+col*power,cover);
     return;
   } else if(shape<34.5){
-    // Bullet mark: a pit, bright scraped chips round it, and heat for a moment.
+    // Bullet mark: a pit, torn paint round it in uneven reach, and heat for a moment.
     float a=atan(p.y,p.x);
     float d=r*(1.0+0.45*(noise(vec2(a*2.4+20.0,seed*61.0))-0.5));
-    float chips=inside(d,0.62,0.05)*step(0.42,noise(vec2(a*3.2+30.0,seed*23.0)));
+    float torn=noise(vec2(a*3.7+30.0,seed*23.0))*noise(vec2(a*1.3+40.0,seed*71.0));
+    float chips=inside(r,0.34+0.75*torn,0.03);
     float pit=inside(d,0.33,0.05);
     float smudge=inside(d,0.7,0.28)*0.35;
     cover=max(max(pit*0.92,chips*0.6),smudge)*power;
-    vec3 base=mix(vec3(0.05,0.045,0.055),vec3(0.62,0.64,0.7),chips*(1.0-pit));
+    vec3 base=mix(vec3(0.05,0.045,0.055),vec3(0.46,0.47,0.52),chips*(1.0-pit));
     float heat=pow(max(0.0,1.0-age*5.0),2.0);
     gl_FragColor=vec4(base*cover+(vec3(1.0,0.55,0.2)*inside(d,0.42,0.2)*heat)*power,cover);
     return;
@@ -273,6 +274,10 @@ void main(){
     float melt=inside(d,0.2+0.22*heat,0.1);
     float vein=smoothstep(0.4,0.62,0.55*noise(p*9.0+seed*23.0)+0.45*noise(p*21.0+seed*5.0));
     vec3 glow=mix(vec3(0.62,0.07,0.02),mix(tint,vec3(1.0),heat*heat*0.55),smoothstep(0.03,0.32,heat));
+    // The runs may not reach the edge of the square they are drawn on.
+    float edge=1.0-smoothstep(0.78,0.97,max(abs(p.x),abs(p.y)));
+    burnt*=edge;
+    melt*=edge;
     cover=burnt*0.86*power;
     col=glow*melt*(0.22+0.78*vein)*smoothstep(0.0,0.05,heat);
     gl_FragColor=vec4(vec3(0.03,0.025,0.035)*cover+(col+tint*0.16*heat*exp(-5.0*r*r))*power,cover);
@@ -313,13 +318,14 @@ varying vec4 vTint;
 varying float vEnd;
 vec3 turn(vec4 q,vec3 v){ return v+2.0*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void main(){
-  // Chips are square: push the round profile out to a box.
+  // Chips are torn scraps: the round profile pushed out to a box, thin, and narrower at one end.
   float chip=step(0.5,fxTint.w);
   float len=fxTint.w-2.0*chip;
   vec2 flat2=position.xy/max(max(abs(position.x),abs(position.y)),0.001);
   vec3 p=vec3(mix(position.xy,flat2*max(abs(position.x),abs(position.y))*1.2,chip)*fxPlace.w,position.z*len);
+  p.xy*=mix(vec2(1.0),vec2(0.72-0.9*position.z,0.28),chip);
   vec4 at=world*vec4(fxPlace.xyz+turn(fxAxis,p),1.0);
-  vNormal=(world*vec4(turn(fxAxis,normal),0.0)).xyz;
+  vNormal=(world*vec4(turn(fxAxis,normal*vec3(1.0,1.0+2.0*chip,1.0)),0.0)).xyz;
   vTint=vec4(fxTint.rgb,chip);
   vEnd=position.z;
   gl_Position=viewProjection*at;
@@ -336,7 +342,7 @@ void main(){
   // The open end of a casing is dark.
   float mouth=(1.0-vTint.a)*step(0.499,vEnd);
   vec3 c=vTint.rgb*(0.34+0.26*sky+0.72*key)*(1.0-0.75*mouth);
-  c+=vec3(0.55)*pow(key,14.0);
+  c+=vec3(0.55-0.4*vTint.a)*pow(key,14.0);
   gl_FragColor=vec4(c,1.0);
 }`;
 

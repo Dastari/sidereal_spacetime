@@ -734,8 +734,8 @@ export function createFeelPlayer(
       c.wx = spread(24);
       c.wy = spread(24);
       c.wz = spread(24);
-      c.radius = 0.009 + random() * 0.011;
-      c.length = c.radius * 2;
+      c.radius = 0.006 + random() * 0.011;
+      c.length = c.radius * (1.6 + random() * 2);
       const shade = 0.75 + random() * 0.4;
       c.r = color.r * shade;
       c.g = color.g * shade;
@@ -775,10 +775,13 @@ export function createFeelPlayer(
       y = at.y + n.y * 0.03,
       z = at.z + n.z * 0.03;
     const burst = { x, y, z, bright: true, fade: Fade.Burst };
+    // Low light on the deck would be cut by it in a straight line, so it is smaller and stands higher.
+    const halo = size * (look === "ballistic" ? 1.35 : 2) * (flat ? 0.6 : 1);
     add(Shape.Glow, color, {
       ...burst,
-      hot: look === "laser" ? 0.8 : 0,
-      size: size * (look === "ballistic" ? 1.35 : 2),
+      y: flat ? y + halo * 0.5 : y,
+      hot: look === "laser" && !flat ? 0.8 : 0,
+      size: halo,
       life: look === "plasma" ? 0.2 : 0.12,
       power: 0.8,
     });
@@ -920,7 +923,11 @@ export function createFeelPlayer(
         ax: n.x,
         ay: n.y,
         az: n.z,
-        size: f.pool.radiusM * on.flash,
+        // Things that stand in the room are small: light past their edge would hang in the air.
+        size: Math.min(
+          f.pool.radiusM * on.flash,
+          material === "crate" || material === "machine" ? 0.4 : Infinity,
+        ),
         life: look === "ballistic" ? 0.12 : 0.24,
         power: f.pool.power * share * on.flash,
         bright: true,
@@ -1151,7 +1158,7 @@ export function createFeelPlayer(
       c.qx = c.qz = 0;
       c.qy = Math.sin(heading);
       c.qw = Math.cos(heading);
-      c.y = c.floor + c.radius;
+      c.y = c.floor + c.radius * (c.chip ? 0.34 : 1);
       c.rest = true;
       return;
     }

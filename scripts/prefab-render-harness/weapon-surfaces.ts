@@ -9,6 +9,7 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
@@ -174,6 +175,9 @@ async function main() {
     true,
   );
   scene.environmentIntensity = 0.24;
+  const sky = new HemisphericLight("sky", new Vector3(0, 1, 0), scene);
+  sky.intensity = 0.55;
+  sky.groundColor = new Color3(0.45, 0.45, 0.5);
   const key = new DirectionalLight("key", new Vector3(-0.45, -1, -0.6), scene);
   key.intensity = 1.6;
   key.position.set(4, 9, 6);
