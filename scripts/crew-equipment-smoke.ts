@@ -111,6 +111,7 @@ export async function crewEquipmentSmoke(
     });
     const savedAppearance = [...a.db.ownAppearance.iter()][0]!.appearanceJson;
     const uuids: string[] = [];
+    const stowed: string[] = [];
     for (const definitionId of ids) {
       const source = cargoItems().find((i) => i.definitionId === definitionId)!;
       const data = {
@@ -175,7 +176,35 @@ export async function crewEquipmentSmoke(
         inventoryDefinition(definitionId)!.equipSlot,
       );
       uuids.push(source.id);
+      // The starter clothes this replaced go into the crate space it came from.
+      const replaced = items().find(
+        (i) => i.definitionId.startsWith("wardrobe-basic-") && !i.equipmentSlot,
+      );
+      if (!replaced) continue;
+      await a.reducers.transferScopedCargoItem({
+        itemId: replaced.id,
+        sourceContainerId: replaced.containerId,
+        destinationContainerId: source.containerId,
+        x: source.x,
+        y: source.y,
+        rotated: source.rotated,
+        expectedItemRevision: revision(replaced.id)!,
+        expectedSourceRevision: revision(replaced.containerId)!,
+        expectedDestinationRevision: revision(source.containerId)!,
+        expectedCharacterRevision: state().revision,
+        operationId: crypto.randomUUID(),
+      });
+      await wait(
+        () => cargoItems().some((i) => i.id === replaced.id),
+        `replaced ${replaced.definitionId} stowed with its UUID`,
+      );
+      stowed.push(replaced.definitionId);
     }
+    assert.deepEqual(
+      stowed,
+      ["wardrobe-basic-jumpsuit", "wardrobe-basic-deck-boots"],
+      "both starter garments were worn, replaced and kept",
+    );
     const protection = () =>
       evaSuitCheck(
         items()
