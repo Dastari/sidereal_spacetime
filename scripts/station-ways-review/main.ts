@@ -27,7 +27,6 @@ import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { stationKit } from "../../packages/render/src/station-kit/game-kit";
 import { createStationVessel } from "../../packages/render/src/station/vessel";
 import { arenaOutfits } from "@sidereal/render/training-station";
-import { callStationLift } from "@sidereal/sim/station-lift";
 import {
   stationDeckElevation,
   stationDeckId,
@@ -38,6 +37,7 @@ import {
   stationPlaceRooms,
   type StationWalker,
 } from "@sidereal/sim/station-ways";
+import { callLift, milestoneWalk, WALK_START, WATCH_FROM } from "./walk";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
 
 const query = new URLSearchParams(location.search);
@@ -129,83 +129,12 @@ async function enter(
 }
 
 // ---- The walk ----
-type Step =
-  | { go: [number, number]; speed?: number }
-  | { wait: number }
-  | { call: string; deck: number }
-  | { choose: string; deck: number }
-  | { until: () => boolean };
-const lift = "l1-lift-2";
-const landed = (deck: number) => () => {
-  const state = world.lifts.get(lift);
-  return state?.phase === "open" && state.to === deck;
-};
-const steps: Step[] = [
-  { wait: 0.8 },
-  { go: [130, 58] },
-  { go: [130, 62] },
-  { go: [118, 61.5] },
-  { go: [118, 74] },
-  { go: [113.4, 74] },
-  { go: [113.4, 91.4] },
-  { go: [114.2, 91.4] },
-  { call: lift, deck: 3 },
-  { go: [114.4, 92] },
-  { until: landed(3) },
-  { wait: 0.4 },
-  { go: [118.4, 92.4] },
-  { wait: 0.5 },
-  { choose: lift, deck: 1 },
-  { until: landed(1) },
-  { wait: 0.3 },
-  { go: [123, 92] },
-  { go: [126, 90] },
-  { wait: 1 },
-];
-let at = 0,
-  waited = 0;
-const route = () => ({ step: at, of: steps.length });
-function nextMove(): [number, number] | undefined {
-  const step = steps[at];
-  if (!step) return undefined;
-  const me = world.people.get("walker")!;
-  if ("wait" in step) {
-    waited += 0.05;
-    if (waited >= step.wait) (at++, (waited = 0));
-  } else if ("until" in step) {
-    if (step.until()) at++;
-  } else if ("call" in step) {
-    ask(step.call, step.deck);
-    at++;
-  } else if ("choose" in step) {
-    // Through the panel, with a real press.
-    press(`station-lift-${step.choose}-${step.deck}`);
-    at++;
-  } else {
-    const dx = step.go[0] - me.x,
-      dy = step.go[1] - me.y,
-      left = Math.hypot(dx, dy);
-    if (left < 0.05) {
-      at++;
-      return nextMove();
-    }
-    const v = Math.min(step.speed ?? 4.8, left / 0.05);
-    return [(dx / left) * v, (dy / left) * v];
-  }
-  return undefined;
-}
-
 /** What the server does with a call: check the reach, then the lift's own rule. */
-function ask(id: string, deck: number) {
-  const shaft = ways.shafts.get(id)!,
-    where = stationLiftInReach(shaft, world.people.get("walker")!);
-  if (!where) throw Error(`No reach to ${id}`);
-  const state = liftOf(shaft, world.live);
-  world.lifts.set(
-    id,
-    callStationLift(shaft.spec, state, deck, where === "cabin", world.now),
-  );
-}
+const ask = (id: string, deck: number) => callLift(world, "walker", id, deck);
+const walk = milestoneWalk(world, "walker", {
+  // Through the panel, with a real press.
+  choose: (id, deck) => press(`station-lift-${id}-${deck}`),
+});
 
 // ---- Interface ----
 const hudCanvas = document.querySelector<HTMLCanvasElement>("#hud")!;
@@ -320,7 +249,7 @@ const counters = new SceneInstrumentation(scene);
 function frame(time: number) {
   while (ticked < time) {
     for (const a of actors) a.before = world.people.get(a.id)!;
-    const move = play ? steered() : nextMove();
+    const move = play ? steered() : walk.next();
     world.step(move ? { walker: move } : {});
     ticked += TICK;
   }
@@ -404,14 +333,14 @@ Object.assign(window, {
   review: {
     ready: () => ready,
     frame,
-    route,
+    route: walk.route,
     worst,
     world,
     at: () => ({ ...world.people.get("walker")!, time: ticked }),
   },
 });
-await enter("walker", "t1", 2, 130, 52);
-await enter("watcher", "mechanic", 2, 121.5, 63.5, "walker");
+await enter("walker", "t1", ...WALK_START);
+await enter("watcher", "mechanic", ...WATCH_FROM, "walker");
 engine.resize();
 frame(0.05);
 await scene.whenReadyAsync();

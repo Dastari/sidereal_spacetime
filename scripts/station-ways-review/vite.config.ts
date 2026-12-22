@@ -36,7 +36,9 @@ const runtimeAssets: Plugin = {
 export default defineConfig({
   root: path("."),
   publicDir: path("../../apps/client/public"),
-  cacheDir: path("../../output/vite-station-ways"),
+  cacheDir: path(
+    `../../output/vite-station-ways${process.env.STATION_WAYS_CACHE ?? ""}`,
+  ),
   plugins: [runtimeAssets],
   server: {
     host: "127.0.0.1",

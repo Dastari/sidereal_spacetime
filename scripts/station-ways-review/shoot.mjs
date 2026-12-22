@@ -1,7 +1,7 @@
 /** Film the station walk, or take single pictures of it.
  *
  *   node scripts/station-ways-review/shoot.mjs --out=DIR [--name=walk] [--query=view=watcher]
- *     [--size=1280x720] [--fps=20] [--from=0] [--to=40] [--stills=1,5.5,9]
+ *     [--size=1280x720] [--fps=20] [--from=0] [--to=40] [--stills=1,5.5,9] [--budget=600]
  *
  * The page advances by exact steps, so a slow computer films the same walk. */
 import { execFileSync, spawn } from "node:child_process";
@@ -27,6 +27,7 @@ const out = flags.out ?? "output/station-ways",
   fps = Number(flags.fps ?? 20),
   from = Number(flags.from ?? 0),
   to = Number(flags.to ?? 60),
+  budget = Number(flags.budget ?? Infinity),
   stills = flags.stills?.split(",").map(Number),
   [width, height] = (flags.size ?? "1280x720").split("x").map(Number);
 const base = `http://127.0.0.1:${port}/index.html`,
@@ -42,8 +43,14 @@ if (!(await up(base))) {
       "scripts/station-ways-review/vite.config.ts",
       "--port",
       port,
+      // Two films may be made at once: each has its own port and cache.
+      "--bypass-lock",
     ],
-    { cwd: repo, stdio: ["ignore", "ignore", "inherit"] },
+    {
+      cwd: repo,
+      stdio: ["ignore", "ignore", "inherit"],
+      env: { ...process.env, STATION_WAYS_CACHE: port },
+    },
   );
   for (let i = 0; i < 120 && !(await up(base)); i++) await sleep(250);
 }
@@ -93,7 +100,13 @@ try {
     await sleep(100);
   }
   let shot = 0;
+  const began = Date.now(),
+    spent = () => (Date.now() - began) / 1000;
   for (let i = 1; i / fps <= to; i++) {
+    if (spent() > budget) {
+      console.log("Out of time after", i / fps, "seconds of the walk");
+      break;
+    }
     const time = i / fps + 0.1;
     await evaluate(`review.frame(${time})`);
     const { step, of } = await evaluate("review.route()");
@@ -115,6 +128,7 @@ try {
       break;
     }
   }
+  console.log("Drawn in", Math.round(spent()), "seconds");
   console.log(
     JSON.stringify(
       await evaluate(
