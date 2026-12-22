@@ -192,7 +192,7 @@ function look({
     const n = vertical ? [1, 0] : [0, 1];
     const facing = n[0] * dir[0] + n[1] * dir[1];
     const tall = facing > 0.3 ? !sides[1] : facing < -0.3 ? !sides[0] : false;
-    const h = tall ? plan.clearHeightM : 0.45;
+    const h = tall ? plan.clearHeightM : 1.1;
     const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
     const mesh = CreateBox(
       "wall",

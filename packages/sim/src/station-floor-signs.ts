@@ -99,6 +99,12 @@ export interface StationFloor {
 /** Paint stops this far from the middle of a wall, so nothing runs under it. */
 const WALL_GAP_M = 0.32;
 const PRINT_WALL_M = 0.55;
+/**
+ * The camera looks north when a player arrives, so the low wall on the south
+ * side of a room hides the floor just behind it. Prints stay clear of it where
+ * there is room.
+ */
+const NEAR_WALL_M = 1.75;
 export const BAND_WIDTH_M = 0.5;
 
 type Dir = readonly [number, number];
@@ -441,9 +447,19 @@ export function stationFloor(plan: StationPlan): StationFloor {
           ],
         });
     }
-  const free = (room: StationRoom, box: StationRect) =>
+  const doorAt = (room: StationRoom, [x0, , x1]: StationRect) =>
+    plan.doors.some(
+      (d) =>
+        (d.a === room.id || d.b === room.id) &&
+        d.axis === "x" &&
+        d.at[1] === room.rect[1] &&
+        x0 > d.at[0] - d.width / 2 &&
+        x1 < d.at[0] + d.width / 2,
+    );
+  const free = (room: StationRoom, box: StationRect, hidden = false) =>
     box[0] >= room.rect[0] + PRINT_WALL_M &&
     box[1] >= room.rect[1] + PRINT_WALL_M &&
+    (hidden || box[1] >= room.rect[1] + NEAR_WALL_M || doorAt(room, box)) &&
     box[2] <= room.rect[2] - PRINT_WALL_M &&
     box[3] <= room.rect[3] - PRINT_WALL_M &&
     !taken.some(
@@ -471,12 +487,16 @@ export function stationFloor(plan: StationPlan): StationFloor {
     scales: readonly number[],
     ...shorter: { drop: readonly (keyof Wish)[]; scales: readonly number[] }[]
   ) => {
-    for (const { drop, scales: sizes } of [{ drop: [], scales }, ...shorter]) {
-      const less = { ...wish };
-      for (const key of drop) delete less[key];
-      const print = placeOne(less, spots, sizes);
-      if (print) return print;
-    }
+    for (const hidden of [false, true])
+      for (const { drop, scales: sizes } of [
+        { drop: [], scales },
+        ...shorter,
+      ]) {
+        const less = { ...wish };
+        for (const key of drop) delete less[key];
+        const print = placeOne(less, spots, sizes, hidden);
+        if (print) return print;
+      }
     missing.push(wish.id);
     return undefined;
   };
@@ -484,6 +504,7 @@ export function stationFloor(plan: StationPlan): StationFloor {
     wish: Wish,
     spots: (size: [number, number]) => StationPoint[],
     scales: readonly number[],
+    hidden: boolean,
   ) => {
     const room = roomById.get(wish.room)!;
     const [w, d] = floorPrintSize(wish);
@@ -500,7 +521,7 @@ export function stationFloor(plan: StationPlan): StationFloor {
           depth: size[1],
         };
         const box = boxOf(print);
-        if (!free(room, box)) continue;
+        if (!free(room, box, hidden)) continue;
         taken.push({ wing: room.wing, deck: room.deck, rect: box });
         prints.push(print);
         return print;

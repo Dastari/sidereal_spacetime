@@ -50,7 +50,7 @@ export function createStationSigns(
   {
     parent,
     floorFaces = "walker",
-    cutWallHeight = 0.45,
+    cutWallHeight = 1.1,
   }: StationSignsOptions = {},
 ) {
   const { texture, atlas } = createSignAtlas(scene);

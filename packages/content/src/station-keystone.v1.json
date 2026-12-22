@@ -4555,7 +4555,7 @@
       "kind": "neon",
       "at": [92, 88],
       "rotationDeg": 0,
-      "text": "ARMS",
+      "text": "SIDEARM & RIFLE",
       "icon": "pistol",
       "color": "#ff5a4a"
     },
@@ -4567,7 +4567,7 @@
       "kind": "neon",
       "at": [108, 88],
       "rotationDeg": 0,
-      "text": "SHELL & SEAL",
+      "text": "SECOND SKIN",
       "icon": "helmet",
       "color": "#c58bff"
     },
@@ -4579,8 +4579,8 @@
       "kind": "neon",
       "at": [89, 76],
       "rotationDeg": 180,
-      "text": "GENERAL",
-      "icon": "cross",
+      "text": "EVERYDAY",
+      "icon": "bag",
       "color": "#5fe0a0"
     },
     {
@@ -4591,7 +4591,7 @@
       "kind": "neon",
       "at": [99, 76],
       "rotationDeg": 180,
-      "text": "EVA GEAR",
+      "text": "OUTSIDE",
       "icon": "helmet",
       "color": "#57d2ff"
     },
@@ -4615,8 +4615,8 @@
       "kind": "neon",
       "at": [158, 88],
       "rotationDeg": 0,
-      "text": "ENGINES",
-      "icon": "ship",
+      "text": "THRUST",
+      "icon": "engine",
       "color": "#2fd6c3"
     },
     {
@@ -4627,7 +4627,7 @@
       "kind": "neon",
       "at": [170, 88],
       "rotationDeg": 0,
-      "text": "POWER",
+      "text": "CORE",
       "icon": "bolt",
       "color": "#ffd84a"
     },
@@ -4639,8 +4639,8 @@
       "kind": "neon",
       "at": [158, 76],
       "rotationDeg": 180,
-      "text": "GUNS & SHIELDS",
-      "icon": "pistol",
+      "text": "HARDPOINT",
+      "icon": "turret",
       "color": "#ff7a5c"
     },
     {
@@ -4651,8 +4651,8 @@
       "kind": "neon",
       "at": [170, 76],
       "rotationDeg": 180,
-      "text": "HULL & PAINT",
-      "icon": "wrench",
+      "text": "NEW SKIN",
+      "icon": "paint",
       "color": "#ff8ad0"
     },
     {
@@ -4663,7 +4663,7 @@
       "kind": "neon",
       "at": [97, 76],
       "rotationDeg": 180,
-      "text": "FOOD TERRACE",
+      "text": "TERRACE",
       "icon": "bowl",
       "color": "#ffb36b"
     },
@@ -4675,7 +4675,7 @@
       "kind": "neon",
       "at": [212, 106],
       "rotationDeg": 180,
-      "text": "ZENITH BAR",
+      "text": "ZENITH",
       "icon": "glass",
       "color": "#ff4fb8"
     }
