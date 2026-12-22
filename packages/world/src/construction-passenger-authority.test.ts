@@ -129,6 +129,7 @@ function fixture() {
     shipFuelShown: "shipId",
     shipTanksShown: "shipId",
     shipJetsShown: "shipId",
+    shipEnginesShown: "shipId",
     scannerSight: "observerId",
     constructionPassengerGrant: "id",
     constructionPassengerVisit: "characterId",

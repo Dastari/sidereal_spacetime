@@ -24,6 +24,7 @@ const TABLES = [
   "shipFuelShown",
   "shipTanksShown",
   "shipJetsShown",
+  "shipEnginesShown",
   "scannerSight",
 ] as const;
 const json = (value: unknown) =>
@@ -565,15 +566,12 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
 
 test("every write of a ship's motion outside physics goes through ship-place.ts", () => {
   const here = new URL("./", import.meta.url);
+  const sources = readdirSync(here)
+    .filter((f) => f.endsWith(".ts") && !/test/.test(f))
+    .sort()
+    .map((f) => [f, readFileSync(new URL(f, here), "utf8")] as const);
   const writes = (pattern: RegExp) =>
-    readdirSync(here)
-      .filter(
-        (f) =>
-          f.endsWith(".ts") &&
-          !/test/.test(f) &&
-          pattern.test(readFileSync(new URL(f, here), "utf8")),
-      )
-      .sort();
+    sources.filter(([, text]) => pattern.test(text)).map(([f]) => f);
   expect(
     writes(/\.shipWorldMotion\s*\.(insert|shipId\s*\.update)\b/),
     "use saveShipMotion or addShipMotion",

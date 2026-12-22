@@ -33,6 +33,12 @@ export const shipJetsShown = table(
   { name: "ship_jets_shown" },
   { shipId: t.string().primaryKey(), jetsJson: t.string() },
 );
+/** Every firing engine of a ship in whole percent of its thrust, for its owner. JSON, percent by
+ * actuator ID. */
+export const shipEnginesShown = table(
+  { name: "ship_engines_shown" },
+  { shipId: t.string().primaryKey(), percentJson: t.string() },
+);
 /** Which ships are inside each scanner's range and arc, as of the last committed step. Not whether
  * the scanner works. JSON, see scanner-sight.ts. */
 export const scannerSight = table(

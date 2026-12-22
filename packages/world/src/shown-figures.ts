@@ -19,7 +19,11 @@ import type { shipAfterburner } from "./shared-world-tables";
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type ReadDb = ViewCtx<InferSchema<typeof world>>["db"];
 type Shown =
-  "shipBurnerShown" | "shipFuelShown" | "shipTanksShown" | "shipJetsShown";
+  | "shipBurnerShown"
+  | "shipFuelShown"
+  | "shipTanksShown"
+  | "shipJetsShown"
+  | "shipEnginesShown";
 /** Small databases of older tests have none of these tables. */
 type ShownDb = Partial<Pick<Db, Shown>>;
 type ShownRow = { shipId: string };
@@ -205,25 +209,56 @@ export function measuredJets(db: ExhaustReadDatabase, shipId: string) {
       )
     : [];
 }
+/** Whole percent, finer than any plume or reading on the owner's screen. */
+const percentOf = (throttle = 0) => Math.round(throttle * 100);
 /** Physics, after it wrote the outputs of a ship. */
 export function saveJets(db: object, shipId: string) {
-  const { shipJetsShown } = db as ShownDb;
-  if (!shipJetsShown) return;
+  const { shipJetsShown, shipEnginesShown } = db as ShownDb;
+  if (!shipJetsShown || !shipEnginesShown) return;
   const jets = measuredJets(db as ExhaustReadDatabase, shipId);
   show(shipJetsShown, { shipId, jetsJson: JSON.stringify(jets) });
+  const firing: [string, number][] = [];
+  for (const row of (db as Db).actuatorOutput.by_ship.filter(shipId)) {
+    const percent = percentOf(row.throttle);
+    if (percent) firing.push([row.actuatorId, percent]);
+  }
+  firing.sort(([a], [b]) => (a < b ? -1 : 1));
+  show(shipEnginesShown, {
+    shipId,
+    percentJson: JSON.stringify(Object.fromEntries(firing)),
+  });
 }
 export const jetsAreShown = (db: object, shipId: string) => {
-  const { shipJetsShown } = db as ShownDb;
-  return !shipJetsShown || !!shipJetsShown.shipId.find(shipId);
+  const { shipJetsShown, shipEnginesShown } = db as ShownDb;
+  return (
+    !shipJetsShown ||
+    !shipEnginesShown ||
+    (!!shipJetsShown.shipId.find(shipId) &&
+      !!shipEnginesShown.shipId.find(shipId))
+  );
 };
 /** After any other write of a ship's outputs or of its compiled jets: views measure until physics
  * has run. */
 export function dropJets(db: object, shipId: string) {
-  const { shipJetsShown } = db as ShownDb;
-  if (shipJetsShown?.shipId.find(shipId)) shipJetsShown.shipId.delete(shipId);
+  const { shipJetsShown, shipEnginesShown } = db as ShownDb;
+  for (const table of [shipJetsShown, shipEnginesShown])
+    if (table?.shipId.find(shipId)) table.shipId.delete(shipId);
 }
 export function shownJets(db: object, shipId: string) {
   const shown =
     remembers(db) && (db as ShownDb).shipJetsShown?.shipId.find(shipId);
   return shown ? (JSON.parse(shown.jetsJson) as ShownJet[]) : undefined;
+}
+/** How hard each engine of a ship fires, 0 to 1. */
+export function shownThrottles(
+  db: Pick<ExhaustReadDatabase, "actuatorOutput">,
+  shipId: string,
+): (actuatorId: string) => number {
+  const shown =
+    remembers(db) && (db as ShownDb).shipEnginesShown?.shipId.find(shipId);
+  if (!shown)
+    return (id) =>
+      percentOf(db.actuatorOutput.id.find(`${shipId}:${id}`)?.throttle) / 100;
+  const percent = JSON.parse(shown.percentJson) as Record<string, number>;
+  return (id) => (percent[id] ?? 0) / 100;
 }

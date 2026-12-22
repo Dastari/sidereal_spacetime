@@ -16,6 +16,7 @@ import {
   scannerSight,
   shipBurnerShown,
   shipFuelShown,
+  shipEnginesShown,
   shipJetsShown,
   shipTanksShown,
 } from "./shown-figures-tables";
@@ -830,6 +831,7 @@ const db = schema(
     shipFuelShown,
     shipTanksShown,
     shipJetsShown,
+    shipEnginesShown,
     scannerSight,
     activeCharacterSession,
     characterSelectionReceipt,

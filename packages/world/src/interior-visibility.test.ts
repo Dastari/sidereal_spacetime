@@ -90,6 +90,7 @@ const TABLE_PK: Record<string, string> = {
   shipFuelShown: "shipId",
   shipTanksShown: "shipId",
   shipJetsShown: "shipId",
+  shipEnginesShown: "shipId",
   scannerSight: "observerId",
   constructionInstance: "id",
   constructionDeck: "id",

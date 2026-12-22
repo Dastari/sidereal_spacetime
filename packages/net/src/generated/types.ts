@@ -3072,6 +3072,12 @@ export const ShipDockingReceipt = __t.object("ShipDockingReceipt", {
 });
 export type ShipDockingReceipt = __Infer<typeof ShipDockingReceipt>;
 
+export const ShipEnginesShown = __t.object("ShipEnginesShown", {
+  shipId: __t.string(),
+  percentJson: __t.string(),
+});
+export type ShipEnginesShown = __Infer<typeof ShipEnginesShown>;
+
 export const ShipFuelShown = __t.object("ShipFuelShown", {
   shipId: __t.string(),
   remainingL: __t.f64(),

@@ -69,6 +69,7 @@ const PRIVATE_TABLES = [
   "ship_fuel_shown",
   "ship_tanks_shown",
   "ship_jets_shown",
+  "ship_engines_shown",
   "scanner_sight",
   "construction_flight_fitting",
   "station",

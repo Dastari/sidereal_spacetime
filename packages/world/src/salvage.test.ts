@@ -70,6 +70,7 @@ const PRIMARY: Record<string, string> = {
   shipFuelShown: "shipId",
   shipTanksShown: "shipId",
   shipJetsShown: "shipId",
+  shipEnginesShown: "shipId",
   scannerSight: "observerId",
   shipSystemsDirty: "shipId",
   inventoryState: "characterId",
