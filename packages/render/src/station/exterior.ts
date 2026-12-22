@@ -25,8 +25,8 @@ import { stationRoomStyle, stationSeed } from "./layout";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
 import {
   createStationMaterials,
+  STATION_OUTSIDE_ROW,
   type StationPaintSet,
-  stationPaletteRow,
   type StationMaterials,
 } from "./materials";
 import { createStationPieces, type StationPieceSet } from "./pieces";
@@ -123,22 +123,19 @@ function buildExterior(
       glass.set(
         room.id,
         (parts = {
-          glow: createStationGeometry(0),
-          clear: createStationGeometry(0),
+          glow: createStationGeometry(STATION_OUTSIDE_ROW),
+          clear: createStationGeometry(STATION_OUTSIDE_ROW),
         }),
       );
     return parts;
   };
   // Bays keep a roof of their own, so a ship flying in can look inside.
-  const shell = createStationGeometry(0);
+  const shell = createStationGeometry(STATION_OUTSIDE_ROW);
   const bayRoofs = new Map<string, StationGeometry>();
   for (const { room, rect } of stationRoofs(station)) {
     const own = room.kind === "bay";
     if (own && !bayRoofs.has(room.id))
-      bayRoofs.set(
-        room.id,
-        createStationGeometry(stationPaletteRow(plan, room.district)),
-      );
+      bayRoofs.set(room.id, createStationGeometry(STATION_OUTSIDE_ROW));
     const { origin, angle } = turn(room.wing),
       [x0, y0, x1, y1] = rect,
       size = { w: x1 - x0, d: y1 - y0 },
@@ -216,7 +213,7 @@ function buildExterior(
   }
   finish(shell, "shell", near);
   // Each wing and deck becomes its outline box in the far version.
-  const far = createStationGeometry(0);
+  const far = createStationGeometry(STATION_OUTSIDE_ROW);
   for (const wing of plan.wings)
     for (const deck of wing.decks) {
       const rects = plan.rooms

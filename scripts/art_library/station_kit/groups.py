@@ -280,7 +280,7 @@ def hull():
     for x in range(0, 64, 4):
         put("hull.keel.4", x, 0)
     word("S1", 0.7, 0, 0.2)
-    put("decal.slashes", 4.6, 0, 0)
+    put("decal.slashes", 4.35, 0, 0)
     put("decal.text.dock", 5.0, 0, 5.2)
     roof(0, 0, 64, 16, 9.5, 5, lips="se")
 
@@ -488,7 +488,10 @@ def build(scene):
         return corner.build(scene)
     ROWS.clear()
     SCENES[scene]()
-    return list(ROWS)
+    if scene != "works":
+        return list(ROWS)
+    # Works rooms keep amber lamps.
+    return [(*row[:5], "works" if row[5] == "faction" else row[5], *row[6:]) for row in ROWS]
 
 
 assert STYLES

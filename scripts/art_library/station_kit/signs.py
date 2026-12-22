@@ -99,11 +99,11 @@ def _(p):
     p.socket("sign.plate", 0.78, -0.053, 0.28, [1.5, 0.5])
 
 
-@piece("sign.door.face", (2, 0, 1), "Door plate print: deck, area, room and name")
+@piece("sign.door.face", (2, 0, 1), "Door plate print: area, room and name")
 def _(p):
     p.plate("primary", 0.03, 0.03, 1.53, 0.53, -0.053, 0.03)
     p.plate("accent", 0.03, 0.03, 0.62, 0.53, -0.056, 0.03)
-    p.text("dark", "2-M3", 0.325, -0.06, 0.19, 0.185, "center")
+    p.text("dark", "M3", 0.325, -0.06, 0.17, 0.24, "center")
     p.text("dark", "ARMOUR", 0.69, -0.057, 0.30, 0.135)
 
 

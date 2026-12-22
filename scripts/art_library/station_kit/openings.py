@@ -56,6 +56,7 @@ def frame(p, kind, w, d, head, cut, one=False, **_):
     for pts in (half, [(w - x, z) for x, z in half]):
         p.prism("metal", pts, -d + 0.06, 0.0 if one else d - 0.06, "y", 0.03, 2, core, skip_ends="1" if one else "")
     heavy = kind in ("cargo", "blast", "arch", "airlock")
+    p.amber = heavy and kind != "arch"
     for s in half_of(p, w, one):
         for m in (0, 1):
             X = (lambda a, b: (w - b, w - a)) if m else (lambda a, b: (a, b))

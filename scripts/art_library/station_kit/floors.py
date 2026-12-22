@@ -261,6 +261,7 @@ for size, n in SIZES.items():
 
     @piece(f"plinth.{size}", (n, n, 0.3), f"Plinth for an {size.upper()} ship component indoors: anchors, light line and service stubs", ("light",))
     def _(p, n=n, size=size):
+        p.amber = True
         c = min(0.3, n * 0.14)
         p.prism("metal", octagon(0.03, 0.03, n - 0.03, n - 0.03, c), 0, 0.16, "z", 0.03, 1, STEEL * 0.72, skip_ends="0")
         p.prism("secondary", octagon(0.10, 0.10, n - 0.10, n - 0.10, c * 0.9), 0.16, 0.26, "z", 0.03, 1, skip_ends="0")

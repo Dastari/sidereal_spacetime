@@ -10,7 +10,9 @@ import {
   STATION_LAMP_GAIN,
   stationKitFaction,
   stationKitTables,
+  type StationKitRow,
 } from "../station-kit/paints";
+import { stationIsWorks } from "./layout";
 import {
   STATION_PALETTE_COLUMNS as COLUMNS,
   STATION_PAINT_SET_ROW,
@@ -52,7 +54,9 @@ const paints = (district: string): Record<StationSlot, Paint> => ({
   emit_b_mid: read("#ff9d3a", 0.4),
   emit_b_low: read("#ff9d3a", 0.15),
 });
-/** Row of the paint table for a district. The last row is the outside. */
+/** Row of the outside: hull, roofs and docks. */
+export const STATION_OUTSIDE_ROW = STATION_PAINT_SET_ROW - 1;
+/** Row of the paint table for a district. */
 export const stationPaletteRow = (plan: StationPlan, district: string) =>
   Math.max(
     0,
@@ -90,10 +94,7 @@ export function createStationMaterials(
     });
   }
   /** Rows painted by the kit; districts keep a row each, to be lit alone. */
-  const wear = (
-    paint: Parameters<typeof stationKitTables>[0][number],
-    row: number,
-  ) => {
+  const wear = (paint: StationKitRow, row: number) => {
     const tables = stationKitTables([paint]),
       at = row * COLUMNS * 4;
     albedo.set(tables.albedo, at);
@@ -102,7 +103,14 @@ export function createStationMaterials(
   };
   const faction = stationKitFaction(factionId);
   if (faction)
-    for (let row = 0; row < STATION_PAINT_SET_ROW; row++) wear(faction, row);
+    for (let row = 0; row < STATION_PAINT_SET_ROW; row++) {
+      // Works rooms burn amber, public rooms the faction's lamp. Outside, the
+      // kit's own hull lamps are amber and the windows show the room's light.
+      wear(
+        stationIsWorks(plan.districts[row]?.id) ? `works:${faction}` : faction,
+        row,
+      );
+    }
   wear("safety", STATION_FIXED_PAINT_ROW.safety);
   wear("fire", STATION_FIXED_PAINT_ROW.fire);
   const table = (data: Uint8Array, name: string) => {
