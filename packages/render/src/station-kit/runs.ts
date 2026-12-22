@@ -116,6 +116,49 @@ export function wallRun(
   return laid(length, ids);
 }
 
+/** The pale plates of a wall piece `[from, to, squares]`, metres from its left
+ * end, flat from 1.6 to 2.2 m up. None: the piece carries no band. */
+const BAND_PLATES: Record<
+  string,
+  readonly (readonly [number, number, number])[]
+> = {
+  "face.wall.1": [[0.07, 0.93, 4]],
+  "face.wall.2": [[0.07, 1.93, 8]],
+  "face.wall.4": [[0.07, 3.93, 16]],
+  "face.wall.service.2": [
+    [0.07, 1.31, 5],
+    [1.41, 1.93, 2],
+  ],
+};
+/** Squares of a checker band: 0.25 m high, two rows, their lower edge at `from`. */
+export const CHECKER_BAND = { cell: 0.25, rows: 2, from: 1.62 };
+export interface KitCheck {
+  /** Left edge and width in the piece's own frame, metres. */
+  x: number;
+  w: number;
+  row: number;
+  dark: boolean;
+}
+/**
+ * The band over one piece of a wall, `first` squares after the start of the
+ * wall. Only whole squares: they give a little to end where the plate ends.
+ */
+export function checkerBand(id: string, first = 0): KitCheck[] {
+  let column = first;
+  return (BAND_PLATES[id] ?? []).flatMap(([from, to, count]) => {
+    const w = (to - from) / count;
+    return Array.from({ length: count }, (_, i) => {
+      const at = column++;
+      return Array.from({ length: CHECKER_BAND.rows }, (_, row) => ({
+        x: from + i * w,
+        w,
+        row,
+        dark: (at + row) % 2 === 1,
+      }));
+    }).flat();
+  });
+}
+
 export interface KitTile {
   id: string;
   x: number;

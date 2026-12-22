@@ -1,4 +1,8 @@
-import type { CombatActionState, SceneState } from "@sidereal/render";
+import type {
+  CombatActionState,
+  SceneState,
+  StationMoment,
+} from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
 import { CREW_ITEMS } from "@sidereal/content/crew-items";
 import { weaponFeelId } from "@sidereal/content/weapon-feel";
@@ -8,12 +12,14 @@ import {
   weaponProfileOf,
   type DriveSound,
   type SoundCue,
+  type SoundState,
   type Surface,
   type WeaponPlace,
 } from "@sidereal/render/game-sound";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { gameAudio } from "./game-audio";
+import { createStationSounds } from "./station-sounds";
 type Audio = Pick<
   typeof gameAudio,
   "play" | "weapon" | "arm" | "cancelWeapon" | "update" | "cameraAlpha"
@@ -23,6 +29,12 @@ function sendsEvents(a: CombatActionState) {
   if (a.mode === "melee" || a.mode === "thrown") return false;
   const item = CREW_ITEMS.find((i) => i.id === a.crewItemId);
   return !!item && !!weaponFeelId(item, a.definitionId);
+}
+/** Whether the renderer also sends the draw, holster and empty click of this item in hand. */
+function sendsHandling(s: SceneState, heldItem?: string | null) {
+  if (!s.weaponAudio || !s.interior || s.eva) return false;
+  const item = CREW_ITEMS.find((i) => i.id === heldItem);
+  return !!item && !!weaponFeelId(item);
 }
 const quick = new Set(["pistol", "heavy-pistol", "smg"]);
 /** Reload steps at the times the hand moves the magazine, cell or shell (crew-reload-hand.ts). */
@@ -167,8 +179,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
       ? "body"
       : "metal";
   }
+  const onStation = createStationSounds(play, (x, y) =>
+    previous ? placeOf(previous, x, y).pan : 0,
+  );
   let previous: SceneState | undefined,
     last: Feedback | undefined,
+    mix: SoundState | undefined,
     stride = 0,
     armed = "",
     armedOutside = false;
@@ -192,6 +208,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       previous = last = undefined;
       recent.clear();
       doors.clear();
+      onStation.clear();
       audio.update();
       return;
     }
@@ -208,22 +225,25 @@ export function createWorldSound(audio: Audio = gameAudio) {
         (level, d) => Math.max(level, d.throttle),
         0,
       );
-    audio.update({
-      scene: eva ? "eva" : s.seated ? "helm" : "deck",
-      thrust,
-      drives: engines?.drives,
-      jets: eva ? thrust : engines?.jets,
-      exterior: !s.interior && !eva,
-      alarms:
-        s.shipSystems?.pressureWarnings?.length && !eva
-          ? ["oxygen"]
-          : s.shipSystems?.power?.brownout
-            ? ["warning"]
-            : [],
-      speed: Math.hypot(s.vx ?? 0, s.vy ?? 0),
-      powered: meta.powered ?? true,
-      cruise: meta.cruise,
-    });
+    audio.update(
+      (mix = {
+        ...onStation.update(s),
+        scene: eva ? "eva" : s.seated ? "helm" : "deck",
+        thrust,
+        drives: engines?.drives,
+        jets: eva ? thrust : engines?.jets,
+        exterior: !s.interior && !eva,
+        alarms:
+          s.shipSystems?.pressureWarnings?.length && !eva
+            ? ["oxygen"]
+            : s.shipSystems?.power?.brownout
+              ? ["warning"]
+              : [],
+        speed: Math.hypot(s.vx ?? 0, s.vy ?? 0),
+        powered: meta.powered ?? true,
+        cruise: meta.cruise,
+      }),
+    );
     // Prepare the weapon in hand, and again where the way it rings changes.
     const hand = meta.weaponDefinitionId ?? "";
     const where = !!eva;
@@ -232,6 +252,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
         audio.cancelWeapon(s.selfCharacterId);
         if (
           armed &&
+          !sendsHandling(s, prev?.heldItem) &&
           prev?.selfCharacterId === s.selfCharacterId &&
           s.mountShipId === prev.mountShipId
         )
@@ -461,14 +482,15 @@ export function createWorldSound(audio: Audio = gameAudio) {
       play("notify");
     if (meta.error && meta.error !== before.error) {
       const empty = /empty|ammunition|reload|no compatible/i.test(meta.error);
-      if (empty && !s.seated && meta.weaponDefinitionId)
-        audio.weapon({
-          kind: "part",
-          part: "dry",
-          profile: weaponProfileOf(meta.weaponDefinitionId),
-          characterId: s.selfCharacterId,
-        });
-      else play(empty ? "empty" : "error");
+      if (empty && !s.seated && meta.weaponDefinitionId) {
+        if (!sendsHandling(s, s.heldItem))
+          audio.weapon({
+            kind: "part",
+            part: "dry",
+            profile: weaponProfileOf(meta.weaponDefinitionId),
+            characterId: s.selfCharacterId,
+          });
+      } else play(empty ? "empty" : "error");
     }
     if (
       s.combat?.shotSequence &&
@@ -506,14 +528,14 @@ export function createWorldSound(audio: Audio = gameAudio) {
       s.interior &&
       prev.interior
     ) {
-      if (meta.weaponDefinitionId)
+      if (!meta.weaponDefinitionId) play("equip");
+      else if (!sendsHandling(s, s.heldItem))
         audio.weapon({
           kind: "part",
           part: "equip",
           profile: weaponProfileOf(meta.weaponDefinitionId),
           characterId: s.selfCharacterId,
         });
-      else play("equip");
     }
     if (s.shipLogic && prev.shipLogic)
       for (const [id, open] of s.shipLogic.doors) {
@@ -531,7 +553,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
       const length = s.sprinting ? 0.91 : 0.67;
       if (stride >= length) {
         stride %= length;
-        play(eva ? "magboot" : "step", s.sprinting ? 0.88 : 0.63);
+        play(
+          eva ? "magboot" : onStation.onStair() ? "grating" : "step",
+          s.sprinting ? 0.88 : 0.63,
+        );
       }
     } else stride = 0;
   }
@@ -539,6 +564,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
   function weaponEvent(e: WeaponEvent) {
     const s = previous;
     if (!s || (e.ageMs ?? 0) > 150) return;
+    // Stun gun, baton and grenade are heard from their accepted actions in `update`.
+    if (e.profile.startsWith("close.")) return;
     const { characterId } = e;
     // The weapon's own sound; the look alone cannot say that it is suppressed.
     const profile = weaponSound(e.weaponId)
@@ -594,9 +621,23 @@ export function createWorldSound(audio: Audio = gameAudio) {
           placeOf(s, e.x, e.y),
         );
         return;
-      default:
+      case "dry":
+      case "equip":
+      case "holster":
         audio.weapon({ ...base, kind: "part", part: e.kind }, place);
+        return;
+      case "throw":
+        return;
+      case "blast":
+        audio.weapon({ ...base, kind: "blast" }, placeOf(s, e.x, e.y));
     }
   }
-  return Object.assign(update, { weaponEvent });
+  return Object.assign(update, {
+    weaponEvent,
+    stationMoment(moment: StationMoment) {
+      const s = previous;
+      if (onStation.moment(moment) && s?.stationWays && mix)
+        audio.update((mix = { ...mix, ...onStation.update(s) }));
+    },
+  });
 }

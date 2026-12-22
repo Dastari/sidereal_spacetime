@@ -36,6 +36,7 @@ import {
   type OutboxState,
 } from "@sidereal/sim/lifecycle-outbox";
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
+import { systemTick } from "./world-clock";
 import type world from "./index";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -100,9 +101,9 @@ function writeOutbox(
   else ctx.db.lifecycleOutbox.insert(next);
 }
 export function authorityTick(ctx: Pick<LifecycleContext, "db">) {
-  return (
-    ctx.db.worldSystem.id.find(SHARED_SYSTEM_SEED.systemId)
-      ?.lastSimulationTick ?? 0n
+  return systemTick(
+    ctx.db,
+    ctx.db.worldSystem.id.find(SHARED_SYSTEM_SEED.systemId),
   );
 }
 

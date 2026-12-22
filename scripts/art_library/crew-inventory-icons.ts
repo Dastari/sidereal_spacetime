@@ -56,6 +56,50 @@ function framePair(
   }
 }
 
+/** A light edge outside the silhouette, only where the piece itself is dark, so that its shape
+ * still reads on a dark cell at 40 px. It belongs to the picture, never to the model. */
+function lightDarkEdge(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+) {
+  const image = ctx.getImageData(x, y, size, size);
+  const { data } = image;
+  const reach = 2;
+  const dark = new Float32Array(size * size);
+  const edge = new Float32Array(size * size);
+  for (let i = 0; i < dark.length; i++) {
+    const [r, g, b, a] = data.subarray(i * 4, i * 4 + 4);
+    const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (a > 127) dark[i] = Math.min(1, Math.max(0, (95 - light) / 45));
+  }
+  for (let row = 0; row < size; row++)
+    for (let col = 0; col < size; col++) {
+      const from = dark[row * size + col];
+      if (!from) continue;
+      for (let dy = -reach; dy <= reach; dy++)
+        for (let dx = -reach; dx <= reach; dx++) {
+          const [tx, ty] = [col + dx, row + dy];
+          if (tx < 0 || ty < 0 || tx >= size || ty >= size) continue;
+          const near = Math.min(1, reach + 0.5 - Math.hypot(dx, dy));
+          const at = ty * size + tx;
+          if (near > 0) edge[at] = Math.max(edge[at], from * near * 0.9);
+        }
+    }
+  const colour = [150, 172, 200];
+  for (let i = 0; i < edge.length; i++) {
+    const a = data[i * 4 + 3] / 255;
+    const under = edge[i] * (1 - a);
+    const total = a + under;
+    if (!(under > 0)) continue;
+    for (let c = 0; c < 3; c++)
+      data[i * 4 + c] = (data[i * 4 + c] * a + colour[c] * under) / total;
+    data[i * 4 + 3] = total * 255;
+  }
+  ctx.putImageData(image, x, y);
+}
+
 export async function bake(revision?: string) {
   const { cells, rows } = gearIconPlan(revision);
   const source = await gearIconSource(
@@ -211,6 +255,7 @@ export async function bake(revision?: string) {
         count++;
       }
     if (count < 30) throw Error("Empty thumbnail " + id);
+    if (revision) lightDarkEdge(ctx, x, y, size);
     // Turn every paint channel off, then isolate one at a time. The
     // difference identifies the actual visible coverage, including the
     // crown, pack and role-specific overrides. Fixed fittings stay untouched.

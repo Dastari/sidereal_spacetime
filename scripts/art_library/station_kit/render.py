@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
 import groups  # noqa: E402
-from themes import AMBER, EMBLEM, FACTIONS, FINISH, FIXED, faction, public, works  # noqa: E402
+from themes import AMBER, EMBLEM, FINISH, FIXED, faction, public, works  # noqa: E402
 
 # packages/render: camera.fov = 0.5 (vertical), RPG_BETA = acos(1/sqrt 3), default orbit 0.45.
 FOV = 0.5
@@ -257,7 +257,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("--view", default="game", choices=sorted(VIEWS))
-    ap.add_argument("--faction", default="federation", choices=FACTIONS)
+    ap.add_argument("--faction", default="federation", choices=tuple(EMBLEM))  # those with a badge in the kit
     ap.add_argument("--samples", type=int, default=24)
     ap.add_argument("--size", default="960x600")
     ap.add_argument("--kit", required=True, help="folder written by build.py")
