@@ -234,7 +234,8 @@ it.each([
             if (mesh === hair) {
               // The mechanic pack's full box includes empty space at the nape.
               // Check the hanging tail, excluding the scalp and side locks.
-              if (back === "mechanic-back" && loose[i + 2] <= 9.8 / 32) continue;
+              if (back === "mechanic-back" && loose[i + 2] <= 9.8 / 32)
+                continue;
               if (
                 hairStyle === "groom.high_ponytail" &&
                 loose[i + 2] <= 10 / 32
