@@ -251,6 +251,8 @@ it("retains disabled object commands in the menu without a click handler or rang
     panels: [],
     hits: [],
     captureActionMenu: vi.fn(),
+    panel: vi.fn(),
+    measureWidth: (_font: string, text: string) => text.length * 7,
     text,
   });
   const actions = { close: vi.fn(), action: vi.fn(), inspect: vi.fn() };

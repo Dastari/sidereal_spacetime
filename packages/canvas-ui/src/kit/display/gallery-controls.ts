@@ -1,5 +1,6 @@
 import type { ControlVariant } from "@sidereal/ui/theme";
 import { grid } from "../../layout";
+import { drawSlot } from "../../slot-grid";
 import { palette } from "../../toolkit";
 import { drawSpecimens, type KitPage } from "../gallery-page";
 import {
@@ -11,6 +12,7 @@ import {
   drawButton,
   drawButtonGroup,
   drawCooldownButton,
+  drawCooldownSweep,
   drawFloatingAction,
   drawIconButton,
   drawLink,
@@ -535,6 +537,23 @@ const abilities = page("abilities", "Abilities and tiles", (ui) => {
               drawCooldownButton(ui, "cool-" + i, cell, () => {}, states[i]),
             );
           },
+        },
+        {
+          label: "The same wait on an item slot",
+          height: 76,
+          wide: true,
+          draw: (r) =>
+            [20, 12.5, 1.4].forEach((remaining, i) => {
+              const box = { x: r.x + i * 72, y: r.y, w: 64, h: 64 };
+              drawSlot(ui, box, {});
+              drawIcon(
+                ui,
+                { x: box.x + 18, y: box.y + 18, w: 28, h: 28 },
+                "medkit",
+                { color: palette.text },
+              );
+              drawCooldownSweep(ui, box, remaining, 20);
+            }),
         },
         {
           label: "Equipment tiles",

@@ -1,12 +1,41 @@
-import type {Rect} from './layout';
-/** Separate vessel panel and right-aligned actions; compact screens wrap actions. */
-export function topHudLayout(width:number,buttonWidths:readonly number[]){
- const vessel:Rect={x:12,y:12,w:Math.min(184,Math.max(120,width-24)),h:43};
- const sum=buttonWidths.reduce((a,b)=>a+b+4,0)-4;
- const sameRow=width>=vessel.w+sum+48;const available=width-24;
- const rows:number[][]=[[]];let used=0;
- buttonWidths.forEach((size,i)=>{if(used&&used+4+size>available){rows.push([]);used=0;}rows.at(-1)!.push(i);used+=size+(used?4:0);});
- const buttons:Rect[]=[];let bottom=55;
- rows.forEach((row,ri)=>{const rw=row.reduce((a,i)=>a+buttonWidths[i]+4,0)-4;let x=width-12-rw;const y=(sameRow?18:63)+ri*39;row.forEach(i=>{buttons[i]={x,y,w:buttonWidths[i],h:31};x+=buttonWidths[i]+4;});bottom=Math.max(bottom,y+31);});
- return {vessel,buttons,bottom};
+import type { Rect } from "./layout";
+
+const EDGE = 12,
+  GAP = 4,
+  HEIGHT = 44;
+/** The vessel panel, and buttons at the right end of its row. Buttons that do
+ * not fit beside it wrap below. */
+export function topHudLayout(width: number, buttonWidths: readonly number[]) {
+  const sum = buttonWidths.reduce((a, b) => a + b + GAP, -GAP);
+  const beside = width - 2 * EDGE - sum - EDGE;
+  const sameRow = beside >= 120;
+  const vessel: Rect = {
+    x: EDGE,
+    y: EDGE,
+    w: Math.min(230, sameRow ? beside : width - 2 * EDGE),
+    h: HEIGHT,
+  };
+  const rows: number[][] = [[]];
+  let used = 0;
+  buttonWidths.forEach((size, i) => {
+    if (used && used + GAP + size > width - 2 * EDGE) {
+      rows.push([]);
+      used = 0;
+    }
+    rows.at(-1)!.push(i);
+    used += size + (used ? GAP : 0);
+  });
+  const buttons: Rect[] = [];
+  let bottom = EDGE + HEIGHT;
+  rows.forEach((row, line) => {
+    const rowWidth = row.reduce((a, i) => a + buttonWidths[i] + GAP, -GAP);
+    let x = width - EDGE - rowWidth;
+    const y = EDGE + (line + (sameRow ? 0 : 1)) * (HEIGHT + GAP);
+    for (const i of row) {
+      buttons[i] = { x, y, w: buttonWidths[i], h: HEIGHT };
+      x += buttonWidths[i] + GAP;
+    }
+    bottom = Math.max(bottom, y + HEIGHT);
+  });
+  return { vessel, buttons, bottom };
 }

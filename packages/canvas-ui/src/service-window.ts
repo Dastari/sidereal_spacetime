@@ -1,4 +1,6 @@
-import { WindowStack } from "./windows";
+import { drawButton } from "./kit/display/button";
+import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { drawText, textWidth } from "./kit/display/text";
 import { drawStepper } from "./glass-controls";
 import { CanvasUI, palette } from "./toolkit";
 import {
@@ -8,6 +10,12 @@ import {
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import { paintedCellLimit, paintedIcon } from "./gear-paint";
 import type { Rect } from "./layout";
+import {
+  drawStateRow,
+  isStateRow,
+  stateRowHeight,
+  type ServiceStateRow,
+} from "./service-rows";
 import type { CanvasServiceView } from "./ship-systems";
 export {
   createDeckPlacementToolbar,
@@ -118,14 +126,17 @@ export function drawServiceChoice(
     disabled ? palette.muted : palette.text,
     compact ? w : w - 78,
   );
+  ui.ctx.save();
+  if (!compact) ui.ctx.textAlign = "right";
   ui.text(
     badge,
-    compact ? x : x + w - 72,
+    compact ? x : x + w,
     r.y + (compact ? 23 : 10),
     14,
     disabled ? palette.muted : palette.blue,
     compact ? w : 72,
   );
+  ui.ctx.restore();
   ui.text(
     detail,
     x,
@@ -137,6 +148,7 @@ export function drawServiceChoice(
 }
 
 export type ServiceRow =
+  | ServiceStateRow
   | (ServiceChoice & { kind: "choice" })
   | {
       kind: "text";
@@ -152,6 +164,11 @@ export type ServiceRow =
       pending?: boolean;
       danger?: boolean;
       primary?: boolean;
+      icon?: KitIcon;
+      /** Shares a line with the `beside` buttons next to it when they fit. */
+      beside?: boolean;
+      /** Why it is disabled. */
+      reason?: string;
     }
   | {
       kind: "input";
@@ -164,78 +181,141 @@ export type ServiceRow =
       /** Optional whole-item range from 1 to the supplied inclusive upper bound. */
       maxQuantity?: number;
     };
-function rowHeight(row: ServiceRow, width: number, controlHeight: number) {
+const textSize = (row: ServiceRow & { kind: "text" }) =>
+  row.tone === "normal" ? 16 : 14;
+type Line = {
+  readonly row: ServiceRow;
+  /** Buttons that share this line. */
+  readonly buttons?: readonly Extract<ServiceRow, { kind: "button" }>[];
+};
+/** Put neighbouring `beside` buttons on one line where their labels fit. */
+function layoutLines(
+  ui: CanvasUI,
+  rows: readonly ServiceRow[],
+  width: number,
+): readonly Line[] {
+  const lines: Line[] = [];
+  let group: Extract<ServiceRow, { kind: "button" }>[] = [];
+  const flush = () => {
+    if (!group.length) return;
+    const each = (width - BESIDE_GAP * (group.length - 1)) / group.length;
+    const fits = group.every(
+      (b) => buttonLabelWidth(ui, b.text, !!b.icon || !!b.pending) <= each,
+    );
+    if (fits) lines.push({ row: group[0], buttons: group });
+    else for (const button of group) lines.push({ row: button });
+    group = [];
+  };
+  for (const row of rows) {
+    if (row.kind === "button" && row.beside) {
+      group.push(row);
+      continue;
+    }
+    flush();
+    lines.push({ row });
+  }
+  flush();
+  return lines;
+}
+const BESIDE_GAP = 8;
+const buttonLabelWidth = (ui: CanvasUI, label: string, icon: boolean) =>
+  textWidth(ui, label, 16) + 28 + (icon ? 26 : 0);
+
+function rowHeight(
+  ui: CanvasUI,
+  row: ServiceRow,
+  width: number,
+  controlHeight: number,
+  first: boolean,
+) {
+  if (isStateRow(row)) return stateRowHeight(ui, row, width, first);
   if (row.kind === "choice") return 72;
   if (row.kind === "button") return controlHeight + 10;
   if (row.kind === "input") return controlHeight + 34;
-  const size = row.tone === "normal" ? 17 : 14;
-  const lines = Math.max(
-    1,
-    Math.ceil(row.text.length / Math.max(12, width / (size * 0.48))),
-  );
-  return lines * (size + 6) + 12;
+  const size = textSize(row);
+  return ui.wrap(row.text, width, size, "body").length * (size + 6) + 12;
 }
 type ServiceState = {
   title: string;
+  icon?: KitIcon;
   rows: readonly ServiceRow[];
   pending?: boolean;
 };
 
 function measureRows(
+  ui: CanvasUI,
   rows: readonly ServiceRow[],
   width: number,
   controlHeight: number,
 ) {
-  return rows.reduce(
-    (sum, row) => sum + rowHeight(row, width, controlHeight),
+  return layoutLines(ui, rows, width).reduce(
+    (sum, { row }, i) => sum + rowHeight(ui, row, width, controlHeight, !i),
     0,
   );
 }
 
 function drawRows(
-  { ui, window, viewport, content }: ManagedWindowRenderContext,
+  { ui, viewport, content }: ManagedWindowRenderContext,
   state: ServiceState,
   controlHeight: number,
 ) {
-  // Recalculate before clipping so a shorter list is visible immediately.
-  const total = measureRows(state.rows, content.w, controlHeight);
-  const offset = Math.min(window.scroll, Math.max(0, total - viewport.h));
-  let y = viewport.y - offset;
-  for (const row of state.rows) {
-    const height = rowHeight(row, content.w, controlHeight);
-    if (y >= viewport.y + viewport.h) break;
-    if (y + height <= viewport.y) {
+  let y = content.y;
+  for (const [i, { row, buttons }] of layoutLines(
+    ui,
+    state.rows,
+    content.w,
+  ).entries()) {
+    const height = rowHeight(ui, row, content.w, controlHeight, !i);
+    // Rows just outside stay in the tab order, which scrolls to them.
+    if (y > viewport.y + viewport.h + 160 || y + height < viewport.y - 160) {
       y += height;
       continue;
     }
-    if (row.kind === "choice") {
+    if (isStateRow(row)) {
+      drawStateRow(ui, row, { x: content.x, y, w: content.w, h: height }, !i);
+    } else if (row.kind === "choice") {
       drawServiceChoice(
         ui,
         { x: content.x, y, w: content.w, h: height - 8 },
         row,
       );
     } else if (row.kind === "button") {
-      ui.button(
-        row.id,
-        row.text,
-        { x: content.x, y, w: content.w, h: controlHeight },
-        row.run,
-        {
-          disabled: row.disabled,
-          pending: row.pending,
-          variant: row.danger ? "danger" : row.primary ? "primary" : undefined,
-        },
+      const shown = buttons ?? [row];
+      const w = (content.w - BESIDE_GAP * (shown.length - 1)) / shown.length;
+      shown.forEach((button, i) =>
+        drawButton(
+          ui,
+          button.id,
+          button.text,
+          { x: content.x + i * (w + BESIDE_GAP), y, w, h: controlHeight },
+          button.run,
+          {
+            icon: button.icon,
+            disabled: button.disabled,
+            reason: button.reason,
+            pending: button.pending,
+            fontSize: 16,
+            variant: button.danger
+              ? "danger"
+              : button.primary
+                ? "primary"
+                : undefined,
+          },
+        ),
       );
     } else if (row.kind === "input") {
-      ui.text(row.label, content.x, y, 14, palette.muted, content.w);
-
+      drawText(ui, row.label, content.x, y, {
+        size: 14,
+        color: palette.muted,
+        width: content.w,
+      });
       const field = {
         x: content.x,
-        y: y + 22,
+        y: y + 20,
         w: content.w,
         h: controlHeight,
       };
-      if (row.maxQuantity !== undefined) {
+      if (row.maxQuantity !== undefined)
         drawStepper(
           ui,
           row.id,
@@ -254,7 +334,7 @@ function drawRows(
             },
           },
         );
-      } else {
+      else
         ui.input(
           row.id,
           row.label,
@@ -264,9 +344,8 @@ function drawRows(
           row.max ?? 40,
           { disabled: state.pending },
         );
-      }
     } else {
-      const size = row.tone === "normal" ? 17 : 14;
+      const size = textSize(row);
       ui.paragraph(
         row.text,
         { x: content.x, y, w: content.w, h: height - 12 },
@@ -283,16 +362,16 @@ function drawRows(
     y += height;
   }
 
-  return total;
+  return y - content.y - 8;
 }
 
 export function createServiceWindow(
   read: () => ServiceState,
   close: () => void,
 ): CanvasServiceView & { close: () => boolean } {
-  const stack = new WindowStack();
   let manager: ReturnType<typeof createWindowManager> | undefined;
   let owner: CanvasUI | undefined;
+  let fitted = 0;
   const requestClose = () => {
     if (!read().pending) close();
     return true;
@@ -306,28 +385,35 @@ export function createServiceWindow(
       if (!manager || owner !== ui) {
         manager?.closeContextMenu();
         owner = ui;
-        manager = createWindowManager(ui, { stack });
+        manager = createWindowManager(ui, { layout: "free" });
+        fitted = 0;
       }
       const state = read();
       const touch = ui.pointerType === "touch" || ui.width < 540;
       const controlHeight = touch ? 44 : 36;
-      const rect = {
-        x: 8,
-        y: 64,
-        w: 460,
-        h: Math.min(
-          650,
-          Math.max(162, measureRows(state.rows, 432, controlHeight) + 70),
-        ),
-      };
+      const w = 460;
+      // A tall screen shows more of a long list, clear of the readings below.
+      const h = Math.min(
+        Math.max(650, ui.height * 0.8),
+        Math.max(170, measureRows(ui, state.rows, w - 38, controlHeight) + 74),
+      );
+      const rect = { x: 12, y: 64, w, h };
       if (!manager.isOpen("service")) manager.open("service", rect);
-      manager.top()!.preferredSize = { w: rect.w, h: rect.h };
+      // Follow the content until the player picks a height.
+      const place = manager.desktop?.place("service");
+      if (place && place.free.h === fitted) place.free = { ...place.free, h };
+      fitted = h;
       manager.draw(
         [
           {
             id: "service",
             title: state.title,
+            icon:
+              state.icon &&
+              ((ui, r, color) => drawIcon(ui, r, state.icon!, { color })),
             rect,
+            minimumWidth: 300,
+            minimizable: false,
             closeDisabled: state.pending,
             onClose: requestClose,
             draw: (ctx) => drawRows(ctx, state, controlHeight),

@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import * as readouts from "./flight-readouts";
+import * as hud from "./kit/display/hud";
 import type { CanvasUI } from "./toolkit";
 import {
   drawTargetReticle,
@@ -95,7 +96,7 @@ it("shows only disclosed bars", () => {
   const segments = vi
     .spyOn(readouts, "drawSegments")
     .mockImplementation(() => {});
-  const text = vi.spyOn(readouts, "outlinedText").mockImplementation(() => {});
+  const text = vi.spyOn(hud, "drawValueTag").mockImplementation(() => {});
   const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
   const ui = { ctx, width: 1280, height: 720 } as unknown as CanvasUI;
   const levels = (vitals?: { hull?: number; shield?: number }) => {
@@ -113,10 +114,7 @@ it("shows only disclosed bars", () => {
     "97 m",
     640,
     expect.any(Number),
-    14,
     expect.any(String),
-    90,
-    "center",
   );
   segments.mockRestore();
   text.mockRestore();

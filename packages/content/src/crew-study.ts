@@ -2,6 +2,7 @@
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
 import guns from "./military-guns.catalog.json";
+import evaPack from "./crew-eva-pack.catalog.json";
 import { characterComponent } from "./character-components";
 import { crewWardrobeItem } from "./crew-wardrobe";
 
@@ -43,9 +44,12 @@ export type StudyItem = {
 };
 /** Ten game-owned guns beside the pinned study, drawn and held the same way. */
 export const MILITARY_GUN_CATALOG = guns;
+/** Game-owned part beside the pinned study: the EVA jetpack. Provisional. */
+export const CREW_EVA_PACK = evaPack;
 export const CREW_STUDY = {
   ...raw,
   items: { ...raw.items, ...guns.items },
+  parts: { ...raw.parts, ...evaPack.parts },
 } as unknown as {
   revision: string;
   sourceCommit: string;
@@ -98,7 +102,9 @@ export const crewStudyUrl = (file: string) =>
     ? `/assets/crew/${CREW_REFIT.revision}/`
     : GUN_FILES.has(file)
       ? `/assets/crew/${guns.revision}/`
-      : CREW_STUDY_BASE) + file.split("/").map(encodeURIComponent).join("/");
+      : Object.hasOwn(CREW_EVA_PACK.packs, file)
+        ? `/assets/crew/${CREW_EVA_PACK.revision}/`
+        : CREW_STUDY_BASE) + file.split("/").map(encodeURIComponent).join("/");
 export type StudyPartRequest = { id: string; regions?: string[] };
 
 export function crewStudyPartFile(
@@ -144,7 +150,7 @@ export function crewStudyEquipment(
     const eva: Record<string, StudyPartRequest> = {
       uniform: { id: "uniform.pilot" },
       helmet: { id: "headwear.eva_helmet" },
-      back: { id: "armor.back.t3" },
+      back: { id: "back.eva_jetpack" },
       boots: { id: "boots.heavy" },
     };
     return eva[slot];

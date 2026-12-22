@@ -1,10 +1,16 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import { drawGlassFocusRing } from "./glass-focus";
+import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { drawText, fitText, textWidth } from "./kit/display/text";
+import { plate, rule } from "./kit/overlays/parts";
+import { popupPanel } from "./kit/overlays/place";
 import type { Rect } from "./layout";
 import { type CanvasUI, palette } from "./toolkit";
 
 export interface ItemAction {
   id: string;
   label: string;
+  icon?: KitIcon;
   action: () => void;
   disabled?: boolean;
   danger?: boolean;
@@ -52,10 +58,10 @@ export function contextMenuLayout(options: ContextMenuLayoutOptions) {
   const usableH = Math.max(1, maxY - minY);
   const maxW = options.maxWidth ?? (touch ? 248 : 216);
   const w = Math.max(1, Math.min(maxW, usableW));
-  const headerHeight = title ? (subtitle ? 42 : 26) : 0;
+  const headerHeight = title ? (subtitle ? 48 : 32) : 0;
   const dividerHeight = dividers > 0 ? 7 : 0;
   const reserved = 8 + headerHeight + dividers * dividerHeight;
-  const targetPitch = touch ? 44 : 29;
+  const targetPitch = touch ? 44 : 32;
   const pitch = Math.max(
     1,
     Math.min(
@@ -212,32 +218,19 @@ export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
     placement: options.placement ?? (options.title || touch ? "auto" : "side"),
     maxWidth: options.maxWidth,
   });
-  const c = ui.ctx;
-  ui.panels.push(r);
-  c.fillStyle = palette.well;
-  c.fillRect(r.x, r.y, r.w, r.h);
-  c.strokeStyle = palette.line;
-  c.lineWidth = 1;
-  c.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+  popupPanel(ui, r);
   if (headerHeight > 0 && options.title) {
-    c.fillStyle = palette.blue;
-    c.fillRect(r.x + 1, r.y + 1, r.w - 2, 1);
-    ui.text(options.title, r.x + 10, r.y + 6, 13, palette.text, r.w - 20);
-    if (options.subtitle) {
-      ui.text(
-        options.subtitle,
-        r.x + 10,
-        r.y + 22,
-        11,
-        palette.muted,
-        r.w - 20,
-      );
-    }
-    c.strokeStyle = palette.line;
-    c.beginPath();
-    c.moveTo(r.x + 4, r.y + headerHeight + 2.5);
-    c.lineTo(r.x + r.w - 4, r.y + headerHeight + 2.5);
-    c.stroke();
+    drawText(ui, options.title, r.x + 14, r.y + 10, {
+      size: 16,
+      width: r.w - 28,
+    });
+    if (options.subtitle)
+      drawText(ui, options.subtitle, r.x + 14, r.y + 30, {
+        size: 13,
+        color: palette.muted,
+        width: r.w - 28,
+      });
+    rule(ui, r.x + 10, r.y + headerHeight + 2, r.w - 20);
   }
   ui.hits.push({
     id: options.id ?? "item-menu-surface",
@@ -246,15 +239,12 @@ export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
     disabled: true,
   });
   const start = ui.hits.length;
+  // Labels share a column when any row has a mark or an icon in front.
+  const lead = entries.some((e) => e.icon || e.checked || e.selected);
   let cursorY = r.y + 4 + headerHeight;
   entries.forEach((entry, i) => {
     if (i > 0 && entry.dividerBefore) {
-      const lineY = cursorY + Math.floor(dividerHeight / 2) + 0.5;
-      c.strokeStyle = palette.line;
-      c.beginPath();
-      c.moveTo(r.x + 6, lineY);
-      c.lineTo(r.x + r.w - 6, lineY);
-      c.stroke();
+      rule(ui, r.x + 10, cursorY + dividerHeight / 2 - 0.5, r.w - 20);
       cursorY += dividerHeight;
     }
     const rect = { x: r.x + 4, y: cursorY, w: r.w - 8, h: pitch };
@@ -263,44 +253,52 @@ export function drawItemActions(ui: CanvasUI, options: DrawItemActionsOptions) {
     const keyboardFocused = !disabled && ui.keyboard && ui.focus === entry.id;
     const active =
       !disabled && (ui.keyboard ? ui.focus : ui.hover) === entry.id;
+    const accent = entry.danger ? palette.red : palette.blue;
     if (active) {
-      c.fillStyle = palette.line;
-      c.fillRect(rect.x, rect.y, rect.w, rect.h);
-      c.fillStyle = entry.danger ? palette.red : palette.blue;
-      c.fillRect(rect.x, rect.y, 2, rect.h);
+      plate(
+        ui,
+        { ...rect, y: rect.y + 1, h: rect.h - 2 },
+        { hovered: true, tone: accent },
+      );
+      ui.ctx.fillStyle = accent;
+      ui.ctx.fillRect(rect.x + 1, rect.y + 7, 2, Math.max(0, rect.h - 14));
     }
-    if (keyboardFocused) {
+    if (keyboardFocused)
       drawGlassFocusRing(ui, rect, {
         modality: ui.inputModality === "gamepad" ? "gamepad" : "keyboard",
-        tone: entry.danger ? palette.red : palette.blue,
+        tone: accent,
         inset: 1,
       });
-    }
-    const size = Math.min(touch ? 16 : 15, Math.max(10, pitch - 5));
-    const hasMark = entry.checked || entry.selected;
-    const prefix = hasMark ? "✓ " : "";
-    const hintW = entry.hint ? Math.min(56, Math.floor(rect.w * 0.3)) : 0;
-    ui.text(
-      prefix + entry.label,
-      rect.x + 9,
-      rect.y + Math.floor((pitch - size) / 2),
-      size,
-      disabled ? palette.muted : entry.danger ? palette.red : palette.text,
-      Math.max(0, rect.w - 18 - (hintW ? hintW + 6 : 0)),
-    );
-    if (entry.hint && hintW > 8) {
-      c.save();
-      c.textAlign = "right";
-      ui.text(
-        entry.hint,
-        rect.x + rect.w - 9,
-        rect.y + Math.floor((pitch - 11) / 2),
-        11,
-        palette.muted,
-        hintW,
+    const size = Math.min(touch ? 17 : 15, Math.max(10, pitch - 5));
+    const ink = disabled
+      ? uiTheme.colors.textMuted
+      : entry.danger
+        ? palette.red
+        : palette.text;
+    const mark = entry.checked || entry.selected ? "check" : entry.icon;
+    if (mark)
+      drawIcon(
+        ui,
+        { x: rect.x + 9, y: rect.y + pitch / 2 - 8, w: 16, h: 16 },
+        mark,
+        { color: disabled || entry.danger ? ink : palette.blue },
       );
-      c.restore();
-    }
+    const x = rect.x + (lead ? 34 : 12);
+    const hint = entry.hint
+      ? fitText(ui, entry.hint, Math.min(64, rect.w * 0.3), 12)
+      : "";
+    const hintW = hint ? textWidth(ui, hint, 12) + 8 : 0;
+    drawText(ui, entry.label, x, rect.y + (pitch - size) / 2, {
+      size,
+      color: ink,
+      width: Math.max(0, rect.x + rect.w - 10 - hintW - x),
+    });
+    if (hint)
+      drawText(ui, hint, rect.x + rect.w - 10, rect.y + (pitch - 12) / 2, {
+        size: 12,
+        color: palette.muted,
+        align: "right",
+      });
     ui.hits.push({
       id: entry.id,
       label: entry.label,

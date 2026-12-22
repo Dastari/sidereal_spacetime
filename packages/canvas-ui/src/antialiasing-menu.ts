@@ -2,97 +2,98 @@ import type {
   AntialiasingSettings,
   AntialiasingSnapshot,
 } from "@sidereal/render/antialiasing-settings";
-import type { CanvasUI } from "./toolkit";
-import { palette } from "./toolkit";
+import { drawSegmented } from "./kit/choices/toggles";
+import { drawSettingRow } from "./kit/forms/settings";
 import type { Rect } from "./layout";
+import type { CanvasUI } from "./toolkit";
+
 export interface AntialiasingControls {
   state: AntialiasingSnapshot;
   set(patch: Partial<AntialiasingSettings>): void;
 }
-export const ANTIALIASING_MENU_HEIGHT = 340;
-/** Optional extra Graphics panel. Requested and actual fallback remain distinct. */
+const modes = [
+  ["off", "Off"],
+  ["fxaa", "FXAA"],
+  ["msaa", "MSAA"],
+  ["msaa-fxaa", "Both"],
+  ["taa", "TAA"],
+  ["ssaa", "SSAA"],
+] as const;
+const about = {
+  off: "Edges are not smoothed.",
+  fxaa: "Smooths the finished image. Low cost.",
+  msaa: "Smooths the edges of models. More samples cost more.",
+  "msaa-fxaa": "MSAA on the edges of models, then FXAA on the finished image.",
+  taa: "Smooths over several frames. Resets when the camera or scene changes.",
+  ssaa: "Renders at twice the width and height, 4× the pixels. High cost.",
+};
+/** What the renderer really does, which can differ from the request. */
+export function activeAntialiasing({ effective }: AntialiasingSnapshot) {
+  if (effective.mode === "off") return "Off";
+  if (effective.mode === "ssaa") return "SSAA, 4× pixels";
+  if (effective.mode === "msaa" || effective.mode === "msaa-fxaa")
+    return `${effective.samples}× MSAA${effective.fxaa ? " + FXAA" : ""}`;
+  return effective.mode.toUpperCase();
+}
+/** Requested mode and actual result stay distinct. Returns the height used. */
 export function drawAntialiasingMenu(
   ui: CanvasUI,
-  r: Rect,
+  r: Pick<Rect, "x" | "y" | "w">,
   controls?: AntialiasingControls,
 ) {
-  ui.text("Antialiasing", r.x, r.y, 17, palette.blue);
-  if (!controls) {
-    ui.text(
-      "Antialiasing controls unavailable",
-      r.x,
-      r.y + 30,
-      13,
-      palette.muted,
-      r.w,
-    );
-    return;
-  }
-  const { state, set } = controls;
-  const modes = [
-    ["off", "Off"],
-    ["msaa", "MSAA"],
-    ["fxaa", "FXAA"],
-    ["taa", "TAA"],
-    ["msaa-fxaa", "MSAA + FXAA"],
-    ["ssaa", "SSAA / FSAA"],
-  ] as const;
-  const width = (r.w - 6) / 2;
-  modes.forEach(([mode, label], i) =>
-    ui.button(
-      "graphics-aa-" + mode,
-      label,
-      {
-        x: r.x + (i % 2) * (width + 6),
-        y: r.y + 30 + Math.floor(i / 2) * 38,
-        w: width,
-        h: 32,
-      },
-      () => set({ mode }),
-      { selected: state.requested.mode === mode },
-    ),
+  const state = controls?.state;
+  const mode = state?.requested.mode ?? "off";
+  const sampled = mode === "msaa" || mode === "msaa-fxaa";
+  const fallback = state?.error ?? state?.effective.reason;
+  let y = r.y;
+  y += drawSettingRow(
+    ui,
+    "graphics-aa",
+    { ...r, y },
+    {
+      label: "Antialiasing",
+      description: state
+        ? state.pending
+          ? "Preparing…"
+          : `${fallback ?? about[mode]} Active: ${activeAntialiasing(state)}.`
+        : undefined,
+      blocked: controls ? undefined : "Not available on this device.",
+      controlWidth: 372,
+      control: (box) =>
+        drawSegmented(ui, "graphics-aa", box, {
+          label: "Antialiasing",
+          options: modes.map(([value, label]) => ({
+            value,
+            label,
+            description: about[value],
+          })),
+          value: mode,
+          disabled: !controls,
+          change: (value) => controls?.set({ mode: value }),
+        }),
+    },
   );
-  ui.text("MSAA samples", r.x, r.y + 157, 14, palette.muted);
-  ([2, 4, 8] as const).forEach((samples, i) =>
-    ui.button(
-      "graphics-aa-samples-" + samples,
-      samples + "×",
-      { x: r.x + (i * (r.w + 6)) / 3, y: r.y + 179, w: (r.w - 12) / 3, h: 30 },
-      () => set({ samples }),
-      {
-        selected: state.requested.samples === samples,
-        disabled:
-          state.requested.mode !== "msaa" &&
-          state.requested.mode !== "msaa-fxaa",
-      },
-    ),
+  y += drawSettingRow(
+    ui,
+    "graphics-aa-samples",
+    { ...r, y },
+    {
+      label: "MSAA samples",
+      description: sampled ? undefined : "Only used with MSAA.",
+      controlWidth: 200,
+      control: (box) =>
+        drawSegmented(ui, "graphics-aa-samples", box, {
+          label: "MSAA samples",
+          options: (["2", "4", "8"] as const).map((value) => ({
+            value,
+            label: value + "×",
+          })),
+          value: String(state?.requested.samples ?? 4) as "2" | "4" | "8",
+          disabled: !controls || !sampled,
+          change: (value) =>
+            controls?.set({ samples: Number(value) as 2 | 4 | 8 }),
+        }),
+    },
   );
-  const effective = state.effective;
-  const actual =
-    effective.mode === "off"
-      ? "Off"
-      : effective.mode === "ssaa"
-        ? "SSAA · 2× each axis / 4× pixels"
-        : effective.mode === "msaa" || effective.mode === "msaa-fxaa"
-          ? `${effective.samples}× MSAA${effective.fxaa ? " + FXAA" : ""}`
-          : effective.mode.toUpperCase();
-  ui.text(
-    state.pending ? "Preparing antialiasing…" : `Active: ${actual}`,
-    r.x,
-    r.y + 226,
-    13,
-    palette.muted,
-    r.w,
-  );
-  ui.paragraph(
-    state.error ??
-      effective.reason ??
-      (state.requested.mode === "ssaa"
-        ? "Full-scene supersampling renders at twice the width and height. Higher GPU cost; display scale stays unchanged."
-        : state.requested.mode === "taa"
-          ? "Temporal smoothing uses motion history. Camera and scene changes reset that history."
-          : "MSAA smooths geometry edges; FXAA also smooths the completed image. Higher samples use more GPU time."),
-    { ...r, y: r.y + 252, h: 80 },
-    13,
-  );
+  return y - r.y;
 }
