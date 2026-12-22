@@ -29,6 +29,7 @@ vi.mock("../crew-arena", async (original) => ({
   createArenaCrew: async () => ({
     setAppearance: vi.fn(),
     update,
+    setEmpty: vi.fn(),
     dispose: vi.fn(),
   }),
 }));

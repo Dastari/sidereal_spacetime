@@ -32,6 +32,7 @@ import {
   DOOR_VISIBILITY_OPEN_FRACTION,
   compileDeckVisibilityGraph,
   computeInteriorVisibility,
+  roomIdsAtPoint,
   type DeckVisibilityGraph,
   type InteriorVisibilityMode,
   type InteriorVisibilityResult,
@@ -49,6 +50,7 @@ interface InstanceLike {
   readonly revision: bigint;
   readonly documentJson: string;
   readonly idMapJson?: string;
+  readonly blueprintSha256?: string;
 }
 
 interface DeckLike {
@@ -342,48 +344,15 @@ function addIdWithVariants(
   if (inst) target.add(inst);
 }
 
-/**
- * Resolve authoritative interior visibility for `actor` aboard `instance`/`deck`.
- *
- * - Ship/instance owners (`instance.owner.isEqual(ctx.sender)`) ALWAYS receive
- *   `mode: "owner_full"` with unchanged full-ship visibility.
- * - Non-owner visitors ALWAYS receive `mode: "visitor_scoped"` evaluated against
- *   live `constructionDoor` and `shipLogicState` open doors.
- */
-export function resolveInteriorVisibility(
-  ctx: ReadContext,
-  actor: ActorLike,
+/** Every id, with its variants, of a door on this deck that is open far enough to see through. */
+function openDoorsOf(
+  db: Partial<ReadContext["db"]>,
+  entry: CompiledDeckVisibilityEntry,
   instance: InstanceLike,
   deck: DeckLike,
-): InteriorVisibilityResult {
-  const mode: InteriorVisibilityMode = instance.owner.isEqual(ctx.sender)
-    ? "owner_full"
-    : "visitor_scoped";
-
-  const entry = compileEntryForDeck(instance, deck);
-  if (!entry.graph) {
-    return {
-      mode,
-      observerRoomIds: new Set(),
-      visibleRoomIds: new Set(),
-      visiblePortalIds: new Set(),
-      isPointVisible: () => true,
-      isRoomVisible: () => true,
-      isPortalVisible: () => true,
-    };
-  }
-
-  if (mode === "owner_full") {
-    return computeInteriorVisibility(entry.graph, {
-      observerX: actor.localX,
-      observerY: actor.localY,
-      mode: "owner_full",
-    });
-  }
-
+): Set<string> {
   const openDoorIds = new Set<string>();
   const explicitDoors = new Set<string>();
-  const db = ctx.db as Partial<ReadContext["db"]>;
 
   if (db.constructionDoor?.by_instance) {
     let scanned = 0;
@@ -420,13 +389,187 @@ export function resolveInteriorVisibility(
       }
     }
   }
+  return openDoorIds;
+}
 
-  return computeInteriorVisibility(entry.graph, {
-    observerX: actor.localX,
-    observerY: actor.localY,
+type SightRow = NonNullable<
+  ReturnType<ReadContext["db"]["characterSight"]["id"]["find"]>
+>;
+const planOf = (instance: InstanceLike) =>
+  `${instance.revision}/${instance.blueprintSha256 ?? ""}`;
+const OWNER_KEY = "owner";
+const openDoorsKey = (ids: ReadonlySet<string>) => [...ids].sort().join("|");
+const jsonIds = (ids: Iterable<string>) => JSON.stringify([...ids].sort());
+const readIds = (json: string) => new Set<string>(JSON.parse(json) as string[]);
+
+/** What `character_sight` should say about a body. Undefined where rooms mean nothing. */
+export function sightOf(
+  db: Partial<ReadContext["db"]>,
+  body: ActorLike & { readonly owner: unknown },
+  instance: InstanceLike,
+  deck: DeckLike,
+): SightRow | undefined {
+  const entry = compileEntryForDeck(instance, deck);
+  if (!entry.graph?.rooms.length) return undefined;
+  const mode: InteriorVisibilityMode = instance.owner.isEqual(body.owner)
+    ? "owner_full"
+    : "visitor_scoped";
+  const openDoorIds =
+    mode === "owner_full"
+      ? new Set<string>()
+      : openDoorsOf(db, entry, instance, deck);
+  const seen = computeInteriorVisibility(entry.graph, {
+    observerX: body.localX,
+    observerY: body.localY,
     openDoorIds,
-    mode: "visitor_scoped",
+    mode,
   });
+  // The owner sees everything; that needs no list. Their key matches no set of doors, so the row
+  // cannot answer for a visitor when the ship or the character changes hands.
+  const listed = mode === "visitor_scoped";
+  return {
+    id: body.id,
+    instanceId: instance.id,
+    deckId: deck.id,
+    plan: planOf(instance),
+    roomsJson: jsonIds(roomIdsAtPoint(entry.graph, body.localX, body.localY)),
+    observerJson: jsonIds(seen.observerRoomIds),
+    openDoors: listed ? openDoorsKey(openDoorIds) : OWNER_KEY,
+    visibleRoomsJson: listed ? jsonIds(seen.visibleRoomIds) : "[]",
+    visiblePortalsJson: listed ? jsonIds(seen.visiblePortalIds) : "[]",
+  };
+}
+/** The remembered row of a body, if it was worked out for this very plan and deck. */
+function sightRow(
+  ctx: ReadContext,
+  characterId: string,
+  instance: InstanceLike,
+  deck: DeckLike,
+): SightRow | undefined {
+  const row = (ctx.db as Partial<ReadContext["db"]>).characterSight?.id.find(
+    characterId,
+  );
+  return row?.instanceId === instance.id &&
+    row.deckId === deck.id &&
+    row.plan === planOf(instance)
+    ? row
+    : undefined;
+}
+
+/** The same answers as `computeInteriorVisibility`, from the row. `exact` reads the position and is
+ * asked only about a point that lies in no room. */
+function rememberedVisibility(
+  graph: DeckVisibilityGraph,
+  row: SightRow,
+  exact: () => InteriorVisibilityResult,
+): InteriorVisibilityResult {
+  const visibleRoomIds = readIds(row.visibleRoomsJson),
+    visiblePortalIds = readIds(row.visiblePortalsJson);
+  const aliases = new Set(
+    graph.portals.flatMap((p) =>
+      p.sourceId !== undefined && visiblePortalIds.has(p.id)
+        ? [p.sourceId]
+        : [],
+    ),
+  );
+  return {
+    mode: "visitor_scoped",
+    observerRoomIds: readIds(row.observerJson),
+    visibleRoomIds,
+    visiblePortalIds,
+    isRoomVisible: (roomId) => visibleRoomIds.has(roomId),
+    isPortalVisible: (portalId) =>
+      visiblePortalIds.has(portalId) || aliases.has(portalId),
+    isPointVisible(x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+      const rooms = roomIdsAtPoint(graph, x, y);
+      return rooms.length
+        ? rooms.some((roomId) => visibleRoomIds.has(roomId))
+        : exact().isPointVisible(x, y);
+    },
+  };
+}
+
+/**
+ * Resolve authoritative interior visibility for `actor` aboard `instance`/`deck`.
+ *
+ * - Ship/instance owners (`instance.owner.isEqual(ctx.sender)`) ALWAYS receive
+ *   `mode: "owner_full"` with unchanged full-ship visibility.
+ * - Non-owner visitors ALWAYS receive `mode: "visitor_scoped"` evaluated against
+ *   live `constructionDoor` and `shipLogicState` open doors.
+ *
+ * The exact position is read only when `character_sight` has no answer for the ship as it is now.
+ */
+export function resolveInteriorVisibility(
+  ctx: ReadContext,
+  actor: ActorLike,
+  instance: InstanceLike,
+  deck: DeckLike,
+): InteriorVisibilityResult {
+  const mode: InteriorVisibilityMode = instance.owner.isEqual(ctx.sender)
+    ? "owner_full"
+    : "visitor_scoped";
+
+  const entry = compileEntryForDeck(instance, deck);
+  const { graph } = entry;
+  if (!graph) {
+    return {
+      mode,
+      observerRoomIds: new Set(),
+      visibleRoomIds: new Set(),
+      visiblePortalIds: new Set(),
+      isPointVisible: () => true,
+      isRoomVisible: () => true,
+      isPortalVisible: () => true,
+    };
+  }
+
+  const row = sightRow(ctx, actor.id, instance, deck);
+  if (mode === "owner_full") {
+    if (row)
+      return {
+        ...computeInteriorVisibility(graph, {
+          observerX: NaN,
+          observerY: NaN,
+          mode,
+        }),
+        observerRoomIds: readIds(row.observerJson),
+      };
+    return computeInteriorVisibility(graph, {
+      observerX: actor.localX,
+      observerY: actor.localY,
+      mode,
+    });
+  }
+
+  const openDoorIds = openDoorsOf(ctx.db, entry, instance, deck);
+  const exact = () =>
+    computeInteriorVisibility(graph, {
+      observerX: actor.localX,
+      observerY: actor.localY,
+      openDoorIds,
+      mode,
+    });
+  return row?.openDoors === openDoorsKey(openDoorIds)
+    ? rememberedVisibility(graph, row, exact)
+    : exact();
+}
+
+/** `visibility.isPointVisible` for a body on the same deck. Its position is read only while it
+ * stands in no room, or before its row was written. */
+export function isBodyVisible(
+  ctx: ReadContext,
+  visibility: InteriorVisibilityResult,
+  body: ActorLike,
+  instance: InstanceLike,
+  deck: DeckLike,
+): boolean {
+  if (visibility.mode === "owner_full") return true;
+  const row = sightRow(ctx, body.id, instance, deck),
+    rooms = row ? [...readIds(row.roomsJson)] : [];
+  return rooms.length
+    ? rooms.some((roomId) => visibility.isRoomVisible(roomId))
+    : visibility.isPointVisible(body.localX, body.localY);
 }
 
 /** Check whether a room/compartment identifier (instance ID, `room-*`, or bare prefab room ID) is visible. */

@@ -5,6 +5,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
+import { saveCharacter } from "./character-place";
 import type world from "./index";
 import { LAB_BODIES } from "@sidereal/content/space";
 import { activeCharacterFor } from "./active-character";
@@ -132,7 +133,7 @@ export function detachCharacterForSwitch(
   releaseTractorBeamForCharacter(ctx, actor.id);
   const fresh = ctx.db.character.id.find(actor.id);
   if (fresh && (fresh.connected || fresh.sprinting)) {
-    ctx.db.character.id.update({
+    saveCharacter(ctx, {
       ...fresh,
       connected: false,
       sprinting: false,
@@ -183,14 +184,15 @@ export function hydrateAndConnectCharacter(
   );
   giveStarterClothing(ctx, target.id);
   if (isAwaitingShip(target)) {
-    ctx.db.character.id.update({ ...target, connected: true });
+    saveCharacter(ctx, { ...target, connected: true });
     return;
   }
   if (
     ctx.db.constructionLocation.characterId.find(target.id) ||
+    ctx.db.stationVisit?.characterId.find(target.id) ||
     eva.isInEva(ctx.db, target.id)
   ) {
-    ctx.db.character.id.update({ ...target, connected: true });
+    saveCharacter(ctx, { ...target, connected: true });
     return;
   }
   inventory.seedStorage(ctx, target.id);
@@ -198,7 +200,7 @@ export function hydrateAndConnectCharacter(
   alignPilotLayout(ctx, target.shipId);
   seedLegacyLabBodies(ctx, target.shipId);
   interactions.seedInteractions(ctx, target.shipId);
-  ctx.db.character.id.update({
+  saveCharacter(ctx, {
     ...ctx.db.character.id.find(target.id)!,
     connected: true,
   });

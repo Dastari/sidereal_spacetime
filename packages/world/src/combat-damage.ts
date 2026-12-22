@@ -15,6 +15,7 @@
  * Structure hits (walls, hull, glass, hatches) are recorded on the impact row only: prefab ships
  * have no pressure/breach model, and per-tile hull hp is deferred.
  */
+import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
 import type world from "./index";
@@ -41,6 +42,7 @@ import { queueFlightDamage } from "./construction-flight-availability";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { releaseForDeath, vitalsOf } from "./character-death";
+import { effectsOf, payShipDestroyed } from "./progression";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
 
@@ -67,6 +69,7 @@ export function characterTargets(
 ): CharacterTarget[] {
   if (!actor.shipId) return [];
   const own = ctx.db.constructionLocation.characterId.find(actor.id);
+  const stationDeck = stationDeckOf(ctx, actor.id);
   const targets: CharacterTarget[] = [];
   let count = 0;
   for (const other of ctx.db.character.by_ship.filter(actor.shipId)) {
@@ -79,6 +82,7 @@ export function characterTargets(
       ctx.db.constructionStairWalk.characterId.find(other.id)
     )
       continue;
+    if (stationDeckOf(ctx, other.id) !== stationDeck) continue;
     const location = ctx.db.constructionLocation.characterId.find(other.id);
     if (
       !!own !== !!location ||
@@ -478,6 +482,8 @@ export function damageComponent(
       row?.state !== "destroyed" &&
       isShipDestroyed(ctx, shipId, binding)
     ) {
+      // Paid once here: a repaired and destroyed ship meets the repeat limits.
+      payShipDestroyed(ctx, shipId, cause.actorId, binding.doc.sizeClass);
       handleShipDestruction(ctx, shipId, cause);
     }
   }
@@ -619,7 +625,11 @@ export function stepDamage(ctx: Context) {
     const due = suit?.lastExposureMicros ?? 0n;
     if (due > now) return;
     const lastExposureMicros =
-      now + (due === 0n ? EVA_SUIT_RESOURCES.breathReserveMicros : step);
+      now +
+      (due === 0n
+        ? EVA_SUIT_RESOURCES.breathReserveMicros +
+          BigInt(effectsOf(ctx.db, characterId).breathMs) * 1000n
+        : step);
     if (suit)
       ctx.db.evaSuit.characterId.update({ ...suit, lastExposureMicros });
     else

@@ -1,0 +1,116 @@
+import { expect, it } from "vitest";
+import { stepContacts, type RigidBody } from "./collision";
+import { evaSolidAt } from "./eva";
+import {
+  rectOutlines,
+  stationHullModel,
+  stationRigidBody,
+} from "./station-hull";
+import { stationStructure } from "./station-structure";
+
+const keystone = stationStructure("keystone", 1)!;
+const model = stationHullModel(keystone);
+const solid = (x: number, y: number) => evaSolidAt(model, [x, y], new Set());
+
+it("traces shapes with notches, holes and touching corners", () => {
+  expect(rectOutlines([[0, 0, 4, 4]], [])).toEqual([
+    {
+      outer: [
+        [0, 0],
+        [4, 0],
+        [4, 4],
+        [0, 4],
+      ],
+      holes: [],
+    },
+  ]);
+  const ring = rectOutlines([[0, 0, 6, 6]], [[2, 2, 4, 4]]);
+  expect(ring).toHaveLength(1);
+  expect(ring[0]!.holes).toHaveLength(1);
+  expect(rectOutlines([[0, 0, 6, 6]], [[2, 2, 4, 6]])[0]!.outer).toHaveLength(
+    8,
+  );
+  const corners = rectOutlines(
+    [
+      [0, 0, 2, 2],
+      [2, 2, 4, 4],
+    ],
+    [],
+  );
+  expect(corners.map(({ outer }) => outer.length)).toEqual([4, 4]);
+});
+
+it("is solid everywhere but in the bays", () => {
+  for (const room of keystone.plan.rooms) {
+    if (room.kind === "void") continue;
+    const [x0, y0, x1, y1] = room.rect,
+      overBay = keystone.plan.rooms.some(
+        (bay) =>
+          bay.kind === "bay" &&
+          (x0 + x1) / 2 > bay.rect[0] &&
+          (x0 + x1) / 2 < bay.rect[2] &&
+          (y0 + y1) / 2 > bay.rect[1] &&
+          (y0 + y1) / 2 < bay.rect[3],
+      );
+    expect(solid((x0 + x1) / 2, (y0 + y1) / 2), room.id).toBe(!overBay);
+  }
+  // The side wall of a bay stands, its mouth does not.
+  expect(solid(20, 131.8)).toBe(true);
+  expect(solid(0.2, 116)).toBe(false);
+  expect(solid(-1, 60)).toBe(false);
+});
+
+const ship = (over: Partial<RigidBody>): RigidBody => ({
+  id: "ship",
+  x: 0,
+  y: 0,
+  vx: 0,
+  vy: 0,
+  heading: 0,
+  omega: 0,
+  massKg: 20_000,
+  inertia: 200_000,
+  radius: 3,
+  halfLength: 0,
+  ...over,
+});
+function fly(start: Partial<RigidBody>, station: RigidBody, seconds: number) {
+  let body = ship(start),
+    impacts = 0;
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    const step = stepContacts([body, station], 1 / 60);
+    expect(step.exhausted).toBe(false);
+    body = step.bodies.find(({ id }) => id === "ship")!;
+    impacts += step.impacts;
+  }
+  return { body, impacts };
+}
+
+it("stops a ship at the hull, lets it into a bay, and turns with its pose", () => {
+  const pose = { id: "station", x: 5000, y: -3000, heading: 0 },
+    body = stationRigidBody(keystone, pose);
+  // At the outer wall above the Wharf, from the north.
+  const north = fly({ x: 5110, y: -2830, vy: -60 }, body, 2);
+  expect(north.impacts).toBeGreaterThan(0);
+  expect(north.body.y).toBeGreaterThan(-3000 + 138 + 2.9);
+  // Through the mouth of Hangar 1, along its middle.
+  const bay = fly({ x: 4970, y: -2884, vx: 20 }, body, 3);
+  expect(bay.impacts).toBe(0);
+  expect(bay.body.x).toBeCloseTo(5030, 0);
+  // Turned a quarter, the north side faces west.
+  const turned = stationRigidBody(keystone, { ...pose, heading: Math.PI / 2 }),
+    west = fly({ x: 4830, y: -2890, vx: 60 }, turned, 2);
+  expect(west.impacts).toBeGreaterThan(0);
+  expect(west.body.x).toBeLessThan(5000 - 138 - 2.9);
+});
+
+it("lets ships pass that it is not solid for", () => {
+  const pose = { id: "station", x: 0, y: 0, heading: 0 };
+  const start = { x: 110, y: 170, vy: -60 };
+  expect(
+    fly(start, stationRigidBody(keystone, pose, new Set()), 2).impacts,
+  ).toBe(0);
+  expect(
+    fly(start, stationRigidBody(keystone, pose, new Set(["ship"])), 2).impacts,
+  ).toBeGreaterThan(0);
+});
