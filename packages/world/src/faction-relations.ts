@@ -16,6 +16,7 @@ const factions = new Map([
   ["aurelian", "Aurelian Synod"],
   ["frontier", "Frontier Guilds"],
   ["choir", "Vitreous Choir"],
+  ["security", "Common Watch"],
 ]);
 const faction = (id: string) => "f:" + id;
 const person = (id: string) => "p:" + id;

@@ -1,6 +1,17 @@
 // Draft plant settings for the production planner. The repair bay keeps its
 // separate, pinned onboard recipes and does not acquire new utility drains.
 import type { Facility, Product } from "./industry-core";
+import type { ShipThemeId } from "./ship-prefab";
+
+/** Factions with factories of their own. Every machine is exported once for each. The Common Watch
+ * guards stations and makes nothing. */
+export const FACTORY_THEMES = [
+  "federation",
+  "riftjack",
+  "aurelian",
+  "industrial",
+  "crystalline",
+] as const satisfies readonly ShipThemeId[];
 
 function machine(
   process: string,

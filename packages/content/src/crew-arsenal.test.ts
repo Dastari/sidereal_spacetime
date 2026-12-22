@@ -126,3 +126,32 @@ it("holds the 24 bespoke sets, each of eight pieces", () => {
     "legend.calliope",
   ]);
 });
+
+it("dresses the Common Watch in released pieces, with the same protection", () => {
+  const issued = Object.entries(ARSENAL_PARTS).filter(([, p]) => p.issue);
+  expect([...new Set(issued.map(([, p]) => p.set))]).toEqual([
+    "security.uniform",
+    "security.checkpoint",
+    "security.suit",
+    "security.riot",
+  ]);
+  for (const [id, part] of issued) {
+    const base = ARSENAL_PARTS[id.replace(/security$/, "uncommon")];
+    expect(part.issue).toBe("security");
+    expect(part.files).toBe(base.files);
+    expect([part.weight, part.visor, part.covers]).toEqual([
+      base.weight,
+      base.visor,
+      base.covers,
+    ]);
+    expect(Object.keys(part.palette)).toEqual(Object.keys(base.palette));
+    for (const colour of Object.values(part.palette))
+      expect(colour, id).toMatch(/^#[0-9a-f]{6}$/);
+    if (part.under) expect(ARSENAL_PARTS[part.under], id).toBeDefined();
+    // A checkered band on a cap or helmet belongs to real police forces.
+    if (part.slot === "helmet") expect(part.check, id).toBeUndefined();
+  }
+  expect(ARSENAL_PARTS["wear.chest.garrison.security"].under).toBe(
+    "uniform.garrison.security",
+  );
+});
