@@ -41,6 +41,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { onStationSectionPower } from "./station-hooks";
 import {
   stationPlaceOf,
   stationStructureOf,
@@ -149,16 +150,21 @@ const secondsBetween = (from: bigint, to: bigint) =>
 const nextOf = (row: Row) =>
   row.dueMicros ? secondsBetween(row.solvedMicros, row.dueMicros) : undefined;
 
-/** Rows change only where the answer did. */
+/** Rows change only where the answer did. A section that changed on the way gets
+ * the time when it did, and the hook hears of each change, oldest first. */
 function save(
   ctx: Context,
   net: StationPowerNet,
   stationId: string,
   solve: StationPowerSolve,
   head: { revision: bigint; mode: string; solvedMicros: bigint },
+  path: readonly {
+    atMicros: bigint;
+    sections: StationPowerSolve["sections"];
+  }[] = [{ atMicros: head.solvedMicros, sections: solve.sections }],
 ) {
   const { db } = ctx,
-    now = ctx.timestamp.microsSinceUnixEpoch;
+    changes: { sectionId: string; level: StationPowerLevel; at: bigint }[] = [];
   const put = <T extends { id: string }>(
     table: {
       id: { find(id: string): T | null; update(row: T): T };
@@ -188,16 +194,20 @@ function save(
   for (const [sectionId, s] of solve.sections) {
     const id = keyOf(stationId, sectionId),
       old = db.stationSectionPower.id.find(id);
+    let was = old ?? { level: "mains", motion: true, sinceMicros: 0n };
+    for (const { atMicros, sections } of path) {
+      const { level, motion } = sections.get(sectionId)!;
+      if (level === was.level && motion === was.motion) continue;
+      if (level !== was.level) changes.push({ sectionId, level, at: atMicros });
+      was = { level, motion, sinceMicros: atMicros };
+    }
     put(db.stationSectionPower, {
       id,
       stationId,
       sectionId,
       level: s.level,
       motion: s.motion,
-      sinceMicros:
-        old && old.level === s.level && old.motion === s.motion
-          ? old.sinceMicros
-          : now,
+      sinceMicros: was.sinceMicros,
       reason: s.reason ?? "",
       demandW: s.demandW,
       suppliedW: s.suppliedW,
@@ -218,6 +228,10 @@ function save(
   if (db.stationPower.stationId.find(stationId))
     db.stationPower.stationId.update(row);
   else db.stationPower.insert(row);
+  // Last, so that whoever listens reads the station as it is now.
+  changes.sort((p, q) => Number(p.at - q.at));
+  for (const { sectionId, level, at } of changes)
+    onStationSectionPower(ctx, stationId, sectionId, level, at);
   return row;
 }
 
@@ -262,8 +276,8 @@ const targets = (net: StationPowerNet, kind: FaultKind): ReadonlySet<string> =>
       : new Set(net.services.equipment.map(({ id }) => id));
 
 /** Bring a station up to date. Runs each world step while people are on it, and
- * a turret may call it for an empty one. After a long time without anybody, a
- * section counts as dark from the moment somebody looks. */
+ * a turret or a factory line calls it for an empty one. After a long time without
+ * anybody, each change keeps the time when it happened. */
 export function stepStationPower(ctx: Context, stationId: string) {
   if (!ctx.db.stationPower) return undefined;
   const row = ctx.db.stationPower.stationId.find(stationId),
@@ -274,20 +288,29 @@ export function stepStationPower(ctx: Context, stationId: string) {
     return { net, row: install(ctx, stationId, net) };
   const now = ctx.timestamp.microsSinceUnixEpoch;
   if (!row.dueMicros || now < row.dueMicros) return { net, row };
-  const { solve, atS } = settleStationPower(
+  const { solve, atS, steps } = settleStationPower(
     net,
     read(ctx, row),
     nextOf(row),
     secondsBetween(row.solvedMicros, now),
   );
   if (!solve) return { net, row };
+  const moment = (seconds: number) =>
+    row.solvedMicros + BigInt(Math.floor(seconds * 1e6));
   return {
     net,
-    row: save(ctx, net, stationId, solve, {
-      revision: row.revision,
-      mode: row.mode,
-      solvedMicros: row.solvedMicros + BigInt(Math.floor(atS * 1e6)),
-    }),
+    row: save(
+      ctx,
+      net,
+      stationId,
+      solve,
+      {
+        revision: row.revision,
+        mode: row.mode,
+        solvedMicros: moment(atS),
+      },
+      steps.map(({ atS, sections }) => ({ atMicros: moment(atS), sections })),
+    ),
   };
 }
 /** Switch, cut, break or mend one thing now. False: it already was so. */

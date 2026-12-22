@@ -487,6 +487,11 @@ export function solveStationPower(
   };
 }
 
+/** The sections as they were from this moment on. */
+export interface StationPowerStep {
+  atS: number;
+  sections: StationPowerSolve["sections"];
+}
 /** A station nobody looked at for a week catches up in this many steps at most. */
 const MAX_STEPS = 64;
 /**
@@ -499,9 +504,16 @@ export function settleStationPower(
   state: StationPowerState,
   nextS: number | undefined,
   elapsedS: number,
-): { state: StationPowerState; solve?: StationPowerSolve; atS: number } {
+): {
+  state: StationPowerState;
+  solve?: StationPowerSolve;
+  atS: number;
+  /** Every solve on the way, oldest first; the last one is `solve`. */
+  steps: StationPowerStep[];
+} {
   let atS = 0,
     solve: StationPowerSolve | undefined;
+  const steps: StationPowerStep[] = [];
   for (
     let i = 0;
     i < MAX_STEPS && nextS !== undefined && atS + nextS <= elapsedS;
@@ -510,9 +522,10 @@ export function settleStationPower(
     atS += nextS;
     solve = solveStationPower(net, advanceStationPower(net, state, nextS));
     state = { ...state, devices: solve.devices };
+    steps.push({ atS, sections: solve.sections });
     ({ nextS } = solve);
   }
-  return { state, solve, atS };
+  return { state, solve, atS, steps };
 }
 /** Something is switched, cut or broken at `elapsedS` after the last solve. */
 export function changeStationPower(

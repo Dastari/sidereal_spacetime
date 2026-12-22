@@ -25,6 +25,18 @@ import {
 } from "./station-power";
 import { callLift, pressDoor } from "./station-ways";
 
+const changes: { section: string; level: string; at: bigint }[] = [];
+vi.mock("./station-hooks", async (original) => ({
+  ...(await original<typeof import("./station-hooks")>()),
+  onStationSectionPower: (
+    _ctx: unknown,
+    _station: string,
+    section: string,
+    level: string,
+    at: bigint,
+  ) => changes.push({ section, level, at }),
+}));
+
 const keyOf = (v: any) => (v?.toHexString ? v.toHexString() : v);
 let writes = 0,
   reads = 0;
@@ -227,11 +239,26 @@ describe("station power on the server", () => {
     atPanel(0);
     tick();
     for (const id of ["reactor-1", "reactor-2", "reactor-3"]) flip(id, false);
+    const before = ctx.timestamp.microsSinceUnixEpoch;
+    changes.length = 0;
     tick(1, 24n * 60n * MINUTE);
     expect(
       ownStationPower(ctx)[0]!.devices.find(({ id }) => id === "battery-1")!
         .energyJ,
     ).toBeCloseTo(0, 3);
+    // Every section went dark, and at the moment when it did, not now.
+    const dark = changes.filter(({ level }) => level === "emergency");
+    expect(new Set(dark.map(({ section }) => section)).size).toBe(9);
+    expect(changes.map(({ at }) => at)).toEqual(
+      changes.map(({ at }) => at).sort((a, b) => Number(a - b)),
+    );
+    for (const { section, at } of dark) {
+      expect(at).toBeGreaterThan(before);
+      expect(at).toBeLessThan(before + 6n * 60n * MINUTE);
+      expect(
+        db.stationSectionPower.id.find("keystone/" + section).sinceMicros,
+      ).toBeGreaterThanOrEqual(at);
+    }
     writes = 0;
     tick(100);
     expect(writes).toBe(0);

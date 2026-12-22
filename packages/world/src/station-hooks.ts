@@ -4,6 +4,7 @@
  * in station-power.ts.
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type { StationPowerLevel } from "@sidereal/sim/station-sections";
 import type world from "./index";
 import { stepStationPower } from "./station-power";
 import { stepStationWaysFor } from "./station-ways";
@@ -22,4 +23,14 @@ export function onStationLeave(
   _ctx: Context,
   _characterId: string,
   _stationId: string,
+) {}
+
+/** The light of a section changed: `level` counts from `atMicros` on, which may
+ * be long ago when nobody was there. Called once for each change, oldest first. */
+export function onStationSectionPower(
+  _ctx: Context,
+  _stationId: string,
+  _sectionId: string,
+  _level: StationPowerLevel,
+  _atMicros: bigint,
 ) {}
