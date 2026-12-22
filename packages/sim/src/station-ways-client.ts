@@ -1,5 +1,6 @@
 import type { DeckCollisionFrame } from "./construction-collision";
 import type { StationGateState } from "./station-checkpoint";
+import { withBerthPassages, type BerthPassages } from "./station-berth-floor";
 import { stationDoorFraction, type StationDoorState } from "./station-door";
 import type { StationLiftPhase, StationLiftState } from "./station-lift";
 import {
@@ -209,6 +210,7 @@ export function createStationFooting() {
     | {
         key: string;
         live: StationLive["door"];
+        berths?: BerthPassages;
         standing?: StationStanding;
         until: number;
         frame: DeckCollisionFrame;
@@ -249,6 +251,8 @@ export function createStationFooting() {
       live: StationLive & { openRows: readonly string[] },
       now: bigint,
       seconds: number,
+      /** Collars and ships in the bays; the same object while nothing changes. */
+      berths?: BerthPassages,
       /** Things on the floor that are not in the plan. */
       standing?: StationStanding,
     ): DeckCollisionFrame | undefined {
@@ -257,11 +261,15 @@ export function createStationFooting() {
       if (
         kept?.key === key &&
         kept.live === live.door &&
+        kept.berths === berths &&
         kept.standing === standing &&
         clock < kept.until
       )
         return kept.frame;
-      const ways = stationWaysPassages(station, live, live.openRows, now);
+      const ways = withBerthPassages(
+        stationWaysPassages(station, live, live.openRows, now),
+        berths,
+      );
       const frame = stationDeckFrame(
         station,
         stationId,
@@ -279,6 +287,7 @@ export function createStationFooting() {
       kept = {
         key,
         live: live.door,
+        berths,
         standing,
         until: moving ? clock + 0.05 : Infinity,
         frame,

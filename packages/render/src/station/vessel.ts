@@ -8,22 +8,31 @@ import {
   factoryStanding,
   type FactoryLineRow,
 } from "@sidereal/sim/factory-line-client";
+import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
+import type { HitSurfaceQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import type { InstalledPlacement } from "../installed-equipment";
 import type { StationKit } from "../station-kit/kit-file";
 import { stationKitPieces } from "../station-kit/kit-pieces";
+import { stationKitFaction } from "../station-kit/paints";
 import { stationWaysKit } from "../station-ways-kit";
 import {
   createStationWaysLink,
   STATION_WAY_KINDS,
   stationPiecesWithoutWays,
+  type StationMoment,
   type StationWaysState,
 } from "../station-ways-link";
+import {
+  attachStationSigns,
+  type AttachedStationSigns,
+} from "../station-signs/attach";
 import {
   createStationView,
   type StationInput,
   type StationPerson,
+  type StationViewFrame,
 } from "./station-view";
 
 interface StationSceneState {
@@ -32,9 +41,12 @@ interface StationSceneState {
   stationWays?: StationWaysState;
   /** Machines and belts that stand here. */
   factoryLines?: readonly FactoryLineRow[];
+  stationAudio?: (moment: StationMoment) => void;
   localX?: number;
   localY?: number;
   crewmates?: readonly { localX: number; localY: number }[];
+  stationGuide?: StationGuide;
+  reducedMotion?: boolean;
 }
 interface Displayed {
   localX: number;
@@ -58,7 +70,13 @@ export function createStationVessel(
   const view = createStationView(scene, parent, input, {
     ...options,
     pieces: stationPiecesWithoutWays(
-      { ...(options.kit && stationKitPieces(options.kit)), ...options.pieces },
+      {
+        ...(options.kit &&
+          stationKitPieces(options.kit, {
+            faction: stationKitFaction(input.factionId),
+          })),
+        ...options.pieces,
+      },
       options.kit,
     ),
     foreignLeaves: STATION_WAY_KINDS,
@@ -78,6 +96,18 @@ export function createStationVessel(
     options.kit &&
       stationWaysKit(scene, view.station.plan, options.kit, view.materials),
   );
+  let signs: AttachedStationSigns | undefined,
+    guide: StationGuide | undefined,
+    disposed = false;
+  // Letters are drawn once, so they wait for their typefaces.
+  void globalThis.document?.fonts?.ready.then(() => {
+    if (disposed) return;
+    try {
+      signs = attachStationSigns(scene, parent, view, { floorFaces: "view" });
+    } catch (error) {
+      console.warn("station signs unavailable", error);
+    }
+  });
   const people = (
     state: StationSceneState,
     displayed: Displayed,
@@ -107,16 +137,15 @@ export function createStationVessel(
     /** Start of a frame: the live doors and lifts, and where the body stands. */
     begin(state: StationSceneState, displayed: Displayed, dt: number) {
       live = !!state.stationWays && deckOf(state) !== undefined;
-      if (live)
-        ways.begin(
-          state.stationWays!,
-          { x: displayed.localX, y: displayed.localY },
-          {
-            x: state.localX ?? displayed.localX,
-            y: state.localY ?? displayed.localY,
-          },
-          dt,
-        );
+      if (!live) return;
+      const at = { x: displayed.localX, y: displayed.localY };
+      ways.begin(
+        state.stationWays!,
+        at,
+        { x: state.localX ?? at.x, y: state.localY ?? at.y },
+        dt,
+      );
+      state.stationAudio?.(ways.moment(at));
     },
     /** What the prediction must not mistake for a relocation: the deck changes
      * in the middle of a stair. */
@@ -139,7 +168,11 @@ export function createStationVessel(
     ) => (live ? ways.carry(items) : items),
     walkFrame(state: StationSceneState, displayed: Displayed, dt: number) {
       if (live)
-        return ways.walkFrame(dt, standing(input.id, state.factoryLines));
+        return ways.walkFrame(
+          dt,
+          options.berths?.(),
+          standing(input.id, state.factoryLines),
+        );
       const deck = deckOf(state);
       return deck === undefined
         ? undefined
@@ -160,6 +193,10 @@ export function createStationVessel(
         ? undefined
         : view.beamClip(shipRoot, deck, origin, direction, range);
     },
+    surface(deckId: string | undefined, ...hit: Parameters<HitSurfaceQuery>) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined ? undefined : view.surface(deck, ...hit);
+    },
     /** `dt` Infinity: the first look, with doors already where they belong. */
     update(
       state: StationSceneState,
@@ -174,19 +211,33 @@ export function createStationVessel(
       const at = { x: displayed.localX, y: displayed.localY },
         toCamera: [number, number] = [Math.cos(angle), Math.sin(angle)],
         look = live ? ways.look(at) : undefined;
-      const changed = view.update({
+      const frame: StationViewFrame = {
         deck: look?.deck ?? deck,
         player: [at.x, at.y],
         toCamera,
         people: people(state, displayed, deck),
         dt,
         rooms: look?.rooms,
-      });
-      if (!live) return changed;
-      const drawn = ways.draw(at, toCamera, view.rooms.visible);
-      return view.addGlow(ways.glows()) || drawn || changed;
+      };
+      let changed = view.update(frame);
+      if (live) {
+        const drawn = ways.draw(at, toCamera, view.rooms.visible);
+        changed = view.addGlow(ways.glows()) || drawn || changed;
+      }
+      if (!signs) return changed;
+      if (guide !== state.stationGuide)
+        signs.setGuide((guide = state.stationGuide));
+      return (
+        signs.update(
+          frame,
+          performance.now() / 1000,
+          state.reducedMotion ?? false,
+        ) || changed
+      );
     },
     dispose() {
+      disposed = true;
+      signs?.dispose();
       ways.dispose();
       view.dispose();
     },

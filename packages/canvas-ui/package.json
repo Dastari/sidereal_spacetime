@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./kit": "./src/kit/index.ts",
+    "./docking-panel": "./src/docking-panel.ts",
     "./shared-entry": "./src/shared-entry.ts",
     "./cursors": "./src/cursors.ts",
     "./systems-design": "./src/systems-design.ts",
@@ -17,6 +18,7 @@
     "./test-ui": "./src/kit/test-ui.ts",
     "./test-fixture": "./src/kit/test-fixture.ts",
     "./medkit-hud": "./src/medkit-hud.ts",
+    "./station-map": "./src/station-map.ts",
     "./inventory": "./src/inventory.ts",
     "./machines": "./src/machines/index.ts",
     "./drone-console": "./src/drone-console.ts",

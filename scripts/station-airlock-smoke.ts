@@ -1,0 +1,182 @@
+/**
+ * Out of a station and in again without a ship at a collar (#490), over real websockets: an operator
+ * puts a character in a room of Keystone while their ship is moored outside; the character goes out
+ * through the south airlock in the suit from their own locker, floats, and comes back in.
+ */
+import assert from "node:assert/strict";
+import { KEYSTONE_PLAN as plan } from "../packages/content/src/station-plan";
+import { tables } from "../packages/net/src/generated";
+import {
+  STATION_AIRLOCK,
+  airlockCrossing,
+  airlockFromOutside,
+  stationAirlocks,
+} from "../packages/sim/src/station-airlock";
+import { worldToStation } from "../packages/sim/src/station-docking";
+import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
+import { WREN_SUIT_LOCKER_SOCKET } from "../packages/world/src/prefab-ship-pins";
+import {
+  STARTER_CATALOG,
+  STARTER_PREFAB,
+  walkStarterTo,
+} from "./native-starter-smoke";
+import { patient } from "./station-dock-smoke";
+import { placeKeystone, stationPlayer } from "./station-smoke";
+
+type Client = Parameters<typeof stationPlayer>[0];
+type Wait = Parameters<typeof stationPlayer>[1];
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+export async function stationAirlockSmoke(
+  client: Client,
+  shortWait: Wait,
+  operator: (reducer: string, ...args: string[]) => void,
+) {
+  const wait = patient(shortWait),
+    p = await stationPlayer(client, wait, "Airlock One"),
+    { c } = p,
+    stationId = "keystone-test";
+  try {
+    let applied = false;
+    c.subscriptionBuilder()
+      .onApplied(() => (applied = true))
+      .subscribe([
+        tables.ownEvaBody,
+        tables.ownInventoryItems,
+        tables.ownInventoryState,
+        tables.ownReachableCargoContainers,
+        tables.ownReachableCargoItems,
+      ]);
+    await wait(() => applied, "suit rows");
+    const shipId = p.actor().shipId,
+      mooring = plan.outside!.find(({ kind }) => kind === "mooring")!,
+      lock = stationAirlocks(plan).find(({ id }) => id === mooring.airlock)!;
+    const motion = c.db.visibleShipMotion.shipId.find(shipId)!;
+    placeKeystone(
+      operator,
+      motion,
+      motion.systemId,
+      [p.actor().id],
+      undefined,
+      { at: mooring.at, heading: 0 },
+    );
+    await wait(
+      () => !!c.db.visibleStations.stationId.find(stationId),
+      "the station is known",
+    );
+    const host = c.db.visibleStations.stationId.find(stationId)!;
+
+    let serial = 0;
+    const put = (roomId: string, op = `put-${Date.now()}-${++serial}`) =>
+      operator(
+        "operator_place_character",
+        ...[op, p.actor().id, stationId, roomId].map((v) => JSON.stringify(v)),
+      );
+    const aboard = () =>
+      p.actor().shipId === stationId && c.db.ownStationVisit.count() === 1n;
+    const home = async () => {
+      await c.reducers.leaveStation({});
+      await wait(() => p.actor().shipId === shipId, "back on their ship");
+    };
+    const step = airlockCrossing(plan, lock);
+    /** From where the operator put them to the hatch. */
+    const toHatch = () =>
+      p.walkTo([
+        [p.at()[0], step.stand[1] + 3],
+        [step.stand[0], step.stand[1] + 3],
+        [...step.stand],
+      ]);
+
+    // Without a suit the airlock stays shut.
+    put(lock.room);
+    await wait(aboard, "put on Freight Street");
+    assert.equal([...c.db.ownStationVisit.iter()][0]!.returnShipId, shipId);
+    await toHatch();
+    await assert.rejects(
+      c.reducers.useStationAirlock({ stationId }),
+      /space suit/,
+    );
+    assert.equal(p.actor().shipId, stationId, "still inside");
+    await home();
+
+    // The suit from the locker of their own ship.
+    const socket = prefabCargoSockets(STARTER_PREFAB, 0, STARTER_CATALOG).find(
+      ({ key }) => key === WREN_SUIT_LOCKER_SOCKET,
+    )!;
+    await walkStarterTo(c, socket.approachesM[0]!);
+    const suitParts = () =>
+      [...c.db.ownReachableCargoItems.iter()].filter(({ definitionId }) =>
+        definitionId.startsWith("wardrobe-suit-"),
+      );
+    await wait(() => suitParts().length > 0, "the suit locker is in reach");
+    const ids = suitParts().map(({ id }) => id);
+    for (const itemId of ids) {
+      const part = c.db.ownReachableCargoItems.id.find(itemId)!;
+      await c.reducers.equipScopedCargoItem({
+        operationId: crypto.randomUUID(),
+        itemId,
+        expectedItemRevision: part.revision,
+        sourceContainerId: part.containerId,
+        expectedSourceRevision: c.db.ownReachableCargoContainers.id.find(
+          part.containerId,
+        )!.revision,
+        expectedCharacterRevision: [...c.db.ownInventoryState.iter()][0]!
+          .revision,
+      });
+      await wait(
+        () => !!c.db.ownInventoryItems.id.find(itemId)?.equipmentSlot,
+        part.definitionId + " is on",
+      );
+    }
+
+    // Out, away from the wall, and in again.
+    put(lock.room);
+    await wait(aboard, "on Freight Street in the suit");
+    await toHatch();
+    await c.reducers.useStationAirlock({ stationId });
+    const body = () => [...c.db.ownEvaBody.iter()][0];
+    await wait(() => !!body(), "floating free");
+    assert.equal(c.db.ownStationVisit.count(), 0n);
+    assert.equal(p.actor().shipId, shipId, "their ship is their home again");
+    assert.throws(() => put(lock.room), "nobody is taken out of space");
+    const at = () => worldToStation(host, [body()!.x, body()!.y]);
+    const drift = async (way: number, done: () => boolean, what: string) => {
+      for (let tries = 0; !done(); tries++) {
+        assert(tries < 300, `${what}: at ${at()}`);
+        await p.push(step.out[0] * way, step.out[1] * way);
+        await sleep(60);
+      }
+      await p.push(0, 0);
+    };
+    const outM = () =>
+      (at()[0] - lock.at[0]) * step.out[0] +
+      (at()[1] - lock.at[1]) * step.out[1];
+    await drift(1, () => outM() > STATION_AIRLOCK.outsideM + 3, "going away");
+    await assert.rejects(
+      c.reducers.useStationAirlock({ stationId }),
+      /airlock first|Slow down/,
+    );
+    const farM = outM();
+    await drift(-0.3, () => !!airlockFromOutside(plan, host, body()!), "back");
+    await wait(
+      () => Math.hypot(body()!.vx, body()!.vy) < STATION_AIRLOCK.maxSpeedMs,
+      "slow enough",
+    );
+    await c.reducers.useStationAirlock({ stationId });
+    await wait(() => aboard() && !body(), "inside again");
+    assert.equal([...c.db.ownStationVisit.iter()][0]!.returnShipId, shipId);
+    assert.ok(Math.hypot(...minus(p.at(), step.stand)) < 1.5, "at the hatch");
+    await home();
+    return {
+      airlock: lock.id,
+      floatedToM: +farM.toFixed(1),
+      suitParts: ids.length,
+    };
+  } finally {
+    c.disconnect();
+  }
+}
+const minus = (
+  a: readonly [number, number],
+  b: readonly [number, number],
+): [number, number] => [a[0] - b[0], a[1] - b[1]];

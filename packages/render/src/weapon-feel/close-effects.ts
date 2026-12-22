@@ -1,0 +1,440 @@
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import {
+  BATON,
+  GRENADE,
+  STUN_GUN,
+  STUNNED_S,
+  type HitMaterial,
+  type ImpactFeel,
+} from "@sidereal/content/weapon-feel";
+import type { WeaponEvent } from "../weapon-events";
+import { Shape } from "./batch";
+import { Fade, type EffectKit, type FeelPose, type FeelRay } from "./player";
+
+export interface CloseShot {
+  shooterId?: string;
+  muzzle: FeelPose & { follow?: () => FeelPose | undefined };
+  rays: readonly FeelRay[];
+}
+const linear = (hex: string) => Color3.FromHexString(hex);
+const SMOKE = linear("#3b3a41");
+const DUST = linear("#8a8a92");
+const SCRAP = linear("#3f434e");
+
+/**
+ * Stun gun, baton and grenade, in the same batch and under the same caps as every gun. Accepted
+ * actions only: the ends and the blast are the server's.
+ */
+export function createCloseEffects(kit: EffectKit) {
+  const { add, some, spread, random, later, emit } = kit;
+  const shock = linear(STUN_GUN.color),
+    flame = linear(GRENADE.color),
+    lamp = linear(GRENADE.fuseColor);
+  const say = (
+    id: string,
+    shooterId: string | undefined,
+    at: Vector3,
+    detail: Pick<WeaponEvent, "kind"> & object,
+  ) =>
+    emit({
+      characterId: shooterId ?? "",
+      profile: id,
+      x: at.x,
+      y: -at.z,
+      ...detail,
+    } as WeaponEvent);
+  const touch = (
+    source: { id: string; impact: ImpactFeel },
+    shot: CloseShot,
+    ray: FeelRay,
+  ) =>
+    kit.hit({
+      id: source.id,
+      look: "shock",
+      impact: source.impact,
+      color: shock,
+      shooterId: shot.shooterId ?? "",
+      from: shot.muzzle.position,
+      at: ray.end,
+      ray,
+      share: 1,
+      speaks: true,
+    });
+  /** Light lying on the deck. */
+  const pool = (
+    color: Color3,
+    x: number,
+    deck: number,
+    z: number,
+    size: number,
+    life: number,
+    power: number,
+    slot: 1 | 2,
+  ) =>
+    add(Shape.Pool, color, {
+      fade: Fade.Quick,
+      x,
+      y: deck + 0.02,
+      z,
+      ay: 1,
+      size,
+      life,
+      power,
+      bright: true,
+      pool: slot,
+    });
+  /** Draw the way of something that moves, for as long as it can be read. */
+  const trail = (
+    read: () => Vector3 | undefined,
+    seconds: number,
+    draw: (from: Vector3, to: Vector3) => void,
+  ) => {
+    let last: Vector3 | undefined;
+    let left = seconds;
+    kit.each((dt) => {
+      left -= dt;
+      const now = left > 0 ? read() : undefined;
+      if (!now) return false;
+      if (last) {
+        const moved = Vector3.Distance(last, now);
+        // A jump is a cut, not a swing.
+        if (moved > 0.012 && moved < 1.2) draw(last, now);
+        else if (moved <= 0.012) return true;
+      }
+      last = now.clone();
+      return true;
+    });
+  };
+
+  return {
+    shock(shot: CloseShot) {
+      const { muzzle, rays } = shot;
+      const ray = rays[0];
+      if (!ray) return;
+      const { arc, id } = STUN_GUN;
+      const { position: from } = muzzle;
+      say(id, shot.shooterId, from, {
+        kind: "shot",
+        endX: ray.end.x,
+        endY: -ray.end.z,
+      } as never);
+      const anchor = kit.anchor(muzzle, muzzle.follow);
+      const deck = ray.deckY ?? 0;
+      add(Shape.Glow, shock, {
+        anchor,
+        fade: Fade.Burst,
+        hot: 0.6,
+        size: 0.2,
+        life: 0.09,
+        power: 0.8,
+        bright: true,
+      });
+      add(Shape.Flame, shock, {
+        anchor,
+        fade: Fade.Burst,
+        hot: 1,
+        ahead: 0.04,
+        size: 0.13,
+        roll: random() * 6.28,
+        life: 0.05,
+        bright: true,
+      });
+      pool(shock, from.x, deck, from.z, arc.pool.radiusM * 1.4, 0.16, 0.34, 1);
+      const line = (width: number, life: number, delay: number, power = 1) =>
+        add(Shape.Arc, shock, {
+          anchor,
+          toPoint: true,
+          ax: ray.end.x,
+          ay: ray.end.y,
+          az: ray.end.z,
+          hot: kit.calm() ? 0 : 1,
+          size: arc.widthM * width,
+          life,
+          delay,
+          power,
+          fade: Fade.Burst,
+          bright: true,
+        });
+      line(1, arc.lifeS, 0);
+      line(0.75, arc.lifeS * 0.6, 0.03, 0.7);
+      // Close enough together to lie on the deck as one band.
+      const spots = Math.min(
+        7,
+        Math.max(2, Math.round(Vector3.Distance(from, ray.end) / 0.8)),
+      );
+      for (let k = 1; k <= spots; k++)
+        pool(
+          shock,
+          from.x + ((ray.end.x - from.x) * k) / (spots + 1),
+          deck,
+          from.z + ((ray.end.z - from.z) * k) / (spots + 1),
+          arc.pool.radiusM,
+          arc.lifeS,
+          arc.pool.power,
+          1,
+        );
+      touch(STUN_GUN, shot, ray);
+    },
+
+    swing(shot: CloseShot) {
+      const { muzzle, rays } = shot;
+      say(BATON.id, shot.shooterId, muzzle.position, { kind: "swing" });
+      if (muzzle.follow)
+        trail(
+          () => muzzle.follow!()?.position,
+          BATON.trailS,
+          (a, b) => {
+            add(Shape.Beam, shock, {
+              fade: Fade.Quick,
+              hot: 0.7,
+              x: a.x,
+              y: a.y,
+              z: a.z,
+              ax: b.x - a.x,
+              ay: b.y - a.y,
+              az: b.z - a.z,
+              size: BATON.trailM,
+              life: 0.13,
+              power: 0.75,
+            });
+            if (random() < 0.4)
+              add(Shape.Spark, shock, {
+                hot: 1,
+                x: b.x,
+                y: b.y,
+                z: b.z,
+                vx: (b.x - a.x) * 9 + spread(0.8),
+                vy: (b.y - a.y) * 9 + spread(0.8),
+                vz: (b.z - a.z) * 9 + spread(0.8),
+                gravity: 9,
+                drag: 3,
+                streak: 0.022,
+                size: 0.007,
+                life: 0.1 + random() * 0.12,
+              });
+          },
+        );
+      const ray = rays[0];
+      if (ray?.struck) later(BATON.contactS, () => touch(BATON, shot, ray));
+    },
+
+    /** A stun landed: charge crawls over the body for a moment. */
+    stunned(at: () => Vector3 | undefined) {
+      const beats = kit.calm() ? 3 : 8;
+      for (let i = 0; i < beats; i++)
+        later((STUNNED_S * (i + random() * 0.6)) / beats, () => {
+          const feet = at();
+          if (!feet) return;
+          const point = () => {
+            const a = random() * 6.28;
+            return [
+              feet.x + Math.cos(a) * 0.3,
+              feet.y + 0.35 + random() * 1.2,
+              feet.z + Math.sin(a) * 0.3,
+            ] as const;
+          };
+          for (let n = i < beats / 2 ? 2 : 1; n > 0; n--) {
+            const [x, y, z] = point(),
+              [u, v, w] = point();
+            add(Shape.Arc, shock, {
+              fade: Fade.Burst,
+              hot: kit.calm() ? 0 : 1,
+              x,
+              y,
+              z,
+              ax: u - x,
+              ay: v - y,
+              az: w - z,
+              size: 0.1,
+              life: 0.09,
+              bright: true,
+            });
+          }
+          pool(shock, feet.x, feet.y, feet.z, 0.8, 0.12, 0.3, 2);
+        });
+    },
+
+    /** A charge in the air and on the deck, until it goes off. `at` stops when it is gone. */
+    fuse(shooterId: string, at: () => Vector3 | undefined, deck: number) {
+      const start = at();
+      if (start) say(GRENADE.id, shooterId, start, { kind: "throw" });
+      trail(at, 1.2, (a, b) =>
+        add(Shape.Beam, lamp, {
+          fade: Fade.Quick,
+          hot: 0,
+          x: a.x,
+          y: a.y,
+          z: a.z,
+          ax: b.x - a.x,
+          ay: b.y - a.y,
+          az: b.z - a.z,
+          size: 0.022,
+          life: 0.16,
+          power: 0.6,
+        }),
+      );
+      let age = 0,
+        due = 0;
+      kit.each((dt) => {
+        const p = at();
+        if (!p || age > 8) return false;
+        age += dt;
+        if (age < due) return true;
+        const [slow, quick] = GRENADE.blinkS;
+        due = age + Math.max(quick, slow - age * 0.13) * (kit.calm() ? 2 : 1);
+        add(Shape.Glow, lamp, {
+          hot: 0.8,
+          x: p.x,
+          y: p.y + 0.06,
+          z: p.z,
+          size: 0.13,
+          life: 0.06,
+          power: 0.9,
+        });
+        pool(lamp, p.x, deck, p.z, 0.55, 0.07, 0.35, 1);
+        return true;
+      });
+    },
+
+    /** The charge goes off: pressure, burning gas, scrap and smoke. No ring, no ball. */
+    blast(
+      shooterId: string,
+      at: Vector3,
+      deck: number,
+      radiusM: number,
+      surface?: HitMaterial,
+    ) {
+      say(GRENADE.id, shooterId, at, { kind: "blast", radiusM } as never);
+      const k = Math.sqrt(Math.max(0.5, radiusM) / 3.5);
+      const { x, z } = at,
+        y = Math.max(at.y, deck + 0.12);
+      const burst = { x, z, bright: true, fade: Fade.Burst };
+      add(Shape.Glow, flame, {
+        ...burst,
+        y: y + 0.25,
+        hot: 0.5,
+        size: 1.5 * k,
+        life: 0.12,
+        power: 0.85,
+      });
+      for (let i = 0; i < 3; i++)
+        add(Shape.Flame, flame, {
+          ...burst,
+          x: x + spread(0.18 * k),
+          y: y + 0.12 + 0.22 * i * k,
+          z: z + spread(0.18 * k),
+          hot: 1,
+          size: (0.95 - 0.18 * i) * k,
+          grow: 1.35,
+          roll: random() * 6.28,
+          life: 0.07 + 0.035 * i,
+          delay: 0.012 * i,
+        });
+      // Jets of burning gas thrown out low, uneven in length and direction.
+      for (let i = 0; i < 6; i++) {
+        const a = random() * 6.28,
+          l = (0.45 + random() * 0.95) * k;
+        add(Shape.Plume, flame, {
+          ...burst,
+          y,
+          hot: 0.9,
+          ax: Math.cos(a) * l,
+          ay: (0.12 + random() * 0.7) * l,
+          az: Math.sin(a) * l,
+          size: l * 0.12,
+          power: 0.6,
+          delay: random() * 0.03,
+          life: 0.05 + random() * 0.05,
+        });
+      }
+      // Fragments: fast, low, out to the edge of what it hurts.
+      for (let i = some(34 * k); i > 0; i--) {
+        const a = random() * 6.28,
+          v = (7 + random() * 13) * k;
+        add(Shape.Spark, flame, {
+          hot: 1,
+          x,
+          y,
+          z,
+          vx: Math.cos(a) * v,
+          vy: (0.05 + random() * 0.55) * v * 0.7,
+          vz: Math.sin(a) * v,
+          gravity: 11,
+          drag: 2.6,
+          floor: deck + 0.02,
+          streak: 0.026,
+          size: 0.012 + random() * 0.006,
+          life: 0.16 + random() * 0.34,
+        });
+      }
+      kit.pieces(some(12 * k), x, y, z, Vector3.UpReadOnly, SCRAP, deck, 3.4);
+      // Dust lifted off the deck in front of the pressure.
+      for (let i = some(11 * k); i > 0; i--) {
+        const a = random() * 6.28,
+          v = (4.5 + random() * 4.5) * k;
+        add(
+          Shape.Smoke,
+          DUST,
+          {
+            fade: Fade.Puff,
+            x: x + Math.cos(a) * 0.3,
+            y: deck + 0.1 + random() * 0.12,
+            z: z + Math.sin(a) * 0.3,
+            vx: Math.cos(a) * v,
+            vy: 0.1 + random() * 0.3,
+            vz: Math.sin(a) * v,
+            drag: 3.6,
+            size: 0.17 + random() * 0.12,
+            grow: 3,
+            tall: 0.7,
+            life: 0.6 + random() * 0.5,
+            power: 0.34,
+            roll: spread(0.4),
+          },
+          true,
+        );
+      }
+      // Smoke that is lit from inside at first, then climbs and thins.
+      for (let i = some(9 * k); i > 0; i--)
+        add(
+          Shape.Smoke,
+          SMOKE,
+          {
+            fade: Fade.Puff,
+            hot: 0.9,
+            x: x + spread(0.3 * k),
+            y: y + random() * 0.45 * k,
+            z: z + spread(0.3 * k),
+            vx: spread(1.1),
+            vy: 0.6 + random() * 1.1,
+            vz: spread(1.1),
+            drag: 1.7,
+            size: (0.24 + random() * 0.18) * k,
+            grow: 2.8,
+            life: 1.1 + random() * 1.1,
+            delay: 0.03 + random() * 0.05,
+            power: 0.62,
+            roll: random() * 6.28,
+            spin: spread(0.6),
+          },
+          true,
+        );
+      if (!surface || surface === "floor")
+        add(Shape.Scorch, flame, {
+          fade: Fade.Mark,
+          // Char with a dull edge: a blast scours, it does not melt.
+          hot: 0.16,
+          x,
+          y: deck + 0.014,
+          z,
+          ay: 1,
+          roll: random() * 6.28,
+          size: 0.95 * k,
+          life: 9,
+        });
+      pool(flame, x, deck, z, 2.6 * k, 0.3, 0.8, 2);
+    },
+  };
+}
+export type CloseEffects = ReturnType<typeof createCloseEffects>;
