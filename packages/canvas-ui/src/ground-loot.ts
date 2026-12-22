@@ -9,6 +9,8 @@ import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { drawItemTooltip } from "./item-details";
 import { drawInventoryIcon } from "./inventory";
+import { ITEM_RARITY_PALETTES, itemRarity, rarityLabel } from "./item-frame";
+import { drawRarity } from "./slot-grid";
 import { createGroundLootLayout } from "./ground-loot-layout";
 const menus = new WeakMap<CanvasUI, { itemId: string; x: number; y: number }>();
 const layouts = new WeakMap<
@@ -108,7 +110,12 @@ export function drawGroundLoot(
     const ready = row.reachable && !pending;
     const active =
       ready && (ui.keyboard ? ui.focus : ui.hover) === id && !menus.has(ui);
-    const edge = active ? palette.blue : palette.line;
+    const rarity = itemRarity(d.id);
+    const edge = active
+      ? palette.blue
+      : rarity === "common"
+        ? palette.line
+        : ITEM_RARITY_PALETTES[rarity].edge;
     const plate = { ...r, y: r.y + inset, h: r.h - inset * 2 };
     const c = ui.ctx;
     c.save();
@@ -126,6 +133,7 @@ export function drawGroundLoot(
     c.arc(point.x, point.y + 12, 2.5, 0, Math.PI * 2);
     c.fill();
     drawSurface(ui, plate, { kind: "raised", active, opacity: 0.92, cut: 6 });
+    drawRarity(ui, plate, rarity, { cut: 6, lit: active });
     const icon = plate.h - 6;
     drawInventoryIcon(ui, d, {
       x: plate.x + 7,
@@ -153,7 +161,7 @@ export function drawGroundLoot(
       });
     ui.hits.push({
       id,
-      label: `${d.name}: ${row.reachable ? "pick up" : "move closer to pick up"}`,
+      label: `${d.name}${rarityLabel(d.id, ", ")}: ${row.reachable ? "pick up" : "move closer to pick up"}`,
       rect: r,
       disabled: !ready,
       action: () => {

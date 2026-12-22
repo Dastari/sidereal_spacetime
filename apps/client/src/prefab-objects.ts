@@ -541,9 +541,7 @@ export function prefabObjectDetails(
         : "Launches paused · recall ordered"
       : object.station === "pilot"
         ? "Pilot station · use the helm to fly"
-        : def.status === "future"
-          ? "Proposed component (stats not approved)"
-          : "Stats are proposals, not approved balance",
+        : undefined,
     actions: [
       ...(bay
         ? [

@@ -80,6 +80,7 @@ import {
 import { isCompatibleAmmoItem } from "@sidereal/content/weapon-ammunition";
 import { inventoryMass } from "@sidereal/sim/inventory";
 import { CanvasUI, palette, type GridNavigation } from "./toolkit";
+import { itemRarity, rarityLabel } from "./item-frame";
 import {
   drawGridFocus,
   gridStep,
@@ -1462,6 +1463,7 @@ export function createInventoryUI(
       drawSlot(ui, box, {
         hovered: ui.hover === id && !pending,
         selected: item.id === selected,
+        rarity: itemRarity(d.id),
       });
     // An icon tile has the room to name its item; a footprint in the grid does not.
     const art = named ? { ...box, h: box.h - 20 } : box;
@@ -1488,7 +1490,8 @@ export function createInventoryUI(
       skipTab: !!selected,
       label:
         d.name +
-        (item.quantity && item.quantity > 1 ? " × " + item.quantity : ""),
+        (item.quantity && item.quantity > 1 ? " × " + item.quantity : "") +
+        rarityLabel(d.id, ", "),
       rect: box,
       disabled: pending || dim,
     });
@@ -1497,7 +1500,7 @@ export function createInventoryUI(
   function drawHeld(d: InventoryDefinition, box: Rect, alpha: number) {
     ui.ctx.save();
     ui.ctx.globalAlpha *= Math.max(0, Math.min(1, alpha));
-    drawSlot(ui, box, { selected: true });
+    drawSlot(ui, box, { selected: true, rarity: itemRarity(d.id) });
     itemIcon(ui, d, { x: box.x + 4, y: box.y + 4, w: box.w - 8, h: box.h - 8 });
     ui.ctx.restore();
   }

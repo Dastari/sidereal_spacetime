@@ -14,6 +14,7 @@ import type {
 import { itemCategory } from "./item-details";
 import { drawIcon } from "./kit/display/icon";
 import { clampLines, drawText } from "./kit/display/text";
+import { itemRarity } from "./item-frame";
 import { drawSlot } from "./slot-grid";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
@@ -117,6 +118,7 @@ export function drawCompartment(
     empty: !stock,
     hovered: details.hovered,
     selected: status === "Held",
+    rarity: stock && !dim ? itemRarity(stock.definitionId) : undefined,
     feedback: status === "Fits" ? "accept" : refused ? "reject" : undefined,
   });
   const c = ui.ctx;

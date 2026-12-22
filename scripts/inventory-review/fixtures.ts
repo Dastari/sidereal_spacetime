@@ -238,7 +238,6 @@ export const OBJECTS: Record<
     schematic: { widthM: 2, depthM: 3, heightM: 1.8 },
     stats: engine,
     distance: 6.1,
-    status: "Stats are proposals, not approved balance",
     actions: [{ id: "switch", label: "Switch off", enabled: true }],
   },
   gun: {

@@ -1,7 +1,9 @@
 import { drawRepairStock } from "./repair-stock";
 import { createWindowGallery } from "./window-gallery";
 import { createMachineDemo } from "./machines/gallery";
+import { drawText } from "./kit/display/text";
 import { drawSlot } from "./slot-grid";
+import { ITEM_RARITY_PALETTES, type ItemRarity } from "./item-frame";
 import { drawReticle, reticleTone } from "./targeting";
 import { drawMarker } from "./edge-markers";
 import { drawTargetReticle } from "./target-reticle";
@@ -1776,6 +1778,30 @@ export function createComponentGallery(
                 message = d.name + " selected in the sample grid.";
                 change();
               },
+            });
+          });
+        });
+        add(100, (r) => {
+          ui.panel(r);
+          const rarities = Object.keys(ITEM_RARITY_PALETTES) as ItemRarity[];
+          grid(
+            { x: r.x + 10, y: r.y + 33, w: r.w - 20, h: 55 },
+            rarities.length,
+            rarities.length,
+            8,
+          ).forEach((box, i) => {
+            const rarity = rarities[i];
+            drawText(ui, ITEM_RARITY_PALETTES[rarity].label, box.x, r.y + 9, {
+              size: 14,
+              color: ITEM_RARITY_PALETTES[rarity].edge,
+              width: box.w + 4,
+            });
+            drawSlot(ui, box, { rarity });
+            drawInventoryIcon(ui, inventoryDefinition("carbine"), {
+              x: box.x + 4,
+              y: box.y + 4,
+              w: box.w - 8,
+              h: box.h - 8,
             });
           });
         });
