@@ -209,6 +209,9 @@ export interface StationWaysPainters {
   ): {
     still(look: StationDeckLook): void;
     moving(motion: StationDeckMotion): void;
+    /** Glow cards for the lamps that stand still; `place` puts the deck in the
+     * station frame. */
+    glow?(place: Matrix): Float32Array[];
   };
   cabins(
     node: TransformNode,
@@ -327,10 +330,12 @@ export function createStationWaysView(
       ...paint.deck(node, deck),
       stillKey: "",
       movingKey: "",
+      cards: [] as Float32Array[],
     };
   });
   const cabins = paint.cabins(root);
-  let camera: TowardsCamera = [0, -1],
+  let glows: readonly Float32Array[] = [],
+    camera: TowardsCamera = [0, -1],
     cabinsKey = "",
     shown: number | undefined;
 
@@ -358,6 +363,8 @@ export function createStationWaysView(
     get shownDeck() {
       return shown;
     },
+    /** Glow cards of the lamps in view; the same array while nothing changes. */
+    glows: () => glows,
     update(live: StationLive, now: bigint, focus: StationWaysFocus) {
       shown = stationShownDeck(ways, focus.height, shown);
       // Sixteen directions are enough, and a slow turn rebuilds only between them.
@@ -367,7 +374,8 @@ export function createStationWaysView(
       exact = [Math.cos(direction), Math.sin(direction)];
       const other = plan.wings.find((w) => w.id === focus.wing) ?? wing;
       player = stationToWing(wing, wingToStation(other, [focus.x, focus.y]));
-      let changed = false;
+      let changed = false,
+        relit = false;
       const way = (Math.round((direction * 8) / Math.PI) * Math.PI) / 8;
       camera = [Math.cos(way), Math.sin(way)];
       const from = way.toFixed(2);
@@ -381,7 +389,7 @@ export function createStationWaysView(
         const { deck } = level;
         if (level.node.isEnabled(false) !== deck <= shown) {
           level.node.setEnabled(deck <= shown);
-          changed = true;
+          changed = relit = true;
         }
         if (deck > shown) continue;
         const doors = doorways.filter(
@@ -446,6 +454,13 @@ export function createStationWaysView(
             camera,
             rooms: focus.rooms,
           });
+          level.cards =
+            level.glow?.(
+              level.node
+                .computeWorldMatrix(true)
+                .multiply(parent.computeWorldMatrix(true).clone().invert()),
+            ) ?? [];
+          relit = true;
         }
         const open = doors.map((w) =>
           stationDoorFraction(live.door(w.id), w.timing, now),
@@ -475,6 +490,10 @@ export function createStationWaysView(
           });
         }
       }
+      if (relit)
+        glows = decks.flatMap(({ node, cards }) =>
+          node.isEnabled(false) ? cards : [],
+        );
       const stand = shafts.map((s) => {
         const lift = liftOf(s, live);
         return { s, lift, z: stationLiftHeight(s.spec, lift, now) };

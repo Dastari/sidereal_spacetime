@@ -583,6 +583,39 @@ describe("baked light", () => {
     expect(away).toEqual([0.5, 0.5, 0.5]);
     expect(far).toEqual([0.5, 0.5, 0.5]);
   });
+
+  it("keeps pale plates inside from burning out, in the lamp's colour", () => {
+    const lit = (slot: "primary" | "metal", watts: number, inside: boolean) => {
+      const geometry = createStationGeometry(0);
+      geometry.plate(
+        slot,
+        [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+        ],
+        0,
+      );
+      geometry.light(
+        [{ at: [0, 1, 0], watts, color: [1, 0.5, 0.25] }],
+        0.5,
+        inside,
+      );
+      return geometry.shades().slice(0, 3) as number[];
+    };
+    const [weak, strong] = [
+      lit("primary", 30, true),
+      lit("primary", 300, true),
+    ];
+    expect(strong[0]).toBeGreaterThan(weak[0]!);
+    expect(strong[0]).toBeLessThanOrEqual(1.1);
+    const raw = lit("primary", 300, false);
+    expect(raw[0]).toBeGreaterThan(1.5);
+    expect(strong[1]! / strong[0]!).toBeCloseTo(raw[1]! / raw[0]!, 5);
+    // Floors and metal keep their pools of light.
+    expect(lit("metal", 300, true)).toEqual(lit("metal", 300, false));
+    expect(lit("primary", 0, true)).toEqual([0.5, 0.5, 0.5]);
+  });
 });
 
 describe("station kit paints", () => {
