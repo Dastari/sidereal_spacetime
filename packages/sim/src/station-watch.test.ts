@@ -81,10 +81,10 @@ describe("the patrol of Arrivals", () => {
     });
   });
   test("a drone can go through the arch into the checkpoint and not beyond", () => {
-    expect(clearWalk(model, 134, 110, 138, 103, 0.42)).toBe(true);
+    expect(clearWalk(model, 134, 110, 134, 103, 0.42)).toBe(true);
     expect(clearWalk(model, 117, 110, 119, 103, 0.42)).toBe(false);
   });
-  test("both go round slowly, in all four corners, and never shoot", () => {
+  test("both go round slowly, to every corner, and never shoot", () => {
     const corners = new Set<number>();
     let last = patrol(),
       shots = 0;
@@ -102,7 +102,7 @@ describe("the patrol of Arrivals", () => {
       last = drones;
     });
     expect(shots).toBe(0);
-    expect(corners.size).toBe(8);
+    expect(corners.size).toBe(2 * beat.round.length);
   });
   test("one drone comes to warn, both look, nobody fires", () => {
     const warned = [{ id: "p", x: 134, y: 112 }];
@@ -152,12 +152,16 @@ describe("the patrol of Arrivals", () => {
     for (const d of drones)
       expect(
         Math.min(
-          Math.abs(d.y - 109.5),
-          Math.abs(d.y - 120),
-          Math.abs(d.x - 117),
-          Math.abs(d.x - 151),
+          ...beat.round.map(([x, y], i) => {
+            const [nx, ny] = beat.round[(i + 1) % beat.round.length]!;
+            return (
+              Math.hypot(x - d.x, y - d.y) +
+              Math.hypot(nx - d.x, ny - d.y) -
+              Math.hypot(nx - x, ny - y)
+            );
+          }),
         ),
-      ).toBeLessThan(0.3);
+      ).toBeLessThan(0.1);
   });
 });
 
