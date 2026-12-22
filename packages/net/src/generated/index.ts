@@ -128,6 +128,7 @@ import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_r
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reducer";
+import OperatorSetStationFaultReducer from "./operator_set_station_fault_reducer";
 import OperatorSetStationTesterReducer from "./operator_set_station_tester_reducer";
 import OperatorShieldRangePulseReducer from "./operator_shield_range_pulse_reducer";
 import OperatorStockShipCargoReducer from "./operator_stock_ship_cargo_reducer";
@@ -188,6 +189,7 @@ import SetShipFireModeReducer from "./set_ship_fire_mode_reducer";
 import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
 import SetStationConveyorControlReducer from "./set_station_conveyor_control_reducer";
+import SetStationSwitchReducer from "./set_station_switch_reducer";
 import SetSupercruiseReducer from "./set_supercruise_reducer";
 import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
@@ -315,6 +317,7 @@ import OwnSpaceBodiesRow from "./own_space_bodies_table";
 import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationConveyorLanesRow from "./own_station_conveyor_lanes_table";
 import OwnStationConveyorParcelsRow from "./own_station_conveyor_parcels_table";
+import OwnStationPowerRow from "./own_station_power_table";
 import OwnStationVisitRow from "./own_station_visit_table";
 import OwnStationsRow from "./own_stations_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
@@ -351,6 +354,7 @@ import VisibleStationDoorsRow from "./visible_station_doors_table";
 import VisibleStationGatesRow from "./visible_station_gates_table";
 import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleStationLiftsRow from "./visible_station_lifts_table";
+import VisibleStationSectionsRow from "./visible_station_sections_table";
 import VisibleStationsRow from "./visible_stations_table";
 import VisibleTractorBeamLinksRow from "./visible_tractor_beam_links_table";
 import VisibleTransitGatesRow from "./visible_transit_gates_table";
@@ -1066,6 +1070,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationConveyorParcelsRow),
+  ownStationPower: __table({
+    name: 'own_station_power',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationPowerRow),
   ownStationVisit: __table({
     name: 'own_station_visit',
     indexes: [
@@ -1318,6 +1329,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleStationLiftsRow),
+  visibleStationSections: __table({
+    name: 'visible_station_sections',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleStationSectionsRow),
   visibleStations: __table({
     name: 'visible_stations',
     indexes: [
@@ -1437,6 +1455,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),
   __reducerSchema("operator_set_starter_prefab", OperatorSetStarterPrefabReducer),
+  __reducerSchema("operator_set_station_fault", OperatorSetStationFaultReducer),
   __reducerSchema("operator_set_station_tester", OperatorSetStationTesterReducer),
   __reducerSchema("operator_shield_range_pulse", OperatorShieldRangePulseReducer),
   __reducerSchema("operator_stock_ship_cargo", OperatorStockShipCargoReducer),
@@ -1497,6 +1516,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_ship_gravity", SetShipGravityReducer),
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),
   __reducerSchema("set_station_conveyor_control", SetStationConveyorControlReducer),
+  __reducerSchema("set_station_switch", SetStationSwitchReducer),
   __reducerSchema("set_supercruise", SetSupercruiseReducer),
   __reducerSchema("set_transit_gate_service", SetTransitGateServiceReducer),
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),
