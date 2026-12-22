@@ -1394,10 +1394,8 @@ async function buildWorld(
               // A seated body keeps its seat: a clip would stand it up.
               play: state.seated
                 ? undefined
-                : () =>
-                    crew &&
-                    "play" in crew &&
-                    crew.play("use_interact" as never),
+                : (clip, lastsS) =>
+                    crew && "play" in crew && crew.play(clip as never, lastsS),
             }
           : undefined;
       const body = remoteCrew?.body(id) ?? evaCrew?.body(id);
@@ -1407,7 +1405,7 @@ async function buildWorld(
           root: body.crew.root,
           play: seated
             ? undefined
-            : () => body.crew.play("use_interact" as never),
+            : (clip, lastsS) => body.crew.play(clip as never, lastsS),
         }
       );
     },

@@ -46,6 +46,7 @@
     "./consumables": "./src/consumables.ts",
     "./progression": "./src/progression.ts",
     "./inventory": "./src/inventory.ts",
+    "./item-models": "./src/item-models.ts",
     "./manufacturing": "./src/manufacturing.ts",
     "./factory": "./src/factory.ts",
     "./conveyor": "./src/conveyor.ts",

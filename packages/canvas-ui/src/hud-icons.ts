@@ -372,21 +372,25 @@ export function drawHudIcon(
         [11, 0],
       ]);
       break;
-    case "medkit":
+    case "medkit": // The medical mark: a diamond held above a wide open V.
       line(
         [
-          [-3, -9],
-          [3, -9],
-          [3, -3],
-          [9, -3],
-          [9, 3],
-          [3, 3],
-          [3, 9],
-          [-3, 9],
-          [-3, 3],
-          [-9, 3],
-          [-9, -3],
-          [-3, -3],
+          [-11, -2],
+          [0, 10],
+          [11, -2],
+          [5.3, -2],
+          [0, 3.8],
+          [-5.3, -2],
+        ],
+        true,
+        options.filled !== false,
+      );
+      line(
+        [
+          [0, -1],
+          [4.6, -5.6],
+          [0, -10.2],
+          [-4.6, -5.6],
         ],
         true,
         options.filled !== false,
