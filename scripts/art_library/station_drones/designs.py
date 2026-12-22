@@ -6,7 +6,8 @@ A design is a list of parts. Tags tell the game what a part does:
   shed    shell panel lost at the damaged state, `wreck` panels at the last state
   guard   shield wing, opens and closes
 Slots: primary shell, secondary frame, accent type colour, emit_a the one warm lamp,
-emit_b the intent light (the game drives its colour: calm, aiming, about to fire).
+emit_b the intent light (the game drives its colour: calm, aiming, about to fire):
+the eye, the ring on top of every lift fan and a band on the gun, so it reads from above.
 """
 
 from math import pi, radians, sin
@@ -43,12 +44,13 @@ def scout():
             fin.prism("accent", [(-0.095, 0.13), (-0.16, 0.13), (-0.172, 0.172), (-0.088, 0.172)], -0.0135, 0.0135, "x", 0.006)
     head = Part("head", (0, 0.24, -0.02), tags=("head",))
     head.loft("secondary", [(-0.075, grow(cut(0.15, 0.15, 0.04), 0.85)), (0.0, cut(0.17, 0.17, 0.05)), (0.055, grow(cut(0.15, 0.15, 0.04), 0.8))], bevel=0.012)
-    head.eye("dark", 0, 0.075, -0.012, 0.062, 0.022)
-    head.eye("emit_b", 0, 0.094, -0.012, 0.043, 0.018)
+    head.eye("dark", 0, 0.075, -0.008, 0.074, 0.022)
+    head.eye("emit_b", 0, 0.092, -0.008, 0.060, 0.030)
+    head.box("emit_b", (-0.045, 0.045), (-0.02, 0.055), (0.052, 0.066), 0.006, 2)
     parts = [b, shell, fin, head]
     for s, n in ((-1, "l"), (1, "r")):
         pod = Part(f"pod.{n}", (s * 0.40, -0.09, 0.0), tags=("tilt",))
-        pod.duct(0, 0, 0.165, -0.055, 0.055, 0.035)
+        pod.duct(0, 0, 0.170, -0.055, 0.055, 0.045, halo=0.030)
         lamp_bar(pod, 0, 0.170, 0.0, 0.034, 0.010)
         pod.box("accent", (min(s * 0.150, s * 0.176), max(s * 0.150, s * 0.176)), (-0.05, 0.05), (-0.02, 0.02), 0.006)
         for k in range(3):
@@ -92,12 +94,13 @@ def trooper():
     head = Part("head", (0, 0.06, 0.24), tags=("head",))
     head.loft("secondary", [(-0.04, cut(0.13, 0.13, 0.03)), (0.02, cut(0.19, 0.19, 0.05, 0.01))], bevel=0.01)
     head.loft("primary", [(0.02, cut(0.21, 0.21, 0.055, 0.0)), (0.07, cut(0.215, 0.215, 0.055, 0.0)), (0.115, cut(0.14, 0.14, 0.04, -0.015))], bevel=0.012)
-    head.box("dark", (-0.082, 0.082), (0.085, 0.112), (0.012, 0.062), 0.012, 2)
-    head.box("emit_b", (-0.066, 0.066), (0.104, 0.118), (0.026, 0.048), 0.006, 2)
+    head.box("dark", (-0.094, 0.094), (0.085, 0.112), (0.004, 0.074), 0.012, 2)
+    head.box("emit_b", (-0.080, 0.080), (0.098, 0.124), (0.016, 0.062), 0.008, 2)
+    head.box("emit_b", (-0.022, 0.022), (-0.075, 0.075), (0.108, 0.126), 0.006, 2)
     parts = [b, chest, back, head]
     for s, n in ((-1, "l"), (1, "r")):
         pod = Part(f"pod.{n}", (s * 0.46, -0.02, 0.06), tags=("tilt",))
-        pod.duct(0, 0, 0.165, -0.12, 0.05, 0.035)
+        pod.duct(0, 0, 0.170, -0.12, 0.05, 0.045, halo=0.030)
         pod.loft("primary", [(0.03, [(s * x, y) for x, y in cut(0.20, 0.30, 0.07)]), (0.085, [(s * x, y) for x, y in cut(0.15, 0.24, 0.06)])], bevel=0.014)
         pod.box("accent", (-0.03, 0.03), (-0.08, 0.08), (0.078, 0.092), 0.005)
         lamp_bar(pod, 0, 0.172, -0.045, 0.045)
@@ -127,7 +130,7 @@ def shield():
     parts = [b, top]
     for s, n in ((-1, "l"), (1, "r")):
         pod = Part(f"pod.{n}", (s * 0.30, -0.26, 0.0), tags=("tilt",))
-        pod.duct(0, 0, 0.125, -0.10, 0.04, 0.03)
+        pod.duct(0, 0, 0.135, -0.10, 0.04, 0.042, halo=0.028)
         pod.box("secondary", (min(-s * 0.18, -s * 0.10), max(-s * 0.18, -s * 0.10)), (-0.04, 0.04), (-0.05, 0.02), 0.01)
         parts += [pod, fan(f"fan.{n}", (0, 0, -0.04), pod.name, 0.095)]
 
@@ -141,8 +144,9 @@ def shield():
 
     front = Part("guard.c", (0, 0.24, 0.0), tags=("guard",))
     plate(front, 0.54, 0.50)
-    front.box("dark", (-0.10, 0.10), (0.07, 0.090), (0.12, 0.19), 0.014, 2)
-    front.box("emit_b", (-0.078, 0.078), (0.082, 0.096), (0.142, 0.168), 0.006, 2)
+    front.box("dark", (-0.125, 0.125), (0.07, 0.090), (0.10, 0.20), 0.014, 2)
+    front.box("emit_b", (-0.105, 0.105), (0.080, 0.100), (0.122, 0.178), 0.008, 2)
+    front.box("emit_b", (-0.13, 0.13), (0.006, 0.040), (0.488, 0.512), 0.006, 2)
     front.prism("accent", [(-0.10, -0.12), (0.0, -0.20), (0.10, -0.12), (0.10, -0.06), (0.0, -0.14), (-0.10, -0.06)], 0.080, 0.092, "y", 0.003)
     lamp_bar(front, 0, 0.088, -0.265, 0.065, 0.014)
     parts.append(front)
@@ -151,7 +155,8 @@ def shield():
         with wing.at(turn=-s * radians(38)):
             with wing.at(x=s * 0.215):
                 plate(wing, 0.40, 0.44)
-                wing.box("emit_b", (s * 0.135 - 0.012, s * 0.135 + 0.012), (0.066, 0.082), (-0.20, 0.20), 0.004)
+                wing.box("emit_b", (s * 0.135 - 0.024, s * 0.135 + 0.024), (0.064, 0.084), (-0.22, 0.22), 0.006)
+                wing.box("emit_b", (-0.08, 0.08), (0.006, 0.040), (0.428, 0.452), 0.006, 2)
             wing.barrel("metal", -0.03, -0.029, 0.01)
         for z in (-0.16, 0.16):
             wing.box("metal", (-0.03, 0.03), (-0.04, 0.03), (z - 0.05, z + 0.05), 0.01)
@@ -168,44 +173,46 @@ def shield():
 def sniper():
     """A needle: one very long barrel, a three-arm lift tail and a big round scope."""
     b = Part("body")
-    b.loft("secondary", [(-0.09, mirror([(0, 0.30), (0.06, 0.28), (0.09, -0.10), (0.07, -0.42), (0, -0.44)])),
-                         (0.05, mirror([(0, 0.36), (0.075, 0.33), (0.11, -0.10), (0.085, -0.46), (0, -0.48)]))], bevel=0.014)
+    b.loft("secondary", [(-0.09, mirror([(0, 0.32), (0.10, 0.28), (0.15, -0.10), (0.11, -0.44), (0, -0.48)])),
+                         (0.05, mirror([(0, 0.38), (0.125, 0.33), (0.185, -0.10), (0.135, -0.48), (0, -0.52)]))], bevel=0.014)
     for a in (90, 210, 330):
         with b.at(y=-0.28, turn=radians(a)):
             if a != 90:
-                b.box("secondary", (0.05, 0.30), (-0.03, 0.03), (-0.03, 0.025), 0.012, 2)
-    b.box("secondary", (-0.03, 0.03), (-0.72, -0.44), (-0.03, 0.025), 0.012, 2)
+                b.box("secondary", (0.05, 0.36), (-0.04, 0.04), (-0.035, 0.03), 0.012, 2)
+    b.box("secondary", (-0.04, 0.04), (-0.76, -0.44), (-0.03, 0.025), 0.012, 2)
     b.box("emit_a", (-0.022, 0.022), (0.352, 0.368), (0.0, 0.022), 0.005)
     shell = Part("shell", tags=("shed",))
-    shell.loft("primary", [(0.055, mirror([(0, 0.34), (0.085, 0.29), (0.12, -0.10), (0.09, -0.48), (0, -0.50)])),
-                           (0.10, mirror([(0, 0.28), (0.07, 0.24), (0.10, -0.10), (0.075, -0.44), (0, -0.46)])),
-                           (0.13, mirror([(0, 0.14), (0.035, 0.12), (0.05, -0.12), (0.04, -0.36), (0, -0.38)]))], bevel=0.013)
-    shell.box("accent", (-0.022, 0.022), (-0.32, 0.06), (0.122, 0.139), 0.005)
+    shell.loft("primary", [(0.055, mirror([(0, 0.36), (0.135, 0.29), (0.20, -0.10), (0.145, -0.50), (0, -0.54)])),
+                           (0.10, mirror([(0, 0.30), (0.115, 0.24), (0.17, -0.10), (0.12, -0.46), (0, -0.50)])),
+                           (0.13, mirror([(0, 0.16), (0.065, 0.12), (0.095, -0.12), (0.07, -0.38), (0, -0.42)]))], bevel=0.013)
+    for x in (-0.075, 0.075):
+        shell.box("accent", (x - 0.020, x + 0.020), (-0.34, -0.10), (0.108, 0.136), 0.005)
     scope = Part("head", (0.0, 0.02, 0.19), tags=("head",))
-    scope.box("metal", (-0.02, 0.02), (-0.05, 0.05), (-0.07, -0.02), 0.006)
-    scope.barrel("primary", -0.15, 0.13, 0.062, z=0.03, sides=12, bevel=0.014)
-    scope.barrel("secondary", 0.11, 0.17, 0.074, z=0.03, sides=12, bevel=0.012)
-    scope.eye("dark", 0, 0.172, 0.03, 0.058, 0.012)
-    scope.eye("emit_b", 0, 0.180, 0.03, 0.043, 0.02)
+    scope.box("metal", (-0.03, 0.03), (-0.07, 0.07), (-0.07, -0.01), 0.008)
+    scope.barrel("primary", -0.20, 0.13, 0.088, z=0.045, sides=14, bevel=0.018)
+    scope.barrel("emit_b", -0.055, 0.015, 0.094, z=0.045, sides=14, bevel=0.004)
+    scope.barrel("secondary", 0.11, 0.19, 0.102, z=0.045, sides=14, bevel=0.014)
+    scope.eye("dark", 0, 0.192, 0.045, 0.084, 0.012)
+    scope.eye("emit_b", 0, 0.200, 0.045, 0.068, 0.030)
     gun = Part("gun", (0, 0.10, -0.03), tags=("gun",))
-    gun.box("secondary", (-0.045, 0.045), (0.10, 0.44), (-0.05, 0.045), 0.014, 2)
-    for x in (-0.034, 0.034):  # two rails with the light line between them
-        gun.box("primary", (x - 0.016, x + 0.016), (0.36, 1.10), (-0.034, 0.034), 0.010, 2)
-    gun.box("emit_b", (-0.010, 0.010), (0.42, 1.08), (-0.014, 0.020), 0.003)
+    gun.box("secondary", (-0.065, 0.065), (0.10, 0.44), (-0.055, 0.050), 0.014, 2)
+    for x in (-0.050, 0.050):  # two rails with the light line between them
+        gun.box("primary", (x - 0.018, x + 0.018), (0.36, 1.10), (-0.038, 0.038), 0.010, 2)
+    gun.box("emit_b", (-0.026, 0.026), (0.42, 1.08), (-0.014, 0.034), 0.003)
     for y in (0.52, 0.74, 0.96):
-        gun.box("dark", (-0.062, 0.062), (y - 0.022, y + 0.022), (-0.046, 0.046), 0.010, 2)
-    gun.box("dark", (-0.066, 0.066), (1.07, 1.17), (-0.044, 0.044), 0.014, 2)
-    gun.box("accent", (-0.068, 0.068), (1.085, 1.10), (-0.046, 0.046), 0.003)
+        gun.box("dark", (-0.080, 0.080), (y - 0.022, y + 0.022), (-0.050, 0.050), 0.010, 2)
+    gun.box("dark", (-0.084, 0.084), (1.07, 1.17), (-0.050, 0.050), 0.014, 2)
+    gun.box("accent", (-0.087, 0.087), (1.085, 1.105), (-0.053, 0.053), 0.003)
     parts = [b, shell, scope, gun]
-    for n, (x, y) in dict(l=(-0.30, -0.45), r=(0.30, -0.45), t=(0, -0.80)).items():
+    for n, (x, y) in dict(l=(-0.40, -0.45), r=(0.40, -0.45), t=(0, -0.88)).items():
         pod = Part(f"pod.{n}", (x, y, 0.0), tags=("tilt",))
-        pod.duct(0, 0, 0.12, -0.05, 0.045, 0.028)
+        pod.duct(0, 0, 0.155, -0.055, 0.050, 0.044, halo=0.030)
         if n != "t":
-            lamp_bar(pod, 0, 0.126, 0.0, 0.030, 0.010)
-        parts += [pod, fan(f"fan.{n}", (0, 0, 0), pod.name, 0.092)]
+            lamp_bar(pod, 0, 0.162, 0.0, 0.034, 0.010)
+        parts += [pod, fan(f"fan.{n}", (0, 0, 0), pod.name, 0.112)]
     # Two folding legs that lock open while it holds an aim.
     for s, n in ((-1, "l"), (1, "r")):
-        leg = Part(f"brace.{n}", (s * 0.08, 0.20, -0.07), tags=("brace",))
+        leg = Part(f"brace.{n}", (s * 0.11, 0.20, -0.07), tags=("brace",))
         with leg.at(roll=-s * radians(35)):
             leg.box("metal", (-0.014, 0.014), (-0.02, 0.02), (-0.24, 0.0), 0.006)
             leg.box("accent", (-0.02, 0.02), (-0.028, 0.028), (-0.27, -0.22), 0.008)
@@ -246,14 +253,14 @@ def brute():
     parts += [front, roof]
     head = Part("head", (0, 0.27, 0.27), tags=("head",))
     head.loft("primary", [(-0.02, cut(0.24, 0.20, 0.05)), (0.06, cut(0.25, 0.21, 0.06)), (0.105, cut(0.17, 0.13, 0.04, -0.02))], bevel=0.014)
-    head.box("dark", (-0.10, 0.10), (0.08, 0.112), (0.0, 0.06), 0.012, 2)
+    head.box("dark", (-0.112, 0.112), (0.08, 0.112), (-0.008, 0.074), 0.012, 2)
     for x in (-0.05, 0.05):
-        head.box("emit_b", (x - 0.03, x + 0.03), (0.104, 0.120), (0.016, 0.044), 0.007, 2)
+        head.box("emit_b", (x - 0.040, x + 0.040), (0.100, 0.126), (0.006, 0.060), 0.007, 2)
     parts.append(head)
     for i, (s, t) in enumerate(((-1, 1), (1, 1), (-1, -1), (1, -1))):
         n = ("fl", "fr", "bl", "br")[i]
         pod = Part(f"pod.{n}", (s * 0.58, t * 0.56, 0.0), tags=("tilt",))
-        pod.duct(0, 0, 0.235, -0.13, 0.10, 0.05)
+        pod.duct(0, 0, 0.240, -0.13, 0.10, 0.058, halo=0.040)
         for k in range(4):
             with pod.at(turn=pi / 4 + k * pi / 2):
                 pod.box("secondary", (0, 0.19), (-0.013, 0.013), (0.055, 0.080), 0.004)
@@ -268,7 +275,7 @@ def brute():
         gun = Part("gun" if n == "r" else "gun.l", (s * 0.30, 0.24, -0.21), tags=("gun",))
         gun.loft("primary", [(-0.16, cut(0.17, 0.17, 0.045)), (0.20, cut(0.17, 0.17, 0.045)), (0.27, cut(0.13, 0.13, 0.035))], "y", 0.014)
         gun.box("secondary", (-0.05, 0.05), (-0.10, 0.10), (0.07, 0.15), 0.012, 2)
-        gun.box("emit_b", (-0.087, 0.087), (-0.06, 0.12), (-0.012, 0.012), 0.004)
+        gun.box("emit_b", (-0.092, 0.092), (-0.09, 0.15), (-0.024, 0.024), 0.005)
         gun.barrel("metal", 0.25, 0.46, 0.042, sides=12, bore=0.02)
         gun.barrel("dark", 0.42, 0.56, 0.058, sides=12, bore=0.030, bevel=0.012)
         parts.append(gun)

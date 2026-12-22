@@ -64,13 +64,18 @@ class Part(Piece):
         small = [((a - x) * 0.7 + x, (b - z) * 0.7 + z) for a, b in ring]
         self.loft(slot, [(y - 0.01, ring), (y + depth * 0.4, ring), (y + depth, small)], "y", 0, 1)
 
-    def duct(self, cx, cy, r, z0, z1, wall=0.045, sides=20, shell="primary", glow="emit_b"):
-        """A lift ring: shell outside, dark throat, thin light line round the inner foot."""
+    def duct(self, cx, cy, r, z0, z1, wall=0.045, sides=20, shell="primary", glow="emit_b", halo=0.0):
+        """A lift ring: shell outside, dark throat, thin light line round the inner foot.
+        `halo` is the width of the warning ring on its top rim, seen from above."""
         b = min(0.02, wall * 0.4)
         self.lathe(shell, [(r - b, z0), (r, z0 + b), (r, z1 - b), (r - b, z1), (r - wall + b, z1), (r - wall, z1 - b)], (cx, cy), sides, sharp=0.6)
         self.lathe("dark", [(r - wall, z1 - b), (r - wall, z0 + 0.03)], (cx, cy), sides, shade=0.8)
         self.lathe(glow, [(r - wall, z0 + 0.03), (r - wall, z0)], (cx, cy), sides)
         self.lathe("dark", [(r - wall, z0), (r - b, z0)], (cx, cy), sides, shade=0.8)
+        if halo:
+            m = r - wall / 2
+            a, c = m - halo / 2, m + halo / 2
+            self.lathe(glow, [(c, z1 - 0.004), (c, z1 + 0.010), (a, z1 + 0.010), (a, z1 - 0.004)], (cx, cy), sides)
 
 
 def fan(name, pivot, parent, r, blades=5):

@@ -53,9 +53,9 @@ export const DRONE_ACCENT: Readonly<Record<DroneType, string>> = {
   brute: "#ff8f2e",
 };
 const LIGHTS: Record<DroneLight, string> = {
-  calm: "#6fcaff",
-  aim: "#fff000",
-  fire: "#ff1408",
+  calm: "#2fa8ff",
+  aim: "#ffd800",
+  fire: "#ff0a04",
   off: "#1a1f27",
 };
 const linear = (hex: string) => {
@@ -274,7 +274,8 @@ export function createStationDrones(
       const body = kit.bodies[i],
         lamp = kit.lights[i];
       if (body) put(body, at, shine, shine, shine);
-      if (lamp) put(lamp, at, light[0], light[1], light[2]);
+      if (lamp)
+        put(lamp, at, light[0] * p.glow, light[1] * p.glow, light[2] * p.glow);
     });
     let node = nodes.get(p.id);
     if (!node) {

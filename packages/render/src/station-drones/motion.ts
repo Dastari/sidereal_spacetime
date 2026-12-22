@@ -53,6 +53,10 @@ export interface DronePose {
   /** 0 to 1, just after a hit. */
   flash: number;
   light: DroneLight;
+  /** Brightness of that light. It tells the same as the colour: steady when
+   * calm, a slow blink when aiming, one strong flash just before the shot.
+   * Never a fast flicker: that can hurt people. */
+  glow: number;
   hurt: boolean;
   wreck: boolean;
   /** The sniper's warning line shows. */
@@ -61,6 +65,8 @@ export interface DronePose {
 
 /** Below this share of its health a drone has lost its shell plate. */
 export const HURT_SHARE = 0.45;
+/** Below three a second, the limit for flashes that are safe for everybody. */
+export const BLINKS_PER_S = 2.5;
 const DUCK = 0.45;
 const REST_M: Record<DroneType, number> = {
   scout: 0.16,
@@ -102,6 +108,9 @@ interface Track {
   aim: number;
   fallAt: number;
   phase: number;
+  /** When the aim began, for a blink that starts bright. */
+  aimAt: number;
+  warn: number;
 }
 
 export function createDroneMotion() {
@@ -121,6 +130,8 @@ export function createDroneMotion() {
       aim: row.aim,
       fallAt: dead ? now - 2_000 : 0,
       phase: phase / 100,
+      aimAt: now,
+      warn: 0,
       pose: {
         id: row.id,
         type,
@@ -142,6 +153,7 @@ export function createDroneMotion() {
         recoil: 0,
         flash: 0,
         light: lightOf(row),
+        glow: 0.85,
         hurt: false,
         wreck: false,
         line: false,
@@ -228,7 +240,23 @@ export function createDroneMotion() {
         p.brace += ((active ? 1 : 0) - p.brace) * near(10, dt);
         p.recoil *= Math.exp(-14 * dt);
         p.flash *= Math.exp(-11 * dt);
-        p.light = lightOf(row);
+        const light = lightOf(row);
+        if (light !== p.light) {
+          if (light === "aim") t.aimAt = now;
+          if (light === "fire") t.warn = 1;
+          p.light = light;
+        }
+        t.warn *= Math.exp(-5 * dt);
+        p.glow =
+          light === "off"
+            ? 1
+            : light === "fire"
+              ? 1.1 + 1.6 * t.warn
+              : light === "aim"
+                ? (((now - t.aimAt) / 1000) * BLINKS_PER_S) % 1 < 0.6
+                  ? 1.2
+                  : 0.25
+                : 0.85;
         p.line =
           p.type === "sniper" &&
           (row.intent === "aim" || row.intent === "lock");

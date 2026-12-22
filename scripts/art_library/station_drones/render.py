@@ -18,7 +18,7 @@ import designs  # noqa: E402
 from themes import FINISH, lin  # noqa: E402
 
 PAINT = dict(primary="#d9d7d0", secondary="#3b4150", trim="#565d6d", metal="#9aa3b5", dark="#12151d", emit_a="#ffae42")
-INTENT = dict(calm=("#6fcaff", 1.6), aim=("#fff000", 2.0), fire=("#ff1408", 3.2), damaged=("#fff000", 1.6), wreck=("#20262f", 0.0))
+INTENT = dict(calm=("#2fa8ff", 1.0), aim=("#ffd800", 1.15), fire=("#ff0a04", 1.35), damaged=("#ffd800", 1.15), wreck=("#20262f", 0.0))
 
 
 def material(name, colour, slot, strength=0.0, shade=1.0):
@@ -27,7 +27,7 @@ def material(name, colour, slot, strength=0.0, shade=1.0):
     n = m.node_tree.nodes["Principled BSDF"]
     rough, metal, coat = FINISH[slot]
     rgb = tuple(c * shade for c in lin(colour))
-    n.inputs["Base Color"].default_value = (*rgb, 1)
+    n.inputs["Base Color"].default_value = (0, 0, 0, 1) if slot == "emit_b" and strength else (*rgb, 1)
     n.inputs["Roughness"].default_value = rough
     n.inputs["Metallic"].default_value = metal
     n.inputs["Coat Weight"].default_value = coat
@@ -183,8 +183,9 @@ def render_setup(w, h, samples):
     sc.cycles.max_bounces = 5
     sc.render.use_persistent_data = True
     sc.render.resolution_x, sc.render.resolution_y = w, h
-    sc.view_settings.view_transform = "AgX"
-    sc.view_settings.look = "AgX - Medium High Contrast"
+    # The game shows its lights in their own colour; AgX would wash red to pink.
+    sc.view_settings.view_transform = "Standard"
+    sc.view_settings.exposure = -0.35
 
 
 def main(key, view, out, state="calm", turn="", size=480, samples=24):

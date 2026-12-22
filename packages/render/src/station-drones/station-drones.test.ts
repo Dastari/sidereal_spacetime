@@ -108,6 +108,30 @@ describe("motion", () => {
   });
 });
 
+describe("the warning reads without colour", () => {
+  const glows = (rowAt: (n: number) => DroneRow, seconds: number) => {
+    const list: number[] = [];
+    play(createDroneMotion(), rowAt, seconds, (p) => list.push(p.glow));
+    return list;
+  };
+  test("steady when calm, a slow blink when aiming, one flash before the shot", () => {
+    expect(new Set(glows(() => row(), 1)).size).toBe(1);
+    const aiming = glows(() => row({ intent: "aim" }), 4);
+    const rises = aiming.filter((g, i) => i && g > aiming[i - 1]! + 0.3);
+    // Three flashes a second is the limit that is safe for everybody.
+    expect(rises.length / 4).toBeGreaterThan(1.5);
+    expect(rises.length / 4).toBeLessThan(3);
+    const shot = glows(
+      (n) => row({ intent: n < 6 ? "aim" : n < 8 ? "lock" : "fire" }),
+      3,
+    ).slice(60);
+    expect(
+      Math.max(...glows((n) => row({ intent: n < 6 ? "aim" : "lock" }), 1)),
+    ).toBeGreaterThan(2);
+    expect(shot.every((g, i) => !i || g <= shot[i - 1]!)).toBe(true);
+  });
+});
+
 describe("view", () => {
   let engine: NullEngine | undefined;
   afterEach(() => engine?.dispose());
