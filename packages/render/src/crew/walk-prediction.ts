@@ -15,8 +15,11 @@ export interface WalkPredictionInput {
   /** Character, ship and deck. A change is a relocation, never a walk. */
   place: string;
   accepted: { x: number; y: number };
-  /** Changes with every accepted server step, even when the body stands still. */
-  serverStep?: unknown;
+  /** Number of walking commands the server has answered so far. */
+  answers: number;
+  /** The server has answered the release. It pays the last walking time before
+   * that answer, so the accepted position is where the body stays. */
+  settled: boolean;
   command?: WalkCommand;
   /** Speed the server would use for this command on this deck. */
   speedMps: number;
@@ -59,6 +62,12 @@ const LARGE_M = 0.6;
  * accepted position of this long is late has walking time really been lost. */
 const LOST_AFTER_S = 1.6;
 const LOST_S = 0.06;
+/** An answer arrives this much ahead of the position that belongs to it at most:
+ * the page hands positions over with its next update. */
+const DELIVERY_S = 0.15;
+/** Answered walking commands without any movement, after which the server is
+ * known to hold the body. */
+const REFUSED_ANSWERS = 3;
 /** With positions arriving normally, growing this much later within a second means
  * that the server walks slower than predicted. */
 const SLOWER_S = 0.5;
@@ -96,7 +105,7 @@ export function nearby(
 export function createWalkPrediction() {
   let place: string | undefined;
   let accepted: Point = [0, 0];
-  let serverStep: unknown;
+  let answers = 0;
   let steps: Step[] = [];
   /** Usual age of an accepted position. */
   let latency: number | undefined;
@@ -104,7 +113,8 @@ export function createWalkPrediction() {
   /** Start of the present unbroken series of accepted positions. */
   let since = 0;
   let sinceAccepted = 0,
-    serverSteps = 0,
+    unanswered = 0,
+    settledFor = 0,
     released = 0,
     stuck = 0,
     now = 0;
@@ -127,7 +137,7 @@ export function createWalkPrediction() {
     ages = [];
     refused = undefined;
     settling = steppingBack = false;
-    sinceAccepted = serverSteps = stuck = 0;
+    sinceAccepted = unanswered = settledFor = stuck = 0;
   }
   function walk(deck: DeckCollisionFrame, from: Point, delta: Point): Point {
     if (!delta[0] && !delta[1]) return from;
@@ -295,7 +305,7 @@ export function createWalkPrediction() {
         clear();
         place = input.place;
         accepted = point;
-        serverStep = input.serverStep;
+        answers = input.answers;
         suspended = false;
         return false;
       }
@@ -372,32 +382,34 @@ export function createWalkPrediction() {
       sinceAccepted += seconds;
       released = command ? 0 : released + seconds;
       const moved = point[0] !== accepted[0] || point[1] !== accepted[1];
-      const stepped = input.serverStep !== serverStep;
-      serverStep = input.serverStep;
-      if (stepped) serverSteps++;
+      settledFor = !command && input.settled ? settledFor + seconds : 0;
+      // Movement may still be on its way to the page after these answers.
+      if (!command || input.answers - answers < REFUSED_ANSWERS) unanswered = 0;
+      else unanswered += seconds;
       if (moved) {
         refused = undefined;
         confirm(point);
         rewalk(frame);
-        sinceAccepted = serverSteps = 0;
+        sinceAccepted = unanswered = 0;
+        answers = input.answers;
       }
       const usual = latency ?? 0.15;
-      if (
-        command &&
-        stepped &&
-        serverSteps >= 4 &&
-        unconfirmed() > usual + 0.15
-      ) {
-        // The server is running and leaves the body where it is.
+      if (command && unanswered > DELIVERY_S && unconfirmed() > usual + 0.15) {
+        // The server answers and leaves the body where it is.
         steps = [];
         refused = intent;
       } else if (
         !command &&
-        released > usual + 0.1 &&
-        (serverSteps >= 3 || sinceAccepted > 1.5)
+        (settledFor > DELIVERY_S ||
+          (released > usual + 0.1 && sinceAccepted > 1.5))
       )
         steps = [];
-      if (!steps.some((step) => step.moved)) steps = [];
+      if (!steps.some((step) => step.moved)) {
+        // Nothing to confirm: answers count from the next predicted movement on.
+        steps = [];
+        answers = input.answers;
+        unanswered = 0;
+      }
 
       // Confirmation may have moved the predicted body. The drawn one keeps its
       // own travel and eases the difference out.

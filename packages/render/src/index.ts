@@ -1294,6 +1294,8 @@ async function buildWorld(
   const advanceDeckMotion = createDeckMotion();
   const walkPrediction = createWalkPrediction();
   let walkCommand: WalkCommand | undefined;
+  let walkAnswers = 0,
+    walkSettled = true;
   let walkFrame:
     | {
         state: SceneState;
@@ -1570,7 +1572,8 @@ async function buildWorld(
       predictedWalk = walkPrediction.advance(displayed, {
         place: `${state.selfCharacterId}/${state.mountShipId}/${state.constructionDeckId}`,
         accepted: { x: state.localX, y: state.localY },
-        serverStep: state.flightStamp?.tick,
+        answers: walkAnswers,
+        settled: walkSettled,
         command: walkCommand,
         speedMps: walkCommand?.sprint
           ? state.walkSpeeds!.sprint
@@ -2995,6 +2998,12 @@ async function buildWorld(
     /** The walking command being sent, or nothing. Moves only the drawn body. */
     setWalkCommand(command?: WalkCommand) {
       walkCommand = command;
+      if (command?.dx || command?.dy) walkSettled = false;
+    },
+    /** The server has processed a movement command. `latest`: none was sent after it. */
+    walkAnswered(moving: boolean, latest: boolean) {
+      if (moving) walkAnswers++;
+      else if (latest) walkSettled = true;
     },
     screenToDeck(horizontal: number, vertical: number) {
       return screenToDeck(horizontal, vertical, camera.alpha, state.heading);

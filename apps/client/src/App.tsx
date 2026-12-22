@@ -441,6 +441,8 @@ export default function App({
   const movementControl = useRef<ReturnType<
     typeof createMovementControl<DbConnection>
   > | null>(null);
+  /** Movement commands sent so far, to know whether an answer is the newest one's. */
+  const walkOrder = useRef(0);
   useEffect(() => {
     const control = createMovementControl<DbConnection>({
       claim: (c) => c.reducers.claimInputControl({}),
@@ -3839,12 +3841,20 @@ export default function App({
       send: (c, intent) => {
         const control = movementControl.current;
         if (!control?.canSend(c)) return Promise.resolve();
-        return network.intent(c, () =>
-          c.reducers.setIntent({
-            ...intent,
-            sequence: control.nextSequence(c),
-          }),
-        );
+        const order = ++walkOrder.current;
+        return network
+          .intent(c, () =>
+            c.reducers.setIntent({
+              ...intent,
+              sequence: control.nextSequence(c),
+            }),
+          )
+          .then(() =>
+            view.current?.walkAnswered(
+              intent.dx !== 0 || intent.dy !== 0,
+              order === walkOrder.current,
+            ),
+          );
       },
       onError: (e) => {
         cruise.cancel();

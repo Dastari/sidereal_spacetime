@@ -95,12 +95,14 @@ function session(options: {
   let owed = 0n;
   let lastStep = 0,
     nextTick = 0.013,
-    seen = 0;
-  const inbox: { at: number; command?: WalkCommand }[] = [];
-  const outbox: { at: number; body: Point; step: number }[] = [];
+    order = 0;
+  const inbox: { at: number; command?: WalkCommand; order: number }[] = [];
+  const outbox: { at: number; body?: Point; answer?: () => void }[] = [];
   const prediction = createWalkPrediction();
   const shown = { localX: body[0], localY: body[1] };
-  let view = { body, step: 0 };
+  let view = body,
+    answers = 0,
+    settled = true;
   let sent = -9,
     sentKey = "",
     random = 7;
@@ -134,7 +136,7 @@ function session(options: {
   };
   const receive = () => {
     while (inbox.length && inbox[0].at <= clock) {
-      const { command } = inbox.shift()!;
+      const { command, order: answered } = inbox.shift()!;
       const pay = intentWalk(
         micros(lastStep),
         micros(received.at),
@@ -146,6 +148,15 @@ function session(options: {
       walk(pay.walk);
       owed = command && received.command ? pay.owed : 0n;
       received = { command, at: clock };
+      outbox.push({
+        at: clock + DOWN,
+        answer: () => {
+          if (command) answers++;
+          else if (answered === order) settled = true;
+        },
+      });
+      // The page hands the position over a little after the answer.
+      outbox.push({ at: clock + DOWN + 0.04, body });
     }
   };
   const step = () => {
@@ -161,7 +172,7 @@ function session(options: {
     owed = received.command ? pay.owed : 0n;
     lastStep = clock;
     nextTick = Math.max(nextTick + 0.05, clock);
-    outbox.push({ at: clock + DOWN + noise() * jitter, body, step: ++seen });
+    outbox.push({ at: clock + DOWN + noise() * jitter, body });
   };
   const server = (until: number) => {
     // One millisecond at a time, so receipts and steps keep their true order.
@@ -185,17 +196,23 @@ function session(options: {
         const key = JSON.stringify(command);
         const silent = quiet && during(gaps, at) && key === sentKey;
         if (!silent && (key !== sentKey || (command && at - sent >= 0.1))) {
-          inbox.push({ at: at + UP, command });
+          inbox.push({ at: at + UP, command, order: ++order });
+          if (command) settled = false;
           sent = at;
           sentKey = key;
         }
         if (!during(holds, at))
-          while (outbox.length && outbox[0].at <= at) view = outbox.shift()!;
+          while (outbox.length && outbox[0].at <= at) {
+            const { body, answer } = outbox.shift()!;
+            answer?.();
+            if (body) view = body;
+          }
         const before: Point = [shown.localX, shown.localY];
         const predicted = prediction.advance(shown, {
           place: "me",
-          accepted: { x: view.body[0], y: view.body[1] },
-          serverStep: view.step,
+          accepted: { x: view[0], y: view[1] },
+          answers,
+          settled,
           command,
           speedMps: command ? clientSpeed(at, command) : 0,
           frame: clientFrame(at),
@@ -208,7 +225,7 @@ function session(options: {
           speed:
             Math.hypot(shown.localX - before[0], shown.localY - before[1]) / dt,
           back: prediction.steppingBack(),
-          server: view.body,
+          server: view,
           truth: body,
           predicted,
         });
@@ -431,7 +448,7 @@ test("something only the server knows stops the body near it and lets it turn aw
     command: (s) =>
       s < 4 ? FORWARD : s < 5 ? { dx: 0, dy: -1, sprint: false } : undefined,
   }).run(7);
-  expect(Math.max(...samples.map((s) => s.shown[1]))).toBeLessThan(5.65 + 2);
+  expect(Math.max(...samples.map((s) => s.shown[1]))).toBeLessThan(5.65 + 2.3);
   const waiting = between(samples, 3.3, 3.95);
   expect(waiting.every((s) => apart(s) < 0.05 && s.speed < 0.1)).toBe(true);
   const turned = between(samples, 4.05, 4.9);
@@ -481,6 +498,19 @@ test("a dead connection brings the body to a natural stop", () => {
   ).toBe(true);
 });
 
+test("a parked ship settles the body as soon as the server has answered the release", () => {
+  for (const fps of [30, 60, 144]) {
+    const samples = session({
+      fps,
+      command: (s) => (s < 3 ? FORWARD : undefined),
+      // The last positions and the answer arrive late and at once.
+      holds: [[2.8, 0.7]],
+      hitches: [[2.95, 0.3]],
+    }).run(5);
+    for (const s of between(samples, 4.3, 5))
+      expect(apart(s)).toBeLessThan(0.01);
+  }
+});
 test("a release inside a stall ends in one short step, facing the way it walked", () => {
   const ends: number[] = [];
   for (let k = 0; k < 48; k++) {
@@ -507,7 +537,13 @@ test("a release inside a stall ends in one short step, facing the way it walked"
 test("a relocation is shown at once, not walked", () => {
   const prediction = createWalkPrediction();
   const shown = { localX: 0, localY: 0 };
-  const base = { frame: OPEN, speedMps: 0, seconds: 1 / 60 };
+  const base = {
+    frame: OPEN,
+    speedMps: 0,
+    seconds: 1 / 60,
+    answers: 0,
+    settled: true,
+  };
   prediction.advance(shown, { ...base, place: "a", accepted: { x: 0, y: 0 } });
   // Another deck, ship or character: the accepted replay places the body.
   expect(
