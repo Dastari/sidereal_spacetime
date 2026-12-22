@@ -89,17 +89,40 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
 }
 export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
 
-/** Keystone with the ship at a point of its plan, in front of the Wharf unless told otherwise. Visible to the given characters only. */
+/**
+ * Keystone 32 m from a ship, its Wharf windows facing it, visible to the given
+ * characters only. South of the ship, or turned so that a second ship is near
+ * enough to go over too: behind the first one, or beyond the station. Or the
+ * ship at any point `at` of the plan, with the station turned by `heading`.
+ */
 export function placeKeystone(
   operator: (reducer: string, ...args: string[]) => void,
   ship: { x: number; y: number },
   systemId: string,
   testers: readonly string[],
-  [atX, atY]: readonly [number, number] = [134, 178],
-  heading = 0,
+  {
+    second,
+    at: [x, y] = [134, 170],
+    heading,
+  }: {
+    second?: { x: number; y: number };
+    /** The default is 32 m from the window wall of the Wharf: near enough to
+     * look in. */
+    at?: readonly [number, number];
+    heading?: number;
+  } = {},
 ) {
-  const c = Math.cos(heading),
-    s = Math.sin(heading);
+  let up: readonly [number, number] = [0, 1];
+  if (second) {
+    const dx = second.x - ship.x,
+      dy = second.y - ship.y,
+      d = Math.hypot(dx, dy) || 1;
+    assert(d < 420, `ships ${d.toFixed(0)} m apart, too far for one station`);
+    const side = d < 215 ? 1 : -1;
+    up = [(side * dx) / d, (side * dy) / d];
+  }
+  const turn = heading ?? Math.atan2(-up[0], up[1]);
+  const [s, c] = [Math.sin(turn), Math.cos(turn)];
   const op = `station-${Date.now()}`;
   operator(
     "operator_place_station",
@@ -111,9 +134,9 @@ export function placeKeystone(
       systemId,
       "Keystone",
       "federation",
-      ship.x - (atX * c - atY * s),
-      ship.y - (atX * s + atY * c),
-      heading,
+      ship.x - (x * c - y * s),
+      ship.y - (x * s + y * c),
+      turn,
       "testers",
     ].map((v) => JSON.stringify(v)),
   );
@@ -132,21 +155,39 @@ export async function stationSmoke(
   wait: Wait,
   operator: (reducer: string, ...args: string[]) => void,
 ) {
-  const [a, b, stranger] = await Promise.all(
-    ["Keystone One", "Keystone Two", "Keystone None"].map((name) =>
+  const players = await Promise.all(
+    ["Keystone One", "Keystone Two", "Keystone Three"].map((name) =>
       stationPlayer(client, wait, name),
     ),
   );
-  const players = [a!, b!, stranger!];
-  try {
-    const home = [...a!.c.db.visibleShipMotion.iter()].find(
-      (m) => m.shipId === a!.actor().shipId,
+  const motionOf = (p: StationPlayer) =>
+    [...p.c.db.visibleShipMotion.iter()].find(
+      (m) => m.shipId === p.actor().shipId,
     )!;
+  // New ships berth left and right of the middle in turn, so any two may lie
+  // far apart: the two that are nearest to each other are the testers.
+  const gap = (one: StationPlayer, two: StationPlayer) => {
+    const p = motionOf(one),
+      q = motionOf(two);
+    return Math.hypot(p.x - q.x, p.y - q.y);
+  };
+  const [a, b, stranger] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 2, 0],
+  ]
+    .map((order) => order.map((n) => players[n]!))
+    .sort((p, q) => gap(p[0]!, p[1]!) - gap(q[0]!, q[1]!))[0]!;
+  try {
+    const home = motionOf(a!);
     const shipOf = new Map(players.map((p) => [p, p.actor().shipId]));
-    placeKeystone(operator, home, home.systemId, [
-      a!.actor().id,
-      b!.actor().id,
-    ]);
+    placeKeystone(
+      operator,
+      home,
+      home.systemId,
+      [a!.actor().id, b!.actor().id],
+      { second: motionOf(b!) },
+    );
     await wait(
       () =>
         a!.c.db.visibleStations.count() === 1n &&
@@ -216,9 +257,10 @@ export async function stationSmoke(
     const shopping = await stationShopSmoke(b!, wait);
 
     // Back in view together, then home.
+    // A walk ends within 0.5 m of its goal and a door opens at 2.2 m.
     await b!.walkTo([
       [b!.at()[0], wharf[1] + 2],
-      [wharf[0], wharf[1] + 2],
+      [wharf[0], wharf[1] + 1.5],
     ]);
     await wait(() => !!sees(a!, b!), "an open door shows the Wharf again");
     for (const p of [a!, b!]) {

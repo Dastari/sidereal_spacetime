@@ -449,6 +449,36 @@ def handling(d, part, k):
     return m
 
 
+def cylinder(part, k):
+    """Reload through a swing-out cylinder: a real revolver opened, loaded and closed by hand."""
+    r = rng("cylinder", part, k)
+    p = r.uniform(0.95, 1.05)
+    m = Mix(1.2)
+
+    def tick(i, t, dur, at, g, sp=0.8, lo=4000, weight=-9):
+        m.add(lp(tidy(speed(hit(i, t, dur), sp * p), 2.4), lo), at, g)
+        m.add(thud(1.15 * p, k, 0.13), at, g + weight)
+
+    m.add(speed(cut("658410", 1.05 + k * 0.17, 0.4, 0.06, 0.2), 0.9), 0, -11)
+    if part == "out":
+        tick("475420", [5.0, 6.54, 9.25, 14.64, 15.42][k], 0.16, 0, -3)  # latch
+        tick("722902" if k % 2 else "475420", 0.15 if k % 2 else [8.48, 0, 12.18, 0, 8.48][k], 0.22, 0.07, -2, 0.72 + 0.03 * k, 3400, -5)  # swings out to its stop
+        for n in range(5):  # the empties tip out together
+            i, t = [("773860", 0.27), ("620929", 0.30), ("773860", 0.58), ("620929", 1.10), ("773860", 0.73)][(k + n) % 5]
+            at = 0.27 + 0.045 * n + 0.025 * r.random()
+            m.add(damp(lp(tidy(speed(hit(i, t, 0.16), (0.78 + 0.06 * ((n * 2 + k) % 5)) * p), 2.0), 3600), (0.1, 0.08, 0.06, 0.05)), at, -6 - 2 * n)
+            m.add(thud(1.7, k + n, 0.05), at, -20 - 2 * n)
+    elif part == "in":
+        tick("722902", 1.45, 0.24, 0.02, 0, 0.74 + 0.035 * k, 3800, -6)  # six rounds slide home at once
+        tick("475420", [9.90, 16.20, 18.51, 21.90, 25.81][k], 0.16, 0.05 + 0.02 * r.random(), -6)
+        tick("475420", [16.20, 25.81, 9.90, 27.11, 21.90][k], 0.16, 0.14 + 0.03 * r.random(), -9)
+    else:
+        tick("722902" if k % 2 else "475420", 2.31 if k % 2 else [24.99, 0, 9.25, 0, 14.64][k], 0.24, 0, 0, 0.7 + 0.03 * k, 3800, -3)
+        m.add(low("450766", DOOR[k], 0.3, 1.1 * p, 420, 0.14), 0, -7)
+        tick("795318", [0.67, 1.56, 2.46, 3.45, 4.41][k], 0.14, 0.12, -10, 0.85)  # the cylinder locks
+    return m
+
+
 def spin(down, k):
     """Barrel motor from a real vacuum cleaner motor, run up or down by speed."""
     p = 1 + 0.03 * (k - 2)
@@ -469,7 +499,7 @@ def spin(down, k):
 
 # ---- catalogue ---------------------------------------------------------------
 SHOTS = [f"{d}.{f}" for d in DAMAGES for f in FAMILIES] + [f"quiet.{q}" for q in QUIET] + ["legend.house-edge", "legend.double-feature", "stun", "baton", "grenade"]
-OTHERS = ["spin", "spin-down"] + [f"{k}.{d}" for d in DAMAGES for k in ("pass", "blast")] + [f"impact.{d}.{s}" for d in DAMAGES for s in SURFACES] + [f"part.{d}.{x}" for d in DAMAGES for x in PARTS]
+OTHERS = ["spin", "spin-down"] + [f"{k}.{d}" for d in DAMAGES for k in ("pass", "blast")] + [f"impact.{d}.{s}" for d in DAMAGES for s in SURFACES] + [f"part.{d}.{x}" for d in DAMAGES for x in PARTS] + [f"cylinder.{x}" for x in ("out", "in", "ready")]
 SECONDS = {"pistol": 0.6, "smg": 0.42, "carbine": 0.6, "assault-rifle": 0.8, "heavy-gun": 0.5, "sniper-rifle": 1.2, "shotgun": 0.9, "launcher": 1.2, "heavy-pistol": 0.8, "melee": 0.55}
 # Weight of the far tail, in dB, and its colour. The two shared rooms do the rest.
 TAIL = {"pistol": -30, "smg": -34, "carbine": -26, "assault-rifle": -20, "heavy-gun": -22, "sniper-rifle": -13, "shotgun": -17, "launcher": -15, "heavy-pistol": -21, "melee": None}
@@ -492,13 +522,15 @@ def take(key, k):
         m, n = blast(b[0], k), 1.9
     elif a == "part":
         m, n = handling(b[0], b[1], k), 1.0 if b[1] == "charge" else 0.75 if b[1] == "vent" else 0.55
+    elif a == "cylinder":
+        m, n = cylinder(b[0], k), 0.75 if b[0] == "out" else 0.45
     elif a in ("spin", "spin-down"):
         m = spin(a == "spin-down", k)
         return m.d.mean(1)
     else:
         m, n = gadget(a, k), 0.55
     x = m.d.mean(1)[: int(n * SR)]
-    if a in ("ballistic", "laser", "plasma", "impact", "part", "legend"):
+    if a in ("ballistic", "laser", "plasma", "impact", "part", "cylinder", "legend"):
         # Damped steel around everything: a breath of the cabin glues layers from different places together.
         h = room("cabin").mean(1)
         x = x + signal.oaconvolve(x, h)[: len(x)] * db(-19)

@@ -33,6 +33,7 @@ import {
   stepShipAtmospheres,
 } from "./compartment-pressure";
 import { stepDamage } from "./combat-damage";
+import { evaSetHelmetSeal } from "./eva";
 
 type Row = Record<string, any>;
 
@@ -402,6 +403,109 @@ describe("prefab compartment atmosphere pressure (#187)", () => {
     expect(f.db.evaSuit.characterId.find("char-owner").lastExposureMicros).toBe(
       0n,
     );
+  });
+});
+
+describe("a breach with the visor open (#475)", () => {
+  function breach() {
+    const f = makeFixture();
+    f.db.character.id.delete("char-crew"); // Only the wearer is aboard.
+    f.as(OWNER);
+    const wear = (set: string, slots: string[]) => {
+      for (const slot of slots)
+        f.db.inventoryItem.insert({
+          id: `owner-${slot}`,
+          characterId: "char-owner",
+          definitionId: `crew-${set}-${slot}`,
+          containerId: "",
+          equipmentSlot: slot,
+          x: 0,
+          y: 0,
+          rotated: false,
+          quantity: 1,
+        });
+    };
+    const suit = () => f.db.evaSuit.characterId.find("char-owner");
+    const visor = (sealed: boolean, operationId: string) =>
+      evaSetHelmetSeal(f.ctx, {
+        sealed,
+        expectedRevision: suit()?.revision ?? 0n,
+        operationId,
+      });
+    let revision = 0n;
+    const vent = (vented: boolean) => {
+      cycleShipVent(f.ctx, {
+        shipId: f.shipId,
+        compartmentId: "main",
+        vented,
+        expectedRevision: revision++,
+        operationId: `vent-${revision}`,
+      });
+    };
+    /** Runs the two authority steps in the order of the world step. */
+    const run = (seconds: number) => {
+      for (let i = 0; i < seconds * 4; i++) {
+        f.advanceMicros(250_000n);
+        stepShipAtmospheres(f.ctx);
+        stepDamage(f.ctx);
+      }
+    };
+    const health = () =>
+      f.db.characterVitals.characterId.find("char-owner")?.health ?? 100;
+    return { ...f, wear, suit, visor, vent, run, health };
+  }
+  const FULL = ["helmet", "chest", "legs", "gloves", "boots", "back"];
+
+  it("a full marine set takes no damage, refuses to open, and stays shut when air returns", () => {
+    const f = breach();
+    f.wear("marine", FULL);
+    f.visor(false, "open");
+    const open = f.suit();
+    f.run(1);
+    expect(f.suit()).toBe(open);
+    expect(open.helmetSealed).toBe(false);
+
+    f.vent(true);
+    f.run(20);
+    expect(f.suit()).toMatchObject({
+      helmetSealed: true,
+      lastExposureMicros: 0n,
+    });
+    expect(f.health()).toBe(100);
+    // Written once for the whole breach.
+    const closed = f.suit();
+    f.run(2);
+    expect(f.suit()).toBe(closed);
+    expect(() => f.visor(false, "refused")).toThrow("The visor stays shut");
+
+    f.vent(false);
+    f.run(20);
+    expect(isCharacterInVacuumInterior(f.ctx, "char-owner")).toBe(false);
+    expect(f.suit().helmetSealed).toBe(true);
+    f.visor(false, "open-again");
+    f.run(1);
+    expect(f.suit().helmetSealed).toBe(false);
+  });
+
+  it("closes without a pack, and the breath reserve still ends in damage", () => {
+    const f = breach();
+    f.wear("marine", FULL.slice(0, 5));
+    f.visor(false, "open");
+    f.vent(true);
+    f.run(4);
+    expect(f.suit().helmetSealed).toBe(true);
+    expect(f.suit().lastExposureMicros).toBeGreaterThan(0n);
+    f.run(3);
+    expect(f.health()).toBeLessThan(100);
+  });
+
+  it("a hard hat has no visor to close", () => {
+    const f = breach();
+    f.wear("salvage", FULL);
+    f.visor(false, "open");
+    f.vent(true);
+    f.run(4);
+    expect(f.suit().helmetSealed).toBe(false);
   });
 });
 

@@ -317,6 +317,10 @@ function buildCharacterPreview(
           subjects();
           invalidate();
         },
+        onFrame: () => {
+          dirty = true;
+          invalidate();
+        },
       });
       applyAppearance();
       status = "ready";

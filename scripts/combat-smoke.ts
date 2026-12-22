@@ -3,7 +3,7 @@ import {
   STARTER_PILOT_POSE,
   walkStarterTo,
 } from "./native-starter-smoke";
-import { enterNativePilotSeatFresh } from "./smoke-phase";
+import { aimAndFire, enterNativePilotSeatFresh } from "./smoke-phase";
 import assert from "node:assert/strict";
 import type { DbConnection } from "../packages/net/src/generated";
 export async function combatSmoke(
@@ -60,7 +60,7 @@ export async function combatSmoke(
     operationId: crypto.randomUUID(),
   };
   await assert.rejects(b.reducers.fireWeapon(shot));
-  await a.reducers.fireWeapon(shot);
+  await aimAndFire(a, 5 * Math.PI, shot);
   await a.reducers.fireWeapon(shot);
   assert.equal(state().shotSequence, 1n);
   assert.equal(state().energy, 92);
@@ -88,15 +88,14 @@ export async function combatSmoke(
   await assert.rejects(
     a.reducers.fireWeapon({ ...shot, operationId: crypto.randomUUID() }),
   );
-  await a.reducers.fireWeapon({
+  await aimAndFire(a, 0.25, {
     itemId: pistol.id,
     expectedRevision: 1n,
     operationId: crypto.randomUUID(),
   });
   for (let i = 0; i < 10; i++) {
     await new Promise((r) => setTimeout(r, 270));
-    await a.reducers.setCombatAim({ active: true, angle: 0.25 });
-    await a.reducers.fireWeapon({
+    await aimAndFire(a, 0.25, {
       itemId: pistol.id,
       expectedRevision: state().revision,
       operationId: crypto.randomUUID(),
@@ -168,8 +167,7 @@ export async function combatSmoke(
     /Reloading/,
   );
   await new Promise((r) => setTimeout(r, 1300));
-  await a.reducers.setCombatAim({ active: true, angle: 0.25 });
-  await a.reducers.fireWeapon({
+  await aimAndFire(a, 0.25, {
     itemId: pistol.id,
     expectedRevision: state().revision,
     operationId: crypto.randomUUID(),

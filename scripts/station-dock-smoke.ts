@@ -223,7 +223,7 @@ export async function stationDockSmoke(
       start,
       start.systemId,
       players.map((p) => p.actor().id),
-      [44, 186],
+      { at: [44, 186], heading: 0 },
     );
     await Promise.all(players.map((p) => subscribeBerths(p, wait)));
     const host = () => a!.c.db.visibleStations.stationId.find(stationId);
@@ -296,8 +296,7 @@ export async function stationHangarSmoke(
       start,
       start.systemId,
       [p.actor().id],
-      [-110, 84],
-      Math.PI / 2,
+      { at: [-110, 84], heading: Math.PI / 2 },
     );
     await subscribeBerths(p, wait);
     await wait(() => {

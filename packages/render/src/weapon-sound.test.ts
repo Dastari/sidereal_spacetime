@@ -14,6 +14,7 @@ import {
   weaponParts,
   weaponProfileOf,
   weaponSoundProfile,
+  soundProfile,
   splitProfile,
 } from "./weapon-sound-profiles";
 import { sampleBank } from "./sample-bank";
@@ -38,7 +39,11 @@ it("gives suppressed ballistic weapons their own shot and keeps the rest of the 
     damage: "ballistic",
     family: "carbine",
   });
-  expect(weaponProfileOf("suppressed-pistol")).toBe("ballistic.pistol.quiet");
+  // The property decides, never the name.
+  expect(soundProfile({ profile: "ballistic.pistol", suppressed: true })).toBe(
+    "ballistic.pistol.quiet",
+  );
+  expect(weaponProfileOf("suppressed-pistol")).toBe("ballistic.pistol");
   expect(weaponSoundProfile("ballistic.sniper-rifle.quiet").key).toBe(
     "quiet.heavy",
   );
@@ -67,6 +72,7 @@ it("pins a complete five-take catalogue with room returns and a fallback within 
     "quiet.heavy",
   ];
   const sounds = [...shots, "spin", "spin-down"];
+  sounds.push("cylinder.out", "cylinder.in", "cylinder.ready");
   for (const d of damages) {
     sounds.push(
       "blast." + d,

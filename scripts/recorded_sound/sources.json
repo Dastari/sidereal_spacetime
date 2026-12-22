@@ -1547,6 +1547,9 @@
       "weapons/ballistic.melee.room",
       "weapons/ballistic.shotgun",
       "weapons/ballistic.shotgun.room",
+      "weapons/cylinder.in",
+      "weapons/cylinder.out",
+      "weapons/cylinder.ready",
       "weapons/part.ballistic.casing",
       "weapons/part.ballistic.drop",
       "weapons/part.ballistic.dry",
@@ -1613,6 +1616,7 @@
       "ship/recycler",
       "ship/repressurize",
       "ship/smelter",
+      "weapons/cylinder.ready",
       "weapons/impact.ballistic.armor",
       "weapons/impact.ballistic.glass",
       "weapons/impact.ballistic.metal",
@@ -1881,6 +1885,22 @@
       "ship/stopping",
       "weapons/ballistic.heavy-gun",
       "weapons/ballistic.heavy-gun.room"
+    ]
+  },
+  {
+    "id": "475420",
+    "title": "Revolver reloading_2(click, gun, pistol, weapon, metal).wav",
+    "author": "o_ciz",
+    "page": "https://freesound.org/people/o_ciz/sounds/475420/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/475/475420_7009965-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "b3c9c89233045f87e6c7ef3609a5aab3d30e036d44e0e1b2f0fff1107f0cd30e",
+    "clips": [
+      "weapons/cylinder.in",
+      "weapons/cylinder.out",
+      "weapons/cylinder.ready"
     ]
   },
   {
@@ -2337,6 +2357,7 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "b44f6210989bd833c95fd5bf4393af9f239b8cc3d8cf32a08b22c7df94a1e98b",
     "clips": [
+      "weapons/cylinder.out",
       "weapons/part.ballistic.casing",
       "weapons/part.laser.casing",
       "weapons/part.plasma.casing"
@@ -2428,6 +2449,9 @@
       "weapons/ballistic.melee.room",
       "weapons/baton",
       "weapons/baton.room",
+      "weapons/cylinder.in",
+      "weapons/cylinder.out",
+      "weapons/cylinder.ready",
       "weapons/grenade",
       "weapons/grenade.room",
       "weapons/impact.ballistic.soft",
@@ -2776,6 +2800,22 @@
     ]
   },
   {
+    "id": "722902",
+    "title": "Revolver Reload Break 2",
+    "author": "tkane0512",
+    "page": "https://freesound.org/people/tkane0512/sounds/722902/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/722/722902_15683404-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "04ca3f9d3b5197e655f468ff258a438367c0e66025d6a8a87c767edfdc7fd7dd",
+    "clips": [
+      "weapons/cylinder.in",
+      "weapons/cylinder.out",
+      "weapons/cylinder.ready"
+    ]
+  },
+  {
     "id": "725397",
     "title": "An M16 Rifle being reloaded while empty; full sequence",
     "author": "serøutōnin--deprivəd",
@@ -2869,6 +2909,9 @@
       "weapons/ballistic.smg.room",
       "weapons/ballistic.sniper-rifle",
       "weapons/ballistic.sniper-rifle.room",
+      "weapons/cylinder.in",
+      "weapons/cylinder.out",
+      "weapons/cylinder.ready",
       "weapons/impact.ballistic.armor",
       "weapons/impact.ballistic.body",
       "weapons/impact.ballistic.glass",
@@ -3228,6 +3271,7 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "f83c3e8f097081f370fd0927fe52f5aa5a4720a0021f4429a3ee39243cfd701a",
     "clips": [
+      "weapons/cylinder.out",
       "weapons/part.ballistic.casing",
       "weapons/part.laser.casing",
       "weapons/part.plasma.casing"
@@ -3268,7 +3312,11 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "f4287ce4cca79162acacbc1930bd7a3f2dd3c0ed28de9c5dc78adc7274bea6a2",
-    "clips": ["weapons/legend.house-edge", "weapons/legend.house-edge.room"]
+    "clips": [
+      "weapons/cylinder.ready",
+      "weapons/legend.house-edge",
+      "weapons/legend.house-edge.room"
+    ]
   },
   {
     "id": "798870",

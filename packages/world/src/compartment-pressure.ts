@@ -367,6 +367,17 @@ export function characterInteriorExposure(
   return vacuumExposureSeverity(row.pressureKpa);
 }
 
+/** The one definition of unsafe surroundings: outside, or aboard without breathable air. */
+export function isAirUnsafe(
+  ctx: Pick<ReadContext, "db">,
+  characterId: string,
+): boolean {
+  return (
+    !!ctx.db.evaBody?.characterId.find(characterId) ||
+    characterInteriorExposure(ctx, characterId) !== "none"
+  );
+}
+
 /** True when an aboard character is in an unbreathable / depressurized interior compartment (< 60 kPa). */
 export function isCharacterInVacuumInterior(
   ctx: Pick<ReadContext, "db">,

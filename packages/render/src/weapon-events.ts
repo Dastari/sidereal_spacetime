@@ -33,6 +33,8 @@ export type WeaponEvent = {
   characterId: string;
   /** `<damage>.<family>` or `legend.<slug>`. */
   profile: string;
+  /** Inventory definition of the weapon, when known: its sound may differ from its look. */
+  weaponId?: string;
   x: number;
   y: number;
   /** How late the moment is being delivered. */
