@@ -38,7 +38,11 @@ export function stationStructureOf(
   const host = ctx.db.stationPlanHost?.stationId?.find(stationId);
   return host ? stationStructureFor(ctx.db, host) : undefined;
 }
-/** The accepted place of a character on a plan station, or undefined. */
+/**
+ * The accepted place of a character on a plan station, or undefined. `room`, `x`
+ * and `y` are read on use: a view that asks for none of them does not run again
+ * when the character walks (character-place.ts). Do not spread this object.
+ */
 export function stationPlace(ctx: StationReadContext, actor: Actor) {
   const visit = ctx.db.stationVisit?.characterId?.find(actor.id);
   if (!visit || visit.stationId !== actor.shipId) return undefined;
@@ -51,9 +55,15 @@ export function stationPlace(ctx: StationReadContext, actor: Actor) {
       deck: visit.deck,
       deckId: stationDeckId(visit.stationId, visit.deck),
       elevationM: visit.z,
-      room: station.roomAt(visit.deck, actor.localX, actor.localY)?.id,
-      x: actor.localX,
-      y: actor.localY,
+      get room() {
+        return station.roomAt(visit.deck, actor.localX, actor.localY)?.id;
+      },
+      get x() {
+        return actor.localX;
+      },
+      get y() {
+        return actor.localY;
+      },
     }
   );
 }
@@ -86,13 +96,23 @@ export const stationReach = (
     maximumM,
   );
 
-/** Everyone standing on a station, connected or not. */
+/** Everyone standing on a station, connected or not. Positions are read on use. */
 export function* stationPeople(ctx: StationReadContext, stationId: string) {
   for (const visit of ctx.db.stationVisit?.by_station?.filter(stationId) ??
     []) {
     const body = ctx.db.character.id.find(visit.characterId);
     if (body?.shipId === stationId)
-      yield { body, visit, deck: visit.deck, x: body.localX, y: body.localY };
+      yield {
+        body,
+        visit,
+        deck: visit.deck,
+        get x() {
+          return body.localX;
+        },
+        get y() {
+          return body.localY;
+        },
+      };
   }
 }
 /** The deck a character stands on when that is a plan station's deck. */
@@ -145,6 +165,7 @@ export function stationCargo(
   const place = actor && stationPlace(ctx, actor);
   if (!place || !actor) return undefined;
   const { visit, stationId, deckId } = place;
+  let frame: ReturnType<typeof stationFrame> | undefined;
   return {
     place,
     visit: {
@@ -167,7 +188,9 @@ export function stationCargo(
     station: { stationId, lifecycle: "active" },
     geometry: {
       instanceRevision: 1n,
-      frame: stationFrame(ctx, place, place),
+      get frame() {
+        return (frame ??= stationFrame(ctx, place, place));
+      },
       supportHeightAt: () => place.elevationM,
     },
   };

@@ -1,4 +1,5 @@
 import type { FlightPhysicalDefinition } from "@sidereal/sim/flight-definition";
+import { ARSENAL_WEARABLES } from "./crew-arsenal";
 /** Explicit v1 item unit masses and liquid kg/litre definitions. Snapshot of the
  * accepted inventory definitions; future gameplay/visual edits cannot silently
  * retune installed flight mass. Roots supply quantities and actual positions. */
@@ -1728,6 +1729,15 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     },
+    // Arsenal clothing and armour: the mass of their weight class (`crew-arsenal.ts`).
+    ...ARSENAL_WEARABLES.map(({ id, massKg }): FlightPhysicalDefinition => ({
+      id: `inventory:wardrobe-${id}`,
+      revision: 1,
+      kind: "inventory",
+      massKg,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
     ...[
       "drone-frame",
       "flight-controller",

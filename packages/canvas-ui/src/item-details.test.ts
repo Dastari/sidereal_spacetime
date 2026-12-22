@@ -119,6 +119,19 @@ it("shows magazine, battery and armour stats from the game catalogue", () => {
   expect(details("ammo-mag-sidearm").description).toMatch(/sealed refill/);
 });
 
+it("describes arsenal clothing and armour by what it does", () => {
+  const details = (id: string) => itemDetails(inventoryDefinition(id));
+  expect(details("wardrobe-uniform-garrison-rare").description).toMatch(
+    /no armour or pressure rating/,
+  );
+  expect(details("wardrobe-armor-chest-picket-rare").description).toMatch(
+    /^Light armour/,
+  );
+  expect(details("wardrobe-armor-helmet-cordon-common").description).toContain(
+    "opens and closes with H",
+  );
+});
+
 describe("item card", () => {
   const painted = (
     options: Partial<Parameters<typeof itemCard>[3]>,

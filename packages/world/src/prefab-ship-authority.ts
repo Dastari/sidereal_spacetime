@@ -8,6 +8,7 @@
  * activation). Boarding the EXISTING character is optional for an additive fleet install. It never creates a
  * character, personal kit or starter receipt and never writes map state.
  */
+import { saveCharacter } from "./character-place";
 import { recordSpawn } from "./lifecycle";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -354,7 +355,7 @@ export function installPrefabShip(
   commitFlightCharacter(
     ctx,
     { ...actor, shipId, localX: x, localY: y, sprinting: false },
-    (row) => ctx.db.character.id.update(row),
+    (row) => saveCharacter(ctx, row),
   );
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   const locationRow = {

@@ -1,4 +1,5 @@
-/** node scripts/art_library/crew-inventory-icons.mjs [output-directory]
+/** node scripts/art_library/crew-inventory-icons.mjs [output-directory] [--catalogue <armour catalogue revision>]
+ * One sheet for each armour catalogue (`crew-arsenal.ts`), and one for everything else.
  * Uses the existing Playwright Chromium cache. No Vite or game server. */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -8,7 +9,10 @@ import { build } from "esbuild";
 import { format } from "prettier";
 import { cdp, launchChrome, repo } from "../prefab-render-harness/cdp.mjs";
 
-const output = process.argv[2] ? resolve(process.argv[2]) : repo;
+const args = process.argv.slice(2);
+const flag = args.indexOf("--catalogue");
+const [, catalogue] = flag < 0 ? [] : args.splice(flag, 2);
+const output = args[0] ? resolve(args[0]) : repo;
 const { outputFiles } = await build({
   entryPoints: [join(repo, "scripts/art_library/crew-inventory-icons.ts")],
   bundle: true,
@@ -63,7 +67,8 @@ try {
   await send("Fetch.enable", {});
   await send("Page.navigate", { url: "https://icons.invalid/" });
   const { result, exceptionDetails } = await send("Runtime.evaluate", {
-    expression: outputFiles[0].text + "\nIcons.bake()",
+    expression:
+      outputFiles[0].text + `\nIcons.bake(${JSON.stringify(catalogue)})`,
     awaitPromise: true,
     returnByValue: true,
   });
@@ -104,7 +109,7 @@ try {
   const image = Buffer.from(data.split(",")[1], "base64");
   const digest = createHash("sha256").update(image).digest("hex").slice(0, 16);
   const file = "crew/inventory-icons-r001/" + digest + ".pack";
-  const json = "packages/canvas-ui/src/crew-inventory-icons.json";
+  const json = `packages/canvas-ui/src/${catalogue ? "gear-icons-" + catalogue : "crew-inventory-icons"}.json`;
   for (const folder of [
     "assets/runtime/crew/inventory-icons-r001",
     "packages/canvas-ui/src",

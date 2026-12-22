@@ -1,5 +1,6 @@
 import { stationContact } from "./station-hull";
 import { isBackdrop } from "@sidereal/content/shared-system";
+import { saveCharacter } from "./character-place";
 import { requireShipOperator } from "./ship-operator";
 /**
  * EVA milestone 2 authority, the same-plane model (wiki `Systems/EVA`; owner decision
@@ -1032,10 +1033,10 @@ export function tryStepOut(
     commitFlightCharacter(
       ctx,
       { ...actor, shipId: visit.sourceShipId, sprinting: false },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
   } else if (actor.sprinting) {
-    ctx.db.character.id.update({ ...actor, sprinting: false });
+    saveCharacter(ctx, { ...actor, sprinting: false });
   }
   writeBody(ctx, {
     characterId: actor.id,
@@ -1332,7 +1333,7 @@ export function commitAboard(
       localY: point[1],
       sprinting: false,
     },
-    (row) => ctx.db.character.id.update(row),
+    (row) => saveCharacter(ctx, row),
   );
   markShipFlightDirty(ctx, shipId);
 }
