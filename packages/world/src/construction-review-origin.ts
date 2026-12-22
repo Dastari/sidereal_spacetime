@@ -13,6 +13,7 @@ import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { constructionCollision } from "./construction-doors";
 import { createConstructionStandingSupport } from "./construction-standing-support";
+import { shipMotionOf } from "./ship-motion";
 
 /** A review transit receipt, not a physical boarding or game access grant. */
 export const constructionReviewOrigin = table(
@@ -109,7 +110,7 @@ export function restoreNativeReviewOrigin(ctx: Context, characterId: string) {
     deck = ctx.db.constructionDeck.id.find(saved.deckId),
     binding = ctx.db.gameShipAccess.shipId.find(saved.instanceId),
     ship = ctx.db.ship.id.find(saved.instanceId),
-    motion = ctx.db.shipWorldMotion.shipId.find(saved.instanceId),
+    motion = shipMotionOf(ctx.db, saved.instanceId),
     admission = ctx.db.worldAdmission.characterId.find(characterId);
   if (
     !actor ||
