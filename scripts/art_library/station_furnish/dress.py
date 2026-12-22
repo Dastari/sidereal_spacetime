@@ -162,7 +162,7 @@ def check(room, placed, facts):
         if cx - ex < FACE - 0.06 or cy - ey < FACE - 0.06 or cx + ex > w - FACE + 0.06 or cy + ey > d - FACE + 0.06:
             bad.append(f"a box stands in the wall at {cx:.1f},{cy:.1f}")
         for px, py, pw, pd, pc, ps, _ in plan:
-            if abs(cx - px) < ex + pw * abs(pc) + pd * abs(ps) - 0.02 and abs(cy - py) < ey + pw * abs(ps) + pd * abs(pc) - 0.02:
+            if abs(cx - px) < ex + pw * abs(pc) + pd * abs(ps) + 0.03 and abs(cy - py) < ey + pw * abs(ps) + pd * abs(pc) + 0.03:
                 bad.append(f"a box stands on a fixture of the plan at {px:.1f},{py:.1f}")
         for name, (a, b, e, f) in shafts(room):
             m = 0.05 if "hoist" in name else 0.9  # a hoist needs one free side, stairs and lifts all

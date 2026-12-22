@@ -5,23 +5,25 @@ from math import atan2, cos, pi, radians, sin
 from forms import GRAPHITE, STEEL, bar_lamp, bolts, cut_rect, feet, fillet, fitting, handle, inset, octagon, panel, ring, slashes, structure, studs, ticks
 
 
-def crate(p, w, d, h, marks=True, lid_slot="primary", plain=False):
+def crate(p, w, d, h, marks=True, lid_slot="primary", plain=False, store=False):
     """Tough moulded case: chamfered body, dark frame straps, corner blocks, lid seam, latches, code plate.
-    `plain` crates stand in stacks and racks: one bevel step, panels front and back only."""
-    seg = 1 if plain else 2
+    `plain` crates stand in stacks and racks: one bevel step, panels front and back only.
+    `store` crates fill a rack by the hundred: hard edges, latches at the front only."""
+    plain = plain or store
+    seg, soft = 1 if plain else 2, 0 if store else 0.02
     c = min(w, d) * 0.12
     o = lambda by: inset(cut_rect((-w / 2, w / 2), (-d / 2, d / 2), c), by)
     seam = h * 0.70
     p.loft("dark", [(0, o(0.05)), (0.05, o(0.05))], 0, 1, 1, (), "du")
-    p.loft("primary", [(0.04, o(0.035)), (seam - 0.012, o(0.02))], 0.02, seg, 0.92, (), "u")
+    p.loft("primary", [(0.04, o(0.035)), (seam - 0.012, o(0.02))], soft, seg, 0.92, (), "u")
     p.loft("dark", [(seam - 0.02, o(0.045)), (seam + 0.02, o(0.045))], 0, 1, 1, (), "du")
-    p.loft(lid_slot, [(seam + 0.012, o(0.015)), (h - 0.07, o(0.02)), (h - 0.02, o(0.075))], 0.02, seg, 1.0)
+    p.loft(lid_slot, [(seam + 0.012, o(0.015)), (h - 0.07, o(0.02)), (h - 0.02, o(0.075))], soft, seg, 1.0)
     # Raised lid field with ribs.
     q = inset(cut_rect((-w / 2, w / 2), (-d / 2, d / 2), c), 0.14)
     p.loft("secondary", [(h - 0.03, q), (h, inset(q, 0.015))], 0.008, 1, 1.5)
     with p.fine():
         n = max(2, int(w / 0.22))
-        for i in range(n):
+        for i in range(0 if store else n):
             x = -w / 2 + 0.22 + (w - 0.44) * i / (n - 1)
             p.box("dark", (x - 0.02, x + 0.02), (-d / 2 + 0.19, d / 2 - 0.19), (h - 0.002, h + 0.006), 0.003, skip="d")
     for i in range(4):
@@ -35,14 +37,14 @@ def crate(p, w, d, h, marks=True, lid_slot="primary", plain=False):
             m = L / 2 - c - 0.13
             if m > 0.10 and not (plain and a):
                 panel(p, "secondary", -m, 0.10, m, seam - 0.06, y + 0.008, 0.05, 0.02, 0 if plain else 0.01, 1.5)
-                if marks:
+                if marks and not (store and i):
                     ticks(p, -m + 0.05, 0.14, min(0.34, m * 0.9), 0.06, y - 0.0135)
                     if i == 0:
                         slashes(p, m - 0.20, seam - 0.20, 0.09, y - 0.0135)
                         p.socket("sign.code", -m * 0.3, y - 0.0145, seam - 0.15, [m * 0.9, 0.10])
-                for s in (-1, 1):
+                for s in () if store and i else (-1, 1):
                     x = s * min(m * 0.62, 0.42)
-                    p.box("accent", (x - 0.05, x + 0.05), (y - 0.03, y + 0.02), (seam - 0.07, seam + 0.07), 0.01, skip="b")
+                    p.box("accent", (x - 0.05, x + 0.05), (y - 0.03, y + 0.02), (seam - 0.07, seam + 0.07), 0 if store else 0.01, skip="b")
             if i % 2 and D > 0.5 and not plain:
                 with p.fine():
                     p.tube("metal", fillet([(-0.12, y - 0.004, seam - 0.13), (-0.12, y - 0.045, seam - 0.13), (0.12, y - 0.045, seam - 0.13), (0.12, y - 0.004, seam - 0.13)], 0.02, steps=2), 0.012, 5)
@@ -52,7 +54,7 @@ for size, (w, d, h), note in (("s", (0.7, 0.7, 0.55), "Small case"), ("m", (0.96
     fitting("crate." + size, (w, d, h), note + "; crates stack", "cargo", "cargo:dark")(lambda p, w=w, d=d, h=h: (crate(p, w, d, h), p.socket("top.1", 0, 0, h)))
 
 
-fitting("crate.store", (0.96, 0.96, 0.85), "Medium crate for racks and big piles", "cargo", "cargo:dark")(lambda p: crate(p, 0.96, 0.96, 0.85, plain=True))
+fitting("crate.store", (0.96, 0.96, 0.85), "Medium crate for racks and big piles", "cargo", "cargo:dark")(lambda p: crate(p, 0.96, 0.96, 0.85, store=True))
 
 
 @fitting("pallet", (1.2, 1.2, 0.16), "Steel pallet with fork slots", "cargo", "cargo:amber")

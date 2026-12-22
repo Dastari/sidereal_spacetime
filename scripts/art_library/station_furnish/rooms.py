@@ -434,7 +434,7 @@ def atrium():
     r.green(25.6, 16.2, "plant.fern")
     r.green(22.8, 13.2)
     r.put("bench.2", 11.6, 29.4, 45)
-    r.green(10.4, 27.8, "plant.fern")
+    r.green(10.6, 27.3, "plant.fern")
     r.put("bench.2", 24.2, 29.2, 315)
     r.green(25.4, 27.6)
     r.tree(8.4, 4.4)
@@ -630,22 +630,23 @@ def office():
 
 
 def traffic():
-    """Traffic control: console rows in front of the big screens."""
+    """Traffic control: two rows of consoles that look out through the glass at the ships."""
     r = Room("traffic", window=(12, 0, 32, 10))
-    for x in (4.4, 8.6, 15.0, 19.2, 24.8, 29.0, 35.4, 39.6):
-        r.north("screen.wall.4", x, 0.2)
-    for x in (11.8, 22.0, 32.2):
-        r.north("slats.2", x, 0.1)
     for x in (4.0, 6.0, 8.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0, 29.0, 36.0, 38.0, 40.0):
-        r.put("console.desk.2", x, 6.6, 0)
-        r.put("chair.desk", x, 5.2 + 2.5, 180)
+        r.put("console.desk.2", x, 7.4, 180)
+        r.put("chair.desk", x, 6.3, 0)
     for x in (16.0, 18.0, 26.0, 28.0):
-        r.put("console.desk.2", x, 2.9, 180)
-        r.put("chair.desk", x, 1.8, 0)
-    r.green(22.0, 3.0)
-    r.person("crew.c", 22.0, 4.7, 180)
-    r.person("sit.a", 17.0, 7.6, 180)
-    r.person("sit.c", 26.0, 1.9, 0)
+        r.put("console.desk.2", x, 3.6, 180)
+        r.put("chair.desk", x, 2.5, 0)
+    for x in (11.6, 32.4):
+        r.hedge(x, 7.6, 90)
+    r.green(22.0, 3.4)
+    r.wall("e", 2.0, ["screen.wall.4"])
+    r.wall("w", 2.0, ["screen.wall.4"])
+    r.person("crew.c", 22.0, 4.9, 180)
+    r.person("sit.a", 17.0, 6.4, 180)
+    r.person("sit.b", 25.0, 6.4, 180)
+    r.person("sit.c", 26.0, 2.6, 180)
     return r
 
 
@@ -817,10 +818,115 @@ SCENES = dict(guns=guns, armour=armour, counter=counter, arrivals=arrivals, gene
               silos=silos, arena=arena, range=range_)
 
 
+HOMELY = {"counter", "office", "council", "director", "quarters", "guild", "hotel", "library", "canteen", "mess", "ready", "lounge", "zenith", "interview", "secoff"}
+
+
+def free_wall(r, side, sign=3.2):
+    """Free lengths of a wall: beside doors and glass, off the middle (large print of the signs lane), with nothing standing there."""
+    plan = ROOMS[r.id]
+    x0, y0 = plan["rect"][:2]
+    long, origin = (r.w, x0) if side == "n" else (r.d, y0)
+    cuts = [(at - w / 2 - 1.4, at + w / 2 + 1.4) for s, at, w, _ in r.doors if s == side]
+
+    def left(cuts):
+        out = [(0.6, long - 0.6)]
+        for a, b in cuts:
+            out = [q for lo, hi in out for q in ((lo, min(hi, a)), (max(lo, b), hi)) if q[1] - q[0] > 0.05]
+        return out
+
+    whole = left(cuts)
+    if whole:
+        a, b = max(whole, key=lambda q: q[1] - q[0])
+        cuts.append(((a + b) / 2 - sign, (a + b) / 2 + sign))
+    for o in plan.get("outer", ()):
+        if o["side"] == side:
+            cuts.append((o.get("from", origin) - origin - 0.2, o.get("to", origin + long) - origin + 0.2))
+    for link in PLAN["links"]:
+        a = link["rect"]
+        if any(s["deck"] == plan["deck"] for s in link["stops"]):
+            near = plan["rect"][3] - a[3] if side == "n" else plan["rect"][2] - a[2]
+            if -0.1 < near < 1.5:
+                cuts.append((a[0] - x0 - 0.2, a[2] - x0 + 0.2) if side == "n" else (a[1] - y0 - 0.2, a[3] - y0 + 0.2))
+    for f in PLAN["fixtures"]:
+        if f["room"] == r.id:
+            x, y = f["at"][0] - x0, f["at"][1] - y0
+            if (r.d - y if side == "n" else r.w - x) < 2:
+                cuts.append((x - 1.6, x + 1.6) if side == "n" else (y - 1.6, y + 1.6))
+    for row in r.rows:
+        if "on" in row:
+            continue
+        w, d = SIZE[row["piece"]]
+        if row["turn"] % 180 == 90:
+            w, d = d, w
+        if (r.d - row["y"] - d / 2 if side == "n" else r.w - row["x"] - w / 2) < 0.7:
+            cuts.append((row["x"] - w / 2 - 0.15, row["x"] + w / 2 + 0.15) if side == "n" else (row["y"] - d / 2 - 0.15, row["y"] + d / 2 + 0.15))
+    return left(cuts)
+
+
+HIGH = {p["id"]: p["size"][2] for p in FACTS}
+
+
+def clear_glass(r):
+    """Outer walls of glass are there for the view: high pieces in front of them give way to green."""
+    plan = ROOMS[r.id]
+    x0, y0, x1, y1 = plan["rect"]
+    gone, green = [], []
+    for o in plan.get("outer", ()):
+        side = o["side"]
+        lo, hi = o.get("from", x0 if side in "ns" else y0) - 0.5, o.get("to", x1 if side in "ns" else y1) + 0.5
+        for q in r.rows:
+            if "on" in q or q["z"] > 2 or HIGH[q["piece"]] < 1.3:
+                continue
+            w, d = SIZE[q["piece"]]
+            if q["turn"] % 180 == 90:
+                w, d = d, w
+            x, y = q["x"] + x0, q["y"] + y0
+            near = {"n": y1 - y - d / 2, "s": y - d / 2 - y0, "e": x1 - x - w / 2, "w": x - w / 2 - x0}[side]
+            if near < 0.6 and lo < (x if side in "ns" else y) < hi:
+                gone.append(q)
+                if max(w, d) >= 1.9:
+                    inset = BACK + 0.5
+                    green.append({"n": (q["x"], r.d - inset, 0), "s": (q["x"], inset, 0), "e": (r.w - inset, q["y"], 90), "w": (inset, q["y"], 90)}[side])
+    ids = {id(q) for q in gone}
+    r.rows = [q for q in r.rows if id(q) not in ids and not ("on" in q and id(q["on"]) in ids)]
+    r.stock = [s for s in r.stock if id(s[0]) not in ids]
+    for i, (x, y, turn) in enumerate(green[::2]):
+        r.hedge(x, y, turn, (("plant.fern", "plant.big", "plant.fern"), ("plant.flowers", "plant.sword", "plant.flowers"))[i % 2])
+
+
+def hung(scene):
+    """The room with fittings on wall that is still bare. They hang high enough to leave the floor free."""
+
+    def make():
+        r = scene()
+        plan = ROOMS[r.id]
+        if plan["kind"] != "room" or plan["deck"] == 1:
+            return r
+        clear_glass(r)
+        n = 0
+        for side in "ne":
+            for a, b in free_wall(r, side):
+                k = int((b - a + 3.5) // 6) or (1 if b - a > 2.3 else 0)
+                for i in range(k):
+                    at = a + (b - a) * (i + 0.5) / k
+                    kinds = ("shelf.wall.2", "slats.2", "screen.wall.1") if r.id in HOMELY else ("screen.wall.1", "chart.orbit" if (b - a) / k > 5 else "screen.wall.1")
+                    piece = kinds[n % len(kinds)]
+                    w, d = SIZE[piece]
+                    if side == "n":
+                        r.north(piece, at, d)
+                    else:
+                        r.east(piece, at, d)
+                    n += 1
+        return r
+
+    return make
+
+
 def _more():
     import rooms_more
 
     SCENES.update(rooms_more.SCENES)
+    SCENES.update({name: hung(scene) for name, scene in SCENES.items()})
 
 
 if __name__ != "__main__":

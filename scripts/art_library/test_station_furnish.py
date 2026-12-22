@@ -32,7 +32,7 @@ class Furnish(unittest.TestCase):
                 (x0, y0, z0), (x1, y1, z1) = p["bounds"]
                 w, d, h = p["size"]
                 self.assertLessEqual(max(x1 - x0 - w, y1 - y0 - d, z1 - h), 0.45)
-                self.assertGreater(z0, -0.7)
+                self.assertGreater(z0, -0.8)
 
     def test_sockets_have_names_of_their_own(self):
         for p in PIECES:

@@ -37,9 +37,9 @@ sys.dont_write_bytecode = True
 import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
-import render as kitshow  # noqa: E402
 import rooms  # noqa: E402
-from paints import PAINTS  # noqa: E402
+from paints import PAINTS  # noqa: E402  (before the kit, which has a paints.py of its own)
+import render as kitshow  # noqa: E402
 
 FACTS = {p["id"]: p for p in json.loads((a.lib / "pieces.json").read_text())["pieces"]}
 LAMPS = json.loads((a.lib / "fixtures.json").read_text())
