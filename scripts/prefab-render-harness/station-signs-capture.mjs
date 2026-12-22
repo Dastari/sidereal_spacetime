@@ -54,7 +54,7 @@ await size(1920, 1080);
 let shown;
 async function open(query) {
   if (query === shown) return;
-  shown = query;
+  shown = undefined;
   await page("Page.navigate", {
     url: `http://127.0.0.1:${port}/station-signs.html${query}`,
   });
@@ -65,21 +65,29 @@ async function open(query) {
       throw Error("The review scene did not start");
     await sleep(250);
   }
+  shown = query;
 }
+let failed = 0;
 for (const shot of shots) {
-  const [w, h] = shot.size ?? [1920, 1080];
-  await open(shot.query ?? query).catch((e) => console.error(e.message));
-  await size(w, h);
-  const stats = await js(
-    `(${shot.js ?? "(s)=>window.__signs.look(s)"})(${JSON.stringify(shot)})`,
-  );
-  await js(
-    "(async()=>{window.__signs.engine.resize();await window.__signs.scene.whenReadyAsync();for(let i=0;i<4;i++)await new Promise(requestAnimationFrame)})()",
-  );
-  const { data } = await page("Page.captureScreenshot", { format: "png" });
-  writeFileSync(`${out}/${shot.name}.png`, Buffer.from(data, "base64"));
-  console.log(shot.name, JSON.stringify(stats));
+  try {
+    const [w, h] = shot.size ?? [1920, 1080];
+    await open(shot.query ?? query);
+    await size(w, h);
+    const stats = await js(
+      `(${shot.js ?? "(s)=>window.__signs.look(s)"})(${JSON.stringify(shot)})`,
+    );
+    await js(
+      "(async()=>{window.__signs.engine.resize();await window.__signs.scene.whenReadyAsync();for(let i=0;i<4;i++)await new Promise(requestAnimationFrame)})()",
+    );
+    const { data } = await page("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${out}/${shot.name}.png`, Buffer.from(data, "base64"));
+    console.log(shot.name, JSON.stringify(stats));
+  } catch (e) {
+    // The other pictures are still worth having.
+    failed++;
+    console.error(shot.name, e.message);
+  }
 }
 session.close();
 end();
-process.exit(0);
+process.exit(failed ? 1 : 0);
