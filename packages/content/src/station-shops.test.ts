@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INVENTORY_DEFINITIONS } from "./inventory";
+import { INVENTORY_DEFINITIONS, OPERATOR_ITEM_KITS } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import { SHIP_PART_DEFINITIONS } from "./ship-part-items";
 import { CARGO_CONTAINER_SPECS } from "./cargo-containers";
@@ -76,6 +76,20 @@ describe("station shops", () => {
     expect(sold(10)).toMatchObject({ section: "Rifles", level: 10 });
     expect(sold(10)!.price).toBeGreaterThan(sold(1)!.price);
     expect(sold(11)).toBeUndefined();
+  });
+  it("sells the medkits of the catalogue's medical kit, cheapest first", () => {
+    const kit = OPERATOR_ITEM_KITS.medical ?? ["medkit"];
+    for (const id of ["general", "eva", "kiosk-2"]) {
+      const offers = shopOffers(stationShop(id)!).filter((o) =>
+        kit.includes(o.definitionId),
+      );
+      expect(
+        offers.map((o) => o.definitionId),
+        id,
+      ).toEqual(kit);
+      const prices = offers.map((o) => o.price);
+      expect(prices).toEqual([...prices].sort((a, b) => a - b));
+    }
   });
   it("charges the same for the same slot whatever it looks like", () => {
     const chests = shopOffers(stationShop("armour")!).filter(

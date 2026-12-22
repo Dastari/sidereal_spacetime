@@ -1,6 +1,7 @@
 import {
   INVENTORY_DEFINITIONS,
   type InventoryDefinition,
+  OPERATOR_ITEM_KITS,
   REPAIR_STOCK_ITEM_IDS,
 } from "./inventory";
 import { crewWardrobeItem } from "./crew-wardrobe";
@@ -151,7 +152,9 @@ const WORN_PRICE: Readonly<Record<string, number>> = {
 };
 const FIXED_PRICE: Readonly<Record<string, number>> = {
   "power-cell": 15,
+  "medkit-ampoule": 25,
   medkit: 45,
+  "medkit-cuff": 95,
   medgun: 380,
   "resource-canister": 60,
   "patch-kit": 45,
@@ -250,9 +253,13 @@ const kiosk = (
   kind: "kiosk",
   fitout,
   place: { fixture: `kiosk-shop-${n}` },
-  sells: [{ section: "Quick buy", ids }],
+  sells: [{ section: "Quick buy", ids: ids.slice(0, KIOSK_GOODS) }],
   markup: 1.2,
 });
+/** Medkits from the smallest to the strongest: the catalogue's own list. */
+const MEDKITS = OPERATOR_ITEM_KITS.medical ?? ["medkit"];
+/** What fits a kiosk's window; the first ones of a longer list are sold. */
+const KIOSK_GOODS = 6;
 const BREW = [
   "drink-coffee",
   "drink-tea",
@@ -262,7 +269,7 @@ const BREW = [
   "medkit",
 ];
 const TRAVEL = [
-  "medkit",
+  ...MEDKITS,
   "power-cell",
   "drink-water",
   "food-ration-bar",
@@ -331,6 +338,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
     sells: [
       { section: "Tools", goods: ["tool"] },
       { section: "Utility", goods: ["utility", "canister"] },
+      { section: "Medical", ids: MEDKITS },
       { section: "Medical", goods: ["medical"] },
       { section: "Packs", goods: ["bag"] },
       { section: "Food and drink", goods: ["food", "drink"] },
@@ -347,7 +355,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
     place: { room: "eva-shop" },
     sells: [
       { section: "Suits", goods: ["eva"] },
-      { section: "Supplies", ids: ["power-cell", "patch-kit", "medkit"] },
+      { section: "Supplies", ids: ["power-cell", "patch-kit", ...MEDKITS] },
     ],
     markup: 1,
   },
