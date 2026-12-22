@@ -20,7 +20,7 @@ import {
   canOccupyDeck,
   type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
-import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
+import { instancePrefabOrigin } from "./construction-doors";
 
 function nearestClearCargoApproach(
   frame: DeckCollisionFrame,
@@ -31,7 +31,7 @@ function nearestClearCargoApproach(
   },
   actorPos: readonly [number, number],
   supportHeightM: number,
-  disjointObstacleIds: readonly string[],
+  disjointIds: () => readonly string[],
 ): readonly [number, number, number] | undefined {
   if (
     pointToPolygonDistance(actorPos, projected.polygonM) >
@@ -39,36 +39,109 @@ function nearestClearCargoApproach(
   ) {
     return undefined;
   }
-  let best: readonly [number, number, number] | undefined;
-  let bestDist = Infinity;
-  for (const [ax, ay] of projected.approachesM) {
-    if (
-      !canOccupyDeck(
+  // Nearest first, and the first clear one is the answer: the checks against walls and other crates
+  // cost far more than the distance.
+  const near = projected.approachesM
+    .map(([x, y]) => ({
+      x,
+      y,
+      dist: Math.hypot(actorPos[0] - x, actorPos[1] - y),
+    }))
+    .filter((a) => a.dist <= SCOPED_INVENTORY_LIMITS.reachM + 1e-6)
+    .sort((a, b) => a.dist - b.dist);
+  if (!near.length) return undefined;
+  const disjointObstacleIds = disjointIds();
+  const clear = near.find(
+    ({ x, y }) =>
+      canOccupyDeck(
         frame,
-        { shipId: frame.shipId, deckId: frame.deckId, position: [ax, ay] },
+        { shipId: frame.shipId, deckId: frame.deckId, position: [x, y] },
         0.3,
-      )
-    )
-      continue;
-    if (
-      !hasClearCargoApproachToFootprint(
+      ) &&
+      hasClearCargoApproachToFootprint(
         frame,
-        [ax, ay],
+        [x, y],
         projected.centreM,
         disjointObstacleIds,
-      )
-    )
-      continue;
-    if (!hasClearDeckSightline(frame, [actorPos[0], actorPos[1]], [ax, ay]))
-      continue;
-    const dist = Math.hypot(actorPos[0] - ax, actorPos[1] - ay);
-    if (dist > SCOPED_INVENTORY_LIMITS.reachM + 1e-6) continue;
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = [ax, ay, supportHeightM];
+      ) &&
+      hasClearDeckSightline(frame, [actorPos[0], actorPos[1]], [x, y]),
+  );
+  return clear && [clear.x, clear.y, supportHeightM];
+}
+
+/** One read of a ship's plan for all its crates; the row carries the whole plan text. */
+function prefabOrigins(ctx: CargoCarrierReadContext) {
+  const origins = new Map<string, readonly [number, number] | undefined>();
+  return (shipId: string) => {
+    if (!origins.has(shipId)) {
+      const instance = ctx.db.constructionInstance?.id.find(shipId);
+      origins.set(
+        shipId,
+        instance ? instancePrefabOrigin(instance) : undefined,
+      );
     }
-  }
-  return best;
+    return origins.get(shipId);
+  };
+}
+function cargoFootprint(
+  row: {
+    shipId: string;
+    sizeClass: string;
+    x: number;
+    y: number;
+    quarterTurns: number;
+  },
+  originOf: ReturnType<typeof prefabOrigins>,
+) {
+  const spec = cargoContainerSpec(row.sizeClass),
+    size = spec && cargoFootprintForRotation(spec, row.quarterTurns);
+  if (!spec || !size) return;
+  const projected = projectCargoFootprintToShipLocal({
+    x: row.x,
+    y: row.y,
+    width: size.width,
+    height: size.height,
+    quarterTurns: row.quarterTurns,
+    prefabOriginM: originOf(row.shipId),
+  });
+  return { spec, projected };
+}
+
+/**
+ * Tells which roots are certainly out of reach, by distance alone, before a view reads anything
+ * else about them. It only ever skips what the full check refuses: an approach counts only while
+ * the footprint is within reach, and without one the access point is the middle of the crate.
+ */
+export function cargoOutOfReach(
+  ctx: CargoCarrierReadContext,
+  actor: { localX: number; localY: number },
+) {
+  const originOf = prefabOrigins(ctx),
+    from: [number, number] = [actor.localX, actor.localY],
+    reachM = SCOPED_INVENTORY_LIMITS.reachM + 1e-6;
+  return (root: {
+    containerId: string;
+    instanceId: string;
+    deckId: string;
+    accessX: number;
+    accessY: number;
+  }): boolean => {
+    // A crate on a carrier has its own access rules.
+    if (ctx.db.constructionCargoAssembly.containerId.find(root.containerId))
+      return false;
+    const row = ctx.db.shipCargoContainer?.id?.find(root.containerId);
+    if (!row)
+      return (
+        Math.hypot(root.accessX - from[0], root.accessY - from[1]) > reachM
+      );
+    if (row.shipId !== root.instanceId || row.deckId !== root.deckId)
+      return false;
+    const footprint = cargoFootprint(row, originOf);
+    return (
+      !!footprint &&
+      pointToPolygonDistance(from, footprint.projected.polygonM) > reachM
+    );
+  };
 }
 
 /** Derived approach only, never a stored transform or an access grant. Normal
@@ -77,6 +150,7 @@ export function withCargoCarrierApproaches(
   ctx: CargoCarrierReadContext,
   reader: CargoInventoryReader,
 ): CargoInventoryReader {
+  const originOf = prefabOrigins(ctx);
   return {
     ...reader,
     containersForRoot: function* (root) {
@@ -108,35 +182,9 @@ export function withCargoCarrierApproaches(
             cargoRow.shipId,
             cargoRow.deckId,
           );
-          const spec = cargoContainerSpec(cargoRow.sizeClass);
-          const size =
-            spec && cargoFootprintForRotation(spec, cargoRow.quarterTurns);
-          if (cargoGeometry && spec && size) {
-            let originM: readonly [number, number] | undefined;
-            const instance = ctx.db.constructionInstance?.id.find(
-              cargoRow.shipId,
-            );
-            if (instance) {
-              try {
-                const parsed = JSON.parse(instance.documentJson) as {
-                  prefab?: { document?: unknown };
-                };
-                if (parsed.prefab?.document)
-                  originM = prefabOrigin(
-                    readShipPrefab(parsed.prefab.document),
-                  );
-              } catch {
-                originM = undefined;
-              }
-            }
-            const projected = projectCargoFootprintToShipLocal({
-              x: cargoRow.x,
-              y: cargoRow.y,
-              width: size.width,
-              height: size.height,
-              quarterTurns: cargoRow.quarterTurns,
-              prefabOriginM: originM,
-            });
+          const footprint = cargoGeometry && cargoFootprint(cargoRow, originOf);
+          if (cargoGeometry && footprint) {
+            const { spec, projected } = footprint;
             const deck = ctx.db.constructionDeck?.id.find(cargoRow.deckId);
             const supportZ =
               cargoGeometry.supportHeightAt?.(
@@ -146,18 +194,19 @@ export function withCargoCarrierApproaches(
               (deck
                 ? deck.elevation + CARGO_STANDING_OFFSET_M
                 : cargoGeometry.frame.elevationM + CARGO_STANDING_OFFSET_M);
-            const existingOnDeck = [
-              ...(ctx.db.shipCargoContainer.by_ship?.filter(
-                cargoRow.shipId,
-              ) ?? [cargoRow]),
-            ].filter((c) => c.deckId === cargoRow.deckId);
-            const disjointIds = verticallyDisjointCargoObstacleIds({
-              containerId: cargoRow.id,
-              deckId: cargoRow.deckId,
-              baseZM: cargoRow.baseZM ?? 0,
-              heightM: spec.heightM,
-              existing: existingOnDeck,
-            });
+            // Asked only for a crate near the actor.
+            const disjointIds = () =>
+              verticallyDisjointCargoObstacleIds({
+                containerId: cargoRow.id,
+                deckId: cargoRow.deckId,
+                baseZM: cargoRow.baseZM ?? 0,
+                heightM: spec.heightM,
+                existing: [
+                  ...(ctx.db.shipCargoContainer.by_ship?.filter(
+                    cargoRow.shipId,
+                  ) ?? [cargoRow]),
+                ].filter((c) => c.deckId === cargoRow.deckId),
+              });
             point =
               nearestClearCargoApproach(
                 cargoGeometry.frame,

@@ -41,6 +41,7 @@ import {
   type createVoxelCrewVisual,
 } from "./voxel-crew";
 import { applyMoldedFinishToMeshes } from "../molded-plastic";
+import type { VisorEvent } from "./crew-visor";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
 import type { VerifiedCrewSource } from "./crew-asset-cache";
 
@@ -120,6 +121,8 @@ export function createVoxelCrewOutfit(
   options: {
     onChange?: () => void;
     operatorSources?: OperatorOutfitSources;
+    onFrame?: () => void;
+    onVisor?: (event: VisorEvent) => void;
   } = {},
 ) {
   if (crew.study) return createStudyCrewOutfit(scene, crew, options);

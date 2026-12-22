@@ -100,7 +100,7 @@ export const arenaOutfits: readonly Choice[] = [
   }),
   ...roles.filter((id) => id !== "marine").map(role),
   ...LEGACY_CREW_WARDROBE.filter(
-    (item) => item.slot === "uniform" && !item.eva,
+    (item) => item.slot === "uniform" && !item.set,
   ).map((item) =>
     kit(
       "Uniforms",

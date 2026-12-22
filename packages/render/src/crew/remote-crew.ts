@@ -16,6 +16,7 @@ import { setMeshRole } from "../mesh-roles";
 import { evaTetherMount } from "../eva/eva-tethers";
 import type { CrewAppearance } from "./appearance";
 import { createVoxelCrewVisual } from "./voxel-crew";
+import type { VisorEvent } from "./crew-visor";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
 import { createVoxelHeldItem, type VoxelHeldItem } from "./voxel-held-item";
 import { createCrewLocomotion } from "./crew-locomotion";
@@ -133,6 +134,8 @@ export function createRemoteCrew(
     assetUrl?: string;
     /** Called when meshes are added or removed (lighting, glow occlusion, molded finish). */
     onMeshesChanged?: () => void;
+    /** A helmet visor of another character starts to open or close. */
+    onVisor?: (id: string, event: VisorEvent) => void;
     /** Called once per accepted shot of another body (ship-local end point). */
     onShot?: (impact: { x: number; y: number; struck: boolean }) => void;
     /** A short-lived emissive effect mesh (shot tracer) was created (glow inclusion). */
@@ -282,7 +285,11 @@ export function createRemoteCrew(
     if (key !== entry.appearanceKey) {
       entry.appearanceKey = key;
       crew.customize(entry.state.appearance);
-      entry.outfit?.apply(entry.state.appearance);
+      // Rows say nothing of a closed visor, so that a missing value is a known one.
+      entry.outfit?.apply({
+        ...entry.state.appearance,
+        visorOpen: !!entry.state.appearance.visorOpen,
+      });
     }
     entry.held ??= createVoxelHeldItem(scene, crew, {
       onChange: changed,
@@ -315,6 +322,7 @@ export function createRemoteCrew(
         entry.crew = crew;
         entry.outfit = createVoxelCrewOutfit(scene, crew, {
           onChange: changed,
+          onVisor: (event) => options.onVisor?.(entry.state.id, event),
         });
         if (entry.label) {
           entry.label.parent = crew.root;

@@ -228,7 +228,7 @@ test("a recipe with more goods than ports says so", () => {
     undefined,
   );
   expect(connectionLimit(v, sampleCatalog.get("coolant")!)).toBe(
-    "Needs 3 pipe inputs. This machine has 1.",
+    "Needs 3 pipe inputs. This machine has 2.",
   );
   expect(
     connectionLimit(

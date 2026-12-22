@@ -5,6 +5,8 @@ import {
   LEGACY_CREW_WARDROBE as CREW_WARDROBE,
   CREW_WARDROBE_KITS,
   crewWardrobeItem,
+  EVA_SUIT_SET,
+  isMaglockBoots,
 } from "./crew-wardrobe";
 import {
   LEGACY_CREW_WARDROBE_DEFINITIONS as CREW_WARDROBE_DEFINITIONS,
@@ -21,22 +23,25 @@ import {
 
 test("wardrobe: 4 uniforms, 14 tier 1-2 pieces and the 4-part EVA suit with unique, stable definition ids", () => {
   expect(
-    CREW_WARDROBE.filter((w) => w.slot === "uniform" && !w.eva),
+    CREW_WARDROBE.filter((w) => w.slot === "uniform" && !w.set),
   ).toHaveLength(4);
   expect(
-    CREW_WARDROBE.filter((w) => w.part && w.slot !== "uniform" && !w.eva),
+    CREW_WARDROBE.filter((w) => w.part && w.slot !== "uniform" && !w.set),
   ).toHaveLength(14);
   // Maglock is a property of space-suit boots only (owner 2026-09-29), never clothing or armour.
   expect(
-    CREW_WARDROBE.filter((w) => w.maglock).map((w) => [w.id, w.slot]),
+    CREW_WARDROBE.filter((w) => isMaglockBoots(w.id)).map((w) => [
+      w.id,
+      w.slot,
+    ]),
   ).toEqual([["suit-boots", "boots"]]);
   expect(
-    CREW_WARDROBE.filter((w) => w.eva).map((w) => [w.eva, w.slot]),
+    CREW_WARDROBE.filter((w) => w.set).map((w) => [w.set, w.slot]),
   ).toEqual([
-    ["suit", "uniform"],
-    ["helmet", "helmet"],
-    ["pack", "back"],
-    ["boots", "boots"],
+    [EVA_SUIT_SET, "uniform"],
+    [EVA_SUIT_SET, "helmet"],
+    [EVA_SUIT_SET, "back"],
+    [EVA_SUIT_SET, "boots"],
   ]);
   const ids = INVENTORY_DEFINITIONS.map((d) => d.id);
   expect(new Set(ids).size).toBe(ids.length);

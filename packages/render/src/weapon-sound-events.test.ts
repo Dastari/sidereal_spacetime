@@ -1,11 +1,85 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { WEAPON_FEEL_IDS } from "@sidereal/content/weapon-feel";
-import { weaponSoundProfile } from "./weapon-sound-profiles";
+import { CREW_ITEMS } from "@sidereal/content/crew-items";
+import { WEAPON_FEEL_IDS, weaponFeelId } from "@sidereal/content/weapon-feel";
+import { weaponCalibre } from "@sidereal/content/weapon-ammunition";
+import { WEAPON_SOUNDS, weaponSound } from "@sidereal/content/weapon-sound";
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
+import {
+  soundProfile,
+  weaponClips,
+  weaponProfileOf,
+  weaponSoundProfile,
+} from "./weapon-sound-profiles";
+
+const bank: Record<string, { count: number }> = JSON.parse(
+  readFileSync("apps/client/public/audio/weapons/r002/bank.json", "utf8"),
+);
+const recorded = (profile: string, id: string) => {
+  for (const clip of weaponClips(profile))
+    expect(bank[clip]?.count, `${id}: ${clip}`).toBeGreaterThan(1);
+};
+
 it("has a recorded shot for every firing look", () => {
-  const bank = JSON.parse(
-    readFileSync("apps/client/public/audio/weapons/r002/bank.json", "utf8"),
-  );
   for (const id of WEAPON_FEEL_IDS)
     expect(bank[weaponSoundProfile(id).key], id).toBeTruthy();
+});
+
+it("names a sound for every released weapon, and for nothing else", () => {
+  expect(Object.keys(WEAPON_SOUNDS).sort()).toEqual(
+    Object.keys(LAB_WEAPONS).sort(),
+  );
+});
+
+it.each(Object.keys(LAB_WEAPONS))(
+  "%s fires, reloads, clicks empty and is handled with fitting recordings",
+  (id) => {
+    const own = weaponSound(id);
+    // No row would mean a guess from the name.
+    expect(own, id).toBeTruthy();
+    const profile = weaponProfileOf(id);
+    const { key, damage, family, cylinder } = weaponSoundProfile(profile);
+    const effect = weaponCalibre(id)!.effectKind;
+    expect(damage, effect).toBe(
+      effect === "energy-beam"
+        ? "laser"
+        : /rail|arc/.test(effect)
+          ? "plasma"
+          : "ballistic",
+    );
+    expect(key).toBe(own!.suppressed ? key : `${damage}.${family}`);
+    expect(key.startsWith("quiet.")).toBe(!!own!.suppressed);
+    // Look and sound agree on the class.
+    const item = CREW_ITEMS.find((i) => i.id === id) ?? { id };
+    expect(weaponFeelId(item, id) ?? own!.profile).toBe(own!.profile);
+    if (own!.reload) {
+      const { out, in: home, ready } = own!.reload;
+      expect(out).toBeLessThan(home);
+      expect(home).toBeLessThan(ready);
+      expect(ready * 1000).toBeLessThanOrEqual(LAB_WEAPONS[id].reloadMs!);
+    }
+    if (cylinder) expect(damage).toBe("ballistic");
+    recorded(profile, id);
+  },
+);
+
+it.each([
+  "pistol",
+  "heavy-pistol",
+  "smg",
+  "carbine",
+  "assault-rifle",
+  "sniper-rifle",
+  "shotgun",
+] as const)("a suppressed %s has its own quiet shot", (family) => {
+  const loud = soundProfile({ profile: `ballistic.${family}` });
+  const profile = soundProfile({
+    profile: `ballistic.${family}`,
+    suppressed: true,
+    cylinder: true,
+  });
+  expect(weaponSoundProfile(profile)).toMatchObject({ family, cylinder: true });
+  expect(weaponSoundProfile(profile).key).toMatch(/^quiet\./);
+  expect(weaponSoundProfile(loud).key).toBe(loud);
+  recorded(profile, family);
 });
