@@ -117,3 +117,40 @@ it("an airlock moves one side at a time and shares it out", () => {
   ).toBeUndefined();
   expect(stationAirlockTurn({ ...wanted, since: 5n }, wanted)).toBe("b");
 });
+
+describe("without power", () => {
+  const dead = { ...nobody, crank: true };
+  it("notices nobody, but a crank moves it and it stays there", () => {
+    const shut = run(undefined, { ...dead, welcome: true }, 100, 0n);
+    expect(shut.door).toBeUndefined();
+    const turned = run(undefined, { ...dead, pressed: true }, 1, 0n);
+    expect(turned.door).toMatchObject({ open: true });
+    const left = run(turned.door, dead, 4000, turned.now);
+    expect(left.writes).toBe(0);
+    expect(left.door!.open).toBe(true);
+    const back = run(left.door, { ...dead, pressed: true }, 1, left.now);
+    expect(back.door!.open).toBe(false);
+    // With power it is an automatic door again.
+    expect(run(left.door, nobody, 200, left.now).door).toBeUndefined();
+  });
+  it("never shuts on a body, and a fight does not hold a blast door", () => {
+    const blast = stationDoorTiming("blast", 4);
+    const open = run(undefined, { ...dead, pressed: true }, 60, 0n, blast);
+    expect(
+      stepStationDoor(
+        open.door,
+        blast,
+        { ...dead, pressed: true, blocked: true },
+        open.now,
+      )!.open,
+    ).toBe(true);
+    expect(
+      stepStationDoor(
+        undefined,
+        blast,
+        { ...dead, pressed: true, sealed: true },
+        1n,
+      )!.open,
+    ).toBe(true);
+  });
+});

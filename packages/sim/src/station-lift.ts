@@ -35,6 +35,8 @@ export interface StationLiftSense {
   blocked: boolean;
   /** People and things in the cabin. */
   riders: number;
+  /** No power. Its own cell takes it to the next deck, where it stays open. */
+  dead?: boolean;
 }
 const S = 1_000_000;
 const micros = (seconds: number) => BigInt(Math.round(seconds * S));
@@ -212,6 +214,29 @@ export function stepStationLift(
   const go = (next: Partial<StationLiftState>) => ({
     state: { ...state, since: now, ...next },
   });
+  if (sense.dead) {
+    if (state.phase === "moving") {
+      const { up, from, to } = state;
+      // Every deck on the way counts as asked for; the first one it can still
+      // brake for wins. Then the buttons go dark.
+      const way = spec.decks.filter((d) => (up ? d > from : d < from));
+      const { ramp, cruise } = ride(
+        spec,
+        Math.abs(to - from) * spec.deckPitchM,
+      );
+      const near = (up ? way : way.reverse()).find((d) => {
+        if (d === to) return true;
+        const part = ride(spec, Math.abs(d - from) * spec.deckPitchM);
+        return t < Math.min(ramp + cruise, part.ramp + part.cruise);
+      });
+      const calls = bit(near ?? to);
+      if (near !== undefined && (near !== to || state.calls !== calls))
+        return { state: { ...state, to: near, calls } };
+    } else if (state.calls) return { state: { ...state, calls: 0 } };
+    else if (state.phase === "open") return { state };
+    else if (state.phase === "closing" && sense.riders)
+      return { state: reopen(spec, state, now) };
+  }
   switch (state.phase) {
     case "idle": {
       if (nextLiftStop(spec, state) !== undefined)

@@ -4,12 +4,14 @@
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
+import { stepStationPower } from "./station-power";
 import { stepStationWaysFor } from "./station-ways";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
 /** Once per world step for each station with people on it, before they walk:
  * doors and lifts move, drones think, ships settle in their berths. */
 export function beforeStationWalk(ctx: Context, stationId: string) {
+  stepStationPower(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
 }
 

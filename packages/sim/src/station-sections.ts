@@ -96,7 +96,7 @@ export function stationSections(
 
 const MAINS: StationPowerAnswer = { level: "mains", sinceMicros: 0n };
 /** THE question every lane asks. `state` finds the live row of a section. */
-export function stationPowered(
+export function stationPowerAnswers(
   plan: StationPlan,
   state: (sectionId: string) => StationSectionState | undefined,
 ) {
@@ -130,7 +130,7 @@ export function stationPowered(
     },
   };
 }
-export type StationPowered = ReturnType<typeof stationPowered>;
+export type StationPowerAnswers = ReturnType<typeof stationPowerAnswers>;
 /** mains, or its own cell for ten minutes, or only the crank. */
 export const stationDoorDrive = (
   answer: StationPowerAnswer,

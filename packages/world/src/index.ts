@@ -455,6 +455,8 @@ import * as stationHosting from "./station-hosting";
 import * as stationHull from "./station-hull";
 import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
+import * as stationPower from "./station-power";
+import * as stationPowerTables from "./station-power-tables";
 import * as stationWays from "./station-ways";
 import * as stationWaysTables from "./station-ways-tables";
 import {
@@ -826,6 +828,10 @@ const db = schema(
     stationLiftState: stationWaysTables.stationLiftState,
     stationGateState: stationWaysTables.stationGateState,
     stationRoomFight: stationWaysTables.stationRoomFight,
+    stationPower: stationPowerTables.stationPower,
+    stationPowerDevice: stationPowerTables.stationPowerDevice,
+    stationPowerFault: stationPowerTables.stationPowerFault,
+    stationSectionPower: stationPowerTables.stationSectionPower,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -3898,6 +3904,30 @@ export const lockStationDoor = db.reducer(
 export const closeStationGate = db.reducer(
   { gateId: t.string(), closed: t.bool() },
   auth.gameAction(alive(stationWays.closeGate), true),
+);
+export const visibleStationSections = db.view(
+  { name: "visible_station_sections", public: true },
+  t.array(stationPowerTables.visibleStationSectionProjection),
+  auth.gameView(stationPower.visibleStationSections),
+);
+export const ownStationPower = db.view(
+  { name: "own_station_power", public: true },
+  t.array(stationPowerTables.ownStationPowerProjection),
+  auth.gameView(stationPower.ownStationPower),
+);
+export const setStationSwitch = db.reducer(
+  { targetId: t.string(), on: t.bool(), expectedRevision: t.u64() },
+  auth.gameAction(alive(stationPower.setStationSwitch), true),
+);
+export const operatorSetStationFault = db.reducer(
+  {
+    operationId: t.string(),
+    stationId: t.string(),
+    kind: t.string(),
+    targetId: t.string(),
+    present: t.bool(),
+  },
+  stationPower.operatorSetStationFault,
 );
 
 export const visibleStationInstances = db.view(

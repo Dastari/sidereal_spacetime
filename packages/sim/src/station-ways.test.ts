@@ -82,6 +82,34 @@ describe("doors", () => {
       open: false,
     });
   });
+  it("without power an airlock opens one side for each turn of a crank", () => {
+    const w = world();
+    const power = { door: () => "crank" as const, lift: () => false };
+    const { id } = KEYSTONE_PLAN.doors.find((d) => d.kind === "airlock")!;
+    const other = `${id}~b`;
+    const wait = (pressed?: string) => {
+      for (let i = 0; i < 120; i++) {
+        w.step(
+          {},
+          i
+            ? { power }
+            : { power, pressed: pressed ? new Set([pressed]) : undefined },
+        );
+        expect(!!w.doors.get(id)?.open && !!w.doors.get(other)?.open).toBe(
+          false,
+        );
+      }
+    };
+    wait(id);
+    expect(w.doors.get(id)?.open).toBe(true);
+    wait();
+    expect(w.doors.get(id)?.open).toBe(true);
+    // The far crank first shuts this side, then opens its own.
+    wait(other);
+    expect(w.doors.get(id)?.open ?? false).toBe(false);
+    wait(other);
+    expect(w.doors.get(other)?.open).toBe(true);
+  });
   it("an airlock never has both sides open", () => {
     const w = world();
     w.add("a", 2, 168, 11);

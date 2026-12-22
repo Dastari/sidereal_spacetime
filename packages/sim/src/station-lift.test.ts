@@ -132,3 +132,41 @@ it("goods lifts are slower", () => {
     1.5 * stationLiftRideSeconds(spec, 1, 2),
   );
 });
+
+it("without power stops at the next deck, lets everybody out and stays open", () => {
+  const aboard = { blocked: false, riders: 2 },
+    dead = { ...aboard, dead: true };
+  const lift = new Run(restingLift(1));
+  lift.call(3);
+  lift.for(1, aboard);
+  expect(lift.state).toMatchObject({ phase: "moving", to: 3 });
+  lift.for(60, dead);
+  expect(lift.stops).toEqual([2]);
+  expect(lift.state).toMatchObject({ phase: "open", to: 2, calls: 0 });
+  lift.for(60, { ...dead, riders: 0 });
+  expect(lift.state.phase).toBe("open");
+  expect(lift.writes).toBeLessThan(6);
+  // Never a jump on the way.
+  lift.heights.reduce((a, b) => (expect(Math.abs(b - a)).toBeLessThan(0.2), b));
+
+  // Too late to brake for deck 2.
+  const late = new Run(restingLift(1));
+  late.call(3);
+  const ride = stationLiftRideSeconds(spec, 1, 3);
+  while (late.state.phase !== "moving") late.for(0.05, aboard);
+  late.for(ride * 0.6, aboard);
+  late.for(20, dead);
+  expect(late.stops).toEqual([3]);
+
+  // Power is back: it shuts and goes to work again.
+  lift.call(1);
+  lift.for(20);
+  expect(lift.stops).toEqual([2, 1]);
+});
+it("without power an empty lift stays shut and forgets its calls", () => {
+  const lift = new Run(restingLift(2));
+  lift.call(1);
+  lift.for(20, { ...empty, dead: true });
+  expect(lift.stops).toEqual([]);
+  expect(lift.state).toMatchObject({ phase: "idle", calls: 0 });
+});

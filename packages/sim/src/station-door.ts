@@ -38,6 +38,9 @@ export interface StationDoorSense {
   pressed?: boolean;
   /** Held shut, by a fight or by the other door of an airlock. */
   sealed?: boolean;
+  /** No power and its own cell is empty: it moves only when somebody turns the
+   * crank, which is what `pressed` means then, and stays where they leave it. */
+  crank?: boolean;
 }
 const S = 1_000_000;
 /** Collision runs this far ahead of closing leaves, so they never reach a body
@@ -145,14 +148,15 @@ export function stepStationDoor(
     since = now;
   };
 
-  const asked =
-    timing.mode === "button" ? !!sense.pressed && !open : sense.welcome;
-  const keep = sense.blocked || (timing.mode === "auto" && sense.welcome);
+  const byHand = timing.mode === "button" || !!sense.crank;
+  const asked = byHand ? !!sense.pressed && !open : sense.welcome;
+  const keep =
+    sense.blocked || !!sense.crank || (timing.mode === "auto" && sense.welcome);
   // A body between the leaves always wins, also over a lock or a fight.
   if (sense.blocked && fraction > 0) turn(true);
-  else if (sense.sealed) turn(false);
+  else if (sense.sealed && !sense.crank) turn(false);
   else if (asked) turn(true);
-  else if (open && timing.mode === "button" && sense.pressed) turn(false);
+  else if (open && byHand && sense.pressed) turn(false);
 
   if (!open) clearedAt = 0n;
   else if (keep) clearedAt = 0n;

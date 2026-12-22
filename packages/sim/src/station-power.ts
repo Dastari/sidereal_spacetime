@@ -489,33 +489,44 @@ export function solveStationPower(
 
 /** A station nobody looked at for a week catches up in this many steps at most. */
 const MAX_STEPS = 64;
-/** From the last solve to now, through every battery that filled or ran empty. */
+/**
+ * From the last solve on, through every moment until now when a battery was full
+ * or empty. `nextS` is that of the last solve. Without such a moment there is no
+ * new solve and nothing has to be written. The state is that of `atS`.
+ */
 export function settleStationPower(
   net: StationPowerNet,
   state: StationPowerState,
-  solve: Pick<StationPowerSolve, "nextS">,
+  nextS: number | undefined,
   elapsedS: number,
-): { state: StationPowerState; solve: StationPowerSolve; atS: number } {
-  let at = 0,
-    { nextS } = solve,
-    last: StationPowerSolve | undefined;
+): { state: StationPowerState; solve?: StationPowerSolve; atS: number } {
+  let atS = 0,
+    solve: StationPowerSolve | undefined;
   for (
     let i = 0;
-    i < MAX_STEPS && nextS !== undefined && at + nextS <= elapsedS;
+    i < MAX_STEPS && nextS !== undefined && atS + nextS <= elapsedS;
     i++
   ) {
-    state = advanceStationPower(net, state, nextS);
-    at += nextS;
-    last = solveStationPower(net, state);
-    state = { ...state, devices: last.devices };
-    ({ nextS } = last);
+    atS += nextS;
+    solve = solveStationPower(net, advanceStationPower(net, state, nextS));
+    state = { ...state, devices: solve.devices };
+    ({ nextS } = solve);
   }
-  if (!last) {
-    // Something was switched between two solves.
-    state = advanceStationPower(net, state, elapsedS);
-    at = elapsedS;
-    last = solveStationPower(net, state);
-    state = { ...state, devices: last.devices };
-  }
-  return { state, solve: last, atS: at };
+  return { state, solve, atS };
+}
+/** Something is switched, cut or broken at `elapsedS` after the last solve. */
+export function changeStationPower(
+  net: StationPowerNet,
+  state: StationPowerState,
+  nextS: number | undefined,
+  elapsedS: number,
+  change: Partial<Pick<StationPowerState, "off" | "cut" | "broken" | "mode">>,
+): { state: StationPowerState; solve: StationPowerSolve } {
+  const settled = settleStationPower(net, state, nextS, elapsedS),
+    now = {
+      ...advanceStationPower(net, settled.state, elapsedS - settled.atS),
+      ...change,
+    },
+    solve = solveStationPower(net, now);
+  return { state: { ...now, devices: solve.devices }, solve };
 }

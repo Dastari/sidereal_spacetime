@@ -7,6 +7,7 @@ import {
 import { shipComponentCatalogFor } from "./prefab-ship-systems";
 import {
   advanceStationPower,
+  changeStationPower,
   compileStationPower,
   freshStationPower,
   settleStationPower,
@@ -14,7 +15,7 @@ import {
   stationBreakerId,
   type StationPowerState,
 } from "./station-power";
-import { stationPowered, stationSections } from "./station-sections";
+import { stationPowerAnswers, stationSections } from "./station-sections";
 
 const net = compileStationPower(KEYSTONE_PLAN, KEYSTONE_SERVICES);
 const fresh = freshStationPower(net);
@@ -42,8 +43,10 @@ const dark = (state: StationPowerState) =>
     .filter(([, { level }]) => level !== "mains")
     .map(([id, { level }]) => `${id}:${level}`);
 /** Solves and lets time pass until nothing changes any more. */
-const run = (state: StationPowerState, seconds: number) =>
-  settleStationPower(net, state, { nextS: 0.001 }, seconds);
+const run = (state: StationPowerState, seconds: number) => {
+  const { state: now, solve, atS } = settleStationPower(net, state, 0, seconds);
+  return { state: now, solve: solve!, atS };
+};
 
 describe("station power", () => {
   it("runs Keystone on its reactors and then has nothing left to do", () => {
@@ -173,13 +176,13 @@ describe("station power", () => {
     const lost = after({ off: REACTORS.slice(0, 1) }),
       once = run(lost, 900);
     let state = lost,
-      nextS: number | undefined = 0.001,
+      nextS: number | undefined = 0,
       at = 0;
     for (let i = 0; i < 90; i++) {
-      const step = settleStationPower(net, state, { nextS }, 10);
+      const step = settleStationPower(net, state, nextS, 10);
       // The remaining seconds of this look.
       state = advanceStationPower(net, step.state, 10 - step.atS);
-      nextS = step.solve.nextS;
+      nextS = step.solve ? step.solve.nextS : nextS! - 10;
       at += 10;
     }
     expect(at).toBe(900);
@@ -187,6 +190,20 @@ describe("station power", () => {
       [...s.devices.values()].reduce((sum, d) => sum + d.energyJ, 0);
     const end = advanceStationPower(net, once.state, 900 - once.atS);
     expect(stored(state) / stored(end)).toBeCloseTo(1, 6);
+  });
+
+  it("switches in the middle of a discharge without losing a joule", () => {
+    const lost = run(after({ off: REACTORS.slice(0, 1) }), 1);
+    const rate = lost.solve.devices.get("battery-1")!.rateW,
+      energy = lost.state.devices.get("battery-1")!.energyJ;
+    const on = changeStationPower(net, lost.state, lost.solve.nextS, 100, {
+      off: new Set(),
+    });
+    expect(on.state.devices.get("battery-1")!.energyJ).toBeCloseTo(
+      energy + rate * 100,
+      3,
+    );
+    expect(on.solve.nextS).toBe(1);
   });
 
   it("refuses equipment that no ship has", () => {
@@ -201,7 +218,7 @@ describe("station power", () => {
 describe("asking for power", () => {
   const sections = stationSections(KEYSTONE_PLAN)!;
   const ask = (...dead: string[]) =>
-    stationPowered(KEYSTONE_PLAN, (sectionId) =>
+    stationPowerAnswers(KEYSTONE_PLAN, (sectionId) =>
       dead.includes(sectionId)
         ? { sectionId, level: "emergency", motion: false, sinceMicros: 5n }
         : undefined,
