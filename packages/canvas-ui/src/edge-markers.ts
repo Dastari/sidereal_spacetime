@@ -126,7 +126,11 @@ export function edgeLayout<T extends BearingMarker>(
     }
     x = Math.max(44, Math.min(w - 44, x));
     y = Math.max(24, Math.min(h - below, y));
-    placed.push({ ...p, x, y: clearHeight(x, y, h, avoid, below) });
+    placed.push({
+      ...p,
+      x,
+      y: clearHeight(x, y, h, [...avoid, ...placed.map(markerBounds)], below),
+    });
   }
   return placed;
 }
