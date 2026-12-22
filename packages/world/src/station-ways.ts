@@ -23,7 +23,6 @@ import {
 import type { StationDoorState } from "@sidereal/sim/station-door";
 import {
   callStationLift,
-  type StationLiftPhase,
   type StationLiftState,
 } from "@sidereal/sim/station-lift";
 import {
@@ -47,6 +46,12 @@ import {
   stationWaysPassages,
   wingPlace,
 } from "@sidereal/sim/station-ways-passages";
+import {
+  stationDoorOfRow,
+  stationGateOfRow,
+  stationLiftOfRow,
+  type StationDoorRow,
+} from "@sidereal/sim/station-ways-client";
 import { stepStationWays } from "@sidereal/sim/station-ways-step";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -67,44 +72,9 @@ type WaysContext = StationReadContext & {
 };
 const keyOf = (stationId: string, id: string) => `${stationId}/${id}`;
 
-export const doorOf = (row: {
-  open: boolean;
-  fromOpen: number;
-  sinceMicros: bigint;
-  clearedMicros?: bigint;
-  locked: boolean;
-  refused: boolean;
-}): StationDoorState => ({
-  open: row.open,
-  from: row.fromOpen,
-  since: row.sinceMicros,
-  clearedAt: row.clearedMicros ?? 0n,
-  locked: row.locked,
-  refused: row.refused,
-});
-const liftFrom = (row: {
-  phase: string;
-  sinceMicros: bigint;
-  fromDeck: number;
-  toDeck: number;
-  goingUp: boolean;
-  calls: number;
-}): StationLiftState => ({
-  phase: row.phase as StationLiftPhase,
-  since: row.sinceMicros,
-  from: row.fromDeck,
-  to: row.toDeck,
-  up: row.goingUp,
-  calls: row.calls,
-});
-const gateFrom = (row: {
-  closed: boolean;
-  shows: string;
-  sinceMicros: bigint;
-}): StationGateState => ({
-  closed: row.closed,
-  shows: row.shows as StationGateState["shows"],
-  since: row.sinceMicros,
+const doorOf = (row: StationDoorRow & { clearedMicros: bigint }) => ({
+  ...stationDoorOfRow(row),
+  clearedAt: row.clearedMicros,
 });
 
 /** The rows of one station, each read at most once. */
@@ -124,11 +94,11 @@ export function stationLive(ctx: WaysContext, stationId: string): StationLive {
     }),
     lift: once((id) => {
       const row = db.stationLiftState?.id.find(keyOf(stationId, id));
-      return row ? liftFrom(row) : undefined;
+      return row ? stationLiftOfRow(row) : undefined;
     }),
     gate: once((id) => {
       const row = db.stationGateState?.id.find(keyOf(stationId, id));
-      return row ? gateFrom(row) : undefined;
+      return row ? stationGateOfRow(row) : undefined;
     }),
   };
 }

@@ -255,3 +255,10 @@ it("a crowd of 200 on the station stays cheap", () => {
   console.info(`200 people, one look: ${each.toFixed(3)} ms`);
   expect(each).toBeLessThan(20);
 });
+
+it("finds every door from as far as its sensor reaches", () => {
+  // The lookup holds what is near to a cell of 8 m; a sensor must not outgrow it.
+  const { ways } = new StationWaysDouble();
+  for (const way of ways.doorways.values())
+    expect(way.timing.senseM, way.id).toBeLessThanOrEqual(4);
+});
