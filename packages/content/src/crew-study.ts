@@ -2,6 +2,8 @@
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
 import guns from "./military-guns.catalog.json";
+import legends from "./legendary-guns.catalog.json";
+import type { WeaponLights } from "./weapon-lights";
 import { characterComponent } from "./character-components";
 import { crewWardrobeItem } from "./crew-wardrobe";
 
@@ -40,12 +42,17 @@ export type StudyItem = {
   families?: Record<string, string>;
   /** Size in the hand and on the back; the held-item default when absent. */
   handScale?: number;
+  /** Lamps that change with what the gun does. */
+  lights?: WeaponLights;
+  /** Bespoke colours and glow, never replaced by the wearer's own. */
+  ownColours?: boolean;
 };
-/** Ten game-owned guns beside the pinned study, drawn and held the same way. */
+/** Game-owned guns beside the pinned study, drawn and held the same way. */
 export const MILITARY_GUN_CATALOG = guns;
+export const LEGENDARY_GUN_CATALOG = legends;
 export const CREW_STUDY = {
   ...raw,
-  items: { ...raw.items, ...guns.items },
+  items: { ...raw.items, ...guns.items, ...legends.items },
 } as unknown as {
   revision: string;
   sourceCommit: string;
@@ -86,18 +93,19 @@ export const CREW_STUDY_PILOT_CHAIR = {
 export const CREW_STUDY_BASE = `/assets/crew/${CREW_STUDY.revision}/`;
 /** Game-owned Blender refit; the imported study snapshots remain byte-exact. Provisional. */
 export const CREW_REFIT = refit;
-const GUN_FILES = new Set(
-  Object.values(guns.items).flatMap((g) => [
-    g.files.lod0.file,
-    g.files.lod1.file,
-  ]),
+const GUN_FILES = new Map(
+  [guns, legends].flatMap(({ revision, items }) =>
+    Object.values(items).flatMap(({ files }) =>
+      Object.values(files).map((f) => [f.file, revision] as const),
+    ),
+  ),
 );
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
 export const crewStudyUrl = (file: string) =>
   (Object.hasOwn(CREW_REFIT.files, file)
     ? `/assets/crew/${CREW_REFIT.revision}/`
     : GUN_FILES.has(file)
-      ? `/assets/crew/${guns.revision}/`
+      ? `/assets/crew/${GUN_FILES.get(file)}/`
       : CREW_STUDY_BASE) + file.split("/").map(encodeURIComponent).join("/");
 export type StudyPartRequest = { id: string; regions?: string[] };
 

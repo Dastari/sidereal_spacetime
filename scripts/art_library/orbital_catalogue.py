@@ -292,6 +292,9 @@ def classify(path, crew):
             return "Crew", category, title + (" · " + variant if variant else "")
         if revision == "military-guns-r001":
             return "Equipment", "Firearms", name
+        if revision == "legendary-guns-r001":
+            code, title = stem.split("_")[1:]
+            return "Equipment", "Firearms", f"{code.upper()} {title.title()}"
         if revision == "items":
             return "Equipment", "Effects" if parent == "fx" else "Field equipment", name
         return (
@@ -435,8 +438,8 @@ def icon_path(path, crew):
         key = crew["items"]["item." + path.stem].get("live_id")
         if key:
             return f"crew/items/r001/icons/{key}.png"
-    if path.parent.as_posix() == "crew/military-guns-r001/items":
-        return f"crew/military-guns-r001/icons/{path.stem.replace('_', '-')}.png"
+    if path.parent.as_posix() in ("crew/military-guns-r001/items", "crew/legendary-guns-r001/items"):
+        return f"{path.parent.parent.as_posix()}/icons/{path.stem.replace('_', '-')}.png"
     if path.parent.as_posix() == "crew/items/r001":
         return f"crew/items/r001/icons/{path.stem}.png"
 

@@ -24757,6 +24757,114 @@
     "icon": "/assets/crew/items/r001/icons/wrench.png"
   },
   {
+    "id": "crew/legendary-guns-r001/items/legend_br71_treeline",
+    "name": "BR71 Treeline",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_br71_treeline.glb",
+    "triangles": 6392,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-br71-treeline.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_bs12_hatchway",
+    "name": "BS12 Hatchway",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_bs12_hatchway.glb",
+    "triangles": 3068,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-bs12-hatchway.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_hg30_drumfire",
+    "name": "HG30 Drumfire",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_hg30_drumfire.glb",
+    "triangles": 7944,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-hg30-drumfire.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_hr12_bailiff",
+    "name": "HR12 Bailiff",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_hr12_bailiff.glb",
+    "triangles": 3984,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-hr12-bailiff.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_pa21_mainstay",
+    "name": "PA21 Mainstay",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_pa21_mainstay.glb",
+    "triangles": 5608,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-pa21-mainstay.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_sx5_stillwater",
+    "name": "SX5 Stillwater",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_sx5_stillwater.glb",
+    "triangles": 2792,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-sx5-stillwater.png"
+  },
+  {
     "id": "crew/military-guns-r001/items/bastion_ballistic",
     "name": "Bastion ballistic",
     "group": "Equipment",

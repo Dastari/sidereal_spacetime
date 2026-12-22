@@ -1,4 +1,4 @@
-import { weaponRulesId } from "@sidereal/content/military-guns";
+import { weaponRulesId } from "@sidereal/content/gun-items";
 import type { SceneState } from "@sidereal/render";
 import {
   isPersonalWeapon,

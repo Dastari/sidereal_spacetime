@@ -1,4 +1,4 @@
-import { weaponRulesId } from "@sidereal/content/military-guns";
+import { weaponRulesId } from "@sidereal/content/gun-items";
 import { it, expect, vi } from "vitest";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import { createWorldSound, firearm } from "./game-audio-events";

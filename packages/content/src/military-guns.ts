@@ -4,7 +4,7 @@
  * `rules`, so owning one is a matter of looks. The server module reads this file; the models are listed
  * in `military-guns.catalog.json`, which only the client reads.
  */
-export interface MilitaryGun {
+export interface GunItem {
   /** Inventory definition, weapon rules and crew item. Never renamed: players own instances. */
   id: string;
   name: string;
@@ -17,16 +17,18 @@ export interface MilitaryGun {
   massKg: number;
   /** Firing look in `weapon-feel.ts`. */
   fxProfile: string;
+  /** Folder under `assets/crew/` with its models and icon. */
+  art: string;
 }
 const gun = (
   id: string,
   name: string,
   role: string,
   rules: string,
-  hold: MilitaryGun["hold"],
+  hold: GunItem["hold"],
   massKg: number,
   family: string,
-): MilitaryGun => ({
+): GunItem => ({
   id,
   name,
   role,
@@ -34,9 +36,10 @@ const gun = (
   hold,
   massKg,
   fxProfile: `ballistic.${family}`,
+  art: "military-guns-r001",
 });
 
-export const MILITARY_GUNS: readonly MilitaryGun[] = [
+export const MILITARY_GUNS: readonly GunItem[] = [
   gun(
     "postern-ballistic",
     "Postern pistol",
@@ -128,14 +131,3 @@ export const MILITARY_GUNS: readonly MilitaryGun[] = [
     "heavy-gun",
   ),
 ];
-const BY_ID = new Map(MILITARY_GUNS.map((g) => [g.id, g]));
-
-export function militaryGun(id: string | null | undefined) {
-  return id ? BY_ID.get(id) : undefined;
-}
-/** The weapon whose rules and sound this one shares; any other id is its own. */
-export function weaponRulesId(id: string) {
-  return BY_ID.get(id)?.rules ?? id;
-}
-export const militaryGunIconUrl = (id: string) =>
-  `/assets/crew/military-guns-r001/icons/${id}.png`;

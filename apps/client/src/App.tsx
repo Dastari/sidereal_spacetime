@@ -3490,6 +3490,7 @@ export default function App({
         range: combat?.rangeMeters ?? 60,
         itemId: combat?.weaponItemId,
         shotSequence: combat?.shotSequence,
+        empty: !!combat?.weaponItemId && combat.energy < combat.shotCost,
         impact: combatImpact
           ? {
               shotSequence: combatImpact.shotSequence,
