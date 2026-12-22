@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import * as meters from "./kit/charts/meters";
+import * as shipHud from "./ship-hud";
 import { shipActionRects } from "./ship-hud";
 import { actionBarRect, playerStatusRect } from "./action-bar";
 import type { Rect } from "./layout";
@@ -402,6 +403,31 @@ test("deck labels identify vessel motion and preserve zero readings", () => {
     ]),
   );
   expect(bars.mock.calls[0][1]).toBe(75 / 120);
+});
+
+test("a ground label moves out from behind the player's readings", () => {
+  const { ui, draw, actions } = hud({ vitals });
+  ui.width = 844;
+  ui.height = 390;
+  const readings = vi.spyOn(shipHud, "drawHudStatus");
+  // The first paint finds out where the readings are.
+  draw();
+  const plate = readings.mock.results[0].value as Rect;
+  (actions as GameUIActions).groundItems = () =>
+    [
+      {
+        id: "scanner",
+        definitionId: "scanner",
+        x: plate.x + plate.w / 2,
+        y: plate.y + plate.h / 2,
+        localX: 0,
+        localY: 0,
+        reachable: true,
+      },
+    ] as never;
+  draw();
+  const label = ui.hits.find((hit) => hit.id === "ground-pickup-scanner")!;
+  expect(overlaps(label.rect, plate)).toBe(false);
 });
 
 test("EVA shows suit velocity and four aligned reserve readings in a compact viewport", () => {

@@ -1457,6 +1457,7 @@ export function createGameUI(
                 ? "Emergency return"
                 : undefined,
       });
+      hudReadings = readings;
       if (lock) drawAirlockStatus(ui, airlock, lock);
       if (prompt)
         drawButton(
