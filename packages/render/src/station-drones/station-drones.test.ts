@@ -17,6 +17,7 @@ import {
   type DronePart,
 } from "./model";
 import { createDroneMotion, shortTurn, type DroneRow } from "./motion";
+import { droneModelUrl } from "./scene";
 import { createStationDrones } from "./view";
 
 const row = (change: Partial<DroneRow> = {}): DroneRow => ({
@@ -217,9 +218,14 @@ describe("view", () => {
     engine = new NullEngine();
     const scene = new Scene(engine);
     scene.useRightHandedSystem = true;
+    // The build copies only what this list names.
+    const folder = droneModelUrl("scout").slice("/assets/".length, -10);
+    expect(readFileSync("scripts/prepare_app.py", "utf8")).toContain(
+      `"${folder}",`,
+    );
     for (const type of DRONE_TYPES) {
       const file = readFileSync(
-          `assets/runtime/station/drones-r001/${type}.glb`,
+          droneModelUrl(type).replace("/assets/", "assets/runtime/"),
         ),
         model = await loadDroneModel(
           scene,
