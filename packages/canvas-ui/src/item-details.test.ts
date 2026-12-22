@@ -39,6 +39,16 @@ describe("item details from definition data", () => {
     expect(gearPurpose(d)).toBe(target);
   });
 
+  it("states the medkit's time and wait before the first use", () => {
+    const { stats } = itemDetails(inventoryDefinition("medkit"));
+    expect(stats.map((s) => [s.label, s.value])).toEqual(
+      expect.arrayContaining([
+        ["Time to use", "2 s"],
+        ["Wait after use", "20 s"],
+      ]),
+    );
+  });
+
   it("shows provisional server stats for weapons and 'not yet usable' for tools", () => {
     const shotgun = itemDetails(inventoryDefinition("shotgun")).stats;
     expect(shotgun.find((s) => s.label === "Damage")?.value).toBe("8 × 7");

@@ -13,7 +13,8 @@
     "./ship-systems": "./src/ship-systems.ts",
     "./entry": "./src/entry.ts",
     "./training": "./src/training.ts",
-    "./service-window": "./src/service-window.ts"
+    "./service-window": "./src/service-window.ts",
+    "./medkit-hud": "./src/medkit-hud.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.40.0",
