@@ -107,8 +107,7 @@ async function main() {
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   // Clips advance by the same step as everything else, at any step length.
-  const animate = scene._animate.bind(scene);
-  scene._animate = () => animate(step * 1000);
+  scene._animate = () => Scene.prototype._animate.call(scene, step * 1000);
   scene.clearColor = new Color4(0.03, 0.04, 0.075, 1);
   scene.environmentTexture = new HDRCubeTexture(
     "/assets/materials/frontier-workshop.hdr",
