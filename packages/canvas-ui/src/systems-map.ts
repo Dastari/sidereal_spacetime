@@ -346,6 +346,16 @@ export function createSystemsMapView(ui: CanvasUI) {
               w: stripWidth(caption, viewport.w - 16),
               h: 24,
             },
+            ...(mode === "Heat"
+              ? [
+                  {
+                    x: viewport.x + 8,
+                    y: viewport.y + 36,
+                    w: 78 + stripWidth("Rejects", viewport.w - 94),
+                    h: 24,
+                  },
+                ]
+              : []),
           ],
           marks: rows.flatMap((row, i) => {
             const at = model.locations.get(row.id);
