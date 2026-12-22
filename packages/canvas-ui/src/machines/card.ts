@@ -88,7 +88,8 @@ export function drawMachineCard(
   if (v.pending) ui.spinner({ x, y, w: 16, h: 16 });
   else drawIcon(ui, { x, y, w: 16, h: 16 }, look.icon, { color });
   drawText(ui, line, x + 23, y, {
-    size: textWidth(ui, line, 15) > room ? 13 : 15,
+    size: 15,
+    least: 13,
     color: v.pending || tone === "primary" ? palette.text : color,
     width: room,
   });

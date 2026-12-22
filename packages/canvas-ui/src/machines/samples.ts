@@ -554,7 +554,12 @@ export function hardestMachine(
         via: item.via,
         state: "moving",
         items: [...(at?.items ?? []), item],
-        other: { id: `from-${port}`, name: `Extra large ${item.name} store` },
+        other: {
+          id: `from-${port}`,
+          name: at
+            ? `Extra large mixed goods store ${(i % free.length) + 1}`
+            : `Extra large ${item.name} store`,
+        },
       });
     });
   const via = transportFor(product);

@@ -191,6 +191,7 @@ export function createMachineWindow(
     const x = r.x + size + 12;
     drawText(ui, v.output.item.name, x, r.y + (mode === "short" ? 2 : 4), {
       size: 21,
+      least: 16,
       width: right - x,
     });
     drawText(
@@ -267,9 +268,11 @@ export function createMachineWindow(
       icon: "clock",
       tone: "neutral",
       title: "Ready",
-      text: a.start
-        ? `Press Start to make ${v.output.batch * (v.order?.batches ?? 1)} × ${inSentence(v.output.item.name)}.`
-        : "Everything for the next batch is here.",
+      // Connected machines have no Start button. They run while they are on.
+      text:
+        a.start && v.size === "sm"
+          ? `Press Start to make ${v.output.batch * (v.order?.batches ?? 1)} × ${inSentence(v.output.item.name)}.`
+          : "Everything for the next batch is here.",
       progress,
     };
   }
@@ -277,6 +280,31 @@ export function createMachineWindow(
   function firstCarried(v: MachineView): SlotStack | undefined {
     const missing = v.inputs.find((i) => i.count + i.staged < i.batch);
     return v.carried?.find((s) => s.definitionId === missing?.item.id);
+  }
+
+  /** Name and count beside a slot. A long name takes two lines there. */
+  function slotLabel(
+    { x, y, w }: Omit<Rect, "h">,
+    stock: MachineStock | undefined,
+    used: number,
+    v: MachineView,
+  ) {
+    const name = stock?.item.name ?? "Empty";
+    const long = textWidth(ui, name, 16) > w;
+    const lines = long ? clampLines(ui, name, w, 2, 14, "label").lines : [name];
+    lines.forEach((line, i) =>
+      drawText(ui, line, x, y + (long ? i * 16 : 4), {
+        size: long ? 14 : 16,
+        color: stock ? palette.text : palette.muted,
+      }),
+    );
+    drawText(
+      ui,
+      `${number(used)} of ${number(v.buffer.capacity)}`,
+      x,
+      y + (lines.length > 1 ? 35 : 26),
+      { size: 14, color: palette.muted, width: w },
+    );
   }
 
   const many = (v: MachineView) => v.inputs.length > ROOMY;
@@ -376,22 +404,7 @@ export function createMachineWindow(
     );
     const x = inner ? r.x : r.x + size + 10,
       w = r.w - size - 10;
-    drawText(ui, v.loaded?.item.name ?? "Empty", x, y + 4, {
-      size: 16,
-      width: w,
-      color: v.loaded ? palette.text : palette.muted,
-    });
-    drawText(
-      ui,
-      `${number(v.buffer.input)} of ${number(v.buffer.capacity)}`,
-      x,
-      y + 26,
-      {
-        size: 14,
-        color: palette.muted,
-        width: w,
-      },
-    );
+    slotLabel({ x, y, w }, v.loaded, v.buffer.input, v);
     y += size + 12;
     // A phone on its side has room for the list but not for its caption.
     if (mode !== "short" && !many(v)) {
@@ -530,22 +543,7 @@ export function createMachineWindow(
     );
     const x = r.x + size + 10,
       w = r.w - size - 10;
-    drawText(ui, kept.count ? kept.item.name : "Empty", x, y + 4, {
-      size: 16,
-      width: w,
-      color: kept.count ? palette.text : palette.muted,
-    });
-    drawText(
-      ui,
-      `${number(v.buffer.output)} of ${number(v.buffer.capacity)}`,
-      x,
-      y + 26,
-      {
-        size: 14,
-        color: palette.muted,
-        width: w,
-      },
-    );
+    slotLabel({ x, y, w }, kept.count ? kept : undefined, v.buffer.output, v);
     y += size + 12;
     if (a.collect) {
       const h = controlHeight(ui, "md");
@@ -627,6 +625,7 @@ export function createMachineWindow(
     );
     drawText(ui, stock.item.name, x, r.y + (short ? 5 : 8), {
       size: 15,
+      least: 13,
       width: right - x - (narrow ? 0 : count + 8),
     });
     if (short && bad)
@@ -638,6 +637,7 @@ export function createMachineWindow(
     if (short) return;
     drawText(ui, detail, x, r.y + (narrow ? 46 : 29), {
       size: 13,
+      least: 12,
       color: bad ? colors.warning : palette.muted,
       width: right - x,
     });
@@ -731,7 +731,11 @@ export function createMachineWindow(
     drawItemArt(ui, { x: r.x + 7, y: y + 8, w: 40, h: 40 }, kept.item, art);
     const x = r.x + 55,
       right = r.x + r.w - 10;
-    drawText(ui, kept.item.name, x, y + 8, { size: 15, width: right - x });
+    drawText(ui, kept.item.name, x, y + 8, {
+      size: 15,
+      least: 13,
+      width: right - x,
+    });
     drawText(
       ui,
       `${number(v.buffer.output)} of ${number(v.buffer.capacity)} stored`,
@@ -788,6 +792,7 @@ export function createMachineWindow(
       );
       drawText(ui, linkText(link, true, v, r.w), r.x + 33, y + 9, {
         size: 14,
+        least: 12,
         width: r.w - 42,
         color: bad ? colors.warning : palette.text,
       });

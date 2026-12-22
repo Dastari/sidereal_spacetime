@@ -38,6 +38,7 @@ import {
   isKitIcon,
   parseRichText,
   type SketchStroke,
+  drawText,
 } from ".";
 import { autoGrid, createStack, row, wrapRow } from "./layout";
 import { initials } from "./avatar";
@@ -796,4 +797,23 @@ it("draws stage marks without taking the pointer from the character", () => {
     drawPortrait(kit.ui, { x: 240, y: 20, w: 0, h: 0 });
   });
   expect(kit.ui.hits).toHaveLength(0);
+});
+
+it("text tries smaller sizes before it is cut", () => {
+  const { ui } = kitFixture();
+  const shown = vi.spyOn(ui, "text");
+  // Every size measures the same here, so a wide font stands for size 15.
+  vi.spyOn(ui, "measureWidth").mockImplementation(
+    (font: string, text: string) =>
+      text.length * (/\b1[45]px/.test(font) ? 10 : 6),
+  );
+  drawText(ui, "Rare earth concentrate", 0, 0, {
+    size: 15,
+    least: 13,
+    width: 150,
+  });
+  expect(shown.mock.lastCall?.[0]).toBe("Rare earth concentrate");
+  expect(shown.mock.lastCall?.[3]).toBe(13);
+  drawText(ui, "Rare earth concentrate", 0, 0, { size: 15, width: 150 });
+  expect(shown.mock.lastCall?.[0]).toMatch(/…$/);
 });

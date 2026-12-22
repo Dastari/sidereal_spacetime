@@ -92,15 +92,15 @@ function starved(v: MachineView): MachineStop {
       return {
         tone,
         title: `Needs ${name} next`,
-        advice: `Take the ${inSentence(v.loaded.item.name)} out of the input slot, then put in ${short} ${name}.`,
+        advice: `Take the ${inSentence(v.loaded.item.name)} out of the input slot, then put in ${number(short)} × ${name}.`,
         action: "unload",
       };
     return {
       tone,
       title: have ? `Not enough ${name}` : `Out of ${name}`,
       advice: have
-        ? `One batch needs ${need.batch} and has ${have}. Put ${short} more in the input slot.`
-        : `One batch needs ${need.batch}. Put ${name} in the input slot.`,
+        ? `One batch needs ${number(need.batch)} and has ${number(have)}. Put ${number(short)} more in the input slot.`
+        : `One batch needs ${number(need.batch)}. Put ${name} in the input slot.`,
       action: "load",
     };
   }
@@ -128,13 +128,13 @@ function starved(v: MachineView): MachineStop {
     return {
       tone,
       title: `Waiting for ${name}`,
-      advice: `${have} of ${need.batch} are here. The rest is coming from ${link.other.name}.`,
+      advice: `${number(have)} of ${number(need.batch)} are here. The rest is coming from ${link.other.name}.`,
     };
   }
   return {
     tone,
     title: have ? `Not enough ${name}` : `Out of ${name}`,
-    advice: `One batch needs ${need.batch} and has ${have}. Send ${short} more by ${line}.`,
+    advice: `One batch needs ${number(need.batch)} and has ${number(have)}. Send ${number(short)} more by ${line}.`,
   };
 }
 

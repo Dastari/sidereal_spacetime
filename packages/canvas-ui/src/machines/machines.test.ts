@@ -92,7 +92,7 @@ test("a small machine says what to load, then what blocks its single slot", () =
   expect(v.stop).toMatchObject({
     title: "Needs graphite next",
     advice:
-      "Take the stainless steel out of the input slot, then put in 1 graphite.",
+      "Take the stainless steel out of the input slot, then put in 1 × graphite.",
     action: "unload",
   });
 });
