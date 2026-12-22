@@ -35,6 +35,7 @@
     "./inventory": "./src/inventory.ts",
     "./manufacturing": "./src/manufacturing.ts",
     "./factory": "./src/factory.ts",
+    "./conveyor": "./src/conveyor.ts",
     "./industry-core": "./src/industry-core.ts",
     "./storage-fixtures": "./src/storage-fixtures.ts",
     "./construction-boundary-family": "./src/construction-boundary-family.ts",

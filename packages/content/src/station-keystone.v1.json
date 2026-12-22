@@ -288,7 +288,8 @@
       "name": "The Atrium",
       "code": "2-01",
       "access": "public",
-      "storeys": 2
+      "storeys": 2,
+      "glassMode": "open"
     },
     {
       "id": "security",
@@ -336,7 +337,8 @@
       "name": "Arrivals hall",
       "code": "2-A4",
       "access": "public",
-      "storeys": 1
+      "storeys": 1,
+      "glassMode": "open"
     },
     {
       "id": "eva",
@@ -384,7 +386,9 @@
       "name": "The Wharf",
       "code": "2-A8",
       "access": "public",
-      "storeys": 1
+      "storeys": 1,
+      "outer": [{ "side": "n", "skin": "glass" }],
+      "glassMode": "open"
     },
     {
       "id": "row",
@@ -456,7 +460,8 @@
       "name": "Ship Hall",
       "code": "2-S6",
       "access": "public",
-      "storeys": 2
+      "storeys": 2,
+      "outer": [{ "side": "e", "skin": "glass" }]
     },
     {
       "id": "refitgal",
@@ -612,7 +617,9 @@
       "name": "open to the Atrium",
       "code": "3-02",
       "access": "public",
-      "storeys": 1
+      "storeys": 1,
+      "roof": "glass",
+      "glassMode": "open"
     },
     {
       "id": "counter",
@@ -672,7 +679,8 @@
       "name": "Traffic control",
       "code": "3-C5",
       "access": "staff",
-      "storeys": 1
+      "storeys": 1,
+      "outer": [{ "side": "n", "skin": "glass" }]
     },
     {
       "id": "fcontrol",
@@ -684,7 +692,9 @@
       "name": "Freight control",
       "code": "3-F1",
       "access": "staff",
-      "storeys": 1
+      "storeys": 1,
+      "outer": [{ "side": "w", "skin": "glass" }],
+      "glassMode": "open"
     },
     {
       "id": "westgal",
@@ -732,7 +742,8 @@
       "name": "Capsule hotel",
       "code": "3-A1",
       "access": "public",
-      "storeys": 1
+      "storeys": 1,
+      "outer": [{ "side": "e", "skin": "glass" }]
     },
     {
       "id": "v-hall",
@@ -756,7 +767,8 @@
       "name": "Zenith bar",
       "code": "3-M3",
       "access": "public",
-      "storeys": 1
+      "storeys": 1,
+      "outer": [{ "side": "e", "skin": "glass" }]
     },
     {
       "id": "eastgal",
@@ -1396,6 +1408,50 @@
       "at": [150, 128],
       "width": 6,
       "kind": "sliding"
+    },
+    {
+      "id": "arrivals--wharf--window-1",
+      "wing": "main",
+      "deck": 2,
+      "a": "arrivals",
+      "b": "wharf",
+      "axis": "x",
+      "at": [111.5, 128],
+      "width": 5,
+      "kind": "window"
+    },
+    {
+      "id": "arrivals--wharf--window-2",
+      "wing": "main",
+      "deck": 2,
+      "a": "arrivals",
+      "b": "wharf",
+      "axis": "x",
+      "at": [125.5, 128],
+      "width": 7,
+      "kind": "window"
+    },
+    {
+      "id": "arrivals--wharf--window-3",
+      "wing": "main",
+      "deck": 2,
+      "a": "arrivals",
+      "b": "wharf",
+      "axis": "x",
+      "at": [142.5, 128],
+      "width": 7,
+      "kind": "window"
+    },
+    {
+      "id": "arrivals--wharf--window-4",
+      "wing": "main",
+      "deck": 2,
+      "a": "arrivals",
+      "b": "wharf",
+      "axis": "x",
+      "at": [156.5, 128],
+      "width": 5,
+      "kind": "window"
     },
     {
       "id": "arrivals--eva",

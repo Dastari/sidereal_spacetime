@@ -1,0 +1,192 @@
+/**
+ * Where people are on plan stations (#490), for every shared rule that asks
+ * "who stands on my deck" or "what can I see": crew, shots, items, containers.
+ * Reads only. Tables may be missing in the small databases of older tests.
+ */
+import type { InferSchema, ViewCtx } from "spacetimedb/server";
+import type world from "./index";
+import {
+  stationDeckId,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
+import { canReachOnDeck } from "@sidereal/sim/construction-collision";
+import { stationBeamModel, stationDeckFrame } from "@sidereal/sim/station-walk";
+import { visibleStationRooms } from "@sidereal/sim/station-visibility";
+import { stationPassages } from "./station-passages";
+import { stationStructureFor } from "./station-plans";
+
+type Db = ViewCtx<InferSchema<typeof world>>["db"];
+export type StationReadContext = {
+  db: Pick<Db, "character"> &
+    Partial<Pick<Db, "stationPlanHost" | "stationVisit">>;
+};
+type Actor = { id: string; shipId: string; localX: number; localY: number };
+
+export function stationStructureOf(
+  ctx: StationReadContext,
+  stationId: string,
+): CompiledStation | undefined {
+  const host = ctx.db.stationPlanHost?.stationId?.find(stationId);
+  return host ? stationStructureFor(ctx.db, host) : undefined;
+}
+/** The accepted place of a character on a plan station, or undefined. */
+export function stationPlace(ctx: StationReadContext, actor: Actor) {
+  const visit = ctx.db.stationVisit?.characterId?.find(actor.id);
+  if (!visit || visit.stationId !== actor.shipId) return undefined;
+  const station = stationStructureOf(ctx, visit.stationId);
+  return (
+    station && {
+      visit,
+      station,
+      stationId: visit.stationId,
+      deck: visit.deck,
+      deckId: stationDeckId(visit.stationId, visit.deck),
+      elevationM: visit.z,
+      room: station.roomAt(visit.deck, actor.localX, actor.localY)?.id,
+      x: actor.localX,
+      y: actor.localY,
+    }
+  );
+}
+export type StationPlace = NonNullable<ReturnType<typeof stationPlace>>;
+/** Where a character stands on a plan station, or undefined when not on one. */
+export function stationPlaceOf(ctx: StationReadContext, characterId: string) {
+  const actor = ctx.db.character.id.find(characterId);
+  return actor ? stationPlace(ctx, actor) : undefined;
+}
+/** Nothing solid between a person and a point on their deck, within reach. */
+export const stationReach = (
+  ctx: StationReadContext,
+  place: StationPlace,
+  at: { deck: number; x: number; y: number },
+  maximumM: number,
+) =>
+  at.deck === place.deck &&
+  canReachOnDeck(
+    stationFrame(ctx, place),
+    {
+      shipId: place.stationId,
+      deckId: place.deckId,
+      position: [place.x, place.y],
+    },
+    {
+      shipId: place.stationId,
+      deckId: place.deckId,
+      position: [at.x, at.y],
+    },
+    maximumM,
+  );
+
+/** Everyone standing on a station, connected or not. */
+export function* stationPeople(ctx: StationReadContext, stationId: string) {
+  for (const visit of ctx.db.stationVisit?.by_station?.filter(stationId) ??
+    []) {
+    const body = ctx.db.character.id.find(visit.characterId);
+    if (body?.shipId === stationId)
+      yield { body, visit, deck: visit.deck, x: body.localX, y: body.localY };
+  }
+}
+/** The deck a character stands on when that is a plan station's deck. */
+export function stationDeckOf(ctx: StationReadContext, characterId: string) {
+  const visit = ctx.db.stationVisit?.characterId?.find(characterId);
+  return visit ? stationDeckId(visit.stationId, visit.deck) : undefined;
+}
+/**
+ * What a visitor may be told about: true for a point in a room they can see.
+ * Every filtered view of station things (people, items, drones, stock, shots)
+ * must ask this for each row.
+ */
+export function stationSight(ctx: StationReadContext, place: StationPlace) {
+  const rooms = visibleStationRooms(
+    place.station,
+    place.deck,
+    place.x,
+    place.y,
+    stationPassages(ctx, place.stationId).doors,
+  );
+  return {
+    rooms,
+    seesRoom: (roomId: string) => rooms.has(roomId),
+    sees: (at: { deck: number; x: number; y: number }) => {
+      const room = place.station.roomAt(at.deck, at.x, at.y);
+      return !!room && rooms.has(room.id);
+    },
+  };
+}
+/** The place in the shape of a ship's `construction_location` row. */
+export const ownLocationOnStation = (place: StationPlace) => ({
+  visitId: place.visit.visitId,
+  instanceId: place.stationId,
+  deckId: place.deckId,
+  returnShipId: "",
+  returnX: 0,
+  returnY: 0,
+  revision: place.visit.revision,
+});
+/**
+ * What the shared inventory rules need to know about a character on a plan
+ * station. Containers there have `shipId`/`instanceId` = the station id and
+ * `deckId` = `stationDeckId`. Access follows `station_container_policy`, whose
+ * default is read only. Testers count as staff until stations have staff.
+ */
+export function stationCargo(
+  ctx: StationReadContext & { db: Partial<Pick<Db, "stationTester">> },
+  actor: Actor | undefined,
+) {
+  const place = actor && stationPlace(ctx, actor);
+  if (!place || !actor) return undefined;
+  const { visit, stationId, deckId } = place;
+  return {
+    place,
+    visit: {
+      characterId: actor.id,
+      visitId: visit.visitId,
+      instanceId: stationId,
+      deckId,
+    },
+    admission: {
+      stationId,
+      constructionInstanceId: stationId,
+      visitId: visit.visitId,
+      characterId: actor.id,
+      owner: visit.owner,
+      role: ctx.db.stationTester?.owner.find(visit.owner)
+        ? ("staff" as const)
+        : ("visitor" as const),
+      admittedVia: "dock" as const,
+    },
+    station: { stationId, lifecycle: "active" },
+    geometry: {
+      instanceRevision: 1n,
+      frame: stationFrame(ctx, place, place),
+      supportHeightAt: () => place.elevationM,
+    },
+  };
+}
+/** Walls, shut doors and tall cover for a shot fired on a station deck. */
+export function stationShotModel(
+  ctx: StationReadContext,
+  actor: Pick<Actor, "id" | "shipId">,
+) {
+  const visit = ctx.db.stationVisit?.characterId?.find(actor.id);
+  const station = visit && stationStructureOf(ctx, visit.stationId);
+  if (!visit || !station || visit.stationId !== actor.shipId) return undefined;
+  return stationBeamModel(
+    station,
+    visit.deck,
+    stationPassages(ctx, visit.stationId),
+  );
+}
+/** The deck collision around a place, with the doors as they are now. */
+export const stationFrame = (
+  ctx: StationReadContext,
+  place: Pick<StationPlace, "station" | "stationId" | "deck">,
+  at?: { x: number; y: number },
+) =>
+  stationDeckFrame(
+    place.station,
+    place.stationId,
+    place.deck,
+    stationPassages(ctx, place.stationId),
+    at,
+  )!;
