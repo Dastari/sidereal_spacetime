@@ -408,6 +408,32 @@ function graph(movable = false) {
   };
 }
 
+test("a flowing diagram does not repaint on every frame", () => {
+  const f = kitFixture(800, 600);
+  const canvas = createNodeCanvas(f.ui, "flow", {
+    label: "Flow",
+    reducedMotion: () => false,
+  });
+  const nodes = ["a", "b"].map((id) => ({ id, title: id }));
+  const links = [
+    { id: "ab", from: { node: "a" }, to: { node: "b" }, flowing: true },
+  ];
+  let paints = 0;
+  f.ui.draw = () => {
+    paints++;
+    canvas.draw({ x: 0, y: 0, w: 760, h: 400 }, { nodes, links });
+  };
+  f.paint();
+  paints = 0;
+  // One second on a 125 Hz screen.
+  for (let i = 0; i < 125; i++) {
+    f.advance(8);
+    f.ui.paint();
+  }
+  expect(paints).toBeGreaterThan(10);
+  expect(paints).toBeLessThanOrEqual(20);
+});
+
 test("a diagram is selected and walked by keyboard and mouse", () => {
   const f = graph();
   f.click("graph:bus");
@@ -450,4 +476,72 @@ test("boxes move by dragging or Shift and arrows when allowed", () => {
   const x = f.positions()!.get("drive")!.x;
   f.key("ArrowRight", { shiftKey: true });
   expect(f.positions()!.get("drive")!.x).toBe(x + 16);
+});
+
+test("boxes painted by the caller open with one press and spread their belts", () => {
+  for (const direction of ["right", "down"] as const) {
+    const f = kitFixture(800, 600);
+    const open = vi.fn(),
+      mark = vi.fn();
+    const drawn = new Map<string, { x: number; y: number }>();
+    const canvas = createNodeCanvas(f.ui, "line", {
+      label: "Line",
+      direction,
+      tools: false,
+      margin: 10,
+      ...still,
+    });
+    const line = { kind: "belt", state: "moving" } as const;
+    f.ui.modal = true;
+    f.ui.draw = () =>
+      canvas.draw(
+        { x: 0, y: 0, w: 400, h: 400 },
+        {
+          nodes: ["in", "a", "b"].map((id) => ({
+            id,
+            title: id,
+            size: { w: 120, h: 80 },
+          })),
+          links: ["a", "b"].map((id) => ({
+            id: `to-${id}`,
+            from: { node: "in" },
+            to: { node: id },
+            line,
+          })),
+          openOnPress: true,
+          onOpen: (n) => open(n.id),
+          mark: (l, at) => {
+            mark(l.id);
+            drawn.set(l.id, at);
+          },
+          render: (_node, r) => {
+            expect(r).toMatchObject({ w: 120, h: 80 });
+          },
+        },
+      );
+    f.paint();
+    f.click("line:a");
+    expect(open).toHaveBeenCalledExactlyOnceWith("a");
+    expect(mark).toHaveBeenCalledWith("to-b");
+    // Two belts leave one side at two places, not from the same point.
+    const [a, b] = [drawn.get("to-a")!, drawn.get("to-b")!];
+    const across = direction === "down" ? "x" : "y";
+    expect(Math.abs(a[across] - b[across])).toBeGreaterThan(40);
+    expect(canvas.clipped).toBe(false);
+    canvas.zoom(2);
+    f.paint();
+    expect(canvas.clipped).toBe(true);
+    expect(f.ui.hits.some((h) => h.label === "Zoom in")).toBe(false);
+  }
+});
+
+test("a side chain can sit next to the box that uses it", () => {
+  const nodes = ["a", "b", "c", "side"].map((id) => ({ id, w: 50, h: 40 }));
+  const links = [
+    { from: "a", to: "b" },
+    { from: "b", to: "c" },
+    { from: "side", to: "c" },
+  ];
+  const at = layerNodes(nodes, links, { late: true });
+  expect(at.get("side")!.x).toBe(at.get("b")!.x);
 });

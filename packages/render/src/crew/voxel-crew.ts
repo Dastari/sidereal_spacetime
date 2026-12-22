@@ -7,8 +7,13 @@ import {
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { loadStudyAnimations, loadStudyGaits } from "./crew-study-assets";
 import { parseGaitSet, type GaitSet, type GaitStance } from "./crew-gait";
-import { headProfile, type HeadProfile } from "./crew-worn-profile";
-import { wornBack, type WornBack } from "./crew-sling";
+import {
+  headProfile,
+  type HeadProfile,
+  type StockProfile,
+} from "./crew-worn-profile";
+import { wornBack, type SlungPose, type WornBack } from "./crew-sling";
+import { createSlingArms } from "./crew-sling-arms";
 import { bootProfiles, type BootProfile } from "./crew-boot-profile";
 import { createCrewGaze } from "./crew-gaze";
 import { createHeadCut } from "./crew-visor";
@@ -368,6 +373,7 @@ export async function createVoxelCrewVisual(
     headgear = undefined;
     backStale = true;
   };
+  let heldStock: StockProfile | undefined;
   const heldMotion = study
     ? createHeldMotion(
         joints,
@@ -376,10 +382,17 @@ export async function createVoxelCrewVisual(
         gaitSet && !options.mannequin
           ? () => (headgear ??= headProfile(root.getChildMeshes()))
           : undefined,
+        () => heldStock,
         () => gaze?.sight ?? 0,
         () => gaze?.braced ?? 0,
+        gaitSet && !options.mannequin ? root : undefined,
       )
     : undefined;
+  let slungRoom: SlungPose["room"] | undefined;
+  const slingArms =
+    study && !options.mannequin
+      ? createSlingArms(joints, container.skeletons[0])
+      : undefined;
   let gripWeight = 0,
     proneWeight = 0;
   const hairMotion =
@@ -474,12 +487,71 @@ export async function createVoxelCrewVisual(
     input.travelYaw = m.travelYaw ?? 0;
     return input;
   };
+  /** The other hand, on the weapon or tool that the right one holds. */
+  function placeSupportHand() {
+    if (!gripping) gripWeight = 0;
+    gripping = false;
+    supportError = 0;
+    if (!supportTarget || !joints.get("upper_arm.L")) return;
+    if (study) {
+      const item = joints.get("prop.R");
+      const hand = joints.get("prop.L");
+      if (
+        !item ||
+        !hand ||
+        !gripClip ||
+        !gripDriver ||
+        !studyGripWorld(
+          CREW_STUDY.clips[gripClip],
+          gripDriver.group,
+          item,
+          supportTarget,
+          gripScratch,
+          gripGoal,
+        )
+      )
+        return;
+      gripping = true;
+      // A mask or gait swap changes the driver, but both clips can still
+      // own the same contact. Never drop a planted hand on that first frame.
+      // The raise itself brings the hand there from wherever it was.
+      gripWeight = heldMotion?.rising
+        ? 1
+        : Math.max(gripWeight, gripDriver.weight);
+      // Keep authored motion as the starting point of a blend. Once settled,
+      // skip the expensive solve when the baked grip is already on target.
+      const current = hand.computeWorldMatrix(true);
+      supportError = Vector3.Distance(
+        current.getTranslation(),
+        gripGoal.getTranslation(),
+      );
+      if (supportError < 0.00025) return;
+      if (gripWeight < 1) {
+        Matrix.DecomposeLerpToRef(current, gripGoal, gripWeight, gripScratch);
+        gripGoal.copyFrom(gripScratch);
+      }
+    }
+    supportError =
+      solveTwoBone(
+        {
+          root: rigRoot,
+          upper: joints.get("upper_arm.L")!,
+          lower: joints.get("forearm.L")!,
+          end: joints.get("hand.L")!,
+          effector:
+            (study ? joints.get("prop.L") : socketNodes["socket.hand.L"]) ??
+            joints.get("hand.L")!,
+        },
+        study ? gripGoal : supportTarget.computeWorldMatrix(true),
+      ) * modelScale;
+  }
   // A display has no frame callbacks, including procedural sway, IK and blinking.
   const animationScene = options.mannequin ? undefined : scene;
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
     () => {
       if (operatorPose?.frozen) return;
       heldMotion?.restore();
+      slingArms?.restore();
       hairMotion?.restore();
       gaze?.restore();
       followThrough?.restore();
@@ -580,64 +652,19 @@ export async function createVoxelCrewVisual(
         );
       } else footPlanting.reset();
     }
+    slingArms?.update(
+      onDeck && !m.reducedMotion ? slungRoom : undefined,
+      frameS,
+    );
     heldMotion?.update(
       m,
       poseClass(m),
       gripClip,
       scene.getEngine().getDeltaTime() / 1000,
+      gripDriver?.group,
     );
-    if (!gripping) gripWeight = 0;
-    gripping = false;
-    supportError = 0;
-    if (!supportTarget || !joints.get("upper_arm.L")) return;
-    if (study) {
-      const item = joints.get("prop.R");
-      const hand = joints.get("prop.L");
-      if (
-        !item ||
-        !hand ||
-        !gripClip ||
-        !gripDriver ||
-        !studyGripWorld(
-          CREW_STUDY.clips[gripClip],
-          gripDriver.group,
-          item,
-          supportTarget,
-          gripScratch,
-          gripGoal,
-        )
-      )
-        return;
-      gripping = true;
-      // A mask or gait swap changes the driver, but both clips can still
-      // own the same contact. Never drop a planted hand on that first frame.
-      gripWeight = Math.max(gripWeight, gripDriver.weight);
-      // Keep authored motion as the starting point of a blend. Once settled,
-      // skip the expensive solve when the baked grip is already on target.
-      const current = hand.computeWorldMatrix(true);
-      supportError = Vector3.Distance(
-        current.getTranslation(),
-        gripGoal.getTranslation(),
-      );
-      if (supportError < 0.00025) return;
-      if (gripWeight < 1) {
-        Matrix.DecomposeLerpToRef(current, gripGoal, gripWeight, gripScratch);
-        gripGoal.copyFrom(gripScratch);
-      }
-    }
-    supportError =
-      solveTwoBone(
-        {
-          root: rigRoot,
-          upper: joints.get("upper_arm.L")!,
-          lower: joints.get("forearm.L")!,
-          end: joints.get("hand.L")!,
-          effector:
-            (study ? joints.get("prop.L") : socketNodes["socket.hand.L"]) ??
-            joints.get("hand.L")!,
-        },
-        study ? gripGoal : supportTarget.computeWorldMatrix(true),
-      ) * modelScale;
+    placeSupportHand();
+    heldMotion?.finish(frameS);
   });
   /**
    * Attach a part container exported with a copy of crew_rig (rigid per-bone skin): its skeleton
@@ -1277,6 +1304,10 @@ export async function createVoxelCrewVisual(
       backStale = false;
       return back;
     },
+    /** How far back the arms may swing in front of a slung weapon. */
+    setSlungRoom(room: SlungPose["room"] | undefined) {
+      slungRoom = room;
+    },
     /** In a seat, with its back rest right behind the spine. */
     get seated() {
       return lastMotion.seated;
@@ -1490,7 +1521,8 @@ export async function createVoxelCrewVisual(
       return names;
     },
     /** Armed class ("rifle", "pistol", ...) whose `<class>.<clip>` clips drive idle/walk/run/aim/shoot; null = base set. */
-    setArmedClass(cls: string | null) {
+    setArmedClass(cls: string | null, stock?: StockProfile) {
+      heldStock = stock;
       // An old prop's action must not survive a stow or replacement.
       if (armedClass !== cls && oneShot?.clip.includes("."))
         oneShot = undefined;
