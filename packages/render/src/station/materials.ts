@@ -48,11 +48,13 @@ const paints = (district: string): Record<StationSlot, Paint> => ({
  * by emergency lamps only. */
 export type StationLighting = "mains" | "low" | "emergency";
 const EMERGENCY = {
-  /** What is left of a painted surface. */
-  paint: 0.2,
+  /** What is left of a painted surface: warm, and still enough to walk by. */
+  paint: [0.44, 0.35, 0.28],
   /** Door frames and edges of the floor show the way out. */
   emit_a: [120, 58, 14],
   emit_b: [255, 120, 28],
+  /** The stripe along the walls lights up and leads to the doors. */
+  accent: [150, 70, 16],
 } as const;
 /** Row of the paint table for a district. The last row is the outside. */
 export const stationPaletteRow = (plan: StationPlan, district: string) =>
@@ -128,11 +130,13 @@ export function createStationMaterials(
             ? "emit_a"
             : slot.startsWith("emit_b")
               ? "emit_b"
-              : undefined,
+              : slot === "accent" && how === "emergency"
+                ? "accent"
+                : undefined,
           part = slot.endsWith("_mid") ? 0.4 : slot.endsWith("_low") ? 0.12 : 1;
         for (let i = 0; i < 3; i++) {
           albedo[texel + i] =
-            paint[texel + i]! * (how === "emergency" ? EMERGENCY.paint : 1);
+            paint[texel + i]! * (how === "emergency" ? EMERGENCY.paint[i]! : 1);
           emissive[texel + i] =
             how === "emergency" && lamp
               ? EMERGENCY[lamp][i]! * part
