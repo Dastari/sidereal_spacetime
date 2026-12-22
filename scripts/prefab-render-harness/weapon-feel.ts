@@ -73,6 +73,14 @@ interface Fighter {
   aim: number;
   /** Sideways walk, metres per second. */
   walk?: number;
+  /** Inventory ids to wear, comma-separated. */
+  outfit?: string;
+  /** Second at which the server accepts a reload; no shot follows it. */
+  reloadAt?: number;
+  /** Second from which the magazine is spent. */
+  emptyAt?: number;
+  /** Weapon away: it hangs on the back and nothing is fired. */
+  stowed?: boolean;
 }
 interface Take {
   fighters: Fighter[];
@@ -98,7 +106,8 @@ async function main() {
   engine.getDeltaTime = () => step * 1000;
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
-  scene.useConstantAnimationDeltaTime = true;
+  // Clips advance by the same step as everything else, at any step length.
+  scene._animate = () => Scene.prototype._animate.call(scene, step * 1000);
   scene.clearColor = new Color4(0.03, 0.04, 0.075, 1);
   scene.environmentTexture = new HDRCubeTexture(
     "/assets/materials/frontier-workshop.hdr",
@@ -198,13 +207,13 @@ async function main() {
   for (const m of walls) shadows.addShadowCaster(m as never);
 
   type Soldier = Awaited<ReturnType<typeof enlist>>;
-  async function enlist(index: number) {
+  async function enlist(index: number, worn = OUTFITS[index % OUTFITS.length]) {
     const crew = await createVoxelCrewVisual(scene, ship, body, {
       faceAtlas: false,
       studyAnimation: animation,
       gaitAnimation: gait,
     } as never);
-    const items = OUTFITS[index % OUTFITS.length].split(",").flatMap((id) => {
+    const items = worn.split(",").flatMap((id) => {
       const d = INVENTORY_DEFINITIONS.find((x) => x.id === id);
       return d?.equipSlot
         ? [{ definitionId: id, equipmentSlot: d.equipSlot }]
@@ -218,13 +227,17 @@ async function main() {
     crew.customize(look);
     const outfit = createVoxelCrewOutfit(scene, crew);
     outfit.apply(look);
-    const held = createVoxelHeldItem(scene, crew, {});
+    const held = createVoxelHeldItem(scene, crew, {
+      resting: () => !!me?.stowed,
+    });
     const locomotion = createCrewLocomotion();
     let x = 0,
       y = 0,
       shots = 0n,
+      reloads = 0n,
       fired = 0,
       next = 0,
+      reloaded = false,
       row: CombatActionState | undefined,
       me: Fighter | undefined;
     const aimPoint = new Vector3();
@@ -252,6 +265,7 @@ async function main() {
         fired = 0;
         next = 0.35 + index * 0.037;
         held.set(fighter.item ?? MODEL[fighter.profile.split(".")[1]].item);
+        reloaded = false;
         row = Object.freeze({
           characterId: id,
           crewItemId: fighter.item ?? MODEL[fighter.profile.split(".")[1]].item,
@@ -264,7 +278,7 @@ async function main() {
           landY: 0,
           detonated: false,
           blastRadiusM: 0,
-          reloadSequence: 0n,
+          reloadSequence: reloads,
           stunSequence: 0n,
         });
       },
@@ -285,7 +299,13 @@ async function main() {
           1.08,
           -y - Math.cos(me.aim) * reach,
         );
-        if (shoot && t >= next) {
+        const over = me.stowed || t >= (me.reloadAt ?? me.emptyAt ?? Infinity);
+        held.setEmpty?.(t >= (me.emptyAt ?? Infinity) && !reloaded);
+        if (!reloaded && t >= (me.reloadAt ?? Infinity)) {
+          reloaded = true;
+          row = Object.freeze({ ...row!, reloadSequence: ++reloads });
+        }
+        if (shoot && !over && t >= next) {
           const wanders = Math.sin(fired * 2.3 + index) * 0.035,
             climbs = Math.cos(fired * 1.7) * 0.09;
           shots++;
@@ -318,9 +338,9 @@ async function main() {
         crew.update({
           ...pace,
           seated: false,
-          combat: true,
-          holdPose: "scoped",
-          aimPoint,
+          combat: !me.stowed,
+          holdPose: me.stowed ? undefined : "scoped",
+          aimPoint: me.stowed ? undefined : aimPoint,
           travelYaw: walk ? -Math.sign(walk) * (Math.PI / 2) : undefined,
           shotSequence: shots,
         } as never);
@@ -432,14 +452,18 @@ async function main() {
   }
   async function stage(take: Take) {
     while (squad.length < take.fighters.length) {
-      const s = await enlist(squad.length);
+      const s = await enlist(squad.length, take.fighters[squad.length].outfit);
       squad.push(s);
       bodies.set(s.id, s);
     }
     squad.forEach((s, i) => s.place(take.fighters[i]));
     for (
       let i = 0;
-      i < 400 && squad.some((s) => s.fighter && s.held.phase !== "held");
+      i < 400 &&
+      squad.some(
+        (s) =>
+          s.fighter && s.held.phase !== (s.fighter.stowed ? "stowed" : "held"),
+      );
       i++
     )
       await new Promise((r) => setTimeout(r, 25));
@@ -506,7 +530,6 @@ async function main() {
         copies: number,
       ) => {
         step = dt;
-        scene.animationTimeScale = dt / 0.016;
         for (let i = 0, t = from; t < until; t += dt, i++) {
           frame(t, dt, take, true);
           for (let c = 0; c < copies; c++)
@@ -514,7 +537,6 @@ async function main() {
           if (pending.length > 8) await pending.shift();
         }
         step = STEP;
-        scene.animationTimeScale = STEP / 0.016;
       };
       if (take.seconds) await run(0, take.seconds, STEP, 1);
       const fast = n;
@@ -545,7 +567,6 @@ async function main() {
       }
       const FINE = 1 / 240;
       step = FINE;
-      scene.animationTimeScale = FINE / 0.016;
       for (const [at, mode] of times) {
         while (t < started + at - FINE * 1.5) {
           frame(t, FINE, take, true);
@@ -560,7 +581,6 @@ async function main() {
       }
       cheap(false);
       step = STEP;
-      scene.animationTimeScale = STEP / 0.016;
       return n;
     },
     /** JavaScript time and draw calls with nobody firing, then with everyone firing. */

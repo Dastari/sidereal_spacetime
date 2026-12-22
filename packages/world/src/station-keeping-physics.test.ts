@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+vi.mock("./character-sight", () => ({ syncSight: () => {} }));
 vi.mock("spacetimedb/server", () => ({ SenderError: class extends Error {} }));
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
