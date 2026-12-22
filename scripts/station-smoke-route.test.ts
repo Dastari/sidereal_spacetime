@@ -13,3 +13,18 @@ it("walks round the seats of the Arrivals hall and straight where nothing stands
     [128.5, 112],
   ]);
 });
+
+it("goes through a door, never through the window beside it", () => {
+  const route = [
+    [123.2, 129.5],
+    ...roundFurniture(station, 2, [123.2, 129.5], [123.2, 121.5]),
+  ] as const;
+  expect(route.at(-1)![1]).toBeCloseTo(121.5, 0);
+  route.forEach((b, i) => {
+    const a = route[i - 1];
+    if (!a || a[1] > 128 === b[1] > 128) return;
+    const x = a[0] + ((128 - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
+    expect(x).toBeGreaterThan(115.3);
+    expect(x).toBeLessThan(120.7);
+  });
+});

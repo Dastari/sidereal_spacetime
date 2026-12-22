@@ -5,6 +5,8 @@ import type { CompiledStation } from "../packages/sim/src/station-structure";
 const CELL_M = 0.25,
   /** A person's radius and a little room. */
   CLEAR_M = 0.55,
+  /** Straight on, a wall nearer than this stops them. */
+  BODY_M = 0.35,
   AROUND_M = 8;
 type P = readonly [number, number];
 
@@ -50,7 +52,10 @@ export function roundFurniture(
     points.some((p) => p[0] > left && p[1] > low) &&
     points.some((p) => p[0] < right && p[1] < high);
   const things = deck.blockers.filter((b) => near(b.polygon)),
-    walls = deck.walls.filter((w) => near([w.a, w.b])),
+    // A window stops a person as a wall does.
+    walls = [...deck.walls, ...deck.openings.filter((o) => !o.passable)].filter(
+      (w) => near([w.a, w.b]),
+    ),
     links = deck.links.filter(
       ({ polygon }) =>
         near(polygon) && toPolygon(from, polygon) && toPolygon(to, polygon),
@@ -60,11 +65,18 @@ export function roundFurniture(
   const length = Math.hypot(to[0] - from[0], to[1] - from[1]),
     steps = Math.ceil(length / 0.1);
   let clear = true;
-  for (let i = 0; i <= steps && clear; i++)
-    clear = !hits([
+  for (let i = 0; i <= steps && clear; i++) {
+    const p: P = [
       from[0] + ((to[0] - from[0]) * i) / (steps || 1),
       from[1] + ((to[1] - from[1]) * i) / (steps || 1),
-    ]);
+    ];
+    clear =
+      !hits(p) &&
+      // Where they stand now, and where they stop, may be close to a wall.
+      (i * 0.1 < BODY_M ||
+        length - i * 0.1 < BODY_M ||
+        !walls.some(({ a, b }) => toSegment(p, a, b) < BODY_M));
+  }
   if (clear) return [to];
 
   const wide = Math.ceil((right - left) / CELL_M),
@@ -90,8 +102,20 @@ export function roundFurniture(
     Math.round((p[1] - low) / CELL_M) * wide +
     Math.round((p[0] - left) / CELL_M);
   // Breadth first from the start; the end is the reached cell nearest to the target.
-  const start = cellOf(from),
-    before = new Map([[start, start]]),
+  let start = cellOf(from);
+  if (!open(start)) {
+    // Beside a wall or a seat: begin at the nearest free place.
+    let near = Infinity;
+    const here = start;
+    for (let y = -4; y <= 4; y++)
+      for (let x = -4; x <= 4; x++) {
+        const n = here + y * wide + x,
+          p = at(n),
+          d = Math.hypot(p[0] - from[0], p[1] - from[1]);
+        if (d < near && open(n)) [start, near] = [n, d];
+      }
+  }
+  const before = new Map([[start, start]]),
     queue = [start];
   let end = start,
     best = length;
