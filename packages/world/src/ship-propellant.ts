@@ -4,6 +4,7 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems";
 import { POWER_STEP_SECONDS, type PowerDevice } from "@sidereal/sim/ship-power";
 import { serviceStation } from "./ship-service-station";
+import { effectsOf } from "./progression";
 import { overdriveLoad, type OverdriveMode } from "@sidereal/sim/afterburner";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -69,6 +70,7 @@ export function applyPropulsionLoad(
   let refilling: boolean | undefined;
   const mode = (db.shipAfterburner?.shipId.find(shipId)?.mode ??
     "") as OverdriveMode;
+  const { jetUse } = effectsOf(db, db.station?.shipId.find(shipId)?.occupantId);
   for (const d of devices) {
     const part = defs.get(d.definition.split("@")[0])!;
     if (part.fluids.fuelCapacityL > 0) {
@@ -114,7 +116,7 @@ export function applyPropulsionLoad(
     if (part.kind === "ion-drive" || part.fluids.fuelActiveLps <= 0) continue;
     const budget = part.fluids.fuelActiveLps * POWER_STEP_SECONDS;
     rates.set(d.id, {
-      used: budget * load.fuel,
+      used: budget * load.fuel * (d.definition.startsWith("rcs") ? jetUse : 1),
       budget: d.alive && !isolated.has(d.id) ? budget : 0,
     });
   }

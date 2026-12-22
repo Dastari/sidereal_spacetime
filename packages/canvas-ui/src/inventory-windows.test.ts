@@ -26,6 +26,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { crewStudyEquipment } from "@sidereal/content/crew-study";
 import gearIcons from "./crew-inventory-icons.json";
+import { GEAR_ICON_SHEETS, type GearIconSheet } from "./gear-icon-sheets";
 import iconCrops from "./inventory-icon-bounds.json";
 import { drawAppearanceControls } from "./appearance-controls";
 afterEach(() => {
@@ -1128,7 +1129,41 @@ test("older wardrobe pins reconstruct published URLs without replacing explicit 
   }
 });
 
-test("the wearable sheet covers every mapped fitting and ships its matching WebP", () => {
+function checkSheet(sheet: GearIconSheet) {
+  const bytes = readFileSync(
+    new URL(
+      "../../../assets/runtime/" + sheet.url.slice("/assets/".length),
+      import.meta.url,
+    ),
+  );
+  const digest = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+  expect(sheet.url).toContain(digest);
+  expect(bytes.toString("ascii", 8, 16)).toBe("WEBPVP8X");
+  const width = bytes.readUIntLE(24, 3) + 1,
+    height = bytes.readUIntLE(27, 3) + 1;
+  const mask = readFileSync(
+    new URL(
+      "../../../assets/runtime/" + sheet.maskUrl.slice("/assets/".length),
+      import.meta.url,
+    ),
+  );
+  expect(sheet.maskUrl).toContain(
+    createHash("sha256").update(mask).digest("hex").slice(0, 16),
+  );
+  expect(sheet.channels).toEqual(paintChannels);
+  expect(mask.toString("ascii", 8, 16)).toBe("WEBPVP8L");
+  const dimensions = mask.readUInt32LE(21);
+  expect((dimensions & 16383) + 1).toBe(width);
+  expect(((dimensions >>> 14) & 16383) + 1).toBe(height);
+  const indices = new Set(Object.values(sheet.cells));
+  expect(width).toBe(sheet.columns * sheet.size);
+  expect(height).toBe(Math.ceil(indices.size / sheet.columns) * sheet.size);
+  expect([...indices].sort((a, b) => a - b)).toEqual(
+    Array.from({ length: indices.size }, (_, i) => i),
+  );
+}
+
+test("the wearable sheets cover every mapped fitting and ship their matching WebP", () => {
   const ids = INVENTORY_DEFINITIONS.filter((d) => {
     const slot = d.equipSlot;
     if (!slot || slot === "hand") return false;
@@ -1140,40 +1175,10 @@ test("the wearable sheet covers every mapped fitting and ships its matching WebP
   expect(gearIcons.cells["field-pack"]).toBe(
     gearIcons.cells["crew-engineer-back"],
   );
-  expect(Object.keys(gearIcons.cells).sort()).toEqual(ids.sort());
-  const bytes = readFileSync(
-    new URL(
-      "../../../assets/runtime/" + gearIcons.url.slice("/assets/".length),
-      import.meta.url,
-    ),
-  );
-  const digest = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
-  expect(gearIcons.url).toContain(digest);
-  expect(bytes.toString("ascii", 8, 16)).toBe("WEBPVP8X");
-  const width = bytes.readUIntLE(24, 3) + 1,
-    height = bytes.readUIntLE(27, 3) + 1;
-  const mask = readFileSync(
-    new URL(
-      "../../../assets/runtime/" + gearIcons.maskUrl.slice("/assets/".length),
-      import.meta.url,
-    ),
-  );
-  expect(gearIcons.maskUrl).toContain(
-    createHash("sha256").update(mask).digest("hex").slice(0, 16),
-  );
-  expect(gearIcons.channels).toEqual(paintChannels);
-  expect(mask.toString("ascii", 8, 16)).toBe("WEBPVP8L");
-  const dimensions = mask.readUInt32LE(21);
-  expect((dimensions & 16383) + 1).toBe(width);
-  expect(((dimensions >>> 14) & 16383) + 1).toBe(height);
-  const indices = new Set(Object.values(gearIcons.cells));
-  expect(width).toBe(gearIcons.columns * gearIcons.size);
-  expect(height).toBe(
-    Math.ceil(indices.size / gearIcons.columns) * gearIcons.size,
-  );
-  expect([...indices].sort((a, b) => a - b)).toEqual(
-    Array.from({ length: indices.size }, (_, i) => i),
-  );
+  expect(
+    GEAR_ICON_SHEETS.flatMap((sheet) => Object.keys(sheet.cells)).sort(),
+  ).toEqual(ids.sort());
+  for (const sheet of GEAR_ICON_SHEETS) checkSheet(sheet);
 });
 
 test("one wearable sheet per HUD keeps EVA slots distinct through loading and remount", () => {

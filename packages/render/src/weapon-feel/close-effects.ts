@@ -327,10 +327,9 @@ export function createCloseEffects(kit: EffectKit) {
           delay: 0.012 * i,
         });
       // Jets of burning gas thrown out low, uneven in length and direction.
-      const turn = random() * 6.28;
-      for (let i = 0; i < 7; i++) {
-        const a = turn + (i / 7) * 6.28 + spread(0.35),
-          l = (0.6 + random() * 0.75) * k;
+      for (let i = 0; i < 6; i++) {
+        const a = random() * 6.28,
+          l = (0.45 + random() * 0.95) * k;
         add(Shape.Plume, flame, {
           ...burst,
           y,
@@ -338,8 +337,10 @@ export function createCloseEffects(kit: EffectKit) {
           ax: Math.cos(a) * l,
           ay: (0.12 + random() * 0.7) * l,
           az: Math.sin(a) * l,
-          size: l * 0.2,
-          life: 0.06 + random() * 0.05,
+          size: l * 0.12,
+          power: 0.6,
+          delay: random() * 0.03,
+          life: 0.05 + random() * 0.05,
         });
       }
       // Fragments: fast, low, out to the edge of what it hurts.
@@ -417,14 +418,15 @@ export function createCloseEffects(kit: EffectKit) {
       if (!surface || surface === "floor")
         add(Shape.Scorch, flame, {
           fade: Fade.Mark,
-          hot: 1,
+          // Char with a dull edge: a blast scours, it does not melt.
+          hot: 0.16,
           x,
           y: deck + 0.014,
           z,
           ay: 1,
           roll: random() * 6.28,
-          size: 0.62 * k,
-          life: 7,
+          size: 0.95 * k,
+          life: 9,
         });
       pool(flame, x, deck, z, 2.6 * k, 0.3, 0.8, 2);
     },

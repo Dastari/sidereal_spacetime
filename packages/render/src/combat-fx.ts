@@ -59,7 +59,8 @@ interface Body {
       /** "held", "stowed", or on its way there. */
       phase?: string | null;
     };
-  play?: (clip: string) => void;
+  /** Plays a gesture once, stretched or squeezed to `lastsS` seconds. */
+  play?: (clip: string, lastsS?: number) => void;
   /** Rig joints, for recoil. Without them the shot still shows. */
   joints?: ReadonlyMap<string, TransformNode>;
 }
@@ -82,6 +83,35 @@ interface Seen {
 /** Beam height above the standing support (the server shot is planar; see remote-crew). */
 const BEAM_HEIGHT_M = 1.3;
 const THROW_SPEED_MPS = 11;
+
+/** The end of a held thing that is furthest from the grip, in its own frame. */
+const farEnds = new WeakMap<TransformNode, Vector3>();
+function farEnd(root: TransformNode): Vector3 | undefined {
+  const known = farEnds.get(root);
+  if (known) return known;
+  const lo = new Vector3(Infinity, Infinity, Infinity),
+    hi = lo.scale(-1);
+  const local = Matrix.Invert(root.computeWorldMatrix(true));
+  for (const mesh of root.getChildMeshes()) {
+    const place = mesh.computeWorldMatrix(true).multiply(local);
+    for (const corner of mesh.getBoundingInfo().boundingBox.vectors) {
+      const p = Vector3.TransformCoordinates(corner, place);
+      lo.minimizeInPlace(p);
+      hi.maximizeInPlace(p);
+    }
+  }
+  if (!(hi.x >= lo.x)) return undefined;
+  const end = lo.add(hi).scaleInPlace(0.5);
+  const far = (["x", "y", "z"] as const)
+    .map((axis) => ({
+      axis,
+      at: Math.abs(lo[axis]) > Math.abs(hi[axis]) ? lo[axis] : hi[axis],
+    }))
+    .reduce((a, b) => (Math.abs(b.at) > Math.abs(a.at) ? b : a));
+  end[far.axis] = far.at;
+  farEnds.set(root, end);
+  return end;
+}
 
 /**
  * Turns accepted combat actions into r001 presentation: the shooter's item part clip (slide, pump,
@@ -200,7 +230,7 @@ export function createCombatFx(
         -p[1],
       );
     if (action.mode === "thrown") {
-      body?.play?.("throw");
+      body?.play?.("throw", GRENADE.throwS);
       entry.thrown?.dispose();
       const to = new Vector3(
         action.landX,
@@ -266,7 +296,27 @@ export function createCombatFx(
       ray.normal = face?.normal;
     });
     if (action.mode === "melee") {
-      fx.melee(item, muzzle, rays, action.characterId);
+      // The body swings on its own for every accepted hit; the light follows the end of the weapon.
+      const root = body?.held?.visual?.root;
+      const end = root && farEnd(root);
+      const read = () =>
+        end && !disposed && !root.isDisposed() && root.isEnabled()
+          ? {
+              position: toShip(
+                Vector3.TransformCoordinates(
+                  end,
+                  root.computeWorldMatrix(true),
+                ),
+              ),
+              direction: muzzle.direction,
+            }
+          : undefined;
+      fx.melee(
+        item,
+        end ? { ...muzzle, ...read(), follow: read } : muzzle,
+        rays,
+        action.characterId,
+      );
       return;
     }
     const feel = feelOf(item, action);

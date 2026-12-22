@@ -9,6 +9,7 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
@@ -161,8 +162,7 @@ async function main() {
   engine.getDeltaTime = () => step * 1000;
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
-  const animate = scene._animate.bind(scene);
-  scene._animate = () => animate(step * 1000);
+  scene.useConstantAnimationDeltaTime = true;
   scene.clearColor = new Color4(0.03, 0.04, 0.075, 1);
   scene.environmentTexture = new HDRCubeTexture(
     "/assets/materials/frontier-workshop.hdr",
@@ -174,6 +174,9 @@ async function main() {
     true,
   );
   scene.environmentIntensity = 0.24;
+  const sky = new HemisphericLight("sky", new Vector3(0, 1, 0), scene);
+  sky.intensity = 0.55;
+  sky.groundColor = new Color3(0.45, 0.45, 0.5);
   const key = new DirectionalLight("key", new Vector3(-0.45, -1, -0.6), scene);
   key.intensity = 1.6;
   key.position.set(4, 9, 6);
@@ -316,7 +319,8 @@ async function main() {
             root: me.root,
             held,
             joints: me.joints,
-            play: (clip: string) => me.play(clip as never),
+            play: (clip: string, lastsS?: number) =>
+              me.play(clip as never, lastsS),
           }
         : id === "mate" && mate
           ? { root: mates[mate.plate ? "plate" : "cloth"]!.root }
@@ -504,6 +508,7 @@ async function main() {
     const nudge = combat.cameraKick(dt, kick);
     if (nudge) camera.target.addInPlace(kick);
     budget.update(effects.getLocalLightSources(), { focus: camera.target });
+    scene.animationTimeScale = step / 0.016;
     scene.render();
     if (nudge) camera.target.subtractInPlace(kick);
   }

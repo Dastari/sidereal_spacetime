@@ -1,4 +1,5 @@
 import { studyCrewPalette, studyMaterials } from "./crew-study-materials";
+import { BATON } from "@sidereal/content/weapon-feel";
 import {
   CREW_STUDY,
   CREW_STUDY_SCALE,
@@ -171,6 +172,9 @@ export function voxelCrewVariant(appearance: CrewAppearance): VoxelCrewVariant {
   const body = resolveCrewAppearance(appearance).bodyType as string;
   return body === "female" || body === "neutral" ? body : "male";
 }
+
+/** Length of the bundle's `melee.shoot`. */
+const MELEE_CLIP_S = 25 / 24;
 
 /**
  * Presentation only: pinned provisional crew-study v2 by default, with source animations
@@ -895,7 +899,12 @@ export async function createVoxelCrewVisual(
   let lastShot: number | bigint | undefined;
   let lastAction: number | undefined;
   let oneShot:
-    | { clip: VoxelCrewAction; layer: "upper" | "full"; group: AnimationGroup }
+    | {
+        clip: VoxelCrewAction;
+        layer: "upper" | "full";
+        group: AnimationGroup;
+        speed: number;
+      }
     | undefined;
   let layers: VoxelCrewLayers | undefined;
   let variant: VoxelCrewVariant = "male";
@@ -1150,7 +1159,7 @@ export async function createVoxelCrewVisual(
       voxelCrewActionLayer(oneShot.clip, true) === "upper"
     ) {
       const frame = oneShot.group.getCurrentFrame();
-      startOneShot(oneShot.clip, motion);
+      startOneShot(oneShot.clip, motion, oneShot.speed);
       oneShot.group.goToFrame(frame);
     }
     // one-shot triggers
@@ -1168,6 +1177,8 @@ export async function createVoxelCrewVisual(
             ? "shoot_rifle"
             : "shoot_pistol",
         motion,
+        // The clip's blow lands after half a second, long after the hit it shows.
+        activeClass === "melee" ? MELEE_CLIP_S / BATON.swingS : 1,
       );
     lastShot = motion.shotSequence;
     if (
@@ -1181,13 +1192,17 @@ export async function createVoxelCrewVisual(
     apply(motion);
   };
 
-  const startOneShot = (clip: VoxelCrewAction, motion: VoxelCrewMotion) => {
+  const startOneShot = (
+    clip: VoxelCrewAction,
+    motion: VoxelCrewMotion,
+    speed = 1,
+  ) => {
     if (poseClass(motion) === "pistol1h" && clip.startsWith("pistol."))
       clip = clip.replace("pistol.", "pistol1h.") as VoxelCrewAction;
     const layer = voxelCrewActionLayer(clip, motion.moving || !!motion.eva);
     const group = groupFor(clip, layer === "upper" ? "upper" : "full");
     if (!group) return;
-    oneShot = { clip, layer, group };
+    oneShot = { clip, layer, group, speed };
     group.onAnimationGroupEndObservable.addOnce(() => {
       if (oneShot?.group === group) {
         oneShot = undefined;
@@ -1213,7 +1228,7 @@ export async function createVoxelCrewVisual(
         clip: shot.clip,
         mask: "full",
         loop: false,
-        speed: 1,
+        speed: shot.speed,
         restart: restartOneShot,
       });
     } else if ("full" in layers) {
@@ -1228,7 +1243,7 @@ export async function createVoxelCrewVisual(
           clip: shot.clip,
           mask: "upper",
           loop: false,
-          speed: 1,
+          speed: shot.speed,
           restart: restartOneShot,
         });
       } else
@@ -1250,7 +1265,7 @@ export async function createVoxelCrewVisual(
           clip: shot.clip,
           mask: "upper",
           loop: false,
-          speed: 1,
+          speed: shot.speed,
           restart: restartOneShot,
         });
       else
@@ -1529,9 +1544,15 @@ export async function createVoxelCrewVisual(
       armedClass = cls;
       update(lastInput);
     },
-    play(action: VoxelCrewAction) {
-      if (operatorPose) return;
-      if (!options.mannequin) startOneShot(action, lastMotion);
+    /** Play a gesture once, over its own time or stretched to `lastsS` seconds. */
+    play(action: VoxelCrewAction, lastsS?: number) {
+      if (operatorPose || options.mannequin) return;
+      const clip = CREW_STUDY.clips[action];
+      startOneShot(
+        action,
+        lastMotion,
+        lastsS && clip ? clip.frames / clip.fps / lastsS : 1,
+      );
     },
     /** The r002/r003 equipment pose controller targets the legacy 16-bone rig; not available here. */
     createPoseController: undefined,

@@ -1,0 +1,91 @@
+/**
+ * Stations whose layout is a pinned plan file (#490). A row only names the plan
+ * and its revision; the layout itself is never stored or sent. Live state of
+ * other lanes (doors, lifts, stock, berths, drones) refers to `stationId` plus
+ * the plan's own ids. Every base table is private.
+ */
+import { table, t } from "spacetimedb/server";
+
+/** A station placed in a system. It never moves. */
+export const stationPlanHost = table(
+  {
+    name: "station_plan_host",
+    public: false,
+    indexes: [
+      { accessor: "by_system", algorithm: "btree", columns: ["systemId"] },
+    ],
+  },
+  {
+    /** Also the `shipId` of everyone and everything aboard. */
+    stationId: t.string().primaryKey(),
+    planId: t.string(),
+    planRevision: t.u32(),
+    systemId: t.string(),
+    name: t.string(),
+    factionId: t.string(),
+    /** World position of the plan's (0, 0), and the station's turn. */
+    x: t.f64(),
+    y: t.f64(),
+    heading: t.f64(),
+    /** off: nobody sees it | testers: only `station_tester` | public */
+    stage: t.string(),
+    revision: t.u64(),
+    updatedMicros: t.u64(),
+  },
+);
+/** Accounts that see a station before it is public. */
+export const stationTester = table(
+  { name: "station_tester", public: false },
+  { owner: t.identity().primaryKey(), addedMicros: t.u64() },
+);
+/** A person on a station. Position is `character.local_x/local_y` in the
+ * station frame; `character.ship_id` is the station id. */
+export const stationVisit = table(
+  {
+    name: "station_visit",
+    public: false,
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    characterId: t.string().primaryKey(),
+    owner: t.identity(),
+    stationId: t.string(),
+    visitId: t.string(),
+    deck: t.i32(),
+    /** Height of the feet in the station frame; the dock deck is 0. Differs
+     * from the deck's own height only on a stair or in a lift. */
+    z: t.f64(),
+    /** Plan link the person is on, or "". */
+    linkId: t.string(),
+    returnShipId: t.string(),
+    returnX: t.f64(),
+    returnY: t.f64(),
+    /** Changes when the server puts the body somewhere: arrival, deck change. */
+    revision: t.u64(),
+  },
+);
+export const visibleStationProjection = t.row("StationInView", {
+  stationId: t.string().primaryKey(),
+  planId: t.string(),
+  planRevision: t.u32(),
+  systemId: t.string(),
+  name: t.string(),
+  factionId: t.string(),
+  x: t.f64(),
+  y: t.f64(),
+  heading: t.f64(),
+  stage: t.string(),
+  revision: t.u64(),
+});
+export const ownStationVisitProjection = t.row("StationVisitStatus", {
+  characterId: t.string().primaryKey(),
+  stationId: t.string(),
+  visitId: t.string(),
+  deck: t.i32(),
+  z: t.f64(),
+  linkId: t.string(),
+  returnShipId: t.string(),
+  revision: t.u64(),
+});

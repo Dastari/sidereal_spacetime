@@ -1,4 +1,4 @@
-import { MILITARY_GUNS } from "@sidereal/content/military-guns";
+import { GUN_ITEMS } from "@sidereal/content/gun-items";
 import {
   WEAPON_SOUNDS,
   type WeaponSound,
@@ -89,12 +89,14 @@ it("plays one step on accepted travel and never for a teleport or standing still
     );
   expect(play.mock.calls.map((c) => c[0])).toEqual(["step"]);
 });
-it("gives each military gun the sound of its class, timed to its own reload", () => {
-  for (const g of MILITARY_GUNS)
-    expect(weaponProfileOf(g.id)).toBe(
-      weaponProfileOf(g.rules) +
-        (g.id === "mandrel-ballistic" ? ".cylinder" : ""),
-    );
+it("gives each gun with its own model the sound of its look, timed to its own reload", () => {
+  const extra: Record<string, string> = {
+    "mandrel-ballistic": ".cylinder",
+    "legend-hr12-bailiff": ".cylinder",
+    "legend-sx5-stillwater": ".quiet",
+  };
+  for (const g of GUN_ITEMS)
+    expect(weaponProfileOf(g.id)).toBe(g.fxProfile + (extra[g.id] ?? ""));
   const weapon = vi.fn();
   playReload(
     { weapon },
