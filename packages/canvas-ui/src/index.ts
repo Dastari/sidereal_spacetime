@@ -132,6 +132,13 @@ import {
   type AirlockStatus,
 } from "./airlock-status";
 export type { AirlockStatus } from "./airlock-status";
+import {
+  drawStationLiftPanel,
+  drawStationWayNotice,
+  stationLiftPanelHeight,
+  type StationLiftPanelState,
+  type StationWayNotice,
+} from "./station-lift";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
 import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
@@ -292,6 +299,10 @@ export type GameUIState = {
   };
   objectMenuAt?: { x: number; y: number };
   interactionPrompt?: string;
+  /** On a station: the panel of the lift the player stands in. */
+  stationLift?: StationLiftPanelState;
+  /** On a station: why the door or gate in front stays shut. */
+  stationNotice?: StationWayNotice;
   airlock?: AirlockStatus;
   /** Outside the hull (EVA, wiki Systems/EVA): status line, controls and key offers. */
   eva?: {
@@ -386,6 +397,7 @@ export type GameUIActions = FireActions &
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
     interact?: () => void;
+    chooseLiftDeck?: (liftId: string, deck: number) => void;
     diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
     frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
     diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
@@ -1565,6 +1577,34 @@ export function createGameUI(
       });
       hudReadings = readings;
       if (lock) drawAirlockStatus(ui, airlock, lock);
+      const { stationLift, stationNotice } = state;
+      if (stationLift && state.connected) {
+        const width = Math.min(230, w - 24),
+          height = stationLiftPanelHeight(stationLift.stops.length);
+        drawStationLiftPanel(
+          ui,
+          {
+            x: w - 16 - width,
+            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
+            w: width,
+            h: height,
+          },
+          stationLift,
+          (deck) => currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
+        );
+      } else if (stationNotice) {
+        const width = Math.min(300, w - 24);
+        drawStationWayNotice(
+          ui,
+          {
+            x: (w - width) / 2,
+            y: Math.max(topHud.bottom + 6, h * 0.24),
+            w: width,
+            h: 58,
+          },
+          stationNotice,
+        );
+      }
       if (prompt)
         drawButton(
           ui,

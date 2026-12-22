@@ -1,5 +1,6 @@
 import { drawRepairStock } from "./repair-stock";
 import { createWindowGallery } from "./window-gallery";
+import { createDroneGallery } from "./drone-gallery";
 import { createMachineDemo } from "./machines/gallery";
 import { drawText } from "./kit/display/text";
 import { drawSlot } from "./slot-grid";
@@ -76,6 +77,7 @@ import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
 import { drawHudStatus, drawShipActions, drawShipNavigation } from "./ship-hud";
 import { airlockCountdown, drawAirlockStatus } from "./airlock-status";
+import { drawStationLiftPanel, drawStationWayNotice } from "./station-lift";
 import {
   drawStackBadge,
   drawSlotWell,
@@ -107,6 +109,7 @@ export const galleryPages = [
   "Fabricator",
   "Windows",
   "Factions",
+  "Drones",
   "Placement",
 ] as const;
 
@@ -229,7 +232,8 @@ export function createComponentGallery(
   let groupNumber = 1,
     payload: Payload = "standard",
     warhead: Warhead = "he";
-  let telemetry = true,
+  let liftDeck = 1,
+    telemetry = true,
     sampleQuantity = "2";
   let inspect = false,
     helmetOn = false;
@@ -258,6 +262,7 @@ export function createComponentGallery(
   };
   let sampleRevision = 1n;
   const windowsDemo = createWindowGallery(ui);
+  const drones = createDroneGallery(ui);
   const close = () => {
     chairMenu = undefined;
     inspect = false;
@@ -594,6 +599,10 @@ export function createComponentGallery(
       }
       if (galleryPages[page] === "Recycler") {
         recycler.draw(content);
+        return true;
+      }
+      if (galleryPages[page] === "Drones") {
+        maximumScroll = drones(content, scrollY);
         return true;
       }
       if (galleryPages[page] === "Smelter") {
@@ -1537,6 +1546,38 @@ export function createComponentGallery(
             },
           );
         });
+        add(206, (r) => {
+          drawStationLiftPanel(
+            ui,
+            r,
+            {
+              liftId: "gallery",
+              stops: [
+                { deck: 1, name: "West lobby" },
+                { deck: 2, name: "The Atrium" },
+                { deck: 3, name: "Ring walk" },
+              ],
+              at: 3,
+              phase: "open",
+              to: 3,
+              called: [liftDeck],
+            },
+            (deck) => {
+              liftDeck = deck;
+              change();
+            },
+          );
+        });
+        add(206, (r) => {
+          for (const [i, notice] of (
+            [
+              { kind: "staff-only" },
+              { kind: "locked" },
+              { kind: "gate", reasons: ["weapon-drawn"] },
+            ] as const
+          ).entries())
+            drawStationWayNotice(ui, { ...r, y: r.y + i * 66, h: 58 }, notice);
+        });
         add(168, (r) => {
           ui.panel(r);
           drawGauge(
@@ -2379,6 +2420,21 @@ export function createComponentGallery(
                 mediaSample = mediaSample === "ready" ? "pending" : "ready";
                 change();
               },
+            },
+          ),
+        );
+        add(72, (r) =>
+          drawServiceChoice(
+            ui,
+            { ...r, h: 64 },
+            {
+              id: "gallery-item-choice",
+              text: inventoryDefinition("carbine")!.name,
+              detail: "An item with its own picture",
+              badge: "Take",
+              icon: (ui, r) =>
+                drawInventoryIcon(ui, inventoryDefinition("carbine")!, r),
+              run: change,
             },
           ),
         );

@@ -1,0 +1,338 @@
+/** Joins the live doors, stairs, lifts and gates of a station to the station that
+ * is drawn and to the player's own feet. The rows come from the server; this
+ * draws them, walks against them and says which deck and rooms to show. */
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import type { StationPoint } from "@sidereal/content/station-plan";
+import { stationDoorFraction } from "@sidereal/sim/station-door";
+import {
+  stationToWing,
+  type CompiledStation,
+  type StationOpening,
+  type StationPassages,
+} from "@sidereal/sim/station-structure";
+import { visibleStationRooms } from "@sidereal/sim/station-visibility";
+import {
+  createStationClock,
+  createStationDoorGuess,
+  createStationFooting,
+  stationLiveOfRows,
+  type StationDoorRow,
+  type StationGateRow,
+  type StationLiftRow,
+} from "@sidereal/sim/station-ways-client";
+import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
+import { liftOf } from "@sidereal/sim/station-ways";
+import {
+  settleStationWalk,
+  stationWaysOf,
+  stationWaysPassages,
+} from "@sidereal/sim/station-ways-passages";
+import {
+  createStationPieces,
+  STATION_WALL_FACE_M,
+  type StationPieceSet,
+} from "./station/pieces";
+import type { StationKit } from "./station-kit/kit-file";
+import { portalFor } from "./station-kit/runs";
+import { stationPortalTop } from "./station-ways-pieces";
+import {
+  createStationWaysView,
+  stationShownDeck,
+  stationStairGround,
+  type StationWaysPainters,
+} from "./station-ways-view";
+
+/** What the client hands over with the scene: the rows it was sent. */
+export interface StationWaysState {
+  /** Character, station and visit. Another one is a relocation. */
+  visit: string;
+  /** The deck the server has the body on. */
+  deck: number;
+  doors: readonly StationDoorRow[];
+  lifts: readonly StationLiftRow[];
+  gates: readonly StationGateRow[];
+}
+
+/** Kinds of opening whose portal and leaves are drawn here. */
+export const STATION_WAY_KINDS: ReadonlySet<StationOpening["kind"]> = new Set([
+  "sliding",
+  "glass",
+  "staff",
+  "cargo",
+  "blast",
+  "airlock",
+]);
+
+/** The station's pieces without those drawn here. Over a portal only the wall
+ * itself stays in the mesh of the room. */
+export function stationPiecesWithoutWays(
+  given: Partial<StationPieceSet> = {},
+  kit?: StationKit,
+): StationPieceSet {
+  const pieces = createStationPieces(given),
+    none = () => {};
+  return {
+    ...pieces,
+    link: { stair: none, lift: none, "goods-lift": none, hoist: none },
+    fixture: { ...pieces.fixture, "scanner-gate": none },
+    opening(sink, spec) {
+      if (!STATION_WAY_KINDS.has(spec.kind)) return pieces.opening(sink, spec);
+      // The frame belongs to the wall, its lamps to the door. An airlock has two
+      // frames beside the wall line, so both are drawn with the door.
+      const portal =
+        kit && spec.kind !== "airlock"
+          ? portalFor(kit, spec.kind, spec.width)
+          : undefined;
+      if (portal) {
+        if (spec.low) pieces.opening(sink, spec);
+        else
+          kit!.stamp(sink, portal.id, spec.width / 2, 0, 0, Math.PI, {
+            stretch: [portal.stretch, 1, 1],
+          });
+        return;
+      }
+      const top = stationPortalTop(spec.kind);
+      if (!spec.low && spec.wallHeight > top)
+        sink.box(
+          "primary",
+          [-spec.width / 2, 0, top],
+          [spec.width / 2, STATION_WALL_FACE_M - 0.02, spec.wallHeight],
+        );
+    },
+  };
+}
+
+type Live = ReturnType<typeof stationLiveOfRows>;
+interface At {
+  x: number;
+  y: number;
+}
+
+export function createStationWaysLink(
+  scene: Scene,
+  parent: TransformNode,
+  station: CompiledStation,
+  stationId: string,
+  /** The computer's clock in milliseconds. */
+  localMs: () => number = Date.now,
+  /** Draws with the station kit; plain boxes without it. */
+  painters?: StationWaysPainters,
+) {
+  const ways = stationWaysOf(station),
+    { plan } = station;
+  const views = plan.wings.map((wing) =>
+    createStationWaysView(scene, ways, wing.id, parent, painters),
+  );
+  const clock = createStationClock(),
+    guess = createStationDoorGuess(),
+    footing = createStationFooting();
+  let rows: StationWaysState | undefined,
+    /** When each row we know last began to move. */
+    begun: ReadonlyMap<string, bigint> | undefined,
+    received: Live = stationLiveOfRows({ doors: [], lifts: [], gates: [] }),
+    live = received,
+    now = 0n,
+    visit = "",
+    feet = { deck: ways.zeroDeck, z: 0, linkId: "" },
+    shown: number | undefined,
+    lamps: {
+      parts: (readonly Float32Array[])[];
+      all: readonly Float32Array[];
+    } = { parts: [], all: [] };
+
+  function read(next: StationWaysState) {
+    if (next === rows) return;
+    const { doors, lifts, gates } = next;
+    if (
+      doors !== rows?.doors ||
+      lifts !== rows.lifts ||
+      gates !== rows.gates ||
+      next.visit !== rows.visit
+    ) {
+      const since = new Map<string, bigint>();
+      for (const row of doors) since.set(`door ${row.wayId}`, row.sinceMicros);
+      for (const row of lifts) since.set(`lift ${row.liftId}`, row.sinceMicros);
+      for (const row of gates) since.set(`gate ${row.gateId}`, row.sinceMicros);
+      if (begun && next.visit === rows?.visit)
+        for (const [id, micros] of since) {
+          const before = begun.get(id);
+          // A row that comes into view may be old; one that changed is not.
+          if (before !== micros)
+            clock.sample(micros, localMs(), before !== undefined);
+        }
+      begun = since;
+      received = stationLiveOfRows(next);
+    }
+    rows = next;
+  }
+  /** The stored height waits for the arrival while a cabin moves. */
+  const floorAt = (at: At, storedZ: number) =>
+    settleStationWalk(
+      station,
+      received,
+      {
+        deck: Math.round(storedZ / plan.deckPitchM) + ways.zeroDeck,
+        x: at.x,
+        y: at.y,
+      },
+      now,
+    ).z;
+  const shaftUnder = (x: number, y: number) =>
+    [...ways.shafts.values()].find(({ link }) => {
+      const [px, py] = stationToWing(
+          plan.wings.find(({ id }) => id === link.wing)!,
+          [x, y],
+        ),
+        [x0, y0, x1, y1] = link.rect;
+      return px >= x0 && px <= x1 && py >= y0 && py <= y1;
+    });
+  const doorsSeen = () => {
+    const open = new Set<string>();
+    for (const id of live.openRows) {
+      const way = ways.doorways.get(id);
+      if (way && stationDoorFraction(live.door(id), way.timing, now) > 0.02)
+        open.add(way.door.id);
+    }
+    return open;
+  };
+
+  return {
+    /** Start of a frame, before the body is walked. */
+    begin(next: StationWaysState, displayed: At, accepted: At, dt: number) {
+      read(next);
+      now = clock.now(localMs(), Math.min(dt, 1));
+      const at = next.visit === visit ? displayed : accepted;
+      visit = next.visit;
+      feet = footing.settle(
+        station,
+        received,
+        visit,
+        next,
+        { x: at.x, y: at.y },
+        now,
+        Math.min(dt, 1),
+      );
+      live = guess(
+        station,
+        received,
+        { deck: feet.deck, x: at.x, y: at.y },
+        now,
+      );
+    },
+    /** Walls, doors and shafts of the deck under the feet, for prediction. */
+    walkFrame: (dt: number, berths?: BerthPassages) =>
+      footing.frame(station, stationId, live, now, Math.min(dt, 1), berths),
+    /** After the walk: the floor under the body where it is drawn. */
+    settle(displayed: At) {
+      if (rows)
+        feet = footing.settle(
+          station,
+          live,
+          visit,
+          rows,
+          { x: displayed.x, y: displayed.y },
+          now,
+        );
+      return feet;
+    },
+    /** The steps under the feet on a stair; nothing on a flat floor. */
+    ground: () => stationStairGround(ways, feet.linkId),
+    /** The floor under somebody else, from where they are drawn, or undefined
+     * while that deck is not drawn. */
+    heightOf(at: At, storedZ: number) {
+      const z = floorAt(at, storedZ);
+      return shown === undefined || stationShownDeck(ways, z) <= shown
+        ? z
+        : undefined;
+    },
+    /** Loose things: those in a cabin travel with it, those on a deck that is not
+     * drawn are left out. The same array while neither happens. */
+    carry<T extends { localX: number; localY: number; elevationM?: number }>(
+      items: readonly T[],
+    ): readonly T[] {
+      let changed = false;
+      const out: T[] = [];
+      for (const item of items) {
+        const stored = item.elevationM ?? 0,
+          elevationM = floorAt({ x: item.localX, y: item.localY }, stored);
+        if (shown !== undefined && stationShownDeck(ways, elevationM) > shown) {
+          changed = true;
+          continue;
+        }
+        // Only a cabin moves things; on the slope of a stair they lie as stored.
+        const carried =
+          Math.abs(elevationM - stored) > 1e-6 &&
+          !!shaftUnder(item.localX, item.localY);
+        if (carried) changed = true;
+        out.push(carried ? { ...item, elevationM } : item);
+      }
+      return changed ? out : items;
+    },
+    passages: (): StationPassages =>
+      stationWaysPassages(station, live, live.openRows, now),
+    /** The deck and rooms to draw. A stair joins two decks, and a glass cabin
+     * passes them; nothing above the eyes is ever drawn over the player. */
+    look(displayed: At): { deck: number; rooms: ReadonlySet<string> } {
+      const { x, y } = displayed;
+      shown = stationShownDeck(ways, feet.z, shown);
+      const stair = ways.stairs.get(feet.linkId),
+        moving = ways.shafts.has(feet.linkId);
+      const deck = stair || moving ? shown : feet.deck,
+        decks = stair
+          ? [stair.lower, stair.upper].filter((d) => d <= shown!)
+          : [deck],
+        doors = doorsSeen(),
+        rooms = new Set<string>();
+      for (const d of decks)
+        for (const id of visibleStationRooms(station, d, x, y, doors))
+          rooms.add(id);
+      return { deck, rooms };
+    },
+    /** True when something drawn changed. */
+    draw(
+      displayed: At,
+      toCamera: StationPoint,
+      rooms: ReadonlySet<string>,
+    ): boolean {
+      let changed = false;
+      const wing =
+        station.roomAt(feet.deck, displayed.x, displayed.y)?.wing ??
+        plan.wings[0]!.id;
+      const [x, y] = stationToWing(
+        plan.wings.find(({ id }) => id === wing)!,
+        [displayed.x, displayed.y],
+      );
+      for (const view of views)
+        if (
+          view.update(live, now, {
+            wing,
+            x,
+            y,
+            height: feet.z,
+            camera: toCamera,
+            rooms,
+          })
+        )
+          changed = true;
+      return changed;
+    },
+    /** Glow cards of the lamps in view; the same array while nothing changes. */
+    glows() {
+      const now = views.map((view) => view.glows());
+      if (now.some((cards, i) => cards !== lamps.parts[i]))
+        lamps = { parts: now, all: now.flat() };
+      return lamps.all;
+    },
+    /** For the panel in a cabin: the lift the player stands in, as it is now. */
+    lift() {
+      const shaft = ways.shafts.get(feet.linkId);
+      return shaft && { shaft, state: liftOf(shaft, live), z: feet.z };
+    },
+    dispose() {
+      for (const view of views) view.dispose();
+      painters?.dispose?.();
+    },
+  };
+}
+export type StationWaysLink = ReturnType<typeof createStationWaysLink>;

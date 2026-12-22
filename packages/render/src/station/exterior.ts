@@ -23,6 +23,7 @@ import { projectedRadiusPx } from "../presentation-lod";
 import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import { createStationGeometry, type StationGeometry } from "./geometry";
 import { stationRoomStyle, stationSeed } from "./layout";
+import { createStationGlow, stationGlowCards } from "./glow-cards";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
 import {
   createStationMaterials,
@@ -127,6 +128,7 @@ function buildExterior(
   pieces: StationPieceSet,
   materials: StationMaterials,
   fields: readonly StationRoofField[],
+  glowOn?: () => boolean,
 ) {
   const { plan } = station;
   const near = new TransformNode("station-near", scene);
@@ -270,9 +272,39 @@ function buildExterior(
     panes.set(room, { glow: finish(parts.glow, `glow:${room}`, near), clear });
   }
   finish(shell, "shell", near);
+  const glow = createStationGlow(scene, near, glowOn);
+  const cards = (geometry: StationGeometry) =>
+      stationGlowCards(geometry.glows, materials.lampColor),
+    roomCards = (room: StationRoomView) => [
+      room.glow,
+      ...room.sides.map(({ fullGlow }) => fullGlow),
+    ],
+    shellCards = [cards(shell)],
+    roofCards = [...bayRoofs].map(([id, roof]) => [id, cards(roof)] as const),
+    bays = new Map<string, StationRoomView>();
   // A cargo bay is open to space, so its room belongs to the outside too.
-  for (const room of cargoRooms(station))
-    createStationRoom(scene, near, station, room, pieces, materials, true);
+  for (const id of cargoRooms(station)) {
+    const room = createStationRoom(
+      scene,
+      near,
+      station,
+      id,
+      pieces,
+      materials,
+      true,
+    );
+    if (room) shellCards.push(...roomCards(room));
+  }
+  /** The lamps on the roof of a bay go with that roof, and those inside come. */
+  const light = (open?: ReadonlySet<string>) =>
+    glow.set([
+      ...shellCards,
+      ...roofCards.filter(([id]) => !open?.has(id)).map(([, roof]) => roof),
+      ...[...bays].flatMap(([id, bay]) =>
+        open?.has(id) ? roomCards(bay) : [],
+      ),
+    ]);
+  light();
   // Each wing and deck becomes its outline box in the far version.
   const far = createStationGeometry(STATION_OUTSIDE_ROW);
   for (const wing of plan.wings)
@@ -315,11 +347,13 @@ function buildExterior(
   };
   return {
     near,
+    glow,
+    light,
     far: farMesh,
     roofs,
     panes,
     rooms: new Map<string, StationRoomView>(),
-    bays: new Map<string, StationRoomView>(),
+    bays,
     seen: new Set<string>() as ReadonlySet<string>,
     center,
     radius: Math.max(
@@ -339,6 +373,8 @@ export type StationPersonSeen = RemoteCrewState & { stationId: string };
 export function createStationExteriors(
   scene: Scene,
   options: {
+    /** The player's choice for glow; lamps have a soft edge while it is on. */
+    glow?: () => boolean;
     /** Pieces still on their way: no station is drawn before they come. */
     pieces?:
       Partial<StationPieceSet> | (() => Promise<Partial<StationPieceSet>>);
@@ -408,9 +444,11 @@ export function createStationExteriors(
           pieces,
           materials,
           options.roofFields?.(structure.plan) ?? [],
+          options.glow,
         ),
       dispose() {
         this.crew?.dispose();
+        this.built?.glow.dispose();
         root.dispose();
         materials?.dispose();
       },
@@ -507,7 +545,9 @@ export function createStationExteriors(
           vy = viewer.y - pose.y;
         if (!far && lookIn(own, [vx * c + vy * s, vy * c - vx * s]))
           changed = true;
+        if (built.glow.sync()) changed = true;
         const open = openRoofs.get(pose.id);
+        let turned = false;
         for (const [room, roof] of built.roofs)
           if (roof.isEnabled(false) === !!open?.has(room)) {
             roof.setEnabled(!open?.has(room));
@@ -529,8 +569,9 @@ export function createStationExteriors(
             }
             bays.get(room)?.node.setEnabled(!!open?.has(room));
             root.computeWorldMatrix(true);
-            changed = true;
+            changed = turned = true;
           }
+        if (turned) built.light(open);
       }
       return changed;
     },
