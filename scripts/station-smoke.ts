@@ -173,24 +173,31 @@ export async function stationSmoke(
       walkable.find(
         (d) => (d.a === p && d.b === q) || (d.a === q && d.b === p),
       )!.at as [number, number];
-    const wharf = between("wharf", "arrivals");
+    // Into the EVA room, five metres past its door: the reach of a door grows
+    // with its width. A solid wall and a shut door hide Two in the Wharf.
+    const eva = between("wharf", "eva"),
+      wharf = between("wharf", "arrivals");
     await a!.walkTo([
-      [a!.at()[0], wharf[1] + 2],
-      [wharf[0], wharf[1] + 2],
-      // Past the reach of the door, which grows with its width.
-      [wharf[0], wharf[1] - 5],
+      [a!.at()[0], eva[1] + 2],
+      [eva[0], eva[1] + 2],
+      [eva[0], eva[1] - 5],
     ]);
-    assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
-    // The door shuts behind One: Two in the Wharf is no longer sent.
+    assert.equal(station.roomAt(2, ...a!.at())?.id, "eva");
     await wait(() => !sees(a!, b!) && !sees(b!, a!), "door hides the Wharf");
     assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);
+    await a!.walkTo([
+      [eva[0], eva[1] + 2],
+      [wharf[0], wharf[1] + 2],
+    ]);
+    await wait(() => !!sees(a!, b!), "back in the Wharf, both in view");
 
-    // Back in view together, then home.
+    // On to the Arrivals hall together.
+    await a!.walkTo([[wharf[0], wharf[1] - 5]]);
+    assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
     await b!.walkTo([
       [b!.at()[0], wharf[1] + 2],
       [wharf[0], wharf[1] + 2],
     ]);
-    await wait(() => !!sees(a!, b!), "an open door shows the Wharf again");
     const ways = await stationWaysSmoke(a!, b!, stranger!, wait);
     for (const p of [a!, b!]) {
       await p.c.reducers.leaveStation({});
