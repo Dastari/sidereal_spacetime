@@ -43,7 +43,8 @@ import { evaExitThrough } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
 import { freeDeckSpot } from "./character-death";
 import { isDead } from "./combat-damage";
-import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { constructionPilotCanControl } from "./construction-pilot";
+import { constructionPilotRepository } from "./construction-pilot-authority";
 import { ownedDeckAccess } from "./eva";
 import {
   checkReceipt,
@@ -112,7 +113,15 @@ function pilotOf(ctx: Context) {
   const seat = ctx.db.constructionPilotSeat.characterId.find(actor.id);
   if (
     seat?.shipId !== actor.shipId ||
-    !canConsumeConstructionPilot(ctx, actor.id)
+    // The seat, access and lease rules of the helm. A radio call needs no engine power, whose
+    // reading a busy server may have let grow older than the helm's 100 ms.
+    !constructionPilotCanControl(
+      {
+        ...constructionPilotRepository(ctx, actor.id),
+        hasOperationalFlight: () => true,
+      },
+      actor.id,
+    )
   )
     throw new SenderError("Take the pilot seat first");
   const motion = ctx.db.shipWorldMotion.shipId.find(actor.shipId);
@@ -177,6 +186,34 @@ function save(ctx: Context, claim: BerthClaim, change: Partial<BerthClaim>) {
   const row = { ...claim, ...change, revision: claim.revision + 1n };
   ctx.db.stationBerthClaim.shipId.update(row);
   return row;
+}
+/** Reservations and places in the queue end by themselves: "gone" when this one just did. */
+function pilotWaits(
+  ctx: Context,
+  claim: BerthClaim,
+  distance: number,
+): "here" | "absent" | "gone" {
+  const D = STATION_DOCKING,
+    time = now(ctx),
+    pilot = ctx.db.character.id.find(claim.characterId),
+    here = !!pilot?.connected && pilot.shipId === claim.shipId,
+    limit =
+      claim.phase === "assigned" ? claim.phaseMicros + D.reservationMicros : 0n;
+  // For an absent pilot the end comes closer; it moves back when they return.
+  let ends = claim.expiresMicros;
+  if (here) ends = limit;
+  else if (!ends || ends > time + D.absentMicros) ends = time + D.absentMicros;
+  const over =
+    here && distance <= D.reservationKeepM
+      ? limit > 0n && time >= claim.phaseMicros + D.reservationMaxMicros
+      : ends > 0n && time >= ends;
+  if (over) {
+    ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+    return "gone";
+  }
+  if (ends !== claim.expiresMicros)
+    ctx.db.stationBerthClaim.shipId.update({ ...claim, expiresMicros: ends });
+  return here ? "here" : "absent";
 }
 const fitOf = (
   plan: StationPlan,
@@ -481,7 +518,7 @@ export function stepStationBerths(ctx: Context) {
     if (claim.phase === "hold") {
       if (distanceToStation(host, motion) > STATION_DOCKING.requestRangeM * 1.5)
         ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
-      else waiting.push(claim);
+      else if (pilotWaits(ctx, claim, Infinity) === "here") waiting.push(claim);
     } else stepClaim(ctx, host, plan, claim, motion, binding);
   }
   waiting.sort((a, b) =>
@@ -547,10 +584,7 @@ function stepClaim(
         });
         return;
       }
-      if (now(ctx) >= claim.expiresMicros && distance > D.reservationKeepM) {
-        ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
-        return;
-      }
+      if (pilotWaits(ctx, claim, distance) !== "here") return;
       const fit = fitOf(plan, claim, shipDockingProfile(binding));
       if (!fit) {
         ctx.db.stationBerthClaim.shipId.delete(claim.shipId);

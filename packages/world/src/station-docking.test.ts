@@ -15,8 +15,11 @@ vi.mock("./input-control", () => ({ consumeInputControl: () => true }));
 vi.mock("./interactions", () => ({ leaveCouch: () => {} }));
 vi.mock("./construction-pilot-authority", () => ({
   recoverConstructionPilotAuthority: () => {},
-  canConsumeConstructionPilot: (ctx: any, id: string) =>
-    !!ctx.db.constructionPilotSeat.characterId.find(id),
+  constructionPilotRepository: (ctx: any) => ctx.db.constructionPilotSeat,
+}));
+vi.mock("./construction-pilot", () => ({
+  constructionPilotCanControl: (seats: any, id: string) =>
+    !!seats.characterId.find(id),
 }));
 vi.mock("./ship-operator", () => ({
   archiveJson: (value: unknown) => JSON.stringify(value),
@@ -303,6 +306,11 @@ function fixture() {
       ),
     claim: (who: { shipId: string }) =>
       db.stationBerthClaim.shipId.find(who.shipId),
+    /** Time passes with one step at its end. */
+    skip(seconds: number) {
+      now += BigInt(seconds) * 1_000_000n;
+      stepStationBerths(context(Identity.fromString("9".repeat(64))));
+    },
     /** World steps of 50 ms; the physics does nothing here. */
     run(seconds: number) {
       for (let i = 0; i < Math.round(seconds * 20); i++) {
@@ -536,9 +544,42 @@ describe("station berths", () => {
   it("drops a reservation nobody used", () => {
     const who = f.install(1, { x: 700, y: 700, heading: 0 });
     f.ask(who, "N2");
-    f.claim(who).expiresMicros = 0n;
-    f.run(0.05);
+    f.skip(299);
+    expect(f.claim(who)).toBeDefined();
+    f.skip(2);
     expect(f.claim(who)).toBeUndefined();
+    // Close by it stays longer, but not for ever.
+    const idle = f.install(2, poseAt("N3", 60));
+    f.ask(idle, "N3");
+    f.skip(500);
+    expect(f.claim(idle)).toBeDefined();
+    f.skip(110);
+    expect(f.claim(idle)).toBeUndefined();
+  });
+
+  it("does not keep a berth or a place in the queue for a pilot who is gone", () => {
+    const who = f.install(1, poseAt("N2", 60)),
+      waiting = f.install(2, { x: 700, y: 700, heading: 0 });
+    f.ask(who, "N2");
+    f.ask(waiting, "N2");
+    expect(f.claim(waiting).phase).toBe("hold");
+    const online = (p: { id: string }, connected: boolean) =>
+      Object.assign(f.db.character.id.find(p.id), { connected });
+    online(who, false);
+    f.skip(20);
+    // Back in time: the full reservation runs again.
+    online(who, true);
+    f.skip(40);
+    expect(f.claim(who)).toMatchObject({ phase: "assigned", berthId: "N2" });
+    online(who, false);
+    f.skip(1);
+    f.skip(31);
+    expect(f.claim(who)).toBeUndefined();
+    f.run(1);
+    expect(f.claim(waiting)).toMatchObject({
+      phase: "assigned",
+      berthId: "N2",
+    });
   });
 
   it("asks only the pilot, near a station they may know of", () => {

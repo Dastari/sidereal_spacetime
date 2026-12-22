@@ -9,6 +9,7 @@ import {
   stationDeckId,
   stationStructure,
 } from "../packages/sim/src/station-structure";
+import { nextSequence } from "./native-starter-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
@@ -34,15 +35,24 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     name + " aboard",
   );
   const actor = () => [...c.db.ownCharacters.iter()][0]!;
-  let sequence = 0n;
   const push = (dx: number, dy: number, sprint = false) =>
     c.reducers.setIntent({
-      sequence: ++sequence,
+      sequence: nextSequence(c),
       throttle: 0,
       turn: 0,
       dx,
       dy,
       sprint,
+    });
+  /** From the pilot seat. */
+  const fly = (throttle: number, turn: number) =>
+    c.reducers.setIntent({
+      sequence: nextSequence(c),
+      throttle,
+      turn,
+      dx: 0,
+      dy: 0,
+      sprint: false,
     });
   return {
     c,
@@ -51,6 +61,7 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     actor,
     at: () => [actor().localX, actor().localY] as [number, number],
     push,
+    fly,
     /** Hold the way to each point in turn; fails when no progress is made. */
     async walkTo(
       points: readonly (readonly [number, number])[],
@@ -77,12 +88,13 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
 }
 export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
 
-/** Keystone 40 m south of a ship, visible to the given characters only. */
+/** Keystone with the ship at a point of its plan, in front of the Wharf unless told otherwise. Visible to the given characters only. */
 export function placeKeystone(
   operator: (reducer: string, ...args: string[]) => void,
   ship: { x: number; y: number },
   systemId: string,
   testers: readonly string[],
+  [atX, atY]: readonly [number, number] = [134, 178],
 ) {
   const op = `station-${Date.now()}`;
   operator(
@@ -95,8 +107,8 @@ export function placeKeystone(
       systemId,
       "Keystone",
       "federation",
-      ship.x - 134,
-      ship.y - 178,
+      ship.x - atX,
+      ship.y - atY,
       0,
       "testers",
     ].map((v) => JSON.stringify(v)),

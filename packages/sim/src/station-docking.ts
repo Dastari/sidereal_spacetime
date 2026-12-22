@@ -22,6 +22,10 @@ export const STATION_DOCKING = {
   reservationMicros: 300_000_000n,
   /** Close enough to its berth that the reservation keeps running (m). */
   reservationKeepM: 90,
+  /** ... but never longer than this in all: nobody idles in front of a berth others want (us). */
+  reservationMaxMicros: 600_000_000n,
+  /** A pilot who is gone (offline, or off the ship) keeps a reservation or a place in the queue this long (us). */
+  absentMicros: 30_000_000n,
   /** Ships waiting for a berth at one station. */
   holdLimit: 16,
   /** Clear space kept between ships at neighbouring berths, per ship (m). */

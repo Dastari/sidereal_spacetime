@@ -130,9 +130,7 @@ export function stationDockingScene(
     plan,
     pose: { x: host.x, y: host.y, heading: host.heading },
     traffic: status,
-    viewer: claim
-      ? { phase: claim.phase, berthId: claim.berthId }
-      : undefined,
+    viewer: claim ? { phase: claim.phase, berthId: claim.berthId } : undefined,
     ships: ships.map(({ berthId, state, collarM, shiftM }) => ({
       berthId,
       phase: state,
