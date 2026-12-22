@@ -183,15 +183,20 @@ export function createStationRoom(
       fromSpace ? 1 : AMBIENT[stationRoomStyle(room)],
       !fromSpace,
     );
-    const mesh = geometry.build(`station:${roomId}:${name}`, scene);
-    if (!mesh) return [];
+    const meshes = geometry.buildParts(
+      `station:${roomId}:${name}`,
+      scene,
+      turnOf(room.wing),
+    );
     triangles += geometry.triangles;
-    mesh.parent = node;
-    mesh.material = material;
-    if (!fromSpace) mesh.layerMask |= COVERED;
-    mesh.receiveShadows = false;
-    setMeshRole(mesh, role);
-    return [mesh];
+    for (const mesh of meshes) {
+      mesh.parent = node;
+      mesh.material = material;
+      if (!fromSpace) mesh.layerMask |= COVERED;
+      mesh.receiveShadows = false;
+      setMeshRole(mesh, role);
+    }
+    return meshes;
   };
 
   const glowOf = (geometry: StationGeometry) =>

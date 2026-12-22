@@ -131,6 +131,7 @@ function buildExterior(
     name: string,
     owner: TransformNode,
     material = materials.solid,
+    parts = false,
   ) => {
     // Lamps light the plates round them; the sun and the stars do the rest.
     if (material === materials.solid && geometry.lamps.length)
@@ -142,12 +143,15 @@ function buildExterior(
         })),
         1,
       );
-    const mesh = geometry.build(`station-exterior:${name}`, scene);
-    if (!mesh) return undefined;
-    mesh.parent = owner;
-    mesh.material = material;
-    setMeshRole(mesh, "remote");
-    return mesh;
+    const id = `station-exterior:${name}`,
+      whole = parts ? undefined : geometry.build(id, scene),
+      meshes = parts ? geometry.buildParts(id, scene) : whole ? [whole] : [];
+    for (const mesh of meshes) {
+      mesh.parent = owner;
+      mesh.material = material;
+      setMeshRole(mesh, "remote");
+    }
+    return whole;
   };
   const turn = (wing: string) => {
     const { origin, angleDeg } = plan.wings.find(({ id }) => id === wing)!;
@@ -263,7 +267,7 @@ function buildExterior(
     clear?.setEnabled(false);
     panes.set(room, { glow: finish(parts.glow, `glow:${room}`, near), clear });
   }
-  finish(shell, "shell", near);
+  finish(shell, "shell", near, materials.solid, true);
   const glow = createStationGlow(scene, near, glowOn);
   const cards = (geometry: StationGeometry) =>
       stationGlowCards(geometry.glows, materials.lampColor),
