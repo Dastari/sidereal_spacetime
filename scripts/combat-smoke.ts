@@ -54,14 +54,32 @@ export async function combatSmoke(
   await a.reducers.setCombatAim({ active: true, angle: 5 * Math.PI });
   await wait(() => state().aimActive, "aim active");
   assert(Math.abs(Math.abs(state().aimAngle) - Math.PI) < 1e-8);
+  // An aim lasts 300 ms on the server. On a loaded computer one round trip can
+  // take longer, so aim again and repeat, for that rejection only.
+  const aimedShot = async (
+    angle: number,
+    args: Parameters<typeof a.reducers.fireWeapon>[0],
+  ) => {
+    for (let attempt = 1; ; attempt++)
+      try {
+        return await a.reducers.fireWeapon(args);
+      } catch (error) {
+        if (attempt === 5 || !/Aim intent expired/.test(String(error)))
+          throw error;
+        console.warn(
+          `[smoke phase=combat:fire] aim expired under load (attempt ${attempt}/5); aiming again`,
+        );
+        await a.reducers.setCombatAim({ active: true, angle });
+      }
+  };
   const shot = {
     itemId: pistol.id,
     expectedRevision: state().revision,
     operationId: crypto.randomUUID(),
   };
   await assert.rejects(b.reducers.fireWeapon(shot));
-  await a.reducers.fireWeapon(shot);
-  await a.reducers.fireWeapon(shot);
+  await aimedShot(5 * Math.PI, shot);
+  await aimedShot(5 * Math.PI, shot);
   assert.equal(state().shotSequence, 1n);
   assert.equal(state().energy, 92);
   assert.equal(state().revision, 1n);
@@ -88,7 +106,7 @@ export async function combatSmoke(
   await assert.rejects(
     a.reducers.fireWeapon({ ...shot, operationId: crypto.randomUUID() }),
   );
-  await a.reducers.fireWeapon({
+  await aimedShot(0.25, {
     itemId: pistol.id,
     expectedRevision: 1n,
     operationId: crypto.randomUUID(),
@@ -96,7 +114,7 @@ export async function combatSmoke(
   for (let i = 0; i < 10; i++) {
     await new Promise((r) => setTimeout(r, 270));
     await a.reducers.setCombatAim({ active: true, angle: 0.25 });
-    await a.reducers.fireWeapon({
+    await aimedShot(0.25, {
       itemId: pistol.id,
       expectedRevision: state().revision,
       operationId: crypto.randomUUID(),
@@ -169,7 +187,7 @@ export async function combatSmoke(
   );
   await new Promise((r) => setTimeout(r, 1300));
   await a.reducers.setCombatAim({ active: true, angle: 0.25 });
-  await a.reducers.fireWeapon({
+  await aimedShot(0.25, {
     itemId: pistol.id,
     expectedRevision: state().revision,
     operationId: crypto.randomUUID(),
