@@ -84,10 +84,13 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     input: "characterId",
     shipTransit: "shipId",
     constructionPassengerVisit: "characterId",
+    characterTalent: "key",
+    characterSkill: "key",
   };
   const columns: Record<string, string> = {
     by_system: "systemId",
     by_ship: "shipId",
+    by_character: "characterId",
     by_owner: "owner",
     by_instance: "instanceId",
   };
@@ -1533,6 +1536,51 @@ test("a lit burner draws extra propellant and power per impulse, and braking bil
   expect(lit.fuel / plain.fuel).toBeCloseTo(1.8 * 1.6, 8);
   expect(lit.watts).toBeGreaterThan(plain.watts);
   expect(burn("brake", rated * 3).fuel).toBeCloseTo(plain.fuel * 3, 9);
+});
+
+test("Light Touch saves the pilot's manoeuvring jets a quarter, and not the main drive", () => {
+  const f = fixture(prefabById("rj.m.marauder")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const jet = prefabById("rj.m.marauder")!.mounts.find((m) =>
+    m.component.startsWith("rcs"),
+  )!;
+  const main = prefabById("rj.m.marauder")!.mounts.find((m) =>
+    m.component.startsWith("thrust-block"),
+  )!;
+  for (const m of [jet, main])
+    f.db.constructionFlightFitting.insert({
+      id: m.id,
+      shipId: "ship",
+      sourceDeviceId: "mount-" + m.id,
+    });
+  f.db.station.insert({ shipId: "ship", occupantId: "nobody" });
+  f.db.characterTalent.insert({
+    key: "k",
+    characterId: "me",
+    node: "light-touch",
+  });
+  const burn = (id: string, by: string) => {
+    f.db.station.shipId.update({ shipId: "ship", occupantId: by });
+    const left = () =>
+      f.db.shipPropellant.rows.reduce(
+        (sum: number, tank: any) => sum + tank.remainingL,
+        0,
+      );
+    const before = left();
+    f.db.constructionFlightConsumption.rows.splice(0, 1, {
+      shipId: "ship",
+      sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
+      actuatorsJson: JSON.stringify([{ id, newtonSeconds: 20 }]),
+    });
+    f.tick();
+    return before - left();
+  };
+  expect(burn(jet.id, "nobody")).toBeGreaterThan(0);
+  expect(burn(jet.id, "me") / burn(jet.id, "nobody")).toBeCloseTo(0.75, 6);
+  expect(burn(main.id, "me") / burn(main.id, "nobody")).toBeCloseTo(1, 6);
 });
 
 /** Count row reads and writes the step makes, by table and operation. */
