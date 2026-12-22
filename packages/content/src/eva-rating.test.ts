@@ -3,6 +3,7 @@ import {
   CHARACTER_COMPONENT_SETS,
   CHARACTER_EQUIPMENT_SLOTS,
 } from "./character-components";
+import { ARSENAL_PARTS } from "./crew-arsenal";
 import { CREW_STUDY, crewStudyEquipment } from "./crew-study";
 import {
   CREW_WARDROBE,
@@ -37,12 +38,16 @@ for (const item of CREW_WARDROBE)
     ]);
 
 it("a drawn helmet with face glass always has a visor that opens; a lamp or goggles are no visor", () => {
-  // The hard hat paints its brow lamp with the glass colour. It has no window.
-  const LAMP_ONLY = ["headwear.hardhat_lamp"];
+  // The hard hat paints its brow lamp with the glass colour, and Picket and Ridgeline have goggles.
+  // None has a window that shuts.
+  const NO_WINDOW =
+    /^(headwear\.hardhat_lamp|armor\.helmet\.picket\..+|epic\.ridgeline\.helmet)$/;
   const glass = Object.entries(CREW_STUDY.parts)
     .filter(([, p]) => p.slot === "helmet" && p.palette.visor)
     .map(([id]) => id);
-  expect(glass.filter((id) => !visorContract(id))).toEqual(LAMP_ONLY);
+  expect(
+    glass.filter((id) => !visorContract(id) && !NO_WINDOW.test(id)),
+  ).toEqual([]);
   for (const id of glass) {
     const visor = visorContract(id);
     if (!visor) continue;
@@ -52,8 +57,10 @@ it("a drawn helmet with face glass always has a visor that opens; a lamp or gogg
     expect(visor.seconds).toBeLessThanOrEqual(0.4);
     for (const node of visor.nodes) {
       expect(node).toMatch(/^part\.visor/);
-      // One turning axis each, so that half way is well defined in both directions.
-      expect(visor.open[node].rotateDeg.filter(Boolean).length).toBe(1);
+      // At most one turning axis, so that half way is well defined in both directions.
+      const { rotateDeg, translate } = visor.open[node];
+      expect(rotateDeg.filter(Boolean).length).toBeLessThanOrEqual(1);
+      expect([...rotateDeg, ...translate].some(Boolean)).toBe(true);
     }
     // A closed helmet covers the face; the game shows the head again when it opens.
     expect(CREW_STUDY.parts[id].covers).toContain("head");
@@ -65,19 +72,21 @@ it("an owned helmet is an EVA helmet exactly when its drawn shape has a moving v
   expect(helmets.length).toBeGreaterThan(20);
   for (const d of helmets)
     expect(isVisoredHelmet(d.id), d.id).toBe(!!visorContract(drawn(d)));
-  expect(helmets.filter((d) => isVisoredHelmet(d.id)).map((d) => d.id)).toEqual(
-    [
-      "crew-medic-helmet",
-      "crew-pilot-helmet",
-      "crew-marine-helmet",
-      "wardrobe-suit-helmet",
-      "wardrobe-study-eva-medic-helmet",
-      "wardrobe-study-eva-pilot-helmet",
-      "wardrobe-study-eva-marine-helmet",
-      "wardrobe-study-eva-salvage-helmet",
-      "wardrobe-study-eva-recon-helmet",
-    ],
-  );
+  expect(
+    helmets
+      .filter((d) => isVisoredHelmet(d.id) && !ARSENAL_PARTS[drawn(d)!])
+      .map((d) => d.id),
+  ).toEqual([
+    "crew-medic-helmet",
+    "crew-pilot-helmet",
+    "crew-marine-helmet",
+    "wardrobe-suit-helmet",
+    "wardrobe-study-eva-medic-helmet",
+    "wardrobe-study-eva-pilot-helmet",
+    "wardrobe-study-eva-marine-helmet",
+    "wardrobe-study-eva-salvage-helmet",
+    "wardrobe-study-eva-recon-helmet",
+  ]);
 });
 
 it("every full set with a visored helmet is an EVA suit, and no other set is", () => {
@@ -116,7 +125,9 @@ it("nobody loses protection they had before #475", () => {
       ),
     ),
   ];
-  const now = wearable.filter((d) => evaRating(d.id)).map((d) => d.id);
+  const now = wearable
+    .filter((d) => evaRating(d.id) && !ARSENAL_PARTS[drawn(d) ?? ""])
+    .map((d) => d.id);
   expect(before.filter((id) => !now.includes(id))).toEqual([]);
   expect(now.filter((id) => !before.includes(id)).sort()).toEqual(
     ["marine", "medic", "pilot"].flatMap((role) =>

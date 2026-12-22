@@ -810,6 +810,8 @@ function reachableCargo(ctx: ReadContext) {
   ].filter(
     (m) => m.rootContainerId === m.containerId && m.lifecycle === "active",
   );
+  // Nothing to reach on this deck: the position stays unread.
+  if (!roots.length) return { containers: [], items: [] };
   const station = onStation
     ? { lifecycle: "active", maxRootsPerQuery: 32 }
     : ctx.db.stationInstance?.constructionInstanceId?.find(visit.instanceId);

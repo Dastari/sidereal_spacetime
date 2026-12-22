@@ -150,6 +150,19 @@ describe("aimAndFire", () => {
     expect(c.reducers.fireWeapon.mock.calls).toEqual([[shot], [shot], [shot]]);
   });
 
+  it("sends a second shot right behind the first and says why it was refused", async () => {
+    const next = { ...shot, expectedRevision: 4n, operationId: "op-2" };
+    const c = conn(["Aim intent expired", "Stale", "", "Weapon cooldown"]);
+    expect(await aimAndFire(c, 0.5, shot, 8, next)).toBe("Weapon cooldown");
+    expect(c.reducers.fireWeapon.mock.calls).toEqual([
+      [shot],
+      [next],
+      [shot],
+      [next],
+    ]);
+    expect(await aimAndFire(conn([]), 0, shot, 8, next)).toBeUndefined();
+  });
+
   it("never retries another refusal, and gives up in the end", async () => {
     const other = conn(["Reloading"]);
     await expect(aimAndFire(other, 0, shot)).rejects.toThrow("Reloading");
