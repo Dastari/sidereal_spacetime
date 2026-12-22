@@ -14,7 +14,7 @@ import type {
   StationLinkKind,
   StationRect,
 } from "@sidereal/content/station-plan";
-import type { StationFurnish } from "@sidereal/content/station-furnish";
+import type { StationFurnishRow } from "@sidereal/content/station-furnish";
 import type { StationSink } from "./geometry";
 import type { StationRoomStyle } from "./layout";
 
@@ -51,6 +51,8 @@ export interface StationWallSpec extends StationLookSpec {
   /** The near side of the camera: only the lowest 1.1 m stands. */
   low: boolean;
   outer: boolean;
+  /** Spans along the wall where furniture stands: no ribs, no equipment. */
+  plain?: readonly (readonly [number, number])[];
 }
 export interface StationOpeningSpec {
   width: number;
@@ -68,12 +70,27 @@ export interface StationFixtureSpec {
   /** Of the plan: what a crate holds, what a cover is made of. */
   group?: string;
   material?: string;
+  /** Seen from another room or from far: the simple version. */
+  far?: boolean;
 }
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
-const floor: StationPiece<
-  { w: number; d: number; bay: boolean } & StationLookSpec
-> = (sink, { w, d, bay }) => {
+export interface StationFloorSpec extends StationLookSpec {
+  w: number;
+  d: number;
+  bay: boolean;
+  /** Metres of its edges with a wall on them, or with a door. Side 0 is y = 0,
+   * then x = w, y = d and x = 0; each runs with the floor to its left. */
+  walls?: readonly {
+    side: 0 | 1 | 2 | 3;
+    from: number;
+    to: number;
+    door?: boolean;
+  }[];
+  /** A street or a hall that many rooms open to. */
+  street?: boolean;
+}
+const floor: StationPiece<StationFloorSpec> = (sink, { w, d, bay }) => {
   sink.plate(
     "dark",
     [
@@ -473,7 +490,17 @@ const roofEdge: StationPiece<{ length: number }> = (sink, { length }) => {
 };
 /** Outer wall of one deck, the outside at -Y, floor at 0. */
 const hull: StationPiece<
-  { length: number; height: number } & StationLookSpec
+  {
+    length: number;
+    height: number;
+    /** Two digits painted large on long walls. */
+    /** Painted large on one panel; without it no panel is kept for it. */
+    section?: string;
+    /** Rooms open to the public behind it: lit windows. */
+    glass?: boolean;
+    /** Carries the long stripe that runs round the station. */
+    stripe?: boolean;
+  } & StationLookSpec
 > = (sink, { length, height }) => {
   sink.box("primary", [0, -0.25, -0.6], [length, 0, height], {
     skip: "ud",
@@ -647,7 +674,7 @@ export type StationPieceSet = typeof plain & {
   dress?: (
     solid: StationSink,
     clear: StationSink,
-    spec: { room: string; furnish: StationFurnish },
+    spec: { row: StationFurnishRow; far?: boolean },
   ) => void;
 };
 export const createStationPieces = (

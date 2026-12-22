@@ -46,7 +46,7 @@ import {
   isRoomNameVisible,
   resolveInteriorVisibility,
 } from "./interior-visibility";
-import { spaceObserver, visibleShipMotion } from "./shared-world-views";
+import { hatchShipIds } from "./shared-world-views";
 import { stationWalkerInDoor } from "./station-berths";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -443,27 +443,9 @@ export function visibleShipLogic(ctx: ReadContext) {
     inside.add(location.instanceId);
   const body = ctx.db.evaBody.characterId.find(actor.id);
   for (const id of inside) ships.add(id);
-  const observer = spaceObserver(ctx);
   // Detailed public hatch state has a separate bounded range from coarse discovery.
   // This never turns ownership or an exterior contact into an interior read grant.
-  const nearby = (observer ? visibleShipMotion(ctx) : [])
-    .map((motion) => ({
-      motion,
-      distance: Math.hypot(
-        motion.x - observer!.point.x,
-        motion.y - observer!.point.y,
-      ),
-    }))
-    .filter(
-      (contact) => Number.isFinite(contact.distance) && contact.distance <= 250,
-    )
-    .sort(
-      (a, b) =>
-        a.distance - b.distance ||
-        a.motion.shipId.localeCompare(b.motion.shipId),
-    )
-    .slice(0, 128);
-  for (const contact of nearby) ships.add(contact.motion.shipId);
+  for (const id of hatchShipIds(ctx)) ships.add(id);
   if (body?.anchorShipId) ships.add(body.anchorShipId);
   const admission = ctx.db.worldAdmission.characterId.find(actor.id);
   if (

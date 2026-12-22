@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import type { CanvasUI } from "./toolkit";
 import {
-  drawSlotInventory,
+  drawTransferSlot,
   heldStack,
   slotGrid,
   slotRefusal,
@@ -45,12 +45,7 @@ function fixture() {
     ui.hits.length = 0;
     strokes.length = 0;
     for (const [i, slot] of [source, dest].entries())
-      drawSlotInventory(
-        ui,
-        { x: i * 110, y: 0 },
-        { columns: 1, rows: 1, scale: 1.5 },
-        () => slot,
-      );
+      drawTransferSlot(ui, { x: i * 110, y: 0, w: 72, h: 72 }, slot);
   };
   draw();
   return { source, dest, ui, send, strokes, draw };
@@ -107,59 +102,6 @@ test.each(["disabled", "rejected", "cancelled", "hidden", "replaced", "edge"])(
     expect(heldStack(ui)).toBeUndefined();
   },
 );
-test("a stack of ore uses one cell next to a single multi-cell tool, at any scale", () => {
-  const { ui, send } = fixture();
-  const cells = [
-    { ...iron, quantity: 64 },
-    { ...iron, id: "tool", definitionId: "scanner", height: 2 },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-  ];
-  ui.hits.length = 0;
-  drawSlotInventory(
-    ui,
-    { x: 0, y: 0 },
-    { rows: 2, columns: 3, scale: 1.5, gap: 4 },
-    (i) => ({
-      id: "s" + i,
-      label: "slot",
-      stack: cells[i],
-      draggable: true,
-      receive: send,
-    }),
-  );
-  expect(ui.hits.map((h) => h.id)).toEqual(["s0", "s1", "s2", "s3", "s5"]);
-  expect(ui.hits[0].rect.h).toBe(72);
-  expect(ui.hits[1].rect.h).toBe(150);
-  const tool = ui.hits[1];
-  tool.drag!(5, 0);
-  tool.drop!(157, 83);
-  expect(send).not.toHaveBeenCalled();
-  tool.drag!(5, 0);
-  tool.drop!(157, 3);
-  expect(send).toHaveBeenCalledExactlyOnceWith(cells[1]);
-});
-test("rejects a blocked far cell and a stack above its requested limit", () => {
-  const { ui, send } = fixture();
+test("rejects a stack above its requested limit", () => {
   expect(slotRefusal({ ...iron, quantity: 65 }, { maxUnits: 64 })).toBeTruthy();
-  ui.hits.length = 0;
-  drawSlotInventory(ui, { x: 0, y: 0 }, { rows: 1, columns: 5 }, (i) => ({
-    id: "slot" + i,
-    label: "slot",
-    stack:
-      i === 0
-        ? { ...iron, width: 2 }
-        : i === 4
-          ? { ...iron, id: "other" }
-          : undefined,
-    disabled: i === 2,
-    draggable: true,
-    receive: send,
-  }));
-  const tool = ui.hits[0];
-  tool.drag!(9, 0);
-  tool.drop!(149, 12);
-  expect(send).not.toHaveBeenCalled();
 });

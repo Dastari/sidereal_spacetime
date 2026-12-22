@@ -60,7 +60,8 @@ sky.groundColor = new Color3(0.12, 0.13, 0.16);
 const sun = new DirectionalLight("key", new Vector3(-0.45, -1, -0.35), scene);
 sun.intensity = 1.3;
 cabinLighting(scene, [sky, sun]);
-if (!params.has("noglow")) {
+// The game's own bloom leaves stations out; this is only to try one.
+if (params.has("glow")) {
   const glow = new GlowLayer("glow", scene, { blurKernelSize: 32 });
   glow.intensity = 0.5;
 }
@@ -82,7 +83,7 @@ void (async () => {
   const started = performance.now(),
     dressed = async (far: boolean) => ({
       ...(await stationPiecesFromKit(far)),
-      ...(params.has("empty") ? {} : await stationFurnishPieces(far)),
+      ...(params.has("empty") ? {} : await stationFurnishPieces()),
     }),
     paintSets = stationFurnishPaintSets(),
     pieces = await dressed(false),

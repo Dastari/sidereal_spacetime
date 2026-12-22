@@ -24,6 +24,8 @@ from mathutils.geometry import tessellate_polygon  # noqa: E402
 from paints import PAINTS, PINNED  # noqa: E402
 
 DECLARED = HERE / "pieces.json"
+# The game bakes a lamp in a colour of the room or in fixed amber: white and blue light takes the room's light line.
+LAMP = {"emit_a": "emit_a", "emit_b": "emit_b", "warm": "amber"}
 tess = lambda loops: [tuple(t) for t in tessellate_polygon(loops)]
 
 
@@ -75,6 +77,8 @@ def main():
             assert set(p.pins) - {""} <= set(PINNED), (name, set(p.pins) - set(PINNED))
             meshes.add(preview(p, f"{name}.lod{lod}"))
             facts = {k: v for k, v in p.report().items() if k in ("size", "cells", "collision", "sockets", "use")}
+            if p.lights:
+                facts["lamps"] = [[*(round(v, 3) for v in l["at"]), l["watts"], LAMP.get(l["colour"], "emit_a") if isinstance(l["colour"], str) else "emit_a"] for l in p.lights]
             groups.setdefault(make.group, []).append((name, lod, p, facts))
             if lod == 0:
                 rows.append(dict(p.report(), paint=make.paint))

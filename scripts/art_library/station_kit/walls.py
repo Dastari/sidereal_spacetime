@@ -149,6 +149,12 @@ def _(p):
         p.box("metal", (x, x + 0.04), (-0.156, -0.08), (0.42, 2.84), 0, skip="budb", shade=STEEL * 0.7)
 
 
+def medical_mark(p, x, z, half, y, slot="mint"):
+    """The Sidereal medical mark: a diamond over an open V. It replaces every cross; never redraw or turn it."""
+    for shape in (((-1, 0.2), (0, -0.9), (0, -0.33), (-0.48, 0.2)), ((0, -0.9), (1, 0.2), (0.48, 0.2), (0, -0.33)), ((0, 0.08), (0.42, 0.5), (0, 0.92), (-0.42, 0.5))):
+        p.flat(slot, [(x + a * half, z + b * half) for a, b in shape], 0, y, 0)
+
+
 @piece("bay.fire.2", (2, 0, H), "Wall bay: fire bottles, first aid case and an alarm button", ("light",))
 def _(p):
     niche(p)
@@ -160,8 +166,8 @@ def _(p):
         for z in (0.72, 1.08):
             p.box("metal", (x - 0.075, x + 0.075), (-0.160, -0.09), (z, z + 0.035), 0, skip="b", shade=0.5)
     armour(p, "primary", 1.08, 0.72, 1.66, 1.24, 0.06, -0.085, -0.155, 0.012, 1)
-    p.box("red", (1.32, 1.42), (-0.160, -0.155), (0.84, 1.12), 0, skip="b")
-    p.box("red", (1.23, 1.51), (-0.160, -0.155), (0.93, 1.03), 0, skip="b")
+    p.plate("dark", 1.16, 0.77, 1.58, 1.19, -0.157, 0.05)
+    medical_mark(p, 1.37, 0.98, 0.15, -0.162)
     p.plate("dark", 0.34, 1.62, 1.66, 2.70, -0.087, 0.05)
     p.plate("emit_b", 0.40, 1.68, 1.60, 1.72, -0.090, 0)
     p.cylinder_front("red", 1.36, 2.18, 0.12, -0.087, 0.03, 12)

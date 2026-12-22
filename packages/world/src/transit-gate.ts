@@ -29,6 +29,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { saveShipMotion } from "./ship-place";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -452,7 +453,7 @@ function lockShipVelocityDuringTransit(
   clearPilotAndShipInputs(ctx, pilotCharacterId, shipId);
   const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
   if (motion && (motion.vx !== 0 || motion.vy !== 0 || motion.omega !== 0)) {
-    ctx.db.shipWorldMotion.shipId.update({
+    saveShipMotion(ctx.db, {
       ...motion,
       vx: 0,
       vy: 0,
@@ -522,7 +523,7 @@ function commitShipArrival(
         ? destSystemTick
         : motion.serverTick + 1n;
 
-    ctx.db.shipWorldMotion.shipId.update({
+    saveShipMotion(ctx.db, {
       ...motion,
       systemId: event.destinationSystemId,
       cellX: BigInt(cell.cellX),

@@ -111,8 +111,8 @@ def _(p):
     for i in range(4):
         a, b = x0 + i * bay + 0.012, x0 + (i + 1) * bay - 0.012
         p.prism("primary", [(-0.68, 1.09), (-0.68, 1.14), (-0.54, 1.245), (0.54, 1.245), (0.68, 1.14), (0.68, 1.09)], a, b, "x", 0.02, 2)
+        p.box("dark", (a + 0.32, b - 0.32), (-0.16, 0.16), (1.24, 1.252), 0 if p.lod else 0.004, skip="d")
         with p.fine():
-            p.box("dark", (a + 0.32, b - 0.32), (-0.16, 0.16), (1.24, 1.252), 0.004, skip="d")
             bolts_top(p, [(a + 0.09, -0.46), (b - 0.09, -0.46), (a + 0.09, 0.46), (b - 0.09, 0.46)], 1.246)
     # Ends: a dark lower box with the code plate, a screen on the slope.
     for s in (0, 1):

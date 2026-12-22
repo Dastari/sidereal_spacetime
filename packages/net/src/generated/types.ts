@@ -2972,6 +2972,13 @@ export const ShipCargoReceipt = __t.object("ShipCargoReceipt", {
 });
 export type ShipCargoReceipt = __Infer<typeof ShipCargoReceipt>;
 
+export const ShipCell = __t.object("ShipCell", {
+  shipId: __t.string(),
+  cellX: __t.i64(),
+  cellY: __t.i64(),
+});
+export type ShipCell = __Infer<typeof ShipCell>;
+
 export const ShipComponentDamage = __t.object("ShipComponentDamage", {
   id: __t.string(),
   shipId: __t.string(),
@@ -3390,6 +3397,12 @@ export const ShipOrdnanceImpact = __t.object("ShipOrdnanceImpact", {
 });
 export type ShipOrdnanceImpact = __Infer<typeof ShipOrdnanceImpact>;
 
+export const ShipPlace = __t.object("ShipPlace", {
+  shipId: __t.string(),
+  systemId: __t.string(),
+});
+export type ShipPlace = __Infer<typeof ShipPlace>;
+
 export const ShipPolicy = __t.object("ShipPolicy", {
   id: __t.string(),
   starterPrefabId: __t.string(),
@@ -3435,6 +3448,17 @@ export const ShipPowerInstallation = __t.object("ShipPowerInstallation", {
   lastSolvedTick: __t.u64(),
 });
 export type ShipPowerInstallation = __Infer<typeof ShipPowerInstallation>;
+
+export const ShipPowerLevel = __t.object("ShipPowerLevel", {
+  shipId: __t.string(),
+  instanceRevision: __t.u64(),
+  inputHash: __t.string(),
+  brownout: __t.bool(),
+  corePowered: __t.bool(),
+  dark: __t.bool(),
+  supplyJson: __t.string(),
+});
+export type ShipPowerLevel = __Infer<typeof ShipPowerLevel>;
 
 export const ShipPowerState = __t.object("ShipPowerState", {
   shipId: __t.string(),
@@ -3919,6 +3943,15 @@ export const SpaceBody = __t.object("SpaceBody", {
   tick: __t.u64(),
 });
 export type SpaceBody = __Infer<typeof SpaceBody>;
+
+export const SpaceContacts = __t.object("SpaceContacts", {
+  observerId: __t.string(),
+  systemId: __t.string(),
+  shipsJson: __t.string(),
+  nearJson: __t.string(),
+  bodiesJson: __t.string(),
+});
+export type SpaceContacts = __Infer<typeof SpaceContacts>;
 
 export const Station = __t.object("Station", {
   id: __t.string(),
@@ -4434,6 +4467,11 @@ export const SystemMapProjection = __t.object("SystemMapProjection", {
   sourceFingerprint: __t.string(),
 });
 export type SystemMapProjection = __Infer<typeof SystemMapProjection>;
+
+export const SystemPlace = __t.object("SystemPlace", {
+  id: __t.string(),
+});
+export type SystemPlace = __Infer<typeof SystemPlace>;
 
 export const SystemScapeProjection = __t.object("SystemScapeProjection", {
   id: __t.string(),

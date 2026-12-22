@@ -14,6 +14,7 @@ from structure import GRAPHITE, STEEL, bar_lamp, octagon, piece
 LO, HI = -0.5, 4.5
 RECESS, SHEET, RAISED, RIB = 0.14, 0.30, 0.42, 0.58
 PALE = 0.62  # panel white under the flight light
+INK = -SHEET - 0.012  # prints stand 12 mm in front of the calm plates' face: clear of it at flight distance
 
 
 def skin(p, slot, x0, z0, x1, z1, depth=SHEET, cut=0.12, shade=1.0, bevel=0.045, back=0.10):
@@ -224,6 +225,58 @@ def _(p, w):
     p.box("accent", (0.11, 0.89), (-RIB - 0.008, -0.3), (3.86, 4.06), 0, skip="b")
 
 
+# ---- features that the eye catches from afar ----------------------------------------------------------
+@panel("number", 8, "bright field for a section number, 3 m high, beside a block in the faction's colour")
+def _(p, w):
+    skin(p, "accent", 0.03, A, 1.94, B, cut=(0.20, 0.05, 0.05, 0.20))
+    for i in range(3):
+        p.flat("primary", [(0.36, 0.55 + i * 0.95), (1.62, 1.15 + i * 0.95), (1.62, 1.55 + i * 0.95), (0.36, 0.95 + i * 0.95)], 0, -SHEET - 0.012, 0, shade=1.0)
+    skin(p, "primary", 2.02, A, w - 0.03, B, cut=(0.05, 0.20, 0.20, 0.05), shade=1.0)
+    bolts(p, [(x, z) for x in (2.26, w - 0.28) for z in (0.34, B - 0.30)], SHEET)
+    p.socket("sign.section", 5.0, INK, 2.0, [5.4, 3.1])
+
+
+@panel("alcove", 6, "deep service bay between two cheeks: louvres, tanks and pipes under a lamp bar", ("light",))
+def _(p, w):
+    out = -0.98
+    for m in (0, 1):
+        X = lambda a, b: (w - b, w - a) if m else (a, b)
+        p.prism("secondary", [(-0.10, -0.04), (out + 0.16, -0.04), (out, 0.20), (out, 3.70), (out + 0.28, B + 0.02), (-0.10, B + 0.02)], *X(0.02, 0.66), "x", 0.05, 1)
+        a, b = X(0.10, 0.58)
+        p.prism("primary", octagon(a, 0.42, b, 3.42, 0.12), out - 0.05, out + 0.03, "y", 0.03, 1, PALE * 1.15, skip_ends="1")
+        p.box("accent", (a, b), (out - 0.056, out), (2.62, 2.96), 0, skip="b")
+    p.prism("secondary", [(-0.10, 3.34), (-0.62, 3.34), (-0.80, 3.50), (-0.80, B - 0.10), (-0.68, B + 0.02), (-0.10, B + 0.02)], 0.60, w - 0.60, "x", 0.04, 1)
+    p.prism("secondary", [(-0.10, -0.04), (-0.72, -0.04), (-0.72, 0.18), (-0.62, 0.30), (-0.10, 0.30)], 0.60, w - 0.60, "x", 0.03, 1)
+    p.box("emit_b", (1.0, w - 1.0), (-0.60, -0.52), (3.28, 3.345), 0, skip="u")
+    for x in (1.6, w - 1.6):
+        p.light(x, -0.62, 3.0, "emit_b", 26, 0.4)
+    # What stands in it, from left to right.
+    louvres(p, 0.78, 2.28, 0.48, 3.10, 9, 0.22)
+    for i, slot in enumerate(("metal", "metal")):
+        x = 2.72 + i * 0.62
+        p.tube(slot, [(x, -0.36, 0.62), (x, -0.36, 2.86)], 0.25, 12, shade=STEEL)
+        for z in (1.0, 2.4):
+            p.tube("accent" if i else "yellow", [(x, -0.36, z), (x, -0.36, z + 0.14)], 0.262, 12, caps=False)
+    for z, slot in ((0.62, "accent"), (0.88, "trim"), (1.14, "metal")):
+        p.tube(slot, fillet([(3.62, -0.26, z), (4.10, -0.26, z), (4.10, -0.26, z + 1.9), (w - 0.66, -0.26, z + 1.9)], 0.16), 0.075, 7, caps=False, shade=STEEL if slot == "metal" else 1)
+    skin(p, "metal", 4.42, 0.46, w - 0.78, 2.20, 0.42, 0.08, STEEL * 0.9, 0.025)
+    p.box("emit_a", (4.56, 5.06), (-0.435, -0.41), (1.86, 1.94), 0, skip="b")
+    hazard_low = [(0.66 + i * 0.58, 0.05) for i in range(8)]
+    p.flat("yellow", [(0.68, 0.0), (w - 0.68, 0.0), (w - 0.68, 0.15), (0.68, 0.15)], 0, -0.726, 0)
+    for x, z in hazard_low:
+        p.flat("dark", [(x + 0.04, 0.0), (x + 0.30, 0.0), (x + 0.42, 0.15), (x + 0.16, 0.15)], 0, -0.732, 0)
+
+
+for n in (1, 2, 4):
+
+    @piece(f"hull.stripe.{n}", (n, 0, 1), "Bumper rail in the faction's colour: one long stripe over the panels, broken only by ribs and windows")
+    def _(p, n=n):
+        q = [(-0.10, 3.22), (-0.30, 3.22), (-0.36, 3.28), (-0.36, 3.80), (-0.30, 3.86), (-0.10, 3.86)]
+        for (y0, z0), (y1, z1) in zip(q, q[1:]):
+            p.face("accent", [(0, y0, z0), (n, y0, z0), (n, y1, z1), (0, y1, z1)])
+        p.box("primary", (0, n), (-0.368, -0.35), (3.32, 3.40), 0, skip="lrb", shade=1.0)
+
+
 for w in (3, 4):
 
     @panel("emitter", w, "sunk mount in the wall rhythm for a 3 x 3 m ship component, such as a shield emitter", ("light",))
@@ -405,8 +458,6 @@ def _(p):
 
 
 # ---- prints on the skin ---------------------------------------------------------------------------------
-# They stand 12 mm in front of the calm plates' face: clear of it at flight distance.
-INK = -SHEET - 0.012
 CAP = 2.3
 for c in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-":
 

@@ -474,7 +474,7 @@ def vault():
 def flift():
     r = Room("flift")
     r.wall("n", 5.4, ["cabinet.power", "cabinet.power", 0.4, "crate.stack.c", 0.4, "bench.2", 0.4, "locker.row.2"])
-    r.wall("n", 16.6, ["barrel.4"])
+    r.wall("n", 3.6, ["barrel.4"])
     r.person("crew.a", 12.0, 9.0, 0)
     return r
 
@@ -1020,8 +1020,7 @@ def lifth():
     r = Room("lifth")
     r.wall("n", 0.8, ["locker.row.2", "locker.row.2", "locker.row.2"])
     r.wall("n", 13.0, ["cabinet.power", "cabinet.power", 0.3, "bench.2", 0.2, "bin.sort"])
-    r.wall("e", 14.4, ["crate.stack.a"])
-    r.wall("w", 12.6, ["crate.stack.c", 0.4, "barrel.4"])
+    r.wall("w", 12.6, ["crate.stack.c", 0.4, "barrel.4", 0.4, "crate.stack.a"])
     r.person("crew.b", 9.0, 12.4, 40)
     return r
 
@@ -1066,7 +1065,7 @@ def factory():
     r.wall("n", 1.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "rack.paint", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2", "locker.row.2", 0.4, "bench.work.3", 0.4])
     r.wall("n", 42.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "tank.2", 0.2, "tank.2", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2"])
     r.wall("w", 2.0, ["crate.stack.a", "crate.stack.b", 0.4, "barrel.4", "barrel.4", 0.6, "crate.stack.a", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.4, "cabinet.power", "cabinet.power"])
-    r.wall("w", 38.4, ["locker.row.2", 0.4, "bench.work.3", 0.4, "crate.stack.b", 0.4, "tank.2"])
+    r.wall("w", 43.6, ["locker.row.2", 0.4, "bench.work.3", 0.4, "crate.stack.b", 0.4, "tank.2"])
     r.wall("e", 2.0, ["tank.4", 0.3, "tank.4", 0.3, "tank.4", 0.5, "cabinet.power", "cabinet.power", 0.5, "crate.stack.a", "crate.stack.b", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.5, "crate.stack.a", 0.4, "barrel.4", "barrel.4", 0.5, "bench.work.3"])
     r.wall("s", 2.0, ["crate.stack.b", "crate.stack.a", 1.0, "gantry.4", "gantry.4", "gantry.4", "gantry.4", 1.0, "crate.stack.a", "crate.stack.b", 1.0, "barrel.4", "barrel.4", 1.0, "hopper.4", 0.4, "hopper.4"])
     for x, y in ((12.0, 46.0), (26.0, 46.0), (44.0, 46.0)):

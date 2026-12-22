@@ -2446,7 +2446,7 @@ export function ownEvaAirlockCycle(ctx: ReadContext) {
 export function visibleEvaBodies(ctx: ReadContext) {
   const origin = spaceObserver(ctx);
   if (!origin) return [];
-  const { admitted: admission, point: center, cells } = origin;
+  const { admitted: admission, cells } = origin;
   const actor = ctx.db.character.id.find(admission.characterId);
   if (!actor) return [];
   const out = [];
@@ -2459,7 +2459,10 @@ export function visibleEvaBodies(ctx: ReadContext) {
     ])) {
       if (++examined > 512) return out;
       if (body.systemId !== admission.systemId) continue;
-      if (body.characterId !== actor.id && !withinSpaceDiscovery(center, body))
+      if (
+        body.characterId !== actor.id &&
+        !withinSpaceDiscovery(origin.point, body)
+      )
         continue;
       const character = ctx.db.character.id.find(body.characterId);
       if (!character) continue;

@@ -158,6 +158,7 @@ export function createStationView(
         height: STATION_OPENING_HEIGHT_M[kind],
         kind: kind as "sliding",
       });
+      geometry.light([], 0.7);
       source = geometry.build(`station-door:${key}`, scene)!;
       source.parent = parent;
       source.material = materials.solid;
@@ -325,9 +326,16 @@ export function createStationView(
         visible = next;
         changed = true;
       }
+      const own = station.roomAt(frame.deck, ...frame.player)?.id;
+      // One square of furniture in full detail a frame, so walking stays even.
+      let most = frame.dt === Infinity ? Infinity : 1;
       for (const id of visible) {
         const view = rooms.get(id),
           state = shown.get(id)!;
+        if (view?.furniture.update(frame.player, id === own, most)) {
+          changed = true;
+          most--;
+        }
         view?.sides.forEach(({ side, full, low }, i) => {
           const isLow = stationWallIsLow(side, frame.player, frame.toCamera);
           if (state[i] === isLow) return;

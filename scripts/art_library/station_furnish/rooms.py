@@ -9,7 +9,8 @@ from math import cos, radians, sin
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PLAN = json.loads((HERE.parents[2] / "packages/content/src/station-keystone.v1.json").read_text())
+# FURNISH_PLAN checks the same furniture against a plan that is still on its way.
+PLAN = json.loads(Path(os.environ.get("FURNISH_PLAN") or HERE.parents[2] / "packages/content/src/station-keystone.v1.json").read_text())
 ROOMS = {r["id"]: r for r in PLAN["rooms"]}
 # Built by build.py --glb; a draft of it can stand in while pieces change.
 FACTS = json.loads(Path(os.environ.get("FURNISH_PIECES", HERE / "pieces.json")).read_text())["pieces"]

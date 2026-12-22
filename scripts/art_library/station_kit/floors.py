@@ -49,13 +49,58 @@ for n in (1, 2, 4):
     def _(p, n=n):
         base(p, n, n)
         for i in range(n):
-            slab(p, i, 0, i + 1, n, shade=G * (0.72, 0.80, 0.68, 0.76)[i % 4], gap=0.007)
+            # Plates of 2 m, the joints staggered from row to row.
+            cuts = [0, *range(1 + i % 2, n, 2), n]
+            for j, (a, b) in enumerate(zip(cuts, cuts[1:])):
+                slab(p, i, a, i + 1, b, shade=G * (0.72, 0.82, 0.66, 0.77)[(i + 2 * j) % 4], gap=0.009)
         # Raised tread: short crossed bars, sparse enough to stay calm from above.
         for i in range(n * 2):
             for j in range(n * 2):
                 x, y, s = i * 0.5 + 0.25, j * 0.5 + 0.25, 1 if (i + j) % 2 else -1
                 a, b = 0.11, 0.022
-                p.flat("metal", [(x - a - b * s, y - a * s + b), (x - a + b * s, y - a * s - b), (x + a + b * s, y + a * s - b), (x + a - b * s, y + a * s + b)], 0, 0, 0.004, "top", G * 1.05)
+                p.flat("metal", [(x - a - b * s, y - a * s + b), (x - a + b * s, y - a * s - b), (x + a + b * s, y + a * s - b), (x + a - b * s, y + a * s + b)], 0, 0, 0.004, "top", G * 1.3)
+
+
+# ---- the border of a street or a hall ----------------------------------------------------------------
+def border(p, x0, x1):
+    """Along a wall at y = 0: a drain, a kerb, the faction's light line and a plate, one metre deep."""
+    p.face("dark", [(x0, 0, -0.10), (x1, 0, -0.10), (x1, 0.99, -0.10), (x0, 0.99, -0.10)])
+    for a, b, k in ((0.10, 0.20, 0.8), (0.50, 0.707, 0.8), (0.762, 0.992, 1.0)):
+        p.box("metal", (x0, x1), (a, b), (-0.06, 0), 0.010, skip="dlr", shade=G * k)
+    n = round((x1 - x0) / 0.125)
+    for i in range(n):
+        x = x0 + (i + 0.5) * (x1 - x0) / n
+        p.box("metal", (x - 0.035, x + 0.035), (0.20, 0.50), (-0.07, -0.012), 0, skip="dfb", shade=0.34)
+    p.box("emit_a", (x0, x1), (0.717, 0.752), (-0.05, -0.005), 0, skip="dlrfb")
+
+
+for n in (1, 2, 4):
+
+    @piece(f"floor.edge.{n}", (n, 1, 0), "Border along a wall: drain, kerb and the light line; the wall lies at Y=0", ("light",))
+    def _(p, n=n):
+        border(p, 0, n)
+
+    @piece(f"floor.mark.line.{n}", (n, 0, 0), "Yellow line between a walkway and its border; runs along Y=0")
+    def _(p, n=n):
+        for i in range(n):
+            p.flat("yellow", [(i + (0.012 if i % 3 == 1 else 0), -0.045), (i + 1, -0.045), (i + 1, 0.045), (i + (0.012 if i % 3 == 1 else 0), 0.045)], 0, 0, 0.005, "top", (1, 0.92, 0.96, 0.9)[i % 4])
+
+    @piece(f"floor.mark.hazard.{n}", (n, 0, 0), "Keep-clear band in front of a door, on the yellow line; runs along Y=0")
+    def _(p, n=n):
+        for y in (-0.21, 0.21):
+            p.flat("yellow", [(0, y - 0.025), (n, y - 0.025), (n, y + 0.025), (0, y + 0.025)], 0, 0, 0.005, "top")
+        for i in range(n * 4):
+            x = i * 0.25 + 0.02
+            p.flat("yellow", [(x, -0.15), (x + 0.10, -0.15), (x + 0.21, 0.15), (x + 0.11, 0.15)], 0, 0, 0.005, "top", (1, 0.92, 0.97)[i % 3])
+
+
+@piece("floor.edge.corner", (1, 1, 0), "Border where two walls meet, walls at X=0 and Y=0", ("light",))
+def _(p):
+    base(p, 1, 1)
+    slab(p, 0, 0, 0.707, 0.707, shade=G * 0.8)
+    p.prism("metal", [(0.762, 0.762), (0.99, 0.762), (0.99, 0.99), (0.762, 0.99)], -0.06, 0, "z", 0.010, 1, G, skip_ends="0")
+    for x, y in (((0.717, 1), (0.717, 0.752)), ((0.717, 0.752), (0.752, 1))):
+        p.box("emit_a", x, y, (-0.05, -0.005), 0, skip="dlrfb")
 
 
 @piece("floor.deck.4b", (4, 4, 0), "Graphite deck with a flush service hatch")
