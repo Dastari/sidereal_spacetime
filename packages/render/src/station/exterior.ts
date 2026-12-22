@@ -20,6 +20,7 @@ import { createStationGeometry, type StationGeometry } from "./geometry";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
 import {
   createStationMaterials,
+  type StationPaintSet,
   stationPaletteRow,
   type StationMaterials,
 } from "./materials";
@@ -247,6 +248,7 @@ export function createStationExteriors(
   scene: Scene,
   options: {
     pieces?: Partial<StationPieceSet>;
+    paintSets?: readonly StationPaintSet[];
     onError?: (error: unknown) => void;
     /** Draws the people behind the glass, in the frame of the station. */
     crew?: (root: TransformNode) => StationCrew;
@@ -272,7 +274,8 @@ export function createStationExteriors(
     const root = new TransformNode(`station-exterior:${pose.id}`, scene);
     const structure = hostedStation({ ...pose, stationId: pose.id });
     const materials =
-      structure && createStationMaterials(scene, structure.plan);
+      structure &&
+      createStationMaterials(scene, structure.plan, options.paintSets);
     found = {
       key,
       root,

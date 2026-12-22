@@ -489,8 +489,10 @@ const hullGlass: StationPiece<{
   const bays = Math.max(1, Math.round(length / 4));
   if (part === "glow") {
     // A cheap picture of a room: bright low down, darker towards the ceiling.
-    sink.box("glow_low", [0, -0.2, 0.9], [length, -0.12, 2.2], { skip: "udb" });
-    sink.box("glow_high", [0, -0.2, 2.2], [length, -0.12, height], {
+    sink.box("emit_b_mid", [0, -0.2, 0.9], [length, -0.12, 2.2], {
+      skip: "udb",
+    });
+    sink.box("emit_b_low", [0, -0.2, 2.2], [length, -0.12, height], {
       skip: "udb",
     });
     return;
@@ -516,7 +518,7 @@ const roofGlass: StationPiece<{
   const rise = Math.min(w, d) * 0.12,
     inset = Math.min(w, d) * 0.22;
   if (part !== "frame") {
-    const slot = part === "glow" ? "glow_high" : "glass";
+    const slot = part === "glow" ? "emit_b_low" : "glass";
     sink.plate(
       slot,
       [
