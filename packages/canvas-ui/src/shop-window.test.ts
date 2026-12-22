@@ -50,7 +50,10 @@ describe("full shop", () => {
   });
   it("buys several of a stacking good and never more than the wallet allows", () => {
     const f = open("weapons", undefined, { credits: 40 });
-    f.click("shop-good-ammo-mag-carbine");
+    // As when the player walks up to the magazines.
+    (f.window as ReturnType<typeof createShopWindow>).show("ammo-mag-carbine");
+    f.paint();
+    expect(f.ui.hits.some((h) => h.id === "shop-good-pistol")).toBe(false);
     f.click("shop-quantity-all");
     f.click("shop-buy");
     expect(f.actions.buy).toHaveBeenCalledWith("ammo-mag-carbine", 3, 12);

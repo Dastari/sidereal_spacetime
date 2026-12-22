@@ -83,6 +83,8 @@ export function createShopWindow(
   actions: ShopActions,
   start: { definitionId?: string } = {},
 ) {
+  const sectionOf = (id?: string) =>
+    (id && read().goods.find((g) => g.definition.id === id)?.section) || ALL;
   let owner: CanvasUI | undefined;
   let manager: ReturnType<typeof createWindowManager>;
   let shelf: ReturnType<typeof createScrollArea>;
@@ -90,7 +92,8 @@ export function createShopWindow(
   let amount: ReturnType<typeof createQuantityPicker>;
   let figure: ReturnType<typeof createCrewFigure> | undefined;
   let mode: "buy" | "sell" = "buy",
-    section = "",
+    /** A good asked for by name opens in its own section, so it is in sight. */
+    section = sectionOf(start.definitionId),
     chosen = start.definitionId ?? "",
     offered = "",
     quantity = 1,
@@ -546,7 +549,7 @@ export function createShopWindow(
     /** Show one good, for example the one the player walked up to. */
     show(definitionId: string) {
       mode = "buy";
-      section = "";
+      section = sectionOf(definitionId);
       chosen = definitionId;
       quantity = 1;
       opened = true;
