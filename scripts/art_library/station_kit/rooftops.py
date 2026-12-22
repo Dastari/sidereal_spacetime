@@ -193,10 +193,12 @@ def _(p):
         p.prism("emit_b", sector(17.49, 17.54, mid - 0.05, mid + 0.05, 2), 0.72, 0.90, "z", 0)
         if i % 3 == 1:
             p.light(18.2 * cos(mid), 18.2 * sin(mid), 0.8, "emit_b", 60, 0.6)
-    # Corner of the square roof outside the ring.
-    for lo, hi in ((0, pi / 4), (pi / 4, pi / 2)):
-        arc = [(17.8 * cos(lo + (hi - lo) * i / 9), 17.8 * sin(lo + (hi - lo) * i / 9)) for i in range(10)]
-        p.flat("metal", arc + [(18, 18)], 0, 0, 0.02, "top", G * 0.85)
+    # Corner of the square roof outside the ring, in small faces so that the ring lamps fade out over it.
+    edge = lambda a, t: tuple(v * (17.8 + (18 / max(cos(a), sin(a)) - 17.8) * t) for v in (cos(a), sin(a)))
+    for i in range(12):
+        a, b = pi / 24 * i, pi / 24 * (i + 1)
+        for k in range(4):
+            p.face("metal", [(*edge(x, t / 4), 0.02) for x, t in ((a, k), (a, k + 1), (b, k + 1), (b, k))], shade=G * 0.85)
     ring = lambda k: (R * cos(pi / 2 * k / (n + 0.7)), 1.1 + H * sin(pi / 2 * k / (n + 0.7)))
     for k in range(n):
         (r0, z0), (r1, z1) = ring(k), ring(k + 1)
