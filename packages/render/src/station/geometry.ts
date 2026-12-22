@@ -69,7 +69,8 @@ export interface StationSink {
   at(x: number, y: number, z?: number, turn?: number): StationSink;
 }
 
-/** A shining surface: its middle and half its sides, as arrows. */
+/** A shining surface: its middle and half its sides, as arrows. It shines to
+ * the side that `u` x `v` points to. */
 export interface StationGlow {
   at: Point3;
   u: Point3;

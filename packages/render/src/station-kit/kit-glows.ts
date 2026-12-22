@@ -91,9 +91,12 @@ function cardOf(
     else sides.set(key, { normal, area });
   }
   if (!sides.size) return undefined;
-  const { normal, area } = [...sides.values()].reduce((a, b) =>
-    b.area > a.area * 1.001 ? b : a,
-  );
+  // Equal sides: the top first, then the front.
+  const rank = ({ normal, area }: { normal: Point3; area: number }) =>
+      area * (1 + 0.03 * normal[2] - 0.02 * normal[1]),
+    { normal, area } = [...sides.values()].reduce((a, b) =>
+      rank(b) > rank(a) ? b : a,
+    );
   const points = triangles.flat(),
     e1 = unit(cross(Math.abs(normal[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1], normal)),
     e2 = cross(normal, e1);
@@ -130,7 +133,8 @@ function cardOf(
       (v[k]! * (v0 + v1)) / 2 +
       normal[k]! * (round ? (n0 + n1) / 2 : n1),
   ) as Point3;
-  const [a, b] = w >= h ? [u, v] : [v, u];
+  // Turned so that `u` x `v` points to where it shines.
+  const [a, b] = w >= h ? [u, v] : [v, u.map((n) => -n) as Point3];
   return {
     at,
     u: a.map((k) => (k * long) / 2) as Point3,

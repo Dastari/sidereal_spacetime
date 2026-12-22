@@ -46,6 +46,8 @@ describe("cards from the kit", () => {
     expect(size(line.u)).toBeCloseTo(4, 2);
     expect(size(line.v)).toBeLessThan(0.1);
     expect(line.row).toBe(3);
+    // It shines away from the wall: station -Y is +Z in the renderer.
+    expect(line.u[0] * line.v[1] - line.u[1] * line.v[0]).toBeGreaterThan(0);
     // Upright on the wall: the renderer has Y up.
     expect(Math.abs(line.v[1])).toBeGreaterThan(0.02);
   });

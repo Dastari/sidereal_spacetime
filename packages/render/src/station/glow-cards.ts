@@ -70,7 +70,12 @@ export function joinStationGlows(
   const out: StationGlow[] = [],
     lines = new Map<
       string,
-      { first: StationGlow; along: Point3; parts: [number, number][] }
+      {
+        first: StationGlow;
+        along: Point3;
+        v: Point3;
+        parts: [number, number][];
+      }
     >();
   for (const glow of glows) {
     const long = length(glow.u);
@@ -78,23 +83,26 @@ export function joinStationGlows(
       out.push(glow);
       continue;
     }
-    let along = glow.u.map((n) => n / long) as Point3;
-    if ((along.find((n) => Math.abs(n) > 1e-3) ?? 1) < 0)
+    let along = glow.u.map((n) => n / long) as Point3,
+      v = glow.v;
+    if ((along.find((n) => Math.abs(n) > 1e-3) ?? 1) < 0) {
       along = along.map((n) => -n) as Point3;
+      v = v.map((n) => -n) as Point3;
+    }
     const middle = dot(glow.at, along),
       key = [
         glow.slot,
         glow.row,
         ...along.map((n) => Math.round(n * 200)),
         ...glow.at.map((n, k) => Math.round((n - along[k]! * middle) * 25)),
-        ...glow.v.map((n) => Math.round(Math.abs(n) * 100)),
+        ...v.map((n) => Math.round(n * 100)),
       ].join(),
       line = lines.get(key);
     const part: [number, number] = [middle - long, middle + long];
     if (line) line.parts.push(part);
-    else lines.set(key, { first: glow, along, parts: [part] });
+    else lines.set(key, { first: glow, along, v, parts: [part] });
   }
-  for (const { first, along, parts } of lines.values()) {
+  for (const { first, along, v, parts } of lines.values()) {
     parts.sort((a, b) => a[0] - b[0]);
     const add = ([from, to]: [number, number]) => {
       const middle = dot(first.at, along),
@@ -103,6 +111,7 @@ export function joinStationGlows(
         ...first,
         at: first.at.map((n, k) => n + along[k]! * by) as Point3,
         u: along.map((n) => (n * (to - from)) / 2) as Point3,
+        v,
       });
     };
     let now = parts[0]!;
@@ -199,8 +208,9 @@ export function createStationGlow(
       cards = size / STRIDE / 4;
       const indices = new Uint32Array(cards * 6);
       for (let i = 0; i < cards; i++)
+        // Seen from its front only: a lamp behind a wall does not peek over it.
         indices.set(
-          [0, 1, 2, 0, 2, 3].map((n) => n + i * 4),
+          [0, 2, 1, 0, 3, 2].map((n) => n + i * 4),
           i * 6,
         );
       if (!material) {
@@ -215,7 +225,6 @@ export function createStationGlow(
           },
         );
         material.disableDepthWrite = true;
-        material.backFaceCulling = false;
         // Only adds light; the picture's own alpha stays.
         material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
       }
