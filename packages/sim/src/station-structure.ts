@@ -18,6 +18,7 @@ import {
   type StationPoint,
   type StationRect,
   type StationRoom,
+  type StationSide,
   type StationWing,
 } from "@sidereal/content/station-plan";
 import type {
@@ -53,6 +54,8 @@ export interface StationWall {
   b: StationPoint;
   /** Rooms on the left and right going from a to b. Undefined is outside. */
   rooms: [string | undefined, string | undefined];
+  /** Outer walls only: people see out, and `glassMode` says what shows in. */
+  glass?: true;
 }
 /** A door, window, arch or counter in a wall, or a joint between two wings. */
 export interface StationOpening {
@@ -207,7 +210,11 @@ function without(from: StationRect, hole: StationRect): StationRect[] {
     ] as StationRect[]
   ).filter(([x0, y0, x1, y1]) => x1 > x0 && y1 > y0);
 }
-const withoutAll = (from: StationRect, holes: readonly StationRect[]) =>
+/** What is left of a rectangle without some others, as rectangles. */
+export const rectsWithout = (
+  from: StationRect,
+  holes: readonly StationRect[],
+) =>
   holes.reduce((left, hole) => left.flatMap((r) => without(r, hole)), [from]);
 
 /** Footprint (w, d) and height of each fixture kind that has none in the plan. */
@@ -291,14 +298,14 @@ export function compileStation(plan: StationPlan): CompiledStation {
       floors:
         room.kind === "void"
           ? []
-          : withoutAll(
+          : rectsWithout(
               room.rect,
               holes.map(({ rect }) => rect),
             ).map(place),
       drawnFloors:
         room.kind === "void"
           ? []
-          : withoutAll(
+          : rectsWithout(
               room.rect,
               [...holes, ...wells].map(({ rect }) => rect),
             ).map(place),
@@ -541,7 +548,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
             link.stops.some(({ deck }) => deck === room.deck),
         )
         .map(({ rect }) => rect);
-      withoutAll(room.rect, landings).forEach((rect, i) =>
+      rectsWithout(room.rect, landings).forEach((rect, i) =>
         decks.get(room.deck)!.blockers.push({
           id: `${room.id}:${i}`,
           deck: room.deck,
@@ -596,19 +603,62 @@ export function compileStation(plan: StationPlan): CompiledStation {
   return { plan, decks, rooms, roomAt };
 }
 
-const PLANS: readonly StationPlan[] = [KEYSTONE_PLAN];
-const compiledPlans = new Map<string, CompiledStation>();
-/** The compiled layout a hosted station points to, built once per revision. */
-export function stationStructure(planId: string, revision: number) {
-  const key = `${planId}@${revision}`;
-  let station = compiledPlans.get(key);
-  if (!station) {
-    const plan = PLANS.find((p) => p.id === planId && p.revision === revision);
-    if (!plan) return undefined;
-    compiledPlans.set(key, (station = compileStation(plan)));
-  }
-  return station;
+/** Which plan a hosted station uses. Players will change the plan of their own
+ * station, so the station is part of the question. */
+export interface StationPlanRef {
+  stationId: string;
+  planId: string;
+  planRevision: number;
 }
+/** Finds a plan document. Called once per station and revision while it is in
+ * use, so it may read a table and parse text. */
+export type StationPlanSource = (
+  ref: StationPlanRef,
+) => StationPlan | undefined;
+
+/** Plans that ship with the game. */
+const PINNED: readonly StationPlan[] = [KEYSTONE_PLAN];
+export const pinnedStationPlan = (planId: string, revision: number) =>
+  PINNED.find((plan) => plan.id === planId && plan.revision === revision);
+
+const byPlan = new WeakMap<StationPlan, CompiledStation | "broken">();
+const byStation = new Map<string, CompiledStation | "broken">();
+/** Enough for every station of a system; an old revision falls out. */
+const STATIONS_KEPT = 64;
+/**
+ * The compiled layout of a hosted station, built once per plan revision.
+ * Undefined when nobody has the plan or it cannot be built: one bad plan never
+ * stops the world. On the server ask `stationStructureFor`, which also reads
+ * plans from the database.
+ */
+export function hostedStation(
+  ref: StationPlanRef,
+  source?: StationPlanSource,
+): CompiledStation | undefined {
+  const key = `${ref.stationId}|${ref.planId}@${ref.planRevision}`;
+  let station = byStation.get(key);
+  if (!station) {
+    const plan =
+      source?.(ref) ?? pinnedStationPlan(ref.planId, ref.planRevision);
+    if (!plan) return undefined;
+    station = byPlan.get(plan);
+    if (!station) {
+      try {
+        station = compileStation(plan);
+      } catch {
+        station = "broken";
+      }
+      byPlan.set(plan, station);
+    }
+    if (byStation.size >= STATIONS_KEPT)
+      byStation.delete(byStation.keys().next().value!);
+    byStation.set(key, station);
+  }
+  return station === "broken" ? undefined : station;
+}
+/** The compiled layout of a plan that ships with the game. */
+export const stationStructure = (planId: string, revision: number) =>
+  hostedStation({ stationId: "", planId, planRevision: revision });
 
 /** The direction the wall under a joint runs along. */
 function jointAxis(room: StationRoom, at: StationPoint): "x" | "y" {
@@ -660,6 +710,23 @@ function addWall(
         )
         .filter(([p, q]) => q - p > 1e-6);
     }
+  const room = left ?? right!,
+    facing: StationSide = axis === "x" ? (left ? "s" : "n") : left ? "e" : "w";
+  const panes =
+    kind === "hull" ? (room.outer?.filter((o) => o.side === facing) ?? []) : [];
+  const isGlass = (u: number) =>
+    panes.some(({ from = -Infinity, to = Infinity }) => u > from && u < to);
+  for (const { from, to } of panes)
+    for (const edge of [from, to])
+      if (edge !== undefined)
+        parts = parts.flatMap(([p, q]): [number, number][] =>
+          p < edge && edge < q
+            ? [
+                [p, edge],
+                [edge, q],
+              ]
+            : [[p, q]],
+        );
   for (const [p, q] of parts) {
     const point = (u: number): StationPoint =>
       wingToStation(wing, axis === "x" ? [u, line] : [line, u]);
@@ -671,6 +738,7 @@ function addWall(
       a: point(p),
       b: point(q),
       rooms: [left?.id, right?.id],
+      ...(isGlass((p + q) / 2) ? { glass: true as const } : {}),
     });
   }
 }
@@ -711,16 +779,10 @@ const insideConvex = (p: StationPoint, polygon: readonly StationPoint[]) =>
 export const STATION_ENTRY_RANGE_M = 250;
 /** Metres from a world point to a placed station, 0 when over its rooms. */
 export function stationDistanceM(
-  host: {
-    planId: string;
-    planRevision: number;
-    x: number;
-    y: number;
-    heading: number;
-  },
+  host: StationPlanRef & { x: number; y: number; heading: number },
   point: { x: number; y: number },
+  station = hostedStation(host),
 ) {
-  const station = stationStructure(host.planId, host.planRevision);
   if (!station) return Infinity;
   const c = Math.cos(host.heading),
     s = Math.sin(host.heading),

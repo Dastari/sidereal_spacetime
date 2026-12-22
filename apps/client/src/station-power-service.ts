@@ -16,7 +16,10 @@ import {
   stationBreakerId,
   type StationPowerNet,
 } from "@sidereal/sim/station-power";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  hostedStation,
+  type StationPlanRef,
+} from "@sidereal/sim/station-structure";
 
 type Reading =
   ReturnType<DbConnection["db"]["ownStationPower"]["iter"]> extends Iterable<
@@ -51,10 +54,9 @@ const REASONS: Record<string, string> = {
 };
 
 const nets = new WeakMap<StationServices, StationPowerNet["capacityJ"]>();
-function capacities(services: StationServices) {
+function capacities(services: StationServices, host: StationPlanRef) {
   let found = nets.get(services);
-  const { plan } =
-    stationStructure(services.planId, services.planRevision) ?? {};
+  const { plan } = hostedStation(host) ?? {};
   if (!found && plan)
     nets.set(services, (found = compileStationPower(plan, services).capacityJ));
   return found;
@@ -202,7 +204,7 @@ export function openStationPowerService(
     const batteries = services.equipment.filter(
         (e) => family(e) === "battery" && !broken.has(e.id),
       ),
-      full = (id: string) => capacities(services)?.get(id) ?? 0,
+      full = (id: string) => capacities(services, host)?.get(id) ?? 0,
       capacity = batteries.reduce((sum, { id }) => sum + full(id), 0);
     const charge = (id: string) => {
       const d = devices.get(id);

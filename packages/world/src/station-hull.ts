@@ -4,11 +4,9 @@ import type { Identity } from "spacetimedb";
 import type { RigidBody } from "@sidereal/sim/collision";
 import { EVA, evaWorldContact, type EvaFreeState } from "@sidereal/sim/eva";
 import { stationHullModel, stationRigidBody } from "@sidereal/sim/station-hull";
-import {
-  stationDistanceM,
-  stationStructure,
-} from "@sidereal/sim/station-structure";
+import { stationDistanceM } from "@sidereal/sim/station-structure";
 import type world from "./index";
+import { stationStructureFor } from "./station-plans";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 
 type Db = ReducerCtx<(typeof world)["schemaType"]>["db"];
@@ -23,9 +21,11 @@ export function stationBodies(
 ): RigidBody[] {
   const bodies: RigidBody[] = [];
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
-    const station = stationStructure(host.planId, host.planRevision);
+    const station = stationStructureFor(db, host);
     if (!station || host.stage === "off") continue;
-    const near = ships.filter((ship) => stationDistanceM(host, ship) <= NEAR_M);
+    const near = ships.filter(
+      (ship) => stationDistanceM(host, ship, station) <= NEAR_M,
+    );
     if (!near.length) continue;
     // Until it is public, only ships of people who know it can touch it.
     const solidFor = new Set(
@@ -56,10 +56,10 @@ export function stationContact(
   body: EvaFreeState,
 ) {
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
-    const station = stationStructure(host.planId, host.planRevision);
+    const station = stationStructureFor(db, host);
     if (
       !station ||
-      stationDistanceM(host, body) > EVA.bodyRadiusM + 1 ||
+      stationDistanceM(host, body, station) > EVA.bodyRadiusM + 1 ||
       !stationKnownTo(db, host, owner)
     )
       continue;

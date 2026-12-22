@@ -7,22 +7,42 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import {
   STATION_PALETTE_COLUMNS as COLUMNS,
+  STATION_PAINT_SET_ROW,
   STATION_PALETTE_ROWS as ROWS,
   STATION_SLOTS,
   type StationSlot,
 } from "./geometry";
 
-const GLOWING = new Set<StationSlot>(["emit_a", "emit_b"]);
-const paints = (district: string): Record<StationSlot, string> => ({
-  primary: "#c3c6cd",
-  secondary: "#30343d",
-  accent: district,
-  trim: "#8a90a0",
-  metal: "#4b515d",
-  dark: "#11141a",
-  emit_a: district,
-  emit_b: "#ff9d3a",
-  glass: "#7fd0ff",
+const GLOWING = new Set<StationSlot>([
+  "emit_a",
+  "emit_b",
+  "emit_a_mid",
+  "emit_a_low",
+  "emit_b_mid",
+  "emit_b_low",
+]);
+type Paint = readonly [r: number, g: number, b: number];
+/** Colours 0..255 for the slots it changes. Glowing slots are lamp colours. */
+export type StationPaintSet = Partial<Record<StationSlot, Paint>>;
+const read = (hex: string, part = 1): Paint => [
+  parseInt(hex.slice(1, 3), 16) * part,
+  parseInt(hex.slice(3, 5), 16) * part,
+  parseInt(hex.slice(5, 7), 16) * part,
+];
+const paints = (district: string): Record<StationSlot, Paint> => ({
+  primary: read("#c3c6cd"),
+  secondary: read("#30343d"),
+  accent: read(district),
+  trim: read("#8a90a0"),
+  metal: read("#4b515d"),
+  dark: read("#11141a"),
+  emit_a: read(district),
+  emit_b: read("#ff9d3a"),
+  glass: read("#7fd0ff"),
+  emit_a_mid: read(district, 0.4),
+  emit_a_low: read(district, 0.1),
+  emit_b_mid: read("#ff9d3a", 0.4),
+  emit_b_low: read("#ff9d3a", 0.15),
 });
 /** How a row of the table is lit: all of it, without the machines and signs, or
  * by emergency lamps only. */
@@ -41,14 +61,21 @@ export const stationPaletteRow = (plan: StationPlan, district: string) =>
     plan.districts.findIndex(({ id }) => id === district),
   );
 
-export function createStationMaterials(scene: Scene, plan: StationPlan) {
+export function createStationMaterials(
+  scene: Scene,
+  plan: StationPlan,
+  /** Fixed paints, in rows from `STATION_PAINT_SET_ROW`. */
+  sets: readonly StationPaintSet[] = [],
+) {
   const albedo = new Uint8Array(COLUMNS * ROWS * 4),
     emissive = new Uint8Array(COLUMNS * ROWS * 4);
   for (let row = 0; row < ROWS; row++) {
-    const colors = paints(plan.districts[row]?.color ?? "#c9d6e8");
+    const colors = {
+      ...paints(plan.districts[row]?.color ?? "#c9d6e8"),
+      ...sets[row - STATION_PAINT_SET_ROW],
+    };
     STATION_SLOTS.forEach((slot, column) => {
-      const hex = colors[slot],
-        rgb = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)),
+      const rgb = colors[slot],
         texel = (row * COLUMNS + column) * 4;
       albedo.set([...(GLOWING.has(slot) ? [8, 8, 8] : rgb), 255], texel);
       emissive.set([...(GLOWING.has(slot) ? rgb : [0, 0, 0]), 255], texel);
@@ -93,18 +120,24 @@ export function createStationMaterials(scene: Scene, plan: StationPlan) {
   return {
     solid,
     clear,
-    /** Light one row differently. Cheap: two textures of 16 by 16. */
+    /** Light one row differently. Cheap: two small textures. */
     light(row: number, how: StationLighting) {
       STATION_SLOTS.forEach((slot, column) => {
-        const texel = (row * COLUMNS + column) * 4;
+        const texel = (row * COLUMNS + column) * 4,
+          lamp = slot.startsWith("emit_a")
+            ? "emit_a"
+            : slot.startsWith("emit_b")
+              ? "emit_b"
+              : undefined,
+          part = slot.endsWith("_mid") ? 0.4 : slot.endsWith("_low") ? 0.12 : 1;
         for (let i = 0; i < 3; i++) {
           albedo[texel + i] =
             paint[texel + i]! * (how === "emergency" ? EMERGENCY.paint : 1);
           emissive[texel + i] =
-            how === "emergency" && (slot === "emit_a" || slot === "emit_b")
-              ? EMERGENCY[slot][i]!
+            how === "emergency" && lamp
+              ? EMERGENCY[lamp][i]! * part
               : glow[texel + i]! *
-                (how === "low" && slot === "emit_a" ? 0.4 : 1);
+                (how === "low" && lamp === "emit_a" ? 0.4 : 1);
         }
       });
       colors.update(albedo);

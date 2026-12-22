@@ -10,10 +10,7 @@ import {
   type StationPowerLevel,
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
-import {
-  stationStructure,
-  wingToStation,
-} from "@sidereal/sim/station-structure";
+import { hostedStation, wingToStation } from "@sidereal/sim/station-structure";
 import {
   stationLiveOfRows,
   type StationDoorRow,
@@ -63,7 +60,7 @@ export function stationWaysView(
   input: StationWaysInput,
 ): StationWaysView | undefined {
   const { station: row, visit, at } = input,
-    station = stationStructure(row.planId, row.planRevision);
+    station = hostedStation(row);
   if (!station) return undefined;
   const rows = {
       doors: [...input.doors],

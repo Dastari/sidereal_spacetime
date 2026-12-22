@@ -428,6 +428,31 @@ export function callLift(
   );
   if (next !== state) saveLift(ctx, place.stationId, liftId, next);
 }
+/** For shops and stores: fetch what lies in a goods hoist on one deck and bring it
+ * to another. Whatever is put down in its cell travels like loose things in a lift.
+ * The caller has checked who asks. False when there is no such hoist. */
+export function sendHoist(
+  ctx: Context,
+  stationId: string,
+  hoistId: string,
+  fromDeck: number,
+  toDeck: number,
+): boolean {
+  const station = stationStructureOf(ctx, stationId),
+    shaft = station && stationWaysOf(station).shafts.get(hoistId);
+  if (shaft?.link.kind !== "hoist") return false;
+  const { spec } = shaft,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!spec.decks.includes(fromDeck) || !spec.decks.includes(toDeck))
+    return false;
+  const state = liftOf(shaft, stationLive(ctx, stationId));
+  const next = [fromDeck, toDeck].reduce(
+    (s, deck) => callStationLift(spec, s, deck, false, now),
+    state,
+  );
+  if (next !== state) saveLift(ctx, stationId, hoistId, next);
+  return true;
+}
 const DOOR_BUTTON_REACH_M = 2.2;
 /** The door and how far the person stands from it, whatever side they are on. */
 function doorInReach(ctx: Context, doorId: string, reachM: number) {

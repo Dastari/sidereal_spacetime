@@ -1,6 +1,7 @@
 /**
  * Where other station lanes join in (#490). Add one call per lane here and keep
- * the code in the lane's own file.
+ * the code in the lane's own file. Whether something has power: `stationPower`
+ * in station-power.ts.
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";

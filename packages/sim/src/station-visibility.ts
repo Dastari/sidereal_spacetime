@@ -16,6 +16,7 @@ import {
   type CompiledStation,
   type CompiledStationDeck,
 } from "./station-structure";
+import type { StationPoint } from "@sidereal/content/station-plan";
 
 const graphs = new WeakMap<CompiledStationDeck, DeckVisibilityGraph>();
 const answers = new WeakMap<
@@ -127,5 +128,94 @@ export function visibleStationRooms(
     if (kept.size >= ANSWERS_KEPT) kept.clear();
     kept.set(key, seen);
   }
+  return seen;
+}
+
+/** How near somebody in space must be to see into a room through glass. */
+export const STATION_GLASS_RANGE_M = 40;
+
+interface OpenGlass {
+  /** Outer walls of glass; the room is on the left going from a to b. */
+  panes: { a: StationPoint; b: StationPoint; rooms: string[] }[];
+  /** Rooms under a glass roof, and the outer walls to measure from. */
+  roofs: string[];
+  hull: { a: StationPoint; b: StationPoint }[];
+}
+const openGlass = new WeakMap<CompiledStation, OpenGlass>();
+function openGlassOf(station: CompiledStation): OpenGlass {
+  let found = openGlass.get(station);
+  if (found) return found;
+  const isOpen = (id: string | undefined) =>
+    !!id && station.rooms.get(id)?.glassMode === "open";
+  const decks = [...station.decks.values()];
+  /** The room itself, and an open room behind a fixed window in it. */
+  const behind = (id: string) => [
+    id,
+    ...decks
+      .flatMap(({ openings }) => openings)
+      .filter(({ kind, rooms }) => kind === "window" && rooms.includes(id))
+      .map(({ rooms }) => rooms[rooms[0] === id ? 1 : 0])
+      .filter(isOpen),
+  ];
+  const walls = decks.flatMap(({ walls }) => walls);
+  found = {
+    panes: walls
+      .filter(({ glass, rooms }) => glass && isOpen(rooms[0] ?? rooms[1]))
+      .map(({ a, b, rooms }) => ({
+        a: rooms[0] ? a : b,
+        b: rooms[0] ? b : a,
+        rooms: behind((rooms[0] ?? rooms[1])!),
+      })),
+    roofs: [...station.rooms.values()]
+      .filter(({ roof, id }) => roof === "glass" && isOpen(id))
+      .flatMap(({ id, below }) => [id, ...below.filter(isOpen)]),
+    hull: walls
+      .filter(({ kind }) => kind === "hull" || kind === "curtain")
+      .map(({ a, b }) => ({ a, b })),
+  };
+  openGlass.set(station, found);
+  return found;
+}
+const nearTo = (
+  [x, y]: StationPoint,
+  { a, b }: { a: StationPoint; b: StationPoint },
+  rangeM: number,
+) => {
+  const dx = b[0] - a[0],
+    dy = b[1] - a[1],
+    t = Math.min(
+      1,
+      Math.max(
+        0,
+        ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1),
+      ),
+    );
+  return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) <= rangeM;
+};
+/**
+ * Which rooms show through the glass to a ship or a person in space, at a point
+ * in the station frame. Only rooms the plan marks "open", only from close by
+ * and from the glass side, and never a room behind a door. A glass roof shows
+ * from every side, so its distance is to the nearest outer wall. The server
+ * sends people by this answer and the client draws rooms by it.
+ */
+export function roomsSeenFromSpace(
+  station: CompiledStation,
+  at: StationPoint,
+): ReadonlySet<string> {
+  const { panes, roofs, hull } = openGlassOf(station),
+    seen = new Set<string>();
+  for (const pane of panes) {
+    const { a, b, rooms } = pane,
+      outside =
+        (b[0] - a[0]) * (at[1] - a[1]) - (b[1] - a[1]) * (at[0] - a[0]) < 0;
+    if (outside && nearTo(at, pane, STATION_GLASS_RANGE_M))
+      for (const id of rooms) seen.add(id);
+  }
+  if (
+    roofs.length &&
+    hull.some((wall) => nearTo(at, wall, STATION_GLASS_RANGE_M))
+  )
+    for (const id of roofs) seen.add(id);
   return seen;
 }

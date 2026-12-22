@@ -4,12 +4,12 @@ import {
   isStationActorRole,
   isStationAdmissionSource,
 } from "@sidereal/sim/station-hosting";
-import { stationDeckId } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { resolveInteriorVisibility } from "./interior-visibility";
+import { personOf, stationPeopleSeenFromSpace } from "./station-outside";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
 import { currentNavigationOperatorSnapshots } from "./navigation-operator-presentation";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -330,32 +330,27 @@ function visibleStationBodies(
   if (!place) return undefined;
   const sight = stationSight(ctx, place),
     bodies = [];
-  for (const { body, visit, deck, x, y } of stationPeople(
-    ctx,
-    place.stationId,
-  )) {
-    if (body.id !== a.id && !sight.seesPerson({ deck, x, y, visit })) continue;
-    bodies.push({
-      body,
-      location: {
-        characterId: body.id,
-        visitId: visit.visitId,
-        instanceId: place.stationId,
-        deckId: stationDeckId(place.stationId, deck),
-        returnShipId: "",
-        returnX: 0,
-        returnY: 0,
-        revision: visit.revision,
-      },
-      standingElevationM: visit.z,
-    });
-  }
+  for (const person of stationPeople(ctx, place.stationId))
+    if (person.body.id === a.id || sight.seesPerson(person))
+      bodies.push(personOf(place.stationId, person));
   return { actor: a, instance: undefined, deck: undefined, bodies };
+}
+/** The bodies of `visibleInteriorBodies` and, from space, the people behind the
+ * open glass of a station nearby. Those belong to another place: their `shipId`
+ * is the station. For drawing people only, never for reach, aim or items. */
+export function visibleBodiesToDraw(ctx: Context) {
+  const inside = visibleInteriorBodies(ctx),
+    actor = inside?.actor ?? currentActor(ctx);
+  if (!actor) return undefined;
+  const outside = stationPeopleSeenFromSpace(ctx);
+  return inside
+    ? { ...inside, bodies: [...inside.bodies, ...outside] }
+    : { actor, instance: undefined, deck: undefined, bodies: outside };
 }
 /** Current same-deck bodies only; never account identities or inventory. Retained
  * disconnected/recovering bodies remain physically present and visible to crew. */
 export function currentInteriorCrew(ctx: Context) {
-  const visible = visibleInteriorBodies(ctx);
+  const visible = visibleBodiesToDraw(ctx);
   if (!visible) return [];
   // EMPTY activation returns before any new source admission or pinned visual resolver.
   let operatorSnapshot: (

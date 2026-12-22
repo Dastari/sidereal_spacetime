@@ -37,3 +37,29 @@ it("finds the room under a point on the right deck", () => {
     "factory",
   );
 });
+
+it("opens only the four places the owner chose to eyes outside", () => {
+  const open = KEYSTONE_PLAN.rooms.filter((r) => r.glassMode === "open");
+  expect(open.map(({ id }) => id).sort()).toEqual([
+    "arrivals",
+    "atrium",
+    "fcontrol",
+    "v-atrium",
+    "wharf",
+  ]);
+  expect(open.filter((r) => r.access === "staff").map((r) => r.id)).toEqual([
+    "fcontrol",
+  ]);
+});
+
+it("reports glass where there is no space outside", () => {
+  const plan = copy();
+  plan.rooms.find(({ id }) => id === "guns")!.outer = [
+    { side: "n", skin: "glass" },
+  ];
+  plan.rooms.find(({ id }) => id === "atrium")!.roof = "glass";
+  expect(stationPlanErrors(plan)).toEqual([
+    "guns has glass on side n without space there",
+    "atrium has a glass roof under another room",
+  ]);
+});
