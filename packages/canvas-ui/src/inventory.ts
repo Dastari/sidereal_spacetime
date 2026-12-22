@@ -791,6 +791,16 @@ export function createInventoryUI(
       r,
       look ?? (isPlainClothing(d.id) ? cosmetics?.appearance?.() : undefined),
     );
+  /** The icon of one item, in the colours it is worn in while it is equipped. */
+  const iconOf =
+    (state: InventoryState, item: InventoryItem): typeof icon =>
+    (ui, d, r) =>
+      itemIcon(
+        ui,
+        d,
+        r,
+        item.equipmentSlot ? wornLook(cosmetics, state.items) : undefined,
+      );
   /** Release glide, about 100 ms, from where the item was let go to where it lands. */
   function glide(d: InventoryDefinition, from: Rect, to: Rect, fade = false) {
     settle = reducedMotion()
@@ -1419,12 +1429,12 @@ export function createInventoryUI(
     });
     // An icon tile has the room to name its item; a footprint in the grid does not.
     const art = named ? { ...box, h: box.h - 20 } : box;
-    itemIcon(
-      ui,
-      d,
-      { x: art.x + 5, y: art.y + 5, w: art.w - 10, h: art.h - 10 },
-      item.equipmentSlot ? wornLook(cosmetics, state.items) : undefined,
-    );
+    iconOf(state, item)(ui, d, {
+      x: art.x + 5,
+      y: art.y + 5,
+      w: art.w - 10,
+      h: art.h - 10,
+    });
     if (named)
       drawText(ui, d.name, box.x + box.w / 2, box.y + box.h - 20, {
         size: 13,
@@ -2563,10 +2573,11 @@ export function createInventoryUI(
         ),
         item = hit && itemHits.get(hit.id)?.item,
         d = item && definition(item);
-      if (hit && d) tooltip(item, d, hit.rect, false);
+      if (hit && d) tooltip(state, item, d, hit.rect, false);
     }
   }
   function tooltip(
+    state: InventoryState,
     item: InventoryItem,
     d: InventoryDefinition,
     anchor: Rect,
@@ -2574,7 +2585,7 @@ export function createInventoryUI(
   ) {
     const pad = ui.inputModality === "gamepad";
     drawItemTooltip(ui, d, anchor, {
-      icon: itemIcon,
+      icon: iconOf(state, item),
       weapon: weaponDefinitionOf(item),
       quantity: item.quantity,
       hints: !acts
@@ -3185,6 +3196,7 @@ export function createInventoryUI(
               ui.width - active.rect.x - active.rect.w >= 384))
         )
           tooltip(
+            state,
             entry.item,
             d,
             pane && (active || clear)
