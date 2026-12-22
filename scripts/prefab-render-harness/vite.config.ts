@@ -202,6 +202,8 @@ export default defineConfig({
   },
   preview: { host: "127.0.0.1" },
   server: {
+    // For a capture that runs while somebody edits the source.
+    ...(process.env.NO_HMR ? { hmr: false } : {}),
     host: "127.0.0.1",
     fs: {
       allow: [repo],

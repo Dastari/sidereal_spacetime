@@ -1,0 +1,30 @@
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import type { KitPage } from "./kit/gallery-page";
+import { createStationMap } from "./station-map";
+
+/** The station map with a board in the Arrivals hall as "you are here". */
+export const stationMapPage: KitPage = {
+  id: "station-map",
+  title: "Station map",
+  create: (ui) => {
+    let guiding: string | undefined;
+    const map = createStationMap(
+      () => ({
+        plan: KEYSTONE_PLAN,
+        here: { wing: "main", deck: 2, room: "arrivals", at: [130, 123] },
+        guiding,
+      }),
+      {
+        guide: (room) => {
+          guiding = room;
+        },
+        close: () => {},
+      },
+    );
+    return ({ area, viewport }) => {
+      const height = Math.max(460, viewport.h - 20);
+      map.drawIn(ui, { ...area, h: height });
+      return height;
+    };
+  },
+};

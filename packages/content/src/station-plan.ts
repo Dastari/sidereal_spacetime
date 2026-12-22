@@ -158,6 +158,8 @@ export interface StationLane {
 export interface StationRoute {
   id: string;
   district: string;
+  /** Left out on a station with one wing. */
+  wing?: string;
   deck: number;
   points: StationPoint[];
 }
@@ -172,6 +174,13 @@ export interface StationFixture {
   size?: [number, number, number];
   material?: string;
   group?: string;
+  /** What a sign or a neon says, when it is not simply the room's name. */
+  text?: string;
+  /** A drawn shape beside the text, for example "bowl". */
+  icon?: string;
+  color?: string;
+  /** Where the posts of an overhead sign stand; `stationFloor` works them out. */
+  posts?: StationPoint[];
 }
 /** Things in space around the station, in the station frame. */
 export interface StationOutsideItem {

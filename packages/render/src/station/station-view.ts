@@ -239,6 +239,10 @@ export function createStationView(
     },
     onCut(listener) {
       cut.add(listener);
+      for (const [id, state] of shown)
+        rooms.get(id)?.sides.forEach(({ side }, i) => {
+          if (state[i] !== undefined) listener(id, side.normal, state[i]);
+        });
       return () => cut.delete(listener);
     },
   };
