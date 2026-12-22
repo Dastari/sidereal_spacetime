@@ -263,7 +263,8 @@ export function airlockSides(way: StationDoorway): WayBox[] {
   ]);
 }
 
-const sidesOf = ([x0, y0, x1, y1]: StationRect) =>
+/** The four edges of a rectangle, each with the way out. */
+export const sidesOf = ([x0, y0, x1, y1]: StationRect) =>
   [
     ["s", 0, y0, x0, x1, [0, -1]],
     ["n", 0, y1, x0, x1, [0, 1]],
@@ -380,20 +381,27 @@ export function stairSteps(stair: StationStair): WayBox[] {
   return boxes;
 }
 
-/** Railing around the hole a stair leaves in the deck it arrives at. */
-export function stairWell(stair: StationStair): WayBox[] {
+/** Where the hole a stair leaves in the deck it arrives at needs a railing. */
+export function stairWellRuns(
+  stair: StationStair,
+): [axis: 0 | 1, line: number, from: number, to: number][] {
   const open = stationLinkOpening(stair.link, stair.upper);
-  return sidesOf(stair.link.rect).flatMap(([side, axis, line, from, to]) =>
-    side !== open?.side
-      ? railing(axis, line, from, to)
-      : [
-          ...railing(axis, line, from, open.a[axis]),
-          ...railing(axis, line, open.b[axis], to),
-        ],
-  );
+  return sidesOf(stair.link.rect)
+    .flatMap(([side, axis, line, from, to]) =>
+      side !== open?.side
+        ? [[axis, line, from, to] as [0 | 1, number, number, number]]
+        : [
+            [axis, line, from, open.a[axis]] as [0 | 1, number, number, number],
+            [axis, line, open.b[axis], to] as [0 | 1, number, number, number],
+          ],
+    )
+    .filter(([, , from, to]) => to - from >= 0.05);
 }
+export const stairWell = (stair: StationStair): WayBox[] =>
+  stairWellRuns(stair).flatMap((run) => railing(...run));
 
-const faces = (normal: StationPoint, camera: TowardsCamera) =>
+/** Does this side stand between the camera and what is behind it? */
+export const faces = (normal: StationPoint, camera: TowardsCamera) =>
   normal[0] * camera[0] + normal[1] * camera[1] > 0.4;
 
 /** One storey of a lift shaft: posts, glass, the landing door's frame and its button. */
