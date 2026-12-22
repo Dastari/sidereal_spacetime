@@ -14,6 +14,7 @@ import {
   createStationWaysLink,
   STATION_WAY_KINDS,
   stationPiecesWithoutWays,
+  type StationMoment,
   type StationWaysState,
 } from "../station-ways-link";
 import {
@@ -26,6 +27,7 @@ interface StationSceneState {
   constructionDeckId?: string;
   /** Live doors, lifts and gates. Without them people open doors. */
   stationWays?: StationWaysState;
+  stationAudio?: (moment: StationMoment) => void;
   localX?: number;
   localY?: number;
   crewmates?: readonly { localX: number; localY: number }[];
@@ -100,16 +102,15 @@ export function createStationVessel(
     /** Start of a frame: the live doors and lifts, and where the body stands. */
     begin(state: StationSceneState, displayed: Displayed, dt: number) {
       live = !!state.stationWays && deckOf(state) !== undefined;
-      if (live)
-        ways.begin(
-          state.stationWays!,
-          { x: displayed.localX, y: displayed.localY },
-          {
-            x: state.localX ?? displayed.localX,
-            y: state.localY ?? displayed.localY,
-          },
-          dt,
-        );
+      if (!live) return;
+      const at = { x: displayed.localX, y: displayed.localY };
+      ways.begin(
+        state.stationWays!,
+        at,
+        { x: state.localX ?? at.x, y: state.localY ?? at.y },
+        dt,
+      );
+      state.stationAudio?.(ways.moment(at));
     },
     /** What the prediction must not mistake for a relocation: the deck changes
      * in the middle of a stair. */

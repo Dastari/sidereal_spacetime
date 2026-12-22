@@ -240,8 +240,8 @@ import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import { droneActions } from "./station-drones/actions";
-import type { StationWaysState } from "./station-ways-link";
-export type { StationWaysState } from "./station-ways-link";
+import type { StationMoment, StationWaysState } from "./station-ways-link";
+export type { StationMoment, StationWaysState } from "./station-ways-link";
 import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
@@ -336,6 +336,8 @@ export type SceneState = {
   selfCharacterId?: string;
   /** Moments of handheld weapon effects, for sound. */
   weaponAudio?: WeaponEventListener;
+  /** The doors and lifts of the station in each frame, for sound. */
+  stationAudio?: (moment: StationMoment) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
