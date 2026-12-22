@@ -281,6 +281,8 @@ export type SceneState = {
     range: number;
     itemId?: string;
     shotSequence?: bigint;
+    /** The weapon in hand has no shot left. */
+    empty?: boolean;
     /** Server-resolved end of the latest accepted shot (ship-local metres). */
     impact?: { shotSequence: bigint; x: number; y: number; kind: string };
   };
@@ -3181,6 +3183,7 @@ async function buildWorld(
       }
       objects.lights(next.objectLights ?? []);
       if (next.crewAppearance) customizeCrew(next.crewAppearance);
+      heldItem?.setEmpty(!!next.combat?.empty);
       if (!state.interior && !focusedBodyId) up();
     },
     /** The walking command being sent, or nothing. Moves only the drawn body. */

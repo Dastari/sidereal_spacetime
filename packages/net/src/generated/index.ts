@@ -102,6 +102,7 @@ import InstallStationConveyorLaneReducer from "./install_station_conveyor_lane_r
 import InteractObjectReducer from "./interact_object_reducer";
 import JoinSharedSystemReducer from "./join_shared_system_reducer";
 import LaunchShipMissileReducer from "./launch_ship_missile_reducer";
+import LearnTalentReducer from "./learn_talent_reducer";
 import LeaveAuthoredPilotReducer from "./leave_authored_pilot_reducer";
 import LeaveConstructionReviewReducer from "./leave_construction_review_reducer";
 import LeaveStationReducer from "./leave_station_reducer";
@@ -158,6 +159,7 @@ import RequestDockedBoardingReducer from "./request_docked_boarding_reducer";
 import RequestIdentityLinkReducer from "./request_identity_link_reducer";
 import RequestShipDockReducer from "./request_ship_dock_reducer";
 import RequestShipTransitReducer from "./request_ship_transit_reducer";
+import ResetTalentsReducer from "./reset_talents_reducer";
 import RestockStationContainerReducer from "./restock_station_container_reducer";
 import RetireDefinitionReducer from "./retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "./return_authored_flight_review_reducer";
@@ -277,6 +279,7 @@ import OwnMissileLockRow from "./own_missile_lock_table";
 import OwnNativeAirlocksRow from "./own_native_airlocks_table";
 import OwnPassengerGrantsRow from "./own_passenger_grants_table";
 import OwnPassengerVisitRow from "./own_passenger_visit_table";
+import OwnProgressRow from "./own_progress_table";
 import OwnReachableCargoContainersRow from "./own_reachable_cargo_containers_table";
 import OwnReachableCargoItemsRow from "./own_reachable_cargo_items_table";
 import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policies_table";
@@ -311,6 +314,7 @@ import OwnShipWeaponsRow from "./own_ship_weapons_table";
 import OwnShipZonesRow from "./own_ship_zones_table";
 import OwnShipsRow from "./own_ships_table";
 import OwnSimulationStatsRow from "./own_simulation_stats_table";
+import OwnSkillsRow from "./own_skills_table";
 import OwnSpaceBodiesRow from "./own_space_bodies_table";
 import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationConveyorLanesRow from "./own_station_conveyor_lanes_table";
@@ -319,6 +323,7 @@ import OwnStationVisitRow from "./own_station_visit_table";
 import OwnStationsRow from "./own_stations_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
 import OwnSystemMapsRow from "./own_system_maps_table";
+import OwnTalentsRow from "./own_talents_table";
 import OwnTargetIntelRow from "./own_target_intel_table";
 import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
@@ -800,6 +805,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnPassengerVisitRow),
+  ownProgress: __table({
+    name: 'own_progress',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnProgressRow),
   ownReachableCargoContainers: __table({
     name: 'own_reachable_cargo_containers',
     indexes: [
@@ -1038,6 +1050,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnSimulationStatsRow),
+  ownSkills: __table({
+    name: 'own_skills',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnSkillsRow),
   ownSpaceBodies: __table({
     name: 'own_space_bodies',
     indexes: [
@@ -1094,6 +1113,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnSystemMapsRow),
+  ownTalents: __table({
+    name: 'own_talents',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnTalentsRow),
   ownTargetIntel: __table({
     name: 'own_target_intel',
     indexes: [
@@ -1411,6 +1437,7 @@ const reducersSchema = __reducers(
   __reducerSchema("interact_object", InteractObjectReducer),
   __reducerSchema("join_shared_system", JoinSharedSystemReducer),
   __reducerSchema("launch_ship_missile", LaunchShipMissileReducer),
+  __reducerSchema("learn_talent", LearnTalentReducer),
   __reducerSchema("leave_authored_pilot", LeaveAuthoredPilotReducer),
   __reducerSchema("leave_construction_review", LeaveConstructionReviewReducer),
   __reducerSchema("leave_station", LeaveStationReducer),
@@ -1467,6 +1494,7 @@ const reducersSchema = __reducers(
   __reducerSchema("request_identity_link", RequestIdentityLinkReducer),
   __reducerSchema("request_ship_dock", RequestShipDockReducer),
   __reducerSchema("request_ship_transit", RequestShipTransitReducer),
+  __reducerSchema("reset_talents", ResetTalentsReducer),
   __reducerSchema("restock_station_container", RestockStationContainerReducer),
   __reducerSchema("retire_definition", RetireDefinitionReducer),
   __reducerSchema("return_authored_flight_review", ReturnAuthoredFlightReviewReducer),

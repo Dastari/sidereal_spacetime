@@ -1,8 +1,12 @@
-const STALE_POWER =
-  "Ship power state is stale; wait for the next server power tick";
+/** The server is only behind: the pilot still holds the controls, so the current controls
+ * may be sent again after the next power solve. A refused seat is never in this list. */
+const SERVER_BEHIND = [
+  "Ship power state is stale; wait for the next server power tick",
+  "Steering command arrived too late; send the current controls again",
+];
 export function isStalePower(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
-  return message === STALE_POWER || message === "SenderError: " + STALE_POWER;
+  return SERVER_BEHIND.includes(message.replace(/^SenderError: /, ""));
 }
 
 // Seat entry is a discrete request. Keep its original CAS and operation id,

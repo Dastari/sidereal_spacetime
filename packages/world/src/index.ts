@@ -2,6 +2,15 @@ import { courseError, AUTO_TRANSIT_DISTANCE } from "@sidereal/sim/supercruise";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor } from "./active-character";
+import { characterPlace } from "./character-place-tables";
+import { characterSight } from "./character-sight-tables";
+import { checkSight, syncSight } from "./character-sight";
+import {
+  fillPlaces,
+  saveCharacter,
+  saveWalkStep,
+  syncPlace,
+} from "./character-place";
 import {
   activeCharacterSession,
   characterSelectionReceipt,
@@ -19,6 +28,7 @@ import * as exploration from "./exploration";
 import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
+  LATE_COMMAND_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
   STALE_SHIP_POWER_ERROR,
 } from "./pilot-intent-guard";
@@ -342,6 +352,14 @@ import {
   combatAction,
 } from "./combat-tables";
 import * as combat from "./combat";
+import {
+  characterActivity,
+  characterProgress,
+  characterSkill,
+  characterTalent,
+  progressReceipt,
+} from "./progression-tables";
+import * as progression from "./progression";
 import { medkitUse, medkitWait } from "./medkit-use-tables";
 import * as medkits from "./medkit-use";
 import * as combatDamage from "./combat-damage";
@@ -787,6 +805,8 @@ const db = schema(
     constructionInteractionBinding:
       constructionInteractions.constructionInteractionBinding,
     character,
+    characterPlace,
+    characterSight,
     activeCharacterSession,
     characterSelectionReceipt,
     ship,
@@ -836,6 +856,11 @@ const db = schema(
     transitGateReceipt,
     medkitUse,
     medkitWait,
+    characterProgress,
+    characterSkill,
+    characterTalent,
+    characterActivity,
+    progressReceipt,
   },
   {
     env: {
@@ -1314,12 +1339,15 @@ export const setIntent = db.reducer(
           ? STALE_SHIP_POWER_ERROR
           : reason === "damage-update"
             ? DAMAGE_UPDATE_ERROR
-            : OCCUPY_CONTROL_STATION_ERROR,
+            : reason === "late-command"
+              ? LATE_COMMAND_ERROR
+              : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
     if (!inputControl.recordInput(ctx, actor.id, args.sequence)) return;
+    progression.noteActivity(ctx, actor.id, command, args);
     ctx.db.input.characterId.update({
       ...command,
       ...args,
@@ -1370,11 +1398,11 @@ export const useStation = db.reducer((ctx) => {
         localY: seat.localY,
         sprinting: false,
       },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
   }
   if (actor.sprinting)
-    ctx.db.character.id.update({
+    saveCharacter(ctx, {
       ...ctx.db.character.id.find(actor.id)!,
       sprinting: false,
     });
@@ -1478,6 +1506,22 @@ function walkFor(
   micros: bigint,
   poweredAt = ctx.timestamp,
 ) {
+  const before = ctx.db.character.id.find(characterId);
+  walkSteps(ctx, characterId, command, micros, poweredAt);
+  const after = ctx.db.character.id.find(characterId);
+  if (
+    after &&
+    (after.localX !== before?.localX || after.localY !== before.localY)
+  )
+    syncSight(ctx.db, after);
+}
+function walkSteps(
+  ctx: WorldContext,
+  characterId: string,
+  command: WalkCommand,
+  micros: bigint,
+  poweredAt: Timestamp,
+) {
   for (let left = micros; left > 0n; left -= WALK_STEP_MICROS) {
     const actor = ctx.db.character.id.find(characterId);
     if (!actor) return;
@@ -1536,7 +1580,7 @@ function walkLegacyDeck(
     commitFlightCharacter(
       ctx,
       { ...actor, localX: point.x, localY: point.y, sprinting },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveWalkStep(ctx, row),
     );
 }
 export const stepWorld = db.reducer(
@@ -1547,6 +1591,7 @@ export const stepWorld = db.reducer(
       throw new SenderError("Server schedule only");
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
+    fillPlaces(ctx.db);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
@@ -1726,14 +1771,23 @@ export const stepWorld = db.reducer(
     }
     stationPlan.stepStations(ctx);
     for (const actor of ctx.db.character.iter()) {
+      // Every write already did this; it also covers a row an operator changed with SQL.
+      if (actor.connected) {
+        syncPlace(ctx.db, actor);
+        checkSight(ctx.db, actor);
+      }
       const command = ctx.db.input.characterId.find(actor.id);
       const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
       if (
         admitted &&
         !combatDamage.isDead(ctx, actor.id) &&
         !transitGate.isShipLockedInTransit(ctx.db, actor.shipId)
-      )
+      ) {
         exploration.stepExploration(ctx, actor);
+        // Once a second is enough to notice a stop at a station.
+        if (lifecycle.authorityTick(ctx) % 20n === 0n)
+          progression.payStationVisit(ctx, actor);
+      }
       const now = ctx.timestamp.microsSinceUnixEpoch;
       const held = admitted && holdsWalk(ctx, actor, command) ? command : null;
       const fresh = !!held && now - held.updatedMicros < WALK_FRESH_MICROS;
@@ -1754,8 +1808,7 @@ export const stepWorld = db.reducer(
           walkOwedMicros: pay.owed,
         });
       if (!held || !fresh) {
-        if (actor.sprinting)
-          ctx.db.character.id.update({ ...actor, sprinting: false });
+        if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
         continue;
       }
       walkFor(ctx, actor.id, held, pay.walk);
@@ -1841,6 +1894,19 @@ export const useInventoryItem = db.reducer(
 export const cancelMedkitUse = db.reducer(
   {},
   auth.gameAction((ctx) => medkits.cancelMedkit(ctx)),
+);
+/** Additive (#471): buy one tree node, or take every point back. */
+export const learnTalent = db.reducer(
+  {
+    node: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(progression.learnTalent),
+);
+export const resetTalents = db.reducer(
+  { expectedRevision: t.u64(), operationId: t.string() },
+  auth.gameAction(progression.resetTalents),
 );
 export const transferLiquid = db.reducer(
   {
@@ -2060,6 +2126,22 @@ export const visibleCombatActions = db.view(
   ),
 );
 
+/** Additive (#471): the player's own level, trained skills and bought tree nodes. */
+export const ownProgress = db.view(
+  { name: "own_progress", public: true },
+  t.array(progression.progressProjection),
+  auth.gameView(progression.ownProgressView),
+);
+export const ownSkills = db.view(
+  { name: "own_skills", public: true },
+  t.array(progression.skillProjection),
+  auth.gameView(progression.ownSkillsView),
+);
+export const ownTalents = db.view(
+  { name: "own_talents", public: true },
+  t.array(progression.talentProjection),
+  auth.gameView(progression.ownTalentsView),
+);
 /** Additive (#470): the player's own medkit use, wait and latest result. */
 export const ownMedkitUse = db.view(
   { name: "own_medkit_use", public: true },
