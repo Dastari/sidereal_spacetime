@@ -92,10 +92,12 @@ export function createStationClock() {
     last = 0;
   const samples: number[] = [];
   return {
-    /** A row that was written just now, with its time. Not for rows that were
-     * there before we came: they can be old. */
-    sample(serverMicros: bigint, localMs: number) {
-      samples.push(Number(serverMicros) - localMs * 1000);
+    /** The time in a row that came just now. `fresh`: it surely was written just
+     * now. One that only came into view can be old, and is used when it fits. */
+    sample(serverMicros: bigint, localMs: number, fresh = true) {
+      const found = Number(serverMicros) - localMs * 1000;
+      if (!fresh && found < (known ? Math.max(...samples) : 0) - 1e6) return;
+      samples.push(found);
       if (samples.length > 12) samples.shift();
       // The quickest message tells most: any other one was held up on the way.
       known = true;

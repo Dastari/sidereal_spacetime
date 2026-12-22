@@ -232,6 +232,8 @@ import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
 import { createStationExteriors, type StationPose } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
+import type { StationWaysState } from "./station-ways-link";
+export type { StationWaysState } from "./station-ways-link";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -256,6 +258,8 @@ export type SceneState = {
   shipCargoContainers?: readonly ShipCargoPlacement[];
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
+  /** Live doors, lifts and gates of the station the player is on. */
+  stationWays?: StationWaysState;
   /** Accepted deck speeds for the player's own walk. Absent when this client
    * cannot know every rule the server applies here; the body then only replays
    * accepted positions. */
@@ -1383,8 +1387,9 @@ async function buildWorld(
       }
     | undefined;
   /** Accepted walking collision of the current deck, resolved once per update. */
-  const acceptedWalkFrame = () => {
-    if (stationVessel) return stationVessel.walkFrame(state, displayed);
+  const acceptedWalkFrame = (seconds: number) => {
+    if (stationVessel)
+      return stationVessel.walkFrame(state, displayed, seconds);
     if (walkFrame?.state !== state || walkFrame.source !== debugCollision) {
       const collision = debugCollision.resolve({
         deckId: state.constructionDeckId,
@@ -1643,14 +1648,17 @@ async function buildWorld(
       !state.constructionTraversal;
     // A slow frame still covers the walking time it took.
     const walkSeconds = Math.min(engine.getDeltaTime() / 1000, 1);
+    stationVessel?.begin(state, displayed, walkSeconds);
     const deckFrame =
       onFoot && vesselPresented && state.walkSpeeds
-        ? acceptedWalkFrame()
+        ? acceptedWalkFrame(walkSeconds)
         : undefined;
     let predictedWalk = false;
     if (deckFrame)
       predictedWalk = walkPrediction.advance(displayed, {
-        place: `${state.selfCharacterId}/${state.mountShipId}/${state.constructionDeckId}`,
+        place:
+          stationVessel?.walkPlace(state) ??
+          `${state.selfCharacterId}/${state.mountShipId}/${state.constructionDeckId}`,
         accepted: { x: state.localX, y: state.localY },
         answers: walkAnswers,
         settled: walkSettled,
@@ -1680,7 +1688,9 @@ async function buildWorld(
       !traversalFrame?.inTransit &&
       Number.isFinite(state.constructionSupportElevation)
     )
-      walkingElevation = state.constructionSupportElevation!;
+      walkingElevation =
+        stationVessel?.standing(displayed) ??
+        state.constructionSupportElevation!;
     const eva = state.eva ?? undefined;
     const awaitingView =
       !!state.awaitingInterior ||
@@ -1837,6 +1847,7 @@ async function buildWorld(
       });
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
+      heightOf: stationVessel?.heightOf,
     });
     evaCrew?.frame(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
@@ -2098,6 +2109,7 @@ async function buildWorld(
       groundItems.update(state.groundItems ?? [], cabinVisible);
       remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
         reducedMotion: state.reducedMotion,
+        heightOf: stationVessel?.heightOf,
       });
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();

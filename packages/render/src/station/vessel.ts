@@ -5,7 +5,14 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
+import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import type { InstalledPlacement } from "../installed-equipment";
+import {
+  createStationWaysLink,
+  STATION_WAY_KINDS,
+  stationPiecesWithoutWays,
+  type StationWaysState,
+} from "../station-ways-link";
 import {
   createStationView,
   type StationInput,
@@ -14,6 +21,10 @@ import {
 
 interface StationSceneState {
   constructionDeckId?: string;
+  /** Live doors, lifts and gates. Without them people open doors. */
+  stationWays?: StationWaysState;
+  localX?: number;
+  localY?: number;
   crewmates?: readonly { localX: number; localY: number }[];
 }
 interface Displayed {
@@ -28,7 +39,19 @@ export function createStationVessel(
   input: StationInput,
   options: Parameters<typeof createStationView>[3] = {},
 ) {
-  const view = createStationView(scene, parent, input, options);
+  let live = false;
+  const view = createStationView(scene, parent, input, {
+    ...options,
+    pieces: stationPiecesWithoutWays(options.pieces),
+    foreignLeaves: STATION_WAY_KINDS,
+    passages: (at) =>
+      live
+        ? ways.passages()
+        : (options.passages?.(at) ?? {
+            doors: doorsNearPeople(view.station, at),
+          }),
+  });
+  const ways = createStationWaysLink(scene, parent, view.station, input.id);
   const people = (
     state: StationSceneState,
     displayed: Displayed,
@@ -55,7 +78,36 @@ export function createStationVessel(
     cameraFrame: { centerX: 0, centerY: 0, halfExtent: 8 },
     setView() {},
     setDoors() {},
-    walkFrame(state: StationSceneState, displayed: Displayed) {
+    /** Start of a frame: the live doors and lifts, and where the body stands. */
+    begin(state: StationSceneState, displayed: Displayed, dt: number) {
+      live = !!state.stationWays && deckOf(state) !== undefined;
+      if (live)
+        ways.begin(
+          state.stationWays!,
+          { x: displayed.localX, y: displayed.localY },
+          {
+            x: state.localX ?? displayed.localX,
+            y: state.localY ?? displayed.localY,
+          },
+          dt,
+        );
+    },
+    /** What the prediction must not mistake for a relocation: the deck changes
+     * in the middle of a stair. */
+    walkPlace: (state: StationSceneState) =>
+      live ? state.stationWays!.visit : undefined,
+    /** The floor under the body where it is drawn now. */
+    standing(displayed: Displayed) {
+      return live
+        ? ways.settle({ x: displayed.localX, y: displayed.localY }).z
+        : undefined;
+    },
+    /** Steps under the feet while on a stair, for foot placement. */
+    ground: () => (live ? ways.ground() : undefined),
+    heightOf: (x: number, y: number, z: number) =>
+      live ? ways.heightOf({ x, y }, z) : z,
+    walkFrame(state: StationSceneState, displayed: Displayed, dt: number) {
+      if (live) return ways.walkFrame(dt);
       const deck = deckOf(state);
       return deck === undefined
         ? undefined
@@ -87,15 +139,21 @@ export function createStationVessel(
       if (deck === undefined) return false;
       // Renderer (cos a, -sin a) is station (cos, sin) turned back by heading.
       const angle = -camera.alpha - displayed.heading;
-      return view.update({
-        deck,
-        player: [displayed.localX, displayed.localY],
-        toCamera: [Math.cos(angle), Math.sin(angle)],
+      const at = { x: displayed.localX, y: displayed.localY },
+        toCamera: [number, number] = [Math.cos(angle), Math.sin(angle)],
+        look = live ? ways.look(at) : undefined;
+      const changed = view.update({
+        deck: look?.deck ?? deck,
+        player: [at.x, at.y],
+        toCamera,
         people: people(state, displayed, deck),
         dt,
+        rooms: look?.rooms,
       });
+      return (live && ways.draw(at, toCamera, view.rooms.visible)) || changed;
     },
     dispose() {
+      ways.dispose();
       view.dispose();
     },
   };

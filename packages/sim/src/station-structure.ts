@@ -92,6 +92,9 @@ export interface CompiledStationRoom extends StationRoom {
   polygon: StationPoint[];
   /** Convex floor pieces: the outline without the holes to the deck below. */
   floors: StationPoint[][];
+  /** The same without the holes that stairs, lifts and hoists come up through.
+   * For drawing only: people walk there on what the ways lane adds. */
+  drawnFloors: StationPoint[][];
   /** Rooms on the deck below that show through this void. */
   below: string[];
 }
@@ -273,6 +276,15 @@ export function compileStation(plan: StationPlan): CompiledStation {
       room.kind === "void"
         ? []
         : plan.rooms.filter((v) => v.kind === "void" && here(v));
+    const wells =
+      room.kind === "void"
+        ? []
+        : plan.links.filter(
+            ({ wing: at, stops }) =>
+              at === room.wing &&
+              stops.some(({ deck }) => deck === room.deck) &&
+              stops.some(({ deck }) => deck < room.deck),
+          );
     const compiled: CompiledStationRoom = {
       ...room,
       polygon: place(room.rect),
@@ -282,6 +294,13 @@ export function compileStation(plan: StationPlan): CompiledStation {
           : withoutAll(
               room.rect,
               holes.map(({ rect }) => rect),
+            ).map(place),
+      drawnFloors:
+        room.kind === "void"
+          ? []
+          : withoutAll(
+              room.rect,
+              [...holes, ...wells].map(({ rect }) => rect),
             ).map(place),
       below:
         room.kind === "void"
@@ -455,6 +474,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
         code: "",
         polygon,
         floors: [polygon],
+        drawnFloors: [polygon],
         below: [],
       };
       rooms.set(room.id, room);

@@ -50,6 +50,11 @@ const wide = (way: Pick<StationDoorway, "door">) =>
   way.door.kind === "cargo" || way.door.kind === "blast";
 const clearHeight = (way: Pick<StationDoorway, "door">) =>
   PORTAL_M.clear + (wide(way) ? 0.6 : 0);
+/** Where the wall goes on above a portal, by kind of door. */
+export const stationPortalTop = (kind: string) =>
+  PORTAL_M.clear +
+  PORTAL_M.header +
+  (kind === "cargo" || kind === "blast" ? 0.6 : 0);
 
 /** A box given along and across a line instead of in x and y. */
 function lined(
