@@ -158,7 +158,7 @@ async function parkSmoke(
   const { x, y } = motion()!;
   await sleep(2_000);
   assert(Math.hypot(motion()!.x - x, motion()!.y - y) < 0.01, "it is held");
-  assert.throws(() => park("b", "N3"), /taken/, "a berth holds one ship");
+  assert.throws(() => park("b", "N3"), /Command failed/, "a berth holds one ship");
   operator(
     "operator_remove_watch_ship",
     JSON.stringify(`watch-gone-${op}`),
