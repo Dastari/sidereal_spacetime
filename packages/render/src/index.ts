@@ -1338,7 +1338,8 @@ async function buildWorld(
               play: state.seated
                 ? undefined
                 : (clip, lastsS) =>
-                    crew && "play" in crew && crew.play(clip as never, lastsS),
+                    crew && "play" in crew && crew.play(clip, lastsS),
+              stop: (clip) => crew && "stop" in crew && crew.stop(clip),
             }
           : undefined;
       const body = remoteCrew?.body(id) ?? evaCrew?.body(id);
@@ -1348,7 +1349,8 @@ async function buildWorld(
           root: body.crew.root,
           play: seated
             ? undefined
-            : (clip, lastsS) => body.crew.play(clip as never, lastsS),
+            : (clip, lastsS) => body.crew.play(clip, lastsS),
+          stop: (clip) => body.crew.stop(clip),
         }
       );
     },
