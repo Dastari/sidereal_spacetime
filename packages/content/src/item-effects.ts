@@ -37,7 +37,8 @@ export const KNOCKOUT = {
 /** A shield for the wearer when a hit leaves them below the share of their health. */
 export const EMERGENCY_SHIELD = {
   below: 0.5,
-  absorbs: 15,
+  /** Before armour. */
+  absorbs: 10,
   lastsMs: 5000,
   pauseMs: 60_000,
 } as const;

@@ -183,14 +183,13 @@ export function damageCharacter(
     !bypassArmor && options?.armorPenetration !== undefined
       ? options.armorPenetration
       : 0;
+  // A shield stands in front of the armour, so it is worth the same to everybody.
+  const passed = bypassArmor ? damage : shieldDamage(ctx, characterId, damage);
   const effectiveDamage =
-    damage > 0
-      ? mitigateCharacterDamage(damage, mitigation, armorPenetration)
-      : damage;
-  const passed = bypassArmor
-    ? effectiveDamage
-    : shieldDamage(ctx, characterId, effectiveDamage);
-  const result = hitCharacter(baseVitals, passed, now);
+    passed > 0
+      ? mitigateCharacterDamage(passed, mitigation, armorPenetration)
+      : passed;
+  const result = hitCharacter(baseVitals, effectiveDamage, now);
   const next = {
     characterId,
     ...result.vitals,
