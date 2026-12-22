@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -16,6 +16,9 @@ import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { CREW_STUDY_PILOT_CHAIR } from "@sidereal/content/crew-study";
+import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { createVoxelItemVisual } from "../equipment/voxel-items";
+import { createVoxelHeldItem } from "./voxel-held-item";
 import { prefabSeatPresentation } from "./seat-presentation";
 
 const bytes = (file: string) =>
@@ -166,6 +169,57 @@ for (const id of ["fed.s.wren-fleet", "fed.m.wayfarer-fleet"])
       }
       expect(worstGap).toBeLessThan(0.004);
       expect(worstFoot).toBeLessThan(0.006);
+      // A rifle on the back would go through the chair, so it is away until they stand.
+      const held = createVoxelHeldItem(scene, crew, {
+        resting: () => true,
+        loadVisual: (s, parent, item, options) =>
+          createVoxelItemVisual(s, parent, item, {
+            ...options,
+            source: bytes(
+              crewStudyUrl(
+                CREW_STUDY.items["item.rifle"].files.lod0.file,
+              ).slice("/assets/".length),
+            ),
+          }),
+      });
+      held.set("rifle");
+      await vi.waitFor(() => expect(held.phase).toBe("stowed"), {
+        interval: 5,
+        timeout: 20000,
+      });
+      scene.render();
+      const weapon = held.visual!.root;
+      expect(weapon.isEnabled()).toBe(false);
+      const behind = weapon
+        .getChildMeshes()
+        .flatMap((mesh) => {
+          const at = mesh.getVerticesData("position") ?? [],
+            m = mesh.computeWorldMatrix(true);
+          return Array.from({ length: at.length / 3 }, (_, i) =>
+            Vector3.TransformCoordinates(Vector3.FromArray(at, i * 3), m),
+          );
+        })
+        .filter((p) =>
+          chair.meshes.some((mesh) => {
+            const { minimumWorld: lo, maximumWorld: hi } =
+              mesh.getBoundingInfo().boundingBox;
+            return (
+              p.x > lo.x &&
+              p.y > lo.y &&
+              p.z > lo.z &&
+              p.x < hi.x &&
+              p.y < hi.y &&
+              p.z < hi.z
+            );
+          }),
+        );
+      expect(behind.length).toBeGreaterThan(0);
+      crew.update({ moving: false, seated: false });
+      scene.render();
+      scene.render();
+      expect(weapon.isEnabled()).toBe(true);
+      expect(held.phase).toBe("stowed");
+      held.dispose();
       crew.setSeatContact(undefined);
       expect(crew.model.position.z).toBeCloseTo(0, 8);
       crew.dispose();

@@ -2,6 +2,10 @@ import { drawTransferSlot, SLOT_ACCEPT, SLOT_REJECT } from "./slot-grid";
 import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { supplyIconIds } from "./supply-icons";
 import { paintChannels } from "./gear-paint";
+import {
+  schemeColours,
+  type CrewAppearance,
+} from "@sidereal/render/crew/appearance";
 
 import { afterEach, expect, test, vi } from "vitest";
 import { CanvasUI, palette } from "./toolkit";
@@ -1216,6 +1220,64 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   drawInventoryIcon(ui, pieces[2], r);
   expect(draw).not.toHaveBeenCalled();
   expect(JSON.stringify(move.mock.calls)).toBe(silhouettes[2]);
+});
+
+test("the basic clothing icon follows the wearer's scheme, and a repaint is not served from the old one", () => {
+  const { ui } = fixture();
+  class Loaded {
+    src = "";
+    complete = true;
+    naturalWidth = gearIcons.columns * gearIcons.size;
+    naturalHeight = this.naturalWidth;
+  }
+  vi.stubGlobal("Image", Loaded);
+  // Every canvas records the pixel it was last given, so a draw reports its colour.
+  const surface = () => {
+    const canvas = { width: 0, height: 0, pixel: "factory" };
+    const ctx = {
+      clearRect() {},
+      drawImage: (source: { pixel?: string }) => {
+        canvas.pixel = source.pixel ?? "factory";
+      },
+      getImageData: () => ({
+        data: new Uint8ClampedArray([1, 0, 255, 255]),
+      }),
+      putImageData: ({ data }: { data: Uint8ClampedArray }) => {
+        canvas.pixel =
+          "#" +
+          [...data.slice(0, 3)]
+            .map((n) => n.toString(16).padStart(2, "0"))
+            .join("");
+      },
+    };
+    return Object.assign(canvas, { getContext: () => ctx });
+  };
+  vi.stubGlobal("document", { createElement: surface });
+  vi.stubGlobal("OffscreenCanvas", undefined);
+  let shown = "";
+  ui.ctx.drawImage = ((source: { pixel?: string }) => {
+    shown = source.pixel ?? "factory";
+  }) as typeof ui.ctx.drawImage;
+  const painted = (id: string, look?: CrewAppearance) => {
+    drawInventoryIcon(
+      ui,
+      INVENTORY_DEFINITIONS.find((d) => d.id === id)!,
+      { x: 0, y: 0, w: 60, h: 60 },
+      look,
+    );
+    return shown;
+  };
+  const suit = "wardrobe-basic-jumpsuit";
+  expect(painted(suit)).toBe("factory");
+  const scheme = painted(suit, {});
+  expect(scheme).toBe(schemeColours({}).suit!.toLowerCase());
+  expect(painted(suit, { suit: "#345678" })).toBe("#345678");
+  expect(painted(suit, { outfit: "medic" })).toBe(
+    schemeColours({ outfit: "medic" }).suit!.toLowerCase(),
+  );
+  expect(painted(suit, {})).toBe(scheme);
+  // The same picture on an item with its own colours stays untouched.
+  expect(painted("wardrobe-study-clothing-civilian", {})).toBe("factory");
 });
 
 test("category totals reflect search but physical usage includes dimmed footprints", () => {

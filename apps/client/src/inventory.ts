@@ -7,7 +7,7 @@ import {
   characterEquipmentFromInventory,
 } from "@sidereal/content/inventory";
 import {
-  resolveCrewAppearance,
+  wornColours,
   type CrewAppearance,
 } from "@sidereal/render/crew/appearance";
 import {
@@ -90,20 +90,6 @@ export function inventoryAppearance(
 } {
   return equipmentAppearance(inventory.items, cosmetics);
 }
-const CLOTHING = new Set(["uniform", "chest", "legs"]);
-/** Colours for the plain clothes of a character that wears no clothing item: those
- * of its crew role, as the appearance editor names them. Worn clothing keeps its own
- * colours, and a colour the player chose always wins. */
-function plainClothes(cosmetics: CrewAppearance): CrewAppearance {
-  const role = resolveCrewAppearance({ outfit: cosmetics.outfit });
-  return {
-    suit: cosmetics.suit ?? role.suit,
-    accent: cosmetics.accent ?? role.accent,
-    trim: cosmetics.trim ?? role.trim,
-    insignia: cosmetics.insignia ?? role.insignia,
-    light: cosmetics.light ?? role.light,
-  };
-}
 /** Crew look from worn items (definition id + slot): the local character and crewmates alike. */
 export function equipmentAppearance(
   items: readonly { definitionId: string; equipmentSlot: string }[],
@@ -119,11 +105,10 @@ export function equipmentAppearance(
   const definition = itemDefinitionOf(held);
   const equippedComponents = characterEquipmentFromInventory(items);
   const backpack = items.some((item) => item.equipmentSlot === "back");
-  const plain = !items.some((item) => CLOTHING.has(item.equipmentSlot));
   return {
     crewAppearance: {
       ...cosmetics,
-      ...(plain ? plainClothes(cosmetics) : {}),
+      ...wornColours(cosmetics, items),
       civilianBase: true,
       equippedComponents,
       weapon: definition?.pose ?? "none",
