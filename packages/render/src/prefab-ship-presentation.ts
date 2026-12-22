@@ -39,6 +39,8 @@ import {
   type ShipExhaust,
 } from "./prefab-ship/exhaust";
 
+type PrefabDoors = import("./prefab-ship/doors").PrefabDoors;
+
 /** Game-side handle over the SHIPS-PREFABS dressed ship view. */
 export interface PrefabShipViewHandle {
   setFlightScale?(pixelsPerMetre: number): boolean;
@@ -55,6 +57,10 @@ export interface PrefabShipViewHandle {
       ReadonlyMap<string, { light: string; pressedMicros: number }> | undefined,
     nowMs: number,
   ): void;
+  /** Merged glow masks drawn now. A rebuild replaces the array. */
+  glowMasks?(): readonly Mesh[];
+  /** Which interior doors and buttons are drawn, by ship-local place; all when absent. */
+  setFittings?(shown: ((x: number, y: number) => boolean) | undefined): void;
   /** Door leaf states (review diagnostics). */
   doors(): { id: string; open: number; airlock: boolean }[];
   /** Server-authorized effects and joint angles relative to each socket. */
@@ -497,6 +503,12 @@ export async function loadPrefabShipPresentation(
       metrics: () => view.metrics(),
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
+      glowMasks: () => glowBatches.proxies,
+      setFittings(shown) {
+        // One access profile has no plain interior leaves; its housings are ordinary batches.
+        (doors as Partial<Pick<PrefabDoors, "setShown">>).setShown?.(shown);
+        panels.setShown(shown);
+      },
       activeMounts(ids, headings, kicks) {
         controls.activeMounts = ids;
         controls.mountKicks = kicks;

@@ -17,6 +17,7 @@ export const GAME_VIEW_KEYS = [
   "ownPassengerVisit",
   "currentPassengerInterior",
   "currentInteriorCrew",
+  "ownInteriorVisibility",
   "visibleCrewPresentation",
   "ownEvaBody",
   "ownEvaAirlockCycle",

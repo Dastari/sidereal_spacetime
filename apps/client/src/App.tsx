@@ -166,6 +166,7 @@ import {
   containerSelectionForShip,
   storageObjectDetails,
 } from "./container-selection";
+import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -3454,6 +3455,16 @@ export default function App({
                 }),
               ),
             }
+          : undefined,
+      interiorScope:
+        deliverInterior && c
+          ? interiorScopeFor({
+              rows: c.db.ownInteriorVisibility.iter(),
+              characterId: actor?.id,
+              visit: constructionVisit,
+              ownedVesselId,
+              guest: !!passengerVisit,
+            })
           : undefined,
       furnishings:
         deliverInterior && constructionInstance

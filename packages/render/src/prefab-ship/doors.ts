@@ -520,6 +520,7 @@ export function createPrefabDoors(
   };
   let view: View = "deck";
   let dirty = true;
+  let shown: ((x: number, y: number) => boolean) | undefined;
   /** Leaf parts drawn in the current view (thin instances). */
   let instances = 0;
   const rebuild = () => {
@@ -528,6 +529,9 @@ export function createPrefabDoors(
       const { spec } = d;
       // Airlocks show in both views; other exterior doors and interior doors only in the cut-away.
       if (view === "flight" && !spec.airlock) continue;
+      // Between two rooms a visitor is not shown, the door is not there to see either.
+      if (shown && !spec.exterior && !shown(spec.center[0], spec.center[1]))
+        continue;
       const height =
         view === "flight" && spec.airlock
           ? AIRLOCK_FLIGHT_HEIGHT_M
@@ -642,6 +646,13 @@ export function createPrefabDoors(
       if (next === view) return;
       view = next;
       for (const d of doors) d.parts = undefined;
+      dirty = true;
+      rebuild();
+    },
+    /** Which interior doors a visitor may see (ship-local metres); every door when absent. */
+    setShown(next: typeof shown) {
+      if (!next && !shown) return;
+      shown = next;
       dirty = true;
       rebuild();
     },
