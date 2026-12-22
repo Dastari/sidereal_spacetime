@@ -1,7 +1,8 @@
-import { weaponRulesId } from "@sidereal/content/gun-items";
+import { GUN_ITEMS } from "@sidereal/content/gun-items";
 import { it, expect, vi } from "vitest";
 import { createGameAudio, normalizeMix } from "./game-audio";
-import { createWorldSound, firearm } from "./game-audio-events";
+import { createWorldSound, playReload } from "./game-audio-events";
+import { splitProfile, weaponProfileOf } from "@sidereal/render/game-sound";
 import type { SceneState } from "@sidereal/render";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 
@@ -84,9 +85,47 @@ it("plays one step on accepted travel and never for a teleport or standing still
     );
   expect(play.mock.calls.map((c) => c[0])).toEqual(["step"]);
 });
-it("selects a separate report for every personal weapon, including shared art", () => {
-  const ids = Object.keys(LAB_WEAPONS);
-  expect(ids.map(firearm)).toEqual(ids.map(weaponRulesId));
+it("gives each gun with its own model a sound of its class, timed to its own reload", () => {
+  for (const g of GUN_ITEMS) {
+    const { family } = splitProfile(weaponProfileOf(g.id));
+    expect(family).toBe(splitProfile(weaponProfileOf(g.rules)).family);
+    expect(g.reloadS.out).toBeLessThan(g.reloadS.in);
+    expect(g.reloadS.in).toBeLessThan(g.reloadS.ready);
+  }
+  expect(weaponProfileOf("legend-sx5-stillwater")).toBe("ballistic.smg.quiet");
+  const weapon = vi.fn();
+  playReload(
+    { weapon },
+    "ballistic.assault-rifle",
+    "me",
+    undefined,
+    "stockade-ballistic",
+  );
+  expect(weapon.mock.calls.map(([e]) => [e.part, e.delay])).toEqual([
+    ["out", 0.1],
+    ["in", 1],
+    ["ready", 1.2],
+  ]);
+});
+
+it("gives every personal weapon a sound profile of its own damage type and family", () => {
+  const ids = Object.keys(LAB_WEAPONS).map((id) => [id, weaponProfileOf(id)]);
+  expect(Object.fromEntries(ids)).toMatchObject({
+    "compact-pistol": "ballistic.pistol",
+    "heavy-handgun": "ballistic.heavy-pistol",
+    smg: "ballistic.smg",
+    carbine: "ballistic.carbine",
+    rifle: "ballistic.assault-rifle",
+    "long-rifle": "ballistic.sniper-rifle",
+    shotgun: "ballistic.shotgun",
+    "heavy-gun": "ballistic.heavy-gun",
+    "beam-rifle": "laser.assault-rifle",
+    "rail-rifle": "plasma.sniper-rifle",
+    baton: "plasma.melee",
+  });
+  expect(weaponProfileOf("legend.tollbell")).toBe("legend.tollbell");
+  expect(weaponProfileOf("laser.smg")).toBe("laser.smg");
+  expect(weaponProfileOf("something-new")).toBe("ballistic.assault-rifle");
 });
 
 const shot = {
@@ -107,8 +146,8 @@ const shot = {
   stunSequence: 0n,
 };
 it("tracks accepted shot times through item swaps, repeat snapshots, and a fresh item counter", () => {
-  const play = vi.fn(),
-    tick = createWorldSound({ ...createGameAudio(), play });
+  const weapon = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), weapon });
   const emit = (a: typeof shot) =>
     tick(
       { ...deck, selfCharacterId: "me", combatActions: [a] },
@@ -130,16 +169,19 @@ it("tracks accepted shot times through item swaps, repeat snapshots, and a fresh
   });
   emit({ ...shot, shotSequence: 1n, shotMicros: 1300n });
   emit({ ...shot, shotSequence: 0n, shotMicros: 1400n });
-  expect(play.mock.calls.map((c) => c[0])).toEqual([
-    "heavy-handgun",
-    "compact-pistol",
-    "heavy-handgun",
+  const shots = weapon.mock.calls.filter(([c]) => c.kind === "shot");
+  expect(shots.map(([c]) => c.profile)).toEqual([
+    "ballistic.heavy-pistol",
+    "ballistic.pistol",
+    "ballistic.heavy-pistol",
   ]);
 });
 it("uses the shooter and struck point separately, follows camera orbit and only detonates at the confirmed landing", () => {
-  const play = vi.fn(),
-    audio = { ...createGameAudio(), play },
+  const weapon = vi.fn(),
+    audio = { ...createGameAudio(), weapon },
     tick = createWorldSound(audio);
+  const heard = (kind: string) =>
+    weapon.mock.calls.filter(([c]) => c.kind === kind).at(-1)!;
   const state = { ...deck, selfCharacterId: "me", heading: Math.PI / 2 };
   const other = {
     ...shot,
@@ -158,13 +200,17 @@ it("uses the shooter and struck point separately, follows camera orbit and only 
   orbit(0);
   tick(state, feedback);
   tick({ ...state, combatActions: [other] }, feedback);
-  expect(play).toHaveBeenCalledTimes(2);
-  expect(play.mock.calls[0][0]).toBe("shotgun");
-  expect(play.mock.calls[0][1]).toBeLessThan(0.83);
-  expect(play.mock.calls[0][2]).toBeLessThan(0);
-  expect(play.mock.calls[1][0]).toBe("impact");
-  expect(play.mock.calls[1][2]).toBeGreaterThan(0);
-  expect(play.mock.calls[1][3]).toBeGreaterThan(0);
+  expect(heard("shot")[0].profile).toBe("ballistic.shotgun");
+  expect(heard("shot")[1]).toMatchObject({ own: false, distance: 5 });
+  expect(heard("shot")[1].pan).toBeLessThan(0);
+  expect(heard("impact")[0]).toMatchObject({ surface: "metal" });
+  expect(heard("impact")[0].delay).toBeGreaterThan(0);
+  expect(heard("impact")[1].pan).toBeGreaterThan(0);
+  // The volley crossed the listener on its way.
+  expect(heard("pass")[1].distance).toBeCloseTo(0);
+  expect(weapon.mock.calls.filter(([c]) => c.kind === "impact")).toHaveLength(
+    1,
+  );
   orbit(Math.PI);
   const charge = {
     ...other,
@@ -175,21 +221,82 @@ it("uses the shooter and struck point separately, follows camera orbit and only 
     points: [],
   };
   tick({ ...state, combatActions: [charge] }, feedback);
-  expect(play).toHaveBeenCalledTimes(3);
-  expect(play.mock.calls[2][0]).toBe("grenade");
-  expect(play.mock.calls[2][2]).toBeGreaterThan(0);
+  expect(heard("shot")[0].profile).toBe("ballistic.melee");
+  expect(heard("shot")[1].pan).toBeGreaterThan(0);
+  expect(heard("blast")).toBeUndefined();
   for (let i = 0; i < 2; i++)
     tick(
       { ...state, combatActions: [{ ...charge, detonated: true }] },
       feedback,
     );
-  expect(play).toHaveBeenCalledTimes(4);
-  expect(play.mock.calls[3][0]).toBe("charge-blast");
-  expect(play.mock.calls[3][2]).toBeLessThan(0);
+  expect(weapon.mock.calls.filter(([c]) => c.kind === "blast")).toHaveLength(1);
+  expect(heard("blast")[1].pan).toBeLessThan(0);
+});
+it("steps a reload with the motion, and hands over to renderer events without doubling", () => {
+  const weapon = vi.fn();
+  playReload({ weapon }, "ballistic.pistol", "me");
+  playReload({ weapon }, "plasma.melee", "me");
+  expect(weapon.mock.calls.map(([c]) => [c.part, c.delay])).toEqual([
+    ["out", 0.05],
+    ["in", 0.72],
+    ["ready", 1],
+  ]);
+  weapon.mockClear();
+  const tick = createWorldSound({ ...createGameAudio(), weapon });
+  const state = {
+    ...deck,
+    selfCharacterId: "me",
+    localX: 0,
+    weaponAudio: () => undefined,
+  };
+  const feedback = { cruise: false };
+  tick(state, feedback);
+  const theirs = { ...shot, characterId: "other", originX: 6 };
+  tick({ ...state, combatActions: [theirs] }, feedback);
+  expect(weapon).not.toHaveBeenCalled();
+  // The baton has no renderer events, so it keeps its own trigger.
+  const baton = { ...theirs, definitionId: "baton", mode: "melee" };
+  tick(
+    { ...state, combatActions: [{ ...baton, shotMicros: 1500n }] },
+    feedback,
+  );
+  expect(weapon).toHaveBeenCalledOnce();
+  weapon.mockClear();
+  // So does an item the renderer has no firing look for.
+  const unknown = { ...theirs, crewItemId: null, shotMicros: 1700n };
+  tick({ ...state, combatActions: [unknown] }, feedback);
+  expect(weapon).toHaveBeenCalled();
+  weapon.mockClear();
+  const event = {
+    kind: "shot",
+    profile: "laser.smg",
+    characterId: "other",
+    x: 6,
+    y: 0,
+  } as const;
+  tick.weaponEvent({ ...event, ageMs: 900 });
+  expect(weapon).not.toHaveBeenCalled();
+  tick.weaponEvent(event);
+  tick.weaponEvent({ ...event, characterId: "me", kind: "dry" });
+  expect(weapon.mock.calls).toEqual([
+    [
+      { kind: "shot", profile: "laser.smg", characterId: "other" },
+      expect.objectContaining({ own: false, distance: 6 }),
+    ],
+    [
+      {
+        kind: "part",
+        part: "dry",
+        profile: "laser.smg",
+        characterId: "me",
+      },
+      undefined,
+    ],
+  ]);
 });
 it("uses the equipped definition outside the deck action view without playing shots on equip", () => {
-  const play = vi.fn(),
-    tick = createWorldSound({ ...createGameAudio(), play });
+  const weapon = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), weapon });
   function send(itemId: string, shotSequence: bigint) {
     tick(
       {
@@ -212,7 +319,11 @@ it("uses the equipped definition outside the deck action view without playing sh
   send("inventory-b", 11n);
   send("inventory-b", 12n);
   send("inventory-b", 12n);
-  expect(play).toHaveBeenCalledExactlyOnceWith("rail-rifle");
+  expect(weapon).toHaveBeenCalledExactlyOnceWith({
+    kind: "shot",
+    profile: "plasma.sniper-rifle",
+    characterId: "me",
+  });
 });
 it("follows individual hatches across row reordering and skips view arrivals", () => {
   const play = vi.fn(),
@@ -277,7 +388,7 @@ it("leaves exterior and cabin ballistics to the render clock without doubling re
   expect(play).not.toHaveBeenCalled();
 });
 
-it("positions medium and large main engines using achieved thrust and the current ship's mounted components", () => {
+it("positions small, medium and large main engines using achieved thrust and the current ship's mounted components", () => {
   const update = vi.fn();
   const tick = createWorldSound({ ...createGameAudio(), update });
   const jet = (id: string, throttle = 1, ship = "ship") => ({
@@ -325,10 +436,12 @@ it("positions medium and large main engines using achieved thrust and the curren
     ],
   };
   tick(state, feedback);
+  expect(update.mock.lastCall![0].jets).toBe(1);
   const drives = update.mock.lastCall![0].drives;
   expect(drives).toMatchObject([
     { size: "MD", throttle: 0.47 },
     { size: "LG", throttle: 1 },
+    { size: "SM", throttle: 1 },
   ]);
   expect(drives[0].x).toBeCloseTo(6);
   expect(drives[0].z).toBeCloseTo(-2);
@@ -375,4 +488,184 @@ it("sounds one rail charge per server start and never a beginning it missed", ()
     ["rail-charge-heavy", 1],
     ["rail-charge", 0.3],
   ]);
+});
+
+it("plays no weapon while muted, hidden or with effects at zero, and stops what is sounding", async () => {
+  const started: { stop: ReturnType<typeof vi.fn> }[] = [];
+  const param = () => ({
+    value: 1,
+    setTargetAtTime: vi.fn(),
+    cancelScheduledValues: vi.fn(),
+  });
+  const node = () => {
+    const n: Record<string, unknown> = { numberOfInputs: 1 };
+    for (const key of [
+      "gain",
+      "frequency",
+      "Q",
+      "pan",
+      "delayTime",
+      "detune",
+      "playbackRate",
+      "threshold",
+      "knee",
+      "ratio",
+      "attack",
+      "release",
+    ])
+      n[key] = param();
+    n.connect = (out: unknown) => out;
+    n.disconnect = vi.fn();
+    n.setPeriodicWave = vi.fn();
+    n.stop = vi.fn();
+    n.start = () => {
+      if (n.buffer && !n.loop) started.push(n as never);
+    };
+    return n;
+  };
+  vi.stubGlobal(
+    "fetch",
+    async (url: string) =>
+      new Response(new Uint8Array([1]), {
+        status:
+          url.endsWith(".room.opus") || url.endsWith(".room.mp3") ? 404 : 200,
+      }),
+  );
+  class Context {
+    decodeAudioData = async () => ({
+      duration: 2.65,
+      length: 127200,
+      numberOfChannels: 1,
+    });
+
+    state = "running";
+    currentTime = 0;
+    destination = node();
+    createGain = node;
+    createOscillator = node;
+    createBiquadFilter = node;
+    createBufferSource = node;
+    createStereoPanner = node;
+    createDelay = node;
+    createDynamicsCompressor = node;
+    createWaveShaper = node;
+    createPeriodicWave = vi.fn();
+    createBuffer(channels: number, length: number, sampleRate: number) {
+      const data = Array.from(
+        { length: channels },
+        () => new Float32Array(length),
+      );
+      return {
+        length,
+        sampleRate,
+        numberOfChannels: channels,
+        getChannelData: (c: number) => data[c],
+      };
+    }
+    resume = async () => undefined;
+    suspend = async () => undefined;
+    close = async () => undefined;
+  }
+  const document = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal("AudioContext", Context);
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
+  const audio = createGameAudio();
+  const remove = audio.install();
+  try {
+    const fire = () =>
+      audio.weapon({
+        kind: "shot",
+        profile: "ballistic.pistol",
+        characterId: "me",
+      });
+    fire();
+    expect(started).toHaveLength(0);
+    window.dispatchEvent(new Event("pointerdown"));
+    fire();
+    await vi.waitFor(() => expect(started).toHaveLength(1));
+    audio.set({ muted: true });
+    expect(started[0].stop).toHaveBeenCalled();
+    fire();
+    expect(started).toHaveLength(1);
+    audio.set({ muted: false });
+    started.length = 0;
+    audio.set({ effects: 0 });
+    fire();
+    expect(started).toHaveLength(0);
+    audio.set({ effects: 1 });
+    document.hidden = true;
+    fire();
+    expect(started).toHaveLength(0);
+    document.hidden = false;
+    fire();
+    expect(started).toHaveLength(1);
+  } finally {
+    remove();
+    vi.unstubAllGlobals();
+  }
+  audio.weapon({ kind: "shot", profile: "laser.smg", characterId: "me" });
+  expect(started).toHaveLength(1);
+});
+it("follows accepted airlock direction once and suppresses the completion handoff", () => {
+  const play = vi.fn(),
+    update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), play, update });
+  const state = { ...deck, selfCharacterId: "me", mountShipId: "ship" };
+  const eva = {
+    phase: "free" as const,
+    forward: 0,
+    strafe: 0,
+    turn: 0,
+    walking: false,
+    cycling: false,
+    elevation: 0,
+    localHeading: 0,
+  };
+  const airlockCycle = {
+    airlockId: "starboard",
+    direction: "out",
+    startedMicros: 2,
+    endsMicros: 12,
+  };
+  const feedback = { cruise: false };
+  tick(state, feedback);
+  tick({ ...state, airlockCycle }, feedback);
+  tick({ ...state, airlockCycle }, feedback);
+  tick({ ...state, eva }, feedback);
+  tick(
+    {
+      ...state,
+      eva,
+      airlockCycle: { ...airlockCycle, direction: "in", startedMicros: 14 },
+    },
+    feedback,
+  );
+  tick(state, feedback);
+  expect(play.mock.calls.map((c) => c[0])).toEqual(["airlock", "repressurize"]);
+});
+it("reports new damage and coupling without replaying them on baseline", () => {
+  const play = vi.fn(),
+    update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), play, update });
+  const frame = (hp: number, coupled: boolean) => ({
+    ...deck,
+    selfCharacterId: "me",
+    mountShipId: "ship",
+    evaDocking: {
+      collars: [],
+      coupled: new Map(coupled ? [["port", { x: 1, y: 0, heading: 0 }]] : []),
+    },
+    shipSystems: {
+      shipId: "ship",
+      revision: 2n,
+      pressureWarnings: ["lock"],
+      damage: [{ id: "motor", hp, maxHp: 100, revision: 2n }],
+    },
+  });
+  for (const state of [frame(80, false), frame(66, true), frame(66, true)])
+    tick(state, { cruise: false });
+  expect(play.mock.calls.map((c) => c[0])).toEqual(["clamps", "hull-hit"]);
+  expect(update.mock.lastCall![0].alarms).toEqual(["oxygen"]);
 });
