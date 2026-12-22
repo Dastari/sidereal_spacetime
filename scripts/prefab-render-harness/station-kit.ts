@@ -11,6 +11,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -150,12 +151,17 @@ void (async () => {
     scene.render();
     const active = scene.getActiveMeshes();
     let triangles = 0;
-    for (let i = 0; i < active.length; i++)
-      triangles += active.data[i]!.getTotalIndices() / 3;
+    // Copies of one mesh are drawn together.
+    const drawn = new Set<unknown>();
+    for (let i = 0; i < active.length; i++) {
+      const mesh = active.data[i]!;
+      triangles += mesh.getTotalIndices() / 3;
+      drawn.add(mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh);
+    }
     return {
       loadedMs: Math.round(loadedMs),
       builtMs: Math.round(builtMs),
-      draws: active.length,
+      draws: drawn.size,
       triangles,
       rooms: view.rooms.visible.size,
     };

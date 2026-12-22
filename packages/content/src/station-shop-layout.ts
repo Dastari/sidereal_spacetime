@@ -1,5 +1,7 @@
 import type { StationFurnish } from "./station-furnish";
 import type { StationPlan, StationPoint } from "./station-plan";
+import { ARSENAL_KITS } from "./crew-arsenal";
+import { crewWardrobeItem } from "./crew-wardrobe";
 import { inventoryDefinition } from "./inventory";
 import { provision } from "./provisions";
 import { shipPart } from "./ship-part-items";
@@ -109,17 +111,24 @@ const PLACES: Readonly<
 };
 /** The other pieces of the same set: `t1-legs` and `t1-boots` with `t1-chest`. */
 function restOfSet(definitionId: string, offers: readonly ShopOffer[]) {
+  const setOf = (id: string) => crewWardrobeItem(id)?.set;
+  const set = setOf(definitionId);
   const stem = definitionId.slice(0, definitionId.lastIndexOf("-") + 1);
+  // Newer armour has a kit with the clothes that go under it.
+  const kit = set && ARSENAL_KITS[`arsenal-${set.replaceAll(".", "-")}`];
+  const rest =
+    kit ||
+    offers
+      .map((o) => o.definitionId)
+      .filter((id) =>
+        set
+          ? setOf(id) === set
+          : id.startsWith(stem) && id.lastIndexOf("-") + 1 === stem.length,
+      );
   const slots = new Set([inventoryDefinition(definitionId).equipSlot]);
-  return offers.flatMap(({ definitionId: id }) => {
+  return rest.flatMap((id) => {
     const { equipSlot } = inventoryDefinition(id);
-    if (
-      !id.startsWith(stem) ||
-      id.lastIndexOf("-") + 1 !== stem.length ||
-      !equipSlot ||
-      slots.has(equipSlot)
-    )
-      return [];
+    if (!equipSlot || slots.has(equipSlot)) return [];
     slots.add(equipSlot);
     return [id];
   });

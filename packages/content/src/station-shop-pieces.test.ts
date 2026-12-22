@@ -100,6 +100,18 @@ describe("goods on the furniture of a station", () => {
         (slot) => `wardrobe-study-eva-pilot-${slot}`,
       ),
     );
+    // Armour comes with its helmet and the clothes that go under it.
+    const armour = shopLayout(KEYSTONE, stationShop("armour")!)!;
+    const plated = armour.displays.find(
+      (d) => d.definitionId === "wardrobe-armor-chest-cordon-common",
+    )!;
+    expect(plated.outfit).toEqual(
+      expect.arrayContaining([
+        "wardrobe-armor-helmet-cordon-common",
+        "wardrobe-armor-legs-cordon-common",
+        "wardrobe-uniform-liner-common",
+      ]),
+    );
     const hall = shopLayout(KEYSTONE, stationShop("ship-hall")!)!;
     const stands = hall.displays.filter((d) => d.piece.includes("stand.part"));
     expect(stands).toHaveLength(10);
