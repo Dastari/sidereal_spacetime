@@ -371,6 +371,7 @@ export async function createVoxelCrewVisual(
           ? () => (headgear ??= headProfile(root.getChildMeshes()))
           : undefined,
         () => gaze?.sight ?? 0,
+        () => gaze?.braced ?? 0,
       )
     : undefined;
   let gripWeight = 0,

@@ -28,6 +28,8 @@ export function createHeldMotion(
   headgear?: () => HeadProfile,
   /** How far below the horizon the eyes follow the weapon, radians. */
   sight?: () => number,
+  /** How far the chest has been raised behind the weapon, taking the arms with it, radians. */
+  braced?: () => number,
 ) {
   const upper = joints.get("upper_arm.R"),
     lower = joints.get("forearm.R"),
@@ -63,7 +65,8 @@ export function createHeldMotion(
     reach = 0,
     lift = 0,
     side = 0,
-    tilt = 0;
+    tilt = 0,
+    steady = 0;
   return {
     restore() {
       if (!applied) return;
@@ -85,7 +88,7 @@ export function createHeldMotion(
         ) ||
         !/\.(aim|shoot|idle_armed|walk_armed|run_armed)$/.test(clip)
       ) {
-        scoped = reach = lift = side = tilt = 0;
+        scoped = reach = lift = side = tilt = steady = 0;
         return;
       }
       const profile =
@@ -107,8 +110,13 @@ export function createHeldMotion(
       const point = clip.endsWith(".shoot") ? undefined : tracking;
       const bulky = profile === long || cls === "smg";
       reach += ((tracking && bulky ? 1 : 0) - reach) * t;
+      // Nobody can say what another crew member aims at: hold the barrel level.
+      const untold = m.combat && !m.eva && !tracking;
+      steady += ((untold && !clip.endsWith(".shoot") ? 1 : 0) - steady) * t;
+      const raised = braced?.() ?? 0;
       if (
         !point &&
+        steady + raised < 0.0001 &&
         Math.abs(lift) + Math.abs(side) + Math.abs(tilt) + reach < 0.0001
       )
         return;
@@ -167,6 +175,22 @@ export function createHeldMotion(
       if (point) Vector3.TransformCoordinatesToRef(point, scratch, desired);
       Matrix.RotationXToRef(tilt, scratch);
       local.multiplyToRef(scratch, goal);
+      if (raised + steady > 0.0001) {
+        Vector3.TransformNormalFromFloatsToRef(0, 0, -1, goal, direction);
+        direction.normalize();
+        const flat = Math.hypot(direction.x, direction.z);
+        if (flat > 0.1) {
+          const pitch = (Math.atan2(direction.y, flat) - raised) * (1 - steady);
+          visor.copyFromFloats(
+            (direction.x / flat) * Math.cos(pitch),
+            Math.sin(pitch),
+            (direction.z / flat) * Math.cos(pitch),
+          );
+          Quaternion.FromUnitVectorsToRef(direction, visor, correction);
+          correction.toRotationMatrix(rotation);
+          goal.multiplyToRef(rotation, goal);
+        }
+      }
       if (point) {
         desired.subtractInPlace(position);
         Vector3.TransformNormalFromFloatsToRef(0, 0, -1, goal, direction);

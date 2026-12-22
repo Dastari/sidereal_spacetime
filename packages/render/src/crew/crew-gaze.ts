@@ -119,7 +119,8 @@ export function createCrewGaze(
     hold = 0,
     glanceYaw = 0,
     glancePitch = 0,
-    sight = 0;
+    sight = 0,
+    braced = 0;
   const clamp = (n: number, lo: number, hi: number) =>
     Math.max(lo, Math.min(hi, n));
   return {
@@ -133,6 +134,10 @@ export function createCrewGaze(
     /** How far below the horizon a weapon has the eyes looking, radians. */
     get sight() {
       return sight * clamp(sighting.x, 0, 1);
+    },
+    /** How far the chest has come up behind a weapon this frame, radians. */
+    get braced() {
+      return braced;
     },
     restore() {
       for (const l of layers) {
@@ -148,6 +153,7 @@ export function createCrewGaze(
     },
     update(input: GazeInput) {
       const dt = clamp(input.dt, 0, 0.1);
+      braced = 0;
       let goalYaw = 0,
         goalPitch = 0,
         halfLife = 0.12;
@@ -208,7 +214,8 @@ export function createCrewGaze(
         if (held > 1e-3 && lean > BRACE) {
           chestRaw = chest.rotationQuaternion!;
           chestPose.copyFrom(chestRaw);
-          tipBack(baseQ, chestPose, (lean - BRACE) * held * share);
+          braced = (lean - BRACE) * held * share;
+          tipBack(baseQ, chestPose, braced);
           chest.rotationQuaternion = chestPose;
           baseQ.multiplyToRef(chestPose, chestQ);
           lean = droop(chestQ, chestFace);

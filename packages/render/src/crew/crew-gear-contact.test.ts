@@ -147,7 +147,7 @@ async function dressed(set: string, item?: string) {
       travelYaw: speed ? Math.atan2(vx, vy) + yaw : undefined,
       ...more,
     };
-    if (more.combat)
+    if (more.combat && !("aimPoint" in more))
       motion.aimPoint = crew.root.position.add(
         new Vector3(-Math.sin(yaw) * 6, 1.08, -Math.cos(yaw) * 6),
       );
@@ -161,12 +161,20 @@ async function dressed(set: string, item?: string) {
     const to = Vector3.TransformNormal(new Vector3(0, 0, -1), carried(bone));
     return (-Math.asin(to.y / to.length()) * 180) / Math.PI;
   };
+  /** Degrees the barrel points above the horizon. */
+  const barrel = () => {
+    const to = Vector3.TransformNormal(
+      new Vector3(0, 0, -1),
+      crew.joints.get("prop.R")!.computeWorldMatrix(true),
+    );
+    return (Math.asin(to.y / to.length()) * 180) / Math.PI;
+  };
   const dispose = () => {
     held.dispose();
     outfit.dispose();
     crew.dispose();
   };
-  return { crew, held, step, down, carried, worn, props, dispose };
+  return { crew, held, step, down, barrel, carried, worn, props, dispose };
 }
 type Dressed = Awaited<ReturnType<typeof dressed>>;
 
@@ -408,6 +416,46 @@ it.each(["pistol", "smg", ...LONG])(
   },
   30000,
 );
+
+it.each(["pistol", "smg", ...LONG])(
+  "holds a %s level when nobody can say what it aims at",
+  async (gun) => {
+    // Other players' crew arrive without the point they aim at.
+    const BLIND = { combat: true, aimPoint: undefined };
+    for (const set of ["marine", "none"]) {
+      const d = await dressed(set, gun);
+      const inside = headOverlap(d);
+      for (const speed of [0, WALK_SPEED_MPS]) {
+        for (let i = 0; i < 60; i++) d.step(0, speed, BLIND);
+        for (let i = 0; i < 36; i++) {
+          d.step(0, speed, BLIND);
+          expect(Math.abs(d.barrel()), set).toBeLessThan(0.5);
+          expect(d.crew.supportError, set).toBeLessThan(0.004);
+          if (i % 6 === 0)
+            expect(inside(), set).toBeLessThan(
+              set === "marine" && gun === "heavy-gun" ? 0.03 : 0.005,
+            );
+        }
+      }
+      d.dispose();
+    }
+  },
+  30000,
+);
+
+it("kicks a rifle up from the line it was aimed along", async () => {
+  const d = await dressed("marine", "rifle");
+  for (let i = 0; i < 60; i++) d.step(0, 0, { ...AIM, shotSequence: 0 });
+  const before = d.barrel();
+  const kick: number[] = [];
+  for (let i = 0; i < 36; i++) {
+    d.step(0, 0, { ...AIM, shotSequence: 1 });
+    kick.push(d.barrel() - before);
+  }
+  expect(Math.max(...kick)).toBeGreaterThan(2);
+  expect(Math.max(...kick)).toBeLessThan(6);
+  expect(Math.min(...kick)).toBeGreaterThan(-3);
+}, 30000);
 
 it.each(LONG)(
   "swings both arms clear of a slung %s",
