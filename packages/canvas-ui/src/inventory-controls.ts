@@ -1,58 +1,62 @@
-import { drawHudIcon, type HudIcon } from "./hud-icons";
+import { uiTheme } from "@sidereal/ui/theme";
+import { drawIconButton } from "./kit/display/button";
+import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { inset } from "./kit/display/layout";
+import { alpha, chamfer, drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
+import { SLOT_ACCEPT, SLOT_REJECT } from "./slot-grid";
 import { type CanvasUI, palette } from "./toolkit";
 
-/** Controlled filters. Keep the full label and exact count in the focus description
- * when the available width only permits a glyph or an abbreviated count. */
+/** One row of filters with counts. A narrow row keeps the icon and count, and
+ * the spoken name always has both the label and the exact number. */
 export function drawCountTabs<T extends string>(
   ui: CanvasUI,
   id: string,
   r: Rect,
-  tabs: readonly { label: T; glyph: HudIcon; count: number }[],
+  tabs: readonly { label: T; glyph: KitIcon; count: number }[],
   value: T,
   change: (label: T) => void,
 ) {
   const gap = 4;
   const w = (r.w + gap) / tabs.length - gap;
-  const labels = w >= 58 && r.h >= 44;
+  const labels = w >= 58 && r.h >= 40;
   const counts = w >= 43;
   tabs.forEach(({ label, glyph, count }, i) => {
     const box = { x: r.x + i * (w + gap), y: r.y, w, h: r.h };
     const selected = label === value;
     ui.button(`${id}-${label}`, "", box, () => change(label), {
       selected,
-      variant: selected ? "primary" : "ghost",
+      variant: "ghost",
     });
     ui.hits.at(-1)!.label = `${label}, ${count}${selected ? ", selected" : ""}`;
     const cx = box.x + w / 2,
-      cy = r.y + r.h / 2 - (labels ? 7 : 0);
-    const tone = selected ? palette.text : count ? palette.blue : palette.muted;
-    drawHudIcon(
-      ui,
-      { x: cx - (counts ? 18 : 9), y: cy - 9, w: 18, h: 18 },
-      glyph,
-      {
-        color: tone,
-      },
-    );
-    ui.ctx.save();
-    ui.ctx.textAlign = "center";
+      cy = r.y + r.h / 2 - (labels ? 8 : 0);
+    const tone = selected
+      ? palette.blue
+      : count
+        ? palette.muted
+        : uiTheme.colors.textMuted;
+    const number = count > 99 ? "99+" : String(count);
+    const used = 16 + (counts ? 5 + textWidth(ui, number, 14) : 0);
+    drawIcon(ui, { x: cx - used / 2, y: cy - 8, w: 16, h: 16 }, glyph, {
+      color: tone,
+    });
     if (counts)
-      ui.text(count > 99 ? "99+" : String(count), cx + 10, cy - 7, 13, tone);
+      drawText(ui, number, cx - used / 2 + 21, cy - 7, {
+        size: 14,
+        color: selected ? palette.text : tone,
+      });
     if (labels)
-      ui.text(
-        label,
-        cx,
-        cy + 9,
-        w >= 70 ? 14 : 12,
-        selected || count ? palette.text : palette.muted,
-        w - 6,
-      );
-    ui.ctx.restore();
+      drawText(ui, label, cx, cy + 9, {
+        size: w >= 70 ? 14 : 13,
+        color: selected || count ? palette.text : tone,
+        align: "center",
+        width: w - 6,
+      });
   });
 }
 
-/** Glass UX search behaviour, using the same canvas text editor as other fields. */
+/** Search box over the canvas text editor, with a mark and a clear button. */
 export function drawSearchField(
   ui: CanvasUI,
   id: string,
@@ -65,9 +69,11 @@ export function drawSearchField(
   const field = { ...r, w: clear ? r.w - r.h - 4 : r.w };
   ui.input(id, label, value, field, change, 60, { clearOnEscape: true });
   if (clear) {
-    ui.button(
+    drawIconButton(
+      ui,
       id + "-clear",
-      "×",
+      "close",
+      "Clear search",
       { ...r, x: r.x + r.w - r.h, w: r.h },
       () => {
         change("");
@@ -77,19 +83,22 @@ export function drawSearchField(
       },
       { variant: "ghost" },
     );
-    ui.hits.at(-1)!.label = "Clear search";
   } else if (ui.focus !== id) {
-    drawHudIcon(
+    drawIcon(
       ui,
-      { x: r.x + 8, y: r.y + (r.h - 16) / 2, w: 16, h: 16 },
+      { x: r.x + 10, y: r.y + (r.h - 16) / 2, w: 16, h: 16 },
       "search",
-      { color: palette.blue },
     );
-    ui.text(label, r.x + 30, r.y + (r.h - 14) / 2, 13, palette.muted, r.w - 36);
+    drawText(ui, label, r.x + 34, r.y + (r.h - 15) / 2, {
+      size: 15,
+      color: palette.muted,
+      width: r.w - 42,
+    });
   }
 }
 
-/** Physical usage stays independent of the current filter or item selection. */
+/** How full a container is, or how much the character carries. The reading is
+ * about the container, so a filter or a selected item never changes it. */
 export function drawCapacity(
   ui: CanvasUI,
   r: Rect,
@@ -97,6 +106,7 @@ export function drawCapacity(
   amount: number | undefined,
   capacity: number,
   unit = "",
+  icon?: KitIcon,
 ) {
   const known = amount !== undefined && capacity > 0;
   const fraction = known ? amount / capacity : 0;
@@ -105,51 +115,58 @@ export function drawCapacity(
   const value = known
     ? `${unit ? amount.toFixed(1) : amount} / ${capacity}${unit}`
     : "Unavailable";
-  const showLabel = r.w >= 135 || (r.w >= 122 && value.length <= 12);
-  if (showLabel) ui.text(label, r.x, r.y, 14, palette.text, 48);
-  ui.ctx.save();
-  ui.ctx.textAlign = showLabel ? "right" : "left";
-  ui.text(
-    value,
-    showLabel ? r.x + r.w : r.x,
-    r.y,
-    r.w >= 150 ? 14 : 13,
-    tone,
-    showLabel ? r.w - 48 : r.w,
-  );
-  ui.ctx.restore();
-  ui.bar({ x: r.x, y: r.y + r.h - 9, w: r.w, h: 9 }, fraction, tone);
+  let x = r.x;
+  if (icon) {
+    drawIcon(ui, { x, y: r.y + r.h / 2 - 10, w: 20, h: 20 }, icon, {
+      color: fraction >= 0.9 ? tone : alpha(palette.text, 0.86),
+    });
+    x += 29;
+  }
+  const w = r.x + r.w - x;
+  const valueW = drawText(ui, value, r.x + r.w, r.y, {
+    size: 15,
+    color: fraction >= 0.9 ? tone : palette.text,
+    align: "right",
+    width: w,
+  });
+  // The spoken label and the icon still name the reading in a tight column.
+  if (textWidth(ui, label, 15) + 10 <= w - valueW)
+    drawText(ui, label, x, r.y, { size: 15, color: palette.muted });
+  ui.bar({ x, y: r.y + r.h - 9, w, h: 7 }, fraction, tone);
 }
 
-/** The count belongs to the item, independent of its footprint or rotation.
- * The full number remains in the focused item's label on very small slots. */
+/** How many are in the stack, in the item's lower corner. The spoken name keeps
+ * the full number when a small slot shows "999+". */
 export function drawStackBadge(ui: CanvasUI, r: Rect, quantity?: number) {
   if (!quantity || quantity < 2 || !Number.isSafeInteger(quantity)) return;
   const c = ui.ctx;
   const detail = String(quantity);
   const caption = detail.length > 4 && r.w < 60 ? "999+" : detail;
-  const w = Math.min(r.w - 6, Math.max(19, caption.length * 7 + 9));
-  const x = r.x + r.w - w - 3,
-    y = r.y + r.h - 20;
+  const w = Math.min(r.w - 6, Math.max(18, textWidth(ui, caption, 13) + 10));
+  const box = { x: r.x + r.w - w - 3, y: r.y + r.h - 20, w, h: 17 };
   c.save();
-  c.fillStyle = palette.well;
-  c.fillRect(x, y, w, 17);
-  c.fillStyle = palette.blue;
-  c.fillRect(x, y, w, 1);
-  c.textAlign = "center";
-  ui.text(caption, x + w / 2, y + 3, 12, palette.text, w - 3, false, "number");
+  chamfer(ui, box, 4);
+  c.fillStyle = alpha(uiTheme.surface.scrim, 0.9);
+  c.fill();
+  c.strokeStyle = alpha(palette.line, 0.7);
+  c.lineWidth = 1;
+  c.stroke();
+  drawText(ui, caption, box.x + w / 2, box.y + 2, {
+    size: 13,
+    align: "center",
+  });
   c.restore();
 }
 
-export { drawSlotWell, drawOccupiedSlot } from "./slot-grid";
+export { drawSlotWell } from "./slot-grid";
 
-/** Mark the predicted landing independently of rarity or focus. A broken
- * outline and an X distinguish a refused footprint without relying on hue. */
+/** Where a held item would land. A broken outline and a cross mark a refused
+ * place without relying on colour. */
 export function drawPlacementTarget(ui: CanvasUI, r: Rect, valid: boolean) {
   const c = ui.ctx,
-    color = valid ? palette.gold : "#ff5a7a";
+    color = valid ? SLOT_ACCEPT : SLOT_REJECT;
   c.save();
-  c.fillStyle = valid ? "rgba(255,215,36,0.12)" : "rgba(255,60,98,0.18)";
+  c.fillStyle = alpha(color, valid ? 0.14 : 0.2);
   c.fillRect(r.x, r.y, r.w, r.h);
   c.strokeStyle = color;
   c.shadowColor = color;
@@ -159,7 +176,7 @@ export function drawPlacementTarget(ui: CanvasUI, r: Rect, valid: boolean) {
   c.strokeRect(r.x, r.y, r.w, r.h);
   c.setLineDash([]);
   c.shadowBlur = 0;
-  const size = Math.min(22, Math.min(r.w, r.h) * 0.4);
+  const size = Math.min(20, Math.min(r.w, r.h) * 0.4);
   const x = r.x + r.w - size,
     y = r.y;
   c.fillStyle = color;
@@ -171,22 +188,10 @@ export function drawPlacementTarget(ui: CanvasUI, r: Rect, valid: boolean) {
   c.lineTo(x, y + size * 0.74);
   c.closePath();
   c.fill();
-  c.translate(x + size / 2, y + size / 2);
-  c.scale(size / 20, size / 20);
-  c.strokeStyle = palette.well;
-  c.lineWidth = 2.6;
-  c.lineCap = "round";
-  c.beginPath();
-  if (valid) {
-    c.moveTo(-5, 0);
-    c.lineTo(-1.5, 3.5);
-    c.lineTo(5, -4);
-  } else {
-    c.moveTo(-4, -4);
-    c.lineTo(4, 4);
-    c.moveTo(-4, 4);
-    c.lineTo(4, -4);
-  }
-  c.stroke();
+  const mark = inset({ x, y, w: size, h: size }, size * 0.16);
+  drawIcon(ui, mark, valid ? "check" : "close", {
+    color: uiTheme.surface.scrim,
+    weight: 1.5,
+  });
   c.restore();
 }

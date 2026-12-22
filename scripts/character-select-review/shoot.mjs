@@ -5,6 +5,8 @@
  *
  *   node scripts/character-select-review/shoot.mjs [--out=output/select] [--port=5487] SHOT ...
  *
+ * --page=inventory-review takes the pictures from another page folder that has the same hooks.
+ *
  * SHOT is `name|WIDTHxHEIGHT|query|script`. The script is optional, runs in the page
  * with `review` in scope, and may await. Shots run in one browser, two at a time. */
 import { spawn } from "node:child_process";
@@ -29,7 +31,8 @@ for (const arg of process.argv.slice(2)) {
   }
 }
 const out = flags.out ?? "output/select";
-const port = flags.port ?? "5487";
+const page = flags.page ?? "character-select-review";
+const port = flags.port ?? (page === "inventory-review" ? "5489" : "5487");
 const base = `http://127.0.0.1:${port}/index.html`;
 mkdirSync(out, { recursive: true });
 
@@ -40,7 +43,7 @@ if (!(await up(base))) {
     [
       "node_modules/vite/bin/vite.js",
       "--config",
-      "scripts/character-select-review/vite.config.ts",
+      `scripts/${page}/vite.config.ts`,
       "--port",
       port,
     ],

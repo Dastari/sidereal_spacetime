@@ -13,17 +13,20 @@ import {
   characterArmorMitigation,
   calibreBallisticsForWeapon,
 } from "@sidereal/sim/combat-damage";
-import { drawResourceMeter, drawReadout } from "./glass-controls";
+import { drawButton, drawIconButton } from "./kit/display/button";
+import { drawEmptyState, drawFacts } from "./kit/display/card";
+import { drawVital } from "./kit/display/composed";
+import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { controlHeight } from "./kit/display/layout";
+import { drawHoloFrame } from "./kit/display/stage";
+import { drawSeparator, drawText, drawTextTip } from "./kit/display/text";
+import { drawTabs } from "./kit/overlays/tabs";
+import { vitalColors } from "./kit/charts/colors";
 import { CanvasUI, palette } from "./toolkit";
 import type { Rect } from "./layout";
-
-import { itemRarity } from "./character-data";
-import { ITEM_RARITY_PALETTES, type ItemRarity } from "./item-frame";
-import { drawHudIcon } from "./hud-icons";
-import { drawAppearanceIcon } from "./appearance-icons";
 import { availableGear, drawGearRow, gearRowHeight } from "./gear-list";
 import { drawCountTabs } from "./inventory-controls";
-import { evaMeters, type EvaReserves } from "./eva-reserves";
+import type { EvaReserves } from "./eva-reserves";
 import { evaSuitCheck, isMaglockBoots } from "@sidereal/content/crew-wardrobe";
 import { evaExposureKind } from "@sidereal/sim/eva-suit";
 import type { createCharacterPreview } from "@sidereal/render/character-preview";
@@ -75,10 +78,50 @@ export function protectionReport(state: InventoryState, status?: CrewStatus) {
   return { ...check, suit, boots, exposure };
 }
 
+/** Rule and heading, as on the character select screen. Returns its height. */
 function section(ui: CanvasUI, r: Rect, title: string) {
-  ui.text(title, r.x + 10, r.y + 7, 16, palette.blue, r.w - 20);
-  ui.ctx.fillStyle = "#2676a877";
-  ui.ctx.fillRect(r.x + 10, r.y + 29, r.w - 20, 1);
+  drawSeparator(ui, { x: r.x, y: r.y, w: r.w, h: 1 });
+  drawText(ui, title, r.x, r.y + 13, {
+    size: 18,
+    color: palette.blue,
+    tracking: 0.8,
+    width: r.w,
+  });
+  return 42;
+}
+const slots: readonly [string, EquipmentSlot, KitIcon][] = [
+  ["Helmet", "helmet", "equipment-helmet"],
+  ["Shoulders", "shoulders", "equipment-shoulders"],
+  ["Hand", "hand", "pistol"],
+  ["Gloves", "gloves", "equipment-gloves"],
+  ["Legs", "legs", "equipment-legs"],
+  ["Uniform", "uniform", "shirt"],
+  ["Visor", "visor", "equipment-visor"],
+  ["Chest", "chest", "equipment-chest"],
+  ["Backpack", "back", "equipment-back"],
+  ["Belt", "belt", "equipment-belt"],
+  ["Boots", "boots", "equipment-boots"],
+];
+const slotLabel = (slot: EquipmentSlot) =>
+  slots.find((s) => s[1] === slot)?.[0] ?? slot;
+/** Six slots a side in one column, or in two on a short screen where one
+ * column would leave them too small to read or press. */
+export function paperDoll(r: { w: number; h: number }) {
+  const gap = 8;
+  const rows = Math.ceil(slots.length / 2);
+  const size = (columns: number) => {
+    const n = Math.ceil(rows / columns);
+    return Math.floor(
+      Math.min(
+        86,
+        (r.w * (columns === 1 ? 0.23 : 0.27)) / columns,
+        (r.h - gap * (n - 1)) / n,
+      ),
+    );
+  };
+  const columns = size(2) >= size(1) * 1.35 ? 2 : 1;
+  const slot = size(columns);
+  return { gap, columns, slot, side: columns * (slot + gap) };
 }
 type PreviewModule = typeof import("@sidereal/render/character-preview");
 let previewModule: Promise<PreviewModule> | undefined;
@@ -104,11 +147,12 @@ export function previewNeedsReload(reason: unknown) {
     String((reason as Error)?.message ?? reason),
   );
 }
+const ROW_GAP = 4;
 const gearTypes = [
   { label: "All", glyph: "grid" },
-  { label: "Hand", glyph: "gear" },
-  { label: "Outfit", glyph: "shield" },
-  { label: "Packs", glyph: "cargo" },
+  { label: "Hand", glyph: "pistol" },
+  { label: "Outfit", glyph: "shirt" },
+  { label: "Packs", glyph: "backpack" },
 ] as const;
 type GearType = (typeof gearTypes)[number]["label"];
 function gearType(slot: EquipmentSlot | undefined): GearType {
@@ -247,60 +291,120 @@ export function createCharacterSheet(
     ui.invalidate();
   }
   function vitals(r: Rect, state: InventoryState, status?: CrewStatus) {
-    const live = status?.connected;
+    if (!status?.connected) {
+      drawEmptyState(
+        ui,
+        "vitals-offline",
+        { ...r, h: 190 },
+        {
+          icon: "offline",
+          title: "Offline",
+          detail: "Vitals show again after you reconnect.",
+        },
+      );
+      return 190;
+    }
+    const wide = r.w >= 500;
+    const gap = 28;
+    const w = wide ? (r.w - gap) / 2 : r.w;
     const worn = state.items.filter((item) => item.equipmentSlot);
     const armor = characterArmorMitigation(worn);
     const held = itemDefinitionOf(worn.find((i) => i.equipmentSlot === "hand"));
     const calibre = held && calibreBallisticsForWeapon(held.id);
-    const { x, y, w } = r;
-    const pitch = Math.min(46, Math.max(32, Math.floor((r.h - 237) / 7)));
-    const row = (top: number, label: string, value: string) =>
-      drawReadout(
-        ui,
-        { x: x + 10, y: y + top, w: w - 20, h: pitch },
-        label,
-        live ? value : "—",
-      );
-    section(ui, r, "VITALS");
-    const [health] = evaMeters(undefined, live ? status.health : undefined);
-    drawResourceMeter(ui, { x: x + 10, y: y + 43, w: w - 20, h: 36 }, health);
-    drawResourceMeter(
-      ui,
-      { x: x + 10, y: y + 92, w: w - 20, h: 36 },
+    let y = r.y + 4;
+    drawIcon(ui, { x: r.x, y: y + 4, w: 28, h: 28 }, "map-pin", {
+      color: palette.text,
+    });
+    drawText(ui, "Location", r.x + 38, y, { size: 14, color: palette.muted });
+    drawText(ui, status.location, r.x + 38, y + 18, {
+      size: 17,
+      color: palette.blue,
+      width: w - 38,
+    });
+    y += 52;
+    const reserves = status.suit?.reserves;
+    const vital = (
+      icon: KitIcon,
+      label: string,
+      reading: { current: number; max: number } | undefined,
+      color: string,
+      format: { unit?: string; decimals?: number } = {},
+    ) => {
+      y +=
+        drawVital(
+          ui,
+          { x: r.x, y, w, h: 28 },
+          {
+            label,
+            icon,
+            value: reading?.current ?? NaN,
+            maximum: reading?.max ?? 0,
+            color,
+            ...format,
+          },
+        ) + 11;
+    };
+    const { health } = status;
+    vital(
+      "heart",
+      "Health",
+      health && { current: health.health, max: health.maxHealth },
+      vitalColors.health,
+    );
+    if (reserves) {
+      vital("oxygen", "Suit oxygen", reserves.oxygenLitres, palette.blue, {
+        unit: "L",
+      });
+      vital("bolt", "Suit power", reserves.batteryKJ, vitalColors.energy, {
+        unit: "kJ",
+      });
+      vital("flame", "Propellant", reserves.propellantKg, vitalColors.stamina, {
+        unit: "kg",
+        decimals: 1,
+      });
+    }
+    vital(
+      "cargo",
+      "Carried",
+      { current: state.carriedMassKg, max: state.carryLimitKg },
+      palette.blue,
+      { unit: "kg", decimals: 1 },
+    );
+    const left = y;
+    const x = wide ? r.x + w + gap : r.x;
+    y = wide ? r.y + 4 : y + 6;
+    const facts = (
+      title: string,
+      rows: readonly { label: string; value: string }[],
+    ) => {
+      y += section(ui, { x, y, w, h: 0 }, title);
+      y += drawFacts(ui, { x, y, w, h: 0 }, rows) + 14;
+    };
+    facts("DEFENCE", [
       {
-        label: "Carried · kg",
-        icon: "cargo",
-        color: palette.blue,
-        current: live ? Number(state.carriedMassKg.toFixed(1)) : undefined,
-        max: live ? state.carryLimitKg : undefined,
+        label: "Armour reduction",
+        value: Number((armor.mitigation * 100).toFixed(2)) + "%",
       },
-    );
-    row(136, "Location", status?.location ?? "—");
-    const defense = 142 + pitch;
-    section(ui, { ...r, y: y + defense }, "DEFENCE");
-    row(
-      defense + 34,
-      "Armour reduction",
-      Number((armor.mitigation * 100).toFixed(2)) + "%",
-    );
-    row(defense + 34 + pitch, "Armoured pieces", String(armor.pieces));
-    row(
-      defense + 34 + 2 * pitch,
-      "Equipped mass",
-      worn
-        .reduce((kg, i) => kg + (itemDefinitionOf(i)?.massKg ?? 0), 0)
-        .toFixed(1) + " kg",
-    );
-    const attack = defense + 46 + 3 * pitch;
-    section(ui, { ...r, y: y + attack }, "COMBAT");
-    row(attack + 34, "In hand", held?.name ?? "Unarmed");
-    row(attack + 34 + pitch, "Calibre", calibre?.label ?? "—");
-    row(
-      attack + 34 + 2 * pitch,
-      "Armour penetration",
-      calibre ? Math.round(calibre.characterArmorPenetration * 100) + "%" : "—",
-    );
-    return attack + 38 + 3 * pitch;
+      { label: "Armoured pieces", value: String(armor.pieces) },
+      {
+        label: "Equipped mass",
+        value:
+          worn
+            .reduce((kg, i) => kg + (itemDefinitionOf(i)?.massKg ?? 0), 0)
+            .toFixed(1) + " kg",
+      },
+    ]);
+    facts("COMBAT", [
+      { label: "In hand", value: held?.name ?? "Unarmed" },
+      { label: "Calibre", value: calibre?.label ?? "None" },
+      {
+        label: "Armour penetration",
+        value: calibre
+          ? Math.round(calibre.characterArmorPenetration * 100) + "%"
+          : "None",
+      },
+    ]);
+    return Math.max(left, y) - r.y;
   }
   const drawPaint = createGearPaintControls("character-paint");
   function equipment(
@@ -310,18 +414,15 @@ export function createCharacterSheet(
     liveStatus?: CrewStatus,
   ) {
     const painting = page === "Paint";
-    const body = painting
-      ? { ...r, y: r.y + Math.max(0, Math.floor((r.h - 428) / 2)) }
-      : r;
-    const gap = 8;
-    const cardW = Math.floor(Math.min(86, r.w * 0.23, (r.h - gap * 5) / 6));
+    const { gap, columns, slot: cell, side } = paperDoll(r);
+    const controls = controlHeight(ui);
     const view = painting
-      ? paintViewport(body)
+      ? paintViewport(r, controls)
       : {
-          x: r.x + cardW + gap,
+          x: r.x + side,
           y: r.y,
-          w: r.w - 2 * (cardW + gap),
-          h: r.h - 36,
+          w: r.w - 2 * side,
+          h: r.h - controls - 6,
         };
     const visible =
       !viewport ||
@@ -383,6 +484,7 @@ export function createCharacterSheet(
     } else {
       cancelIdleInvalidation();
     }
+    if (visible) drawHoloFrame(ui, view);
     const status = visible
       ? drawCrewPreview(
           ui,
@@ -410,27 +512,38 @@ export function createCharacterSheet(
       }, 30000);
     }
     if (status === "error") {
-      const w = Math.min(140, view.w - 6);
+      const w = Math.min(150, view.w - 16);
       if (staleClient)
-        ui.text(
-          "Reload to restore preview",
-          view.x + 4,
-          view.y + view.h - 30,
-          11,
-          palette.gold,
-          view.w - 8,
+        drawText(
+          ui,
+          "Reload the page to load it",
+          view.x + view.w / 2,
+          view.y + view.h - 32,
+          {
+            size: 14,
+            color: palette.gold,
+            align: "center",
+            width: view.w - 16,
+          },
         );
       else
-        ui.button(
+        drawButton(
+          ui,
           "character-retry",
-          "Retry preview",
-          { x: view.x + (view.w - w) / 2, y: view.y + view.h - 38, w, h: 32 },
+          "Try again",
+          {
+            x: view.x + (view.w - w) / 2,
+            y: view.y + view.h - controls - 8,
+            w,
+            h: controls,
+          },
           () => {
             releasePreview();
             previewFailed = false;
             ensurePreview();
             ui.invalidate();
           },
+          { icon: "refresh" },
         );
     }
     if (status === "ready")
@@ -445,128 +558,126 @@ export function createCharacterSheet(
           ui.invalidate();
         },
       );
-    const slots: [string, ItemRarity, EquipmentSlot][] = [
-      ["Helmet", "epic", "helmet"],
-      ["Shoulders", "rare", "shoulders"],
-      ["Hand", "legendary", "hand"],
-      ["Gloves", "rare", "gloves"],
-      ["Legs", "rare", "legs"],
-      ["Uniform", "uncommon", "uniform"],
-      ["Visor", "rare", "visor"],
-      ["Chest", "uncommon", "chest"],
-      ["Backpack", "rare", "back"],
-      ["Belt", "common", "belt"],
-      ["Boots", "uncommon", "boots"],
-    ];
-    const rows = Math.ceil(slots.length / 2);
-    const step = cardW + gap;
+    let height = r.h;
     if (painting && options.cosmetics?.change)
-      drawPaint(
+      height = drawPaint(
         ui,
-        body,
+        r,
         options.cosmetics.appearance?.() ?? {},
         options.cosmetics.change,
         pending,
       );
     else
-      slots.forEach(([label, rarity, slot], i) => {
-        const col = i < rows ? 0 : 1,
-          row = i % rows;
+      slots.forEach(([label, slot, glyph], i) => {
+        const half = Math.ceil(slots.length / 2);
+        const right = i >= half;
+        const n = right ? i - half : i;
+        const rows = Math.ceil((right ? slots.length - half : half) / columns);
+        const col = n % columns;
         const box = {
-          x: col ? r.x + r.w - cardW : r.x,
+          x: (right ? r.x + r.w - side + gap : r.x) + col * (cell + gap),
           y:
             r.y +
-            Math.round(
-              (r.h + gap - (col ? slots.length - rows : rows) * step) / 2,
-            ) +
-            row * step,
-          w: cardW,
-          h: cardW,
+            Math.round((r.h + gap - rows * (cell + gap)) / 2) +
+            Math.floor(n / columns) * (cell + gap),
+          w: cell,
+          h: cell,
         };
-        const item = slot
-          ? state.items.find((it) => it.equipmentSlot === slot)
-          : undefined;
+        const item = state.items.find((it) => it.equipmentSlot === slot);
         const d = itemDefinitionOf(item);
-        const id = slot ? "equip-slot-" + slot : "appearance-slot-" + i;
+        const id = "equip-slot-" + slot;
         const compatible = slot === options.compatibleSlot?.();
+        const over = ui.hover === id && !ui.keyboard;
+        const focused = ui.focus === id && ui.keyboard;
         drawSlot(ui, box, {
           feedback: options.equipmentFeedback?.(slot),
-          rarity: d ? itemRarity(d.id) : rarity,
           compatible,
           hovered: ui.hover === id,
           focused: ui.focus === id,
-          empty: !!slot && !item,
+          empty: !item,
         });
-        if (slot)
-          ui.hits.push({
-            id,
-            rect: box,
-            label: `${label}: ${d?.name ?? "empty"}${d ? " · " + ITEM_RARITY_PALETTES[itemRarity(d.id)].label : ""}`,
-            disabled: pending,
-            action: () =>
-              item ? options.equipment(slot) : navigate("Gear", slot),
-          });
-
+        ui.hits.push({
+          id,
+          rect: box,
+          label: `${label}: ${d?.name ?? "empty"}`,
+          disabled: pending,
+          action: () =>
+            item ? options.equipment(slot) : navigate("Gear", slot),
+        });
         options.equipmentHit?.(slot, box);
         // Inventory supplies the held icon over the target. Keep the bevel,
         // but avoid a second icon underneath it.
-        if (compatible && ui.hover === id && !ui.keyboard) return;
-        const glyph = {
-          x: box.x + 4,
-          y: box.y + 3,
-          w: box.w - 8,
-          h: box.h - 6,
-        };
-        if (d) {
-          ui.ctx.save();
-          ui.ctx.fillStyle = palette.blue;
-          ui.ctx.globalAlpha *= 0.1;
-          ui.ctx.fillRect(glyph.x, glyph.y, glyph.w, glyph.h);
-          ui.ctx.restore();
-          options.icon(ui, d, glyph, options.cosmetics?.appearance?.());
-        } else {
-          ui.ctx.save();
-          ui.ctx.globalAlpha = ui.hover === id || ui.focus === id ? 0.85 : 0.42;
-          if (slot === "hand") drawHudIcon(ui, glyph, "gear");
-          else drawAppearanceIcon(ui, glyph, slot);
-          ui.ctx.restore();
+        if (compatible && over) return;
+        const inset = Math.max(4, Math.round(cell * 0.08));
+        if (d)
+          options.icon(
+            ui,
+            d,
+            {
+              x: box.x + inset,
+              y: box.y + inset,
+              w: cell - inset * 2,
+              h: cell - inset * 2,
+            },
+            options.cosmetics?.appearance?.(),
+          );
+        else {
+          const size = Math.round(cell * 0.5);
+          const at = (cell - size) / 2;
+          drawIcon(
+            ui,
+            { x: box.x + at, y: box.y + at, w: size, h: size },
+            glyph,
+            { color: over || focused ? palette.blue : palette.line },
+          );
+          if (
+            !options.holdingItem?.() &&
+            (focused || (over && ui.pointerType === "mouse"))
+          )
+            drawTextTip(ui, "equip-slot-tip", box, `${label}: choose gear`);
         }
       });
-    if (status !== "ready") return;
-    const controlsY = view.y + view.h + 4;
-    const controlsWidth = Math.min(188, view.w);
+    if (status !== "ready") return height;
+    // Beside the paint controls there is no room under the portrait.
+    const controlsY = view.y + view.h + (painting ? -controls - 6 : 6);
+    const controlsWidth = painting ? view.w - 12 : Math.min(240, view.w);
     const controlsX = view.x + (view.w - controlsWidth) / 2;
-    if (controlsWidth >= 150)
-      ui.text(
-        "Drag to rotate",
-        controlsX + 40,
-        controlsY + 7,
-        12,
-        palette.blue,
-        controlsWidth - 76,
+    if (!painting && controlsWidth - controls * 2 >= 96)
+      drawText(
+        ui,
+        "Drag to turn",
+        view.x + view.w / 2,
+        controlsY + (controls - 14) / 2,
+        { size: 14, color: palette.muted, align: "center" },
       );
-    ui.button(
+    const turn = (angle: number) => {
+      cancelIdleInvalidation();
+      rotation += angle;
+      preview?.setRotation(rotation);
+      ui.invalidate();
+    };
+    drawIconButton(
+      ui,
       "character-turn-left",
-      "‹",
-      { x: controlsX, y: controlsY, w: 28, h: 27 },
-      () => {
-        cancelIdleInvalidation();
-        rotation -= Math.PI / 6;
-        preview?.setRotation(rotation);
-        ui.invalidate();
-      },
+      "rotate-ccw",
+      "Turn left",
+      { x: controlsX, y: controlsY, w: controls, h: controls },
+      () => turn(-Math.PI / 6),
     );
-    ui.button(
+    drawIconButton(
+      ui,
       "character-turn-right",
-      "›",
-      { x: controlsX + controlsWidth - 28, y: controlsY, w: 28, h: 27 },
-      () => {
-        cancelIdleInvalidation();
-        rotation += Math.PI / 6;
-        preview?.setRotation(rotation);
-        ui.invalidate();
+      "rotate-cw",
+      "Turn right",
+      {
+        x: controlsX + controlsWidth - controls,
+        y: controlsY,
+        w: controls,
+        h: controls,
       },
+      () => turn(Math.PI / 6),
     );
+    return height;
   }
   function choices(r: Rect, state: InventoryState, disabled: boolean) {
     const candidates = availableGear(state, filter);
@@ -577,12 +688,14 @@ export function createCharacterSheet(
             (row) => gearType(row.definition.equipSlot) === category,
           );
     const revision = state.revision;
-    const h = viewport?.h ?? r.h - 40;
-    const titleH = filter ? 84 : 93;
-    // Render whole rows only. The floating window clips offscreen controls
-    // from keyboard traversal, so keep page navigation above the list.
-    const stride = gearRowHeight(r.w - 18) + 3;
-    const perPage = Math.max(1, Math.floor((h - titleH - 5) / stride));
+    const h = viewport?.h ?? r.h;
+    const control = controlHeight(ui);
+    const typesH = filter ? control : Math.max(40, control);
+    const titleH = control + 8 + typesH + 8;
+    // Render whole rows only, and keep page navigation above the list so it
+    // stays put as the number of rows changes.
+    const stride = gearRowHeight(ui, r.w) + ROW_GAP;
+    const perPage = Math.max(1, Math.floor((h - titleH + ROW_GAP) / stride));
     const pages = Math.max(1, Math.ceil(rows.length / perPage));
     gearPage = Math.min(gearPage, pages - 1);
     const start = gearPage * perPage;
@@ -601,79 +714,96 @@ export function createCharacterSheet(
         (ui.focus === "gear-prev" && gearPage === 0))
     )
       ui.focus = filter ? "gear-clear" : "gear-type-" + category;
-    const height = titleH + (shown.length ? shown.length * stride : 78);
-    const header = filter
-      ? filter.toUpperCase()
-      : r.w < 310
-        ? "GEAR"
-        : "AVAILABLE GEAR";
-    section(ui, { ...r, h: height }, header + " · " + rows.length);
-    if (pages > 1) {
+    drawIconButton(
+      ui,
+      "gear-back",
+      "chevron-left",
+      "Back to equipment",
+      { x: r.x, y: r.y, w: control, h: control },
+      () => navigate("Equipment"),
+    );
+    const pager = pages > 1 ? control * 2 + 54 : 0;
+    const title = filter ? slotLabel(filter) : "Available gear";
+    drawText(
+      ui,
+      `${title}: ${rows.length}`,
+      r.x + control + 10,
+      r.y + (control - 18) / 2,
+      { size: 18, color: palette.text, width: r.w - control - 18 - pager },
+    );
+    if (pager) {
       const turn = (delta: number) => {
         gearPage = Math.max(0, Math.min(pages - 1, gearPage + delta));
         if (ui.keyboard && !disabled && options.equip)
           ui.focus = "gear-equip-" + rows[gearPage * perPage].id;
         ui.invalidate();
       };
-      const x = r.x + r.w - 127;
-      ui.button(
+      const x = r.x + r.w - pager;
+      drawIconButton(
+        ui,
         "gear-prev",
-        "‹",
-        { x, y: r.y + 1, w: 29, h: 28 },
+        "chevron-left",
+        "Previous page",
+        { x, y: r.y, w: control, h: control },
         () => turn(-1),
-        { disabled: gearPage === 0, description: "Previous gear page" },
+        { disabled: gearPage === 0 },
       );
-      ui.text(
+      drawText(
+        ui,
         gearPage + 1 + " / " + pages,
-        x + 38,
-        r.y + 7,
-        14,
-        palette.text,
-        47,
+        x + pager / 2,
+        r.y + (control - 15) / 2,
+        { size: 15, color: palette.text, align: "center", width: 50 },
       );
-      ui.button(
+      drawIconButton(
+        ui,
         "gear-next",
-        "›",
-        { x: x + 92, y: r.y + 1, w: 29, h: 28 },
+        "chevron-right",
+        "Next page",
+        { x: x + pager - control, y: r.y, w: control, h: control },
         () => turn(1),
-        { disabled: gearPage === pages - 1, description: "Next gear page" },
+        { disabled: gearPage === pages - 1 },
       );
     }
-    if (filter) {
-      ui.button(
-        "gear-clear",
-        "Show all gear",
-        { x: r.x + 9, y: r.y + 37, w: r.w - 18, h: 35 },
-        () => navigate("Gear"),
+    const second = { x: r.x, y: r.y + control + 8, w: r.w, h: typesH };
+    if (filter)
+      drawButton(ui, "gear-clear", "Show all gear", second, () =>
+        navigate("Gear"),
       );
-    } else {
+    else {
       const counts = { All: candidates.length, Hand: 0, Outfit: 0, Packs: 0 };
       for (const row of candidates)
         counts[gearType(row.definition.equipSlot)]++;
       drawCountTabs(
         ui,
         "gear-type",
-        { x: r.x + 9, y: r.y + 37, w: r.w - 18, h: 49 },
+        second,
         gearTypes.map((t) => ({ ...t, count: counts[t.label] })),
         category,
         (type) => navigate("Gear", undefined, type),
       );
     }
-    if (!rows.length)
-      ui.paragraph(
-        "No matching gear here. Open your inventory or walk closer to a locker.",
-        { x: r.x + 12, y: r.y + titleH, w: r.w - 24, h: 78 },
-        14,
-        palette.muted,
+    if (!rows.length) {
+      drawEmptyState(
+        ui,
+        "gear-empty",
+        { x: r.x, y: r.y + titleH, w: r.w, h: 170 },
+        {
+          icon: "shirt",
+          title: "No gear to equip",
+          detail: "Gear you carry or that is in a nearby locker shows here.",
+        },
       );
+      return titleH + 170;
+    }
     shown.forEach((row, i) =>
       drawGearRow(
         ui,
         {
-          x: r.x + 9,
+          x: r.x,
           y: r.y + titleH + i * stride,
-          w: r.w - 18,
-          h: stride - 3,
+          w: r.w,
+          h: stride - ROW_GAP,
         },
         row,
         options.icon,
@@ -681,7 +811,7 @@ export function createCharacterSheet(
         disabled || !options.equip,
       ),
     );
-    return height + 5;
+    return titleH + shown.length * stride - ROW_GAP;
   }
   return {
     draw(
@@ -692,45 +822,59 @@ export function createCharacterSheet(
       visibleViewport?: Rect,
       status?: CrewStatus,
     ) {
+      const tabs = controlHeight(ui);
+      const top = tabs + 12;
       viewport = visibleViewport
         ? {
             ...visibleViewport,
-            y: visibleViewport.y + 40,
-            h: visibleViewport.h - 40,
+            y: visibleViewport.y + top,
+            h: visibleViewport.h - top,
           }
         : undefined;
-      const tabs = ["Equipment", "Stats & vitals"];
-      if (options.cosmetics?.change) tabs.push("Paint");
-      const pitch = (r.w + 6) / tabs.length;
-      tabs.forEach((label, i) =>
-        ui.button(
-          "character-page-" + i,
-          pitch < 111 ? (["Worn", "Vitals"][i] ?? label) : label,
-          { x: r.x + i * pitch, y: r.y, w: pitch - 6, h: 30 },
-          () => {
-            navigate(label);
-          },
-          { selected: page === label || (page === "Gear" && i === 0) },
-        ),
+      const pages: [string, string, KitIcon][] = [
+        ["Equipment", "Equipment", "shirt"],
+        ["Vitals", "Vitals", "heart"],
+      ];
+      if (options.cosmetics?.change) pages.push(["Paint", "Paint", "palette"]);
+      const shown = page === "Gear" ? "Equipment" : page;
+      drawTabs(
+        ui,
+        "character-page",
+        { x: r.x, y: r.y, w: r.w, h: tabs },
+        {
+          items: pages.map(([, label, icon], i) => ({
+            id: String(i),
+            label,
+            // Tabs paint their own small icon set; this lends them the full one.
+            icon:
+              r.w >= 340
+                ? (canvas: CanvasUI, box: Rect, color: string) =>
+                    drawIcon(canvas, box, icon, { color })
+                : undefined,
+          })),
+          value: String(pages.findIndex(([id]) => id === shown)),
+          change: (i) => navigate(pages[Number(i)][0]),
+        },
       );
       const body = {
         ...r,
-        y: r.y + 40,
-        h: Math.max(r.h - 40, page === "Paint" ? 428 : 292),
+        y: r.y + top,
+        h: Math.max(r.h - top, page === "Paint" ? 0 : 240),
       };
-      if (page === "Equipment" || page === "Paint") {
-        equipment(
-          body,
-          state,
-          pending || (page === "Paint" && !status?.connected),
-          status,
+      if (page === "Equipment" || page === "Paint")
+        return (
+          top +
+          equipment(
+            body,
+            state,
+            pending || (page === "Paint" && !status?.connected),
+            status,
+          )
         );
-        return body.h + 40;
-      }
       cancelIdleInvalidation();
       cancelDeadline();
       return (
-        40 +
+        top +
         (page === "Gear"
           ? choices(body, state, pending || !status?.connected)
           : vitals(body, state, status))

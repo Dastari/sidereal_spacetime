@@ -273,6 +273,7 @@ export function drawEmptyState(
       readonly label: string;
       readonly icon?: KitIcon;
       readonly run: () => void;
+      readonly disabled?: boolean;
     };
   },
 ) {
@@ -327,7 +328,7 @@ export function drawEmptyState(
       options.action.label,
       { x: cx - w / 2, y: y + 10, w, h: button },
       options.action.run,
-      { icon: options.action.icon },
+      { icon: options.action.icon, disabled: options.action.disabled },
     );
   }
 }

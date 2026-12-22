@@ -50,6 +50,7 @@ function fixture() {
     hits: [] as { id: string; label: string; rect: Rect; action: () => void }[],
     panels: [] as Rect[],
     invalidate: vi.fn(),
+    measureWidth: (_font: string, text: string) => text.length * 7,
     ctx: {
       createLinearGradient() {
         return { addColorStop() {} };

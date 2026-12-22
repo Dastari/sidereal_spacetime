@@ -1,4 +1,3 @@
-import { canvasFont } from "./typography";
 import {
   ammoRefillSpec,
   WEAPON_CALIBRES,
@@ -10,11 +9,17 @@ import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
 import { weaponDefinitionOf } from "@sidereal/content/item-presentation";
-import { itemRarity } from "./character-data";
-import { drawItemFrame, ITEM_RARITY_PALETTES } from "./item-frame";
-import type { CanvasUI } from "./toolkit";
-import { palette } from "./toolkit";
+import { drawSurface } from "./kit/display/card";
+import { drawHintRow } from "./kit/display/input-hint";
+import {
+  clampLines,
+  drawSeparator,
+  drawText,
+  textWidth,
+} from "./kit/display/text";
+import { placePopup, popupPanel } from "./kit/overlays/place";
 import type { Rect } from "./layout";
+import { palette, type CanvasUI } from "./toolkit";
 
 export const ITEM_CATEGORIES = [
   "All",
@@ -25,7 +30,7 @@ export const ITEM_CATEGORIES = [
   "Storage",
 ] as const;
 export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
-type Stat = { label: string; value: string; fraction?: number };
+type Stat = { label: string; value: string };
 const descriptions: Record<string, string> = {
   "compact-pistol":
     "A compact sidearm built for close quarters aboard crowded ships. A dependable companion on an uncertain deck.",
@@ -67,78 +72,47 @@ const HANDHELD_LABELS: Record<
   utility: "Utility",
   medical: "Medical",
 };
-/** Provisional server stats of a weapon (content/weapons.ts; the balance table is on the wiki). */
+/** A weapon's own numbers from content/weapons.ts. The balance table is on the wiki. */
 function weaponStats(
   id: string,
   w: WeaponDefinition | undefined,
-): [string, string, number?][] | undefined {
+): [string, string][] | undefined {
   if (!w) return undefined;
   const mode = weaponMode(w);
   const calibre = weaponCalibre(id);
-  const perShot =
-    mode === "pellets" ? `${w.pellets} × ${w.damage}` : `${w.damage}`;
   const rate = 1000 / Math.max(1, w.cooldownMs);
-  return [
+  const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+  const stats: [string, string][] = [
     [
       mode === "thrown" ? "Blast damage" : "Damage",
-      perShot,
-      Math.min(1, (w.damage * (w.pellets ?? 1)) / 80),
+      mode === "pellets" ? `${w.pellets} × ${w.damage}` : `${w.damage}`,
     ],
-    [
-      "Fire rate",
-      `${rate >= 10 ? rate.toFixed(0) : rate.toFixed(1)} / s`,
-      Math.min(1, rate / 16),
-    ],
+    ["Fire rate", `${rate >= 10 ? rate.toFixed(0) : rate.toFixed(1)} / s`],
     [
       mode === "melee" ? "Reach" : mode === "thrown" ? "Throw range" : "Range",
       `${w.rangeMeters} m`,
-      Math.min(1, w.rangeMeters / 90),
     ],
-    ...(calibre && calibre.supplyKind !== "charge"
-      ? [
-          ["Supply", calibre.shortLabel] as [string, string],
-          [
-            "Armour bypass",
-            Math.round(calibre.characterArmorPenetration * 100) + "%",
-            calibre.characterArmorPenetration,
-          ] as [string, string, number],
-        ]
-      : []),
+  ];
+  if (calibre && calibre.supplyKind !== "charge")
+    stats.push(
+      ["Supply", calibre.shortLabel],
+      [
+        "Armour bypass",
+        Math.round(calibre.characterArmorPenetration * 100) + "%",
+      ],
+    );
+  stats.push(
     calibre?.supplyKind === "magazine"
       ? ["Magazine", weaponMaxWholeShots(w.capacity, w.shotCost) + " rounds"]
       : [
           calibre?.supplyKind === "battery" ? "Battery cost" : "Energy cost",
           `${w.shotCost} / ${w.capacity}`,
-          w.shotCost / w.capacity,
         ],
-    ...(w.reloadMs
-      ? [
-          [
-            "Reload",
-            `${(w.reloadMs / 1000).toFixed(1)} s`,
-            Math.min(1, w.reloadMs / 3500),
-          ] as [string, string, number],
-        ]
-      : []),
-    ...(w.stunMs
-      ? [
-          [
-            "Stun",
-            `${(w.stunMs / 1000).toFixed(1)} s`,
-            Math.min(1, w.stunMs / 3000),
-          ] as [string, string, number],
-        ]
-      : []),
-    ...(w.blastRadiusM
-      ? [
-          [
-            "Blast radius",
-            `${w.blastRadiusM} m`,
-            Math.min(1, w.blastRadiusM / 5),
-          ] as [string, string, number],
-        ]
-      : []),
-  ];
+  );
+  if (w.reloadMs) stats.push(["Reload", seconds(w.reloadMs)]);
+  if (w.stunMs) stats.push(["Stun", seconds(w.stunMs)]);
+  if (w.blastRadiusM) stats.push(["Blast radius", `${w.blastRadiusM} m`]);
+  return stats;
 }
 /** Fast path for facets and sorting without constructing tooltip statistics. */
 export function itemCategory(d: InventoryDefinition): ItemCategory {
@@ -159,35 +133,11 @@ export function supplyEffect(id: string) {
     : undefined;
 }
 
-/** Inventory protection comes from the same registered equipment used by EVA. */
-export function gearPurpose(d: InventoryDefinition) {
-  const effect = supplyEffect(d.id);
-  if (effect)
-    return effect.kind === "heal_self"
-      ? "Use on yourself"
-      : "Use on compatible equipment";
-  const item = crewWardrobeItem(d.id);
-  switch (item?.eva) {
-    case "suit":
-      return "Uniform  ·  EVA pressure layer";
-    case "helmet":
-      return "Helmet  ·  Seal before entering vacuum";
-    case "pack":
-      return "Back  ·  EVA jetpack and storage";
-    case "boots":
-      return "Boots  ·  Magnetic grip aboard ship";
-  }
-  if (d.storage)
-    return (
-      d.storage.width +
-      " × " +
-      d.storage.height +
-      " storage  ·  " +
-      d.storage.maxMassKg +
-      " kg payload"
-    );
-  return d.equipSlot ? "Fits " + d.equipSlot + " slot" : undefined;
-}
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
+const article = (role: string) => {
+  const text = role.split(" · ")[0].toLowerCase();
+  return (/^[aeiou]/.test(text) ? "An " : "A ") + text;
+};
 
 export function itemDescription(d: InventoryDefinition) {
   const supply = supplyEffect(d.id);
@@ -212,22 +162,22 @@ export function itemDescription(d: InventoryDefinition) {
   if (part === "boots")
     return "Optional boots for zero-gravity decks. Enable magnetic grip in Vessel → EVA suit while aboard.";
 
-  const archetype = d.characterComponentId?.split("-")[0] ?? "crew";
   return (
     descriptions[d.id] ??
     (d.category === "weapon"
-      ? `${d.name} (${(d.role ?? "weapon").toLowerCase()}). Provisional server stats; every shot is resolved by the ship's authority.`
+      ? `${article(d.role ?? "standard")} weapon.`
       : undefined) ??
     (d.category
-      ? `${d.name} (${(d.role ?? d.category).toLowerCase()}). Held and equipped now; its use arrives in the next items batch.`
+      ? d.equipSlot
+        ? `${article(d.role ?? d.category)} item. You can hold it, but it has no action yet.`
+        : `${d.role ?? sentence(d.category)}.`
       : undefined) ??
     (d.equipSlot === "uniform"
-      ? `A department crew jumpsuit (${d.name.toLowerCase()}). Worn under armour; the department colours show at the cuffs, collar and trim. Compatible with either body type.`
+      ? "Crew jumpsuit, worn under armour. Fits either body type."
       : undefined) ??
-    (d.wardrobeId
-      ? `${d.name}. Standard-issue modular kit, independently fitted ${d.equipSlot === "back" ? "storage with secured compartments" : "protection with articulated fittings"}. Compatible with either body type.`
-      : undefined) ??
-    `${d.name} from the ${archetype} uniform. Independently fitted ${d.equipSlot === "back" ? "storage with secured compartments" : "protection with articulated fittings"} for a modular crew loadout. Compatible with either body type.`
+    (d.equipSlot === "back"
+      ? "Pack with secured compartments. Fits either body type."
+      : "Protective gear, worn on its own or as part of a set. Fits either body type.")
   );
 }
 
@@ -246,7 +196,7 @@ export function itemDetails(
   const effect = supplyEffect(d.id);
   const usable = !d.category || !!weapon || !!effect;
   const description = itemDescription(d);
-  const values: [string, string, number?][] = effect
+  const values: [string, string][] = effect
     ? [
         [
           "Use",
@@ -283,157 +233,164 @@ export function itemDetails(
     label,
     usable,
     description,
-    stats: values.map(
-      ([label, value, fraction]) => ({ label, value, fraction }) as Stat,
-    ),
-    rarity: itemRarity(d.id),
+    stats: values.map(([label, value]): Stat => ({ label, value })),
   };
 }
 
-/** Wrap detail text once so height calculation and rendering share the exact lines. */
-export function wrapDetailLines(
+/** What the server will one day add to an item. Nothing sets these yet, so the
+ * card leaves no gap for them. */
+export interface ItemExtras {
+  /** Under the type line. */
+  readonly level?: string;
+  /** Between the heading and the statistics. */
+  readonly effects?: readonly string[];
+}
+export interface ItemCardOptions extends ItemExtras {
+  readonly icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
+  readonly weapon?: WeaponDefinition;
+  readonly quantity?: number;
+  /** Keys that act on the item, for the control in use. */
+  readonly hints?: Parameters<typeof drawHintRow>[2];
+}
+const CARD_PAD = 16;
+export const ITEM_CARD_WIDTH = 344;
+
+/** Everything about one item, for the hover card and the touch details. Lay it out
+ * once, place it by `height`, then `draw` it. `room` limits the description. */
+export function itemCard(
   ui: CanvasUI,
-  text: string,
+  d: InventoryDefinition,
   width: number,
-  size: number,
-): string[] {
-  if (typeof ui.wrap === "function") return ui.wrap(text, width, size);
-  const lines: string[] = [];
-  let line = "";
-  ui.ctx.font = canvasFont(size);
-  for (const word of text.split(" ")) {
-    if (line && ui.ctx.measureText(line + word).width > width) {
-      lines.push(line);
-      line = "";
-    }
-    line += word + " ";
-  }
-  lines.push(line);
-  return lines;
+  options: ItemCardOptions,
+  room = Infinity,
+) {
+  const data = itemDetails(d, options.weapon);
+  const inner = width - CARD_PAD * 2;
+  const name = clampLines(ui, d.name, inner - 78, 2, 20, "label").lines;
+  const quantity = options.quantity ?? 1;
+  const mass =
+    quantity > 1
+      ? `${Number((d.massKg * quantity).toFixed(2))} kg`
+      : `${d.massKg} kg`;
+  const facts = [
+    ...data.stats.filter((s) => s.label !== "Footprint"),
+    ...(options.weapon && d.equipSlot
+      ? [{ label: "Equipment slot", value: d.equipSlot }]
+      : []),
+    { label: quantity > 1 ? "Stack mass" : "Mass", value: mass },
+    { label: "Size", value: `${d.width} × ${d.height}` },
+    ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
+  ].map((f) =>
+    f.label === "Equipment slot"
+      ? { label: "Slot", value: sentence(f.value) }
+      : f,
+  );
+  const fits = (columns: number) =>
+    facts.every(
+      (f) =>
+        Math.max(textWidth(ui, f.label, 13), textWidth(ui, f.value, 16)) <=
+        inner / columns - 10,
+    );
+  const columns = fits(3) ? 3 : 2;
+  const headH = Math.max(64, name.length * 23 + 22 + (options.level ? 19 : 0));
+  const effects = (options.effects ?? []).flatMap(
+    (text) => clampLines(ui, text, inner, 2, 15, "label").lines,
+  );
+  const effectsH = effects.length ? effects.length * 21 + 13 : 0;
+  const factsH = Math.ceil(facts.length / columns) * 43 + 5;
+  const hintsH = options.hints?.length ? 35 : 0;
+  const fixed = CARD_PAD * 2 + headH + 13 + effectsH + factsH + 13 + hintsH;
+  const lines = Math.min(6, Math.floor((room - fixed) / 20));
+  const about =
+    lines > 0 ? clampLines(ui, data.description, inner, lines, 14).lines : [];
+  const height = fixed + about.length * 20;
+  return {
+    height,
+    draw(r: Rect) {
+      const x = r.x + CARD_PAD;
+      let y = r.y + CARD_PAD;
+      const art = { x, y, w: 64, h: 64 };
+      drawSurface(ui, art, { kind: "inset" });
+      options.icon(ui, d, { x: x + 5, y: y + 5, w: 54, h: 54 });
+      name.forEach((line, i) =>
+        drawText(ui, line, x + 78, y + i * 23, {
+          size: 20,
+          color: palette.text,
+          width: inner - 78,
+        }),
+      );
+      const type = y + name.length * 23 + 2;
+      drawText(ui, data.label, x + 78, type, {
+        size: 14,
+        color: data.usable ? palette.blue : palette.gold,
+        width: inner - 78,
+      });
+      if (options.level)
+        drawText(ui, options.level, x + 78, type + 19, {
+          size: 14,
+          color: palette.muted,
+          width: inner - 78,
+        });
+      y += headH;
+      const rule = () => {
+        drawSeparator(ui, { x, y: y + 6, w: inner, h: 1 });
+        y += 13;
+      };
+      rule();
+      if (effects.length) {
+        for (const line of effects) {
+          drawText(ui, line, x, y, { size: 15, color: palette.green });
+          y += 21;
+        }
+        rule();
+      }
+      facts.forEach((fact, i) => {
+        const fx = x + (i % columns) * (inner / columns);
+        const fy = y + 2 + Math.floor(i / columns) * 43;
+        const w = inner / columns - 8;
+        drawText(ui, fact.label, fx, fy, {
+          size: 13,
+          color: palette.muted,
+          width: w,
+        });
+        drawText(ui, fact.value, fx, fy + 16, {
+          size: 16,
+          color: palette.text,
+          width: w,
+        });
+      });
+      y += factsH;
+      rule();
+      for (const line of about) {
+        drawText(ui, line, x, y, {
+          size: 14,
+          face: "body",
+          color: palette.muted,
+        });
+        y += 20;
+      }
+      if (options.hints?.length)
+        drawHintRow(ui, { x, y: y + 9, w: inner, h: 22 }, options.hints);
+    },
+  };
 }
 
-/** Noninteractive hover card; it never steals a grid's hit targets. */
+/** Item details beside whatever shows the item. It has no controls, so it never
+ * takes a click meant for the grid. */
 export function drawItemTooltip(
   ui: CanvasUI,
   d: InventoryDefinition,
   anchor: Rect,
-  icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void,
-  weapon: WeaponDefinition | undefined = weaponDefinitionOf({
-    definitionId: d.id,
-  }),
-  hasActions = false,
+  options: ItemCardOptions,
 ) {
-  const data = itemDetails(d, weapon),
-    color = ITEM_RARITY_PALETTES[data.rarity],
-    w = Math.min(360, ui.width - 20);
-  const title = d.name.toUpperCase(),
-    titleWidth = w - 128;
-  const titleLines = wrapDetailLines(ui, title, titleWidth, 17);
-  const titleHeight = titleLines.length * (17 + 6);
-  const descriptionY = Math.max(138, 18 + titleHeight + 43);
-  const descriptionLines = wrapDetailLines(ui, data.description, w - 32, 13);
-  const statsY = descriptionY + descriptionLines.length * (13 + 6) + 16;
-  const h = statsY + data.stats.length * 27 + 74;
-  const zoom = Math.min(1, (ui.height - 16) / h);
-  const right = anchor.x + anchor.w + 12;
-  const r = {
-    x: Math.max(
-      8,
-      right + w * zoom < ui.width - 8 ? right : anchor.x - w * zoom - 12,
-    ),
-    y: Math.max(8, Math.min(anchor.y, ui.height - h * zoom - 10)),
-    w,
-    h,
-  };
-  const c = ui.ctx;
-  c.save();
-  c.translate(r.x * (1 - zoom), r.y * (1 - zoom));
-  c.scale(zoom, zoom);
-  drawItemFrame(ui, r, { rarity: data.rarity });
-  c.fillStyle = "rgba(2,12,27,.97)";
-  c.fillRect(r.x + 9, r.y + 9, w - 18, h - 18);
-  const image = { x: r.x + 14, y: r.y + 14, w: 94, h: 110 };
-  drawItemFrame(ui, image, { rarity: data.rarity });
-  icon(ui, d, { x: image.x + 5, y: image.y + 5, w: 84, h: 100 });
-  titleLines.forEach((line, i) => {
-    ui.text(line, r.x + 118, r.y + 18 + i * (17 + 6), 17, color.edge);
-  });
-  const categoryY = r.y + 18 + titleHeight + 2;
-  ui.text(
-    data.label.toUpperCase(),
-    r.x + 118,
-    categoryY,
-    12,
-    data.usable ? palette.blue : palette.gold,
-    titleWidth,
+  const w = Math.min(ITEM_CARD_WIDTH, ui.width - 16);
+  const card = itemCard(ui, d, w, options, ui.height - 16);
+  const placed = placePopup(
+    anchor,
+    { w, h: card.height },
+    { x: 0, y: 0, w: ui.width, h: ui.height },
+    { side: "right", align: "start", gap: 10 },
   );
-  const badge = {
-    x: r.x + 118,
-    y: categoryY + 19,
-    w: Math.min(titleWidth, 94),
-    h: 19,
-  };
-  c.strokeStyle = color.edge;
-  c.fillStyle = color.wash;
-  c.fillRect(badge.x, badge.y, badge.w, badge.h);
-  c.strokeRect(badge.x + 0.5, badge.y + 0.5, badge.w - 1, badge.h - 1);
-  ui.text(
-    color.label.toUpperCase(),
-    badge.x + 6,
-    badge.y + 3,
-    11,
-    color.bright,
-    badge.w - 12,
-  );
-  descriptionLines.forEach((line, i) => {
-    ui.text(
-      line,
-      r.x + 16,
-      r.y + descriptionY + i * (13 + 6),
-      13,
-      palette.muted,
-    );
-  });
-  const top = r.y + statsY;
-  data.stats.forEach((stat, i) => {
-    const y = top + i * 27;
-    ui.text(stat.label, r.x + 16, y, 12, palette.muted, 108);
-    if (stat.fraction !== undefined)
-      ui.bar({ x: r.x + 125, y: y + 2, w: w - 205, h: 8 }, stat.fraction);
-    const valueWidth =
-      stat.fraction === undefined ? Math.min(136, w - 145) : 62;
-    ui.text(
-      stat.value,
-      r.x + w - valueWidth - 12,
-      y,
-      12,
-      palette.text,
-      valueWidth,
-    );
-  });
-  const y = top + data.stats.length * 27;
-  c.fillStyle = "#2676a877";
-  c.fillRect(r.x + 16, y + 4, w - 32, 1);
-  ui.text(`${d.massKg} kg`, r.x + 17, y + 15, 13, palette.muted);
-  ui.text(
-    gearPurpose(d) ?? data.category,
-    r.x + 91,
-    y + 16,
-    12,
-    color.edge,
-    w - 108,
-  );
-  ui.text(
-    hasActions
-      ? "Right-click or press Enter for item actions"
-      : weapon
-        ? "Provisional server stats"
-        : "Item specifications",
-    r.x + 17,
-    y + 37,
-    12,
-    palette.muted,
-    w - 34,
-  );
-  c.restore();
+  popupPanel(ui, placed.rect);
+  card.draw(placed.rect);
 }
