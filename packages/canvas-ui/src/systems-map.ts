@@ -129,6 +129,7 @@ export function createSystemsMapView(ui: CanvasUI) {
     label: "Map of the ship",
     limits: [0.005, 1],
     margin: 34,
+    side: 40,
     markId: (id) => "node-" + id,
   });
   const list = createVirtualList<ComponentDirectory[number]>(ui, "map-rows", {

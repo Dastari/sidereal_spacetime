@@ -178,6 +178,8 @@ export function createMapView(
     readonly limits: readonly [min: number, max: number];
     /** Pixels kept free around the scene when it is fitted. */
     readonly margin?: number;
+    /** More of them on the right, where the zoom buttons stand. */
+    readonly side?: number;
     /** Ids of the controls for places. Left out, they start with `id`. */
     readonly areaId?: (id: string) => string;
     readonly markId?: (id: string) => string;
@@ -198,18 +200,20 @@ export function createMapView(
 
   const whole = (): MapCamera => {
     const [x0, y0, x1, y1] = bounds,
-      pad = 2 * (options.margin ?? 24);
-    return {
-      x: (x0 + x1) / 2,
-      y: (y0 + y1) / 2,
-      scale: clamp(
-        Math.max(
-          (x1 - x0) / Math.max(1, box.w - pad),
-          (y1 - y0) / Math.max(1, box.h - pad),
-        ),
-        closest,
-        furthest,
+      pad = 2 * (options.margin ?? 24),
+      side = options.side ?? 0;
+    const scale = clamp(
+      Math.max(
+        (x1 - x0) / Math.max(1, box.w - pad - side),
+        (y1 - y0) / Math.max(1, box.h - pad),
       ),
+      closest,
+      furthest,
+    );
+    return {
+      x: (x0 + x1 + side * scale) / 2,
+      y: (y0 + y1) / 2,
+      scale,
     };
   };
   const go = (to: MapCamera, ms = 180) => {
