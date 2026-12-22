@@ -15,6 +15,7 @@
     "./training": "./src/training.ts",
     "./service-window": "./src/service-window.ts",
     "./test-ui": "./src/kit/test-ui.ts",
+    "./test-fixture": "./src/kit/test-fixture.ts",
     "./medkit-hud": "./src/medkit-hud.ts",
     "./inventory": "./src/inventory.ts",
     "./machines": "./src/machines/index.ts",
