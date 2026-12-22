@@ -724,7 +724,7 @@ describe("a maker's own colour and heat vent", () => {
     burst(4);
     tick(40);
     expect(exit, "still hot from before").toHaveBeenCalledTimes(1);
-    tick(150);
+    tick(200);
     burst(8);
     tick(40);
     expect(exit).toHaveBeenCalledTimes(2);

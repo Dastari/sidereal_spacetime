@@ -33,6 +33,8 @@ export const FEEL_CAPS = {
   reducedAmbient: 40,
   reducedSolids: 16,
 } as const;
+/** Heat a barrel loses each second. */
+const COOLING = 0.5;
 /** This long after a shot its shooter has stopped firing. */
 const STOPPED_S = 0.35;
 /** Heat let out of a gun that has one of these vents. */
@@ -195,6 +197,8 @@ interface Shooter {
   heat: number;
   streak: number;
   last: number;
+  /** Heat lost each second. */
+  cooling: number;
   /** A hot weapon waiting for its shooter to stop. */
   vent?: { at: number; run: () => void };
   /** It has vented; not again until it has cooled down to this. */
@@ -1361,7 +1365,7 @@ export function createFeelPlayer(
       (options.timeScale ?? 1);
     clock += dt;
     for (const [id, who] of shooters) {
-      who.heat = Math.max(0, who.heat - dt * 0.5);
+      who.heat = Math.max(0, who.heat - dt * who.cooling);
       if (who.vented !== undefined && who.heat <= who.vented)
         who.vented = undefined;
       if (who.vent && clock >= who.vent.at) {
@@ -1452,13 +1456,16 @@ export function createFeelPlayer(
       heat: 0,
       streak: 0,
       last: -9,
+      cooling: COOLING,
     };
     const pause = clock - who.last;
     shooters.set(shooterId, who);
     who.streak = clock - who.last < 0.2 ? who.streak + 1 : 0;
     who.last = clock;
     who.heat = Math.min(1.2, who.heat + feel.heat.perShot);
-    const { vent, showAt } = feel.heat;
+    const { vent, showAt, coolS } = feel.heat;
+    // Heat that is let out follows the gun's own numbers; elsewhere it only adds shimmer.
+    who.cooling = vent ? 1 / coolS : COOLING;
     const exit = input.vent;
     // Every shot puts the vent off; a gun that is slow by nature is waited for a little longer.
     who.vent =
