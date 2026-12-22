@@ -84,7 +84,8 @@ export function syncPowerLevels(
       if (!current(db.shipPowerState.shipId.find(shipId)))
         levels.shipId.delete(shipId);
 }
-/** The stored solve as a view reads it. `dated` gives the time and the figures when it asks. */
+/** The stored solve as a view reads it. The figures change only with the stored row. Its time
+ * changes at every step: `dated` gives it when a view asks. */
 export function powerLevelFor(
   db: Pick<ReadDb, "shipPowerState"> & Partial<Pick<ReadDb, "shipPowerLevel">>,
   shipId: string,
@@ -92,15 +93,16 @@ export function powerLevelFor(
 ): State | undefined {
   const level = remembers(db) && db.shipPowerLevel?.shipId.find(shipId);
   if (!level) return undefined;
-  let row: State | undefined;
-  const exact = () => (row ??= dated(db.shipPowerState.shipId.find(shipId)!));
+  let row: State | undefined, solved: State | undefined;
+  const exact = () => (row ??= db.shipPowerState.shipId.find(shipId)!),
+    latest = () => (solved ??= dated(exact()));
   return {
     ...level,
     get tick() {
-      return exact().tick;
+      return latest().tick;
     },
     get solvedMicros() {
-      return exact().solvedMicros;
+      return latest().solvedMicros;
     },
     get energyJ() {
       return exact().energyJ;

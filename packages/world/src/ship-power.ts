@@ -1101,14 +1101,27 @@ export const powerDeviceProjection = t.row("ShipPowerDeviceStatus", {
   energyJ: t.f64(),
   running: t.bool(),
 });
+/** The sender's active character sits at the helm of this ship. */
+function pilotsShip(ctx: ReadContext, shipId: string) {
+  return activeCharacterListFor(ctx.db, ctx.sender).some(
+    ({ id }) =>
+      ctx.db.constructionPilotSeat.characterId.find(id)?.shipId === shipId ||
+      ctx.db.station.shipId.find(shipId)?.occupantId === id,
+  );
+}
+/** `tick` is the last solve for the pilot, whose client paces steering by it. For everybody else
+ * it is the last solve that changed something, so the row changes only with its figures and the
+ * view does not run at every step (#512). */
 export function ownShipPower(ctx: ReadContext) {
   return [...readableShips(ctx)].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
+    const { tick } = pilotsShip(ctx, id)
+      ? row
+      : ctx.db.shipPowerState.shipId.find(id)!;
     const {
       shipId,
       instanceRevision,
-      tick,
       energyJ,
       generationW,
       demandW,

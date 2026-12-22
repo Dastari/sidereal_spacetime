@@ -79,6 +79,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
   const different: string[] = [],
     untrue: string[] = [],
     seen = new Map<string, Set<string>>(),
+    guestPower: { tick: string; corePowered: boolean; figures: string }[] = [],
     runs: Record<string, Record<Name, Set<string>>> = {};
   let moments = 0,
     failure = "";
@@ -93,6 +94,18 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       ships = {} as Record<Name, string>;
     const tell = (what: string) => {
       moments++;
+      const power = (["pilot", "guest"] as const).map((who) =>
+        (
+          JSON.parse(
+            show("ownShipPower", harness.viewContext(sessions[who].auth)),
+          ) as { shipId: string; tick: string; corePowered: boolean }[]
+        ).find((row) => row.shipId === ships.pilot),
+      );
+      if (power[0] && power[1]) {
+        const [mine, theirs] = power.map((row) => ({ ...row, tick: "" }));
+        if (json(mine) !== json(theirs)) untrue.push(`${what}: power figures`);
+        guestPower.push({ ...power[1], figures: json(theirs) });
+      }
       for (const who of NAMES) {
         const ctx = harness.viewContext(sessions[who].auth);
         for (const name of VIEW_NAMES) {
@@ -449,6 +462,14 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
   test("the rows say where every ship is", () => {
     expect(untrue).toEqual([]);
   });
+  test("a passenger sees every change of supply, demand and faults with the pilot, and no counter", () => {
+    expect(guestPower.length).toBeGreaterThan(30);
+    expect(new Set(guestPower.map((p) => p.corePowered)).size).toBe(2);
+    expect(new Set(guestPower.map((p) => p.figures)).size).toBeGreaterThan(5);
+    for (const [i, now] of guestPower.entries())
+      if (i && now.tick !== guestPower[i - 1]!.tick)
+        expect(now.figures, now.tick).not.toBe(guestPower[i - 1]!.figures);
+  });
   // A view on these lists runs again at every step. Add one only when a player must see a figure
   // that really changes at every step.
   test("a step runs only the views that show something new", () => {
@@ -456,13 +477,15 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       Object.fromEntries(
         NAMES.map((who) => [who, [...(runs[what]?.[who] ?? [])].sort()]),
       );
-    // Everybody sees the tick of the last solve in it.
+    // The pilot sees the tick of the last solve in it. Somebody at rest sees only changes.
     const power = ["ownShipPower"],
       engines = ["ownAfterburner", "ownShipPropellant", "ownShipTanks"],
       scanner = ["ownScannerContacts", "ownScannerPlot", "ownTargetIntel"],
       outside = ["visibleActuatorExhaust", "visibleShipMotion"];
     expect(listed("rest")).toEqual(
-      Object.fromEntries(NAMES.map((who) => [who, power])),
+      Object.fromEntries(
+        NAMES.map((who) => [who, who === "pilot" ? power : []]),
+      ),
     );
     expect(listed("flight")).toEqual({
       pilot: [
@@ -476,8 +499,8 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         "ownShips",
       ].sort(),
       guest: [...power, ...engines, ...outside].sort(),
-      watcher: [...power, ...scanner, ...outside].sort(),
-      visitor: [...power, ...outside].sort(),
+      watcher: [...scanner, ...outside].sort(),
+      visitor: outside,
     });
   });
 });
