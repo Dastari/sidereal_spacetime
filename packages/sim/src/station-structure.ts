@@ -18,7 +18,13 @@ import {
   type StationRoom,
   type StationWing,
 } from "@sidereal/content/station-plan";
+import type {
+  DeckColliderSegment,
+  DeckObstacle,
+} from "./construction-collision";
 
+/** Clear width of a hatch: a collar, liner gate or suit lock. */
+const BERTH_HATCH_M = 3;
 /** Half the thickness of every wall. Walls stand centred on tile edges. */
 export const STATION_WALL_HALF_M = 0.125;
 export const STATION_BODY_RADIUS_M = 0.3;
@@ -50,9 +56,11 @@ export interface StationWall {
 export interface StationOpening {
   id: string;
   deck: number;
-  kind: StationDoorKind | "joint";
+  /** A berth is the hatch of a collar, gate or suit lock in the outer wall. */
+  kind: StationDoorKind | "joint" | "berth";
   a: StationPoint;
   b: StationPoint;
+  /** The second room of a berth is "": outside. */
   rooms: [string, string];
   /** A person may ever pass. Whether it is open now is live state. */
   passable: boolean;
@@ -108,6 +116,20 @@ export interface StationPassages {
   doors: ReadonlySet<string>;
   /** Links whose footprint may be entered on a deck, as `stationLinkKey`. */
   links?: ReadonlySet<string>;
+  /** More collision near a point, or for the whole deck without one: door
+   * leaves, stair sides, collar tubes, ships in a bay. */
+  extra?: (
+    deck: number,
+    at?: { x: number; y: number },
+  ) => {
+    /** Convex, counter-clockwise. */
+    floors?: StationPoint[][];
+    segments?: DeckColliderSegment[];
+    obstacles?: DeckObstacle[];
+  };
+  /** `extra` has its own collision for these: core then shuts none of them. */
+  ownDoors?: boolean;
+  ownLinks?: boolean;
 }
 export const stationLinkKey = (linkId: string, deck: number) =>
   `${linkId}@${deck}`;
@@ -290,6 +312,18 @@ export function compileStation(plan: StationPlan): CompiledStation {
         ...plan.doors
           .filter((d) => d.wing === wing.id && d.deck === number)
           .map(({ axis, at, width }) => ({ axis, at, width })),
+        ...plan.berths
+          .filter(
+            (b) =>
+              b.kind !== "bay" &&
+              b.wing === wing.id &&
+              rooms.get(b.room)!.deck === number,
+          )
+          .map(({ normal, at }) => ({
+            axis: normal[0] ? ("y" as const) : ("x" as const),
+            at,
+            width: BERTH_HATCH_M,
+          })),
         ...plan.joints
           .filter((j) => j.deck === number)
           .flatMap((j) =>
@@ -351,6 +385,22 @@ export function compileStation(plan: StationPlan): CompiledStation {
       b: wingToStation(wing, [door.at[0] + along[0], door.at[1] + along[1]]),
       rooms: [door.a, door.b],
       passable: stationDoorPassable(door.kind),
+    });
+  }
+  for (const { id, kind, wing: wingId, room, normal, at } of plan.berths) {
+    if (kind === "bay") continue;
+    const wing = wings.get(wingId)!,
+      { deck } = rooms.get(room)!,
+      half = BERTH_HATCH_M / 2,
+      along: StationPoint = normal[0] ? [0, half] : [half, 0];
+    decks.get(deck)!.openings.push({
+      id,
+      deck,
+      kind: "berth",
+      a: wingToStation(wing, [at[0] - along[0], at[1] - along[1]]),
+      b: wingToStation(wing, [at[0] + along[0], at[1] + along[1]]),
+      rooms: [room, ""],
+      passable: true,
     });
   }
   for (const joint of plan.joints) {

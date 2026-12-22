@@ -170,7 +170,8 @@ it("builds every Keystone deck with the dock deck at height zero", () => {
   expect(keystone.decks.get(2)!.elevationM).toBe(0);
   expect(keystone.decks.get(3)!.elevationM).toBe(5);
   expect(keystone.decks.get(2)!.openings).toHaveLength(
-    KEYSTONE_PLAN.doors.filter((d) => d.deck === 2).length,
+    KEYSTONE_PLAN.doors.filter((d) => d.deck === 2).length +
+      KEYSTONE_PLAN.berths.filter(({ kind }) => kind !== "bay").length,
   );
 });
 
@@ -365,6 +366,41 @@ it("opens a door for a person beside it on the same deck only", () => {
   expect(doors(2, 2).has("atrium--lobby")).toBe(true);
   expect(doors(2, 2.5).has("atrium--lobby")).toBe(false);
   expect(doors(1, 0).has("atrium--lobby")).toBe(false);
+});
+
+it("lets a lane bring its own doors, floors and hatches", () => {
+  const n1 = KEYSTONE_PLAN.berths.find(({ id }) => id === "N1")!.at;
+  const tube: StationPassages = {
+    doors: new Set(["N1"]),
+    extra: (deck) =>
+      deck === 2
+        ? {
+            floors: [
+              [
+                [n1[0] - 1.5, n1[1]],
+                [n1[0] + 1.5, n1[1]],
+                [n1[0] + 1.5, n1[1] + 6],
+                [n1[0] - 1.5, n1[1] + 6],
+              ],
+            ],
+          }
+        : {},
+  };
+  const out: StationPoint = [n1[0], n1[1] + 5];
+  const from: StationPoint = [n1[0], n1[1] - 2];
+  expect(walk(keystone, 2, from, [out], tube)[1]).toBeCloseTo(out[1], 2);
+  // Shut, the hatch is hull; open without a tube there is nothing to stand on.
+  for (const passages of [CLOSED_PASSAGES, open("N1")])
+    expect(walk(keystone, 2, from, [out], passages)[1]).toBeLessThan(n1[1]);
+  // With its own doors a lane decides alone where the gap is.
+  const [x, y] = KEYSTONE_PLAN.doors.find(
+    ({ id }) => id === "atrium--lobby",
+  )!.at;
+  const own = { doors: new Set<string>(), ownDoors: true };
+  expect(walk(keystone, 2, [x, y + 2], [[x, y - 2]], own)[1]).toBeCloseTo(
+    y - 2,
+    2,
+  );
 });
 
 it("keeps a readable deck id", () => {

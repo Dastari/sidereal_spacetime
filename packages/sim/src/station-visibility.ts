@@ -47,21 +47,23 @@ export function stationVisibilityGraph(
       .filter(({ kind }) => kind === "wall" || kind === "hull")
       .map(({ id, a, b }) => ({ id, a, b })),
     portals: [
-      ...deck.openings.map(({ id, kind, a, b, rooms }) => {
-        const portal: VisibilityPortalKind = stationOpeningAlwaysOpen(kind)
-          ? "open_passage"
-          : kind === "window" || kind === "glass"
-            ? "glazed"
-            : "door";
-        return {
-          id,
-          kind: portal,
-          a,
-          b,
-          opaqueWhenClosed: portal === "door",
-          roomIds: rooms,
-        };
-      }),
+      ...deck.openings
+        .filter(({ kind }) => kind !== "berth")
+        .map(({ id, kind, a, b, rooms }) => {
+          const portal: VisibilityPortalKind = stationOpeningAlwaysOpen(kind)
+            ? "open_passage"
+            : kind === "window" || kind === "glass"
+              ? "glazed"
+              : "door";
+          return {
+            id,
+            kind: portal,
+            a,
+            b,
+            opaqueWhenClosed: portal === "door",
+            roomIds: rooms,
+          };
+        }),
       ...deck.walls
         .filter(({ kind, rooms }) => kind === "rail" && rooms[0] && rooms[1])
         .map(({ id, a, b, rooms }) => ({
