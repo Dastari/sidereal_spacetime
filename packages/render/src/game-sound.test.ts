@@ -349,6 +349,48 @@ it("bounds a busy factory and lets an incoming missile preempt a caution", () =>
   ).toEqual(["caution.opus", "starved.opus", "incoming.opus"]);
 });
 
+it("runs one bed for each kind of moving thing, at its nearest member, and lets it go", () => {
+  const { sound, starts } = graph();
+  const frame: SoundState = {
+    scene: "deck",
+    powered: true,
+    thrust: 0,
+    speed: 0,
+    cruise: false,
+  };
+  const drone = { kind: "drone-hover", pan: 0 } as const;
+  const before = starts.length;
+  const running = () =>
+    starts
+      .slice(before)
+      .filter((n) =>
+        /(lift-cabin|drone-\w+)\.opus$/.test(
+          (n.buffer as unknown as { url?: string })?.url ?? "",
+        ),
+      );
+  sound.update({ ...frame, loops: [{ ...drone, distance: 90 }] });
+  expect(running()).toHaveLength(0);
+  const loops = [
+    { ...drone, distance: 20, pan: -0.8 },
+    { ...drone, distance: 4, pan: 0.5 },
+    { ...drone, kind: "drone-siren", distance: 4 },
+    { ...drone, kind: "lift-cabin", distance: 1, rate: 9 },
+  ] as const;
+  sound.update({ ...frame, loops });
+  sound.update({ ...frame, loops });
+  expect(running()).toHaveLength(3);
+  const url = (n: (typeof starts)[number]) =>
+    (n.buffer as unknown as { url: string }).url;
+  const hover = running().find((n) => url(n).includes("drone-hover"))!;
+  const cabin = running().find((n) => url(n).includes("lift-cabin"))!;
+  expect(hover.loop).toBe(true);
+  expect(
+    hover.outputs[0].outputs[0].pan.setTargetAtTime.mock.lastCall![0],
+  ).toBeCloseTo(0.5, 2);
+  expect(cabin.playbackRate.setTargetAtTime.mock.lastCall![0]).toBe(1.5);
+  sound.update(frame);
+  for (const n of running()) expect(n.stop).toHaveBeenCalledOnce();
+});
 it("dips weapon fire under an alarm and lets it back afterwards", () => {
   const { sound, targets, voices } = graph();
   const shot = { kind: "shot", characterId: "me" } as const;
