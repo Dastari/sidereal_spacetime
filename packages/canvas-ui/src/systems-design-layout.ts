@@ -94,13 +94,14 @@ export function planningDeckLayout(
   const mode: Rect = {
     x,
     y: top,
-    w: Math.min(one ? 210 : 230, room - 92 - gap),
+    w: Math.min(one ? 210 : stacked ? 230 : 190, room - 92 - gap),
     h: control,
   };
   const fit: Rect = {
     x: mode.x + mode.w + gap,
     y: top,
-    w: Math.min(110, room - mode.w - gap),
+    // A landscape phone keeps this to an icon, so the channels have names.
+    w: stacked || one ? Math.min(110, room - mode.w - gap) : 40,
     h: control,
   };
   const channels: readonly Rect[] = !stacked

@@ -67,7 +67,7 @@ it("keeps every part of the planning deck on screen and apart", () => {
     ];
     for (const [i, r] of parts.entries()) {
       expect(r.x).toBeGreaterThanOrEqual(0);
-      expect(r.w).toBeGreaterThan(80);
+      expect(r.w).toBeGreaterThan(r === l.fit ? 36 : 80);
       expect(r.x + r.w).toBeLessThanOrEqual(width);
       expect(r.y + r.h).toBeLessThanOrEqual(height);
       for (const o of parts.slice(i + 1))

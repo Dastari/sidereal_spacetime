@@ -148,23 +148,32 @@ export function createSystemsInspectionUI(
         change();
       },
     });
-    drawButton(ui, "fit", "Fit ship", fit, actions.fit, {
-      icon: fit.w >= 100 ? "fullscreen" : undefined,
-      fontSize: 15,
-    });
+    if (fit.w < 90)
+      drawIconButton(ui, "fit", "fullscreen", "Fit ship", fit, actions.fit, {
+        variant: "secondary",
+      });
+    else
+      drawButton(ui, "fit", "Fit ship", fit, actions.fit, {
+        icon: fit.w >= 100 ? "fullscreen" : undefined,
+        fontSize: 15,
+      });
     const rows =
       layout.channels.length > 1
         ? [DESIGN_CHANNELS.slice(0, 3), DESIGN_CHANNELS.slice(3)]
         : [DESIGN_CHANNELS];
-    rows.forEach((row, i) =>
+    rows.forEach((row, i) => {
+      // Names matter more than icons, and icons more than counts.
+      const each = layout.channels[i].w / row.length - 6;
+      const icons = layout.stacked || each >= 120 || each < 96;
       drawToggleGroup(ui, "channel", layout.channels[i], {
         label: "Channel",
         options: row.map((ch) => ({
           value: ch,
           label: NAMES[ch],
-          // An upright phone has room for the names, not the counts too.
-          count: layout.stacked ? undefined : counts.get(ch),
-          icon: (ui, r, color) => drawIcon(ui, r, ICONS[ch], { color }),
+          count: layout.stacked || each < 150 ? undefined : counts.get(ch),
+          icon: icons
+            ? (ui, r, color) => drawIcon(ui, r, ICONS[ch], { color })
+            : undefined,
         })),
         value: channels.filter((ch) => row.includes(ch)),
         change: (next) => {
@@ -184,8 +193,8 @@ export function createSystemsInspectionUI(
           actions.route(routeId);
           change();
         },
-      }),
-    );
+      });
+    });
   }
 
   function drawEquipment(r: Rect) {
