@@ -9,6 +9,7 @@ import {
   stationDeckId,
   stationStructure,
 } from "../packages/sim/src/station-structure";
+import { stationShopSmoke } from "./station-shop-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
@@ -180,6 +181,8 @@ export async function stationSmoke(
     await wait(() => !sees(a!, b!) && !sees(b!, a!), "door hides the Wharf");
     assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);
 
+    const shopping = await stationShopSmoke(b!, wait);
+
     // Back in view together, then home.
     await b!.walkTo([
       [b!.at()[0], wharf[1] + 2],
@@ -196,7 +199,12 @@ export async function stationSmoke(
         p.name + " back on their ship",
       );
     }
-    return { entered: 2, hiddenFromStrangers: true, doorHidesRoom: true };
+    return {
+      entered: 2,
+      hiddenFromStrangers: true,
+      doorHidesRoom: true,
+      shopping,
+    };
   } finally {
     for (const p of players) p.c.disconnect();
   }
