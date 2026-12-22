@@ -1,25 +1,10 @@
 import { drawTargetBrackets } from "./targeting";
 import { canvasFont } from "./typography";
 import { uiTheme } from "@sidereal/ui/theme";
-import {
-  controlAction,
-  resolveGlassInteractionState,
-  type CanvasControlState,
-} from "./component-state";
-import {
-  createGlassFocusRing,
-  drawGlassFocusRing,
-  type GlassFocusItem,
-} from "./glass-focus";
-import {
-  drawGlassMedia,
-  drawGlassMediaFrame,
-  type GlassMediaSource,
-  type GlassMediaStatus,
-} from "./glass-media";
-import { drawHudIcon, type HudIconKind } from "./hud-icons";
+import { drawGlassMedia, drawGlassMediaFrame } from "./glass-media";
+import { drawHudIcon } from "./hud-icons";
 import type { Rect } from "./layout";
-import type { CanvasUI, GridNavigation } from "./toolkit";
+import type { CanvasUI } from "./toolkit";
 
 export { drawGlassMedia, drawGlassMediaFrame };
 
@@ -155,81 +140,6 @@ export function drawMasthead(
   c.fillStyle = colors.text;
   c.fillText("SIDEREAL", x + size * 1.2, y - size * 0.035, width - size * 1.2);
   c.restore();
-}
-
-/** Use a hollow track for a missing reading. A known zero still prints 0 / max. */
-export function drawResourceMeter(
-  ui: CanvasUI,
-  r: Rect,
-  reading: {
-    label: string;
-    color: string;
-    icon: HudIconKind;
-    unit?: string;
-    current?: number;
-    max?: number;
-  },
-  layout?: { inlineLabelWidth: number },
-) {
-  const { label, icon, color, current, max } = reading;
-  const known =
-    current !== undefined &&
-    max !== undefined &&
-    Number.isFinite(current) &&
-    Number.isFinite(max) &&
-    max > 0;
-  const value = !known
-    ? "—"
-    : reading.unit
-      ? (current > 0 && current < 0.1 ? "<0.1" : current.toFixed(1)) +
-        " " +
-        reading.unit
-      : current + " / " + max;
-  const inline = !!layout && r.w >= 180;
-  const compact = r.h < 32;
-  const size = inline ? Math.min(24, r.h - 2) : compact ? 19 : 23;
-  const c = ui.ctx;
-  c.save();
-  drawHudIcon(
-    ui,
-    { x: r.x, y: inline ? r.y + (r.h - size) / 2 : r.y, w: size, h: size },
-    icon,
-    {
-      color: known ? color : colors.textMuted,
-      glow: known,
-    },
-  );
-  const x = r.x + size + (inline ? 5 : 8),
-    w = r.x + r.w - x;
-  const font = inline ? (r.w >= 235 ? 15 : 14) : compact ? 11 : 13;
-  const y = inline ? r.y + (r.h - font) / 2 : r.y;
-  const labelWidth = inline
-    ? Math.min(layout.inlineLabelWidth, font === 15 ? 80 : 72)
-    : w * 0.55;
-  const valueWidth = inline ? (font === 15 ? 66 : 61) : w * 0.45;
-  ui.text(label, x, y, font, colors.textSecondary, labelWidth);
-  c.textAlign = "right";
-  ui.text(
-    value,
-    r.x + r.w,
-    y,
-    font,
-    known ? colors.text : colors.textMuted,
-    valueWidth,
-  );
-  c.restore();
-  ui.bar(
-    inline
-      ? {
-          x: x + labelWidth + 3,
-          y: r.y + (r.h - 13) / 2,
-          w: w - labelWidth - valueWidth - 10,
-          h: 13,
-        }
-      : { x, y: r.y + (compact ? 14 : 19), w, h: compact ? 7 : 10 },
-    known ? current / max : 0,
-    color,
-  );
 }
 
 /** Keep transient edits visible. A step from empty input starts at the lower
