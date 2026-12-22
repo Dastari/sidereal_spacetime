@@ -77,6 +77,8 @@ vi.mock("./shared-world-views", async (importOriginal) => ({
   spaceObserver: (ctx: any) => ctx.observer,
   visibleBodyMotion: (ctx: any) => ctx.db.bodies ?? [],
   visibleShipMotion: (ctx: any) => ctx.contacts ?? ctx.db.contacts ?? [],
+  visibleShipIds: (ctx: any) =>
+    (ctx.contacts ?? ctx.db.contacts ?? []).map((m: any) => m.shipId),
 }));
 
 const shipId = "wren";
