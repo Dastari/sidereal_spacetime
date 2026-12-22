@@ -249,8 +249,8 @@ export function createStudyCrewOutfit(
     if (id === "headwear.medic_helmet") {
       palette.emit = appearance.light ?? "#3376ad";
     }
-    if (ARSENAL_PARTS[id]?.ownGlow) {
-      const { emit, emit_b } = ARSENAL_PARTS[id].palette;
+    if (CREW_STUDY.parts[id]?.ownGlow) {
+      const { emit, emit_b } = CREW_STUDY.parts[id].palette;
       if (emit) palette.emit = emit;
       if (emit_b) palette.emit_b = emit_b;
     }

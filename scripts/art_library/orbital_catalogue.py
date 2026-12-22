@@ -306,6 +306,7 @@ def classify(path, crew):
                 "refit-r002": "Refit clothing",
                 "eva-pack-r001": "Armor",
                 "visors-r001": "Headwear",
+                "medical-r001": "Medic clothing",
             }.get(revision, "Character rigs"),
             name,
         )

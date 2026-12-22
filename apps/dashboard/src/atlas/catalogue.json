@@ -24882,6 +24882,79 @@
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-sx5-stillwater.png"
   },
   {
+    "id": "crew/medical-r001/parts/armor/back.medic_mark@all",
+    "name": "Back medic mark all",
+    "group": "Crew",
+    "category": "Medic clothing",
+    "path": "/assets/crew/medical-r001/parts/armor/back.medic_mark@all.glb",
+    "triangles": 1040,
+    "materials": [
+      "crew.accent",
+      "crew.dark.002",
+      "crew.emit.002",
+      "crew.emit_b",
+      "crew.suit_primary.002",
+      "crew.suit_secondary.002"
+    ]
+  },
+  {
+    "id": "crew/medical-r001/parts/headwear/headwear.medic_helmet_mark@all",
+    "name": "Headwear medic helmet mark all",
+    "group": "Crew",
+    "category": "Medic clothing",
+    "path": "/assets/crew/medical-r001/parts/headwear/headwear.medic_helmet_mark@all.glb",
+    "triangles": 2437,
+    "materials": [
+      "crew.accent",
+      "crew.dark.002",
+      "crew.emit_b",
+      "crew.suit_primary.002",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/medical-r001/parts/headwear/headwear.nurse_cap_mark@all",
+    "name": "Headwear nurse cap mark all",
+    "group": "Crew",
+    "category": "Medic clothing",
+    "path": "/assets/crew/medical-r001/parts/headwear/headwear.nurse_cap_mark@all.glb",
+    "triangles": 294,
+    "materials": [
+      "crew.accent",
+      "crew.dark.002",
+      "crew.emit_b",
+      "crew.suit_primary.002"
+    ]
+  },
+  {
+    "id": "crew/medical-r001/parts/outfits/uniform.medic_mark@narrow",
+    "name": "Uniform medic mark narrow",
+    "group": "Crew",
+    "category": "Medic clothing",
+    "path": "/assets/crew/medical-r001/parts/outfits/uniform.medic_mark@narrow.glb",
+    "triangles": 4430,
+    "materials": [
+      "crew.dark.001",
+      "crew.emit.001",
+      "crew.suit_primary.001",
+      "crew.suit_secondary.001"
+    ]
+  },
+  {
+    "id": "crew/medical-r001/parts/outfits/uniform.medic_mark@wide",
+    "name": "Uniform medic mark wide",
+    "group": "Crew",
+    "category": "Medic clothing",
+    "path": "/assets/crew/medical-r001/parts/outfits/uniform.medic_mark@wide.glb",
+    "triangles": 4368,
+    "materials": [
+      "crew.dark",
+      "crew.emit",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
     "id": "crew/military-guns-r001/items/bastion_ballistic",
     "name": "Bastion ballistic",
     "group": "Equipment",

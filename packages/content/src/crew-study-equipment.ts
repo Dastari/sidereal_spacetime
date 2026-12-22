@@ -70,7 +70,7 @@ export const STUDY_RP_WEARABLES: readonly StudyWearable[] = [
   ),
   wearable(
     "nurse-cap",
-    "Nurse cap",
+    "Medic field cap",
     "helmet",
     "headwear.nurse_cap",
     "captain-helmet",

@@ -9,6 +9,7 @@ import { characterComponent } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { ROLE_HELMETS, type VisorContract } from "./eva-rating";
 import visors from "./crew-visors.catalog.json";
+import medical from "./crew-medical.catalog.json";
 import { ARSENAL_PARTS, arsenalPackUrl } from "./crew-arsenal";
 
 export type StudyFile = { file: string; sha256: string; bytes: number };
@@ -22,6 +23,8 @@ export type StudyPart = {
   files: Record<string, StudyFile>;
   /** A helmet whose visor opens (`crew-visors.catalog.json`). */
   visor?: VisorContract;
+  /** Its lights keep their own colour, whatever light colour the wearer chose. */
+  ownGlow?: boolean;
 };
 export type StudyClip = {
   loop: boolean;
@@ -60,9 +63,12 @@ export const LEGENDARY_GUN_CATALOG = legends;
 export const CREW_EVA_PACK = evaPack;
 /** The same helmets with a visor that opens. */
 export const CREW_VISORS = visors;
+/** The medic pieces with Sidereal's own medical mark in place of the study's crosses. */
+export const CREW_MEDICAL = medical;
 const additions: readonly { revision: string; packs: object }[] = [
   evaPack,
   visors,
+  medical,
 ];
 /** The revision of an added part's file; undefined for the pinned study. */
 export const crewAdditionRevision = (file: string) =>
@@ -74,6 +80,7 @@ export const CREW_STUDY = {
     ...raw.parts,
     ...evaPack.parts,
     ...visors.parts,
+    ...medical.parts,
     ...ARSENAL_PARTS,
   },
 } as unknown as {
