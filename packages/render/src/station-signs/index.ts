@@ -49,6 +49,7 @@ import {
 } from "@sidereal/sim/station-sign-shadow";
 import {
   berthBoard,
+  boardFacings,
   doorSign,
   gateSign,
   overheadSign,
@@ -353,15 +354,19 @@ export function createStationSigns(
     const standing = [
       ...boards
         .filter((spec) => spec.room === id)
-        .map(
-          (spec) => () =>
-            berthBoard(out, spec, view, z, color, plan.name, berths),
+        .flatMap((spec) =>
+          boardFacings(spec.rotationDeg, view).map(
+            (side) => () =>
+              berthBoard(out, spec, side, z, color, plan.name, berths),
+          ),
         ),
       ...plan.fixtures
         .filter((f) => f.kind === "route-map" && f.room === id)
-        .map(
-          (spec) => () =>
-            routeMap(out, plan, floor.lines, spec, view, z, color),
+        .flatMap((spec) =>
+          boardFacings(spec.rotationDeg, view).map(
+            (side) => () =>
+              routeMap(out, plan, floor.lines, spec, side, z, color),
+          ),
         ),
     ];
     for (const draw of standing) {

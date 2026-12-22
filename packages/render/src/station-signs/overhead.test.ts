@@ -5,7 +5,12 @@ import { stationSigns } from "@sidereal/content/station-wayfinding";
 import { stationFloor } from "@sidereal/sim/station-floor-signs";
 import type { SignAtlas } from "./atlas";
 import { floorPrint, floorRuns } from "./floor";
-import { overheadSign, signHides, type SignCover } from "./overhead";
+import {
+  boardFacings,
+  overheadSign,
+  signHides,
+  type SignCover,
+} from "./overhead";
 import { SignQuads } from "./quads";
 
 const cover: SignCover = { at: [10, 10], facing: 0, width: 8, height: 2 };
@@ -23,6 +28,17 @@ it("turns with the camera", () => {
   const east = { ...cover, facing: 1 as const };
   expect(signHides(east, [13, 10])).toBe(true);
   expect(signHides(east, [10, 13])).toBe(false);
+});
+
+it("never turns the blank back of a standing board to the player", () => {
+  // Its front is read looking north, its back looking south.
+  expect(boardFacings(0, 0)).toEqual([0]);
+  expect(boardFacings(0, 2)).toEqual([2]);
+  // Along its length the camera may be on either side.
+  expect(boardFacings(0, 1)).toEqual([0, 2]);
+  expect(boardFacings(0, 3)).toEqual([0, 2]);
+  expect(boardFacings(90, 3)).toEqual([3]);
+  expect(boardFacings(90, 0)).toEqual([3, 1]);
 });
 
 it("shows the approved medical mark and no cross or plus anywhere", () => {

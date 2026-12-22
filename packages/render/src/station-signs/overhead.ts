@@ -526,10 +526,18 @@ const TONE: Record<ReturnType<typeof berthLine>["tone"], Rgba> = {
   bad: signColor("#ff5148"),
   off: QUIET,
 };
-/** A standing board has two faces: the one on the side of the camera. */
-export function boardFacing(rotationDeg: number, view: StationFacing) {
+/**
+ * A standing board has two faces. Looked at along its length either may be in
+ * sight, so both are drawn; otherwise the one on the side of the camera.
+ */
+export function boardFacings(
+  rotationDeg: number,
+  view: StationFacing,
+): StationFacing[] {
   const own = (((4 - Math.round(rotationDeg / 90)) % 4) + 4) % 4;
-  return ((view - own + 4) % 4 === 2 ? view : own) as StationFacing;
+  const back = (own + 2) % 4;
+  const turn = (view - own + 4) % 4;
+  return (turn % 2 ? [own, back] : [turn ? back : own]) as StationFacing[];
 }
 export function boardLegs(
   out: SignQuads,
@@ -551,20 +559,16 @@ export function boardLegs(
     );
   }
 }
-/**
- * The list of berths on a standing board. It has two faces, so the one on the
- * side of the camera is drawn.
- */
+/** One face of the list of berths on a standing board. */
 export function berthBoard(
   out: SignQuads,
   spec: BerthBoard,
-  view: StationFacing,
+  facing: StationFacing,
   floorZ: number,
   color: string,
   station: string,
   now: ReadonlyMap<string, BerthNow>,
 ): SignCover {
-  const facing = boardFacing(spec.rotationDeg, view);
   const { row, head, foot, cap, pad, column } = BERTH_BOARD;
   const [width, , top] = spec.size,
     height = top - foot;
