@@ -3,10 +3,12 @@ import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { blendProgress } from "./animation";
 
-/** Time to bring a weapon up. Presentation only: a shot never waits for it. */
-const RAISE_S = 0.28;
-/** The clips take this long to cross over to the aim. */
-const CROSS_S = 0.16;
+/** Time to bring a weapon up with both hands well ahead of the body, and the longer way there of
+ * a sidearm at arm's length or a heavy gun. Presentation only: a shot never waits for it. */
+export const RAISE_S = 0.22,
+  LONG_RAISE_S = 0.25;
+/** The clips have mostly crossed over to the aim after this share of it. */
+const CROSSED = 0.58;
 /** How soon the swing an arm was in dies away, and the fastest that counts, radians per second. */
 const FADE_S = 0.05,
   SWING = 12;
@@ -51,7 +53,8 @@ export function createArmRaise(joints: ReadonlyMap<string, TransformNode>) {
     left = new Quaternion(),
     axis = new Vector3();
   let known = false,
-    since = RAISE_S;
+    lasts = RAISE_S,
+    since = lasts;
   const spun = (by: Vector3, scale: number) => {
     const angle = by.length() * scale;
     if (angle < 1e-6) return turn.copyFromFloats(0, 0, 0, 1);
@@ -59,9 +62,10 @@ export function createArmRaise(joints: ReadonlyMap<string, TransformNode>) {
     return Quaternion.RotationAxisToRef(axis, angle, turn);
   };
   return {
-    /** An aim starts now. */
-    begin() {
-      since = known ? 0 : RAISE_S;
+    /** An aim starts now and takes this long, seconds. */
+    begin(seconds: number) {
+      lasts = seconds;
+      since = known ? 0 : lasts;
       for (const j of all) {
         j.from.copyFrom(j.last);
         j.swing.copyFrom(j.spin);
@@ -71,13 +75,13 @@ export function createArmRaise(joints: ReadonlyMap<string, TransformNode>) {
       }
     },
     get rising() {
-      return since < RAISE_S;
+      return since < lasts;
     },
     /** Put both arms and the chest in the pose of the aim itself until `ease`. While the clips
      * still cross over, they pass through others that the raise should not follow. */
     pose(aim: AnimationGroup) {
       const frame = aim.getCurrentFrame(),
-        settled = blendProgress(since - CROSS_S, RAISE_S - CROSS_S);
+        settled = blendProgress(since - lasts * CROSSED, lasts * (1 - CROSSED));
       for (const { animation, target } of aim.targetedAnimations) {
         if (animation.targetProperty !== "rotationQuaternion") continue;
         const body = trunk.find(({ joint }) => joint === target);
@@ -111,8 +115,8 @@ export function createArmRaise(joints: ReadonlyMap<string, TransformNode>) {
         }
         refresh();
       }
-      if (since >= RAISE_S) return;
-      const share = blendProgress(since, RAISE_S),
+      if (since >= lasts) return;
+      const share = blendProgress(since, lasts),
         gone = FADE_S * -Math.expm1(-since / FADE_S);
       for (const { joint, from, swing, shown, way } of all) {
         if (!joint.rotationQuaternion) continue;
@@ -152,7 +156,7 @@ export function createArmRaise(joints: ReadonlyMap<string, TransformNode>) {
     },
     forget() {
       known = false;
-      since = RAISE_S;
+      since = lasts;
     },
   };
 }

@@ -2,7 +2,7 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { blendProgress } from "./animation";
-import { createArmRaise } from "./crew-arm-raise";
+import { createArmRaise, LONG_RAISE_S, RAISE_S } from "./crew-arm-raise";
 import { createHeldLife } from "./crew-held-life";
 import {
   heldAhead,
@@ -220,7 +220,8 @@ export function createHeldMotion(
       }
       const fresh = !aiming;
       if (m.reducedMotion || m.eva) raise.forget();
-      if (fresh) raise.begin();
+      if (fresh)
+        raise.begin(/^(pistol|heavy)/.test(cls) ? LONG_RAISE_S : RAISE_S);
       raise.step(dt);
       aiming = true;
       if (driver && raise.rising) {

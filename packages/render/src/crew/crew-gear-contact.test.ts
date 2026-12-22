@@ -577,12 +577,12 @@ it.each(["pistol", "smg", ...LONG])(
           const now = arms.map((n) => n.rotationQuaternion!.clone());
           now.forEach((q, k) => {
             const cos = Math.min(1, Math.abs(Quaternion.Dot(q, last[k])));
-            expect((2 * Math.acos(cos)) / DT, arms[k].name).toBeLessThan(25);
+            expect((2 * Math.acos(cos)) / DT, arms[k].name).toBeLessThan(28);
           });
           last = now;
           if (Math.abs(d.barrel()) < 3) level = Math.min(level, i * DT);
         }
-        expect(level).toBeLessThan(0.3);
+        expect(level).toBeLessThan(0.26);
       }
   },
   30000,
