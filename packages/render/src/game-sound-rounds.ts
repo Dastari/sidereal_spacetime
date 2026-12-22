@@ -1,4 +1,4 @@
-import { renderEffect, type SoundCue } from "./game-sound-effects";
+import type { shipSamples } from "./ship-sound";
 
 // Unrebased renderer coordinates, exactly as sampled at tracer release.
 // The renderer pools paths, so an active voice must keep its own copy.
@@ -29,6 +29,7 @@ export type MountAudio = (
 ) => RoundEmitter | undefined;
 
 type Voice = {
+  release: () => void;
   source: AudioBufferSourceNode;
   volume: GainNode;
   stereo: StereoPannerNode;
@@ -43,7 +44,7 @@ type Voice = {
 export function createRoundAudio(
   ctx: BaseAudioContext,
   output: AudioNode,
-  buffers: Map<SoundCue, AudioBuffer>,
+  samples: ReturnType<typeof shipSamples>,
 ) {
   // Independent budgets keep a distant fusillade from eating local muzzle
   // attacks or the normal warning/UI allocation. No queued catch-up bursts.
@@ -91,17 +92,16 @@ export function createRoundAudio(
   ) {
     const bank = travel ? passes : muzzles;
     if (bank.size >= (local ? 32 : 16)) return;
-    let buffer = buffers.get(cue);
-    if (!buffer) {
-      buffer = renderEffect(ctx, cue);
-      buffers.set(cue, buffer);
-    }
+    const sample = samples.sample(cue);
+    if (!sample) return;
+    const { buffer, offset, duration } = sample;
     const source = ctx.createBufferSource(),
       volume = ctx.createGain(),
       stereo = ctx.createStereoPanner();
     source.buffer = buffer;
     source.playbackRate.value = 0.91 + 0.18 * Math.random();
     const voice = {
+      release: sample.release,
       source,
       volume,
       stereo,
@@ -116,12 +116,13 @@ export function createRoundAudio(
     source.connect(volume).connect(stereo).connect(output);
     bank.add(voice);
     source.onended = () => {
+      sample.release();
       bank.delete(voice);
       source.disconnect();
       volume.disconnect();
       stereo.disconnect();
     };
-    source.start(fired + delay);
+    source.start(fired + delay, offset, duration);
     if (travel) {
       // Stop cleanly even when the path ends beside the listener.
       volume.gain.setTargetAtTime(0, fired + travel - 0.01, 0.002);
@@ -171,6 +172,7 @@ export function createRoundAudio(
   function clear() {
     for (const bank of [muzzles, passes]) {
       for (const v of bank) {
+        v.release();
         v.source.stop();
         v.source.disconnect();
       }

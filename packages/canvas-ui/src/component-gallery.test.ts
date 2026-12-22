@@ -355,99 +355,83 @@ test("diplomacy specimen has local war and ceasefire actions", () => {
   expect(f.has("declare-federation")).toBe(false);
 });
 
-test("machine specimens use the machine title and keep touch targets within the rotated window", () => {
-  const { ui, controls, gallery } = fixture();
-  gallery.open("Smelter");
-  for (const [w, h] of [
-    [390, 844],
-    [320, 568],
-    [1280, 810],
-    [844, 390],
-  ]) {
-    ui.width = w;
-    ui.height = h;
-    function draw() {
-      ui.hits = [];
-      controls.clear();
-      gallery.draw();
-      expect(ui.windowFrame.mock.lastCall?.[1]).toBe("Small smelter");
-      for (const { rect } of ui.hits) {
-        expect(rect.x).toBeGreaterThanOrEqual(0);
-        expect(rect.y).toBeGreaterThanOrEqual(0);
-        expect(rect.x + rect.w).toBeLessThanOrEqual(w + 0.001);
-        expect(rect.y + rect.h).toBeLessThanOrEqual(h + 0.001);
-        expect(rect.h).toBeGreaterThanOrEqual(43);
+test("machine specimens use the machine title and keep touch targets inside every window size", () => {
+  for (const [page, title] of [
+    ["Smelter", "Small smelter"],
+    ["Recycler", "Medium recycler"],
+  ] as const)
+    for (const [w, h] of [
+      [390, 844],
+      [320, 568],
+      [1280, 810],
+      [844, 390],
+    ]) {
+      const f = kitFixture(w, h);
+      f.ui.pointerType = "touch";
+      const frame = vi.spyOn(f.ui, "windowFrame");
+      const gallery = createComponentGallery(f.ui);
+      gallery.open(page);
+      f.ui.draw = () => void gallery.draw();
+      f.paint();
+      expect(frame.mock.lastCall?.[1]).toBe(title);
+      const press =
+        page === "Smelter" ? "demo-small-smelter-load" : "demo-recycler-power";
+      expect(f.has(press), `${w} ${press}`).toBe(true);
+      for (const hit of f.ui.hits) {
+        const { rect } = hit;
+        expect(rect.x, hit.id).toBeGreaterThanOrEqual(0);
+        expect(rect.y, hit.id).toBeGreaterThanOrEqual(0);
+        expect(rect.x + rect.w, hit.id).toBeLessThanOrEqual(w + 0.001);
+        expect(rect.y + rect.h, hit.id).toBeLessThanOrEqual(h + 0.001);
+        // A row cut by the edge of its scroll area is still a full row.
+        if (hit.id === press) expect(rect.h).toBeGreaterThanOrEqual(43);
       }
+      f.click(press);
+      if (page === "Smelter") {
+        f.click("demo-small-smelter-start");
+        expect(f.has("demo-small-smelter-cancel")).toBe(true);
+      } else expect(f.find("demo-recycler-power").label).toBe("Turn on");
     }
-    draw();
-    expect(controls.has("processor-input")).toBe(true);
-    controls.get("processor-input")!.action();
-    controls.get("machine-tab-Batch")?.action();
-    draw();
-    expect(controls.get("batch-start")?.options.disabled).toBe(false);
-    controls.get("batch-start")!.action();
-    draw();
-    expect(controls.get("batch-hold")?.options.disabled).toBe(false);
-    controls.get("batch-cancel")!.action();
-    controls.get("machine-tab-History")?.action();
-    draw();
-    (
-      controls.get("machine-tab-Stacks") ??
-      controls.get("machine-tab-Production")
-    )?.action();
-  }
-  gallery.open("Recycler");
-  gallery.draw();
-  expect(ui.windowFrame.mock.lastCall?.[1]).toBe("Medium recycler");
-  controls.get("line-jam")!.action();
-  ui.hits = [];
-  gallery.draw();
-  expect(ui.hits.find((h) => h.id === "line-jam")?.label).toBe("Clear jam");
 });
 
-test("Windows gallery exercises managed windows, compact context menus, dialogs, and desktop/touch sizes", () => {
-  const { ui, controls, gallery } = fixture();
-  gallery.open("Windows");
+test("the Windows page runs a real machine beside a list with menus and a dialog", () => {
   for (const [w, h] of [
     [1280, 810],
     [390, 844],
     [844, 390],
   ]) {
-    ui.width = w;
-    ui.height = h;
-    ui.hits = [];
-    controls.clear();
-    gallery.draw();
-    expect(controls.has("wm-toggle-smelter")).toBe(true);
-    expect(controls.has("wm-toggle-cargo")).toBe(true);
-    expect(controls.has("wm-open-dialog")).toBe(true);
-    if (w < 540) {
-      expect(controls.has("wm-tab-wm-smelter")).toBe(true);
-      expect(controls.has("wm-tab-wm-cargo")).toBe(true);
-      expect(
-        ui.hits.find((hit) => hit.id === "wm-tab-wm-smelter")!.rect.h,
-      ).toBeGreaterThanOrEqual(44);
+    const f = kitFixture(w, h);
+    if (w < 1000) f.ui.pointerType = "touch";
+    const gallery = createComponentGallery(f.ui);
+    gallery.open("Windows");
+    f.ui.draw = () => {
+      gallery.draw();
+    };
+    f.paint();
+    for (const id of ["wm-toggle-smelter", "wm-toggle-cargo", "wm-open-dialog"])
+      expect(f.find(id)).toBeDefined();
+    if (w < 1000) {
+      expect(f.find("wm-tab-wm-cargo").rect.h).toBeGreaterThanOrEqual(44);
+      expect(f.find("wm-tab-wm-smelter").rect.h).toBeGreaterThanOrEqual(44);
+      f.click("wm-tab-wm-smelter");
+      f.paint();
     }
+    expect(f.find("demo-small-smelter-load").rect.w).toBeGreaterThan(0);
+    if (w !== 1280) continue;
+    f.click("wm-cargo-more-iron-ore");
+    f.paint();
+    expect(f.find("wm-menu-inspect-iron-ore")).toBeDefined();
+    expect(f.find("wm-menu-jettison-iron-ore")).toBeDefined();
+    f.key("Escape");
+    f.paint();
+    const ask = vi.spyOn(f.ui, "openDialog");
+    f.click("wm-open-dialog");
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "jettison-iron-ore",
+        title: "Jettison Iron ore?",
+        tone: "danger",
+      }),
+    );
   }
-
-  // Open context menu from Cargo item overflow button and trigger dialog from top toolbar.
-  ui.width = 1280;
-  ui.height = 810;
-  ui.hits = [];
-  controls.clear();
-  gallery.draw();
-  controls.get("wm-cargo-more-iron-ore")!.action();
-  ui.hits = [];
-  gallery.draw();
-  expect(ui.hits.some((h) => h.id === "wm-menu-inspect-iron-ore")).toBe(true);
-  expect(ui.hits.some((h) => h.id === "wm-menu-jettison-iron-ore")).toBe(true);
-
-  controls.get("wm-open-dialog")!.action();
-  expect(ui.openDialog).toHaveBeenCalledWith(
-    expect.objectContaining({
-      id: "purge-smelter",
-      title: "Purge smelter queue?",
-      tone: "danger",
-    }),
-  );
 });

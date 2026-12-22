@@ -1,14 +1,28 @@
 import { createBeds } from "./game-sound-bed";
-import { renderEffect, type SoundCue } from "./game-sound-effects";
-import { isPersonalWeapon } from "./game-sound-personal";
-export { isPersonalWeapon } from "./game-sound-personal";
+import type { ShipCue as SoundCue } from "./ship-sound-catalogue";
+import {
+  createWeaponSound,
+  type WeaponCue,
+  type WeaponPlace,
+} from "./weapon-sound";
+export type { WeaponCue, WeaponPlace } from "./weapon-sound";
+export {
+  weaponProfileOf,
+  splitProfile,
+  type Surface,
+} from "./weapon-sound-profiles";
 import { createRoundAudio, type MountAudio } from "./game-sound-rounds";
-import type { DriveSound } from "./game-sound-drive";
-export type { DriveSound } from "./game-sound-drive";
+import {
+  shipBeds,
+  shipSamples,
+  type ShipTelemetry,
+  type DriveSound,
+} from "./ship-sound";
+export type { DriveSound, ShipTelemetry } from "./ship-sound";
 export type { MountAudio } from "./game-sound-rounds";
-export type { SoundCue } from "./game-sound-effects";
+export type { ShipCue as SoundCue } from "./ship-sound-catalogue";
 
-export type SoundState = {
+export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
   /** Normalized achieved thrust and absolute speed in m/s. */
   thrust: number;
@@ -32,29 +46,54 @@ const uiCues = new Set<SoundCue>([
   "notify",
 ]);
 const critical = new Set<SoundCue>([
+  "critical",
+  "incoming",
+  "reactor-alarm",
+  "breach",
+  "fire",
+  "oxygen",
+  "intruder",
+  "repressurize",
   "warning",
   "lock",
   "hurt",
   "death",
   "shield",
   "explosion",
-  "charge-blast",
   "airlock",
 ]);
 const intervals: Partial<Record<SoundCue, number>> = {
+  creak: 3,
+  magboot: 0.096,
   step: 0.096,
-  impact: 0.067,
   explosion: 0.149,
   shield: 0.12,
   warning: 0.55,
   error: 0.221,
-  reload: 0.245,
   empty: 0.135,
   scan: 0.25,
   notify: 0.22,
   airlock: 0.6,
   "door-open": 0.134,
   "door-close": 0.134,
+};
+/** Sounds a fight must not cover, how far weapons dip under them, and for how long. */
+const overWeapons: Partial<Record<SoundCue, [number, number]>> = {
+  warning: [0.3, 0.62],
+  lock: [0.42, 0.3],
+  error: [0.32, 0.34],
+  notify: [0.3, 0.45],
+  confirm: [0.45, 0.24],
+  airlock: [0.6, 1],
+  hurt: [0.7, 0.16],
+};
+/** Where a shot rings in each scene: a ship's rooms, an open station, or a suit in vacuum. */
+const spaces: Record<SoundState["scene"], "interior" | "open" | "vacuum"> = {
+  menu: "open",
+  deck: "interior",
+  training: "open",
+  helm: "interior",
+  eva: "vacuum",
 };
 const acoustic: Record<SoundState["scene"], [number, number]> = {
   menu: [9500, 0],
@@ -68,7 +107,7 @@ const acoustic: Record<SoundState["scene"], [number, number]> = {
 // instead of creating an unbounded queue that would play after a hitch.
 export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
   let disposed = false;
-  const beds = createBeds(ctx, buses.music, buses.ambience);
+  const beds = createBeds(ctx, buses.music);
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
   filter.Q.value = -3;
@@ -92,11 +131,16 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     pan.pan.value = side;
     damp.connect(delay).connect(pan).connect(buses.effects);
   }
-  const buffers = new Map<SoundCue, AudioBuffer>();
-  const rounds = createRoundAudio(ctx, filter, buffers);
+  const samples = shipSamples(ctx);
+  const ship = shipBeds(ctx, buses.ambience, play);
+  const rounds = createRoundAudio(ctx, filter, samples);
+  // Personal weapons carry their own acoustics, so they bypass the scene filter and echo.
+  const weapons = createWeaponSound(ctx, buses.effects);
+  // Interface clips are a few kilobytes each and must answer at once.
+  for (const cue of uiCues) void samples.prepare(cue);
   const mountAudio: MountAudio = (x, y, camera) => {
     if (disposed) return;
-    beds.listener(camera);
+    ship.listener(camera);
     return rounds.frame(x, y, camera);
   };
   const last = new Map<SoundCue, number>();
@@ -104,91 +148,144 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
   let scene: SoundState["scene"] = "menu";
   beds.update({ scene, thrust: 0, speed: 0, cruise: false, powered: false });
 
+  const held = new Map<AudioBufferSourceNode, () => void>();
+  const loading = new Set<SoundCue>();
+  function play(cue: SoundCue, level = 1, pan = 0, delay = 0) {
+    if (disposed || !Number.isFinite(level) || level <= 0) return;
+    const now = ctx.currentTime,
+      ui = uiCues.has(cue);
+    if (now - (last.get(cue) ?? -Infinity) < (intervals[cue] ?? 0.041)) return;
+    if (playing.size >= (ui ? 20 : critical.has(cue) ? 18 : 14)) return;
+    let count = 0;
+    for (const other of playing.values()) if (other === cue) count++;
+    if (count >= 4) return;
+    // A cold cache may join a current event. Never replay a backlog or an
+    // event from a previous scene after network and decoder latency.
+    if (!samples.ready(cue)) {
+      if (loading.has(cue)) return;
+      loading.add(cue);
+      const requestedIn = scene;
+      void samples.prepare(cue).then(() => {
+        loading.delete(cue);
+        if (
+          !disposed &&
+          requestedIn === scene &&
+          ctx.currentTime - now < 0.18 &&
+          samples.ready(cue)
+        )
+          play(cue, level, pan, Math.max(0, delay - (ctx.currentTime - now)));
+      });
+      return;
+    }
+    const take = samples.sample(cue);
+    if (!take) return;
+    last.set(cue, now);
+    const over = overWeapons[cue];
+    if (over) weapons.duck(...over);
+
+    const voice = ctx.createBufferSource(),
+      volume = ctx.createGain(),
+      position = ctx.createStereoPanner();
+    voice.buffer = take.buffer;
+    if (!ui && !critical.has(cue)) {
+      voice.playbackRate.value =
+        1 + (Math.random() - 0.5) * (cue === "step" ? 0.21 : 0.088);
+    }
+    // Multiple hardpoints can emit on one frame. Leave room for warning
+    // tones even when all of the simultaneous effects pan to one side.
+    const crowd = ui || critical.has(cue) ? 0 : Math.max(0, playing.size - 1);
+    const overlap = count * 0.74 + crowd * 0.36;
+    volume.gain.value = Math.min(1, level) / Math.sqrt(1 + overlap);
+    position.pan.value = Number.isFinite(pan)
+      ? Math.max(-1, Math.min(1, pan))
+      : 0;
+    voice
+      .connect(volume)
+      .connect(position)
+      .connect(ui ? buses.ui : filter);
+    playing.set(voice, cue);
+    held.set(voice, take.release);
+    voice.onended = () => {
+      take.release();
+      held.delete(voice);
+      playing.delete(voice);
+      voice.disconnect();
+      volume.disconnect();
+      position.disconnect();
+    };
+    const when =
+      now + (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0);
+    voice.start(when, take.offset, take.duration);
+  }
+
   return {
     mountAudio,
-    clearRounds: rounds.clear,
+    clearRounds() {
+      rounds.clear();
+      weapons.clear();
+    },
+    weapon(cue: WeaponCue, place?: WeaponPlace) {
+      if (!disposed) weapons.play(cue, place);
+    },
+    warmWeapon: weapons.warm,
+    cancelWeapon: weapons.cancel,
+    /** Dip weapon fire under speech. Alarms and interface cues do this by themselves. */
+    duckWeapons: weapons.duck,
+    weaponStats: weapons.stats,
     update(state: SoundState) {
       if (disposed) return;
       if (scene !== state.scene) {
         scene = state.scene;
+        if (scene !== "menu") {
+          for (const key of [
+            "warning",
+            "oxygen",
+            "magboot",
+            "puff",
+            "step",
+            "door-open",
+            "door-close",
+            "airlock",
+            "repressurize",
+            "power-up",
+            "power-down",
+            "ignite",
+            "shutdown",
+            "seat",
+            "pdc",
+            "flyby",
+            "flak",
+            "cannon",
+            "railgun",
+            "shield",
+            "explosion",
+          ] as const)
+            void samples.prepare(key);
+        }
         if (scene === "menu" || scene === "training") rounds.clear();
+        weapons.space(spaces[scene]);
         const [cutoff, echo] = acoustic[scene];
         filter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.17);
         room.gain.setTargetAtTime(echo, ctx.currentTime, 0.11);
       }
       beds.update(state);
+      ship.update(state);
     },
-    play(cue: SoundCue, level = 1, pan = 0, delay = 0) {
-      if (disposed || !Number.isFinite(level) || level <= 0) return;
-      const now = ctx.currentTime,
-        ui = uiCues.has(cue);
-      // Accepted shots are already deduplicated per actor. A shared cooldown
-      // would suppress simultaneous shooters or closely spaced automatic fire.
-      const personal = isPersonalWeapon(cue);
-      const ownShot = personal && level >= 1;
-      if (
-        !personal &&
-        now - (last.get(cue) ?? -Infinity) < (intervals[cue] ?? 0.041)
-      )
-        return;
-      if (
-        playing.size >= (ui ? 20 : critical.has(cue) ? 18 : ownShot ? 16 : 14)
-      )
-        return;
-      let count = 0;
-      for (const other of playing.values()) if (other === cue) count++;
-      if (count >= (ownShot ? 7 : 4)) return;
-      last.set(cue, now);
-
-      let buffer = buffers.get(cue);
-      if (!buffer) {
-        buffer = renderEffect(ctx, cue);
-        buffers.set(cue, buffer);
-      }
-      const voice = ctx.createBufferSource(),
-        volume = ctx.createGain(),
-        position = ctx.createStereoPanner();
-      voice.buffer = buffer;
-      if (!ui && !critical.has(cue)) {
-        voice.playbackRate.value =
-          1 + (Math.random() - 0.5) * (cue === "step" ? 0.21 : 0.088);
-      }
-      // Multiple hardpoints can emit on one frame. Leave room for warning
-      // tones even when all of the simultaneous effects pan to one side.
-      const crowd = ui || critical.has(cue) ? 0 : Math.max(0, playing.size - 1);
-      const overlap = ownShot
-        ? count * 0.12 + crowd * 0.09
-        : count * 0.74 + crowd * 0.36;
-      volume.gain.value = Math.min(1, level) / Math.sqrt(1 + overlap);
-      position.pan.value = Number.isFinite(pan)
-        ? Math.max(-1, Math.min(1, pan))
-        : 0;
-      voice
-        .connect(volume)
-        .connect(position)
-        .connect(ui ? buses.ui : filter);
-      playing.set(voice, cue);
-      voice.onended = () => {
-        playing.delete(voice);
-        voice.disconnect();
-        volume.disconnect();
-        position.disconnect();
-      };
-      voice.start(
-        now + (Number.isFinite(delay) ? Math.min(0.09, Math.max(0, delay)) : 0),
-      );
-    },
+    play,
     dispose() {
       if (disposed) return;
       disposed = true;
       rounds.clear();
+      weapons.dispose();
       beds.dispose();
+      ship.dispose();
       for (const source of playing.keys()) {
         source.stop();
         source.disconnect();
       }
+      for (const release of held.values()) release();
+      held.clear();
       playing.clear();
-      buffers.clear();
       last.clear();
       filter.disconnect();
       room.disconnect();
