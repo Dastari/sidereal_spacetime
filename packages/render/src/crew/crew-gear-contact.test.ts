@@ -12,7 +12,12 @@ import {
 import { ARSENAL_WEARABLES } from "@sidereal/content/crew-arsenal";
 import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { CREW_SIDE_MOUNT } from "@sidereal/content/crew-pack-mounts";
-import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import {
+  CREW_STUDY,
+  crewStudyUrl,
+  LEGENDARY_GUN_CATALOG,
+  MILITARY_GUN_CATALOG,
+} from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createVoxelItemVisual } from "../equipment/voxel-items";
@@ -408,16 +413,22 @@ function itemGap(d: Dressed, bones: string[]) {
   };
 }
 /** Litres of the held item inside the head and what is worn on it. */
-function headOverlap(d: Dressed) {
+const headOverlap = (d: Dressed) =>
   // A closed visor has a joint of its own and goes where the head does.
-  const head = Float32Array.from([
+  heldOverlap(
+    d,
+    "head",
+    Float32Array.from([
       ...d.worn(/^head$/),
       ...d.worn(/^part\./, /helmet|headwear/),
     ]),
-    items = d.props();
+  );
+/** Litres of the held item inside something that a joint carries. */
+function heldOverlap(d: Dressed, joint: string, worn: Triangles) {
+  const items = d.props();
   return () => {
     const chest = d.carried("chest").clone().invert();
-    const gear = crossings(head, d.carried("head").multiply(chest));
+    const gear = crossings(worn, d.carried(joint).multiply(chest));
     return items.reduce(
       (sum, { mesh, at }) =>
         sum +
@@ -683,6 +694,85 @@ it.each([
     }
   },
   30000,
+);
+
+it.each(
+  [MILITARY_GUN_CATALOG, LEGENDARY_GUN_CATALOG].flatMap(({ items }) =>
+    Object.entries(items)
+      .filter(([, item]) => item.class !== "pistol")
+      .map(([id]) => id.slice("item.".length).replaceAll("_", "-")),
+  ),
+)(
+  "keeps the other hand on %s, slid back where the arm is too short",
+  async (gun) => {
+    const d = await dressed("none", gun);
+    for (const degrees of [0, 16])
+      for (const speed of [0, WALK_SPEED_MPS]) {
+        const up = 1.08 + 6 * Math.tan((degrees * Math.PI) / 180);
+        const aim = () => ({ ...AIM, aimPoint: d.ahead(up) });
+        for (let i = 0; i < 40; i++) d.step(0, speed, aim());
+        const hand = d.crew.joints.get("prop.L")!,
+          socket = d.held.visual!.supportTarget!,
+          back = d.crew.joints.get("prop.R")!;
+        let last: number | undefined;
+        for (let i = 0; i < 40; i++) {
+          d.step(0, speed, aim());
+          expect(d.crew.supportError, `${degrees}`).toBeLessThan(0.004);
+          const along = Vector3.TransformNormal(
+            new Vector3(0, 0, 1),
+            back.computeWorldMatrix(true),
+          ).normalize();
+          const slid = Vector3.Dot(
+            hand
+              .getAbsolutePosition()
+              .subtract(socket.computeWorldMatrix(true).getTranslation()),
+            along,
+          );
+          // It follows the steps without a jump.
+          if (last !== undefined)
+            expect(Math.abs(slid - last), `${degrees}`).toBeLessThan(0.006);
+          last = slid;
+        }
+      }
+  },
+  30000,
+);
+
+it.each(["marine", "engineer", "security", "sapper", "cask"])(
+  "holds the heavy gun between the shoulder plates of the %s set",
+  async (set) => {
+    const made = (slot: string) => [slot, `armor-${slot}-${set}-superior`];
+    const d = await dressed(
+      CHARACTER_COMPONENT_SETS[set] ??
+        Object.fromEntries(["helmet", "chest", "shoulders"].map(made)),
+      "heavy-gun",
+    );
+    const plates = (["L", "R"] as const).map((side) =>
+      heldOverlap(
+        d,
+        `upper_arm.${side}`,
+        d.worn(new RegExp(`^upper_arm\\.${side}$`)),
+      ),
+    );
+    for (const speed of [0, WALK_SPEED_MPS])
+      for (const degrees of [0, 12]) {
+        const up = 1.08 + 6 * Math.tan((degrees * Math.PI) / 180);
+        const aim = () => ({ ...AIM, aimPoint: d.ahead(up) });
+        for (let i = 0; i < 40; i++) d.step(0, speed, aim());
+        for (let i = 0; i < 24; i++) {
+          d.step(0, speed, aim());
+          expect(d.crew.supportError, `${degrees}`).toBeLessThan(0.004);
+          if (i % 6 === 0)
+            // The butt is pressed against the right shoulder; the left one is clear of the gun.
+            for (const [side, most] of [1.25, 2.5].entries())
+              expect(
+                plates[side](),
+                `${side ? "right" : "left"}, ${degrees} at ${speed}`,
+              ).toBeLessThan(most);
+        }
+      }
+  },
+  60000,
 );
 
 it("breathes and is late with a heavy gun, and still points where it is aimed", async () => {
