@@ -26,6 +26,7 @@ import {
 
 /** A held ship as far as walkers are concerned. */
 export interface BerthedShip {
+  shipId: string;
   berthId: string;
   kind: DockKind;
   collarM: number;

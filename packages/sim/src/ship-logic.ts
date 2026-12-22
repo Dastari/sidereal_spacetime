@@ -185,8 +185,8 @@ export type LogicEvent =
   | { kind: "press"; device: string }
   | { kind: "timer"; device: string }
   | { kind: "init"; device: string }
-  /** A command from outside the ship: a station's clamps open or shut the door at their collar. */
-  | { kind: "command"; device: string; value: DoorCommand };
+  /** A signal from outside the ship: a station works the airlock at its collar. */
+  | { kind: "signal"; device: string; port: string; value?: string };
 
 export interface LogicEnv {
   /** Event time (µs since the epoch). */
@@ -422,8 +422,8 @@ export function evaluateLogic(
     device: event.device,
     emits: run(
       event.device,
-      event.kind === "command"
-        ? { kind: "signal", port: "command", value: event.value }
+      event.kind === "signal"
+        ? { kind: "signal", port: event.port, value: event.value }
         : { kind: event.kind },
     ),
     depth: 0,

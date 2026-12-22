@@ -33,6 +33,7 @@ function berthed(berthId: string, prefab: string, open = true): BerthedShip {
   if (!r.ok) throw Error(r.code);
   return {
     ...r.fit,
+    shipId: prefab,
     model,
     openEntries: new Set(open ? [r.fit.entryId] : []),
     open,

@@ -1,0 +1,121 @@
+/**
+ * Who has which berth of a station (issue #490), read from the private claim rows. Reads only: walking,
+ * views, flight and door rules ask here. `station-docking.ts` changes the rows.
+ */
+import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type world from "./index";
+import {
+  berthHoldsShip,
+  type BerthTraffic,
+  type ShipDockProfile,
+} from "@sidereal/sim/station-docking";
+import {
+  BERTH_DOOR_HALF_M,
+  stationToShip,
+  type BerthedShip,
+} from "@sidereal/sim/station-berth-floor";
+import { EVA } from "@sidereal/sim/eva";
+import {
+  openExteriorDoors,
+  shipPrefabBinding,
+  type ShipPrefabBinding,
+} from "./ship-logic";
+import { stationPeople } from "./station-visit";
+
+type Db = ReducerCtx<InferSchema<typeof world>>["db"];
+export type BerthClaim = NonNullable<
+  ReturnType<Db["stationBerthClaim"]["shipId"]["find"]>
+>;
+/** Tables may be missing in the small databases of older tests. */
+type ClaimDb = Partial<Pick<Db, "stationBerthClaim">>;
+
+export const berthClaimOf = (db: ClaimDb, shipId: string) =>
+  db.stationBerthClaim?.shipId?.find(shipId) ?? undefined;
+
+/** The station holds this ship: no helm, no thrust, no supercruise. */
+export function isShipClamped(db: ClaimDb, shipId: string): boolean {
+  const claim = berthClaimOf(db, shipId);
+  return !!claim && berthHoldsShip(claim.phase);
+}
+
+export function berthTraffic(
+  db: Pick<Db, "stationBerthClaim" | "stationBerthState">,
+  stationId: string,
+  exceptShipId = "",
+): BerthTraffic {
+  const taken = new Set<string>(),
+    closed = new Set<string>();
+  for (const claim of db.stationBerthClaim.by_station.filter(stationId))
+    if (claim.berthId && claim.shipId !== exceptShipId)
+      taken.add(claim.berthId);
+  for (const row of db.stationBerthState.by_station.filter(stationId))
+    if (row.closed) closed.add(row.berthId);
+  return { taken, closed };
+}
+
+/** The ship's hull and the airlocks that can really be opened. */
+export function shipDockingProfile(
+  binding: ShipPrefabBinding,
+): ShipDockProfile {
+  const doors = new Set(binding.logic?.doors.map(({ doorId }) => doorId));
+  return {
+    shipClass: binding.doc.sizeClass,
+    hull: binding.eva.hull.flatMap((part) => part.outline.outer),
+    airlocks: binding.eva.entries.filter(
+      (entry) => entry.airlock && doors.has(entry.id),
+    ),
+  };
+}
+
+/** The held ships of a station, for `berthPassages` and `berthBoarding`. */
+export function berthedShips(
+  db: ClaimDb &
+    Parameters<typeof shipPrefabBinding>[0] &
+    Parameters<typeof openExteriorDoors>[0],
+  stationId: string,
+): BerthedShip[] {
+  const ships: BerthedShip[] = [];
+  for (const claim of db.stationBerthClaim?.by_station?.filter(stationId) ??
+    []) {
+    if (!berthHoldsShip(claim.phase)) continue;
+    const binding = shipPrefabBinding(db, claim.shipId);
+    if (!binding) continue;
+    const bay = claim.collarM === 0;
+    ships.push({
+      shipId: claim.shipId,
+      berthId: claim.berthId,
+      kind: bay ? "bay" : "collar",
+      collarM: claim.collarM,
+      shiftM: claim.shiftM,
+      pose: { x: claim.toX, y: claim.toY, heading: claim.toHeading },
+      model: binding.eva,
+      entryId: claim.entryId,
+      openEntries: openExteriorDoors(db, binding),
+      open: claim.phase === "docked" && claim.collarOut,
+    });
+  }
+  return ships.sort((a, b) => (a.berthId < b.berthId ? -1 : 1));
+}
+
+/** Somebody who walks on the station stands in this door of the ship. */
+export function stationWalkerInDoor(
+  ctx: Parameters<typeof stationPeople>[0] & { db: ClaimDb },
+  shipId: string,
+  entry: { hatch: readonly number[]; normal: readonly number[] },
+): boolean {
+  const claim = berthClaimOf(ctx.db, shipId);
+  if (claim?.phase !== "docked") return false;
+  const pose = { x: claim.toX, y: claim.toY, heading: claim.toHeading };
+  for (const { x, y } of stationPeople(ctx, claim.stationId)) {
+    const p = stationToShip(pose, [x, y]),
+      d = [p[0] - entry.hatch[0]!, p[1] - entry.hatch[1]!],
+      out = d[0]! * entry.normal[0]! + d[1]! * entry.normal[1]!,
+      along = Math.abs(d[0]! * entry.normal[1]! - d[1]! * entry.normal[0]!);
+    if (
+      Math.abs(out) < EVA.doorwayDepthM + EVA.bodyRadiusM &&
+      along < BERTH_DOOR_HALF_M
+    )
+      return true;
+  }
+  return false;
+}

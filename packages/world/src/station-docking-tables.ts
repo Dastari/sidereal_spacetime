@@ -33,6 +33,8 @@ export const stationBerthClaim = table(
     toY: t.f64(),
     toHeading: t.f64(),
     moveSeconds: t.f64(),
+    /** The collar is all the way out and people may use it. */
+    collarOut: t.bool(),
     /** The ship's door was told to open for this visit. */
     doorOpened: t.bool(),
     queuedMicros: t.u64(),
