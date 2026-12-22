@@ -1,10 +1,7 @@
 /** Which pieces fill a length, a floor or an opening. Pure: the same numbers
  * always give the same wall, so every player sees the same station. */
+import type { StationRoomStyle } from "../station/layout";
 import type { StationKit } from "./kit-file";
-
-/** What a room is for: decides floor and wall equipment. */
-export type StationRoomStyle =
-  "public" | "works" | "medical" | "garden" | "bay";
 
 /** A small repeatable random source (mulberry32). */
 export function kitRandom(seed: number) {
@@ -413,6 +410,8 @@ export function roofTiles(
   d: number,
   seed: number,
   bay = false,
+  /** Fields for a name to be read from space: low plates, no machines. */
+  clear: readonly (readonly [number, number, number, number])[] = [],
 ): KitRoofTile[] {
   const random = kitRandom(seed),
     out: KitRoofTile[] = [],
@@ -461,6 +460,17 @@ export function roofTiles(
         for (let b = 0; b < m; b++) used.add((j + b) * columns + i + a);
       return true;
     };
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < columns; i++) {
+      const x = x0 + i * 4,
+        y = y0 + j * 4;
+      if (
+        clear.some(([a, b, c, e]) => a < x + 4 && c > x && b < y + 4 && e > y)
+      ) {
+        take(i, j, 1, 1);
+        put("roof.bay.4x4", x, y);
+      }
+    }
   let last = "";
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < columns; i++) {

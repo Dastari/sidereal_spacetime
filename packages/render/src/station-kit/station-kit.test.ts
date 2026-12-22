@@ -30,15 +30,17 @@ const folder = new URL(
   import.meta.url,
 );
 const kit = createStationKit(
-  ["structure", "ways", "services", "hull", "roof"].flatMap((group) => {
-    const file = readFileSync(new URL(`${group}.glb`, folder));
-    return readStationKitFile(
-      file.buffer.slice(
-        file.byteOffset,
-        file.byteOffset + file.byteLength,
-      ) as ArrayBuffer,
-    );
-  }),
+  ["structure", "ways", "services", "hull", "roof", "docks"].flatMap(
+    (group) => {
+      const file = readFileSync(new URL(`${group}.glb`, folder));
+      return readStationKitFile(
+        file.buffer.slice(
+          file.byteOffset,
+          file.byteOffset + file.byteLength,
+        ) as ArrayBuffer,
+      );
+    },
+  ),
 );
 const pieces = createStationPieces(stationKitPieces(kit));
 
@@ -193,6 +195,19 @@ describe("station hull", () => {
               ).toBe(false);
         }
       }
+  });
+  it("keeps the field of a roof name free of machines", () => {
+    const field = [10, 8, 34, 14] as const,
+      over = roofTiles(44, 32, 5, false, [field]).filter(({ id, x, y }) => {
+        const [w, d] = kit.piece(id)!.cells;
+        return (
+          x < field[2] && x + w > field[0] && y < field[3] && y + d > field[1]
+        );
+      });
+    expect(over.length).toBeGreaterThan(8);
+    expect(new Set(over.map(({ id }) => id))).toEqual(
+      new Set(["roof.bay.4x4"]),
+    );
   });
   it("draws glass in its three parts over the same length", () => {
     expect(

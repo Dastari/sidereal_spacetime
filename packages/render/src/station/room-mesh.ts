@@ -12,7 +12,12 @@ import {
 } from "@sidereal/sim/station-structure";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
-import { stationRoomLayout, type StationSide } from "./layout";
+import {
+  stationRoomLayout,
+  stationRoomStyle,
+  stationSeed,
+  type StationSide,
+} from "./layout";
 import { stationPaletteRow, type StationMaterials } from "./materials";
 import {
   STATION_CUT_M,
@@ -66,7 +71,11 @@ export function createStationRoom(
     { plan } = station,
     deck = station.decks.get(room.deck)!,
     row = stationPaletteRow(plan, room.district),
-    height = plan.clearHeightM;
+    height = plan.clearHeightM,
+    look = (at: StationPoint) => ({
+      seed: stationSeed(roomId, Math.round(at[0]), Math.round(at[1])),
+      style: stationRoomStyle(room),
+    });
   const node = new TransformNode(`station-room:${roomId}`, scene);
   node.parent = parent;
   node.position.y = layout.elevationM;
@@ -104,6 +113,7 @@ export function createStationRoom(
       w: Math.hypot(b[0] - a[0], b[1] - a[1]),
       d: Math.hypot(d[0] - a[0], d[1] - a[1]),
       bay: room.kind === "bay",
+      ...look(a),
     });
   }
   const curtains = createStationGeometry(row);
@@ -182,6 +192,7 @@ export function createStationRoom(
           height,
           low,
           outer: true,
+          ...look(from),
         });
         if (!low && !fromSpace)
           pieces.pane(
@@ -194,6 +205,7 @@ export function createStationRoom(
           height,
           low,
           outer: wall.kind === "hull",
+          ...look(from),
         });
     for (const { at, width, opening } of side.openings) {
       const sink = solid.at(at[0], at[1], 0, side.turn),

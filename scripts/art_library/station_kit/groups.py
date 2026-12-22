@@ -263,7 +263,7 @@ def hull():
     # A two-deck outer wall 64 m long with a glass lounge, a control room and a mount, its corner, and the roof behind the lip.
     lower = ["hull.plate.4", "hull.plate.4", "hull.rib.1"] + hull_run(55, 7)
     middle = ["hull.lean.4"] * 3 + ["hull.rib.1"]
-    upper = ["hull.split.4", "hull.notch.4", "hull.rib.1", "hull.emitter.3", "hull.rib.1"] + middle + hull_run(12, 21) + ["hull.control.4"] * 2 + hull_run(17, 33)
+    upper = ["hull.split.4", "hull.notch.4", "hull.rib.1", "hull.emitter.3", "hull.rib.1"] + middle + hull_run(12, 21) + ["hull.control.4"] * 2 + hull_run(18, 33)
     for z, names, seed, skip in ((0, lower, 7, 9), (5, upper, 21, 9)):
         at = 0
         for name in names:
@@ -288,7 +288,7 @@ def hull():
 ROOF_BUSY = ["roof.machine.4x4", "roof.radiator.4x4", "roof.tanks.4x4", "roof.skylight.4x4"]
 
 
-def roof_tiles(w, d, seed, bay=False):
+def roof_tiles(w, d, seed, bay=False, clear=()):
     """The same choice as `roofTiles` in runs.ts: rows of (id, x, y, z, stretch)."""
     random, out = rng(seed), []
     put_ = lambda name, x, y, z=0: out.append((name, x, y, z, (1, 1, 1)))
@@ -309,6 +309,12 @@ def roof_tiles(w, d, seed, bay=False):
         used.update(cells)
         return True
 
+    for j in range(rows):
+        for i in range(columns):
+            x, y = x0 + i * 4, y0 + j * 4
+            if any(a < x + 4 and c > x and b < y + 4 and e > y for a, b, c, e in clear):
+                take(i, j, 1, 1)
+                put_("roof.bay.4x4", x, y)
     last = ""
     for j in range(rows):
         for i in range(columns):
@@ -343,9 +349,9 @@ def roof_tiles(w, d, seed, bay=False):
     return out
 
 
-def roof(x, y, w, d, z, seed, bay=False, lips="snwe"):
+def roof(x, y, w, d, z, seed, bay=False, lips="snwe", clear=()):
     put("roof.deck.4", x, y, z - 0.02, scale=(w / 4, d / 4, 1))
-    for name, a, b, c, fit in roof_tiles(w, d, seed, bay):
+    for name, a, b, c, fit in roof_tiles(w, d, seed, bay, clear):
         put(name, x + a, y + b, z + c, scale=fit)
     if bay:
         for i in range(0, w - 2, 4):

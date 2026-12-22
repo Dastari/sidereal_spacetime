@@ -1,6 +1,7 @@
 /** Paint tables of the station kit: the colours, finish and lamps of a faction. */
 import {
   STATION_PALETTE_COLUMNS as COLUMNS,
+  STATION_PALETTE_ROWS as ROWS,
   STATION_SLOTS,
   type StationSlot,
 } from "../station/geometry";
@@ -12,6 +13,22 @@ export type StationKitFixedPaint = keyof typeof file.fixed;
 export type StationLampState = "normal" | "emergency" | "off";
 /** The strength of a lamp whose texel is full: use it as emissive intensity. */
 export const STATION_LAMP_GAIN = 3.2;
+/** Rows of a station's paint table that every station has: the last ones. */
+export const STATION_FIXED_PAINT_ROW = {
+  safety: ROWS - 2,
+  fire: ROWS - 1,
+} as const satisfies Record<StationKitFixedPaint, number>;
+/** The paint of a faction of the world; undefined for one the kit lacks. */
+export const stationKitFaction = (
+  factionId: string | undefined,
+): StationKitFaction | undefined =>
+  factionId === "frontier"
+    ? "industrial"
+    : factionId === "choir"
+      ? "crystalline"
+      : factionId !== undefined && Object.hasOwn(file.factions, factionId)
+        ? (factionId as StationKitFaction)
+        : undefined;
 
 interface Paint {
   surface: Record<
