@@ -19,7 +19,7 @@ import {
 } from "@sidereal/content/ship-components-source";
 import { characterComponent } from "@sidereal/content/character-components";
 import { crewArmorPart } from "@sidereal/content/crew-armor";
-import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import { crewWardrobeItem, evaRating } from "@sidereal/content/crew-wardrobe";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import {
   weaponCalibre,
@@ -106,6 +106,18 @@ export interface CharacterArmorMitigation {
   pieces: number;
 }
 
+/** The rating of a crew set piece, from the tier of its archetype. */
+function componentRating(id: string, equippedSlot: string): number {
+  const component = characterComponent(id);
+  if (!component || component.slot !== equippedSlot) return 0;
+  const slotWeight = ARMOR_SLOT_WEIGHTS[equippedSlot] ?? 0;
+  const tier =
+    LEGACY_ARMORED_COMPONENT_TIER[component.id] ??
+    LEGACY_ARCHETYPE_ARMOR_TIER[component.archetype];
+  if (slotWeight <= 0 || !tier) return 0;
+  return round4(slotWeight * ARMOR_TIER_MULTIPLIERS[tier]);
+}
+
 /**
  * Resolve a single equipped item's provisional combat damage mitigation rating.
  * Fail-closed: unknown definitions, mismatched/empty slots, ordinary uniforms/clothing,
@@ -122,6 +134,9 @@ export function armorRatingForDefinition(
   if (def.wardrobeId) {
     const w = crewWardrobeItem(def.wardrobeId);
     if (!w || w.slot !== equippedSlot) return 0;
+
+    // Arsenal pieces protect exactly like the crew piece of their weight class.
+    if (w.comparable) return componentRating(w.comparable, equippedSlot);
 
     const slotWeight = ARMOR_SLOT_WEIGHTS[equippedSlot] ?? 0;
 
@@ -146,29 +161,20 @@ export function armorRatingForDefinition(
 
     // 3. Rated EVA / pressure hardware (never RP wearables or ordinary clothing):
     //    modest light protection equivalent to tier 1 * 0.5 for that slot.
-    if (w.set && equippedSlot === "uniform") {
+    const rated = !!evaRating(w.id);
+    if (rated && equippedSlot === "uniform") {
       return round4(ARMOR_SLOT_WEIGHTS.chest * EVA_LIGHT_PROTECTION_FACTOR);
     }
-    if (slotWeight > 0 && w.set) {
+    if (slotWeight > 0 && rated) {
       return round4(slotWeight * EVA_LIGHT_PROTECTION_FACTOR);
     }
 
     return 0;
   }
 
-  if (def.characterComponentId) {
-    const component = characterComponent(def.characterComponentId);
-    if (!component || component.slot !== equippedSlot) return 0;
-    const slotWeight = ARMOR_SLOT_WEIGHTS[equippedSlot] ?? 0;
-    if (slotWeight <= 0) return 0;
-    const tier =
-      LEGACY_ARMORED_COMPONENT_TIER[component.id] ??
-      LEGACY_ARCHETYPE_ARMOR_TIER[component.archetype];
-    if (!tier) return 0;
-    return round4(slotWeight * ARMOR_TIER_MULTIPLIERS[tier]);
-  }
-
-  return 0;
+  return def.characterComponentId
+    ? componentRating(def.characterComponentId, equippedSlot)
+    : 0;
 }
 
 /**
