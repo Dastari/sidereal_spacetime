@@ -6,15 +6,15 @@
 import {
   hostedStation,
   type CompiledStation,
+  type StationPlanDocument,
   type StationPlanRef,
 } from "@sidereal/sim/station-structure";
-import type { StationPlan } from "@sidereal/content/station-plan";
 
 /** Undefined: use the plan that ships with the game. */
 const planDocument = (
   _db: unknown,
   _ref: StationPlanRef,
-): StationPlan | undefined => undefined;
+): StationPlanDocument | undefined => undefined;
 
 export const stationStructureFor = (
   db: unknown,

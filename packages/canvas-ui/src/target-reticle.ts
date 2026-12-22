@@ -18,7 +18,7 @@ export type TrackedMarker = BearingMarker & {
 };
 export type FramedMarker = TrackedMarker & { frame: TargetFrame };
 
-const rank = { waypoint: 0, selection: 1, objective: 2, target: 3 };
+const rank = { airlock: 0, waypoint: 0, selection: 1, objective: 2, target: 3 };
 const MIN_SIDE = 26;
 const EDGE = 6;
 const known = (v?: number): v is number =>

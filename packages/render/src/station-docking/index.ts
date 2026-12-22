@@ -269,7 +269,7 @@ export function stationLights(plan: StationPlan) {
         flat(
           GlowShape.Lamp,
           at(side * (EVA_PORCH.halfM + 0.2), EVA_PORCH.outM),
-          2.6,
+          1,
           1.3,
         ),
         SIGNAL.outbound,

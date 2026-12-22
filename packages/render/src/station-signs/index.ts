@@ -5,6 +5,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { StationFurnish } from "@sidereal/content/station-furnish";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import {
   stationBerthBoards,
@@ -85,6 +86,8 @@ export interface StationSignsOptions {
   wallFace?: number;
   /** From a room's floor to the top of its roof plates, for each storey. */
   roofHeight?: number;
+  /** Loose furniture; the words on the floor keep off it. */
+  furnish?: StationFurnish;
 }
 
 /** Turned to the camera, prints for two ways of walking say the same twice. */
@@ -131,6 +134,7 @@ export function createStationSigns(
     cutWallHeight = STATION_CUT_WALL_M,
     wallFace = 0.17,
     roofHeight = plan.deckPitchM + 0.28,
+    furnish,
   }: StationSignsOptions = {},
 ) {
   const { texture, atlas } = createSignAtlas(scene);
@@ -156,7 +160,7 @@ export function createStationSigns(
   panel.backFaceCulling = false;
   panel.forceDepthWrite = true;
 
-  const floor = stationFloor(plan);
+  const floor = stationFloor(plan, furnish);
   const wallPrints = stationWallPrints(plan);
   const overhead = stationSigns(plan);
   const boards = plan.fixtures.some((f) => f.kind === "berth-board")

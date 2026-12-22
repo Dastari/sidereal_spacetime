@@ -135,6 +135,8 @@ const BOOKKEEPING = new Set([
   "worldDrift",
   "shipPowerClock",
   "connectionPresence",
+  // Random in every world, so never the same in two (#559).
+  "scannerMarkKey",
 ]);
 const STAMPS: Record<string, string[]> = {
   worldSystem: ["lastSimulationTick"],
