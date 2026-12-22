@@ -420,10 +420,9 @@ describe("createGameUI unchanged-state invalidation skip & callback freshness", 
     f.renderFrame(40);
     expect(f.game.paintMetrics().repaints).toBe(repaintsBeforeV4);
 
-    // Shared entry panel sits at top-right (navX = 1280 - 280 = 1000, y = 140, w = 262, h = 208).
-    // Join button is at x = 1012..1250, y = 140 + 208 - 46 = 302..334.
-    f.emitPointer("pointerdown", 1100, 315);
-    f.emitPointer("pointerup", 1100, 315);
+    // Join is the last row of the shared entry panel, top right.
+    f.emitPointer("pointerdown", 1100, 270);
+    f.emitPointer("pointerup", 1100, 270);
     expect(actionsV3.sharedEntry!.join).not.toHaveBeenCalled();
     expect(actionsV4.sharedEntry!.join).toHaveBeenCalledTimes(1);
 

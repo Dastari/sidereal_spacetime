@@ -200,8 +200,20 @@ export type MachinePort = {
   normal: [number, number, number];
 };
 
+/** Machines whose recipes never take a fluid. */
+const DRY = new Set<Facility>([
+  "extractor",
+  "smelter",
+  "recycler",
+  "fabricator_lg",
+]);
+/** A pipe inlet sits this far behind the belt of its lane, above a floor cell
+ * that no belt of the machine uses. */
+const PIPE_OFFSET_M = 0.84;
+
 /** Model coordinates in metres, centred in plan, Z up. SM has two UI interaction points.
- * Only solid and fluid connectors accept product routes. */
+ * Only solid and fluid connectors accept product routes. Larger machines have
+ * one belt inlet and one pipe inlet per lane, side by side on the intake face. */
 export function machineLayout(id: Facility, size: MachineSize) {
   const profile = FACTORY_PROFILES[id];
   const lanes = MACHINE_SIZES.indexOf(size) + 1;
@@ -221,7 +233,7 @@ export function machineLayout(id: Facility, size: MachineSize) {
       (lane ? "_" + (lane + 1) : "");
     const normal: MachinePort["normal"] = !z
       ? [0, 0, -1]
-      : kind === "fluid"
+      : kind === "fluid" && direction === "out"
         ? [0, 1, 0]
         : [direction === "in" ? -1 : 1, 0, 0];
     ports.push({ name, kind, direction, position: [x, y, z], normal });
@@ -238,12 +250,12 @@ export function machineLayout(id: Facility, size: MachineSize) {
     } else {
       if (id !== "extractor") add("solid", "in", -widthM / 2, y, 0.56, i);
       add("solid", "out", widthM / 2, y, 0.56, i);
+      if (!DRY.has(id))
+        add("fluid", "in", -widthM / 2, y + PIPE_OFFSET_M, 0.41, i);
     }
   }
   if (size !== "sm") {
     const rear = (depthM * lanes) / 2;
-    if (!["extractor", "smelter", "recycler", "fabricator_lg"].includes(id))
-      add("fluid", "in", -0.34, rear, 0.41);
     if (
       [
         "extractor",

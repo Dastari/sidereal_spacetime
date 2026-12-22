@@ -3,26 +3,9 @@ import {
   STARTER_PILOT_POSE,
   walkStarterTo,
 } from "./native-starter-smoke";
-import { enterNativePilotSeatFresh } from "./smoke-phase";
+import { aimAndFire, enterNativePilotSeatFresh } from "./smoke-phase";
 import assert from "node:assert/strict";
 import type { DbConnection } from "../packages/net/src/generated";
-type Shot = Parameters<DbConnection["reducers"]["fireWeapon"]>[0];
-/**
- * Aim, then fire. An aim lasts 300 ms on the server, which one slow commit on a busy
- * machine can use up, so aim again when that is the refusal. A refused shot changes nothing.
- */
-async function aimAndFire(c: DbConnection, angle: number, shot: Shot) {
-  for (let attempt = 1; ; attempt++) {
-    await c.reducers.setCombatAim({ active: true, angle });
-    try {
-      return await c.reducers.fireWeapon(shot);
-    } catch (error) {
-      if (attempt >= 5 || !String(error).includes("Aim intent expired"))
-        throw error;
-      console.warn(`[combat smoke] aim expired before the shot (${attempt}/5)`);
-    }
-  }
-}
 export async function combatSmoke(
   a: DbConnection,
   b: DbConnection,
@@ -174,8 +157,9 @@ export async function combatSmoke(
     "reload consumes exactly one compatible magazine (replay does not double-consume)",
   );
   assert.equal(inventory().revision, invRevBeforeReload + 1n);
+  await a.reducers.setCombatAim({ active: true, angle: 0.25 });
   await assert.rejects(
-    aimAndFire(a, 0.25, {
+    a.reducers.fireWeapon({
       itemId: pistol.id,
       expectedRevision: state().revision,
       operationId: crypto.randomUUID(),
