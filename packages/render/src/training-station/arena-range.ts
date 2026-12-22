@@ -232,6 +232,11 @@ export function createRange(
         }
       }
     },
+    /** Whether the gun cannot take another shot before a reload. */
+    spent(id: string, time: number) {
+      const supply = state.status(id, time);
+      return !!supply && supply.loaded < supply.shotCost;
+    },
     reload(actor: Actor | undefined, id: string) {
       if (state.reload(id, performance.now())) actor?.reload();
       else announce("Check reserve and capacity");

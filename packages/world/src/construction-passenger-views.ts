@@ -9,7 +9,10 @@ import { supportedBody } from "./character-place";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createConstructionStandingSupport } from "./construction-standing-support";
-import { resolveInteriorVisibility } from "./interior-visibility";
+import {
+  isBodyVisible,
+  resolveInteriorVisibility,
+} from "./interior-visibility";
 import { personOf, stationPeopleSeenFromSpace } from "./station-outside";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
 import { currentNavigationOperatorSnapshots } from "./navigation-operator-presentation";
@@ -300,7 +303,7 @@ export function visibleInteriorBodies(ctx: Context) {
     if (
       visibility &&
       body.id !== a.id &&
-      !visibility.isPointVisible(body.localX, body.localY)
+      !isBodyVisible(ctx, visibility, body, instance, deck)
     )
       continue;
     // Stair/traversal projections own moving vertical poses; do not expose stale

@@ -408,7 +408,7 @@ export function createFlightDiagnostics(ui: CanvasUI) {
       if (built?.reading !== d || built.time !== time || built.tab !== tab)
         built = { reading: d, time, tab, columns: cards(s, d) };
       panel.draw({
-        title: "Flight readings · " + s.shipName,
+        title: "Flight · " + s.shipName,
         icon: "gauge",
         tabs: tabs.map((id) => ({
           id,

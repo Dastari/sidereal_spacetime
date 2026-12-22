@@ -23,6 +23,7 @@ import {
 import type { createVoxelCrewVisual } from "./voxel-crew";
 import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
+import { createLampLight, type LampLight } from "../weapon-feel/lamp-light";
 
 type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 export type HeldItemVisual = Awaited<ReturnType<typeof createVoxelItemVisual>>;
@@ -45,9 +46,21 @@ export function studyItemPalette(
   appearance: VoxelCrew["appearance"],
   item: CrewItemDefinition,
 ) {
-  const palette = handheldPalette(item, sourceItem(item)?.palette);
+  const source = sourceItem(item);
+  const palette = handheldPalette(item, source?.palette);
   return studyCrewPalette(
-    appearance,
+    // A one-of-a-kind item keeps its colours and its light whoever carries it.
+    source?.ownColours
+      ? {
+          ...appearance,
+          suit: undefined,
+          trim: undefined,
+          insignia: undefined,
+          accent: undefined,
+          light: undefined,
+          visor: undefined,
+        }
+      : appearance,
     item.id === "data-pad"
       ? {
           ...palette,
@@ -237,6 +250,8 @@ interface Held {
   slung?: NonNullable<ReturnType<typeof studySlingTransform>>;
   slungLod?: Held["lod"];
   strap?: ReturnType<typeof createSlingStrap>;
+  /** Lamps that follow what the gun does, for items that come with light keys. */
+  lamp?: LampLight;
 }
 
 /** Presentation only. The selected item moves directly between the two
@@ -261,6 +276,7 @@ export function createVoxelHeldItem(
   let stowed = false;
   let lodGeneration = 0;
   let lodPending = false;
+  let spent = false;
   const createVisual = options.loadVisual ?? createVoxelItemVisual;
   const distance =
     options.distance ??
@@ -378,6 +394,12 @@ export function createVoxelHeldItem(
     held = { item, visual, cls, phase: "held", lod };
     paintedAppearance = undefined;
     syncPalette();
+    const lights = crew.study && sourceItem(item)?.lights;
+    if (lights) {
+      held.lamp = createLampLight(scene, lights);
+      held.lamp.setEmpty(spent);
+      held.lamp.bind(visual.root);
+    }
     if (options.resting) stowed = resting(item);
     attach(held);
   };
@@ -407,6 +429,7 @@ export function createVoxelHeldItem(
         visual.root.setEnabled(current.visual.root.isEnabled(false));
         const { against, slung, slungLod } = current;
         unsling(current);
+        current.lamp?.bind(visual.root);
         current.visual.dispose();
         current.visual = visual;
         current.lod = lod;
@@ -482,6 +505,7 @@ export function createVoxelHeldItem(
         lodGeneration++;
         crew.setSupportTarget(null);
         unsling(held);
+        held.lamp?.dispose();
         held.visual.dispose();
         held = undefined;
         crew.setArmedClass(null);
@@ -505,13 +529,20 @@ export function createVoxelHeldItem(
     },
     /** Play the held item's part clip for an accepted action (slide, pump, barrel spin, cell). */
     playItem(action: "fire" | "reload" | "use") {
+      held?.lamp?.play(action);
       return held?.visual.play(action);
+    },
+    /** The magazine of the held gun is known to be spent, or holds a shot again. */
+    setEmpty(empty: boolean) {
+      spent = empty;
+      held?.lamp?.setEmpty(empty);
     },
     /** Armed reload clip with the item's reload part clip (magazine drop / cell swap). */
     reload() {
       if (!held || held.phase !== "held") return false;
       const info = held.cls ? crewArmedClipInfo(held.item, "reload") : null;
       if (info) crew.play(info.animation as VoxelCrewAction);
+      held.lamp?.play("reload");
       held.visual.play("reload");
       return !!info;
     },
@@ -523,6 +554,7 @@ export function createVoxelHeldItem(
       scene.onBeforeAnimationsObservable.remove(supportObserver);
       crew.setSupportTarget(null);
       if (held) unsling(held);
+      held?.lamp?.dispose();
       held?.visual.dispose();
       held = undefined;
       crew.setArmedClass(null);

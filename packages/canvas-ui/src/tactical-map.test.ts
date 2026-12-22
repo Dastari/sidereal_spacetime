@@ -248,3 +248,15 @@ it("offers the autopilot and clears the waypoint from the panel of the way", () 
   }
   expect(autopilot).toHaveBeenCalledTimes(2);
 });
+
+it("opens the place menu on a phone, by the right button and by a tap", () => {
+  for (const kind of ["mouse", "touch"]) {
+    const { show, has, pointer } = open({}, {}, [390, 844]);
+    const at = { button: kind === "mouse" ? 2 : 0, pointerType: kind };
+    pointer("pointermove", 234, 500, at);
+    pointer("pointerdown", 234, 500, at);
+    pointer("pointerup", 234, 500, at);
+    show();
+    expect(has("chart-menu-waypoint")).toBe(true);
+  }
+});

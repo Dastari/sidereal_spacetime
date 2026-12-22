@@ -89,7 +89,7 @@ export interface MapViewProps {
   readonly onSelect?: (id: string) => void;
   /** A press beside every mark and area, with the place under it. */
   readonly onPlace?: (at: MapPoint, x: number, y: number) => void;
-  /** Right button or long press. */
+  /** Right button, Enter, or a tap on a touch screen, which has no such button. */
   readonly onMenu?: (at: MapPoint, x: number, y: number) => void;
   /** Painted on the paper, under the scene. */
   readonly under?: (frame: MapFrame) => void;
@@ -589,7 +589,13 @@ export function createMapView(
           wheel,
           cursor: "grab",
           action: (e) => e && p.onPlace?.(frame.place(e.x, e.y), e.x, e.y),
-          context: (e) => p.onMenu?.(frame.place(e.x, e.y), e.x, e.y),
+          actionsOnActivate: !!p.onMenu,
+          context: (e) => {
+            // The keyboard names the plot's corner; the middle is what it shows.
+            const [x, y] =
+              e.x < r.x + r.w ? [e.x, e.y] : [r.x + r.w / 2, r.y + r.h / 2];
+            p.onMenu?.(frame.place(x, y), x, y);
+          },
         });
         if (scene.grid) drawGrid(frame, scene.grid);
         p.under?.(frame);
