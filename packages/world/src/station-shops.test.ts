@@ -19,9 +19,11 @@ import {
   itemDefinitionTestTables,
   lifecycleTestTables,
 } from "./lifecycle-test-tables";
+import { ownStationFreight } from "./station-freight";
 import {
   buyShopItem,
   claimTestAllowance,
+  loadStationFreight,
   ownResaleOffers,
   sellShopItem,
   setStationShopOpen,
@@ -71,7 +73,7 @@ function fixture() {
     stationTester: table("owner"),
     constructionLocation: table("characterId"),
     inventoryItem: table("id", mine),
-    inventoryContainer: table("id", mine),
+    inventoryContainer: table("id", { ...mine, by_ship: "shipId" }),
     inventoryItemMembership: table("itemId"),
     inventoryContainerScope: table("containerId"),
     inventoryState: table("characterId"),
@@ -83,6 +85,10 @@ function fixture() {
     stationCommerceReceipt: table("id", { by_actor: "actorId" }),
     stationShopStock: table("id", { by_shop: "shopKey" }),
     stationShopState: table("shopKey"),
+    stationFreight: table("id", mine),
+    stationBerthClaim: table("shipId", { by_station: "stationId" }),
+    ship: table("id"),
+    inventoryContainerSlotPolicy: table("containerId"),
   };
   db.character.insert({
     id: "me",
@@ -182,7 +188,7 @@ describe("station shops", () => {
     expect(() => f.buy("weapons", "rifle", 1, 1)).toThrow(/price/);
     expect(() => f.buy("weapons", "rifle", 5, 720)).toThrow(/that many/);
     expect(() => f.buy("weapons", "drink-tea", 1, 5)).toThrow(/not sell/);
-    expect(() => f.buy("engines", "rifle", 1, 720)).toThrow(/closed/);
+    expect(() => f.buy("engines", "rifle", 1, 720)).toThrow(/not sell/);
     expect(() =>
       f.buy("weapons", "rifle", 1, 720, { expectedRevision: 99n }),
     ).toThrow(/revision/);
@@ -299,6 +305,7 @@ describe("station shops", () => {
     at("promw", [(x0 + x1) / 2, (y0 + y1) / 2]);
     expect(visibleStationShops(f.ctx).map((s) => s.shopId)).toEqual([
       "noodle-bar",
+      "freight",
       "kiosk-7",
     ]);
     expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/counter/);
@@ -323,6 +330,120 @@ describe("station shops", () => {
     expect(() => claimTestAllowance(f.ctx, { operationId: "e" })).toThrow(
       /no shop/,
     );
+  });
+  describe("goods too heavy to carry", () => {
+    const ENGINE = "part.ion-drive.sm";
+    /** A docked ship of one's own with one crate in its hold. */
+    const dock = (maxMassKg = 1200, ship = "wren", phase = "docked") => {
+      f.db.ship.insert({ id: ship, owner });
+      f.db.stationBerthClaim.insert({
+        shipId: ship,
+        stationId: "test:keystone",
+        phase,
+      });
+      f.db.inventoryContainer.insert({
+        id: `crate-${ship}`,
+        characterId: "",
+        parentItemId: "",
+        kind: "grid",
+        name: "Hold",
+        width: 8,
+        height: 8,
+        maxMassKg,
+        shipId: ship,
+        carried: false,
+      });
+      f.db.inventoryContainerScope.insert({
+        containerId: `crate-${ship}`,
+        rootContainerId: `crate-${ship}`,
+        rootKind: "instance",
+        instanceId: ship,
+        revision: 1n,
+      });
+    };
+    const load = (operationId: string, shipId = "wren") =>
+      loadStationFreight(f.ctx, {
+        freightId: ownStationFreight(f.ctx)[0]!.id,
+        shipId,
+        operationId,
+      });
+
+    it("wait at the Freight exchange while no ship is docked", () => {
+      f.buy("engines", ENGINE, 1, 5500);
+      f.buy("engines", ENGINE, 1, 5500);
+      expect(f.items(ENGINE)).toEqual([]);
+      expect(f.credits()).toBe(14_000n);
+      expect(ownStationFreight(f.ctx)).toMatchObject([
+        { stationId: "test:keystone", definitionId: ENGINE, quantity: 2 },
+      ]);
+      expect(() => load("l")).toThrow(/Dock your ship/);
+    });
+    it("go straight into a crate of one's own docked ship", () => {
+      dock();
+      f.buy("engines", ENGINE, 1, 5500);
+      const [engine] = f.items(ENGINE);
+      expect(engine).toMatchObject({
+        characterId: "",
+        containerId: "crate-wren",
+        quantity: 1,
+      });
+      expect(f.db.inventoryItemPin.itemId.find(engine.id).source).toBe("shop");
+      expect(
+        f.db.inventoryItemMembership.itemId.find(engine.id).rootContainerId,
+      ).toBe("crate-wren");
+      expect(
+        f.db.inventoryContainerScope.containerId.find("crate-wren").revision,
+      ).toBe(2n);
+      expect(ownStationFreight(f.ctx)).toEqual([]);
+    });
+    it("load once the crate has room, never twice and never over its limit", () => {
+      dock(900);
+      // Two engines weigh 860 kg, the third stays behind.
+      f.buy("engines", ENGINE, 2, 5500);
+      f.buy("engines", "part.rcs.sm", 1, 900);
+      expect(f.items(ENGINE)).toHaveLength(2);
+      expect(ownStationFreight(f.ctx)).toMatchObject([
+        { definitionId: "part.rcs.sm", quantity: 1 },
+      ]);
+      expect(() => load("a")).toThrow(/room/);
+      f.db.inventoryItem.id.delete(f.items(ENGINE)[0].id);
+      load("b");
+      expect(f.items("part.rcs.sm")).toHaveLength(1);
+      expect(ownStationFreight(f.ctx)).toEqual([]);
+      const spent = f.credits();
+      loadStationFreight(f.ctx, {
+        freightId: JSON.stringify(["me", "test:keystone", "part.rcs.sm"]),
+        shipId: "wren",
+        operationId: "b",
+      });
+      expect(f.items("part.rcs.sm")).toHaveLength(1);
+      expect(f.credits()).toBe(spent);
+    });
+    it("fill up a stack of missiles before starting another", () => {
+      dock();
+      f.buy("guns-and-shields", "ship-ammo-missile-std", 3, 50);
+      f.buy("guns-and-shields", "ship-ammo-missile-std", 2, 50);
+      expect(
+        f.items("ship-ammo-missile-std").map((i: any) => i.quantity),
+      ).toEqual([5]);
+    });
+    it("never go to somebody else's ship or one that is only waiting", () => {
+      dock(1200, "wren", "hold");
+      dock(1200, "other");
+      f.db.ship.id.update({
+        id: "other",
+        owner: Identity.fromString("2".repeat(64)),
+      });
+      f.buy("engines", ENGINE, 1, 5500);
+      expect(f.items(ENGINE)).toEqual([]);
+      expect(() => load("a")).toThrow(/Dock your ship/);
+      expect(() => load("b", "other")).toThrow(/Dock your ship/);
+      f.db.stationFreight.id.update({
+        ...f.db.stationFreight.iter()[0],
+        characterId: "you",
+      });
+      expect(ownStationFreight(f.ctx)).toEqual([]);
+    });
   });
   it("lets staff shut a shop and nobody else", () => {
     const shut = { stationId: "test:keystone", shopId: "weapons", open: false };

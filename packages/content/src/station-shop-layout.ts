@@ -1,5 +1,6 @@
 import type { StationPlan, StationPoint } from "./station-plan";
 import { inventoryDefinition } from "./inventory";
+import { shipPart } from "./ship-part-items";
 import { shopOffers, type ShopOffer, type StationShop } from "./station-shops";
 
 /**
@@ -8,7 +9,14 @@ import { shopOffers, type ShopOffer, type StationShop } from "./station-shops";
  * or new room gets a working shop. Points are in the wing frame, metres.
  */
 export type ShopPieceKind =
-  "counter" | "wall-case" | "island" | "shelf" | "stand" | "kiosk" | "keeper";
+  | "counter"
+  | "wall-case"
+  | "island"
+  | "plinth"
+  | "shelf"
+  | "stand"
+  | "kiosk"
+  | "keeper";
 /** A free box on a piece where one good stands: the kit's `goods.<n>` socket. */
 export interface ShopSlot {
   /** Bottom centre of the box from the middle of the piece, metres. */
@@ -72,6 +80,11 @@ export const SHOP_PIECE_SLOTS: Readonly<
     slots: [1.65, 1, 0.35].flatMap((height) =>
       [-0.65, 0, 0.65].map((x) => slot(x, -0.05, height, SHELF)),
     ),
+  },
+  // A low floor plate for one engine, reactor or ship gun at its real size.
+  plinth: {
+    size: [3, 2.2, 0.25],
+    slots: [slot(0, 0, 0.25, [2.8, 2, 2])],
   },
   stand: {
     size: [0.9, 0.9, 0.9],
@@ -156,8 +169,11 @@ export function counterDesks(
 }
 
 /** Where a good wants to stand. */
-function showsIn(definitionId: string): "wall-case" | "island" | "shelf" {
+function showsIn(
+  definitionId: string,
+): "wall-case" | "island" | "plinth" | "shelf" {
   const d = inventoryDefinition(definitionId);
+  if (shipPart(definitionId)) return d.massKg >= 150 ? "plinth" : "shelf";
   if (d?.category === "weapon")
     return Math.max(d.width, d.height) >= 4 ? "wall-case" : "island";
   if (d?.equipSlot && d.equipSlot !== "hand") return "shelf";
@@ -204,7 +220,10 @@ function shelve(
       ? ["wall-case", "shelf", "island"]
       : best === "island"
         ? ["island", "shelf"]
-        : ["shelf", "island"];
+        : best === "plinth"
+          ? // What finds no floor plate stands on a shelf as a small model.
+            ["plinth", "shelf"]
+          : ["shelf", "island"];
   };
   // In the window: the first good of the first sections, besides its shelf.
   const heroes = offers.filter(
@@ -344,11 +363,12 @@ export function buildShopLayout(
     const wide = Math.min(Math.max(need, width), W - 2);
     // Behind the opening, but inside the room when the opening is off centre.
     const most = (W - 2 - wide) / 2;
-    wallRow(
-      Math.max(-most, Math.min(most, doorAt)),
-      Math.min(D - 0.4, 3.6),
-      wide,
-    );
+    if (offers.length)
+      wallRow(
+        Math.max(-most, Math.min(most, doorAt)),
+        Math.min(D - 0.4, 3.6),
+        wide,
+      );
   } else {
     // Long guns and shelves on the walls, islands in the middle, the counter at
     // the back right with the staff behind it, two plinths in the windows.
@@ -379,8 +399,10 @@ export function buildShopLayout(
           90,
         ),
       );
-    // Islands: from the counter forwards, never on the floor inside the door.
-    const [length, thick] = SHOP_PIECE_SLOTS.island!.size;
+    // Islands, or floor plates in a ship part shop: from the counter forwards,
+    // never on the floor inside the door.
+    const middle = wanted("plinth") ? "plinth" : "island";
+    const [length, thick] = SHOP_PIECE_SLOTS[middle]!.size;
     const left = -W / 2 + 0.7 + AISLE_M,
       right = W / 2 - AISLE_M;
     const columns = Math.floor((right - left + AISLE_M) / (length + AISLE_M));
@@ -397,12 +419,12 @@ export function buildShopLayout(
         spots.push([x, v]);
     }
     const islands = Math.ceil(
-      wanted("island") / SHOP_PIECE_SLOTS.island!.slots.length,
+      wanted(middle) / SHOP_PIECE_SLOTS[middle]!.slots.length,
     );
     spots
       .slice(0, islands)
       .forEach(([x, v], i) =>
-        pieces.push(place(`island-${i + 1}`, "island", x, v)),
+        pieces.push(place(`${middle}-${i + 1}`, middle, x, v)),
       );
   }
   return {

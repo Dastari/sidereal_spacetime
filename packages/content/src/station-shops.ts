@@ -6,7 +6,8 @@ import {
 import { crewWardrobeItem } from "./crew-wardrobe";
 import { STUDY_RP_WEARABLES } from "./crew-study-equipment";
 import { provision } from "./provisions";
-import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
+import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
+import { shipPart } from "./ship-part-items";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS, weaponMode } from "./weapons";
 
@@ -37,7 +38,12 @@ export type ShopGoods =
   | "food"
   | "drink"
   | "ship-ammo"
-  | "repair";
+  | "repair"
+  | "engine"
+  | "ship-power"
+  | "ship-gun"
+  | "shield"
+  | "plate";
 export interface ShopRule {
   /** Tab in the shop window. */
   section: string;
@@ -68,6 +74,8 @@ export interface StationShop {
   markup: number;
   /** Set while the shop is not trading yet; shown on its door. */
   closed?: string;
+  /** Hands out heavy goods bought elsewhere on the station and sells nothing. */
+  service?: "freight";
 }
 export type ItemLevelSource = (definitionId: string) => number | undefined;
 /** Items have no level yet. The item-level work replaces this one function. */
@@ -77,6 +85,9 @@ export const itemLevelOf: ItemLevelSource = () => undefined;
 const HEADWEAR = new Set(STUDY_RP_WEARABLES.map((w) => w.id));
 const RETIRED = (d: InventoryDefinition) => !!d.characterComponentId;
 const SHIP_AMMO = new Set(SHIP_AMMO_DEFINITIONS.map((d) => d.id));
+/** The price the freight dock charges to rearm a ship, for one round. */
+const roundPrice = (id: string) =>
+  SHIP_AMMO.has(id) ? shipAmmoPrice(id.slice("ship-ammo-".length)) : undefined;
 
 /** What kind of goods an item is. Undefined: no shop carries it. */
 export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
@@ -94,6 +105,19 @@ export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
           : "armour";
   if (d.storage) return "bag";
   if (d.reservoir) return "canister";
+  const part = shipPart(d.id);
+  if (part)
+    switch (part.family) {
+      case "propulsion":
+        return "engine";
+      case "power":
+      case "thermal":
+        return "ship-power";
+      case "defense":
+        return part.armor ? "plate" : "shield";
+      default:
+        return "ship-gun";
+    }
   const eatable = provision(d.id);
   if (eatable) return eatable.kind;
   if (SHIP_AMMO.has(d.id)) return "ship-ammo";
@@ -123,9 +147,6 @@ const WORN_PRICE: Readonly<Record<string, number>> = {
   back: 260,
   uniform: 60,
 };
-const SHIP_ROUND_PRICE = new Map(
-  SHIP_AMMO_DEFINITIONS.map((d) => [d.id, Math.max(8, d.massKg * 12)]),
-);
 const FIXED_PRICE: Readonly<Record<string, number>> = {
   "power-cell": 15,
   medkit: 45,
@@ -144,7 +165,10 @@ export function basePrice(
   const goods = shopGoods(d);
   const weapon = LAB_WEAPONS[d.id];
   const own =
-    provision(d.id)?.price ?? SHIP_ROUND_PRICE.get(d.id) ?? FIXED_PRICE[d.id];
+    provision(d.id)?.price ??
+    roundPrice(d.id) ??
+    shipPart(d.id)?.economy.costCredits ??
+    FIXED_PRICE[d.id];
   let price: number;
   if (own !== undefined) price = own;
   else if (goods === "ammo") price = 12;
@@ -178,8 +202,13 @@ const FULL_STOCK: Readonly<Record<ShopGoods, number>> = {
   canister: 6,
   food: 24,
   drink: 24,
-  "ship-ammo": 24,
+  "ship-ammo": 64,
   repair: 40,
+  engine: 2,
+  "ship-power": 2,
+  "ship-gun": 2,
+  shield: 2,
+  plate: 8,
 };
 /** New goods arrive in batches: a quarter of a full shelf every ten minutes. */
 export const SHOP_RESTOCK_MS = 600_000;
@@ -197,9 +226,12 @@ export interface ShopOffer {
   full: number;
   batch: number;
   level?: number;
+  /** Too heavy to carry: it waits at the Freight exchange after buying. */
+  freight?: true;
 }
 
 const planId = "keystone";
+export const FREIGHT_SHOP_ID = "freight";
 const kiosk = (
   n: number,
   name: string,
@@ -325,9 +357,8 @@ export const STATION_SHOPS: readonly StationShop[] = [
     kind: "full",
     fitout: "workshop",
     place: { room: "engines" },
-    sells: [],
+    sells: [{ section: "Engines", goods: ["engine"] }],
     markup: 1,
-    closed: "Ship parts are not on sale yet",
   },
   {
     id: "power",
@@ -337,9 +368,8 @@ export const STATION_SHOPS: readonly StationShop[] = [
     kind: "full",
     fitout: "workshop",
     place: { room: "power-s" },
-    sells: [],
+    sells: [{ section: "Power and cooling", goods: ["ship-power"] }],
     markup: 1,
-    closed: "Ship parts are not on sale yet",
   },
   {
     id: "guns-and-shields",
@@ -349,7 +379,11 @@ export const STATION_SHOPS: readonly StationShop[] = [
     kind: "full",
     fitout: "workshop",
     place: { room: "mounts" },
-    sells: [{ section: "Ship ammunition", goods: ["ship-ammo"] }],
+    sells: [
+      { section: "Guns", goods: ["ship-gun"] },
+      { section: "Shields", goods: ["shield"] },
+      { section: "Ship ammunition", goods: ["ship-ammo"] },
+    ],
     markup: 1,
   },
   {
@@ -360,7 +394,10 @@ export const STATION_SHOPS: readonly StationShop[] = [
     kind: "full",
     fitout: "workshop",
     place: { room: "paint" },
-    sells: [{ section: "Repair stock", goods: ["repair"] }],
+    sells: [
+      { section: "Armour plate", goods: ["plate"] },
+      { section: "Repair stock", goods: ["repair"] },
+    ],
     markup: 1,
   },
   {
@@ -422,6 +459,18 @@ export const STATION_SHOPS: readonly StationShop[] = [
     ],
     markup: 1.3,
   },
+  {
+    id: FREIGHT_SHOP_ID,
+    planId,
+    name: "Freight exchange",
+    neon: { text: "FREIGHT", icon: "cargo", color: "amber" },
+    kind: "open-front",
+    fitout: "workshop",
+    place: { room: "exchange" },
+    sells: [],
+    markup: 1,
+    service: "freight",
+  },
   kiosk(1, "Wharf brew", "BREW", "cup", "amber", "warm", BREW),
   kiosk(2, "Wharf supplies", "GO KIT", "medkit", "green", "bright", TRAVEL),
   kiosk(3, "East wharf snacks", "BITE", "bowl", "magenta", "warm", SNACK),
@@ -445,7 +494,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
 export const stationShop = (id: string, plan = planId) =>
   STATION_SHOPS.find((shop) => shop.id === id && shop.planId === plan);
 
-/** Goods too heavy to carry wait for the freight counter; not on sale yet. */
+/** What weighs more goes to the Freight exchange instead of into the bag. */
 export const SHOP_CARRY_MAX_KG = 20;
 
 /** Everything a shop carries, in shelf order. Pure: same catalogue, same list. */
@@ -481,7 +530,6 @@ export function buildShopOffers(
       if (
         !goods ||
         seen.has(d.id) ||
-        d.massKg > SHOP_CARRY_MAX_KG ||
         (rule.maxLevel !== undefined && (level ?? 1) > rule.maxLevel)
       )
         return [];
@@ -496,6 +544,7 @@ export function buildShopOffers(
           full,
           batch: Math.ceil(full / 4),
           ...(level === undefined ? {} : { level }),
+          ...(d.massKg > SHOP_CARRY_MAX_KG ? { freight: true as const } : {}),
         },
       ];
     });

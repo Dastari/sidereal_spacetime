@@ -101,6 +101,7 @@ export const GAME_VIEW_KEYS = [
   "visibleStationShops",
   "visibleShopShelves",
   "ownResaleOffers",
+  "ownStationFreight",
 ] as const;
 
 export function gameViewKeys(constructionReview = false) {

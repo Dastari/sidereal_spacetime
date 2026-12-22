@@ -17,6 +17,8 @@ export interface ShopGood {
   /** Units left now, and the most one purchase may take. */
   readonly left: number;
   readonly level?: number;
+  /** Too heavy to carry; it is delivered. */
+  readonly freight?: boolean;
 }
 export interface ShopResale {
   readonly itemId: string;
@@ -24,28 +26,31 @@ export interface ShopResale {
   readonly credits: number;
 }
 export type ShopAccent = "cyan" | "amber" | "magenta" | "green" | "white";
-export interface ShopView {
+/** What every window at a counter knows. */
+export interface ShopFront {
   readonly name: string;
   /** The words on the front. */
   readonly sign: string;
   readonly icon: KitIcon;
   readonly accent: ShopAccent;
-  readonly goods: readonly ShopGood[];
-  readonly resale: readonly ShopResale[];
   /** Undefined while the wallet is not known. */
   readonly credits?: number;
-  /** Why nothing can be bought here now. */
+  /** Why nothing can be done here now. */
   readonly closed?: string;
   readonly connected: boolean;
   /** An order is on its way to the server. */
   readonly pending: boolean;
-  readonly buyLimit: number;
-  readonly items: InventoryState["items"];
-  readonly cosmetics?: CharacterCosmetics;
   readonly notice?: {
     readonly text: string;
     readonly tone: "success" | "danger";
   };
+}
+export interface ShopView extends ShopFront {
+  readonly goods: readonly ShopGood[];
+  readonly resale: readonly ShopResale[];
+  readonly buyLimit: number;
+  readonly items: InventoryState["items"];
+  readonly cosmetics?: CharacterCosmetics;
   /** Shown only to an account that may ask for test credits. */
   readonly allowance?: boolean;
 }
@@ -70,6 +75,7 @@ const SIGN_ICONS: Readonly<Record<string, KitIcon>> = {
   glass: "glass",
   medkit: "medkit",
   ammo: "ammo",
+  cargo: "crate",
 };
 /** Icon of a shop sign as the shop list names it. */
 export const shopIcon = (name: string): KitIcon => SIGN_ICONS[name] ?? "store";
@@ -114,7 +120,7 @@ export const affordable = (view: ShopView, good: ShopGood) =>
 export function drawShopFront(
   ui: CanvasUI,
   r: Rect,
-  view: ShopView,
+  view: ShopFront,
   id: string,
   allowance?: () => void,
 ) {

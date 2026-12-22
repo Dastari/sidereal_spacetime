@@ -11,6 +11,7 @@
     "./station-plan": "./src/station-plan.ts",
     "./station-shops": "./src/station-shops.ts",
     "./station-shop-layout": "./src/station-shop-layout.ts",
+    "./ship-part-items": "./src/ship-part-items.ts",
     "./station-shop-keepers": "./src/station-shop-keepers.ts",
     "./provisions": "./src/provisions.ts",
     "./station-display": "./src/station-display.ts",

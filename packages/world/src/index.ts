@@ -453,8 +453,11 @@ import {
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
+import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import {
   ownResaleOfferProjection,
+  ownStationFreightProjection,
+  stationFreight,
   stationShopState,
   stationShopStock,
   visibleShopShelfProjection,
@@ -846,6 +849,7 @@ const db = schema(
     medkitWait,
     stationShopStock,
     stationShopState,
+    stationFreight,
   },
   {
     env: {
@@ -3956,6 +3960,15 @@ export const ownResaleOffers = db.view(
   { name: "own_resale_offers", public: true },
   t.array(ownResaleOfferProjection),
   auth.gameView(stationShops.ownResaleOffers),
+);
+export const ownStationFreight = db.view(
+  { name: "own_station_freight", public: true },
+  t.array(ownStationFreightProjection),
+  auth.gameView(ownStationFreightRows),
+);
+export const loadStationFreight = db.reducer(
+  { freightId: t.string(), shipId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationShops.loadStationFreight), true),
 );
 export const buyShopItem = db.reducer(
   {

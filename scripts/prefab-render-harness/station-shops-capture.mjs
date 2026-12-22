@@ -15,6 +15,10 @@ const pages = [
   "general:front",
   "general:counter",
   "eva",
+  "engines",
+  "engines:front",
+  "power",
+  "guns-and-shields",
   "noodle-bar:front",
   "noodle-bar:counter",
 ];

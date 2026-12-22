@@ -251,6 +251,11 @@ export function createShopWindow(
           });
           y += 24;
         };
+        if (good.freight) {
+          line("Too heavy to carry.", palette.gold);
+          line("It goes into your docked ship if a crate has room.");
+          line("Otherwise it waits at the Freight exchange.");
+        }
         if (mine)
           line(
             mine.id === d.id

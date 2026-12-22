@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -100,6 +101,25 @@ describe("a shop's goods in the scene", () => {
         if (display.hold === "upright") expect(hi.y - lo.y).toBeGreaterThan(1);
       }
     }
+  });
+  it("stands ship parts on floor plates, models from the ship's own set", async () => {
+    const layout = shopLayout(KEYSTONE_PLAN, stationShop("power")!)!;
+    const shop = createShopGoods(scene).show(layout, wing, { pieces: true });
+    await shop.ready();
+    const plates = layout.displays.filter((d) => d.piece.includes("/plinth-"));
+    expect(plates.length).toBeGreaterThan(2);
+    for (const display of layout.displays)
+      expect(
+        copies().some((m) => m.name.endsWith(`:${display.id}`)),
+        display.id,
+      ).toBe(true);
+    const asked = loads.mock.calls.map(([url]) => String(url));
+    expect(asked).toContain("/assets/ship-components/r004/reactor.sm.glb");
+    expect(new Set(asked).size).toBe(asked.length);
+    for (const url of asked)
+      expect(existsSync(url.replace("/assets/", "assets/runtime/")), url).toBe(
+        true,
+      );
   });
   it("loads each model once however often it stands there", async () => {
     const layout = shopLayout(KEYSTONE_PLAN, stationShop("weapons")!)!;

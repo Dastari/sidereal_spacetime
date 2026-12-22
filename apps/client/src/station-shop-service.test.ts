@@ -30,6 +30,12 @@ vi.mock("@sidereal/canvas-ui/shop-kiosk", () => ({
     { dispose() {} }
   ),
 }));
+vi.mock("@sidereal/canvas-ui/shop-freight", () => ({
+  createFreightWindow: (read: unknown, actions: unknown) => (
+    Object.assign(windows, { read, actions, kind: "freight" }),
+    { dispose() {} }
+  ),
+}));
 
 const NOW = 1_800_000_000_000;
 const rows = (list: unknown[] = []) => ({
@@ -38,7 +44,8 @@ const rows = (list: unknown[] = []) => ({
 function world(shopId: string, patch: Record<string, unknown[]> = {}) {
   const buyShopItem = vi.fn(async (_: unknown) => {}),
     sellShopItem = vi.fn(async (_: unknown) => {}),
-    claimTestAllowance = vi.fn(async (_: unknown) => {});
+    claimTestAllowance = vi.fn(async (_: unknown) => {}),
+    loadStationFreight = vi.fn(async (_: unknown) => {});
   const db = {
     ownActiveCharacter: rows([{ characterId: "me" }]),
     ownCharacters: rows([{ id: "me", connected: true }]),
@@ -47,6 +54,9 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     ]),
     visibleShopShelves: rows(),
     ownResaleOffers: rows(),
+    ownStationFreight: rows(),
+    ownStationBerth: rows(),
+    ownShips: rows([{ id: "wren", name: "Morning Star" }]),
     ownCharacterWallet: rows([
       { characterId: "me", credits: 900n, revision: 1n },
     ]),
@@ -55,7 +65,12 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
   const connection = {
     isActive: true,
     db,
-    reducers: { buyShopItem, sellShopItem, claimTestAllowance },
+    reducers: {
+      buyShopItem,
+      sellShopItem,
+      claimTestAllowance,
+      loadStationFreight,
+    },
   } as unknown as DbConnection;
   const invalidate = vi.fn();
   const service = openStationShopService(connection, shopId, {
@@ -76,6 +91,7 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     buyShopItem,
     sellShopItem,
     claimTestAllowance,
+    loadStationFreight,
     invalidate,
   };
 }
@@ -241,4 +257,49 @@ it("offers the item in front of the player, or the counter", () => {
     `shop:weapons:${stand.definitionId}`,
   );
   expect(prompt(near, 3)).toBeUndefined();
+});
+
+it("says where a part too heavy to carry went", async () => {
+  const engine = "part.ion-drive.sm";
+  world("engines", {
+    ownCharacterWallet: [{ characterId: "me", credits: 1n }],
+  });
+  windows.actions.buy(engine, 1, 5500);
+  await settled();
+  expect(windows.read().notice.text).toMatch(/Loaded into your ship/);
+  world("engines", { ownStationFreight: [{ definitionId: engine }] });
+  windows.actions.buy(engine, 1, 5500);
+  await settled();
+  expect(windows.read().notice.text).toMatch(/Freight exchange/);
+  expect(
+    windows.read().goods.every((g: { freight?: boolean }) => g.freight),
+  ).toBe(true);
+});
+it("lists what waits at this station and loads it into the ship docked here", async () => {
+  const goods = [
+    { id: "f1", stationId: "s1", definitionId: "part.rcs.sm", quantity: 2 },
+    { id: "f2", stationId: "s2", definitionId: "part.rcs.sm", quantity: 1 },
+  ];
+  const away = world("freight", {
+    ownStationFreight: goods,
+    ownStationBerth: [{ shipId: "wren", stationId: "s1", phase: "approach" }],
+  });
+  expect(windows.kind).toBe("freight");
+  expect(windows.read().ship).toBeUndefined();
+  windows.actions.load("f1");
+  expect(away.loadStationFreight).not.toHaveBeenCalled();
+  const here = world("freight", {
+    ownStationFreight: goods,
+    ownStationBerth: [{ shipId: "wren", stationId: "s1", phase: "docked" }],
+  });
+  expect(windows.read()).toMatchObject({
+    ship: "Morning Star",
+    goods: [{ id: "f1", quantity: 2 }],
+  });
+  windows.actions.load("f1");
+  expect(here.loadStationFreight).toHaveBeenCalledWith(
+    expect.objectContaining({ freightId: "f1", shipId: "wren" }),
+  );
+  await settled();
+  expect(windows.read().notice.text).toMatch(/Loaded RCS/);
 });

@@ -5,6 +5,7 @@ import {
   type InventoryDefinition,
 } from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
+import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 
 import {
@@ -389,6 +390,8 @@ export function manufacturingCatalog() {
     );
   }
   for (const item of INVENTORY_DEFINITIONS) {
+    // A crated ship part is the ship component below, not a second product.
+    if (shipPart(item.id)) continue;
     // A production run makes a box of ammunition. The item itself is still
     // a single round or magazine so counts match the inventory catalogue.
     const ammo = item.id.includes("ammo");

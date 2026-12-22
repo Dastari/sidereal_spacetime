@@ -19,6 +19,7 @@ import {
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
 import {
+  FREIGHT_SHOP_ID,
   shopOffers,
   STATION_SHOPS,
   type StationShop,
@@ -45,6 +46,7 @@ import { commitPin } from "./item-definitions";
 import { recordLifecycleEvent } from "./lifecycle";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { isShipOperator } from "./ship-operator";
+import { deliverFreight, loadFreight } from "./station-freight";
 import { spendItemUnit } from "./medkit-use";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
@@ -375,7 +377,17 @@ export function buyShopItem(
       nowMicros: now,
     });
     if (!quote.ok) fail(SHOP_REFUSAL_TEXT[quote.reason]);
-    const itemId = deliver(ctx, a, args.definitionId, args.quantity);
+    const cause = a.causationId ?? receipt.id;
+    const itemId = quote.offer.freight
+      ? deliverFreight(
+          ctx,
+          a.actor,
+          place.stationId,
+          args.definitionId,
+          args.quantity,
+          cause,
+        )
+      : deliver(ctx, a, args.definitionId, args.quantity);
     const wallet = settle(ctx, a.actor, -quote.total);
     putShelf(
       ctx,
@@ -483,6 +495,34 @@ export function sellShopItem(
       creditsDelta: resale.credits,
       resultingRevision: wallet.revision,
     });
+  });
+}
+
+/** Load goods that wait at the Freight exchange into a ship docked here. */
+export function loadStationFreight(
+  ctx: Context,
+  args: { freightId: string; shipId: string; operationId: string },
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected || !actor.owner.isEqual(ctx.sender))
+    fail("Enter the world first");
+  const operationId = `freight-load:${args.operationId}`;
+  const request = JSON.stringify([args.freightId, args.shipId]);
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+  const { place, shop } = servedAt(ctx, actor, FREIGHT_SHOP_ID);
+  if (!isOpen(ctx, place, shop)) fail("The Freight exchange is closed");
+  loadFreight(ctx, actor, place.stationId, args, receipt.id);
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId: place.stationId,
+    operationId,
+    kind: "freight-load",
+    request,
+    targetId: args.shipId,
+    creditsDelta: 0n,
+    resultingRevision: 0n,
   });
 }
 

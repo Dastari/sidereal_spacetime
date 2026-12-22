@@ -2104,6 +2104,14 @@ export type OwnExposure = __Infer<typeof OwnExposure>;
 export const OwnFactions = __t.object("OwnFactions", {});
 export type OwnFactions = __Infer<typeof OwnFactions>;
 
+export const OwnFreightGoods = __t.object("OwnFreightGoods", {
+  id: __t.string(),
+  stationId: __t.string(),
+  definitionId: __t.string(),
+  quantity: __t.u32(),
+});
+export type OwnFreightGoods = __Infer<typeof OwnFreightGoods>;
+
 export const OwnGameShipAccess = __t.object("OwnGameShipAccess", {});
 export type OwnGameShipAccess = __Infer<typeof OwnGameShipAccess>;
 
@@ -2309,6 +2317,9 @@ export type OwnStationConveyorLanes = __Infer<typeof OwnStationConveyorLanes>;
 
 export const OwnStationConveyorParcels = __t.object("OwnStationConveyorParcels", {});
 export type OwnStationConveyorParcels = __Infer<typeof OwnStationConveyorParcels>;
+
+export const OwnStationFreight = __t.object("OwnStationFreight", {});
+export type OwnStationFreight = __Infer<typeof OwnStationFreight>;
 
 export const OwnStationVisit = __t.object("OwnStationVisit", {});
 export type OwnStationVisit = __Infer<typeof OwnStationVisit>;
@@ -4012,6 +4023,16 @@ export const StationConveyorReceipt = __t.object("StationConveyorReceipt", {
   createdMicros: __t.u64(),
 });
 export type StationConveyorReceipt = __Infer<typeof StationConveyorReceipt>;
+
+export const StationFreight = __t.object("StationFreight", {
+  id: __t.string(),
+  characterId: __t.string(),
+  stationId: __t.string(),
+  definitionId: __t.string(),
+  quantity: __t.u32(),
+  updatedMicros: __t.i64(),
+});
+export type StationFreight = __Infer<typeof StationFreight>;
 
 export const StationInView = __t.object("StationInView", {
   stationId: __t.string(),

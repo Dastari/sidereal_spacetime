@@ -108,6 +108,7 @@ import LeaveConstructionReviewReducer from "./leave_construction_review_reducer"
 import LeaveStationReducer from "./leave_station_reducer";
 import LeaveStationBerthReducer from "./leave_station_berth_reducer";
 import LeaveStationVisitorReducer from "./leave_station_visitor_reducer";
+import LoadStationFreightReducer from "./load_station_freight_reducer";
 import LootSalvageItemReducer from "./loot_salvage_item_reducer";
 import MergeInventoryStacksReducer from "./merge_inventory_stacks_reducer";
 import MoveCargoCarrierReducer from "./move_cargo_carrier_reducer";
@@ -321,6 +322,7 @@ import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationBerthRow from "./own_station_berth_table";
 import OwnStationConveyorLanesRow from "./own_station_conveyor_lanes_table";
 import OwnStationConveyorParcelsRow from "./own_station_conveyor_parcels_table";
+import OwnStationFreightRow from "./own_station_freight_table";
 import OwnStationVisitRow from "./own_station_visit_table";
 import OwnStationsRow from "./own_stations_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
@@ -1086,6 +1088,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationConveyorParcelsRow),
+  ownStationFreight: __table({
+    name: 'own_station_freight',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationFreightRow),
   ownStationVisit: __table({
     name: 'own_station_visit',
     indexes: [
@@ -1437,6 +1446,7 @@ const reducersSchema = __reducers(
   __reducerSchema("leave_station", LeaveStationReducer),
   __reducerSchema("leave_station_berth", LeaveStationBerthReducer),
   __reducerSchema("leave_station_visitor", LeaveStationVisitorReducer),
+  __reducerSchema("load_station_freight", LoadStationFreightReducer),
   __reducerSchema("loot_salvage_item", LootSalvageItemReducer),
   __reducerSchema("merge_inventory_stacks", MergeInventoryStacksReducer),
   __reducerSchema("move_cargo_carrier", MoveCargoCarrierReducer),

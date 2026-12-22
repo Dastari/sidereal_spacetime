@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
+import { SHIP_PART_DEFINITIONS } from "./ship-part-items";
+import { CARGO_CONTAINER_SPECS } from "./cargo-containers";
 import { PROVISIONS } from "./provisions";
 import { KEYSTONE_PLAN } from "./station-plan";
 import {
@@ -26,7 +28,7 @@ describe("station shops", () => {
     const places = STATION_SHOPS.map((s) =>
       "room" in s.place ? s.place.room : s.place.fixture,
     );
-    expect(new Set(places).size).toBe(23);
+    expect(new Set(places).size).toBe(24);
     expect(places).toEqual(expect.arrayContaining(kiosks.map((k) => k.id)));
     for (const shop of STATION_SHOPS)
       expect(shopLayout(KEYSTONE_PLAN, shop), shop.id).toBeDefined();
@@ -40,7 +42,22 @@ describe("station shops", () => {
         expect(Number.isInteger(offer.price) && offer.price > 0).toBe(true);
       }
       if (shop.kind === "kiosk") expect(offers).toHaveLength(6);
-      else expect(offers.length > 0).toBe(!shop.closed);
+      else expect(offers.length > 0).toBe(!shop.closed && !shop.service);
+    }
+  });
+  it("sells ship parts at the catalogue's price and sends them as freight", () => {
+    const engines = shopOffers(stationShop("engines")!);
+    expect(engines.find((o) => o.definitionId === "part.ion-drive.sm")).toEqual(
+      expect.objectContaining({ price: 5500, freight: true }),
+    );
+    expect(engines.every((o) => o.freight)).toBe(true);
+    expect(shopOffers(weapons).some((o) => o.freight)).toBe(false);
+    // Every part fits a crate that exists, on its own.
+    const crate = CARGO_CONTAINER_SPECS["cargo-crate-large"];
+    for (const part of SHIP_PART_DEFINITIONS) {
+      expect(part.width, part.id).toBeLessThanOrEqual(crate.gridWidth);
+      expect(part.height, part.id).toBeLessThanOrEqual(crate.gridHeight);
+      expect(part.massKg, part.id).toBeLessThanOrEqual(crate.maxMassKg);
     }
   });
   it("puts a new weapon on the shelf without an edit, up to the level limit", () => {
@@ -68,7 +85,13 @@ describe("station shops", () => {
     expect(chests.length).toBeGreaterThan(1);
     expect(new Set(chests.map((o) => o.price)).size).toBe(1);
   });
-  it("carries a flight mass for food and drink", () => {
+  it("carries a flight mass for food, drink and ship parts", () => {
+    for (const p of SHIP_PART_DEFINITIONS)
+      expect(
+        INVENTORY_PHYSICAL_DEFINITIONS.find((d) => d.id === "inventory:" + p.id)
+          ?.massKg,
+        p.id,
+      ).toBe(p.massKg);
     for (const p of PROVISIONS)
       expect(
         INVENTORY_PHYSICAL_DEFINITIONS.find((d) => d.id === "inventory:" + p.id)

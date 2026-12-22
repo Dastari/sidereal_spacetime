@@ -21,6 +21,8 @@ import {
   inventoryDefinition,
 } from "@sidereal/content/inventory";
 import type { StationShop } from "@sidereal/content/station-shops";
+import { componentVisualUrl } from "@sidereal/content/ship-prefab-catalog";
+import { shipPart } from "@sidereal/content/ship-part-items";
 import { provision } from "@sidereal/content/provisions";
 import type {
   ShopDisplay,
@@ -83,6 +85,26 @@ export function seatGood(
   };
 }
 
+/** Ship parts whose published model set has no file for them yet. */
+const NO_MODEL = new Set([
+  "solar-array.sm",
+  "solar-array.md",
+  "aux-generator.sm",
+  "heat-sink.sm",
+  "heat-sink.md",
+  "railgun.md",
+  "missile-pod.sm",
+  "shield-generator.sm",
+]);
+function modelOf(d: InventoryDefinition): string | undefined {
+  if (provision(d.id)) return undefined;
+  const part = shipPart(d.id);
+  if (!part) return groundItemMeshUrl(d);
+  return part.art.glb && !NO_MODEL.has(part.id)
+    ? componentVisualUrl(part.id)
+    : undefined;
+}
+
 /** Plain stand-ins until the station kit has its own pieces: food and folded
  * clothes have no model yet. One function, so a kit model can replace each. */
 function plainGood(scene: Scene, d: InventoryDefinition): Mesh {
@@ -96,6 +118,11 @@ function plainGood(scene: Scene, d: InventoryDefinition): Mesh {
     );
   const brick = (width: number, height: number, depth: number) =>
     MeshBuilder.CreateBox(name, { width, height, depth }, scene);
+  const part = shipPart(d.id);
+  if (part) {
+    const [low, high] = part.mount.envelopeM;
+    return brick(high[0] - low[0], high[2] - low[2], high[1] - low[1]);
+  }
   switch (food?.shape) {
     case "bowl":
       return round(0.09, 0.1, 0.17);
@@ -124,6 +151,7 @@ export function plainPiece(scene: Scene, piece: ShopPiece): Mesh | undefined {
   const flat: Partial<Record<ShopPieceKind, GoodsBox>> = {
     counter: [width, height, depth],
     stand: [width, height, depth],
+    plinth: [width, height, depth],
     // Only the back board or the middle wall: the goods stand in front of it.
     "wall-case": [width - 0.06, height, 0.08],
     shelf: [width - 0.06, height, 0.08],
@@ -180,7 +208,7 @@ export function createShopGoods(scene: Scene) {
     return loading;
   }
   async function load(d: InventoryDefinition): Promise<Model | undefined> {
-    const url = provision(d.id) ? undefined : groundItemMeshUrl(d);
+    const url = modelOf(d);
     const name = `shop-model:${d.id}`;
     if (!url) {
       const mesh = plainGood(scene, d);

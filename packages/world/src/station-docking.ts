@@ -288,7 +288,7 @@ export function requestStationBerth(
     throw new SenderError("No such station");
   if (
     motion.systemId !== host.systemId ||
-    distanceToStation(host, motion) > STATION_DOCKING.requestRangeM
+    distanceToStation(ctx.db, host, motion) > STATION_DOCKING.requestRangeM
   )
     fail("Fly closer to the station first");
   if (shipsDockedTo(ctx.db, shipId)) fail("Undock from the other ship first");
@@ -516,7 +516,10 @@ export function stepStationBerths(ctx: Context) {
       continue;
     }
     if (claim.phase === "hold") {
-      if (distanceToStation(host, motion) > STATION_DOCKING.requestRangeM * 1.5)
+      if (
+        distanceToStation(ctx.db, host, motion) >
+        STATION_DOCKING.requestRangeM * 1.5
+      )
         ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
       else if (pilotWaits(ctx, claim, Infinity) === "here") waiting.push(claim);
     } else stepClaim(ctx, host, plan, claim, motion, binding);

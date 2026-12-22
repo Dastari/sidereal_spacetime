@@ -80,6 +80,7 @@ import LeaveConstructionReviewReducer from "../leave_construction_review_reducer
 import LeaveStationReducer from "../leave_station_reducer";
 import LeaveStationBerthReducer from "../leave_station_berth_reducer";
 import LeaveStationVisitorReducer from "../leave_station_visitor_reducer";
+import LoadStationFreightReducer from "../load_station_freight_reducer";
 import LootSalvageItemReducer from "../loot_salvage_item_reducer";
 import MergeInventoryStacksReducer from "../merge_inventory_stacks_reducer";
 import MoveCargoCarrierReducer from "../move_cargo_carrier_reducer";
@@ -261,6 +262,7 @@ export type LeaveConstructionReviewParams = __Infer<typeof LeaveConstructionRevi
 export type LeaveStationParams = __Infer<typeof LeaveStationReducer>;
 export type LeaveStationBerthParams = __Infer<typeof LeaveStationBerthReducer>;
 export type LeaveStationVisitorParams = __Infer<typeof LeaveStationVisitorReducer>;
+export type LoadStationFreightParams = __Infer<typeof LoadStationFreightReducer>;
 export type LootSalvageItemParams = __Infer<typeof LootSalvageItemReducer>;
 export type MergeInventoryStacksParams = __Infer<typeof MergeInventoryStacksReducer>;
 export type MoveCargoCarrierParams = __Infer<typeof MoveCargoCarrierReducer>;

@@ -18,6 +18,7 @@
     "./shop-parts": "./src/shop-parts.ts",
     "./shop-window": "./src/shop-window.ts",
     "./shop-kiosk": "./src/shop-kiosk.ts",
+    "./shop-freight": "./src/shop-freight.ts",
     "./test-ui": "./src/kit/test-ui.ts",
     "./medkit-hud": "./src/medkit-hud.ts"
   },

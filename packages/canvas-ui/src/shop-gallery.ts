@@ -11,6 +11,7 @@ import type { InventoryState } from "./inventory";
 import type { KitPage, KitPageFrame } from "./kit/gallery-page";
 import { drawSurface } from "./kit/display/card";
 import { inset } from "./kit/display/layout";
+import { createFreightWindow, type FreightView } from "./shop-freight";
 import { createKioskWindow } from "./shop-kiosk";
 import type { ShopActions, ShopView } from "./shop-parts";
 import { shopIcon } from "./shop-parts";
@@ -83,6 +84,44 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
   };
   return { view, actions };
 }
+/** Goods waiting at the Freight exchange, with local state only. */
+export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
+  const shop = stationShop("freight")!;
+  let goods = [
+    "part.ion-drive.sm",
+    "part.reactor.sm",
+    "ship-ammo-missile-std",
+  ].map((id, i) => ({
+    id: "waiting-" + i,
+    definition: inventoryDefinition(id),
+    quantity: i === 2 ? 8 : 1,
+  }));
+  let notice: FreightView["notice"];
+  const view = (): FreightView => ({
+    name: shop.name,
+    sign: shop.neon.text,
+    icon: shopIcon(shop.neon.icon),
+    accent: shop.neon.color,
+    credits: 2_400,
+    connected: true,
+    pending: false,
+    goods,
+    ship,
+    notice,
+  });
+  return {
+    view,
+    actions: {
+      load(id: string) {
+        const loaded = goods.find((g) => g.id === id);
+        goods = goods.filter((g) => g !== loaded);
+        notice = { text: `Loaded ${loaded?.definition.name}`, tone: "success" };
+        ui.invalidate();
+      },
+      close: () => {},
+    },
+  };
+}
 const page = (
   id: string,
   title: string,
@@ -123,6 +162,16 @@ export const pages: readonly KitPage[] = [
     (ui) => {
       const { view, actions } = sampleShop(ui, "kiosk-1");
       return createKioskWindow(view, actions).paint;
+    },
+  ),
+  page("parts", "Ship part shop", () => ({ w: 980, h: 640 }), full("engines")),
+  page(
+    "freight",
+    "Freight exchange",
+    () => ({ w: 560, h: 380 }),
+    (ui) => {
+      const { view, actions } = sampleFreight(ui, "Morning Star");
+      return createFreightWindow(view, actions).paint;
     },
   ),
 ];
