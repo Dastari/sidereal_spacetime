@@ -11,8 +11,15 @@ import { createStationPieces } from "../station/pieces";
 import { createStationKit, readStationKitFile } from "./kit-file";
 import { stationKitPieces } from "./kit-pieces";
 import { cargoBay } from "./cargo-bay";
-import { STATION_LAMP_GAIN, stationKitTables } from "./paints";
 import {
+  STATION_FIXED_PAINT_ROW,
+  STATION_LAMP_GAIN,
+  stationKitFaction,
+  stationKitTables,
+} from "./paints";
+import {
+  CHECKER_BAND,
+  checkerBand,
   floorBorder,
   floorTiles,
   glassRun,
@@ -555,6 +562,120 @@ describe("cargo bay", () => {
       "dock.cargo.pad.4",
     ])
       expect(kit.piece(id)!.lods[0]!.signal, id).toBeDefined();
+  });
+});
+
+describe("the checker band of the Common Watch", () => {
+  const watch = createStationPieces(
+    stationKitPieces(kit, { faction: stationKitFaction("security") }),
+  );
+  /** What a wall of 12 m draws in the band's own paint. */
+  const band = (set: typeof watch, low = false) => {
+    const points: number[][] = [];
+    let triangles = 0;
+    const record = (dx: number, turned: boolean): StationSink => ({
+      box() {},
+      plate() {},
+      drum() {},
+      at: (x, _y, _z, turn = 0) => record(x, Math.abs(turn) > 3),
+      mesh({ palette, positions, indices }) {
+        if (palette !== STATION_FIXED_PAINT_ROW.checker) return;
+        triangles += indices.length / 3;
+        for (let i = 0; i < positions.length; i += 3)
+          points.push([
+            dx + (turned ? -1 : 1) * positions[i]!,
+            (turned ? -1 : 1) * positions[i + 1]!,
+            positions[i + 2]!,
+          ]);
+      },
+    });
+    set.wall(record(0, false), {
+      length: 12,
+      height: 4,
+      low,
+      outer: false,
+      seed: 5,
+    });
+    return { points, triangles };
+  };
+  it("lies on the room side of a full wall, two squares high", () => {
+    const { points, triangles } = band(watch),
+      along = points.map(([x]) => x!),
+      up = points.map(([, , z]) => z!);
+    expect(points.length).toBeGreaterThan(0);
+    expect(Math.min(...along)).toBeGreaterThan(0);
+    expect(Math.max(...along)).toBeLessThan(12);
+    expect(Math.min(...up)).toBeCloseTo(1.62);
+    expect(Math.max(...up)).toBeCloseTo(2.12);
+    for (const [, y] of points) expect(y).toBeCloseTo(0.17);
+    // Two triangles a square: nothing beside the wall's own.
+    expect(triangles).toBeLessThanOrEqual(12 * 4 * 2 * 2);
+  });
+  it("is not on cut walls and not on the walls of other factions", () => {
+    expect(band(watch, true).points).toEqual([]);
+    for (const name of ["federation", "riftjack", "frontier", undefined])
+      expect(
+        band(
+          createStationPieces(
+            stationKitPieces(kit, { faction: stationKitFaction(name) }),
+          ),
+        ).points,
+      ).toEqual([]);
+  });
+  it("changes colour at every square, also where the next plate starts", () => {
+    let first = 0;
+    const row: boolean[] = [];
+    for (const { id } of wallRun(24, 3)) {
+      const squares = checkerBand(id, first);
+      first += squares.length / CHECKER_BAND.rows;
+      for (const { row: r, dark, w } of squares) {
+        expect(w).toBeGreaterThan(0.2);
+        expect(w).toBeLessThan(0.27);
+        if (r === 0) row.push(dark);
+      }
+    }
+    expect(row.length).toBeGreaterThan(40);
+    row.forEach((dark, i) => expect(dark).toBe(i % 2 === 1));
+  });
+  it("sits on flat plate: every spot of it lies in front of a pale face", () => {
+    for (const id of [
+      "face.wall.1",
+      "face.wall.2",
+      "face.wall.4",
+      "face.wall.service.2",
+    ]) {
+      const plates = kit
+        .piece(id)!
+        .lods[0]!.solid!.filter(({ slot }) => slot === "primary");
+      const inside = (x: number, z: number) =>
+        plates.some(({ positions, indices }) => {
+          for (let i = 0; i < indices.length; i += 3) {
+            const t = [0, 1, 2].map((k) => {
+              const n = indices[i + k]! * 3;
+              return [positions[n]!, positions[n + 1]!, positions[n + 2]!];
+            });
+            if (t.some(([, y]) => Math.abs(y! + 0.165) > 0.002)) continue;
+            const side = [0, 1, 2].map((k) => {
+              const [a, b] = [t[k]!, t[(k + 1) % 3]!];
+              return (
+                (b[0]! - a[0]!) * (z - a[2]!) - (b[2]! - a[2]!) * (x - a[0]!)
+              );
+            });
+            if (side.every((v) => v >= -1e-4) || side.every((v) => v <= 1e-4))
+              return true;
+          }
+          return false;
+        });
+      const squares = checkerBand(id);
+      expect(squares.length, id).toBeGreaterThan(0);
+      for (const { x, w, row } of squares)
+        for (const px of [x + 0.005, x + w - 0.005])
+          for (const pz of [0.005, CHECKER_BAND.cell - 0.005])
+            expect(
+              inside(px, CHECKER_BAND.from + row * CHECKER_BAND.cell + pz),
+              `${id} at ${px.toFixed(2)}`,
+            ).toBe(true);
+    }
   });
 });
 

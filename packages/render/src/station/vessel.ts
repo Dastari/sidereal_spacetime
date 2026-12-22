@@ -9,6 +9,7 @@ import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import type { InstalledPlacement } from "../installed-equipment";
 import type { StationKit } from "../station-kit/kit-file";
 import { stationKitPieces } from "../station-kit/kit-pieces";
+import { stationKitFaction } from "../station-kit/paints";
 import { stationWaysKit } from "../station-ways-kit";
 import {
   createStationWaysLink,
@@ -51,7 +52,13 @@ export function createStationVessel(
   const view = createStationView(scene, parent, input, {
     ...options,
     pieces: stationPiecesWithoutWays(
-      { ...(options.kit && stationKitPieces(options.kit)), ...options.pieces },
+      {
+        ...(options.kit &&
+          stationKitPieces(options.kit, {
+            faction: stationKitFaction(input.factionId),
+          })),
+        ...options.pieces,
+      },
       options.kit,
     ),
     foreignLeaves: STATION_WAY_KINDS,
