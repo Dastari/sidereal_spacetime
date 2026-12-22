@@ -24,6 +24,7 @@
     "./crew-study": "./src/crew-study.ts",
     "./crew-arsenal": "./src/crew-arsenal.ts",
     "./crew-gaits": "./src/crew-gaits.ts",
+    "./crew-pack-mounts": "./src/crew-pack-mounts.ts",
     "./weapon-feel": "./src/weapon-feel.ts",
     "./weapon-lights": "./src/weapon-lights.ts",
     "./gun-items": "./src/gun-items.ts",
