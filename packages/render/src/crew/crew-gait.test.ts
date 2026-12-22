@@ -5,6 +5,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
@@ -396,6 +397,52 @@ it("measures the footwear that is really worn", async () => {
       expect(worn[side].foot.length).toBeGreaterThanOrEqual(4);
       expect(worn[side].heel.length()).toBeGreaterThan(0.08);
     }
+  } finally {
+    crew.dispose();
+  }
+});
+
+it("follows a boot that is longer, wider and stiffer past the toe joint", async () => {
+  const crew = await createVoxelCrewVisual(
+    scene,
+    new TransformNode("ship", scene),
+    read(crewStudyUrl(CREW_STUDY.body.file)),
+    {
+      faceAtlas: false,
+      studyAnimation: read(crewStudyUrl(CREW_STUDY.animation.file)),
+      gaitAnimation: gaitBytes,
+    },
+  );
+  try {
+    const body = crew.root.getChildMeshes().filter((m) => m.skeleton);
+    const before = bootProfiles(body, crew.skeleton!, crew.joints).R;
+    // Same boot, 1.4 times longer and wider; copied so the first measurement cannot be reused.
+    const larger = body.flatMap((mesh) => {
+      if (!mesh.isEnabled()) return [];
+      const copy = (mesh as Mesh).clone(`${mesh.name} large`, null)!;
+      copy.makeGeometryUnique();
+      copy.skeleton = mesh.skeleton;
+      const at = mesh.getVerticesData("position")!.slice();
+      for (let i = 0; i < at.length; i += 3)
+        if (at[i + 1] < 3 / 32) {
+          const centre = (Math.sign(at[i]) * 4) / 32;
+          at[i] = centre + (at[i] - centre) * 1.4;
+          at[i + 2] *= 1.4;
+        }
+      copy.setVerticesData("position", at);
+      return [copy];
+    });
+    const after = bootProfiles(larger, crew.skeleton!, crew.joints).R;
+    const reach = (p: typeof after, part: "foot" | "toe") =>
+      Math.max(...p[part].map((v) => Vector3.Dot(v, p.forward)));
+    expect(reach(after, "toe")).toBeGreaterThan(reach(before, "toe") + 0.03);
+    // The joint stays put, but the stance now rolls over the front of the stiff sole.
+    expect(before.ball).toEqual(before.toeJoint);
+    expect(after.toeJoint).toEqual(before.toeJoint);
+    expect(Vector3.Dot(after.ball, after.forward)).toBeCloseTo(
+      reach(after, "foot"),
+      5,
+    );
   } finally {
     crew.dispose();
   }

@@ -5,7 +5,12 @@ import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 
 /** Outline of the lowest band of one rigid leg part, rest-pose rig metres (Y up, -Z forward). */
-type Band = { y: number; outline: Vector3[] };
+type Band = {
+  y: number;
+  outline: Vector3[];
+  /** Points above the lowest band that come down first once the part leans over. */
+  overhang?: Vector3[];
+};
 type Bands = Partial<Record<string, Band>>;
 const PARTS = ["foot", "toe", "shin"] as const;
 const VOX = 1 / 32;
@@ -36,6 +41,18 @@ function outline(points: readonly Vector3[]) {
       );
     }
   }
+  return [...kept];
+}
+
+/** What leads when a shin leans, e.g. a plate standing proud of the boot above its cuff. */
+function overhang(points: readonly Vector3[]) {
+  const kept = new Set<Vector3>();
+  for (const tilt of [0.5, 1])
+    for (const [x, z] of AROUND) {
+      const drop = (p: Vector3) =>
+        p.y * Math.cos(tilt) - (p.x * x + p.z * z) * Math.sin(tilt);
+      kept.add(points.reduce((best, p) => (drop(p) < drop(best) ? p : best)));
+    }
   return [...kept];
 }
 
@@ -79,6 +96,7 @@ function measure(mesh: AbstractMesh): Bands {
       bands[name] = {
         y,
         outline: outline(points.filter((p) => p.y <= y + BAND)),
+        ...(name.startsWith("shin") && { overhang: overhang(points) }),
       };
     }
   }
@@ -92,6 +110,8 @@ export type BootProfile = {
   toe: Vector3[];
   /** Lower rim of whatever is rigid with the shin. */
   cuff: Vector3[];
+  /** Where the toe joins the foot, in foot-joint space. */
+  toeJoint: Vector3;
   /** The two points a stance rolls about, in foot-joint space. */
   heel: Vector3;
   ball: Vector3;
@@ -114,15 +134,18 @@ export function bootProfiles(
     for (const [name, band] of Object.entries(measure(mesh))) {
       if (!band) continue;
       const sum = union[name];
+      const proud = [...(sum?.overhang ?? []), ...(band.overhang ?? [])];
       // A part that ends clearly higher (a trouser leg over a boot cuff) sets no contact.
-      if (sum && band.y > sum.y + BAND) continue;
-      union[name] =
-        !sum || band.y < sum.y - BAND
-          ? band
-          : {
-              y: Math.min(sum.y, band.y),
-              outline: outline([...sum.outline, ...band.outline]),
-            };
+      const next =
+        sum && band.y > sum.y + BAND
+          ? sum
+          : !sum || band.y < sum.y - BAND
+            ? band
+            : {
+                y: Math.min(sum.y, band.y),
+                outline: outline([...sum.outline, ...band.outline]),
+              };
+      union[name] = { ...next, overhang: proud };
     }
   }
   const profile = (side: "L" | "R"): BootProfile => {
@@ -157,14 +180,33 @@ export function bootProfiles(
       sole.y,
       Math.max(...sole.outline.map((p) => p.z)),
     );
+    // A rising heel turns about the toe joint while the toe stays flat. Where the stiff part of the
+    // sole reaches well past that joint it rolls over its own front edge instead.
+    const hinge = joints.get(`toe.${side}`)!.position.clone();
+    const front = Vector3.TransformCoordinates(
+      new Vector3(heel.x, sole.y, Math.min(...sole.outline.map((p) => p.z))),
+      inverse("foot"),
+    );
+    const heelAt = Vector3.TransformCoordinates(heel, inverse("foot"));
+    const forward = Vector3.TransformNormal(
+      new Vector3(0, 0, -1),
+      inverse("foot"),
+    );
+    const past = Vector3.Dot(front.subtract(hinge), forward);
+    const height = front.subtract(hinge).subtract(forward.scale(past)).length();
     return {
       foot: local("foot"),
       toe: local("toe"),
-      cuff: local("shin"),
-      heel: Vector3.TransformCoordinates(heel, inverse("foot")),
-      // The toe joint is the hinge a rising heel turns about; the toe itself stays flat.
-      ball: joints.get(`toe.${side}`)!.position.clone(),
-      forward: Vector3.TransformNormal(new Vector3(0, 0, -1), inverse("foot")),
+      cuff: [
+        ...local("shin"),
+        ...(union[`shin.${side}`]?.overhang ?? []).map((p) =>
+          Vector3.TransformCoordinates(p, inverse("shin")),
+        ),
+      ],
+      toeJoint: hinge,
+      heel: heelAt,
+      ball: past > height * 0.45 ? front : hinge,
+      forward,
     };
   };
   return { L: profile("L"), R: profile("R") };

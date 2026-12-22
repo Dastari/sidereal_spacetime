@@ -296,7 +296,7 @@ export function createCrewStride(
   const lowest = (shape: BootProfile, foot: Quaternion, toe: Quaternion) => {
     let low = Infinity;
     for (const p of shape.foot) low = Math.min(low, turn(p, foot, v4).y);
-    turn(shape.ball, foot, v3);
+    turn(shape.toeJoint, foot, v3);
     for (const p of shape.toe) low = Math.min(low, turn(p, toe, v4).y + v3.y);
     return low;
   };
