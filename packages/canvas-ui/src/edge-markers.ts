@@ -1,5 +1,6 @@
 import type { CanvasUI } from "./toolkit";
-import { outlinedText } from "./flight-readouts";
+import { drawValueTag } from "./kit/display/hud";
+import type { Rect } from "./layout";
 
 export type BearingMarker = {
   kind: "waypoint" | "target" | "selection" | "objective";
@@ -20,11 +21,35 @@ export function rangeLabel(m: number) {
       ? (m / 1000).toFixed(1) + " km"
       : (m / 1e6).toFixed(2) + " Mm";
 }
-/** Intersect the projected bearing with the viewport and stagger coincident labels. */
+/** Half width, and the reach above and below, of a marker with its range. */
+const HALF = 40,
+  ABOVE = 20,
+  BELOW = 24;
+const covers = (r: Rect, x: number, y: number) =>
+  x + HALF > r.x &&
+  x - HALF < r.x + r.w &&
+  y + BELOW > r.y &&
+  y - ABOVE < r.y + r.h;
+/** The nearest height at which a marker at `x` is clear of every panel. */
+function clearHeight(x: number, y: number, h: number, avoid: readonly Rect[]) {
+  if (!avoid.some((r) => covers(r, x, y))) return y;
+  const free = avoid
+    .flatMap((r) => [r.y - BELOW - 6, r.y + r.h + ABOVE + 6])
+    .filter(
+      (at) => at >= 24 && at <= h - 24 && !avoid.some((r) => covers(r, x, at)),
+    );
+  return free.reduce(
+    (best, at) => (Math.abs(at - y) < Math.abs(best - y) ? at : best),
+    free[0] ?? y,
+  );
+}
+/** Intersect the projected bearing with the viewport and stagger coincident
+ * labels. Markers stay clear of the instruments in `avoid`. */
 export function edgeLayout<T extends BearingMarker>(
   w: number,
   h: number,
   points: readonly T[],
+  avoid: readonly Rect[] = [],
 ) {
   const placed: (T & { x: number; y: number })[] = [];
   const a = w / 2 - 48,
@@ -67,11 +92,9 @@ export function edgeLayout<T extends BearingMarker>(
       if (side) y += y < h / 2 ? 47 : -47;
       else x += x < w / 2 ? 90 : -90;
     }
-    placed.push({
-      ...p,
-      x: Math.max(44, Math.min(w - 44, x)),
-      y: Math.max(24, Math.min(h - 24, y)),
-    });
+    x = Math.max(44, Math.min(w - 44, x));
+    y = Math.max(24, Math.min(h - 24, y));
+    placed.push({ ...p, x, y: clearHeight(x, y, h, avoid) });
   }
   return placed;
 }
@@ -123,5 +146,5 @@ export function drawMarker(
   c.lineWidth = 2;
   c.stroke();
   c.restore();
-  outlinedText(ui, rangeLabel(p.distance), x, y + 6, 14, color, 90, "center");
+  drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
 }

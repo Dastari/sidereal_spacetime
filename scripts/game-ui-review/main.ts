@@ -1,0 +1,193 @@
+/** The game interface drawn from fixtures over a still picture.
+ *
+ *   npx vite --config scripts/game-ui-review/vite.config.ts
+ *   /index.html?state=helm&scale=1
+ *
+ * `window.review` drives the page through the real canvas listeners. */
+import { createGameUI, type GameUIState } from "../../packages/canvas-ui/src";
+import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
+import { fixtureActions, states, vistas } from "./fixtures";
+
+const query = new URLSearchParams(location.search);
+const canvas = document.querySelector("canvas")!;
+// The game keeps its CanvasUI private. The first paint hands it over here.
+let ui!: CanvasUI;
+const paint = CanvasUI.prototype.paint;
+CanvasUI.prototype.paint = function (this: CanvasUI) {
+  ui = this;
+  return paint.call(this);
+};
+let state: GameUIState = {
+  ...states.foot,
+  reducedMotion: query.has("still"),
+};
+const calls: [string, unknown][] = [];
+const actions = fixtureActions(
+  () => state,
+  (patch) => apply(patch),
+  (name, value) => calls.push([name, value]),
+);
+// No scene: the interface paints straight onto this canvas.
+const game = createGameUI(canvas, undefined as never, state, actions, vistas);
+const apply = (patch: Partial<GameUIState>) =>
+  game.update((state = { ...state, ...patch }));
+const settle = (ms = 90) => new Promise((done) => setTimeout(done, ms));
+canvas.setPointerCapture = () => {};
+canvas.releasePointerCapture = () => {};
+const pointer = (type: string, x: number, y: number, touch = false) =>
+  canvas.dispatchEvent(
+    new PointerEvent(type, {
+      clientX: x,
+      clientY: y,
+      button: type === "pointermove" ? -1 : 0,
+      pointerId: 1,
+      pointerType: touch ? "touch" : "mouse",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+const find = (name: string) => {
+  const hit = [...ui.hits]
+    .reverse()
+    .find((h) => h.id === name || h.label === name);
+  if (!hit)
+    throw new Error(
+      `No control named ${name}: ${ui.hits.map((h) => h.id).join(" ")}`,
+    );
+  return hit;
+};
+const centre = (name: string) => {
+  const { x, y, w, h } = find(name).rect;
+  return [(x + w / 2) * ui.scale, (y + h / 2) * ui.scale] as const;
+};
+const review = {
+  calls,
+  settle,
+  ready: () => !!ui && document.fonts.status === "loaded",
+  hits: () => ui.hits.map((h) => ({ id: h.id, ...h.rect, off: !!h.disabled })),
+  async show(name: string) {
+    if (!states[name]) throw new Error("No state " + name);
+    // Keep the menu, focus and windows; change only what the server would send.
+    state = { ...states[name], reducedMotion: state.reducedMotion };
+    game.update(state);
+    await settle(120);
+  },
+  async patch(patch: Partial<GameUIState>) {
+    apply(patch);
+    await settle();
+  },
+  async hover(name: string) {
+    pointer("pointermove", ...centre(name));
+    await settle(700);
+  },
+  async press(name: string, touch = false) {
+    const [x, y] = centre(name);
+    if (!touch) pointer("pointermove", x, y);
+    pointer("pointerdown", x, y, touch);
+    pointer("pointerup", x, y, touch);
+    await settle();
+  },
+  /** Finish pressing with the pointer clear of the interface. */
+  async away() {
+    pointer("pointermove", innerWidth / 2, innerHeight / 2);
+    await settle();
+  },
+  async wheel(delta: number, x = innerWidth / 2, y = innerHeight / 2) {
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: delta,
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await settle(200);
+  },
+  async keys(...codes: string[]) {
+    for (const code of codes) {
+      (document.activeElement ?? window).dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: code.replace(/^(Key|Digit)/, ""),
+          code,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await settle();
+    }
+  },
+  /** Text or controls that leave the screen, and controls that overlap. */
+  faults() {
+    const out: string[] = [];
+    const hits = ui.hits.filter((h) => !h.surface);
+    for (const { id, rect: r } of hits)
+      if (
+        r.x < -0.5 ||
+        r.y < -0.5 ||
+        r.x + r.w > ui.width + 0.5 ||
+        r.y + r.h > ui.height + 0.5
+      )
+        out.push("off screen: " + id);
+    hits.forEach((a, i) => {
+      for (const b of hits.slice(i + 1)) {
+        const w =
+          Math.min(a.rect.x + a.rect.w, b.rect.x + b.rect.w) -
+          Math.max(a.rect.x, b.rect.x);
+        const h =
+          Math.min(a.rect.y + a.rect.h, b.rect.y + b.rect.h) -
+          Math.max(a.rect.y, b.rect.y);
+        if (w > 1 && h > 1) out.push(`overlap: ${a.id} / ${b.id}`);
+      }
+    });
+    return out;
+  },
+  /** Milliseconds per full repaint: median of `runs` batches. Reading one pixel
+   * makes the browser finish the queued drawing inside the timed region. */
+  bench(runs = 60, batch = 10) {
+    const flush = () => ui.ctx.getImageData(0, 0, 1, 1);
+    // The quickest runs are the ones that other work on the machine spared.
+    const quick = (v: number[]) =>
+      v.sort((a, b) => a - b)[Math.floor(v.length / 10)];
+    const issue: number[] = [];
+    const full: number[] = [];
+    const one = () => {
+      ui.ctx.clearRect(0, 0, ui.width, ui.height);
+      ui.hits = [];
+      ui.panels = [];
+      ui.draw();
+    };
+    for (let i = 0; i < 20; i++) one();
+    flush();
+    for (let r = 0; r < runs; r++) {
+      const t0 = performance.now();
+      for (let i = 0; i < batch; i++) one();
+      const t1 = performance.now();
+      flush();
+      const t2 = performance.now();
+      issue.push((t1 - t0) / batch);
+      full.push((t2 - t0) / batch);
+    }
+    ui.invalidate();
+    return {
+      issue: +quick(issue).toFixed(3),
+      full: +quick(full).toFixed(3),
+    };
+  },
+};
+Object.assign(window, { review });
+declare global {
+  interface Window {
+    review: typeof review;
+  }
+}
+const back = query.get("back");
+if (back)
+  canvas.style.background = `#02040b url(${JSON.stringify(back)}) ${query.get("at") ?? "center"} / ${query.get("zoom") ?? "cover"} no-repeat`;
+const scale = Number(query.get("scale"));
+if (scale) {
+  await settle();
+  ui.scale = scale;
+}
+await document.fonts.ready;
+await review.show(query.get("state") ?? "foot");

@@ -137,8 +137,20 @@ type Cell = { id: string; rect: Rect; run: () => void; selected: boolean };
 
 /** Appearance editor. The host owns the draft and receives patches; an undefined
  * value removes that choice again. */
-export function createEntryEditor(ui: CanvasUI, changed: () => void) {
+export function createEntryEditor(
+  ui: CanvasUI,
+  changed: () => void,
+  settings: {
+    /** Pages to offer. All of them by default. */
+    readonly tabs?: readonly EditorTab[];
+    /** Also accept a typed colour for skin, eyes and hair. */
+    readonly custom?: boolean;
+  } = {},
+) {
   let tab: EditorTab = "body";
+  const pages = EDITOR_TABS.filter(
+    ([id]) => settings.tabs?.includes(id) ?? true,
+  );
   const scroller = createScrollArea(ui, "editor", { label: "Appearance" });
   let cells: Cell[] = [];
   const hex: Partial<Record<string, { accepted: string; draft: string }>> = {};
@@ -224,10 +236,10 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
     ) {
       const { disabled = false, compact = false } = options;
       const look = resolveCrewAppearance(draft);
-      const tabHeight = compact ? 40 : r.w / 5 < 62 ? 44 : 54;
+      const tabHeight = compact ? 40 : r.w / pages.length < 62 ? 44 : 54;
       const gap = 6;
-      const tabWidth = (r.w - gap * 4) / 5;
-      EDITOR_TABS.forEach(([id, name], i) => {
+      const tabWidth = (r.w - gap * (pages.length - 1)) / pages.length;
+      pages.forEach(([id, name], i) => {
         const box = {
           x: r.x + i * (tabWidth + gap),
           y: r.y,
@@ -476,16 +488,16 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
         };
         if (tab === "body") {
           choices("bodyType", "Build", ["male", "female"]);
-          swatches("skin", "Skin tone", SKIN_TONES);
+          swatches("skin", "Skin tone", SKIN_TONES, settings.custom);
           choices("faceVariant", "Face shape", CHARACTER_FACE_VARIANTS);
           choices("faceAge", "Age", CHARACTER_FACE_AGES);
         } else if (tab === "face") {
-          swatches("eyes", "Eye color", EYE_COLORS);
+          swatches("eyes", "Eye color", EYE_COLORS, settings.custom);
           choices("expression", "Expression", CHARACTER_EXPRESSIONS);
           choices("facialHair", "Facial hair", CHARACTER_FACIAL_HAIR);
           choices("faceDetail", "Detail", CHARACTER_FACE_DETAILS);
         } else if (tab === "hair") {
-          swatches("hair", "Hair color", HAIR_COLORS);
+          swatches("hair", "Hair color", HAIR_COLORS, settings.custom);
           choices("hairStyle", "Style", CHARACTER_HAIR_STYLES, 120);
         } else if (tab === "outfit") {
           heading("Clothing colors");
