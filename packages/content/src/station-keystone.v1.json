@@ -3340,9 +3340,12 @@
       "deck": 2,
       "room": "arrivals",
       "kind": "sign-hanging",
-      "at": [134, 117],
+      "at": [134, 115.5],
       "rotationDeg": 0,
-      "posts": [[129.6, 117]]
+      "posts": [
+        [129.6, 115.5],
+        [138.4, 115.5]
+      ]
     },
     {
       "id": "sign-hanging-23",
@@ -4486,7 +4489,7 @@
       "deck": 2,
       "room": "street",
       "kind": "sign-hanging",
-      "at": [59, 40],
+      "at": [59, 38],
       "rotationDeg": 0
     },
     {
@@ -4607,9 +4610,12 @@
       "deck": 1,
       "room": "wlobby",
       "kind": "sign-hanging",
-      "at": [134, 91],
+      "at": [134, 93],
       "rotationDeg": 0,
-      "posts": [[129.6, 91]]
+      "posts": [
+        [129.6, 93],
+        [138.4, 93]
+      ]
     },
     {
       "id": "sign-hanging-152",

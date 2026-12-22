@@ -41,6 +41,7 @@ import {
 import { createGuideLine } from "./guide";
 import {
   DOOR_BOARD_OUT_M,
+  LOW_BOARD_M,
   NEON_BOARD,
   NEON_CODE_M,
   NEON_MOST_M,
@@ -116,6 +117,9 @@ export function onceEach(
   }
   return kept;
 }
+
+/** Neon hangs before its board and is seen from above: a little higher. */
+const NEON_RAISE_M = 0.13;
 
 /** All signs of a station. Make it once the canvas fonts have loaded. */
 export function createStationSigns(
@@ -233,8 +237,9 @@ export function createStationSigns(
             z +
             (side
               ? 3.5
-              : (low ? cutWallHeight + 0.05 : NEON_BOARD.bottom) +
-                (NEON_BOARD.height - size) / 2),
+              : (low ? cutWallHeight + LOW_BOARD_M : NEON_BOARD.bottom) +
+                (NEON_BOARD.height - size) / 2 +
+                NEON_RAISE_M),
           facing: view,
           lean: side ? 0.2 : NEON_BOARD.lean,
           cap: size,

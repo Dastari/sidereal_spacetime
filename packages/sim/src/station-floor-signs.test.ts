@@ -157,10 +157,11 @@ describe("Keystone's floor", () => {
         .map((s) => `${p.id} behind ${s.sign}`),
     );
     expect(faults).toEqual([]);
-    // Seen north and down at 35.26 degrees, 1 m up hides floor 1.41 m on.
+    // Seen north and down at 35.26 degrees, 1 m up hides floor 1.41 m on, in
+    // the middle of the picture; and less than that nearer to the camera.
     const sign = stationSigns(plan).find((s) => s.room === "promw")!;
     const { rect } = shadows.find((s) => s.sign === sign.id)!;
-    expect(rect[1]).toBeCloseTo(sign.at[1] + 2.45 * Math.SQRT2 - 0.2);
+    expect(rect[1]).toBeCloseTo(sign.at[1] + 2.45 * 1.2 - 0.2);
   });
 
   it("hangs at most one direction sign at a crossing", () => {

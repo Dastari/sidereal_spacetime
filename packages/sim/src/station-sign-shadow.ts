@@ -29,6 +29,8 @@ export const SIGN_PAD_M = 0.14;
 export const SIGN_WALL_SIDE_M = 0.4;
 /** Walls between the camera and the player are cut to this height. */
 export const STATION_CUT_WALL_M = 1.1;
+/** Signs on a wall that is cut low stand this far above it, over the doors. */
+export const LOW_BOARD_M = 0.16;
 /** The dark board a shop's neon is mounted on. */
 export const NEON_BOARD = { bottom: 2.62, height: 1.3, lean: 0.12 } as const;
 /** Part of that board for the room code and what the door does. */
@@ -86,8 +88,15 @@ export function overheadBox(
   return { ...placed, at: at as StationPoint, width, height };
 }
 
-/** Metres of floor hidden for each metre of height. */
-const REACH = Math.SQRT2;
+/**
+ * Metres of floor hidden for each metre of height: 1.41 in the middle of the
+ * picture, less nearer to the camera and more further away.
+ */
+const REACH = { near: 1.2, far: 1.65 } as const;
+/** Height of a whole wall. */
+const WALL_M = 4;
+/** What a scanner gate takes up; it is no obstacle in the plan. */
+const GATE_M = [2.2, 1.2, 2.4] as const;
 /** Letters keep this far from the edge of a sign, as seen on the screen. */
 const CLEAR_M = 0.2;
 
@@ -116,9 +125,9 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
       deck,
       rect: [
         x - width / 2 - CLEAR_M,
-        y + bottom * REACH - CLEAR_M,
+        y + bottom * REACH.near - CLEAR_M,
         x + width / 2 + CLEAR_M,
-        y + top * REACH + CLEAR_M,
+        y + top * REACH.far + CLEAR_M,
       ],
     });
 
@@ -132,10 +141,30 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
   }
   // Boards, kiosks and gates that stand on the floor. A tree is seen through.
   for (const f of plan.fixtures) {
-    const size = stationFixtureSize(f);
+    const size = f.kind === "scanner-gate" ? GATE_M : stationFixtureSize(f);
     if (!size || size[2] < TALL_M || f.kind === "tree") continue;
     const turned = Math.round(f.rotationDeg / 90) % 2 !== 0;
-    add(f, f.at, turned ? size[1] : size[0], 0, size[2]);
+    const [w, d] = turned ? [size[1], size[0]] : size;
+    add(f, [f.at[0], f.at[1] + d / 2], w, 0, size[2]);
+  }
+  // The end of a wall between two rooms to the south stands up in the picture.
+  for (const room of plan.rooms) {
+    const [x0, y0, x1] = room.rect;
+    if (room.kind === "void") continue;
+    const ends = new Set(
+      plan.rooms
+        .filter(
+          (r) =>
+            r.deck === room.deck &&
+            r.wing === room.wing &&
+            r.kind !== "void" &&
+            r.rect[3] === y0,
+        )
+        .flatMap((r) => [r.rect[0], r.rect[2]])
+        .filter((x) => x > x0 && x < x1),
+    );
+    for (const x of ends)
+      add({ ...room, id: `wall/${room.id}/${x}` }, [x, y0], 0.25, 0, WALL_M);
   }
   const doors = stationDoorSigns(plan);
   const neons = new Map(
@@ -144,7 +173,7 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
       { door, width: neonBoardWidth(neonSize(fixture, door.name).width) },
     ]),
   );
-  const low = STATION_CUT_WALL_M + 0.05;
+  const low = STATION_CUT_WALL_M + LOW_BOARD_M;
   for (const door of doors) {
     if (door.axis !== "x") continue;
     const place = {

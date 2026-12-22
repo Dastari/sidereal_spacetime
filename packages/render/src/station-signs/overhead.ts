@@ -27,6 +27,7 @@ import { FACING_DIR, type SignFrame } from "@sidereal/sim/station-floor-signs";
 import {
   DOOR_BOARD_OUT_M,
   DOOR_PLATE,
+  LOW_BOARD_M,
   doorPlateBeside,
   NEON_BOARD,
   NEON_CODE_M,
@@ -419,7 +420,7 @@ export function doorSign(
         door.at[0] - fx * (low ? 0 : DOOR_BOARD_OUT_M),
         door.at[1] - fy * (low ? 0 : DOOR_BOARD_OUT_M),
       ],
-      floorZ + (low ? cutHeight + 0.05 : NEON_BOARD.bottom),
+      floorZ + (low ? cutHeight + LOW_BOARD_M : NEON_BOARD.bottom),
       width,
       NEON_BOARD.height,
       view,
@@ -476,12 +477,13 @@ export function doorSign(
       }),
     );
     const foot = -height / 2 + 0.14;
-    page.text(code, x, foot, 0.24, lines.length ? QUIET : TEXT, { layer: 1 });
+    // Above the empty lower edge of the letters over it.
+    page.text(code, x, foot, 0.24, lines.length ? QUIET : TEXT, { layer: 2 });
     const space = width - size - 0.96 - signTextWidth(code, 0.24, "label");
     const says = signTextWidth(word, 0.2, "label") > space ? short : word;
     page.text(says, width / 2 - 0.2, foot, 0.2, lamp, {
       align: "right",
-      layer: 1,
+      layer: 2,
     });
     return;
   }
@@ -502,7 +504,7 @@ export function doorSign(
   const page = board(
     out,
     at,
-    floorZ + (near ? cutHeight + 0.05 : 2.2),
+    floorZ + (near ? cutHeight + LOW_BOARD_M : 2.2),
     width,
     height,
     view,

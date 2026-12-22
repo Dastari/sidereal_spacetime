@@ -79,7 +79,17 @@ const input = {
 const kit = (outside: boolean) =>
   params.has("plain") ? Promise.resolve({}) : stationPiecesFromKit(outside);
 const view = createStationView(scene, root, input, {
-  pieces: await kit(false),
+  pieces: {
+    ...(await kit(false)),
+    // The scanner gates come with the live ways; here only their shape.
+    fixture: {
+      "scanner-gate"(sink) {
+        for (const x of [-1.1, 0.6])
+          sink.box("primary", [x, -0.6, 0], [x + 0.5, 0.6, 2.4]);
+        sink.box("secondary", [-1.1, -0.3, 2.1], [1.1, 0.3, 2.4]);
+      },
+    },
+  },
 });
 const exteriors = createStationExteriors(scene, { pieces: () => kit(true) });
 let extras: TransformNode | undefined;
