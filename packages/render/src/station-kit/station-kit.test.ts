@@ -610,7 +610,7 @@ describe("the checker band of the Common Watch", () => {
     stationKitPieces(kit, { faction: stationKitFaction("security") }),
   );
   /** What a wall of 12 m draws in the band's own paint. */
-  const band = (set: typeof watch, low = false) => {
+  const band = (set: typeof watch, low = false, factionId?: string) => {
     const points: number[][] = [];
     let triangles = 0;
     const record = (dx: number, turned: boolean): StationSink => ({
@@ -635,6 +635,7 @@ describe("the checker band of the Common Watch", () => {
       low,
       outer: false,
       seed: 5,
+      factionId,
     });
     return { points, triangles };
   };
@@ -661,6 +662,13 @@ describe("the checker band of the Common Watch", () => {
           ),
         ).points,
       ).toEqual([]);
+  });
+  it("follows the room when the room has a faction of its own", () => {
+    const plain = createStationPieces(
+      stationKitPieces(kit, { faction: "federation" }),
+    );
+    expect(band(plain, false, "security").points).toEqual(band(watch).points);
+    expect(band(watch, false, "federation").points).toEqual([]);
   });
   it("changes colour at every square, also where the next plate starts", () => {
     let first = 0;

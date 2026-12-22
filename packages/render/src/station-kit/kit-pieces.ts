@@ -13,7 +13,11 @@ import type { StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
 import { cargoBay } from "./cargo-bay";
 import type { StationKit, StationKitLayer } from "./kit-file";
-import { STATION_FIXED_PAINT_ROW, type StationKitFaction } from "./paints";
+import {
+  STATION_FIXED_PAINT_ROW,
+  stationKitFaction,
+  type StationKitFaction,
+} from "./paints";
 import {
   CHECKER_BAND,
   checkerBand,
@@ -202,12 +206,12 @@ export function stationKitPieces(
         kit.stamp(along, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
     },
     wall(sink, spec) {
-      const { length, low, seed, style, plain } = spec,
+      const { length, low, seed, style, plain, factionId } = spec,
+        faction = stationKitFaction(factionId) ?? options.faction,
         from = seed ?? Math.round(length * 8),
         runs = low ? lowRun(length, from) : wallRun(length, from, style, plain);
       faces(sink, runs);
-      if (!low && options.faction && CHECKERED.has(options.faction))
-        checks(sink, runs);
+      if (!low && faction && CHECKERED.has(faction)) checks(sink, runs);
     },
     wallPost(sink, { low }) {
       kit.stamp(
