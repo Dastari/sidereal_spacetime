@@ -1,8 +1,5 @@
 import type { GunItem } from "./military-guns";
 
-/** The left hand of the body clip takes a magazine out, brings the new one home and closes the action. */
-const MAGAZINE = { out: 0.21, in: 1.04, ready: 1.25 };
-
 /**
  * Legendary guns: one design each, with its own colours, lamps and moving parts. For now they are looks
  * only, with the rules of the weapon named in `rules`; no special effect exists yet. The models and the
@@ -17,7 +14,6 @@ export const LEGENDARY_GUNS: readonly GunItem[] = [
     hold: "pistol",
     massKg: 1.8,
     fxProfile: "ballistic.heavy-pistol",
-    reloadS: { out: 0.29, in: 0.83, ready: 1.13 },
     art: "legendary-guns-r001",
   },
   {
@@ -28,8 +24,6 @@ export const LEGENDARY_GUNS: readonly GunItem[] = [
     hold: "smg",
     massKg: 2.6,
     fxProfile: "ballistic.smg",
-    soundProfile: "ballistic.smg.quiet",
-    reloadS: MAGAZINE,
     art: "legendary-guns-r001",
   },
   {
@@ -40,7 +34,6 @@ export const LEGENDARY_GUNS: readonly GunItem[] = [
     hold: "rifle",
     massKg: 3.8,
     fxProfile: "plasma.assault-rifle",
-    reloadS: MAGAZINE,
     art: "legendary-guns-r001",
   },
   {
@@ -51,7 +44,6 @@ export const LEGENDARY_GUNS: readonly GunItem[] = [
     hold: "rifle",
     massKg: 4.4,
     fxProfile: "ballistic.sniper-rifle",
-    reloadS: MAGAZINE,
     art: "legendary-guns-r001",
   },
   {
@@ -62,7 +54,6 @@ export const LEGENDARY_GUNS: readonly GunItem[] = [
     hold: "shotgun",
     massKg: 3.6,
     fxProfile: "ballistic.shotgun",
-    reloadS: { out: 0.17, in: 0.83, ready: 1.46 },
     art: "legendary-guns-r001",
   },
   {
@@ -73,7 +64,15 @@ export const LEGENDARY_GUNS: readonly GunItem[] = [
     hold: "heavy-gun",
     massKg: 9.5,
     fxProfile: "ballistic.heavy-gun",
-    reloadS: MAGAZINE,
     art: "legendary-guns-r001",
   },
 ];
+
+/** Seconds into the reload when the old magazine leaves, the new one is home and the action closes, as
+ * the models move. The Bailiff swings its cylinder out; the Hatchway takes three shells one by one. */
+export function legendaryGunReload(id: string) {
+  if (id === "legend-hr12-bailiff") return { out: 0.29, in: 0.83, ready: 1.13 };
+  if (id === "legend-bs12-hatchway")
+    return { out: 0.17, in: 0.83, ready: 1.46 };
+  return { out: 0.21, in: 1.04, ready: 1.25 };
+}

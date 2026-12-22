@@ -23,6 +23,7 @@ export const CONTROL_GROUPS: readonly {
       ["KeyR", "Reload"],
       ["1–5", "Action bar"],
       ["Digit9+Digit0", "Quick slots"],
+      ["KeyH", "Open or close the helmet visor"],
     ],
   },
   {

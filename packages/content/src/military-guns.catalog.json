@@ -1,7 +1,7 @@
 {
   "revision": "military-guns-r001",
   "status": "look approved by the owner 2026-12-22",
-  "sourceCommit": "0c8f5b733bfc8368960ca8c8bd0ec44fffe5fa2d",
+  "sourceCommit": "e469e1ee9ff5d2cc2e7878308406e7a9f6894ded",
   "items": {
     "item.postern_ballistic": {
       "class": "pistol",
@@ -155,13 +155,13 @@
       "files": {
         "lod0": {
           "file": "items/drover_ballistic.glb",
-          "sha256": "958f0faa73c20cb9c6f81c7dac8103ed316080059e6421b19cd8a1ece49f4b7f",
+          "sha256": "447983efd90314bf48a4645002811f5a57b3898aabbe6968b34313ea0671ec7a",
           "bytes": 210824,
           "tris": 2772
         },
         "lod1": {
           "file": "items/drover_ballistic.lod1.glb",
-          "sha256": "a1be58e642787dd69b9a072e5e55b4e6369809e0d2dd3b116a3ff9d64338adda",
+          "sha256": "2e9eaff1d7bf20e1f5904c0b4fa73d94959e731915434ed300cacd8585592b0c",
           "bytes": 51696,
           "tris": 516
         }
@@ -371,13 +371,13 @@
       "files": {
         "lod0": {
           "file": "items/traverse_ballistic.glb",
-          "sha256": "f021faffe3e16da6ddf584388d3ad45903341128084a3e377f2662d226d509fe",
+          "sha256": "bb9bd2c001b43b45c1071b817b9ed6c024b652b0328ac5b17188ea40b5218339",
           "bytes": 249828,
           "tris": 3226
         },
         "lod1": {
           "file": "items/traverse_ballistic.lod1.glb",
-          "sha256": "69417e739b2aea642ebb148ae55d91f7352242c580adfeb383df2c27967578f5",
+          "sha256": "7463fc235f9899a674e58ebef302833073922cd56a2558b5f303d01366fc83b4",
           "bytes": 66444,
           "tris": 716
         }
@@ -587,13 +587,13 @@
       "files": {
         "lod0": {
           "file": "items/bulkhead_ballistic.glb",
-          "sha256": "8e2aa02fafd64dc383c72a417882cb05f9def9131dab96d2acd2efd1e45e5788",
+          "sha256": "989a2ba9906aee2e7a97c543387ea85fd235e4116e08ed56ba437bae265fb33d",
           "bytes": 234828,
           "tris": 3082
         },
         "lod1": {
           "file": "items/bulkhead_ballistic.lod1.glb",
-          "sha256": "3ab77843f9cb10f34482107b13899025663ff5accdd342b4615440828a1a43e6",
+          "sha256": "c2bafbe3026a56fe15aeb9ba5fe43884dd56cc936fa17c521d8fbdf4f6466301",
           "bytes": 70804,
           "tris": 764
         }
@@ -659,13 +659,13 @@
       "files": {
         "lod0": {
           "file": "items/bastion_ballistic.glb",
-          "sha256": "a404050fd8369e436c42abf9d36a23297bd096e5f8690fc7018d1209f0c1aa76",
+          "sha256": "8f92accaa3ecc3413144c4f38c8e603e3c48d934aa6f4e5d056e4f18743f0426",
           "bytes": 276640,
           "tris": 3672
         },
         "lod1": {
           "file": "items/bastion_ballistic.lod1.glb",
-          "sha256": "f961cacf122d653542092897747de7428d8db7cb5e737eadacb316c95aa40494",
+          "sha256": "0946bb0973b589e62ff420828a3c3e89ea653853fd76b96823a1f9bb80b3269a",
           "bytes": 83436,
           "tris": 888
         }

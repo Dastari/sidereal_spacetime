@@ -1,6 +1,7 @@
 import { crewArmorPart, crewArmorPreset } from "./crew-armor";
 import {
   CHARACTER_COMPONENT_SETS,
+  characterComponent,
   type CharacterEquipmentSlot,
 } from "./character-components";
 import {
@@ -9,6 +10,13 @@ import {
   STUDY_EQUIPMENT_KITS,
   type StudyWearable,
 } from "./crew-study-equipment";
+import {
+  type EvaRating,
+  PRESSURE_REGIONS,
+  type PressureRegion,
+  rateEvaSet,
+  ROLE_HELMETS,
+} from "./eva-rating";
 
 /**
  * Wearable voxel-crew wardrobe items (r006 wardrobe, first revision). Each entry is the content side
@@ -31,22 +39,12 @@ export interface CrewWardrobeItem {
   colourway: string;
   /** Suit-layer tint of a uniform (undersuit) plus its department accent. */
   suit?: { primary: string; secondary: string; accent: string };
-  /**
-   * Space-suit boots with magnetic soles (EVA milestone 2, owner 2026-09-29: "mag locks ... part of
-   * all space suit boots (not shoes or clothing style boots)"). Only boots-slot items set it; the
-   * maglock works only inside ships for now (wiki `Systems/EVA`).
-   */
-  maglock?: boolean;
-  /**
-   * Part of the EVA space suit (owner 2026-09-29: "you're going to need a backpack/spacesuit and
-   * helmet before you can exist in the vacuum of space"). Legacy protection needs `suit`, `helmet` and
-   * `pack`; modular rated coverage is additive. Neither rating blocks physical crossing.
-   */
-  eva?: "suit" | "helmet" | "pack" | "boots";
+  /** The armour set this piece belongs to. What the set does in vacuum follows from its
+   * helmet (`evaRating`); there is no rating to write here. */
+  set?: string;
   /** Head-kit helmet id drawn for a helmet item (crew-heads.v1.json `helmets`). */
   helmet?: string;
   study?: StudyWearable["study"];
-  pressureCoverage?: StudyWearable["pressureCoverage"];
   /** Basic clothing. It takes the wearer's colour scheme instead of colours of its own,
    * and role clothing shows over it. Looks only: no rule may read this. */
   plain?: boolean;
@@ -120,6 +118,7 @@ function accentFor(colourway: string) {
   return ACCENTS[colourway] ?? "#f3bb3c";
 }
 
+export const EVA_SUIT_SET = "eva-suit";
 /**
  * The EVA space suit (proposal, provisional masses kept inside the 32 kg carry limit together with
  * a normal kit): a pressure suit (the body suit layer with a
@@ -146,7 +145,7 @@ function evaSuit(): CrewWardrobeItem[] {
       part: harness.id,
       colourway: "arctic",
       suit: { primary: "#e8e6f0", secondary: "#f08c1e", accent: "#4f8cff" },
-      eva: "suit",
+      set: EVA_SUIT_SET,
     },
     {
       id: "suit-helmet",
@@ -156,7 +155,8 @@ function evaSuit(): CrewWardrobeItem[] {
       grid: [2, 2],
       colourway: "arctic",
       helmet: "explorer",
-      eva: "helmet",
+      study: { id: "headwear.eva_helmet" },
+      set: EVA_SUIT_SET,
     },
     {
       id: "suit-pack",
@@ -166,7 +166,7 @@ function evaSuit(): CrewWardrobeItem[] {
       grid: [pack.grid[0], pack.grid[1]],
       part: pack.id,
       colourway: "arctic",
-      eva: "pack",
+      set: EVA_SUIT_SET,
     },
     {
       id: "suit-boots",
@@ -176,8 +176,7 @@ function evaSuit(): CrewWardrobeItem[] {
       grid: [boots.grid[0], boots.grid[1]],
       part: boots.id,
       colourway: "arctic",
-      maglock: true,
-      eva: "boots",
+      set: EVA_SUIT_SET,
     },
   ];
 }
@@ -225,16 +224,49 @@ const PLAIN_CLOTHING = new Set(
 export const isPlainClothing = (id: string | undefined) =>
   !!id && PLAIN_CLOTHING.has(id);
 
-/**
- * Maglock rule input: whether an equipped item (wardrobe id or inventory definition id) is a pair
- * of space-suit boots. Clothing boots and shoes are not. Explicit EVA-rated armour boots are.
- */
-export function isMaglockBoots(id: string | null | undefined): boolean {
-  const item = id ? crewWardrobeItem(id) : undefined;
-  return !!item?.maglock && item.slot === "boots";
+/** What every owned piece does in vacuum, by inventory definition id. Sets are the crew role sets
+ * and the wardrobe `set`s; a piece without a set can only be a helmet on its own. */
+const EVA_RATINGS: ReadonlyMap<string, EvaRating> = (() => {
+  const sets = new Map<string, { id: string; slot: string; part?: string }[]>();
+  for (const [role, pieces] of Object.entries(CHARACTER_COMPONENT_SETS))
+    sets.set(
+      `role:${role}`,
+      Object.entries(pieces).map(([slot, id]) => ({
+        id: `crew-${id}`,
+        slot,
+        part: slot === "helmet" ? ROLE_HELMETS[role] : undefined,
+      })),
+    );
+  for (const item of CREW_WARDROBE) {
+    const key = item.set ?? item.id;
+    const piece = {
+      id: WARDROBE_DEFINITION_PREFIX + item.id,
+      slot: item.slot,
+      part: item.study?.id,
+    };
+    sets.set(key, [...(sets.get(key) ?? []), piece]);
+  }
+  return new Map([...sets.values()].flatMap((set) => [...rateEvaSet(set)]));
+})();
+/** The rating of an equipped item (wardrobe id or inventory definition id). */
+export function evaRating(id: string | null | undefined) {
+  if (!id) return undefined;
+  return (
+    EVA_RATINGS.get(id) ?? EVA_RATINGS.get(WARDROBE_DEFINITION_PREFIX + id)
+  );
 }
+/** Whether a helmet has a visor that opens and closes. Only such a helmet can seal. */
+export const isVisoredHelmet = (id: string | null | undefined) =>
+  !!evaRating(id)?.helmet;
 
-/** Protection requirements, independent of movement. Legacy integrated suits retain optional mag boots. */
+/**
+ * Maglock rule input: whether an equipped item is a pair of space-suit boots (owner 2026-09-29:
+ * "mag locks ... part of all space suit boots (not shoes or clothing style boots)").
+ */
+export const isMaglockBoots = (id: string | null | undefined): boolean =>
+  !!evaRating(id)?.magBoots;
+
+/** Protection requirements, independent of movement. Mag boots are optional. */
 export const EVA_SUIT_REQUIRED = ["suit", "helmet", "pack"] as const;
 export type EvaSuitPart = (typeof EVA_SUIT_REQUIRED)[number];
 /**
@@ -244,22 +276,65 @@ export type EvaSuitPart = (typeof EVA_SUIT_REQUIRED)[number];
 export function evaSuitCheck(
   equipped: Iterable<{ slot: string; id: string }>,
 ): { ready: boolean; missing: EvaSuitPart[] } {
-  const have = new Set<string>();
-  const coverage = new Set<string>();
-  for (const e of equipped) {
-    const item = crewWardrobeItem(e.id);
-    if (item?.eva && item.slot === e.slot) have.add(item.eva);
-    if (item?.slot === e.slot)
-      for (const region of item.pressureCoverage ?? []) coverage.add(region);
-  }
-  if (
-    ["torso", "arms", "legs", "hands", "feet"].every((region) =>
-      coverage.has(region),
-    )
-  )
-    have.add("suit");
-  const missing = EVA_SUIT_REQUIRED.filter((p) => !have.has(p));
+  const { helmet, pack, uncovered } = evaWorn(equipped);
+  const have = { suit: !uncovered.length, helmet, pack };
+  const missing = EVA_SUIT_REQUIRED.filter((p) => !have[p]);
   return { ready: missing.length === 0, missing };
+}
+/** Mixed sets work: only the area each worn piece covers counts, in the slot it is made for. */
+function evaWorn(equipped: Iterable<{ slot: string; id: string }>) {
+  const covered = new Set<PressureRegion>();
+  let helmet = false,
+    pack = false;
+  for (const { id, slot } of equipped) {
+    const rating = evaRating(id);
+    if (!rating || equipmentSlotOf(id) !== slot) continue;
+    helmet ||= rating.helmet;
+    pack ||= rating.pack;
+    for (const region of rating.coverage) covered.add(region);
+  }
+  return {
+    helmet,
+    pack,
+    uncovered: PRESSURE_REGIONS.filter((region) => !covered.has(region)),
+  };
+}
+const equipmentSlotOf = (id: string) =>
+  (crewWardrobeItem(id) ?? characterComponent(id.replace(/^crew-/, "")))?.slot;
+/** Whether putting this piece on would supply something the wearer lacks in vacuum. */
+export function evaPieceHelps(
+  id: string,
+  equipped: Iterable<{ slot: string; id: string }>,
+): boolean {
+  const rating = evaRating(id);
+  if (!rating) return false;
+  const { helmet, pack, uncovered } = evaWorn(equipped);
+  return (
+    (rating.helmet && !helmet) ||
+    (rating.pack && !pack) ||
+    rating.coverage.some((region) => uncovered.includes(region))
+  );
+}
+const REGION_NAMES: Readonly<Record<PressureRegion, string>> = {
+  torso: "chest",
+  arms: "chest",
+  legs: "legs",
+  hands: "gloves",
+  feet: "boots",
+};
+/** What the wearer lacks in vacuum, in plain names. A part-worn suit names the pieces still missing. */
+export function evaMissingNames(
+  equipped: Iterable<{ slot: string; id: string }>,
+): string[] {
+  const { helmet, pack, uncovered } = evaWorn(equipped);
+  const names = [];
+  if (uncovered.length === PRESSURE_REGIONS.length)
+    names.push(EVA_SUIT_NAMES.suit);
+  else
+    names.push(...new Set(uncovered.map((r) => `sealed ${REGION_NAMES[r]}`)));
+  if (!helmet) names.push("helmet with a visor");
+  if (!pack) names.push(EVA_SUIT_NAMES.pack);
+  return names;
 }
 export const EVA_SUIT_NAMES: Readonly<Record<EvaSuitPart, string>> = {
   suit: "pressure suit",
@@ -284,11 +359,11 @@ export function evaSuitMessage(missing: readonly EvaSuitPart[]): string {
  *   which already render through the r006 role mapping; helmets and visors use the head kit.
  */
 export const CREW_WARDROBE_KITS: Readonly<Record<string, readonly string[]>> = {
-  "uniforms-and-tiers": LEGACY_CREW_WARDROBE.filter((item) => !item.eva).map(
+  "uniforms-and-tiers": LEGACY_CREW_WARDROBE.filter((item) => !item.set).map(
     (item) => `${WARDROBE_DEFINITION_PREFIX}${item.id}`,
   ),
   /** Legacy protection kit; never a condition for crossing into space. */
-  "eva-suit": LEGACY_CREW_WARDROBE.filter((item) => item.eva).map(
+  "eva-suit": LEGACY_CREW_WARDROBE.filter((item) => item.set).map(
     (item) => `${WARDROBE_DEFINITION_PREFIX}${item.id}`,
   ),
   "role-sets": ["medic", "engineer", "pilot"].flatMap((set) =>

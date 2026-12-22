@@ -1,4 +1,4 @@
-import { gunItem } from "@sidereal/content/gun-items";
+import { weaponSound, type WeaponSound } from "@sidereal/content/weapon-sound";
 
 export const damages = ["ballistic", "laser", "plasma"] as const;
 export type Damage = (typeof damages)[number];
@@ -26,8 +26,9 @@ const quiet: Partial<Record<Family, "light" | "rifle" | "heavy">> = {
   "sniper-rifle": "heavy",
   shotgun: "heavy",
 };
-export type WeaponProfileId =
-  StandardProfileId | `ballistic.${Family}.quiet` | `legend.${string}`;
+type Base = StandardProfileId | `ballistic.${Family}.quiet`;
+/** `.quiet` and `.cylinder` come from the weapon's row in `@sidereal/content/weapon-sound`. */
+export type WeaponProfileId = Base | `${Base}.cylinder` | `legend.${string}`;
 export const surfaces = [
   "metal",
   "glass",
@@ -77,30 +78,16 @@ export function splitProfile(id: string): { damage: Damage; family: Family } {
     family: families.find((f) => f === family) ?? "assault-rifle",
   };
 }
-/** Today's inventory definitions, until items carry their own profile id. */
-const today: Readonly<Record<string, StandardProfileId>> = {
-  "compact-pistol": "ballistic.pistol",
-  pistol: "ballistic.pistol",
-  "heavy-handgun": "ballistic.heavy-pistol",
-  smg: "ballistic.smg",
-  "compact-carbine": "ballistic.carbine",
-  carbine: "ballistic.carbine",
-  rifle: "ballistic.assault-rifle",
-  "long-rifle": "ballistic.sniper-rifle",
-  "rail-rifle": "plasma.sniper-rifle",
-  shotgun: "ballistic.shotgun",
-  "heavy-gun": "ballistic.heavy-gun",
-  "beam-rifle": "laser.assault-rifle",
-  "stun-gun": "plasma.pistol",
-  baton: "plasma.melee",
-  grenade: "ballistic.launcher",
-};
+export function soundProfile(own: WeaponSound): WeaponProfileId {
+  const base: Base = own.suppressed ? `${own.profile}.quiet` : own.profile;
+  return own.cylinder ? `${base}.cylinder` : base;
+}
+/** The sound of a weapon. Only things that are not weapons yet (old test items) are guessed by name. */
 export function weaponProfileOf(id = ""): WeaponProfileId {
   if (id === "legend-house-edge" || id === "legend-double-feature")
     return `legend.${id.slice(7)}`;
-  if (Object.hasOwn(today, id)) return today[id];
-  const gun = gunItem(id);
-  if (gun) return (gun.soundProfile ?? gun.fxProfile) as WeaponProfileId;
+  const own = weaponSound(id);
+  if (own) return soundProfile(own);
   if (id.startsWith("legend.")) return id as WeaponProfileId;
   const damage: Damage = /laser|beam/.test(id)
     ? "laser"
@@ -122,10 +109,7 @@ export function weaponProfileOf(id = ""): WeaponProfileId {
     [/pistol|handgun|stun-gun/, "pistol"],
     [/heavy|gatling|minigun/, "heavy-gun"],
   ];
-  const nearest = guess.find(([r]) => r.test(id))?.[1] ?? "assault-rifle";
-  return damage === "ballistic" && quiet[nearest] && /suppress|silenc/.test(id)
-    ? `ballistic.${nearest}.quiet`
-    : `${damage}.${nearest}`;
+  return `${damage}.${guess.find(([r]) => r.test(id))?.[1] ?? "assault-rifle"}`;
 }
 
 const weights: Record<Family, number> = {
@@ -140,15 +124,48 @@ const weights: Record<Family, number> = {
   launcher: 1.51,
   melee: 1,
 };
+const marks = (id: string, mark: string) => id.split(".").includes(mark, 2);
 export function weaponSoundProfile(id: string) {
   const { damage, family } = splitProfile(id);
-  const muted =
-    damage === "ballistic" && id.endsWith(".quiet") && quiet[family];
+  const muted = damage === "ballistic" && marks(id, "quiet") && quiet[family];
   const key =
     id === "legend.house-edge" || id === "legend.double-feature"
       ? id
       : muted
         ? `quiet.${muted}`
         : `${damage}.${family}`;
-  return { key, damage, family, takes: 5, weight: weights[family] };
+  return {
+    key,
+    damage,
+    family,
+    cylinder: marks(id, "cylinder"),
+    takes: 5,
+    weight: weights[family],
+  };
+}
+/** Every clip a weapon can ask for between being drawn and put away, the first needed first. */
+export function weaponClips(id: string): string[] {
+  const { key, damage, family, cylinder } = weaponSoundProfile(id);
+  const own = cylinder ? "cylinder" : `part.${damage}`;
+  const names = [
+    key,
+    key + ".room",
+    `part.${damage}.equip`,
+    `part.${damage}.dry`,
+    `${own}.out`,
+    `${own}.in`,
+    `${own}.ready`,
+    ...["holster", "vent", "eject", "charge"].map((p) => `part.${damage}.${p}`),
+    `impact.${damage}.metal`,
+    `impact.${damage}.body`,
+    `pass.${damage}`,
+  ];
+  if (damage === "ballistic" && !cylinder)
+    names.push("part.ballistic.casing", "part.ballistic.drop");
+  if (family === "heavy-gun") names.unshift("spin", "spin-down");
+  if (family === "launcher")
+    names.push("grenade", "grenade.room", `blast.${damage}`);
+  if (key === "plasma.melee") names.push("baton", "baton.room");
+  if (key === "plasma.pistol") names.push("stun", "stun.room");
+  return names;
 }
