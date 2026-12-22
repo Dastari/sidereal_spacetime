@@ -1,15 +1,19 @@
 import { FACTORY_PROFILES, MACHINE_SIZES } from "@sidereal/content/factory";
 import { describe, expect, it, vi } from "vitest";
 import { createSoundscape, type SoundState } from "./game-sound";
-import { beltMix } from "./ship-sound";
+import { beltMix, shipUrl } from "./ship-sound";
 import { takes } from "./ship-sound-catalogue";
+const files = vi.hoisted(() => ({
+  cold: new Set<string>(),
+  preload: vi.fn(async (_url: string) => {}),
+}));
 vi.mock("./sample-bank", () => {
   const ready = new Map<string, AudioBuffer>();
   return {
     SAMPLE_CACHE_BYTES: 32_000_000,
     sampleBank: () => ({
       get: (url: string) => {
-        if (url.endsWith(".room.opus")) return;
+        if (url.endsWith(".room.opus") || files.cold.has(url)) return;
         if (!ready.has(url))
           ready.set(url, {
             duration: 5,
@@ -19,7 +23,7 @@ vi.mock("./sample-bank", () => {
         return ready.get(url);
       },
       hold: () => () => {},
-      preload: async () => {},
+      preload: files.preload,
       stats: () => ({ bytes: 0, sounds: 0, waiting: 0 }),
     }),
   };
@@ -349,6 +353,68 @@ it("bounds a busy factory and lets an incoming missile preempt a caution", () =>
   ).toEqual(["caution.opus", "starved.opus", "incoming.opus"]);
 });
 
+it("runs one bed for each kind of moving thing, at its nearest member, and lets it go", () => {
+  const { sound, starts } = graph();
+  const frame: SoundState = {
+    scene: "deck",
+    powered: true,
+    thrust: 0,
+    speed: 0,
+    cruise: false,
+  };
+  const drone = { kind: "drone-hover", pan: 0 } as const;
+  const before = starts.length;
+  const running = () =>
+    starts
+      .slice(before)
+      .filter((n) =>
+        /(lift-cabin|drone-\w+)\.opus$/.test(
+          (n.buffer as unknown as { url?: string })?.url ?? "",
+        ),
+      );
+  sound.update({ ...frame, loops: [{ ...drone, distance: 90 }] });
+  expect(running()).toHaveLength(0);
+  const loops = [
+    { ...drone, distance: 20, pan: -0.8 },
+    { ...drone, distance: 4, pan: 0.5 },
+    { ...drone, kind: "drone-siren", distance: 4 },
+    { ...drone, kind: "lift-cabin", distance: 1, rate: 9 },
+  ] as const;
+  sound.update({ ...frame, loops });
+  sound.update({ ...frame, loops });
+  expect(running()).toHaveLength(3);
+  const url = (n: (typeof starts)[number]) =>
+    (n.buffer as unknown as { url: string }).url;
+  const hover = running().find((n) => url(n).includes("drone-hover"))!;
+  const cabin = running().find((n) => url(n).includes("lift-cabin"))!;
+  expect(hover.loop).toBe(true);
+  expect(
+    hover.outputs[0].outputs[0].pan.setTargetAtTime.mock.lastCall![0],
+  ).toBeCloseTo(0.5, 2);
+  expect(cabin.playbackRate.setTargetAtTime.mock.lastCall![0]).toBe(1.5);
+  sound.update(frame);
+  for (const n of running()) expect(n.stop).toHaveBeenCalledOnce();
+});
+it("loads the sounds of nearby things ahead, and only while they are missing", () => {
+  const { sound } = graph();
+  const clamp = shipUrl("dock-clamp");
+  const asked = () =>
+    files.preload.mock.calls.filter(([url]) => url === clamp).length;
+  const state: SoundState = {
+    scene: "deck",
+    powered: true,
+    thrust: 0,
+    speed: 0,
+    cruise: false,
+    soon: ["dock-clamp"],
+  };
+  files.cold.add(clamp);
+  sound.update(state);
+  expect(asked()).toBe(1);
+  files.cold.delete(clamp);
+  sound.update(state);
+  expect(asked()).toBe(1);
+});
 it("dips weapon fire under an alarm and lets it back afterwards", () => {
   const { sound, targets, voices } = graph();
   const shot = { kind: "shot", characterId: "me" } as const;

@@ -6,9 +6,11 @@
 import {
   STATION_PALETTE_COLUMNS,
   STATION_SLOTS,
+  type Point3,
   type StationSink,
   type StationSlot,
 } from "../station/geometry";
+import { stationKitGlows, type StationKitGlow } from "./kit-glows";
 
 /**
  * `clear` is see-through glass, `glow` the lit pane that can stand in for it,
@@ -264,6 +266,16 @@ export function createStationKit(
   paintRow: (paint: string) => number | undefined = () => undefined,
 ): StationKit {
   const byId = new Map([...pieces].map((piece) => [piece.id, piece]));
+  const glows = new Map<string, StationKitGlow[]>();
+  /** Lit panes show a room, not a lamp, so they have no soft edge. */
+  const glowsOf = (piece: StationKitPiece, layer: StationKitLayer) => {
+    if (layer !== "solid" && layer !== "signal") return [];
+    const key = `${piece.id}:${layer}`;
+    let found = glows.get(key);
+    if (!found)
+      glows.set(key, (found = stationKitGlows(piece.lods[0]?.[layer] ?? [])));
+    return found;
+  };
   return {
     has: (id) => byId.has(id),
     piece: (id) => byId.get(id),
@@ -290,6 +302,15 @@ export function createStationKit(
               paintRow(color === "amber" ? "safety" : "tractor"),
             );
           else target.lamp?.(at, watts, color);
+        }
+      if (!moving && target.glow)
+        for (const { paint, at, u, v, ...rest } of glowsOf(piece, layer)) {
+          const scale = (p: Point3) =>
+            stretch ? (p.map((n, k) => n * stretch[k]!) as Point3) : p;
+          target.glow(
+            { ...rest, at: scale(at), u: scale(u), v: scale(v) },
+            paint === undefined ? undefined : paintRow(paint),
+          );
         }
       for (const part of parts)
         target.mesh({

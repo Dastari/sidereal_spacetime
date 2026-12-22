@@ -1066,7 +1066,7 @@
       "axis": "y",
       "at": [54, 30],
       "width": 2,
-      "kind": "staff"
+      "kind": "sliding"
     },
     {
       "id": "street--inspect",
@@ -1704,7 +1704,8 @@
       "axis": "x",
       "at": [196, 54],
       "width": 4,
-      "kind": "airlock"
+      "kind": "airlock",
+      "chamber": 3
     },
     {
       "id": "lobby--ready",
@@ -1792,7 +1793,8 @@
       "axis": "y",
       "at": [172, 11],
       "width": 2,
-      "kind": "airlock"
+      "kind": "airlock",
+      "chamber": 3
     },
     {
       "id": "arena--drones",
@@ -1825,7 +1827,8 @@
       "axis": "y",
       "at": [122, 110],
       "width": 2,
-      "kind": "staff"
+      "kind": "staff",
+      "glazed": true
     },
     {
       "id": "counter--council",
@@ -1924,7 +1927,8 @@
       "axis": "x",
       "at": [167, 88],
       "width": 4,
-      "kind": "sliding"
+      "kind": "sliding",
+      "glazed": true
     },
     {
       "id": "eastgal--guild",
@@ -1935,7 +1939,8 @@
       "axis": "x",
       "at": [167, 76],
       "width": 4,
-      "kind": "sliding"
+      "kind": "sliding",
+      "glazed": true
     },
     {
       "id": "ring--view",
@@ -2087,7 +2092,7 @@
       "a": "lifth",
       "b": "factory",
       "axis": "y",
-      "at": [84, 54],
+      "at": [84, 60],
       "width": 6,
       "kind": "cargo"
     },
@@ -2174,7 +2179,10 @@
           "deck": 3,
           "room": "ring"
         }
-      ]
+      ],
+      "up": "n",
+      "landing": 2,
+      "exit": "w"
     },
     {
       "id": "l1-lift-2",
@@ -2185,15 +2193,18 @@
       "stops": [
         {
           "deck": 1,
-          "room": "wlobby"
+          "room": "wlobby",
+          "side": "e"
         },
         {
           "deck": 2,
-          "room": "atrium"
+          "room": "atrium",
+          "side": "e"
         },
         {
           "deck": 3,
-          "room": "ring"
+          "room": "ring",
+          "side": "w"
         }
       ]
     },
@@ -2206,15 +2217,18 @@
       "stops": [
         {
           "deck": 1,
-          "room": "wlobby"
+          "room": "wlobby",
+          "side": "w"
         },
         {
           "deck": 2,
-          "room": "atrium"
+          "room": "atrium",
+          "side": "w"
         },
         {
           "deck": 3,
-          "room": "ring"
+          "room": "ring",
+          "side": "e"
         }
       ]
     },
@@ -2233,14 +2247,15 @@
           "deck": 2,
           "room": "atrium"
         }
-      ]
+      ],
+      "up": "s"
     },
     {
       "id": "l2-stair-5",
       "name": "Freight",
       "wing": "main",
       "kind": "stair",
-      "rect": [65, 45, 68, 55],
+      "rect": [81, 45, 84, 55],
       "stops": [
         {
           "deck": 1,
@@ -2250,22 +2265,27 @@
           "deck": 2,
           "room": "flift"
         }
-      ]
+      ],
+      "up": "s",
+      "landing": 2,
+      "exit": "w"
     },
     {
       "id": "l2-goods-lift-6",
       "name": "Freight",
       "wing": "main",
       "kind": "goods-lift",
-      "rect": [69, 45, 75, 51],
+      "rect": [65, 45, 71, 51],
       "stops": [
         {
           "deck": 1,
-          "room": "lifth"
+          "room": "lifth",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "flift"
+          "room": "flift",
+          "side": "n"
         }
       ]
     },
@@ -2274,15 +2294,17 @@
       "name": "Freight",
       "wing": "main",
       "kind": "goods-lift",
-      "rect": [77, 45, 83, 51],
+      "rect": [73, 45, 79, 51],
       "stops": [
         {
           "deck": 1,
-          "room": "lifth"
+          "room": "lifth",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "flift"
+          "room": "flift",
+          "side": "n"
         }
       ]
     },
@@ -2301,7 +2323,10 @@
           "deck": 2,
           "room": "hall"
         }
-      ]
+      ],
+      "up": "n",
+      "landing": 2,
+      "exit": "e"
     },
     {
       "id": "l3-lift-9",
@@ -2312,11 +2337,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "shops"
+          "room": "shops",
+          "side": "e"
         },
         {
           "deck": 2,
-          "room": "hall"
+          "room": "hall",
+          "side": "e"
         }
       ]
     },
@@ -2335,7 +2362,10 @@
           "deck": 3,
           "room": "view"
         }
-      ]
+      ],
+      "up": "w",
+      "landing": 1.5,
+      "exit": "s"
     },
     {
       "id": "l4-lift-11",
@@ -2346,11 +2376,13 @@
       "stops": [
         {
           "deck": 2,
-          "room": "lobby"
+          "room": "lobby",
+          "side": "n"
         },
         {
           "deck": 3,
-          "room": "view"
+          "room": "view",
+          "side": "s"
         }
       ]
     },
@@ -2369,7 +2401,8 @@
           "deck": 3,
           "room": "hotel"
         }
-      ]
+      ],
+      "up": "e"
     },
     {
       "id": "l5-lift-13",
@@ -2380,11 +2413,13 @@
       "stops": [
         {
           "deck": 2,
-          "room": "lounge"
+          "room": "lounge",
+          "side": "s"
         },
         {
           "deck": 3,
-          "room": "hotel"
+          "room": "hotel",
+          "side": "s"
         }
       ]
     },
@@ -2397,11 +2432,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "ware"
+          "room": "ware",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "guns"
+          "room": "guns",
+          "side": "s"
         }
       ]
     },
@@ -2414,11 +2451,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "ware"
+          "room": "ware",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "armour"
+          "room": "armour",
+          "side": "s"
         }
       ]
     },
@@ -2431,11 +2470,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "general"
+          "room": "general",
+          "side": "n"
         }
       ]
     },
@@ -2448,11 +2489,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "eva-shop"
+          "room": "eva-shop",
+          "side": "n"
         }
       ]
     },
@@ -2465,11 +2508,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "food"
+          "room": "food",
+          "side": "n"
         }
       ]
     },
@@ -2482,11 +2527,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "plant"
+          "room": "plant",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "engines"
+          "room": "engines",
+          "side": "s"
         }
       ]
     },
@@ -2499,11 +2546,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "plant"
+          "room": "plant",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "power-s"
+          "room": "power-s",
+          "side": "s"
         }
       ]
     },
@@ -2516,11 +2565,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "shops"
+          "room": "shops",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "mounts"
+          "room": "mounts",
+          "side": "n"
         }
       ]
     },
@@ -2533,11 +2584,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "shops"
+          "room": "shops",
+          "side": "n"
         },
         {
           "deck": 2,
-          "room": "paint"
+          "room": "paint",
+          "side": "n"
         }
       ]
     },
@@ -2550,11 +2603,13 @@
       "stops": [
         {
           "deck": 1,
-          "room": "factory"
+          "room": "factory",
+          "side": "s"
         },
         {
           "deck": 2,
-          "room": "armoury"
+          "room": "armoury",
+          "side": "s"
         }
       ]
     }
@@ -3131,6 +3186,33 @@
       "kind": "drone-pad",
       "at": [140, 42],
       "rotationDeg": 0
+    },
+    {
+      "id": "drone-console-ready",
+      "wing": "main",
+      "deck": 2,
+      "room": "ready",
+      "kind": "drone-console",
+      "at": [114.5, 45.25],
+      "rotationDeg": 0
+    },
+    {
+      "id": "drone-console-dcontrol",
+      "wing": "main",
+      "deck": 3,
+      "room": "dcontrol",
+      "kind": "drone-console",
+      "at": [114.5, 45],
+      "rotationDeg": 270
+    },
+    {
+      "id": "damage-board-arena",
+      "wing": "main",
+      "deck": 2,
+      "room": "arena",
+      "kind": "damage-board",
+      "at": [124, 51.25],
+      "rotationDeg": 180
     },
     {
       "id": "drone-dock-38",
@@ -4025,6 +4107,33 @@
       "at": [113.2, 38.1],
       "rotationDeg": 0,
       "group": "ammo"
+    },
+    {
+      "id": "scanner-gate-1",
+      "wing": "main",
+      "deck": 2,
+      "room": "security",
+      "kind": "scanner-gate",
+      "at": [128.3, 103.5],
+      "rotationDeg": 0
+    },
+    {
+      "id": "scanner-gate-2",
+      "wing": "main",
+      "deck": 2,
+      "room": "security",
+      "kind": "scanner-gate",
+      "at": [131.3, 103.5],
+      "rotationDeg": 0
+    },
+    {
+      "id": "scanner-gate-3",
+      "wing": "main",
+      "deck": 2,
+      "room": "security",
+      "kind": "scanner-gate",
+      "at": [134.3, 103.5],
+      "rotationDeg": 0
     }
   ]
 }

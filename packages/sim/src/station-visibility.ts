@@ -50,10 +50,10 @@ export function stationVisibilityGraph(
     portals: [
       ...deck.openings
         .filter(({ kind }) => kind !== "berth")
-        .map(({ id, kind, a, b, rooms }) => {
+        .map(({ id, kind, glazed, a, b, rooms }) => {
           const portal: VisibilityPortalKind = stationOpeningAlwaysOpen(kind)
             ? "open_passage"
-            : kind === "window" || kind === "glass"
+            : glazed
               ? "glazed"
               : "door";
           return {

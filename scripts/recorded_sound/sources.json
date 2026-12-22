@@ -28,6 +28,18 @@
     ]
   },
   {
+    "id": "130153",
+    "title": "Circuit Breaker 2 DP.wav",
+    "author": "sribubba",
+    "page": "https://freesound.org/people/sribubba/sounds/130153/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/130/130153_15663-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "f6d6c060b53f911bcc8d8767b07c6f26b4e9150b00533982558b4356598f45ff",
+    "clips": ["ship/reactor-breaker-off", "ship/reactor-breaker-on"]
+  },
+  {
     "id": "131930",
     "title": "Industrial Air Horn",
     "author": "mcpable",
@@ -67,7 +79,13 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "276417b86edc2b1354d3b5c90f4ba768842ad1897540d521e42f96cd9841e5fa",
-    "clips": ["ship/reactor"]
+    "clips": [
+      "ship/reactor",
+      "ship/reactor-breaker-off",
+      "ship/reactor-breaker-on",
+      "ship/station-dark",
+      "ship/station-light"
+    ]
   },
   {
     "id": "145506",
@@ -145,6 +163,30 @@
     "clips": ["ship/incoming"]
   },
   {
+    "id": "161228",
+    "title": "Large Metal Lift Door Opening.wav",
+    "author": "lolamadeus",
+    "page": "https://freesound.org/people/lolamadeus/sounds/161228/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/161/161228_544580-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "32eed2f49b942020ed9a4380c6419c757479613a565e57910e89cbfdf7c02c35",
+    "clips": ["ship/cargo-door-open", "ship/goods-doors-open"]
+  },
+  {
+    "id": "161230",
+    "title": "Large Metal Lift Door Closing.wav",
+    "author": "lolamadeus",
+    "page": "https://freesound.org/people/lolamadeus/sounds/161230/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/161/161230_544580-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "a2ac58db49a8ab26da3098ce4a2868bb36d2c1001919c2b6aa4f9b694c2fdd5d",
+    "clips": ["ship/cargo-door-close", "ship/goods-doors-close"]
+  },
+  {
     "id": "164632",
     "title": "Door sliding open 2.wav",
     "author": "deleted_user_2104797",
@@ -154,7 +196,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "d4df7e023d1b85c01b4bb902261cd092f690372bfc427610ae5b8d44e3b71d1e",
-    "clips": ["ship/hatch"]
+    "clips": ["ship/collar-in", "ship/collar-out", "ship/hatch"]
   },
   {
     "id": "166014",
@@ -463,7 +505,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "4e3367d639cb7003fe4bcca9153f1c30aca6299c8abf26fae48ba0a665ecdfde",
-    "clips": ["ship/ramp"]
+    "clips": ["ship/collar-in", "ship/collar-out", "ship/ramp"]
   },
   {
     "id": "232447",
@@ -475,7 +517,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "8198954bed1b3feb543368fca6ebc411293dd4243889bac4e4b7c5f6652d7279",
-    "clips": ["ship/lights"]
+    "clips": ["ship/lights", "ship/station-light"]
   },
   {
     "id": "232954",
@@ -490,6 +532,18 @@
     "clips": ["weapons/ballistic.shotgun", "weapons/ballistic.shotgun.room"]
   },
   {
+    "id": "239498",
+    "title": "Hand cranked siren.wav",
+    "author": "mikewest",
+    "page": "https://freesound.org/people/mikewest/sounds/239498/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/239/239498_109726-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "795975275a84720a4676c675e5c1e264673068a140d644f9f3e987c7f6c30f15",
+    "clips": ["ship/drone-siren"]
+  },
+  {
     "id": "244230",
     "title": "Gas Torch Burn",
     "author": "SyntaxSeed",
@@ -500,6 +554,18 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "668a967d7b1d56f6c9c5802f9a1663e78d7a767e109140929f47d9a909d3e374",
     "clips": ["ship/smelter"]
+  },
+  {
+    "id": "246351",
+    "title": "Parrot AR.Drone 2.0 indoors.mp3",
+    "author": "finiteresource",
+    "page": "https://freesound.org/people/finiteresource/sounds/246351/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/246/246351_4530387-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "b0423d5e1e81e6a32526f0c890908243d1af44f9f311216e71788a957b9046cc",
+    "clips": ["ship/drone-down", "ship/drone-wake"]
   },
   {
     "id": "249146",
@@ -535,6 +601,7 @@
       "ship/cruise-off",
       "ship/cruise-on",
       "ship/damage",
+      "ship/dock-clamp",
       "ship/explosion",
       "ship/extractor",
       "ship/flak",
@@ -545,6 +612,8 @@
       "ship/missile",
       "ship/pdc",
       "ship/railgun",
+      "ship/reactor-breaker-off",
+      "ship/reactor-breaker-on",
       "ship/shield",
       "ship/shield-down",
       "ship/shield-up",
@@ -659,6 +728,18 @@
     ]
   },
   {
+    "id": "263022",
+    "title": "Quadrocopter Take-Off And Landing",
+    "author": "Alcappuccino",
+    "page": "https://freesound.org/people/Alcappuccino/sounds/263022/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/263/263022_4536481-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "9497991b9008714d9d03bbcc6bad44e9cb072b87effde6c4b9b68c283280abdb",
+    "clips": ["ship/drone-heavy"]
+  },
+  {
     "id": "263513",
     "title": "AR15 Various Sounds",
     "author": "wadaltmon",
@@ -760,6 +841,18 @@
     "clips": ["ship/cargo"]
   },
   {
+    "id": "332036",
+    "title": "Parrot AR drone 2.0 take off, flight and landing",
+    "author": "timsc",
+    "page": "https://freesound.org/people/timsc/sounds/332036/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/332/332036_266678-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "1a9e224ce3060ff6d32b8cdbaf51af0f5b08f9d9388a09e4f7ed6600bd5a9041",
+    "clips": ["ship/drone-down"]
+  },
+  {
     "id": "336640",
     "title": "Alarm, Air Raid Siren, Test, Devonport, Sony PCM M-10.wav",
     "author": "audiojacked",
@@ -824,6 +917,18 @@
     ]
   },
   {
+    "id": "349140",
+    "title": "Tilt Train Door Open 2B",
+    "author": "Yoyodaman234",
+    "page": "https://freesound.org/people/Yoyodaman234/sounds/349140/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/349/349140_2792951-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "ab5441e7340e963b88fe6f8dc38c888255713b16a60282557c0fc8bff804c431",
+    "clips": ["ship/station-door-close", "ship/station-door-open"]
+  },
+  {
     "id": "349689",
     "title": "070916 Machine room server rack fans 3.wav",
     "author": "thaighaudio",
@@ -834,6 +939,18 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "18d6bb21e362686a9645e2c1b770d9d3bb56d4e0e2df2799122c9ee90905bb3f",
     "clips": ["ship/bridge"]
+  },
+  {
+    "id": "350641",
+    "title": "Van/shop Shutter.wav",
+    "author": "darranambler",
+    "page": "https://freesound.org/people/darranambler/sounds/350641/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/350/350641_4317299-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "46ae2788779e4c3b878a735ce45cf08adaa3ba633d73d9b9b1a6b662b4a88c00",
+    "clips": ["ship/shutter-down", "ship/shutter-up"]
   },
   {
     "id": "351790",
@@ -871,6 +988,18 @@
       "weapons/plasma.melee",
       "weapons/plasma.melee.room"
     ]
+  },
+  {
+    "id": "360376",
+    "title": "Power Up, Power Down",
+    "author": "dsebeste",
+    "page": "https://freesound.org/people/dsebeste/sounds/360376/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/360/360376_3907739-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "093314d0611824e25c1bf651cad9a30f2933780078e37e3104c75533e35a6225",
+    "clips": ["ship/station-dark"]
   },
   {
     "id": "366100",
@@ -958,7 +1087,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "60e8f0ce9894bfde5e9f2468e381672b774d2d06ee8f47bd890211829508b6be",
-    "clips": ["ship/equip", "ship/pickup"]
+    "clips": ["ship/drone-wake", "ship/equip", "ship/pickup"]
   },
   {
     "id": "387924",
@@ -1149,8 +1278,10 @@
     "sha256": "ffd8e3cc4eebf2ea6676ac694755f697899f6386eb3ef74dcef2bd4dc947dd3e",
     "clips": [
       "ship/damage",
+      "ship/drone-down",
       "ship/drydock",
       "ship/fault",
+      "ship/reactor-breaker-off",
       "ship/shield",
       "ship/shield-down",
       "ship/ship-laser",
@@ -1218,7 +1349,15 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "e1e9a84a1416b59c2f55f9e79ea12140aa9ab8ec873627d2cb7f99ed792f1e2a",
-    "clips": ["ship/cargo", "ship/engine-room", "ship/reactor"]
+    "clips": [
+      "ship/cargo",
+      "ship/engine-room",
+      "ship/reactor",
+      "ship/reactor-breaker-off",
+      "ship/reactor-breaker-on",
+      "ship/station-dark",
+      "ship/station-light"
+    ]
   },
   {
     "id": "398937",
@@ -1257,6 +1396,25 @@
     "clips": ["weapons/ballistic.pistol", "weapons/ballistic.pistol.room"]
   },
   {
+    "id": "403075",
+    "title": "Homemade hydraulic hoist.aif",
+    "author": "chainsaw_dinner_party",
+    "page": "https://freesound.org/people/chainsaw_dinner_party/sounds/403075/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/403/403075_7786792-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "0ab263f14e27e8863c88de62844e9c2d9aa2d050a9055434eea7e5283ac7635e",
+    "clips": [
+      "ship/blast-door-close",
+      "ship/blast-door-open",
+      "ship/collar-in",
+      "ship/collar-out",
+      "ship/dock-clamp",
+      "ship/dock-release"
+    ]
+  },
+  {
     "id": "403247",
     "title": "Tape Deck Buttons and Switches",
     "author": "Nekkowe",
@@ -1289,9 +1447,17 @@
     "sha256": "7d47db3055687043178bbfa73f930ff99eb5a04ea70c2d29feacda520ebcbad4",
     "clips": [
       "ship/advanced_alloy_forge",
+      "ship/blast-door-close",
+      "ship/blast-door-open",
       "ship/capital_forge",
+      "ship/cargo-door-close",
+      "ship/cargo-door-open",
       "ship/damage",
+      "ship/dock-clamp",
+      "ship/drone-down",
       "ship/extractor",
+      "ship/goods-doors-close",
+      "ship/goods-doors-open",
       "ship/hatch",
       "ship/hull-hit",
       "ship/railgun",
@@ -1505,6 +1671,18 @@
     "clips": ["ship/biotech_vat", "ship/chemical_refinery"]
   },
   {
+    "id": "439499",
+    "title": "Train Door Opening",
+    "author": "iamaviolin",
+    "page": "https://freesound.org/people/iamaviolin/sounds/439499/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/439/439499_6470379-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "9de7cf2fefffade30164be63e020e855574a1d6948c2f0c46dca25561a863d0c",
+    "clips": ["ship/station-door-close", "ship/station-door-open"]
+  },
+  {
     "id": "445775",
     "title": "Metal thud.WAV",
     "author": "DDT197",
@@ -1519,10 +1697,12 @@
       "ship/chemical_refinery",
       "ship/click",
       "ship/close",
+      "ship/collar-seal",
       "ship/composite_fabricator",
       "ship/confirm",
       "ship/corner",
       "ship/death",
+      "ship/door-crank",
       "ship/drydock",
       "ship/empty",
       "ship/equip",
@@ -1530,10 +1710,14 @@
       "ship/fabricator_sm",
       "ship/feed",
       "ship/gate",
+      "ship/glass-door-close",
+      "ship/glass-door-open",
       "ship/grating",
       "ship/harness",
       "ship/item",
       "ship/lift",
+      "ship/lift-doors-close",
+      "ship/lift-doors-open",
       "ship/machine-start",
       "ship/magboot",
       "ship/merge",
@@ -1542,6 +1726,8 @@
       "ship/puff",
       "ship/ramp-roller",
       "ship/seat",
+      "ship/station-dark",
+      "ship/station-light",
       "ship/step",
       "weapons/ballistic.melee",
       "weapons/ballistic.melee.room",
@@ -1609,6 +1795,8 @@
     "sha256": "680d3bfaaa256d58d2efbe651d62a50df03eb9e1dcde2de4de9fadb3342ffb97",
     "clips": [
       "ship/airlock",
+      "ship/blast-door-close",
+      "ship/blast-door-open",
       "ship/capital_forge",
       "ship/door-close",
       "ship/door-open",
@@ -1616,6 +1804,8 @@
       "ship/recycler",
       "ship/repressurize",
       "ship/smelter",
+      "ship/station-door-close",
+      "ship/station-door-open",
       "weapons/cylinder.ready",
       "weapons/impact.ballistic.armor",
       "weapons/impact.ballistic.glass",
@@ -1708,6 +1898,8 @@
     "clips": [
       "ship/breaker",
       "ship/machine-start",
+      "ship/reactor-breaker-off",
+      "ship/reactor-breaker-on",
       "weapons/grenade",
       "weapons/grenade.room",
       "weapons/part.plasma.dry",
@@ -1730,10 +1922,13 @@
       "ship/caution",
       "ship/critical",
       "ship/docking",
+      "ship/door-refused",
+      "ship/drone-alert",
       "ship/error",
       "ship/fire",
       "ship/incoming",
       "ship/intruder",
+      "ship/lift-arrive",
       "ship/lock",
       "ship/notice",
       "ship/notify",
@@ -1764,7 +1959,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "16778c61c15f338b03bf818d1674878c62dc39689841488e868d3409e1fa3451",
-    "clips": ["ship/batch-done", "ship/item", "ship/merge"]
+    "clips": ["ship/batch-done", "ship/drone-down", "ship/item", "ship/merge"]
   },
   {
     "id": "457294",
@@ -1779,12 +1974,19 @@
     "clips": [
       "ship/airlock",
       "ship/batch-done",
+      "ship/blast-door-close",
+      "ship/blast-door-open",
       "ship/boost-off",
+      "ship/collar-seal",
       "ship/composite_fabricator",
       "ship/death",
+      "ship/dock-clamp",
+      "ship/dock-release",
       "ship/fabricator_lg",
       "ship/fabricator_md",
       "ship/gate",
+      "ship/glass-door-close",
+      "ship/glass-door-open",
       "ship/jet-burst",
       "ship/lift-stop",
       "ship/overheat",
@@ -1847,6 +2049,18 @@
     ]
   },
   {
+    "id": "467284",
+    "title": "Creaky Elevator Descending.wav",
+    "author": "XfiXy8",
+    "page": "https://freesound.org/people/XfiXy8/sounds/467284/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/467/467284_9895957-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "f77b29fec287e0aa1b9498681480096809ea54bce18e08c080bea994876883e3",
+    "clips": ["ship/lift-cabin"]
+  },
+  {
     "id": "475313",
     "title": "Fire door closing",
     "author": "wlabarron",
@@ -1859,19 +2073,34 @@
     "clips": [
       "ship/advanced_alloy_forge",
       "ship/airlock",
+      "ship/blast-door-close",
+      "ship/blast-door-open",
       "ship/blocked",
+      "ship/cabin-stop",
       "ship/cannon",
       "ship/capital_forge",
+      "ship/cargo-door-close",
+      "ship/cargo-door-open",
       "ship/clamps",
+      "ship/collar-in",
+      "ship/collar-out",
       "ship/composite_fabricator",
       "ship/creak",
+      "ship/dock-clamp",
+      "ship/dock-release",
       "ship/door-close",
+      "ship/door-crank",
       "ship/door-open",
+      "ship/drone-down",
       "ship/extractor",
       "ship/fabricator_lg",
       "ship/fabricator_md",
+      "ship/goods-doors-close",
+      "ship/goods-doors-open",
       "ship/hatch",
       "ship/jam",
+      "ship/lift-doors-close",
+      "ship/lift-doors-open",
       "ship/lift-stop",
       "ship/missile",
       "ship/pdc",
@@ -1880,8 +2109,16 @@
       "ship/power-loss",
       "ship/power-up",
       "ship/ramp",
+      "ship/reactor-breaker-off",
+      "ship/reactor-breaker-on",
       "ship/repressurize",
       "ship/shutdown",
+      "ship/shutter-down",
+      "ship/shutter-up",
+      "ship/station-dark",
+      "ship/station-door-close",
+      "ship/station-door-open",
+      "ship/station-light",
       "ship/stopping",
       "weapons/ballistic.heavy-gun",
       "weapons/ballistic.heavy-gun.room"
@@ -1981,7 +2218,12 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "d1988dce5de941bfcc7f8355e3a45712f20fa6c614caf4b4569fbff95a4360d0",
     "clips": [
+      "ship/blast-door-close",
+      "ship/blast-door-open",
       "ship/creak",
+      "ship/dock-clamp",
+      "ship/dock-release",
+      "ship/door-crank",
       "ship/explosion",
       "ship/hull-hit",
       "ship/ramp",
@@ -2001,6 +2243,7 @@
     "clips": [
       "ship/airlock",
       "ship/breach",
+      "ship/collar-seal",
       "ship/hatch",
       "ship/jet-burst",
       "ship/overheat",
@@ -2045,6 +2288,18 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "3a3e563d676806343f28a0c7c2d6f03907f4bae32ab50ad980d0d399b0cc15c0",
     "clips": ["ship/extractor"]
+  },
+  {
+    "id": "518037",
+    "title": "Fan motor",
+    "author": "Rvgerxini",
+    "page": "https://freesound.org/people/Rvgerxini/sounds/518037/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/518/518037_9453283-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "a4d8091a9d5067f18cc665549e94ecabf86524a250346774c13fc2458c5622d1",
+    "clips": ["ship/drone-heavy"]
   },
   {
     "id": "519027",
@@ -2154,6 +2409,23 @@
     ]
   },
   {
+    "id": "557377",
+    "title": "Electric shutters opening - close up",
+    "author": "khenshom",
+    "page": "https://freesound.org/people/khenshom/sounds/557377/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/557/557377_6652872-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "5e4aa604f0dfcfe8b5a970e299549dfc8e4946e28848fe8a272b561782b73d77",
+    "clips": [
+      "ship/cargo-door-close",
+      "ship/cargo-door-open",
+      "ship/shutter-down",
+      "ship/shutter-up"
+    ]
+  },
+  {
     "id": "563138",
     "title": "Foley_Object_Flame_Thrower_Loop_Stereo.wav",
     "author": "Nox_Sound",
@@ -2180,10 +2452,13 @@
       "ship/caution",
       "ship/critical",
       "ship/docking",
+      "ship/door-refused",
+      "ship/drone-alert",
       "ship/error",
       "ship/fire",
       "ship/incoming",
       "ship/intruder",
+      "ship/lift-arrive",
       "ship/lock",
       "ship/notice",
       "ship/notify",
@@ -2240,7 +2515,13 @@
       "ship/airlock",
       "ship/door-close",
       "ship/door-open",
-      "ship/repressurize"
+      "ship/glass-door-close",
+      "ship/glass-door-open",
+      "ship/lift-doors-close",
+      "ship/lift-doors-open",
+      "ship/repressurize",
+      "ship/station-door-close",
+      "ship/station-door-open"
     ]
   },
   {
@@ -2253,7 +2534,13 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "73fc9f53333963774e19e2234d335b36219df9e010997fbf198d4bb5da2bb4dd",
-    "clips": ["ship/item", "ship/land"]
+    "clips": [
+      "ship/collar-seal",
+      "ship/glass-door-close",
+      "ship/glass-door-open",
+      "ship/item",
+      "ship/land"
+    ]
   },
   {
     "id": "591069",
@@ -2412,6 +2699,18 @@
     "clips": ["ship/seat"]
   },
   {
+    "id": "635853",
+    "title": "Drone takeoff",
+    "author": "clubmydia+",
+    "page": "https://freesound.org/people/clubmydia+/sounds/635853/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/635/635853_11720717-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "785c2319db5000c8960f4403b13350b746cf677707638648cef356c9a4122f74",
+    "clips": ["ship/drone-hover"]
+  },
+  {
     "id": "648134",
     "title": "Window break.wav",
     "author": "5plus5equalspatata",
@@ -2439,11 +2738,14 @@
     "sha256": "43f83e2ae2632c452254b9242a9a33a1ad648f247d55fd74f24814ebf084996d",
     "clips": [
       "ship/close",
+      "ship/door-crank",
       "ship/item",
       "ship/land",
       "ship/magboot",
       "ship/open",
       "ship/pickup",
+      "ship/reactor-breaker-off",
+      "ship/reactor-breaker-on",
       "ship/step",
       "weapons/ballistic.melee",
       "weapons/ballistic.melee.room",
@@ -2533,11 +2835,24 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "a0b43e6e80cb98bb79bb66ea9ed9cf4967fed32dbb0f1aa73558f802a8fbd865",
     "clips": [
+      "ship/drone-down",
       "ship/item",
       "weapons/part.ballistic.drop",
       "weapons/part.laser.drop",
       "weapons/part.plasma.drop"
     ]
+  },
+  {
+    "id": "677833",
+    "title": "Tiny Hawk 2 short flight.wav",
+    "author": "Sadiquecat",
+    "page": "https://freesound.org/people/Sadiquecat/sounds/677833/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/677/677833_5287430-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "d3e71841baf6268de50a1e1fc962faeb3e3ee6080848904d687876c717271624",
+    "clips": ["ship/drone-hover"]
   },
   {
     "id": "679018",
@@ -2550,6 +2865,30 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "5c6287d6d90e66859c15e699129bcfb03cb5a66607d7bae97b5b1fca74176236",
     "clips": ["ship/recycler"]
+  },
+  {
+    "id": "683298",
+    "title": "Dji Mavic Mini 2 hover above ground UP-DOWN XY mic placement Zoom H5.wav",
+    "author": "Sadiquecat",
+    "page": "https://freesound.org/people/Sadiquecat/sounds/683298/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/683/683298_5287430-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "19b21284456fda2de414e8f9b25315b617e39098ce8d5543867efe822e518677",
+    "clips": ["ship/drone-heavy"]
+  },
+  {
+    "id": "693569",
+    "title": "Solenoid switches",
+    "author": "schots",
+    "page": "https://freesound.org/people/schots/sounds/693569/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/693/693569_954919-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "d9e958e29898be590cc0ca4c361c855ab3eff5234069f6e76e3bbd4fdf48d750",
+    "clips": ["ship/station-dark", "ship/station-light"]
   },
   {
     "id": "696023",
@@ -2686,6 +3025,18 @@
       "ship/pass",
       "ship/shutdown"
     ]
+  },
+  {
+    "id": "707028",
+    "title": "Ratchet strap.wav",
+    "author": "MioMeg",
+    "page": "https://freesound.org/people/MioMeg/sounds/707028/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/707/707028_14780649-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "0e438e35862f6e3263cad84c480d97d869917c69e25fa011f0611c0ead10a16c",
+    "clips": ["ship/door-crank"]
   },
   {
     "id": "712085",
@@ -3023,6 +3374,7 @@
       "ship/airlock",
       "ship/breach",
       "ship/breaker",
+      "ship/cabin-stop",
       "ship/caution",
       "ship/clamps",
       "ship/console",
@@ -3032,9 +3384,16 @@
       "ship/death",
       "ship/docking",
       "ship/door-close",
+      "ship/door-crank",
       "ship/door-open",
+      "ship/door-refused",
+      "ship/drone-alert",
+      "ship/drone-down",
+      "ship/drone-wake",
       "ship/equip",
       "ship/fire",
+      "ship/glass-door-close",
+      "ship/glass-door-open",
       "ship/grating",
       "ship/harness",
       "ship/hurt",
@@ -3042,6 +3401,9 @@
       "ship/intruder",
       "ship/item",
       "ship/land",
+      "ship/lift-arrive",
+      "ship/lift-doors-close",
+      "ship/lift-doors-open",
       "ship/lift-stop",
       "ship/lights",
       "ship/lock",
@@ -3058,6 +3420,10 @@
       "ship/seat",
       "ship/shield-down",
       "ship/shield-up",
+      "ship/shutter-down",
+      "ship/shutter-up",
+      "ship/station-door-close",
+      "ship/station-door-open",
       "ship/step",
       "ship/warning",
       "weapons/ballistic.assault-rifle",
@@ -3150,11 +3516,22 @@
     "sha256": "9555fb4a5ebc450e2ddee7792a444a627878910fc7cc24d743b6660c2da0498a",
     "clips": [
       "ship/batch-done",
+      "ship/blast-door-close",
+      "ship/blast-door-open",
       "ship/blocked",
+      "ship/cargo-door-close",
+      "ship/cargo-door-open",
+      "ship/collar-in",
+      "ship/collar-out",
+      "ship/collar-seal",
       "ship/corner",
+      "ship/dock-clamp",
+      "ship/dock-release",
       "ship/fault",
       "ship/feed",
       "ship/gate",
+      "ship/goods-doors-close",
+      "ship/goods-doors-open",
       "ship/hatch",
       "ship/hull-hit",
       "ship/ignite",
@@ -3164,8 +3541,12 @@
       "ship/power-loss",
       "ship/ramp",
       "ship/ramp-roller",
+      "ship/reactor-breaker-off",
+      "ship/reactor-breaker-on",
       "ship/shutdown",
       "ship/starved",
+      "ship/station-dark",
+      "ship/station-light",
       "ship/stopping"
     ]
   },
@@ -3203,14 +3584,24 @@
       "ship/airlock",
       "ship/belt",
       "ship/blocked",
+      "ship/cabin-stop",
+      "ship/cargo-door-close",
+      "ship/cargo-door-open",
+      "ship/drone-alert",
+      "ship/drone-wake",
       "ship/jam",
       "ship/lift",
+      "ship/lift-doors-close",
+      "ship/lift-doors-open",
       "ship/lift-stop",
       "ship/polymer_plant",
       "ship/power-loss",
       "ship/ramp",
+      "ship/reactor-breaker-off",
       "ship/repressurize",
-      "ship/scan"
+      "ship/scan",
+      "ship/shutter-down",
+      "ship/shutter-up"
     ]
   },
   {
@@ -3278,6 +3669,18 @@
     ]
   },
   {
+    "id": "788542",
+    "title": "Small Delivery Stair Lift (Freight Elevator)",
+    "author": "SoariNBlu",
+    "page": "https://freesound.org/people/SoariNBlu/sounds/788542/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/788/788542_13309460-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "d721ca28822154e1dcbcaffaf1eeb6eb09aa1d5f966e09c7fd5afe9ba029e640",
+    "clips": ["ship/lift-cabin"]
+  },
+  {
     "id": "789222",
     "title": "Fly-by whiz SFX (subsonic)",
     "author": "modusmogulus",
@@ -3319,6 +3722,18 @@
     ]
   },
   {
+    "id": "797930",
+    "title": "Brass_Switches_and_Levers_Steampunk/Dieslpunk",
+    "author": "SoundsofTheMachine",
+    "page": "https://freesound.org/people/SoundsofTheMachine/sounds/797930/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/797/797930_7602203-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "aa7a28b7099b033db5dea9a561fc5ec4e56201a941300d31d093c699ac3261c7",
+    "clips": ["ship/reactor-breaker-off", "ship/reactor-breaker-on"]
+  },
+  {
     "id": "798870",
     "title": "Work boots on wood floor",
     "author": "Stefan021",
@@ -3329,6 +3744,23 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "bb7f3428744453461c72c023976ee76421a84e43c25db1a1f3960fac4468a5c4",
     "clips": ["ship/death", "ship/grating", "ship/land", "ship/step"]
+  },
+  {
+    "id": "807384",
+    "title": "Contactor/motor overload relay noises",
+    "author": "tt_runscript",
+    "page": "https://freesound.org/people/tt_runscript/sounds/807384/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/807/807384_5365416-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "3cef4579d30352ad16f6f6720a109c011537b17d34c2ecbf27acd220c049d2a1",
+    "clips": [
+      "ship/reactor-breaker-off",
+      "ship/reactor-breaker-on",
+      "ship/station-dark",
+      "ship/station-light"
+    ]
   },
   {
     "id": "811949",
@@ -3342,11 +3774,21 @@
     "sha256": "bc42b1acc7f02af8edb7dc6571558e1e0050d7f9574283e3c3e4084dc139c81b",
     "clips": [
       "ship/airlock",
+      "ship/blast-door-close",
+      "ship/blast-door-open",
+      "ship/collar-in",
+      "ship/collar-out",
+      "ship/dock-release",
       "ship/door-close",
+      "ship/door-refused",
       "ship/flak",
+      "ship/goods-doors-close",
+      "ship/goods-doors-open",
       "ship/hatch",
       "ship/ramp",
       "ship/repressurize",
+      "ship/shutter-down",
+      "ship/station-door-close",
       "weapons/ballistic.launcher",
       "weapons/ballistic.launcher.room",
       "weapons/part.plasma.drop",
@@ -3626,7 +4068,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "1384a577553258606c15ce81c0c935744dd3223a783f99428d504f9d0dcc01d9",
-    "clips": ["ship/bridge"]
+    "clips": ["ship/bridge", "ship/lift-cabin"]
   },
   {
     "id": "870770",
@@ -3643,24 +4085,38 @@
       "ship/batch-done",
       "ship/breach",
       "ship/breaker",
+      "ship/cabin-stop",
+      "ship/cargo-door-close",
+      "ship/cargo-door-open",
       "ship/caution",
       "ship/chemical_refinery",
       "ship/clamps",
+      "ship/collar-in",
+      "ship/collar-out",
+      "ship/collar-seal",
       "ship/composite_fabricator",
       "ship/confirm",
       "ship/critical",
       "ship/cruise-on",
       "ship/docking",
+      "ship/door-refused",
+      "ship/drone-alert",
+      "ship/drone-wake",
       "ship/drydock",
       "ship/error",
       "ship/fabricator_sm",
       "ship/fault",
       "ship/fire",
       "ship/gate",
+      "ship/glass-door-close",
+      "ship/glass-door-open",
       "ship/ignite",
       "ship/incoming",
       "ship/intruder",
       "ship/lift",
+      "ship/lift-arrive",
+      "ship/lift-doors-close",
+      "ship/lift-doors-open",
       "ship/lights",
       "ship/lock",
       "ship/machine-start",
@@ -3681,6 +4137,8 @@
       "ship/shield-up",
       "ship/ship-laser",
       "ship/shutdown",
+      "ship/shutter-down",
+      "ship/shutter-up",
       "ship/warning",
       "weapons/laser.assault-rifle",
       "weapons/laser.assault-rifle.room",
