@@ -456,6 +456,8 @@ import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
 import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
+import * as armoury from "./armoury";
+import * as armouryTables from "./armoury-tables";
 import {
   transitGateStructure,
   transitGateState,
@@ -827,6 +829,7 @@ const db = schema(
     droneScore: droneTables.droneScore,
     droneBoard: droneTables.droneBoard,
     arenaFighter: droneTables.arenaFighter,
+    armouryCopy: armouryTables.armouryCopy,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -3898,6 +3901,24 @@ export const clearDrones = db.reducer(
 export const setArenaAmmo = db.reducer(
   { endless: t.bool() },
   auth.gameAction(alive(drones.setArenaAmmo), true),
+);
+export const ownTestItems = db.view(
+  { name: "own_test_items", public: true },
+  t.array(armouryTables.armouryCopyProjection),
+  auth.gameView(armoury.testItemsView),
+);
+export const takeFromArmoury = db.reducer(
+  {
+    crateId: t.string(),
+    entryId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(armoury.takeFromArmoury), true),
+);
+export const returnTestItems = db.reducer(
+  { expectedRevision: t.u64(), operationId: t.string() },
+  auth.gameAction(alive(armoury.returnTestItems), true),
 );
 
 export const visibleStationInstances = db.view(

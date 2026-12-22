@@ -665,7 +665,9 @@ export function droneInRay(
     arena = station && arenaOf(station);
   if (!arena || arena.model.deck !== visit.deck) return undefined;
   const drones = [
-    ...ctx.db.stationDrone.by_arena.filter(arenaKey(visit.stationId, arena)),
+    ...(ctx.db.stationDrone?.by_arena.filter(
+      arenaKey(visit.stationId, arena),
+    ) ?? []),
   ].map((d) => ({
     id: d.id,
     type: d.droneType as DroneType,

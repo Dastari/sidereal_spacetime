@@ -6,7 +6,7 @@ States: calm, aim, fire, damaged, wreck.
 
 import json
 import sys
-from math import cos, pi, radians, sin
+from math import cos, pi, radians, sin, tan
 from pathlib import Path
 
 import bpy
@@ -17,8 +17,8 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "station_kit")]
 import designs  # noqa: E402
 from themes import FINISH, lin  # noqa: E402
 
-PAINT = dict(primary="#d9d7d0", secondary="#3b4150", trim="#565d6d", metal="#9aa3b5", dark="#12151d", emit_a="#ffae42")
-INTENT = dict(calm=("#2fa8ff", 1.0), aim=("#ffd800", 1.15), fire=("#ff0a04", 1.35), damaged=("#ffd800", 1.15), wreck=("#20262f", 0.0))
+PAINT = dict(primary="#d9d7d0", secondary="#3b4150", trim="#565d6d", metal="#9aa3b5", dark="#12151d", emit_a="#ff8a1e")
+INTENT = dict(calm=("#2fa8ff", 1.0), aim=("#ffea00", 1.2), fire=("#ff0a04", 1.35), damaged=("#ffea00", 1.2), wreck=("#20262f", 0.0))
 
 
 def material(name, colour, slot, strength=0.0, shade=1.0):
@@ -46,7 +46,7 @@ def build(key, at=(0, 0, 0), yaw=0.0, state="calm", spin=0.0):
     lean = {"damaged": (radians(-7), radians(9)), "wreck": (radians(14), radians(-23))}.get(state, (0, 0))
     root.rotation_euler = Euler((lean[0], lean[1], yaw), "XYZ")
     colour, power = INTENT[state]
-    mats = {s: material(f"{key}.{s}", c, s, 2.2 * (state != "wreck") if s == "emit_a" else 0) for s, c in PAINT.items()}
+    mats = {s: material(f"{key}.{s}", c, s, 0.8 * (state != "wreck") if s == "emit_a" else 0) for s, c in PAINT.items()}
     mats["accent"] = material(f"{key}.accent", designs.ACCENT[key], "accent")
     mats["emit_b"] = material(f"{key}.emit_b", colour, "emit_b", power)
     made = {}
@@ -144,6 +144,28 @@ def person(at, yaw=0.0):
     bpy.context.collection.objects.link(o)
 
 
+def arena(out, width=1920, height=1080, samples=24, half=9.0):
+    """The Proving Ground floor through the game's own camera: 35.264 degrees, fov 0.5,
+    `half` metres from the middle to the top of the screen. Three rows: calm, aiming, about to fire."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    stage()
+    for row, state in ((-5.2, "calm"), (0.0, "aim"), (5.2, "fire")):
+        for i, k in enumerate(designs.ALL):
+            build(k, at=((2 - i) * 4.6, row, 0), yaw=radians((-35, 20, -15, 40, -20)[i]), state=state, spin=0.3 + i)
+        person((11.2, row, 0), radians(-20))
+    for x in (-9, 0, 9):
+        for y in (-5, 4):
+            lamp((x + 1.5, y + 3.0, 7.5), (x, y, 0.8), 900, (1.0, 0.95, 0.88), 3.0)
+    lamp((0, -12, 6), (0, 0, 1), 700, (0.6, 0.75, 1.0), 5.0)
+    camera((0, 0, 0.8), float(half) / tan(0.25), 0, 35.264, 60)
+    cam = sc.camera.data
+    cam.sensor_fit, cam.angle_y = "VERTICAL", 0.5
+    render_setup(int(width), int(height), samples)
+    sc.render.filepath = out
+    bpy.ops.render.render(write_still=True)
+
+
 def lineup(out, state="calm", frames="", width=1800, samples=24, elevation=34):
     """All five beside a person, at their true heights, from the game's side. `a:b/n` renders turntable frames."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -218,6 +240,8 @@ if __name__ == "__main__":
             d = f()
             rows.append(dict(id=k, parts=len(d["parts"]), triangles=sum(p.report()["triangles"] for p in d["parts"])))
         print(json.dumps(rows))
+    elif args[0] == "arena":
+        arena(*args[1:])
     elif args[0] == "lineup":
         lineup(*args[1:])
     else:

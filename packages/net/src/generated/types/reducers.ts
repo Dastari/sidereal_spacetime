@@ -131,6 +131,7 @@ import RestockStationContainerReducer from "../restock_station_container_reducer
 import RetireDefinitionReducer from "../retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "../return_authored_flight_review_reducer";
 import ReturnShipPassengerReducer from "../return_ship_passenger_reducer";
+import ReturnTestItemsReducer from "../return_test_items_reducer";
 import RevokeShipPassengerReducer from "../revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "../save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "../save_definition_draft_reducer";
@@ -169,6 +170,7 @@ import StepStationConveyorTickReducer from "../step_station_conveyor_tick_reduce
 import StoreAllInventoryItemsReducer from "../store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "../switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "../take_all_inventory_items_reducer";
+import TakeFromArmouryReducer from "../take_from_armoury_reducer";
 import TransferBetweenContainersReducer from "../transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "../transfer_inventory_item_reducer";
 import TransferLiquidReducer from "../transfer_liquid_reducer";
@@ -307,6 +309,7 @@ export type RestockStationContainerParams = __Infer<typeof RestockStationContain
 export type RetireDefinitionParams = __Infer<typeof RetireDefinitionReducer>;
 export type ReturnAuthoredFlightReviewParams = __Infer<typeof ReturnAuthoredFlightReviewReducer>;
 export type ReturnShipPassengerParams = __Infer<typeof ReturnShipPassengerReducer>;
+export type ReturnTestItemsParams = __Infer<typeof ReturnTestItemsReducer>;
 export type RevokeShipPassengerParams = __Infer<typeof RevokeShipPassengerReducer>;
 export type SaveConstructionDraftParams = __Infer<typeof SaveConstructionDraftReducer>;
 export type SaveDefinitionDraftParams = __Infer<typeof SaveDefinitionDraftReducer>;
@@ -345,6 +348,7 @@ export type StepStationConveyorTickParams = __Infer<typeof StepStationConveyorTi
 export type StoreAllInventoryItemsParams = __Infer<typeof StoreAllInventoryItemsReducer>;
 export type SwitchConstructionReviewParams = __Infer<typeof SwitchConstructionReviewReducer>;
 export type TakeAllInventoryItemsParams = __Infer<typeof TakeAllInventoryItemsReducer>;
+export type TakeFromArmouryParams = __Infer<typeof TakeFromArmouryReducer>;
 export type TransferBetweenContainersParams = __Infer<typeof TransferBetweenContainersReducer>;
 export type TransferInventoryItemParams = __Infer<typeof TransferInventoryItemReducer>;
 export type TransferLiquidParams = __Infer<typeof TransferLiquidReducer>;

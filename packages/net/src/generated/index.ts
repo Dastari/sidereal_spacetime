@@ -159,6 +159,7 @@ import RestockStationContainerReducer from "./restock_station_container_reducer"
 import RetireDefinitionReducer from "./retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "./return_authored_flight_review_reducer";
 import ReturnShipPassengerReducer from "./return_ship_passenger_reducer";
+import ReturnTestItemsReducer from "./return_test_items_reducer";
 import RevokeShipPassengerReducer from "./revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
@@ -197,6 +198,7 @@ import StepStationConveyorTickReducer from "./step_station_conveyor_tick_reducer
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "./switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
+import TakeFromArmouryReducer from "./take_from_armoury_reducer";
 import TransferBetweenContainersReducer from "./transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "./transfer_inventory_item_reducer";
 import TransferLiquidReducer from "./transfer_liquid_reducer";
@@ -320,6 +322,7 @@ import OwnStationsRow from "./own_stations_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
 import OwnSystemMapsRow from "./own_system_maps_table";
 import OwnTargetIntelRow from "./own_target_intel_table";
+import OwnTestItemsRow from "./own_test_items_table";
 import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
@@ -1106,6 +1109,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnTargetIntelRow),
+  ownTestItems: __table({
+    name: 'own_test_items',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnTestItemsRow),
   ownTractorBeamLinks: __table({
     name: 'own_tractor_beam_links',
     indexes: [
@@ -1459,6 +1469,7 @@ const reducersSchema = __reducers(
   __reducerSchema("retire_definition", RetireDefinitionReducer),
   __reducerSchema("return_authored_flight_review", ReturnAuthoredFlightReviewReducer),
   __reducerSchema("return_ship_passenger", ReturnShipPassengerReducer),
+  __reducerSchema("return_test_items", ReturnTestItemsReducer),
   __reducerSchema("revoke_ship_passenger", RevokeShipPassengerReducer),
   __reducerSchema("save_construction_draft", SaveConstructionDraftReducer),
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
@@ -1497,6 +1508,7 @@ const reducersSchema = __reducers(
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("switch_construction_review", SwitchConstructionReviewReducer),
   __reducerSchema("take_all_inventory_items", TakeAllInventoryItemsReducer),
+  __reducerSchema("take_from_armoury", TakeFromArmouryReducer),
   __reducerSchema("transfer_between_containers", TransferBetweenContainersReducer),
   __reducerSchema("transfer_inventory_item", TransferInventoryItemReducer),
   __reducerSchema("transfer_liquid", TransferLiquidReducer),

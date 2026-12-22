@@ -43,7 +43,7 @@ const PAINT: Record<Exclude<PaintSlot, "accent" | "emit_b">, string> = {
   trim: "#565d6d",
   metal: "#9aa3b5",
   dark: "#12151d",
-  emit_a: "#ffae42",
+  emit_a: "#ff8a1e",
 };
 export const DRONE_ACCENT: Readonly<Record<DroneType, string>> = {
   scout: "#2fd6c3",
@@ -54,7 +54,7 @@ export const DRONE_ACCENT: Readonly<Record<DroneType, string>> = {
 };
 const LIGHTS: Record<DroneLight, string> = {
   calm: "#2fa8ff",
-  aim: "#ffd800",
+  aim: "#ffea00",
   fire: "#ff0a04",
   off: "#1a1f27",
 };
@@ -139,7 +139,7 @@ export function createStationDrones(
     m.albedoTexture = strip(albedo);
     m.emissiveTexture = strip(lamp);
     m.emissiveColor = Color3.White();
-    m.emissiveIntensity = 1.6;
+    m.emissiveIntensity = 0.9;
     m.metallic = 0.05;
     m.roughness = 0.5;
     return m;

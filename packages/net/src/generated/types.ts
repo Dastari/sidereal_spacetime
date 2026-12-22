@@ -92,6 +92,19 @@ export const ArenaFighter = __t.object("ArenaFighter", {
 });
 export type ArenaFighter = __Infer<typeof ArenaFighter>;
 
+export const ArmouryCopy = __t.object("ArmouryCopy", {
+  itemId: __t.string(),
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+});
+export type ArmouryCopy = __Infer<typeof ArmouryCopy>;
+
+export const ArmouryTestItem = __t.object("ArmouryTestItem", {
+  itemId: __t.string(),
+});
+export type ArmouryTestItem = __Infer<typeof ArmouryTestItem>;
+
 export const AuthSession = __t.object("AuthSession", {
   connectionId: __t.string(),
   owner: __t.identity(),
@@ -2414,6 +2427,9 @@ export type OwnSystemMaps = __Infer<typeof OwnSystemMaps>;
 
 export const OwnTargetIntel = __t.object("OwnTargetIntel", {});
 export type OwnTargetIntel = __Infer<typeof OwnTargetIntel>;
+
+export const OwnTestItems = __t.object("OwnTestItems", {});
+export type OwnTestItems = __Infer<typeof OwnTestItems>;
 
 export const OwnTractorBeamLinkStatus = __t.object("OwnTractorBeamLinkStatus", {
   characterId: __t.string(),

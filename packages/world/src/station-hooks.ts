@@ -4,6 +4,7 @@
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
+import { eraseTestItems } from "./armoury";
 import { leaveArena, stepStationDrones } from "./drones";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
@@ -20,5 +21,6 @@ export function onStationLeave(
   characterId: string,
   _stationId: string,
 ) {
+  eraseTestItems(ctx, characterId);
   leaveArena(ctx, characterId);
 }
