@@ -127,7 +127,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     branch: "combat",
     name: "Brace",
     cost: 1,
-    text: "Stand still for 2 seconds and your armour counts as 60%.",
+    text: "For 2 seconds your armour counts as 60%, but you cannot move.",
     why: "Helps light gear most.",
     needs: [],
   },

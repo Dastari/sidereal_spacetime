@@ -84,7 +84,7 @@ import {
 } from "./ground-loot";
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { LocalLightLimit } from "@sidereal/render/local-light-budget";
-import { topHudLayout } from "./system-menu-layout";
+import { flightButtons, topHudLayout } from "./system-menu-layout";
 import type {
   AntialiasingSettings,
   AntialiasingSnapshot,
@@ -1302,18 +1302,21 @@ export function createGameUI(
       state.eva,
       !!state.shipHud,
     );
-    const progress =
-      shipContext || !progressState()
-        ? undefined
-        : progressSummary(progressState()!);
+    const progress = progressState() && progressSummary(progressState()!);
     const menuWidth = narrow ? 44 : 104;
-    const topHud = topHudLayout(
-      w,
-      progress ? [narrow ? 76 : 104, menuWidth] : [menuWidth],
-    );
-    const menuButton = topHud.buttons.at(-1)!;
-    // Where the free part of the top row ends.
-    const [firstButton] = topHud.buttons;
+    const levelLabel =
+      progress && `${narrow ? "Lv" : "Level"} ${progress.level}`;
+    const levelIcon = progress?.free ? ("star" as const) : undefined;
+    const buttonWidths = levelLabel
+      ? [
+          Math.max(
+            narrow ? 76 : 104,
+            buttonWidth(ui, levelLabel, { icon: levelIcon, size: "lg" }),
+          ),
+          menuWidth,
+        ]
+      : [menuWidth];
+    const topHud = topHudLayout(w, buttonWidths);
     const helm =
       shipContext &&
       state.hasActor &&
@@ -1325,6 +1328,7 @@ export function createGameUI(
     if (helm && state.shipHud) {
       topHud.vessel = helm.navigation;
       topHud.bottom = helm.navigation.y + helm.navigation.h;
+      topHud.buttons = flightButtons(w, helm.navigation, buttonWidths);
       drawShipNavigation(
         ui,
         helm.navigation,
@@ -1384,9 +1388,14 @@ export function createGameUI(
         });
     }
     const { vessel } = topHud;
+    const menuButton = topHud.buttons.at(-1)!;
+    // Where the free part of the top row ends.
+    const [firstButton] = topHud.buttons;
+    const underButtons = Math.max(...topHud.buttons.map((b) => b.y + b.h));
     const zoneLeft = vessel.x + vessel.w + 12;
     const zoneSpace = firstButton.x - zoneLeft - 12;
     clearTimeout(breathTimer);
+    let messageTop = topHud.bottom + 8;
     const warning = state.suitWarning;
     if (
       warning &&
@@ -1414,6 +1423,7 @@ export function createGameUI(
           : "Unsafe for EVA";
       const wide = zoneSpace >= 252;
       const width = Math.min(330, wide ? zoneSpace : w - 24);
+      if (!wide) messageTop += 44;
       const helmet = state.inventory?.items.find(
         (item) => item.equipmentSlot === "helmet",
       );
@@ -1440,20 +1450,27 @@ export function createGameUI(
         },
       );
     }
-    if (progress)
-      drawButton(
-        ui,
-        "skills",
-        narrow ? `Lv ${progress.level}` : `Level ${progress.level}`,
-        firstButton,
-        skills.show,
-        {
-          icon: progress.free ? "star" : undefined,
-          description:
-            `Skills. Level ${progress.level}` +
-            (progress.free ? `. Points to spend: ${progress.free}` : ""),
-        },
-      );
+    if (progress) {
+      const description =
+        `Skills. Level ${progress.level}` +
+        (progress.free ? `. Points to spend: ${progress.free}` : "");
+      // On a phone in flight there is room only for a star under Menu.
+      if (firstButton.w <= 44)
+        drawIconButton(
+          ui,
+          "skills",
+          "star",
+          description,
+          firstButton,
+          skills.show,
+          { variant: progress.free ? "primary" : "secondary", quiet: true },
+        );
+      else
+        drawButton(ui, "skills", levelLabel!, firstButton, skills.show, {
+          icon: levelIcon,
+          description,
+        });
+    }
     if (narrow)
       drawIconButton(ui, "menu", "menu", "Menu", menuButton, setMenu, {
         variant: "secondary",
@@ -1500,14 +1517,21 @@ export function createGameUI(
         if (interaction.x < right && interaction.y + interaction.h + 5 > y)
           interaction.y = y - 5 - interaction.h;
         if (interaction.y < topHud.bottom + 4) {
-          // A short landscape view only has space under Menu for the exit.
+          // A short landscape view only has space under the buttons for the exit.
           interaction.x = menuButton.x + menuButton.w - 66;
-          interaction.y = menuButton.y + menuButton.h + 6;
+          interaction.y = underButtons + 6;
           interaction.w = 66;
         }
       }
     }
-    if (gain && showStatus) drawGainMessage(ui, topHud.bottom + 44, gain);
+    // A short landscape view has the character panel at the same height.
+    if (gain && showStatus)
+      drawGainMessage(
+        ui,
+        messageTop,
+        gain,
+        messageTop + 60 > status.y ? status.x + status.w : 0,
+      );
     const lock = airlockStatus();
     const prompt = !showPrompt
       ? ""
@@ -1729,10 +1753,9 @@ export function createGameUI(
       h > 360 &&
       currentActions.sharedEntry &&
       state.sharedEntry;
-    // Beside the ship's own bar the panels may start right under Menu.
+    // Beside the ship's own bar the panels may start right under the buttons.
     const besideBar = navX > topHud.vessel.x + topHud.vessel.w + 8;
-    const navLimit =
-      (besideBar ? menuButton.y + menuButton.h : topHud.bottom) + 10;
+    const navLimit = (besideBar ? underButtons : topHud.bottom) + 10;
     const navRoom = navBottom - navLimit;
     const destinationRoom = state.destinations.length ? 163 : 0;
     // The full offer when it fits above the destination, else a brief one.
@@ -1917,11 +1940,11 @@ export function createGameUI(
       drawNotice(
         ui,
         "dismiss",
-        // A short screen has room only under the Menu button.
+        // A short screen has room only under the buttons.
         h < 500
           ? {
               x: noticeX,
-              y: (wide ? menuButton.y + menuButton.h : topHud.bottom) + 8,
+              y: (wide ? underButtons : topHud.bottom) + 8,
               w: Math.min(500, w - 12 - noticeX),
               h: 72,
             }
