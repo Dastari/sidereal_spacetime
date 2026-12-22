@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { gearPurpose, itemDetails } from "./item-details";
+import { ITEM_CARD_WIDTH, itemCard, itemDetails } from "./item-details";
+import { CanvasUI } from "./toolkit";
 import { iconAngle } from "./inventory";
 
 describe("item details from definition data", () => {
@@ -29,14 +30,13 @@ describe("item details from definition data", () => {
   });
 
   it.each([
-    ["medkit", "Up to +50 health", "Use on yourself"],
-    ["power-cell", "Up to +60 energy", "Use on compatible equipment"],
-  ])("shows the registered use and target for %s", (id, value, target) => {
+    ["medkit", "Up to +50 health"],
+    ["power-cell", "Up to +60 energy"],
+  ])("shows the registered use for %s", (id, value) => {
     const d = inventoryDefinition(id);
     const info = itemDetails(d);
     expect(info.usable).toBe(true);
     expect(info.stats[0]).toMatchObject({ label: "Use", value });
-    expect(gearPurpose(d)).toBe(target);
   });
 
   it("shows provisional server stats for weapons and 'not yet usable' for tools", () => {
@@ -74,7 +74,6 @@ it("describes the starter clothing as clothing, without protection", () => {
   for (const id of ["wardrobe-basic-jumpsuit", "wardrobe-basic-deck-boots"]) {
     const details = itemDetails(inventoryDefinition(id));
     expect(details.description).toMatch(/No armour|no armour/);
-    expect(details.rarity).toBe("common");
     expect(details.stats.map((stat) => stat.label)).toEqual([
       "Equipment slot",
       "Footprint",
@@ -108,4 +107,54 @@ it("shows magazine, battery and armour stats from the game catalogue", () => {
     details("rifle").stats.some((stat) => stat.label === "Armour bypass"),
   ).toBe(true);
   expect(details("ammo-mag-sidearm").description).toMatch(/sealed refill/);
+});
+
+describe("item card", () => {
+  const painted = (
+    options: Partial<Parameters<typeof itemCard>[3]>,
+    room?: number,
+  ) => {
+    const ctx = new Proxy(
+      {
+        createLinearGradient: () => ({ addColorStop: () => {} }),
+        measureText: (value: string) => ({ width: value.length * 7 }),
+      },
+      { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => {}) },
+    );
+    const text = vi.fn();
+    const ui = Object.assign(Object.create(CanvasUI.prototype) as CanvasUI, {
+      ctx: ctx as unknown as CanvasRenderingContext2D,
+      text,
+      panels: [],
+    });
+    const card = itemCard(
+      ui,
+      inventoryDefinition("medkit"),
+      ITEM_CARD_WIDTH,
+      { icon: () => {}, ...options },
+      room,
+    );
+    card.draw({ x: 0, y: 0, w: ITEM_CARD_WIDTH, h: card.height });
+    return {
+      height: card.height,
+      lines: text.mock.calls.map(([line]) => String(line)),
+    };
+  };
+  it("shows only what the server sends, with room kept for a level and effects", () => {
+    const now = painted({});
+    expect(now.lines.join(" ")).not.toMatch(/level|rare|common|epic/i);
+    const later = painted({
+      level: "Item level 12",
+      effects: ["Heals 10% faster"],
+    });
+    expect(later.lines).toContain("Item level 12");
+    expect(later.lines).toContain("Heals 10% faster");
+    expect(later.height).toBeGreaterThan(now.height);
+  });
+  it("gives the mass of the whole stack and shortens the text to fit", () => {
+    const stack = painted({ quantity: 4 });
+    expect(stack.lines).toContain("Stack mass");
+    const short = painted({}, 200);
+    expect(short.height).toBeLessThan(painted({}).height);
+  });
 });

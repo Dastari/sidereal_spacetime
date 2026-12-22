@@ -27,7 +27,7 @@ import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
 import type { GearPaint } from "./gear-paint";
 import { drawCrewPreview } from "./crew-preview";
-import { drawGearRow } from "./gear-list";
+import { drawGearRow, gearRowHeight } from "./gear-list";
 import { drawControlsGuide } from "./controls-menu";
 import { uiTheme, type ControlVariant } from "@sidereal/ui/theme";
 import { grid, type Rect } from "./layout";
@@ -49,9 +49,10 @@ import { compartmentInterior, drawCompartment } from "./inventory-slots";
 import { drawInventoryIcon } from "./inventory";
 import { drawSupplyIcon, supplyIconIds } from "./supply-icons";
 import { drawGridFocus, itemNavigation } from "./inventory-focus";
-import { itemRarity } from "./character-data";
 import { drawActionBar, HELM_STATUS } from "./action-bar";
 import { drawItemActions } from "./item-actions";
+import { controlHeight } from "./kit/display/layout";
+import { ITEM_CARD_WIDTH, itemCard } from "./item-details";
 import {
   drawServiceAction,
   drawImpact,
@@ -76,7 +77,6 @@ import { airlockCountdown, drawAirlockStatus } from "./airlock-status";
 import {
   drawStackBadge,
   drawSlotWell,
-  drawOccupiedSlot,
   drawPlacementTarget,
   drawCapacity,
   drawCountTabs,
@@ -1714,8 +1714,7 @@ export function createComponentGallery(
             const box = boxes[i];
             const hit = "gallery-grid-" + id;
             if (!id) return drawSlotWell(ui, box);
-            drawOccupiedSlot(ui, box, {
-              rarity: itemRarity(id),
+            drawSlot(ui, box, {
               hovered: ui.hover === hit,
             });
             const d = inventoryDefinition(id);
@@ -1750,12 +1749,8 @@ export function createComponentGallery(
           ["Occupied", "Fits", "Blocked", "Equip"].forEach((label, i) => {
             const box = boxes[i];
             ui.text(label, box.x, r.y + 9, 14, palette.text, box.w);
-            if (i === 3)
-              drawSlot(ui, box, {
-                rarity: itemRarity(d.id),
-                compatible: true,
-              });
-            else drawOccupiedSlot(ui, box, { rarity: itemRarity(d.id) });
+            if (i === 3) drawSlot(ui, box, { compatible: true });
+            else drawSlot(ui, box);
             drawInventoryIcon(ui, d, {
               x: box.x + 4,
               y: box.y + 4,
@@ -1804,6 +1799,19 @@ export function createComponentGallery(
               },
             ),
           );
+        if (cellWidth >= 280) {
+          const card = itemCard(
+            ui,
+            inventoryDefinition("power-cell"),
+            Math.min(ITEM_CARD_WIDTH, cellWidth),
+            { icon: drawInventoryIcon, quantity: 3 },
+          );
+          add(card.height, (r) => {
+            const box = { ...r, w: Math.min(ITEM_CARD_WIDTH, r.w) };
+            ui.panel(box, true);
+            card.draw(box);
+          });
+        }
         add(86, (r) => {
           ui.panel(r);
           ui.text(
@@ -1824,7 +1832,7 @@ export function createComponentGallery(
             },
           );
         });
-        add(62, (r) =>
+        add(gearRowHeight(ui, cellWidth), (r) =>
           drawGearRow(
             ui,
             r,
@@ -2251,8 +2259,8 @@ export function createComponentGallery(
             },
           ),
         );
-        add(434, (r) => {
-          const view = paintViewport(r);
+        add(496, (r) => {
+          const view = paintViewport(r, controlHeight(ui));
           const size = Math.min(view.w, view.h);
           drawInventoryIcon(
             ui,
@@ -2391,10 +2399,12 @@ export function createComponentGallery(
         else
           drawItemActions(ui, {
             anchor: trigger.rect,
+            title: "Suit helmet",
             entries: [
               {
                 id: "gallery-equip",
                 label: helmetOn ? "Unequip" : "Equip",
+                icon: helmetOn ? "backpack" : "user-check",
                 action: () => {
                   helmetOn = !helmetOn;
                 },

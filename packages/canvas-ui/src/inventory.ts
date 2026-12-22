@@ -1,3 +1,4 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import {
   drawRepairStock,
   stockSource,
@@ -23,11 +24,16 @@ import {
 import { drawSupplyIcon } from "./supply-icons";
 import { paintedIcon, paintKey } from "./gear-paint";
 import { drawGlassMedia } from "./glass-media";
-import { drawNotice, drawServiceAction } from "./glass-controls";
-import type { HudIcon } from "./hud-icons";
+import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
+import { drawCallout, drawEmptyState } from "./kit/display/card";
+import { drawIcon, type KitIcon } from "./kit/display/icon";
+import { controlHeight, row } from "./kit/display/layout";
+import { alpha, drawText, textWidth } from "./kit/display/text";
+import { scrollView } from "./kit/overlays/parts";
+import { popupPanel } from "./kit/overlays/place";
+import { drawTabs } from "./kit/overlays/tabs";
 import {
   drawStackBadge,
-  drawOccupiedSlot,
   drawPlacementTarget,
   drawCapacity,
   drawCountTabs,
@@ -89,8 +95,6 @@ import {
   type CharacterCosmetics,
   type CrewStatus,
 } from "./character-sheet";
-import { ITEM_RARITY_PALETTES } from "./item-frame";
-import { itemRarity } from "./character-data";
 import {
   drawItemTooltip,
   itemCategory,
@@ -648,20 +652,22 @@ export function createInventoryUI(
   type Filters = {
     category: ItemCategory;
     query: string;
-    rarity: string;
-    sort: "Name" | "Rarity" | "Type";
+    sort: "Name" | "Type";
     view: "icons" | "grid";
+    /** Search and filters are folded away on a short screen until asked for. */
+    tools: boolean;
     scrollX: number;
   };
+  const filtered = (f: Filters) => !!f.query.trim() || f.category !== "All";
   const filters = new Map<string, Filters>();
   const filterFor = (id: string) => {
     if (!filters.has(id))
       filters.set(id, {
         category: "All",
         query: "",
-        rarity: "All",
         sort: "Name",
         view: "grid",
+        tools: false,
         scrollX: 0,
       });
     return filters.get(id)!;
@@ -699,6 +705,9 @@ export function createInventoryUI(
         revision: string;
       }
     | undefined;
+  /** Item whose details a touch player opened from its menu. */
+  let inspecting: { itemId: string; anchor: Rect } | undefined;
+  let noticeHeight = 64;
   let current:
     | { state: InventoryState; pending: boolean; status?: CrewStatus }
     | undefined;
@@ -736,6 +745,7 @@ export function createInventoryUI(
     holdStack(ui, "inventory", payload(item));
     rotated = item.rotated;
     context = undefined;
+    inspecting = undefined;
     message = "";
     const fraction = (p: number | undefined, start: number, size: number) =>
       p === undefined || size <= 0
@@ -940,6 +950,26 @@ export function createInventoryUI(
       if (item) wireItem(ui.hits[ui.hits.length - 1], item, box, "character");
     },
   });
+  // A phone on its side gives windows the whole screen.
+  const shortScreen = () => ui.height < 500;
+  const windowBounds = () =>
+    shortScreen() ? { x: 0, y: 0, w: ui.width, h: ui.height } : undefined;
+  function windowSize(id: string) {
+    const repair = id.startsWith("repair-stock:");
+    const sheet = id === "character";
+    if (shortScreen())
+      return { w: repair ? 460 : 640, h: Math.max(200, ui.height - 16) };
+    return {
+      w: repair ? 460 : id === "inventory" ? 440 : 620,
+      h: Math.max(
+        290,
+        Math.min(
+          sheet ? 680 : id === "inventory" ? 566 : 640,
+          ui.height - (sheet ? 128 : 178),
+        ),
+      ),
+    };
+  }
   function open(id: string) {
     const repair = id.startsWith("repair-stock:");
     stack.open(
@@ -947,23 +977,17 @@ export function createInventoryUI(
       {
         x: repair && ui.width >= 1000 ? ui.width - 476 : 8,
         y: 64,
-        w: repair ? 460 : id === "inventory" ? 500 : 620,
-        h: Math.max(
-          290,
-          Math.min(
-            id === "character" ? 680 : 640,
-            ui.height - (id === "character" ? 128 : 178),
-          ),
-        ),
+        ...windowSize(id),
       },
       400,
     );
-    stack.clamp(ui.width, windowHeight());
+    stack.clamp(ui.width, windowHeight(), windowBounds());
     invalidate();
   }
   function closeWindow(id: string) {
     stack.close(id);
     context = undefined;
+    inspecting = undefined;
     if (!stack.windows.length) cancelHeld();
     invalidate();
   }
@@ -1243,6 +1267,8 @@ export function createInventoryUI(
    * until the pointer moves; keyboard focus still shows details. */
   function tooltipsAllowed() {
     if (ui.keyboard) return true;
+    // A finger covers what it would hover; its item menu has the details.
+    if (ui.pointerType === "touch") return false;
     if (selected || dragging || settle || inFlight) return false;
     if (tooltipQuiet) {
       const p = ui.pointerPosition();
@@ -1313,7 +1339,8 @@ export function createInventoryUI(
         hit.id.startsWith("storage-tab-") ||
         hit.id.startsWith("quick-slot-") ||
         hit.id.startsWith("tool-") ||
-        hit.id.endsWith("-surface")
+        hit.id.endsWith("-surface") ||
+        hit.id.endsWith("-scroll")
       )
     )
       return false;
@@ -1372,6 +1399,7 @@ export function createInventoryUI(
     pending: boolean,
     dim = false,
     navigation?: GridNavigation,
+    named = false,
   ) {
     const d = definition(item);
     if (!d) return;
@@ -1381,19 +1409,26 @@ export function createInventoryUI(
     // The held (or just released, awaiting the server) item leaves a ghost at its origin.
     else if (item.id === selected || item.id === inFlight?.itemId)
       ui.ctx.globalAlpha = 0.34;
-    drawOccupiedSlot(ui, box, {
-      rarity: itemRarity(d.id),
-      hovered: ui.hover === id,
-      focused: ui.focus === id && !ui.keyboard,
+    drawSlot(ui, box, {
+      hovered: ui.hover === id && !pending,
       selected: item.id === selected,
     });
+    // An icon tile has the room to name its item; a footprint in the grid does not.
+    const art = named ? { ...box, h: box.h - 20 } : box;
     itemIcon(
       ui,
       d,
-      { x: box.x + 6, y: box.y + 6, w: box.w - 12, h: box.h - 12 },
+      { x: art.x + 5, y: art.y + 5, w: art.w - 10, h: art.h - 10 },
       item.equipmentSlot ? wornLook(cosmetics, state.items) : undefined,
     );
-    drawStackBadge(ui, box, item.quantity);
+    if (named)
+      drawText(ui, d.name, box.x + box.w / 2, box.y + box.h - 20, {
+        size: 13,
+        color: dim ? palette.muted : palette.text,
+        align: "center",
+        width: box.w - 10,
+      });
+    drawStackBadge(ui, art, item.quantity);
     ui.ctx.restore();
     if (!dim && ui.keyboard && ui.focus === id && !selected)
       drawGridFocus(ui, box);
@@ -1403,9 +1438,7 @@ export function createInventoryUI(
       skipTab: !!selected,
       label:
         d.name +
-        (item.quantity && item.quantity > 1 ? " × " + item.quantity : "") +
-        " · " +
-        ITEM_RARITY_PALETTES[itemRarity(d.id)].label,
+        (item.quantity && item.quantity > 1 ? " × " + item.quantity : ""),
       rect: box,
       disabled: pending || dim,
     });
@@ -1414,10 +1447,25 @@ export function createInventoryUI(
   function drawHeld(d: InventoryDefinition, box: Rect, alpha: number) {
     ui.ctx.save();
     ui.ctx.globalAlpha *= Math.max(0, Math.min(1, alpha));
-    drawOccupiedSlot(ui, box, { rarity: itemRarity(d.id), selected: true });
+    drawSlot(ui, box, { selected: true });
     itemIcon(ui, d, { x: box.x + 4, y: box.y + 4, w: box.w - 8, h: box.h - 8 });
     ui.ctx.restore();
   }
+  const categoryIcons: Record<ItemCategory, KitIcon> = {
+    All: "grid",
+    Weapons: "pistol",
+    Armor: "shield",
+    Tools: "wrench",
+    Supplies: "medkit",
+    Storage: "cargo",
+  };
+  const clearFilters = (window: string, f: Filters) => {
+    f.category = "All";
+    f.query = "";
+    ui.focus = "search-" + window;
+    invalidate();
+  };
+  /** Category, search, order and view. Returns the height used. */
   function toolbar(
     container: InventoryContainer,
     window: FloatingWindow,
@@ -1426,29 +1474,20 @@ export function createInventoryUI(
     viewport: Rect,
   ) {
     const f = filterFor(container.id);
-    const glyphs: Record<ItemCategory, HudIcon> = {
-      All: "grid",
-      Weapons: "kinetic",
-      Armor: "shield",
-      Tools: "repair",
-      Supplies: "medkit",
-      Storage: "cargo",
-    };
-    const compact = r.w < 410;
-    const tabHeight = r.w >= 368 ? 48 : 32;
-    const searchY = r.y + tabHeight + 8;
-    const controlY = searchY + (compact ? 35 : 0);
-    const totalHeight = controlY + 41 - r.y;
-    if (r.y + totalHeight <= viewport.y || r.y >= viewport.y + viewport.h) {
-      return totalHeight;
-    }
+    const h = controlHeight(ui);
+    const icons = f.view === "icons";
+    // The order only applies to icons: the grid shows where items really are.
+    const stacked = icons && r.w < 340;
+    const total = h * 2 + 8 + (stacked ? h + 8 : 0);
+    if (r.y + total <= viewport.y || r.y >= viewport.y + viewport.h)
+      return total;
     drawCountTabs(
       ui,
       "filter-" + window.id,
-      { ...r, h: tabHeight },
+      { ...r, h },
       ITEM_CATEGORIES.map((label) => ({
         label,
-        glyph: glyphs[label],
+        glyph: categoryIcons[label],
         count: counts.get(label) ?? 0,
       })),
       f.category,
@@ -1458,16 +1497,19 @@ export function createInventoryUI(
         invalidate();
       },
     );
-    const search = {
-      x: r.x,
-      y: searchY,
-      w: compact ? r.w : r.w - 276,
-      h: 29,
-    };
+    const line = { ...r, y: r.y + h + 8, h };
+    const view = icons ? "Slots" : "Icons";
+    const viewW = r.w < 240 ? h : buttonWidth(ui, "Icons", { icon: "grid" });
+    const [search, order, toggle] =
+      icons && !stacked
+        ? row(line, [{ grow: 1 }, 104, viewW])
+        : (([a, b]) => [a, { ...line, y: line.y + h + 8 }, b])(
+            row(line, [{ grow: 1 }, viewW]),
+          );
     drawSearchField(
       ui,
       "search-" + window.id,
-      "Search items",
+      "Search",
       f.query,
       search,
       (value) => {
@@ -1476,61 +1518,32 @@ export function createInventoryUI(
         invalidate();
       },
     );
-    const right = compact ? r.x : search.x + search.w + 7;
-    const controlW = compact ? (r.w - 12) / 3 : 0;
-    ui.select(
-      "rarity-" + window.id,
-      "Rarity",
-      ["All", ...Object.keys(ITEM_RARITY_PALETTES)],
-      f.rarity,
-      { x: right, y: controlY, w: compact ? controlW : 92, h: 29 },
-      (rarity) => {
-        f.rarity = rarity;
-        window.scroll = 0;
-        invalidate();
-      },
-      {
-        format: (rarity) =>
-          rarity === "All"
-            ? "Any rarity"
-            : ITEM_RARITY_PALETTES[rarity as keyof typeof ITEM_RARITY_PALETTES]
-                .label,
-      },
-    );
-    ui.select(
-      "sort-" + window.id,
-      "Sort by",
-      ["Name", "Rarity", "Type"] as const,
-      f.sort,
-      {
-        x: right + (compact ? controlW + 6 : 98),
-        y: controlY,
-        w: compact ? controlW : 82,
-        h: 29,
-      },
-      (sort) => {
-        f.sort = sort;
-        window.scroll = 0;
-        invalidate();
-      },
-      { disabled: f.view === "grid" },
-    );
-    ui.button(
-      "view-" + window.id,
-      f.view === "icons" ? "Slots" : "Icons",
-      {
-        x: right + (compact ? (controlW + 6) * 2 : 186),
-        y: controlY,
-        w: compact ? controlW : 76,
-        h: 29,
-      },
-      () => {
-        f.view = f.view === "icons" ? "grid" : "icons";
-        window.scroll = 0;
-        invalidate();
-      },
-    );
-    return controlY + 41 - r.y;
+    if (icons)
+      ui.select(
+        "sort-" + window.id,
+        "Sort by",
+        ["Name", "Type"] as const,
+        f.sort,
+        order,
+        (sort) => {
+          f.sort = sort;
+          window.scroll = 0;
+          invalidate();
+        },
+      );
+    const flip = () => {
+      f.view = icons ? "grid" : "icons";
+      window.scroll = 0;
+      invalidate();
+    };
+    const glyph = icons ? "layers" : "grid";
+    if (toggle.w <= h)
+      drawIconButton(ui, "view-" + window.id, glyph, view, toggle, flip, {
+        variant: "secondary",
+      });
+    else
+      drawButton(ui, "view-" + window.id, view, toggle, flip, { icon: glyph });
+    return total;
   }
   function grid(
     state: InventoryState,
@@ -1544,7 +1557,21 @@ export function createInventoryUI(
   ) {
     const f = filterFor(container.id);
     const window = pane.id;
-    const cell = INVENTORY_CELL_SIZE * (container.scale ?? 1);
+    const full = INVENTORY_CELL_SIZE * (container.scale ?? 1);
+    // Every grid shares one cell size. A phone that is a few pixels short of a
+    // whole backpack gets slightly smaller cells rather than sideways panning.
+    const snug = Math.floor(r.w / container.width);
+    const cell =
+      container.slotPolicy === undefined &&
+      r.w < 400 &&
+      snug < full &&
+      snug >= full * 0.83
+        ? snug
+        : full;
+    if (!container.slotPolicy && filterFor(container.id).view === "grid") {
+      const w = Math.min(r.w, container.width * cell);
+      r = { ...r, x: r.x + Math.floor((r.w - w) / 2), w };
+    }
     // A compartment is one target regardless of its stock footprint.
     // Keep two wide bays together on a phone when each still has room
     // for a thumbnail and stats. Larger grids still scroll.
@@ -1656,21 +1683,17 @@ export function createInventoryUI(
       (held || !heldStack(ui)) &&
       (!held || (!ui.keyboard && !policy))
     ) {
-      const cols = Math.max(2, Math.floor(r.w / 77)),
+      const cols = Math.max(2, Math.floor((r.w + 7) / 95)),
         cell = (r.w - (cols - 1) * 7) / cols;
-      const rank = Object.keys(ITEM_RARITY_PALETTES);
       const visible = items
         .filter((i) => matches.has(i.id))
         .sort((a, b) => {
           const da = definition(a)!,
             db = definition(b)!;
           return (
-            (f.sort === "Rarity"
-              ? rank.indexOf(itemRarity(db.id)) -
-                rank.indexOf(itemRarity(da.id))
-              : f.sort === "Type"
-                ? itemCategory(da).localeCompare(itemCategory(db))
-                : 0) || da.name.localeCompare(db.name)
+            (f.sort === "Type"
+              ? itemCategory(da).localeCompare(itemCategory(db))
+              : 0) || da.name.localeCompare(db.name)
           );
         });
       const navigation = itemNavigation(
@@ -1712,40 +1735,23 @@ export function createInventoryUI(
           pending,
           false,
           navigation,
+          true,
         );
       }
-      if (!visible.length) {
-        const filtered = f.query || f.category !== "All" || f.rarity !== "All";
-        ui.text(
-          filtered
-            ? f.query
-              ? `No matches for “${f.query}”`
-              : "No matching items"
-            : items.length
-              ? "Item details unavailable"
-              : "Empty storage",
-          r.x,
-          r.y + 4,
-          16,
-          palette.muted,
-          r.w,
+      if (!visible.length && !filtered(f)) {
+        const h = 150;
+        drawEmptyState(
+          ui,
+          "empty-" + window,
+          { ...r, h },
+          {
+            icon: "package",
+            title: items.length ? "Item details unavailable" : "Nothing stored",
+          },
         );
-        if (filtered)
-          ui.button(
-            "reset-filters-" + window,
-            "Clear filters",
-            { x: r.x, y: r.y + 30, w: Math.min(128, r.w), h: 30 },
-            () => {
-              f.category = "All";
-              f.query = "";
-              f.rarity = "All";
-              ui.focus = "search-" + window;
-              invalidate();
-            },
-            { variant: "ghost" },
-          );
+        return h;
       }
-      return Math.max(cell, Math.ceil(visible.length / cols) * (cell + 7));
+      return Math.max(1, Math.ceil(visible.length / cols)) * (cell + 7) - 7;
     }
     // Keep the physical layout visible, including filtered-out occupied cells.
     f.scrollX = Math.max(0, Math.min(limitX, f.scrollX));
@@ -1754,29 +1760,29 @@ export function createInventoryUI(
         f.scrollX = Math.max(0, Math.min(limitX, f.scrollX + delta));
         invalidate();
       };
-      ui.button(
-        "grid-left-" + container.id,
-        "‹",
-        { x: r.x, y: r.y, w: 26, h: 26 },
-        () => pan(-cell),
-        { disabled: f.scrollX === 0 },
-      );
-      ui.button(
-        "grid-right-" + container.id,
-        "›",
-        { x: r.x + r.w - 26, y: r.y, w: 26, h: 26 },
-        () => pan(cell),
-        { disabled: f.scrollX === limitX },
-      );
-      const track = { x: r.x + 32, y: r.y, w: r.w - 64, h: 26 };
-      ui.ctx.fillStyle = palette.line;
-      ui.ctx.fillRect(track.x + 12, track.y + 11, track.w - 24, 4);
+      const end = (id: string, icon: KitIcon, label: string, x: number) =>
+        drawIconButton(
+          ui,
+          id + container.id,
+          icon,
+          label,
+          { x, y: r.y, w: 28, h: 28 },
+          () => pan(id === "grid-left-" ? -cell : cell),
+          { disabled: f.scrollX === (id === "grid-left-" ? 0 : limitX) },
+        );
+      end("grid-left-", "chevron-left", "Scroll left", r.x);
+      end("grid-right-", "chevron-right", "Scroll right", r.x + r.w - 28);
+      const track = { x: r.x + 34, y: r.y, w: r.w - 68, h: 28 };
+      const run = track.w - 24;
+      const thumb = Math.max(26, (run * r.w) / (r.w + limitX));
+      ui.ctx.fillStyle = alpha(palette.line, 0.35);
+      ui.ctx.fillRect(track.x + 12, track.y + 13, run, 2);
       ui.ctx.fillStyle = palette.blue;
       ui.ctx.fillRect(
-        track.x + 8 + ((track.w - 24) * f.scrollX) / limitX,
-        track.y + 3,
-        8,
-        20,
+        track.x + 12 + ((run - thumb) * f.scrollX) / limitX,
+        track.y + 12,
+        thumb,
+        4,
       );
       ui.hits.push({
         id: "grid-pan-" + container.id,
@@ -2139,6 +2145,15 @@ export function createInventoryUI(
     }
     return target.rect.h + scrollHeight;
   }
+  /** Kit tabs paint their own small icon set; this lends them the full one. */
+  const kitIcon =
+    (name: KitIcon) => (canvas: CanvasUI, r: Rect, color: string) =>
+      drawIcon(canvas, r, name, { color });
+  function storageName(state: InventoryState, entry: InventoryContainer) {
+    if (!entry.parentItemId) return "Pockets";
+    const worn = state.items.find((i) => i.id === entry.parentItemId);
+    return worn?.equipmentSlot === "back" ? "Backpack" : entry.name;
+  }
   function storage(
     state: InventoryState,
     window: FloatingWindow,
@@ -2161,75 +2176,104 @@ export function createInventoryUI(
           personal.find((c) => c.parentItemId === pack?.id) ??
           personal[0])
         : state.containers.find((c) => c.id === window.id);
-    let y = r.y;
-    if (window.id === "inventory") {
-      if (!personal.length) {
-        ui.button(
-          "claim-kit",
-          "Issue field kit",
-          { x: r.x, y, w: r.w, h: 34 },
-          actions.claimKit,
-          { disabled: pending },
-        );
-        return 50;
-      }
-      const tabColumns = Math.max(1, Math.floor(r.w / 114));
-      const viewBottom = viewport.y + viewport.h;
-      personal.forEach((entry, i) => {
-        const tabY = y + Math.floor(i / tabColumns) * 39;
-        if (tabY + 29 <= viewport.y || tabY >= viewBottom) return;
-        ui.button(
-          "storage-tab-" + entry.id,
-          entry.parentItemId
-            ? state.items.find((i) => i.id === entry.parentItemId)
-                ?.equipmentSlot === "back"
-              ? "Backpack"
-              : entry.name
-            : "Pockets",
-          {
-            x: r.x + (i % tabColumns) * 114,
-            y: tabY,
-            w: Math.min(106, r.w),
-            h: 29,
+    if (window.id === "inventory" && !personal.length) {
+      drawEmptyState(
+        ui,
+        "claim-kit",
+        { ...r, h: 210 },
+        {
+          icon: "backpack",
+          title: "No storage yet",
+          detail: "Issue a field kit to get a backpack.",
+          action: {
+            label: "Issue field kit",
+            icon: "package",
+            run: actions.claimKit,
+            disabled: pending,
           },
-          () => {
-            activeContainer = entry.id;
+        },
+      );
+      return 210;
+    }
+    if (!container) return 0;
+    // A phone on its side has room for controls beside the grid, not above it.
+    const short = viewport.h < 330;
+    const gridW = container.width * INVENTORY_CELL_SIZE;
+    const beside =
+      short && container.kind === "grid" && r.w - gridW - 16 >= 170;
+    const side = beside
+      ? { x: r.x, y: viewport.y, w: Math.min(260, r.w - gridW - 16), h: 0 }
+      : r;
+    let y = side.y;
+    const h = controlHeight(ui);
+    const f = filterFor(container.id);
+    if (window.id === "inventory") {
+      const toggle = short && !beside ? h + 6 : 0;
+      drawTabs(
+        ui,
+        "storage-tab",
+        { ...side, y, w: side.w - toggle, h },
+        {
+          items: personal.map((entry) => ({
+            id: entry.id,
+            label: storageName(state, entry),
+            icon: kitIcon(entry.parentItemId ? "backpack" : "shirt"),
+          })),
+          value: container.id,
+          change: (id) => {
+            activeContainer = id;
             window.scroll = 0;
             invalidate();
           },
-          { selected: container?.id === entry.id },
+        },
+      );
+      if (toggle)
+        drawIconButton(
+          ui,
+          "tools-" + window.id,
+          "filter",
+          f.tools ? "Hide search and filters" : "Search and filters",
+          { x: r.x + r.w - h, y, w: h, h },
+          () => {
+            f.tools = !f.tools;
+            invalidate();
+          },
+          { variant: "secondary", selected: f.tools || filtered(f) },
         );
-      });
-      y += 39 * Math.ceil(personal.length / tabColumns);
+      y += h + 12;
     }
-    if (!container) return 0;
     if (container.kind === "liquid") {
-      ui.text(
-        container.liquidType || "Empty reservoir",
-        r.x,
-        y,
-        21,
-        palette.blue,
-        r.w,
+      const known = container.liquidType || "Empty";
+      drawText(ui, known, r.x, y, {
+        size: 21,
+        color: palette.text,
+        width: r.w,
+      });
+      drawCapacity(
+        ui,
+        { x: r.x, y: y + 34, w: r.w, h: 32 },
+        "Volume",
+        container.amountLitres,
+        container.capacityLitres,
+        " L",
+        "gas-cylinder",
       );
-      ui.text(
-        `${container.amountLitres.toFixed(1)} / ${container.capacityLitres} L`,
-        r.x,
-        y + 38,
-        26,
-      );
-      ui.bar(
-        { x: r.x, y: y + 78, w: r.w, h: 16 },
-        container.amountLitres / Math.max(1, container.capacityLitres),
-      );
-      return 115;
+      return y - r.y + 74;
     }
     if (
       container.slotPolicy !== undefined &&
       compartmentError(state, container)
     ) {
-      ui.text(UNAVAILABLE, r.x, y, 15, palette.red, r.w);
-      return y - r.y + 32;
+      drawEmptyState(
+        ui,
+        "locked-" + window.id,
+        { ...r, y, h: 150 },
+        {
+          icon: "lock",
+          title: UNAVAILABLE,
+        },
+      );
+      return y - r.y + 158;
     }
     panes.push({
       window: window.id,
@@ -2237,9 +2281,8 @@ export function createInventoryUI(
       rect: { ...window.rect, y: window.rect.y + 45, h: window.rect.h - 45 },
     });
     const items = state.items.filter((i) => i.containerId === container.id);
-    const count = items.length,
-      filters = filterFor(container.id);
-    const query = filters.query.trim().toLowerCase();
+    const count = items.length;
+    const query = f.query.trim().toLowerCase();
     const counts = new Map<ItemCategory, number>();
     const matches = new Set<string>();
     let used: number | undefined = 0;
@@ -2250,8 +2293,6 @@ export function createInventoryUI(
         continue;
       }
       if (used !== undefined) used += d.width * d.height;
-      if (filters.rarity !== "All" && itemRarity(d.id) !== filters.rarity)
-        continue;
       if (
         query &&
         !d.name.toLowerCase().includes(query) &&
@@ -2261,10 +2302,8 @@ export function createInventoryUI(
       const category = itemCategory(d);
       counts.set(category, (counts.get(category) ?? 0) + 1);
       counts.set("All", (counts.get("All") ?? 0) + 1);
-      if (filters.category === "All" || filters.category === category)
-        matches.add(item.id);
+      if (f.category === "All" || f.category === category) matches.add(item.id);
     }
-    y += toolbar(container, window, { ...r, y }, counts, viewport);
     const destination =
       window.id === "inventory" ? openTransferContainer() : undefined;
     const personalHeader = window.id === "inventory";
@@ -2272,68 +2311,115 @@ export function createInventoryUI(
       ? state.carriedMassKg
       : inventoryPayloadKg(state, container);
     const capacity = personalHeader ? state.carryLimitKg : container.maxMassKg;
-    const viewBottom = viewport.y + viewport.h;
-    if (y + 32 > viewport.y && y < viewBottom) {
-      if (personalHeader && destination && actions.storeAll) {
-        ui.button(
-          "store-all-" + container.id,
-          "Store all",
-          { x: r.x, y, w: 128, h: 32 },
-          () => {
-            actions.storeAll!(container.id, destination.id);
-            cancelHeld();
-          },
-          { disabled: pending || !count },
-        );
-      } else if (!container.carried && actions.takeAll) {
-        ui.button(
-          "take-all-" + container.id,
-          "Take all",
-          { x: r.x, y, w: 128, h: 32 },
-          () => {
-            actions.takeAll!(container.id);
-            cancelHeld();
-          },
-          { disabled: pending || !count },
-        );
-      }
-    }
-    const bulk = !!(
-      (personalHeader && destination && actions.storeAll) ||
-      (!container.carried && actions.takeAll)
-    );
-    const wrap = r.w < 392 && bulk;
-    if (wrap) y += 40;
-    const offset = bulk && !wrap ? 140 : 0;
-    const w = (r.w - offset - 14) / 2;
+    const bulk =
+      personalHeader && destination && actions.storeAll
+        ? {
+            id: "store-all-",
+            label: "Store all",
+            icon: "upload" as const,
+            run: () => actions.storeAll!(container.id, destination.id),
+          }
+        : !container.carried && actions.takeAll
+          ? {
+              id: "take-all-",
+              label: "Take all",
+              icon: "download" as const,
+              run: () => actions.takeAll!(container.id),
+            }
+          : undefined;
+    const bulkRow = !!bulk && side.w < 392;
+    const bulkW = bulk && !bulkRow ? 128 : 0;
+    const stackMeters = side.w < 300;
+    const readings = {
+      ...side,
+      y,
+      w: side.w - (bulkW ? bulkW + 16 : 0),
+      h: 32,
+    };
+    const half = (readings.w - 18) / 2;
     drawCapacity(
       ui,
-      { x: r.x + offset, y, w, h: 30 },
+      { ...readings, w: stackMeters ? readings.w : half },
       container.slotPolicy ? "Bays" : "Slots",
       container.slotPolicy ? count : used,
       container.slotPolicy?.slots.length ?? container.width * container.height,
+      "",
+      "grid",
     );
+    if (stackMeters) y += 40;
     drawCapacity(
       ui,
-      { x: r.x + offset + w + 14, y, w, h: 30 },
-      personalHeader ? "Carry" : "Cargo",
+      stackMeters
+        ? { ...readings, y }
+        : { ...readings, x: readings.x + half + 18, w: half },
+      personalHeader ? "Carried" : "Mass",
       payload,
       capacity,
       " kg",
+      personalHeader ? "backpack" : "cargo",
     );
-    y += 42;
-    y +=
-      grid(
+    if (bulkRow) y += 42;
+    if (bulk)
+      drawButton(
+        ui,
+        bulk.id + container.id,
+        bulk.label,
+        bulkRow
+          ? { ...side, y, h }
+          : { x: side.x + side.w - bulkW, y: y - (h - 32) / 2, w: bulkW, h },
+        () => {
+          bulk.run();
+          cancelHeld();
+        },
+        { icon: bulk.icon, disabled: pending || !count },
+      );
+    y += bulkRow ? h + 12 : 44;
+    if (!short || beside || !personalHeader || f.tools || filtered(f))
+      y += toolbar(container, window, { ...side, y }, counts, viewport) + 12;
+    if (filtered(f) && !matches.size) {
+      drawText(
+        ui,
+        f.query ? `No matches for “${f.query}”` : "No matching items",
+        side.x,
+        y + (h - 15) / 2,
+        { size: 15, color: palette.muted, width: side.w - 132 },
+      );
+      drawButton(
+        ui,
+        "reset-filters-" + window.id,
+        "Clear filters",
+        { x: side.x + side.w - 122, y, w: 122, h },
+        () => clearFilters(window.id, f),
+        { variant: "ghost" },
+      );
+      y += h + 10;
+    }
+    if (beside) {
+      const below = y;
+      y = r.y;
+      y += grid(
         state,
         container,
-        { ...r, y },
+        { ...r, x: side.x + side.w + 16, w: r.w - side.w - 16, y },
         window,
         pending,
         viewport,
         items,
         matches,
-      ) + 8;
-    return y - r.y + 8;
+      );
+      return Math.max(y - r.y, below - viewport.y - 12);
+    }
+    y += grid(
+      state,
+      container,
+      { ...r, y },
+      window,
+      pending,
+      viewport,
+      items,
+      matches,
+    );
+    return y - r.y + 4;
   }
   function bindQuick(index: number, item: InventoryItem) {
     const other = 1 - index;
@@ -2455,9 +2541,34 @@ export function createInventoryUI(
         ),
         item = hit && itemHits.get(hit.id)?.item,
         d = item && definition(item);
-      if (hit && d)
-        drawItemTooltip(ui, d, hit.rect, itemIcon, weaponDefinitionOf(item));
+      if (hit && d) tooltip(item, d, hit.rect, false);
     }
+  }
+  function tooltip(
+    item: InventoryItem,
+    d: InventoryDefinition,
+    anchor: Rect,
+    acts: boolean,
+  ) {
+    const pad = ui.inputModality === "gamepad";
+    drawItemTooltip(ui, d, anchor, {
+      icon: itemIcon,
+      weapon: weaponDefinitionOf(item),
+      quantity: item.quantity,
+      hints: !acts
+        ? undefined
+        : pad
+          ? [{ hint: { pad: "a" }, label: "Actions" }]
+          : ui.keyboard
+            ? [{ hint: "Enter", label: "Actions" }]
+            : [
+                { hint: { mouse: "right" }, label: "Actions" },
+                {
+                  hint: ["Shift", { mouse: "left" }],
+                  label: "Quick transfer",
+                },
+              ],
+    });
   }
   function drawContext(state: InventoryState, pending: boolean) {
     if (!context) return;
@@ -2494,6 +2605,7 @@ export function createInventoryUI(
     )
       entries.push({
         id: "helmet-seal",
+        icon: suit.helmetSealed ? "unlock" : "lock",
         label: suit.helmetSealed ? "Open helmet" : "Seal helmet",
         action: () =>
           actions.setSuitGear?.(item.id, "helmet", !suit.helmetSealed),
@@ -2506,6 +2618,7 @@ export function createInventoryUI(
     )
       entries.push({
         id: "mag-boots",
+        icon: "equipment-boots",
         label: suit.maglockRequested ? "Disable mag boots" : "Enable mag boots",
         action: () =>
           actions.setSuitGear?.(item.id, "boots", !suit.maglockRequested),
@@ -2518,6 +2631,7 @@ export function createInventoryUI(
     )
       entries.push({
         id: "inspect-suit",
+        icon: "suit",
         label: "EVA suit controls…",
         action: status.openSuit,
       });
@@ -2534,6 +2648,7 @@ export function createInventoryUI(
       )
         entries.push({
           id: "refill-weapon",
+          icon: "ammo",
           label: "Reload or recharge…",
           action: () => actions.openOperation?.("weapon", item.id),
         });
@@ -2555,6 +2670,7 @@ export function createInventoryUI(
       )
         entries.push({
           id: "manage-stack",
+          icon: "layers",
           label: "Split or merge stack…",
           action: () => actions.openOperation?.("stacks", item.id),
         });
@@ -2572,6 +2688,7 @@ export function createInventoryUI(
       )
         entries.push({
           id: "transfer-liquid",
+          icon: "gas-cylinder",
           label: "Transfer liquid…",
           action: () => actions.openOperation?.("liquids", child.id),
         });
@@ -2590,6 +2707,7 @@ export function createInventoryUI(
     )
       entries.push({
         id: "use-supply",
+        icon: effect.kind === "heal_self" ? "medkit" : "battery-charging",
         label:
           effect.kind === "heal_self"
             ? "Use medkit…"
@@ -2603,11 +2721,13 @@ export function createInventoryUI(
         item.equipmentSlot
           ? {
               id: "unequip-item",
+              icon: "backpack",
               label: "Unequip to backpack",
               action: () => transfer(item),
             }
           : {
               id: "equip-item",
+              icon: "user-check",
               label:
                 d.equipSlot === "back" &&
                 state.items.some((i) => i.equipmentSlot === "back")
@@ -2622,17 +2742,20 @@ export function createInventoryUI(
     if (!item.equipmentSlot || openTransferContainer())
       entries.push({
         id: "transfer-item",
+        icon: "arrow-left-right",
         label: "Quick transfer",
         action: () => quickTransfer(item),
       });
     if (child?.kind === "grid")
       entries.push({
         id: "inspect-item",
+        icon: "folder",
         label: "Open storage",
         action: () => open(child.id),
       });
     entries.push({
       id: "rotate-item",
+      icon: "rotate-cw",
       label: "Pick up and rotate",
       action: () => {
         if (!stack.windows.length) open("inventory");
@@ -2649,6 +2772,8 @@ export function createInventoryUI(
     )
       entries.push({
         id: "drop-item",
+        dividerBefore: true,
+        icon: "arrow-down",
         label: "Drop on ground",
         danger: true,
         action: () => {
@@ -2656,8 +2781,20 @@ export function createInventoryUI(
           cancelHeld();
         },
       });
+    const anchor = opened.anchor ?? trigger.rect;
+    if (ui.pointerType === "touch" && !opened.keyboard)
+      entries.unshift({
+        id: "item-details",
+        label: "Details",
+        icon: "info",
+        action: () => {
+          inspecting = { itemId: item.id, anchor };
+        },
+      });
     drawItemActions(ui, {
-      anchor: opened.anchor ?? trigger.rect,
+      anchor,
+      // A finger covers the item it opened, so name it.
+      title: ui.pointerType === "touch" ? d.name : undefined,
       entries,
       pending,
       close: () => {
@@ -2712,12 +2849,23 @@ export function createInventoryUI(
         !state.containers.some((c) => c.id === window.id)
       )
         closeWindow(window.id);
-    stack.clamp(ui.width, windowHeight());
-    let sheetNotice: Rect | undefined;
+    for (const window of stack.windows)
+      window.preferredSize = windowSize(window.id);
+    stack.clamp(ui.width, windowHeight(), windowBounds());
+    const touch = ui.pointerType === "touch";
+    let dock: Rect | undefined;
     for (const window of [...stack.windows]) {
       const bay = stockFor(window.id);
       const r = window.rect,
         firstHit = ui.hits.length;
+      const label = r.w >= 280 ? "Operations" : "Manage";
+      const operations =
+        window.id === "inventory" && openOperations
+          ? {
+              w: textWidth(ui, label, touch ? 16 : 14) + 26,
+              h: touch ? 36 : 27,
+            }
+          : undefined;
       ui.windowFrame(
         window.id,
         bay
@@ -2732,77 +2880,114 @@ export function createInventoryUI(
         r,
         stack.windows.at(-1)?.id === window.id,
         (dx, dy) => {
-          stack.move(window.id, dx, dy, ui.width, windowHeight());
+          stack.move(
+            window.id,
+            dx,
+            dy,
+            ui.width,
+            windowHeight(),
+            windowBounds(),
+          );
           invalidate();
         },
         () => closeWindow(window.id),
+        { touch, headerReserve: operations ? operations.w + 6 : 0 },
       );
-      if (window.id === "inventory" && openOperations) {
-        const width = r.w >= 300 ? 111 : 88;
-        drawServiceAction(
+      if (operations) {
+        const box = {
+          x: r.x + r.w - operations.w - (touch ? 50 : 44),
+          y: r.y + (touch ? 4 : 8),
+          ...operations,
+        };
+        drawButton(
           ui,
           "inventory-operations",
-          "Inventory operations",
-          { x: r.x + r.w - width - 46, y: r.y + 8, w: width, h: 27 },
+          label,
+          box,
           () => {
             cancelHeld();
-            openOperations();
+            openOperations!();
           },
-          {
-            compactLabel: r.w >= 280 ? "Operations" : "Manage",
-            disabled: pending,
-          },
+          { disabled: pending, fontSize: touch ? 16 : 14 },
         );
+        const hit = ui.hits.at(-1)!;
+        hit.label = "Inventory operations";
+        if (touch) hit.rect = { ...box, y: r.y, h: 44 };
       }
+      const pad = r.w < 420 || shortScreen() ? 11 : 16;
       const viewport = {
-          x: r.x + 16,
-          y: r.y + 58,
-          w: r.w - (window.id === "character" ? 32 : 40),
-          h: r.h - 76,
+          x: r.x + pad,
+          y: r.y + 54,
+          w: r.w - pad * 2,
+          h: r.h - 54 - (shortScreen() ? 10 : 14),
         },
         start = ui.hits.length;
-      // Dock the alert below the active sheet. Reserving its height before
-      // pagination keeps the tabs and visible Take & equip targets in place.
-      if (
-        (message || error) &&
-        window.id === "character" &&
-        stack.windows.at(-1) === window
-      ) {
-        const h = 76;
+      // Alerts and the held item's controls dock below the front window's
+      // content. Reserving the height first keeps its controls uncovered.
+      const holding = touch && !!heldItem && !dragging;
+      if (stack.windows.at(-1) === window && (message || error || holding)) {
+        const h = message || error ? noticeHeight : 52;
         viewport.h -= h + 8;
-        sheetNotice = { ...viewport, y: viewport.y + viewport.h + 8, h };
+        dock = { ...viewport, y: viewport.y + viewport.h + 8, h };
       }
-      ui.ctx.save();
-      ui.ctx.beginPath();
-      ui.ctx.rect(viewport.x, viewport.y, viewport.w, viewport.h);
-      ui.ctx.clip();
-      const content = { ...viewport, y: viewport.y - window.scroll };
-      const height = bay
-        ? drawRepairStock(
-            ui,
-            content,
-            state,
-            bay,
-            pending ? undefined : actions.transferRepairStock,
-            (definitionId, box) => {
-              const d = itemDefinitionOf({ definitionId });
-              if (d) itemIcon(ui, d, box);
-            },
-          )
-        : window.id === "character"
-          ? characterSheet.draw(state, content, name, pending, viewport, status)
-          : storage(state, window, content, pending, viewport);
-      window.limit = Math.max(0, height - viewport.h);
-      window.scroll = Math.min(window.scroll, window.limit);
-      ui.ctx.restore();
-      ui.hits = ui.hits.flatMap((hit, i) => {
-        if (i < start || (hit.grid && hit.rect.w === 0)) return [hit];
-        const x = Math.max(hit.rect.x, viewport.x),
-          y = Math.max(hit.rect.y, viewport.y),
-          w = Math.min(hit.rect.x + hit.rect.w, viewport.x + viewport.w) - x,
-          h = Math.min(hit.rect.y + hit.rect.h, viewport.y + viewport.h) - y;
-        return w > 0 && h > 0 ? [{ ...hit, rect: { x, y, w, h } }] : [];
-      });
+      const position = {
+        get offset() {
+          return window.scroll;
+        },
+        set offset(value: number) {
+          window.scroll = value;
+          context = undefined;
+        },
+        get limit() {
+          return window.limit;
+        },
+        set limit(value: number) {
+          window.limit = value;
+        },
+      };
+      scrollView(
+        ui,
+        window.id,
+        // The scroll bar runs in the window's edge, so content never reflows
+        // when it appears.
+        { ...viewport, w: viewport.w + 8 },
+        position,
+        (inner) => {
+          const content = { ...inner, w: viewport.w };
+          // A grid that pans sideways stops short of the scroll bar.
+          ui.ctx.beginPath();
+          ui.ctx.rect(viewport.x - 1, viewport.y, viewport.w + 2, viewport.h);
+          ui.ctx.clip();
+          const used = bay
+            ? drawRepairStock(
+                ui,
+                content,
+                state,
+                bay,
+                pending ? undefined : actions.transferRepairStock,
+                (definitionId, box) => {
+                  const d = itemDefinitionOf({ definitionId });
+                  if (d) itemIcon(ui, d, box);
+                },
+              )
+            : window.id === "character"
+              ? characterSheet.draw(
+                  state,
+                  content,
+                  name,
+                  pending,
+                  viewport,
+                  status,
+                )
+              : storage(state, window, content, pending, viewport);
+          const end = viewport.x + viewport.w;
+          for (const hit of ui.hits.slice(start))
+            if (hit.rect.x + hit.rect.w > end)
+              hit.rect = { ...hit.rect, w: Math.max(0, end - hit.rect.x) };
+          return used;
+        },
+        { gutter: false },
+      );
       // A keyboard drop targets the eventual item in the destination. A
       // competing transfer can remove it from our view altogether. Leave
       // pending moves, held items, background panes and modal focus alone.
@@ -2819,7 +3004,9 @@ export function createInventoryUI(
         !state.items.some((item) => prefix + item.id === ui.focus)
       ) {
         const visible = ui.hits.slice(start).filter((hit) => !hit.disabled);
-        const item = visible.find((hit) => hit.grid && hit.rect.w > 0);
+        const item = visible.find(
+          (hit) => hit.grid && hit.rect.w > 0 && hit.rect.h > 0,
+        );
         const grid = visible.find((hit) => hit.grid)?.grid;
         if (item) ui.focus = item.id;
         else if (grid)
@@ -2848,38 +3035,6 @@ export function createInventoryUI(
               Math.max(target.rect.y, viewport.y),
           ),
         };
-      if (window.limit) {
-        const x = r.x + r.w - 21;
-        ui.button(
-          window.id + "-up",
-          "↑",
-          { x, y: viewport.y, w: 18, h: 24 },
-          () => {
-            window.scroll = Math.max(0, window.scroll - 110);
-            invalidate();
-          },
-          { disabled: window.scroll === 0 },
-        );
-        ui.button(
-          window.id + "-down",
-          "↓",
-          { x, y: viewport.y + viewport.h - 24, w: 18, h: 24 },
-          () => {
-            window.scroll = Math.min(window.limit, window.scroll + 110);
-            invalidate();
-          },
-          { disabled: window.scroll === window.limit },
-        );
-        ui.ctx.fillStyle = palette.line;
-        ui.ctx.fillRect(x + 8, viewport.y + 32, 2, viewport.h - 64);
-        ui.ctx.fillStyle = palette.blue;
-        ui.ctx.fillRect(
-          x + 5,
-          viewport.y + 32 + ((viewport.h - 80) * window.scroll) / window.limit,
-          8,
-          16,
-        );
-      }
       for (let i = firstHit; i < ui.hits.length; i++)
         ui.hits[i].press = () => {
           stack.focus(window.id);
@@ -2922,6 +3077,9 @@ export function createInventoryUI(
     }
     if (selected && ui.keyboard && !dragging) {
       drawKeyboardPlacement(state);
+    } else if (selected && touch && !dragging) {
+      // No finger is down, so there is no place to preview: the held bar shows
+      // the item and its slot keeps the ghost until the next tap.
     } else if (selected) {
       const item = state.items.find((i) => i.id === selected),
         d = item && definition(item),
@@ -2965,29 +3123,29 @@ export function createInventoryUI(
           : target.rect
             ? target.reason
             : undefined;
-        if (!target.equipment)
-          ui.text(
+        if (!target.equipment && (note || !touch))
+          drawHeldNote(
             note ?? "R rotate · Right-click cancel",
-            Math.max(4, Math.min(box.x, ui.width - 240)),
-            Math.max(4, Math.min(box.y + box.h + 8, ui.height - 18)),
-            11,
-            note && !target.valid ? palette.red : palette.blue,
-            240,
+            box,
+            !!note && !target.valid,
           );
         ui.fluid = true;
       }
-    } else if (!context && tooltipsAllowed()) {
+    } else if (!context && !inspecting && tooltipsAllowed()) {
       const hit = ui.hits.find(
           (h) => h.id === (ui.keyboard ? ui.focus : ui.hover),
         ),
         entry = hit && itemHits.get(hit.id),
         d = entry && definition(entry.item);
       if (d && entry && hit) {
-        const active =
-          ui.keyboard &&
-          hit.grid &&
-          stack.windows.find((w) => w.id === entry.window);
+        const pane = stack.windows.find((w) => w.id === entry.window);
+        const active = ui.keyboard && hit.grid && pane;
         if (active && hit.grid) drawFocusHint(hit.label, hit.grid.hint);
+        // Beside the window when there is room, so the grid stays in view.
+        const clear =
+          pane &&
+          stack.windows.length === 1 &&
+          (pane.rect.x >= 370 || ui.width - pane.rect.x - pane.rect.w >= 370);
         // The space beside a locker may be the player's destination grid.
         // Keep both panes visible and leave full details to the item menu.
         if (
@@ -2996,60 +3154,140 @@ export function createInventoryUI(
             (active.rect.x >= 384 ||
               ui.width - active.rect.x - active.rect.w >= 384))
         )
-          drawItemTooltip(
-            ui,
+          tooltip(
+            entry.item,
             d,
-            active
-              ? { ...hit.rect, x: active.rect.x, w: active.rect.w }
+            pane && (active || clear)
+              ? { ...hit.rect, x: pane.rect.x, w: pane.rect.w }
               : hit.rect,
-            itemIcon,
-            weaponDefinitionOf(entry.item),
             !!hit.actionsOnActivate,
           );
       }
     }
     drawContext(state, pending);
-    if (message || error)
-      drawNotice(
-        ui,
-        "inventory-dismiss-error",
-        sheetNotice ?? {
-          x: Math.max(12, (ui.width - 490) / 2),
-          y: 66,
-          w: Math.min(490, ui.width - 24),
-          h: 76,
-        },
-        error ? "Action could not complete" : "Item placement",
-        error || message,
-        error ? "danger" : "warning",
-        () => {
+    if (inspecting) drawInspection(state);
+    if (message || error) {
+      const box = dock ?? {
+        x: Math.max(12, (ui.width - 490) / 2),
+        y: 66,
+        w: Math.min(490, ui.width - 24),
+        h: noticeHeight,
+      };
+      const h = drawCallout(ui, "inventory-error", box, {
+        tone: error ? "danger" : "warning",
+        title: error ? "Action not completed" : "Can’t place item",
+        detail: error || message,
+        dismiss: () => {
           message = "";
           dismissError();
           invalidate();
         },
-      );
+      });
+      if (h !== noticeHeight) {
+        noticeHeight = h;
+        invalidate();
+      }
+    } else if (dock && heldItem) drawHeldControls(heldItem, dock);
+  }
+  /** Beside the held item: where it would go, or why it cannot. */
+  function drawHeldNote(text: string, box: Rect, refused: boolean) {
+    const w = Math.min(ui.width - 16, textWidth(ui, text, 14) + 20);
+    const below = box.y + box.h + 8;
+    const r = {
+      x: Math.max(8, Math.min(box.x, ui.width - w - 8)),
+      // A finger hides what is below it.
+      y:
+        ui.pointerType === "touch" || below + 26 > ui.height - 8
+          ? Math.max(8, box.y - 34)
+          : below,
+      w,
+      h: 26,
+    };
+    ui.ctx.fillStyle = alpha(uiTheme.surface.scrim, 0.88);
+    ui.ctx.fillRect(r.x, r.y, r.w, r.h);
+    drawText(ui, text, r.x + 10, r.y + 5, {
+      size: 14,
+      color: refused ? palette.red : palette.blue,
+      width: w - 20,
+    });
+  }
+  /** Touch has no R key or right button, so a picked-up item brings its own. */
+  function drawHeldControls(item: InventoryItem, r: Rect) {
+    const d = definition(item);
+    if (!d) return;
+    ui.panel(r, false);
+    // Drawn in the footprint's own proportions, so a rotation shows here.
+    const w = rotated ? d.height : d.width,
+      h = rotated ? d.width : d.height,
+      cell = 40 / Math.max(w, h);
+    itemIcon(ui, d, {
+      x: r.x + 30 - (w * cell) / 2,
+      y: r.y + (r.h - h * cell) / 2,
+      w: w * cell,
+      h: h * cell,
+    });
+    const text = { x: r.x + 58, w: r.w - 204 };
+    drawText(ui, d.name, text.x, r.y + 8, {
+      size: 16,
+      color: palette.text,
+      width: text.w,
+    });
+    drawText(ui, "Tap where it goes", text.x, r.y + 29, {
+      size: 13,
+      color: palette.muted,
+      width: text.w,
+    });
+    const at = (n: number) => ({
+      x: r.x + r.w - 4 - (3 - n) * 46,
+      y: r.y + 4,
+      w: 44,
+      h: 44,
+    });
+    drawIconButton(ui, "held-rotate", "rotate-cw", "Rotate", at(0), () =>
+      rotateSelected(),
+    );
+    drawIconButton(ui, "held-details", "info", "Item details", at(1), () => {
+      const anchor = r;
+      cancelHeld();
+      inspecting = { itemId: item.id, anchor };
+    });
+    drawIconButton(ui, "held-cancel", "close", "Put back", at(2), cancelHeld);
+  }
+  function drawInspection(state: InventoryState) {
+    const item = state.items.find((i) => i.id === inspecting!.itemId),
+      d = item && definition(item);
+    if (!item || !d) {
+      inspecting = undefined;
+      return;
+    }
+    tooltip(item, d, inspecting!.anchor, false);
+    ui.hits.push({
+      id: "item-details-close",
+      label: "Close details",
+      rect: { x: 0, y: 0, w: ui.width, h: ui.height },
+      action: () => {
+        inspecting = undefined;
+        invalidate();
+      },
+    });
   }
   function drawFocusHint(title: string, hint: string, problem?: string) {
-    const w = Math.min(432, ui.width - 16);
-    const x = (ui.width - w) / 2;
-    ui.panel({ x, y: 6, w, h: 50 }, true);
-    ui.text(
-      problem || title,
-      x + 14,
-      13,
-      15,
-      problem ? palette.red : palette.text,
-      w - 28,
-    );
+    const w = Math.min(460, ui.width - 16);
+    const r = { x: (ui.width - w) / 2, y: 5, w, h: 54 };
+    popupPanel(ui, r);
+    drawText(ui, problem || title, r.x + 14, r.y + 9, {
+      size: 16,
+      color: problem ? palette.red : palette.text,
+      width: w - 28,
+    });
     // Leave room for the cancel shortcut at phone widths.
-    const compact = w < 340;
-    ui.text(
+    const compact = w < 400;
+    drawText(
+      ui,
       compact ? hint.replaceAll("   ·   ", "  ") : hint,
-      x + 14,
-      33,
-      compact ? 12 : w >= 360 ? 14 : 13,
-      palette.blue,
-      w - 28,
+      r.x + 14,
+      r.y + 31,
+      { size: compact ? 13 : 14, color: palette.blue, width: w - 28 },
     );
   }
   function drawKeyboardPlacement(state: InventoryState) {
@@ -3105,6 +3343,11 @@ export function createInventoryUI(
     isOpen: (id?: string) =>
       id ? stack.windows.some((w) => w.id === id) : stack.windows.length > 0,
     close: () => {
+      if (inspecting) {
+        inspecting = undefined;
+        invalidate();
+        return;
+      }
       if (context) {
         ui.releaseActionMenu();
         context = undefined;
