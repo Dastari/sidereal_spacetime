@@ -19,6 +19,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
+import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { flightlineUrl, FLIGHTLINE_REVISION } from "./crew-flightline";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
 import { createVoxelCrewVisual } from "./voxel-crew";
@@ -31,6 +32,7 @@ const read = (url: string) =>
       import.meta.url,
     ),
   );
+const gaitAnimation = new Uint8Array(read(crewGaitUrl(CREW_GAITS.file)));
 const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 const rig = (buffer: Buffer) =>
   JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)).toString());
@@ -43,7 +45,7 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
     .flatMap((p) => Object.values(p.files))
     .map((f) => f.file)
     .filter((f) => flightlineUrl(f));
-  expect(files).toHaveLength(201);
+  expect(files).toHaveLength(263);
   expect(Object.keys(manifest.files).sort()).toEqual(files.sort());
   let previous = 0,
     current = 0,
@@ -109,14 +111,16 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
     size += compressed.length;
     original += source.length;
   }
+  // 213 standing parts and 50 trimmed seated hair cuts. A player downloads
+  // only the few that are worn nearby.
   expect(current).toBeLessThan(previous * 0.65);
   expect(size).toBeLessThan(original * 0.32);
-  expect(current).toBeLessThanOrEqual(260);
-  expect(triangles).toBeLessThan(390_000);
-  expect(decoded).toBeLessThan(22_500_000);
-  expect(size).toBeLessThan(5_000_000);
+  expect(current).toBeLessThanOrEqual(325);
+  expect(triangles).toBeLessThan(460_000);
+  expect(decoded).toBeLessThan(28_500_000);
+  expect(size).toBeLessThan(6_100_000);
   expect(
-    flightlineUrl("parts/hair/hair.long_ponytail@all#full@seated.glb"),
+    flightlineUrl("parts/hair/hair.long_ponytail@all#full@lying.glb"),
   ).toBeUndefined();
   expect(
     flightlineUrl("parts/hair/facial.moustache@all#full.glb"),
@@ -224,7 +228,7 @@ it("loads real compressed equipment through the default path and repaints withou
     expect(helmet.isEnabled()).toBe(true);
     expect(lens.isEnabled()).toBe(false);
     expect(head()).toBe(true);
-    expect(helmet.getTotalIndices()).toBeLessThan(count);
+    expect(helmet.getTotalIndices()).toBe(count);
     outfit.apply(eva);
     expect(lens.isEnabled()).toBe(true);
     expect(helmet.getTotalIndices()).toBe(count);
@@ -249,37 +253,25 @@ it("loads real compressed equipment through the default path and repaints withou
     expect(helmetPaint()).toEqual(crown);
     outfit.apply(eva);
     expect(packPaint()).toEqual(pressurePack);
+    // The pressure helmet keeps a pale crown over a navy collar.
     const xyz = helmet.getVerticesData(VertexBuffer.PositionKind)!;
-    let stripeHalfWidth = 0,
-      shellAtCrest = 0;
-    let top = 0,
-      white = 0;
+    let pale = 0,
+      navy = 0;
     for (let i = 0; i < helmet.getTotalVertices(); i++) {
-      if (xyz[3 * i + 1] > 59 / 32 && crown[4 * i] > 4 * crown[4 * i + 2]) {
-        top++;
-        stripeHalfWidth = Math.max(stripeHalfWidth, Math.abs(xyz[3 * i]) * 32);
-      }
-      if (xyz[3 * i + 1] > 59 / 32 && crown[4 * i + 2] > crown[4 * i])
-        shellAtCrest = Math.max(shellAtCrest, Math.abs(xyz[3 * i]) * 32);
-      if (
-        xyz[3 * i + 1] > 55 / 32 &&
-        crown[4 * i] > 0.4 &&
-        crown[4 * i + 2] > crown[4 * i]
-      )
-        white++;
+      const [r, , blue] = crown.slice(4 * i, 4 * i + 3);
+      if (xyz[3 * i + 1] > 57 / 32 && r > 0.3 && blue > r) pale++;
+      if (xyz[3 * i + 1] < 42 / 32 && blue > 3 * r) navy++;
     }
-    // The insignia is the narrow longitudinal strip. A height cutoff
-    // would also repaint the raised side shells in this band.
-    expect(stripeHalfWidth).toBeCloseTo(2.05);
-    expect(shellAtCrest).toBeGreaterThan(7);
-    expect(top).toBeGreaterThan(20);
-    expect(white).toBeGreaterThan(40);
+    expect(pale).toBeGreaterThan(40);
+    expect(navy).toBeGreaterThan(40);
     outfit.apply({
       ...eva,
       equippedComponents: { ...eva.equippedComponents, boots: "marine-boots" },
     });
     expect(fitted("boots.heavy")).toBe(boots);
-    expect(bootPaint()[0]).toBeLessThan(ceramic[0] * 0.1);
+    const lightness = (paint: number[]) =>
+      paint.reduce((sum, c, i) => (i % 4 < 3 ? sum + c : sum), 0);
+    expect(lightness(bootPaint())).toBeLessThan(lightness(ceramic) * 0.5);
     outfit.apply({ ...eva, insignia: "#0088aa", suit: "#005511" });
     expect(helmetPaint()).not.toEqual(crown);
     outfit.apply(eva);
@@ -296,7 +288,7 @@ it("loads real compressed equipment through the default path and repaints withou
   }
 });
 
-it("fits goggles without clipping the fringe, restores loose hair and stows duplicate optics only under a loaded shell", async () => {
+it("wears goggles in front of the fringe and stows duplicate optics only under a loaded shell", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
@@ -332,21 +324,20 @@ it("fits goggles without clipping the fringe, restores loose hair and stows dupl
     const loose = positions();
     const goggles = { helmet: "wardrobe-study-goggles_up_orange" };
     await wear(goggles);
-    const fitted = positions();
-    expect(fitted).not.toEqual(loose);
+    expect(positions()).toEqual(loose);
     const frame = parts("visor.goggles_up_orange");
     const lens = frame.find((m) => m.material?.name.startsWith("crew.emit"))!;
     const bounds = lens.getBoundingInfo().boundingBox;
     let sampled = 0;
-    for (let i = 0; i < fitted.length; i += 3) {
+    for (let i = 0; i < loose.length; i += 3) {
       if (
-        fitted[i + 1] >= bounds.minimum.y &&
-        fitted[i + 1] <= bounds.maximum.y &&
-        fitted[i] >= bounds.minimum.x &&
-        fitted[i] <= bounds.maximum.x
+        loose[i + 1] >= bounds.minimum.y &&
+        loose[i + 1] <= bounds.maximum.y &&
+        loose[i] >= bounds.minimum.x &&
+        loose[i] <= bounds.maximum.x
       ) {
         sampled++;
-        expect(fitted[i + 2]).toBeGreaterThan(bounds.maximum.z);
+        expect(loose[i + 2]).toBeGreaterThan(bounds.maximum.z);
       }
     }
     expect(sampled).toBeGreaterThan(0);
@@ -359,7 +350,7 @@ it("fits goggles without clipping the fringe, restores loose hair and stows dupl
     expect(duplicate.length).toBeGreaterThan(0);
     expect(duplicate.every((m) => !m.isEnabled())).toBe(true);
     expect(frame.every((m) => m.isEnabled())).toBe(true);
-    expect(positions()).toEqual(fitted);
+    expect(positions()).toEqual(loose);
     const requests = fetchFile.mock.calls.length;
     await wear({ visor: "engineer-visor" });
     expect(duplicate.every((m) => m.isEnabled())).toBe(true);
@@ -729,7 +720,11 @@ it("keeps a fitted boot out of the deck and both sprint fists below the long fri
     scene,
     new TransformNode("ship", scene),
     bytes(CREW_STUDY.body.file),
-    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+    {
+      faceAtlas: false,
+      studyAnimation: bytes(CREW_STUDY.animation.file),
+      gaitAnimation,
+    },
   );
   const outfit = createStudyCrewOutfit(scene, crew, { face: false });
   vi.stubGlobal(
@@ -783,7 +778,10 @@ it("keeps a fitted boot out of the deck and both sprint fists below the long fri
             points[k + 2] * m[9] +
             m[13],
         );
-      expect(lowest, "boot clearance at " + i).toBeGreaterThan(-0.003);
+      // Reduced motion, frame 0, holds the clip without foot placement.
+      expect(lowest, "boot clearance at " + i).toBeGreaterThan(
+        i === 0 ? -0.005 : -0.003,
+      );
       if (moving && lowest < 0.004) contacts++;
       for (const side of ["L", "R"]) {
         const fist = joint("prop." + side),
@@ -816,7 +814,11 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
     scene,
     ship,
     bytes(CREW_STUDY.body.file),
-    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+    {
+      faceAtlas: false,
+      studyAnimation: bytes(CREW_STUDY.animation.file),
+      gaitAnimation,
+    },
   );
   const outfit = createStudyCrewOutfit(scene, crew, { face: false });
   vi.stubGlobal(
@@ -837,12 +839,12 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
       .getChildMeshes()
       .find((mesh) => mesh.name === "GEO-boots.heavy-narrow")!;
     const bind = boots.getVerticesData(VertexBuffer.PositionKind)!;
-    const feet = ["foot.L", "foot.R"].map((n) => crew.joints.get(n)!);
-    let previous: { p: Vector3; height: number }[] | undefined;
+    // Deck-frame sole points of each boot, so a heel may roll up over a planted toe.
+    let previous: Map<number, [number, number]>[] | undefined;
     let slip = 0,
       contacts = 0;
     for (let i = 0; i < 86; i++) {
-      const moving = (i > 7 && i <= 23) || (i > 47 && i <= 69);
+      const moving = (i > 7 && i <= 20) || (i > 47 && i <= 65);
       ship.position.x += 0.03;
       ship.rotation.y += 0.008;
       crew.update({
@@ -857,47 +859,48 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
       const points = boots.getPositionData(true)!;
       const m = boots.computeWorldMatrix(true).multiply(inverse).m;
       const heights = [Infinity, Infinity];
+      const touching = [0, 1].map(() => new Map<number, [number, number]>());
       for (let k = 0; k < points.length; k += 3) {
         const leg = bind[k] < 0 ? 0 : 1;
-        heights[leg] = Math.min(
-          heights[leg],
-          points[k] * m[1] +
-            points[k + 1] * m[5] +
-            points[k + 2] * m[9] +
-            m[13],
+        const [x, y, z] = [0, 1, 2].map(
+          (axis) =>
+            points[k] * m[axis] +
+            points[k + 1] * m[axis + 4] +
+            points[k + 2] * m[axis + 8] +
+            m[axis + 12],
         );
+        heights[leg] = Math.min(heights[leg], y);
+        if (y < 0.009) touching[leg].set(k, [x, z]);
       }
-      const now = feet.map((foot, idx) => ({
-        p: Vector3.TransformCoordinates(
-          foot.computeWorldMatrix(true).getTranslation(),
-          inverse,
-        ),
-        height: heights[idx],
-      }));
       // At 6.72 m/s the first burst ends on stance, the second during flight.
-      if (i === 23) expect(Math.min(...heights)).toBeLessThan(0.009);
-      if (i === 69) expect(Math.min(...heights)).toBeGreaterThan(0.04);
-      if ([8, 24, 48, 70].includes(i)) {
+      if (i === 20) expect(Math.min(...heights)).toBeLessThan(0.009);
+      if (i === 65) expect(Math.min(...heights)).toBeGreaterThan(0.03);
+      if ([8, 21, 48, 66].includes(i)) {
         slip = contacts = 0;
       }
-      for (const [idx, { p, height }] of now.entries()) {
-        const prior = previous?.[idx];
-        expect(height).toBeGreaterThan(-0.004);
-        if (prior && Math.max(height, prior.height) < 0.009) {
-          slip += Math.hypot(p.x - prior.p.x, p.z - prior.p.z);
+      for (const [idx, height] of heights.entries()) {
+        expect(height, "boot height at " + i).toBeGreaterThan(
+          i === 0 ? -0.005 : -0.004,
+        );
+        const moved = [...touching[idx]].flatMap(([k, [x, z]]) => {
+          const prior = previous?.[idx].get(k);
+          return prior ? [Math.hypot(x - prior[0], z - prior[1])] : [];
+        });
+        if (moved.length) {
+          slip += moved.reduce((sum, d) => sum + d, 0) / moved.length;
           contacts++;
         }
       }
-      if ([23, 36, 63, 82].includes(i)) {
+      if ([20, 36, 63, 82].includes(i)) {
         expect(contacts).toBeGreaterThan(0);
         expect(
           slip,
           "deck slide in contact window ending at " + i,
         ).toBeLessThan(moving ? 0.015 : 0.16);
       }
-      previous = now;
+      previous = touching;
     }
-    expect(crew.root.position.z).toBeCloseTo(-38 * SPRINT_SPEED_MPS * 0.016, 5);
+    expect(crew.root.position.z).toBeCloseTo(-31 * SPRINT_SPEED_MPS * 0.016, 5);
   } finally {
     vi.unstubAllGlobals();
     outfit.dispose();

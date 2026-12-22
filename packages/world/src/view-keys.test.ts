@@ -52,6 +52,7 @@ import {
 } from "./scoped-inventory-tables";
 import { interactionProjection } from "./interactions";
 import { crewPresentationProjection } from "./crew-presentation";
+import { rosterEquipmentProjection } from "./roster-equipment";
 import { shipCargoContainerProjection } from "./cargo-containers-tables";
 import { shipAtmosphereProjection } from "./compartment-pressure-tables";
 import { voxelDamageProjection } from "./ship-voxel-damage";
@@ -105,6 +106,7 @@ const projections = [
   [scopedCarriedRevisionProjection, "id"],
   [shipInventoryGrantProjection, "id"],
   [crewPresentationProjection, "characterId"],
+  [rosterEquipmentProjection, "characterId"],
   [shipCargoContainerProjection, "id"],
   [shipAtmosphereProjection, "id"],
   [voxelDamageProjection, "id"],

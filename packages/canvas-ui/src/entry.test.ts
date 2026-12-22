@@ -1,311 +1,571 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createCanvasEntryUI,
+  NEW_CHARACTER,
+  type CharacterEntry,
+  type EntryActions,
+  type EntryStage,
   type EntryState,
-  type EntryPortrait,
 } from "./entry";
 import type { Rect } from "./layout";
-afterEach(() => vi.unstubAllGlobals());
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const person = (
+  id: string,
+  extra: Partial<CharacterEntry> = {},
+): CharacterEntry => ({
+  id,
+  name: "Name " + id,
+  shipName: "Ship " + id,
+  look: { hair: "#123456" },
+  appearance: {},
+  ...extra,
+});
+const crew = (...ids: string[]) => ids.map((id) => person(id));
+const chosen = (
+  characters: CharacterEntry[],
+  extra: Partial<EntryState & { kind: "character" }> = {},
+): EntryState => ({
+  kind: "character",
+  characters,
+  activeId: characters[0]?.id,
+  limit: 4,
+  error: "",
+  ...extra,
+});
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 function create(
   width: number,
   height: number,
-  state: EntryState,
-  service?: {
-    scroll: (delta: number, x?: number, y?: number) => boolean;
-    draw: () => void;
-  },
-  portrait?: EntryPortrait,
+  initial: EntryState,
+  options: {
+    service?: { scroll: (d: number, x?: number, y?: number) => boolean };
+    stage?: EntryStage;
+    account?: () => void;
+  } = {},
 ) {
-  const handlers = new Map<string, Function>(),
-    text: { value: string; x: number; y: number; clip?: Rect }[] = [];
+  let state = initial;
+  const handlers = new Map<string, Function>();
+  let text: { value: string; x: number; y: number; clip?: Rect }[] = [];
   let clip: Rect | undefined, pending: Rect | undefined;
   const stack: (Rect | undefined)[] = [];
-  const ctx = {
-    save() {
-      stack.push(clip);
+  const noop = () => {};
+  const ctx = new Proxy(
+    {
+      save: () => void stack.push(clip),
+      restore: () => void (clip = stack.pop()),
+      rect: (x: number, y: number, w: number, h: number) =>
+        void (pending = { x, y, w, h }),
+      clip: () => void (clip = pending),
+      createLinearGradient: () => ({ addColorStop: noop }),
+      createRadialGradient: () => ({ addColorStop: noop }),
+      measureText: (value: string) => ({ width: value.length * 7 }),
+      fillText: (value: string, x: number, y: number) =>
+        void text.push({ value, x, y, clip }),
+    } as Record<PropertyKey, unknown>,
+    {
+      get: (object, key) => Reflect.get(object, key) ?? noop,
+      set: (object, key, value) => Reflect.set(object, key, value),
     },
-    restore() {
-      clip = stack.pop();
-    },
-    beginPath() {},
-    moveTo() {},
-    lineTo() {},
-    closePath() {},
-    fill() {},
-    stroke() {},
-    fillRect() {},
-    strokeRect() {},
-    clearRect() {},
-    setTransform() {},
-    drawImage() {},
-    rect(x: number, y: number, w: number, h: number) {
-      pending = { x, y, w, h };
-    },
-    clip() {
-      clip = pending;
-    },
-    createLinearGradient() {
-      return { addColorStop() {} };
-    },
-    measureText: (value: string) => ({ width: value.length * 7 }),
-    fillText(value: string, x: number, y: number) {
-      text.push({ value, x, y, clip });
-    },
-  };
+  );
+  const frames: (() => void)[] = [];
   vi.stubGlobal("window", {
     devicePixelRatio: 1,
     addEventListener: (n: string, f: Function) => handlers.set(n, f),
-    removeEventListener() {},
+    removeEventListener: noop,
   });
   vi.stubGlobal("document", {
     hidden: false,
     fonts: { ready: Promise.resolve() },
-    removeEventListener() {},
+    removeEventListener: noop,
   });
   vi.stubGlobal("location", { search: "", pathname: "/" });
   vi.stubGlobal("Image", class {});
-  vi.stubGlobal("requestAnimationFrame", () => 1);
-  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.stubGlobal("Path2D", class {});
+  vi.stubGlobal("requestAnimationFrame", (f: () => void) => frames.push(f));
+  vi.stubGlobal("cancelAnimationFrame", noop);
   const canvas = {
     clientWidth: width,
     clientHeight: height,
     getContext: () => ctx,
     addEventListener: (n: string, f: Function) => handlers.set(n, f),
-    removeEventListener() {},
-    setAttribute() {},
-    closest() {
-      return null;
-    },
-    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    removeEventListener: noop,
+    setAttribute: noop,
+    setPointerCapture: noop,
+    hasPointerCapture: () => false,
+    releasePointerCapture: noop,
+    focus: noop,
+    closest: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width, height }),
     style: {},
   } as unknown as HTMLCanvasElement;
-  const action = vi.fn();
+  const actions = {
+    signIn: vi.fn(),
+    signOut: vi.fn(),
+    development: vi.fn(),
+    enter: vi.fn(),
+    cancel: vi.fn(),
+    select: vi.fn<EntryActions["select"]>(async () => true),
+    create: vi.fn<EntryActions["create"]>(async () => true),
+    customize: vi.fn<EntryActions["customize"]>(async () => true),
+    retry: vi.fn(),
+    retryPreview: vi.fn(),
+    stageChanged: vi.fn(),
+    account: options.account,
+    readService: () => options.service as never,
+  };
   const ui = createCanvasEntryUI(
     canvas,
     () => state,
-    {
-      signIn: action,
-      signOut: action,
-      enter: action,
-      create: action,
-      development: action,
-      retry: action,
-      retryPreview: action,
-      readService: () => service,
-    },
-    () => ({ failed: !portrait, view: portrait }),
+    actions,
+    () => options.stage,
   );
-  return {
-    ui,
-    text,
-    handlers,
-    action,
-    key: (key: string) =>
-      handlers.get("keydown")!({
-        code: key,
-        key,
-        stopImmediatePropagation() {},
-        preventDefault() {},
-      }),
+  // Paint through the public invalidate path; frames run by hand, a little further
+  // apart than the interface's own 30 Hz limit.
+  let clock = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
+  const paint = () => {
+    clock += 40;
+    text = [];
+    ui.invalidate();
+    for (const frame of frames.splice(0)) frame();
   };
+  const f = {
+    ui,
+    actions,
+    paint,
+    /** Paint until every character has arrived. */
+    settle() {
+      do paint();
+      while (ui.layout.moving);
+    },
+    get text() {
+      return text;
+    },
+    shown: (value: string) => text.some((t) => t.value.includes(value)),
+    setUnpainted(next: EntryState) {
+      state = next;
+    },
+    set(next: EntryState) {
+      state = next;
+      paint();
+    },
+    control: (id: string) =>
+      ui.snapshot().controls.find((control) => control.id === id),
+    press(id: string) {
+      const control = f.control(id);
+      if (!control) throw Error("No control " + id);
+      const scale = width / ui.layout.viewport.w;
+      const event = {
+        clientX: (control.rect.x + control.rect.w / 2) * scale,
+        clientY: (control.rect.y + control.rect.h / 2) * scale,
+        pointerId: 1,
+        pointerType: "mouse",
+        button: 0,
+        buttons: 1,
+        preventDefault: noop,
+        stopImmediatePropagation: noop,
+      };
+      for (const type of ["pointermove", "pointerdown", "pointerup"])
+        handlers.get(type)?.(event);
+      paint();
+    },
+    key(key: string, code = key) {
+      handlers.get("keydown")!({
+        code,
+        key,
+        preventDefault: noop,
+        stopImmediatePropagation: noop,
+      });
+      paint();
+    },
+    wheel(x: number, y: number, deltaY: number) {
+      handlers.get("wheel")!({
+        clientX: x,
+        clientY: y,
+        deltaX: 0,
+        deltaY,
+        deltaMode: 0,
+        preventDefault: noop,
+        stopImmediatePropagation: noop,
+      });
+      paint();
+    },
+    type(value: string) {
+      for (const key of value) f.key(key);
+    },
+  };
+  paint();
+  return f;
 }
-it("all loadout entries stay clipped above Enter world on portrait and short landscape", () => {
-  for (const [w, h] of [
-    [375, 667],
-    [390, 844],
-    [667, 375],
-    [844, 390],
-  ]) {
-    const f = create(w, h, {
-      kind: "character",
-      pending: false,
-      error: "",
-      character: {
-        id: "sample",
-        name: "Sample character",
-        shipName: "Sample ship",
-        appearance: {},
-        health: 100,
-        maxHealth: 100,
-        equipment: Array.from({ length: 8 }, (_, i) => ({
-          name: `Loadout item ${i}`,
-          slot: `slot ${i}`,
-        })),
+
+const SIZES = [
+  [3440, 1440],
+  [1920, 1080],
+  [1366, 768],
+  [1024, 768],
+  [844, 390],
+  [667, 375],
+  [390, 844],
+  [375, 667],
+] as const;
+const full = person("a", {
+  location: "On board",
+  health: { value: 90, max: 100 },
+  suit: {
+    oxygen: { value: 80, max: 100 },
+    power: { value: 100, max: 180 },
+    propellant: { value: 4, max: 10 },
+  },
+  carried: { massKg: 20, limitKg: 60 },
+  equipment: ["head", "chest", "legs", "feet", "back", "hands"].map((slot) => ({
+    id: slot,
+    name: "Item " + slot,
+    slot,
+  })),
+});
+
+const readyStage: EntryStage = {
+  status: "ready",
+  characterStatus: () => "ready",
+  portrait: () => undefined,
+};
+
+describe("choosing a character", () => {
+  it.each(SIZES)(
+    "keeps every control on screen and apart at %i x %i",
+    (w, h) => {
+      for (let n = 0; n <= 4; n++) {
+        const people = [full, ...crew("b", "c", "d")].slice(0, n);
+        const f = create(w, h, chosen(people));
+        if (!n) f.key("Escape");
+        const { controls } = f.ui.snapshot();
+        const { viewport } = f.ui.layout;
+        const buttons = controls.filter(
+          ({ id }) => !id.startsWith("stage-") && !id.startsWith("equipment"),
+        );
+        expect(controls.filter((c) => /^slot-(?!new)/.test(c.id)).length).toBe(
+          n,
+        );
+        expect(!!f.control("slot-new")).toBe(n < 4);
+        for (const { rect: r } of buttons) {
+          expect(r.x).toBeGreaterThanOrEqual(-0.5);
+          expect(r.y).toBeGreaterThanOrEqual(-0.5);
+          expect(r.x + r.w).toBeLessThanOrEqual(viewport.w + 0.5);
+          expect(r.y + r.h).toBeLessThanOrEqual(viewport.h + 0.5);
+        }
+        const play = f.control("enter-world")!;
+        expect(play.disabled ?? false).toBe(n === 0);
+        for (const other of buttons)
+          if (other.id !== "enter-world")
+            expect(
+              other.rect.x >= play.rect.x + play.rect.w - 0.5 ||
+                play.rect.x >= other.rect.x + other.rect.w - 0.5 ||
+                other.rect.y >= play.rect.y + play.rect.h - 0.5 ||
+                play.rect.y >= other.rect.y + other.rect.h - 0.5,
+              `${other.id} overlaps Play`,
+            ).toBe(true);
+        f.ui.dispose();
+      }
+    },
+  );
+  it("shows only what the server sent for the selected character", () => {
+    const f = create(1920, 1080, chosen([full, person("b")]));
+    expect(f.shown("On board")).toBe(true);
+    f.set(chosen([full, person("b")], { activeId: "b" }));
+    expect(f.shown("On board")).toBe(false);
+    expect(f.shown("undefined")).toBe(false);
+    expect(f.shown("NaN")).toBe(false);
+    f.ui.dispose();
+  });
+  it("moves the choice at once, waits for the server, then allows Play", async () => {
+    let settle!: (accepted: boolean) => void;
+    const people = crew("a", "b", "c");
+    const f = create(1920, 1080, chosen(people));
+    f.actions.select.mockImplementation(
+      () => new Promise((resolve) => (settle = resolve)),
+    );
+    f.press("slot-c");
+    expect(f.actions.select).toHaveBeenCalledExactlyOnceWith("c");
+    expect(f.ui.layout.spots[0].id).toBe("c");
+    f.set(chosen(people, { busy: "select" }));
+    f.key("Enter");
+    expect(f.actions.enter).not.toHaveBeenCalled();
+    f.set(chosen(people, { activeId: "c" }));
+    settle(true);
+    await tick();
+    f.paint();
+    f.press("enter-world");
+    expect(f.actions.enter).toHaveBeenCalledOnce();
+    f.ui.dispose();
+  });
+  it("gives the stage a new state before it is painted", () => {
+    let state = chosen(crew("a", "b"));
+    const f = create(1366, 768, state);
+    const dressed = person("b", { appearance: { backpack: true } });
+    state = chosen([person("a"), dressed], { activeId: "b" });
+    f.setUnpainted(state);
+    expect(f.ui.cast()[1].character).toBe(dressed);
+    f.ui.dispose();
+  });
+  it("returns to the active character when the server refuses", async () => {
+    const people = crew("a", "b");
+    const f = create(1366, 768, chosen(people));
+    f.actions.select.mockResolvedValue(false);
+    f.press("slot-b");
+    expect(f.ui.layout.spots[0].id).toBe("b");
+    await tick();
+    f.set(chosen(people, { error: "Leave the seat first" }));
+    f.settle();
+    expect(f.ui.layout.spots[0].id).toBe("a");
+    expect(f.shown("Leave the seat first")).toBe(true);
+    f.ui.dispose();
+  });
+  it("lets keys, numbers and a click on the stage choose", () => {
+    const people = crew("a", "b", "c");
+    const f = create(1920, 1080, chosen(people), { stage: readyStage });
+    f.key("ArrowRight");
+    expect(f.actions.select).toHaveBeenLastCalledWith("b");
+    f.key("3", "Digit3");
+    expect(f.actions.select).toHaveBeenLastCalledWith("c");
+    f.press("stage-a");
+    expect(f.actions.select).toHaveBeenLastCalledWith("a");
+    f.key("9", "Digit9");
+    expect(f.actions.select).toHaveBeenCalledTimes(3);
+    f.ui.dispose();
+  });
+  it("asks for a choice when the server has no active character", () => {
+    const f = create(
+      1920,
+      1080,
+      chosen(crew("a", "b"), { activeId: undefined }),
+    );
+    expect(f.control("enter-world")?.disabled).toBe(true);
+    f.key("Enter");
+    expect(f.actions.enter).not.toHaveBeenCalled();
+    expect(f.ui.layout.spots[0].id).toBeUndefined();
+    f.ui.dispose();
+  });
+  it("turns the character without changing the selection", () => {
+    const f = create(1920, 1080, chosen(crew("a", "b")), {
+      stage: readyStage,
+    });
+    f.key("q", "KeyQ");
+    expect(f.ui.layout.turnOf("a")).toBeCloseTo(-0.4);
+    f.key("e", "KeyE");
+    expect(f.ui.layout.turnOf("a")).toBeCloseTo(0);
+    expect(f.actions.select).not.toHaveBeenCalled();
+    f.ui.dispose();
+  });
+  it("reports a failed 3D view and keeps Play available", () => {
+    const f = create(1366, 768, chosen(crew("a")), {
+      stage: {
+        status: "error",
+        characterStatus: () => "error",
+        portrait: () => undefined,
       },
     });
-    const enter = f.ui
-      .snapshot()
-      .controls.find((c) => c.id === "enter-world")!.rect;
-    const loadout = f.text.filter((t) => t.value.startsWith("Loadout item"));
-    expect(loadout).toHaveLength(8);
-    for (const line of loadout) {
-      expect(line.clip).toBeDefined();
-      expect(line.clip!.y + line.clip!.h).toBeLessThan(enter.y);
-    }
+    f.press("retry-preview");
+    expect(f.actions.retryPreview).toHaveBeenCalledOnce();
+    f.press("enter-world");
+    expect(f.actions.enter).toHaveBeenCalledOnce();
     f.ui.dispose();
-  }
-});
-it("entry service wheel gestures delegate to the active shared window", () => {
-  const scroll = vi.fn(() => true);
-  const f = create(
-    375,
-    667,
-    { kind: "character", pending: false, error: "" },
-    { scroll, draw() {} },
-  );
-  f.handlers.get("wheel")!({
-    clientX: 100,
-    clientY: 100,
-    deltaY: 60,
-    deltaX: 0,
-    deltaMode: 0,
-    preventDefault() {},
-    stopImmediatePropagation() {},
   });
-  expect(scroll).toHaveBeenCalledWith(60, 100, 100);
-  f.ui.dispose();
+  it("sends the wheel to an open service window", () => {
+    const scroll = vi.fn(() => true);
+    const f = create(375, 667, chosen(crew("a")), {
+      service: { scroll, draw() {} } as never,
+    });
+    f.wheel(100, 100, 60);
+    expect(scroll).toHaveBeenCalledWith(60, 100, 100);
+    f.ui.dispose();
+  });
 });
 
-it("creation errors appear within the visible content without covering the action button", () => {
-  const f = create(667, 375, {
-    kind: "character",
-    pending: false,
-    error: "Creation failure",
+describe("creating a character", () => {
+  it("opens for an account without characters and submits the typed name", async () => {
+    const f = create(1920, 1080, chosen([]));
+    expect(f.ui.snapshot().mode).toBe("create");
+    f.press("character-name");
+    f.type("A");
+    f.press("create-character");
+    expect(f.actions.create).not.toHaveBeenCalled();
+    expect(f.shown("Use 2 to 40 characters.")).toBe(true);
+    f.press("character-name");
+    f.type("na");
+    f.press("create-character");
+    expect(f.actions.create).toHaveBeenCalledExactlyOnceWith("Ana", {});
+    await tick();
+    f.set(chosen(crew("new")));
+    expect(f.ui.snapshot().mode).toBe("select");
+    f.ui.dispose();
   });
-  const error = f.text.find((t) => t.value === "Creation failure")!;
-  const button = f.ui
-    .snapshot()
-    .controls.find((c) => c.id === "create-character")!.rect;
-  expect(error.clip).toBeDefined();
-  expect(error.y).toBeGreaterThan(button.y + button.h);
-  expect(error.y).toBeGreaterThanOrEqual(error.clip!.y);
-  expect(error.y + 14).toBeLessThanOrEqual(error.clip!.y + error.clip!.h);
-  f.ui.dispose();
+  it("keeps the name and look when the server refuses or the connection drops", async () => {
+    const f = create(1366, 768, chosen(crew("a")));
+    f.press("new-character");
+    f.press("randomise");
+    const look = f.ui.cast().at(-1)!.look;
+    expect(Object.keys(look).length).toBeGreaterThan(8);
+    f.press("character-name");
+    f.type("Mara");
+    f.actions.create.mockResolvedValue(false);
+    f.press("create-character");
+    await tick();
+    f.set(chosen(crew("a"), { error: "Name is already used" }));
+    expect(f.shown("Name is already used")).toBe(true);
+    f.set({
+      kind: "loading",
+      stage: "connecting",
+      shipName: "",
+      error: "",
+      awaitingShip: false,
+      reconnecting: true,
+    });
+    f.set(chosen(crew("a")));
+    expect(f.ui.snapshot().mode).toBe("create");
+    expect(f.ui.cast().at(-1)).toMatchObject({ id: NEW_CHARACTER, look });
+    f.press("create-character");
+    expect(f.actions.create).toHaveBeenLastCalledWith("Mara", look);
+    f.ui.dispose();
+  });
+  it("refuses a name already on the account without asking the server", () => {
+    const f = create(1024, 768, chosen(crew("a")));
+    f.press("new-character");
+    f.press("character-name");
+    f.type("name A");
+    f.press("create-character");
+    expect(f.actions.create).not.toHaveBeenCalled();
+    f.ui.dispose();
+  });
+  it.each(SIZES)("reaches every editor tab at %i x %i", (w, h) => {
+    const f = create(w, h, chosen(crew("a")));
+    f.press("new-character");
+    for (const tab of ["face", "hair", "outfit", "colors", "body"]) {
+      f.press("editor-tab-" + tab);
+      const options = f.ui
+        .snapshot()
+        .controls.filter((c) => c.id.startsWith("editor-"));
+      expect(options.length).toBeGreaterThan(5);
+    }
+    const button = f.control("create-character")!.rect,
+      name = f.control("character-name")!.rect;
+    expect(name.y + name.h <= button.y || button.y + button.h <= name.y).toBe(
+      true,
+    );
+    f.ui.dispose();
+  });
+  it("freezes the form while the server works", () => {
+    const f = create(1366, 768, chosen(crew("a")));
+    f.press("new-character");
+    f.set(chosen(crew("a"), { busy: "create" }));
+    for (const id of ["character-name", "create-character", "randomise"])
+      expect(f.control(id)?.disabled, id).toBe(true);
+    f.key("Escape");
+    expect(f.ui.snapshot().mode).toBe("create");
+    f.ui.dispose();
+  });
+  it("offers no new character when all slots are used", () => {
+    const f = create(1920, 1080, chosen(crew("a", "b", "c", "d")));
+    expect(f.control("new-character")?.disabled).toBe(true);
+    expect(f.control("slot-new")).toBeUndefined();
+    f.ui.dispose();
+  });
 });
 
-it("submits the latest typed character name even before a repaint", () => {
-  const f = create(960, 600, { kind: "character", pending: false, error: "" });
-  f.key("Tab");
-  f.key("Tab");
-  f.key("A");
-  f.key("Enter");
-  expect(f.action).not.toHaveBeenCalled();
-  f.key("n");
-  f.key("a");
-  f.key("Enter");
-  expect(f.action).toHaveBeenCalledExactlyOnceWith("Ana", {});
-  f.ui.dispose();
+describe("customising a character", () => {
+  it("previews edits, saves the complete look and leaves on success", async () => {
+    const people = [
+      person("a", { look: { hair: "#123456", extra: 1 } as never }),
+    ];
+    const f = create(1920, 1080, chosen(people));
+    f.press("customize");
+    expect(f.control("save-look")?.disabled).toBe(true);
+    f.press("editor-tab-body");
+    f.press("randomise");
+    expect(f.actions.stageChanged).toHaveBeenCalled();
+    const { look } = f.ui.cast()[0];
+    expect(look).toMatchObject({ extra: 1 });
+    f.press("save-look");
+    expect(f.actions.customize).toHaveBeenCalledExactlyOnceWith(look);
+    await tick();
+    f.paint();
+    expect(f.ui.snapshot().mode).toBe("select");
+    f.ui.dispose();
+  });
+  it("discards edits on Escape", () => {
+    const f = create(1920, 1080, chosen(crew("a")));
+    f.press("customize");
+    f.press("randomise");
+    f.key("Escape");
+    expect(f.ui.snapshot().mode).toBe("select");
+    expect(f.ui.cast()[0].look).toEqual({ hair: "#123456" });
+    expect(f.actions.customize).not.toHaveBeenCalled();
+    f.ui.dispose();
+  });
 });
-it("blocks the provider handoff until ready and while pending", () => {
-  for (const [ready, pending] of [
-    [false, false],
-    [true, true],
-    [true, false],
-  ]) {
-    const f = create(390, 700, {
+
+describe("before and after the roster", () => {
+  it("blocks the provider handoff until ready and while pending", () => {
+    for (const [ready, pending] of [
+      [false, false],
+      [true, true],
+      [true, false],
+    ]) {
+      const f = create(390, 700, {
+        kind: "sign-in",
+        ready,
+        pending,
+        error: "",
+        development: false,
+      });
+      f.key("Tab");
+      f.key("Enter");
+      expect(f.actions.signIn).toHaveBeenCalledTimes(ready && !pending ? 1 : 0);
+      f.ui.dispose();
+    }
+  });
+  it("offers retry after a failed load and a way back while loading", () => {
+    const loading = {
+      kind: "loading",
+      stage: "ship",
+      shipName: "Wren",
+      error: "",
+      awaitingShip: false,
+      cancellable: true,
+    } as const;
+    const f = create(1366, 768, loading);
+    expect(f.control("retry-loading")).toBeUndefined();
+    f.key("Escape");
+    expect(f.actions.cancel).toHaveBeenCalledOnce();
+    f.set({ ...loading, error: "The ship could not load." });
+    f.press("retry-loading");
+    expect(f.actions.retry).toHaveBeenCalledOnce();
+    f.set({ ...loading, cancellable: false });
+    f.key("Escape");
+    expect(f.actions.cancel).toHaveBeenCalledOnce();
+    f.ui.dispose();
+  });
+  it("forgets drafts and characters after signing out", () => {
+    const f = create(1366, 768, chosen(crew("a")));
+    f.press("new-character");
+    f.press("character-name");
+    f.type("Mara");
+    f.set({
       kind: "sign-in",
-      ready,
-      pending,
+      ready: true,
+      pending: false,
       error: "",
       development: false,
     });
-    f.key("Tab");
-    f.key("Enter");
-    expect(f.action).toHaveBeenCalledTimes(ready && !pending ? 1 : 0);
+    expect(f.ui.cast()).toEqual([]);
+    f.set(chosen(crew("b")));
+    expect(f.ui.snapshot().mode).toBe("select");
+    expect(f.ui.cast().map((c) => c.id)).toEqual(["b"]);
     f.ui.dispose();
-  }
-});
-it("rotates the portrait without entering the world", () => {
-  const rotate = vi.fn();
-  const f = create(
-    1280,
-    720,
-    {
-      kind: "character",
-      pending: false,
-      error: "",
-      character: {
-        id: "c",
-        name: "Mira",
-        shipName: "Wayfarer",
-        equipment: [],
-        appearance: {},
-      },
-    },
-    undefined,
-    {
-      canvas: { width: 360, height: 540 } as HTMLCanvasElement,
-      render: () => true,
-      resize: vi.fn(),
-      rotate,
-      presentationStatus: "ready",
-      needsRender: false,
-    },
-  );
-  f.key("Tab");
-  f.key("Tab");
-  f.key("Enter");
-  f.key("Tab");
-  f.key("Enter");
-  expect(rotate.mock.calls).toEqual([[-Math.PI / 4], [Math.PI / 4]]);
-  expect(f.action).not.toHaveBeenCalled();
-  f.ui.dispose();
-});
-
-it("keeps a complete suit visible before entering on a tall phone", () => {
-  const f = create(390, 844, {
-    kind: "character",
-    pending: false,
-    error: "",
-    character: {
-      id: "t",
-      name: "Mara",
-      appearance: {},
-      shipName: "Wren",
-      health: 100,
-      maxHealth: 100,
-      equipment: ["Helmet", "Uniform", "Boots", "Back"].map((slot) => ({
-        slot,
-        name: "Suit " + slot,
-      })),
-    },
   });
-  const controls = f.ui.snapshot().controls;
-  expect(controls.find((c) => c.id === "scroll-loadout")).toBeUndefined();
-  const last = f.text.find((t) => t.value === "Suit Back")!;
-  expect(last.y + 15).toBeLessThan(
-    controls.find((c) => c.id === "enter-world")!.rect.y,
-  );
-  expect(last.y + 15).toBeLessThanOrEqual(last.clip!.y + last.clip!.h);
-  f.ui.dispose();
-});
-
-it("keeps the name, appearance and create action separate at compact sizes and freezes pending edits", () => {
-  for (const [w, h] of [
-    [375, 667],
-    [390, 844],
-    [667, 375],
-    [960, 540],
-    [1152, 800],
-  ]) {
-    for (const pending of [true, false]) {
-      const f = create(w, h, { kind: "character", pending, error: "" });
-      const controls = f.ui.snapshot().controls;
-      const entry = controls.find((c) => c.id === "character-name")!;
-      const createButton = controls.find((c) => c.id === "create-character")!;
-      const choices = controls.filter(
-        (c) => c.id.startsWith("create-") && c !== createButton,
-      );
-      expect(choices.length).toBe(18);
-      for (const c of choices) {
-        expect(c.rect.y).toBeGreaterThan(entry.rect.y + entry.rect.h);
-        expect(c.rect.y + c.rect.h).toBeLessThanOrEqual(
-          createButton.rect.y - 12,
-        );
-        expect(c.rect.x + c.rect.w).toBeLessThanOrEqual(w);
-        if (pending) expect(c.disabled).toBe(true);
-      }
-      f.ui.dispose();
-    }
-  }
 });

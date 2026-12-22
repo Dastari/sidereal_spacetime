@@ -1,6 +1,10 @@
 import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { expect, test } from "vitest";
-import { inventoryAppearance, inventoryView } from "./inventory";
+import {
+  equipmentAppearance,
+  inventoryAppearance,
+  inventoryView,
+} from "./inventory";
 import type { InventoryState } from "@sidereal/canvas-ui";
 const empty: InventoryState = {
   revision: "1",
@@ -22,6 +26,20 @@ test("cosmetic previews cannot create held weapons or a backpack without invento
   expect(result.crewAppearance.weapon).toBe("none");
   expect(result.crewAppearance.backpack).toBe(false);
   expect(result.crewAppearance.suit).toBe("#345678");
+});
+test("plain clothes take the role colours, and worn clothing keeps its own", () => {
+  const suit = (
+    items: { definitionId: string; equipmentSlot: string }[],
+    look: Parameters<typeof equipmentAppearance>[1] = {},
+  ) => equipmentAppearance(items, look).crewAppearance.suit;
+  const pack = { definitionId: "field-pack", equipmentSlot: "back" };
+  const chest = { definitionId: "crew-marine-chest", equipmentSlot: "chest" };
+  expect(suit([pack])).toBe("#C96D22");
+  expect(suit([pack], { outfit: "mechanic" })).toBe("#273C58");
+  expect(suit([pack], { suit: undefined })).toBe("#C96D22");
+  expect(suit([pack], { suit: "#345678" })).toBe("#345678");
+  expect(suit([chest])).toBeUndefined();
+  expect(suit([chest], { suit: "#345678" })).toBe("#345678");
 });
 test("same-pose weapons keep their distinct actual asset and backpack equipment follows authority", () => {
   for (const [definitionId, asset] of [

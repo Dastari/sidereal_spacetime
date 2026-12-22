@@ -214,6 +214,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownConstructionStairWalks: "world",
     ownConstructionStairEgressGeometry: "world",
     ownCharacters: "world",
+    ownActiveCharacter: "world",
     ownShips: "world",
     ownStations: "world",
     ownEditReceipts: "world",
@@ -225,6 +226,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
 const SHARED_SUPPLEMENTARY_TABLE_DOMAINS = Object.freeze({
   ownWorldAdmission: "admission",
   visibleShipDescriptions: "appearance",
+  ownRosterEquipment: "appearance",
 } as const satisfies Record<string, RevisionDomain>);
 
 const sharedBindings = new WeakMap<
@@ -408,6 +410,10 @@ export function bindGameTableRevisions(options: {
     db.visibleShipDescriptions,
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.visibleShipDescriptions,
   );
+  attachTable(
+    db.ownRosterEquipment,
+    SHARED_SUPPLEMENTARY_TABLE_DOMAINS.ownRosterEquipment,
+  );
 
   resources.listen(() => {
     disposed = true;
@@ -485,6 +491,14 @@ export function connect(
       .onError((e) => onStatus("offline", subscriptionErrorMessage(e)))
       .subscribe(gameViewKeys(constructionReview).map((key) => tables[key]));
     resources.retain("game", subscription);
+    // On its own, because an older server without this view rejects every query
+    // that shares a subscription with it. The roster then shows last-seen outfits.
+    const roster = connection
+      .subscriptionBuilder()
+      .onApplied(() => void resources.applied(roster))
+      .onError(() => {})
+      .subscribe(tables.ownRosterEquipment);
+    resources.retain("roster", roster);
   };
   const builder = DbConnection.builder()
     .withUri(url.origin)
@@ -504,6 +518,7 @@ export function connect(
     },
     onPrepareProofReconnect: () => {
       resources.remove("game", true);
+      resources.remove("roster", true);
       sharedBinding?.onDisconnect(false);
     },
     onSessionEstablished: (conn, { isReconnect, token }) => {

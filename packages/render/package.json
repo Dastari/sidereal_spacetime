@@ -44,6 +44,8 @@
     "./training-station": "./src/training-station/index.ts",
     "./crew-arena": "./src/crew-arena.ts",
     "./character-preview": "./src/character-preview.ts",
+    "./character-stage": "./src/character-stage.ts",
+    "./character-stage-layout": "./src/character-stage-layout.ts",
     "./prefab-ship/authored-access-doors": "./src/prefab-ship/authored-access-doors.ts",
     "./crew/seat-presentation": "./src/crew/seat-presentation.ts",
     "./ship-systems-design": "./src/ship-systems-design.ts"

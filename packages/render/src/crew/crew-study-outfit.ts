@@ -1,8 +1,6 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { Scene } from "@babylonjs/core/scene";
 import {
-  fitStudyGoggles,
   fitStudyHair,
   fitStudyPack,
   type PackFit,
@@ -35,46 +33,25 @@ import {
 import { toneCrewEmissive } from "./voxel-crew-outfit";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 
-/** The Flightline EVA helmet has separate glass, with small reflection flecks
- * baked into its opaque paint mesh. Retract both without replacing the rig. */
+/** The pressure helmet's glass is a separate mesh. Lift it out of view and keep
+ * the shell and its rig. */
 function fitPressureVisor(meshes: AbstractMesh[]) {
   const glass = meshes.filter((m) => m.material?.name === "crew.visor");
-  const shell = meshes.find(
-    (m): m is Mesh =>
-      m instanceof Mesh && m.material?.name === "crew.flightline",
-  );
-  const sealed = shell?.getIndices();
-  const positions = shell?.getVerticesData(VertexBuffer.PositionKind);
-  let raised: number[] | undefined;
-  let open = false;
-  return (next: boolean) => {
-    if (next === open) return;
-    open = next;
-    glass.forEach((m) => m.setEnabled(!open));
-    if (!shell || !sealed || !positions) return;
-    if (!raised) {
-      raised = [];
-      // Local rest-space bounds of the glass decals, inside the cheek rails.
-      const onLens = (index: number) => {
-        const i = 3 * index;
-        return (
-          Math.abs(positions[i]) < 0.194 &&
-          positions[i + 1] > 1.53 &&
-          positions[i + 1] < 1.6 &&
-          positions[i + 2] < -0.26
-        );
-      };
-      for (let i = 0; i < sealed.length; i += 3) {
-        const a = sealed[i],
-          b = sealed[i + 1],
-          c = sealed[i + 2];
-        if (!(onLens(a) && onLens(b) && onLens(c))) raised.push(a, b, c);
-      }
-      shell.makeGeometryUnique();
-    }
-    shell.setIndices(open ? raised : sealed);
-  };
+  return (open: boolean) => glass.forEach((m) => m.setEnabled(!open));
 }
+
+/** These packs rise behind the head, where a hanging tail has no way out. */
+const HIGH_PACKS = new Set([
+  "armor.back.t3",
+  "back.engineer",
+  "back.salvage",
+  "back.security",
+]);
+// The sculpted styles have no trimmed cut. Their voxel twin supplies it.
+const TRIMMED_TWIN: Record<string, string> = {
+  "groom.high_ponytail": "hair.high_ponytail",
+  "groom.twin_tails": "hair.twin_tails",
+};
 
 type Crew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 type Attachment = {
@@ -142,15 +119,12 @@ export function createStudyCrewOutfit(
     const integrated = coversVisor(helmet, visor?.id);
     visor?.stow(integrated);
     const hair = active.get("hair");
-    const packed = active.has("back") && !seated && hairState === "stand";
-    hair?.fitHair?.(
-      integrated ? helmet : (visor?.id ?? helmet),
-      packed ? active.get("back")?.pack : undefined,
-    );
+    const pack = active.get("back")?.pack;
+    const loose = !seated && hairState === "stand" && !pack?.tall;
+    const packed = !!pack && loose;
+    hair?.fitHair?.(packed ? pack : undefined);
     crew.setHairMotion(
-      hair?.fitHair && flowingHair(hair.id) && hairState === "stand"
-        ? hair.id
-        : undefined,
+      hair?.fitHair && flowingHair(hair.id) && loose ? hair.id : undefined,
       packed,
     );
   };
@@ -175,10 +149,7 @@ export function createStudyCrewOutfit(
     if (helmet?.setVisor) {
       const open = !!appearance.visorOpen;
       helmet.setVisor(open);
-      if (open) {
-        covers.delete("head");
-        covers.add("scalp");
-      }
+      if (open) covers.delete("head");
     }
     crew.setStudyCoverage(covers);
     crew.setHiddenRegions(
@@ -205,7 +176,9 @@ export function createStudyCrewOutfit(
     const suit =
       id === "uniform.pilot" && gear?.uniform === "wardrobe-suit-body";
     const boots = id === "boots.heavy" && gear?.boots === "wardrobe-suit-boots";
-    if (helmet || pack || suit || boots) {
+    const gloves =
+      id === "gloves.flight" && gear?.uniform === "wardrobe-suit-body";
+    if (helmet || pack || suit || boots || gloves) {
       palette.suit_primary = appearance.suit ?? "#edf4ff";
       palette.suit_secondary = appearance.trim ?? "#304577";
       palette.accent = appearance.insignia ?? "#ff9425";
@@ -318,7 +291,6 @@ export function createStudyCrewOutfit(
           }
         }
         const part = CREW_STUDY.parts[request.id];
-        fitStudyGoggles(request.id, meshes);
         const swatches = meshes.flatMap((mesh) => {
           const apply = mesh instanceof Mesh && flightlinePaint(mesh);
           return apply ? [apply] : [];
@@ -361,7 +333,7 @@ export function createStudyCrewOutfit(
           fitHair:
             slot === "hair" &&
             (request.mode === "full" || request.mode === "cap")
-              ? fitStudyHair(meshes, request.id, request.mode)
+              ? fitStudyHair(meshes, request.id)
               : undefined,
           recolor() {
             const palette = garmentPalette(request.id);
@@ -450,12 +422,10 @@ export function createStudyCrewOutfit(
           chest.id === "armor.chest.t3" ? "uniform.marine" : "uniform.civilian",
         regions: ["torso", "upperArms", "forearms"],
       });
-    if (
-      !requests.has("uniform") &&
-      requests.get("legs")?.id === "armor.legs.t3"
-    )
+    const legs = requests.get("legs")?.id;
+    if (!requests.has("uniform") && legs?.startsWith("armor.legs."))
       requests.set("legs-cloth", {
-        id: "uniform.marine",
+        id: legs === "armor.legs.t3" ? "uniform.marine" : "uniform.civilian",
         regions: ["hips", "legs"],
       });
     // The body study includes an anatomy layer for rig review. The game uses
@@ -498,15 +468,22 @@ export function createStudyCrewOutfit(
             : undefined
         : undefined;
     const hair = crewStudyHair(look.hairStyle, female, defaultRole);
-    // The catalogue's cap and fringe cuts describe available meshes. Both
-    // hardhats cover the back of the head, but still allow separate eyewear
-    // and facial hair. Only open hats expose a fitted scalp mesh.
-    const headwear = requests.get("helmet")?.id;
-    const hardhat =
-      headwear === "headwear.hardhat_lamp" ||
-      headwear === "headwear.salvage_hardhat";
-    if (hair && mode !== "hidden" && !hardhat)
-      requests.set("hair", { id: hair, mode, state: hairState });
+    // The engineer's hard hat has flaps over the ears and neck. The other open
+    // hats show the hair below their rim.
+    const hardhat = requests.get("helmet")?.id === "headwear.hardhat_lamp";
+    if (hair && mode !== "hidden" && !hardhat) {
+      // Under a high pack, long hair is worn tucked in. The seated cut is
+      // already trimmed clear of a chair back at the same height.
+      const tuck =
+        hairState === "stand" &&
+        flowingHair(hair) &&
+        HIGH_PACKS.has(requests.get("back")?.id ?? "");
+      requests.set("hair", {
+        id: tuck ? (TRIMMED_TWIN[hair] ?? hair) : hair,
+        mode,
+        state: tuck ? "seated" : hairState,
+      });
+    }
     const facial = look.facialHair;
     if (mode !== "hidden" && facial && facial !== "none") {
       const id = `facial.${facial === "moustache" ? "moustache" : facial}`;

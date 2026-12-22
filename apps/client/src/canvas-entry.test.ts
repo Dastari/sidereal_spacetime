@@ -1,5 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
-import type { EntryState, EntryActions } from "@sidereal/canvas-ui/entry";
+import type {
+  CharacterEntry,
+  EntryActions,
+  EntryCast,
+  EntryStage,
+  EntryState,
+} from "@sidereal/canvas-ui/entry";
 import { startCanvasClient } from "./canvas-entry";
 
 const harness = vi.hoisted(() => ({
@@ -30,15 +36,21 @@ const harness = vi.hoisted(() => ({
       removeSilentRenewError: vi.fn(),
     },
   },
-  previewDraft: undefined as EntryActions["previewDraft"],
-  draft: { hair: "#123456" },
+  /** Unsaved edits by character, as the interface would report them. */
+  drafts: {} as Record<string, object>,
   receive: undefined as undefined | ((p: { state: EntryState }) => void),
-  portrait: undefined as
-    undefined | (() => { failed: boolean; view?: unknown }),
-  preview: {
-    ready: Promise.resolve(),
-    presentationStatus: "loading",
-    setAppearance: vi.fn(),
+  view: undefined as undefined | (() => EntryStage | undefined),
+  create: undefined as undefined | (() => void),
+  stage: {
+    status: "loading",
+    characters: {} as Record<string, string>,
+    canvas: { style: {}, remove: vi.fn() },
+    setCharacters: vi.fn(),
+    characterStatus: (id: string): string =>
+      harness.stage.characters[id] ?? "loading",
+    portrait: vi.fn(),
+    retry: vi.fn(),
+    start: vi.fn(),
     dispose: vi.fn(),
   },
 }));
@@ -66,24 +78,36 @@ vi.mock("./auth", async (importOriginal) => ({
   authOrigin: "https://sidereal.dastari.net",
   authManager: () => harness.manager,
 }));
-vi.mock("@sidereal/render/character-preview", () => ({
-  createCharacterPreview: () => harness.preview,
+vi.mock("@sidereal/render/character-stage", () => ({
+  createCharacterStage: () => {
+    harness.create?.();
+    return harness.stage;
+  },
 }));
 vi.mock("@sidereal/canvas-ui/entry", () => ({
   createCanvasEntryUI: (
     _canvas: unknown,
     read: () => EntryState,
     actions: EntryActions,
-    portrait: typeof harness.portrait,
+    view: typeof harness.view,
   ) => {
     harness.read = read;
     harness.actions = actions;
-    harness.portrait = portrait;
-    harness.previewDraft = actions.previewDraft;
+    harness.view = view;
     return {
+      layout: {},
       invalidate: vi.fn(),
       dispose: vi.fn(),
-      getDraft: () => harness.draft,
+      cast: (): EntryCast[] => {
+        const state = read();
+        return state.kind === "character"
+          ? state.characters.map((character) => ({
+              id: character.id,
+              look: harness.drafts[character.id] ?? character.look,
+              character,
+            }))
+          : [];
+      },
     };
   },
 }));
@@ -93,7 +117,10 @@ afterEach(() => {
   vi.clearAllMocks();
   harness.manager.getUser.mockReset();
   harness.manager.signinRedirectCallback.mockReset();
-  harness.preview.presentationStatus = "loading";
+  harness.stage.status = "loading";
+  harness.stage.characters = {};
+  harness.drafts = {};
+  harness.create = undefined;
 });
 
 function mount(origin: string, path = "/") {
@@ -109,6 +136,7 @@ function mount(origin: string, path = "/") {
   vi.stubGlobal("history", { replaceState: vi.fn() });
   return startCanvasClient({
     appendChild: vi.fn(),
+    insertBefore: vi.fn(),
   } as unknown as HTMLElement);
 }
 
@@ -118,97 +146,150 @@ async function setup() {
   return client;
 }
 
-it("shows the latest draft without gear, then replaces the preview with the server loadout", async () => {
+const person = (id: string, extra: Partial<CharacterEntry> = {}) => ({
+  id,
+  name: "Name " + id,
+  shipName: "Wren",
+  look: { hair: "#123456" },
+  appearance: { backpack: true },
+  ...extra,
+});
+const choosing = (
+  characters: CharacterEntry[],
+  extra: Partial<EntryState & { kind: "character" }> = {},
+): { state: EntryState } => ({
+  state: {
+    kind: "character",
+    characters,
+    activeId: characters[0]?.id,
+    limit: 4,
+    error: "",
+    ...extra,
+  },
+});
+const loading: { state: EntryState } = {
+  state: {
+    kind: "loading",
+    stage: "ship",
+    shipName: "Wren",
+    error: "",
+    awaitingShip: false,
+  },
+};
+
+it("keeps one stage for every character and passes edits and server looks to it", async () => {
+  const created = (harness.create = vi.fn());
   const client = await setup();
   try {
-    harness.receive!({
-      state: { kind: "character", pending: false, error: "" },
-    });
-    harness.draft.hair = "#9347ff";
-    harness.previewDraft!();
+    const a = person("a"),
+      b = person("b");
+    harness.receive!(choosing([a, b]));
     await vi.waitFor(() =>
-      expect(harness.preview.setAppearance).toHaveBeenCalledWith(
-        "engineer",
+      expect(harness.stage.setCharacters).toHaveBeenLastCalledWith([
+        { id: "a", preset: "engineer", appearance: { backpack: true } },
+        { id: "b", preset: "engineer", appearance: { backpack: true } },
+      ]),
+    );
+    expect(harness.stage.start).toHaveBeenCalledOnce();
+    harness.drafts.a = { hair: "#9347ff" };
+    harness.actions!.stageChanged!();
+    await vi.waitFor(() =>
+      expect(harness.stage.setCharacters).toHaveBeenLastCalledWith([
         expect.objectContaining({
-          hair: "#9347ff",
-          civilianBase: true,
-          weapon: "none",
-          equippedComponents: {},
-          backpack: false,
+          appearance: expect.objectContaining({
+            hair: "#9347ff",
+            civilianBase: true,
+            weapon: "none",
+            backpack: false,
+          }),
         }),
-      ),
+        expect.anything(),
+      ]),
     );
-    harness.draft.hair = "#ffd111";
-    harness.previewDraft!();
-    expect(harness.preview.setAppearance).toHaveBeenLastCalledWith(
-      "engineer",
-      expect.objectContaining({ hair: "#ffd111" }),
-    );
-    harness.receive!({
-      state: {
-        kind: "character",
-        pending: false,
-        error: "",
-        character: {
-          id: "server",
-          name: "Vale",
-          shipName: "Wren",
-          equipment: [],
-          appearance: { backpack: true },
-        },
-      },
-    });
-    expect(harness.preview.dispose).toHaveBeenCalledOnce();
-    await vi.waitFor(() =>
-      expect(harness.preview.setAppearance).toHaveBeenLastCalledWith(
-        "engineer",
-        { backpack: true },
-      ),
-    );
+    harness.receive!(choosing([a, b], { activeId: "b" }));
+    harness.receive!(loading);
+    expect(created).toHaveBeenCalledOnce();
+    expect(harness.stage.dispose).not.toHaveBeenCalled();
+    harness.receive!({ state: { kind: "world" } });
+    expect(harness.stage.dispose).toHaveBeenCalledOnce();
+    expect(harness.view!()).toBeUndefined();
   } finally {
     client.dispose();
   }
 });
 
-it("uses the most recent gear during renderer import and restarts the deadline for a later swap", async () => {
+it("does not create a stage that arrives after the world opened", async () => {
+  harness.create = () => {
+    throw new Error("WebGL is not available");
+  };
   const client = await setup();
   try {
-    const change = (backpack: boolean) =>
-      harness.receive!({
-        state: {
-          kind: "character",
-          pending: false,
-          error: "",
-          character: {
-            id: "actor",
-            name: "Mara",
-            shipName: "Wren",
-            equipment: [],
-            appearance: { backpack },
-          },
-        },
-      });
-    change(false);
-    change(true);
-    await vi.waitFor(() =>
-      expect(harness.preview.setAppearance).toHaveBeenCalledWith("engineer", {
-        backpack: true,
-      }),
-    );
-    expect(harness.portrait!().failed).toBe(false);
-    // The first render reaches ready and goes idle without another UI read.
-    harness.preview.presentationStatus = "ready";
-    vi.advanceTimersByTime(31000);
-    expect(harness.preview.dispose).not.toHaveBeenCalled();
-    harness.preview.setAppearance.mockImplementationOnce(() => {
-      harness.preview.presentationStatus = "loading";
-    });
-    change(false);
-    vi.advanceTimersByTime(29000);
-    change(false);
-    vi.advanceTimersByTime(1000);
-    expect(harness.portrait!()).toEqual({ failed: true, view: undefined });
-    expect(harness.preview.dispose).toHaveBeenCalledOnce();
+    harness.receive!(choosing([person("a")]));
+    await vi.waitFor(() => expect(harness.view!()?.status).toBe("error"));
+    const created = (harness.create = vi.fn());
+    harness.actions!.retryPreview();
+    harness.receive!({ state: { kind: "world" } });
+    await vi.dynamicImportSettled();
+    expect(created).not.toHaveBeenCalled();
+    expect(harness.view!()).toBeUndefined();
+  } finally {
+    client.dispose();
+  }
+});
+
+it("reports a character that never loads and rebuilds the stage on retry", async () => {
+  const created = (harness.create = vi.fn());
+  const client = await setup();
+  try {
+    harness.stage.status = "ready";
+    harness.stage.characters = { a: "ready" };
+    harness.receive!(choosing([person("a"), person("b")]));
+    await vi.waitFor(() => expect(created).toHaveBeenCalledOnce());
+    expect(harness.view!()!.characterStatus("b")).toBe("loading");
+    vi.advanceTimersByTime(31_000);
+    expect(harness.view!()!.status).toBe("ready");
+    expect(harness.view!()!.characterStatus("a")).toBe("ready");
+    expect(harness.view!()!.characterStatus("b")).toBe("error");
+    harness.actions!.retryPreview();
+    expect(harness.stage.dispose).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(created).toHaveBeenCalledTimes(2));
+    expect(harness.view!()!.characterStatus("b")).toBe("loading");
+    // Loading in time never reports a failure, even without another paint.
+    harness.stage.characters.b = "ready";
+    vi.advanceTimersByTime(60_000);
+    expect(harness.view!()!.characterStatus("b")).toBe("ready");
+  } finally {
+    client.dispose();
+  }
+});
+
+it("retries only the character that failed", async () => {
+  const client = await setup();
+  try {
+    harness.stage.status = "ready";
+    harness.stage.characters = { a: "ready", b: "error" };
+    harness.receive!(choosing([person("a"), person("b")]));
+    await vi.waitFor(() => expect(harness.stage.start).toHaveBeenCalledOnce());
+    harness.actions!.retryPreview();
+    expect(harness.stage.retry).toHaveBeenCalledExactlyOnceWith("b");
+    expect(harness.stage.dispose).not.toHaveBeenCalled();
+  } finally {
+    client.dispose();
+  }
+});
+
+it("falls back without a stage when 3D cannot start", async () => {
+  harness.create = () => {
+    throw new Error("WebGL is not available");
+  };
+  const client = await setup();
+  try {
+    harness.receive!(choosing([person("a")]));
+    await vi.waitFor(() => expect(harness.view!()?.status).toBe("error"));
+    expect(harness.read!().kind).toBe("character");
+    harness.create = undefined;
+    harness.actions!.retryPreview();
+    await vi.waitFor(() => expect(harness.stage.start).toHaveBeenCalledOnce());
   } finally {
     client.dispose();
   }
@@ -299,42 +380,46 @@ it.each(["/", "/auth/callback?code=example&state=fake"])(
   },
 );
 
-it("accepts only the current creation or returning-character action during a screen change", async () => {
+it("accepts only the actions of the current screen", async () => {
   const client = await setup();
-  const create = vi.fn(),
-    enter = vi.fn();
-  const show = (state: EntryState) => {
-    const presentation = { state, create, enter };
-    harness.receive!(presentation);
+  const calls = {
+    select: vi.fn(async () => true),
+    create: vi.fn(async () => true),
+    customize: vi.fn(async () => true),
+    enter: vi.fn(),
+    cancel: vi.fn(),
   };
-  const act = () => {
-    harness.actions!.create("Casey", {});
-    harness.actions!.enter();
+  const show = (next: { state: EntryState }) =>
+    harness.receive!({ ...next, ...calls });
+  const act = async () => {
+    const { actions } = harness;
+    actions!.enter();
+    actions!.cancel!();
+    return [
+      await actions!.select("a"),
+      await actions!.create("Casey", {}),
+      await actions!.customize({}),
+    ];
   };
   try {
-    show({ kind: "character", pending: false, error: "" });
-    act();
-    expect(create).toHaveBeenCalledExactlyOnceWith("Casey", {});
-    expect(enter).not.toHaveBeenCalled();
-    show({ kind: "character", pending: true, error: "" });
-    act();
-    show({
-      kind: "character",
-      pending: false,
-      error: "",
-      character: {
-        id: "casey",
-        name: "Casey",
-        shipName: "Wren",
-        equipment: [],
-        appearance: {},
-      },
-    });
-    act();
-    show({ kind: "world" });
-    act();
-    expect(create).toHaveBeenCalledOnce();
-    expect(enter).toHaveBeenCalledOnce();
+    show(choosing([]));
+    expect(await act()).toEqual([true, true, false]);
+    expect(calls.enter).not.toHaveBeenCalled();
+    show(choosing([person("a")]));
+    expect(await act()).toEqual([true, true, true]);
+    expect(calls.enter).toHaveBeenCalledOnce();
+    show(choosing([person("a")], { busy: "select" }));
+    expect(await act()).toEqual([true, false, false]);
+    show(choosing([person("a")], { busy: "create" }));
+    expect(await act()).toEqual([false, false, false]);
+    expect(calls.cancel).not.toHaveBeenCalled();
+    show(loading);
+    expect(await act()).toEqual([false, false, false]);
+    expect(calls.cancel).toHaveBeenCalledOnce();
+    show({ state: { kind: "world" } });
+    expect(await act()).toEqual([false, false, false]);
+    expect(calls.enter).toHaveBeenCalledOnce();
+    expect(calls.create).toHaveBeenCalledTimes(2);
   } finally {
     client.dispose();
   }

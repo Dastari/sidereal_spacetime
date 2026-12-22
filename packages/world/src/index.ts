@@ -27,6 +27,7 @@ import { editShipFurnishing as editFurnishing } from "./ship-furnishings";
 import * as passengerViews from "./construction-passenger-views";
 import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migration";
 import * as crewPresentation from "./crew-presentation";
+import * as rosterEquipment from "./roster-equipment";
 import * as passengers from "./construction-passenger-authority";
 import { commitFlightCharacter } from "./construction-flight-dirty";
 import {
@@ -872,6 +873,12 @@ export const ownActiveCharacter = db.view(
   { name: "own_active_character", public: true },
   t.array(activeCharacterProjection),
   auth.gameView(characterSelection.ownActiveCharacter),
+);
+/** Additive (#452): equipped catalogue ids of the caller's own characters; see roster-equipment.ts. */
+export const ownRosterEquipment = db.view(
+  { name: "own_roster_equipment", public: true },
+  t.array(rosterEquipment.rosterEquipmentProjection),
+  auth.gameView(rosterEquipment.ownRosterEquipment),
 );
 export const selectCharacter = db.reducer(
   {

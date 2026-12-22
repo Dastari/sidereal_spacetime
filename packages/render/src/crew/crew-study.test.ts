@@ -515,7 +515,7 @@ describe("immutable provisional crew study", () => {
     );
     expect(snapshot.sourceCommit).toBe(CREW_STUDY.sourceCommit);
     expect(snapshot.runtimeCrewScale).toBe(0.9);
-    expect(Object.keys(CREW_STUDY.parts)).toHaveLength(118);
+    expect(Object.keys(CREW_STUDY.parts)).toHaveLength(124);
     expect(CREW_STUDY.parts["groom.fluffy_curls"]).toBeDefined();
     expect(CREW_STUDY.parts["groom.twin_puffs"]).toBeDefined();
     expect(CREW_STUDY.parts["groom.twin_tails"]).toBeDefined();
@@ -590,7 +590,7 @@ describe("immutable provisional crew study", () => {
     engine.dispose();
   });
 
-  it("uses source coverage only after actual parts load, and substitutes a single low scalp", async () => {
+  it("uses source coverage only after actual parts load, and keeps the full head under voluminous hair", async () => {
     const { scene, engine, crew } = await load();
     const outfit = createStudyCrewOutfit(scene, crew, {
       face: false,
@@ -619,12 +619,12 @@ describe("immutable provisional crew study", () => {
       crew.root
         .getChildMeshes()
         .some((m) => m.isEnabled() && /GEO-crew-head_low-female/.test(m.name)),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       crew.root
         .getChildMeshes()
         .some((m) => m.isEnabled() && /GEO-crew-head-female/.test(m.name)),
-    ).toBe(false);
+    ).toBe(true);
     outfit.apply({
       bodyType: "female",
       hairStyle: "scientist",

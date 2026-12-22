@@ -32,11 +32,17 @@ const mount = () =>
       signOut: () => actions.push("sign-out"),
       development: () => actions.push("development"),
       enter: () => actions.push("enter-world"),
-      create: (name) => actions.push(`create:${name}`),
+      select: async (id) => !!actions.push(`select:${id}`),
+      create: async (name) => !!actions.push(`create:${name}`),
+      customize: async () => !!actions.push("customize"),
       retry: () => actions.push("retry"),
       retryPreview: () => actions.push("retry-preview"),
     },
-    () => ({ failed: true }),
+    () => ({
+      status: "error",
+      characterStatus: () => "error",
+      portrait: () => undefined,
+    }),
   );
 let ui = mount();
 Object.assign(window, {

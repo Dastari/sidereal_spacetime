@@ -13,6 +13,7 @@ import {
   EVA_SUIT_RESOURCES as capacity,
   evaExposureKind,
 } from "@sidereal/sim/eva-suit";
+import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 
 type Suit = {
@@ -202,7 +203,7 @@ export function openEvaSuitService(
     message = "",
     failed = false;
   const read = () => {
-    const actor = [...c.db.ownCharacters.iter()][0];
+    const actor = activeCharacter(c.db);
     const suit = [...c.db.ownEvaSuit.iter()].find(
       (row) => row.characterId === actor?.id,
     );

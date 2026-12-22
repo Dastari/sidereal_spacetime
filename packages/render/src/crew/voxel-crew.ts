@@ -4,7 +4,13 @@ import {
   CREW_STUDY_SCALE,
   crewStudyUrl,
 } from "@sidereal/content/crew-study";
-import { loadStudyAnimations } from "./crew-study-assets";
+import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
+import { loadStudyAnimations, loadStudyGaits } from "./crew-study-assets";
+import { parseGaitSet, type GaitSet, type GaitStance } from "./crew-gait";
+import { bootProfiles, type BootProfile } from "./crew-boot-profile";
+import { createCrewGaze } from "./crew-gaze";
+import { createCrewStride, type StrideInput } from "./crew-stride";
+import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -180,6 +186,8 @@ export async function createVoxelCrewVisual(
     mannequin?: boolean;
     /** In-memory test/review animation bytes; URL loads share a scene cache. */
     studyAnimation?: ArrayBufferView;
+    /** In-memory gait set; `false` keeps the first library's strides. */
+    gaitAnimation?: Uint8Array | false;
   } = {},
 ) {
   const container: CrewBodyAssets =
@@ -253,6 +261,7 @@ export async function createVoxelCrewVisual(
   const studyHead = study ? joints.get("head") : undefined;
   studyHead?.scaling.set(0.86, 0.95, 0.9);
   let studyAnimationSource: AssetContainer | undefined;
+  let gaitSet: GaitSet | undefined;
   if (study) {
     visual.setEnabled(false);
     try {
@@ -265,6 +274,11 @@ export async function createVoxelCrewVisual(
             ".glb",
           )
         : await loadStudyAnimations(scene);
+      gaitSet = options.gaitAnimation
+        ? parseGaitSet(options.gaitAnimation, CREW_GAITS)
+        : options.gaitAnimation === false || options.studyAnimation
+          ? undefined
+          : await loadStudyGaits(scene);
     } catch (error) {
       container.dispose();
       root.dispose();
@@ -346,6 +360,86 @@ export async function createVoxelCrewVisual(
   const hairMotion =
     study && !options.mannequin ? createHairMotion(joints, root) : undefined;
   const followThrough = study ? flightlineMotion(joints) : undefined;
+  // Footwear is measured from the meshes being worn, once per outfit.
+  let boots: Record<"L" | "R", BootProfile> | undefined;
+  const stride =
+    gaitSet && !options.mannequin
+      ? createCrewStride(
+          joints,
+          rigRoot,
+          parent,
+          gaitSet,
+          UPPER,
+          () =>
+            (boots ??= bootProfiles(
+              root.getChildMeshes(),
+              container.skeletons[0],
+              joints,
+            )),
+        )
+      : undefined;
+  const gaze = stride && createCrewGaze(joints, root.uniqueId);
+  const strideInput: StrideInput = {
+    dt: 0,
+    onDeck: false,
+    upper: false,
+    aiming: false,
+    moving: false,
+    speed: 0,
+    travelYaw: 0,
+  };
+  const uprightHips = new Map<string, Quaternion | undefined>();
+  /** The hips a clip's trunk was authored over. */
+  const authoredHips = (clip: string) => {
+    if (!uprightHips.has(clip))
+      uprightHips.set(
+        clip,
+        ensureClip(clip)
+          ?.targetedAnimations.find(
+            (t) =>
+              t.target === joints.get("pelvis") &&
+              t.animation.targetProperty === "rotationQuaternion",
+          )
+          ?.animation.getKeys()[0]?.value as Quaternion | undefined,
+      );
+    return uprightHips.get(clip);
+  };
+  const readStride = (m: VoxelCrewMotion, dt: number, onDeck: boolean) => {
+    const base = layers && ("full" in layers ? layers.full : layers.lower);
+    const stance: GaitStance | undefined =
+      !base || oneShot?.layer === "full"
+        ? undefined
+        : base.startsWith("crouch")
+          ? "crouch"
+          : base.startsWith("carry")
+            ? "carry"
+            : /^(idle|walk|run|strafe)/.test(base) || base.endsWith(".aim")
+              ? "stand"
+              : undefined;
+    const upperClip =
+      oneShot?.clip ??
+      (layers && ("full" in layers ? layers.full : layers.upper));
+    const input = strideInput;
+    input.dt = dt;
+    input.onDeck = onDeck && !m.reducedMotion;
+    input.stance = stance;
+    input.upper =
+      !!layers &&
+      "full" in layers &&
+      !oneShot &&
+      stance !== "carry" &&
+      !base?.endsWith(".aim");
+    input.upperHips =
+      input.upper || !upperClip ? undefined : authoredHips(upperClip);
+    input.aiming = !!m.combat;
+    input.moving = m.moving;
+    input.speed =
+      (m.sprinting ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) *
+      (Number.isFinite(m.speed) ? m.speed! : 1) *
+      (stance === "crouch" || stance === "carry" ? 0.6 : 1);
+    input.travelYaw = m.travelYaw ?? 0;
+    return input;
+  };
   // A display has no frame callbacks, including procedural sway, IK and blinking.
   const animationScene = options.mannequin ? undefined : scene;
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
@@ -353,7 +447,9 @@ export async function createVoxelCrewVisual(
       if (operatorPose?.frozen) return;
       heldMotion?.restore();
       hairMotion?.restore();
+      gaze?.restore();
       followThrough?.restore();
+      stride?.restore();
       const spine = joints.get("spine");
       if (spine && seatSpineOriginal)
         spine.rotationQuaternion = seatSpineOriginal;
@@ -371,15 +467,39 @@ export async function createVoxelCrewVisual(
       return;
     }
     const m = lastMotion;
+    const frameS = scene.getEngine().getDeltaTime() / 1000;
+    const onDeck =
+      footIk &&
+      !disposed &&
+      !m.eva &&
+      !m.seated &&
+      !m.dead &&
+      !m.downed &&
+      !m.climbing &&
+      !m.hovering;
+    if (stride) {
+      if (m.reducedMotion) stride.reset();
+      stride.pose(readStride(m, frameS, onDeck));
+    }
     hairMotion?.update(m, scene.getEngine().getDeltaTime() / 1000);
     followThrough?.update(
       m,
       scene.getEngine().getDeltaTime() / 1000,
-      !!layers && "full" in layers && layers.full === "idle",
+      !gaze && !!layers && "full" in layers && layers.full === "idle",
       oneShot?.layer === "full",
-      tracks.get("run|full")?.weight,
+      stride?.ownsUpper ? 0 : tracks.get("run|full")?.weight,
       proneWeight,
+      // The stride's own lean already sits near the limit of the neck; packs rise behind the head.
+      stride ? 0.2 : undefined,
     );
+    if (gaze)
+      gaze.update({
+        dt: frameS,
+        free: onDeck && !m.reducedMotion && !m.combat && !oneShot,
+        idle: !m.moving && !stride?.travelling,
+        ahead: stride?.ahead ?? 0,
+        point: m.lookPoint,
+      });
     if (m.seated && seatContact && !m.dead) {
       const spine = joints.get("spine");
       if (spine && seatContact.lean) {
@@ -404,22 +524,15 @@ export async function createVoxelCrewVisual(
         solveTwoBone(leg, goal);
       }
     }
-    const onDeck =
-      footIk &&
-      !disposed &&
-      !m.eva &&
-      !m.seated &&
-      !m.dead &&
-      !m.downed &&
-      !m.climbing &&
-      !m.hovering;
-    if (footPlanting) {
+    if (stride && !m.reducedMotion) {
+      footPlanting?.reset();
+      stride.plant(strideInput);
+    } else if (footPlanting) {
       if (onDeck) {
-        const dt = scene.getEngine().getDeltaTime() / 1000;
-        footSettleS = Math.max(0, footSettleS - dt);
+        footSettleS = Math.max(0, footSettleS - frameS);
         if (m.reducedMotion) footPlanting.reset();
         footPlanting.step(
-          dt,
+          frameS,
           !m.reducedMotion && footSettleS === 0,
           study && !m.reducedMotion,
         );
@@ -500,8 +613,10 @@ export async function createVoxelCrewVisual(
     for (const rootNode of part.rootNodes)
       rootNode.parent = socket ? (socketNodes[socket] ?? visual) : visual;
     attached.add(part);
+    boots = undefined;
     return () => {
       if (!attached.delete(part)) return;
+      boots = undefined;
       part.dispose();
     };
   };
@@ -778,6 +893,7 @@ export async function createVoxelCrewVisual(
       ...voxelCrewOutfitFor(appearance.equippedComponents),
       ...outfitOverride,
     };
+    boots = undefined;
     const hairHidden = r.hairStyle === "none" || !!r.equippedComponents?.helmet;
     refreshRegions(hairHidden);
   };
@@ -1115,6 +1231,7 @@ export async function createVoxelCrewVisual(
     /** Hide regions replaced by attached parts (heads, gloves, boots, armour); see bodyMeshRegions. */
     setStudyCoverage(regions: Iterable<string>) {
       studyCovered = new Set(regions);
+      boots = undefined;
       refreshRegions();
     },
     setHiddenRegions(regions: Iterable<VoxelCrewBodyRegion>) {
@@ -1235,8 +1352,13 @@ export async function createVoxelCrewVisual(
       footIk = enabled;
     },
     /** Remaining planted-foot error (m) from the last solve. */
+    /** Playback rate of the travelling legs relative to their authored cycle. */
+    get playbackRate() {
+      if (stride?.travelling) return stride.playback;
+      return tracks.get(footPoseKey)?.group.speedRatio ?? 0;
+    },
     get footError() {
-      return footPlanting?.error ?? 0;
+      return stride ? stride.error : (footPlanting?.error ?? 0);
     },
     /** Whether a held item currently owns the support-hand target (review diagnostics). */
     get supportActive() {

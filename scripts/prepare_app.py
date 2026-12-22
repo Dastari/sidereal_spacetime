@@ -1394,6 +1394,9 @@ PUBLISHED_RUNTIME = (
 # Patterns match paths relative to `assets/runtime`.
 UNPUBLISHED_PATTERNS = (
     "crew/study-v2-r001",
+    "crew/study-v2-r002",
+    "crew/refit-r001",
+    "crew/flightline-r00[1-4]",
     "crew/browser-*.png",
     "crew/looks/views",
     "equipment/equipment-review.glb",

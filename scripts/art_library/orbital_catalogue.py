@@ -18,7 +18,7 @@ from prepare_app import PUBLISHED_RUNTIME, _unpublished
 
 RUNTIME = ROOT / "assets/runtime"
 OUT = ROOT / "apps/dashboard/src/atlas/catalogue.json"
-CREW = "crew/study-v2-r002"
+CREW = "crew/study-v2-r003"
 TEMPLATE = "ship-study/template-authored-r001"
 COMPONENTS = "ship-components/r004"
 LOCAL = "ship-components/r005"
@@ -263,7 +263,7 @@ def classify(path, crew):
     name = label(stem)
     parent = path.parent.name
     if family == "crew":
-        if revision == "study-v2-r002":
+        if revision == CREW.split("/")[1]:
             if parent == "items":
                 item = crew["items"]["item." + stem]
                 category = {
@@ -298,7 +298,7 @@ def classify(path, crew):
                 "components": "Character components",
                 "armor-v1": "Armor modules",
                 "heads": "Heads and accessories",
-                "refit-r001": "Refit clothing",
+                "refit-r002": "Refit clothing",
             }.get(revision, "Character rigs"),
             name,
         )
