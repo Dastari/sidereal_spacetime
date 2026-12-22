@@ -2,6 +2,7 @@
 /**
  * Run weapon-feel.ts in headless Chrome (software WebGL, 127.0.0.1 only).
  *   node weapon-feel-capture.mjs --web BUILD --out DIR --jobs jobs.json [--port 5491] [--size 1280x540]
+ *   [--page weapon-surfaces]
  * jobs: [{ "kind": "play" | "stills" | "measure", "clip", "take", "mode", "options" | "times" | "frames" }]
  * Frames go to DIR/frames/<clip>/NNNN.jpg, clips to DIR/<clip>.mp4 at 60 fps, numbers to stdout.
  */
@@ -27,6 +28,7 @@ const opt = (n, d) => {
 const web = resolve(opt("--web")),
   out = resolve(opt("--out")),
   port = Number(opt("--port", 5491)),
+  view = opt("--page", "weapon-feel"),
   jobs = JSON.parse(readFileSync(resolve(opt("--jobs")), "utf8"));
 const [W, H] = opt("--size", "1280x540").split("x").map(Number);
 const clean = (s) => s.replace(/[^\w.-]/g, "");
@@ -50,7 +52,7 @@ const server = createServer((req, res) => {
   if (url.pathname === "/") {
     res.setHeader("Content-Type", "text/html");
     return res.end(
-      '<!doctype html><body style="margin:0;background:#111"><canvas id="view"></canvas><script type="module" src="/web/weapon-feel.js"></script>',
+      `<!doctype html><body style="margin:0;background:#111"><canvas id="view"></canvas><script type="module" src="/web/${clean(view)}.js"></script>`,
     );
   }
   const path = normalize(decodeURIComponent(url.pathname));

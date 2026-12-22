@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-/** Bundle the weapon feel review page.
+/** Bundle the weapon review pages.
  *  node weapon-feel-build.mjs OUT_DIR [--src TREE]  (TREE defaults to this checkout) */
 import { build } from "esbuild";
+import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 const here = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -13,7 +14,9 @@ await build({
   logLevel: "error",
   define: { "import.meta.env.DEV": "false", "import.meta.env": "{}" },
   loader: { ".glsl": "text" },
-  entryPoints: [join(src, "scripts/prefab-render-harness/weapon-feel.ts")],
+  entryPoints: ["weapon-feel", "weapon-surfaces"]
+    .map((page) => join(src, `scripts/prefab-render-harness/${page}.ts`))
+    .filter((file) => existsSync(file)),
   platform: "browser",
   splitting: true,
   outdir: resolve(process.argv[2]),
