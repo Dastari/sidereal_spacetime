@@ -70,13 +70,13 @@ it("says what to do next, with distance, speed and sideways offset", () => {
     phase: "assigned",
     berthId: "N2",
     approach: {
-      text: "Follow the green lights to N2.",
+      text: "Fly down the lane to N2.",
       distanceM: 212.4,
       speedMs: 8.31,
       offsetM: -4.2,
     },
   });
-  expect(words.join(" ")).toContain("green lights");
+  expect(words.join(" ")).toContain("down the lane");
   for (const word of ["N2", "212 m", "8.3 m/s", "4 m"])
     expect(words).toContain(word);
   buttons.get("dock-cancel")!();

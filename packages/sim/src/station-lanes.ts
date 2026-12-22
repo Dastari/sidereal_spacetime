@@ -3,6 +3,7 @@
  * lamps beside it, what they show, and the approach helper's words.
  */
 import type {
+  StationBerth,
   StationLane,
   StationPlan,
   StationPoint,
@@ -10,6 +11,7 @@ import type {
 import { wrapAngle } from "./eva";
 import {
   CAPTURE,
+  STATION_DOCKING,
   berthFrame,
   berthState,
   captureProblem,
@@ -170,9 +172,16 @@ function rows(
   }
   return lamps;
 }
+/** Lanes and berths with rows of lamps: the large cargo bays and the lane that leads to them. */
+export const litBerths = (plan: StationPlan) =>
+  shipBerths(plan).filter(({ approachLights }) => approachLights);
+export const litLanes = (plan: StationPlan) =>
+  plan.lanes.filter(({ id }) =>
+    litBerths(plan).some(({ lane }) => lane === id),
+  );
 export function laneLamps(plan: StationPlan): LaneLamp[] {
   return [
-    ...plan.lanes.flatMap((lane) =>
+    ...litLanes(plan).flatMap((lane) =>
       rows(lane.points, lane.width / 2, LANE_LAMPS.stepM)
         // At a tight bend the inner row would stand in the other leg.
         .filter(
@@ -181,7 +190,7 @@ export function laneLamps(plan: StationPlan): LaneLamp[] {
         )
         .map((lamp) => ({ ...lamp, laneId: lane.id, berthId: "" })),
     ),
-    ...shipBerths(plan).flatMap(({ id }) => {
+    ...litBerths(plan).flatMap(({ id }) => {
       const route = berthRoute(plan, id);
       if (!route) return [];
       const { spur, lane } = route;
@@ -194,6 +203,28 @@ export function laneLamps(plan: StationPlan): LaneLamp[] {
       );
     }),
   ];
+}
+
+/** The two status lamps in the frame of every berth's mouth. */
+export function berthLamps(plan: StationPlan) {
+  return shipBerths(plan).flatMap((berth) => {
+    const f = berthFrame(plan, berth),
+      half = berthHalfM(plan, berth);
+    return [-1, 1].map((side) => ({
+      berthId: berth.id,
+      laneId: berth.lane,
+      at: [
+        f.at[0] + f.along[0] * half * side + f.out[0] * 0.6,
+        f.at[1] + f.along[1] * half * side + f.out[1] * 0.6,
+      ] as StationPoint,
+    }));
+  });
+}
+/** Half the width of a berth's frame along the wall (m). */
+export function berthHalfM(plan: StationPlan, berth: StationBerth) {
+  if (berth.kind !== "bay") return STATION_DOCKING.porchHalfM + 1;
+  const [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === berth.room)!.rect;
+  return (Math.abs(berth.normal[0]) > 0.5 ? y1 - y0 : x1 - x0) / 2 - 1;
 }
 
 /** Every lane's gate: on the lane near its open end, lamps on both sides. */
@@ -373,7 +404,8 @@ export function approachAdvice(
   }
   const route = berthRoute(plan, viewer.berthId);
   const berth = shipBerths(plan).find(({ id }) => id === viewer.berthId);
-  if (!route || !berth || !fit) return say("lane", "Follow the lights.");
+  if (!route || !berth || !fit) return say("lane", "Fly to your berth.");
+  const lit = !!berth.approachLights;
   if (viewer.phase === "clamping")
     return say("clamps", "Hands off. The clamps have your ship.");
   if (viewer.phase === "docked")
@@ -384,14 +416,16 @@ export function approachAdvice(
         : `Docked at ${berth.id}. The way out is open.`,
     );
   if (viewer.phase === "releasing")
-    return say("leave", "Letting go. Wait for the white lights.");
+    return say("leave", "Letting go. Wait for the white light.");
   if (viewer.phase === "departing") {
     const near = nearestAlong(route.outbound, at);
     return say(
       "leave",
       berth.kind === "bay" && near.along < lineLength(route.spur) - 1
-        ? "Back out slowly, then follow the white lights."
-        : "Follow the white lights out.",
+        ? "Back out slowly."
+        : lit
+          ? "Follow the white lights out."
+          : "Leave along the lane.",
       lineLength(route.outbound) - near.along,
       near.beside,
     );
@@ -417,7 +451,9 @@ export function approachAdvice(
       return say("slow", "Slow down to 40 m/s.", left, near.beside);
     return say(
       "lane",
-      `Follow the green lights to ${berth.id}.`,
+      lit
+        ? `Follow the green lights to ${berth.id}.`
+        : `Fly down the lane to ${berth.id}.`,
       left,
       near.beside,
     );

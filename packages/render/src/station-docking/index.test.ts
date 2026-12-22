@@ -51,7 +51,7 @@ it("places the docks beside the ship and takes them away again", () => {
   expect(scene.materials).toHaveLength(0);
 });
 
-it("runs green to the own berth, amber on hold, and stands still with reduced motion", () => {
+it("runs green to a cargo bay, amber on hold, and stands still with reduced motion", () => {
   const view = createStationDockingView(scene);
   const calm = state();
   view.update(calm, origin, 0);
@@ -59,8 +59,8 @@ it("runs green to the own berth, amber on hold, and stands still with reduced mo
     new Set(["idle"]),
   );
   const assigned = state({
-    viewer: { phase: "assigned", berthId: "N2" },
-    traffic: { taken: new Set(["N2"]), closed: new Set() },
+    viewer: { phase: "assigned", berthId: "ORE" },
+    traffic: { taken: new Set(["ORE"]), closed: new Set() },
   });
   view.update(assigned, origin, 0);
   const lit = () =>
@@ -80,6 +80,25 @@ it("runs green to the own berth, amber on hold, and stands still with reduced mo
       .filter(({ kind }) => kind === "ring")
       .map(({ signal }) => signal),
   ).toEqual(["hold", "hold", "hold"]);
+});
+
+it("shows a ship on its way to a collar only the two lamps of its frame and the gate", () => {
+  const view = createStationDockingView(scene);
+  view.update(
+    state({
+      viewer: { phase: "assigned", berthId: "N2" },
+      traffic: { taken: new Set(["N3"]), closed: new Set() },
+    }),
+    origin,
+    0,
+  );
+  const shown = (signal: string) =>
+    view
+      .levels()
+      .filter((l) => l.signal === signal)
+      .map(({ kind }) => kind);
+  expect(shown("inbound")).toEqual(["berth", "berth", "gate", "gate"]);
+  expect(shown("closed")).toEqual(["berth", "berth"]);
 });
 
 it("brings the collar out once the clamps hold the ship", () => {

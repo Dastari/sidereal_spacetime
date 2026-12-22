@@ -1,0 +1,273 @@
+import { expect, test } from "vitest";
+import { FACTORY_PROFILES, MACHINE_SIZES } from "@sidereal/content/factory";
+import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import type { Plant } from "@sidereal/sim/factory";
+import {
+  createMachineBench,
+  MACHINE_BENCHES,
+  sampleCatalog,
+  type BenchOptions,
+} from "./samples";
+import { inSentence, MACHINE_STATES } from "./status";
+import {
+  connectionLimit,
+  linkFor,
+  madeLastMinute,
+  machineName,
+  machineProgress,
+  machineView,
+} from "./view";
+import { recipeReady } from "./machine-window";
+
+const catalog = manufacturingCatalog();
+const bench = (id: keyof typeof MACHINE_BENCHES, over: object = {}) =>
+  createMachineBench({ ...(MACHINE_BENCHES[id] as BenchOptions), ...over });
+const run = (b: ReturnType<typeof createMachineBench>, seconds: number) => {
+  for (let i = 0; i < seconds; i++) b.tick();
+};
+
+test("the sample recipes match the catalogue", () => {
+  for (const [id, sample] of sampleCatalog) {
+    const real = catalog.get(id)!;
+    expect(real, id).toBeDefined();
+    expect(sample.name).toBe(real.name);
+    expect(sample.source).toBe(real.source);
+    expect(sample.recipe).toEqual(real.recipe);
+  }
+});
+
+test("every facility and size reads into one view", () => {
+  const products = [...catalog.values()];
+  for (const facility of Object.keys(FACILITIES) as Facility[])
+    for (const size of MACHINE_SIZES) {
+      const target = products.find(
+        (p) => (p.recipe?.facility ?? "extractor") === facility,
+      )!;
+      const plant: Plant = {
+        facility,
+        size,
+        target: target.id,
+        input: {},
+        output: {},
+        deposit: target.source
+          ? { source: target.source, remaining: 5 }
+          : undefined,
+      };
+      const v = machineView({ id: "m", plant, catalog });
+      const [kw] = FACILITIES[facility];
+      expect(v.services[0]).toEqual({ kind: "power", needKw: kw });
+      expect(v.services.some((s) => s.kind === "fuel")).toBe(
+        FACTORY_PROFILES[facility].fuelKw > 0,
+      );
+      expect(v.ports.length === 0).toBe(size === "sm");
+      expect(v.recipes).toContain(target);
+      expect(v.state).toBe(target.recipe ? "starved" : "idle");
+      expect(v.name).toBe(machineName(facility, size));
+      // Nothing the caller left out may appear as a made-up number.
+      expect([
+        v.on,
+        v.order,
+        v.history,
+        v.carried,
+        v.bag,
+        v.services[0].gotKw,
+      ]).toEqual(Array(6).fill(undefined));
+    }
+});
+
+test("a small machine says what to load, then what blocks its single slot", () => {
+  const b = bench("small-fabricator");
+  expect(b.view().stop).toMatchObject({
+    title: "Out of stainless steel",
+    advice: "One batch needs 1. Put stainless steel in the input slot.",
+    action: "load",
+  });
+  b.load("stainless-steel", 5);
+  b.actions.start!();
+  b.tick();
+  const v = b.view();
+  expect(v.state).toBe("starved");
+  expect(v.inputs.map((i) => i.staged)).toEqual([1, 0]);
+  expect(v.stop).toMatchObject({
+    title: "Needs graphite next",
+    advice:
+      "Take the stainless steel out of the input slot, then put in 1 × graphite.",
+    action: "unload",
+  });
+});
+
+test("a part-filled slot asks for the exact shortfall", () => {
+  const b = bench("small-smelter");
+  b.load("iron-ore", 4);
+  expect(b.view().stop).toMatchObject({
+    title: "Not enough iron ore",
+    advice: "One batch needs 10 and has 4. Put 6 more in the input slot.",
+  });
+  b.load("iron-ore");
+  expect(b.view()).toMatchObject({ state: "idle", stop: undefined });
+});
+
+test("connected machines name the belt or pipe at fault", () => {
+  const dry = bench("chemical-refinery", {
+    feeds: [
+      { product: "silica", name: "Silica extractor" },
+      { product: "distilled-water", name: "Water refinery", stock: 0 },
+    ],
+  });
+  run(dry, 3);
+  expect(dry.view().stop).toMatchObject({
+    title: "No distilled water is arriving",
+    advice: "Water refinery has none to send. Check why it stopped.",
+  });
+  const cut = bench("chemical-refinery", {
+    feeds: [{ product: "silica", name: "Silica extractor" }],
+  });
+  run(cut, 3);
+  expect(cut.view().stop).toMatchObject({
+    title: "No pipe brings distilled water",
+    advice: "Connect a pipe with distilled water to a free input.",
+  });
+  const jam = bench("medium-smelter", {
+    sink: { target: "tungsten-steel", name: "Tungsten smelter", runs: false },
+  });
+  run(jam, 90);
+  expect(jam.view()).toMatchObject({
+    state: "full",
+    stop: { title: "Tungsten smelter is full" },
+  });
+  const end = bench("medium-smelter", { sink: undefined });
+  run(end, 90);
+  expect(end.view().stop).toMatchObject({
+    title: "Nothing takes the steel away",
+    advice: "Connect a belt to an output.",
+  });
+});
+
+test("shortages give the need, the supply and the fix", () => {
+  const b = bench("medium-smelter");
+  b.supply.powerKj = 35;
+  run(b, 5);
+  expect(b.view().stop).toMatchObject({
+    title: "Not enough power",
+    advice:
+      "It needs 60 kW of power and gets 35 kW. Add a generator, or turn off another machine.",
+  });
+  expect(
+    b.view({ taps: { power: false, coolant: true, fuel: true } }).stop?.title,
+  ).toBe("Power is not connected");
+  b.supply.powerKj = 60;
+  b.supply.coolingKj = 0;
+  b.tick();
+  expect(b.view().state).toBe("cooling");
+  b.supply.coolingKj = 42;
+  b.supply.fuelKj = 0;
+  b.tick();
+  expect(b.view().stop?.title).toBe("Not enough fuel");
+});
+
+test("access, damage and the switch come before the rule result", () => {
+  const b = bench("medium-smelter");
+  run(b, 3);
+  expect(b.view().state).toBe("working");
+  expect(b.view({ on: false }).state).toBe("off");
+  expect(b.view({ on: false, damaged: true }).state).toBe("damaged");
+  expect(b.view({ damaged: true, access: false }).state).toBe("locked");
+  for (const s of Object.values(MACHINE_STATES)) expect(s.label).toBeTruthy();
+});
+
+test("progress and the last minute come from the running job and full samples", () => {
+  const b = bench("small-smelter");
+  b.load("iron-ore");
+  b.actions.start!();
+  run(b, 4);
+  expect(machineProgress(b.view())).toBe(0.5);
+  run(b, 4);
+  expect(madeLastMinute(b.view())).toBe(8);
+  run(b, 60);
+  expect(b.history).toHaveLength(60);
+  expect(madeLastMinute(b.view())).toBe(0);
+  expect(
+    madeLastMinute(b.view({ history: [{ made: 8 }, { made: null }] })),
+  ).toBeUndefined();
+});
+
+test("the player's material survives a pause, a recipe change and a cancel", () => {
+  const b = bench("small-smelter", {
+    bag: { "iron-ore": 120, "nickel-ore": 120 },
+  });
+  const a = b.actions;
+  b.load("iron-ore");
+  a.setBatches!(2);
+  a.start!();
+  b.tick();
+  expect(b.plant.input["iron-ore"]).toBe(54);
+  a.pause!(true);
+  b.tick();
+  expect(b.view().state).toBe("paused");
+  expect(b.history.at(-1)?.powerKw).toBe(0);
+  a.choose!("nickel-ingot");
+  expect(b.plant.target).toBe("iron-ingot");
+  a.pause!(false);
+  run(b, 8);
+  expect(b.view().order).toMatchObject({ done: 1, active: true });
+  expect(b.view().output.count).toBe(8);
+  a.cancel!();
+  a.collect!();
+  a.collect!();
+  expect(b.bag).toMatchObject({ "iron-ore": 110, "iron-ingot": 8 });
+  a.choose!("nickel-ingot");
+  b.load("nickel-ore");
+  a.choose!("copper-cathode");
+  expect(b.bag["nickel-ore"]).toBe(120);
+});
+
+test("a recipe with more goods than ports says so", () => {
+  const v = bench("chemical-refinery").view();
+  expect(connectionLimit(v, sampleCatalog.get("ceramic-slurry")!)).toBe(
+    undefined,
+  );
+  expect(connectionLimit(v, sampleCatalog.get("coolant")!)).toBe(
+    "Needs 3 pipe inputs. This machine has 2.",
+  );
+  expect(
+    connectionLimit(
+      bench("small-fabricator").view(),
+      sampleCatalog.get("servo")!,
+    ),
+  ).toBe(undefined);
+});
+
+test("the recipe list counts goods the current recipe does not use", () => {
+  const v = bench("small-smelter").view();
+  expect(new Set(v.carried!.map((s) => s.definitionId))).toEqual(
+    new Set(["iron-ore"]),
+  );
+  expect(recipeReady(v, sampleCatalog.get("nickel-ingot")!)).toBe(true);
+  expect(recipeReady(v, sampleCatalog.get("glass")!)).toBe(false);
+});
+
+test("one belt can bring several goods", () => {
+  const b = bench("medium-smelter");
+  const belt = b.view().ports.find((p) => p.name === "solid_in")!.link!;
+  const items = b.view().inputs.map((i) => i.item);
+  const mixed = b.view({ links: [{ ...belt, items }], mixedBelts: true });
+  for (const { id } of items)
+    expect(linkFor(mixed, "in", id)?.port).toBe("solid_in");
+  // The rules today give each belt input one product.
+  const three = { "iron-ingot": 1, steel: 1, "carbon-powder": 1 };
+  const steel = sampleCatalog.get("steel")!;
+  const product = { ...steel, recipe: { ...steel.recipe!, inputs: three } };
+  expect(connectionLimit(b.view(), product)).toBe(
+    "Needs 3 belt inputs. This machine has 2.",
+  );
+  expect(connectionLimit(mixed, product)).toBe(undefined);
+});
+
+test("names keep their capitals inside a sentence", () => {
+  expect(inSentence("Iron Ore")).toBe("iron ore");
+  expect(inSentence("Battery bank LG")).toBe("battery bank LG");
+  expect(inSentence("Aurelian resonance drive")).toBe(
+    "Aurelian resonance drive",
+  );
+});

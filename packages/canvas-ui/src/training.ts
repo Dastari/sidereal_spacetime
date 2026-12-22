@@ -33,6 +33,14 @@ export type TrainingState = {
   status: string;
   nearby: string;
   targets: readonly number[];
+  /** Set while the visitor stands in the test factory. */
+  factory?: {
+    speed: number;
+    powered: boolean;
+    shut: boolean;
+    /** Finished goods, ready to show. */
+    made: string;
+  };
 };
 export type TrainingAction =
   | "lane"
@@ -46,7 +54,11 @@ export type TrainingAction =
   | "flashlight"
   | "exit"
   | "use"
-  | "reload";
+  | "reload"
+  | "factory-speed"
+  | "factory-power"
+  | "factory-store"
+  | "factory-restart";
 type Choose = (action: TrainingAction, value?: string) => void;
 
 export function drawTrainingSelectors(
@@ -66,6 +78,37 @@ export function drawTrainingSelectors(
     (v) => choose("lane", v),
     { format: (v) => "Start · " + v },
   );
+  const half = (r.w - 6) / 2;
+  if (state.factory) {
+    const { speed, powered, shut } = state.factory;
+    ui.select(
+      "factory-speed",
+      "Factory speed",
+      ["0", "1", "2", "4", "8"],
+      String(speed),
+      row(1),
+      (v) => choose("factory-speed", v),
+      { format: (v) => (v === "0" ? "Factory paused" : "Speed · " + v + "×") },
+    );
+    ui.button(
+      "factory-power",
+      powered ? "Cut power" : "Power on",
+      row(2),
+      () => choose("factory-power"),
+      { selected: !powered },
+    );
+    ui.button(
+      "factory-store",
+      shut ? "Open goods store" : "Shut goods store",
+      row(3),
+      () => choose("factory-store"),
+      { selected: shut },
+    );
+    ui.button("factory-restart", "Start again with empty belts", row(4), () =>
+      choose("factory-restart"),
+    );
+    return;
+  }
   ui.select(
     "practice-kit",
     "Held item",
@@ -105,7 +148,6 @@ export function drawTrainingSelectors(
     (v) => choose("speed", v),
     { format: (v) => (v === "0" ? "Targets paused" : "Targets · " + v + "×") },
   );
-  const half = (r.w - 6) / 2;
   for (const [i, action, label, selected] of [
     [0, "reset", "Reset targets", false],
     [1, "restock", "Restock", false],
@@ -196,7 +238,7 @@ export function createTrainingHud(
     ui.modal = open;
     ui.panel({ x: pad, y: pad, w: titleWidth, h: 60 });
     ui.text(
-      "Training station",
+      state.factory ? "Test factory" : "Training station",
       pad + 12,
       pad + 8,
       19,
@@ -204,7 +246,9 @@ export function createTrainingHud(
       titleWidth - 24,
     );
     ui.text(
-      "Local practice · Unsaved · F3 stats",
+      state.factory
+        ? "Test only · Nothing is saved or kept"
+        : "Local practice · Unsaved · F3 stats",
       pad + 12,
       pad + 33,
       14,
@@ -262,7 +306,7 @@ export function createTrainingHud(
       );
       return;
     }
-    if (!compact && state.targets.length) {
+    if (!compact && !state.factory && state.targets.length) {
       const x = w / 2 - 89;
       ui.panel({ x, y: pad, w: 178, h: 56 });
       state.targets.forEach((hp, i) => {
@@ -286,9 +330,20 @@ export function createTrainingHud(
     const x = (w - footer) / 2,
       y = h - 80;
     ui.panel({ x, y, w: footer, h: 70 });
-    ui.text(state.status, x + 13, y + 10, 16, palette.text, footer - 26);
+    ui.text(
+      state.factory
+        ? "Goods store  ·  " + (state.factory.made || "Empty")
+        : state.status,
+      x + 13,
+      y + 10,
+      16,
+      palette.text,
+      footer - 26,
+    );
     ui.text(
       state.feedback ||
+        (state.factory &&
+          "WASD walk · Wheel zoom · Esc factory speed, power and store") ||
         state.nearby ||
         "WASD move · Shift sprint · C crouch · V combat · R reload · E use",
       x + 13,

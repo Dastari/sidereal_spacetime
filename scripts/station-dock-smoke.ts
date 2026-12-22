@@ -223,7 +223,8 @@ export async function stationDockSmoke(
       start,
       start.systemId,
       players.map((p) => p.actor().id),
-      [44, 186],
+      undefined,
+      { at: [44, 186], heading: 0 },
     );
     await Promise.all(players.map((p) => subscribeBerths(p, wait)));
     const host = () => a!.c.db.visibleStations.stationId.find(stationId);
@@ -291,14 +292,10 @@ export async function stationHangarSmoke(
     const stationId = "keystone-test";
     // Ships of earlier players wait in a row every 50 m along x. The station is turned by a quarter, so
     // that its freight lane does not lead through them.
-    placeKeystone(
-      operator,
-      start,
-      start.systemId,
-      [p.actor().id],
-      [-110, 84],
-      Math.PI / 2,
-    );
+    placeKeystone(operator, start, start.systemId, [p.actor().id], undefined, {
+      at: [-110, 84],
+      heading: Math.PI / 2,
+    });
     await subscribeBerths(p, wait);
     await wait(() => {
       const row = p.c.db.visibleStations.stationId.find(stationId);

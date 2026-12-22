@@ -5,7 +5,7 @@
 import type { DbConnection } from "@sidereal/net";
 import type { DockingPanelState } from "@sidereal/canvas-ui/docking-panel";
 import type { StationDockingState } from "@sidereal/render/station-docking";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import { hostedStation } from "@sidereal/sim/station-structure";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
@@ -37,8 +37,7 @@ const PANEL_RANGE_M = 2500;
 type Db = DbConnection["db"];
 type Host = NonNullable<ReturnType<Db["visibleStations"]["stationId"]["find"]>>;
 
-const planOf = (host: Host) =>
-  stationStructure(host.planId, host.planRevision)?.plan;
+const planOf = (host: Host) => hostedStation(host)?.plan;
 
 const profiles = new Map<string, ShipDockProfile | null>();
 /** A ship's hull and the airlocks that can open, from its published exterior. */

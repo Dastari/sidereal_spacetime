@@ -343,7 +343,10 @@ function build({
         });
         if (gone || revision !== loadRevision) return loaded.dispose();
         crew = loaded;
-        outfit = createVoxelCrewOutfit(scene, loaded, { onChange: changed });
+        outfit = createVoxelCrewOutfit(scene, loaded, {
+          onChange: changed,
+          onFrame: invalidate,
+        });
         apply();
         status = "ready";
         changed();

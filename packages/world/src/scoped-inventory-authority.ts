@@ -3,7 +3,10 @@ import {
   markShipFlightDirty,
   markCharacterFlightDirty,
 } from "./construction-flight-dirty";
-import { withCargoCarrierApproaches } from "./construction-cargo-access";
+import {
+  cargoOutOfReach,
+  withCargoCarrierApproaches,
+} from "./construction-cargo-access";
 import { assertCargoStackMass } from "./construction-cargo-carriers";
 import {
   ownedGameShipAccess,
@@ -24,6 +27,7 @@ import {
   equipScopedCargo,
   transferScopedCargo,
   inspectScopedCargo,
+  resolveCargoAccess,
   type CargoInventoryReader,
   type CargoRepository,
 } from "./scoped-inventory";
@@ -177,13 +181,16 @@ export function readCargoBase(
   nowMicros = 0n,
 ): CargoInventoryReader {
   const principal = ctx.sender.toHexString();
-  const onStation = stationCargo(ctx, actorFor(ctx));
+  // Looked up on first use: weighing a ship's cargo needs no actor.
+  let found: { cargo: ReturnType<typeof stationCargo> } | undefined;
+  const onStation = () =>
+    (found ??= { cargo: stationCargo(ctx, actorFor(ctx)) }).cargo;
   const geometry = (instanceId: string, deckId: string) => {
     if (
-      onStation?.visit.instanceId === instanceId &&
-      onStation.visit.deckId === deckId
+      onStation()?.visit.instanceId === instanceId &&
+      onStation()!.visit.deckId === deckId
     )
-      return onStation.geometry;
+      return onStation()!.geometry;
     const a = actorFor(ctx),
       visit = a && ctx.db.constructionLocation.characterId.find(a.id),
       instance = ctx.db.constructionInstance.id.find(instanceId),
@@ -203,8 +210,8 @@ export function readCargoBase(
     };
   };
   const stationOf = (instanceId: string) =>
-    onStation?.visit.instanceId === instanceId
-      ? onStation.station
+    onStation()?.visit.instanceId === instanceId
+      ? onStation()!.station
       : ctx.db.stationInstance?.constructionInstanceId?.find(instanceId);
   const effectivePlacedCargoRevision = (
     containerId: string,
@@ -250,7 +257,7 @@ export function readCargoBase(
       const a = actorFor(ctx);
       if (!a) return;
       const visit =
-          onStation?.visit ??
+          onStation()?.visit ??
           ctx.db.constructionLocation.characterId.find(a.id),
         g = visit && geometry(visit.instanceId, visit.deckId);
       return {
@@ -270,17 +277,19 @@ export function readCargoBase(
       };
     },
     visit: (id) =>
-      (onStation?.visit.characterId === id ? onStation.visit : undefined) ??
+      (onStation()?.visit.characterId === id
+        ? onStation()!.visit
+        : undefined) ??
       ctx.db.constructionLocation.characterId.find(id) ??
       undefined,
     instance: (id) => {
-      if (id === onStation?.visit.instanceId)
+      if (id === onStation()?.visit.instanceId)
         return {
           id,
           ownerPrincipal: "",
           workspaceId: "",
           gameOwned: true,
-          revision: onStation.geometry.instanceRevision,
+          revision: onStation()!.geometry.instanceRevision,
         };
       const i = ctx.db.constructionInstance.id.find(id);
       return i
@@ -303,8 +312,8 @@ export function readCargoBase(
     acceptedStationVisit: (visit) => {
       const a = actorFor(ctx);
       if (!a) return undefined;
-      if (onStation?.visit.visitId === visit.visitId)
-        return onStation.admission;
+      if (onStation() && onStation()!.visit.visitId === visit.visitId)
+        return onStation()!.admission;
       const admission = ctx.db.stationVisitorAdmission?.characterId?.find(a.id);
       if (
         !admission ||
@@ -357,7 +366,7 @@ export function readCargoBase(
         };
       }
       const admission =
-        onStation?.admission ??
+        onStation()?.admission ??
         ctx.db.stationVisitorAdmission?.characterId?.find(actorId);
       if (
         !admission ||
@@ -419,7 +428,7 @@ export function readCargoBase(
       if (!station) return true;
       if (station.lifecycle !== "active") return false;
       const admission =
-        onStation?.admission ??
+        onStation()?.admission ??
         ctx.db.stationVisitorAdmission?.characterId?.find(actorId);
       if (
         !admission ||
@@ -767,6 +776,21 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
   }
 }
 /** Bounded server-derived reachable roots, not client query authorization. */
+/** The same reader, asking for the actor and each deck only once. For views, never for a reducer
+ * that writes between two reads. */
+function steady(reader: CargoInventoryReader): CargoInventoryReader {
+  let actor: { row: ReturnType<CargoInventoryReader["actor"]> } | undefined;
+  const decks = new Map<string, ReturnType<CargoInventoryReader["geometry"]>>();
+  return {
+    ...reader,
+    actor: () => (actor ??= { row: reader.actor() }).row,
+    geometry: (instanceId, deckId) => {
+      const key = JSON.stringify([instanceId, deckId]);
+      if (!decks.has(key)) decks.set(key, reader.geometry(instanceId, deckId));
+      return decks.get(key);
+    },
+  };
+}
 function reachableCargo(ctx: ReadContext) {
   const actor = actorFor(ctx),
     onStation = stationCargo(ctx, actor),
@@ -796,9 +820,15 @@ function reachableCargo(ctx: ReadContext) {
   } else if (roots.length > 96) {
     return { containers: [], items: [] };
   }
-  const reader = readCargo(ctx),
+  // These views run at every step the player walks. Only crates near the player are looked at, and
+  // the actor, the deck and the access are the same for all of them, so they are read once.
+  const outOfReach = cargoOutOfReach(ctx, actor);
+  candidateRoots = candidateRoots.filter((r) => !outOfReach(r));
+  if (!candidateRoots.length) return { containers: [], items: [] };
+  const reader = withCargoCarrierApproaches(ctx, steady(readCargoBase(ctx))),
+    access = resolveCargoAccess(reader),
     results = candidateRoots.map((r) =>
-      inspectScopedCargo(reader, r.containerId),
+      inspectScopedCargo(reader, r.containerId, access),
     );
   return {
     containers: results.flatMap((r) => r.containers),

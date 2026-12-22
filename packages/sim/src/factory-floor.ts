@@ -1,0 +1,354 @@
+/** A factory on a conveyor layout: machines run by `stepFactory`, stock bins, and
+ * the belt network between them (#469). Local test rules with a fixed 50 ms step.
+ * It never touches world state. A server can own exactly the same state later. */
+import {
+  BELT_SPEEDS,
+  TICK_MS,
+  type BeltSpeed,
+} from "@sidereal/content/conveyor";
+import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
+import type { Bill, Product } from "@sidereal/content/industry-core";
+import type { FactoryLayout, FloorPort } from "./conveyor-layout";
+import {
+  carryOver,
+  compileNetwork,
+  emptyState,
+  loadsOn,
+  pieceState,
+  stepNetwork,
+  type Load,
+  type Network,
+  type NetworkState,
+  type PieceFault,
+  type PieceState,
+} from "./conveyor-network";
+import { stepFactory, type Plant } from "./factory";
+
+export type PlantStatus =
+  | "working"
+  | "completed"
+  | "blocked"
+  | "starved"
+  | "power"
+  | "cooling"
+  | "fuel"
+  | "off";
+export type Bin = {
+  stock: Bill;
+  capacity: number;
+  /** Products each outlet delivers, served in turn. None: storage only. */
+  lanes?: string[][];
+  /** Next product per outlet. */
+  next?: number[];
+  /** A closed bin takes nothing, so its feed backs up. */
+  closed?: boolean;
+};
+export type Tank = { product: string; stock: number };
+/** Units a pipe carries each second, as in `stepFactory`. */
+const PIPE_UNITS = 8;
+/** Everything that must be saved. Plain JSON, integers only. */
+export type FloorState = {
+  version: 1;
+  speed: BeltSpeed;
+  tick: number;
+  nextLoad: number;
+  powered: boolean;
+  layout: FactoryLayout;
+  plants: Record<string, Plant>;
+  status: Record<string, PlantStatus>;
+  bins: Record<string, Bin>;
+  faults: Record<string, PieceFault>;
+  /** Liquid left in each tank. */
+  tanks: Record<string, Tank>;
+  belts: NetworkState;
+};
+export type Floor = {
+  readonly catalog: ReadonlyMap<string, Product>;
+  net: Network;
+  state: FloorState;
+};
+const PLANT_TICKS = 1000 / TICK_MS;
+
+export function createFloor(
+  catalog: ReadonlyMap<string, Product>,
+  layout: FactoryLayout,
+  orders: Record<string, string>,
+  bins: Record<string, Bin>,
+  speed: BeltSpeed = "standard",
+  tanks: Record<string, Tank> = {},
+): Floor {
+  const plants: Record<string, Plant> = {};
+  for (const m of layout.machines) {
+    const target = orders[m.id];
+    if (!target) throw Error("Machine without an order " + m.id);
+    plants[m.id] = {
+      facility: m.facility,
+      size: m.size,
+      target,
+      input: {},
+      output: {},
+      placement: { x: m.x, y: m.y, z: 0, turns: m.turns },
+    };
+  }
+  for (const s of layout.stores)
+    if (!bins[s.id]) throw Error("Missing stock bin " + s.id);
+  for (const { lanes } of Object.values(bins))
+    for (const id of lanes?.flat() ?? []) {
+      const product = catalog.get(id);
+      if (!product || transportFor(product) !== "belt")
+        throw Error("Not belt freight: " + id);
+    }
+  for (const { id } of layout.tanks ?? []) {
+    const product = tanks[id] && catalog.get(tanks[id].product);
+    if (!product || transportFor(product) !== "liquid")
+      throw Error("A tank needs a liquid " + id);
+  }
+  const net = compileNetwork(layout);
+  return {
+    catalog,
+    net,
+    state: {
+      version: 1,
+      speed,
+      tick: 0,
+      nextLoad: 1,
+      powered: true,
+      layout,
+      plants,
+      status: Object.fromEntries(
+        layout.machines.map((m) => [m.id, "starved" as const]),
+      ),
+      bins,
+      faults: {},
+      tanks,
+      belts: emptyState(net),
+    },
+  };
+}
+
+const total = (bill: Bill) =>
+  Object.values(bill).reduce((sum, n) => sum + n, 0);
+const add = (bill: Bill, id: string, n: number) => {
+  const left = (bill[id] ?? 0) + n;
+  if (left) bill[id] = left;
+  else delete bill[id];
+};
+
+/** A machine takes only what its next batch still needs, as `stepFactory` does. */
+function accept(floor: Floor, port: FloorPort, load: Load) {
+  const { state, catalog } = floor;
+  if (port.ownerKind === "store") {
+    const bin = state.bins[port.owner];
+    if (bin.closed || total(bin.stock) >= bin.capacity) return false;
+    add(bin.stock, load.product, 1);
+    return true;
+  }
+  const plant = state.plants[port.owner];
+  const need = catalog.get(plant.target)?.recipe?.inputs[load.product] ?? 0;
+  if (
+    (plant.input[load.product] ?? 0) >= need ||
+    total(plant.input) >= FACTORY_PROFILES[plant.facility].bufferUnits
+  )
+    return false;
+  add(plant.input, load.product, 1);
+  return true;
+}
+function supply(floor: Floor, port: FloorPort): Load | undefined {
+  const { state, catalog } = floor;
+  const lane =
+    Number(port.name.split("_")[port.ownerKind === "store" ? 1 : 2] ?? 1) - 1;
+  let bill: Bill, product: string | undefined;
+  if (port.ownerKind === "store") {
+    const bin = state.bins[port.owner];
+    const offers = bin.lanes?.[lane] ?? [];
+    bill = bin.stock;
+    const next = (bin.next ??= []);
+    for (let i = 0; i < offers.length && !product; i++) {
+      const at = ((next[lane] ?? 0) + i) % offers.length;
+      if (!bill[offers[at]]) continue;
+      product = offers[at];
+      next[lane] = (at + 1) % offers.length;
+    }
+  } else {
+    bill = state.plants[port.owner].output;
+    product = Object.keys(bill)
+      .sort()
+      .find((id) => bill[id] > 0 && transportFor(catalog.get(id)!) === "belt");
+  }
+  if (!product) return;
+  add(bill, product, -1);
+  return { id: state.nextLoad++, product };
+}
+
+/** Pipes top each machine up to its next batch and no further. */
+function pump({ state, catalog }: Floor) {
+  for (const { id, machine } of state.layout.tanks ?? []) {
+    const tank = state.tanks[id];
+    const plant = state.plants[machine];
+    const need = catalog.get(plant.target)?.recipe?.inputs[tank.product] ?? 0;
+    const n = Math.min(
+      PIPE_UNITS,
+      tank.stock,
+      need - (plant.input[tank.product] ?? 0),
+      FACTORY_PROFILES[plant.facility].bufferUnits - total(plant.input),
+    );
+    if (n <= 0) continue;
+    tank.stock -= n;
+    add(plant.input, tank.product, n);
+  }
+}
+
+/** One fixed step of 50 ms. */
+export function stepFloor(floor: Floor) {
+  const { state } = floor;
+  state.tick++;
+  if (state.tick % PLANT_TICKS === 0 && state.layout.machines.length) {
+    if (state.powered) pump(floor);
+    // The test floor has unlimited services while its power is on.
+    const taps = Object.fromEntries(
+      Object.keys(state.plants).map((id) => [
+        id,
+        state.powered
+          ? { powerKj: 1e6, coolingKj: 1e6, fuelKj: 1e6 }
+          : { powerKj: 0, coolingKj: 0, fuelKj: 0 },
+      ]),
+    );
+    Object.assign(
+      state.status,
+      stepFactory(floor.catalog, state.plants, [], taps),
+    );
+    if (!state.powered)
+      for (const id of Object.keys(state.status)) state.status[id] = "power";
+  }
+  if (state.tick % BELT_SPEEDS[state.speed] === 0)
+    stepNetwork(floor.net, state.belts, {
+      fault: (id) => faultOf(state, id),
+      accept: (port, load) => accept(floor, port, load),
+      supply: (port) => supply(floor, port),
+    });
+}
+const faultOf = (state: FloorState, id: string): PieceFault | undefined =>
+  state.faults[id] ?? (state.powered ? undefined : "unpowered");
+/** Part of the current beat that has passed, for drawing. */
+export const beatPhase = (state: FloorState) =>
+  (state.tick % BELT_SPEEDS[state.speed]) / BELT_SPEEDS[state.speed];
+
+/** Change the belts while running. Loads that lose their place go to the caller. */
+export function editFloor(floor: Floor, layout: FactoryLayout): Load[] {
+  const net = compileNetwork(layout);
+  const { state, returned } = carryOver(floor.net, floor.state.belts, net);
+  floor.net = net;
+  floor.state.layout = layout;
+  floor.state.belts = state;
+  for (const id of Object.keys(floor.state.faults))
+    if (!net.byId.has(id)) delete floor.state.faults[id];
+  return returned;
+}
+export function saveFloor(floor: Floor) {
+  return JSON.stringify(floor.state);
+}
+export function loadFloor(
+  catalog: ReadonlyMap<string, Product>,
+  saved: string,
+): Floor {
+  const state = JSON.parse(saved) as FloorState;
+  if (state.version !== 1) throw Error("Unknown factory save");
+  const net = compileNetwork(state.layout);
+  if (state.belts.loads.length !== net.slots.length)
+    throw Error("Factory save does not match its layout");
+  return { catalog, net, state };
+}
+
+/** Stock everywhere on the floor: bins, belts, machine buffers and the inputs
+ * held by running batches. Only finished recipes may change it. */
+export function census(floor: Floor): Bill {
+  const { state, net } = floor;
+  const sum: Bill = {};
+  const count = (bill: Bill) => {
+    for (const [id, n] of Object.entries(bill)) if (n) add(sum, id, n);
+  };
+  for (const bin of Object.values(state.bins)) count(bin.stock);
+  for (const tank of Object.values(state.tanks))
+    count({ [tank.product]: tank.stock });
+  for (const p of Object.values(state.plants)) {
+    count(p.input);
+    count(p.output);
+    if (p.job) count(p.job.escrow);
+  }
+  for (const load of loadsOn(net, state.belts)) add(sum, load.product, 1);
+  return sum;
+}
+
+/** Read-only state for windows and lights. The machine panels are drawn by
+ * another part of the game, this only says what is true. */
+export type FloorReport = {
+  powered: boolean;
+  loads: number;
+  pieces: { id: string; state: PieceState }[];
+  machines: {
+    id: string;
+    order: string;
+    status: PlantStatus;
+    /** 0..1 through the current batch. */
+    progress: number;
+    remainingMs: number;
+    input: Bill;
+    needs: Bill;
+    output: Bill;
+    /** Still missing for the next batch. */
+    missing: Bill;
+    /** Goods at an inlet that a starved machine cannot use now. They hold up
+     * whatever stands behind them on the same belt. */
+    refused: string[];
+  }[];
+  bins: { id: string; stock: Bill; capacity: number; closed: boolean }[];
+};
+export function floorReport(floor: Floor): FloorReport {
+  const { state, net, catalog } = floor;
+  const atInlet = new Map<string, string[]>();
+  net.slots.forEach(({ sink }, s) => {
+    const load = state.belts.loads[s];
+    if (sink === undefined || !load) return;
+    const { owner } = net.sinks[sink];
+    atInlet.set(owner, [...(atInlet.get(owner) ?? []), load.product]);
+  });
+  return {
+    powered: state.powered,
+    loads: loadsOn(net, state.belts).length,
+    pieces: net.pieces.map((p, i) => ({
+      id: p.id,
+      state: pieceState(net, state.belts, i, faultOf(state, p.id)),
+    })),
+    machines: state.layout.machines.map((m) => {
+      const plant = state.plants[m.id];
+      const recipe = catalog.get(plant.target)?.recipe;
+      const length = (recipe?.seconds ?? 1) * 1000;
+      const remainingMs = plant.job?.remainingMs ?? 0;
+      const missing: Bill = {};
+      for (const [id, n] of Object.entries(recipe?.inputs ?? {}))
+        if ((plant.input[id] ?? 0) < n)
+          missing[id] = n - (plant.input[id] ?? 0);
+      return {
+        id: m.id,
+        order: plant.target,
+        status: state.status[m.id],
+        progress: plant.job ? 1 - remainingMs / length : 0,
+        remainingMs,
+        input: { ...plant.input },
+        needs: { ...recipe?.inputs },
+        output: { ...plant.output },
+        missing,
+        refused:
+          state.status[m.id] === "starved"
+            ? (atInlet.get(m.id) ?? []).filter((id) => !missing[id])
+            : [],
+      };
+    }),
+    bins: Object.entries(state.bins).map(([id, bin]) => ({
+      id,
+      stock: { ...bin.stock },
+      capacity: bin.capacity,
+      closed: !!bin.closed,
+    })),
+  };
+}

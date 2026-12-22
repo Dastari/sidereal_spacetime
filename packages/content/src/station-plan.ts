@@ -19,6 +19,16 @@ export type StationDoorKind =
   | "cargo"
   | "blast"
   | "airlock";
+/** Compass side in the wing frame: n is +Y, e is +X. */
+export type StationSide = "n" | "e" | "s" | "w";
+/** Part of an outer wall that is not plain plate. */
+export interface StationOuterEdge {
+  side: StationSide;
+  /** Along the wall in the wing frame. The whole side when left out. */
+  from?: number;
+  to?: number;
+  skin: "glass";
+}
 export type StationLinkKind = "stair" | "lift" | "goods-lift" | "hoist";
 
 export interface StationDistrict {
@@ -58,6 +68,14 @@ export interface StationRoom {
   code: string;
   access: StationAccess;
   storeys: number;
+  /** Glass in the outer walls. Every other outer wall is plate. */
+  outer?: StationOuterEdge[];
+  /** Glass instead of a closed roof: a dome or a skylight. */
+  roof?: "glass";
+  /** What people outside see through the glass of this room. "glow", the
+   * default: light and no more. "open": from close by the real room and the
+   * people in it, never what is behind its doors. */
+  glassMode?: "glow" | "open";
 }
 export interface StationDoor {
   id: string;
@@ -89,6 +107,8 @@ export interface StationBerth {
   normal: StationPoint;
   maxClass: "S" | "M" | "L" | "XL";
   lane: string;
+  /** Rows of lamps lead in from the lane. Only large cargo bays have them (owner, 2026-12-23). */
+  approachLights?: boolean;
 }
 export interface StationLane {
   id: string;
@@ -197,6 +217,43 @@ export function stationPlanErrors(plan: StationPlan): string[] {
       )
         errors.push(`${a.id} overlaps ${b.id}`);
   });
+  for (const room of plan.rooms) {
+    const [x0, y0, x1, y1] = room.rect;
+    if (
+      room.roof === "glass" &&
+      plan.rooms.some(
+        ({ wing, deck, rect: r }) =>
+          wing === room.wing &&
+          deck === room.deck + 1 &&
+          Math.min(r[2], x1) > Math.max(r[0], x0) &&
+          Math.min(r[3], y1) > Math.max(r[1], y0),
+      )
+    )
+      errors.push(`${room.id} has a glass roof under another room`);
+    for (const { side, from, to } of room.outer ?? []) {
+      const along = side === "n" || side === "s" ? 0 : 1,
+        start = from ?? room.rect[along],
+        end = to ?? room.rect[along + 2]!;
+      let outside =
+        end > start &&
+        start >= room.rect[along] &&
+        end <= room.rect[along + 2]!;
+      for (let u = start + 0.5; outside && u < end; u++)
+        outside = !stationRoomAt(
+          plan,
+          room.wing,
+          room.deck,
+          {
+            n: [u, y1 + 0.5],
+            s: [u, y0 - 0.5],
+            e: [x1 + 0.5, u],
+            w: [x0 - 0.5, u],
+          }[side] as StationPoint,
+        );
+      if (!outside)
+        errors.push(`${room.id} has glass on side ${side} without space there`);
+    }
+  }
   const next = new Map<string, Set<string>>();
   const join = (a: string, b: string) => {
     next.set(a, (next.get(a) ?? new Set()).add(b));

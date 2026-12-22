@@ -17,6 +17,8 @@ const JUT = 0.38;
 /** Behind a weapon the chest comes up to this lean, so the head can be level without going back. */
 const BRACE = 0.06;
 
+/** Share of an upward aim that the chest takes, and both shoulders with it. */
+const ARCH = 0.6;
 /** Rig metres the head comes forward to a stock at the shoulder, clear of the pack behind it. */
 const PEER = 0.035;
 
@@ -211,10 +213,25 @@ export function createCrewGaze(
         for (const n of below) baseQ.multiplyInPlace(n.rotationQuaternion!);
         baseQ.multiplyToRef(chest.rotationQuaternion!, chestQ);
         let lean = droop(chestQ, chestFace);
-        if (held > 1e-3 && lean > BRACE) {
+        if (held > 1e-3) {
+          if (input.aim) {
+            head.getAbsolutePosition().subtractToRef(input.aim, to);
+            sight = clamp(
+              Math.atan2(to.y, Math.max(0.6, Math.hypot(to.x, to.z))),
+              -0.5,
+              0.5,
+            );
+          } else if (input.aiming) sight = 0;
+        }
+        // The chest comes up out of a lean, and takes its part in looking up a barrel.
+        const rise =
+          held *
+          (Math.max(0, lean - BRACE) +
+            (input.stock ? ARCH : 0) * Math.max(0, -sight));
+        if (rise > 1e-4) {
           chestRaw = chest.rotationQuaternion!;
           chestPose.copyFrom(chestRaw);
-          braced = (lean - BRACE) * held * share;
+          braced = rise * share;
           tipBack(baseQ, chestPose, braced);
           chest.rotationQuaternion = chestPose;
           baseQ.multiplyToRef(chestPose, chestQ);
@@ -226,14 +243,6 @@ export function createCrewGaze(
         const now = droop(headQ, headFace);
         let want = DROOP * Math.tanh(now / DROOP);
         if (held > 1e-3) {
-          if (input.aim) {
-            head.getAbsolutePosition().subtractToRef(input.aim, to);
-            sight = clamp(
-              Math.atan2(to.y, Math.max(0.6, Math.hypot(to.x, to.z))),
-              -0.5,
-              0.5,
-            );
-          } else if (input.aiming) sight = 0;
           want += (sight - want) * held;
         }
         const lift = (now - want) * share;

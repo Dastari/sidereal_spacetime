@@ -68,6 +68,7 @@ import {
   moveScopedCargo,
   moveCargoBatch,
 } from "./scoped-cargo";
+import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip } from "./remote-exhaust";
 import {
@@ -213,6 +214,7 @@ import {
   evaReserves,
   evaStatusLabel,
   suitWarning,
+  visorClosedItself,
   localAimAngle,
   airlockNotice,
   logicButtonAction,
@@ -1048,9 +1050,29 @@ export default function App({
     () => (appearanceJson ? JSON.parse(appearanceJson) : {}),
     [appearanceJson],
   );
+  const wornGear = inventory.items
+    .filter((i) => i.equipmentSlot)
+    .map((i) => ({ slot: i.equipmentSlot, id: i.definitionId }));
+  // Say briefly that the server closed the visor. It does so in the step that loses the air.
+  const lastSuit = useRef(evaSuitRow);
+  const [visorNote, setVisorNote] = useState(false);
+  useEffect(() => {
+    const itself = visorClosedItself(lastSuit.current, evaSuitRow);
+    lastSuit.current = evaSuitRow;
+    if (itself) setVisorNote(true);
+  }, [evaSuitRow]);
+  useEffect(() => {
+    if (!visorNote) return;
+    const timer = setTimeout(() => setVisorNote(false), 4000);
+    return () => clearTimeout(timer);
+  }, [visorNote]);
   // Suit telemetry is transient. Never include it in a saved paint operation.
   const wornLook = useMemo(
-    () => ({ ...cosmetics, visorOpen: evaSuitRow?.helmetSealed === false }),
+    // Unknown until the suit row arrives: the first state is shown without a move.
+    () => ({
+      ...cosmetics,
+      visorOpen: evaSuitRow && !evaSuitRow.helmetSealed,
+    }),
     [cosmetics, evaSuitRow?.helmetSealed],
   );
   function saveAppearance(patch: CrewAppearance) {
@@ -2086,6 +2108,8 @@ export default function App({
             ?.exposureDueMicros ?? 0n,
       },
       !!evaBody,
+      wornGear,
+      visorNote,
     ),
     eva: evaHud,
     inventory: {
@@ -2314,6 +2338,25 @@ export default function App({
       );
     refresh((v) => v + 1);
   };
+  /** H: only a worn helmet with a visor has something to open or close. */
+  function toggleVisor() {
+    void perform(async () => {
+      const current = connection.current!;
+      const actorId = activeCharacter(current.db)?.id;
+      const suit = [...current.db.ownEvaSuit.iter()].find(
+        (s) => s.characterId === actorId,
+      );
+      const helmet = [...current.db.ownInventoryItems.iter()].find(
+        (i) => i.equipmentSlot === "helmet",
+      );
+      if (!suit || !isVisoredHelmet(helmet?.definitionId)) return;
+      await current.reducers.evaSetHelmetSeal({
+        sealed: !suit.helmetSealed,
+        expectedRevision: suit.revision,
+        operationId: createOperationId(),
+      });
+    });
+  }
   const perform = async (
     action: () => Promise<unknown>,
     allowDuringEntry = false,
@@ -3179,13 +3222,7 @@ export default function App({
                           throw Error("Equipment changed. Select it again.");
                         if (slot === "helmet") {
                           if (suit.helmetSealed === value) return;
-                          if (
-                            !value &&
-                            [...current.db.ownEvaBody.iter()].some(
-                              (b) => b.characterId === actorId,
-                            )
-                          )
-                            throw Error("Keep your helmet sealed during EVA.");
+                          // The server refuses to open it without air.
                           await current.reducers.evaSetHelmetSeal({
                             sealed: value,
                             expectedRevision: suit.revision,
@@ -3561,6 +3598,7 @@ export default function App({
         : [];
     const medkitUsers = new Set(medkitUses.map((use) => use.characterId));
     sceneState.current = {
+      weaponAudio: worldSound.weaponEvent,
       shipSystems:
         deliverInterior &&
         c &&
@@ -3851,10 +3889,23 @@ export default function App({
               )
             : undefined,
       // Other characters on this deck: two server views, never their inventory or health.
+      // From space: people behind the open glass of a station near by.
+      stationPeople:
+        ready && c && actor?.connected && !stationHere && stationRows.length
+          ? crewmatesFromViews(
+              [...c.db.currentInteriorCrew.iter()].filter(
+                (row) => row.shipId !== actor.shipId,
+              ),
+              c.db.visibleCrewPresentation.iter(),
+              actor.id,
+            ).map(({ shipId, ...mate }) => ({ ...mate, stationId: shipId }))
+          : [],
       crewmates:
         deliverInterior && ready && c && actor?.connected
           ? crewmatesFromViews(
-              c.db.currentInteriorCrew.iter(),
+              [...c.db.currentInteriorCrew.iter()].filter(
+                (row) => row.shipId === actor.shipId,
+              ),
               c.db.visibleCrewPresentation.iter(),
               actor.id,
             ).map((mate) => {
@@ -4347,6 +4398,11 @@ export default function App({
         send();
         return;
       }
+      if (e.code === "KeyH" && !e.repeat) {
+        e.preventDefault();
+        toggleVisor();
+        return;
+      }
       if (e.code === "KeyB" && !e.repeat && live.current.evaBeaconAvailable) {
         e.preventDefault();
         const current = connection.current;
@@ -4681,7 +4737,7 @@ export default function App({
         ? {
             kind: "character",
             characters: roster.read(c.db, {
-              helmetOpen: evaSuitRow?.helmetSealed === false,
+              helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
               location:
                 ownVitals?.state === "dead"
                   ? "Dead"

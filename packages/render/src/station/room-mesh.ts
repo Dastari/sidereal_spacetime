@@ -8,6 +8,7 @@ import {
   stationFixtureSize,
   wingToStation,
   type CompiledStation,
+  type StationOpening,
 } from "@sidereal/sim/station-structure";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
@@ -21,6 +22,17 @@ import {
 
 /** Same bit as cabin-lighting: lit by the deck's own light, not by the sun. */
 const COVERED = 0x10000000;
+
+/** Openings with leaves that slide. */
+export const STATION_LEAF_KINDS = new Set<StationOpening["kind"]>([
+  "sliding",
+  "glass",
+  "staff",
+  "cargo",
+  "blast",
+  "airlock",
+  "berth",
+]);
 
 export interface StationRoomView {
   id: string;
@@ -44,6 +56,9 @@ export function createStationRoom(
   roomId: string,
   pieces: StationPieceSet,
   materials: StationMaterials,
+  /** Seen from space through glass: lit from outside, its doors shut, whole
+   * walls only. */
+  fromSpace = false,
 ): StationRoomView | undefined {
   const layout = stationRoomLayout(station, roomId);
   if (!layout) return undefined;
@@ -67,7 +82,7 @@ export function createStationRoom(
     triangles += geometry.triangles;
     mesh.parent = node;
     mesh.material = material;
-    mesh.layerMask |= COVERED;
+    if (!fromSpace) mesh.layerMask |= COVERED;
     mesh.receiveShadows = false;
     setMeshRole(mesh, role);
     return [mesh];
@@ -144,7 +159,19 @@ export function createStationRoom(
     const solid = createStationGeometry(row),
       clear = createStationGeometry(row);
     for (const { from, length, wall } of side.walls)
-      if (wall.kind === "wall" || wall.kind === "hull")
+      if (wall.glass) {
+        pieces.windowWall(solid.at(from[0], from[1], 0, side.turn), {
+          length,
+          height,
+          low,
+          outer: true,
+        });
+        if (!low && !fromSpace)
+          pieces.pane(
+            clear.at(from[0], from[1], 0, side.turn).at(length / 2, 0),
+            { width: length, from: 0.95, to: height - 0.5 },
+          );
+      } else if (wall.kind === "wall" || wall.kind === "hull")
         pieces.wall(solid.at(from[0], from[1], 0, side.turn), {
           length,
           height,
@@ -162,6 +189,16 @@ export function createStationRoom(
         low,
       });
       if (opening.kind === "counter") pieces.counter(sink, { width });
+      if (fromSpace && STATION_LEAF_KINDS.has(opening.kind))
+        for (const leaf of [
+          sink.at(-width / 2, 0),
+          sink.at(width / 2, 0, 0, Math.PI),
+        ])
+          pieces.doorLeaf(leaf, {
+            width: width / 2,
+            height: top,
+            kind: opening.kind as "sliding",
+          });
       if (!low && opening.kind === "window")
         pieces.pane(clear.at(at[0], at[1], 0, side.turn), {
           width,
@@ -194,7 +231,7 @@ export function createStationRoom(
       .map((side) => ({
         side,
         full: drawSide(side, false),
-        low: drawSide(side, true),
+        low: fromSpace ? [] : drawSide(side, true),
       })),
     triangles,
   };

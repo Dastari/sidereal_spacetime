@@ -88,17 +88,34 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
 }
 export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
 
-/** Keystone with the ship at a point of its plan, in front of the Wharf unless told otherwise. Visible to the given characters only. */
+/**
+ * Keystone 32 m from a ship, its Wharf windows facing it, visible to the given
+ * characters only. South of the ship, or turned so that a second ship is near
+ * enough to go over too: behind the first one, or beyond the station.
+ * `pose` puts the ship at a point of the plan instead.
+ */
 export function placeKeystone(
   operator: (reducer: string, ...args: string[]) => void,
   ship: { x: number; y: number },
   systemId: string,
   testers: readonly string[],
-  [atX, atY]: readonly [number, number] = [134, 178],
-  heading = 0,
+  second?: { x: number; y: number },
+  pose?: { at: readonly [number, number]; heading: number },
 ) {
-  const c = Math.cos(heading),
-    s = Math.sin(heading);
+  let up: readonly [number, number] = [0, 1];
+  if (second) {
+    const dx = second.x - ship.x,
+      dy = second.y - ship.y,
+      d = Math.hypot(dx, dy) || 1;
+    assert(d < 420, `ships ${d.toFixed(0)} m apart, too far for one station`);
+    const side = d < 215 ? 1 : -1;
+    up = [(side * dx) / d, (side * dy) / d];
+  }
+  // 32 m from the window wall of the Wharf: near enough to look in.
+  const [x, y] = pose?.at ?? [134, 170],
+    [s, c] = pose
+      ? [Math.sin(pose.heading), Math.cos(pose.heading)]
+      : [-up[0], up[1]];
   const op = `station-${Date.now()}`;
   operator(
     "operator_place_station",
@@ -110,9 +127,9 @@ export function placeKeystone(
       systemId,
       "Keystone",
       "federation",
-      ship.x - (atX * c - atY * s),
-      ship.y - (atX * s + atY * c),
-      heading,
+      ship.x - (x * c - y * s),
+      ship.y - (x * s + y * c),
+      Math.atan2(s, c),
       "testers",
     ].map((v) => JSON.stringify(v)),
   );
@@ -131,21 +148,39 @@ export async function stationSmoke(
   wait: Wait,
   operator: (reducer: string, ...args: string[]) => void,
 ) {
-  const [a, b, stranger] = await Promise.all(
-    ["Keystone One", "Keystone Two", "Keystone None"].map((name) =>
+  const players = await Promise.all(
+    ["Keystone One", "Keystone Two", "Keystone Three"].map((name) =>
       stationPlayer(client, wait, name),
     ),
   );
-  const players = [a!, b!, stranger!];
-  try {
-    const home = [...a!.c.db.visibleShipMotion.iter()].find(
-      (m) => m.shipId === a!.actor().shipId,
+  const motionOf = (p: StationPlayer) =>
+    [...p.c.db.visibleShipMotion.iter()].find(
+      (m) => m.shipId === p.actor().shipId,
     )!;
+  // New ships berth left and right of the middle in turn, so any two may lie
+  // far apart: the two that are nearest to each other are the testers.
+  const gap = (one: StationPlayer, two: StationPlayer) => {
+    const p = motionOf(one),
+      q = motionOf(two);
+    return Math.hypot(p.x - q.x, p.y - q.y);
+  };
+  const [a, b, stranger] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 2, 0],
+  ]
+    .map((order) => order.map((n) => players[n]!))
+    .sort((p, q) => gap(p[0]!, p[1]!) - gap(q[0]!, q[1]!))[0]!;
+  try {
+    const home = motionOf(a!);
     const shipOf = new Map(players.map((p) => [p, p.actor().shipId]));
-    placeKeystone(operator, home, home.systemId, [
-      a!.actor().id,
-      b!.actor().id,
-    ]);
+    placeKeystone(
+      operator,
+      home,
+      home.systemId,
+      [a!.actor().id, b!.actor().id],
+      motionOf(b!),
+    );
     await wait(
       () =>
         a!.c.db.visibleStations.count() === 1n &&
@@ -157,7 +192,23 @@ export async function stationSmoke(
     assert.equal(stranger!.c.db.visibleStations.count(), 0n);
     await assert.rejects(stranger!.c.reducers.enterStation({ stationId }));
 
-    for (const p of [a!, b!]) {
+    for (const p of [b!, a!]) {
+      if (p === a) {
+        // Still in space, through the glass; the stranger is told nothing.
+        await wait(
+          () =>
+            [...a!.c.db.currentInteriorCrew.iter()].some(
+              (row) =>
+                row.characterId === b!.actor().id && row.shipId === stationId,
+            ),
+          "a person behind the glass seen from the ship",
+        );
+        assert.ok(
+          ![...stranger!.c.db.currentInteriorCrew.iter()].some(
+            (row) => row.shipId === stationId,
+          ),
+        );
+      }
       await p.c.reducers.enterStation({ stationId });
       await wait(
         () =>
@@ -176,7 +227,8 @@ export async function stationSmoke(
     await wait(() => !!sees(a!, b!) && !!sees(b!, a!), "both in the Wharf");
     assert.equal(sees(a!, b!)!.deckId, stationDeckId(stationId, 2));
 
-    // Wharf -> Arrivals hall -> Security -> Atrium, by the plan's own doors.
+    // From the Wharf into the locker room, by the plan's own door. The Arrivals
+    // hall will not do: its windows show the Wharf.
     const walkable = station.plan.doors.filter(
       (d) => d.deck === 2 && d.kind !== "window",
     );
@@ -184,21 +236,22 @@ export async function stationSmoke(
       walkable.find(
         (d) => (d.a === p && d.b === q) || (d.a === q && d.b === p),
       )!.at as [number, number];
-    const wharf = between("wharf", "arrivals");
+    const wharf = between("wharf", "eva");
     await a!.walkTo([
       [a!.at()[0], wharf[1] + 2],
       [wharf[0], wharf[1] + 2],
       [wharf[0], wharf[1] - 3],
     ]);
-    assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
+    assert.equal(station.roomAt(2, ...a!.at())?.id, "eva");
     // The door shuts behind One: Two in the Wharf is no longer sent.
     await wait(() => !sees(a!, b!) && !sees(b!, a!), "door hides the Wharf");
     assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);
 
     // Back in view together, then home.
+    // A walk ends within 0.5 m of its goal and a door opens at 2.2 m.
     await b!.walkTo([
       [b!.at()[0], wharf[1] + 2],
-      [wharf[0], wharf[1] + 2],
+      [wharf[0], wharf[1] + 1.5],
     ]);
     await wait(() => !!sees(a!, b!), "an open door shows the Wharf again");
     for (const p of [a!, b!]) {

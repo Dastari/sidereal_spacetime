@@ -9,7 +9,6 @@
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { stationStructure } from "@sidereal/sim/station-structure";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import {
   STATION_DOCKING,
@@ -80,6 +79,7 @@ import {
   returnToShip,
   stationKnownTo,
 } from "./station-plan-host";
+import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -99,8 +99,7 @@ const fail = (message: string): never => {
 };
 const now = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
 const seconds = (ctx: Context, since: bigint) => Number(now(ctx) - since) / 1e6;
-const planOf = (host: Host) =>
-  stationStructure(host.planId, host.planRevision)?.plan;
+const planOf = (db: unknown, host: Host) => stationStructureFor(db, host)?.plan;
 const poseOf = ({ x, y, heading }: Host): StationPose => ({ x, y, heading });
 
 // ------------------------------------------------------------------ who may ask
@@ -283,12 +282,12 @@ export function requestStationBerth(
   const request = JSON.stringify({ kind: "station_berth_request", ...args });
   if (checkReceipt(ctx, actor.id, args.operationId, request)) return;
   const host = ctx.db.stationPlanHost.stationId.find(args.stationId);
-  const plan = host && planOf(host);
+  const plan = host && planOf(ctx.db, host);
   if (!host || !plan || !stationKnownTo(ctx.db, host, ctx.sender))
     throw new SenderError("No such station");
   if (
     motion.systemId !== host.systemId ||
-    distanceToStation(host, motion) > STATION_DOCKING.requestRangeM
+    distanceToStation(ctx.db, host, motion) > STATION_DOCKING.requestRangeM
   )
     fail("Fly closer to the station first");
   if (shipsDockedTo(ctx.db, shipId)) fail("Undock from the other ship first");
@@ -368,7 +367,7 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
   if (claim?.phase !== "docked")
     throw new SenderError("Your ship is not docked");
   const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
-  const plan = host && planOf(host);
+  const plan = host && planOf(ctx.db, host);
   if (host && plan && someoneBetween(ctx, plan, claim, binding))
     fail(
       claim.collarM ? "Someone is in the collar" : "Someone is in the doorway",
@@ -434,7 +433,7 @@ export function setStationBerthClosed(
     request = archiveJson(args);
   if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
   const host = db.stationPlanHost.stationId.find(args.stationId),
-    plan = host && planOf(host);
+    plan = host && planOf(ctx.db, host);
   if (!plan || !shipBerths(plan).some(({ id }) => id === args.berthId))
     throw new SenderError("Unknown berth");
   const key = `${args.stationId}/${args.berthId}`,
@@ -508,7 +507,7 @@ export function stepStationBerths(ctx: Context) {
   const waiting: BerthClaim[] = [];
   for (const claim of claims) {
     const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
-    const plan = host && planOf(host);
+    const plan = host && planOf(ctx.db, host);
     const motion = ctx.db.shipWorldMotion.shipId.find(claim.shipId);
     const binding = shipPrefabBinding(ctx.db, claim.shipId);
     if (!plan || !motion || !binding || motion.systemId !== host.systemId) {
@@ -516,7 +515,10 @@ export function stepStationBerths(ctx: Context) {
       continue;
     }
     if (claim.phase === "hold") {
-      if (distanceToStation(host, motion) > STATION_DOCKING.requestRangeM * 1.5)
+      if (
+        distanceToStation(ctx.db, host, motion) >
+        STATION_DOCKING.requestRangeM * 1.5
+      )
         ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
       else if (pilotWaits(ctx, claim, Infinity) === "here") waiting.push(claim);
     } else stepClaim(ctx, host, plan, claim, motion, binding);
@@ -537,7 +539,7 @@ export function stepStationBerths(ctx: Context) {
     const fit = chooseBerth(
       ctx,
       host,
-      planOf(host)!,
+      planOf(ctx.db, host)!,
       claim,
       shipPrefabBinding(ctx.db, claim.shipId)!,
     );
@@ -723,7 +725,7 @@ export function tryStepAshore(
   if (!bay && entry.id !== claim.entryId) return "none";
   if (claim.phase !== "docked" || !claim.collarOut) return "stay";
   const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
-  const plan = host && planOf(host);
+  const plan = host && planOf(ctx.db, host);
   if (!plan) return "stay";
   const [x, y] = shipToStation(
     { x: claim.toX, y: claim.toY, heading: claim.toHeading },
@@ -747,7 +749,7 @@ export function tryBoardFromStation(
   const visit = ctx.db.stationVisit?.characterId.find(actor.id);
   if (!visit || visit.stationId !== actor.shipId) return false;
   const host = ctx.db.stationPlanHost.stationId.find(visit.stationId);
-  const plan = host && planOf(host);
+  const plan = host && planOf(ctx.db, host);
   if (!plan || visit.deck !== stationDockDeck(plan)) return false;
   const board = berthBoarding(
     berthedShips(ctx.db, visit.stationId),

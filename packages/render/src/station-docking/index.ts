@@ -1,6 +1,6 @@
 /**
- * What ships see of a station's docks (issue #490): lane lamps, chevrons, gates, hold rings, berth
- * numbers, collars, clamps, force curtains, and placeholders for guns and shield pylons. Everything is
+ * What ships see of a station's docks (issue #490): rows of lamps to the large cargo bays, status lamps
+ * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, and placeholders for guns and shield pylons. Everything is
  * placed from the station plan. Rules for signals and brightness: `@sidereal/sim/station-lanes`.
  */
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
@@ -21,6 +21,8 @@ import {
 } from "@sidereal/sim/station-docking";
 import {
   LANE_COLORS,
+  berthHalfM,
+  berthLamps,
   berthRoute,
   holdRings,
   lampLevel,
@@ -29,6 +31,8 @@ import {
   laneLamps,
   laneSignals,
   lineLength,
+  litBerths,
+  litLanes,
   pointAlong,
   type LaneLamp,
   type LaneSignal,
@@ -84,6 +88,7 @@ type Light = {
 } & (
   | { kind: "lamp"; lamp: LaneLamp; oneWay: boolean }
   | { kind: "gate" | "ring"; laneId: string }
+  | { kind: "berth"; berthId: string }
   | { kind: "steady" }
 );
 
@@ -138,7 +143,7 @@ export function stationLights(plan: StationPlan) {
       { kind: "lamp", lamp, oneWay: oneWay(lamp.laneId) },
     );
   // Chevrons say which way a lane runs. On a lane for both ways they point in.
-  for (const lane of plan.lanes) {
+  for (const lane of litLanes(plan)) {
     const total = lineLength(lane.points),
       count = Math.max(1, Math.round((total - 40) / 48));
     for (let i = 0; i < count; i++) {
@@ -152,7 +157,7 @@ export function stationLights(plan: StationPlan) {
     }
   }
   // One chevron on the way from the lane into each berth.
-  for (const { id } of shipBerths(plan)) {
+  for (const { id } of litBerths(plan)) {
     const route = berthRoute(plan, id);
     if (!route) continue;
     const total = lineLength(route.spur),
@@ -170,6 +175,11 @@ export function stationLights(plan: StationPlan) {
       },
     );
   }
+  for (const { at, laneId, berthId } of berthLamps(plan))
+    add(flat(GlowShape.Lamp, at, 3.2, 1.6), colorOf(laneId), 1, {
+      kind: "berth",
+      berthId,
+    });
   for (const gate of laneGates(plan)) {
     const across: StationPoint = [-gate.dir[1], gate.dir[0]];
     for (const side of [-1, 1])
@@ -196,7 +206,7 @@ export function stationLights(plan: StationPlan) {
   for (const berth of shipBerths(plan)) {
     if (berth.kind !== "bay") continue;
     const f = berthFrame(plan, berth),
-      half = bayHalfWidth(plan, berth);
+      half = berthHalfM(plan, berth);
     const steady = { kind: "steady" } as const;
     add(
       {
@@ -228,15 +238,6 @@ export function stationLights(plan: StationPlan) {
 const GATE_POST_M = 7,
   PYLON_M = 5;
 
-/** Half the free width of a bay's mouth. */
-function bayHalfWidth(
-  plan: StationPlan,
-  berth: { room: string; normal: readonly [number, number] },
-) {
-  const [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === berth.room)!.rect;
-  return (Math.abs(berth.normal[0]) > 0.5 ? y1 - y0 : x1 - x0) / 2 - 1;
-}
-
 /** Height of the roof over a point, above the dock deck. */
 export function roofHeight(plan: StationPlan, at: StationPoint) {
   const dock = plan.rooms.find(({ id }) => id === plan.berths[0]?.room)!.deck;
@@ -264,6 +265,8 @@ const STEEL = "#8d99ad",
 function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
   const material = solidMaterial(scene);
   const s = solidBuilder();
+  for (const { at } of berthLamps(plan))
+    s.box([at[0], at[1], -1], [1.2, 1.2, 2.4], DARK);
   for (const { at, big } of laneLamps(plan))
     s.drum([at[0], at[1], 0], big ? 0.9 : 0.6, 0.7, DARK, 6, big ? 0.7 : 0.45);
   for (const { at, dir, halfM } of laneGates(plan)) {
@@ -637,6 +640,8 @@ function createStation(scene: Scene, plan: StationPlan) {
     for (const light of lights) {
       if (light.kind === "lamp")
         Object.assign(light, lampSignal(light.lamp, signals, light.oneWay));
+      else if (light.kind === "berth")
+        light.signal = signals.berths.get(light.berthId) ?? "idle";
       else if (light.kind !== "steady") {
         const lane = signals.lanes.get(light.laneId)?.signal ?? "idle";
         light.signal =
@@ -667,13 +672,13 @@ function createStation(scene: Scene, plan: StationPlan) {
       for (const light of lights) {
         const color =
           light.signal === "idle" ? light.idle : SIGNAL[light.signal];
-        // A gate shows one steady signal: green, amber, red or white.
+        // Gates and berths show one steady signal: green, amber, red or white.
         const level =
-          light.kind === "steady"
+          light.kind === "steady" ||
+          (light.kind === "gate" && light.signal !== "hold") ||
+          (light.kind === "berth" && light.signal !== "idle")
             ? 1
-            : light.kind === "gate" && light.signal !== "hold"
-              ? 1
-              : lampLevel(light.signal, light.run, seconds, reduced);
+            : lampLevel(light.signal, light.run, seconds, reduced);
         glow.set(light.quad, color, level * light.gain);
       }
       glow.flush();
