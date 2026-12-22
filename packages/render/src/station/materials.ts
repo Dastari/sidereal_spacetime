@@ -104,15 +104,18 @@ export function createStationMaterials(
   const faction = stationKitFaction(factionId);
   if (faction)
     for (let row = 0; row < STATION_PAINT_SET_ROW; row++) {
-      // Works rooms burn amber, public rooms the faction's lamp. Outside, the
-      // kit's own hull lamps are amber and the windows show the room's light.
+      const district = plan.districts[row]?.id;
       wear(
-        stationIsWorks(plan.districts[row]?.id) ? `works:${faction}` : faction,
+        district === undefined
+          ? faction
+          : stationIsWorks(district)
+            ? `works:${faction}`
+            : `public:${faction}`,
         row,
       );
     }
-  wear("safety", STATION_FIXED_PAINT_ROW.safety);
-  wear("fire", STATION_FIXED_PAINT_ROW.fire);
+  for (const [paint, row] of Object.entries(STATION_FIXED_PAINT_ROW))
+    wear(paint as StationKitRow, row);
   const table = (data: Uint8Array, name: string) => {
     const texture = RawTexture.CreateRGBATexture(
       data,
@@ -155,6 +158,13 @@ export function createStationMaterials(
   return {
     solid,
     clear,
+    /** The colour a lamp throws, linear, its strongest part 1. */
+    lampColor(slot: StationSlot, row: number): [number, number, number] {
+      const at = (row * COLUMNS + STATION_SLOTS.indexOf(slot)) * 4,
+        [r, g, b] = [0, 1, 2].map((k) => (emissive[at + k]! / 255) ** 2.2),
+        top = Math.max(r!, g!, b!, 1e-3);
+      return [r! / top, g! / top, b! / top];
+    },
     dispose() {
       solid.dispose();
       clear.dispose();

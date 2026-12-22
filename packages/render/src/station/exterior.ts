@@ -16,6 +16,7 @@ import {
   rectsWithout,
   type CompiledStation,
   type CompiledStationRoom,
+  type StationWall,
 } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import { projectedRadiusPx } from "../presentation-lod";
@@ -80,6 +81,37 @@ export function stationRoofs(station: CompiledStation): StationRoof[] {
   });
 }
 
+/**
+ * What is painted large on the outside: the code of the room behind a wall, as
+ * on its door, once for a room and on its longest wall. Short walls, one room in
+ * five and rooms that share a code with one on the main deck go without.
+ */
+export function stationSections(
+  station: CompiledStation,
+): Map<StationWall, string> {
+  const longest = new Map<string, { wall: StationWall; length: number }>();
+  for (const deck of station.decks.values())
+    for (const wall of deck.walls) {
+      if (wall.kind !== "hull" || wall.glass) continue;
+      const room = (wall.rooms[0] ?? wall.rooms[1])!,
+        length = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
+      if (length >= 14 && length > (longest.get(room)?.length ?? 0) + 0.01)
+        longest.set(room, { wall, length });
+    }
+  const rooms = [...longest.keys()]
+      .map((id) => station.rooms.get(id)!)
+      .sort((a, b) => Math.abs(a.deck - 2) - Math.abs(b.deck - 2)),
+    known = new Set<string>(),
+    out = new Map<StationWall, string>();
+  for (const room of rooms) {
+    const code = room.code.replace(/^\d+-/, "");
+    if (!/^[A-Z0-9]+$/.test(code) || known.has(code)) continue;
+    known.add(code);
+    if (stationSeed(room.id) % 5) out.set(longest.get(room.id)!.wall, code);
+  }
+  return out;
+}
+
 function buildExterior(
   scene: Scene,
   parent: TransformNode,
@@ -98,6 +130,16 @@ function buildExterior(
     owner: TransformNode,
     material = materials.solid,
   ) => {
+    // Lamps light the plates round them; the sun and the stars do the rest.
+    if (material === materials.solid && geometry.lamps.length)
+      geometry.light(
+        geometry.lamps.map(({ at, watts, slot, row }) => ({
+          at,
+          watts,
+          color: materials.lampColor(slot, row),
+        })),
+        1,
+      );
     const mesh = geometry.build(`station-exterior:${name}`, scene);
     if (!mesh) return undefined;
     mesh.parent = owner;
@@ -168,6 +210,10 @@ function buildExterior(
     const mesh = finish(geometry, `roof:${room}`, near);
     if (mesh) roofs.set(room, mesh);
   }
+  const sections = stationSections(station),
+    isPublic = (room: CompiledStationRoom) =>
+      room.access === "public" &&
+      ["public", "medical", "garden"].includes(stationRoomStyle(room));
   for (const deck of station.decks.values())
     for (const wall of deck.walls) {
       if (wall.kind !== "hull" && wall.kind !== "curtain") continue;
@@ -202,6 +248,10 @@ function buildExterior(
             Math.round(from[1]),
           ),
           style: stationRoomStyle(room),
+          section: sections.get(wall),
+          glass: isPublic(room),
+          // One belt round the whole station, on its main deck.
+          stripe: room.deck === 2,
         });
       pieces.roofEdge(place(shell).at(0, 0, top), { length });
     }

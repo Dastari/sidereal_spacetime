@@ -246,14 +246,14 @@ for n in (1, 2, 4):
 
 
 # ---- lights and masts ------------------------------------------------------------------------------------------
-@piece("dock.pad.light", (0, 0, 0), "Flush pad light: a ring of landing lamps round a berth is laid from these")
+@piece("dock.pad.light", (0, 0, 0), "Flush pad light: a ring of landing lamps round a berth is laid from these. For cargo bays, never for a collar or a liner gate")
 def _(p):
     p.cylinder("metal", (0, 0), 0.30, (0, 0.05), 12, 0.02, STEEL)
     with p.signal():
         p.cylinder("emit_b", (0, 0), 0.18, (0.04, 0.065), 12, 0.01)
 
 
-@piece("dock.mast", (2, 2, 9), "Approach light mast: three arms of lamps and a red top light", ("light",))
+@piece("dock.mast", (2, 2, 9), "Approach light mast: three arms of lamps and a red top light. For cargo bays, never for a collar or a liner gate", ("light",))
 def _(p):
     p.prism("secondary", octagon(-0.8, -0.8, 0.8, 0.8, 0.3), -0.3, 0.5, "z", 0.06, 1, skip_ends="0")
     p.prism("primary", octagon(-0.55, -0.55, 0.55, 0.55, 0.2), 0.46, 0.95, "z", 0.06, 1, PALE, skip_ends="0")
@@ -275,7 +275,7 @@ def _(p):
     p.light(0, -0.8, 5.6, "emit_b", 80, 0.8)
 
 
-@piece("dock.buoy", (2, 2, 3), "Lane buoy that floats beside a flight lane; its lamp takes the lane's signal", ("light",))
+@piece("dock.buoy", (2, 2, 3), "Lane buoy that floats beside a flight lane; its lamp takes the lane's signal. For cargo bays, never for a collar or a liner gate", ("light",))
 def _(p):
     p.lathe("secondary", [(0.0, -1.0), (0.35, -0.9), (0.62, -0.35), (0.62, 0.0)], (0, 0), 10, sharp=0.5)
     p.lathe("yellow", [(0.62, 0.0), (0.72, 0.04), (0.72, 0.26), (0.62, 0.30)], (0, 0), 10, sharp=0.5)
@@ -287,7 +287,7 @@ def _(p):
         p.lathe("emit_b", [(0.24, 0.68), (0.24, 0.86), (0.12, 0.98), (0, 1.0)], (0, 0), 10, sharp=0.4)
 
 
-@piece("dock.lane.post", (5, 5, 10), "Tall post at the side of a lane gate; its top lamp takes the lane's signal", ("light",))
+@piece("dock.lane.post", (5, 5, 10), "Tall post at the side of a lane gate; its top lamp takes the lane's signal. For cargo bays, never for a collar or a liner gate", ("light",))
 def _(p):
     p.prism("secondary", octagon(-2.2, -2.2, 2.2, 2.2, 0.8), -3.0, -1.6, "z", 0.12, 1)
     p.prism("metal", octagon(-1.25, -1.25, 1.25, 1.25, 0.45), -1.7, 5.4, "z", 0.06, 1, GRAPHITE * 1.4, skip_ends="0")

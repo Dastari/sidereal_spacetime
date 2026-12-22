@@ -477,6 +477,18 @@
       }
     }
   },
+  "plate": {
+    "public": {
+      "riftjack": 2.0
+    },
+    "works": {
+      "federation": 0.62,
+      "riftjack": 0.85,
+      "aurelian": 0.62,
+      "industrial": 0.7,
+      "crystalline": 0.55
+    }
+  },
   "fixed": {
     "fire": {
       "surface": {
@@ -573,6 +585,101 @@
         }
       }
     },
+    "medical": {
+      "surface": {
+        "primary": {
+          "color": [0.807, 0.7758, 0.7157],
+          "roughness": 0.32,
+          "metallic": 0
+        },
+        "secondary": {
+          "color": [0.0232, 0.0284, 0.0452],
+          "roughness": 0.38,
+          "metallic": 0
+        },
+        "accent": {
+          "color": [0.0116, 0.2122, 0.1683],
+          "roughness": 0.27,
+          "metallic": 0
+        },
+        "trim": {
+          "color": [0.0033, 0.0044, 0.008],
+          "roughness": 0.38,
+          "metallic": 0
+        },
+        "metal": {
+          "color": [0.3968, 0.4342, 0.521],
+          "roughness": 0.34,
+          "metallic": 0.85
+        },
+        "dark": {
+          "color": [0.0033, 0.0044, 0.008],
+          "roughness": 0.38,
+          "metallic": 0
+        },
+        "emit_a": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        },
+        "emit_b": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        },
+        "glass": {
+          "color": [0.2122, 0.6308, 1.0],
+          "roughness": 0.05,
+          "metallic": 0
+        },
+        "emit_a_mid": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        },
+        "emit_a_low": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        },
+        "emit_b_mid": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        },
+        "emit_b_low": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        }
+      },
+      "lamps": {
+        "normal": {
+          "emit_a": [0.0426, 1.3071, 0.5569],
+          "emit_b": [0.0426, 1.3071, 0.5569],
+          "emit_a_mid": [0.0171, 0.5228, 0.2227],
+          "emit_a_low": [0.0043, 0.1307, 0.0557],
+          "emit_b_mid": [0.0171, 0.5228, 0.2227],
+          "emit_b_low": [0.0064, 0.1961, 0.0835]
+        },
+        "emergency": {
+          "emit_a": [0.0034, 0.1046, 0.0445],
+          "emit_b": [0.675, 0.0236, 0.0135],
+          "emit_a_mid": [0.0085, 0.2614, 0.1114],
+          "emit_a_low": [0.0021, 0.0654, 0.0278],
+          "emit_b_mid": [0.27, 0.0095, 0.0054],
+          "emit_b_low": [0.1012, 0.0035, 0.002]
+        },
+        "off": {
+          "emit_a": [0.0, 0.0, 0.0],
+          "emit_b": [0.0, 0.0, 0.0],
+          "emit_a_mid": [0.0, 0.0, 0.0],
+          "emit_a_low": [0.0, 0.0, 0.0],
+          "emit_b_mid": [0.0, 0.0, 0.0],
+          "emit_b_low": [0.0, 0.0, 0.0]
+        }
+      }
+    },
     "safety": {
       "surface": {
         "primary": {
@@ -657,6 +764,101 @@
           "emit_a_low": [0.1, 0.044, 0.0072],
           "emit_b_mid": [0.576, 0.0202, 0.0115],
           "emit_b_low": [0.216, 0.0076, 0.0043]
+        },
+        "off": {
+          "emit_a": [0.0, 0.0, 0.0],
+          "emit_b": [0.0, 0.0, 0.0],
+          "emit_a_mid": [0.0, 0.0, 0.0],
+          "emit_a_low": [0.0, 0.0, 0.0],
+          "emit_b_mid": [0.0, 0.0, 0.0],
+          "emit_b_low": [0.0, 0.0, 0.0]
+        }
+      }
+    },
+    "tractor": {
+      "surface": {
+        "primary": {
+          "color": [0.807, 0.7758, 0.7157],
+          "roughness": 0.32,
+          "metallic": 0
+        },
+        "secondary": {
+          "color": [0.0232, 0.0284, 0.0452],
+          "roughness": 0.38,
+          "metallic": 0
+        },
+        "accent": {
+          "color": [0.0097, 0.8148, 0.9823],
+          "roughness": 0.27,
+          "metallic": 0
+        },
+        "trim": {
+          "color": [0.0033, 0.0044, 0.008],
+          "roughness": 0.38,
+          "metallic": 0
+        },
+        "metal": {
+          "color": [0.3968, 0.4342, 0.521],
+          "roughness": 0.34,
+          "metallic": 0.85
+        },
+        "dark": {
+          "color": [0.0033, 0.0044, 0.008],
+          "roughness": 0.38,
+          "metallic": 0
+        },
+        "emit_a": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        },
+        "emit_b": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        },
+        "glass": {
+          "color": [0.0097, 0.8148, 0.9823],
+          "roughness": 0.05,
+          "metallic": 0
+        },
+        "emit_a_mid": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        },
+        "emit_a_low": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        },
+        "emit_b_mid": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        },
+        "emit_b_low": {
+          "color": [0.01, 0.01, 0.01],
+          "roughness": 0.4,
+          "metallic": 0
+        }
+      },
+      "lamps": {
+        "normal": {
+          "emit_a": [0.0253, 2.1186, 2.5539],
+          "emit_b": [0.0253, 2.1186, 2.5539],
+          "emit_a_mid": [0.0101, 0.8474, 1.0215],
+          "emit_a_low": [0.0025, 0.2119, 0.2554],
+          "emit_b_mid": [0.0101, 0.8474, 1.0215],
+          "emit_b_low": [0.0038, 0.3178, 0.3831]
+        },
+        "emergency": {
+          "emit_a": [0.002, 0.1695, 0.2043],
+          "emit_b": [1.17, 0.041, 0.0234],
+          "emit_a_mid": [0.0051, 0.4237, 0.5108],
+          "emit_a_low": [0.0013, 0.1059, 0.1277],
+          "emit_b_mid": [0.468, 0.0164, 0.0094],
+          "emit_b_low": [0.1755, 0.0061, 0.0035]
         },
         "off": {
           "emit_a": [0.0, 0.0, 0.0],

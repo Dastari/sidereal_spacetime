@@ -23,6 +23,8 @@ export interface StationKitSocket {
   turn?: number;
   /** Width and height, metres. */
   size?: [number, number];
+  /** Radians it leans up; below 0 it looks down. */
+  tilt?: number;
 }
 /** One moving panel of a door, closed. Open: `at.x` plus `travel` away from the middle. */
 export interface StationKitLeaf {
@@ -37,6 +39,14 @@ export interface StationKitFacts {
   collision: [number, number, number, number, number][];
   sockets?: StationKitSocket[];
   leaves?: StationKitLeaf[];
+  /** x, y, z, watts and colour of each lamp that lights its surroundings. */
+  lamps?: [
+    number,
+    number,
+    number,
+    number,
+    "emit_a" | "emit_b" | "amber" | "beam",
+  ][];
 }
 interface Part {
   slot: StationSlot;
@@ -60,6 +70,8 @@ export interface StationKitPiece extends StationKitFacts {
 }
 export interface StampOptions {
   lod?: number;
+  /** Lighter or darker than the piece was made. */
+  shade?: number;
   layer?: StationKitLayer;
   /** One of the piece's moving parts instead of a layer. */
   moving?: string;
@@ -257,7 +269,7 @@ export function createStationKit(
     piece: (id) => byId.get(id),
     ids: () => [...byId.keys()],
     stamp(sink, id, x = 0, y = 0, z = 0, turn = 0, options = {}) {
-      const { lod = 0, layer = "solid", moving, stretch } = options,
+      const { lod = 0, layer = "solid", moving, stretch, shade } = options,
         piece = byId.get(id);
       if (!piece) throw new Error(`Station kit has no piece ${id}`);
       const parts = moving
@@ -265,9 +277,27 @@ export function createStationKit(
         : (piece.lods[lod] ?? piece.lods[0])?.[layer];
       if (!parts) return;
       const target = sink.at(x, y, z, turn);
+      // Lamps that code switches shine only while their part is drawn.
+      if (!moving && layer === (piece.lods[0]?.signal ? "signal" : "solid"))
+        for (const [lx, ly, lz, watts, color] of piece.lamps ?? []) {
+          const [sx, sy, sz] = stretch ?? [1, 1, 1];
+          const at: [number, number, number] = [lx * sx, ly * sy, lz * sz];
+          if (color === "amber" || color === "beam")
+            target.lamp?.(
+              at,
+              watts,
+              "emit_b",
+              paintRow(color === "amber" ? "safety" : "tractor"),
+            );
+          else target.lamp?.(at, watts, color);
+        }
       for (const part of parts)
         target.mesh({
           ...part,
+          shades:
+            shade === undefined
+              ? part.shades
+              : part.shades.map((v) => v * shade),
           palette: part.paint === undefined ? undefined : paintRow(part.paint),
           positions: stretch
             ? part.positions.map((v, i) => v * stretch[i % 3]!)

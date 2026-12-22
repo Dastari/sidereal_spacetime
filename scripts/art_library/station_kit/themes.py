@@ -11,7 +11,7 @@ EMBLEM = dict(federation="planet", riftjack="skull", aurelian="crystal", industr
 
 
 AMBER = (1.0, 0.40, 0.075)
-# The lamps of public rooms, by faction: colour and strength. Works rooms, warnings and the hull keep AMBER.
+# The lamps of public rooms and of the hull, by faction: colour and strength. Works rooms, docks and warnings are AMBER.
 LAMPS = dict(
     federation=((0.70, 0.86, 1.0), 2.5),
     riftjack=((1.0, 0.235, 0.028), 3.2),
@@ -45,9 +45,17 @@ def faction(name):
     return out
 
 
-def works(paint):
-    """The same faction under amber lamps."""
-    return {**paint, "emit_b": AMBER, "strength": {**paint["strength"], "emit_b": 3.2}}
+# How light the wall plates are, against the ship's paint: public rooms are never dark, works rooms always darker.
+PLATE = dict(public=dict(riftjack=2.0), works=dict(federation=0.62, riftjack=0.85, aurelian=0.62, industrial=0.70, crystalline=0.55))
+
+
+def works(paint, name):
+    """The same faction in a works room: darker plates under amber lamps."""
+    return {**paint, "primary": tuple(v * PLATE["works"][name] for v in paint["primary"]), "emit_b": AMBER, "strength": {**paint["strength"], "emit_b": 3.2}}
+
+
+def public(paint, name):
+    return {**paint, "primary": tuple(v * PLATE["public"].get(name, 1) for v in paint["primary"])}
 
 
 AREAS = {"A": "#4aa8ff", "F": "#ffb02e", "M": "#ff4fb8", "S": "#2fd6c3", "P": "#ff5a4a", "C": "#e9d8a6",
@@ -80,7 +88,11 @@ FIXED = {
     "cargo:blue": table("#2f5fa8", "#343a4c", "#d9dce6", "#343a4c", "#8d94a6", "#0b0e16", "#57d2ff", "#7dffae", 2.0, 2.0),
 }
 
-FIXED["safety"] = works(FIXED["safety"])
+FIXED["safety"].update(emit_b=AMBER, strength=dict(emit_a=2.0, emit_b=3.2))
+# The Sidereal medical mark (owner-approved 2026-12-23): lit mint, printed teal.
+FIXED["medical"] = table("#e8e4dc", "#2a2f3c", "#1c7f72", "#0b0e16", "#a9b0bf", "#0b0e16", "#2ff0a4", "#2ff0a4", 1.5, 1.5)
+# The tractor beam as ships have it (packages/render/src/orbital-effects.ts).
+FIXED["tractor"] = table("#e8e4dc", "#2a2f3c", "#19e9fd", "#0b0e16", "#a9b0bf", "#0b0e16", "#19e9fd", "#19e9fd", 2.6, 2.6, "#19e9fd")
 
 # roughness, metallic, coat: SURFACE_FINISHES in packages/render/src/molded-plastic.ts
 FINISH = dict(primary=(0.32, 0, 0.08), secondary=(0.38, 0, 0.08), accent=(0.27, 0, 0.08), trim=(0.38, 0, 0.08),

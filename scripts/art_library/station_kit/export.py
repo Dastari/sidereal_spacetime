@@ -13,6 +13,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
+import cargo  # noqa: E402,F401
+from mathutils import Vector  # noqa: E402
+
 import docks  # noqa: E402,F401
 import floors  # noqa: E402,F401
 import glb  # noqa: E402
@@ -27,13 +30,13 @@ from structure import CUT, PIECES  # noqa: E402
 GROUPS = {
     "structure": ("face.", "bay.", "post.", "rail.", "edge.", "leaf.sliding", "leaf.glass.", "leaf.staff", "leaf.cargo", "leaf.blast", "leaf.airlock",
                   "leaf.low", "desk.front", "floor.deck", "floor.medical",
-                  "floor.works", "floor.hangar", "floor.garden", "floor.field.dark", "floor.grate.run", "floor.glass.run",
+                  "floor.works", "floor.hangar", "floor.garden", "floor.field.dark", "floor.edge", "floor.mark", "floor.grate.run", "floor.glass.run",
                   "floor.hatch"),
     "ways": ("stair.step", "stair.side", "stair.newel", "lift.post", "lift.pane", "lift.door", "leaf.lift", "cab.", "hoist.", "gate.", "button.post",
              "airlock.side"),
     "hull": ("hull.plate", "hull.split", "hull.dark", "hull.raised", "hull.notch", "hull.tiles", "hull.vent", "hull.hatch", "hull.pipes",
              "hull.radiator", "hull.box", "hull.patch", "hull.ladder", "hull.rib", "hull.emitter", "hull.window", "hull.strip", "hull.glass",
-             "hull.lean", "hull.control", "hull.corner", "hull.joint", "hull.lip", "hull.keel", "decal."),
+             "hull.lean", "hull.control", "hull.number", "hull.alcove", "hull.stripe", "hull.corner", "hull.joint", "hull.lip", "hull.keel", "decal."),
     "roof": ("roof.deck", "roof.armour", "roof.sheet", "roof.repair", "roof.bay", "roof.radiator", "roof.tanks", "roof.walk", "roof.lamp", "roof.mount",
              "roof.turret.tower", "roof.glass", "roof.dome.quarter", "roof.trench", "roof.vent", "roof.machine", "roof.hatch", "roof.skylight",
              "roof.mast", "roof.dish", "roof.pipe"),
@@ -44,6 +47,8 @@ GROUPS = {
 
 def collision(p, name):
     """Boxes a body cannot enter: [x0, y0, x1, y1, height] in the piece's own frame. Empty: walk over it."""
+    if name.startswith("dock.cargo.booth"):
+        return [[0, 0, 4, 3, 2.8]]
     if name.startswith(("hull.", "decal.", "roof.", "dock.", "truss.", "platform.", "aerial.", "sign.frame.", "joint.")):  # the outline of the station is solid by itself
         return []
     if name.startswith(("floor.", "service.", "edge.", "tray.", "face.jamb")) and name != "floor.hatch.open.1":
@@ -57,6 +62,25 @@ def collision(p, name):
     lo = [min(v[i] for v in p.verts) for i in range(3)]
     hi = [max(v[i] for v in p.verts) for i in range(3)]
     return [[round(lo[0], 3), round(lo[1], 3), round(hi[0], 3), round(hi[1], 3), round(hi[2], 3)]]
+
+
+def lamps(p):
+    """[x, y, z, watts, colour] of what lights the surroundings: the game bakes it into the room's own mesh.
+    A piece without a light of its own gets one for its lit faces, a hand in front of them."""
+    if p.lights:
+        return [[*(round(v, 2) for v in l["at"]), l["watts"], l["colour"] if l["colour"] in ("emit_a", "amber", "beam") else "emit_b"] for l in p.lights]
+    total, at, out, amber = 0.0, Vector(), Vector(), False
+    for ids, slot, shade, normals, paint in zip(p.faces, p.slots, p.shades, p.normals, p.paints):
+        if slot != "emit_b" or shade < 0.6:
+            continue
+        pts = [p.verts[i] for i in ids]
+        area = sum(((b - pts[0]).cross(c - pts[0]).length / 2 for b, c in zip(pts[1:], pts[2:])), 0.0)
+        total, at, out, amber = total + area, at + sum(pts, Vector()) / len(pts) * area, out + normals[0] * area, amber or paint == "safety"
+    if total < 0.008:
+        return []
+    at, out = at / total, out / total
+    at += out.normalized() * 0.35 if out.length > 0.1 else Vector((0, 0, 0.3))
+    return [[*(round(v, 2) for v in at), round(min(14, max(4, total * 160)), 1), "amber" if amber else "emit_b"]]
 
 
 def main():
@@ -75,6 +99,9 @@ def main():
             far = PIECES[name]()
             Piece.lod = 0
             facts = dict(cells=near.size, collision=collision(near, name))
+            found = lamps(near)
+            if found:
+                facts["lamps"] = found
             if near.sockets:
                 facts["sockets"] = near.sockets
             leaves = openings.LEAVES.get(name.replace("face.", "", 1)) if name.startswith("face.portal.") else None

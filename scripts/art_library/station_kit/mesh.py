@@ -15,9 +15,10 @@ import bpy
 from mathutils import Matrix, Vector
 
 SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass")
-# Two marks keep their colour in every faction: a slot of a fixed paint set (themes.FIXED).
-PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire"), "amber": ("emit_b", "safety")}
-OUTSIDE = ("hull.", "roof.", "dock.", "platform.", "aerial.", "truss.", "sign.frame.", "joint.")
+# Some marks keep their colour in every faction: a slot of a fixed paint set (themes.FIXED).
+PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire"), "amber": ("emit_b", "safety"), "mint": ("emit_a", "medical"),
+          "teal": ("accent", "medical"), "beam": ("emit_a", "tractor"), "beam_glass": ("glass", "tractor")}
+AMBER_LAMPS = ("dock.", "platform.", "roof.bay.rail")
 FONTS = Path(__file__).resolve().parents[3] / "packages/canvas-ui/src/fonts"
 _font = {}
 
@@ -51,8 +52,8 @@ class Piece:
         self.verts, self.faces, self.normals, self.slots, self.shades = [], [], [], [], []
         self.parts, self.part, self.paints = [], "", []
         self.lights, self.sockets, self.panes = [], [], []
-        # Lamps of the outside and of heavy or dangerous pieces are amber in every faction; lit windows are not.
-        self.amber = name.startswith(OUTSIDE)
+        # Lamps of docks, flight lanes and heavy doors are amber in every faction; all others, also on the hull, are the faction's.
+        self.amber = name.startswith(AMBER_LAMPS)
         self.calm = False  # a great roof of glass glows evenly
         self.glazed, self.lit = set(), False  # `lit`: the preview shows the lit panes instead of clear glass
         self.matrix = Matrix.Identity(4)
@@ -370,16 +371,23 @@ class Piece:
             if len(poly) > 2:
                 self.panes.append(("dark" if shade == 0 else "emit_b", shade or 1.0, poly, [n] * len(poly)))
 
-        if roof or self.calm:
+        if self.calm:
+            # Frosted: a glow this large would drown everything round it. Only its foot is lit.
+            poly = [Vector(p) for p in pts]
+            self.panes.append(("primary", 0.42, poly, [n] * len(poly)))
+            if n.z < 0.35:
+                part(0.15, 0, 1, 0, 0.30, 0.004)
+            return
+        if roof:
             part(0.15, 0, 1, 0, 1, 0)
             if n.z < 0.35:
                 part(0.4, 0, 1, 0, 0.22, 0.004)
-            elif not self.calm:
+            else:
                 part(0.4, 0.44, 0.56, 0.08, 0.92, 0.004)
             return
         part(0.4, 0, 1, 0, 0.42, 0)
         part(0.15, 0, 1, 0.42, 1, 0)
-        if self.lod or w < 0.3:
+        if w < 0.3:
             return
         part(1.0, 0.12, 0.88, 0.80, 0.84, 0.004)
         a = 0.04
@@ -388,8 +396,9 @@ class Piece:
             if r.random() < 0.7:
                 # Out of focus: a dim halo with rounded shoulders round a smaller dark core.
                 top, soft, lip = r.uniform(0.12, 0.34), 0.07 / max(w, 0.6), 0.07 / max(h, 0.6)
-                part(0.15, a - soft, b + soft, 0, top, 0.003)
-                part(0.15, a, b, top, top + lip, 0.003)
+                if not self.lod:
+                    part(0.15, a - soft, b + soft, 0, top, 0.003)
+                    part(0.15, a, b, top, top + lip, 0.003)
                 part(0, a + soft * 0.4, b - soft * 0.4, 0, top - lip * 0.6, 0.006)
             a = b + r.uniform(0.1, 0.5) / max(w, 0.6)
 
