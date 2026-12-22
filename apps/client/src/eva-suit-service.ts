@@ -3,8 +3,8 @@ import {
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import {
-  crewWardrobeItem,
-  EVA_SUIT_NAMES,
+  evaMissingNames,
+  evaPieceHelps,
   evaSuitCheck,
   isMaglockBoots,
 } from "@sidereal/content/crew-wardrobe";
@@ -42,10 +42,7 @@ function readEquipment(db: DbConnection["db"]) {
   const boots = worn.some((i) => i.slot === "boots" && isMaglockBoots(i.id));
   const sources = new Set<string>();
   if (!check.ready) {
-    const needed = (definitionId: string) => {
-      const part = crewWardrobeItem(definitionId)?.eva;
-      return part && part !== "boots" && check.missing.includes(part);
-    };
+    const needed = (definitionId: string) => evaPieceHelps(definitionId, worn);
     const stored = new Set(
       items
         .filter((i) => !i.equipmentSlot && needed(i.definitionId))
@@ -64,6 +61,7 @@ function readEquipment(db: DbConnection["db"]) {
   }
   return {
     ...check,
+    names: evaMissingNames(worn),
     boots,
     sources: [...sources],
     revision: state.revision,
@@ -102,9 +100,7 @@ export function suitRows(
       rows.push({
         kind: "text",
         tone: "normal",
-        text:
-          "Equip " +
-          equipment.missing.map((part) => EVA_SUIT_NAMES[part]).join(", "),
+        text: "Equip " + equipment.names.join(", "),
       });
       rows.push({
         kind: "text",
@@ -119,7 +115,7 @@ export function suitRows(
         rows.push({
           kind: "text",
           tone: "warning",
-          text: "EVA helmet not equipped",
+          text: "No helmet with a visor",
         });
     }
   }
@@ -127,14 +123,14 @@ export function suitRows(
   if (hasHelmet) {
     rows.push({
       kind: "text",
-      text: `Helmet ${suit.helmetSealed ? "sealed" : "open"}   ·   Seal integrity ${percent(suit.sealIntegrity)}`,
+      text: `Visor ${suit.helmetSealed ? "sealed" : "open"}   ·   Seal integrity ${percent(suit.sealIntegrity)}`,
       tone: leak || !suit.helmetSealed ? "warning" : "normal",
     });
     if (!suit.helmetSealed || !outside)
       rows.push({
         kind: "button",
         id: "suit-seal",
-        text: suit.helmetSealed ? "Open helmet" : "Seal helmet",
+        text: suit.helmetSealed ? "Open visor" : "Close visor",
         primary: !suit.helmetSealed,
         disabled: pending,
         run: () => send("seal"),

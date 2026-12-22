@@ -93,11 +93,20 @@ it("points to needed protection only, leaving optional mag boots and duplicates 
     containerId: "",
   };
   expect(hasNearbyEvaGear({ ...reachable, items: [worn, helmet] })).toBe(false);
-  for (const definitionId of ["wardrobe-suit-boots", "field-pack"])
-    expect(
-      hasNearbyEvaGear({ ...reachable, items: [{ ...helmet, definitionId }] }),
-    ).toBe(false);
+  expect(
+    hasNearbyEvaGear({
+      ...reachable,
+      items: [{ ...helmet, definitionId: "field-pack" }],
+    }),
+  ).toBe(false);
   const body = { ...helmet, id: "suit", definitionId: "wardrobe-suit-body" };
+  // The whole suit covers the feet. Without it, the boots seal them.
+  const boots = { ...helmet, definitionId: "wardrobe-suit-boots" };
+  const wornBody = { ...body, equipmentSlot: "uniform", containerId: "" };
+  expect(hasNearbyEvaGear({ ...reachable, items: [boots, wornBody] })).toBe(
+    false,
+  );
+  expect(hasNearbyEvaGear({ ...reachable, items: [boots] })).toBe(true);
   expect(hasNearbyEvaGear({ ...reachable, items: [worn, helmet, body] })).toBe(
     true,
   );

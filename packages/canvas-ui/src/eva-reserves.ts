@@ -1,8 +1,4 @@
-import {
-  CREW_WARDROBE,
-  WARDROBE_DEFINITION_PREFIX,
-  evaSuitCheck,
-} from "@sidereal/content/crew-wardrobe";
+import { evaPieceHelps, evaSuitCheck } from "@sidereal/content/crew-wardrobe";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { drawResourceMeter } from "./glass-controls";
 import type { InventoryState } from "./inventory";
@@ -17,14 +13,6 @@ export type EvaReserves = {
 };
 
 type Meter = Parameters<typeof drawResourceMeter>[2];
-
-// A locker can have many non-wardrobe items. Index the small rated subset
-// once, leaving the current item revision and access checks on the live rows.
-const ratedParts = new Map(
-  CREW_WARDROBE.filter((item) => item.eva || item.pressureCoverage).map(
-    (item) => [WARDROBE_DEFINITION_PREFIX + item.id, item],
-  ),
-);
 
 /** Both sides of the join must be present in the current actor's reachable
  * projections. A distance or permission change need not bump inventory revision. */
@@ -45,21 +33,13 @@ export function hasNearbyEvaGear(state?: InventoryState) {
       )
       .map((c) => c.id),
   );
-  return state.items.some((i) => {
-    if (i.equipmentSlot || !lockers.has(i.containerId)) return false;
-    const part = ratedParts.get(i.definitionId);
-    if (!part || itemDefinitionOf(i)?.equipSlot !== part.slot) return false;
-    if (part.eva && part.eva !== "boots" && missing.includes(part.eva))
-      return true;
-    // Modular rated clothing can supply part of the suit's pressure coverage.
-    return (
-      !!part.pressureCoverage &&
-      missing.includes("suit") &&
-      !worn.some(
-        (w) => w.slot === part.slot && ratedParts.get(w.id)?.pressureCoverage,
-      )
-    );
-  });
+  return state.items.some(
+    (i) =>
+      !i.equipmentSlot &&
+      lockers.has(i.containerId) &&
+      !!itemDefinitionOf(i)?.equipSlot &&
+      evaPieceHelps(i.definitionId, worn),
+  );
 }
 
 export function drawEvaLockerHint(ui: CanvasUI, r: Rect, open: () => void) {

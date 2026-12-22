@@ -359,7 +359,7 @@ export function createCharacterSheet(
         );
         preview.setAppearance(preset, {
           ...wornLook(options.cosmetics, state.items),
-          visorOpen: liveStatus?.suit?.helmetSealed === false,
+          visorOpen: liveStatus?.suit && !liveStatus.suit.helmetSealed,
           civilianBase: true,
           equippedComponents: characterEquipmentFromInventory(state.items),
           weapon: heldDef?.pose ?? "none",

@@ -5,7 +5,7 @@ import {
   weaponCalibre,
   weaponMaxWholeShots,
 } from "@sidereal/content/weapon-ammunition";
-import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import { evaRating } from "@sidereal/content/crew-wardrobe";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
@@ -163,23 +163,26 @@ export function supplyEffect(id: string) {
     : undefined;
 }
 
-/** Inventory protection comes from the same registered equipment used by EVA. */
+const PRESSURE_PIECES: Readonly<Record<string, [string, string]>> = {
+  chest: ["Chest", "torso and arms"],
+  legs: ["Legs", "legs"],
+  gloves: ["Gloves", "hands"],
+};
+/** Inventory protection comes from the same rating used by EVA (`evaRating`). */
 export function gearPurpose(d: InventoryDefinition) {
   const effect = supplyEffect(d.id);
   if (effect)
     return effect.kind === "heal_self"
       ? "Use on yourself"
       : "Use on compatible equipment";
-  const item = crewWardrobeItem(d.id);
-  switch (item?.eva) {
-    case "suit":
-      return "Uniform  ·  EVA pressure layer";
-    case "helmet":
-      return "Helmet  ·  Seal before entering vacuum";
-    case "pack":
-      return "Back  ·  EVA jetpack and storage";
-    case "boots":
-      return "Boots  ·  Magnetic grip aboard ship";
+  const rating = evaRating(d.id);
+  if (rating) {
+    if (rating.helmet) return "Helmet  ·  EVA visor, closes when the air goes";
+    if (rating.pack) return "Back  ·  EVA jetpack and storage";
+    if (rating.magBoots) return "Boots  ·  Magnetic grip aboard ship";
+    if (d.equipSlot === "uniform") return "Uniform  ·  EVA pressure layer";
+    const piece = PRESSURE_PIECES[d.equipSlot ?? ""];
+    if (piece) return `${piece[0]}  ·  Seals ${piece[1]} for EVA`;
   }
   if (d.storage)
     return (
@@ -201,20 +204,18 @@ export function itemDescription(d: InventoryDefinition) {
       WEAPON_CALIBRES[supply.calibreId].label +
       " equipment. One pack refills one magazine."
     );
-  const part = crewWardrobeItem(d.id)?.eva;
-  if (part === "suit")
+  const rating = evaRating(d.id);
+  if (rating && d.equipSlot === "uniform")
     return "Wear in the uniform slot with a sealed helmet and EVA jetpack for vacuum protection.";
-  if (part === "helmet")
-    return "Equip this helmet and seal it in Vessel → EVA suit. A pressure layer and EVA jetpack complete the suit.";
-  if (part === "pack")
+  if (rating?.helmet)
+    return "Its visor opens and closes with H, and closes by itself when the air goes. A sealed suit and an EVA jetpack complete the protection.";
+  if (rating?.pack)
     return "Wear on your back for EVA life support and propulsion. Check oxygen, battery and propellant in Vessel → EVA suit.";
-  if (
-    part === "boots" &&
-    crewWardrobeItem(d.id)?.pressureCoverage?.includes("feet")
-  )
-    return "Protects feet as part of a full pressure set. Magnetic grip operates aboard ship.";
-  if (part === "boots")
-    return "Optional boots for zero-gravity decks. Enable magnetic grip in Vessel → EVA suit while aboard.";
+  if (rating?.magBoots)
+    return "Seals the feet as part of a full pressure set. Enable magnetic grip in Vessel → EVA suit while aboard.";
+  const piece = rating && PRESSURE_PIECES[d.equipSlot ?? ""];
+  if (piece)
+    return `Seals the ${piece[1]}. With a visored helmet, the other sealed pieces and a jetpack it works as an EVA suit.`;
 
   const archetype = d.characterComponentId?.split("-")[0] ?? "crew";
   return (

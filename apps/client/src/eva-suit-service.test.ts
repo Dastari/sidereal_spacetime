@@ -5,6 +5,7 @@ const equipment = {
   ready: true,
   boots: true,
   missing: [],
+  names: [],
   sources: [],
   revision: 1n,
   pocketsId: "pockets",
@@ -140,7 +141,7 @@ it("rechecks equipped slots and reachable gear when inventory changes under the 
   const { data, paint, reducers } = setup();
   const ready = paint();
   expect(ready.text).toContain("Vacuum protection active");
-  expect(ready.text).toContain("Helmet sealed");
+  expect(ready.text).toContain("Visor sealed");
   expect(ready.buttons.has("suit-boots")).toBe(true);
   data.ownInventoryState[0].revision++;
   data.ownInventoryItems[0].equipmentSlot = "hand";
@@ -154,9 +155,11 @@ it("rechecks equipped slots and reachable gear when inventory changes under the 
   const incomplete = paint();
   expect(incomplete.text).toContain("Suit status changed");
   expect(incomplete.text).toContain("No vacuum protection");
-  expect(incomplete.text).toContain("Equip pressure suit, helmet, EVA jetpack");
+  expect(incomplete.text).toContain(
+    "Equip pressure suit, helmet with a visor, EVA jetpack",
+  );
   expect(incomplete.text).toContain("Carried inventory · EVA suit locker");
-  expect(incomplete.text).not.toContain("Helmet sealed");
+  expect(incomplete.text).not.toContain("Visor sealed");
   expect(incomplete.buttons.has("suit-seal")).toBe(false);
   expect(incomplete.buttons.has("suit-boots")).toBe(false);
   data.ownReachableCargoContainers.length = 0;
@@ -168,7 +171,7 @@ it("never infers protection or wearable commands from suit defaults without the 
   data.ownInventoryState.length = 0;
   const { text, buttons } = paint();
   expect(text).toContain("Protection unverified");
-  expect(text).not.toContain("Helmet sealed");
+  expect(text).not.toContain("Visor sealed");
   expect(buttons.has("suit-seal")).toBe(false);
   expect(buttons.has("suit-boots")).toBe(false);
 });
@@ -183,7 +186,7 @@ it("treats boots as optional and distinguishes an open helmet, failed life suppo
   data.ownEvaBody.push({ characterId: "pilot" });
   const open = paint();
   expect(open.text).toContain("No vacuum protection");
-  expect(open.text).toContain("Helmet open");
+  expect(open.text).toContain("Visor open");
   expect(open.buttons.has("suit-seal")).toBe(true);
   status.helmetSealed = true;
   status.oxygenLitres = 0;
