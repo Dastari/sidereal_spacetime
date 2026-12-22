@@ -16,9 +16,25 @@ const LEFT = -22,
 type Heights = Float32Array;
 const EMPTY = -1e6;
 
-/** The hands swing up to 10.9 voxels behind the spine at any pace, outside the hips and
- * below the shoulders. A slung weapon stays 15 mm behind that. */
-const ARMS = { beside: 6.2, from: 16.5, to: 41, behind: 11.65 };
+/** Where the arms swing at any pace: this far out from the spine from each height up, and up to
+ * 10.9 voxels behind it. They give way to a weapon as far as `behind`, see crew-sling-arms. */
+const ARMS = {
+  beside: [
+    [16.5, 9.5],
+    [22, 8.5],
+    [26, 6.6],
+    [34, 7.5],
+    [38, 10],
+    [41, Infinity],
+  ],
+  behind: 5.6,
+} as const;
+/** How far out the arms start at this height, voxels. */
+export function besideArms(up: number) {
+  let out = Infinity;
+  for (const [from, beside] of ARMS.beside) if (up > from) out = beside;
+  return out;
+}
 /** Heels and calves kick up behind, higher the lower the weapon hangs. */
 const LEGS = { from: 16, behind: 7.7, rise: 1.1 };
 /** Clothes over the hips turn against the chest that carries the weapon. */
@@ -28,8 +44,9 @@ const HEAD = 0.4;
 const TOP = 44,
   HIGHEST = 48,
   LOWEST = 13;
-/** Contact counts within this gap: 5 mm on a crew member shown at 0.9 scale. */
-const TOUCH = 0.17;
+
+/** The strap is worn over all of this. */
+export const STRAP = "sling-strap";
 
 const heights = () => new Float32Array(WIDE * TALL).fill(EMPTY);
 
@@ -76,7 +93,10 @@ export function wornBack(
     clear = heights();
   const tri = new Float64Array(9);
   for (const mesh of meshes) {
-    const bones = mesh.isEnabled() ? mesh.skeleton?.bones : undefined;
+    const bones =
+      mesh.isEnabled() && mesh.name !== STRAP
+        ? mesh.skeleton?.bones
+        : undefined;
     if (!bones) continue;
     const at = mesh.getVerticesData(VertexBuffer.PositionKind),
       index = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind),
@@ -111,10 +131,7 @@ export function wornBack(
       up < LEGS.from ? LEGS.behind + (LEGS.from - up) * LEGS.rise : EMPTY;
     for (let x = 0; x < WIDE; x++) {
       const beside = Math.abs(LEFT + (x + 0.5) * CELL);
-      const arms =
-        up > ARMS.from && up < ARMS.to && beside > ARMS.beside
-          ? ARMS.behind
-          : EMPTY;
+      const arms = beside > besideArms(up) ? ARMS.behind : EMPTY;
       const k = y * WIDE + x;
       clear[k] = Math.max(clear[k], chest[k], legs, arms);
     }
@@ -124,12 +141,13 @@ export function wornBack(
     : { chest, clear };
 }
 
-/** A post that holds the weapon off a back it cannot lie on, rest-pose rig metres. */
-export type SlingClip = { from: Vector3; to: Vector3 };
 export type SlungPose = {
   /** Weapon to rest-pose rig space. */
   frame: Matrix;
-  clips: SlingClip[];
+  /** How far behind the spine the right and the left arm may swing at each height, voxels. */
+  room: readonly [Float32Array, Float32Array];
+  /** Lean of the weapon's muzzle across the body, radians. */
+  slant: number;
 };
 
 /** Triangles of an item in its own frame, rig metres. */
@@ -161,7 +179,8 @@ export function itemTriangles(
 }
 
 /** Two supports this far apart along the weapon hold it steady, voxels. */
-const SPREAD = 5;
+const SPREAD = 5,
+  STANDS = 20;
 
 /** The line that rests on these heights with the middle of the weapon between its two supports. */
 function rest(need: Float64Array, from: number) {
@@ -176,40 +195,197 @@ function rest(need: Float64Array, from: number) {
     }
     hull.push(i);
   }
-  let best: { a: number; b: number; apart: number; slope: number } | undefined;
+  let best: { a: number; score: number; slope: number } | undefined;
   for (let i = 0; i + 1 < hull.length; i++) {
     const a = hull[i],
       b = hull[i + 1];
     // Balanced on this pair, or close enough for a sling to hold it there.
     const off = Math.max(a * CELL + from, -(b * CELL + from), 0);
     if (off > 2) continue;
-    const apart = Math.min(SPREAD, (b - a) * CELL),
-      slope = (need[b] - need[a]) / ((b - a) * CELL);
-    // Steady first, then as flat as it goes.
-    if (
-      !best ||
-      apart > best.apart ||
-      (apart === best.apart && Math.abs(slope) < Math.abs(best.slope))
-    )
-      best = { a, b, apart, slope };
+    const slope = (need[b] - need[a]) / ((b - a) * CELL);
+    // Steady, but not at the price of standing off the back at one end.
+    const score = Math.min(SPREAD, (b - a) * CELL) - STANDS * Math.abs(slope);
+    if (!best || score > best.score) best = { a, slope, score };
   }
   if (!best) return;
   const { a, slope } = best;
   return { slope, at: need[a] - slope * (a * CELL + from) };
 }
 
+/** Leans tried, flattest across the back first, radians, and what a steeper one costs, voxels. */
+const LEANS = [42, 38, 34, 30, 26, 22].map((d) => (d * Math.PI) / 180);
+const STEEP = 5;
+/** It may hang this much lower than the shoulders, is best with its butt below the ears, and what
+ * each voxel away from that costs. */
+const LOWER = [0, 2, 4, 6],
+  HANGS = 4,
+  LOW = 0.25;
+/** Or this much to one side. */
+const ASIDE = [0, 2.5, -2.5],
+  OFF = 0.1;
+/** What it costs to lie on two places close together, for each voxel nearer than steady. */
+const ROCKY = 0.6,
+  STEADY = 7,
+  TOUCH = 0.15;
+const SPARSE = 0.5;
+
+/** A way to hang a weapon. */
+type Hang = {
+  /** Which side of it lies on the back. */
+  side: 1 | -1;
+  slant: number;
+  lower: number;
+  aside: number;
+  /** Price of this way before how it lies counts, and in all as far as can be told from its outline. */
+  price: number;
+  cost: number;
+};
+/** Cost of lying this high, this tilted end to end and on places this far apart. */
+const lies = (up: number, tilted: number, apart: number) =>
+  up + Math.abs(tilted) + ROCKY * Math.max(0, STEADY - apart);
+/** Ways worth laying down in earnest. */
+const TRIED = 3;
+
+/** The ways that bring a weapon closest to this back, from the side of it that lies there. */
+function hangsFor(item: Float32Array, back: WornBack, side: 1 | -1) {
+  // Its own outline: along the barrel, across it, and how far it reaches towards the back.
+  const cells = new Map<number, number>();
+  let u0 = Infinity,
+    u1 = -Infinity,
+    v0 = Infinity,
+    v1 = -Infinity;
+  const spot = (a: number, b: number, c: number) => {
+    const u = Math.round(c / VOX / SPARSE),
+      v = Math.round((side * b) / VOX / SPARSE),
+      k = (u + 256) * 512 + v + 256;
+    cells.set(k, Math.max(cells.get(k) ?? EMPTY, (-side * a) / VOX));
+    u0 = Math.min(u0, u);
+    u1 = Math.max(u1, u);
+    v0 = Math.min(v0, v);
+    v1 = Math.max(v1, v);
+  };
+  for (let i = 0; i < item.length; i += 9) {
+    const long = Math.max(
+      Math.abs(item[i + 2] - item[i + 5]),
+      Math.abs(item[i + 5] - item[i + 8]),
+      Math.abs(item[i + 8] - item[i + 2]),
+      Math.abs(item[i + 1] - item[i + 4]),
+      Math.abs(item[i + 4] - item[i + 7]),
+      Math.abs(item[i + 7] - item[i + 1]),
+    );
+    const n = Math.max(1, Math.ceil(long / VOX / SPARSE));
+    for (let p = 0; p <= n; p++)
+      for (let q = 0; p + q <= n; q++) {
+        const a = p / n,
+          b = q / n,
+          c = 1 - a - b;
+        spot(
+          item[i] * c + item[i + 3] * a + item[i + 6] * b,
+          item[i + 1] * c + item[i + 4] * a + item[i + 7] * b,
+          item[i + 2] * c + item[i + 5] * a + item[i + 8] * b,
+        );
+      }
+  }
+  const half = ((u1 - u0) / 2 + 1) * SPARSE,
+    middle = ((u0 + u1) / 2) * SPARSE;
+  const need = new Float64Array(Math.ceil((2 * half) / CELL) + 1),
+    worn = need.slice();
+  const found: Hang[] = [];
+  for (const slant of LEANS) {
+    const s = Math.sin(slant),
+      c = Math.cos(slant);
+    // Where its outline ends up, to hang it at the height it will have.
+    let left = Infinity,
+      right = -Infinity,
+      bottom = Infinity,
+      top = -Infinity;
+    for (const k of cells.keys()) {
+      const u = (Math.floor(k / 512) - 256) * SPARSE,
+        v = ((k % 512) - 256) * SPARSE;
+      const x = u * s + v * c,
+        y = u * c - v * s;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      bottom = Math.min(bottom, y);
+      top = Math.max(top, y);
+    }
+    for (const lower of LOWER) {
+      const dy = highest(top - bottom) - lower - top;
+      if (bottom + dy < LOWEST && lower) break;
+      for (const aside of ASIDE) {
+        const dx = aside - (left + right) / 2;
+        need.fill(EMPTY);
+        worn.fill(EMPTY);
+        for (const [k, reach] of cells) {
+          const u = (Math.floor(k / 512) - 256) * SPARSE,
+            v = ((k % 512) - 256) * SPARSE;
+          const a = Math.floor((u * s + v * c + dx - LEFT) / CELL),
+            b = Math.floor((u * c - v * s + dy) / CELL);
+          if (a < 0 || b < 0 || a >= WIDE || b >= TALL) continue;
+          const z = back.clear[b * WIDE + a];
+          if (z <= EMPTY / 2) continue;
+          const i = Math.round((u - middle + half) / CELL);
+          need[i] = Math.max(need[i], z + reach);
+          worn[i] = Math.max(worn[i], back.chest[b * WIDE + a] + reach);
+        }
+        const line = rest(need, -half);
+        if (!line) continue;
+        // How far apart the outermost places are where it lies on the back itself.
+        let first = Infinity,
+          last = -Infinity;
+        for (let i = 0; i < worn.length; i++) {
+          const at = line.at + line.slope * (i * CELL - half);
+          if (at - worn[i] > TOUCH) continue;
+          first = Math.min(first, i * CELL);
+          last = Math.max(last, i * CELL);
+        }
+        const apart = Math.max(0, last - first);
+        const price =
+          STEEP * (LEANS[0] - slant) +
+          LOW * Math.abs(lower - HANGS) +
+          OFF * Math.abs(aside);
+        const cost = price + lies(line.at, line.slope * half, apart);
+        found.push({ side, slant, lower, aside, price, cost });
+      }
+    }
+  }
+  return found;
+}
+/** Height of the top of a slung weapon that covers this much height. */
+const highest = (tall: number) =>
+  Math.min(HIGHEST, Math.max(TOP, LOWEST + tall));
+
 /**
- * Where a weapon hangs on this back. `slant` leans its muzzle across the body, radians.
- * Item axes: -Z along the barrel, +Y up, so its left side lies against the back.
+ * Where a weapon hangs on this back, its muzzle down and across the body.
+ * Item axes: -Z along the barrel, +Y up.
  */
 export function slingWeapon(
   item: Float32Array,
   back: WornBack,
-  slant: number,
 ): SlungPose | undefined {
   if (!item.length) return;
+  // Either side of it may be the one that lies closer. An outline tells the good ways from the bad;
+  // which of those lies best shows once it is laid down.
+  const ways = ([1, -1] as const)
+    .flatMap((side) => hangsFor(item, back, side))
+    .sort((a, b) => a.cost - b.cost)
+    .slice(0, TRIED);
+  let best: ReturnType<typeof layDown>;
+  for (const way of ways) {
+    const laid = layDown(item, back, way);
+    if (laid && (!best || laid.cost < best.cost)) best = laid;
+  }
+  return best?.pose;
+}
+
+/** Laid on the back this way, its own surface on that of the back. */
+function layDown(
+  item: Float32Array,
+  back: WornBack,
+  { side, slant, lower, aside, price }: Hang,
+): { pose: SlungPose; cost: number } | undefined {
   const along = new Vector3(Math.sin(slant), Math.cos(slant), 0),
-    across = new Vector3(Math.cos(slant), -Math.sin(slant), 0);
+    across = new Vector3(side * Math.cos(slant), -side * Math.sin(slant), 0);
   const placed = new Float64Array(item.length);
   let tilt = 0;
   const x = new Vector3(),
@@ -248,10 +424,10 @@ export function slingWeapon(
   };
   const place = () => {
     lay();
-    const [left, right] = span(0),
+    const [l, r] = span(0),
       [bottom, top] = span(1);
-    origin.x -= (left + right) / 2;
-    origin.y += Math.min(HIGHEST, Math.max(TOP, LOWEST + top - bottom)) - top;
+    origin.x += aside - (l + r) / 2;
+    origin.y += highest(top - bottom) - lower - top;
     lay();
     face();
   };
@@ -263,11 +439,11 @@ export function slingWeapon(
       lo = Math.min(lo, s);
       hi = Math.max(hi, s);
     }
-    return { mid: (lo + hi) / 2, half: (hi - lo) / 2 + CELL };
+    return [(lo + hi) / 2, (hi - lo) / 2 + CELL];
   };
   for (let round = 0; round < 4; round++) {
     place();
-    const { mid, half } = middle();
+    const [mid, half] = middle();
     const need = new Float64Array(Math.ceil((2 * half) / CELL) + 1).fill(EMPTY);
     for (let k = 0, v = 0; v < TALL; v++)
       for (let u = 0; u < WIDE; u++, k++) {
@@ -300,98 +476,68 @@ export function slingWeapon(
     ...[z.x, z.y, z.z, 0],
     ...[origin.x * VOX, origin.y * VOX, origin.z * VOX, 1],
   );
-  return { frame, clips: clips(back.chest, under, along) };
+  let first = Infinity,
+    last = -Infinity;
+  for (let k = 0, v = 0; v < TALL; v++)
+    for (let u = 0; u < WIDE; u++, k++) {
+      if (under[k] <= EMPTY / 2 || back.chest[k] <= EMPTY / 2) continue;
+      if (-under[k] - back.chest[k] > TOUCH) continue;
+      const s =
+        (LEFT + (u + 0.5) * CELL) * along.x + (v + 0.5) * CELL * along.y;
+      first = Math.min(first, s);
+      last = Math.max(last, s);
+    }
+  const [mid, half] = middle(),
+    at = mid - origin.x * along.x - origin.y * along.y;
+  return {
+    pose: { frame, room: roomForArms(under), slant },
+    cost:
+      price +
+      lies(
+        origin.z + Math.tan(tilt) * at,
+        Math.sin(tilt) * half,
+        Math.max(0, last - first),
+      ),
+  };
 }
 
-/** Half the side of a clip, and how far from the spine one may stand, voxels. */
-const PAD = 1.25,
-  SPINE = 3,
-  MEETS = 0.3;
-/** Posts longer than this stand on a rail that may reach past the edge of the back. */
-export const RAIL = { from: 2, past: 4, thick: 1 };
+/** An arm is about this thick around its bones, voxels, with 18 mm of air. */
+const ARM = 2.5 + 0.63;
+/** Height of one step of the room for the arms, voxels. */
+export const LEVEL = 1;
 
-/** Posts from the back to the weapon at two places along it, or none where it already rests. */
-function clips(chest: Heights, under: Heights, along: Vector3): SlingClip[] {
-  type Spot = { s: number; gap: number; x: number; y: number; face: number };
-  const spots = new Map<number, Spot>();
-  const touching: number[] = [];
-  const r = Math.round(PAD / CELL);
-  // The back beside the spine, which is all a rack can stand on.
-  let level = EMPTY,
-    bottom = Infinity,
-    top = -Infinity;
-  const each = (visit: (k: number, x: number, y: number) => void) => {
-    for (let v = r; v < TALL - r; v++)
-      for (let u = r; u < WIDE - r; u++)
-        visit(v * WIDE + u, LEFT + (u + 0.5) * CELL, (v + 0.5) * CELL);
-  };
-  each((k, x, y) => {
-    if (chest[k] <= 0) return;
-    if (under[k] > EMPTY / 2 && -under[k] - chest[k] < TOUCH)
-      touching.push(x * along.x + y * along.y);
-    if (Math.abs(x) > SPINE + PAD) return;
-    level = Math.max(level, chest[k]);
-    bottom = Math.min(bottom, y);
-    top = Math.max(top, y);
-  });
-  if (
-    touching.length &&
-    Math.max(...touching) - Math.min(...touching) >= SPREAD
-  )
-    return [];
-  const find = (railed: boolean, meets: number) => {
-    spots.clear();
-    each((k, x, y) => {
-      if (Math.abs(x) > SPINE || under[k] <= EMPTY / 2) return;
-      if (y < bottom - (railed ? RAIL.past : 0) || y > top) return;
-      // Its whole head has to be under the weapon and its whole foot on the back or the rail.
-      let base = Infinity,
-        head = EMPTY;
-      for (let b = -r; b <= r; b++)
-        for (let a = -r; a <= r; a++) {
-          const q = k + b * WIDE + a;
-          if (under[q] <= EMPTY / 2 || (!railed && chest[q] <= 0)) return;
-          base = Math.min(base, chest[q]);
-          head = Math.max(head, under[q]);
+/** How far back each arm can swing before it meets the weapon, by height. */
+function roomForArms(under: Heights): SlungPose["room"] {
+  return ([1, -1] as const).map((side) => {
+    const front = new Float32Array(Math.round((TALL * CELL) / LEVEL)).fill(1e3);
+    for (let v = 0; v < TALL; v++) {
+      const up = (v + 0.5) * CELL,
+        from = Math.min(besideArms(up), 12) - 1.5;
+      for (let u = 0; u < WIDE; u++) {
+        const beside = side * (LEFT + (u + 0.5) * CELL);
+        const reach = under[v * WIDE + u];
+        if (beside < from || reach <= EMPTY / 2) continue;
+        // An arm is as thick from top to bottom as it is from front to back.
+        for (let d = -2; d <= 2; d++) {
+          const i = Math.floor(up / LEVEL) + d;
+          if (i >= 0 && i < front.length)
+            front[i] = Math.min(front[i], -reach - ARM);
         }
-      // It has to meet the weapon with a fair part of its head, not with one edge.
-      let met = 0;
-      for (let b = -r; b <= r; b++)
-        for (let a = -r; a <= r; a++)
-          if (head - under[k + b * WIDE + a] < TOUCH) met++;
-      if (met < meets * (2 * r + 1) ** 2) return;
-      const s = x * along.x + y * along.y,
-        gap = -head - (railed ? level : base),
-        known = spots.get(Math.round(s));
-      if (!known || gap < known.gap)
-        spots.set(Math.round(s), { s, gap, x, y, face: -head });
-    });
-    return spots.size
-      ? Math.min(...[...spots.values()].map((spot) => spot.gap))
-      : Infinity;
-  };
-  const railed = find(false, MEETS) > RAIL.from;
-  if (railed) find(true, MEETS);
-  const room = () => {
-    const at = [...spots.values()].map(({ s }) => s);
-    return at.length ? Math.max(...at) - Math.min(...at) : 0;
-  };
-  // Far enough apart matters more than a full seat on an odd shape.
-  for (const meets of [MEETS / 2, 0]) if (room() < SPREAD) find(railed, meets);
-  // The shortest posts that stand far enough apart, or as far as there is room.
-  const all = [...spots.values()].sort((a, b) => a.gap - b.gap);
-  if (!all.length) return [];
-  const reach = all.map(({ s }) => s);
-  const enough = Math.min(SPREAD + 1, Math.max(...reach) - Math.min(...reach));
-  let low = all[0],
-    high = all[0];
-  for (const spot of all) {
-    if (spot.s < low.s) low = spot;
-    if (spot.s > high.s) high = spot;
-    if (high.s - low.s >= enough) break;
-  }
-  return [...new Set([low, high])].map(({ x, y, gap, face }) => ({
-    from: new Vector3(x, y, face - gap).scaleInPlace(VOX),
-    to: new Vector3(x, y, face).scaleInPlace(VOX),
-  }));
+      }
+    }
+    // Eased from one height to the next, so an arm that passes an edge is not jerked.
+    const eased = front.slice();
+    const far = Math.max(...front.map((z) => (z < 100 ? z : 0))) + 8;
+    for (let i = 0; i < front.length; i++) {
+      let sum = 0,
+        n = 0;
+      for (let d = -2; d <= 2; d++) {
+        const z = front[Math.min(front.length - 1, Math.max(0, i + d))];
+        sum += Math.min(z, far);
+        n++;
+      }
+      eased[i] = front[i] > 100 && sum / n >= far ? 1e3 : sum / n;
+    }
+    return eased;
+  }) as unknown as SlungPose["room"];
 }
