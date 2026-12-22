@@ -19,6 +19,7 @@ import type { Identity } from "spacetimedb";
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { characterPlace } from "./character-place-tables";
 import { syncSight } from "./character-sight";
+import { placedShips } from "./ship-place";
 import type world from "./index";
 
 type Place = Infer<typeof characterPlace.rowType>;
@@ -182,7 +183,8 @@ function placedCharacters(db: PlaceDb) {
     count: () => db.character.count(),
   };
 }
-/** The same view context with `db.character` answered from the place rows. */
+/** The same view context with `db.character` answered from the place rows, and the ships and
+ * systems from theirs (ship-place.ts). */
 export function placedContext<C extends { db: object }>(ctx: C): C {
   const db = ctx.db as PlaceDb;
   if (!db.characterPlace) return ctx;
@@ -190,6 +192,7 @@ export function placedContext<C extends { db: object }>(ctx: C): C {
     ...ctx,
     db: Object.create(db, {
       character: { value: placedCharacters(db), enumerable: true },
+      ...placedShips(ctx.db as Parameters<typeof placedShips>[0]),
     }),
   };
 }

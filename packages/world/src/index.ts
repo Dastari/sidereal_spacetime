@@ -4,6 +4,14 @@ import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor } from "./active-character";
 import { characterPlace } from "./character-place-tables";
 import { characterSight } from "./character-sight-tables";
+import {
+  shipCell,
+  shipPlace,
+  shipPowerLevel,
+  spaceContacts,
+  systemPlace,
+} from "./ship-place-tables";
+import { syncShipPlaces } from "./ship-place";
 import { checkSight, syncSight } from "./character-sight";
 import {
   fillPlaces,
@@ -819,6 +827,11 @@ const db = schema(
     character,
     characterPlace,
     characterSight,
+    shipPlace,
+    shipCell,
+    systemPlace,
+    spaceContacts,
+    shipPowerLevel,
     activeCharacterSession,
     characterSelectionReceipt,
     ship,
@@ -954,16 +967,15 @@ export const ownActuatorOutputs = db.view(
 export const ownSpaceBodies = db.view(
   { name: "own_space_bodies", public: true },
   t.array(spaceBody.rowType),
-  (ctx) =>
-    !auth.canReadGame(ctx)
-      ? []
-      : [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) =>
-          ctx.db.shipWorldMotion.shipId.find(s.id)
-            ? []
-            : [...ctx.db.spaceBody.by_ship.filter(s.id)].filter((b) =>
-                bodyDiscoverable(b.kind, b.x, b.y, s.x, s.y),
-              ),
-        ),
+  auth.gameView((ctx) =>
+    [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) =>
+      ctx.db.shipWorldMotion.shipId.find(s.id)
+        ? []
+        : [...ctx.db.spaceBody.by_ship.filter(s.id)].filter((b) =>
+            bodyDiscoverable(b.kind, b.x, b.y, s.x, s.y),
+          ),
+    ),
+  ),
 );
 export const ownCharacters = db.view(
   { name: "own_characters", public: true },
@@ -1860,11 +1872,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       }
     }
     stationPlan.stepStations(ctx);
+    const connected: { id: string }[] = [];
     for (const actor of ctx.db.character.iter()) {
       // Every write already did this; it also covers a row an operator changed with SQL.
       if (actor.connected) {
         syncPlace(ctx.db, actor);
         checkSight(ctx.db, actor);
+        connected.push(actor);
       }
       const command = ctx.db.input.characterId.find(actor.id);
       const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
@@ -1905,6 +1919,14 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     tractorBeam.stepTractorBeams(ctx);
     salvage.expireSalvageContainers(ctx);
+    // A position that an operator changed with SQL shows within a second.
+    const second = (micros = 0n) => micros / 1_000_000n;
+    syncShipPlaces(
+      ctx.db,
+      connected,
+      physics.changedMotions > 0 ||
+        second(previous?.last) !== second(ctx.timestamp.microsSinceUnixEpoch),
+    );
   } finally {
     restoreCaller();
   }
