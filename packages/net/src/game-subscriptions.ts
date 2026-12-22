@@ -72,6 +72,8 @@ export const GAME_VIEW_KEYS = [
   "ownCombat",
   "ownCombatImpact",
   "ownCharacterVitals",
+  "ownMedkitUse",
+  "visibleMedkitUse",
   "ownShipComponentDamage",
   "ownSupercruise",
   "ownAfterburner",

@@ -341,6 +341,8 @@ import {
   combatAction,
 } from "./combat-tables";
 import * as combat from "./combat";
+import { medkitUse, medkitWait } from "./medkit-use-tables";
+import * as medkits from "./medkit-use";
 import * as combatDamage from "./combat-damage";
 import * as characterDeath from "./character-death";
 import * as eva from "./eva";
@@ -817,6 +819,8 @@ const db = schema(
     transitGateStructure,
     transitGateState,
     transitGateReceipt,
+    medkitUse,
+    medkitWait,
   },
   {
     env: {
@@ -1535,6 +1539,8 @@ export const stepWorld = db.reducer(
     combat.stepCombat(ctx);
     compartmentPressure.stepShipAtmospheres(ctx);
     combatDamage.stepDamage(ctx);
+    // After this tick's damage: a dead character never finishes a medkit.
+    medkits.stepMedkits(ctx);
     shipSystems.stepShipSystems(ctx);
     characterDeath.stepRespawns(ctx);
     lifecycle.pruneLifecycleEvents(ctx);
@@ -1794,6 +1800,11 @@ export const useInventoryItem = db.reducer(
   },
   auth.gameAction(alive(inventoryConsumables.useInventoryItem), true),
 );
+/** Additive (#470): stop the player's own running medkit use. The medkit is kept. */
+export const cancelMedkitUse = db.reducer(
+  {},
+  auth.gameAction((ctx) => medkits.cancelMedkit(ctx)),
+);
 export const transferLiquid = db.reducer(
   {
     sourceContainerId: t.string(),
@@ -2009,6 +2020,31 @@ export const visibleCombatActions = db.view(
   t.array(combat.combatActionProjection),
   auth.gameView((ctx) =>
     combat.visibleCombatActions(ctx, passengerViews.visibleInteriorBodies(ctx)),
+  ),
+);
+
+/** Additive (#470): the player's own medkit use, wait and latest result. */
+export const ownMedkitUse = db.view(
+  { name: "own_medkit_use", public: true },
+  t.array(medkits.medkitProjection),
+  auth.gameView(medkits.ownMedkitView),
+);
+/** Additive (#470): who, among the bodies the viewer sees, is using a medkit now. */
+export const visibleMedkitUse = db.view(
+  { name: "visible_medkit_use", public: true },
+  t.array(medkits.visibleMedkitProjection),
+  auth.gameView((ctx) =>
+    medkits.visibleMedkitView(
+      ctx,
+      ctx.db.medkitUse.count() === 0n
+        ? []
+        : [
+            ...(passengerViews.visibleInteriorBodies(ctx)?.bodies ?? []).map(
+              ({ body }) => body.id,
+            ),
+            ...eva.visibleEvaBodies(ctx).map((body) => body.characterId),
+          ],
+    ),
   ),
 );
 

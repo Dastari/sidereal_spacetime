@@ -21,6 +21,7 @@
     "./prefab-beam": "./src/prefab-beam.ts",
     "./combat": "./src/combat.ts",
     "./combat-damage": "./src/combat-damage.ts",
+    "./medkit-use": "./src/medkit-use.ts",
     "./eva": "./src/eva.ts",
     "./eva-suit": "./src/eva-suit.ts",
     "./eva-docking": "./src/eva-docking.ts",
