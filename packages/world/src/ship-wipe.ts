@@ -1,5 +1,6 @@
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import { saveCharacter } from "./character-place";
 import type world from "./index";
 import {
   archiveJson,
@@ -412,7 +413,7 @@ export function wipePlayerShips(ctx: Context, args: ShipWipeArgs) {
   // 4. Characters enter the awaiting-ship state; identity and ownership preserved.
   for (const actor of [...ctx.db.character.iter()]) {
     archiveUpdate(ctx, op, sequence, "character", actor);
-    ctx.db.character.id.update({
+    saveCharacter(ctx, {
       ...actor,
       shipId: "",
       localX: 0,

@@ -27,6 +27,7 @@
     "./character-components": "./src/character-components.ts",
     "./crew-voxel-bundle": "./src/crew-voxel-bundle.ts",
     "./crew-study": "./src/crew-study.ts",
+    "./crew-arsenal": "./src/crew-arsenal.ts",
     "./crew-gaits": "./src/crew-gaits.ts",
     "./weapon-feel": "./src/weapon-feel.ts",
     "./military-guns": "./src/military-guns.ts",

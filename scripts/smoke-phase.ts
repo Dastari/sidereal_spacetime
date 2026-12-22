@@ -2,6 +2,9 @@ import type { DbConnection } from "../packages/net/src/generated";
 
 export const STALE_SHIP_POWER_MESSAGE =
   "Ship power state is stale; wait for the next server power tick";
+/** The command waited in the server's queue until its input had expired (#230). */
+export const LATE_COMMAND_MESSAGE =
+  "Steering command arrived too late; send the current controls again";
 
 export interface SmokePhaseDiagnostics {
   readonly [key: string]: unknown;
@@ -243,7 +246,10 @@ export async function waitForFreshShipPowerTick(
 
 export function isStaleShipPowerError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
-  return message.includes(STALE_SHIP_POWER_MESSAGE);
+  return (
+    message.includes(STALE_SHIP_POWER_MESSAGE) ||
+    message.includes(LATE_COMMAND_MESSAGE)
+  );
 }
 
 /**
@@ -373,7 +379,8 @@ export async function enterNativePilotSeatFresh(input: {
  * Send a seated piloting `setIntent` paced to a fresh server `ownShipPower` tick.
  *
  * Preserves all server authority checks: never retries `"Occupy the control station to pilot"`,
- * unpowered/unleased/invalid rejections, or non-stale failures. Only re-syncs to the next
+ * unpowered/unleased/invalid rejections, or non-stale failures. Besides stale power it only
+ * repeats the exact `LATE_COMMAND_MESSAGE`. Only re-syncs to the next
  * server `ownShipPower` tick (bounded by `maxStalePowerResyncs`) if host CPU load delays
  * `step_world` past 100 ms in the narrow window between the fresh power tick and reducer commit.
  */
@@ -438,6 +445,9 @@ export async function sendSeatedPilotIntent(input: {
  * Aim and fire. The server refuses a shot whose aim is older than 300 ms, which a busy machine can
  * cause between the two calls (#508); only that refusal is retried, with a fresh aim. A refused shot
  * changes nothing, so the same operation id is used again.
+ *
+ * `next` is a second shot sent right behind the first, without waiting for its answer, so a busy
+ * machine cannot let the weapon's cooldown pass in between. Returns why it was refused, if it was.
  */
 export async function aimAndFire(
   conn: {
@@ -449,14 +459,22 @@ export async function aimAndFire(
   angle: number,
   shot: AimedShot,
   attempts = 8,
-): Promise<void> {
+  next?: AimedShot,
+): Promise<string | undefined> {
   for (let attempt = 1; ; attempt++) {
     await conn.reducers.setCombatAim({ active: true, angle });
+    const messageOf = (error: unknown) =>
+      error instanceof Error ? error.message : String(error);
+    const first = conn.reducers.fireWeapon(shot);
+    const second = next
+      ? conn.reducers.fireWeapon(next).then(() => undefined, messageOf)
+      : undefined;
     try {
-      await conn.reducers.fireWeapon(shot);
-      return;
+      await first;
+      return await second;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = messageOf(error);
+      await second;
       if (!message.includes("Aim intent expired") || attempt >= attempts)
         throw error;
     }

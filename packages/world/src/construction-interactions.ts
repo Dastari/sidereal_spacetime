@@ -1,3 +1,4 @@
+import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -333,7 +334,7 @@ export function releaseConstructionSeat(
       localY: exit[1],
       sprinting: false,
     },
-    (row) => ctx.db.character.id.update(row),
+    (row) => saveCharacter(ctx, row),
   );
   ctx.db.interactionObject.id.update({
     ...q.object,
@@ -540,7 +541,7 @@ export function interactWithConstructionObject(
           localY: q.definition.seatY,
           sprinting: false,
         },
-        (row) => ctx.db.character.id.update(row),
+        (row) => saveCharacter(ctx, row),
       );
       ctx.db.interactionObject.id.update({
         ...q.object,
