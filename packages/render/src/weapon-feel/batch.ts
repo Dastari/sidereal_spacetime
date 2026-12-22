@@ -140,7 +140,7 @@ void main(){
     float shade=0.78+0.3*p.y+0.18*(noise(p*3.0+seed*11.0)-0.5);
     cover=puff*power;
     // Smoke near a hot barrel still carries the flash.
-    gl_FragColor=vec4((tint*shade+vec3(1.0,0.5,0.18)*hot*(1.0-r))*cover,cover);
+    gl_FragColor=vec4((tint*shade+vec3(1.0,0.5,0.18)*hot*pow(max(0.0,1.0-1.3*age),4.0)*(1.0-r))*cover,cover);
     return;
   } else if(shape<3.5){
     // Optic bloom: a small hard point and a short thin streak.
@@ -248,7 +248,7 @@ void main(){
     float rim=exp(-46.0*(d-0.46)*(d-0.46));
     cover=inside(d,0.6,0.16)*0.82*power;
     vec3 glow=mix(vec3(0.75,0.1,0.02),mix(tint,vec3(1.0),heat*0.6),smoothstep(0.05,0.55,heat));
-    col=glow*(rim*0.9+inside(d,0.36,0.2)*heat)*smoothstep(0.0,0.14,heat);
+    col=glow*(rim*0.9+inside(d,0.36,0.2)*heat)*smoothstep(0.0,0.14,heat)*hot;
     gl_FragColor=vec4(vec3(0.03,0.025,0.035)*cover+col*power,cover);
     return;
   } else if(shape<34.5){

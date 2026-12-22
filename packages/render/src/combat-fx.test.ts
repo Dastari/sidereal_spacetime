@@ -6,6 +6,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { crewItem } from "@sidereal/content/crew-items";
+import { BATON, GRENADE } from "@sidereal/content/weapon-feel";
 import { createCombatFx, type CombatActionState } from "./combat-fx";
 import { createVoxelFxPlayer, crewItemFxTint } from "./equipment/voxel-item-fx";
 
@@ -119,6 +120,7 @@ describe("combat FX from accepted combat actions", () => {
       }),
     ]);
     expect(fx.melee).toHaveBeenCalledTimes(1);
+    expect(body.play).toHaveBeenLastCalledWith("melee_swing", BATON.swingS);
     expect(fx.melee.mock.calls[0][2][0].struck).toBe(false);
     combat.sync([
       action({
@@ -142,7 +144,7 @@ describe("combat FX from accepted combat actions", () => {
         ...over,
       });
     combat.sync([grenade({})]);
-    expect(body.play).toHaveBeenCalledWith("throw");
+    expect(body.play).toHaveBeenLastCalledWith("throw", GRENADE.throwS);
     expect(fx.feel.fuse).toHaveBeenCalledTimes(1);
     expect(fx.feel.blast).not.toHaveBeenCalled();
     combat.sync([grenade({ detonated: true })]);

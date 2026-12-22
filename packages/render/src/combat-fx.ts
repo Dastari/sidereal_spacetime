@@ -9,6 +9,7 @@ import type { VoxelFxPlayer, FxRay } from "./equipment/voxel-item-fx";
 import { createVoxelItemVisual } from "./equipment/voxel-items";
 import type { VoxelHeldItem } from "./crew/voxel-held-item";
 import {
+  BATON,
   closeWeapon,
   DRAW_SETTLE_S,
   GRENADE,
@@ -59,7 +60,8 @@ interface Body {
       /** "held", "stowed", or on its way there. */
       phase?: string | null;
     };
-  play?: (clip: string) => void;
+  /** Plays a gesture once, stretched or squeezed to `lastsS` seconds. */
+  play?: (clip: string, lastsS?: number) => void;
   /** Rig joints, for recoil. Without them the shot still shows. */
   joints?: ReadonlyMap<string, TransformNode>;
 }
@@ -200,7 +202,7 @@ export function createCombatFx(
         -p[1],
       );
     if (action.mode === "thrown") {
-      body?.play?.("throw");
+      body?.play?.("throw", GRENADE.throwS);
       entry.thrown?.dispose();
       const to = new Vector3(
         action.landX,
@@ -266,6 +268,7 @@ export function createCombatFx(
       ray.normal = face?.normal;
     });
     if (action.mode === "melee") {
+      body?.play?.("melee_swing", BATON.swingS);
       fx.melee(item, muzzle, rays, action.characterId);
       return;
     }

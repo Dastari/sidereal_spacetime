@@ -320,7 +320,8 @@ async function main() {
             root: me.root,
             held,
             joints: me.joints,
-            play: (clip: string) => me.play(clip as never),
+            play: (clip: string, lastsS?: number) =>
+              me.play(clip as never, lastsS),
           }
         : id === "mate" && mate
           ? { root: mates[mate.plate ? "plate" : "cloth"]!.root }

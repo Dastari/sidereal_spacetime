@@ -50,14 +50,17 @@ export const BATON = {
   id: "close.baton",
   color: SHOCK_COLOR,
   /** The tip leaves a trail for this long; it follows the arm, whatever the clip does. */
-  trailS: 0.42,
+  trailS: 0.32,
   trailM: 0.05,
-  /** The arm needs this long to get there. */
-  contactS: 0.07,
+  /** The body's swing, squeezed to a blow: the arm comes down at `contactS`. */
+  swingS: 0.5,
+  contactS: 0.14,
   impact: shock(0.22, 14),
 };
 export const GRENADE = {
   id: "close.grenade",
+  /** The throwing arm; the charge itself leaves when the server says so. */
+  throwS: 0.7,
   color: BLAST_COLOR,
   fuseColor: FUSE_COLOR,
   /** Lamp period at the throw and at the end. */

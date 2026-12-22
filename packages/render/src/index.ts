@@ -1245,8 +1245,8 @@ async function buildWorld(
               root: avatar,
               held: heldItem,
               joints: "joints" in crew ? crew.joints : undefined,
-              play: (clip) =>
-                crew && "play" in crew && crew.play(clip as never),
+              play: (clip, lastsS) =>
+                crew && "play" in crew && crew.play(clip as never, lastsS),
             };
           const body = remoteCrew?.body(id);
           return body
@@ -1254,7 +1254,7 @@ async function buildWorld(
                 root: body.crew.root,
                 held: body.held,
                 joints: body.crew.joints,
-                play: (clip) => body.crew.play(clip as never),
+                play: (clip, lastsS) => body.crew.play(clip as never, lastsS),
               }
             : undefined;
         },

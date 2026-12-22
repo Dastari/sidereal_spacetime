@@ -895,7 +895,12 @@ export async function createVoxelCrewVisual(
   let lastShot: number | bigint | undefined;
   let lastAction: number | undefined;
   let oneShot:
-    | { clip: VoxelCrewAction; layer: "upper" | "full"; group: AnimationGroup }
+    | {
+        clip: VoxelCrewAction;
+        layer: "upper" | "full";
+        group: AnimationGroup;
+        speed: number;
+      }
     | undefined;
   let layers: VoxelCrewLayers | undefined;
   let variant: VoxelCrewVariant = "male";
@@ -1150,7 +1155,7 @@ export async function createVoxelCrewVisual(
       voxelCrewActionLayer(oneShot.clip, true) === "upper"
     ) {
       const frame = oneShot.group.getCurrentFrame();
-      startOneShot(oneShot.clip, motion);
+      startOneShot(oneShot.clip, motion, oneShot.speed);
       oneShot.group.goToFrame(frame);
     }
     // one-shot triggers
@@ -1181,13 +1186,17 @@ export async function createVoxelCrewVisual(
     apply(motion);
   };
 
-  const startOneShot = (clip: VoxelCrewAction, motion: VoxelCrewMotion) => {
+  const startOneShot = (
+    clip: VoxelCrewAction,
+    motion: VoxelCrewMotion,
+    speed = 1,
+  ) => {
     if (poseClass(motion) === "pistol1h" && clip.startsWith("pistol."))
       clip = clip.replace("pistol.", "pistol1h.") as VoxelCrewAction;
     const layer = voxelCrewActionLayer(clip, motion.moving || !!motion.eva);
     const group = groupFor(clip, layer === "upper" ? "upper" : "full");
     if (!group) return;
-    oneShot = { clip, layer, group };
+    oneShot = { clip, layer, group, speed };
     group.onAnimationGroupEndObservable.addOnce(() => {
       if (oneShot?.group === group) {
         oneShot = undefined;
@@ -1213,7 +1222,7 @@ export async function createVoxelCrewVisual(
         clip: shot.clip,
         mask: "full",
         loop: false,
-        speed: 1,
+        speed: shot.speed,
         restart: restartOneShot,
       });
     } else if ("full" in layers) {
@@ -1228,7 +1237,7 @@ export async function createVoxelCrewVisual(
           clip: shot.clip,
           mask: "upper",
           loop: false,
-          speed: 1,
+          speed: shot.speed,
           restart: restartOneShot,
         });
       } else
@@ -1250,7 +1259,7 @@ export async function createVoxelCrewVisual(
           clip: shot.clip,
           mask: "upper",
           loop: false,
-          speed: 1,
+          speed: shot.speed,
           restart: restartOneShot,
         });
       else
@@ -1529,9 +1538,15 @@ export async function createVoxelCrewVisual(
       armedClass = cls;
       update(lastInput);
     },
-    play(action: VoxelCrewAction) {
-      if (operatorPose) return;
-      if (!options.mannequin) startOneShot(action, lastMotion);
+    /** Play a gesture once, over its own time or stretched to `lastsS` seconds. */
+    play(action: VoxelCrewAction, lastsS?: number) {
+      if (operatorPose || options.mannequin) return;
+      const clip = CREW_STUDY.clips[action];
+      startOneShot(
+        action,
+        lastMotion,
+        lastsS && clip ? clip.frames / clip.fps / lastsS : 1,
+      );
     },
     /** The r002/r003 equipment pose controller targets the legacy 16-bone rig; not available here. */
     createPoseController: undefined,
