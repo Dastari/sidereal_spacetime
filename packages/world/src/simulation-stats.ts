@@ -1,5 +1,5 @@
 import type { SharedPhysicsReport } from "./shared-world-physics";
-type TickWindow = {
+export type TickWindow = {
   id: number;
   last: bigint;
   elapsed: number;
@@ -9,19 +9,14 @@ type TickWindow = {
   overloads: number;
   steps: number;
   impacts: number;
+  physicsSteps: number;
 };
-/** Sample scheduled callbacks, never infer CPU usage from wall time. */
-export function sampleSchedule(
-  previous: TickWindow | null | undefined,
-  now: bigint,
-  report: Pick<
-    SharedPhysicsReport,
-    "bodyCount" | "impacts" | "status" | "reason"
-  >,
-) {
-  const empty = {
+/** Statistics of nothing yet. A sleeping world keeps this: its steps come in batches, so
+ * their timing says nothing about the server. */
+export function emptyWindow(last: bigint, physicsSteps: number): TickWindow {
+  return {
     id: 0,
-    last: now,
+    last,
     elapsed: 0,
     count: 0,
     peak: 0,
@@ -29,7 +24,21 @@ export function sampleSchedule(
     overloads: 0,
     steps: 0,
     impacts: 0,
+    physicsSteps,
   };
+}
+/** Sample scheduled callbacks, never infer CPU usage from wall time. */
+export function sampleSchedule(
+  previous: TickWindow | null | undefined,
+  now: bigint,
+  report: Pick<
+    SharedPhysicsReport,
+    "bodyCount" | "impacts" | "status" | "reason" | "advanced"
+  >,
+) {
+  const physicsSteps =
+    (previous?.physicsSteps ?? 0) + Number(!!report.advanced);
+  const empty = emptyWindow(now, physicsSteps);
   if (!previous || now <= previous.last) return { window: empty };
   const ms = Number(now - previous.last) / 1000;
   const window = {
@@ -49,6 +58,7 @@ export function sampleSchedule(
           (report.status === "idle" && !report.reason),
       ),
     impacts: previous.impacts + report.impacts,
+    physicsSteps,
   };
   if (window.count < 20) return { window };
   return {

@@ -9,6 +9,11 @@ import {
 } from "@sidereal/sim/station-structure";
 import type { StationPlace, StationReadContext } from "./station-visit";
 import { stationStructureOf } from "./station-visit";
+import {
+  berthPassages,
+  withBerthPassages,
+} from "@sidereal/sim/station-berth-floor";
+import { berthedShips } from "./station-berths";
 import { settleOnWays, stationWaysNow } from "./station-ways";
 
 export function stationPassages(
@@ -16,7 +21,12 @@ export function stationPassages(
   stationId: string,
 ): StationPassages {
   const station = stationStructureOf(ctx, stationId);
-  return station ? stationWaysNow(ctx, stationId, station) : CLOSED_PASSAGES;
+  if (!station) return CLOSED_PASSAGES;
+  return withBerthPassages(
+    stationWaysNow(ctx, stationId, station),
+    // Collars and ships in the bays (docking lane).
+    berthPassages(station.plan, berthedShips(ctx.db, stationId)),
+  );
 }
 
 /** Where a step ends: on another deck by a stair, or into a lift cabin. A pure

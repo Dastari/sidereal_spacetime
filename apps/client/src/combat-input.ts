@@ -38,10 +38,13 @@ export function createCombatInput(options: {
   ) => Promise<unknown>;
   /** Request a reload (R, or pulling the trigger on an empty weapon). */
   reload?: (itemId: string, revision: bigint) => Promise<unknown>;
+  /** The trigger was pulled on an empty weapon: once per pull. */
+  empty?: () => void;
   error: (error: unknown) => void;
   now?: () => number;
 }) {
   let held = false,
+    clicked = false,
     busy = false,
     disposed = false,
     lastFire = -Infinity,
@@ -114,6 +117,8 @@ export function createCombatInput(options: {
         !weapon.reloading
       ) {
         if (weapon.energy < weapon.shotCost) {
+          if (!clicked) options.empty?.();
+          clicked = true;
           // Pulling the trigger on an empty weapon reloads it where the weapon allows.
           await reload();
         } else if (now() - lastFire >= weapon.cooldownMs) {
@@ -136,6 +141,7 @@ export function createCombatInput(options: {
     trigger(pressed: boolean) {
       held = pressed;
       if (pressed) {
+        clicked = false;
         pendingPress = active() ? options.state().weapon?.itemId : undefined;
         void tick();
       }

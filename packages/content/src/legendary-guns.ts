@@ -66,6 +66,95 @@ export const LEGENDARY_GUNS: readonly GunItem[] = [
     fxProfile: "ballistic.heavy-gun",
     art: "legendary-guns-r001",
   },
+  {
+    id: "legend-lp4-proctor",
+    name: "LP-4 Proctor",
+    role: "Sidearm",
+    rules: "pistol",
+    hold: "pistol",
+    massKg: 1.1,
+    fxProfile: "laser.pistol",
+    art: "legendary-guns-r001",
+  },
+  {
+    id: "legend-ls9-tandem",
+    name: "LS-9 Tandem",
+    role: "Rapid fire",
+    rules: "smg",
+    hold: "smg",
+    massKg: 2.6,
+    fxProfile: "laser.smg",
+    art: "legendary-guns-r001",
+  },
+  {
+    id: "legend-pc17-vedette",
+    name: "PC-17 Vedette",
+    role: "Close to mid range",
+    rules: "compact-carbine",
+    hold: "compact-carbine",
+    massKg: 3.2,
+    fxProfile: "plasma.carbine",
+    art: "legendary-guns-r001",
+  },
+  {
+    id: "legend-la8-halyard",
+    name: "LA-8 Halyard",
+    role: "Laser rifle",
+    rules: "beam-rifle",
+    hold: "rifle",
+    massKg: 3.8,
+    fxProfile: "laser.assault-rifle",
+    art: "legendary-guns-r001",
+  },
+  {
+    id: "legend-am20-headland",
+    name: "AM-20 Headland",
+    role: "Long range",
+    rules: "long-rifle",
+    hold: "rifle",
+    massKg: 4.4,
+    fxProfile: "ballistic.sniper-rifle",
+    art: "legendary-guns-r001",
+  },
+  {
+    id: "legend-lx14-plumbline",
+    name: "LX-14 Plumbline",
+    role: "Laser long range",
+    rules: "rail-rifle",
+    hold: "rail-rifle",
+    massKg: 5.2,
+    fxProfile: "laser.sniper-rifle",
+    art: "legendary-guns-r001",
+  },
+  {
+    id: "legend-pr2-overmatch",
+    name: "PR-2 Overmatch",
+    role: "Plasma long range",
+    rules: "rail-rifle",
+    hold: "rail-rifle",
+    massKg: 5.2,
+    fxProfile: "plasma.sniper-rifle",
+    art: "legendary-guns-r001",
+  },
+  {
+    id: "legend-ps16-scour",
+    name: "PS-16 Scour",
+    role: "Close range",
+    rules: "shotgun",
+    hold: "shotgun",
+    massKg: 3.6,
+    fxProfile: "plasma.shotgun",
+    art: "legendary-guns-r001",
+  },
+  {
+    id: "legend-cb1-shearline",
+    name: "CB-1 Shearline",
+    role: "Blade",
+    rules: "baton",
+    hold: "baton",
+    massKg: 0.8,
+    art: "legendary-guns-r001",
+  },
 ];
 
 /** Seconds into the reload when the old magazine leaves, the new one is home and the action closes, as
@@ -74,5 +163,6 @@ export function legendaryGunReload(id: string) {
   if (id === "legend-hr12-bailiff") return { out: 0.29, in: 0.83, ready: 1.13 };
   if (id === "legend-bs12-hatchway")
     return { out: 0.17, in: 0.83, ready: 1.46 };
+  if (id === "legend-lp4-proctor") return { out: 0.21, in: 1.04, ready: 1.17 };
   return { out: 0.21, in: 1.04, ready: 1.25 };
 }

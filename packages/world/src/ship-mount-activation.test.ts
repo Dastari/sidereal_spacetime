@@ -1741,6 +1741,8 @@ function scannerFixture(id = "fed.l.bastion") {
   ctx.db.bodyWorldMotion = rows("bodyId");
   ctx.db.stationInstance = rows("stationId");
   ctx.db.constructionFlightCompiled = rows("shipId");
+  ctx.db.scannerMarkKey = rows("id");
+  ctx.db.scannerMarkKey.insert({ id: 1, value: "server", sinceMicros: 0n });
   const plot = () => ownScannerPlot(ctx)[0];
   return { ...f, local, plot };
 }
@@ -1782,6 +1784,13 @@ test("the Bastion plots signals outside discovery without extending visual motio
   expect(ownScannerContacts(ctx)).toEqual([]);
   const key = plot().echoes[0].contactId;
   expect(plot().echoes[0].contactId).toBe(key);
+  // Another key gives another mark, so a client cannot match it with an id it knows.
+  const secret = ctx.db.scannerMarkKey.id.find(1);
+  secret.value = "later";
+  expect(plot().echoes[0].contactId).not.toBe(key);
+  secret.value = "";
+  expect(plot().echoes).toEqual([]);
+  secret.value = "server";
   local.heading = Math.PI;
   expect(plot().echoes).toHaveLength(1);
   expect(plot().echoes[0].contactId).not.toBe(key);

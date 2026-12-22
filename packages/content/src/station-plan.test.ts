@@ -10,7 +10,7 @@ const copy = () => structuredClone(KEYSTONE_PLAN) as StationPlan;
 
 it("can be built: on the grid, no overlaps, every room reachable", () => {
   expect(stationPlanErrors(KEYSTONE_PLAN)).toEqual([]);
-  expect(KEYSTONE_PLAN.rooms.filter((r) => r.kind !== "void")).toHaveLength(75);
+  expect(KEYSTONE_PLAN.rooms.filter((r) => r.kind !== "void")).toHaveLength(77);
 });
 
 it("gives every room its own door code", () => {
@@ -49,6 +49,21 @@ it("opens only the four places the owner chose to eyes outside", () => {
   ]);
   expect(open.filter((r) => r.access === "staff").map((r) => r.id)).toEqual([
     "fcontrol",
+  ]);
+});
+
+it("reports a cargo bay that cannot work", () => {
+  const plan = copy(),
+    [bay] = plan.cargoBays!;
+  bay!.landing[2] += 6;
+  bay!.store.rect[0] = 40;
+  bay!.emitters[0]!.at = [41, 150];
+  plan.links.find(({ id }) => id === "cargo-lift-2")!.stops.pop();
+  expect(stationPlanErrors(plan)).toEqual([
+    "C1 has its store outside ware",
+    "C1-beam-1 is outside cargo",
+    "C1 lands crates on cargo-lift-1",
+    "C1 uses cargo-lift-2, which does not stop there",
   ]);
 });
 
