@@ -118,11 +118,12 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
               for (const node of asset.rootNodes) node.parent = placement;
             }
             placement.name = "ground-surface:" + row.id;
-            // A box of hand ammunition is as small as its one or two bag cells.
-            if (AMMO_ITEM_IDS.includes(d.id))
-              placement.scaling.setAll(d.height > 1 ? 0.6 : 0.42);
-            // Anything with a grip lies on its side.
-            if (d.equipSlot === "hand") placement.rotation.z = Math.PI / 2;
+            const magazine = AMMO_ITEM_IDS.includes(d.id);
+            // Larger than the one in the gun, so that it can be seen on a deck.
+            if (magazine) placement.scaling.setAll(0.55);
+            // Anything with a grip lies on its side, and so does a magazine.
+            if (magazine || d.equipSlot === "hand")
+              placement.rotation.z = Math.PI / 2;
             for (const mesh of placement.getChildMeshes())
               mesh.computeWorldMatrix(true);
             const bounds = placement.getHierarchyBoundingVectors(true);

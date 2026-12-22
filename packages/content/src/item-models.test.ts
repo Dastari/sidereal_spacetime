@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CREW_STUDY, FIELD_ITEMS } from "./crew-study";
+import { CREW_STUDY, FIELD_ITEMS, MILITARY_GUN_CATALOG } from "./crew-study";
 import iconCatalog from "./item-icons.catalog.json";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { itemModel, itemModelIcon } from "./item-models";
+import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
+import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const file = (url: string) =>
@@ -26,6 +28,16 @@ describe("one model per item", () => {
     ).toEqual([]);
   });
 
+  it("gives every kind of ammunition a shape and a picture of its own", () => {
+    const kinds = [
+      ...AMMO_ITEM_IDS,
+      "power-cell",
+      ...SHIP_AMMO_DEFINITIONS.map((d) => d.id),
+    ].map((id) => itemModel({ id })!);
+    expect(new Set(kinds.map((m) => m.near)).size).toBe(13);
+    expect(new Set(kinds.map((m) => m.icon)).size).toBe(13);
+  });
+
   it("ships every model file unchanged", () => {
     for (const { d, m } of modelled) {
       if (!m) continue;
@@ -39,8 +51,9 @@ describe("one model per item", () => {
 
   it("bakes each picture from the model it stands for", () => {
     for (const { d, m } of modelled) {
-      // The backpack's picture is on the sheet of worn gear; a packed box shows its contents.
-      if (!m?.key || m.packed) continue;
+      // The backpack's picture is on the sheet of worn gear; a packed box shows its contents. The
+      // military guns come with pictures of their own.
+      if (!m?.key || m.packed || m.key in MILITARY_GUN_CATALOG.items) continue;
       expect(m.icon, `${d.id} has no picture of its model`).toBeDefined();
       expect(sha(file(m.icon!)), d.id).toBe(icons[m.key].sha256);
       expect(

@@ -1,7 +1,7 @@
 {
   "revision": "field-items-r001",
-  "status": "look approved by the owner 2026-12-23",
-  "sourceCommit": "c27b210c7f6cea401cd857b77c076f573da00ea6",
+  "status": "look approved by the owner 2026-12-23; ammunition other than ammo_box awaits owner review",
+  "sourceCommit": "5598e821b07c447fd158264511142b07bd81cf36",
   "items": {
     "item.ammo_box": {
       "files": {
@@ -62,6 +62,142 @@
         "accent": "#a93226",
         "emit": "#ffae48",
         "emit_b": "#ffae48"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.mag_carbine": {
+      "files": {
+        "lod0": {
+          "file": "field/mag_carbine.glb",
+          "sha256": "42627796c5fdf2b6b7f045f032c2a6c2200ed1f3033540a37b8d7d26a93b0b4e",
+          "bytes": 46244,
+          "tris": 536
+        },
+        "lod1": {
+          "file": "field/mag_carbine.lod1.glb",
+          "sha256": "3fd32a3655a1b7c6b50d1c9cdb418df009c79f69ce6d30430ce759f38e754606",
+          "bytes": 18032,
+          "tris": 162
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#7b8692",
+        "metal": "#cf9f4c",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#b5673a",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#7da63f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.mag_heavy_slug": {
+      "files": {
+        "lod0": {
+          "file": "field/mag_heavy_slug.glb",
+          "sha256": "1e49df959969b798e52ae6a50d9d2ab75235d570e99ab4d02b01ddc4108f0308",
+          "bytes": 75328,
+          "tris": 952
+        },
+        "lod1": {
+          "file": "field/mag_heavy_slug.lod1.glb",
+          "sha256": "af6dc0b0f394dd81d5a044a2528522f5c05bc9a41a85b8374c02db7b603d6ac1",
+          "bytes": 24672,
+          "tris": 246
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#7b8692",
+        "metal": "#cf9f4c",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#8d5a3c",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#e0922a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.mag_penetrator": {
+      "files": {
+        "lod0": {
+          "file": "field/mag_penetrator.glb",
+          "sha256": "4a069620b1520b025e7ae185feccaccdf0f144e46247cd5ae30b6bdde050d40e",
+          "bytes": 79276,
+          "tris": 1130
+        },
+        "lod1": {
+          "file": "field/mag_penetrator.lod1.glb",
+          "sha256": "cedfbfc261108cdcc05aace124623dfe29012d9d817f618900d54e0d35195949",
+          "bytes": 29716,
+          "tris": 310
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#7b8692",
+        "metal": "#cf9f4c",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#2c3138",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#8b66c8"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.mag_sidearm": {
+      "files": {
+        "lod0": {
+          "file": "field/mag_sidearm.glb",
+          "sha256": "8426274bf8b33fb3f8d1f24eebdaec2869488b6920eaf34558cddd8b3bfd9e2c",
+          "bytes": 37100,
+          "tris": 436
+        },
+        "lod1": {
+          "file": "field/mag_sidearm.lod1.glb",
+          "sha256": "0b8dedce7c0a87bd02f89137b4eb4de2f92e5540f4876b7d17c37033a678fe5b",
+          "bytes": 15948,
+          "tris": 134
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#7b8692",
+        "metal": "#cf9f4c",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#b5673a",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#3f9fc4"
       },
       "families": {
         "suit_primary": "plastic",
@@ -173,6 +309,40 @@
         "accent": "#b4441c",
         "emit": "#35c4ff",
         "emit_b": "#ffa53a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.pack_scatter": {
+      "files": {
+        "lod0": {
+          "file": "field/pack_scatter.glb",
+          "sha256": "1eb9f9d3f7280e70eac3c427c7e7ec0b217eb508a18a1c8700bb50f7feaa93a4",
+          "bytes": 60996,
+          "tris": 804
+        },
+        "lod1": {
+          "file": "field/pack_scatter.lod1.glb",
+          "sha256": "7943d3797757650405f97ac200763da3b9f4f34c13d6fe41f669f8b2853afa86",
+          "bytes": 23360,
+          "tris": 230
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#7b8692",
+        "metal": "#cf9f4c",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#7c2a22",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#b83a2c"
       },
       "families": {
         "suit_primary": "plastic",
@@ -312,6 +482,210 @@
         "accent": "#d9a441",
         "emit": "#35c4ff",
         "emit_b": "#ffa53a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.ship_cannon": {
+      "files": {
+        "lod0": {
+          "file": "field/ship_cannon.glb",
+          "sha256": "30e63fb9c269e1bc25df1ae713b833846fa47adeaf6a6aa88dd01ab89ee35c28",
+          "bytes": 90460,
+          "tris": 1194
+        },
+        "lod1": {
+          "file": "field/ship_cannon.lod1.glb",
+          "sha256": "284bfc833cf33a21a8769018675eb06e566bcaae4f47ef9fd3f060c4e97614f8",
+          "bytes": 42676,
+          "tris": 502
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#7b8692",
+        "metal": "#cf9f4c",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#59636e",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#59633f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.ship_flak": {
+      "files": {
+        "lod0": {
+          "file": "field/ship_flak.glb",
+          "sha256": "89acc97516ee405bdc21c5f29e02583d111616fb414e7527204b19da488bac20",
+          "bytes": 111116,
+          "tris": 1568
+        },
+        "lod1": {
+          "file": "field/ship_flak.lod1.glb",
+          "sha256": "c9755f27dddfac8592ef70219dbac04e08a9162352e6d954a54b01a3dacc0d40",
+          "bytes": 46760,
+          "tris": 540
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#7b8692",
+        "metal": "#cf9f4c",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#b83a2c",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#59633f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.ship_missile": {
+      "files": {
+        "lod0": {
+          "file": "field/ship_missile.glb",
+          "sha256": "ceeef3c53aaa413a918bc271dd0ff1893d3e9b1ce33db7125ab9a947e1cfc0d2",
+          "bytes": 51716,
+          "tris": 642
+        },
+        "lod1": {
+          "file": "field/ship_missile.lod1.glb",
+          "sha256": "c8e25cf9c584cfcff82872cb1ad174034996eeed990dc8fdbd33f31217257876",
+          "bytes": 30684,
+          "tris": 330
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#d3d6d6",
+        "metal": "#7b8692",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#b83a2c",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#59633f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.ship_pd": {
+      "files": {
+        "lod0": {
+          "file": "field/ship_pd.glb",
+          "sha256": "a4744ec2bfa731811e3319e7961418eab198f0d04d9d7c97846188dd6ebeeed1",
+          "bytes": 117064,
+          "tris": 1672
+        },
+        "lod1": {
+          "file": "field/ship_pd.lod1.glb",
+          "sha256": "3d86ddb2cdca75a518a140f9b01140c3ac6acfb8e3087ba6dda593fb0bd6b8d5",
+          "bytes": 44392,
+          "tris": 508
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#7b8692",
+        "metal": "#cf9f4c",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#e0b53a",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#59633f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.ship_rail": {
+      "files": {
+        "lod0": {
+          "file": "field/ship_rail.glb",
+          "sha256": "31d23d7788ce683b2e6327a0127232f11f8cee580c81f0d8e66eb4445f263aa7",
+          "bytes": 47392,
+          "tris": 668
+        },
+        "lod1": {
+          "file": "field/ship_rail.lod1.glb",
+          "sha256": "bf746315f7727be87df1c80420aee6c8d21e940c499ebe91577e9916c2fbb050",
+          "bytes": 31744,
+          "tris": 340
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#7b8692",
+        "metal": "#6f9fc0",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#39424e",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#59633f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.ship_torpedo": {
+      "files": {
+        "lod0": {
+          "file": "field/ship_torpedo.glb",
+          "sha256": "777a8ec5dda34ca09f919b56606a0ecbbe1c5a0b34d58b09217e5b544af91127",
+          "bytes": 50820,
+          "tris": 642
+        },
+        "lod1": {
+          "file": "field/ship_torpedo.lod1.glb",
+          "sha256": "fa8d664096888bff8eb08975ec7df55cc720d152ae080409b882204495c769bb",
+          "bytes": 23788,
+          "tris": 242
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#4b5663",
+        "metal": "#e0b53a",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "accent": "#b83a2c",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#59633f"
       },
       "families": {
         "suit_primary": "plastic",

@@ -5,7 +5,6 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
-import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import {
   INVENTORY_DEFINITIONS,
   REPAIR_STOCK_ITEM_IDS,
@@ -41,8 +40,8 @@ describe("ground item meshes", () => {
     expect(byId("medkit")).toBe(
       "/assets/crew/field-items-r001/field/med_kit.lod1.glb",
     );
-    expect(new Set(AMMO_ITEM_IDS.map(byId))).toEqual(
-      new Set(["/assets/crew/field-items-r001/field/ammo_box.lod1.glb"]),
+    expect(byId("ammo-mag-sidearm")).toBe(
+      "/assets/crew/field-items-r001/field/mag_sidearm.lod1.glb",
     );
     expect(new Set(REPAIR_STOCK_ITEM_IDS.map(byId))).toEqual(
       new Set(["/assets/crew/field-items-r001/field/repair_box.lod1.glb"]),

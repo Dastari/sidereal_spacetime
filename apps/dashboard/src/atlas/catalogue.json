@@ -23827,6 +23827,70 @@
     ]
   },
   {
+    "id": "crew/field-items-r001/field/mag_carbine",
+    "name": "Mag carbine",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/mag_carbine.glb",
+    "triangles": 536,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/mag_carbine.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/mag_heavy_slug",
+    "name": "Mag heavy slug",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/mag_heavy_slug.glb",
+    "triangles": 952,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/mag_heavy_slug.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/mag_penetrator",
+    "name": "Mag penetrator",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/mag_penetrator.glb",
+    "triangles": 1130,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/mag_penetrator.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/mag_sidearm",
+    "name": "Mag sidearm",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/mag_sidearm.glb",
+    "triangles": 436,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/mag_sidearm.png"
+  },
+  {
     "id": "crew/field-items-r001/field/med_kit",
     "name": "Med kit",
     "group": "Equipment",
@@ -23879,6 +23943,22 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/multi_tool.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/pack_scatter",
+    "name": "Pack scatter",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/pack_scatter.glb",
+    "triangles": 804,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/pack_scatter.png"
   },
   {
     "id": "crew/field-items-r001/field/power_cell",
@@ -23951,6 +24031,102 @@
       "slot:visor@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/scanner.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/ship_cannon",
+    "name": "Ship cannon",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/ship_cannon.glb",
+    "triangles": 1194,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/ship_cannon.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/ship_flak",
+    "name": "Ship flak",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/ship_flak.glb",
+    "triangles": 1568,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/ship_flak.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/ship_missile",
+    "name": "Ship missile",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/ship_missile.glb",
+    "triangles": 642,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/ship_missile.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/ship_pd",
+    "name": "Ship pd",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/ship_pd.glb",
+    "triangles": 1672,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/ship_pd.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/ship_rail",
+    "name": "Ship rail",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/ship_rail.glb",
+    "triangles": 668,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/ship_rail.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/ship_torpedo",
+    "name": "Ship torpedo",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/ship_torpedo.glb",
+    "triangles": 642,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/ship_torpedo.png"
   },
   {
     "id": "crew/heads/v1/accessories",

@@ -1,6 +1,4 @@
 import { drawTransferSlot, SLOT_ACCEPT, SLOT_REJECT } from "./slot-grid";
-import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
-import { supplyIconIds } from "./supply-icons";
 import { paintChannels } from "./gear-paint";
 import {
   schemeColours,
@@ -1081,19 +1079,8 @@ test("no item tooltip while dragging, nor after the drop until the pointer moves
   expect(tooltip()).toBe(true);
 });
 
-test("each shipped revision has a supply glyph or a non-empty image crop, including legacy aliases", () => {
-  const glyphs = new Set(supplyIconIds);
-  expect(glyphs).toEqual(new Set(AMMO_ITEM_IDS));
-  expect(
-    new Set(
-      INVENTORY_DEFINITIONS.filter((d) => glyphs.has(d.id)).map((d) => d.id),
-    ),
-  ).toEqual(glyphs);
-  const urls = new Set(
-    INVENTORY_DEFINITIONS.filter((d) => !glyphs.has(d.id)).map(
-      inventoryIconUrl,
-    ),
-  );
+test("each shipped revision has a non-empty image crop, including legacy aliases", () => {
+  const urls = new Set(INVENTORY_DEFINITIONS.map(inventoryIconUrl));
   expect(new Set(Object.keys(iconCrops))).toEqual(urls);
   for (const [left, top, right, bottom] of Object.values(iconCrops)) {
     expect(left).toBeGreaterThanOrEqual(0);

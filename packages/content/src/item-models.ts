@@ -17,8 +17,7 @@ import {
   REPAIR_STOCK_ITEM_IDS,
   type InventoryDefinition,
 } from "./inventory";
-import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
-import { AMMO_ITEM_IDS } from "./weapon-ammunition";
+import { shipAmmoItemId } from "./ship-ammunition";
 
 export interface ItemModel {
   /** Entry in `CREW_STUDY.items`; undefined for the worn backpack. */
@@ -32,17 +31,23 @@ export interface ItemModel {
   packed?: true;
 }
 
-/** Items that are never held, by the model that shows them. Ammunition and repair stock are packed
- * goods: their box says the kind, and their picture shows the contents. */
+/** Items that are never held, by the model that shows them. Hand magazines have the shape of the ones
+ * the military guns load. Repair stock is packed: its box is shared, its picture shows the contents. */
 const GOODS: ReadonlyMap<string, { key: string; packed?: true }> = new Map([
   ["power-cell", { key: "item.power_cell" }],
   ["resource-canister", { key: "item.resource_canister" }],
-  ...SHIP_AMMO_DEFINITIONS.map(
-    (d) => [d.id, { key: "item.ammo_box" }] as const,
-  ),
-  ...AMMO_ITEM_IDS.map(
-    (id) => [id, { key: "item.ammo_box", packed: true }] as const,
-  ),
+  ["ammo-mag-sidearm", { key: "item.mag_sidearm" }],
+  ["ammo-mag-carbine", { key: "item.mag_carbine" }],
+  ["ammo-mag-heavy-slug", { key: "item.mag_heavy_slug" }],
+  ["ammo-pack-scatter", { key: "item.pack_scatter" }],
+  ["ammo-mag-penetrator", { key: "item.mag_penetrator" }],
+  [shipAmmoItemId("pd-20mm"), { key: "item.ship_pd" }],
+  [shipAmmoItemId("ac-30mm"), { key: "item.ammo_box" }],
+  [shipAmmoItemId("flak-40mm"), { key: "item.ship_flak" }],
+  [shipAmmoItemId("cannon-60mm"), { key: "item.ship_cannon" }],
+  [shipAmmoItemId("rail-slug"), { key: "item.ship_rail" }],
+  [shipAmmoItemId("missile-std"), { key: "item.ship_missile" }],
+  [shipAmmoItemId("torpedo-hvy"), { key: "item.ship_torpedo" }],
   ...REPAIR_STOCK_ITEM_IDS.map(
     (id) => [id, { key: "item.repair_box", packed: true }] as const,
   ),

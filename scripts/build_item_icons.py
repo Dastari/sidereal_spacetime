@@ -23,7 +23,7 @@ OUT = ROOT / "assets/runtime/crew/field-items-r001/icons"
 CELL_PX = 96
 SAMPLES = 3
 # Degrees to turn a model so that its best side shows; hand items show their left side.
-TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "data_pad": -90, "drone": 62, "cargo_box": 62, "shield_pack": -30}
+TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "cargo_box": 62, "shield_pack": -30}
 # Held upright in the fist, but longer than they are tall in the bag: laid down with the top forward.
 LAID = {"baton", "flashlight", "wrench", "utility_cutter"}
 TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
@@ -36,12 +36,13 @@ def wanted():
     return json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
         import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
         import {itemModel} from './packages/content/src/item-models';
+        import {MILITARY_GUN_CATALOG} from './packages/content/src/crew-study';
         import {CREW_ITEMS} from './packages/content/src/crew-items';
         import {handheldPalette} from './packages/render/src/equipment/handheld-style';
         const out = {};
         for (const d of INVENTORY_DEFINITIONS) {
           const m = itemModel(d);
-          if (!m?.key || m.packed || out[m.key]) continue;
+          if (!m?.key || m.packed || out[m.key] || m.key in MILITARY_GUN_CATALOG.items) continue;  // Those guns ship their own pictures.
           const item = CREW_ITEMS.find(i => i.id === d.crewItemId);
           const cells = item ? item.grid : d;
           out[m.key] = {url: m.near, palette: (item && handheldPalette(item)) ?? {}, cells: [cells.width, cells.height]};
