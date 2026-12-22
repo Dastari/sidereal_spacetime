@@ -1,0 +1,560 @@
+/** Draws a running factory floor (#469). It reads the simulation state and never
+ * writes it. Each load is drawn between the place it left and the place it holds,
+ * along the lane of the piece, so motion is exact at any speed and any pause. */
+import type { Scene } from "@babylonjs/core/scene";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import {
+  BELT_SPEEDS,
+  BELT_Z_M,
+  BUFFER_UNITS,
+  LEVEL_M,
+  lanePose,
+  pieceShape,
+  type PieceKind,
+} from "@sidereal/content/conveyor";
+import {
+  FloorIndex,
+  type ConveyorPiece,
+  type FloorPort,
+} from "@sidereal/sim/conveyor-layout";
+import {
+  FROM_BUFFER,
+  FROM_PORT,
+  pieceState,
+  type Load,
+  type PieceState,
+} from "@sidereal/sim/conveyor-network";
+import type { Floor } from "@sidereal/sim/factory-floor";
+import {
+  Batch,
+  batchMesh,
+  conveyorMaterials,
+  type PartKind,
+  crateShape,
+  type PieceShapes,
+} from "./assets";
+import type { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { MachineView } from "./machines";
+
+/** Light per state. Amber waits, red needs a person, dark has no power. */
+export const STATE_LIGHT: Record<
+  PieceState,
+  readonly [number, number, number]
+> = {
+  running: [0.06, 1.0, 0.42],
+  idle: [0.13, 0.3, 0.42],
+  blocked: [1.0, 0.46, 0.03],
+  unpowered: [0.03, 0.035, 0.045],
+  damaged: [1.0, 0.05, 0.04],
+  obstructed: [1.0, 0.08, 0.3],
+};
+const STANDS: Partial<Record<PieceKind, readonly [number, number][]>> = {
+  "corner-left": [
+    [-0.41, 0.41],
+    [-0.36, -0.36],
+    [0.36, 0.36],
+  ],
+  "corner-right": [
+    [-0.41, -0.41],
+    [-0.36, 0.36],
+    [0.36, -0.36],
+  ],
+  "ramp-up": [
+    [0.12, 0.365],
+    [0.12, -0.365],
+    [1.2, 0.365],
+    [1.2, -0.365],
+  ],
+};
+const CORNERS: readonly [number, number][] = [
+  [-0.41, -0.41],
+  [-0.41, 0.41],
+  [0.41, -0.41],
+  [0.41, 0.41],
+];
+type Spot = { x: number; y: number; z: number; yaw: number; pitch: number };
+type SlotPlace = {
+  piece: ConveyorPiece;
+  /** Lane that starts at, or runs through, this slot. */
+  enter: number;
+  leave: number;
+  u: number;
+};
+/** Force a look or a state, for a sheet of loose pieces. */
+export type FloorViewOverride = {
+  look?: (p: ConveyorPiece) => string | undefined;
+  state?: (p: ConveyorPiece) => PieceState | undefined;
+};
+type Ghost = { load: Load; slot: number; port?: FloorPort; age: number };
+const metres = (p: ConveyorPiece) =>
+  p.kind.startsWith("ramp")
+    ? 2
+    : p.kind.startsWith("lift")
+      ? 1 + (p.rise ?? 1) * LEVEL_M
+      : 1;
+
+export function createFloorView(
+  scene: Scene,
+  shapes: PieceShapes,
+  stock: ReadonlyMap<string, VertexData>,
+  machines: ReadonlyMap<string, MachineView>,
+  /** Colour of a sorter plate per product. */
+  colourOf: (product: string) => readonly number[],
+) {
+  const materials = conveyorMaterials(scene);
+  const materialFor = (kind: PartKind, running: boolean) =>
+    kind === "belt"
+      ? running
+        ? materials.moving
+        : materials.still
+      : kind === "metal"
+        ? materials.metal
+        : kind === "lamp" || kind === "swatch" || kind === "gauge"
+          ? materials.lamp
+          : materials.plastic;
+  const batches = new Map<string, Batch>();
+  const casters: AbstractMesh[] = [];
+  let onMesh: ((mesh: AbstractMesh, casts: boolean) => void) | undefined;
+  const batch = (look: string, kind: PartKind, running = false) => {
+    const name = look + ":" + kind + (running ? ":run" : "");
+    let b = batches.get(name);
+    if (b) return b;
+    const shape = shapes.get(look)?.find((s) => s.kind === kind);
+    if (!shape) return;
+    const glow = kind === "lamp" || kind === "swatch" || kind === "gauge";
+    b = batchMesh(name, shape.data, scene, materialFor(kind, running), glow);
+    b.reset();
+    batches.set(name, b);
+    if (!glow) casters.push(b.mesh);
+    onMesh?.(b.mesh, !glow);
+    return b;
+  };
+  const loads = new Map<string, Batch>();
+  const loadBatch = (product: string) => {
+    let b = loads.get(product);
+    if (b) return b;
+    // Goods without a model of their own travel in a plain crate.
+    const data = stock.get(product) ?? crateShape();
+    b = batchMesh("load " + product, data, scene, materials.stock, false, 64);
+    loads.set(product, b);
+    casters.push(b.mesh);
+    onMesh?.(b.mesh, true);
+    return b;
+  };
+
+  let floor: Floor;
+  let force: FloorViewOverride = {};
+  let index: FloorIndex;
+  let places: SlotPlace[] = [];
+  let looks: string[] = [];
+  let posts: [number, number, number][] = [];
+  let beat = -1;
+  let previous: (Load | null)[] = [];
+  let ghosts: Ghost[] = [];
+  const pointer = new Map<string, number>();
+  const gateOpen = new Map<string, number>();
+  let lastSeconds = 0;
+
+  const world = (p: ConveyorPiece, s: ReturnType<typeof lanePose>): Spot => {
+    const a = (p.turns * Math.PI) / 2,
+      c = Math.round(Math.cos(a)),
+      n = Math.round(Math.sin(a));
+    return {
+      x: p.x + 0.5 + s.x * c - s.y * n,
+      y: p.y + 0.5 + s.x * n + s.y * c,
+      z: BELT_Z_M + p.level * LEVEL_M + s.z,
+      yaw: a + s.yaw,
+      pitch: s.pitch,
+    };
+  };
+  const on = (slot: number, lane: number, u: number) => {
+    const { piece } = places[slot];
+    return world(piece, lanePose(piece.kind, lane, u, piece.rise));
+  };
+
+  function setFloor(next: Floor, override: FloorViewOverride = {}) {
+    floor = next;
+    force = override;
+    index = new FloorIndex(floor.state.layout);
+    const { pieces } = floor.state.layout;
+    places = floor.net.slots.map(({ piece, local }) => {
+      const p = pieces[piece];
+      const shape = pieceShape(p.kind, p.rise);
+      const starts = shape.lanes.findIndex((l) => l.slots[0] === local);
+      const ends = shape.lanes.findIndex((l) => l.slots.at(-1) === local);
+      const any = shape.lanes.findIndex((l) => l.slots.includes(local));
+      return {
+        piece: p,
+        enter: starts < 0 ? any : starts,
+        leave: ends < 0 ? any : ends,
+        u: shape.slotAt[local],
+      };
+    });
+    looks = pieces.map((p) => force.look?.(p) ?? index.look(p));
+    posts = [];
+    for (const p of pieces) {
+      if (!p.level || index.support(p) !== "posts") continue;
+      const spots: readonly (readonly [number, number])[] =
+        p.kind === "straight"
+          ? // Every other metre is enough on a long straight.
+            sharesPosts(p)
+            ? []
+            : [
+                [0, 0.46],
+                [0, -0.46],
+              ]
+          : (STANDS[p.kind === "ramp-down" ? "ramp-up" : p.kind] ?? CORNERS);
+      for (const [x, y] of spots) {
+        const at = world(p, { x, y, z: 0, yaw: 0, pitch: 0 });
+        for (let l = 0; l < p.level; l++) posts.push([at.x, at.y, l * LEVEL_M]);
+      }
+    }
+    beat = floor.state.belts.beat;
+    previous = floor.state.belts.loads;
+    ghosts = [];
+  }
+  /** Standing between two others that have posts of their own. */
+  const sharesPosts = (p: ConveyorPiece) => {
+    if ((p.x + p.y) % 2 === 0) return false;
+    const [dx, dy] = [
+      [1, 0],
+      [0, 1],
+    ][p.turns % 2];
+    return [1, -1].every((s) => {
+      const q = index.piece(p.x + dx * s, p.y + dy * s, p.level);
+      return !!q && index.support(q) === "posts";
+    });
+  };
+  const wide = (p: ConveyorPiece) =>
+    p.level > 0 && (p.kind === "straight" || p.kind === "buffer");
+
+  function followBeat() {
+    const { belts } = floor.state;
+    if (belts.beat === beat) return;
+    if (belts.beat === beat + 1) {
+      const present = new Set(belts.loads.map((l) => l?.id));
+      ghosts = ghosts
+        .map((g) => ({ ...g, age: g.age + 1 }))
+        .filter((g) => g.age < 2 && g.port);
+      previous.forEach((load, slot) => {
+        if (!load || present.has(load.id)) return;
+        const { sink, piece, local } = floor.net.slots[slot];
+        if (sink !== undefined)
+          ghosts.push({ load, slot, port: floor.net.sinks[sink], age: 0 });
+        else if (floor.net.pieces[piece].kind === "buffer" && !local)
+          ghosts.push({ load, slot, age: 0 });
+      });
+    } else ghosts = [];
+    // Remember which way each splitter last sent a load.
+    belts.from.forEach((from, slot) => {
+      const s = floor.net.slots[slot];
+      const p = floor.net.pieces[s.piece];
+      if (
+        from >= 0 &&
+        from !== slot &&
+        (p.kind === "splitter" || p.kind === "sorter") &&
+        s.local
+      )
+        pointer.set(p.id, [0, 0, Math.PI / 2, -Math.PI / 2][s.local]);
+    });
+    beat = belts.beat;
+    previous = belts.loads;
+  }
+
+  /** Where the load of a slot is, `t` 0..1 through the beat. */
+  function spotOf(
+    slot: number,
+    from: number,
+    t: number,
+  ): Spot & { grow: number } {
+    const to = places[slot];
+    const length = metres(to.piece);
+    if (from === slot) return { ...on(slot, to.enter, to.u), grow: 1 };
+    if (from === FROM_PORT) {
+      const u = -0.25 + (to.u * length + 0.25) * t;
+      return {
+        ...on(slot, to.enter, u < 0 ? u : u / length),
+        grow: Math.min(1, 0.7 + t * 1.5),
+      };
+    }
+    if (from === FROM_BUFFER)
+      return { ...on(slot, 0, 0.5 + 0.25 * t), grow: Math.min(1, 0.6 + t) };
+    const a = places[from];
+    if (a.piece === to.piece) {
+      const lane = pieceShape(a.piece.kind, a.piece.rise).lanes.findIndex(
+        (l) =>
+          l.slots.includes(floor.net.slots[from].local) &&
+          l.slots.includes(floor.net.slots[slot].local),
+      );
+      return { ...on(slot, lane, a.u + (to.u - a.u) * t), grow: 1 };
+    }
+    const first = (1 - a.u) * metres(a.piece),
+      second = to.u * length;
+    const d = (first + second) * t;
+    return {
+      ...(d < first
+        ? on(from, a.leave, a.u + d / metres(a.piece))
+        : on(slot, to.enter, (d - first) / length)),
+      grow: 1,
+    };
+  }
+
+  /** `alpha` is the part of the next 50 ms step already passed. */
+  function update(alpha: number, blinkSeconds: number) {
+    followBeat();
+    const { state, net } = floor;
+    const ticks = BELT_SPEEDS[state.speed];
+    const t = Math.min(1, ((state.tick % ticks) + alpha) / ticks);
+    const seconds = (state.tick + alpha) / 20;
+    const elapsed = Math.max(0, seconds - lastSeconds);
+    lastSeconds = seconds;
+    for (const b of batches.values()) b.reset();
+    for (const b of loads.values()) b.reset();
+    materials.travel(t);
+    const { pieces, stores } = state.layout;
+    const blink = blinkSeconds % 0.9 < 0.5;
+
+    const place = (
+      look: string,
+      kinds: readonly PartKind[],
+      s: Spot,
+      light: readonly number[],
+      running: boolean,
+    ) => {
+      for (const kind of kinds)
+        batch(look, kind, kind === "belt" && running)?.add(
+          s.x,
+          s.y,
+          s.z,
+          s.yaw,
+          0,
+          1,
+          1,
+          kind === "lamp" ? light : undefined,
+        );
+    };
+    pieces.forEach((p, i) => {
+      const fault =
+        state.faults[p.id] ?? (state.powered ? undefined : "unpowered");
+      const now = force.state?.(p) ?? pieceState(net, state.belts, i, fault);
+      const tone = STATE_LIGHT[now];
+      const light = now === "damaged" && !blink ? STATE_LIGHT.unpowered : tone;
+      const tint = [...light, 1];
+      // Belts move only during a beat in which something on them moved.
+      const running = now === "running" && !state.belts.still[i];
+      const at = world(p, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
+      const look = looks[i];
+      if (p.kind.startsWith("lift")) {
+        const rise = p.rise ?? 1;
+        const parts = ["body", "metal", "belt", "lamp"] as const;
+        place(look + ".base", parts, at, tint, running);
+        for (let l = 0; l < rise; l++)
+          place(
+            look + ".shaft",
+            parts,
+            { ...at, z: at.z + l * LEVEL_M },
+            tint,
+            running,
+          );
+        place(
+          look + ".top",
+          parts,
+          { ...at, z: at.z + rise * LEVEL_M },
+          tint,
+          running,
+        );
+        return;
+      }
+      place(look, ["body", "metal", "belt", "lamp"], at, tint, running);
+      if (!p.level || index.support(p) === "posts") {
+        const legs = wide(p) ? "straight.wide" : look;
+        if (!wide(p) || !sharesPosts(p))
+          batch(legs, "legs")?.add(at.x, at.y, at.z, at.yaw);
+      }
+      batch(look, "table")?.add(
+        at.x,
+        at.y,
+        at.z,
+        at.yaw + (pointer.get(p.id) ?? 0),
+      );
+      if (p.kind === "sorter")
+        batch(look, "swatch")?.add(at.x, at.y, at.z, at.yaw, 0, 1, 1, [
+          ...colourOf(p.filter?.[0] ?? ""),
+          1,
+        ]);
+      if (p.kind === "buffer") {
+        const fill = state.belts.buffers[p.id].length / BUFFER_UNITS;
+        gauge(look, at, 0.27, fill, tint);
+      }
+    });
+    for (const s of stores) {
+      const bin = state.bins[s.id];
+      const at = {
+        x: s.x,
+        y: s.y,
+        z: 0,
+        yaw: (s.turns * Math.PI) / 2,
+        pitch: 0,
+      };
+      const tint = [
+        ...STATE_LIGHT[
+          !state.powered ? "unpowered" : bin.closed ? "blocked" : "running"
+        ],
+        1,
+      ];
+      place("store", ["body", "metal", "lamp"], at, tint, false);
+      const held = Object.values(bin.stock).reduce((a, b) => a + b, 0);
+      gauge(
+        "store",
+        at,
+        0.36,
+        Math.min(1, held / Math.min(bin.capacity, 600)),
+        tint,
+      );
+    }
+    for (const [x, y, z] of posts) {
+      batch("post", "body")?.add(x, y, z);
+      batch("post", "metal")?.add(x, y, z);
+    }
+
+    state.belts.loads.forEach((load, slot) => {
+      if (!load) return;
+      const s = spotOf(slot, state.belts.from[slot], t);
+      loadBatch(load.product).add(s.x, s.y, s.z, s.yaw, s.pitch, s.grow);
+      // Platforms carry loads up the shaft of a lift.
+      const { piece } = places[slot];
+      if (piece.kind.startsWith("lift")) {
+        const height = (piece.rise ?? 1) * LEVEL_M;
+        const base = BELT_Z_M + piece.level * LEVEL_M;
+        const cx = piece.x + 0.5,
+          cy = piece.y + 0.5;
+        if (Math.hypot(s.x - cx, s.y - cy) < 0.3)
+          for (const kind of ["body", "metal"] as const)
+            batch("lift.plate", kind)?.add(
+              cx,
+              cy,
+              Math.min(base + height, Math.max(base, s.z)),
+              (piece.turns * Math.PI) / 2,
+            );
+      }
+    });
+    for (const g of ghosts) {
+      const { u, piece, leave } = places[g.slot];
+      const travelled = g.age + t;
+      const s = g.port
+        ? on(
+            g.slot,
+            leave,
+            travelled < (1 - u) * 2 * metres(piece)
+              ? u + (travelled * 0.5) / metres(piece)
+              : 1 + (travelled * 0.5 - (1 - u) * metres(piece)),
+          )
+        : on(g.slot, 0, u + 0.25 * t);
+      loadBatch(g.load.product).add(s.x, s.y, s.z, s.yaw, s.pitch, 1);
+    }
+
+    for (const m of state.layout.machines) {
+      const view = machines.get(m.id);
+      if (!view) continue;
+      const plant = state.plants[m.id];
+      const recipe = floor.catalog.get(plant.target)?.recipe;
+      const batchSeconds = recipe?.seconds ?? 1;
+      const working = plant.job && state.status[m.id] === "working";
+      const since = working ? ((state.tick % 20) + alpha) / 20 : 0;
+      const done = plant.job
+        ? 1 - Math.max(0, plant.job.remainingMs / 1000 - since) / batchSeconds
+        : 0;
+      view.update(
+        seconds,
+        state.status[m.id],
+        Math.min(done, 0.9999),
+        batchSeconds,
+      );
+    }
+    moveGates(t, elapsed);
+    for (const b of batches.values()) b.commit();
+    for (const b of loads.values()) b.commit();
+  }
+  function gauge(
+    look: string,
+    at: Spot,
+    half: number,
+    fill: number,
+    tint: readonly number[],
+  ) {
+    if (fill <= 0) return;
+    // Grow from the left end of the window.
+    const shift = -half * (1 - fill);
+    batch(look, "gauge")?.add(
+      at.x + Math.cos(at.yaw) * shift,
+      at.y + Math.sin(at.yaw) * shift,
+      at.z,
+      at.yaw,
+      0,
+      1,
+      fill,
+      tint,
+    );
+  }
+  /** Port gates lift just before a load arrives and drop behind it. */
+  function moveGates(t: number, elapsed: number) {
+    const { state, net } = floor;
+    const wanted = new Set<string>();
+    for (const g of ghosts)
+      if (g.port?.ownerKind === "machine" && g.age + t < 1.5)
+        wanted.add(g.port.owner + " " + g.port.name);
+    net.slots.forEach((s, slot) => {
+      if (s.source === undefined) return;
+      const port = net.sources[s.source];
+      if (port.ownerKind !== "machine") return;
+      const plant = state.plants[port.owner];
+      const emerging = state.belts.from[slot] === FROM_PORT && t < 0.8;
+      const waiting = Object.keys(plant.output).length > 0;
+      const soon =
+        !!plant.job && plant.job.remainingMs <= 1000 && state.powered;
+      if (emerging || waiting || soon) wanted.add(port.owner + " " + port.name);
+    });
+    for (const m of state.layout.machines)
+      for (const port of ["solid_in", "solid_out"])
+        for (const lane of ["", "_2", "_3", "_4"]) {
+          const name = m.id + " " + port + lane;
+          const open = gateOpen.get(name) ?? 0;
+          const target = wanted.has(name) ? 1 : 0;
+          const step = elapsed / 0.16;
+          const next =
+            Math.abs(target - open) <= step
+              ? target
+              : open + Math.sign(target - open) * step;
+          gateOpen.set(name, next);
+          machines.get(m.id)?.gate(port + lane, next);
+        }
+  }
+  return {
+    setFloor,
+    update,
+    /** Called for each mesh as it is first used, for shadows and lights. */
+    track(listener: (mesh: AbstractMesh, casts: boolean) => void) {
+      onMesh = listener;
+      for (const mesh of casters) listener(mesh, true);
+    },
+    stats() {
+      const drawn = [...batches.values(), ...loads.values()].filter(
+        (b) => b.count,
+      );
+      return {
+        batches: drawn.length,
+        instances: drawn.reduce((n, b) => n + b.count, 0),
+        triangles: drawn.reduce(
+          (n, b) => n + (b.count * b.mesh.getTotalIndices()) / 3,
+          0,
+        ),
+      };
+    },
+    dispose() {
+      for (const b of [...batches.values(), ...loads.values()])
+        b.mesh.dispose();
+      for (const m of Object.values(materials))
+        if (typeof m !== "function") m.dispose(true, true);
+    },
+  };
+}
