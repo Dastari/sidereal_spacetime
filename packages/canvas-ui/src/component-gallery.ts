@@ -23,6 +23,7 @@ import { drawChartGrid, drawStationBeacon } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
 import { createObjectDetailsUI, drawObjectActions } from "./object-details";
 import { drawHatchGuidance } from "./hatch-guidance";
+import { createDockingPanel } from "./docking-panel";
 import { drawTrainingSelectors, trainingGroups } from "./training";
 import { createAppearancePicker } from "./appearance-controls";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -223,6 +224,7 @@ export function createComponentGallery(
     note: "Sample only. No ship changes.",
   };
   let weaponGroup: "guns" | "missiles" = "guns";
+  const galleryDocking = Array.from({ length: 6 }, createDockingPanel);
   let unlimited = false,
     cruiseActive = false,
     autoDefense = false,
@@ -1235,6 +1237,59 @@ export function createComponentGallery(
             reducedMotion(),
           );
         });
+        const atCargoBay = [
+          { aboard: 6, waiting: 0, flying: 0, stored: 2 },
+          {
+            aboard: 0,
+            waiting: 4,
+            flying: 2,
+            stored: 2,
+            wait: "Landing zone full",
+          },
+        ];
+        for (const [i, phase] of [
+          "",
+          "assigned",
+          "hold",
+          "docked",
+          ...atCargoBay.map(() => "docked"),
+        ].entries())
+          add(i > 3 ? 240 : i ? 152 : 290, (r) =>
+            galleryDocking[i]!.draw(
+              ui,
+              r,
+              {
+                station: "Keystone",
+                phase,
+                rangeM: 640,
+                free: ["N1", "N2", "H2"].map((id) => ({
+                  id,
+                  place: id === "H2" ? "Hangars" : "The Wharf",
+                })),
+                berthId: phase && phase !== "hold" ? (i > 3 ? "C1" : "N2") : "",
+                queue: 2,
+                cargo: atCargoBay[i - 4],
+                approach:
+                  phase === "assigned"
+                    ? {
+                        text: "Fly down the lane to N2.",
+                        distanceM: 212,
+                        speedMs: 24,
+                        offsetM: 3,
+                      }
+                    : undefined,
+                pending: false,
+              },
+              {
+                requestBerth: example,
+                cancelBerth: example,
+                leaveBerth: example,
+                moveCargo: example,
+                stopCargo: example,
+              },
+              change,
+            ),
+          );
         add(104, (r) =>
           drawShipNavigation(
             ui,

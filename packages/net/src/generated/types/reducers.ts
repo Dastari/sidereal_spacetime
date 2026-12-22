@@ -27,6 +27,7 @@ import CancelConstructionTraversalReducer from "../cancel_construction_traversal
 import CancelDockedBoardingRequestReducer from "../cancel_docked_boarding_request_reducer";
 import CancelMedkitUseReducer from "../cancel_medkit_use_reducer";
 import CancelShipTransitReducer from "../cancel_ship_transit_reducer";
+import CancelStationBerthReducer from "../cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "../capture_construction_blueprint_reducer";
 import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reducer";
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
@@ -79,6 +80,7 @@ import LearnTalentReducer from "../learn_talent_reducer";
 import LeaveAuthoredPilotReducer from "../leave_authored_pilot_reducer";
 import LeaveConstructionReviewReducer from "../leave_construction_review_reducer";
 import LeaveStationReducer from "../leave_station_reducer";
+import LeaveStationBerthReducer from "../leave_station_berth_reducer";
 import LeaveStationVisitorReducer from "../leave_station_visitor_reducer";
 import LockStationDoorReducer from "../lock_station_door_reducer";
 import LootSalvageItemReducer from "../loot_salvage_item_reducer";
@@ -92,6 +94,7 @@ import OperatorImportContentSeedReducer from "../operator_import_content_seed_re
 import OperatorInstallFactionFleetReducer from "../operator_install_faction_fleet_reducer";
 import OperatorInstallSentinelReducer from "../operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "../operator_issue_prefab_ship_reducer";
+import OperatorPlaceCharacterReducer from "../operator_place_character_reducer";
 import OperatorPlaceStationReducer from "../operator_place_station_reducer";
 import OperatorRecoverStrandedEvaReducer from "../operator_recover_stranded_eva_reducer";
 import OperatorReplacePrefabShipReducer from "../operator_replace_prefab_ship_reducer";
@@ -102,6 +105,7 @@ import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_
 import OperatorSetFactionPolicyReducer from "../operator_set_faction_policy_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "../operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
+import OperatorSetStationBerthClosedReducer from "../operator_set_station_berth_closed_reducer";
 import OperatorSetStationTesterReducer from "../operator_set_station_tester_reducer";
 import OperatorShieldRangePulseReducer from "../operator_shield_range_pulse_reducer";
 import OperatorStockShipCargoReducer from "../operator_stock_ship_cargo_reducer";
@@ -122,6 +126,7 @@ import RefitConstructionInstanceReducer from "../refit_construction_instance_red
 import RefreshDefinitionUsageReducer from "../refresh_definition_usage_reducer";
 import RegisterTransitGateReducer from "../register_transit_gate_reducer";
 import ReleaseInputControlReducer from "../release_input_control_reducer";
+import ReleaseStationCargoReducer from "../release_station_cargo_reducer";
 import ReleaseTractorBeamReducer from "../release_tractor_beam_reducer";
 import ReloadWeaponReducer from "../reload_weapon_reducer";
 import RemoveStationConveyorParcelReducer from "../remove_station_conveyor_parcel_reducer";
@@ -132,6 +137,7 @@ import RequestDockedBoardingReducer from "../request_docked_boarding_reducer";
 import RequestIdentityLinkReducer from "../request_identity_link_reducer";
 import RequestShipDockReducer from "../request_ship_dock_reducer";
 import RequestShipTransitReducer from "../request_ship_transit_reducer";
+import RequestStationBerthReducer from "../request_station_berth_reducer";
 import ResetTalentsReducer from "../reset_talents_reducer";
 import RestockStationContainerReducer from "../restock_station_container_reducer";
 import RetireDefinitionReducer from "../retire_definition_reducer";
@@ -189,6 +195,7 @@ import UnsocketShipComponentReducer from "../unsocket_ship_component_reducer";
 import UpdateTractorTargetReducer from "../update_tractor_target_reducer";
 import UseInventoryItemReducer from "../use_inventory_item_reducer";
 import UseStationReducer from "../use_station_reducer";
+import WithdrawStationCargoReducer from "../withdraw_station_cargo_reducer";
 
 export type AcceptDockedBoardingRequestParams = __Infer<typeof AcceptDockedBoardingRequestReducer>;
 export type AcceptIdentityLinkParams = __Infer<typeof AcceptIdentityLinkReducer>;
@@ -211,6 +218,7 @@ export type CancelConstructionTraversalParams = __Infer<typeof CancelConstructio
 export type CancelDockedBoardingRequestParams = __Infer<typeof CancelDockedBoardingRequestReducer>;
 export type CancelMedkitUseParams = __Infer<typeof CancelMedkitUseReducer>;
 export type CancelShipTransitParams = __Infer<typeof CancelShipTransitReducer>;
+export type CancelStationBerthParams = __Infer<typeof CancelStationBerthReducer>;
 export type CaptureConstructionBlueprintParams = __Infer<typeof CaptureConstructionBlueprintReducer>;
 export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFittingReducer>;
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
@@ -263,6 +271,7 @@ export type LearnTalentParams = __Infer<typeof LearnTalentReducer>;
 export type LeaveAuthoredPilotParams = __Infer<typeof LeaveAuthoredPilotReducer>;
 export type LeaveConstructionReviewParams = __Infer<typeof LeaveConstructionReviewReducer>;
 export type LeaveStationParams = __Infer<typeof LeaveStationReducer>;
+export type LeaveStationBerthParams = __Infer<typeof LeaveStationBerthReducer>;
 export type LeaveStationVisitorParams = __Infer<typeof LeaveStationVisitorReducer>;
 export type LockStationDoorParams = __Infer<typeof LockStationDoorReducer>;
 export type LootSalvageItemParams = __Infer<typeof LootSalvageItemReducer>;
@@ -276,6 +285,7 @@ export type OperatorImportContentSeedParams = __Infer<typeof OperatorImportConte
 export type OperatorInstallFactionFleetParams = __Infer<typeof OperatorInstallFactionFleetReducer>;
 export type OperatorInstallSentinelParams = __Infer<typeof OperatorInstallSentinelReducer>;
 export type OperatorIssuePrefabShipParams = __Infer<typeof OperatorIssuePrefabShipReducer>;
+export type OperatorPlaceCharacterParams = __Infer<typeof OperatorPlaceCharacterReducer>;
 export type OperatorPlaceStationParams = __Infer<typeof OperatorPlaceStationReducer>;
 export type OperatorRecoverStrandedEvaParams = __Infer<typeof OperatorRecoverStrandedEvaReducer>;
 export type OperatorReplacePrefabShipParams = __Infer<typeof OperatorReplacePrefabShipReducer>;
@@ -286,6 +296,7 @@ export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinit
 export type OperatorSetFactionPolicyParams = __Infer<typeof OperatorSetFactionPolicyReducer>;
 export type OperatorSetShipAmmoTestAccessParams = __Infer<typeof OperatorSetShipAmmoTestAccessReducer>;
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
+export type OperatorSetStationBerthClosedParams = __Infer<typeof OperatorSetStationBerthClosedReducer>;
 export type OperatorSetStationTesterParams = __Infer<typeof OperatorSetStationTesterReducer>;
 export type OperatorShieldRangePulseParams = __Infer<typeof OperatorShieldRangePulseReducer>;
 export type OperatorStockShipCargoParams = __Infer<typeof OperatorStockShipCargoReducer>;
@@ -306,6 +317,7 @@ export type RefitConstructionInstanceParams = __Infer<typeof RefitConstructionIn
 export type RefreshDefinitionUsageParams = __Infer<typeof RefreshDefinitionUsageReducer>;
 export type RegisterTransitGateParams = __Infer<typeof RegisterTransitGateReducer>;
 export type ReleaseInputControlParams = __Infer<typeof ReleaseInputControlReducer>;
+export type ReleaseStationCargoParams = __Infer<typeof ReleaseStationCargoReducer>;
 export type ReleaseTractorBeamParams = __Infer<typeof ReleaseTractorBeamReducer>;
 export type ReloadWeaponParams = __Infer<typeof ReloadWeaponReducer>;
 export type RemoveStationConveyorParcelParams = __Infer<typeof RemoveStationConveyorParcelReducer>;
@@ -316,6 +328,7 @@ export type RequestDockedBoardingParams = __Infer<typeof RequestDockedBoardingRe
 export type RequestIdentityLinkParams = __Infer<typeof RequestIdentityLinkReducer>;
 export type RequestShipDockParams = __Infer<typeof RequestShipDockReducer>;
 export type RequestShipTransitParams = __Infer<typeof RequestShipTransitReducer>;
+export type RequestStationBerthParams = __Infer<typeof RequestStationBerthReducer>;
 export type ResetTalentsParams = __Infer<typeof ResetTalentsReducer>;
 export type RestockStationContainerParams = __Infer<typeof RestockStationContainerReducer>;
 export type RetireDefinitionParams = __Infer<typeof RetireDefinitionReducer>;
@@ -373,4 +386,5 @@ export type UnsocketShipComponentParams = __Infer<typeof UnsocketShipComponentRe
 export type UpdateTractorTargetParams = __Infer<typeof UpdateTractorTargetReducer>;
 export type UseInventoryItemParams = __Infer<typeof UseInventoryItemReducer>;
 export type UseStationParams = __Infer<typeof UseStationReducer>;
+export type WithdrawStationCargoParams = __Infer<typeof WithdrawStationCargoReducer>;
 

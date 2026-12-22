@@ -11,6 +11,7 @@ import type {
 } from "../station/pieces";
 import type { StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
+import { cargoBay } from "./cargo-bay";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   floorBorder,
@@ -52,7 +53,8 @@ type Kinds =
   | "hullGlass"
   | "roof"
   | "roofGlass"
-  | "roofEdge";
+  | "roofEdge"
+  | "cargoBay";
 
 export function stationKitPieces(
   kit: StationKit,
@@ -279,6 +281,34 @@ export function stationKitPieces(
           layer: GLASS_LAYER[part],
         });
     },
+    /** Heads and strobes are drawn at rest; code that runs the beams lights them. */
+    cargoBay(sink, { length, depth, beams, landing: zone, part, clear }) {
+      // Piers of 3 m stand on both sides of a mouth of whole fours.
+      const width = Math.floor((length - 6) / 4) * 4,
+        x = (length - width) / 2,
+        bay = cargoBay(kit, width, depth, {
+          bars: 0,
+          arms: false,
+          booth: false,
+          yokes: beams.map((at) => at - x),
+          landing: [zone[0] - x, zone[1], zone[2] - x, zone[3]],
+        });
+      for (const { id, at, turn } of bay.pieces) {
+        const floor = /\.(sill|pad)\./.test(id);
+        if (floor !== (part === "floor")) continue;
+        const lamps = floor || id === "dock.strobe" || /\.head$/.test(id);
+        for (const layer of clear
+          ? (["clear"] as const)
+          : lamps
+            ? (["solid", "signal"] as const)
+            : (["solid"] as const))
+          kit.stamp(sink, id, at[0] + x, at[1], at[2], turn, {
+            lod: options.hullLod,
+            layer,
+            ...(layer === "signal" && !floor && { shade: UNLIT }),
+          });
+      }
+    },
     roof(sink, { w, d, room, bay, clear }) {
       let seed = w * 31 + d;
       for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
@@ -380,6 +410,8 @@ const FLOOR_LIGHT = {
   bay: 1.15,
   works: 1.5,
 } as const satisfies Record<StationRoomStyle, number>;
+/** Shade of a lamp that waits for its work. */
+const UNLIT = 0.12;
 /** Shade of the bare roof between the plates: dark grey, never black. */
 const ROOF_DECK = 0.3;
 const LETTER_WIDTH: Record<string, number> = {

@@ -7,6 +7,7 @@
  */
 import {
   KEYSTONE_PLAN,
+  berthOpensToSpace,
   stationDoorGlazed,
   stationDoorPassable,
   stationLinkOpening,
@@ -136,6 +137,8 @@ export interface StationPassages {
     floors?: StationPoint[][];
     segments?: DeckColliderSegment[];
     obstacles?: DeckObstacle[];
+    /** Part of the walking speed left at a point: stairs are slower. */
+    pace?: (x: number, y: number) => number;
   };
   /** `extra` has its own collision for these: core then shuts none of them. */
   ownDoors?: boolean;
@@ -247,7 +250,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
 
   const mouths = new Map(
     plan.berths
-      .filter(({ kind }) => kind === "bay")
+      .filter(({ kind }) => berthOpensToSpace(kind))
       .map(({ room, at }) => [room, at]),
   );
 
@@ -345,7 +348,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
         ...plan.berths
           .filter(
             (b) =>
-              b.kind !== "bay" &&
+              !berthOpensToSpace(b.kind) &&
               b.wing === wing.id &&
               rooms.get(b.room)!.deck === number,
           )
@@ -437,7 +440,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
     });
   }
   for (const { id, kind, wing: wingId, room, normal, at } of plan.berths) {
-    if (kind === "bay") continue;
+    if (berthOpensToSpace(kind)) continue;
     const wing = wings.get(wingId)!,
       { deck } = rooms.get(room)!,
       half = BERTH_HATCH_M / 2,
@@ -662,7 +665,7 @@ export const stationStructure = (planId: string, revision: number) =>
 
 /** Something on a station that needs power. The id is a door, link or room. */
 export interface StationPowerUse {
-  kind: "door" | "lift" | "light";
+  kind: "door" | "lift" | "light" | "beam";
   id: string;
 }
 

@@ -21,6 +21,7 @@ import {
   type StationGateRow,
   type StationLiftRow,
 } from "@sidereal/sim/station-ways-client";
+import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { liftOf } from "@sidereal/sim/station-ways";
 import {
   settleStationWalk,
@@ -38,7 +39,7 @@ import { stationPortalTop } from "./station-ways-pieces";
 import {
   createStationWaysView,
   stationShownDeck,
-  stationStairGround,
+  stationGroundNear,
   type StationWaysPainters,
 } from "./station-ways-view";
 
@@ -220,8 +221,8 @@ export function createStationWaysLink(
       );
     },
     /** Walls, doors and shafts of the deck under the feet, for prediction. */
-    walkFrame: (dt: number) =>
-      footing.frame(station, stationId, live, now, Math.min(dt, 1)),
+    walkFrame: (dt: number, berths?: BerthPassages) =>
+      footing.frame(station, stationId, live, now, Math.min(dt, 1), berths),
     /** After the walk: the floor under the body where it is drawn. */
     settle(displayed: At) {
       if (rows)
@@ -235,8 +236,9 @@ export function createStationWaysLink(
         );
       return feet;
     },
-    /** The steps under the feet on a stair; nothing on a flat floor. */
-    ground: () => stationStairGround(ways, feet.linkId),
+    /** The steps at the feet of somebody drawn here, on a stair and just before and
+     * after it; nothing on a flat floor. */
+    groundAt: (at: At, z: number) => stationGroundNear(ways, at.x, at.y, z),
     /** The floor under somebody else, from where they are drawn, or undefined
      * while that deck is not drawn. */
     heightOf(at: At, storedZ: number) {

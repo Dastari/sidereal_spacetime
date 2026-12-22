@@ -30,6 +30,8 @@ import { persistenceSmoke, verifyPersistence } from "./persistence-smoke";
 import { arenaSmoke } from "./drone-smoke";
 import { stationSmoke } from "./station-smoke";
 import { watchSmoke } from "./watch-smoke";
+import { stationCargoSmoke } from "./station-cargo-smoke";
+import { stationDockSmoke, stationHangarSmoke } from "./station-dock-smoke";
 import { combatSmoke } from "./combat-smoke";
 import { inventorySmoke } from "./inventory-smoke";
 import {
@@ -1004,6 +1006,17 @@ if (restore) {
         database,
         `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
       );
+    summary.plan_station_berth = await stationDockSmoke(client, wait, operator);
+    summary.plan_station_hangar = await stationHangarSmoke(
+      client,
+      wait,
+      operator,
+    );
+    summary.plan_station_cargo = await stationCargoSmoke(
+      client,
+      wait,
+      operator,
+    );
     summary.arena_and_armoury = await arenaSmoke(client, wait, operator, put);
     summary.station_watch = await watchSmoke(client, wait, operator, put);
     summary.two_account_appearance_inventory_equipment_reconnect = true;
