@@ -1755,6 +1755,18 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     })),
+    // Goods of the production lines, v1 unit masses (factory-goods.ts).
+    ...Object.entries({
+      "iron-ore": 1,
+      "iron-ingot": 1,
+    }).map(([id, massKg]): FlightPhysicalDefinition => ({
+      id: "inventory:" + id,
+      revision: 1,
+      kind: "inventory",
+      massKg,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
     // Military and legendary guns, v1 unit masses (military-guns.ts, legendary-guns.ts).
     ...Object.entries({
       "postern-ballistic": 1.1,
