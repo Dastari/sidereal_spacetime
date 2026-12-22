@@ -68,7 +68,7 @@ async function open(query) {
 }
 for (const shot of shots) {
   const [w, h] = shot.size ?? [1920, 1080];
-  await open(shot.query ?? query);
+  await open(shot.query ?? query).catch((e) => console.error(e.message));
   await size(w, h);
   const stats = await js(
     `(${shot.js ?? "(s)=>window.__signs.look(s)"})(${JSON.stringify(shot)})`,

@@ -37,9 +37,12 @@ export interface NeonSign {
   flicker?: boolean;
 }
 
-const HALO = 1024,
-  UNIT = 74,
+const HALO_W = 2048,
+  HALO_H = 1024,
+  UNIT = 64,
   SPREAD = 0.62;
+/** A black spot at the edge of the picture: adds no light. */
+const DARK: [number, number, number, number] = [0, 0, 0, 0];
 const TUBE_M = 0.034,
   SIDES = 6;
 
@@ -54,7 +57,7 @@ export interface NeonGlow {
 export function createNeonGlow(scene: Scene): NeonGlow {
   const texture = new DynamicTexture(
     "station-neon-halo",
-    { width: HALO, height: HALO },
+    { width: HALO_W, height: HALO_H },
     scene,
     true,
     Texture.TRILINEAR_SAMPLINGMODE,
@@ -63,7 +66,7 @@ export function createNeonGlow(scene: Scene): NeonGlow {
   texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
   const c = texture.getContext() as unknown as CanvasRenderingContext2D;
   c.fillStyle = "#000";
-  c.fillRect(0, 0, HALO, HALO);
+  c.fillRect(0, 0, HALO_W, HALO_H);
   const known = new Map<string, ReturnType<NeonGlow["halo"]>>();
   let x = 0,
     y = 0,
@@ -75,11 +78,17 @@ export function createNeonGlow(scene: Scene): NeonGlow {
       const old = known.get(key);
       if (old) return old;
       const shape = neonStrokes(text, icon);
-      const k = Math.min(UNIT, (HALO - 2) / (shape.width + SPREAD * 2));
+      const k = Math.min(UNIT, (HALO_W - 2) / (shape.width + SPREAD * 2));
       const w = Math.ceil((shape.width + SPREAD * 2) * k),
         h = Math.ceil((shape.high - shape.low + SPREAD * 2) * k);
-      if (x + w > HALO) [x, y, row] = [0, y + row, 0];
-      if (y + h > HALO) throw new Error("The neon halo picture is full");
+      if (x + w > HALO_W) [x, y, row] = [0, y + row, 0];
+      if (y + h > HALO_H) {
+        // No room left: this sign shines without a glow rather than not at all.
+        console.warn(`No room for the glow of "${text}"`);
+        const bare = { shape, uv: DARK };
+        known.set(key, bare);
+        return bare;
+      }
       c.save();
       c.beginPath();
       c.rect(x, y, w, h);
@@ -87,7 +96,7 @@ export function createNeonGlow(scene: Scene): NeonGlow {
       c.globalCompositeOperation = "lighter";
       c.lineCap = c.lineJoin = "round";
       // Only the shadow shows: the strokes themselves lie off the canvas.
-      const away = HALO * 4;
+      const away = HALO_W * 4;
       c.shadowOffsetX = away;
       c.strokeStyle = "#fff";
       for (const [blur, alpha, width] of [
@@ -113,12 +122,12 @@ export function createNeonGlow(scene: Scene): NeonGlow {
       texture.update();
       const made = {
         shape,
-        uv: [x / HALO, 1 - (y + h) / HALO, (x + w) / HALO, 1 - y / HALO] as [
-          number,
-          number,
-          number,
-          number,
-        ],
+        uv: [
+          x / HALO_W,
+          1 - (y + h) / HALO_H,
+          (x + w) / HALO_W,
+          1 - y / HALO_H,
+        ] as [number, number, number, number],
       };
       x += w;
       row = Math.max(row, h);
