@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Ray } from "@babylonjs/core/Culling/ray";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -1137,6 +1138,81 @@ it.each(["pistol", "smg", ...LONG])(
     run(3, { combat: true });
     expect(held.visual!.root.position.length()).toBeLessThan(1e-6);
     expect(crew.upright).toBe(true);
+    at.dispose();
+  },
+  30000,
+);
+
+it.each(["recon", "marine", "none"])(
+  "shows the shell from the game camera past the gloves of the %s set",
+  async (set) => {
+    const at = await dressed(set, "shotgun");
+    const { crew, held } = at;
+    const gloves = ["hand.L", "fingers.L", "index.L", "thumb.L"].map(
+      (bone): [string, Triangles] => [
+        bone,
+        at.worn(new RegExp(`^${bone.replace(".", "\\.")}$`)),
+      ],
+    );
+    expect(gloves[0][1].length).toBeGreaterThan(0);
+    for (let i = 0; i < 60; i++) at.step(0, 0, { combat: true });
+    held.reload();
+    const seen: number[] = [];
+    for (let i = 0; i < 60; i++) {
+      at.step(0, 0, { combat: true });
+      const f = (crew.acting?.seconds ?? 9) * 24;
+      if (f < 20 || f > 22 || i % 2) continue;
+      const shell = held
+        .visual!.root.getChildMeshes()
+        .find((m) => m.name === "reload-shell")!;
+      expect(shell.isEnabled()).toBe(true);
+      const { minimum, maximum } = shell.getBoundingInfo().boundingBox;
+      const world = shell.computeWorldMatrix(true);
+      const glove = gloves.flatMap(([bone, points]) => {
+        const by = at.carried(bone);
+        return Array.from({ length: points.length / 3 }, (_, k) =>
+          Vector3.TransformCoordinates(
+            new Vector3().fromArray(points, k * 3),
+            by,
+          ),
+        );
+      });
+      // The camera looks down at 50 degrees, here from the front right of the body.
+      const up = (50 * Math.PI) / 180;
+      const side = (45 * Math.PI) / 180;
+      const toCamera = new Vector3(
+        Math.sin(side) * Math.cos(up),
+        Math.sin(up),
+        -Math.cos(side) * Math.cos(up),
+      );
+      let open = 0,
+        all = 0;
+      for (const x of [0.1, 0.5, 0.9])
+        for (let z = 0.05; z < 1; z += 0.1) {
+          const from = Vector3.TransformCoordinates(
+            new Vector3(
+              minimum.x + (maximum.x - minimum.x) * x,
+              maximum.y,
+              minimum.z + (maximum.z - minimum.z) * z,
+            ),
+            world,
+          );
+          const ray = new Ray(from, toCamera, 1);
+          let hidden = false;
+          for (let k = 0; k < glove.length && !hidden; k += 3)
+            hidden = !!ray.intersectsTriangle(
+              glove[k],
+              glove[k + 1],
+              glove[k + 2],
+            );
+          all++;
+          if (!hidden) open++;
+        }
+      seen.push(open / all);
+    }
+    expect(seen.length).toBeGreaterThan(1);
+    // A shell that lay in the palm showed a tenth of itself here.
+    expect(Math.min(...seen)).toBeGreaterThan(0.35);
     at.dispose();
   },
   30000,
