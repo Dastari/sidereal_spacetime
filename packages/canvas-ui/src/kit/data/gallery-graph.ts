@@ -1,3 +1,8 @@
+import { uiTheme } from "@sidereal/ui/theme";
+import { drawGlassFocusRing } from "../../glass-focus";
+import { drawSurface } from "../display/card";
+import { drawIcon } from "../display/icon";
+import { drawText } from "../display/text";
 import { drawSpecimens, type KitPage } from "../gallery-page";
 import {
   createNodeCanvas,
@@ -96,23 +101,37 @@ const wires: readonly GraphLink[] = [
   { id: "w7", from: { node: "bus" }, to: { node: "factory" }, dashed: true },
 ];
 
-const factory: readonly GraphNode[] = [
-  { id: "ore", title: "Ore bunker", icon: "cargo", detail: "4,200 t" },
-  { id: "smelt", title: "Smelter", icon: "flame", detail: "38 t/h" },
-  { id: "press", title: "Plate press", icon: "gear", detail: "60 plates/h" },
-  { id: "loom", title: "Cable loom", icon: "gear", detail: "40 m/h" },
-  { id: "store", title: "Goods store", icon: "cargo", detail: "61% full" },
-];
-const belts: readonly GraphLink[] = [
-  ["ore", "smelt"],
-  ["smelt", "press"],
-  ["smelt", "loom"],
-  ["press", "store"],
-  ["loom", "store"],
-].map(([from, to]) => ({
+// Boxes the caller paints, and belts for lines. The real diagram is the
+// "Production line" page of the machines.
+const SIZE = { w: 148, h: 58 };
+const yard: readonly GraphNode[] = (
+  [
+    ["store", "Ore store", "cargo", "397"],
+    ["split", "Splitter", "split", ""],
+    ["one", "Smelter 1", "gear", "19 s left"],
+    ["two", "Smelter 2", "gear", "Output full"],
+    ["goods", "Goods store", "cargo", "Closed"],
+  ] as const
+).map(([id, title, icon, detail]) => ({
+  id,
+  title,
+  icon,
+  detail,
+  size: id === "split" ? { w: 110, h: 40 } : SIZE,
+}));
+const belts: readonly GraphLink[] = (
+  [
+    ["store", "split", "moving"],
+    ["split", "one", "moving"],
+    ["split", "two", "idle"],
+    ["one", "goods", "held"],
+    ["two", "goods", "broken"],
+  ] as const
+).map(([from, to, state]) => ({
   id: `${from}-${to}`,
   from: { node: from },
   to: { node: to },
+  line: { kind: "belt", state },
 }));
 
 export const graphPage: KitPage = {
@@ -123,9 +142,12 @@ export const graphPage: KitPage = {
       label: "Power distribution",
     });
     const flow = createNodeCanvas(ui, "belt-map", {
-      label: "Factory links",
+      label: "Own boxes and belts",
       direction: "down",
-      nodeWidth: 160,
+      layerGap: 42,
+      nodeGap: 24,
+      late: true,
+      tools: false,
     });
     let selected: string | undefined = "bus",
       machine: string | undefined,
@@ -150,14 +172,37 @@ export const graphPage: KitPage = {
               }),
           },
           {
-            label: "Factory links, boxes can be moved",
+            label: "Own boxes joined by belts, boxes can be moved",
             height: 460,
             draw: (r) =>
               flow.draw(r, {
-                nodes: factory,
+                nodes: yard,
                 links: belts,
                 selected: machine,
                 positions,
+                render: (node, box, state) => {
+                  drawSurface(ui, box, {
+                    kind: "raised",
+                    opacity: 1,
+                    active: state.selected || state.hovered,
+                  });
+                  drawIcon(
+                    ui,
+                    { x: box.x + 9, y: box.y + 9, w: 18, h: 18 },
+                    node.icon!,
+                  );
+                  drawText(ui, node.title, box.x + 33, box.y + 10, {
+                    size: 14,
+                    width: box.w - 39,
+                  });
+                  if (node.detail)
+                    drawText(ui, node.detail, box.x + 33, box.y + 31, {
+                      size: 13,
+                      color: uiTheme.colors.textSecondary,
+                      width: box.w - 39,
+                    });
+                  if (state.focused) drawGlassFocusRing(ui, box, { inset: -3 });
+                },
                 onSelect: (id) => {
                   machine = id;
                 },

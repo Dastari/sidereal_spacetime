@@ -13,6 +13,8 @@ export interface FlowLineProps {
   readonly state: FlowLineState;
   /** Total thickness of a belt or pipe. */
   readonly width?: number;
+  /** Leave and arrive vertically, for a diagram that reads downwards. */
+  readonly down?: boolean;
 }
 
 /** Sample a rounded dogleg by distance, so arrows don't bunch at an elbow. */
@@ -61,7 +63,11 @@ export function flowRoute(from: Point, to: Point) {
 /** A belt, pipe or hand-carry guide between two points. It moves only while goods
  * do, and keeps its direction marks when motion is reduced. */
 export function drawFlowLine(ui: CanvasUI, p: FlowLineProps) {
-  const { from, to, kind, state } = p;
+  const { kind, state } = p;
+  // Drawn sideways; `down` swaps the two axes of the canvas instead.
+  const swap = ({ x, y }: Point) => (p.down ? { x: y, y: x } : { x, y });
+  const from = swap(p.from),
+    to = swap(p.to);
   const route = flowRoute(from, to);
   if (!Number.isFinite(route.length) || route.length < 4) return;
   const c = ui.ctx,
@@ -81,6 +87,7 @@ export function drawFlowLine(ui: CanvasUI, p: FlowLineProps) {
   if (motion) ui.wake(50);
   const time = motion ? performance.now() : 0;
   c.save();
+  if (p.down) c.transform(0, 1, 1, 0, 0, 0);
   c.lineCap = "round";
   c.lineJoin = "round";
   c.beginPath();
