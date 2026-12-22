@@ -1,9 +1,10 @@
-"""Game export: blender -b -P export.py -- <folder> [draft-name]
+"""Game export: blender -b -P export.py -- <folder>
 
 One GLB per drone. Every part is a node with its pivot; its solids share one mesh
 whose UVs only point at a paint slot (u = (slot + 0.5) / 8), so the game draws all
 drones of a type with one material and paints them itself. The intent light of a part
-is a second mesh, `<part>.light`. Tags are written as the node's extras.
+is a second mesh, `<part>.light`. `<part>.body1` and `<part>.light1` are the same for
+the far view. Tags are written as the node's extras.
 """
 
 import json
@@ -15,6 +16,7 @@ import bpy
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "station_kit")]
 import designs  # noqa: E402
+from solids import Part  # noqa: E402
 
 SLOTS = ["primary", "secondary", "trim", "metal", "dark", "accent", "emit_a", "emit_b"]
 
@@ -56,11 +58,14 @@ def main(folder):
     rows = {}
     for key, make in designs.ALL.items():
         bpy.ops.wm.read_factory_settings(use_empty=True)
+        Part.far = True
+        far = {p.name: p for p in make()["parts"]}
+        Part.far = False
         d = make()
         root = bpy.data.objects.new(key, None)
         bpy.context.collection.objects.link(root)
         mat = {n: bpy.data.materials.new(n) for n in ("drone-paint", "drone-light")}
-        made, triangles = {}, 0
+        made, triangles = {}, [0, 0]
         for p in d["parts"]:
             node = bpy.data.objects.new(p.name, None)
             bpy.context.collection.objects.link(node)
@@ -68,17 +73,21 @@ def main(folder):
             node.location = p.pivot
             node["tags"] = " ".join(p.tags)
             made[p.name] = node
-            source = p.mesh()
-            for kind, keep in (("body", range(7)), ("light", [7])):
-                me = split(source, keep, f"{p.name}.{kind}")
-                if not me:
+            for level, part in enumerate((p, far[p.name])):
+                if not part.verts:
                     continue
-                me.materials.append(mat["drone-paint" if kind == "body" else "drone-light"])
-                ob = bpy.data.objects.new(f"{p.name}.{kind}", me)
-                bpy.context.collection.objects.link(ob)
-                ob.parent = node
-                me.calc_loop_triangles()
-                triangles += len(me.loop_triangles)
+                source = part.mesh()
+                for kind, keep in (("body", range(7)), ("light", [7])):
+                    name = f"{p.name}.{kind}" + ("1" if level else "")
+                    me = split(source, keep, name)
+                    if not me:
+                        continue
+                    me.materials.append(mat["drone-paint" if kind == "body" else "drone-light"])
+                    ob = bpy.data.objects.new(name, me)
+                    bpy.context.collection.objects.link(ob)
+                    ob.parent = node
+                    me.calc_loop_triangles()
+                    triangles[level] += len(me.loop_triangles)
         part, muzzle = d["muzzle"]
         root["hover"], root["radius"] = d["hover"], d["radius"]
         tip = bpy.data.objects.new("muzzle", None)

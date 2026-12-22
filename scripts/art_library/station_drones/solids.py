@@ -32,9 +32,26 @@ def grow(outline, s, dx=0.0, dy=0.0, sy=None):
 class Part(Piece):
     """One moving part. `pivot` is where it sits in its parent."""
 
+    # The far model is the same design without bevels, with fewer sides and no detail
+    # smaller than FINE. Lights always stay.
+    far = False
+    FINE = 0.05
+
     def __init__(self, name, pivot=(0, 0, 0), parent=None, tags=()):
         super().__init__(name, None, tags=tags)
         self.pivot, self.parent = pivot, parent
+
+    def _solid(self, bm, slot, bevel, segments, shade, **more):
+        if Part.far:
+            size = [max(v.co[i] for v in bm.verts) - min(v.co[i] for v in bm.verts) for i in range(3)]
+            if sorted(size)[1] < self.FINE and not slot.startswith("emit"):
+                bm.free()
+                return
+            bevel = 0
+        super()._solid(bm, slot, bevel, segments, shade, **more)
+
+    def lathe(self, slot, profile, centre=(0, 0), sides=16, **more):
+        super().lathe(slot, profile, centre, max(6, sides // 2) if Part.far else sides, **more)
 
     def loft(self, slot, layers, axis="z", bevel=0.02, seg=2, shade=1.0):
         """Join outlines of the same point count: [(t, outline), ...] along the axis."""
