@@ -1,5 +1,6 @@
-/** Security arches. Walking through one scans the person; rules decide what the
- * light shows. The arch never stops anybody by itself. */
+/** Walk-through scanner gates. The arrow is green when you may pass and red when
+ * the gate is closed or refuses somebody; while it is red it does not let anybody
+ * through. The server decides, by rules, like for any door. */
 export interface CheckpointFacts {
   weaponDrawn: boolean;
   wanted: boolean;
@@ -11,17 +12,15 @@ export type CheckpointRule =
   | { rule: "not-wanted" }
   | { rule: "permit"; permit: string };
 export type CheckpointReason = "weapon-drawn" | "wanted" | "no-permit";
-export interface CheckpointResult {
-  clear: boolean;
-  reasons: CheckpointReason[];
-}
+
 /** On the developer station nothing is forbidden. */
 export const OPEN_CHECKPOINT: readonly CheckpointRule[] = [];
 
-export function judgeCheckpoint(
+/** Why a person may not pass. Empty: they may. */
+export function checkpointReasons(
   rules: readonly CheckpointRule[],
   facts: CheckpointFacts,
-): CheckpointResult {
+): CheckpointReason[] {
   const reasons: CheckpointReason[] = [];
   for (const rule of rules)
     if (rule.rule === "no-drawn-weapon") {
@@ -29,29 +28,42 @@ export function judgeCheckpoint(
     } else if (rule.rule === "not-wanted") {
       if (facts.wanted) reasons.push("wanted");
     } else if (!facts.permits.includes(rule.permit)) reasons.push("no-permit");
-  return { clear: !reasons.length, reasons };
+  return reasons;
 }
 
-/** Did a step from `from` to `to` pass between the posts `a` and `b`? */
-export function crossedArch(
-  a: readonly [number, number],
-  b: readonly [number, number],
-  from: readonly [number, number],
-  to: readonly [number, number],
-): boolean {
-  const side = (p: readonly [number, number]) =>
-    (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-  const d0 = side(from),
-    d1 = side(to);
-  // The line itself counts to one side, so a stop on it is not scanned twice.
-  if (d0 >= 0 === d1 >= 0) return false;
-  const t = d0 / (d0 - d1);
-  const x = from[0] + (to[0] - from[0]) * t,
-    y = from[1] + (to[1] - from[1]) * t;
-  const along =
-    ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) /
-    ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2);
-  return along >= 0 && along <= 1;
+/** No state means: open, arrow green, nobody in it. */
+export interface StationGateState {
+  /** Shut by staff. */
+  closed: boolean;
+  shows: "ready" | "scan" | "refused";
+  since: bigint;
 }
-/** The scan light shows its result this long. */
-export const CHECKPOINT_SHOW_S = 2.5;
+export interface StationGateSense {
+  /** Somebody who may pass is between the posts. */
+  scanning: boolean;
+  /** Somebody who may not pass is right in front of it. */
+  refused: boolean;
+}
+/** The scan light stays on this long after the person has left. */
+export const GATE_SCAN_MICROS = 1_500_000n;
+
+export const stationGateRed = (gate: StationGateState | undefined) =>
+  !!gate && (gate.closed || gate.shows === "refused");
+
+/** One look at a gate. The same object comes back when nothing has to be written. */
+export function stepStationGate(
+  gate: StationGateState | undefined,
+  sense: StationGateSense,
+  now: bigint,
+): StationGateState | undefined {
+  const closed = !!gate?.closed;
+  let shows: StationGateState["shows"] = "ready";
+  // A scan that has begun is finished first: no barrier on a person.
+  if (sense.scanning) shows = "scan";
+  else if (sense.refused) shows = "refused";
+  else if (gate?.shows === "scan" && now - gate.since < GATE_SCAN_MICROS)
+    shows = "scan";
+  if (gate && shows === gate.shows) return gate;
+  if (shows === "ready" && !closed) return undefined;
+  return { closed, shows, since: now };
+}

@@ -7,7 +7,9 @@
  */
 import {
   KEYSTONE_PLAN,
+  stationDoorGlazed,
   stationDoorPassable,
+  stationLinkOpening,
   stationPlanErrors,
   type StationDoorKind,
   type StationFixture,
@@ -69,6 +71,8 @@ export interface StationOpening {
   rooms: [string, string];
   /** A person may ever pass. Whether it is open now is live state. */
   passable: boolean;
+  /** Seen through while it is shut. */
+  glazed?: boolean;
 }
 /** The footprint of a stair, lift or hoist on one deck it stops at. */
 export interface StationLinkArea {
@@ -93,6 +97,9 @@ export interface CompiledStationRoom extends StationRoom {
   polygon: StationPoint[];
   /** Convex floor pieces: the outline without the holes to the deck below. */
   floors: StationPoint[][];
+  /** The same without the holes that stairs, lifts and hoists come up through.
+   * For drawing only: people walk there on what the ways lane adds. */
+  drawnFloors: StationPoint[][];
   /** Rooms on the deck below that show through this void. */
   below: string[];
 }
@@ -278,6 +285,15 @@ export function compileStation(plan: StationPlan): CompiledStation {
       room.kind === "void"
         ? []
         : plan.rooms.filter((v) => v.kind === "void" && here(v));
+    const wells =
+      room.kind === "void"
+        ? []
+        : plan.links.filter(
+            ({ wing: at, stops }) =>
+              at === room.wing &&
+              stops.some(({ deck }) => deck === room.deck) &&
+              stops.some(({ deck }) => deck < room.deck),
+          );
     const compiled: CompiledStationRoom = {
       ...room,
       polygon: place(room.rect),
@@ -287,6 +303,13 @@ export function compileStation(plan: StationPlan): CompiledStation {
           : rectsWithout(
               room.rect,
               holes.map(({ rect }) => rect),
+            ).map(place),
+      drawnFloors:
+        room.kind === "void"
+          ? []
+          : rectsWithout(
+              room.rect,
+              [...holes, ...wells].map(({ rect }) => rect),
             ).map(place),
       below:
         room.kind === "void"
@@ -333,6 +356,24 @@ export function compileStation(plan: StationPlan): CompiledStation {
             at,
             width: BERTH_HATCH_M,
           })),
+        // The top of a stair and a lift door open the rail around a void.
+        ...plan.links
+          .filter((link) => link.wing === wing.id && link.kind !== "hoist")
+          .flatMap((link) => {
+            const open = stationLinkOpening(link, number);
+            if (!open) return [];
+            const { side, a, b } = open;
+            return [
+              {
+                axis:
+                  side === "n" || side === "s"
+                    ? ("x" as const)
+                    : ("y" as const),
+                at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as StationPoint,
+                width: Math.hypot(b[0] - a[0], b[1] - a[1]),
+              },
+            ];
+          }),
         ...plan.joints
           .filter((j) => j.deck === number)
           .flatMap((j) =>
@@ -394,6 +435,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
       b: wingToStation(wing, [door.at[0] + along[0], door.at[1] + along[1]]),
       rooms: [door.a, door.b],
       passable: stationDoorPassable(door.kind),
+      glazed: stationDoorGlazed(door),
     });
   }
   for (const { id, kind, wing: wingId, room, normal, at } of plan.berths) {
@@ -441,6 +483,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
         code: "",
         polygon,
         floors: [polygon],
+        drawnFloors: [polygon],
         below: [],
       };
       rooms.set(room.id, room);

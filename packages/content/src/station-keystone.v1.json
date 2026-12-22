@@ -1857,7 +1857,8 @@
       "axis": "y",
       "at": [122, 110],
       "width": 2,
-      "kind": "staff"
+      "kind": "staff",
+      "glazed": true
     },
     {
       "id": "counter--council",
@@ -1956,7 +1957,8 @@
       "axis": "x",
       "at": [167, 88],
       "width": 4,
-      "kind": "sliding"
+      "kind": "sliding",
+      "glazed": true
     },
     {
       "id": "eastgal--guild",
@@ -1967,7 +1969,8 @@
       "axis": "x",
       "at": [167, 76],
       "width": 4,
-      "kind": "sliding"
+      "kind": "sliding",
+      "glazed": true
     },
     {
       "id": "ring--view",
@@ -3252,7 +3255,7 @@
       "deck": 2,
       "room": "atrium",
       "kind": "route-map",
-      "at": [125, 66.5],
+      "at": [127, 66.5],
       "rotationDeg": 0,
       "size": [5.8, 0.3, 4.4],
       "text": "Keystone, deck 2"
@@ -4794,6 +4797,60 @@
       "text": "ZENITH",
       "icon": "glass",
       "color": "#ff4fb8"
+    },
+    {
+      "id": "drone-console-ready",
+      "wing": "main",
+      "deck": 2,
+      "room": "ready",
+      "kind": "drone-console",
+      "at": [114.5, 45.25],
+      "rotationDeg": 0
+    },
+    {
+      "id": "drone-console-dcontrol",
+      "wing": "main",
+      "deck": 3,
+      "room": "dcontrol",
+      "kind": "drone-console",
+      "at": [114.5, 45],
+      "rotationDeg": 270
+    },
+    {
+      "id": "damage-board-arena",
+      "wing": "main",
+      "deck": 2,
+      "room": "arena",
+      "kind": "damage-board",
+      "at": [124, 51.25],
+      "rotationDeg": 180
+    },
+    {
+      "id": "scanner-gate-1",
+      "wing": "main",
+      "deck": 2,
+      "room": "security",
+      "kind": "scanner-gate",
+      "at": [128.3, 103.5],
+      "rotationDeg": 0
+    },
+    {
+      "id": "scanner-gate-2",
+      "wing": "main",
+      "deck": 2,
+      "room": "security",
+      "kind": "scanner-gate",
+      "at": [131.3, 103.5],
+      "rotationDeg": 0
+    },
+    {
+      "id": "scanner-gate-3",
+      "wing": "main",
+      "deck": 2,
+      "room": "security",
+      "kind": "scanner-gate",
+      "at": [134.3, 103.5],
+      "rotationDeg": 0
     }
   ]
 }

@@ -10,6 +10,7 @@ import {
 } from "./module-test-harness";
 import { saveShipMotion } from "./ship-place";
 import { syncPowerLevels } from "./ship-power-level";
+import { syncFuel } from "./shown-figures";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { VIEW_NAMES, answer, show } from "./view-scenario-test-support";
 
@@ -19,6 +20,12 @@ const TABLES = [
   "systemPlace",
   "spaceContacts",
   "shipPowerLevel",
+  "shipBurnerShown",
+  "shipFuelShown",
+  "shipTanksShown",
+  "shipJetsShown",
+  "shipEnginesShown",
+  "scannerSight",
 ] as const;
 const json = (value: unknown) =>
   JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? `${v}n` : v));
@@ -79,6 +86,8 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
   const different: string[] = [],
     untrue: string[] = [],
     seen = new Map<string, Set<string>>(),
+    fuel: Record<"pilot" | "guest", string[]> = { pilot: [], guest: [] },
+    guestTanks: string[] = [],
     guestPower: { tick: string; corePowered: boolean; figures: string }[] = [],
     runs: Record<string, Record<Name, Set<string>>> = {};
   let moments = 0,
@@ -102,6 +111,18 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         ).find((row) => row.shipId === ships.pilot),
       );
       if (power[0] && power[1]) {
+        const read = (who: "pilot" | "guest", name: string) =>
+          json(
+            (
+              JSON.parse(
+                show(name, harness.viewContext(sessions[who].auth)),
+              ) as { shipId: string }[]
+            ).filter((row) => row.shipId === ships.pilot),
+          );
+        for (const who of ["pilot", "guest"] as const)
+          fuel[who].push(read(who, "ownShipPropellant"));
+        guestTanks.push(read("guest", "ownShipTanks"));
+
         const [mine, theirs] = power.map((row) => ({ ...row, tick: "" }));
         if (json(mine) !== json(theirs)) untrue.push(`${what}: power figures`);
         guestPower.push({ ...power[1], figures: json(theirs) });
@@ -352,6 +373,18 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       step("coming back fast", 5);
       shift("beside the watcher", { x: from.x + 60, vx: 0, vy: 0 });
       step("beside the watcher");
+      // Through the edge of a scanner's range, and turning beside another ship.
+      for (const [away, heading] of [
+        [120, 0],
+        [160, 1.5],
+        [200, 3],
+        [330, 4.5],
+        [399, 0.5],
+      ] as const) {
+        shift(`${away} m away, turned`, { x: from.x + away, heading });
+        step(`${away} m away, turned`);
+      }
+      shift("back beside the watcher", { x: from.x + 60, heading: 0 });
 
       // A rock that somebody pushed.
       const rock = [...db.systemBody.iter()].find((b: any) => !b.charted)!,
@@ -368,6 +401,15 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         markShipSystemsDirty(ctx, ships.pilot, "damage"),
       );
       step("compiled again", 2);
+      for (const litres of [100.04, 99.96, 99.94, 7.55])
+        operator(`${litres} litres left`, (ctx) => {
+          for (const tank of [
+            ...ctx.db.shipPropellant.by_ship.filter(ships.pilot),
+          ])
+            ctx.db.shipPropellant.id.update({ ...tank, remainingL: litres });
+          syncFuel(ctx.db, ships.pilot);
+        });
+      step("little fuel", 2);
       const everything = (enabled: boolean) =>
         operator(`every device ${enabled ? "on" : "off"}`, (ctx) => {
           for (const device of [
@@ -401,20 +443,23 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       // The release that adds the tables, and rows that are wrong or left over.
       const empty = (what: string) =>
         operator(what, (ctx) => {
-          for (const [name, key] of [
-            ["shipPlace", "shipId"],
-            ["shipCell", "shipId"],
-            ["systemPlace", "id"],
-            ["spaceContacts", "observerId"],
-            ["shipPowerLevel", "shipId"],
-          ] as const)
+          for (const name of TABLES) {
+            const key =
+              name === "systemPlace"
+                ? "id"
+                : name === "spaceContacts" || name === "scannerSight"
+                  ? "observerId"
+                  : "shipId";
             for (const row of [...ctx.db[name].iter()])
               ctx.db[name][key].delete(row[key]);
+          }
         });
       empty("the release adds the tables");
       step("after the release");
       for (const name of TABLES)
-        if (!db[name].count()) untrue.push(`${name} was not filled`);
+        // Engine heat is written when it changes; until then the view rounds the exact row.
+        if (name !== "shipBurnerShown" && !db[name].count())
+          untrue.push(`${name} was not filled`);
       // An operator's SQL goes around every function: right again within a second.
       act(world.operatorAuth, "sql", (ctx) =>
         ctx.db.shipWorldMotion.shipId.update({
@@ -456,6 +501,11 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       "visibleShipLogic",
       "visibleBodyMotion",
       "ownStationVisit",
+      "ownAfterburner",
+      "ownScannerContacts",
+      "ownShipPropellant",
+      "ownShipTanks",
+      "visibleActuatorExhaust",
     ])
       expect(seen.get(name)?.size, name).toBeGreaterThan(1);
   });
@@ -470,6 +520,13 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
       if (i && now.tick !== guestPower[i - 1]!.tick)
         expect(now.figures, now.tick).not.toBe(guestPower[i - 1]!.figures);
   });
+  test("a passenger reads the fuel of the ship with its owner, and only the owner each tank", () => {
+    expect(fuel.guest.length).toBeGreaterThan(30);
+    expect(fuel.guest).toEqual(fuel.pilot);
+    expect(fuel.guest.at(-1)).toContain("remainingL");
+    expect(new Set(fuel.guest).size).toBeGreaterThan(5);
+    expect(new Set(guestTanks)).toEqual(new Set(["[]"]));
+  });
   // A view on these lists runs again at every step. Add one only when a player must see a figure
   // that really changes at every step.
   test("a step runs only the views that show something new", () => {
@@ -478,9 +535,11 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         NAMES.map((who) => [who, [...(runs[what]?.[who] ?? [])].sort()]),
       );
     // The pilot sees the tick of the last solve in it. Somebody at rest sees only changes.
+    // The fuel line shows a tenth of a litre and a plume a sixteenth of full thrust: in these few
+    // steps each of them changes at least once.
     const power = ["ownShipPower"],
-      engines = ["ownAfterburner", "ownShipPropellant", "ownShipTanks"],
-      scanner = ["ownScannerContacts", "ownScannerPlot", "ownTargetIntel"],
+      engines = ["ownShipPropellant"],
+      scanner = ["ownScannerPlot", "ownTargetIntel"],
       outside = ["visibleActuatorExhaust", "visibleShipMotion"];
     expect(listed("rest")).toEqual(
       Object.fromEntries(
@@ -507,15 +566,12 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
 
 test("every write of a ship's motion outside physics goes through ship-place.ts", () => {
   const here = new URL("./", import.meta.url);
+  const sources = readdirSync(here)
+    .filter((f) => f.endsWith(".ts") && !/test/.test(f))
+    .sort()
+    .map((f) => [f, readFileSync(new URL(f, here), "utf8")] as const);
   const writes = (pattern: RegExp) =>
-    readdirSync(here)
-      .filter(
-        (f) =>
-          f.endsWith(".ts") &&
-          !/test/.test(f) &&
-          pattern.test(readFileSync(new URL(f, here), "utf8")),
-      )
-      .sort();
+    sources.filter(([, text]) => pattern.test(text)).map(([f]) => f);
   expect(
     writes(/\.shipWorldMotion\s*\.(insert|shipId\s*\.update)\b/),
     "use saveShipMotion or addShipMotion",
@@ -532,5 +588,29 @@ test("every write of a ship's motion outside physics goes through ship-place.ts"
     "shared-world.ts",
     "solar-system-migration.ts",
     "system-map.ts",
+  ]);
+  // The figures that views show must follow the exact ones (shown-figures.ts).
+  expect(
+    writes(/\.shipAfterburner\s*\.(insert|shipId\s*\.(update|delete))\b/),
+    "use saveAfterburner",
+  ).toEqual([]);
+  expect(
+    writes(/shipAfterburner\s*\.(insert|shipId\s*\.(update|delete))\b/),
+  ).toEqual(["shown-figures.ts"]);
+  expect(
+    writes(/\.shipPropellant\s*\.(insert|id\s*\.(update|delete))\b/),
+    "call syncFuel",
+  ).toEqual(["ship-power.ts", "ship-propellant.ts"]);
+  expect(
+    writes(
+      /\.(actuatorOutput|constructionFlightCompiled)\s*\.(insert|(id|shipId)\s*\.(update|delete))\b/,
+    ),
+    "call saveJets or dropJets",
+  ).toEqual([
+    "construction-flight-compilation.ts",
+    "index.ts",
+    "shared-world-physics.ts",
+    "transit-gate.ts",
+    "wayfarer-fixed-main-migration.ts",
   ]);
 });

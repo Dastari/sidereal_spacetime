@@ -66,9 +66,11 @@ export function stationDoorTiming(
   });
   switch (kind) {
     case "glass":
-      return timing("auto", 0.4, 0.12, 0.8, 2);
+      return timing("auto", 0.4, 0.06, 0.8, 2.2 + widthM / 8);
     case "sliding":
-      return timing("auto", 0.45, 0.12, 0.8, 2.5);
+      // The leaves part in the middle of up to 12 m: a body near a jamb needs them
+      // nearly open, so a wide door also looks further ahead.
+      return timing("auto", 0.4, 0.06, 0.8, 2.5 + widthM / 8);
     case "staff":
       return timing("auto", 0.45, 0.12, 0.4, 1.8);
     case "cargo":

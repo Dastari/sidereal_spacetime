@@ -268,6 +268,8 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
         filter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.17);
         room.gain.setTargetAtTime(echo, ctx.currentTime, 0.11);
       }
+      for (const cue of state.soon ?? [])
+        if (!samples.ready(cue)) void samples.prepare(cue);
       beds.update(state);
       ship.update(state);
     },

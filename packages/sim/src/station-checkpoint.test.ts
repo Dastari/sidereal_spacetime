@@ -1,36 +1,37 @@
 import { expect, it } from "vitest";
 import {
-  crossedArch,
-  judgeCheckpoint,
+  checkpointReasons,
   OPEN_CHECKPOINT,
+  stationGateRed,
+  stepStationGate,
 } from "./station-checkpoint";
 
-const armed = { weaponDrawn: true, wanted: true, permits: [] };
 it("forbids nothing here, and says why where rules exist", () => {
-  expect(judgeCheckpoint(OPEN_CHECKPOINT, armed)).toEqual({
-    clear: true,
-    reasons: [],
-  });
+  const armed = { weaponDrawn: true, wanted: true, permits: [] };
+  expect(checkpointReasons(OPEN_CHECKPOINT, armed)).toEqual([]);
   expect(
-    judgeCheckpoint(
+    checkpointReasons(
       [
         { rule: "no-drawn-weapon" },
         { rule: "not-wanted" },
         { rule: "permit", permit: "arms" },
       ],
       armed,
-    ).reasons,
+    ),
   ).toEqual(["weapon-drawn", "wanted", "no-permit"]);
 });
-it("scans once for each passage between the posts, either way", () => {
-  const a = [0, 0] as const,
-    b = [2, 0] as const;
-  expect(crossedArch(a, b, [1, -0.1], [1, 0.1])).toBe(true);
-  expect(crossedArch(a, b, [1, 0.1], [1, -0.1])).toBe(true);
-  expect(crossedArch(a, b, [3, -0.1], [3, 0.1])).toBe(false);
-  // Stopping on the line and going on is one passage.
-  const steps = [-0.1, 0, 0.1].map((y) => [1, y] as const);
-  expect(
-    steps.slice(1).filter((p, i) => crossedArch(a, b, steps[i]!, p)),
-  ).toHaveLength(1);
+
+it("scans, shows it for a moment and forgets; red only while it must be", () => {
+  const nobody = { scanning: false, refused: false };
+  const scan = stepStationGate(undefined, { ...nobody, scanning: true }, 5n);
+  expect(scan).toMatchObject({ shows: "scan" });
+  expect(stationGateRed(scan)).toBe(false);
+  expect(stepStationGate(scan, nobody, 1_000_000n)).toBe(scan);
+  expect(stepStationGate(scan, nobody, 2_000_000n)).toBeUndefined();
+  const refused = stepStationGate(undefined, { ...nobody, refused: true }, 5n);
+  expect(stationGateRed(refused)).toBe(true);
+  expect(stepStationGate(refused, nobody, 9n)).toBeUndefined();
+  const closed = { closed: true, shows: "ready", since: 0n } as const;
+  expect(stepStationGate(closed, nobody, 9n)).toBe(closed);
+  expect(stationGateRed(closed)).toBe(true);
 });

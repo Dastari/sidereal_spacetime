@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { callStationLift, stationLiftHeight } from "./station-lift";
 import {
-  compileStationWays,
   liftOf,
   stationDoorSeesThrough,
   stationHeight,
@@ -12,8 +11,8 @@ import {
 } from "./station-ways";
 import { StationWaysDouble } from "./station-ways-double";
 
-const ways = compileStationWays(KEYSTONE_PLAN);
-const world = () => new StationWaysDouble(ways);
+const world = () => new StationWaysDouble();
+const { ways } = world();
 const door = (id: string) => KEYSTONE_PLAN.doors.find((d) => d.id === id)!;
 
 describe("doors", () => {
@@ -217,6 +216,26 @@ describe("lifts", () => {
   });
 });
 
+describe("scanner gates", () => {
+  it("scan a person who may pass, and hold back one who may not", () => {
+    const w = world();
+    w.add("a", 2, 131.3, 107);
+    let scans = 0;
+    w.walkTo("a", 131.3, 98, {
+      each: () =>
+        (scans += Number(w.gates.get("scanner-gate-2")?.shows === "scan")),
+    });
+    expect(scans).toBeGreaterThan(5);
+    for (let i = 0; i < 40; i++) w.step();
+    expect(w.gates.size).toBe(0);
+    w.add("b", 2, 131.3, 106.5);
+    const refuse = { mayPass: (p: { id: string }) => p.id !== "b" };
+    for (let i = 0; i < 60; i++) w.step({ b: [0, -4.8] }, refuse);
+    expect(w.gates.get("scanner-gate-2")).toMatchObject({ shows: "refused" });
+    expect(w.people.get("b")!.y).toBeGreaterThan(103.5);
+  });
+});
+
 it("a crowd of 200 on the station stays cheap", () => {
   const w = world();
   const rooms = KEYSTONE_PLAN.rooms.filter((r) => r.kind === "room");
@@ -235,4 +254,11 @@ it("a crowd of 200 on the station stays cheap", () => {
   const each = (performance.now() - start) / 100;
   console.info(`200 people, one look: ${each.toFixed(3)} ms`);
   expect(each).toBeLessThan(20);
+});
+
+it("finds every door from as far as its sensor reaches", () => {
+  // The lookup holds what is near to a cell of 8 m; a sensor must not outgrow it.
+  const { ways } = new StationWaysDouble();
+  for (const way of ways.doorways.values())
+    expect(way.timing.senseM, way.id).toBeLessThanOrEqual(4);
 });
