@@ -33,6 +33,7 @@ import {
 import { droneItemId } from "./actions";
 import {
   droneBar,
+  droneCoat,
   droneTheme,
   FACTION_SLOTS,
   markDronePart,
@@ -163,7 +164,7 @@ export function createStationDrones(
       );
       const own = FACTION_SLOTS.find((s) => s === slot);
       if (theme && own)
-        Color3.FromArray(theme.slots[own].colour).toGammaSpaceToRef(c);
+        Color3.FromArray(droneCoat(theme, own)).toGammaSpaceToRef(c);
       const bytes = [c.r, c.g, c.b].map((v) => Math.round(v * 255));
       albedo.set([...bytes, 255], i * 4);
       if (slot === "emit_a") lamp.set([...bytes, 255], i * 4);

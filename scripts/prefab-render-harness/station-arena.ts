@@ -431,6 +431,7 @@ async function main() {
           })),
         } as never;
         warning = moment.notice;
+        ui!.invalidate();
         world.update(sceneOf(row));
         await settle(n ? 1500 : 6000, n ? 10 : 60);
         await shoot(clip, n);

@@ -31,6 +31,25 @@ export const FACTION_SLOTS = [
   "metal",
   "dark",
 ] as const satisfies readonly PaintSlot[];
+type FactionSlot = (typeof FACTION_SLOTS)[number];
+
+/** Where a faction paints a drone otherwise than its ships. The Watch's near-black
+ * hull colour would vanish over a station floor, so its drones have the white and
+ * the navy of its helmets and uniforms. */
+const DRONE_COATS: Partial<
+  Record<
+    ShipTheme["id"],
+    Partial<Record<FactionSlot, readonly [number, number, number]>>
+  >
+> = {
+  security: {
+    primary: [0.855, 0.88, 0.913],
+    secondary: [0.0103, 0.026, 0.133],
+  },
+};
+/** Linear colour of one paint slot. */
+export const droneCoat = (theme: ShipTheme, slot: FactionSlot) =>
+  DRONE_COATS[theme.id]?.[slot] ?? theme.slots[slot].colour;
 
 export const signalOf = (
   signal: string | undefined,
