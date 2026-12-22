@@ -5,7 +5,7 @@ import {
   createStationDoorGuess,
   createStationFooting,
 } from "@sidereal/sim/station-ways-client";
-import { stationHeight } from "@sidereal/sim/station-ways";
+import { stationHeight, stationStairPace } from "@sidereal/sim/station-ways";
 import { createWalkPrediction } from "./crew/walk-prediction";
 
 /** The player's own body as the client draws it, 60 times a second, while the
@@ -15,7 +15,9 @@ function played(
   heading: (at: { x: number; y: number }) => [number, number],
   seconds: number,
   delay: number,
+  sprint = false,
 ) {
+  const speed = sprint ? 6.72 : 4.8;
   const world = new StationWaysDouble();
   world.add("me", ...start);
   const prediction = createWalkPrediction(),
@@ -61,7 +63,7 @@ function played(
     while (server <= t) {
       const arrived = sent.filter((s) => s.at <= server - delay).at(-1);
       const [dx, dy] = arrived?.command ?? [0, 0];
-      world.step({ me: [dx * 4.8, dy * 4.8] });
+      world.step({ me: [dx * speed, dy * speed] });
       if (dx || dy) answers++;
       save(server);
       server += 0.05;
@@ -89,8 +91,8 @@ function played(
       accepted: got,
       answers: got.answers,
       settled: false,
-      command: { dx: command[0], dy: command[1], sprint: false },
-      speedMps: 4.8,
+      command: { dx: command[0], dy: command[1], sprint },
+      speedMps: speed,
       frame: footing.frame(world.station, "station", live, now, 1 / 60)!,
       seconds: 1 / 60,
     });
@@ -113,23 +115,33 @@ function played(
   return { world, drawn };
 }
 
-it.each([0.03, 0.1, 0.2])(
-  "climbs a stair without a stutter or a jump, %s s from the server",
-  (delay) => {
+it.each([
+  [0.03, false],
+  [0.1, false],
+  [0.2, false],
+  [0.03, true],
+  [0.2, true],
+])(
+  "climbs a stair without a stutter or a jump, %s s from the server, sprint %s",
+  (delay, sprint) => {
     const { drawn, world } = played(
       [2, 118, 60.8],
       ({ y }) => (y < 74 ? [0, 1] : [0, 0]),
-      4,
+      5,
       delay,
+      sprint,
     );
+    const stair = world.ways.stairs.get("l1-stair-1")!;
     // Steady walking begins once the first answers are in.
     const steady = drawn.filter((d) => d.t > 0.8 && d.y > 62 && d.y < 73.5);
     expect(steady.length).toBeGreaterThan(60);
     for (let i = 1; i < steady.length; i++) {
       const [a, b] = [steady[i - 1]!, steady[i]!];
       const pace = (b.y - a.y) * 60;
-      expect(pace, `pace at ${b.y}`).toBeGreaterThan(4.3);
-      expect(pace, `pace at ${b.y}`).toBeLessThan(5.3);
+      const expected =
+        (sprint ? 6.72 : 4.8) * stationStairPace(stair, 118, (a.y + b.y) / 2);
+      // A correction on the way takes or gives 0.2 m/s, which nobody sees.
+      expect(Math.abs(pace - expected), `pace at ${b.y}`).toBeLessThan(0.25);
       expect(b.z - a.z, `height at ${b.y}`).toBeGreaterThanOrEqual(0);
       expect(b.z - a.z, `height at ${b.y}`).toBeLessThan(0.08);
     }
