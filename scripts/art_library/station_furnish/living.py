@@ -40,6 +40,15 @@ def _(p):
             p.tube("primary", fillet([(x, -1.17, 0.1), (x, -1.22, 0.2), (x, -1.22, 1.72), (x, -1.12, 1.80)], 0.05), 0.018, 6)
         for i in range(5):
             p.tube("primary", [(0.44, -1.22, 0.34 + i * 0.27), (0.74, -1.22, 0.34 + i * 0.27)], 0.014, 5, caps=False)
+    # Dark service roof with a hatch, a vent and the pod's lit number plate.
+    p.loft("metal", [(2.50, cut_rect((-1.0, 1.0), (-0.98, 1.10), 0.14)), (2.60, cut_rect((-0.95, 0.95), (-0.93, 1.05), 0.14))], 0.012, 1, GRAPHITE * 1.5, (), "d")
+    p.plate("secondary", -0.62, -0.30, 0.20, 0.72, 2.603, 0.08, "top", 1.7)
+    for k in range(6):
+        p.plate("dark", 0.38, -0.30 + k * 0.17, 0.78, -0.21 + k * 0.17, 2.603, 0.01, "top")
+    slashes_top = [(-0.62 + k * 0.13, -0.72) for k in range(3)]
+    for a, b in slashes_top:
+        p.flat("accent", [(a, b), (a + 0.07, b), (a + 0.17, b + 0.2), (a + 0.10, b + 0.2)], 0, 0, 2.603, "top")
+    p.plate("emit_b", 0.38, -0.66, 0.78, -0.58, 2.604, 0.01, "top")
     bar_lamp(p, -0.8, 0.8, 2.47, -1.13, 0.05)
     p.socket("sign.code", -0.72, -1.135, 1.31, [0.3, 0.1])
 
@@ -237,7 +246,8 @@ def _(p):
     n = 9 if p.lod else 19
     line = [(-0.93 + 1.86 * i / (n - 1), 0.055 * (1 if i % 2 else -1)) for i in range(n)]
     for (ax, ay), (bx, by) in zip(line, line[1:]):
-        k = 1.0 if by > ay else 0.72
-        p.face("accent", [(ax, ay, 0.25), (bx, by, 0.25), (bx, by, 2.12), (ax, ay, 2.12)], shade=k)
-        p.face("accent", [(bx, by, 0.25), (ax, ay, 0.25), (ax, ay, 2.12), (bx, by, 2.12)], shade=1.72 - k)
+        k = 1.0 if by > ay else 0.78
+        with p.pin("medical"):
+            p.face("trim", [(ax, ay, 0.25), (bx, by, 0.25), (bx, by, 2.12), (ax, ay, 2.12)], shade=k)
+            p.face("trim", [(bx, by, 0.25), (ax, ay, 0.25), (ax, ay, 2.12), (bx, by, 2.12)], shade=1.78 - k)
     p.solid((-1, -0.08, 1, 0.08, 2.2))

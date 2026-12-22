@@ -616,8 +616,8 @@ def director():
     r.tree(3.0, 18.6)
     r.green(12.9, 1.1)
     r.green(1.1, 1.1, "plant.fern")
-    for x in r.wall("s", 4.0, ["shelf.office", "shelf.office"]):
-        r.fill(x, "books", "boxes", "books")
+    r.hedge(5.4, 1.1)
+    r.hedge(7.6, 1.1, 0, ("plant.flowers", "plant.sword", "plant.flowers"))
     r.person("sit.c", 8.35, 15.5, 180)
     r.person("crew.a", 8.8, 12.6, 180)
     return r
@@ -764,15 +764,18 @@ def zenith():
     r.on(run[3], "top.1", "bar.taps", 180)
     for i in range(11):
         r.put("stool.bar", 11.4, 20.9 + i * 1.02, 90)
-    for i, s in enumerate(r.wall("e", 20.0, ["shelf"] * 5)):
-        r.fill(s, "bottles", "bottles", "bottles")
-    r.wall("e", 32.0, ["fridge.1", "kitchen.sink.2"])
+    # Low back bar under the glass: bottles on the counter, the view above it.
+    for i in range(6):
+        b = r.put("bar.back.2", 15.35, 21.0 + i * 2.0, 270)
+        r.on(b, "top.1", "fill.bottles")
     for y in (8.0, 14.0, 20.0, 26.0, 32.0, 38.0):
         _nook(r, 2.6, y)
     for y in (11.0, 23.0, 35.0):
         r.hedge(1.6, y)
     for y in (6.0, 10.0, 14.0):
         r.cafe(11.0, y)
+    for i, (x, y) in enumerate(((7.4, 21.6), (7.0, 25.4), (7.4, 29.2), (7.0, 33.0))):
+        r.cafe(x, y, 45 * (i % 2), 3)
     r.tree(8.0, 8.0 - 4.4)
     r.tree(7.0, 17.0)
     r.tree(12.6, 38.4)
@@ -879,6 +882,14 @@ def hopper():
     return r
 
 
+def _line(r, x, y, n):
+    """A roller line of n metres/2 pieces from x, with a few loads on it."""
+    for i in range(n):
+        r.put("scan.belt.2", x + 1 + 2 * i, y)
+        if i % 2 == 0:
+            r.put(("crate.m", "crate.s")[i // 2 % 2], x + 0.8 + 2 * i, y, 4 * i, ("cargo:amber", "cargo:white", "cargo:dark")[i // 2 % 3], 0.73)
+
+
 def refinery():
     """Tanks and pipes around the working floor."""
     r = Room("refinery", window=(0, 24, 26, 48))
@@ -905,6 +916,13 @@ def refinery():
     r.put("hopper.4", 40.0, 28.0)
     r.put("cart.tool", 44.6, 14.0, 250, "cargo:red")
     r.put("drum.cable", 10.0, 6.0, 30, "cargo:amber")
+    # The game's own machines: refineries on the pipe, smelters on their line, both with room to walk round.
+    for x in (19.0, 24.5):
+        r.put("machine.chemical_refinery", x, 33.6)
+    for i, (x, y) in enumerate(((12.6, 13.0), (12.6, 20.0), (29.0, 13.0), (29.0, 20.0))):
+        r.put("machine.smelter" if i % 2 == 0 else "machine.advanced_alloy_forge", x, y)
+    _line(r, 14.6, 12.0, 6)
+    _line(r, 14.6, 19.0, 6)
     r.person("crew.b", 11.6, 36.4, 200)
     r.person("crew.a", 18.0, 36.0, 120)
     return r
@@ -994,8 +1012,8 @@ def belts():
 
 
 def factory():
-    """Edges of the assembly hall; the owner's machine kits stand in the middle."""
-    r = Room("factory", window=(0, 30, 26, 56))
+    """Assembly hall: two lines of the game's factory machines on roller belts, stores and benches at the walls."""
+    r = Room("factory", window=(0, 14, 30, 40))
     r.wall("n", 1.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "rack.paint", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2", "locker.row.2", 0.4, "bench.work.3", 0.4])
     r.wall("n", 42.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "tank.2", 0.2, "tank.2", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2"])
     r.wall("w", 2.0, ["crate.stack.a", "crate.stack.b", 0.4, "barrel.4", "barrel.4", 0.6, "crate.stack.a", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.4, "cabinet.power", "cabinet.power"])
@@ -1005,9 +1023,22 @@ def factory():
     for x, y in ((12.0, 46.0), (26.0, 46.0), (44.0, 46.0)):
         r.put("arm.loader", x, y, 180)
         r.put("cart.tool", x + 2.6, y + 1.4, 30, "cargo:red")
-    r.put("lifter", 20.0, 36.0, 200)
-    r.person("crew.b", 13.6, 44.0, 200)
-    r.person("crew.a", 6.0, 53.2, 0)
+    for y, kinds in ((33.0, ("fabricator_sm", "composite_fabricator", "recycler")), (19.0, ("smelter", "advanced_alloy_forge", "composite_fabricator"))):
+        for x0 in (9.0, 41.0):
+            for k, kind in enumerate(kinds):
+                x = x0 + 8.0 * k
+                r.put("machine." + kind, x, y)
+                if k < 2:
+                    w, nxt = SIZE["machine." + kind][0], SIZE["machine." + kinds[k + 1]][0]
+                    gap = 8.0 - w / 2 - nxt / 2
+                    n = int(gap // 2)
+                    _line(r, x + w / 2 + (gap - 2 * n) / 2, y - 1.0, n)
+    for x in (12.0, 18.0, 44.0, 50.0):
+        r.put("console.end", x, 27.4)
+    r.put("lifter", 24.0, 38.0, 200)
+    r.person("crew.b", 13.6, 29.0, 200)
+    r.person("crew.a", 20.0, 28.6, 0)
+    r.person("crew.c", 11.0, 27.2, 90)
     return r
 
 
