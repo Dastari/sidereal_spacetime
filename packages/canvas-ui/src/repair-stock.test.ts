@@ -1,3 +1,5 @@
+import { REPAIR_STOCK_DEFINITIONS } from "@sidereal/content/inventory";
+import iconBounds from "./inventory-icon-bounds.json";
 import { expect, test, vi } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
 import type { InventoryState } from "./inventory";
@@ -121,4 +123,10 @@ test("load and take fit a 320 px phone and send one command each", () => {
     expect.objectContaining({ itemId: "", quantity: 1 }),
   );
   expect(m.transfer).toHaveBeenCalledTimes(2);
+});
+
+test("every part has a picture of its own", () => {
+  const urls = REPAIR_STOCK_DEFINITIONS.map((d) => d.iconUrl!);
+  expect(new Set(urls).size).toBe(REPAIR_STOCK_DEFINITIONS.length);
+  for (const url of urls) expect(iconBounds).toHaveProperty([url]);
 });
