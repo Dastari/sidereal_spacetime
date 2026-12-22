@@ -402,8 +402,8 @@ def main():
     for path, new in ((OUT, text), (PAINT_OUT, table)):
         if "--check" not in argv:
             path.write_text(new)
-        elif path.read_text() != new:
-            raise SystemExit(f"{path.name} does not match its source: run dress.py")
+        elif json.loads(path.read_text()) != json.loads(new):  # prettier sets the line breaks
+            raise SystemExit(f"{path.name} does not match its source: run dress.py, then prettier")
 
 
 def boxes_with_turn(placed, facts):
