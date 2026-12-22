@@ -11,6 +11,7 @@ import {
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
+import { segmentDistance } from "./cargo-carrier-collision";
 import type { EvaEntry, EvaShipModel } from "./eva";
 import { rotate, wrapAngle } from "./eva";
 
@@ -733,6 +734,58 @@ export function stationOutlineDistance(plan: StationPlan, at: StationPoint) {
         Math.max(y0 - y, 0, y - y1),
       );
     }),
+  );
+}
+/** Room for the largest ship at a berth: to each side of the mouth's middle, and out from the wall (m). */
+const HELD_SHIP = { sideM: 35, outM: 45 } as const;
+/** Clear round the middle of a mooring, for a ship of 40 m at any heading, and to each side of the way there (m). */
+export const MOORING = { shipM: 30, wayM: 6 } as const;
+/**
+ * May this gun of the station shoot at `target` (station frame)? Not when the shot crosses a lane or a
+ * held or moored ship that the plan keeps clear of it, or ends there. A shot that misses flies on, so give the farthest
+ * point it can reach. Combat asks this.
+ */
+export function gunMayFire(
+  plan: StationPlan,
+  gunId: string,
+  target: StationPoint,
+): boolean {
+  const gun = plan.outside?.find(
+    ({ id, kind }) => id === gunId && kind === "turret",
+  );
+  if (!gun) return false;
+  const { lanes = [], berths = [], moorings = [] } = gun.holdFire ?? {};
+  const near = (a: StationPoint, b: StationPoint, clear: number) =>
+    segmentDistance(gun.at, target, a, b) < clear;
+  return !(
+    plan.lanes.some(
+      ({ id, width, points }) =>
+        lanes.includes(id) &&
+        points.some((p, i) => i > 0 && near(points[i - 1]!, p, width / 2)),
+    ) ||
+    plan.outside!.some(({ id, at, airlock }) => {
+      if (!moorings.includes(id)) return false;
+      const door = plan.berths.find((berth) => berth.id === airlock);
+      return (
+        near(at, at, MOORING.shipM) ||
+        (!!door && near(berthFrame(plan, door).at, at, MOORING.wayM))
+      );
+    }) ||
+    plan.berths.some((berth) => {
+      if (!berths.includes(berth.id)) return false;
+      const { at, along, out } = berthFrame(plan, berth),
+        corner = (side: number, far: number): StationPoint => [
+          at[0] + along[0] * side + out[0] * far,
+          at[1] + along[1] * side + out[1] * far,
+        ];
+      const { sideM, outM } = HELD_SHIP;
+      // The middle line of the ship's place, as wide as the place is deep.
+      return near(
+        corner(outM / 2 - sideM, outM / 2),
+        corner(sideM - outM / 2, outM / 2),
+        outM / 2,
+      );
+    })
   );
 }
 /** The space around the station where nobody may fire. `at` is in the station frame. */

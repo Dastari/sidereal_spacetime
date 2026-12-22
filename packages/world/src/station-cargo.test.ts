@@ -23,7 +23,9 @@ vi.mock("./station-hooks", async (original) => ({
 }));
 // Who is admitted to space has its own tests.
 vi.mock("./shared-world-views", () => ({
-  spaceObserver: (ctx: any) => ({ point: ctx.db.shipWorldMotion.rows[0] }),
+  spaceObserver: (ctx: any) => ({
+    cells: neighboringSpatialCells(spatialCell(ctx.db.shipWorldMotion.rows[0])),
+  }),
 }));
 vi.mock("./construction-pilot-authority", () => ({
   recoverConstructionPilotAuthority: () => {},
@@ -38,7 +40,11 @@ import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
-import { STATION_CARGO } from "@sidereal/sim/station-cargo";
+import {
+  SPATIAL_CELL_WIDTH_METERS,
+  neighboringSpatialCells,
+  spatialCell,
+} from "@sidereal/sim/spatial-cells";
 import { fitBerth } from "@sidereal/sim/station-docking";
 import { FEDERATION_FLEET_PINS } from "./faction-fleet-pins";
 import {
@@ -701,7 +707,7 @@ describe("a station's cargo bay", () => {
     expect(visibleStationCargo(f.ctx())).toEqual([]);
     f.release([ids[1]!]);
     f.run(3);
-    f.db.shipWorldMotion.rows[0].x += STATION_CARGO.seenM * 2;
+    f.db.shipWorldMotion.rows[0].x += SPATIAL_CELL_WIDTH_METERS * 3;
     expect(visibleStationCargo(f.ctx())).toEqual([]);
   });
 });

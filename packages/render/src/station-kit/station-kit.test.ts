@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import {
   STATION_SLOTS,
@@ -536,6 +537,45 @@ describe("cargo bay", () => {
     expect(approach.every(([, y]) => y < -10)).toBe(true);
     expect(() => cargoBay(kit, 10, 14)).toThrow();
   });
+  it("has a place under the header for each beam of the Keystone plan", () => {
+    const { emitters } = KEYSTONE_PLAN.cargoBays![0]!,
+      // The mouth of C1 ends 3 m from the corner of its room at 64, 144.
+      bay = cargoBay(kit, 40, 12, {
+        arms: false,
+        yokes: emitters.map(({ at }) => 61 - at[0]),
+      });
+    expect(bay.emitters).toHaveLength(emitters.length);
+    for (const { at, upM } of emitters)
+      expect(
+        bay.emitters.some(
+          (head) =>
+            Math.hypot(61 - head.at[0] - at[0], 144 - head.at[1] - at[1]) <
+              0.2 && Math.abs(head.at[2] - upM) < 0.1,
+        ),
+        `${at}`,
+      ).toBe(true);
+  });
+  it("hangs its beams and lays its pads where a plan wants them", () => {
+    const bay = cargoBay(kit, 40, 12, {
+      bars: 0,
+      arms: false,
+      booth: false,
+      yokes: [3, 13, 27, 37],
+      landing: [7, 1, 41, 10],
+    });
+    expect(bay.emitters.map(({ at }) => at[0])).toEqual([2, 14, 26, 38]);
+    expect(bay.approach).toEqual([]);
+    expect(bay.pieces.some(({ id }) => /arm|booth|bar/.test(id))).toBe(false);
+    expect(bay.pads.length).toBe(16);
+    for (const [x, y] of bay.pads) {
+      expect([x % 1, y % 1]).toEqual([0, 0]);
+      expect(x).toBeGreaterThanOrEqual(7);
+      expect(x + 4).toBeLessThanOrEqual(41);
+      expect(y).toBeGreaterThanOrEqual(1);
+      expect(y + 4).toBeLessThanOrEqual(10);
+    }
+    expect(() => cargoBay(kit, 12, 14, { yokes: [1, 2, 3, 4] })).toThrow();
+  });
   it("leaves the mouth open and shows by its signal parts that it works", () => {
     for (const side of ["l", "r"] as const) {
       const box = measure((sink) =>
@@ -582,6 +622,39 @@ describe("baked light", () => {
     expect(near[2]).toBeCloseTo(0.5, 5);
     expect(away).toEqual([0.5, 0.5, 0.5]);
     expect(far).toEqual([0.5, 0.5, 0.5]);
+  });
+
+  it("keeps pale plates inside from burning out, in the lamp's colour", () => {
+    const lit = (slot: "primary" | "metal", watts: number, inside: boolean) => {
+      const geometry = createStationGeometry(0);
+      geometry.plate(
+        slot,
+        [
+          [0, 0],
+          [1, 0],
+          [0, 1],
+        ],
+        0,
+      );
+      geometry.light(
+        [{ at: [0, 1, 0], watts, color: [1, 0.5, 0.25] }],
+        0.5,
+        inside,
+      );
+      return geometry.shades().slice(0, 3) as number[];
+    };
+    const [weak, strong] = [
+      lit("primary", 30, true),
+      lit("primary", 300, true),
+    ];
+    expect(strong[0]).toBeGreaterThan(weak[0]!);
+    expect(strong[0]).toBeLessThanOrEqual(1.1);
+    const raw = lit("primary", 300, false);
+    expect(raw[0]).toBeGreaterThan(1.5);
+    expect(strong[1]! / strong[0]!).toBeCloseTo(raw[1]! / raw[0]!, 5);
+    // Floors and metal keep their pools of light.
+    expect(lit("metal", 300, true)).toEqual(lit("metal", 300, false));
+    expect(lit("primary", 0, true)).toEqual([0.5, 0.5, 0.5]);
   });
 });
 

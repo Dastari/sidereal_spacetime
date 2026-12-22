@@ -69,7 +69,7 @@ import {
   moveScopedCargo,
   moveCargoBatch,
 } from "./scoped-cargo";
-import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
+import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip } from "./remote-exhaust";
 import {
@@ -186,6 +186,15 @@ import {
 } from "./container-selection";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stationAction } from "./station-visit";
+import {
+  openArmouryService,
+  openDroneService,
+  stationFixtureAction,
+  type FixtureAction,
+  type StationSpot,
+} from "./station-arena";
+import { stationAirlockAction } from "./station-airlock";
+import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -332,6 +341,9 @@ export default function App({
   const [servicePanel, setServicePanel] = useState("");
   /** What the player wears, for trying clothes on in a shop. */
   const shopLook = useRef({ look: {} as CrewAppearance, reducedMotion: false });
+  /** On a hosted station: where the character stands, and what it opened. */
+  const stationSpot = useRef<StationSpot | undefined>(undefined),
+    fixture = useRef<FixtureAction | undefined>(undefined);
   const servicePanelOpen = useRef("");
   servicePanelOpen.current = furnishingEdit
     ? "furnishing-editor"
@@ -624,6 +636,21 @@ export default function App({
           return openEvaSuitService(connection, closeServicePanel, invalidate);
         case "ship-systems":
           return openShipSystemsService(connection, options);
+        case "drones":
+          return openDroneService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            fixture.current?.label === "Damage board" ? "board" : "setup",
+          );
+        case "armoury":
+          return openArmouryService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            () => stationSpot.current,
+            () => fixture.current?.id ?? "",
+          );
         case "account":
           return openAccountService(connection, {
             name: accountName,
@@ -653,6 +680,8 @@ export default function App({
           "atmosphere",
           "inventory-operations",
           "cargo",
+          "drones",
+          "armoury",
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
@@ -1210,25 +1239,69 @@ export default function App({
           y: actor.localY,
         })
       : undefined;
-  const stationWay =
-    c &&
-    ready &&
-    actor?.connected &&
-    acceptedInterior &&
-    !seated &&
-    !atStationBerth(c.db)
-      ? stationAction({
-          here: stationVisit &&
-            stationHere && {
-              station: stationHere,
-              deck: stationVisit.deck,
-              x: actor.localX,
-              y: actor.localY,
-            },
-          ship: ownedVesselId ? ship : undefined,
-          stations: stationRows,
+  const stationWays =
+    c && actor && stationVisit && stationHere
+      ? stationWaysView({
+          characterId: actor.id,
+          station: stationHere,
+          visit: stationVisit,
+          at: { x: actor.localX, y: actor.localY },
+          doors: c.db.visibleStationDoors.iter(),
+          lifts: c.db.visibleStationLifts.iter(),
+          gates: c.db.visibleStationGates.iter(),
         })
       : undefined;
+  const onStationWays =
+    ready && actor?.connected && acceptedInterior && !seated;
+  // Out of a station in a suit, or in from space.
+  const stationAirlock =
+    ready && actor?.connected && (evaBody || onStationWays)
+      ? stationAirlockAction({
+          stations: stationRows,
+          here:
+            !evaBody && stationVisit && stationHere
+              ? {
+                  station: stationHere,
+                  deck: stationVisit.deck,
+                  x: actor.localX,
+                  y: actor.localY,
+                }
+              : undefined,
+          body: evaBody,
+          suited: evaSuitCheck(wornGear).ready,
+        })
+      : undefined;
+  const stationWay =
+    stationAirlock ??
+    (ready && actor?.connected && acceptedInterior && !seated
+      ? (stationWays?.action ??
+        // At a berth you walk between the ship and the station.
+        (c && atStationBerth(c.db)
+          ? undefined
+          : stationAction({
+              here: stationVisit &&
+                stationHere && {
+                  station: stationHere,
+                  deck: stationVisit.deck,
+                  x: actor.localX,
+                  y: actor.localY,
+                },
+              ship: ownedVesselId ? ship : undefined,
+              stations: stationRows,
+            })))
+      : undefined);
+  stationSpot.current =
+    ready && actor?.connected && acceptedInterior && stationVisit && stationHere
+      ? {
+          station: stationHere,
+          deck: stationVisit.deck,
+          x: actor.localX,
+          y: actor.localY,
+        }
+      : undefined;
+  const stationFixture = seated
+    ? undefined
+    : stationFixtureAction(stationSpot.current);
   const interactionPrompt =
     evaAction && (evaBody || !contextObject)
       ? evaAction.label
@@ -1238,7 +1311,10 @@ export default function App({
           ? "Leave control seat"
           : nearStation
             ? "Control seat"
-            : (shopHere?.label ?? reachableStorage?.name ?? stationWay?.label);
+            : (shopHere?.label ??
+              reachableStorage?.name ??
+              stationFixture?.label ??
+              stationWay?.label);
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
   // wayfarer.json) belongs to the retired Wayfarer assets that the game client
   // no longer delivers, so it is never fetched.
@@ -2143,6 +2219,8 @@ export default function App({
                 : [],
             ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
+    stationLift: onStationWays ? stationWays?.lift : undefined,
+    stationNotice: onStationWays ? stationWays?.notice : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {
         ...evaSuitRow,
@@ -2227,6 +2305,7 @@ export default function App({
     combatEnabled,
     constructionInstance,
     stationWay,
+    stationFixture,
     storageId: reachableStorage?.id,
     shopHere: shopHere?.panel,
     evaAction,
@@ -2238,6 +2317,7 @@ export default function App({
   });
   live.current = {
     stationWay,
+    stationFixture,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     actor,
     ship,
@@ -2752,12 +2832,22 @@ export default function App({
     else if (live.current.shopHere) openServicePanel(live.current.shopHere);
     else if (live.current.storageId)
       gui.current?.openContainer(live.current.storageId);
-    else if (live.current.stationWay && current) {
-      const { kind, stationId } = live.current.stationWay;
+    else if (live.current.stationFixture) {
+      fixture.current = live.current.stationFixture;
+      setServicePanel(fixture.current.service);
+      gui.current?.invalidate();
+    } else if (live.current.stationWay && current) {
+      const way = live.current.stationWay;
       void perform(() =>
-        kind === "enter"
-          ? current.reducers.enterStation({ stationId })
-          : current.reducers.leaveStation({}),
+        way.kind === "lift"
+          ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })
+          : way.kind === "airlock"
+            ? current.reducers.useStationAirlock({ stationId: way.stationId })
+            : way.kind === "door"
+              ? current.reducers.pressStationDoor({ doorId: way.id })
+              : way.kind === "enter"
+                ? current.reducers.enterStation({ stationId: way.stationId })
+                : current.reducers.leaveStation({}),
       );
     }
   };
@@ -3185,6 +3275,13 @@ export default function App({
                   },
                   view: () => toggleVesselView(),
                   station: useControlStation,
+                  chooseLiftDeck: (liftId, deck) => {
+                    const current = connection.current;
+                    if (current)
+                      void perform(() =>
+                        current.reducers.callStationLift({ liftId, deck }),
+                      );
+                  },
                   enter: (name) =>
                     void perform(() =>
                       connection.current!.reducers.enterLab({ name }),
@@ -3722,10 +3819,7 @@ export default function App({
       groundItems:
         deliverInterior && ready && c && stationVisit
           ? [...c.db.visibleGroundItems.iter()].filter(
-              (item) =>
-                item.instanceId === stationVisit.stationId &&
-                item.deckId ===
-                  stationDeckId(stationVisit.stationId, stationVisit.deck),
+              (item) => item.instanceId === stationVisit.stationId,
             )
           : deliverInterior && ready && c
             ? groundItemsForScene(
@@ -3767,6 +3861,7 @@ export default function App({
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
       shopStock: c && stationVisit ? shopStock(c) : undefined,
+      stationWays: deliverInterior ? stationWays?.scene : undefined,
       constructionTraversal: deliverInterior
         ? (constructionScene.acceptedStair ??
           (c && constructionVisit
@@ -3996,6 +4091,12 @@ export default function App({
         deliverInterior && ready && c && actor?.connected
           ? combatActionsFromView(c.db.visibleCombatActions.iter())
           : [],
+      drones:
+        deliverInterior && ready && c && stationVisit
+          ? [...c.db.visibleDrones.iter()]
+          : undefined,
+      arenaBoard:
+        c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,

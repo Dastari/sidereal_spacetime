@@ -43,8 +43,6 @@ export const STATION_CARGO = {
   /** Crates one owner may have released, and stored at one station. */
   releaseLimit: 64,
   storeLimit: 128,
-  /** From space the open bay can be looked into from here (m). */
-  seenM: 400,
 } as const;
 
 /** What a station's emitter can do: the ship component it is made of, at the calm speed of a dock. */

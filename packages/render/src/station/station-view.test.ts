@@ -10,6 +10,7 @@ import { stationDeckId } from "@sidereal/sim/station-structure";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { createStationGeometry } from "./geometry";
 import { stationRoomLayout, stationWallIsLow } from "./layout";
+import { createStationPieces } from "./pieces";
 import { createStationView } from "./station-view";
 import { createStationExteriors, stationRoofs } from "./exterior";
 
@@ -152,6 +153,14 @@ it("draws the outside only for people who are not in it", () => {
   outside.setOpenRoofs("k", new Set(["h1"]));
   show();
   expect(near()).not.toContain("station-exterior:roof:h1");
+  // A floor lies under it, and it goes away with the roof back on.
+  expect(near()).toContain("station:h1:floor");
+  outside.setOpenRoofs("k", new Set());
+  show();
+  expect(near()).toContain("station-exterior:roof:h1");
+  expect(near()).not.toContain("station:h1:floor");
+  outside.setOpenRoofs("k", new Set(["h1"]));
+  show();
   camera.position.y = 9000;
   camera.computeWorldMatrix();
   show();
@@ -201,10 +210,18 @@ it("shows the real room through open glass from near by, and glow from afar", ()
       .filter((mesh) => mesh.isEnabled())
       .map(({ name }) => name);
   };
+  // The large cargo bay is open to space, so its room is always there.
+  const rooms = (names: string[]) => [
+    ...new Set(
+      names
+        .filter((name) => name.startsWith("station:"))
+        .map((name) => name.split(":")[1]),
+    ),
+  ];
   let drawn = from(100, 200);
   expect([...outside.roomsSeen("k")]).toEqual([]);
   expect(drawn).toContain("station-exterior:glow:wharf");
-  expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  expect(rooms(drawn)).toEqual(["cargo"]);
   drawn = from(100, 160);
   expect(drawn).toContain("station-exterior:clear:wharf");
   expect(drawn).not.toContain("station-exterior:glow:wharf");
@@ -217,6 +234,51 @@ it("shows the real room through open glass from near by, and glow from afar", ()
   outside.syncPeople([]);
   expect(synced).toEqual([["ann"], []]);
   drawn = from(100, 200);
-  expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  expect(rooms(drawn)).toEqual(["cargo"]);
+  engine.dispose();
+});
+
+it("puts the frame of the cargo bay on its open wall, with a head at each beam", () => {
+  const { scene, root, engine } = setup();
+  const calls: { part: string; clear?: boolean; beams: readonly number[] }[] =
+      [],
+    plain = createStationPieces().cargoBay,
+    view = createStationView(scene, root, KEYSTONE, {
+      pieces: {
+        cargoBay(sink, spec) {
+          calls.push(spec);
+          expect(spec.length).toBe(46);
+          expect(spec.depth).toBeCloseTo(12, 6);
+          const [x0, y0, x1, y1] = spec.landing;
+          expect(x0).toBeGreaterThanOrEqual(0);
+          expect(y0).toBeGreaterThanOrEqual(0);
+          expect(x1).toBeLessThanOrEqual(spec.length);
+          expect(y1).toBeLessThanOrEqual(12);
+          plain(sink, spec);
+        },
+      },
+    });
+  const see = (toCamera: [number, number]) => {
+    view.update({
+      deck: 2,
+      player: [41, 138],
+      toCamera,
+      people: [],
+      dt: Infinity,
+    });
+    return scene.meshes
+      .filter(
+        (mesh) => mesh.isEnabled() && mesh.name.startsWith("station:cargo:"),
+      )
+      .map(({ name }) => name.split(":")[2]);
+  };
+  // The mouth faces north: whole from the south, away when seen over it.
+  const south = see([0, -1]);
+  expect(
+    calls.map(({ part, clear }) => (clear ? "field" : part)).sort(),
+  ).toEqual(["field", "floor", "frame"]);
+  expect(calls[0]!.beams).toHaveLength(4);
+  const north = see([0, 1]);
+  expect(south).not.toEqual(north);
   engine.dispose();
 });

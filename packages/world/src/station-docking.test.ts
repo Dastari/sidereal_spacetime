@@ -55,6 +55,7 @@ import {
   signalShipLogic,
   stepShipLogic,
 } from "./ship-logic";
+import { CREW_WARDROBE, EVA_SUIT_SET } from "@sidereal/content/crew-wardrobe";
 import { isShipClamped, shipDockingProfile } from "./station-berths";
 import {
   cancelStationBerth,
@@ -66,8 +67,9 @@ import {
   tryBoardFromStation,
   visibleStationBerths,
 } from "./station-docking";
-import { tryStepOut } from "./eva";
-import { stepStationActor } from "./station-plan-host";
+import { stepEva, tryStepOut } from "./eva";
+import { useStationAirlock } from "./station-airlock";
+import { placeCharacter, stepStationActor } from "./station-plan-host";
 import { stationPassages } from "./station-passages";
 import { isCompartmentSealed } from "./compartment-pressure";
 import { mockTable } from "./station-test-tables";
@@ -116,9 +118,13 @@ function fixture() {
     constructionPassengerVisit: ["characterId"],
     constructionPilotSeat: ["characterId"],
     couchSeat: ["characterId"],
+    constructionTraversal: ["characterId"],
+    constructionStairWalk: ["characterId"],
+    constructionFlightReview: ["characterId"],
+    station: ["shipId"],
     gameShipAccess: ["shipId"],
     worldAdmission: ["characterId", { by_owner: "owner" }],
-    shipWorldMotion: ["shipId", { by_system: "systemId" }],
+    shipWorldMotion: ["shipId", { by_system: "systemId", by_cell: "systemId" }],
     shipLogicState: ["key", { by_ship: "shipId" }],
     shipLogicTimer: ["key", { by_ship: "shipId" }],
     shipDockingLink: ["id", { by_ship_a: "shipAId", by_ship_b: "shipBId" }],
@@ -128,6 +134,7 @@ function fixture() {
     evaBody: ["characterId", { by_anchor: "anchorId" }],
     evaSuit: ["characterId"],
     evaAirlockCycle: ["characterId"],
+    inventoryItem: ["id", { by_character: "characterId" }],
     evaTetherLink: [
       "id",
       {
@@ -663,5 +670,161 @@ describe("station berths", () => {
     const claim = f.claim(who);
     expect(claim).toMatchObject({ phase: "docked", doorOpened: true });
     expect(logicDoorOpen(f.db, binding, claim.entryId)).toBe(true);
+  });
+});
+
+describe("the operator puts somebody in a room", () => {
+  const operator = Identity.fromString("9".repeat(64));
+  let serial = 0;
+  const place = (f: Fixture, id: string, roomId = "wharf", allowed = true) =>
+    placeCharacter(f.context(operator, allowed), {
+      operationId: `op-place-${++serial}`,
+      characterId: id,
+      stationId: STATION,
+      roomId,
+    });
+
+  it("brings them there, offline too, and keeps their ship as the way back", () => {
+    const f = fixture(),
+      who = f.install(1, { x: 95, y: -70, heading: 2.25 });
+    expect(() => place(f, who.id)).toThrow("Stand up first");
+    f.db.constructionPilotSeat.characterId.delete(who.id);
+    f.db.character.id.find(who.id).connected = false;
+    expect(() => place(f, who.id, "wharf", false)).toThrow("operator");
+    expect(() => place(f, who.id, "nowhere")).toThrow("Unknown room");
+    place(f, who.id, "eva");
+    expect(f.db.character.id.find(who.id).shipId).toBe(STATION);
+    expect(f.db.stationVisit.characterId.find(who.id)).toMatchObject({
+      deck: 2,
+      returnShipId: who.shipId,
+    });
+    const [audit] = [...f.db.shipOperatorOperation.iter()];
+    expect(audit).toMatchObject({
+      kind: "place-character",
+    });
+    expect(JSON.parse(audit.summaryJson).after.returnShipId).toBe(who.shipId);
+    // To another room of the same station, with the same way back.
+    place(f, who.id, "guns");
+    expect(f.db.stationVisit.characterId.find(who.id).returnShipId).toBe(
+      who.shipId,
+    );
+  });
+
+  it("refuses who is outside, away, or may not see the station", () => {
+    const f = fixture(),
+      who = f.install(1, { x: 95, y: -70, heading: 0 });
+    f.db.constructionPilotSeat.characterId.delete(who.id);
+    const host = f.db.stationPlanHost.stationId.find(STATION);
+    host.stage = "testers";
+    expect(() => place(f, who.id)).toThrow("may not see");
+    host.stage = "public";
+    f.db.evaBody.insert({ characterId: who.id });
+    expect(() => place(f, who.id)).toThrow("Come back inside first");
+    f.db.evaBody.characterId.delete(who.id);
+    f.db.shipWorldMotion.shipId.find(who.shipId).systemId = "elsewhere";
+    f.db.worldAdmission.characterId.find(who.id).systemId = "elsewhere";
+    expect(() => place(f, who.id)).toThrow("another system");
+    expect([...f.db.stationVisit.iter()]).toEqual([]);
+  });
+});
+
+describe("an airlock of the station for people in suits", () => {
+  const south = plan.berths.find(({ id }) => id === "EVA-S")!;
+  /** Their ship is parked south of the hull; they stand in Freight Street. */
+  function visitor() {
+    const f = fixture(),
+      who = f.install(1, { x: 95, y: -70, heading: 2.25 });
+    f.db.constructionPilotSeat.characterId.delete(who.id);
+    placeCharacter(f.context(Identity.fromString("9".repeat(64)), true), {
+      operationId: "op-visitor",
+      characterId: who.id,
+      stationId: STATION,
+      roomId: "street",
+    });
+    const actor = () => f.db.character.id.find(who.id),
+      stand = (x: number, y: number) =>
+        Object.assign(actor(), { localX: x, localY: y }),
+      use = () =>
+        useStationAirlock(f.context(who.owner), { stationId: STATION }),
+      body = () => f.db.evaBody.characterId.find(who.id),
+      wear = () => {
+        for (const { id, slot } of CREW_WARDROBE.filter(
+          (item) => item.set === EVA_SUIT_SET,
+        ))
+          f.db.inventoryItem.insert({
+            id,
+            characterId: who.id,
+            definitionId: `wardrobe-${id}`,
+            equipmentSlot: slot,
+          });
+      };
+    return { f, who, actor, stand, use, body, wear };
+  }
+
+  it("lets a person in a suit out, who floats free and comes back in", () => {
+    const { f, who, actor, stand, use, body, wear } = visitor();
+    wear();
+    stand(59, 30);
+    expect(use).toThrow("Go to the airlock first");
+    stand(58, south.at[1] + 1.2);
+    use();
+    expect(f.db.stationVisit.characterId.find(who.id)).toBeUndefined();
+    expect(actor().shipId).toBe(who.shipId);
+    expect(body()).toMatchObject({
+      phase: "free",
+      systemId: "sol",
+      exitShipId: who.shipId,
+      deckId: `${who.shipId}:deck`,
+    });
+    const outside = () => {
+      const dx = body().x - HOST.x,
+        dy = body().y - HOST.y,
+        c = Math.cos(HOST.heading),
+        s = Math.sin(HOST.heading);
+      return [dx * c + dy * s, dy * c - dx * s];
+    };
+    for (let i = 0; i < 60; i++) {
+      f.run(0.05);
+      stepEva(f.context(who.owner));
+    }
+    // Through the hatch, not through the wall beside it, and at rest again.
+    expect(outside()[0]).toBeCloseTo(59, 3);
+    expect(outside()[1]).toBeLessThan(18.4);
+    expect(outside()[1]).toBeGreaterThan(15);
+    expect(Math.hypot(body().vx, body().vy)).toBeLessThan(0.1);
+    use();
+    expect(body()).toBeUndefined();
+    expect(actor().shipId).toBe(STATION);
+    expect(actor().localY).toBeGreaterThan(20.5);
+    // The parked ship is still theirs to return to.
+    expect(f.db.stationVisit.characterId.find(who.id)).toMatchObject({
+      returnShipId: who.shipId,
+      deck: 2,
+    });
+  });
+
+  it("keeps people in without a suit, and out while they are fast, towed or far", () => {
+    const { f, who, stand, use, body, wear } = visitor();
+    stand(59, south.at[1] + 1.2);
+    expect(use).toThrow("Put on a sealed space suit first");
+    wear();
+    use();
+    const at = { ...body() };
+    Object.assign(body(), { vx: 4 });
+    expect(use).toThrow("Slow down first");
+    Object.assign(body(), { vx: 0 });
+    f.db.evaTetherLink.insert({
+      id: who.id,
+      sourceOwner: who.owner,
+      targetId: "x",
+      systemId: "sol",
+    });
+    expect(use).toThrow("tether");
+    f.db.evaTetherLink.id.delete(who.id);
+    Object.assign(body(), { x: at.x + 9 });
+    expect(use).toThrow("Float to the airlock first");
+    Object.assign(body(), at);
+    f.db.stationPlanHost.stationId.find(STATION).stage = "testers";
+    expect(use).toThrow("No such station");
   });
 });

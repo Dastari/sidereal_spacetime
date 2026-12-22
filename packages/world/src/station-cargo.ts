@@ -45,7 +45,8 @@ import {
   type CargoWait,
   type FloorCrate,
 } from "@sidereal/sim/station-cargo";
-import { motionInStation } from "@sidereal/sim/station-docking";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { stationToWorld } from "@sidereal/sim/station-docking";
 import {
   stationDeckId,
   stationDockDeck,
@@ -980,7 +981,7 @@ export function visibleStationCargo(ctx: ReadContext) {
   const rows = [];
   const place = stationPlace(ctx, actor),
     sight = place && stationSight(ctx, place),
-    eye = place ? undefined : spaceObserver(ctx)?.point;
+    cells = place ? undefined : spaceObserver(ctx)?.cells;
   for (const host of ctx.db.stationPlanHost.by_system.filter(
     admission.systemId,
   )) {
@@ -995,13 +996,10 @@ export function visibleStationCargo(ctx: ReadContext) {
       if (sight) {
         if (place.stationId !== host.stationId || !sight.sees(middle)) continue;
       } else {
-        const p =
-          eye &&
-          motionInStation(host, { ...eye, vx: 0, vy: 0, heading: 0, omega: 0 });
-        if (
-          !p ||
-          Math.hypot(p.x - middle.x, p.y - middle.y) > STATION_CARGO.seenM
-        )
+        // By map cell, never by the exact position: that would run this view at every step of a flight.
+        const [x, y] = stationToWorld(host, [middle.x, middle.y]),
+          at = spatialCell({ x, y });
+        if (!cells?.some((c) => c.cellX === at.cellX && c.cellY === at.cellY))
           continue;
       }
       const flying = new Set<string>();

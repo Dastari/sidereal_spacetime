@@ -206,18 +206,23 @@ export function laneLamps(plan: StationPlan): LaneLamp[] {
   ];
 }
 
-/** The two status lamps in the frame of every berth's mouth. */
+/** A cargo bay stands between two piers: how wide each is, and where its lamp stands on top (m). */
+const PIER = { widthM: 3, outM: 1.1, topM: 6.5 } as const;
+/** The two status lamps in the frame of every berth's mouth. `up` is their height above the dock deck. */
 export function berthLamps(plan: StationPlan) {
   return shipBerths(plan).flatMap((berth) => {
     const f = berthFrame(plan, berth),
-      half = berthHalfM(plan, berth);
+      pier = berth.kind === "cargo" ? PIER : undefined,
+      half = berthHalfM(plan, berth) + (pier ? pier.widthM / 2 : 0),
+      out = pier?.outM ?? 0.6;
     return [-1, 1].map((side) => ({
       berthId: berth.id,
       laneId: berth.lane,
       at: [
-        f.at[0] + f.along[0] * half * side + f.out[0] * 0.6,
-        f.at[1] + f.along[1] * half * side + f.out[1] * 0.6,
+        f.at[0] + f.along[0] * half * side + f.out[0] * out,
+        f.at[1] + f.along[1] * half * side + f.out[1] * out,
       ] as StationPoint,
+      up: pier?.topM ?? 1.4,
     }));
   });
 }
@@ -225,7 +230,10 @@ export function berthLamps(plan: StationPlan) {
 export function berthHalfM(plan: StationPlan, berth: StationBerth) {
   if (!berthOpensToSpace(berth.kind)) return STATION_DOCKING.porchHalfM + 1;
   const [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === berth.room)!.rect;
-  return (Math.abs(berth.normal[0]) > 0.5 ? y1 - y0 : x1 - x0) / 2 - 1;
+  return (
+    (Math.abs(berth.normal[0]) > 0.5 ? y1 - y0 : x1 - x0) / 2 -
+    (berth.kind === "cargo" ? PIER.widthM : 1)
+  );
 }
 
 /** Every lane's gate: on the lane near its open end, lamps on both sides. */

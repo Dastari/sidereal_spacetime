@@ -36,13 +36,19 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS).toContain("ownRepairBays");
   expect(GAME_VIEW_KEYS).toContain("ownMedkitUse");
   expect(GAME_VIEW_KEYS).toContain("visibleMedkitUse");
+  for (const key of ["ownProgress", "ownSkills", "ownTalents"])
+    expect(GAME_VIEW_KEYS).toContain(key);
   expect(GAME_VIEW_KEYS).toContain("visibleStationBerths");
   expect(GAME_VIEW_KEYS).toContain("ownStationBerth");
   expect(GAME_VIEW_KEYS).toContain("visibleStationCargo");
   expect(GAME_VIEW_KEYS).toContain("ownStationCargo");
   expect(GAME_VIEW_KEYS).toContain("ownShipGravity");
-  for (const key of ["ownProgress", "ownSkills", "ownTalents"])
+  expect(GAME_VIEW_KEYS).toContain("visibleDrones");
+  expect(GAME_VIEW_KEYS).toContain("arenaBoard");
+  expect(GAME_VIEW_KEYS).toContain("ownTestItems");
+  for (const key of ["visibleStationDoors", "visibleStationLifts"])
     expect(GAME_VIEW_KEYS).toContain(key);
+  expect(GAME_VIEW_KEYS).toContain("visibleStationGates");
   for (const key of [
     "ownCharacterWallet",
     "visibleStationShops",
@@ -51,12 +57,12 @@ it("keeps the complete production actor baseline and conditional review view", (
     "ownStationFreight",
   ])
     expect(GAME_VIEW_KEYS).toContain(key);
-  expect(GAME_VIEW_KEYS.length).toBe(106);
-  expect(new Set(GAME_VIEW_KEYS).size).toBe(106);
+  expect(GAME_VIEW_KEYS.length).toBe(112);
+  expect(new Set(GAME_VIEW_KEYS).size).toBe(112);
   for (const key of gameViewKeys()) expect(tables[key]).toBeDefined();
   expect(gameViewKeys()).not.toContain("ownConstructionGrants");
   const review = gameViewKeys(true);
-  expect(review.length).toBe(107);
+  expect(review.length).toBe(113);
   expect(GAME_VIEW_KEYS).toEqual(
     expect.arrayContaining([
       "ownShipDockingLinks",

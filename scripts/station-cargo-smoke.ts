@@ -24,6 +24,7 @@ import {
   STARTER_PREFAB_ID,
   walkNative,
 } from "./native-starter-smoke";
+import { patient } from "./station-dock-smoke";
 import { placeKeystone, stationPlayer } from "./station-smoke";
 
 type Client = Parameters<typeof stationPlayer>[0];
@@ -63,9 +64,10 @@ export const setStarter = (
 
 export async function stationCargoSmoke(
   client: Client,
-  wait: Wait,
+  shortWait: Wait,
   operator: Operator,
 ) {
+  const wait = patient(shortWait);
   const { doc, catalog, eva, logic, profile } = freighterModel(),
     bay = plan.cargoBays![0]!,
     fit = fitBerth(plan, bay.berth, profile);

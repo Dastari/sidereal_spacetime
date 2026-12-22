@@ -37,6 +37,7 @@ PUBLISHED_RUNTIME = (
     "ship-objects/freight-r001",
     "ship-objects/airlock-r001/eva-propellant.glb",
     "ship-logic/r001",
+    "station/drones-r001",
     "station/kit-r001",
     "station/furnish-r001",
     "ship-access/r002",

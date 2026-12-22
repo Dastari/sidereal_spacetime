@@ -242,6 +242,51 @@ test("a grenade lands short of the first body, detonates after its fuse and hurt
   expect(100 - health("mate")).toBeCloseTo(mateLoss, 5);
 });
 
+test("a test magazine from the armoury fills a gun only until the player leaves", () => {
+  const { db, ctx, at, shoot } = fixture("rifle", [5, 0]);
+  db.armouryCopy = table("itemId");
+  db.armouryRounds = table("weaponId", { by_character: "characterId" });
+  for (const [id, x] of [
+    ["test-mag", 0],
+    ["own-mag", 1],
+  ] as const)
+    db.inventoryItem.insert({
+      id,
+      characterId: "shooter",
+      definitionId: "ammo-mag-carbine",
+      containerId: "pockets",
+      equipmentSlot: "",
+      x,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+  db.armouryCopy.insert({ itemId: "test-mag", characterId: "shooter" });
+  let now = 10_000_000n;
+  const again = () => {
+    at((now += 5_000_000n));
+    shoot();
+    const { energy, revision } = db.weaponEnergy.itemId.find("item-shooter");
+    at((now += 1_000_000n));
+    reload(ctx, {
+      itemId: "item-shooter",
+      expectedRevision: revision,
+      operationId: "reload-" + now,
+    });
+    return energy;
+  };
+  const left = again();
+  expect(db.inventoryItem.id.find("test-mag")).toBeUndefined();
+  expect(db.armouryRounds.weaponId.find("item-shooter")).toMatchObject({
+    characterId: "shooter",
+    own: left,
+  });
+  // The player's own magazine pays for the whole load.
+  again();
+  expect(db.inventoryItem.id.find("own-mag")).toBeUndefined();
+  expect(db.armouryRounds.weaponId.find("item-shooter")).toBeUndefined();
+});
+
 test("reload consumes a compatible carried magazine, refuses fire meanwhile and is a replay-safe intent", () => {
   const { db, ctx, at, shoot } = fixture("rifle", [5, 0]);
   // Carry two compatible 6.8mm Flechette magazines for the rifle

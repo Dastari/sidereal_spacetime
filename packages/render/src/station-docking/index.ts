@@ -20,6 +20,7 @@ import {
   berthFrame,
   collarExtension,
   shipBerths,
+  worldToStation,
   type BerthTraffic,
   type StationPose,
 } from "@sidereal/sim/station-docking";
@@ -42,6 +43,7 @@ import {
   type LaneSignal,
   type LaneViewer,
 } from "@sidereal/sim/station-lanes";
+import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
@@ -59,6 +61,7 @@ export interface DockedShipState {
 export interface StationDockingState {
   /** Changes with every change of anything below but the pose. */
   revision: string;
+  stationId: string;
   plan: StationPlan;
   pose: StationPose;
   traffic: BerthTraffic;
@@ -70,6 +73,22 @@ export interface StationDockingState {
   inside: boolean;
   /** For the walker on the station; the same object while nothing changes. */
   berths?: BerthPassages;
+}
+
+/** A hangar opens its roof to the pilot who has it, from here on (m). */
+const ROOF_OPENS_M = 90;
+const CLOSED: ReadonlySet<string> = new Set();
+/** The hangar whose roof is taken off, so that the pilot sees the way in and their own ship inside. */
+export function openHangar(
+  { plan, pose, viewer }: StationDockingState,
+  ship: { x: number; y: number },
+): ReadonlySet<string> {
+  const berth = plan.berths.find(({ id }) => id === viewer?.berthId);
+  if (berth?.kind !== "bay" || viewer?.phase === "hold") return CLOSED;
+  const [x, y] = worldToStation(pose, [ship.x, ship.y]);
+  return Math.hypot(x - berth.at[0], y - berth.at[1]) < ROOF_OPENS_M
+    ? new Set([berth.room])
+    : CLOSED;
 }
 
 /** Farther away the lights are smaller than a pixel (m). */
@@ -183,8 +202,8 @@ export function stationLights(plan: StationPlan) {
       },
     );
   }
-  for (const { at, laneId, berthId } of berthLamps(plan))
-    add(flat(GlowShape.Lamp, at, 3.2, 1.6), colorOf(laneId), 1, {
+  for (const { at, up, laneId, berthId } of berthLamps(plan))
+    add(flat(GlowShape.Lamp, at, 3.2, up + 0.2), colorOf(laneId), 1, {
       kind: "berth",
       berthId,
     });
@@ -212,7 +231,8 @@ export function stationLights(plan: StationPlan) {
       laneId: ring.lane ?? "",
     });
   for (const berth of shipBerths(plan)) {
-    if (!berthOpensToSpace(berth.kind)) continue;
+    // The mouth of a cargo bay has the field of the station's own pieces.
+    if (berth.kind !== "bay") continue;
     const f = berthFrame(plan, berth),
       half = berthHalfM(plan, berth);
     const steady = { kind: "steady" } as const;
@@ -236,6 +256,40 @@ export function stationLights(plan: StationPlan) {
       steady,
     );
   }
+  // Airlocks for people: white lamps on the porch, a line on its edge and light over the hatch.
+  for (const lock of stationAirlocks(plan)) {
+    const f = berthFrame(plan, lock),
+      at = (side: number, out: number): StationPoint => [
+        f.at[0] + f.along[0] * side + f.out[0] * out,
+        f.at[1] + f.along[1] * side + f.out[1] * out,
+      ];
+    const steady = { kind: "steady" } as const;
+    for (const side of [-1, 1])
+      add(
+        flat(
+          GlowShape.Lamp,
+          at(side * (EVA_PORCH.halfM + 0.2), EVA_PORCH.outM),
+          2.6,
+          1.3,
+        ),
+        SIGNAL.outbound,
+        1,
+        steady,
+      );
+    add(
+      flat(
+        GlowShape.Bar,
+        at(0, EVA_PORCH.outM + 0.1),
+        0.5,
+        0.15,
+        f.along,
+        EVA_PORCH.halfM,
+      ),
+      SIGNAL.outbound,
+      0.8,
+      steady,
+    );
+  }
   for (const item of plan.outside ?? [])
     if (item.kind === "shield-pylon")
       add(flat(GlowShape.Lamp, item.at, 7, PYLON_M + 0.6), PYLON, 0.9, {
@@ -243,6 +297,8 @@ export function stationLights(plan: StationPlan) {
       });
   return { quads, lights };
 }
+/** The step in front of an airlock for people (m). */
+const EVA_PORCH = { halfM: 2, outM: 3 } as const;
 const GATE_POST_M = 7,
   PYLON_M = 5;
 
@@ -273,8 +329,10 @@ const STEEL = "#8d99ad",
 function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
   const material = solidMaterial(scene);
   const s = solidBuilder();
-  for (const { at } of berthLamps(plan))
-    s.box([at[0], at[1], -1], [1.2, 1.2, 2.4], DARK);
+  for (const { at, up, berthId } of berthLamps(plan))
+    if (plan.berths.find(({ id }) => id === berthId)!.kind === "cargo")
+      s.drum([at[0], at[1], up - 0.2], 0.55, 0.3, DARK, 8, 0.45);
+    else s.box([at[0], at[1], -1], [1.2, 1.2, up + 1], DARK);
   for (const { at, big } of laneLamps(plan))
     s.drum([at[0], at[1], 0], big ? 0.9 : 0.6, 0.7, DARK, 6, big ? 0.7 : 0.45);
   for (const { at, dir, halfM } of laneGates(plan)) {
@@ -293,6 +351,30 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
       );
     // High above the ships that fly through.
     s.box([at[0], at[1], GATE_POST_M - 1], [0.9, halfM * 2, 0.7], PALE, dir);
+  }
+  for (const lock of stationAirlocks(plan)) {
+    const f = berthFrame(plan, lock),
+      { halfM, outM } = EVA_PORCH,
+      at = (
+        side: number,
+        out: number,
+        up: number,
+      ): [number, number, number] => [
+        f.at[0] + f.along[0] * side + f.out[0] * out,
+        f.at[1] + f.along[1] * side + f.out[1] * out,
+        up,
+      ];
+    // A step to float up to, a frame round the shut door, and a rail to each side.
+    s.box(at(0, outM / 2, -0.4), [halfM * 2, outM, 0.36], STEEL, f.along);
+    s.box(at(0, outM - 0.15, -0.38), [halfM * 2, 0.3, 0.4], YELLOW, f.along);
+    s.box(at(0, 0.15, 0), [3, 0.2, 2.6], PALE, f.along);
+    s.box(at(0, 0.28, 0), [0.12, 0.1, 2.5], DARK, f.along);
+    s.box(at(0, 0.3, 2.6), [halfM * 2, 0.8, 0.5], YELLOW, f.along);
+    for (const side of [-1, 1]) {
+      s.box(at(side * 1.75, 0.3, 0), [0.5, 0.6, 2.6], DARK, f.along);
+      s.box(at(side * halfM, outM / 2, 0.9), [0.12, outM, 0.12], PALE, f.along);
+      s.box(at(side * (halfM + 0.2), outM, -0.4), [0.5, 0.5, 1.5], DARK);
+    }
   }
   for (const item of plan.outside ?? []) {
     const [x, y] = item.at;
@@ -516,6 +598,14 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
         height: 7,
       },
       district(berth.lane)?.color ?? PALE,
+    );
+  }
+  for (const lock of stationAirlocks(plan)) {
+    const f = berthFrame(plan, lock),
+      at: StationPoint = [f.at[0] - f.out[0] * 4, f.at[1] - f.out[1] * 4];
+    add(
+      { text: "EVA", at, up: roofHeight(plan, at) + 0.6, height: 5 },
+      "#ffffff",
     );
   }
   for (const gate of laneGates(plan)) {
