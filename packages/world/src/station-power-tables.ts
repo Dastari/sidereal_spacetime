@@ -92,7 +92,7 @@ export const visibleStationSectionProjection = t.row("StationSectionInView", {
   motion: t.bool(),
   sinceMicros: t.u64(),
 });
-export const ownStationPowerProjection = t.row("OwnStationPower", {
+export const ownStationPowerProjection = t.row("StationPowerStatus", {
   ...totals,
   devices: t.array(
     t.object("StationPowerDeviceReading", {
