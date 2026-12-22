@@ -1267,8 +1267,17 @@ export function createGameUI(
     );
     const progress = progressState() && progressSummary(progressState()!);
     const menuWidth = narrow ? 44 : 104;
-    const buttonWidths = progress
-      ? [narrow ? 76 : 104, menuWidth]
+    const levelLabel =
+      progress && `${narrow ? "Lv" : "Level"} ${progress.level}`;
+    const levelIcon = progress?.free ? ("star" as const) : undefined;
+    const buttonWidths = levelLabel
+      ? [
+          Math.max(
+            narrow ? 76 : 104,
+            buttonWidth(ui, levelLabel, { icon: levelIcon, size: "lg" }),
+          ),
+          menuWidth,
+        ]
       : [menuWidth];
     const topHud = topHudLayout(w, buttonWidths);
     const helm =
@@ -1349,6 +1358,7 @@ export function createGameUI(
     const zoneLeft = vessel.x + vessel.w + 12;
     const zoneSpace = firstButton.x - zoneLeft - 12;
     clearTimeout(breathTimer);
+    let messageTop = topHud.bottom + 8;
     const warning = state.suitWarning;
     if (
       warning &&
@@ -1376,6 +1386,7 @@ export function createGameUI(
           : "Unsafe for EVA";
       const wide = zoneSpace >= 252;
       const width = Math.min(330, wide ? zoneSpace : w - 24);
+      if (!wide) messageTop += 44;
       const helmet = state.inventory?.items.find(
         (item) => item.equipmentSlot === "helmet",
       );
@@ -1418,14 +1429,10 @@ export function createGameUI(
           { variant: progress.free ? "primary" : "secondary", quiet: true },
         );
       else
-        drawButton(
-          ui,
-          "skills",
-          narrow ? `Lv ${progress.level}` : `Level ${progress.level}`,
-          firstButton,
-          skills.show,
-          { icon: progress.free ? "star" : undefined, description },
-        );
+        drawButton(ui, "skills", levelLabel!, firstButton, skills.show, {
+          icon: levelIcon,
+          description,
+        });
     }
     if (narrow)
       drawIconButton(ui, "menu", "menu", "Menu", menuButton, setMenu, {
@@ -1480,7 +1487,14 @@ export function createGameUI(
         }
       }
     }
-    if (gain && showStatus) drawGainMessage(ui, topHud.bottom + 44, gain);
+    // A short landscape view has the character panel at the same height.
+    if (gain && showStatus)
+      drawGainMessage(
+        ui,
+        messageTop,
+        gain,
+        messageTop + 60 > status.y ? status.x + status.w : 0,
+      );
     const lock = airlockStatus();
     const prompt = !showPrompt
       ? ""

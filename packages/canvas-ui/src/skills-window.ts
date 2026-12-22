@@ -398,9 +398,15 @@ export function drawGainMessage(
   ui: CanvasUI,
   top: number,
   message: { title: string; detail: string; until: number },
+  left = 0,
 ) {
-  const w = Math.min(380, ui.width - 24);
-  const r = { x: (ui.width - w) / 2, y: top, w, h: 60 };
+  const w = Math.min(380, ui.width - left - 24);
+  const r = {
+    x: Math.max(left + 12, (ui.width - w) / 2),
+    y: top,
+    w,
+    h: 60,
+  };
   drawSurface(ui, r, { tone: "warning" });
   drawIcon(ui, { x: r.x + 14, y: r.y + 17, w: 26, h: 26 }, "star", {
     color: palette.gold,

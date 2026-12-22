@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import * as skillsWindow from "./skills-window";
 import * as meters from "./kit/charts/meters";
 import { shipActionRects } from "./ship-hud";
 import { actionBarRect, playerStatusRect } from "./action-bar";
@@ -22,6 +23,7 @@ vi.mock("./toolkit", async (original) => {
     },
   };
 });
+import { buttonWidth } from "./kit/display/button";
 import type { CanvasUI } from "./toolkit";
 import {
   MENU_TABS,
@@ -605,6 +607,76 @@ const progress = {
   owned: [],
   dayBonusLeft: 1000,
 };
+test.each([
+  [320, 568],
+  [390, 844],
+  [667, 375],
+  [844, 390],
+  [1280, 720],
+])(
+  "the level fits its button and a gain is told clear of the panels at %i × %i",
+  (width, height) => {
+    for (const experience of [0, 80_000])
+      for (const flying of [false, true]) {
+        const own = { ...progress, experience };
+        const { ui, draw, game, actions, state } = hud({
+          interior: !flying,
+          seated: flying,
+          shipHud: flying ? helm : undefined,
+          progress: own,
+        });
+        ui.width = width;
+        ui.height = height;
+        draw();
+        const level = ui.hits.find((h) => h.id === "skills")!;
+        if (level.rect.w > 44)
+          expect(level.rect.w).toBeGreaterThanOrEqual(
+            buttonWidth(
+              ui,
+              `${width < 700 ? "Lv" : "Level"} ${level.label!.match(/\d+/)![0]}`,
+              {
+                icon: experience ? "star" : undefined,
+                size: "lg",
+              },
+            ),
+          );
+        const gain = {
+          sequence: 1,
+          deed: "Ship destroyed",
+          skill: "gunnery",
+          amount: 340,
+        };
+        const told = vi.spyOn(skillsWindow, "drawGainMessage");
+        const warned = {
+          reason: "Helmet open",
+          note: "",
+          danger: false,
+          due: 0n,
+        } as unknown as GameUIState["suitWarning"];
+        for (const [n, suitWarning] of [undefined, warned].entries()) {
+          game.update(
+            {
+              ...state,
+              suitWarning,
+              progress: { ...own, gain: { ...gain, sequence: n + 1 } },
+            },
+            actions,
+          );
+          draw();
+          const message = told.mock.lastCall && told.mock.results.at(-1)!.value;
+          for (const other of [
+            playerStatusRect(width, height, flying),
+            ...ui.hits.map((h) => h.rect),
+          ])
+            expect(
+              overlaps(message, other),
+              JSON.stringify({ flying, message, other }),
+            ).toBe(false);
+        }
+        told.mockRestore();
+      }
+  },
+);
 const magazines = {
   shipId: "wren",
   bank: "missiles" as const,
