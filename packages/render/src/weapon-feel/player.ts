@@ -526,8 +526,11 @@ export function createFeelPlayer(
       });
       if (s.feel.family === "sniper-rifle")
         for (let i = 0; i < 3; i++)
-          add(Shape.Ring, white, {
+          add(Shape.FlatRing, white, {
             fade: Fade.Linear,
+            ax: anchor.dx,
+            ay: anchor.dy,
+            az: anchor.dz,
             x: anchor.x + anchor.dx * (0.12 + i * 0.22),
             y: anchor.y + anchor.dy * (0.12 + i * 0.22),
             z: anchor.z + anchor.dz * (0.12 + i * 0.22),
@@ -540,20 +543,23 @@ export function createFeelPlayer(
     } else {
       add(Shape.Plasma, white, {
         ...shared,
-        hot: 1,
+        hot: 0.8,
         ahead: size * 0.3,
-        size: size * 0.75,
-        grow: 1.7,
+        size: size * 0.62,
+        grow: 1.6,
         life: f.lifeS,
       });
-      add(Shape.Ring, white, {
+      add(Shape.FlatRing, white, {
         fade: Fade.Linear,
         anchor,
-        ahead: 0.04,
-        size: size * 0.6,
-        grow: 2.3,
-        life: f.lifeS * 1.5,
-        power: 0.55 * dim,
+        ahead: 0.06,
+        ax: anchor.dx,
+        ay: anchor.dy,
+        az: anchor.dz,
+        size: size * 0.5,
+        grow: 2.1,
+        life: f.lifeS * 1.1,
+        power: 0.5 * dim,
       });
       add(Shape.Plume, white, {
         ...shared,
@@ -568,7 +574,7 @@ export function createFeelPlayer(
           Shape.Mote,
           white,
           {
-            hot: 0.7,
+            hot: 0.35,
             x: anchor.x,
             y: anchor.y,
             z: anchor.z,
@@ -577,7 +583,7 @@ export function createFeelPlayer(
             vz: anchor.dz * (1 + random() * 2.4) + spread(0.9),
             drag: 5,
             gravity: -0.4,
-            size: 0.022 + random() * 0.018,
+            size: 0.032 + random() * 0.026,
             grow: 0.3,
             life: 0.25 + random() * 0.25,
             roll: random() * 3,
@@ -588,7 +594,7 @@ export function createFeelPlayer(
     }
     add(Shape.Glow, white, {
       ...shared,
-      hot: 0.25,
+      hot: ballistic ? 0.25 : 0,
       size: f.sizeM * (ballistic ? 2.1 : 2.4) * dim,
       life: f.lifeS * 1.25,
       power: 0.55,
@@ -671,7 +677,7 @@ export function createFeelPlayer(
     const burst = { x, y, z, bright: true, fade: Fade.Burst };
     add(Shape.Glow, s.color, {
       ...burst,
-      hot: 0.8,
+      hot: damage === "plasma" ? 0 : 0.8,
       size: size * 2,
       life: damage === "plasma" ? 0.2 : 0.12,
       power: 0.8,
@@ -695,19 +701,22 @@ export function createFeelPlayer(
     else {
       add(Shape.Plasma, s.color, {
         ...burst,
-        hot: 0.9,
+        hot: 0.6,
         size: size * 0.8,
         grow: 1.8,
         life: 0.16,
       });
-      add(Shape.Ring, s.color, {
+      add(Shape.FlatRing, s.color, {
         x,
         y,
         z,
+        ax: n.x,
+        ay: n.y,
+        az: n.z,
         size: size * 0.55,
-        grow: 2.6,
-        life: 0.22,
-        power: 0.6 * share,
+        grow: 2.2,
+        life: 0.13,
+        power: 0.5 * share,
       });
     }
     // Reflect off the surface, spread wide.
@@ -719,7 +728,7 @@ export function createFeelPlayer(
       const v = 2.4 + random() * 4.6;
       const mote = damage === "plasma";
       add(mote ? Shape.Mote : Shape.Spark, s.color, {
-        hot: mote ? 0.75 : 1,
+        hot: mote ? 0.35 : 1,
         x,
         y,
         z,
@@ -730,7 +739,7 @@ export function createFeelPlayer(
         drag: mote ? 2.2 : 1.6,
         floor: deck + 0.02,
         streak: mote ? 0 : 0.03,
-        size: mote ? 0.02 + random() * 0.022 : 0.014,
+        size: mote ? 0.03 + random() * 0.03 : 0.014,
         grow: mote ? 0.35 : 1,
         life: mote ? 0.4 + random() * 0.4 : 0.16 + random() * 0.24,
         roll: random() * 3,
@@ -893,10 +902,10 @@ export function createFeelPlayer(
     else if (p.kind === "bolt")
       line(Shape.Bolt, 1, p.widthM * 1.6, Math.max(0.05, seg), 1);
     else if (p.kind === "plasma") {
-      line(Shape.Tracer, 0.25, p.widthM * 0.85, Math.max(0.05, seg) * 1.5, 0.6);
+      line(Shape.Tracer, 0.25, p.widthM * 1.3, Math.max(0.05, seg) * 1.9, 0.8);
       const size =
         p.widthM *
-        1.75 *
+        2.4 *
         (1 + p.wobble * 0.5 * Math.sin(clock * 47 + b.seed * 9));
       batch.soft(
         Shape.Plasma,
@@ -967,7 +976,7 @@ export function createFeelPlayer(
           Shape.Mote,
           s.color,
           {
-            hot: 0.6,
+            hot: 0.3,
             x: b.from.x + dx * at + spread(p.widthM * 0.5),
             y: b.from.y + dy * at + spread(p.widthM * 0.5),
             z: b.from.z + dz * at + spread(p.widthM * 0.5),
@@ -976,7 +985,7 @@ export function createFeelPlayer(
             vz: dz * 1.4 + spread(0.35),
             drag: 3,
             gravity: 0.5,
-            size: 0.016 + random() * 0.018,
+            size: 0.026 + random() * 0.028,
             grow: 0.25,
             life: p.lingerS * (0.6 + random() * 0.8),
             roll: random() * 3,

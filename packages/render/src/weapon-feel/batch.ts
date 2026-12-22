@@ -124,18 +124,19 @@ void main(){
     float f=max(0.0,1.0-r);
     col=tint*f*f*f+vec3(1.0)*hot*pow(max(0.0,1.0-2.6*r),2.0);
   } else if(shape<1.5){
-    // Powder burst: uneven petals in three flat layers.
+    // Powder burst: uneven spikes in three flat layers.
     float a=atan(p.y,p.x);
-    float n=4.0+floor(seed*3.99);
+    float n=5.0+floor(seed*3.99);
     float lobe=(a/6.2831853+0.5)*n;
     float id=mod(floor(lobe+0.5),n);
-    float petal=pow(abs(cos(3.14159265*lobe)),2.2);
-    float reach=mix(0.24,0.5+0.5*hash(vec2(id,seed*71.0)),petal)*(1.0-0.35*age);
+    float spike=pow(1.0-2.0*abs(lobe-floor(lobe+0.5)),1.9);
+    float reach=mix(0.2,0.45+0.55*hash(vec2(id,seed*71.0)),spike)*(1.0-0.35*age);
     float d=r/reach;
-    col=tint*inside(d,0.94,0.07)*0.85;
-    col=mix(col,pale,inside(d,0.64,0.07));
-    col=mix(col,vec3(1.0),inside(d,0.38,0.07)*hot);
-    col+=tint*0.4*pow(max(0.0,1.0-r),2.0);
+    cover=inside(d,0.94,0.05);
+    col=tint*cover;
+    col=mix(col,pale,inside(d,0.62,0.05));
+    col=mix(col,vec3(1.0),inside(d,0.4,0.05)*hot);
+    col+=tint*0.35*pow(max(0.0,1.0-r),2.0);
   } else if(shape<2.5){
     float w=mix(0.16,0.05,age);
     float d=abs(r-0.86);
@@ -156,22 +157,29 @@ void main(){
     float edge=0.62+0.07*sin(3.0*a+t)+0.05*sin(5.0*a-1.7*t)+0.03*sin(2.0*a+2.3*t);
     float d=r/edge;
     float body=inside(d,0.95,0.05);
-    float swirl=noise(p*4.0+vec2(sin(t*0.4),cos(t*0.33))*1.6);
-    col=tint*body*(0.45+0.5*swirl);
-    col+=pale*exp(-60.0*(d-0.84)*(d-0.84))*0.6;
-    col=mix(col,vec3(1.0),inside(length(p-0.1*vec2(sin(t),cos(1.3*t))),0.3,0.09)*hot);
-    col+=tint*0.55*pow(max(0.0,1.0-r),1.6);
+    float swirl=smoothstep(0.25,0.75,noise(p*4.6+vec2(sin(t*0.4),cos(t*0.33))*1.6));
+    // Deep colour with bright veins: the middle is hot, the bulk is never white.
+    vec3 deep=tint*tint*0.75;
+    col=mix(deep,tint,0.25+0.75*swirl);
+    col=mix(col,pale,exp(-60.0*(d-0.82)*(d-0.82))*0.4);
+    vec2 heart=p-0.1*vec2(sin(t),cos(1.3*t));
+    col=mix(col,pale,inside(length(heart),0.3,0.08)*hot);
+    col=mix(col,vec3(1.0),inside(length(heart),0.17,0.06)*hot);
+    col*=body;
+    cover=body*0.92;
+    col+=tint*0.5*pow(max(0.0,1.0-r),1.6)*(1.0-0.6*body);
   } else if(shape<5.5){
-    // Lens flare: one long line, a short cross line and a faint ring.
+    // Lens flare: one long line, a short cross line and a trace of a ring.
     float h=exp(-900.0*p.y*p.y)*pow(max(0.0,1.0-abs(p.x)),1.7);
     float v=exp(-900.0*p.x*p.x)*pow(max(0.0,1.0-1.9*abs(p.y)),2.0);
     col=pale*h+tint*(0.7*v+0.9*exp(-90.0*p.y*p.y)*pow(max(0.0,1.0-abs(p.x)),3.0)*0.5);
     float d=r-0.42;
-    col+=tint*0.22*exp(-700.0*d*d);
+    col+=tint*0.07*exp(-700.0*d*d);
     col+=vec3(1.0)*hot*pow(max(0.0,1.0-6.0*r),1.4);
   } else if(shape<6.5){
     float d=max(abs(p.x),abs(p.y));
     col=mix(tint*inside(d,0.42,0.05),vec3(1.0),inside(d,0.25,0.05)*hot);
+    cover=inside(d,0.42,0.05)*0.8;
     col+=tint*0.5*pow(max(0.0,1.0-r),2.0);
   } else if(shape<16.5){
     // Tracer: hot slug in front, tapering tail behind.
@@ -179,6 +187,7 @@ void main(){
     float over=max(0.0,p.y-ratio);
     float w=mix(0.1,0.72,pow(t,1.6));
     float d=length(vec2(p.x/w,over/0.72));
+    cover=inside(d,0.8,0.2)*pow(t,1.6)*0.85;
     col=tint*inside(d,0.95,0.3)*pow(t,1.3);
     col=mix(col,vec3(1.0),inside(d,0.5,0.16)*smoothstep(0.35,0.92,t)*hot);
     col+=tint*0.35*exp(-4.0*p.x*p.x)*t*step(over,0.001);
@@ -192,15 +201,17 @@ void main(){
     col=tint*inside(d,0.42*w,0.09)*0.95+tint*0.6*exp(-7.0*p.x*p.x/(w*w))*inside(d,0.9,0.1);
     col=mix(col,vec3(1.0),inside(d,0.17*w,0.06)*hot*open);
     col*=ends*broken;
+    cover=inside(d,0.42*w,0.09)*0.8*open*ends*broken;
   } else if(shape<18.5){
     // Flame out of the barrel, ragged and different on both sides.
     float t=clamp(p.y/ratio,0.0,1.0);
-    float w=1.7*pow(t+0.04,0.55)*pow(1.0-t,0.8);
+    float w=1.7*pow(t+0.04,0.5)*pow(1.0-t,1.15);
     float ragged=noise(vec2(t*6.0-age*5.0+seed*31.0,step(0.0,p.x)*7.0+seed*17.0));
-    float d=abs(p.x)/max(0.001,w*(0.55+0.6*ragged));
+    float d=abs(p.x)/max(0.001,w*(0.4+0.85*ragged));
     float body=step(0.0,p.y)*step(p.y,ratio);
-    col=tint*inside(d,0.92,0.09)*0.85;
+    col=tint*inside(d,0.92,0.09);
     col=mix(col,pale,inside(d,0.6,0.09)*(1.0-0.5*t));
+    cover=inside(d,0.92,0.09)*body*(1.0-0.5*age)*0.9;
     col=mix(col,vec3(1.0),inside(d,0.36,0.09)*(1.0-smoothstep(0.35,0.75,t))*hot);
     col*=body*(1.0-0.5*age);
   } else if(shape<19.5){
@@ -218,7 +229,8 @@ void main(){
     // Dart of light with round ends.
     float over=max(max(0.0,-p.y),p.y-ratio);
     float d=length(vec2(p.x,over));
-    col=tint*inside(d,0.55,0.07);
+    cover=inside(d,0.55,0.07)*0.9;
+    col=tint*cover;
     col=mix(col,vec3(1.0),inside(d,0.29,0.06)*hot);
     col+=tint*0.5*pow(max(0.0,1.0-d),1.8);
   } else if(shape<32.5){
@@ -251,16 +263,16 @@ void main(){
     float field=0.13/(dot(p,p)+0.02);
     for(int i=0;i<6;i++){
       float k=float(i);
-      float a=k*1.0472+seed*6.28+0.6*hash(vec2(k,seed*19.0));
-      float l=0.36+0.3*hash(vec2(k+7.0,seed*29.0));
+      float a=k*0.9+seed*6.28+1.7*hash(vec2(k,seed*19.0));
+      float l=0.2+0.52*hash(vec2(k+7.0,seed*29.0));
       vec2 c=p-vec2(cos(a),sin(a))*l;
-      field+=0.022*(0.5+hash(vec2(k+3.0,seed*13.0)))/(dot(c,c)+0.004);
+      field+=0.034*(0.15+hash(vec2(k+3.0,seed*13.0)))/(dot(c,c)+0.004);
     }
     float need=1.0+3.2*age*age;
     float body=smoothstep(need,need*1.18,field);
     float skin=body*(1.0-smoothstep(need*1.18,need*2.1,field));
     float cool=1.0-age;
-    col=tint*body*(0.35+0.5*cool)+pale*skin*(0.35+0.65*cool);
+    col=tint*body*(0.35+0.5*cool)+mix(tint,pale,0.35)*skin*(0.1+0.35*cool);
     col=mix(col,vec3(1.0),smoothstep(need*3.2,need*5.0,field)*cool*cool*hot);
     cover=body*0.55*power;
     col+=tint*0.3*cool*pow(max(0.0,1.0-r),2.0);
@@ -270,7 +282,7 @@ void main(){
     float d=abs(r-0.88);
     col=(pale*inside(d,mix(0.09,0.02,age),0.03)+tint*0.35*exp(-90.0*d*d))*inside(r,0.99,0.01);
   }
-  gl_FragColor=vec4(col*power,0.0);
+  gl_FragColor=vec4(col*power,cover*min(1.0,power));
 }`;
 
 const solidVertex = `
