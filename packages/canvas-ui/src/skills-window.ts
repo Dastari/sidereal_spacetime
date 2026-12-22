@@ -84,7 +84,7 @@ const points = (n: number) => n + (n === 1 ? " point" : " points");
 const ID = "skills";
 export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
   const area = createScrollArea(ui, "skills-page", { label: "skills" });
-  const manager = createWindowManager(ui, { layout: "free" });
+  const manager = createWindowManager(ui);
   let open = false;
   const close = () => {
     open = false;
