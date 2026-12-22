@@ -1756,6 +1756,13 @@ export const FactoryLine = __t.object("FactoryLine", {
 });
 export type FactoryLine = __Infer<typeof FactoryLine>;
 
+export const FactoryLoad = __t.object("FactoryLoad", {
+  lineId: __t.string(),
+  shipId: __t.string(),
+  loadW: __t.f64(),
+});
+export type FactoryLoad = __Infer<typeof FactoryLoad>;
+
 export const FactoryRun = __t.object("FactoryRun", {
   lineId: __t.string(),
   stateJson: __t.string(),
