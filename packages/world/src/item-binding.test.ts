@@ -239,6 +239,12 @@ test(
     move(bound, pockets, crateId);
     move(loose, db.inventoryItem.id.find(loose)!.containerId, crateId);
     expect(db.inventoryItem.id.find(bound)!.containerId).toBe(crateId);
+    // The card of an item in a crate still knows its roll.
+    expect(
+      worldModule
+        .ownItemRolls(harness.viewContext(alice.auth))
+        .map((r) => r.itemId),
+    ).toEqual(expect.arrayContaining([bound, loose]));
 
     // It is somebody else's now: not even the ship's owner can take it.
     const row = db.itemBinding.itemId.find(bound)!;
