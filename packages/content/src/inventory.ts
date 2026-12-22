@@ -345,7 +345,7 @@ export const HANDHELD_DEFINITIONS: readonly InventoryDefinition[] =
         ...(handheldPose(item) ? { pose: handheldPose(item) } : {}),
       },
   );
-/** The military and legendary guns: new items beside the r001 handhelds, each with the bag cells of its class. */
+/** The military and Unique guns: new items beside the r001 handhelds, each with the bag cells of its class. */
 export const GUN_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
   GUN_ITEMS.map((g) => {
     const art = handheldItem(g.hold);
@@ -363,7 +363,7 @@ export const GUN_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
       role: g.role,
       twoHanded: art.twoHanded,
       maxStack: 1,
-      pose: handheldPose(art),
+      ...(handheldPose(art) ? { pose: handheldPose(art) } : {}),
     };
   });
 /** Repair bay fabricator stock items (1x1, maxStack 64, 1 kg/unit to match industry-core). */
@@ -432,7 +432,10 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
 export const OPERATOR_ITEM_KITS: Readonly<Record<string, readonly string[]>> = {
   ...CREW_WARDROBE_KITS,
   "military-guns": MILITARY_GUNS.map((g) => g.id),
-  "legendary-guns": LEGENDARY_GUNS.map((g) => g.id),
+  "military-guns-2": MILITARY_GUNS.filter(
+    (g) => g.art === "military-guns-r002",
+  ).map((g) => g.id),
+  "unique-guns": LEGENDARY_GUNS.map((g) => g.id),
   "ship-missiles": Array<string>(8).fill(shipAmmoItemId("missile-std")),
   "weapons-and-tools": HANDHELD_DEFINITIONS.map((d) => d.id),
   weapons: HANDHELD_DEFINITIONS.filter((d) => d.category === "weapon").map(

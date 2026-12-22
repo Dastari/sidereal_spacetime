@@ -31,6 +31,11 @@ const long = {
   scoped: { lift: 0.056, side: 0.025, tilt: -0.035 },
 };
 
+/** How far to the right of the eyes a long weapon is held, metres. A heavy one goes further out, so
+ * that it lies between the shoulder plates and not across the left one. */
+const ASIDE = 0.05,
+  HEAVY_ASIDE = 0.12;
+
 /** Time to hand the arms over once an aim ends, the same as the clips take to blend. */
 const HANDOVER_S = 0.2;
 
@@ -292,17 +297,19 @@ export function createHeldMotion(
         Vector3.TransformCoordinatesToRef(visor, scratch, visor);
         const tipped = sight?.() ?? 0;
         if (bulky) {
-          // It comes up and goes down with the eyes, square to the line of sight.
-          const drop = fit?.drop ?? level,
-            depth = fit ? heldAhead(fit, tipped) : 0.5,
+          // It comes up and goes down with the eyes, square to the line of sight. Without a head
+          // to measure it is held where both hands reach it.
+          const aside = cls === "heavy" ? HEAVY_ASIDE : ASIDE,
+            drop = fit?.drop ?? (cls === "heavy" ? 0.16 : level),
+            depth = fit ? heldAhead(fit, tipped) : cls === "heavy" ? 0.46 : 0.5,
             c = Math.cos(tipped),
             s = Math.sin(tipped);
           const y = -drop * c - depth * s,
             z = drop * s - depth * c;
-          position.x += (visor.x + handed * 0.05 - position.x) * scoped;
+          position.x += (visor.x + handed * aside - position.x) * scoped;
           position.y += (visor.y + y - position.y) * scoped;
           position.z += (visor.z + z - position.z) * scoped;
-          turned = heldTurn(0.05, y, z, tipped, cls === "heavy");
+          turned = heldTurn(aside, y, z, tipped, cls === "heavy");
         } else {
           // Lowered as the head tips down; brought up with the eyes as it tips back, or the chin
           // would swing into it.
@@ -385,7 +392,8 @@ export function createHeldMotion(
       const usual = !bulky ? 0 : cls === "heavy" ? 0.8 : 0.58,
         // Further round than this a shoulder takes its hand away from the weapon again.
         most = cls === "heavy" ? 1.45 : cls === "smg" ? 0.9 : 1.05,
-        spread = cls === "heavy" ? 0.65 : most;
+        // The left one stays back from a heavy weapon, or its plate would stand in the stock.
+        spread = cls === "heavy" ? 0.05 : most;
       const swing = bulky ? usual + (most - usual) * turned : proud * 3;
       for (const shoulder of shoulders)
         shoulder.angle =

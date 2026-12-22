@@ -112,6 +112,9 @@ function stampMoving(
     if (part) kit.stamp(at, piece, ...part.pivot, 0, { moving });
 }
 
+/** Width of the piece `planter.ring`. */
+const RING_M = 7.2;
+
 /** Paint of an armoury crate by the group of its fixture. */
 export const stationCratePaint = (group = "weapon") =>
   `crate:${group === "weapon-legendary" ? "legendary" : group}`;
@@ -141,6 +144,13 @@ export function stationFurnishFixtures(
     "kiosk-shop": one("kiosk.shell", () => "fit:warm"),
     "map-kiosk": one("kiosk.info"),
     "drone-pad": one("pad.drone"),
+    /** The ring of seats, as wide as the plan says. The rooms bring the tree. */
+    tree(sink, { size: [w, d], far }) {
+      kit.stamp(lit(sink), "planter.ring", 0, 0, 0, 0, {
+        lod: far ? 1 : 0,
+        stretch: [w / RING_M, d / RING_M, 1],
+      });
+    },
     cover(sink, { size: [w, d, h], material = "metal", far }) {
       const long = Math.max(w, d),
         count = Math.max(1, Math.round(long)),

@@ -21,49 +21,6 @@ def arrow(p, x, z, h, y, paint="signal", slot="emit_a", up=False):
         p.flat(slot, [(x + a * h, z + b * h) for a, b in (q[2], q[3], q[4])], 0, y)
 
 
-@fitting("gate.scan", (2, 1, 2.7), "Walk-through scanner: thick pale frame with a cool white inner edge; people pass along Y", "security")
-def _(p):
-    d = 0.44
-    for s in (-1, 1):
-        # Side column, thicker at the foot, chamfered into the head.
-        o = [(s * 0.98, 0.0), (s * 0.98, 2.28), (s * 0.70, 2.62), (s * 0.40, 2.62), (s * 0.40, 2.36), (s * 0.58, 2.18), (s * 0.58, 0.0)]
-        p.prism("primary", o, -d, d, "y", 0.035, 2)
-        p.box("dark", (min(s * 0.56, s * 1.0), max(s * 0.56, s * 1.0)), (-d - 0.02, d + 0.02), (0, 0.10), 0.01)
-        # Inner lining with the white scan bars.
-        x0, x1 = sorted((s * 0.575, s * 0.55))
-        p.box("metal", (x0, x1), (-d + 0.05, d - 0.05), (0.10, 2.12), 0.006, shade=GRAPHITE)
-        for y in (-0.33, 0.29):
-            a, b = sorted((s * 0.552, s * 0.540))
-            lamp(p, (a, b), (y, y + 0.04), (0.16, 2.08))
-        with p.fine():
-            for k in range(6):
-                a, b = sorted((s * 0.55, s * 0.543))
-                p.box("metal", (a, b), (-0.24, 0.24), (0.30 + k * 0.30, 0.42 + k * 0.30), 0.004, shade=0.5)
-    for side in (0, 1):
-        with p.at(0, 0, 0, pi * side):
-            for s in (-1, 1):
-                a, b = sorted((s * 0.62, s * 0.94))
-                panel(p, "secondary", a, 0.16, b, 0.98, -d, 0.06, 0.022, 0.012, 1.5)
-                panel(p, "primary", a, 1.02, b, 2.14, -d, 0.06, 0.022, 0.012, 1.03)
-                studs(p, [((a + b) / 2, 0.24), ((a + b) / 2, 0.90), ((a + b) / 2, 1.10), ((a + b) / 2, 2.06)], -d - 0.022)
-                ticks(p, a + 0.03, 0.30, 0.26, 0.09, -d - 0.0235)
-                a, b = sorted((s * 0.59, s * 0.605))
-                lamp(p, (a, b), (-d - 0.012, -d + 0.01), (0.14, 2.14))
-            # Head with a sign plate and a white bar.
-            p.prism("secondary", octagon(-0.62, 2.40, 0.62, 2.66, 0.07), -d - 0.05, -d + 0.02, "y", 0.014, 1, 1.3)
-            lamp(p, (-0.38, 0.38), (-d - 0.012, -d + 0.01), (2.345, 2.375))
-            arrow(p, 0.44, 2.53, 0.13, -d - 0.052, up=True)
-            p.socket("sign.header" + (".back" if side else ""), -0.12, -d - 0.053, 2.53, [0.9, 0.16])
-    p.box("metal", (-0.56, 0.56), (-d, d), (0, 0.012), 0.004, shade=STEEL)
-    with p.pin("safety"):
-        for y in (-d + 0.03, d - 0.08):
-            p.plate("primary", -0.54, y, 0.54, y + 0.05, 0.0135, 0, "top")
-    p.light(0, 0, 2.1, "cool", 12, 0.3)
-    p.light(0, -0.8, 1.2, "cool", 5, 0.3)
-    p.use(0, 0, 0, "pass")
-    p.solid((-1, -0.45, -0.55, 0.45, 2.7), (0.55, -0.45, 1, 0.45, 2.7))
-
-
 @fitting("gate.scan.wide", (4.4, 1, 3.2), "Wide walk-through scanner for a main way: 3.4 m clear, a deep lit head", "security")
 def _(p):
     d, foot, inner = 0.44, 2.2, 1.70

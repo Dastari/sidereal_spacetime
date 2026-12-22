@@ -286,18 +286,18 @@ def arrivals():
     for i, (x, y, g) in enumerate(((34.0, 16.7, "cup"), (34.2, 16.7, "cup"), (36.0, 16.7, "bowl"), (36.25, 16.75, "wrap"), (36.1, 17.9, "bottle"), (36.1, 18.1, "bottle"))):
         r.put("good." + g, x, y, 20 * i, None, 0.90)
     r.plan(n)
-    for y in (12.6, 9.6):
+    for y in (12.6, 8.9):  # the way to the liners runs between them at y 11
         r.seats(37.0, y, 0, 2)
         r.seats(43.4, y + 0.98, 180, 2)
-    r.hedge(38.2, 7.6)
-    r.hedge(40.2, 7.6, 0, ("plant.flowers", "plant.big", "plant.flowers"))
-    p = r.put("planter.round", 31.8, 9.4)
+    r.hedge(38.2, 7.0)
+    r.hedge(40.2, 7.0, 0, ("plant.flowers", "plant.big", "plant.flowers"))
+    p = r.put("planter.round", 33.6, 8.7)
     r.on(p, "tree", "tree.small")
     for i, kind in enumerate(("plant.fern", "plant.flowers", "plant.fern", "plant.flowers", "plant.fern", "plant.flowers")):
         r.on(p, f"plant.{i + 1}", kind, 60 * i)
     r.north("rack.news", 38.0, 0.6, "fit:warm")
     r.north("bin.sort", 32.4, 0.5)
-    run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 28.4, 14.2)
+    run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 29.6, 14.2)
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[0], "top.1", "top.trays")
     r.put("kiosk.info", 33.4, 12.6, 20)
@@ -315,15 +315,14 @@ def arrivals():
     r.green(20.3, 20.9)
     r.green(50.9, 20.9, "plant.fern")
     r.green(50.9, 1.2)
-    r.green(32.0, 17.0, "plant.sword")
     r.put("trolley", 42.6, 16.6, 90)
     r.put("crate.m", 42.6, 16.3, 90, "cargo:blue", 0.315)
     r.put("crate.s", 42.6, 17.1, 80, "cargo:amber", 0.315)
-    r.person("crew.c", 30.4, 15.2, 0)
+    r.person("crew.c", 31.6, 15.2, 0)
     r.person("crew.a", 33.6, 15.2, 200)
     r.person("crew.b", 36.0, 11.2, 140)
-    r.person("sit.a", 38.7, 9.5, 0)
-    r.person("sit.b", 41.7, 9.5, 0)
+    r.person("sit.a", 38.7, 8.8, 0)
+    r.person("sit.b", 41.7, 8.8, 0)
     r.person("sit.c", 39.7, 12.5, 0)
     return r
 
@@ -423,31 +422,34 @@ def engines():
 def atrium():
     """The tree planter in the middle of the Atrium."""
     r = Room("atrium", window=(9, 12, 27, 30))
-    x, y = 18, 22  # the coloured lines on the floor all end at this tree
-    p = r.put("planter.ring", x, y)
-    r.on(p, "tree", "tree.broad")
+    # The plan's tree: the game draws its planter as a fixture, stretched to the plan's size (furnish.ts).
+    f = next(f for f in PLAN["fixtures"] if f["kind"] == "tree" and f["room"] == "atrium")
+    x, y, wide = f["at"][0] - 116, f["at"][1] - 60, f["size"][0] / SIZE["planter.ring"][0]
+    r.put("planter.ring", x, y)
+    r.plan(0)
+    beds = {s["name"]: s["at"] for q in FACTS if q["id"] == "planter.ring" for s in q["sockets"]}
+    r.put("tree.broad", x, y, 0, None, beds["tree"][2])
     for i in range(14):
-        r.on(p, f"plant.{i + 1}", ("plant.fern", "plant.flowers", "plant.big", "plant.flowers", "plant.fern", "plant.sword", "plant.flowers")[i % 7], 50 * i)
+        a, b, z = beds[f"plant.{i + 1}"]
+        r.put(("plant.fern", "plant.flowers", "plant.big", "plant.flowers", "plant.fern", "plant.sword", "plant.flowers")[i % 7], x + a * wide, y + b * wide, 50 * i, None, z)
     r.put("bench.2", 11.6, 14.6, 135)
     r.green(10.4, 16.2)
     r.green(13.2, 13.2, "plant.fern")
-    r.put("bench.2", 24.4, 14.6, 45 + 180)
-    r.green(25.6, 16.2, "plant.fern")
-    r.green(22.8, 13.2)
+    r.put("bench.2", 29.0, 14.8, 45 + 180)  # outside the red line
+    r.green(30.2, 16.4, "plant.fern")
+    r.green(27.8, 13.4)
     r.put("bench.2", 11.6, 29.4, 45)
     r.green(10.6, 27.3, "plant.fern")
     r.put("bench.2", 24.2, 29.2, 315)
     r.green(25.4, 27.6)
     r.tree(8.4, 4.4)
-    r.tree(27.0, 5.0)
+    r.tree(23.0, 3.4)
     r.tree(8.6, 35.6)
     r.wall("n", 1.2, ["bin.sort"])
     r.wall("s", 5.6, ["rack.news"])
     r.wall("e", 7.0, ["vend.drink", "vend.snack", 0.3, "bench.2", "bench.2"])
     r.person("crew.a", 14.6, 16.4, 200)
     r.person("crew.c", 15.5, 16.0, 60)
-    r.person("sit.a", 18.0, 18.9, 0)
-    r.person("sit.b", 15.4, 20.2, 303)
     return r
 
 
@@ -455,25 +457,20 @@ def atrium():
 def security():
     """The checkpoint between the Wharf side and the Atrium: people walk north and south."""
     r = Room("security")
-    r.put("gate.scan.wide", 12, 3)
-    for x in (6.85, 17.15):
-        r.put("gate.scan", x, 3)
-    for x, turn in ((8.8, 90), (15.2, 270)):
-        b = r.put("scan.bag", x, 3, turn)
-        r.on(b, "goods.1", "tray.bag")
-        r.on(b, "goods.2", "tray.bag")
-    for x in (4.85, 19.15):  # belts close the gaps beside the gates
-        r.put("belt.queue.2", x, 3)
-        r.put("post.queue", x - 1, 3)
-        r.put("post.queue", x + 1, 3)
+    # The plan's three gates (drawn by the kit) stand at x 6.3, 9.3 and 12.3; their ways stay free north and south.
+    b = r.put("scan.bag", 15.95, 3.4, 270)
+    r.on(b, "goods.1", "tray.bag")
+    r.on(b, "goods.2", "tray.bag")
+    r.put("belt.queue.2", 18.4, 3.5)  # closes the gap to the guard
+    for x in (17.4, 19.4):
+        r.put("post.queue", x, 3.5)
     b = r.put("booth.guard", 20.9, 4.8)
     r.on(b, "top.1", "top.monitor", 180)
     r.wall("n", 0.8, ["locker.row.2"])
-    r.wall("s", 0.8, ["locker.row.2"])
     r.wall("s", 21.4, ["bench.2"])
-    r.person("crew.b", 7.7, 4.9, 330)
-    r.person("crew.a", 6.85, 1.4, 180)
-    r.person("crew.c", 11.6, 4.3, 0)
+    r.person("crew.b", 7.8, 5.2, 330)
+    r.person("crew.a", 6.3, 1.4, 180)
+    r.person("crew.c", 12.3, 3.5, 0)
     r.person("crew.b", 20.9, 5.0, 0)
     r.person("crew.e", 13.0, 1.5, 180)
     r.person("crew.d", 17.1, 4.4, 20)
@@ -687,12 +684,12 @@ def hotel():
     r.hedge(24.6, 11.0, 90)
     r.hedge(24.6, 13.4, 90, ("plant.flowers", "plant.big", "plant.flowers"))
     for x in (28.0, 33.0, 38.0):
-        r.put("bench.2", x, 7.2)
-        r.hedge(x + 2.4, 7.2)
+        r.put("bench.2", x, 7.5)
+        r.hedge(x + 2.4, 7.5)
     r.wall("s", 26.0, ["locker.row.2"] * 4 + [1.0] + ["locker.row.2"] * 4)
     r.person("crew.a", 30.2, 16.6, 90)
     r.person("crew.c", 36.0, 17.0, 250)
-    r.person("sit.b", 32.5, 7.1, 0)
+    r.person("sit.b", 32.5, 7.4, 0)
     r.person("crew.e", 40.2, 8.8, 40)
     return r
 

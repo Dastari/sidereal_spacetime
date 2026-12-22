@@ -21,6 +21,7 @@
     "./shop-freight": "./src/shop-freight.ts",
     "./test-ui": "./src/kit/test-ui.ts",
     "./medkit-hud": "./src/medkit-hud.ts",
+    "./station-map": "./src/station-map.ts",
     "./inventory": "./src/inventory.ts",
     "./drone-console": "./src/drone-console.ts",
     "./station-lift": "./src/station-lift.ts"

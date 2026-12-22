@@ -293,6 +293,12 @@ export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
 });
 export type CharacterCreationReceipt = __Infer<typeof CharacterCreationReceipt>;
 
+export const CharacterPastPay = __t.object("CharacterPastPay", {
+  characterId: __t.string(),
+  pastJson: __t.string(),
+});
+export type CharacterPastPay = __Infer<typeof CharacterPastPay>;
+
 export const CharacterPlace = __t.object("CharacterPlace", {
   id: __t.string(),
   owner: __t.identity(),
@@ -3598,6 +3604,7 @@ export const ShipPowerClock = __t.object("ShipPowerClock", {
   legacyCutoffMicros: __t.u64(),
   lastTick: __t.u64(),
   admissionValid: __t.bool(),
+  solvedMicros: __t.u64(),
 });
 export type ShipPowerClock = __Infer<typeof ShipPowerClock>;
 
@@ -4108,6 +4115,7 @@ export const SimulationWindow = __t.object("SimulationWindow", {
   overloads: __t.u32(),
   steps: __t.u32(),
   impacts: __t.u32(),
+  physicsSteps: __t.u32(),
 });
 export type SimulationWindow = __Infer<typeof SimulationWindow>;
 
@@ -5322,6 +5330,13 @@ export const WorldAdmission = __t.object("WorldAdmission", {
   revision: __t.u64(),
 });
 export type WorldAdmission = __Infer<typeof WorldAdmission>;
+
+export const WorldDrift = __t.object("WorldDrift", {
+  id: __t.string(),
+  step: __t.u32(),
+  serverTick: __t.u64(),
+});
+export type WorldDrift = __Infer<typeof WorldDrift>;
 
 export const WorldJoinReceipt = __t.object("WorldJoinReceipt", {
   id: __t.string(),
