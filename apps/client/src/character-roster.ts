@@ -3,6 +3,7 @@ import type {
   EntryCast,
   EntryItem,
 } from "@sidereal/canvas-ui/entry";
+import { STARTER_EQUIPMENT } from "@sidereal/content/definition-references";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { DbConnection } from "@sidereal/net";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -59,12 +60,6 @@ export function dressed(
   const { crewAppearance, heldItem } = equipmentAppearance(worn, look);
   return { ...crewAppearance, equipmentItem: heldItem ?? undefined };
 }
-
-/** What the server equips on a new character (personal-kit.ts, checked by the world's
- * roster-equipment test): a field pack and no clothing. */
-const STARTER_EQUIPMENT: readonly WornItem[] = [
-  { definitionId: "field-pack", equipmentSlot: "back" },
-];
 
 /** What the 3D stage shows, with unsaved edits over the worn equipment. */
 export const stageCharacters = (cast: readonly EntryCast[]): StageCharacter[] =>

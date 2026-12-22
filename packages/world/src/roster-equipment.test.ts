@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { ConnectionId } from "spacetimedb";
 import { TestAuth } from "spacetimedb/server/test-utils";
+import {
+  STARTER_EQUIPMENT,
+  STARTER_KIT_DEFINITION_IDS,
+} from "@sidereal/content/definition-references";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import * as worldModule from "./index";
 import {
   createDevJwtPayload,
@@ -27,14 +32,137 @@ const slots = (world: WorldTestContext, session: TestSession, id: string) =>
     view(world, session).find((row) => row.characterId === id)!.equipmentJson,
   );
 
+/** What the create screen previews, as the roster view reports it. */
+const STARTER = Object.fromEntries(
+  STARTER_EQUIPMENT.map((item) => [item.equipmentSlot, item.definitionId]),
+);
+
+describe("the personal kit", () => {
+  const owned = (world: WorldTestContext, id: string) =>
+    [...world.harness.db.inventoryItem.by_character.filter(id)].sort((a, b) =>
+      a.id < b.id ? -1 : 1,
+    );
+  test("is issued once, with the basic clothing worn, pinned and within the carry limit", () => {
+    const world = createWorldTestContext();
+    const alice = world.connectDevPlayer("alice-kit");
+    const id = create(world, alice, "Kit");
+    const kit = owned(world, id);
+    expect(kit.map((item) => item.definitionId).sort()).toEqual(
+      [...STARTER_KIT_DEFINITION_IDS].sort(),
+    );
+    expect(
+      kit
+        .filter((item) => item.equipmentSlot)
+        .map(({ definitionId, equipmentSlot, containerId, quantity }) => ({
+          definitionId,
+          equipmentSlot,
+          containerId,
+          quantity,
+        })),
+    ).toEqual(
+      expect.arrayContaining(
+        STARTER_EQUIPMENT.map((item) => ({
+          ...item,
+          containerId: "",
+          quantity: 1,
+        })),
+      ),
+    );
+    expect(kit.filter((item) => item.equipmentSlot)).toHaveLength(3);
+    for (const item of kit)
+      expect(
+        world.harness.db.inventoryItemPin.itemId.find(item.id),
+      ).toMatchObject({ definitionId: item.definitionId, itemRevision: 1n });
+    const state = () =>
+      worldModule.ownInventoryState(world.harness.viewContext(alice.auth))[0]!;
+    // 11.1 kg of equipment and fuel, a 0.9 kg jumpsuit and 0.65 kg boots.
+    expect(state().carriedMassKg).toBeCloseTo(12.65);
+    expect(state().carriedMassKg).toBeLessThan(state().carryLimitKg);
+
+    const { revision } = state();
+    for (let i = 0; i < 2; i++)
+      world.harness.withReducerTx(alice.auth, (ctx) =>
+        worldModule.claimStarterKit(ctx),
+      );
+    create(world, alice, "Kit");
+    expect(owned(world, id)).toEqual(kit);
+    expect(state().revision).toBe(revision);
+  });
+
+  test("leaves an existing character without the clothing as it was", () => {
+    const world = createWorldTestContext();
+    const { harness } = world;
+    const alice = world.connectDevPlayer("alice-before-clothing");
+    const id = create(world, alice, "Before");
+    const clothing = owned(world, id).filter((item) =>
+      item.definitionId.startsWith("wardrobe-basic-"),
+    );
+    expect(clothing).toHaveLength(2);
+    harness.withReducerTx(alice.auth, (ctx) => {
+      for (const item of clothing) ctx.db.inventoryItem.id.delete(item.id);
+    });
+    const before = owned(world, id);
+    world.disconnectPlayer(alice);
+    const again = world.reconnectDevPlayer(alice);
+    world.enterPlayer(again, "Before");
+    harness.withReducerTx(again.auth, (ctx) =>
+      worldModule.claimStarterKit(ctx),
+    );
+    expect(owned(world, id)).toEqual(before);
+    expect(slots(world, again, id)).toEqual({ back: "field-pack" });
+  });
+
+  test("the clothing comes off and goes back on like any other item", () => {
+    const world = createWorldTestContext();
+    const { harness } = world;
+    const alice = world.connectDevPlayer("alice-undress");
+    const id = create(world, alice, "Undress");
+    const pockets = [
+      ...harness.db.inventoryContainer.by_character.filter(id),
+    ].find((container) => container.carried)!;
+    const suit = owned(world, id).find(
+      (item) => item.equipmentSlot === "uniform",
+    )!;
+    const revision = () =>
+      harness.db.inventoryState.characterId.find(id)!.revision;
+    // 2 x 3 on its side fills part of the 4 x 2 pockets.
+    let expectedRevision = revision();
+    harness.withReducerTx(alice.auth, (ctx) =>
+      worldModule.moveInventoryItem(ctx, {
+        itemId: suit.id,
+        containerId: pockets.id,
+        x: 0,
+        y: 0,
+        rotated: true,
+        expectedRevision,
+        operationId: "undress",
+      }),
+    );
+    expect(slots(world, alice, id)).toEqual({
+      back: STARTER.back,
+      boots: STARTER.boots,
+    });
+    expectedRevision = revision();
+    harness.withReducerTx(alice.auth, (ctx) =>
+      worldModule.equipInventoryItem(ctx, {
+        itemId: suit.id,
+        expectedRevision,
+        operationId: "dress",
+      }),
+    );
+    expect(slots(world, alice, id)).toEqual(STARTER);
+    expect(inventoryDefinition(suit.definitionId).massKg).toBe(0.9);
+  });
+});
+
 describe("own_roster_equipment", () => {
   test("returns equipped definition ids for the caller's active and inactive characters", () => {
     const world = createWorldTestContext();
     const { harness } = world;
     const alice = world.connectDevPlayer("alice-roster");
     const first = create(world, alice, "First");
-    // A new character wears no clothing: the kit equips only the field pack.
-    expect(slots(world, alice, first)).toEqual({ back: "field-pack" });
+    // The kit equips the pack and the basic clothing, as the create screen shows.
+    expect(slots(world, alice, first)).toEqual(STARTER);
 
     const pistol = [
       ...harness.db.inventoryItem.by_character.filter(first),
@@ -62,10 +190,10 @@ describe("own_roster_equipment", () => {
         .sort(),
     ).toEqual([first, second].sort());
     expect(slots(world, alice, first)).toEqual({
-      back: "field-pack",
+      ...STARTER,
       hand: "compact-pistol",
     });
-    expect(slots(world, alice, second)).toEqual({ back: "field-pack" });
+    expect(slots(world, alice, second)).toEqual(STARTER);
 
     // Only the two columns, and nothing that is merely carried.
     for (const row of view(world, alice)) {

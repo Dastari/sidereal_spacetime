@@ -26,8 +26,8 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Container = Infer<typeof inventoryContainer.rowType>;
 type Item = Infer<typeof inventoryItem.rowType>;
 
-/** The carried seven-item personal kit, without lab supply crates,
- * uniforms or engineering tanks. Internal first-character transaction only. */
+/** The carried personal kit with the basic clothing the character wears, without lab
+ * supply crates, department uniforms or engineering tanks. Internal first-character transaction only. */
 export function issuePersonalKit(ctx: Context, characterId: string) {
   const actor = ctx.db.character.id.find(characterId);
   if (!actor?.owner.isEqual(ctx.sender) || !actor.connected)
@@ -110,6 +110,8 @@ export function issuePersonalKit(ctx: Context, characterId: string) {
   };
   const pockets = grid("Pockets", 4, 2, 6, true);
   const pack = item("field-pack", "", 0, 0, "back");
+  item("wardrobe-basic-jumpsuit", "", 0, 0, "uniform");
+  item("wardrobe-basic-deck-boots", "", 0, 0, "boots");
   // Container sizes come from each new instance's pinned definition (revision 1 = 8x6, 24 kg).
   const packStorage = defs.item({ id: pack, definitionId: "field-pack" })
     .storage ?? { width: 8, height: 6, maxMassKg: 24 };

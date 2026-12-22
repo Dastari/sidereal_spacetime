@@ -168,7 +168,9 @@
     "wardrobe-study-eva-recon-gloves": 34,
     "wardrobe-study-eva-recon-boots": 31,
     "wardrobe-study-eva-recon-helmet": 98,
-    "wardrobe-study-eva-recon-back": 50
+    "wardrobe-study-eva-recon-back": 50,
+    "wardrobe-basic-jumpsuit": 90,
+    "wardrobe-basic-deck-boots": 2
   },
   "channels": ["suit", "trim", "accent", "insignia", "visor", "light"]
 }
