@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
+import openings  # noqa: E402
 import props  # noqa: E402,F401
 import roofs  # noqa: E402,F401
 import signs  # noqa: E402,F401
@@ -57,6 +58,8 @@ def main():
         m.use_fake_user = True
         meshes.add(m)
         rows.append(p.report())
+        if name in openings.LEAVES:
+            rows[-1]["leaves"] = openings.LEAVES[name]
         if p.lights:
             fixtures[name] = p.lights
         if a.glb:

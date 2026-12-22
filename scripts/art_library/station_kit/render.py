@@ -27,11 +27,11 @@ ORBIT = 0.45
 WARM, COOL = (1.0, 0.70, 0.42), (0.78, 0.89, 1.0)
 
 VIEWS = {  # target, half height at the target, orbit, elevation, fov
-    "game": ((12.9, 9.7, 0.8), 9.2, ORBIT, ELEVATION, FOV),
-    "low": ((8.2, 11.4, 1.7), 3.4, 0.62, math.radians(13), 0.62),
+    "game": ((12.6, 9.9, 0.8), 9.7, ORBIT, ELEVATION, FOV),
+    "low": ((9.6, 12.0, 1.75), 3.5, 0.42, math.radians(10), 0.62),
     "top": ((13.5, 9.3, 0), 11.0, 0.0, math.radians(89.9), 0.2),
     "floor": ((9.6, 4.8, 0.0), 3.0, ORBIT, math.radians(38), FOV),
-    "wall": ((9.6, 13.0, 1.9), 2.35, 0.32, math.radians(12), FOV),
+    "wall": ((4.0, 19.0, 2.7), 3.0, 0.20, math.radians(24), FOV),
     "roof": ((13.6, 8.2, 0.0), 13.0, ORBIT, ELEVATION, FOV),
     "flight": ((13.6, 8.2, 0.0), 18.0, ORBIT, ELEVATION, FOV),
     "shop": ((3.9, 14.5, 1.5), 3.4, 0.40, math.radians(30), FOV),
@@ -68,7 +68,7 @@ def materials(name):
         else:
             nt.links.new(mix.outputs[2], b.inputs["Base Color"])
         if slot == "glass":
-            b.inputs["Alpha"].default_value = 0.10
+            b.inputs["Alpha"].default_value = 0.055
         if slot == "metal":
             # Brushed plate: the game's panel coating varies gloss the same way.
             uv = nt.nodes.new("ShaderNodeTexCoord")
@@ -76,7 +76,7 @@ def materials(name):
             noise.inputs["Scale"].default_value, noise.inputs["Detail"].default_value = 1.3, 6
             ramp = nt.nodes.new("ShaderNodeMapRange")
             ramp.inputs["From Min"].default_value, ramp.inputs["From Max"].default_value = 0.3, 0.7
-            ramp.inputs["To Min"].default_value, ramp.inputs["To Max"].default_value = 0.26, 0.44
+            ramp.inputs["To Min"].default_value, ramp.inputs["To Max"].default_value = 0.17, 0.34
             geo = nt.nodes.new("ShaderNodeNewGeometry")
             nt.links.new(geo.outputs["Position"], noise.inputs["Vector"])
             nt.links.new(noise.outputs["Fac"], ramp.inputs["Value"])
@@ -152,9 +152,17 @@ def stage(key=1.0):
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.20, 0.215, 0.26, 1), 1.7
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.215, 0.215, 0.225, 1), 1.7
+    # The surround lights the scene but stays black in the picture.
+    nt = world.node_tree
+    ray, dark, mix = (nt.nodes.new(t) for t in ("ShaderNodeLightPath", "ShaderNodeBackground", "ShaderNodeMixShader"))
+    dark.inputs[0].default_value = (0.003, 0.003, 0.005, 1)
+    nt.links.new(ray.outputs["Is Camera Ray"], mix.inputs[0])
+    nt.links.new(bg.outputs[0], mix.inputs[1])
+    nt.links.new(dark.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], nt.nodes["World Output"].inputs[0])
     sun = bpy.data.lights.new("key", "SUN")
-    sun.energy, sun.color, sun.angle = 2.9 * key, (0.95, 0.96, 1.0), 0.5
+    sun.energy, sun.color, sun.angle = 2.9 * key, (1.0, 0.975, 0.94), 0.5
     ob = bpy.data.objects.new("key", sun)
     ob.rotation_euler = Vector((0.55, 0.45, -1.15)).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(ob)
@@ -166,7 +174,7 @@ def void(z):
     m = bpy.data.materials.new("void")
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (0.004, 0.005, 0.011, 1)
+    b.inputs["Base Color"].default_value = (0.004, 0.004, 0.006, 1)
     b.inputs["Roughness"].default_value = 0.8
     b.inputs["Specular IOR Level"].default_value = 0.1
     me.materials.append(m)
@@ -188,7 +196,7 @@ def output(path, size, samples, threads=2, glow=True, transparent=False):
     s.render.film_transparent = transparent
     s.view_settings.view_transform = "Khronos PBR Neutral"
     s.view_settings.look = "None"
-    s.view_settings.exposure = 0.0
+    s.view_settings.exposure = 0.18
     if glow:
         s.use_nodes = True
         nt = s.node_tree
@@ -207,12 +215,26 @@ def props_from(path, rows):
     """Private set dressing (crew, stock) from a prepared .blend: object name -> placements."""
     with bpy.data.libraries.load(str(path)) as (src, dst):
         dst.objects = [o for o in src.objects]
+    people = {}
     byname = {o.name: o for o in dst.objects if o}
     for name, x, y, z, rot, scale in rows:
         for o in [o for n, o in byname.items() if n == name or n.startswith(name + "/")]:
             c = bpy.data.objects.new(o.name, o.data)
             c.matrix_world = Matrix.Translation((x, y, z)) @ Matrix.Rotation(rot[2], 4, "Z") @ Matrix.Rotation(rot[1], 4, "Y") @ Matrix.Rotation(rot[0], 4, "X") @ Matrix.Scale(scale, 4) @ o.matrix_basis
             bpy.context.scene.collection.objects.link(c)
+            if name.startswith("crew"):
+                people.setdefault((x, y), []).append(c)
+    for (x, y), parts in people.items():
+        # One soft fill per person that touches only them, so that a dark suit still reads on a dark floor.
+        group = bpy.data.collections.new("person")
+        for o in parts:
+            group.objects.link(o)
+        lamp = bpy.data.lights.new("fill", "POINT")
+        lamp.energy, lamp.shadow_soft_size, lamp.use_shadow = 130, 0.8, False
+        o = bpy.data.objects.new("fill", lamp)
+        o.location = (x - 1.6, y - 2.6, 3.0)
+        bpy.context.scene.collection.objects.link(o)
+        o.light_linking.receiver_collection = group
 
 
 def main():
@@ -233,7 +255,7 @@ def main():
     for d in json.loads(Path(a.dress).read_text()) if a.dress and not outside else ():
         props_from(d["blend"], d["rows"])
     void(-8 if a.view in ("roof", "flight") else -1.4)
-    stage(1.5 if a.view in ("roof", "flight") else 1.0)
+    stage()
     size = tuple(int(v) for v in a.size.split("x"))
     camera(a.view, size)
     print("SAMPLE", stats["placed"], "placements", len(stats["pieces"]), "pieces", stats["triangles"], "triangles")

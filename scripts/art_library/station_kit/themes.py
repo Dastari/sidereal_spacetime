@@ -23,11 +23,17 @@ def faction(name):
     vec = lambda k: tuple(float(v) for v in re.search(r"\b%s: \[([^\]]+)\]" % k, block)[1].split(","))
     num = lambda k: float(re.search(r"\b%s: ([\d.]+)" % k, block)[1])
     out = {k: vec(k) for k in ("primary", "secondary", "accent", "trim", "metal", "dark", "glass")}
-    # Station frames are graphite with a hint of the faction's second colour; ships wear it at full strength.
-    out["secondary"] = tuple(0.62 * g + 0.38 * v for g, v in zip((0.030, 0.031, 0.036), out["secondary"]))
+    # Stations are neutral graphite and warm white first. The faction tints the frame lightly and keeps its
+    # full colour in accent, trim, light line, glass and badge; ships wear the raw theme.
+    grey = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    blend = lambda c, to, k: tuple(a * (1 - k) + b * k for a, b in zip(c, to))
+    out["secondary"] = blend(out["secondary"], (0.026, 0.026, 0.027), 0.80)
+    out["dark"] = blend(out["dark"], (0.006, 0.006, 0.006), 0.85)
+    out["metal"] = blend(out["metal"], (grey(out["metal"]),) * 3, 0.75)
+    out["primary"] = tuple(a * b for a, b in zip(blend(out["primary"], (grey(out["primary"]),) * 3, 0.35), (1.03, 0.975, 0.885)))
     # emit_a is the faction's own light line; emit_b is the station's amber lamp, the same for everyone.
     out["emit_a"], out["emit_b"] = vec("emitA"), AMBER
-    out["strength"] = dict(emit_a=num("emitAStrength") * 0.22, emit_b=3.0)
+    out["strength"] = dict(emit_a=num("emitAStrength") * 0.20, emit_b=3.2)
     return out
 
 

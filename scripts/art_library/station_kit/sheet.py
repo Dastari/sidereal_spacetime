@@ -21,7 +21,7 @@ import render  # noqa: E402
 
 GROUPS = (
     ("Floors", ("floor.",)), ("Floor print", ("route.", "mark.")), ("Walls and columns", ("wall.", "window.", "column.", "pipe.", "lamp.wall", "bracket")),
-    ("Doors, fronts, lift, stair", ("door.", "leaf.", "portal.", "shop.", "lift.", "stair.", "deck.")),
+    ("Doors, fronts, lift, stair", ("door.", "leaf.", "jamb.", "front.", "portal.", "shop.", "lift.", "stair.", "deck.")),
     ("Signs and print", ("sign.", "frame.", "print.", "badge", "banner", "poster", "kiosk.map", "neon.")),
     ("Shops", ("case.", "shelf.", "locker.", "counter.", "screen.", "stool", "lamp.", "kitchen", "menu", "kiosk.", "stock.")),
     ("Street and planting", ("bench", "bin", "robot", "crate", "trolley", "planter", "plant.", "tree")), ("Roof and hull", ("roof.", "hull.")),

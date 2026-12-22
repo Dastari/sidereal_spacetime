@@ -8,7 +8,7 @@ from pathlib import Path
 
 from mesh import fillet
 from neon import NEON, STROKES
-from structure import STEEL, armour, octagon, piece
+from structure import PANEL, STEEL, octagon, piece
 
 ARROW = [(0, 0.38), (0.5, 0.38), (0.5, 0.12), (1.0, 0.5), (0.5, 0.88), (0.5, 0.62), (0, 0.62)]
 
@@ -63,7 +63,7 @@ def sign_row(letter, word, code, turn):
     return fn
 
 
-for letter, word, code, turn in (("0", "Atrium", "0", 0), ("S", "Ships", "S1", 0), ("F", "Freight", "F1", 2)):
+for letter, word, code, turn in (("0", "Atrium", "01", 0), ("S", "Ships", "S1", 0), ("F", "Freight", "F5", 2)):
     piece(f"sign.row.{word.lower()}", (4, 0, 1), "Hanging sign row: arrow, area letter, place, code")(sign_row(letter, word, code, turn))
 
 
@@ -90,7 +90,7 @@ def blade_face(code):
     return fn
 
 
-piece("sign.blade.face", (1, 1, 1), "Printed faces for the blade sign: shop code")(blade_face("M1"))
+piece("sign.blade.face", (1, 1, 1), "Printed faces for the blade sign: shop code")(blade_face("M2"))
 
 
 @piece("sign.door.frame", (2, 0, 1), "Header plate housing over a double door")
@@ -103,8 +103,8 @@ def _(p):
 def _(p):
     p.plate("primary", 0.03, 0.03, 1.53, 0.53, -0.053, 0.03)
     p.plate("accent", 0.03, 0.03, 0.62, 0.53, -0.056, 0.03)
-    p.text("dark", "2-M2", 0.325, -0.06, 0.19, 0.185, "center")
-    p.text("dark", "STORES", 0.70, -0.057, 0.30, 0.16)
+    p.text("dark", "2-M3", 0.325, -0.06, 0.19, 0.185, "center")
+    p.text("dark", "ARMOUR", 0.69, -0.057, 0.30, 0.135)
 
 
 @piece("sign.pill", (1, 0, 1), "Door state pill")
@@ -163,30 +163,13 @@ piece("floor.name.freight", (5, 1, 0), "Route name print: arrow, name and slashe
 piece("floor.name.ships", (4, 1, 0), "Route name print: name, arrow and slashes in the route colour")(route_name("SHIPS", 0))
 
 
-def stencil(p, slot, string, x, y, z, cap, align="left", plane="top", shade=1.0, base=None, cuts=()):
-    """Paint through a plate: glyphs broken by thin bridges. `cuts` are x offsets from the text origin."""
-    w = p.text(slot, string, x, y, z, cap, align, plane, shade, resolution=3)
-    left = x - (w / 2 if align == "center" else 0)
-    for c in cuts:
-        q = [(left + w * c - cap * 0.028, 0), (left + w * c + cap * 0.028, 0), (left + w * c + cap * 0.028, cap), (left + w * c - cap * 0.028, cap)]
-        if plane == "top":
-            p.flat(base, [(a, y + b) for a, b in q], 0, 0, z + 0.0015, "top", GROUND)
-        else:
-            p.flat(base, [(a, z + b) for a, b in q], 0, y - 0.0015, 0, "front")
-    return w
-
-
-GROUND = 0.46 * 0.42
-
-
 @piece("floor.code.m1", (4, 4, 0), "Big pale stencil on the dark plate field: room code and name, read from the south")
 def _(p):
-    stencil(p, "primary", "M1", 2.0, 1.72, Z, 1.95, "center", "top", 0.92, "metal", (0.255, 0.80))
-    p.text("primary", "MARKET ROW", 2.0, 0.98, Z, 0.52, "center", "top", 0.92)
-    for i in range(4):
-        x = 0.38 + i * 0.40
-        p.flat("accent", [(x, 0.48), (x + 0.24, 0.48), (x + 0.50, 0.76), (x + 0.26, 0.76)], 0, 0, Z, "top")
-    p.text("primary", "DECK 2", 3.62, 0.49, Z, 0.26, "right", "top", 0.62)
+    p.text("primary", "M1", 2.0, 1.70, Z, 1.98, "center", "top", 0.92, resolution=3)
+    p.text("primary", "MARKET ROW", 2.0, 0.96, Z, 0.53, "center", "top", 0.92)
+    for i in range(5):
+        x = 0.98 + i * 0.40
+        p.flat("accent", [(x, 0.44), (x + 0.24, 0.44), (x + 0.50, 0.74), (x + 0.26, 0.74)], 0, 0, Z, "top")
 
 
 # ---- wall print --------------------------------------------------------------------------------
@@ -202,25 +185,21 @@ def slashes_top(p, x, y, h, n, z):
         p.flat("accent", [(a, y), (a + h * 0.36, y), (a + h * 0.80, y + h), (a + h * 0.44, y + h)], 0, 0, z, "top")
 
 
+FACE = PANEL - 0.004
+
+
 @piece("print.station", (4, 0, 1), "Wall stencil: station name; the faction badge goes to its left")
 def _(p):
-    p.text("dark", "KEYSTONE", 0, -0.128, 0.40, 0.36)
-    p.text("dark", "STATION", 0, -0.128, 0.07, 0.24, shade=1.0)
-    slashes(p, 1.25, 0.07, 0.24, 3)
+    p.text("dark", "KEYSTONE", 0, FACE, 0.42, 0.37)
+    p.text("dark", "STATION", 0, FACE, 0.08, 0.22)
+    slashes(p, 1.28, 0.08, 0.22, 3, FACE)
 
 
-@piece("print.weapons", (6, 0, 1), "Wall stencil over the gun wall: code, name and slashes")
+@piece("print.weapons", (6, 0, 2), "Big wall code over the gun wall: code, name and slashes")
 def _(p):
-    p.text("dark", "M1", 0, -0.128, 0.02, 0.56)
-    p.text("dark", "WEAPONS", 0.92, -0.128, 0.02, 0.34)
-    p.text("dark", "AUTHORISED STATION DEALER", 0.93, -0.128, 0.45, 0.115)
-    slashes(p, 4.3, 0.04, 0.50, 2)
-
-
-@piece("print.header", (4, 0, 1), "Small second line for a shop header")
-def _(p):
-    p.text("emit_b", "WEAPONS + AMMO", 0, -0.004, 0, 0.115, shade=0.75)
-    p.text("emit_a", "2-M1", 1.62, -0.004, 0, 0.115)
+    p.text("dark", "M2", 0, FACE, 0, 1.0)
+    p.text("dark", "WEAPONS", 2.30, FACE, 0.43, 0.54)
+    p.text("dark", "AUTHORISED DEALER", 2.32, FACE, 0.05, 0.21)
 
 
 # ---- neon --------------------------------------------------------------------------------------

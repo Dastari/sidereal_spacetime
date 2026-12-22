@@ -10,6 +10,9 @@ from signs import slashes_top
 from structure import G, GRAPHITE, STEEL, bar_lamp, bars, grille, octagon, piece, sector, tiles
 
 
+WEATHERED = 0.62  # roof plates are toned down: full panel white burns out under the flight light
+
+
 def slab(p, slot, x0, y0, x1, y1, cut, z0, z1, bevel=0.10, shade=1.0):
     """A thick plate with 45 degree corners and a broad soft edge that catches the sun."""
     p.prism(slot, octagon(x0, y0, x1, y1, cut), z0, z1, "z", bevel, 2, shade, skip_ends="0")
@@ -43,7 +46,7 @@ for w, d in ((4, 4), (8, 4), (4, 8)):
 
     def _armour(p, w=w, d=d):
         slab(p, "metal", 0.10, 0.10, w - 0.10, d - 0.10, 0.62, 0, 0.16, 0.05, GRAPHITE * 1.3)
-        slab(p, "primary", 0.24, 0.24, w - 0.24, d - 0.24, 0.58, 0.14, 0.44, 0.09)
+        slab(p, "primary", 0.24, 0.24, w - 0.24, d - 0.24, 0.58, 0.14, 0.44, 0.09, WEATHERED)
         rivets(p, [(x, y) for x in (0.62, w - 0.62) for y in (1.05, d - 1.05)] + [(x, y) for x in (1.05, w - 1.05) for y in (0.62, d - 0.62)], 0.442)
 
     piece(f"roof.armour.{w}x{d}", (w, d, 1), "Raised armour plate on a graphite tray, calm enough for a huge number")(_armour)
@@ -52,8 +55,8 @@ for w, d in ((4, 4), (8, 4), (4, 8)):
 @piece("roof.armour.split.4x4", (4, 4, 1), "Armour plate split at 45 degrees by a graphite seam")
 def _(p):
     slab(p, "metal", 0.10, 0.10, 3.9, 3.9, 0.62, 0, 0.16, 0.05, GRAPHITE * 1.3)
-    p.prism("primary", [(0.24, 0.82), (0.82, 0.24), (2.55, 0.24), (0.24, 2.55)], 0.14, 0.44, "z", 0.09, 2, skip_ends="0")
-    p.prism("primary", [(3.76, 0.24 + 0.58), (3.76, 3.18), (3.18, 3.76), (0.82, 3.76), (0.24, 3.18), (0.24, 2.95), (2.95, 0.24), (3.18, 0.24)], 0.14, 0.36, "z", 0.09, 2, 0.86, skip_ends="0")
+    p.prism("primary", [(0.24, 0.82), (0.82, 0.24), (2.55, 0.24), (0.24, 2.55)], 0.14, 0.44, "z", 0.09, 2, WEATHERED, skip_ends="0")
+    p.prism("primary", [(3.76, 0.24 + 0.58), (3.76, 3.18), (3.18, 3.76), (0.82, 3.76), (0.24, 3.18), (0.24, 2.95), (2.95, 0.24), (3.18, 0.24)], 0.14, 0.36, "z", 0.09, 2, WEATHERED * 0.8, skip_ends="0")
 
 
 for n in (2, 4):
@@ -72,7 +75,7 @@ for n in (2, 4):
     def _side(p, n=n):
         """Outer wall below the roof lip: one calm armour belt, a dark window band and a graphite service belt."""
         p.box("metal", (0, n), (0.0, 0.3), (-6, -0.9), 0, skip="lrbud", shade=GRAPHITE * 0.8)
-        p.prism("primary", octagon(0.06, -2.85, n - 0.06, -1.05, (0.10, 0.10, 0.34, 0.34)), -0.24, 0.0, "y", 0.07, 2, skip_ends="1")
+        p.prism("primary", octagon(0.06, -2.85, n - 0.06, -1.05, (0.10, 0.10, 0.34, 0.34)), -0.24, 0.0, "y", 0.07, 2, 0.75, skip_ends="1")
         rivets_front(p, [(x, z) for x in (0.45, n - 0.45) for z in (-2.6, -1.45)], -0.24)
         p.prism("secondary", octagon(0.02, -4.0, n - 0.02, -2.95, 0.12), -0.14, 0.0, "y", 0.04, 2, skip_ends="1")
         for i in range(n):
@@ -83,6 +86,7 @@ for n in (2, 4):
         p.prism("metal", octagon(0.06, -6, n - 0.06, -4.1, (0.0, 0.0, 0.10, 0.10)), -0.20, 0.0, "y", 0.05, 2, STEEL * 0.8, skip_ends="1")
         with p.at(0, 0, -5.3):
             grille(p, 0.4, 0, 1.0, 7, -0.20)
+        p.box("emit_a", (0, n), (-0.20, -0.02), (-2.93, -2.87), 0, skip="lrb")
         if n == 4:
             p.prism("primary", octagon(1.8, -5.6, 3.7, -4.45, 0.24), -0.28, -0.1, "y", 0.05, 2, 0.85, skip_ends="1")
 
@@ -252,13 +256,23 @@ def _(p):
             p.flat("accent", [(r * cos(a + d), r * sin(a + d)) for r, d in ((1.58, 0.0), (1.58, 0.13), (1.80, 0.20), (1.80, 0.07))], 0, 0, 0, "top")
 
 
+@piece("hull.rib.1", (1, 1, 6), "Buttress on the outer wall: covers a joint every 8 m and carries an amber lamp", ("light",))
+def _(p):
+    rib = [(0.1, -6), (-0.55, -6), (-0.62, -5.2), (-0.62, -2.2), (-0.98, -1.5), (-0.98, 0.10), (-0.60, 0.68), (0.9, 0.68), (0.9, 0.3), (0.1, 0.3)]
+    p.prism("secondary", rib, 0.10, 0.90, "x", 0.07, 2)
+    p.prism("primary", [(-0.60, -5.1), (-0.70, -5.0), (-0.70, -2.35), (-0.60, -2.2)], 0.26, 0.74, "x", 0.03, 2, 0.75)
+    p.prism("primary", [(-0.95, -1.30), (-1.06, -1.2), (-1.06, -0.1), (-0.95, 0.05)], 0.26, 0.74, "x", 0.03, 2, 0.75)
+    p.box("emit_b", (0.44, 0.56), (-0.735, -0.69), (-4.5, -2.9), 0.01, skip="b")
+    p.light(0.5, -1.2, -3.6, "emit_b", 24, 0.4)
+
+
 # ---- roof print: read from the south, large enough for flight ------------------------------------
 def number(text, cap):
     return lambda p: p.text("dark", text, 0, 0, 0.45, cap, "center", "top", resolution=3)
 
 
 piece("print.roof.m1", (4, 4, 0), "Huge room code for an armour plate")(number("M1", 2.3))
-piece("print.roof.name", (8, 2, 0), "Station name for armour plates")(number("KEYSTONE", 1.22))
+piece("print.roof.name", (8, 2, 0), "Station name for armour plates")(number("KEYSTONE", 1.0))
 
 
 @piece("print.roof.slashes", (3, 2, 0), "Three slashes for an armour plate")
