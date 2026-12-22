@@ -32,6 +32,7 @@ export type PlantStatus =
   | "power"
   | "cooling"
   | "fuel"
+  | "damaged"
   | "off";
 export type Bin = {
   stock: Bill;
@@ -58,6 +59,8 @@ export type FloorState = {
   status: Record<string, PlantStatus>;
   bins: Record<string, Bin>;
   faults: Record<string, PieceFault>;
+  /** Machines out of order. A batch waits in them until the repair. */
+  broken?: string[];
   /** Liquid left in each tank. */
   tanks: Record<string, Tank>;
   belts: NetworkState;
@@ -204,11 +207,11 @@ export function stepFloor(floor: Floor) {
   state.tick++;
   if (state.tick % PLANT_TICKS === 0 && state.layout.machines.length) {
     if (state.powered) pump(floor);
-    // The test floor has unlimited services while its power is on.
+    // A floor has unlimited services while its power is on.
     const taps = Object.fromEntries(
       Object.keys(state.plants).map((id) => [
         id,
-        state.powered
+        state.powered && !state.broken?.includes(id)
           ? { powerKj: 1e6, coolingKj: 1e6, fuelKj: 1e6 }
           : { powerKj: 0, coolingKj: 0, fuelKj: 0 },
       ]),
@@ -219,6 +222,7 @@ export function stepFloor(floor: Floor) {
     );
     if (!state.powered)
       for (const id of Object.keys(state.status)) state.status[id] = "power";
+    for (const id of state.broken ?? []) state.status[id] = "damaged";
   }
   if (state.tick % BELT_SPEEDS[state.speed] === 0)
     stepNetwork(floor.net, state.belts, {

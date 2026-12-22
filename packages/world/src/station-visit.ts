@@ -26,6 +26,7 @@ export type StationReadContext = {
         | "stationDoorState"
         | "stationLiftState"
         | "stationGateState"
+        | "factoryLine"
       >
     >;
 };

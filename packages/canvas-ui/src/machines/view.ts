@@ -36,7 +36,8 @@ export type PlantStatus =
   | "starved"
   | "power"
   | "cooling"
-  | "fuel";
+  | "fuel"
+  | "damaged";
 
 export interface MachineItem {
   readonly id: string;
@@ -230,6 +231,7 @@ const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
   power: "power",
   cooling: "cooling",
   fuel: "fuel",
+  damaged: "damaged",
 };
 
 /** Read a machine for the window. Pure: the same snapshot gives the same view. */

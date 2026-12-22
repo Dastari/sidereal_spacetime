@@ -117,6 +117,12 @@ export function placeStation(
       old.heading !== args.heading);
   if (moved && [...db.stationVisit.by_station.filter(args.stationId)].length)
     fail("Someone is on the station");
+  if (
+    old &&
+    (old.planId !== args.planId || old.planRevision !== args.planRevision) &&
+    [...(db.factoryLine?.by_instance.filter(args.stationId) ?? [])].length
+  )
+    fail("Take its production lines away first");
   const row = {
     ...place,
     revision: (old?.revision ?? 0n) + 1n,

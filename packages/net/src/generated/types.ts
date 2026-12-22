@@ -1743,6 +1743,42 @@ export const FactionStance = __t.object("FactionStance", {
 });
 export type FactionStance = __Infer<typeof FactionStance>;
 
+export const FactoryLine = __t.object("FactoryLine", {
+  id: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  designId: __t.string(),
+  name: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  layoutJson: __t.string(),
+  createdMicros: __t.u64(),
+});
+export type FactoryLine = __Infer<typeof FactoryLine>;
+
+export const FactoryRun = __t.object("FactoryRun", {
+  lineId: __t.string(),
+  stateJson: __t.string(),
+  stockJson: __t.string(),
+  savedMicros: __t.u64(),
+  restMicros: __t.u64(),
+});
+export type FactoryRun = __Infer<typeof FactoryRun>;
+
+export const FactoryStore = __t.object("FactoryStore", {
+  containerId: __t.string(),
+  lineId: __t.string(),
+  storeId: __t.string(),
+});
+export type FactoryStore = __Infer<typeof FactoryStore>;
+
+export const FactoryWake = __t.object("FactoryWake", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  lineId: __t.string(),
+});
+export type FactoryWake = __Infer<typeof FactoryWake>;
+
 export const FieldAsteroid = __t.object("FieldAsteroid", {
   id: __t.string(),
   systemId: __t.string(),
@@ -4792,6 +4828,25 @@ export type VisibleEvaBody = __Infer<typeof VisibleEvaBody>;
 
 export const VisibleEvaTetherLinks = __t.object("VisibleEvaTetherLinks", {});
 export type VisibleEvaTetherLinks = __Infer<typeof VisibleEvaTetherLinks>;
+
+export const VisibleFactoryLine = __t.object("VisibleFactoryLine", {
+  id: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  designId: __t.string(),
+  name: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  layoutJson: __t.string(),
+  stateJson: __t.string(),
+  stockJson: __t.string(),
+  savedMicros: __t.u64(),
+  cratesJson: __t.string(),
+});
+export type VisibleFactoryLine = __Infer<typeof VisibleFactoryLine>;
+
+export const VisibleFactoryLines = __t.object("VisibleFactoryLines", {});
+export type VisibleFactoryLines = __Infer<typeof VisibleFactoryLines>;
 
 export const VisibleGroundItem = __t.object("VisibleGroundItem", {
   id: __t.string(),

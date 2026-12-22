@@ -494,6 +494,8 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
+import * as factoryLines from "./factory-lines";
+import * as factoryTables from "./factory-line-tables";
 import * as stationWays from "./station-ways";
 import * as stationWaysTables from "./station-ways-tables";
 import {
@@ -886,6 +888,10 @@ const db = schema(
     stationLiftState: stationWaysTables.stationLiftState,
     stationGateState: stationWaysTables.stationGateState,
     stationRoomFight: stationWaysTables.stationRoomFight,
+    factoryLine: factoryTables.factoryLine,
+    factoryRun: factoryTables.factoryRun,
+    factoryStore: factoryTables.factoryStore,
+    factoryWake: factoryTables.factoryWake,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -4028,6 +4034,49 @@ export const lockStationDoor = db.reducer(
 export const closeStationGate = db.reducer(
   { gateId: t.string(), closed: t.bool() },
   auth.gameAction(alive(stationWays.closeGate), true),
+);
+
+// Machines and belts that work while nobody is there (#565).
+export const visibleFactoryLines = db.view(
+  { name: "visible_factory_lines", public: true },
+  t.array(factoryTables.factoryLineProjection),
+  auth.gameView(factoryLines.visibleFactoryLines),
+);
+export const lookAtFactory = db.reducer(
+  {},
+  auth.gameAction(alive(factoryLines.lookAtFactory), true),
+);
+export const wakeFactoryLine = db.reducer(
+  { onSchedule: factoryTables.factoryWake },
+  { wake: factoryTables.factoryWake.rowType },
+  factoryLines.wakeLine,
+);
+export const operatorPlaceFactoryLine = db.reducer(
+  { operationId: t.string(), stationId: t.string(), designId: t.string() },
+  factoryLines.placeFactoryLine,
+);
+export const operatorRemoveFactoryLine = db.reducer(
+  { operationId: t.string(), lineId: t.string() },
+  factoryLines.removeFactoryLine,
+);
+export const operatorSupplyFactoryLine = db.reducer(
+  {
+    operationId: t.string(),
+    lineId: t.string(),
+    storeId: t.string(),
+    definitionId: t.string(),
+    quantity: t.u32(),
+  },
+  factoryLines.supplyFactoryLine,
+);
+export const operatorDamageFactoryMachine = db.reducer(
+  {
+    operationId: t.string(),
+    lineId: t.string(),
+    machineId: t.string(),
+    damaged: t.bool(),
+  },
+  factoryLines.setFactoryMachineDamaged,
 );
 
 // The arena's combat drones (#490).

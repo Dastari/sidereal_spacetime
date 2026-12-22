@@ -40,6 +40,7 @@
     "./inventory": "./src/inventory.ts",
     "./manufacturing": "./src/manufacturing.ts",
     "./factory": "./src/factory.ts",
+    "./factory-goods": "./src/factory-goods.ts",
     "./conveyor": "./src/conveyor.ts",
     "./industry-core": "./src/industry-core.ts",
     "./storage-fixtures": "./src/storage-fixtures.ts",

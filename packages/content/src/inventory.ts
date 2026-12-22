@@ -15,6 +15,7 @@ import {
 // is read here, so the server module does not pull in the presentation helpers of crew-items.ts.
 import handheldCatalog from "./crew-items-r001.json";
 import { AMMO_ITEM_DEFINITIONS, AMMO_ITEM_IDS } from "./weapon-ammunition";
+import { FACTORY_GOODS_DEFINITIONS } from "./factory-goods";
 import { REPAIR_RECIPES } from "./industry-core";
 import { GUN_ITEMS, gunIconUrl } from "./gun-items";
 import { LEGENDARY_GUNS } from "./legendary-guns";
@@ -418,6 +419,7 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
   ...GUN_ITEM_DEFINITIONS,
   ...AMMO_ITEM_DEFINITIONS,
   ...REPAIR_STOCK_DEFINITIONS,
+  ...FACTORY_GOODS_DEFINITIONS,
   ...CHARACTER_ARMOR_DEFINITIONS,
   ...CREW_WARDROBE_DEFINITIONS,
 ];

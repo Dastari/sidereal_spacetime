@@ -5,8 +5,11 @@
  */
 import {
   CLOSED_PASSAGES,
+  stationDeckId,
+  withStationObstacles,
   type StationPassages,
 } from "@sidereal/sim/station-structure";
+import { factoryObstacles } from "./factory-floor-space";
 import type { StationPlace, StationReadContext } from "./station-visit";
 import { stationStructureOf } from "./station-visit";
 import { settleOnWays, stationWaysNow } from "./station-ways";
@@ -16,7 +19,11 @@ export function stationPassages(
   stationId: string,
 ): StationPassages {
   const station = stationStructureOf(ctx, stationId);
-  return station ? stationWaysNow(ctx, stationId, station) : CLOSED_PASSAGES;
+  if (!station) return CLOSED_PASSAGES;
+  const ways = stationWaysNow(ctx, stationId, station);
+  return withStationObstacles(ways, (deck) =>
+    factoryObstacles(ctx, stationId, stationDeckId(stationId, deck)),
+  );
 }
 
 /** Where a step ends: on another deck by a stair, or into a lift cabin. A pure

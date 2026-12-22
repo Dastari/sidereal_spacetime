@@ -144,6 +144,20 @@ export interface StationPassages {
 export const stationLinkKey = (linkId: string, deck: number) =>
   `${linkId}@${deck}`;
 export const CLOSED_PASSAGES: StationPassages = { doors: new Set() };
+/** The same passages with more things standing on the floor. */
+export const withStationObstacles = (
+  passages: StationPassages,
+  standing: (deck: number) => DeckObstacle[],
+): StationPassages => ({
+  ...passages,
+  extra: (deck, at) => {
+    const more = passages.extra?.(deck, at);
+    return {
+      ...more,
+      obstacles: [...(more?.obstacles ?? []), ...standing(deck)],
+    };
+  },
+});
 export const stationOpeningAlwaysOpen = (kind: StationOpening["kind"]) =>
   kind === "arch" || kind === "counter" || kind === "joint";
 
@@ -660,9 +674,10 @@ export function hostedStation(
 export const stationStructure = (planId: string, revision: number) =>
   hostedStation({ stationId: "", planId, planRevision: revision });
 
-/** Something on a station that needs power. The id is a door, link or room. */
+/** Something on a station that needs power. The id is a door, link or room, or
+ * the room a production line stands in. */
 export interface StationPowerUse {
-  kind: "door" | "lift" | "light";
+  kind: "door" | "lift" | "light" | "machine";
   id: string;
 }
 

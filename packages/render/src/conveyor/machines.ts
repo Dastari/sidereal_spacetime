@@ -41,6 +41,7 @@ export function clipFor(status: PlantStatus): Clip {
       return "processing";
     case "cooling":
     case "fuel":
+    case "damaged":
       return "error";
     case "power":
     case "off":

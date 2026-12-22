@@ -4,6 +4,7 @@ import {
   REPAIR_STOCK_ITEM_IDS,
   type InventoryDefinition,
 } from "./inventory";
+import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
 
@@ -387,6 +388,8 @@ export function manufacturingCatalog() {
     );
   }
   for (const item of INVENTORY_DEFINITIONS) {
+    // Ore and metal are products already, with recipes of their own.
+    if (FACTORY_GOODS_IDS.includes(item.id)) continue;
     // A production run makes a box of ammunition. The item itself is still
     // a single round or magazine so counts match the inventory catalogue.
     const ammo = item.id.includes("ammo");
