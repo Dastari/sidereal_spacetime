@@ -28,7 +28,11 @@ import {
   studyItemLod,
 } from "./voxel-held-item";
 import { STUDY_EQUIPMENT_KITS } from "@sidereal/content/crew-study-equipment";
-import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  characterEquipmentFromInventory,
+  inventoryDefinition,
+} from "@sidereal/content/inventory";
+import { wornColours, type CrewAppearance } from "./appearance";
 import { WALK_SPEED_MPS } from "@sidereal/sim";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { createGlowOccluders, setGlowOccludingActors } from "../glow-occluders";
@@ -711,6 +715,113 @@ describe("immutable provisional crew study", () => {
       ).toBe(true);
     }
     outfit.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+
+  it("draws the starter clothing as the plain clothes in the wearer's scheme, with role clothing over it", async () => {
+    const { scene, engine, crew } = await load();
+    const outfit = createStudyCrewOutfit(scene, crew, {
+      face: false,
+      load: (url) =>
+        SceneLoader.LoadAssetContainerAsync(
+          "",
+          urlBytes(url),
+          scene,
+          undefined,
+          ".glb",
+        ),
+    });
+    const wear = (...ids: string[]) =>
+      ids.map((definitionId) => ({
+        definitionId,
+        equipmentSlot: inventoryDefinition(definitionId).equipSlot!,
+      }));
+    const drawn = async (look: CrewAppearance, items: typeof starter) => {
+      outfit.apply({
+        hairStyle: "none",
+        ...look,
+        ...wornColours(look, items),
+        civilianBase: true,
+        equippedComponents: characterEquipmentFromInventory(items),
+      });
+      await settle(outfit);
+      // Every visible garment: mesh, triangles drawn and vertex or slot colours.
+      return crew.root
+        .getChildMeshes()
+        .filter(
+          (m) => m.isEnabled() && /GEO-(uniform|boots|armor)/.test(m.name),
+        )
+        .map((m) => ({
+          name: m.name,
+          triangles: m.getTotalIndices() / 3,
+          tint: [...(m.getVerticesData("color") ?? [])].slice(0, 4096).join(),
+          material:
+            m.material instanceof PBRMaterial
+              ? m.material.albedoColor.toHexString()
+              : "",
+        }))
+        .sort((a, b) => (a.name < b.name ? -1 : 1));
+    };
+    const starter = wear(
+      "wardrobe-basic-jumpsuit",
+      "wardrobe-basic-deck-boots",
+    );
+    for (const bodyType of ["male", "female"] as const) {
+      const looks: CrewAppearance[] = [
+        { bodyType },
+        { bodyType, outfit: "medic" },
+        { bodyType, outfit: "medic", suit: "#345678", accent: "#ff00aa" },
+      ];
+      const seen = new Set<string>();
+      for (const look of looks) {
+        const worn = await drawn(look, starter);
+        expect(outfit.armour).toMatchObject({
+          uniform: "uniform.civilian",
+          boots: "boots.dress",
+        });
+        expect(worn.length).toBeGreaterThanOrEqual(2);
+        seen.add(JSON.stringify(worn));
+        // Taking either piece off leaves the character dressed exactly as before.
+        for (const rest of [[], starter.slice(0, 1), starter.slice(1)])
+          expect(await drawn(look, rest)).toEqual(worn);
+      }
+      expect(seen.size).toBe(looks.length);
+
+      // Role clothing replaces the parts it covers instead of vanishing under the
+      // jumpsuit. The jumpsuit keeps its scheme beside it.
+      const look = looks[1];
+      const plain = await drawn(look, starter);
+      const chest = await drawn(look, [
+        ...starter,
+        ...wear("crew-security-chest"),
+      ]);
+      expect(outfit.armour).toMatchObject({
+        uniform: "uniform.civilian",
+        chest: "uniform.security",
+      });
+      const suit = (list: typeof plain) =>
+        list.filter((m) => m.name.includes("uniform.civilian"));
+      const count = (list: typeof plain) =>
+        list.reduce((sum, m) => sum + m.triangles, 0);
+      expect(count(suit(chest))).toBeGreaterThan(0);
+      expect(count(suit(chest))).toBeLessThan(count(suit(plain)));
+      // Fully covered pieces drop out. The rest keep the same paint.
+      for (const part of suit(chest))
+        expect(suit(plain)).toContainEqual({
+          ...part,
+          triangles: expect.any(Number),
+        });
+      // A department uniform still replaces the jumpsuit and hides role clothing.
+      await drawn(
+        look,
+        wear("wardrobe-uniform-medical", "crew-security-chest"),
+      );
+      expect(outfit.armour).toMatchObject({ uniform: "uniform.medic" });
+      expect(outfit.armour.chest).toBeUndefined();
+    }
+    outfit.dispose();
+    crew.dispose();
     scene.dispose();
     engine.dispose();
   });
