@@ -16,7 +16,7 @@ from mathutils import Matrix, Vector
 
 SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass")
 # Two marks keep their colour in every faction: a slot of a fixed paint set (themes.FIXED).
-PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire")}
+PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire"), "amber": ("emit_b", "safety")}
 FONTS = Path(__file__).resolve().parents[3] / "packages/canvas-ui/src/fonts"
 _font = {}
 
@@ -50,12 +50,13 @@ class Piece:
         self.verts, self.faces, self.normals, self.slots, self.shades = [], [], [], [], []
         self.parts, self.part, self.paints = [], "", []
         self.lights, self.sockets, self.panes = [], [], []
+        self.amber = False  # lamps of a heavy or dangerous piece: amber in every faction
         self.glazed, self.lit = set(), False  # `lit`: the preview shows the lit panes instead of clear glass
         self.matrix = Matrix.Identity(4)
 
     # ---- low level -----------------------------------------------------------------------------
     def face(self, slot, points, normals=None, shade=1.0):
-        slot, paint = PINNED.get(slot, (slot, ""))
+        slot, paint = PINNED.get("amber" if self.amber and slot == "emit_b" else slot, (slot, ""))
         assert slot in SLOTS, slot
         pts = [self.matrix @ Vector(p) for p in points]
         if normals is None:
@@ -385,7 +386,7 @@ class Piece:
 
     def light(self, x, y, z, colour, watts, radius=0.3, kind="POINT", size=(1, 1), aim=(0, 0, -1)):
         """Fixture hint: `colour` is a slot name (follows the paint set) or a linear RGB."""
-        self.lights.append(dict(at=(x, y, z), colour=colour, watts=watts, radius=radius, kind=kind, size=size, aim=aim))
+        self.lights.append(dict(at=(x, y, z), colour="amber" if self.amber and colour == "emit_b" else colour, watts=watts, radius=radius, kind=kind, size=size, aim=aim))
 
     def socket(self, name, x, y, z, size=None, tilt=0.0):
         """A place where code hangs something: signs, goods, screens. It faces -Y like the piece; `tilt` leans it up."""
