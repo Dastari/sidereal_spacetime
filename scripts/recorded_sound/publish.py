@@ -62,7 +62,10 @@ def pack(bank):
     pins = ROOT / "assets/ci/lfs-objects-r001.json"
     data = json.loads(pins.read_text())
     rel = str(file.relative_to(ROOT))
-    data["supplements"] = [r for r in data.get("supplements", []) if r["path"] != rel] + [dict(path=rel, **pin(file), objects=[pin(f) for _, f in sorted(objects.items())])]
+    row = dict(path=rel, **pin(file), objects=[pin(f) for _, f in sorted(objects.items())])
+    rows = data.setdefault("supplements", [])  # keep the place of each archive, so two branches rarely collide
+    at = next((n for n, r in enumerate(rows) if r["path"] == rel), len(rows))
+    rows[at : at + 1] = [row]
     pins.write_text(json.dumps(data, indent=2) + "\n")
     print(rel, file.stat().st_size, len(objects), "objects")
 

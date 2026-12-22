@@ -141,6 +141,8 @@
     "./conveyor-network": "./src/conveyor-network.ts",
     "./factory-floor": "./src/factory-floor.ts",
     "./factory-floor-demo": "./src/factory-floor-demo.ts",
+    "./factory-floor-full": "./src/factory-floor-full.ts",
+    "./factory-floor-session": "./src/factory-floor-session.ts",
     "./machine-inventory": "./src/machine-inventory.ts",
     "./repair-drones": "./src/repair-drones.ts",
     "./structure-strike": "./src/structure-strike.ts",

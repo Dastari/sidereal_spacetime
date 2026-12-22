@@ -8,6 +8,7 @@ import {
   evaReserves,
   evaStatusLabel,
   suitWarning,
+  visorClosedItself,
   evaThrustFromKeys,
   evaControlFrame,
   evaBodiesForScene,
@@ -565,7 +566,7 @@ it("uses real suit capacities, relative speed and prioritises rescue in the comp
   );
   expect(
     evaStatusLabel(body(), ship, 0n, { ...suit, helmetSealed: false }),
-  ).toContain("Seal");
+  ).toContain("not sealed");
   expect(evaStatusLabel(body({ stranded: true }), ship, 0n, suit)).toContain(
     "Stranded",
   );
@@ -813,7 +814,12 @@ it("rotates EVA intent into the active anchor without rotating the camera frame"
   });
 });
 
-it("distinguishes an open visor from seal damage before and after crossing the hatch", () => {
+it("names what is wrong with the suit, and tells an open visor from a missing piece", () => {
+  const worn = ["helmet", "chest", "legs", "gloves", "boots", "back"].map(
+    (slot) => ({ slot, id: `crew-marine-${slot}` }),
+  );
+  const without = (...slots: string[]) =>
+    worn.filter((i) => !slots.includes(i.slot));
   const suit = {
     helmetSealed: false,
     sealIntegrity: 1,
@@ -821,17 +827,43 @@ it("distinguishes an open visor from seal damage before and after crossing the h
     powerJ: 180000,
     exposureDueMicros: 0n,
   };
-  expect(suitWarning(suit, false)).toMatchObject({
+  const sealed = { ...suit, helmetSealed: true };
+  expect(suitWarning(suit, false, worn)).toEqual({
     danger: false,
     reason: "Visor open",
+    due: 0n,
+    note: true,
   });
-  expect(suitWarning(suit, true)).toMatchObject({ danger: true });
-  expect(suitWarning({ ...suit, exposureDueMicros: 51n }, false)).toMatchObject(
-    { danger: true, due: 51n },
-  );
-  expect(suitWarning({ ...suit, helmetSealed: true }, false)).toBeUndefined();
+  // No visor, nothing open.
+  expect(suitWarning(suit, false, without("helmet"))).toBeUndefined();
+  expect(suitWarning(sealed, false, worn)).toBeUndefined();
+  expect(suitWarning(sealed, true, worn)).toBeUndefined();
   expect(
-    suitWarning({ ...suit, helmetSealed: true, sealIntegrity: 0 }, true)
-      ?.reason,
-  ).toBe("Seal damaged");
+    suitWarning({ ...sealed, exposureDueMicros: 51n }, false, without("back")),
+  ).toMatchObject({ danger: true, due: 51n, reason: "Missing EVA jetpack" });
+  expect(suitWarning(sealed, true, without("gloves", "back"))?.reason).toBe(
+    "Missing sealed gloves +1",
+  );
+  expect(suitWarning({ ...sealed, sealIntegrity: 0 }, true, worn)?.reason).toBe(
+    "Seal damaged",
+  );
+  // The server shut the visor: say so, and still say what is missing.
+  expect(suitWarning(sealed, false, worn, true)).toMatchObject({
+    note: true,
+    reason: "No air · Visor closed by itself",
+  });
+  expect(suitWarning(sealed, true, without("back"), true)).toMatchObject({
+    danger: true,
+    reason: "Visor closed · Missing EVA jetpack",
+  });
+});
+
+it("tells the server's closing of the visor from the player's own command", () => {
+  const open = { characterId: "a", helmetSealed: false, revision: 4n };
+  const shut = { ...open, helmetSealed: true };
+  expect(visorClosedItself(open, shut)).toBe(true);
+  expect(visorClosedItself(open, { ...shut, revision: 5n })).toBe(false);
+  expect(visorClosedItself(open, { ...shut, characterId: "b" })).toBe(false);
+  expect(visorClosedItself(shut, shut)).toBe(false);
+  expect(visorClosedItself(undefined, shut)).toBe(false);
 });

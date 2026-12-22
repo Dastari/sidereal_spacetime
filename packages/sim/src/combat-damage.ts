@@ -136,7 +136,7 @@ export function armorRatingForDefinition(
 
     // 2. Explicit study armored EVA hardware (e.g. `armor.chest.t3`, `armor.helmet.t2`, `armor.helmet.t1`).
     //    `t0` study clothing has tier 0 and yields strictly 0.
-    if (w.study && slotWeight > 0 && (w.eva || w.pressureCoverage?.length)) {
+    if (w.study && slotWeight > 0 && w.set) {
       const match = /^armor\.([a-z]+)\.t([1-3])$/.exec(w.study.id);
       if (match && match[1] === equippedSlot) {
         const tier = Number(match[2]) as 1 | 2 | 3;
@@ -146,15 +146,10 @@ export function armorRatingForDefinition(
 
     // 3. Rated EVA / pressure hardware (never RP wearables or ordinary clothing):
     //    modest light protection equivalent to tier 1 * 0.5 for that slot.
-    if (w.eva === "suit" && equippedSlot === "uniform") {
+    if (w.set && equippedSlot === "uniform") {
       return round4(ARMOR_SLOT_WEIGHTS.chest * EVA_LIGHT_PROTECTION_FACTOR);
     }
-    if (
-      slotWeight > 0 &&
-      (w.eva === "helmet" ||
-        w.eva === "boots" ||
-        (w.pressureCoverage !== undefined && w.pressureCoverage.length > 0))
-    ) {
+    if (slotWeight > 0 && w.set) {
       return round4(slotWeight * EVA_LIGHT_PROTECTION_FACTOR);
     }
 
