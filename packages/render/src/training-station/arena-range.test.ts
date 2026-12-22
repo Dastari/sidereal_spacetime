@@ -1,3 +1,4 @@
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
@@ -86,6 +87,42 @@ it("keeps the armour choice in sync with both sides of a locker exchange", async
     );
     actor.dispose();
   } finally {
+    range.dispose();
+    engine.dispose();
+  }
+});
+
+it("calls a gun spent once its last shot is gone and until the reload is done", async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const range = createRange(scene, look, vi.fn());
+  const id = "legend-hr12-bailiff";
+  let now = 1000;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  try {
+    expect(await range.ready).toBe(true);
+    const actor = {
+      ...(await createArenaCrew(scene, look)),
+      fire: vi.fn(),
+      reload: vi.fn(),
+      muzzle: vi.fn(),
+      recoil: vi.fn(),
+    } as unknown as Awaited<ReturnType<typeof createArenaCrew>>;
+    const { capacity, shotCost, reloadMs } = LAB_WEAPONS[id];
+    const rounds = Math.floor(capacity / shotCost);
+    for (let shot = 0; shot < rounds; shot++) {
+      expect(range.spent(id, now)).toBe(false);
+      range.fire(actor, spawn("Range"), id, { x: 0, y: -1 }, 0);
+      now += 5000;
+    }
+    expect(range.spent(id, now)).toBe(true);
+    range.reload(actor, id);
+    expect(range.spent(id, now)).toBe(true);
+    now += reloadMs!;
+    expect(range.spent(id, now)).toBe(false);
+    expect(range.spent("scanner", now)).toBe(false);
+  } finally {
+    clock.mockRestore();
     range.dispose();
     engine.dispose();
   }

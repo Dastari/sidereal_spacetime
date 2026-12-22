@@ -1,77 +1,77 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { kitFixture } from "./kit/test-fixture";
 import {
   createObjectDetailsUI,
   drawObjectActions,
   objectActionEnabled,
-  objectDetailsLayout,
   type ObjectDetailsState,
 } from "./object-details";
-import type { CanvasUI } from "./toolkit";
-import type { Rect } from "./layout";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 const state: ObjectDetailsState = {
   placementId: "couch-1",
   name: "Crew couch",
   category: "Seating",
-  stats: [{ label: "Width", value: "2.0 m" }],
+  stats: [{ label: "Collision", value: "Solid" }],
   reachable: true,
   distance: 1.2,
   actions: [{ id: "sit", label: "Sit", enabled: true }],
 };
-function fixture() {
-  const buttons = new Map<
-    string,
-    { action: () => void; disabled?: boolean; rect: Rect }
-  >();
-  let rect: Rect | undefined,
-    move: ((x: number, y: number) => void) | undefined;
-  const ctx = new Proxy({}, { get: () => () => {} });
-  const ui = {
-    width: 900,
-    height: 650,
-    ctx,
-    button: (
-      id: string,
-      _label: string,
-      r: Rect,
-      action: () => void,
-      options?: { disabled?: boolean },
-    ) => buttons.set(id, { action, disabled: options?.disabled, rect: r }),
-    text: () => {},
-    paragraph: () => {},
-    invalidate: () => {},
-    windowFrame: (
-      _id: string,
-      _name: string,
-      r: Rect,
-      _focused: boolean,
-      drag: (x: number, y: number) => void,
-    ) => {
-      rect = { ...r };
-      move = drag;
-    },
-  } as unknown as CanvasUI;
+const placement = {
+  pending: false,
+  wall: false,
+  snap: true,
+  issue: "",
+  error: "",
+};
+function mount(first: ObjectDetailsState, width = 900, height = 650) {
+  const f = kitFixture(width, height);
+  const actions = {
+    action: vi.fn(),
+    close: vi.fn(),
+    preview: vi.fn(),
+    fireMode: vi.fn(),
+    assignGroup: vi.fn(),
+  };
+  const panel = createObjectDetailsUI(f.ui, actions);
+  let now: ObjectDetailsState = first,
+    busy = false;
+  f.ui.draw = () => panel.draw(now, busy);
+  f.paint();
+  const spy = vi.spyOn(f.ui, "text");
   return {
-    ui,
-    buttons,
-    rect: () => rect!,
-    move: (x: number, y: number) => move!(x, y),
+    ...f,
+    ...actions,
+    panel,
+    rect: () => f.find("object-details-surface").rect,
+    show(next: ObjectDetailsState, wait = false) {
+      now = next;
+      busy = wait;
+      f.paint();
+    },
+    /** What the last paint wrote. */
+    text() {
+      spy.mockClear();
+      f.paint();
+      return spy.mock.calls.map(([t]) => t).join("\n");
+    },
+    inside(...ids: string[]) {
+      const r = f.find("object-details-surface").rect;
+      for (const id of ids) {
+        const b = f.find(id).rect;
+        expect(b.w * b.h, id).toBeGreaterThan(0);
+        expect(b.x, id).toBeGreaterThanOrEqual(r.x);
+        expect(b.y, id).toBeGreaterThanOrEqual(r.y);
+        expect(b.x + b.w, id).toBeLessThanOrEqual(r.x + r.w);
+        expect(b.y + b.h, id).toBeLessThanOrEqual(r.y + r.h);
+      }
+    },
   };
 }
-it("fits a text-only inspection without requesting a portrait", () => {
-  const f = fixture(),
-    preview = vi.fn();
-  const details = createObjectDetailsUI(f.ui, {
-    close: vi.fn(),
-    action: vi.fn(),
-    preview,
-  });
-  details.draw({ ...state, actions: [], summary: "Visual contact" });
-  expect(preview).not.toHaveBeenCalled();
-  expect(f.rect().h).toBeLessThan(300);
-  expect(objectDetailsLayout(f.rect(), 1, 0, undefined, true).imageHeight).toBe(
-    0,
-  );
-});
+
 it("requires supplied permission, proximity and pending state without inventing actions", () => {
   expect(objectActionEnabled(state, "sit")).toBe(true);
   expect(objectActionEnabled(state, "repair")).toBe(false);
@@ -86,140 +86,174 @@ it("requires supplied permission, proximity and pending state without inventing 
     ),
   ).toBe(false);
 });
-it("keeps selection position, clamps resize and closes without reopening stale state", () => {
-  const f = fixture(),
-    action = vi.fn(),
-    close = vi.fn(),
-    panel = createObjectDetailsUI(f.ui, { action, close });
-  panel.draw(state);
-  f.move(120, 30);
-  panel.draw({ ...state, placementId: "couch-2" });
-  const moved = f.rect();
-  expect(moved.x).toBe(128);
-  expect(moved.y).toBe(94);
-  f.ui.width = 390;
-  f.ui.height = 420;
-  panel.draw(state);
-  expect(f.rect().x + f.rect().w).toBeLessThanOrEqual(382);
-  expect(f.rect().y + f.rect().h).toBeLessThanOrEqual(420);
-  f.buttons.get("object-action-sit")!.action();
-  expect(action).toHaveBeenCalledWith("sit");
-  panel.draw({ ...state, reachable: false });
-  f.buttons.get("object-action-sit")!.action();
-  expect(action).toHaveBeenCalledTimes(1);
-  panel.close();
-  panel.draw(state);
-  expect(panel.isOpen()).toBe(false);
-  expect(close).toHaveBeenCalledOnce();
-  panel.dispose();
-});
-it("scrolls long stats while retaining reachable action controls within compact windows", () => {
-  const f = fixture();
-  f.ui.width = 390;
-  f.ui.height = 420;
-  const panel = createObjectDetailsUI(f.ui, {
-    action: () => {},
-    close: () => {},
-  });
-  panel.draw({
+
+it("lists what a scan has not shown yet in one note, without a picture", () => {
+  const f = mount({
     ...state,
-    stats: Array.from({ length: 25 }, (_, i) => ({
+    distance: undefined,
+    actions: [],
+    status: "Classified",
+    summary: "Large scanner unlocks telemetry.",
+    stats: [
+      { label: "Hull", value: "91%", meter: 0.91 },
+      { label: "Speed", value: "Scan required", unknown: true },
+      { label: "Heading", value: "Scan required", unknown: true },
+    ],
+  });
+  const text = f.text();
+  expect(f.preview).not.toHaveBeenCalled();
+  expect(f.rect().h).toBeLessThan(330);
+  expect(text).toContain("Hull");
+  expect(text).toContain("Classified");
+  expect(text.replaceAll("\n", " ")).toContain("speed, heading");
+  expect(text).not.toContain("Scan required");
+});
+
+it("fits the window to its content and opens at that size", () => {
+  const f = mount(state);
+  const h = f.rect().h;
+  f.paint();
+  expect(f.rect().h).toBe(h);
+  expect(f.has("object-details-thumb")).toBe(false);
+  f.show({
+    ...state,
+    placementId: "long",
+    stats: Array.from({ length: 5 }, (_, i) => ({
       label: "Attribute " + i,
       value: String(i),
     })),
   });
-  const r = f.rect();
-  expect(panel.scroll(150, r.x + 30, r.y + 80)).toBe(true);
-  expect(panel.scroll(150, 0, 0)).toBe(false);
-  panel.draw(state);
-  const button = f.buttons.get("object-action-sit")!.rect;
-  expect(button.y + button.h).toBeLessThanOrEqual(r.y + r.h);
-  const layout = objectDetailsLayout(r, 25, 1);
-  expect(layout.contentHeight).toBeGreaterThan(layout.viewport.h);
-  panel.dispose();
+  expect(f.rect().h).toBeGreaterThan(h);
 });
-it("objects without a rendered image show a measured schematic, not 'Preview unavailable'", () => {
-  const f = fixture();
-  const texts: string[] = [];
-  (f.ui as unknown as { text: (t: string) => void }).text = (t) =>
-    texts.push(t);
-  const details = createObjectDetailsUI(f.ui, {
-    action: vi.fn(),
-    close: vi.fn(),
-  });
-  details.draw({
+
+it("keeps selection position, clamps resize and closes without reopening stale state", () => {
+  const f = mount(state);
+  f.drag("object-details-title", 120, 30);
+  f.show({ ...state, placementId: "couch-2" });
+  expect(f.rect()).toMatchObject({ x: 128, y: 94 });
+  f.show(state);
+  f.click("object-action-sit");
+  expect(f.action).toHaveBeenCalledWith("sit");
+  f.show({ ...state, reachable: false });
+  f.click("object-action-sit");
+  f.show(state, true);
+  f.click("object-action-sit");
+  expect(f.action).toHaveBeenCalledTimes(1);
+  f.click("object-details-close");
+  expect(f.has("object-details-surface")).toBe(false);
+  expect(f.panel.isOpen()).toBe(false);
+  expect(f.close).toHaveBeenCalledOnce();
+});
+
+it.each([
+  [390, 420],
+  [844, 390],
+  [320, 568],
+])("scrolls long facts and keeps the actions in view at %i×%i", (w, h) => {
+  const f = mount(
+    {
+      ...state,
+      stats: Array.from({ length: 25 }, (_, i) => ({
+        label: "Attribute " + i,
+        value: String(i),
+      })),
+    },
+    w,
+    h,
+  );
+  f.inside("object-action-sit", "object-details-thumb");
+  const r = f.rect();
+  expect(r.x + r.w).toBeLessThanOrEqual(w);
+  expect(r.y + r.h).toBeLessThanOrEqual(h);
+  const thumb = f.find("object-details-thumb").rect.y;
+  f.wheel(r.x + 40, r.y + 80, 150);
+  expect(f.find("object-details-thumb").rect.y).toBeGreaterThan(thumb);
+  expect(f.panel.scroll(50, 0, h - 1)).toBe(false);
+  f.click("object-action-sit");
+  expect(f.action).toHaveBeenCalledWith("sit");
+});
+
+it("puts controls after the facts when a window is too low for both, still reachable", () => {
+  const f = mount(
+    {
+      ...state,
+      fireGroup: 1,
+      barrelMode: "rotating",
+      canChangeMode: true,
+      actions: [],
+    },
+    844,
+    260,
+  );
+  const r = f.rect();
+  for (let i = 0; i < 6; i++) f.wheel(r.x + 40, r.y + 80, 200);
+  f.inside("fire-mode-salvo");
+  f.click("fire-mode-salvo");
+  expect(f.fireMode).toHaveBeenCalledWith("couch-1", "salvo");
+});
+
+it("shows measured bounds when an object has no picture", () => {
+  const f = mount({
     ...state,
     name: "Airlock hatch",
     schematic: { widthM: 1.5, depthM: 0.25, heightM: 2.2 },
   });
-  expect(texts).toContain("SCHEMATIC");
-  expect(texts).toContain("1.50 × 0.25 × 2.20 m");
-  expect(texts).not.toContain("Preview unavailable");
-  texts.length = 0;
-  details.draw({ ...state, placementId: "other" });
-  expect(texts).toContain("Preview unavailable");
+  expect(f.text()).toContain("1.50 × 0.25 × 2.20 m");
+  expect(f.text()).not.toContain("No picture");
+  f.show({ ...state, placementId: "other" });
+  expect(f.text()).toContain("No picture");
 });
 
-it("keeps movement, retry and cancellation in the same inspector and guards pending dismissal", () => {
-  const f = fixture(),
-    action = vi.fn(),
-    close = vi.fn();
-  const panel = createObjectDetailsUI(f.ui, { action, close });
-  panel.draw(state);
-  f.move(90, 10);
-  const placement = {
-    pending: false,
-    wall: false,
-    snap: true,
-    issue: "",
-    error: "",
-  };
-  panel.draw({ ...state, placement });
-  const original = f.rect();
-  expect(original.x).toBe(98);
-  f.buttons.get("object-action-placement-left")!.action();
-  expect(action).toHaveBeenLastCalledWith("placement-left");
-  panel.draw({ ...state, placement: { ...placement, pending: true } });
-  f.buttons.get("object-action-placement-cancel")!.action();
-  panel.close();
-  expect(panel.isOpen()).toBe(true);
-  expect(close).not.toHaveBeenCalled();
-  expect(action).toHaveBeenCalledTimes(1);
-  f.ui.width = 390;
-  f.ui.height = 420;
-  panel.draw({
-    ...state,
-    placement: { ...placement, error: "Move crew clear of the destination." },
-  });
-  for (const id of [
-    "placement-place",
-    "placement-cancel",
-    "placement-retry",
-    "placement-reset",
-  ]) {
-    const b = f.buttons.get("object-action-" + id)!;
-    expect(b.rect.y + b.rect.h).toBeLessThanOrEqual(f.rect().y + f.rect().h);
-  }
-  expect(f.buttons.get("object-action-placement-place")!.disabled).toBe(true);
-  f.buttons.get("object-action-placement-retry")!.action();
-  expect(action).toHaveBeenLastCalledWith("placement-retry");
-  panel.draw({ ...state, placement: { ...placement, wall: true } });
+it("shows only the movement controls while an object is held and guards a pending dismissal", () => {
+  const f = mount(state);
+  f.drag("object-details-title", 90, 10);
+  f.show({ ...state, placement });
+  expect(f.rect().x).toBe(98);
+  expect(f.rect().h).toBeLessThan(260);
+  expect(f.text()).not.toContain("Collision");
+  f.click("object-action-placement-left");
+  expect(f.action).toHaveBeenLastCalledWith("placement-left");
+  const stale = f.find("object-action-placement-left").action!;
+  f.show({ ...state, placement: { ...placement, pending: true } });
+  f.click("object-action-placement-cancel");
+  f.panel.close();
+  expect(f.panel.isOpen()).toBe(true);
+  expect(f.close).not.toHaveBeenCalled();
+  expect(f.action).toHaveBeenCalledTimes(1);
   // A stale floor rotation callback cannot rotate a wall-mounted object.
-  f.buttons.get("object-action-placement-left")!.action();
-  expect(action).toHaveBeenCalledTimes(2);
-  panel.close();
-  expect(close).toHaveBeenCalledOnce();
+  f.show({ ...state, placement: { ...placement, wall: true } });
+  expect(f.has("object-action-placement-left")).toBe(false);
+  stale();
+  expect(f.action).toHaveBeenCalledTimes(1);
+  f.panel.close();
+  expect(f.close).toHaveBeenCalledOnce();
 });
-it("keeps the group assignment independent from authorized barrel control", () => {
-  const f = fixture(),
-    fireMode = vi.fn(),
-    assignGroup = vi.fn();
-  const panel = createObjectDetailsUI(f.ui, {
-    fireMode,
-    assignGroup,
-    action: vi.fn(),
-    close: vi.fn(),
+
+it("explains a blocked spot, and after a refusal offers only the ways out", () => {
+  const f = mount({
+    ...state,
+    placement: { ...placement, issue: "Another crate is here." },
   });
+  expect(f.text()).toContain("Another crate is here.");
+  f.inside("object-action-placement-place", "object-action-placement-cancel");
+  f.click("object-action-placement-place");
+  expect(f.action).not.toHaveBeenCalled();
+  f.show({
+    ...state,
+    placement: { ...placement, error: "SenderError: Move crew clear first." },
+  });
+  const text = f.text();
+  expect(text).toContain("Move crew clear first.");
+  expect(text).not.toContain("SenderError");
+  expect(f.has("object-action-placement-place")).toBe(false);
+  for (const id of ["placement-retry", "placement-reset", "placement-cancel"]) {
+    f.inside("object-action-" + id);
+    f.click("object-action-" + id);
+    expect(f.action).toHaveBeenLastCalledWith(id);
+  }
+});
+
+it("keeps the group assignment independent from authorized barrel control", () => {
   const gun = {
     ...state,
     placementId: "prefab:mount:guns",
@@ -227,44 +261,35 @@ it("keeps the group assignment independent from authorized barrel control", () =
     barrelMode: "rotating" as const,
     actions: [],
   };
-  panel.draw(gun);
-  expect(f.buttons.get("fire-mode-salvo")?.disabled).toBe(true);
-  f.buttons.get("assign-group-6")!.action();
-  expect(assignGroup).toHaveBeenCalledWith(gun.placementId, 6);
-  panel.draw({ ...gun, canChangeMode: true });
-  const salvo = f.buttons.get("fire-mode-salvo")!;
-  expect(salvo.rect.y + salvo.rect.h).toBeLessThanOrEqual(
-    f.rect().y + f.rect().h,
-  );
-  salvo.action();
-  expect(fireMode).toHaveBeenCalledWith(gun.placementId, "salvo");
-  panel.draw(state);
-  salvo.action();
-  expect(fireMode).toHaveBeenCalledTimes(1);
+  const f = mount(gun);
+  expect(f.find("fire-mode-salvo").disabled).toBe(true);
+  f.click("assign-group-6");
+  expect(f.assignGroup).toHaveBeenCalledWith(gun.placementId, 6);
+  f.show({ ...gun, canChangeMode: true });
+  f.inside("fire-mode-salvo", "assign-group-6");
+  const salvo = f.find("fire-mode-salvo").action!;
+  salvo();
+  expect(f.fireMode).toHaveBeenCalledWith(gun.placementId, "salvo");
+  f.show(state);
+  salvo();
+  expect(f.fireMode).toHaveBeenCalledTimes(1);
 });
 
 it("retains disabled object commands in the menu without a click handler or range warning", () => {
-  const { ui } = fixture();
-  const text = vi.fn();
-  Object.assign(ui, {
-    scale: 1,
-    panels: [],
-    hits: [],
-    captureActionMenu: vi.fn(),
-    panel: vi.fn(),
-    measureWidth: (_font: string, text: string) => text.length * 7,
-    text,
-  });
+  const f = kitFixture();
+  const text = vi.spyOn(f.ui, "text");
   const actions = { close: vi.fn(), action: vi.fn(), inspect: vi.fn() };
   const far = { ...state, reachable: false };
-  drawObjectActions(ui, far, { x: 60, y: 100 }, false, actions);
-  const row = ui.hits.find((h) => h.id === "object-context-sit");
+  const panel = createObjectDetailsUI(f.ui, actions);
+  f.ui.draw = () => {
+    panel.draw(far);
+    drawObjectActions(f.ui, far, { x: 460, y: 100 }, false, actions);
+  };
+  f.paint();
+  const row = f.find("object-context-sit");
   expect(row).toMatchObject({ label: "Sit", disabled: true });
-  expect(row?.action).toBeUndefined();
-  expect(ui.hits.find((h) => h.id === "object-context-inspect")?.disabled).toBe(
-    false,
-  );
-  createObjectDetailsUI(ui, actions).draw(far);
+  expect(row.action).toBeUndefined();
+  expect(f.find("object-context-inspect").disabled).toBe(false);
   expect(text.mock.calls.map(([label]) => label).join(" ")).not.toMatch(
     /move closer|out of reach|not in range/i,
   );

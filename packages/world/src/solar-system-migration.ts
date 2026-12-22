@@ -5,6 +5,7 @@ import {
   LEGACY_SYSTEM_SEED_SHA256,
   SOLAR_SYSTEM_BODY_LIMIT,
 } from "@sidereal/content/shared-system";
+import { bodiesChanged } from "./ship-place";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { spatialCell, validateSpacePoint } from "@sidereal/sim/spatial-cells";
 import type {
@@ -135,6 +136,7 @@ export function migrateSolarSystem(
       return refuse("Replacement body intersects playable plane");
   }
   // Mutation begins only after the complete plan has passed preflight.
+  bodiesChanged(db);
   for (const old of before)
     if (old.body.kind !== "asteroid") {
       db.bodyWorldMotion.bodyId.delete(old.body.id);

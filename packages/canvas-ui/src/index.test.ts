@@ -998,6 +998,43 @@ test("F toggles diplomacy, blocks helm input and releases focus on Escape or los
   }
 });
 
+test("K and the Level button open Skills, which holds input until it closes", () => {
+  const progress = {
+    characterId: "me",
+    experience: 0,
+    skills: {},
+    owned: [],
+    dayBonusLeft: 1000,
+  };
+  const state = makeState({ interior: true, progress });
+  const f = createGameUIFixture(state);
+  const press = (key: string, code: string) => {
+    f.emitKey(key, code);
+    f.renderFrame();
+  };
+  try {
+    f.renderFrame();
+    press("k", "KeyK");
+    expect(f.game.movementBlocked()).toBe(true);
+    press("f", "KeyF");
+    expect(f.game.blocked()).toBe(true);
+    press("Escape", "Escape");
+    expect(f.game.movementBlocked()).toBe(false);
+    press("k", "KeyK");
+    press("k", "KeyK");
+    expect(f.game.blocked()).toBe(false);
+    // Losing the character closes it, and an older server never opens it.
+    press("k", "KeyK");
+    f.game.update({ ...state, progress: undefined });
+    f.renderFrame();
+    expect(f.game.blocked()).toBe(false);
+    press("k", "KeyK");
+    expect(f.game.blocked()).toBe(false);
+  } finally {
+    f.dispose();
+  }
+});
+
 test("F4 owns focus, blocks gameplay and closes on Escape, toggle or disconnect", () => {
   const state = makeState({
     networkTelemetry: () => ({

@@ -1,29 +1,33 @@
 import type { Rect } from "./layout";
 
 /** Stable item identities retain their collision offset as the projected anchor
- * moves. Corrections use neighbouring edges, rather than jumping30px grid steps. */
+ * moves. Corrections use neighbouring edges, rather than jumping in grid steps. */
 export function createGroundLootLayout() {
   const offsets = new Map<string, { x: number; y: number }>();
   return (
     anchors: readonly { id: string; x: number; y: number; w: number }[],
     width: number,
     height: number,
+    /** Height of every label. Touch needs taller ones. */
+    h = 28,
+    /** Parts of the HUD that labels stay clear of. */
+    avoid: readonly Rect[] = [],
   ) => {
-    const used: Rect[] = [];
+    const used: Rect[] = [...avoid];
     const result = new Map<string, Rect>();
     const current = new Set(anchors.map((a) => a.id));
     for (const id of offsets.keys()) if (!current.has(id)) offsets.delete(id);
     for (const a of [...anchors].sort((a, b) => a.id.localeCompare(b.id))) {
       const origin = {
         x: Math.max(8, Math.min(a.x - a.w / 2, width - a.w - 8)),
-        y: Math.max(55, Math.min(a.y - 24, height - 130)),
+        y: Math.max(55, Math.min(a.y + 4 - h, height - 104 - h)),
       };
       const previous = offsets.get(a.id) ?? { x: 0, y: 0 };
       const preferred = {
         x: Math.max(8, Math.min(origin.x + previous.x, width - a.w - 8)),
-        y: Math.max(55, Math.min(origin.y + previous.y, height - 130)),
+        y: Math.max(55, Math.min(origin.y + previous.y, height - 104 - h)),
         w: a.w,
-        h: 26,
+        h,
       };
       const fits = (box: Rect) =>
         box.x >= 8 &&
@@ -57,13 +61,13 @@ export function createGroundLootLayout() {
           column++
         )
           for (const direction of column ? [-1, 1] : [0])
-            for (let step = 0; step <= Math.ceil(height / 30); step++)
+            for (let step = 0; step <= Math.ceil(height / (h + 4)); step++)
               for (const vertical of step ? [-1, 1] : [0]) {
                 const box = {
                   x: origin.x + column * direction * (a.w + 6),
-                  y: origin.y + step * vertical * 30,
+                  y: origin.y + step * vertical * (h + 4),
                   w: a.w,
-                  h: 26,
+                  h,
                 };
                 if (fits(box)) {
                   placed = box;

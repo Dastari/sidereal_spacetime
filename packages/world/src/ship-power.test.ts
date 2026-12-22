@@ -84,10 +84,13 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     input: "characterId",
     shipTransit: "shipId",
     constructionPassengerVisit: "characterId",
+    characterTalent: "key",
+    characterSkill: "key",
   };
   const columns: Record<string, string> = {
     by_system: "systemId",
     by_ship: "shipId",
+    by_character: "characterId",
     by_owner: "owner",
     by_instance: "instanceId",
   };
@@ -1535,6 +1538,51 @@ test("a lit burner draws extra propellant and power per impulse, and braking bil
   expect(burn("brake", rated * 3).fuel).toBeCloseTo(plain.fuel * 3, 9);
 });
 
+test("Light Touch saves the pilot's manoeuvring jets a quarter, and not the main drive", () => {
+  const f = fixture(prefabById("rj.m.marauder")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  const jet = prefabById("rj.m.marauder")!.mounts.find((m) =>
+    m.component.startsWith("rcs"),
+  )!;
+  const main = prefabById("rj.m.marauder")!.mounts.find((m) =>
+    m.component.startsWith("thrust-block"),
+  )!;
+  for (const m of [jet, main])
+    f.db.constructionFlightFitting.insert({
+      id: m.id,
+      shipId: "ship",
+      sourceDeviceId: "mount-" + m.id,
+    });
+  f.db.station.insert({ shipId: "ship", occupantId: "nobody" });
+  f.db.characterTalent.insert({
+    key: "k",
+    characterId: "me",
+    node: "light-touch",
+  });
+  const burn = (id: string, by: string) => {
+    f.db.station.shipId.update({ shipId: "ship", occupantId: by });
+    const left = () =>
+      f.db.shipPropellant.rows.reduce(
+        (sum: number, tank: any) => sum + tank.remainingL,
+        0,
+      );
+    const before = left();
+    f.db.constructionFlightConsumption.rows.splice(0, 1, {
+      shipId: "ship",
+      sampleTick: f.ctx.timestamp.microsSinceUnixEpoch / 50000n,
+      actuatorsJson: JSON.stringify([{ id, newtonSeconds: 20 }]),
+    });
+    f.tick();
+    return before - left();
+  };
+  expect(burn(jet.id, "nobody")).toBeGreaterThan(0);
+  expect(burn(jet.id, "me") / burn(jet.id, "nobody")).toBeCloseTo(0.75, 6);
+  expect(burn(main.id, "me") / burn(main.id, "nobody")).toBeCloseTo(1, 6);
+});
+
 /** Count row reads and writes the step makes, by table and operation. */
 function meter(f: ReturnType<typeof fixture>) {
   const db = f.ctx.db;
@@ -1628,7 +1676,15 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
       expect(currentShipPower(f.ctx, id)!.tick).toBe(now / 50_000n);
       expect(prefabPowerReady(f.ctx, id)).toBe(true);
     }
-    expect(ownShipPower(f.ctx)[0]!.tick).toBe(now / 50_000n);
+    // Only the pilot sees the last solve. The others see the last solve that changed something.
+    const beside = ownShipPower(f.ctx)[0]!;
+    expect(beside.tick).toBe(f.db.shipPowerState.shipId.find("ship").tick);
+    f.db.constructionPilotSeat.insert({ characterId: "pilot", shipId: "ship" });
+    expect(ownShipPower(f.ctx)[0]).toEqual({
+      ...beside,
+      tick: now / 50_000n,
+    });
+    f.db.constructionPilotSeat.characterId.delete("pilot");
     // Only the ship whose load changed writes again.
     f.db.shipPowerDevice.id.update({ ...f.device("battery"), energyJ: 1_000 });
     m.take();

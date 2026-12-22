@@ -3,7 +3,22 @@ import { straightCruise } from "@sidereal/sim/ifcs";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor } from "./active-character";
 import { characterPlace } from "./character-place-tables";
-import { fillPlaces, saveCharacter, syncPlace } from "./character-place";
+import { characterSight } from "./character-sight-tables";
+import {
+  shipCell,
+  shipPlace,
+  shipPowerLevel,
+  spaceContacts,
+  systemPlace,
+} from "./ship-place-tables";
+import { syncShipPlaces } from "./ship-place";
+import { checkSight, syncSight } from "./character-sight";
+import {
+  fillPlaces,
+  saveCharacter,
+  saveWalkStep,
+  syncPlace,
+} from "./character-place";
 import {
   activeCharacterSession,
   characterSelectionReceipt,
@@ -345,6 +360,14 @@ import {
   combatAction,
 } from "./combat-tables";
 import * as combat from "./combat";
+import {
+  characterActivity,
+  characterProgress,
+  characterSkill,
+  characterTalent,
+  progressReceipt,
+} from "./progression-tables";
+import * as progression from "./progression";
 import { medkitUse, medkitWait } from "./medkit-use-tables";
 import * as medkits from "./medkit-use";
 import * as combatDamage from "./combat-damage";
@@ -793,6 +816,12 @@ const db = schema(
       constructionInteractions.constructionInteractionBinding,
     character,
     characterPlace,
+    characterSight,
+    shipPlace,
+    shipCell,
+    systemPlace,
+    spaceContacts,
+    shipPowerLevel,
     activeCharacterSession,
     characterSelectionReceipt,
     ship,
@@ -845,6 +874,11 @@ const db = schema(
     transitGateReceipt,
     medkitUse,
     medkitWait,
+    characterProgress,
+    characterSkill,
+    characterTalent,
+    characterActivity,
+    progressReceipt,
   },
   {
     env: {
@@ -929,16 +963,15 @@ export const ownActuatorOutputs = db.view(
 export const ownSpaceBodies = db.view(
   { name: "own_space_bodies", public: true },
   t.array(spaceBody.rowType),
-  (ctx) =>
-    !auth.canReadGame(ctx)
-      ? []
-      : [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) =>
-          ctx.db.shipWorldMotion.shipId.find(s.id)
-            ? []
-            : [...ctx.db.spaceBody.by_ship.filter(s.id)].filter((b) =>
-                bodyDiscoverable(b.kind, b.x, b.y, s.x, s.y),
-              ),
-        ),
+  auth.gameView((ctx) =>
+    [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) =>
+      ctx.db.shipWorldMotion.shipId.find(s.id)
+        ? []
+        : [...ctx.db.spaceBody.by_ship.filter(s.id)].filter((b) =>
+            bodyDiscoverable(b.kind, b.x, b.y, s.x, s.y),
+          ),
+    ),
+  ),
 );
 export const ownCharacters = db.view(
   { name: "own_characters", public: true },
@@ -1331,6 +1364,7 @@ export const setIntent = db.reducer(
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
     if (!inputControl.recordInput(ctx, actor.id, args.sequence)) return;
+    progression.noteActivity(ctx, actor.id, command, args);
     ctx.db.input.characterId.update({
       ...command,
       ...args,
@@ -1489,6 +1523,22 @@ function walkFor(
   micros: bigint,
   poweredAt = ctx.timestamp,
 ) {
+  const before = ctx.db.character.id.find(characterId);
+  walkSteps(ctx, characterId, command, micros, poweredAt);
+  const after = ctx.db.character.id.find(characterId);
+  if (
+    after &&
+    (after.localX !== before?.localX || after.localY !== before.localY)
+  )
+    syncSight(ctx.db, after);
+}
+function walkSteps(
+  ctx: WorldContext,
+  characterId: string,
+  command: WalkCommand,
+  micros: bigint,
+  poweredAt: Timestamp,
+) {
   for (let left = micros; left > 0n; left -= WALK_STEP_MICROS) {
     const actor = ctx.db.character.id.find(characterId);
     if (!actor) return;
@@ -1547,7 +1597,7 @@ function walkLegacyDeck(
     commitFlightCharacter(
       ctx,
       { ...actor, localX: point.x, localY: point.y, sprinting },
-      (row) => saveCharacter(ctx, row),
+      (row) => saveWalkStep(ctx, row),
     );
 }
 export const stepWorld = db.reducer(
@@ -1737,17 +1787,26 @@ export const stepWorld = db.reducer(
       }
     }
     stationPlan.stepStations(ctx);
+    const connected: { id: string }[] = [];
     for (const actor of ctx.db.character.iter()) {
       // Every write already did this; it also covers a row an operator changed with SQL.
-      if (actor.connected) syncPlace(ctx.db, actor);
+      if (actor.connected) {
+        syncPlace(ctx.db, actor);
+        checkSight(ctx.db, actor);
+        connected.push(actor);
+      }
       const command = ctx.db.input.characterId.find(actor.id);
       const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
       if (
         admitted &&
         !combatDamage.isDead(ctx, actor.id) &&
         !transitGate.isShipLockedInTransit(ctx.db, actor.shipId)
-      )
+      ) {
         exploration.stepExploration(ctx, actor);
+        // Once a second is enough to notice a stop at a station.
+        if (lifecycle.authorityTick(ctx) % 20n === 0n)
+          progression.payStationVisit(ctx, actor);
+      }
       const now = ctx.timestamp.microsSinceUnixEpoch;
       const held = admitted && holdsWalk(ctx, actor, command) ? command : null;
       const fresh = !!held && now - held.updatedMicros < WALK_FRESH_MICROS;
@@ -1775,6 +1834,14 @@ export const stepWorld = db.reducer(
     }
     tractorBeam.stepTractorBeams(ctx);
     salvage.expireSalvageContainers(ctx);
+    // A position that an operator changed with SQL shows within a second.
+    const second = (micros = 0n) => micros / 1_000_000n;
+    syncShipPlaces(
+      ctx.db,
+      connected,
+      physics.changedMotions > 0 ||
+        second(previous?.last) !== second(ctx.timestamp.microsSinceUnixEpoch),
+    );
   },
 );
 
@@ -1854,6 +1921,19 @@ export const useInventoryItem = db.reducer(
 export const cancelMedkitUse = db.reducer(
   {},
   auth.gameAction((ctx) => medkits.cancelMedkit(ctx)),
+);
+/** Additive (#471): buy one tree node, or take every point back. */
+export const learnTalent = db.reducer(
+  {
+    node: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(progression.learnTalent),
+);
+export const resetTalents = db.reducer(
+  { expectedRevision: t.u64(), operationId: t.string() },
+  auth.gameAction(progression.resetTalents),
 );
 export const transferLiquid = db.reducer(
   {
@@ -2073,6 +2153,22 @@ export const visibleCombatActions = db.view(
   ),
 );
 
+/** Additive (#471): the player's own level, trained skills and bought tree nodes. */
+export const ownProgress = db.view(
+  { name: "own_progress", public: true },
+  t.array(progression.progressProjection),
+  auth.gameView(progression.ownProgressView),
+);
+export const ownSkills = db.view(
+  { name: "own_skills", public: true },
+  t.array(progression.skillProjection),
+  auth.gameView(progression.ownSkillsView),
+);
+export const ownTalents = db.view(
+  { name: "own_talents", public: true },
+  t.array(progression.talentProjection),
+  auth.gameView(progression.ownTalentsView),
+);
 /** Additive (#470): the player's own medkit use, wait and latest result. */
 export const ownMedkitUse = db.view(
   { name: "own_medkit_use", public: true },

@@ -18,6 +18,8 @@
 import type { Identity } from "spacetimedb";
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { characterPlace } from "./character-place-tables";
+import { syncSight } from "./character-sight";
+import { placedShips } from "./ship-place";
 import type world from "./index";
 
 type Place = Infer<typeof characterPlace.rowType>;
@@ -80,6 +82,16 @@ export function saveCharacter<T extends { id: string; connected: boolean }>(
   ctx: { db: { character: { id: { update(row: T): unknown } } } },
   row: T,
 ) {
+  const saved = saveWalkStep(ctx, row);
+  syncSight(ctx.db as Partial<Db>, row as unknown as Character);
+  return saved;
+}
+/** One of several short steps of a single walk. Only for `walkFor` (index.ts), which works out what
+ * the body sees once, where the walk ends. */
+export function saveWalkStep<T extends { id: string; connected: boolean }>(
+  ctx: { db: { character: { id: { update(row: T): unknown } } } },
+  row: T,
+) {
   const saved = ctx.db.character.id.update(row);
   syncPlace(ctx.db as PlaceDb, row as unknown as Character);
   return saved;
@@ -88,6 +100,7 @@ export function saveCharacter<T extends { id: string; connected: boolean }>(
 export function insertCharacter(ctx: { db: PlaceDb }, row: Character) {
   const saved = ctx.db.character.insert(row);
   syncPlace(ctx.db, row);
+  syncSight(ctx.db as Partial<Db>, row);
   return saved;
 }
 
@@ -170,7 +183,8 @@ function placedCharacters(db: PlaceDb) {
     count: () => db.character.count(),
   };
 }
-/** The same view context with `db.character` answered from the place rows. */
+/** The same view context with `db.character` answered from the place rows, and the ships and
+ * systems from theirs (ship-place.ts). */
 export function placedContext<C extends { db: object }>(ctx: C): C {
   const db = ctx.db as PlaceDb;
   if (!db.characterPlace) return ctx;
@@ -178,6 +192,7 @@ export function placedContext<C extends { db: object }>(ctx: C): C {
     ...ctx,
     db: Object.create(db, {
       character: { value: placedCharacters(db), enumerable: true },
+      ...placedShips(ctx.db as Parameters<typeof placedShips>[0]),
     }),
   };
 }

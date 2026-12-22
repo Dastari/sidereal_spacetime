@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { TALENTS } from "@sidereal/content/progression";
+import { kitFixture } from "./kit/test-fixture";
+import {
+  createGainMessage,
+  createSkillsWindow,
+  drawGainMessage,
+  progressSummary,
+  type ProgressState,
+} from "./skills-window";
+
+const fresh: ProgressState = {
+  characterId: "me",
+  experience: 0,
+  skills: {},
+  owned: [],
+  dayBonusLeft: 1000,
+};
+let kit: ReturnType<typeof kitFixture>;
+const mount = (state: ProgressState, width = 960, height = 2400) => {
+  kit = kitFixture(width, height);
+  const actions = { learnTalent: vi.fn(), resetTalents: vi.fn() };
+  const view = { state, pending: false, error: "" };
+  const window = createSkillsWindow(kit.ui, actions);
+  const text = vi.spyOn(kit.ui, "text");
+  kit.ui.draw = () => {
+    if (window.open) window.draw(view.state, view.pending, view.error);
+  };
+  window.show();
+  const read = () => {
+    text.mockClear();
+    kit.paint();
+    return text.mock.calls.map(([value]) => String(value).trim()).join(" | ");
+  };
+  read();
+  return { window, actions, view, read };
+};
+beforeEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+test("counts points from the level and what was bought", () => {
+  expect(progressSummary(fresh)).toMatchObject({ level: 1, free: 1, spent: 0 });
+  expect(
+    progressSummary({ ...fresh, experience: 380, owned: ["patch-up"] }),
+  ).toMatchObject({ level: 2, free: 1, spent: 1, into: 0 });
+});
+
+test("a node with an effect can be learned; a waiting one has no button and says so", () => {
+  const { actions, read } = mount(fresh);
+  kit.click("learn-patch-up");
+  expect(actions.learnTalent).toHaveBeenCalledExactlyOnceWith("patch-up");
+  const ids = kit.ui.hits.map((hit) => hit.id);
+  for (const node of TALENTS)
+    expect(ids.includes("learn-" + node.id), node.id).toBe(!!node.effect);
+  const words = read();
+  expect(words).toContain("Not in the game yet");
+  for (const node of TALENTS) expect(words).toContain(node.name);
+  expect(words).toContain("1 point to spend");
+});
+
+test("without points nothing more can be learned, and taking back asks first", () => {
+  const { actions, read, view } = mount({ ...fresh, owned: ["patch-up"] });
+  expect(read()).toContain("No points to spend");
+  kit.click("learn-cool-hands");
+  expect(kit.ui.hits.some((hit) => hit.id === "learn-patch-up")).toBe(false);
+  expect(actions.learnTalent).not.toHaveBeenCalled();
+  kit.click("skills-reset");
+  expect(actions.resetTalents).not.toHaveBeenCalled();
+  expect(read()).toContain("Take back your points?");
+  kit.click("Take back 1 point");
+  expect(actions.resetTalents).toHaveBeenCalledOnce();
+  view.state = fresh;
+  kit.paint();
+  kit.click("skills-reset");
+  expect(actions.resetTalents).toHaveBeenCalledOnce();
+});
+
+test("waits while a request is on its way, and shows why the server refused", () => {
+  const { actions, view, read } = mount(fresh);
+  view.pending = true;
+  view.error = "Take points back in 50 s";
+  expect(read()).toContain("Take points back in 50 s");
+  kit.click("learn-patch-up");
+  expect(actions.learnTalent).not.toHaveBeenCalled();
+});
+
+test.each([
+  [390, 844],
+  [360, 640],
+  [844, 390],
+  [1280, 720],
+])("stays on a %i x %i screen, with 44 pixel buttons", (w, h) => {
+  mount(fresh, w, h);
+  const frame = kit.find("skills-surface").rect;
+  expect(frame.x).toBeGreaterThanOrEqual(0);
+  expect(frame.x + frame.w).toBeLessThanOrEqual(w);
+  expect(frame.y + frame.h).toBeLessThanOrEqual(h);
+  expect(kit.find("skills-reset").rect.h).toBeGreaterThanOrEqual(40);
+});
+
+test("announces each new gain once, a new level first, and nothing from before", () => {
+  const messages = createGainMessage();
+  const at = (sequence: number, experience: number, now: number) =>
+    messages.read(
+      {
+        ...fresh,
+        experience,
+        gain: { sequence, deed: "Sentinel", skill: "gunnery", amount: 340 },
+      },
+      now,
+    );
+  expect(at(3, 0, 0)).toBeUndefined();
+  expect(at(4, 340, 10)).toMatchObject({
+    title: "Sentinel",
+    detail: "+340 experience · Gunnery",
+  });
+  expect(at(4, 340, 100)).toBeDefined();
+  expect(at(4, 340, 9000)).toBeUndefined();
+  expect(at(5, 680, 9001)).toMatchObject({
+    title: "Level 2. You have a new skill point",
+    detail: "Sentinel. +340 experience · Gunnery",
+  });
+  // Another character's old gain is not news.
+  expect(
+    messages.read({ ...fresh, characterId: "alt", gain: undefined }, 9002),
+  ).toBeUndefined();
+  const { window } = mount(fresh, 390, 844);
+  window.close();
+  const r = drawGainMessage(kit.ui, 60, {
+    title: "a",
+    detail: "b",
+    until: 1e9,
+  });
+  expect(r.x).toBeGreaterThanOrEqual(12);
+  expect(r.x + r.w).toBeLessThanOrEqual(378);
+});

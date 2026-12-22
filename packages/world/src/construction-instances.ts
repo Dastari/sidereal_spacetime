@@ -1,4 +1,4 @@
-import { saveCharacter, supportedBody } from "./character-place";
+import { saveCharacter, saveWalkStep, supportedBody } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -1103,7 +1103,7 @@ export function stepActor(
         localY: next.position[1],
         sprinting,
       },
-      (row) => saveCharacter(ctx, row),
+      (row) => saveWalkStep(ctx, row),
     );
   return true;
 }

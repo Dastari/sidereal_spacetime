@@ -135,13 +135,20 @@ function goodsOn(floor: Floor, runs: readonly Run[]) {
   return goods;
 }
 
-function runState(states: readonly PieceState[], loaded: boolean): LinkState {
-  if (states.some((s) => s === "damaged" || s === "obstructed"))
-    return "broken";
-  if (states.some((s) => s === "unpowered")) return "held";
-  // A queue that still closes up behind the machine is delivering.
-  if (states.length && states.every((s) => s === "blocked")) return "held";
-  return loaded ? "moving" : "empty";
+/** The conveyor rules decide what a belt does. This only gives it the words of
+ * the machine windows. A run is one chain, so all its pieces agree. */
+const BELT_STATES: Readonly<Record<PieceState, LinkState>> = {
+  running: "moving",
+  blocked: "held",
+  idle: "empty",
+  unpowered: "held",
+  damaged: "broken",
+  obstructed: "broken",
+};
+/** Only a fault can differ along a chain, and it is what the player must see. */
+function runState(states: readonly PieceState[]): LinkState {
+  const seen = states.map((s) => BELT_STATES[s]);
+  return seen.find((s) => s === "broken") ?? seen[0];
 }
 
 export function createFloorLine(
@@ -171,17 +178,13 @@ export function createFloorLine(
     const report = floorReport(floor);
     const belts = runs.map((run, i): LineBelt => {
       const states = run.pieces.map((p) => report.pieces[p].state);
-      const loaded = run.pieces.some((p) => {
-        const { first, count } = net.pieces[p];
-        return state.belts.loads.slice(first, first + count).some(Boolean);
-      });
       return {
         id: run.id,
         from: run.from,
         to: run.to,
         kind: "belt",
         // Two junctions side by side have no belt between them to look at.
-        state: run.pieces.length ? runState(states, loaded) : "moving",
+        state: run.pieces.length ? runState(states) : "moving",
         items: [...goods[i]].map(itemOf),
         unpowered: states.includes("unpowered"),
       };

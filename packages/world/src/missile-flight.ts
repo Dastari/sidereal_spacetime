@@ -29,7 +29,7 @@ import {
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
 import type { ShipMotionRow } from "./shared-world";
-import { spaceObserver, visibleShipMotion } from "./shared-world-views";
+import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { applyShipStrike } from "./ship-strike";
 import { isShipLockedInTransit } from "./transit-gate";
@@ -402,12 +402,13 @@ export function stepMissileFlights(ctx: Context) {
 export function visibleMissiles(ctx: Reader) {
   const observer = spaceObserver(ctx);
   if (!observer) return [];
-  const { admitted, point } = observer;
   const flights = [
-    ...ctx.db.shipMissileFlight.by_system.filter(admitted.systemId),
+    ...ctx.db.shipMissileFlight.by_system.filter(observer.admitted.systemId),
   ];
   if (!flights.length) return [];
-  const known = new Set(visibleShipMotion(ctx).map((s) => s.shipId));
+  // The point is read only when there is something to measure (shared-world-views.ts).
+  const { point } = observer;
+  const known = new Set(visibleShipIds(ctx));
   return flights.flatMap(
     ({
       id,
@@ -453,15 +454,17 @@ export function visibleMissiles(ctx: Reader) {
 export function visibleOrdnanceImpacts(ctx: Reader) {
   const observer = spaceObserver(ctx);
   if (!observer) return [];
-  const { admitted, point } = observer;
-  const impacts = [
-    ...ctx.db.shipOrdnanceImpact.by_system.filter(admitted.systemId),
-  ].filter(
+  const recent = [
+    ...ctx.db.shipOrdnanceImpact.by_system.filter(observer.admitted.systemId),
+  ];
+  if (!recent.length) return [];
+  const { point } = observer;
+  const impacts = recent.filter(
     ({ x, y }) =>
       Math.hypot(x - point.x, y - point.y) <= SPACE_DISCOVERY_RADIUS_METERS,
   );
   if (!impacts.length) return [];
-  const known = new Set(visibleShipMotion(ctx).map((s) => s.shipId));
+  const known = new Set(visibleShipIds(ctx));
   return impacts.map((r) =>
     known.has(r.shipId) ? r : { ...r, shipId: "", mountId: "" },
   );

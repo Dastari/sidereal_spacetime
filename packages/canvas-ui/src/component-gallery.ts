@@ -2,12 +2,15 @@ import { drawRepairStock } from "./repair-stock";
 import { createWindowGallery } from "./window-gallery";
 import { createDroneGallery } from "./drone-gallery";
 import { createMachineDemo } from "./machines/gallery";
+import { drawText } from "./kit/display/text";
 import { drawSlot } from "./slot-grid";
+import { ITEM_RARITY_PALETTES, type ItemRarity } from "./item-frame";
 import { drawReticle, reticleTone } from "./targeting";
 import { drawMarker } from "./edge-markers";
 import { drawTargetReticle } from "./target-reticle";
 import { drawTraces, drawMetrics } from "./telemetry";
 import { createDiplomacy } from "./factions";
+import { createSkillsWindow, type ProgressState } from "./skills-window";
 import {
   drawGroupPicker,
   drawPayload,
@@ -93,6 +96,7 @@ export const galleryPages = [
   "Inventory",
   "Media & Focus",
   "Stock",
+  "Skills",
   "Routing",
   "Chart",
   "Training",
@@ -287,6 +291,23 @@ export function createComponentGallery(
       change();
     },
   });
+  const sample: ProgressState & { owned: string[] } = {
+    characterId: "sample",
+    experience: 1240,
+    skills: { gunnery: 1380, exploration: 460 },
+    owned: ["cool-hands"],
+    dayBonusLeft: 360,
+  };
+  const skills = createSkillsWindow(ui, {
+    learnTalent(node) {
+      sample.owned = [...sample.owned, node];
+      change();
+    },
+    resetTalents() {
+      sample.owned = [];
+      change();
+    },
+  });
   const rackSlots: (string | null)[] = ["scanner", null, null];
   const rack = createRackInventory(
     ui,
@@ -448,6 +469,10 @@ export function createComponentGallery(
         );
         return true;
       }
+      if (galleryPages[page] === "Skills") {
+        skills.page(content, sample);
+        return true;
+      }
       if (galleryPages[page] === "Contact") {
         details.draw({
           placementId: "contact",
@@ -456,6 +481,7 @@ export function createComponentGallery(
           stats: [
             { label: "Range", value: "1.78 km" },
             { label: "Shields", value: "72%", meter: 0.72 },
+            { label: "Speed", value: "Scan required", unknown: true },
           ],
           status: "Classified",
           summary: "Large scanner unlocks telemetry.",
@@ -1660,14 +1686,7 @@ export function createComponentGallery(
       } else if (galleryPages[page] === "Inventory") {
         add(124, (r) => {
           ui.panel(r);
-          ui.text(
-            "Display compartments",
-            r.x + 12,
-            r.y + 9,
-            14,
-            palette.blue,
-            r.w - 24,
-          );
+          ui.text("Rack bays", r.x + 12, r.y + 9, 14, palette.blue, r.w - 24);
           const boxes = grid(
             { x: r.x + 8, y: r.y + 30, w: r.w - 16, h: 86 },
             3,
@@ -1677,7 +1696,34 @@ export function createComponentGallery(
           (["Occupied", "Fits", "Incompatible"] as const).forEach(
             (status, i) => {
               const box = boxes[i];
-              drawCompartment(ui, box, i, i === 2 ? "long" : "compact", status);
+              drawCompartment(
+                ui,
+                box,
+                i,
+                i === 2 ? "long" : "compact",
+                status,
+                {
+                  slot: {
+                    slotId: "gallery-bay-" + i,
+                    x: 0,
+                    y: 0,
+                    width: 2,
+                    height: 2,
+                  },
+                  stock: i
+                    ? undefined
+                    : {
+                        id: "gallery-bay-scanner",
+                        definitionId: "scanner",
+                        containerId: "",
+                        x: 0,
+                        y: 0,
+                        rotated: false,
+                        equipmentSlot: "",
+                      },
+                  dim: false,
+                },
+              );
               if (i === 0)
                 drawInventoryIcon(
                   ui,
@@ -1739,6 +1785,30 @@ export function createComponentGallery(
                 message = d.name + " selected in the sample grid.";
                 change();
               },
+            });
+          });
+        });
+        add(100, (r) => {
+          ui.panel(r);
+          const rarities = Object.keys(ITEM_RARITY_PALETTES) as ItemRarity[];
+          grid(
+            { x: r.x + 10, y: r.y + 33, w: r.w - 20, h: 55 },
+            rarities.length,
+            rarities.length,
+            8,
+          ).forEach((box, i) => {
+            const rarity = rarities[i];
+            drawText(ui, ITEM_RARITY_PALETTES[rarity].label, box.x, r.y + 9, {
+              size: 14,
+              color: ITEM_RARITY_PALETTES[rarity].edge,
+              width: box.w + 4,
+            });
+            drawSlot(ui, box, { rarity });
+            drawInventoryIcon(ui, inventoryDefinition("carbine"), {
+              x: box.x + 4,
+              y: box.y + 4,
+              w: box.w - 8,
+              h: box.h - 8,
             });
           });
         });
