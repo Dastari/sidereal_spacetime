@@ -37,7 +37,7 @@ export type FactionActions = {
 
 /** At or below this standing either side opens fire. */
 const HOSTILE = -75;
-const signed = (v: number) => (v > 0 ? "+" : "") + v;
+const signed = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v);
 export function hostile(row: FactionRow) {
   return (
     row.theirWar || row.yourWar || Math.min(row.theirs, row.yours) <= HOSTILE

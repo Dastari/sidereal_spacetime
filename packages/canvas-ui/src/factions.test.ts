@@ -80,12 +80,12 @@ test("only the outbound stance can be drafted, and only Apply commits", () => {
   expect(f.has("stance-fed")).toBe(true);
   f.lean(-75);
   const messages = f.draw({ theirs: 36 });
-  expect(f.stance()).toBe("-75");
+  expect(f.stance()).toBe("−75");
   expect(messages).toContain("Apply to enter hostile standing");
   expect(messages).toContain("Federation · Holding fire");
   f.click("stance-apply-fed");
   expect(f.actions.setStanding).not.toHaveBeenCalled();
-  expect(f.find("dialog-accept").label).toBe("Apply -75");
+  expect(f.find("dialog-accept").label).toBe("Apply −75");
   f.click("dialog-accept");
   expect(f.actions.setStanding).toHaveBeenCalledExactlyOnceWith("fed", -75);
   expect(f.actions.setWar).not.toHaveBeenCalled();
