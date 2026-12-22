@@ -15,6 +15,7 @@ import {
 import {
   createStationWaysView,
   stationShownDeck,
+  stationGroundNear,
   stationStairGround,
 } from "./station-ways-view";
 
@@ -219,4 +220,14 @@ it("tells feet the step in the station's own frame, with one function for a stai
   expect(ground(118, -62)).toBe(0);
   expect(ground(118, -74)).toBeCloseTo(5);
   expect(ground(118, -68.01)).toBeCloseTo(2.5);
+  // On it, a step before and after it, and never beside, below or above it.
+  const [x0, y0, x1, y1] = ways.stairs.get("l1-stair-1")!.link.rect,
+    x = (x0 + x1) / 2;
+  expect(stationGroundNear(ways, x, 68, 2.6)).toBe(ground);
+  expect(stationGroundNear(ways, x, y0 - 1, 0)).toBe(ground);
+  expect(stationGroundNear(ways, x, y0 - 2, 0)).toBeUndefined();
+  expect(stationGroundNear(ways, x, y1 + 1, 5)).toBe(ground);
+  expect(stationGroundNear(ways, x, y1 + 1, 0)).toBeUndefined();
+  expect(stationGroundNear(ways, x, y0 - 1, 5)).toBeUndefined();
+  expect(stationGroundNear(ways, x1 + 0.4, 68, 0)).toBeUndefined();
 });

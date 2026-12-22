@@ -1900,10 +1900,19 @@ async function buildWorld(
         dead: state.dead ?? false,
         reducedMotion: state.reducedMotion,
         shotSequence: state.combat?.shotSequence,
+        ground:
+          onFoot && !eva
+            ? stationVessel?.groundAt(
+                displayed.localX,
+                displayed.localY,
+                walkingElevation,
+              )
+            : undefined,
       });
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
       heightOf: stationVessel?.heightOf,
+      groundAt: stationVessel?.groundAt,
     });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
