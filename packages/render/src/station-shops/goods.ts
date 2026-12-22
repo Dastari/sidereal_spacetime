@@ -180,8 +180,11 @@ export function createShopGoods(scene: Scene) {
     const url = modelOf(d);
     const name = `shop-model:${d.id}`;
     if (!url) {
-      const meshes = standIn(scene, d);
-      const baked = bake(name, meshes, finishes, scene);
+      const meshes = await standIn(scene, d);
+      const baked =
+        disposed || !meshes.length
+          ? undefined
+          : bake(name, meshes, finishes, scene);
       for (const mesh of meshes) mesh.dispose();
       return baked;
     }

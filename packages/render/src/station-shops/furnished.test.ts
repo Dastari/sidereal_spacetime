@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -29,6 +30,11 @@ beforeEach(() => {
   scene = new Scene(engine);
   wing = new TransformNode("wing", scene);
   worn.length = 0;
+  vi.stubGlobal(
+    "fetch",
+    async (url: string) =>
+      new Response(readFileSync(url.replace("/assets/", "assets/runtime/"))),
+  );
   vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(
     async () => {
       const asset = new AssetContainer(scene);
@@ -41,6 +47,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   scene.dispose();
   engine.dispose();
 });

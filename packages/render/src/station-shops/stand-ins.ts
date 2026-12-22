@@ -1,18 +1,19 @@
 /**
- * Simple shapes for goods that have no model of their own: food, drink, folded
- * clothes and ship parts without a published file (#490). An item model that
- * arrives later takes the place of its shape here.
+ * Goods that have no model of their own (#490): food, drink and folded clothes
+ * are the station's own small goods in the colours of the product, and a ship
+ * part without a published file is a plain body of its size.
  */
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { CreateBoxVertexData } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { provision } from "@sidereal/content/provisions";
 import { shipPart } from "@sidereal/content/ship-part-items";
+import { stationFurnishKit } from "../station-furnish/game-furnish";
 
 const wardrobe = (d: InventoryDefinition) =>
   d.wardrobeId ? crewWardrobeItem(d.wardrobeId) : undefined;
@@ -50,89 +51,82 @@ const FOOD_COLORS: Readonly<Record<string, readonly [string, string]>> = {
 };
 const PLAIN = ["#8d93a3", "#4a5064"] as const;
 
-export function standIn(scene: Scene, d: InventoryDefinition): Mesh[] {
-  const name = `shop-stand-in:${d.id}`;
-  const paint = (mesh: Mesh, hex: string, y: number) => {
-    const { r, g, b } = Color3.FromHexString(hex).toLinearSpace();
-    const colors = new Float32Array(mesh.getTotalVertices() * 4);
-    for (let i = 0; i < colors.length; i += 4) colors.set([r, g, b, 1], i);
-    mesh.setVerticesData(VertexBuffer.ColorKind, colors);
-    mesh.position.y = y + mesh.getBoundingInfo().boundingBox.extendSize.y;
-    return mesh;
-  };
-  const round = (height: number, bottom: number, top: number) =>
-    MeshBuilder.CreateCylinder(
-      name,
-      { height, diameterBottom: bottom, diameterTop: top, tessellation: 12 },
-      scene,
-    );
-  const brick = (width: number, height: number, depth: number) =>
-    MeshBuilder.CreateBox(name, { width, height, depth }, scene);
+/** What is no product colour: paper of a label, steel. */
+const PAPER = "#f3ead8",
+  STEEL = "#aab0bc";
 
+/** A mesh in one colour, darker where `shades` says so. */
+function painted(
+  scene: Scene,
+  name: string,
+  data: VertexData,
+  hex: string,
+  shades?: readonly number[],
+) {
+  const { r, g, b } = Color3.FromHexString(hex).toLinearSpace();
+  const count = data.positions!.length / 3;
+  data.colors = Array.from({ length: count }, (_, i) => {
+    const shade = shades?.[i] ?? 1;
+    return [r * shade, g * shade, b * shade, 1];
+  }).flat();
+  const mesh = new Mesh(name, scene);
+  data.applyToMesh(mesh);
+  return mesh;
+}
+
+/** The meshes of a good without its own model; none when the station's goods
+ * cannot be had. */
+export async function standIn(
+  scene: Scene,
+  d: InventoryDefinition,
+): Promise<Mesh[]> {
+  const name = `shop-stand-in:${d.id}`;
   const part = shipPart(d.id);
   if (part) {
     const [low, high] = part.mount.envelopeM;
     const [w, h, deep] = [high[0] - low[0], high[2] - low[2], high[1] - low[1]];
+    const brick = (y: number, size: readonly number[], hex: string) => {
+      const [width, height, depth] = size as [number, number, number];
+      const mesh = painted(
+        scene,
+        name,
+        CreateBoxVertexData({ width, height, depth }),
+        hex,
+      );
+      mesh.position.y = y + height / 2;
+      return mesh;
+    };
     // A dark foot and a pale body, so it reads as a thing and not as a block.
     return [
-      paint(brick(w, h * 0.2, deep), PLAIN[1], 0),
-      paint(brick(w * 0.92, h * 0.8, deep * 0.92), PLAIN[0], h * 0.2),
+      brick(0, [w, h * 0.2, deep], PLAIN[1]),
+      brick(h * 0.2, [w * 0.92, h * 0.8, deep * 0.92], PLAIN[0]),
     ];
   }
   const cloth = foldedColors(d);
-  if (cloth)
-    // Two folds and a band in the second colour.
-    return [
-      paint(brick(0.34, 0.055, 0.28), cloth[0], 0),
-      paint(brick(0.345, 0.012, 0.285), cloth[1], 0.055),
-      paint(brick(0.33, 0.05, 0.27), cloth[0], 0.067),
-    ];
-  const [body, trim] = FOOD_COLORS[d.id] ?? PLAIN;
-  switch (provision(d.id)?.shape) {
-    case "bowl":
-      return [
-        paint(round(0.075, 0.1, 0.17), body, 0),
-        paint(round(0.018, 0.175, 0.16), trim, 0.075),
-      ];
-    case "cup":
-      return [
-        paint(round(0.115, 0.065, 0.09), body, 0),
-        paint(round(0.018, 0.096, 0.08), trim, 0.115),
-      ];
-    case "glass":
-      return [
-        paint(round(0.09, 0.06, 0.08), body, 0),
-        paint(round(0.015, 0.084, 0.084), trim, 0.09),
-      ];
-    case "bottle":
-      return [
-        paint(round(0.17, 0.075, 0.075), body, 0),
-        paint(round(0.05, 0.05, 0.035), trim, 0.17),
-      ];
-    case "can":
-      return [
-        paint(round(0.108, 0.065, 0.065), body, 0),
-        paint(round(0.012, 0.062, 0.055), trim, 0.108),
-      ];
-    case "box":
-      return [
-        paint(brick(0.16, 0.06, 0.12), body, 0),
-        paint(brick(0.165, 0.02, 0.125), trim, 0.06),
-      ];
-    case "wrap":
-      return [
-        paint(brick(0.11, 0.06, 0.07), body, 0),
-        paint(brick(0.06, 0.05, 0.06), trim, 0.06),
-      ];
-    case "bar":
-      return [
-        paint(brick(0.12, 0.024, 0.05), body, 0),
-        paint(brick(0.05, 0.008, 0.052), trim, 0.024),
-      ];
-    default:
-      return [
-        paint(brick(0.3, 0.09, 0.26), body, 0),
-        paint(brick(0.31, 0.03, 0.27), trim, 0.09),
-      ];
-  }
+  const [body, second] = cloth ?? FOOD_COLORS[d.id] ?? PLAIN;
+  const shape = cloth ? "fold" : (provision(d.id)?.shape ?? "box");
+  const kit = await stationFurnishKit().catch(() => undefined);
+  // Clear glass would hide the drink: goods share one solid material.
+  const parts = kit?.piece(`good.${shape}`)?.lods[0]?.solid ?? [];
+  const coloured = parts.filter(
+    (p) => !p.paint && p.slot !== "metal" && p.slot !== "dark",
+  );
+  const main = coloured.reduce<(typeof parts)[number] | undefined>(
+    (most, p) => (most && most.shades.length >= p.shades.length ? most : p),
+    undefined,
+  );
+  return parts.map((p) => {
+    // The station's frame has Z up; the good looks at the customer.
+    const upright = (from: readonly number[]) =>
+      from.flatMap((_, i) =>
+        i % 3 ? [] : [from[i]!, from[i + 2]!, -from[i + 1]!],
+      );
+    const data = new VertexData();
+    data.positions = upright(p.positions);
+    data.normals = upright(p.normals);
+    data.indices = p.indices;
+    const hex =
+      p === main ? body : p.paint ? PAPER : p.slot === "metal" ? STEEL : second;
+    return painted(scene, name, data, hex, p.shades);
+  });
 }
