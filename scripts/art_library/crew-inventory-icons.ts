@@ -136,6 +136,9 @@ export async function bake(revision?: string) {
         : part === "acc.earring_gold"
           ? -Math.PI / 2
           : -1.05;
+    // Belts and trousers are closed on top. From lower down that lid does not show.
+    camera.beta =
+      revision && (slot === "belt" || slot === "legs") ? 1.46 : 1.21;
     key.direction.z = slot === "back" ? -0.75 : 0.75;
     rim.direction.z = -key.direction.z;
     // Look at the whole wearer first. A part outside the last item's frame is
