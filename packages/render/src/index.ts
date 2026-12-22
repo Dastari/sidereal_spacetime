@@ -26,7 +26,7 @@ import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
-import { renderRootReady } from "./mesh-readiness";
+import { renderRootMeshes, renderRootReady } from "./mesh-readiness";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { fetchWorldFiles } from "./entry-files";
 export { fetchStationFiles } from "./entry-files";
@@ -1716,6 +1716,20 @@ async function buildWorld(
   let shipCargo = mountCargo();
   let firstFrame = true;
   const firstFrameGate = createFirstFrameGate(scene);
+  /** The same for the rooms of a station, which the loading screen waits for. */
+  const createStationGate = () =>
+    createFirstFrameGate(
+      { isReady: () => renderRootReady(vesselRoot) },
+      undefined,
+      () => [
+        ...new Set(
+          renderRootMeshes(vesselRoot)
+            .filter((mesh) => !mesh.isReady(true))
+            .map(({ name }) => name),
+        ),
+      ],
+    );
+  let stationGate = createStationGate();
   const presentationFrames = createPresentationFrameGate(
     options.isPresentationSuspended,
   );
@@ -2251,8 +2265,9 @@ async function buildWorld(
     // A station is built over several frames, a room or two in each.
     if (
       stageVessel &&
-      (stationVessel?.settled() ?? true) &&
-      renderRootReady(vesselRoot)
+      (stationVessel
+        ? stationVessel.settled() && stationGate.open(frameStarted)
+        : renderRootReady(vesselRoot))
     ) {
       vesselRoot.setEnabled(true);
       vesselPresented = true;
@@ -2572,6 +2587,7 @@ async function buildWorld(
     ]);
   const clearVessel = () => {
     vesselPresented = false;
+    stationGate = createStationGate();
     shipCargo?.dispose();
     shipCargo = undefined;
     furnishingPreview?.dispose();

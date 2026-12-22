@@ -51,7 +51,7 @@ export function createFirstFrameGate(
       look(nowMs);
       if (waited < patienceMs) return false;
       console.warn(
-        `The world opens although parts are not ready: ${parts.slice(0, 12).join(", ") || "unknown"}${parts.length > 12 ? ` and ${parts.length - 12} more` : ""}`,
+        `Shown although parts are not ready: ${parts.slice(0, 12).join(", ") || "unknown"}${parts.length > 12 ? ` and ${parts.length - 12} more` : ""}`,
       );
       return true;
     },
