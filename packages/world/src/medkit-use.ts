@@ -249,7 +249,7 @@ function finish(ctx: Context, use: UseRow) {
   if (!row || vitals.health >= vitals.maxHealth) return end(ctx, use, "full");
   const healed = healCharacter(
     vitals,
-    effect.healAmount + effectsOf(ctx.db, use.characterId).medkitHealth,
+    effect.healAmount * (1 + effectsOf(ctx.db, use.characterId).medkitHealth),
     now,
   );
   ctx.db.characterVitals.characterId.update({ ...row, ...healed.vitals });

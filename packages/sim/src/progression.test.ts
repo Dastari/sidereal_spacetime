@@ -148,8 +148,8 @@ test("no tree and no ranks change nothing", () => {
 });
 
 test("effects match their wording and stay inside every limit", () => {
-  expect(characterEffects(["patch-up"]).medkitHealth).toBe(15);
-  expect(characterEffects(["patch-up", "patch-up"]).medkitHealth).toBe(15);
+  expect(characterEffects(["patch-up"]).medkitHealth).toBe(0.3);
+  expect(characterEffects(["patch-up", "patch-up"]).medkitHealth).toBe(0.3);
   expect(1 / characterEffects(["deep-breath"]).oxygenUse).toBeCloseTo(1.25);
   expect(characterEffects(["deep-breath"])).toMatchObject({
     suitUse: 1,
@@ -166,7 +166,7 @@ test("effects match their wording and stay inside every limit", () => {
   expect(all.gunHeat).toBeCloseTo(0.75);
   expect(all.gunHeat).toBeGreaterThanOrEqual(0.65);
   expect(all.jetUse).toBeGreaterThanOrEqual(0.65);
-  expect(all.medkitHealth).toBeLessThanOrEqual(25);
+  expect(all.medkitHealth).toBeLessThanOrEqual(0.5);
   expect(1 / all.oxygenUse).toBeLessThanOrEqual(2);
 });
 
@@ -192,7 +192,7 @@ test("two new players still beat a veteran", () => {
     hp: CHARACTER_MAX_HEALTH,
     armour,
     kits,
-    heal: medkit.healAmount + extra,
+    heal: medkit.healAmount * (1 + extra),
     rounds: magazine,
     /** Moments, in ms, when the next shot, the running heal and the next medkit are due. */
     shot: random() * 300,

@@ -150,7 +150,7 @@ export function talentRefusal(
 }
 
 export interface CharacterEffects {
-  /** Added to the health a medkit restores. */
+  /** Share added to the health a medkit restores. */
   medkitHealth: number;
   /** Multiply how fast the suit uses oxygen, and its power and jet propellant. */
   oxygenUse: number;
@@ -173,7 +173,6 @@ export const NO_EFFECTS: Readonly<CharacterEffects> = Object.freeze({
 export function characterEffects(
   owned: Iterable<string>,
   skills: Readonly<Partial<Record<SkillId, number>>> = {},
-  medkitBase = 50,
 ): CharacterEffects {
   const sum = (key: keyof TalentEffect) => {
     let total = 0;
@@ -186,7 +185,7 @@ export function characterEffects(
   const lasting = (share: number) =>
     1 / (1 + cap(share, EFFECT_LIMITS.suitEndurance));
   return {
-    medkitHealth: cap(sum("medkitHealth"), medkitBase * EFFECT_LIMITS.medicine),
+    medkitHealth: cap(sum("medkitHealth"), EFFECT_LIMITS.medicine),
     oxygenUse: lasting(sum("oxygen") + rank("exploration")),
     suitUse: lasting(rank("exploration")),
     breathMs: sum("breathMs"),

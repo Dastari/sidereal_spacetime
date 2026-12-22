@@ -88,7 +88,7 @@ export const EFFECT_LIMITS = Object.freeze({
 });
 
 export interface TalentEffect {
-  /** Extra health each medkit you use restores. */
+  /** Share added to what each medkit you use restores, so every size gains alike. */
   readonly medkitHealth?: number;
   /** Suit oxygen lasts this share longer. */
   readonly oxygen?: number;
@@ -126,10 +126,10 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     branch: "medicine",
     name: "Patch Up",
     cost: 1,
-    text: "Medkits you use restore 65 health, not 50.",
+    text: "Medkits you use restore 30% more health.",
     why: "You feel it every time.",
     needs: [],
-    effect: { medkitHealth: 15 },
+    effect: { medkitHealth: 0.3 },
   },
   {
     id: "deep-breath",

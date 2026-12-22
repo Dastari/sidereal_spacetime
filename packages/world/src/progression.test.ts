@@ -231,7 +231,7 @@ test("one point at level 1 buys one node, and its effect works at once", () => {
     });
   buy("patch-up", 0n, 1);
   expect(ownTalentsView(w.ctx)).toEqual([{ node: "patch-up" }]);
-  expect(effectsOf(w.db, "me").medkitHealth).toBe(15);
+  expect(effectsOf(w.db, "me").medkitHealth).toBe(0.3);
   // The same request again does nothing; a stale or forged one is refused.
   buy("patch-up", 0n, 1);
   expect(() => buy("cool-hands", 0n, 2)).toThrow(/changed/);
