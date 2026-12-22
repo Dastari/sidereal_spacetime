@@ -5,6 +5,8 @@
  * metres (+X east, +Y north), also inside a turned wing, so nobody changes
  * coordinates when they walk through a joint.
  */
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   KEYSTONE_PLAN,
   stationDoorPassable,
@@ -539,6 +541,31 @@ export function compileStation(plan: StationPlan): CompiledStation {
         ]),
       ),
     });
+  }
+  // Counters, shelves and islands stand where the shop layout puts them. A
+  // kiosk is a fixture of the plan, so it is in the list already.
+  for (const shop of STATION_SHOPS) {
+    if (shop.planId !== plan.id || !("room" in shop.place)) continue;
+    const layout = shopLayout(plan, shop);
+    for (const piece of layout?.pieces ?? []) {
+      const turn = (piece.rotationDeg * Math.PI) / 180,
+        c = Math.cos(turn),
+        s = Math.sin(turn),
+        [w, d, heightM] = piece.size;
+      decks.get(layout!.deck)!.blockers.push({
+        id: `shop:${piece.id}`,
+        deck: layout!.deck,
+        room: layout!.rooms[0]!,
+        kind: `shop-${piece.kind}`,
+        heightM,
+        polygon: corners([-w / 2, -d / 2, w / 2, d / 2]).map(([x, y]) =>
+          wingToStation(wings.get(layout!.wing)!, [
+            piece.at[0] + c * x - s * y,
+            piece.at[1] + s * x + c * y,
+          ]),
+        ),
+      });
+    }
   }
 
   const roomAt = (deck: number, x: number, y: number) => {
