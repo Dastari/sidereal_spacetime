@@ -69,7 +69,7 @@ import {
   moveScopedCargo,
   moveCargoBatch,
 } from "./scoped-cargo";
-import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
+import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip } from "./remote-exhaust";
 import {
@@ -186,6 +186,7 @@ import {
   type FixtureAction,
   type StationSpot,
 } from "./station-arena";
+import { stationAirlockAction } from "./station-airlock";
 import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -1222,8 +1223,27 @@ export default function App({
       : undefined;
   const onStationWays =
     ready && actor?.connected && acceptedInterior && !seated;
+  // Out of a station in a suit, or in from space.
+  const stationAirlock =
+    ready && actor?.connected && (evaBody || onStationWays)
+      ? stationAirlockAction({
+          stations: stationRows,
+          here:
+            !evaBody && stationVisit && stationHere
+              ? {
+                  station: stationHere,
+                  deck: stationVisit.deck,
+                  x: actor.localX,
+                  y: actor.localY,
+                }
+              : undefined,
+          body: evaBody,
+          suited: evaSuitCheck(wornGear).ready,
+        })
+      : undefined;
   const stationWay =
-    ready && actor?.connected && acceptedInterior && !seated
+    stationAirlock ??
+    (ready && actor?.connected && acceptedInterior && !seated
       ? (stationWays?.action ??
         // At a berth you walk between the ship and the station.
         (c && atStationBerth(c.db)
@@ -1239,7 +1259,7 @@ export default function App({
               ship: ownedVesselId ? ship : undefined,
               stations: stationRows,
             })))
-      : undefined;
+      : undefined);
   stationSpot.current =
     ready && actor?.connected && acceptedInterior && stationVisit && stationHere
       ? {
@@ -2786,11 +2806,13 @@ export default function App({
       void perform(() =>
         way.kind === "lift"
           ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })
-          : way.kind === "door"
-            ? current.reducers.pressStationDoor({ doorId: way.id })
-            : way.kind === "enter"
-              ? current.reducers.enterStation({ stationId: way.stationId })
-              : current.reducers.leaveStation({}),
+          : way.kind === "airlock"
+            ? current.reducers.useStationAirlock({ stationId: way.stationId })
+            : way.kind === "door"
+              ? current.reducers.pressStationDoor({ doorId: way.id })
+              : way.kind === "enter"
+                ? current.reducers.enterStation({ stationId: way.stationId })
+                : current.reducers.leaveStation({}),
       );
     }
   };

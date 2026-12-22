@@ -233,7 +233,7 @@ export function placeCharacter(
 
 // ------------------------------------------------------- arriving and leaving
 
-function clearControls(ctx: Context, characterId: string) {
+export function clearControls(ctx: Context, characterId: string) {
   const input = ctx.db.input.characterId.find(characterId);
   if (input)
     ctx.db.input.characterId.update({
@@ -249,7 +249,7 @@ function clearControls(ctx: Context, characterId: string) {
   clearAim(ctx, characterId);
 }
 /** On their feet, free of every seat, stair, tow and visit. */
-function requireFree(ctx: Context, actor: Actor) {
+export function requireFree(ctx: Context, actor: Actor) {
   const { db } = ctx,
     { id } = actor;
   if (

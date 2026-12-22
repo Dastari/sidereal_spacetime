@@ -43,6 +43,7 @@ import {
   type LaneSignal,
   type LaneViewer,
 } from "@sidereal/sim/station-lanes";
+import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
@@ -255,6 +256,40 @@ export function stationLights(plan: StationPlan) {
       steady,
     );
   }
+  // Airlocks for people: white lamps on the porch, a line on its edge and light over the hatch.
+  for (const lock of stationAirlocks(plan)) {
+    const f = berthFrame(plan, lock),
+      at = (side: number, out: number): StationPoint => [
+        f.at[0] + f.along[0] * side + f.out[0] * out,
+        f.at[1] + f.along[1] * side + f.out[1] * out,
+      ];
+    const steady = { kind: "steady" } as const;
+    for (const side of [-1, 1])
+      add(
+        flat(
+          GlowShape.Lamp,
+          at(side * (EVA_PORCH.halfM + 0.2), EVA_PORCH.outM),
+          2.6,
+          1.3,
+        ),
+        SIGNAL.outbound,
+        1,
+        steady,
+      );
+    add(
+      flat(
+        GlowShape.Bar,
+        at(0, EVA_PORCH.outM + 0.1),
+        0.5,
+        0.15,
+        f.along,
+        EVA_PORCH.halfM,
+      ),
+      SIGNAL.outbound,
+      0.8,
+      steady,
+    );
+  }
   for (const item of plan.outside ?? [])
     if (item.kind === "shield-pylon")
       add(flat(GlowShape.Lamp, item.at, 7, PYLON_M + 0.6), PYLON, 0.9, {
@@ -262,6 +297,8 @@ export function stationLights(plan: StationPlan) {
       });
   return { quads, lights };
 }
+/** The step in front of an airlock for people (m). */
+const EVA_PORCH = { halfM: 2, outM: 3 } as const;
 const GATE_POST_M = 7,
   PYLON_M = 5;
 
@@ -314,6 +351,30 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
       );
     // High above the ships that fly through.
     s.box([at[0], at[1], GATE_POST_M - 1], [0.9, halfM * 2, 0.7], PALE, dir);
+  }
+  for (const lock of stationAirlocks(plan)) {
+    const f = berthFrame(plan, lock),
+      { halfM, outM } = EVA_PORCH,
+      at = (
+        side: number,
+        out: number,
+        up: number,
+      ): [number, number, number] => [
+        f.at[0] + f.along[0] * side + f.out[0] * out,
+        f.at[1] + f.along[1] * side + f.out[1] * out,
+        up,
+      ];
+    // A step to float up to, a frame round the shut door, and a rail to each side.
+    s.box(at(0, outM / 2, -0.4), [halfM * 2, outM, 0.36], STEEL, f.along);
+    s.box(at(0, outM - 0.15, -0.38), [halfM * 2, 0.3, 0.4], YELLOW, f.along);
+    s.box(at(0, 0.15, 0), [3, 0.2, 2.6], PALE, f.along);
+    s.box(at(0, 0.28, 0), [0.12, 0.1, 2.5], DARK, f.along);
+    s.box(at(0, 0.3, 2.6), [halfM * 2, 0.8, 0.5], YELLOW, f.along);
+    for (const side of [-1, 1]) {
+      s.box(at(side * 1.75, 0.3, 0), [0.5, 0.6, 2.6], DARK, f.along);
+      s.box(at(side * halfM, outM / 2, 0.9), [0.12, outM, 0.12], PALE, f.along);
+      s.box(at(side * (halfM + 0.2), outM, -0.4), [0.5, 0.5, 1.5], DARK);
+    }
   }
   for (const item of plan.outside ?? []) {
     const [x, y] = item.at;
@@ -537,6 +598,14 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
         height: 7,
       },
       district(berth.lane)?.color ?? PALE,
+    );
+  }
+  for (const lock of stationAirlocks(plan)) {
+    const f = berthFrame(plan, lock),
+      at: StationPoint = [f.at[0] - f.out[0] * 4, f.at[1] - f.out[1] * 4];
+    add(
+      { text: "EVA", at, up: roofHeight(plan, at) + 0.6, height: 5 },
+      "#ffffff",
     );
   }
   for (const gate of laneGates(plan)) {

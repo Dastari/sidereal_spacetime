@@ -906,6 +906,73 @@ export function evaStranded(
   );
 }
 
+// ------------------------------------------------------------------ station airlocks
+
+/** Somebody comes in from space: no body, no spin, no tether. The caller gives them a floor. */
+export function leaveSuit(ctx: Context, characterId: string) {
+  clearAllEvaTethersFor(ctx, characterId);
+  ctx.db.evaBody.characterId.delete(characterId);
+  const suit = ctx.db.evaSuit.characterId.find(characterId);
+  if (suit)
+    writeSuit(ctx, { ...normalizeSuit(suit), omega: 0, facingActive: false });
+}
+/** Somebody goes out into space beside no ship. `shipId` is the ship they return to. */
+export function floatFree(
+  ctx: Context,
+  actor: CharacterRow,
+  at: {
+    systemId: string;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    heading: number;
+    shipId: string;
+    deckId: string;
+  },
+) {
+  const { shipId, deckId, ...motion } = at;
+  writeBody(ctx, {
+    characterId: actor.id,
+    owner: actor.owner,
+    ...motion,
+    cellX: 0n,
+    cellY: 0n,
+    phase: "free",
+    anchorShipId: "",
+    localX: 0,
+    localY: 0,
+    localHeading: 0,
+    refShipId: "",
+    refVx: 0,
+    refVy: 0,
+    forward: 0,
+    strafe: 0,
+    turn: 0,
+    walking: false,
+    exitShipId: shipId,
+    visitId: ctx.newUuidV4().toString(),
+    deckId,
+    returnEndsMicros: 0n,
+    serverTick: ctx.timestamp.microsSinceUnixEpoch / 50_000n,
+    revision: 1n,
+  });
+  const suit = ctx.db.evaSuit.characterId.find(actor.id),
+    base = suit
+      ? normalizeSuit(suit)
+      : defaultSuitRow(ctx, actor.id, actor.owner, at.heading);
+  writeSuit(ctx, {
+    ...base,
+    owner: actor.owner,
+    mode: "hold",
+    facing: at.heading,
+    facingActive: false,
+    omega: 0,
+    massKg: suitedMassKg(ctx, actor.id),
+    revision: base.revision + 1n,
+  });
+}
+
 // ------------------------------------------------------------------ doorway hand-off
 
 /**

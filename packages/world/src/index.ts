@@ -492,6 +492,7 @@ import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
+import * as stationAirlock from "./station-airlock";
 import * as stationCargo from "./station-cargo";
 import * as stationCargoTables from "./station-cargo-tables";
 import { isShipClamped } from "./station-berths";
@@ -4083,6 +4084,10 @@ export const enterStation = db.reducer(
 export const leaveStation = db.reducer(
   {},
   auth.gameAction(alive(stationPlan.leaveStation), true),
+);
+export const useStationAirlock = db.reducer(
+  { stationId: t.string() },
+  auth.gameAction(alive(stationAirlock.useStationAirlock), true),
 );
 export const visibleStationDoors = db.view(
   { name: "visible_station_doors", public: true },
