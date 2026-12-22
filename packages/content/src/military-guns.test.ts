@@ -5,7 +5,7 @@ import { crewArmedClass, crewItem } from "./crew-items";
 import { CREW_STUDY, crewStudyUrl, MILITARY_GUN_CATALOG } from "./crew-study";
 import { inventoryDefinition, OPERATOR_ITEM_KITS } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
-import { MILITARY_GUNS, weaponRulesId } from "./military-guns";
+import { MILITARY_GUNS } from "./military-guns";
 import { weaponCalibre } from "./weapon-ammunition";
 import { weaponFeel, weaponFeelId } from "./weapon-feel";
 import { LAB_WEAPONS } from "./weapons";
@@ -33,12 +33,11 @@ describe.each(MILITARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
     expect(OPERATOR_ITEM_KITS["military-guns"]).toContain(id);
   });
 
-  it("is held, carried in the bag and heard like its class", () => {
+  it("is held and carried in the bag like its class", () => {
     const held = inventoryDefinition(g.hold),
       item = inventoryDefinition(id);
     expect([item.width, item.height]).toEqual([held.width, held.height]);
     expect(crewArmedClass(crewItem(id))).toBe(crewArmedClass(crewItem(g.hold)));
-    expect(weaponRulesId(id)).toBe(g.rules);
     const feel = weaponFeelId(crewItem(id), id);
     expect(weaponFeel(feel).id).toBe(feel);
   });

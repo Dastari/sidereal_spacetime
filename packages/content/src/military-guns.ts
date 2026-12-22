@@ -9,13 +9,13 @@ export interface MilitaryGun {
   id: string;
   name: string;
   role: string;
-  /** Weapon whose rules, calibre and sound it shares. */
+  /** Weapon whose rules and calibre it shares. */
   rules: string;
   /** Handheld whose bag cells and body clips it shares. */
   hold:
     "pistol" | "smg" | "compact-carbine" | "rifle" | "shotgun" | "heavy-gun";
   massKg: number;
-  /** Firing look in `weapon-feel.ts`. */
+  /** Firing look in `weapon-feel.ts`, and the sound of the same name. */
   fxProfile: string;
 }
 const gun = (
@@ -133,9 +133,13 @@ const BY_ID = new Map(MILITARY_GUNS.map((g) => [g.id, g]));
 export function militaryGun(id: string | null | undefined) {
   return id ? BY_ID.get(id) : undefined;
 }
-/** The weapon whose rules and sound this one shares; any other id is its own. */
-export function weaponRulesId(id: string) {
-  return BY_ID.get(id)?.rules ?? id;
+/** Seconds into the reload when the old magazine leaves, the new one is home and the action closes, as
+ * the models move. The Mandrel swings its cylinder out instead. Other weapons: undefined. */
+export function militaryGunReload(id: string | null | undefined) {
+  if (!militaryGun(id)) return undefined;
+  return id === "mandrel-ballistic"
+    ? { out: 0.1, in: 0.8, ready: 0.9 }
+    : { out: 0.1, in: 1, ready: 1.2 };
 }
 export const militaryGunIconUrl = (id: string) =>
   `/assets/crew/military-guns-r001/icons/${id}.png`;

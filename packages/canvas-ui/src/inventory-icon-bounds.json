@@ -365,5 +365,13 @@
   ],
   "/assets/equipment/icons/power-cell.png": [67, 32, 189, 232],
   "/assets/equipment/icons/resource-canister.png": [54, 40, 200, 232],
-  "/assets/equipment/icons/utility-backpack.png": [48, 35, 202, 230]
+  "/assets/equipment/icons/utility-backpack.png": [48, 35, 202, 230],
+  "/assets/equipment/parts-r001/icons/alloy-sheet.png": [5, 12, 123, 116],
+  "/assets/equipment/parts-r001/icons/battery-cell.png": [23, 5, 105, 123],
+  "/assets/equipment/parts-r001/icons/drone-frame.png": [5, 27, 123, 101],
+  "/assets/equipment/parts-r001/icons/flight-controller.png": [5, 29, 123, 99],
+  "/assets/equipment/parts-r001/icons/microdrive.png": [23, 5, 105, 123],
+  "/assets/equipment/parts-r001/icons/patch-kit.png": [5, 28, 123, 100],
+  "/assets/equipment/parts-r001/icons/pressure-seal.png": [5, 28, 123, 100],
+  "/assets/equipment/parts-r001/icons/weld-head.png": [5, 11, 123, 117]
 }
