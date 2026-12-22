@@ -2,7 +2,11 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { CrewItemSocketName } from "@sidereal/content/crew-items";
-import type { WeaponFeel } from "@sidereal/content/weapon-feel";
+import type {
+  HandlingFeel,
+  RecoilFeel,
+  WeaponFeel,
+} from "@sidereal/content/weapon-feel";
 import type { FeelPose } from "./player";
 import { createItemLight } from "./item-light";
 import { createWeaponRecoil } from "./recoil";
@@ -41,6 +45,20 @@ export function createWeaponInHand(
     fire(feel: WeaponFeel) {
       recoil?.kick(feel.recoil);
       light.shot(feel);
+    },
+    /** A push on the grip without a shot. */
+    push(move: RecoilFeel) {
+      recoil?.kick(move);
+    },
+    /** Empty trigger, drawing or putting away: never warms the barrel. */
+    handle(feel: WeaponFeel, how: HandlingFeel) {
+      recoil?.kick(how.recoil);
+      if (feel.damage !== "ballistic")
+        light.shot({
+          ...feel,
+          light: { ...feel.light, shot: how.light },
+          heat: { ...feel.heat, perShot: 0 },
+        });
     },
     /**
      * World pose of the casing or vent exit. Items without `socket.eject` use a point on the right

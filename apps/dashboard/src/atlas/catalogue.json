@@ -24774,6 +24774,24 @@
     "icon": "/assets/crew/items/r001/icons/wrench.png"
   },
   {
+    "id": "crew/legendary-guns-r001/items/legend_am20_headland",
+    "name": "AM20 Headland",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_am20_headland.glb",
+    "triangles": 6400,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-am20-headland.png"
+  },
+  {
     "id": "crew/legendary-guns-r001/items/legend_br71_treeline",
     "name": "BR71 Treeline",
     "group": "Equipment",
@@ -24808,6 +24826,24 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-bs12-hatchway.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_cb1_shearline",
+    "name": "CB1 Shearline",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_cb1_shearline.glb",
+    "triangles": 2284,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-cb1-shearline.png"
   },
   {
     "id": "crew/legendary-guns-r001/items/legend_hg30_drumfire",
@@ -24846,6 +24882,78 @@
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-hr12-bailiff.png"
   },
   {
+    "id": "crew/legendary-guns-r001/items/legend_la8_halyard",
+    "name": "LA8 Halyard",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_la8_halyard.glb",
+    "triangles": 3540,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-la8-halyard.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_lp4_proctor",
+    "name": "LP4 Proctor",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_lp4_proctor.glb",
+    "triangles": 1668,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-lp4-proctor.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_ls9_tandem",
+    "name": "LS9 Tandem",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_ls9_tandem.glb",
+    "triangles": 4816,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-ls9-tandem.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_lx14_plumbline",
+    "name": "LX14 Plumbline",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_lx14_plumbline.glb",
+    "triangles": 4344,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-lx14-plumbline.png"
+  },
+  {
     "id": "crew/legendary-guns-r001/items/legend_pa21_mainstay",
     "name": "PA21 Mainstay",
     "group": "Equipment",
@@ -24862,6 +24970,60 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/legendary-guns-r001/icons/legend-pa21-mainstay.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_pc17_vedette",
+    "name": "PC17 Vedette",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_pc17_vedette.glb",
+    "triangles": 6012,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-pc17-vedette.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_pr2_overmatch",
+    "name": "PR2 Overmatch",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_pr2_overmatch.glb",
+    "triangles": 5688,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-pr2-overmatch.png"
+  },
+  {
+    "id": "crew/legendary-guns-r001/items/legend_ps16_scour",
+    "name": "PS16 Scour",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/legendary-guns-r001/items/legend_ps16_scour.glb",
+    "triangles": 5460,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/legendary-guns-r001/icons/legend-ps16-scour.png"
   },
   {
     "id": "crew/legendary-guns-r001/items/legend_sx5_stillwater",

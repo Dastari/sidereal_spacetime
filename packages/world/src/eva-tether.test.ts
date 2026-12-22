@@ -127,6 +127,7 @@ function makeFixture() {
     constructionInstance: mockTable("id", { by_owner: "owner" }),
     constructionDeck: mockTable("id", { by_instance: "instanceId" }),
     constructionFlightBinding: mockTable("shipId"),
+    constructionFlightCompiled: mockTable("shipId"),
     constructionFlightDirty: mockTable("shipId"),
     constructionLocation: mockTable("characterId", {
       by_instance: "instanceId",
