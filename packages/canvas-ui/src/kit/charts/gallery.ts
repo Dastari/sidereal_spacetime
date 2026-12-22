@@ -30,6 +30,7 @@ import {
 import {
   drawCapacityBar,
   drawLevelScale,
+  drawBalance,
   drawMeterCell,
   drawMeterStack,
   drawMilestoneTrack,
@@ -1444,6 +1445,19 @@ const meters: KitPage = {
                 { label: "Oxygen", value: 64, unit: "%", disabled: true },
               ]),
             ),
+          },
+          {
+            label: "Balance",
+            height: 160,
+            draw: onPanel(ui, (r) => {
+              [36, -20, -82, null].forEach((value, i) =>
+                drawBalance(
+                  ui,
+                  { ...r, y: r.y + i * 38 },
+                  { label: "Standing", value, dangerAt: -75 },
+                ),
+              );
+            }),
           },
           {
             label: "Segments, targets and changes",

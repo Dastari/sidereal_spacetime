@@ -340,36 +340,51 @@ const calloutIcons: Readonly<Record<KitTone, KitIcon>> = {
   danger: "error",
   accent: "star",
 };
+export interface CalloutProps {
+  readonly tone?: KitTone;
+  /** Wraps onto more lines when it is long. */
+  readonly title: string;
+  readonly detail?: string;
+  readonly icon?: KitIcon;
+  readonly action?: { readonly label: string; readonly run: () => void };
+  readonly dismiss?: () => void;
+}
+function layoutCallout(ui: CanvasUI, width: number, options: CalloutProps) {
+  const w = width - 46 - (options.dismiss ? 44 : 14);
+  const title = clampLines(ui, options.title, w, 3, 16, "label").lines;
+  const lines = options.detail
+    ? clampLines(ui, options.detail, w, 6, 14).lines
+    : [];
+  const button = options.action ? (ui.pointerType === "touch" ? 44 : 30) : 0;
+  const head = title.length * 20 - 20;
+  const h = Math.max(
+    44,
+    30 +
+      head +
+      lines.length * 20 +
+      (lines.length ? 14 : 8) +
+      (button ? button + 10 : 0),
+  );
+  return { w, title, lines, button, head, h };
+}
+/** The height `drawCallout` will use at this width. */
+export const calloutHeight = (
+  ui: CanvasUI,
+  width: number,
+  options: CalloutProps,
+) => layoutCallout(ui, width, options).h;
 /** Message that stays in the page, with its own icon per tone.
  * Returns the height used. */
 export function drawCallout(
   ui: CanvasUI,
   id: string,
   r: Rect,
-  options: {
-    readonly tone?: KitTone;
-    readonly title: string;
-    readonly detail?: string;
-    readonly icon?: KitIcon;
-    readonly action?: { readonly label: string; readonly run: () => void };
-    readonly dismiss?: () => void;
-  },
+  options: CalloutProps,
 ) {
   const tone = options.tone ?? "primary";
   const color = toneColor(tone);
   const x = r.x + 46;
-  const w = r.x + r.w - x - (options.dismiss ? 44 : 14);
-  const lines = options.detail
-    ? clampLines(ui, options.detail, w, 6, 14).lines
-    : [];
-  const button = options.action ? (ui.pointerType === "touch" ? 44 : 30) : 0;
-  const h = Math.max(
-    44,
-    30 +
-      lines.length * 20 +
-      (lines.length ? 14 : 8) +
-      (button ? button + 10 : 0),
-  );
+  const { w, title, lines, button, head, h } = layoutCallout(ui, r.w, options);
   const box = { ...r, h };
   const c = ui.ctx;
   drawSurface(ui, box, { tone });
@@ -386,9 +401,11 @@ export function drawCallout(
     options.icon ?? calloutIcons[tone],
     { color },
   );
-  drawText(ui, options.title, x, r.y + 14, { size: 16, width: w });
+  title.forEach((line, i) =>
+    drawText(ui, line, x, r.y + 14 + i * 20, { size: 16, width: w }),
+  );
   lines.forEach((line, i) =>
-    drawText(ui, line, x, r.y + 37 + i * 20, {
+    drawText(ui, line, x, r.y + 37 + head + i * 20, {
       size: 14,
       face: "body",
       color: palette.muted,

@@ -1,8 +1,9 @@
 import { CanvasUI } from "../toolkit";
 
-type Painted = Pick<CanvasUI, "button" | "input" | "paragraph">;
+type Painted = Pick<CanvasUI, "button" | "input" | "paragraph" | "text">;
 /** The real canvas UI on a blank canvas, for tests that read what a service
- * window paints. Pass recorders for its buttons, fields and paragraphs. */
+ * window paints. Pass recorders for its buttons, fields and text. Controls that
+ * are not plain buttons, such as switches and list rows, are in `hits`. */
 export function serviceTestUi(
   record: Partial<{ [K in keyof Painted]: (...args: never[]) => void }>,
   size: { width?: number; height?: number } = {},
@@ -21,8 +22,10 @@ export function serviceTestUi(
     ctx: blank,
     width: 980,
     height: 780,
-    hits: [],
+    hits: [] as CanvasUI["hits"],
     panels: [],
+    hover: "",
+    focus: "",
     invalidate: none,
     text: none,
     windowFrame: none,
