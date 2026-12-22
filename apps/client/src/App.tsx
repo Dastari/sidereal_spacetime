@@ -46,6 +46,7 @@ import { openShipSystemsService } from "./ship-systems-service";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
+import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
 import {
@@ -378,6 +379,7 @@ export default function App({
   // HUD-only reload label timing (see combat-status.ts).
   const reloadingUntil = useRef(0);
   const reloadSeen = useRef<bigint | undefined>(undefined);
+  const medkitClock = useRef(createMedkitClock());
   const [modelStatus, setModelStatus] = useState("Loading vessel"),
     [pending, setPending] = useState(false);
   const connection = useRef<DbConnection | null>(null);
@@ -939,6 +941,7 @@ export default function App({
       furnishings: undefined,
       selectedObject: undefined,
       crewmates: [],
+      medkitUses: [],
       groundItems: [],
       shipCargoContainers: [],
       shipLogic: undefined,
@@ -1404,6 +1407,15 @@ export default function App({
         )
       : undefined;
   trackReload(ownCombatAction, reloadingUntil, reloadSeen);
+  const medkit = medkitClock.current.read(
+    c && ready
+      ? [...c.db.ownMedkitUse.iter()].find(
+          (row) => row.characterId === actor?.id,
+        )
+      : undefined,
+    actor?.id,
+    ready && !!actor?.connected,
+  );
   const ownVitals =
     c && ready && actor?.connected
       ? [...c.db.ownCharacterVitals.iter()].find(
@@ -2013,6 +2025,7 @@ export default function App({
     eva: evaHud,
     inventory: {
       ...inventory,
+      medkit,
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
     },
     status,
@@ -2754,6 +2767,10 @@ export default function App({
                     return turning ? "Tracking" : "Out of arc";
                   },
 
+                  cancelMedkit: () =>
+                    void connection.current?.reducers
+                      .cancelMedkitUse({})
+                      .catch((e) => setError(cargoFailure(e))),
                   rearmShip: (intent) => {
                     trigger.cancel();
                     const conn = connection.current;
@@ -3077,6 +3094,19 @@ export default function App({
                       }),
                     openSupply: (id) =>
                       openServicePanel("inventory-operations", id),
+                    useSupply: (itemId) => {
+                      // A second press neither restarts nor cancels the use.
+                      if (live.current.uiState.inventory?.medkit?.use) return;
+                      // A trigger still held down would stop it at once.
+                      combatInputRef.current?.cancel();
+                      void perform(() =>
+                        connection.current!.reducers.useInventoryItem({
+                          itemId,
+                          targetItemId: "",
+                          ...inventoryCommand(),
+                        }),
+                      );
+                    },
                     claimKit: () =>
                       void perform(() =>
                         connection.current!.reducers.claimStarterKit({}),
@@ -3417,6 +3447,17 @@ export default function App({
   useLayoutEffect(() => {
     const deliverInterior =
       acceptedInterior && installedSceneKey.current === sceneKey;
+    // Bodies in view that are using a medkit, own included.
+    const medkitUses =
+      ready && c && actor?.connected
+        ? [...c.db.visibleMedkitUse.iter()].map(
+            ({ characterId, startedMicros }) => ({
+              characterId,
+              startedMicros,
+            }),
+          )
+        : [];
+    const medkitUsers = new Set(medkitUses.map((use) => use.characterId));
     sceneState.current = {
       shipSystems:
         deliverInterior &&
@@ -3540,7 +3581,10 @@ export default function App({
                     ?.enabled ?? false,
               }),
             ),
-      ...inventoryAppearance(inventory, wornLook),
+      ...medkitInHand(
+        inventoryAppearance(inventory, wornLook),
+        !!actor && medkitUsers.has(actor.id),
+      ),
       // Keep the same world clock while walking on a moving deck. The
       // passenger projection names the identical motion bucket serverTick.
       flightStamp:
@@ -3652,7 +3696,7 @@ export default function App({
               actor.id,
               evaShipPose,
               presentationLook,
-            )
+            ).map((mate) => crewWithMedkit(mate, medkitUsers))
           : [],
       inspect: false,
       grid: false,
@@ -3691,7 +3735,7 @@ export default function App({
                 ? prefabSeatPresentation(prefabShip, mate.localX, mate.localY)
                 : undefined;
               return {
-                ...mate,
+                ...crewWithMedkit(mate, medkitUsers),
                 seatFacing: mateSeat?.facing,
                 seatContact: mateSeat,
               };
@@ -3703,6 +3747,7 @@ export default function App({
         deliverInterior && ready && c && actor?.connected
           ? combatActionsFromView(c.db.visibleCombatActions.iter())
           : [],
+      medkitUses,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
       transitSpeed: transit?.speed,

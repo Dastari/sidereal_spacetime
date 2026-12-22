@@ -151,6 +151,7 @@ import {
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
 import { createCombatFx, type CombatActionState } from "./combat-fx";
+import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
 export type { RemoteCrewState } from "./crew/remote-crew";
 export type { CombatActionState } from "./combat-fx";
 import {
@@ -302,6 +303,8 @@ export type SceneState = {
   selfCharacterId?: string;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
+  /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
+  medkitUses?: readonly MedkitUseState[];
   heading: number;
   x: number;
   y: number;
@@ -1224,6 +1227,35 @@ async function buildWorld(
           : undefined;
       })
     : undefined;
+  const medkitFx = createMedkitFx(scene, shipRoot, {
+    bodyOf: (id) => {
+      if (id === state.selfCharacterId)
+        return crew && "bundle" in crew
+          ? {
+              root: avatar,
+              // A seated body keeps its seat: a clip would stand it up.
+              play: state.seated
+                ? undefined
+                : () =>
+                    crew &&
+                    "play" in crew &&
+                    crew.play("use_interact" as never),
+            }
+          : undefined;
+      const body = remoteCrew?.body(id) ?? evaCrew?.body(id);
+      const seated = state.crewmates?.find((mate) => mate.id === id)?.seated;
+      return (
+        body && {
+          root: body.crew.root,
+          play: seated
+            ? undefined
+            : () => body.crew.play("use_interact" as never),
+        }
+      );
+    },
+    reducedMotion: () => !!state.reducedMotion,
+    onMesh: (mesh) => includeLocalGlowMesh(mesh),
+  });
   let state: SceneState = {
     heading: 0,
     x: 0,
@@ -2921,6 +2953,7 @@ async function buildWorld(
         next.combatActions ?? [],
         next.interior ? next.selfCharacterId : undefined,
       );
+      medkitFx.sync(next.medkitUses ?? []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)
         lastImpactSequence = impact.shotSequence;
@@ -2993,6 +3026,7 @@ async function buildWorld(
       prefabPicker?.dispose();
       impactFlash.dispose();
       combatFx?.dispose();
+      medkitFx.dispose();
       fxPlayer?.dispose();
       heldItem?.dispose();
       up();
