@@ -2,7 +2,13 @@ import type { Facility } from "@sidereal/content/industry-core";
 import type { MachineSize } from "@sidereal/content/factory";
 import type { SoundState, MountAudio } from "./game-sound";
 import { sampleBank } from "./sample-bank";
-import { takes, type ShipCue, type ShipLoop } from "./ship-sound-catalogue";
+import {
+  takes,
+  LOOP_GUARD,
+  LOOP_SECONDS,
+  type ShipCue,
+  type ShipLoop,
+} from "./ship-sound-catalogue";
 
 export type DriveSound = {
   size: "SM" | "MD" | "LG";
@@ -111,7 +117,7 @@ export function beltMix(belts: readonly Belt[]) {
   };
 }
 export const shipUrl = (key: ShipCue | ShipLoop) =>
-  "/audio/ship/r001/" + key + ".opus";
+  "/audio/ship/r002/" + key + ".opus";
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();
@@ -183,7 +189,7 @@ export function shipBeds(
       const buffer = bank.get(shipUrl(key));
       if (!buffer) {
         waiting.add(key);
-        void bank.preload(shipUrl(key)).then(() => {
+        void bank.preload(shipUrl(key), true).then(() => {
           waiting.delete(key);
           if (!disposed && current && bank.get(shipUrl(key))) update(current);
         });
@@ -193,10 +199,14 @@ export function shipBeds(
         volume = ctx.createGain(),
         stereo = ctx.createStereoPanner();
       volume.gain.value = 0;
+      // The file repeats a little of itself at both ends, so neither the codec
+      // nor resampling can leave a click at the join.
       source.loop = true;
+      source.loopStart = LOOP_GUARD;
+      source.loopEnd = LOOP_GUARD + LOOP_SECONDS;
       source.buffer = buffer;
       source.connect(volume).connect(stereo).connect(filter);
-      source.start(0, Math.random() * buffer.duration);
+      source.start(0, LOOP_GUARD + Math.random() * LOOP_SECONDS);
       v = { source, volume, pan: stereo, release: bank.hold(buffer) };
       voices.set(key, v);
     }

@@ -30,9 +30,26 @@ it("matches the animated legends to their base mechanisms and handles unregister
     "ballistic.assault-rifle",
   );
 });
+it("gives suppressed ballistic weapons their own shot and keeps the rest of the weapon", () => {
+  const id = weaponProfileOf("ballistic.carbine.quiet");
+  expect(id).toBe("ballistic.carbine.quiet");
+  expect(weaponSoundProfile(id)).toMatchObject({
+    key: "quiet.rifle",
+    damage: "ballistic",
+    family: "carbine",
+  });
+  expect(weaponProfileOf("suppressed-pistol")).toBe("ballistic.pistol.quiet");
+  expect(weaponSoundProfile("ballistic.sniper-rifle.quiet").key).toBe(
+    "quiet.heavy",
+  );
+  expect(weaponSoundProfile("ballistic.heavy-gun.quiet").key).toBe(
+    "ballistic.heavy-gun",
+  );
+  expect(weaponSoundProfile("laser.pistol.quiet").key).toBe("laser.pistol");
+});
 it("pins a complete five-take catalogue with room returns and a fallback within budget", () => {
   const dir = new URL(
-    "../../../apps/client/public/audio/weapons/r001/",
+    "../../../apps/client/public/audio/weapons/r002/",
     import.meta.url,
   );
   type Pin = { bytes: number; sha256: string };
@@ -45,6 +62,9 @@ it("pins a complete five-take catalogue with room returns and a fallback within 
     "grenade",
     "baton",
     "stun",
+    "quiet.light",
+    "quiet.rifle",
+    "quiet.heavy",
   ];
   const sounds = [...shots, "spin", "spin-down"];
   for (const d of damages) {
@@ -356,10 +376,10 @@ describe("weapon sound player", () => {
     for (const id of ids) {
       sound.warm(id);
       expect(bank.preload).toHaveBeenCalledWith(
-        "/audio/weapons/r001/" + id + ".opus",
+        "/audio/weapons/r002/" + id + ".opus",
       );
       expect(bank.preload).toHaveBeenCalledWith(
-        "/audio/weapons/r001/" + id + ".room.opus",
+        "/audio/weapons/r002/" + id + ".room.opus",
       );
     }
     expect(createBuffer).not.toHaveBeenCalled();
@@ -387,7 +407,7 @@ describe("weapon sound player", () => {
       profile: "ballistic.heavy-gun",
       characterId: "me",
     });
-    expect(sources[0].buffer).toBe(bank.get("/audio/weapons/r001/spin.opus"));
+    expect(sources[0].buffer).toBe(bank.get("/audio/weapons/r002/spin.opus"));
     expect(sources[0].playbackRate.value).toBe(1);
     sound.cancel("me");
     expect(sources[0].stop).toHaveBeenCalledOnce();

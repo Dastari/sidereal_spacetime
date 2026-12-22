@@ -14,7 +14,18 @@ export const families = [
 ] as const;
 export type Family = (typeof families)[number];
 export type StandardProfileId = `${Damage}.${Family}`;
-export type WeaponProfileId = StandardProfileId | `legend.${string}`;
+/** Suppressed ballistic weapons keep their family for handling and impacts; only the shot changes. */
+const quiet: Partial<Record<Family, "light" | "rifle" | "heavy">> = {
+  pistol: "light",
+  "heavy-pistol": "light",
+  smg: "light",
+  carbine: "rifle",
+  "assault-rifle": "rifle",
+  "sniper-rifle": "heavy",
+  shotgun: "heavy",
+};
+export type WeaponProfileId =
+  StandardProfileId | `ballistic.${Family}.quiet` | `legend.${string}`;
 export const surfaces = [
   "metal",
   "glass",
@@ -94,6 +105,8 @@ export function weaponProfileOf(id = ""): WeaponProfileId {
       : "ballistic";
   const family = families.find((f) => id === `${damage}.${f}`);
   if (family) return `${damage}.${family}`;
+  const muted = families.find((f) => id === `ballistic.${f}.quiet`);
+  if (muted) return `ballistic.${muted}.quiet`;
   const guess: [RegExp, Family][] = [
     [/baton|blade|knife|melee|sword|hammer/, "melee"],
     [/launcher|grenade|rocket/, "launcher"],
@@ -105,7 +118,10 @@ export function weaponProfileOf(id = ""): WeaponProfileId {
     [/pistol|handgun|stun-gun/, "pistol"],
     [/heavy|gatling|minigun/, "heavy-gun"],
   ];
-  return `${damage}.${guess.find(([r]) => r.test(id))?.[1] ?? "assault-rifle"}`;
+  const nearest = guess.find(([r]) => r.test(id))?.[1] ?? "assault-rifle";
+  return damage === "ballistic" && quiet[nearest] && /suppress|silenc/.test(id)
+    ? `ballistic.${nearest}.quiet`
+    : `${damage}.${nearest}`;
 }
 
 const weights: Record<Family, number> = {
@@ -122,9 +138,13 @@ const weights: Record<Family, number> = {
 };
 export function weaponSoundProfile(id: string) {
   const { damage, family } = splitProfile(id);
+  const muted =
+    damage === "ballistic" && id.endsWith(".quiet") && quiet[family];
   const key =
     id === "legend.house-edge" || id === "legend.double-feature"
       ? id
-      : `${damage}.${family}`;
+      : muted
+        ? `quiet.${muted}`
+        : `${damage}.${family}`;
   return { key, damage, family, takes: 5, weight: weights[family] };
 }

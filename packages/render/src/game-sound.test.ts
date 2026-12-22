@@ -5,7 +5,7 @@ import { takes } from "./ship-sound-catalogue";
 vi.mock("./sample-bank", () => {
   const ready = new Map<string, AudioBuffer>();
   return {
-    SAMPLE_CACHE_BYTES: 24_000_000,
+    SAMPLE_CACHE_BYTES: 32_000_000,
     sampleBank: () => ({
       get: (url: string) => {
         if (url.endsWith(".room.opus")) return;

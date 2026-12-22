@@ -1,5 +1,7 @@
 // One budget per listener, including both ship and personal sounds.
-export const SAMPLE_CACHE_BYTES = 24_000_000;
+export const SAMPLE_CACHE_BYTES = 32_000_000;
+/** Beds play behind a low-pass, so half rate loses nothing and halves their memory. */
+const BED_RATE = 24_000;
 type Decoder = Pick<BaseAudioContext, "decodeAudioData">;
 const banks = new WeakMap<Decoder, ReturnType<typeof makeBank>>();
 export function sampleBank(ctx: Decoder) {
@@ -31,6 +33,16 @@ function makeBank(ctx: Decoder) {
   let active = 0;
   let bytes = 0;
   let preferMp3 = false;
+  let slow: Decoder | undefined;
+  function bedDecoder(): Decoder {
+    if (slow) return slow;
+    try {
+      slow = new OfflineAudioContext(1, 1, BED_RATE);
+    } catch {
+      slow = ctx;
+    }
+    return slow;
+  }
   const size = (b: AudioBuffer) => b.length * b.numberOfChannels * 4;
   function get(key: string) {
     const hit = ready.get(key);
@@ -40,14 +52,16 @@ function makeBank(ctx: Decoder) {
     }
     return hit;
   }
-  async function load(key: string) {
+  async function load(key: string, bed: boolean) {
     const alternate = key.replace(/\.opus$/, ".mp3");
     const choices = preferMp3 ? [alternate, key] : [key, alternate];
     for (const url of new Set(choices)) {
       try {
         const response = await fetch(url);
         if (!response.ok) continue;
-        const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+        const buffer = await (bed ? bedDecoder() : ctx).decodeAudioData(
+          await response.arrayBuffer(),
+        );
         if (size(buffer) > SAMPLE_CACHE_BYTES) break;
         if (url !== key) preferMp3 = true;
         retry.delete(key);
@@ -71,7 +85,7 @@ function makeBank(ctx: Decoder) {
     }
     retry.set(key, Date.now() + 15000);
   }
-  function preload(key: string): Promise<void> {
+  function preload(key: string, bed = false): Promise<void> {
     if (get(key) || (retry.get(key) ?? 0) > Date.now())
       return Promise.resolve();
     const existing = pending.get(key);
@@ -79,7 +93,7 @@ function makeBank(ctx: Decoder) {
     const request = new Promise<void>((resolve) => {
       const run = () => {
         active++;
-        void load(key).finally(() => {
+        void load(key, bed).finally(() => {
           pending.delete(key);
           active--;
           resolve();
