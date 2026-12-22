@@ -121,6 +121,7 @@
     "./station-conveyor": "./src/station-conveyor.ts",
     "./station-hosting": "./src/station-hosting.ts",
     "./station-sections": "./src/station-sections.ts",
+    "./station-shields": "./src/station-shields.ts",
     "./station-power": "./src/station-power.ts",
     "./station-door": "./src/station-door.ts",
     "./station-lift": "./src/station-lift.ts",

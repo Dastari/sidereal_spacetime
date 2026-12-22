@@ -2,7 +2,7 @@
   "schema": "sidereal.station-services.v1",
   "planId": "keystone",
   "planRevision": 1,
-  "revision": 1,
+  "revision": 2,
   "catalog": "ship-components-v1@4",
   "sections": [
     {
@@ -689,6 +689,266 @@
       "quarterTurns": 0,
       "size": [3, 3, 1.2],
       "board": "main-b"
+    },
+    {
+      "id": "emitter-1",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 1",
+      "wing": "main",
+      "deck": 2,
+      "room": "h1",
+      "mount": "roof",
+      "at": [8.5, 115.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-freight"
+    },
+    {
+      "id": "emitter-2",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 2",
+      "wing": "main",
+      "deck": 1,
+      "room": "hopper",
+      "mount": "hull",
+      "at": [18.5, 20],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-works"
+    },
+    {
+      "id": "emitter-3",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 3",
+      "wing": "main",
+      "deck": 2,
+      "room": "h3",
+      "mount": "roof",
+      "at": [30.5, 54.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-freight"
+    },
+    {
+      "id": "emitter-4",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 4",
+      "wing": "main",
+      "deck": 2,
+      "room": "h2",
+      "mount": "roof",
+      "at": [32.5, 88.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-freight"
+    },
+    {
+      "id": "emitter-5",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 5",
+      "wing": "main",
+      "deck": 2,
+      "room": "h1",
+      "mount": "roof",
+      "at": [33.5, 117.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-freight"
+    },
+    {
+      "id": "emitter-6",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 6",
+      "wing": "main",
+      "deck": 1,
+      "room": "hopper",
+      "mount": "hull",
+      "at": [40.5, 20],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-works"
+    },
+    {
+      "id": "emitter-7",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 7",
+      "wing": "main",
+      "deck": 2,
+      "room": "street",
+      "mount": "hull",
+      "at": [56.5, 132],
+      "quarterTurns": 2,
+      "size": [3, 3, 4.14],
+      "board": "board-freight"
+    },
+    {
+      "id": "emitter-8",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 8",
+      "wing": "main",
+      "deck": 2,
+      "room": "mess",
+      "mount": "hull",
+      "at": [71.5, 20],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-freight"
+    },
+    {
+      "id": "emitter-9",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 9",
+      "wing": "main",
+      "deck": 2,
+      "room": "gunsmith",
+      "mount": "hull",
+      "at": [102.5, 0],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-proving"
+    },
+    {
+      "id": "emitter-10",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 10",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "mount": "roof",
+      "at": [108.5, 134.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-arrivals"
+    },
+    {
+      "id": "emitter-11",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 11",
+      "wing": "main",
+      "deck": 2,
+      "room": "range",
+      "mount": "hull",
+      "at": [117.5, 0],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-proving"
+    },
+    {
+      "id": "emitter-12",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 12",
+      "wing": "main",
+      "deck": 2,
+      "room": "range",
+      "mount": "hull",
+      "at": [153.5, 0],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-proving"
+    },
+    {
+      "id": "emitter-13",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 13",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "mount": "roof",
+      "at": [159.5, 135.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-arrivals"
+    },
+    {
+      "id": "emitter-14",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 14",
+      "wing": "main",
+      "deck": 2,
+      "room": "vacuum",
+      "mount": "hull",
+      "at": [174.5, 0],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-proving"
+    },
+    {
+      "id": "emitter-15",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 15",
+      "wing": "main",
+      "deck": 2,
+      "room": "refit",
+      "mount": "roof",
+      "at": [191.5, 44.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-ships"
+    },
+    {
+      "id": "emitter-16",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 16",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "mount": "roof",
+      "at": [193.5, 133.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-arrivals"
+    },
+    {
+      "id": "emitter-17",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 17",
+      "wing": "main",
+      "deck": 2,
+      "room": "drones",
+      "mount": "hull",
+      "at": [196, 21.5],
+      "quarterTurns": 1,
+      "size": [3, 3, 4.14],
+      "board": "board-proving"
+    },
+    {
+      "id": "emitter-18",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 18",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "mount": "roof",
+      "at": [212.5, 135.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-arrivals"
+    },
+    {
+      "id": "emitter-19",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 19",
+      "wing": "main",
+      "deck": 3,
+      "room": "zenith",
+      "mount": "roof",
+      "at": [215.5, 101.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-market"
+    },
+    {
+      "id": "emitter-20",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 20",
+      "wing": "main",
+      "deck": 2,
+      "room": "refitgal",
+      "mount": "hull",
+      "at": [220, 57.5],
+      "quarterTurns": 1,
+      "size": [3, 3, 4.14],
+      "board": "board-ships"
     }
   ],
   "routes": [
@@ -1566,6 +1826,426 @@
       "from": "main-b",
       "to": "radiator-8",
       "trunk": "MD"
+    },
+    {
+      "id": "power:board-freight:emitter-1",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "emitter-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:emitter-1",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "emitter-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-1",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-works:emitter-2",
+      "channel": "power",
+      "from": "board-works",
+      "to": "emitter-2",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-works:emitter-2",
+      "channel": "data",
+      "from": "board-works",
+      "to": "emitter-2",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-2",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-2",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-freight:emitter-3",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "emitter-3",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:emitter-3",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "emitter-3",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-3",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-3",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-freight:emitter-4",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "emitter-4",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:emitter-4",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "emitter-4",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-4",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-4",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-freight:emitter-5",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "emitter-5",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:emitter-5",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "emitter-5",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-5",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-5",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-works:emitter-6",
+      "channel": "power",
+      "from": "board-works",
+      "to": "emitter-6",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-works:emitter-6",
+      "channel": "data",
+      "from": "board-works",
+      "to": "emitter-6",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-6",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-6",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-freight:emitter-7",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "emitter-7",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:emitter-7",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "emitter-7",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-7",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-7",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-freight:emitter-8",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "emitter-8",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:emitter-8",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "emitter-8",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-8",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-8",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-proving:emitter-9",
+      "channel": "power",
+      "from": "board-proving",
+      "to": "emitter-9",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-proving:emitter-9",
+      "channel": "data",
+      "from": "board-proving",
+      "to": "emitter-9",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-9",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-9",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-arrivals:emitter-10",
+      "channel": "power",
+      "from": "board-arrivals",
+      "to": "emitter-10",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-arrivals:emitter-10",
+      "channel": "data",
+      "from": "board-arrivals",
+      "to": "emitter-10",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-10",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-10",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-proving:emitter-11",
+      "channel": "power",
+      "from": "board-proving",
+      "to": "emitter-11",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-proving:emitter-11",
+      "channel": "data",
+      "from": "board-proving",
+      "to": "emitter-11",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:emitter-11",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "emitter-11",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-proving:emitter-12",
+      "channel": "power",
+      "from": "board-proving",
+      "to": "emitter-12",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-proving:emitter-12",
+      "channel": "data",
+      "from": "board-proving",
+      "to": "emitter-12",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:emitter-12",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "emitter-12",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-arrivals:emitter-13",
+      "channel": "power",
+      "from": "board-arrivals",
+      "to": "emitter-13",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-arrivals:emitter-13",
+      "channel": "data",
+      "from": "board-arrivals",
+      "to": "emitter-13",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:emitter-13",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "emitter-13",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-proving:emitter-14",
+      "channel": "power",
+      "from": "board-proving",
+      "to": "emitter-14",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-proving:emitter-14",
+      "channel": "data",
+      "from": "board-proving",
+      "to": "emitter-14",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:emitter-14",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "emitter-14",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-ships:emitter-15",
+      "channel": "power",
+      "from": "board-ships",
+      "to": "emitter-15",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-ships:emitter-15",
+      "channel": "data",
+      "from": "board-ships",
+      "to": "emitter-15",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:emitter-15",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "emitter-15",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-arrivals:emitter-16",
+      "channel": "power",
+      "from": "board-arrivals",
+      "to": "emitter-16",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-arrivals:emitter-16",
+      "channel": "data",
+      "from": "board-arrivals",
+      "to": "emitter-16",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:emitter-16",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "emitter-16",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-proving:emitter-17",
+      "channel": "power",
+      "from": "board-proving",
+      "to": "emitter-17",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-proving:emitter-17",
+      "channel": "data",
+      "from": "board-proving",
+      "to": "emitter-17",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:emitter-17",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "emitter-17",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-arrivals:emitter-18",
+      "channel": "power",
+      "from": "board-arrivals",
+      "to": "emitter-18",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-arrivals:emitter-18",
+      "channel": "data",
+      "from": "board-arrivals",
+      "to": "emitter-18",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:emitter-18",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "emitter-18",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-market:emitter-19",
+      "channel": "power",
+      "from": "board-market",
+      "to": "emitter-19",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-market:emitter-19",
+      "channel": "data",
+      "from": "board-market",
+      "to": "emitter-19",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:emitter-19",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "emitter-19",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-ships:emitter-20",
+      "channel": "power",
+      "from": "board-ships",
+      "to": "emitter-20",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-ships:emitter-20",
+      "channel": "data",
+      "from": "board-ships",
+      "to": "emitter-20",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:emitter-20",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "emitter-20",
+      "trunk": "SM"
     }
   ],
   "roomLoadKw": {
