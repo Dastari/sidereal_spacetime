@@ -1,3 +1,4 @@
+import { contextHudRects } from "./action-bar";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -281,6 +282,46 @@ function createGameUIFixture(
     },
   };
 }
+
+describe("medkit in use", () => {
+  test("Escape or its button stops the use before it opens the menu", () => {
+    const cancelMedkit = vi.fn();
+    const inventory = (medkit?: object) =>
+      ({
+        items: [],
+        containers: [],
+        hotbar: [],
+        revision: "1",
+        carriedMassKg: 0,
+        carryLimitKg: 1,
+        medkit,
+      }) as never;
+    const using = {
+      use: { itemId: "kit", startedAt: 1000, finishAt: 3000 },
+    };
+    const actions = () => makeActions({ cancelMedkit });
+    const f = createGameUIFixture(
+      makeState({ objectDetails: undefined, inventory: inventory(using) }),
+      actions(),
+    );
+    f.renderFrame();
+    f.emitKey("Escape", "Escape");
+    expect(cancelMedkit).toHaveBeenCalledTimes(1);
+    const { weapon } = contextHudRects(1280, 720, true);
+    const at = [weapon.x + weapon.w - 40, weapon.y + 28] as const;
+    f.emitPointer("pointerdown", ...at);
+    f.emitPointer("pointerup", ...at);
+    expect(cancelMedkit).toHaveBeenCalledTimes(2);
+    f.game.update(
+      makeState({ objectDetails: undefined, inventory: inventory() }),
+      actions(),
+    );
+    f.renderFrame();
+    f.emitKey("Escape", "Escape");
+    expect(cancelMedkit).toHaveBeenCalledTimes(2);
+    f.dispose();
+  });
+});
 
 describe("createGameUI unchanged-state invalidation skip & callback freshness", () => {
   test("unchanged updates with fresh objects, arrays, and callbacks cause 0 repaints and 0 GPU texture uploads", () => {

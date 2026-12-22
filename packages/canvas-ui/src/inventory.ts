@@ -104,6 +104,7 @@ import {
   type ItemCategory,
 } from "./item-details";
 import { actionBarRect, drawActionBar } from "./action-bar";
+import { drawMedkitSlot, isMedkit, type MedkitHudState } from "./medkit-hud";
 export interface InventoryItem {
   id: string;
   definitionId: string;
@@ -144,6 +145,7 @@ export interface InventoryState {
   hotbar: { slot: number; itemId: string }[];
   carriedMassKg: number;
   carryLimitKg: number;
+  medkit?: MedkitHudState;
 }
 export interface InventoryActions {
   transferRepairStock?(input: RepairTransfer): void;
@@ -155,6 +157,8 @@ export interface InventoryActions {
     y: number,
   ): void;
   openSupply?(itemId: string): void;
+  /** Start using a medkit now. The server times it, and the player can still stop it. */
+  useSupply?(itemId: string): void;
   openOperation?(section: "stacks" | "liquids" | "weapon", id: string): void;
   setSuitGear?(itemId: string, slot: "helmet" | "boots", value: boolean): void;
   claimKit(): void;
@@ -2456,6 +2460,10 @@ export function createInventoryUI(
       return;
     }
     const item = quickItem(index, state);
+    if (item && actions.useSupply && isMedkit(item.definitionId)) {
+      actions.useSupply(item.id);
+      return;
+    }
     if (item && actions.openSupply && supplyEffect(item.definitionId)) {
       actions.openSupply(item.id);
       return;
@@ -2515,9 +2523,14 @@ export function createInventoryUI(
         if (assign && selected) {
           actions.assignHotbar(n, selected);
           cancelHeld();
-        } else if (state.hotbar.some((h) => h.slot === n))
-          actions.activateHotbar(n);
-        else open("inventory");
+        } else if (state.hotbar.some((h) => h.slot === n)) {
+          const id = state.hotbar.find((h) => h.slot === n)?.itemId;
+          const item = state.items.find((i) => i.id === id);
+          // A medkit is used, not drawn: the same as on the quick keys.
+          if (item && actions.useSupply && isMedkit(item.definitionId))
+            actions.useSupply(item.id);
+          else actions.activateHotbar(n);
+        } else open("inventory");
       },
       clear: (n) => actions.assignHotbar(n, ""),
       activateQuick: (n) => quickSlot(n, state, assign, pending),
@@ -2532,6 +2545,15 @@ export function createInventoryUI(
       if (item) {
         itemHits.set(hit.id, { item, rect: hit.rect, window: "hotbar" });
         wireContext(hit, item);
+        if (actions.useSupply && isMedkit(item.definitionId))
+          hit.label = hit.label?.replace("review supply", "use now");
+        const wait = drawMedkitSlot(
+          ui,
+          hit.rect,
+          item.definitionId,
+          state.medkit,
+        );
+        if (wait) hit.label += `; ${wait}`;
       }
     }
     if (!assign && context) drawContext(state, pending);
@@ -2710,11 +2732,19 @@ export function createInventoryUI(
         icon: effect.kind === "heal_self" ? "medkit" : "battery-charging",
         label:
           effect.kind === "heal_self"
-            ? "Use medkit…"
+            ? actions.useSupply
+              ? "Use medkit"
+              : "Use medkit…"
             : effect.kind === "reload_magazine"
               ? "Reload equipment…"
               : "Recharge equipment…",
-        action: () => actions.openSupply?.(item.id),
+        action: () => {
+          if (effect.kind !== "heal_self" || !actions.useSupply)
+            return actions.openSupply?.(item.id);
+          // Back to the world: the use shows there, and so does what stops it.
+          for (const w of [...stack.windows]) closeWindow(w.id);
+          actions.useSupply(item.id);
+        },
       });
     if (d.equipSlot && (item.quantity ?? 1) === 1)
       entries.push(

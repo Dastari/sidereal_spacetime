@@ -126,6 +126,9 @@ test("the HUD says reloading, the weapon mode, or 'not yet usable' for held tool
   ).toMatch(/Tool · not yet usable/);
   expect(
     combatNote(undefined, inventoryDefinition("medkit"), undefined, 0),
+  ).toBe("Use it from a quick slot");
+  expect(
+    combatNote(undefined, inventoryDefinition("medgun"), undefined, 0),
   ).toMatch(/Medical · not yet usable/);
   expect(combatNote(undefined, undefined, undefined, 0)).toBeUndefined();
 });

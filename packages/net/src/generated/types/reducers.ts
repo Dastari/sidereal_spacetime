@@ -24,6 +24,7 @@ import BoardShipPassengerReducer from "../board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "../board_tethered_rescue_reducer";
 import CancelConstructionTraversalReducer from "../cancel_construction_traversal_reducer";
 import CancelDockedBoardingRequestReducer from "../cancel_docked_boarding_request_reducer";
+import CancelMedkitUseReducer from "../cancel_medkit_use_reducer";
 import CancelShipTransitReducer from "../cancel_ship_transit_reducer";
 import CaptureConstructionBlueprintReducer from "../capture_construction_blueprint_reducer";
 import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reducer";
@@ -192,6 +193,7 @@ export type BoardShipPassengerParams = __Infer<typeof BoardShipPassengerReducer>
 export type BoardTetheredRescueParams = __Infer<typeof BoardTetheredRescueReducer>;
 export type CancelConstructionTraversalParams = __Infer<typeof CancelConstructionTraversalReducer>;
 export type CancelDockedBoardingRequestParams = __Infer<typeof CancelDockedBoardingRequestReducer>;
+export type CancelMedkitUseParams = __Infer<typeof CancelMedkitUseReducer>;
 export type CancelShipTransitParams = __Infer<typeof CancelShipTransitReducer>;
 export type CaptureConstructionBlueprintParams = __Infer<typeof CaptureConstructionBlueprintReducer>;
 export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFittingReducer>;

@@ -957,6 +957,45 @@ test.each([
     expect(JSON.stringify(state)).toBe(before);
   },
 );
+test("a medkit starts from its quick slot, hotbar slot and item menu, and shows its wait", () => {
+  const f = fixture();
+  const useSupply = vi.fn();
+  Object.assign(f.actions, { useSupply });
+  const { board, draw, hit, actions, state, ui } = f;
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  state.items[1] = { ...state.items[1], id: "kit", definitionId: "medkit" };
+  state.hotbar = [{ slot: 2, itemId: "kit" }];
+  board.quickSlot(0, state);
+  expect(useSupply).toHaveBeenCalledExactlyOnceWith("kit");
+  board.open("inventory");
+  draw();
+  expect(hit("quick-slot-0").label).toContain("use now");
+  hit("tool-2").action?.();
+  expect(useSupply).toHaveBeenCalledTimes(2);
+  expect(actions.activateHotbar).not.toHaveBeenCalled();
+  hit("item-inventory-kit").context?.({
+    x: 0,
+    y: 0,
+    button: 2,
+    shiftKey: false,
+  });
+  draw();
+  expect(hit("use-supply").label).toBe("Use medkit");
+  hit("use-supply").action?.();
+  expect(useSupply).toHaveBeenCalledTimes(3);
+  expect(board.isOpen()).toBe(false);
+  expect(actions.openSupply).not.toHaveBeenCalled();
+
+  state.medkit = { wait: { startedAt: 1000, readyAt: 21000 } };
+  board.open("inventory");
+  draw();
+  for (const id of ["quick-slot-0", "tool-2"])
+    expect(hit(id).label).toContain("ready in 20 seconds");
+  ui.hits.length = 0;
+  vi.spyOn(performance, "now").mockReturnValue(21001);
+  draw();
+  expect(hit("quick-slot-0").label).not.toContain("ready in");
+});
 test("storage cannot seed, bind or activate quick supplies, even after transfer", () => {
   const { board, draw, hit, actions, state, ui } = fixture();
   const item = (state.items[1] = {

@@ -5,12 +5,25 @@
  * 100% unchanged while authoritative reducers resolve consumable behavior deterministically.
  */
 export type ConsumableEffect =
-  | { readonly kind: "heal_self"; readonly healAmount: number }
+  | {
+      readonly kind: "heal_self";
+      readonly healAmount: number;
+      /** Time from start to heal. The item is used up only when the heal lands. */
+      readonly useMs: number;
+      /** Time after a heal before the same character may start another. */
+      readonly waitMs: number;
+    }
   | { readonly kind: "recharge_weapon"; readonly energyAmount: number };
 
 export const CONSUMABLE_EFFECTS: Readonly<Record<string, ConsumableEffect>> =
   Object.freeze({
-    medkit: Object.freeze({ kind: "heal_self", healAmount: 50 }),
+    // Owner decision 2026-12-22 (#470): 2 s to use, then 20 s before the next, for everyone.
+    medkit: Object.freeze({
+      kind: "heal_self",
+      healAmount: 50,
+      useMs: 2_000,
+      waitMs: 20_000,
+    }),
     "power-cell": Object.freeze({
       kind: "recharge_weapon",
       energyAmount: 60,
