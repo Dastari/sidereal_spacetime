@@ -48,6 +48,7 @@ import {
 import {
   crewWardrobeIconUrl,
   crewWardrobeItem,
+  evaRating,
   isMaglockBoots,
   isPlainClothing,
   WARDROBE_DEFINITION_PREFIX,
@@ -2663,18 +2664,19 @@ export function createInventoryUI(
     const suit = status?.connected ? status.suit : undefined;
     const source = state.containers.find((c) => c.id === item.containerId);
     const carried = isCarried(state, item);
-    const gear = crewWardrobeItem(item.definitionId);
+    const rating = evaRating(item.definitionId);
     if (
       suit &&
       actions.setSuitGear &&
       item.equipmentSlot === "helmet" &&
-      gear?.eva === "helmet" &&
+      rating?.helmet &&
       (!suit.outside || !suit.helmetSealed)
     )
       entries.push({
         id: "helmet-seal",
         icon: suit.helmetSealed ? "unlock" : "lock",
-        label: suit.helmetSealed ? "Open helmet" : "Seal helmet",
+        label: suit.helmetSealed ? "Open visor" : "Close visor",
+        hint: "H",
         action: () =>
           actions.setSuitGear?.(item.id, "helmet", !suit.helmetSealed),
       });
@@ -2691,12 +2693,7 @@ export function createInventoryUI(
         action: () =>
           actions.setSuitGear?.(item.id, "boots", !suit.maglockRequested),
       });
-    if (
-      suit &&
-      item.equipmentSlot &&
-      (gear?.eva || gear?.pressureCoverage?.length) &&
-      status?.openSuit
-    )
+    if (suit && item.equipmentSlot && rating && status?.openSuit)
       entries.push({
         id: "inspect-suit",
         icon: "suit",

@@ -316,6 +316,8 @@ export const MACHINE_HEIGHT_M: Record<Facility, number> = {
 
 /** Stock bin: 2 × 2 m, two lanes, feeds on the left and delivers on the right. */
 export const STORE = { widthM: 2, depthM: 2, heightM: 1.6, lanes: 2 } as const;
+/** Liquid tank: one cell, piped straight into the machine it stands behind. */
+export const TANK = { heightM: 1.7, units: 4000 } as const;
 /** Continuous electrical load of the drives, for later metering. */
 export const PIECE_POWER_KW: Record<PieceKind, number> = {
   straight: 0.2,

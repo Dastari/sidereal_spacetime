@@ -356,7 +356,7 @@ test("equipped EVA gear projects compact, current suit actions without granting 
     });
   };
   inspect("helmet");
-  expect(hit("helmet-seal").label).toBe("Open helmet");
+  expect(hit("helmet-seal").label).toBe("Open visor");
   const old = hit("helmet-seal").action!;
   suit.outside = true;
   draw();
@@ -365,7 +365,7 @@ test("equipped EVA gear projects compact, current suit actions without granting 
   expect(ui.hits.some((h) => h.id === "helmet-seal")).toBe(false);
   suit.helmetSealed = false;
   draw();
-  expect(hit("helmet-seal").label).toBe("Seal helmet");
+  expect(hit("helmet-seal").label).toBe("Close visor");
   hit("helmet-seal").action!();
   expect(actions.setSuitGear).toHaveBeenCalledWith("helmet", "helmet", true);
   expect(suit.helmetSealed).toBe(false);

@@ -58,6 +58,7 @@ import { onboardingCopy } from "./onboarding-copy";
 import { COMBAT_CURSOR } from "./combat-cursor";
 import {
   drawSharedEntry,
+  sharedEntryHeight,
   type SharedEntryState,
   type SharedEntryActions,
 } from "./shared-entry";
@@ -117,6 +118,7 @@ import {
 } from "./airlock-status";
 export type { AirlockStatus } from "./airlock-status";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
+import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawStatusDot } from "./kit/display/badge";
@@ -264,7 +266,13 @@ export type GameUIState = {
   shipHud?: ShipHudState;
   inventory?: InventoryState;
   objectDetails?: ObjectDetailsState;
-  suitWarning?: { reason: string; danger: boolean; due: bigint };
+  /** `note`: nothing is wrong, so show the reason alone. */
+  suitWarning?: {
+    reason: string;
+    danger: boolean;
+    due: bigint;
+    note?: boolean;
+  };
   objectMenuAt?: { x: number; y: number };
   interactionPrompt?: string;
   airlock?: AirlockStatus;
@@ -1311,18 +1319,23 @@ export function createGameUI(
         ? left > 0.25
           ? "Holding breath · " + Math.min(5, Math.ceil(left)) + " s"
           : "No air"
-        : "Unsafe for EVA";
+        : warning.note
+          ? ""
+          : "Unsafe for EVA";
       const wide = zoneSpace >= 252;
       const width = Math.min(330, wide ? zoneSpace : w - 24);
       const helmet = state.inventory?.items.find(
         (item) => item.equipmentSlot === "helmet",
       );
       const seal =
-        helmet && !state.suit?.helmetSealed && actions.inventory?.setSuitGear;
+        helmet &&
+        isVisoredHelmet(helmet.definitionId) &&
+        !state.suit?.helmetSealed &&
+        actions.inventory?.setSuitGear;
       drawButton(
         ui,
         "suit-warning",
-        warning.reason + " · " + text + (seal ? " · Seal" : ""),
+        [warning.reason, text, seal ? "Close" : ""].filter(Boolean).join(" · "),
         {
           x: wide ? zoneLeft + (zoneSpace - width) / 2 : (w - width) / 2,
           y: wide ? 14 : topHud.bottom + 6,
@@ -1562,35 +1575,49 @@ export function createGameUI(
       showCombat ? clearance(weapon) : h,
     );
     let destinationPanel: Rect | undefined;
-    let navigationTop = Math.max(
-      topHud.bottom + 14,
-      Math.min(narrow ? 106 : 140, navBottom - 245),
-    );
-    if (
+    const offer =
       state.hasActor &&
       state.connected &&
       navVisible &&
-      state.sharedEntry &&
+      h > 360 &&
       currentActions.sharedEntry &&
-      h > 360
-    ) {
-      navigationTop += drawSharedEntry(
+      state.sharedEntry;
+    // Beside the ship's own bar the panels may start right under Menu.
+    const besideBar = navX > topHud.vessel.x + topHud.vessel.w + 8;
+    const navLimit =
+      (besideBar ? menuButton.y + menuButton.h : topHud.bottom) + 10;
+    const navRoom = navBottom - navLimit;
+    const destinationRoom = state.destinations.length ? 163 : 0;
+    // The full offer when it fits above the destination, else a brief one.
+    const brief =
+      !!offer &&
+      sharedEntryHeight(ui, navWidth, offer) + destinationRoom > navRoom;
+    const offerHeight = offer
+      ? sharedEntryHeight(ui, navWidth, offer, brief) + 10
+      : 0;
+    let navigationTop = Math.max(
+      offer ? navLimit : topHud.bottom + 14,
+      Math.min(
+        narrow ? 106 : 140,
+        navBottom - (offer ? offerHeight + destinationRoom - 10 : 245),
+      ),
+    );
+    if (offer) {
+      drawSharedEntry(
         ui,
-        {
-          x: navX,
-          y: navigationTop,
-          w: navWidth,
-        },
-        state.sharedEntry,
+        { x: navX, y: navigationTop, w: navWidth },
+        offer,
         liveSharedEntryActions,
+        brief,
       );
+      navigationTop += offerHeight;
     }
     if (
       state.hasActor &&
       state.connected &&
       navVisible &&
       state.destinations.length &&
-      h - navigationTop >= 153 &&
+      (offer ? navBottom : h) - navigationTop >= 153 &&
       h > 360
     ) {
       const destination =

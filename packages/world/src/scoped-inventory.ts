@@ -562,12 +562,13 @@ export function equipScopedCargo(
 export function inspectScopedCargo(
   repo: CargoInventoryReader,
   rootContainerId: string,
+  /** The same for every root of one read, so a caller with many roots resolves it once. */
+  access = resolveCargoAccess(repo),
 ) {
   const empty = {
     containers: [] as CargoContainerProjection[],
     items: [] as CargoItemProjection[],
   };
-  const access = resolveCargoAccess(repo);
   if (
     "ok" in access ||
     repo.rootForContainer(rootContainerId) !== rootContainerId
