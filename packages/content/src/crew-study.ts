@@ -93,8 +93,12 @@ export const CREW_STUDY_PILOT_CHAIR = {
 export const CREW_STUDY_BASE = `/assets/crew/${CREW_STUDY.revision}/`;
 /** Game-owned Blender refit; the imported study snapshots remain byte-exact. Provisional. */
 export const CREW_REFIT = refit;
+const GUN_CATALOGS: readonly {
+  revision: string;
+  items: Record<string, { files: Record<string, StudyFile> }>;
+}[] = [guns, legends];
 const GUN_FILES = new Map(
-  [guns, legends].flatMap(({ revision, items }) =>
+  GUN_CATALOGS.flatMap(({ revision, items }) =>
     Object.values(items).flatMap(({ files }) =>
       Object.values(files).map((f) => [f.file, revision] as const),
     ),
