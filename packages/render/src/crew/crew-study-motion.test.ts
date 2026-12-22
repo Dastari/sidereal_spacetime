@@ -6,6 +6,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { BATON } from "@sidereal/content/weapon-feel";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import {
   VOXEL_CREW_ANKLE_HEIGHT_M,
@@ -214,6 +215,32 @@ describe("study rig movement", () => {
     };
     return { engine, scene, crew, held, frames };
   }
+
+  it("brings a baton down when its contact is shown", async () => {
+    const { engine, scene, crew, held, frames } = await loadArmedStudy();
+    try {
+      held.set("baton");
+      await vi.waitFor(() => expect(held.phase).toBe("held"));
+      const pose = { ...move, moving: false, holdPose: "scoped" } as const;
+      crew.update({ ...pose, shotSequence: 1n });
+      frames(60);
+      crew.update({ ...pose, shotSequence: 2n });
+      const heights = Array.from({ length: 40 }, () => {
+        frames(1);
+        return crew.joints.get("hand.R")!.getAbsolutePosition().y;
+      });
+      const frameAt = (s: number) => Math.round(s / 0.016);
+      const raised = heights.indexOf(Math.max(...heights));
+      expect(raised).toBeLessThan(frameAt(BATON.contactS));
+      const contact = heights[frameAt(BATON.contactS)];
+      expect(contact).toBeLessThan(heights[raised] - 0.1);
+      expect(contact).toBeGreaterThan(Math.min(...heights));
+    } finally {
+      crew.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
 
   it("keeps the scoped prop silhouettes clear of the moving study head", async () => {
     const { engine, scene, crew, held, frames } = await loadArmedStudy();

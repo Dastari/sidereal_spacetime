@@ -290,6 +290,7 @@ export function applySystemMap(
     const row = ctx.db.systemBody.id.find(b.id)!,
       motion = ctx.db.bodyWorldMotion.bodyId.find(b.id)!,
       cell = spatialCell(b);
+    ctx.db.worldDrift.id.delete(b.id);
     ctx.db.systemBody.id.update({
       ...row,
       height: b.height,

@@ -33,7 +33,7 @@ import {
   type StationSink,
 } from "./station/geometry";
 import { movedStationGlows, stationGlowCards } from "./station/glow-cards";
-import { stationPaletteRow, type StationMaterials } from "./station/materials";
+import { stationRoomRow, type StationMaterials } from "./station/materials";
 import type { StationPieceSet } from "./station/pieces";
 import type { StationKit, StationKitLayer } from "./station-kit/kit-file";
 import { stationKitPieces } from "./station-kit/kit-pieces";
@@ -584,9 +584,7 @@ export function stationWaysKit(
 ): StationWaysPainters {
   const pieces = wayPieces(kit),
     lamps = new Map<StationSignal, Material>(),
-    rows = new Map(
-      plan.rooms.map((r) => [r.id, stationPaletteRow(plan, r.district)]),
-    );
+    rows = new Map(plan.rooms.map((r) => [r.id, stationRoomRow(plan, r)]));
   const rowOf = (room: string | undefined) => rows.get(room ?? "") ?? 0;
   const lampOf = (signal: StationSignal) => {
     let lamp = lamps.get(signal);

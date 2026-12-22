@@ -31,6 +31,7 @@ import {
   type ShipPrefabBinding,
 } from "./ship-logic";
 import { POWER_STEP_SECONDS } from "@sidereal/sim/ship-power";
+import { openToStationAir } from "./station-berths";
 import { airlockFieldPowered, compartmentAtmosphereId } from "./airlock-field";
 import { prefabPowerReady } from "./ship-power";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -158,6 +159,7 @@ export function isCompartmentSealed(
     (entry) =>
       entry.room !== compartmentId ||
       !logicDoorOpen(ctx.db, binding, entry.id) ||
+      openToStationAir(ctx.db, shipId, entry.id) ||
       airlockFieldPowered(ctx, binding, entry.id),
   );
 }
