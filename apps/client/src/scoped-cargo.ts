@@ -17,6 +17,8 @@ type Move = {
   y: number;
   rotated: boolean;
 };
+/** Nothing changed, and other items may still fit. */
+class NoRoom extends Error {}
 type Revision = { id: string; revision: bigint };
 export interface CargoRead {
   inventory: InventoryState;
@@ -172,13 +174,18 @@ export function planCargoMove(
   ] as const;
   let location;
   if (destination?.slotPolicy !== undefined) {
-    location = planCompartment(
-      snapshot,
-      item,
-      destination,
-      destination.slotPolicy,
-      exact,
-    );
+    try {
+      location = planCompartment(
+        snapshot,
+        item,
+        destination,
+        destination.slotPolicy,
+        exact,
+      );
+    } catch (error) {
+      if (!destination.slotPolicy) throw error;
+      throw new NoRoom((error as Error).message);
+    }
     placeInventoryItem(...constraints, location);
   } else if (exact) {
     location = exact;
@@ -188,7 +195,12 @@ export function planCargoMove(
       if (location) break;
     }
   }
-  if (!location) throw Error("No compatible storage space is available.");
+  if (!location)
+    throw new NoRoom(
+      destinationId
+        ? "No room for this item there, or it is too heavy."
+        : "No room for this item in your backpack or pockets, or it is too heavy to carry.",
+    );
   return {
     itemId,
     expectedItemRevision: revision("item", itemId),
@@ -255,6 +267,8 @@ export async function moveScopedCargo(
     "Transfer accepted; waiting for refreshed inventory. Reopen storage before continuing.",
   );
 }
+/** Move everything that fits and leave the rest, as the server does for other
+ * storage. A refusal or a change by someone else still ends the batch. */
 export async function moveCargoBatch(
   c: DbConnection,
   sourceId: string,
@@ -264,14 +278,23 @@ export async function moveCargoBatch(
     .inventory.items.filter((i) => i.containerId === sourceId)
     .map((i) => i.id);
   let completed = 0;
-  try {
-    for (const id of ids) {
+  for (const id of ids)
+    try {
       await moveScopedCargo(c, id, destinationId, undefined, sourceId);
       completed++;
+    } catch (error) {
+      if (error instanceof NoRoom) continue;
+      throw Error(
+        `${completed} of ${ids.length} items transferred. ${cargoFailure(error)}`,
+      );
     }
-  } catch (error) {
+  const left = ids.length - completed;
+  if (left)
     throw Error(
-      `${completed} of ${ids.length} items transferred. ${cargoFailure(error)}`,
+      completed
+        ? `${completed} of ${ids.length} items transferred. No room for the other ${left}, or too heavy.`
+        : destinationId
+          ? "None of these items fit there."
+          : "None of these items fit in your backpack or pockets, or they are too heavy to carry.",
     );
-  }
 }

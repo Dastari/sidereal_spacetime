@@ -25,6 +25,29 @@ export interface StationRoomLayout {
   sides: StationSide[];
 }
 
+/** The look of a room's walls and floor, from what the plan says it is. */
+export type StationRoomStyle =
+  "public" | "works" | "medical" | "garden" | "bay";
+const DISTRICT_STYLE: Record<string, StationRoomStyle> = {
+  works: "works",
+  freight: "works",
+  medical: "medical",
+};
+export const stationRoomStyle = ({
+  kind,
+  district,
+}: Pick<CompiledStationRoom, "kind" | "district">): StationRoomStyle =>
+  kind === "bay" ? "bay" : (DISTRICT_STYLE[district] ?? "public");
+export const stationIsWorks = (district: string | undefined) =>
+  district !== undefined && DISTRICT_STYLE[district] === "works";
+/** The same number for the same words, so a room always looks the same. */
+export function stationSeed(...parts: readonly (string | number)[]) {
+  let seed = 5381;
+  for (const c of parts.join("|"))
+    seed = (Math.imul(seed, 33) + c.charCodeAt(0)) >>> 0;
+  return seed;
+}
+
 const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
 
 export function stationRoomLayout(

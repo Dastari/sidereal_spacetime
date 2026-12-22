@@ -7,7 +7,7 @@ import {
 } from "@sidereal/sim/combat-damage";
 import type world from "./index";
 import { ownGameShipAccess } from "./game-ship-access-authority";
-import { visibleShipMotion } from "./shared-world-views";
+import { visibleShipIds } from "./shared-world-views";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -228,7 +228,7 @@ export function ownShipShields(ctx: ReadContext) {
 }
 
 export function visibleShieldImpacts(ctx: ReadContext) {
-  const ids = new Set(visibleShipMotion(ctx).map((m) => m.shipId));
+  const ids = new Set(visibleShipIds(ctx));
   const [access] = ownGameShipAccess(ctx);
   if (access && ctx.db.character.id.find(access.characterId)?.connected)
     ids.add(access.shipId);
