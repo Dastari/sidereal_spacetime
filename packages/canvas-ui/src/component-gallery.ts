@@ -1,5 +1,4 @@
 import { drawRepairStock } from "./repair-stock";
-import { createSlotGallery } from "./slot-gallery";
 import { createWindowGallery } from "./window-gallery";
 import { createMachineDemo } from "./machines/gallery";
 import { drawSlot } from "./slot-grid";
@@ -100,7 +99,6 @@ export const galleryPages = [
   "Contact",
   "Smelter",
   "Recycler",
-  "Slots",
   "Fabricator",
   "Windows",
   "Factions",
@@ -253,7 +251,6 @@ export function createComponentGallery(
     microdrive: 3,
   };
   let sampleRevision = 1n;
-  const slotsDemo = createSlotGallery(ui, machineArt);
   const windowsDemo = createWindowGallery(ui);
   const close = () => {
     chairMenu = undefined;
@@ -350,15 +347,13 @@ export function createComponentGallery(
             ? smelter.title
             : galleryPages[page] === "Recycler"
               ? recycler.title
-              : galleryPages[page] === "Slots"
-                ? "Inventory"
-                : "Interface components",
+              : "Interface components",
         frame,
         true,
         () => {},
         close,
       );
-      const machine = ["Smelter", "Recycler", "Slots", "Windows"].includes(
+      const machine = ["Smelter", "Recycler", "Windows"].includes(
         galleryPages[page],
       );
       const shortMachine = machine && frame.h < 362 && frame.w >= 500;
@@ -563,10 +558,6 @@ export function createComponentGallery(
           );
           maximumScroll = Math.max(0, height - content.h);
         });
-        return true;
-      }
-      if (galleryPages[page] === "Slots") {
-        slotsDemo(content);
         return true;
       }
       if (galleryPages[page] === "Windows") {

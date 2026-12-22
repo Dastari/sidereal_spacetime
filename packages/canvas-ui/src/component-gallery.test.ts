@@ -394,49 +394,44 @@ test("machine specimens use the machine title and keep touch targets inside ever
     }
 });
 
-test("Windows gallery exercises managed windows, compact context menus, dialogs, and desktop/touch sizes", () => {
-  const { ui, controls, gallery } = fixture();
-  gallery.open("Windows");
+test("the Windows page runs a real machine beside a list with menus and a dialog", () => {
   for (const [w, h] of [
     [1280, 810],
     [390, 844],
     [844, 390],
   ]) {
-    ui.width = w;
-    ui.height = h;
-    ui.hits = [];
-    controls.clear();
-    gallery.draw();
-    expect(controls.has("wm-toggle-smelter")).toBe(true);
-    expect(controls.has("wm-toggle-cargo")).toBe(true);
-    expect(controls.has("wm-open-dialog")).toBe(true);
-    if (w < 540) {
-      expect(controls.has("wm-tab-wm-smelter")).toBe(true);
-      expect(controls.has("wm-tab-wm-cargo")).toBe(true);
-      expect(
-        ui.hits.find((hit) => hit.id === "wm-tab-wm-smelter")!.rect.h,
-      ).toBeGreaterThanOrEqual(44);
+    const f = kitFixture(w, h);
+    if (w < 1000) f.ui.pointerType = "touch";
+    const gallery = createComponentGallery(f.ui);
+    gallery.open("Windows");
+    f.ui.draw = () => {
+      gallery.draw();
+    };
+    f.paint();
+    for (const id of ["wm-toggle-smelter", "wm-toggle-cargo", "wm-open-dialog"])
+      expect(f.find(id)).toBeDefined();
+    if (w < 1000) {
+      expect(f.find("wm-tab-wm-cargo").rect.h).toBeGreaterThanOrEqual(44);
+      expect(f.find("wm-tab-wm-smelter").rect.h).toBeGreaterThanOrEqual(44);
+      f.click("wm-tab-wm-smelter");
+      f.paint();
     }
+    expect(f.find("demo-small-smelter-load").rect.w).toBeGreaterThan(0);
+    if (w !== 1280) continue;
+    f.click("wm-cargo-more-iron-ore");
+    f.paint();
+    expect(f.find("wm-menu-inspect-iron-ore")).toBeDefined();
+    expect(f.find("wm-menu-jettison-iron-ore")).toBeDefined();
+    f.key("Escape");
+    f.paint();
+    const ask = vi.spyOn(f.ui, "openDialog");
+    f.click("wm-open-dialog");
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "jettison-iron-ore",
+        title: "Jettison Iron ore?",
+        tone: "danger",
+      }),
+    );
   }
-
-  // Open context menu from Cargo item overflow button and trigger dialog from top toolbar.
-  ui.width = 1280;
-  ui.height = 810;
-  ui.hits = [];
-  controls.clear();
-  gallery.draw();
-  controls.get("wm-cargo-more-iron-ore")!.action();
-  ui.hits = [];
-  gallery.draw();
-  expect(ui.hits.some((h) => h.id === "wm-menu-inspect-iron-ore")).toBe(true);
-  expect(ui.hits.some((h) => h.id === "wm-menu-jettison-iron-ore")).toBe(true);
-
-  controls.get("wm-open-dialog")!.action();
-  expect(ui.openDialog).toHaveBeenCalledWith(
-    expect.objectContaining({
-      id: "purge-smelter",
-      title: "Purge smelter queue?",
-      tone: "danger",
-    }),
-  );
 });

@@ -178,7 +178,6 @@ export const sampleCatalog: ReadonlyMap<string, Product> = new Map([
     }),
   ),
 ]);
-export const sampleIron = sampleCatalog.get("iron-ingot")!;
 
 export interface BenchOptions {
   readonly facility: Facility;
