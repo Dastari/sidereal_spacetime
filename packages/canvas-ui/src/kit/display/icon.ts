@@ -185,6 +185,10 @@ export function drawIcon(
   c.restore();
 }
 
+/** An icon as a painter, for menus and windows that take one. */
+export const iconPainter =
+  (name: KitIcon) => (ui: CanvasUI, r: Rect, color: string) =>
+    drawIcon(ui, r, name, { color });
 /** Adapter for `ui.button({ icon })` and media slots. */
 export const iconMedia = (name: KitIcon, color?: string) => ({
   draw: (ui: CanvasUI, r: Rect, state: { tone: string }) =>

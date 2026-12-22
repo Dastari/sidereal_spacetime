@@ -9,6 +9,7 @@ import { createScrollArea } from "./kit/data/scroll-area";
 import {
   drawButton,
   drawIcon,
+  iconPainter,
   drawSectionHeading,
   drawSeparator,
   drawText,
@@ -40,9 +41,6 @@ const tabIcons: Record<MenuTab, KitIcon> = {
   Crew: "user",
   Account: "key",
 };
-/** Icons of the window kit take a painter for names outside their own set. */
-const mark = (name: KitIcon) => (ui: CanvasUI, r: Rect, color: string) =>
-  drawIcon(ui, r, name, { color });
 const serviceIcons: Readonly<Record<string, KitIcon>> = {
   "ship-systems": "gauge",
   "inventory-operations": "backpack",
@@ -448,7 +446,7 @@ export function createSystemMenu(ui: CanvasUI) {
         id: ID,
         title: "System menu",
         rect: centred,
-        icon: mark("settings"),
+        icon: iconPainter("settings"),
         minimumWidth: 340,
         minimumHeight: 320,
         minimizable: false,
@@ -462,7 +460,7 @@ export function createSystemMenu(ui: CanvasUI) {
             const items: NavItem[] = MENU_TABS.map((name) => ({
               id: name,
               label: name,
-              icon: mark(tabIcons[name]),
+              icon: iconPainter(tabIcons[name]),
             }));
             list.draw({ ...viewport, w: side }, (view) =>
               drawVerticalTabs(

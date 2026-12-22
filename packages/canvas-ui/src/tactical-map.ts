@@ -19,7 +19,7 @@ import {
 import { clamp } from "./kit/data/interaction";
 import { drawButton, drawIconButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
-import { drawIcon } from "./kit/display/icon";
+import { drawIcon, iconPainter } from "./kit/display/icon";
 import { alpha, drawText, textWidth } from "./kit/display/text";
 import {
   closeMenu,
@@ -856,7 +856,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (id === "station" && actions.sentinelWaypoint)
       entries.push({
         id: "approach",
-        icon: "waypoint",
+        icon: iconPainter("waypoint"),
         label: "Set approach waypoint",
         action: actions.sentinelWaypoint,
       });
@@ -864,21 +864,21 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       if (nav.canPilot)
         entries.push({
           id: "pilot",
-          icon: "autopilot",
+          icon: iconPainter("autopilot"),
           label: nav.active ? "Cancel autopilot" : "Autopilot",
           shortcut: "p",
           action: togglePilot,
         });
       entries.push({
         id: "clear",
-        icon: "close",
+        icon: iconPainter("close"),
         label: "Clear waypoint",
         action: () => actions.waypoint?.(),
       });
     } else if (id !== "ship")
       entries.push({
         id: "waypoint",
-        icon: "waypoint",
+        icon: iconPainter("waypoint"),
         label: "Set waypoint",
         action: () => actions.waypoint?.({ x: point.x, y: point.y }),
       });
@@ -886,13 +886,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     entries.push(
       {
         id: "zoom",
-        icon: "zoom-in",
+        icon: iconPainter("zoom-in"),
         label: target?.nearby ? "Show nearby bodies" : "Zoom here",
         action: () => view.focus([point.x, point.y], scale / 5),
       },
       {
         id: "centre",
-        icon: "locate",
+        icon: iconPainter("locate"),
         label: "Centre here",
         action: () => view.focus([point.x, point.y]),
       },

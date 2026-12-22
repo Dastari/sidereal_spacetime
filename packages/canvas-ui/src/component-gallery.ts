@@ -16,7 +16,6 @@ import {
 } from "./fire-control";
 import { drawShipRearm, rearmHeight } from "./ship-rearm";
 import { drawChartGrid, drawStationBeacon } from "./tactical-map";
-import { drawSystemsGrid } from "./systems-map";
 import { createObjectDetailsUI, drawObjectActions } from "./object-details";
 import { drawHatchGuidance } from "./hatch-guidance";
 import { drawTrainingSelectors, trainingGroups } from "./training";
@@ -202,7 +201,6 @@ export function createComponentGallery(
   let phase = "Crew";
   let order = "Name";
   let circuit = 0;
-  let node = "A";
   const routes = [
     { axis: 0, offset: 0 },
     { axis: 0, offset: 0 },
@@ -707,55 +705,6 @@ export function createComponentGallery(
           );
         else
           ui.text("Enlarge to edit routes.", r.x, r.y, 13, palette.muted, r.w);
-        if (content.h >= routePlannerHeight + 155) {
-          const points = new Map<string, [number, number]>([
-            ["A", [-2, 0]],
-            ["B", [2, 0]],
-          ]);
-          drawSystemsGrid(
-            ui,
-            { ...content, y: content.y + routePlannerHeight + 8, h: 150 },
-            {
-              hulls: [
-                {
-                  loops: [
-                    [
-                      [-3, -1],
-                      [3, -1],
-                      [3, 1],
-                      [-3, 1],
-                    ],
-                  ],
-                  plate: false,
-                },
-              ],
-              walls: [],
-              locations: points,
-              thermal: new Map(),
-              planned: [],
-              installed: [],
-              skipped: 0,
-            },
-            Array.from(points, ([id, position]) => ({
-              id,
-              position,
-              label: id,
-            })),
-            [
-              {
-                from: "A",
-                to: "B",
-                channel: circuit ? "data" : "power",
-                points: [...points.values()],
-              },
-            ],
-            node,
-            (id) => {
-              node = id;
-              change();
-            },
-          );
-        }
         return true;
       }
       if (galleryPages[page] === "Placement") {

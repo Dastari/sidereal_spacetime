@@ -1,7 +1,33 @@
-import { contains, type Rect } from "./layout";
-import { palette, type CanvasUI } from "./toolkit";
-import { systemsDesignLayout } from "./systems-design-layout";
+import {
+  drawSegmented,
+  drawToggleGroup,
+  type ChoiceItem,
+} from "./kit/choices/toggles";
+import { drawFactList } from "./kit/data/facts";
+import { drawRowContent } from "./kit/data/list-row";
+import {
+  createMapView,
+  MAP_PAPER,
+  type MapLine as SceneLine,
+  type MapScene,
+} from "./kit/data/map-view";
+import { drawStatusMessage } from "./kit/data/paint";
+import { createScrollArea } from "./kit/data/scroll-area";
+import { createVirtualList } from "./kit/data/virtual-list";
+import {
+  drawButton,
+  drawIcon,
+  drawIconButton,
+  drawSectionHeading,
+  drawSurface,
+  drawText,
+  type KitIcon,
+} from "./kit/display";
+import { alpha, chamfer, textWidth } from "./kit/display/text";
+import type { Rect } from "./layout";
 import type { ComponentDirectory, ShipSystemsState } from "./ship-systems";
+import { planningDeckLayout } from "./systems-design-layout";
+import { palette, type CanvasUI } from "./toolkit";
 
 export type MapPoint = readonly [number, number];
 export type MapLine = {
@@ -21,7 +47,7 @@ export type SystemsMap = {
   planned: MapLine[];
   skipped: number;
 };
-const channels = ["power", "data", "coolant", "fuel", "ventilation"] as const;
+/** Each service keeps one colour on every map, in the list and in the legend. */
 const colors: Record<string, string> = {
   power: "#ffc958",
   data: "#5be3ff",
@@ -31,8 +57,24 @@ const colors: Record<string, string> = {
   fuel: "#ed98cf",
   ventilation: "#7de29a",
 };
-const channelNames = ["Electrical", "Data", "Coolant", "Fuel", "Air"];
+const PRODUCES = "#ff8a45",
+  REJECTS = "#68deff";
+const CHANNELS = {
+  power: ["Electrical", "bolt"],
+  data: ["Data", "network"],
+  coolant: ["Coolant", "snowflake"],
+  fuel: ["Fuel", "fuel"],
+  ventilation: ["Air", "life-support"],
+} as const satisfies Record<string, readonly [string, KitIcon]>;
+type Channel = keyof typeof CHANNELS;
+const ORDER = Object.keys(CHANNELS) as Channel[];
 type Layer = "Installed" | "Plan" | "Heat";
+const NOTES: Record<Layer, string> = {
+  Installed: "Installed runs and signals. Implicit links are not shown.",
+  Plan: "Local plan. Dashed runs do not change the ship.",
+  Heat: "Catalogue ratings. Live temperatures are not available.",
+};
+
 export function mapLines(map: SystemsMap, mode: Layer, channel: string) {
   if (mode === "Heat") return [];
   return (mode === "Installed" ? map.installed : map.planned).filter(
@@ -43,195 +85,155 @@ export function mapLines(map: SystemsMap, mode: Layer, channel: string) {
   );
 }
 
-export function mapProjection(r: Rect, model: SystemsMap) {
-  const pts = [
+/** The hull, its walls and the box around them, which change only with the ship. */
+function shell(model: SystemsMap): Pick<MapScene, "bounds" | "areas"> & {
+  walls: readonly SceneLine[];
+} {
+  const points = [
     ...model.hulls.flatMap((h) => h.loops.flat()),
     ...model.locations.values(),
   ];
-  const xs = pts.map((p) => p[0]),
-    ys = pts.map((p) => p[1]);
-  const left = Math.min(0, ...xs),
-    right = Math.max(0, ...xs),
-    top = Math.max(0, ...ys),
-    bottom = Math.min(0, ...ys);
-  const scale = Math.max(
-    0.01,
-    Math.min(
-      (r.w - 62) / Math.max(1, right - left),
-      (r.h - 80) / Math.max(1, top - bottom),
-    ),
-  );
-  const point = ([x, y]: MapPoint): MapPoint => [
-    r.x + r.w / 2 + (x - (left + right) / 2) * scale,
-    r.y + r.h / 2 - (y - (top + bottom) / 2) * scale,
-  ];
-  return { point, scale };
-}
-
-type Pin = { id: string; label: string; position: MapPoint; color?: string };
-export function drawSystemsGrid(
-  ui: CanvasUI,
-  r: Rect,
-  model: SystemsMap,
-  pins: Pin[],
-  lines: MapLine[],
-  highlight: string,
-  select: (id: string) => void,
-  plan = false,
-) {
-  const c = ui.ctx;
-  const { point, scale } = mapProjection(r, model);
-  const path = (points: MapPoint[]) => {
-    points.forEach((p, i) => {
-      const [x, y] = point(p);
-      if (i) c.lineTo(x, y);
-      else c.moveTo(x, y);
-    });
+  const range = (i: 0 | 1) => {
+    const values = points.map((p) => p[i]);
+    return values.length ? [Math.min(...values), Math.max(...values)] : [-1, 1];
   };
-  ui.scrollRegion(r, () => {
-    c.save();
-    c.fillStyle = "#04101e";
-    c.fillRect(r.x, r.y, r.w, r.h);
-    const [ox, oy] = point([0, 0]);
-    const step = scale * Math.max(1, Math.ceil(14 / scale));
-    c.strokeStyle = "#112b40";
-    c.lineWidth = 1;
-    c.beginPath();
-    for (let x = (ox % step) + r.x - (r.x % step); x < r.x + r.w; x += step) {
-      c.moveTo(x, r.y);
-      c.lineTo(x, r.y + r.h);
-    }
-    for (let y = (oy % step) + r.y - (r.y % step); y < r.y + r.h; y += step) {
-      c.moveTo(r.x, y);
-      c.lineTo(r.x + r.w, y);
-    }
-    c.stroke();
-    for (const hull of model.hulls) {
-      c.beginPath();
-      for (const loop of hull.loops) {
-        path(loop);
-        c.closePath();
-      }
-      c.fillStyle = hull.plate ? "#1e3656ad" : "#163d57a8";
-      c.fill("evenodd");
-      c.strokeStyle = hull.plate ? "#486587" : "#79c9ec";
-      c.lineWidth = 1.7;
-      c.stroke();
-    }
-    c.beginPath();
-    for (const wall of model.walls) path(wall);
-    c.strokeStyle = "#87aecc9c";
-    c.lineWidth = 2;
-    c.stroke();
-    for (const focused of [false, true])
-      for (const link of lines) {
-        if ((link.from === highlight || link.to === highlight) !== focused)
-          continue;
-        c.beginPath();
-        path(link.points);
-        c.strokeStyle = link.broken
-          ? palette.red
-          : (colors[link.channel] ?? palette.text);
-        c.globalAlpha = focused || link.broken ? 1 : 0.55;
-        c.lineWidth = focused ? 3 : 1.7;
-        c.lineJoin = "round";
-        c.setLineDash(
-          link.broken
-            ? [4, 6]
-            : plan
-              ? [8, 4]
-              : link.channel === "signal"
-                ? [2, 3]
-                : [],
-        );
-        c.stroke();
-      }
-    c.restore();
-    // Keep co-located deck, wall and exterior devices individually pickable.
-    const taken: Rect[] = [];
-    const size = Math.max(25, Math.min(34, Math.floor(scale * 0.85)));
-    for (const pin of pins) {
-      const [ax, ay] = point(pin.position);
-      const rect = (dx: number, dy: number) => ({
-        x: Math.max(r.x, Math.min(r.x + r.w - size, ax - size / 2 + dx)),
-        y: Math.max(r.y, Math.min(r.y + r.h - size, ay - size / 2 + dy)),
-        w: size,
-        h: size,
-      });
-      let spot = rect(0, 0);
-      search: for (let ring = 0; ring <= 5; ring++) {
-        for (let dy = -ring; dy <= ring; dy++)
-          for (let dx = -ring; dx <= ring; dx++) {
-            if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-            const test = rect(dx * (size + 4), dy * (size + 4));
-            if (
-              taken.every(
-                (p) =>
-                  Math.abs(test.x - p.x) >= size + 2 ||
-                  Math.abs(test.y - p.y) >= size + 2,
-              )
-            ) {
-              spot = test;
-              break search;
-            }
-          }
-      }
-      taken.push(spot);
-      const active = highlight === pin.id;
-      const cx = spot.x + size / 2,
-        cy = spot.y + size / 2;
-      const linked = lines.some(
-        (l) =>
-          (l.from === highlight && l.to === pin.id) ||
-          (l.to === highlight && l.from === pin.id),
-      );
-      c.save();
-      if (Math.hypot(ax - cx, ay - cy) > 1) {
-        c.strokeStyle = active ? palette.text : "#82a9cc";
-        c.lineWidth = 1;
-        c.beginPath();
-        c.moveTo(ax, ay);
-        c.lineTo(cx, cy);
-        c.stroke();
-      }
-      if (pin.color || active || linked) {
-        c.fillStyle = pin.color ?? (active ? palette.text : palette.blue);
-        c.fillRect(spot.x - 2, spot.y - 2, size + 4, size + 4);
-      }
-      c.restore();
-      ui.button("node-" + pin.id, pin.label, spot, () => select(pin.id), {
-        selected: active,
-      });
-    }
-  });
+  const [west, east] = range(0),
+    [south, north] = range(1);
+  return {
+    bounds: [west, south, east, north],
+    areas: model.hulls.map((hull, i) => ({
+      id: `hull-${i}`,
+      loops: hull.loops,
+      tone: hull.plate ? "plate" : "hull",
+    })),
+    walls: model.walls.map((points, i) => ({
+      id: `wall-${i}`,
+      points,
+      color: alpha(palette.muted, 0.7),
+      width: 2,
+      look: "under",
+    })),
+  };
 }
 
-export function createSystemsMapView() {
+/** A map of the ship with its installed runs, the local plan and rated heat. */
+export function createSystemsMapView(ui: CanvasUI) {
   let selected = "",
     mode: Layer = "Installed",
-    channel: (typeof channels)[number] = "power",
-    listScroll = 0,
-    detailScroll = 0;
-  let layout = systemsDesignLayout(1280, 800);
-  function select(id: string) {
+    channel: Channel = "power",
+    lit = "";
+  /** On an upright phone one pane shows the components or the details. */
+  let pane: "components" | "details" = "components";
+  const map = createMapView(ui, "ship-map", {
+    label: "Map of the ship",
+    limits: [0.005, 1],
+    margin: 34,
+    markId: (id) => "node-" + id,
+  });
+  const list = createVirtualList<ComponentDirectory[number]>(ui, "map-rows", {
+    label: "Components",
+  });
+  const details = createScrollArea(ui, "map-details", { label: "details" });
+  let built: { model: SystemsMap; shell: ReturnType<typeof shell> } | undefined;
+  const select = (id: string) => {
     selected = id;
-    detailScroll = 0;
+    pane = "details";
+    list.reveal(id);
+    details.scrollTo({ y: 0 });
+  };
+
+  function drawToolbar(
+    layout: ReturnType<typeof planningDeckLayout>,
+    model: SystemsMap,
+    canPlan: boolean,
+    edit: () => void,
+  ) {
+    drawSegmented(ui, "map", layout.mode, {
+      label: "Map",
+      options: (["Installed", "Plan", "Heat"] as const).map((value) => ({
+        value,
+        label: value,
+      })),
+      value: mode,
+      change: (next) => {
+        mode = next;
+        details.scrollTo({ y: 0 });
+      },
+    });
+    const { fit } = layout;
+    const reason = canPlan ? undefined : "No plan is available for this ship.";
+    if (fit.w < 90)
+      drawIconButton(ui, "map-edit", "layers", "Edit local plan", fit, edit, {
+        variant: "secondary",
+        disabled: !canPlan,
+        reason,
+      });
+    else
+      drawButton(ui, "map-edit", "Edit plan", fit, edit, {
+        icon: fit.w >= 108 ? "layers" : undefined,
+        fontSize: 15,
+        disabled: !canPlan,
+        reason,
+      });
+    const counted = mode === "Heat" ? "Installed" : mode;
+    const rows =
+      layout.channels.length > 1
+        ? [ORDER.slice(0, 3), ORDER.slice(3)]
+        : [ORDER];
+    rows.forEach((row, i) => {
+      const each = layout.channels[i].w / row.length - 6;
+      const icons = layout.stacked || each >= 120 || each < 96;
+      drawToggleGroup(ui, "map", layout.channels[i], {
+        label: "Service",
+        options: row.map((value): ChoiceItem<Channel> => {
+          const [label, icon] = CHANNELS[value];
+          return {
+            value,
+            label,
+            count:
+              layout.stacked || each < 150
+                ? undefined
+                : mapLines(model, counted, value).length,
+            icon: icons
+              ? (ui, r, color) => drawIcon(ui, r, icon, { color })
+              : undefined,
+          };
+        }),
+        value: mode === "Heat" ? [] : row.filter((c) => c === channel),
+        change: (next) => {
+          // One service at a time. Pressing the shown one keeps it.
+          channel = next.find((c) => c !== channel) ?? next[0] ?? channel;
+          if (mode === "Heat") mode = "Installed";
+          details.scrollTo({ y: 0 });
+        },
+      });
+    });
   }
+
+  /** A line of text on the map, on a strip that keeps it readable. */
+  function strip(text: string, x: number, y: number, w: number, color: string) {
+    const width = Math.min(w, textWidth(ui, text, 14) + 16);
+    ui.ctx.fillStyle = alpha(MAP_PAPER, 0.84);
+    chamfer(ui, { x, y, w: width, h: 24 }, 5);
+    ui.ctx.fill();
+    drawText(ui, text, x + 8, y + 4, { size: 14, color, width: width - 14 });
+  }
+
   return {
     reset() {
-      selected = "";
+      selected = lit = "";
       mode = "Installed";
       channel = "power";
-      listScroll = detailScroll = 0;
+      pane = "components";
+      map.fit();
+      details.scrollTo({ y: 0 });
     },
-    scroll(delta: number, x?: number, y?: number) {
-      if (x !== undefined && contains(layout.inspector, x, y ?? 0))
-        detailScroll = Math.max(0, detailScroll + delta);
-      else listScroll = Math.max(0, listScroll + delta);
+    scroll(delta: number, x?: number) {
+      // Under a pointer the map and the panes take the wheel themselves.
+      if (x === undefined) details.scrollBy(0, delta);
       return true;
     },
     draw(
-      ui: CanvasUI,
       state: ShipSystemsState,
       model: SystemsMap,
       rows: ComponentDirectory,
@@ -239,303 +241,328 @@ export function createSystemsMapView() {
       press: (id: string) => void,
       edit: () => void,
     ) {
-      layout = systemsDesignLayout(ui.width, ui.height);
-      const { toolbar, equipment, viewport, inspector, footer } = layout;
-      ui.windowFrame(
-        "ship-map",
-        "Systems map · " + state.name,
-        layout.frame,
-        true,
-        () => {},
-        back,
-      );
-      ui.text(
-        state.power ?? "Grid reading unavailable",
-        toolbar.x,
-        toolbar.y,
-        14,
-        palette.muted,
-        toolbar.w,
-      );
-      (["Installed", "Plan", "Heat"] as const).forEach((tab, i) =>
-        ui.button(
-          "map-" + tab,
-          tab,
-          layout.deckButtons[i],
-          () => {
-            mode = tab;
-            detailScroll = 0;
+      const layout = planningDeckLayout(ui.width, ui.height);
+      const { frame, viewport, switcher, footer } = layout;
+      ui.windowFrame("ship-map", "Systems map", frame, true, () => {}, back);
+      if (frame.w >= 640)
+        drawText(
+          ui,
+          `${state.name} · ${state.power ?? "Grid reading unavailable"}`,
+          frame.x + frame.w - 58,
+          frame.y + 15,
+          {
+            size: 14,
+            align: "right",
+            color: palette.muted,
+            width: frame.w / 2,
           },
-          { selected: mode === tab },
-        ),
-      );
-      if (toolbar.w > 540)
-        ui.button(
-          "map-edit",
-          "Edit local plan",
-          { ...layout.deckButtons[0], x: toolbar.x + toolbar.w - 151, w: 151 },
-          edit,
         );
-      channels.forEach((key, i) =>
-        ui.button(
-          "map-" + key,
-          channelNames[i],
-          layout.channelButtons[i],
-          () => {
-            channel = key;
-            if (mode === "Heat") mode = "Installed";
-            detailScroll = 0;
-          },
-          { selected: channel === key && mode !== "Heat" },
-        ),
-      );
+      drawToolbar(layout, model, state.canInspect, edit);
+
       const lines = mapLines(model, mode, channel);
       if (!rows.some((row) => row.id === selected))
-        select(
+        selected =
           rows.find((r) => lines.some((l) => l.from === r.id || l.to === r.id))
             ?.id ??
-            rows[0]?.id ??
-            "",
-        );
-      const hovered = rows.find(
-        (r) => ui.hover === "node-" + r.id || ui.hover === "row-" + r.id,
+          rows[0]?.id ??
+          "";
+      const over = rows.find(
+        (r) => ui.hover === "node-" + r.id || ui.hover === "map-rows:" + r.id,
       );
-      const active = hovered?.id ?? selected;
-      const entry = rows.find((row) => row.id === selected)!;
-      const circuit = lines.filter(
-        (l) => l.from === entry.id || l.to === entry.id,
-      );
-      ui.panel(equipment);
-      ui.panel(inspector);
-      const list = {
-        x: equipment.x + 5,
-        y: equipment.y + 36,
-        w: equipment.w - 10,
-        h: Math.max(0, equipment.h - 42),
-      };
-      ui.text(
-        "Components · " + rows.length,
-        equipment.x + 9,
-        equipment.y + 9,
-        16,
-        palette.text,
-        equipment.w - 16,
-      );
-      const rowH = 51;
-      function reveal(id: string) {
-        const pos = rows.findIndex((r) => r.id === id) * rowH;
-        listScroll = Math.max(
-          0,
-          Math.min(pos, Math.max(listScroll, pos + rowH - list.h)),
-        );
-      }
-      if (hovered && ui.hover.startsWith("node-")) reveal(active);
-      listScroll = Math.min(
-        listScroll,
-        Math.max(0, rows.length * rowH - list.h),
-      );
-      ui.scrollRegion(list, () =>
-        rows.forEach((row, i) => {
-          const y = list.y + i * rowH - listScroll;
-          if (y + rowH < list.y || y > list.y + list.h) return;
-          ui.listButton(
-            "row-" + row.id,
-            i + 1 + "  " + row.name,
-            row.id,
-            { x: list.x, y, w: list.w, h: 47 },
-            () => select(row.id),
-            active === row.id,
-          );
-        }),
-      );
-      function heat(row: ComponentDirectory[number]) {
+      if (over && over.id !== lit && ui.hover.startsWith("node-"))
+        list.reveal(over.id);
+      lit = over?.id ?? "";
+      const active = over?.id ?? selected;
+      const heat = (row: ComponentDirectory[number]) => {
         const h = model.thermal.get(row.id);
         return h && h.component === row.definition ? h : undefined;
-      }
-      const pins = rows.flatMap((row, i) => {
-        const position = model.locations.get(row.id),
-          h = heat(row);
-        const color =
-          mode === "Heat" && h
-            ? h.reject > 0
-              ? "#68deff"
-              : h.active > 0
-                ? "#ff8a45"
-                : undefined
-            : undefined;
-        return position
-          ? [{ id: row.id, label: String(i + 1), position, color }]
-          : [];
+      };
+      const warmth = (row: ComponentDirectory[number]) => {
+        const h = mode === "Heat" ? heat(row) : undefined;
+        return !h
+          ? undefined
+          : h.reject > 0
+            ? REJECTS
+            : h.active > 0
+              ? PRODUCES
+              : undefined;
+      };
+      const touches = (l: MapLine, id: string) => l.from === id || l.to === id;
+
+      if (built?.model !== model) built = { model, shell: shell(model) };
+      const { bounds, areas, walls } = built.shell;
+      const runs = lines.map((l, i): SceneLine => {
+        const on = touches(l, active);
+        return {
+          id: `run-${i}`,
+          points: l.points,
+          color: l.broken ? palette.red : (colors[l.channel] ?? palette.text),
+          width: on ? 3 : 1.7,
+          dim: !on && !l.broken,
+          dash: l.broken
+            ? [4, 6]
+            : mode === "Plan"
+              ? [8, 4]
+              : l.channel === "signal"
+                ? [2, 3]
+                : undefined,
+        };
       });
-      drawSystemsGrid(
-        ui,
-        viewport,
-        model,
-        pins,
-        lines,
-        active,
-        (id) => {
-          select(id);
-          reveal(id);
-        },
-        mode === "Plan",
-      );
+      const shown = over ?? rows.find((row) => row.id === selected);
       const fluid =
         mode === "Installed" && (channel === "fuel" || channel === "coolant");
+      const count = lines.length === 1 ? "run" : "runs";
       const caption =
         mode === "Heat"
-          ? "Rated heat · Orange produces / blue rejects"
-          : (fluid
-              ? "Fluid · medium unspecified"
-              : channelNames[channels.indexOf(channel)]) +
-            " · " +
-            lines.length +
-            (mode === "Plan"
-              ? " proposed runs"
-              : channel === "data"
-                ? " runs and signals"
-                : " explicit runs");
-      ui.text(
-        caption,
-        viewport.x + 8,
-        viewport.y + 8,
-        14,
-        mode === "Heat" ? palette.gold : colors[fluid ? "fluid" : channel],
-        viewport.w - 16,
-      );
-      const preview = hovered ?? entry;
-      ui.text(
-        preview.name + " · " + preview.id,
-        viewport.x + 8,
-        viewport.y + viewport.h - 23,
-        13,
-        palette.text,
-        viewport.w - 16,
-      );
-      const info = {
-        x: inspector.x + 9,
-        y: inspector.y + 8,
-        w: inspector.w - 18,
-        h: Math.max(0, inspector.h - 14),
-      };
-      const data = heat(entry);
-      const detail = [
-        entry.name,
-        entry.id,
-        entry.status,
-        ...entry.details,
-        ...(data
-          ? [
-              "Heat · " + data.active + " kW active",
-              "Rejection · " + data.reject + " kW rated",
-            ]
-          : []),
-        ...(model.locations.has(entry.id) ? [] : ["No mapped position"]),
-      ];
-      const ports = entry.ports.length ? entry.ports : ["No declared ports"];
-      const canPress = mode === "Installed" && entry.buttonId;
-      const height =
-        (detail.length + ports.length + 1) * 24 +
-        (canPress ? 44 : 0) +
-        (mode === "Heat"
-          ? 0
-          : 24 + circuit.reduce((sum, l) => sum + (l.signal ? 58 : 38), 0));
-      detailScroll = Math.min(detailScroll, Math.max(0, height - info.h));
-      ui.scrollRegion(info, () => {
-        let y = info.y - detailScroll;
-        detail.forEach((label, i) => {
-          ui.text(
-            label,
-            info.x,
-            y,
-            i === 0 ? 17 : 13,
-            i === 0 ? palette.text : i === 2 ? palette.gold : palette.muted,
-            info.w,
-          );
-          y += 24;
-          if (i === 2 && canPress) {
-            ui.button(
-              "local-panel-" + canPress,
-              "Press nearby panel",
-              { x: info.x, y, w: info.w, h: 34 },
-              () => press(canPress),
-              { pending: !!state.pending, disabled: !!state.pending },
+          ? "Rated heat"
+          : `${fluid ? "Fluid, kind not recorded" : CHANNELS[channel][0]} · ${lines.length} ${
+              mode === "Plan"
+                ? "proposed " + count
+                : channel === "data"
+                  ? count + " and signals"
+                  : count
+            }`;
+      map.draw(
+        viewport,
+        {
+          bounds,
+          grid: 1,
+          areas,
+          // The runs of the chosen component lie over the others.
+          lines: [
+            ...walls,
+            ...runs.filter((r) => r.dim),
+            ...runs.filter((r) => !r.dim),
+          ],
+          spread: true,
+          marks: rows.flatMap((row, i) => {
+            const at = model.locations.get(row.id);
+            return at
+              ? [
+                  {
+                    id: row.id,
+                    at,
+                    text: String(i + 1),
+                    label: `${i + 1} ${row.name}`,
+                    color: warmth(row),
+                    press: true,
+                    linked:
+                      row.id !== active &&
+                      lines.some(
+                        (l) => touches(l, active) && touches(l, row.id),
+                      ),
+                  },
+                ]
+              : [];
+          }),
+        },
+        {
+          selected: active,
+          onSelect: select,
+          over: ({ rect: r }) => {
+            const x = r.x + 8;
+            strip(
+              caption,
+              x,
+              r.y + 8,
+              r.w - 16,
+              mode === "Heat"
+                ? palette.text
+                : colors[fluid ? "fluid" : channel],
             );
-            y += 44;
-          }
-        });
-        if (mode !== "Heat") {
-          ui.text(
-            mode +
-              " · " +
-              circuit.length +
-              (circuit.length === 1 ? " link" : " links"),
-            info.x,
-            y,
-            14,
-            palette.blue,
-            info.w,
-          );
-          y += 24;
-          circuit.forEach((l, i) => {
-            const id = l.from === entry.id ? l.to : l.from;
-            const canFollow = rows.some((row) => row.id === id);
-            if (l.signal) {
-              ui.text(l.signal, info.x, y, 12, palette.muted, info.w);
-              y += 20;
+            if (mode === "Heat") {
+              strip("Produces", x, r.y + 36, r.w - 16, PRODUCES);
+              strip("Rejects", x + 78, r.y + 36, r.w - 94, REJECTS);
             }
-            if (canFollow)
-              ui.button(
-                "trace-" + entry.id + "-" + i + "-" + id,
-                (l.broken ? "Severed · " : "") + id,
-                { x: info.x, y, w: info.w, h: 33 },
-                () => {
-                  select(id);
-                  reveal(id);
+            if (shown)
+              strip(shown.name, x, r.y + r.h - 32, r.w - 60, palette.text);
+          },
+        },
+      );
+
+      if (switcher)
+        drawSegmented(ui, "map-pane", switcher, {
+          label: "Pane",
+          options: [
+            { value: "components", label: "Components", count: rows.length },
+            { value: "details", label: "Details" },
+          ],
+          value: pane,
+          change: (next) => {
+            pane = next;
+          },
+        });
+      if (!switcher || pane === "components") {
+        const r = layout.equipment;
+        drawSurface(ui, r, { kind: "inset" });
+        list.draw(
+          { x: r.x + 8, y: r.y + 8, w: r.w - 16, h: r.h - 16 },
+          {
+            items: rows,
+            keyOf: (row) => row.id,
+            labelOf: (row) => row.name,
+            rowHeight: 48,
+            gap: 3,
+            mode: "single",
+            selected: new Set([active]),
+            onSelect: (_, id) => select(id),
+            status: rows.length
+              ? undefined
+              : {
+                  kind: "empty",
+                  title: "No components",
+                  detail: "This ship reports none.",
                 },
-                { variant: l.broken ? "danger" : "secondary" },
-              );
-            else
-              ui.text(
-                (l.broken ? "Severed · " : "") + id,
-                info.x,
-                y,
-                13,
-                l.broken ? palette.red : palette.text,
-                info.w,
-              );
-            y += 38;
-          });
-        }
-        ui.text("Ports", info.x, y, 14, palette.blue, info.w);
-        y += 24;
-        for (const port of ports) {
-          ui.text(port, info.x, y, 13, palette.muted, info.w);
-          y += 24;
-        }
+            render: (row, at, look, i) =>
+              drawRowContent(
+                ui,
+                "map-row-" + row.id,
+                at,
+                {
+                  title: `${i + 1}  ${row.name}`,
+                  detail: row.id.slice(row.id.indexOf(":") + 1),
+                  tone: lines.some((l) => l.broken && touches(l, row.id))
+                    ? "danger"
+                    : undefined,
+                  card: true,
+                },
+                look,
+              ),
+          },
+        );
+      }
+      if (!switcher || pane === "details") inspect(layout.inspector);
+
+      const note =
+        NOTES[mode] +
+        (model.skipped ? ` ${model.skipped} invalid runs hidden.` : "");
+      drawText(ui, state.error || note, footer.x, footer.y, {
+        size: 13,
+        color: state.error ? palette.red : palette.muted,
+        width: footer.w,
       });
-      ui.text(
-        state.error ||
-          (mode === "Plan"
-            ? "Local proposal · dashed paths do not change the ship"
-            : mode === "Heat"
-              ? "Catalogue ratings · live temperatures unavailable"
-              : "Installed · explicit service runs and logical signals only. Implicit links are omitted."),
-        footer.x,
-        footer.y,
-        14,
-        state.error ? palette.red : palette.text,
-        footer.w,
-      );
-      ui.text(
-        "Hover to trace · click to inspect · scroll each side panel · × returns to Ship systems" +
-          (model.skipped ? " · " + model.skipped + " invalid runs hidden" : ""),
-        footer.x,
-        footer.y + 23,
-        13,
-        palette.muted,
-        footer.w,
-      );
+
+      function inspect(r: Rect) {
+        drawSurface(ui, r, { kind: "inset" });
+        const entry = rows.find((row) => row.id === selected);
+        if (!entry) {
+          drawStatusMessage(ui, "map-details", r, {
+            kind: "empty",
+            title: "Nothing selected",
+            detail: "Select a component to see its runs and ports.",
+          });
+          return;
+        }
+        details.draw(
+          { x: r.x + 12, y: r.y + 10, w: r.w - 18, h: r.h - 16 },
+          (view) => {
+            const x = view.x,
+              w = view.w - 6;
+            let y = view.y;
+            const heading = (title: string, trailing?: string) => {
+              y +=
+                drawSectionHeading(ui, { x, y, w, h: 18 }, title, {
+                  trailing,
+                  size: 15,
+                }) + 9;
+            };
+            const write = (text: string, color: string, size = 14) => {
+              for (const line of ui.wrap(text, w, size, "body")) {
+                drawText(ui, line.trimEnd(), x, y, {
+                  size,
+                  color,
+                  face: "body",
+                });
+                y += size + 6;
+              }
+            };
+            for (const line of ui.wrap(entry.name, w, 18)) {
+              drawText(ui, line.trimEnd(), x, y, { size: 18 });
+              y += 23;
+            }
+            drawText(ui, entry.id, x, y, {
+              size: 13,
+              color: palette.muted,
+              width: w,
+            });
+            y += 22;
+            write(entry.status, palette.gold);
+            const panel = mode === "Installed" ? entry.buttonId : undefined;
+            if (panel) {
+              y += 4;
+              drawButton(
+                ui,
+                "local-panel-" + panel,
+                "Press nearby panel",
+                { x, y, w, h: 36 },
+                () => press(panel),
+                {
+                  pending: !!state.pending,
+                  disabled: !!state.pending,
+                  fontSize: 15,
+                },
+              );
+              y += 42;
+            }
+            for (const line of entry.details) write(line, palette.muted);
+            if (!model.locations.has(entry.id))
+              write("No position on the map", palette.muted);
+            y += 8;
+            const data = heat(entry);
+            if (data)
+              y +=
+                drawFactList(
+                  ui,
+                  { x, y, w, h: 0 },
+                  [
+                    { label: "Heat, active", value: `${data.active} kW` },
+                    { label: "Heat rejected", value: `${data.reject} kW` },
+                  ],
+                  { size: 14 },
+                ) + 14;
+            if (mode !== "Heat") {
+              const circuit = lines.filter((l) => touches(l, entry.id));
+              heading(
+                mode === "Plan" ? "Proposed runs" : "Installed runs",
+                String(circuit.length),
+              );
+              if (!circuit.length) write("None on this service", palette.muted);
+              circuit.forEach((l, i) => {
+                const id = l.from === entry.id ? l.to : l.from;
+                const other = rows.find((row) => row.id === id);
+                if (l.signal) write(l.signal, palette.muted, 13);
+                const label =
+                  (l.broken ? "Severed · " : "") + (other?.name ?? id);
+                if (!other) {
+                  write(label, l.broken ? palette.red : palette.text);
+                  return;
+                }
+                drawButton(
+                  ui,
+                  `trace-${entry.id}-${i}-${id}`,
+                  label,
+                  { x, y, w, h: 34 },
+                  () => select(id),
+                  {
+                    variant: l.broken ? "danger" : "secondary",
+                    align: "start",
+                    icon: "route",
+                    fontSize: 14,
+                  },
+                );
+                y += 40;
+              });
+              y += 10;
+            }
+            heading("Ports", String(entry.ports.length));
+            for (const port of entry.ports.length
+              ? entry.ports
+              : ["No declared ports"])
+              write(port, palette.muted);
+            return y - view.y;
+          },
+        );
+      }
     },
   };
 }

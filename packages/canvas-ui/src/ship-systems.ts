@@ -97,6 +97,7 @@ export function createShipSystemsWindow(
         details: ReturnType<typeof createScrollArea>;
         /** One each, so every list keeps its own place. */
         lists: Record<Group, VirtualList<Entry>>;
+        map: ReturnType<typeof createSystemsMapView>;
       }
     | undefined;
   let group: Group | undefined;
@@ -107,7 +108,6 @@ export function createShipSystemsWindow(
   let key: string | undefined;
   let source: ComponentDirectory | undefined,
     shown: ComponentDirectory = none;
-  const mapView = createSystemsMapView();
   let showingMap = false;
 
   const list = (ui: CanvasUI, kind: Group) =>
@@ -131,6 +131,7 @@ export function createShipSystemsWindow(
             Logic: list(ui, "Logic"),
             Cargo: list(ui, "Cargo"),
           },
+          map: createSystemsMapView(ui),
         });
   const back = () => {
     showingMap = false;
@@ -417,8 +418,8 @@ export function createShipSystemsWindow(
       return true;
     },
     scroll(delta, x, y) {
-      if (showingMap) return mapView.scroll(delta, x, y);
       if (!parts) return false;
+      if (showingMap) return parts.map.scroll(delta, x);
       // Under a pointer the areas take the wheel themselves.
       if (x !== undefined) return parts.manager.scroll(0, x, y);
       (group ? parts.details : parts.page).scrollBy(0, delta);
@@ -431,8 +432,7 @@ export function createShipSystemsWindow(
         const map =
           key === state.directoryKey && live ? actions.map?.() : undefined;
         if (map && state.directory) {
-          mapView.draw(
-            ui,
+          kit(ui).map.draw(
             state,
             map,
             state.directory,
@@ -505,7 +505,7 @@ export function createShipSystemsWindow(
                 at(0),
                 () => {
                   if (!actions.map?.()) return;
-                  mapView.reset();
+                  kit(ui).map.reset();
                   showingMap = true;
                 },
                 { variant: "primary", icon: "route", fontSize: 15 },
