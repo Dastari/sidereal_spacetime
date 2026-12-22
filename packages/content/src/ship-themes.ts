@@ -2,7 +2,8 @@
  * Prefab ship themes (docs/shipyard_player_builder_design.md §12.2): a theme is only a
  * slot -> material table over the nine kit material slots. Geometry never changes per theme.
  * Colours are linear RGB. Federation, Riftjack and Aurelian come from the r004-r008
- * prototype; Industrial and Crystalline are new proposals. None is approved art.
+ * prototype; Industrial and Crystalline are new proposals. None of these five is approved art.
+ * Security is the owner's choice of 2026-12-23.
  */
 import type { ShipKitSlot } from "./ship-kit";
 import type { EmblemId, ShipThemeId } from "./ship-prefab";
@@ -42,7 +43,7 @@ export interface ShipTheme {
   defaultEmblem: EmblemId;
   /** Engine plume colour (presentation only). */
   plume: [number, number, number];
-  /** Pattern band on large outer plates; none of the current themes has one. */
+  /** Pattern band on large outer plates; only some factions have one. */
   pattern?: SurfacePattern;
 }
 
@@ -256,6 +257,40 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       inkOnLight: [0.02, 0.1, 0.12],
       defaultEmblem: "crystal",
       plume: [0.3, 1.0, 0.9],
+    },
+  ),
+  security: theme(
+    "security",
+    "Common Watch (security)",
+    {
+      // Near-black navy with white checks (owner choice 2026-12-23).
+      primary: [0.0123, 0.0152, 0.0242],
+      secondary: [0.00439, 0.00561, 0.00913],
+      accent: [0.855, 0.88, 0.913],
+      trim: [0.171, 0.195, 0.242],
+      metal: [0.266, 0.309, 0.381],
+      dark: [0.00304, 0.00402, 0.0075],
+      emitA: [0.807, 0.871, 1.0],
+      emitAStrength: 8,
+      emitB: [1.0, 0.44, 0.07],
+      emitBStrength: 7,
+      glass: [0.075, 0.24, 0.34],
+      glassAlpha: 0.28,
+    },
+    {
+      wear: 0,
+      wearColour: [0.05, 0.05, 0.055],
+      inkOnDark: [0.855, 0.88, 0.913],
+      inkOnLight: [0.007, 0.0103, 0.0222],
+      defaultEmblem: "lamp",
+      plume: [0.55, 0.72, 1.0],
+      pattern: {
+        kind: "checker",
+        a: [0.896, 0.913, 0.93],
+        b: [0.00518, 0.00857, 0.0212],
+        rows: 2,
+        cell: { ship: 0.5, drone: 0.04, crew: 0.0625, station: 0.25 },
+      },
     },
   ),
 };
