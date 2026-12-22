@@ -135,6 +135,7 @@ export {
   type GraphEnd,
   type GraphLink,
   type GraphNode,
+  type GraphNodeState,
   type GraphPort,
   type GraphPositions,
   type NodeCanvasProps,
