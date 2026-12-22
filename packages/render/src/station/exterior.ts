@@ -6,22 +6,28 @@ import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import type { StationPoint, StationRect } from "@sidereal/content/station-plan";
+import type {
+  StationPlan,
+  StationPoint,
+  StationRect,
+} from "@sidereal/content/station-plan";
 import {
   hostedStation,
   rectsWithout,
   type CompiledStation,
   type CompiledStationRoom,
+  type StationWall,
 } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import { projectedRadiusPx } from "../presentation-lod";
 import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import { createStationGeometry, type StationGeometry } from "./geometry";
+import { stationRoomStyle, stationSeed } from "./layout";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
 import {
   createStationMaterials,
+  STATION_OUTSIDE_ROW,
   type StationPaintSet,
-  stationPaletteRow,
   type StationMaterials,
 } from "./materials";
 import { createStationPieces, type StationPieceSet } from "./pieces";
@@ -34,6 +40,15 @@ export interface StationPose {
   x: number;
   y: number;
   heading: number;
+  /** Whose colours it wears. */
+  factionId?: string;
+}
+/** A name painted on a roof: its middle in the wing frame, metres. */
+export interface StationRoofField {
+  room: string;
+  at: StationPoint;
+  width: number;
+  depth: number;
 }
 /** Below this size on screen a station is drawn as its far version. */
 const FAR_PX = 90;
@@ -66,12 +81,44 @@ export function stationRoofs(station: CompiledStation): StationRoof[] {
   });
 }
 
+/**
+ * What is painted large on the outside: the code of the room behind a wall, as
+ * on its door, once for a room and on its longest wall. Short walls, one room in
+ * five and rooms that share a code with one on the main deck go without.
+ */
+export function stationSections(
+  station: CompiledStation,
+): Map<StationWall, string> {
+  const longest = new Map<string, { wall: StationWall; length: number }>();
+  for (const deck of station.decks.values())
+    for (const wall of deck.walls) {
+      if (wall.kind !== "hull" || wall.glass) continue;
+      const room = (wall.rooms[0] ?? wall.rooms[1])!,
+        length = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
+      if (length >= 14 && length > (longest.get(room)?.length ?? 0) + 0.01)
+        longest.set(room, { wall, length });
+    }
+  const rooms = [...longest.keys()]
+      .map((id) => station.rooms.get(id)!)
+      .sort((a, b) => Math.abs(a.deck - 2) - Math.abs(b.deck - 2)),
+    known = new Set<string>(),
+    out = new Map<StationWall, string>();
+  for (const room of rooms) {
+    const code = room.code.replace(/^\d+-/, "");
+    if (!/^[A-Z0-9]+$/.test(code) || known.has(code)) continue;
+    known.add(code);
+    if (stationSeed(room.id) % 5) out.set(longest.get(room.id)!.wall, code);
+  }
+  return out;
+}
+
 function buildExterior(
   scene: Scene,
   parent: TransformNode,
   station: CompiledStation,
   pieces: StationPieceSet,
   materials: StationMaterials,
+  fields: readonly StationRoofField[],
 ) {
   const { plan } = station;
   const near = new TransformNode("station-near", scene);
@@ -83,6 +130,16 @@ function buildExterior(
     owner: TransformNode,
     material = materials.solid,
   ) => {
+    // Lamps light the plates round them; the sun and the stars do the rest.
+    if (material === materials.solid && geometry.lamps.length)
+      geometry.light(
+        geometry.lamps.map(({ at, watts, slot, row }) => ({
+          at,
+          watts,
+          color: materials.lampColor(slot, row),
+        })),
+        1,
+      );
     const mesh = geometry.build(`station-exterior:${name}`, scene);
     if (!mesh) return undefined;
     mesh.parent = owner;
@@ -108,22 +165,19 @@ function buildExterior(
       glass.set(
         room.id,
         (parts = {
-          glow: createStationGeometry(0),
-          clear: createStationGeometry(0),
+          glow: createStationGeometry(STATION_OUTSIDE_ROW),
+          clear: createStationGeometry(STATION_OUTSIDE_ROW),
         }),
       );
     return parts;
   };
   // Bays keep a roof of their own, so a ship flying in can look inside.
-  const shell = createStationGeometry(0);
+  const shell = createStationGeometry(STATION_OUTSIDE_ROW);
   const bayRoofs = new Map<string, StationGeometry>();
   for (const { room, rect } of stationRoofs(station)) {
     const own = room.kind === "bay";
     if (own && !bayRoofs.has(room.id))
-      bayRoofs.set(
-        room.id,
-        createStationGeometry(stationPaletteRow(plan, room.district)),
-      );
+      bayRoofs.set(room.id, createStationGeometry(STATION_OUTSIDE_ROW));
     const { origin, angle } = turn(room.wing),
       [x0, y0, x1, y1] = rect,
       size = { w: x1 - x0, d: y1 - y0 },
@@ -142,12 +196,24 @@ function buildExterior(
         ...size,
         room: room.id,
         bay: own,
+        clear: fields
+          .filter((field) => field.room === room.id)
+          .map(({ at, width, depth }) => [
+            at[0] - width / 2 - x0,
+            at[1] - depth / 2 - y0,
+            at[0] + width / 2 - x0,
+            at[1] + depth / 2 - y0,
+          ]),
       });
   }
   for (const [room, geometry] of bayRoofs) {
     const mesh = finish(geometry, `roof:${room}`, near);
     if (mesh) roofs.set(room, mesh);
   }
+  const sections = stationSections(station),
+    isPublic = (room: CompiledStationRoom) =>
+      room.access === "public" &&
+      ["public", "medical", "garden"].includes(stationRoomStyle(room));
   for (const deck of station.decks.values())
     for (const wall of deck.walls) {
       if (wall.kind !== "hull" && wall.kind !== "curtain") continue;
@@ -172,7 +238,21 @@ function buildExterior(
           pieces.hullGlass(place(clear), { length, height, part: "clear" });
         } else pieces.hullGlass(place(shell), { length, height, part: "glow" });
       } else if (wall.kind === "hull")
-        pieces.hull(place(shell), { length, height });
+        pieces.hull(place(shell), {
+          length,
+          height,
+          seed: stationSeed(
+            room.id,
+            deck.elevationM,
+            Math.round(from[0]),
+            Math.round(from[1]),
+          ),
+          style: stationRoomStyle(room),
+          section: sections.get(wall),
+          glass: isPublic(room),
+          // One belt round the whole station, on its main deck.
+          stripe: room.deck === 2,
+        });
       pieces.roofEdge(place(shell).at(0, 0, top), { length });
     }
   const panes = new Map<string, { glow?: Mesh; clear?: Mesh }>();
@@ -183,7 +263,7 @@ function buildExterior(
   }
   finish(shell, "shell", near);
   // Each wing and deck becomes its outline box in the far version.
-  const far = createStationGeometry(0);
+  const far = createStationGeometry(STATION_OUTSIDE_ROW);
   for (const wing of plan.wings)
     for (const deck of wing.decks) {
       const rects = plan.rooms
@@ -247,14 +327,34 @@ export type StationPersonSeen = RemoteCrewState & { stationId: string };
 export function createStationExteriors(
   scene: Scene,
   options: {
-    pieces?: Partial<StationPieceSet>;
+    /** Pieces still on their way: no station is drawn before they come. */
+    pieces?:
+      Partial<StationPieceSet> | (() => Promise<Partial<StationPieceSet>>);
+    /** Names on the roofs, which stay clear of machines. */
+    roofFields?: (plan: StationPlan) => readonly StationRoofField[];
     paintSets?: readonly StationPaintSet[];
     onError?: (error: unknown) => void;
     /** Draws the people behind the glass, in the frame of the station. */
     crew?: (root: TransformNode) => StationCrew;
   } = {},
 ) {
-  const pieces = createStationPieces(options.pieces);
+  const { pieces: given } = options;
+  let pieces =
+    typeof given === "function" ? undefined : createStationPieces(given);
+  let asked = false,
+    disposed = false;
+  function ask() {
+    if (asked || typeof given !== "function") return;
+    asked = true;
+    given()
+      .catch((error: unknown) => {
+        options.onError?.(error);
+        return {};
+      })
+      .then((set) => {
+        if (!disposed) pieces = createStationPieces(set);
+      });
+  }
   interface Entry {
     key: string;
     root: TransformNode;
@@ -266,8 +366,8 @@ export function createStationExteriors(
   }
   const entries = new Map<string, Entry>(),
     openRoofs = new Map<string, ReadonlySet<string>>();
-  function entry(pose: StationPose) {
-    const key = `${pose.planId}@${pose.planRevision}`;
+  function entry(pose: StationPose, pieces: StationPieceSet) {
+    const key = `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}`;
     let found = entries.get(pose.id);
     if (found?.key === key) return found;
     found?.dispose();
@@ -275,7 +375,12 @@ export function createStationExteriors(
     const structure = hostedStation({ ...pose, stationId: pose.id });
     const materials =
       structure &&
-      createStationMaterials(scene, structure.plan, options.paintSets);
+      createStationMaterials(
+        scene,
+        structure.plan,
+        options.paintSets,
+        pose.factionId,
+      );
     found = {
       key,
       root,
@@ -284,7 +389,14 @@ export function createStationExteriors(
       built:
         structure &&
         materials &&
-        buildExterior(scene, root, structure, pieces, materials),
+        buildExterior(
+          scene,
+          root,
+          structure,
+          pieces,
+          materials,
+          options.roofFields?.(structure.plan) ?? [],
+        ),
       dispose() {
         this.crew?.dispose();
         root.dispose();
@@ -301,7 +413,7 @@ export function createStationExteriors(
     { root, structure, materials, built }: Entry,
     at: StationPoint,
   ) {
-    if (!structure || !materials || !built) return false;
+    if (!structure || !materials || !built || !pieces) return false;
     const next = roomsSeenFromSpace(structure, at),
       { seen, rooms, panes } = built;
     if (next.size === seen.size && [...next].every((id) => seen.has(id)))
@@ -341,6 +453,7 @@ export function createStationExteriors(
       viewer: { x: number; y: number } = origin,
     ) {
       let changed = false;
+      if (stations.length) ask();
       const kept = new Set(stations.map(({ id }) => id));
       for (const [id, old] of entries)
         if (!kept.has(id)) {
@@ -348,9 +461,9 @@ export function createStationExteriors(
           entries.delete(id);
           changed = true;
         }
-      for (const pose of stations) {
+      for (const pose of pieces ? stations : []) {
         const known = entries.has(pose.id),
-          own = entry(pose),
+          own = entry(pose, pieces!),
           { root, built } = own;
         if (!known) changed = true;
         const inside = pose.id === insideId;
@@ -414,6 +527,7 @@ export function createStationExteriors(
     /** For parts on the outside: station frame, metres. */
     root: (stationId: string) => entries.get(stationId)?.root,
     dispose() {
+      disposed = true;
       for (const old of entries.values()) old.dispose();
       entries.clear();
     },

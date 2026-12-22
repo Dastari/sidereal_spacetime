@@ -14,6 +14,7 @@ import {
   type WorldTestContext,
 } from "./module-test-harness";
 import { logicDeviceState, shipPrefabBinding } from "./ship-logic";
+import { saveShipMotion } from "./ship-place";
 
 type View = (ctx: object) => unknown;
 /** Every view the module exports, read from its source so that none is left out. */
@@ -32,6 +33,15 @@ export function show(name: string, ctx: object) {
   } catch (error) {
     return `threw ${String(error)}`;
   }
+}
+/** The same without an order: clients get a set of rows. */
+export function answer(name: string, ctx: object) {
+  const shown = show(name, ctx);
+  if (!shown.startsWith("[")) return shown;
+  return (JSON.parse(shown) as unknown[])
+    .map((row) => JSON.stringify(row))
+    .sort()
+    .join("\n");
 }
 
 export interface ScenarioMoment {
@@ -139,14 +149,12 @@ export function playViewScenario(check: (moment: ScenarioMoment) => void) {
   const shipId = ships.owner,
     instance = db.constructionInstance.id.find(shipId)!,
     berth = db.shipWorldMotion.shipId.find(shipId)!;
-  operator(
-    "guest's ship comes near",
-    (ctx) =>
-      void ctx.db.shipWorldMotion.shipId.update({
-        ...ctx.db.shipWorldMotion.shipId.find(ships.guest)!,
-        x: berth.x + 30,
-        y: berth.y + 30,
-      }),
+  operator("guest's ship comes near", (ctx) =>
+    saveShipMotion(ctx.db, {
+      ...ctx.db.shipWorldMotion.shipId.find(ships.guest)!,
+      x: berth.x + 30,
+      y: berth.y + 30,
+    }),
   );
   const invite = (operationId: string) => {
     as("owner", "owner invites the guest", (ctx) =>
