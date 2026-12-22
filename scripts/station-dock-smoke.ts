@@ -26,6 +26,17 @@ import {
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
+/** Clamps take up to 12 s and leaving a collar 9.5 s, longer than the smoke test waits for anything else. */
+export const patient =
+  (wait: Wait): Wait =>
+  async (done, message) => {
+    for (let tries = 4; ; tries--)
+      try {
+        return await wait(done, message);
+      } catch (error) {
+        if (tries === 1) throw error;
+      }
+  };
 type Operator = (reducer: string, ...args: string[]) => void;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 let serial = 0;
@@ -204,9 +215,10 @@ async function visitBerth(
 
 export async function stationDockSmoke(
   client: Client,
-  wait: Wait,
+  shortWait: Wait,
   operator: Operator,
 ) {
+  const wait = patient(shortWait);
   const players = await Promise.all(
     ["Berth One", "Berth Two"].map((name) => stationPlayer(client, wait, name)),
   );
@@ -284,9 +296,10 @@ export async function stationDockSmoke(
 /** A hangar: through the curtain onto the marked spot, out to Freight Street and back, and away. */
 export async function stationHangarSmoke(
   client: Client,
-  wait: Wait,
+  shortWait: Wait,
   operator: Operator,
 ) {
+  const wait = patient(shortWait);
   const p = await stationPlayer(client, wait, "Hangar One");
   try {
     const shipId = p.actor().shipId,
