@@ -12,7 +12,11 @@ import {
   stairSteps,
   type WayBox,
 } from "./station-ways-pieces";
-import { createStationWaysView, stationShownDeck } from "./station-ways-view";
+import {
+  createStationWaysView,
+  stationShownDeck,
+  stationStairGround,
+} from "./station-ways-view";
 
 const engines: NullEngine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.dispose()));
@@ -114,33 +118,33 @@ it("does not blink on a step where the decks change over", () => {
 const covers = (b: WayBox, x: number, y: number) =>
   Math.abs(x - b.at[0]) <= b.size[0] / 2 + 1e-6 &&
   Math.abs(y - b.at[1]) <= b.size[1] / 2 + 1e-6;
-it("puts the treads where feet are, within half a step of the slope", () => {
-  const { ways, live, now } = new StationWaysDouble();
+it("draws every step at the height that feet are told", () => {
+  const { ways } = new StationWaysDouble();
   for (const stair of ways.stairs.values()) {
     const [x0, y0, x1, y1] = stair.link.rect,
       steps = stairSteps(stair).filter((b) => b.tone === "tread");
-    for (let i = 1; i < 40; i++) {
-      const alongX = stair.link.up === "e" || stair.link.up === "w";
-      const x = alongX ? x0 + ((x1 - x0) * i) / 40 : (x0 + x1) / 2,
-        y = alongX ? (y0 + y1) / 2 : y0 + ((y1 - y0) * i) / 40;
-      const place = {
-        wing: "main",
-        deck: stair.lower,
-        x,
-        y,
-        link: stair.link.id,
-      };
-      const height =
-        stationHeight(ways, live, place, now) -
-        (stair.lower - ways.zeroDeck) * 5;
+    const alongX = stair.link.up === "e" || stair.link.up === "w";
+    for (let i = 0; i < 97; i++) {
+      const part = (i + 0.5) / 97,
+        x = alongX ? x0 + (x1 - x0) * part : (x0 + x1) / 2,
+        y = alongX ? (y0 + y1) / 2 : y0 + (y1 - y0) * part;
+      const tread = stationStairTread(stair, x, y);
+      // Boxes overlap by a centimetre at their edges; stay off those.
       const top = Math.max(
+        0,
         ...steps
           .filter((b) => covers(b, x, y))
           .map((b) => b.at[2] + b.size[2] / 2),
       );
-      expect(Math.abs(top - height), `${stair.link.id} ${i}`).toBeLessThan(
-        stationStairTread(stair, x, y).riserM * 0.6,
+      const below = Math.max(tread.heightM - top, top - tread.heightM);
+      const edge = steps.some(
+        (b) =>
+          Math.abs(
+            Math.abs(alongX ? x - b.at[0] : y - b.at[1]) -
+              b.size[alongX ? 0 : 1] / 2,
+          ) < 0.02,
       );
+      if (!edge) expect(below, `${stair.link.id} ${i}`).toBeLessThan(1e-6);
     }
   }
 });
@@ -181,4 +185,15 @@ it("shows a green arrow when you may pass and red when you may not", () => {
     expect(red.has("go")).toBe(false);
   }
   expect(tones("scan").has("scan")).toBe(true);
+});
+
+it("tells feet the step in the station's own frame, with one function for a stair", () => {
+  const { ways } = new StationWaysDouble();
+  const ground = stationStairGround(ways, "l1-stair-1")!;
+  expect(stationStairGround(ways, "l1-stair-1")).toBe(ground);
+  expect(stationStairGround(ways, "l1-lift-2")).toBeUndefined();
+  // Deck 2 to 3, y 63 to 73, then the landing.
+  expect(ground(118, -62)).toBe(0);
+  expect(ground(118, -74)).toBeCloseTo(5);
+  expect(ground(118, -68.01)).toBeCloseTo(2.5);
 });

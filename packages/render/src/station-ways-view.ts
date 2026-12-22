@@ -10,8 +10,10 @@ import type { Scene } from "@babylonjs/core/scene";
 import { stationDoorGlazed } from "@sidereal/content/station-plan";
 import { stationDoorFraction } from "@sidereal/sim/station-door";
 import { stationLiftDoor, stationLiftHeight } from "@sidereal/sim/station-lift";
+import { stationToWing } from "@sidereal/sim/station-structure";
 import {
   liftOf,
+  stationStairTread,
   type StationDoorway,
   type StationLive,
   type StationWays,
@@ -46,6 +48,31 @@ export function stationShownDeck(
   const up = above(1.3),
     down = above(1.6);
   return shown !== undefined && shown >= up && shown <= down ? shown : up;
+}
+
+const grounds = new WeakMap<
+  StationWays,
+  Map<string, (x: number, z: number) => number>
+>();
+/** The step under a point of a stair, for feet: metres above the dock deck, asked in
+ * the frame of the station's node (x, and z = minus the plan's y). The same function
+ * comes back each time. Undefined when the link is no stair. */
+export function stationStairGround(ways: StationWays, linkId: string) {
+  const stair = ways.stairs.get(linkId);
+  if (!stair) return undefined;
+  let known = grounds.get(ways);
+  if (!known) grounds.set(ways, (known = new Map()));
+  let ground = known.get(linkId);
+  if (!ground) {
+    const wing = ways.plan.wings.find((w) => w.id === stair.link.wing)!,
+      foot = (stair.lower - ways.zeroDeck) * ways.plan.deckPitchM;
+    ground = (x, z) => {
+      const at = stationToWing(wing, [x, -z]);
+      return foot + stationStairTread(stair, at[0], at[1]).heightM;
+    };
+    known.set(linkId, ground);
+  }
+  return ground;
 }
 
 export interface StationWaysFocus {

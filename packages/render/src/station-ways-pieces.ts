@@ -294,8 +294,8 @@ export function railing(
   ];
 }
 
-/** Steps, landing and side rails, standing on the lower deck. The treads follow the
- * slope a body walks on, so feet are never more than half a step off. */
+/** Steps, landing and side rails, standing on the lower deck. The tops are those of
+ * `stationStairTread`: the front edge of each lies on the slope a body walks on. */
 export function stairSteps(stair: StationStair): WayBox[] {
   const [x0, y0, x1, y1] = stair.link.rect,
     up = stair.link.up!,
@@ -309,8 +309,8 @@ export function stairSteps(stair: StationStair): WayBox[] {
     tread = stair.run / count,
     riser = stair.rise / count;
   const boxes: WayBox[] = [];
-  for (let i = 0; i < count; i++) {
-    const top = (i + 0.5) * riser,
+  for (let i = 1; i < count; i++) {
+    const top = i * riser,
       thick = Math.min(top, riser + 0.06);
     boxes.push(
       lined(
@@ -328,7 +328,7 @@ export function stairSteps(stair: StationStair): WayBox[] {
       boxes.push(
         lined(
           along,
-          foot + sign * (i + 0.08) * tread,
+          foot + sign * (i + 0.12) * tread,
           middle,
           top + 0.004,
           0.05,
