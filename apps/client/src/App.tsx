@@ -1688,12 +1688,14 @@ export default function App({
                 ?.displayName ?? "Contact",
           }))
       : [];
-  // One cone per selected mount with a limited arc. An inspected mount or a
-  // launcher leads the cursor readout.
-  const leadMount =
+  // Every selected mount, so the readout counts the same guns as the group
+  // title. An inspected mount owns the readout; else a launcher leads, then
+  // the guns with limits, then the all-round turrets.
+  const pinnedMount =
     inspected && weapons.active.enabled.includes(inspected)
       ? inspected
-      : launcher;
+      : undefined;
+  const leadMount = pinnedMount ?? launcher;
   const lockedContact = contacts.find((t) => t.shipId === lockedShip);
   const lockedKey = "space:ship:" + lockedShip;
   const markerTarget =
@@ -1710,7 +1712,9 @@ export default function App({
       : undefined;
   const envelopeMounts = [
     ...(leadMount ? [leadMount] : []),
-    ...weapons.active.enabled.filter((m) => m !== leadMount && m.arcDeg < 360),
+    ...weapons.active.enabled
+      .filter((m) => m !== leadMount)
+      .sort((a, b) => Number(a.arcDeg >= 360) - Number(b.arcDeg >= 360)),
   ];
   const magazine =
     seated && ready && c && ship && helmMounts.length
@@ -2110,7 +2114,7 @@ export default function App({
     lock,
     contacts,
     envelopeMounts,
-    leadMount,
+    pinnedMount,
     cruiseRelation,
     helmIdentity,
     transit,
@@ -2147,7 +2151,7 @@ export default function App({
     lock,
     contacts,
     envelopeMounts,
-    leadMount,
+    pinnedMount,
     cruiseRelation,
     helmIdentity,
     transit,
@@ -2738,14 +2742,14 @@ export default function App({
                   combat: () => setCombatEnabled((v) => !v),
                   targetFrames: (tracks) => view.current?.targetFrames(tracks),
                   readOverlay: () => {
-                    const { envelopeMounts, leadMount, variant, contacts } =
+                    const { envelopeMounts, pinnedMount, variant, contacts } =
                       live.current;
                     if (envelopeMounts.length)
                       return view.current?.fireOverlay(
                         envelopeMounts.map((m) =>
                           m.group === "missiles" ? { ...m, variant } : m,
                         ),
-                        !!leadMount,
+                        !!pinnedMount,
                         contacts,
                       );
                   },

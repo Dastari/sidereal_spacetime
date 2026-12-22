@@ -176,3 +176,16 @@ it("keeps the aim readout off the target, its labels and the bearing marks", () 
   expect(edge.x + size.w).toBeLessThan(830);
   expect(edge.y).toBeGreaterThan(10);
 });
+it("says how many guns can fire only while some of the group cannot", () => {
+  const some = sample(undefined, { ...overlay, bearing: { count: 1, of: 3 } });
+  expect(some.labels).toContain("1 of 3 can fire · 120 m full · 180 m max");
+  for (const bearing of [undefined, { count: 3, of: 3 }, { count: 0, of: 3 }])
+    expect(sample(undefined, { ...overlay, bearing }).labels).toContain(
+      "120 m full · 180 m max",
+    );
+  expect(
+    overlayRevision({ ...overlay, bearing: { count: 1, of: 3 } }, 9, 9),
+  ).not.toBe(
+    overlayRevision({ ...overlay, bearing: { count: 2, of: 3 } }, 9, 9),
+  );
+});

@@ -31,6 +31,8 @@ export type FireOverlay = {
   inner: (P | undefined)[];
   /** Further selected mounts, each with its own pivot and limits. */
   others?: FireCone[];
+  /** Mounts of the group that can fire at the cursor, and all of them. */
+  bearing?: { count: number; of: number };
   contacts: (P & { name: string; distance: number; id: string })[];
 };
 export type Warhead = "he" | "emp" | "cluster";
@@ -100,6 +102,7 @@ export function overlayRevision(
     f.arc,
     f.range,
     f.inside,
+    f.bearing?.count,
     Math.round(f.distance),
     Math.round(f.damage * 100),
     ...(f.others ?? []).flatMap((o) => [
@@ -268,8 +271,14 @@ export function drawEnvelope(
         : f.distance > f.range
           ? "Out of range"
           : Math.round(100 * f.damage) + "% damage");
+    // Some guns of the group bear and some do not: say how many can fire.
+    const some = f.bearing && f.bearing.count && f.bearing.count < f.bearing.of;
     const reach =
-      Math.round(f.effective) + " m full · " + Math.round(f.range) + " m max";
+      (some ? f.bearing!.count + " of " + f.bearing!.of + " can fire · " : "") +
+      Math.round(f.effective) +
+      " m full · " +
+      Math.round(f.range) +
+      " m max";
     const width = Math.max(textWidth(ui, label, 15), textWidth(ui, reach, 13));
     const box = placeReadout(
       { x: x(f.pointer), y: y(f.pointer) },

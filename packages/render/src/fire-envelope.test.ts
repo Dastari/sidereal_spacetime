@@ -68,3 +68,19 @@ it("projects every selected mount from its own pivot and lets the one in arc own
   expect(pinned.inside).toBe(false);
   expect(fireEnvelopes([], false, camera, cursor)).toBeUndefined();
 });
+it("follows the turret when only the turret can fire, and counts the guns", () => {
+  const nose = { ...pod, mount: "nose" };
+  const turret = { ...pod, mount: "turret", arcDeg: 360, rangeM: 200 };
+  const mounts = [nose, { ...nose, mount: "nose-2" }, turret];
+  const astern = () => ({ x: 0, y: -90 });
+  const f = fireEnvelopes(mounts, false, camera, astern)!;
+  expect(f).toMatchObject({ inside: true, bearing: { count: 1, of: 3 } });
+  expect(f.others).toHaveLength(2);
+  // Ahead the fixed guns lead, and the turret has no limits to draw.
+  const ahead = fireEnvelopes(mounts, false, camera, () => ({ x: 0, y: 90 }))!;
+  expect(ahead).toMatchObject({ inside: true, bearing: { count: 3, of: 3 } });
+  expect(ahead.others).toHaveLength(1);
+  // An inspected gun keeps the readout, which still tells that one can fire.
+  const pinned = fireEnvelopes(mounts, true, camera, astern)!;
+  expect(pinned).toMatchObject({ inside: false, bearing: { count: 1, of: 3 } });
+});
