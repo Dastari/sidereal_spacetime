@@ -112,6 +112,8 @@ import {
 } from "./graphics-settings";
 import { createCombatAim, crewCursorYaw } from "./combat-aim";
 import { createCrewLocomotion, createDeckMotion } from "./crew/crew-locomotion";
+import { createWalkPrediction, type WalkCommand } from "./crew/walk-prediction";
+import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { posePlacementHeading } from "./crew/pose-integration-motion";
 import type { VoxelCrewEva } from "./crew/voxel-crew-clips";
 import {
@@ -247,6 +249,10 @@ export type SceneState = {
     status: string;
   }[];
   shipCargoContainers?: readonly ShipCargoPlacement[];
+  /** Accepted deck speeds for the player's own walk. Absent when this client
+   * cannot know every rule the server applies here; the body then only replays
+   * accepted positions. */
+  walkSpeeds?: { walk: number; sprint: number };
   combat?: {
     /** Keep equipment drawn while an aim sample expires or the pointer enters UI. */
     drawn?: boolean;
@@ -828,12 +834,16 @@ async function buildWorld(
           : debugCollision.resolve({
               deckId: state.constructionDeckId,
               doors: state.constructionDoors,
+              logicDoors: state.shipLogic?.doors,
+              cargo: state.shipCargoContainers,
             }).scope,
       collisionFrames: () => {
         if (options.constructionEgress) return [];
         const source = debugCollision.resolve({
           deckId: state.constructionDeckId,
           doors: state.constructionDoors,
+          logicDoors: state.shipLogic?.doors,
+          cargo: state.shipCargoContainers,
         });
         const world = shipRoot.computeWorldMatrix(true);
         return source.frames.map((frame, i) => ({
@@ -1289,6 +1299,34 @@ async function buildWorld(
   }
   const locomotion = createCrewLocomotion();
   const advanceDeckMotion = createDeckMotion();
+  const walkPrediction = createWalkPrediction();
+  let walkCommand: WalkCommand | undefined;
+  let walkAnswers = 0,
+    walkSettled = true;
+  let walkFrame:
+    | {
+        state: SceneState;
+        source: typeof debugCollision;
+        frame?: DeckCollisionFrame;
+      }
+    | undefined;
+  /** Accepted walking collision of the current deck, resolved once per update. */
+  const acceptedWalkFrame = () => {
+    if (walkFrame?.state !== state || walkFrame.source !== debugCollision) {
+      const collision = debugCollision.resolve({
+        deckId: state.constructionDeckId,
+        doors: state.constructionDoors,
+        logicDoors: state.shipLogic?.doors,
+        cargo: state.shipCargoContainers,
+      });
+      walkFrame = {
+        state,
+        source: debugCollision,
+        frame: collision.exact ? collision.frames[0] : undefined,
+      };
+    }
+    return walkFrame.frame;
+  };
   let initialized = false;
   const reviewDeck = sessionTemplate(canvas);
   const deckAspect = () =>
@@ -1523,17 +1561,37 @@ async function buildWorld(
     }
     const beforeX = displayed.localX,
       beforeY = displayed.localY;
-    advanceDeckMotion(
-      displayed,
-      state,
-      dt,
+    const onFoot =
       state.interior &&
-        !state.eva &&
-        !state.awaitingInterior &&
-        !state.seated &&
-        !state.dead &&
-        !state.constructionTraversal,
-    );
+      !state.eva &&
+      !state.awaitingInterior &&
+      !state.seated &&
+      !state.dead &&
+      !state.constructionTraversal;
+    // A slow frame still covers the walking time it took.
+    const walkSeconds = Math.min(engine.getDeltaTime() / 1000, 1);
+    const deckFrame =
+      onFoot && vesselPresented && state.walkSpeeds
+        ? acceptedWalkFrame()
+        : undefined;
+    let predictedWalk = false;
+    if (deckFrame)
+      predictedWalk = walkPrediction.advance(displayed, {
+        place: `${state.selfCharacterId}/${state.mountShipId}/${state.constructionDeckId}`,
+        accepted: { x: state.localX, y: state.localY },
+        answers: walkAnswers,
+        settled: walkSettled,
+        command: walkCommand,
+        speedMps: walkCommand?.sprint
+          ? state.walkSpeeds!.sprint
+          : state.walkSpeeds!.walk,
+        frame: deckFrame,
+        seconds: walkSeconds,
+      });
+    else walkPrediction.reset();
+    if (!predictedWalk) advanceDeckMotion(displayed, state, dt, onFoot);
+    const sprinting =
+      predictedWalk && walkCommand ? walkCommand.sprint : !!state.sprinting;
     blend += ((cameraInterior ? 1 : 0) - blend) * transition;
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
     const turning = shipRoot.rotation.y !== displayed.heading;
@@ -1597,16 +1655,17 @@ async function buildWorld(
     const dx = displayed.localX - beforeX,
       dy = displayed.localY - beforeY;
     const travelled = Math.hypot(dx, dy);
+    const gaitSeconds = predictedWalk ? walkSeconds : dt;
     const gait = locomotion(
-      dt > 0 ? travelled / dt : 0,
+      gaitSeconds > 0 ? travelled / gaitSeconds : 0,
       dt,
-      !!state.sprinting,
+      sprinting,
       !!(
         state.seated ||
         state.dead ||
         eva ||
         traversalFrame?.inTransit ||
-        travelled > 2
+        (!predictedWalk && travelled > 2)
       ),
     );
     const walking = eva
@@ -1619,10 +1678,12 @@ async function buildWorld(
         : undefined;
     const desiredYaw = -posePlacementHeading({
       currentHeading: -avatar.rotation.y,
-      travelHeading: movementHeading,
+      travelHeading: walkPrediction.steppingBack()
+        ? undefined
+        : movementHeading,
       bound: false,
       active: !!state.combat?.active,
-      sprinting: state.sprinting,
+      sprinting,
     });
     const aiming = state.combat?.active && !state.seated;
     const cursor = aiming ? pointerTarget() : undefined;
@@ -1695,7 +1756,7 @@ async function buildWorld(
             : movementHeading + avatar.rotation.y,
         combat: state.combat?.active ?? false,
         seated: state.seated ?? false,
-        sprinting: state.sprinting ?? false,
+        sprinting,
         dead: state.dead ?? false,
         reducedMotion: state.reducedMotion,
         shotSequence: state.combat?.shotSequence,
@@ -2940,6 +3001,16 @@ async function buildWorld(
       objects.lights(next.objectLights ?? []);
       if (next.crewAppearance) customizeCrew(next.crewAppearance);
       if (!state.interior && !focusedBodyId) up();
+    },
+    /** The walking command being sent, or nothing. Moves only the drawn body. */
+    setWalkCommand(command?: WalkCommand) {
+      walkCommand = command;
+      if (command?.dx || command?.dy) walkSettled = false;
+    },
+    /** The server has processed a movement command. `latest`: none was sent after it. */
+    walkAnswered(moving: boolean, latest: boolean) {
+      if (moving) walkAnswers++;
+      else if (latest) walkSettled = true;
     },
     screenToDeck(horizontal: number, vertical: number) {
       return screenToDeck(horizontal, vertical, camera.alpha, state.heading);
