@@ -1,3 +1,4 @@
+import { MILITARY_GUNS } from "@sidereal/content/military-guns";
 import { it, expect, vi } from "vitest";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import { createWorldSound, playReload } from "./game-audio-events";
@@ -84,6 +85,24 @@ it("plays one step on accepted travel and never for a teleport or standing still
     );
   expect(play.mock.calls.map((c) => c[0])).toEqual(["step"]);
 });
+it("gives each military gun the sound of its class, timed to its own reload", () => {
+  for (const g of MILITARY_GUNS)
+    expect(weaponProfileOf(g.id)).toBe(weaponProfileOf(g.rules));
+  const weapon = vi.fn();
+  playReload(
+    { weapon },
+    "ballistic.assault-rifle",
+    "me",
+    undefined,
+    "stockade-ballistic",
+  );
+  expect(weapon.mock.calls.map(([e]) => [e.part, e.delay])).toEqual([
+    ["out", 0.1],
+    ["in", 1],
+    ["ready", 1.2],
+  ]);
+});
+
 it("gives every personal weapon a sound profile of its own damage type and family", () => {
   const ids = Object.keys(LAB_WEAPONS).map((id) => [id, weaponProfileOf(id)]);
   expect(Object.fromEntries(ids)).toMatchObject({

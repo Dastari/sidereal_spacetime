@@ -1,3 +1,5 @@
+import { militaryGun } from "@sidereal/content/military-guns";
+
 export const damages = ["ballistic", "laser", "plasma"] as const;
 export type Damage = (typeof damages)[number];
 export const families = [
@@ -97,6 +99,8 @@ export function weaponProfileOf(id = ""): WeaponProfileId {
   if (id === "legend-house-edge" || id === "legend-double-feature")
     return `legend.${id.slice(7)}`;
   if (Object.hasOwn(today, id)) return today[id];
+  const gun = militaryGun(id);
+  if (gun) return gun.fxProfile as StandardProfileId;
   if (id.startsWith("legend.")) return id as WeaponProfileId;
   const damage: Damage = /laser|beam/.test(id)
     ? "laser"

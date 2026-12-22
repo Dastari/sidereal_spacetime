@@ -1,6 +1,7 @@
 import type { CombatActionState, SceneState } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
 import { CREW_ITEMS } from "@sidereal/content/crew-items";
+import { militaryGunReload } from "@sidereal/content/military-guns";
 import { weaponFeelId } from "@sidereal/content/weapon-feel";
 import {
   splitProfile,
@@ -30,11 +31,18 @@ export function playReload(
   profile: string,
   characterId: string,
   place?: WeaponPlace,
+  weaponId?: string,
 ) {
   const { family } = splitProfile(profile);
   if (family === "melee") return;
-  const steps =
-    family === "shotgun"
+  const own = militaryGunReload(weaponId);
+  const steps = own
+    ? ([
+        ["out", own.out],
+        ["in", own.in],
+        ["ready", own.ready],
+      ] as const)
+    : family === "shotgun"
       ? ([
           ["out", 0.12],
           ["in", 0.34],
@@ -398,6 +406,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
           profile,
           characterId,
           self ? undefined : placeOf(s, a.originX, a.originY),
+          a.definitionId,
         );
     }
     if (s.constructionDoors !== prev?.constructionDoors || baseline) {

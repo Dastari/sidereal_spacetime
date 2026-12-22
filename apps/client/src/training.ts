@@ -188,7 +188,13 @@ export function startPractice(parent: HTMLElement) {
           if (next.supply.loaded < old.supply.loaded)
             gameAudio.weapon({ ...weapon(), kind: "shot" });
           if (next.supply.reloading && !old.supply.reloading)
-            playReload(gameAudio, weapon().profile, "self");
+            playReload(
+              gameAudio,
+              weapon().profile,
+              "self",
+              undefined,
+              settings.selected,
+            );
           if (next.supply.reserve > old.supply.reserve)
             gameAudio.play("pickup");
           if (next.hp.some((hp, i) => hp < old.hp[i]))
