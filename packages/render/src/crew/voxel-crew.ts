@@ -54,7 +54,10 @@ import {
 } from "./voxel-ik";
 import { setMeshRole } from "../mesh-roles";
 import { resolveCrewAppearance, type CrewAppearance } from "./appearance";
-import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import {
+  crewWardrobeItem,
+  EVA_SUIT_SET,
+} from "@sidereal/content/crew-wardrobe";
 import type { CrewArmorSlot } from "@sidereal/content/crew-armor";
 import {
   createCrewRegionalLayers,
@@ -967,7 +970,7 @@ export async function createVoxelCrewVisual(
       mesh.setEnabled(match[2] === meshVariant() && !hidden);
     }
     const uniform = appearance.equippedComponents?.uniform;
-    const eva = !!uniform && crewWardrobeItem(uniform)?.eva === "suit";
+    const eva = !!uniform && crewWardrobeItem(uniform)?.set === EVA_SUIT_SET;
     studyCoverage?.refresh(meshVariant(), studyCovered);
     regionalLayers?.refresh(
       meshVariant(),
@@ -1422,6 +1425,9 @@ export async function createVoxelCrewVisual(
     },
     get variant() {
       return variant;
+    },
+    get reducedMotion() {
+      return !!lastMotion.reducedMotion;
     },
     /** Whether the loaded bundle has this clip (EVA clips arrive in parallel). */
     hasClip(clip: string) {

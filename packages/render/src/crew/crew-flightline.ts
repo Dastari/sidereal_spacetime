@@ -4,7 +4,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { FloatArray } from "@babylonjs/core/types";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { crewStudyUrl } from "@sidereal/content/crew-study";
+import { CREW_VISORS, crewStudyUrl } from "@sidereal/content/crew-study";
 import { linearColour } from "./crew-recolor";
 
 export const FLIGHTLINE_REVISION = "flightline-r005";
@@ -18,7 +18,10 @@ export function flightlineUrl(file: string) {
     )
   )
     return;
-  return `/assets/crew/${FLIGHTLINE_REVISION}/${file.replace(/[@#]/g, "-")}.pack`;
+  const revision = Object.hasOwn(CREW_VISORS.packs, file)
+    ? CREW_VISORS.revision
+    : FLIGHTLINE_REVISION;
+  return `/assets/crew/${revision}/${file.replace(/[@#]/g, "-")}.pack`;
 }
 
 // The same uniform can supply two disjoint owned regions, and NPC outfits

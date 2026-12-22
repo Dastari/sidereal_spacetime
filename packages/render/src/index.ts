@@ -144,6 +144,7 @@ import type { EquipmentAsset } from "./equipment";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { CrewAppearance } from "./crew/appearance";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
+import type { VisorEvent } from "./crew/crew-visor";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
 import {
   createVoxelHeldItem,
@@ -413,6 +414,9 @@ export interface WorldOptions {
   /** Opt-in Babylon 9.40 WebGPUEngine.asynchronousPipelineCreation (default false).
    * Always stays off during initial first-frame readiness and falls back to synchronous on error. */
   webgpuAsyncPipelines?: boolean;
+  /** A helmet visor starts to open or close, for its sound. `id` is null for the player's own
+   * character. A state that is shown without a move raises nothing. */
+  onVisor?: (id: string | null, event: VisorEvent) => void;
   onLoadError?: (message: string) => void;
   onLoadStage?: (
     stage: "ship" | "environment" | "crew" | "equipment" | "finishing",
@@ -736,6 +740,7 @@ async function buildWorld(
       crew = voxel;
       crewOutfit = createVoxelCrewOutfit(scene, voxel, {
         onChange: () => refreshCrewPresentation(),
+        onVisor: (event) => options.onVisor?.(null, event),
       });
       heldItem = createVoxelHeldItem(scene, voxel, {
         onChange: () => {
@@ -1180,6 +1185,7 @@ async function buildWorld(
   if (crewOutfit && !assetFailure)
     remoteCrew = createRemoteCrew(scene, shipRoot, {
       onMeshesChanged: () => refreshCrewPresentation(),
+      onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
       // Shots of other bodies play the r001 weapon FX from visible_combat_actions.
       tracers: false,
@@ -1191,6 +1197,7 @@ async function buildWorld(
     });
     evaCrew = createRemoteCrew(scene, shipRoot, {
       onMeshesChanged: () => refreshCrewPresentation(),
+      onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
       onShot: (impact) => {
         if (impact.struck)
