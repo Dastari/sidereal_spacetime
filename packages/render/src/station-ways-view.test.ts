@@ -1,0 +1,184 @@
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { afterEach, expect, it } from "vitest";
+import { stationHeight, stationStairTread } from "@sidereal/sim/station-ways";
+import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
+import {
+  doorLeaves,
+  doorPortal,
+  scannerGate,
+  stairSteps,
+  type WayBox,
+} from "./station-ways-pieces";
+import { createStationWaysView, stationShownDeck } from "./station-ways-view";
+
+const engines: NullEngine[] = [];
+afterEach(() => engines.splice(0).forEach((e) => e.dispose()));
+function view(world = new StationWaysDouble()) {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const made = createStationWaysView(
+    scene,
+    world.ways,
+    "main",
+    new TransformNode("station", scene),
+  );
+  return { world, scene, made };
+}
+const meshes = (scene: Scene) =>
+  (scene.meshes as Mesh[]).filter((m) => m.isEnabled() && m.thinInstanceCount);
+
+it("draws every way of the station within a small part of the budget", () => {
+  const { world, scene, made } = view();
+  made.update(world.live, world.now, {
+    wing: "main",
+    x: 134,
+    y: 70,
+    height: 5,
+  });
+  const drawn = meshes(scene);
+  expect(drawn.length).toBeLessThanOrEqual(21);
+  const triangles = drawn.reduce((n, m) => n + m.thinInstanceCount * 12, 0);
+  expect(triangles).toBeGreaterThan(5_000);
+  expect(triangles).toBeLessThan(60_000);
+});
+
+it("writes nothing to the GPU while nothing changes", () => {
+  const { world, scene, made } = view();
+  const focus = { wing: "main", x: 134, y: 70, height: 0 };
+  made.update(world.live, world.now, focus);
+  let writes = 0;
+  for (const mesh of scene.meshes as Mesh[]) {
+    const set = mesh.thinInstanceSetBuffer.bind(mesh);
+    mesh.thinInstanceSetBuffer = (...args) => (writes++, set(...args));
+  }
+  for (let i = 0; i < 100; i++)
+    made.update(world.live, world.now + BigInt(i * 16_000), focus);
+  expect(writes).toBe(0);
+});
+
+it("shows the next deck once, on the way up and on the way down, at every stair", () => {
+  const world = new StationWaysDouble();
+  for (const stair of world.ways.stairs.values()) {
+    const [x0, y0, x1, y1] = stair.link.rect,
+      up = stair.link.up!,
+      cx = (x0 + x1) / 2,
+      cy = (y0 + y1) / 2;
+    const at = (t: number) =>
+      ({
+        n: { x: cx, y: y0 + (y1 - y0) * t },
+        s: { x: cx, y: y1 - (y1 - y0) * t },
+        e: { x: x0 + (x1 - x0) * t, y: cy },
+        w: { x: x1 - (x1 - x0) * t, y: cy },
+      })[up];
+    let shown: number | undefined;
+    const seen: number[] = [];
+    const go = (t: number) => {
+      const height = stationHeight(
+        world.ways,
+        world.live,
+        {
+          wing: "main",
+          deck: stair.lower,
+          link: stair.link.id,
+          ...at(t),
+        },
+        world.now,
+      );
+      shown = stationShownDeck(world.ways, height, shown);
+      if (seen.at(-1) !== shown) seen.push(shown);
+    };
+    for (let i = 0; i <= 200; i++) go(i / 200);
+    for (let i = 200; i >= 0; i--) go(i / 200);
+    expect(seen, stair.link.id).toEqual([
+      stair.lower,
+      stair.upper,
+      stair.lower,
+    ]);
+  }
+});
+
+it("does not blink on a step where the decks change over", () => {
+  const { ways } = new StationWaysDouble();
+  const up = stationShownDeck(ways, 3.71, 2);
+  expect(up).toBe(3);
+  expect(stationShownDeck(ways, 3.6, up)).toBe(3);
+  expect(stationShownDeck(ways, 3.6, 2)).toBe(2);
+  expect(stationShownDeck(ways, 3.3, up)).toBe(2);
+});
+
+const covers = (b: WayBox, x: number, y: number) =>
+  Math.abs(x - b.at[0]) <= b.size[0] / 2 + 1e-6 &&
+  Math.abs(y - b.at[1]) <= b.size[1] / 2 + 1e-6;
+it("puts the treads where feet are, within half a step of the slope", () => {
+  const { ways, live, now } = new StationWaysDouble();
+  for (const stair of ways.stairs.values()) {
+    const [x0, y0, x1, y1] = stair.link.rect,
+      steps = stairSteps(stair).filter((b) => b.tone === "tread");
+    for (let i = 1; i < 40; i++) {
+      const alongX = stair.link.up === "e" || stair.link.up === "w";
+      const x = alongX ? x0 + ((x1 - x0) * i) / 40 : (x0 + x1) / 2,
+        y = alongX ? (y0 + y1) / 2 : y0 + ((y1 - y0) * i) / 40;
+      const place = {
+        wing: "main",
+        deck: stair.lower,
+        x,
+        y,
+        link: stair.link.id,
+      };
+      const height =
+        stationHeight(ways, live, place, now) -
+        (stair.lower - ways.zeroDeck) * 5;
+      const top = Math.max(
+        ...steps
+          .filter((b) => covers(b, x, y))
+          .map((b) => b.at[2] + b.size[2] / 2),
+      );
+      expect(Math.abs(top - height), `${stair.link.id} ${i}`).toBeLessThan(
+        stationStairTread(stair, x, y).riserM * 0.6,
+      );
+    }
+  }
+});
+
+it("leaves the whole doorway free when a door is open, and shows its lamp", () => {
+  const { ways } = new StationWaysDouble();
+  for (const way of ways.doorways.values()) {
+    expect(doorLeaves(way, 1, false)).toEqual([]);
+    const mid = [(way.a[0] + way.b[0]) / 2, (way.a[1] + way.b[1]) / 2] as const;
+    const standing = doorPortal(way, "ready").filter(
+      (b) => covers(b, mid[0], mid[1]) && b.at[2] - b.size[2] / 2 < 2.4,
+    );
+    expect(standing.every((b) => b.size[2] < 0.03)).toBe(true);
+  }
+  const door = ways.doorways.get("atrium--lobby")!;
+  const tones = (lamp: "ready" | "refused") =>
+    new Set(doorPortal(door, lamp).map((b) => b.tone));
+  expect(tones("ready").has("stop")).toBe(false);
+  expect(tones("refused").has("stop")).toBe(true);
+});
+
+it("shows a green arrow when you may pass and red when you may not", () => {
+  const { ways } = new StationWaysDouble();
+  const gate = [...ways.gates.values()][0]!;
+  const tones = (shows?: "refused" | "scan", closed = false) =>
+    new Set(
+      scannerGate(
+        gate,
+        shows || closed
+          ? { shows: shows ?? "ready", closed, since: 0n }
+          : undefined,
+      ).map((b) => b.tone),
+    );
+  expect(tones().has("go")).toBe(true);
+  expect(tones().has("stop")).toBe(false);
+  for (const red of [tones("refused"), tones(undefined, true)]) {
+    expect(red.has("stop")).toBe(true);
+    expect(red.has("go")).toBe(false);
+  }
+  expect(tones("scan").has("scan")).toBe(true);
+});
