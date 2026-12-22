@@ -236,7 +236,8 @@ describe("station hull", () => {
       const panel = run.find((p) => at >= p.at && at < p.at + p.length)!,
         box = measure((sink) => kit.stamp(sink, id, at));
       expect(panel.id).toMatch(/plate|split/);
-      expect(box.x[1], id).toBeLessThan(panel.at + panel.length + 0.05);
+      // On the plate, not over the rib beside it.
+      expect(box.x[1], id).toBeLessThan(panel.at + panel.length - 0.05);
       expect(box.z[1], id).toBeLessThan(4);
     }
   });
@@ -404,13 +405,21 @@ describe("station kit paints", () => {
       lamp = at(0, "emit_b");
     expect(lit.albedo[yellow]).toBeGreaterThan(200);
     expect(lit.albedo[yellow + 2]).toBeLessThan(80);
-    expect(lit.emissive[lamp]).toBe(255);
+    expect(lit.emissive[lamp + 2]).toBeGreaterThan(200);
     expect(off.emissive[lamp]).toBe(0);
     // Emergency light is red.
     expect(emergency.emissive[lamp + 1]).toBeLessThan(
       emergency.emissive[lamp]! / 2,
     );
     expect(lit.finish[at(0, "metal") + 2]).toBeGreaterThan(200);
+    // Works rooms burn amber whatever the faction; public rooms do not.
+    const works = stationKitTables(["works:federation", "works:riftjack"]),
+      lampOf = (table: typeof lit, row: number) => [
+        ...table.emissive.slice(at(row, "emit_b"), at(row, "emit_b") + 3),
+      ];
+    expect(lampOf(works, 0)).toEqual(lampOf(works, 1));
+    expect(lampOf(lit, 0)).not.toEqual(lampOf(lit, 1));
+    expect(lampOf(lit, 0)).not.toEqual(lampOf(works, 0));
     // The accent is the faction's own.
     expect([
       ...lit.albedo.slice(at(0, "accent"), at(0, "accent") + 3),

@@ -155,8 +155,8 @@ for name, build, paint, note in (
             build(p, mid(w), "wide") if name == "hero" and w == 2 else build(p, mid(w))
             for i in range(w):
                 x = i + 0.5 - w / 2
-                p.use(x, -1.0, 0, "customer")
-                p.use(x, 0.9, 180, "staff")
+                p.use(x, -0.76, 0, "customer")
+                p.use(x, 0.78, 180, "staff")
             p.socket("top.1", 0, 0, TOP, [w - 0.1, 0.7])
 
         return make

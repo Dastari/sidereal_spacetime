@@ -1,8 +1,10 @@
 """Works deck, refinery, combat deck, bar kitchen. Machines come from the factory kits; this is what stands round them."""
 
 from math import atan2, cos, pi, sin, tau
+from random import Random
 
 from forms import GRAPHITE, STEEL, bar_lamp, bolts, cut_rect, feet, fillet, fitting, handle, inset, octagon, panel, rect, ring, screen, slashes, strip, structure, studs, ticks
+from goods import bottle
 
 
 def tank(p, r, h, sides):
@@ -527,6 +529,27 @@ def _(p):
     p.box("metal", (-1, 1), (0.30, 0.35), (0.90, 1.12), 0.01, shade=0.9)
     p.tube("metal", fillet([(0, 0.26, 0.90), (0, 0.26, 1.46), (0, 0.02, 1.46), (0, 0.02, 1.30)], 0.10), 0.018, 8)
     p.tube("metal", [(0.12, 0.26, 0.90), (0.12, 0.26, 1.0)], 0.02, 6)
+
+
+@fitting("bar.back.2", (2, 0.5, 1.05), "Low back bar with two lit boards of bottles; stands in front of a window", "kitchen", "fit:warm")
+def _(p):
+    r = Random(21)
+    p.box("dark", (-0.98, 0.98), (-0.19, 0.22), (0, 0.12), 0)
+    p.box("metal", (-0.97, 0.97), (0.19, 0.24), (0.10, 0.99), 0, shade=GRAPHITE)
+    for x in (-0.97, 0.97):
+        p.box("trim", (x - 0.03, x + 0.03), (-0.235, 0.24), (0.10, 0.99), 0.012)
+    for z in (0.10, 0.54):
+        p.box("trim", (-0.94, 0.94), (-0.22, 0.20), (z, z + 0.045), 0.008, shade=0.9)
+        bar_lamp(p, -0.90, 0.90, z + 0.0225, -0.222, 0.026)
+        x = -0.85
+        while x < 0.88:
+            with p.pin(r.choice(("pack:a", "pack:b"))):
+                bottle(p, x, -0.04, z + 0.045, r.choice(("primary", "secondary", "accent", "trim")), r.uniform(0.25, 0.33), 0.042, r.choice(("metal", "dark")))
+            x += r.uniform(0.13, 0.2)
+    p.cbox("primary", (-1.0, 1.0), (-0.25, 0.25), (0.985, 1.05), 0.03, 0.018, 1)
+    p.socket("top.1", 0, 0, 1.05, [1.8, 0.4])
+    p.light(0, -0.3, 0.6, "warm", 5, 0.3)
+    p.solid((-1.0, -0.25, 1.0, 0.25, 1.05))
 
 
 @fitting("bar.taps", (0.8, 0.3, 0.55), "Three taps on a chrome bridge; stands on a counter", "kitchen", "fit:warm")

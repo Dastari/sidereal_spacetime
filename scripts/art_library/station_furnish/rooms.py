@@ -283,7 +283,7 @@ def arrivals():
     r.on(k, "board.2", "fill.bottles", 0, "fit:warm")
     r.on(k, "top.1", "top.terminal")
     for i, (x, y, g) in enumerate(((34.0, 16.7, "cup"), (34.2, 16.7, "cup"), (36.0, 16.7, "bowl"), (36.25, 16.75, "wrap"), (36.1, 17.9, "bottle"), (36.1, 18.1, "bottle"))):
-        r.put("good." + g, x, y, 20 * i, None, 1.03)
+        r.put("good." + g, x, y, 20 * i, None, 0.90)
     r.plan(n)
     for y in (12.6, 9.6):
         r.seats(37.0, y, 0, 2)
@@ -344,7 +344,7 @@ def general():
     r.on(run[2], "top.1", "top.terminal")
     r.on(run[1], "top.1", "top.monitor", 180)
     for i, g in enumerate(("bar", "bar", "bar", "can", "can", "wrap")):
-        r.put("good." + g, 2.0 + 0.13 * i, 11.05, 90 if g != "can" else 0, None, 1.05)
+        r.put("good." + g, 2.0 + 0.13 * i, 11.05, 90 if g != "can" else 0, None, 0.90)
     r.put("rail.clothes", 7.3, 10.9)
     r.north("vend.drink", 0.8, 0.9)
     r.north("vend.snack", 8.6, 0.9)
@@ -362,8 +362,8 @@ def noodles():
     run = r.along(["bar.end.l", "bar.mid.2", "bar.mid.2", "bar.mid.2", "bar.end.r"], 7.9, 13.6, 270)
     for i in range(7):
         r.put("stool.bar", 7.05, 13.0 - i * 1.05, 90)
-    for i, g in enumerate(("bowl", "cup", "bowl", "bottle", "bowl", "cup")):
-        r.put("good." + g, 7.75, 12.85 - i * 1.05, 0, None, 1.065)
+    for i, g in enumerate(("bowl", "cup", "bowl", "bottle", "bowl")):
+        r.put("good." + g, 7.75, 12.85 - i * 1.05, 0, None, 0.913)
     r.on(run[3], "top.1", "bar.case.1")
     r.east("kitchen.range.2", 11.4, 0.8)
     r.east("kitchen.prep.2", 9.35, 0.8)
@@ -576,7 +576,7 @@ def medical():
     # Treatment corner: a bench with trays, a trolley and the scanner table.
     for i in range(3):
         r.wall("w", 1.0 + i * 1.02, ["cabinet.medical"], "medical")
-    for x, y, z in ((1.6, 5.0, 0), (1.6, 5.95, 0), (1.6, 5.45, 0.85)):
+    for x, y, z in ((9.3, 2.6, 0), (9.3, 3.55, 0), (9.3, 3.05, 0.85)):
         r.put("crate.medical", x, y, 90, "medical", z)
     r.put("bed.medical", 5.0, 2.6, 90)
     r.put("monitor.medical", 3.4, 3.6, 30)
@@ -655,6 +655,8 @@ def traffic():
 def hotel():
     """Capsule hotel: reception by the stair, a lounge, two aisles of pods and the washrooms."""
     r = Room("hotel", window=(22, 4, 44, 22))
+    for x in (15.0, 20.0):
+        r.put("rug.4", x, 6.4, 90)
     r.wall("n", 24.4, ["bunk.pod.2"] * 15)
     for i in range(8):
         r.put("bunk.pod.2", 27.0 + i * 2.25, 13.5, 180)
@@ -865,6 +867,27 @@ def free_wall(r, side, sign=3.2):
     return left(cuts)
 
 
+# Rooms where the shops lane puts real goods on every free board.
+SHOPS = {"general", "eva-shop", "engines", "power-s", "mounts", "paint", "hall", "food", "canteen", "guns", "armour", "gunsmith"}
+
+
+def stocked(scene):
+    """The room with files on every office shelf that has nothing yet, and in shops with only the lowest shelf boards filled: the upper ones, and all of a gondola, are for real goods."""
+
+    def make():
+        r = scene()
+        used = {id(q["on"]) for q in r.rows if "on" in q}
+        for i, q in enumerate([q for q in r.rows if q["piece"] == "shelf.office" and id(q) not in used]):
+            r.fill(q, "boxes", "books", ("books", "boxes")[i % 2])
+        if r.id in SHOPS:
+            for q in r.rows:
+                if q["piece"].startswith("fill.") and "on" in q and (q["on"]["piece"] == "shelf.gondola" or q["on"]["piece"] == "shelf" and q["socket"] != "board.1"):
+                    q["plan"] = True
+        return r
+
+    return make
+
+
 HIGH = {p["id"]: p["size"][2] for p in FACTS}
 
 
@@ -928,7 +951,7 @@ def _more():
     import rooms_more
 
     SCENES.update(rooms_more.SCENES)
-    SCENES.update({name: hung(scene) for name, scene in SCENES.items()})
+    SCENES.update({name: stocked(hung(scene)) for name, scene in SCENES.items()})
 
 
 if __name__ != "__main__":

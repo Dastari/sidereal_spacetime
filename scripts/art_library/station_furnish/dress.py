@@ -190,7 +190,10 @@ def check(room, placed, facts):
     for piece, x, y, z, turn, _ in placed:
         for u in facts[piece].get("use", ()):
             ux, uy = turned(*u["at"][:2], turn)
-            if z < 0.3:
+            # Customers of a counter opening stand in the next room.
+            open_ = any(o["kind"] == "counter" and room in (o["a"], o["b"]) and abs(x + ux + r["rect"][0] - o["at"][0]) < o["width"] / 2 and abs(y + uy + r["rect"][1] - o["at"][1]) < 0.5
+                        for o in PLAN["doors"])
+            if z < 0.3 and not open_:
                 uses.append((piece, u["kind"], x + ux, y + uy))
     return bad + walk(room, mine + plan, uses)
 

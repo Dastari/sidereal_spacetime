@@ -104,6 +104,7 @@ for goods, w, head in ((False, 2.4, 2.75), (True, 5.0, 3.05)):
     @piece(f"lift.door.{kind}", (w, 0, STOREY), f"Landing door frame, clear width {w} m; origin in the middle of the door. Stretch it to the plan", ("light",))
     def _(p, w=w, head=head, goods=goods):
         hw = w / 2
+        p.amber = goods
         for s in both(p, 0):
             for m in (-1, 1):
                 X = lambda a, b: tuple(sorted((m * a, m * b)))

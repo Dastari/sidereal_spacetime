@@ -11,6 +11,14 @@ EMBLEM = dict(federation="planet", riftjack="skull", aurelian="crystal", industr
 
 
 AMBER = (1.0, 0.40, 0.075)
+# The lamps of public rooms, by faction: colour and strength. Works rooms, warnings and the hull keep AMBER.
+LAMPS = dict(
+    federation=((0.70, 0.86, 1.0), 2.5),
+    riftjack=((1.0, 0.235, 0.028), 3.2),
+    aurelian=((1.0, 0.73, 0.50), 2.7),
+    industrial=((1.0, 0.62, 0.17), 2.9),
+    crystalline=((0.42, 1.0, 0.86), 2.4),
+)
 
 
 def lin(h):
@@ -31,10 +39,15 @@ def faction(name):
     out["dark"] = blend(out["dark"], (0.006, 0.006, 0.006), 0.85)
     out["metal"] = blend(out["metal"], (grey(out["metal"]),) * 3, 0.75)
     out["primary"] = tuple(a * b for a, b in zip(blend(out["primary"], (grey(out["primary"]),) * 3, 0.35), (1.03, 0.975, 0.885)))
-    # emit_a is the faction's own light line; emit_b is the station's amber lamp, the same for everyone.
-    out["emit_a"], out["emit_b"] = vec("emitA"), AMBER
-    out["strength"] = dict(emit_a=num("emitAStrength") * 0.20, emit_b=3.2)
+    # emit_a is the faction's own light line, emit_b its lamps.
+    out["emit_a"], (out["emit_b"], lamp) = vec("emitA"), LAMPS[name]
+    out["strength"] = dict(emit_a=num("emitAStrength") * 0.20, emit_b=lamp)
     return out
+
+
+def works(paint):
+    """The same faction under amber lamps."""
+    return {**paint, "emit_b": AMBER, "strength": {**paint["strength"], "emit_b": 3.2}}
 
 
 AREAS = {"A": "#4aa8ff", "F": "#ffb02e", "M": "#ff4fb8", "S": "#2fd6c3", "P": "#ff5a4a", "C": "#e9d8a6",
@@ -66,6 +79,8 @@ FIXED = {
     "cargo:red": table("#a3262f", "#343a4c", "#d9dce6", "#343a4c", "#8d94a6", "#0b0e16", "#57d2ff", "#7dffae", 2.0, 2.0),
     "cargo:blue": table("#2f5fa8", "#343a4c", "#d9dce6", "#343a4c", "#8d94a6", "#0b0e16", "#57d2ff", "#7dffae", 2.0, 2.0),
 }
+
+FIXED["safety"] = works(FIXED["safety"])
 
 # roughness, metallic, coat: SURFACE_FINISHES in packages/render/src/molded-plastic.ts
 FINISH = dict(primary=(0.32, 0, 0.08), secondary=(0.38, 0, 0.08), accent=(0.27, 0, 0.08), trim=(0.38, 0, 0.08),

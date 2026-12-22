@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
 import groups  # noqa: E402
-from themes import EMBLEM, FACTIONS, FINISH, FIXED, faction  # noqa: E402
+from themes import AMBER, EMBLEM, FACTIONS, FINISH, FIXED, faction, works  # noqa: E402
 
 # packages/render: camera.fov = 0.5 (vertical), RPG_BETA = acos(1/sqrt 3), default orbit 0.45.
 FOV = 0.5
@@ -49,7 +49,7 @@ VIEWS = {  # target, half height at the target, orbit, elevation, fov
 
 
 def materials(name):
-    cache, themes = {}, {"faction": faction(name), **FIXED}
+    cache, themes = {}, {"faction": faction(name), "works": works(faction(name)), **FIXED}
 
     def get(paint, slot):
         key = (paint, slot)
@@ -131,7 +131,7 @@ def place(rows, name, kit, lights=True):
         stats["pieces"].add(piece)
         if lights:
             for l in fixtures.get(piece, ()):
-                c = {"warm": WARM, "cool": COOL}.get(l["colour"]) or themes[paint][l["colour"]]
+                c = {"warm": WARM, "cool": COOL, "amber": AMBER}.get(l["colour"]) or themes[paint][l["colour"]]
                 top = max(c)
                 data = bpy.data.lights.new("fixture", "POINT")
                 data.color, data.energy = [v / top for v in c], l["watts"]
@@ -157,14 +157,14 @@ def camera(view, size):
     bpy.context.scene.camera = ob
 
 
-def stage(key=1.0):
+def stage(key=1.0, fill=1.0):
     """One soft cool key over the camera's shoulder and a dim blue fill: the game's studio light, turned down."""
     scene = bpy.context.scene
     world = scene.world or bpy.data.worlds.new("world")
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.215, 0.215, 0.225, 1), 1.7
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (0.215, 0.215, 0.225, 1), 1.7 * fill
     # The surround lights the scene but stays black in the picture.
     nt = world.node_tree
     ray, dark, mix = (nt.nodes.new(t) for t in ("ShaderNodeLightPath", "ShaderNodeBackground", "ShaderNodeMixShader"))
@@ -268,7 +268,8 @@ def main():
     for d in json.loads(Path(a.dress).read_text()) if a.dress and scene == "corner" else ():
         props_from(d["blend"], d["rows"])
     void(-16 if scene in ("hull", "hullnear", "hullfar", "roofs", "roofnear", "docks", "dockside") else -8 if scene == "roof" else -1.4)
-    stage()
+    # Public rooms are brighter than the works.
+    stage(*(1.35, 1.6) if scene in ("structure", "ways") else (1, 1))
     size = tuple(int(v) for v in a.size.split("x"))
     camera(a.view, size)
     print("SAMPLE", stats["placed"], "placements", len(stats["pieces"]), "pieces", stats["triangles"], "triangles")

@@ -76,12 +76,13 @@ describe("station furniture", () => {
       expect(size(id, 1), id).toBeLessThanOrEqual(size(id, 0));
     }
   });
-  it("keeps every room inside its share of the picture", () => {
-    for (const room of Object.keys(KEYSTONE_FURNISH.rooms)) {
-      expect(dress(room, 0), room).toBeLessThan(400_000);
-      expect(dress(room, 1), room).toBeLessThan(150_000);
-    }
-  });
+  it.each(Object.keys(KEYSTONE_FURNISH.rooms))(
+    "keeps %s inside its share of the picture",
+    (room) => {
+      expect(dress(room, 0)).toBeLessThan(400_000);
+      expect(dress(room, 1)).toBeLessThan(150_000);
+    },
+  );
   it("draws every fixture of the plan, and a lid that something else opens apart", () => {
     const own = stationFurnishFixtures(kit),
       open = stationFurnishFixtures(kit, { closed: false });

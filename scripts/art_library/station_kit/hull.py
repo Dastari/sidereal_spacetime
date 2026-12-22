@@ -418,17 +418,16 @@ for c in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-":
 @piece("decal.slashes", (4, 0, 3), "Five tall slashes in the faction's colour")
 def _(p):
     for i in range(5):
-        a = i * 0.62
-        p.flat("accent", [(a, 0.7), (a + 0.38, 0.7), (a + 1.42, 3.3), (a + 1.04, 3.3)], 0, INK, 0)
+        a = i * 0.50
+        p.flat("accent", [(a, 0.7), (a + 0.31, 0.7), (a + 1.23, 3.3), (a + 0.92, 3.3)], 0, INK, 0)
 
 
-@piece("decal.hazard.4", (4, 0, 1), "Hazard band, in the fixed safety paint")
+@piece("decal.hazard.4", (4, 0, 1), "Hazard band for a 4 m plate, in the fixed safety paint")
 def _(p):
-    p.flat("yellow", [(0, 0.30), (4, 0.30), (4, 0.66), (0, 0.66)], 0, INK, 0)
-    for i in range(9):
-        a = i * 0.45 - 0.05
-        q = [(max(0, a), 0.30), (min(4, a + 0.22), 0.30), (min(4, a + 0.58), 0.66), (max(0, a + 0.36), 0.66)]
-        p.flat("dark", q, 0, INK - 0.006, 0)
+    p.flat("yellow", [(0, 0.30), (3.3, 0.30), (3.3, 0.66), (0, 0.66)], 0, INK, 0)
+    for i in range(7):
+        a = i * 0.45
+        p.flat("dark", [(a, 0.30), (a + 0.22, 0.30), (a + 0.58, 0.66), (a + 0.36, 0.66)], 0, INK - 0.006, 0)
 
 
 @piece("decal.arrow", (3, 0, 1), "Arrow to a dock or airlock; mirror it by a half turn of the text-free side")
@@ -450,9 +449,12 @@ for key, lines in dict(airlock=("AIRLOCK", "CREW ACCESS"), dock=("DOCKING PORT",
 @piece("decal.stain", (2, 0, 3), "Runs of soot below a vent: long thin tapers a little darker than the plate")
 def _(p):
     r = Random(5)
-    for i in range(9):
-        x, w, h = 0.1 + i * 0.2 + r.random() * 0.08, 0.05 + r.random() * 0.09, 0.7 + r.random() * 1.7
-        p.flat("primary", [(x, 3.2), (x + w * 0.4, 3.2 - h), (x + w, 3.2)], 0, INK, 0, shade=PALE * (0.62 + 0.2 * r.random()))
+    for i in range(11):
+        x, w, h = 0.08 + i * 0.165 + r.random() * 0.07, 0.03 + r.random() * 0.07, 0.6 + r.random() * 1.8
+        tone, top = 0.80 + 0.12 * r.random(), 3.2 - r.random() * 0.12
+        # Each run fades in two steps, with blunt ends.
+        p.flat("primary", [(x, top), (x + w * 0.15, top - h * 0.6), (x + w * 0.85, top - h * 0.6), (x + w, top)], 0, INK, 0, shade=PALE * tone)
+        p.flat("primary", [(x + w * 0.15, top - h * 0.6), (x + w * 0.35, top - h), (x + w * 0.65, top - h), (x + w * 0.85, top - h * 0.6)], 0, INK, 0, shade=PALE * (tone + 1) / 2)
 
 
 @piece("decal.scuff", (2, 0, 2), "Scuffs and bare metal where ships and crates have touched")

@@ -56,7 +56,8 @@ def load(path, names):
 
 
 def lamp(get_paint, l, matrix):
-    c = {"warm": WARM, "cool": COOL}.get(l["colour"]) or get_paint[l["colour"]]
+    c = l["colour"]
+    c = ({"warm": WARM, "cool": COOL}.get(c) or get_paint[c]) if isinstance(c, str) else c
     top = max(c)
     data = bpy.data.lights.new("fixture", "POINT")
     data.color, data.energy, data.shadow_soft_size = [v / top for v in c], l["watts"], l["radius"]
@@ -195,7 +196,7 @@ def shell(room):
 
 def people(rows, origin):
     if a.people and rows:
-        kitshow.props_from(a.people, [(n, origin[0] + x, origin[1] + y, 0, (0, 0, math.radians(f) + math.pi), 0.9) for n, x, y, f in rows])
+        kitshow.props_from(a.people, [(n, origin[0] + x, origin[1] + y, -0.12 if n.startswith("sit") else 0, (0, 0, math.radians(f) + math.pi), 0.9) for n, x, y, f in rows])
 
 
 def stock(room, of):
@@ -280,6 +281,7 @@ def main():
         shown = lambda r: wx0 - 0.6 < root(r)["x"] < wx1 + 0.6 and wy0 - 0.6 < root(r)["y"] < wy1 + 0.6
         room.rows = [r for r in room.rows if shown(r)]
         room.stock = [s for s in room.stock if shown(s[0])]
+        room.people = [q for q in room.people if wx0 < q[1] < wx1 and wy0 < q[2] < wy1]
         rows = shell(room)
         kitshow.HERE = a.kit / "scripts/art_library/station_kit"
         kitshow.FIXED.update(PAINTS)
@@ -298,21 +300,41 @@ def main():
         get, themes = kitshow.materials(a.faction)
         names = [n for n in (a.row.split(",") if a.row else FACTS)]
         names = [n for n in FACTS if any(n.startswith(t[:-1]) if t.endswith("*") else n == t for t in names)]
-        rows, x, y, deep, wide = [], 0.0, 0.0, 0.0, 26.0 if a.sheet else 1e9
+        rows, x, y, deep, wide = [], 0.0, 0.0, 0.0, 1e9
+        big = 0.30 if a.sheet else 0.13
+        rise = lambda n: 0.6 + 0.78 * FACTS[n]["size"][2] if a.sheet else 0  # a tall piece covers what stands behind it
+        need = lambda n: max(FACTS[n]["size"][0] + 0.5, len(n) * 0.62 * big + 0.3)
+        if a.sheet:
+            # Rows as wide as the picture needs, so that the pieces fill it.
+            for wide in range(20, 90):
+                x = y = deep = 0.0
+                lines = [[]]
+                for n in names:
+                    if x + need(n) > wide:
+                        x = 0.0
+                        lines.append([])
+                    x += need(n)
+                    lines[-1].append(n)
+                gaps = [max(rise(n) for n in line) for line in lines]
+                y = sum(g + max(FACTS[n]["size"][1] + 0.35 for n in line) for g, line in zip(gaps, lines)) - gaps[0]
+                if y * 0.8 + 2 + gaps[0] * 0.8 < wide * size[1] / size[0]:
+                    break
+            x = y = deep = 0.0
         for n in names:
             w, d, _ = FACTS[n]["size"]
-            step = max(w + 0.5, len(n) * 0.082 + 0.25)
+            step = need(n)
             if x + step > wide:
-                x, y, deep = 0.0, y - deep - 1.0, 0.0
+                line = next(l for l in lines if l[0] == n)
+                x, y, deep = 0.0, y - deep - max(rise(m) for m in line), 0.0
             rows.append(dict(piece=n, x=x + step / 2, y=y - d / 2 if a.sheet else 0, z=0.0, turn=0, paint=FACTS[n]["paint"]))
-            label(n, x + step / 2, (y - d if a.sheet else -d / 2) - 0.32)
+            label(n, x + step / 2, y - d - 0.42 if a.sheet else -d / 2 - 0.32, big)
             x, deep = x + step, max(deep, d + 0.35)
         wide = wide if a.sheet else x
         low = y - deep if a.sheet else -3
         ground(-30, low - 30, wide + 30, 40)
         tri, _ = furnish(rows, get, themes, lights=not a.sheet)
         if a.sheet:
-            view = (wide / 2, low / 2 + 0.3, 0.3), max(-low / 2 * 0.80 + 1.0, wide / 2 * size[1] / size[0] * 1.06), 0.0, math.radians(52), 0.12
+            view = (wide / 2, low / 2 + 0.3, 0.3), max(-low / 2 * 0.80 + 0.8, wide / 2 * size[1] / size[0] * 1.03), 0.0, math.radians(52), 0.12
         else:
             people([("crew.a", -0.7, 0, 0)], (0, 0))
             view = (wide / 2 - 0.4, 0, 0.75), max(1.5, wide / 2 * size[1] / size[0] * 1.15), 0.0 if wide > 14 else 0.30, math.radians(24), 0.3

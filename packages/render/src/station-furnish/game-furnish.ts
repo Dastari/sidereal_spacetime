@@ -18,6 +18,7 @@ export const STATION_FURNISH_URLS = [
   "green",
   "kitchen",
   "living",
+  "machines",
   "medical",
   "office",
   "public",
