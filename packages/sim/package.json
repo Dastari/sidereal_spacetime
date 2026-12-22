@@ -125,6 +125,7 @@
     "./station-checkpoint": "./src/station-checkpoint.ts",
     "./station-ways": "./src/station-ways.ts",
     "./station-ways-step": "./src/station-ways-step.ts",
+    "./station-floor-signs": "./src/station-floor-signs.ts",
     "./station-structure": "./src/station-structure.ts",
     "./station-walk": "./src/station-walk.ts",
     "./station-visibility": "./src/station-visibility.ts",

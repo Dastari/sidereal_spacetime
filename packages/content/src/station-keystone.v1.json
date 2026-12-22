@@ -201,7 +201,7 @@
       "rect": [64, 20, 84, 44],
       "kind": "room",
       "district": "freight",
-      "name": "Haulers’ mess",
+      "name": "Haulers\u2019 mess",
       "code": "2-F11",
       "access": "public",
       "storeys": 1
@@ -2725,12 +2725,13 @@
   ],
   "routes": [
     {
-      "id": "tree",
-      "district": "atrium",
+      "id": "control",
+      "district": "control",
       "deck": 2,
       "points": [
-        [134, 138],
-        [134, 82]
+        [131.5, 129.4],
+        [131.5, 92],
+        [120.4, 92]
       ]
     },
     {
@@ -2738,29 +2739,27 @@
       "district": "market",
       "deck": 2,
       "points": [
-        [133, 130],
-        [133, 83],
+        [132.5, 129.4],
+        [132.5, 83],
         [74, 83]
       ]
     },
     {
-      "id": "freight",
-      "district": "freight",
+      "id": "tree",
+      "district": "atrium",
       "deck": 2,
       "points": [
-        [56, 129],
-        [56, 82],
-        [134, 82]
+        [133.5, 136],
+        [133.5, 82]
       ]
     },
     {
-      "id": "ships",
-      "district": "ships",
+      "id": "arrivals",
+      "district": "arrivals",
       "deck": 2,
       "points": [
-        [135, 132],
-        [135, 82],
-        [176, 82]
+        [134.5, 82],
+        [134.5, 129.4]
       ]
     },
     {
@@ -2768,10 +2767,154 @@
       "district": "proving",
       "deck": 2,
       "points": [
-        [136, 82],
-        [136, 56],
+        [135.5, 129.4],
+        [135.5, 56],
         [110, 56],
         [110, 46]
+      ]
+    },
+    {
+      "id": "ships",
+      "district": "ships",
+      "deck": 2,
+      "points": [
+        [136.5, 129.4],
+        [136.5, 82],
+        [176, 82]
+      ]
+    },
+    {
+      "id": "wharf-west",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [72, 136],
+        [72, 130.6],
+        [133.5, 130.6]
+      ]
+    },
+    {
+      "id": "berth-n1",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [100, 136],
+        [100, 130.6]
+      ]
+    },
+    {
+      "id": "berth-n3",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [168, 136],
+        [168, 130.6]
+      ]
+    },
+    {
+      "id": "wharf-east",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [202, 136],
+        [202, 130.6],
+        [133.5, 130.6]
+      ]
+    },
+    {
+      "id": "liner",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [216, 117],
+        [133.5, 117]
+      ]
+    },
+    {
+      "id": "street-north",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [57, 126],
+        [57, 81],
+        [134, 81]
+      ]
+    },
+    {
+      "id": "street-south",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [57, 24],
+        [57, 81]
+      ]
+    },
+    {
+      "id": "hangar-h3",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [34, 56],
+        [57, 56]
+      ]
+    },
+    {
+      "id": "hangar-h2",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [34, 84],
+        [57, 84]
+      ]
+    },
+    {
+      "id": "hangar-h1",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [27, 116],
+        [57, 116]
+      ]
+    },
+    {
+      "id": "refit",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [196, 40],
+        [196, 56.3],
+        [150, 56.3],
+        [150, 55],
+        [136.5, 55],
+        [136.5, 82]
+      ]
+    },
+    {
+      "id": "row",
+      "district": "atrium",
+      "deck": 2,
+      "points": [
+        [182, 81],
+        [134, 81]
+      ]
+    },
+    {
+      "id": "freight",
+      "district": "freight",
+      "deck": 2,
+      "points": [
+        [134, 82],
+        [56, 82],
+        [56, 126]
+      ]
+    },
+    {
+      "id": "freight-south",
+      "district": "freight",
+      "deck": 2,
+      "points": [
+        [56, 82],
+        [56, 24]
       ]
     },
     {
@@ -2779,18 +2922,120 @@
       "district": "medical",
       "deck": 2,
       "points": [
-        [137, 82],
-        [137, 57],
+        [132.5, 82],
+        [132.5, 57],
         [105, 57]
       ]
     },
     {
-      "id": "wharf",
-      "district": "arrivals",
+      "id": "works",
+      "district": "works",
       "deck": 2,
       "points": [
-        [68, 134],
-        [216, 134]
+        [139, 98],
+        [139, 92],
+        [147.6, 92]
+      ]
+    },
+    {
+      "id": "works-freight",
+      "district": "works",
+      "deck": 2,
+      "points": [
+        [58, 79],
+        [58, 52.6],
+        [72, 52.6],
+        [72, 51.4]
+      ]
+    },
+    {
+      "id": "control-3",
+      "district": "control",
+      "deck": 3,
+      "points": [
+        [115.6, 92],
+        [113, 92],
+        [113, 103],
+        [134, 103],
+        [134, 109]
+      ]
+    },
+    {
+      "id": "control-3-stair",
+      "district": "control",
+      "deck": 3,
+      "points": [
+        [115.6, 74],
+        [113, 74],
+        [113, 92]
+      ]
+    },
+    {
+      "id": "market-3",
+      "district": "market",
+      "deck": 3,
+      "points": [
+        [112, 80],
+        [112, 83],
+        [97, 83],
+        [97, 73]
+      ]
+    },
+    {
+      "id": "ships-3",
+      "district": "ships",
+      "deck": 3,
+      "points": [
+        [152.4, 92],
+        [155, 92],
+        [155, 82],
+        [167, 82],
+        [167, 87]
+      ]
+    },
+    {
+      "id": "works-1",
+      "district": "works",
+      "deck": 1,
+      "points": [
+        [147.6, 92],
+        [134, 92],
+        [134, 82],
+        [118, 82],
+        [118, 73]
+      ]
+    },
+    {
+      "id": "works-1-stair",
+      "district": "works",
+      "deck": 1,
+      "points": [
+        [144.5, 100.4],
+        [134, 100.4],
+        [134, 92]
+      ]
+    },
+    {
+      "id": "works-1-freight",
+      "district": "works",
+      "deck": 1,
+      "points": [
+        [72, 51.4],
+        [72, 54],
+        [118, 54],
+        [118, 60]
+      ]
+    },
+    {
+      "id": "up-1",
+      "district": "atrium",
+      "deck": 1,
+      "points": [
+        [119, 73],
+        [119, 81],
+        [135, 81],
+        [135, 91],
+        [147.6, 91]
       ]
     }
   ],
@@ -4030,7 +4275,7 @@
       "kind": "tree",
       "at": [134, 80],
       "rotationDeg": 0,
-      "size": [12, 12, 9]
+      "size": [10, 10, 9]
     },
     {
       "id": "sign-hanging-128",

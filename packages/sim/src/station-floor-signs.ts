@@ -1,0 +1,940 @@
+import {
+  stationLinkOpening,
+  type StationPlan,
+  type StationPoint,
+  type StationRect,
+  type StationRoom,
+} from "@sidereal/content/station-plan";
+import {
+  middle,
+  shortCode,
+  stationDoorSigns,
+  stationFloorLines,
+  stationLinkSigns,
+  stationWays,
+  type SignArrow,
+  type SignTile,
+  type StationDoorSign,
+  type StationFacing,
+  type StationFloorLine,
+} from "@sidereal/content/station-wayfinding";
+import {
+  signFontMetrics,
+  signTextWidth,
+} from "@sidereal/content/station-sign-text";
+import { stationFixtureSize } from "./station-structure";
+
+/**
+ * Everything painted on the floor, worked out from the plan: route lines, the
+ * names and arrows beside them, room codes, deck numbers and keep-clear bands.
+ * Nothing overlaps a wall, a fixture, a stair or another print.
+ */
+
+/**
+ * From the deck camera a floor letter looks a little over half as high as it
+ * is long, so floor letters are drawn tall, like road markings.
+ */
+export const FLOOR_LETTER_WIDTH = 0.66;
+/** Letter heights in metres at full size. */
+export const FLOOR_CAPS = { code: 2.3, name: 0.68, way: 0.68 } as const;
+/** Width of a shield, lift or stair picture. */
+export const FLOOR_ICON_M = 1.35;
+/** A name smaller than this cannot be read at normal play zoom. */
+export const FLOOR_LEAST_CAP_M = 0.52;
+
+export type FloorPrintKind =
+  "room" | "berth" | "way" | "door" | "deck" | "lane";
+export interface FloorPrint {
+  id: string;
+  kind: FloorPrintKind;
+  wing: string;
+  deck: number;
+  room: string;
+  /** Middle of the print, and the way the reader is walking. */
+  at: StationPoint;
+  facing: StationFacing;
+  /** 1 is full size. */
+  scale: number;
+  width: number;
+  depth: number;
+  tile: SignTile;
+  code?: string;
+  name?: string;
+  icon?: "shield" | "lift" | "stair" | "no-entry";
+  arrow?: SignArrow;
+  /** For deck prints: where the link goes. */
+  stops?: { deck: number; up: boolean; tiles: SignTile[] }[];
+  line?: string;
+}
+export interface FloorBand {
+  id: string;
+  wing: string;
+  deck: number;
+  room: string;
+  /** Corner path of a striped band, laid to the left of its direction. */
+  points: StationPoint[];
+  width: number;
+  closed: boolean;
+}
+export interface FloorRun {
+  line: string;
+  wing: string;
+  deck: number;
+  room: string;
+  tile: SignTile;
+  points: StationPoint[];
+  /** Order in which crossing lines lie on each other. */
+  layer: number;
+}
+export interface StationFloor {
+  runs: FloorRun[];
+  prints: FloorPrint[];
+  bands: FloorBand[];
+  lines: StationFloorLine[];
+  rings: ReturnType<typeof stationFloorLines>["rings"];
+  /** Prints with no room for them, in words. */
+  missing: string[];
+}
+
+/** Paint stops this far from the middle of a wall, so nothing runs under it. */
+const WALL_GAP_M = 0.32;
+const PRINT_WALL_M = 0.55;
+export const BAND_WIDTH_M = 0.5;
+
+type Dir = readonly [number, number];
+export const FACING_DIR: readonly Dir[] = [
+  [0, 1],
+  [1, 0],
+  [0, -1],
+  [-1, 0],
+];
+const sideFacing = { n: 0, e: 1, s: 2, w: 3 } as const;
+const inside = ([x, y]: StationPoint, [x0, y0, x1, y1]: StationRect, by = 0) =>
+  x >= x0 + by && x <= x1 - by && y >= y0 + by && y <= y1 - by;
+const hit = (a: StationRect, b: StationRect, gap = 0) =>
+  a[0] < b[2] + gap &&
+  b[0] < a[2] + gap &&
+  a[1] < b[3] + gap &&
+  b[1] < a[3] + gap;
+/** Does the segment come within `gap` of the rectangle? */
+export function segmentHits(
+  a: StationPoint,
+  b: StationPoint,
+  rect: StationRect,
+  gap: number,
+) {
+  let lo = 0,
+    hi = 1;
+  for (const i of [0, 1] as const) {
+    const d = b[i] - a[i],
+      min = rect[i] - gap,
+      max = rect[i + 2] + gap;
+    if (Math.abs(d) < 1e-9) {
+      if (a[i] <= min || a[i] >= max) return false;
+      continue;
+    }
+    const [t0, t1] = [(min - a[i]) / d, (max - a[i]) / d];
+    lo = Math.max(lo, Math.min(t0, t1));
+    hi = Math.min(hi, Math.max(t0, t1));
+  }
+  return hi > lo;
+}
+
+/** Width across and depth along the reading direction, at full size. */
+export function floorPrintSize(
+  print: Pick<
+    FloorPrint,
+    "code" | "name" | "icon" | "arrow" | "stops" | "kind"
+  >,
+): [width: number, depth: number] {
+  const c = FLOOR_CAPS,
+    k = FLOOR_LETTER_WIDTH;
+  const cap = print.kind === "way" ? c.way : c.name;
+  let width = 0,
+    depth = 0;
+  const line = (w: number, d: number) => {
+    width = Math.max(width, w);
+    depth += (depth ? 0.24 : 0) + d;
+  };
+  if (print.arrow !== undefined) line(1.1, 1.1);
+  // A shield stands beside the code, not above it.
+  if (print.icon && !print.code) line(FLOOR_ICON_M, 1.7);
+  if (print.code)
+    line(
+      signTextWidth(print.code, c.code * k, "label") +
+        (print.icon ? FLOOR_ICON_M + 0.3 : 0),
+      c.code,
+    );
+  if (print.name)
+    line(
+      signTextWidth(print.name.toUpperCase(), cap * k, "label") +
+        (print.kind === "way" ? 0.95 : 0),
+      cap,
+    );
+  else if (print.kind === "way") line(0.8, cap);
+  for (const stop of print.stops ?? [])
+    line(1.5 + stop.tiles.length * 0.72, 0.85);
+  if (print.kind !== "deck" && print.kind !== "lane") line(1.8, 0.34);
+  return [width, depth];
+}
+
+export function stationFloor(plan: StationPlan): StationFloor {
+  const { lines, rings } = stationFloorLines(plan);
+  const rooms = plan.rooms.filter((r) => r.kind !== "void");
+  const roomById = new Map(plan.rooms.map((r) => [r.id, r]));
+  const districts = new Map(plan.districts.map((d) => [d.id, d]));
+  const tileOf = (room: StationRoom): SignTile => {
+    const d = districts.get(room.district)!;
+    return { district: d.id, letter: d.letter, color: d.color };
+  };
+  const roomAt = (wing: string, deck: number, p: StationPoint) =>
+    rooms.find((r) => r.wing === wing && r.deck === deck && inside(p, r.rect));
+
+  /* What is in the way, by deck. */
+  type Solid = { wing: string; deck: number; rect: StationRect };
+  const solids: Solid[] = [];
+  for (const f of plan.fixtures) {
+    const size = stationFixtureSize(f);
+    if (!size) continue;
+    const [w, d] =
+      Math.round(f.rotationDeg / 90) % 2 ? [size[1], size[0]] : size;
+    solids.push({
+      wing: f.wing,
+      deck: f.deck,
+      rect: [
+        f.at[0] - w / 2,
+        f.at[1] - d / 2,
+        f.at[0] + w / 2,
+        f.at[1] + d / 2,
+      ],
+    });
+  }
+  for (const link of plan.links)
+    for (const { deck } of link.stops)
+      solids.push({ wing: link.wing, deck, rect: link.rect });
+  for (const v of plan.rooms)
+    if (v.kind === "void")
+      solids.push({ wing: v.wing, deck: v.deck, rect: v.rect });
+
+  /* 1. Lines, cut where they pass a wall. */
+  const runs: FloorRun[] = [];
+  lines.forEach((line, layer) => {
+    let part: StationPoint[] = [],
+      room: StationRoom | undefined;
+    const close = () => {
+      if (room && part.length > 1)
+        runs.push({
+          line: line.id,
+          wing: line.wing,
+          deck: line.deck,
+          room: room.id,
+          tile: line.tile,
+          points: part,
+          layer,
+        });
+      part = [];
+    };
+    for (let i = 0; i + 1 < line.points.length; i++) {
+      const [a, b] = [line.points[i], line.points[i + 1]];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (length < 1e-6) continue;
+      const cuts = new Set([0, 1]);
+      for (const r of rooms) {
+        if (r.wing !== line.wing || r.deck !== line.deck) continue;
+        const [x0, y0, x1, y1] = r.rect;
+        for (const [axis, value] of [
+          [0, x0 + WALL_GAP_M],
+          [0, x1 - WALL_GAP_M],
+          [1, y0 + WALL_GAP_M],
+          [1, y1 - WALL_GAP_M],
+        ] as const) {
+          const t = (value - a[axis]) / (b[axis] - a[axis]);
+          if (t > 1e-6 && t < 1 - 1e-6) cuts.add(t);
+        }
+      }
+      const stops = [...cuts].sort((p, q) => p - q);
+      const at = (t: number): StationPoint => [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+      ];
+      for (let k = 0; k + 1 < stops.length; k++) {
+        const mid = at((stops[k] + stops[k + 1]) / 2);
+        const here = rooms.find(
+          (r) =>
+            r.wing === line.wing &&
+            r.deck === line.deck &&
+            inside(mid, r.rect, WALL_GAP_M - 1e-6),
+        );
+        if (!here || here !== room) {
+          close();
+          room = here;
+        }
+        if (here) {
+          if (!part.length) part.push(at(stops[k]));
+          part.push(at(stops[k + 1]));
+        }
+      }
+    }
+    close();
+  });
+
+  /* 2. Keep-clear bands. */
+  const bands: FloorBand[] = [];
+  const band = (
+    id: string,
+    room: StationRoom,
+    points: StationPoint[],
+    closed = false,
+  ) =>
+    bands.push({
+      id,
+      wing: room.wing,
+      deck: room.deck,
+      room: room.id,
+      points,
+      width: BAND_WIDTH_M,
+      closed,
+    });
+  /** A strip in front of an opening, on the side `facing` points to. */
+  const strip = (
+    id: string,
+    room: StationRoom,
+    a: StationPoint,
+    b: StationPoint,
+    facing: StationFacing,
+    gap = WALL_GAP_M,
+  ) => {
+    const [nx, ny] = FACING_DIR[facing];
+    const p: StationPoint = [a[0] + nx * gap, a[1] + ny * gap],
+      q: StationPoint = [b[0] + nx * gap, b[1] + ny * gap];
+    // The band lies to the left of its path: walk it so that left is `facing`.
+    const left = -(q[1] - p[1]) * nx + (q[0] - p[0]) * ny;
+    band(id, room, left > 0 ? [p, q] : [q, p]);
+  };
+  for (const door of plan.doors) {
+    if (door.kind === "window" || door.kind === "arch" || door.kind === "glass")
+      continue;
+    for (const id of [door.a, door.b]) {
+      const room = roomById.get(id)!,
+        c = middle(room.rect);
+      const facing: StationFacing =
+        door.axis === "x"
+          ? c[1] > door.at[1]
+            ? 0
+            : 2
+          : c[0] > door.at[0]
+            ? 1
+            : 3;
+      // At a serving counter only the side of the people being served.
+      if (door.kind === "counter" && !["promw", "row"].includes(id)) {
+        const other = roomById.get(door.a === id ? door.b : door.a)!;
+        if (area(other.rect) >= area(room.rect)) continue;
+      }
+      const h = door.width / 2;
+      const [a, b]: StationPoint[] =
+        door.axis === "x"
+          ? [
+              [door.at[0] - h, door.at[1]],
+              [door.at[0] + h, door.at[1]],
+            ]
+          : [
+              [door.at[0], door.at[1] - h],
+              [door.at[0], door.at[1] + h],
+            ];
+      strip(`${door.id}/${id}`, room, a, b, facing);
+    }
+  }
+  for (const link of plan.links)
+    for (const stop of link.stops) {
+      const open = stationLinkOpening(link, stop.deck),
+        room = roomById.get(stop.room);
+      if (open && room && link.kind !== "hoist")
+        strip(
+          `${link.id}/${stop.deck}`,
+          room,
+          open.a,
+          open.b,
+          sideFacing[open.side],
+          0.15,
+        );
+    }
+  for (const berth of plan.berths) {
+    const room = roomById.get(berth.room)!;
+    if (berth.kind === "bay") {
+      // The landing field of a hangar: keep out while a ship moves.
+      const [x0, y0, x1, y1] = room.rect;
+      band(
+        `${berth.id}/pad`,
+        room,
+        [
+          [x0 + 3, y0 + 3],
+          [x1 - 6, y0 + 3],
+          [x1 - 6, y1 - 3],
+          [x0 + 3, y1 - 3],
+        ],
+        true,
+      );
+    } else {
+      const facing = (
+        berth.normal[1] < 0
+          ? 0
+          : berth.normal[0] < 0
+            ? 1
+            : berth.normal[1] > 0
+              ? 2
+              : 3
+      ) as StationFacing;
+      const along: Dir = [Math.abs(berth.normal[1]), Math.abs(berth.normal[0])];
+      strip(
+        `${berth.id}/lock`,
+        room,
+        [berth.at[0] - along[0] * 1.5, berth.at[1] - along[1] * 1.5],
+        [berth.at[0] + along[0] * 1.5, berth.at[1] + along[1] * 1.5],
+        facing,
+      );
+    }
+  }
+  for (const f of plan.fixtures) {
+    const pad =
+      f.kind === "drone-pad" ? 1.6 : f.kind === "drone-dock" ? 1.25 : 0;
+    const room = roomById.get(f.room);
+    if (!pad || !room) continue;
+    const [x, y] = f.at;
+    band(
+      f.id,
+      room,
+      [
+        [x - pad, y - pad],
+        [x + pad, y - pad],
+        [x + pad, y + pad],
+        [x - pad, y + pad],
+      ],
+      true,
+    );
+  }
+
+  /* 3. Prints: put each in the first free spot, the important ones first. */
+  const prints: FloorPrint[] = [];
+  const missing: string[] = [];
+  const boxOf = (p: Pick<FloorPrint, "at" | "facing" | "width" | "depth">) => {
+    const [w, d] = p.facing % 2 ? [p.depth, p.width] : [p.width, p.depth];
+    return [
+      p.at[0] - w / 2,
+      p.at[1] - d / 2,
+      p.at[0] + w / 2,
+      p.at[1] + d / 2,
+    ] as StationRect;
+  };
+  const taken: Solid[] = solids.map((s) => ({ ...s }));
+  for (const b of bands)
+    for (const [i, a] of b.points.entries()) {
+      const c = b.points[i + 1] ?? (b.closed ? b.points[0] : undefined);
+      if (c)
+        taken.push({
+          wing: b.wing,
+          deck: b.deck,
+          rect: [
+            Math.min(a[0], c[0]) - 0.5,
+            Math.min(a[1], c[1]) - 0.5,
+            Math.max(a[0], c[0]) + 0.5,
+            Math.max(a[1], c[1]) + 0.5,
+          ],
+        });
+    }
+  const free = (room: StationRoom, box: StationRect) =>
+    box[0] >= room.rect[0] + PRINT_WALL_M &&
+    box[1] >= room.rect[1] + PRINT_WALL_M &&
+    box[2] <= room.rect[2] - PRINT_WALL_M &&
+    box[3] <= room.rect[3] - PRINT_WALL_M &&
+    !taken.some(
+      (s) =>
+        s.wing === room.wing && s.deck === room.deck && hit(box, s.rect, 0.15),
+    ) &&
+    !runs.some(
+      (run) =>
+        run.room === room.id &&
+        run.points.some(
+          (p, i) => i > 0 && segmentHits(run.points[i - 1], p, box, 0.3),
+        ),
+    );
+  type Wish = Omit<
+    FloorPrint,
+    "at" | "width" | "depth" | "scale" | "wing" | "deck"
+  >;
+  /**
+   * Tries the spots in order at full size, then all of them a size smaller,
+   * then the same for each shorter version of the print.
+   */
+  const place = (
+    wish: Wish,
+    spots: (size: [number, number]) => StationPoint[],
+    scales: readonly number[],
+    ...shorter: { drop: readonly (keyof Wish)[]; scales: readonly number[] }[]
+  ) => {
+    for (const { drop, scales: sizes } of [{ drop: [], scales }, ...shorter]) {
+      const less = { ...wish };
+      for (const key of drop) delete less[key];
+      const print = placeOne(less, spots, sizes);
+      if (print) return print;
+    }
+    missing.push(wish.id);
+    return undefined;
+  };
+  const placeOne = (
+    wish: Wish,
+    spots: (size: [number, number]) => StationPoint[],
+    scales: readonly number[],
+  ) => {
+    const room = roomById.get(wish.room)!;
+    const [w, d] = floorPrintSize(wish);
+    for (const scale of scales) {
+      const size: [number, number] = [w * scale, d * scale];
+      for (const at of spots(size)) {
+        const print: FloorPrint = {
+          ...wish,
+          wing: room.wing,
+          deck: room.deck,
+          at,
+          scale,
+          width: size[0],
+          depth: size[1],
+        };
+        const box = boxOf(print);
+        if (!free(room, box)) continue;
+        taken.push({ wing: room.wing, deck: room.deck, rect: box });
+        prints.push(print);
+        return print;
+      }
+    }
+    return undefined;
+  };
+  /** Spots ahead of a point, near the middle first, then further to the sides. */
+  const ahead =
+    (
+      from: StationPoint,
+      facing: StationFacing,
+      [near, far]: [number, number],
+      side: number,
+      sideStep = 0.5,
+    ) =>
+    ([, depth]: [number, number]) => {
+      const [fx, fy] = FACING_DIR[facing],
+        [rx, ry] = [fy, -fx];
+      const out: { p: StationPoint; cost: number }[] = [];
+      for (let a = near; a <= far + 1e-6; a += 0.5)
+        for (let s = -side; s <= side + 1e-6; s += sideStep) {
+          const along = a + depth / 2;
+          out.push({
+            p: [from[0] + fx * along + rx * s, from[1] + fy * along + ry * s],
+            cost: a - near + Math.abs(s) * 0.8 + (s < 0 ? 0.01 : 0),
+          });
+        }
+      return out.sort((p, q) => p.cost - q.cost).map(({ p }) => p);
+    };
+
+  // Berth numbers, read on the way to the ship.
+  for (const berth of plan.berths) {
+    const room = roomById.get(berth.room)!;
+    const facing = ([0, 1, 2, 3] as const).find(
+      (f) =>
+        FACING_DIR[f][0] === berth.normal[0] &&
+        FACING_DIR[f][1] === berth.normal[1],
+    )!;
+    if (berth.kind === "bay") {
+      const [x0, y0, x1, y1] = room.rect,
+        c = middle(room.rect);
+      // From the hall door towards the ship, and lane numbers beside it.
+      place(
+        {
+          id: `berth/${berth.id}`,
+          kind: "berth",
+          room: room.id,
+          facing,
+          tile: tileOf(room),
+          code:
+            berth.id === "ORE" || berth.id === "REFIT"
+              ? shortCode(room)
+              : berth.id,
+          name: room.name,
+        },
+        ([, d]) =>
+          [0, 5, -5, 8, -8].map((s) =>
+            facing % 2
+              ? [facing === 3 ? x1 - 7.5 - d / 2 : x0 + 7.5 + d / 2, c[1] + s]
+              : [c[0] + s, facing === 2 ? y1 - 7.5 - d / 2 : y0 + 7.5 + d / 2],
+          ),
+        [1.7, 1.4, 1, 0.8],
+      );
+      for (const [i, s] of [-1, 0, 1].entries())
+        place(
+          {
+            id: `lane/${berth.id}/${i + 1}`,
+            kind: "lane",
+            room: room.id,
+            facing,
+            tile: tileOf(room),
+            code: String(i + 1),
+          },
+          () => {
+            const span = (facing % 2 ? y1 - y0 : x1 - x0) / 2 - 5.5;
+            return [0, 2, 4].map((e) =>
+              facing % 2
+                ? [facing === 3 ? x0 + 7 + e : x1 - 7 - e, c[1] + s * span]
+                : [c[0] + s * span, facing === 2 ? y0 + 7 + e : y1 - 7 - e],
+            );
+          },
+          [1, 0.8],
+        );
+      continue;
+    }
+    place(
+      {
+        id: `berth/${berth.id}`,
+        kind: "berth",
+        room: room.id,
+        facing,
+        tile: tileOf(room),
+        code: berth.kind === "eva" ? undefined : berth.id,
+        name: berth.kind === "eva" ? "EVA lock" : "Berth",
+      },
+      ([w]) =>
+        [1.1, 2, 3, 4].flatMap((back) =>
+          [1, -1].map((side): StationPoint => {
+            const [nx, ny] = berth.normal;
+            const s = side * (w / 2 + 0.7),
+              b = back + 1.9;
+            return [
+              berth.at[0] - nx * b + Math.abs(ny) * s,
+              berth.at[1] - ny * b + Math.abs(nx) * s,
+            ];
+          }),
+        ),
+      [1, 0.85, 0.76],
+    );
+  }
+
+  // Names and arrows beside the lines: before and after every turn, and on.
+  const wayName = (line: StationFloorLine) =>
+    districts.get(line.tile.district)!.name;
+  type Stop = {
+    line: StationFloorLine;
+    s: number;
+    arrow: SignArrow;
+    must: boolean;
+  };
+  const stops: Stop[] = [];
+  for (const line of lines) {
+    const length = pathLength(line.corners);
+    const marks: Stop[] = [];
+    let s = 0;
+    for (let i = 1; i + 1 < line.corners.length; i++) {
+      const [a, p, b] = [
+        line.corners[i - 1],
+        line.corners[i],
+        line.corners[i + 1],
+      ];
+      s += Math.hypot(p[0] - a[0], p[1] - a[1]);
+      const turn = turnOf(a, p, b);
+      if (turn === 0) continue;
+      const last = marks.at(-1);
+      if (s > 4 && (!last || s - last.s > 5))
+        marks.push({ line, s: s - 3.2, arrow: turn, must: true });
+      if (length - s > 7)
+        marks.push({ line, s: s + 3.6, arrow: 0, must: true });
+    }
+    marks.unshift({ line, s: Math.min(1.6, length / 2), arrow: 0, must: true });
+    marks.sort((a, b) => a.s - b.s);
+    // On a long straight, again every so often.
+    const full: Stop[] = [];
+    for (const [i, mark] of marks.entries()) {
+      full.push(mark);
+      const next = marks[i + 1]?.s ?? length;
+      const gap = next - mark.s,
+        n = Math.floor(gap / 20);
+      for (let k = 1; k <= n; k++)
+        full.push({
+          line,
+          s: mark.s + (gap * k) / (n + 1),
+          arrow: 0,
+          must: false,
+        });
+    }
+    stops.push(...full);
+  }
+  const wayPrint = ({ line, s, arrow, must }: Stop) => {
+    const roomId = roomAt(line.wing, line.deck, pathAt(line.points, s).p)?.id;
+    const spots = (size: [number, number]) => {
+      const out: { p: StationPoint; cost: number }[] = [];
+      for (const slide of [
+        0, -0.8, 0.8, -1.6, 1.6, -2.6, 2.6, -3.8, 3.8, 5, 6.5, 8, 9.5,
+      ]) {
+        const { p, dir } = pathAt(line.points, s + slide);
+        const facing = facingOf(dir);
+        const [fx, fy] = FACING_DIR[facing];
+        for (const side of [1, -1])
+          for (let k = 0; k < 18; k++) {
+            const off = side * (size[0] / 2 + 0.36 + k * 0.35);
+            const at: StationPoint = [p[0] + fy * off, p[1] - fx * off];
+            // Best with no other line between the name and its own line.
+            const between = runs.filter(
+              (run) =>
+                run.room === roomId &&
+                run.line !== line.id &&
+                run.points.some(
+                  (q, i) =>
+                    i > 0 &&
+                    segmentHits(
+                      run.points[i - 1],
+                      q,
+                      [
+                        Math.min(p[0], at[0]),
+                        Math.min(p[1], at[1]),
+                        Math.max(p[0], at[0]),
+                        Math.max(p[1], at[1]),
+                      ],
+                      0.01,
+                    ),
+                ),
+            ).length;
+            out.push({
+              p: at,
+              cost: Math.abs(slide) * 0.5 + k * 0.35 + between * 1.2,
+            });
+          }
+      }
+      return out.sort((a, b) => a.cost - b.cost).map(({ p }) => p);
+    };
+    const { p, dir } = pathAt(line.points, s);
+    const room = roomAt(line.wing, line.deck, p);
+    if (!room) return;
+    const facing = facingOf(dir);
+    const near = (d: number) =>
+      prints.some(
+        (q) =>
+          q.kind === "way" &&
+          q.deck === line.deck &&
+          q.tile.district === line.tile.district &&
+          q.facing === facing &&
+          (arrow === 0 || q.arrow === arrow) &&
+          Math.hypot(q.at[0] - p[0], q.at[1] - p[1]) < d,
+      );
+    if (near(must ? 5 : 12)) return;
+    const before = missing.length;
+    place(
+      {
+        id: `way/${line.id}/${Math.round(s)}`,
+        kind: "way",
+        room: room.id,
+        facing,
+        tile: line.tile,
+        name: wayName(line),
+        arrow,
+        line: line.id,
+      },
+      spots,
+      [1, 0.85, 0.77],
+      // In a tight corner the arrow and the letter alone.
+      { drop: ["name"], scales: [1, 0.85, 0.77] },
+    );
+    // A repeat is welcome but nobody needs it.
+    if (!must) missing.length = before;
+  };
+  for (const stop of stops) if (stop.must) wayPrint(stop);
+
+  // Deck numbers in front of stairs and lifts.
+  for (const sign of stationLinkSigns(plan)) {
+    const link = plan.links.find((l) => l.id === sign.link)!;
+    const open = stationLinkOpening(link, sign.deck);
+    if (!open) continue;
+    const out = sideFacing[open.side];
+    const front: StationPoint = [
+      (open.a[0] + open.b[0]) / 2,
+      (open.a[1] + open.b[1]) / 2,
+    ];
+    const facing = ((out + 2) % 4) as StationFacing;
+    place(
+      {
+        id: `deck/${sign.link}/${sign.deck}`,
+        kind: "deck",
+        room: sign.room,
+        facing,
+        tile: tileOf(roomById.get(sign.room)!),
+        code: String(sign.deck),
+        name: "Deck",
+        icon: undefined,
+        stops: sign.stops.map(({ deck, up, tiles }) => ({
+          deck,
+          up,
+          tiles: tiles.slice(0, 3),
+        })),
+      },
+      ahead(front, out as StationFacing, [0.85, 4], 5),
+      [0.9, 0.78],
+      { drop: ["name"], scales: [0.78] },
+      { drop: ["stops"], scales: [0.78] },
+      { drop: ["stops", "name"], scales: [0.78, 0.6] },
+    );
+  }
+
+  // Code and name in every room, turned to whoever walks in.
+  const ways = stationWays(plan);
+  const doors = stationDoorSigns(plan);
+  for (const room of rooms) {
+    const into = doors.filter((d) => d.to === room.id);
+    const walked = into.filter((d) => d.kind !== "counter");
+    const entries: Entry[] = walked.length ? walked : into;
+    // No door of its own: people come from another wing or off a ship.
+    if (!entries.length) entries.push(...openEntries(plan, room));
+    const publicWay = entries.filter((d) => d.access === "public");
+    const main = (publicWay.length ? publicWay : entries).sort(
+      (a, b) => Number(b.entrance) - Number(a.entrance) || b.width - a.width,
+    );
+    // One for each side people come from; small rooms need only one.
+    const sides = new Map<StationFacing, Entry>();
+    for (const door of main)
+      if (!sides.has(door.facing)) sides.set(door.facing, door);
+    const wanted =
+      area(room.rect) > 500
+        ? [...sides.values()]
+        : [...sides.values()].slice(0, 1);
+    if (room.kind === "bay") continue;
+    const security = /security/i.test(room.name);
+    let done = 0;
+    for (const door of wanted) {
+      const [x0, y0, x1, y1] = room.rect;
+      const deep = door.axis === "x" ? y1 - y0 : x1 - x0,
+        wide = door.axis === "x" ? x1 - x0 : y1 - y0;
+      const before = missing.length;
+      const print = place(
+        {
+          id: `room/${room.id}/${door.facing}`,
+          kind: "room",
+          room: room.id,
+          facing: door.facing,
+          tile: tileOf(room),
+          code: shortCode(room),
+          name: room.name,
+          icon: security ? "shield" : undefined,
+        },
+        ahead(
+          door.at,
+          door.facing,
+          [1.1, Math.max(1.1, Math.min(16, deep - 3))],
+          wide,
+        ),
+        [1, 0.85, 0.77],
+        { drop: ["code"], scales: [1, 0.77] },
+        { drop: ["name"], scales: [0.77, 0.6] },
+      );
+      if (print) done++;
+      else if (done) missing.length = before;
+    }
+  }
+
+  // The same code outside each door, for people going past.
+  for (const door of doors) {
+    if (door.kind === "arch" || !door.entrance) continue;
+    const from = roomById.get(door.from)!;
+    const staff = door.access === "staff";
+    if (from.access === "staff" && !staff) continue;
+    const back = ((door.facing + 2) % 4) as StationFacing;
+    const before = missing.length;
+    const to = roomById.get(door.to)!;
+    place(
+      {
+        id: `door/${door.door}`,
+        kind: "door",
+        room: door.from,
+        facing: door.facing,
+        tile: door.tile,
+        code: staff ? undefined : shortCode(to),
+        name: staff ? "Staff" : to.name,
+        icon: staff ? "no-entry" : undefined,
+      },
+      ahead(door.at, back, [1, 4.5], Math.max(3, door.width / 2 + 2)),
+      [0.77],
+      ...(staff ? [] : [{ drop: ["name"] as const, scales: [0.77, 0.6] }]),
+    );
+    // Staff doors carry their own sign; the floor one is a bonus.
+    if (staff || !ways.rooms.has(door.from)) missing.length = before;
+  }
+  // Repeats of the names go where there is still room.
+  for (const stop of stops) if (!stop.must) wayPrint(stop);
+  return { runs, prints, bands, lines, rings, missing };
+}
+
+type Entry = Pick<
+  StationDoorSign,
+  "facing" | "axis" | "at" | "width" | "entrance" | "access"
+>;
+/** Ways into a room that are not doors: wing joints and berths. */
+function openEntries(plan: StationPlan, room: StationRoom): Entry[] {
+  const ends = [
+    ...plan.joints.flatMap((j) =>
+      [j.a, j.b].map((end) => ({ ...end, width: j.width })),
+    ),
+    ...plan.berths.map((b) => ({ ...b, width: 3 })),
+  ].filter((end) => end.room === room.id);
+  return ends.map(({ at, width }) => {
+    const [x0, y0, x1, y1] = room.rect;
+    // Walked in from the nearest wall.
+    const gaps = [at[1] - y0, at[0] - x0, y1 - at[1], x1 - at[0]];
+    const facing = gaps.indexOf(Math.min(...gaps)) as StationFacing;
+    return {
+      at,
+      width,
+      facing,
+      axis: facing % 2 ? "y" : "x",
+      entrance: true,
+      access: room.access,
+    };
+  });
+}
+
+const area = ([x0, y0, x1, y1]: StationRect) => (x1 - x0) * (y1 - y0);
+const pathLength = (points: readonly StationPoint[]) =>
+  points
+    .slice(1)
+    .reduce(
+      (sum, p, i) => sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]),
+      0,
+    );
+export function pathAt(points: readonly StationPoint[], s: number) {
+  let left = Math.max(0, s);
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [a, b] = [points[i], points[i + 1]];
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d < 1e-9) continue;
+    if (left <= d || i + 2 === points.length) {
+      const t = Math.min(1, left / d);
+      const dir: Dir = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+      return {
+        p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] as StationPoint,
+        dir,
+      };
+    }
+    left -= d;
+  }
+  return { p: points[0], dir: [0, 1] as Dir };
+}
+const facingOf = ([x, y]: Dir): StationFacing =>
+  Math.abs(y) >= Math.abs(x) ? (y > 0 ? 0 : 2) : x > 0 ? 1 : 3;
+/** Which way a walker turns at p, in eighths clockwise; 0 for straight on. */
+function turnOf(a: StationPoint, p: StationPoint, b: StationPoint): SignArrow {
+  const before = Math.atan2(p[0] - a[0], p[1] - a[1]),
+    after = Math.atan2(b[0] - p[0], b[1] - p[1]);
+  const eighths = Math.round(((after - before) / Math.PI) * 4);
+  const turn = ((eighths % 8) + 8) % 8;
+  return (turn === 4 ? 0 : turn) as SignArrow;
+}
+
+/** Height on screen of a floor letter that points up the screen, in pixels. */
+export function floorCapPixels(
+  capM: number,
+  screenHeight: number,
+  halfExtentM = 12,
+) {
+  // The deck camera looks down at 35.26 degrees.
+  return ((capM * screenHeight) / (2 * halfExtentM)) * Math.sin(0.61547970867);
+}
+export const floorFontCap = signFontMetrics.label.cap;

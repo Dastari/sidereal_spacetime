@@ -4,12 +4,14 @@ import type {
   StationDistrict,
   StationDoor,
   StationFixture,
+  StationLink,
   StationLinkKind,
   StationPlan,
   StationPoint,
   StationRect,
   StationRoom,
 } from "./station-plan";
+import { stationLinkOpening } from "./station-plan";
 import { SIGN_CELL, signRowWidth } from "./station-sign-text";
 
 /**
@@ -19,7 +21,7 @@ import { SIGN_CELL, signRowWidth } from "./station-sign-text";
  */
 
 /** Stairs and lifts cost a little more than the same distance on the flat. */
-const LINK_COST_M: Record<StationLinkKind, number> = {
+export const LINK_COST_M: Record<StationLinkKind, number> = {
   stair: 9,
   lift: 12,
   "goods-lift": 16,
@@ -167,7 +169,7 @@ export function stationWays(
         wing: link.wing,
         deck: stop.deck,
         rooms: [stop.room],
-        at: middle(link.rect),
+        at: linkFront(link, stop.deck),
         link: { id: link.id, kind: link.kind },
         across: stops
           .filter((other) => other !== stop)
@@ -277,6 +279,13 @@ export function stationWays(
       ),
   };
 }
+/** Where people step on or off a stair or lift. */
+export function linkFront(link: StationLink, deck: number): StationPoint {
+  const open = stationLinkOpening(link, deck);
+  return open
+    ? [(open.a[0] + open.b[0]) / 2, (open.a[1] + open.b[1]) / 2]
+    : middle(link.rect);
+}
 export const middle = ([x0, y0, x1, y1]: StationRect): StationPoint => [
   (x0 + x1) / 2,
   (y0 + y1) / 2,
@@ -352,6 +361,8 @@ export const berthCode = (berths: readonly StationBerth[]) =>
 
 /** Lines on a panel: two columns of three, or one of four in a narrow passage. */
 export const SIGN_LINES = { 1: 4, 2: 3 } as const;
+/** Where ways part in many directions a wide panel may be one line taller. */
+export const SIGN_MOST_LINES = 4;
 /** Clear floor left beside a panel's frame. */
 const PANEL_SIDE_M = 0.4;
 
@@ -601,6 +612,24 @@ function chooseRows(
       );
       if (rows === before) break;
     }
+  // Too long even across both columns: the distance goes.
+  rows = rows.map((row) =>
+    signRowWidth(row) > SIGN_CELL.wide ? { ...row, code: "" } : row,
+  );
+  // Many directions and long names: give up a distance before a direction.
+  const most = (maxCells / SIGN_LINES[2]) * SIGN_MOST_LINES;
+  while (cells(rows) > most) {
+    const i = rows.findIndex(
+      (row) =>
+        row.cells === 2 &&
+        row.code &&
+        signRowWidth({ ...row, code: "" }) <= SIGN_CELL.width,
+    );
+    if (i < 0) break;
+    rows = rows.map((row, k) =>
+      k === i ? { ...row, code: "", cells: 1 } : row,
+    );
+  }
   return rows;
 }
 
@@ -882,6 +911,8 @@ export interface StationFloorLine {
   tile: SignTile;
   /** Runs towards the area it is named after. Corners and rings are smooth. */
   points: StationPoint[];
+  /** The same way with square corners, to tell where it turns. */
+  corners: StationPoint[];
   /** False for a line that stays inside its own area, such as the Wharf's. */
   oneWay: boolean;
   length: number;
@@ -1047,6 +1078,7 @@ export function stationFloorLines(plan: StationPlan): {
         deck: line.deck,
         tile: { district: d.id, letter: d.letter, color: d.color },
         points,
+        corners: line.points,
         oneWay: line.oneWay,
         length: wayLength(points),
       };

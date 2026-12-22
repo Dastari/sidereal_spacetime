@@ -10,6 +10,7 @@
     "./asteroid-preview": "./src/environment/asteroid-preview.ts",
     "./atlas": "./src/atlas.ts",
     "./faction-finishes": "./src/faction-finishes.ts",
+    "./station-signs": "./src/station-signs/index.ts",
     "./station-preview": "./src/station-preview.ts",
     "./atlas-paint": "./src/atlas-paint.ts",
     "./floor-finishes": "./src/floor-finishes.ts",
