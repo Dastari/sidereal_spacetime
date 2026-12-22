@@ -59,4 +59,59 @@ describe("training settings", () => {
       ["reset"],
     ]);
   });
+  it("shows the factory controls in the factory only", () => {
+    const controls = new Map<string, (value?: string) => void>();
+    const labels = new Map<string, string>();
+    const ui = {
+      select: (
+        id: string,
+        _label: string,
+        _items: string[],
+        _v: string,
+        _r: unknown,
+        fn: () => void,
+      ) => controls.set(id, fn),
+      button: (id: string, label: string, _r: unknown, fn: () => void) => {
+        controls.set(id, fn);
+        labels.set(id, label);
+      },
+    } as unknown as CanvasUI;
+    const choose = vi.fn();
+    drawTrainingSelectors(
+      ui,
+      { x: 0, y: 0, w: 240, h: 260 },
+      {
+        kit: [],
+        groups: [],
+        lanes: ["Range", "Factory"],
+        lane: "Factory",
+        rate: 1,
+        selected: "",
+        worn: "",
+        combat: false,
+        crouch: false,
+        feedback: "",
+        status: "",
+        nearby: "",
+        targets: [],
+        factory: { speed: 1, powered: true, shut: true, made: "" },
+      },
+      choose,
+    );
+    expect([...controls.keys()]).toEqual([
+      "practice-lane",
+      "factory-speed",
+      "factory-power",
+      "factory-store",
+      "factory-restart",
+    ]);
+    expect(labels.get("factory-power")).toBe("Cut power");
+    expect(labels.get("factory-store")).toBe("Open goods store");
+    controls.get("factory-speed")!("4");
+    controls.get("factory-power")!();
+    expect(choose.mock.calls).toEqual([
+      ["factory-speed", "4"],
+      ["factory-power"],
+    ]);
+  });
 });

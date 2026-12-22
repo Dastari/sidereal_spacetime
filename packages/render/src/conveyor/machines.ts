@@ -59,6 +59,8 @@ export async function createMachine(
   url: AssetUrl,
   theme: string,
   spot: MachineSpot,
+  /** Moves the whole hall. */
+  hall?: TransformNode,
 ) {
   const path = `industry/r003/${spot.facility}/${theme}-${spot.size}.glb`;
   const cache = containers.get(scene) ?? new Map();
@@ -125,6 +127,7 @@ export async function createMachine(
   }
   meshes = root.getChildMeshes().filter((m): m is Mesh => m instanceof Mesh);
   for (const m of meshes) m.isPickable = false;
+  if (hall) root.parent = hall;
 
   let shown: Clip | undefined;
   let since = 0;

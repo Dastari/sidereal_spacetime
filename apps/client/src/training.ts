@@ -9,6 +9,7 @@ import {
   stores,
   type Lane,
   type Settings,
+  type FactoryReading,
   type Reading,
   type TrainingStation,
 } from "@sidereal/render/training-station";
@@ -51,6 +52,7 @@ export function startPractice(parent: HTMLElement) {
     targetRate: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1,
   };
   let reading: Reading | undefined;
+  let factory: FactoryReading | undefined;
   let message = "Loading training station…";
   let stage: TrainingStation | undefined;
   const near = () => stores[reading?.near ?? -1];
@@ -76,7 +78,13 @@ export function startPractice(parent: HTMLElement) {
     switch (action) {
       case "lane": {
         const lane = lanes.find((l) => l === value);
-        if (lane) change({ lane, revision: settings.revision + 1 });
+        // People look around in the factory. V still raises the held item.
+        if (lane)
+          change({
+            lane,
+            revision: settings.revision + 1,
+            combat: lane !== "Factory",
+          });
         break;
       }
       case "combat":
@@ -112,6 +120,18 @@ export function startPractice(parent: HTMLElement) {
         break;
       case "gear":
         equip(value);
+        break;
+      case "factory-speed":
+        stage?.factory?.setSpeed(Number(value) as FactoryReading["speed"]);
+        break;
+      case "factory-power":
+        stage?.factory?.setPower(!factory?.powered);
+        break;
+      case "factory-store":
+        stage?.factory?.setShut(!factory?.shut);
+        break;
+      case "factory-restart":
+        stage?.factory?.restart();
         break;
       case "exit":
         if (new URLSearchParams(location.search).get("from") === "game")
@@ -153,7 +173,23 @@ export function startPractice(parent: HTMLElement) {
         rate: settings.targetRate,
         targets: reading?.hp ?? [],
         status,
-        feedback: message || reading?.notice || "",
+        factory:
+          settings.lane === "Factory"
+            ? {
+                speed: factory?.speed ?? 1,
+                powered: factory?.powered ?? true,
+                shut: !!factory?.shut,
+                made: (factory?.made ?? [])
+                  .map((m) => m.name + " " + m.count)
+                  .join("  ·  "),
+              }
+            : undefined,
+        feedback:
+          message ||
+          (settings.lane === "Factory" && !factory
+            ? "Starting the test factory…"
+            : reading?.notice) ||
+          "",
         nearby: !store
           ? ""
           : store.model === "supply-crate"
@@ -172,6 +208,10 @@ export function startPractice(parent: HTMLElement) {
       footstep: () => gameAudio.play("step", 0.64),
       report: (text) => {
         message = text;
+        ui.invalidate();
+      },
+      reportFactory: (next) => {
+        factory = next;
         ui.invalidate();
       },
       reportRange: (next) => {
