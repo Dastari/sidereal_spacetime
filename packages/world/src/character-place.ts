@@ -16,26 +16,10 @@
  * (character-place.test.ts looks for writes that do not).
  */
 import type { Identity } from "spacetimedb";
-import { table, t, type Infer } from "spacetimedb/server";
-import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
+import type { characterPlace } from "./character-place-tables";
 import type world from "./index";
 
-export const characterPlace = table(
-  {
-    name: "character_place",
-    indexes: [
-      { accessor: "by_owner", algorithm: "btree", columns: ["owner"] },
-      { accessor: "by_ship", algorithm: "btree", columns: ["shipId"] },
-    ],
-  },
-  {
-    id: t.string().primaryKey(),
-    owner: t.identity(),
-    name: t.string(),
-    shipId: t.string(),
-    connected: t.bool(),
-  },
-);
 type Place = Infer<typeof characterPlace.rowType>;
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type CharacterTable = Db["character"];

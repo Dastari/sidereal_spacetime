@@ -2,12 +2,8 @@ import { courseError, AUTO_TRANSIT_DISTANCE } from "@sidereal/sim/supercruise";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor } from "./active-character";
-import {
-  characterPlace,
-  fillPlaces,
-  saveCharacter,
-  syncPlace,
-} from "./character-place";
+import { characterPlace } from "./character-place-tables";
+import { fillPlaces, saveCharacter, syncPlace } from "./character-place";
 import {
   activeCharacterSession,
   characterSelectionReceipt,
