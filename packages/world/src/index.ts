@@ -183,10 +183,11 @@ import * as sharedViews from "./shared-world-views";
 import * as interiorVisibility from "./interior-visibility";
 import { sampleSchedule } from "./simulation-stats";
 import {
-  lateIntentWalkMicros,
-  stepWalkMicros,
+  intentWalk,
+  stepWalk,
+  WALK_FRESH_MICROS,
   WALK_STEP_MICROS,
-} from "./walking-catch-up";
+} from "@sidereal/sim/walking-catch-up";
 import { stepSharedWorld } from "./shared-world-physics";
 import * as stairs from "./construction-stairs-authority";
 import {
@@ -537,6 +538,8 @@ const input = table(
     dy: t.f64(),
     updatedMicros: t.u64(),
     sprint: t.bool().default(false),
+    /** Walking time a held key is still owed after a stall (walking-catch-up.ts). */
+    walkOwedMicros: t.u64().default(0n),
   },
 );
 const editReceipt = table(
@@ -1257,13 +1260,20 @@ export const setIntent = db.reducer(
     // While the world step is late, walk the outgoing command up to its replacement.
     // Heartbeats, turns and releases then neither lose nor invent walking time.
     const lastStep = ctx.db.simulationWindow.id.find(0)?.last;
-    const owed = lateIntentWalkMicros(
+    // After a stall each command also settles part of the time still owed.
+    let { walk: due, owed: walkOwedMicros } = intentWalk(
       lastStep,
       command.updatedMicros,
+      command.walkOwedMicros,
       ctx.timestamp.microsSinceUnixEpoch,
+      args.dx === command.dx && args.dy === command.dy,
     );
-    if (lastStep !== undefined && owed > 0n && mayWalk(ctx, actor, command))
-      walkFor(ctx, actor.id, command, owed, new Timestamp(lastStep));
+    if (args.dx === 0 && args.dy === 0) walkOwedMicros = 0n;
+    if (lastStep !== undefined && (due > 0n || walkOwedMicros > 0n)) {
+      if (!holdsWalk(ctx, actor, command)) walkOwedMicros = 0n;
+      else if (due > 0n)
+        walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
+    }
     const seat = ctx.db.station.shipId.find(actor.shipId);
     const onStair = !!ctx.db.constructionStairWalk.characterId.find(actor.id);
     // EVA: dx/dy are the jetpack direction and turn is the free-mode yaw torque (eva.ts).
@@ -1313,6 +1323,7 @@ export const setIntent = db.reducer(
             args.dx === 0 &&
             args.dy === 0
           : args.dx !== 0 || args.dy !== 0),
+      walkOwedMicros,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   },
@@ -1429,7 +1440,8 @@ function shipDocked(
 }
 type WorldContext = Parameters<typeof constructionInstances.stepActor>[0];
 type WalkCommand = Infer<typeof input.rowType>;
-function mayWalk(
+/** The actor may walk and the stored command asks for it, however old it is. */
+function holdsWalk(
   ctx: WorldContext,
   actor: Infer<typeof character.rowType>,
   command: WalkCommand | null | undefined,
@@ -1442,7 +1454,6 @@ function mayWalk(
     // EVA bodies move in eva.stepEva.
     !eva.isInEva(ctx.db, actor.id) &&
     !!command &&
-    ctx.timestamp.microsSinceUnixEpoch - command.updatedMicros < 300000n &&
     (command.dx !== 0 || command.dy !== 0)
   );
 }
@@ -1707,21 +1718,31 @@ export const stepWorld = db.reducer(
         !transitGate.isShipLockedInTransit(ctx.db, actor.shipId)
       )
         exploration.stepExploration(ctx, actor);
-      if (!admitted || !mayWalk(ctx, actor, command)) {
+      const now = ctx.timestamp.microsSinceUnixEpoch;
+      const held = admitted && holdsWalk(ctx, actor, command) ? command : null;
+      const fresh = !!held && now - held.updatedMicros < WALK_FRESH_MICROS;
+      const pay = held
+        ? stepWalk(
+            previous?.last,
+            held.updatedMicros,
+            held.walkOwedMicros,
+            now,
+            fresh,
+          )
+        : { walk: 0n, owed: 0n };
+      // Read again: the checks above clear the input of a lost control lease.
+      const stored = ctx.db.input.characterId.find(actor.id);
+      if (stored && stored.walkOwedMicros !== pay.owed)
+        ctx.db.input.characterId.update({
+          ...stored,
+          walkOwedMicros: pay.owed,
+        });
+      if (!held || !fresh) {
         if (actor.sprinting)
           ctx.db.character.id.update({ ...actor, sprinting: false });
         continue;
       }
-      walkFor(
-        ctx,
-        actor.id,
-        command,
-        stepWalkMicros(
-          previous?.last,
-          command.updatedMicros,
-          ctx.timestamp.microsSinceUnixEpoch,
-        ),
-      );
+      walkFor(ctx, actor.id, held, pay.walk);
     }
     tractorBeam.stepTractorBeams(ctx);
     salvage.expireSalvageContainers(ctx);

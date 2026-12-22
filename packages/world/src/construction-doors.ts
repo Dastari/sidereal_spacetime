@@ -2,11 +2,7 @@ import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
-import {
-  cargoContainerSpec,
-  cargoFootprintForRotation,
-  projectCargoFootprintToShipLocal,
-} from "@sidereal/sim/cargo-containers";
+import { cargoContainerCollision } from "@sidereal/sim/cargo-containers";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { acceptedStationVisitorAccess } from "./construction-passenger-views";
 import {
@@ -164,45 +160,7 @@ function shipCargoContainerCollision(
   const rows = [...ctx.db.shipCargoContainer.by_ship.filter(instanceId)].filter(
     (c) => c.deckId === deckId,
   );
-  if (rows.length === 0) return frame;
-  const extraObstacles = [];
-  const extraSegments = [];
-  for (const row of rows) {
-    const spec = cargoContainerSpec(row.sizeClass);
-    const size = spec && cargoFootprintForRotation(spec, row.quarterTurns);
-    if (!spec || !size) continue;
-    const projected = projectCargoFootprintToShipLocal({
-      x: row.x,
-      y: row.y,
-      width: size.width,
-      height: size.height,
-      quarterTurns: row.quarterTurns,
-      prefabOriginM,
-    });
-    const obstacleId = `ship-cargo:${row.id}`;
-    const vertices = projected.polygonM.map(
-      ([px, py]) => [px, py] as [number, number],
-    );
-    extraObstacles.push({
-      id: obstacleId,
-      definitionId: `cargo-container:${spec.sizeClass}`,
-      vertices,
-    });
-    for (let i = 0; i < vertices.length; i++) {
-      extraSegments.push({
-        id: `${obstacleId}:${i}`,
-        a: vertices[i]!,
-        b: vertices[(i + 1) % vertices.length]!,
-        halfWidthM: 0,
-      });
-    }
-  }
-  if (extraObstacles.length === 0) return frame;
-  return {
-    ...frame,
-    obstacles: [...frame.obstacles, ...extraObstacles],
-    segments: [...frame.segments, ...extraSegments],
-  };
+  return cargoContainerCollision(frame, rows, prefabOriginM);
 }
 
 /**

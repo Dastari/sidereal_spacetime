@@ -23,6 +23,7 @@ export const GAME_VIEW_KEYS = [
   "visibleEvaBodies",
   "visibleShipLogic",
   "ownEvaSuit",
+  "ownShipGravity",
   "ownExposure",
   "ownShipDockingLinks",
   "ownDockedBoardingRequests",
