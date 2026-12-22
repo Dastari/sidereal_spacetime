@@ -83,3 +83,13 @@ it("tells a refused person why, also for a reason it does not know", () => {
     stationWayNotice({ kind: "gate", reasons: ["constructor"] }).text,
   ).toBe("Not allowed");
 });
+
+it("says what the Common Watch wants before it shoots", () => {
+  expect(stationWayNotice({ kind: "watch", stage: "warned" })).toEqual({
+    title: "Common Watch",
+    text: "Stop. Attack again and we return fire",
+  });
+  expect(stationWayNotice({ kind: "watch", stage: "answered" }).text).toBe(
+    "Hold your fire and we hold ours",
+  );
+});

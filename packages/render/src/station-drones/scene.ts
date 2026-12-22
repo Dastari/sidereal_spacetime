@@ -72,6 +72,7 @@ export function createArenaDrones(
       dt: number,
       halfExtentM: number,
       numbers?: ArenaBoardState,
+      signals: { serverMs?: number; reducedFlash?: boolean } = {},
     ) {
       const vessel = station();
       if (vessel !== boardOf) {
@@ -111,6 +112,7 @@ export function createArenaDrones(
       const next = view.update(rows ?? [], now, dt, {
         floorM: floorOf(),
         far: halfExtentM > FAR_M,
+        ...signals,
       });
       const changed = turned || next !== drawn;
       drawn = next;

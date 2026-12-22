@@ -25,11 +25,16 @@ export interface DroneRow {
   hitSequence: number;
   /** Ray ends of the latest shots: `[[x, y, struck], ...]`. */
   raysJson: string;
+  /** Faction whose colours it wears, and its signal lamps. */
+  paint?: string;
+  signal?: string;
 }
 export type DroneLight = "calm" | "aim" | "fire" | "off";
 export interface DronePose {
   id: string;
   type: DroneType;
+  paint: string;
+  signal: string;
   x: number;
   y: number;
   /** Height of its middle over the floor. */
@@ -135,6 +140,8 @@ export function createDroneMotion() {
       pose: {
         id: row.id,
         type,
+        paint: row.paint ?? "",
+        signal: row.signal ?? "",
         x: row.x,
         y: row.y,
         // A drone that wakes rises from the pad.
@@ -182,6 +189,7 @@ export function createDroneMotion() {
           t.from = { x: p.x, y: p.y, yaw: p.yaw, aim: t.aim };
           t.at = since;
           t.row = row;
+          p.signal = row.signal ?? "";
         }
         const dead = row.intent === "dead";
         if (dead && !t.fallAt) t.fallAt = now;

@@ -1513,12 +1513,14 @@ export function createComponentGallery(
             },
           );
         });
-        add(206, (r) => {
+        add(338, (r) => {
           for (const [i, notice] of (
             [
               { kind: "staff-only" },
               { kind: "locked" },
               { kind: "gate", reasons: ["weapon-drawn"] },
+              { kind: "watch", stage: "warned" },
+              { kind: "watch", stage: "answered" },
             ] as const
           ).entries())
             drawStationWayNotice(ui, { ...r, y: r.y + i * 66, h: 58 }, notice);

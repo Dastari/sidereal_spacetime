@@ -11,6 +11,7 @@ import {
   openArmouryService,
   openDroneService,
   stationFixtureAction,
+  watchNotice,
 } from "./station-arena";
 
 vi.stubGlobal(
@@ -226,4 +227,13 @@ it("takes from the crate in reach and gives everything back", async () => {
 it("has every armoury entry in some crate", () => {
   const all = [...crates.values()].flatMap((c) => c.entries.map((e) => e.id));
   expect(all.sort()).toEqual(ARMOURY_ENTRIES.map((e) => e.id).sort());
+});
+
+it("shows the warning of the Watch that a drone in sight carries", () => {
+  expect(watchNotice([])).toBeUndefined();
+  expect(watchNotice([{ notice: "" }])).toBeUndefined();
+  expect(watchNotice([{ notice: "" }, { notice: "warned" }])).toEqual({
+    kind: "watch",
+    stage: "warned",
+  });
 });

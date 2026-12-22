@@ -24,7 +24,20 @@ import {
   MAX_DRONES,
   type DroneType,
 } from "@sidereal/sim/drones";
+import { PatternPaint } from "../surface-pattern";
+import {
+  createSignalBars,
+  WATCH_LAMPS,
+  type SignalBar,
+} from "../signal-lights";
 import { droneItemId } from "./actions";
+import {
+  droneBar,
+  droneTheme,
+  FACTION_SLOTS,
+  markDronePart,
+  signalOf,
+} from "./faction-paint";
 import {
   loadDroneModel,
   PAINT_SLOTS,
@@ -111,8 +124,9 @@ export function createStationDrones(
   options: StationDronesOptions = {},
 ) {
   const motion = createDroneMotion();
-  const kits = new Map<DroneType, Kit>();
-  const loading = new Set<DroneType>();
+  /** One kit for each type and paint. */
+  const kits = new Map<string, Kit>();
+  const loading = new Set<string>();
   const nodes = new Map<string, { floor: TransformNode; muzzle: Matrix }>();
   const lights = Object.fromEntries(
     Object.entries(LIGHTS).map(([k, hex]) => [k, linear(hex)]),
@@ -124,7 +138,9 @@ export function createStationDrones(
     glow: StandardMaterial | undefined,
     beam: StandardMaterial | undefined,
     line: Batch | undefined,
-    pool: Batch | undefined;
+    pool: Batch | undefined,
+    lamps: ReturnType<typeof createSignalBars> | undefined;
+  let bars: SignalBar[] = [];
 
   const plain = (name: string, alpha = 1) => {
     const m = new StandardMaterial(name, scene);
@@ -133,7 +149,8 @@ export function createStationDrones(
     m.alpha = alpha;
     return m;
   };
-  function paint(type: DroneType) {
+  function paint(type: DroneType, faction: string) {
+    const theme = droneTheme(faction);
     const albedo = new Uint8Array(PAINT_SLOTS.length * 4),
       lamp = new Uint8Array(PAINT_SLOTS.length * 4);
     PAINT_SLOTS.forEach((slot, i) => {
@@ -144,6 +161,9 @@ export function createStationDrones(
             ? "#000000"
             : PAINT[slot],
       );
+      const own = FACTION_SLOTS.find((s) => s === slot);
+      if (theme && own)
+        Color3.FromArray(theme.slots[own].colour).toGammaSpaceToRef(c);
       const bytes = [c.r, c.g, c.b].map((v) => Math.round(v * 255));
       albedo.set([...bytes, 255], i * 4);
       if (slot === "emit_a") lamp.set([...bytes, 255], i * 4);
@@ -158,13 +178,14 @@ export function createStationDrones(
         false,
         Texture.NEAREST_SAMPLINGMODE,
       );
-    const m = new PBRMaterial(`station-drone-paint:${type}`, scene);
+    const m = new PBRMaterial(`station-drone-paint:${type}${faction}`, scene);
     m.albedoTexture = strip(albedo);
     m.emissiveTexture = strip(lamp);
     m.emissiveColor = Color3.White();
     m.emissiveIntensity = 0.9;
     m.metallic = 0.05;
     m.roughness = 0.5;
+    if (theme?.pattern) new PatternPaint(m, theme.pattern);
     return m;
   }
   function batch(
@@ -194,9 +215,10 @@ export function createStationDrones(
     options.onMesh?.(mesh, kind);
     return { mesh, matrices, colours, count: 0 };
   }
-  function build(type: DroneType, model: DroneModel): Kit {
+  function build(type: DroneType, model: DroneModel, faction: string): Kit {
     glow ??= plain("station-drone-light");
-    const material = paint(type);
+    const material = paint(type, faction),
+      theme = droneTheme(faction);
     // Four lift fans of one drone are one mesh, drawn once.
     const keyOf = (data: VertexData) =>
       `${data.indices!.length}:${data.positions!.join()}:${data.uvs?.join()}`;
@@ -223,8 +245,10 @@ export function createStationDrones(
             // does. Babylon's default would draw only their insides.
             mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
             data.applyToMesh(mesh);
+            if (theme && kind === "body")
+              markDronePart(mesh, type, part.name, theme);
             b = batch(
-              `station-drone:${type}:${part.name}.${kind}${level}`,
+              `station-drone:${type}${faction}:${part.name}.${kind}${level}`,
               mesh,
               kind === "body" ? material : glow!,
               kind,
@@ -250,18 +274,19 @@ export function createStationDrones(
       },
     };
   }
-  function kitOf(type: DroneType) {
-    let kit = kits.get(type);
+  function kitOf(type: DroneType, faction = "") {
+    const key = type + faction;
+    let kit = kits.get(key);
     if (kit) return kit;
-    kits.set(type, (kit = build(type, standInModel(type))));
+    kits.set(key, (kit = build(type, standInModel(type), faction)));
     const url = options.modelUrl?.(type);
-    if (url && !loading.has(type)) {
-      loading.add(type);
+    if (url && !loading.has(key)) {
+      loading.add(key);
       void loadDroneModel(scene, url)
         .then((model) => {
           if (disposed) return;
-          kits.get(type)?.dispose();
-          kits.set(type, build(type, model));
+          kits.get(key)?.dispose();
+          kits.set(key, build(type, model, faction));
         })
         // Without its model a drone stays a grey one: it must still be seen.
         .catch(() => undefined);
@@ -295,7 +320,7 @@ export function createStationDrones(
     Matrix.IdentityToRef(turn);
   }
   function place(p: DronePose) {
-    const kit = kitOf(p.type),
+    const kit = kitOf(p.type, p.paint),
       { parts, muzzle } = kit.model;
     // Nose down, right side down, then the clockwise turn, seen from above.
     Matrix.RotationXToRef(-p.pitch, root);
@@ -338,6 +363,13 @@ export function createStationDrones(
           light[2] * p.glow,
         );
     });
+    const signal = signalOf(p.signal),
+      bar = signal && droneBar(p.type);
+    if (bar)
+      bars.push({
+        matrix: bar.multiply(kit.at[0]!),
+        state: p.wreck ? "off" : signal,
+      });
     let node = nodes.get(p.id);
     if (!node) {
       const floor = new TransformNode(`station-drone:${p.id}`, scene);
@@ -439,7 +471,13 @@ export function createStationDrones(
       now: number,
       dt: number,
       /** Height of the arena's floor, and whether the far models do. */
-      view: { floorM?: number; far?: boolean } = {},
+      view: {
+        floorM?: number;
+        far?: boolean;
+        /** Server clock in milliseconds: every player sees the same blink. */
+        serverMs?: number;
+        reducedFlash?: boolean;
+      } = {},
     ) {
       if (disposed || (!rows.length && !nodes.size)) return "";
       let drawn = "";
@@ -447,7 +485,16 @@ export function createStationDrones(
       far = !!view.far;
       for (const b of batches()) b.count = 0;
       const poses = (shown = motion.step(rows, now, dt));
+      bars = [];
       for (const p of poses) place(p);
+      if (bars.length && !lamps) {
+        lamps = createSignalBars(scene, WATCH_LAMPS);
+        lamps.mesh.parent = parent;
+        options.onMesh?.(lamps.mesh, "light");
+      }
+      lamps?.set(bars);
+      lamps?.update(view.serverMs ?? now, !!view.reducedFlash);
+      if (bars.length) drawn += `lamps x${bars.length} `;
       for (const b of batches()) {
         b.mesh.setEnabled(b.count > 0);
         if (!b.count) continue;
@@ -519,6 +566,7 @@ export function createStationDrones(
       beam?.dispose();
       pool?.mesh.material?.dispose(false, true);
       pool?.mesh.dispose();
+      lamps?.dispose();
       glow?.dispose();
       kits.clear();
       nodes.clear();

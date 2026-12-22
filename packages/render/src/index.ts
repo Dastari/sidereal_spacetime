@@ -1146,7 +1146,14 @@ async function buildWorld(
   );
   const groundItems = createGroundItems(scene, shipRoot);
   const repairDrones = createRepairDroneView(scene, shipRoot);
-  const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel);
+  const arenaDrones = createArenaDrones(
+    scene,
+    shipRoot,
+    () => stationVessel,
+    (mesh) => {
+      if (mesh.metadata?.signalLamps) glowLamps(mesh);
+    },
+  );
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
@@ -2189,6 +2196,7 @@ async function buildWorld(
       dt,
       camera.radius * Math.tan(camera.fov / 2),
       state.arenaBoard,
+      { serverMs: Date.now(), reducedFlash: state.reducedFlash },
     );
     if (
       stationExteriors.update(

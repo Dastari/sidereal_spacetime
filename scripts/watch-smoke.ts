@@ -1,0 +1,108 @@
+/**
+ * The Common Watch over real websockets (#490): two patrol drones fly their
+ * round in the Arrivals hall, leave a person with a gun in hand alone, warn
+ * after the first hit on one of them, and shoot back only after a second one.
+ */
+import assert from "node:assert/strict";
+import { DRONES } from "@sidereal/sim/drones";
+import { bearing } from "@sidereal/sim/station-arena";
+import { arm, subscribeArena } from "./drone-smoke";
+import { stationPlayer, type placeKeystone } from "./station-smoke";
+
+type Client = Parameters<typeof stationPlayer>[0];
+type Wait = Parameters<typeof stationPlayer>[1];
+type Operator = Parameters<typeof placeKeystone>[0];
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The station stands already (`stationSmoke` placed it). */
+export async function watchSmoke(
+  client: Client,
+  wait: Wait,
+  operator: Operator,
+  put: (characterId: string, x: number, y: number) => void,
+) {
+  const p = await stationPlayer(client, wait, "Watch Check");
+  try {
+    operator(
+      "operator_set_station_tester",
+      JSON.stringify(`watch-tester-${Date.now()}`),
+      JSON.stringify(p.actor().id),
+      "true",
+    );
+    await wait(() => p.c.db.visibleStations.count() === 1n, "station seen");
+    await subscribeArena(p, wait);
+    await arm(p, "carbine", wait);
+    const { stationId } = [...p.c.db.visibleStations.iter()][0]!;
+    await p.c.reducers.enterStation({ stationId });
+    await wait(() => p.actor().shipId === stationId, "aboard");
+    put(p.actor().id, 134, 115);
+    const drones = () => [...p.c.db.visibleDrones.iter()],
+      health = () => [...p.c.db.ownCharacterVitals.iter()][0]?.health ?? 0,
+      notice = () => drones()[0]?.notice;
+    await wait(() => drones().length === 2, "two drones on patrol");
+    for (const d of drones()) {
+      assert.equal(d.paint, "security");
+      assert.equal(d.signal, "patrol");
+    }
+    const from = drones().map(({ x, y }) => [x, y]);
+    await sleep(3_000);
+    assert(
+      drones().some(
+        (d, i) => Math.hypot(d.x - from[i]![0]!, d.y - from[i]![1]!) > 1,
+      ),
+      "the patrol moves",
+    );
+    assert.equal(notice(), "", "a gun in hand is no attack");
+    const full = health();
+
+    /** Shoots at the nearest drone until this is so. */
+    const shoot = async (until: () => boolean, what: string) => {
+      const end = Date.now() + 15_000;
+      while (!until()) {
+        assert(Date.now() < end, what);
+        const [x, y] = p.at(),
+          away = (d: { x: number; y: number }) => Math.hypot(d.x - x, d.y - y),
+          target = drones()
+            .filter((d) => d.intent !== "dead")
+            .sort((a, b) => away(a) - away(b))[0],
+          weapon = [...p.c.db.ownCombat.iter()][0]!;
+        if (target)
+          await p.c.reducers
+            .fireWeaponAt({
+              itemId: weapon.weaponItemId,
+              expectedRevision: weapon.revision,
+              operationId: crypto.randomUUID(),
+              aimAngle: bearing(target.x - x, target.y - y),
+              aimDistance: away(target) + 1,
+              aimHeight: DRONES[target.droneType as keyof typeof DRONES].hoverM,
+            })
+            // Too soon after the last shot, or an old revision: try again.
+            .catch(() => {});
+        await sleep(100);
+      }
+    };
+    await shoot(() => notice() === "warned", "a warning after the first hit");
+    const warnedAt = Date.now();
+    await wait(
+      () => drones().every((d) => d.signal === "alarm"),
+      "both drones blink red and blue",
+    );
+    await sleep(3_000);
+    assert.equal(notice(), "warned");
+    assert.equal(health(), full, "nobody shoots after the first attack");
+    await sleep(Math.max(0, 4_500 - (Date.now() - warnedAt)));
+    await shoot(() => notice() === "answered", "an answer to the second hit");
+    let red = false;
+    await wait(() => {
+      // While a drone aims or fires its lamps are steady blue.
+      for (const d of drones())
+        if (["aim", "lock", "fire"].includes(d.intent) && d.signal !== "aim")
+          red = true;
+      return health() < full;
+    }, "the Watch shoots back");
+    assert(!red, "no blinking red on a drone that aims");
+    return { warned: true, answered: true, health: health() };
+  } finally {
+    p.c.disconnect();
+  }
+}
