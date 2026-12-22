@@ -16713,8 +16713,8 @@
     },
     {
       "path": "assets/ci/legendary-guns-r001-lfs.tar.xz",
-      "bytes": 451116,
-      "sha256": "369c5b275c40b37e21494f1ca344b35c0580a3b73b1f9770d006f1945fb0a8ca",
+      "bytes": 451656,
+      "sha256": "ed6699671c6f0f1115bc041f27faabad74e320158c3e6e34571452ddeac72dd4",
       "objects": [
         {
           "sha256": "966d4ede3d981dbc632bacc57c7dadaa14944bf68e2bf996fcf2cc52c0598b71",
@@ -16749,12 +16749,12 @@
           "bytes": 67900
         },
         {
-          "sha256": "1c3d6aa937f2f1a5552b83a9b48e2d2133f4c229095fd1011725e2b3cdc61887",
-          "bytes": 203384
+          "sha256": "72561623937cc94663044f3efccc301e2813981f705c20309e03b69ac87ca1c0",
+          "bytes": 206824
         },
         {
-          "sha256": "d4f22861fbd585c51aebb5ebd8271eab97c2771290626e573dd26834a25a8187",
-          "bytes": 59068
+          "sha256": "4f085f04e855d1ec37dbd946495ef21afe348566c2ea9361f71137f6c5a3188c",
+          "bytes": 59172
         },
         {
           "sha256": "114814d1a1c43c897c467f87f643ceeb292256c1eee0191824454c63f8feb183",
