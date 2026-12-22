@@ -4,6 +4,9 @@ import {
   type RenderBackendChoice,
   type RenderBackendSnapshot,
 } from "@sidereal/render/render-backend";
+import { drawSegmented } from "./kit/choices/toggles";
+import { drawButton } from "./kit/display";
+import { drawSettingRow } from "./kit/forms/settings";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
 import type { Rect } from "./layout";
@@ -12,8 +15,7 @@ export interface RenderBackendControls {
   set(value: RenderBackendChoice): void;
   apply(): void;
 }
-export const RENDER_BACKEND_MENU_HEIGHT = 190;
-/** Height used by the compact F3 (Visuals tab) variant. */
+/** Height used by the F3 Visuals tab. */
 export const RENDER_BACKEND_COMPACT_HEIGHT = 158;
 
 /** "WebGPU", or "WebGL2 (Auto)" style readout of the active backend and the preference. */
@@ -24,21 +26,58 @@ export function renderBackendReadout(state: RenderBackendSnapshot) {
     : `${active} (${renderBackendLabel(state.requested)})`;
 }
 
-/**
- * Auto / WebGPU / WebGL2 device preference. Selecting saves it; a different backend needs
- * a fresh canvas, so applying is an explicit reload. `compact` is the F3 layout, whose
- * scroll viewport registers only hit regions it fully contains (`visible`).
- */
+/** Auto, WebGPU or WebGL2 for this device. A choice is saved at once; a different
+ * backend needs a fresh canvas, so applying it is an explicit reload. */
+export function drawRendererSetting(
+  ui: CanvasUI,
+  r: Pick<Rect, "x" | "y" | "w">,
+  controls?: RenderBackendControls,
+) {
+  const state = controls?.state;
+  let y =
+    r.y +
+    drawSettingRow(ui, "graphics-renderer", r, {
+      label: "Renderer",
+      description: state
+        ? `${state.reason ? state.reason + " " : ""}Active: ${renderBackendReadout(state)}.`
+        : undefined,
+      blocked: controls ? undefined : "Not available on this device.",
+      controlWidth: 260,
+      control: (box) =>
+        drawSegmented(ui, "graphics-renderer", box, {
+          label: "Renderer",
+          options: RENDER_BACKEND_CHOICES.map((value) => ({
+            value,
+            label: renderBackendLabel(value),
+          })),
+          value: state?.requested ?? "auto",
+          disabled: !controls,
+          change: (value) => controls?.set(value),
+        }),
+    });
+  if (controls && state?.reloadRequired) {
+    drawButton(
+      ui,
+      "graphics-renderer-apply",
+      "Reload game to apply",
+      { x: r.x, y: y + 10, w: Math.min(r.w, 260), h: 38 },
+      controls.apply,
+      { variant: "primary", icon: "refresh" },
+    );
+    y += 48;
+  }
+  return y - r.y;
+}
+
+/** The F3 layout, whose scroll viewport registers only controls it fully
+ * contains (`visible`). */
 export function drawRenderBackendMenu(
   ui: CanvasUI,
   r: Rect,
-  controls?: RenderBackendControls,
-  options: { compact?: boolean; visible?: (b: Rect) => boolean } = {},
+  controls: RenderBackendControls | undefined,
+  { visible = () => true }: { visible?: (b: Rect) => boolean } = {},
 ) {
-  const compact = !!options.compact;
-  const visible = options.visible ?? (() => true);
-  if (compact) ui.text("RENDERER", r.x, r.y, 11, palette.muted, r.w);
-  else ui.text("Renderer", r.x, r.y, 17, palette.blue);
+  ui.text("RENDERER", r.x, r.y, 11, palette.muted, r.w);
   if (!controls) {
     ui.text(
       "Renderer controls unavailable",
@@ -50,11 +89,10 @@ export function drawRenderBackendMenu(
     );
     return;
   }
-  const top = r.y + (compact ? 22 : 30);
-  const h = compact ? 28 : 34;
+  const h = 28;
   const width = (r.w - 12) / 3;
   RENDER_BACKEND_CHOICES.forEach((backend, i) => {
-    const b = { x: r.x + i * (width + 6), y: top, w: width, h };
+    const b = { x: r.x + i * (width + 6), y: r.y + 22, w: width, h };
     if (!visible(b)) return;
     ui.button(
       "graphics-renderer-" + backend,
@@ -64,23 +102,19 @@ export function drawRenderBackendMenu(
       { selected: controls.state.requested === backend },
     );
   });
-  const infoY = top + h + (compact ? 10 : 14);
+  const infoY = r.y + 60;
   ui.text(
     `Active: ${renderBackendReadout(controls.state)}`,
     r.x,
     infoY,
-    compact ? 12 : 13,
+    12,
     palette.blue,
     r.w,
   );
   if (controls.state.reason)
-    ui.paragraph(
-      controls.state.reason,
-      { ...r, y: infoY + 20, h: 36 },
-      compact ? 11 : 13,
-    );
+    ui.paragraph(controls.state.reason, { ...r, y: infoY + 20, h: 36 }, 11);
   if (controls.state.reloadRequired) {
-    const b = { ...r, y: infoY + (compact ? 60 : 65), h };
+    const b = { ...r, y: infoY + 60, h };
     if (visible(b))
       ui.button(
         "graphics-renderer-apply",

@@ -186,7 +186,7 @@ it("keeps braking jets clear of the Flightline helmet without flipping during th
     return part;
   };
   const helmet = await gear("parts/headwear/headwear.eva_helmet@all.glb");
-  const outfit = await gear("parts/armor/armor.back.t3@all.glb");
+  const outfit = await gear("parts/armor/back.eva_jetpack@all.glb");
   const pack = createEvaBodyPresentation(scene, crew);
   const active = () => pack.meshes().filter((m) => m.isEnabled());
   const at = (joint: string) =>

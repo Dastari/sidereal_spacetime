@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import * as readouts from "./flight-readouts";
+import * as meters from "./kit/charts/meters";
 import { shipActionRects } from "./ship-hud";
 import { actionBarRect, playerStatusRect } from "./action-bar";
 import type { Rect } from "./layout";
@@ -24,7 +24,6 @@ vi.mock("./toolkit", async (original) => {
 });
 import type { CanvasUI } from "./toolkit";
 import {
-  CONTROL_KEYS,
   MENU_TABS,
   createGameUI,
   type GameUIActions,
@@ -213,7 +212,6 @@ test("the system menu opens on Controls with key hints and window buttons", () =
       "open-view",
     ]),
   );
-  expect(CONTROL_KEYS.map(([key]) => key)).toContain("Esc");
   // A menu button leaves the menu and runs the mode.
   ui.hits.find((hit) => hit.id === "open-combat")!.action!();
   expect(actions.combat).toHaveBeenCalledOnce();
@@ -390,21 +388,20 @@ const vitals = {
 test("deck labels identify vessel motion and preserve zero readings", () => {
   const { ui, draw } = hud({ speed: 0, heading: 359.9, vitals });
   const text = vi.spyOn(ui, "text");
-  const bars = vi.spyOn(readouts, "drawSegments");
+  const bars = vi.spyOn(ui, "bar");
   draw();
   const labels = text.mock.calls.map(([s]) => s);
   expect(labels).toEqual(
     expect.arrayContaining([
-      "On foot",
-      "Ship speed (m/s)",
-      "0.0",
+      "ON FOOT",
+      "Ship speed",
+      "0.0 m/s",
       "Heading",
       "0°",
       "75 / 120",
     ]),
   );
-  expect(bars.mock.calls[0][2]).toBe(75 / 120);
-  expect(bars.mock.calls[0][1].h).toBeGreaterThanOrEqual(12);
+  expect(bars.mock.calls[0][1]).toBe(75 / 120);
 });
 
 test("EVA shows suit velocity and four aligned reserve readings in a compact viewport", () => {
@@ -429,7 +426,7 @@ test("EVA shows suit velocity and four aligned reserve readings in a compact vie
   ui.width = 320;
   ui.height = 568;
   const text = vi.spyOn(ui, "text");
-  const bars = vi.spyOn(readouts, "drawSegments");
+  const bars = vi.spyOn(meters, "drawMeterBar");
   draw();
   const labels = text.mock.calls.map(([s]) => s);
   expect(labels).toEqual(
@@ -441,12 +438,12 @@ test("EVA shows suit velocity and four aligned reserve readings in a compact vie
       "<0.1 kg",
     ]),
   );
-  expect(labels).not.toContain("12.3");
+  expect(labels.join(" ")).not.toContain("12.3");
   expect(labels).not.toContain("Heading");
   const status = playerStatusRect(ui.width, ui.height);
   expect(bars).toHaveBeenCalledTimes(4);
   for (const [i, [, r]] of bars.mock.calls.entries()) {
-    expect(r.h).toBeGreaterThanOrEqual(12);
+    expect(r.w).toBeGreaterThanOrEqual(60);
     expect(r.x).toBe(bars.mock.calls[0][1].x);
     expect(r.y + r.h).toBeLessThan(status.y + status.h);
     if (i) expect(overlaps(r, bars.mock.calls[i - 1][1])).toBe(false);
@@ -471,7 +468,7 @@ test("flight HUD and destination view keep undisclosed readings empty", () => {
   expect(ids).toContain("look-destination");
   expect(labels).toEqual(
     expect.arrayContaining([
-      "Helm",
+      "HELM",
       "Integrity",
       "Damaged",
       "Mass",

@@ -1,3 +1,4 @@
+import { contextHudRects } from "./action-bar";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -282,6 +283,46 @@ function createGameUIFixture(
   };
 }
 
+describe("medkit in use", () => {
+  test("Escape or its button stops the use before it opens the menu", () => {
+    const cancelMedkit = vi.fn();
+    const inventory = (medkit?: object) =>
+      ({
+        items: [],
+        containers: [],
+        hotbar: [],
+        revision: "1",
+        carriedMassKg: 0,
+        carryLimitKg: 1,
+        medkit,
+      }) as never;
+    const using = {
+      use: { itemId: "kit", startedAt: 1000, finishAt: 3000 },
+    };
+    const actions = () => makeActions({ cancelMedkit });
+    const f = createGameUIFixture(
+      makeState({ objectDetails: undefined, inventory: inventory(using) }),
+      actions(),
+    );
+    f.renderFrame();
+    f.emitKey("Escape", "Escape");
+    expect(cancelMedkit).toHaveBeenCalledTimes(1);
+    const { weapon } = contextHudRects(1280, 720, true);
+    const at = [weapon.x + weapon.w - 40, weapon.y + 28] as const;
+    f.emitPointer("pointerdown", ...at);
+    f.emitPointer("pointerup", ...at);
+    expect(cancelMedkit).toHaveBeenCalledTimes(2);
+    f.game.update(
+      makeState({ objectDetails: undefined, inventory: inventory() }),
+      actions(),
+    );
+    f.renderFrame();
+    f.emitKey("Escape", "Escape");
+    expect(cancelMedkit).toHaveBeenCalledTimes(2);
+    f.dispose();
+  });
+});
+
 describe("createGameUI unchanged-state invalidation skip & callback freshness", () => {
   test("unchanged updates with fresh objects, arrays, and callbacks cause 0 repaints and 0 GPU texture uploads", () => {
     const f = createGameUIFixture();
@@ -498,10 +539,18 @@ describe("createGameUI unchanged-state invalidation skip & callback freshness", 
     f.renderFrame(40);
     expectedRepaints = f.game.paintMetrics().repaints;
 
-    // Click Graphics tab inside centered 620x560 menu (x=330..950, y=80..640; tab-Graphics is index 2 -> y = 80 + 66 + 2*45 = 236)
-    f.emitPointer("pointerdown", 380, 250);
-    f.emitPointer("pointerup", 380, 250);
+    const button = vi.spyOn(CanvasUI.prototype, "button");
+    f.game.invalidate();
     f.renderFrame(40);
+    const tab = (button.mock.contexts[0] as CanvasUI).hits.find(
+      (hit) => hit.id === "tab-Graphics",
+    )!.rect;
+    button.mockRestore();
+    f.emitPointer("pointerdown", tab.x + 20, tab.y + 10);
+    f.emitPointer("pointerup", tab.x + 20, tab.y + 10);
+    f.renderFrame(40);
+    // The page measures itself before its scrollbars settle, then stays still.
+    for (let i = 0; i < 8; i++) f.renderFrame(40);
     expectedRepaints = f.game.paintMetrics().repaints;
 
     // Unchanged update on Graphics tab skips repaint!
@@ -756,7 +805,8 @@ test("helm reload and station purchase respect focus, the displayed quote and se
   const f = createGameUIFixture(state, actions);
   const buttons = vi.spyOn(CanvasUI.prototype, "button");
   const click = (prefix: string, event?: string) => {
-    const [, , r] = buttons.mock.calls.find(([id]) => id.startsWith(prefix))!;
+    const ui = buttons.mock.contexts[0] as CanvasUI;
+    const r = ui.hits.find((hit) => hit.id.startsWith(prefix))!.rect;
     for (const type of event ? [event] : ["pointerdown", "pointerup"])
       f.emitPointer(type, r.x + r.w / 2, r.y + r.h / 2);
   };

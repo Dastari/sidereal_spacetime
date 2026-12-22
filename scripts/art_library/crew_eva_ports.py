@@ -40,9 +40,9 @@ def profile(origin, axis, loops, sides=8):
 
 
 for side in [-1, 1]:
-    # Reinforced collar on a short outrigger, above the pack's side tanks.
-    profile((side * 7, -2.5, 9), (side, 0, .32), [
-        (0, 1.8, 0), (3.5, 1.8, 1), (3.5, 1.45, 0), (7.8, 1.45, 2)
+    # Reinforced collar on a short outrigger from the clamp outside each side tank.
+    profile((side * 10.4, -2.5, 7.6), (side, 0, .93), [
+        (0, 1.6, 0), (2.4, 1.6, 1), (2.4, 1.3, 0), (5.6, 1.3, 2)
     ])
     axis = (side * .2, 1, .04)
     throat = profile((side * 14.5, -2.5, 11.4), axis, [
@@ -52,11 +52,11 @@ for side in [-1, 1]:
     ])
     jets.extend([
         dict(bank="brake", side=side, origin=throat, axis=axis),
-        dict(bank="forward", side=side, origin=(side*4.4, -13.25, 8.15),
+        dict(bank="forward", side=side, origin=(side*4.4, -13.9, 8.15),
              axis=(side*.05, -1, .15)),
         dict(bank="fore-side", side=side, origin=(side*16.55, -2.5, 11.4),
              axis=(side, 0, 0)),
-        dict(bank="aft-side", side=side, origin=(side*9.9, -8, 7.5),
+        dict(bank="aft-side", side=side, origin=(side*11.85, -9.25, 6.6),
              axis=(side, 0, .08)),
     ])
 

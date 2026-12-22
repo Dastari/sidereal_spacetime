@@ -19,6 +19,7 @@ import {
   type InventoryLocation,
 } from "@sidereal/sim/inventory";
 import { implicitPin } from "@sidereal/sim/pinned-definitions";
+import { createMedkitClock } from "./medkit-use";
 import { createOperationId } from "./operation-id";
 
 const sections = {
@@ -55,6 +56,8 @@ export function openInventoryOperations(
   let disposed = false,
     pending = false,
     generation = 0;
+  const medkitClock = createMedkitClock();
+  let refresh: ReturnType<typeof setTimeout> | undefined;
   let splitKey = "";
   const splitFits = new Map<string, InventoryLocation>();
   const display = createServiceWindow(() => read(), close);
@@ -88,14 +91,14 @@ export function openInventoryOperations(
     error = notice = "";
     invalidate();
     try {
-      await run(createOperationId());
+      const result = await run(createOperationId());
       if (disposed) return;
       // Never put another stack's use action under a just-confirmed shortcut.
       if (section === "use" && selected) section = "home";
       weapon = false;
       selected = "";
       quantity = "1";
-      notice = "Inventory updated.";
+      notice = typeof result === "string" ? result : "Inventory updated.";
       display.scroll(-Infinity);
     } catch (reason) {
       if (!disposed)
@@ -357,27 +360,54 @@ export function openInventoryOperations(
             "use-" + item.id + "-" + targetItemId,
             label,
             (operationId) =>
-              reducers.useInventoryItem({
-                itemId: item.id,
-                targetItemId,
-                expectedRevision: revision,
-                operationId,
-              }),
+              reducers
+                .useInventoryItem({
+                  itemId: item.id,
+                  targetItemId,
+                  expectedRevision: revision,
+                  operationId,
+                })
+                // A medkit is not used up yet: its two seconds only began.
+                .then(() =>
+                  effect?.kind === "heal_self"
+                    ? "Using the medkit."
+                    : undefined,
+                ),
             "",
             disabled,
           );
         text(name(item) + " ×" + item.quantity + " · " + slot(item), "normal");
         if (effect?.kind === "heal_self") {
           const full = !vitals || vitals.health >= vitals.maxHealth;
+          const own = [...db.ownMedkitUse.iter()][0];
+          const medkit = medkitClock.read(own, own?.characterId);
+          const wait = Math.ceil(
+            ((medkit?.wait?.readyAt ?? 0) - performance.now()) / 1000,
+          );
+          const busy = !!medkit?.use || wait > 0;
           use(
             "",
             !vitals
               ? "Waiting for health"
-              : full
-                ? "Health full"
-                : "Restore up to " + effect.healAmount + " health",
-            full,
+              : medkit?.use
+                ? "Already using a medkit"
+                : wait > 0
+                  ? "Next medkit in " + wait + " s"
+                  : full
+                    ? "Health full"
+                    : "Restore up to " +
+                      effect.healAmount +
+                      " health · takes " +
+                      effect.useMs / 1000 +
+                      " s",
+            full || busy,
           );
+          // Count the seconds down without waiting for another change.
+          if (busy && !refresh)
+            refresh = setTimeout(() => {
+              refresh = undefined;
+              if (!disposed) invalidate();
+            }, 250);
         } else {
           const matches = targets.filter((target) =>
             isCompatibleAmmoItem(target.definitionId, item.definitionId),
@@ -680,6 +710,7 @@ export function openInventoryOperations(
     dispose() {
       disposed = true;
       generation++;
+      clearTimeout(refresh);
     },
   };
 }

@@ -7,6 +7,7 @@ it.each([188, 276, 386])(
     const button = vi.fn(),
       text = vi.fn();
     const r = { x: 22, y: 10, w, h: 64 };
+    const aligned: boolean[] = [];
     const choice = {
       id: "locker",
       text: "Storage",
@@ -14,7 +15,9 @@ it.each([188, 276, 386])(
       detail: "12 slots",
       run: vi.fn(),
     };
-    drawServiceChoice({ button, text } as unknown as CanvasUI, r, choice);
+    const ctx = { save() {}, restore() {}, textAlign: "left" };
+    text.mockImplementation(() => aligned.push(ctx.textAlign === "right"));
+    drawServiceChoice({ ctx, button, text } as unknown as CanvasUI, r, choice);
     expect(button).toHaveBeenCalledExactlyOnceWith(
       "locker",
       "",
@@ -22,8 +25,8 @@ it.each([188, 276, 386])(
       choice.run,
       expect.objectContaining({ description: "Storage. Wall. 12 slots" }),
     );
-    for (const [, x, y, size, , width] of text.mock.calls) {
-      expect(x + width).toBeLessThanOrEqual(r.x + w);
+    for (const [i, [, x, y, size, , width]] of text.mock.calls.entries()) {
+      expect(x + (aligned[i] ? 0 : width)).toBeLessThanOrEqual(r.x + w);
       expect(y + size).toBeLessThanOrEqual(r.y + r.h);
     }
     button.mock.calls[0][3]();

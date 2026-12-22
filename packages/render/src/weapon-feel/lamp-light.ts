@@ -1,4 +1,5 @@
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
@@ -10,6 +11,9 @@ import {
 } from "@sidereal/content/weapon-lights";
 import { flashReduced, weaponFeelSettings } from "./settings";
 
+/** Share of a lamp's colour left as paint. Unlit it is dark glass; the light itself carries the colour. */
+const LAMP_GLASS = 0.1;
+
 /** Items whose lamps have their own keys; the one-number glow of `item-light.ts` leaves them alone. */
 const keyed = new WeakSet<TransformNode>();
 export const hasLampLight = (root: TransformNode | undefined) =>
@@ -20,8 +24,12 @@ export const hasLampLight = (root: TransformNode | undefined) =>
  * starts, the shots left), and it survives a change of detail level: the clock and the heat go on.
  */
 export function createLampLight(scene: Scene, lights: WeaponLights) {
-  let lamps: { material: PBRMaterial; channel: string; authored: number }[] =
-    [];
+  let lamps: {
+    material: PBRMaterial;
+    channel: string;
+    authored: number;
+    glass: Color3;
+  }[] = [];
   let clip: string | undefined,
     clipEnd = 0,
     since = 0,
@@ -33,7 +41,10 @@ export function createLampLight(scene: Scene, lights: WeaponLights) {
   const show = () => {
     const settings = weaponFeelSettings(scene);
     const resting = !clip && !empty && idleEnd > 0 && !settings.reducedMotion;
-    for (const { material, channel, authored } of lamps)
+    for (const { material, channel, authored, glass } of lamps) {
+      // Every time, because a new outfit repaints the item.
+      material.emissiveColor.scaleToRef(LAMP_GLASS, glass);
+      material.albedoColor = glass;
       material.emissiveIntensity =
         authored *
         lampLevel(lights, channel, {
@@ -43,6 +54,7 @@ export function createLampLight(scene: Scene, lights: WeaponLights) {
           empty,
           reducedFlashing: flashReduced(settings),
         });
+    }
   };
   const observer = scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
@@ -63,7 +75,14 @@ export function createLampLight(scene: Scene, lights: WeaponLights) {
         const channel =
           LAMP_CHANNEL[/^slot:([a-z_]+)@/.exec(material.name)?.[1] ?? ""];
         return channel
-          ? [{ material, channel, authored: material.emissiveIntensity }]
+          ? [
+              {
+                material,
+                channel,
+                authored: material.emissiveIntensity,
+                glass: new Color3(),
+              },
+            ]
           : [];
       });
       show();

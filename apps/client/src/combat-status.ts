@@ -1,3 +1,4 @@
+import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponDefinitionOf } from "@sidereal/content/item-presentation";
 
@@ -53,6 +54,8 @@ export function combatNote(
       return "Melee · reach " + weapon.rangeMeters + " m";
     return weapon?.reloadMs ? "R reload" : undefined;
   }
+  if (held && CONSUMABLE_EFFECTS[held.id]?.kind === "heal_self")
+    return "Use it from a quick slot";
   if (held?.category && held.category !== "weapon")
     return `${held.category === "medical" ? "Medical" : held.category === "tool" ? "Tool" : "Utility"} · not yet usable (arrives in the next items batch)`;
   return undefined;

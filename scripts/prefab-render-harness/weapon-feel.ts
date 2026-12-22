@@ -106,7 +106,9 @@ async function main() {
   engine.getDeltaTime = () => step * 1000;
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
-  scene.useConstantAnimationDeltaTime = true;
+  // Clips advance by the same step as everything else, at any step length.
+  const animate = scene._animate.bind(scene);
+  scene._animate = () => animate(step * 1000);
   scene.clearColor = new Color4(0.03, 0.04, 0.075, 1);
   scene.environmentTexture = new HDRCubeTexture(
     "/assets/materials/frontier-workshop.hdr",
@@ -233,6 +235,7 @@ async function main() {
     let x = 0,
       y = 0,
       shots = 0n,
+      reloads = 0n,
       fired = 0,
       next = 0,
       reloaded = false,
@@ -276,7 +279,7 @@ async function main() {
           landY: 0,
           detonated: false,
           blastRadiusM: 0,
-          reloadSequence: 0n,
+          reloadSequence: reloads,
           stunSequence: 0n,
         });
       },
@@ -301,7 +304,7 @@ async function main() {
         held.setEmpty?.(t >= (me.emptyAt ?? Infinity) && !reloaded);
         if (!reloaded && t >= (me.reloadAt ?? Infinity)) {
           reloaded = true;
-          row = Object.freeze({ ...row!, reloadSequence: 1n });
+          row = Object.freeze({ ...row!, reloadSequence: ++reloads });
         }
         if (shoot && !over && t >= next) {
           const wanders = Math.sin(fired * 2.3 + index) * 0.035,
@@ -528,7 +531,6 @@ async function main() {
         copies: number,
       ) => {
         step = dt;
-        scene.animationTimeScale = dt / 0.016;
         for (let i = 0, t = from; t < until; t += dt, i++) {
           frame(t, dt, take, true);
           for (let c = 0; c < copies; c++)
@@ -536,7 +538,6 @@ async function main() {
           if (pending.length > 8) await pending.shift();
         }
         step = STEP;
-        scene.animationTimeScale = STEP / 0.016;
       };
       if (take.seconds) await run(0, take.seconds, STEP, 1);
       const fast = n;
@@ -567,7 +568,6 @@ async function main() {
       }
       const FINE = 1 / 240;
       step = FINE;
-      scene.animationTimeScale = FINE / 0.016;
       for (const [at, mode] of times) {
         while (t < started + at - FINE * 1.5) {
           frame(t, FINE, take, true);
@@ -582,7 +582,6 @@ async function main() {
       }
       cheap(false);
       step = STEP;
-      scene.animationTimeScale = STEP / 0.016;
       return n;
     },
     /** JavaScript time and draw calls with nobody firing, then with everyone firing. */
