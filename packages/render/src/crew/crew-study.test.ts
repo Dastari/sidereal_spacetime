@@ -519,7 +519,8 @@ describe("immutable provisional crew study", () => {
     );
     expect(snapshot.sourceCommit).toBe(CREW_STUDY.sourceCommit);
     expect(snapshot.runtimeCrewScale).toBe(0.9);
-    expect(Object.keys(CREW_STUDY.parts)).toHaveLength(124);
+    // 124 pinned study parts and the added EVA jetpack.
+    expect(Object.keys(CREW_STUDY.parts)).toHaveLength(125);
     expect(CREW_STUDY.parts["groom.fluffy_curls"]).toBeDefined();
     expect(CREW_STUDY.parts["groom.twin_puffs"]).toBeDefined();
     expect(CREW_STUDY.parts["groom.twin_tails"]).toBeDefined();

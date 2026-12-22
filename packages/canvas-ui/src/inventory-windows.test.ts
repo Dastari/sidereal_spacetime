@@ -1286,6 +1286,7 @@ test("a slot and its tooltip show equipped gear in the worn colours, and loose g
   recordPaint();
   const look = { suit: "#e8e8f0", trim: "#902838", accent: "#282838" };
   const board = createInventoryUI(ui, actions, {
+    presets: [],
     selected: () => "crew",
     select: () => {},
     appearance: () => look,
