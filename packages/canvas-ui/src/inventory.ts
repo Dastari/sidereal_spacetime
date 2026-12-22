@@ -978,7 +978,7 @@ export function createInventoryUI(
       h: Math.max(
         290,
         Math.min(
-          sheet ? 680 : id === "inventory" ? 566 : 640,
+          sheet ? 680 : id === "inventory" ? 566 : repair ? 776 : 640,
           ui.height - (sheet ? 128 : 178),
         ),
       ),

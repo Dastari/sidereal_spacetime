@@ -1,9 +1,7 @@
 import { drawRepairStock } from "./repair-stock";
-import { createSlotGallery } from "./slot-gallery";
 import { createWindowGallery } from "./window-gallery";
-import { createProcessorGallery } from "./processor-gallery";
-import { smelterGallery } from "./smelter-gallery";
 import { createDroneGallery } from "./drone-gallery";
+import { createMachineDemo } from "./machines/gallery";
 import { drawSlot } from "./slot-grid";
 import { drawReticle, reticleTone } from "./targeting";
 import { drawMarker } from "./edge-markers";
@@ -102,7 +100,6 @@ export const galleryPages = [
   "Contact",
   "Smelter",
   "Recycler",
-  "Slots",
   "Fabricator",
   "Windows",
   "Factions",
@@ -241,7 +238,14 @@ export function createComponentGallery(
   let message =
     "Examples only. These controls do not change your ship or character.";
   const change = () => ui.invalidate();
-  const smelter = smelterGallery(ui, machineArt, reducedMotion);
+  // The kit gallery's Machines section has every machine; these two stay here
+  // for the developer panel.
+  const art = {
+    machine: (v: { facility: string }) => machineArt[v.facility],
+    item: (id: string) => machineArt[id],
+  };
+  const smelter = createMachineDemo(ui, "small-smelter", art);
+  const recycler = createMachineDemo(ui, "recycler", art);
   const sampleParts: Record<string, number> = {
     "alloy-sheet": 4,
     "pressure-seal": 1,
@@ -249,10 +253,8 @@ export function createComponentGallery(
     microdrive: 3,
   };
   let sampleRevision = 1n;
-  const slotsDemo = createSlotGallery(ui, machineArt);
   const windowsDemo = createWindowGallery(ui);
   const drones = createDroneGallery(ui);
-  const recycler = createProcessorGallery(ui, reducedMotion, machineArt);
   const close = () => {
     chairMenu = undefined;
     inspect = false;
@@ -345,18 +347,16 @@ export function createComponentGallery(
         galleryPages[page] === "Fabricator"
           ? "Repair fabricator"
           : galleryPages[page] === "Smelter"
-            ? "Small smelter"
+            ? smelter.title
             : galleryPages[page] === "Recycler"
-              ? "Medium recycler"
-              : galleryPages[page] === "Slots"
-                ? "Inventory"
-                : "Interface components",
+              ? recycler.title
+              : "Interface components",
         frame,
         true,
         () => {},
         close,
       );
-      const machine = ["Smelter", "Recycler", "Slots", "Windows"].includes(
+      const machine = ["Smelter", "Recycler", "Windows"].includes(
         galleryPages[page],
       );
       const shortMachine = machine && frame.h < 362 && frame.w >= 500;
@@ -546,6 +546,8 @@ export function createComponentGallery(
               stockJson: JSON.stringify(sampleParts),
               manufacturing: "patch-kit",
               remainingMs: 2200,
+              componentId: "drone-bay.md",
+              dronesJson: '[{"slot":0,"phase":"welding"}]',
             },
             (input) => {
               if (input.expectedRevision !== sampleRevision) return;
@@ -561,16 +563,12 @@ export function createComponentGallery(
         });
         return true;
       }
-      if (galleryPages[page] === "Slots") {
-        slotsDemo(content);
-        return true;
-      }
       if (galleryPages[page] === "Windows") {
         windowsDemo.draw(content);
         return true;
       }
       if (galleryPages[page] === "Recycler") {
-        recycler(content);
+        recycler.draw(content);
         return true;
       }
       if (galleryPages[page] === "Drones") {
@@ -578,7 +576,7 @@ export function createComponentGallery(
         return true;
       }
       if (galleryPages[page] === "Smelter") {
-        smelter(content);
+        smelter.draw(content);
         return true;
       }
       if (galleryPages[page] === "Stock") {
