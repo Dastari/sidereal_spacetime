@@ -167,7 +167,7 @@ function build({
     },
   );
   scene.environmentTexture = environment;
-  scene.environmentIntensity = 0.5;
+  scene.environmentIntensity = 0.4;
   // Match the painting's deep shadows and strong colour. The painting itself is
   // exempt (see createHangarPlate).
   const grade = scene.imageProcessingConfiguration;
@@ -175,23 +175,26 @@ function build({
   // Keeps shading in white suits, and the hue of strong colours.
   grade.toneMappingType =
     ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
-  grade.contrast = 1.22;
+  grade.contrast = 1.24;
   grade.exposure = 1.1;
   grade.colorCurves = new ColorCurves();
-  grade.colorCurves.globalSaturation = 26;
+  grade.colorCurves.globalSaturation = 40;
+  // White cloth stays white where the light falls; only its shade takes the haze.
+  grade.colorCurves.highlightsSaturation = -60;
   grade.colorCurvesEnabled = true;
 
   // The painting is lit by cool ceiling strips, amber wall lamps and a blue haze.
   const ambient = new HemisphericLight("stage-ambient", Vector3.Up(), scene);
-  ambient.diffuse = new Color3(0.72, 0.74, 1);
+  ambient.diffuse = new Color3(0.78, 0.7, 1);
   ambient.groundColor = new Color3(0.06, 0.3, 0.6);
-  ambient.intensity = 0.42;
+  ambient.intensity = 0.5;
   const key = new DirectionalLight(
     "stage-key",
-    new Vector3(0.38, -0.64, -0.8).normalize(),
+    new Vector3(0.5, -0.72, -0.6).normalize(),
     scene,
   );
-  key.diffuse = new Color3(0.86, 0.91, 1);
+  // The crew's white cloth is authored slightly pink: this cancels it.
+  key.diffuse = new Color3(0.98, 1, 0.8);
   key.intensity = 3.1;
   key.position = new Vector3(-2, 5, 0);
   const rim = new DirectionalLight(
@@ -199,9 +202,9 @@ function build({
     new Vector3(-0.9, -0.28, -0.14).normalize(),
     scene,
   );
-  rim.diffuse = new Color3(0.36, 0.42, 1);
+  rim.diffuse = new Color3(0.45, 0.38, 1);
   rim.specular = new Color3(0.56, 0.66, 1);
-  rim.intensity = 5.5;
+  rim.intensity = 4.5;
   const amber = new DirectionalLight(
     "stage-amber",
     new Vector3(0.9, -0.06, -0.1).normalize(),
@@ -538,7 +541,7 @@ function build({
         spot.x,
         spot.z,
         spot.yaw + layout.turnOf(spot.id),
-        spot.shown,
+        spot.shown * spot.body,
       );
     });
     for (const [id, actor] of actors)
