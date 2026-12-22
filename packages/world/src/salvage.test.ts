@@ -412,6 +412,37 @@ describe("salvage world authority", () => {
     });
   });
 
+  it("gives guns and armour in the loot a roll and a receipt, and nothing else", () => {
+    const { db, ctxFor } = makeFixture();
+    const spawn = (shipId: string, x: number, itemId: string) =>
+      spawnShipWreckSalvage(
+        ctxFor(OWNER),
+        shipId,
+        "sys-1",
+        x,
+        400,
+        JSON.stringify({
+          rolls: 2,
+          entries: [{ itemId, weight: 1, minQuantity: 1, maxQuantity: 1 }],
+        }),
+        { causationId: "test", actorId: "char-owner" },
+        14,
+      );
+    spawn("ship-tools", 400, "wrench");
+    expect([...db.itemRoll.iter()]).toHaveLength(0);
+    const guns = spawn("ship-guns", 900, "carbine");
+    expect([...db.itemRoll.iter()].map((r) => [r.source, r.itemLevel])).toEqual(
+      [
+        ["found", 14],
+        ["found", 14],
+      ],
+    );
+    expect([...db.itemOrigin.iter()].map((o) => o.eventKey)).toEqual([
+      `wreck:${guns.id}:0`,
+      `wreck:${guns.id}:1`,
+    ]);
+  });
+
   it("spawns ship wrecks in space, rolls loot deterministically, filters views, and loots race-safely in EVA", () => {
     const { db, ctxFor } = makeFixture();
     const lootTableJson = JSON.stringify({
@@ -436,34 +467,6 @@ describe("salvage world authority", () => {
     expect(wreck.expiresMicros).toBe(
       5_000_000n + SALVAGE_LIMITS.shipWreckTtlMicros,
     );
-
-    // Tools and supplies in the loot stay plain; a gun or a piece of armour gets a roll and a receipt.
-    expect(db.itemRoll.rows ?? [...db.itemRoll.iter()]).toHaveLength(0);
-    const guns = spawnShipWreckSalvage(
-      ctxFor(OWNER),
-      "ship-guns",
-      "sys-1",
-      400,
-      400,
-      JSON.stringify({
-        rolls: 2,
-        entries: [
-          { itemId: "carbine", weight: 1, minQuantity: 1, maxQuantity: 1 },
-        ],
-      }),
-      { causationId: "test", actorId: "char-owner" },
-      14,
-    );
-    expect([...db.itemRoll.iter()].map((r) => [r.source, r.itemLevel])).toEqual(
-      [
-        ["found", 14],
-        ["found", 14],
-      ],
-    );
-    expect([...db.itemOrigin.iter()].map((o) => o.eventKey)).toEqual([
-      `wreck:${guns.id}:0`,
-      `wreck:${guns.id}:1`,
-    ]);
 
     const visibleContainers = visibleSalvageContainers(ctxFor(OWNER));
     expect(visibleContainers.map((c) => c.id)).toContain(wreck.id);

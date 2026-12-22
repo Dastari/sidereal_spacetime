@@ -184,17 +184,15 @@ test("the stun gun stuns the struck character: no aiming or firing until it wear
 });
 
 test("worn stats shorten a stun and soften a blast", () => {
-  const wear = (f: ReturnType<typeof fixture>, points: object) => {
+  const wearing = (weapon: string, points: object) => {
+    const f = fixture(weapon);
+    f.db.itemRoll = table("itemId");
     f.db.inventoryItem.insert({
       id: "mate-boots",
       characterId: "mate",
       definitionId: "wardrobe-boots-cordon-common",
       containerId: "",
       equipmentSlot: "boots",
-      x: 0,
-      y: 0,
-      rotated: false,
-      quantity: 1,
     });
     f.db.itemRoll.insert({
       itemId: "mate-boots",
@@ -203,13 +201,20 @@ test("worn stats shorten a stun and soften a blast", () => {
       itemLevel: 1,
       statsJson: JSON.stringify(points),
     });
+    f.shoot();
+    return f;
   };
-  const stunned = fixture("stun-gun");
-  wear(stunned, { stun: 40 });
-  stunned.shoot();
+  // 40 points are 20%.
+  const stunned = wearing("stun-gun", { stun: 40 });
   expect(
     stunned.db.combatAction.characterId.find("mate").stunnedUntilMicros,
   ).toBe(10_000_000n + 2_000_000n);
+  const loss = (points: object) => {
+    const { db, health } = wearing("grenade", points);
+    stepCombat({ db, timestamp: { microsSinceUnixEpoch: 11_300_000n } } as any);
+    return 100 - health("mate");
+  };
+  expect(loss({ blast: 40 })).toBeCloseTo(loss({}) * 0.8, 3);
 });
 
 test("the baton only reaches 1.8 m, then hits and briefly stuns", () => {
