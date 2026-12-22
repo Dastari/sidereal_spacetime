@@ -35,6 +35,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { saveCharacter } from "./character-place";
 import { stationFrame, stationPeople, stationPlace } from "./station-visit";
 import { settleOnStation, stationPassages } from "./station-passages";
 import { stationStructureFor } from "./station-plans";
@@ -256,7 +257,7 @@ export function placeOnStation(
     db.constructionLocation.characterId.delete(characterId);
     markShipFlightDirty(ctx, actor.shipId);
   }
-  db.character.id.update({
+  saveCharacter(ctx, {
     ...actor,
     shipId: stationId,
     localX: spot.x,
@@ -463,7 +464,7 @@ export function stepStationActor(
   const moved = localX !== actor.localX || localY !== actor.localY,
     sprinting = command.sprint && moved;
   if (moved || sprinting !== actor.sprinting)
-    ctx.db.character.id.update({ ...actor, localX, localY, sprinting });
+    saveCharacter(ctx, { ...actor, localX, localY, sprinting });
   const next = settleOnStation(ctx, place, { x: localX, y: localY }),
     { visit } = place;
   if (

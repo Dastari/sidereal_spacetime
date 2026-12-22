@@ -222,6 +222,24 @@ function fixture(health = 40) {
   return { db, ctx, at, mutation, use, tick, patch, health: now, outcome };
 }
 
+test.each([
+  ["me", 85],
+  ["someone-else", 70],
+])("Patch Up learned by %s: my medkit takes me from 20 to %i", (who, to) => {
+  const f = fixture(20);
+  const mine = { by_character: "characterId" };
+  f.db.characterTalent = table("key", mine);
+  f.db.characterSkill = table("key", mine);
+  f.db.characterTalent.insert({
+    key: "k",
+    characterId: who,
+    node: "patch-up",
+  });
+  f.use();
+  f.tick(102n * S);
+  expect(f.health()).toBe(to);
+});
+
 test("a medkit heals after 2 s, is used up only then, and the next waits 20 s", () => {
   const f = fixture();
   f.use();

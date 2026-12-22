@@ -23,6 +23,7 @@ import {
 import type { StationDoorState } from "@sidereal/sim/station-door";
 import {
   callStationLift,
+  sendStationLift,
   type StationLiftState,
 } from "@sidereal/sim/station-lift";
 import {
@@ -419,29 +420,29 @@ export function callLift(
   );
   if (next !== state) saveLift(ctx, place.stationId, liftId, next);
 }
-/** For shops and stores: fetch what lies in a goods hoist on one deck and bring it
- * to another. Whatever is put down in its cell travels like loose things in a lift.
- * The caller has checked who asks. False when there is no such hoist. */
-export function sendHoist(
+/** For shops, stores and cargo: fetch what lies in a hoist or goods lift on one deck
+ * and bring it to another. Whatever is put down in it travels like loose things in a
+ * lift. The caller has checked who asks. False when no such lift goes there. */
+export function sendGoods(
   ctx: Context,
   stationId: string,
-  hoistId: string,
+  liftId: string,
   fromDeck: number,
   toDeck: number,
 ): boolean {
   const station = stationStructureOf(ctx, stationId),
-    shaft = station && stationWaysOf(station).shafts.get(hoistId);
-  if (shaft?.link.kind !== "hoist") return false;
-  const { spec } = shaft,
-    now = ctx.timestamp.microsSinceUnixEpoch;
-  if (!spec.decks.includes(fromDeck) || !spec.decks.includes(toDeck))
-    return false;
+    shaft = station && stationWaysOf(station).shafts.get(liftId);
+  if (!shaft || shaft.link.kind === "lift") return false;
   const state = liftOf(shaft, stationLive(ctx, stationId));
-  const next = [fromDeck, toDeck].reduce(
-    (s, deck) => callStationLift(spec, s, deck, false, now),
+  const next = sendStationLift(
+    shaft.spec,
     state,
+    fromDeck,
+    toDeck,
+    ctx.timestamp.microsSinceUnixEpoch,
   );
-  if (next !== state) saveLift(ctx, stationId, hoistId, next);
+  if (!next) return false;
+  if (next !== state) saveLift(ctx, stationId, liftId, next);
   return true;
 }
 const DOOR_BUTTON_REACH_M = 2.2;

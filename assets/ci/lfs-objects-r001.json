@@ -19450,34 +19450,113 @@
       ]
     },
     {
+      "path": "assets/ci/legendary-guns-r001-lfs.tar.xz",
+      "bytes": 452356,
+      "sha256": "4eff1c59080156e5f69dbc2fb98a7935749ffa4ce25431f063f4822aa0aeed00",
+      "objects": [
+        {
+          "sha256": "966d4ede3d981dbc632bacc57c7dadaa14944bf68e2bf996fcf2cc52c0598b71",
+          "bytes": 46112
+        },
+        {
+          "sha256": "8116dbfa05509b7692c26f96fd277a283d87d7826fdd014e0a2460209ab3ba76",
+          "bytes": 52128
+        },
+        {
+          "sha256": "6efca9e4cffd5deefa8e9fd087012e5576a36abf213bfa5e5fe69f264677bd9e",
+          "bytes": 59222
+        },
+        {
+          "sha256": "872db5fcfc2fe3460501a1327f37d23d265beb9ec5c46e1dc99a7546dd7e220b",
+          "bytes": 41446
+        },
+        {
+          "sha256": "9d127b9605f4dcea5e8983dd10368702457661e4c66c0f3e7aefd53c6830eafd",
+          "bytes": 48608
+        },
+        {
+          "sha256": "9125806dc686ddf6e0b43ee86b20b63e7d026aebe57f63e5203841a8a7ff3716",
+          "bytes": 30519
+        },
+        {
+          "sha256": "1d540097cb3fde487b3824f5dcd92019bffa3ce5a621c91199cae5e5f5eac3fc",
+          "bytes": 404280
+        },
+        {
+          "sha256": "37cc18d3b39c7566377d0e413946f3e34e1561350fa090ae48bb14a68f509322",
+          "bytes": 67900
+        },
+        {
+          "sha256": "775c8ba6d7ee43921e67a68efb19fd616a87834a7492f79ed553228ca36022de",
+          "bytes": 206432
+        },
+        {
+          "sha256": "4f085f04e855d1ec37dbd946495ef21afe348566c2ea9361f71137f6c5a3188c",
+          "bytes": 59172
+        },
+        {
+          "sha256": "15c4a333f041674adef14c8e73372ca0fce93284b25c2dd740e50246374369b0",
+          "bytes": 440572
+        },
+        {
+          "sha256": "eada031552cec61beedc09e3c0c9eff20b3e59b5d251856a625cbe69b32f3afe",
+          "bytes": 85260
+        },
+        {
+          "sha256": "7744ef8c6c55028ca95329b18d64c2b2960f898bfaf68d04e10bc0d536bf1c3b",
+          "bytes": 239928
+        },
+        {
+          "sha256": "a929872db28440144a2ede80e0c0e3dd6fedfd75d3399f366bfddce04a34804e",
+          "bytes": 41920
+        },
+        {
+          "sha256": "9ab8e81e6184d71e5dccb4432d38d503ef23acc8a5e3a74d81e8c742c4eb0885",
+          "bytes": 315256
+        },
+        {
+          "sha256": "12c1e5e46828a2e8723d7c8e05b9e2bb0c2118cf1dd0189cc0f1a800eb7c419b",
+          "bytes": 77548
+        },
+        {
+          "sha256": "5c82b9a716b21923004c66c0ce96de69baaa6db14d1ceb39b181f8c9eca2541c",
+          "bytes": 191200
+        },
+        {
+          "sha256": "217f62eacfda1a6d248c1fafe1e528ae3f7032d34ce7e83b26205ebe2a27ff80",
+          "bytes": 50544
+        }
+      ]
+    },
+    {
       "path": "assets/ci/station-kit-r001-lfs.tar.xz",
-      "bytes": 465852,
-      "sha256": "0b68632db49cf1e05637702b53a49a41db61944e4432d3056727b81b9647e873",
+      "bytes": 513260,
+      "sha256": "c2146907f3902f6631eaf838231a6b47f0b106e0a5993bac06f9ea29d6bc4519",
       "status": "Station kit r001 for #490; look approved as a direction, not final art; CI hydration only",
       "objects": [
         {
-          "sha256": "2ee540299cd007d60edd4335a1449c617b5b9f12177d6cb096f4fac138dd1730",
-          "bytes": 283816
+          "sha256": "73c9290bf65c2f53f8b501edde946ebb1e9251abb431191469a3462cae9ff8bf",
+          "bytes": 1063672
         },
         {
-          "sha256": "4b81c9aad914b7a7f1c1e11cd06392b74e38ebfbc9c0c6927015d85c048fb80b",
-          "bytes": 3412716
+          "sha256": "7ffdd38432a6814b06812fb152de414c9a7a3b90a065c2013c7356feab0783fc",
+          "bytes": 3503564
         },
         {
-          "sha256": "750c96d7d7dc108e301cb9c28fc2326597586bab9ca5839f7b841fc59fe6f667",
-          "bytes": 748736
+          "sha256": "8135de9269113a05b208800c2ec0270951d77a4149faed0bcc1cd32aaf7f794b",
+          "bytes": 283856
         },
         {
-          "sha256": "7e77628c2eeba6f9fe5f49c9a6780143ff120dbb2d3157981cb2c69a07ae2730",
-          "bytes": 465876
+          "sha256": "831d05c97789cc55152e0db39a19f5d0860a985b5e73e0bb3a7828adf99dd5f7",
+          "bytes": 1510368
         },
         {
-          "sha256": "c1841e8144c08f521c013e42e7c6045d3941ccb2ab3e56d8b9d6ee5d76096d05",
-          "bytes": 692408
+          "sha256": "afa57227e24428d5f2eb6a41ca4caeff91611d041bbdcf268559f054ea901945",
+          "bytes": 755008
         },
         {
-          "sha256": "fa68da23cdb5ab4d058c3c17cd120c49d1c87c2bd894718105352a316e3a3aaf",
-          "bytes": 1422588
+          "sha256": "fcd367979d79981736b721703bd253a85b58e703468d797fde29df1ac02690fe",
+          "bytes": 466220
         }
       ]
     }

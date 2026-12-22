@@ -8,7 +8,7 @@
  * the CHAR-BODY r001 socket contract (socket.hand.R: origin = grip centre, +X along the barrel,
  * +Z up) and can also drive the existing r003 equipment pose controller via toEquipmentPoseItem.
  */
-import { MILITARY_GUNS, militaryGun } from "./military-guns";
+import { GUN_ITEMS, gunItem } from "./gun-items";
 import raw from "./crew-items-r001.json";
 import armedRaw from "./crew-items-r001-armed.json";
 import {
@@ -345,9 +345,9 @@ export const CREW_ITEM_CATALOG: CrewItemCatalog = validateCrewItemCatalog(
   raw as unknown as CrewItemCatalog,
 );
 const R001_ITEMS = CREW_ITEM_CATALOG.items;
-/** The military guns stand on the entry of the r001 weapon they are held like; their own models,
+/** The guns of `gun-items.ts` stand on the entry of the r001 weapon they are held like; their own models,
  * colours and sockets are in the study catalogue (`crew-study.ts`). */
-const MILITARY_ITEMS = MILITARY_GUNS.map((g): CrewItemDefinition => {
+const OWN_GUNS = GUN_ITEMS.map((g): CrewItemDefinition => {
   const held = R001_ITEMS.find((i) => i.id === g.hold)!;
   return {
     ...held,
@@ -361,7 +361,7 @@ const MILITARY_ITEMS = MILITARY_GUNS.map((g): CrewItemDefinition => {
 });
 export const CREW_ITEMS: readonly CrewItemDefinition[] = [
   ...R001_ITEMS,
-  ...MILITARY_ITEMS,
+  ...OWN_GUNS,
 ];
 export const CREW_ITEM_FX: readonly CrewItemFxDefinition[] =
   CREW_ITEM_CATALOG.fx;
@@ -622,7 +622,7 @@ const ARMED_BY_ITEM: Readonly<Record<string, CrewArmedClass>> = {
 export function crewArmedClass(
   item: CrewItemDefinition,
 ): CrewArmedClass | null {
-  const id = militaryGun(item.id)?.hold ?? item.id;
+  const id = gunItem(item.id)?.hold ?? item.id;
   if (ARMED_BY_ITEM[id]) return ARMED_BY_ITEM[id];
   if (item.animationSet === "tool" || item.animationSet === "device")
     return "tool";
