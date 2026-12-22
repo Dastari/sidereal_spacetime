@@ -1053,31 +1053,34 @@ export function createGameUI(
           shipDraft === state.shipName ||
           shipDraft.trim().length < 2,
         pending: state.pending,
-        facts: [
-          {
-            label: "Mass",
-            value:
-              state.mass === undefined
-                ? undefined
-                : num(state.mass / 1000) + " t",
-          },
-          {
-            label: "Main engines",
-            value:
-              state.thrust === undefined
-                ? undefined
-                : num(state.thrust / 1000) + " kN",
-          },
-          {
-            label: "World position",
-            value:
-              state.x === undefined || state.y === undefined
-                ? undefined
-                : num(state.x) + ", " + num(state.y) + " m",
-          },
-          { label: "Revision", value: state.revision },
-          { label: "Saved edit receipts", value: String(state.receipts) },
-        ],
+        // Read only while the Vessel page shows.
+        get facts() {
+          return [
+            {
+              label: "Mass",
+              value:
+                state.mass === undefined
+                  ? undefined
+                  : num(state.mass / 1000) + " t",
+            },
+            {
+              label: "Main engines",
+              value:
+                state.thrust === undefined
+                  ? undefined
+                  : num(state.thrust / 1000) + " kN",
+            },
+            {
+              label: "World position",
+              value:
+                state.x === undefined || state.y === undefined
+                  ? undefined
+                  : num(state.x) + ", " + num(state.y) + " m",
+            },
+            { label: "Revision", value: state.revision },
+            { label: "Saved edit receipts", value: String(state.receipts) },
+          ];
+        },
       },
       crew: {
         look: appearance,

@@ -166,7 +166,8 @@ export function createCombatFeedback(
       c.save();
       c.globalAlpha = Math.min(1, 2.2 * (1 - shotK));
       const rect = contextHudRects(w, h, true).weapon;
-      const width = Math.min(w - 24, 364);
+      // On a short screen the player's readings are right beside the weapon.
+      const width = h < 500 ? rect.w : Math.min(w - 24, 364);
       const lift = state.reducedMotion ? 0 : shotK * 18;
       drawImpact(
         ui,

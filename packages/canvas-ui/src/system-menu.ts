@@ -146,7 +146,7 @@ export function createSystemMenu(ui: CanvasUI) {
   const heading = (r: Row, title: string, trailing?: string) =>
     drawSectionHeading(ui, { ...r, h: 18 }, title, { trailing }) + 12;
 
-  const controls = (r: Row, p: SystemMenuProps) => {
+  const controls = (r: Row, p: SystemMenuProps, seen: Rect) => {
     let y = r.y + heading(r, "Open");
     const columns = r.w >= 480 ? 3 : 2;
     const gap = 8,
@@ -185,7 +185,7 @@ export function createSystemMenu(ui: CanvasUI) {
       ),
     );
     y += Math.ceil(commands.length / columns) * (h + gap) + 14;
-    return y + drawControlsGuide(ui, { ...r, y }) - r.y;
+    return y + drawControlsGuide(ui, { ...r, y }, seen) - r.y;
   };
 
   const display = (r: Row, p: SystemMenuProps) => {
@@ -498,7 +498,7 @@ export function createSystemMenu(ui: CanvasUI) {
           }
           pages.draw(page, ({ x, y, w, viewport: seen }) => {
             const r = { x: x + 8, y, w: w - 16 };
-            if (tab === "Controls") return controls(r, p);
+            if (tab === "Controls") return controls(r, p, seen);
             if (tab === "Display") return display(r, p);
             if (tab === "Graphics")
               return drawGraphicsMenu(ui, r, ...p.graphics);

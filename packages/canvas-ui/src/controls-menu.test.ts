@@ -30,3 +30,26 @@ test.each([280, 700])(
     expect(f.ui.hits).toHaveLength(0);
   },
 );
+
+test("rows outside the view are measured but not painted", () => {
+  const f = kitFixture(800, 2000);
+  const text = vi.spyOn(f.ui, "text");
+  const draw = (view?: { y: number; h: number }) => {
+    let used = 0;
+    f.ui.draw = () => {
+      used = drawControlsGuide(f.ui, { x: 20, y: 20, w: 280 }, view);
+    };
+    f.paint();
+    const painted = text.mock.calls.map(([, , y]) => y);
+    text.mockClear();
+    return { used, painted };
+  };
+  const all = draw();
+  const part = draw({ y: 300, h: 200 });
+  expect(part.used).toBe(all.used);
+  expect(part.painted.length).toBeGreaterThan(5);
+  expect(part.painted.length).toBeLessThan(all.painted.length / 2);
+  expect(part.painted).toEqual(
+    expect.arrayContaining([...all.painted.filter((y) => y >= 330 && y < 470)]),
+  );
+});

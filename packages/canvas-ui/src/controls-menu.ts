@@ -74,11 +74,22 @@ export const CONTROL_GROUPS: readonly {
     ],
   },
 ];
+const CAPS = CONTROL_GROUPS.map((group) =>
+  group.keys.map(([binding]) => bindingKeys(binding)),
+);
 const ROW = 30;
+const HEADING = 18;
 const TEXT = 14;
 
-/** The full key guide. Two columns when there is room. Returns its height. */
-export function drawControlsGuide(ui: CanvasUI, r: Row) {
+/** The full key guide. Two columns when there is room. Rows outside `view`
+ * are measured, not painted. Returns its height. */
+export function drawControlsGuide(
+  ui: CanvasUI,
+  r: Row,
+  view?: Pick<Rect, "y" | "h">,
+) {
+  const seen = (y: number, h: number) =>
+    !view || (y < view.y + view.h && y + h > view.y);
   const columns = r.w >= 560 ? 2 : 1;
   const gap = 32;
   const w = (r.w - gap * (columns - 1)) / columns;
@@ -89,10 +100,12 @@ export function drawControlsGuide(ui: CanvasUI, r: Row) {
     const x = r.x + column * (w + gap);
     let y = bottoms[column];
     if (y > r.y) y += 18;
-    y += drawSectionHeading(ui, { x, y, w, h: 18 }, group.title) + 10;
+    if (seen(y, HEADING))
+      drawSectionHeading(ui, { x, y, w, h: HEADING }, group.title);
+    y += HEADING + 10;
     const caps = Math.max(
-      ...group.keys.map(([binding]) =>
-        bindingKeys(binding).reduce(
+      ...CAPS[i].map((keys) =>
+        keys.reduce(
           (sum, key) =>
             sum + 5 + Math.max(24, ui.measureWidth(canvasFont(14), key) + 14),
           -5,
@@ -100,20 +113,23 @@ export function drawControlsGuide(ui: CanvasUI, r: Row) {
       ),
     );
     for (const [binding, action] of group.keys) {
-      drawKeyCaps(ui, x, y, binding);
       const left = caps + 14;
       const lines =
         textWidth(ui, action, TEXT) <= w - left
           ? [action]
           : ui.wrap(action, w - left, TEXT);
-      lines.forEach((line, n) =>
-        drawText(ui, line.trimEnd(), x + left, y + 5 + n * 18, {
-          size: TEXT,
-          color: palette.text,
-          width: w - left,
-        }),
-      );
-      y += ROW + (lines.length - 1) * 18;
+      const height = ROW + (lines.length - 1) * 18;
+      if (seen(y, height)) {
+        drawKeyCaps(ui, x, y, binding);
+        lines.forEach((line, n) =>
+          drawText(ui, line.trimEnd(), x + left, y + 5 + n * 18, {
+            size: TEXT,
+            color: palette.text,
+            width: w - left,
+          }),
+        );
+      }
+      y += height;
     }
     if (group.note) {
       const lines = ui.wrap(group.note, w, 13, "body");
