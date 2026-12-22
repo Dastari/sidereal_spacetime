@@ -72,6 +72,9 @@ beforeEach(() => {
     stationLiftState: table("id", byStation),
     stationGateState: table("id", byStation),
     stationRoomFight: table("id", byStation),
+    // Nobody is in the drone arena here.
+    droneArena: table("arenaId"),
+    arenaFighter: table("characterId"),
     constructionLocation: table("characterId", { by_instance: "instanceId" }),
     constructionFlightBinding: table("shipId"),
     constructionInstance: table("id"),
