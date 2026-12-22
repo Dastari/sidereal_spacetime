@@ -155,3 +155,30 @@ it("paints a caller's own layers under and over the scene in the same frame", ()
   });
   expect(order.slice(0, 2)).toEqual(["under", "over"]);
 });
+
+it("draws the dark edge of every piece of a way before any of its colour", () => {
+  const { ui, paint } = kitFixture(400, 300);
+  const widths: number[] = [];
+  Object.assign(ui.ctx, { stroke: () => widths.push(ui.ctx.lineWidth) });
+  const view = createMapView(ui, "map", { label: "Map", limits: [0.01, 10] });
+  const way = (id: string, x: number) =>
+    ({
+      id,
+      look: "way",
+      color: "gold",
+      points: [
+        [x, 0],
+        [x + 9, 0],
+      ],
+    }) as const;
+  ui.draw = () => {
+    widths.length = 0;
+    view.draw(
+      { x: 0, y: 0, w: 400, h: 300 },
+      { bounds: [0, 0, 20, 20], lines: [way("a", 0), way("b", 9)] },
+      { tools: false },
+    );
+  };
+  paint();
+  expect(widths.filter((w) => w === 8 || w === 4)).toEqual([8, 8, 4, 4]);
+});

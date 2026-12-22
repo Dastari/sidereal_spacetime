@@ -338,16 +338,18 @@ export function createMapView(
       wheel,
     });
   }
-  function drawLine(frame: MapFrame, line: MapLine) {
+  function drawLine(frame: MapFrame, line: MapLine, edge = false) {
     const c = ui.ctx;
     c.beginPath();
     trace(frame, line.points);
     c.lineJoin = c.lineCap = "round";
     c.globalAlpha = line.dim ? 0.55 : 1;
-    if (line.look === "way") {
+    if (edge) {
       c.strokeStyle = MAP_PAPER;
       c.lineWidth = 8;
       c.stroke();
+      c.globalAlpha = 1;
+      return;
     }
     c.setLineDash([...(line.dash ?? [])]);
     c.strokeStyle = line.color;
@@ -605,9 +607,11 @@ export function createMapView(
         for (const area of areas)
           if (area !== chosen) drawArea(frame, area, false);
         if (chosen) drawArea(frame, chosen, true);
-        for (const look of ["under", "door", "line", "way"])
+        // A way in pieces gets all its dark edge first, so no joint shows.
+        for (const look of ["under", "door", "line", "edge", "way"])
           for (const line of lines)
-            if ((line.look ?? "line") === look) drawLine(frame, line);
+            if ((line.look ?? "line") === (look === "edge" ? "way" : look))
+              drawLine(frame, line, look === "edge");
         for (const area of areas) drawName(frame, area, area === chosen);
         const marks = placeMarks(frame, scene).filter((m) => m.inside);
         marks.sort(
