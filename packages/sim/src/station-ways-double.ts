@@ -34,6 +34,34 @@ export class StationWaysDouble {
     lift: (id) => this.lifts.get(id),
     gate: (id) => this.gates.get(id),
   };
+  /** What the server would send: a row for everything that is not at rest. */
+  rows() {
+    return {
+      doors: [...this.doors].map(([wayId, d]) => ({
+        wayId,
+        open: d.open,
+        fromOpen: d.from,
+        sinceMicros: d.since,
+        locked: d.locked,
+        refused: d.refused,
+      })),
+      lifts: [...this.lifts].map(([liftId, l]) => ({
+        liftId,
+        phase: l.phase as string,
+        sinceMicros: l.since,
+        fromDeck: l.from,
+        toDeck: l.to,
+        goingUp: l.up,
+        calls: l.calls,
+      })),
+      gates: [...this.gates].map(([gateId, g]) => ({
+        gateId,
+        closed: g.closed,
+        shows: g.shows as string,
+        sinceMicros: g.since,
+      })),
+    };
+  }
   add(id: string, deck: number, x: number, y: number, staff = false) {
     this.people.set(
       id,
