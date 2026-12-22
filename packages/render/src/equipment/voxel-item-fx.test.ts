@@ -1,4 +1,5 @@
 import { crewItem } from "@sidereal/content/crew-items";
+import { STUN_COLOR } from "@sidereal/content/weapon-feel";
 import { createLocalLightBudget } from "../local-light-budget";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 
@@ -379,7 +380,7 @@ test("an arc keeps its fixed endpoints and releases its launch colour on reuse",
     .getChildMeshes()
     .find((mesh) => mesh.material?.name.includes("fx:glow@"))!
     .material as PBRMaterial;
-  expect(material.emissiveColor.g).toBeGreaterThan(material.emissiveColor.r);
+  expect(material.emissiveColor.b).toBeGreaterThan(material.emissiveColor.r);
   f.tick(1);
   const contact = Vector3.TransformCoordinates(
     origin.direction,
@@ -388,8 +389,35 @@ test("an arc keeps its fixed endpoints and releases its launch colour on reuse",
   expect(contact.z).toBeCloseTo(-6);
   f.tick(20);
   await f.player.spawn("muzzle-flash", { at: Vector3.Zero() });
-  expect(material.emissiveColor.r).toBeGreaterThan(material.emissiveColor.g);
+  expect(material.emissiveColor.r).toBeGreaterThan(material.emissiveColor.b);
   expect(f.scene.getTransformNodeByName("crew-fx:muzzle-flash")).toBe(flash);
+  f.player.dispose();
+});
+
+test("a stun is violet on the gun, on the baton and round the body it holds", async () => {
+  const f = setup();
+  const shock = Color3.FromHexString(STUN_COLOR).toLinearSpace();
+  const colours = () =>
+    f.player
+      .meshes()
+      .map((mesh) => mesh.material as PBRMaterial | null)
+      .filter((material) => material?.name.includes("fx:glow@stun-arc"))
+      .map((material) => material!.emissiveColor);
+  for (const play of [
+    () =>
+      f.player.shot(crewItem("stun-gun"), origin, [
+        { end: new Vector3(0, 1.3, -6), struck: false },
+      ]),
+    () =>
+      f.player.melee(crewItem("baton"), Vector3.Zero(), new Vector3(0, 0, -1)),
+    () => f.player.stun(Vector3.Zero()),
+  ]) {
+    play();
+    await vi.waitFor(() => expect(colours().length).toBeGreaterThan(0));
+    for (const colour of colours())
+      expect(colour.equalsWithEpsilon(shock)).toBe(true);
+    f.tick();
+  }
   f.player.dispose();
 });
 

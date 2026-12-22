@@ -46,8 +46,7 @@ export function fitStudyDataPad(root: TransformNode) {
   );
 }
 
-/** Keep the display legible at deck scale. Personal colours still take
- * precedence, including a custom light colour on the original screen marks. */
+/** An item's own colours under the wearer's personal ones. */
 export function studyItemPalette(
   appearance: VoxelCrew["appearance"],
   item: CrewItemDefinition,
@@ -70,14 +69,7 @@ export function studyItemPalette(
         source?.fixedGlow
         ? { ...appearance, light: undefined, visor: undefined }
         : appearance,
-    item.id === "data-pad"
-      ? {
-          ...palette,
-          suit_primary: "#40527b",
-          suit_secondary: "#6087af",
-          emit: "#54e1ff",
-        }
-      : palette,
+    palette,
   );
 }
 

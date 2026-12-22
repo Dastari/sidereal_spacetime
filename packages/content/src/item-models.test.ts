@@ -90,8 +90,6 @@ describe("one model per item", () => {
       "packages/content/src/inventory.ts",
       // Owns the first set: its grips, body clips and effects are still in use.
       "packages/content/src/crew-items.ts",
-      // The flying repair drone waits for its own model (#497).
-      "packages/render/src/repair-drone-view.ts",
       // Last resort for a published item that has no model here.
       "packages/canvas-ui/src/inventory.ts",
     ];
