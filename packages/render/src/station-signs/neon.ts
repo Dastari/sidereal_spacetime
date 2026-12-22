@@ -1,0 +1,323 @@
+import type { Scene } from "@babylonjs/core/scene";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { StationPoint } from "@sidereal/content/station-plan";
+import type { StationFacing } from "@sidereal/content/station-wayfinding";
+import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
+import { setMeshRole } from "../mesh-roles";
+import { neonStrokes, type NeonStrokes } from "./neon-strokes";
+import { signColor } from "./quads";
+
+/**
+ * Neon for the shops. The tubes are real geometry; the glow around them is
+ * drawn once into one shared picture, so it stays soft and still at any
+ * distance and needs no screen-wide glow pass.
+ */
+export interface NeonSign {
+  id: string;
+  text: string;
+  icon?: string;
+  color: string;
+  /** Middle of the lowest line of the letters. */
+  at: StationPoint;
+  z: number;
+  facing: StationFacing;
+  /** Height of a capital in metres, and the widest the sign may be. */
+  cap: number;
+  maxWidth: number;
+  lit?: boolean;
+  /** Now and then a tube stutters for a moment. */
+  flicker?: boolean;
+}
+
+const HALO = 1024,
+  UNIT = 74,
+  SPREAD = 0.62;
+const TUBE_M = 0.034,
+  SIDES = 6;
+
+export interface NeonGlow {
+  texture: DynamicTexture;
+  /** Halo for a text, drawn on first use. */
+  halo(
+    text: string,
+    icon?: string,
+  ): { shape: NeonStrokes; uv: [number, number, number, number] };
+}
+export function createNeonGlow(scene: Scene): NeonGlow {
+  const texture = new DynamicTexture(
+    "station-neon-halo",
+    { width: HALO, height: HALO },
+    scene,
+    true,
+    Texture.TRILINEAR_SAMPLINGMODE,
+  );
+  texture.hasAlpha = false;
+  texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+  const c = texture.getContext() as unknown as CanvasRenderingContext2D;
+  c.fillStyle = "#000";
+  c.fillRect(0, 0, HALO, HALO);
+  const known = new Map<string, ReturnType<NeonGlow["halo"]>>();
+  let x = 0,
+    y = 0,
+    row = 0;
+  return {
+    texture,
+    halo(text, icon) {
+      const key = `${icon ?? ""}/${text}`;
+      const old = known.get(key);
+      if (old) return old;
+      const shape = neonStrokes(text, icon);
+      const k = Math.min(UNIT, (HALO - 2) / (shape.width + SPREAD * 2));
+      const w = Math.ceil((shape.width + SPREAD * 2) * k),
+        h = Math.ceil((shape.high - shape.low + SPREAD * 2) * k);
+      if (x + w > HALO) [x, y, row] = [0, y + row, 0];
+      if (y + h > HALO) throw new Error("The neon halo picture is full");
+      c.save();
+      c.beginPath();
+      c.rect(x, y, w, h);
+      c.clip();
+      c.globalCompositeOperation = "lighter";
+      c.lineCap = c.lineJoin = "round";
+      // Only the shadow shows: the strokes themselves lie off the canvas.
+      const away = HALO * 4;
+      c.shadowOffsetX = away;
+      c.strokeStyle = "#fff";
+      for (const [blur, alpha, width] of [
+        [0.1, 0.5, 0.05],
+        [0.34, 0.42, 0.1],
+        [1.0, 0.5, 0.2],
+      ]) {
+        c.shadowBlur = blur * k;
+        c.shadowColor = `rgba(255,255,255,${alpha})`;
+        c.lineWidth = width * k;
+        // One path, so crossing tubes do not add up to a blob.
+        c.beginPath();
+        for (const { points } of shape.strokes)
+          points.forEach(([px, py], i) => {
+            const X = x + (px + SPREAD) * k - away,
+              Y = y + h - (py - shape.low + SPREAD) * k;
+            if (i) c.lineTo(X, Y);
+            else c.moveTo(X, Y);
+          });
+        c.stroke();
+      }
+      c.restore();
+      texture.update();
+      const made = {
+        shape,
+        uv: [x / HALO, 1 - (y + h) / HALO, (x + w) / HALO, 1 - y / HALO] as [
+          number,
+          number,
+          number,
+          number,
+        ],
+      };
+      x += w;
+      row = Math.max(row, h);
+      known.set(key, made);
+      return made;
+    },
+  };
+}
+
+export function createNeonMaterials(scene: Scene, glow: NeonGlow) {
+  const tube = new StandardMaterial("station-neon-tube", scene);
+  tube.disableLighting = true;
+  tube.emissiveColor = Color3.White();
+  const halo = new StandardMaterial("station-neon-halo", scene);
+  halo.disableLighting = true;
+  halo.emissiveColor = Color3.White();
+  halo.diffuseTexture = glow.texture;
+  halo.alphaMode = Constants.ALPHA_ADD;
+  halo.alpha = 0.999;
+  halo.backFaceCulling = false;
+  halo.disableDepthWrite = true;
+  return { tube, halo };
+}
+
+/** Time to brightness: whole, but for a short stutter every half minute or so. */
+export function neonFlicker(seed: number, seconds: number) {
+  const period = 23 + (seed % 17),
+    t = (seconds + (seed % 13)) % period;
+  if (t > 0.7) return 1;
+  // Two soft dips, never full off and never faster than 3 in a second.
+  return 1 - 0.45 * Math.sin((Math.PI * t) / 0.35) ** 2 * (t < 0.35 ? 1 : 0.5);
+}
+
+/** One room's neon: a mesh of tubes and one of halos, however many signs. */
+export function createNeonRoom(
+  scene: Scene,
+  name: string,
+  signs: readonly NeonSign[],
+  glow: NeonGlow,
+  materials: ReturnType<typeof createNeonMaterials>,
+  parent?: TransformNode,
+) {
+  const tubes = {
+    p: [] as number[],
+    n: [] as number[],
+    c: [] as number[],
+    i: [] as number[],
+  };
+  const halos = {
+    p: [] as number[],
+    uv: [] as number[],
+    c: [] as number[],
+    i: [] as number[],
+  };
+  const parts = signs.map((sign) => {
+    const { shape, uv } = glow.halo(sign.text, sign.icon);
+    const cap = Math.min(sign.cap, sign.maxWidth / shape.width);
+    const [fx, fy] = FACING_DIR[sign.facing];
+    const right = [fy, -fx],
+      lean = 0.2;
+    // Leans back a little like the other signs, for the camera above.
+    const up = [fx * Math.sin(lean), fy * Math.sin(lean), Math.cos(lean)];
+    const out = [-fx * Math.cos(lean), -fy * Math.cos(lean), Math.sin(lean)];
+    const point = (x: number, y: number, z: number) => {
+      const s = (x - shape.width / 2) * cap,
+        t = y * cap;
+      return [
+        sign.at[0] + right[0] * s + up[0] * t + out[0] * z,
+        sign.z + up[2] * t + out[2] * z,
+        -(sign.at[1] + right[1] * s + up[1] * t + out[1] * z),
+      ];
+    };
+    const tubeFrom = tubes.p.length / 3;
+    for (const { points } of shape.strokes) {
+      const base = tubes.p.length / 3;
+      points.forEach(([x, y], i) => {
+        const a = points[Math.max(0, i - 1)],
+          b = points[Math.min(points.length - 1, i + 1)];
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const [nx, ny] = [-(b[1] - a[1]) / d, (b[0] - a[0]) / d];
+        for (let k = 0; k < SIDES; k++) {
+          const t = (k / SIDES) * Math.PI * 2,
+            r = TUBE_M / cap;
+          const p = point(
+            x + nx * Math.cos(t) * r,
+            y + ny * Math.cos(t) * r,
+            Math.sin(t) * TUBE_M + 0.07,
+          );
+          tubes.p.push(...p);
+          tubes.n.push(0, 1, 0);
+        }
+      });
+      for (let i = 0; i + 1 < points.length; i++)
+        for (let k = 0; k < SIDES; k++) {
+          const [a, b] = [
+            base + i * SIDES + k,
+            base + i * SIDES + ((k + 1) % SIDES),
+          ];
+          tubes.i.push(a, a + SIDES, b, b, a + SIDES, b + SIDES);
+        }
+      // Round ends, close enough at this size: a flat cap.
+      for (const ring of [base, base + (points.length - 1) * SIDES])
+        for (let k = 1; k + 1 < SIDES; k++)
+          tubes.i.push(ring, ring + k, ring + k + 1);
+    }
+    const haloFrom = halos.p.length / 3;
+    const [x0, x1, y0, y1] = [
+      -SPREAD,
+      shape.width + SPREAD,
+      shape.low - SPREAD,
+      shape.high + SPREAD,
+    ];
+    for (const [x, y, u, v] of [
+      [x0, y0, uv[0], uv[1]],
+      [x1, y0, uv[2], uv[1]],
+      [x1, y1, uv[2], uv[3]],
+      [x0, y1, uv[0], uv[3]],
+    ]) {
+      halos.p.push(...point(x, y, 0.03));
+      halos.uv.push(u, v);
+    }
+    halos.i.push(
+      haloFrom,
+      haloFrom + 1,
+      haloFrom + 2,
+      haloFrom,
+      haloFrom + 2,
+      haloFrom + 3,
+    );
+    return {
+      sign,
+      tube: [tubeFrom, tubes.p.length / 3] as const,
+      halo: [haloFrom, haloFrom + 4] as const,
+      width: shape.width * cap,
+      level: -1,
+      lit: sign.lit ?? true,
+      seed: [...sign.id].reduce(
+        (n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0,
+        7,
+      ),
+    };
+  });
+  const tubeColors = new Float32Array((tubes.p.length / 3) * 4).fill(1),
+    haloColors = new Float32Array((halos.p.length / 3) * 4).fill(1);
+  const mesh = (kind: "tube" | "halo") => {
+    const data = new VertexData();
+    data.positions = kind === "tube" ? tubes.p : halos.p;
+    data.indices = kind === "tube" ? tubes.i : halos.i;
+    if (kind === "tube") data.normals = tubes.n;
+    else data.uvs = halos.uv;
+    data.colors = kind === "tube" ? tubeColors : haloColors;
+    const made = new Mesh(`${name}-${kind}`, scene);
+    data.applyToMesh(made, true);
+    made.material = materials[kind];
+    made.isPickable = false;
+    if (kind === "halo") made.alphaIndex = 10;
+    if (parent) made.parent = parent;
+    setMeshRole(made, "effect");
+    made.freezeWorldMatrix();
+    return made;
+  };
+  const [tube, halo] = [mesh("tube"), mesh("halo")];
+  function update(seconds: number, still: boolean) {
+    let changed = false;
+    for (const part of parts) {
+      const level = !part.lit
+        ? 0
+        : still || !part.sign.flicker
+          ? 1
+          : neonFlicker(part.seed, seconds);
+      if (Math.abs(level - part.level) < 0.02) continue;
+      part.level = level;
+      changed = true;
+      const color = signColor(part.sign.color);
+      // Off, a tube is dull glass with a hint of its colour.
+      for (let v = part.tube[0]; v < part.tube[1]; v++)
+        for (let k = 0; k < 3; k++) {
+          const off = 0.16 + color[k] * 0.12;
+          const on = 0.5 + color[k] * 0.5;
+          tubeColors[v * 4 + k] = off + (on - off) * level;
+        }
+      for (let v = part.halo[0]; v < part.halo[1]; v++)
+        for (let k = 0; k < 3; k++) haloColors[v * 4 + k] = color[k] * level;
+    }
+    if (!changed) return;
+    tube.updateVerticesData(VertexBuffer.ColorKind, tubeColors);
+    halo.updateVerticesData(VertexBuffer.ColorKind, haloColors);
+  }
+  update(0, true);
+  return {
+    meshes: [tube, halo] as const,
+    parts: parts.map(({ sign, width }) => ({ id: sign.id, width })),
+    update,
+    setLit(id: string, lit: boolean) {
+      for (const part of parts) if (part.sign.id === id) part.lit = lit;
+    },
+    dispose() {
+      tube.dispose();
+      halo.dispose();
+    },
+  };
+}

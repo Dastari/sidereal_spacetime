@@ -5,12 +5,25 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { StationPlan } from "@sidereal/content/station-plan";
-import type { StationFacing } from "@sidereal/content/station-wayfinding";
-import { stationFloor } from "@sidereal/sim/station-floor-signs";
+import {
+  stationDoorSigns,
+  stationSigns,
+  type StationFacing,
+} from "@sidereal/content/station-wayfinding";
+import { FACING_DIR, stationFloor } from "@sidereal/sim/station-floor-signs";
 import { setMeshRole } from "../mesh-roles";
 import { createSignAtlas, createWearTexture } from "./atlas";
 import { floorBand, floorPrint, floorRuns } from "./floor";
+import {
+  createNeonGlow,
+  createNeonMaterials,
+  createNeonRoom,
+  type NeonSign,
+} from "./neon";
+import { doorSign, overheadSign, type SignDoorState } from "./overhead";
 import { SignQuads } from "./quads";
+
+export type { SignDoorState } from "./overhead";
 
 /** Paint sits this far above the floor plates and grates. */
 const PAINT_HEIGHT_M = 0.014;
@@ -23,13 +36,19 @@ export interface StationSignsOptions {
    * "view": all prints turn, in quarters, to the side the camera is on.
    */
   floorFaces?: "walker" | "view";
+  /** Height left of a wall that is cut away in front of the camera. */
+  cutWallHeight?: number;
 }
 
 /** All signs of a station. Make it once the canvas fonts have loaded. */
 export function createStationSigns(
   scene: Scene,
   plan: StationPlan,
-  { parent, floorFaces = "walker" }: StationSignsOptions = {},
+  {
+    parent,
+    floorFaces = "walker",
+    cutWallHeight = 0.45,
+  }: StationSignsOptions = {},
 ) {
   const { texture, atlas } = createSignAtlas(scene);
   const wear = createWearTexture(scene);
@@ -45,12 +64,88 @@ export function createStationSigns(
   // Pieces lie in one plane and are drawn in order; none writes depth.
   paint.disableDepthWrite = true;
 
+  // Lit panels: solid, so they hide what is behind them.
+  const panel = new StandardMaterial("station-sign-panel", scene);
+  panel.diffuseTexture = texture;
+  panel.useAlphaFromDiffuseTexture = true;
+  panel.specularColor = new Color3(0.04, 0.04, 0.04);
+  panel.emissiveColor = new Color3(0.8, 0.8, 0.8);
+  panel.backFaceCulling = false;
+  panel.forceDepthWrite = true;
+
   const floor = stationFloor(plan);
+  const overhead = stationSigns(plan);
+  const doors = stationDoorSigns(plan).filter((d) => d.kind !== "arch");
+  const districts = new Map(plan.districts.map((d) => [d.id, d]));
+  const doorStates = new Map<string, SignDoorState>();
   const pitch = plan.deckPitchM;
   const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
   const shown = new Set<string>();
   let facing: StationFacing = 0;
   const meshes = new Map<string, Mesh | undefined>();
+
+  /* Neon hangs over a shop's opening and is seen from the room in front. */
+  const glow = createNeonGlow(scene),
+    neonMaterials = createNeonMaterials(scene, glow);
+  const neons = new Map<string, ReturnType<typeof createNeonRoom>>();
+  const dark = new Set<string>();
+  const neonDoors = new Set<string>();
+  const neonPlaces = plan.fixtures
+    .filter((f) => f.kind === "neon")
+    .flatMap((fixture) => {
+      const shop = rooms.get(fixture.room)!;
+      const door = doors.find(
+        (d) =>
+          d.to === fixture.room &&
+          Math.hypot(d.at[0] - fixture.at[0], d.at[1] - fixture.at[1]) < 3,
+      );
+      if (!door) return [];
+      neonDoors.add(door.door);
+      return [
+        {
+          fixture,
+          door,
+          color: fixture.color ?? districts.get(shop.district)!.color,
+        },
+      ];
+    });
+  function buildNeon(room: string, view: StationFacing) {
+    const signs = neonPlaces
+      .filter(({ door }) => door.from === room)
+      .map(({ fixture, door, color }, i): NeonSign => {
+        const turn = (door.facing - view + 4) % 4;
+        const [fx, fy] = FACING_DIR[door.facing];
+        const maxWidth = turn % 2 ? 3 : Math.max(3, door.width - 0.6);
+        // On the far wall; standing out from a side wall; or on the low wall
+        // in front of the camera, which would otherwise show its back.
+        const off = turn === 0 ? 0.34 : turn === 2 ? 0 : maxWidth / 2 + 0.3;
+        const z = (door.deck - 2) * pitch;
+        return {
+          id: fixture.id,
+          text: fixture.text ?? door.name,
+          icon: fixture.icon,
+          color,
+          at: [door.at[0] - fx * off, door.at[1] - fy * off],
+          z: z + (turn === 2 ? cutWallHeight + 0.5 : turn === 0 ? 3.1 : 2.9),
+          facing: view,
+          cap: 0.78,
+          maxWidth,
+          lit: !dark.has(fixture.id),
+          // One or two in a street, never all.
+          flicker: i % 3 === 1,
+        };
+      });
+    return signs.length
+      ? createNeonRoom(
+          scene,
+          `station-neon-${room}`,
+          signs,
+          glow,
+          neonMaterials,
+          parent,
+        )
+      : undefined;
+  }
 
   /** One mesh for everything painted on a room's floor. */
   function build(room: string, view: StationFacing | undefined) {
@@ -65,6 +160,37 @@ export function createStationSigns(
     );
     for (const print of floor.prints)
       if (print.room === room) floorPrint(out, print, z, view);
+    return meshOf(out, `station-floor-signs-${room}`, paint, -1000);
+  }
+  /** One mesh for every hanging sign, header and door plate of a room. */
+  function buildPanels(id: string, view: StationFacing) {
+    const out = new SignQuads(atlas);
+    const room = rooms.get(id)!;
+    const z = (room.deck - 2) * pitch;
+    const color = districts.get(room.district)!.color;
+    for (const sign of overhead)
+      if (sign.room === id) overheadSign(out, sign, view, room.rect, z, color);
+    for (const door of doors)
+      if (door.from === id)
+        doorSign(
+          out,
+          door,
+          view,
+          z,
+          cutWallHeight,
+          neonDoors.has(door.door),
+          door.access === "staff"
+            ? "staff"
+            : (doorStates.get(door.door) ?? "open"),
+        );
+    return meshOf(out, `station-signs-${id}`, panel, 0);
+  }
+  function meshOf(
+    out: SignQuads,
+    name: string,
+    material: StandardMaterial,
+    alphaIndex: number,
+  ) {
     if (out.empty) return undefined;
     const data = new VertexData();
     data.positions = out.positions;
@@ -73,27 +199,41 @@ export function createStationSigns(
     data.uvs2 = out.uvs2;
     data.colors = out.colors;
     data.indices = out.indices;
-    const mesh = new Mesh(`station-floor-signs-${room}`, scene);
+    const mesh = new Mesh(name, scene);
     data.applyToMesh(mesh);
-    mesh.material = paint;
+    mesh.material = material;
     mesh.isPickable = false;
     mesh.hasVertexAlpha = true;
     mesh.receiveShadows = true;
-    // Before every other see-through thing: it is the lowest.
-    mesh.alphaIndex = -1000;
+    // Floor paint goes before every other see-through thing: it is the lowest.
+    mesh.alphaIndex = alphaIndex;
     if (parent) mesh.parent = parent;
     setMeshRole(mesh, "effect");
     mesh.freezeWorldMatrix();
     return mesh;
   }
-  function refresh() {
+  function refresh(only: Iterable<string> = rooms.keys()) {
     const view = floorFaces === "view" ? facing : undefined;
-    for (const room of rooms.keys()) {
-      const key = `${room}/${view ?? "walker"}`;
+    for (const room of only) {
       const on = shown.has(room);
-      if (on && !meshes.has(key)) meshes.set(key, build(room, view));
+      const wanted = [
+        [`${room}/floor/${view ?? "walker"}`, () => build(room, view)],
+        [`${room}/panel/${facing}`, () => buildPanels(room, facing)],
+      ] as const;
+      if (on)
+        for (const [key, make] of wanted)
+          if (!meshes.has(key)) meshes.set(key, make());
       for (const [name, mesh] of meshes)
-        if (name.startsWith(`${room}/`)) mesh?.setEnabled(on && name === key);
+        if (name.startsWith(`${room}/`))
+          mesh?.setEnabled(on && wanted.some(([key]) => key === name));
+      const lit = `${room}/${facing}`;
+      if (on && !neons.has(lit)) {
+        const made = buildNeon(room, facing);
+        if (made) neons.set(lit, made);
+      }
+      for (const [name, { meshes: pair }] of neons)
+        if (name.startsWith(`${room}/`))
+          for (const mesh of pair) mesh.setEnabled(on && name === lit);
     }
   }
   return {
@@ -102,7 +242,34 @@ export function createStationSigns(
       if (on === shown.has(room)) return;
       if (on) shown.add(room);
       else shown.delete(room);
+      refresh([room]);
+    },
+    /** What a door lets visitors do now. Unknown doors count as open. */
+    setDoorState(door: string, state: SignDoorState) {
+      if ((doorStates.get(door) ?? "open") === state) return;
+      doorStates.set(door, state);
+      for (const sign of doors)
+        if (sign.door === door)
+          for (const [name, mesh] of meshes)
+            if (name.startsWith(`${sign.from}/panel/`)) {
+              mesh?.dispose();
+              meshes.delete(name);
+            }
       refresh();
+    },
+    /** A shop that is shut has its neon off. */
+    setNeonLit(id: string, lit: boolean) {
+      if (lit) dark.delete(id);
+      else dark.add(id);
+      for (const neon of neons.values()) neon.setLit(id, lit);
+    },
+    /**
+     * Once a frame. `still` holds every tube steady: pass it for reduced
+     * motion or reduced flashing.
+     */
+    update(seconds: number, still: boolean) {
+      for (const [name, neon] of neons)
+        if (shown.has(name.split("/")[0])) neon.update(seconds, still);
     },
     /** Compass bearing the camera looks along, clockwise from +Y, in radians. */
     setView(bearing: number) {
@@ -113,15 +280,28 @@ export function createStationSigns(
       refresh();
     },
     stats: () => ({
-      meshes: [...meshes.values()].filter((m) => m?.isEnabled()).length,
-      triangles: [...meshes.values()].reduce(
-        (sum, m) => sum + (m?.isEnabled() ? m.getTotalIndices() / 3 : 0),
-        0,
+      ...[
+        ...meshes.values(),
+        ...[...neons.values()].flatMap((n) => n.meshes),
+      ].reduce(
+        (sum, m) =>
+          m?.isEnabled()
+            ? {
+                meshes: sum.meshes + 1,
+                triangles: sum.triangles + m.getTotalIndices() / 3,
+              }
+            : sum,
+        { meshes: 0, triangles: 0 },
       ),
     }),
     dispose() {
       for (const mesh of meshes.values()) mesh?.dispose();
+      for (const neon of neons.values()) neon.dispose();
+      neonMaterials.tube.dispose();
+      neonMaterials.halo.dispose();
+      glow.texture.dispose();
       paint.dispose();
+      panel.dispose();
       texture.dispose();
       wear.dispose();
     },

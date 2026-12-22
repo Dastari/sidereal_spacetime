@@ -159,7 +159,7 @@ function look({ x, y, deck = 2, orbit = 0, zoom = 12, rooms, people }: Look) {
       (r) =>
         px > r.rect[0] && px < r.rect[2] && py > r.rect[1] && py < r.rect[3],
     );
-  for (const wall of station.decks.find((d) => d.deck === deck)!.walls) {
+  for (const wall of station.decks.get(deck)!.walls) {
     const [p, q] = [wall.a, wall.b];
     const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     const vertical = Math.abs(p[0] - q[0]) < 0.01;
@@ -243,7 +243,11 @@ void loadCanvasFonts().then(async () => {
   });
   look({ x: 134, y: 122 });
   await scene.whenReadyAsync();
-  engine.runRenderLoop(() => scene.render());
+  const still = params.has("still");
+  engine.runRenderLoop(() => {
+    signs.update(performance.now() / 1000, still);
+    scene.render();
+  });
   Object.assign(window, {
     __signs: { look, scene, signs, engine },
     __signsReady: true,
