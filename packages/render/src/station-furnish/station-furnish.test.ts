@@ -99,12 +99,15 @@ describe("station furniture", () => {
     expect(count(open, "armoury-crate", { group: "ammo" })).toBeLessThan(
       count(own, "armoury-crate", { group: "ammo" }),
     );
-    for (const { kind, group } of KEYSTONE_PLAN.fixtures)
-      if (kind === "armoury-crate")
-        expect(
-          stationFurnishRow(stationCratePaint(group)),
-          group,
-        ).toBeDefined();
+    for (const group of [
+      "weapon",
+      "weapon-legendary",
+      "armour",
+      "suit",
+      "tool",
+      "ammo",
+    ])
+      expect(stationFurnishRow(stationCratePaint(group)), group).toBeDefined();
   });
   it("leaves doors, routes and fixtures of the plan free", () => {
     const station = stationStructure("keystone", 1)!;

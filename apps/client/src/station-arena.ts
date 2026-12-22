@@ -1,7 +1,7 @@
 /**
  * The Proving Ground in the client (#490): what the character can use from
  * where it stands, and the windows of the drone console and the armoury
- * crates. The server checks every request again.
+ * cases. The server checks every request again.
  */
 import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -55,7 +55,7 @@ function usable(station: CompiledStation) {
   return list;
 }
 
-/** The console, board or crate next to the character, nearest first. */
+/** The console, board or case next to the character, nearest first. */
 export function stationFixtureAction(
   here: StationSpot | undefined,
 ): FixtureAction | undefined {
@@ -169,7 +169,7 @@ export function openArmouryService(
   invalidate: () => void,
   /** Read again for each picture: the character may walk away. */
   here: () => StationSpot | undefined,
-  /** The crate in use: with the window open, another one can be stepped up to. */
+  /** The case in use: with the window open, another one can be stepped up to. */
   open: () => string,
 ): Service {
   const { db, reducers } = connection,
@@ -201,7 +201,7 @@ export function openArmouryService(
     else if (!near)
       rows.push({
         kind: "text",
-        text: "Step up to the crate to take something.",
+        text: "Step up to it to take something.",
         tone: "warning",
       });
     for (const entry of crate?.entries ?? []) {
@@ -249,8 +249,8 @@ export function openArmouryService(
     return {
       title:
         crate && crate.entries.length > 1
-          ? "Armoury crate"
-          : (crate?.label ?? "Armoury crate"),
+          ? "Armoury"
+          : (crate?.label ?? "Armoury"),
       rows,
       pending: false,
     };

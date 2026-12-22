@@ -298,7 +298,7 @@ export async function droneSmoke(
 }
 
 /**
- * The short check for every smoke run: take a test copy from an armoury crate,
+ * The short check for every smoke run: take a test copy from the armoury,
  * be shot at by drones and clear them, and leave without the copy. The station
  * stands already (`stationSmoke` placed it).
  */
@@ -330,7 +330,9 @@ export async function arenaSmoke(
     const crates = armouryOf(
         stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
       ),
-      crate = [...crates.values()].find((c) => c.group === "weapon")!,
+      crate = [...crates.values()].find(
+        (c) => c.entries[0]!.group === "weapon",
+      )!,
       take = () =>
         p.c.reducers.takeFromArmoury({
           crateId: crate.id,
@@ -338,7 +340,7 @@ export async function arenaSmoke(
           expectedRevision: [...p.c.db.ownInventoryState.iter()][0]!.revision,
           operationId: crypto.randomUUID(),
         });
-    await assert.rejects(take(), "far from the crate");
+    await assert.rejects(take(), "far from the case");
     const spot = fixtureSide(crate, 100, 28),
       off = Math.hypot(100 - spot.x, 28 - spot.y) || 1;
     put(

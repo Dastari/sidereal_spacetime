@@ -5,6 +5,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
+import { attachStationArmoury } from "../station-armoury/goods";
 import type { InstalledPlacement } from "../installed-equipment";
 import {
   createStationView,
@@ -28,7 +29,8 @@ export function createStationVessel(
   input: StationInput,
   options: Parameters<typeof createStationView>[3] = {},
 ) {
-  const view = createStationView(scene, parent, input, options);
+  const view = createStationView(scene, parent, input, options),
+    armoury = attachStationArmoury(scene, view);
   const people = (
     state: StationSceneState,
     displayed: Displayed,
@@ -96,6 +98,7 @@ export function createStationVessel(
       });
     },
     dispose() {
+      armoury.dispose();
       view.dispose();
     },
   };

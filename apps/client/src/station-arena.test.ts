@@ -177,12 +177,14 @@ it("names the drone and the weapon of each fall, not their ids", () => {
   expect(all).toContain("close up");
 });
 
-it("takes from the crate in reach and gives everything back", async () => {
+it("takes from the case in reach and gives everything back", async () => {
   const reducers = {
     takeFromArmoury: vi.fn(() => Promise.resolve()),
     returnTestItems: vi.fn(() => Promise.resolve()),
   };
-  const [id, crate] = [...crates].find(([, c]) => c.group === "weapon")!,
+  const [id, crate] = [...crates].find(
+      ([, c]) => c.entries[0]!.group === "weapon",
+    )!,
     entry = crate.entries[0]!;
   const held = { id: "item", definitionId: entry.items[0] };
   let testing: { itemId: string }[] = [],

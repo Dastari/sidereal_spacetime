@@ -21,6 +21,7 @@ import { createStationExteriors } from "../../packages/render/src/station/exteri
 import { createStationView } from "../../packages/render/src/station/station-view";
 import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
 import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
+import { attachStationArmoury } from "../../packages/render/src/station-armoury/goods";
 import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
 const params = new URLSearchParams(location.search);
@@ -98,6 +99,7 @@ void (async () => {
       pieces: () => dressed(!params.has("near")),
       paintSets,
     });
+  const armoury = attachStationArmoury(scene, view);
   async function look({
     x,
     y,
@@ -140,6 +142,7 @@ void (async () => {
       hull();
     }
     const builtMs = performance.now() - from;
+    await armoury.ready();
     await scene.whenReadyAsync();
     scene.render();
     const active = scene.getActiveMeshes();
