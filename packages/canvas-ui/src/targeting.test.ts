@@ -7,7 +7,7 @@ import {
   type FireControl,
 } from "./fire-control";
 import { drawReticle } from "./targeting";
-import type { CanvasUI } from "./toolkit";
+import { serviceTestUi } from "./kit/test-ui";
 
 const overlay: FireOverlay = {
   origin: { x: 0.5, y: 0.5 },
@@ -34,18 +34,21 @@ function sample(missile?: FireControl["missile"], frame = overlay) {
       arc: vi.fn(),
       stroke: vi.fn(),
       fill: vi.fn(),
+      measureText: (text: string) => ({ width: text.length * 7 }),
     },
-    { get: (obj, key) => Reflect.get(obj, key) ?? vi.fn() },
+    {
+      get: (obj, key) =>
+        Reflect.get(obj, key) ??
+        (/^create.*Gradient$/.test(String(key))
+          ? () => ({ addColorStop() {} })
+          : vi.fn()),
+    },
   );
   const text = vi.fn();
-  const ui = {
-    width: 640,
-    height: 480,
-    ctx,
-    text,
-    hits: [],
-    panels: [],
-  } as unknown as CanvasUI;
+  const ui = Object.assign(
+    serviceTestUi({ text }, { width: 640, height: 480 }),
+    { ctx },
+  );
   drawEnvelope(ui, frame, missile);
   expect(ui.hits).toHaveLength(0);
   expect(ui.panels).toHaveLength(0);
@@ -54,26 +57,26 @@ function sample(missile?: FireControl["missile"], frame = overlay) {
 }
 it("a nearest contact stays a lock prompt, never a confirmed lock", () => {
   const { labels } = sample({ variant: "seeker", ready: true });
-  expect(labels).toContain("L · LOCK");
+  expect(labels).toContain("L · Lock");
   expect(labels).toContain("Nearest · 110 m");
-  expect(labels).not.toContain("LOCKED");
+  expect(labels).not.toContain("Locked");
 });
 it("only an acknowledged tracked contact gets hard brackets", () => {
   const pending = sample({ variant: "breaker", target: "b", ready: false });
   const locked = sample({ variant: "breaker", target: "b", ready: true });
-  expect(pending.labels).toContain("ACQUIRING");
-  expect(locked.labels).toContain("LOCKED");
+  expect(pending.labels).toContain("Acquiring");
+  expect(locked.labels).toContain("Locked");
   expect(locked.labels).toContain("Tracked · 90 m");
   expect(locked.ctx.stroke.mock.calls.length).toBeGreaterThan(
     pending.ctx.stroke.mock.calls.length,
   );
   expect(
     sample({ variant: "seeker", target: "gone", ready: true }).labels,
-  ).not.toContain("LOCKED");
+  ).not.toContain("Locked");
 });
 it("manual aim remains independent from locks and invalid projections are ignored", () => {
   const { ui, ctx, labels } = sample({ variant: "standard" });
-  expect(labels).toContain("100 m · 100% dmg");
+  expect(labels).toContain("100 m · 100% damage");
   expect(ctx.arc).toHaveBeenCalledOnce();
   ctx.stroke.mockClear();
   drawReticle(ui, NaN, 5, 10, "locked");
@@ -83,7 +86,7 @@ it("manual aim remains independent from locks and invalid projections are ignore
 it("short missile captions retain their accessible names and actions", () => {
   const button = vi.fn(),
     payload = vi.fn();
-  const ui = { panel: vi.fn(), button } as unknown as CanvasUI;
+  const ui = serviceTestUi({ button });
   drawPayload(
     ui,
     { x: 0, y: 0, w: 204, h: 78 },

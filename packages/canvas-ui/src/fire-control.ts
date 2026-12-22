@@ -1,4 +1,7 @@
 import { drawReticle, reticleTone, type Reticle } from "./targeting";
+import { drawButton } from "./kit/display/button";
+import { drawPlate, drawValueTag } from "./kit/display/hud";
+import { drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -175,34 +178,31 @@ export function drawEnvelope(
         ? "Out of arc"
         : f.distance > f.range
           ? "Out of range"
-          : Math.round(100 * f.damage) + "% dmg");
+          : Math.round(100 * f.damage) + "% damage");
+    const reach =
+      Math.round(f.effective) + " m full · " + Math.round(f.range) + " m max";
     // Give the lock brackets and their two labels room when aiming
     // directly at a contact. Flip the readout at the viewport edges.
     const lockable = missile && missile.variant !== "standard";
     const offset = lockable ? 44 : 18;
-    const px = Math.max(
-      8,
-      x(f.pointer) + offset + 165 > w
-        ? x(f.pointer) - 157 - offset
-        : x(f.pointer) + offset,
-    );
-    const py = Math.max(
-      8,
-      Math.min(h - 48, y(f.pointer) - (lockable ? 20 : 45)),
-    );
-    c.fillStyle = "#03152de8";
-    c.fillRect(px, py, 157, 40);
-    c.fillStyle = tone;
-    c.fillRect(px, py, 2, 40);
-    ui.text(label, px + 7, py + 4, 13, tone, 144);
-    ui.text(
-      Math.round(f.effective) + " m full · " + Math.round(f.range) + " m max",
-      px + 7,
-      py + 22,
-      11,
-      palette.muted,
-      144,
-    );
+    const width = Math.max(textWidth(ui, label, 15), textWidth(ui, reach, 13));
+    const box = {
+      x: Math.max(
+        8,
+        x(f.pointer) + offset + width + 32 > w
+          ? x(f.pointer) - width - 24 - offset
+          : x(f.pointer) + offset,
+      ),
+      y: Math.max(8, Math.min(h - 56, y(f.pointer) - (lockable ? 24 : 53))),
+      w: width + 24,
+      h: 48,
+    };
+    drawPlate(ui, box, { accent: tone, passive: true });
+    drawText(ui, label, box.x + 12, box.y + 7, { size: 15, color: tone });
+    drawText(ui, reach, box.x + 12, box.y + 27, {
+      size: 13,
+      color: palette.muted,
+    });
   }
   c.setLineDash([]);
   c.globalAlpha = 1;
@@ -222,24 +222,21 @@ export function drawEnvelope(
       if (hot) {
         const caption =
           kind === "locked"
-            ? "LOCKED"
+            ? "Locked"
             : kind === "acquiring"
-              ? "ACQUIRING"
-              : "L · LOCK";
-        const center = Math.min(w - 98, Math.max(98, x(t)));
-        c.save();
-        c.textAlign = "center";
-        ui.text(caption, center, Math.max(5, y(t) - 52), 15, color, 190, true);
-        ui.text(
-          t.name + " · " + Math.round(t.distance) + " m",
+              ? "Acquiring"
+              : "L · Lock";
+        const name = t.name + " · " + Math.round(t.distance) + " m";
+        const half = textWidth(ui, name, 14) / 2 + 12;
+        const center = Math.min(w - half, Math.max(half, x(t)));
+        drawValueTag(ui, caption, center, Math.max(5, y(t) - 54), color);
+        drawValueTag(
+          ui,
+          name,
           center,
-          Math.min(h - 20, y(t) + 35),
-          14,
+          Math.min(h - 22, y(t) + 36),
           palette.text,
-          190,
-          true,
         );
-        c.restore();
       }
     }
   }
@@ -255,7 +252,8 @@ export function drawGroupPicker(
   const gap = 5,
     size = (r.w - gap * 5) / 6;
   for (let i = 0; i < 6; i++)
-    ui.button(
+    drawButton(
+      ui,
       "assign-group-" + (i + 1),
       String(i + 1),
       { ...r, x: r.x + i * (gap + size), w: size },
@@ -267,7 +265,24 @@ export function drawGroupPicker(
     );
 }
 
-export const payloadHeight = (width: number) => (width < 518 ? 78 : 43);
+export const payloadHeight = (width: number) => (width < 518 ? 80 : 44);
+const warheads = [
+  ["he", "HE", "High explosive · concentrated blast"],
+  ["emp", "EMP", "Electromagnetic pulse · drains shields and disrupts systems"],
+  ["cluster", "Cluster", "Cluster · wide fragmentation blast"],
+] as const;
+const payloads = [
+  ["standard", "Standard", "Std", " · free", "Standard · manual fire"],
+  ["seeker", "Seeker", "Seek", " · 0.8s", "Seeker · long effective range"],
+  [
+    "breaker",
+    "Breaker",
+    "Brk",
+    " · 1.8s",
+    "Breaker · shorter range, 165% damage",
+  ],
+] as const;
+/** Missile type and lock in one row, warhead in the next, or beside it. */
 export function drawPayload(
   ui: CanvasUI,
   r: Rect,
@@ -275,94 +290,77 @@ export function drawPayload(
   actions: FireActions,
   frame?: FireOverlay,
 ) {
-  ui.panel(r, true);
+  drawPlate(ui, r);
   const target = s.target ?? nearestContact(frame, ui.width, ui.height);
   const narrow = r.w < 518;
   const gap = 4,
-    headWidth = narrow ? r.w - 16 : Math.round((r.w - 28) * 0.62),
-    w = (headWidth - 3 * gap) / 4;
-  const tail = narrow ? r.w - 16 : r.w - 28 - headWidth,
+    pad = 8,
+    h = 32;
+  const room = r.w - pad * 2;
+  const head = narrow ? room : Math.round((room - 12) * 0.62);
+  const tail = narrow ? room : room - 12 - head;
+  const w = (head - 3 * gap) / 4,
     each = (tail - 2 * gap) / 3;
-  for (const [i, id] of (["he", "emp", "cluster"] as const).entries()) {
-    ui.button(
-      "warhead-" + id,
-      ["HE", "EMP", "Cluster"][i],
-      {
-        x: r.x + 8 + (narrow ? 0 : headWidth + 12) + i * (each + gap),
-        y: r.y + (narrow ? 41 : 6),
-        w: each,
-        h: 31,
-      },
-      () => actions.warhead?.(id),
-      {
-        selected: (s.warhead ?? "he") === id,
-        description: [
-          "High explosive · concentrated blast",
-          "Electromagnetic pulse · drains shields and disrupts systems",
-          "Cluster · wide fragmentation blast",
-        ][i],
-      },
-    );
-  }
   const slot = (i: number) => ({
-    x: r.x + 8 + (gap + w) * i,
+    x: r.x + pad + (gap + w) * i,
     y: r.y + 6,
     w,
-    h: 31,
+    h,
   });
-  const micro = w < 65;
-  const short = w < 104;
-  for (const [i, id] of (
-    ["standard", "seeker", "breaker"] as const
-  ).entries()) {
-    const label = ["Standard", "Seeker", "Breaker"][i];
-    ui.button(
+  const micro = w < 65,
+    fontSize = 14;
+  warheads.forEach(([id, label, description], i) =>
+    drawButton(
+      ui,
+      "warhead-" + id,
+      label,
+      {
+        x: r.x + pad + (narrow ? 0 : head + 12) + i * (each + gap),
+        y: r.y + (narrow ? 42 : 6),
+        w: each,
+        h,
+      },
+      () => actions.warhead?.(id),
+      { selected: (s.warhead ?? "he") === id, fontSize, description },
+    ),
+  );
+  payloads.forEach(([id, label, short, time, description], i) =>
+    drawButton(
+      ui,
       "missile-" + id,
-      micro
-        ? ["Std", "Seek", "Brk"][i]
-        : short
-          ? label
-          : label + [" · free", " · 0.8s", " · 1.8s"][i],
+      micro ? short : w < 118 ? label : label + time,
       slot(i),
       () => actions.payload?.(id),
       {
         selected: s.variant === id,
+        fontSize,
         a11y: { label },
-        description: [
-          "Standard · manual fire",
-          "Seeker · long effective range",
-          "Breaker · shorter range, 165% damage",
-        ][i],
+        description,
       },
-    );
-  }
-  const lockLabel = s.target
+    ),
+  );
+  const [label, short] = s.target
     ? s.ready
-      ? "Unlock"
-      : "Cancel"
+      ? ["Unlock", "Free"]
+      : ["Cancel", "Stop"]
     : s.variant === "standard"
-      ? "Manual"
+      ? ["Manual", "Man"]
       : target
-        ? "L · Lock"
-        : "No target";
-  const compactLabel = s.target
-    ? s.ready
-      ? "Free"
-      : "Stop"
-    : s.variant === "standard"
-      ? "Man"
-      : target
-        ? "Lock"
-        : "None";
-  ui.button(
+        ? ["Lock", "Lock"]
+        : ["No target", "None"];
+  drawButton(
+    ui,
     "missile-lock",
-    micro ? compactLabel : lockLabel,
+    micro ? short : label,
     slot(3),
     () => actions.lock?.(s.target ? "" : target!),
     {
       disabled: s.variant === "standard" || !target,
-      a11y: { label: lockLabel },
+      a11y: { label },
       selected: !!s.ready,
+      hint: s.variant !== "standard" && target && !micro ? "L" : undefined,
+      align: "center",
+      fontSize,
       description: s.target ? "Release " + s.name : "Lock highlighted ship",
     },
   );
