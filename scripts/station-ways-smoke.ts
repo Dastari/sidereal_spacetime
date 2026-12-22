@@ -44,7 +44,7 @@ export async function stationWaysSmoke(
     [...p.c.db.visibleStationLifts.iter()].find((l) => l.liftId === id);
   const sees = (p: StationPlayer, other: StationPlayer) =>
     [...p.c.db.currentInteriorCrew.iter()].find(
-      (body) => body.id === other.actor().id,
+      (body) => body.characterId === other.actor().id,
     );
   const through = (gate: { a: readonly number[]; b: readonly number[] }) => {
     const x = (gate.a[0]! + gate.b[0]!) / 2,
