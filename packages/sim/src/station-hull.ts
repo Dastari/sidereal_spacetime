@@ -4,7 +4,11 @@
  * contacts have one set of rules. Curtains let ships through; docking decides
  * who may use a berth.
  */
-import type { StationPlan, StationRect } from "@sidereal/content/station-plan";
+import {
+  berthOpensToSpace,
+  type StationPlan,
+  type StationRect,
+} from "@sidereal/content/station-plan";
 import { contactOutline, type RigidBody } from "./collision";
 import type { EvaHullPart, EvaShipModel, P2 } from "./eva";
 import { wingToStation, type CompiledStation } from "./station-structure";
@@ -19,7 +23,7 @@ export function stationBaySpace(plan: StationPlan, wing: string) {
     .filter((room) => room.wing === wing && room.kind === "bay")
     .map((room): StationRect => {
       const [nx, ny] = plan.berths.find(
-          (berth) => berth.kind === "bay" && berth.room === room.id,
+          (berth) => berthOpensToSpace(berth.kind) && berth.room === room.id,
         )?.normal ?? [0, 0],
         [x0, y0, x1, y1] = room.rect;
       return [

@@ -92,6 +92,7 @@ it("plays one step on accepted travel and never for a teleport or standing still
 it("gives each gun with its own model the sound of its look, timed to its own reload", () => {
   const extra: Record<string, string> = {
     "mandrel-ballistic": ".cylinder",
+    "barbican-ballistic": ".cylinder",
     "legend-hr12-bailiff": ".cylinder",
     "legend-sx5-stillwater": ".quiet",
   };

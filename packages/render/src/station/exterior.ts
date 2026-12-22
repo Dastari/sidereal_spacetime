@@ -113,6 +113,14 @@ export function stationSections(
   return out;
 }
 
+/** Rooms that are open to space for good. */
+const cargoRooms = ({ plan }: CompiledStation) =>
+  new Set(
+    (plan.cargoBays ?? []).flatMap(({ berth }) =>
+      plan.berths.filter(({ id }) => id === berth).map(({ room }) => room),
+    ),
+  );
+
 function buildExterior(
   scene: Scene,
   parent: TransformNode,
@@ -267,13 +275,34 @@ function buildExterior(
   const glow = createStationGlow(scene, near, glowOn);
   const cards = (geometry: StationGeometry) =>
       stationGlowCards(geometry.glows, materials.lampColor),
-    shellCards = cards(shell),
-    roofCards = [...bayRoofs].map(([id, roof]) => [id, cards(roof)] as const);
-  /** The lamps on the roof of a bay go with that roof. */
+    roomCards = (room: StationRoomView) => [
+      room.glow,
+      ...room.sides.map(({ fullGlow }) => fullGlow),
+    ],
+    shellCards = [cards(shell)],
+    roofCards = [...bayRoofs].map(([id, roof]) => [id, cards(roof)] as const),
+    bays = new Map<string, StationRoomView>();
+  // A cargo bay is open to space, so its room belongs to the outside too.
+  for (const id of cargoRooms(station)) {
+    const room = createStationRoom(
+      scene,
+      near,
+      station,
+      id,
+      pieces,
+      materials,
+      true,
+    );
+    if (room) shellCards.push(...roomCards(room));
+  }
+  /** The lamps on the roof of a bay go with that roof, and those inside come. */
   const light = (open?: ReadonlySet<string>) =>
     glow.set([
-      shellCards,
+      ...shellCards,
       ...roofCards.filter(([id]) => !open?.has(id)).map(([, roof]) => roof),
+      ...[...bays].flatMap(([id, bay]) =>
+        open?.has(id) ? roomCards(bay) : [],
+      ),
     ]);
   light();
   // Each wing and deck becomes its outline box in the far version.
@@ -324,6 +353,7 @@ function buildExterior(
     roofs,
     panes,
     rooms: new Map<string, StationRoomView>(),
+    bays,
     seen: new Set<string>() as ReadonlySet<string>,
     center,
     radius: Math.max(
@@ -521,6 +551,24 @@ export function createStationExteriors(
         for (const [room, roof] of built.roofs)
           if (roof.isEnabled(false) === !!open?.has(room)) {
             roof.setEnabled(!open?.has(room));
+            // Under the roof lies the real room; it is built when it is first looked into.
+            const { bays, near } = built;
+            if (open?.has(room) && !cargoRooms(own.structure!).has(room)) {
+              const bay =
+                bays.get(room) ??
+                createStationRoom(
+                  scene,
+                  near,
+                  own.structure!,
+                  room,
+                  pieces!,
+                  own.materials!,
+                  true,
+                );
+              if (bay) bays.set(room, bay);
+            }
+            bays.get(room)?.node.setEnabled(!!open?.has(room));
+            root.computeWorldMatrix(true);
             changed = turned = true;
           }
         if (turned) built.light(open);

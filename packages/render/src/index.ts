@@ -1,3 +1,8 @@
+import {
+  createStationDockingView,
+  openHangar,
+  type StationDockingState,
+} from "./station-docking";
 import { createRepairDroneView } from "./repair-drone-view";
 export type { OperatorInteriorRow } from "./crew/operator-readiness";
 import {
@@ -218,6 +223,8 @@ import {
   angleDelta,
   screenToDeck,
   RPG_BETA,
+  SHIP_ORBIT,
+  STATION_ORBIT,
   deckCameraActorWeight,
   orbitalDeckFrame,
   createObservationCamera,
@@ -236,12 +243,13 @@ import {
   type StationPose,
 } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
+import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import { droneActions } from "./station-drones/actions";
-import type { StationWaysState } from "./station-ways-link";
-export type { StationWaysState } from "./station-ways-link";
+import type { StationMoment, StationWaysState } from "./station-ways-link";
+export type { StationMoment, StationWaysState } from "./station-ways-link";
 import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
@@ -267,6 +275,8 @@ export type SceneState = {
   shipCargoContainers?: readonly ShipCargoPlacement[];
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
+  /** The way a map kiosk lit on the station floor, for this player only. */
+  stationGuide?: StationGuide;
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
   arenaBoard?: ArenaBoardState;
@@ -336,6 +346,8 @@ export type SceneState = {
   selfCharacterId?: string;
   /** Moments of handheld weapon effects, for sound. */
   weaponAudio?: WeaponEventListener;
+  /** The doors and lifts of the station in each frame, for sound. */
+  stationAudio?: (moment: StationMoment) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
@@ -401,6 +413,8 @@ export interface WorldOptions {
   instanceStaticAsteroids?: boolean;
   sharedWorld?: {
     bodies: (nowMs: number) => readonly SpaceBodyState[] | undefined;
+    /** Lane lights, gates and collars of the station nearby. */
+    docks?: () => StationDockingState | undefined;
     /** Other players' ships from the accepted `visible_ship_*` views (exterior only). */
     ships?: {
       store: import("./prefab-ship/remote-exteriors").RemoteShipStore;
@@ -635,6 +649,9 @@ async function buildWorld(
     ...moldedLightRig(scene).globalLights,
   ]);
   const sharedShips = options.sharedWorld?.ships;
+  const docks = createStationDockingView(scene);
+  let docksNow: StationDockingState | undefined;
+  const stationBerths = { berths: () => docksNow?.berths };
   let vesselPresented = !!(
     options.construction ||
     options.constructionEgress ||
@@ -786,6 +803,7 @@ async function buildWorld(
       stationVessel = createStationVessel(scene, vesselRoot, options.station, {
         kit: await stationKitOrNone(),
         glow: stationGlow,
+        ...stationBerths,
       });
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
@@ -1471,8 +1489,10 @@ async function buildWorld(
   const initialFlightZoom = constructionFrame
     ? Math.max(4, constructionFrame.halfExtent * 1.5)
     : 55;
+  const firstOrbit = () => (stationVessel ? STATION_ORBIT : SHIP_ORBIT);
   let blend = 0,
-    orbit = 0.45,
+    orbitOnStation = !!stationVessel,
+    orbit = firstOrbit(),
     zoom = initialDeckZoom;
   let flightZoom = initialFlightZoom;
   // Each view keeps its own wheel setting across transitions.
@@ -2219,6 +2239,22 @@ async function buildWorld(
       undefined,
       sharedShips?.exteriorLogic?.(),
     );
+    if (
+      docks.update(
+        (docksNow = options.sharedWorld?.docks?.()),
+        displayed,
+        frameStarted / 1000,
+        state.reducedMotion,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
+    if (docksNow)
+      stationExteriors.setOpenRoofs(
+        docksNow.stationId,
+        openHangar(docksNow, viewerPoint()),
+      );
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
       state.mountShipId,
@@ -2555,6 +2591,7 @@ async function buildWorld(
             ? createStationVessel(scene, root, input.station, {
                 kit: await stationKitOrNone(),
                 glow: stationGlow,
+                ...stationBerths,
               })
             : input.constructionEgress
               ? await loadNativeStairEgress(
@@ -2618,6 +2655,11 @@ async function buildWorld(
       imported = { meshes: loaded.meshes };
       stationVessel =
         "beamClip" in loaded ? (loaded as StationVessel) : undefined;
+      // Between two decks of a kind the player keeps the turn they chose.
+      if (orbitOnStation !== !!stationVessel) {
+        orbitOnStation = !!stationVessel;
+        orbit = firstOrbit();
+      }
       installedDeck = loaded;
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
@@ -3258,7 +3300,7 @@ async function buildWorld(
       up();
       flightZoom = initialFlightZoom;
       evaZoom = EVA_FLIGHT_ZOOM;
-      orbit = 0.45;
+      orbit = firstOrbit();
       zoom = initialDeckZoom;
     },
     dispose() {
@@ -3272,6 +3314,7 @@ async function buildWorld(
       objects.dispose();
       combatAim.dispose();
       remoteShips?.dispose();
+      docks.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();
       staticMaterials.dispose();

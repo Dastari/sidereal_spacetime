@@ -60,11 +60,32 @@ import {
   runBatch,
   type Workcell,
 } from "@sidereal/sim/manufacturing";
+import {
+  addLoad,
+  takeLoads,
+  trimLoads,
+  type PartLoads,
+} from "@sidereal/sim/batch-credit";
+import { effectsOf, payBatch } from "./progression";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Binding = NonNullable<ReturnType<typeof prefabBindingOf>>;
 type Point = [number, number];
-type State = { stock: Bill; bench: Workcell; bay?: RepairBay };
+type State = {
+  stock: Bill;
+  bench: Workcell;
+  bay?: RepairBay;
+  /** Who loaded the parts in `stock`, and those of the batch now being made (#471). */
+  loads?: PartLoads;
+  maker?: string;
+};
+const BATCH_NAMES = {
+  "repair-drone": "repair drone made",
+  "patch-kit": "patch kits made",
+} as const;
+const CRAFT_PARTS: ReadonlySet<string> = new Set(
+  Object.values(REPAIR_RECIPES).flatMap((r) => Object.keys(r.inputs)),
+);
 type Row = NonNullable<
   ReturnType<Context["db"]["shipRepairBay"]["deviceId"]["find"]>
 >;
@@ -446,6 +467,8 @@ export function transferRepairStock(
           },
         );
         state.stock[args.definitionId] = currentStock + itemQty;
+        if (CRAFT_PARTS.has(args.definitionId))
+          addLoad((state.loads ??= {}), args.definitionId, a.actor.id, itemQty);
       } else {
         if (args.quantity > currentStock)
           throw new SenderError("Insufficient repair bay stock");
@@ -566,6 +589,7 @@ export function transferRepairStock(
         const remaining = currentStock - args.quantity;
         if (remaining > 0) state.stock[args.definitionId] = remaining;
         else delete state.stock[args.definitionId];
+        if (state.loads) trimLoads(state.loads, args.definitionId, remaining);
       }
 
       const nextRow = {
@@ -858,8 +882,27 @@ export function prepareRepairBays(
           }
       }
       if (crafting) {
-        if (build) queueRepairBatch(bench, stock, build);
+        if (build) {
+          state.maker =
+            state.loads &&
+            takeLoads(state.loads, stock, REPAIR_RECIPES[build].inputs);
+          queueRepairBatch(bench, stock, build);
+          bench.job!.remainingMs = Math.round(
+            bench.job!.remainingMs * effectsOf(ctx.db, state.maker).craftTime,
+          );
+        }
+        const product = bench.job!.product;
         runBatch(bench, stock, 50, FACILITIES.fabricator_sm[0] * 50);
+        if (!bench.job) {
+          if (state.maker)
+            payBatch(
+              ctx,
+              state.maker,
+              product,
+              BATCH_NAMES[product as keyof typeof BATCH_NAMES],
+            );
+          delete state.maker;
+        }
         if (stock["repair-drone"] > 0) loadDrone(bay, stock);
       }
       const stockAfter = canonicalStockJson(stock);
