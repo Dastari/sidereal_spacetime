@@ -381,7 +381,9 @@ export async function arenaSmoke(
 
 // ------------------------------------------------------------- on its own
 
-if (process.argv[1]?.endsWith("drone-smoke.ts")) {
+// Not awaited here: `watch-smoke` imports this file and would wait for it.
+if (process.argv[1]?.endsWith("drone-smoke.ts")) void alone();
+async function alone() {
   const host = process.env.SIDEREAL_SMOKE_URL!,
     database = process.env.SIDEREAL_SMOKE_DATABASE!;
   if (!database.endsWith("-smoke") || new URL(host).port === "3100")
