@@ -147,7 +147,10 @@ const review = {
   /** Text or controls that leave the screen, and controls that overlap. */
   faults() {
     const out: string[] = [];
-    const hits = ui.hits.filter((h) => !h.surface);
+    // Scroll areas lie under their rows; resize edges lie along the frame.
+    const hits = ui.hits.filter(
+      (h) => !h.surface && !/-(scroll|size-[nesw]+)$/.test(h.id),
+    );
     for (const { id, rect: r } of hits)
       if (
         r.x < -0.5 ||
