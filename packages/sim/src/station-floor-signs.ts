@@ -11,6 +11,7 @@ import {
   stationDoorSigns,
   stationFloorLines,
   stationLinkSigns,
+  stationSigns,
   stationWays,
   type SignArrow,
   type SignTile,
@@ -58,6 +59,8 @@ export interface FloorPrint {
   width: number;
   depth: number;
   tile: SignTile;
+  /** Metres the dark field reaches past the print; 0 is no field. */
+  field: number;
   code?: string;
   name?: string;
   icon?: "shield" | "lift" | "stair" | "no-entry";
@@ -92,9 +95,23 @@ export interface StationFloor {
   bands: FloorBand[];
   lines: StationFloorLine[];
   rings: ReturnType<typeof stationFloorLines>["rings"];
+  /** What each overhead sign is mounted on, by sign id. */
+  frames: Map<string, SignFrame>;
   /** Prints with no room for them, in words. */
   missing: string[];
 }
+
+/** Underside of an overhead sign, and the top of the beam that holds it. */
+export const SIGN_BOTTOM_M = 2.45;
+export const SIGN_FRAME_M = 2.6;
+/** Holds one overhead sign: a beam between two ends, with posts or on walls. */
+export interface SignFrame {
+  a: StationPoint;
+  b: StationPoint;
+  posts: StationPoint[];
+}
+/** The dark field a room code is painted on reaches this far past it. */
+export const FLOOR_FIELD_M = 0.42;
 
 /** Paint stops this far from the middle of a wall, so nothing runs under it. */
 const WALL_GAP_M = 0.32;
@@ -473,9 +490,48 @@ export function stationFloor(plan: StationPlan): StationFloor {
           (p, i) => i > 0 && segmentHits(run.points[i - 1], p, box, 0.3),
         ),
     );
+  // Frames of the overhead signs: posts stand clear of lines, doors and stairs.
+  const frames = new Map<string, SignFrame>();
+  for (const sign of stationSigns(plan)) {
+    const room = roomById.get(sign.room)!;
+    const axis = sign.across[0] % 2 ? 1 : 0;
+    const half = (sign.columns * sign.cellWidth) / 2 + 0.4;
+    const end = (side: 1 | -1): { p: StationPoint; post: boolean } => {
+      const wall = axis === 0 ? room.rect : [0, room.rect[1], 0, room.rect[3]];
+      const limit = side > 0 ? wall[axis + 2] : wall[axis];
+      const at = (v: number): StationPoint =>
+        axis === 0 ? [v, sign.at[1]] : [sign.at[0], v];
+      for (let out = half; out < half + 5; out += 0.25) {
+        const v = sign.at[axis] + side * out;
+        // Close to a wall the beam simply ends on it.
+        if ((limit - v) * side < 1.6) break;
+        const p = at(v);
+        if (
+          free(room, [p[0] - 0.2, p[1] - 0.2, p[0] + 0.2, p[1] + 0.2], true) &&
+          !plan.doors.some(
+            (d) =>
+              d.deck === room.deck &&
+              d.wing === room.wing &&
+              Math.hypot(d.at[0] - p[0], d.at[1] - p[1]) < d.width / 2 + 1,
+          )
+        )
+          return { p, post: true };
+      }
+      return { p: at(limit), post: false };
+    };
+    const [a, b] = [end(-1), end(1)];
+    const posts = [a, b].filter((e) => e.post).map((e) => e.p);
+    frames.set(sign.id, { a: a.p, b: b.p, posts });
+    for (const [x, y] of posts)
+      taken.push({
+        wing: room.wing,
+        deck: room.deck,
+        rect: [x - 0.3, y - 0.3, x + 0.3, y + 0.3],
+      });
+  }
   type Wish = Omit<
     FloorPrint,
-    "at" | "width" | "depth" | "scale" | "wing" | "deck"
+    "at" | "width" | "depth" | "scale" | "wing" | "deck" | "field"
   >;
   /**
    * Tries the spots in order at full size, then all of them a size smaller,
@@ -494,8 +550,11 @@ export function stationFloor(plan: StationPlan): StationFloor {
       ]) {
         const less = { ...wish };
         for (const key of drop) delete less[key];
-        const print = placeOne(less, spots, sizes, hidden);
-        if (print) return print;
+        // A narrower field, or none, before a smaller or shorter print.
+        for (const field of hasField(wish) ? [FLOOR_FIELD_M, 0.2, 0] : [0]) {
+          const print = placeOne(less, spots, sizes, hidden, field);
+          if (print) return print;
+        }
       }
     missing.push(wish.id);
     return undefined;
@@ -505,6 +564,7 @@ export function stationFloor(plan: StationPlan): StationFloor {
     spots: (size: [number, number]) => StationPoint[],
     scales: readonly number[],
     hidden: boolean,
+    field: number,
   ) => {
     const room = roomById.get(wish.room)!;
     const [w, d] = floorPrintSize(wish);
@@ -519,8 +579,13 @@ export function stationFloor(plan: StationPlan): StationFloor {
           scale,
           width: size[0],
           depth: size[1],
+          field,
         };
-        const box = boxOf(print);
+        const box = boxOf({
+          ...print,
+          width: size[0] + field * 2,
+          depth: size[1] + field * 2,
+        });
         if (!free(room, box, hidden)) continue;
         taken.push({ wing: room.wing, deck: room.deck, rect: box });
         prints.push(print);
@@ -881,7 +946,7 @@ export function stationFloor(plan: StationPlan): StationFloor {
   }
   // Repeats of the names go where there is still room.
   for (const stop of stops) if (!stop.must) wayPrint(stop);
-  return { runs, prints, bands, lines, rings, missing };
+  return { runs, prints, bands, lines, rings, frames, missing };
 }
 
 type Entry = Pick<
@@ -911,6 +976,10 @@ function openEntries(plan: StationPlan, room: StationRoom): Entry[] {
     };
   });
 }
+
+/** Room and berth codes are painted on a darker field of their own. */
+export const hasField = (print: Pick<FloorPrint, "kind">) =>
+  print.kind === "room" || print.kind === "berth";
 
 const area = ([x0, y0, x1, y1]: StationRect) => (x1 - x0) * (y1 - y0);
 const pathLength = (points: readonly StationPoint[]) =>

@@ -121,6 +121,8 @@ interface Look {
   guideTo?: string;
   /** Areas with an alarm. */
   alarm?: string[];
+  /** The station from outside, as from a ship. */
+  outside?: boolean;
 }
 const ways = stationWays(plan);
 function look({
@@ -133,6 +135,7 @@ function look({
   people,
   guideTo,
   alarm,
+  outside = false,
 }: Look) {
   world?.dispose(false, false);
   world = new TransformNode("station", scene);
@@ -140,6 +143,7 @@ function look({
   const near = plan.rooms.filter(
     (r) =>
       r.deck === deck &&
+      !outside &&
       r.kind !== "void" &&
       (rooms
         ? rooms.includes(r.id)
@@ -248,6 +252,27 @@ function look({
   for (const room of plan.rooms)
     signs.setRoomVisible(room.id, seen.has(room.id));
   signs.setView(a);
+  signs.setRoofVisible(outside);
+  if (outside)
+    for (const room of plan.rooms) {
+      if (room.kind === "void") continue;
+      const [x0, y0, x1, y1] = room.rect;
+      const h = room.storeys * plan.deckPitchM;
+      const mesh = CreateBox(
+        "roof",
+        { width: x1 - x0 - 0.3, depth: y1 - y0 - 0.3, height: h },
+        scene,
+      );
+      const paint = new PBRMaterial("roof", scene);
+      const tone = 0.05 + ((x0 + y0) % 5) * 0.008;
+      paint.albedoColor = new Color3(tone, tone * 1.04, tone * 1.1);
+      paint.metallic = 0.2;
+      paint.roughness = 0.55;
+      mesh.material = paint;
+      const at = (room.deck - 2) * plan.deckPitchM + h / 2;
+      mesh.position.set((x0 + x1) / 2, at, -(y0 + y1) / 2);
+      mesh.parent = world;
+    }
   const from = plan.rooms.find(
     (r) =>
       r.deck === deck &&
@@ -279,6 +304,8 @@ function look({
   camera.minZ = Math.max(0.1, camera.radius * 0.02);
   camera.maxZ = 1600;
   camera.target.set(x, z + 0.8, -y);
+  signs.setPeople(people ?? [[x, y]]);
+  signs.update(performance.now() / 1000, true);
   return { ...signs.stats() };
 }
 

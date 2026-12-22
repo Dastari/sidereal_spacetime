@@ -1,10 +1,12 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import type { StationPlan } from "@sidereal/content/station-plan";
+import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import { roomIcon } from "@sidereal/content/station-sign-icons";
 import {
   stationDoorSigns,
   stationEscapes,
@@ -13,6 +15,10 @@ import {
   type StationGuide,
 } from "@sidereal/content/station-wayfinding";
 import { FACING_DIR, stationFloor } from "@sidereal/sim/station-floor-signs";
+import {
+  stationRoofPrints,
+  stationWallPrints,
+} from "@sidereal/sim/station-wall-signs";
 import { setMeshRole } from "../mesh-roles";
 import { createSignAtlas, createWearTexture } from "./atlas";
 import { floorBand, floorPrint, floorRuns } from "./floor";
@@ -23,8 +29,15 @@ import {
   type NeonSign,
 } from "./neon";
 import { createGuideLine } from "./guide";
-import { doorSign, overheadSign, type SignDoorState } from "./overhead";
+import {
+  doorSign,
+  overheadSign,
+  signHides,
+  type SignCover,
+  type SignDoorState,
+} from "./overhead";
 import { SignQuads } from "./quads";
+import { roofPrint, wallPrint } from "./walls";
 
 export type { SignDoorState } from "./overhead";
 
@@ -41,6 +54,10 @@ export interface StationSignsOptions {
   floorFaces?: "walker" | "view";
   /** Height left of a wall that is cut away in front of the camera. */
   cutWallHeight?: number;
+  /** From the middle of a wall to the face of its upper panels. */
+  wallFace?: number;
+  /** From a room's floor to the top of its roof plates, for each storey. */
+  roofHeight?: number;
 }
 
 /** All signs of a station. Make it once the canvas fonts have loaded. */
@@ -51,6 +68,8 @@ export function createStationSigns(
     parent,
     floorFaces = "walker",
     cutWallHeight = 1.1,
+    wallFace = 0.17,
+    roofHeight = plan.deckPitchM,
   }: StationSignsOptions = {},
 ) {
   const { texture, atlas } = createSignAtlas(scene);
@@ -77,6 +96,7 @@ export function createStationSigns(
   panel.forceDepthWrite = true;
 
   const floor = stationFloor(plan);
+  const wallPrints = stationWallPrints(plan);
   const overhead = stationSigns(plan);
   const doors = stationDoorSigns(plan).filter((d) => d.kind !== "arch");
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
@@ -165,14 +185,77 @@ export function createStationSigns(
       if (print.room === room) floorPrint(out, print, z, view);
     return meshOf(out, `station-floor-signs-${room}`, paint, -1000);
   }
+  /** Print on the far wall, the one the camera looks at. */
+  function buildWall(id: string, view: StationFacing) {
+    const out = new SignQuads(atlas);
+    const z = (rooms.get(id)!.deck - 2) * pitch;
+    for (const print of wallPrints)
+      if (print.room === id && print.facing === view)
+        wallPrint(out, print, z, wallFace);
+    return meshOf(out, `station-wall-signs-${id}`, paint, -950);
+  }
+  let roof: Mesh | undefined;
   /** One mesh for every hanging sign, header and door plate of a room. */
+  type Fade = {
+    cover: SignCover;
+    from: number;
+    to: number;
+    level: number;
+    want: number;
+  };
+  /** Signs that turn see-through while they hide somebody. */
+  const fades = new Map<Mesh, { covers: Fade[]; colors: Float32Array }>();
+  let lastFade = 0;
+  function fade(seconds: number, still: boolean) {
+    const step = still ? 1 : Math.min(1, (seconds - lastFade) * 6);
+    lastFade = seconds;
+    for (const [mesh, { covers, colors }] of fades) {
+      if (mesh.isDisposed()) {
+        fades.delete(mesh);
+        continue;
+      }
+      if (!mesh.isEnabled()) continue;
+      let changed = false;
+      for (const part of covers) {
+        const move = part.want - part.level;
+        if (Math.abs(move) < 0.004) continue;
+        part.level =
+          Math.abs(move) < 0.02 ? part.want : part.level + move * step;
+        for (let v = part.from; v < part.to; v++)
+          colors[v * 4 + 3] = part.level;
+        changed = true;
+      }
+      if (changed) mesh.updateVerticesData(VertexBuffer.ColorKind, colors);
+    }
+  }
+  const iconOf = (room: string) => roomIcon(rooms.get(room)!);
   function buildPanels(id: string, view: StationFacing) {
     const out = new SignQuads(atlas);
     const room = rooms.get(id)!;
     const z = (room.deck - 2) * pitch;
     const color = districts.get(room.district)!.color;
-    for (const sign of overhead)
-      if (sign.room === id) overheadSign(out, sign, view, room.rect, z, color);
+    const covers: Fade[] = [];
+    for (const sign of overhead) {
+      if (sign.room !== id) continue;
+      const from = out.colors.length / 4;
+      const cover = overheadSign(
+        out,
+        sign,
+        view,
+        room.rect,
+        z,
+        color,
+        iconOf,
+        floor.frames.get(sign.id),
+      );
+      covers.push({
+        cover,
+        from,
+        to: out.colors.length / 4,
+        level: 1,
+        want: 1,
+      });
+    }
     for (const door of doors)
       if (door.from === id)
         doorSign(
@@ -182,17 +265,22 @@ export function createStationSigns(
           z,
           cutWallHeight,
           neonDoors.has(door.door),
+          iconOf(door.to),
           door.access === "staff"
             ? "staff"
             : (doorStates.get(door.door) ?? "open"),
         );
-    return meshOf(out, `station-signs-${id}`, panel, 0);
+    const mesh = meshOf(out, `station-signs-${id}`, panel, 0, true);
+    if (mesh && covers.length)
+      fades.set(mesh, { covers, colors: new Float32Array(out.colors) });
+    return mesh;
   }
   function meshOf(
     out: SignQuads,
     name: string,
     material: StandardMaterial,
     alphaIndex: number,
+    updatable = false,
   ) {
     if (out.empty) return undefined;
     const data = new VertexData();
@@ -203,7 +291,7 @@ export function createStationSigns(
     data.colors = out.colors;
     data.indices = out.indices;
     const mesh = new Mesh(name, scene);
-    data.applyToMesh(mesh);
+    data.applyToMesh(mesh, updatable);
     mesh.material = material;
     mesh.isPickable = false;
     mesh.hasVertexAlpha = true;
@@ -233,6 +321,7 @@ export function createStationSigns(
       const wanted = [
         [`${room}/floor/${view ?? "walker"}`, () => build(room, view)],
         [`${room}/panel/${facing}`, () => buildPanels(room, facing)],
+        [`${room}/wall/${facing}`, () => buildWall(room, facing)],
       ] as const;
       if (on)
         for (const [key, make] of wanted)
@@ -307,11 +396,31 @@ export function createStationSigns(
         : undefined;
       escape?.show(shown);
     },
+    /** The print on the roof: on while the station is seen from outside. */
+    setRoofVisible(on: boolean) {
+      if (on && !roof) {
+        const out = new SignQuads(atlas);
+        for (const print of stationRoofPrints(plan))
+          roofPrint(
+            out,
+            print,
+            (print.deck - 2) * pitch + print.storeys * roofHeight + 0.05,
+          );
+        roof = meshOf(out, "station-roof-signs", paint, -1000);
+      }
+      roof?.setEnabled(on);
+    },
     /** A shop that is shut has its neon off. */
     setNeonLit(id: string, lit: boolean) {
       if (lit) dark.delete(id);
       else dark.add(id);
       for (const neon of neons.values()) neon.setLit(id, lit);
+    },
+    /** Where people stand in the rooms in view, so no sign hides them. */
+    setPeople(people: readonly StationPoint[]) {
+      for (const { covers } of fades.values())
+        for (const part of covers)
+          part.want = people.some((p) => signHides(part.cover, p)) ? 0.16 : 1;
     },
     /**
      * Once a frame. `still` holds every tube steady: pass it for reduced
@@ -320,6 +429,7 @@ export function createStationSigns(
     update(seconds: number, still: boolean) {
       for (const [name, neon] of neons)
         if (shown.has(name.split("/")[0])) neon.update(seconds, still);
+      fade(seconds, still);
       guideLine?.update(seconds, still);
       escape?.update(seconds, still);
     },
@@ -349,6 +459,7 @@ export function createStationSigns(
     dispose() {
       for (const mesh of meshes.values()) mesh?.dispose();
       for (const neon of neons.values()) neon.dispose();
+      roof?.dispose();
       guideLine?.dispose();
       escape?.dispose();
       lamp.dispose();

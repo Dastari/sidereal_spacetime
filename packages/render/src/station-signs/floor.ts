@@ -18,6 +18,7 @@ import {
 import { SignPage, signColor, type Rgba, type SignQuads } from "./quads";
 
 const PAINT = signColor("#e9edf1"),
+  FIELD = signColor("#12151a", 0.92),
   DARK = signColor("#0b1018"),
   RED = signColor("#d8433c"),
   YELLOW = signColor("#f2b52c"),
@@ -157,6 +158,13 @@ export function floorPrint(
   const c = FLOOR_CAPS,
     k = FLOOR_LETTER_WIDTH;
   const tint = signColor(print.tile.color);
+  if (print.field > 0) {
+    // One plate field painted darker, so the pale code stands out on any floor.
+    const [w, d] = turned
+      ? [print.depth, print.width]
+      : [print.width, print.depth];
+    page.plate(0, 0, w + print.field * 2, d + print.field * 2, 0.34, FIELD);
+  }
   let y = (d0 * scale) / 2;
   const line = (d: number) => {
     const bottom = y - d * scale;
@@ -205,6 +213,7 @@ export function floorPrint(
     page.text(print.code, (beside / 2) * scale, bottom, c.code * scale, PAINT, {
       align: "center",
       stretch: k,
+      font: "stencil",
     });
   }
   if (!print.name && print.kind === "way") {

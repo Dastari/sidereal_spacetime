@@ -1,0 +1,275 @@
+import type {
+  StationPlan,
+  StationPoint,
+  StationRect,
+  StationRoom,
+} from "@sidereal/content/station-plan";
+import {
+  shortCode,
+  type StationFacing,
+} from "@sidereal/content/station-wayfinding";
+import { signTextWidth } from "@sidereal/content/station-sign-text";
+import { FACING_DIR } from "./station-floor-signs";
+import { stationFixtureSize } from "./station-structure";
+
+/** Large print on a wall: a room's code and name, or the station's own mark. */
+export interface WallPrint {
+  id: string;
+  kind: "room" | "station";
+  wing: string;
+  deck: number;
+  room: string;
+  /** Middle of the print on the wall line, and the way the reader looks. */
+  at: StationPoint;
+  facing: StationFacing;
+  width: number;
+  code?: string;
+  name: string;
+}
+export const WALL_PRINT = { code: 1.15, name: 0.4, badge: 1.3 } as const;
+/** Clear wall kept beside doors for their headers and lamps. */
+const DOOR_SIDE_M = 1.4;
+
+export const wallPrintWidth = (p: Pick<WallPrint, "kind" | "code" | "name">) =>
+  p.kind === "station"
+    ? WALL_PRINT.badge +
+      0.3 +
+      signTextWidth(p.name.toUpperCase(), 0.62, "label")
+    : Math.max(
+        signTextWidth(p.code!, WALL_PRINT.code, "label") + 1.9,
+        signTextWidth(p.name.toUpperCase(), WALL_PRINT.name, "label"),
+      );
+
+/** Free lengths of the wall on one side of a room, longest first. */
+export function freeWall(
+  plan: StationPlan,
+  room: StationRoom,
+  facing: StationFacing,
+) {
+  const [x0, y0, x1, y1] = room.rect;
+  const axis = facing % 2 ? 1 : 0;
+  const line = [y1, x1, y0, x0][facing];
+  let spans: [number, number][] = [
+    [room.rect[axis] + 0.6, room.rect[axis + 2] - 0.6],
+  ];
+  const cut = (lo: number, hi: number) => {
+    spans = spans.flatMap(([a, b]): [number, number][] =>
+      hi <= a || lo >= b
+        ? [[a, b]]
+        : ([
+            [a, lo],
+            [hi, b],
+          ].filter(([p, q]) => q > p) as [number, number][]),
+    );
+  };
+  for (const d of plan.doors)
+    if (
+      (d.a === room.id || d.b === room.id) &&
+      (d.axis === "x") === (axis === 0) &&
+      Math.abs(d.at[1 - axis] - line) < 0.01
+    )
+      cut(
+        d.at[axis] - d.width / 2 - DOOR_SIDE_M,
+        d.at[axis] + d.width / 2 + DOOR_SIDE_M,
+      );
+  /** Anything high that stands against this wall hides what is printed there. */
+  const block = (rect: StationRect) => {
+    const near =
+      facing === 0
+        ? y1 - rect[3]
+        : facing === 1
+          ? x1 - rect[2]
+          : facing === 2
+            ? rect[1] - y0
+            : rect[0] - x0;
+    if (near > -0.5 && near < 1.5) cut(rect[axis] - 0.2, rect[axis + 2] + 0.2);
+  };
+  for (const l of plan.links)
+    if (
+      l.wing === room.wing &&
+      l.stops.some((s) => s.room === room.id) &&
+      l.rect[0] >= x0 - 0.01 &&
+      l.rect[2] <= x1 + 0.01
+    )
+      block(l.rect);
+  for (const f of plan.fixtures) {
+    const size = f.room === room.id ? stationFixtureSize(f) : undefined;
+    if (size && size[2] > 2)
+      block([
+        f.at[0] - size[0] / 2,
+        f.at[1] - size[1] / 2,
+        f.at[0] + size[0] / 2,
+        f.at[1] + size[1] / 2,
+      ]);
+  }
+  return { line, axis, spans: spans.sort((a, b) => b[1] - b[0] - a[1] + a[0]) };
+}
+
+export function stationWallPrints(plan: StationPlan): WallPrint[] {
+  const out: WallPrint[] = [];
+  for (const room of plan.rooms) {
+    if (room.kind === "void") continue;
+    for (const facing of [0, 1, 2, 3] as const) {
+      // A hangar is open to space on the side its ships come in.
+      const [fx, fy] = FACING_DIR[facing];
+      if (
+        plan.berths.some(
+          (b) =>
+            b.room === room.id &&
+            b.kind === "bay" &&
+            b.normal[0] === fx &&
+            b.normal[1] === fy,
+        )
+      )
+        continue;
+      const { line, axis, spans } = freeWall(plan, room, facing);
+      const place = (
+        print: Pick<WallPrint, "kind" | "code" | "name">,
+        [a, b]: [number, number],
+      ) => {
+        const width = wallPrintWidth(print);
+        if (b - a < width + 0.4) return false;
+        const m = (a + b) / 2;
+        out.push({
+          ...print,
+          id: `${print.kind}/${room.id}/${facing}`,
+          wing: room.wing,
+          deck: room.deck,
+          room: room.id,
+          at: axis === 0 ? [m, line] : [line, m],
+          facing,
+          width,
+        });
+        return true;
+      };
+      const own = {
+        kind: "room",
+        code: shortCode(room),
+        name: room.name,
+      } as const;
+      const i = spans.findIndex((span) => place(own, span));
+      // The station's name only in public rooms with wall to spare.
+      const next = spans.find((_, k) => k !== i);
+      if (room.access === "public" && i >= 0 && next)
+        place({ kind: "station", name: `${plan.name} Station` }, next);
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ roof */
+
+/** Print on the outside of the roof, read from the flight camera. */
+export interface RoofPrint {
+  id: string;
+  kind: "berth" | "name" | "code";
+  wing: string;
+  /** Deck whose roof it lies on, and how many decks high the room is. */
+  deck: number;
+  storeys: number;
+  room: string;
+  at: StationPoint;
+  /** Height of the letters and size of the print, in metres. */
+  cap: number;
+  width: number;
+  depth: number;
+  text: string;
+}
+/** Letters on a roof keep this far from its edge. */
+const ROOF_EDGE_M = 1.5;
+/** Letter height that reads from normal flight distance. */
+export const ROOF_CAP_M = { least: 3, most: 15 } as const;
+
+/** Parts of the top of each room that no other deck covers. */
+function openRoofs(plan: StationPlan) {
+  return plan.rooms
+    .filter((r) => r.kind !== "void")
+    .map((room) => {
+      const top = room.deck + room.storeys - 1;
+      let free: StationRect[] = [room.rect];
+      for (const over of plan.rooms) {
+        if (
+          over.wing !== room.wing ||
+          over.kind === "void" ||
+          over.deck + over.storeys - 1 <= top
+        )
+          continue;
+        const [a0, b0, a1, b1] = over.rect;
+        free = free.flatMap((f): StationRect[] => {
+          const [x0, y0, x1, y1] = f;
+          if (a0 >= x1 || a1 <= x0 || b0 >= y1 || b1 <= y0) return [f];
+          return (
+            [
+              [x0, y0, a0, y1],
+              [a1, y0, x1, y1],
+              [x0, y0, x1, b0],
+              [x0, b1, x1, y1],
+            ] as StationRect[]
+          ).filter(([p, q, r, s]) => r - p > 1 && s - q > 1);
+        });
+      }
+      return { room, free };
+    });
+}
+
+/** Huge hangar numbers, and the station's name with its badge. */
+export function stationRoofPrints(plan: StationPlan): RoofPrint[] {
+  const roofs = openRoofs(plan);
+  const out: RoofPrint[] = [];
+  const fit = (
+    text: string,
+    [x0, y0, x1, y1]: StationRect,
+    extra: number,
+  ): { cap: number; width: number; depth: number; at: StationPoint } => {
+    const [w, d] = [x1 - x0 - 2 * ROOF_EDGE_M, y1 - y0 - 2 * ROOF_EDGE_M];
+    const unit = signTextWidth(text, 1, "label") + extra;
+    const cap = Math.min(ROOF_CAP_M.most, d, w / unit);
+    return {
+      cap,
+      width: unit * cap,
+      depth: cap,
+      at: [(x0 + x1) / 2, (y0 + y1) / 2],
+    };
+  };
+  const add = (
+    kind: RoofPrint["kind"],
+    id: string,
+    text: string,
+    room: StationRoom,
+    free: readonly StationRect[],
+    extra: number,
+  ) => {
+    const best = free
+      .map((f) => fit(text, f, extra))
+      .sort((a, b) => b.cap - a.cap)[0];
+    if (!best || best.cap < ROOF_CAP_M.least) return false;
+    out.push({
+      id,
+      kind,
+      wing: room.wing,
+      deck: room.deck,
+      storeys: room.storeys,
+      room: room.id,
+      text,
+      ...best,
+    });
+    return true;
+  };
+  const taken = new Set<string>();
+  for (const berth of plan.berths) {
+    if (berth.kind !== "bay") continue;
+    const roof = roofs.find((r) => r.room.id === berth.room)!;
+    if (add("berth", `roof/${berth.id}`, berth.id, roof.room, roof.free, 0))
+      taken.add(berth.room);
+  }
+  // The name where it can be largest; the badge stands in front of it.
+  const name = plan.name.toUpperCase();
+  const best = roofs
+    .filter(({ room }) => !taken.has(room.id))
+    .flatMap(({ room, free }) =>
+      free.map((f) => ({ room, f, cap: fit(name, f, 1.5).cap })),
+    )
+    .sort((a, b) => b.cap - a.cap)[0];
+  if (best) add("name", "roof/name", name, best.room, [best.f], 1.5);
+  return out;
+}

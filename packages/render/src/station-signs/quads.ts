@@ -1,8 +1,5 @@
-import {
-  signTextWidth,
-  type SignFont,
-} from "@sidereal/content/station-sign-text";
-import type { SignAtlas, UvRect } from "./atlas";
+import { signTextWidth } from "@sidereal/content/station-sign-text";
+import type { SignAtlas, SignFace, UvRect } from "./atlas";
 
 export type Rgba = readonly [number, number, number, number];
 export type Vec3 = readonly [number, number, number];
@@ -107,6 +104,65 @@ export class SignPage {
   ) {
     this.box(this.out.atlas.mark(name), x, y, w, h, color, layer, turn);
   }
+  icon(
+    name: string,
+    x: number,
+    y: number,
+    size: number,
+    color: Rgba,
+    layer = 0,
+  ) {
+    this.box(this.out.atlas.icon(name), x, y, size, size, color, layer);
+  }
+  /** Rectangle with its corners cut at 45 degrees. */
+  plate(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    cut: number,
+    color: Rgba,
+    layer = 0,
+  ) {
+    const uv = this.out.atlas.mark("solid");
+    const [r, t] = [w / 2, h / 2];
+    const p = (px: number, py: number) => this.at(x + px, y + py, layer);
+    const add = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) =>
+      this.out.quad([a, b, c, d], uv, color, this.normal);
+    add(p(-r, cut - t), p(r, cut - t), p(r, t - cut), p(-r, t - cut));
+    add(p(cut - r, -t), p(r - cut, -t), p(r, cut - t), p(-r, cut - t));
+    add(p(-r, t - cut), p(r, t - cut), p(r - cut, t), p(cut - r, t));
+  }
+  /** A thin line along the edge of such a plate. */
+  rim(
+    w: number,
+    h: number,
+    cut: number,
+    thick: number,
+    color: Rgba,
+    layer: number,
+  ) {
+    const uv = this.out.atlas.mark("solid");
+    const ring = (i: number) => {
+      const [r, t] = [w / 2 - i, h / 2 - i],
+        c = cut - i * 0.586;
+      return [
+        [c - r, -t],
+        [r - c, -t],
+        [r, c - t],
+        [r, t - c],
+        [r - c, t],
+        [c - r, t],
+        [-r, t - c],
+        [-r, c - t],
+      ].map(([x, y]) => this.at(x, y, layer));
+    };
+    const [a, b] = [ring(0), ring(thick)];
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      this.out.quad([a[i], a[j], b[j], b[i]], uv, color, this.normal);
+    }
+  }
   /** Text with its baseline at y. Returns the width drawn. */
   text(
     text: string,
@@ -115,7 +171,7 @@ export class SignPage {
     capM: number,
     color: Rgba,
     {
-      font = "label" as SignFont,
+      font = "label" as SignFace,
       align = "left" as "left" | "center" | "right",
       /** Letter width against height. */
       stretch = 1,
@@ -125,7 +181,8 @@ export class SignPage {
     const { atlas } = this.out;
     const em = capM / atlas.cap(font),
       wide = em * stretch;
-    const width = signTextWidth(text, capM, font) * stretch;
+    const metrics = font === "stencil" ? "label" : font;
+    const width = signTextWidth(text, capM, metrics) * stretch;
     let pen =
       align === "left" ? x : align === "right" ? x - width : x - width / 2;
     for (const char of text) {
@@ -141,7 +198,8 @@ export class SignPage {
           layer,
         );
       pen +=
-        (glyph?.advance ?? signTextWidth(char, atlas.cap(font), font)) * wide;
+        (glyph?.advance ?? signTextWidth(char, atlas.cap(font), metrics)) *
+        wide;
     }
     return width;
   }

@@ -1,6 +1,7 @@
 import type { Scene } from "@babylonjs/core/scene";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import { neonPictures, pictureStrokes } from "./neon-strokes";
 import {
   signCharacters,
   signFontMetrics,
@@ -33,21 +34,29 @@ export type SignMark =
   | "stair"
   | "no-entry"
   | "up"
+  | "badge"
   | "glow";
+/** "stencil" is the label font with bridges cut in it, for codes in paint. */
+export type SignFace = SignFont | "stencil";
 export interface SignAtlas {
-  glyph(font: SignFont, char: string): SignGlyph | undefined;
+  icon(name: string): UvRect;
+  glyph(font: SignFace, char: string): SignGlyph | undefined;
   mark(name: SignMark): UvRect;
-  cap(font: SignFont): number;
+  cap(font: SignFace): number;
 }
 
 const SIZE = 2048;
-const EM: Record<SignFont, number> = { label: 150, body: 84 };
-const FONT: Record<SignFont, (px: number) => string> = {
-  label: (px) => `700 ${px}px Rajdhani, "Arial Narrow", sans-serif`,
-  body: (px) => `400 ${px}px "Fira Sans", "Segoe UI", sans-serif`,
-};
+const LABEL = (px: number) =>
+  `700 ${px}px Rajdhani, "Arial Narrow", sans-serif`;
+const EM = { label: 148, stencil: 210 } as const;
+const STENCIL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
+/** Letters with a closed middle: a stencil needs a bridge to hold it. */
+const BRIDGED = new Set("ABDOPQR046890");
+const metricsOf = (font: SignFace) =>
+  signFontMetrics[font === "stencil" ? "label" : font];
 const PAD = 6;
-const MARK = 160;
+const MARK = 160,
+  ICON = 128;
 
 /** Marks are drawn in a 100 x 100 box, y down. */
 const marks: Record<SignMark, (c: Paint) => void> = {
@@ -147,6 +156,20 @@ const marks: Record<SignMark, (c: Paint) => void> = {
     c.fill("evenodd");
   },
   up: (c) => polygon(c, 50, 12, 94, 84, 6, 84),
+  // The station's own badge: a keystone with a star of light in it.
+  badge: (c) => {
+    c.lineWidth = 7;
+    c.lineJoin = "round";
+    c.strokeStyle = "#fff";
+    c.beginPath();
+    c.moveTo(6, 10);
+    c.lineTo(94, 10);
+    c.lineTo(72, 92);
+    c.lineTo(28, 92);
+    c.closePath();
+    c.stroke();
+    polygon(c, 50, 22, 57, 43, 77, 50, 57, 57, 50, 82, 43, 57, 23, 50, 43, 43);
+  },
   glow: (c) => {
     const g = c.createLinearGradient(0, 0, 0, 100);
     for (let i = 0; i <= 10; i++) {
@@ -214,20 +237,46 @@ export function drawSignAtlas(c: Paint): SignAtlas {
       uv(at.x + inset, at.y + inset, MARK - 2 * inset, MARK - 2 * inset),
     );
   }
+  // Pictures: the same bent strokes as the neon, printed.
+  for (const name of neonPictures) {
+    const { width, strokes } = pictureStrokes(name)!;
+    const at = cell(ICON, ICON);
+    c.save();
+    c.beginPath();
+    c.rect(at.x, at.y, ICON, ICON);
+    c.clip();
+    const k = (ICON * 0.84) / 10;
+    c.lineWidth = ICON * 0.085;
+    c.lineCap = c.lineJoin = "round";
+    c.strokeStyle = "#fff";
+    c.beginPath();
+    for (const points of strokes)
+      points.forEach(([px, py], i) => {
+        const X = at.x + ICON / 2 + (px - width / 2) * k,
+          Y = at.y + ICON / 2 - (py - 4.5) * k;
+        if (i) c.lineTo(X, Y);
+        else c.moveTo(X, Y);
+      });
+    c.stroke();
+    c.restore();
+    found.set(`icon-${name}`, uv(at.x, at.y, ICON, ICON));
+  }
   const glyphs = new Map<string, SignGlyph>();
-  for (const font of ["label", "body"] as const) {
+  for (const font of ["label", "stencil"] as const) {
     const em = EM[font];
-    c.font = FONT[font](em);
+    c.font = LABEL(em);
     const up = Math.ceil(em * 0.86),
       down = Math.ceil(em * 0.26),
       side = Math.ceil(em * 0.04);
-    const advance = signFontMetrics[font].advance as Record<string, number>;
-    for (const char of signCharacters(font)) {
+    const advance = metricsOf(font).advance as Record<string, number>;
+    for (const char of font === "stencil" ? STENCIL : signCharacters("label")) {
       if (char === " ") continue;
       const w = Math.ceil(advance[char] * em) + side * 2,
         h = up + down;
       const at = cell(w, h);
       c.fillText(char, at.x + side, at.y + up);
+      if (font === "stencil" && BRIDGED.has(char))
+        c.clearRect(at.x + w / 2 - em * 0.022, at.y, em * 0.044, h);
       glyphs.set(font + char, {
         uv: uv(at.x, at.y, w, h),
         x: -side / em,
@@ -241,7 +290,12 @@ export function drawSignAtlas(c: Paint): SignAtlas {
   return {
     glyph: (font, char) => glyphs.get(font + char),
     mark: (name) => found.get(name)!,
-    cap: (font) => signFontMetrics[font].cap,
+    icon: (name) => {
+      const uv = found.get(`icon-${name}`);
+      if (!uv) throw new Error(`No sign picture called "${name}"`);
+      return uv;
+    },
+    cap: (font) => metricsOf(font).cap,
   };
 }
 

@@ -12,6 +12,7 @@
     "./station-wayfinding": "./src/station-wayfinding.ts",
     "./station-sign-text": "./src/station-sign-text.ts",
     "./station-sign-layout": "./src/station-sign-layout.ts",
+    "./station-sign-icons": "./src/station-sign-icons.ts",
     "./station-display": "./src/station-display.ts",
     "./station-layout": "./src/station-layout.ts",
     "./station-assembly": "./src/station-assembly.ts",
