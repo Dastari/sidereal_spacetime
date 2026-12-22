@@ -70,6 +70,7 @@ const PACE_HALF_LIFE = 0.045;
 const COURSE_HALF_LIFE = 0.055;
 const TURN_HALF_LIFE = 0.075;
 const SWITCH_HALF_LIFE = 0.075;
+const UNTURNED = Quaternion.Identity();
 const SWING_HALF_LIFE = 0.05;
 const THROWN_HALF_LIFE = 0.03;
 /** A planted foot this far from where the body wants it lets go early. */
@@ -237,7 +238,14 @@ export function createCrewStride(
     heeding = new Spring();
   /** How much of the stride a held item's trunk takes on, and whether it turns with the hips. */
   const rides = new Spring(),
-    turns = new Spring();
+    turns = new Spring(),
+    /** How much is left of the step from one stride's trunk to the next one's. */
+    trailing = new Spring();
+  const strides = trunk.map(() => ({
+    last: new Quaternion(),
+    step: new Quaternion(),
+  }));
+  let lending = false;
   const drop = new Spring(),
     shift = new Spring(),
     facing = new Spring();
@@ -743,15 +751,31 @@ export function createCrewStride(
         // Down both trunks from the hips in rig space: q1 as held, q4 as striding, q3 as shown.
         q4.copyFrom(pelvisQ);
         q3.copyFrom(pelvisQ);
-        for (const l of trunk) {
+        if (!lending) trailing.set(0);
+        else if (legsSwitch) trailing.set(1);
+        else trailing.to(0, SWITCH_HALF_LIFE, dt);
+        for (const [i, l] of trunk.entries()) {
           q1.multiplyInPlace(l.pose);
           mix.rotation(l.index, q2);
+          const { last, step } = strides[i];
+          if (lending && legsSwitch) {
+            q2.conjugateToRef(step);
+            last.multiplyToRef(step, step);
+          }
+          if (trailing.x > 0.001) {
+            Quaternion.SlerpToRef(UNTURNED, step, trailing.x, last);
+            last.multiplyToRef(q2, q2);
+          }
+          last.copyFrom(q2);
           q4.multiplyInPlace(q2);
           Quaternion.SlerpToRef(q1, q4, rides.x, q2);
           q3.conjugateInPlace().multiplyToRef(q2, l.pose);
           q3.copyFrom(q2);
+          // The next change of source sets out from what was shown.
+          l.last.copyFrom(l.pose);
         }
-      }
+        lending = true;
+      } else lending = false;
       for (const l of layer) if (l.raw) l.joint.rotationQuaternion = l.pose;
       pelvis.position.copyFrom(pelvisGoal);
       if (!input.onDeck && !owed) history = 0;

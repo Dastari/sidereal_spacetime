@@ -20,6 +20,9 @@ const long = {
   scoped: { lift: 0.056, side: 0.025, tilt: -0.035 },
 };
 
+/** Time to hand the arms over once an aim ends, the same as the clips take to blend. */
+const HANDOVER_S = 0.2;
+
 export function createHeldMotion(
   joints: ReadonlyMap<string, TransformNode>,
   root: TransformNode,
@@ -36,11 +39,14 @@ export function createHeldMotion(
     end = joints.get("hand.R"),
     effector = joints.get("prop.R");
   if (!upper || !lower || !end || !effector) return;
-  const head = joints.get("head");
+  const head = joints.get("head"),
+    chest = joints.get("chest") ?? model;
   const chain = { root, upper, lower, end, effector };
   const local = new Matrix(),
     scratch = new Matrix(),
     goal = new Matrix(),
+    carried = new Matrix(),
+    from = new Matrix(),
     position = new Vector3(),
     direction = new Vector3(),
     desired = new Vector3(),
@@ -51,7 +57,15 @@ export function createHeldMotion(
   const shoulders = ["R", "L"].flatMap((side, i) => {
     const joint = joints.get("shoulder." + side);
     return joint
-      ? [{ joint, offset: Quaternion.Identity(), turn: i ? -1 : 1 }]
+      ? [
+          {
+            joint,
+            offset: Quaternion.Identity(),
+            turn: i ? -1 : 1,
+            angle: 0,
+            swung: 0,
+          },
+        ]
       : [];
   });
   const saved = [upper, lower, end, ...shoulders.map((s) => s.joint)].map(
@@ -66,7 +80,50 @@ export function createHeldMotion(
     lift = 0,
     side = 0,
     tilt = 0,
-    steady = 0;
+    steady = 0,
+    /** The weapon was last shown away from its clip, at `carried` from the chest. */
+    shown = false,
+    aiming = false,
+    since = 0;
+  /** An aim that starts or ends sets out from where the weapon is shown. Returns how far it got. */
+  const handOver = (to: boolean, dt: number) => {
+    if (aiming !== to) {
+      aiming = to;
+      since = shown ? 0 : HANDOVER_S;
+      from.copyFrom(carried);
+      for (const shoulder of shoulders) shoulder.swung = shoulder.angle;
+    }
+    since += Math.max(0, dt);
+    return blendProgress(since, HANDOVER_S);
+  };
+  /** Where an aim that is starting or ending set out from, in the model's frame, into `rotation`. */
+  const origin = (world: Matrix) => {
+    world.invertToRef(scratch);
+    chest.computeWorldMatrix(true).multiplyToRef(scratch, scratch);
+    from.multiplyToRef(scratch, rotation);
+    return rotation;
+  };
+  /** Take the right hand, and the weapon in it, to the goal in the model's frame. */
+  const reachGoal = (world: Matrix) => {
+    goal.multiplyToRef(world, scratch);
+    for (const entry of saved) entry.rotation = entry.joint.rotationQuaternion;
+    for (const { joint, offset, angle } of shoulders) {
+      if (!angle || !joint.rotationQuaternion || !joint.parent) continue;
+      // Work in the rig's parent frame so the model's handedness is applied once.
+      joint.parent.getWorldMatrix().invertToRef(local);
+      world.multiplyToRef(local, rotation);
+      Vector3.TransformNormalFromFloatsToRef(0, 1, 0, rotation, direction);
+      Quaternion.RotationAxisToRef(direction, angle, correction);
+      correction.multiplyToRef(joint.rotationQuaternion, offset);
+      joint.rotationQuaternion = offset;
+    }
+    applied = true;
+    solveTwoBone(chain, scratch);
+    // Keep where the arm got to, as seen from the chest: a hand-over goes along with a body
+    // that leans, and does not wait for a goal beyond its reach.
+    chest.computeWorldMatrix(true).invertToRef(scratch);
+    effector.computeWorldMatrix(true).multiplyToRef(scratch, carried);
+  };
   return {
     restore() {
       if (!applied) return;
@@ -81,6 +138,7 @@ export function createHeldMotion(
       dt: number,
     ) {
       if (
+        !m.combat ||
         !cls ||
         !clip ||
         !/^(pistol1h|pistol|smg|carbine|rifle|shotgun|heavy|beam|rail)$/.test(
@@ -89,37 +147,62 @@ export function createHeldMotion(
         !/\.(aim|shoot|idle_armed|walk_armed|run_armed)$/.test(clip)
       ) {
         scoped = reach = lift = side = tilt = steady = 0;
+        const eased = handOver(false, dt);
+        if (
+          !shown ||
+          eased === 1 ||
+          m.reducedMotion ||
+          m.eva ||
+          m.seated ||
+          m.dead ||
+          m.downed ||
+          m.climbing
+        ) {
+          shown = false;
+          return;
+        }
+        // Another pose has the arms now. Lower the weapon to it from where it was.
+        const world = model.computeWorldMatrix(true);
+        world.invertToRef(scratch);
+        chain.effector.computeWorldMatrix(true).multiplyToRef(scratch, local);
+        Matrix.DecomposeLerpToRef(origin(world), local, eased, goal);
+        for (const shoulder of shoulders)
+          shoulder.angle = shoulder.swung * (1 - eased);
+        reachGoal(world);
         return;
       }
+      const eased = m.reducedMotion ? 1 : handOver(true, dt);
       const profile =
         cls === "pistol" || cls === "pistol1h" || cls === "smg"
           ? compact
           : long;
       // The authored carry already has distinct compact and long strides.
       const pose = m.holdPose ?? "scoped";
-      const target = m.combat ? profile[pose] : neutral;
+      const target = profile[pose];
       const t = m.reducedMotion
         ? 1
         : -Math.expm1(-Math.min(0.1, Math.max(0, dt)) * 20);
-      const upright = m.combat && !m.eva && pose === "scoped";
+      const upright = !m.eva && pose === "scoped";
       scoped += ((upright ? 1 : 0) - scoped) * t;
       lift += (target.lift - lift) * t;
       side += (target.side - side) * t;
       tilt += (target.tilt - tilt) * t;
-      const tracking = m.combat ? m.aimPoint : undefined;
+      const tracking = m.aimPoint;
       const point = clip.endsWith(".shoot") ? undefined : tracking;
       const bulky = profile === long || cls === "smg";
       reach += ((tracking && bulky ? 1 : 0) - reach) * t;
       // Nobody can say what another crew member aims at: hold the barrel level.
-      const untold = m.combat && !m.eva && !tracking;
+      const untold = !m.eva && !tracking;
       steady += ((untold && !clip.endsWith(".shoot") ? 1 : 0) - steady) * t;
       const raised = braced?.() ?? 0;
       if (
         !point &&
         steady + raised < 0.0001 &&
         Math.abs(lift) + Math.abs(side) + Math.abs(tilt) + reach < 0.0001
-      )
+      ) {
+        shown = false;
         return;
+      }
       const world = model.computeWorldMatrix(true);
       world.invertToRef(scratch);
       chain.effector.computeWorldMatrix(true).multiplyToRef(scratch, local);
@@ -155,7 +238,8 @@ export function createHeldMotion(
         const dip = !bulky
           ? Math.max(0, tipped) * 0.6
           : cls === "heavy"
-            ? Math.max(0, -tipped) * 0.6
+            ? // Its deep receiver swings up at the jaw as the barrel rises.
+              Math.max(0, -tipped) * 1.1
             : 0;
         position.y += (visor.y - drop - dip - position.y) * scoped;
         if (bulky) {
@@ -216,32 +300,26 @@ export function createHeldMotion(
         }
       }
       goal.setTranslation(position);
-      goal.multiplyToRef(world, scratch);
-      for (const entry of saved)
-        entry.rotation = entry.joint.rotationQuaternion;
-      if (scoped > 0.0001 && (bulky || proud > 0)) {
-        // Swing both clavicles forward to leave room for the head. Work in
-        // the rig's parent frame so the model's handedness is applied once.
-        const swing = (!bulky ? 0 : cls === "heavy" ? 0.8 : 0.58) + proud * 3,
-          // Further round than this a shoulder takes its hand away from the weapon again.
-          most = cls === "heavy" ? 1.2 : cls === "smg" ? 0.9 : 1.05,
-          spread = cls === "heavy" ? 0.9 : most;
-        for (const { joint, offset, turn } of shoulders) {
-          if (!joint.rotationQuaternion || !joint.parent) continue;
-          joint.parent.getWorldMatrix().invertToRef(local);
-          world.multiplyToRef(local, rotation);
-          Vector3.TransformNormalFromFloatsToRef(0, 1, 0, rotation, direction);
-          Quaternion.RotationAxisToRef(
-            direction,
-            turn * scoped * Math.min(swing, turn > 0 ? most : spread),
-            correction,
-          );
-          correction.multiplyToRef(joint.rotationQuaternion, offset);
-          joint.rotationQuaternion = offset;
-        }
+      if (eased < 1) {
+        Matrix.DecomposeLerpToRef(origin(world), goal, eased, local);
+        goal.copyFrom(local);
       }
-      applied = true;
-      solveTwoBone(chain, scratch);
+      shown = true;
+      // Swing both clavicles forward to leave room for the head.
+      const swing = (!bulky ? 0 : cls === "heavy" ? 0.8 : 0.58) + proud * 3,
+        // Further round than this a shoulder takes its hand away from the weapon again.
+        most = cls === "heavy" ? 1.2 : cls === "smg" ? 0.9 : 1.05,
+        spread = cls === "heavy" ? 0.9 : most;
+      for (const shoulder of shoulders)
+        shoulder.angle =
+          shoulder.swung * (1 - eased) +
+          (scoped > 0.0001 && (bulky || proud > 0)
+            ? eased *
+              shoulder.turn *
+              scoped *
+              Math.min(swing, shoulder.turn > 0 ? most : spread)
+            : 0);
+      reachGoal(world);
     },
   };
 }

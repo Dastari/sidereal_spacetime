@@ -421,6 +421,21 @@ export async function createVoxelCrewVisual(
       );
     return uprightHips.get(clip);
   };
+  const blendedHips = new Quaternion();
+  /** The same for the trunk being shown, which between two clips is part one and part the other. */
+  const shownHips = () => {
+    let total = 0;
+    for (const [key, { weight }] of tracks) {
+      if (weight <= 0 || key.endsWith("|lower")) continue;
+      const hips = authoredHips(key.slice(0, key.indexOf("|")));
+      if (!hips) continue;
+      total += weight;
+      if (total === weight) blendedHips.copyFrom(hips);
+      else
+        Quaternion.SlerpToRef(blendedHips, hips, weight / total, blendedHips);
+    }
+    return total > 0 ? blendedHips : undefined;
+  };
   const readStride = (m: VoxelCrewMotion, dt: number, onDeck: boolean) => {
     const base = layers && ("full" in layers ? layers.full : layers.lower);
     const stance: GaitStance | undefined =
@@ -433,9 +448,6 @@ export async function createVoxelCrewVisual(
             : /^(idle|walk|run|strafe)/.test(base) || base.endsWith(".aim")
               ? "stand"
               : undefined;
-    const upperClip =
-      oneShot?.clip ??
-      (layers && ("full" in layers ? layers.full : layers.upper));
     const input = strideInput;
     input.dt = dt;
     input.onDeck = onDeck && !m.reducedMotion;
@@ -446,8 +458,7 @@ export async function createVoxelCrewVisual(
       !oneShot &&
       stance !== "carry" &&
       !base?.endsWith(".aim");
-    input.upperHips =
-      input.upper || !upperClip ? undefined : authoredHips(upperClip);
+    input.upperHips = input.upper ? undefined : shownHips();
     input.aiming = !!m.combat;
     input.moving = m.moving;
     input.speed =

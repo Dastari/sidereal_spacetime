@@ -94,6 +94,8 @@ type Seen = {
   slide: number;
   /** Degrees the head tips back from its rest angle to the chest. */
   nod: number;
+  /** Degrees the face points away from the horizon, up or down. */
+  gaze: number;
 };
 
 /** Move the real rig over a deck and read its worn mesh, not the solver's own idea of the boot. */
@@ -164,6 +166,16 @@ async function travel(legs: Leg[], turnRate = 22) {
       const ahead = new Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
       const pitch = (v: Vector3) => Math.atan2(Vector3.Dot(v, ahead), v.y);
       return ((pitch(a) - pitch(b)) * 180) / Math.PI;
+    };
+    const facing = crew
+      .skeleton!.bones.find((b) => b.name === "head")!
+      .getAbsoluteInverseBindMatrix();
+    const gaze = () => {
+      const to = Vector3.TransformNormal(
+        new Vector3(0, 0, -1),
+        facing.multiply(head.getWorldMatrix()),
+      );
+      return Math.abs((Math.asin(to.y / to.length()) * 180) / Math.PI);
     };
     let level = 0;
     let t = -0.4,
@@ -253,6 +265,7 @@ async function travel(legs: Leg[], turnRate = 22) {
             playback: crew.playbackRate,
             slide,
             nod: tilt() - level,
+            gaze: gaze(),
           });
       }
     return {
@@ -264,6 +277,7 @@ async function travel(legs: Leg[], turnRate = 22) {
       jump: Math.max(...seen.map((s) => s.jump)),
       slide: Math.max(...seen.map((s) => s.slide)),
       nod: Math.max(...seen.map((s) => s.nod)),
+      gaze: Math.max(...seen.map((s) => s.gaze)),
       drag: drags.reduce((a, b) => a + b, 0) / drags.length,
     };
   } finally {
@@ -332,8 +346,10 @@ it("sprints and strafes under an aim with soles on the deck", async () => {
   ];
   expect(sprint.lowest).toBeGreaterThan(-0.0015);
   expect(sprint.jump).toBeLessThan(45);
-  // Packs rise behind the head: it may not tip back into them as the body leans.
-  expect(sprint.nod).toBeLessThan(10);
+  // The body leans about 27 degrees; the neck gives back what the eyes need and no more.
+  // crew-gear-contact.test.ts measures the room that leaves behind every helmet.
+  expect(sprint.gaze).toBeLessThan(8);
+  expect(sprint.nod).toBeLessThan(25);
   expect(strafe.lowest).toBeGreaterThan(-0.0015);
   expect(strafe.cuff).toBeGreaterThan(-0.004);
   expect(strafe.drag).toBeLessThan(0.006);
