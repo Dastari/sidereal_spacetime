@@ -51,6 +51,7 @@ import {
   mergeStacks,
 } from "./inventory-operations";
 import { useInventoryItem } from "./inventory-consumables";
+import { stepMedkits } from "./medkit-use";
 import { ensureStarterAmmo } from "./personal-kit";
 import { reload as reloadWeapon } from "./combat";
 import { transferLiquid } from "./inventory-liquids";
@@ -107,6 +108,8 @@ const PRIMARY: Record<string, string> = {
   combatActionPin: "characterId",
   combatAim: "characterId",
   combatAction: "characterId",
+  medkitUse: "characterId",
+  medkitWait: "characterId",
   characterVitals: "characterId",
   contentDefinition: "definitionRef",
   contentDefinitionHead: "definitionKey",
@@ -778,6 +781,12 @@ describe("Slice 1 Part 3: consumables and liquid transfer", () => {
       expectedRevision: s.rev(ownerId),
       operationId: "medkit-heal-1",
     });
+    // Accepted, but nothing is healed or used up until two seconds have passed.
+    expect(f.db.characterVitals.characterId.find(ownerId).health).toBe(30);
+    expect(f.db.inventoryItem.id.find(medkit.id).quantity).toBe(2);
+    f.raw.timestamp.microsSinceUnixEpoch = now + 2_000_000n;
+    stepMedkits(f.ctx);
+    f.raw.timestamp.microsSinceUnixEpoch = now;
     expect(f.db.characterVitals.characterId.find(ownerId).health).toBe(80);
     expect(f.db.inventoryItem.id.find(medkit.id).quantity).toBe(1);
     expect(

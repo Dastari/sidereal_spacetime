@@ -23776,6 +23776,23 @@
     "materials": ["Enamel"]
   },
   {
+    "id": "crew/eva-pack-r001/parts/armor/back.eva_jetpack@all",
+    "name": "Back eva jetpack all",
+    "group": "Crew",
+    "category": "Armor",
+    "path": "/assets/crew/eva-pack-r001/parts/armor/back.eva_jetpack@all.glb",
+    "triangles": 2696,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary"
+    ]
+  },
+  {
     "id": "crew/heads/v1/accessories",
     "name": "Accessories",
     "group": "Crew",

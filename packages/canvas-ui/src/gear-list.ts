@@ -3,7 +3,10 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import type { EquipmentSlot } from "@sidereal/content/character-components";
 import type { InventoryState } from "./inventory";
-import { itemRarity } from "./item-frame";
+import { buttonWidth, drawButton } from "./kit/display/button";
+import { drawSurface } from "./kit/display/card";
+import { controlHeight } from "./kit/display/layout";
+import { drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -65,8 +68,8 @@ export function gearMass(row: GearRow) {
   return kg + " kg · " + (delta > 0 ? "+" : "") + delta + " kg";
 }
 
-export function gearRowHeight(width: number) {
-  return width < 440 ? 75 : 60;
+export function gearRowHeight(ui: CanvasUI, width: number) {
+  return width < 440 ? 78 : Math.max(64, controlHeight(ui) + 20);
 }
 
 /** One action per row. Taking from a locker and equipping are distinct server operations. */
@@ -81,63 +84,62 @@ export function drawGearRow(
   const { id, definition: d, source, stored, replaces } = row;
   const key = "gear-equip-" + id;
   const hovered = ui.hover === key || ui.focus === key;
-  const c = ui.ctx;
-  c.fillStyle = hovered ? "#14518c80" : "#10336463";
-  c.fillRect(r.x, r.y, r.w, r.h);
-  const stacked = r.h >= 75;
-  const compact = stored && r.w < 275;
-  const width = stored && !compact ? 114 : 80;
-  const end = r.x + r.w - width - 7;
-  const top = r.y + (stacked ? 20 : 0);
-  const size = Math.min(52, r.y + r.h - top - 8);
-  const frame = { x: r.x + 4, y: top + 4, w: size, h: size };
-  drawSlot(ui, frame, { rarity: itemRarity(d.id), hovered });
+  const action = stored ? "Take & equip" : "Equip";
+  // A narrow row keeps the short word; the question that follows names both steps.
+  const stacked = r.w < 440;
+  const caption = stacked && stored ? "Take…" : action;
+  const h = controlHeight(ui);
+  const width = buttonWidth(ui, caption);
+  const end = r.x + r.w - width - 10;
+  drawSurface(ui, r, { kind: "inset", active: hovered && !disabled });
+  const size = Math.min(54, r.h - 14);
+  const frame = { x: r.x + 7, y: r.y + (r.h - size) / 2, w: size, h: size };
+  drawSlot(ui, frame, { hovered });
   icon(ui, d, { x: frame.x + 4, y: frame.y + 4, w: size - 8, h: size - 8 });
-  const x = frame.x + size + 9;
-  const stats = !stacked && r.w >= 440;
-  const textWidth = end - x - (stats ? 120 : 6);
+  const x = frame.x + size + 11;
+  const room = end - x - 10;
   const comparison = gearMass(row);
   const swap = replaces
     ? "Replaces " + replaces
-    : (d.equipSlot?.toUpperCase() ?? "");
-  ui.text(
-    d.name,
-    stacked ? r.x + 8 : x,
-    r.y + 6,
-    14,
-    palette.text,
-    stacked ? r.w - 16 : textWidth,
-  );
-  ui.text(source, x, top + (stacked ? 2 : 25), 12, palette.blue, textWidth);
-  ui.text(
-    swap,
-    x,
-    top + (stacked ? 20 : 42),
-    11,
-    replaces ? palette.gold : palette.muted,
-    textWidth,
-  );
-  if (stacked) ui.text(comparison, x, top + 36, 12, palette.text, textWidth);
-  if (stats) {
-    c.fillStyle = "#2676a877";
-    c.fillRect(end - 116, r.y + 9, 1, r.h - 18);
-    ui.text(comparison, end - 107, r.y + 12, 13, palette.text, 102);
-    ui.text(
-      d.storage
-        ? d.storage.width * d.storage.height + " storage cells"
-        : d.width + " × " + d.height + " cells",
-      end - 107,
-      r.y + 34,
-      12,
-      palette.blue,
-      102,
-    );
+    : d.equipSlot
+      ? "Empty " + (d.equipSlot === "back" ? "backpack" : d.equipSlot) + " slot"
+      : "";
+  const line = (text: string, y: number, w: number, color: string) =>
+    drawText(ui, text, x, y, { size: 14, color, width: w });
+  drawText(ui, d.name, x, r.y + 9, {
+    size: 17,
+    color: palette.text,
+    width: stacked ? r.x + r.w - x - 10 : room,
+  });
+  if (stacked) {
+    line(source + " · " + comparison, r.y + 32, room, palette.muted);
+    line(swap, r.y + 52, room, replaces ? palette.gold : palette.muted);
+  } else {
+    const side = Math.min(150, room * 0.4);
+    line(source, r.y + r.h - 26, room - side - 8, palette.muted);
+    drawText(ui, comparison, end - 14, r.y + 10, {
+      size: 14,
+      color: palette.text,
+      align: "right",
+      width: side,
+    });
+    drawText(ui, swap, end - 14, r.y + r.h - 26, {
+      size: 14,
+      color: replaces ? palette.gold : palette.muted,
+      align: "right",
+      width: side,
+    });
   }
-  const action = stored ? "Take & equip" : "Equip";
-  ui.button(
+  drawButton(
+    ui,
     key,
-    compact ? "Equip…" : action,
-    { x: end, y: top + (r.y + r.h - top - 34) / 2, w: width, h: 34 },
+    caption,
+    {
+      x: end,
+      y: stacked ? r.y + r.h - h - 5 : r.y + (r.h - h) / 2,
+      w: width,
+      h,
+    },
     equip,
     {
       disabled,

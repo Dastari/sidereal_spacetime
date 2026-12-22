@@ -48,7 +48,7 @@ vi.mock("./item-frame", () => ({
   drawItemFrame: vi.fn(),
   ITEM_RARITY_PALETTES: { common: {}, rare: {}, epic: {}, legendary: {} },
 }));
-import { createCharacterSheet } from "./character-sheet";
+import { createCharacterSheet, paperDoll } from "./character-sheet";
 import type { CanvasUI } from "./toolkit";
 import type { InventoryState } from "./inventory";
 afterEach(() => {
@@ -72,13 +72,19 @@ function harness(
     text = vi.fn(),
     drawImage = vi.fn(),
     invalidate = vi.fn();
-  const actions = new Map<string, () => void>();
+  const actions = {
+    get: (id: string) => ui.hits.find((h) => h.id === id)?.action,
+    has: (id: string) => ui.hits.some((h) => h.id === id),
+  };
   const dragHandlers = new Map<string, (dx: number, dy: number) => void>();
   vi.stubGlobal("document", {});
   vi.stubGlobal("Image", images);
   const noop = () => {};
   const ctx = new Proxy(
-    { drawImage },
+    {
+      drawImage,
+      createLinearGradient: () => ({ addColorStop: () => {} }),
+    },
     {
       get: (target, key) =>
         key in target ? target[key as keyof typeof target] : noop,
@@ -89,8 +95,10 @@ function harness(
       ctx,
       panels: [],
       hits: [],
+      active: undefined,
       text,
       invalidate,
+      measureWidth: (_font: string, text: string) => text.length * 7,
       drag: (
         id: string,
         _label: string,
@@ -100,11 +108,11 @@ function harness(
         dragHandlers.set(id, onDrag);
       },
       button: (id: string, _label: string, _r: unknown, fn: () => void) => {
-        actions.set(id, fn);
         ui.hits.push({
           label: "",
-          id: "test",
+          id,
           rect: { x: 0, y: 0, w: 1, h: 1 },
+          action: fn,
         });
       },
     },
@@ -157,15 +165,17 @@ function harness(
       reducedMotion = next;
     },
     release: () => releasePreview?.(),
-    draw: () =>
-      sheet.draw(
+    draw: () => {
+      ui.hits = [];
+      return sheet.draw(
         state,
         { x: 0, y: 0, w: 460, h: 540 },
         "Actual actor",
         false,
         undefined,
         { connected: true, location: "Deck" },
-      ),
+      );
+    },
   };
 }
 describe("actual character sheet portrait loading", () => {
@@ -384,7 +394,6 @@ it("shows paint only for editable portraits and reuses the worn rig while rotati
   await vi.waitFor(() => expect(fixture.create).toHaveBeenCalled());
   fixture.presentation = "ready";
   h.actions.get("character-page-2")!();
-  h.actions.clear();
   h.draw();
   h.actions.get("character-paint-trim")!();
   h.draw();
@@ -394,4 +403,15 @@ it("shows paint only for editable portraits and reuses the worn rig while rotati
   h.actions.get("character-turn-left")!();
   expect(fixture.setRotation).toHaveBeenCalled();
   h.sheet.dispose();
+});
+
+it("folds the equipment slots into two columns only where one leaves them small", () => {
+  const tall = paperDoll({ w: 588, h: 560 });
+  expect(tall).toMatchObject({ columns: 1, slot: 86 });
+  const short = paperDoll({ w: 618, h: 264 });
+  expect(short.columns).toBe(2);
+  expect(short.slot).toBeGreaterThan(60);
+  // The portrait keeps a readable width between them.
+  expect(618 - short.side * 2).toBeGreaterThan(200);
+  expect(paperDoll({ w: 352, h: 420 }).columns).toBe(1);
 });

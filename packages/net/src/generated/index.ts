@@ -52,6 +52,7 @@ import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
 import CancelConstructionTraversalReducer from "./cancel_construction_traversal_reducer";
 import CancelDockedBoardingRequestReducer from "./cancel_docked_boarding_request_reducer";
+import CancelMedkitUseReducer from "./cancel_medkit_use_reducer";
 import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
 import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer";
@@ -263,6 +264,7 @@ import OwnInventoryItemsRow from "./own_inventory_items_table";
 import OwnInventoryStateRow from "./own_inventory_state_table";
 import OwnItemDefinitionPinsRow from "./own_item_definition_pins_table";
 import OwnMapShipsRow from "./own_map_ships_table";
+import OwnMedkitUseRow from "./own_medkit_use_table";
 import OwnMissileLockRow from "./own_missile_lock_table";
 import OwnNativeAirlocksRow from "./own_native_airlocks_table";
 import OwnPassengerGrantsRow from "./own_passenger_grants_table";
@@ -321,6 +323,7 @@ import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
 import VisibleEvaBodiesRow from "./visible_eva_bodies_table";
 import VisibleEvaTetherLinksRow from "./visible_eva_tether_links_table";
 import VisibleGroundItemsRow from "./visible_ground_items_table";
+import VisibleMedkitUseRow from "./visible_medkit_use_table";
 import VisibleMissilesRow from "./visible_missiles_table";
 import VisibleOrdnanceImpactsRow from "./visible_ordnance_impacts_table";
 import VisibleSalvageContainersRow from "./visible_salvage_containers_table";
@@ -749,6 +752,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnMapShipsRow),
+  ownMedkitUse: __table({
+    name: 'own_medkit_use',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnMedkitUseRow),
   ownMissileLock: __table({
     name: 'own_missile_lock',
     indexes: [
@@ -1155,6 +1165,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleGroundItemsRow),
+  visibleMedkitUse: __table({
+    name: 'visible_medkit_use',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleMedkitUseRow),
   visibleMissiles: __table({
     name: 'visible_missiles',
     indexes: [
@@ -1296,6 +1313,7 @@ const reducersSchema = __reducers(
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
   __reducerSchema("cancel_construction_traversal", CancelConstructionTraversalReducer),
   __reducerSchema("cancel_docked_boarding_request", CancelDockedBoardingRequestReducer),
+  __reducerSchema("cancel_medkit_use", CancelMedkitUseReducer),
   __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
   __reducerSchema("change_ship_flight_fitting", ChangeShipFlightFittingReducer),

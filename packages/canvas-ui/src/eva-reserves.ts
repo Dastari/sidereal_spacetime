@@ -1,11 +1,13 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import {
   CREW_WARDROBE,
   WARDROBE_DEFINITION_PREFIX,
   evaSuitCheck,
 } from "@sidereal/content/crew-wardrobe";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
-import { drawResourceMeter } from "./glass-controls";
+import type { drawResourceMeter } from "./glass-controls";
 import type { InventoryState } from "./inventory";
+import { drawButton } from "./kit/display/button";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -63,19 +65,18 @@ export function hasNearbyEvaGear(state?: InventoryState) {
 }
 
 export function drawEvaLockerHint(ui: CanvasUI, r: Rect, open: () => void) {
-  ui.button(
+  drawButton(
+    ui,
     "nearby-eva-gear",
-    r.w >= 266 ? "C   EVA gear in reach · Gear tab" : "C   EVA gear in reach",
-    {
-      x: r.x + 12,
-      y: r.y + r.h - 43,
-      w: r.w - 24,
-      h: 34,
-    },
+    r.w >= 250 ? "EVA gear in reach · Gear tab" : "EVA gear in reach",
+    r,
     open,
     {
-      description:
-        "Open Character, then choose Gear to equip nearby suit parts.",
+      hint: "C",
+      a11y: {
+        description:
+          "Open Character, then choose Gear to equip nearby suit parts.",
+      },
     },
   );
 }
@@ -105,7 +106,7 @@ export function evaMeters(
     {
       label: "Health",
       icon: "heart",
-      color: palette.red,
+      color: uiTheme.colors.health,
       current: health && Math.max(0, Math.ceil(health.health)),
       max: health?.maxHealth,
     },
@@ -119,18 +120,4 @@ export function evaMeters(
       reserves?.propellantKg,
     ),
   ];
-}
-
-export function drawEvaReserves(
-  ui: CanvasUI,
-  rect: Rect,
-  reserves?: EvaReserves,
-  health?: { health: number; maxHealth: number },
-) {
-  const h = rect.h / 4;
-  evaMeters(reserves, health).forEach((meter, i) =>
-    drawResourceMeter(ui, { ...rect, y: rect.y + i * h, h }, meter, {
-      inlineLabelWidth: 80,
-    }),
-  );
 }

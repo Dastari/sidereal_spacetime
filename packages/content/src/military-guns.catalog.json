@@ -1,7 +1,7 @@
 {
   "revision": "military-guns-r001",
   "status": "look approved by the owner 2026-12-22",
-  "sourceCommit": "14c88140f12b1711c6f4ec2a5c00b67ea4704767",
+  "sourceCommit": "0c8f5b733bfc8368960ca8c8bd0ec44fffe5fa2d",
   "items": {
     "item.postern_ballistic": {
       "class": "pistol",
@@ -11,14 +11,14 @@
       "files": {
         "lod0": {
           "file": "items/postern_ballistic.glb",
-          "sha256": "8f5cec6892c142b2d45297f0bf4d51e9f754e0295ffac235e27a1b82a609e183",
-          "bytes": 124128,
+          "sha256": "14aad28651c5d97d4c60207f77ad72420ca1d3dd58aea99c4f04e7c86714f00e",
+          "bytes": 124940,
           "tris": 1624
         },
         "lod1": {
           "file": "items/postern_ballistic.lod1.glb",
-          "sha256": "4eb0347aa3012a62471336f93c40af48a6c327b074abdb1f17ecd91b3db214ac",
-          "bytes": 38776,
+          "sha256": "ffe01d09d5d915c4ee7af3f9d0d2fe0a833ac8be63051c97f37f8db47345022e",
+          "bytes": 39588,
           "tris": 392
         }
       },
@@ -60,9 +60,9 @@
             "emit": [
               [0, 1],
               [5, 0.3],
-              [16, 0.3],
-              [21, 2],
-              [25, 1]
+              [21, 0.3],
+              [26, 2],
+              [30, 1]
             ]
           },
           "idle": {
@@ -155,14 +155,14 @@
       "files": {
         "lod0": {
           "file": "items/drover_ballistic.glb",
-          "sha256": "9096bd047537980f5de215a9cdd8c74ad7da168ca54f6d880aa3d42a2fb6c5a1",
-          "bytes": 210016,
+          "sha256": "958f0faa73c20cb9c6f81c7dac8103ed316080059e6421b19cd8a1ece49f4b7f",
+          "bytes": 210824,
           "tris": 2772
         },
         "lod1": {
           "file": "items/drover_ballistic.lod1.glb",
-          "sha256": "9e639d0d58d97f3bdc1be085f492898cba8a849eba2887417abb33df2988e0f8",
-          "bytes": 50884,
+          "sha256": "a1be58e642787dd69b9a072e5e55b4e6369809e0d2dd3b116a3ff9d64338adda",
+          "bytes": 51696,
           "tris": 516
         }
       },
@@ -204,9 +204,9 @@
             "emit": [
               [0, 1],
               [5, 0.3],
-              [19, 0.3],
-              [24, 2],
-              [28, 1]
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
             ]
           },
           "idle": {
@@ -227,14 +227,14 @@
       "files": {
         "lod0": {
           "file": "items/outrider_ballistic.glb",
-          "sha256": "f1b3cea4e07d34ff1dea6c2a4118a19cc02c3115613537029d02101e1ea42a62",
-          "bytes": 241956,
+          "sha256": "271d83fdb1b5699ee7f8b946c095f26e821c2046e63e0bc7978030727397caa0",
+          "bytes": 242736,
           "tris": 3218
         },
         "lod1": {
           "file": "items/outrider_ballistic.lod1.glb",
-          "sha256": "8f629176c457e3d067247ed8ab188202729d2de96db89b78fd15a2399731cb07",
-          "bytes": 62792,
+          "sha256": "7baa711058e20abb6bdd12675340d00fd01ce36c47026f81a05ff1f89626ccbf",
+          "bytes": 63572,
           "tris": 698
         }
       },
@@ -276,9 +276,9 @@
             "emit": [
               [0, 1],
               [5, 0.3],
-              [19, 0.3],
-              [24, 2],
-              [28, 1]
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
             ]
           },
           "idle": {
@@ -299,14 +299,14 @@
       "files": {
         "lod0": {
           "file": "items/stockade_ballistic.glb",
-          "sha256": "1e0b0511807c4d8e48b9f9b3b891ff29959242e5441fc1012a41967f89ddcd5e",
-          "bytes": 275400,
+          "sha256": "fbfea1ac1d5ab435e2786b382fa09a218115fe87c2c4134a19eac0d826859b7f",
+          "bytes": 276180,
           "tris": 3726
         },
         "lod1": {
           "file": "items/stockade_ballistic.lod1.glb",
-          "sha256": "9a2fe6c824e6b208b6d8b8a79128f4c01747f72ae6539dd287348497c9ab6aca",
-          "bytes": 78376,
+          "sha256": "1b2eefaf49c15967ad0c1049de8568d080f68c602f803a208b6f5e4bc029ffdf",
+          "bytes": 79156,
           "tris": 902
         }
       },
@@ -348,9 +348,9 @@
             "emit": [
               [0, 1],
               [5, 0.3],
-              [19, 0.3],
-              [24, 2],
-              [28, 1]
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
             ]
           },
           "idle": {
@@ -371,14 +371,14 @@
       "files": {
         "lod0": {
           "file": "items/traverse_ballistic.glb",
-          "sha256": "bc975e7219ce07d442919a95792d7efc148023aa7176178a07724c9e367e2368",
-          "bytes": 248936,
+          "sha256": "f021faffe3e16da6ddf584388d3ad45903341128084a3e377f2662d226d509fe",
+          "bytes": 249828,
           "tris": 3226
         },
         "lod1": {
           "file": "items/traverse_ballistic.lod1.glb",
-          "sha256": "beeeda720beb2b371297d31d781c6027eb95b30912f10ec6279908b959bbaf58",
-          "bytes": 65552,
+          "sha256": "69417e739b2aea642ebb148ae55d91f7352242c580adfeb383df2c27967578f5",
+          "bytes": 66444,
           "tris": 716
         }
       },
@@ -420,9 +420,9 @@
             "emit": [
               [0, 1],
               [5, 0.3],
-              [19, 0.3],
-              [24, 2],
-              [28, 1]
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
             ]
           },
           "idle": {
@@ -443,14 +443,14 @@
       "files": {
         "lod0": {
           "file": "items/vantage_ballistic.glb",
-          "sha256": "637906247b42f43fc028039943f2086414a426e057910195e63d47af38a5373c",
-          "bytes": 243252,
+          "sha256": "af3afecf110478244ae3b98f3170895940b4a4680080e745ddbea871fc7b4553",
+          "bytes": 244112,
           "tris": 3258
         },
         "lod1": {
           "file": "items/vantage_ballistic.lod1.glb",
-          "sha256": "60a978c24f46c37be91e3574534607c3825d51cb8ab5c81860cb0f6bb99f4cb0",
-          "bytes": 67352,
+          "sha256": "6f1b7e8fdc24f161886bda8b84368712904c24ec60f1568c299d10434918851d",
+          "bytes": 68208,
           "tris": 726
         }
       },
@@ -492,9 +492,9 @@
             "emit": [
               [0, 1],
               [5, 0.3],
-              [19, 0.3],
-              [24, 2],
-              [28, 1]
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
             ]
           },
           "idle": {
@@ -515,14 +515,14 @@
       "files": {
         "lod0": {
           "file": "items/palisade_ballistic.glb",
-          "sha256": "8c7fa387c35a75fec85398b333c476642d73cbaca8b7c14ba3e9cc3e8a2a19d7",
-          "bytes": 315836,
+          "sha256": "c4d2c6f0b9e705c06c0f84c90f23796f090738ed636f0217b068856e2dbf6259",
+          "bytes": 316616,
           "tris": 4228
         },
         "lod1": {
           "file": "items/palisade_ballistic.lod1.glb",
-          "sha256": "86f0d73c8b701ba5fcd7903342b3c47af6968865ae9e26eb9e3076eaa9d3f08a",
-          "bytes": 73100,
+          "sha256": "297a79f1f612ef8ee5a7c973c56e3b4db4701a7736b864826b142c3533197ba9",
+          "bytes": 73880,
           "tris": 832
         }
       },
@@ -564,9 +564,9 @@
             "emit": [
               [0, 1],
               [5, 0.3],
-              [19, 0.3],
-              [24, 2],
-              [28, 1]
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
             ]
           },
           "idle": {
@@ -587,14 +587,14 @@
       "files": {
         "lod0": {
           "file": "items/bulkhead_ballistic.glb",
-          "sha256": "ba79c3a233ea9a83be9190e9e68e37fd624c081577b0d4f4628c2da3de5bf474",
-          "bytes": 233956,
+          "sha256": "8e2aa02fafd64dc383c72a417882cb05f9def9131dab96d2acd2efd1e45e5788",
+          "bytes": 234828,
           "tris": 3082
         },
         "lod1": {
           "file": "items/bulkhead_ballistic.lod1.glb",
-          "sha256": "92d7fc64b4fdb135e6486ff83f1541eba98f800b03240cb7ef0a4ddebf33e13b",
-          "bytes": 69932,
+          "sha256": "3ab77843f9cb10f34482107b13899025663ff5accdd342b4615440828a1a43e6",
+          "bytes": 70804,
           "tris": 764
         }
       },
@@ -636,9 +636,9 @@
             "emit": [
               [0, 1],
               [5, 0.3],
-              [21, 0.3],
-              [26, 2],
-              [30, 1]
+              [26, 0.3],
+              [31, 2],
+              [35, 1]
             ]
           },
           "idle": {
@@ -659,14 +659,14 @@
       "files": {
         "lod0": {
           "file": "items/bastion_ballistic.glb",
-          "sha256": "420ac9aaed06e373cc570eebfa0a117dfda0bb326edfaaea3752fc52f06d7d3a",
-          "bytes": 274996,
+          "sha256": "a404050fd8369e436c42abf9d36a23297bd096e5f8690fc7018d1209f0c1aa76",
+          "bytes": 276640,
           "tris": 3672
         },
         "lod1": {
           "file": "items/bastion_ballistic.lod1.glb",
-          "sha256": "f7785cbc97bf19ec2c7280abc51f1dfdfb02f9be97c55fc6306a5f336839838c",
-          "bytes": 81792,
+          "sha256": "f961cacf122d653542092897747de7428d8db7cb5e737eadacb316c95aa40494",
+          "bytes": 83436,
           "tris": 888
         }
       },
@@ -708,9 +708,9 @@
             "emit": [
               [0, 1],
               [5, 0.3],
-              [19, 0.3],
-              [24, 2],
-              [28, 1]
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
             ]
           },
           "idle": {
