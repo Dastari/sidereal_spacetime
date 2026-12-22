@@ -40,7 +40,8 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
     expect([item.width, item.height]).toEqual([held.width, held.height]);
     expect(crewArmedClass(crewItem(id))).toBe(crewArmedClass(crewItem(g.hold)));
     const feel = weaponFeelId(crewItem(id), id);
-    expect(weaponFeel(feel).id).toBe(feel);
+    expect(feel).toBe(g.fxProfile);
+    if (feel) expect(weaponFeel(feel).id).toBe(feel);
   });
 
   it("ships the pinned models and an icon at its bag shape", () => {
@@ -81,4 +82,15 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
         if (channel !== "light") expect(channels).toContain(channel);
     }
   });
+});
+
+it("moves the Shearline's cutting line together with its steel edge", () => {
+  const glb = asset(
+    crewStudyUrl(CREW_STUDY.items["item.legend_cb1_shearline"].files.lod0.file),
+  );
+  const { nodes } = JSON.parse(
+    glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8"),
+  ) as { nodes: { name: string; children?: number[] }[] };
+  const edge = nodes.find((n) => n.name === "part.edge")!;
+  expect(edge.children?.map((i) => nodes[i].name)).toContain("part.line");
 });
