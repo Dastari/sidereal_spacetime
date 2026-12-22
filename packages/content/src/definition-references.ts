@@ -7,12 +7,16 @@
 import { CREW_WARDROBE_DEFINITIONS, OPERATOR_ITEM_KITS } from "./inventory";
 import { CREW_WARDROBE_KITS } from "./crew-wardrobe";
 
+/** The clothes in the personal kit, also given once to characters made before them. */
+export const STARTER_CLOTHES = [
+  { definitionId: "wardrobe-basic-jumpsuit", equipmentSlot: "uniform" },
+  { definitionId: "wardrobe-basic-deck-boots", equipmentSlot: "boots" },
+] as const;
 /** What a new character wears, by slot. The create screen previews exactly this
  * (a world test compares it with the issued kit). */
 export const STARTER_EQUIPMENT = [
   { definitionId: "field-pack", equipmentSlot: "back" },
-  { definitionId: "wardrobe-basic-jumpsuit", equipmentSlot: "uniform" },
-  { definitionId: "wardrobe-basic-deck-boots", equipmentSlot: "boots" },
+  ...STARTER_CLOTHES,
 ] as const;
 /** Personal kit of every new character (`issuePersonalKit`). */
 export const STARTER_KIT_DEFINITION_IDS = [

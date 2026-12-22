@@ -89,29 +89,6 @@ describe("the personal kit", () => {
     expect(state().revision).toBe(revision);
   });
 
-  test("leaves an existing character without the clothing as it was", () => {
-    const world = createWorldTestContext();
-    const { harness } = world;
-    const alice = world.connectDevPlayer("alice-before-clothing");
-    const id = create(world, alice, "Before");
-    const clothing = owned(world, id).filter((item) =>
-      item.definitionId.startsWith("wardrobe-basic-"),
-    );
-    expect(clothing).toHaveLength(2);
-    harness.withReducerTx(alice.auth, (ctx) => {
-      for (const item of clothing) ctx.db.inventoryItem.id.delete(item.id);
-    });
-    const before = owned(world, id);
-    world.disconnectPlayer(alice);
-    const again = world.reconnectDevPlayer(alice);
-    world.enterPlayer(again, "Before");
-    harness.withReducerTx(again.auth, (ctx) =>
-      worldModule.claimStarterKit(ctx, {}),
-    );
-    expect(owned(world, id)).toEqual(before);
-    expect(slots(world, again, id)).toEqual({ back: "field-pack" });
-  });
-
   test("the clothing comes off and goes back on like any other item", () => {
     const world = createWorldTestContext();
     const { harness } = world;
@@ -152,6 +129,302 @@ describe("the personal kit", () => {
     );
     expect(slots(world, alice, id)).toEqual(STARTER);
     expect(inventoryDefinition(suit.definitionId).massKg).toBe(0.9);
+  });
+});
+
+describe("the clothing gift for characters made before it", () => {
+  const MARKER = "starter-clothing-v1:";
+  const UNIFORM = "wardrobe-uniform-medical";
+  type Items = Pick<WorldTestContext["harness"]["db"], "inventoryItem">;
+  const itemsIn = (db: Items, id: string) => [
+    ...db.inventoryItem.by_character.filter(id),
+  ];
+  const owned = (world: WorldTestContext, id: string) =>
+    itemsIn(world.harness.db, id);
+  const markers = (world: WorldTestContext, id: string) =>
+    ["uniform", "boots"].filter((slot) =>
+      world.harness.db.objectLifecycle.objectId.find(`${MARKER}${id}:${slot}`),
+    );
+  const revision = (world: WorldTestContext, id: string) =>
+    world.harness.db.inventoryState.characterId.find(id)!.revision;
+  const enter = (world: WorldTestContext, session: TestSession) =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.enterLab(ctx, { name: "Before" }),
+    );
+  /** Signed in with a character as the previous release left it: no clothing and no marker. */
+  function before(name: string) {
+    const world = createWorldTestContext();
+    const session = world.connectDevPlayer(name);
+    const id = create(world, session, "Before");
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      for (const item of itemsIn(ctx.db, id))
+        if (item.definitionId.startsWith("wardrobe-basic-")) {
+          ctx.db.inventoryItem.id.delete(item.id);
+          ctx.db.inventoryItemPin.itemId.delete(item.id);
+          ctx.db.inventoryItemMembership.itemId.delete(item.id);
+        }
+      for (const slot of ["uniform", "boots"])
+        ctx.db.objectLifecycle.objectId.delete(`${MARKER}${id}:${slot}`);
+    });
+    return { world, session, id, old: owned(world, id) };
+  }
+  type World = ReturnType<typeof before>;
+  const change = (
+    { world, session, id }: World,
+    match: string,
+    values: {
+      definitionId?: string;
+      equipmentSlot?: string;
+      containerId?: string;
+      quantity?: number;
+    },
+  ) =>
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      const row = itemsIn(ctx.db, id).find((i) => i.definitionId === match)!;
+      ctx.db.inventoryItem.id.update({ ...row, ...values });
+      if (values.definitionId) {
+        const pin = ctx.db.inventoryItemPin.itemId.find(row.id)!;
+        ctx.db.inventoryItemPin.itemId.update({
+          ...pin,
+          definitionId: values.definitionId,
+        });
+      }
+    });
+  /** Load or empty the fuel tank to set the carried mass: 0.8 kg a litre. */
+  const fuel = ({ world, session, id }: World, litres: number) =>
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      const tank = [...ctx.db.inventoryContainer.by_character.filter(id)].find(
+        (c) => c.kind === "liquid",
+      )!;
+      ctx.db.inventoryContainer.id.update({
+        ...tank,
+        capacityLitres: 100,
+        maxMassKg: 80,
+        amountLitres: litres,
+      });
+      const pack = [...ctx.db.inventoryContainer.by_character.filter(id)].find(
+        (c) => c.name === "Field backpack",
+      )!;
+      ctx.db.inventoryContainer.id.update({ ...pack, maxMassKg: 100 });
+    });
+
+  test("fills both empty slots, worn, pinned and scoped, and touches nothing else", () => {
+    const f = before("gift-both");
+    const { world, session, id, old } = f;
+    const was = revision(world, id);
+    enter(world, session);
+    expect(slots(world, session, id)).toEqual(STARTER);
+    const now = owned(world, id);
+    expect(now).toHaveLength(old.length + 2);
+    expect(now).toEqual(expect.arrayContaining(old));
+    for (const item of now.filter((i) => !old.some((o) => o.id === i.id))) {
+      expect(item).toMatchObject({ containerId: "", quantity: 1 });
+      expect(
+        world.harness.db.inventoryItemPin.itemId.find(item.id),
+      ).toMatchObject({ definitionId: item.definitionId, itemRevision: 1n });
+      expect(
+        world.harness.db.inventoryItemMembership.itemId.find(item.id),
+      ).toMatchObject({ rootCharacterId: id });
+    }
+    expect(revision(world, id)).toBe(was + 1n);
+    expect(
+      worldModule.ownInventoryState(world.harness.viewContext(session.auth))[0]!
+        .carriedMassKg,
+    ).toBeCloseTo(12.65);
+  });
+
+  test("is given once across repeats, reconnects, a second session and select_character", () => {
+    const { world, session, id } = before("gift-once");
+    enter(world, session);
+    const after = owned(world, id),
+      at = revision(world, id);
+    enter(world, session);
+    const second = world.connectDevPlayer("gift-once");
+    expect(second.identity.isEqual(session.identity)).toBe(true);
+    enter(world, second);
+    world.disconnectPlayer(second);
+    world.disconnectPlayer(session);
+    const again = world.reconnectDevPlayer(session);
+    enter(world, again);
+    world.harness.withReducerTx(again.auth, (ctx) =>
+      worldModule.selectCharacter(ctx, {
+        characterId: id,
+        expectedRevision: ctx.db.activeCharacterSession.owner.find(
+          again.identity,
+        )!.revision,
+        operationId: "select-again",
+      }),
+    );
+    world.harness.withReducerTx(again.auth, (ctx) =>
+      worldModule.claimStarterKit(ctx, {}),
+    );
+    expect(owned(world, id)).toEqual(after);
+    expect(revision(world, id)).toBe(at);
+  });
+
+  test("leaves a filled slot alone and does not come back for it", () => {
+    const f = before("gift-filled");
+    const { world, session, id } = f;
+    change(f, "medkit", {
+      definitionId: UNIFORM,
+      equipmentSlot: "uniform",
+      containerId: "",
+    });
+    enter(world, session);
+    expect(slots(world, session, id)).toEqual({
+      ...STARTER,
+      uniform: UNIFORM,
+    });
+    expect(markers(world, id)).toEqual(["uniform", "boots"]);
+    // Losing the uniform later does not reopen the gift.
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      const own = itemsIn(ctx.db, id).find((i) => i.definitionId === UNIFORM)!;
+      ctx.db.inventoryItem.id.delete(own.id);
+    });
+    enter(world, session);
+    expect(slots(world, session, id).uniform).toBeUndefined();
+  });
+
+  test("clothes taken off or lost do not come back", () => {
+    const { world, session, id } = before("gift-lost");
+    enter(world, session);
+    const pockets = [
+      ...world.harness.db.inventoryContainer.by_character.filter(id),
+    ].find((c) => c.carried)!;
+    const suit = owned(world, id).find((i) => i.equipmentSlot === "uniform")!;
+    const expectedRevision = revision(world, id);
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      worldModule.moveInventoryItem(ctx, {
+        itemId: suit.id,
+        containerId: pockets.id,
+        x: 0,
+        y: 0,
+        rotated: true,
+        expectedRevision,
+        operationId: "take-off",
+      });
+    });
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      const boots = itemsIn(ctx.db, id).find(
+        (i) => i.equipmentSlot === "boots",
+      )!;
+      ctx.db.inventoryItem.id.delete(boots.id);
+    });
+    const after = owned(world, id);
+    enter(world, session);
+    expect(owned(world, id)).toEqual(after);
+    expect(slots(world, session, id)).toEqual({ back: STARTER.back });
+  });
+
+  test("waits, without blocking entry, until the clothes fit the carry limit", () => {
+    const f = before("gift-heavy");
+    const { world, session, id, old } = f;
+    // 9.5 kg of equipment besides the fuel. 28 L leaves 0.1 kg: room for neither garment.
+    fuel(f, 28);
+    const at = revision(world, id);
+    enter(world, session);
+    expect(world.harness.db.character.id.find(id)!.connected).toBe(true);
+    expect(owned(world, id)).toEqual(old);
+    expect(markers(world, id)).toEqual([]);
+    expect(revision(world, id)).toBe(at);
+    // Already over the limit is no different.
+    fuel(f, 60);
+    enter(world, session);
+    expect(owned(world, id)).toEqual(old);
+    // 0.7 kg to spare takes the 0.65 kg boots; the 0.9 kg jumpsuit stays due.
+    fuel(f, 27.25);
+    enter(world, session);
+    expect(slots(world, session, id)).toEqual({
+      back: STARTER.back,
+      boots: STARTER.boots,
+    });
+    expect(markers(world, id)).toEqual(["boots"]);
+    fuel(f, 2);
+    enter(world, session);
+    enter(world, session);
+    expect(slots(world, session, id)).toEqual(STARTER);
+    expect(owned(world, id)).toHaveLength(old.length + 2);
+  });
+
+  test("a damaged inventory still enters and keeps what it holds", () => {
+    const f = before("gift-damaged");
+    const { world, session, id } = f;
+    change(f, "medkit", { containerId: "missing-container" });
+    const held = owned(world, id);
+    enter(world, session);
+    expect(world.harness.db.character.id.find(id)!.connected).toBe(true);
+    expect(owned(world, id)).toEqual(held);
+    expect(markers(world, id)).toEqual([]);
+  });
+
+  test("a failed transaction leaves nothing behind and the next entry gives one set", () => {
+    const { world, session, id, old } = before("gift-rollback");
+    expect(() =>
+      world.harness.withReducerTx(session.auth, (ctx) => {
+        worldModule.enterLab(ctx, { name: "Before" });
+        throw Error("later failure");
+      }),
+    ).toThrow("later failure");
+    expect(owned(world, id)).toEqual(old);
+    expect(markers(world, id)).toEqual([]);
+    enter(world, session);
+    expect(owned(world, id)).toHaveLength(old.length + 2);
+  });
+
+  test("a character without a kit gets the clothing with the kit and not again", () => {
+    const { world, session, id } = before("gift-no-kit");
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      for (const i of itemsIn(ctx.db, id)) {
+        ctx.db.inventoryItem.id.delete(i.id);
+        ctx.db.inventoryItemPin.itemId.delete(i.id);
+        ctx.db.inventoryItemMembership.itemId.delete(i.id);
+      }
+      for (const c of [...ctx.db.inventoryContainer.by_character.filter(id)]) {
+        ctx.db.inventoryContainer.id.delete(c.id);
+        ctx.db.inventoryContainerScope.containerId.delete(c.id);
+      }
+      for (const h of [...ctx.db.inventoryHotbar.by_character.filter(id)])
+        ctx.db.inventoryHotbar.id.delete(h.id);
+      ctx.db.inventoryState.characterId.delete(id);
+    });
+    enter(world, session);
+    expect(owned(world, id)).toEqual([]);
+    expect(markers(world, id)).toEqual([]);
+    // Only the old laboratory still issues a kit on request.
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      const actor = ctx.db.character.id.find(id)!;
+      ctx.db.character.id.update({ ...actor, shipId: "lab-ship" });
+    });
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.claimStarterKit(ctx, {}),
+    );
+    const clothes = () =>
+      owned(world, id).filter((i) =>
+        i.definitionId.startsWith("wardrobe-basic-"),
+      );
+    expect(clothes()).toHaveLength(2);
+    expect(markers(world, id)).toEqual(["uniform", "boots"]);
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      const actor = ctx.db.character.id.find(id)!;
+      ctx.db.character.id.update({ ...actor, shipId: "" });
+    });
+    enter(world, session);
+    expect(clothes()).toHaveLength(2);
+  });
+
+  test("a character made after the change never gets a second set", () => {
+    const world = createWorldTestContext();
+    const session = world.connectDevPlayer("gift-new");
+    const id = create(world, session, "New");
+    expect(markers(world, id)).toEqual(["uniform", "boots"]);
+    world.harness.withReducerTx(session.auth, (ctx) => {
+      for (const i of itemsIn(ctx.db, id))
+        if (i.definitionId.startsWith("wardrobe-basic-"))
+          ctx.db.inventoryItem.id.delete(i.id);
+    });
+    const after = owned(world, id);
+    enter(world, session);
+    expect(owned(world, id)).toEqual(after);
   });
 });
 

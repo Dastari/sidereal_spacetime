@@ -17,7 +17,7 @@ import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import { AMMO_REFILL_SPECS } from "@sidereal/content/weapon-ammunition";
 import { clearAim } from "./combat";
 import { useItemInternal } from "./inventory-consumables";
-import { ensureStarterAmmo } from "./personal-kit";
+import { ensureStarterAmmo, settleStarterClothing } from "./personal-kit";
 import {
   SenderError,
   t,
@@ -381,6 +381,7 @@ function claimKitInternal(ctx: Context) {
       slot,
       itemId: "",
     });
+  settleStarterClothing(ctx, characterId);
 }
 type Mutation = { expectedRevision: bigint; operationId: string };
 export function transaction(

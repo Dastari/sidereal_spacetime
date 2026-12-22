@@ -7,6 +7,7 @@ import {
   CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
+import { STARTER_CLOTHES } from "@sidereal/content/definition-references";
 import {
   AMMO_ITEM_IDS,
   compatibleAmmoItemIds,
@@ -21,7 +22,8 @@ import {
   synchronizeLegacyInventory,
 } from "./scoped-inventory-authority";
 import { markShipFlightDirty } from "./construction-flight-dirty";
-import { recordLifecycleEvent } from "./lifecycle";
+import { emitLifecycleEvent, recordLifecycleEvent } from "./lifecycle";
+import { planLegacyInventoryMetadata } from "./scoped-inventory-migration";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Container = Infer<typeof inventoryContainer.rowType>;
 type Item = Infer<typeof inventoryItem.rowType>;
@@ -175,6 +177,7 @@ export function issuePersonalKit(ctx: Context, characterId: string) {
       itemId: "",
     });
   synchronizeLegacyInventory(ctx, characterId, before);
+  settleStarterClothing(ctx, characterId);
 }
 
 /** A character boarded on an accepted game ship (a prefab ship) keeps its
@@ -358,4 +361,113 @@ export function ensureStarterAmmo(ctx: Context, characterId: string): boolean {
   }
   markDone(created.map((r) => r.definitionId));
   return true;
+}
+
+/** One marker per garment, so each slot is decided once and on its own. */
+const clothingMarker = (characterId: string, slot: string) =>
+  `starter-clothing-v1:${characterId}:${slot}`;
+const clothingEvent = (ctx: Context, characterId: string, slot: string) => {
+  const objectId = clothingMarker(characterId, slot);
+  return [
+    ctx,
+    { objectId, objectKind: "character", frameId: characterId },
+    "object.created",
+    { causationId: objectId, actorId: characterId },
+  ] as const;
+};
+
+/** A kit that already holds the basic clothing leaves nothing to give later. */
+export function settleStarterClothing(ctx: Context, characterId: string) {
+  if (!ctx.db.objectLifecycle) return;
+  for (const { equipmentSlot } of STARTER_CLOTHES)
+    recordLifecycleEvent(...clothingEvent(ctx, characterId, equipmentSlot), {
+      reason: "personal-kit",
+    });
+}
+
+/**
+ * One-time gift of the basic clothing to characters made before it joined the personal kit, worn
+ * straight away. Runs on every entry; the markers make it happen once.
+ *
+ * - An empty slot is filled. A filled one is left alone and settled with nothing given.
+ * - A garment that would break the carry limit is not given, and stays due: the next entry tries
+ *   again. Nothing is moved, dropped or replaced to make room.
+ * - Everything that can refuse is checked before the first write, so a gift that cannot be made
+ *   never stops the character entering.
+ */
+export function giveStarterClothing(ctx: Context, characterId: string) {
+  if (!ctx.db.objectLifecycle || !ctx.db.inventoryState) return;
+  const due = STARTER_CLOTHES.filter(
+    ({ equipmentSlot }) =>
+      !ctx.db.objectLifecycle.objectId.find(
+        clothingMarker(characterId, equipmentSlot),
+      ),
+  );
+  if (!due.length) return;
+  const state = ctx.db.inventoryState.characterId.find(characterId);
+  // Without a kit there is nothing to add to; the kit itself brings the clothing.
+  if (!state?.kitGranted) return;
+  const before = legacyInventorySnapshot(ctx, characterId);
+  const pockets = before.containers.find(
+    (c) => c.carried && !c.parentItemId && c.kind === "grid",
+  );
+  const defs = itemDefinitions(ctx);
+  const given: Item[] = [];
+  for (const { definitionId, equipmentSlot } of due) {
+    let garment: Item | undefined;
+    try {
+      if (!before.items.some((i) => i.equipmentSlot === equipmentSlot)) {
+        if (!pockets) continue;
+        const id = ctx.newUuidV4().toString();
+        if (
+          ctx.db.inventoryItem.id.find(id) ||
+          ctx.db.inventoryContainer.id.find(id) ||
+          ctx.db.inventoryItemPin.itemId.find(id)
+        )
+          continue;
+        defs.stage(id, definitionId);
+        garment = {
+          id,
+          characterId,
+          definitionId,
+          containerId: "",
+          equipmentSlot,
+          x: 0,
+          y: 0,
+          rotated: false,
+          quantity: 1,
+        };
+        const after = {
+          containers: before.containers,
+          items: [...before.items, ...given, garment],
+        };
+        validateInventory(
+          after,
+          defs.grid,
+          LIQUID_DENSITY_KG_PER_LITRE,
+          pockets.id,
+          CHARACTER_CARRY_LIMIT_KG,
+        );
+        planLegacyInventoryMetadata(characterId, before, after);
+      }
+      // Throws before writing. No marker means no gift, never a gift without a marker.
+      emitLifecycleEvent(...clothingEvent(ctx, characterId, equipmentSlot), {
+        reason: "gift",
+        given: garment ? garment.definitionId : "",
+      });
+    } catch {
+      continue;
+    }
+    if (garment) given.push(garment);
+  }
+  if (!given.length) return;
+  for (const row of given) {
+    ctx.db.inventoryItem.insert(row);
+    commitPin(ctx, defs, row.id);
+  }
+  ctx.db.inventoryState.characterId.update({
+    ...state,
+    revision: state.revision + 1n,
+  });
+  synchronizeLegacyInventory(ctx, characterId, before);
 }
