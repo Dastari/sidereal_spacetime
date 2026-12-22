@@ -1,5 +1,6 @@
 /** One bounded server-owned correction of existing authored fixed-nozzle installations.
  * Uses the normal dirty queue; never replaces a ship or edits its pinned hardware. */
+import { dropJets } from "./shown-figures";
 import type { Infer } from "spacetimedb/server";
 import type { constructionInstance } from "./construction-tables";
 import type { gameShipAccess } from "./game-ship-access-tables";
@@ -126,6 +127,7 @@ export function queueWayfarerFixedMainCorrection(
       output.throttle !== 0
     ) {
       db.actuatorOutput.id.update({ ...output, throttle: 0 });
+      dropJets(db, shipId);
       cleared++;
     }
   }
