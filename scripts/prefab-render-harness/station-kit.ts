@@ -127,7 +127,7 @@ void (async () => {
       const frame = {
         deck,
         player: people[0]!,
-        toCamera: [-Math.sin(a), -Math.cos(a)] as [number, number],
+        toCamera: [Math.sin(a), -Math.cos(a)] as [number, number],
         people: people.map(([px, py]) => ({ deck, x: px, y: py })),
         dt: Infinity,
       };
