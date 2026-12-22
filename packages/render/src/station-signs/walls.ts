@@ -7,7 +7,7 @@ import {
 } from "@sidereal/sim/station-wall-signs";
 import { SignPage, signColor, type SignQuads } from "./quads";
 
-const INK = signColor("#2b3037"),
+const INK = signColor("#14181d"),
   SLASH = signColor("#c8403a"),
   PALE = signColor("#e4e7ea");
 

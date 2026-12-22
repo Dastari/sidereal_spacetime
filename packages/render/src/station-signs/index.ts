@@ -24,6 +24,7 @@ import {
   stationFloor,
   type FloorPrint,
 } from "@sidereal/sim/station-floor-signs";
+import { stationFixtureSize } from "@sidereal/sim/station-structure";
 import {
   stationRoofPrints,
   stationWallPrints,
@@ -42,6 +43,7 @@ import { neonStrokes } from "./neon-strokes";
 import {
   berthBoard,
   doorSign,
+  gateSign,
   NEON_BOARD,
   NEON_CODE_M,
   overheadSign,
@@ -150,6 +152,8 @@ export function createStationSigns(
   const boards = plan.fixtures.some((f) => f.kind === "berth-board")
     ? stationBerthBoards(plan, stationWays(plan))
     : [];
+  const gates = plan.fixtures.filter((f) => f.kind === "scanner-gate");
+  const shutGates = new Set<string>();
   let berths: ReadonlyMap<string, BerthNow> = new Map();
   const doors = stationDoorSigns(plan).filter((d) => d.kind !== "arch");
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
@@ -349,6 +353,15 @@ export function createStationSigns(
         want: 1,
       });
     }
+    for (const gate of gates)
+      if (gate.room === id)
+        gateSign(
+          out,
+          gate.at,
+          z + (stationFixtureSize(gate)?.[2] ?? 2.4) + 0.05,
+          view,
+          !shutGates.has(gate.id),
+        );
     for (const spec of boards) {
       if (spec.room !== id) continue;
       const from = out.colors.length / 4;
@@ -501,6 +514,14 @@ export function createStationSigns(
       if ((doorStates.get(door) ?? "open") === state) return;
       doorStates.set(door, state);
       for (const sign of doors) if (sign.door === door) repaint(sign.from);
+    },
+    /** A scanner gate lets people through (green) or not (red). */
+    setGate(id: string, open: boolean) {
+      if (open !== shutGates.has(id)) return;
+      if (open) shutGates.delete(id);
+      else shutGates.add(id);
+      const gate = gates.find((g) => g.id === id);
+      if (gate) repaint(gate.room);
     },
     /** The berths now, from the docking lane; the boards show them. */
     setBerths(list: readonly BerthNow[]) {

@@ -605,3 +605,16 @@ export function berthBoard(
   }
   return { at: spec.at, facing, width, height, bottom: foot };
 }
+
+/** Over a scanner gate: a green arrow through it, or a red no-entry mark. */
+export function gateSign(
+  out: SignQuads,
+  at: StationPoint,
+  bottom: number,
+  view: StationFacing,
+  go: boolean,
+) {
+  const lamp = STATE[go ? "open" : "locked"].color;
+  const page = board(out, at, bottom, 1.1, 0.9, view, lamp);
+  page.mark(go ? "arrow" : "no-entry", 0, 0, 0.62, 0.62, lamp, 1);
+}
