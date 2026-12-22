@@ -397,11 +397,9 @@ export function stationSigns(
         to: { room: room.id, district: district?.id },
         tile: tile(district ?? districts.get(room.district)!),
         name: district?.name ?? room.name,
-        // The deck number is only news when it is not this deck.
         code: district
           ? walkingDistance(step.distance)
-          : berthCode(berths) ||
-            (room.deck === fixture.deck ? shortCode(room) : room.code),
+          : berthCode(berths) || codeFrom(room, fixture.deck),
         link: linked
           ? { kind: step.node.link!.kind, toDeck: step.toDeck! }
           : undefined,
@@ -649,6 +647,11 @@ function chooseRows(
 /** Code painted large on floors and blade signs: 2-M1 becomes M1. */
 export const shortCode = (room: Pick<StationRoom, "code">) =>
   room.code.slice(room.code.indexOf("-") + 1);
+/** A room's code as said on some deck: the deck is only news on another one. */
+export const codeFrom = (
+  room: Pick<StationRoom, "code" | "deck">,
+  deck: number,
+) => (room.deck === deck ? "" : `Deck ${room.deck} · `) + shortCode(room);
 
 export interface StationDoorSign {
   door: string;

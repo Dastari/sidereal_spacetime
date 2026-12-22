@@ -11,7 +11,9 @@ import type {
 } from "@sidereal/content/station-plan";
 import {
   berthCode,
+  codeFrom,
   middle,
+  shortCode,
   stationGuide,
   stationWays,
   walkingDistance,
@@ -66,7 +68,7 @@ export function mapPlaces(ways: StationWays, here: WayPlace): MapPlace[] {
       return {
         room: room.id,
         name: room.name,
-        code: codes ? `${room.code} · ${codes}` : room.code,
+        code: codes ? `${shortCode(room)} · ${codes}` : shortCode(room),
         district: room.district,
         deck: room.deck,
         words: [
@@ -292,7 +294,7 @@ export function createStationMap(
             rect: b,
             a11y: {
               role: "button",
-              label: `${room.name}, ${room.code}`,
+              label: `${room.name}, ${shortCode(room)}`,
               selected: on,
             },
             action: () => select(room.id),
@@ -344,7 +346,7 @@ export function createStationMap(
       // Names where they fit, else codes; they stay readable over the way.
       for (const room of rooms) {
         const b = boxOf(room.rect);
-        const short = room.code.slice(room.code.indexOf("-") + 1);
+        const short = shortCode(room);
         const size = room.id === chosen ? 14 : 13;
         const quiet = room.access !== "public";
         const color = quiet ? palette.muted : palette.text;
@@ -484,11 +486,17 @@ export function createStationMap(
         : guide
           ? `${walkingDistance(guide.distance)} on foot`
           : "No way there on foot";
-    drawText(ui, `${room.code} · ${area.name} · ${distance}`, x, r.y + 33, {
-      size: 14,
-      color: palette.muted,
-      width: w,
-    });
+    drawText(
+      ui,
+      `${codeFrom(room, here.deck)} · ${area.name} · ${distance}`,
+      x,
+      r.y + 33,
+      {
+        size: 14,
+        color: palette.muted,
+        width: w,
+      },
+    );
     const button = { x, y: r.y + r.h - 48, w, h: 36 };
     if (guide) {
       const steps = guideSteps(plan, guide);

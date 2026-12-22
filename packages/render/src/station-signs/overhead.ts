@@ -208,14 +208,16 @@ function row(
   }
   if (r.more?.length) edge -= c.gap;
   if (r.link) {
-    page.text(
-      String(r.link.toDeck),
-      edge,
-      low - c.cap * 0.45,
-      c.cap * 0.9,
-      QUIET,
-      { align: "right", layer: 1 },
-    );
+    // The code of a room on another deck already names that deck.
+    if (!r.code.startsWith("Deck "))
+      page.text(
+        String(r.link.toDeck),
+        edge,
+        low - c.cap * 0.45,
+        c.cap * 0.9,
+        QUIET,
+        { align: "right", layer: 1 },
+      );
     page.mark(
       r.link.kind === "stair" ? "stair" : "lift",
       edge - 0.3 - c.tile * 0.4,
