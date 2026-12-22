@@ -55,6 +55,7 @@ import {
 import { createVoxelFace, loadVoxelFaceAtlas } from "./voxel-face";
 import {
   createFootPlanting,
+  slideWithinReach,
   solveTwoBone,
   leanSeatSpine,
   studyBootContact,
@@ -99,6 +100,8 @@ import {
 } from "./crew-asset-cache";
 
 type Mask = "full" | "upper" | "lower";
+/** How far the supporting hand may slide back on a fore-end that is out of reach, metres. */
+const GRIP_SLIDE = 0.045;
 /** Clips of the study that the first library did not have. */
 const SIT_DOWN = "sit_down" as VoxelCrewAction,
   STAND_UP = "stand_up" as VoxelCrewAction;
@@ -311,6 +314,7 @@ export async function createVoxelCrewVisual(
   let gripping = false;
   const gripScratch = new Matrix();
   const gripGoal = new Matrix();
+  const gripBack = new Vector3();
   let gripDriver: Track | undefined;
   let gripClip: VoxelCrewAction | undefined;
   const rigRoot = nodes.get("crew_rig") ?? visual;
@@ -505,6 +509,15 @@ export async function createVoxelCrewVisual(
     gripping = false;
     supportError = 0;
     if (!supportTarget || !joints.get("upper_arm.L")) return;
+    const chain = {
+      root: rigRoot,
+      upper: joints.get("upper_arm.L")!,
+      lower: joints.get("forearm.L")!,
+      end: joints.get("hand.L")!,
+      effector:
+        (study ? joints.get("prop.L") : socketNodes["socket.hand.L"]) ??
+        joints.get("hand.L")!,
+    };
     if (study) {
       const item = joints.get("prop.R");
       const hand = joints.get("prop.L");
@@ -530,6 +543,14 @@ export async function createVoxelCrewVisual(
       gripWeight = heldMotion?.rising
         ? 1
         : Math.max(gripWeight, gripDriver.weight);
+      Vector3.TransformNormalFromFloatsToRef(
+        0,
+        0,
+        1,
+        item.getWorldMatrix(),
+        gripBack,
+      );
+      slideWithinReach(chain, gripGoal, gripBack.normalize(), GRIP_SLIDE);
       // Keep authored motion as the starting point of a blend. Once settled,
       // skip the expensive solve when the baked grip is already on target.
       const current = hand.computeWorldMatrix(true);
@@ -545,15 +566,7 @@ export async function createVoxelCrewVisual(
     }
     supportError =
       solveTwoBone(
-        {
-          root: rigRoot,
-          upper: joints.get("upper_arm.L")!,
-          lower: joints.get("forearm.L")!,
-          end: joints.get("hand.L")!,
-          effector:
-            (study ? joints.get("prop.L") : socketNodes["socket.hand.L"]) ??
-            joints.get("hand.L")!,
-        },
+        chain,
         study ? gripGoal : supportTarget.computeWorldMatrix(true),
       ) * modelScale;
   }
