@@ -90,7 +90,8 @@ describe("station furniture", () => {
     "keeps %s inside its share of the picture",
     (room) => {
       expect(dress(room, 0)).toBeLessThan(400_000);
-      expect(dress(room, 1)).toBeLessThan(150_000);
+      // The warehouse is the largest: 432 crates in its racks.
+      expect(dress(room, 1)).toBeLessThan(165_000);
     },
   );
   it("leaves room for the walls in every view, all doors open", () => {

@@ -77,6 +77,32 @@
       "bytes": 130004
     }
   },
+  "blast-door-close": {
+    "count": 3,
+    "frames": 150240,
+    "channels": 1,
+    "opus": {
+      "sha256": "8dff606b071fa668526507b796627a6c545bf0038e1220c7e72f310bee068417",
+      "bytes": 79732
+    },
+    "mp3": {
+      "sha256": "a8d7563508d46df8b65ad0ce774a04f9c1a6c6659d1dc87ac4a9d4f186417577",
+      "bytes": 94580
+    }
+  },
+  "blast-door-open": {
+    "count": 3,
+    "frames": 121440,
+    "channels": 1,
+    "opus": {
+      "sha256": "a3a7058494f4e4e9aee02c8c3e261328fcdbc3d8bdd54e48325f4221d0678c8b",
+      "bytes": 64357
+    },
+    "mp3": {
+      "sha256": "f889586c2ef77891cd7033122ac0b5bb3af8097a840bb14c2315b600d6556f3c",
+      "bytes": 76580
+    }
+  },
   "blocked": {
     "count": 3,
     "frames": 39840,
@@ -168,6 +194,19 @@
       "bytes": 130004
     }
   },
+  "cabin-stop": {
+    "count": 3,
+    "frames": 49440,
+    "channels": 1,
+    "opus": {
+      "sha256": "998143ad2725cbd55d8bf936440036e44325a6c8a0eea21af6611a8710ddb6d1",
+      "bytes": 24902
+    },
+    "mp3": {
+      "sha256": "2b477b5de7b98e441f03bfebf289fef16c0d2a3e5eb186692aa764426248f84c",
+      "bytes": 31460
+    }
+  },
   "cannon": {
     "count": 5,
     "frames": 51840,
@@ -205,6 +244,32 @@
     "mp3": {
       "sha256": "7971d8093ef485954047a402cda6a60bccace2ea53530d3cd16be6e2b3d24af5",
       "bytes": 130004
+    }
+  },
+  "cargo-door-close": {
+    "count": 3,
+    "frames": 126240,
+    "channels": 1,
+    "opus": {
+      "sha256": "174fc742fab63781e37e892849fb3b623a71019cd5226a76a796aef52edecff8",
+      "bytes": 65404
+    },
+    "mp3": {
+      "sha256": "301c2b7e0ab1d51e2ea69588603f0ebea97b7916e9f17dbc9e76d0df80c5e831",
+      "bytes": 79460
+    }
+  },
+  "cargo-door-open": {
+    "count": 3,
+    "frames": 102240,
+    "channels": 1,
+    "opus": {
+      "sha256": "3825d32c24f872adf2bc35aafc1ccd3d79b5e18b91cb52f17cf8562f5445a769",
+      "bytes": 52375
+    },
+    "mp3": {
+      "sha256": "a7eef7707e2db5c692ab558777873199b78b2c95908a1d1dbfa1ca6fde4f0b38",
+      "bytes": 64580
     }
   },
   "caution": {
@@ -270,6 +335,45 @@
     "mp3": {
       "sha256": "7c6e82aae8ac8b05dda5692d084c7186104d7a5317c9930307958fa312d9a4ff",
       "bytes": 3620
+    }
+  },
+  "collar-in": {
+    "count": 2,
+    "frames": 155040,
+    "channels": 1,
+    "opus": {
+      "sha256": "2f507a962d73b95481c490e5e09710c05afd8c97186f07129c57cab13f9cb3e0",
+      "bytes": 52319
+    },
+    "mp3": {
+      "sha256": "33f996e0463fa1b7d2e45c209a81869d7b3245522e489af22080d2c22001958e",
+      "bytes": 65300
+    }
+  },
+  "collar-out": {
+    "count": 2,
+    "frames": 155040,
+    "channels": 1,
+    "opus": {
+      "sha256": "b57fa028b802a558ea225ff255645092aea37220c51a5b1381116350c24d77fb",
+      "bytes": 52037
+    },
+    "mp3": {
+      "sha256": "567b5187c93d53c4f34ac62f26407b8e96d124b3302203afbbfd412a357926b4",
+      "bytes": 65300
+    }
+  },
+  "collar-seal": {
+    "count": 2,
+    "frames": 83040,
+    "channels": 1,
+    "opus": {
+      "sha256": "24cc19fa1e5cf8f366cd929715899bf984165a8e77495a540fe2069ba1c23133",
+      "bytes": 28480
+    },
+    "mp3": {
+      "sha256": "ba99d565ee6ed32923f788e6e75c96a67d509f6366993f50dd5b2f381878de94",
+      "bytes": 35300
     }
   },
   "composite_fabricator": {
@@ -441,6 +545,32 @@
       "bytes": 20900
     }
   },
+  "dock-clamp": {
+    "count": 3,
+    "frames": 131040,
+    "channels": 1,
+    "opus": {
+      "sha256": "079231703371e743520ab6c53f6272ad7521fdb8de4d2f699f472f932e726850",
+      "bytes": 68808
+    },
+    "mp3": {
+      "sha256": "311b723715fe06533ef955ba8615f4d060466c0b98af7eacc740610194f1e324",
+      "bytes": 82580
+    }
+  },
+  "dock-release": {
+    "count": 3,
+    "frames": 83040,
+    "channels": 1,
+    "opus": {
+      "sha256": "6bb68cefc5ff7d3adfc65290059fb22c3a31767848939c3f81e8f58cf3e567ae",
+      "bytes": 41923
+    },
+    "mp3": {
+      "sha256": "8019c7220432a85f2fe93832042d9e15a393d5fdd3fb38aba7d285294e959050",
+      "bytes": 52580
+    }
+  },
   "docking": {
     "count": 1,
     "frames": 68640,
@@ -467,6 +597,19 @@
       "bytes": 69620
     }
   },
+  "door-crank": {
+    "count": 4,
+    "frames": 54240,
+    "channels": 1,
+    "opus": {
+      "sha256": "b716359cd292a517dacf3cd23a90006e4ca41f8214cf3251301fd74a30130911",
+      "bytes": 41170
+    },
+    "mp3": {
+      "sha256": "271bc89b65df0358b91ee60759c2f66b1573cfd160e12a902fdbd60b911941a7",
+      "bytes": 45860
+    }
+  },
   "door-open": {
     "count": 5,
     "frames": 63840,
@@ -478,6 +621,19 @@
     "mp3": {
       "sha256": "53210998c7794723c7151b9ba868e218738e67003d97ef97137e418b284f2f99",
       "bytes": 67220
+    }
+  },
+  "door-refused": {
+    "count": 3,
+    "frames": 23040,
+    "channels": 1,
+    "opus": {
+      "sha256": "a675c9d5c62cf07eaa64a9e05310712e0aa7242f7cb2bbdc78d537d66226bdb5",
+      "bytes": 16185
+    },
+    "mp3": {
+      "sha256": "01a97e0cd56624abef9e327b4676b707827f580148ef067bf1ec953ac3b24587",
+      "bytes": 14900
     }
   },
   "drive-lg": {
@@ -517,6 +673,84 @@
     "mp3": {
       "sha256": "7b759ac68eecfb4ffa22b64b399c2ad8169e17ec977f2f6db2fe124eb148392c",
       "bytes": 130004
+    }
+  },
+  "drone-alert": {
+    "count": 3,
+    "frames": 27840,
+    "channels": 1,
+    "opus": {
+      "sha256": "d488f139627411cc53e4c22fcb5430a1c9055f5afc6f6513f99b196335cd8df4",
+      "bytes": 18441
+    },
+    "mp3": {
+      "sha256": "24bd24d02cb7c65894749054f29e16e1b83acb093e703eca6c6805d9234f65a5",
+      "bytes": 18020
+    }
+  },
+  "drone-down": {
+    "count": 3,
+    "frames": 73440,
+    "channels": 1,
+    "opus": {
+      "sha256": "e2e84f34a8834729ad1a15c8130cc6c00a19f0b9d72c1d51e3ca605ab04997ef",
+      "bytes": 36745
+    },
+    "mp3": {
+      "sha256": "dd84c015940613f063e9f97ec956bf6559b324de9142d6a9db63b2f9b7e841cf",
+      "bytes": 46580
+    }
+  },
+  "drone-heavy": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "6fe420a3ffb883eebcad61be11dafed9f163887fb797077d36ef5e72c0b9e550",
+      "bytes": 98901
+    },
+    "mp3": {
+      "sha256": "4342ef36c3651d22f06c0c88435402d1611fe1101b063229049cc14619889d50",
+      "bytes": 130004
+    }
+  },
+  "drone-hover": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "e23fb04378f3c244924c330c5b5438787869d1625c60e5785428314712f4e5df",
+      "bytes": 100689
+    },
+    "mp3": {
+      "sha256": "5522f522f322a1553acadb6178a103fd1e0498dc99fcc66ab8749302a02aee04",
+      "bytes": 130004
+    }
+  },
+  "drone-siren": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "0335862bee1a54dd4f7752edd4a51f6041839f4dd89a9cd0a7587f54f4f4e003",
+      "bytes": 119090
+    },
+    "mp3": {
+      "sha256": "2d570e55b6a8ec61acc30e4b777d6eecb8dc458a3f6ba9a3edee28168fa5b771",
+      "bytes": 130004
+    }
+  },
+  "drone-wake": {
+    "count": 3,
+    "frames": 59040,
+    "channels": 1,
+    "opus": {
+      "sha256": "fe6cc7acc8bf3c0e36a8296736ab164671e51ba2539de7ea49ff097101c09dd8",
+      "bytes": 34056
+    },
+    "mp3": {
+      "sha256": "95461b18c295d997a041261f8d0c82296cf671bba2fcafd1237af3a7a2c4da7a",
+      "bytes": 37460
     }
   },
   "drydock": {
@@ -727,6 +961,58 @@
       "bytes": 27140
     }
   },
+  "glass-door-close": {
+    "count": 5,
+    "frames": 47040,
+    "channels": 1,
+    "opus": {
+      "sha256": "c229f91e04189c55f3093fcabf1a0085c1bc6c32a4e641e2665002871fe07fbf",
+      "bytes": 40457
+    },
+    "mp3": {
+      "sha256": "ebfebfec87075ac0fd0c17f2354d3d98202e5ce2a02454390479bc5fe3630e0a",
+      "bytes": 49700
+    }
+  },
+  "glass-door-open": {
+    "count": 5,
+    "frames": 39840,
+    "channels": 1,
+    "opus": {
+      "sha256": "d9e1f7b537f6daefc922aa24d23aaf7f4cccf8a37a3a40079dbc4a75c47606d5",
+      "bytes": 34063
+    },
+    "mp3": {
+      "sha256": "42238c13f9761eebc549235161205ccd8f8612d7dceea5aecda0eda62ace624d",
+      "bytes": 42020
+    }
+  },
+  "goods-doors-close": {
+    "count": 3,
+    "frames": 114240,
+    "channels": 1,
+    "opus": {
+      "sha256": "0751746926427393aaf5de47829510a73d0a653f9c3f56886e2190bb67c84550",
+      "bytes": 60342
+    },
+    "mp3": {
+      "sha256": "47f11b6a418a784adc96873b4c1097a45d7e22662aefb6f67d81304d5fd390b2",
+      "bytes": 72020
+    }
+  },
+  "goods-doors-open": {
+    "count": 3,
+    "frames": 95040,
+    "channels": 1,
+    "opus": {
+      "sha256": "36cc3599f710e22a3b147024542b93b2d2b36936c368d0c0b1439426f9e6db3b",
+      "bytes": 50034
+    },
+    "mp3": {
+      "sha256": "d2856dfaeed3d6c2fd0ab899c859dca1d2b64fd9338714d6ff32a096d34cf326",
+      "bytes": 60020
+    }
+  },
   "grating": {
     "count": 8,
     "frames": 20640,
@@ -920,6 +1206,58 @@
     "mp3": {
       "sha256": "c4c2c1aca08e8196ce4980c7ddb9874115e8e17a4e532e3c63a333a638cdd4cd",
       "bytes": 130004
+    }
+  },
+  "lift-arrive": {
+    "count": 3,
+    "frames": 27840,
+    "channels": 1,
+    "opus": {
+      "sha256": "0c1afe897cc7209d6f974650d5019e28dc31567bc5b736505fd0487af50942df",
+      "bytes": 17813
+    },
+    "mp3": {
+      "sha256": "6a82d3095101b1239eb0aba69cb0c8214516151dcc5ebe924ba778d82fdf4789",
+      "bytes": 18020
+    }
+  },
+  "lift-cabin": {
+    "count": 1,
+    "frames": 777600,
+    "channels": 1,
+    "opus": {
+      "sha256": "d731a5a78e1b4b4823aeed178a7e55312d4cfdbe8122d9246fce67e357b3bdf0",
+      "bytes": 98812
+    },
+    "mp3": {
+      "sha256": "64aa3dfa545136e404ea6eb0b220aa80094d134e0f8224281419ddec8b6947de",
+      "bytes": 130004
+    }
+  },
+  "lift-doors-close": {
+    "count": 4,
+    "frames": 61440,
+    "channels": 1,
+    "opus": {
+      "sha256": "5f01e11f32c72e5b62ea474e18250f10ea814fd076e1b312df7a5af2ec7200b7",
+      "bytes": 42827
+    },
+    "mp3": {
+      "sha256": "d73f066166f1d74c6f11fdbb77e421f5c40c398c81d6b8e194f31c89627a066f",
+      "bytes": 51860
+    }
+  },
+  "lift-doors-open": {
+    "count": 4,
+    "frames": 51840,
+    "channels": 1,
+    "opus": {
+      "sha256": "68255f41ac473742d51f376301d47f126335498238055260b55fcc2da3680dc8",
+      "bytes": 35580
+    },
+    "mp3": {
+      "sha256": "7837c5d55986ac3bc8e78b161091de230347b165ecd4e0c8dbc0e512b94e811b",
+      "bytes": 43700
     }
   },
   "lift-stop": {
@@ -1325,6 +1663,32 @@
       "bytes": 24980
     }
   },
+  "reactor-breaker-off": {
+    "count": 3,
+    "frames": 78240,
+    "channels": 1,
+    "opus": {
+      "sha256": "b87944ea793b6e3b4921242c8eae5f84fb08c464e72b71593366c61c834b699f",
+      "bytes": 38036
+    },
+    "mp3": {
+      "sha256": "13831000319d4ba547399e9de8a6231c235f6b6b12f1c85aa7a0d380256e019d",
+      "bytes": 49460
+    }
+  },
+  "reactor-breaker-on": {
+    "count": 3,
+    "frames": 102240,
+    "channels": 1,
+    "opus": {
+      "sha256": "7e5c7b2050a3f874d9ecc7599eb10b822e0647fec27fe9d601a3b9b146e563e5",
+      "bytes": 50988
+    },
+    "mp3": {
+      "sha256": "f912ed99947b24421ca4801e2b24fcc86fe486263a8b94d51eaaaa754dd77410",
+      "bytes": 64580
+    }
+  },
   "recycler": {
     "count": 1,
     "frames": 777600,
@@ -1481,6 +1845,32 @@
       "bytes": 24020
     }
   },
+  "shutter-down": {
+    "count": 3,
+    "frames": 97440,
+    "channels": 1,
+    "opus": {
+      "sha256": "5de2c47bd6a99bf0a592170d4598d00e015be37aea5ad7400b0046e970e71889",
+      "bytes": 53020
+    },
+    "mp3": {
+      "sha256": "9a7d061de8cfada0489a70832ec670089565dfbd4005d16202a79fc8bb773ed8",
+      "bytes": 61460
+    }
+  },
+  "shutter-up": {
+    "count": 3,
+    "frames": 95040,
+    "channels": 1,
+    "opus": {
+      "sha256": "98f6292fbbe3c6b19f69167a849271bf2af5c48fe3fdc44c3ce415bb57d44041",
+      "bytes": 50886
+    },
+    "mp3": {
+      "sha256": "eeb204c78e1b8d28e958c56e1870c70c5bd3196f7fffd20544f492cb753a8f89",
+      "bytes": 60020
+    }
+  },
   "smelter": {
     "count": 1,
     "frames": 777600,
@@ -1505,6 +1895,58 @@
     "mp3": {
       "sha256": "d86ea4875d8e50c82f75edd24192fe7f438a980455314b384b769fe9fab4a87e",
       "bytes": 26900
+    }
+  },
+  "station-dark": {
+    "count": 1,
+    "frames": 145440,
+    "channels": 1,
+    "opus": {
+      "sha256": "c3209b112909a519d8775e57a59d265a266720a7b0afe14bd108d6cfa63958ea",
+      "bytes": 22582
+    },
+    "mp3": {
+      "sha256": "addca4ac337a2e262015c3fa5f7549eb99029467fc16ad68a6982f62981571eb",
+      "bytes": 30980
+    }
+  },
+  "station-door-close": {
+    "count": 5,
+    "frames": 56640,
+    "channels": 1,
+    "opus": {
+      "sha256": "cb4bd45cbfb79cc71aaf6862d1ba19889575f8a248f01e55086fa695cf06ddab",
+      "bytes": 51271
+    },
+    "mp3": {
+      "sha256": "8d2e95bf56d96fc8cc0ac71a9121723029dfc6cdd6013f0c07ba14a6b1b66ac3",
+      "bytes": 59540
+    }
+  },
+  "station-door-open": {
+    "count": 5,
+    "frames": 47040,
+    "channels": 1,
+    "opus": {
+      "sha256": "d2400070aec2f2792e56b9ab55e69fdc0058cba614412c14b2539b1c9b03c6ae",
+      "bytes": 40988
+    },
+    "mp3": {
+      "sha256": "e532b6001c809842a15a3d7a68a525b597f8100639c21c075724e7e270716d88",
+      "bytes": 49700
+    }
+  },
+  "station-light": {
+    "count": 1,
+    "frames": 140640,
+    "channels": 1,
+    "opus": {
+      "sha256": "9ea81d8adc3cd480306dd8882c95824aa0be43e1af1205b45ff724b5ebd8376d",
+      "bytes": 25079
+    },
+    "mp3": {
+      "sha256": "bdd7addbbafd583f3945cc2606397b36a0550fa43c94fe15c7ed7cc1ecd8060b",
+      "bytes": 30020
     }
   },
   "step": {

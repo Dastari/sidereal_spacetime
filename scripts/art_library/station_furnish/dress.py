@@ -77,6 +77,8 @@ def of_plan(room):
     x0, y0 = ROOMS[room]["rect"][:2]
     out = []
     for f in PLAN["fixtures"]:
+        if f["room"] == room and f["kind"] == "scanner-gate":  # two posts, 1.2 m clear
+            out += [box(a, -0.6, b, 0.6, 2.6, (f["at"][0] - x0, f["at"][1] - y0), f["rotationDeg"]) for a, b in ((-1.14, -0.6), (0.6, 1.14))]
         size = f.get("size") or PLAN_SIZE.get(f["kind"])
         if f["room"] == room and size and f["kind"] not in ("drone-pad", "sign-hanging"):
             out.append(box(-size[0] / 2, -size[1] / 2, size[0] / 2, size[1] / 2, size[2], (f["at"][0] - x0, f["at"][1] - y0), f["rotationDeg"]))

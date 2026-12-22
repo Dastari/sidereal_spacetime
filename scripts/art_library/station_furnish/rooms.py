@@ -455,25 +455,22 @@ def atrium():
 def security():
     """The checkpoint between the Wharf side and the Atrium: people walk north and south."""
     r = Room("security")
-    r.put("gate.scan.wide", 12, 3)
-    for x in (6.85, 17.15):
-        r.put("gate.scan", x, 3)
-    for x, turn in ((8.8, 90), (15.2, 270)):
-        b = r.put("scan.bag", x, 3, turn)
+    # The plan's three gates (drawn by the kit) stand at x 6.3, 9.3 and 12.3; their ways stay free north and south.
+    for x, turn in ((3.6, 90), (15.0, 270)):
+        b = r.put("scan.bag", x, 3.4, turn)
         r.on(b, "goods.1", "tray.bag")
         r.on(b, "goods.2", "tray.bag")
-    for x in (4.85, 19.15):  # belts close the gaps beside the gates
-        r.put("belt.queue.2", x, 3)
-        r.put("post.queue", x - 1, 3)
-        r.put("post.queue", x + 1, 3)
+    for x in (17.0, 19.0):  # belts close the gap to the guard
+        r.put("belt.queue.2", x, 3.5)
+        r.put("post.queue", x - 1, 3.5)
+    r.put("post.queue", 20.0, 3.5)
     b = r.put("booth.guard", 20.9, 4.8)
     r.on(b, "top.1", "top.monitor", 180)
     r.wall("n", 0.8, ["locker.row.2"])
-    r.wall("s", 0.8, ["locker.row.2"])
     r.wall("s", 21.4, ["bench.2"])
-    r.person("crew.b", 7.7, 4.9, 330)
-    r.person("crew.a", 6.85, 1.4, 180)
-    r.person("crew.c", 11.6, 4.3, 0)
+    r.person("crew.b", 7.8, 5.2, 330)
+    r.person("crew.a", 6.3, 1.4, 180)
+    r.person("crew.c", 12.3, 3.5, 0)
     r.person("crew.b", 20.9, 5.0, 0)
     r.person("crew.e", 13.0, 1.5, 180)
     r.person("crew.d", 17.1, 4.4, 20)

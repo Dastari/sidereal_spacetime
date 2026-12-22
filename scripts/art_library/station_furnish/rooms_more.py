@@ -105,14 +105,14 @@ def eva():
 
 def interview():
     r = Room("interview")
-    t = r.put("table.cafe", 3.0, 2.6)
+    t = r.put("table.cafe", 3.4, 1.75)
     r.on(t, "top.1", "top.tablet")
-    for a, x, y in ((180, 3.0, 1.75), (0, 3.0, 3.45)):
+    for a, x, y in ((90, 2.55, 1.75), (270, 4.25, 1.75)):
         r.put("chair.cafe", x, y, a)
     r.wall("n", 0.6, ["slats.2", "shelf.office"])
     r.wall("w", 1.0, ["bench.2"])
     r.green(5.2, 0.9, "plant.sword")
-    r.put("rug.3", 3.0, 3.0)
+    r.put("rug.3", 3.4, 1.9)
     return r
 
 
@@ -314,15 +314,15 @@ def lobby():
     r.wall("n", 8.0, ["bench.2", "bench.2", 0.3, "vend.drink", "vend.snack", 0.3, "bench.2", "bench.2", 0.3, "bin.sort"])
     r.wall("n", 40.0, ["locker.row.2"] * 4 + [0.4, "bench.2", "bench.2", 0.4, "vend.drink"])
     r.wall("s", 10.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
-    run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 22.4, 2.2)
+    run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 19.8, 2.2)
     r.on(run[1], "top.1", "top.monitor", 180)
-    r.wall("s", 56.0, ["bench.2", "bench.2", 0.4, "locker.row.2"])
+    r.wall("s", 58.4, ["bench.2", "bench.2", 0.4, "locker.row.2"])
     r.hedge(37.9, 1.1)
     r.green(1.1, 7.0)
     r.green(66.8, 7.0, "plant.fern")
-    r.green(19.4, 1.1, "plant.sword")
-    r.person("crew.c", 24.4, 1.0 + 2.2, 0)
-    r.person("crew.b", 26.0, 0.9, 180)
+    r.green(18.6, 1.1, "plant.sword")
+    r.person("crew.c", 21.8, 1.0 + 2.2, 0)
+    r.person("crew.b", 23.4, 0.9, 180)
     r.person("crew.a", 14.0, 6.0, 30)
     return r
 
@@ -331,9 +331,10 @@ def ready():
     r = Room("ready")
     for side in "ns":
         r.wall(side, 0.9, ["locker.row.2"])
-        r.wall(side, 8.9, ["locker.row.2"])
+    r.wall("n", 8.9, ["locker.row.2"])
+    r.put("console.end", 10.5, 1.25, 180)
     r.put("bench.2", 2.4, 5.6)
-    r.put("bench.2", 9.2, 2.6)
+    r.put("bench.2", 7.6, 2.2)
     r.put("bench.2", 9.2, 5.6)
     r.person("crew.b", 6.6, 3.4, 60)
     r.person("sit.a", 2.0, 5.6, 0)
@@ -847,7 +848,8 @@ def dcontrol():
     r.consoles(9.0, 4.4, 3, 180)
     r.consoles(9.0, 8.8, 3, 180)
     r.wall("n", 1.0, ["locker.row.2", "shelf.office", "shelf.office", 0.3, "vend.drink"])
-    r.wall("e", 5.0, ["cabinet.power"] * 4)
+    r.wall("e", 4.2, ["cabinet.power"] * 3)
+    r.put("console.end", 10.5, 9.0, 90)
     r.green(1.1, 15.6)
     r.wall("w", 6.4, ["bench.2"])
     r.person("sit.b", 6.0, 3.2, 0)
@@ -1067,7 +1069,7 @@ def factory():
     r.wall("w", 43.6, ["locker.row.2", 0.4, "bench.work.3", 0.4, "crate.stack.b", 0.4, "tank.2"])
     r.wall("e", 2.0, ["tank.4", 0.3, "tank.4", 0.3, "tank.4", 0.5, "cabinet.power", "cabinet.power", 0.5, "crate.stack.a", "crate.stack.b", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.5, "crate.stack.a", 0.4, "barrel.4", "barrel.4", 0.5, "bench.work.3"])
     r.wall("s", 2.0, ["crate.stack.b", "crate.stack.a", 1.0, "gantry.4", "gantry.4", "gantry.4", "gantry.4", 1.0, "crate.stack.a", "crate.stack.b", 1.0, "barrel.4", "barrel.4", 1.0, "hopper.4", 0.4, "hopper.4"])
-    for x, y in ((12.0, 46.0), (26.0, 46.0), (44.0, 46.0)):
+    for x, y in ((15.4, 45.4), (26.0, 46.0), (44.0, 46.0)):
         r.put("arm.loader", x, y, 180)
         r.put("cart.tool", x + 2.6, y + 1.4, 30, "cargo:red")
     for y, kinds in ((33.0, ("fabricator_sm", "composite_fabricator", "recycler")), (19.0, ("smelter", "advanced_alloy_forge", "composite_fabricator"))):
