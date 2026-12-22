@@ -1,0 +1,268 @@
+import { expect, test } from "vitest";
+import { kitFixture } from "../kit/test-fixture";
+import { createMachineWindow, machineWindowSize } from "./machine-window";
+import { STATE_SAMPLES, stateSample } from "./gallery";
+import { lengthText, rateText } from "./status";
+import {
+  createMachineBench,
+  hardestMachine,
+  MACHINE_BENCHES,
+  type BenchOptions,
+  type MachineBenchId,
+} from "./samples";
+import { MACHINE_SIZES } from "@sidereal/content/factory";
+import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { machineView, type MachineSnapshot } from "./view";
+
+const SIZES = [
+  [1920, 1080],
+  [844, 390],
+  [390, 844],
+  [320, 568],
+] as const;
+function mount(
+  id: MachineBenchId,
+  width = 1200,
+  height = 900,
+  over: Partial<MachineSnapshot> = {},
+) {
+  const f = kitFixture(width, height);
+  const bench = createMachineBench(MACHINE_BENCHES[id] as BenchOptions);
+  const window = createMachineWindow(f.ui, "m");
+  const state = { over };
+  f.ui.draw = () => {
+    const v = bench.view(state.over);
+    const { w, h } = machineWindowSize(v, width, height);
+    window.draw({ x: 20, y: 60, w: w - 36, h: h - 72 }, v, {
+      ...bench.actions,
+      dismissRefusal: () => {
+        state.over = {};
+      },
+    });
+  };
+  f.paint();
+  return { ...f, f, bench, window, state };
+}
+
+test("every state draws at desktop, phone and 320 px sizes with controls inside", () => {
+  for (const [width, height] of SIZES)
+    for (const { id } of STATE_SAMPLES) {
+      const f = kitFixture(width, height);
+      const { view, bench } = stateSample(id);
+      const window = createMachineWindow(f.ui, "m");
+      const { w, h } = machineWindowSize(view, width, height);
+      const r = { x: 6, y: 50, w: w - 24, h: h - 62 };
+      f.ui.draw = () => window.draw(r, view, bench.actions);
+      f.paint();
+      for (const { id: hit, rect } of f.ui.hits) {
+        expect(rect.x, hit).toBeGreaterThanOrEqual(r.x - 1);
+        expect(rect.x + rect.w, `${id} ${width} ${hit}`).toBeLessThanOrEqual(
+          r.x + r.w + 1,
+        );
+      }
+    }
+});
+
+test("a player loads, starts, pauses and collects with the window's controls", () => {
+  const m = mount("small-smelter");
+  m.click("m-load");
+  expect(m.bench.plant.input["iron-ore"]).toBe(64);
+  m.click("m-batches-next");
+  m.click("m-start");
+  expect(m.bench.view().order).toMatchObject({ active: true, batches: 2 });
+  for (let i = 0; i < 8; i++) m.bench.tick();
+  m.paint();
+  m.click("m-pause");
+  expect(m.bench.view().state).toBe("paused");
+  m.click("m-pause");
+  expect(m.bench.view().state).not.toBe("paused");
+  m.click("m-take");
+  expect(m.bench.bag["iron-ingot"]).toBe(8);
+  m.click("m-cancel");
+  expect(m.bench.bag["iron-ore"]).toBe(110);
+});
+
+test("dragging a carried stack loads it, and the output takes nothing", () => {
+  const m = mount("small-smelter");
+  const from = m.find("m-carried-0").rect,
+    to = m.find("m-input").rect,
+    out = m.find("m-output").rect;
+  m.drag("m-carried-0", out.x - from.x + 10, out.y - from.y + 10);
+  expect(m.bench.plant.input["iron-ore"] ?? 0).toBe(0);
+  m.drag("m-carried-0", to.x - from.x + 10, to.y - from.y + 10);
+  expect(m.bench.plant.input["iron-ore"]).toBe(64);
+  // Full now: the next stack is offered as disabled.
+  expect(m.find("m-carried-0").disabled).toBe(true);
+});
+
+test("the dragged stack follows the pointer, and only while it is held", () => {
+  const seen: string[] = [];
+  const f = kitFixture(1200, 900);
+  const bench = createMachineBench(
+    MACHINE_BENCHES["small-smelter"] as BenchOptions,
+  );
+  const window = createMachineWindow(f.ui, "m", {
+    art: {
+      item: (id) => {
+        seen.push(id);
+        return undefined;
+      },
+    },
+  });
+  // Counts the last frame only: one paint can take several.
+  f.ui.draw = () => {
+    seen.length = 0;
+    window.draw({ x: 20, y: 60, w: 880, h: 660 }, bench.view(), bench.actions);
+  };
+  const drawn = () => {
+    f.paint();
+    return seen.filter((id) => id === "iron-ore").length;
+  };
+  const before = drawn();
+  const { x, y } = f.find("m-carried-0").rect;
+  f.pointer("pointerdown", x + 10, y + 10);
+  f.pointer("pointermove", x + 90, y - 40);
+  expect(drawn()).toBe(before + 1);
+  f.pointer("pointerup", x + 90, y - 40);
+  expect(drawn()).toBe(before);
+});
+
+test("keyboard and controller reach the same loading path", () => {
+  const m = mount("small-smelter");
+  m.ui.focus = "m-carried-0";
+  m.ui.keyboard = true;
+  m.key("Enter");
+  expect(m.bench.plant.input["iron-ore"]).toBe(64);
+});
+
+test("connected machines never offer hand loading, and small ones no ports", () => {
+  const m = mount("medium-smelter");
+  expect(m.ui.hits.some((h) => /input|carried|output/.test(h.id))).toBe(false);
+  m.click("m-power");
+  expect(m.bench.view().state).toBe("off");
+  m.click("m-power");
+  expect(m.bench.view().state).not.toBe("off");
+  expect(mount("small-smelter").bench.view().ports).toEqual([]);
+});
+
+test("a waiting command turns every control off", () => {
+  const m = mount("small-smelter", 1200, 900, { pending: "Loading iron ore" });
+  for (const id of ["m-input", "m-start", "m-change"])
+    expect(m.find(id).disabled, id).toBe(true);
+});
+
+test("the recipe list searches ingredients, shows what is missing and chooses", () => {
+  const m = mount("small-smelter");
+  m.click("m-change");
+  m.click("m-search");
+  m.type("copper");
+  expect(m.ui.hits.some((h) => h.label === "Copper cathode, ready")).toBe(true);
+  expect(m.ui.hits.some((h) => h.label === "Iron ingot, ready")).toBe(false);
+  m.click("Copper cathode, ready");
+  m.click("m-make");
+  expect(m.bench.plant.target).toBe("copper-cathode");
+  expect(m.window.picking).toBe(false);
+});
+
+test("a phone chooses a recipe with one tap", () => {
+  const m = mount("small-smelter", 390, 844);
+  m.click("m-change");
+  m.click("Nickel ingot, ready");
+  expect(m.bench.plant.target).toBe("nickel-ingot");
+});
+
+test("the recipe is locked while a batch is under way", () => {
+  const m = mount("small-smelter");
+  m.click("m-load");
+  m.click("m-start");
+  m.bench.tick();
+  m.paint();
+  expect(m.find("m-change").disabled).toBe(true);
+});
+
+test("a refusal takes the strip until the player has read it", () => {
+  const m = mount("small-smelter", 1200, 900, { refused: "Too far away." });
+  expect(m.ui.hits.some((h) => h.id === "m-load")).toBe(false);
+  m.click("m-dismiss");
+  m.click("m-load");
+  expect(m.bench.plant.input["iron-ore"]).toBe(64);
+});
+
+test("a mixed belt is not reported as a missing one", () => {
+  const items = createMachineBench(
+    MACHINE_BENCHES["medium-smelter"] as BenchOptions,
+  )
+    .view()
+    .inputs.map((i) => i.item);
+  const link = {
+    port: "solid_in",
+    items,
+    via: "belt" as const,
+    state: "moving" as const,
+    other: { id: "floor", name: "Sorting belt" },
+  };
+  const m = mount("medium-smelter", 1200, 900, {
+    links: [link],
+    mixedBelts: true,
+  });
+  expect(m.ui.hits.some((h) => h.id === "m-power")).toBe(true);
+  expect(m.bench.view(m.state.over).stop?.title).not.toMatch(/^No belt/);
+});
+
+test.each(Object.keys(FACILITIES) as Facility[])(
+  "%s fits every size and screen with its hardest recipes",
+  (facility) => {
+    const catalog = manufacturingCatalog();
+    const actions = { choose() {}, load() {}, unload() {}, setOn() {} };
+    for (const size of MACHINE_SIZES)
+      for (const by of ["parts", "name"] as const) {
+        const view = machineView(hardestMachine(catalog, facility, size, by));
+        for (const [width, height] of SIZES) {
+          const f = kitFixture(width, height);
+          const window = createMachineWindow(f.ui, "m");
+          const { w, h } = machineWindowSize(view, width, height);
+          const r = { x: 6, y: 50, w: w - 24, h: h - 62 };
+          f.ui.draw = () => window.draw(r, view, actions);
+          f.paint();
+          for (const { id, rect } of f.ui.hits) {
+            expect(rect.x, id).toBeGreaterThanOrEqual(r.x - 1);
+            expect(rect.x + rect.w, `${size} ${width} ${id}`).toBeLessThan(
+              r.x + r.w + 2,
+            );
+          }
+        }
+      }
+  },
+);
+
+test("a phone on its side shows supplies, production and the way out at once", () => {
+  const f = kitFixture(844, 390);
+  const bench = createMachineBench(MACHINE_BENCHES["small-smelter"]);
+  const window = createMachineWindow(f.ui, "m");
+  f.ui.draw = () =>
+    window.draw({ x: 18, y: 58, w: 796, h: 314 }, bench.view(), bench.actions);
+  f.paint();
+  const load = f.ui.hits.find((h) => h.id === "m-load")!;
+  const start = f.ui.hits.find((h) => h.id === "m-start")!;
+  expect(load.rect.y).toBe(start.rect.y);
+  // Nothing in the column scrolls, so its list takes no wheel or drag.
+  expect(f.ui.hits.some((h) => h.id.startsWith("m-side") && h.drag)).toBe(
+    false,
+  );
+});
+
+test("long jobs read in hours and slow rates per day", () => {
+  expect([5, 119, 120, 150, 3600, 18_071].map(lengthText)).toEqual([
+    "5 s",
+    "119 s",
+    "2 min",
+    "2 min 30 s",
+    "1 h",
+    "5 h 1 min",
+  ]);
+  expect(lengthText(7199)).toBe("2 h");
+  expect(rateText(9, 8)).toBe("67.5 / min");
+  expect(rateText(1, 180)).toBe("20 / h");
+  expect(rateText(1, 18_071)).toBe("4.8 / day");
+});

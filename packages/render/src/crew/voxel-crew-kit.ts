@@ -25,6 +25,7 @@ import {
   loadArmedClips,
   fitStudyDataPad,
   fitStudyHeldProp,
+  studyHandScale,
   studyItemPalette,
 } from "./voxel-held-item";
 import {
@@ -462,12 +463,14 @@ export async function equipVoxelCrewItem(
   // A later preview can already own the rig. Let the caller dispose this
   // stale mesh without installing a contact observer or clearing the new pose.
   if (!current()) return visual;
-  if (crew.study) fitStudyHeldProp(visual.root, cls);
+  const stock = crew.study
+    ? fitStudyHeldProp(visual.root, cls, studyHandScale(item))
+    : undefined;
   if (crew.study && item.id === "data-pad") {
     fitStudyDataPad(visual.root);
     visual.setPalette(studyItemPalette(crew.appearance, item));
   }
-  crew.setArmedClass(cls);
+  crew.setArmedClass(cls, stock);
   const updateSupport = () => {
     if (crew.study) visual.setSightDeployed(crew.raisedSight);
     crew.setSupportTarget(

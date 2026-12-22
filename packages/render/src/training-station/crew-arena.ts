@@ -107,10 +107,10 @@ const blocks = [...cover, ...dummies];
 /** Where the plan of the test factory starts, and the free deck around it. */
 export const hall = { x: LANES.Factory, y: -16, margin: 3 };
 export const spawn = (lane: Lane) => ({
-  x: LANES[lane] - (lane === "Factory" ? 1.5 : 0),
+  x: LANES[lane] + (lane === "Factory" ? 4.5 : 0),
   y:
     lane === "Factory"
-      ? // The west end of the aisle between the ore stores.
+      ? // In the aisle, between the two ore stores.
         hall.y + 11.5
       : lane === "Range"
         ? 9
