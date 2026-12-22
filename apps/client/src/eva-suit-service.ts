@@ -205,7 +205,9 @@ export function suitRows(
     { kind: "heading", text: "Service" },
     {
       kind: "text",
-      text: "Refills oxygen, battery and propellant and repairs the seal.",
+      text: outside
+        ? "Only aboard a powered, pressurised ship."
+        : "Refills oxygen, battery and propellant and repairs the seal.",
     },
     {
       kind: "button",
