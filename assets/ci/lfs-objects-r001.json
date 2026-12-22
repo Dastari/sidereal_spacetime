@@ -16583,6 +16583,26 @@
           "bytes": 728
         }
       ]
+    },
+    {
+      "path": "assets/ci/conveyor-r002-lfs.tar.xz",
+      "bytes": 979240,
+      "sha256": "46849880957e42b5a511da17ef7e50163c6da64ee5b6c0071a254329397c3819",
+      "status": "Conveyor pieces r002 and belt-sized goods r001 for the test factory. Draft, owner review pending.",
+      "objects": [
+        {
+          "sha256": "1b02d2c3421206172b8243c2b565f79a87a81e695477a0d36bf28ed106498b50",
+          "bytes": 868840
+        },
+        {
+          "sha256": "6d0ab17a1595bfb263e6d3c533435aeedc037fe86a8bab8274b07deab0128f44",
+          "bytes": 3158184
+        },
+        {
+          "sha256": "8ccba508fe044146286cb0fcf20eee9753f5f5cdf8d925521dd0687591f44f05",
+          "bytes": 3205980
+        }
+      ]
     }
   ]
 }
