@@ -18,6 +18,7 @@ import { bootProfiles, type BootProfile } from "./crew-boot-profile";
 import { createCrewGaze } from "./crew-gaze";
 import { createHeadCut } from "./crew-visor";
 import { createCrewStride, type StrideInput } from "./crew-stride";
+import { createMedkitClip, isMedkitClip } from "./crew-medkit-clips";
 import { createCrewUse } from "./crew-use";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
@@ -769,10 +770,17 @@ export async function createVoxelCrewVisual(
     studyAnimationSource?.animationGroups.map((group) => [group.name, group]) ??
       [],
   );
-  const hasClip = (name: string) => clips.has(name) || studyClips.has(name);
-  const ensureClip = (name: string) => {
+  const hasClip = (name: string) =>
+    clips.has(name) || studyClips.has(name) || (study && isMedkitClip(name));
+  const ensureClip = (name: string): AnimationGroup | undefined => {
     const existing = clips.get(name);
     if (existing) return existing;
+    if (study && isMedkitClip(name)) {
+      const built = createMedkitClip(name, ensureClip("idle")!);
+      clips.set(name, built);
+      owned.push(built);
+      return built;
+    }
     const source = studyClips.get(name);
     if (!source) return undefined;
     const clone = source.clone(
@@ -1277,11 +1285,14 @@ export async function createVoxelCrewVisual(
   };
 
   const startOneShot = (clip: VoxelCrewAction, motion: VoxelCrewMotion) => {
+    clip = resolveClip(clip);
     if (poseClass(motion) === "pistol1h" && clip.startsWith("pistol."))
       clip = clip.replace("pistol.", "pistol1h.") as VoxelCrewAction;
     const layer = voxelCrewActionLayer(clip, motion.moving || !!motion.eva);
     const group = groupFor(clip, layer === "upper" ? "upper" : "full");
     if (!group) return;
+    // Babylon does not start a group again that is still fading out from being broken off.
+    if (group.isStarted && isMedkitClip(clip)) group.goToFrame(group.from);
     oneShot = { clip, layer, group };
     group.onAnimationGroupEndObservable.addOnce(() => {
       if (oneShot?.group === group) {
@@ -1660,6 +1671,12 @@ export async function createVoxelCrewVisual(
     play(action: VoxelCrewAction) {
       if (operatorPose) return;
       if (!options.mannequin) startOneShot(action, lastMotion);
+    },
+    /** Break an action off. The body goes back to what it was doing. */
+    stop(action: VoxelCrewAction) {
+      if (oneShot?.clip !== resolveClip(action)) return;
+      oneShot = undefined;
+      apply(lastMotion);
     },
     /** The r002/r003 equipment pose controller targets the legacy 16-bone rig; not available here. */
     createPoseController: undefined,
