@@ -49,8 +49,11 @@ const NEAR_M = 6;
 /** While moving, a correction adds or takes this much: 4% of the walking speed. */
 const ALONG_MPS = 0.19;
 const ACROSS_MPS = 0.38;
-/** Below the pace where the legs move, so a small correction at rest is a drift. */
+/** Below the pace where the legs move, so a correction at rest of a few centimetres
+ * is an unseen drift. A larger one takes a step, or the feet would slide. */
 const REST_MPS = 0.25;
+const SETTLE_M = 0.06;
+const SETTLE_MPS = 2;
 const LARGE_M = 0.6;
 /** Paused walking is repaid by the server within about a second. Only when every
  * accepted position of this long is late has walking time really been lost. */
@@ -110,6 +113,10 @@ export function createWalkPrediction() {
   /** The server keeps walking slower than predicted. Replay it until release. */
   let suspended = false;
   let walked: { intent: string; speed: number } | undefined;
+  /** Direction of the last predicted travel. */
+  let travel: Point = [0, 0];
+  let settling = false,
+    steppingBack = false;
 
   let near:
     | { source: DeckCollisionFrame; at: Point; frame: DeckCollisionFrame }
@@ -119,6 +126,7 @@ export function createWalkPrediction() {
     steps = [];
     ages = [];
     refused = undefined;
+    settling = steppingBack = false;
     sinceAccepted = serverSteps = stuck = 0;
   }
   function walk(deck: DeckCollisionFrame, from: Point, delta: Point): Point {
@@ -271,6 +279,9 @@ export function createWalkPrediction() {
       suspended = false;
       clear();
     },
+    /** The body takes a short step back onto the server's position. It should keep
+     * facing the way it walked. */
+    steppingBack: () => steppingBack,
     /** Moves the shown body. False hands this frame to the accepted replay. */
     advance(shown: Shown, input: WalkPredictionInput): boolean {
       const seconds = Math.max(0, Math.min(1, input.seconds));
@@ -394,6 +405,12 @@ export function createWalkPrediction() {
       let ox = shown.localX + tx - at[0],
         oy = shown.localY + ty - at[1];
       const off = Math.hypot(ox, oy);
+      steppingBack = false;
+      if (travelled > 1e-9) {
+        settling = false;
+        travel = [tx, ty];
+      }
+      if (off < 1e-6) settling = false;
       if (off < 1e-6 || off > 8) {
         [shown.localX, shown.localY] = at;
         return true;
@@ -411,10 +428,10 @@ export function createWalkPrediction() {
         ox = along * ux - across * uy;
         oy = along * uy + across * ux;
       } else {
-        const left = Math.max(
-          0,
-          1 - ((off > 0.3 ? off * 2.5 : REST_MPS) * seconds) / off,
-        );
+        settling ||= off > SETTLE_M;
+        steppingBack = settling && ox * travel[0] + oy * travel[1] > 0;
+        const pace = settling ? Math.max(SETTLE_MPS, off * 2.5) : REST_MPS;
+        const left = Math.max(0, 1 - (pace * seconds) / off);
         ox *= left;
         oy *= left;
       }

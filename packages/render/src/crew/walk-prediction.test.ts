@@ -110,6 +110,7 @@ function session(options: {
     dt: number;
     shown: Point;
     speed: number;
+    back: boolean;
     server: Point;
     truth: Point;
     predicted: boolean;
@@ -206,6 +207,7 @@ function session(options: {
           shown: [shown.localX, shown.localY],
           speed:
             Math.hypot(shown.localX - before[0], shown.localY - before[1]) / dt,
+          back: prediction.steppingBack(),
           server: view.body,
           truth: body,
           predicted,
@@ -240,9 +242,13 @@ function expectSteady(
 }
 /** After the stop: never far off, no jump, and on the server position in the end. */
 function expectSettled(samples: Sample[], stopAt: number, off = 0.5) {
+  // Below 0.3 m/s the legs stand still: only a few centimetres may pass that way.
+  let slid = 0;
   for (const s of between(samples, stopAt + 0.02, 99)) {
     expect(s.speed * s.dt).toBeLessThan(0.12);
+    if (s.speed < 0.3) slid += s.speed * s.dt;
   }
+  expect(slid).toBeLessThan(0.09);
   const rest = samples.at(-1)!;
   expect(apart(rest)).toBeLessThan(0.01);
   const reached = samples.find((s) => s.at > stopAt)!;
@@ -475,6 +481,29 @@ test("a dead connection brings the body to a natural stop", () => {
   ).toBe(true);
 });
 
+test("a release inside a stall ends in one short step, facing the way it walked", () => {
+  const ends: number[] = [];
+  for (let k = 0; k < 48; k++) {
+    const stop = 3 + (k >> 1) * 0.0137,
+      fps = k % 2 ? 30 : 144;
+    const samples = session({
+      fps,
+      command: (s) => (s < stop ? FORWARD : undefined),
+      gaps: [[2.8, 0.5]],
+    }).run(6);
+    const rest = between(samples, stop + 0.02, 6),
+      moving = rest.filter((s) => s.speed > 0.3);
+    expectSettled(samples, stop, 0.7);
+    if (!moving.length) continue;
+    const end = samples.at(-1)!.shown[1] - rest[0].shown[1];
+    ends.push(end);
+    expect(moving.length / fps).toBeLessThan(0.6);
+    // Only the way back is a step backwards, and it stays one to its end.
+    expect(new Set(moving.map((s) => s.back))).toEqual(new Set([end < 0]));
+  }
+  expect(Math.min(...ends)).toBeLessThan(-0.1);
+  expect(Math.max(...ends)).toBeGreaterThan(0.1);
+});
 test("a relocation is shown at once, not walked", () => {
   const prediction = createWalkPrediction();
   const shown = { localX: 0, localY: 0 };

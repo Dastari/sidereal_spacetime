@@ -1668,7 +1668,9 @@ async function buildWorld(
         : undefined;
     const desiredYaw = -posePlacementHeading({
       currentHeading: -avatar.rotation.y,
-      travelHeading: movementHeading,
+      travelHeading: walkPrediction.steppingBack()
+        ? undefined
+        : movementHeading,
       bound: false,
       active: !!state.combat?.active,
       sprinting,
