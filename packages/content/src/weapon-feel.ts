@@ -672,17 +672,17 @@ export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {
       eject: { sizeM: [0.07, 0.07], speedMps: 1.5, lifeS: 0.7 },
     },
   },
-  // A long braked barrel: flat side jets, a long thin tracer and a case thrown out at once.
+  // A long braked barrel: the gas goes sideways, not forward, a long thin tracer and a case thrown out at once.
   "legend.br71-treeline": {
     base: "ballistic.sniper-rifle",
     over: {
       color: "#ffb45a",
       flash: {
-        sizeM: 0.3,
+        sizeM: 0.17,
         lifeS: 0.06,
         sparks: 4,
-        plumeM: 0.5,
-        sideM: 0.55,
+        plumeM: 0.2,
+        sideM: 0.5,
         pool: { radiusM: 2.1, power: 0.55 },
       },
       projectile: { widthM: 0.028, lengthM: 5.2, lingerS: 0.4 },
@@ -711,16 +711,16 @@ export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {
       kick: { metres: 0.044, settleS: 0.3 },
     },
   },
-  // Twin barrels: jets on both sides, every round a tracer, and heat that builds until it shimmers.
+  // Twin barrels: a long straight flame, every round a tracer, and heat that builds until it shimmers.
   "legend.hg30-drumfire": {
     base: "ballistic.heavy-gun",
     over: {
       color: "#ff9a2e",
       flash: {
-        sizeM: 0.3,
+        sizeM: 0.22,
         sparks: 5,
         plumeM: 0.62,
-        sideM: 0.34,
+        sideM: 0.12,
         pool: { radiusM: 1.9, power: 0.55 },
       },
       projectile: { widthM: 0.032, lengthM: 2.3 },
@@ -782,10 +782,10 @@ export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {
     over: {
       color: "#ff9a2e",
       flash: {
-        sizeM: 0.42,
+        sizeM: 0.24,
         lifeS: 0.08,
         sparks: 9,
-        plumeM: 0.5,
+        plumeM: 0.22,
         sideM: 0.8,
         pool: { radiusM: 2.6, power: 0.65 },
       },

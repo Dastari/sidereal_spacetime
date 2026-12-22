@@ -791,7 +791,8 @@ export function createFeelPlayer(
       hot: look === "laser" && !flat ? 0.8 : 0,
       size: halo,
       life: look === "plasma" ? 0.2 : 0.12,
-      power: 0.8,
+      // A heavy round's light spreads wider, not whiter: the ragged burst in it must show.
+      power: look === "ballistic" ? 0.8 * Math.min(1, 0.2 / size) : 0.8,
     });
     if (look === "shock")
       for (let i = 0; i < 4; i++) {
