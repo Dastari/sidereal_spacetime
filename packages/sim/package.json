@@ -122,6 +122,7 @@
     "./station-hosting": "./src/station-hosting.ts",
     "./station-arena": "./src/station-arena.ts",
     "./drones": "./src/drones.ts",
+    "./station-hull": "./src/station-hull.ts",
     "./station-structure": "./src/station-structure.ts",
     "./station-walk": "./src/station-walk.ts",
     "./station-visibility": "./src/station-visibility.ts",
