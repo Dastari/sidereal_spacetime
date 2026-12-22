@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./kit": "./src/kit/index.ts",
+    "./docking-panel": "./src/docking-panel.ts",
     "./shared-entry": "./src/shared-entry.ts",
     "./cursors": "./src/cursors.ts",
     "./systems-design": "./src/systems-design.ts",

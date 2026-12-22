@@ -1,3 +1,7 @@
+import {
+  createStationDockingView,
+  type StationDockingState,
+} from "./station-docking";
 import { createRepairDroneView } from "./repair-drone-view";
 export type { OperatorInteriorRow } from "./crew/operator-readiness";
 import {
@@ -376,6 +380,8 @@ export interface WorldOptions {
   instanceStaticAsteroids?: boolean;
   sharedWorld?: {
     bodies: (nowMs: number) => readonly SpaceBodyState[] | undefined;
+    /** Lane lights, gates and collars of the station nearby. */
+    docks?: () => StationDockingState | undefined;
     /** Other players' ships from the accepted `visible_ship_*` views (exterior only). */
     ships?: {
       store: import("./prefab-ship/remote-exteriors").RemoteShipStore;
@@ -605,6 +611,7 @@ async function buildWorld(
     ...moldedLightRig(scene).globalLights,
   ]);
   const sharedShips = options.sharedWorld?.ships;
+  const docks = createStationDockingView(scene);
   let vesselPresented = !!(options.construction || options.constructionEgress);
   const remoteShips = sharedShips
     ? await import("./prefab-ship/remote-exteriors").then(
@@ -2076,6 +2083,17 @@ async function buildWorld(
       undefined,
       sharedShips?.exteriorLogic?.(),
     );
+    if (
+      docks.update(
+        options.sharedWorld?.docks?.(),
+        displayed,
+        frameStarted / 1000,
+        state.reducedMotion,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
       state.mountShipId,
@@ -3104,6 +3122,7 @@ async function buildWorld(
       objects.dispose();
       combatAim.dispose();
       remoteShips?.dispose();
+      docks.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();
       staticMaterials.dispose();

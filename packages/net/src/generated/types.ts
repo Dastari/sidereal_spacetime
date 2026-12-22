@@ -2273,6 +2273,28 @@ export type OwnSpaceBodies = __Infer<typeof OwnSpaceBodies>;
 export const OwnStationAdmission = __t.object("OwnStationAdmission", {});
 export type OwnStationAdmission = __Infer<typeof OwnStationAdmission>;
 
+export const OwnStationBerth = __t.object("OwnStationBerth", {});
+export type OwnStationBerth = __Infer<typeof OwnStationBerth>;
+
+export const OwnStationBerthStatus = __t.object("OwnStationBerthStatus", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  entryId: __t.string(),
+  phase: __t.string(),
+  queue: __t.u32(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  toHeading: __t.f64(),
+  moveSeconds: __t.f64(),
+  phaseMicros: __t.u64(),
+  expiresMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type OwnStationBerthStatus = __Infer<typeof OwnStationBerthStatus>;
+
 export const OwnStationConveyorLanes = __t.object("OwnStationConveyorLanes", {});
 export type OwnStationConveyorLanes = __Infer<typeof OwnStationConveyorLanes>;
 
@@ -3778,6 +3800,59 @@ export const StationAdmissionStatus = __t.object("StationAdmissionStatus", {
 });
 export type StationAdmissionStatus = __Infer<typeof StationAdmissionStatus>;
 
+export const StationBerthClaim = __t.object("StationBerthClaim", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  berthKey: __t.string(),
+  berthId: __t.string(),
+  wantedBerthId: __t.string(),
+  entryId: __t.string(),
+  characterId: __t.string(),
+  phase: __t.string(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  fromVx: __t.f64(),
+  fromVy: __t.f64(),
+  fromHeading: __t.f64(),
+  fromOmega: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  toHeading: __t.f64(),
+  moveSeconds: __t.f64(),
+  collarOut: __t.bool(),
+  doorOpened: __t.bool(),
+  queuedMicros: __t.u64(),
+  phaseMicros: __t.u64(),
+  expiresMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type StationBerthClaim = __Infer<typeof StationBerthClaim>;
+
+export const StationBerthState = __t.object("StationBerthState", {
+  key: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  closed: __t.bool(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type StationBerthState = __Infer<typeof StationBerthState>;
+
+export const StationBerthStatus = __t.object("StationBerthStatus", {
+  key: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  state: __t.string(),
+  shipId: __t.string(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  phaseMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type StationBerthStatus = __Infer<typeof StationBerthStatus>;
+
 export const StationCommerceReceipt = __t.object("StationCommerceReceipt", {
   id: __t.string(),
   actorId: __t.string(),
@@ -4501,6 +4576,9 @@ export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
 
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
+
+export const VisibleStationBerths = __t.object("VisibleStationBerths", {});
+export type VisibleStationBerths = __Infer<typeof VisibleStationBerths>;
 
 export const VisibleStationInstances = __t.object("VisibleStationInstances", {});
 export type VisibleStationInstances = __Infer<typeof VisibleStationInstances>;

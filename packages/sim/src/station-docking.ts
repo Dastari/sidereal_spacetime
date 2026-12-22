@@ -603,17 +603,22 @@ export function inCollar(
     : Math.abs(along - fit.shiftM) <= D.tubeHalfM + marginM;
 }
 
-/** The space around the station where nobody may fire. `at` is in the station frame. */
-export function inNoWeaponsZone(plan: StationPlan, at: StationPoint) {
-  return plan.wings.some((wing) => {
-    const [x, y] = rotate(
-      [at[0] - wing.origin[0], at[1] - wing.origin[1]],
-      -wing.angleDeg * deg,
-    );
-    const [x0, y0, x1, y1] = wing.bounds;
-    return (
-      Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)) <=
-      STATION_DOCKING.noWeaponsM
-    );
-  });
+/** Metres from a point in the station frame to the station's outline, 0 when over it. */
+export function stationOutlineDistance(plan: StationPlan, at: StationPoint) {
+  return Math.min(
+    ...plan.wings.map((wing) => {
+      const [x, y] = rotate(
+        [at[0] - wing.origin[0], at[1] - wing.origin[1]],
+        -wing.angleDeg * deg,
+      );
+      const [x0, y0, x1, y1] = wing.bounds;
+      return Math.hypot(
+        Math.max(x0 - x, 0, x - x1),
+        Math.max(y0 - y, 0, y - y1),
+      );
+    }),
+  );
 }
+/** The space around the station where nobody may fire. `at` is in the station frame. */
+export const inNoWeaponsZone = (plan: StationPlan, at: StationPoint) =>
+  stationOutlineDistance(plan, at) <= STATION_DOCKING.noWeaponsM;
