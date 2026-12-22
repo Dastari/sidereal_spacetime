@@ -15,10 +15,17 @@ export interface GunItem {
   rules: string;
   /** Handheld whose bag cells and body clips it shares. */
   hold:
-    "pistol" | "smg" | "compact-carbine" | "rifle" | "shotgun" | "heavy-gun";
+    | "pistol"
+    | "smg"
+    | "compact-carbine"
+    | "rifle"
+    | "shotgun"
+    | "heavy-gun"
+    | "rail-rifle"
+    | "baton";
   massKg: number;
-  /** Firing look in `weapon-feel.ts`, and the sound of the same name. */
-  fxProfile: `${WeaponDamage}.${WeaponFamily}`;
+  /** Firing look in `weapon-feel.ts`, and the sound of the same name. A blade has none. */
+  fxProfile?: `${WeaponDamage}.${WeaponFamily}`;
   /** Folder under `assets/crew/` with its models and icon. */
   art: string;
 }

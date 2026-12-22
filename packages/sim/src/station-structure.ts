@@ -22,6 +22,10 @@ import {
   type StationSide,
   type StationWing,
 } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_FURNISH,
+  type StationFurnish,
+} from "@sidereal/content/station-furnish";
 import type {
   DeckColliderSegment,
   DeckObstacle,
@@ -115,6 +119,8 @@ export interface CompiledStationDeck {
 }
 export interface CompiledStation {
   plan: StationPlan;
+  /** Loose furniture of the same plan and revision. */
+  furnish?: StationFurnish;
   /** Deck number to deck. */
   decks: ReadonlyMap<number, CompiledStationDeck>;
   rooms: ReadonlyMap<string, CompiledStationRoom>;
@@ -231,7 +237,7 @@ export const rectsWithout = (
 /** Footprint (w, d) and height of each fixture kind that has none in the plan. */
 const FIXTURE_SIZE: Record<string, [number, number, number]> = {
   "armoury-crate": [1.4, 0.9, 1.1],
-  "kiosk-shop": [2, 2, 2.4],
+  "kiosk-shop": [3, 3, 2.8],
   "map-kiosk": [0.8, 0.8, 2],
   "drone-dock": [1.6, 1.6, 1.2],
 };
@@ -239,7 +245,10 @@ const FIXTURE_SIZE: Record<string, [number, number, number]> = {
 export const stationFixtureSize = (fixture: StationFixture) =>
   fixture.size ?? FIXTURE_SIZE[fixture.kind];
 
-export function compileStation(plan: StationPlan): CompiledStation {
+export function compileStation(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): CompiledStation {
   const errors = stationPlanErrors(plan);
   if (errors.length) throw new Error(`Station plan: ${errors[0]}`);
   const wings = new Map(plan.wings.map((wing) => [wing.id, wing]));
@@ -611,6 +620,25 @@ export function compileStation(plan: StationPlan): CompiledStation {
       ),
     });
   }
+  for (const [id, boxes] of Object.entries(furnish?.blockers ?? {})) {
+    const room = plan.rooms.find((spec) => spec.id === id);
+    if (!room) continue;
+    const wing = wings.get(room.wing)!;
+    boxes.forEach(([x, y, w, d, heightM, turnDeg = 0], i) => {
+      const c = Math.cos((turnDeg * Math.PI) / 180),
+        s = Math.sin((turnDeg * Math.PI) / 180);
+      decks.get(room.deck)!.blockers.push({
+        id: `${id}:furnish:${i}`,
+        deck: room.deck,
+        room: id,
+        kind: "furnish",
+        heightM,
+        polygon: corners([-w / 2, -d / 2, w / 2, d / 2]).map(([u, v]) =>
+          wingToStation(wing, [x + c * u - s * v, y + s * u + c * v]),
+        ),
+      });
+    });
+  }
 
   const roomAt = (deck: number, x: number, y: number) => {
     for (const wing of plan.wings) {
@@ -628,7 +656,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
             room.id.startsWith("joint:") && insideConvex([x, y], room.polygon),
         );
   };
-  return { plan, decks, rooms, roomAt };
+  return { plan, furnish, decks, rooms, roomAt };
 }
 
 /** Which plan a hosted station uses. Players will change the plan of their own
@@ -642,12 +670,18 @@ export interface StationPlanRef {
  * use, so it may read a table and parse text. */
 export type StationPlanSource = (
   ref: StationPlanRef,
-) => StationPlan | undefined;
+) => StationPlanDocument | undefined;
+export interface StationPlanDocument {
+  plan: StationPlan;
+  furnish?: StationFurnish;
+}
 
 /** Plans that ship with the game. */
-const PINNED: readonly StationPlan[] = [KEYSTONE_PLAN];
+const PINNED: readonly StationPlanDocument[] = [
+  { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+];
 export const pinnedStationPlan = (planId: string, revision: number) =>
-  PINNED.find((plan) => plan.id === planId && plan.revision === revision);
+  PINNED.find(({ plan }) => plan.id === planId && plan.revision === revision);
 
 const byPlan = new WeakMap<StationPlan, CompiledStation | "broken">();
 const byStation = new Map<string, CompiledStation | "broken">();
@@ -666,13 +700,14 @@ export function hostedStation(
   const key = `${ref.stationId}|${ref.planId}@${ref.planRevision}`;
   let station = byStation.get(key);
   if (!station) {
-    const plan =
+    const document =
       source?.(ref) ?? pinnedStationPlan(ref.planId, ref.planRevision);
-    if (!plan) return undefined;
+    if (!document) return undefined;
+    const { plan, furnish } = document;
     station = byPlan.get(plan);
     if (!station) {
       try {
-        station = compileStation(plan);
+        station = compileStation(plan, furnish);
       } catch {
         station = "broken";
       }

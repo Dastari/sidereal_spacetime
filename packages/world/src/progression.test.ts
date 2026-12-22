@@ -128,7 +128,13 @@ test("a character made before this release reads as level 1 with nothing changed
 test("batches pay more for the first of a recipe, and stop at the hourly limit", () => {
   const w = world(),
     batch = (recipe = "patch-kit") =>
-      payBatch(w.ctx, "me", recipe, "patch kits made");
+      payBatch(
+        w.ctx,
+        "me",
+        recipe,
+        "patch kits made",
+        w.ctx.timestamp.microsSinceUnixEpoch,
+      );
   batch();
   expect(w.earned("me", "industry")).toBe(EXPERIENCE.firstBatch);
   batch();
@@ -145,7 +151,7 @@ test("batches pay more for the first of a recipe, and stop at the hourly limit",
     EXPERIENCE.hourlyLimit + EXPERIENCE.firstBatch,
   );
   // Nobody to pay: the character is gone.
-  payBatch(w.ctx, "deleted", "patch-kit", "patch kits made");
+  payBatch(w.ctx, "deleted", "patch-kit", "patch kits made", 0n);
   expect(w.db.characterProgress.rows.size).toBe(1);
 });
 
@@ -159,6 +165,7 @@ test("batches finished while nobody was there count towards the limit of their o
         "patch-kit",
         "patch kits made",
         hoursAgo.map((h) => ({ atMicros: now - BigInt(h) * HOUR, count })),
+        now,
       ),
     industry = () => w.earned("me", "industry");
   // Playing now fills part of this hour, and must not close the hours before it.
@@ -195,6 +202,36 @@ test("batches finished while nobody was there count towards the limit of their o
   expect(w.xp() - before).toBe(1500 + EXPERIENCE.dailyBonus);
 });
 
+test("a machine pays for the first eight hours after its loader left, however long it works", () => {
+  const w = world(),
+    now = w.ctx.timestamp.microsSinceUnixEpoch,
+    left = now - 60n * HOUR;
+  payBatches(
+    w.ctx,
+    "me",
+    "patch-kit",
+    "patch kits made",
+    Array.from({ length: 60 }, (_, h) => ({
+      atMicros: left + BigInt(h) * HOUR + HOUR / 2n,
+      count: 1000,
+    })),
+    left,
+  );
+  expect(EXPERIENCE.awayMs).toBe(8 * 3_600_000);
+  expect(w.earned("me", "industry")).toBe(8 * EXPERIENCE.hourlyLimit);
+  // Everything it finished later is too late, also for a recipe that would be new.
+  payBatches(
+    w.ctx,
+    "me",
+    "repair-drone",
+    "repair drones made",
+    [{ atMicros: now, count: 5 }],
+    left,
+  );
+  expect(w.earned("me", "industry")).toBe(8 * EXPERIENCE.hourlyLimit);
+  expect(w.db.progressReceipt.rows.size).toBe(1);
+});
+
 test("the order in which machines report changes nothing", () => {
   const totals = [
     [0, 1, 30, 31],
@@ -205,9 +242,14 @@ test("the order in which machines report changes nothing", () => {
       now = w.ctx.timestamp.microsSinceUnixEpoch;
     for (const turn of [0, 1])
       for (const h of order)
-        payBatches(w.ctx, "me", "patch-kit", "patch kits made", [
-          { atMicros: now - BigInt(h) * HOUR, count: 150 + turn },
-        ]);
+        payBatches(
+          w.ctx,
+          "me",
+          "patch-kit",
+          "patch kits made",
+          [{ atMicros: now - BigInt(h) * HOUR, count: 150 + turn }],
+          now,
+        );
     return [w.xp(), w.earned("me", "industry")];
   });
   expect(totals[0]).toEqual([

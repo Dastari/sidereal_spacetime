@@ -238,6 +238,8 @@ export function payStationVisit(
  * names who loaded the parts and reports each batch once. That character may be off the ship or
  * logged out by now. Every entry counts towards the hourly limit and the daily bonus of its own
  * time; one older than `PAST_PAY_DAYS` pays nothing. However many batches, each row is written once.
+ * `seenMicros` is when that character last visited or commanded the machine: what it finished more
+ * than `EXPERIENCE.awayMs` later pays nothing. The goods are not limited.
  */
 export function payBatches(
   ctx: Context,
@@ -245,12 +247,14 @@ export function payBatches(
   recipe: string,
   name: string,
   finished: readonly { atMicros: bigint; count: number }[],
+  seenMicros: bigint,
 ) {
   if (!ctx.db.characterProgress || !ctx.db.character.id.find(characterId))
     return;
   const now = ctx.timestamp.microsSinceUnixEpoch,
     dayOf = (ms: number) => Math.floor(ms / 86_400_000),
     today = dayOf(Number(now / 1000n)),
+    lastMs = Number(seenMicros / 1000n) + EXPERIENCE.awayMs,
     receiptKey = keyOf(characterId, "recipe:" + recipe),
     title = name[0]!.toUpperCase() + name.slice(1);
   const { row, state: before } = payStateOf(ctx, characterId);
@@ -271,7 +275,8 @@ export function payBatches(
     a.atMicros < b.atMicros ? -1 : a.atMicros > b.atMicros ? 1 : 0,
   )) {
     const atMs = Number((atMicros < now ? atMicros : now) / 1000n);
-    if (!(count >= 1) || dayOf(atMs) <= today - PAST_PAY_DAYS) continue;
+    if (!(count >= 1) || atMs > lastMs || dayOf(atMs) <= today - PAST_PAY_DAYS)
+      continue;
     let rest = Math.floor(count),
       paid = 0;
     if (!known && (paid = pay(EXPERIENCE.firstBatch, atMs))) {
@@ -309,10 +314,16 @@ export const payBatch = (
   characterId: string,
   recipe: string,
   name: string,
+  seenMicros: bigint,
 ) =>
-  payBatches(ctx, characterId, recipe, name, [
-    { atMicros: ctx.timestamp.microsSinceUnixEpoch, count: 1 },
-  ]);
+  payBatches(
+    ctx,
+    characterId,
+    recipe,
+    name,
+    [{ atMicros: ctx.timestamp.microsSinceUnixEpoch, count: 1 }],
+    seenMicros,
+  );
 
 /**
  * A ship lost its last reactor to an attacker. Everyone alive and connected aboard the attacker's

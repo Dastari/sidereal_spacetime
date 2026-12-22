@@ -267,11 +267,17 @@
   "/assets/crew/items/r001/icons/grid/wrench.png?revision=r001": [
     61, 12, 227, 91
   ],
+  "/assets/crew/legendary-guns-r001/icons/legend-am20-headland.png": [
+    30, 19, 371, 169
+  ],
   "/assets/crew/legendary-guns-r001/icons/legend-br71-treeline.png": [
     44, 7, 356, 180
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-bs12-hatchway.png": [
     30, 18, 373, 173
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-cb1-shearline.png": [
+    38, 20, 288, 76
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-hg30-drumfire.png": [
     29, 9, 372, 177
@@ -279,8 +285,29 @@
   "/assets/crew/legendary-guns-r001/icons/legend-hr12-bailiff.png": [
     23, 11, 280, 176
   ],
+  "/assets/crew/legendary-guns-r001/icons/legend-la8-halyard.png": [
+    45, 10, 355, 178
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-lp4-proctor.png": [
+    37, 13, 260, 176
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-ls9-tandem.png": [
+    24, 14, 276, 172
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-lx14-plumbline.png": [
+    29, 20, 377, 166
+  ],
   "/assets/crew/legendary-guns-r001/icons/legend-pa21-mainstay.png": [
     44, 9, 356, 178
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-pc17-vedette.png": [
+    56, 9, 341, 182
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-pr2-overmatch.png": [
+    29, 18, 379, 167
+  ],
+  "/assets/crew/legendary-guns-r001/icons/legend-ps16-scour.png": [
+    61, 11, 331, 177
   ],
   "/assets/crew/legendary-guns-r001/icons/legend-sx5-stillwater.png": [
     31, 9, 270, 176
