@@ -85,6 +85,7 @@ function fixture() {
   const db: any = {
     ...lifecycleTestTables(),
     constructionFlightBinding: { shipId: { find: () => undefined } },
+    constructionFlightCompiled: { shipId: { find: () => undefined } },
     constructionCargoAssembly: table(
       { by_instance: "instanceId" },
       "containerId",

@@ -27,6 +27,8 @@ export interface ServiceChoice {
   detail: string;
   badge: string;
   media?: GlassMediaSource;
+  /** Draws its own picture, for example an item with its paint. */
+  icon?: (ui: CanvasUI, r: Rect) => void;
   thumbnail?: string;
   thumbnailPaint?: {
     mask: string;
@@ -100,8 +102,9 @@ export function drawServiceChoice(
   });
   const media =
     r.w >= 258 ? (choice.media ?? thumbnail(ui, choice)) : undefined;
+  const icon = r.w >= 258 && !media ? choice.icon : undefined;
   const thumb = Math.min(56, r.h - 6);
-  const x = r.x + 10 + (media ? thumb + 8 : 0),
+  const x = r.x + 10 + (media || icon ? thumb + 8 : 0),
     w = r.x + r.w - x - 10;
   if (media) {
     // A painted tile is a canvas rather than a decoded PNG. Use the same
@@ -117,6 +120,7 @@ export function drawServiceChoice(
     );
     ui.ctx.restore();
   }
+  icon?.(ui, { x: r.x + 8, y: r.y + (r.h - thumb) / 2, w: thumb, h: thumb });
   const compact = w < 258;
   ui.text(
     text,

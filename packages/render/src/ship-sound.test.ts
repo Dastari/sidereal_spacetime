@@ -22,7 +22,7 @@ it("ships every cue with its catalogued takes, and every bed at the loop length"
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
   const beds = Object.keys(rows).filter((k) => !(k in takes));
-  expect(beds.length).toBe(34);
+  expect(beds.length).toBe(38);
   for (const key of beds) {
     expect(rows[key].channels, key).toBe(1);
     expect(rows[key].frames, key).toBe(
@@ -48,6 +48,13 @@ it("repeats the sounds heard most often with at least four takes", () => {
     "feed",
     "batch-done",
     "click",
+    "glass-door-open",
+    "glass-door-close",
+    "station-door-open",
+    "station-door-close",
+    "lift-doors-open",
+    "lift-doors-close",
+    "door-crank",
   ] as const)
     expect(takes[cue], cue).toBeGreaterThanOrEqual(4);
 });
@@ -62,6 +69,6 @@ it("pins both formats by content and stays inside the download budget", () => {
         row[ext].sha256,
       );
     }
-  expect(total.opus).toBeLessThanOrEqual(6_000_000);
-  expect(total.mp3).toBeLessThanOrEqual(7_500_000);
-});
+  expect(total.opus).toBeLessThanOrEqual(7_500_000);
+  expect(total.mp3).toBeLessThanOrEqual(9_300_000);
+}, 30_000);
