@@ -119,12 +119,14 @@ export function createSystemsInspectionUI(
   let routeId = connections()[0]?.id;
   const select = (id: string | undefined) => {
     selected = id;
+    if (id) list.reveal(id);
     details.scrollTo({ y: 0 });
     routeId = connections()[0]?.id;
     actions.select(id);
     actions.route(routeId);
     change();
   };
+  if (selected) list.reveal(selected);
   ui.escape = actions.close;
   ui.scroll = (delta, x) => {
     // Under a pointer the panes take the wheel themselves.
