@@ -19,7 +19,8 @@ import { factionFinishes } from "../faction-finishes";
 import { applySurfaceFinish } from "../molded-plastic";
 
 export type AssetUrl = (path: string) => string;
-const ROOT = "conveyor/r001/";
+const PIECES = "conveyor/r002/pieces.glb";
+const STOCK = "conveyor/r001/stock-";
 export const STOCK_FILES = 2;
 
 /** Faction paint per authored slot. Neutral slots keep their own colour. */
@@ -40,8 +41,20 @@ const linear = (hex: string) =>
     number,
   ];
 
+/** Arms of a junction belong to different chains, so each is a belt of its own,
+ * numbered like the slot it carries. */
+export const ARMS = ["belt0", "belt1", "belt2", "belt3"] as const;
 export type PartKind =
-  "body" | "metal" | "belt" | "lamp" | "legs" | "table" | "swatch" | "gauge";
+  | "body"
+  | "metal"
+  | "belt"
+  | (typeof ARMS)[number]
+  | "lamp"
+  | "legs"
+  | "table"
+  | "swatch"
+  | "gauge";
+export const isBelt = (kind: PartKind) => kind.startsWith("belt");
 type Shape = { kind: PartKind; data: VertexData };
 /** Merged geometry per look. */
 export type PieceShapes = Map<string, Shape[]>;
@@ -60,10 +73,7 @@ export async function loadPieceShapes(
   url: AssetUrl,
   faction: string,
 ): Promise<PieceShapes> {
-  const container = await LoadAssetContainerAsync(
-    url(ROOT + "pieces.glb"),
-    scene,
-  );
+  const container = await LoadAssetContainerAsync(url(PIECES), scene);
   const dye = paintOf(faction);
   const groups = new Map<string, Map<PartKind, VertexData[]>>();
   for (const mesh of container.meshes) {
@@ -75,7 +85,7 @@ export async function loadPieceShapes(
     const kind: PartKind =
       slot === "metal" && part === "body" ? "metal" : (part as PartKind);
     if (
-      kind === "belt" ||
+      isBelt(kind) ||
       kind === "lamp" ||
       kind === "swatch" ||
       kind === "gauge"
@@ -121,7 +131,7 @@ export async function loadStock(scene: Scene, url: AssetUrl) {
   await Promise.all(
     Array.from({ length: STOCK_FILES }, async (_, i) => {
       const container = await LoadAssetContainerAsync(
-        url(ROOT + "stock-" + (i + 1) + ".glb"),
+        url(STOCK + (i + 1) + ".glb"),
         scene,
       );
       for (const mesh of container.meshes) {

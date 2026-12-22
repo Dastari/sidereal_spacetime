@@ -8,12 +8,14 @@ import {
   BELT_Z_M,
   BUFFER_UNITS,
   LEVEL_M,
+  TANK,
   lanePose,
   pieceShape,
   type PieceKind,
 } from "@sidereal/content/conveyor";
 import {
   FloorIndex,
+  tankPort,
   type ConveyorPiece,
   type FloorPort,
 } from "@sidereal/sim/conveyor-layout";
@@ -26,9 +28,11 @@ import {
 } from "@sidereal/sim/conveyor-network";
 import type { Floor } from "@sidereal/sim/factory-floor";
 import {
+  ARMS,
   Batch,
   batchMesh,
   conveyorMaterials,
+  isBelt,
   type PartKind,
   crateShape,
   type PieceShapes,
@@ -66,6 +70,7 @@ const STANDS: Partial<Record<PieceKind, readonly [number, number][]>> = {
     [1.2, -0.365],
   ],
 };
+const arms = new Set<PieceKind>(["splitter", "sorter", "merger", "buffer"]);
 const CORNERS: readonly [number, number][] = [
   [-0.41, -0.41],
   [-0.41, 0.41],
@@ -103,7 +108,7 @@ export function createFloorView(
 ) {
   const materials = conveyorMaterials(scene);
   const materialFor = (kind: PartKind, running: boolean) =>
-    kind === "belt"
+    isBelt(kind)
       ? running
         ? materials.moving
         : materials.still
@@ -322,7 +327,7 @@ export function createFloorView(
       running: boolean,
     ) => {
       for (const kind of kinds)
-        batch(look, kind, kind === "belt" && running)?.add(
+        batch(look, kind, isBelt(kind) && running)?.add(
           s.x,
           s.y,
           s.z,
@@ -340,8 +345,12 @@ export function createFloorView(
       const tone = STATE_LIGHT[now];
       const light = now === "damaged" && !blink ? STATE_LIGHT.unpowered : tone;
       const tint = [...light, 1];
-      // Belts move only during a beat in which something on them moved.
-      const running = now === "running" && !state.belts.still[i];
+      // The chain decides. A belt finishes the beat its loads are in, so
+      // nothing ever slides over a resting belt, whatever the light says.
+      const { first } = net.pieces[i];
+      const moves = (slot: number) =>
+        force.state ? now === "running" : !state.belts.still[first + slot];
+      const running = moves(0);
       const at = world(p, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
       const look = looks[i];
       if (p.kind.startsWith("lift")) {
@@ -366,6 +375,9 @@ export function createFloorView(
         return;
       }
       place(look, ["body", "metal", "belt", "lamp"], at, tint, running);
+      if (arms.has(p.kind))
+        for (let a = 0; a < net.pieces[i].count; a++)
+          place(look, [ARMS[a]], at, tint, moves(a));
       if (!p.level || index.support(p) === "posts") {
         const legs = wide(p) ? "straight.wide" : look;
         if (!wide(p) || !sharesPosts(p))
@@ -411,6 +423,28 @@ export function createFloorView(
         Math.min(1, held / Math.min(bin.capacity, 600)),
         tint,
       );
+    }
+    for (const { id, machine } of state.layout.tanks ?? []) {
+      const spot = state.layout.machines.find((m) => m.id === machine);
+      const port = spot && tankPort(spot);
+      if (!port) continue;
+      const [nx, ny] = port.normal;
+      const at = {
+        x: port.position[0] + nx,
+        y: port.position[1] + ny,
+        z: 0,
+        yaw: Math.atan2(ny, nx),
+        pitch: 0,
+      };
+      const { stock } = state.tanks[id];
+      const tint = [
+        ...STATE_LIGHT[
+          !state.powered ? "unpowered" : stock ? "running" : "blocked"
+        ],
+        1,
+      ];
+      place("tank", ["body", "metal", "lamp"], at, tint, false);
+      gauge("tank", at, 0.17, Math.min(1, stock / TANK.units), tint);
     }
     for (const [x, y, z] of posts) {
       batch("post", "body")?.add(x, y, z);

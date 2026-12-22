@@ -16,6 +16,7 @@ import {
   MACHINE_HEIGHT_M,
   PIECE_KINDS,
   STORE,
+  TANK,
   STRAIGHT_LOOKS,
   rampHeight,
 } from "@sidereal/content/conveyor";
@@ -64,7 +65,7 @@ function bounds(gltf: Gltf, start: string) {
   expect(found, start).toBeGreaterThan(0);
   return { min, max };
 }
-const pieces = read("conveyor/r001/pieces.glb");
+const pieces = read("conveyor/r002/pieces.glb");
 const looks = new Set(
   pieces.nodes
     .filter((n) => n.name.includes(":"))
@@ -79,29 +80,111 @@ test("there is a model for every piece and every look", () => {
     else expect(looks).toContain(kind);
   }
   for (const look of STRAIGHT_LOOKS) expect(looks).toContain(look);
-  for (const look of ["post", "store", "lift.plate"])
+  for (const look of ["post", "store", "tank", "lift.plate"])
     expect(looks).toContain(look);
 });
 test("belts lie at the height and width the ports expect", () => {
   for (const look of [
-    "straight",
-    "corner-left",
-    "splitter",
-    "merger",
-    "buffer",
+    "straight:belt",
+    "corner-left:belt",
+    "splitter:belt0",
+    "merger:belt3",
+    "buffer:belt1",
   ]) {
-    const belt = bounds(pieces, look + ":belt:belt");
+    const belt = bounds(pieces, look + ":belt");
     expect(belt.max[1], look).toBeCloseTo(0, 2);
     expect(belt.max[2] - belt.min[2]).toBeLessThanOrEqual(1.001);
   }
   const straight = bounds(pieces, "straight:belt:belt");
-  // A roller fills the small gap at each joint.
-  expect(straight.min[0]).toBeCloseTo(-0.488, 3);
-  expect(straight.max[0]).toBeCloseTo(0.488, 3);
+  expect(straight.min[0]).toBeCloseTo(-0.5, 5);
+  expect(straight.max[0]).toBeCloseTo(0.5, 5);
   expect(straight.max[2]).toBeLessThanOrEqual(BELT_HALF_WIDTH_M + 1e-3);
   const ramp = bounds(pieces, "ramp-up:belt:belt");
   expect(ramp.max[1]).toBeCloseTo(LEVEL_M * rampHeight(1), 2);
-  expect(ramp.max[0]).toBeCloseTo(1.488, 3);
+  expect(ramp.max[0]).toBeCloseTo(1.5, 4);
+});
+/** Belt surface of a look: top points with their place along the pattern. */
+async function beltTops(look: string) {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const { meshes } = await LoadAssetContainerAsync(
+    new Uint8Array(readFileSync(library + "conveyor/r002/pieces.glb")),
+    scene,
+    { pluginExtension: ".glb" },
+  );
+  const tops = meshes
+    .filter((m) => m.name === look + ":belt")
+    .flatMap((m) => {
+      m.computeWorldMatrix(true);
+      const at = m.getVerticesData("position")!,
+        up = m.getVerticesData("normal")!,
+        uv = m.getVerticesData("uv")!;
+      return Array.from({ length: at.length / 3 }, (_, i) => ({
+        at: Vector3.TransformCoordinates(
+          Vector3.FromArray(at, i * 3),
+          m.getWorldMatrix(),
+        ),
+        up: Vector3.TransformNormal(
+          Vector3.FromArray(up, i * 3),
+          m.getWorldMatrix(),
+        ).normalize(),
+        // The exporter counts V downwards.
+        along: 1 - uv[i * 2 + 1],
+      }));
+    })
+    .filter((p) => p.up.y > 0.5);
+  engine.dispose();
+  return tops;
+}
+test("a chain of pieces is one unbroken belt: same edge, height, shade and pattern", async () => {
+  const seams: [look: string, x: number, y: number, z: number, slot: number][] =
+    [
+      ["straight:belt", -0.5, 0, 0, 0],
+      ["straight:belt", 0.5, 0, 0, 2],
+      ["bridge:belt", 0.5, 0, 0, 2],
+      ["feed-in:belt", 0.5, 0, 0, 2],
+      ["corner-left:belt", -0.5, 0, 0, 0],
+      ["corner-left:belt", 0, 0.5, 0, 2],
+      ["corner-right:belt", -0.5, 0, 0, 0],
+      ["corner-right:belt", 0, -0.5, 0, 2],
+      ["ramp-up:belt", -0.5, 0, 0, 0],
+      ["ramp-up:belt", 1.5, 0, LEVEL_M, 4],
+      ["ramp-down:belt", -0.5, 0, LEVEL_M, 0],
+      ["ramp-down:belt", 1.5, 0, 0, 4],
+      ["splitter:belt0", -0.5, 0, 0, 0],
+      ["splitter:belt1", 0.5, 0, 0, 1],
+      ["splitter:belt2", 0, 0.5, 0, 1],
+      ["merger:belt1", 0, 0.5, 0, 0],
+      ["merger:belt3", 0.5, 0, 0, 1],
+      ["buffer:belt0", -0.5, 0, 0, 0],
+      ["buffer:belt1", 0.5, 0, 0, 2],
+      ["lift-up.base:belt", -0.5, 0, 0, 0],
+      ["lift-up.top:belt", 0.5, 0, 0, 1],
+    ];
+  const known = new Map<string, Awaited<ReturnType<typeof beltTops>>>();
+  for (const [look, x, y, z, slot] of seams) {
+    const name = look + " at " + [x, y];
+    const tops = known.get(look) ?? (await beltTops(look));
+    known.set(look, tops);
+    // World Y is renderer -Z. The seam runs across the belt.
+    const edge = tops.filter((p) =>
+      Math.abs(y) === 0.5
+        ? Math.abs(-p.at.z - y) < 1e-4
+        : Math.abs(p.at.x - x) < 1e-4,
+    );
+    expect(edge.length, name).toBeGreaterThanOrEqual(2);
+    const across = edge.map((p) => (Math.abs(y) === 0.5 ? p.at.x : p.at.z));
+    expect(Math.min(...across), name).toBeCloseTo(-0.3, 3);
+    expect(Math.max(...across), name).toBeCloseTo(0.3, 3);
+    for (const p of edge) {
+      expect(p.at.y, name).toBeCloseTo(z, 3);
+      // Alike lit on both sides of the joint.
+      expect(p.up.y, name).toBeGreaterThan(0.99);
+      // A whole number of slots, so the chevrons meet.
+      expect(p.along, name).toBeCloseTo(slot, 3);
+    }
+  }
 });
 test("nothing under a raised belt reaches into the level below", () => {
   for (const look of [
@@ -128,6 +211,10 @@ test("legs end on the deck and a post is one level high", () => {
   const store = bounds(pieces, "store:");
   expect(store.max[0] - store.min[0]).toBeLessThanOrEqual(STORE.widthM + 0.01);
   expect(store.max[1]).toBeLessThanOrEqual(STORE.heightM + 0.01);
+  // The pipe of a tank ends on the port one metre away.
+  const tank = bounds(pieces, "tank:");
+  expect(tank.min[0]).toBeCloseTo(-1, 1);
+  expect(tank.max[1]).toBeLessThanOrEqual(TANK.heightM);
 });
 test("every solid product has a belt model that fits the clearance", () => {
   const models = new Map<string, Gltf>();
@@ -208,7 +295,7 @@ test("conveyor paint shows the outside of imported models", async () => {
   const engine = new NullEngine();
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
-  const data = readFileSync(library + "conveyor/r001/pieces.glb");
+  const data = readFileSync(library + "conveyor/r002/pieces.glb");
   const container = await LoadAssetContainerAsync(new Uint8Array(data), scene, {
     pluginExtension: ".glb",
   });

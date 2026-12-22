@@ -1,6 +1,6 @@
-"""Conveyor pieces, draft r001. Run from the project root:
+"""Conveyor pieces, draft r002. Run from the project root:
 
-    blender -b -t 2 --python-exit-code 1 -P scripts/art_library/conveyor/pieces_r001.py
+    blender -b -t 2 --python-exit-code 1 -P scripts/art_library/conveyor/pieces_r002.py
 
 Every piece is authored in its own frame: metres, forward +X, left +Y, Z up, with
 the belt surface of the entry cell at the origin. Dimensions and lane shapes follow
@@ -8,7 +8,14 @@ packages/content/src/conveyor.ts, and packages/render tests compare the two.
 
 Objects are named look:part:slot. Slots hull, trim, accent, dark take the faction
 colours, metal and rubber stay neutral, belt carries UVs along the travel direction
-(one unit of V per half metre slot) and lamp is coloured by the piece state.
+(one unit of V per slot) and lamp is coloured by the piece state.
+
+A chain of pieces has to look like one unbroken belt. So the belt runs right to the
+edge of its piece, without the hairline of the rails, and every piece starts and
+ends on a whole slot of V. A corner holds two slots like a straight, which makes
+the outer half of the belt run faster and the inner half slower, as on a real
+curve. Parts belt0 to belt3 are the slots of a junction or buffer, because its
+arms belong to different chains.
 """
 
 import math
@@ -18,7 +25,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-OUT = Path.cwd() / "assets/art-library/conveyor/r001"
+OUT = Path.cwd() / "assets/art-library/conveyor/r002"
 OUT.mkdir(parents=True, exist_ok=True)
 LEVEL = 0.9
 FLOOR = -0.56
@@ -195,6 +202,11 @@ def sweep(look, part, slot, path, profile, u0=0, u1=1, n=1, bevel=0.018, gap=0.0
         bm.faces.new(rings[0])
         bm.faces.new(rings[-1][::-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if uv:
+        # The flat top shades alike on every piece, whatever its width is cut into.
+        for e in bm.edges:
+            if len(e.link_faces) != 2 or e.calc_face_angle(0) > math.radians(35):
+                e.smooth = False
     soften(bm, 0 if uv else bevel)
     put(bm, look, part, slot)
 
@@ -208,10 +220,10 @@ def belt(look, path, u0, u1, n, v0, v1, half=0.3, part="belt"):
     if n > 1:
         # Extra points across keep the chevrons true where the belt bends.
         profile[3:3] = [(half * (1 - i / 3), 0) for i in range(1, 6)]
-    sweep(look, part, "belt", path, profile, u0, u1, n, gap=0.012, uv=(v0, v1))
+    sweep(look, part, "belt", path, profile, u0, u1, n, gap=0, uv=(v0, v1))
 
 
-def roller(look, pos, axis="Y", length=0.6, r=0.034):
+def roller(look, pos, axis="Y", length=0.6, r=0.034, part="belt"):
     """A drum with UVs around it, so the belt material also turns it."""
     bm = bmesh.new()
     layer = bm.loops.layers.uv.new("UVMap")
@@ -245,7 +257,7 @@ def roller(look, pos, axis="Y", length=0.6, r=0.034):
     if axis == "X":
         matrix = matrix @ Matrix.Rotation(-math.pi / 2, 4, "Z")
     bm.transform(matrix)
-    put(bm, look, "belt", "roller")
+    put(bm, look, part, "roller")
 
 
 # --- shared body --------------------------------------------------------------------
@@ -261,10 +273,15 @@ RAIL = [
 MIRROR = [(-a, b) for a, b in RAIL[::-1]]
 
 
-def body(look, path, n, length, lamps=(0.5,), rails=True):
+def body(look, path, n, length, lamps=(0.5,), rails=True, slots=None):
     """Trough, belt, side rails with a colour band, and status lamps."""
     sweep(look, "body", "dark", path, rect(-0.33, 0.33, -0.17, -0.045), 0, 1, n, 0.012)
-    belt(look, path, 0, 1, max(n, 1) * 2 if n > 1 else 1, 0, length / 0.5)
+    if look == "buffer":
+        # What enters the store and what leaves it are two belts.
+        belt(look, path, 0, 0.5, 1, 0, 1, part="belt0")
+        belt(look, path, 0.5, 1, 1, 1, 2, part="belt1")
+    else:
+        belt(look, path, 0, 1, n * 2 if n > 1 else 1, 0, slots or length / 0.5)
     if not rails:
         return
     for profile, s in ((RAIL, 1), (MIRROR, -1)):
@@ -310,7 +327,7 @@ def straight_legs(look, x=0.0, wide=False):
 # --- plain pieces ---------------------------------------------------------------------
 for look in ("straight", "bridge", "feed-in", "feed-out", "end-stop", "buffer"):
     body(look, straight, 1, 1.0, lamps=() if look in ("buffer",) else (0.5,))
-    roller(look, (-0.5, 0, -0.036))
+    roller(look, (-0.5, 0, -0.036), part="belt0" if look == "buffer" else "belt")
 for look in ("straight", "feed-in", "feed-out", "end-stop", "buffer"):
     straight_legs(look)
     if look != "buffer":
@@ -318,7 +335,7 @@ for look in ("straight", "feed-in", "feed-out", "end-stop", "buffer"):
 straight_legs("buffer.wide", wide=True)
 
 for look, side in (("corner-left", 1), ("corner-right", -1)):
-    body(look, corner(side), 8, 0.785)
+    body(look, corner(side), 8, 0.785, slots=2)
     roller(look, (-0.5, 0, -0.036))
     for x, y in ((-0.41, 0.41), (-0.36, -0.36), (0.36, 0.36)):
         leg(look, x, side * y, top=-0.13)
@@ -371,7 +388,7 @@ for y in (-0.24, 0, 0.24):
 # --- junctions --------------------------------------------------------------------------
 
 
-def stub(look, angle, inward):
+def stub(look, angle, inward, slot):
     """A short belt from the cell edge to the turntable."""
 
     def path(u):
@@ -379,16 +396,18 @@ def stub(look, angle, inward):
         d = Vector((math.cos(angle), math.sin(angle), 0))
         return d * r, d * (-1 if inward else 1)
 
-    belt(look, path, 0, 1, 1, 0, 0.54, half=0.29)
+    v = (0, 0.54) if inward else (0.46, 1)
+    belt(look, path, 0, 1, 1, *v, part="belt" + str(slot))
     d = Vector((math.cos(angle), math.sin(angle), 0))
     if inward:
-        roller(look, d * 0.5 + Vector((0, 0, -0.036)), "Y" if abs(d.x) > 0.5 else "X", 0.58)
+        roller(look, d * 0.5 + Vector((0, 0, -0.036)), "Y" if abs(d.x) > 0.5 else "X", 0.6, part="belt" + str(slot))
 
 
-def junction(look, inward, tone):
+def junction(look, slots, tone):
+    """`slots` holds the slot of each arm: forward, left, back and right."""
     box(look, "body", "dark", (0, 0, -0.105), (0.992, 0.992, 0.13), 0.03)
     for i in range(4):
-        stub(look, i * math.pi / 2, i in inward)
+        stub(look, i * math.pi / 2, look == "merger" and i > 0 or look != "merger" and i == 2, slots[i])
     cyl(look, "body", "trim", (0, 0, -0.03), 0.262, 0.05, n=28, bevel=0.01)
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -410,11 +429,11 @@ def table(look, tone):
     prism(look, "table", "hull", arrow, 0, 0.008, 0.002)
 
 
-junction("splitter", {2}, "accent")
+junction("splitter", (1, 2, 0, 3), "accent")
 table("splitter", "accent")
-junction("sorter", {2}, "trim")
+junction("sorter", (1, 2, 0, 3), "trim")
 table("sorter", "trim")
-junction("merger", {1, 2, 3}, "accent")
+junction("merger", (3, 1, 0, 2), "accent")
 cyl("merger", "body", "dark", (0, 0, -0.008), 0.225, 0.02, n=28, bevel=0.006)
 for x in (-0.11, 0.0, 0.11):
     chevron = [(x + 0.07, 0), (x - 0.03, 0.13), (x - 0.085, 0.13), (x + 0.015, 0), (x - 0.085, -0.13), (x - 0.03, -0.13)]
@@ -471,7 +490,7 @@ for look, up in (("lift-up", True), ("lift-down", False)):
         for i in range(4):
             box(base, "body", "accent", (-0.24 + 0.16 * i, s * 0.496, -0.33), (0.07, 0.012, 0.16), 0.004)
         box(base, "body", "hull", (0, s * 0.41, 0.02), (0.96, 0.14, 0.2), 0.03)
-    belt(base, low, 0, 1, 1, 0, 0.48, half=0.3)
+    belt(base, low, 0, 1, 1, *((0, 0.48) if up else (0.52, 1)))
     if up:
         roller(base, (-0.5, 0, -0.036))
     for x in (-0.42, 0.42):
@@ -486,7 +505,7 @@ for look, up in (("lift-up", True), ("lift-down", False)):
             box(shaft, "body", "metal", (x, s * 0.42, 0.45), (0.05, 0.06, 0.9), 0.01)
         box(shaft, "body", "trim", (0, s * 0.43, 0.9), (0.78, 0.07, 0.09), 0.018)
     box(top, "body", "dark", (-d * 0.4, 0, -0.105), (0.19, 0.7, 0.12), 0.02)
-    belt(top, high, 0, 1, 1, 0, 0.48, half=0.3)
+    belt(top, high, 0, 1, 1, *((0.52, 1) if up else (0, 0.48)))
     if not up:
         roller(top, (-0.5, 0, -0.036))
     for x in (-0.42, 0.42):
@@ -535,6 +554,27 @@ box(B, "gauge", "lamp", (0, 0, 1.5), (0.72, 0.3, 0.024), 0.008)
 for x in (-0.36, 0.36):
     for y in (-0.36, 0.36):
         box(B, "lamp", "lamp", (x, y, 1.498), (0.1, 0.1, 0.02), 0.008)
+
+# --- liquid tank, origin on the deck below its middle, machine one metre behind ---------------
+T = "tank"
+box(T, "body", "dark", (0, 0, 0.07), (0.74, 0.74, 0.14), 0.04)
+for sx in (-1, 1):
+    for sy in (-1, 1):
+        box(T, "body", "trim", (sx * 0.29, sy * 0.29, 0.22), (0.1, 0.1, 0.3), 0.02)
+cyl(T, "body", "hull", (0, 0, 0.82), 0.32, 1.2, n=28, bevel=0.07)
+cyl(T, "body", "trim", (0, 0, 0.5), 0.335, 0.09, n=28, bevel=0.02)
+cyl(T, "body", "accent", (0, 0, 1.18), 0.33, 0.06, n=28, bevel=0.012)
+cyl(T, "body", "trim", (0, 0, 1.45), 0.27, 0.1, n=28, bevel=0.03)
+box(T, "body", "dark", (0, 0, 1.51), (0.4, 0.2, 0.03), 0.01)
+box(T, "gauge", "lamp", (0, 0, 1.527), (0.34, 0.11, 0.022), 0.006)
+for y in (-0.18, 0.18):
+    box(T, "lamp", "lamp", (0, y, 1.505), (0.07, 0.05, 0.022), 0.008)
+# The pipe runs straight into the fluid port of the machine.
+cyl(T, "body", "metal", (-0.62, 0, 0.41), 0.062, 0.76, axis="X", n=14, bevel=0)
+cyl(T, "body", "dark", (-0.96, 0, 0.41), 0.105, 0.07, axis="X", n=16, bevel=0.012)
+cyl(T, "body", "accent", (-0.52, 0, 0.41), 0.1, 0.1, axis="X", n=16, bevel=0.016)
+cyl(T, "body", "metal", (-0.52, 0, 0.53), 0.024, 0.14, n=8, bevel=0)
+cyl(T, "body", "accent", (-0.52, 0, 0.61), 0.085, 0.026, n=16, bevel=0.008)
 
 # --- join and export -----------------------------------------------------------------------------
 total = {}

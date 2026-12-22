@@ -2,7 +2,7 @@
  * Local rules only: no connection, no authority. Test content.
  *
  *   npx vite --config scripts/conveyor-review/vite.config.ts --port 5490
- *   /scripts/conveyor-review/index.html?mode=chain|patterns|sheet|stock|load
+ *   /scripts/conveyor-review/index.html?mode=chain|belts|full|patterns|sheet|stock|load
  *
  * `window.review` steps and frames the scene for shoot.mjs. With `&play` it
  * runs by itself and the keys work: P power, B block the store, F faster,
@@ -24,10 +24,12 @@ import {
   emptyBin,
   emptyLayout,
   firstChain,
+  lay,
   PATTERNS,
   patternFloor,
   stockBin,
 } from "../../packages/sim/src/factory-floor-demo";
+import { testFactory } from "../../packages/sim/src/factory-floor-full";
 import type {
   ConveyorPiece,
   FactoryLayout,
@@ -175,6 +177,44 @@ function stockSheet(all: string[]): Show {
     view: [across - 0.5, rows + 0.1, 5.1],
   };
 }
+/** One long belt with next to nothing on it, and a full belt that joins a busy
+ * one. The shot list feeds the far store and opens and shuts the exits. */
+function belts(): Show {
+  let f = emptyLayout(28, 17);
+  f.stores = [
+    { id: "far", x: 2, y: 15, turns: 0 },
+    { id: "far-out", x: 26, y: 15, turns: 0 },
+    { id: "main", x: 2, y: 4, turns: 0 },
+    { id: "side", x: 5, y: 9, turns: 0 },
+    { id: "main-out", x: 26, y: 4, turns: 0 },
+  ];
+  f = lay(
+    f,
+    "far",
+    [3, 15],
+    [7, 15],
+    [7, 12],
+    [11, 12],
+    [15, 12, 1],
+    [17, 12, 1],
+  );
+  f = lay(f, "far-2", [17, 12, 1], [17, 15, 1], [21, 15], [24, 15]);
+  f = lay(f, "main", [3, 3], [24, 3]);
+  f = lay(f, "side", [6, 9], [12, 9], [12, 3]);
+  const floor = createFloor(
+    catalog,
+    f,
+    {},
+    {
+      far: stockBin({}, [["copper-cathode"], ["copper-cathode"]]),
+      "far-out": emptyBin(),
+      main: stockBin({ steel: 9000 }, [["steel"], ["steel"]]),
+      side: stockBin({ glass: 9000 }, [["glass"], ["glass"]]),
+      "main-out": emptyBin(),
+    },
+  );
+  return { floor, labels: [], view: [14, 8.5, 8.4] };
+}
 /** Many long belts, for the cost measurement. */
 function heavy(count: number): Show {
   const rows = Math.ceil(count / 60);
@@ -238,7 +278,15 @@ const show: Show =
               })),
               view: [23, 16.7, 13.3],
             }
-          : { floor: firstChain(catalog), labels: [], view: [15, 9, 8] };
+          : mode === "belts"
+            ? belts()
+            : mode === "full"
+              ? {
+                  floor: testFactory(catalog),
+                  labels: [],
+                  view: [25, 15.5, 16],
+                }
+              : { floor: firstChain(catalog), labels: [], view: [15, 9, 8] };
 let { floor } = show;
 const { bounds, machines: spots, walkways } = floor.state.layout;
 const stage = createFactoryStage(scene, { width: bounds.x1, depth: bounds.y1 });
