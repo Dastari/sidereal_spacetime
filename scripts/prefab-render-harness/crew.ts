@@ -7,6 +7,8 @@
  *        &hand=<definition id>&x=&y=&heading=&cam=alpha,beta,radius[,tx,ty]&moving=1
  *        &handscale=0.85 shows the weapon at that size instead of its catalogue size
  *        &mount=off slings weapons over every pack instead of beside it
+ *        &stage=stairs|counter|terminal|bench puts plain blocks before (or behind) the start place
+ *        &steps=off keeps the feet unaware of the stairs; &tread=0.357 sets their depth
  *        &packwidth=20 squeezes the pack to that many voxels, a stand-in for a narrower model
  * window.__crew.dress(ids[], hand?) re-dresses live; window.__crewReady / __crewError as game.html.
  * &clear=1 hides ship meshes between the review camera and the crew (walls of a small deck would
@@ -17,7 +19,10 @@
  */
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -157,6 +162,71 @@ function packs() {
   };
 }
 
+/** Plain blocks the size of station furniture and stairs: [x0, x1, y0, y1, fore0, fore1], metres. */
+function stage(scene: Scene, parent: TransformNode | null, base: Vector3) {
+  const kind = q.get("stage");
+  if (!kind) return;
+  const box = (
+    [x0, x1, y0, y1, f0, f1]: number[],
+    shade: number,
+    tint = new Color3(1, 1.05, 1.15),
+  ) => {
+    const mesh = CreateBox(
+      "review-stage",
+      { width: x1 - x0, height: y1 - y0, depth: f1 - f0 },
+      scene,
+    );
+    const skin = new PBRMaterial("review-stage", scene);
+    skin.albedoColor = tint.scale(shade);
+    skin.metallic = 0;
+    skin.roughness = 0.8;
+    mesh.material = skin;
+    mesh.parent = parent;
+    mesh.position
+      .set((x0 + x1) / 2, (y0 + y1) / 2, -(f0 + f1) / 2)
+      .addInPlace(base);
+    mesh.metadata = { role: "review-stage" };
+  };
+  if (kind === "counter") {
+    box([-1, 1, 0, 0.82, 0.4, 1.1], 0.16);
+    box([-1, 1, 0.82, 0.9, 0.35, 1.15], 0.5);
+  } else if (kind === "terminal") {
+    box([-0.4, 0.4, 0, 1.5, 0.45, 0.8], 0.4);
+    box([-0.3, 0.3, 0.8, 1.35, 0.42, 0.46], 0.35, new Color3(0.2, 0.7, 1.2));
+  } else if (kind === "bench") {
+    box([-1, 1, 0, 0.29, -0.95, -0.4], 0.4);
+    box([-1, 1, 0.29, 0.42, -1.04, -0.3], 0.12);
+  } else if (kind === "stairs") {
+    const tread = Number(q.get("tread") ?? 0.357),
+      riser = 0.179,
+      count = 10,
+      from = 2.2,
+      top = from + tread * count,
+      over = top + 1.8;
+    // The slope the body rides on touches the front edge of every step.
+    for (let i = 1; i < count; i++) {
+      const shade = i % 2 ? 0.3 : 0.42,
+        far = over + (count - i) * tread;
+      const h = riser * i;
+      box([-0.8, 0.8, 0, h, from + i * tread, from + (i + 1) * tread], shade);
+      box([-0.8, 0.8, 0, h, far - tread, far], shade);
+    }
+    box([-0.8, 0.8, 0, riser * count, top, over], 0.36);
+    const steps = (z: number) => {
+      const fore = base.z - z;
+      return Math.min(
+        count,
+        Math.max(0, Math.min(fore - from, over + count * tread - fore) / tread),
+      );
+    };
+    return {
+      slope: (z: number) => riser * steps(z),
+      ground: (_: number, z: number) =>
+        base.y + riser * Math.floor(steps(z) + 1e-6),
+    };
+  }
+}
+
 async function main() {
   packs();
   resize(q.get("hand"), q.get("handscale"));
@@ -242,7 +312,8 @@ async function main() {
             }
           } else if (m.metadata?.role === "floor") floors.add(m);
         }
-        if (!floors.has(m)) m.isVisible = false;
+        if (!floors.has(m) && m.metadata?.role !== "review-stage")
+          m.isVisible = false;
       }
     });
   } else if (q.get("clear") === "1") {
@@ -335,6 +406,12 @@ async function main() {
   // the deck smoothing, gait filter, facing and camera all run as they do in play.
   let accepted = 0;
   let follow: [number, number, number, number] | undefined;
+  let stairs: ReturnType<typeof stage>;
+  // The game sets the height of the body on every frame; the stairs of the stage come on top.
+  scene!.onBeforeAnimationsObservable.add(() => {
+    const body = crew()?.root;
+    if (stairs && body) body.position.y += stairs.slope(body.position.z);
+  });
   scene!.onBeforeRenderObservable.add(() => {
     const body = follow && crew()?.root;
     const c = scene!.activeCamera as unknown as {
@@ -345,7 +422,8 @@ async function main() {
     } | null;
     if (!follow || !body || !c || !("alpha" in c)) return;
     const at = body.getAbsolutePosition();
-    c.target = new Vector3(at.x, follow[3], at.z);
+    const raised = stairs?.slope(body.position.z) ?? 0;
+    c.target = new Vector3(at.x, follow[3] + raised, at.z);
     [c.alpha, c.beta, c.radius] = follow;
   });
   window.__crew = {
@@ -357,6 +435,13 @@ async function main() {
       engine.stopRenderLoop();
       scene!.useConstantAnimationDeltaTime = true;
       engine.getDeltaTime = () => 16;
+      const body = crew()?.root;
+      if (body)
+        stairs = stage(
+          scene!,
+          body.parent as TransformNode | null,
+          body.position.clone(),
+        );
     },
     advance(ms: number) {
       // While walking, keep the body (and the review camera) moving forward at the walk speed so
@@ -422,9 +507,13 @@ async function main() {
         }
         const at = crew()?.root.getAbsolutePosition();
         // The cursor lies on the deck, so a raised weapon needs its own point.
+        const stepped = stairs &&
+          q.get("steps") !== "off" && { ground: stairs.ground };
         crew()?.setMotionOverride(
           pitch === undefined || !at
-            ? step.motion
+            ? stepped
+              ? { ...step.motion, ...stepped }
+              : step.motion
             : {
                 ...step.motion,
                 aimPoint: at.add(

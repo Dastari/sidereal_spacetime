@@ -188,6 +188,27 @@ const ROUTES = {
     [0.3, { vy: W1, aim: 0, reloads: 1 }],
     [1.7, { vy: W1, aim: 0, reloads: 2 }],
   ],
+  // The review stages of crew.html: --query stage=stairs|counter|terminal|bench.
+  stairs: [
+    [0.3, rest],
+    [2.4, { vy: W1 }],
+    [0.4, rest],
+  ],
+  counter: [
+    [0.5, rest],
+    [2.4, { motion: { use: { kind: "counter", height: 0.9, ahead: 0.35 } } }],
+    [0.9, rest],
+  ],
+  terminal: [
+    [0.5, rest],
+    [4.2, { motion: { use: { kind: "terminal", height: 1, ahead: 0.42 } } }],
+    [0.9, rest],
+  ],
+  bench: [
+    [0.5, rest],
+    [2.4, { motion: { use: { kind: "bench", height: 0.42, behind: 0.3 } } }],
+    [1.4, rest],
+  ],
   tour: [
     [0.9, rest],
     [1, { vy: T1 }],

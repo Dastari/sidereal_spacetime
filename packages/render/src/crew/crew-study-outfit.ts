@@ -618,7 +618,8 @@ export function createStudyCrewOutfit(
   let heldFor = 0;
   const observer = scene.onBeforeRenderObservable.add(() => {
     const clips = crew.activeClips;
-    const nextSeated = clips.some((clip) => /sit|pilot_/.test(clip));
+    const nextSeated =
+      !crew.openSeat && clips.some((clip) => /sit|pilot_/.test(clip));
     if (nextSeated !== seated) {
       seated = nextSeated;
       active.get("back")?.stow(seated);

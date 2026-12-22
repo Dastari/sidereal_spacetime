@@ -5,6 +5,7 @@ import {
 } from "@sidereal/content/crew-voxel-bundle";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
+import type { VoxelCrewUse } from "./crew-use";
 
 /** Presentation state for the voxel crew. Every field is optional except the legacy basics. */
 export type VoxelCrewMotion = {
@@ -41,9 +42,27 @@ export type VoxelCrewMotion = {
    * level: the step under a foot on stairs. The body itself stays on the smooth slope.
    */
   ground?: (x: number, z: number) => number;
+  /** A counter, wall terminal or seat it is using. It ends by itself on walking, aiming or crouching. */
+  use?: VoxelCrewUse;
   /** Outside a ship (EVA): jetpack flight or maglocked on a hull (wiki `Systems/EVA`). */
   eva?: VoxelCrewEva;
 };
+
+/** What the body is using, unless something else has its hands or feet. */
+export function inUse(m: VoxelCrewMotion): VoxelCrewUse | undefined {
+  return m.moving ||
+    m.combat ||
+    m.seated ||
+    m.crouching ||
+    m.carrying ||
+    m.climbing ||
+    m.hovering ||
+    m.downed ||
+    m.dead ||
+    m.eva
+    ? undefined
+    : m.use;
+}
 
 export interface VoxelCrewEva {
   phase: "free" | "maglocked";

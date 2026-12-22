@@ -17,6 +17,7 @@ import { createSlingArms } from "./crew-sling-arms";
 import { bootProfiles, type BootProfile } from "./crew-boot-profile";
 import { createCrewGaze } from "./crew-gaze";
 import { createCrewStride, type StrideInput } from "./crew-stride";
+import { createCrewUse } from "./crew-use";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { Scene } from "@babylonjs/core/scene";
@@ -67,6 +68,7 @@ import {
   crewArmorClothRegions,
 } from "./voxel-crew-regions";
 import {
+  inUse,
   isStudyStride,
   selectVoxelCrewLayers,
   studyTravelClip,
@@ -389,6 +391,8 @@ export async function createVoxelCrewVisual(
     : undefined;
   let slungRoom: SlungPose["room"] | undefined;
   let gripGuide: HandGuide | undefined, freeHandGuide: HandGuide | undefined;
+  const using =
+    study && !options.mannequin ? createCrewUse(root, visual) : undefined;
   const slingArms =
     study && !options.mannequin
       ? createSlingArms(joints, container.skeletons[0])
@@ -565,6 +569,19 @@ export async function createVoxelCrewVisual(
     else gripScratch.copyFrom(led.goal);
     solveTwoBone({ root: rigRoot, upper, lower, end, effector }, gripScratch);
   }
+  /** A hand on its own thigh while sitting. */
+  function onLap(side: "R" | "L") {
+    const hip = joints.get("thigh." + side),
+      knee = joints.get("shin." + side);
+    if (!using?.sitting || !hip || !knee) return;
+    const inverse = root.computeWorldMatrix(true).clone().invert();
+    const at = (joint: TransformNode) =>
+      Vector3.TransformCoordinates(
+        joint.computeWorldMatrix(true).getTranslation(),
+        inverse,
+      );
+    return using.lap(side, at(hip), at(knee));
+  }
   // A display has no frame callbacks, including procedural sway, IK and blinking.
   const animationScene = options.mannequin ? undefined : scene;
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
@@ -594,6 +611,8 @@ export async function createVoxelCrewVisual(
     }
     const m = lastMotion;
     const frameS = scene.getEngine().getDeltaTime() / 1000;
+    using?.set(inUse(m), !!m.moving);
+    using?.step(frameS, !!m.reducedMotion);
     const onDeck =
       footIk &&
       !disposed &&
@@ -602,7 +621,8 @@ export async function createVoxelCrewVisual(
       !m.dead &&
       !m.downed &&
       !m.climbing &&
-      !m.hovering;
+      !m.hovering &&
+      !(sitsDown || (using?.sitting && !m.moving));
     if (stride) {
       if (m.reducedMotion) stride.reset();
       stride.pose(readStride(m, frameS, onDeck));
@@ -658,6 +678,24 @@ export async function createVoxelCrewVisual(
         solveTwoBone(leg, goal);
       }
     }
+    if (using?.sitting && !m.moving) {
+      const inverse = root.computeWorldMatrix(true).clone().invert();
+      for (const leg of legs) {
+        const goal = leg.end.computeWorldMatrix(true).clone();
+        const at = Vector3.TransformCoordinates(goal.getTranslation(), inverse);
+        const to = using.foot(at.x);
+        if (!to) continue;
+        const sole = VOXEL_CREW_ANKLE_HEIGHT_M * modelScale;
+        // The step the clip takes on the way down stays; the seat's own height does not lift it.
+        at.y = Math.max(sole, at.y - using.lift);
+        at.y += (sole - at.y) * to.weight;
+        at.z += (to.z - at.z) * to.weight;
+        goal.setTranslation(
+          Vector3.TransformCoordinates(at, root.getWorldMatrix()),
+        );
+        solveTwoBone(leg, goal);
+      }
+    }
     if (stride && !m.reducedMotion) {
       footPlanting?.reset();
       stride.plant(strideInput);
@@ -686,6 +724,11 @@ export async function createVoxelCrewVisual(
     placeSupportHand();
     leadHand("R", gripGuide);
     leadHand("L", freeHandGuide);
+    if (using) {
+      const busy = !!poseClass(m);
+      leadHand("R", () => using.guide("R", busy) ?? onLap("R"));
+      leadHand("L", () => using.guide("L", busy) ?? onLap("L"));
+    }
     heldMotion?.finish(frameS);
   });
   /**
@@ -1071,6 +1114,8 @@ export async function createVoxelCrewVisual(
 
   let override: Partial<VoxelCrewMotion> | undefined;
   let lastInput: VoxelCrewMotion = { moving: false, seated: false };
+  let sitsDown = false,
+    openSeat = false;
   const update = (input: VoxelCrewMotion, owningToken?: symbol) => {
     if (operatorPose && operatorPose.token !== owningToken) return;
     if (options.mannequin || disposed) return;
@@ -1154,14 +1199,35 @@ export async function createVoxelCrewVisual(
                 speedRatio: 1,
               };
     }
+    const seat = using && inUse(motion);
+    const sits = seat?.kind === "bench";
+    if (sits) openSeat = !seat.backrest;
+    if (sits) layers = { full: "sit_idle", speedRatio: 1 };
     // Seated / downed / dead / climbing bodies cancel any gesture or shot in progress.
     const locked =
       motion.seated ||
       motion.dead ||
       motion.downed ||
       motion.climbing ||
-      motion.eva?.cycling;
-    if (locked) oneShot = undefined;
+      motion.eva?.cycling ||
+      sits;
+    if (
+      locked
+        ? oneShot?.clip !== "sit_down" || !sits
+        : oneShot?.clip === "sit_down" ||
+          (oneShot?.clip === "stand_up" && motion.moving)
+    )
+      oneShot = undefined;
+    if (sits !== sitsDown) {
+      sitsDown = sits;
+      const clip: VoxelCrewAction = sits ? "sit_down" : "stand_up";
+      if (
+        hasClip(clip) &&
+        !motion.reducedMotion &&
+        (sits || (!locked && !motion.moving && !motion.eva))
+      )
+        startOneShot(clip, motion);
+    }
     // Starting to walk mid-gesture hands the legs back to locomotion. Keep
     // the sampled action frame so the arms never replay the opening pose.
     if (
@@ -1354,12 +1420,17 @@ export async function createVoxelCrewVisual(
         m.dead ||
         m.downed ||
         m.climbing ||
-        m.hovering
+        m.hovering ||
+        sitsDown
       );
     },
     /** In a seat, with its back rest right behind the spine. */
     get seated() {
-      return lastMotion.seated;
+      return lastMotion.seated || (sitsDown && !openSeat);
+    },
+    /** Sitting with nothing behind it: whatever it wears on its back stays there. */
+    get openSeat() {
+      return sitsDown && openSeat;
     },
     /** Hide regions replaced by attached parts (heads, gloves, boots, armour); see bodyMeshRegions. */
     setStudyCoverage(regions: Iterable<string>) {
