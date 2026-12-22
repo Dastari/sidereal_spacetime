@@ -250,7 +250,7 @@ def atrium():
     for y in (6, 8, 10):
         wall_east("window.rib.2", 30, y + 1, 2)
     put("badge", 26.80, 12.83, 3.55, scale=1.1)
-    put("print.station", 27.5, 13, 3.13)
+    put("print.station", 27.42, 13, 3.13)
     put("kiosk.map", 19.9, 0.9)
     for a in "0AFHMPS":
         put(f"kiosk.map.{a.lower()}", 19.9, 0.9, paint=f"sign:{a}")
@@ -369,9 +369,9 @@ def roof():
     put("hull.side.2", -1, 18, turn=3)
     put("roof.edge.2", 31, 16, turn=1)
     for x in (6.5, 14.5, 22.5):
-        put("hull.rib.1", x, -1)
+        put("hull.buttress.1", x, -1)
     for y in (4, 12):
-        put("hull.rib.1", -1, y - 0.5 + 1, turn=3)
+        put("hull.buttress.1", -1, y - 0.5 + 1, turn=3)
     for t, (x, y) in enumerate(((-1, -1), (31, -1), (31, 19), (-1, 19))):
         put("roof.edge.corner", x, y, turn=t)
     # The Atrium below, seen through the glass.

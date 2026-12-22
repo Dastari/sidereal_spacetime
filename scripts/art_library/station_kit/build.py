@@ -17,10 +17,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
+import floors  # noqa: E402,F401
+import hull  # noqa: E402,F401
 import openings  # noqa: E402
 import props  # noqa: E402,F401
 import roofs  # noqa: E402,F401
 import signs  # noqa: E402,F401
+import walls  # noqa: E402,F401
+import ways  # noqa: E402,F401
 from structure import PIECES  # noqa: E402
 
 DECLARED = HERE / "pieces.json"

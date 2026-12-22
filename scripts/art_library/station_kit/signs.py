@@ -190,7 +190,7 @@ FACE = PANEL - 0.004
 
 @piece("print.station", (4, 0, 1), "Wall stencil: station name; the faction badge goes to its left")
 def _(p):
-    p.text("dark", "KEYSTONE", 0, FACE, 0.42, 0.37)
+    p.text("dark", "KEYSTONE", 0, FACE, 0.42, 0.325)
     p.text("dark", "STATION", 0, FACE, 0.08, 0.22)
     slashes(p, 1.28, 0.08, 0.22, 3, FACE)
 
@@ -198,8 +198,8 @@ def _(p):
 @piece("print.weapons", (6, 0, 2), "Big wall code over the gun wall: code, name and slashes")
 def _(p):
     p.text("dark", "M2", 0, FACE, 0, 1.0)
-    p.text("dark", "WEAPONS", 2.30, FACE, 0.43, 0.54)
-    p.text("dark", "AUTHORISED DEALER", 2.32, FACE, 0.05, 0.21)
+    p.text("dark", "WEAPONS", 2.0, FACE, 0.45, 0.49)
+    p.text("dark", "AUTHORISED DEALER", 2.02, FACE, 0.08, 0.21)
 
 
 # ---- neon --------------------------------------------------------------------------------------

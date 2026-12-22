@@ -518,7 +518,8 @@ def jamb_lamp(p, x, y, z0, z1, side):
     a, b = sorted((y, y + side * 0.02))
     p.box("dark", (x - 0.065, x + 0.065), (a, b), (z0 - 0.06, z1 + 0.06), 0.008, skip="b" if side < 0 else "f")
     a, b = sorted((y + side * 0.015, y + side * 0.04))
-    p.box("emit_b", (x - 0.03, x + 0.03), (a, b), (z0, z1), 0.008)
+    with p.signal():
+        p.box("emit_b", (x - 0.03, x + 0.03), (a, b), (z0, z1), 0.008)
 
 
 def bar_lamp(p, a, b, z, y, h=0.075, side=-1):

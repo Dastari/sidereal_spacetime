@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
-import corner  # noqa: E402
+import groups  # noqa: E402
 from themes import EMBLEM, FACTIONS, FINISH, FIXED, faction  # noqa: E402
 
 # packages/render: camera.fov = 0.5 (vertical), RPG_BETA = acos(1/sqrt 3), default orbit 0.45.
@@ -34,6 +34,11 @@ VIEWS = {  # target, half height at the target, orbit, elevation, fov
     "wall": ((4.0, 19.0, 2.7), 3.0, 0.20, math.radians(24), FOV),
     "roof": ((13.6, 8.2, 0.0), 13.0, ORBIT, ELEVATION, FOV),
     "flight": ((13.6, 8.2, 0.0), 18.0, ORBIT, ELEVATION, FOV),
+    "structure": ((10.3, 5.0, 0.6), 7.2, ORBIT, ELEVATION, FOV),
+    "works": ((10.3, 5.0, 0.4), 7.2, ORBIT, ELEVATION, FOV),
+    "ways": ((10.0, 6.5, 1.2), 8.6, ORBIT, ELEVATION, FOV),
+    "hull": ((20.0, 3.0, 1.0), 18.0, ORBIT, ELEVATION, FOV),
+    "hullnear": ((15.0, -0.3, 3.2), 5.2, 0.35, math.radians(20), FOV),
     "shop": ((3.9, 14.5, 1.5), 3.4, 0.40, math.radians(30), FOV),
 }
 
@@ -108,7 +113,8 @@ def place(rows, name, kit, lights=True):
         ob = bpy.data.objects.new(f"{i:03d} {piece}", me)
         ob.matrix_world = (
             Matrix.Translation((x, y, z)) @ Matrix.Rotation(turn * math.pi / 2, 4, "Z")
-            @ Matrix.Rotation(-tilt, 4, "X") @ Matrix.Translation(local) @ Matrix.Scale(scale, 4)
+            @ Matrix.Rotation(-tilt, 4, "X") @ Matrix.Translation(local)
+            @ Matrix.Diagonal((*(scale if isinstance(scale, tuple) else (scale,) * 3), 1))
         )
         scene.collection.objects.link(ob)
         for k, s in enumerate(ob.material_slots):
@@ -250,11 +256,12 @@ def main():
     a = ap.parse_args(argv)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.preferences.addons.get("cycles") or __import__("addon_utils").enable("cycles")
-    stats = place(corner.build("roof" if a.view in ("roof", "flight") else "corner"), a.faction, a.kit)
+    scene = {"flight": "roof", "hullnear": "hull"}.get(a.view, a.view if a.view == "roof" or a.view in groups.SCENES else "corner")
+    stats = place(groups.build(scene), a.faction, a.kit)
     outside = a.view in ("roof", "flight")
-    for d in json.loads(Path(a.dress).read_text()) if a.dress and not outside else ():
+    for d in json.loads(Path(a.dress).read_text()) if a.dress and scene == "corner" else ():
         props_from(d["blend"], d["rows"])
-    void(-8 if a.view in ("roof", "flight") else -1.4)
+    void(-16 if scene == "hull" else -8 if scene == "roof" else -1.4)
     stage()
     size = tuple(int(v) for v in a.size.split("x"))
     camera(a.view, size)

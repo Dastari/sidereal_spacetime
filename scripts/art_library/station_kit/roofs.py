@@ -256,7 +256,7 @@ def _(p):
             p.flat("accent", [(r * cos(a + d), r * sin(a + d)) for r, d in ((1.58, 0.0), (1.58, 0.13), (1.80, 0.20), (1.80, 0.07))], 0, 0, 0, "top")
 
 
-@piece("hull.rib.1", (1, 1, 6), "Buttress on the outer wall: covers a joint every 8 m and carries an amber lamp", ("light",))
+@piece("hull.buttress.1", (1, 1, 6), "Buttress on the outer wall: covers a joint every 8 m and carries an amber lamp", ("light",))
 def _(p):
     rib = [(0.1, -6), (-0.55, -6), (-0.62, -5.2), (-0.62, -2.2), (-0.98, -1.5), (-0.98, 0.10), (-0.60, 0.68), (0.9, 0.68), (0.9, 0.3), (0.1, 0.3)]
     p.prism("secondary", rib, 0.10, 0.90, "x", 0.07, 2)

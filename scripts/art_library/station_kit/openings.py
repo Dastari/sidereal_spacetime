@@ -13,18 +13,20 @@ IN, OUT = 0.14, 0.24  # jamb inside the opening and its lap over the wall
 STYLES = {
     # widths, half depth, clear height, chamfer, lamps, words
     "sliding": dict(w=(2, 3, 4, 6, 8, 12), d=0.30, head=3.05, cut=0.26, note="Public sliding door"),
-    "glass": dict(w=(2, 4), d=0.26, head=3.05, cut=0.20, note="Glass shop door"),
-    "staff": dict(w=(2, 4), d=0.22, head=2.75, cut=0.12, note="Staff door: plain, no public header"),
+    "glass": dict(w=(2, 3, 4), d=0.26, head=3.05, cut=0.20, note="Glass shop door"),
+    "staff": dict(w=(1, 2, 4), d=0.22, head=2.75, cut=0.12, note="Staff door: plain, no public header"),
     "cargo": dict(w=(4, 6, 8, 12), d=0.42, head=3.35, cut=0.40, note="Freight door: deep frame with buffers"),
     "blast": dict(w=(4, 6), d=0.48, head=3.05, cut=0.45, note="Blast door: thick frame and locking lugs"),
-    "airlock": dict(w=(2, 4), d=0.44, head=2.85, cut=0.42, note="Airlock door: round-shouldered frame with a seal"),
-    "arch": dict(w=(4, 6, 8, 12, 16), d=0.38, head=3.25, cut=0.50, note="Open portal between streets"),
+    "airlock": dict(w=(2, 3, 4), d=0.44, head=2.85, cut=0.42, note="Airlock door: round-shouldered frame with a seal"),
+    "arch": dict(w=(2, 3, 4, 6, 8, 12, 16), d=0.38, head=3.25, cut=0.50, note="Open portal between streets"),
 }
 LEAVES = {}
 
 
 def panels(w):
     """Panels in one half: as few as possible, none wider than 2 m."""
+    if w == 1:
+        return 1, 0.5
     n = 1
     while w / 2 / n > 2:
         n += 1
@@ -37,14 +39,24 @@ def spans(w):
     return [(w * i / n, w * (i + 1) / n) for i in range(n)]
 
 
-def frame(p, kind, w, d, head, cut, **_):
+def half_of(p, w, one):
+    """Both faces of a frame, or only the one that looks to -Y."""
+    if not one:
+        yield from both(p, w)
+        return
+    yield 0
+
+
+def frame(p, kind, w, d, head, cut, one=False, **_):
+    """`one`: only the half from the wall line towards -Y, for a room that draws its own side."""
+    back = 0.0 if one else d
     core = GRAPHITE * (1.0 if kind in ("staff", "glass") else 0.85)
     # Chamfered arch in two halves: one mould for every width.
     half = [(-OUT, 0), (IN, 0), (IN, head - cut), (IN + cut, head), (w / 2, head), (w / 2, H - 0.12), (-OUT, H - 0.12)]
     for pts in (half, [(w - x, z) for x, z in half]):
-        p.prism("metal", pts, -d + 0.06, d - 0.06, "y", 0.03, 2, core)
+        p.prism("metal", pts, -d + 0.06, 0.0 if one else d - 0.06, "y", 0.03, 2, core, skip_ends="1" if one else "")
     heavy = kind in ("cargo", "blast", "arch", "airlock")
-    for s in both(p, w):
+    for s in half_of(p, w, one):
         for m in (0, 1):
             X = (lambda a, b: (w - b, w - a)) if m else (lambda a, b: (a, b))
             c = (0.10, 0.03, 0.03, 0.10) if not m else (0.03, 0.10, 0.10, 0.03)
@@ -80,11 +92,11 @@ def frame(p, kind, w, d, head, cut, **_):
     if kind == "staff":
         p.socket("sign.plate", w / 2, -d - 0.005, (head + H) / 2 + 0.06, [min(w, 1.6), 0.6])
     # Finished top for the cutaway, and a threshold.
-    p.box("secondary", (-OUT, w + OUT), (-d + 0.02, d - 0.02), (H - 0.14, H + 0.04), 0.03, 2, skip="d")
-    p.box("metal", (0.1, w - 0.1), (-d * 0.45, d * 0.45), (H + 0.036, H + 0.052), 0.006, skip="d", shade=0.55)
-    p.box("metal", (IN, w - IN), (-d, d), (0, 0.008), 0.004, skip="d", shade=STEEL * 0.9)
+    p.box("secondary", (-OUT, w + OUT), (-d + 0.02, back - 0.02 * (not one)), (H - 0.14, H + 0.04), 0.03, 2, skip="d")
+    p.box("metal", (0.1, w - 0.1), (-d * 0.45, back * 0.45), (H + 0.036, H + 0.052), 0.006, skip="d", shade=0.55)
+    p.box("metal", (IN, w - IN), (-d, back), (0, 0.008), 0.004, skip="d", shade=STEEL * 0.9)
     if kind != "arch":
-        for y in (-0.12, 0.12):
+        for y in (-0.12,) if one else (-0.12, 0.12):
             p.box("dark", (IN, w - IN), (y - 0.012, y + 0.012), (0.006, 0.0095), 0, skip="d")
     p.light(w / 2, -d - 0.4, head - 0.1, "emit_b", 10 + 2 * w, 0.3)
 
@@ -141,7 +153,8 @@ def leaf(p, kind, w, head):
             plate("metal", 0.06, 1.62, w - 0.06, h - 0.10, 0.08, STEEL * 1.05)
             a, b = X(0.10, 0.18)
             p.box("dark", (a, b), (-out - 0.02, -out), (1.0, 1.35), 0.01, skip="b")
-            grille(p, X(w * 0.32, w * 0.32 + 0.36)[0], 0.28, 0.36, 4, -out)
+            g = min(0.36, w * 0.56)
+            grille(p, X(w * 0.5 - g / 2, w * 0.5 + g / 2)[0], 0.28, g, 4, -out)
         elif kind == "cargo":
             for z0, z1 in ((0.10, 0.82), (0.92, 1.64), (1.74, 2.46), (2.56, h - 0.08)):
                 plate("metal", 0.05, z0, w - 0.05, z1, 0.05, STEEL * 1.25)
@@ -224,3 +237,33 @@ for w in (4, 5, 6, 8):
     @piece(f"front.counter.{w}", (w, 0, 4), "Open serving front with a header", ("light",))
     def _(p, w=w):
         frame(p, "arch", w, 0.30, 3.02, 0.30)
+
+
+# ---- the same frames for one room --------------------------------------------------------------------
+for kind, st in STYLES.items():
+    for w in st["w"]:
+        piece(f"face.portal.{kind}.{w}", (w, 0, 4), st["note"] + ", the half one room sees", ("light",))(
+            lambda p, kind=kind, w=w, st=st: frame(p, kind, w, st["d"], st["head"], st["cut"], one=True)
+        )
+
+
+for name, m in (("l", 1), ("r", -1)):
+
+    @piece(f"face.jamb.low.{name}", (0, 0, 1.1), "Cut jamb, the half one room sees: " + ("left" if m > 0 else "right") + " end of a cut opening")
+    def _(p, m=m):
+        X = lambda a, b: tuple(sorted((a * m, b * m)))
+        p.box("metal", X(-OUT, IN), (-0.30, 0), (0, 1.06), 0.03, 1, skip="db", shade=GRAPHITE)
+        a, b = X(-OUT + 0.02, IN - 0.02)
+        armour(p, "metal", a, 0.10, b, 0.98, 0.07, -0.28, -0.33, 0.02, 1, STEEL * 0.72)
+        p.box("secondary", X(-OUT - 0.01, IN + 0.01), (-0.31, 0), (1.02, 1.112), 0.025, 1, skip="db")
+        p.box("emit_b", X(-0.13, 0.03), (-0.20, -0.14), (1.108, 1.118), 0, skip="d")
+
+
+@piece("desk.front.1", (1, 0, 1.1), "Serving desk under a counter front; laid side by side")
+def _(p):
+    p.box("metal", (0, 1), (-0.24, 0.24), (0, 0.12), 0, skip="lrud", shade=GRAPHITE)
+    for s in both(p, 1):
+        armour(p, "metal", 0.02, 0.12, 0.98, 0.90, 0.07, -0.2, -0.28, 0.02, 1, STEEL * 0.72)
+        p.box("accent", (0, 1), (-0.275, -0.2), (0.93, 0.99), 0, skip="lrb")
+        p.box("emit_b", (0.15, 0.85), (-0.29, -0.27), (0.045, 0.075), 0, skip="b")
+    p.box("primary", (0, 1), (-0.34, 0.34), (1.0, 1.08), 0.02, 1, skip="lr")
