@@ -38,6 +38,8 @@ export function createHitSurface(
   model: PrefabBeamModel,
   /** Component or design id of an object in the model, by its model id. */
   designOf: (objectId: string) => string | null | undefined = () => undefined,
+  /** Material of a wall line by its id, where its kind alone does not tell. */
+  segmentOf: (segmentId: string) => HitMaterial | undefined = () => undefined,
 ): HitSurfaceQuery {
   return (from, end, height) => {
     const dx = end[0] - from[0],
@@ -80,7 +82,12 @@ export function createHitSurface(
       best = { material: material(), normal: new Vector3(nx, 0, -ny) };
     };
     for (const s of model.segments)
-      face(s.a, s.b, s.halfM, () => SEGMENT[s.kind] ?? "hull");
+      face(
+        s.a,
+        s.b,
+        s.halfM,
+        () => segmentOf(s.id) ?? SEGMENT[s.kind] ?? "hull",
+      );
     for (const d of model.interiorDoors ?? [])
       face(d.a, d.b, d.halfM, () => "door");
     for (const o of model.objects) {

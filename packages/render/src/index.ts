@@ -1314,7 +1314,14 @@ async function buildWorld(
             );
           },
           surface: (from, end, height) =>
-            prefabBeamClip?.surface(from, end, height),
+            stationVessel
+              ? stationVessel.surface(
+                  state.constructionDeckId,
+                  from,
+                  end,
+                  height,
+                )
+              : prefabBeamClip?.surface(from, end, height),
         },
       )
     : undefined;

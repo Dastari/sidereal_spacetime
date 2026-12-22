@@ -7,7 +7,12 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { stationDeckId } from "@sidereal/sim/station-structure";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  CLOSED_PASSAGES,
+  stationStructure,
+} from "@sidereal/sim/station-structure";
+import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
+import { stationBeamModel } from "@sidereal/sim/station-walk";
 import { createStationGeometry } from "./geometry";
 import { stationRoomLayout, stationWallIsLow } from "./layout";
 import { createStationView } from "./station-view";
@@ -218,5 +223,64 @@ it("shows the real room through open glass from near by, and glow from afar", ()
   expect(synced).toEqual([["ann"], []]);
   drawn = from(100, 200);
   expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  engine.dispose();
+});
+
+it("knows the face and material of an accepted hit on every deck", () => {
+  const { scene, engine, root } = setup();
+  const view = createStationView(scene, root, KEYSTONE);
+  const seen = new Set<string>();
+  let hits = 0,
+    agreed = 0;
+  for (const [number, deck] of view.station.decks) {
+    const model = stationBeamModel(view.station, number, CLOSED_PASSAGES)!;
+    const wanted = new Map<string, string>([
+      ...deck.walls.map((w) => [w.id, w.glass ? "glass" : "wall"] as const),
+      ...deck.openings.map(
+        ({ id, kind }) =>
+          [
+            id,
+            kind === "window" || kind === "glass" ? "glass" : "door",
+          ] as const,
+      ),
+    ]);
+    const crates = new Set(
+      deck.blockers.filter((b) => b.kind.includes("crate")).map((b) => b.id),
+    );
+    for (const room of deck.rooms)
+      for (let k = 0; k < 24; k++) {
+        const from = [
+          room.polygon.reduce((sum, p) => sum + p[0], 0) / room.polygon.length,
+          room.polygon.reduce((sum, p) => sum + p[1], 0) / room.polygon.length,
+        ] as [number, number];
+        const angle = 0.13 + k * 0.2618,
+          slope = k % 2 ? -0.05 : 0;
+        const hit = castPrefabBeam(model, from, angle, 30, undefined, slope);
+        const height = 1.3 + slope * hit.distanceM;
+        if (hit.kind === "none" || hit.distanceM < 0.4 || height < 0.05)
+          continue;
+        hits++;
+        const face = view.surface(number, from, hit.point, height);
+        if (!face) continue;
+        expect(
+          Math.sin(angle) * face.normal.x -
+            Math.cos(angle) * face.normal.z +
+            slope * face.normal.y,
+        ).toBeLessThan(0);
+        seen.add(face.material);
+        const want =
+          wanted.get(hit.targetId) ??
+          (crates.has(hit.targetId) ? "crate" : "machine");
+        if (face.material === want) agreed++;
+      }
+  }
+  expect(hits).toBeGreaterThan(300);
+  expect(agreed / hits).toBeGreaterThan(0.97);
+  for (const m of ["wall", "glass", "door"]) expect(seen).toContain(m);
+  const [deck] = view.station.decks.keys();
+  expect(view.surface(deck!, [0, 0], [0, 2], 0)).toMatchObject({
+    material: "floor",
+  });
+  view.dispose();
   engine.dispose();
 });
