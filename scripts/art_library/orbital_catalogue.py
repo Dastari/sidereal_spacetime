@@ -425,6 +425,8 @@ def include(path):
             "crew/study-v2-r001/",
             "crew/heads/refinement-",
             "construction/boundary-r001/",
+            # Station files hold hundreds of loose pieces, all at one place.
+            "station/",
         )
     ):
         return False

@@ -9,6 +9,7 @@
  * character, personal kit or starter receipt and never writes map state.
  */
 import { saveCharacter } from "./character-place";
+import { saveShipMotion } from "./ship-place";
 import { recordSpawn } from "./lifecycle";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -283,7 +284,7 @@ export function installPrefabShip(
   ctx.db.ship.id.update({ ...ship, name, heading });
   if (heading) {
     const motion = ctx.db.shipWorldMotion.shipId.find(shipId)!;
-    ctx.db.shipWorldMotion.shipId.update({ ...motion, heading });
+    saveShipMotion(ctx.db, { ...motion, heading });
   }
 
   installPrefabPower(ctx, shipId);

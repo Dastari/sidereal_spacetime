@@ -22,7 +22,9 @@ import {
   textWidth,
 } from "./kit/display/text";
 import { placePopup, popupPanel } from "./kit/overlays/place";
+import { ITEM_RARITY_PALETTES, itemRarity, rarityLabel } from "./item-frame";
 import type { Rect } from "./layout";
+import { drawRarity } from "./slot-grid";
 import { palette, type CanvasUI } from "./toolkit";
 
 export const ITEM_CATEGORIES = [
@@ -332,7 +334,11 @@ export function itemCard(
         inner / columns - 10,
     );
   const columns = fits(3) ? 3 : 2;
-  const headH = Math.max(64, name.length * 23 + 22 + (options.level ? 19 : 0));
+  const rarity = rarityLabel(d.id);
+  const headH = Math.max(
+    64,
+    name.length * 23 + 22 + (rarity ? 19 : 0) + (options.level ? 19 : 0),
+  );
   const effects = (options.effects ?? []).flatMap(
     (text) => clampLines(ui, text, inner, 2, 15, "label").lines,
   );
@@ -351,6 +357,7 @@ export function itemCard(
       let y = r.y + CARD_PAD;
       const art = { x, y, w: 64, h: 64 };
       drawSurface(ui, art, { kind: "inset" });
+      drawRarity(ui, art, itemRarity(d.id), { cut: 9 });
       options.icon(ui, d, { x: x + 5, y: y + 5, w: 54, h: 54 });
       name.forEach((line, i) =>
         drawText(ui, line, x + 78, y + i * 23, {
@@ -359,7 +366,13 @@ export function itemCard(
           width: inner - 78,
         }),
       );
-      const type = y + name.length * 23 + 2;
+      const type = y + name.length * 23 + 2 + (rarity ? 19 : 0);
+      if (rarity)
+        drawText(ui, rarity, x + 78, type - 19, {
+          size: 15,
+          color: ITEM_RARITY_PALETTES[itemRarity(d.id)].edge,
+          width: inner - 78,
+        });
       drawText(ui, data.label, x + 78, type, {
         size: 14,
         color: data.usable ? palette.blue : palette.gold,
