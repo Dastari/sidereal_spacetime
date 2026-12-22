@@ -3196,6 +3196,28 @@
       "rotationDeg": 0
     },
     {
+      "id": "route-map-1",
+      "wing": "main",
+      "deck": 2,
+      "room": "arrivals",
+      "kind": "route-map",
+      "at": [152, 111],
+      "rotationDeg": 0,
+      "size": [5.8, 0.3, 4.4],
+      "text": "Keystone, deck 2"
+    },
+    {
+      "id": "route-map-2",
+      "wing": "main",
+      "deck": 2,
+      "room": "atrium",
+      "kind": "route-map",
+      "at": [125, 66.5],
+      "rotationDeg": 0,
+      "size": [5.8, 0.3, 4.4],
+      "text": "Keystone, deck 2"
+    },
+    {
       "id": "berth-board-1",
       "wing": "main",
       "deck": 2,

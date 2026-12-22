@@ -5,6 +5,7 @@ import {
   stationRoofPrints,
   stationWallPrints,
 } from "./station-wall-signs";
+import { stationFixtureSize } from "./station-structure";
 
 const rooms = new Map(plan.rooms.map((r) => [r.id, r]));
 const prints = stationWallPrints(plan);
@@ -61,5 +62,42 @@ it("numbers every hangar roof and names the station once", () => {
         b1 <= p.at[1] - p.depth / 2;
       expect(apart, `${p.id} under ${over.id}`).toBe(true);
     }
+  }
+});
+
+it("keeps the standing boards clear of doors, stairs and other things", () => {
+  const boxOf = (f: (typeof plan.fixtures)[number]) => {
+    const [w, d] = stationFixtureSize(f)!;
+    return [f.at[0] - w / 2, f.at[1] - d / 2, f.at[0] + w / 2, f.at[1] + d / 2];
+  };
+  const near = (a: readonly number[], b: readonly number[], gap: number) =>
+    a[0] < b[2] + gap &&
+    b[0] < a[2] + gap &&
+    a[1] < b[3] + gap &&
+    b[1] < a[3] + gap;
+  const boards = plan.fixtures.filter(({ kind }) =>
+    ["berth-board", "route-map"].includes(kind),
+  );
+  expect(boards.length).toBeGreaterThan(3);
+  for (const board of boards) {
+    const box = boxOf(board);
+    const inWay = [
+      ...plan.fixtures
+        .filter((f) => f !== board && f.deck === board.deck)
+        .flatMap((f) => [
+          ...(stationFixtureSize(f) ? [{ id: f.id, box: boxOf(f) }] : []),
+          ...(f.posts ?? []).map(([x, y]) => ({ id: f.id, box: [x, y, x, y] })),
+        ]),
+      ...plan.links
+        .filter(({ stops }) => stops.some(({ deck }) => deck === board.deck))
+        .map(({ id, rect }) => ({ id, box: [...rect] })),
+      ...plan.doors
+        .filter(({ deck }) => deck === board.deck)
+        .map(({ a, b, at: [x, y] }) => ({
+          id: `${a}--${b}`,
+          box: [x, y, x, y],
+        })),
+    ].filter((o) => near(box, o.box, 1));
+    expect([board.id, inWay.map(({ id }) => id)]).toEqual([board.id, []]);
   }
 });

@@ -63,7 +63,7 @@ const STATE: Record<
 };
 
 /** A flat box standing at `at` and facing a reader who looks along `facing`. */
-function board(
+export function board(
   out: SignQuads,
   at: StationPoint,
   bottom: number,
@@ -521,6 +521,31 @@ const TONE: Record<ReturnType<typeof berthLine>["tone"], Rgba> = {
   bad: signColor("#ff5148"),
   off: QUIET,
 };
+/** A standing board has two faces: the one on the side of the camera. */
+export function boardFacing(rotationDeg: number, view: StationFacing) {
+  const own = (((4 - Math.round(rotationDeg / 90)) % 4) + 4) % 4;
+  return ((view - own + 4) % 4 === 2 ? view : own) as StationFacing;
+}
+export function boardLegs(
+  out: SignQuads,
+  at: StationPoint,
+  facing: StationFacing,
+  width: number,
+  floorZ: number,
+  foot: number,
+) {
+  const [fx, fy] = FACING_DIR[facing];
+  for (const side of [-1, 1]) {
+    const s = side * (width / 2 - 0.7);
+    const [x, y] = [at[0] + fy * s, at[1] - fx * s];
+    boxPart(
+      out,
+      [x - 0.12, y - 0.12, floorZ],
+      [x + 0.12, y + 0.12, floorZ + foot],
+      STEEL,
+    );
+  }
+}
 /**
  * The list of berths on a standing board. It has two faces, so the one on the
  * side of the camera is drawn.
@@ -534,8 +559,7 @@ export function berthBoard(
   station: string,
   now: ReadonlyMap<string, BerthNow>,
 ): SignCover {
-  const own = ((4 - Math.round(spec.rotationDeg / 90)) % 4) as StationFacing;
-  const facing = ((view - own + 4) % 4 === 2 ? view : own) as StationFacing;
+  const facing = boardFacing(spec.rotationDeg, view);
   const { row, head, foot, cap, pad, column } = BERTH_BOARD;
   const [width, , top] = spec.size,
     height = top - foot;
@@ -550,16 +574,7 @@ export function berthBoard(
     signColor(color),
     0,
   );
-  for (const side of [-1, 1]) {
-    const s = side * (width / 2 - 0.7);
-    const [x, y] = [spec.at[0] + fy * s, spec.at[1] - fx * s];
-    boxPart(
-      out,
-      [x - 0.12, y - 0.12, floorZ],
-      [x + 0.12, y + 0.12, floorZ + foot],
-      STEEL,
-    );
-  }
+  boardLegs(out, spec.at, facing, width, floorZ, foot);
   const left = -width / 2 + pad,
     y0 = height / 2 - head;
   page.text(spec.title, left + 0.16, y0 + 0.18, 0.36, TEXT, { layer: 1 });

@@ -365,6 +365,7 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
   "sign-hanging"() {},
   neon() {},
   "berth-board"() {},
+  "route-map"() {},
   "drone-pad"(sink, { size: [w, d] }) {
     const r = Math.max(w, d, 2) / 2;
     sink.drum("secondary", [0, 0, 0], r, 0.03, { sides: 24 });

@@ -52,6 +52,7 @@ import {
   type SignDoorState,
 } from "./overhead";
 import { SignQuads } from "./quads";
+import { routeMap } from "./route-map";
 import { roofPrint, wallPrint } from "./walls";
 
 export type { SignDoorState } from "./overhead";
@@ -362,10 +363,23 @@ export function createStationSigns(
           view,
           !shutGates.has(gate.id),
         );
-    for (const spec of boards) {
-      if (spec.room !== id) continue;
+    const standing = [
+      ...boards
+        .filter((spec) => spec.room === id)
+        .map(
+          (spec) => () =>
+            berthBoard(out, spec, view, z, color, plan.name, berths),
+        ),
+      ...plan.fixtures
+        .filter((f) => f.kind === "route-map" && f.room === id)
+        .map(
+          (spec) => () =>
+            routeMap(out, plan, floor.lines, spec, view, z, color),
+        ),
+    ];
+    for (const draw of standing) {
       const from = out.colors.length / 4;
-      const cover = berthBoard(out, spec, view, z, color, plan.name, berths);
+      const cover = draw();
       covers.push({
         cover,
         from,
