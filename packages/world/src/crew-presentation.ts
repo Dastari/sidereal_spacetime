@@ -63,7 +63,7 @@ export function visibleCrewPresentation(ctx: Context) {
   if (!visible) return [];
   const defs = itemDefinitions(ctx);
   const out = [];
-  for (const { body } of visible.bodies) {
+  for (const { body, location } of visible.bodies) {
     if (body.id === visible.actor.id) continue;
     const vitals = ctx.db.characterVitals.characterId.find(body.id),
       dead = vitals?.state === "dead" || vitals?.state === "downed";
@@ -80,7 +80,7 @@ export function visibleCrewPresentation(ctx: Context) {
     out.push({
       characterId: body.id,
       shipId: body.shipId,
-      deckId: visible.deck.id,
+      deckId: location.deckId,
       appearanceJson: visibleAppearance(ctx, body.id),
       equipmentJson: JSON.stringify(
         visibleEquipment(
