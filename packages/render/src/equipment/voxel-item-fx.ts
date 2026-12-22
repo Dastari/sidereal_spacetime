@@ -49,6 +49,8 @@ export interface FxShotDetail {
   profile?: string;
   /** Casing or vent exit of the weapon in hand. */
   eject?: () => SocketPose | undefined;
+  /** Heat vent of the weapon that fired. */
+  vent?: () => SocketPose | undefined;
 }
 
 /** Colour of an item's emissive slot, for FX authored with `tint: emit_a | emit_b`. */
@@ -460,6 +462,7 @@ export function createVoxelFxPlayer(
           weaponId: detail.definitionId,
           muzzle,
           eject: detail.eject,
+          vent: detail.vent,
           rays,
         });
         return;

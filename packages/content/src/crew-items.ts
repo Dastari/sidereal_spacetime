@@ -41,6 +41,7 @@ export type CrewItemSocketName =
   | "grip"
   | "support"
   | "muzzle"
+  | "vent"
   | "emitter"
   | "stock"
   | "sight"
