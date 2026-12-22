@@ -31,6 +31,15 @@ import {
   type FactionActions,
 } from "./factions";
 import {
+  createGainMessage,
+  createSkillsWindow,
+  drawGainMessage,
+  progressSummary,
+  type ProgressActions,
+  type ProgressState,
+} from "./skills-window";
+export type { ProgressState } from "./skills-window";
+import {
   drawEnvelope,
   drawPayload,
   payloadHeight,
@@ -231,6 +240,8 @@ export type GameUIState = {
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
   objective?: { x: number; y: number };
   factions?: Factions;
+  /** Own level, skills and points (#471). Absent until the server has sent them. */
+  progress?: ProgressState;
   zones?: readonly string[];
   contextNotice?: { title: string; lines: readonly string[] };
   accountKind?: "oidc" | "development";
@@ -319,7 +330,8 @@ export type GameUIState = {
   }[];
 };
 export type GameUIActions = FireActions &
-  FactionActions & {
+  FactionActions &
+  ProgressActions & {
     waypoint?(point?: { x: number; y: number }): void;
     autopilot?(): void;
     chartContacts?(): ChartContact[];
@@ -522,6 +534,12 @@ export function createGameUI(
   );
   const tactical = createTacticalMap(ui, actions);
   const factions = createFactionWindow(ui, actions);
+  const skills = createSkillsWindow(ui, actions);
+  const gainMessage = createGainMessage();
+  const progressState = () =>
+    state.hasActor && state.connected && state.status === "ready"
+      ? state.progress
+      : undefined;
   const factionState = () =>
     state.hasActor &&
     state.connected &&
@@ -581,6 +599,7 @@ export function createGameUI(
       !menu &&
       !inventory?.isOpen() &&
       !factions.open &&
+      !skills.open &&
       !tactical.open
     )
       return networkInfo.toggle(state);
@@ -590,10 +609,27 @@ export function createGameUI(
       !menu &&
       !inventory?.isOpen() &&
       !factions.open &&
+      !skills.open &&
       !tactical.open
     )
       return flightInfo.toggle(state);
     if (flightInfo.open) return false;
+    if (skills.open) {
+      if (code !== "KeyK") return false;
+      skills.close();
+      return true;
+    }
+    if (
+      code === "KeyK" &&
+      !menu &&
+      !inventory?.isOpen() &&
+      !factions.open &&
+      !tactical.open &&
+      progressState()
+    ) {
+      skills.show();
+      return true;
+    }
     if (factions.open) {
       if (code !== "KeyF") return false;
       factions.close();
@@ -746,6 +782,7 @@ export function createGameUI(
   };
   ui.scroll = (delta, x, y, horizontalDelta) => {
     if (factions.open) return factions.scroll(delta);
+    if (skills.open) return skills.scroll(delta);
     if (tactical.open)
       return tactical.scroll(delta, x ?? ui.width / 2, y ?? ui.height / 2);
     if (actions.readService?.()?.scroll(delta, x, y)) return ui.invalidate();
@@ -773,6 +810,7 @@ export function createGameUI(
     if (networkInfo.open) return networkInfo.close();
     if (flightInfo.open) return flightInfo.close();
     if (factions.open) return factions.close();
+    if (skills.open) return skills.close();
     if (tactical.open) return tactical.close();
     if (actions.readService?.()?.close?.()) return change();
     if (componentGallery.isOpen()) {
@@ -893,7 +931,7 @@ export function createGameUI(
     const networkRevision = networkInfo.revision(state);
     if (networkRevision) return networkRevision;
     if (revision) return revision;
-    if (factions.open) return "";
+    if (factions.open || skills.open) return "";
     if (tactical.open) return tactical.revision();
     const { framed, edge } = bearings();
     const cue =
@@ -1143,6 +1181,7 @@ export function createGameUI(
       if (flightInfo.open) flightInfo.close();
       if (networkInfo.open) networkInfo.close();
       if (factions.open) factions.close();
+      if (skills.open) skills.close();
       ui.modal = true;
       service.draw(ui);
       return;
@@ -1151,6 +1190,13 @@ export function createGameUI(
       const live = factionState();
       if (live) return factions.draw(live, state.pending, state.error);
       factions.close();
+    }
+    // Read every frame, so a gain made while a window is open is not announced late.
+    const gain = gainMessage.read(progressState());
+    if (skills.open) {
+      const live = progressState();
+      if (live) return skills.draw(live, state.pending, state.error);
+      skills.close();
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
     if (tactical.draw(state)) return;
@@ -1214,13 +1260,23 @@ export function createGameUI(
       );
     else dismissGroundLootMenu(ui);
     // Windows and modes open from their keys (Controls tab lists them) or the menu.
-    const topHud = topHudLayout(w, [narrow ? 44 : 104]);
-    const [menuButton] = topHud.buttons;
     const shipContext = shipHudContext(
       state.interior,
       state.eva,
       !!state.shipHud,
     );
+    const progress =
+      shipContext || !progressState()
+        ? undefined
+        : progressSummary(progressState()!);
+    const menuWidth = narrow ? 44 : 104;
+    const topHud = topHudLayout(
+      w,
+      progress ? [narrow ? 76 : 104, menuWidth] : [menuWidth],
+    );
+    const menuButton = topHud.buttons.at(-1)!;
+    // Where the free part of the top row ends.
+    const [firstButton] = topHud.buttons;
     const helm =
       shipContext &&
       state.hasActor &&
@@ -1292,7 +1348,7 @@ export function createGameUI(
     }
     const { vessel } = topHud;
     const zoneLeft = vessel.x + vessel.w + 12;
-    const zoneSpace = menuButton.x - zoneLeft - 12;
+    const zoneSpace = firstButton.x - zoneLeft - 12;
     clearTimeout(breathTimer);
     const warning = state.suitWarning;
     if (
@@ -1347,6 +1403,20 @@ export function createGameUI(
         },
       );
     }
+    if (progress)
+      drawButton(
+        ui,
+        "skills",
+        narrow ? `Lv ${progress.level}` : `Level ${progress.level}`,
+        firstButton,
+        skills.show,
+        {
+          icon: progress.free ? "star" : undefined,
+          description:
+            `Skills. Level ${progress.level}` +
+            (progress.free ? `. Points to spend: ${progress.free}` : ""),
+        },
+      );
     if (narrow)
       drawIconButton(ui, "menu", "menu", "Menu", menuButton, setMenu, {
         variant: "secondary",
@@ -1400,6 +1470,7 @@ export function createGameUI(
         }
       }
     }
+    if (gain && showStatus) drawGainMessage(ui, topHud.bottom + 44, gain);
     const lock = airlockStatus();
     const prompt = !showPrompt
       ? ""
@@ -1911,7 +1982,7 @@ export function createGameUI(
     instruments = state.hasActor
       ? [
           topHud.vessel,
-          menuButton,
+          ...topHud.buttons,
           ...(readings ? [readings, bar] : []),
           ...(prompt ? [interaction] : []),
           ...(showCombat ? [weapon] : []),
@@ -1957,6 +2028,11 @@ export function createGameUI(
         state.vesselServices?.some((s) => s.id === "eva-suit")
           ? openService("eva-suit")
           : undefined,
+      progress: progress ?? undefined,
+      openSkills: () => {
+        inventory?.close();
+        skills.show();
+      },
     });
     if (
       state.hasActor &&
@@ -2097,6 +2173,7 @@ export function createGameUI(
         !menu &&
         !tactical.open &&
         !factions.open &&
+        !skills.open &&
         !componentGallery.isOpen() &&
         !inventory?.isOpen() &&
         !activeActions.readService?.() &&
@@ -2191,6 +2268,7 @@ export function createGameUI(
         flightInfo.open ||
         networkInfo.open ||
         factions.open ||
+        skills.open ||
         ui.blocked(!!service?.allowWalking)
       );
     },
@@ -2201,6 +2279,7 @@ export function createGameUI(
       flightInfo.open ||
       networkInfo.open ||
       factions.open ||
+      skills.open ||
       menu ||
       ui.blocked(),
     pointerBlocked: () =>
@@ -2208,6 +2287,7 @@ export function createGameUI(
       networkInfo.open ||
       componentGallery.isOpen() ||
       factions.open ||
+      skills.open ||
       menu ||
       ui.pointerBlocked(),
     dispose: () => {
