@@ -22,7 +22,8 @@ import type * as tables from "./ship-place-tables";
 import type { BodyMotionRow, ShipMotionRow, SystemRow } from "./shared-world";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
-type PlaceTables = "shipPlace" | "shipCell" | "systemPlace" | "spaceContacts";
+type PlaceTables =
+  "shipPlace" | "shipCell" | "systemPlace" | "spaceContacts" | "scannerSight";
 /** Small databases of older tests have none of the place tables. */
 type PlaceDb = Pick<Db, "shipWorldMotion"> & Partial<Pick<Db, PlaceTables>>;
 type StepDb = PlaceDb &
@@ -69,11 +70,12 @@ function dropShipPlace({ shipPlace, shipCell }: PlaceDb, shipId: string) {
   if (shipCell?.shipId.find(shipId)) shipCell.shipId.delete(shipId);
 }
 /** Views measure for themselves until the next world step. */
-function forgetContacts(db: Partial<Pick<Db, "spaceContacts">>) {
-  const contacts = db.spaceContacts;
-  if (!contacts) return;
-  for (const { observerId } of [...contacts.iter()])
-    contacts.observerId.delete(observerId);
+function forgetContacts(
+  db: Partial<Pick<Db, "spaceContacts" | "scannerSight">>,
+) {
+  for (const table of [db.spaceContacts, db.scannerSight])
+    for (const { observerId } of [...(table?.iter() ?? [])])
+      table!.observerId.delete(observerId);
 }
 /** The one way to change where a ship is, outside the physics of the world step. */
 export function saveShipMotion(db: object, row: ShipMotionRow) {
@@ -130,7 +132,7 @@ function contactsOf(
  * End of the world step, after everything that moves a ship. `connected` are the characters in the
  * game. `moved` says that physics changed a position or that it is time to look at everything again,
  * which covers rows an operator changed with SQL. Otherwise only missing rows are filled in: after an
- * upgrade, a login, or a write that dropped the contacts.
+ * upgrade, a login, or a write that dropped the contacts. Returns whether it looked.
  */
 export function syncShipPlaces(
   db: StepDb,
@@ -138,7 +140,7 @@ export function syncShipPlaces(
   moved: boolean,
 ) {
   const { shipPlace, shipCell, systemPlace, spaceContacts } = db;
-  if (!shipPlace || !shipCell || !systemPlace || !spaceContacts) return;
+  if (!shipPlace || !shipCell || !systemPlace || !spaceContacts) return false;
   if (systemPlace.count() !== db.worldSystem.count()) {
     for (const { id } of [...systemPlace.iter()])
       if (!db.worldSystem.id.find(id)) systemPlace.id.delete(id);
@@ -164,7 +166,7 @@ export function syncShipPlaces(
     old.size === lookouts.size + stations.size &&
     [...lookouts, ...stations].every((id) => old.has(id))
   )
-    return;
+    return false;
 
   const rows = [...db.shipWorldMotion.iter()],
     byId = new Map(rows.map((row) => [row.shipId, row])),
@@ -199,6 +201,7 @@ export function syncShipPlaces(
       spaceContacts.observerId.update(next);
   }
   for (const id of old.keys()) spaceContacts.observerId.delete(id);
+  return true;
 }
 const keyed = <T extends { shipId: string }>(row: T) =>
   [row.shipId, row] as const;

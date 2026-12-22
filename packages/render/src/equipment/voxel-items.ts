@@ -264,6 +264,11 @@ export async function createVoxelItemVisual(
           ?.start(action === "idle");
       return plan;
     },
+    /** The clip of a study item's own parts for an action. */
+    partClip: (action: CrewItemAction) =>
+      studyItem
+        ? container.animationGroups.find((g) => g.name === action)
+        : undefined,
     setTheme(theme: string) {
       if (!disposed && !studyItem)
         applyCrewItemTheme(container.materials, item, theme);

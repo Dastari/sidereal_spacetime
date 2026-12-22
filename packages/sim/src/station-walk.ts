@@ -153,6 +153,7 @@ export function stationDeckFrame(
         })),
       ...obstacles.flatMap(obstacleEdges),
     ],
+    pace: extra?.pace,
   };
 }
 export const stationOpeningOpen = (

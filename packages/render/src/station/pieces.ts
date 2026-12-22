@@ -13,6 +13,7 @@ import type {
   StationDoorKind,
   StationLinkKind,
   StationRect,
+  StationPlan,
 } from "@sidereal/content/station-plan";
 import type { StationSink } from "./geometry";
 import type { StationRoomStyle } from "./layout";
@@ -309,10 +310,16 @@ const bayMouth: StationPiece<{ length: number }> = (sink, { length }) => {
   sink.box("secondary", [0, 0.2, 0], [length, 0.5, 0.03]);
 };
 
-const link: Record<
-  StationLinkKind,
-  StationPiece<{ w: number; d: number; from: number; to: number; at: number }>
-> = {
+export interface StationLinkSpec {
+  w: number;
+  d: number;
+  from: number;
+  to: number;
+  at: number;
+  /** Which one it is, for pieces that draw its real doors and steps. */
+  of: { plan: StationPlan; id: string; deck: number };
+}
+const link: Record<StationLinkKind, StationPiece<StationLinkSpec>> = {
   // `from` and `to` are the floors it joins, `at` the deck being drawn.
   stair(sink, { w, d, from, to, at }) {
     const along = d >= w,
@@ -405,7 +412,8 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
   },
   platform(sink, { size: [w, d, h] }) {
     sink.box("metal", [-w / 2, -d / 2, 0], [w / 2, d / 2, h], { skip: "d" });
-    sink.box("accent", [-w / 2, -d / 2, h], [w / 2, d / 2, h + 0.02], {
+    // Grey, like the covers: in the arena red only ever means danger.
+    sink.box("trim", [-w / 2, -d / 2, h], [w / 2, d / 2, h + 0.02], {
       shade: 0.7,
     });
   },
@@ -414,7 +422,7 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
       skip: "ud",
       shade: 0.8,
     });
-    sink.box("accent", [-w / 2, -d / 2, h - 0.12], [w / 2, d / 2, h]);
+    sink.box("trim", [-w / 2, -d / 2, h - 0.12], [w / 2, d / 2, h]);
   },
   "armoury-crate"(sink, { size: [w, d, h] }) {
     sink.box("secondary", [-w / 2, -d / 2, 0], [w / 2, d / 2, h - 0.2], {
