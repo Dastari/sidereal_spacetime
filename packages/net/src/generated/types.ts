@@ -4748,6 +4748,9 @@ export const VisibleDrone = __t.object("VisibleDrone", {
   shotSequence: __t.u32(),
   raysJson: __t.string(),
   hitSequence: __t.u32(),
+  paint: __t.string(),
+  signal: __t.string(),
+  notice: __t.string(),
 });
 export type VisibleDrone = __Infer<typeof VisibleDrone>;
 
@@ -5011,6 +5014,19 @@ export type VisibleTractorBeamLinks = __Infer<typeof VisibleTractorBeamLinks>;
 
 export const VisibleTransitGates = __t.object("VisibleTransitGates", {});
 export type VisibleTransitGates = __Infer<typeof VisibleTransitGates>;
+
+export const WatchPerson = __t.object("WatchPerson", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  sees: __t.string(),
+  stage: __t.string(),
+  sinceMs: __t.f64(),
+  harmMs: __t.f64(),
+  hurtBy: __t.string(),
+  hurtMs: __t.f64(),
+});
+export type WatchPerson = __Infer<typeof WatchPerson>;
 
 export const WayfarerLiquidReceipt = __t.object("WayfarerLiquidReceipt", {
   id: __t.string(),
