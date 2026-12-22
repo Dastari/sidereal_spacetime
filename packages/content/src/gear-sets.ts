@@ -4,7 +4,7 @@
  * item appears by itself; nothing here names a single item.
  */
 import { CHARACTER_COMPONENT_SETS } from "./character-components";
-import { crewWardrobeItem } from "./crew-wardrobe";
+import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS } from "./weapons";
@@ -89,9 +89,9 @@ export const ARMOURY_ENTRIES: readonly ArmouryEntry[] = (() => {
     const wardrobe = set.items.map(
       (d) => d.wardrobeId && crewWardrobeItem(d.wardrobeId),
     );
-    // A pressure suit is anything rated for space or worn as a whole-body layer.
+    // Most armour holds air too, so only suits made for it count as suits here.
     const suit =
-      wardrobe.some((w) => w && w.eva) ||
+      wardrobe.some((w) => w && w.set === EVA_SUIT_SET) ||
       set.items.every((d) => d.equipSlot === "uniform");
     return {
       id: set.id,
