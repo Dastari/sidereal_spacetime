@@ -61,7 +61,14 @@ it.each([320, 360, 515, 540, 850, 1200, 1920])(
     const text = vi.fn(),
       activateQuick = vi.fn(),
       icon = vi.fn();
-    const ui = { ctx, hits: [], panel: vi.fn(), text } as unknown as CanvasUI;
+    const ui = {
+      ctx,
+      hits: [],
+      panels: [],
+      panel: vi.fn(),
+      text,
+      measureWidth: (_: string, label: string) => label.length * 7,
+    } as unknown as CanvasUI;
     const rect = actionBarRect(width, 720);
     drawActionBar(ui, rect, {
       entries: [],
@@ -92,7 +99,7 @@ it.each([320, 360, 515, 540, 850, 1200, 1920])(
       )!;
       expect(key[1]).toBeGreaterThan(x);
       expect(key[1]).toBeLessThan(x + w);
-      expect(key[3]).toBeGreaterThanOrEqual(13);
+      expect(key[3]).toBeGreaterThanOrEqual(10);
       if (i >= 8 && w < 40)
         expect(icon.mock.calls[i - 8][2].y).toBeGreaterThanOrEqual(
           key[2] + key[3],

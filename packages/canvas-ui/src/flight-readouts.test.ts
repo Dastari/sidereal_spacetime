@@ -17,6 +17,21 @@ it("separates aligned contacts and keeps labels legible across scales", () => {
   expect([NaN, -1, 0.23, 1.2].map(meterFraction)).toEqual([0, 0, 0.23, 1]);
 });
 
+it("moves a marker to the nearest height that is clear of every panel", () => {
+  const marker = { kind: "waypoint" as const, dx: 10, dy: 2, distance: 200 };
+  const [free] = edgeLayout(844, 390, [marker]);
+  const button = { x: 700, y: free.y - 30, w: 130, h: 50 };
+  // A second panel closes the gap above the first.
+  const panel = { x: 700, y: button.y - 60, w: 130, h: 55 };
+  const [at] = edgeLayout(844, 390, [marker], [button, panel]);
+  for (const r of [button, panel])
+    expect(at.y + 24 <= r.y || at.y - 20 >= r.y + r.h).toBe(true);
+  expect(at.x).toBe(free.x);
+  // Without any free height the marker keeps its place.
+  const wall = { x: 700, y: 0, w: 144, h: 390 };
+  expect(edgeLayout(844, 390, [marker], [wall])[0]).toEqual(free);
+});
+
 it("keeps the bearing clear of the compact helm header", () => {
   const [p] = edgeLayout(480, 320, [
     { kind: "waypoint", dx: 0, dy: -1, distance: 200 },

@@ -82,111 +82,140 @@ export function suitRows(
   const hasHelmet = equipment && !equipment.missing.includes("helmet");
   if (!equipment) {
     rows.push({
-      kind: "text",
-      text: "Equipment unavailable · Protection unverified",
+      kind: "callout",
+      id: "suit-protection",
+      title: "Protection unverified",
+      detail: "Your equipment list is unavailable.",
       tone: "warning",
     });
   } else {
     const exposure = evaExposureKind({ ...suit, suitReady: equipment.ready });
+    const advice = [
+      equipment.ready
+        ? exposure === "hypoxia" && "Check oxygen and battery."
+        : "Equip " +
+          equipment.missing.map((part) => EVA_SUIT_NAMES[part]).join(", ") +
+          ".",
+      !equipment.ready &&
+        (equipment.sources.length
+          ? "In reach: " + equipment.sources.join(" · ")
+          : outside
+            ? "Return to a pressurised compartment."
+            : "Check a suit locker for missing gear."),
+    ];
     rows.push({
-      kind: "text",
-      text:
+      kind: "callout",
+      id: "suit-protection",
+      title:
         exposure === "none"
           ? "Vacuum protection active"
           : exposure === "hypoxia"
-            ? "Life support offline · Check oxygen and battery"
+            ? "Life support offline"
             : "No vacuum protection",
-      tone: exposure === "none" ? "normal" : outside ? "error" : "warning",
+      detail: advice.filter(Boolean).join("\n") || undefined,
+      tone: exposure === "none" ? "success" : outside ? "danger" : "warning",
     });
-    if (!equipment.ready) {
-      rows.push({
-        kind: "text",
-        tone: "normal",
-        text:
-          "Equip " +
-          equipment.missing.map((part) => EVA_SUIT_NAMES[part]).join(", "),
-      });
-      rows.push({
-        kind: "text",
-        tone: "muted",
-        text: equipment.sources.length
-          ? "Gear in reach · " + equipment.sources.join(" · ")
-          : outside
-            ? "Return to a pressurised compartment."
-            : "Check a suit locker for missing gear.",
-      });
-      if (!hasHelmet)
-        rows.push({
-          kind: "text",
-          tone: "warning",
-          text: "EVA helmet not equipped",
-        });
-    }
   }
   const leak = suit.sealIntegrity < capacity.minSealIntegrity;
-  if (hasHelmet) {
+  if (leak)
     rows.push({
-      kind: "text",
-      text: `Helmet ${suit.helmetSealed ? "sealed" : "open"}   ·   Seal integrity ${percent(suit.sealIntegrity)}`,
-      tone: leak || !suit.helmetSealed ? "warning" : "normal",
+      kind: "callout",
+      id: "suit-leak",
+      tone: "danger",
+      title: "Seal compromised",
+      detail: "Service the suit in a powered, pressurised room.",
     });
+  const levels = [
+    ["Oxygen", suit.oxygenLitres, capacity.maxOxygenLitres, "L", "oxygen"],
+    ["Battery", suit.powerJ / 1000, capacity.maxPowerJ / 1000, "kJ", "bolt"],
+    ["Propellant", suit.propellantKg, capacity.maxPropellantKg, "kg", "flame"],
+  ] as const;
+  rows.push(
+    { kind: "heading", text: "Reserves" },
+    {
+      kind: "meters",
+      meters: levels.map(([label, value, max, unit, icon]) => ({
+        label,
+        value,
+        max,
+        icon,
+        valueText: `${value.toFixed(1)} / ${max} ${unit}`,
+        warnAt: 0.2,
+        direction: "low-bad",
+      })),
+    },
+  );
+  if (hasHelmet) {
+    rows.push(
+      {
+        kind: "heading",
+        text: "Helmet",
+        trailing: suit.helmetSealed ? "Sealed" : "Open",
+      },
+      {
+        kind: "meters",
+        meters: [
+          {
+            label: "Seal integrity",
+            value: suit.sealIntegrity,
+            max: 1,
+            icon: "shield",
+            valueText: percent(suit.sealIntegrity),
+            dangerAt: capacity.minSealIntegrity,
+            direction: "low-bad",
+          },
+        ],
+      },
+    );
     if (!suit.helmetSealed || !outside)
       rows.push({
         kind: "button",
         id: "suit-seal",
         text: suit.helmetSealed ? "Open helmet" : "Seal helmet",
+        icon: suit.helmetSealed ? "unlock" : "lock",
         primary: !suit.helmetSealed,
         disabled: pending,
         run: () => send("seal"),
       });
   }
-  if (leak)
-    rows.push({
-      kind: "text",
-      tone: "error",
-      text: "Seal compromised. Service the suit in a powered, pressurised room.",
-    });
-  const levels = [
-    ["Oxygen", suit.oxygenLitres, capacity.maxOxygenLitres, "L"],
-    ["Battery", suit.powerJ / 1000, capacity.maxPowerJ / 1000, "kJ"],
-    ["Propellant", suit.propellantKg, capacity.maxPropellantKg, "kg"],
-  ] as const;
-  for (const [name, value, max, unit] of levels)
-    rows.push({
-      kind: "text",
-      text: `${name}   ${value.toFixed(1)} / ${max} ${unit}   ·   ${percent(value / max)}`,
-      tone: value <= max * 0.2 ? "warning" : "normal",
-    });
-  if (!outside && equipment?.boots) {
-    rows.push(
-      {
-        kind: "text",
-        text: `Mag boots   ·   ${suit.maglockActive ? "Engaged" : suit.maglockRequested ? "Ready in zero gravity" : "Off"}`,
-      },
-      {
-        kind: "button",
+  if (!outside && equipment) {
+    rows.push({ kind: "heading", text: "Mag boots" });
+    if (equipment.boots)
+      rows.push({
+        kind: "switch",
         id: "suit-boots",
-        text: suit.maglockRequested ? "Disable mag boots" : "Enable mag boots",
+        label: "Deck grip",
+        description: suit.maglockActive
+          ? "Engaged"
+          : suit.maglockRequested
+            ? "Ready in zero gravity"
+            : "Off",
+        on: suit.maglockRequested,
         disabled: pending,
-        run: () => send("boots"),
-      },
-    );
-  } else if (!outside && equipment)
-    rows.push({
-      kind: "text",
-      tone: "muted",
-      text: "Optional · Equip mag boots for zero-gravity deck grip.",
-    });
+        change: () => send("boots"),
+      });
+    else
+      rows.push({
+        kind: "text",
+        tone: "muted",
+        text: "Optional. Equip mag boots to grip the deck in zero gravity.",
+      });
+  }
   rows.push(
+    { kind: "heading", text: "Service" },
     {
       kind: "text",
-      text: "Refill oxygen, battery and propellant and repair the seal aboard a powered, pressurised ship.",
+      text: outside
+        ? "Only aboard a powered, pressurised ship."
+        : "Refills oxygen, battery and propellant and repairs the seal.",
     },
     {
       kind: "button",
       id: "suit-service",
       text: "Service suit",
+      icon: "wrench",
       disabled: pending || outside,
+      reason: outside ? "Only aboard a powered, pressurised ship." : undefined,
       run: () => send("service"),
     },
   );
@@ -218,11 +247,13 @@ export function openEvaSuitService(
   };
   const display = createServiceWindow(() => {
     const { suit, outside, equipment } = read();
-    const title = "EVA suit";
+    const title = "EVA suit",
+      icon = "suit" as const;
     if (!suit || !c.isActive)
       return {
         title,
-        rows: [{ kind: "text", text: "Waiting for suit telemetry…" }],
+        icon,
+        rows: [{ kind: "loading", text: "Waiting for suit telemetry…" }],
         pending,
       };
     const send = async (command: Command) => {
@@ -270,12 +301,13 @@ export function openEvaSuitService(
     };
     const rows = suitRows(suit, outside, pending, send, equipment);
     if (message)
-      rows.push({
-        kind: "text",
-        text: message,
-        tone: failed ? "error" : "normal",
+      rows.unshift({
+        kind: "callout",
+        id: "suit-message",
+        title: message,
+        tone: failed ? "danger" : "success",
       });
-    return { title, rows, pending };
+    return { title, icon, rows, pending };
   }, close);
   return {
     display,

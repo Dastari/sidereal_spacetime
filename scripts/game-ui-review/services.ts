@@ -1,0 +1,352 @@
+/** The game's own service windows over an invented connection, so their rows,
+ * confirmations and refusals are the ones players see. `scene` picks the
+ * situation; nothing here reaches a server. */
+import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import type { DbConnection } from "@sidereal/net";
+import { shipToWorld } from "@sidereal/sim/eva";
+import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
+import { openAtmosphereService } from "../../apps/client/src/atmosphere-service";
+import { publishedExteriorModels } from "../../apps/client/src/eva";
+import { openEvaLinksService } from "../../apps/client/src/eva-links-service";
+import { openEvaSuitService } from "../../apps/client/src/eva-suit-service";
+import { openShipSystemsService } from "../../apps/client/src/ship-systems-service";
+
+type Tables = Record<string, readonly object[]>;
+function connect(data: Tables, reply: () => Promise<void>): DbConnection {
+  const table = (name: string) => ({
+    iter: () => (data[name] ?? []).values(),
+    onInsert() {},
+    onUpdate() {},
+    onDelete() {},
+    removeOnInsert() {},
+    removeOnUpdate() {},
+    removeOnDelete() {},
+  });
+  const named = <T>(make: (name: string) => T) =>
+    new Proxy({}, { get: (_, name) => make(String(name)) });
+  let applied = () => {};
+  const subscription = {
+    onApplied: (run: () => void) => ((applied = run), subscription),
+    onError: () => subscription,
+    subscribe: () => {
+      if (data.loading === undefined) queueMicrotask(applied);
+      return { isActive: () => true, unsubscribe() {} };
+    },
+  };
+  return {
+    isActive: true,
+    db: named(table),
+    reducers: named(() => reply),
+    subscriptionBuilder: () => subscription,
+  } as unknown as DbConnection;
+}
+/** `busy` never answers, `refused` answers as the server refuses. */
+const answer = (scene: string) => () =>
+  scene === "busy"
+    ? new Promise<void>(() => {})
+    : scene === "refused"
+      ? Promise.reject(new Error("Ship compartment access denied."))
+      : Promise.resolve();
+
+const pilot = { id: "me", shipId: "a", connected: true };
+const rooms = [
+  ["bridge", 101.3, "none", true, false],
+  ["port-corridor", 98.7, "none", true, false],
+  ["cargo-hold", 62.4, "hypoxia", true, true],
+  ["airlock", 9.3, "vacuum", false, true],
+  ["engine-room", 100.9, "none", false, false],
+] as const;
+const atmosphere = (scene: string): Tables => ({
+  ownCharacters: scene === "waiting" ? [] : [pilot],
+  ownShips: [{ id: "a", name: "Wayfarer" }],
+  ownShipAtmosphere:
+    scene === "empty"
+      ? []
+      : rooms.map(([room, pressureKpa, severity, powered, vented], i) => ({
+          id: "a:" + room,
+          shipId: "a",
+          compartmentId: room,
+          pressureKpa,
+          exposureSeverity: severity,
+          breathable: severity === "none",
+          powered,
+          vented,
+          revision: BigInt(i),
+        })),
+});
+
+const worn = [
+  ["suit-body", "uniform"],
+  ["suit-helmet", "helmet"],
+  ["suit-pack", "back"],
+  ["suit-boots", "boots"],
+].map(([id, equipmentSlot]) => ({
+  definitionId: "wardrobe-" + id,
+  equipmentSlot,
+  containerId: "",
+}));
+const suit = (scene: string): Tables => {
+  const missing = scene === "missing";
+  const low = scene === "outside";
+  return {
+    ownCharacters: [pilot],
+    ownEvaBody: low ? [{ characterId: "me" }] : [],
+    ownEvaSuit:
+      scene === "waiting"
+        ? []
+        : [
+            {
+              characterId: "me",
+              revision: 5n,
+              oxygenLitres: low ? 14.2 : 82.6,
+              powerJ: low ? 31_000 : 152_000,
+              propellantKg: low ? 1.4 : 6.2,
+              helmetSealed: scene !== "open",
+              sealIntegrity: low ? 0.1 : 0.96,
+              maglockActive: false,
+              maglockRequested: scene !== "open",
+            },
+          ],
+    ownInventoryState: [{ revision: 1n, pocketsId: "pockets" }],
+    ownInventoryItems: missing ? worn.slice(0, 1) : worn,
+    ownInventoryContainers: [{ id: "pockets", carried: true, name: "Pockets" }],
+    ownReachableCargoItems: [
+      { containerId: "locker", definitionId: "wardrobe-suit-pack" },
+      { containerId: "locker", definitionId: "wardrobe-suit-helmet" },
+    ],
+    ownReachableCargoContainers: [{ id: "locker", name: "EVA suit locker" }],
+  };
+};
+
+function links(scene: string): Tables {
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren-fleet")!;
+  const exterior = {
+    publishedExteriorAssetId: "prefab:" + doc.id,
+    appearanceRevision: BigInt(doc.revision),
+  };
+  const model = publishedExteriorModels(
+    exterior.publishedExteriorAssetId,
+    exterior.appearanceRevision,
+  )!;
+  const entry = model.eva.entries.find((e) => e.airlock)!;
+  const place = { serverTick: 20n, systemId: "sol" };
+  const ship = {
+    ...place,
+    shipId: "a",
+    x: 345678.5,
+    y: -333444.25,
+    heading: 1.2,
+    vx: 2,
+    vy: 3,
+    omega: 0,
+  };
+  const partner = {
+    ...place,
+    shipId: "b",
+    ...computeDockedPoseB(ship, entry, entry),
+  };
+  const [x, y] = shipToWorld(partner, entry.outside);
+  const eva = scene === "tether";
+  const dock = {
+    id: "coupling",
+    shipAId: "b",
+    entryAId: entry.id,
+    shipBId: "a",
+    entryBId: entry.id,
+    state: scene === "request" ? "requested" : "docked",
+    systemId: "sol",
+    revision: 3n,
+    sealPressurized: true,
+  };
+  return {
+    ownCharacters: [pilot],
+    ownWorldAdmission: [
+      { characterId: "me", shipId: "a", systemId: "sol", revision: 1n },
+    ],
+    ownCharacterVitals: [{ characterId: "me", state: "active" }],
+    ownConstructionInstances: [{ id: "a", revision: 6n }],
+    ownConstructionLocation: [
+      { characterId: "me", instanceId: "a", visitId: "visit" },
+    ],
+    ownAuthoredFlights: [
+      {
+        shipId: "a",
+        revision: 5n,
+        flightAdmitted: true,
+        active: true,
+        seatState: "seated",
+      },
+    ],
+    ownShips: [{ id: "a", name: "Wayfarer" }],
+    visibleShipMotion: [ship, partner],
+    visibleShipDescriptions: [
+      { ...exterior, shipId: "a", displayName: "Wayfarer" },
+      { ...exterior, shipId: "b", displayName: "Northwind" },
+    ],
+    visibleShipLogic: [
+      {
+        shipId: "b",
+        deviceId: model.logic!.doors.find((d) => d.doorId === entry.id)!
+          .deviceId,
+        kind: "door",
+        open: true,
+      },
+    ],
+    ownPassengerGrants: [],
+    ownDockedBoardingRequests:
+      scene === "docked"
+        ? [
+            {
+              id: "board",
+              linkId: "coupling",
+              isIncoming: true,
+              requesterCharacterId: "c41f22b0",
+              requesterName: "Bea Lindqvist",
+              sourceShipId: "b",
+              targetShipId: "a",
+              expiresMicros: 2_000_000n,
+              revision: 4n,
+            },
+          ]
+        : [],
+    ownEvaBody: eva
+      ? [
+          {
+            ...place,
+            characterId: "me",
+            visitId: "visit",
+            anchorShipId: "b",
+            x,
+            y,
+            localX: 0,
+            localY: 0,
+          },
+        ]
+      : [],
+    visibleEvaBodies: eva
+      ? [{ ...place, characterId: "bea", name: "Bea Lindqvist", x: x + 1, y }]
+      : [],
+    ownEvaTetherLinks: eva
+      ? [
+          {
+            id: "me",
+            sourceCharacterId: "me",
+            targetKind: "eva_body",
+            targetId: "bea",
+            mode: "tow",
+            maxLengthM: 20,
+            revision: 9n,
+            systemId: "sol",
+          },
+        ]
+      : [],
+    ownShipDockingLinks: scene === "free" || eva ? [] : [dock],
+  };
+}
+
+function systems(scene: string): Tables {
+  const document = PREFAB_SHIPS.find((p) => p.id === "fed.s.wren")!;
+  const catalog = defaultPrefabComponentCatalog().revision;
+  const reactor = document.mounts.find((m) =>
+    m.component.startsWith("reactor."),
+  )!;
+  const drives = document.mounts.filter((m) =>
+    /drive|engine|thruster/.test(m.component),
+  );
+  const damaged = scene === "damaged";
+  return {
+    ...(scene === "loading" ? { loading: [] } : {}),
+    ownCharacters: [pilot],
+    ownShips: [{ id: "a", name: "Wayfarer" }],
+    ownConstructionInstances: [
+      {
+        id: "a",
+        revision: 6n,
+        documentJson: JSON.stringify({ prefab: { document, catalog } }),
+      },
+    ],
+    ownAuthoredFlights: [{ shipId: "a", revision: 5n, lifecycle: "active" }],
+    ownAuthoredFlightPowerFittings: [
+      ["drives-main--3.6", true],
+      ["drives-main-3.6", !damaged],
+      ["drives-maneuver--1-6.5", true],
+      ["drives-maneuver-1-6.5", true],
+      ["drives-retro--1", false],
+      ["drives-retro-1", true],
+    ].map(([sourceDeviceId, powered], i) => ({
+      shipId: "a",
+      kind: "actuator",
+      placedObjectId: "fitting-" + i,
+      sourceDeviceId,
+      powered,
+    })),
+    ownShipComponentDamage: damaged
+      ? [
+          {
+            shipId: "a",
+            objectId: "mount:" + reactor.id,
+            componentId: reactor.component,
+            performance: 0.35,
+            state: "degraded",
+          },
+        ]
+      : [],
+    ownShipPower: [
+      {
+        shipId: "a",
+        instanceRevision: 6n,
+        brownout: damaged,
+        corePowered: true,
+        generationW: damaged ? 210_000 : 940_000,
+        demandW: 612_000,
+      },
+    ],
+    ownShipServiceRoutes: [
+      ...drives.slice(0, 3).map((m) => m.id),
+      ...document.mounts.slice(0, 2).map((m) => m.id),
+    ].map((id, i) => ({
+      shipId: "a",
+      fromNodeId: "mount:" + reactor.id,
+      toNodeId: "mount:" + id,
+      networkKind: i % 2 ? "data" : "power",
+      severed: damaged && i === 1,
+    })),
+    visibleActuatorExhaust: [],
+    ownShipCargoContainers: [
+      ["1", "Forward locker", 6, 4, 80],
+      ["2", "Main hold", 12, 8, 2400],
+    ].map(([id, label, gridWidth, gridHeight, maxMassKg]) => ({
+      shipId: "a",
+      id,
+      label,
+      gridWidth,
+      gridHeight,
+      maxMassKg,
+      deckId: "main",
+    })),
+  };
+}
+
+const open = {
+  atmosphere: [openAtmosphereService, atmosphere],
+  "eva-suit": [openEvaSuitService, suit],
+  "eva-links": [openEvaLinksService, links],
+} as const;
+export function openReviewService(
+  id: string,
+  scene: string,
+  close: () => void,
+  invalidate: () => void,
+) {
+  const reply = answer(scene);
+  if (id === "ship-systems")
+    return openShipSystemsService(connect(systems(scene), reply), {
+      close,
+      invalidate,
+      error() {},
+      canvas: () => document.querySelector("canvas"),
+    });
+  const entry = open[id as keyof typeof open];
+  return entry?.[0](connect(entry[1](scene), reply), close, invalidate);
+}

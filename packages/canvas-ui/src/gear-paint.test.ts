@@ -112,7 +112,13 @@ test("palette browsing, edits and resets never modify the character's other fiel
   let edit: (v: string) => void;
   const ui = {
     invalidate: vi.fn(),
+    ctx: new Proxy(
+      { createLinearGradient: () => ({ addColorStop: () => {} }) },
+      { get: (t, k) => (k in t ? t[k as keyof typeof t] : () => {}) },
+    ),
+    hits: [{ label: "" }],
     text: vi.fn(),
+    measureWidth: (_font: string, text: string) => text.length * 7,
     input: vi.fn((_id, _label, _value, _r, fn) => {
       edit = fn;
     }),

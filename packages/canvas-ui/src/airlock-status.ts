@@ -1,4 +1,6 @@
 import type { Rect } from "./layout";
+import { drawPlate } from "./kit/display/hud";
+import { drawText } from "./kit/display/text";
 import { palette, type CanvasUI } from "./toolkit";
 
 export interface AirlockStatus {
@@ -37,32 +39,30 @@ export function drawAirlockStatus(
     kpa !== undefined && Number.isFinite(kpa) && kpa >= 0
       ? (Math.floor(kpa * 10) / 10).toFixed(1) + " kPa"
       : "No reading";
-  const x = r.x + 10,
+  const x = r.x + 12,
     y = r.y + (r.h - 34) / 2,
-    w = r.w - 20;
-  ui.panel(r, true);
-  const c = ui.ctx;
-  c.save();
+    w = r.w - 24;
+  drawPlate(ui, r, { accent: status.warning ? palette.gold : palette.blue });
   const sealing = status.cycle?.endsMicros === 0n;
-  ui.text("Airlock", x, y, 13, palette.blue, 52);
-  ui.text(
-    sealing ? countdown : status.phase,
-    x,
-    y + 17,
-    14,
-    status.warning ? palette.gold : palette.text,
-    w - (countdown && !sealing ? 50 : 0),
-  );
-  c.textAlign = "right";
-  ui.text(
-    pressure,
-    x + w,
-    y,
-    13,
-    status.unsafe ? palette.red : palette.muted,
-    w - 54,
-  );
-  if (countdown && !sealing)
-    ui.text(countdown, x + w, y + 17, 14, palette.text, 48);
-  c.restore();
+  const reading = drawText(ui, pressure, x + w, y, {
+    size: 13,
+    align: "right",
+    color: status.unsafe ? palette.red : palette.muted,
+    width: w - 56,
+  });
+  drawText(ui, "AIRLOCK", x, y, {
+    size: 13,
+    color: palette.blue,
+    tracking: 0.8,
+    width: w - reading - 6,
+  });
+  const time =
+    countdown && !sealing
+      ? drawText(ui, countdown, x + w, y + 18, { size: 15, align: "right" }) + 8
+      : 0;
+  drawText(ui, sealing ? countdown : status.phase, x, y + 18, {
+    size: 15,
+    color: status.warning ? palette.gold : palette.text,
+    width: w - time,
+  });
 }
