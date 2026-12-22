@@ -12,6 +12,7 @@ from pathlib import Path
 from forms import fitting
 
 SOURCE = Path(os.environ.get("FURNISH_MACHINES") or Path(__file__).resolve().parents[3] / "assets/runtime/factory/industry/r004")
+PARTS = Path(__file__).resolve().parents[3] / "assets/runtime/ship-components/r005"
 # Paint of the machine: (slot, pinned set, shade). Lamps: ready is green, work and output are the faction's light.
 PAINT = {
     "Porcelain": ("primary", "", 1.0), "Enamel": ("primary", "", 1.0), "Oxide": ("primary", "", 0.92),
@@ -94,9 +95,11 @@ def shells(points, triangles):
     return out.values()
 
 
-def machine(p, name):
-    for paint, points, normals, triangles in read(SOURCE / name / "federation-md.glb"):
-        slot, pin, shade = PAINT[paint]
+def machine(p, path, scale=1.0):
+    for paint, points, normals, triangles in read(path):
+        # Ship parts name their materials after the slots: `slot0_primary`.
+        slot, pin, shade = (paint.split("_", 1)[1], "", 1.0) if paint.startswith("slot") else PAINT[paint]
+        points = [tuple(v * scale for v in q) for q in points]
         for shell in shells(points, triangles):
             corners = [points[i] for t in shell for i in t]
             size = sorted(max(c[k] for c in corners) - min(c[k] for c in corners) for k in range(3))
@@ -110,4 +113,9 @@ def machine(p, name):
 for _name, _w, _h, _note in (
     ("smelter", 3.0, 1.8, "Smelter"), ("chemical_refinery", 3.0, 2.6, "Chemical refinery"), ("recycler", 3.0, 1.5, "Recycler"),
     ("fabricator_sm", 2.0, 1.7, "Fabricator"), ("composite_fabricator", 4.0, 1.5, "Composite fabricator"), ("advanced_alloy_forge", 4.0, 2.5, "Alloy forge")):
-    fitting("machine." + _name, (_w, 4.0, _h), _note + ": the game's factory machine, at rest", "machines")(lambda p, n=_name: machine(p, n))
+    fitting("machine." + _name, (_w, 4.0, _h), _note + ": the game's factory machine, at rest", "machines")(lambda p, n=_name: machine(p, SOURCE / n / "federation-md.glb"))
+
+
+@fitting("machine.reactor", (4.4, 4.8, 3.8), "Station reactor: the game's large ship reactor, a quarter bigger", "machines")
+def _(p):
+    machine(p, PARTS / "reactor.lg.glb", 1.25)

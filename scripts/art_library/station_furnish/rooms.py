@@ -872,10 +872,13 @@ SHOPS = {"general", "eva-shop", "engines", "power-s", "mounts", "paint", "hall",
 
 
 def stocked(scene):
-    """The room with only the lowest shelf boards filled: the upper ones, and all of a gondola, are for real goods."""
+    """The room with files on every office shelf that has nothing yet, and in shops with only the lowest shelf boards filled: the upper ones, and all of a gondola, are for real goods."""
 
     def make():
         r = scene()
+        used = {id(q["on"]) for q in r.rows if "on" in q}
+        for i, q in enumerate([q for q in r.rows if q["piece"] == "shelf.office" and id(q) not in used]):
+            r.fill(q, "boxes", "books", ("books", "boxes")[i % 2])
         if r.id in SHOPS:
             for q in r.rows:
                 if q["piece"].startswith("fill.") and "on" in q and (q["on"]["piece"] == "shelf.gondola" or q["on"]["piece"] == "shelf" and q["socket"] != "board.1"):

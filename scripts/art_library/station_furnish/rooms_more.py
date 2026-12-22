@@ -112,6 +112,7 @@ def interview():
     r.wall("n", 0.6, ["slats.2", "shelf.office"])
     r.wall("w", 1.0, ["bench.2"])
     r.green(5.2, 0.9, "plant.sword")
+    r.put("rug.3", 3.0, 3.0)
     return r
 
 
@@ -503,6 +504,15 @@ def mess():
     r.person("sit.a", 6.55, 9.0, 0)
     r.person("sit.c", 3.5, 4.8, 0)
     r.person("crew.a", 7.6, 17.4, 180)
+    for x in (3.0, 6.05, 9.1):
+        t = r.put("table.long", x, 12.4)
+        r.on(t, "top.2", "good.bowl")
+        for s in (-1, 1):
+            for k in (-0.5, 0.5):
+                r.put("chair.cafe", x + 2 * k, 12.4 + s * 0.8, 0 if s > 0 else 180)
+    _nook(r, 14.6, 5.2)
+    _nook(r, 14.6, 10.4)
+    r.tree(14.8, 19.6)
     return r
 
 
@@ -729,6 +739,10 @@ def westgal():
     r.green(24.9, 10.9)
     r.person("crew.a", 9.0, 7.0, 60)
     r.person("crew.c", 16.0, 6.0, 200)
+    r.put("rug.6", 21.6, 3.2)
+    r.cafe(20.2, 3.2)
+    r.cafe(23.0, 3.2)
+    r.hedge(4.6, 8.6)
     return r
 
 
@@ -740,6 +754,9 @@ def eastgal():
     r.tree(15.2, 5.8)
     r.wall("s", 0.8, ["rack.news", 0.3, "bench.2"])
     r.person("crew.c", 9.6, 5.4, 220)
+    for x, y in ((4.4, 8.9), (4.4, 3.1)):
+        r.put("rug.3", x, y)
+        r.cafe(x, y)
     return r
 
 
@@ -1104,6 +1121,9 @@ def wlobby():
     r.tree(22.6, 7.0)
     r.person("crew.c", 8.8, 8.6, 0)
     r.person("crew.a", 14.4, 5.6, 70)
+    r.put("rug.3", 14.2, 9.8)
+    r.cafe(14.2, 9.8)
+    r.put("rug.4", 9.0, 5.4)
     return r
 
 
@@ -1146,6 +1166,10 @@ def plant():
     r.put("cart.tool", 17.4, 28.8, 250, "cargo:red")
     r.person("crew.b", 16.4, 27.6, 200)
     r.person("sit.a", 9.0, 28.1, 180)
+    for x in (9.0, 16.0, 29.0, 36.0):
+        r.put("machine.reactor", x, 21.0)
+        for k in range(2):
+            r.put("pipe.straight", x + k - 0.5, 24.4, 0, "cargo:amber")
     return r
 
 
@@ -1174,6 +1198,8 @@ def shops():
     r.wall("s", 2.0, ["barrel.4", "barrel.4", 0.4, "crate.stack.b"])
     r.person("crew.a", 8.6, 28.8, 180)
     r.person("crew.b", 12.0, 14.6, 40)
+    for x in (30.0, 34.0):
+        r.put("machine.fabricator_sm", x, 30.0)
     return r
 
 
