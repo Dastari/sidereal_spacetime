@@ -133,6 +133,7 @@ function hud(overrides: Partial<GameUIState> = {}) {
     rename: vi.fn(),
     vista: vi.fn(),
     motion: vi.fn(),
+    flash: vi.fn(),
     camera: vi.fn(),
     focusDestination: vi.fn(),
     crew: vi.fn(),
@@ -168,6 +169,7 @@ function hud(overrides: Partial<GameUIState> = {}) {
     pending: false,
     vistaId: "",
     reducedMotion: false,
+    reducedFlash: false,
     destinations: [],
     accountKind: "oidc",
     account: { name: "Dastari", note: "Saved.", transfer: false },
@@ -220,6 +222,21 @@ test("the system menu opens on Controls with key hints and window buttons", () =
   ui.hits.find((hit) => hit.id === "open-combat")!.action!();
   expect(actions.combat).toHaveBeenCalledOnce();
   expect(draw()).not.toContain("tab-Controls");
+});
+
+test("Display has a Reduced flashing switch of its own", () => {
+  const { ui, game, draw, actions, state } = hud();
+  ui.escape();
+  draw();
+  ui.hits.find((hit) => hit.id === "tab-Display")!.action!();
+  expect(draw()).toEqual(expect.arrayContaining(["motion", "flash"]));
+  ui.hits.find((hit) => hit.id === "flash")!.action!();
+  expect(actions.flash).toHaveBeenCalledWith(true);
+  expect(actions.motion).not.toHaveBeenCalled();
+  game.update({ ...state, reducedFlash: true });
+  draw();
+  ui.hits.find((hit) => hit.id === "flash")!.action!();
+  expect(actions.flash).toHaveBeenLastCalledWith(false);
 });
 
 test("Account lives in the menu: sign out and character transfer", () => {
