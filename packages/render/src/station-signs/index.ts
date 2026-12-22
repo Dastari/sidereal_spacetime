@@ -41,6 +41,9 @@ import { roofPrint, wallPrint } from "./walls";
 
 export type { SignDoorState } from "./overhead";
 
+/** Same bit as the station rooms: lit by the light of the deck, not the sun. */
+const COVERED = 0x10000000;
+const ROOF = "station-roof-signs";
 /** Paint sits this far above the floor plates and grates. */
 const PAINT_HEIGHT_M = 0.014;
 
@@ -69,7 +72,7 @@ export function createStationSigns(
     floorFaces = "walker",
     cutWallHeight = 1.1,
     wallFace = 0.17,
-    roofHeight = plan.deckPitchM,
+    roofHeight = plan.deckPitchM + 0.28,
   }: StationSignsOptions = {},
 ) {
   const { texture, atlas } = createSignAtlas(scene);
@@ -132,16 +135,29 @@ export function createStationSigns(
         },
       ];
     });
+  /** Walls the station view has cut low, or not: `room/facing`. */
+  const cuts = new Map<string, boolean>();
+  /** The wall of a room in a compass direction. Told nothing, the one in front
+   * of the camera is low. */
+  const wallLow = (room: string, wall: StationFacing) =>
+    cuts.get(`${room}/${wall}`) ?? (wall - facing + 4) % 4 === 2;
+  const wallKey = (room: string) =>
+    ([0, 1, 2, 3] as const).map((f) => (wallLow(room, f) ? 1 : 0)).join("");
   function buildNeon(room: string, view: StationFacing) {
     const signs = neonPlaces
-      .filter(({ door }) => door.from === room)
+      .filter(
+        ({ door }) =>
+          door.from === room &&
+          ((door.facing - view + 4) % 4 !== 2 || wallLow(room, door.facing)),
+      )
       .map(({ fixture, door, color }, i): NeonSign => {
         const turn = (door.facing - view + 4) % 4;
         const [fx, fy] = FACING_DIR[door.facing];
+        const low = wallLow(room, door.facing);
         const maxWidth = turn % 2 ? 3 : Math.max(3, door.width - 0.6);
         // On the far wall; standing out from a side wall; or on the low wall
         // in front of the camera, which would otherwise show its back.
-        const off = turn === 0 ? 0.34 : turn === 2 ? 0 : maxWidth / 2 + 0.3;
+        const off = low ? 0 : turn === 0 ? 0.34 : maxWidth / 2 + 0.3;
         const z = (door.deck - 2) * pitch;
         return {
           id: fixture.id,
@@ -149,7 +165,7 @@ export function createStationSigns(
           icon: fixture.icon,
           color,
           at: [door.at[0] - fx * off, door.at[1] - fy * off],
-          z: z + (turn === 2 ? cutWallHeight + 0.5 : turn === 0 ? 3.1 : 2.9),
+          z: z + (low ? cutWallHeight + 0.5 : turn === 0 ? 3.1 : 2.9),
           facing: view,
           cap: 0.78,
           maxWidth,
@@ -269,6 +285,7 @@ export function createStationSigns(
           door.access === "staff"
             ? "staff"
             : (doorStates.get(door.door) ?? "open"),
+          wallLow(id, door.facing),
         );
     const mesh = meshOf(out, `station-signs-${id}`, panel, 0, true);
     if (mesh && covers.length)
@@ -299,6 +316,8 @@ export function createStationSigns(
     // Floor paint goes before every other see-through thing: it is the lowest.
     mesh.alphaIndex = alphaIndex;
     if (parent) mesh.parent = parent;
+    // Lit by the light of the deck; the roof print by the sun.
+    if (name !== ROOF) mesh.layerMask |= COVERED;
     setMeshRole(mesh, "effect");
     mesh.freezeWorldMatrix();
     return mesh;
@@ -318,10 +337,19 @@ export function createStationSigns(
     const view = floorFaces === "view" ? facing : undefined;
     for (const room of only) {
       const on = shown.has(room);
+      const walls = wallKey(room);
       const wanted = [
         [`${room}/floor/${view ?? "walker"}`, () => build(room, view)],
-        [`${room}/panel/${facing}`, () => buildPanels(room, facing)],
-        [`${room}/wall/${facing}`, () => buildWall(room, facing)],
+        [`${room}/panel/${facing}/${walls}`, () => buildPanels(room, facing)],
+        // Print goes with the wall it is on.
+        ...(wallLow(room, facing)
+          ? []
+          : [
+              [
+                `${room}/wall/${facing}`,
+                () => buildWall(room, facing),
+              ] as const,
+            ]),
       ] as const;
       if (on)
         for (const [key, make] of wanted)
@@ -329,7 +357,7 @@ export function createStationSigns(
       for (const [name, mesh] of meshes)
         if (name.startsWith(`${room}/`))
           mesh?.setEnabled(on && wanted.some(([key]) => key === name));
-      const lit = `${room}/${facing}`;
+      const lit = `${room}/${facing}/${walls}`;
       if (on && !neons.has(lit)) {
         const made = buildNeon(room, facing);
         if (made) neons.set(lit, made);
@@ -341,13 +369,34 @@ export function createStationSigns(
     guideLine?.show(shown);
     escape?.show(shown);
   }
+  /** Rooms to look at again; done once a frame, after all the news is in. */
+  const stale = new Set<string>();
+  function flush() {
+    if (!stale.size) return;
+    refresh(stale);
+    stale.clear();
+  }
   return {
     floor,
     setRoomVisible(room: string, on: boolean) {
-      if (on === shown.has(room)) return;
+      // A joint between two wings has no signs of its own.
+      if (on === shown.has(room) || !rooms.has(room)) return;
       if (on) shown.add(room);
       else shown.delete(room);
-      refresh([room]);
+      stale.add(room);
+    },
+    /**
+     * The station view cut a wall low or put it back: signs on it move to its
+     * edge, and print on it goes. `normal` points into the room.
+     */
+    setWallLow(room: string, normal: StationPoint, low: boolean) {
+      const wall = FACING_DIR.findIndex(
+        ([x, y]) => x * normal[0] + y * normal[1] < -0.9,
+      );
+      const key = `${room}/${wall}`;
+      if (wall < 0 || cuts.get(key) === low) return;
+      cuts.set(key, low);
+      stale.add(room);
     },
     /** What a door lets visitors do now. Unknown doors count as open. */
     setDoorState(door: string, state: SignDoorState) {
@@ -404,9 +453,9 @@ export function createStationSigns(
           roofPrint(
             out,
             print,
-            (print.deck - 2) * pitch + print.storeys * roofHeight + 0.05,
+            (print.deck + print.storeys - 3) * pitch + roofHeight,
           );
-        roof = meshOf(out, "station-roof-signs", paint, -1000);
+        roof = meshOf(out, ROOF, paint, -1000);
       }
       roof?.setEnabled(on);
     },
@@ -427,6 +476,7 @@ export function createStationSigns(
      * motion or reduced flashing.
      */
     update(seconds: number, still: boolean) {
+      flush();
       for (const [name, neon] of neons)
         if (shown.has(name.split("/")[0])) neon.update(seconds, still);
       fade(seconds, still);
@@ -441,21 +491,24 @@ export function createStationSigns(
       facing = next;
       refresh();
     },
-    stats: () => ({
-      ...[
-        ...meshes.values(),
-        ...[...neons.values()].flatMap((n) => n.meshes),
-      ].reduce(
-        (sum, m) =>
-          m?.isEnabled()
-            ? {
-                meshes: sum.meshes + 1,
-                triangles: sum.triangles + m.getTotalIndices() / 3,
-              }
-            : sum,
-        { meshes: 0, triangles: 0 },
-      ),
-    }),
+    stats: () => (
+      flush(),
+      {
+        ...[
+          ...meshes.values(),
+          ...[...neons.values()].flatMap((n) => n.meshes),
+        ].reduce(
+          (sum, m) =>
+            m?.isEnabled()
+              ? {
+                  meshes: sum.meshes + 1,
+                  triangles: sum.triangles + m.getTotalIndices() / 3,
+                }
+              : sum,
+          { meshes: 0, triangles: 0 },
+        ),
+      }
+    ),
     dispose() {
       for (const mesh of meshes.values()) mesh?.dispose();
       for (const neon of neons.values()) neon.dispose();

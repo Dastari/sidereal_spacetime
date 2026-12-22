@@ -343,13 +343,17 @@ export function doorSign(
   neon: boolean,
   icon: string,
   state: SignDoorState,
+  /** The wall of the door is cut low, as a wall in front of the player is. */
+  low: boolean,
 ) {
   const color = signColor(door.tile.color);
   const turn = (door.facing - view + 4) % 4;
+  // The back of a whole wall: nothing on it can be seen.
+  if (turn === 2 && !low) return;
   const code = door.code.slice(door.code.indexOf("-") + 1);
   const { color: lamp, word } = STATE[state];
   const [fx, fy] = FACING_DIR[door.facing];
-  if (turn === 0) {
+  if (turn === 0 && !low) {
     // Over the opening: picture, name, and a small second line.
     const width = Math.max(2.8, Math.min(8, door.width + 1.6));
     const text = neon
@@ -383,15 +387,15 @@ export function doorSign(
         { layer: 1 },
       ),
     );
-    const low = -height / 2 + 0.14;
-    page.text(code, x, low, 0.24, lines.length ? QUIET : TEXT, { layer: 1 });
-    page.text(word, width / 2 - 0.2, low, 0.2, lamp, {
+    const foot = -height / 2 + 0.14;
+    page.text(code, x, foot, 0.24, lines.length ? QUIET : TEXT, { layer: 1 });
+    page.text(word, width / 2 - 0.2, foot, 0.2, lamp, {
       align: "right",
       layer: 1,
     });
     return;
   }
-  const near = turn === 2;
+  const near = low;
   const width = near ? 1.5 : 1.35,
     height = near ? 0.72 : 1.18;
   const beside = door.width / 2 + width / 2 + 0.25;

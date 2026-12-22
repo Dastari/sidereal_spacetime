@@ -361,10 +361,9 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
       [w / 2 - 0.08, -d / 2, h - 0.15],
     );
   },
-  // A frame over the walkway; the signs lane fills it.
-  "sign-hanging"(sink) {
-    sink.box("metal", [-1.5, -0.06, 2.9], [1.5, 0.06, 3.5]);
-  },
+  // Drawn whole by station-signs: the frame, the board and the tubes.
+  "sign-hanging"() {},
+  neon() {},
   "drone-pad"(sink, { size: [w, d] }) {
     const r = Math.max(w, d, 2) / 2;
     sink.drum("secondary", [0, 0, 0], r, 0.03, { sides: 24 });

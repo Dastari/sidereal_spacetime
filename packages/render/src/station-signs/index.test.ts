@@ -6,6 +6,9 @@ import {
   stationGuide,
   stationWays,
 } from "@sidereal/content/station-wayfinding";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { createStationView } from "../station/station-view";
+import { attachStationSigns } from "./attach";
 import { createStationSigns } from "./index";
 
 /** A canvas that takes every call and draws nothing. */
@@ -72,4 +75,39 @@ it("builds every sign of Keystone from all four sides, in few draw calls", () =>
   signs.dispose();
   expect(scene.meshes.length).toBe(0);
   expect(scene.materials.length).toBe(0);
+});
+
+it("hangs on the rooms the player sees, and moves signs with cut walls", () => {
+  const root = new TransformNode("root", scene);
+  const view = createStationView(scene, root, {
+    id: "keystone",
+    planId: plan.id,
+    planRevision: plan.revision,
+  });
+  const signs = attachStationSigns(scene, root, view);
+  const drawn = () =>
+    scene.meshes
+      .filter((m) => m.isEnabled() && m.name.startsWith("station-wall-signs-"))
+      .map((m) => m.name.slice("station-wall-signs-".length));
+  const stand = (x: number, y: number, camera: [number, number]) => {
+    const frame = {
+      deck: 2,
+      player: [x, y] as [number, number],
+      toCamera: camera,
+      people: [{ deck: 2, x, y }],
+      dt: Infinity,
+    };
+    view.update(frame);
+    signs.update(frame, 1, true);
+  };
+  // The camera stands to the south and looks at the north walls.
+  stand(134, 100, [0, -1]);
+  expect(view.rooms.visible.has("atrium")).toBe(true);
+  expect(drawn()).toContain("atrium");
+  // North of the Atrium its far wall is between the player and the camera.
+  stand(134, 108, [0, -1]);
+  expect(view.rooms.visible.has("security")).toBe(true);
+  expect(drawn()).not.toContain("atrium");
+  signs.dispose();
+  view.dispose();
 });
