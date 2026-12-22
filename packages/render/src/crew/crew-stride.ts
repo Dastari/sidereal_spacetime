@@ -168,7 +168,7 @@ export function createCrewStride(
   const still = {
     stand: set.clips.get("gait.stand"),
     crouch: set.clips.get("gait.crouch"),
-    carry: undefined,
+    carry: set.clips.get("gait.stand"),
   };
   const rootNode = joints.get("root"),
     pelvis = joints.get("pelvis"),
@@ -196,7 +196,9 @@ export function createCrewStride(
     ];
   });
   const hips = layer.find((l) => l.hips)!;
-  const back = layer.find((l) => l.joint === spine)!;
+  const trunk = ["spine", "chest", "neck", "head"].map((name) =>
+    layer.find((l) => l.joint === joints.get(name))!,
+  );
   const feet = LEGS.map((side) => new Foot(joints, side));
   const legLayer = new Map(layer.map((l) => [l.joint, l]));
   const rootQ = rootNode.rotationQuaternion!.clone(),
@@ -208,6 +210,7 @@ export function createCrewStride(
   const q1 = new Quaternion(),
     q2 = new Quaternion(),
     q3 = new Quaternion(),
+    q4 = new Quaternion(),
     pelvisQ = new Quaternion();
   const v1 = Vector3.Zero(),
     v2 = Vector3.Zero(),
@@ -224,6 +227,9 @@ export function createCrewStride(
     course = new Spring(),
     /** The direction the steps are authored for. */
     heeding = new Spring();
+  /** How much of the stride a held item's trunk takes on, and whether it turns with the hips. */
+  const rides = new Spring(),
+    turns = new Spring();
   const drop = new Spring(),
     shift = new Spring(),
     facing = new Spring();
@@ -681,18 +687,25 @@ export function createCrewStride(
 
       // -------------------------------------------------- borrowed arms over these hips
       if (stance && nextUpper !== "gait") {
-        // An aiming or working upper body was authored over quiet hips. Give it those back and let
-        // only a little of the stride through, so the hands stay steady while the legs work.
+        // A held item's trunk was authored over quiet hips. An aim keeps those and lets only a
+        // little of the stride through; ready arms ride on the trunk of the stride itself, so the
+        // whole body walks while the hands keep their hold.
+        rides.to(input.aiming ? 0.12 : moving ? 0.62 : 0.3, 0.07, dt);
+        turns.to(input.aiming ? 0 : 1, 0.07, dt);
         rootQ.multiplyToRef(hips.pose, pelvisQ);
         rootQ.multiplyToRef(input.upperHips ?? hips.raw ?? hips.pose, q1);
-        if (!input.aiming) {
-          aboutUp(lag, q2);
-          q2.multiplyToRef(q1, q1);
+        aboutUp(lag * turns.x, q2).multiplyToRef(q1, q1);
+        // Down both trunks from the hips in rig space: q1 as held, q4 as striding, q3 as shown.
+        q4.copyFrom(pelvisQ);
+        q3.copyFrom(pelvisQ);
+        for (const l of trunk) {
+          q1.multiplyInPlace(l.pose);
+          mix.rotation(l.index, q2);
+          q4.multiplyInPlace(q2);
+          Quaternion.SlerpToRef(q1, q4, rides.x, q2);
+          q3.conjugateInPlace().multiplyToRef(q2, l.pose);
+          q3.copyFrom(q2);
         }
-        Quaternion.SlerpToRef(q1, pelvisQ, input.aiming ? 0.12 : 0.3, q2);
-        pelvisQ.conjugateToRef(q3);
-        q3.multiplyInPlace(q2);
-        q3.multiplyToRef(back.pose, back.pose);
       }
       for (const l of layer) if (l.raw) l.joint.rotationQuaternion = l.pose;
       pelvis.position.copyFrom(pelvisGoal);
@@ -841,9 +854,24 @@ export function createCrewStride(
           }
         } else {
           const gap = authoredGap + f.lift.x;
+          /** How far past its length the leg is with this correction, now or a frame from now. */
+          const stretch = (x: number, z: number, frames: number) => {
+            toRig(
+              x - travelled.x * frames,
+              z - travelled.z * frames,
+              v2,
+            ).addInPlace(f.ankle);
+            turn(f.thigh.position, pelvisQ, v3).addInPlace(pelvisAt);
+            v2.y += f.lift.x;
+            return Vector3.Distance(v2, v3) - (f.l1 + f.l2) - REACH_SLACK;
+          };
           if (!f.locked && wants && (gap < TOUCH || near)) {
-            hold(tilt > 0.02);
-            f.locked = true;
+            // A foot about to be pulled straight off its spot again stays up instead.
+            if (moving && stretch(f.offX.x, f.offZ.x, 1) > 0) f.released = true;
+            else {
+              hold(tilt > 0.02);
+              f.locked = true;
+            }
           } else if (f.locked && !wants) f.locked = false;
           if (f.locked) {
             const onHeel = tilt > 0.02 ? true : tilt < 0.012 ? false : f.onHeel;
@@ -857,20 +885,26 @@ export function createCrewStride(
             }
             const far = Math.hypot(at.x, at.z);
             // A leg stretched past its length would tear the foot off its spot; let it go first.
-            toRig(at.x, at.z, v2).addInPlace(f.ankle);
-            turn(f.thigh.position, pelvisQ, v3).addInPlace(pelvisAt);
-            v2.y += f.lift.x;
-            const stretched =
-              Vector3.Distance(v2, v3) - (f.l1 + f.l2) - REACH_SLACK;
+            const gone = moving && stretch(at.x, at.z, 0) > 0,
+              going = moving && stretch(at.x, at.z, 1) > 0;
             if (
-              (moving && stretched > 0) ||
+              going ||
+              gone ||
               far > (moving ? MAX_DRIFT : 0.45) * scale ||
               Math.abs(at.twist) > 1.7
             ) {
               f.locked = false;
               f.released = moving;
-              // Up before along: the toe is off the deck by the next frame.
-              if (moving) f.lift.v = Math.max(f.lift.v, 0.5);
+              if (moving) {
+                // Up before along: the sole leaves the deck on its spot, then the foot travels.
+                f.lift.x = Math.max(f.lift.x, 0.007 - authoredGap);
+                f.lift.v = Math.max(f.lift.v, 0.5);
+                if (!gone) {
+                  f.offX.x = at.x;
+                  f.offZ.x = at.z;
+                  f.twist.x = at.twist;
+                }
+              }
             } else {
               if (onHeel !== f.onHeel) {
                 f.offX.x = at.x;

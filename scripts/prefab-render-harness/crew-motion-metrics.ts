@@ -71,6 +71,9 @@ for (const [name, scenario] of Object.entries(SCENARIOS)) {
   /** Metres each sole travels over the deck while it is within 3 mm of it, per contact. */
   const drags: number[] = [];
   const drag = [-1, -1];
+  /** Furthest a touching sole moved in one frame, and how far the head tipped back from the chest. */
+  let dragFrame = 0,
+    nod = 0;
   let contactFrames = 0,
     frames = 0,
     low = Infinity,
@@ -92,6 +95,7 @@ for (const [name, scenario] of Object.entries(SCENARIOS)) {
     const s = probe(DT);
     if (t < 0.02) continue;
     frames++;
+    nod = Math.max(nod, s.nod);
     let down = false;
     s.feet.forEach((f, k) => {
       if (f.height > 0.03) lifted[k] = true;
@@ -102,8 +106,10 @@ for (const [name, scenario] of Object.entries(SCENARIOS)) {
     });
     s.feet.forEach((f, k) => {
       const touching = f.height < 0.003 && f.wasTouching;
-      if (touching) drag[k] = Math.max(0, drag[k]) + f.slide * DT;
-      else if (drag[k] >= 0) {
+      if (touching) {
+        drag[k] = Math.max(0, drag[k]) + f.slide * DT;
+        dragFrame = Math.max(dragFrame, f.slide * DT);
+      } else if (drag[k] >= 0) {
         drags.push(drag[k]);
         drag[k] = -1;
       }
@@ -129,6 +135,7 @@ for (const [name, scenario] of Object.entries(SCENARIOS)) {
         +t.toFixed(3),
         ...s.feet.flatMap((f) => [+f.height.toFixed(4), +f.slide.toFixed(2)]),
         +s.pelvis.y.toFixed(4),
+        +s.nod.toFixed(1),
         +s.spike.toFixed(1),
         s.spikeJoint,
         actor.crew.activeClips.join("+"),
@@ -151,6 +158,8 @@ for (const [name, scenario] of Object.entries(SCENARIOS)) {
       ? +((1000 * drags.reduce((a, b) => a + b, 0)) / drags.length).toFixed(1)
       : 0,
     dragMmMax: +(1000 * Math.max(0, ...drags)).toFixed(1),
+    dragMmFrame: +(1000 * dragFrame).toFixed(1),
+    headBackDeg: +nod.toFixed(1),
     playback: +q(rates, 0.5).toFixed(2),
     playbackMax: +q(rates, 1).toFixed(2),
     stepsPerMin: Number.isFinite(cycle) ? Math.round(120 / cycle) : null,

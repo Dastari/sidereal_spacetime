@@ -486,6 +486,8 @@ export async function createVoxelCrewVisual(
       oneShot?.layer === "full",
       stride?.ownsUpper ? 0 : tracks.get("run|full")?.weight,
       proneWeight,
+      // The stride's own lean already sits near the limit of the neck; packs rise behind the head.
+      stride ? 0.2 : undefined,
     );
     if (m.seated && seatContact && !m.dead) {
       const spine = joints.get("spine");

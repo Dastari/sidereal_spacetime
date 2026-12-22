@@ -75,8 +75,8 @@ export type GaitStance = "stand" | "crouch" | "carry";
 const DIRECTIONS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
 const TIERS: Record<GaitStance, string[]> = {
   stand: ["walk", "jog", "run"],
-  crouch: ["crouch"],
-  carry: ["carry"],
+  crouch: ["crouch", "scuttle"],
+  carry: ["carry", "haul"],
 };
 
 export type GaitBlend = {
