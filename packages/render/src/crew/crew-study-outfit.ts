@@ -38,6 +38,7 @@ import {
   hexToRgb255,
   loadCrewFaceAtlas,
 } from "./crew-study-face";
+import { fitNeckwear, neckwearWidth } from "./crew-neckwear";
 import { toneCrewEmissive } from "./voxel-crew-outfit";
 import {
   crewWardrobeItem,
@@ -88,6 +89,7 @@ type Attachment = {
   motion?: ReturnType<typeof createArmorMotion>;
   pack?: PackFit;
   fitHair?: ReturnType<typeof fitStudyHair>;
+  widen?: ReturnType<typeof fitNeckwear>;
   occlude(regions: ReadonlySet<string>): void;
   dispose(): void;
 };
@@ -110,12 +112,6 @@ function coversVisor(helmet?: string, visor?: string) {
     (helmet === "headwear.nv_helmet" && visor === "visor.nv_goggles")
   );
 }
-
-/** A helmet over the whole head leaves no room for neckwear, also while its visor is open. */
-const coversNeck = (helmet?: string) =>
-  !!helmet &&
-  (!!CREW_STUDY.parts[helmet].visor ||
-    CREW_STUDY.parts[helmet].covers.includes("head"));
 
 /** Successful loaded parts own coverage. Requests retain old visibility until they settle. */
 export function createStudyCrewOutfit(
@@ -164,7 +160,15 @@ export function createStudyCrewOutfit(
     const helmet = active.get("helmet")?.id;
     const integrated = coversVisor(helmet, visor?.id);
     visor?.stow(integrated);
-    active.get("neck")?.stow(coversNeck(helmet));
+    const neck = active.get("neck");
+    if (neck) {
+      const width = neckwearWidth(
+        neck.id,
+        [...active.values()].map((part) => part.id),
+      );
+      neck.stow(width === null);
+      neck.widen?.(width ?? 0);
+    }
     const hair = active.get("hair");
     const pack = active.get("back")?.pack;
     const loose = !seated && hairState === "stand" && !pack?.tall;
@@ -404,6 +408,7 @@ export function createStudyCrewOutfit(
             (request.mode === "full" || request.mode === "cap")
               ? fitStudyHair(meshes, request.id)
               : undefined,
+          widen: slot === "neck" ? fitNeckwear(meshes) : undefined,
           recolor() {
             const palette = garmentPalette(request.id, request.palette);
             registry.setPalette(palette);

@@ -16,6 +16,7 @@ import {
 } from "@sidereal/content/crew-study";
 import { visorContract } from "@sidereal/content/eva-rating";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
+import { neckwearWidth } from "./crew-neckwear";
 import type { VisorEvent } from "./crew-visor";
 import { createVoxelCrewVisual } from "./voxel-crew";
 
@@ -341,4 +342,39 @@ it("hides neckwear under a sealed helmet, also with its visor open, and shows it
     expect(stage.outfit.armour.neck).toBe(scarf);
     expect(await dress(), helmet).toBe(true);
   }
+});
+
+it("widens neckwear for a collar and hides it where no width clears the collar", async () => {
+  const width = async (chest?: string) => {
+    stage.outfit.apply({
+      bodyType: "male",
+      hairStyle: "none",
+      equippedComponents: {
+        neck: "wardrobe-wear-scarf-layover-common",
+        ...(chest ? { chest } : {}),
+      },
+    });
+    await settled();
+    const shown = enabled("wear.scarf.layover.common");
+    if (!shown.length) return;
+    return Math.max(
+      ...shown.flatMap((mesh) =>
+        Array.from(mesh.getVerticesData("position")!).filter(
+          (_, i) => i % 3 === 0,
+        ),
+      ),
+    );
+  };
+  const bare = (await width())!;
+  const wide = (await width("wardrobe-armor-chest-beacon-rare"))!;
+  expect(wide / bare).toBeCloseTo(
+    1 +
+      neckwearWidth("wear.scarf.layover.common", ["armor.chest.beacon.rare"])! /
+        100,
+    4,
+  );
+  expect(wide).toBeGreaterThan(bare);
+  expect(await width("wardrobe-armor-chest-sapper-rare")).toBeUndefined();
+  expect(stage.outfit.armour.neck).toBe("wear.scarf.layover.common");
+  expect(await width()).toBeCloseTo(bare, 6);
 });
