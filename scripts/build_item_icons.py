@@ -36,13 +36,13 @@ def wanted():
     return json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
         import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
         import {itemModel} from './packages/content/src/item-models';
-        import {MILITARY_GUN_CATALOG} from './packages/content/src/crew-study';
+        import {gunItem} from './packages/content/src/gun-items';
         import {CREW_ITEMS} from './packages/content/src/crew-items';
         import {handheldPalette} from './packages/render/src/equipment/handheld-style';
         const out = {};
         for (const d of INVENTORY_DEFINITIONS) {
           const m = itemModel(d);
-          if (!m?.key || m.packed || out[m.key] || m.key in MILITARY_GUN_CATALOG.items) continue;  // Those guns ship their own pictures.
+          if (!m?.key || m.packed || out[m.key] || gunItem(d.id)) continue;  // Our own guns ship their own pictures.
           const item = CREW_ITEMS.find(i => i.id === d.crewItemId);
           const cells = item ? item.grid : d;
           out[m.key] = {url: m.near, palette: (item && handheldPalette(item)) ?? {}, cells: [cells.width, cells.height]};

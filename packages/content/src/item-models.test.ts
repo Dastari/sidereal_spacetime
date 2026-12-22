@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CREW_STUDY, FIELD_ITEMS, MILITARY_GUN_CATALOG } from "./crew-study";
+import { gunItem } from "./gun-items";
 import iconCatalog from "./item-icons.catalog.json";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { itemModel, itemModelIcon } from "./item-models";
@@ -51,9 +52,9 @@ describe("one model per item", () => {
 
   it("bakes each picture from the model it stands for", () => {
     for (const { d, m } of modelled) {
-      // The backpack's picture is on the sheet of worn gear; a packed box shows its contents. The
-      // military guns come with pictures of their own.
-      if (!m?.key || m.packed || m.key in MILITARY_GUN_CATALOG.items) continue;
+      // The backpack's picture is on the sheet of worn gear; a packed box shows its contents. Our
+      // own guns come with pictures of their own.
+      if (!m?.key || m.packed || gunItem(d.id)) continue;
       expect(m.icon, `${d.id} has no picture of its model`).toBeDefined();
       expect(sha(file(m.icon!)), d.id).toBe(icons[m.key].sha256);
       expect(
