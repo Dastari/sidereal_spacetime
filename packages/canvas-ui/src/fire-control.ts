@@ -33,7 +33,13 @@ export type FireOverlay = {
   others?: FireCone[];
   /** Mounts of the group that can fire at the cursor, and all of them. */
   bearing?: { count: number; of: number };
-  contacts: (P & { name: string; distance: number; id: string })[];
+  contacts: (P & {
+    name: string;
+    distance: number;
+    id: string;
+    /** Why no selected launcher can lock this ship. */
+    refusal?: string;
+  })[];
 };
 export type Warhead = "he" | "emp" | "cluster";
 export type Payload = "standard" | "seeker" | "breaker";
@@ -47,6 +53,8 @@ export type FireControl = {
     target?: string;
     ready?: boolean;
     name?: string;
+    /** No gun fires with the group, so a held lock does all the aiming. */
+    alone?: boolean;
   };
 };
 export type FireActions = {
@@ -75,6 +83,16 @@ export function nearestContact(
     }
   }
   return id;
+}
+
+/** The ship that the lock key takes: the highlighted one, if it can be locked. */
+export function lockTarget(
+  frame: FireOverlay | undefined,
+  width: number,
+  height: number,
+) {
+  const id = nearestContact(frame, width, height);
+  return frame?.contacts.find((t) => t.id === id)?.refusal ? undefined : id;
 }
 
 const coneTone = (f: FireCone) =>
@@ -112,7 +130,9 @@ export function overlayRevision(
       o.range,
       coneTone(o),
     ]),
-    ...f.contacts.map((t) => t.id + key(t) + Math.round(t.distance)),
+    ...f.contacts.map(
+      (t) => t.id + key(t) + Math.round(t.distance) + (t.refusal ?? ""),
+    ),
   ].join("/");
 }
 
@@ -171,7 +191,7 @@ export function placeReadout(
  * also keeps clear of `occupied`: the panels and marks painted over this. */
 export function drawEnvelope(
   ui: CanvasUI,
-  f: FireOverlay,
+  overlay: FireOverlay,
   missile: FireControl["missile"],
   framed: readonly Rect[] = [],
   occupied: readonly Rect[] = [],
@@ -179,6 +199,11 @@ export function drawEnvelope(
   const c = ui.ctx,
     w = ui.width,
     h = ui.height;
+  // A held lock aims the missiles, so the pointer has no say.
+  const held = !!missile?.target && !!missile.alone;
+  const f = held
+    ? { ...overlay, inside: true, distance: 0, pointer: undefined }
+    : overlay;
   const tone = coneTone(f);
   const x = (p: P) => p.x * w,
     y = (p: P) => p.y * h;
@@ -237,9 +262,12 @@ export function drawEnvelope(
     taken.push({ x: r.x - 4, y: r.y - 20, w: r.w + 8, h: r.h + 46 });
   let tag: { name: string; x: number; top: number; bottom: number } | undefined;
   if (hot) {
-    const name = hot.name + " · " + Math.round(hot.distance) + " m";
-    const half = textWidth(ui, name, 14) / 2 + 12;
     const at = { x: x(hot) - 34, y: y(hot) - 34, w: 68, h: 68 };
+    // A target frame already tells how far the ship is.
+    const name = small.some((r) => meets(at, r))
+      ? hot.name
+      : hot.name + " · " + Math.round(hot.distance) + " m";
+    const half = textWidth(ui, name, 14) / 2 + 12;
     let top = y(hot) - 54,
       bottom = y(hot) + 36;
     for (const r of small)
@@ -314,8 +342,14 @@ export function drawEnvelope(
             ? "Locked"
             : kind === "acquiring"
               ? "Acquiring"
-              : "L · Lock";
-        drawValueTag(ui, caption, tag.x, tag.top, color);
+              : (t.refusal ?? "L · Lock");
+        drawValueTag(
+          ui,
+          caption,
+          tag.x,
+          tag.top,
+          kind === "candidate" && t.refusal ? palette.gold : color,
+        );
         drawValueTag(ui, tag.name, tag.x, tag.bottom, palette.text);
       }
     }
@@ -372,6 +406,9 @@ export function drawPayload(
 ) {
   drawPlate(ui, r);
   const target = s.target ?? nearestContact(frame, ui.width, ui.height);
+  const refusal = s.target
+    ? undefined
+    : frame?.contacts.find((t) => t.id === target)?.refusal;
   const narrow = r.w < 518;
   const gap = 4,
     pad = 8,
@@ -425,9 +462,11 @@ export function drawPayload(
       : ["Cancel", "Stop"]
     : s.variant === "standard"
       ? ["Manual", "Man"]
-      : target
-        ? ["Lock", "Lock"]
-        : ["No target", "None"];
+      : refusal
+        ? [refusal, "None"]
+        : target
+          ? ["Lock", "Lock"]
+          : ["No target", "None"];
   drawButton(
     ui,
     "missile-lock",
@@ -435,10 +474,13 @@ export function drawPayload(
     slot(3),
     () => actions.lock?.(s.target ? "" : target!),
     {
-      disabled: s.variant === "standard" || !target,
+      disabled: s.variant === "standard" || !target || !!refusal,
       a11y: { label },
       selected: !!s.ready,
-      hint: s.variant !== "standard" && target && !micro ? "L" : undefined,
+      hint:
+        s.variant !== "standard" && target && !refusal && !micro
+          ? "L"
+          : undefined,
       align: "center",
       fontSize,
       description: s.target ? "Release " + s.name : "Lock highlighted ship",

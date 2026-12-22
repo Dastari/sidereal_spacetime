@@ -104,11 +104,37 @@ export function fireEnvelopes(
   );
 }
 
+export type LockRefusal = "Out of arc" | "Out of range";
+/** Why no selected launcher can lock this ship, by the server's own rule. The
+ * server also checks line of sight and sensors, so it may still refuse. */
+export function lockRefusal(
+  mounts: readonly EnvelopeMount[],
+  ship: Point & { heading: number },
+  target: Point,
+): LockRefusal | undefined {
+  const dx = target.x - ship.x,
+    dy = target.y - ship.y,
+    c = Math.cos(ship.heading),
+    s = Math.sin(ship.heading);
+  const local = { x: dx * c + dy * s, y: dy * c - dx * s };
+  const bearing = mounts.filter(
+    (m) => m.variant && m.variant !== "standard" && mountBears(m, local),
+  );
+  if (!bearing.length) return "Out of arc";
+  return bearing.some(
+    (m) =>
+      Math.hypot(local.x - m.x, local.y - m.y) <= mountTraceRange(m, m.variant),
+  )
+    ? undefined
+    : "Out of range";
+}
+
 export function projectContacts(
   contacts: readonly RadarContact[],
   origin: Point,
   transform: Matrix,
   position: (id: string) => Vector3 | undefined,
+  refusal?: (contact: RadarContact) => LockRefusal | undefined,
 ) {
   const out = [];
   for (const contact of contacts) {
@@ -125,6 +151,7 @@ export function projectContacts(
       x: 0.5 + p.x / 2,
       y: 0.5 - p.y / 2,
       distance: Math.hypot(v.x, v.z),
+      refusal: refusal?.(contact),
     });
   }
   return out;

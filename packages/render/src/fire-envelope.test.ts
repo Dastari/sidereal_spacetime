@@ -1,6 +1,11 @@
 import { it, expect } from "vitest";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { fireEnvelope, fireEnvelopes, projectContacts } from "./fire-envelope";
+import {
+  fireEnvelope,
+  fireEnvelopes,
+  lockRefusal,
+  projectContacts,
+} from "./fire-envelope";
 import type { PilotMount } from "./helm-aim";
 const pod: PilotMount = {
   mount: "pod",
@@ -83,4 +88,25 @@ it("follows the turret when only the turret can fire, and counts the guns", () =
   // An inspected gun keeps the readout, which still tells that one can fire.
   const pinned = fireEnvelopes(mounts, true, camera, astern)!;
   expect(pinned).toMatchObject({ inside: false, bearing: { count: 1, of: 3 } });
+});
+
+it("offers a lock only where a selected launcher reaches, for a ship on any heading", () => {
+  const pods = [{ ...pod, variant: "seeker" as const }];
+  // The live case: the station lies to port while the ship points north-east.
+  const at = { x: 216, y: 671 },
+    station = { x: 0, y: 750 };
+  expect(lockRefusal(pods, { ...at, heading: -0.32 }, station)).toBe(
+    "Out of arc",
+  );
+  expect(lockRefusal(pods, { ...at, heading: 1.22 }, station)).toBeUndefined();
+  expect(
+    lockRefusal(pods, { ...at, heading: 1.22 }, { x: -900, y: 1080 }),
+  ).toBe("Out of range");
+  expect(
+    lockRefusal(
+      [{ ...pod, variant: "standard" }],
+      { ...at, heading: 1.22 },
+      station,
+    ),
+  ).toBe("Out of arc");
 });

@@ -1988,6 +1988,9 @@ export default function App({
                         warhead,
                         target: lock?.targetShipId,
                         ready: lock?.ready,
+                        alone: weapons.active.enabled.every(
+                          (m) => m.group === "missiles",
+                        ),
                         name: contacts.find(
                           (t) => t.shipId === lock?.targetShipId,
                         )?.name,
@@ -2122,7 +2125,7 @@ export default function App({
       repairBays: ready && c ? [...c.db.ownRepairBays.iter()] : [],
     },
     status,
-    error,
+    error: cargoFailure(error),
     modelStatus,
     hasActor: !!actor,
     connected: ready && !!actor?.connected,
@@ -2873,10 +2876,15 @@ export default function App({
                     );
                   },
                   readHelmAim: () => {
-                    const { ship, weapons } = live.current;
+                    const { ship, weapons, lock } = live.current;
                     const group = weapons.active;
                     if (!ship || group.blocked || !group.count || !view.current)
                       return;
+                    if (
+                      lock?.targetShipId &&
+                      group.enabled.every((m) => m.group === "missiles")
+                    )
+                      return lock.ready ? "Locked" : "Locking";
                     let turning = false;
                     for (const m of group.enabled) {
                       const bearing = view.current.helmBearing(

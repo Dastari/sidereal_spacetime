@@ -43,7 +43,7 @@ import {
   drawEnvelope,
   drawPayload,
   payloadHeight,
-  nearestContact,
+  lockTarget,
   overlayRevision,
   type FireActions,
   type FireOverlay,
@@ -709,7 +709,7 @@ export function createGameUI(
           if (fire.missile && fire.missile.variant !== "standard") {
             const id = fire.missile.target
               ? ""
-              : nearestContact(actions.readOverlay?.(), ui.width, ui.height);
+              : lockTarget(actions.readOverlay?.(), ui.width, ui.height);
             if (id !== undefined) actions.lock?.(id);
           }
           return true;

@@ -2,6 +2,7 @@ import { createRepairDroneView } from "./repair-drone-view";
 export type { OperatorInteriorRow } from "./crew/operator-readiness";
 import {
   fireEnvelopes,
+  lockRefusal,
   type EnvelopeMount,
   projectContacts,
   type RadarContact,
@@ -2939,8 +2940,12 @@ async function buildWorld(
       if (!envelope) return;
       return {
         ...envelope,
-        contacts: projectContacts(contacts, displayed, vp, (id) =>
-          remoteShips?.activationTarget(id)?.root.getAbsolutePosition(),
+        contacts: projectContacts(
+          contacts,
+          displayed,
+          vp,
+          (id) => remoteShips?.activationTarget(id)?.root.getAbsolutePosition(),
+          (contact) => lockRefusal(mounts, displayed, contact),
         ),
       };
     },
