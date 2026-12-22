@@ -3783,6 +3783,7 @@ export default function App({
     const medkitUsers = new Set(medkitUses.map((use) => use.characterId));
     sceneState.current = {
       weaponAudio: worldSound.weaponEvent,
+      stationAudio: worldSound.stationMoment,
       shipSystems:
         deliverInterior &&
         c &&
