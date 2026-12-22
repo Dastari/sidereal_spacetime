@@ -10,7 +10,8 @@
  *   gzipped on the fly and incompressible ones go out as identity.
  * - Vite bundle files directly under `/assets/` and explicitly revisioned
  *   runtime asset directories (`rNNN`) are immutable. Plain runtime names
- *   revalidate with a strong sha256 ETag.
+ *   revalidate with a strong sha256 ETag, unless the address carries the first
+ *   digits of that hash (`?v=`, see asset_list.mjs) and they fit the bytes sent.
  */
 import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
@@ -77,8 +78,9 @@ const HASHED_BUNDLE =
 /** Explicitly revisioned, hash-pinned runtime asset directories whose bytes never mutate in place. */
 const REVISIONED_ASSET =
   /^(?:\/reviewed-planets\/[^/]+-r\d+\/|\/assets\/(?:ship-kit|ship-components|ship-objects|ship-logic|ship-access|wayfarer-access|hull-access)\/r\d+\/|\/assets\/(?:ship-study|construction)\/[^/]+-r\d+\/|\/assets\/crew\/(?:study-v\d+-r\d+|flightline-r\d+|refit-r\d+|eva-pack-r\d+|visors-r\d+|arsenal-[a-z]+-r\d+|voxel\/r\d+|items\/r\d+)\/)/;
-const isImmutableAssetPath = (pathname) =>
+export const isImmutableAssetPath = (pathname) =>
   HASHED_BUNDLE.test(pathname) || REVISIONED_ASSET.test(pathname);
+export const ASSET_HASH_DIGITS = 12;
 const MAX_HASH_CACHE = 16384;
 export const IMMUTABLE = "public, max-age=31536000, immutable";
 export const REVALIDATE = "no-cache";
@@ -165,9 +167,11 @@ export function assetDelivery(root) {
     }
   }
   return function middleware(req, res, next) {
-    let pathname;
+    let pathname, wanted;
     try {
-      pathname = decodeURIComponent(new URL(req.url, "http://local").pathname);
+      const url = new URL(req.url, "http://local");
+      pathname = decodeURIComponent(url.pathname);
+      wanted = url.searchParams.get("v") ?? "";
     } catch {
       res.writeHead(400).end();
       return;
@@ -231,7 +235,10 @@ export function assetDelivery(root) {
       res.setHeader("Content-Type", type);
       res.setHeader(
         "Cache-Control",
-        isImmutableAssetPath(pathname) ? IMMUTABLE : REVALIDATE,
+        isImmutableAssetPath(pathname) ||
+          (wanted.length >= ASSET_HASH_DIGITS && sha.startsWith(wanted))
+          ? IMMUTABLE
+          : REVALIDATE,
       );
       res.setHeader("ETag", etag);
       res.setHeader("Last-Modified", new Date(modified).toUTCString());
