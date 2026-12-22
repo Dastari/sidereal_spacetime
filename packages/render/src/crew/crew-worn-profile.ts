@@ -175,8 +175,10 @@ const NEAR = 0.42,
  * locking its elbow: right, up, behind. The left one goes to the support grip. */
 const RIGHT = { x: 0.195, y: -0.124, z: -0.035, reach: 0.485 },
   LEFT = { x: 0.114, y: -0.129, z: -0.185, reach: 0.505, ahead: 0.197 },
-  /** The heavy gun is held from the side, with that shoulder forward and the hand turned over. */
-  LEFT_HEAVY = { ...LEFT, x: 0.02, z: -0.222, reach: 0.447 };
+  /** A heavy gun is held further out to the right with the hand turned over: nearer to the right
+   * shoulder, and further from the left one, which stays back out of its way. */
+  RIGHT_HEAVY = { ...RIGHT, x: 0.125 },
+  LEFT_HEAVY = { ...LEFT, x: 0.13, z: -0.222, reach: 0.447 };
 /** Aims this far up and down are measured, and the drop is chosen for the inner ones, radians. */
 const STEP = 0.12,
   AIMS = 5,
@@ -191,7 +193,8 @@ export type HeldRoom = {
 
 /** Furthest ahead both hands can hold a weapon this far down, looking this far below the horizon. */
 function furthest(down: number, tip: number, bladed: boolean) {
-  const left = bladed ? LEFT_HEAVY : LEFT;
+  const left = bladed ? LEFT_HEAVY : LEFT,
+    right = bladed ? RIGHT_HEAVY : RIGHT;
   const c = Math.cos(tip),
     s = Math.sin(tip);
   let lo = 0.2,
@@ -201,7 +204,7 @@ function furthest(down: number, tip: number, bladed: boolean) {
     const y = -(down * c + at * s),
       z = -(at * c - down * s);
     const inReach =
-      Math.hypot(RIGHT.x, y - RIGHT.y, z - RIGHT.z) < RIGHT.reach &&
+      Math.hypot(right.x, y - right.y, z - right.z) < right.reach &&
       Math.hypot(
         left.x,
         y - left.ahead * s - left.y,
@@ -291,7 +294,7 @@ const LIGHT = [
   ],
   HEAVY = [
     [0.269, -0.123, 0.091],
-    [0.039, -0.131, -0.223],
+    [-0.1, -0.131, -0.223],
   ];
 
 /** Distance ahead of the head joint for eyes this far below the horizon. */

@@ -172,7 +172,7 @@ describe("station power", () => {
   });
 
   it("gives the same answer in one long step as in many short ones", () => {
-    // Batteries last longer than this look.
+    // One battery bank is empty before the end, and the other takes over.
     const lost = after({ off: REACTORS.slice(0, 1) }),
       once = run(lost, 900);
     let state = lost,
@@ -182,7 +182,9 @@ describe("station power", () => {
       const step = settleStationPower(net, state, nextS, 10);
       // The remaining seconds of this look.
       state = advanceStationPower(net, step.state, 10 - step.atS);
-      nextS = step.solve ? step.solve.nextS : nextS! - 10;
+      nextS = step.solve
+        ? step.solve.nextS && step.solve.nextS - (10 - step.atS)
+        : nextS! - 10;
       at += 10;
     }
     expect(at).toBe(900);

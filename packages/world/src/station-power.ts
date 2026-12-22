@@ -115,6 +115,17 @@ export function stationPower(ctx: PowerContext, stationId: string) {
       1,
   };
 }
+/** Does this lift or tractor beam work now? */
+export function stationPowered(
+  ctx: PowerContext,
+  stationId: string,
+  { kind, id }: { kind: "lift" | "beam"; id: string },
+): boolean {
+  const power = stationPower(ctx, stationId);
+  return kind === "lift"
+    ? power.link(id).level === "mains"
+    : power.supply(id) >= 0.5;
+}
 
 // -------------------------------------------------------------------- the solve
 

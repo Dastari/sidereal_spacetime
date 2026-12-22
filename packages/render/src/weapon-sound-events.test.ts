@@ -45,7 +45,7 @@ it.each(Object.keys(LAB_WEAPONS))(
     const legend = LEGENDARY_GUNS.find((g) => g.id === id);
     expect(damage, effect).toBe(
       legend
-        ? legend.fxProfile.split(".")[0]
+        ? (legend.fxProfile ?? "laser").split(".")[0]
         : effect === "energy-beam"
           ? "laser"
           : /rail|arc/.test(effect)

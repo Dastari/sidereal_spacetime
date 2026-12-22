@@ -21,6 +21,7 @@ import {
   ownStationPower,
   setStationSwitch,
   stationPower,
+  stationPowered,
   visibleStationSections,
 } from "./station-power";
 import { callLift, pressDoor } from "./station-ways";
@@ -289,6 +290,30 @@ describe("station power on the server", () => {
     expect(call).toThrow("No power. Use the stairs");
     flip(stationBreakerId(section), true);
     call();
+  });
+
+  it("stops the cargo bay's beams and lifts with their switchboard", () => {
+    atPanel(0);
+    tick();
+    const [bay] = KEYSTONE_PLAN.cargoBays!,
+      beams = bay!.emitters.map(({ id }) => id);
+    const working = () => [
+      ...beams.filter((id) =>
+        stationPowered(ctx, "keystone", { kind: "beam", id }),
+      ),
+      ...bay!.lifts.filter((id) =>
+        stationPowered(ctx, "keystone", { kind: "lift", id }),
+      ),
+    ];
+    expect(working()).toEqual([...beams, ...bay!.lifts]);
+    flip(beams[0]!, false);
+    expect(working()).toEqual([...beams.slice(1), ...bay!.lifts]);
+    const board = stationBreakerId(sections.ofRoom.get("cargo")!);
+    flip(board, false);
+    expect(working()).toEqual([]);
+    flip(board, true);
+    flip(beams[0]!, true);
+    expect(working()).toEqual([...beams, ...bay!.lifts]);
   });
 
   it("drives doors from their own cells for ten minutes, then by crank", () => {

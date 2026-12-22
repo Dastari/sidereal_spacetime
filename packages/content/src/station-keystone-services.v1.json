@@ -2,7 +2,7 @@
   "schema": "sidereal.station-services.v1",
   "planId": "keystone",
   "planRevision": 1,
-  "revision": 2,
+  "revision": 3,
   "catalog": "ship-components-v1@4",
   "sections": [
     {
@@ -44,7 +44,9 @@
         "vault",
         "flift",
         "mess",
-        "fcontrol"
+        "fcontrol",
+        "cargo",
+        "cargolift"
       ],
       "board": "board-freight",
       "breakerKw": 600
@@ -698,7 +700,7 @@
       "deck": 2,
       "room": "h1",
       "mount": "roof",
-      "at": [8.5, 115.5],
+      "at": [8.5, 119.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -773,11 +775,11 @@
       "component": "shield-emitter.lg",
       "name": "Shield emitter 7",
       "wing": "main",
-      "deck": 2,
-      "room": "street",
+      "deck": 1,
+      "room": "cargolift",
       "mount": "hull",
-      "at": [56.5, 132],
-      "quarterTurns": 2,
+      "at": [64, 140.5],
+      "quarterTurns": 1,
       "size": [3, 3, 4.14],
       "board": "board-freight"
     },
@@ -949,6 +951,62 @@
       "quarterTurns": 1,
       "size": [3, 3, 4.14],
       "board": "board-ships"
+    },
+    {
+      "id": "C1-beam-1",
+      "component": "tractor-projector.sm",
+      "name": "Cargo beam 1",
+      "wing": "main",
+      "deck": 2,
+      "room": "cargo",
+      "mount": "hull",
+      "at": [23, 144],
+      "quarterTurns": 2,
+      "size": [1, 1, 1.32],
+      "board": "board-freight",
+      "section": "freight"
+    },
+    {
+      "id": "C1-beam-2",
+      "component": "tractor-projector.sm",
+      "name": "Cargo beam 2",
+      "wing": "main",
+      "deck": 2,
+      "room": "cargo",
+      "mount": "hull",
+      "at": [35, 144],
+      "quarterTurns": 2,
+      "size": [1, 1, 1.32],
+      "board": "board-freight",
+      "section": "freight"
+    },
+    {
+      "id": "C1-beam-3",
+      "component": "tractor-projector.sm",
+      "name": "Cargo beam 3",
+      "wing": "main",
+      "deck": 2,
+      "room": "cargo",
+      "mount": "hull",
+      "at": [47, 144],
+      "quarterTurns": 2,
+      "size": [1, 1, 1.32],
+      "board": "board-freight",
+      "section": "freight"
+    },
+    {
+      "id": "C1-beam-4",
+      "component": "tractor-projector.sm",
+      "name": "Cargo beam 4",
+      "wing": "main",
+      "deck": 2,
+      "room": "cargo",
+      "mount": "hull",
+      "at": [59, 144],
+      "quarterTurns": 2,
+      "size": [1, 1, 1.32],
+      "board": "board-freight",
+      "section": "freight"
     }
   ],
   "routes": [
@@ -2246,6 +2304,90 @@
       "from": "main-b",
       "to": "emitter-20",
       "trunk": "SM"
+    },
+    {
+      "id": "power:board-freight:C1-beam-1",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "C1-beam-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:C1-beam-1",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "C1-beam-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:C1-beam-1",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "C1-beam-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-freight:C1-beam-2",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "C1-beam-2",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:C1-beam-2",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "C1-beam-2",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:C1-beam-2",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "C1-beam-2",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-freight:C1-beam-3",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "C1-beam-3",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:C1-beam-3",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "C1-beam-3",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:C1-beam-3",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "C1-beam-3",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-freight:C1-beam-4",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "C1-beam-4",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:C1-beam-4",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "C1-beam-4",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:C1-beam-4",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "C1-beam-4",
+      "trunk": "SM"
     }
   ],
   "roomLoadKw": {
@@ -2274,7 +2416,7 @@
       "kind": "power-console",
       "at": [174, 94],
       "rotationDeg": 0,
-      "size": [2.4, 0.9, 1.2]
+      "size": [2, 1.2, 1.1]
     },
     {
       "id": "power-console-control",
@@ -2284,7 +2426,7 @@
       "kind": "power-console",
       "at": [152, 124],
       "rotationDeg": 180,
-      "size": [2.4, 0.9, 1.2]
+      "size": [2, 1.2, 1.1]
     }
   ]
 }

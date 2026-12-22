@@ -1,5 +1,6 @@
 import type { DeckCollisionFrame } from "./construction-collision";
 import type { StationGateState } from "./station-checkpoint";
+import { withBerthPassages, type BerthPassages } from "./station-berth-floor";
 import { stationDoorFraction, type StationDoorState } from "./station-door";
 import type { StationLiftPhase, StationLiftState } from "./station-lift";
 import type { CompiledStation } from "./station-structure";
@@ -208,6 +209,7 @@ export function createStationFooting() {
     | {
         key: string;
         live: StationLive["door"];
+        berths?: BerthPassages;
         until: number;
         frame: DeckCollisionFrame;
       }
@@ -247,16 +249,26 @@ export function createStationFooting() {
       live: StationLive & { openRows: readonly string[] },
       now: bigint,
       seconds: number,
+      /** Collars and ships in the bays; the same object while nothing changes. */
+      berths?: BerthPassages,
     ): DeckCollisionFrame | undefined {
       clock += seconds;
       const key = `${stationId}:${deck}`;
-      if (kept?.key === key && kept.live === live.door && clock < kept.until)
+      if (
+        kept?.key === key &&
+        kept.live === live.door &&
+        kept.berths === berths &&
+        clock < kept.until
+      )
         return kept.frame;
       const frame = stationDeckFrame(
         station,
         stationId,
         deck,
-        stationWaysPassages(station, live, live.openRows, now),
+        withBerthPassages(
+          stationWaysPassages(station, live, live.openRows, now),
+          berths,
+        ),
       );
       if (!frame) return undefined;
       // Leaves may be moving while a row exists; without rows nothing moves.
@@ -269,6 +281,7 @@ export function createStationFooting() {
       kept = {
         key,
         live: live.door,
+        berths,
         until: moving ? clock + 0.05 : Infinity,
         frame,
       };

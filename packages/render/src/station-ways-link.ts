@@ -26,6 +26,7 @@ import {
   type StationGateRow,
   type StationLiftRow,
 } from "@sidereal/sim/station-ways-client";
+import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { liftOf } from "@sidereal/sim/station-ways";
 import {
   settleStationWalk,
@@ -110,6 +111,17 @@ export function stationPiecesWithoutWays(
 }
 
 type Live = ReturnType<typeof stationLiveOfRows>;
+/** The station as it moves in this frame, for sound: on the clock of what is drawn. */
+export interface StationMoment {
+  station: CompiledStation;
+  live: Live;
+  now: bigint;
+  /** The player's own feet. `linkId`: the stair or lift they are on, else "". */
+  deck: number;
+  linkId: string;
+  x: number;
+  y: number;
+}
 interface At {
   x: number;
   y: number;
@@ -232,9 +244,13 @@ export function createStationWaysLink(
           : undefined,
       );
     },
+    moment: ({ x, y }: At): StationMoment => {
+      const { deck, linkId } = feet;
+      return { station, live, now, deck, linkId, x, y };
+    },
     /** Walls, doors and shafts of the deck under the feet, for prediction. */
-    walkFrame: (dt: number) =>
-      footing.frame(station, stationId, live, now, Math.min(dt, 1)),
+    walkFrame: (dt: number, berths?: BerthPassages) =>
+      footing.frame(station, stationId, live, now, Math.min(dt, 1), berths),
     /** After the walk: the floor under the body where it is drawn. */
     settle(displayed: At) {
       if (rows)
