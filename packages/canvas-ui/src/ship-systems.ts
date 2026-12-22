@@ -71,6 +71,12 @@ const BESIDE = 560;
 /** The part of an id that tells two entries with one name apart. */
 const shortId = (id: string) => id.slice(id.indexOf(":") + 1);
 const none: ComponentDirectory = [];
+/** Keep a number and its unit on one line. */
+const budgetFacts = (budget: ShipSystemsState["budget"]) =>
+  budget.map(({ label, value }) => ({
+    label,
+    value: value.replace(/(\d) (?=\S)/g, "$1\u00a0"),
+  }));
 
 /** Service content is a typed read model; paint/controls remain part of the shared kit. */
 export function createShipSystemsWindow(
@@ -150,6 +156,20 @@ export function createShipSystemsWindow(
           { ...r, y, h: 0 },
           { tone: "danger", title: state.error },
         ) + 10;
+    // The budget is what the ship was built for; a brownout is happening now.
+    if (state.power?.startsWith("Brownout"))
+      y +=
+        drawCallout(
+          ui,
+          "systems-brownout",
+          { ...r, y, h: 0 },
+          {
+            tone: "danger",
+            icon: "bolt",
+            title: "Brownout",
+            detail: "Equipment asks for more power than the ship generates.",
+          },
+        ) + 10;
     const [title, ...rest] = state.status.split(": ");
     if (state.status)
       y +=
@@ -172,9 +192,14 @@ export function createShipSystemsWindow(
     const top = heading(ui, r, "Budget");
     return (
       top +
-      drawFactList(ui, { ...r, y: r.y + top, h: 0 }, state.budget, {
-        size: 14,
-      }) +
+      drawFactList(
+        ui,
+        { ...r, y: r.y + top, h: 0 },
+        budgetFacts(state.budget),
+        {
+          size: 14,
+        },
+      ) +
       18
     );
   }
@@ -265,7 +290,7 @@ export function createShipSystemsWindow(
     for (const reading of entry.status.split(" · ")) {
       drawText(ui, reading, r.x, y, {
         size: 15,
-        color: /^No |^Unoccupied/.test(reading) ? palette.muted : palette.gold,
+        color: /^No |^Unoccupied/.test(reading) ? palette.muted : palette.text,
         width: r.w,
       });
       y += 21;
@@ -423,9 +448,9 @@ export function createShipSystemsWindow(
       }
       const rect = {
         x: 12,
-        y: 64,
+        y: ui.height < 480 ? 6 : 64,
         w: WINDOW.w,
-        h: Math.max(320, Math.min(WINDOW.h, ui.height - 90)),
+        h: Math.max(320, Math.min(WINDOW.h, ui.height - 12)),
       };
       if (!manager.isOpen(ID)) manager.open(ID, rect);
       manager.draw([
@@ -506,7 +531,7 @@ export function createShipSystemsWindow(
                     id,
                     label: id,
                     count:
-                      id === "Overview"
+                      id === "Overview" || v.w < 440
                         ? undefined
                         : state.directory!.filter((d) => d.group === id).length,
                   })),

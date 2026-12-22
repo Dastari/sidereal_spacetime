@@ -65,7 +65,7 @@ test("an inspected mount follows its identity across updates and clears on a shi
   expect(f.words()).toContain("detail 6");
   f.state.directoryKey = "ship2";
   f.paint();
-  expect(f.words()).toContain("41.0 t");
+  expect(f.words()).toContain("41.0\u00a0t");
   expect(f.words()).not.toContain("detail 6");
   expect(f.actions.power).not.toHaveBeenCalled();
 });
@@ -104,4 +104,12 @@ test("before the readings arrive only the loading note or the error shows", () =
   f.state.error = "Ship systems are unavailable.";
   f.paint();
   expect(f.words()).toContain("Ship systems are unavailable.");
+});
+
+test("a brownout is named above the budget report", () => {
+  const f = setup();
+  expect(f.words()).not.toContain("Brownout");
+  f.state.power = "Brownout · 210.0 kW gen / 612.0 kW demand";
+  f.paint();
+  expect(f.words()).toContain("Brownout");
 });

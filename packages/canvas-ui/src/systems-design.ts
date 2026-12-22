@@ -160,7 +160,8 @@ export function createSystemsInspectionUI(
         options: row.map((ch) => ({
           value: ch,
           label: NAMES[ch],
-          count: counts.get(ch),
+          // An upright phone has room for the names, not the counts too.
+          count: layout.stacked ? undefined : counts.get(ch),
           icon: (ui, r, color) => drawIcon(ui, r, ICONS[ch], { color }),
         })),
         value: channels.filter((ch) => row.includes(ch)),
