@@ -281,7 +281,8 @@ export function createLineOverview(
             tight ? 56 : 68,
           ) + (tight ? 8 : 12)
         : 0;
-      const legend = mode === "small" ? 0 : 34;
+      // The narrowest phones need the room for the line itself.
+      const legend = mode === "small" || r.w < 330 ? 0 : 34;
       const area = { ...r, y: r.y + strip, h: r.h - strip - legend };
       const width =
         mode === "down"
@@ -352,10 +353,9 @@ export function createLineOverview(
           if (state.focused) drawGlassFocusRing(ui, box, { inset: -3 });
         },
       });
-      if (!legend) return;
       let x = r.x + 2;
       const y = r.y + r.h - 20;
-      for (const [state, label] of LEGEND) {
+      for (const [state, label] of legend ? LEGEND : []) {
         drawFlowLine(ui, {
           from: { x: x + 3, y: y + 8 },
           to: { x: x + 33, y: y + 8 },
