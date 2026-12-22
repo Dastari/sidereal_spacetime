@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { openEvaSuitService, suitRows } from "./eva-suit-service";
+import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 const equipment = {
   ready: true,
   boots: true,
@@ -22,10 +23,22 @@ const suit = {
 };
 it("reports low reserves and a failed seal without offering helmet release outside", () => {
   const rows = suitRows(suit, true, false, () => {}, equipment);
+  const meters = rows.flatMap((r) => (r.kind === "meters" ? r.meters : []));
   expect(
-    rows.filter((r) => r.kind === "text" && r.tone === "warning").length,
-  ).toBeGreaterThanOrEqual(2);
-  expect(rows.some((r) => r.kind === "text" && r.tone === "error")).toBe(true);
+    meters.map((m) => [
+      m.label,
+      m.value! / m.max! <= (m.warnAt ?? m.dangerAt)!,
+    ]),
+  ).toEqual([
+    ["Oxygen", true],
+    ["Battery", false],
+    ["Propellant", false],
+    ["Seal integrity", true],
+  ]);
+  expect(rows.filter((r) => r.kind === "callout").map((r) => r.title)).toEqual([
+    "No vacuum protection",
+    "Seal compromised",
+  ]);
   expect(rows.filter((r) => r.kind === "button" && !r.disabled)).toEqual([]);
 });
 it("can seal an open helmet during EVA and only services aboard", () => {
@@ -38,13 +51,15 @@ it("can seal an open helmet during EVA and only services aboard", () => {
       (command) => sent.push(command),
       equipment,
     );
-    for (const r of rows) if (r.kind === "button" && !r.disabled) r.run();
+    for (const r of rows)
+      if (r.kind === "button" && !r.disabled) r.run();
+      else if (r.kind === "switch" && !r.disabled) r.change(!r.on);
   }
   expect(sent).toEqual(["seal", "seal", "boots", "service"]);
   expect(suit.helmetSealed).toBe(true);
   expect(
     suitRows(suit, false, true, () => {}, equipment).filter(
-      (r) => r.kind === "button" && !r.disabled,
+      (r) => (r.kind === "button" || r.kind === "switch") && !r.disabled,
     ),
   ).toEqual([]);
 });
@@ -110,17 +125,9 @@ function setup() {
   function paint() {
     const buttons = new Map<string, () => void>();
     const messages: string[] = [];
-    display.draw({
-      width: 980,
-      height: 780,
-      hits: [],
-      invalidate() {},
-      windowFrame() {},
-      paragraph(text: string) {
+    const ui = serviceTestUi({
+      text(text: string) {
         messages.push(text);
-      },
-      scrollRegion(_: unknown, draw: () => void) {
-        draw();
       },
       button(
         id: string,
@@ -131,7 +138,11 @@ function setup() {
       ) {
         if (!options.disabled) buttons.set(id, run);
       },
-    } as unknown as Parameters<typeof display.draw>[0]);
+    });
+    display.draw(ui);
+    for (const hit of ui.hits)
+      if (!hit.disabled && hit.id === "suit-boots")
+        buttons.set(hit.id, () => hit.action?.());
     return { buttons, text: messages.join(" ") };
   }
   return { data, status, reducers, paint };
@@ -141,7 +152,7 @@ it("rechecks equipped slots and reachable gear when inventory changes under the 
   const { data, paint, reducers } = setup();
   const ready = paint();
   expect(ready.text).toContain("Vacuum protection active");
-  expect(ready.text).toContain("Visor sealed");
+  expect(ready.text).toContain("Sealed HELMET");
   expect(ready.buttons.has("suit-boots")).toBe(true);
   data.ownInventoryState[0].revision++;
   data.ownInventoryItems[0].equipmentSlot = "hand";
@@ -159,7 +170,7 @@ it("rechecks equipped slots and reachable gear when inventory changes under the 
     "Equip pressure suit, helmet with a visor, EVA jetpack",
   );
   expect(incomplete.text).toContain("Carried inventory · EVA suit locker");
-  expect(incomplete.text).not.toContain("Visor sealed");
+  expect(incomplete.text).not.toContain("Sealed HELMET");
   expect(incomplete.buttons.has("suit-seal")).toBe(false);
   expect(incomplete.buttons.has("suit-boots")).toBe(false);
   data.ownReachableCargoContainers.length = 0;
@@ -171,7 +182,7 @@ it("never infers protection or wearable commands from suit defaults without the 
   data.ownInventoryState.length = 0;
   const { text, buttons } = paint();
   expect(text).toContain("Protection unverified");
-  expect(text).not.toContain("Visor sealed");
+  expect(text).not.toContain("Sealed HELMET");
   expect(buttons.has("suit-seal")).toBe(false);
   expect(buttons.has("suit-boots")).toBe(false);
 });
@@ -186,7 +197,7 @@ it("treats boots as optional and distinguishes an open helmet, failed life suppo
   data.ownEvaBody.push({ characterId: "pilot" });
   const open = paint();
   expect(open.text).toContain("No vacuum protection");
-  expect(open.text).toContain("Visor open");
+  expect(open.text).toContain("Open HELMET");
   expect(open.buttons.has("suit-seal")).toBe(true);
   status.helmetSealed = true;
   status.oxygenLitres = 0;

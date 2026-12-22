@@ -96,6 +96,33 @@ it("displays only a newly accepted impact and preserves the underlying pointer t
   }
 });
 
+it("shows the damage dealt above the panels at the weapon", () => {
+  const at: number[] = [];
+  const ui = {
+    ctx: new Proxy({}, { get: () => () => {} }),
+    panels: [],
+    text: (_: string, __: number, y: number) => at.push(y),
+  } as unknown as CanvasUI;
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  try {
+    for (const top of [430, 385]) {
+      const draw = createCombatFeedback(() => 100);
+      const state = {
+        connected: true,
+        combat: { lastHit: { ...hit } },
+        reducedMotion: true,
+      };
+      draw(ui, 390, 844, state, () => {}, 614, top);
+      state.combat.lastHit.shotSequence++;
+      draw(ui, 390, 844, state, () => {}, 614, top);
+    }
+    expect(at[0] - at[1]).toBe(45);
+    expect(at[1]).toBeLessThan(385);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("only counts compatible carried spares and hides fractional magazine energy", () => {
   const inventory = {
     containers: [

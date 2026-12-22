@@ -22,6 +22,7 @@
     "./crew-study": "./src/crew-study.ts",
     "./crew-arsenal": "./src/crew-arsenal.ts",
     "./crew-gaits": "./src/crew-gaits.ts",
+    "./weapon-feel": "./src/weapon-feel.ts",
     "./crew-study-equipment": "./src/crew-study-equipment.ts",
     "./crew-voxel-face": "./src/crew-voxel-face.ts",
     "./crew-heads": "./src/crew-heads.ts",

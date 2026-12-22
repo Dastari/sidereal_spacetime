@@ -22,11 +22,7 @@
         "dark": "plastic_dark",
         "accent": "plastic_colour"
       },
-      "covers": [
-        "hair",
-        "head",
-        "neck"
-      ],
+      "covers": ["hair", "head", "neck"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -37,23 +33,13 @@
         }
       },
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "style": "slide",
         "seconds": 0.28,
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              57.0,
-              0,
-              0
-            ],
-            "translate": [
-              0.0,
-              0.0,
-              0.0
-            ]
+            "rotateDeg": [57.0, 0, 0],
+            "translate": [0.0, 0.0, 0.0]
           }
         }
       }
@@ -73,11 +59,7 @@
         "accent": "plastic_colour",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hair",
-        "head",
-        "neck"
-      ],
+      "covers": ["hair", "head", "neck"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -88,23 +70,13 @@
         }
       },
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "style": "slide",
         "seconds": 0.28,
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              57.0,
-              0,
-              0
-            ],
-            "translate": [
-              0.0,
-              0.0,
-              0.0
-            ]
+            "rotateDeg": [57.0, 0, 0],
+            "translate": [0.0, 0.0, 0.0]
           }
         }
       }
@@ -124,11 +96,7 @@
         "accent": "plastic_colour",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hair",
-        "head",
-        "neck"
-      ],
+      "covers": ["hair", "head", "neck"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -139,38 +107,20 @@
         }
       },
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "style": "hinge",
         "seconds": 0.32,
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              70.0,
-              0,
-              0
-            ],
-            "translate": [
-              0.0,
-              0.06875,
-              -0.05937
-            ]
+            "rotateDeg": [70.0, 0, 0],
+            "translate": [0.0, 0.06875, -0.05937]
           }
         },
         "via": {
           "at": 0.27,
           "part.visor": {
-            "rotateDeg": [
-              4.0,
-              0,
-              0
-            ],
-            "translate": [
-              0.0,
-              0.00469,
-              -0.1
-            ]
+            "rotateDeg": [4.0, 0, 0],
+            "translate": [0.0, 0.00469, -0.1]
           }
         }
       }
@@ -191,11 +141,7 @@
         "accent": "plastic_colour",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair",
-        "neck"
-      ],
+      "covers": ["head", "hair", "neck"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -206,38 +152,20 @@
         }
       },
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "style": "hinge",
         "seconds": 0.32,
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              70.0,
-              0,
-              0
-            ],
-            "translate": [
-              0.0,
-              0.06875,
-              -0.05937
-            ]
+            "rotateDeg": [70.0, 0, 0],
+            "translate": [0.0, 0.06875, -0.05937]
           }
         },
         "via": {
           "at": 0.27,
           "part.visor": {
-            "rotateDeg": [
-              4.0,
-              0,
-              0
-            ],
-            "translate": [
-              0.0,
-              0.00469,
-              -0.1
-            ]
+            "rotateDeg": [4.0, 0, 0],
+            "translate": [0.0, 0.00469, -0.1]
           }
         }
       }
@@ -258,11 +186,7 @@
         "accent": "plastic_colour",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair",
-        "neck"
-      ],
+      "covers": ["head", "hair", "neck"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -273,38 +197,20 @@
         }
       },
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "style": "hinge",
         "seconds": 0.32,
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              70.0,
-              0,
-              0
-            ],
-            "translate": [
-              0.0,
-              0.06875,
-              -0.05937
-            ]
+            "rotateDeg": [70.0, 0, 0],
+            "translate": [0.0, 0.06875, -0.05937]
           }
         },
         "via": {
           "at": 0.27,
           "part.visor": {
-            "rotateDeg": [
-              4.0,
-              0,
-              0
-            ],
-            "translate": [
-              0.0,
-              0.00469,
-              -0.1
-            ]
+            "rotateDeg": [4.0, 0, 0],
+            "translate": [0.0, 0.00469, -0.1]
           }
         }
       }
@@ -327,11 +233,7 @@
         "metal": "plastic_dark",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair",
-        "neck"
-      ],
+      "covers": ["head", "hair", "neck"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -342,63 +244,28 @@
         }
       },
       "visor": {
-        "nodes": [
-          "part.visor.r",
-          "part.visor.l"
-        ],
+        "nodes": ["part.visor.r", "part.visor.l"],
         "style": "split",
         "seconds": 0.3,
         "open": {
           "part.visor.r": {
-            "rotateDeg": [
-              0,
-              -80.0,
-              0
-            ],
-            "translate": [
-              0.0,
-              0.0,
-              0.0
-            ]
+            "rotateDeg": [0, -80.0, 0],
+            "translate": [0.0, 0.0, 0.0]
           },
           "part.visor.l": {
-            "rotateDeg": [
-              0,
-              80.0,
-              0
-            ],
-            "translate": [
-              0.0,
-              0.0,
-              0.0
-            ]
+            "rotateDeg": [0, 80.0, 0],
+            "translate": [0.0, 0.0, 0.0]
           }
         },
         "via": {
           "at": 0.22,
           "part.visor.r": {
-            "rotateDeg": [
-              0,
-              -6.0,
-              0
-            ],
-            "translate": [
-              0.00625,
-              0.0,
-              -0.0375
-            ]
+            "rotateDeg": [0, -6.0, 0],
+            "translate": [0.00625, 0.0, -0.0375]
           },
           "part.visor.l": {
-            "rotateDeg": [
-              0,
-              6.0,
-              0
-            ],
-            "translate": [
-              -0.00625,
-              0.0,
-              -0.0375
-            ]
+            "rotateDeg": [0, 6.0, 0],
+            "translate": [-0.00625, 0.0, -0.0375]
           }
         }
       }

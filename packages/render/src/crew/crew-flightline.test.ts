@@ -19,6 +19,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import {
+  CREW_EVA_PACK,
   CREW_STUDY,
   CREW_VISORS,
   crewStudyUrl,
@@ -46,15 +47,15 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
   const manifest = JSON.parse(
     read(`/assets/crew/${FLIGHTLINE_REVISION}/manifest.json`).toString(),
   );
-  // The helmets with a moving visor have a revision of their own.
-  Object.assign(manifest.files, CREW_VISORS.packs);
+  // The jetpack and the helmets with a moving visor have revisions of their own.
+  Object.assign(manifest.files, CREW_EVA_PACK.packs, CREW_VISORS.packs);
   // `crew-arsenal.test.ts` pins the parts made after the study.
   const files = Object.entries(CREW_STUDY.parts)
     .flatMap(([id, part]) => (Object.hasOwn(ARSENAL_PARTS, id) ? [] : [part]))
     .flatMap((p) => Object.values(p.files))
     .map((f) => f.file)
     .filter((f) => flightlineUrl(f));
-  expect(files).toHaveLength(263);
+  expect(files).toHaveLength(264);
   expect(Object.keys(manifest.files).sort()).toEqual(files.sort());
   let previous = 0,
     current = 0,
@@ -120,7 +121,7 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
     size += compressed.length;
     original += source.length;
   }
-  // 213 standing parts and 50 trimmed seated hair cuts. A player downloads
+  // 214 standing parts and 50 trimmed seated hair cuts. A player downloads
   // only the few that are worn nearby.
   expect(current).toBeLessThan(previous * 0.65);
   expect(size).toBeLessThan(original * 0.32);
@@ -250,17 +251,12 @@ it("loads real compressed equipment through the default path and repaints withou
     const helmetPaint = () =>
       Array.from(helmet.getVerticesData(VertexBuffer.ColorKind)!);
     const crown = helmetPaint();
-    const pack = fitted("armor.back.t3");
+    const pack = fitted("back.eva_jetpack");
     const packPaint = () =>
       Array.from(pack.getVerticesData(VertexBuffer.ColorKind)!);
     const pressurePack = packPaint();
-    outfit.apply({
-      ...eva,
-      equippedComponents: { ...eva.equippedComponents, back: "marine-back" },
-    });
-    expect(fitted("armor.back.t3")).toBe(pack);
+    outfit.apply({ ...eva, suit: "#902838", trim: "#282838" });
     expect(packPaint()).not.toEqual(pressurePack);
-    expect(helmetPaint()).toEqual(crown);
     outfit.apply(eva);
     expect(packPaint()).toEqual(pressurePack);
     // The pressure helmet keeps a pale crown over a navy collar.
@@ -289,6 +285,14 @@ it("loads real compressed equipment through the default path and repaints withou
     expect(bootPaint()).toEqual(ceramic);
     expect(highlights()).toEqual(shaded);
     expect(fetchFile).toHaveBeenCalledTimes(reads);
+    // The marine keeps the combat pack.
+    outfit.apply({
+      ...eva,
+      equippedComponents: { ...eva.equippedComponents, back: "marine-back" },
+    });
+    await vi.waitFor(() => expect(outfit.pending).toBe(0), { timeout: 5000 });
+    expect(outfit.armour.back).toBe("armor.back.t3");
+    expect(helmetPaint()).toEqual(crown);
   } finally {
     vi.unstubAllGlobals();
     outfit.dispose();

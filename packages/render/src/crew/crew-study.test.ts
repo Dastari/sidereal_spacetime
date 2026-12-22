@@ -520,11 +520,12 @@ describe("immutable provisional crew study", () => {
     );
     expect(snapshot.sourceCommit).toBe(CREW_STUDY.sourceCommit);
     expect(snapshot.runtimeCrewScale).toBe(0.9);
+    // 124 pinned study parts and the added EVA jetpack.
     expect(
       Object.keys(CREW_STUDY.parts).filter(
         (id) => !Object.hasOwn(ARSENAL_PARTS, id),
       ),
-    ).toHaveLength(124);
+    ).toHaveLength(125);
     expect(CREW_STUDY.parts["groom.fluffy_curls"]).toBeDefined();
     expect(CREW_STUDY.parts["groom.twin_puffs"]).toBeDefined();
     expect(CREW_STUDY.parts["groom.twin_tails"]).toBeDefined();
@@ -861,7 +862,7 @@ describe("immutable provisional crew study", () => {
       outfit.apply(look);
       await settle(outfit);
       crew.root.setEnabled(true);
-      for (const id of ["uniform.pilot", "armor.back.t3"]) {
+      for (const id of ["uniform.pilot", "back.eva_jetpack"]) {
         const part = crew.root
           .getChildMeshes()
           .filter((m) => m.name.includes("GEO-" + id));

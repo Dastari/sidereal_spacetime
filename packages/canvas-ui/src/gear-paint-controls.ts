@@ -1,5 +1,9 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { paintChannels, type GearPaint } from "./gear-paint";
+import { drawButton, drawIconButton } from "./kit/display/button";
+import { controlHeight } from "./kit/display/layout";
+import { alpha, drawSeparator, drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -54,9 +58,9 @@ const factory = Object.fromEntries(paintChannels.map((k) => [k, undefined]));
 
 function chip(color?: string) {
   return ({ ctx }: CanvasUI, b: Rect) => {
-    ctx.fillStyle = color ?? "#101a34";
+    ctx.fillStyle = color ?? uiTheme.surface.inset;
     ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.strokeStyle = "#ceeaff8a";
+    ctx.strokeStyle = alpha(palette.text, 0.5);
     ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
     if (!color) {
       ctx.beginPath();
@@ -66,9 +70,17 @@ function chip(color?: string) {
     }
   };
 }
-export function paintViewport(r: Rect) {
-  if (r.w >= 470) return { ...r, w: Math.floor(r.w * 0.46), h: 325 };
-  return { ...r, w: r.w - Math.min(146, Math.floor(r.w * 0.41)) - 8, h: 222 };
+const PITCH = 6;
+const wide = (r: Rect) => r.w >= 470;
+/** Where the character stands beside the controls. */
+export function paintViewport(r: Rect, control = 36): Rect {
+  if (wide(r))
+    return { ...r, w: Math.floor(r.w * 0.46), h: control * 6 + PITCH * 5 + 64 };
+  return {
+    ...r,
+    w: r.w - Math.min(146, Math.floor(r.w * 0.41)) - 8,
+    h: control * 6 + 20,
+  };
 }
 
 // The caller supplies the preview. Keep draft input private until the player
@@ -78,6 +90,7 @@ export function createGearPaintControls(prefix: string) {
     channel: Channel = "suit",
     draft = "",
     source = "";
+  /** Returns the height used, preview included. */
   return (
     ui: CanvasUI,
     r: Rect,
@@ -85,11 +98,14 @@ export function createGearPaintControls(prefix: string) {
     change: (paint: GearPaint) => void,
     disabled = false,
   ) => {
-    const { x, y, w } = r,
-      view = paintViewport(r);
-    const wide = view.h > 222;
-    const left = wide ? view.w + 8 : 0;
-    const available = w - left;
+    const h = controlHeight(ui);
+    const view = paintViewport(r, h);
+    const beside = wide(r);
+    const side = {
+      x: r.x + view.w + (beside ? 16 : 8),
+      w: r.w - view.w - (beside ? 16 : 8),
+    };
+    const area = beside ? side : { x: r.x, w: r.w };
     const current = channel + ":" + (look[channel] ?? "");
     if (source !== current) {
       source = current;
@@ -100,22 +116,18 @@ export function createGearPaintControls(prefix: string) {
       if (valid && !disabled)
         change({ [channel]: "#" + draft.slice(-6).toLowerCase() });
     };
-    const button = (
-      id: string,
-      label: string,
-      b: Rect,
-      action: () => void,
-      options: Parameters<CanvasUI["button"]>[4] = {},
-    ) => ui.button(prefix + "-" + id, label, b, action, options);
+    const id = (name: string) => prefix + "-" + name;
+    const split = beside ? 2 : 1;
     paintChannels.forEach((key, i) => {
-      button(
-        key,
+      const w = (side.w - PITCH * (split - 1)) / split;
+      ui.button(
+        id(key),
         labels[key],
         {
-          x: x + view.w + 8 + (wide ? ((i % 2) * (available + 6)) / 2 : 0),
-          y: y + (wide ? Math.floor(i / 2) * 46 : i * 38),
-          w: wide ? (available - 6) / 2 : w - view.w - 8,
-          h: wide ? 40 : 32,
+          x: side.x + (i % split) * (w + PITCH),
+          y: r.y + Math.floor(i / split) * (h + (beside ? PITCH : 4)),
+          w,
+          h,
         },
         () => {
           channel = key;
@@ -128,26 +140,36 @@ export function createGearPaintControls(prefix: string) {
         },
       );
     });
-    const heading = (text: string, top: number, offset = 0) =>
-      ui.text(text, x + offset, y + top, 13, palette.blue, w - offset);
-    heading(
-      labels[channel] +
-        "  /  " +
-        (look[channel]?.toUpperCase() ?? "Factory paint"),
-      wide ? 149 : 263,
-      left,
+    let y = r.y + (beside ? 3 * (h + PITCH) + 6 : view.h + 14);
+    const caption = (text: string, value: string) => {
+      const used = drawText(ui, value, area.x + area.w, y, {
+        size: 14,
+        color: palette.text,
+        align: "right",
+        width: area.w * 0.6,
+      });
+      drawText(ui, text, area.x, y, {
+        size: 14,
+        color: palette.muted,
+        width: area.w - used - 8,
+      });
+      y += 23;
+    };
+    caption(
+      labels[channel] + " colour",
+      look[channel]?.toUpperCase() ?? "Factory paint",
     );
-    const columns = wide ? 4 : swatches.length;
-    const pitch = (available + 4) / columns;
+    const columns = !beside && (r.w + 4) / swatches.length >= h ? 8 : 4;
+    const pitch = (area.w + PITCH) / columns;
     swatches.forEach((color, i) =>
-      button(
-        "swatch-" + i,
+      ui.button(
+        id("swatch-" + i),
         "",
         {
-          x: x + left + (i % columns) * pitch,
-          y: y + (wide ? 173 + Math.floor(i / columns) * 44 : 284),
-          w: pitch - 4,
-          h: wide ? 39 : 32,
+          x: area.x + (i % columns) * pitch,
+          y: y + Math.floor(i / columns) * (h + PITCH),
+          w: pitch - PITCH,
+          h,
         },
         () => change({ [channel]: color }),
         {
@@ -159,72 +181,93 @@ export function createGearPaintControls(prefix: string) {
         },
       ),
     );
-    const reset = Math.min(92, Math.floor(available * 0.28)),
-      submit = Math.min(78, Math.floor(available * 0.26)),
-      input = available - reset - submit - 10;
-    const row = (left: number, width: number, top = 323) => ({
-      x: x + left,
-      y: y + top,
-      w: width,
-      h: 33,
-    });
-    if (wide) heading("Hex colour   /   #RRGGBB", 277, left);
-    const fieldY = wide ? 300 : 323;
+    y += (swatches.length / columns) * (h + PITCH) + 4;
+    const button = Math.min(74, Math.floor(area.w * 0.26));
+    const field = area.w - (button + PITCH) * 2;
     ui.input(
-      prefix + "-hex",
+      id("hex"),
       labels[channel] + " colour (hex)",
       draft,
-      row(left, input, fieldY),
+      { x: area.x, y, w: field, h },
       (v) => {
         draft = v;
         ui.invalidate();
       },
       7,
-      { disabled, submit: apply },
+      { disabled, submit: apply, placeholder: "#RRGGBB" },
     );
-    button("apply", "Apply", row(left + input + 5, submit, fieldY), apply, {
-      disabled: disabled || !valid,
-    });
-    button(
-      "clear",
+    const end = area.x + area.w;
+    drawButton(
+      ui,
+      id("apply"),
+      "Apply",
+      { x: end - button * 2 - PITCH, y, w: button, h },
+      apply,
+      { disabled: disabled || !valid },
+    );
+    drawButton(
+      ui,
+      id("clear"),
       "Reset",
-      row(w - reset, reset, fieldY),
+      { x: end - button, y, w: button, h },
       () => change({ [channel]: undefined }),
       {
         disabled: disabled || !look[channel],
         description: "Restore " + labels[channel] + " to factory paint",
       },
     );
-    heading("Faction palette  /  All channels", 368);
+    y = Math.max(y + h, r.y + view.h) + 16;
+    drawSeparator(ui, { x: r.x, y, w: r.w, h: 1 });
+    y += 14;
+    drawText(ui, "FACTION PALETTE", r.x, y, {
+      size: 18,
+      color: palette.blue,
+      tracking: 0.8,
+      width: r.w,
+    });
+    y += 30;
     const cycle = (d: number) => {
       scheme = (scheme + d + schemes.length) % schemes.length;
       ui.invalidate();
     };
-    const end = Math.min(100, Math.floor(w * 0.28)),
-      right = w - end - 5;
-    button("prev", "‹", row(0, 29, 390), () => cycle(-1), {
-      description: "Previous palette",
-    });
-    button(
-      "scheme",
+    const reset = Math.min(112, Math.floor(r.w * 0.28));
+    const right = r.x + r.w - reset - 12;
+    drawIconButton(
+      ui,
+      id("prev"),
+      "chevron-left",
+      "Previous palette",
+      { x: r.x, y, w: h, h },
+      () => cycle(-1),
+    );
+    drawButton(
+      ui,
+      id("scheme"),
       schemes[scheme].name,
-      row(34, right - 68, 390),
+      { x: r.x + h + PITCH, y, w: right - r.x - (h + PITCH) * 2, h },
       () => change({ ...schemes[scheme].paint }),
       {
         disabled,
         variant: "primary",
-        description: "Apply " + schemes[scheme].name + " palette",
+        description: "Paint every part in " + schemes[scheme].name + " colours",
       },
     );
-    button("next", "›", row(right - 29, 29, 390), () => cycle(1), {
-      description: "Next palette",
-    });
-    button(
-      "factory",
+    drawIconButton(
+      ui,
+      id("next"),
+      "chevron-right",
+      "Next palette",
+      { x: right - h, y, w: h, h },
+      () => cycle(1),
+    );
+    drawButton(
+      ui,
+      id("factory"),
       "Reset all",
-      row(w - end, end, 390),
+      { x: r.x + r.w - reset, y, w: reset, h },
       () => change({ ...factory }),
       { disabled: disabled || !paintChannels.some((k) => look[k]) },
     );
+    return y + h - r.y;
   };
 }

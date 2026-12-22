@@ -1,3 +1,6 @@
+import { buttonWidth, drawButton } from "./kit/display/button";
+import { drawPlate } from "./kit/display/hud";
+import { drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import type { ShipWeaponGroup } from "./ship-hud";
 import { palette, type CanvasUI } from "./toolkit";
@@ -39,21 +42,6 @@ export function cargoReload(s: ShipRearm): RearmIntent | undefined {
 
 export const rearmHeight = (width: number) => (width < 550 ? 94 : 56);
 
-/** The instruments share a baseline on desktop. On small screens keep the
- * rearm controls next to status if possible and stack above it otherwise. */
-export function rearmLayout(bar: Rect, status: Rect, interaction: Rect) {
-  const right = bar.x + bar.w;
-  const left = Math.max(bar.x, status.x + status.w + 12);
-  const beside = right - left >= 204;
-  const x = beside ? left : bar.x;
-  const w = right - x;
-  const h = rearmHeight(w);
-  const y = (beside ? bar.y : status.y) - h - 7;
-  if (interaction.x < right + 6 && interaction.y + interaction.h + 6 > y)
-    interaction.y = y - interaction.h - 6;
-  return { x, y, w, h };
-}
-
 export function drawShipRearm(
   ui: CanvasUI,
   r: Rect,
@@ -65,7 +53,7 @@ export function drawShipRearm(
   const right = r.x + r.w - 8;
   const end = right - (toggleWidth ? toggleWidth + 6 : 0);
   const controlsEnd = narrow ? right : end;
-  const start = narrow ? r.x + 8 : controlsEnd - (s.stationId ? 253 : 106);
+  const start = narrow ? r.x + 8 : controlsEnd - (s.stationId ? 270 : 106);
   const width = (narrow ? end : start) - r.x - 16;
   const noun = s.bank === "guns" ? "round" : "salvo";
   const supply = s.left + " " + noun + (s.left === 1 ? "" : "s");
@@ -82,16 +70,18 @@ export function drawShipRearm(
   const line = prefix + supply + " · " + s.spares + " " + spare;
   const insufficient = !!s.stationId && s.credits < BigInt(s.price);
   const size = width < 174 ? 12 : width < 205 ? 13 : 15;
-  ui.panel(r, true);
-  ui.text(
-    width < 274 ? line : name + " · " + line,
-    r.x + 10,
-    r.y + 8,
+  drawPlate(ui, r);
+  drawText(ui, width < 274 ? line : name + " · " + line, r.x + 10, r.y + 8, {
     size,
-    s.unlimited ? palette.gold : s.left === 0 ? palette.red : palette.text,
+    color: s.unlimited
+      ? palette.gold
+      : s.left === 0
+        ? palette.red
+        : palette.text,
     width,
-  );
-  ui.text(
+  });
+  drawText(
+    ui,
     s.stationId
       ? "Wallet " + s.credits.toLocaleString() + " cr · " + s.stationName
       : width < 192
@@ -101,25 +91,25 @@ export function drawShipRearm(
           : "Stop at a station or within 150 m of shared (0, 0)",
     r.x + 10,
     r.y + 29,
-    12,
-    insufficient ? palette.gold : palette.muted,
-    width,
+    { size: 13, color: insufficient ? palette.gold : palette.muted, width },
   );
   const y = r.y + (narrow ? 50 : 10);
   const reload = cargoReload(s);
   const reloadWidth = s.stationId
-    ? Math.min(106, (controlsEnd - start) * 0.43)
+    ? Math.min(100, (controlsEnd - start) * 0.43)
     : controlsEnd - start;
   // A different bank, quote or ship must invalidate a held pointer press.
   const key = s.shipId + ":" + s.bank;
-  ui.button(
+  drawButton(
+    ui,
     "ship-reload:" + key,
-    reloadWidth < 94 ? "R   Load" : "R   Reload",
+    reloadWidth < 94 ? "Load" : "Reload",
     { x: start, y, w: reloadWidth, h: 36 },
     () => reload && send?.(reload),
     {
+      hint: "R",
       disabled: !reload || !send,
-      description: "R · Reload " + name.toLowerCase() + " from ship storage",
+      description: "Reload " + name.toLowerCase() + " from ship storage",
     },
   );
   if (s.stationId) {
@@ -128,10 +118,11 @@ export function drawShipRearm(
     const label =
       s.price === 0
         ? "Full"
-        : (controlsEnd - x < 140 || price.length > 9
+        : (buttonWidth(ui, "Buy refill · " + price) > controlsEnd - x
             ? "Buy "
             : "Buy refill · ") + price;
-    ui.button(
+    drawButton(
+      ui,
       "ship-refill:" + key + ":" + s.stationId + ":" + s.price,
       label,
       { x, y, w: controlsEnd - x, h: 36 },
@@ -145,7 +136,6 @@ export function drawShipRearm(
         }),
       {
         disabled: !send || s.price <= 0 || s.unlimited || insufficient,
-        variant: "secondary",
         description:
           s.price === 0
             ? "Magazine full"
@@ -156,7 +146,8 @@ export function drawShipRearm(
     );
   }
   if (s.canTest)
-    ui.button(
+    drawButton(
+      ui,
       "ship-ammo-test:" + s.shipId + ":" + s.unlimited,
       toggleWidth < 60
         ? "∞"
@@ -168,7 +159,6 @@ export function drawShipRearm(
       { x: right - toggleWidth, y: r.y + 9, w: toggleWidth, h: 36 },
       () => send?.({ shipId: s.shipId, source: "test", enabled: !s.unlimited }),
       {
-        variant: "secondary",
         selected: s.unlimited,
         disabled: !send,
         description:

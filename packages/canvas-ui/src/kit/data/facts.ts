@@ -24,24 +24,27 @@ export interface Fact {
   readonly tone?: DataTone;
   readonly icon?: DataIcon;
 }
-/** Label and value pairs. Long values wrap. Returns the height used. */
-export function drawFactList(
+interface FactListOptions {
+  readonly columns?: number;
+  readonly size?: number;
+  readonly divided?: boolean;
+}
+/** Rows of measured cells, so that a list can be sized without painting it. */
+function layoutFacts(
   ui: CanvasUI,
-  r: Rect,
+  width: number,
   facts: readonly Fact[],
-  options: { columns?: number; size?: number; divided?: boolean } = {},
+  options: FactListOptions,
 ) {
   const size = options.size ?? 14,
     gap = 22;
   const columns = Math.max(
     1,
-    Math.min(options.columns ?? 1, Math.floor((r.w + gap) / (150 + gap))),
+    Math.min(options.columns ?? 1, Math.floor((width + gap) / (150 + gap))),
   );
-  const w = (r.w - gap * (columns - 1)) / columns;
-  const divided = options.divided !== false;
-  let y = r.y;
+  const w = (width - gap * (columns - 1)) / columns;
+  const rows = [];
   for (let i = 0; i < facts.length; i += columns) {
-    let row = size + 12;
     const cells = facts.slice(i, i + columns).map((fact, n) => {
       const text = fact.value === undefined ? "—" : String(fact.value);
       const icon = fact.icon ? size + 9 : 0;
@@ -53,10 +56,40 @@ export function drawFactList(
         textWidth(ui, text, size) <= w - label
           ? [text]
           : ui.wrap(text, w - label, size).map((l) => l.trimEnd());
-      row = Math.max(row, lines.length * (size + 4) + 8);
-      return { fact, lines, label, icon, x: r.x + n * (w + gap) };
+      return { fact, lines, label, icon, x: n * (w + gap) };
     });
-    for (const { fact, lines, label, icon, x } of cells) {
+    const height = Math.max(
+      size + 12,
+      ...cells.map((cell) => cell.lines.length * (size + 4) + 8),
+    );
+    rows.push({ cells, height });
+  }
+  return { rows, w, size };
+}
+/** The height `drawFactList` will use at this width. */
+export const factListHeight = (
+  ui: CanvasUI,
+  width: number,
+  facts: readonly Fact[],
+  options: FactListOptions = {},
+) =>
+  layoutFacts(ui, width, facts, options).rows.reduce(
+    (sum, row) => sum + row.height,
+    0,
+  );
+/** Label and value pairs. Long values wrap. Returns the height used. */
+export function drawFactList(
+  ui: CanvasUI,
+  r: Rect,
+  facts: readonly Fact[],
+  options: FactListOptions = {},
+) {
+  const { rows, w, size } = layoutFacts(ui, r.w, facts, options);
+  const divided = options.divided !== false;
+  let y = r.y;
+  for (const row of rows) {
+    for (const { fact, lines, label, icon, x: offset } of row.cells) {
+      const x = r.x + offset;
       if (fact.icon)
         drawDataIcon(
           ui,
@@ -86,9 +119,9 @@ export function drawFactList(
           "end",
         ),
       );
-      if (divided) hairline(ui, x, y + row - 1, w);
+      if (divided) hairline(ui, x, y + row.height - 1, w);
     }
-    y += row;
+    y += row.height;
   }
   return y - r.y;
 }
