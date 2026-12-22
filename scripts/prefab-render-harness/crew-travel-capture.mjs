@@ -36,7 +36,8 @@ const VIEWS = {
 const W1 = 4.8,
   S1 = 6.72,
   D1 = 4.8 * Math.SQRT1_2,
-  T1 = 1.8;
+  T1 = 1.8,
+  C1 = 2.88;
 const rest = {};
 /** [seconds, leg] in ship-local metres per second; fore is +y. */
 const ROUTES = {
@@ -67,6 +68,64 @@ const ROUTES = {
     [1.1, { vx: -W1, aim: 0 }],
     [1.1, { vy: -W1, aim: 0 }],
     [0.8, { aim: 0 }],
+  ],
+  // A long weapon rides on the pack until it is aimed, so both hands hold it only while aiming.
+  armed: [
+    [0.5, { aim: 0 }],
+    [1.8, { vy: T1, aim: 0 }],
+    [1.6, { vy: W1, aim: 0 }],
+    [1, { vy: W1 }],
+    [1.2, { vy: S1, sprinting: true }],
+    [0.8, rest],
+  ],
+  back: [
+    [0.4, { aim: 0 }],
+    [1.9, { vy: -W1, aim: 0 }],
+    [1.6, { vy: -T1, aim: 0 }],
+    [0.7, { aim: 0 }],
+  ],
+  // Crouched and laden crew have no speed of their own in the game yet: 0.6 of the walk stands in.
+  crouch: [
+    [0.6, { motion: { crouching: true } }],
+    [1.6, { vy: C1, motion: { crouching: true } }],
+    [1.1, { vx: C1, aim: 0, motion: { crouching: true } }],
+    [1.1, { vy: -C1, aim: 0, motion: { crouching: true } }],
+    [0.8, { motion: { crouching: true } }],
+    [0.7, rest],
+  ],
+  carry: [
+    [0.6, { motion: { carrying: true } }],
+    [1.9, { vy: C1, motion: { carrying: true } }],
+    [1.6, { vy: W1, motion: { carrying: true } }],
+    [0.9, { motion: { carrying: true } }],
+  ],
+  spin: [
+    [0.4, rest],
+    [0.9, { vy: W1 }],
+    [0.9, { vy: -W1 }],
+    [0.8, { vy: W1 }],
+    [0.9, { vy: -W1 }],
+    [0.8, rest],
+  ],
+  idle: [[12, rest]],
+  tour: [
+    [0.9, rest],
+    [1, { vy: T1 }],
+    [1.2, { vy: W1 }],
+    [1.1, { vx: W1 }],
+    [1.3, { vx: S1, sprinting: true }],
+    [1, { vx: -W1 }],
+    [1, { vx: -D1, vy: D1 }],
+    [1.1, rest],
+    [0.5, { aim: 0 }],
+    [1.1, { vx: W1, aim: 0 }],
+    [1.1, { vx: -W1, aim: 0 }],
+    [1, { vy: -W1, aim: 0 }],
+    [0.4, { aim: 0 }],
+    [1.3, { vy: C1, motion: { crouching: true } }],
+    [0.6, { motion: { crouching: true } }],
+    [1.2, { vy: S1, sprinting: true }],
+    [2.2, rest],
   ],
   sprint: [
     [0.4, rest],
