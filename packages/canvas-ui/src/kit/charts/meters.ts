@@ -305,6 +305,71 @@ export function drawMeter(ui: CanvasUI, r: Rect, p: MeterProps) {
   announce(ui, p.id, { ...r, h }, p.label, meterText(p));
   return h;
 }
+export interface BalanceProps {
+  readonly label: string;
+  /** Null while unknown. */
+  readonly value: number | null | undefined;
+  /** The range runs from -limit to +limit. */
+  readonly limit?: number;
+  readonly valueText?: string;
+  /** At or below this the reading is critical, and the place is marked. */
+  readonly dangerAt?: number;
+  readonly id?: string;
+}
+/** A reading that leans to either side of zero, such as a standing or trim.
+ * The bar starts at the middle. Returns the height used. */
+export function drawBalance(ui: CanvasUI, r: Rect, p: BalanceProps) {
+  const c = ui.ctx;
+  const limit = p.limit ?? 100;
+  const share = (v: number) =>
+    Math.max(0, Math.min(1, (v + limit) / (2 * limit)));
+  const value = known(p.value) ? p.value : undefined;
+  const critical =
+    value !== undefined && p.dangerAt !== undefined && value <= p.dangerAt;
+  const reading =
+    value === undefined
+      ? MISSING
+      : (p.valueText ?? (value > 0 ? "+" : "") + plain(value));
+  const text = textWidth(ui, reading, 15);
+  label(ui, p.label, r.x, r.y, 15, chartInk.label, "left", r.w - text - 28);
+  label(
+    ui,
+    reading,
+    r.x + r.w,
+    r.y,
+    15,
+    critical ? toneColor.critical : chartInk.text,
+    "right",
+  );
+  if (critical)
+    drawToneGlyph(c, "critical", r.x + r.w - text - 12, r.y + 7, 12);
+  const bar = { x: r.x, y: r.y + 19, w: r.w, h: 7 };
+  drawMeterBar(ui, bar, value === undefined ? NaN : 0, toneColor.data, {
+    marks: p.dangerAt === undefined ? [] : [share(p.dangerAt)],
+  });
+  const middle = Math.round(bar.x + bar.w / 2);
+  if (value) {
+    const end = bar.x + bar.w * share(value);
+    c.fillStyle = critical
+      ? toneColor.critical
+      : value < 0
+        ? toneColor.warning
+        : toneColor.good;
+    c.fillRect(Math.min(middle, end), bar.y, Math.abs(end - middle), bar.h);
+  }
+  c.fillStyle = chartInk.text;
+  c.fillRect(middle - 1, bar.y - 2, 2, bar.h + 4);
+  const h = 27;
+  announce(
+    ui,
+    p.id,
+    { ...r, h },
+    p.label,
+    `${p.label} ${value === undefined ? "no reading" : reading}${critical ? ", " + toneWord.critical : ""}`,
+  );
+  return h;
+}
+
 /** A column of meters. Returns the height used. */
 export function drawMeterStack(
   ui: CanvasUI,

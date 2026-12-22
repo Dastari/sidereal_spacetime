@@ -39,6 +39,7 @@ vi.mock("./toolkit", () => {
     hover = "";
     keyboard = false;
     modal = false;
+    active = undefined;
     draw = () => {};
     shortcut = () => false;
     scroll = () => {};
@@ -46,6 +47,7 @@ vi.mock("./toolkit", () => {
     frameRevision = () => "";
     pointerAction = () => false;
     invalidate = vi.fn();
+    measureWidth = (_font: string, text: string) => text.length * 7;
     panel = noop;
     text = noop;
     paragraph = noop;

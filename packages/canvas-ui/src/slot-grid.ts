@@ -1,74 +1,62 @@
-import {
-  drawItemFrame,
-  ITEM_RARITY_PALETTES,
-  type ItemFrameOptions,
-} from "./item-frame";
+import { uiTheme } from "@sidereal/ui/theme";
+import { alpha, chamfer } from "./kit/display/text";
+import type { ItemRarity } from "./item-frame";
 import type { Rect } from "./layout";
 import { type CanvasUI, palette } from "./toolkit";
-/** A low-contrast socket under each physical cell. Keep the grid light
- * enough to read beneath a ghost. Reserve the double metal rim for items.
- * Empty cells are the common case, so draw one path and no gradients. */
+
+const { colors, surface } = uiTheme;
+/** Where a held item may go, and where it may not. */
+export const SLOT_ACCEPT = colors.signalYellow;
+export const SLOT_REJECT = colors.signalRed;
+
+/** One cell of a storage grid. Quiet, so the items on it carry the picture. A
+ * grid repaints hundreds of these, so it is one path with no gradient or blur. */
 function well(ui: CanvasUI, r: Rect, active: boolean, tint?: string) {
   const c = ui.ctx;
-  const x = r.x + 0.5,
-    y = r.y + 0.5;
-  const right = x + r.w - 1,
-    bottom = y + r.h - 1;
-  const cut = Math.min(5, r.w * 0.16, r.h * 0.16);
   c.save();
-  c.lineWidth = 1;
-  c.beginPath();
-  c.moveTo(x + cut, y);
-  c.lineTo(right - cut, y);
-  c.lineTo(right, y + cut);
-  c.lineTo(right, bottom - cut);
-  c.lineTo(right - cut, bottom);
-  c.lineTo(x + cut, bottom);
-  c.lineTo(x, bottom - cut);
-  c.lineTo(x, y + cut);
-  c.closePath();
-  c.fillStyle = active ? "#0b2441d1" : "#030f21ce";
+  chamfer(ui, r, Math.min(5, r.w * 0.16, r.h * 0.16));
+  c.fillStyle = alpha(active ? surface.raised : surface.inset, 0.72);
   c.fill();
   c.lineWidth = tint ? 2 : 1;
-  c.strokeStyle = tint ?? (active ? "#387aa3" : "#204566");
+  c.strokeStyle = tint ?? alpha(palette.line, active ? 0.7 : 0.3);
   c.stroke();
-  c.fillStyle = active ? "#72caff85" : "#659bce50";
-  c.fillRect(r.x + r.w / 2 - 4, r.y + r.h - 2, 8, 1);
   c.restore();
 }
 
-/** Carry the item's rarity into the recessed glass. The narrow lit edge
- * belongs to the item, leaving the outer corners clear for keyboard focus. */
-function occupied(
-  ui: CanvasUI,
-  r: Rect,
-  options: Omit<ItemFrameOptions, "empty">,
-) {
-  drawItemFrame(ui, r, options);
-  if (
-    options.disabled ||
-    options.compatible ||
-    options.rejected ||
-    Math.min(r.w, r.h) < 32
-  )
-    return;
-  const p = ITEM_RARITY_PALETTES[options.rarity];
+/** An item, or an equipment slot waiting for one, in the same inset tile the
+ * character screen uses. */
+function tile(ui: CanvasUI, r: Rect, o: SlotStyle, tint?: string) {
   const c = ui.ctx;
+  const cut = Math.max(4, Math.min(9, Math.min(r.w, r.h) * 0.13));
+  const lit = !o.disabled && !!(tint || o.selected || o.hovered || o.focused);
   c.save();
-  const w = r.w - 12,
-    h = r.h - 12,
-    x = r.x + 6,
-    y = r.y + 6;
-  const wash = c.createLinearGradient(x, y, x + 0.38 * w, y + h);
-  wash.addColorStop(0, p.glow);
-  wash.addColorStop(0.36, p.wash);
-  wash.addColorStop(0.66, "transparent");
-  wash.addColorStop(1, p.wash);
-  c.globalAlpha *= options.hovered || options.selected ? 0.94 : 0.65;
-  c.fillStyle = wash;
-  c.fillRect(x, y, w, h);
-  c.fillStyle = p.bright;
-  c.fillRect(x + w * 0.27, r.y + 2, w * 0.46, 2);
+  if (o.disabled) c.globalAlpha *= 0.46;
+  chamfer(ui, r, cut);
+  c.fillStyle = alpha(
+    lit ? surface.raised : o.empty ? surface.inset : surface.panel,
+    o.empty && !lit ? 0.72 : 0.94,
+  );
+  c.fill();
+  if (tint && !o.disabled) {
+    c.fillStyle = alpha(tint, 0.13);
+    c.fill();
+  }
+  c.strokeStyle =
+    (!o.disabled && tint) ||
+    (lit ? palette.blue : alpha(palette.line, o.empty ? 0.5 : 0.9));
+  c.lineWidth = tint || o.selected ? 2 : 1;
+  if (lit) {
+    c.shadowColor = c.strokeStyle;
+    c.shadowBlur = o.selected || tint ? uiTheme.glow.active : uiTheme.glow.soft;
+  }
+  c.stroke();
+  c.shadowBlur = 0;
+  if (o.focused && !o.disabled && !tint) {
+    chamfer(ui, r, cut, 2.5);
+    c.strokeStyle = palette.text;
+    c.lineWidth = uiTheme.frame.focusWidth;
+    c.stroke();
+  }
   c.restore();
 }
 
@@ -168,44 +156,35 @@ export function slotRefusal(stack: SlotStack, filter: SlotFilter) {
 }
 
 export type SlotFeedback = "accept" | "reject" | "disabled";
-type SlotStyle = Partial<ItemFrameOptions> & {
-  feedback?: SlotFeedback;
-  active?: boolean;
-  /** The thin cell well is used for large empty grids. */
-  well?: boolean;
-};
+export interface SlotStyle {
+  readonly empty?: boolean;
+  readonly selected?: boolean;
+  readonly hovered?: boolean;
+  readonly focused?: boolean;
+  readonly disabled?: boolean;
+  /** The held item belongs here. */
+  readonly compatible?: boolean;
+  readonly feedback?: SlotFeedback;
+  readonly active?: boolean;
+  /** The thin cell used for large empty grids. */
+  readonly well?: boolean;
+  /** Not drawn: the server does not send a rarity yet. The action bar passes one. */
+  readonly rarity?: ItemRarity;
+}
 export function drawSlot(ui: CanvasUI, box: Rect, style: SlotStyle = {}) {
   const disabled = style.disabled || style.feedback === "disabled";
-  const gold = style.feedback === "accept" || style.compatible;
-  const red = style.feedback === "reject";
-  if (style.well) {
-    well(
-      ui,
-      box,
-      !!style.active,
-      disabled ? undefined : red ? "#ff5a7a" : gold ? palette.gold : undefined,
-    );
-  } else {
-    const options = {
-      rarity: "common" as const,
-      ...style,
-      disabled,
-      compatible: gold,
-      rejected: red,
-    };
-    if (options.empty) drawItemFrame(ui, box, options);
-    else occupied(ui, box, options);
-  }
+  const tint = disabled
+    ? undefined
+    : style.feedback === "reject"
+      ? SLOT_REJECT
+      : style.feedback === "accept" || style.compatible
+        ? SLOT_ACCEPT
+        : undefined;
+  if (style.well) well(ui, box, !!style.active, tint);
+  else tile(ui, box, { ...style, disabled }, tint);
 }
 export function drawSlotWell(ui: CanvasUI, box: Rect, active = false) {
   drawSlot(ui, box, { well: true, active });
-}
-export function drawOccupiedSlot(
-  ui: CanvasUI,
-  box: Rect,
-  options: Omit<ItemFrameOptions, "empty">,
-) {
-  drawSlot(ui, box, options);
 }
 /** Last paint, above the held icon. No second outline around the frame. */
 export function drawForbidden(ui: CanvasUI, box: Rect) {
@@ -216,9 +195,9 @@ export function drawForbidden(ui: CanvasUI, box: Rect) {
   c.save();
   c.beginPath();
   c.arc(x, y, r, 0, Math.PI * 2);
-  c.fillStyle = "#180911";
+  c.fillStyle = surface.scrim;
   c.fill();
-  c.strokeStyle = "#ff5066";
+  c.strokeStyle = SLOT_REJECT;
   c.lineWidth = Math.max(2, r * 0.26);
   c.stroke();
   c.beginPath();
