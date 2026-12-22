@@ -231,24 +231,36 @@ function buildExterior(
             deck.elevationM,
             Math.atan2(to[1] - from[1], to[0] - from[0]),
           ),
-        room = station.rooms.get((wall.rooms[0] ?? wall.rooms[1])!)!;
+        room = station.rooms.get((wall.rooms[0] ?? wall.rooms[1])!)!,
+        seed = stationSeed(
+          room.id,
+          deck.elevationM,
+          Math.round(from[0]),
+          Math.round(from[1]),
+        );
       if (wall.glass) {
-        pieces.hullGlass(place(shell), { length, height, part: "frame" });
+        pieces.hullGlass(place(shell), { length, height, seed, part: "frame" });
         if (isOpen(room)) {
           const { glow, clear } = glassOf(room);
-          pieces.hullGlass(place(glow), { length, height, part: "glow" });
-          pieces.hullGlass(place(clear), { length, height, part: "clear" });
-        } else pieces.hullGlass(place(shell), { length, height, part: "glow" });
+          pieces.hullGlass(place(glow), { length, height, seed, part: "glow" });
+          pieces.hullGlass(place(clear), {
+            length,
+            height,
+            seed,
+            part: "clear",
+          });
+        } else
+          pieces.hullGlass(place(shell), {
+            length,
+            height,
+            seed,
+            part: "glow",
+          });
       } else if (wall.kind === "hull")
         pieces.hull(place(shell), {
           length,
           height,
-          seed: stationSeed(
-            room.id,
-            deck.elevationM,
-            Math.round(from[0]),
-            Math.round(from[1]),
-          ),
+          seed,
           style: stationRoomStyle(room),
           section: sections.get(wall),
           glass: isPublic(room),

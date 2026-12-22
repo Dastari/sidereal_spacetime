@@ -424,8 +424,8 @@ export function stationKitPieces(
       }
     },
     /** Outside of a glass wall: tall panes, a rib where two groups meet. */
-    hullGlass(sink, { length, part }) {
-      for (const { id, at, stretch } of glassRun(length))
+    hullGlass(sink, { length, part, seed }) {
+      for (const { id, at, stretch } of glassRun(length, seed))
         kit.stamp(sink, id, at, 0, 0, 0, {
           stretch: [stretch, 1, 1],
           lod: options.hullLod,

@@ -522,6 +522,8 @@ export type StationGlassPart = "frame" | "glow" | "clear";
 const hullGlass: StationPiece<{
   length: number;
   height: number;
+  /** Picks the look; the parts of one wall need the same. */
+  seed?: number;
   part: StationGlassPart;
 }> = (sink, { length, height, part }) => {
   if (part === "clear")
