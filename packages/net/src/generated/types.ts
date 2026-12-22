@@ -293,6 +293,12 @@ export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
 });
 export type CharacterCreationReceipt = __Infer<typeof CharacterCreationReceipt>;
 
+export const CharacterPastPay = __t.object("CharacterPastPay", {
+  characterId: __t.string(),
+  pastJson: __t.string(),
+});
+export type CharacterPastPay = __Infer<typeof CharacterPastPay>;
+
 export const CharacterPlace = __t.object("CharacterPlace", {
   id: __t.string(),
   owner: __t.identity(),

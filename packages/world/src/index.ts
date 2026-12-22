@@ -371,6 +371,7 @@ import {
 import * as combat from "./combat";
 import {
   characterActivity,
+  characterPastPay,
   characterProgress,
   characterSkill,
   characterTalent,
@@ -911,6 +912,7 @@ const db = schema(
     characterSkill,
     characterTalent,
     characterActivity,
+    characterPastPay,
     progressReceipt,
   },
   {

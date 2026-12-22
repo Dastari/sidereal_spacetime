@@ -18,12 +18,15 @@ import {
   ownProgressView,
   ownSkillsView,
   ownTalentsView,
+  payBatch,
+  payBatches,
   payExperience,
   payMapAreas,
   payShipDestroyed,
   payStationVisit,
   resetTalents,
 } from "./progression";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { NO_EFFECTS } from "@sidereal/sim/progression";
 
 function table(primary: string, indexes: Record<string, string> = {}) {
@@ -71,6 +74,7 @@ function world() {
     characterSkill: table("key", mine),
     characterTalent: table("key", mine),
     characterActivity: table("characterId"),
+    characterPastPay: table("characterId"),
     progressReceipt: table("key", mine),
   };
   const ctx: any = {
@@ -119,6 +123,99 @@ test("a character made before this release reads as level 1 with nothing changed
   expect(effectsOf({}, "me")).toBe(NO_EFFECTS);
   // Reading creates no rows.
   expect(w.db.characterProgress.rows.size).toBe(0);
+});
+
+test("batches pay more for the first of a recipe, and stop at the hourly limit", () => {
+  const w = world(),
+    batch = (recipe = "patch-kit") =>
+      payBatch(w.ctx, "me", recipe, "patch kits made");
+  batch();
+  expect(w.earned("me", "industry")).toBe(EXPERIENCE.firstBatch);
+  batch();
+  expect(w.earned("me", "industry")).toBe(
+    EXPERIENCE.firstBatch + EXPERIENCE.batch,
+  );
+  for (let n = 0; n < 400; n++) batch();
+  expect(w.earned("me", "industry")).toBe(EXPERIENCE.hourlyLimit);
+  // A recipe that is new while nothing more is paid keeps its first reward for later.
+  batch("repair-drone");
+  w.wait(HOUR);
+  batch("repair-drone");
+  expect(w.earned("me", "industry")).toBe(
+    EXPERIENCE.hourlyLimit + EXPERIENCE.firstBatch,
+  );
+  // Nobody to pay: the character is gone.
+  payBatch(w.ctx, "deleted", "patch-kit", "patch kits made");
+  expect(w.db.characterProgress.rows.size).toBe(1);
+});
+
+test("batches finished while nobody was there count towards the limit of their own hour", () => {
+  const w = world(),
+    now = w.ctx.timestamp.microsSinceUnixEpoch,
+    pay = (count: number, ...hoursAgo: number[]) =>
+      payBatches(
+        w.ctx,
+        "me",
+        "patch-kit",
+        "patch kits made",
+        hoursAgo.map((h) => ({ atMicros: now - BigInt(h) * HOUR, count })),
+      ),
+    industry = () => w.earned("me", "industry");
+  // Playing now fills part of this hour, and must not close the hours before it.
+  payExperience(w.ctx, "me", { name: "x", skill: "gunnery", amount: 1000 });
+  const writes = vi.spyOn(w.db.characterProgress.characterId, "update"),
+    skill = vi.spyOn(w.db.characterSkill, "insert");
+  pay(1000, 1, 2, 3);
+  expect(industry()).toBe(3 * EXPERIENCE.hourlyLimit);
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(skill).toHaveBeenCalledTimes(1);
+  expect(w.db.characterProgress.characterId.find("me")).toMatchObject({
+    gainDeed: "Patch kits made × 3000",
+    // The bonus of today was used up by playing.
+    gainAmount: 3 * EXPERIENCE.hourlyLimit,
+    hourPaid: 1000,
+  });
+  // A second machine reports the same hours: they are full, and this hour kept its own count.
+  pay(1000, 1, 2, 3);
+  expect(industry()).toBe(3 * EXPERIENCE.hourlyLimit);
+  pay(1000, 0);
+  expect(industry()).toBe(3 * EXPERIENCE.hourlyLimit + 200);
+  pay(1000, 0);
+  expect(industry()).toBe(3 * EXPERIENCE.hourlyLimit + 200);
+  // Yesterday has its own daily bonus, once.
+  const before = w.xp();
+  pay(100, 24);
+  pay(100, 25);
+  pay(100, 26);
+  expect(w.xp() - before).toBe(1500 + EXPERIENCE.dailyBonus);
+  // Too long ago, or nothing done.
+  pay(100, 7 * 24, 500);
+  pay(0, 5);
+  pay(NaN, 5);
+  expect(w.xp() - before).toBe(1500 + EXPERIENCE.dailyBonus);
+});
+
+test("the order in which machines report changes nothing", () => {
+  const totals = [
+    [0, 1, 30, 31],
+    [31, 30, 1, 0],
+    [1, 31, 0, 30],
+  ].map((order) => {
+    const w = world(),
+      now = w.ctx.timestamp.microsSinceUnixEpoch;
+    for (const turn of [0, 1])
+      for (const h of order)
+        payBatches(w.ctx, "me", "patch-kit", "patch kits made", [
+          { atMicros: now - BigInt(h) * HOUR, count: 150 + turn },
+        ]);
+    return [w.xp(), w.earned("me", "industry")];
+  });
+  expect(totals[0]).toEqual([
+    4 * EXPERIENCE.hourlyLimit + 2 * EXPERIENCE.dailyBonus,
+    4 * EXPERIENCE.hourlyLimit,
+  ]);
+  expect(totals[1]).toEqual(totals[0]);
+  expect(totals[2]).toEqual(totals[0]);
 });
 
 test("a station pays on the first visit only, and the start berths never do", () => {
