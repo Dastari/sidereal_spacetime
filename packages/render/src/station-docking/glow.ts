@@ -1,0 +1,166 @@
+import { Buffer } from "@babylonjs/core/Buffers/buffer";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import { setMeshRole } from "../mesh-roles";
+
+/** All light of the lanes in one draw: no real lights, textures or glow passes. */
+const vertexSource = `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+attribute vec4 color;
+attribute float profile;
+uniform mat4 worldViewProjection;
+varying vec2 coord;
+varying vec4 tint;
+varying float shape;
+void main(){
+  coord=uv;
+  tint=color;
+  shape=profile;
+  gl_Position=worldViewProjection*vec4(position,1.0);
+}`;
+const fragmentSource = `
+precision highp float;
+varying vec2 coord;
+varying vec4 tint;
+varying float shape;
+void main(){
+  float r=length(coord);
+  float core=0.0;
+  float light=0.0;
+  if(shape<0.5){
+    // Lamp: a filled lens with a soft halo.
+    core=1.0-smoothstep(0.24,0.32,r);
+    light=core+0.55*exp(-9.0*r*r)*(1.0-smoothstep(0.7,1.0,r));
+    core*=0.45*(1.0-smoothstep(0.0,0.26,r));
+  } else if(shape<1.5){
+    // Double chevron pointing along +y.
+    float y=coord.y+abs(coord.x)*0.75;
+    float d=min(abs(y-0.62),abs(y-0.1));
+    light=(1.0-smoothstep(0.08,0.14,d))*(1.0-smoothstep(0.62,0.68,abs(coord.x)));
+  } else if(shape<2.5){
+    // Dashed ring.
+    float turn=fract(atan(coord.y,coord.x)*2.5464791);
+    light=(1.0-smoothstep(0.02,0.035,abs(r-0.93)))*smoothstep(0.0,0.06,turn)*(1.0-smoothstep(0.62,0.68,turn));
+  } else if(shape<3.5){
+    // Bar, bright in the middle of its width.
+    float u=abs(coord.x);
+    core=0.35*(1.0-smoothstep(0.1,0.25,u));
+    light=(1.0-smoothstep(0.25,0.4,u))+0.35*exp(-5.0*u*u)*(1.0-smoothstep(0.7,1.0,u));
+  } else {
+    // Force curtain: thin cells, brighter at the edges.
+    vec2 cells=coord*vec2(1.0,1.0);
+    vec2 grid=vec2(1.73205,1.0);
+    vec2 a=mod(cells,grid)-grid*0.5;
+    vec2 b=mod(cells+grid*0.5,grid)-grid*0.5;
+    vec2 h=abs(dot(a,a)<dot(b,b)?a:b);
+    light=0.16+0.5*smoothstep(0.42,0.49,max(h.y,dot(h,vec2(0.866025,0.5))));
+  }
+  gl_FragColor=vec4((tint.rgb*light+vec3(core))*tint.a,0.0);
+}`;
+export const enum GlowShape {
+  Lamp,
+  Chevron,
+  Ring,
+  Bar,
+  Curtain,
+}
+const STRIDE = 10;
+export type Point3 = readonly [x: number, y: number, up: number];
+export interface GlowQuad {
+  shape: GlowShape;
+  /** Centre in the station frame (m), then the half axes for uv x and uv y. */
+  at: Point3;
+  right: Point3;
+  up: Point3;
+  /** uv at the edges, 1 unless the pattern repeats in metres. */
+  span?: readonly [number, number];
+}
+
+export function createGlowMesh(
+  scene: Scene,
+  parent: TransformNode,
+  quads: readonly GlowQuad[],
+) {
+  const mesh = setMeshRole(new Mesh("station-lane-lights", scene), "effect");
+  const material = new ShaderMaterial(
+    "station-lane-lights",
+    scene,
+    { vertexSource, fragmentSource },
+    {
+      attributes: ["position", "uv", "color", "profile"],
+      uniforms: ["worldViewProjection"],
+      needAlphaBlending: true,
+    },
+  );
+  material.disableDepthWrite = true;
+  material.backFaceCulling = false;
+  material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
+  mesh.material = material;
+  mesh.isPickable = false;
+  mesh.parent = parent;
+  const vertices = new Float32Array(quads.length * 4 * STRIDE);
+  const indices = new Uint32Array(quads.length * 6);
+  let min = [Infinity, Infinity, Infinity],
+    max = [-Infinity, -Infinity, -Infinity];
+  quads.forEach(({ shape, at, right, up, span = [1, 1] }, q) => {
+    for (let i = 0; i < 4; i++) {
+      const u = i === 0 || i === 3 ? -1 : 1,
+        v = i < 2 ? -1 : 1;
+      const p = [0, 1, 2].map((k) => at[k]! + right[k]! * u + up[k]! * v);
+      const point = [p[0]!, p[2]!, -p[1]!];
+      vertices.set(
+        [...point, u * span[0], v * span[1], 0, 0, 0, 0, shape],
+        (q * 4 + i) * STRIDE,
+      );
+      min = min.map((m, k) => Math.min(m, point[k]!));
+      max = max.map((m, k) => Math.max(m, point[k]!));
+    }
+    const a = q * 4;
+    indices.set([a, a + 1, a + 2, a, a + 2, a + 3], q * 6);
+  });
+  const buffer = new Buffer(scene.getEngine(), vertices, true, STRIDE);
+  mesh.setVerticesBuffer(buffer.createVertexBuffer("position", 0, 3));
+  mesh.setVerticesBuffer(buffer.createVertexBuffer("uv", 3, 2));
+  mesh.setVerticesBuffer(buffer.createVertexBuffer("color", 5, 4));
+  mesh.setVerticesBuffer(buffer.createVertexBuffer("profile", 9, 1));
+  mesh.onDisposeObservable.addOnce(() => buffer.dispose());
+  mesh.setIndices(indices);
+  let changed = true;
+  return {
+    mesh,
+    /** Colour as linear parts, 0 to 1; `level` is its brightness. */
+    set(quad: number, color: readonly number[], level: number) {
+      const at = quad * 4 * STRIDE + 5;
+      if (
+        Math.abs(vertices[at + 3]! - level) < 0.004 &&
+        Math.abs(vertices[at]! - color[0]!) < 0.004 &&
+        Math.abs(vertices[at + 1]! - color[1]!) < 0.004 &&
+        Math.abs(vertices[at + 2]! - color[2]!) < 0.004
+      )
+        return;
+      changed = true;
+      for (let i = 0; i < 4; i++) {
+        const o = at + i * STRIDE;
+        vertices[o] = color[0]!;
+        vertices[o + 1] = color[1]!;
+        vertices[o + 2] = color[2]!;
+        vertices[o + 3] = level;
+      }
+    },
+    level: (quad: number) => vertices[quad * 4 * STRIDE + 8]!,
+    /** Send what changed to the GPU. */
+    flush() {
+      if (changed) buffer.update(vertices);
+      changed = false;
+    },
+    dispose() {
+      material.dispose();
+      mesh.dispose();
+    },
+  };
+}

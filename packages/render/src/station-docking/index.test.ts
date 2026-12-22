@@ -1,0 +1,108 @@
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import {
+  createStationDockingView,
+  roofHeight,
+  type StationDockingState,
+} from "./index";
+
+let engine: NullEngine, scene: Scene;
+beforeEach(() => {
+  engine = new NullEngine();
+  scene = new Scene(engine);
+});
+afterEach(() => {
+  scene.dispose();
+  engine.dispose();
+});
+let serial = 0;
+const state = (
+  change: Partial<StationDockingState> = {},
+): StationDockingState => ({
+  revision: `r${++serial}`,
+  plan,
+  pose: { x: 1000, y: 500, heading: 0.4 },
+  traffic: { taken: new Set(), closed: new Set() },
+  ships: [],
+  inside: false,
+  ...change,
+});
+const origin = { x: 900, y: 400 };
+
+it("places the docks beside the ship and takes them away again", () => {
+  const view = createStationDockingView(scene);
+  expect(view.update(state(), origin, 0)).toBe(true);
+  const root = scene.getTransformNodeByName("station-docking")!;
+  expect([root.position.x, root.position.z, root.rotation.y]).toEqual([
+    100, -100, 0.4,
+  ]);
+  // A quiet dock: lights, solids, and two draws per collar.
+  expect(scene.meshes.filter((m) => m.isEnabled()).length).toBeLessThan(20);
+  expect(scene.meshes.some((m) => m.metadata?.role === undefined)).toBe(false);
+  const triangles = scene.meshes.reduce(
+    (sum, m) => sum + m.getTotalIndices() / 3,
+    0,
+  );
+  expect(triangles).toBeLessThan(40_000);
+  expect(view.update(undefined, origin, 1)).toBe(true);
+  expect(scene.meshes).toHaveLength(0);
+  expect(scene.materials).toHaveLength(0);
+});
+
+it("runs green to the own berth, amber on hold, and stands still with reduced motion", () => {
+  const view = createStationDockingView(scene);
+  const calm = state();
+  view.update(calm, origin, 0);
+  expect(new Set(view.levels().map(({ signal }) => signal))).toEqual(
+    new Set(["idle"]),
+  );
+  const assigned = state({
+    viewer: { phase: "assigned", berthId: "N2" },
+    traffic: { taken: new Set(["N2"]), closed: new Set() },
+  });
+  view.update(assigned, origin, 0);
+  const lit = () =>
+    view.levels().map((l) => (l.signal === "inbound" ? l.level : 0));
+  const before = lit();
+  expect(before.filter((l) => l > 0).length).toBeGreaterThan(20);
+  view.update(assigned, origin, 0.5);
+  expect(lit()).not.toEqual(before);
+  view.update(assigned, origin, 0.5, true);
+  const steady = lit();
+  view.update(assigned, origin, 0.9, true);
+  expect(lit()).toEqual(steady);
+  view.update(state({ viewer: { phase: "hold", berthId: "" } }), origin, 1);
+  expect(
+    view
+      .levels()
+      .filter(({ kind }) => kind === "ring")
+      .map(({ signal }) => signal),
+  ).toEqual(["hold", "hold", "hold"]);
+});
+
+it("brings the collar out once the clamps hold the ship", () => {
+  const view = createStationDockingView(scene);
+  const at = (phase: string) =>
+    state({ ships: [{ berthId: "N2", phase, collarM: 9, shiftM: 1 }] });
+  view.update(state(), origin, 0);
+  const sleeve = () => scene.getMeshByName("collar-N2-sleeve")!;
+  view.update(at("clamping"), origin, 1);
+  expect(sleeve().isEnabled()).toBe(false);
+  const docked = at("docked");
+  view.update(docked, origin, 5);
+  view.update(docked, origin, 6);
+  expect(sleeve().isEnabled()).toBe(true);
+  expect(sleeve().position.z).toBeGreaterThan(-3);
+  view.update(docked, origin, 9);
+  expect(sleeve().position.z).toBeCloseTo(-3, 6);
+  view.update(state({ ...at("docked"), inside: true }), origin, 10);
+  expect(scene.getMeshByName("collar-N2-lid")!.isEnabled()).toBe(false);
+});
+
+it("finds the top of the building for the roof numbers", () => {
+  expect(roofHeight(plan, [120, 133])).toBe(10);
+  expect(roofHeight(plan, [20, 116])).toBe(5);
+  expect(roofHeight(plan, [-200, 0])).toBe(0);
+});

@@ -21,6 +21,7 @@ import { drawChartGrid, drawStationBeacon } from "./tactical-map";
 import { drawSystemsGrid } from "./systems-map";
 import { createObjectDetailsUI, drawObjectActions } from "./object-details";
 import { drawHatchGuidance } from "./hatch-guidance";
+import { createDockingPanel } from "./docking-panel";
 import { drawTrainingSelectors, trainingGroups } from "./training";
 import { createAppearancePicker } from "./appearance-controls";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -219,6 +220,7 @@ export function createComponentGallery(
     note: "Sample only. No ship changes.",
   };
   let weaponGroup: "guns" | "missiles" = "guns";
+  const galleryDocking = Array.from({ length: 4 }, createDockingPanel);
   let unlimited = false,
     cruiseActive = false,
     autoDefense = false,
@@ -1202,6 +1204,40 @@ export function createComponentGallery(
             reducedMotion(),
           );
         });
+        for (const [i, phase] of ["", "assigned", "hold", "docked"].entries())
+          add(i ? 152 : 290, (r) =>
+            galleryDocking[i]!.draw(
+              ui,
+              r,
+              {
+                station: "Keystone",
+                phase,
+                rangeM: 640,
+                free: ["N1", "N2", "H2"].map((id) => ({
+                  id,
+                  place: id === "H2" ? "Hangars" : "The Wharf",
+                })),
+                berthId: phase && phase !== "hold" ? "N2" : "",
+                queue: 2,
+                approach:
+                  phase === "assigned"
+                    ? {
+                        text: "Follow the green lights to N2.",
+                        distanceM: 212,
+                        speedMs: 24,
+                        offsetM: 3,
+                      }
+                    : undefined,
+                pending: false,
+              },
+              {
+                requestBerth: example,
+                cancelBerth: example,
+                leaveBerth: example,
+              },
+              change,
+            ),
+          );
         add(104, (r) =>
           drawShipNavigation(
             ui,
