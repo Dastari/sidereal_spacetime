@@ -1,4 +1,5 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -120,4 +121,22 @@ it("goes on through a change of detail level, and is the only light on its gun",
   expect(near.coil.emissiveIntensity).toBeCloseTo(1.5);
   lamp.dispose();
   plain.dispose();
+});
+
+it("shows an unlit lamp as dark glass, also after the item is repainted", () => {
+  const g = gun("a"),
+    lamp = createLampLight(scene, lights);
+  const paint = (color: Color3) => {
+    g.coil.albedoColor = color;
+    g.coil.emissiveColor = color;
+  };
+  paint(new Color3(1, 0, 0.5));
+  lamp.bind(g.root);
+  expect(g.coil.albedoColor.r).toBeCloseTo(0.1);
+  expect(g.coil.emissiveColor.r).toBe(1);
+  paint(new Color3(0, 1, 0));
+  tick();
+  expect(g.coil.albedoColor.asArray()).toEqual([0, 0.1, 0]);
+  expect(g.metal.albedoColor.r).toBe(1);
+  lamp.dispose();
 });
