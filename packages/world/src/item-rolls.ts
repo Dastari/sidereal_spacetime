@@ -27,7 +27,7 @@ import {
   rollModel,
 } from "@sidereal/sim/item-rolls";
 import { itemDefinitions, commitPin } from "./item-definitions";
-import { visibleItemIds } from "./item-definition-views";
+import { deckCargoItemIds, visibleItemIds } from "./item-definition-views";
 import { recordLifecycleEvent } from "./lifecycle";
 import {
   legacyInventorySnapshot,
@@ -120,23 +120,26 @@ export const itemRollProjection = t.row("VisibleItemRoll", {
   statsJson: t.string(),
   makerName: t.string(),
 });
-/** Rolls of the items the viewer can see. Never the seed, the event or the maker's id. */
+/** Rolls of the items the viewer can see, or would see beside a crate on their deck: this view must
+ * not run at every step. Never the seed, the event or the maker's id. */
 export function ownItemRolls(ctx: ReadContext) {
-  return [...visibleItemIds(ctx)].flatMap((itemId) => {
-    const r = ctx.db.itemRoll.itemId.find(itemId);
-    return r
-      ? [
-          {
-            itemId,
-            definitionId: r.definitionId,
-            quality: r.quality,
-            itemLevel: r.itemLevel,
-            statsJson: r.statsJson,
-            makerName: r.makerName,
-          },
-        ]
-      : [];
-  });
+  return [...visibleItemIds(ctx, () => deckCargoItemIds(ctx))].flatMap(
+    (itemId) => {
+      const r = ctx.db.itemRoll.itemId.find(itemId);
+      return r
+        ? [
+            {
+              itemId,
+              definitionId: r.definitionId,
+              quality: r.quality,
+              itemLevel: r.itemLevel,
+              statsJson: r.statsJson,
+              makerName: r.makerName,
+            },
+          ]
+        : [];
+    },
+  );
 }
 
 /** Operator only: put one new rolled item in a character's bags. An empty quality is drawn. */
