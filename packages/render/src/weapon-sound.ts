@@ -1,5 +1,6 @@
 import {
   splitProfile,
+  weaponClips,
   weaponSoundProfile,
   type Surface,
   type WeaponPart,
@@ -126,12 +127,17 @@ export function createWeaponSound(
     return buffer && { buffer, index, count };
   };
   function cueName(cue: WeaponCue) {
-    const { key, damage, family } = weaponSoundProfile(cue.profile);
+    const { key, damage, family, cylinder } = weaponSoundProfile(cue.profile);
     if (cue.kind === "shot") return cue.action ?? key;
     if (cue.kind === "impact") return `impact.${damage}.${cue.surface}`;
     if (cue.kind !== "part") return `${cue.kind}.${damage}`;
     if (cue.part === "spin" || cue.part === "spin-down") return cue.part;
     if (cue.part === "charge" && family === "heavy-gun") return "spin";
+    if (
+      cylinder &&
+      (cue.part === "out" || cue.part === "in" || cue.part === "ready")
+    )
+      return `cylinder.${cue.part}`;
     return `part.${damage}.${cue.part}`;
   }
 
@@ -347,6 +353,13 @@ export function createWeaponSound(
   }
   function play(cue: WeaponCue, place: WeaponPlace = own) {
     if (disposed) return;
+    // The spent cases stay in a cylinder until it is opened.
+    if (
+      cue.kind === "part" &&
+      (cue.part === "eject" || cue.part === "casing") &&
+      weaponSoundProfile(cue.profile).cylinder
+    )
+      return;
     const name = cueName(cue);
     const { profile: id, characterId: shooter } = cue;
     const delay = cue.delay ?? 0;
@@ -392,7 +405,7 @@ export function createWeaponSound(
       rate: spread(0.045),
     };
     const near = 1 / (1 + d / 7);
-    const { weight } = weaponSoundProfile(id);
+    const { weight, cylinder } = weaponSoundProfile(id);
     if (cue.kind === "impact")
       start(
         sound(name),
@@ -411,6 +424,7 @@ export function createWeaponSound(
       const small = part === "casing" || part === "eject" || part === "drop";
       if (
         part === "out" &&
+        !cylinder &&
         splitProfile(id).damage === "ballistic" &&
         !["shotgun", "launcher", "melee"].includes(splitProfile(id).family)
       ) {
@@ -481,33 +495,7 @@ export function createWeaponSound(
     /** Queue the held weapon before its first accepted event. */
     warm(id: string) {
       if (disposed || !id) return;
-      const { key, damage, family } = weaponSoundProfile(id);
-      const names = [
-        key,
-        key + ".room",
-        ...[
-          "equip",
-          "dry",
-          "out",
-          "in",
-          "ready",
-          "holster",
-          "vent",
-          "eject",
-          "charge",
-        ].map((part) => `part.${damage}.${part}`),
-        `impact.${damage}.metal`,
-        `impact.${damage}.body`,
-        `pass.${damage}`,
-      ];
-      if (damage === "ballistic")
-        names.push("part.ballistic.casing", "part.ballistic.drop");
-      if (family === "heavy-gun") names.unshift("spin", "spin-down");
-      if (family === "launcher")
-        names.push("grenade", "grenade.room", `blast.${damage}`);
-      if (key === "plasma.melee") names.push("baton", "baton.room");
-      if (key === "plasma.pistol") names.push("stun", "stun.room");
-      for (const name of names) void bank.preload(path(name));
+      for (const name of weaponClips(id)) void bank.preload(path(name));
     },
     space(next: Space) {
       space = next;

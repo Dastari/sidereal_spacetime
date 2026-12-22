@@ -15,6 +15,7 @@ import {
 import { CREW_WARDROBE } from "@sidereal/content/crew-wardrobe";
 import {
   HANDHELD_DEFINITIONS,
+  GUN_ITEM_DEFINITIONS,
   LEGACY_HANDHELD_ART,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
@@ -178,7 +179,7 @@ const CHARACTER_COMPONENT_IDS = CHARACTER_COMPONENTS.map((c) => c.id);
 const WARDROBE_IDS = CREW_WARDROBE.map((w) => w.id);
 const CREW_ITEM_IDS = [
   ...new Set([
-    ...HANDHELD_DEFINITIONS.flatMap((d) =>
+    ...[...HANDHELD_DEFINITIONS, ...GUN_ITEM_DEFINITIONS].flatMap((d) =>
       d.crewItemId ? [d.crewItemId] : [],
     ),
     ...Object.values(LEGACY_HANDHELD_ART),

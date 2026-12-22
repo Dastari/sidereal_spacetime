@@ -15,15 +15,16 @@
  * Structure hits (walls, hull, glass, hatches) are recorded on the impact row only: prefab ships
  * have no pressure/breach model, and per-tile hull hp is deferred.
  */
+import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
 import type world from "./index";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
-import { evaSuitCheck } from "@sidereal/content/crew-wardrobe";
+import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
-import { characterInteriorExposure } from "./compartment-pressure";
+import { characterInteriorExposure, isAirUnsafe } from "./compartment-pressure";
 import {
   availabilityLoss,
   catalogDamageStates,
@@ -41,6 +42,7 @@ import { queueFlightDamage } from "./construction-flight-availability";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { releaseForDeath, vitalsOf } from "./character-death";
+import { effectsOf, payShipDestroyed } from "./progression";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
 
@@ -67,6 +69,7 @@ export function characterTargets(
 ): CharacterTarget[] {
   if (!actor.shipId) return [];
   const own = ctx.db.constructionLocation.characterId.find(actor.id);
+  const stationDeck = stationDeckOf(ctx, actor.id);
   const targets: CharacterTarget[] = [];
   let count = 0;
   for (const other of ctx.db.character.by_ship.filter(actor.shipId)) {
@@ -79,6 +82,7 @@ export function characterTargets(
       ctx.db.constructionStairWalk.characterId.find(other.id)
     )
       continue;
+    if (stationDeckOf(ctx, other.id) !== stationDeck) continue;
     const location = ctx.db.constructionLocation.characterId.find(other.id);
     if (
       !!own !== !!location ||
@@ -478,6 +482,8 @@ export function damageComponent(
       row?.state !== "destroyed" &&
       isShipDestroyed(ctx, shipId, binding)
     ) {
+      // Paid once here: a repaired and destroyed ship meets the repeat limits.
+      payShipDestroyed(ctx, shipId, cause.actorId, binding.doc.sizeClass);
       handleShipDestruction(ctx, shipId, cause);
     }
   }
@@ -544,6 +550,23 @@ function suitExposureFor(ctx: Pick<Context, "db">, characterId: string) {
   });
 }
 
+/**
+ * Close an open visor (owner 2026-12-22: "yes, snap the visor shut when the air goes"). Only a worn
+ * helmet that has one; it helps even without a sealed body or a pack. It stays shut until the player
+ * opens it. The suit revision does not change, so a seal request on its way still fits, and the
+ * owner's client can tell this from its own command.
+ */
+function closeVisor(ctx: Context, characterId: string) {
+  const suit = ctx.db.evaSuit.characterId.find(characterId);
+  if (!suit || suit.helmetSealed) return;
+  for (const item of ctx.db.inventoryItem?.by_character.filter(characterId) ??
+    [])
+    if (item.equipmentSlot === "helmet" && isVisoredHelmet(item.definitionId)) {
+      ctx.db.evaSuit.characterId.update({ ...suit, helmetSealed: true });
+      return;
+    }
+}
+
 function interiorExposureFor(ctx: Pick<Context, "db">, characterId: string) {
   const interior = characterInteriorExposure(ctx, characterId);
   if (interior === "none") return "none" as const;
@@ -590,7 +613,9 @@ export function stepDamage(ctx: Context) {
     owner: Context["sender"],
     outside: boolean,
   ) {
-    if (isDead(ctx, characterId)) return;
+    if (isDead(ctx, characterId) || !isAirUnsafe(ctx, characterId)) return;
+    // Before the exposure is read, so that a full suit never starts the breath reserve.
+    closeVisor(ctx, characterId);
     const exposure = outside
       ? suitExposureFor(ctx, characterId)
       : interiorExposureFor(ctx, characterId);
@@ -600,7 +625,11 @@ export function stepDamage(ctx: Context) {
     const due = suit?.lastExposureMicros ?? 0n;
     if (due > now) return;
     const lastExposureMicros =
-      now + (due === 0n ? EVA_SUIT_RESOURCES.breathReserveMicros : step);
+      now +
+      (due === 0n
+        ? EVA_SUIT_RESOURCES.breathReserveMicros +
+          BigInt(effectsOf(ctx.db, characterId).breathMs) * 1000n
+        : step);
     if (suit)
       ctx.db.evaSuit.characterId.update({ ...suit, lastExposureMicros });
     else

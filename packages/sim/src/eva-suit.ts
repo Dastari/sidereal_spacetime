@@ -13,7 +13,7 @@
  * - Modes: `hold` (stabiliser: holds the facing and kills velocity relative to the frame's reference,
  *   so a released stick means "stop here") and `free` (no stabiliser: thrust and yaw torque only while
  *   commanded; linear and angular momentum carry you otherwise).
- * Propellant is unlimited (owner, 2026-09-29).
+ * Propellant is limited but lasts long (`EVA_SUIT_RESOURCES`).
  *
  * Frames: body frame x right (starboard), y forward; heading uses the ship convention
  * (counter-clockwise, forward = (-sin h, cos h)); nozzle `rotation` uses the actuator convention
@@ -79,7 +79,9 @@ export const EVA_SUIT_RESOURCES = {
   leakOxygenRateLps: 1.5,
   basePowerW: 25,
   ifcsPowerW: 40,
-  propellantKgPerNs: 0.0005,
+  /** A full tank gives about 17 minutes of full thrust on one axis (owner, 2026-12-23: 30 times
+   * the first value, which ran dry in half a minute). */
+  propellantKgPerNs: 0.0005 / 30,
   minSealIntegrity: 0.25,
   vacuumDamagePerSec: 15,
   hypoxiaDamagePerSec: 6,

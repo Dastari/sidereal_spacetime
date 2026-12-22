@@ -741,6 +741,17 @@ function hasPortalLos(
   return false;
 }
 
+/** The rooms `isPointVisible` puts this point in. None: only an exact line of sight can tell. */
+export function roomIdsAtPoint(
+  graph: DeckVisibilityGraph,
+  x: number,
+  y: number,
+): string[] {
+  return roomsContainingPoint(graph.rooms, x, y, POINT_ROOM_TOLERANCE_M).map(
+    (room) => room.roomId,
+  );
+}
+
 /**
  * Evaluate room, portal, and point visibility for an observer on a compiled deck graph.
  *

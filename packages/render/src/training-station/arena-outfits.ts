@@ -1,5 +1,9 @@
 import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
 import {
+  ARSENAL_CATALOGUES,
+  ARSENAL_KITS,
+} from "@sidereal/content/crew-arsenal";
+import {
   STARTER_CLOTHING,
   STUDY_CLOTHING,
   STUDY_EVA_FAMILIES,
@@ -23,6 +27,8 @@ type Choice = {
   label: string;
   gear?: CharacterPreviewAppearance;
 };
+
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 // Convert the same definition IDs that the game uses to the renderer's slot map.
 // Supply kits with multiple items per slot are split into wearable sets first.
@@ -99,8 +105,22 @@ export const arenaOutfits: readonly Choice[] = [
     );
   }),
   ...roles.filter((id) => id !== "marine").map(role),
+  ...ARSENAL_CATALOGUES.flatMap(({ parts }) =>
+    [...new Set(Object.values(parts).map((part) => part.set))].map((set) => {
+      const { family, quality } = Object.values(parts).find(
+        (part) => part.set === set,
+      )!;
+      const id = `arsenal-${set.replaceAll(".", "-")}`;
+      return kit(
+        "New armour",
+        id,
+        `${capital(family)} · ${capital(quality)}`,
+        ARSENAL_KITS[id],
+      );
+    }),
+  ),
   ...LEGACY_CREW_WARDROBE.filter(
-    (item) => item.slot === "uniform" && !item.eva,
+    (item) => item.slot === "uniform" && !item.set,
   ).map((item) =>
     kit(
       "Uniforms",

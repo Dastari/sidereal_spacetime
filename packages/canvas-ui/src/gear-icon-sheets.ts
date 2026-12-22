@@ -1,0 +1,24 @@
+import arsenalArmor from "./gear-icons-arsenal-armor-r001.json";
+import arsenalEpics from "./gear-icons-arsenal-epics-r001.json";
+import crew from "./crew-inventory-icons.json";
+
+/** Icons of worn gear, drawn from the worn models by scripts/art_library/crew-inventory-icons.mjs. */
+export interface GearIconSheet {
+  /** The armour catalogue (`crew-arsenal.ts`) the sheet belongs to; none for all other gear. */
+  catalogue?: string;
+  url: string;
+  maskUrl: string;
+  size: number;
+  columns: number;
+  /** What each colour of the mask stands for. */
+  channels: readonly string[];
+  /** Cell number by inventory definition id. */
+  cells: Readonly<Record<string, number>>;
+  /** Digest of the models it was drawn from. */
+  source?: string;
+}
+export const GEAR_ICON_SHEETS: readonly GearIconSheet[] = [
+  crew,
+  { catalogue: "arsenal-armor-r001", ...arsenalArmor },
+  { catalogue: "arsenal-epics-r001", ...arsenalEpics },
+];

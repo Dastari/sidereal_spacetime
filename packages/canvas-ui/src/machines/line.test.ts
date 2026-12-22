@@ -1,5 +1,6 @@
-import { firstChain } from "@sidereal/sim/factory-floor-demo";
-import { stepFloor } from "@sidereal/sim/factory-floor";
+import { firstChain, patternFloor } from "@sidereal/sim/factory-floor-demo";
+import { testFactory } from "@sidereal/sim/factory-floor-full";
+import { floorReport, stepFloor } from "@sidereal/sim/factory-floor";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { expect, test, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
@@ -156,6 +157,60 @@ test("the machine window leads back to its line", () => {
   expect(demo.open).toBe("glass");
   f.click("line-machine-line");
   expect(demo.open).toBeUndefined();
+});
+
+test("a belt is one chain and shows what the conveyor rules say", () => {
+  const catalog = manufacturingCatalog();
+  const words = {
+    running: "moving",
+    blocked: "held",
+    idle: "empty",
+  } as const;
+  const seen = new Set<string>();
+  for (const make of [firstChain, patternFloor, testFactory]) {
+    const floor = make(catalog);
+    const { net } = floor;
+    const runs = readRuns(floor);
+    for (const { id, pieces } of runs) {
+      const chains = pieces.flatMap((p) => {
+        const { first, count } = net.pieces[p];
+        return net.slots.slice(first, first + count).map((s) => s.chain);
+      });
+      expect(new Set(chains).size, id).toBeLessThanOrEqual(1);
+    }
+    const line = createFloorLine(floor, {});
+    for (let i = 0; i < 1200; i++) {
+      stepFloor(floor);
+      if (i % 40) continue;
+      const { pieces } = floorReport(floor);
+      line.read().belts.forEach((belt, b) => {
+        for (const p of runs[b].pieces) {
+          const { state } = pieces[p];
+          expect(belt.state).toBe(words[state as keyof typeof words]);
+          seen.add(belt.state);
+        }
+      });
+    }
+  }
+  expect([...seen].sort()).toEqual(["empty", "held", "moving"]);
+});
+
+test("a queue waits as a whole and starts again by itself", () => {
+  const floor = firstChain(sampleCatalog);
+  const line = createFloorLine(floor, LINE_NAMES);
+  const state = () => line.read().belts.find((b) => b.to === "goods")!.state;
+  const until = (want: string) => {
+    for (let i = 0; i < 12_000; i++) {
+      if (state() === want) return true;
+      stepFloor(floor);
+    }
+    return false;
+  };
+  expect(until("moving")).toBe(true);
+  floor.state.bins.goods.closed = true;
+  expect(until("held")).toBe(true);
+  floor.state.bins.goods.closed = false;
+  expect(until("moving")).toBe(true);
 });
 
 test("the line keeps count of its goods while it is only read", () => {

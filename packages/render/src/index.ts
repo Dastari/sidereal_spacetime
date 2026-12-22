@@ -146,6 +146,7 @@ import type { EquipmentAsset } from "./equipment";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { CrewAppearance } from "./crew/appearance";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
+import type { VisorEvent } from "./crew/crew-visor";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
 import {
   createVoxelHeldItem,
@@ -236,6 +237,13 @@ import {
   type PlayerView,
 } from "./camera-motion";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
+import {
+  createStationExteriors,
+  type StationPersonSeen,
+  type StationPose,
+} from "./station/exterior";
+import type { StationInput } from "./station/station-view";
+import { createStationVessel, type StationVessel } from "./station/vessel";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -261,6 +269,10 @@ export type SceneState = {
     status: string;
   }[];
   shipCargoContainers?: readonly ShipCargoPlacement[];
+  /** Hosted plan stations in view, by world pose (#490). */
+  stations?: readonly StationPose[];
+  /** People the server shows through the glass of a station near by. */
+  stationPeople?: readonly StationPersonSeen[];
   /** Accepted deck speeds for the player's own walk. Absent when this client
    * cannot know every rule the server applies here; the body then only replays
    * accepted positions. */
@@ -275,6 +287,8 @@ export type SceneState = {
     range: number;
     itemId?: string;
     shotSequence?: bigint;
+    /** The weapon in hand has no shot left. */
+    empty?: boolean;
     /** Server-resolved end of the latest accepted shot (ship-local metres). */
     impact?: { shotSequence: bigint; x: number; y: number; kind: string };
   };
@@ -405,6 +419,8 @@ export interface WorldOptions {
   };
   construction?: ConstructionRenderInput & { visitId?: string };
   constructionEgress?: NativeStairEgressGeometry;
+  /** The hosted plan station the character stands on, instead of a ship. */
+  station?: StationInput;
   ownedVesselId?: string;
   evaReturnShipId?: string;
   /** Allow known authored exhaust geometry; accepted telemetry still drives it. */
@@ -436,6 +452,9 @@ export interface WorldOptions {
   /** Opt-in Babylon 9.40 WebGPUEngine.asynchronousPipelineCreation (default false).
    * Always stays off during initial first-frame readiness and falls back to synchronous on error. */
   webgpuAsyncPipelines?: boolean;
+  /** A helmet visor starts to open or close, for its sound. `id` is null for the player's own
+   * character. A state that is shown without a move raises nothing. */
+  onVisor?: (id: string | null, event: VisorEvent) => void;
   onLoadError?: (message: string) => void;
   onLoadStage?: (
     stage: "ship" | "environment" | "crew" | "equipment" | "finishing",
@@ -615,7 +634,11 @@ async function buildWorld(
     ...moldedLightRig(scene).globalLights,
   ]);
   const sharedShips = options.sharedWorld?.ships;
-  let vesselPresented = !!(options.construction || options.constructionEgress);
+  let vesselPresented = !!(
+    options.construction ||
+    options.constructionEgress ||
+    options.station
+  );
   const remoteShips = sharedShips
     ? await import("./prefab-ship/remote-exteriors").then(
         ({ createRemoteShipExteriors }) =>
@@ -631,6 +654,14 @@ async function buildWorld(
           }),
       )
     : undefined;
+  const stationExteriors = createStationExteriors(scene, {
+    onError: (error) => console.warn("station exterior unavailable", error),
+    crew: (root) =>
+      createRemoteCrew(scene, root, {
+        onMeshesChanged: () => refreshCrewPresentation(),
+        tracers: false,
+      }),
+  });
   let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined;
   let crewOutfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
   /** Voxel crew: the held r001 item with draw/holster transitions. */
@@ -667,6 +698,8 @@ async function buildWorld(
         }[],
       ) => void)
     | undefined;
+  /** The plan station the player stands on; then there is no construction. */
+  let stationVessel: StationVessel | undefined;
   let updateConstructionTraversal:
     | ((
         occupiedDeckId: string | undefined,
@@ -679,7 +712,8 @@ async function buildWorld(
   let prefabView: PrefabShipViewHandle | undefined;
   type LoadedDeck =
     | Awaited<ReturnType<typeof loadConstructionInstance>>
-    | Awaited<ReturnType<typeof loadNativeStairEgress>>;
+    | Awaited<ReturnType<typeof loadNativeStairEgress>>
+    | StationVessel;
   let installedDeck: LoadedDeck | undefined;
   const evaReturn = createEvaReturn<{
     root: TransformNode;
@@ -742,6 +776,12 @@ async function buildWorld(
         if (prefabView)
           for (const mesh of imported.meshes) mesh.setEnabled(false);
       }
+    } else if (options.station) {
+      stationVessel = createStationVessel(scene, vesselRoot, options.station);
+      walkingElevation = stationVessel.walkingElevation;
+      constructionFrame = stationVessel.cameraFrame;
+      disposeConstruction = stationVessel.dispose;
+      imported = { meshes: [] };
     } else {
       // No authorized construction scene: the character has no vessel.
       imported = { meshes: [] };
@@ -759,6 +799,7 @@ async function buildWorld(
       crew = voxel;
       crewOutfit = createVoxelCrewOutfit(scene, voxel, {
         onChange: () => refreshCrewPresentation(),
+        onVisor: (event) => options.onVisor?.(null, event),
       });
       heldItem = createVoxelHeldItem(scene, voxel, {
         onChange: () => {
@@ -907,6 +948,7 @@ async function buildWorld(
     ...(crew?.root.getChildMeshes() ?? []),
     ...(remoteCrew?.meshes() ?? []),
     ...(evaCrew?.meshes() ?? []),
+    ...stationExteriors.peopleMeshes(),
   ];
   const refreshLocalGlow = () => {
     localGlowOcclusion.set([
@@ -1191,12 +1233,14 @@ async function buildWorld(
     );
     for (const mesh of aim.meshes) includeLocalGlowMesh(mesh);
     aim.setClip((origin, direction, range) => {
-      const structure = prefabBeamClip?.(
-        origin,
-        direction,
-        range,
-        prefabView?.doors(),
-      );
+      const structure =
+        stationVessel?.beamClip(
+          shipRoot,
+          state.constructionDeckId,
+          origin,
+          direction,
+          range,
+        ) ?? prefabBeamClip?.(origin, direction, range, prefabView?.doors());
       const body = remoteCrew?.beamClip(origin, direction, structure ?? range);
       return body === undefined
         ? structure
@@ -1213,6 +1257,7 @@ async function buildWorld(
   if (crewOutfit && !assetFailure)
     remoteCrew = createRemoteCrew(scene, shipRoot, {
       onMeshesChanged: () => refreshCrewPresentation(),
+      onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
       // Shots of other bodies play the r001 weapon FX from visible_combat_actions.
       tracers: false,
@@ -1224,6 +1269,7 @@ async function buildWorld(
     });
     evaCrew = createRemoteCrew(scene, shipRoot, {
       onMeshesChanged: () => refreshCrewPresentation(),
+      onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
       onShot: (impact) => {
         if (impact.struck)
@@ -1327,6 +1373,17 @@ async function buildWorld(
     localX: 0,
     localY: PILOT_LAYOUT.station.y,
   };
+  /** The ship, or the suit while outside: where the server sees from too. */
+  const viewerPoint = () => {
+    if (!state.eva) return displayed;
+    const c = Math.cos(displayed.heading),
+      s = Math.sin(displayed.heading),
+      { localX, localY } = displayed;
+    return {
+      x: displayed.x + localX * c - localY * s,
+      y: displayed.y + localX * s + localY * c,
+    };
+  };
   // The server casts from the body on a 2D plane. Deriving yaw from a moving
   // hand feeds animation back into input and can flip the body on near targets.
   let laserTarget: Vector3 | undefined;
@@ -1377,6 +1434,7 @@ async function buildWorld(
     | undefined;
   /** Accepted walking collision of the current deck, resolved once per update. */
   const acceptedWalkFrame = () => {
+    if (stationVessel) return stationVessel.walkFrame(state, displayed);
     if (walkFrame?.state !== state || walkFrame.source !== debugCollision) {
       const collision = debugCollision.resolve({
         deckId: state.constructionDeckId,
@@ -1641,7 +1699,7 @@ async function buildWorld(
       !vesselPresented &&
       !state.awaitingInterior &&
       !state.eva &&
-      !!(options.construction || options.constructionEgress) &&
+      !!(options.construction || options.constructionEgress || stationVessel) &&
       (!options.construction ||
         state.constructionDeckId === options.construction.deckId);
     // Let existing visibility and light budgets prepare the real final layout.
@@ -1725,7 +1783,7 @@ async function buildWorld(
     );
     if (traversalFrame) walkingElevation = traversalFrame.walkingElevation;
     if (
-      options.construction &&
+      (options.construction || stationVessel) &&
       state.constructionDeckId &&
       !traversalFrame?.inTransit &&
       Number.isFinite(state.constructionSupportElevation)
@@ -1733,7 +1791,8 @@ async function buildWorld(
       walkingElevation = state.constructionSupportElevation!;
     const eva = state.eva ?? undefined;
     const awaitingView =
-      !!state.awaitingInterior || (!vesselPresented && !!options.construction);
+      !!state.awaitingInterior ||
+      (!vesselPresented && !!(options.construction || options.station));
     const selectedView = selectPlayerView({
       eva: !!eva,
       deck: cameraInterior,
@@ -1887,6 +1946,9 @@ async function buildWorld(
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
+    stationExteriors.framePeople(debugFeatures.snapshot().characters, {
+      reducedMotion: state.reducedMotion,
+    });
     evaCrew?.frame(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
@@ -1932,17 +1994,21 @@ async function buildWorld(
         y: -avatar.position.z,
         // Orbital flight frames the ship datum when no deck is installed.
         z:
-          options.construction || options.constructionEgress || evaCamera
+          options.construction ||
+          options.constructionEgress ||
+          stationVessel ||
+          evaCamera
             ? avatar.position.y
             : 0,
       },
       centre: deckCentre,
       // Pass wheel intent. The motion eases the resulting framing only once.
-      actorWeight: evaCamera
-        ? 1
-        : deckView
-          ? deckCameraActorWeight(zoom, initialDeckZoom, !!reviewDeck, aspect)
-          : 0,
+      actorWeight:
+        evaCamera || stationVessel
+          ? 1
+          : deckView
+            ? deckCameraActorWeight(zoom, initialDeckZoom, !!reviewDeck, aspect)
+            : 0,
       lift: deckView ? 0.8 : 0,
       halfExtent: deckView ? zoom : evaCamera ? evaZoom : flightZoom,
       alpha: cameraAlpha(displayed.heading, deckView, orbit),
@@ -1997,6 +2063,18 @@ async function buildWorld(
     camera.maxZ = Math.max(1600, camera.radius + 1600);
     if (options.onFrameCamera) camera.getViewMatrix(true);
     updateConstructionView?.(camera.position, state.interior);
+    if (
+      stationVessel?.update(
+        state,
+        displayed,
+        camera,
+        vesselPresented ? dt : Infinity,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+      antialiasing.resetHistory();
+    }
     const tactical =
       vesselPresented &&
       state.seated &&
@@ -2138,6 +2216,20 @@ async function buildWorld(
       antialiasing.resetHistory();
     }
     if (!vesselPresented) vesselRoot.setEnabled(false);
+    if (
+      stationExteriors.update(
+        state.stations ?? [],
+        displayed,
+        vesselPresented ? options.station?.id : undefined,
+        camera,
+        engine.getRenderHeight(),
+        viewerPoint(),
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+      antialiasing.resetHistory();
+    }
     remoteShips?.update(
       {
         x: displayed.x,
@@ -2378,6 +2470,7 @@ async function buildWorld(
     | "authoredFlightEffects"
     | "ownedVesselId"
     | "evaReturnShipId"
+    | "station"
   >;
   const vesselKey = (input: VesselInput) =>
     JSON.stringify([
@@ -2386,6 +2479,9 @@ async function buildWorld(
       input.construction?.documentJson,
       input.constructionEgress?.proofHash,
       input.constructionEgress?.stairId,
+      input.station?.id,
+      input.station?.planId,
+      input.station?.planRevision,
     ]);
   const clearVessel = () => {
     interiorScope?.dispose();
@@ -2415,6 +2511,7 @@ async function buildWorld(
     debugEquipment.splice(0);
     debugFeatures.beforeFrame();
     debugCollision = createDebugCollisionSource(undefined);
+    stationVessel = undefined;
     updateConstructionView = undefined;
     updateConstructionDoors = undefined;
     updateConstructionTraversal = undefined;
@@ -2481,21 +2578,28 @@ async function buildWorld(
         let loaded:
           | Awaited<ReturnType<typeof loadConstructionInstance>>
           | Awaited<ReturnType<typeof loadNativeStairEgress>>
+          | StationVessel
           | undefined;
         let prefab: PrefabShipViewHandle | undefined;
         try {
-          loaded = input.constructionEgress
-            ? await loadNativeStairEgress(scene, root, input.constructionEgress)
-            : ((await loadNativeStairConstruction(
-                scene,
-                root,
-                input.construction!,
-              )) ??
-              (await loadConstructionInstance(
-                scene,
-                root,
-                input.construction!,
-              )));
+          loaded = input.station
+            ? createStationVessel(scene, root, input.station)
+            : input.constructionEgress
+              ? await loadNativeStairEgress(
+                  scene,
+                  root,
+                  input.constructionEgress,
+                )
+              : ((await loadNativeStairConstruction(
+                  scene,
+                  root,
+                  input.construction!,
+                )) ??
+                (await loadConstructionInstance(
+                  scene,
+                  root,
+                  input.construction!,
+                )));
           if (input.construction) {
             prefab = await loadPrefabShipPresentation(
               scene,
@@ -2540,6 +2644,8 @@ async function buildWorld(
       prefabView = prefab;
       prefab?.setDormant(false);
       imported = { meshes: loaded.meshes };
+      stationVessel =
+        "beamClip" in loaded ? (loaded as StationVessel) : undefined;
       installedDeck = loaded;
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
@@ -2685,6 +2791,7 @@ async function buildWorld(
         source?.instanceId === owner &&
         !input.construction &&
         !input.constructionEgress &&
+        !input.station &&
         !options.constructionEgress &&
         installedDeck &&
         prefabView &&
@@ -2722,9 +2829,12 @@ async function buildWorld(
       options.ownedVesselId = owner;
       options.construction = input.construction;
       options.constructionEgress = input.constructionEgress;
+      options.station = input.station;
       return vesselLifecycle.replace(
         vesselKey(input),
-        input.construction || input.constructionEgress ? input : undefined,
+        input.construction || input.constructionEgress || input.station
+          ? input
+          : undefined,
       );
     },
     /** Presentation-only crew handle for review harnesses (never simulation state). */
@@ -3114,6 +3224,7 @@ async function buildWorld(
         y: next.localY,
       });
       evaCrew?.sync(next.evaBodies ?? [], { x: next.localX, y: next.localY });
+      stationExteriors.syncPeople(next.stationPeople ?? []);
       const selection =
         furnishingPreview?.active || shipCargo?.previewActive
           ? undefined
@@ -3146,6 +3257,7 @@ async function buildWorld(
       }
       objects.lights(next.objectLights ?? []);
       if (next.crewAppearance) customizeCrew(next.crewAppearance);
+      heldItem?.setEmpty(!!next.combat?.empty);
       if (!state.interior && !focusedBodyId) up();
     },
     /** The walking command being sent, or nothing. Moves only the drawn body. */
@@ -3205,6 +3317,7 @@ async function buildWorld(
       scene.onAfterAnimationsObservable.remove(combatObserver);
       repairDrones.dispose();
       groundItems.dispose();
+      stationExteriors.dispose();
       combatAim.dispose();
       pbrLights.dispose();
       localLights.dispose();

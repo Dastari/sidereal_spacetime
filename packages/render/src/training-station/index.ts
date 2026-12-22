@@ -22,11 +22,14 @@ import {
 } from "./crew-arena";
 import { createRange, type Reading } from "./arena-range";
 import { course } from "./course";
+import { FACTORY_LAYER } from "../conveyor/layer";
+import type { FactoryHall, FactoryReading } from "./factory-hall";
 
 export { LANES, stores, type Lane } from "./crew-arena";
 export { arenaOutfitGroups, arenaOutfits } from "./arena-outfits";
 export { practiceItems };
 export { storeItems, type Reading } from "./arena-range";
+export type { FactoryReading } from "./factory-hall";
 
 export function canCarryFlashlight(selected: string) {
   return supportsArenaFlashlight(practiceItems.get(selected)?.crewItemId);
@@ -53,6 +56,7 @@ export function createTrainingStation(
     variant?: "studio" | "station";
     report: (message: string) => void;
     reportRange: (reading: Reading) => void;
+    reportFactory?: (reading: FactoryReading | undefined) => void;
     footstep?: () => void;
     readout?: (text: string) => void;
   },
@@ -102,11 +106,37 @@ export function createTrainingStation(
   const sky = new HemisphericLight("fill", Vector3.Up(), scene);
   sky.intensity = 0.6;
   sky.groundColor = new Color3(0.32, 0.35, 0.44);
+  // The factory hall has lights of its own.
+  for (const light of [key, sky]) light.excludeWithLayerMask = FACTORY_LAYER;
   const shadow = course(scene, variant);
   let stride = 0;
   const range = createRange(scene, appearance, reportRange);
   let firing = false,
     click = false;
+  let factory: FactoryHall | undefined,
+    factoryLoad: Promise<void> | undefined,
+    factoryRead = "";
+  // The hall and its models load on the first visit only.
+  const openFactory = () => {
+    factoryLoad ??= import("./factory-hall")
+      .then(({ createFactoryHall }) => createFactoryHall(scene))
+      .then((hall) => {
+        if (closed) hall.dispose();
+        else factory = hall;
+      })
+      .catch(() => {
+        factoryLoad = undefined;
+        if (!closed)
+          report("The test factory could not load. Choose it again to retry.");
+      });
+  };
+  const readFactory = () => {
+    const reading = factory?.ready ? factory.read() : undefined;
+    const stamp = JSON.stringify(reading) ?? "";
+    if (stamp === factoryRead) return;
+    factoryRead = stamp;
+    options.reportFactory?.(reading);
+  };
   let pending = true,
     closed = false;
   let crew: Awaited<ReturnType<typeof createArenaCrew>> | undefined;
@@ -137,6 +167,9 @@ export function createTrainingStation(
     camera.orthoLeft = -(camera.orthoRight =
       halfHeight * engine.getAspectRatio(camera));
     camera.orthoBottom = -(camera.orthoTop = halfHeight);
+    const inFactory = controls?.lane === "Factory";
+    factory?.update(dt, inFactory);
+    if (inFactory) readFactory();
     // Render the host's canvas HUD even while crew assets load or fail.
     // Keep simulation and action input inactive until the player exists.
     if (!controls || !crew) {
@@ -147,15 +180,17 @@ export function createTrainingStation(
     const { pitch, crouching, combat } = controls;
     const sprinting =
       !crouching && (keys.has("ShiftLeft") || keys.has("ShiftRight"));
-    const obstacles = range.advance(position, dt, controls.targetRate);
+    const targets = range.advance(position, dt, controls.targetRate);
     const next = stepArena(
       position,
       Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
       Number(keys.has("KeyW")) - Number(keys.has("KeyS")),
       sprinting,
       crouching,
-      dt,
-      obstacles,
+      // Nobody walks through a hall that is not there yet.
+      inFactory && !factory?.ready ? 0 : dt,
+      inFactory ? factory?.blocks : targets,
+      inFactory ? factory?.bounds : undefined,
     );
     stride += Math.hypot(next.x - position.x, next.y - position.y);
     const stepLength = sprinting ? 0.91 : 0.67;
@@ -197,6 +232,7 @@ export function createTrainingStation(
       );
     click = false;
     range.update(position, controls.selected, time * 1000);
+    crew.setEmpty(range.spent(controls.selected, time * 1000));
     shadow.position.set(x, height + 0.01, -y);
     const slope =
       height > 0 && height < ramp.rise
@@ -232,7 +268,10 @@ export function createTrainingStation(
     event.preventDefault();
     halfHeight = Math.max(
       1.6,
-      Math.min(14, halfHeight * Math.exp(0.001 * event.deltaY)),
+      Math.min(
+        controls?.lane === "Factory" ? 20 : 14,
+        halfHeight * Math.exp(0.001 * event.deltaY),
+      ),
     );
   };
   canvas.addEventListener("wheel", zoom, { passive: false });
@@ -293,6 +332,10 @@ export function createTrainingStation(
         choice,
       );
     },
+    /** Controls of the test factory. They change this visit's copy only. */
+    get factory() {
+      return factory;
+    },
     reset(full: boolean) {
       position = range.reset(full, position);
       notifySceneViewTransition(
@@ -318,9 +361,20 @@ export function createTrainingStation(
       if (controls?.revision !== next.revision || controls.lane !== next.lane) {
         const laneChanged = controls?.lane !== next.lane;
         position = spawn(next.lane);
-        yaw = travelYaw = next.lane === "Range" ? 0 : Math.PI;
+        yaw = travelYaw =
+          next.lane === "Range"
+            ? 0
+            : next.lane === "Factory"
+              ? -Math.PI / 2
+              : Math.PI;
         point = undefined;
-        halfHeight = next.lane === "Range" ? 4.85 : defaultHalfHeight;
+        halfHeight =
+          next.lane === "Range"
+            ? 4.85
+            : next.lane === "Factory"
+              ? 7
+              : defaultHalfHeight;
+        if (next.lane === "Factory") openFactory();
         blur();
         if (laneChanged) {
           notifySceneViewTransition(

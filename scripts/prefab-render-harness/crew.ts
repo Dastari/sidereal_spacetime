@@ -48,6 +48,7 @@ declare global {
     __crewError?: string;
     __crew?: {
       dress(ids: string[], hand?: string): void;
+      visor(open: boolean): void;
       metrics(): unknown;
       state: SceneState;
       expression(id: string | null): void;
@@ -456,6 +457,10 @@ async function main() {
         supportActive: crew()!.supportActive,
         layers: crew()!.layers,
       });
+    },
+    visor(open) {
+      state.crewAppearance = { ...state.crewAppearance, visorOpen: open };
+      world.update({ ...state });
     },
     dress(ids, hand) {
       Object.assign(state, appearanceFor(ids, hand));

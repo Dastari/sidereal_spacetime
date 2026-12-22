@@ -21,6 +21,7 @@ import {
 import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
+import { stationDeckId } from "@sidereal/sim/station-structure";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower } from "./pilot-power";
 import {
@@ -46,6 +47,7 @@ import { openShipSystemsService } from "./ship-systems-service";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
+import { progressState } from "./progress";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
@@ -67,6 +69,7 @@ import {
   moveScopedCargo,
   moveCargoBatch,
 } from "./scoped-cargo";
+import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip } from "./remote-exhaust";
 import {
@@ -169,6 +172,7 @@ import {
 } from "./container-selection";
 import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
+import { stationAction } from "./station-visit";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -206,6 +210,7 @@ import {
   evaReserves,
   evaStatusLabel,
   suitWarning,
+  visorClosedItself,
   localAimAngle,
   airlockNotice,
   logicButtonAction,
@@ -699,9 +704,32 @@ export default function App({
           (m) => m.shipId === passengerVisit.shipId,
         )
       : undefined;
+  // Plan stations (#490): on foot in one, the station takes the ship's place.
+  const stationRows = c ? [...c.db.visibleStations.iter()] : [];
+  const stationVisit =
+    c && actor
+      ? [...c.db.ownStationVisit.iter()].find(
+          (row) =>
+            row.characterId === actor.id && row.stationId === actor.shipId,
+        )
+      : undefined;
+  const stationHere =
+    stationVisit &&
+    stationRows.find((row) => row.stationId === stationVisit.stationId);
   const ship =
     c && actor
       ? ([...c.db.ownShips.iter()].find((row) => row.id === actor.shipId) ??
+        (stationHere && {
+          id: stationHere.stationId,
+          name: stationHere.name,
+          x: stationHere.x,
+          y: stationHere.y,
+          heading: stationHere.heading,
+          vx: 0,
+          vy: 0,
+          omega: 0,
+          serverTick: 0n,
+        }) ??
         (passengerInterior && passengerMotion
           ? {
               ...passengerMotion,
@@ -764,11 +792,12 @@ export default function App({
     status === "ready" &&
     actor?.connected &&
     !evaBody &&
-    constructionScene.active &&
-    constructionVisit &&
-    constructionInstance &&
-    constructionVisit.instanceId === actor.shipId &&
-    constructionInstance.id === actor.shipId
+    (stationHere ||
+      (constructionScene.active &&
+        constructionVisit &&
+        constructionInstance &&
+        constructionVisit.instanceId === actor.shipId &&
+        constructionInstance.id === actor.shipId))
   );
   const sceneDocument = useRef({
     json: undefined as string | undefined,
@@ -801,6 +830,9 @@ export default function App({
     constructionScene.egress?.proofHash,
     constructionScene.egress?.stairId,
     acceptedInterior,
+    stationHere?.stationId,
+    stationHere?.planId,
+    stationHere?.planRevision,
   ]);
   const worldKey = c?.identity?.toHexString();
   const vesselInput = {
@@ -808,6 +840,14 @@ export default function App({
     evaReturnShipId,
     construction: acceptedInterior ? constructionScene.construction : undefined,
     constructionEgress: !evaBody ? constructionScene.egress : undefined,
+    station:
+      acceptedInterior && stationHere
+        ? {
+            id: stationHere.stationId,
+            planId: stationHere.planId,
+            planRevision: stationHere.planRevision,
+          }
+        : undefined,
     authoredFlightEffects: true,
   };
   const requestedVessel = useRef({ key: sceneKey, input: vesselInput });
@@ -1006,9 +1046,29 @@ export default function App({
     () => (appearanceJson ? JSON.parse(appearanceJson) : {}),
     [appearanceJson],
   );
+  const wornGear = inventory.items
+    .filter((i) => i.equipmentSlot)
+    .map((i) => ({ slot: i.equipmentSlot, id: i.definitionId }));
+  // Say briefly that the server closed the visor. It does so in the step that loses the air.
+  const lastSuit = useRef(evaSuitRow);
+  const [visorNote, setVisorNote] = useState(false);
+  useEffect(() => {
+    const itself = visorClosedItself(lastSuit.current, evaSuitRow);
+    lastSuit.current = evaSuitRow;
+    if (itself) setVisorNote(true);
+  }, [evaSuitRow]);
+  useEffect(() => {
+    if (!visorNote) return;
+    const timer = setTimeout(() => setVisorNote(false), 4000);
+    return () => clearTimeout(timer);
+  }, [visorNote]);
   // Suit telemetry is transient. Never include it in a saved paint operation.
   const wornLook = useMemo(
-    () => ({ ...cosmetics, visorOpen: evaSuitRow?.helmetSealed === false }),
+    // Unknown until the suit row arrives: the first state is shown without a move.
+    () => ({
+      ...cosmetics,
+      visorOpen: evaSuitRow && !evaSuitRow.helmetSealed,
+    }),
     [cosmetics, evaSuitRow?.helmetSealed],
   );
   function saveAppearance(patch: CrewAppearance) {
@@ -1113,6 +1173,20 @@ export default function App({
     nearbyButton?.airlock && (airlock?.cycle || airlock?.phase === "Cycling")
       ? undefined
       : nearbyButton;
+  const stationWay =
+    ready && actor?.connected && acceptedInterior && !seated
+      ? stationAction({
+          here: stationVisit &&
+            stationHere && {
+              station: stationHere,
+              deck: stationVisit.deck,
+              x: actor.localX,
+              y: actor.localY,
+            },
+          ship: ownedVesselId ? ship : undefined,
+          stations: stationRows,
+        })
+      : undefined;
   const interactionPrompt =
     evaAction && (evaBody || !contextObject)
       ? evaAction.label
@@ -1122,7 +1196,7 @@ export default function App({
           ? "Leave control seat"
           : nearStation
             ? "Control seat"
-            : reachableStorage?.name;
+            : (reachableStorage?.name ?? stationWay?.label);
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
   // wayfarer.json) belongs to the retired Wayfarer assets that the game client
   // no longer delivers, so it is never fetched.
@@ -1759,6 +1833,15 @@ export default function App({
               : undefined,
         }
       : undefined,
+    progress:
+      c && ready && actor?.connected
+        ? progressState(
+            actor.id,
+            c.db.ownProgress.iter(),
+            c.db.ownSkills.iter(),
+            c.db.ownTalents.iter(),
+          )
+        : undefined,
     markerTarget,
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
@@ -2025,6 +2108,8 @@ export default function App({
             ?.exposureDueMicros ?? 0n,
       },
       !!evaBody,
+      wornGear,
+      visorNote,
     ),
     eva: evaHud,
     inventory: {
@@ -2098,6 +2183,7 @@ export default function App({
     combat,
     combatEnabled,
     constructionInstance,
+    stationWay,
     storageId: reachableStorage?.id,
     evaAction,
     evaPhase: evaView?.phase,
@@ -2107,6 +2193,7 @@ export default function App({
     shipHeading: 0,
   });
   live.current = {
+    stationWay,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     actor,
     ship,
@@ -2251,6 +2338,25 @@ export default function App({
       );
     refresh((v) => v + 1);
   };
+  /** H: only a worn helmet with a visor has something to open or close. */
+  function toggleVisor() {
+    void perform(async () => {
+      const current = connection.current!;
+      const actorId = activeCharacter(current.db)?.id;
+      const suit = [...current.db.ownEvaSuit.iter()].find(
+        (s) => s.characterId === actorId,
+      );
+      const helmet = [...current.db.ownInventoryItems.iter()].find(
+        (i) => i.equipmentSlot === "helmet",
+      );
+      if (!suit || !isVisoredHelmet(helmet?.definitionId)) return;
+      await current.reducers.evaSetHelmetSeal({
+        sealed: !suit.helmetSealed,
+        expectedRevision: suit.revision,
+        operationId: createOperationId(),
+      });
+    });
+  }
   const perform = async (
     action: () => Promise<unknown>,
     allowDuringEntry = false,
@@ -2591,6 +2697,14 @@ export default function App({
       useControlStation();
     else if (live.current.storageId)
       gui.current?.openContainer(live.current.storageId);
+    else if (live.current.stationWay && current) {
+      const { kind, stationId } = live.current.stationWay;
+      void perform(() =>
+        kind === "enter"
+          ? current.reducers.enterStation({ stationId })
+          : current.reducers.leaveStation({}),
+      );
+    }
   };
   const issuedKit = useRef("");
   useEffect(() => {
@@ -2799,6 +2913,29 @@ export default function App({
                           })
                         : conn.reducers.rearmShip({ ...intent, operationId }),
                     );
+                  },
+                  learnTalent: (node) => {
+                    const conn = connection.current;
+                    const row = conn && [...conn.db.ownProgress.iter()][0];
+                    if (conn?.isActive && row)
+                      void perform(() =>
+                        conn.reducers.learnTalent({
+                          node,
+                          expectedRevision: row.treeRevision,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                  },
+                  resetTalents: () => {
+                    const conn = connection.current;
+                    const row = conn && [...conn.db.ownProgress.iter()][0];
+                    if (conn?.isActive && row)
+                      void perform(() =>
+                        conn.reducers.resetTalents({
+                          expectedRevision: row.treeRevision,
+                          operationId: createOperationId(),
+                        }),
+                      );
                   },
                   setStanding: (factionId, standing) => {
                     const conn = connection.current;
@@ -3081,13 +3218,7 @@ export default function App({
                           throw Error("Equipment changed. Select it again.");
                         if (slot === "helmet") {
                           if (suit.helmetSealed === value) return;
-                          if (
-                            !value &&
-                            [...current.db.ownEvaBody.iter()].some(
-                              (b) => b.characterId === actorId,
-                            )
-                          )
-                            throw Error("Keep your helmet sealed during EVA.");
+                          // The server refuses to open it without air.
                           await current.reducers.evaSetHelmetSeal({
                             sealed: value,
                             expectedRevision: suit.revision,
@@ -3526,12 +3657,19 @@ export default function App({
             )
           : [],
       groundItems:
-        deliverInterior && ready && c
-          ? groundItemsForScene(
-              [...c.db.visibleGroundItems.iter()],
-              constructionScene,
+        deliverInterior && ready && c && stationVisit
+          ? [...c.db.visibleGroundItems.iter()].filter(
+              (item) =>
+                item.instanceId === stationVisit.stationId &&
+                item.deckId ===
+                  stationDeckId(stationVisit.stationId, stationVisit.deck),
             )
-          : [],
+          : deliverInterior && ready && c
+            ? groundItemsForScene(
+                [...c.db.visibleGroundItems.iter()],
+                constructionScene,
+              )
+            : [],
       combat: {
         drawn: combatEnabled,
         active: combatEnabled && localStanceActive,
@@ -3543,6 +3681,7 @@ export default function App({
         range: combat?.rangeMeters ?? 60,
         itemId: combat?.weaponItemId,
         shotSequence: combat?.shotSequence,
+        empty: !!combat?.weaponItemId && combat.energy < combat.shotCost,
         impact: combatImpact
           ? {
               shotSequence: combatImpact.shotSequence,
@@ -3553,12 +3692,17 @@ export default function App({
           : undefined,
       },
       constructionDeckId: deliverInterior
-        ? constructionVisit?.deckId
+        ? stationVisit
+          ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+          : constructionVisit?.deckId
         : undefined,
-      constructionSupportElevation:
-        deliverInterior && constructionInstance
-          ? constructionVisit?.standingElevationM
-          : undefined,
+      constructionSupportElevation: !deliverInterior
+        ? undefined
+        : (stationVisit?.z ??
+          (constructionInstance
+            ? constructionVisit?.standingElevationM
+            : undefined)),
+      stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
       constructionTraversal: deliverInterior
         ? (constructionScene.acceptedStair ??
           (c && constructionVisit
@@ -3603,7 +3747,7 @@ export default function App({
       // Keep the same world clock while walking on a moving deck. The
       // passenger projection names the identical motion bucket serverTick.
       flightStamp:
-        !staticConstruction && ship && routeScope && !evaBody
+        !staticConstruction && ship && routeScope && !evaBody && !stationHere
           ? {
               scope: routeScope,
               tick: "tick" in ship ? ship.tick : ship.serverTick,
@@ -3656,7 +3800,7 @@ export default function App({
       y: staticConstruction ? 0 : (ship?.y ?? 0),
       localX: evaView?.localX ?? actor?.localX ?? 0,
       localY: evaView?.localY ?? actor?.localY ?? PILOT_LAYOUT.station.y,
-      interior: interior && deliverInterior,
+      interior: (interior || !!stationHere) && deliverInterior,
       // Occupancy views may arrive after ownEvaBody is removed. Preserve actor
       // framing through that gap without delivering any private deck geometry.
       awaitingInterior,
@@ -3741,19 +3885,34 @@ export default function App({
       // Station visitors can meet private room rules that no view discloses.
       // Only an owned ship or an admitted passenger visit is predicted.
       walkSpeeds:
-        deliverInterior && c && (ownedVesselId || passengerVisit)
-          ? deckWalkSpeeds(
-              [...c.db.ownShipGravity.iter()].find(
-                (row) => row.shipId === actor?.shipId,
-              )?.effective,
-              evaSuitRow?.maglockActive,
-            )
-          : undefined,
+        deliverInterior && stationHere
+          ? deckWalkSpeeds(true, false)
+          : deliverInterior && c && (ownedVesselId || passengerVisit)
+            ? deckWalkSpeeds(
+                [...c.db.ownShipGravity.iter()].find(
+                  (row) => row.shipId === actor?.shipId,
+                )?.effective,
+                evaSuitRow?.maglockActive,
+              )
+            : undefined,
       // Other characters on this deck: two server views, never their inventory or health.
+      // From space: people behind the open glass of a station near by.
+      stationPeople:
+        ready && c && actor?.connected && !stationHere && stationRows.length
+          ? crewmatesFromViews(
+              [...c.db.currentInteriorCrew.iter()].filter(
+                (row) => row.shipId !== actor.shipId,
+              ),
+              c.db.visibleCrewPresentation.iter(),
+              actor.id,
+            ).map(({ shipId, ...mate }) => ({ ...mate, stationId: shipId }))
+          : [],
       crewmates:
         deliverInterior && ready && c && actor?.connected
           ? crewmatesFromViews(
-              c.db.currentInteriorCrew.iter(),
+              [...c.db.currentInteriorCrew.iter()].filter(
+                (row) => row.shipId === actor.shipId,
+              ),
               c.db.visibleCrewPresentation.iter(),
               actor.id,
             ).map((mate) => {
@@ -4246,6 +4405,11 @@ export default function App({
         send();
         return;
       }
+      if (e.code === "KeyH" && !e.repeat) {
+        e.preventDefault();
+        toggleVisor();
+        return;
+      }
       if (e.code === "KeyB" && !e.repeat && live.current.evaBeaconAvailable) {
         e.preventDefault();
         const current = connection.current;
@@ -4580,7 +4744,7 @@ export default function App({
         ? {
             kind: "character",
             characters: roster.read(c.db, {
-              helmetOpen: evaSuitRow?.helmetSealed === false,
+              helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
               location:
                 ownVitals?.state === "dead"
                   ? "Dead"

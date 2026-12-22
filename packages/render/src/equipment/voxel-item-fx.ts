@@ -466,6 +466,7 @@ export function createVoxelFxPlayer(
         feel.shot({
           feel: weaponFeel(profile),
           shooterId: detail.shooterId,
+          weaponId: detail.definitionId,
           muzzle,
           eject: detail.eject,
           rays,

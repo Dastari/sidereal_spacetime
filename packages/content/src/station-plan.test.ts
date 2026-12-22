@@ -1,0 +1,65 @@
+import { expect, it } from "vitest";
+import {
+  KEYSTONE_PLAN,
+  stationPlanErrors,
+  stationRoomAt,
+  type StationPlan,
+} from "./station-plan";
+
+const copy = () => structuredClone(KEYSTONE_PLAN) as StationPlan;
+
+it("can be built: on the grid, no overlaps, every room reachable", () => {
+  expect(stationPlanErrors(KEYSTONE_PLAN)).toEqual([]);
+  expect(KEYSTONE_PLAN.rooms.filter((r) => r.kind !== "void")).toHaveLength(75);
+});
+
+it("gives every room its own door code", () => {
+  const codes = KEYSTONE_PLAN.rooms.map(({ code }) => code);
+  expect(new Set(codes).size).toBe(codes.length);
+});
+
+it("reports an overlap, a door off its wall and a room nobody can reach", () => {
+  const plan = copy();
+  plan.rooms.find(({ id }) => id === "guns")!.rect[2] += 1;
+  plan.doors.find(({ id }) => id === "ready--arena")!.at[1] -= 10;
+  plan.doors = plan.doors.filter(({ b }) => b !== "vacuum");
+  const errors = stationPlanErrors(plan);
+  expect(errors).toContain("guns overlaps armour");
+  expect(errors).toContain("ready--arena is not on the wall its rooms share");
+  expect(errors).toContain("vacuum cannot be reached from a berth");
+});
+
+it("finds the room under a point on the right deck", () => {
+  expect(stationRoomAt(KEYSTONE_PLAN, "main", 2, [100, 30])?.id).toBe(
+    "armoury",
+  );
+  expect(stationRoomAt(KEYSTONE_PLAN, "main", 1, [100, 30])?.id).toBe(
+    "factory",
+  );
+});
+
+it("opens only the four places the owner chose to eyes outside", () => {
+  const open = KEYSTONE_PLAN.rooms.filter((r) => r.glassMode === "open");
+  expect(open.map(({ id }) => id).sort()).toEqual([
+    "arrivals",
+    "atrium",
+    "fcontrol",
+    "v-atrium",
+    "wharf",
+  ]);
+  expect(open.filter((r) => r.access === "staff").map((r) => r.id)).toEqual([
+    "fcontrol",
+  ]);
+});
+
+it("reports glass where there is no space outside", () => {
+  const plan = copy();
+  plan.rooms.find(({ id }) => id === "guns")!.outer = [
+    { side: "n", skin: "glass" },
+  ];
+  plan.rooms.find(({ id }) => id === "atrium")!.roof = "glass";
+  expect(stationPlanErrors(plan)).toEqual([
+    "guns has glass on side n without space there",
+    "atrium has a glass roof under another room",
+  ]);
+});

@@ -8,6 +8,8 @@
  * a manual reload intent that refills it to capacity after `reloadMs` (cell/magazine swap); firing
  * is refused while it reloads.
  */
+import { GUN_ITEMS } from "./gun-items";
+
 export type WeaponFireMode =
   /** One hitscan ray along the aim: the first body or structure it reaches takes `damage`. */
   | "beam"
@@ -41,7 +43,7 @@ export interface WeaponDefinition {
   fuseMs?: number;
 }
 
-export const LAB_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
+const BASE_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
   // Legacy definitions (live since 2026-09-08; unchanged apart from a manual reload).
   "compact-pistol": {
     capacity: 100,
@@ -174,6 +176,14 @@ export const LAB_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
     blastEdgeFraction: 0.35,
     fuseMs: 1200,
   },
+};
+
+/** Every handheld weapon. The military and legendary guns copy the rules of the weapon they stand beside. */
+export const LAB_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
+  ...BASE_WEAPONS,
+  ...Object.fromEntries(
+    GUN_ITEMS.map((g) => [g.id, { ...BASE_WEAPONS[g.rules] }]),
+  ),
 };
 
 export function weaponMode(definition: WeaponDefinition): WeaponFireMode {

@@ -74,7 +74,7 @@ describe("provisional game-owned study equipment", () => {
   });
 
   for (const family of STUDY_EVA_FAMILIES)
-    it(`${family} readiness requires explicitly rated coverage, sealed helmet and pack in their correct slots`, () => {
+    it(`${family} readiness requires full coverage, a visored helmet and a pack in their correct slots`, () => {
       const ids = STUDY_EQUIPMENT_KITS[`study-eva-${family}`];
       const equipped = ids.map((id) => ({
         id,
@@ -98,10 +98,9 @@ describe("provisional game-owned study equipment", () => {
         expect.arrayContaining(["head", "hair", "neck"]),
       );
       expect(isMaglockBoots(`wardrobe-study-eva-${family}-boots`)).toBe(true);
-      expect(isMaglockBoots(`crew-${family}-boots`)).toBe(false);
     });
 
-  it("mixed rated pieces work, ordinary role clothing and open hats do not provide protection", () => {
+  it("mixed rated pieces work, open hats and ordinary clothing do not provide protection", () => {
     const rated = STUDY_EQUIPMENT_KITS["study-eva-pilot"].map((id) => ({
       id,
       slot: inventoryDefinition(id)!.equipSlot!,

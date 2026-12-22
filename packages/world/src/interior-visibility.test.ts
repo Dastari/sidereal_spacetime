@@ -43,6 +43,7 @@ import {
   visibleInteriorBodies,
 } from "./construction-passenger-views";
 import { visibleCrewPresentation } from "./crew-presentation";
+import { syncSight } from "./character-sight";
 import { visibleCombatActions } from "./combat";
 import { visibleGroundItemsView } from "./inventory-operations";
 import { ownItemDefinitionPins } from "./item-definition-views";
@@ -1048,53 +1049,67 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
     expect(ownShipCargoContainers(passCtx)).toEqual([]);
   });
 
-  it("opens the view with a door that slides for anybody near, and with no other door", () => {
-    const { db, roomPos } = seedWrenFixture();
-    const passCtx = ctxFor(db, PASSENGER);
-    const rooms = () =>
-      JSON.parse(ownInteriorVisibility(passCtx)[0]!.visibleRoomIdsJson);
-    const move = (id: string, x: number, y: number) =>
-      db.character.id.update({
-        ...db.character.id.find(id),
-        localX: x,
-        localY: y,
-      });
-    // A live prefab ship has no door rows: its cabin leaves have no server state.
-    const door = db.constructionDoor.id.find("opening-d-engine");
-    for (const id of ["d-engine", "d-bunks", "d-hold", "d-bridge"])
-      db.constructionDoor.id.delete(`opening-${id}`);
-    const engine = roomPos("engine"),
-      hall = roomPos("hall");
-    const away = (from: [number, number], metres: number) => {
-      const d = Math.hypot(from[0] - door.x, from[1] - door.y);
-      return [
-        door.x + ((from[0] - door.x) / d) * metres,
-        door.y + ((from[1] - door.y) / d) * metres,
-      ] as [number, number];
-    };
-    // Everybody else far from that door.
-    for (const id of ["char-eng", "char-hall", "char-owner", "char-bridge"])
-      move(id, ...roomPos("bridge"));
-    move("char-hold", ...roomPos("bridge"));
+  it.each([
+    ["the exact positions", false],
+    ["remembered rows", true],
+  ])(
+    "opens the view with a door that slides for anybody near, and with no other door, from %s",
+    (_, remembered) => {
+      const { db, roomPos } = seedWrenFixture();
+      const passCtx = ctxFor(db, PASSENGER);
+      const rooms = () =>
+        JSON.parse(ownInteriorVisibility(passCtx)[0]!.visibleRoomIdsJson);
+      const move = (id: string, x: number, y: number) => {
+        const row = { ...db.character.id.find(id), localX: x, localY: y };
+        db.character.id.update(row);
+        if (remembered) syncSight(db, row);
+      };
+      // A live prefab ship has no door rows: its cabin leaves have no server state.
+      const door = db.constructionDoor.id.find("opening-d-engine");
+      for (const id of ["d-engine", "d-bunks", "d-hold", "d-bridge"])
+        db.constructionDoor.id.delete(`opening-${id}`);
+      const engine = roomPos("engine"),
+        hall = roomPos("hall");
+      const away = (from: [number, number], metres: number) => {
+        const d = Math.hypot(from[0] - door.x, from[1] - door.y);
+        return [
+          door.x + ((from[0] - door.x) / d) * metres,
+          door.y + ((from[1] - door.y) / d) * metres,
+        ] as [number, number];
+      };
+      // Everybody else far from that door.
+      for (const id of ["char-eng", "char-hall", "char-owner", "char-bridge"])
+        move(id, ...roomPos("bridge"));
+      move("char-hold", ...roomPos("bridge"));
 
-    move("char-pass", ...away(engine, 1.75));
-    expect(rooms()).toEqual(["room-engine"]);
-    move("char-pass", ...away(engine, 1.6));
-    expect(rooms()).toContain("room-hall");
+      move("char-pass", ...away(engine, 1.75));
+      expect(rooms()).toEqual(["room-engine"]);
+      move("char-pass", ...away(engine, 1.6));
+      expect(rooms()).toContain("room-hall");
 
-    // Somebody else at the door opens it just as well, on this deck only.
-    move("char-pass", ...away(engine, 1.75));
-    move("char-hall", ...away(hall, 1));
-    expect(rooms()).toContain("room-hall");
-    const at = db.constructionLocation.characterId.find("char-hall");
-    db.constructionLocation.characterId.update({ ...at, deckId: "deck-2" });
-    expect(rooms()).toEqual(["room-engine"]);
+      // Somebody else at the door opens it just as well, on this deck only.
+      move("char-pass", ...away(engine, 1.75));
+      move("char-hall", ...away(hall, 1));
+      expect(rooms()).toContain("room-hall");
+      const at = db.constructionLocation.characterId.find("char-hall");
+      db.constructionLocation.characterId.update({ ...at, deckId: "deck-2" });
+      expect(rooms()).toEqual(["room-engine"]);
 
-    // A door the server owns stays shut however near the observer stands.
-    db.constructionDoor.insert(door);
-    move("char-pass", ...away(engine, 0.6));
-    expect(rooms()).toEqual(["room-engine"]);
-  });
+      if (remembered) {
+        // Read from the row: the other body's exact position is never asked for.
+        const row = db.characterSight.id.find("char-pass");
+        expect(JSON.parse(row.nearDoorsJson)).toEqual([]);
+        expect(
+          JSON.parse(db.characterSight.id.find("char-hall").nearDoorsJson),
+        ).toEqual(["opening-d-engine"]);
+      }
+
+      // A door the server owns stays shut however near the observer stands.
+      db.constructionDoor.insert(door);
+      move("char-pass", ...away(engine, 0.6));
+      expect(rooms()).toEqual(["room-engine"]);
+    },
+  );
 
   it("shows one room past a window or a shut force field, and nothing past the next door", () => {
     for (const [edge, type] of [

@@ -1,4 +1,5 @@
 import type { FlightPhysicalDefinition } from "@sidereal/sim/flight-definition";
+import { ARSENAL_WEARABLES } from "./crew-arsenal";
 /** Explicit v1 item unit masses and liquid kg/litre definitions. Snapshot of the
  * accepted inventory definitions; future gameplay/visual edits cannot silently
  * retune installed flight mass. Roots supply quantities and actual positions. */
@@ -1728,6 +1729,15 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     },
+    // Arsenal clothing and armour: the mass of their weight class (`crew-arsenal.ts`).
+    ...ARSENAL_WEARABLES.map(({ id, massKg }): FlightPhysicalDefinition => ({
+      id: `inventory:wardrobe-${id}`,
+      revision: 1,
+      kind: "inventory",
+      massKg,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
     ...[
       "drone-frame",
       "flight-controller",
@@ -1742,6 +1752,32 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       revision: 1,
       kind: "inventory",
       massKg: 1,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
+    // Military and legendary guns, v1 unit masses (military-guns.ts, legendary-guns.ts).
+    ...Object.entries({
+      "postern-ballistic": 1.1,
+      "mandrel-ballistic": 1.8,
+      "drover-ballistic": 2.6,
+      "outrider-ballistic": 3.2,
+      "stockade-ballistic": 4,
+      "traverse-ballistic": 4,
+      "vantage-ballistic": 4.4,
+      "palisade-ballistic": 4.4,
+      "bulkhead-ballistic": 3.6,
+      "bastion-ballistic": 9.5,
+      "legend-hr12-bailiff": 1.8,
+      "legend-sx5-stillwater": 2.6,
+      "legend-pa21-mainstay": 3.8,
+      "legend-br71-treeline": 4.4,
+      "legend-bs12-hatchway": 3.6,
+      "legend-hg30-drumfire": 9.5,
+    }).map(([id, massKg]): FlightPhysicalDefinition => ({
+      id: "inventory:" + id,
+      revision: 1,
+      kind: "inventory",
+      massKg,
       centroid: [0, 0],
       inertiaKgM2: 0,
     })),
