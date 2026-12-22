@@ -11,6 +11,8 @@ export const LANES = {
   Slalom: 6,
   Range: 0,
   Lockers: -3,
+  /** A hall of its own, far enough away never to be in one picture. */
+  Factory: 60,
 };
 export type Lane = keyof typeof LANES;
 export const ramp = {
@@ -102,16 +104,21 @@ export function nearestStore(x: number, y: number) {
 }
 export const cover = [...barriers, ...stores];
 const blocks = [...cover, ...dummies];
+/** Where the plan of the test factory starts, and the free deck around it. */
+export const hall = { x: LANES.Factory, y: -16, margin: 3 };
 export const spawn = (lane: Lane) => ({
-  x: LANES[lane],
+  x: LANES[lane] + (lane === "Factory" ? 4.5 : 0),
   y:
-    lane === "Range"
-      ? 9
-      : lane === "Lockers"
-        ? -9.5
-        : lane === "Corridor"
-          ? -4
-          : -6,
+    lane === "Factory"
+      ? // In the aisle, between the two ore stores.
+        hall.y + 11.5
+      : lane === "Range"
+        ? 9
+        : lane === "Lockers"
+          ? -9.5
+          : lane === "Corridor"
+            ? -4
+            : -6,
 });
 export function elevation(x: number, y: number) {
   if (Math.abs(x - ramp.x) > ramp.width / 2) return 0;
@@ -131,6 +138,7 @@ export function stepArena(
   crouch: boolean,
   dt: number,
   obstacles: Parameters<typeof walk>[4] = blocks,
+  bounds: NonNullable<Parameters<typeof walk>[6]> = constrain,
 ) {
   const norm = Math.max(1, Math.hypot(dx, dy));
   let pos = start;
@@ -145,7 +153,7 @@ export function stepArena(
       dy * scale,
       obstacles,
       sprint && !crouch,
-      constrain,
+      bounds,
     );
   }
   const x = pos.x - start.x,

@@ -1755,4 +1755,24 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     })),
+    // Military guns, v1 unit masses (military-guns.ts).
+    ...Object.entries({
+      "postern-ballistic": 1.1,
+      "mandrel-ballistic": 1.8,
+      "drover-ballistic": 2.6,
+      "outrider-ballistic": 3.2,
+      "stockade-ballistic": 4,
+      "traverse-ballistic": 4,
+      "vantage-ballistic": 4.4,
+      "palisade-ballistic": 4.4,
+      "bulkhead-ballistic": 3.6,
+      "bastion-ballistic": 9.5,
+    }).map(([id, massKg]): FlightPhysicalDefinition => ({
+      id: "inventory:" + id,
+      revision: 1,
+      kind: "inventory",
+      massKg,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
   ];

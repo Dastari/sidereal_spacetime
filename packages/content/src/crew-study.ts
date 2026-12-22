@@ -1,6 +1,7 @@
 /** Immutable catalogue revision; provisional, not owner-approved. Existing inventory identities remain authoritative. */
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
+import guns from "./military-guns.catalog.json";
 import evaPack from "./crew-eva-pack.catalog.json";
 import { characterComponent } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
@@ -43,7 +44,11 @@ export type StudyItem = {
   files: Record<string, StudyFile>;
   palette: Record<string, string>;
   families?: Record<string, string>;
+  /** Size in the hand and on the back; the held-item default when absent. */
+  handScale?: number;
 };
+/** Ten game-owned guns beside the pinned study, drawn and held the same way. */
+export const MILITARY_GUN_CATALOG = guns;
 /** Game-owned parts beside the pinned study, each with a revision of its own. Provisional. */
 export const CREW_EVA_PACK = evaPack;
 /** The same helmets with a visor that opens. */
@@ -57,6 +62,7 @@ export const crewAdditionRevision = (file: string) =>
   additions.find((a) => Object.hasOwn(a.packs, file))?.revision;
 export const CREW_STUDY = {
   ...raw,
+  items: { ...raw.items, ...guns.items },
   parts: {
     ...raw.parts,
     ...evaPack.parts,
@@ -103,13 +109,21 @@ export const CREW_STUDY_PILOT_CHAIR = {
 export const CREW_STUDY_BASE = `/assets/crew/${CREW_STUDY.revision}/`;
 /** Game-owned Blender refit; the imported study snapshots remain byte-exact. Provisional. */
 export const CREW_REFIT = refit;
+const GUN_FILES = new Set(
+  Object.values(guns.items).flatMap((g) => [
+    g.files.lod0.file,
+    g.files.lod1.file,
+  ]),
+);
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
 export const crewStudyUrl = (file: string) => {
   const pack = arsenalPackUrl(file);
   if (pack) return pack;
   const revision = Object.hasOwn(CREW_REFIT.files, file)
     ? CREW_REFIT.revision
-    : crewAdditionRevision(file);
+    : GUN_FILES.has(file)
+      ? guns.revision
+      : crewAdditionRevision(file);
   return (
     (revision ? `/assets/crew/${revision}/` : CREW_STUDY_BASE) +
     file.split("/").map(encodeURIComponent).join("/")
