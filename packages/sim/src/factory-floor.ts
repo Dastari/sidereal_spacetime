@@ -43,6 +43,9 @@ export type Bin = {
   /** A closed bin takes nothing, so its feed backs up. */
   closed?: boolean;
 };
+export type Tank = { product: string; stock: number };
+/** Units a pipe carries each second, as in `stepFactory`. */
+const PIPE_UNITS = 8;
 /** Everything that must be saved. Plain JSON, integers only. */
 export type FloorState = {
   version: 1;
@@ -55,6 +58,8 @@ export type FloorState = {
   status: Record<string, PlantStatus>;
   bins: Record<string, Bin>;
   faults: Record<string, PieceFault>;
+  /** Liquid left in each tank. */
+  tanks: Record<string, Tank>;
   belts: NetworkState;
 };
 export type Floor = {
@@ -70,6 +75,7 @@ export function createFloor(
   orders: Record<string, string>,
   bins: Record<string, Bin>,
   speed: BeltSpeed = "standard",
+  tanks: Record<string, Tank> = {},
 ): Floor {
   const plants: Record<string, Plant> = {};
   for (const m of layout.machines) {
@@ -92,6 +98,11 @@ export function createFloor(
       if (!product || transportFor(product) !== "belt")
         throw Error("Not belt freight: " + id);
     }
+  for (const { id } of layout.tanks ?? []) {
+    const product = tanks[id] && catalog.get(tanks[id].product);
+    if (!product || transportFor(product) !== "liquid")
+      throw Error("A tank needs a liquid " + id);
+  }
   const net = compileNetwork(layout);
   return {
     catalog,
@@ -109,6 +120,7 @@ export function createFloor(
       ),
       bins,
       faults: {},
+      tanks,
       belts: emptyState(net),
     },
   };
@@ -168,11 +180,30 @@ function supply(floor: Floor, port: FloorPort): Load | undefined {
   return { id: state.nextLoad++, product };
 }
 
+/** Pipes top each machine up to its next batch and no further. */
+function pump({ state, catalog }: Floor) {
+  for (const { id, machine } of state.layout.tanks ?? []) {
+    const tank = state.tanks[id];
+    const plant = state.plants[machine];
+    const need = catalog.get(plant.target)?.recipe?.inputs[tank.product] ?? 0;
+    const n = Math.min(
+      PIPE_UNITS,
+      tank.stock,
+      need - (plant.input[tank.product] ?? 0),
+      FACTORY_PROFILES[plant.facility].bufferUnits - total(plant.input),
+    );
+    if (n <= 0) continue;
+    tank.stock -= n;
+    add(plant.input, tank.product, n);
+  }
+}
+
 /** One fixed step of 50 ms. */
 export function stepFloor(floor: Floor) {
   const { state } = floor;
   state.tick++;
   if (state.tick % PLANT_TICKS === 0 && state.layout.machines.length) {
+    if (state.powered) pump(floor);
     // The test floor has unlimited services while its power is on.
     const taps = Object.fromEntries(
       Object.keys(state.plants).map((id) => [
@@ -237,6 +268,8 @@ export function census(floor: Floor): Bill {
     for (const [id, n] of Object.entries(bill)) if (n) add(sum, id, n);
   };
   for (const bin of Object.values(state.bins)) count(bin.stock);
+  for (const tank of Object.values(state.tanks))
+    count({ [tank.product]: tank.stock });
   for (const p of Object.values(state.plants)) {
     count(p.input);
     count(p.output);
@@ -262,11 +295,23 @@ export type FloorReport = {
     input: Bill;
     needs: Bill;
     output: Bill;
+    /** Still missing for the next batch. */
+    missing: Bill;
+    /** Goods at an inlet that a starved machine cannot use now. They hold up
+     * whatever stands behind them on the same belt. */
+    refused: string[];
   }[];
   bins: { id: string; stock: Bill; capacity: number; closed: boolean }[];
 };
 export function floorReport(floor: Floor): FloorReport {
   const { state, net, catalog } = floor;
+  const atInlet = new Map<string, string[]>();
+  net.slots.forEach(({ sink }, s) => {
+    const load = state.belts.loads[s];
+    if (sink === undefined || !load) return;
+    const { owner } = net.sinks[sink];
+    atInlet.set(owner, [...(atInlet.get(owner) ?? []), load.product]);
+  });
   return {
     powered: state.powered,
     loads: loadsOn(net, state.belts).length,
@@ -279,6 +324,10 @@ export function floorReport(floor: Floor): FloorReport {
       const recipe = catalog.get(plant.target)?.recipe;
       const length = (recipe?.seconds ?? 1) * 1000;
       const remainingMs = plant.job?.remainingMs ?? 0;
+      const missing: Bill = {};
+      for (const [id, n] of Object.entries(recipe?.inputs ?? {}))
+        if ((plant.input[id] ?? 0) < n)
+          missing[id] = n - (plant.input[id] ?? 0);
       return {
         id: m.id,
         order: plant.target,
@@ -288,6 +337,11 @@ export function floorReport(floor: Floor): FloorReport {
         input: { ...plant.input },
         needs: { ...recipe?.inputs },
         output: { ...plant.output },
+        missing,
+        refused:
+          state.status[m.id] === "starved"
+            ? (atInlet.get(m.id) ?? []).filter((id) => !missing[id])
+            : [],
       };
     }),
     bins: Object.entries(state.bins).map(([id, bin]) => ({

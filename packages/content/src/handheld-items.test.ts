@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CREW_ITEMS } from "./crew-items";
+import { CREW_ITEM_CATALOG } from "./crew-items";
 import {
   HANDHELD_DEFINITIONS,
   HANDHELD_MASS_KG,
@@ -21,14 +21,15 @@ const LIVE_LEGACY: Record<string, { w: number; h: number; kg: number }> = {
   "plasma-cutter": { w: 2, h: 3, kg: 2.4 },
   medkit: { w: 2, h: 2, kg: 0.8 },
 };
+const R001 = CREW_ITEM_CATALOG.items;
 const byId = (id: string) => INVENTORY_DEFINITIONS.find((d) => d.id === id)!;
 
 describe("r001 handheld inventory definitions", () => {
   it("makes every r001 item exactly one real definition", () => {
     const ids = INVENTORY_DEFINITIONS.map((d) => d.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(HANDHELD_DEFINITIONS).toHaveLength(CREW_ITEMS.length);
-    for (const item of CREW_ITEMS) {
+    expect(HANDHELD_DEFINITIONS).toHaveLength(R001.length);
+    for (const item of R001) {
       const canonical = HANDHELD_DEFINITIONS.find(
         (d) => d.crewItemId === item.id && d.id === item.id,
       );
@@ -110,9 +111,7 @@ describe("r001 handheld inventory definitions", () => {
   });
 
   it("offers operator kits of known, holdable items", () => {
-    expect(OPERATOR_ITEM_KITS["weapons-and-tools"]).toHaveLength(
-      CREW_ITEMS.length,
-    );
+    expect(OPERATOR_ITEM_KITS["weapons-and-tools"]).toHaveLength(R001.length);
     expect(OPERATOR_ITEM_KITS.weapons).toContain("grenade");
     expect(OPERATOR_ITEM_KITS["tools-and-utility"]).toContain("repair-tool");
     expect(OPERATOR_ITEM_KITS["uniforms-and-tiers"].length).toBeGreaterThan(0);

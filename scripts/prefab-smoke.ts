@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { nextSequence, walkNative } from "./native-starter-smoke";
+import { aimAndFire } from "./smoke-phase";
 import { prefabById } from "../packages/content/src/prefabs/index";
 import { prefabStats } from "../packages/content/src/ship-prefab";
 import { defaultPrefabComponentCatalog } from "../packages/content/src/ship-prefab-catalog";
@@ -552,10 +553,8 @@ try {
     const beam = prefabBeamModel(prefab, catalog);
     const impacts: unknown[] = [];
     for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-      await c.reducers.setCombatAim({ active: true, angle });
-      await wait(() => [...c.db.ownCombat.iter()][0]?.aimActive, "aim active");
       const combat = [...c.db.ownCombat.iter()][0] as any;
-      await c.reducers.fireWeapon({
+      await aimAndFire(c, angle, {
         itemId: item().id,
         expectedRevision: combat.revision,
         operationId: crypto.randomUUID(),
@@ -605,10 +604,8 @@ try {
       );
     };
     const fireAt = async (angle: number) => {
-      await c.reducers.setCombatAim({ active: true, angle });
-      await wait(() => combatNow()?.aimActive, "aim active");
       const before = combatNow();
-      await c.reducers.fireWeapon({
+      await aimAndFire(c, angle, {
         itemId: heldId,
         expectedRevision: before.revision,
         operationId: crypto.randomUUID(),
@@ -904,10 +901,8 @@ try {
       n++
     ) {
       const angle = Math.atan2(cx - actor().localX, cy - actor().localY);
-      await c.reducers.setCombatAim({ active: true, angle });
-      await wait(() => [...c.db.ownCombat.iter()][0]?.aimActive, "aim active");
       const combat = [...c.db.ownCombat.iter()][0] as any;
-      await c.reducers.fireWeapon({
+      await aimAndFire(c, angle, {
         itemId: item().id,
         expectedRevision: combat.revision,
         operationId: crypto.randomUUID(),

@@ -20,6 +20,12 @@ import {
   type StudyPartRequest,
 } from "@sidereal/content/crew-study";
 import { flowingHair } from "./crew-hair-motion";
+import {
+  acceptsBones,
+  createVisorMotion,
+  fitBehindVisor,
+  type VisorEvent,
+} from "./crew-visor";
 import type { CrewAppearance } from "./appearance";
 import { resolveCrewAppearance, schemeColours } from "./appearance";
 import type { createVoxelCrewVisual } from "./voxel-crew";
@@ -35,13 +41,6 @@ import {
   crewWardrobeItem,
   isPlainClothing,
 } from "@sidereal/content/crew-wardrobe";
-
-/** The pressure helmet's glass is a separate mesh. Lift it out of view and keep
- * the shell and its rig. */
-function fitPressureVisor(meshes: AbstractMesh[]) {
-  const glass = meshes.filter((m) => m.material?.name === "crew.visor");
-  return (open: boolean) => glass.forEach((m) => m.setEnabled(!open));
-}
 
 /** These packs rise behind the head, where a hanging tail has no way out. */
 const HIGH_PACKS = new Set([
@@ -63,13 +62,18 @@ type Attachment = {
   covers: string[];
   recolor(): void;
   stow(on: boolean): void;
-  setVisor?(open: boolean): void;
+  visor?: ReturnType<typeof createVisorMotion>;
   pack?: PackFit;
   fitHair?: ReturnType<typeof fitStudyHair>;
   occlude(regions: ReadonlySet<string>): void;
   dispose(): void;
 };
-type Wanted = StudyPartRequest & { mode?: string; state?: string };
+type Wanted = StudyPartRequest & {
+  mode?: string;
+  state?: string;
+  /** Cut to the opening of a helmet with its visor open. */
+  behindVisor?: boolean;
+};
 
 // Dedicated eyewear uses the helmet slot. The recon helmet also has its
 // own pair of night-vision lenses in the authored mesh.
@@ -90,6 +94,10 @@ export function createStudyCrewOutfit(
     onChange?: () => void;
     load?: (url: string) => Promise<AssetContainer>;
     face?: false;
+    /** Called on every frame of a visor move, for views that sleep between changes. */
+    onFrame?: () => void;
+    /** A visor starts to open or close. The sound follows this. */
+    onVisor?: (event: VisorEvent) => void;
   } = {},
 ) {
   let disposed = false;
@@ -97,7 +105,10 @@ export function createStudyCrewOutfit(
   let appearance: CrewAppearance = {};
   let paletteKey = "";
   let hairState = "stand";
+  /** The helmet whose wearer's face has been seen. Its hair stays loaded, for the next time. */
+  let opened: string | undefined;
   let seated = false;
+  let visorOpen = false;
   let faceKey = "";
   // Edits to marks, expression and colour share the current face sheets.
   let sheets:
@@ -149,12 +160,12 @@ export function createStudyCrewOutfit(
         ),
       );
     const covers = new Set([...active.values()].flatMap((part) => part.covers));
-    const helmet = active.get("helmet");
-    if (helmet?.setVisor) {
-      const open = !!appearance.visorOpen;
-      helmet.setVisor(open);
-      if (open) covers.delete("head");
-    }
+    const visor = active.get("helmet")?.visor;
+    if (visor?.faceShown) covers.delete("head");
+    crew.setHeadCut(!!visor?.faceShown);
+    if (visor)
+      for (const slot of ["hair", "facial"])
+        active.get(slot)?.stow(!visor.faceShown);
     crew.setStudyCoverage(covers);
     crew.setHiddenRegions(
       [...covers].filter(
@@ -245,6 +256,7 @@ export function createStudyCrewOutfit(
             request.regions,
             request.mode,
             female,
+            request.behindVisor,
           ])
         : "";
     if ((wanted.get(slot) ?? "") === key) {
@@ -273,10 +285,10 @@ export function createStudyCrewOutfit(
         if (
           !meshes.length ||
           container.skeletons.length !== 1 ||
-          container.skeletons.some(
-            (skin) =>
-              skin.bones.length !== crew.joints.size ||
-              skin.bones.some((bone) => !crew.joints.has(bone.name)),
+          !acceptsBones(
+            container.skeletons[0],
+            crew.joints,
+            CREW_STUDY.parts[request.id].visor,
           )
         ) {
           container.dispose();
@@ -302,6 +314,7 @@ export function createStudyCrewOutfit(
             throw new Error(`Empty study regions for ${request.id}`);
           }
         }
+        if (request.behindVisor) fitBehindVisor(meshes);
         const part = CREW_STUDY.parts[request.id];
         const swatches = meshes.flatMap((mesh) => {
           const apply = mesh instanceof Mesh && flightlinePaint(mesh);
@@ -333,12 +346,16 @@ export function createStudyCrewOutfit(
               )
             : [];
         let occlusionKey = "";
-        const setVisor =
-          request.id === "headwear.eva_helmet"
-            ? fitPressureVisor(meshes)
-            : undefined;
+        const visor =
+          part.visor &&
+          createVisorMotion(scene, container.skeletons[0], part.visor, {
+            onFrame: options.onFrame,
+            onSettled: changed,
+          });
+        // Put on, or come into view: shown as it is, without a move.
+        visor?.set(!!appearance.visorOpen, true);
         const attachment = {
-          setVisor,
+          visor,
           id: request.id,
           covers,
           pack: slot === "back" ? fitStudyPack(meshes) : undefined,
@@ -370,7 +387,10 @@ export function createStudyCrewOutfit(
               mesh.setEnabled(enabled[i] && indices.length > 0);
             });
           },
-          dispose: unattach,
+          dispose() {
+            visor?.dispose();
+            unattach();
+          },
         };
         // Equipped back gear stays loaded and authoritative while its visual is
         // stowed against a chair. A late load must honor the current seat state.
@@ -392,7 +412,11 @@ export function createStudyCrewOutfit(
   }
   function apply(next: CrewAppearance) {
     if (disposed) return;
-    const visorChanged = !!appearance.visorOpen !== !!next.visorOpen;
+    // The first known state is no move.
+    const visorMoves =
+      appearance.visorOpen !== undefined &&
+      next.visorOpen !== undefined &&
+      !crew.reducedMotion;
     appearance = next;
     const look = resolveCrewAppearance(next);
     const female = look.bodyType === "female";
@@ -424,7 +448,7 @@ export function createStudyCrewOutfit(
           requests.get(slot)?.id.startsWith("uniform.") &&
           !crewWardrobeItem(
             next.equippedComponents?.[slot as "chest" | "legs"] ?? "",
-          )?.pressureCoverage
+          )?.set
         )
           requests.delete(slot);
       }
@@ -500,10 +524,22 @@ export function createStudyCrewOutfit(
         state: tuck ? "seated" : hairState,
       });
     }
+    // An open visor shows the front of the hair, cut to the opening.
+    const visored = requests.get("helmet")?.id;
+    if (!visored || !CREW_STUDY.parts[visored].visor) opened = undefined;
+    else if (next.visorOpen) opened = visored;
+    const behindVisor = opened !== undefined && opened === visored;
+    if (hair && behindVisor)
+      requests.set("hair", {
+        id: TRIMMED_TWIN[hair] ?? hair,
+        mode: "fringe",
+        behindVisor,
+      });
     const facial = look.facialHair;
-    if (mode !== "hidden" && facial && facial !== "none") {
+    if ((mode !== "hidden" || behindVisor) && facial && facial !== "none") {
       const id = `facial.${facial === "moustache" ? "moustache" : facial}`;
-      if (CREW_STUDY.parts[id]) requests.set("facial", { id, mode: "full" });
+      if (CREW_STUDY.parts[id])
+        requests.set("facial", { id, mode: "full", behindVisor });
     }
     // Omitted and explicit role-default values differ: clearing a custom
     // swatch restores each part's palette, even when the swatch matched the role.
@@ -528,8 +564,16 @@ export function createStudyCrewOutfit(
     paletteKey = nextPaletteKey;
     for (const slot of new Set([...wanted.keys(), ...requests.keys()]))
       sync(slot, requests.get(slot), female, recolor);
-    if (visorChanged && active.get("helmet")?.setVisor) changed();
-    else if (recolor) options.onChange?.();
+    const helmet = active.get("helmet");
+    const visor = helmet?.visor;
+    const open = !!next.visorOpen;
+    if (visor && open !== visorOpen) {
+      // A helmet on its way out does not move for the one that replaces it.
+      const seconds = visor.set(open, !visorMoves || helmet.id !== visored);
+      changed();
+      if (seconds) options.onVisor?.({ open, seconds });
+    } else if (recolor) options.onChange?.();
+    visorOpen = open;
     if (options.face !== false) {
       const variant = look.faceVariant;
       const key = JSON.stringify([
@@ -694,6 +738,7 @@ export function createStudyCrewOutfit(
       active.clear();
       crew.setHairMotion(undefined, false);
       crew.setStudyCoverage([]);
+      crew.setHeadCut(false);
       crew.setHiddenRegions([]);
     },
   };

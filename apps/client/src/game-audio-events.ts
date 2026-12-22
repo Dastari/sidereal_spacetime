@@ -2,6 +2,7 @@ import type { CombatActionState, SceneState } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
 import { CREW_ITEMS } from "@sidereal/content/crew-items";
 import { weaponFeelId } from "@sidereal/content/weapon-feel";
+import { weaponSound } from "@sidereal/content/weapon-sound";
 import {
   splitProfile,
   weaponProfileOf,
@@ -30,14 +31,16 @@ export function playReload(
   profile: string,
   characterId: string,
   place?: WeaponPlace,
+  weaponId?: string,
 ) {
   const { family } = splitProfile(profile);
   if (family === "melee") return;
-  const shell = family === "shotgun";
+  const own = weaponSound(weaponId)?.reload,
+    shell = family === "shotgun";
   const steps = [
-    ["out", shell ? 0.12 : 0.3],
-    ["in", 1.04],
-    ["ready", shell || quick.has(family) ? 1.2 : 1.3],
+    ["out", own?.out ?? (shell ? 0.12 : 0.3)],
+    ["in", own?.in ?? 1.04],
+    ["ready", own?.ready ?? (shell || quick.has(family) ? 1.2 : 1.3)],
   ] as const;
   for (const [part, delay] of steps)
     audio.weapon({ kind: "part", part, profile, characterId, delay }, place);
@@ -392,6 +395,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
           profile,
           characterId,
           self ? undefined : placeOf(s, a.originX, a.originY),
+          a.definitionId,
         );
     }
     if (s.constructionDoors !== prev?.constructionDoors || baseline) {
@@ -535,7 +539,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
   function weaponEvent(e: WeaponEvent) {
     const s = previous;
     if (!s || (e.ageMs ?? 0) > 150) return;
-    const { profile, characterId } = e;
+    const { characterId } = e;
+    // The weapon's own sound; the look alone cannot say that it is suppressed.
+    const profile = weaponSound(e.weaponId)
+      ? weaponProfileOf(e.weaponId)
+      : e.profile;
     const self = characterId === s.selfCharacterId;
     const place = self ? undefined : placeOf(s, e.x, e.y);
     const base = { profile, characterId };

@@ -9,6 +9,7 @@ import {
   type FactoryLayout,
 } from "./conveyor-layout";
 import {
+  chainState,
   compileNetwork,
   FROM_BUFFER,
   FROM_PORT,
@@ -88,9 +89,19 @@ const beats = (floor: Floor, n: number) => {
 const sum = (bill: Record<string, number>) =>
   Object.values(bill).reduce((a, b) => a + b, 0);
 
-/** Check that every load on the belts is one of a kind and came from next door. */
+/** Check that every load on the belts is one of a kind and came from next door,
+ * and that every chain moves or rests as one belt with all that is on it. */
 function audit(floor: Floor) {
   const { net, state } = floor;
+  net.chains.forEach(({ slots }, c) => {
+    const still = new Set(slots.map((s) => state.belts.still[s]));
+    if (still.size > 1) throw Error("Chain " + c + " moves in parts");
+    for (const s of slots) {
+      const slid = state.belts.from[s] !== s;
+      if (state.belts.loads[s] && slid !== still.has(0))
+        throw Error("Load slides on chain " + c);
+    }
+  });
   const all = loadsOn(net, state.belts);
   expect(new Set(all.map((l) => l.id)).size).toBe(all.length);
   state.belts.loads.forEach((load, s) => {
@@ -187,6 +198,287 @@ describe("belts", () => {
       beats(floor, 130);
       expect(floor.state.bins.to.stock).toEqual({ silica: 100 });
     }
+  });
+});
+
+/** Loads of a chain from its leading place back, "." where it is free. */
+const picture = (floor: Floor, piece: string) => {
+  const { net, state } = floor;
+  const { chain } = net.slots[net.pieces[net.byId.get(piece)!].first];
+  return net.chains[chain].slots
+    .map((s) => state.belts.loads[s]?.id ?? 0)
+    .reverse()
+    .map((id) => (id ? String.fromCharCode(96 + id) : "."))
+    .join("");
+};
+const stateAt = (floor: Floor, piece: string, last = false) => {
+  const { net, state } = floor;
+  const { first, count } = net.pieces[net.byId.get(piece)!];
+  const slot = last ? first + count - 1 : first;
+  return chainState(net, state.belts, net.slots[slot].chain);
+};
+/** Put loads on a chain by hand, a letter for each place from its front. */
+const put = (floor: Floor, piece: string, loads: string) => {
+  const { net, state } = floor;
+  const { chain } = net.slots[net.pieces[net.byId.get(piece)!].first];
+  const { slots } = net.chains[chain];
+  [...loads].forEach((c, i) => {
+    if (c === ".") return;
+    const id = c.charCodeAt(0) - 96;
+    state.belts.loads[slots[slots.length - 1 - i]] = { id, product: "silica" };
+    state.nextLoad = Math.max(state.nextLoad, id + 1);
+  });
+};
+describe("a chain is one belt", () => {
+  // Four metres, a corner, a ramp, a level two bend and a lift down again.
+  const long = () =>
+    createFloor(
+      catalog,
+      base({
+        pieces: [
+          ...line("a", 4, 5, 4),
+          p("c1", "corner-left", 8, 5),
+          p("up", "ramp-up", 8, 6, 1),
+          p("c2", "corner-right", 8, 8, 1, { level: 1 }),
+          p("t", "straight", 9, 8, 0, { level: 1 }),
+          p("down", "lift-down", 10, 8, 0, { rise: 1 }),
+          p("end", "straight", 11, 8),
+        ],
+        stores: [
+          { id: "from", x: 3, y: 6, turns: 0 },
+          { id: "to", x: 13, y: 9, turns: 0 },
+        ],
+      }),
+      {},
+      { from: bin({ silica: 0 }, [["silica"]]), to: bin({}) },
+    );
+  test("one far load keeps the empty stretch moving, round corners and levels", () => {
+    const floor = long();
+    expect(floor.net.chains).toHaveLength(1);
+    expect(stateAt(floor, "a0")).toBe("empty");
+    put(floor, "a0", ".".repeat(floor.net.slots.length - 1) + "a");
+    for (let i = 1; i < floor.net.slots.length; i++) {
+      beats(floor, 1);
+      audit(floor);
+      expect(floor.state.belts.still.every((n) => n === 0)).toBe(true);
+      floor.net.pieces.forEach((_, k) =>
+        expect(pieceState(floor.net, floor.state.belts, k)).toBe("running"),
+      );
+    }
+    beats(floor, 1);
+    expect(stateAt(floor, "a0")).toBe("moving");
+    expect(floor.state.bins.to.stock.silica).toBe(1);
+    // Nothing on it and nothing coming: the belt may rest.
+    beats(floor, 1);
+    expect(stateAt(floor, "a0")).toBe("empty");
+  });
+  test("a full store stops the whole chain at once and spacing survives it", () => {
+    const floor = long();
+    put(floor, "a0", "..a.bc...d");
+    floor.state.bins.to.closed = true;
+    beats(floor, 2);
+    expect(stateAt(floor, "a0")).toBe("moving");
+    const held = picture(floor, "a0");
+    expect(held.startsWith("a.bc...d")).toBe(true);
+    for (let i = 0; i < 9; i++) {
+      beats(floor, 1);
+      audit(floor);
+      expect(picture(floor, "a0")).toBe(held);
+      expect(stateAt(floor, "a0")).toBe("waiting");
+    }
+    expect(pieceState(floor.net, floor.state.belts, 0)).toBe("blocked");
+    floor.state.bins.to.closed = false;
+    beats(floor, 1);
+    expect(picture(floor, "a0").startsWith(".bc...d")).toBe(true);
+    expect(stateAt(floor, "a0")).toBe("moving");
+    beats(floor, 1);
+    expect(picture(floor, "a0").startsWith("bc...d")).toBe(true);
+  });
+  test("damage to one piece holds its whole chain, and power holds all", () => {
+    for (const fault of ["damaged", "power"] as const) {
+      const floor = long();
+      put(floor, "a0", "...a..b");
+      beats(floor, 1);
+      const held = picture(floor, "a0");
+      if (fault === "power") floor.state.powered = false;
+      else floor.state.faults.t = fault;
+      beats(floor, 5);
+      expect(picture(floor, "a0")).toBe(held);
+      expect(new Set(floor.state.belts.still)).toEqual(new Set([5]));
+      floor.state.powered = true;
+      floor.state.faults = {};
+      beats(floor, 1);
+      expect(picture(floor, "a0")).toBe(held.slice(1) + ".");
+    }
+  });
+
+  /** A main belt passing a merger, with a full side belt joining it. */
+  const joined = () => {
+    const floor = createFloor(
+      catalog,
+      base({
+        pieces: [
+          ...line("main", 4, 9, 4),
+          p("m", "merger", 8, 9),
+          ...line("out", 9, 9, 4),
+          ...line("side", 8, 13, 4, 3),
+        ],
+        stores: [
+          { id: "from", x: 3, y: 10, turns: 0 },
+          { id: "to", x: 14, y: 10, turns: 0 },
+        ],
+      }),
+      {},
+      { from: bin({ silica: 0 }, [["silica"]]), to: bin({}) },
+    );
+    return floor;
+  };
+  test("a chain at a full merger stops, and one free place moves it one load", () => {
+    const floor = joined();
+    // The line behind the merger is full, with one gap three places from its end.
+    floor.state.bins.to.closed = true;
+    put(floor, "out0", "abcdefghi");
+    put(floor, "side0", "jkl.mn");
+    beats(floor, 4);
+    audit(floor);
+    expect(picture(floor, "side0")).toBe("jkl.mn...");
+    expect(stateAt(floor, "side0")).toBe("waiting");
+    expect(stateAt(floor, "out0")).toBe("waiting");
+    // One load leaves the far end: one place opens, not the whole line.
+    const step = (open: boolean) => {
+      floor.state.bins.to.closed = !open;
+      beats(floor, 1);
+      audit(floor);
+    };
+    step(true);
+    expect(picture(floor, "out0")).toBe("bcdefghij");
+    expect(picture(floor, "side0")).toBe("kl.mn....");
+    expect(stateAt(floor, "side0")).toBe("moving");
+    step(false);
+    step(false);
+    expect(picture(floor, "side0")).toBe("kl.mn....");
+    expect(stateAt(floor, "side0")).toBe("waiting");
+    step(true);
+    expect(picture(floor, "side0")).toBe("l.mn.....");
+    // The empty place comes to the front with the belt and needs no room.
+    step(true);
+    step(false);
+    expect(picture(floor, "side0")).toBe("mn.......");
+  });
+  test("against a busy merger a queue moves up steadily and the rest runs on", () => {
+    const floor = joined();
+    const letters = (n: number) => "a".repeat(n);
+    put(floor, "side0", letters(9));
+    put(floor, "main0", letters(9));
+    let id = 0;
+    for (const load of floor.state.belts.loads) if (load) load.id = ++id;
+    floor.state.nextLoad = ++id;
+    const moves = { side0: 0, main0: 0 };
+    let last = "";
+    for (let i = 0; i < 16; i++) {
+      beats(floor, 1);
+      audit(floor);
+      // The line behind the merger never waits for either side.
+      expect(stateAt(floor, "out0")).toBe("moving");
+      const now = (["side0", "main0"] as const).filter(
+        (k) => stateAt(floor, k) === "moving",
+      );
+      // One side at a time, in turn, so neither rests longer than one beat.
+      expect(now).toHaveLength(1);
+      expect(now[0]).not.toBe(last);
+      last = now[0];
+      moves[now[0]]++;
+      // Each side has had a turn after two beats, and its light stays green.
+      for (const k of i ? ["side0", "main0"] : [])
+        expect(
+          pieceState(floor.net, floor.state.belts, floor.net.byId.get(k)!),
+        ).toBe("running");
+    }
+    expect(moves).toEqual({ side0: 8, main0: 8 });
+  });
+  test("a waiting chain always starts in the beat a place comes free", () => {
+    // Every beat and every waiting side: its place really went to another load,
+    // or the line behind the merger did not move.
+    const floor = joined();
+    floor.state.bins.from.stock.silica = 60;
+    put(floor, "side0", "jkl.mn..o");
+    const { net } = floor;
+    const m = net.pieces[net.byId.get("m")!].first;
+    for (let i = 0; i < 80; i++) {
+      floor.state.bins.to.closed = i % 7 < 3;
+      beats(floor, 1);
+      audit(floor);
+      for (const side of [m, m + 1]) {
+        if (!floor.state.belts.loads[side] || !floor.state.belts.still[side])
+          continue;
+        const taken =
+          floor.state.belts.loads[m + 3] && !floor.state.belts.still[m + 3];
+        expect(taken || floor.state.belts.still[m + 3] > 0).toBe(true);
+      }
+    }
+  });
+  test("a splitter keeps its feed moving until no exit is left", () => {
+    const floor = createFloor(
+      catalog,
+      junction("splitter"),
+      {},
+      {
+        from: bin({ silica: 500 }, [["silica"]]),
+        ...three(),
+      },
+    );
+    for (const id of ["left", "right"]) floor.state.bins[id].closed = true;
+    beats(floor, 80);
+    for (let i = 0; i < 20; i++) {
+      beats(floor, 1);
+      audit(floor);
+      expect(stateAt(floor, "in0")).toBe("moving");
+      expect(stateAt(floor, "f0")).toBe("moving");
+      expect(stateAt(floor, "l0")).toBe("waiting");
+      expect(stateAt(floor, "r0")).toBe("waiting");
+    }
+    floor.state.bins.front.closed = true;
+    beats(floor, 40);
+    for (const id of ["in0", "f0", "l0", "r0"])
+      expect(stateAt(floor, id)).toBe("waiting");
+    floor.state.bins.left.closed = false;
+    beats(floor, 1);
+    expect(stateAt(floor, "in0")).toBe("moving");
+    expect(stateAt(floor, "l0")).toBe("moving");
+    expect(stateAt(floor, "r0")).toBe("waiting");
+  });
+  test("edits split and join chains without moving a load off its place", () => {
+    const floor = long();
+    put(floor, "a0", "..a..b....c...d...e.f");
+    beats(floor, 1);
+    // Part of a beat has passed when the belt is cut.
+    for (let i = 0; i < 3; i++) stepFloor(floor);
+    const { layout } = floor.state;
+    const before = floor.state.belts.loads.filter(Boolean).length;
+    const cut = editFloor(floor, removePieces(layout, ["c1"]));
+    expect(floor.net.chains).toHaveLength(2);
+    expect(floor.state.belts.loads.filter(Boolean).length + cut.length).toBe(
+      before,
+    );
+    // The rest of the beat is shown as it began: loads and belt together.
+    floor.state.belts.loads.forEach((load, s) => {
+      if (load) expect(floor.state.belts.still[s]).toBe(0);
+    });
+    for (let i = 0; i < 5; i++) stepFloor(floor);
+    audit(floor);
+    beats(floor, 12);
+    audit(floor);
+    // The first part now ends at the gap and holds its loads there.
+    expect(stateAt(floor, "a0")).toBe("waiting");
+    const held = picture(floor, "a0");
+    for (let i = 0; i < 3; i++) stepFloor(floor);
+    editFloor(floor, layout);
+    expect(floor.net.chains).toHaveLength(1);
+    expect(picture(floor, "a0").endsWith(held)).toBe(true);
+    for (let i = 0; i < 5; i++) stepFloor(floor);
+    audit(floor);
+    expect(stateAt(floor, "end")).toBe("moving");
+    expect(picture(floor, "a0").endsWith(held + ".")).toBe(true);
   });
 });
 
@@ -374,7 +666,7 @@ describe("loops", () => {
     for (let i = 0; i < 100; i++) {
       beats(floor, 1);
       audit(floor);
-      expect(floor.state.belts.still[loop]).toBe(0);
+      expect(floor.state.belts.still[floor.net.pieces[loop].first]).toBe(0);
     }
     expect(sum(census(floor))).toBe(500);
   });
