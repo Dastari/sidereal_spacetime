@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { type Facility, FACILITIES } from "./industry-core";
-import { MACHINE_CLIPS, MACHINE_SIZES, machineLayout } from "./factory";
-import { SHIP_THEME_IDS } from "./ship-prefab";
+import {
+  FACTORY_THEMES,
+  MACHINE_CLIPS,
+  MACHINE_SIZES,
+  machineLayout,
+} from "./factory";
 type Glb = {
   nodes: {
     name: string;
@@ -21,7 +25,7 @@ type Glb = {
 
 test("every machine export preserves markers, physical scale progression and five working clips", () => {
   for (const id of Object.keys(FACILITIES) as Facility[]) {
-    for (const theme of SHIP_THEME_IDS) {
+    for (const theme of FACTORY_THEMES) {
       let previous = 0;
       for (const size of MACHINE_SIZES) {
         const path = id + "/" + theme + "-" + size + ".glb";
