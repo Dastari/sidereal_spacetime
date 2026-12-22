@@ -44,6 +44,8 @@ export const STATION_OPENING_HEIGHT_M: Record<
 export interface StationLookSpec {
   seed?: number;
   style?: StationRoomStyle;
+  /** Who runs the room, when it is not the faction of the station. */
+  factionId?: string;
 }
 export interface StationWallSpec extends StationLookSpec {
   length: number;
