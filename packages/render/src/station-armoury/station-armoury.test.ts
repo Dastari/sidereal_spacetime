@@ -171,6 +171,16 @@ test("the models are asked for once, when the room is first seen", async () => {
   see("armoury");
   expect(load).toHaveBeenCalledTimes(1);
   expect(node.getChildMeshes().length).toBeGreaterThan(0);
+  // The first picture of the game waits for every part, also for those in rooms
+  // that are out of sight: nothing here may need to be drawn to become ready.
+  node.setEnabled(false);
+  const meshes = node.getChildMeshes();
+  for (const { material, name } of meshes)
+    expect(material!.getActiveTextures(), name).toEqual([]);
+  // Babylon fetches a table of its own for lit surfaces.
+  await vi.waitFor(() =>
+    expect(meshes.filter((mesh) => !mesh.isReady(true))).toHaveLength(0),
+  );
   armoury.dispose();
   expect(node.getChildMeshes()).toHaveLength(0);
   expect(listeners.size).toBe(0);

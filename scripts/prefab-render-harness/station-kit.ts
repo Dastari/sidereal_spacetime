@@ -14,6 +14,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
@@ -103,7 +104,8 @@ void (async () => {
       paintSets,
     });
   const armoury = attachStationArmoury(scene, view);
-  await document.fonts.ready;
+  // Signs draw their letters once, so the typefaces come first.
+  await loadCanvasFonts();
   const signs = params.has("nosigns")
     ? undefined
     : attachStationSigns(scene, root, view, { floorFaces: "view" });
