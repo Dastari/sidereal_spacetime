@@ -10,6 +10,7 @@ import clothing from "./crew-arsenal-clothing.catalog.json";
 import looks from "./crew-arsenal-looks.catalog.json";
 import standard from "./crew-arsenal-standard.catalog.json";
 import epics from "./crew-arsenal-epics.catalog.json";
+import epicPacks from "./crew-arsenal-epics-packs.catalog.json";
 
 /**
  * Clothing and armour made after the pinned crew study. Each art lane owns one catalogue here, with
@@ -46,6 +47,8 @@ export const ARSENAL_CATALOGUES: readonly ArsenalCatalogue[] = [
   looks as unknown as ArsenalCatalogue,
   clothing as unknown as ArsenalCatalogue,
   epics as unknown as ArsenalCatalogue,
+  // Packs of those sets remodelled so that a long gun hangs beside them.
+  epicPacks as unknown as ArsenalCatalogue,
 ];
 export const ARSENAL_PARTS: Readonly<Record<string, ArsenalPart>> =
   Object.assign({}, ...ARSENAL_CATALOGUES.map((c) => c.parts));
