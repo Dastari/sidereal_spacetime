@@ -501,7 +501,7 @@
         "dark": "rubber",
         "visor": "visor"
       },
-      "fixedGlow": true
+      "ownColours": true
     },
     "item.medgun": {
       "class": "pistol",
@@ -575,7 +575,7 @@
         "dark": "rubber",
         "visor": "visor"
       },
-      "fixedGlow": true
+      "ownColours": true
     },
     "item.medkit_cuff": {
       "class": "carry",
@@ -612,7 +612,7 @@
         "dark": "rubber",
         "visor": "visor"
       },
-      "fixedGlow": true
+      "ownColours": true
     },
     "item.mining_drill": {
       "class": "tool",
