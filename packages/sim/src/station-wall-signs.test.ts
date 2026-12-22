@@ -119,6 +119,5 @@ it("puts a room's code where no lift, kiosk or shelf hides it from above", () =>
         ([a, b]) => a <= at[axis] - width / 2 && b >= at[axis] + width / 2,
       );
     });
-  // Two cargo lifts stand in front of the whole east wall of the cargo bay.
-  expect(covered.map(({ id }) => id)).toEqual(["room/cargo/1"]);
+  expect(covered.map(({ id }) => id)).toEqual([]);
 });

@@ -61,6 +61,13 @@ const lit = (sink: StationSink): StationSink => ({
     slot === "emit_a" && palette === undefined
       ? sink.lamp?.(at, watts * WHITE_SHARE, slot, ROWS.get(WHITE))
       : sink.lamp?.(at, watts, slot, palette),
+  glow: (surface, palette) =>
+    sink.glow?.(
+      surface,
+      surface.slot === "emit_a" && palette === undefined
+        ? ROWS.get(WHITE)
+        : palette,
+    ),
   at: (...to) => lit(sink.at(...to)),
 });
 /** A display with nothing on it: its lamps are dark strips. */

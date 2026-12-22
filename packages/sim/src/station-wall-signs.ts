@@ -135,16 +135,8 @@ export function freeWall(
       );
     }
   }
-  for (const [x, y, w, d, height, turnDeg = 0] of (foot &&
-    furnish?.blockers[room.id]) ||
-    [])
-    if (height > foot! + 0.2) {
-      const turn = (turnDeg * Math.PI) / 180,
-        c = Math.abs(Math.cos(turn)) / 2,
-        s = Math.abs(Math.sin(turn)) / 2,
-        [hw, hd] = [w * c + d * s, w * s + d * c];
-      block([x - hw, y - hd, x + hw, y + hd], height);
-    }
+  for (const [a, b, c, d, height] of (foot && furnish?.high[room.id]) || [])
+    if (height > foot! + 0.2) block([a, b, c, d], height);
   return { line, axis, spans: spans.sort((a, b) => b[1] - b[0] - a[1] + a[0]) };
 }
 
@@ -156,6 +148,19 @@ export function stationWallPrints(
   const out: WallPrint[] = [];
   for (const room of plan.rooms) {
     if (room.kind === "void") continue;
+    const own = {
+      kind: "room",
+      code: shortCode(room),
+      name: room.name,
+      medical: isMedicalLetter(
+        plan.districts.find(({ id }) => id === room.district)!.letter,
+      ),
+    } as const;
+    const seen = ([0, 1, 2, 3] as const).some((facing) =>
+      freeWall(plan, room, facing, PRINT_FOOT_M, furnish).spans.some(
+        ([a, b]) => b - a >= wallPrintWidth(own) + 0.4,
+      ),
+    );
     for (const facing of [0, 1, 2, 3] as const) {
       // A hangar is open to space on the side its ships come in.
       const [fx, fy] = FACING_DIR[facing];
@@ -192,19 +197,12 @@ export function stationWallPrints(
         });
         return true;
       };
-      const own = {
-        kind: "room",
-        code: shortCode(room),
-        name: room.name,
-        medical: isMedicalLetter(
-          plan.districts.find(({ id }) => id === room.district)!.letter,
-        ),
-      } as const;
       // Where nothing hides it, if there is such a place.
       const span =
         open.find((s) => place(own, s)) ??
         above.find((s) => place({ ...own, high: true }, s)) ??
-        spans.find((s) => place(own, s));
+        // Behind furniture only in a room without any clear wall.
+        (seen && furnish ? undefined : spans.find((s) => place(own, s)));
       // The station's name only in public rooms with wall to spare.
       const next = span && open.find(([a, b]) => b <= span[0] || a >= span[1]);
       if (room.access === "public" && next)

@@ -23,7 +23,13 @@ from rooms import PLAN, ROOMS  # noqa: E402
 OUT = HERE.parents[2] / "packages/content/src/station-keystone-furnish.v1.json"
 PAINT_OUT = HERE.parents[2] / "packages/render/src/station-furnish/paints.json"
 FACE, BODY, STEP = 0.165, 0.35, 0.125
+CLEAR_M = 2.5  # free floor inside every door, stair and lift, and the width of the way between them
+AHEAD_M = 6  # straight on from a big door, a stair or a lift
+# Rooms where belts and posts lead people through the scanner gates of the plan.
+CHECKS = {"security", "fcheck"}
 TREE_HIGH = 9
+# Pieces that go when their wall is cut low: what hangs clear of the floor, and flat panels.
+CUT_CLEAR, PANELS = 0.25, {"slats.2", "chart.orbit", "screen.wall.4", "plant.hang"}
 PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
 
 
@@ -101,6 +107,85 @@ def shafts(room):
             yield link["id"], (a[0] - x0, a[1] - y0, a[2] - x0, a[3] - y0)
 
 
+def entrances(room):
+    """Where people come in, in room metres: name, kind, corner, along, length, and the way in."""
+    r = ROOMS[room]
+    x0, y0, x1, y1 = r["rect"]
+    for q in PLAN["doors"]:
+        if room in (q["a"], q["b"]) and q["kind"] not in ("window", "counter"):
+            x, y, half = q["at"][0] - x0, q["at"][1] - y0, q["width"] / 2
+            if q["axis"] == "x":
+                yield q["id"], q["kind"], (x - half, y), (1, 0), q["width"], (0, 1 if y < 0.5 else -1)
+            else:
+                yield q["id"], q["kind"], (x, y - half), (0, 1), q["width"], (1 if x < 0.5 else -1, 0)
+    for link in PLAN["links"]:
+        stop = next((s for s in link["stops"] if s["deck"] == r["deck"] and s["room"] == room), None)
+        if not stop or link["kind"] == "hoist":
+            continue
+        a, b, c, d = link["rect"]
+        side, lo, hi = stop.get("side"), 0, 99
+        if link["kind"] == "stair":  # as stationLinkOpening in station-plan.ts
+            up = link["up"]
+            if r["deck"] == min(s["deck"] for s in link["stops"]):
+                side = {"n": "s", "e": "w", "s": "n", "w": "e"}[up]
+            else:
+                side = link.get("exit", up)
+                if side != up:
+                    n, size = link["landing"], (d - b if up in "ns" else c - a)
+                    lo, hi = (size - n, size) if up in "ne" else (0, n)
+        at, along, size, way = {"n": ((a, d), (1, 0), c - a, (0, 1)), "s": ((a, b), (1, 0), c - a, (0, -1)),
+                                "e": ((c, b), (0, 1), d - b, (1, 0)), "w": ((a, b), (0, 1), d - b, (-1, 0))}[side]
+        hi = min(hi, size)
+        yield link["id"], link["kind"], (at[0] - x0 + along[0] * lo, at[1] - y0 + along[1] * lo), along, hi - lo, way
+
+
+def arrive(room, mine, plan):
+    """Who comes in meets nothing. The floor is free CLEAR_M deep over the whole opening, and AHEAD_M deep in the
+    middle of a main one. A way CLEAR_M wide joins the main openings of a room: big doors, stairs and lifts."""
+    r, bad, main = ROOMS[room], [], []
+    w, d = r["rect"][2] - r["rect"][0], r["rect"][3] - r["rect"][1]
+    for name, kind, (x, y), (ax, ay), size, (nx, ny) in entrances(room):
+        big = size >= 4 or kind in ("stair", "lift")
+        far = (w - x if nx > 0 else x) if nx else (d - y if ny > 0 else y)
+        ahead = min(AHEAD_M, (w if nx else d) / 2, far - 1.2) if big else CLEAR_M
+        n = int((size - 0.8) / 0.2) + 1
+        for k in range(3, int(max(CLEAR_M, ahead) / 0.2 + 0.5)):
+            for i in range(n):
+                t = 0.4 + 0.2 * i
+                if k * 0.2 + 0.2 > CLEAR_M and abs(t - size / 2) > CLEAR_M / 2:
+                    continue
+                px, py = x + ax * t + nx * k * 0.2, y + ay * t + ny * k * 0.2
+                if room not in CHECKS and hits(mine, px, py, 0.15):
+                    bad.append(f"who comes in at {name} runs into furniture at {px:.1f},{py:.1f}")
+                    break
+            else:
+                continue
+            break
+        if big:
+            main.append((name, x + ax * size / 2 + nx * 1.45, y + ay * size / 2 + ny * 1.45))
+    if len(main) > 1 and min(w, d) >= 8:
+        step, half = 0.25, CLEAR_M / 2 - 0.05
+        shaft = [box(*a, 9, (0, 0), 0) for _, a in shafts(room)]
+
+        def joined(boxes):
+            free = {(i, j) for i in range(int(w / step)) for j in range(int(d / step))
+                    if FACE + half < i * step < w - FACE - half and FACE + half < j * step < d - FACE - half
+                    and not hits(boxes, i * step, j * step, half)}
+            start = lambda x, y: next(((i, j) for i in range(int(x / step) - 2, int(x / step) + 4) for j in range(int(y / step) - 2, int(y / step) + 4) if (i, j) in free), None)
+            seen, todo = set(), deque([start(*main[0][1:])])
+            while todo:
+                at = todo.popleft()
+                if at in free and at not in seen:
+                    seen.add(at)
+                    todo.extend(((at[0] + a, at[1] + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))))
+            return {name for name, x, y in main if start(x, y) in seen}
+
+        # What the plan itself makes narrow is not the furniture's fault.
+        for name in sorted(joined(plan + shaft) - joined(mine + plan + shaft)):
+            bad.append(f"no way of {CLEAR_M} m from {main[0][0]} to {name}")
+    return bad
+
+
 def walk(room, boxes, uses):
     """Problems of a room for people on foot."""
     r = ROOMS[room]
@@ -157,6 +242,70 @@ def walk(room, boxes, uses):
     return bad
 
 
+def reach_of(q, facts):
+    """Footprint of a placed piece as x0, y0, x1, y1, and its top."""
+    piece, x, y, z, turn, _ = q
+    (x0, y0, z0), (x1, y1, z1) = facts[piece]["bounds"]
+    points = [turned(a, b, turn) for a in (x0, x1) for b in (y0, y1)]
+    xs, ys = [x + p[0] for p in points], [y + p[1] for p in points]
+    return min(xs), min(ys), max(xs), max(ys), z + z1
+
+
+def walls(room, rows, placed, facts):
+    """What hangs on a wall, by side, as row numbers; what stands on it hangs too."""
+    w, d = ROOMS[room]["rect"][2] - ROOMS[room]["rect"][0], ROOMS[room]["rect"][3] - ROOMS[room]["rect"][1]
+    side, out = {}, {}
+    for i, (r, q) in enumerate(zip(rows, placed)):
+        if "on" in r:
+            side[id(r)] = side.get(id(r["on"]))
+        else:
+            x0, y0, x1, y1, _ = reach_of(q, facts)
+            at = {0: ("n", d - y1), 90: ("w", x0), 180: ("s", y0), 270: ("e", w - x1)}.get(round(q[4] % 360))
+            if at and at[1] < 0.5 and (facts[q[0]]["bounds"][0][2] > CUT_CLEAR or q[0] in PANELS):
+                side[id(r)] = at[0]
+        if side.get(id(r)):
+            out.setdefault(side[id(r)], []).append(i)
+    return out
+
+
+def tall(room, placed, facts):
+    """What hides large print on the walls: see station-wall-signs.ts, which looks down at 35 degrees."""
+    w, d = ROOMS[room]["rect"][2] - ROOMS[room]["rect"][0], ROOMS[room]["rect"][3] - ROOMS[room]["rect"][1]
+    out = set()
+    for q in placed:
+        x0, y0, x1, y1, top = reach_of(q, facts)
+        if top > 1.5 and min(x0, y0, w - x1, d - y1) < (top - 1.4) / 0.7:
+            out.add((x0, y0, x1, y1, top))
+    # Neighbours in a row are one box.
+    row = sorted([round(v, 1) for v in a] for a in out)
+    for k in (0, 1):
+        row.sort(key=lambda a: (a[1 - k], a[3 - k], a[4], a[k]))
+        joined = []
+        for a in row:
+            b = joined[-1] if joined else None
+            if b and all(abs(a[i] - b[i]) < 0.35 for i in (1 - k, 3 - k, 4)) and a[k] < b[k + 2] + 0.5:
+                b[k + 2] = max(a[k + 2], b[k + 2])
+                b[1 - k], b[3 - k], b[4] = min(a[1 - k], b[1 - k]), max(a[3 - k], b[3 - k]), max(a[4], b[4])
+            else:
+                joined.append(a)
+        row = joined
+    return sorted(row)
+
+
+def goods_of(used, facts):
+    """Places for goods on the furniture that stands somewhere: x, y, z, turn, then along, up and out of the box, and how it is held."""
+    out = {}
+    for name in sorted(used):
+        rows = [[*s["at"], s["turnDeg"], *s["box"]] + ([s["hold"]] if s["hold"] != "flat" else []) for s in facts[name].get("sockets", ()) if s["name"].startswith("goods.")]
+        if rows and facts[name]["group"] != "security":
+            out[name] = [[num(v) if isinstance(v, (int, float)) else v for v in r] for r in rows]
+    return out
+
+
+def num(v):
+    return round(v, 3) + 0.0
+
+
 def check(room, placed, facts):
     r = ROOMS[room]
     w, d = r["rect"][2] - r["rect"][0], r["rect"][3] - r["rect"][1]
@@ -202,15 +351,14 @@ def check(room, placed, facts):
                         for o in PLAN["doors"])
             if z < 0.3 and not open_:
                 uses.append((piece, u["kind"], x + ux, y + uy))
-    return bad + walk(room, mine + plan, uses)
+    return bad + arrive(room, mine, plan) + walk(room, mine + plan, uses)
 
 
 def main():
     argv = sys.argv[1:]
     facts = {p["id"]: p for p in rooms.FACTS}
     only = [a for a in argv if a in rooms.SCENES]
-    out, blocks, faults, total = {}, {}, 0, 0
-    num = lambda v: round(v, 3) + 0.0
+    out, blocks, hung, high, faults, total = {}, {}, {}, {}, 0, 0
     for scene, make in rooms.SCENES.items():
         if only and scene not in only:
             continue
@@ -225,6 +373,11 @@ def main():
         rows = [[q[0], num(q[1] + x0), num(q[2] + y0), num(q[3]), num(q[4] % 360)] + ([q[5]] if q[5] != "faction" else []) for _, q in drawn]
         assert room.id not in out, room.id
         out[room.id] = rows
+        if on := walls(room.id, [p for p, _ in drawn], [q for _, q in drawn], facts):
+            hung[room.id] = on
+        x, y = x0, y0
+        if boxes := tall(room.id, [q for _, q in drawn], facts):
+            high[room.id] = [[num(v) for v in (a + x, b + y, c + x, d + y, top)] for a, b, c, d, top in boxes]
         blocks[room.id] = [[num(b[0] + x0), num(b[1] + y0), num(2 * b[2]), num(2 * b[3]), num(b[6])] + ([num(t % 180)] if t % 180 else [])
                            for b, t in boxes_with_turn([q for _, q in drawn], facts)]
         tri = sum(facts[q[0]]["lod0"]["triangles"] for q in placed)
@@ -234,7 +387,9 @@ def main():
     head = dict(schema="sidereal.station-furnish/1", plan=PLAN["id"], revision=PLAN["revision"])
     text = "{\n" + "".join(f'  "{k}": {json.dumps(v)},\n' for k, v in head.items())
     block = lambda name, rows: f'  "{name}": {{\n' + ",\n".join(f'    "{k}": [\n      ' + ",\n      ".join(json.dumps(r) for r in v) + "\n    ]" if v else f'    "{k}": []' for k, v in rows.items()) + "\n  }"
-    text += block("rooms", out) + ",\n" + block("blockers", blocks) + "\n}\n"
+    text += block("rooms", out) + ",\n" + block("blockers", blocks) + ",\n" + block("high", high)
+    text += ",\n" + block("goods", goods_of({r[0] for rows in out.values() for r in rows}, facts))
+    text += ',\n  "hung": {\n' + ",\n".join(f'    "{k}": {json.dumps(v)}' for k, v in hung.items()) + "\n  }\n}\n"
     print(len(out), "rooms", total, "triangles", faults, "faults")
     if only or "FURNISH_PIECES" in os.environ:
         return
