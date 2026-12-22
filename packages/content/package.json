@@ -24,6 +24,7 @@
     "./crew-voxel-bundle": "./src/crew-voxel-bundle.ts",
     "./crew-study": "./src/crew-study.ts",
     "./crew-arsenal": "./src/crew-arsenal.ts",
+    "./faction-issue": "./src/faction-issue.ts",
     "./crew-gaits": "./src/crew-gaits.ts",
     "./crew-pack-mounts": "./src/crew-pack-mounts.ts",
     "./weapon-feel": "./src/weapon-feel.ts",

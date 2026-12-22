@@ -74,6 +74,7 @@ const ARSENAL_GROUPS: Readonly<Record<string, string>> = {
   "arsenal-looks-r001": "Themed armour",
   "arsenal-clothing-r001": "New clothing",
   "arsenal-epics-r001": "Epic armour",
+  "arsenal-security-r001": "Common Watch",
 };
 /** "Drifter", "Garrison beret", or "Drifter neck" for a piece that is a set of its own. */
 const setName = (set: string, family: string) =>
