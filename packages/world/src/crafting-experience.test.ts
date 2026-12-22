@@ -81,6 +81,14 @@ test(
     expect(state().loads["alloy-sheet"]).toEqual([{ by: characterId, n: 2 }]);
     move("alloy-sheet", 1, carried("alloy-sheet").id);
 
+    // Loaded nine hours ago as far as the bay knows; switching it on counts as a visit.
+    db.shipRepairBay.deviceId.update({
+      ...row(),
+      stateJson: JSON.stringify({
+        ...state(),
+        seen: { [characterId]: state().seen[characterId] - 9 * 3_600_000 },
+      }),
+    });
     enable(true);
     // The power grid starts in the first full steps.
     world.stepWorldTicks(4);
@@ -108,6 +116,29 @@ test(
       ]),
     ).toEqual([["industry", BigInt(earned)]]);
     world.stepShipPowerTicks(200);
+    expect(db.characterProgress.characterId.find(characterId)).toEqual(paid);
+    expect(state()).not.toHaveProperty("seen");
+    // Left alone for more than eight hours it still makes the goods, but earns nothing more.
+    db.shipRepairBay.deviceId.update({
+      ...row(),
+      stateJson: JSON.stringify({
+        ...state(),
+        stock: { ...state().stock, "alloy-sheet": 1, "pressure-seal": 1 },
+        loads: {
+          "alloy-sheet": [{ by: characterId, n: 1 }],
+          "pressure-seal": [{ by: characterId, n: 1 }],
+        },
+        seen: {
+          [characterId]:
+            Number(harness.clock.now().microsSinceUnixEpoch / 1000n) -
+            EXPERIENCE.awayMs -
+            1000,
+        },
+      }),
+    });
+    const made = state().stock["patch-kit"];
+    world.stepShipPowerTicks(140);
+    expect(state().stock["patch-kit"]).toBe(made + 2);
     expect(db.characterProgress.characterId.find(characterId)).toEqual(paid);
   },
 );

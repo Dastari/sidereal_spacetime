@@ -245,6 +245,25 @@ export function studySlingTransform(
   };
 }
 
+/** A holstered barrel points down and the item's top faces forward: raise it along the barrel, and turn a
+ * blade, which stands on that top, down and back. */
+export function hangAtHip(
+  root: TransformNode,
+  hip: { liftM: number; slantDeg?: number },
+) {
+  const rest = root.rotationQuaternion!;
+  root.position.addInPlace(
+    new Vector3(0, 0, hip.liftM).applyRotationQuaternion(rest),
+  );
+  if (hip.slantDeg)
+    root.rotationQuaternion = rest.multiply(
+      Quaternion.RotationAxis(
+        Vector3.Right(),
+        -Math.PI / 2 - (hip.slantDeg * Math.PI) / 180,
+      ),
+    );
+}
+
 /** How far a weapon carried on the leg has to move in, in its joint's frame, once it is shown at
  * this scale, to touch what its full size did. */
 function holsterGap(
@@ -488,6 +507,8 @@ export function createVoxelHeldItem(
         h.visual.root.position.addInPlace(
           (h.gap ??= holsterGap(h.visual.root, rest, scale)),
         );
+      const hip = sourceItem(h.item)?.hip;
+      if (hip) hangAtHip(h.visual.root, hip);
       settle(h);
       if (name === "back") sling(h);
       crew.setArmedClass(null);

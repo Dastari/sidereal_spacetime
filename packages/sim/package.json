@@ -105,6 +105,7 @@
     "./component-catalogs": "./src/component-catalogs.ts",
     "./pinned-definitions": "./src/pinned-definitions.ts",
     "./flight-frame": "./src/flight-frame.ts",
+    "./flight-angle": "./src/flight-angle.ts",
     "./system-map": "./src/system-map.ts",
     "./space-background": "./src/space-background.ts",
     "./zones": "./src/zones.ts",

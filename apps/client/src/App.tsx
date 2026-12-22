@@ -198,6 +198,7 @@ import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
+import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
 import {
   activeAppearance,
   activeCharacter,
@@ -398,6 +399,8 @@ export default function App({
   const [reducedMotion, setReducedMotion] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
+  const [flashChoice, setFlashChoice] = useState(readReducedFlash);
+  const reducedFlash = flashChoice ?? reducedMotion;
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
   const [loadStage, setLoadStage] = useState("connecting");
@@ -517,6 +520,7 @@ export default function App({
     sprinting: false,
     vistaId,
     reducedMotion,
+    reducedFlash,
     bodies: [] as SpaceBodyRow[],
   });
   const installedSceneKey = useRef<string | undefined>(undefined);
@@ -2290,6 +2294,7 @@ export default function App({
     pending,
     vistaId,
     reducedMotion,
+    reducedFlash,
     destinations: bodyDestinations(navigationBodies),
   };
 
@@ -3324,6 +3329,10 @@ export default function App({
                   },
                   vista: setVistaId,
                   motion: setReducedMotion,
+                  flash(reduced) {
+                    setFlashChoice(reduced);
+                    writeReducedFlash(reduced);
+                  },
                   camera: () => view.current?.resetCamera(),
                   diagnostics: (enabled) =>
                     view.current?.getDiagnostics(enabled),
@@ -4127,6 +4136,7 @@ export default function App({
           ? autopilot.waypoint
           : undefined,
       reducedMotion,
+      reducedFlash,
       bodies: !staticConstruction ? navigationBodies : [],
     };
     view.current?.update(sceneState.current);
@@ -4166,6 +4176,7 @@ export default function App({
     seated,
     vistaId,
     reducedMotion,
+    reducedFlash,
     status,
     error,
     modelStatus,

@@ -23,6 +23,7 @@ import { studyCrewPalette } from "./crew-study-materials";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { createVoxelItemVisual } from "../equipment/voxel-items";
+import { LEGENDARY_GUNS } from "@sidereal/content/legendary-guns";
 import {
   createVoxelHeldItem,
   studyHolsterTransform,
@@ -286,6 +287,40 @@ describe("immutable provisional crew study", () => {
     expect(studyItemLod(20, "lod1")).toBe("lod1");
     held.set(null);
     expect(held.visual).toBeUndefined();
+    held.dispose();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+
+  it("hangs every legendary gun of the hip clear of the floor", async () => {
+    const { scene, engine, crew } = await load();
+    const held = createVoxelHeldItem(scene, crew, {
+      resting: () => true,
+      loadVisual: (s, parent, id, options) =>
+        createVoxelItemVisual(s, parent, id, {
+          ...options,
+          source: urlBytes(
+            crewStudyUrl(
+              CREW_STUDY.items[`item.${id.replace(/-/g, "_")}`].files.lod0.file,
+            ),
+          ),
+        }),
+    });
+    const hip = LEGENDARY_GUNS.filter(
+      (g) =>
+        CREW_STUDY.items[`item.${g.id.replace(/-/g, "_")}`].holster === "hip.R",
+    );
+    expect(hip.length).toBeGreaterThan(3);
+    for (const g of hip) {
+      held.set(g.id);
+      await vi.waitFor(() => expect(held.itemId).toBe(g.id));
+      await vi.waitFor(() => expect(held.phase, g.id).toBe("stowed"));
+      const { min, max } = held.visual!.root.getHierarchyBoundingVectors(true);
+      expect(min.y, g.id).toBeGreaterThan(0.01);
+      // Nor does it stand out in front like a lance.
+      expect(max.y, g.id).toBeLessThan(1.3);
+    }
     held.dispose();
     crew.dispose();
     scene.dispose();

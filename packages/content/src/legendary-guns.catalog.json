@@ -1,6 +1,6 @@
 {
   "revision": "legendary-guns-r001",
-  "sourceCommit": "544ef0180dbb8ee6bbb274c3e04896e74cafb65d",
+  "sourceCommit": "a89ab6f9a5b4b71542c141bffb64cee1c19429b5",
   "items": {
     "item.legend_hr12_bailiff": {
       "class": "pistol",
@@ -20,6 +20,9 @@
           "bytes": 41920,
           "tris": 468
         }
+      },
+      "hip": {
+        "liftM": 0.1344
       },
       "palette": {
         "suit_primary": "#33568f",
@@ -136,6 +139,9 @@
           "bytes": 50544,
           "tris": 596
         }
+      },
+      "hip": {
+        "liftM": 0.0734
       },
       "palette": {
         "suit_primary": "#66704a",
@@ -767,6 +773,1447 @@
         },
         "reload": {
           "frames": 36,
+          "loop": false,
+          "hold": false
+        }
+      }
+    },
+    "item.legend_lp4_proctor": {
+      "class": "pistol",
+      "two_handed": false,
+      "holster": "hip.R",
+      "handScale": 1.0,
+      "files": {
+        "lod0": {
+          "file": "items/legend_lp4_proctor.glb",
+          "sha256": "f3298cb45c64655758bd8193d7b75383a2ac5b32b6bb1d36192513435482ea7c",
+          "bytes": 122772,
+          "tris": 1668
+        },
+        "lod1": {
+          "file": "items/legend_lp4_proctor.lod1.glb",
+          "sha256": "827597562673361a987f31e61b469d55d61b548da5c1c35302d18b3763985715",
+          "bytes": 41032,
+          "tris": 456
+        }
+      },
+      "hip": {
+        "liftM": 0.0
+      },
+      "palette": {
+        "suit_primary": "#dfe2e4",
+        "suit_secondary": "#474d56",
+        "metal": "#8b929b",
+        "dark": "#17191d",
+        "accent": "#e2571e",
+        "emit": "#1fb6ff",
+        "emit_b": "#1fc8ff",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "metal": "metal",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.35,
+          "emit_b": 0.3,
+          "light": 0
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 0.35],
+              [1, 1.8],
+              [2, 1.2],
+              [4, 0.5],
+              [9, 0.35]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [1, 3.4],
+              [2, 1.8],
+              [4, 0.2],
+              [9, 0.3]
+            ],
+            "light": [
+              [0, 0],
+              [1, 1.0],
+              [2, 0.45],
+              [4, 0],
+              [9, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.35],
+              [5.0, 0.04],
+              [25.0, 0.04],
+              [25.6, 0.8],
+              [26.8, 0.08],
+              [27.4, 0.1],
+              [28.17, 1.4],
+              [29.0, 0.35]
+            ],
+            "emit_b": [
+              [0.0, 0.3],
+              [5.0, 0.03],
+              [25.6, 0.03],
+              [26.2, 0.5],
+              [27.4, 0.4],
+              [28.17, 2.2],
+              [29.0, 0.3]
+            ],
+            "light": [
+              [0.0, 0],
+              [27.4, 0],
+              [28.17, 0.35],
+              [29.0, 0]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.2,
+            "emit_b": 1.4,
+            "light": 0.3
+          },
+          "firing": {
+            "emit": 2.0,
+            "emit_b": 3.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 1.1,
+            "emit_b": 0.6,
+            "light": 0.12
+          },
+          "empty": {
+            "emit": 0.05,
+            "emit_b": 0.03
+          },
+          "reloading": {
+            "emit": 0.03,
+            "emit_b": 0
+          }
+        },
+        "heat": {
+          "perShot": 0.1,
+          "coolS": 2.5,
+          "showAt": 0.35
+        },
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "authoredStrength": {
+          "emit": 6.0,
+          "emit_b": 16.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35; the guns read at that level without bloom"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 9,
+          "loop": false,
+          "hold": false
+        },
+        "reload": {
+          "frames": 29,
+          "loop": false,
+          "hold": false
+        }
+      }
+    },
+    "item.legend_ls9_tandem": {
+      "class": "smg",
+      "two_handed": true,
+      "holster": "hip.R",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_ls9_tandem.glb",
+          "sha256": "4e37b664fbac50307b0c97af91c9d5f47dff9146cae5247da9efab00f4846765",
+          "bytes": 283980,
+          "tris": 4816
+        },
+        "lod1": {
+          "file": "items/legend_ls9_tandem.lod1.glb",
+          "sha256": "2730cf0a7992458b74a507685180cbaaf01b08a047f8132d6c9c215b431b6826",
+          "bytes": 74760,
+          "tris": 968
+        }
+      },
+      "hip": {
+        "liftM": 0.0
+      },
+      "palette": {
+        "suit_primary": "#d2601f",
+        "suit_secondary": "#474d56",
+        "metal": "#8b929b",
+        "dark": "#17191d",
+        "accent": "#f2f2ee",
+        "emit": "#1fb6ff",
+        "emit_b": "#1fc8ff",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "metal": "metal",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.35,
+          "emit_b": 0.3,
+          "light": 0
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 0.35],
+              [1, 1.6],
+              [2, 0.6],
+              [4, 1.6],
+              [6, 0.35]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [1, 3.0],
+              [2, 1.0],
+              [3, 0.5],
+              [4, 3.0],
+              [5, 1.0],
+              [6, 0.3]
+            ],
+            "light": [
+              [0, 0],
+              [1, 0.7],
+              [2, 0.2],
+              [3, 0],
+              [4, 0.7],
+              [5, 0.2],
+              [6, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.35],
+              [5.0, 0.04],
+              [25.0, 0.04],
+              [26.0, 0.8],
+              [28.0, 0.08],
+              [29.0, 0.1],
+              [30.86, 1.4],
+              [36.0, 0.35]
+            ],
+            "emit_b": [
+              [0.0, 0.3],
+              [5.0, 0.03],
+              [26.0, 0.03],
+              [27.0, 0.5],
+              [29.0, 0.4],
+              [30.86, 2.2],
+              [36.0, 0.3]
+            ],
+            "light": [
+              [0.0, 0],
+              [29.0, 0],
+              [30.86, 0.35],
+              [36.0, 0]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.2,
+            "emit_b": 1.4,
+            "light": 0.3
+          },
+          "firing": {
+            "emit": 2.0,
+            "emit_b": 3.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 1.1,
+            "emit_b": 0.6,
+            "light": 0.12
+          },
+          "empty": {
+            "emit": 0.05,
+            "emit_b": 0.03
+          },
+          "reloading": {
+            "emit": 0.03,
+            "emit_b": 0
+          }
+        },
+        "heat": {
+          "perShot": 0.06,
+          "coolS": 2.5,
+          "showAt": 0.35
+        },
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1, 4]
+        },
+        "steady": null,
+        "authoredStrength": {
+          "emit": 6.0,
+          "emit_b": 16.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35; the guns read at that level without bloom"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 6,
+          "loop": true,
+          "hold": false
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "hold": false
+        }
+      }
+    },
+    "item.legend_pc17_vedette": {
+      "class": "carbine",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_pc17_vedette.glb",
+          "sha256": "6292a000cc0bd51ee1f596875e45c8fc451723e3064b3d12de11f76cab2f3b7f",
+          "bytes": 324244,
+          "tris": 6012
+        },
+        "lod1": {
+          "file": "items/legend_pc17_vedette.lod1.glb",
+          "sha256": "2d2bfc372f1e5451c17444a3b20cb0f049a95841cc4a17739ddc904983ce480f",
+          "bytes": 66092,
+          "tris": 850
+        }
+      },
+      "palette": {
+        "suit_primary": "#6d4bb0",
+        "suit_secondary": "#474d56",
+        "metal": "#8b929b",
+        "dark": "#17191d",
+        "accent": "#f0c23a",
+        "emit": "#ff1fb4",
+        "emit_b": "#ff2fc0",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "metal": "metal",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.35,
+          "emit_b": 0.3,
+          "light": 0
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 0.35],
+              [1, 1.8],
+              [2, 1.2],
+              [4, 0.5],
+              [6, 0.35]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [1, 3.4],
+              [2, 1.8],
+              [4, 0.2],
+              [6, 0.3]
+            ],
+            "light": [
+              [0, 0],
+              [1, 0.9],
+              [2, 0.45],
+              [4, 0],
+              [6, 0]
+            ]
+          },
+          "charge": {
+            "emit": [
+              [0, 0.35],
+              [18, 1.2]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [7, 0.6],
+              [18, 2.0]
+            ],
+            "light": [
+              [0, 0],
+              [18, 0.35]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.35],
+              [5.87, 0.04],
+              [25.0, 0.04],
+              [25.83, 0.8],
+              [27.5, 0.08],
+              [29.17, 0.1],
+              [30.86, 1.4],
+              [36.0, 0.35]
+            ],
+            "emit_b": [
+              [0.0, 0.3],
+              [5.87, 0.03],
+              [25.83, 0.03],
+              [26.67, 0.5],
+              [29.17, 0.4],
+              [30.86, 2.2],
+              [36.0, 0.3]
+            ],
+            "light": [
+              [0.0, 0],
+              [29.17, 0],
+              [30.86, 0.35],
+              [36.0, 0]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.2,
+            "emit_b": 1.4,
+            "light": 0.3
+          },
+          "firing": {
+            "emit": 2.0,
+            "emit_b": 3.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 1.1,
+            "emit_b": 0.6,
+            "light": 0.12
+          },
+          "empty": {
+            "emit": 0.05,
+            "emit_b": 0.03
+          },
+          "reloading": {
+            "emit": 0.03,
+            "emit_b": 0
+          }
+        },
+        "heat": {
+          "perShot": 0.1,
+          "coolS": 2.5,
+          "showAt": 0.35
+        },
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "authoredStrength": {
+          "emit": 6.0,
+          "emit_b": 16.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35; the guns read at that level without bloom"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 6,
+          "loop": false,
+          "hold": false
+        },
+        "charge": {
+          "frames": 18,
+          "loop": false,
+          "hold": true
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "hold": false
+        }
+      }
+    },
+    "item.legend_la8_halyard": {
+      "class": "rifle",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_la8_halyard.glb",
+          "sha256": "54c54d16a2dbc98de51178b273859a425335d0b9c038538dab52600e98c430a6",
+          "bytes": 227828,
+          "tris": 3540
+        },
+        "lod1": {
+          "file": "items/legend_la8_halyard.lod1.glb",
+          "sha256": "2dc84228f83b28843da716a332eccc5b59d45b8a323e522fe8060a1e59b9b717",
+          "bytes": 62996,
+          "tris": 736
+        }
+      },
+      "palette": {
+        "suit_primary": "#2f55a8",
+        "suit_secondary": "#474d56",
+        "metal": "#8b929b",
+        "dark": "#17191d",
+        "accent": "#f0f0ea",
+        "emit": "#1fb6ff",
+        "emit_b": "#1fc8ff",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "metal": "metal",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.35,
+          "emit_b": 0.3,
+          "light": 0
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 0.35],
+              [1, 1.8],
+              [2, 1.2],
+              [4, 0.5],
+              [5, 0.35]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [1, 3.4],
+              [2, 1.8],
+              [4, 0.2],
+              [5, 0.3]
+            ],
+            "light": [
+              [0, 0],
+              [1, 0.8],
+              [2, 0.45],
+              [4, 0],
+              [5, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.35],
+              [5.0, 0.04],
+              [25.0, 0.04],
+              [25.71, 0.8],
+              [27.14, 0.08],
+              [29.29, 0.1],
+              [30.86, 1.4],
+              [36.0, 0.35]
+            ],
+            "emit_b": [
+              [0.0, 0.3],
+              [5.0, 0.03],
+              [25.71, 0.03],
+              [26.43, 0.5],
+              [29.29, 0.4],
+              [30.86, 2.2],
+              [36.0, 0.3]
+            ],
+            "light": [
+              [0.0, 0],
+              [29.29, 0],
+              [30.86, 0.35],
+              [36.0, 0]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.2,
+            "emit_b": 1.4,
+            "light": 0.3
+          },
+          "firing": {
+            "emit": 2.0,
+            "emit_b": 3.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 1.1,
+            "emit_b": 0.6,
+            "light": 0.12
+          },
+          "empty": {
+            "emit": 0.05,
+            "emit_b": 0.03
+          },
+          "reloading": {
+            "emit": 0.03,
+            "emit_b": 0
+          }
+        },
+        "heat": {
+          "perShot": 0.1,
+          "coolS": 2.5,
+          "showAt": 0.35
+        },
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "authoredStrength": {
+          "emit": 6.0,
+          "emit_b": 16.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35; the guns read at that level without bloom"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 5,
+          "loop": false,
+          "hold": false
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "hold": false
+        }
+      }
+    },
+    "item.legend_am20_headland": {
+      "class": "rail",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_am20_headland.glb",
+          "sha256": "0bdeb9e8009f4dde0b919dcf08ff3dae0f5eac44fbcf3ae06cf4747711d35f22",
+          "bytes": 364724,
+          "tris": 6400
+        },
+        "lod1": {
+          "file": "items/legend_am20_headland.lod1.glb",
+          "sha256": "7551b2a1b5011e96e0c181c94ec4931a3a8298e9bb8810a1cbe915f69f4df8a6",
+          "bytes": 83720,
+          "tris": 1060
+        }
+      },
+      "palette": {
+        "suit_primary": "#cfd3cf",
+        "suit_secondary": "#474d56",
+        "metal": "#8b929b",
+        "dark": "#17191d",
+        "accent": "#d2521c",
+        "emit": "#ff9a2e",
+        "emit_b": "#c81e08",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "metal": "metal",
+        "accent": "plastic_colour",
+        "heat": "emissive"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 1,
+          "heat": 0,
+          "light": 0
+        },
+        "clips": {
+          "fire": {
+            "light": [
+              [0, 0],
+              [1, 1.0],
+              [2, 0.35],
+              [3, 0],
+              [26, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 1],
+              [4.0, 0.2],
+              [25.0, 0.2],
+              [25.45, 1.8],
+              [26.36, 0.3],
+              [29.55, 0.3],
+              [30.0, 2.0],
+              [36.0, 1]
+            ]
+          }
+        },
+        "states": {
+          "charging": {},
+          "firing": {
+            "heat": 0.15,
+            "light": 1
+          },
+          "hot": {
+            "heat": 1
+          },
+          "empty": {
+            "emit": 0.12
+          },
+          "reloading": {
+            "emit": 0.3
+          }
+        },
+        "heat": {
+          "perShot": 0.34,
+          "coolS": 2.5,
+          "showAt": 0.35
+        },
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "authoredStrength": {
+          "emit": 8.0,
+          "heat": 12.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35; the guns read at that level without bloom"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 26,
+          "loop": false,
+          "hold": false
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "hold": false
+        },
+        "deploy": {
+          "frames": 19,
+          "loop": false,
+          "hold": false
+        }
+      }
+    },
+    "item.legend_lx14_plumbline": {
+      "class": "rail",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_lx14_plumbline.glb",
+          "sha256": "52cb0427305212815514d9002eff25383fdd33034fad3d7052e3e5e096490369",
+          "bytes": 268328,
+          "tris": 4344
+        },
+        "lod1": {
+          "file": "items/legend_lx14_plumbline.lod1.glb",
+          "sha256": "441d083401e24ab6f58bf5837cb0f4b3e07c7cf9e4ca01923739b78ac41845ea",
+          "bytes": 77056,
+          "tris": 932
+        }
+      },
+      "palette": {
+        "suit_primary": "#69a6c8",
+        "suit_secondary": "#474d56",
+        "metal": "#8b929b",
+        "dark": "#17191d",
+        "accent": "#f0c23a",
+        "emit": "#1fb6ff",
+        "emit_b": "#1fc8ff",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "metal": "metal",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.35,
+          "emit_b": 0.3,
+          "light": 0
+        },
+        "clips": {
+          "charge": {
+            "emit": [
+              [0, 0.35],
+              [24, 1.2]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [10, 0.6],
+              [24, 2.0]
+            ],
+            "light": [
+              [0, 0],
+              [24, 0.35]
+            ]
+          },
+          "fire": {
+            "emit": [
+              [0, 0.35],
+              [1, 2.0],
+              [4, 1.4],
+              [18, 0.5],
+              [26, 0.35]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [1, 3.8],
+              [3, 0.4],
+              [6, 0.9],
+              [18, 0.3],
+              [26, 0.3]
+            ],
+            "light": [
+              [0, 0],
+              [1, 1],
+              [3, 0.2],
+              [26, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.35],
+              [4.0, 0.04],
+              [24.17, 0.04],
+              [25.0, 0.8],
+              [26.67, 0.08],
+              [29.17, 0.1],
+              [30.75, 1.4],
+              [36.0, 0.35]
+            ],
+            "emit_b": [
+              [0.0, 0.3],
+              [4.0, 0.03],
+              [25.0, 0.03],
+              [25.83, 0.5],
+              [29.17, 0.4],
+              [30.75, 2.2],
+              [36.0, 0.3]
+            ],
+            "light": [
+              [0.0, 0],
+              [29.17, 0],
+              [30.75, 0.35],
+              [36.0, 0]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.2,
+            "emit_b": 1.4,
+            "light": 0.3
+          },
+          "firing": {
+            "emit": 2.0,
+            "emit_b": 3.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 1.1,
+            "emit_b": 0.6,
+            "light": 0.12
+          },
+          "empty": {
+            "emit": 0.05,
+            "emit_b": 0.03
+          },
+          "reloading": {
+            "emit": 0.03,
+            "emit_b": 0
+          }
+        },
+        "heat": {
+          "perShot": 0.34,
+          "coolS": 2.5,
+          "showAt": 0.35
+        },
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "authoredStrength": {
+          "emit": 6.0,
+          "emit_b": 16.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35; the guns read at that level without bloom"
+      },
+      "clipInfo": {
+        "charge": {
+          "frames": 24,
+          "loop": false,
+          "hold": true
+        },
+        "fire": {
+          "frames": 26,
+          "loop": false,
+          "hold": false
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "hold": false
+        },
+        "deploy": {
+          "frames": 17,
+          "loop": false,
+          "hold": false
+        }
+      }
+    },
+    "item.legend_pr2_overmatch": {
+      "class": "rail",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_pr2_overmatch.glb",
+          "sha256": "4cfe5a63ae8627664c08f4117ebbcb3b6ce6bb44ed160ed2da9fbd12143ab013",
+          "bytes": 344744,
+          "tris": 5688
+        },
+        "lod1": {
+          "file": "items/legend_pr2_overmatch.lod1.glb",
+          "sha256": "cb8eb54dac1dd4c25bed36a9a901efe5cfcc411200e43803796f6de5697fdede",
+          "bytes": 84676,
+          "tris": 1060
+        }
+      },
+      "palette": {
+        "suit_primary": "#a87a3e",
+        "suit_secondary": "#474d56",
+        "metal": "#8b929b",
+        "dark": "#17191d",
+        "accent": "#f2f2ee",
+        "emit": "#ff1fb4",
+        "emit_b": "#ff2fc0",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "metal": "metal",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.35,
+          "emit_b": 0.3,
+          "light": 0
+        },
+        "clips": {
+          "charge": {
+            "emit": [
+              [0, 0.35],
+              [28, 1.2]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [10, 0.6],
+              [28, 2.0]
+            ],
+            "light": [
+              [0, 0],
+              [28, 0.35]
+            ]
+          },
+          "fire": {
+            "emit": [
+              [0, 0.35],
+              [1, 2.2],
+              [4, 0.8],
+              [12, 0.1],
+              [20, 0.35]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [1, 4.0],
+              [3, 0.8],
+              [7, 0.08],
+              [20, 0.3]
+            ],
+            "light": [
+              [0, 0],
+              [1, 1],
+              [3, 0.3],
+              [20, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.35],
+              [5.0, 0.04],
+              [25.0, 0.04],
+              [25.71, 0.8],
+              [27.14, 0.08],
+              [29.29, 0.1],
+              [30.67, 1.4],
+              [36.0, 0.35]
+            ],
+            "emit_b": [
+              [0.0, 0.3],
+              [5.0, 0.03],
+              [25.71, 0.03],
+              [26.43, 0.5],
+              [29.29, 0.4],
+              [30.67, 2.2],
+              [36.0, 0.3]
+            ],
+            "light": [
+              [0.0, 0],
+              [29.29, 0],
+              [30.67, 0.35],
+              [36.0, 0]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.2,
+            "emit_b": 1.4,
+            "light": 0.3
+          },
+          "firing": {
+            "emit": 2.0,
+            "emit_b": 3.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 1.1,
+            "emit_b": 0.6,
+            "light": 0.12
+          },
+          "empty": {
+            "emit": 0.05,
+            "emit_b": 0.03
+          },
+          "reloading": {
+            "emit": 0.03,
+            "emit_b": 0
+          }
+        },
+        "heat": {
+          "perShot": 0.34,
+          "coolS": 2.5,
+          "showAt": 0.35
+        },
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "authoredStrength": {
+          "emit": 6.0,
+          "emit_b": 16.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35; the guns read at that level without bloom"
+      },
+      "clipInfo": {
+        "charge": {
+          "frames": 28,
+          "loop": false,
+          "hold": true
+        },
+        "fire": {
+          "frames": 20,
+          "loop": false,
+          "hold": false
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "hold": false
+        },
+        "deploy": {
+          "frames": 17,
+          "loop": false,
+          "hold": false
+        }
+      }
+    },
+    "item.legend_ps16_scour": {
+      "class": "shotgun",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/legend_ps16_scour.glb",
+          "sha256": "b75c1607850269c537429f182ab94ada808df1f1fe24c6b038ea02dab8487091",
+          "bytes": 371928,
+          "tris": 5460
+        },
+        "lod1": {
+          "file": "items/legend_ps16_scour.lod1.glb",
+          "sha256": "dd7ca26cbfe5a3360312aaec799a9269726c712d5842167b0dbe82f1f8bb6361",
+          "bytes": 107684,
+          "tris": 1404
+        }
+      },
+      "palette": {
+        "suit_primary": "#b23434",
+        "suit_secondary": "#474d56",
+        "metal": "#8b929b",
+        "dark": "#17191d",
+        "accent": "#f2f2ee",
+        "emit": "#ff1fb4",
+        "emit_b": "#ff2fc0",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "metal": "metal",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.35,
+          "emit_b": 0.3,
+          "light": 0
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 0.35],
+              [1, 1.8],
+              [2, 1.2],
+              [7, 0.5],
+              [14, 0.35]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [1, 3.4],
+              [2, 1.8],
+              [7, 0.2],
+              [14, 0.3]
+            ],
+            "light": [
+              [0, 0],
+              [1, 1.0],
+              [2, 0.45],
+              [7, 0],
+              [14, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0.0, 0.35],
+              [4.44, 0.04],
+              [24.2, 0.04],
+              [25.0, 0.8],
+              [26.43, 0.08],
+              [29.29, 0.1],
+              [30.86, 1.4],
+              [36.0, 0.35]
+            ],
+            "emit_b": [
+              [0.0, 0.3],
+              [4.44, 0.03],
+              [25.0, 0.03],
+              [25.71, 0.5],
+              [29.29, 0.4],
+              [30.86, 2.2],
+              [36.0, 0.3]
+            ],
+            "light": [
+              [0.0, 0],
+              [29.29, 0],
+              [30.86, 0.35],
+              [36.0, 0]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.2,
+            "emit_b": 1.4,
+            "light": 0.3
+          },
+          "firing": {
+            "emit": 2.0,
+            "emit_b": 3.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 1.1,
+            "emit_b": 0.6,
+            "light": 0.12
+          },
+          "empty": {
+            "emit": 0.05,
+            "emit_b": 0.03
+          },
+          "reloading": {
+            "emit": 0.03,
+            "emit_b": 0
+          }
+        },
+        "heat": {
+          "perShot": 0.2,
+          "coolS": 2.5,
+          "showAt": 0.35
+        },
+        "shot": {
+          "socket": "socket.muzzle",
+          "clip": "fire",
+          "channel": "light",
+          "frames": [1]
+        },
+        "steady": null,
+        "authoredStrength": {
+          "emit": 6.0,
+          "emit_b": 16.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35; the guns read at that level without bloom"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 14,
+          "loop": false,
+          "hold": false
+        },
+        "reload": {
+          "frames": 36,
+          "loop": false,
+          "hold": false
+        }
+      }
+    },
+    "item.legend_cb1_shearline": {
+      "class": "melee",
+      "two_handed": false,
+      "holster": "hip.R",
+      "handScale": 1.0,
+      "files": {
+        "lod0": {
+          "file": "items/legend_cb1_shearline.glb",
+          "sha256": "fbbde0cb398f435e97401d32fb6a12f3b183ffdb67ccb58fa8883f68f368784d",
+          "bytes": 145716,
+          "tris": 2284
+        },
+        "lod1": {
+          "file": "items/legend_cb1_shearline.lod1.glb",
+          "sha256": "8131c1646e3409aabf98f29fdd9494fba1fdb6747118cc7b5341ca2a9239b97d",
+          "bytes": 36856,
+          "tris": 402
+        }
+      },
+      "hip": {
+        "liftM": 0.0843,
+        "slantDeg": 50
+      },
+      "palette": {
+        "suit_primary": "#c23a22",
+        "suit_secondary": "#474d56",
+        "metal": "#8b929b",
+        "dark": "#17191d",
+        "accent": "#f2f2ee",
+        "emit": "#1fb6ff",
+        "emit_b": "#1fc8ff",
+        "glass": "#7fd8ff"
+      },
+      "ownColours": true,
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "metal": "metal",
+        "accent": "plastic_colour"
+      },
+      "lights": {
+        "fps": 24,
+        "interpolation": "linear",
+        "rest": {
+          "emit": 0.35,
+          "emit_b": 0.3,
+          "light": 0
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 0.35],
+              [3, 1.4],
+              [12, 0.35]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [1, 2.6],
+              [3, 3.2],
+              [7, 1.0],
+              [12, 0.3]
+            ],
+            "light": [
+              [0, 0],
+              [1, 0.5],
+              [3, 0.9],
+              [7, 0.2],
+              [12, 0]
+            ]
+          },
+          "charge": {
+            "emit": [
+              [0, 0.35],
+              [16, 1.2]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [6, 0.6],
+              [16, 2.0]
+            ],
+            "light": [
+              [0, 0],
+              [16, 0.35]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 0.35],
+              [8, 0.04],
+              [30, 0.04],
+              [31, 0.8],
+              [33, 0.08],
+              [35, 0.1],
+              [37, 1.4],
+              [40, 0.35]
+            ],
+            "emit_b": [
+              [0, 0.3],
+              [8, 0.03],
+              [31, 0.03],
+              [32, 0.5],
+              [35, 0.4],
+              [37, 2.2],
+              [40, 0.3]
+            ],
+            "light": [
+              [0, 0],
+              [35, 0],
+              [37, 0.35],
+              [40, 0]
+            ]
+          }
+        },
+        "states": {
+          "charging": {
+            "emit": 1.2,
+            "emit_b": 1.4,
+            "light": 0.3
+          },
+          "firing": {
+            "emit": 2.0,
+            "emit_b": 3.4,
+            "light": 1
+          },
+          "hot": {
+            "emit": 1.1,
+            "emit_b": 0.6,
+            "light": 0.12
+          },
+          "empty": {
+            "emit": 0.05,
+            "emit_b": 0.03
+          },
+          "reloading": {
+            "emit": 0.03,
+            "emit_b": 0
+          }
+        },
+        "heat": {
+          "perShot": 0.1,
+          "coolS": 2.5,
+          "showAt": 0.35
+        },
+        "shot": null,
+        "steady": null,
+        "authoredStrength": {
+          "emit": 6.0,
+          "emit_b": 16.0
+        },
+        "reducedFlashing": "cap every gain at 1.4 and light at 0.35; the guns read at that level without bloom"
+      },
+      "clipInfo": {
+        "fire": {
+          "frames": 12,
+          "loop": false,
+          "hold": false
+        },
+        "charge": {
+          "frames": 16,
+          "loop": false,
+          "hold": true
+        },
+        "reload": {
+          "frames": 40,
           "loop": false,
           "hold": false
         }

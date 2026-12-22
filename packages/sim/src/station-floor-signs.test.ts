@@ -31,6 +31,9 @@ const box = (p: FloorPrint): StationRect => {
 const overlap = (a: StationRect, b: StationRect) =>
   Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1e-6 &&
   Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1e-6;
+/** Where people come ashore. At a cargo bay the ship keeps its distance and only
+ * crates cross. */
+const docks = plan.berths.filter((b) => b.kind !== "cargo");
 /** Doors only staff may use: nobody arriving there can walk on. */
 const closedIn = (berth: string) => {
   const room = plan.berths.find((b) => b.id === berth)!.room;
@@ -43,7 +46,7 @@ describe("Keystone's floor", () => {
   it("keeps the plan sound", () => expect(stationPlanErrors(plan)).toEqual([]));
 
   it("leads a new player from every dock to every area by the floor alone", () => {
-    const lost = plan.berths
+    const lost = docks
       .filter((b) => !closedIn(b.id))
       .flatMap((b) =>
         plan.districts
@@ -53,7 +56,7 @@ describe("Keystone's floor", () => {
       );
     expect(lost).toEqual([]);
     // Nobody is shut in at a berth.
-    expect(plan.berths.filter((b) => closedIn(b.id))).toEqual([]);
+    expect(docks.filter((b) => closedIn(b.id))).toEqual([]);
   });
 
   it("does not find the way when the names are taken off the floor", () => {
@@ -217,8 +220,13 @@ describe("Keystone's floor", () => {
         ?.icon,
     ).toBe("shield");
     const missing = floor.missing.filter((id) => id.startsWith("deck/"));
-    // This one lands in a passage 1 m wide; its number goes on the wall.
-    expect(missing).toEqual(["deck/l2-stair-5/2"]);
+    // No room on the floor: a passage 1 m wide, and the landings of the cargo
+    // lifts. The follow-up lays words along the picture and finds a place.
+    expect(missing).toEqual([
+      "deck/l2-stair-5/2",
+      "deck/cargo-lift-1/1",
+      "deck/cargo-lift-2/1",
+    ]);
   });
 
   it("can be read at the normal zoom on both common screens", () => {

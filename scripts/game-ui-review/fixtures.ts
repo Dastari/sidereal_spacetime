@@ -92,6 +92,7 @@ const foot: GameUIState = {
   pending: false,
   vistaId: "blue",
   reducedMotion: false,
+  reducedFlash: false,
   destinations: [
     ["Aster Station", "station", 5200, 3100],
     ["Kepler Reach", "planet", 48200, -21000],
@@ -508,6 +509,7 @@ export function fixtureActions(
     rename: call("rename"),
     vista: (vistaId) => set({ vistaId }),
     motion: (reducedMotion) => set({ reducedMotion }),
+    flash: (reducedFlash) => set({ reducedFlash }),
     camera: call("camera"),
     focusDestination: call("focus-destination"),
     crew: call("crew"),

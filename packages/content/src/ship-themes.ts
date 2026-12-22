@@ -19,6 +19,16 @@ export interface ShipSlotMaterial {
   alpha?: number;
 }
 
+/** A two-colour pattern in a faction's paint. Colours are linear RGB, `cell` is in metres. */
+export interface SurfacePattern {
+  kind: "checker";
+  a: [number, number, number];
+  b: [number, number, number];
+  rows: number;
+  /** Edge of one square on a ship hull, a drone, a person and station parts. */
+  cell: { ship: number; drone: number; crew: number; station: number };
+}
+
 export interface ShipTheme {
   id: ShipThemeId;
   label: string;
@@ -32,6 +42,8 @@ export interface ShipTheme {
   defaultEmblem: EmblemId;
   /** Engine plume colour (presentation only). */
   plume: [number, number, number];
+  /** Pattern band on large outer plates; none of the current themes has one. */
+  pattern?: SurfacePattern;
 }
 
 const PBR: Record<

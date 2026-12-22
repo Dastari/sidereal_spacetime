@@ -82,6 +82,7 @@ let uiState: GameUIState = {
   pending: false,
   vistaId: "frontier",
   reducedMotion: false,
+  reducedFlash: false,
   destinations: [],
 };
 const world = await createWorld(
@@ -119,6 +120,7 @@ const world = await createWorld(
           rename: nothing,
           vista: nothing,
           motion: nothing,
+          flash: nothing,
           camera: () => world.resetCamera(),
           focusDestination: nothing,
           crew: nothing,
