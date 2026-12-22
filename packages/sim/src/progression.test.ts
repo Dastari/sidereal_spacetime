@@ -164,6 +164,7 @@ test("effects match their wording and stay inside every limit", () => {
   );
   expect(1 / all.suitUse).toBeCloseTo(1.1);
   expect(all.gunHeat).toBeCloseTo(0.75);
+  expect(1 / all.craftTime).toBeCloseTo(1.1);
   expect(all.gunHeat).toBeGreaterThanOrEqual(0.65);
   expect(all.jetUse).toBeGreaterThanOrEqual(0.65);
   expect(all.medkitHealth).toBeLessThanOrEqual(0.5);

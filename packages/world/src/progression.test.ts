@@ -18,12 +18,14 @@ import {
   ownProgressView,
   ownSkillsView,
   ownTalentsView,
+  payBatch,
   payExperience,
   payMapAreas,
   payShipDestroyed,
   payStationVisit,
   resetTalents,
 } from "./progression";
+import { EXPERIENCE } from "@sidereal/content/progression";
 import { NO_EFFECTS } from "@sidereal/sim/progression";
 
 function table(primary: string, indexes: Record<string, string> = {}) {
@@ -119,6 +121,30 @@ test("a character made before this release reads as level 1 with nothing changed
   expect(effectsOf({}, "me")).toBe(NO_EFFECTS);
   // Reading creates no rows.
   expect(w.db.characterProgress.rows.size).toBe(0);
+});
+
+test("batches pay more for the first of a recipe, and stop at the hourly limit", () => {
+  const w = world(),
+    batch = (recipe = "patch-kit") =>
+      payBatch(w.ctx, "me", recipe, "patch kits made");
+  batch();
+  expect(w.earned("me", "industry")).toBe(EXPERIENCE.firstBatch);
+  batch();
+  expect(w.earned("me", "industry")).toBe(
+    EXPERIENCE.firstBatch + EXPERIENCE.batch,
+  );
+  for (let n = 0; n < 400; n++) batch();
+  expect(w.earned("me", "industry")).toBe(EXPERIENCE.hourlyLimit);
+  // A recipe that is new while nothing more is paid keeps its first reward for later.
+  batch("repair-drone");
+  w.wait(HOUR);
+  batch("repair-drone");
+  expect(w.earned("me", "industry")).toBe(
+    EXPERIENCE.hourlyLimit + EXPERIENCE.firstBatch,
+  );
+  // Nobody to pay: the character is gone.
+  payBatch(w.ctx, "deleted", "patch-kit", "patch kits made");
+  expect(w.db.characterProgress.rows.size).toBe(1);
 });
 
 test("a station pays on the first visit only, and the start berths never do", () => {

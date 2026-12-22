@@ -130,6 +130,7 @@
     "./ship-mounts": "./src/ship-mounts.ts",
     "./ship-defense": "./src/ship-defense.ts",
     "./manufacturing": "./src/manufacturing.ts",
+    "./batch-credit": "./src/batch-credit.ts",
     "./factory": "./src/factory.ts",
     "./conveyor-layout": "./src/conveyor-layout.ts",
     "./conveyor-network": "./src/conveyor-network.ts",

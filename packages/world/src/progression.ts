@@ -72,6 +72,8 @@ export interface Deed {
   key?: string;
   /** The same key pays again after this long; without it, never again. */
   everyMs?: number;
+  /** Counts towards the hourly limit although its key pays only once. */
+  limited?: boolean;
 }
 /** Pay one accepted deed. Returns the experience earned, 0 when it was already paid or capped. */
 export function payExperience(ctx: Context, characterId: string, deed: Deed) {
@@ -104,7 +106,7 @@ export function payExperience(ctx: Context, characterId: string, deed: Deed) {
     deed.amount,
     nowMs,
     // A first visit cannot be repeated, so it needs no hourly limit.
-    !deed.key || deed.everyMs !== undefined,
+    deed.limited || !deed.key || deed.everyMs !== undefined,
   );
   if (!paid.earned) return 0;
   if (receiptKey) {
@@ -203,6 +205,33 @@ export function payStationVisit(
     amount: EXPERIENCE.station,
     key: "station:" + station.stationId,
   });
+}
+
+/**
+ * A machine finished a batch. The caller names who loaded its parts and calls once per batch. They
+ * may be off the ship or logged out by now; the hourly limit counts all the same.
+ */
+export function payBatch(
+  ctx: Context,
+  characterId: string,
+  recipe: string,
+  name: string,
+) {
+  if (!ctx.db.characterProgress || !ctx.db.character.id.find(characterId))
+    return;
+  const first = payExperience(ctx, characterId, {
+    name: "First " + name,
+    skill: "industry",
+    amount: EXPERIENCE.firstBatch,
+    key: "recipe:" + recipe,
+    limited: true,
+  });
+  if (!first)
+    payExperience(ctx, characterId, {
+      name: name[0]!.toUpperCase() + name.slice(1),
+      skill: "industry",
+      amount: EXPERIENCE.batch,
+    });
 }
 
 /**

@@ -160,6 +160,8 @@ export interface CharacterEffects {
   jetUse: number;
   /** Multiplies heat of ship guns fired. */
   gunHeat: number;
+  /** Multiplies how long a batch takes that you loaded the parts for. */
+  craftTime: number;
 }
 export const NO_EFFECTS: Readonly<CharacterEffects> = Object.freeze({
   medkitHealth: 0,
@@ -168,6 +170,7 @@ export const NO_EFFECTS: Readonly<CharacterEffects> = Object.freeze({
   breathMs: 0,
   jetUse: 1,
   gunHeat: 1,
+  craftTime: 1,
 });
 /** Tree and skill ranks added up, with every limit applied once at the end. */
 export function characterEffects(
@@ -191,5 +194,6 @@ export function characterEffects(
     breathMs: sum("breathMs"),
     jetUse: 1 - cap(sum("propellant"), EFFECT_LIMITS.propellant),
     gunHeat: 1 - cap(sum("gunHeat") + rank("gunnery"), EFFECT_LIMITS.gunHeat),
+    craftTime: 1 / (1 + rank("industry")),
   };
 }
