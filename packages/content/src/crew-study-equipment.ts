@@ -18,6 +18,8 @@ export interface StudyWearable {
   pressureCoverage?: readonly string[];
   eva?: "helmet" | "pack" | "boots";
   maglock?: boolean;
+  /** See `CrewWardrobeItem.plain`. */
+  plain?: boolean;
 }
 
 function wearable(
@@ -109,6 +111,23 @@ export const STUDY_CLOTHING: readonly StudyWearable[] = [
       `captain-${slot}`,
     ),
   ),
+];
+
+/** What every new character wears: the garments the renderer draws on an undressed
+ * character, as real items. Ordinary clothing: no armour, pressure rating or grip. */
+export const STARTER_CLOTHING: readonly StudyWearable[] = [
+  wearable(
+    "",
+    "Basic crew jumpsuit",
+    "uniform",
+    "uniform.civilian",
+    "captain-chest",
+    { id: "basic-jumpsuit", massKg: 0.9, grid: [2, 3], plain: true },
+  ),
+  wearable("", "Basic deck boots", "boots", "boots.dress", "captain-boots", {
+    id: "basic-deck-boots",
+    plain: true,
+  }),
 ];
 
 export const STUDY_EVA_FAMILIES = [

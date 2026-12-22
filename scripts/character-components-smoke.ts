@@ -91,7 +91,9 @@ export async function characterComponentsSmoke(client: Client, wait: Wait) {
       };
     }
     assert(
-      !items().some((i) => i.definitionId.startsWith("wardrobe-")),
+      !items().some(
+        (i) => i.definitionId.startsWith("wardrobe-") && !i.equipmentSlot,
+      ),
       "stored uniforms are hidden while out of reach",
     );
     await a.reducers.useStation({});

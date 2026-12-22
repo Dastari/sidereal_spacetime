@@ -17,6 +17,7 @@ vi.mock("./auth", () => ({
   canReadGame: (ctx: { live: boolean }) => ctx.live,
 }));
 
+import { STARTER_KIT_DEFINITION_IDS } from "@sidereal/content/definition-references";
 import { SHIP_OPERATOR } from "./ship-operator";
 import { ensureCanonicalSystem } from "./shared-world";
 import "./prefab-ship-spawners";
@@ -366,7 +367,7 @@ describe("multi-character selection and cross-character isolation (#294)", () =>
       revision: 1n,
     });
     const itemsA = inventoryItemsView(f.ctx);
-    expect(itemsA).toHaveLength(9);
+    expect(itemsA).toHaveLength(STARTER_KIT_DEFINITION_IDS.length);
     const shipAId = charA.shipId;
 
     // Move A and tweak A's vitals so we can prove zero cross-character leak later.
@@ -424,7 +425,7 @@ describe("multi-character selection and cross-character isolation (#294)", () =>
 
     // Strict cross-character isolation while B is active: ZERO leak of A's items, vitals, location, or ship access.
     const itemsB = inventoryItemsView(f.ctx);
-    expect(itemsB).toHaveLength(9);
+    expect(itemsB).toHaveLength(STARTER_KIT_DEFINITION_IDS.length);
     const itemAIds = new Set(itemsA.map((i) => i.id));
     expect(itemsB.every((i) => !itemAIds.has(i.id))).toBe(true);
     const stateB = inventoryStateView(f.ctx);
