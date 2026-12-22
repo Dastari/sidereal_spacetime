@@ -57,7 +57,7 @@ const WORDS: readonly [RegExp, SignIcon][] = [
   [/recycl/i, "recycle"],
   [/refinery|factory|air & water|works/i, "gear"],
   [/belt|warehouse/i, "belt"],
-  [/exchange|freight|stock|hopper|silo/i, "crate"],
+  [/cargo|exchange|freight|stock|hopper|silo/i, "crate"],
   [/counter|desk|administration|council|director|guild/i, "people"],
   [/gallery|spectator|control/i, "eye"],
   [/general|market/i, "bag"],

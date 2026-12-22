@@ -78,7 +78,25 @@ type State = {
   /** Who loaded the parts in `stock`, and those of the batch now being made (#471). */
   loads?: PartLoads;
   maker?: string;
+  /** When each of them last used this bay or was aboard for a finished batch, in milliseconds. */
+  seen?: Record<string, number>;
 };
+/** Remember that a loader is here now, and forget everyone who has nothing left in the bay. */
+function noteSeen(state: State, characterId: string, nowMs: number) {
+  const working = new Set(
+    Object.values(state.loads ?? {}).flatMap((l) => l.map(({ by }) => by)),
+  );
+  if (state.maker) working.add(state.maker);
+  const seen = Object.fromEntries(
+    Object.entries({ ...state.seen, [characterId]: nowMs }).filter(([id]) =>
+      working.has(id),
+    ),
+  );
+  if (Object.keys(seen).length) state.seen = seen;
+  else delete state.seen;
+}
+const nowMsOf = (ctx: Context) =>
+  Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
 const BATCH_NAMES = {
   "repair-drone": "repair drone made",
   "patch-kit": "patch kits made",
@@ -302,13 +320,16 @@ export function setRepairBay(
   if (currentRevision !== args.expectedRevision)
     throw new SenderError("Repair bay settings changed");
   if (currentEnabled !== args.enabled) {
-    if (row)
+    if (row) {
+      const state = unpack(row);
+      noteSeen(state, actor.id, nowMsOf(ctx));
       db.shipRepairBay.deviceId.update({
         ...row,
+        stateJson: JSON.stringify(state),
         enabled: args.enabled,
         revision: row.revision + 1n,
       });
-    else
+    } else
       db.shipRepairBay.insert({
         deviceId: device.id,
         shipId: device.shipId,
@@ -591,6 +612,7 @@ export function transferRepairStock(
         else delete state.stock[args.definitionId];
         if (state.loads) trimLoads(state.loads, args.definitionId, remaining);
       }
+      noteSeen(state, a.actor.id, nowMsOf(ctx));
 
       const nextRow = {
         deviceId: device.id,
@@ -894,14 +916,24 @@ export function prepareRepairBays(
         const product = bench.job!.product;
         runBatch(bench, stock, 50, FACILITIES.fabricator_sm[0] * 50);
         if (!bench.job) {
-          if (state.maker)
+          const { maker } = state;
+          if (maker) {
+            const loader = ctx.db.character.id.find(maker),
+              now = nowMsOf(ctx),
+              seen =
+                loader?.connected && loader.shipId === shipId
+                  ? now
+                  : (state.seen?.[maker] ?? now);
             payBatch(
               ctx,
-              state.maker,
+              maker,
               product,
               BATCH_NAMES[product as keyof typeof BATCH_NAMES],
+              BigInt(seen) * 1000n,
             );
-          delete state.maker;
+            delete state.maker;
+            noteSeen(state, maker, seen);
+          }
         }
         if (stock["repair-drone"] > 0) loadDrone(bay, stock);
       }

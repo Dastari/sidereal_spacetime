@@ -361,7 +361,7 @@ export const GUN_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
       role: g.role,
       twoHanded: art.twoHanded,
       maxStack: 1,
-      pose: handheldPose(art),
+      ...(handheldPose(art) ? { pose: handheldPose(art) } : {}),
     };
   });
 /** Repair bay fabricator stock items (1x1, maxStack 64, 1 kg/unit to match industry-core). */
