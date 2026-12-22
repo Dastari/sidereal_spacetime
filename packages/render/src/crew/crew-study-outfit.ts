@@ -188,9 +188,10 @@ export function createStudyCrewOutfit(
     const visor = active.get("helmet")?.visor;
     if (visor?.faceShown) covers.delete("head");
     crew.setHeadCut(!!visor?.faceShown);
-    if (visor)
-      for (const slot of ["hair", "facial"])
-        active.get(slot)?.stow(!visor.faceShown);
+    // Hair can load while the visored helmet it replaces is still worn, so an
+    // open hat has to bring it back.
+    for (const slot of ["hair", "facial"])
+      active.get(slot)?.stow(!!visor && !visor.faceShown);
     crew.setStudyCoverage(covers);
     crew.setHiddenRegions(
       [...covers].filter(

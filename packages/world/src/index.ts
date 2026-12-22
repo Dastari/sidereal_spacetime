@@ -21,6 +21,7 @@ import * as exploration from "./exploration";
 import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
+  LATE_COMMAND_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
   STALE_SHIP_POWER_ERROR,
 } from "./pilot-intent-guard";
@@ -1311,7 +1312,9 @@ export const setIntent = db.reducer(
           ? STALE_SHIP_POWER_ERROR
           : reason === "damage-update"
             ? DAMAGE_UPDATE_ERROR
-            : OCCUPY_CONTROL_STATION_ERROR,
+            : reason === "late-command"
+              ? LATE_COMMAND_ERROR
+              : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
