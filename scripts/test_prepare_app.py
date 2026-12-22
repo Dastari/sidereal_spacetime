@@ -88,6 +88,7 @@ class PrepareAppTests(unittest.TestCase):
                          "assets/runtime/crew/browser-walk.png",
                          "assets/runtime/crew/study-v2-r001/crew-body.glb",
                          "assets/runtime/crew/study-v2-r002/crew-body.glb",
+                         "assets/runtime/crew/study-v2-r003/crew-body.glb",
                          "assets/runtime/equipment/equipment-review.glb",
                          "assets/runtime/equipment/contact-sheet.png",
                          "assets/runtime/equipment/icons/contact-sheet.png",
@@ -99,13 +100,13 @@ class PrepareAppTests(unittest.TestCase):
             assets = root / "apps/client/public/assets"
             for published in ("construction/boundary-r004/kit.glb",
                               "ship-objects/airlock-r001/eva-propellant.glb",
-                              "crew/study-v2-r002/crew-body.glb",
+                              "crew/study-v2-r003/crew-body.glb",
                               "crew/looks/captain.png", "equipment/carbine.glb"):
                 self.assertTrue((assets / published).is_file(), published)
             for private in ("wayfarer.glb", "construction/complex-preview-r000/join.glb", "wayfarer-rebuild-r002",
                             "ship-objects/airlock-r001/unreleased.glb",
                             "crew/looks/views", "crew/browser-walk.png",
-                            "crew/study-v2-r001", "equipment/equipment-review.glb",
+                            "crew/study-v2-r001", "crew/study-v2-r002", "equipment/equipment-review.glb",
                             "equipment/contact-sheet.png", "equipment/icons/contact-sheet.png", "stale"):
                 self.assertFalse((assets / private).exists(), private)
 

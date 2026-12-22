@@ -664,7 +664,7 @@ def shot(name, eye=(-12, 7, 10), target=(0, 0, 0.37), scale=11.1):
 
 def pilot():
     # Review mannequin only. No character is included in the exported craft.
-    root = Path.cwd() / "assets/runtime/crew/study-v2-r002/parts"
+    root = Path.cwd() / "assets/runtime/crew/study-v2-r003/parts"
     for filename in (
         "outfits/uniform.pilot@wide",
         "outfits/boots.flight@wide",

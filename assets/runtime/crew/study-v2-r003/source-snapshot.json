@@ -1,0 +1,2166 @@
+{
+  "schema": "sidereal.crew.source-snapshot/1",
+  "revision": "study-v2-r003",
+  "status": "provisional, not owner-approved",
+  "sourceCommit": "b50fc654f45417d169ecb7431d60171bed7a0e05",
+  "crewScale": 1.0,
+  "runtimeCrewScale": 0.9,
+  "files": {
+    "anim/clips.json": {
+      "sha256": "3b95ee343495438682a8219f066baf7d683e41cd5caf9e64658479145b1091b9",
+      "bytes": 396847
+    },
+    "anim/crew-anims.glb": {
+      "sha256": "fd33f4973bb0eee434cbda37431fa72859e63f73ab12ca884f8217390077f522",
+      "bytes": 17381572
+    },
+    "crew-body.glb": {
+      "sha256": "6c1deca21af7aae0f205d0e406f4bb8b3a6a0cf40db9a9a7e430efe8bcdce870",
+      "bytes": 295176
+    },
+    "crew-manifest.json": {
+      "sha256": "7110694dc5cf69ec6b41c6262e5fde7442ea8697849c3d88292ddd0d23be51eb",
+      "bytes": 686649
+    },
+    "face/face-f_bright.json": {
+      "sha256": "7c2029fe7c1747ff89a0bbb71d3561ffa58f526a21bc4ee763b0a315571ee35c",
+      "bytes": 3955
+    },
+    "face/face-f_bright.png": {
+      "sha256": "f606f9827269f8611c5b8a6322a81222fee12758fc17d47d96a6d081c4fa57fb",
+      "bytes": 744
+    },
+    "face/face-f_classic.json": {
+      "sha256": "d60e0fb78dff817d4c27b772ac632503ed1429b2176e0ae82a6bc71410cd402d",
+      "bytes": 3956
+    },
+    "face/face-f_classic.png": {
+      "sha256": "ffbe2849a053ba2c502c93e144687da8d957849a683253d34857b6f767523d47",
+      "bytes": 728
+    },
+    "face/face-f_sharp.json": {
+      "sha256": "6d8c0a02db8322bf5d38d9bbb021680e4417321b6ed64f147651c71613a05c3d",
+      "bytes": 3954
+    },
+    "face/face-f_sharp.png": {
+      "sha256": "b0535b7c8eb24e7623d47815fa4c3487b4401b6f771fb5dcc32adb53e53ff3b1",
+      "bytes": 740
+    },
+    "face/face-m_bold.json": {
+      "sha256": "add2262935ae8189a53aab63307dfbc9306a5e2da7525da3231388b1d5413aa4",
+      "bytes": 3953
+    },
+    "face/face-m_bold.png": {
+      "sha256": "acfa8d9415beb6f500c76096b71b6a1076c44ac4047ada6d6a2ad82b2e7bc44b",
+      "bytes": 719
+    },
+    "face/face-m_bright.json": {
+      "sha256": "413aa23b012324f412583cb823b00d67f3515756f621fd31d39bc444a5c76f48",
+      "bytes": 3955
+    },
+    "face/face-m_bright.png": {
+      "sha256": "1af930d98ca8cf992193f73f02e88a39664eba9804a597e3da2a371f3370c925",
+      "bytes": 743
+    },
+    "face/face-m_classic.json": {
+      "sha256": "cb3c43dd1e95c7a845379464b57d047e85b5edccdd96554a67ace83c47684214",
+      "bytes": 3956
+    },
+    "face/face-m_classic.png": {
+      "sha256": "e7e6122aeb03a0e7079ef3f8715343200a8ae349d7e37762ce30698165200b10",
+      "bytes": 726
+    },
+    "items/baton.glb": {
+      "sha256": "8391c8bb79e37964fca63d1418b541016e371a0148bcd9d947c6774834a16a1c",
+      "bytes": 44436
+    },
+    "items/baton.lod1.glb": {
+      "sha256": "d1e78933fc5488b272bbece72ccd9b89c89d625e82822aa265618c94f304866d",
+      "bytes": 13920
+    },
+    "items/beam_rifle.glb": {
+      "sha256": "bb1fe90fa36aff8b2b80d36ccb4c2490e5c8d880d7e0118e27a3c6099d5713d9",
+      "bytes": 82600
+    },
+    "items/beam_rifle.lod1.glb": {
+      "sha256": "407e9f1f3157eaa3ee65d8854bbc629590fba86205886c150dd2cb4129578d32",
+      "bytes": 36200
+    },
+    "items/cargo_box.glb": {
+      "sha256": "21398389903cdfab78614aabe413c854c9934734f7d61b275a54cb0dfb2c9dbf",
+      "bytes": 39336
+    },
+    "items/cargo_box.lod1.glb": {
+      "sha256": "7a86e06537222d98d1ac59b457d667090ad504c3fc9abd17f11a0525791fa42e",
+      "bytes": 14976
+    },
+    "items/compact_carbine.glb": {
+      "sha256": "0326eabab477d7eb3a42eee58d154352700b56533c271d2221826b770aa9dd09",
+      "bytes": 74068
+    },
+    "items/compact_carbine.lod1.glb": {
+      "sha256": "08f5b8041b9da134d0936f6359a1db035ab9183f12b141cb95c605d76930aa20",
+      "bytes": 33156
+    },
+    "items/data_pad.glb": {
+      "sha256": "3de397a95d68b596ff4ca6c421655f83f028b73e9accc24857e32fed270cc7b5",
+      "bytes": 42192
+    },
+    "items/data_pad.lod1.glb": {
+      "sha256": "2b1fab932fb86bf54bd28d9b25eb2ceec48234cf3acd072be400c1ccee95b931",
+      "bytes": 15708
+    },
+    "items/drone.glb": {
+      "sha256": "1b3d3e1a2f77c265641c4b6771a6bb5731e0917a5fcc9e223730c67d51cce6bb",
+      "bytes": 92208
+    },
+    "items/drone.lod1.glb": {
+      "sha256": "56c9c29a885e45a027e1195efc8e89e5632fdcd765aff30af6e96a41786e166a",
+      "bytes": 46148
+    },
+    "items/flashlight.glb": {
+      "sha256": "a5b56a0bc10e4ebdabaac1b12ef3cd7334367c0e4dafd4f23bb0636fc1b50838",
+      "bytes": 59504
+    },
+    "items/flashlight.lod1.glb": {
+      "sha256": "d5874b93750e33d938228b811f6bccece07971895e3ca497f67e5b76f1b13c1d",
+      "bytes": 17184
+    },
+    "items/grapple.glb": {
+      "sha256": "50715167e540e34aa6aef92b6efa48736ec9929ebfee6ba1d4b853375fedda88",
+      "bytes": 123124
+    },
+    "items/grapple.lod1.glb": {
+      "sha256": "b6691d57a3151001bed1f40d05527252d9389b734cbeed8416cb62e0092c2a0d",
+      "bytes": 60496
+    },
+    "items/grenade.glb": {
+      "sha256": "68d8284989f7c771979d7f85c3468e14cedca9b6e8002561b3cadc9f9da26b43",
+      "bytes": 30400
+    },
+    "items/grenade.lod1.glb": {
+      "sha256": "ad81cc3cb94a26c09f98e35eb91f8e760949187cf4facd62ed2a9ed0a25e7354",
+      "bytes": 16084
+    },
+    "items/heavy_gun.glb": {
+      "sha256": "e3f6c84595762ef81b3d8d73a589c783fdf8343b1907c2de2b285522ee902334",
+      "bytes": 141916
+    },
+    "items/heavy_gun.lod1.glb": {
+      "sha256": "7702e6945340721b9ee96e68db5441ba5649ae2a31c7594531e16aa66592a9bc",
+      "bytes": 64392
+    },
+    "items/heavy_gun_marine.glb": {
+      "sha256": "2f65bc5d6a5bff7edc6ad3e5ca39ef1e90f4a732303928270d2b55e364b436a4",
+      "bytes": 124328
+    },
+    "items/heavy_gun_marine.lod1.glb": {
+      "sha256": "89e3e52173b66e902b65a780a22e54395f2822e5d6f77ae51a7455eb9853fe39",
+      "bytes": 47064
+    },
+    "items/holo_book.glb": {
+      "sha256": "1dc87c18cb0eb29780e30c23eac5452ae33f551c720fb129239137ba22bcd811",
+      "bytes": 36864
+    },
+    "items/holo_book.lod1.glb": {
+      "sha256": "aca92f9c74f8d78ff7ce931dabb72887ed5635a6238ce80b36fb6db94a4b14dc",
+      "bytes": 14436
+    },
+    "items/holo_diag.glb": {
+      "sha256": "a7a15a92d3fd16c57f11be02ea040729af9c18cc5c98dc6dd146ee3ff0ab26af",
+      "bytes": 41692
+    },
+    "items/holo_diag.lod1.glb": {
+      "sha256": "a6a5dcaedf0ae1028ffa2e55bf10324409bf1a75058533b51aed9e4fcae2a6a5",
+      "bytes": 18164
+    },
+    "items/holo_reader.glb": {
+      "sha256": "c7483098d4eabcb47d7f548f091a3aa777d5bade711db00ced3270c1ee169a70",
+      "bytes": 31948
+    },
+    "items/holo_reader.lod1.glb": {
+      "sha256": "dee6841ace7916b11fd7327615241636b817117ad952e1936faca008c473a6dd",
+      "bytes": 16316
+    },
+    "items/holo_tablet.glb": {
+      "sha256": "b4ff8ff808e057a4573855b1baf53fff2060181fb12ebec423198f0b27f30413",
+      "bytes": 45288
+    },
+    "items/holo_tablet.lod1.glb": {
+      "sha256": "d0eca9659df8ef8826f7e7b8203e8500d818276003f091a85c120c4dcf79a3d1",
+      "bytes": 21896
+    },
+    "items/med_kit.glb": {
+      "sha256": "7964d2d84e4cc6ebb179ae5d9743214e576d703f32bdb74a0d0b67e7408dd311",
+      "bytes": 66900
+    },
+    "items/med_kit.lod1.glb": {
+      "sha256": "ba4ad6cd28d87240830715e011f12149b1244e48482e0937bd26139d5eb2fc10",
+      "bytes": 26440
+    },
+    "items/medgun.glb": {
+      "sha256": "2d014e264de5da5db9f1d486d18690ff2cbf294d1fcb2b8875407e12b93ae9c9",
+      "bytes": 57208
+    },
+    "items/medgun.lod1.glb": {
+      "sha256": "06af24c3f03b23a6d93ef8c59e76b35838c59f35199f13c6fec28372ceb5daba",
+      "bytes": 30248
+    },
+    "items/mining_drill.glb": {
+      "sha256": "bf91e4dbd920fd157a43b53efdbeb13714a15f70b2abab8c78acba875c1b0a95",
+      "bytes": 79360
+    },
+    "items/mining_drill.lod1.glb": {
+      "sha256": "21a91e0b87813c617a57ea8f0d8e4e7be4089a8852cb7b877198c73d4cb520bd",
+      "bytes": 23428
+    },
+    "items/multi_tool.glb": {
+      "sha256": "b9617223bf847d11a25f89af00b8998d4f790e26986fc6a17c5facaae0c5bdeb",
+      "bytes": 85940
+    },
+    "items/multi_tool.lod1.glb": {
+      "sha256": "36a5dc39a8501f09724c01f7318263593d7dcd8e477e5bb4326560e1adbf0f95",
+      "bytes": 36172
+    },
+    "items/pistol.glb": {
+      "sha256": "9198a5fdb560f70b20458cddbc5d944632325644ef8976eee34a8c6316d0b3d2",
+      "bytes": 101680
+    },
+    "items/pistol.lod1.glb": {
+      "sha256": "9fce9f3fe2d4cfee254c8311c5bd754e557c358603ee8c569299616d4861c4b8",
+      "bytes": 37824
+    },
+    "items/rail_rifle.glb": {
+      "sha256": "24be5817ab71d4bae4aceec3bdc7a50d4a37f2e1aeaf774e3f99e92d7768211f",
+      "bytes": 77796
+    },
+    "items/rail_rifle.lod1.glb": {
+      "sha256": "eed937203b7b5defdf06cbe165b0e5df1ab1c6581d8aa41d171e219b26b956ec",
+      "bytes": 33980
+    },
+    "items/repair_tool.glb": {
+      "sha256": "b4a08187791ff03ce700b88faac22da9642981d8c2b23ec46b691fd5bdaf1dc2",
+      "bytes": 45692
+    },
+    "items/repair_tool.lod1.glb": {
+      "sha256": "03a4b0c8e2a1f4ffed1b763d6228c5a37e91a6389136401ea2d5ce0a4a79d3ef",
+      "bytes": 21476
+    },
+    "items/rifle.glb": {
+      "sha256": "48c65805b19115c0d4df46b7c312c94e4e4a706a48fc3486e9ad1008aa37a0c3",
+      "bytes": 126752
+    },
+    "items/rifle.lod1.glb": {
+      "sha256": "804f82728a8e61e906869327d2c7c4a274037124c61bc7300284758745cea49d",
+      "bytes": 58184
+    },
+    "items/rifle_security.glb": {
+      "sha256": "4715456792fa5065823484e063018b4681a1b0d18ef7542e1a50ec38be1aaad7",
+      "bytes": 123984
+    },
+    "items/rifle_security.lod1.glb": {
+      "sha256": "14f5ab82a74882b2db7f10e3f103ef054055a4b54d7292a94483d3c334b7d981",
+      "bytes": 61024
+    },
+    "items/salvage_claw.glb": {
+      "sha256": "b3fcb402fe5a716b6a7c0dbcba21165fbc77b4de3e096e4fbfb421752b4cf4fe",
+      "bytes": 83396
+    },
+    "items/salvage_claw.lod1.glb": {
+      "sha256": "f0fced865fcef0fadd2c03db67e5174b98764f31d39a06bf7c2cd7424ae792c0",
+      "bytes": 41400
+    },
+    "items/sample_scanner.glb": {
+      "sha256": "2e6f5b8e7ae9d6dadb47c927bcbdca03307cabf08dc21243c09cfd993fc078aa",
+      "bytes": 80244
+    },
+    "items/sample_scanner.lod1.glb": {
+      "sha256": "1375cb7fae1bf924be7f00289ce819686dd8e8f8b27cc78bd09c44b8d95fc3ad",
+      "bytes": 42708
+    },
+    "items/scanner.glb": {
+      "sha256": "485a4020922b4748e506fb909dec10a52a1388ebcea0e6b85bf81023b7871a6d",
+      "bytes": 46396
+    },
+    "items/scanner.lod1.glb": {
+      "sha256": "bdbf8a39d9b99acfb72a2306eb408e9ce4ed57a9f2619134d68d8b1374c44230",
+      "bytes": 17520
+    },
+    "items/scanner_ring.glb": {
+      "sha256": "d37e1892d3f00a6af0920ca60eeb7b579c18f6bef8165fd8eedb98081875fe7b",
+      "bytes": 49948
+    },
+    "items/scanner_ring.lod1.glb": {
+      "sha256": "dcdb75316b2915b146d6493d90fd6763eb10529e702e69248445e40cb4c52102",
+      "bytes": 18080
+    },
+    "items/scout_rifle.glb": {
+      "sha256": "728eb516aa508f0639c826f8ac24403626c332036bba3d0f42cc1a346ad227f0",
+      "bytes": 101732
+    },
+    "items/scout_rifle.lod1.glb": {
+      "sha256": "331521c96eaba4a88aae8d1d1f08519cc32ca234e434835227c37892b6d26c4e",
+      "bytes": 48532
+    },
+    "items/shield_emitter.glb": {
+      "sha256": "c2faeb87808d79064bb79df7104ff1430e97d48f45222d68e0d054e5ec91b71a",
+      "bytes": 60668
+    },
+    "items/shield_emitter.lod1.glb": {
+      "sha256": "9cf6be8839276b02faf09fef05af5f4449367fe98cfc2b20c5ba5a5411e62b68",
+      "bytes": 20196
+    },
+    "items/shield_pack.glb": {
+      "sha256": "b3ad9901c014e72fcd047d5d736c28268a9c0813b9a71e35b6ca2e10819b0070",
+      "bytes": 72852
+    },
+    "items/shield_pack.lod1.glb": {
+      "sha256": "86ad3dd3f2b43d03682e0e3a2f8c136b0a204978a297228f4f8264f3e4466d59",
+      "bytes": 13236
+    },
+    "items/shotgun.glb": {
+      "sha256": "3c0222f0dc9e36c4f0717b91448e6a79af8d9c4909550d1881ba4134237e6bb0",
+      "bytes": 145156
+    },
+    "items/shotgun.lod1.glb": {
+      "sha256": "f107fd4523da0f715bd905fa5960b8e7510af4e66f0b7e32956197264eebdfbd",
+      "bytes": 51848
+    },
+    "items/smg.glb": {
+      "sha256": "c32858e86ab971327c8f132605ee1a3f86d433b76e2e4a8f727a46471453dadb",
+      "bytes": 71664
+    },
+    "items/smg.lod1.glb": {
+      "sha256": "daef3c9ec02b1a167bacbf28ac574a89e70afa43548b182b50a7478f1d743960",
+      "bytes": 31248
+    },
+    "items/stun_gun.glb": {
+      "sha256": "337a7e6c835623ca26fc0b303908c1d9dd77f0f2d481818128f09e788473feaa",
+      "bytes": 64308
+    },
+    "items/stun_gun.lod1.glb": {
+      "sha256": "8f8ae56b01d26db1068f14a8755dbcb12d3ce5259f910a813c35d294adcd3380",
+      "bytes": 24644
+    },
+    "items/utility_cutter.glb": {
+      "sha256": "92f10919b20107c45cfb1f1229a7cdb07a1961e025481475126cef995dad35aa",
+      "bytes": 20804
+    },
+    "items/utility_cutter.lod1.glb": {
+      "sha256": "1a8740d6547fc91b43702cea63e97ce49035142c44ae4fcc93e1ffd137cff5f0",
+      "bytes": 12256
+    },
+    "items/welder.glb": {
+      "sha256": "b9743bc765b79c490bfdf1b20f6374938f283c567403631dd6c6acee6540c699",
+      "bytes": 106552
+    },
+    "items/welder.lod1.glb": {
+      "sha256": "3be576d63b9ee92fbde89f5138d49f4ce023d0d325ced28913b8ccee7a5b8595",
+      "bytes": 47360
+    },
+    "items/welding_torch.glb": {
+      "sha256": "081bee198735cbd442b26cdb3893ab3e880101027b68c201b32414dce62e3724",
+      "bytes": 52096
+    },
+    "items/welding_torch.lod1.glb": {
+      "sha256": "5b364131308a5f08587a124b77f5e4f16d310e18b0b0e114d7344e7bb28a0e78",
+      "bytes": 20760
+    },
+    "items/wrench.glb": {
+      "sha256": "bf30b75014125a4cd37ef3f8c39b5991b82be1be770b7b75ea1553b8dfdd4153",
+      "bytes": 51380
+    },
+    "items/wrench.lod1.glb": {
+      "sha256": "cc61ff1ab1861553351dda3e07f77f2fdbdc8ac063dd2bda08e0c8704e0703b2",
+      "bytes": 28236
+    },
+    "parts/armor/armor.back.t0@all.glb": {
+      "sha256": "87210102c9cc3c2be54beb926917718530b6bfea3956fd743c52216619c01604",
+      "bytes": 56164
+    },
+    "parts/armor/armor.back.t1@all.glb": {
+      "sha256": "2916da5be00aaac293c375a77d8782c1bd0e68bdb2941380272f085fb644428b",
+      "bytes": 109024
+    },
+    "parts/armor/armor.back.t2@all.glb": {
+      "sha256": "28eebc9905882ed04d825487c79da232d1d4008dc485ab6098add90bf2f30891",
+      "bytes": 115232
+    },
+    "parts/armor/armor.back.t3@all.glb": {
+      "sha256": "cd6eda0aa294944b0a4404fce77dbb64c56eb6c7747a480b015bed45c66106cf",
+      "bytes": 178268
+    },
+    "parts/armor/armor.chest.t0@narrow.glb": {
+      "sha256": "6792ad0268c564005a31c1b6dffc73ca0ba43cf28f18cf152c45bc3d1b4ff6ab",
+      "bytes": 92488
+    },
+    "parts/armor/armor.chest.t0@wide.glb": {
+      "sha256": "a37042dad01a5a6470098c91563f5022c96b24362970d7a91e9450214ef26bb9",
+      "bytes": 91088
+    },
+    "parts/armor/armor.chest.t1@narrow.glb": {
+      "sha256": "835491fb5592452eab6ea0dd91e10e6adbf48b894f140c4e7254b42f9c5bc88b",
+      "bytes": 113628
+    },
+    "parts/armor/armor.chest.t1@wide.glb": {
+      "sha256": "3b257cd10166b553f8ff1a05ef4ea0860e55221740ef472adb5596601ae0505c",
+      "bytes": 113624
+    },
+    "parts/armor/armor.chest.t2@narrow.glb": {
+      "sha256": "173e68e4a38fafd201649e89764eeb14172c154363335fea808afcbcb0a86a51",
+      "bytes": 121796
+    },
+    "parts/armor/armor.chest.t2@wide.glb": {
+      "sha256": "47b9bf53caced46e921d9e09f77744a076287eb4029280b32b3298660ca77e71",
+      "bytes": 121792
+    },
+    "parts/armor/armor.chest.t3@narrow.glb": {
+      "sha256": "75a2b04265aa302136f3a091ccd1f71e0dacadb0486cdd3c676cf68abf90f96e",
+      "bytes": 123460
+    },
+    "parts/armor/armor.chest.t3@wide.glb": {
+      "sha256": "500c62395f5d1dad779b367e0a2b4060377f171fbe90a40cc21b36bb9e580650",
+      "bytes": 123460
+    },
+    "parts/armor/armor.helmet.t1@all.glb": {
+      "sha256": "b1fcf44b6a947de145965c5ea2c8df0cc3a8fa7db6054927d1303e01c0ee813b",
+      "bytes": 164204
+    },
+    "parts/armor/armor.helmet.t2@all.glb": {
+      "sha256": "a4e9058887aa4b620b313f0f8c24e663634ecbd5d4369ccffad9df07fe209b9e",
+      "bytes": 177368
+    },
+    "parts/armor/armor.helmet.t3@all.glb": {
+      "sha256": "0f40bae6897589b8b2e88acf52f1af7ddb90fffe28f97271b092f78c123343f0",
+      "bytes": 189508
+    },
+    "parts/armor/armor.legs.t1@narrow.glb": {
+      "sha256": "d8ce1b7b790ad15ecb8981ff6ed5b35b125a38d814cce4f0e6654fc7dce9bc2d",
+      "bytes": 70612
+    },
+    "parts/armor/armor.legs.t1@wide.glb": {
+      "sha256": "6f61cabdcdc9a786c8b8b9bd6c54ecfb03ef4fcea8ee81b9c87d35e3f26599d3",
+      "bytes": 70608
+    },
+    "parts/armor/armor.legs.t2@narrow.glb": {
+      "sha256": "35761d33ec5661bc7042a400e5ede3a226543c8a2d95605bd96cc180b2ff8d28",
+      "bytes": 89252
+    },
+    "parts/armor/armor.legs.t2@wide.glb": {
+      "sha256": "af25b3e54e82165999b0e81c5876b8363420fb22373b4d05ddb6a6dd01046c45",
+      "bytes": 89252
+    },
+    "parts/armor/armor.legs.t3@narrow.glb": {
+      "sha256": "c211a0ef3160b42cc91f32adf0d83968756cd7f7251eedcee4a20b7845f6b2be",
+      "bytes": 109560
+    },
+    "parts/armor/armor.legs.t3@wide.glb": {
+      "sha256": "549a7807a4ff0282204071234eae3ce87beec6028c584bde1c5927135a3c21d5",
+      "bytes": 109556
+    },
+    "parts/armor/armor.shoulders.epaulettes@narrow.glb": {
+      "sha256": "455054e1b72deb61d8ee62cb299a268eb61b51792a78d52f61253202ac18caea",
+      "bytes": 57116
+    },
+    "parts/armor/armor.shoulders.epaulettes@wide.glb": {
+      "sha256": "14961fb52800c89a0bebb1a3805eb804723e31fe91939965f0badbfb972c8b95",
+      "bytes": 57116
+    },
+    "parts/armor/armor.shoulders.t0@narrow.glb": {
+      "sha256": "5ce2201ca0c650721ae23a2e1daa19b8dfb326d338f78e43c15c145a893a0ec0",
+      "bytes": 87356
+    },
+    "parts/armor/armor.shoulders.t0@wide.glb": {
+      "sha256": "1e226c5a5390a6deb3e31555e6189f6ab9828cefa0ab3dbeb9ab0521e3821cc4",
+      "bytes": 87352
+    },
+    "parts/armor/armor.shoulders.t1@narrow.glb": {
+      "sha256": "cc6229a8651443f88e83098e6072194f2ea12cb3a70f307bce5b0c937ba3fdd9",
+      "bytes": 93040
+    },
+    "parts/armor/armor.shoulders.t1@wide.glb": {
+      "sha256": "fb258f13db06d51607a513f852dcefb0ba994adcc96321e67650e89b9a68636a",
+      "bytes": 93036
+    },
+    "parts/armor/armor.shoulders.t2@narrow.glb": {
+      "sha256": "acda67e0b3065af31967ff3e8f82f36ee834084983afde3ebae3cf7edfe42191",
+      "bytes": 98944
+    },
+    "parts/armor/armor.shoulders.t2@wide.glb": {
+      "sha256": "f310ee2535dedebad7a780fb80222f2b868a622d648046528006dee647fe9dfa",
+      "bytes": 98940
+    },
+    "parts/armor/armor.shoulders.t3@narrow.glb": {
+      "sha256": "6a54a15add785efd6728553711684dcf0ca150697c342b4a975a97b5af27c8f7",
+      "bytes": 144556
+    },
+    "parts/armor/armor.shoulders.t3@wide.glb": {
+      "sha256": "ddea3b0107f0e2889562cc1e93f977f55676a5c8acdb91b3babeb305bf2891ba",
+      "bytes": 144552
+    },
+    "parts/armor/back.command@all.glb": {
+      "sha256": "334efde79f76e5b7c1515c0911619c78608fc43ad42cb63c193a83a69870e6d0",
+      "bytes": 70908
+    },
+    "parts/armor/back.engineer@all.glb": {
+      "sha256": "4cfd08377e42f637c3a045cd9e8fcb7a1b75147e9005eada344b80175f50a468",
+      "bytes": 143208
+    },
+    "parts/armor/back.mechanic@all.glb": {
+      "sha256": "0a96aa834481dfd8b51f88fad54c67d4c814b3c86d165eb9f53717458f45c3b9",
+      "bytes": 107460
+    },
+    "parts/armor/back.medic@all.glb": {
+      "sha256": "55419f76fd08fff6a233f5a8caa13da4ff8bea8e7b6c1e6346238ce17abf53a7",
+      "bytes": 96364
+    },
+    "parts/armor/back.pilot@all.glb": {
+      "sha256": "bd62de497f0b487923de91d941de65f8e0ead9186207454d433a8a085432a83b",
+      "bytes": 91260
+    },
+    "parts/armor/back.salvage@all.glb": {
+      "sha256": "0d63ff57b9ab28d1d6be0de96ed7157e0a59b2b82a1f6707fd1b9fe79e58ac02",
+      "bytes": 142396
+    },
+    "parts/armor/back.science@all.glb": {
+      "sha256": "95a1623abaa8d121446fc6195b0b0883987a4590ef814b47c32f6652b90293bd",
+      "bytes": 100460
+    },
+    "parts/armor/back.scout@all.glb": {
+      "sha256": "c3418247bc75567d78afab1cb01a7022ab5e786806769ce693b5504a40c18320",
+      "bytes": 102648
+    },
+    "parts/armor/back.security@all.glb": {
+      "sha256": "fb766577c70f8605f2d2b1e0019f6b7f8f8bd6c3f79abd3d60bf429a41945a41",
+      "bytes": 101920
+    },
+    "parts/groom/groom.fluffy_curls@all#cap.glb": {
+      "sha256": "dcd14e5b07c3022d06dc26f5b4f3957572b2e0ebb5a326f645a59bfddc52dea3",
+      "bytes": 119508
+    },
+    "parts/groom/groom.fluffy_curls@all#fringe.glb": {
+      "sha256": "d341d2f064d4a314c4abcd2cc4a46179c0fe3b92924040a4f44811b419263031",
+      "bytes": 51844
+    },
+    "parts/groom/groom.fluffy_curls@all#full.glb": {
+      "sha256": "1e7267194e2cc3a4f7e1eab2a52268e68d58082b091f79fe7e87152cce7984c9",
+      "bytes": 161904
+    },
+    "parts/groom/groom.high_ponytail@all#cap.glb": {
+      "sha256": "bedb2f23f04ce43f7b60da72bb3f9ae8de6b6de5ce9c6828e1c8a57b033031c0",
+      "bytes": 258980
+    },
+    "parts/groom/groom.high_ponytail@all#fringe.glb": {
+      "sha256": "a1983ef811f536ece97dac579d6d2e8ad22adf6ae6c2ecc88556cac7aeef6fb5",
+      "bytes": 68072
+    },
+    "parts/groom/groom.high_ponytail@all#full.glb": {
+      "sha256": "65307a93e0c6a083d8022ebe8f3d625a58ed702a7acb830d199f6acbc9a94074",
+      "bytes": 341016
+    },
+    "parts/groom/groom.twin_puffs@all#cap.glb": {
+      "sha256": "a7cb4e228d71e81dfc530dd4e77d31e737f8ea6e82d13e677eb09cb303826d0f",
+      "bytes": 165444
+    },
+    "parts/groom/groom.twin_puffs@all#fringe.glb": {
+      "sha256": "b80379838209ed7dfb577e90ebebfecfcb79c79ee19d8d735a6c249e4a319c6d",
+      "bytes": 70864
+    },
+    "parts/groom/groom.twin_puffs@all#full.glb": {
+      "sha256": "a671909e43bb205a54b4d5cdb231845212d7ea4c1602153432202b2751708a8f",
+      "bytes": 346784
+    },
+    "parts/groom/groom.twin_tails@all#cap.glb": {
+      "sha256": "27f4c44bb0a53d82f22b6d51c347393744ff8b3f63ee73a9904582eb5dd8a397",
+      "bytes": 275024
+    },
+    "parts/groom/groom.twin_tails@all#fringe.glb": {
+      "sha256": "4762369dd8d23045a9de20ffdfa94dac065e355ee5b0b4a15117071383fb560a",
+      "bytes": 71896
+    },
+    "parts/groom/groom.twin_tails@all#full.glb": {
+      "sha256": "c04436832eedcd315d19011f53c3f65f8072e58abb6622bb3a0b42a4cf3e0200",
+      "bytes": 389536
+    },
+    "parts/hair/facial.chin_strap@all#cap.glb": {
+      "sha256": "1f5f33b2a74a09491515b52b690def5d83d0167a7b07877a7b0223c1c2eae4a6",
+      "bytes": 14212
+    },
+    "parts/hair/facial.chin_strap@all#fringe.glb": {
+      "sha256": "80caae427fcade2124488eac2ab7a44d86e955575d0b948b5fbb06aca10af20e",
+      "bytes": 14220
+    },
+    "parts/hair/facial.chin_strap@all#full.glb": {
+      "sha256": "b2367b7424d61bbd8e2caad65147d1e7904bdc5293c91fde6a903a5c46475d78",
+      "bytes": 14216
+    },
+    "parts/hair/facial.full@all#cap.glb": {
+      "sha256": "3175d3b2cd09d3be6a67b5ceca54a540e6c17355a9c5afb91da88ed13db732c1",
+      "bytes": 25464
+    },
+    "parts/hair/facial.full@all#fringe.glb": {
+      "sha256": "f3a66f58cb52e875d7f92ee77b875be5c04a57844f93a05b930ff75f4166b601",
+      "bytes": 25468
+    },
+    "parts/hair/facial.full@all#full.glb": {
+      "sha256": "a0f1ff5af755727ddcfb2f31c8a07ec797b9fc55c4913739688844271d467e9b",
+      "bytes": 25464
+    },
+    "parts/hair/facial.goatee@all#cap.glb": {
+      "sha256": "e84530f79954f1573b75ad1715240f39d20f45a7d84aa92e35e9cd13a18277a3",
+      "bytes": 17452
+    },
+    "parts/hair/facial.goatee@all#fringe.glb": {
+      "sha256": "8a676640e96ed748758414a0574d5551aa6213d9a6d94596bf001f2d0392b84b",
+      "bytes": 17456
+    },
+    "parts/hair/facial.goatee@all#full.glb": {
+      "sha256": "d2a444ce7394205513919f923255ac69863b9e082ded566484bfb56ab145684e",
+      "bytes": 17452
+    },
+    "parts/hair/facial.handlebar@all#cap.glb": {
+      "sha256": "86a51aa26025272935c252291a51053b4c9e9941e52a2c4e4fcafb363c40a4e3",
+      "bytes": 14232
+    },
+    "parts/hair/facial.handlebar@all#fringe.glb": {
+      "sha256": "d8735963adf1b5d783ade3454c608d32fc893e65df3bbd411e1362f355fc1dac",
+      "bytes": 14240
+    },
+    "parts/hair/facial.handlebar@all#full.glb": {
+      "sha256": "a9243ce755a1274ee73a505ca381c04facad0bcf43b0e3293e3a16aae4af3d0f",
+      "bytes": 14236
+    },
+    "parts/hair/facial.moustache@all#cap.glb": {
+      "sha256": "35853b0e4d00edb33a77ae78058ed9f9f1c0380cfd1d633952ebd9191883bea8",
+      "bytes": 14232
+    },
+    "parts/hair/facial.moustache@all#fringe.glb": {
+      "sha256": "c7e9265adb2110ec603d09c76179c3b9bf294088baaed402d8523d2052d1dc3f",
+      "bytes": 14236
+    },
+    "parts/hair/facial.moustache@all#full.glb": {
+      "sha256": "7ae41b3f389f989d6b31cf38d06c3cf458a6e08f98264d62a918c11c79e87112",
+      "bytes": 14232
+    },
+    "parts/hair/facial.short@all#cap.glb": {
+      "sha256": "4dfed950e3181c49a6d3aeb20596ca2054fb922bc5869897478699fe2b6121fe",
+      "bytes": 23852
+    },
+    "parts/hair/facial.short@all#fringe.glb": {
+      "sha256": "3a791d8540459849c6a31a4884c0bff9a050b483b7fb53cd00d6b2eeea710bd4",
+      "bytes": 23856
+    },
+    "parts/hair/facial.short@all#full.glb": {
+      "sha256": "fb4ff7386d91c54d3b863f28538c5a9a45cd625f58a4dd077d4a6ec64a13aa1a",
+      "bytes": 23852
+    },
+    "parts/hair/facial.sideburns@all#cap.glb": {
+      "sha256": "631311f6134b406f2472c33ccb0dde5d916915240cd8dfc9159b0e8add543651",
+      "bytes": 15804
+    },
+    "parts/hair/facial.sideburns@all#fringe.glb": {
+      "sha256": "411ebd06ddb0e3c8d1a2f89acf8ecf7ad0bfcaca9966515a1867947380506810",
+      "bytes": 15808
+    },
+    "parts/hair/facial.sideburns@all#full.glb": {
+      "sha256": "2a74a81564cf90d4bb250925de4339e707aa6204ef8cf7aa58d8e87555ff82a9",
+      "bytes": 15804
+    },
+    "parts/hair/facial.soul_patch@all#cap.glb": {
+      "sha256": "66f6d23fadcab8e08296c4c868c41ce42cab61fcc52e0ba803a3c021ce3b4812",
+      "bytes": 11004
+    },
+    "parts/hair/facial.soul_patch@all#fringe.glb": {
+      "sha256": "b3d7c862631ee5c081c0c7605dd91344d8acbd802635dacfce4c37efad108d58",
+      "bytes": 11012
+    },
+    "parts/hair/facial.soul_patch@all#full.glb": {
+      "sha256": "5bc6f0611492cb365c34501d72c14c52a7f3e61bbe53fbf2d57fd08fc06c10e1",
+      "bytes": 11008
+    },
+    "parts/hair/facial.stubble@all#cap.glb": {
+      "sha256": "85b9487aefc134f4bfacc5b73f6fdd315e24903f65b1c47a05cbe743941df052",
+      "bytes": 22252
+    },
+    "parts/hair/facial.stubble@all#fringe.glb": {
+      "sha256": "2e5ebc3c91fa22eec868e2eed38b7389e8d5f958adc3b6fd390ecb51aad91495",
+      "bytes": 22256
+    },
+    "parts/hair/facial.stubble@all#full.glb": {
+      "sha256": "721b7d7ec5c8ae589d8b5d348870cae2c9005e5b27035e1962a7928af3cdadd5",
+      "bytes": 22252
+    },
+    "parts/hair/hair.afro@all#cap.glb": {
+      "sha256": "5d0d7d023656b2c7af5d0a09586918139bf854008bd010597cd84aa0b4b6f81d",
+      "bytes": 148028
+    },
+    "parts/hair/hair.afro@all#cap@lying.glb": {
+      "sha256": "169906cd13abc76d1d4caa4be1b707995e6b0ea2efc2dfe74cdc05ac72f397f5",
+      "bytes": 65756
+    },
+    "parts/hair/hair.afro@all#cap@lying_l.glb": {
+      "sha256": "993a4556814d7c436bfcce5fab957141c81731be3f61cea349d66bbe52c35c8b",
+      "bytes": 83084
+    },
+    "parts/hair/hair.afro@all#cap@lying_r.glb": {
+      "sha256": "0ab27d1ce628040ae60baefe06af42caf28a9e4bd47f0d7c4af03d1b68e1d83a",
+      "bytes": 72624
+    },
+    "parts/hair/hair.afro@all#cap@seated.glb": {
+      "sha256": "6632d5170fd1e4104e0eaa7bf1c1dbd6c7a60326df9500bd21e7dfef1b98f07d",
+      "bytes": 67724
+    },
+    "parts/hair/hair.afro@all#fringe.glb": {
+      "sha256": "9a9527a560f080a64c292935adbe297747594b70114fcf3511f2d6c2a0d76ca9",
+      "bytes": 27096
+    },
+    "parts/hair/hair.afro@all#full.glb": {
+      "sha256": "b6faef49fe08d31bde82fbda809286fb6f36659d44f7cee7610b7d8ab5fac97f",
+      "bytes": 290928
+    },
+    "parts/hair/hair.afro@all#full@lying.glb": {
+      "sha256": "3a3dd4532d3c502592a3a066a630d4b985c1dada484b5fb8ace117269d3b2c3b",
+      "bytes": 114352
+    },
+    "parts/hair/hair.afro@all#full@lying_l.glb": {
+      "sha256": "48c628b4c0cc979c94ef66f059d534c2ccb3e7fb812d9a6c67fac168a38738c2",
+      "bytes": 132736
+    },
+    "parts/hair/hair.afro@all#full@lying_r.glb": {
+      "sha256": "5085f4e7d54d4e62794ab910b2101d86b2c62f233fc08fad43bc5e439e069509",
+      "bytes": 122092
+    },
+    "parts/hair/hair.afro@all#full@seated.glb": {
+      "sha256": "b7d7822765a2ffe1e8734824a8bd65646b0547283f2e48a194fe4c96c65b9c37",
+      "bytes": 185800
+    },
+    "parts/hair/hair.braids@all#cap.glb": {
+      "sha256": "9142526b766246fe3e89beca106aa38c84e00c9b335c34e64693ff8d811446f7",
+      "bytes": 245488
+    },
+    "parts/hair/hair.braids@all#cap@lying.glb": {
+      "sha256": "cb21846a23815211a37ccd61be0c4f36a8eec8e53bcf1d0ff2700539ddc75488",
+      "bytes": 129404
+    },
+    "parts/hair/hair.braids@all#cap@lying_l.glb": {
+      "sha256": "09a53ee2cab9c0f73187bc00665e3e764aee8516edc1a5e37bfcef27a2fe5ba0",
+      "bytes": 134040
+    },
+    "parts/hair/hair.braids@all#cap@lying_r.glb": {
+      "sha256": "30e7790edb79e1ee46cb39959bda10f376a03250371407821ffd2bead2a68250",
+      "bytes": 129508
+    },
+    "parts/hair/hair.braids@all#cap@seated.glb": {
+      "sha256": "28ab555b5f088e46a64170cc4c74750002f931c50dd6db113835da2918d92928",
+      "bytes": 136812
+    },
+    "parts/hair/hair.braids@all#fringe.glb": {
+      "sha256": "dedaa63c7821957464e851f3f76bc5b195ae42fb0c7181ffcb36c09c1d233c6f",
+      "bytes": 61944
+    },
+    "parts/hair/hair.braids@all#full.glb": {
+      "sha256": "53abd69588e9160fb7390b5924854e4d86a31f0f2f8d6d18748dc4d7612a50fc",
+      "bytes": 343936
+    },
+    "parts/hair/hair.braids@all#full@lying.glb": {
+      "sha256": "d7fd297ec16bd476a24cc0853af98f5f2444f6d9a7bd485bc9b0d9b61ce8c0de",
+      "bytes": 175004
+    },
+    "parts/hair/hair.braids@all#full@lying_l.glb": {
+      "sha256": "8e045f674e327b06e9ab3c382cbf67e51495e0bf2b7fc44e1555c496d37a9a48",
+      "bytes": 185072
+    },
+    "parts/hair/hair.braids@all#full@lying_r.glb": {
+      "sha256": "b9ea951b42df8a39b48c5911ffc38cbd83d33382200bf5ec2b5cd7b3021048bb",
+      "bytes": 191688
+    },
+    "parts/hair/hair.braids@all#full@seated.glb": {
+      "sha256": "26003ad42078cdb1fed830eaa641c9177d4ca28d17758c19d3a81251ec9ba451",
+      "bytes": 179960
+    },
+    "parts/hair/hair.bun@all#cap.glb": {
+      "sha256": "1e5c5942cdb56ff10952573d361f41ef53cc1d3ad9eb0481661fde128f0059d1",
+      "bytes": 276540
+    },
+    "parts/hair/hair.bun@all#cap@lying.glb": {
+      "sha256": "ed66bb89da6490c09631727899abe6eef5ded0c6eb37547b1d1578d2239e653b",
+      "bytes": 145504
+    },
+    "parts/hair/hair.bun@all#cap@lying_l.glb": {
+      "sha256": "cbeb10922fae87f8fe32be7d2aa221ddb109c5f74cfd88b14c2394759cbd537e",
+      "bytes": 153332
+    },
+    "parts/hair/hair.bun@all#cap@lying_r.glb": {
+      "sha256": "c6eeb1ab349c789545ab8bd0ca2feb3752edabc4ea975594c9c5ebc7d759a08f",
+      "bytes": 152768
+    },
+    "parts/hair/hair.bun@all#cap@seated.glb": {
+      "sha256": "c529b89a55c4c67269135915f8112b9a30b30b1ddaa98447975775a17ab05fac",
+      "bytes": 156284
+    },
+    "parts/hair/hair.bun@all#fringe.glb": {
+      "sha256": "fc25ad2550e066654e729486eb3e6829fd234d456f003fb47df7bf6b4c2b1742",
+      "bytes": 73052
+    },
+    "parts/hair/hair.bun@all#full.glb": {
+      "sha256": "07838740d675d59001cad1c638933f1fcae14033a5c05e0490ae726f3c08cad0",
+      "bytes": 331316
+    },
+    "parts/hair/hair.bun@all#full@lying.glb": {
+      "sha256": "7a07465ec5665fc177522a59e478c432b3c8d9fe8ba187c8a338696fc4550f79",
+      "bytes": 178552
+    },
+    "parts/hair/hair.bun@all#full@lying_l.glb": {
+      "sha256": "8c4f28696a46a1e485a6908ea8929437f167427f19d8df62a777d2a15e55b8d8",
+      "bytes": 183840
+    },
+    "parts/hair/hair.bun@all#full@lying_r.glb": {
+      "sha256": "ab06c9c7f7c6d6bf34cd7e12f8321ce8385d9c9cf1ac951f7d256f299f6eb4a6",
+      "bytes": 183540
+    },
+    "parts/hair/hair.bun@all#full@seated.glb": {
+      "sha256": "53ef769b8b5ca984b2325382cbe692f8dab52a970b30ab87c2345fac808d07bb",
+      "bytes": 195000
+    },
+    "parts/hair/hair.buzz@all#cap.glb": {
+      "sha256": "0644044a491edd02fc83e2a02a5dc8427107bee6d38a1acc50258d465b1ce176",
+      "bytes": 93724
+    },
+    "parts/hair/hair.buzz@all#cap@lying.glb": {
+      "sha256": "655d4bfc528dc56ff3229a5b969fdf294756952d39fbc04c5ca0dc47546ed9ab",
+      "bytes": 82216
+    },
+    "parts/hair/hair.buzz@all#cap@lying_l.glb": {
+      "sha256": "a2623d536145c945ac89d42841a126741b95cabbd1d8f4908dcd685618afcd18",
+      "bytes": 85016
+    },
+    "parts/hair/hair.buzz@all#cap@lying_r.glb": {
+      "sha256": "bbc01ee594095dd1fc5aedc610a2cc5e4472278ca9489d14bb244342e82c9c2a",
+      "bytes": 86516
+    },
+    "parts/hair/hair.buzz@all#cap@seated.glb": {
+      "sha256": "fc929e890f1f039912b042ea7d4da4bd8ba2d211724b392f1101b6b09be2a1b7",
+      "bytes": 81788
+    },
+    "parts/hair/hair.buzz@all#fringe.glb": {
+      "sha256": "62a6b07e14cad752a1caac5a34693ad7cef582579e943d7f0f4fc17fd71018a8",
+      "bytes": 34332
+    },
+    "parts/hair/hair.buzz@all#full.glb": {
+      "sha256": "beda2ffb75f19d7b13652d3e07fce88cee6f053d019ed1bae792b8d40a1bd56a",
+      "bytes": 98772
+    },
+    "parts/hair/hair.buzz@all#full@lying.glb": {
+      "sha256": "4a7d8cc577ad5eba0a73225fe280d7b99ebb85db8e9ca5637e34d01d94c7b033",
+      "bytes": 89076
+    },
+    "parts/hair/hair.buzz@all#full@lying_l.glb": {
+      "sha256": "b9d67f920e5a40421a7c901e1fc103224839730c323671535eaadbbc8b1dcb58",
+      "bytes": 93032
+    },
+    "parts/hair/hair.buzz@all#full@lying_r.glb": {
+      "sha256": "bee7b566d27df12d4e7f886af3544eb82a048fa3a3cf697db5f6e60e9f6ab0e7",
+      "bytes": 92784
+    },
+    "parts/hair/hair.buzz@all#full@seated.glb": {
+      "sha256": "e021e5cf5288eb2b66eb7f62b7817506d1be2b60fb323fd1f70514ce2c9ce3f2",
+      "bytes": 86804
+    },
+    "parts/hair/hair.crest@all#cap.glb": {
+      "sha256": "0e7d2748894655408118a1351bc9d414582d1a1212908ec9672a767090ffa79c",
+      "bytes": 98144
+    },
+    "parts/hair/hair.crest@all#cap@lying.glb": {
+      "sha256": "8cb96b2f223b21726c447f76d46ab3c9457ab9deee54b8e86274ef1c7d45328b",
+      "bytes": 84148
+    },
+    "parts/hair/hair.crest@all#cap@lying_l.glb": {
+      "sha256": "4f94a58505b2f27865ae9975af2206ce5b504e7b13850d23dc94a55a1998baba",
+      "bytes": 84272
+    },
+    "parts/hair/hair.crest@all#cap@lying_r.glb": {
+      "sha256": "c85361f52b65696bf256c5e0990df278c28513e9b4b693607139baeb97df5be8",
+      "bytes": 89580
+    },
+    "parts/hair/hair.crest@all#cap@seated.glb": {
+      "sha256": "25efb68f0e9873e9610892b1e1f30f784a1ba74ade3b61ea92178b957c6125d9",
+      "bytes": 85936
+    },
+    "parts/hair/hair.crest@all#fringe.glb": {
+      "sha256": "81f4470f98d96aef4510ec45c870567c970210dfcee3e26717fb33a001a896f8",
+      "bytes": 32400
+    },
+    "parts/hair/hair.crest@all#full.glb": {
+      "sha256": "40cb29101487b6a7e2f9325d6fe8459e7e4dc6c871be18b367584fe7b6358ee8",
+      "bytes": 125624
+    },
+    "parts/hair/hair.crest@all#full@lying.glb": {
+      "sha256": "c28051e1b71463b7452f373b800f22c26c921a85358d84f2141e5e9f09a2d375",
+      "bytes": 104800
+    },
+    "parts/hair/hair.crest@all#full@lying_l.glb": {
+      "sha256": "3a4ec499fa002891865ae44920ad1d2b932d45606bdc61b63e4d1007fcfaec10",
+      "bytes": 107096
+    },
+    "parts/hair/hair.crest@all#full@lying_r.glb": {
+      "sha256": "60cca37d4786bd6226639e8253900e89f5a71768f46fcb232045fd61a5c905f2",
+      "bytes": 108852
+    },
+    "parts/hair/hair.crest@all#full@seated.glb": {
+      "sha256": "f928423f745f338562005342daa0c6a041fdf5d022ce593c1f22142a230aa2c5",
+      "bytes": 112224
+    },
+    "parts/hair/hair.crop@all#cap.glb": {
+      "sha256": "69f8c0fd547639a96628b1673c06aac5a2d557d9ca30807ea0631bcbb1b30ed2",
+      "bytes": 140196
+    },
+    "parts/hair/hair.crop@all#cap@lying.glb": {
+      "sha256": "78e895656f1f22c1171b4d8f5f918267444b4335634ad9d9e44b172e72037c33",
+      "bytes": 125936
+    },
+    "parts/hair/hair.crop@all#cap@lying_l.glb": {
+      "sha256": "d9f3a7da537e3eb71bcf9bce2c9c4bf629507421e8636dadc6b8803e5fe06a0c",
+      "bytes": 124620
+    },
+    "parts/hair/hair.crop@all#cap@lying_r.glb": {
+      "sha256": "7fa78509ccfa3d40dab5f2009627c0e1ca9dc6398a8245e4250733580e630830",
+      "bytes": 125688
+    },
+    "parts/hair/hair.crop@all#cap@seated.glb": {
+      "sha256": "b7dcaa5a796ea98ec0720fbe5988000cd55e279cd53a772cdea481a543926294",
+      "bytes": 131068
+    },
+    "parts/hair/hair.crop@all#fringe.glb": {
+      "sha256": "2b68ae282d00c9f7c073b48a7cb0a72433b877085cfede77c0d67d1e167e42d5",
+      "bytes": 43816
+    },
+    "parts/hair/hair.crop@all#full.glb": {
+      "sha256": "29550eab956453727c53f62f93bfd09b91db135d980017b7b0c44a212c5182e0",
+      "bytes": 156080
+    },
+    "parts/hair/hair.crop@all#full@lying.glb": {
+      "sha256": "c717582fefb571146aee72d42a8aa27b1f68763a4c7dd6928e95574f5445ef26",
+      "bytes": 139796
+    },
+    "parts/hair/hair.crop@all#full@lying_l.glb": {
+      "sha256": "22f51c50c3128eeafc25bb6597d019d629aa3ae31cc24fa4ab9c468f0b105571",
+      "bytes": 140736
+    },
+    "parts/hair/hair.crop@all#full@lying_r.glb": {
+      "sha256": "1deb810805949193b59c3cf29c5811ddc42c0d3d2ee50514a336acab91ef8927",
+      "bytes": 140476
+    },
+    "parts/hair/hair.crop@all#full@seated.glb": {
+      "sha256": "5c3799ee4d72f3214ba15cdc63783aea0ac3950e87f96c339fbfef7ba932b61e",
+      "bytes": 142780
+    },
+    "parts/hair/hair.fluffy_curls@all#cap.glb": {
+      "sha256": "a33f9fe2cc0a35a2d266b4864d23ad58f2a6adfa47c8e7014d91661b38a1c328",
+      "bytes": 119504
+    },
+    "parts/hair/hair.fluffy_curls@all#cap@lying.glb": {
+      "sha256": "d6b9fed07a6dfb87823efd234e6ec118997392d9fbb1a56726d3a04849ee4e23",
+      "bytes": 100676
+    },
+    "parts/hair/hair.fluffy_curls@all#cap@lying_l.glb": {
+      "sha256": "db58f313bf852ae97858c202341e56986ddbcc0b104bb38e9676f2ecaaca581c",
+      "bytes": 100268
+    },
+    "parts/hair/hair.fluffy_curls@all#cap@lying_r.glb": {
+      "sha256": "7a7d09ea3b3eb3ccb8aa7399fd267b15af2986f1cfcc02662473ce98c5db041b",
+      "bytes": 102556
+    },
+    "parts/hair/hair.fluffy_curls@all#cap@seated.glb": {
+      "sha256": "9b54175f55cc3c7831d6a657551054a4471748312f6eb40c8a0bfc1be7471097",
+      "bytes": 103144
+    },
+    "parts/hair/hair.fluffy_curls@all#fringe.glb": {
+      "sha256": "b81819b7ab8bf32dde4c12fb756669e5799dd111b65ac464f2e9cbda15a8ac11",
+      "bytes": 51840
+    },
+    "parts/hair/hair.fluffy_curls@all#full.glb": {
+      "sha256": "db9e515505d8af323c9f02793d1e6c4c80ff4d6cc763a4a3d5e49c9385a943d4",
+      "bytes": 140188
+    },
+    "parts/hair/hair.fluffy_curls@all#full@lying.glb": {
+      "sha256": "643079e214527f1f6e889d87be6c27097cd9bd6babe93bb9f97079217f75421b",
+      "bytes": 111856
+    },
+    "parts/hair/hair.fluffy_curls@all#full@lying_l.glb": {
+      "sha256": "a034ae20b4c9a33fc00751002fe9292b34b8438d3302ad69ca132ac7c5d3652e",
+      "bytes": 107552
+    },
+    "parts/hair/hair.fluffy_curls@all#full@lying_r.glb": {
+      "sha256": "bb33412e17d141f9e2e05caf9f3fe9908a8da49f58dcb264c37f0dfe0eb0ece3",
+      "bytes": 110508
+    },
+    "parts/hair/hair.fluffy_curls@all#full@seated.glb": {
+      "sha256": "6918ae2c71e9d9669d19b3399b10e353756afa47ed3b1e971763f53a1e4655df",
+      "bytes": 120324
+    },
+    "parts/hair/hair.high_ponytail@all#cap.glb": {
+      "sha256": "80d3bcf3b43bc71b1b1073b27e71c1f81ae0ff0142a33879eeb115e2762409df",
+      "bytes": 258976
+    },
+    "parts/hair/hair.high_ponytail@all#cap@lying.glb": {
+      "sha256": "ea6b22e09b0fb729f61fd759b7efd5fa42d3529c7c0b38cb6aab2d36b50eb99f",
+      "bytes": 137424
+    },
+    "parts/hair/hair.high_ponytail@all#cap@lying_l.glb": {
+      "sha256": "3b41d1041c580166cfe3908f13c57a64981aef13cef0f52fab1073139e016451",
+      "bytes": 141600
+    },
+    "parts/hair/hair.high_ponytail@all#cap@lying_r.glb": {
+      "sha256": "53817d8a92f469dd795cc4fae5efebc42b3c38035b3027d749238a088b6cd2d9",
+      "bytes": 141824
+    },
+    "parts/hair/hair.high_ponytail@all#cap@seated.glb": {
+      "sha256": "ea4b8ff8b01f681dc61e49ed045f7ec8e849ff72cf2072a9733f61bdf0a73399",
+      "bytes": 146600
+    },
+    "parts/hair/hair.high_ponytail@all#fringe.glb": {
+      "sha256": "cb8ad70241398beb558f020ea4dc94d23a5f1e9f1f9934dcd0df53031edcb9f8",
+      "bytes": 68072
+    },
+    "parts/hair/hair.high_ponytail@all#full.glb": {
+      "sha256": "a5cb1dba225d39fd5fcbea0601cc05aad5a5e692bf21798808942285eb59883c",
+      "bytes": 315032
+    },
+    "parts/hair/hair.high_ponytail@all#full@lying.glb": {
+      "sha256": "1d36f5e30f48ada9a268c2116587a08397165d0db2c8f62c481dec4407acd0b2",
+      "bytes": 171304
+    },
+    "parts/hair/hair.high_ponytail@all#full@lying_l.glb": {
+      "sha256": "f44bafc348851076435f4f8397b48656b52cfb03c7b490b93c1425b6c09d1590",
+      "bytes": 177828
+    },
+    "parts/hair/hair.high_ponytail@all#full@lying_r.glb": {
+      "sha256": "b0d627b67be15920458c488a3cc0fa7a9ab0a2e4838145241f1c3b11f13c8b3c",
+      "bytes": 176992
+    },
+    "parts/hair/hair.high_ponytail@all#full@seated.glb": {
+      "sha256": "8474226890c39c80878daa19d174d13c2ab7350025be7d65735e1f87abd6c9e5",
+      "bytes": 184296
+    },
+    "parts/hair/hair.long_curls@all#cap.glb": {
+      "sha256": "c926f1da5f20d2f87f89449c08fde0a92d84c5bd197933a2068aeafeaca15a7f",
+      "bytes": 281984
+    },
+    "parts/hair/hair.long_curls@all#cap@lying.glb": {
+      "sha256": "b8a83ec24bf6e2e1f78206c30c5bc99455d78c2e39031ca62bc758be65b8ed6b",
+      "bytes": 129028
+    },
+    "parts/hair/hair.long_curls@all#cap@lying_l.glb": {
+      "sha256": "80d45ad60aa4e226bfb3339b7d2185723a2ecda454cd86330d8fad0fc4f9adf3",
+      "bytes": 163448
+    },
+    "parts/hair/hair.long_curls@all#cap@lying_r.glb": {
+      "sha256": "1c102242e5da6aecbe0efb6fc54287fa0ffe305dd764a1b942e00d282fbea19c",
+      "bytes": 171364
+    },
+    "parts/hair/hair.long_curls@all#cap@seated.glb": {
+      "sha256": "3cecf430e77b85299eb8966f9e743d81a6a9c2566b5d488a6b33eb3b05fd3315",
+      "bytes": 132820
+    },
+    "parts/hair/hair.long_curls@all#fringe.glb": {
+      "sha256": "f8a8888380d77e39719f4dba6486c1a67f38a8577a14e9c8880af637c4afe535",
+      "bytes": 68684
+    },
+    "parts/hair/hair.long_curls@all#full.glb": {
+      "sha256": "54056db82b7326a666702b17033b86e0836e3a3ddbd9e8a09409842195a8aa8f",
+      "bytes": 318032
+    },
+    "parts/hair/hair.long_curls@all#full@lying.glb": {
+      "sha256": "03a11c256fafd5f039d71039f6a40ab920d7871b21c92063fb5d9730a63ce8dd",
+      "bytes": 161124
+    },
+    "parts/hair/hair.long_curls@all#full@lying_l.glb": {
+      "sha256": "e7e9c2a80c9bd6b8ab7168bfe3f214ecc975f0128b326c695f395705a827861e",
+      "bytes": 181384
+    },
+    "parts/hair/hair.long_curls@all#full@lying_r.glb": {
+      "sha256": "92b2189f7ba0e59bd36317356e3f79bea8143ff4ac501ff2756d4a9f55080b08",
+      "bytes": 184632
+    },
+    "parts/hair/hair.long_curls@all#full@seated.glb": {
+      "sha256": "d0c0242e9bd2e8b6f4b9b90cbdaa09af1c1982909acd32e39e949215a9cfde26",
+      "bytes": 178136
+    },
+    "parts/hair/hair.long_ponytail@all#cap.glb": {
+      "sha256": "4a7809df2136ce7be90c4199351a0e75fde7b5f0f510765932bf091ca5dc741a",
+      "bytes": 257916
+    },
+    "parts/hair/hair.long_ponytail@all#cap@lying.glb": {
+      "sha256": "a1f4dff37cc375ffde9be65b44dd407b878d3a42aaef5966a18b112785eb9a0a",
+      "bytes": 134140
+    },
+    "parts/hair/hair.long_ponytail@all#cap@lying_l.glb": {
+      "sha256": "a3492aa2a95bc84501db355be7eda693dc0611d5603257f504e89103a9877edc",
+      "bytes": 135560
+    },
+    "parts/hair/hair.long_ponytail@all#cap@lying_r.glb": {
+      "sha256": "4117edfd3e1a38688216d1144213e8b768548de05152a67ed5940f288b35c619",
+      "bytes": 136384
+    },
+    "parts/hair/hair.long_ponytail@all#cap@seated.glb": {
+      "sha256": "a23008af0b9c079bc1d88a5489ee92ed21e08a0d35e1e2cd74309699d6e842ef",
+      "bytes": 142084
+    },
+    "parts/hair/hair.long_ponytail@all#fringe.glb": {
+      "sha256": "446af1ba7a4a7828acf251fc81ec44859b2340cc0230f3d89c8fd18cf3db8901",
+      "bytes": 66704
+    },
+    "parts/hair/hair.long_ponytail@all#full.glb": {
+      "sha256": "c8d50f33428c6604e9e8fbfaae1a608a0074d4bdf700812f5c617f567c115e69",
+      "bytes": 305716
+    },
+    "parts/hair/hair.long_ponytail@all#full@lying.glb": {
+      "sha256": "9e7b61f1dff53465fb8337bb20256776198b313f936ecb62ce168ae1c699c365",
+      "bytes": 167476
+    },
+    "parts/hair/hair.long_ponytail@all#full@lying_l.glb": {
+      "sha256": "138516b295585c94783633123bf8fb81e30e6b28f86e1962c3bc265fc98a5cc8",
+      "bytes": 169864
+    },
+    "parts/hair/hair.long_ponytail@all#full@lying_r.glb": {
+      "sha256": "b8b003e13e46542e8605c295085136e5766e0bb9bf0ffcacbc83a1bde4e2c900",
+      "bytes": 170316
+    },
+    "parts/hair/hair.long_ponytail@all#full@seated.glb": {
+      "sha256": "2473e4e6bc52a93df6556a7a81b944d9d773a082df74f91ecff45a7478d02bdb",
+      "bytes": 179596
+    },
+    "parts/hair/hair.long_straight@all#cap.glb": {
+      "sha256": "89666bbf21756c98c3db668f3af29c1903312659f6e3297493c1f65a39c2a1fe",
+      "bytes": 218668
+    },
+    "parts/hair/hair.long_straight@all#cap@lying.glb": {
+      "sha256": "4c75f5b6368143568bdb77d966fde02d3204f2286a367d4545c2f3eeab8c6929",
+      "bytes": 161268
+    },
+    "parts/hair/hair.long_straight@all#cap@lying_l.glb": {
+      "sha256": "74ed357a31e1d97d9a373d1b127ce5ff6b37063fcf14fbd22a66a1b5b57ff8ab",
+      "bytes": 159644
+    },
+    "parts/hair/hair.long_straight@all#cap@lying_r.glb": {
+      "sha256": "109259571b32c2354c56a336935b17afa4198cc558608839cb1252f0c08fe087",
+      "bytes": 159076
+    },
+    "parts/hair/hair.long_straight@all#cap@seated.glb": {
+      "sha256": "316b68622bb9a215cdc08eebacf97231cc02f890eced1675378060e9c5e7b219",
+      "bytes": 162284
+    },
+    "parts/hair/hair.long_straight@all#fringe.glb": {
+      "sha256": "9756634651514f72800c755d2d6d0c4f9c82c986a26fd05c4815938ff7518569",
+      "bytes": 82052
+    },
+    "parts/hair/hair.long_straight@all#full.glb": {
+      "sha256": "97d3905ce68f6298b0d7577fada0753f77af45e82368a66c6427d599532dc69e",
+      "bytes": 250424
+    },
+    "parts/hair/hair.long_straight@all#full@lying.glb": {
+      "sha256": "485bacbdc8e38361657597bf5eade9f343f29568b516bc093a97d80738cc2c04",
+      "bytes": 172380
+    },
+    "parts/hair/hair.long_straight@all#full@lying_l.glb": {
+      "sha256": "54c84378f98009c2fec05b98246e32d87343acac4fbe7e5182657dda0c0d11ca",
+      "bytes": 171024
+    },
+    "parts/hair/hair.long_straight@all#full@lying_r.glb": {
+      "sha256": "4a63c21681ab77c7952f95ca2fcf13983542333c1b27c49934c5770c5332fef9",
+      "bytes": 171672
+    },
+    "parts/hair/hair.long_straight@all#full@seated.glb": {
+      "sha256": "e0364f8570aff82ba48c3dd30795a7a2563e24589b6e600c9b489db19f4fa960",
+      "bytes": 191400
+    },
+    "parts/hair/hair.long_wavy@all#cap.glb": {
+      "sha256": "d839b83363afcfe6f52b21be34b4ecb26a6bcbe4f3b10f820f8211cd7bffc583",
+      "bytes": 275020
+    },
+    "parts/hair/hair.long_wavy@all#cap@lying.glb": {
+      "sha256": "7454d6ad5e8def1403a9f70093b2f8cd127d6a0779988946132cb481733b6c3a",
+      "bytes": 149012
+    },
+    "parts/hair/hair.long_wavy@all#cap@lying_l.glb": {
+      "sha256": "76a340dc80c2f095f8e957644d8f8fcc2b852b16371792b3bd2a8ea322a2ade8",
+      "bytes": 152168
+    },
+    "parts/hair/hair.long_wavy@all#cap@lying_r.glb": {
+      "sha256": "b6e5d84f12388e90cfe528b78457438209543cd2b817c1811a1be059cf294d7a",
+      "bytes": 149876
+    },
+    "parts/hair/hair.long_wavy@all#cap@seated.glb": {
+      "sha256": "a58d43cc3ef9d7474ea851cee11d8de7a144cc62e24c9cd257b8a9dbe8acb66b",
+      "bytes": 160688
+    },
+    "parts/hair/hair.long_wavy@all#fringe.glb": {
+      "sha256": "185ad0e889804d003417dbd205ea0d090aa15d1dcd0c429d47a0e6a9d19ae8fb",
+      "bytes": 71892
+    },
+    "parts/hair/hair.long_wavy@all#full.glb": {
+      "sha256": "008f0bc644b0c72187b90496779c732e26c170290adf33f567cf5e6d86f35c01",
+      "bytes": 333332
+    },
+    "parts/hair/hair.long_wavy@all#full@lying.glb": {
+      "sha256": "fb4ec27a13dc911758e5753e55a972d9fe2fea62d0bc2ff70fe63674d3ee19e8",
+      "bytes": 174456
+    },
+    "parts/hair/hair.long_wavy@all#full@lying_l.glb": {
+      "sha256": "1bbb963eba7140613880d740dd1e86be6e1efb8337f5f9571a881459cb5a1661",
+      "bytes": 179132
+    },
+    "parts/hair/hair.long_wavy@all#full@lying_r.glb": {
+      "sha256": "26de0ccca6b87f7a932ffb8df88bba4121e2b1d8635fb984cab18f95d8ecc6a2",
+      "bytes": 180708
+    },
+    "parts/hair/hair.long_wavy@all#full@seated.glb": {
+      "sha256": "14e45002f396c1eccf61318ce7d01416eea1cc68290ed1f50933808029ca154a",
+      "bytes": 198112
+    },
+    "parts/hair/hair.messy_bun@all#cap.glb": {
+      "sha256": "1e3015c97b0ea946e440a89b177ff14be0854ebb0470a974b15204c9f098038c",
+      "bytes": 233832
+    },
+    "parts/hair/hair.messy_bun@all#cap@lying.glb": {
+      "sha256": "91b13ded61c2c8117eeaca1e10d1706f3158f0d8d6bd3412539e0299b5f2f93d",
+      "bytes": 135688
+    },
+    "parts/hair/hair.messy_bun@all#cap@lying_l.glb": {
+      "sha256": "07aff9b32f66a5908cbfdc4597c24f61dd77c954eb1118738ea20620784867c1",
+      "bytes": 145104
+    },
+    "parts/hair/hair.messy_bun@all#cap@lying_r.glb": {
+      "sha256": "fb9ddab1324394108317342c6bef169595c15d585f87505eb1040a2356593752",
+      "bytes": 144892
+    },
+    "parts/hair/hair.messy_bun@all#cap@seated.glb": {
+      "sha256": "dbe94f03259ebfa6bbcda276a2f3f49e3a7a3ea6ee9782b32e4a6e3f09907e91",
+      "bytes": 142936
+    },
+    "parts/hair/hair.messy_bun@all#fringe.glb": {
+      "sha256": "00fbe038d5c1e08ecb9f4e9907d7d45807ca3263644af40524c66fb792be757b",
+      "bytes": 60984
+    },
+    "parts/hair/hair.messy_bun@all#full.glb": {
+      "sha256": "ae89790a5342c8f1c50c0f8d2c0c8cdf4600f31a5c1677b76bf8c052332c4eb7",
+      "bytes": 280012
+    },
+    "parts/hair/hair.messy_bun@all#full@lying.glb": {
+      "sha256": "aeabbc3b9d594d6a0379f07d4847ab9b3fcbeb466c010827c6ff7fdc07deaf53",
+      "bytes": 171824
+    },
+    "parts/hair/hair.messy_bun@all#full@lying_l.glb": {
+      "sha256": "1c2f8abf7c07bd61814524a6f9e1e7d32bfa7387f3a3d55fd9efc085e0d534c4",
+      "bytes": 182356
+    },
+    "parts/hair/hair.messy_bun@all#full@lying_r.glb": {
+      "sha256": "ade4a6a4fc69e73c6f9e2d50fb2aeafd7237353abecf968620b16a0288402d6f",
+      "bytes": 181376
+    },
+    "parts/hair/hair.messy_bun@all#full@seated.glb": {
+      "sha256": "b82a46133b807272252dd08f6e2475f3e83c5d83ca1c8436096e0b93c8f16746",
+      "bytes": 185488
+    },
+    "parts/hair/hair.pixie@all#cap.glb": {
+      "sha256": "d55d22ae24a2d561ef69b03fc96f979588cf300c111ac0c8730516d036ffe9da",
+      "bytes": 163316
+    },
+    "parts/hair/hair.pixie@all#cap@lying.glb": {
+      "sha256": "8d34c3cc09ea22b10a53330948230619e0290ebf7e6c80e4b9d9840f9e6c6356",
+      "bytes": 134808
+    },
+    "parts/hair/hair.pixie@all#cap@lying_l.glb": {
+      "sha256": "1e564772b0577aeaf00c5bff037f77d34087cb31c9951159f5a047499e6f6109",
+      "bytes": 135536
+    },
+    "parts/hair/hair.pixie@all#cap@lying_r.glb": {
+      "sha256": "66895a2ac05cc49819da27295d6c44ad39890e81507af0201878a47faf828f27",
+      "bytes": 131876
+    },
+    "parts/hair/hair.pixie@all#cap@seated.glb": {
+      "sha256": "40b9f78abf9c101c1aaedc66741f1a319cec2f3790bef69dbb680ea61c822fb9",
+      "bytes": 149300
+    },
+    "parts/hair/hair.pixie@all#fringe.glb": {
+      "sha256": "3482fc9ae5c19fc66c260a6a5d9bd7d9a8462ec51c2b3adff076a364e79958c9",
+      "bytes": 67308
+    },
+    "parts/hair/hair.pixie@all#full.glb": {
+      "sha256": "ab2238051a20b46491aa8031262781e71744650d1d5f24616b3d79ad819364ad",
+      "bytes": 214244
+    },
+    "parts/hair/hair.pixie@all#full@lying.glb": {
+      "sha256": "8c50c62482f06d51999527c68eda9e00309e49a47a1a272870be5d588694a5e9",
+      "bytes": 162688
+    },
+    "parts/hair/hair.pixie@all#full@lying_l.glb": {
+      "sha256": "0f7e8f263982ba28622a6b743256cc30c698a1959c2ca6d1255296669192a915",
+      "bytes": 161532
+    },
+    "parts/hair/hair.pixie@all#full@lying_r.glb": {
+      "sha256": "3ad5fe8fa058f304b2c5a23b0f50a2bd81306be60967112599d0f7ff01f6134a",
+      "bytes": 158904
+    },
+    "parts/hair/hair.pixie@all#full@seated.glb": {
+      "sha256": "c4578d7a953ac76200542f98c41ae0009b0d0cc96282601159071c71402604f2",
+      "bytes": 189560
+    },
+    "parts/hair/hair.short_bob@all#cap.glb": {
+      "sha256": "2a7e46de8d91419f307f36c2392b67c7133bceecea07434c88e6669a6f5459f2",
+      "bytes": 196596
+    },
+    "parts/hair/hair.short_bob@all#cap@lying.glb": {
+      "sha256": "fa18b0a2b51fd8d3c6be29207f0bfd2419b1b941c80d726d1d0aad5f71add543",
+      "bytes": 161324
+    },
+    "parts/hair/hair.short_bob@all#cap@lying_l.glb": {
+      "sha256": "134367408abe8c31f8cbb47190bcbe119fc4c2c3bfc61558c04eaef0552515e4",
+      "bytes": 162552
+    },
+    "parts/hair/hair.short_bob@all#cap@lying_r.glb": {
+      "sha256": "e51bd12aa1471a3cebb7966d55707bcfbb960f7b23dafa3da1fb8e686213e52a",
+      "bytes": 161372
+    },
+    "parts/hair/hair.short_bob@all#cap@seated.glb": {
+      "sha256": "015e561d2e37382288bb31a71e7d61ed918014fe147cfb4f00ffeacabf9dbf3e",
+      "bytes": 168412
+    },
+    "parts/hair/hair.short_bob@all#fringe.glb": {
+      "sha256": "d41497f5efa72f24fe7079170958cce1bd36742807d4c20daeff3325b6b5ace0",
+      "bytes": 84620
+    },
+    "parts/hair/hair.short_bob@all#full.glb": {
+      "sha256": "853f13361fe274b681fd59ca91265dca29493213dcbbd18cac505af4c82e68d1",
+      "bytes": 227644
+    },
+    "parts/hair/hair.short_bob@all#full@lying.glb": {
+      "sha256": "ad29b183c3b27e9af23bfdb3c5f8b8a10e06dab63007ec3e52bbb9473d1349bb",
+      "bytes": 175884
+    },
+    "parts/hair/hair.short_bob@all#full@lying_l.glb": {
+      "sha256": "c3770af1383677d24e89e5726ca396bb4fc24ce4ba0788bd46fb4d53d09ad16c",
+      "bytes": 176988
+    },
+    "parts/hair/hair.short_bob@all#full@lying_r.glb": {
+      "sha256": "2a29bec1b3a9cc6fff8dd4fc4e4934030f62cd4df9f04652a7049f9a346e46ec",
+      "bytes": 174564
+    },
+    "parts/hair/hair.short_bob@all#full@seated.glb": {
+      "sha256": "c4571ba958b5501ab6ce0d72558875061c71c3749f819f73ea7c370a3eef8a0b",
+      "bytes": 195764
+    },
+    "parts/hair/hair.short_side@all#cap.glb": {
+      "sha256": "417b8858c5566c3f4a2185aac1946f074f1d2c1419e9deaee971cf08989249e7",
+      "bytes": 154384
+    },
+    "parts/hair/hair.short_side@all#cap@lying.glb": {
+      "sha256": "d11d2b2af856bf3f0da4eab7942efb5f2c47537ca2c3495933e4dae581542cdf",
+      "bytes": 131380
+    },
+    "parts/hair/hair.short_side@all#cap@lying_l.glb": {
+      "sha256": "408e13ab316d9d0a71e328b9a8894913b5c49fe2a241a84e6350953603c0323d",
+      "bytes": 130436
+    },
+    "parts/hair/hair.short_side@all#cap@lying_r.glb": {
+      "sha256": "ceec7b5f230be45e1557edbca191dd4857b8db30e21ad9f17cbd2c39bbc9d3ed",
+      "bytes": 130244
+    },
+    "parts/hair/hair.short_side@all#cap@seated.glb": {
+      "sha256": "0e76c07756e5a125d7b140316bc0ef7db46cecbfcb88277d5fd9b2f8b98fe765",
+      "bytes": 141944
+    },
+    "parts/hair/hair.short_side@all#fringe.glb": {
+      "sha256": "9fd8b256497d5ecbb23b2e459016f0c36ab63faf3b9b5ffb4379d1afb78ec43c",
+      "bytes": 61784
+    },
+    "parts/hair/hair.short_side@all#full.glb": {
+      "sha256": "13ddc5fb8bef73b29c97525c548eac111f5b56e8debb116b70b7f372e7ac5656",
+      "bytes": 177692
+    },
+    "parts/hair/hair.short_side@all#full@lying.glb": {
+      "sha256": "efcd951f53d6549bfe315b5445e07f9a95bde9626042f7a9467eeb244ff97828",
+      "bytes": 145728
+    },
+    "parts/hair/hair.short_side@all#full@lying_l.glb": {
+      "sha256": "098a495eb69b073a45cfcb93c959a7927a232b8e113da41843511e38d5b3b3b3",
+      "bytes": 148640
+    },
+    "parts/hair/hair.short_side@all#full@lying_r.glb": {
+      "sha256": "30b55e4dc31b820190f6fa16fe8ed714698125621b06205285b52fef1bc3c02f",
+      "bytes": 146472
+    },
+    "parts/hair/hair.short_side@all#full@seated.glb": {
+      "sha256": "34b36a89883bbbc6de9e9d4c64a38ed1730ec42d595940521982633243c0706b",
+      "bytes": 155480
+    },
+    "parts/hair/hair.shoulder_wavy@all#cap.glb": {
+      "sha256": "2b2161eceae8ee1ad90a7e71e85834b17762861f2c5fb0bd54700943e870ce09",
+      "bytes": 212428
+    },
+    "parts/hair/hair.shoulder_wavy@all#cap@lying.glb": {
+      "sha256": "e2ff270ee9d071ff86e8f3c05e93473320eb73fc418376701b0c8369ad17b294",
+      "bytes": 162268
+    },
+    "parts/hair/hair.shoulder_wavy@all#cap@lying_l.glb": {
+      "sha256": "45dd5d9d5a120f3aad8021d8b8379917815a36c610e1c02f336c524743e3a616",
+      "bytes": 153352
+    },
+    "parts/hair/hair.shoulder_wavy@all#cap@lying_r.glb": {
+      "sha256": "2a4ce3b0b9c9cb0329301190abf3db09369e3660c47dcb52c91e3ae15231492c",
+      "bytes": 158464
+    },
+    "parts/hair/hair.shoulder_wavy@all#cap@seated.glb": {
+      "sha256": "d625240f18302b13b5841b00bff410677cee23cd7329a65b14d82c2288bf47a4",
+      "bytes": 169400
+    },
+    "parts/hair/hair.shoulder_wavy@all#fringe.glb": {
+      "sha256": "788bb8e78cede4fa8b94007b094657701232f284f17a4952e308c45e64916c14",
+      "bytes": 81392
+    },
+    "parts/hair/hair.shoulder_wavy@all#full.glb": {
+      "sha256": "58082ad3c12a77b9b9477cab717d08dd1a56b9e0d8e88c9657cf46050b152c8e",
+      "bytes": 246508
+    },
+    "parts/hair/hair.shoulder_wavy@all#full@lying.glb": {
+      "sha256": "fae39bb8e836cd89a02d290d9e219659e24e5ecbe4cc1189320ee9af0b53bcb0",
+      "bytes": 173548
+    },
+    "parts/hair/hair.shoulder_wavy@all#full@lying_l.glb": {
+      "sha256": "afa28a5e2963404242dd7bb981ea2604beff4c61fc19801345bf2dc9b64e7538",
+      "bytes": 169892
+    },
+    "parts/hair/hair.shoulder_wavy@all#full@lying_r.glb": {
+      "sha256": "763de29cfaa4a829f06fc5ea4e869c28f683793dd2010ee5453ea92d82a6fc7e",
+      "bytes": 173084
+    },
+    "parts/hair/hair.shoulder_wavy@all#full@seated.glb": {
+      "sha256": "2bc4b5a9b41a2eed8863d2d71f25d5721cce0e9c65bf3ca568d57902dc53e76b",
+      "bytes": 192216
+    },
+    "parts/hair/hair.side_part@all#cap.glb": {
+      "sha256": "21f45e9b56e45b76142348cd7c619699117f6f689164fc128713fe003b6edad5",
+      "bytes": 151284
+    },
+    "parts/hair/hair.side_part@all#cap@lying.glb": {
+      "sha256": "dee2ad218297b8eaaf7f61a5fd9693991600508cbb975e9774dc4f004a1f6ff2",
+      "bytes": 131696
+    },
+    "parts/hair/hair.side_part@all#cap@lying_l.glb": {
+      "sha256": "3ca175d14621c29a9bcc9639620d3c2208ce8ad8e097adeba22594aa3f386a5f",
+      "bytes": 131632
+    },
+    "parts/hair/hair.side_part@all#cap@lying_r.glb": {
+      "sha256": "56cb20b3eafa32af9fb7fde96a3ca6722822869696f880db968924ef6ec3b3f1",
+      "bytes": 131460
+    },
+    "parts/hair/hair.side_part@all#cap@seated.glb": {
+      "sha256": "c8914c6062b6eb4f0c78c445e1044e74b1e1e6222b3dff98fcb51adffda6daa1",
+      "bytes": 137824
+    },
+    "parts/hair/hair.side_part@all#fringe.glb": {
+      "sha256": "f83e337946f74fa30b25b676cfe12d6bfcfe023578985964eec7f8453568989b",
+      "bytes": 54632
+    },
+    "parts/hair/hair.side_part@all#full.glb": {
+      "sha256": "47fc05e109366fd5209fc5cf749362d5421675d9711cbf8a31773050cbe7d64b",
+      "bytes": 166424
+    },
+    "parts/hair/hair.side_part@all#full@lying.glb": {
+      "sha256": "d37a55f092e6cc022861e52b457fbed34ef3d641496af0de22a7b9306c4e60da",
+      "bytes": 143084
+    },
+    "parts/hair/hair.side_part@all#full@lying_l.glb": {
+      "sha256": "6d1b4f9fb400330a9a9507a945a01063ef5c6960edeff45ff6023b3844f26a28",
+      "bytes": 142640
+    },
+    "parts/hair/hair.side_part@all#full@lying_r.glb": {
+      "sha256": "a491e9db5fcfa30ae9922ae39ec1e4e492cd8b5feb20cd8d7bed49e6128e66d7",
+      "bytes": 136620
+    },
+    "parts/hair/hair.side_part@all#full@seated.glb": {
+      "sha256": "64beb025611cd30ec07023e93b1cdc036e07d0f2185628894326c4e781fede1d",
+      "bytes": 150616
+    },
+    "parts/hair/hair.slick_back@all#cap.glb": {
+      "sha256": "17d068089de532ab8246b25c229372233e2994a4d480e26406ffa8ab47b5d03d",
+      "bytes": 128864
+    },
+    "parts/hair/hair.slick_back@all#cap@lying.glb": {
+      "sha256": "26cc819807436fdc2604cce4049086f41c17daf52bf5c5c86d4804ad5d969130",
+      "bytes": 93212
+    },
+    "parts/hair/hair.slick_back@all#cap@lying_l.glb": {
+      "sha256": "b5e64e1e6a8979e61c860a44ce3576929199df114fc36c4b34df6c489acaaa27",
+      "bytes": 93748
+    },
+    "parts/hair/hair.slick_back@all#cap@lying_r.glb": {
+      "sha256": "cbc78872b39fb642fb3ca671461001eec462a4c29ff26667ab721056c5a51a70",
+      "bytes": 92360
+    },
+    "parts/hair/hair.slick_back@all#cap@seated.glb": {
+      "sha256": "9a72a283ee02fe252e1b2ce9c2b9ecb3f8b1cc86764b716c6513022d97eede3c",
+      "bytes": 100384
+    },
+    "parts/hair/hair.slick_back@all#fringe.glb": {
+      "sha256": "a4354542e76e99e7a3ec7fa7d045ed2fdba3685b33a4798d34187ff02a1caeac",
+      "bytes": 28600
+    },
+    "parts/hair/hair.slick_back@all#full.glb": {
+      "sha256": "4818d0c841cfc19d08b59e845c123ac5e00ea3d4425453b33178403e2ac60f6a",
+      "bytes": 193428
+    },
+    "parts/hair/hair.slick_back@all#full@lying.glb": {
+      "sha256": "a9999f28202569ebe8a68195267406b80089121a8615818547272f6fb1b59e34",
+      "bytes": 147572
+    },
+    "parts/hair/hair.slick_back@all#full@lying_l.glb": {
+      "sha256": "3af96ccb4b57a4c18d24dad7c74d89c69011e617852901ed839cbe057808873e",
+      "bytes": 149616
+    },
+    "parts/hair/hair.slick_back@all#full@lying_r.glb": {
+      "sha256": "84b9845afb1c4623bfb0ed6c76c00e96a9891ca151f95fe595091bc383249987",
+      "bytes": 149460
+    },
+    "parts/hair/hair.slick_back@all#full@seated.glb": {
+      "sha256": "5d069b4b533b925f3f7978dc9cd426926ef73735914829a9b21d4a68070129e2",
+      "bytes": 150960
+    },
+    "parts/hair/hair.spiky@all#cap.glb": {
+      "sha256": "bb2bc2fa8daaf484873726d191dd8cead965a528325755228276ec4d37cae6ba",
+      "bytes": 156308
+    },
+    "parts/hair/hair.spiky@all#cap@lying.glb": {
+      "sha256": "41ed131baff770a4d9e7564d7df0449b7fc7a40bc82e96b9be3f694028df830d",
+      "bytes": 131252
+    },
+    "parts/hair/hair.spiky@all#cap@lying_l.glb": {
+      "sha256": "08df80777a8df84587429827b808362ff8f5e9c072751600ed6c757e8ec18664",
+      "bytes": 135344
+    },
+    "parts/hair/hair.spiky@all#cap@lying_r.glb": {
+      "sha256": "d12fe4a95c3bcaf76dd6197e20294bab77191d44ff975763aaab1023842ac68a",
+      "bytes": 134196
+    },
+    "parts/hair/hair.spiky@all#cap@seated.glb": {
+      "sha256": "d9d2e5b690d6614e304eaf42f37e086ad0d0ad13b5de707eeac4845851817c3a",
+      "bytes": 138364
+    },
+    "parts/hair/hair.spiky@all#fringe.glb": {
+      "sha256": "85f1f94d7dbf63997413c908e33438be7ade5304fba1f3ec70a60c6ad82ce7bf",
+      "bytes": 57340
+    },
+    "parts/hair/hair.spiky@all#full.glb": {
+      "sha256": "e9e5cf1149b0ff37cb7f3b3943bb15fd5565bdee986ff00bab2632e21cea258d",
+      "bytes": 235992
+    },
+    "parts/hair/hair.spiky@all#full@lying.glb": {
+      "sha256": "e38abd1971204c49532527e50fd3f14c6d4204c18f55792b936601e218406b75",
+      "bytes": 173544
+    },
+    "parts/hair/hair.spiky@all#full@lying_l.glb": {
+      "sha256": "fe6a79cd490d13bd66c151233e68cb1932f9d3611004491a701479b875c20673",
+      "bytes": 181096
+    },
+    "parts/hair/hair.spiky@all#full@lying_r.glb": {
+      "sha256": "a19448726f1078666517426ba920623d7a19c9a402e6ef195c56207a2cdfc985",
+      "bytes": 181684
+    },
+    "parts/hair/hair.spiky@all#full@seated.glb": {
+      "sha256": "ccad20c9c003367e222ad9750733ac67576da1de66ad3a95c53bd28e4f81817e",
+      "bytes": 205412
+    },
+    "parts/hair/hair.swept@all#cap.glb": {
+      "sha256": "593d3f94610337c6446923ebf3ded593ad9b8bd67a5d8aadb5e25561276d77a7",
+      "bytes": 101380
+    },
+    "parts/hair/hair.swept@all#cap@lying.glb": {
+      "sha256": "754c11150907e3b66babec3f300f9714b12e801902b01cfb34d88a2f612b751a",
+      "bytes": 92888
+    },
+    "parts/hair/hair.swept@all#cap@lying_l.glb": {
+      "sha256": "da61fd98ff69c128852a14936670f80868238f2e2195615a9fdc99a84496b883",
+      "bytes": 92112
+    },
+    "parts/hair/hair.swept@all#cap@lying_r.glb": {
+      "sha256": "ad14ccbad997b6bffe7b108e2230791134def454648f9136d10d7c825bedcf7f",
+      "bytes": 94252
+    },
+    "parts/hair/hair.swept@all#cap@seated.glb": {
+      "sha256": "94cf954bf16deb9bf7cc49525c4017bba83298b9c4bc3b1bde607956970ba79a",
+      "bytes": 94404
+    },
+    "parts/hair/hair.swept@all#fringe.glb": {
+      "sha256": "d45feefcbd941c53395ac506abf7b8037fa0173d66ec9ede69065581aa51d49f",
+      "bytes": 48832
+    },
+    "parts/hair/hair.swept@all#full.glb": {
+      "sha256": "9ac72d4bdef49ac35a938b7764110c931c8e20b4dcb67cb76d1a50af6f2af67a",
+      "bytes": 122416
+    },
+    "parts/hair/hair.swept@all#full@lying.glb": {
+      "sha256": "1314c71c57a91731c23a02b06646a5818f81ca3276da10119ee2a75a84821ded",
+      "bytes": 104592
+    },
+    "parts/hair/hair.swept@all#full@lying_l.glb": {
+      "sha256": "d8ba608b372bde5da3d150765b70bac89a8e736ab5b566a644e77b75613b0cd2",
+      "bytes": 100828
+    },
+    "parts/hair/hair.swept@all#full@lying_r.glb": {
+      "sha256": "adb2cd889d1d9bec70826c1dcc855b9875a5943255a446e6b7161fb2d7c063f0",
+      "bytes": 103184
+    },
+    "parts/hair/hair.swept@all#full@seated.glb": {
+      "sha256": "fb4cf8f80aa516bcfe095be6c2c4ab3a96e16519046e0cc63fc9711018e04046",
+      "bytes": 112208
+    },
+    "parts/hair/hair.tousled@all#cap.glb": {
+      "sha256": "044f068df6ebd5aee9ffb70c8ac5cfa964061475ab3544308db26efbcfd5090c",
+      "bytes": 174220
+    },
+    "parts/hair/hair.tousled@all#cap@lying.glb": {
+      "sha256": "c27ab20b6a32f22bce290b74a06a01fa6519c7d280aac991eabdeb98eccb86fa",
+      "bytes": 144156
+    },
+    "parts/hair/hair.tousled@all#cap@lying_l.glb": {
+      "sha256": "99b171bbdd379f17935f9a5bf8ea559eee4b92da500cd1005180f3ec24bb46f0",
+      "bytes": 143268
+    },
+    "parts/hair/hair.tousled@all#cap@lying_r.glb": {
+      "sha256": "3ef6eac0f9e333b149f94b3cdd2c40005d9201933b20e6122e1f7f2e53d745e5",
+      "bytes": 144500
+    },
+    "parts/hair/hair.tousled@all#cap@seated.glb": {
+      "sha256": "c830ea82a2ca023bd8f0e5a9a5d3ea2791fdcf6b7190cc5e716230a40de54f0d",
+      "bytes": 158604
+    },
+    "parts/hair/hair.tousled@all#fringe.glb": {
+      "sha256": "577071062df1fe6b4279f32b49c6d56207fadcc3f05157967f359629deb49053",
+      "bytes": 67440
+    },
+    "parts/hair/hair.tousled@all#full.glb": {
+      "sha256": "4eb1206105991645c72f57a88d0a50d609462bdb6b02becf31f4fc0803de61ab",
+      "bytes": 226036
+    },
+    "parts/hair/hair.tousled@all#full@lying.glb": {
+      "sha256": "6a29dcf5086605eaa8479ee3c630654c64db365b32ab9a28f23ed186edee3c6d",
+      "bytes": 167856
+    },
+    "parts/hair/hair.tousled@all#full@lying_l.glb": {
+      "sha256": "70e7a56dac9371b6ff01f7a3c19f7a16ace90f31ac033962fb228c472abf821c",
+      "bytes": 165248
+    },
+    "parts/hair/hair.tousled@all#full@lying_r.glb": {
+      "sha256": "467ca6b06c4564d0325e1f06ef906efe02905f734b6e3d9a111c5798fb6ad194",
+      "bytes": 169820
+    },
+    "parts/hair/hair.tousled@all#full@seated.glb": {
+      "sha256": "9ed97eb844900b1a97ca0eac25e575b5693fa6412dbb03dc1af5812b29dbeabb",
+      "bytes": 197996
+    },
+    "parts/hair/hair.twin_puffs@all#cap.glb": {
+      "sha256": "fbaa50286e4ff64f1585cf7790efe38f1994968afc78473374a42576d2e92f30",
+      "bytes": 165444
+    },
+    "parts/hair/hair.twin_puffs@all#cap@lying.glb": {
+      "sha256": "2f8dc01490520603424d632c01cfaa8f62b400187636d7aa62037ea1c7983a16",
+      "bytes": 134152
+    },
+    "parts/hair/hair.twin_puffs@all#cap@lying_l.glb": {
+      "sha256": "152d87772e33003bac860ca42f8996d047cd03648e603d087cffd36832142ffc",
+      "bytes": 136956
+    },
+    "parts/hair/hair.twin_puffs@all#cap@lying_r.glb": {
+      "sha256": "2b6b8ea1e02e18bb8bfaa00b4289f8d191fa3066e45c738ab0bf4d5f5f7b4bc1",
+      "bytes": 135204
+    },
+    "parts/hair/hair.twin_puffs@all#cap@seated.glb": {
+      "sha256": "d936c73a3e8042faaba49b0a6ad966e7258a19c293d2cd2418e0d87ac31b75dd",
+      "bytes": 143932
+    },
+    "parts/hair/hair.twin_puffs@all#fringe.glb": {
+      "sha256": "653bf33c295d3372ab3992a7bb95e2bbcf942545e5cb29febf02f45ee9c2973d",
+      "bytes": 70860
+    },
+    "parts/hair/hair.twin_puffs@all#full.glb": {
+      "sha256": "5d9de0ecfdd17d7f763a1b373998f9a46de4bee9bfa49053effe532e8d34a2cb",
+      "bytes": 302224
+    },
+    "parts/hair/hair.twin_puffs@all#full@lying.glb": {
+      "sha256": "6fca574e5b1c46260a9574b521ab22fc32db97ff9f02eee4303a29b772d5d1c8",
+      "bytes": 216152
+    },
+    "parts/hair/hair.twin_puffs@all#full@lying_l.glb": {
+      "sha256": "2f36277fe97487c7cbd819580d2364adb59c73f1ac215bd78ff96d1fc7751861",
+      "bytes": 215600
+    },
+    "parts/hair/hair.twin_puffs@all#full@lying_r.glb": {
+      "sha256": "55dce94b164e784387959f7b9015aa353a875e404fff99ea1d1a59ba71361892",
+      "bytes": 217508
+    },
+    "parts/hair/hair.twin_puffs@all#full@seated.glb": {
+      "sha256": "645e6c13b0626c37539f181827a2baa1d47921d4fa7ee2d827acd1f8a16d946f",
+      "bytes": 239516
+    },
+    "parts/hair/hair.twin_tails@all#cap.glb": {
+      "sha256": "dd113fc3f4b39a44cbdf30caa0ca9c3081985114492ae1c60caa033cd2a653fc",
+      "bytes": 242328
+    },
+    "parts/hair/hair.twin_tails@all#cap@lying.glb": {
+      "sha256": "db6e27d758101749904c45bef9037c4e1af85ff1e3458762f01223bc55017c56",
+      "bytes": 133964
+    },
+    "parts/hair/hair.twin_tails@all#cap@lying_l.glb": {
+      "sha256": "24e97b1abd2f97b1c14f9a17c2a43e9bec86983daa7b77f41c58fc0f4c6c0835",
+      "bytes": 146736
+    },
+    "parts/hair/hair.twin_tails@all#cap@lying_r.glb": {
+      "sha256": "c7bcca5ff2871231959e86dc950af957e0c12f0a0b05a10a08df8421859670b4",
+      "bytes": 148380
+    },
+    "parts/hair/hair.twin_tails@all#cap@seated.glb": {
+      "sha256": "92aba7c813e987241fc87e081f53454d283cb48a319775c12d23e0fa31b337b6",
+      "bytes": 143528
+    },
+    "parts/hair/hair.twin_tails@all#fringe.glb": {
+      "sha256": "0d1d6b639a16c5be25e22d16ac08e5f9b025e3cb50285444cbf9399117a0abd0",
+      "bytes": 60216
+    },
+    "parts/hair/hair.twin_tails@all#full.glb": {
+      "sha256": "159b4f3a6be57f5092745437da25d643002e9b712a4ed939ad7c6d026a553cc0",
+      "bytes": 324820
+    },
+    "parts/hair/hair.twin_tails@all#full@lying.glb": {
+      "sha256": "af28430ca4b044cc05fab6f04453cdd718ca4a622581970617881777e063851c",
+      "bytes": 172220
+    },
+    "parts/hair/hair.twin_tails@all#full@lying_l.glb": {
+      "sha256": "9789ac38a666eb92b9cd21b86632268d67c746b56a494bf6837a3f8ae25460fa",
+      "bytes": 199428
+    },
+    "parts/hair/hair.twin_tails@all#full@lying_r.glb": {
+      "sha256": "cfffed1952be72b31f7d1b1524aefbaaaa9c5e69e2f9252993dbdabf4bf91896",
+      "bytes": 198104
+    },
+    "parts/hair/hair.twin_tails@all#full@seated.glb": {
+      "sha256": "1f55885281600f8cedd6376c7bfa5246de092cc8c945af6fb7c5af1ba73235b7",
+      "bytes": 183624
+    },
+    "parts/hair/hair.undercut@all#cap.glb": {
+      "sha256": "4e8e7e5a0b5a21999d69f26817f2ddc3a5046685233ad1d6be8a1a2eafb1ab53",
+      "bytes": 101328
+    },
+    "parts/hair/hair.undercut@all#cap@lying.glb": {
+      "sha256": "6e7e9cdbb2221cfac58a627456b3a063f7f64009e66447ad362554c7e9709d8f",
+      "bytes": 87564
+    },
+    "parts/hair/hair.undercut@all#cap@lying_l.glb": {
+      "sha256": "781c2441c81b6cb630ba8d586a5e795b7dc98a4c37e7dbe63c1e6b2e2791927a",
+      "bytes": 92156
+    },
+    "parts/hair/hair.undercut@all#cap@lying_r.glb": {
+      "sha256": "c0c0116cb2f4fbf8b8aabe468371be4657202dbc753cd5cd5d13115b31be3f4c",
+      "bytes": 92192
+    },
+    "parts/hair/hair.undercut@all#cap@seated.glb": {
+      "sha256": "6349d77af285519e81e0dfecf60568a102b5d105a79d2c97dc2ce8aa07c034c7",
+      "bytes": 89340
+    },
+    "parts/hair/hair.undercut@all#fringe.glb": {
+      "sha256": "2696fa86fa01dab9dbeb9498165e820bd123e83fde1934a37aee7faea3076d83",
+      "bytes": 37512
+    },
+    "parts/hair/hair.undercut@all#full.glb": {
+      "sha256": "24976e20ae8a37b2bea474d7e0e37bae6065993dbef06431b67598b1ff01d337",
+      "bytes": 103080
+    },
+    "parts/hair/hair.undercut@all#full@lying.glb": {
+      "sha256": "da4c4892b420395be014850b68be1bb2226757b5caea8eb0dab65e02d9b5f9e4",
+      "bytes": 89720
+    },
+    "parts/hair/hair.undercut@all#full@lying_l.glb": {
+      "sha256": "27b3d27832fc5a5bc98ee0d626ee65f27cd2e2a36a09985f7a8dcc8e90370f66",
+      "bytes": 91836
+    },
+    "parts/hair/hair.undercut@all#full@lying_r.glb": {
+      "sha256": "f2dc36c1946b13e9048f64508896aea64a55613f0e68dc7a6b7c3ee50f60da81",
+      "bytes": 89904
+    },
+    "parts/hair/hair.undercut@all#full@seated.glb": {
+      "sha256": "db7509d031848a61e7674a93cdb221b29b76ace844c556ba7c49d9f995707a39",
+      "bytes": 92948
+    },
+    "parts/headwear/acc.balaclava@all.glb": {
+      "sha256": "d0261724ab060b25b93cc8c61782c7ad295f89b50313355dca0b7767425b7e6e",
+      "bytes": 38420
+    },
+    "parts/headwear/acc.earpiece_medic@all.glb": {
+      "sha256": "7a9836746776585b3faabd21bd5d84527b4755d0a31f7bf216986d9de61367f9",
+      "bytes": 25588
+    },
+    "parts/headwear/acc.earring_gold@all.glb": {
+      "sha256": "b477475c801e2ce2e905aada5f94f464f60bcb3ea674ad7d8674b18d77758d79",
+      "bytes": 15832
+    },
+    "parts/headwear/acc.headset_blue@all.glb": {
+      "sha256": "fabd9c738a14f5665a649cf1eb2d98419799a25cdc4b55c0003f8020d523bdab",
+      "bytes": 67996
+    },
+    "parts/headwear/acc.headset_orange@all.glb": {
+      "sha256": "b8f89a6d30e087a0e19e02ae6e29c0d273e1e982b106f0ae47085f523b3d0758",
+      "bytes": 53244
+    },
+    "parts/headwear/acc.scarf_olive@all.glb": {
+      "sha256": "ce9c86e86f782d6b9145e948368117f3bc98f649d281089e373197fa0edd5a9f",
+      "bytes": 48012
+    },
+    "parts/headwear/acc.scarf_yellow@all.glb": {
+      "sha256": "ba9874468bdcffa2800e0c4d01754d15151552865e38f7b1eefce5d8c8b75b68",
+      "bytes": 48624
+    },
+    "parts/headwear/headwear.captain_cap@all.glb": {
+      "sha256": "091fe2d01d6c0bfd05d97e5ebb4aefa4afe726ded279dbd2545382fbbab6c320",
+      "bytes": 81436
+    },
+    "parts/headwear/headwear.eva_helmet@all.glb": {
+      "sha256": "5ae28d56c72e6e5c63bf877ae47c5426d664fa9a03245a1ee87e698f44a89b6c",
+      "bytes": 161060
+    },
+    "parts/headwear/headwear.hardhat_lamp@all.glb": {
+      "sha256": "f23d9819eb0dd7b29efce359f11fd415070a68c0a3403254150e0cdab792f9cd",
+      "bytes": 116700
+    },
+    "parts/headwear/headwear.mechanic_cap@narrow.glb": {
+      "sha256": "9f5685c1589c39f841a898e11b2eb7b9b019fecb6d60dc75a37259fc2b6441fc",
+      "bytes": 104212
+    },
+    "parts/headwear/headwear.mechanic_cap@wide.glb": {
+      "sha256": "00c633feb2966d717a14f29435261cc32963b4d699180dc521f02c9c41b1c394",
+      "bytes": 113340
+    },
+    "parts/headwear/headwear.medic_helmet@all.glb": {
+      "sha256": "7f0b0fa24a140b75f5985edb206b07ba3d206a6a7d14aeb708344dc7b7107f7a",
+      "bytes": 167608
+    },
+    "parts/headwear/headwear.nurse_cap@all.glb": {
+      "sha256": "125b74a116e54031ec01f30f3fcc07d53e36413cac6aee1577e8fe009cdedc04",
+      "bytes": 21172
+    },
+    "parts/headwear/headwear.nv_helmet@all.glb": {
+      "sha256": "9be01e283ab8880a35d97936bb84c62dd62e6c059c10a2e5dcfca08994b7450d",
+      "bytes": 185224
+    },
+    "parts/headwear/headwear.pilot_helmet@all.glb": {
+      "sha256": "c4573ba7766fb51f80c0353a8031c8067ec85e12900df8dbf8a1e442435c3fa1",
+      "bytes": 202752
+    },
+    "parts/headwear/headwear.police_cap@all.glb": {
+      "sha256": "4d415403f8138b7452dbdb0b9747adb5769372a1788aaab0d614f990bc7aff0c",
+      "bytes": 61928
+    },
+    "parts/headwear/headwear.salvage_hardhat@all.glb": {
+      "sha256": "a2b1cd46a869cd706692b5d29bc4754532c693d94d0abc51f3730dde94e35e2f",
+      "bytes": 117284
+    },
+    "parts/headwear/visor.glasses@all.glb": {
+      "sha256": "4c345d26332e4473639eeb261ae888f1987bbcbc6bf9eff57a0312e1847ded8e",
+      "bytes": 39192
+    },
+    "parts/headwear/visor.glasses_blue@all.glb": {
+      "sha256": "312053083e8748c1628e852a3fc501fe65e01bc5f7f5df95e970e9839962eb14",
+      "bytes": 46272
+    },
+    "parts/headwear/visor.goggles_blue@all.glb": {
+      "sha256": "66ca4262c04e772d849b3bd4f33bede5ed0cffba3b061ea121c6959494dd5c0b",
+      "bytes": 41940
+    },
+    "parts/headwear/visor.goggles_teal@all.glb": {
+      "sha256": "0e5f8c124ad5e4920631ffb91ce0ba2147d1c0eed6916717f2dcb69ef5ac5827",
+      "bytes": 68716
+    },
+    "parts/headwear/visor.goggles_up_orange@all.glb": {
+      "sha256": "12d5c34a2e28b1e2ced5e41d8f8bd708cf002b53a630ab8ff4b7a5a906de2ad8",
+      "bytes": 74320
+    },
+    "parts/headwear/visor.nv_goggles@all.glb": {
+      "sha256": "25468bde4a6c315f40e7273383931df790a62b102234af33cd0fa19412ee616b",
+      "bytes": 105640
+    },
+    "parts/headwear/visor.nv_goggles_strap@all.glb": {
+      "sha256": "92b8a44663d0041e15d01d1e9ae1fb8c37a7f5aa9583e9dcf0bf4dbcc463b0b2",
+      "bytes": 74784
+    },
+    "parts/outfits/belt.captain@narrow.glb": {
+      "sha256": "8007ce2c9a9929220c3665d1ce5f3a12220df47c6cbfe61ea323a8068747bce1",
+      "bytes": 23132
+    },
+    "parts/outfits/belt.captain@wide.glb": {
+      "sha256": "11816799a01acb91db9fe061935371907078d20ea1a46953b4c5adc5579d2332",
+      "bytes": 23128
+    },
+    "parts/outfits/belt.harness@narrow.glb": {
+      "sha256": "a91b99a886f7ddc130ff034baa266b81a40a6eb7c0764387c6f72cdb71547a9c",
+      "bytes": 72212
+    },
+    "parts/outfits/belt.harness@wide.glb": {
+      "sha256": "9120b68922143d5267cfb5aa0aef40d0c3d311c3adf73fb065fd9eaf8beb29ed",
+      "bytes": 72204
+    },
+    "parts/outfits/belt.medic@narrow.glb": {
+      "sha256": "ab06a3b3014d0d719b66ae2c0b4d54bead63f2d874fef22654486e8f39393545",
+      "bytes": 50460
+    },
+    "parts/outfits/belt.medic@wide.glb": {
+      "sha256": "23e106640dc6ea0e5fde1d5428f4049740872c2cd590e2e9152066b53be168b7",
+      "bytes": 50448
+    },
+    "parts/outfits/belt.plain@narrow.glb": {
+      "sha256": "0cbb803981e8d9de08ef6ad8b6a34b77585339383711d3aee23ebd49a67e2bd0",
+      "bytes": 25244
+    },
+    "parts/outfits/belt.plain@wide.glb": {
+      "sha256": "aee09afa99358db3944cdd202d92133aff8b0d70c8b790a776f6ca456fa31082",
+      "bytes": 25240
+    },
+    "parts/outfits/belt.tool@narrow.glb": {
+      "sha256": "4c36421865a80f47da337843ff7b4c0818f8545073866755a4206d01158c6943",
+      "bytes": 73444
+    },
+    "parts/outfits/belt.tool@wide.glb": {
+      "sha256": "326ffbd5572d36f5c889ca986ddf7dd0fe6188127e17915b7c0e1bc01264ea9e",
+      "bytes": 73440
+    },
+    "parts/outfits/belt.utility@narrow.glb": {
+      "sha256": "04e45106a51c9c7392398a5a1c7a8c831c33072498a546bc37c1ffd5e38eafd2",
+      "bytes": 61344
+    },
+    "parts/outfits/belt.utility@wide.glb": {
+      "sha256": "6b0aeea8e3727c00dca837a6c7cdaa8a48c991e3bf84efef0b648068f7e23e12",
+      "bytes": 61344
+    },
+    "parts/outfits/boots.combat@narrow.glb": {
+      "sha256": "68417ecb02397388ff416d6b9d9a4313bdd75a31f291cc565b2e99c36040f34a",
+      "bytes": 67904
+    },
+    "parts/outfits/boots.combat@wide.glb": {
+      "sha256": "e355f6b368055aed2690b504662b5c44e4ff570d2e0f89f76f54f078c00cde45",
+      "bytes": 67904
+    },
+    "parts/outfits/boots.dress@narrow.glb": {
+      "sha256": "2797d20e2ad2885c41eaf1504c64b60b6e0825557607ca411d92f2494a302ecb",
+      "bytes": 62284
+    },
+    "parts/outfits/boots.dress@wide.glb": {
+      "sha256": "34024abc6f356839c6843f43c638d9f07dee0bd4576eb3dd8c9f4607c2019d88",
+      "bytes": 62280
+    },
+    "parts/outfits/boots.flight@narrow.glb": {
+      "sha256": "1dea9071476fa4883150aa0f3df47d9d265503f993b923b8aa6f00c8a21f9d35",
+      "bytes": 68196
+    },
+    "parts/outfits/boots.flight@wide.glb": {
+      "sha256": "ca5f9e9f53656ba1bc8ce9d058af64d609fda9245c34668d1f86434904b46584",
+      "bytes": 68192
+    },
+    "parts/outfits/boots.guard_t1@narrow.glb": {
+      "sha256": "bfe74c6a77636869d73ce152f465483965070c659108802d819efc3461769062",
+      "bytes": 75276
+    },
+    "parts/outfits/boots.guard_t1@wide.glb": {
+      "sha256": "67da9f97569b24442c0f1679ed85f9f36e3d11efd433bf520b1a347f9aef36b4",
+      "bytes": 75272
+    },
+    "parts/outfits/boots.guard_t2@narrow.glb": {
+      "sha256": "8e45473dd0e962085b1dbe8e79dfee3b1627ed9a6fd8f7a58ecf30fafb501aa6",
+      "bytes": 73916
+    },
+    "parts/outfits/boots.guard_t2@wide.glb": {
+      "sha256": "67bee31b6305b09198fc15a8ccaef7e72d65fc2f874ba1e37dc151b7d3bf1d69",
+      "bytes": 73912
+    },
+    "parts/outfits/boots.heavy@narrow.glb": {
+      "sha256": "da4ea2a17bd819ecbb2522bbb34aa57ad739e976e090d6993553de87b0419311",
+      "bytes": 79520
+    },
+    "parts/outfits/boots.heavy@wide.glb": {
+      "sha256": "6582bc0753194672912ae77f79ec78711360b8c1a53f2e5e525c947849641573",
+      "bytes": 79516
+    },
+    "parts/outfits/boots.white@narrow.glb": {
+      "sha256": "45492d4a2963713d7cac64e3ca3588ed0977ebf1e373732fc77dde798dfef454",
+      "bytes": 63936
+    },
+    "parts/outfits/boots.white@wide.glb": {
+      "sha256": "30758adec279c2d0a21189760215c4f72c94c41a9d8e9c69871a1b7efece1f24",
+      "bytes": 63932
+    },
+    "parts/outfits/boots.work@narrow.glb": {
+      "sha256": "f5d0266f8fc0602e611b619105303d2504823fcb498632f00132835a318e124c",
+      "bytes": 62304
+    },
+    "parts/outfits/boots.work@wide.glb": {
+      "sha256": "c866af0e107568fc18f76f5a7cc0904f3b9e364c384ce12b1292837205b99a82",
+      "bytes": 62300
+    },
+    "parts/outfits/gloves.black@narrow.glb": {
+      "sha256": "90f7d6acfcb9f2a7fe37ba4f81ff92d50d5f2047037d938f4b812017f3f22da8",
+      "bytes": 56680
+    },
+    "parts/outfits/gloves.black@wide.glb": {
+      "sha256": "2b9b2092e905542f56be3f4b68aafc79ab2c57669d0a7b11cc5dd51bad7d87ff",
+      "bytes": 56676
+    },
+    "parts/outfits/gloves.flight@narrow.glb": {
+      "sha256": "ae24c1c4d409d0b021f604d9d57455cc3e9ee88749e3a8c4e18c82c5b6f2ab46",
+      "bytes": 65300
+    },
+    "parts/outfits/gloves.flight@wide.glb": {
+      "sha256": "c3cecdaf56c94ad5777867cab1e4a7d85ed634f56ecc4c51f31264422a87337a",
+      "bytes": 65296
+    },
+    "parts/outfits/gloves.guard_t1@narrow.glb": {
+      "sha256": "3c4f043aa109d8bae0e1a851cb7c21c73a5bb199f8a1d7f0f0d9257a00a8e5d5",
+      "bytes": 91348
+    },
+    "parts/outfits/gloves.guard_t1@wide.glb": {
+      "sha256": "efa92d718b27230e44829a433996810ecb5a570b39d5136712d6acc34e513b78",
+      "bytes": 91344
+    },
+    "parts/outfits/gloves.guard_t2@narrow.glb": {
+      "sha256": "455348fe40b10fe869dc7234d4c1418471552a164163522c1b3d459dfdb5a2fc",
+      "bytes": 94236
+    },
+    "parts/outfits/gloves.guard_t2@wide.glb": {
+      "sha256": "81e6a479546df895febdb4cc683e2cdc51f49383954177feae75f88e68bbf3fd",
+      "bytes": 94232
+    },
+    "parts/outfits/gloves.heavy@narrow.glb": {
+      "sha256": "a385c43d90fdd3eb81350dde124f65cdbd9b9a83482adc93bd74a1a52f11d724",
+      "bytes": 84344
+    },
+    "parts/outfits/gloves.heavy@wide.glb": {
+      "sha256": "54f9516c4a6e2818c02261400af33cd007de88b721a5a7f57351fcbfc15d38c0",
+      "bytes": 84340
+    },
+    "parts/outfits/gloves.tactical@narrow.glb": {
+      "sha256": "ec07652ec63f8de3cd70abfcf88a19ff713729f6cb3d094532ae1bceaf16e6d2",
+      "bytes": 63984
+    },
+    "parts/outfits/gloves.tactical@wide.glb": {
+      "sha256": "d6de22dfefe58f555cda4b4bd29f6b8e6880e03542489a94fbd6766854b8c326",
+      "bytes": 63980
+    },
+    "parts/outfits/gloves.white@narrow.glb": {
+      "sha256": "17860fd3aadc05d26111d39f95ec6f552e29dbf35bf0296c1316b8fbb7905dcb",
+      "bytes": 56676
+    },
+    "parts/outfits/gloves.white@wide.glb": {
+      "sha256": "2deeceabf08ecb66d31734bf57f2850aee4da7e698683a8c284e803ea34533cd",
+      "bytes": 56672
+    },
+    "parts/outfits/gloves.work@narrow.glb": {
+      "sha256": "676a2a7c94f13f911f4e1ac9247ed3f47904f94050da77733fc7611ad331a42b",
+      "bytes": 63944
+    },
+    "parts/outfits/gloves.work@wide.glb": {
+      "sha256": "050d0f489f089a2e04d6f625e9bcc5ce8de3bdf9af2fe17e8f0a65a752724853",
+      "bytes": 63940
+    },
+    "parts/outfits/uniform.captain@narrow.glb": {
+      "sha256": "82a7d46b7f6b158eaac3552f06780a3fe77b4deb1dd781e2a8c80f33764f829e",
+      "bytes": 343940
+    },
+    "parts/outfits/uniform.captain@wide.glb": {
+      "sha256": "051691471fdb1a6815aeb0354d37ea659d5acbd8543842db8fca481063cc48df",
+      "bytes": 336712
+    },
+    "parts/outfits/uniform.civilian@narrow.glb": {
+      "sha256": "a07216fb780f14d65e349b4ed2206765f8a0657517251bbc47deb275c769b82f",
+      "bytes": 262728
+    },
+    "parts/outfits/uniform.civilian@wide.glb": {
+      "sha256": "577b8190477719e404e4d3ff136c1b96209bd4f0dbc03b4f883daad573f38a0f",
+      "bytes": 259780
+    },
+    "parts/outfits/uniform.civilian_f@narrow.glb": {
+      "sha256": "1cb36decd8b79631413e97a3d996c0b8afe8fda43751f4bf8b2c799cd50a17a3",
+      "bytes": 206840
+    },
+    "parts/outfits/uniform.civilian_f@wide.glb": {
+      "sha256": "e0b248fe4be1f727ffc517d00d50a60ce7ef3f55a39caed255e196846790734d",
+      "bytes": 203912
+    },
+    "parts/outfits/uniform.engineer@narrow.glb": {
+      "sha256": "ad17192940b15753823e163ab5f978be1e6b1673e3ef42d6a7a88aacb21a1f13",
+      "bytes": 378656
+    },
+    "parts/outfits/uniform.engineer@wide.glb": {
+      "sha256": "4efadcd7ff00ee3178b4975821faf77069e110f5174af1f213f547ae3b992ec3",
+      "bytes": 367232
+    },
+    "parts/outfits/uniform.marine@narrow.glb": {
+      "sha256": "57a6b51e488e245b29aad4d77d5209fadb5bc6a2a2836b49d25c58de096c44e0",
+      "bytes": 291380
+    },
+    "parts/outfits/uniform.marine@wide.glb": {
+      "sha256": "e18c500cc63924268756d7241a085de3d096d30c2aee93e76b9d21f4a86666bc",
+      "bytes": 288428
+    },
+    "parts/outfits/uniform.mechanic@narrow.glb": {
+      "sha256": "b706c0b1eb8dece9613165bb1bf816f366f7587ebb9a5c3eb8868ffe0dd37d49",
+      "bytes": 255976
+    },
+    "parts/outfits/uniform.mechanic@wide.glb": {
+      "sha256": "7721f863d103e03d156864898ce3fac4ab2eee31ea7d111d83920c3ebab03c48",
+      "bytes": 331524
+    },
+    "parts/outfits/uniform.medic@narrow.glb": {
+      "sha256": "a552dabf65ee3006fe91fd1afb6de5ae902d57f222e5e5da213a096a3129a2d9",
+      "bytes": 360348
+    },
+    "parts/outfits/uniform.medic@wide.glb": {
+      "sha256": "2a3fb20bf2cb14d51837a811392e708287a8cd9d4388b8bd4e275eb690159dd5",
+      "bytes": 355308
+    },
+    "parts/outfits/uniform.pilot@narrow.glb": {
+      "sha256": "de7df2e348af98257d2f0148755d40b65dd660a88ecfde16c5838c44e7e2e9de",
+      "bytes": 358852
+    },
+    "parts/outfits/uniform.pilot@wide.glb": {
+      "sha256": "82ca5797befe88797a396bb5d798cdb9e1de5e41bb5656d89b03737f5f2a9a13",
+      "bytes": 346668
+    },
+    "parts/outfits/uniform.salvage@narrow.glb": {
+      "sha256": "7b4ad43f247b94d21b5f4718d5b0dcd2fbdf79272f78f77b242bb366b5968bfb",
+      "bytes": 359180
+    },
+    "parts/outfits/uniform.salvage@wide.glb": {
+      "sha256": "326e85e7693e9076116a68e8e79d1492ce0e60c8b3ef6ab54f7f35fcadc9174e",
+      "bytes": 347748
+    },
+    "parts/outfits/uniform.scientist@narrow.glb": {
+      "sha256": "9595417e0d217667c0dbd1e26ad90e00b7fd88eb426237db24690ff3b2b222e7",
+      "bytes": 366248
+    },
+    "parts/outfits/uniform.scientist@wide.glb": {
+      "sha256": "e00fae0e8109c9225fb99227c7c5daa4ff7af72bb42574a35e9656977cb69f74",
+      "bytes": 372504
+    },
+    "parts/outfits/uniform.scout@narrow.glb": {
+      "sha256": "aa46b328e9588398a8bd1f84164121a4ab586889161d993003fc1608f929b653",
+      "bytes": 376936
+    },
+    "parts/outfits/uniform.scout@wide.glb": {
+      "sha256": "ae4422fad7ded4ee9a82c33756af25a8ce421f8eb8bb268a492909f77d305f09",
+      "bytes": 365500
+    },
+    "parts/outfits/uniform.security@narrow.glb": {
+      "sha256": "dfc37944fafbc0b252e0dd49972057936e823549758e58d19b23b3073c48c2ad",
+      "bytes": 364880
+    },
+    "parts/outfits/uniform.security@wide.glb": {
+      "sha256": "de330578c933934ef28e6a41ca6676e8fa53933ef02816a6094b84a16c3aa6bd",
+      "bytes": 350420
+    }
+  }
+}

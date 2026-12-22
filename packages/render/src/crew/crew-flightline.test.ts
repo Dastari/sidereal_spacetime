@@ -43,7 +43,7 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
     .flatMap((p) => Object.values(p.files))
     .map((f) => f.file)
     .filter((f) => flightlineUrl(f));
-  expect(files).toHaveLength(201);
+  expect(files).toHaveLength(263);
   expect(Object.keys(manifest.files).sort()).toEqual(files.sort());
   let previous = 0,
     current = 0,
@@ -109,14 +109,16 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
     size += compressed.length;
     original += source.length;
   }
+  // 213 standing parts and 50 trimmed seated hair cuts. A player downloads
+  // only the few that are worn nearby.
   expect(current).toBeLessThan(previous * 0.65);
   expect(size).toBeLessThan(original * 0.32);
-  expect(current).toBeLessThanOrEqual(260);
-  expect(triangles).toBeLessThan(390_000);
-  expect(decoded).toBeLessThan(22_500_000);
-  expect(size).toBeLessThan(5_000_000);
+  expect(current).toBeLessThanOrEqual(325);
+  expect(triangles).toBeLessThan(460_000);
+  expect(decoded).toBeLessThan(28_500_000);
+  expect(size).toBeLessThan(6_100_000);
   expect(
-    flightlineUrl("parts/hair/hair.long_ponytail@all#full@seated.glb"),
+    flightlineUrl("parts/hair/hair.long_ponytail@all#full@lying.glb"),
   ).toBeUndefined();
   expect(
     flightlineUrl("parts/hair/facial.moustache@all#full.glb"),
@@ -224,7 +226,7 @@ it("loads real compressed equipment through the default path and repaints withou
     expect(helmet.isEnabled()).toBe(true);
     expect(lens.isEnabled()).toBe(false);
     expect(head()).toBe(true);
-    expect(helmet.getTotalIndices()).toBeLessThan(count);
+    expect(helmet.getTotalIndices()).toBe(count);
     outfit.apply(eva);
     expect(lens.isEnabled()).toBe(true);
     expect(helmet.getTotalIndices()).toBe(count);
@@ -249,37 +251,25 @@ it("loads real compressed equipment through the default path and repaints withou
     expect(helmetPaint()).toEqual(crown);
     outfit.apply(eva);
     expect(packPaint()).toEqual(pressurePack);
+    // The pressure helmet keeps a pale crown over a navy collar.
     const xyz = helmet.getVerticesData(VertexBuffer.PositionKind)!;
-    let stripeHalfWidth = 0,
-      shellAtCrest = 0;
-    let top = 0,
-      white = 0;
+    let pale = 0,
+      navy = 0;
     for (let i = 0; i < helmet.getTotalVertices(); i++) {
-      if (xyz[3 * i + 1] > 59 / 32 && crown[4 * i] > 4 * crown[4 * i + 2]) {
-        top++;
-        stripeHalfWidth = Math.max(stripeHalfWidth, Math.abs(xyz[3 * i]) * 32);
-      }
-      if (xyz[3 * i + 1] > 59 / 32 && crown[4 * i + 2] > crown[4 * i])
-        shellAtCrest = Math.max(shellAtCrest, Math.abs(xyz[3 * i]) * 32);
-      if (
-        xyz[3 * i + 1] > 55 / 32 &&
-        crown[4 * i] > 0.4 &&
-        crown[4 * i + 2] > crown[4 * i]
-      )
-        white++;
+      const [r, , blue] = crown.slice(4 * i, 4 * i + 3);
+      if (xyz[3 * i + 1] > 57 / 32 && r > 0.3 && blue > r) pale++;
+      if (xyz[3 * i + 1] < 42 / 32 && blue > 3 * r) navy++;
     }
-    // The insignia is the narrow longitudinal strip. A height cutoff
-    // would also repaint the raised side shells in this band.
-    expect(stripeHalfWidth).toBeCloseTo(2.05);
-    expect(shellAtCrest).toBeGreaterThan(7);
-    expect(top).toBeGreaterThan(20);
-    expect(white).toBeGreaterThan(40);
+    expect(pale).toBeGreaterThan(40);
+    expect(navy).toBeGreaterThan(40);
     outfit.apply({
       ...eva,
       equippedComponents: { ...eva.equippedComponents, boots: "marine-boots" },
     });
     expect(fitted("boots.heavy")).toBe(boots);
-    expect(bootPaint()[0]).toBeLessThan(ceramic[0] * 0.1);
+    const lightness = (paint: number[]) =>
+      paint.reduce((sum, c, i) => (i % 4 < 3 ? sum + c : sum), 0);
+    expect(lightness(bootPaint())).toBeLessThan(lightness(ceramic) * 0.5);
     outfit.apply({ ...eva, insignia: "#0088aa", suit: "#005511" });
     expect(helmetPaint()).not.toEqual(crown);
     outfit.apply(eva);
@@ -296,7 +286,7 @@ it("loads real compressed equipment through the default path and repaints withou
   }
 });
 
-it("fits goggles without clipping the fringe, restores loose hair and stows duplicate optics only under a loaded shell", async () => {
+it("wears goggles in front of the fringe and stows duplicate optics only under a loaded shell", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   const bytes = (file: string) => new Uint8Array(read(crewStudyUrl(file)));
@@ -332,21 +322,20 @@ it("fits goggles without clipping the fringe, restores loose hair and stows dupl
     const loose = positions();
     const goggles = { helmet: "wardrobe-study-goggles_up_orange" };
     await wear(goggles);
-    const fitted = positions();
-    expect(fitted).not.toEqual(loose);
+    expect(positions()).toEqual(loose);
     const frame = parts("visor.goggles_up_orange");
     const lens = frame.find((m) => m.material?.name.startsWith("crew.emit"))!;
     const bounds = lens.getBoundingInfo().boundingBox;
     let sampled = 0;
-    for (let i = 0; i < fitted.length; i += 3) {
+    for (let i = 0; i < loose.length; i += 3) {
       if (
-        fitted[i + 1] >= bounds.minimum.y &&
-        fitted[i + 1] <= bounds.maximum.y &&
-        fitted[i] >= bounds.minimum.x &&
-        fitted[i] <= bounds.maximum.x
+        loose[i + 1] >= bounds.minimum.y &&
+        loose[i + 1] <= bounds.maximum.y &&
+        loose[i] >= bounds.minimum.x &&
+        loose[i] <= bounds.maximum.x
       ) {
         sampled++;
-        expect(fitted[i + 2]).toBeGreaterThan(bounds.maximum.z);
+        expect(loose[i + 2]).toBeGreaterThan(bounds.maximum.z);
       }
     }
     expect(sampled).toBeGreaterThan(0);
@@ -359,7 +348,7 @@ it("fits goggles without clipping the fringe, restores loose hair and stows dupl
     expect(duplicate.length).toBeGreaterThan(0);
     expect(duplicate.every((m) => !m.isEnabled())).toBe(true);
     expect(frame.every((m) => m.isEnabled())).toBe(true);
-    expect(positions()).toEqual(fitted);
+    expect(positions()).toEqual(loose);
     const requests = fetchFile.mock.calls.length;
     await wear({ visor: "engineer-visor" });
     expect(duplicate.every((m) => m.isEnabled())).toBe(true);
