@@ -63,6 +63,10 @@ export interface StationRoom {
   /** bay: open to space behind a force curtain. void: open to the deck below. */
   kind: "room" | "bay" | "void";
   district: string;
+  /** Who runs this room, when it is not the faction of the station: a post of
+   * the Common Watch, say. The inside of the room wears that faction's paint.
+   * It gives no rights. */
+  factionId?: string;
   name: string;
   /** Printed on the door plate, for example 2-M1. */
   code: string;
@@ -158,6 +162,8 @@ export interface StationLane {
 export interface StationRoute {
   id: string;
   district: string;
+  /** Left out on a station with one wing. */
+  wing?: string;
   deck: number;
   points: StationPoint[];
 }
@@ -172,6 +178,13 @@ export interface StationFixture {
   size?: [number, number, number];
   material?: string;
   group?: string;
+  /** What a sign or a neon says, when it is not simply the room's name. */
+  text?: string;
+  /** A drawn shape beside the text, for example "bowl". */
+  icon?: string;
+  color?: string;
+  /** Where the posts of an overhead sign stand; `stationFloor` works them out. */
+  posts?: StationPoint[];
 }
 /** Things in space around the station, in the station frame. */
 export interface StationOutsideItem {

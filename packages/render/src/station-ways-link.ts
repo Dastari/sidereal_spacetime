@@ -104,6 +104,17 @@ export function stationPiecesWithoutWays(
 }
 
 type Live = ReturnType<typeof stationLiveOfRows>;
+/** The station as it moves in this frame, for sound: on the clock of what is drawn. */
+export interface StationMoment {
+  station: CompiledStation;
+  live: Live;
+  now: bigint;
+  /** The player's own feet. `linkId`: the stair or lift they are on, else "". */
+  deck: number;
+  linkId: string;
+  x: number;
+  y: number;
+}
 interface At {
   x: number;
   y: number;
@@ -219,6 +230,10 @@ export function createStationWaysLink(
         { deck: feet.deck, x: at.x, y: at.y },
         now,
       );
+    },
+    moment: ({ x, y }: At): StationMoment => {
+      const { deck, linkId } = feet;
+      return { station, live, now, deck, linkId, x, y };
     },
     /** Walls, doors and shafts of the deck under the feet, for prediction. */
     walkFrame: (dt: number, berths?: BerthPassages) =>

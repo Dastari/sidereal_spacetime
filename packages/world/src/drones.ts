@@ -93,6 +93,8 @@ type BoardRow = NonNullable<
 const IDLE_MS = 60_000;
 /** Hits further apart than this start a new count of damage per second. */
 const RUN_GAP_MS = 3_000;
+/** An arena without drones notes this often that somebody is still near (#501). */
+const EMPTY_NOTE_MS = 10_000;
 const KEPT_DEATHS = 12;
 /** The board on the wall is this old at most while numbers run. */
 const BOARD_MS = 1_000;
@@ -313,6 +315,8 @@ export function spawnDrones(
   if (open)
     ctx.db.droneArena.arenaId.update({
       ...open,
+      // Drones that arrive now have not stood still since the last fight.
+      steppedMs: standing.length ? open.steppedMs : now,
       usedMs: now,
       sent: fresh ? 0 : open.sent,
       revision: open.revision + 1n,
@@ -561,9 +565,14 @@ export function stepStationDrones(ctx: Context, stationId: string) {
   const near = lookAround(ctx, stationId, station, arena, true);
   const usedMs = near ? now : open.usedMs;
   if (now - usedMs > IDLE_MS) return closeArena(ctx, arenaId);
-  ctx.db.droneArena.arenaId.update({ ...open, steppedMs: now, usedMs });
-
   const rows = [...ctx.db.stationDrone.by_arena.filter(arenaId)];
+  if (
+    rows.length ||
+    [...ctx.db.droneGroup.by_arena.filter(arenaId)].length ||
+    usedMs - open.usedMs >= EMPTY_NOTE_MS
+  )
+    ctx.db.droneArena.arenaId.update({ ...open, steppedMs: now, usedMs });
+
   if (rows.length) {
     const people = fighters(ctx, stationId, arena);
     const targets = people.map((p) => {

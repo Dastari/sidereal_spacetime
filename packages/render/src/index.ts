@@ -159,6 +159,7 @@ import {
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
 import { createCombatFx, type CombatActionState } from "./combat-fx";
+import { isPlateArmor } from "@sidereal/content/weapon-feel";
 import { weaponFeelSettings } from "./weapon-feel/settings";
 import type { WeaponEventListener } from "./weapon-events";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
@@ -223,6 +224,8 @@ import {
   angleDelta,
   screenToDeck,
   RPG_BETA,
+  SHIP_ORBIT,
+  STATION_ORBIT,
   deckCameraActorWeight,
   orbitalDeckFrame,
   createObservationCamera,
@@ -241,14 +244,17 @@ import {
   type StationPose,
 } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
+import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import { createShipLightBars } from "./prefab-ship/light-bars";
 import { droneActions } from "./station-drones/actions";
-import type { StationWaysState } from "./station-ways-link";
-export type { StationWaysState } from "./station-ways-link";
+import type { StationMoment, StationWaysState } from "./station-ways-link";
+export type { StationMoment, StationWaysState } from "./station-ways-link";
 import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
+import { stationFurnishPaintSets } from "./station-furnish/furnish";
+import { stationFurnishPieces } from "./station-furnish/game-furnish";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -273,6 +279,8 @@ export type SceneState = {
   shipCargoContainers?: readonly ShipCargoPlacement[];
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
+  /** The way a map kiosk lit on the station floor, for this player only. */
+  stationGuide?: StationGuide;
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
   arenaBoard?: ArenaBoardState;
@@ -342,6 +350,8 @@ export type SceneState = {
   selfCharacterId?: string;
   /** Moments of handheld weapon effects, for sound. */
   weaponAudio?: WeaponEventListener;
+  /** The doors and lifts of the station in each frame, for sound. */
+  stationAudio?: (moment: StationMoment) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
@@ -496,6 +506,14 @@ export function createWorld(
   canvasStarts.set(canvas, pending);
   return pending;
 }
+/** What draws the inside of a hosted station: walls and furniture. */
+const stationInside = async () => {
+  const [kit, pieces] = await Promise.all([
+    stationKitOrNone(),
+    stationFurnishPieces(),
+  ]);
+  return { kit, pieces, paintSets: stationFurnishPaintSets() };
+};
 async function buildWorld(
   canvas: HTMLCanvasElement,
   onReady: (text: string) => void,
@@ -672,7 +690,14 @@ async function buildWorld(
   let glowOn = () => true;
   const stationGlow = () => glowOn();
   const stationExteriors = createStationExteriors(scene, {
-    pieces: () => stationPiecesFromKit(true),
+    pieces: async () => {
+      const [walls, furniture] = await Promise.all([
+        stationPiecesFromKit(true),
+        stationFurnishPieces(),
+      ]);
+      return { ...walls, ...furniture };
+    },
+    paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
     onError: (error) => console.warn("station exterior unavailable", error),
     crew: (root) =>
@@ -797,7 +822,7 @@ async function buildWorld(
       }
     } else if (options.station) {
       stationVessel = createStationVessel(scene, vesselRoot, options.station, {
-        kit: await stationKitOrNone(),
+        ...(await stationInside()),
         glow: stationGlow,
         ...stationBerths,
       });
@@ -1333,8 +1358,8 @@ async function buildWorld(
               root: avatar,
               held: heldItem,
               joints: "joints" in crew ? crew.joints : undefined,
-              play: (clip) =>
-                crew && "play" in crew && crew.play(clip as never),
+              play: (clip, lastsS) =>
+                crew && "play" in crew && crew.play(clip as never, lastsS),
             };
           const body = remoteCrew?.body(id);
           return body
@@ -1342,16 +1367,34 @@ async function buildWorld(
                 root: body.crew.root,
                 held: body.held,
                 joints: body.crew.joints,
-                play: (clip) => body.crew.play(clip as never),
+                play: (clip, lastsS) => body.crew.play(clip as never, lastsS),
               }
             : arenaDrones.body(id);
         },
         {
           // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
-          onBody: (x, y) =>
-            [state, ...(state.crewmates ?? [])].some(
-              (c) => Math.hypot(c.localX - x, c.localY - y) < 0.55,
-            ) || arenaDrones.at(x, y),
+          onBody: (x, y, shooterId) => {
+            const near = (c: { localX: number; localY: number }) =>
+              Math.hypot(c.localX - x, c.localY - y) < 0.55;
+            const hit =
+              shooterId !== state.selfCharacterId && near(state)
+                ? { appearance: state.crewAppearance }
+                : state.crewmates?.find((c) => c.id !== shooterId && near(c));
+            if (hit)
+              return isPlateArmor(hit.appearance?.equippedComponents?.chest)
+                ? "armor"
+                : "body";
+            return arenaDrones.at(x, y) ? "drone" : undefined;
+          },
+          surface: (from, end, height) =>
+            stationVessel
+              ? stationVessel.surface(
+                  state.constructionDeckId,
+                  from,
+                  end,
+                  height,
+                )
+              : prefabBeamClip?.surface(from, end, height),
         },
       )
     : undefined;
@@ -1498,8 +1541,10 @@ async function buildWorld(
   const initialFlightZoom = constructionFrame
     ? Math.max(4, constructionFrame.halfExtent * 1.5)
     : 55;
+  const firstOrbit = () => (stationVessel ? STATION_ORBIT : SHIP_ORBIT);
   let blend = 0,
-    orbit = 0.45,
+    orbitOnStation = !!stationVessel,
+    orbit = firstOrbit(),
     zoom = initialDeckZoom;
   let flightZoom = initialFlightZoom;
   // Each view keeps its own wheel setting across transitions.
@@ -2608,7 +2653,7 @@ async function buildWorld(
         try {
           loaded = input.station
             ? createStationVessel(scene, root, input.station, {
-                kit: await stationKitOrNone(),
+                ...(await stationInside()),
                 glow: stationGlow,
                 ...stationBerths,
               })
@@ -2674,6 +2719,11 @@ async function buildWorld(
       imported = { meshes: loaded.meshes };
       stationVessel =
         "beamClip" in loaded ? (loaded as StationVessel) : undefined;
+      // Between two decks of a kind the player keeps the turn they chose.
+      if (orbitOnStation !== !!stationVessel) {
+        orbitOnStation = !!stationVessel;
+        orbit = firstOrbit();
+      }
       installedDeck = loaded;
       installed = loaded.placements;
       walkingElevation = loaded.walkingElevation;
@@ -2996,6 +3046,10 @@ async function buildWorld(
         Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
       combatAim.pointer(x, y);
     },
+    /** The player's own trigger clicked on an empty weapon. Presentation only. */
+    emptyTrigger() {
+      if (state.selfCharacterId) combatFx?.dry(state.selfCharacterId);
+    },
     /**
      * Ship-local unit direction from the own body's screen position to the pointer (the EVA suit
      * facing), independent of any deck or hull under the cursor. Presentation input only.
@@ -3314,7 +3368,7 @@ async function buildWorld(
       up();
       flightZoom = initialFlightZoom;
       evaZoom = EVA_FLIGHT_ZOOM;
-      orbit = 0.45;
+      orbit = firstOrbit();
       zoom = initialDeckZoom;
     },
     dispose() {

@@ -15,6 +15,7 @@ import type {
   StationRect,
   StationPlan,
 } from "@sidereal/content/station-plan";
+import type { StationFurnishRow } from "@sidereal/content/station-furnish";
 import type { StationSink } from "./geometry";
 import type { StationRoomStyle } from "./layout";
 
@@ -44,6 +45,8 @@ export const STATION_OPENING_HEIGHT_M: Record<
 export interface StationLookSpec {
   seed?: number;
   style?: StationRoomStyle;
+  /** Who runs the room, when it is not the faction of the station. */
+  factionId?: string;
 }
 export interface StationWallSpec extends StationLookSpec {
   length: number;
@@ -67,6 +70,11 @@ export interface StationFixtureSpec {
   kind: string;
   /** Width, depth and height, metres. */
   size: [number, number, number];
+  /** Of the plan: what a crate holds, what a cover is made of. */
+  group?: string;
+  material?: string;
+  /** Seen from another room or from far: the simple version. */
+  far?: boolean;
 }
 export interface StationCargoBaySpec {
   /** Metres of the wall that the bay opens in. */
@@ -421,10 +429,16 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
       [w / 2 - 0.08, -d / 2, h - 0.15],
     );
   },
-  // A frame over the walkway; the signs lane fills it.
-  "sign-hanging"(sink) {
-    sink.box("metal", [-1.5, -0.06, 2.9], [1.5, 0.06, 3.5]);
+  /** Its round planter. The furniture brings the tree itself. */
+  tree(sink, { size: [w] }) {
+    sink.drum("secondary", [0, 0, 0], w / 2, 0.45, { sides: 48 });
+    sink.drum("dark", [0, 0, 0.45], w / 2 - 0.35, 0.02, { sides: 48 });
   },
+  // Drawn whole by station-signs: the frame, the board and the tubes.
+  "sign-hanging"() {},
+  neon() {},
+  "berth-board"() {},
+  "route-map"() {},
   "drone-pad"(sink, { size: [w, d] }) {
     const r = Math.max(w, d, 2) / 2;
     sink.drum("secondary", [0, 0, 0], r, 0.03, { sides: 24 });
@@ -704,6 +718,13 @@ export type StationPieceSet = typeof plain & {
   /** By fixture kind of the plan; `box` stands in for a kind without one. */
   fixture: typeof fixture;
   box: typeof box;
+  /** All loose furniture of a room at once. Both sinks stand at the origin of
+   * the room's wing, not of the room. */
+  dress?: (
+    solid: StationSink,
+    clear: StationSink,
+    spec: { row: StationFurnishRow; far?: boolean },
+  ) => void;
 };
 export const createStationPieces = (
   kit: Partial<StationPieceSet> = {},

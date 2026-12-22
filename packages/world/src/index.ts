@@ -13,6 +13,11 @@ import {
 } from "./ship-place-tables";
 import { syncShipPlaces } from "./ship-place";
 import {
+  changeMarkKey,
+  gatherMarkChance,
+  scannerMarkKey,
+} from "./scanner-marks";
+import {
   scannerSight,
   shipBurnerShown,
   shipFuelShown,
@@ -209,7 +214,10 @@ import * as evaTether from "./eva-tether";
 import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
 import * as interiorVisibility from "./interior-visibility";
-import { sampleSchedule } from "./simulation-stats";
+import { emptyWindow, sampleSchedule } from "./simulation-stats";
+import { sleepingSteps, STEP_MICROS, wakingSteps } from "./world-clock";
+import { DRIFT, type Watch } from "./world-drift";
+import { worldDrift } from "./world-drift-tables";
 import {
   intentWalk,
   stepWalk,
@@ -372,6 +380,7 @@ import {
 import * as combat from "./combat";
 import {
   characterActivity,
+  characterPastPay,
   characterProgress,
   characterSkill,
   characterTalent,
@@ -521,7 +530,14 @@ import * as tractorBeam from "./tractor-beam";
 import { salvageContainer, salvageReceipt } from "./salvage-tables";
 import * as salvage from "./salvage";
 import { ScheduleAt, Timestamp, type Infer } from "spacetimedb";
-import { schema, table, t, SenderError } from "spacetimedb/server";
+import {
+  schema,
+  table,
+  t,
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+} from "spacetimedb/server";
 import { walk, assertRevision } from "@sidereal/sim";
 import { CABIN_COLLIDERS } from "@sidereal/content/interior";
 import { bodyDiscoverable } from "@sidereal/content/space";
@@ -607,6 +623,8 @@ const editReceipt = table(
     createdMicros: t.u64(),
   },
 );
+/** The one row written on every world step. `last` is that step's time, which ship power,
+ * physics, platform scans and walking all read instead of storing their own (#501). */
 const simulationWindow = table(
   { name: "simulation_window" },
   {
@@ -619,6 +637,8 @@ const simulationWindow = table(
     overloads: t.u32(),
     steps: t.u32(),
     impacts: t.u32(),
+    /** Physics steps run since this column exists; coasting bodies count from it. */
+    physicsSteps: t.u32().default(0),
   },
 );
 const simulationSample = table(
@@ -839,6 +859,7 @@ const db = schema(
     shipCell,
     systemPlace,
     spaceContacts,
+    scannerMarkKey,
     shipPowerLevel,
     shipBurnerShown,
     shipFuelShown,
@@ -853,6 +874,7 @@ const db = schema(
     input,
     editReceipt,
     simulationWindow,
+    worldDrift,
     simulationSample,
     movementTimer,
     spaceBody,
@@ -913,6 +935,7 @@ const db = schema(
     characterSkill,
     characterTalent,
     characterActivity,
+    characterPastPay,
     progressReceipt,
   },
   {
@@ -1111,6 +1134,16 @@ export const enterLab = db.reducer({ name: t.string() }, (ctx, { name }) => {
 });
 export const connectSession = db.clientConnected((ctx) => {
   componentCatalog.syncComponentSnapshots(ctx.db);
+  gatherMarkChance(ctx);
+  if (nobodyOnline(ctx.db))
+    runWorldSteps(
+      ctx,
+      wakingSteps(
+        ctx.db.simulationWindow.id.find(0)?.last,
+        ctx.timestamp.microsSinceUnixEpoch,
+      ),
+      false,
+    );
   connected(ctx);
 });
 export const bindGameSession = db.reducer(
@@ -1648,9 +1681,76 @@ export const stepWorld = db.reducer(
   (ctx) => {
     if (!ctx.sender.isEqual(ctx.databaseIdentity))
       throw new SenderError("Server schedule only");
+    const now = ctx.timestamp.microsSinceUnixEpoch;
+    if (nobodyOnline(ctx.db))
+      runWorldSteps(
+        ctx,
+        sleepingSteps(ctx.db.simulationWindow.id.find(0)?.last, now),
+        true,
+      );
+    else runWorldSteps(ctx, [now], false);
+  },
+);
+type StepContext = ReducerCtx<InferSchema<typeof db>>;
+/** Every socket and every one-off call has a row here, from its first transaction on. */
+function nobodyOnline(db: StepContext["db"]) {
+  return db.connectionPresence.count() === 0n;
+}
+/** Run whole world steps at the given times, all in this transaction. Twenty steps at once
+ * give exactly the state of twenty transactions, but only their net change is logged. */
+function runWorldSteps(ctx: StepContext, times: bigint[], asleep: boolean) {
+  for (const time of times) runWorldStep(ctx, time, asleep);
+}
+/** Steps belong to the server, also when a login is what wakes the world. Returns the undo. */
+function actAsServer(ctx: StepContext, time: bigint) {
+  const { sender, connectionId, timestamp } = ctx;
+  Object.assign(ctx, {
+    sender: ctx.databaseIdentity,
+    connectionId: null,
+    timestamp: new Timestamp(time),
+  });
+  return () => void Object.assign(ctx, { sender, connectionId, timestamp });
+}
+/** Who could notice where a coasting hull or rock is right now. */
+function driftWatch(
+  db: StepContext["db"],
+  at: (shipId: string) => { x: number; y: number } | undefined,
+): Watch {
+  const ids = new Set<string>(),
+    points: { x: number; y: number }[] = [];
+  const near = (shipId: string) => {
+    ids.add(shipId);
+    // People aboard a plan station have its id in place of a ship's.
+    const point = at(shipId) ?? db.stationPlanHost.stationId.find(shipId);
+    if (point) points.push(point);
+  };
+  for (const actor of db.character.iter())
+    if (actor.connected) {
+      near(actor.shipId);
+      // A guest elsewhere still sees space around the ship they are admitted with.
+      const admission = db.worldAdmission.characterId.find(actor.id);
+      if (admission) near(admission.shipId);
+    }
+  for (const platform of db.defensePlatform.iter()) near(platform.shipId);
+  for (const body of db.evaBody.iter()) points.push(body);
+  for (const tether of db.evaTetherLink.iter()) ids.add(tether.targetId);
+  for (const link of db.shipDockingLink.iter())
+    ids.add(link.shipAId).add(link.shipBId);
+  for (const gate of db.transitGateState.iter())
+    if (gate.activeShipId) ids.add(gate.activeShipId);
+  // A berth takes a ship over from where its row says it is.
+  for (const claim of db.stationBerthClaim.iter()) ids.add(claim.shipId);
+  return { ids, points, everything: db.shipMissileFlight.count() > 0n };
+}
+function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
+  const restoreCaller = actAsServer(ctx, time);
+  try {
+    // Until ship power runs, the clock row still holds the step before this one.
+    const previous = ctx.db.simulationWindow.id.find(0);
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
     fillPlaces(ctx.db);
+    changeMarkKey(ctx);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
@@ -1680,6 +1780,13 @@ export const stepWorld = db.reducer(
     // The canonical contact island advances once for all admitted ships/bodies,
     // never inside the legacy per-owner loop below.
     const physics = stepSharedWorld(ctx, undefined, {
+      clock: {
+        previousTick: (previous?.last ?? 0n) / STEP_MICROS,
+        steps: previous?.physicsSteps ?? 0,
+        maxBehind: asleep ? DRIFT.asleepSteps : DRIFT.onlineSteps,
+        drift: ctx.db,
+        watch: (at) => driftWatch(ctx.db, at),
+      },
       transit: {
         read: (id) => ctx.db.shipTransit.shipId.find(id),
         write: (row) => {
@@ -1789,15 +1896,16 @@ export const stepWorld = db.reducer(
         );
       },
     });
-    const previous = ctx.db.simulationWindow.id.find(0);
     const { window, sample } = sampleSchedule(
       previous,
       ctx.timestamp.microsSinceUnixEpoch,
       physics,
     );
-    if (previous) ctx.db.simulationWindow.id.update(window);
-    else ctx.db.simulationWindow.insert(window);
-    if (sample) {
+    // Ship power has already stored this step's time in the row.
+    ctx.db.simulationWindow.id.update(
+      asleep ? emptyWindow(window.last, window.physicsSteps) : window,
+    );
+    if (sample && !asleep) {
       if (ctx.db.simulationSample.id.find(0))
         ctx.db.simulationSample.id.update(sample);
       else ctx.db.simulationSample.insert(sample);
@@ -1811,7 +1919,7 @@ export const stepWorld = db.reducer(
     transitGate.stepTransitGatesTick(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
-    stepDefensePlatforms(ctx);
+    stepDefensePlatforms(ctx, previous?.last);
     shipMountActivations.stepMissileLocks(ctx);
     shipMountActivations.stepRailCharges(ctx);
     missiles.stepMissileFlights(ctx);
@@ -1887,8 +1995,10 @@ export const stepWorld = db.reducer(
       )
     )
       shipMountActivations.syncScannerSight(ctx);
-  },
-);
+  } finally {
+    restoreCaller();
+  }
+}
 
 export const ownInventoryState = db.view(
   { name: "own_inventory_state", public: true },

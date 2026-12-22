@@ -1409,14 +1409,21 @@ export function createComponentGallery(
           ),
         );
         add(50, (r) => {
-          (["waypoint", "selection", "objective", "target"] as const).forEach(
-            (kind, i) =>
-              drawMarker(
-                ui,
-                { kind, dx: 0, dy: 1, distance: 1320 * (i + 1) },
-                r.x + ((i + 0.5) * r.w) / 4,
-                r.y + 19,
-              ),
+          (
+            ["waypoint", "selection", "objective", "target", "airlock"] as const
+          ).forEach((kind, i) =>
+            drawMarker(
+              ui,
+              {
+                kind,
+                dx: 0,
+                dy: 1,
+                distance: 1320 * (i + 1),
+                label: kind === "airlock" ? "Keystone" : undefined,
+              },
+              r.x + ((i + 0.5) * r.w) / 5,
+              r.y + 19,
+            ),
           );
         });
         // On-screen form: two scanned contacts, an unscanned one and a point.

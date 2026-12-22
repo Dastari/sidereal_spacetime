@@ -21,6 +21,7 @@ import {
 import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
+import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower } from "./pilot-power";
@@ -180,6 +181,12 @@ import {
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stationAction } from "./station-visit";
 import {
+  mapKioskNear,
+  openStationMap,
+  stationRoomHere,
+  stationWayTo,
+} from "./station-map-service";
+import {
   openArmouryService,
   openDroneService,
   stationFixtureAction,
@@ -187,7 +194,11 @@ import {
   type StationSpot,
   watchNotice,
 } from "./station-arena";
-import { stationAirlockAction } from "./station-airlock";
+import {
+  airlockBearings,
+  stationAirlockAction,
+  stationHatchCues,
+} from "./station-airlock";
 import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -344,6 +355,10 @@ export default function App({
   const serviceDisplay = useRef<CanvasServiceView | undefined>(undefined);
   type InventoryRequest = Parameters<typeof openInventoryOperations>[3];
   const supplyRequest = useRef<InventoryRequest>(undefined);
+  /** The way a map kiosk lit on the floor, for this player only. */
+  const [stationWayLit, setStationWayLit] = useState<StationGuide>();
+  const stationWayRef = useRef<StationGuide>(undefined);
+  stationWayRef.current = stationWayLit;
   /** A held world-view press that opens the cargo service straight into a move. */
   const cargoDrag = useRef<CargoServiceHost["drag"]>(undefined);
   const closeServicePanel = useCallback(() => {
@@ -645,6 +660,20 @@ export default function App({
             signOut: () => onSignOutRef.current(),
             invalidate,
           });
+        case "station-map":
+          return openStationMap({
+            spot: () => stationSpot.current,
+            guiding: () => stationWayRef.current?.to,
+            guide: (room) => {
+              const spot = stationSpot.current;
+              setStationWayLit(
+                room && spot ? stationWayTo(spot, room) : undefined,
+              );
+              invalidate();
+            },
+            close: closeServicePanel,
+            reducedMotion: () => sceneState.current.reducedMotion ?? false,
+          });
         case "test-ships":
           return openShipReviewService(
             connection,
@@ -655,7 +684,10 @@ export default function App({
       }
     }
     const service = openService(c);
-    if (!service) return;
+    if (!service) {
+      if (servicePanel === "station-map") closeServicePanel();
+      return;
+    }
     serviceDisplay.current = {
       ...service.display,
       allowWalking: [
@@ -756,6 +788,24 @@ export default function App({
   const stationHere =
     stationVisit &&
     stationRows.find((row) => row.stationId === stationVisit.stationId);
+  const spotHere: StationSpot | undefined = stationVisit &&
+    stationHere &&
+    actor && {
+      station: stationHere,
+      deck: stationVisit.deck,
+      x: actor.localX,
+      y: actor.localY,
+    };
+  const stationRoom = stationRoomHere(spotHere);
+  // The lit way goes out where it leads to, and with the station.
+  useEffect(() => {
+    if (!stationRoom || stationRoom === stationWayRef.current?.to)
+      setStationWayLit(undefined);
+  }, [stationRoom]);
+  useEffect(() => {
+    if (!stationHere && servicePanelOpen.current === "station-map")
+      closeServicePanel();
+  }, [!!stationHere, closeServicePanel]);
   const ship =
     c && actor
       ? ([...c.db.ownShips.iter()].find((row) => row.id === actor.shipId) ??
@@ -1277,6 +1327,10 @@ export default function App({
   const stationFixture = seated
     ? undefined
     : stationFixtureAction(stationSpot.current);
+  const mapKiosk =
+    !seated && stationSpot.current
+      ? mapKioskNear(stationSpot.current)
+      : undefined;
   const interactionPrompt =
     evaAction && (evaBody || !contextObject)
       ? evaAction.label
@@ -1288,7 +1342,7 @@ export default function App({
             ? "Control seat"
             : (reachableStorage?.name ??
               stationFixture?.label ??
-              stationWay?.label);
+              (mapKiosk ? "Station map" : stationWay?.label));
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
   // wayfarer.json) belongs to the retired Wayfarer assets that the game client
   // no longer delivers, so it is never fetched.
@@ -2210,6 +2264,14 @@ export default function App({
       visorNote,
     ),
     eva: evaHud,
+    airlocks:
+      c && ready && actor?.connected && evaBody
+        ? airlockBearings({
+            stations: stationRows,
+            body: evaBody,
+            home: ship,
+          })
+        : undefined,
     inventory: {
       ...inventory,
       medkit,
@@ -2283,6 +2345,7 @@ export default function App({
     combatEnabled,
     constructionInstance,
     stationWay,
+    mapKioskId: mapKiosk?.id,
     stationFixture,
     storageId: reachableStorage?.id,
     evaAction,
@@ -2294,6 +2357,7 @@ export default function App({
   });
   live.current = {
     stationWay,
+    mapKioskId: mapKiosk?.id,
     stationFixture,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     actor,
@@ -2811,7 +2875,8 @@ export default function App({
       fixture.current = live.current.stationFixture;
       setServicePanel(fixture.current.service);
       gui.current?.invalidate();
-    } else if (live.current.stationWay && current) {
+    } else if (live.current.mapKioskId) openServicePanel("station-map");
+    else if (live.current.stationWay && current) {
       const way = live.current.stationWay;
       void perform(() =>
         way.kind === "lift"
@@ -3744,6 +3809,7 @@ export default function App({
     const medkitUsers = new Set(medkitUses.map((use) => use.characterId));
     sceneState.current = {
       weaponAudio: worldSound.weaponEvent,
+      stationAudio: worldSound.stationMoment,
       shipSystems:
         deliverInterior &&
         c &&
@@ -3839,6 +3905,7 @@ export default function App({
             ? constructionVisit?.standingElevationM
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
+      stationGuide: stationWayLit,
       stationWays: deliverInterior ? stationWays?.scene : undefined,
       constructionTraversal: deliverInterior
         ? (constructionScene.acceptedStair ??
@@ -3948,13 +4015,16 @@ export default function App({
         evaShipPose &&
         !awaitingInterior &&
         evaBody
-          ? exteriorHatches({
-              reference: evaShipPose,
-              body: evaBody,
-              rows: logicRows,
-              motions: c.db.visibleShipMotion.iter(),
-              descriptions: c.db.visibleShipDescriptions.iter(),
-            })
+          ? [
+              ...exteriorHatches({
+                reference: evaShipPose,
+                body: evaBody,
+                rows: logicRows,
+                motions: c.db.visibleShipMotion.iter(),
+                descriptions: c.db.visibleShipDescriptions.iter(),
+              }),
+              ...stationHatchCues(stationRows, evaBody, evaShipPose),
+            ]
           : [],
       eva: evaView ?? null,
       airlockCycle: null,
@@ -4730,6 +4800,7 @@ export default function App({
           expectedRevision,
           operationId: createOperationId(),
         }),
+      empty: () => view.current?.emptyTrigger(),
       error: (error) => setError(String(error)),
     });
     combatInputRef.current = input;
