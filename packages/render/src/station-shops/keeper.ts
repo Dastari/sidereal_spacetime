@@ -96,7 +96,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     look: Look,
   ): Promise<TransformNode | undefined> => {
     const next = line.then(() => (disposed ? undefined : make(name, look)));
-    line = next;
+    // One that fails must not leave everybody after it undressed.
+    line = next.catch(() => {});
     return next;
   };
   async function make(
@@ -147,9 +148,12 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       console.warn("shopkeeper unavailable", error);
       return undefined;
     } finally {
-      outfit?.dispose();
-      crew?.dispose();
-      stage.dispose();
+      // A scene that went away took the body and its clothes with it.
+      if (!scene.isDisposed) {
+        outfit?.dispose();
+        crew?.dispose();
+        stage.dispose();
+      }
     }
   }
 

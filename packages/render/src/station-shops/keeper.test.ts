@@ -25,7 +25,7 @@ it("dresses every shopkeeper in clothes that exist, the same ones each time", ()
   }
 });
 
-it("leaves one still, dressed person of a few draws and no rig", async () => {
+function fitting() {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   scene.useRightHandedSystem = true;
@@ -49,7 +49,11 @@ it("leaves one still, dressed person of a few draws and no rig", async () => {
     lit: new PBRMaterial("lit", scene),
     glow: new PBRMaterial("glow", scene),
   };
-  const keepers = createShopKeepers(scene, finishes);
+  return { engine, scene, keepers: createShopKeepers(scene, finishes) };
+}
+
+it("leaves one still, dressed person of a few draws and no rig", async () => {
+  const { engine, scene, keepers } = fitting();
   const turn = setInterval(() => scene.render(), 5);
   try {
     const person = await keepers.stand("general", "bright");
@@ -83,6 +87,32 @@ it("leaves one still, dressed person of a few draws and no rig", async () => {
     clearInterval(turn);
     keepers.dispose();
     scene.dispose();
+    engine.dispose();
+  }
+}, 30_000);
+
+it("stops quietly when the scene goes away while people are dressed", async () => {
+  const { engine, scene, keepers } = fitting();
+  const turn = setInterval(() => !scene.isDisposed && scene.render(), 5);
+  try {
+    const both = [
+      keepers.stand("general", "bright"),
+      keepers.stand("weapons", "dark"),
+    ];
+    await vi.waitFor(
+      () =>
+        expect(
+          scene
+            .getTransformNodeByName("shop-keeper-fitting")
+            ?.getChildMeshes(false).length,
+        ).toBeGreaterThan(0),
+      { timeout: 20_000, interval: 1 },
+    );
+    keepers.dispose();
+    scene.dispose();
+    expect(await Promise.all(both)).toEqual([undefined, undefined]);
+  } finally {
+    clearInterval(turn);
     engine.dispose();
   }
 }, 30_000);
