@@ -55,6 +55,9 @@ export type StudyItem = {
   ownColours?: boolean;
 };
 /** Game-owned guns beside the pinned study, drawn and held the same way. */
+export const MILITARY_GUN_CATALOG = {
+  items: { ...guns.items, ...guns2.items },
+};
 export const LEGENDARY_GUN_CATALOG = legends;
 /** Game-owned parts beside the pinned study, each with a revision of its own. Provisional. */
 export const CREW_EVA_PACK = evaPack;
