@@ -356,6 +356,35 @@ it("sprints and strafes under an aim with soles on the deck", async () => {
   expect(strafe.slide).toBeLessThan(0.015);
 });
 
+it.each([
+  ["sideways", 1, 0],
+  ["fore and aft", 0, 1],
+  ["across", Math.SQRT1_2, Math.SQRT1_2],
+])(
+  "gets a foot under an aiming body soon after it is sent back %s",
+  async (_, x, y) => {
+    const run = await travel([
+      ...Array.from({ length: 16 }, (_, i): Leg => {
+        const v = i % 2 ? -WALK_SPEED_MPS : WALK_SPEED_MPS;
+        return [0.5 + 0.041 * i, v * x, v * y, { combat: true }];
+      }),
+      [0.8, 0, 0, { combat: true }],
+    ]);
+    expect(run.lowest).toBeGreaterThan(-0.0015);
+    expect(run.slide).toBeLessThan(0.015);
+    expect(run.jump).toBeLessThan(50);
+    let aloft = 0,
+      longest = 0;
+    for (const s of run.seen) {
+      aloft = s.sole > 0.006 ? aloft + DT : 0;
+      longest = Math.max(longest, aloft);
+    }
+    // Both feet are off the deck for 0.14 s of every ordinary step at this pace.
+    expect(longest).toBeLessThan(0.34);
+  },
+  20000,
+);
+
 it("spins through a half turn at speed without a foot sliding on the deck", async () => {
   const w = WALK_SPEED_MPS;
   const run = await travel([

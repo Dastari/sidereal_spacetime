@@ -445,13 +445,13 @@ it("shows open rooms through glass from close by and nothing behind their doors"
   // The south side has no glass; only the dome shows above the roofs.
   expect(seen(140, -20)).toEqual(dome);
   // A room with ordinary windows never shows: hotel, bar, traffic control.
-  for (const at of [
+  for (const [x, y] of [
     [225, 117],
     [225, 80],
     [134, 142],
   ] as const)
     for (const id of ["hotel", "zenith", "hall", "traffic", "armoury", "hq"])
-      expect(seen(at[0], at[1])).not.toContain(id);
+      expect(seen(x, y)).not.toContain(id);
 });
 
 it("puts glass in part of an outer wall, also in a turned wing", () => {
