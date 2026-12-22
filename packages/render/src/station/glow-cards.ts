@@ -57,7 +57,9 @@ const STRIDE = 11;
 const STRIP_REACH_M = 0.42,
   ROUND_REACH_M = 0.45,
   /** Strips thinner than this, metres, shine less: lines in a floor. */
-  FULL_WIDTH_M = 0.06;
+  FULL_WIDTH_M = 0.06,
+  /** Strips closer than this shine as one, without bright spots between. */
+  JOIN_M = 0.4;
 
 const length = (v: Point3) => Math.hypot(v[0], v[1], v[2]);
 const dot = (a: Point3, b: Point3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -105,7 +107,7 @@ export function joinStationGlows(
     };
     let now = parts[0]!;
     for (const part of parts.slice(1))
-      if (part[0] - now[1] < 0.15) now = [now[0], Math.max(now[1], part[1])];
+      if (part[0] - now[1] < JOIN_M) now = [now[0], Math.max(now[1], part[1])];
       else {
         add(now);
         now = part;

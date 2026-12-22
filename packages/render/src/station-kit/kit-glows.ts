@@ -122,7 +122,7 @@ function cardOf(
     [short, long] = w < h ? [w, h] : [h, w];
   if (long < SMALLEST_M || short > WIDEST_M) return undefined;
   // Rings: a wide outline with little surface has no middle that shines.
-  if (area < short * long * 0.25) return undefined;
+  if (whole < short * long * 0.25) return undefined;
   const round = long < short * 1.7 && (n1 - n0 > 0.1 || area < whole * 0.45);
   const at = [0, 1, 2].map(
     (k) =>
