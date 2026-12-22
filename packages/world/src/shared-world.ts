@@ -1,4 +1,5 @@
 import { SenderError, type Infer } from "spacetimedb/server";
+import { addShipMotion } from "./ship-place";
 import type { Identity } from "spacetimedb";
 import {
   SHARED_SYSTEM_SEED,
@@ -420,7 +421,7 @@ export function joinSharedSystem(
     ...berth,
     ...cells(berth),
   };
-  ctx.db.shipWorldMotion.insert(next);
+  addShipMotion(ctx.db, next);
   ctx.db.worldAdmission.insert({
     characterId: actor.id,
     owner: ctx.sender,

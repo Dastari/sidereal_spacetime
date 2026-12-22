@@ -50,6 +50,10 @@ type Row = Record<string, any>;
 const PRIMARY: Record<string, string> = {
   gameShipAccess: "shipId",
   shipWorldMotion: "shipId",
+  shipPlace: "shipId",
+  shipCell: "shipId",
+  spaceContacts: "observerId",
+  shipPowerLevel: "shipId",
   worldAdmission: "characterId",
   constructionLocation: "characterId",
   constructionFlightBinding: "shipId",

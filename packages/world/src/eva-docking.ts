@@ -11,6 +11,7 @@
  * - Private-by-default tables with `own_ship_docking_links` and redacted `visible_ship_docking_links`.
  */
 import { SenderError, t } from "spacetimedb/server";
+import { saveShipMotion } from "./ship-place";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
@@ -195,7 +196,7 @@ export function updateShipWorldPose(
   },
 ) {
   const cell = spatialCell({ x: pose.x, y: pose.y });
-  ctx.db.shipWorldMotion.shipId.update({
+  saveShipMotion(ctx.db, {
     ...motion,
     cellX: BigInt(cell.cellX),
     cellY: BigInt(cell.cellY),
@@ -1011,7 +1012,7 @@ export function visibleShipDockingLinks(ctx: ReadContext) {
   if (!ctx.db.shipDockingLink) return [];
   const origin = spaceObserver(ctx);
   if (!origin) return [];
-  const { admitted, point: center } = origin;
+  const { admitted } = origin;
   const out = [];
   let examined = 0;
   for (const row of ctx.db.shipDockingLink.by_system.filter(
@@ -1019,6 +1020,7 @@ export function visibleShipDockingLinks(ctx: ReadContext) {
   )) {
     if (++examined > 128) break;
     if (row.state !== "docked") continue;
+    const center = origin.point;
     const motionA = ctx.db.shipWorldMotion.shipId.find(row.shipAId);
     const motionB = ctx.db.shipWorldMotion.shipId.find(row.shipBId);
     if (
