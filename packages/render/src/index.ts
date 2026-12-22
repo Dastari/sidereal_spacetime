@@ -255,6 +255,7 @@ import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
+import { createFirstFrameGate } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
 import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
@@ -1714,6 +1715,7 @@ async function buildWorld(
       : undefined;
   let shipCargo = mountCargo();
   let firstFrame = true;
+  const firstFrameGate = createFirstFrameGate(scene);
   const presentationFrames = createPresentationFrameGate(
     options.isPresentationSuspended,
   );
@@ -2470,7 +2472,7 @@ async function buildWorld(
       firstFrame &&
       initialStateApplied &&
       !crewOutfit?.pending &&
-      scene.isReady() &&
+      firstFrameGate.open(performance.now()) &&
       !assetFailure
     ) {
       firstFrame = false;
