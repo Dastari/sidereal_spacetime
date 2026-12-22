@@ -11,6 +11,7 @@ import {
 } from "@sidereal/content/character-components";
 import { ARSENAL_WEARABLES } from "@sidereal/content/crew-arsenal";
 import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
+import { CREW_SIDE_MOUNT } from "@sidereal/content/crew-pack-mounts";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -44,7 +45,9 @@ beforeEach(() => {
 });
 /** Catalogue entries given a size of their own by the test. */
 const sized: { handScale?: number }[] = [];
+const sideMount = CREW_SIDE_MOUNT.on;
 afterEach(() => {
+  CREW_SIDE_MOUNT.on = sideMount;
   for (const entry of sized.splice(0)) delete entry.handScale;
   vi.unstubAllGlobals();
   scene.dispose();
@@ -939,6 +942,7 @@ it.each(LONG)(
 it.each(LONG)(
   "hangs a larger %s beside a pack of the usual width, clear of the arm",
   async (gun) => {
+    CREW_SIDE_MOUNT.on = true;
     const d = await dressed(
       { ...CHARACTER_COMPONENT_SETS.pilot, back: "wardrobe-t1-back" },
       gun,

@@ -7,7 +7,7 @@
  *   node scripts/prefab-render-harness/crew-travel-capture.mjs --out DIR [--port 5488]
  *     [--passes before,after] [--views side,quarter,rear,game] [--seconds 3.2] [--every 32] [--speed 4.8]
  *     [--prefab fed.l.bastion] [--start x,y] [--equip ids] [--body male] [--size 720x720] [--zoom 3.5]
- *     [--route start-walk-stop] [--hand definition-id] [--hand-scale 0.85] [--query mount=off&packwidth=20]
+ *     [--route start-walk-stop] [--hand definition-id] [--hand-scale 0.85] [--query mount=on&packwidth=20]
  * A route walks its own legs from a standstill; without one the crew travel straight ahead.
  * Writes DIR/<view>-<pass>/NNNN.png one frame per --every ms and DIR/<pass>.json.
  */

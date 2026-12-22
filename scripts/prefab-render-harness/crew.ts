@@ -6,7 +6,7 @@
  * Query: ?prefab=<id>&body=male|female&equip=<definition ids, comma separated>
  *        &hand=<definition id>&x=&y=&heading=&cam=alpha,beta,radius[,tx,ty]&moving=1
  *        &handscale=0.85 shows the weapon at that size instead of its catalogue size
- *        &mount=off slings weapons over every pack instead of beside it
+ *        &mount=on hangs weapons beside a pack that has room there, off over every pack
  *        &stage=stairs|counter|terminal|bench puts plain blocks before (or behind) the start place
  *        &steps=off keeps the feet unaware of the stairs; &tread=0.357 sets their depth
  *        &packwidth=20 squeezes the pack to that many voxels, a stand-in for a narrower model
@@ -28,7 +28,10 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import { CREW_PACK_MOUNTS } from "@sidereal/content/crew-pack-mounts";
+import {
+  CREW_PACK_MOUNTS,
+  CREW_SIDE_MOUNT,
+} from "@sidereal/content/crew-pack-mounts";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -129,8 +132,7 @@ function resize(hand: string | null, scale: string | null) {
 }
 
 function packs() {
-  if (q.get("mount") === "off")
-    for (const id of Object.keys(CREW_PACK_MOUNTS)) CREW_PACK_MOUNTS[id] = null;
+  if (q.has("mount")) CREW_SIDE_MOUNT.on = q.get("mount") === "on";
   const half = Number(q.get("packwidth")) / 2;
   if (!half) return;
   const load = SceneLoader.LoadAssetContainerAsync.bind(SceneLoader);
@@ -156,8 +158,7 @@ function packs() {
         rear: 13,
         lid: 48,
       };
-      if (q.get("mount") !== "off")
-        CREW_PACK_MOUNTS[id] = { ...mount, side: half };
+      CREW_PACK_MOUNTS[id] = { ...mount, side: half };
     }
     return container;
   };

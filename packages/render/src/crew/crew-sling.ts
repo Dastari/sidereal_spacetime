@@ -3,6 +3,7 @@ import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import {
   CREW_PACK_MOUNTS,
+  CREW_SIDE_MOUNT,
   type PackMount,
 } from "@sidereal/content/crew-pack-mounts";
 
@@ -392,7 +393,7 @@ export function slingWeapon(
   back: WornBack,
 ): SlungPose | undefined {
   if (!item.length) return;
-  const mount = back.pack && CREW_PACK_MOUNTS[back.pack];
+  const mount = CREW_SIDE_MOUNT.on && back.pack && CREW_PACK_MOUNTS[back.pack];
   const beside = mount && besidePack(item, back, mount);
   if (beside) return beside;
   // Either side of it may be the one that lies closer. An outline tells the good ways from the bad;
