@@ -38,6 +38,20 @@ export function isShipClamped(db: ClaimDb, shipId: string): boolean {
   return !!claim && berthHoldsShip(claim.phase);
 }
 
+/** This open door leads into a station's air: the collar is on it, or the ship stands in a bay. */
+export function openToStationAir(
+  db: ClaimDb,
+  shipId: string,
+  entryId: string,
+): boolean {
+  const claim = berthClaimOf(db, shipId);
+  return (
+    !!claim &&
+    (claim.phase === "docked" || claim.phase === "releasing") &&
+    (claim.collarM === 0 || claim.entryId === entryId)
+  );
+}
+
 export function berthTraffic(
   db: Pick<Db, "stationBerthClaim" | "stationBerthState">,
   stationId: string,

@@ -23,6 +23,7 @@ import {
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { isDead } from "./combat-damage";
 import { shipPrefabBinding, openExteriorDoors } from "./ship-logic";
+import { isShipClamped } from "./station-berths";
 import { shipFeatureQualified } from "./ship-feature-qualification";
 import { spaceObserver } from "./shared-world-views";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -153,6 +154,9 @@ function loadDockableShip(db: Db, shipId: string, entryId: string) {
   const motion = db.shipWorldMotion.shipId.find(shipId);
   if (!ship || !instance || !motion) {
     throw new SenderError(`Ship ${shipId} is not available for docking`);
+  }
+  if (isShipClamped(db, shipId)) {
+    throw new SenderError("A ship at a station berth cannot dock with a ship");
   }
   if (!shipFeatureQualified("docking", instance.blueprintSha256)) {
     throw new SenderError(`Ship ${shipId} is not qualified for collar docking`);

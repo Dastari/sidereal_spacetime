@@ -7,6 +7,8 @@ import type { StationPassages } from "@sidereal/sim/station-structure";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import type { StationPlace, StationReadContext } from "./station-visit";
 import { stationStructureOf, stationPeople } from "./station-visit";
+import { berthPassages } from "@sidereal/sim/station-berth-floor";
+import { berthedShips } from "./station-berths";
 
 /** Until doors have live state, a door stands open while somebody is at it. */
 export function stationPassages(
@@ -14,10 +16,15 @@ export function stationPassages(
   stationId: string,
 ): StationPassages {
   const station = stationStructureOf(ctx, stationId);
+  if (!station) return { doors: new Set() };
+  // Collars and ships in the bays (docking lane).
+  const berths = berthPassages(station.plan, berthedShips(ctx.db, stationId));
   return {
-    doors: station
-      ? doorsNearPeople(station, stationPeople(ctx, stationId))
-      : new Set(),
+    doors: new Set([
+      ...doorsNearPeople(station, stationPeople(ctx, stationId)),
+      ...berths.doors,
+    ]),
+    extra: berths.extra,
   };
 }
 
