@@ -178,7 +178,11 @@ export function createStationRoom(
     material = materials.solid,
   ) => {
     // From space the sun lights a room as well.
-    geometry.light(lights, fromSpace ? 1 : AMBIENT[stationRoomStyle(room)]);
+    geometry.light(
+      lights,
+      fromSpace ? 1 : AMBIENT[stationRoomStyle(room)],
+      !fromSpace,
+    );
     const mesh = geometry.build(`station:${roomId}:${name}`, scene);
     if (!mesh) return [];
     triangles += geometry.triangles;

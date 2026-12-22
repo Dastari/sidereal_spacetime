@@ -250,6 +250,24 @@ export function createStationView(
     from = Vector3.Zero(),
     along = Vector3.Zero();
 
+  let more: readonly Float32Array[] = [];
+  /** Cards for every lamp in view, in the one mesh that draws them. */
+  const light = () =>
+    glow.set([
+      ...[...visible].flatMap((id) => {
+        const view = rooms.get(id);
+        if (!view) return [];
+        const low = shown.get(id)!;
+        return [
+          view.glow,
+          ...view.sides.map(({ fullGlow, lowGlow }, i) =>
+            low[i] ? lowGlow : fullGlow,
+          ),
+        ];
+      }),
+      ...more,
+    ]);
+
   return {
     input,
     station,
@@ -348,20 +366,7 @@ export function createStationView(
           for (const listener of cut) listener(id, side.normal, isLow);
         });
       }
-      if (changed)
-        glow.set(
-          [...visible].flatMap((id) => {
-            const view = rooms.get(id);
-            if (!view) return [];
-            const low = shown.get(id)!;
-            return [
-              view.glow,
-              ...view.sides.map(({ fullGlow, lowGlow }, i) =>
-                low[i] ? lowGlow : fullGlow,
-              ),
-            ];
-          }),
-        );
+      if (changed) light();
       if (glow.sync()) changed = true;
       for (const door of doors.values()) {
         const { opening } = door,
@@ -392,6 +397,14 @@ export function createStationView(
       if (moved) for (const listener of seen) listener(visible);
       if (changed) options.onChange?.();
       return changed;
+    },
+    /** Lamps that others draw, station frame. Pass the same array while they
+     * stay as they are. True when that changed the picture. */
+    addGlow(cards: readonly Float32Array[]) {
+      if (cards === more) return false;
+      more = cards;
+      light();
+      return true;
     },
     /** For measuring: what is drawn now. */
     stats() {

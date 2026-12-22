@@ -27,7 +27,12 @@ import {
   type StationWays,
 } from "@sidereal/sim/station-ways";
 import { setMeshRole } from "./mesh-roles";
-import { createStationGeometry, type StationSink } from "./station/geometry";
+import {
+  createStationGeometry,
+  type StationGlow,
+  type StationSink,
+} from "./station/geometry";
+import { movedStationGlows, stationGlowCards } from "./station/glow-cards";
 import { stationPaletteRow, type StationMaterials } from "./station/materials";
 import type { StationPieceSet } from "./station/pieces";
 import type { StationKit, StationKitLayer } from "./station-kit/kit-file";
@@ -49,6 +54,12 @@ const SIGNALS: Record<StationSignal, string> = {
   go: "#4fe08a",
   stop: "#ff4a3d",
   scan: "#66d9ff",
+};
+/** Linear, its strongest part 1, like `lampColor` of the station's paints. */
+const signalColor = (signal: StationSignal) => {
+  const { r, g, b } = Color3.FromHexString(SIGNALS[signal]).toLinearSpace(),
+    top = Math.max(r, g, b);
+  return [r / top, g / top, b / top];
 };
 const LAMP: Record<DoorLamp, StationSignal> = {
   ready: "calm",
@@ -662,6 +673,11 @@ export function stationWaysKit(
       let solidKey = "",
         solids: Mesh[] = [],
         signals: Mesh[] = [];
+      /** Soft light round the lamps, in the frame of the wing's deck. */
+      const glows = {
+        solid: [] as readonly StationGlow[],
+        signal: [] as [StationSignal, readonly StationGlow[]][],
+      };
       const move = stamps(node, "station ways");
       const stop = (shaft: { link: StationShaft["link"] }) =>
         rowOf(shaft.link.stops.find((s) => s.deck === deck)?.room);
@@ -723,7 +739,9 @@ export function stationWaysKit(
                   color: materials.lampColor(slot, row),
                 })),
                 AMBIENT.still,
+                true,
               );
+              if (layer === "solid") glows.solid = geometry.glows;
               const mesh = geometry.build(
                 `station ways ${deck} ${layer}`,
                 scene,
@@ -787,6 +805,7 @@ export function stationWaysKit(
             if (says === "stop") across(0.04, 0.98, 1.06);
             if (says === "scan") across(0.012, 1.04, 1.07);
           }
+          glows.signal = [...lit].map(([signal, { glows }]) => [signal, glows]);
           signals = [...lit].flatMap(([signal, geometry]) => {
             const mesh = geometry.build(
               `station signal ${deck} ${signal}`,
@@ -795,6 +814,17 @@ export function stationWaysKit(
             return mesh ? [finish(mesh, node, lampOf(signal), true)] : [];
           });
         },
+        glow: (place) => [
+          stationGlowCards(
+            movedStationGlows(glows.solid, place),
+            materials.lampColor,
+          ),
+          ...glows.signal.map(([signal, lamps]) =>
+            stationGlowCards(movedStationGlows(lamps, place), () =>
+              signalColor(signal),
+            ),
+          ),
+        ],
         moving({ doors, landings, camera }) {
           move([
             ...doors.flatMap(({ way, open, low }) =>
@@ -840,14 +870,16 @@ function withRow(sink: StationSink, row: number): StationSink {
     mesh: (part) => sink.mesh({ ...part, palette: part.palette ?? row }),
     lamp: (at, watts, slot, palette = row) =>
       sink.lamp?.(at, watts, slot, palette),
+    glow: (lamp, palette = row) => sink.glow?.(lamp, palette),
     at: (...place) => withRow(sink.at(...place), row),
   };
 }
-/** The same sink with weaker lamps. */
+/** The same sink with weaker lamps, too many and too close for a glow each. */
 function dimmed(sink: StationSink, share: number): StationSink {
   return {
     ...sink,
     lamp: (at, watts, ...paint) => sink.lamp?.(at, watts * share, ...paint),
+    glow: undefined,
     at: (...place) => dimmed(sink.at(...place), share),
   };
 }

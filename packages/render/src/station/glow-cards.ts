@@ -5,6 +5,7 @@
  */
 import { Buffer } from "@babylonjs/core/Buffers/buffer";
 import { Constants } from "@babylonjs/core/Engines/constants";
+import { type Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -125,6 +126,23 @@ export function joinStationGlows(
   }
   return out;
 }
+
+/** The same lamps after a move, such as from the frame of a wing to the station's. */
+export const movedStationGlows = (
+  glows: readonly StationGlow[],
+  move: Matrix,
+): StationGlow[] => {
+  const point = (v: Point3) =>
+      Vector3.TransformCoordinates(Vector3.FromArray(v), move).asArray(),
+    along = (v: Point3) =>
+      Vector3.TransformNormal(Vector3.FromArray(v), move).asArray();
+  return glows.map((glow) => ({
+    ...glow,
+    at: point(glow.at) as Point3,
+    u: along(glow.u) as Point3,
+    v: along(glow.v) as Point3,
+  }));
+};
 
 /** Four corners for each card, ready for the one mesh that draws them. */
 export function stationGlowCards(

@@ -91,6 +91,19 @@ export type StationLight = Omit<StationLamp, "slot" | "row"> & {
   /** Linear, the strongest part 1. */
   color: readonly [number, number, number];
 };
+const PLATE_SLOT = STATION_SLOTS.indexOf("primary");
+/**
+ * Pale plates beside a lamp would burn out to white, and signs and people
+ * before them would be lost. Above `from` the light on them rises ever slower
+ * and never passes `to`; the colour of the lamp stays.
+ */
+const PLATE_LIGHT = { from: 0.7, to: 1.1 };
+const softened = (light: number) => {
+  const { from, to } = PLATE_LIGHT;
+  if (light <= from) return 1;
+  const room = to - from;
+  return (from + room * (1 - Math.exp((from - light) / room))) / light;
+};
 /** A lamp lights nothing beyond this distance, metres. */
 const LAMP_REACH_M = 8;
 const LAMP_GAIN = 0.34;
@@ -102,8 +115,13 @@ export interface StationGeometry extends StationSink {
   /**
    * Bakes light into the vertex colours, once, before `build`: `ambient` of the
    * scene's own light, and the lamps around. It costs no light and no draw.
+   * `inside` a room, pale plates never burn out to white.
    */
-  light(lights: readonly StationLight[], ambient: number): void;
+  light(
+    lights: readonly StationLight[],
+    ambient: number,
+    inside?: boolean,
+  ): void;
   /** Vertex colours as they stand, four numbers each. */
   shades(): readonly number[];
   build(name: string, scene: Scene): Mesh | undefined;
@@ -337,7 +355,7 @@ export function createStationGeometry(palette: number): StationGeometry {
     lamps,
     glows,
     shades: () => colors,
-    light(lights, ambient) {
+    light(lights, ambient, inside = false) {
       // Lamps by the squares of a grid, so a vertex asks only those near it.
       const grid = new Map<string, StationLight[]>(),
         cell = (v: number) => Math.floor(v / LAMP_REACH_M);
@@ -378,7 +396,11 @@ export function createStationGeometry(palette: number): StationGeometry {
           const share = (LAMP_GAIN * watts * lit * edge * edge) / (square + 1);
           for (let k = 0; k < 3; k++) sum[k]! += share * color[k]!;
         }
-        for (let k = 0; k < 3; k++) colors[(v / 3) * 4 + k]! *= sum[k]!;
+        const soft =
+          inside && paints[(v / 3) * 2] === PLATE_SLOT
+            ? softened(Math.max(...sum))
+            : 1;
+        for (let k = 0; k < 3; k++) colors[(v / 3) * 4 + k]! *= sum[k]! * soft;
       }
     },
     build(name, scene) {

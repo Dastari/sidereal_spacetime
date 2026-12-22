@@ -134,7 +134,11 @@ export function createStationWaysLink(
     now = 0n,
     visit = "",
     feet = { deck: ways.zeroDeck, z: 0, linkId: "" },
-    shown: number | undefined;
+    shown: number | undefined,
+    lamps: {
+      parts: (readonly Float32Array[])[];
+      all: readonly Float32Array[];
+    } = { parts: [], all: [] };
 
   function read(next: StationWaysState) {
     if (next === rows) return;
@@ -311,6 +315,13 @@ export function createStationWaysLink(
         )
           changed = true;
       return changed;
+    },
+    /** Glow cards of the lamps in view; the same array while nothing changes. */
+    glows() {
+      const now = views.map((view) => view.glows());
+      if (now.some((cards, i) => cards !== lamps.parts[i]))
+        lamps = { parts: now, all: now.flat() };
+      return lamps.all;
     },
     /** For the panel in a cabin: the lift the player stands in, as it is now. */
     lift() {

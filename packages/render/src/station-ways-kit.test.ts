@@ -281,3 +281,40 @@ it("does not wash a stair out with the lamps of its own handrails", () => {
   expect(gain[gain.length >> 1]).toBeGreaterThan(0.7);
   expect(gain[Math.floor(gain.length * 0.9)]).toBeLessThan(1.5);
 });
+
+it("gives door lamps a glow in the one draw of the station, and stairs none", () => {
+  const { game, vessel, look, drawn } = visit(2, 130, 55);
+  /** Colours of the cards in view, as text. */
+  const cards = () => {
+    const [mesh, ...others] = drawn(/^station-glow$/);
+    expect(mesh).toBeDefined();
+    expect(others).toEqual([]);
+    const rgb = mesh!.getVerticesData("color")!,
+      out = new Set<string>();
+    for (let i = 0; i < rgb.length; i += 12)
+      out.add(
+        [...rgb.slice(i, i + 3)]
+          .map((v) => (v / Math.max(...rgb.slice(i, i + 3))).toFixed(1))
+          .join(),
+      );
+    return out;
+  };
+  const green = "0.1,1.0,0.3";
+  look();
+  expect(cards()).not.toContain(green);
+  let opened = 0;
+  game.walkTo("me", 130, 66, {
+    each() {
+      look();
+      if (cards().has(green)) opened++;
+      // Buttons shine green too, but they are too small for a glow.
+      if (cards().has(green))
+        expect(drawn(/^station signal \d go/)).not.toEqual([]);
+    },
+  });
+  expect(opened).toBeGreaterThan(0);
+  expect(drawn(/^station-glow$/)[0]!.getTotalIndices() / 3).toBeLessThan(
+    10_000,
+  );
+  vessel.dispose();
+});
