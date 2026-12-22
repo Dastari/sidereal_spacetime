@@ -98,7 +98,11 @@ const vessel = createStationVessel(
   },
 );
 // ---- People ----
-const outfit = (id: string) => arenaOutfits.find((o) => o.id === id)!.gear;
+const outfit = (id: string) => {
+  const gear = arenaOutfits.find((o) => o.id === id)?.gear;
+  if (!gear) throw Error(`No outfit ${id}`);
+  return gear;
+};
 type Actor = {
   id: string;
   crew: Awaited<ReturnType<typeof createArenaCrew>>;
@@ -407,7 +411,7 @@ Object.assign(window, {
   },
 });
 await enter("walker", "t1", 2, 130, 52);
-await enter("watcher", "explorer", 2, 121.5, 63.5, "walker");
+await enter("watcher", "mechanic", 2, 121.5, 63.5, "walker");
 engine.resize();
 frame(0.05);
 await scene.whenReadyAsync();
