@@ -267,6 +267,36 @@
   "/assets/crew/items/r001/icons/grid/wrench.png?revision=r001": [
     61, 12, 227, 91
   ],
+  "/assets/crew/military-guns-r001/icons/bastion-ballistic.png": [
+    25, 9, 359, 183
+  ],
+  "/assets/crew/military-guns-r001/icons/bulkhead-ballistic.png": [
+    38, 9, 346, 183
+  ],
+  "/assets/crew/military-guns-r001/icons/drover-ballistic.png": [
+    14, 11, 274, 181
+  ],
+  "/assets/crew/military-guns-r001/icons/mandrel-ballistic.png": [
+    41, 9, 247, 183
+  ],
+  "/assets/crew/military-guns-r001/icons/outrider-ballistic.png": [
+    39, 9, 345, 183
+  ],
+  "/assets/crew/military-guns-r001/icons/palisade-ballistic.png": [
+    19, 14, 365, 178
+  ],
+  "/assets/crew/military-guns-r001/icons/postern-ballistic.png": [
+    42, 9, 246, 183
+  ],
+  "/assets/crew/military-guns-r001/icons/stockade-ballistic.png": [
+    31, 9, 353, 183
+  ],
+  "/assets/crew/military-guns-r001/icons/traverse-ballistic.png": [
+    50, 9, 334, 183
+  ],
+  "/assets/crew/military-guns-r001/icons/vantage-ballistic.png": [
+    19, 19, 365, 173
+  ],
   "/assets/crew/wardrobe/r001/icons/suit-body.png?revision=r001": [
     50, 51, 227, 210
   ],

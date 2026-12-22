@@ -1,6 +1,7 @@
 /** Immutable catalogue revision; provisional, not owner-approved. Existing inventory identities remain authoritative. */
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
+import guns from "./military-guns.catalog.json";
 import { characterComponent } from "./character-components";
 import { crewWardrobeItem } from "./crew-wardrobe";
 
@@ -37,8 +38,15 @@ export type StudyItem = {
   files: Record<string, StudyFile>;
   palette: Record<string, string>;
   families?: Record<string, string>;
+  /** Size in the hand and on the back; the held-item default when absent. */
+  handScale?: number;
 };
-export const CREW_STUDY = raw as unknown as {
+/** Ten game-owned guns beside the pinned study, drawn and held the same way. */
+export const MILITARY_GUN_CATALOG = guns;
+export const CREW_STUDY = {
+  ...raw,
+  items: { ...raw.items, ...guns.items },
+} as unknown as {
   revision: string;
   sourceCommit: string;
   manifestSha256: string;
@@ -78,11 +86,19 @@ export const CREW_STUDY_PILOT_CHAIR = {
 export const CREW_STUDY_BASE = `/assets/crew/${CREW_STUDY.revision}/`;
 /** Game-owned Blender refit; the imported study snapshots remain byte-exact. Provisional. */
 export const CREW_REFIT = refit;
+const GUN_FILES = new Set(
+  Object.values(guns.items).flatMap((g) => [
+    g.files.lod0.file,
+    g.files.lod1.file,
+  ]),
+);
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
 export const crewStudyUrl = (file: string) =>
   (Object.hasOwn(CREW_REFIT.files, file)
     ? `/assets/crew/${CREW_REFIT.revision}/`
-    : CREW_STUDY_BASE) + file.split("/").map(encodeURIComponent).join("/");
+    : GUN_FILES.has(file)
+      ? `/assets/crew/${guns.revision}/`
+      : CREW_STUDY_BASE) + file.split("/").map(encodeURIComponent).join("/");
 export type StudyPartRequest = { id: string; regions?: string[] };
 
 export function crewStudyPartFile(

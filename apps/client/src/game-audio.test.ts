@@ -1,3 +1,4 @@
+import { weaponRulesId } from "@sidereal/content/military-guns";
 import { it, expect, vi } from "vitest";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import { createWorldSound, firearm } from "./game-audio-events";
@@ -85,7 +86,7 @@ it("plays one step on accepted travel and never for a teleport or standing still
 });
 it("selects a separate report for every personal weapon, including shared art", () => {
   const ids = Object.keys(LAB_WEAPONS);
-  expect(ids.map(firearm)).toEqual(ids);
+  expect(ids.map(firearm)).toEqual(ids.map(weaponRulesId));
 });
 
 const shot = {

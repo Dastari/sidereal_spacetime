@@ -1,3 +1,4 @@
+import { weaponRulesId } from "@sidereal/content/military-guns";
 import type { SceneState } from "@sidereal/render";
 import {
   isPersonalWeapon,
@@ -7,7 +8,8 @@ import {
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { gameAudio } from "./game-audio";
-export function firearm(id = ""): SoundCue {
+export function firearm(definition = ""): SoundCue {
+  const id = weaponRulesId(definition);
   if (isPersonalWeapon(id)) return id;
   if (/laser|beam/.test(id)) return "beam-rifle";
   if (/stun/.test(id)) return "stun-gun";
