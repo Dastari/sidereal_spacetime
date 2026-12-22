@@ -89,6 +89,12 @@ describe("shop rules", () => {
     expect(resalePrice(def("wardrobe-basic-deck-boots"), "x")).toBeUndefined();
     expect(resalePrice(def("ammo-mag-carbine"), "shop")).toBeUndefined();
     expect(shopTakesBack(shop, def("rifle"))).toBe(true);
+    // Uniques cannot be traded, whoever brings them.
+    const unique = def("legend-hr12-bailiff");
+    expect(resalePrice(unique, "x")).toBeUndefined();
+    expect(
+      resalePrice({ ...unique, id: "unique-aegis-tenon" }, "x"),
+    ).toBeUndefined();
     expect(shopTakesBack(shop, def("wrench"))).toBe(false);
     expect(shopTakesBack(stationShop("kiosk-1")!, def("medkit"))).toBe(false);
   });

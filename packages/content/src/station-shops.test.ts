@@ -101,7 +101,8 @@ describe("station shops", () => {
       shopOffers(s).map((o) => o.definitionId),
     );
     expect(ids).toContain("wardrobe-armor-chest-cordon-uncommon");
-    for (const id of ids) expect(id).not.toMatch(/rare|superior|epic-|legend-/);
+    for (const id of ids)
+      expect(id).not.toMatch(/rare|superior|epic-|legend-|unique-/);
     // A shop still knows what it is, so whoever finds one can sell it.
     const found = INVENTORY_DEFINITIONS.find((d) =>
       d.id.startsWith("wardrobe-legend-"),

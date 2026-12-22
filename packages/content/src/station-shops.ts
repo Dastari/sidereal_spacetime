@@ -108,9 +108,13 @@ const OUTDATED = new Set(LEGACY_CREW_WARDROBE.map((item) => item.id));
 /** Until items carry their own quality, that of the one version there is. */
 const qualityOf = (d: InventoryDefinition): ArsenalQuality =>
   arsenalPart(d)?.quality ?? "common";
+/** A Unique has one source and is never traded: no shop sells or buys it. */
+export const isUniqueGun = ({ id }: InventoryDefinition) =>
+  /^(legend|unique)-/.test(id);
 const isShopQuality = (d: InventoryDefinition) =>
   !OUTDATED.has(d.wardrobeId ?? "") &&
-  !/^(epic|legend)-/.test(d.id) &&
+  !isUniqueGun(d) &&
+  !d.id.startsWith("epic-") &&
   SHOP_QUALITIES.has(qualityOf(d));
 
 /** What kind of goods an item is. Undefined: no shop carries it. */

@@ -1,4 +1,5 @@
 import {
+  isUniqueGun,
   basePrice,
   SHOP_BUY_LIMIT,
   SHOP_RESTOCK_MS,
@@ -119,7 +120,7 @@ export function resalePrice(
   source: string | undefined,
 ): bigint | undefined {
   const goods = shopGoods(d);
-  if (!goods) return undefined;
+  if (!goods || isUniqueGun(d)) return undefined;
   // A stack mixes units of different origin, so goods the game also hands out
   // free or in ship crates are never bought back as stacks.
   if ((d.maxStack ?? 1) > 1) return undefined;
