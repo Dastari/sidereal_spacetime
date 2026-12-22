@@ -1729,6 +1729,8 @@ function driftWatch(
     ids.add(link.shipAId).add(link.shipBId);
   for (const gate of db.transitGateState.iter())
     if (gate.activeShipId) ids.add(gate.activeShipId);
+  // A berth takes a ship over from where its row says it is.
+  for (const claim of db.stationBerthClaim.iter()) ids.add(claim.shipId);
   return { ids, points, everything: db.shipMissileFlight.count() > 0n };
 }
 function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {

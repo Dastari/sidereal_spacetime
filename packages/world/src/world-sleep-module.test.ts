@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { stationStructure } from "@sidereal/sim/station-structure";
+import { shipBerths, motionInStation } from "@sidereal/sim/station-docking";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import { describe, expect, test } from "vitest";
 import * as worldModule from "./index";
@@ -7,6 +8,7 @@ import { createWorldTestContext } from "./module-test-harness";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { currentShipPower } from "./ship-power";
 import { hitDrone, spawnDrones } from "./drones";
+import { saveShipMotion } from "./ship-place";
 import { placeOnStation, stepStationActor } from "./station-plan-host";
 import {
   callLift,
@@ -492,6 +494,75 @@ describe("a world with nobody online (#501)", () => {
       const before = station();
       w.alone(8_000, false);
       expect(station()).toEqual(before);
+    },
+  );
+
+  test(
+    "a berth takes over and lets go of unseen ships at the same step as in an awake world",
+    { timeout: 60_000 },
+    () => {
+      const dock = (awake: boolean) => {
+        const w = stationWorld(),
+          { db } = w;
+        const [leaving, coming] = w.people.map(
+          ({ id }) => db.character.id.find(id)!.shipId,
+        );
+        w.logout();
+        const berths = shipBerths(stationStructure("keystone", 1)!.plan);
+        w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+          const claim = (shipId: string, n: number, phase: string) => {
+            const at = { x: 5_000 + n * 200, y: 5_300, vx: 10, vy: 3 };
+            saveShipMotion(ctx.db, {
+              ...ctx.db.shipWorldMotion.shipId.find(shipId)!,
+              ...at,
+              ...{ heading: 0.2, omega: 0 },
+              ...{ cellX: BigInt(Math.floor(at.x / 512)), cellY: 10n },
+            });
+            const from = motionInStation(
+              ctx.db.stationPlanHost.stationId.find(STATION)!,
+              ctx.db.shipWorldMotion.shipId.find(shipId)!,
+            );
+            ctx.db.stationBerthClaim.insert({
+              ...{ shipId, stationId: STATION, wantedBerthId: "", phase },
+              ...{ berthKey: `${STATION}/${berths[n]!.id}` },
+              ...{ berthId: berths[n]!.id, entryId: "", kind: "cargo" },
+              ...{ characterId: "", collarM: 0, shiftM: 0 },
+              ...{ fromX: from.x, fromY: from.y, fromHeading: from.heading },
+              ...{ fromVx: from.vx, fromVy: from.vy, fromOmega: from.omega },
+              ...{ toX: from.x + 20, toY: from.y, toHeading: 0 },
+              ...{ moveSeconds: 6, collarOut: false, doorOpened: false },
+              ...{ queuedMicros: 0n, expiresMicros: 0n, revision: 1n },
+              phaseMicros: ctx.timestamp.microsSinceUnixEpoch,
+            });
+          };
+          claim(leaving!, 0, "departing");
+          claim(coming!, 1, "clamping");
+        });
+        const seen = [];
+        // 60 m at 10.4 m/s: the first ship is clear of its berth after 6 s.
+        for (const ms of [2_000, 1_000, 1_000, 2_000]) {
+          // The late call at the end leaves no time owed.
+          w.alone(ms, awake, 1_000);
+          const claims = [...db.stationBerthClaim.iter()].map((claim) => ({
+            claim: plain(claim),
+            // Without a claim the ship coasts on, and its row may wait again.
+            motion: plain(
+              db.shipWorldMotion.shipId.find(claim.shipId),
+              STAMPS.shipWorldMotion,
+            ),
+          }));
+          seen.push(claims);
+        }
+        return { seen, leaving };
+      };
+      const kept = dock(true),
+        slept = dock(false);
+      expectSame(slept, kept);
+      const claims = kept.seen.map((rows) =>
+        rows.map(({ claim }) => [claim.shipId === kept.leaving, claim.phase]),
+      );
+      expect(claims[1]).toHaveLength(2);
+      expect(claims[3]).toEqual([[false, "docked"]]);
     },
   );
 
