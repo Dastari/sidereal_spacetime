@@ -89,7 +89,7 @@ export function placeKeystone(
   testers: readonly string[],
   second?: { x: number; y: number },
 ) {
-  let up = [0, 1] as const;
+  let up: readonly [number, number] = [0, 1];
   if (second) {
     const dx = second.x - ship.x,
       dy = second.y - ship.y,
