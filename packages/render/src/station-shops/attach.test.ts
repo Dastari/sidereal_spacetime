@@ -15,6 +15,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createStationView } from "../station/station-view";
 import { attachStationShops } from "./attach";
 
+const hired = vi.hoisted((): string[] => []);
+vi.mock("./keeper", () => ({
+  createShopKeepers: () => ({
+    stand: async (shop: string) => void hired.push(shop),
+    dispose() {},
+  }),
+}));
 afterEach(() => vi.restoreAllMocks());
 
 it("fills the shop the player looks into, and nothing they cannot see", async () => {
@@ -57,6 +64,10 @@ it("fills the shop the player looks into, and nothing they cannot see", async ()
   await stand(...wingToStation(wing, layout.desks[0]!.at));
   expect(goods("guns").length).toBeGreaterThan(20);
   expect(goods("canteen")).toEqual([]);
+  // One person a shop in view, the neighbour behind glass included.
+  expect(hired).toContain("weapons");
+  expect(hired).not.toContain("food-terrace");
+  expect(new Set(hired).size).toBe(hired.length);
 
   // A good stands where the layout and the server's reach both say.
   const display = layout.displays.find((d) => d.piece.includes("/stand-"))!;

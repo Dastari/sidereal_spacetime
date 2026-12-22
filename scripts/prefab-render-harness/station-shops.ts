@@ -29,10 +29,8 @@ scene.clearColor = new Color4(0.05, 0.06, 0.08, 1);
 new HemisphericLight("sky", new Vector3(0, 1, 0), scene).intensity = 0.55;
 new DirectionalLight("key", new Vector3(-0.4, -1, -0.5), scene).intensity = 1.1;
 
-const layout = shopLayout(
-  KEYSTONE_PLAN,
-  stationShop(query.get("shop") ?? "weapons")!,
-)!;
+const keeper = stationShop(query.get("shop") ?? "weapons")!;
+const layout = shopLayout(KEYSTONE_PLAN, keeper)!;
 const room = KEYSTONE_PLAN.rooms.find((r) => r.id === layout.rooms[0])!;
 const [x0, y0, x1, y1] = room.rect;
 const wing = new TransformNode("wing", scene);
@@ -48,11 +46,13 @@ floor.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
 const counter = layout.pieces.find((p) => p.kind === "counter")!;
 const turn = (counter.rotationDeg * Math.PI) / 180;
 const view = query.get("view");
-const close = view === "front" || view === "case";
+const close = view === "front" || view === "case" || view === "counter";
 const rack =
   (view === "case"
     ? layout.pieces.find((p) => p.kind === "wall-case")
-    : undefined) ??
+    : view === "counter"
+      ? counter
+      : undefined) ??
   layout.pieces.find((p) => p.kind === "island") ??
   layout.pieces.find((p) => p.kind === "shelf");
 const target =
@@ -70,10 +70,14 @@ const camera = new ArcRotateCamera(
 );
 camera.minZ = 0.1;
 const counts = new SceneInstrumentation(scene);
-const shop = createShopGoods(scene).show(layout, wing, { pieces: true });
+const shop = createShopGoods(scene).show(layout, wing, {
+  pieces: true,
+  keeper,
+});
+// A shopkeeper dresses while the scene draws.
+engine.runRenderLoop(() => scene.render());
 await shop.ready();
 await scene.whenReadyAsync();
-engine.runRenderLoop(() => scene.render());
 scene.onAfterRenderObservable.addOnce(() => {
   Object.assign(window, {
     shopReview: {

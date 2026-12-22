@@ -58,7 +58,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
         frame.position.set(wing.origin[0], 0, -wing.origin[1]);
         frame.rotation.y = (wing.angleDeg * Math.PI) / 180;
         // Plain furniture until the furnish lane's pieces stand here.
-        const made = goods.show(layout, frame, { pieces: true });
+        const made = goods.show(layout, frame, { pieces: true, keeper: shop });
         made.stock(leftIn(shop.id));
         for (const wall of low.get(id) ?? [])
           made.setWallLow(wall.normal, wall.low);

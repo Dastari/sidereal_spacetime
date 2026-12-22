@@ -1,0 +1,75 @@
+import { readFileSync } from "node:fs";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Scene } from "@babylonjs/core/scene";
+import { shopKeeperLook } from "@sidereal/content/station-shop-keepers";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import { afterEach, expect, it, vi } from "vitest";
+import { createShopKeepers } from "./keeper";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("dresses every shopkeeper in clothes that exist, the same ones each time", () => {
+  for (const shop of STATION_SHOPS) {
+    const look = shopKeeperLook(shop.id, shop.fitout);
+    expect(shopKeeperLook(shop.id, shop.fitout)).toEqual(look);
+    for (const id of Object.values(look.equippedComponents))
+      expect(crewWardrobeItem(id), id).toBeDefined();
+  }
+});
+
+it("leaves one still, dressed person of a few draws and no rig", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  scene.activeCamera = new FreeCamera("eye", new Vector3(0, 1, -5), scene);
+  const bytes = (url: string) =>
+    new Uint8Array(
+      readFileSync(
+        new URL(
+          url.replace("/assets/", "../../../../assets/runtime/"),
+          import.meta.url,
+        ),
+      ),
+    );
+  const load = SceneLoader.LoadAssetContainerAsync.bind(SceneLoader);
+  vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(
+    (root, file, ...rest) =>
+      load(root, typeof file === "string" ? bytes(file) : file, ...rest),
+  );
+  vi.stubGlobal("fetch", async (url: string) => new Response(bytes(url)));
+  const finishes = {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  };
+  const keepers = createShopKeepers(scene, finishes);
+  const turn = setInterval(() => scene.render(), 5);
+  try {
+    const person = await keepers.stand("general", "bright");
+    const meshes = person!.getChildMeshes();
+    expect(meshes.length).toBeGreaterThan(0);
+    expect(meshes.length).toBeLessThanOrEqual(5);
+    expect(meshes.every((m) => !m.skeleton && m.layerMask !== 0)).toBe(true);
+    const { min, max } = person!.getHierarchyBoundingVectors();
+    expect(min.y).toBeGreaterThan(-0.05);
+    expect(max.y).toBeGreaterThan(1.5);
+    expect(max.y).toBeLessThan(2.1);
+    expect(max.x - min.x).toBeLessThan(1);
+    // Only what stands there is left.
+    expect(scene.meshes.filter((m) => m.isVisible && m.isEnabled())).toEqual(
+      meshes,
+    );
+  } finally {
+    clearInterval(turn);
+    keepers.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+}, 30_000);

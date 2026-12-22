@@ -8,12 +8,15 @@ const pages = [
   "weapons",
   "weapons:front",
   "weapons:case",
+  "weapons:counter",
   "armour",
   "armour:front",
   "general",
   "general:front",
+  "general:counter",
   "eva",
   "noodle-bar:front",
+  "noodle-bar:counter",
 ];
 mkdirSync(out, { recursive: true });
 const vite = await startHarness(port);

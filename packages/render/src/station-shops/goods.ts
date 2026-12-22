@@ -9,7 +9,6 @@ import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/core/Meshes/instancedMesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -21,6 +20,7 @@ import {
   type InventoryDefinition,
   inventoryDefinition,
 } from "@sidereal/content/inventory";
+import type { StationShop } from "@sidereal/content/station-shops";
 import { provision } from "@sidereal/content/provisions";
 import type {
   ShopDisplay,
@@ -29,10 +29,8 @@ import type {
   ShopPieceKind,
 } from "@sidereal/content/station-shop-layout";
 import { groundItemMeshUrl } from "../ground-items";
-import { setMeshRole } from "../mesh-roles";
-
-/** The space one good may fill: along the rack, up, and out from the wall. */
-export type GoodsBox = readonly [number, number, number];
+import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
+import { createShopKeepers } from "./keeper";
 
 /** How often a good repeats in its place, side by side and one behind another,
  * so shelves of small things look full. `left` caps it: the last one shows. */
@@ -62,12 +60,6 @@ export function goodsCopies(
   return out;
 }
 
-interface Model {
-  /** At most two: what is lit and what glows. Centred on the origin. */
-  parts: Mesh[];
-  size: GoodsBox;
-}
-
 /** Lay a long thing along the shelf, or stand it on end in a case, and shrink
  * what is too big. */
 export function seatGood(
@@ -88,108 +80,6 @@ export function seatGood(
       .multiply(Matrix.Scaling(scale, scale, scale))
       .multiply(Matrix.Translation(0, (h * scale) / 2, 0)),
     size: [w * scale, h * scale, size[2] * scale],
-  };
-}
-
-/** Indoor light and picking, as the station's own rooms have them. */
-const COVERED = 0x10000000;
-function dress(mesh: AbstractMesh) {
-  mesh.layerMask |= COVERED;
-  mesh.isPickable = false;
-  setMeshRole(mesh, "equipment");
-}
-
-interface Finishes {
-  lit: PBRMaterial;
-  glow: PBRMaterial;
-}
-/**
- * One item as one or two meshes that carry their colours in the points. The
- * item models have a material for every colour and no pictures, so all goods
- * can share two materials: a gun costs two draws instead of twelve.
- */
-function bake(
-  name: string,
-  meshes: readonly Mesh[],
-  finishes: Finishes,
-  scene: Scene,
-  profile: boolean,
-): Model {
-  const min = new Vector3(Infinity, Infinity, Infinity),
-    max = min.scale(-1);
-  for (const mesh of meshes) {
-    mesh.computeWorldMatrix(true);
-    const b = mesh.getBoundingInfo().boundingBox;
-    min.minimizeInPlace(b.minimumWorld);
-    max.maximizeInPlace(b.maximumWorld);
-  }
-  const size = max.subtract(min);
-  // Handhelds point away from the model's own front; shoppers see their side.
-  const side = profile && size.z > size.x;
-  const home = Matrix.Translation(
-    -(min.x + max.x) / 2,
-    -(min.y + max.y) / 2,
-    -(min.z + max.z) / 2,
-  ).multiply(Matrix.RotationY(side ? Math.PI / 2 : 0));
-  const groups = { lit: [] as VertexData[], glow: [] as VertexData[] };
-  for (const mesh of meshes) {
-    const data = VertexData.ExtractFromMesh(mesh, true, true);
-    if (!data.positions || !data.indices) continue;
-    const material = mesh.material;
-    const pbr = material instanceof PBRMaterial ? material : undefined;
-    const shine = pbr?.emissiveColor.scale(pbr.emissiveIntensity);
-    const glows = !!shine && Math.max(shine.r, shine.g, shine.b) > 0.2;
-    const tint = glows
-      ? shine
-      : (pbr?.albedoColor ?? new Color3(0.4, 0.4, 0.4));
-    const count = data.positions.length / 3;
-    const own = glows ? null : data.colors;
-    const colors = new Float32Array(count * 4);
-    for (let i = 0; i < count; i++) {
-      colors[i * 4] = Math.min(1, tint.r * (own?.[i * 4] ?? 1));
-      colors[i * 4 + 1] = Math.min(1, tint.g * (own?.[i * 4 + 1] ?? 1));
-      colors[i * 4 + 2] = Math.min(1, tint.b * (own?.[i * 4 + 2] ?? 1));
-      colors[i * 4 + 3] = 1;
-    }
-    const part = new VertexData();
-    part.positions = data.positions;
-    part.indices = data.indices;
-    part.colors = colors;
-    part.transform(mesh.getWorldMatrix().multiply(home));
-    // The faces must turn the same way as the model's own shading says.
-    const facing: number[] = [];
-    VertexData.ComputeNormals(part.positions, part.indices, facing);
-    if (data.normals) {
-      const shaded = new VertexData();
-      shaded.positions = [...data.positions];
-      shaded.normals = data.normals;
-      shaded.transform(mesh.getWorldMatrix().multiply(home));
-      let agree = 0;
-      for (let i = 0; i < facing.length; i++)
-        agree += facing[i]! * shaded.normals![i]!;
-      if (agree < 0) {
-        const turned = Array.from(part.indices);
-        for (let i = 0; i < turned.length; i += 3)
-          [turned[i], turned[i + 1]] = [turned[i + 1]!, turned[i]!];
-        part.indices = turned;
-      }
-      part.normals = shaded.normals;
-    } else part.normals = facing;
-    groups[glows ? "glow" : "lit"].push(part);
-  }
-  const parts = (["lit", "glow"] as const).flatMap((kind) => {
-    const [first, ...rest] = groups[kind];
-    if (!first) return [];
-    const mesh = new Mesh(`${name}:${kind}`, scene);
-    (rest.length ? first.merge(rest, true) : first).applyToMesh(mesh);
-    mesh.material = finishes[kind];
-    mesh.isVisible = false;
-    dress(mesh);
-    return [mesh];
-  });
-  return {
-    parts,
-    size: side ? [size.z, size.y, size.x] : [size.x, size.y, size.z],
   };
 }
 
@@ -234,7 +124,6 @@ export function plainPiece(scene: Scene, piece: ShopPiece): Mesh | undefined {
   const flat: Partial<Record<ShopPieceKind, GoodsBox>> = {
     counter: [width, height, depth],
     stand: [width, height, depth],
-    keeper: [width, height, depth],
     // Only the back board or the middle wall: the goods stand in front of it.
     "wall-case": [width - 0.06, height, 0.08],
     shelf: [width - 0.06, height, 0.08],
@@ -274,6 +163,7 @@ export function createShopGoods(scene: Scene) {
   finishes.lit.metallic = 0.25;
   finishes.lit.roughness = 0.55;
   finishes.glow.unlit = true;
+  const keepers = createShopKeepers(scene, finishes);
   let disposed = false;
   const plain = () => {
     if (!grey) {
@@ -294,7 +184,7 @@ export function createShopGoods(scene: Scene) {
     const name = `shop-model:${d.id}`;
     if (!url) {
       const mesh = plainGood(scene, d);
-      const baked = bake(name, [mesh], finishes, scene, false);
+      const baked = bake(name, [mesh], finishes, scene);
       mesh.dispose();
       return baked;
     }
@@ -311,7 +201,7 @@ export function createShopGoods(scene: Scene) {
       );
       const baked = disposed
         ? undefined
-        : bake(name, meshes, finishes, scene, !d.wardrobeId);
+        : bake(name, meshes, finishes, scene, { profile: !d.wardrobeId });
       asset.dispose();
       return baked;
     } catch {
@@ -324,7 +214,7 @@ export function createShopGoods(scene: Scene) {
   function show(
     layout: ShopLayout,
     parent: TransformNode,
-    options: { pieces?: boolean } = {},
+    options: { pieces?: boolean; keeper?: StationShop } = {},
   ) {
     const root = new TransformNode(`shop:${layout.rooms[0]}`, scene);
     root.parent = parent;
@@ -338,6 +228,7 @@ export function createShopGoods(scene: Scene) {
     );
     if (options.pieces)
       for (const piece of layout.pieces) {
+        if (piece.kind === "keeper") continue;
         const body = plainPiece(scene, piece);
         if (!body) continue;
         const node = new TransformNode(`shop-node:${piece.id}`, scene);
@@ -381,11 +272,23 @@ export function createShopGoods(scene: Scene) {
         }
       drawn.set(display.id, { count: spots.length, node });
     }
+    async function staff(piece: ShopPiece, shop: StationShop) {
+      const person = await keepers.stand(shop.id, shop.fitout);
+      if (!person) return;
+      if (gone) return person.dispose();
+      person.parent = groups.get(piece.id)!.node;
+      seatNode(person, piece.at, piece.rotationDeg);
+    }
     let work = Promise.all(layout.displays.map(place));
+    const staffed = Promise.all(
+      layout.pieces.flatMap((p) =>
+        options.keeper && p.kind === "keeper" ? staff(p, options.keeper) : [],
+      ),
+    );
     return {
       root,
       /** Resolves when everything asked for so far stands in its place. */
-      ready: () => work.then(() => {}),
+      ready: () => Promise.all([work, staffed]).then(() => {}),
       /** Units left by definition; whatever is not named is a full shelf. */
       stock(units: ReadonlyMap<string, number>) {
         const changed = layout.displays.filter(
@@ -420,6 +323,7 @@ export function createShopGoods(scene: Scene) {
       for (const loading of models.values())
         void loading.then((m) => m?.parts.forEach((part) => part.dispose()));
       models.clear();
+      keepers.dispose();
       grey?.dispose();
       finishes.lit.dispose();
       finishes.glow.dispose();
