@@ -96,3 +96,30 @@ test("explicit personal colours survive the style pass and unrelated tools keep 
   expect(handheldStyle(crewItem("stun-gun"))!.light).toBe(SHOCK_COLOR);
   expect(handheldPalette(crewItem("scanner"), authored)).toBe(authored);
 });
+
+test("an outfit colours the shell and accents of a tool, never its grip, metal, lens or lamps", () => {
+  const look = {
+    suit: "#7a2a40",
+    trim: "#c7ccd6",
+    accent: "#ff1050",
+    insignia: "#ffd24a",
+    light: "#ff5a70",
+    visor: "#ff5a70",
+  };
+  for (const id of ["medkit", "multi-tool", "utility-cutter", "stun-gun"]) {
+    const own = studyItemPalette({}, crewItem(id)),
+      worn = studyItemPalette(look, crewItem(id));
+    expect(worn.suit_primary, id).toBe(look.suit);
+    expect(worn.accent, id).toBe(look.insignia);
+    for (const slot of [
+      "suit_secondary",
+      "dark",
+      "metal",
+      "glass",
+      "visor",
+      "emit",
+      "emit_b",
+    ])
+      expect(worn[slot], `${id} ${slot}`).toBe(own[slot]);
+  }
+});

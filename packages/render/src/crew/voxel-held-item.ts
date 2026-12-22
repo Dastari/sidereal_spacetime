@@ -65,9 +65,16 @@ export function studyItemPalette(
           light: undefined,
           visor: undefined,
         }
-      : // Lamps that say what an item is or does are not part of the outfit.
+      : // The wearer colours the shell and its accents. Grip, metal, lens and lamps stay the item's
+        // own: an outfit's bright accent would otherwise cover the whole grip and casing.
         source?.fixedGlow
-        ? { ...appearance, light: undefined, visor: undefined }
+        ? {
+            ...appearance,
+            trim: undefined,
+            accent: undefined,
+            light: undefined,
+            visor: undefined,
+          }
         : appearance,
     palette,
   );
