@@ -21,6 +21,7 @@ import {
 } from "@sidereal/content/crew-study";
 import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import { flowingHair } from "./crew-hair-motion";
+import { createArmorMotion } from "./crew-armor-motion";
 import {
   acceptsBones,
   createVisorMotion,
@@ -84,6 +85,7 @@ type Attachment = {
   recolor(): void;
   stow(on: boolean): void;
   visor?: ReturnType<typeof createVisorMotion>;
+  motion?: ReturnType<typeof createArmorMotion>;
   pack?: PackFit;
   fitHair?: ReturnType<typeof fitStudyHair>;
   occlude(regions: ReadonlySet<string>): void;
@@ -382,6 +384,7 @@ export function createStudyCrewOutfit(
         visor?.set(!!appearance.visorOpen, true);
         const attachment = {
           visor,
+          motion: createArmorMotion(container),
           id: request.id,
           covers,
           pack: slot === "back" ? fitStudyPack(meshes) : undefined,
@@ -423,6 +426,8 @@ export function createStudyCrewOutfit(
         if (slot === "back") attachment.stow(seated);
         active.set(slot, attachment);
         changed();
+        attachment.motion?.captureLights();
+        attachment.motion?.play("equip");
       })
       .catch((error) => {
         if (disposed || generations.get(slot) !== generation) return;
@@ -685,6 +690,9 @@ export function createStudyCrewOutfit(
   let heldFor = 0;
   const observer = scene.onBeforeRenderObservable.add(() => {
     const clips = crew.activeClips;
+    const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
+    for (const { motion } of active.values())
+      motion?.update(clips, dt, crew.reducedMotion);
     const nextSeated = clips.some((clip) => /sit|pilot_/.test(clip));
     if (nextSeated !== seated) {
       seated = nextSeated;
