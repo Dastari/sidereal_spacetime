@@ -42,7 +42,8 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
     expect(crewArmedClass(crewItem(id))).toBe(crewArmedClass(crewItem(g.hold)));
     expect(weaponRulesId(id)).toBe(g.rules);
     const feel = weaponFeelId(crewItem(id), id);
-    expect(weaponFeel(feel).id).toBe(feel);
+    expect(feel).toBe(g.fxProfile);
+    if (feel) expect(weaponFeel(feel).id).toBe(feel);
   });
 
   it("ships the pinned models and an icon at its bag shape", () => {

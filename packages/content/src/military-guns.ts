@@ -13,10 +13,17 @@ export interface GunItem {
   rules: string;
   /** Handheld whose bag cells and body clips it shares. */
   hold:
-    "pistol" | "smg" | "compact-carbine" | "rifle" | "shotgun" | "heavy-gun";
+    | "pistol"
+    | "smg"
+    | "compact-carbine"
+    | "rifle"
+    | "shotgun"
+    | "heavy-gun"
+    | "rail-rifle"
+    | "baton";
   massKg: number;
-  /** Firing look in `weapon-feel.ts`. */
-  fxProfile: string;
+  /** Firing look in `weapon-feel.ts`; a blade has none. */
+  fxProfile?: string;
   /** Folder under `assets/crew/` with its models and icon. */
   art: string;
 }
