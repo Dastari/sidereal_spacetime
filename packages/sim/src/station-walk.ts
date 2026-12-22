@@ -1,0 +1,251 @@
+/**
+ * Walking, reach and shots on a compiled station. There is no station walker:
+ * this only builds the `DeckCollisionFrame` and beam model that ships use.
+ */
+import type { StationPoint } from "@sidereal/content/station-plan";
+import {
+  canOccupyDeck,
+  type DeckColliderSegment,
+  type DeckCollisionFrame,
+  type DeckObstacle,
+} from "./construction-collision";
+import type { PrefabBeamModel } from "./prefab-beam";
+import {
+  STATION_BODY_RADIUS_M,
+  STATION_WALL_HALF_M,
+  stationDeckId,
+  stationLinkKey,
+  stationOpeningAlwaysOpen,
+  type CompiledStation,
+  type CompiledStationDeck,
+  type StationOpening,
+  type StationPassages,
+} from "./station-structure";
+
+/** A step tests what is this near to the walker's 1 m cell. A step is at most
+ * 0.3 m long and a body 0.3 m wide. */
+const REACH_M = 2;
+
+interface Colliders {
+  floors: StationPoint[][];
+  segments: DeckColliderSegment[];
+  obstacles: DeckObstacle[];
+  openings: StationOpening[];
+  links: { key: string; obstacle: DeckObstacle }[];
+}
+interface Index {
+  whole: Colliders;
+  cells: Map<string, Colliders>;
+}
+const indexes = new WeakMap<CompiledStationDeck, Index>();
+
+const obstacleEdges = (o: DeckObstacle): DeckColliderSegment[] =>
+  o.vertices.map((a, i) => ({
+    // The id format construction-collision uses to let a stuck body walk out.
+    id: `obstacle:${JSON.stringify([o.id, i])}`,
+    a,
+    b: o.vertices[(i + 1) % o.vertices.length]!,
+    halfWidthM: 0,
+  }));
+function indexOf(deck: CompiledStationDeck): Index {
+  let index = indexes.get(deck);
+  if (!index)
+    indexes.set(
+      deck,
+      (index = {
+        cells: new Map(),
+        whole: {
+          floors: deck.rooms.flatMap((room) => room.floors),
+          segments: deck.walls.map(({ id, a, b, kind }) => ({
+            id,
+            a,
+            b,
+            halfWidthM: kind === "rail" ? 0.05 : STATION_WALL_HALF_M,
+          })),
+          obstacles: deck.blockers.map(({ id, kind, polygon }) => ({
+            id,
+            definitionId: kind,
+            vertices: polygon,
+          })),
+          openings: deck.openings,
+          links: deck.links.map((link) => ({
+            key: stationLinkKey(link.id, deck.deck),
+            obstacle: {
+              id: `link:${link.id}`,
+              definitionId: link.kind,
+              vertices: link.polygon,
+            },
+          })),
+        },
+      }),
+    );
+  return index;
+}
+function near(index: Index, x: number, y: number): Colliders {
+  const cx = Math.floor(x),
+    cy = Math.floor(y),
+    key = `${cx},${cy}`;
+  let found = index.cells.get(key);
+  if (found) return found;
+  const touches = (points: readonly StationPoint[]) => {
+    const xs = points.map((p) => p[0]),
+      ys = points.map((p) => p[1]);
+    return (
+      Math.min(...xs) <= cx + 1 + REACH_M &&
+      Math.max(...xs) >= cx - REACH_M &&
+      Math.min(...ys) <= cy + 1 + REACH_M &&
+      Math.max(...ys) >= cy - REACH_M
+    );
+  };
+  const { whole } = index;
+  found = {
+    floors: whole.floors.filter(touches),
+    segments: whole.segments.filter(({ a, b }) => touches([a, b])),
+    obstacles: whole.obstacles.filter(({ vertices }) => touches(vertices)),
+    openings: whole.openings.filter(({ a, b }) => touches([a, b])),
+    links: whole.links.filter(({ obstacle }) => touches(obstacle.vertices)),
+  };
+  index.cells.set(key, found);
+  return found;
+}
+/** `at` limits the frame to one walking step around that point. Without it the
+ * frame holds the whole deck, for client prediction and long sight lines. */
+export function stationDeckFrame(
+  station: CompiledStation,
+  stationId: string,
+  deckNumber: number,
+  passages: StationPassages,
+  at?: { x: number; y: number },
+): DeckCollisionFrame | undefined {
+  const deck = station.decks.get(deckNumber);
+  if (!deck) return undefined;
+  const index = indexOf(deck),
+    part = at ? near(index, at.x, at.y) : index.whole;
+  const shut = part.links
+    .filter(({ key }) => !passages.links?.has(key))
+    .map(({ obstacle }) => obstacle);
+  const obstacles = shut.length ? [...part.obstacles, ...shut] : part.obstacles;
+  return {
+    shipId: stationId,
+    deckId: stationDeckId(stationId, deckNumber),
+    fingerprint: `${station.plan.id}@${station.plan.revision}`,
+    elevationM: deck.elevationM,
+    floors: part.floors,
+    obstacles,
+    segments: [
+      ...part.segments,
+      ...part.openings
+        .filter((o) => !stationOpeningOpen(o, passages))
+        .map(({ id, a, b }) => ({
+          id: `opening:${id}`,
+          a,
+          b,
+          halfWidthM: STATION_WALL_HALF_M,
+        })),
+      ...obstacles.flatMap(obstacleEdges),
+    ],
+  };
+}
+export const stationOpeningOpen = (
+  opening: Pick<StationOpening, "id" | "kind" | "passable">,
+  passages: StationPassages,
+) =>
+  opening.passable &&
+  (stationOpeningAlwaysOpen(opening.kind) || passages.doors.has(opening.id));
+
+/** Handheld shots stop at full-height walls and closed doors, and at fixtures
+ * tall enough to reach the ray. Rails and holes let them through. */
+export function stationBeamModel(
+  station: CompiledStation,
+  deckNumber: number,
+  passages: StationPassages,
+): PrefabBeamModel | undefined {
+  const deck = station.decks.get(deckNumber);
+  if (!deck) return undefined;
+  const segment = (id: string, a: StationPoint, b: StationPoint) => ({
+    id,
+    kind: "wall" as const,
+    a,
+    b,
+    halfM: STATION_WALL_HALF_M,
+  });
+  return {
+    prefabId: station.plan.id,
+    segments: [
+      ...deck.walls
+        .filter(({ kind }) => kind !== "rail")
+        .map(({ id, a, b }) => segment(id, a, b)),
+      ...deck.openings
+        .filter((o) => !stationOpeningOpen(o, passages))
+        .map(({ id, a, b }) => segment(id, a, b)),
+    ],
+    objects: deck.blockers
+      .filter(({ heightM }) => heightM > 0)
+      .map(({ id, polygon, heightM }) => ({
+        id,
+        polygon,
+        z: [0, heightM] as [number, number],
+      })),
+    hull: [],
+    bow: [],
+    bounds: [-512, -512, 512, 512],
+  };
+}
+
+/** A free place to stand within three rings of a point, for arrivals. */
+export function freeStationSpot(
+  station: CompiledStation,
+  stationId: string,
+  deck: number,
+  passages: StationPassages,
+  center: { x: number; y: number },
+  taken: (x: number, y: number) => boolean = () => false,
+): { x: number; y: number } | undefined {
+  for (let ring = 0; ring <= 6; ring++)
+    for (let n = 0; n < (ring ? 8 : 1); n++) {
+      const x = center.x + ring * 0.75 * Math.cos((n * Math.PI) / 4),
+        y = center.y + ring * 0.75 * Math.sin((n * Math.PI) / 4),
+        frame = stationDeckFrame(station, stationId, deck, passages, { x, y });
+      if (
+        frame &&
+        !taken(x, y) &&
+        canOccupyDeck(
+          frame,
+          { shipId: stationId, deckId: frame.deckId, position: [x, y] },
+          STATION_BODY_RADIUS_M,
+        )
+      )
+        return { x, y };
+    }
+  return undefined;
+}
+
+/** Reach of a door sensor, from the opening to the middle of a body. */
+export const STATION_DOOR_SENSE_M = 2.2;
+/** Doors with a person at them. Client and server derive the same set from the
+ * same positions until doors have live state of their own. */
+export function doorsNearPeople(
+  station: CompiledStation,
+  people: Iterable<{ deck: number; x: number; y: number }>,
+): ReadonlySet<string> {
+  const doors = new Set<string>();
+  for (const { deck, x, y } of people)
+    for (const { id, kind, passable, a, b } of station.decks.get(deck)
+      ?.openings ?? []) {
+      if (!passable || stationOpeningAlwaysOpen(kind)) continue;
+      const dx = b[0] - a[0],
+        dy = b[1] - a[1],
+        t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy),
+          ),
+        );
+      if (
+        Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) <= STATION_DOOR_SENSE_M
+      )
+        doors.add(id);
+    }
+  return doors;
+}
