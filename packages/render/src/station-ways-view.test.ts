@@ -51,6 +51,29 @@ it("draws every way of the station within a small part of the budget", () => {
   expect(triangles).toBeLessThan(60_000);
 });
 
+it("draws no cabin of a shaft whose rooms are out of sight, except one's own", () => {
+  const { world, scene, made } = view();
+  const cabins = (x: number, y: number, rooms: string[]) => {
+    made.update(world.live, world.now, {
+      wing: "main",
+      x,
+      y,
+      height: 0,
+      rooms: new Set(rooms),
+    });
+    return meshes(scene)
+      .filter((m) => m.name.startsWith("station cabins"))
+      .reduce((n, m) => n + m.thinInstanceCount, 0);
+  };
+  expect(cabins(59, 80, ["street"])).toBe(0);
+  const one = cabins(130, 70, ["atrium"]);
+  expect(one).toBeGreaterThan(0);
+  // In a shut cabin no room is in view, only the cabin.
+  const own = cabins(118, 92, []);
+  expect(own).toBeGreaterThan(0);
+  expect(own).toBeLessThanOrEqual(one);
+});
+
 it("writes nothing to the GPU while nothing changes", () => {
   const { world, scene, made } = view();
   const focus = { wing: "main", x: 134, y: 70, height: 0 };

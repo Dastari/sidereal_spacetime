@@ -479,13 +479,19 @@ export function createStationWaysView(
         const lift = liftOf(s, live);
         return { s, lift, z: stationLiftHeight(s.spec, lift, now) };
       });
-      // The cabin somebody rides in always passes, by the same rule as the decks.
+      const rides = ({ rect: [x0, y0, x1, y1] }: StationShaft["link"]) =>
+        player[0] >= x0 &&
+        player[0] <= x1 &&
+        player[1] >= y0 &&
+        player[1] <= y1;
+      // The cabin the person rides in always passes, by the same rule as the decks.
       const drawn = stand.filter(
         ({ s, z, lift }) =>
-          stationShownDeck(ways, z) <= shown! &&
-          (lift.phase === "moving" ||
-            seen(stop(s.link, lift.to)) ||
-            Math.abs(z - focus.height) < 0.5),
+          (stationShownDeck(ways, z) <= shown! &&
+            (lift.phase === "moving"
+              ? seen(...s.link.stops.map(({ room }) => room))
+              : seen(stop(s.link, lift.to)))) ||
+          (rides(s.link) && Math.abs(z - focus.height) < 0.5),
       );
       const key = drawn
         .map(({ s, z, lift }) => `${s.link.id}${z}${lift.phase === "moving"}`)
