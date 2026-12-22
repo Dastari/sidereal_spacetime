@@ -20,6 +20,7 @@ import {
   berthFrame,
   collarExtension,
   shipBerths,
+  worldToStation,
   type BerthTraffic,
   type StationPose,
 } from "@sidereal/sim/station-docking";
@@ -59,6 +60,7 @@ export interface DockedShipState {
 export interface StationDockingState {
   /** Changes with every change of anything below but the pose. */
   revision: string;
+  stationId: string;
   plan: StationPlan;
   pose: StationPose;
   traffic: BerthTraffic;
@@ -70,6 +72,22 @@ export interface StationDockingState {
   inside: boolean;
   /** For the walker on the station; the same object while nothing changes. */
   berths?: BerthPassages;
+}
+
+/** A hangar opens its roof to the pilot who has it, from here on (m). */
+const ROOF_OPENS_M = 90;
+const CLOSED: ReadonlySet<string> = new Set();
+/** The hangar whose roof is taken off, so that the pilot sees the way in and their own ship inside. */
+export function openHangar(
+  { plan, pose, viewer }: StationDockingState,
+  ship: { x: number; y: number },
+): ReadonlySet<string> {
+  const berth = plan.berths.find(({ id }) => id === viewer?.berthId);
+  if (berth?.kind !== "bay" || viewer?.phase === "hold") return CLOSED;
+  const [x, y] = worldToStation(pose, [ship.x, ship.y]);
+  return Math.hypot(x - berth.at[0], y - berth.at[1]) < ROOF_OPENS_M
+    ? new Set([berth.room])
+    : CLOSED;
 }
 
 /** Farther away the lights are smaller than a pixel (m). */
@@ -183,8 +201,8 @@ export function stationLights(plan: StationPlan) {
       },
     );
   }
-  for (const { at, laneId, berthId } of berthLamps(plan))
-    add(flat(GlowShape.Lamp, at, 3.2, 1.6), colorOf(laneId), 1, {
+  for (const { at, up, laneId, berthId } of berthLamps(plan))
+    add(flat(GlowShape.Lamp, at, 3.2, up + 0.2), colorOf(laneId), 1, {
       kind: "berth",
       berthId,
     });
@@ -212,7 +230,8 @@ export function stationLights(plan: StationPlan) {
       laneId: ring.lane ?? "",
     });
   for (const berth of shipBerths(plan)) {
-    if (!berthOpensToSpace(berth.kind)) continue;
+    // The mouth of a cargo bay has the field of the station's own pieces.
+    if (berth.kind !== "bay") continue;
     const f = berthFrame(plan, berth),
       half = berthHalfM(plan, berth);
     const steady = { kind: "steady" } as const;
@@ -273,8 +292,10 @@ const STEEL = "#8d99ad",
 function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
   const material = solidMaterial(scene);
   const s = solidBuilder();
-  for (const { at } of berthLamps(plan))
-    s.box([at[0], at[1], -1], [1.2, 1.2, 2.4], DARK);
+  for (const { at, up, berthId } of berthLamps(plan))
+    if (plan.berths.find(({ id }) => id === berthId)!.kind === "cargo")
+      s.drum([at[0], at[1], up - 0.2], 0.55, 0.3, DARK, 8, 0.45);
+    else s.box([at[0], at[1], -1], [1.2, 1.2, up + 1], DARK);
   for (const { at, big } of laneLamps(plan))
     s.drum([at[0], at[1], 0], big ? 0.9 : 0.6, 0.7, DARK, 6, big ? 0.7 : 0.45);
   for (const { at, dir, halfM } of laneGates(plan)) {

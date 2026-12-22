@@ -4123,7 +4123,8 @@
       "kind": "turret",
       "at": [6, 146],
       "mount": [14, 132],
-      "rotationDeg": 138
+      "rotationDeg": 138,
+      "holdFire": { "lanes": ["cargo", "people"], "berths": ["C1"] }
     },
     {
       "id": "turret-2",

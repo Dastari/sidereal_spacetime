@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { stationCratePose } from "./cargo";
 import {
   createStationDockingView,
+  openHangar,
   roofHeight,
   type StationDockingState,
 } from "./index";
@@ -23,6 +24,7 @@ const state = (
   change: Partial<StationDockingState> = {},
 ): StationDockingState => ({
   revision: `r${++serial}`,
+  stationId: "k",
   plan,
   pose: { x: 1000, y: 500, heading: 0.4 },
   traffic: { taken: new Set(), closed: new Set() },
@@ -100,6 +102,20 @@ it("shows a ship on its way to a collar only the two lamps of its frame and the 
       .map(({ kind }) => kind);
   expect(shown("inbound")).toEqual(["berth", "berth", "gate", "gate"]);
   expect(shown("closed")).toEqual(["berth", "berth"]);
+});
+
+it("takes the roof off the hangar of a pilot who is near it", () => {
+  const near = { x: -20, y: 116 },
+    pose = { x: 0, y: 0, heading: 0 },
+    open = (phase: string, berthId: string, at = near) => [
+      ...openHangar(state({ pose, viewer: { phase, berthId } }), at),
+    ];
+  expect(open("assigned", "H1")).toEqual(["h1"]);
+  expect(open("docked", "H1")).toEqual(["h1"]);
+  expect(open("hold", "H1")).toEqual([]);
+  expect(open("assigned", "H1", { x: -200, y: 116 })).toEqual([]);
+  expect(open("assigned", "C1", { x: 41, y: 157 })).toEqual([]);
+  expect([...openHangar(state({ pose }), near)]).toEqual([]);
 });
 
 it("brings the collar out once the clamps hold the ship", () => {

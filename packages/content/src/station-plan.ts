@@ -169,6 +169,8 @@ export interface StationOutsideItem {
   /** Turrets: where the arm meets the hull, and the aim, counter-clockwise from +x. */
   mount?: StationPoint;
   rotationDeg?: number;
+  /** Turrets: lanes, and ships held at berths, that no shot may cross. */
+  holdFire?: { lanes: string[]; berths: string[] };
   /** Hold rings: the lane they belong to. */
   lane?: string;
 }
@@ -332,6 +334,14 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     if (room && !inside(fixture.at, room.rect))
       errors.push(`${fixture.id} is outside ${room.id}`);
   }
+  for (const { id, holdFire } of plan.outside ?? [])
+    for (const [known, asked] of [
+      [plan.lanes, holdFire?.lanes ?? []],
+      [plan.berths, holdFire?.berths ?? []],
+    ] as const)
+      for (const other of asked)
+        if (!known.some((k) => k.id === other))
+          errors.push(`${id} holds fire for unknown ${other}`);
   for (const { id, lane } of plan.outside ?? [])
     if (lane && !plan.lanes.some((l) => l.id === lane))
       errors.push(`${id} belongs to a missing lane`);

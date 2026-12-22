@@ -1,5 +1,6 @@
 import {
   createStationDockingView,
+  openHangar,
   type StationDockingState,
 } from "./station-docking";
 import { createRepairDroneView } from "./repair-drone-view";
@@ -2196,6 +2197,11 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    if (docksNow)
+      stationExteriors.setOpenRoofs(
+        docksNow.stationId,
+        openHangar(docksNow, viewerPoint()),
+      );
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
       state.mountShipId,

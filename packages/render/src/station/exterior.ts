@@ -112,6 +112,14 @@ export function stationSections(
   return out;
 }
 
+/** Rooms that are open to space for good. */
+const cargoRooms = ({ plan }: CompiledStation) =>
+  new Set(
+    (plan.cargoBays ?? []).flatMap(({ berth }) =>
+      plan.berths.filter(({ id }) => id === berth).map(({ room }) => room),
+    ),
+  );
+
 function buildExterior(
   scene: Scene,
   parent: TransformNode,
@@ -263,11 +271,8 @@ function buildExterior(
   }
   finish(shell, "shell", near);
   // A cargo bay is open to space, so its room belongs to the outside too.
-  for (const { berth } of plan.cargoBays ?? []) {
-    const room = plan.berths.find(({ id }) => id === berth)?.room;
-    if (room)
-      createStationRoom(scene, near, station, room, pieces, materials, true);
-  }
+  for (const room of cargoRooms(station))
+    createStationRoom(scene, near, station, room, pieces, materials, true);
   // Each wing and deck becomes its outline box in the far version.
   const far = createStationGeometry(STATION_OUTSIDE_ROW);
   for (const wing of plan.wings)
@@ -314,6 +319,7 @@ function buildExterior(
     roofs,
     panes,
     rooms: new Map<string, StationRoomView>(),
+    bays: new Map<string, StationRoomView>(),
     seen: new Set<string>() as ReadonlySet<string>,
     center,
     radius: Math.max(
@@ -505,6 +511,24 @@ export function createStationExteriors(
         for (const [room, roof] of built.roofs)
           if (roof.isEnabled(false) === !!open?.has(room)) {
             roof.setEnabled(!open?.has(room));
+            // Under the roof lies the real room; it is built when it is first looked into.
+            const { bays, near } = built;
+            if (open?.has(room) && !cargoRooms(own.structure!).has(room)) {
+              const bay =
+                bays.get(room) ??
+                createStationRoom(
+                  scene,
+                  near,
+                  own.structure!,
+                  room,
+                  pieces!,
+                  own.materials!,
+                  true,
+                );
+              if (bay) bays.set(room, bay);
+            }
+            bays.get(room)?.node.setEnabled(!!open?.has(room));
+            root.computeWorldMatrix(true);
             changed = true;
           }
       }

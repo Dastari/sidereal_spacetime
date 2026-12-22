@@ -93,12 +93,15 @@ describe("lamps", () => {
     for (const berth of shipBerths(plan)) {
       const own = frames.filter((l) => l.berthId === berth.id);
       expect(own).toHaveLength(2);
+      // On top of the piers of a cargo bay, 6.4 m high; else in the frame.
+      const cargo = berth.kind === "cargo";
+      expect(own.every(({ up }) => (cargo ? up > 6.4 : up < 2))).toBe(true);
       for (const { at } of own)
         expect(
           Math.abs((at[0] - berth.at[0]) * berth.normal[0]) +
             Math.abs((at[1] - berth.at[1]) * berth.normal[1]),
           berth.id,
-        ).toBeCloseTo(0.6);
+        ).toBeCloseTo(cargo ? 1.1 : 0.6);
     }
   });
   it("run green to your bay only", () => {

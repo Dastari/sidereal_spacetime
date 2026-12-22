@@ -167,6 +167,7 @@ export function stationDockingScene(
         (row) => row.key + row.state + row.revision,
       ),
     ].join("|"),
+    stationId: host.stationId,
     plan,
     pose: { x: host.x, y: host.y, heading: host.heading },
     traffic: status,

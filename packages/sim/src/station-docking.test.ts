@@ -22,6 +22,7 @@ import {
   collarOpen,
   fitBerth,
   inCollar,
+  gunMayFire,
   inNoWeaponsZone,
   motionInStation,
   motionInWorld,
@@ -371,4 +372,30 @@ describe("the large cargo bay", () => {
     expect(assignBerth(only)).toBeUndefined();
     expect(assignBerth(only, "C1")).toBe("C1");
   });
+});
+
+it("keeps gun 1 from firing over the cargo lane, the held ship and the people lane", () => {
+  const may = (x: number, y: number) => gunMayFire(plan, "turret-1", [x, y]);
+  // Into, and across, the lanes to the north and west.
+  expect(may(-80, 164)).toBe(false);
+  expect(may(-80, 186)).toBe(false);
+  expect(may(6, 600)).toBe(false);
+  expect(may(-400, 400)).toBe(false);
+  // Every ship that the bay can hold, at each corner of its hull.
+  for (const id of [
+    "fed.m.wayfarer",
+    "fed.m.wayfarer-fleet",
+    "fed.m.heron-fleet",
+    "fed.l.kestrel-fleet",
+    "fed.l.albatross-fleet",
+  ]) {
+    const own = profile(id);
+    for (const [x, y] of hullAt(own, fitted("C1", own)))
+      expect(may(x, y), `${id} ${x} ${y}`).toBe(false);
+  }
+  // West and south-west stay free, and the other guns have no such rule.
+  expect(may(-300, 140)).toBe(true);
+  expect(may(-100, 60)).toBe(true);
+  expect(gunMayFire(plan, "turret-4", [300, 300])).toBe(true);
+  expect(gunMayFire(plan, "no-gun", [0, 0])).toBe(false);
 });

@@ -153,6 +153,14 @@ it("draws the outside only for people who are not in it", () => {
   outside.setOpenRoofs("k", new Set(["h1"]));
   show();
   expect(near()).not.toContain("station-exterior:roof:h1");
+  // A floor lies under it, and it goes away with the roof back on.
+  expect(near()).toContain("station:h1:floor");
+  outside.setOpenRoofs("k", new Set());
+  show();
+  expect(near()).toContain("station-exterior:roof:h1");
+  expect(near()).not.toContain("station:h1:floor");
+  outside.setOpenRoofs("k", new Set(["h1"]));
+  show();
   camera.position.y = 9000;
   camera.computeWorldMatrix();
   show();
