@@ -18653,6 +18653,46 @@
           "bytes": 13080
         }
       ]
+    },
+    {
+      "path": "assets/ci/parts-icons-r001-lfs.tar.xz",
+      "bytes": 164208,
+      "sha256": "0216eb62d92064bbc702169dc306b972d0b73ec6431bb5f5f541bec50590c149",
+      "status": "icons of the eight repair parts; CI-only copies",
+      "objects": [
+        {
+          "sha256": "20c14b1bb1f66a67adf26a5dd5b86028fab5954ec45ca590047ff01cc79b7ff7",
+          "bytes": 20443
+        },
+        {
+          "sha256": "5ea4816fe9bec5e639466d106d06f0760f4707c6beb7be76ab483e0d9ace8673",
+          "bytes": 20268
+        },
+        {
+          "sha256": "8e2f22851ebdc816d70b6e4e0be8f10366a253c7be74aec80a6200f96715b3ac",
+          "bytes": 19306
+        },
+        {
+          "sha256": "b60bf4cefeab1b57f7c8df45e4e3e12ec1a8352015c2d901be15c91da70349bf",
+          "bytes": 18784
+        },
+        {
+          "sha256": "d6379e281a586c82fff15a415e9d8cd202b8a0590e93b01be17a3dd2b3b7f00c",
+          "bytes": 21896
+        },
+        {
+          "sha256": "fdbab5d76b3205cf33c5408fbda139b16e9554fca89c1903899d2b506667b681",
+          "bytes": 19496
+        },
+        {
+          "sha256": "ff04fcbaff6c9ef012f9a67ef0c1a62d883c5196baf1538fcf42f73b8602c4e0",
+          "bytes": 21045
+        },
+        {
+          "sha256": "ff4fe9d65f4b9f2c1a60b63b68bed668408f79437eb3166a9cafa258e2b21f3e",
+          "bytes": 23729
+        }
+      ]
     }
   ]
 }
