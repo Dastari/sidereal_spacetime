@@ -232,6 +232,8 @@ import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
 import { createStationExteriors, type StationPose } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
+import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
+import { droneActions } from "./station-drones/actions";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -256,6 +258,8 @@ export type SceneState = {
   shipCargoContainers?: readonly ShipCargoPlacement[];
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
+  /** Combat drones of the station's arena, while the player can see them. */
+  drones?: readonly SceneDrone[];
   /** Accepted deck speeds for the player's own walk. Absent when this client
    * cannot know every rule the server applies here; the body then only replays
    * accepted positions. */
@@ -1098,6 +1102,12 @@ async function buildWorld(
   );
   const groundItems = createGroundItems(scene, shipRoot);
   const repairDrones = createRepairDroneView(scene, shipRoot);
+  const arenaDrones = createArenaDrones(
+    scene,
+    shipRoot,
+    () => stationVessel,
+    (mesh) => includeLocalGlowMesh(mesh),
+  );
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
@@ -1206,10 +1216,12 @@ async function buildWorld(
           direction,
           range,
         ) ?? prefabBeamClip?.(origin, direction, range, prefabView?.doors());
-      const body = remoteCrew?.beamClip(origin, direction, structure ?? range);
-      return body === undefined
+      const limit = structure ?? range,
+        body = remoteCrew?.beamClip(origin, direction, limit),
+        drone = arenaDrones.beamClip(origin, direction, limit);
+      return body === undefined && drone === undefined
         ? structure
-        : Math.min(body, structure ?? range);
+        : Math.min(body ?? limit, drone ?? limit);
     });
     return aim;
   }
@@ -1273,14 +1285,14 @@ async function buildWorld(
                 joints: body.crew.joints,
                 play: (clip) => body.crew.play(clip as never),
               }
-            : undefined;
+            : arenaDrones.body(id);
         },
         {
           // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
           onBody: (x, y) =>
             [state, ...(state.crewmates ?? [])].some(
               (c) => Math.hypot(c.localX - x, c.localY - y) < 0.55,
-            ),
+            ) || arenaDrones.at(x, y),
         },
       )
     : undefined;
@@ -2104,6 +2116,12 @@ async function buildWorld(
       antialiasing.resetHistory();
     }
     if (!vesselPresented) vesselRoot.setEnabled(false);
+    const dronesChanged = arenaDrones.update(
+      vesselPresented ? state.drones : undefined,
+      frameStarted,
+      dt,
+      camera.radius * Math.tan(camera.fov / 2),
+    );
     if (
       stationExteriors.update(
         state.stations ?? [],
@@ -2111,7 +2129,8 @@ async function buildWorld(
         vesselPresented ? options.station?.id : undefined,
         camera,
         engine.getRenderHeight(),
-      )
+      ) ||
+      dronesChanged
     ) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -3116,7 +3135,9 @@ async function buildWorld(
       }
       prefabPicker?.select(selection);
       combatFx?.sync(
-        next.combatActions ?? [],
+        next.drones?.length
+          ? [...(next.combatActions ?? []), ...droneActions(next.drones)]
+          : (next.combatActions ?? []),
         next.interior ? next.selfCharacterId : undefined,
       );
       medkitFx.sync(next.medkitUses ?? []);
@@ -3187,6 +3208,7 @@ async function buildWorld(
       updateConstructionView = undefined;
       scene.onAfterAnimationsObservable.remove(combatObserver);
       repairDrones.dispose();
+      arenaDrones.dispose();
       groundItems.dispose();
       stationExteriors.dispose();
       combatAim.dispose();

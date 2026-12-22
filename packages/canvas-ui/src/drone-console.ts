@@ -428,12 +428,13 @@ export function createDroneSetup(ui: CanvasUI, id: string) {
 export function createDroneConsole(
   read: () => DroneConsoleState,
   actions: DroneConsoleActions,
+  first: "setup" | "board" = "setup",
 ): CanvasServiceView & { close: () => boolean } {
   let manager: ReturnType<typeof createWindowManager> | undefined,
     owner: CanvasUI | undefined,
     setup: ReturnType<typeof createDroneSetup>,
     board: ReturnType<typeof createDroneBoard>;
-  let page = "setup",
+  let page: string = first,
     order = FIRST_ORDER;
   const close = () => {
     actions.close();

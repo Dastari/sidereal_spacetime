@@ -33,7 +33,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const order = {
   droneType: "trooper",
   count: 3,
-  level: 1,
+  level: 0,
   behaviour: "cover",
   armourId: "none",
   fire: "full",
@@ -79,7 +79,7 @@ export async function fight(
   p: StationPlayer,
   until: () => boolean,
   limitMs: number,
-  record?: (row: unknown) => void,
+  look?: () => void,
   /** Shoot at nothing, to measure what shooting alone costs. */
   air = () => false,
 ) {
@@ -151,18 +151,43 @@ export async function fight(
         } else next = Date.now() + 60;
       }
     }
-    record?.({
-      t: Date.now(),
-      at: p.at(),
-      health: [...p.c.db.ownCharacterVitals.iter()][0]?.health,
-      drones: [...p.c.db.visibleDrones.iter()],
-      actions: [...p.c.db.visibleCombatActions.iter()],
-      board: [...p.c.db.arenaBoard.iter()][0],
-    });
+    look?.();
     await sleep(50);
   }
   await p.push(0, 0);
   return { done: until(), refused };
+}
+/** What the player sees, twenty times a second, to play the fight again. */
+function recorder(p: StationPlayer) {
+  const { db } = p.c,
+    started = Date.now(),
+    frames: unknown[] = [],
+    worn = [...db.ownInventoryItems.iter()]
+      .filter((i) => i.equipmentSlot)
+      .map(({ definitionId, equipmentSlot }) => ({
+        definitionId,
+        equipmentSlot,
+      }));
+  const timer = setInterval(() => {
+    frames.push({
+      t: Date.now() - started,
+      at: p.at(),
+      health: [...db.ownCharacterVitals.iter()][0]?.health,
+      combat: [...db.ownCombat.iter()][0],
+      drones: [...db.visibleDrones.iter()],
+      actions: [...db.visibleCombatActions.iter()],
+      board: [...db.arenaBoard.iter()][0],
+    });
+  }, 50);
+  return (file: string, about: object) => {
+    clearInterval(timer);
+    writeFileSync(
+      file,
+      JSON.stringify({ ...about, self: p.actor().id, worn, frames }, (_k, v) =>
+        typeof v === "bigint" ? { big: String(v) } : v,
+      ),
+    );
+  };
 }
 
 const boardOf = (p: StationPlayer) => [...p.c.db.arenaBoard.iter()][0];
@@ -212,6 +237,8 @@ export async function droneSmoke(
         .filter((i) => i.definitionId.startsWith("ammo"))
         .reduce((n, i) => n + i.quantity, 0);
     const before = magazines();
+    const save = trace ? recorder(a!) : undefined;
+    if (save) await sleep(1000);
     await a!.c.reducers.spawnDrones(order);
     await a!.walkTo([
       [114, 48],
@@ -219,15 +246,15 @@ export async function droneSmoke(
     ]);
     await wait(() => a!.c.db.visibleDrones.count() === 3n, "three Troopers");
     assert.equal(b!.c.db.visibleDrones.count(), 0n, "Medical sees no drone");
-    const rows: unknown[] = [];
     let cover = 0,
+      looks = 0,
       worst = 100;
     const result = await fight(
       a!,
       () => boardOf(a!)?.deaths.length === 3,
       60_000,
-      (row) => {
-        rows.push(row);
+      () => {
+        looks++;
         for (const d of a!.c.db.visibleDrones.iter()) if (d.ducked) cover++;
         worst = Math.min(
           worst,
@@ -235,17 +262,14 @@ export async function droneSmoke(
         );
       },
     );
-    if (trace)
-      writeFileSync(
-        trace,
-        JSON.stringify(rows, (_k, v) =>
-          typeof v === "bigint" ? String(v) : v,
-        ),
-      );
     await wait(
       () => boardOf(a!)?.scores.find((s) => s.own)?.kills === 3,
       "three on the board",
     );
+    if (save) {
+      await sleep(2500);
+      save(trace!, { order });
+    }
     const { scores, deaths } = boardOf(a!)!,
       score = scores.find((s) => s.own)!;
     assert(result.done, `three Troopers beaten, got ${deaths.length}`);
@@ -254,7 +278,7 @@ export async function droneSmoke(
     assert(worst < 100, "the Troopers shot back");
     assert.equal(magazines(), before, "no magazine is lost in the arena");
     return {
-      seconds: rows.length * 0.05,
+      seconds: looks * 0.05,
       cover,
       worstHealth: worst,
       ...result,

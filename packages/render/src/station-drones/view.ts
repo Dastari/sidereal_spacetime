@@ -11,6 +11,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -21,6 +22,7 @@ import {
   MAX_DRONES,
   type DroneType,
 } from "@sidereal/sim/drones";
+import { droneItemId } from "./actions";
 import {
   loadDroneModel,
   PAINT_SLOTS,
@@ -69,10 +71,15 @@ interface Batch {
   colours: Float32Array;
   count: number;
 }
+/** The near and the far mesh of the same part. Only one of them is drawn. */
+interface Shape {
+  near: Batch;
+  far?: Batch;
+}
 interface Kit {
   model: DroneModel;
-  bodies: (Batch | undefined)[];
-  lights: (Batch | undefined)[];
+  bodies: (Shape | undefined)[];
+  lights: (Shape | undefined)[];
   /** World matrix of each part of the drone being placed. */
   at: Matrix[];
   dispose(): void;
@@ -80,7 +87,7 @@ interface Kit {
 export interface StationDronesOptions {
   /** Address of an exported model. Plain grey stand-ins without it. */
   modelUrl?: (type: DroneType) => string | undefined;
-  /** Free length of the sniper's line, metres. */
+  /** Free length of the sniper's line in the station frame, metres. */
   reach?: (x: number, y: number, aim: number) => number;
   onMesh?: (mesh: Mesh, kind: "body" | "light" | "line") => void;
 }
@@ -98,7 +105,10 @@ export function createStationDrones(
   const lights = Object.fromEntries(
     Object.entries(LIGHTS).map(([k, hex]) => [k, linear(hex)]),
   ) as Record<DroneLight, readonly [number, number, number]>;
+  let shown: readonly DronePose[] = [];
   let disposed = false,
+    floorM = 0,
+    far = false,
     glow: StandardMaterial | undefined,
     beam: StandardMaterial | undefined,
     line: Batch | undefined;
@@ -170,18 +180,31 @@ export function createStationDrones(
   function build(type: DroneType, model: DroneModel): Kit {
     glow ??= plain("station-drone-light");
     const material = paint(type);
+    // Four lift fans of one drone are one mesh, drawn once.
+    const shared = new Map<string, Batch>();
     const make = (kind: "body" | "light") =>
-      model.parts.map((part) => {
-        const data = part[kind];
-        if (!data) return undefined;
-        const mesh = new Mesh(part.name, scene);
-        data.applyToMesh(mesh);
-        return batch(
-          `station-drone:${type}:${part.name}.${kind}`,
-          mesh,
-          kind === "body" ? material : glow!,
-          kind,
-        );
+      model.parts.map((part): Shape | undefined => {
+        const one = (data: VertexData | undefined, level: string) => {
+          if (!data) return undefined;
+          const key = `${kind}${level}:${data.indices!.length}:${data.positions!.join()}:${data.uvs?.join()}`;
+          let b = shared.get(key);
+          if (!b) {
+            const mesh = new Mesh(part.name, scene);
+            data.applyToMesh(mesh);
+            shared.set(
+              key,
+              (b = batch(
+                `station-drone:${type}:${part.name}.${kind}${level}`,
+                mesh,
+                kind === "body" ? material : glow!,
+                kind,
+              )),
+            );
+          }
+          return b;
+        };
+        const near = one(part[kind], "");
+        return near && { near, far: one(part.far?.[kind], "1") };
       });
     const bodies = make("body"),
       lamps = make("light");
@@ -191,7 +214,7 @@ export function createStationDrones(
       lights: lamps,
       at: model.parts.map(() => new Matrix()),
       dispose() {
-        for (const b of [...bodies, ...lamps]) b?.mesh.dispose();
+        for (const b of shared.values()) b.mesh.dispose();
         material.dispose(false, true);
       },
     };
@@ -220,6 +243,7 @@ export function createStationDrones(
     b.colours.set([r, g, blue, 1], b.count * 4);
     b.count++;
   }
+  const level = (shape: Shape) => (far && shape.far) || shape.near;
 
   const turn = new Matrix(),
     other = new Matrix(),
@@ -248,7 +272,7 @@ export function createStationDrones(
     root.multiplyToRef(other, root);
     Matrix.RotationYToRef(-p.yaw, other);
     root.multiplyToRef(other, root);
-    root.setTranslationFromFloats(p.x, p.z, -p.y);
+    root.setTranslationFromFloats(p.x, floorM + p.z, -p.y);
     const shine = (p.wreck ? 0.45 : p.hurt ? 0.8 : 1) + 2.2 * p.flash,
       light = lights[p.light];
     parts.forEach((part, i) => {
@@ -273,9 +297,15 @@ export function createStationDrones(
       if (gone) return;
       const body = kit.bodies[i],
         lamp = kit.lights[i];
-      if (body) put(body, at, shine, shine, shine);
+      if (body) put(level(body), at, shine, shine, shine);
       if (lamp)
-        put(lamp, at, light[0] * p.glow, light[1] * p.glow, light[2] * p.glow);
+        put(
+          level(lamp),
+          at,
+          light[0] * p.glow,
+          light[1] * p.glow,
+          light[2] * p.glow,
+        );
     });
     let node = nodes.get(p.id);
     if (!node) {
@@ -283,7 +313,7 @@ export function createStationDrones(
       floor.parent = parent;
       nodes.set(p.id, (node = { floor, muzzle: new Matrix() }));
     }
-    node.floor.position.set(p.x, 0, -p.y);
+    node.floor.position.set(p.x, floorM, -p.y);
     Matrix.TranslationToRef(...muzzle.at, turn);
     turn.multiplyToRef(kit.at[muzzle.part]!, node.muzzle);
     if (p.line) aimLine(p, node.muzzle);
@@ -318,23 +348,35 @@ export function createStationDrones(
   }
   const batches = function* () {
     for (const kit of kits.values()) {
-      for (const b of kit.bodies) if (b) yield b;
-      for (const b of kit.lights) if (b) yield b;
+      for (const shape of [...kit.bodies, ...kit.lights]) {
+        if (shape) yield shape.near;
+        if (shape?.far) yield shape.far;
+      }
     }
     if (line) yield line;
   };
 
   return {
-    /** Once per frame. `now` in milliseconds of a steady clock, `dt` seconds. */
-    update(rows: readonly DroneRow[], now: number, dt: number) {
-      if (disposed || (!rows.length && !nodes.size)) return;
+    /** Once per frame. Names the meshes that are drawn, with how many of each. `now` in milliseconds of a steady clock, `dt` seconds. */
+    update(
+      rows: readonly DroneRow[],
+      now: number,
+      dt: number,
+      /** Height of the arena's floor, and whether the far models do. */
+      view: { floorM?: number; far?: boolean } = {},
+    ) {
+      if (disposed || (!rows.length && !nodes.size)) return "";
+      let drawn = "";
+      floorM = view.floorM ?? 0;
+      far = !!view.far;
       for (const b of batches()) b.count = 0;
-      const poses = motion.step(rows, now, dt);
+      const poses = (shown = motion.step(rows, now, dt));
       for (const p of poses) place(p);
       for (const b of batches()) {
         b.mesh.setEnabled(b.count > 0);
         b.mesh.thinInstanceCount = b.count;
         if (!b.count) continue;
+        drawn += `${b.mesh.uniqueId}x${b.count} `;
         b.mesh.thinInstanceBufferUpdated("matrix");
         b.mesh.thinInstanceBufferUpdated("color");
       }
@@ -344,11 +386,18 @@ export function createStationDrones(
           node.floor.dispose();
           nodes.delete(id);
         }
+      return drawn;
     },
+    at: (x: number, y: number) =>
+      shown.some(
+        (p) => Math.hypot(p.x - x, p.y - y) < DRONES[p.type].radiusM + 0.3,
+      ),
     /** A drone as the shooter of a combat effect, for `createCombatFx`. */
-    body(id: string, itemId: string) {
-      const node = nodes.get(id);
-      if (!node) return undefined;
+    body(id: string) {
+      const node = nodes.get(id),
+        type = shown.find((p) => p.id === id)?.type,
+        itemId = type && droneItemId(type);
+      if (!node || !itemId) return undefined;
       return {
         root: node.floor,
         held: {
@@ -367,6 +416,20 @@ export function createStationDrones(
           reload() {},
         },
       };
+    },
+    /** Free distance along a level ray in the station frame, for an aim line. */
+    beam(x: number, y: number, dx: number, dy: number, range: number) {
+      let best: number | undefined;
+      for (const p of shown) {
+        if (p.wreck) continue;
+        const along = (p.x - x) * dx + (p.y - y) * dy,
+          off = Math.abs((p.x - x) * dy - (p.y - y) * dx),
+          r = DRONES[p.type].radiusM;
+        if (along <= 0 || off >= r) continue;
+        const hit = along - Math.sqrt(r * r - off * off);
+        if (hit < (best ?? range)) best = Math.max(0, hit);
+      }
+      return best;
     },
     /** Load every type now, for a loading screen or a review. */
     prepare: () => {

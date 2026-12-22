@@ -10,7 +10,6 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { fillArmoury, type ArmouryCrate } from "@sidereal/content/gear-sets";
 import {
   CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
@@ -19,13 +18,11 @@ import {
   firstInventoryPlacement,
   validateInventory,
 } from "@sidereal/sim/inventory";
-import type { StationWing } from "@sidereal/content/station-plan";
 import {
-  stationFixtureSize,
-  stationToWing,
-  wingToStation,
-  type CompiledStation,
-} from "@sidereal/sim/station-structure";
+  armouryOf,
+  FIXTURE_REACH_M,
+  fixtureSide,
+} from "@sidereal/sim/station-armoury";
 import { transaction } from "./inventory";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import {
@@ -43,58 +40,9 @@ type ContainerRow = NonNullable<
   ReturnType<Context["db"]["inventoryContainer"]["id"]["find"]>
 >;
 
-/** Free items belong to the developer station only, whoever builds crates elsewhere. */
-const ARMOURY_PLANS: readonly string[] = ["keystone"];
-/** From the body to the side of the crate. */
-export const CRATE_REACH_M = 1.8;
 const fail = (message: string): never => {
   throw new SenderError(message);
 };
-
-interface PlacedCrate extends ArmouryCrate {
-  deck: number;
-  wing: StationWing;
-  /** Centre and half its footprint, on the wing's grid. */
-  at: readonly [number, number];
-  half: readonly [number, number];
-}
-const filled = new Map<string, Map<string, PlacedCrate>>();
-export function armouryOf(station: CompiledStation) {
-  const { plan } = station,
-    key = `${plan.id}@${plan.revision}`;
-  let crates = filled.get(key);
-  if (!crates) {
-    crates = new Map();
-    if (ARMOURY_PLANS.includes(plan.id))
-      for (const crate of fillArmoury(plan.fixtures)) {
-        const f = plan.fixtures.find(({ id }) => id === crate.id)!,
-          wing = plan.wings.find(({ id }) => id === f.wing)!,
-          [w, d] = stationFixtureSize(f) ?? [0, 0],
-          half = f.rotationDeg % 180 ? [d / 2, w / 2] : [w / 2, d / 2];
-        crates.set(crate.id, {
-          ...crate,
-          deck: f.deck,
-          wing,
-          at: [f.at[0]!, f.at[1]!],
-          half: [half[0]!, half[1]!],
-        });
-      }
-    filled.set(key, crates);
-  }
-  return crates;
-}
-
-/** The spot beside a crate that somebody reaches for: just off its nearest
- * side, for the crate itself stands in the way of its middle. */
-export function crateSide(crate: PlacedCrate, x: number, y: number) {
-  const from = stationToWing(crate.wing, [x, y]);
-  const near = from.map((v, i) => {
-    const half = crate.half[i]! + 0.05;
-    return Math.max(crate.at[i]! - half, Math.min(crate.at[i]! + half, v));
-  });
-  const [sx, sy] = wingToStation(crate.wing, [near[0]!, near[1]!]);
-  return { deck: crate.deck, x: sx, y: sy };
-}
 
 export const isTestCopy = (ctx: Pick<Context, "db">, itemId: string) =>
   !!ctx.db.armouryCopy?.itemId.find(itemId);
@@ -127,8 +75,8 @@ export function takeFromArmoury(
       !stationReach(
         ctx,
         place,
-        crateSide(crate, place.x, place.y),
-        CRATE_REACH_M,
+        fixtureSide(crate, place.x, place.y),
+        FIXTURE_REACH_M,
       )
     )
       throw new SenderError("Step up to an armoury crate");

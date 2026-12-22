@@ -2,8 +2,8 @@
  * The parts of the five arena drones (#490). The Blender export
  * (`scripts/art_library/station_drones/export.py`) writes one node per part with
  * its pivot and tags, a `<part>.body` mesh whose UVs point at a paint slot and a
- * `<part>.light` mesh for the light that tells what comes next. Until those
- * models are approved the same parts are plain grey solids made here.
+ * `<part>.light` mesh for the light that tells what comes next, and both again for
+ * the far view. Until the file has loaded the same parts are plain solids.
  */
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -34,6 +34,8 @@ export interface DronePart {
   tags: readonly string[];
   body?: VertexData;
   light?: VertexData;
+  /** The same part with fewer triangles, for a camera far away. */
+  far?: { body?: VertexData; light?: VertexData };
 }
 export interface DroneModel {
   parts: readonly DronePart[];
@@ -352,6 +354,7 @@ export async function loadDroneModel(
           tags: tags.split(" ").filter(Boolean),
           body: mesh("body"),
           light: mesh("light"),
+          far: { body: mesh("body1"), light: mesh("light1") },
         });
       }
       for (const child of node.getChildTransformNodes(true)) walk(child);

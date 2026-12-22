@@ -185,7 +185,7 @@ describe("view", () => {
     const ahead = (yaw: number) => {
       const id = `y${yaw}`;
       view.update([row({ id, yaw, aim: yaw })], 0, 0);
-      return view.body(id, "rifle")!.held.muzzle();
+      return view.body(id)!.held.muzzle();
     };
     const north = ahead(0);
     expect(

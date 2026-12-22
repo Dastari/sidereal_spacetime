@@ -16,6 +16,7 @@
     "./service-window": "./src/service-window.ts",
     "./test-ui": "./src/kit/test-ui.ts",
     "./medkit-hud": "./src/medkit-hud.ts",
+    "./inventory": "./src/inventory.ts",
     "./drone-console": "./src/drone-console.ts"
   },
   "dependencies": {

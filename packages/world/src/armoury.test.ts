@@ -12,8 +12,8 @@ vi.mock("spacetimedb/server", () => {
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { armouryOf } from "@sidereal/sim/station-armoury";
 import {
-  armouryOf,
   eraseTestItems,
   isTestCopy,
   returnTestItems,

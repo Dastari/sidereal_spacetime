@@ -2266,6 +2266,21 @@ export function createComponentGallery(
             },
           ),
         );
+        add(72, (r) =>
+          drawServiceChoice(
+            ui,
+            { ...r, h: 64 },
+            {
+              id: "gallery-item-choice",
+              text: inventoryDefinition("carbine")!.name,
+              detail: "An item with its own picture",
+              badge: "Take",
+              icon: (ui, r) =>
+                drawInventoryIcon(ui, inventoryDefinition("carbine")!, r),
+              run: change,
+            },
+          ),
+        );
         add(496, (r) => {
           const view = paintViewport(r, controlHeight(ui));
           const size = Math.min(view.w, view.h);
