@@ -279,7 +279,11 @@ export function visibleInteriorBodies(ctx: Context) {
   const instance = ctx.db.constructionInstance.id.find(a.shipId),
     deck = ctx.db.constructionDeck.id.find(l.deckId);
   if (!instance || !deck || deck.instanceId !== instance.id) return undefined;
-  const visibility = resolveInteriorVisibility(ctx, a, instance, deck);
+  // The owner sees the whole deck. No position is read for them here, so the crew views that show
+  // no position do not run again at every step somebody walks (character-place.ts).
+  const visibility = instance.owner.isEqual(ctx.sender)
+    ? undefined
+    : resolveInteriorVisibility(ctx, a, instance, deck);
   const bodies = [];
   for (const location of ctx.db.constructionLocation.by_instance.filter(
     instance.id,
@@ -289,6 +293,7 @@ export function visibleInteriorBodies(ctx: Context) {
     const body = ctx.db.character.id.find(location.characterId);
     if (!body || body.shipId !== instance.id) continue;
     if (
+      visibility &&
       body.id !== a.id &&
       !visibility.isPointVisible(body.localX, body.localY)
     )
@@ -302,7 +307,8 @@ export function visibleInteriorBodies(ctx: Context) {
       continue;
     try {
       const standingElevationM = support({
-        actor: body,
+        // Decks are flat: the height does not depend on where the body stands.
+        actor: { id: body.id, shipId: body.shipId, localX: 0, localY: 0 },
         location,
         instance,
         deck,
@@ -334,6 +340,7 @@ export function currentInteriorCrew(ctx: Context) {
   const out = [];
   for (const { body, location, standingElevationM } of visible.bodies) {
     try {
+      if (![body.localX, body.localY].every(Number.isFinite)) continue;
       const vitals = ctx.db.characterVitals.characterId.find(body.id);
       const dead = vitals?.state === "dead" || vitals?.state === "downed";
       const pilot = ctx.db.constructionPilotSeat.characterId.find(body.id);
