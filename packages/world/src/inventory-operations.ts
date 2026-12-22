@@ -1,3 +1,4 @@
+import { keepTestMark, refuseMixedStacks } from "./armoury";
 import { SenderError, t } from "spacetimedb/server";
 import { access, transaction, commitItems, equip } from "./inventory";
 import { prepareGroundDrop } from "./inventory-ground";
@@ -739,6 +740,7 @@ export function splitStack(
       ctx.db.inventoryItem.id.update(updatedSource);
       ctx.db.inventoryItem.insert(child);
       commitPin(ctx, a.defs, childId);
+      keepTestMark(ctx, source.id, childId);
       const cause = {
         causationId: a.causationId ?? `split:${a.actor.id}`,
         actorId: a.actor.id,
@@ -804,6 +806,7 @@ export function mergeStacks(
         throw new SenderError("Container or reservoir items cannot stack");
       if (source.definitionId !== target.definitionId)
         throw new SenderError("Only identical item definitions can merge");
+      refuseMixedStacks(ctx, source.id, target.id);
       const sourcePin = a.defs.pin(source);
       const targetPin = a.defs.pin(target);
       if (

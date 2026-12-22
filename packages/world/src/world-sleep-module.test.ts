@@ -1,9 +1,19 @@
 import { writeFileSync } from "node:fs";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import { describe, expect, test } from "vitest";
 import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { currentShipPower } from "./ship-power";
+import { hitDrone, spawnDrones } from "./drones";
+import { placeOnStation, stepStationActor } from "./station-plan-host";
+import {
+  callLift,
+  noteStationFight,
+  pressDoor,
+  sendGoods,
+} from "./station-ways";
 import { coast } from "./world-drift";
 
 /** Times between schedule calls in ms. Uneven, as on a busy server. */
@@ -11,6 +21,39 @@ const FIRES = [50, 100, 50, 200, 50, 50, 150, 50, 350, 50, 100, 50];
 const FAR = 1_000_000;
 const ALONE_MS = 20_000;
 
+/** How time passes in a world, with somebody online or nobody. */
+function timeOf(w: ReturnType<typeof createWorldTestContext>) {
+  const observe = (present: boolean) =>
+    w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+      if (present)
+        ctx.db.connectionPresence.insert({
+          connectionId: "observer",
+          owner: ctx.sender,
+        });
+      else ctx.db.connectionPresence.connectionId.delete("observer");
+    });
+  const pass = (ms: number, awake: boolean) => {
+    for (let at = 0, i = 0; at < ms; i++) {
+      const wait = awake ? 50 : Math.min(FIRES[i % FIRES.length], ms - at);
+      w.stepWorldTicks(1, BigInt(wait) * 1000n);
+      at += wait;
+    }
+  };
+  return {
+    pass,
+    /** Nobody is online for `ms`. `awake` keeps the 50 ms steps of the old world. */
+    alone(ms: number, awake: boolean, lateMs = 0) {
+      if (awake) observe(true);
+      pass(ms, awake);
+      if (lateMs)
+        w.stepWorldTicks(
+          awake ? lateMs / 50 : 1,
+          awake ? 50_000n : BigInt(lateMs) * 1000n,
+        );
+      if (awake) observe(false);
+    },
+  };
+}
 /** One Bastion that makes repair drones, recharges its shields and loads its battery, and
  * one unseen Bastion with loose rocks around it, two of them on their way to a contact. */
 function busyWorld() {
@@ -55,40 +98,13 @@ function busyWorld() {
           energyJ: device.energyJ / 3,
         });
   });
-  const observe = (present: boolean) =>
-    w.harness.withReducerTx(w.operatorAuth, (ctx) => {
-      if (present)
-        ctx.db.connectionPresence.insert({
-          connectionId: "observer",
-          owner: ctx.sender,
-        });
-      else ctx.db.connectionPresence.connectionId.delete("observer");
-    });
-  const pass = (ms: number, awake: boolean) => {
-    for (let at = 0, i = 0; at < ms; i++) {
-      const wait = awake ? 50 : Math.min(FIRES[i % FIRES.length], ms - at);
-      w.stepWorldTicks(1, BigInt(wait) * 1000n);
-      at += wait;
-    }
-  };
   return {
     ...w,
     db,
     shipId,
     far,
     rocks: { idle, left, right },
-    pass,
-    /** Nobody is online for `ms`. `awake` keeps the 50 ms steps of the old world. */
-    alone(ms: number, awake: boolean, lateMs = 0) {
-      if (awake) observe(true);
-      pass(ms, awake);
-      if (lateMs)
-        w.stepWorldTicks(
-          awake ? lateMs / 50 : 1,
-          awake ? 50_000n : BigInt(lateMs) * 1000n,
-        );
-      if (awake) observe(false);
-    },
+    ...timeOf(w),
     logout() {
       w.disconnectPlayer(alice);
       w.disconnectPlayer(bob);
@@ -108,7 +124,7 @@ function busyWorld() {
     },
   };
 }
-type World = ReturnType<typeof busyWorld>;
+type World = Pick<ReturnType<typeof busyWorld>, "db">;
 
 /** Tables and fields that only say when something was written. */
 const BOOKKEEPING = new Set([
@@ -215,6 +231,164 @@ function story(awake: boolean) {
   return seen;
 }
 
+const STATION = "test-keystone";
+/** Keystone with four people who log out in the middle of things: one rides a lift, one
+ * has opened a blast door, one has left a sliding door and one has sent in drones. */
+function stationWorld() {
+  const w = createWorldTestContext();
+  w.configureStarterPrefab();
+  const time = timeOf(w),
+    { db } = w.harness;
+  const people = ["Rider", "Guard", "Walker", "Fighter"].map((name) => {
+    const session = w.connectDevPlayer(`station-${name.toLowerCase()}`);
+    return { name, session, id: w.enterPlayer(session, name).characterId };
+  });
+  type Tx = Parameters<Parameters<typeof w.harness.withReducerTx>[1]>[0];
+  const as = (n: number, act: (ctx: Tx) => unknown) =>
+    w.harness.withReducerTx(people[n]!.session.auth, (ctx) => void act(ctx));
+  const put = (n: number, x: number, y: number, deck = 2) =>
+    as(n, (ctx) =>
+      expect(placeOnStation(ctx, people[n]!.id, STATION, { deck, x, y })).toBe(
+        true,
+      ),
+    );
+  /** A small walk tells the server on which lift or stair somebody stands. */
+  const walk = (n: number, dx: number, dy: number, steps: number) => {
+    for (let i = 0; i < steps; i++)
+      as(n, (ctx) =>
+        stepStationActor(
+          ctx,
+          ctx.db.character.id.find(people[n]!.id)!,
+          { dx, dy, sprint: false },
+          0.05,
+        ),
+      );
+  };
+  w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+    const { systemId } = [...ctx.db.shipWorldMotion.iter()][0]!;
+    ctx.db.stationPlanHost.insert({
+      stationId: STATION,
+      planId: "keystone",
+      planRevision: 1,
+      systemId,
+      name: "Keystone",
+      factionId: "",
+      ...{ x: 5_000, y: 5_000, heading: 0, stage: "public" },
+      ...{ revision: 1n, updatedMicros: 0n },
+    });
+    for (const { session } of people)
+      ctx.db.stationTester.insert({ owner: session.identity, addedMicros: 0n });
+  });
+  return {
+    ...w,
+    ...time,
+    db,
+    people,
+    as,
+    put,
+    walk,
+    logout: () => people.forEach(({ session }) => w.disconnectPlayer(session)),
+    /** Only the connection, which is when a sleeping world has to catch up. */
+    connect() {
+      for (const person of people)
+        person.session = w.reconnectDevPlayer(person.session);
+    },
+    enter: () =>
+      people.forEach(({ session, name }) => w.enterPlayer(session, name)),
+  };
+}
+const LIFT = `${STATION}/l1-lift-2`,
+  SLIDING = `${STATION}/atrium--lobby`;
+
+function stationStory(awake: boolean) {
+  const w = stationWorld(),
+    { db } = w,
+    seen: Record<string, unknown> = {};
+  const look = (name: string) => (seen[name] = everything(w));
+  const ways = stationWaysOf(stationStructure("keystone", 1)!);
+  const blast = [...ways.doorways.values()].find(
+    ({ timing }) => timing.mode === "button",
+  )!;
+  const hoist = [...ways.shafts.values()].find(
+    ({ link, spec }) => link.kind === "hoist" && spec.decks.includes(2),
+  )!;
+  const blastId = `${STATION}/${blast.door.id}`,
+    hoistId = `${STATION}/${hoist.link.id}`,
+    middle = [0, 1].map((i) => (blast.a[i]! + blast.b[i]!) / 2);
+  middle[blast.axis === 0 ? 1 : 0]! += 1.2;
+
+  w.put(0, 118, 92);
+  w.walk(0, 0.5, 0, 1);
+  w.put(1, middle[0]!, middle[1]!, blast.door.deck);
+  w.put(2, 134, 62);
+  w.put(3, 110, 47);
+  w.as(3, (ctx) =>
+    spawnDrones(ctx, {
+      droneType: "trooper",
+      count: 4,
+      level: 1,
+      behaviour: "cover",
+      armourId: "none",
+      fire: "full",
+      returns: "never",
+    }),
+  );
+  w.pass(1_500, true);
+  w.as(3, (ctx) =>
+    hitDrone(ctx, {
+      droneId: [...ctx.db.stationDrone.iter()].map(({ id }) => id).sort()[0]!,
+      characterId: w.people[3]!.id,
+      from: { x: 110, y: 47 },
+      damage: 10_000,
+      distanceM: 12,
+      weaponId: "rifle",
+      how: "shot",
+    }),
+  );
+  // Everything is under way when the last one logs out.
+  w.as(2, (ctx) => noteStationFight(ctx, w.people[2]!.id));
+  w.as(3, (ctx) => sendGoods(ctx, STATION, hoist.link.id, 2, 1));
+  w.as(1, (ctx) => pressDoor(ctx, { doorId: blast.door.id }));
+  w.as(0, (ctx) => callLift(ctx, { liftId: "l1-lift-2", deck: 3 }));
+  w.put(2, 117.5, 66);
+  w.walk(2, 0, 1, 8);
+  w.pass(100, true);
+  expect(db.stationDoorState.id.find(SLIDING)?.open).toBe(true);
+  expect(db.stationDoorState.id.find(blastId)?.open).toBe(true);
+  expect(db.stationLiftState.id.find(hoistId)).toBeTruthy();
+  expect(db.stationVisit.characterId.find(w.people[2]!.id)?.linkId).not.toBe(
+    "",
+  );
+  w.logout();
+
+  // They come back in the middle of a second, while the lift is still on its way.
+  w.alone(3_350, awake);
+  expect(db.stationLiftState.id.find(LIFT)?.phase).toBe("moving");
+  w.connect();
+  look("connected in a ride");
+  w.enter();
+  w.pass(150, true);
+  look("back in a ride");
+  w.logout();
+  w.alone(12_550, awake);
+  w.connect();
+  look("connected after the ride");
+  expect(db.stationVisit.characterId.find(w.people[0]!.id)?.deck).toBe(3);
+  expect(db.stationDoorState.id.find(SLIDING)).toBeFalsy();
+  expect(db.stationDoorState.id.find(blastId)).toBeFalsy();
+  expect(db.stationRoomFight.count()).toBe(0n);
+  expect(db.stationDrone.count()).toBe(3n);
+  w.logout();
+  w.alone(61_200, awake);
+  w.connect();
+  look("connected after the drones went home");
+  expect(db.stationDrone.count() + db.droneArena.count()).toBe(0n);
+  w.enter();
+  w.pass(500, true);
+  look("in the game");
+  return seen;
+}
+
 describe("a world with nobody online (#501)", () => {
   test("shows exact motion around a guest's own ship and around a station with people aboard", () => {
     const w = busyWorld();
@@ -272,6 +446,55 @@ describe("a world with nobody online (#501)", () => {
       if (process.env.SIDEREAL_STORY)
         writeFileSync(process.env.SIDEREAL_STORY, JSON.stringify(kept));
       expectSame(story(false), kept);
+    },
+  );
+
+  test(
+    "people who stand still on a station, or are offline there, cause no writes",
+    { timeout: 60_000 },
+    () => {
+      const w = stationWorld();
+      // In a cabin, in front of a sliding door, on a stair and at the drone console.
+      w.put(0, 118, 92);
+      w.walk(0, 0.5, 0, 1);
+      w.put(1, 134, 62);
+      w.put(2, 117.5, 66);
+      w.walk(2, 0, 1, 8);
+      w.put(3, 110, 47);
+      const station = () => {
+        const all = everything(w);
+        return Object.fromEntries(
+          Object.entries(all).filter(([name]) =>
+            /^(station|drone|arena|character)/.test(name),
+          ),
+        );
+      };
+      const quiet = () => {
+        w.pass(8_000, true);
+        const before = station();
+        for (let i = 0; i < 40; i++) {
+          w.stepWorldTicks(1);
+          expect(station()).toEqual(before);
+        }
+        return before;
+      };
+      expect(quiet()).toHaveProperty("stationDoorState");
+      w.logout();
+      w.alone(8_000, false);
+      const before = station();
+      w.alone(8_000, false);
+      expect(station()).toEqual(before);
+    },
+  );
+
+  test(
+    "a station's doors, lifts, stairs and drones sleep and wake like those of an awake world",
+    { timeout: 120_000 },
+    () => {
+      const kept = stationStory(true);
+      if (process.env.SIDEREAL_STATION_STORY)
+        writeFileSync(process.env.SIDEREAL_STATION_STORY, JSON.stringify(kept));
+      expectSame(stationStory(false), kept);
     },
   );
 });

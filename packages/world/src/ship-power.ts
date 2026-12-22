@@ -47,6 +47,7 @@ import {
   powerLevelFor,
   syncPowerLevels,
 } from "./ship-power-level";
+import { shownFuel, shownTanks, syncFuel } from "./shown-figures";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -181,6 +182,7 @@ function reconcile(
       changed = true;
       retire(ctx, row);
     }
+  if (changed) syncFuel(ctx.db, shipId);
   return changed ? [...ctx.db.shipPowerDevice.by_ship.filter(shipId)] : old;
 }
 function retire(
@@ -1042,14 +1044,18 @@ export function powerSupplyOf(
   const row = currentShipPower(ctx, shipId);
   return row ? JSON.parse(row.supplyJson) : {};
 }
-function readableShips(ctx: ReadContext) {
+function ownedShips(ctx: ReadContext) {
   const ids = new Set<string>();
   let count = 0;
   for (const ship of ctx.db.ship.by_owner.filter(ctx.sender)) {
     if (++count > 64) break;
     ids.add(ship.id);
   }
-  count = 0;
+  return ids;
+}
+function readableShips(ctx: ReadContext) {
+  const ids = ownedShips(ctx);
+  let count = 0;
   for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     if (++count > 4) break;
     const visit = ctx.db.constructionPassengerVisit.characterId.find(actor.id);
@@ -1068,16 +1074,11 @@ export const tankProjection = t.row("ShipTankStatus", {
   remainingL: t.f64(),
   capacityL: t.f64(),
 });
+/** In whole litres, for the owner: only they can open the card of a tank. Everybody aboard reads the
+ * total below. */
 export function ownShipTanks(ctx: ReadContext) {
-  return [...readableShips(ctx)].flatMap((shipId) =>
-    [...ctx.db.shipPropellant.by_ship.filter(shipId)].flatMap(
-      ({ id, remainingL, capacityL }) => {
-        const device = ctx.db.shipPowerDevice.id.find(id);
-        return device?.shipId === shipId
-          ? [{ id, shipId, mountId: device.mountId, remainingL, capacityL }]
-          : [];
-      },
-    ),
+  return [...ownedShips(ctx)].flatMap((shipId) =>
+    shownTanks(ctx.db, shipId).map((tank) => ({ shipId, ...tank })),
   );
 }
 export const propellantProjection = t.row("ShipPropellantStatus", {
@@ -1085,17 +1086,12 @@ export const propellantProjection = t.row("ShipPropellantStatus", {
   remainingL: t.f64(),
   capacityL: t.f64(),
 });
+/** To a tenth of a litre. */
 export function ownShipPropellant(ctx: ReadContext) {
   return [...readableShips(ctx)].flatMap((shipId) => {
-    const banks = [...ctx.db.shipPropellant.by_ship.filter(shipId)];
-    return banks.length
-      ? [
-          {
-            shipId,
-            remainingL: banks.reduce((sum, t) => sum + t.remainingL, 0),
-            capacityL: banks.reduce((sum, t) => sum + t.capacityL, 0),
-          },
-        ]
+    const fuel = shownFuel(ctx.db, shipId);
+    return fuel
+      ? [{ shipId, remainingL: fuel.remainingL, capacityL: fuel.capacityL }]
       : [];
   });
 }

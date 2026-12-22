@@ -28,3 +28,24 @@ export function operatorCall(
     { stdio: "inherit" },
   );
 }
+
+/** Change rows of the isolated smoke database directly, for example to put a
+ * character into a room without the walk there. Never used against live. */
+export function operatorSql(host: string, database: string, query: string) {
+  if (!database.endsWith("-smoke") || new URL(host).port === "3100")
+    throw Error("Operator smoke SQL requires an isolated -smoke database");
+  execFileSync(
+    ".tools/spacetime/spacetime",
+    [
+      "--root-dir=.tools/spacetime",
+      "sql",
+      "--server",
+      host,
+      "--yes",
+      "--no-config",
+      database,
+      query,
+    ],
+    { stdio: "pipe" },
+  );
+}

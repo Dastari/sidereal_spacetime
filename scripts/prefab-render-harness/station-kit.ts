@@ -10,7 +10,6 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
-import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -56,11 +55,8 @@ sky.groundColor = new Color3(0.12, 0.13, 0.16);
 const sun = new DirectionalLight("key", new Vector3(-0.45, -1, -0.35), scene);
 sun.intensity = 1.3;
 cabinLighting(scene, [sky, sun]);
-// The game's own bloom leaves stations out; this is only to try one.
-if (params.has("glow")) {
-  const glow = new GlowLayer("glow", scene, { blurKernelSize: 32 });
-  glow.intensity = 0.5;
-}
+/** The player's choice for glow; `?noglow` starts without. */
+const glow = { on: !params.has("noglow") };
 
 interface Look {
   x: number;
@@ -86,8 +82,12 @@ void (async () => {
       planRevision: plan.revision,
       factionId: params.get("faction") ?? "federation",
     };
-  const view = createStationView(scene, root, input, { pieces }),
+  const view = createStationView(scene, root, input, {
+      pieces,
+      glow: () => glow.on,
+    }),
     exteriors = createStationExteriors(scene, {
+      glow: () => glow.on,
       pieces: () => stationPiecesFromKit(!params.has("near")),
     });
   async function look({
@@ -147,6 +147,9 @@ void (async () => {
     };
   }
   engine.runRenderLoop(() => scene.render());
-  Object.assign(window, { __kit: { look, scene, engine }, __kitReady: true });
+  Object.assign(window, {
+    __kit: { look, scene, engine, glow },
+    __kitReady: true,
+  });
 })();
 addEventListener("resize", () => engine.resize());

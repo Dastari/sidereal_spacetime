@@ -22,6 +22,7 @@
  *   `shipWorldMotion` and every aboard character's `worldAdmission.systemId`
  *   (owner + admitted passengers) in one transaction.
  */
+import { dropJets } from "./shown-figures";
 import {
   SenderError,
   type Infer,
@@ -441,6 +442,7 @@ function clearPilotAndShipInputs(
     for (const id of toDelete) {
       ctx.db.actuatorOutput.id.delete(id);
     }
+    dropJets(ctx.db, shipId);
   }
 }
 
