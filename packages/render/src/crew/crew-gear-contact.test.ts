@@ -6,6 +6,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
+import { ARSENAL_WEARABLES } from "@sidereal/content/crew-arsenal";
 import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
@@ -199,6 +200,7 @@ async function dressed(
     crew.dispose();
   };
   return {
+    outfit,
     crew,
     held,
     step,
@@ -213,9 +215,10 @@ async function dressed(
 }
 type Dressed = Awaited<ReturnType<typeof dressed>>;
 
-/** Where each line of sight from behind passes in and out of the triangles, sorted. */
+/** Where each line of sight from behind passes in and out of the solid, sorted. The blocks gear is
+ * built of may overlap or lie inside each other. */
 function crossings(at: Triangles, m?: Matrix, within?: Map<number, number[]>) {
-  const map = new Map<number, number[]>();
+  const hits = new Map<number, [z: number, side: number][]>();
   const p = [0, 1, 2].map(() => Vector3.Zero());
   for (let i = 0; i < at.length; i += 9) {
     for (let k = 0; k < 3; k++) {
@@ -254,12 +257,29 @@ function crossings(at: Triangles, m?: Matrix, within?: Map<number, number[]>) {
           v = ((b.x - a.x) * (py - a.y) - (px - a.x) * (b.y - a.y)) / area;
         if (u < 0 || v < 0 || u + v >= 1) continue;
         const z = a.z + u * (b.z - a.z) + v * (c.z - a.z);
-        const list = map.get(key);
-        if (list) list.push(z);
-        else map.set(key, [z]);
+        const hit: [number, number] = [z, Math.sign(area)];
+        const list = hits.get(key);
+        if (list) list.push(hit);
+        else hits.set(key, [hit]);
       }
   }
-  for (const list of map.values()) list.sort((a, b) => a - b);
+  // The first surface a line meets is a way in, whichever way round the model is wound.
+  let wound = 0;
+  for (const list of hits.values()) {
+    list.sort((a, b) => a[0] - b[0]);
+    wound += list[0][1];
+  }
+  const map = new Map<number, number[]>();
+  for (const [key, list] of hits) {
+    const ends: number[] = [];
+    let deep = 0;
+    for (const [z, side] of list) {
+      const was = deep > 0;
+      deep += wound < 0 ? -side : side;
+      if (was !== deep > 0) ends.push(z);
+    }
+    map.set(key, ends);
+  }
   return map;
 }
 
@@ -380,7 +400,11 @@ function itemGap(d: Dressed, bones: string[]) {
 }
 /** Litres of the held item inside the head and what is worn on it. */
 function headOverlap(d: Dressed) {
-  const head = d.worn(/^head$/),
+  // A closed visor has a joint of its own and goes where the head does.
+  const head = Float32Array.from([
+      ...d.worn(/^head$/),
+      ...d.worn(/^part\./, /helmet|headwear/),
+    ]),
     items = d.props();
   return () => {
     const chest = d.carried("chest").clone().invert();
@@ -462,6 +486,42 @@ it.each(["pistol", "smg", ...LONG])(
     }
   },
   30000,
+);
+
+/** One closed helmet of every family there is. */
+const CLOSED = Object.entries(CREW_STUDY.parts)
+  .filter(([, p]) => p.slot === "helmet" && p.hair_mode === "hidden")
+  .map(([id]) => id.replace(/[._]/g, "-"))
+  .filter((id) => !/-(uncommon|rare|superior)$/.test(id))
+  .map((id) => `wardrobe-${id}`)
+  .filter((id) => ARSENAL_WEARABLES.some((w) => id === `wardrobe-${w.id}`));
+
+it.each(["pistol", "smg", "rifle"])(
+  "aims a %s past every closed helmet",
+  async (gun) => {
+    const d = await dressed("none", gun);
+    const up = () => ({ ...AIM, aimPoint: d.ahead(1.08 + 6 * 0.2) });
+    for (const helmet of CLOSED) {
+      d.outfit.apply({ equippedComponents: { helmet } });
+      await vi.waitFor(() => expect(d.outfit.pending).toBe(0), {
+        interval: 2,
+        timeout: 20000,
+      });
+      const inside = headOverlap(d);
+      for (const [speed, aim] of [
+        [WALK_SPEED_MPS, () => AIM],
+        [0, up],
+      ] as const) {
+        for (let i = 0; i < 16; i++) d.step(0, speed, aim());
+        for (let i = 0; i < 9; i++) {
+          d.step(0, speed, aim());
+          if (i % 4 === 0) expect(inside(), helmet).toBeLessThan(0.001);
+        }
+        expect(d.crew.supportError, helmet).toBeLessThan(0.004);
+      }
+    }
+  },
+  120000,
 );
 
 it.each(["none", "engineer", "marine", "recon"])(

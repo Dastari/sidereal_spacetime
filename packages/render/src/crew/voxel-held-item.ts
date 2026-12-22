@@ -190,12 +190,17 @@ export function fitStudyHeldProp(
   cls: string | null,
   wanted = HELD.scale,
 ): StockProfile | undefined {
-  if (!cls || !/^(smg|carbine|rifle|shotgun|heavy|beam|rail)$/.test(cls))
+  const sidearm = /^pistol/.test(cls ?? "");
+  if (
+    !cls ||
+    !(sidearm || /^(smg|carbine|rifle|shotgun|heavy|beam|rail)$/.test(cls))
+  )
     return;
   const item = itemTriangles(
     root,
     root.computeWorldMatrix(true).clone().invert(),
   );
+  if (sidearm) return stockProfile(item, root.scaling.x);
   const { longest, top } = stockProfile(item);
   const scale = Math.min(
     wanted,
