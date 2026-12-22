@@ -258,6 +258,19 @@ export const CharacterSelectionReceipt = __t.object("CharacterSelectionReceipt",
 });
 export type CharacterSelectionReceipt = __Infer<typeof CharacterSelectionReceipt>;
 
+export const CharacterSight = __t.object("CharacterSight", {
+  id: __t.string(),
+  instanceId: __t.string(),
+  deckId: __t.string(),
+  plan: __t.string(),
+  roomsJson: __t.string(),
+  observerJson: __t.string(),
+  openDoors: __t.string(),
+  visibleRoomsJson: __t.string(),
+  visiblePortalsJson: __t.string(),
+});
+export type CharacterSight = __Infer<typeof CharacterSight>;
+
 export const CharacterUniformIssue = __t.object("CharacterUniformIssue", {
   characterId: __t.string(),
   version: __t.u32(),
