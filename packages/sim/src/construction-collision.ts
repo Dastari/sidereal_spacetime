@@ -61,6 +61,9 @@ export interface DeckCollisionFrame extends Omit<
   "walls" | "openings"
 > {
   segments: readonly DeckColliderSegment[];
+  /** Part of the walking speed that is left at a point, where it is not 1
+   * everywhere (stairs). `walkDeckCircle` counts with it. */
+  pace?: (x: number, y: number) => number;
 }
 function requireCondition(
   condition: unknown,
@@ -452,6 +455,41 @@ export function deckLineOfSight(
 /** Recovery for a body already overlapping approved obstacles (for example furniture collision
  * added after it stood there): those obstacles are ignored until it has walked clear, so it can
  * leave them but not enter any other. Walls, doors and floor support are unchanged. */
+/** Metres in which the pace is taken as one. */
+const PACE_STEP_M = 0.08;
+/** `sweepDeckCircle` for a body on its own feet: slower where the frame says so.
+ * Server and prediction both walk with this. The result does not depend on how the
+ * way is cut into steps, or a player would be pulled back at each stair. */
+export function walkDeckCircle(
+  frame: DeckCollisionFrame,
+  start: DeckLocation,
+  /** The way at full speed. */
+  deltaM: Point,
+  radiusM: number,
+) {
+  const { pace } = frame,
+    end = add(start.position, deltaM);
+  if (!pace || (pace(...start.position) === 1 && pace(...end) === 1))
+    return sweepDeckCircle(frame, start, deltaM, radiusM);
+  const count = Math.max(1, Math.ceil(Math.hypot(...deltaM) / PACE_STEP_M)),
+    part: Point = [deltaM[0] / count, deltaM[1] / count],
+    contacts: string[] = [];
+  let position = [...start.position] as Point,
+    exhausted = false;
+  for (let i = 0; i < count; i++) {
+    const speed = pace(position[0] + part[0] / 2, position[1] + part[1] / 2);
+    const step = sweepDeckCircle(
+      frame,
+      { ...start, position },
+      [part[0] * speed, part[1] * speed],
+      radiusM,
+    );
+    position = step.position;
+    contacts.push(...step.contacts);
+    exhausted ||= step.exhausted;
+  }
+  return { position, contacts, exhausted };
+}
 export function withoutPenetratedObstacles(
   frame: DeckCollisionFrame,
   position: Point,

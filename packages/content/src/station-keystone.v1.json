@@ -2092,7 +2092,7 @@
       "a": "lifth",
       "b": "factory",
       "axis": "y",
-      "at": [84, 54],
+      "at": [84, 60],
       "width": 6,
       "kind": "cargo"
     },
@@ -2255,7 +2255,7 @@
       "name": "Freight",
       "wing": "main",
       "kind": "stair",
-      "rect": [65, 45, 68, 55],
+      "rect": [81, 45, 84, 55],
       "stops": [
         {
           "deck": 1,
@@ -2275,7 +2275,7 @@
       "name": "Freight",
       "wing": "main",
       "kind": "goods-lift",
-      "rect": [69, 45, 75, 51],
+      "rect": [65, 45, 71, 51],
       "stops": [
         {
           "deck": 1,
@@ -2294,7 +2294,7 @@
       "name": "Freight",
       "wing": "main",
       "kind": "goods-lift",
-      "rect": [77, 45, 83, 51],
+      "rect": [73, 45, 79, 51],
       "stops": [
         {
           "deck": 1,

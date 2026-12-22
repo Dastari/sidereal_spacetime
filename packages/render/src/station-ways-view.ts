@@ -84,6 +84,38 @@ export function stationStairGround(ways: StationWays, linkId: string) {
   return ground;
 }
 
+/** How far from its ends a stair already counts for feet: a long running step. */
+const STAIR_NEAR_M = 1.5;
+/** `stationStairGround` of the stair that somebody at this point (station frame,
+ * metres above the dock deck) stands on or is about to step on, in line with it.
+ * Beside a stair, or on the other deck at its end, the floor is level. */
+export function stationGroundNear(
+  ways: StationWays,
+  x: number,
+  y: number,
+  z: number,
+) {
+  for (const [id, stair] of ways.stairs) {
+    const [x0, y0, x1, y1] = stair.link.rect,
+      wing = ways.plan.wings.find((w) => w.id === stair.link.wing)!,
+      [px, py] = stationToWing(wing, [x, y]),
+      along = stair.link.up === "n" || stair.link.up === "s",
+      nearX = along ? 0 : STAIR_NEAR_M,
+      nearY = along ? STAIR_NEAR_M : 0;
+    if (
+      px < x0 - nearX ||
+      px > x1 + nearX ||
+      py < y0 - nearY ||
+      py > y1 + nearY
+    )
+      continue;
+    const ground = stationStairGround(ways, id)!;
+    // The body is on the slope, up to one step above the tread.
+    if (Math.abs(ground(x, -y) - z) < 0.4) return ground;
+  }
+  return undefined;
+}
+
 export interface StationWaysFocus {
   /** Who the camera follows. */
   wing: string;
