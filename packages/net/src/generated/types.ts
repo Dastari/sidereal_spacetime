@@ -2180,6 +2180,15 @@ export type OwnRearmStation = __Infer<typeof OwnRearmStation>;
 export const OwnRepairBays = __t.object("OwnRepairBays", {});
 export type OwnRepairBays = __Infer<typeof OwnRepairBays>;
 
+export const OwnResaleOffer = __t.object("OwnResaleOffer", {
+  itemId: __t.string(),
+  credits: __t.u64(),
+});
+export type OwnResaleOffer = __Infer<typeof OwnResaleOffer>;
+
+export const OwnResaleOffers = __t.object("OwnResaleOffers", {});
+export type OwnResaleOffers = __Infer<typeof OwnResaleOffers>;
+
 export const OwnRosterEquipment = __t.object("OwnRosterEquipment", {});
 export type OwnRosterEquipment = __Infer<typeof OwnRosterEquipment>;
 
@@ -3974,6 +3983,23 @@ export const StationRoomPolicy = __t.object("StationRoomPolicy", {
 });
 export type StationRoomPolicy = __Infer<typeof StationRoomPolicy>;
 
+export const StationShopState = __t.object("StationShopState", {
+  shopKey: __t.string(),
+  open: __t.bool(),
+  changedBy: __t.string(),
+  updatedMicros: __t.i64(),
+});
+export type StationShopState = __Infer<typeof StationShopState>;
+
+export const StationShopStock = __t.object("StationShopStock", {
+  id: __t.string(),
+  shopKey: __t.string(),
+  definitionId: __t.string(),
+  quantity: __t.u32(),
+  sinceMicros: __t.i64(),
+});
+export type StationShopStock = __Infer<typeof StationShopStock>;
+
 export const StationVisitorAdmission = __t.object("StationVisitorAdmission", {
   characterId: __t.string(),
   owner: __t.identity(),
@@ -4435,8 +4461,32 @@ export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
 
+export const VisibleShopShelf = __t.object("VisibleShopShelf", {
+  id: __t.string(),
+  shopId: __t.string(),
+  definitionId: __t.string(),
+  quantity: __t.u32(),
+  sinceMicros: __t.i64(),
+});
+export type VisibleShopShelf = __Infer<typeof VisibleShopShelf>;
+
+export const VisibleShopShelves = __t.object("VisibleShopShelves", {});
+export type VisibleShopShelves = __Infer<typeof VisibleShopShelves>;
+
 export const VisibleStationInstances = __t.object("VisibleStationInstances", {});
 export type VisibleStationInstances = __Infer<typeof VisibleStationInstances>;
+
+export const VisibleStationShop = __t.object("VisibleStationShop", {
+  id: __t.string(),
+  stationId: __t.string(),
+  planId: __t.string(),
+  shopId: __t.string(),
+  open: __t.bool(),
+});
+export type VisibleStationShop = __Infer<typeof VisibleStationShop>;
+
+export const VisibleStationShops = __t.object("VisibleStationShops", {});
+export type VisibleStationShops = __Infer<typeof VisibleStationShops>;
 
 export const VisibleTractorBeamLinkStatus = __t.object("VisibleTractorBeamLinkStatus", {
   characterId: __t.string(),
