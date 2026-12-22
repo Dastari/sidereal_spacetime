@@ -619,6 +619,8 @@ async function buildWorld(
   ]);
   const sharedShips = options.sharedWorld?.ships;
   const docks = createStationDockingView(scene);
+  let docksNow: StationDockingState | undefined;
+  const stationBerths = { berths: () => docksNow?.berths };
   let vesselPresented = !!(
     options.construction ||
     options.constructionEgress ||
@@ -757,7 +759,12 @@ async function buildWorld(
           for (const mesh of imported.meshes) mesh.setEnabled(false);
       }
     } else if (options.station) {
-      stationVessel = createStationVessel(scene, vesselRoot, options.station);
+      stationVessel = createStationVessel(
+        scene,
+        vesselRoot,
+        options.station,
+        stationBerths,
+      );
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
       disposeConstruction = stationVessel.dispose;
@@ -2141,7 +2148,7 @@ async function buildWorld(
     );
     if (
       docks.update(
-        options.sharedWorld?.docks?.(),
+        (docksNow = options.sharedWorld?.docks?.()),
         displayed,
         frameStarted / 1000,
         state.reducedMotion,
@@ -2483,7 +2490,7 @@ async function buildWorld(
         let prefab: PrefabShipViewHandle | undefined;
         try {
           loaded = input.station
-            ? createStationVessel(scene, root, input.station)
+            ? createStationVessel(scene, root, input.station, stationBerths)
             : input.constructionEgress
               ? await loadNativeStairEgress(
                   scene,

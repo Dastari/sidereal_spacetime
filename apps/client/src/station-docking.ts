@@ -9,7 +9,13 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
+  berthPassages,
+  type BerthedShip,
+  type BerthPassages,
+} from "@sidereal/sim/station-berth-floor";
+import {
   STATION_DOCKING,
+  berthHoldsShip,
   berthOffers,
   fitBerth,
   motionInStation,
@@ -23,7 +29,7 @@ import {
 import { approachAdvice } from "@sidereal/sim/station-lanes";
 import { activeCharacter } from "./character-roster";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
-import { publishedExteriorModels } from "./eva";
+import { logicDoorStates, publishedExteriorModels } from "./eva";
 import { createOperationId } from "./operation-id";
 
 /** The panel shows within this distance of a station (m). */
@@ -138,7 +144,61 @@ export function stationDockingScene(
       shiftM,
     })),
     inside: within,
+    berths: visit ? berthsForWalker(db, host, plan) : undefined,
   };
+}
+
+let walked: { key: string; berths: BerthPassages } | undefined;
+/** Collars and ships in the bays for the player's own steps, by the rule the server walks by. */
+function berthsForWalker(db: Db, host: Host, plan: StationPlan) {
+  const held: BerthedShip[] = [],
+    keys: string[] = [host.stationId, String(host.revision)];
+  for (const row of db.visibleStationBerths.iter()) {
+    if (row.stationId !== host.stationId || !berthHoldsShip(row.state))
+      continue;
+    const motion = db.visibleShipMotion.shipId.find(row.shipId),
+      description = db.visibleShipDescriptions.shipId.find(row.shipId),
+      profile = profileOf(db, row.shipId),
+      models =
+        description &&
+        publishedExteriorModels(
+          description.publishedExteriorAssetId,
+          description.appearanceRevision,
+        );
+    if (!motion || !models?.logic || !profile) continue;
+    const { doors } = logicDoorStates(
+      [...db.visibleShipLogic.iter()].filter((r) => r.shipId === row.shipId),
+      row.shipId,
+      models.logic,
+      true,
+    );
+    const openEntries = new Set(
+      [...doors].filter(([, open]) => open).map(([id]) => id),
+    );
+    const bay = row.collarM === 0;
+    // The collar's door, as the server chose it for this berth.
+    const fit = fitBerth(plan, row.berthId, profile);
+    const entryId = fit.ok ? fit.fit.entryId : "";
+    // Out long enough for people, or the ship's door would still be shut.
+    const open =
+      row.state === "docked" && (bay ? true : openEntries.has(entryId));
+    keys.push(row.key, String(row.revision), String(open), ...openEntries);
+    held.push({
+      shipId: row.shipId,
+      berthId: row.berthId,
+      kind: bay ? "bay" : "collar",
+      collarM: row.collarM,
+      shiftM: row.shiftM,
+      pose: motionInStation(host, motion),
+      model: models.eva,
+      entryId,
+      openEntries,
+      open,
+    });
+  }
+  const key = keys.join("|");
+  if (walked?.key !== key) walked = { key, berths: berthPassages(plan, held) };
+  return walked.berths;
 }
 
 let offers:
@@ -170,6 +230,12 @@ function freeBerths(
       .map(({ berthId }) => ({ id: berthId, place: name(berthId) })),
   };
   return offers;
+}
+
+/** The ship is held at a berth: people walk across, so no other way over is offered. */
+export function atStationBerth(db: Db): boolean {
+  const phase = around(db)?.claim?.phase;
+  return !!phase && berthHoldsShip(phase);
 }
 
 /** For the HUD, while the player is in the pilot seat near a station. */

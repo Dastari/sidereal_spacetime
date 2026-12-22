@@ -34,6 +34,7 @@ import {
   type LaneSignal,
   type LaneViewer,
 } from "@sidereal/sim/station-lanes";
+import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
@@ -55,6 +56,8 @@ export interface StationDockingState {
   ships: readonly DockedShipState[];
   /** The viewer walks on the station or in a ship: roofs and roof signs are away. */
   inside: boolean;
+  /** For the walker on the station; the same object while nothing changes. */
+  berths?: BerthPassages;
 }
 
 /** Farther away the lights are smaller than a pixel (m). */

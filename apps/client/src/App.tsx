@@ -116,6 +116,7 @@ import { cargoDragTarget } from "./deck-cargo";
 import { openAtmosphereService } from "./atmosphere-service";
 import { openEvaLinksService } from "./eva-links-service";
 import {
+  atStationBerth,
   createDockingCommands,
   dockingPanel,
   stationDockingScene,
@@ -1155,7 +1156,12 @@ export default function App({
       ? undefined
       : nearbyButton;
   const stationWay =
-    ready && actor?.connected && acceptedInterior && !seated
+    c &&
+    ready &&
+    actor?.connected &&
+    acceptedInterior &&
+    !seated &&
+    !atStationBerth(c.db)
       ? stationAction({
           here: stationVisit &&
             stationHere && {

@@ -102,6 +102,33 @@ export function berthPassages(
   };
 }
 
+export type BerthPassages = ReturnType<typeof berthPassages>;
+/** The other lanes' doors and collision with the berths added. `extra` stays the same object when it can. */
+export function withBerthPassages(
+  passages: StationPassages,
+  berths: BerthPassages | undefined,
+): StationPassages {
+  if (!berths) return passages;
+  const { extra } = passages;
+  return {
+    ...passages,
+    doors: berths.doors.length
+      ? new Set([...passages.doors, ...berths.doors])
+      : passages.doors,
+    extra: extra
+      ? (deck, at) => {
+          const a = extra(deck, at),
+            b = berths.extra(deck, at);
+          return {
+            floors: [...(a.floors ?? []), ...(b.floors ?? [])],
+            segments: [...(a.segments ?? []), ...(b.segments ?? [])],
+            obstacles: a.obstacles,
+          };
+        }
+      : berths.extra,
+  };
+}
+
 type Segments = DeckColliderSegment[];
 
 function walkway(f: BerthFrame, ship: BerthedShip) {

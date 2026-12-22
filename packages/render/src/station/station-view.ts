@@ -18,6 +18,10 @@ import {
   type StationOpening,
   type StationPassages,
 } from "@sidereal/sim/station-structure";
+import {
+  withBerthPassages,
+  type BerthPassages,
+} from "@sidereal/sim/station-berth-floor";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import {
   doorsNearPeople,
@@ -89,6 +93,8 @@ export function createStationView(
     pieces?: Partial<StationPieceSet>;
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
+    /** Ships at the berths: open hatches, collars, hulls in the bays. The same object while nothing changes. */
+    berths?: () => BerthPassages | undefined;
     /** How far a door is open, 0..1, when something else drives it. */
     doorOpen?: (id: string) => number | undefined;
     onChange?: () => void;
@@ -110,11 +116,11 @@ export function createStationView(
     cut = new Set<
       (roomId: string, normal: StationPoint, low: boolean) => void
     >();
-  const passagesOf =
-    options.passages ??
-    ((people: readonly StationPerson[]): StationPassages => ({
-      doors: doorsNearPeople(station, people),
-    }));
+  const passagesOf = (people: readonly StationPerson[]): StationPassages =>
+    withBerthPassages(
+      options.passages?.(people) ?? { doors: doorsNearPeople(station, people) },
+      options.berths?.(),
+    );
 
   // ---- door leaves: one source mesh for each size, an instance for each leaf
   interface Door {
@@ -226,6 +232,7 @@ export function createStationView(
   const doorKey = () => [...passages.doors].sort().join();
   let walk: {
     key: string;
+    extra?: StationPassages["extra"];
     frame: ReturnType<typeof stationDeckFrame>;
   } = { key: "", frame: undefined };
   const inverse = new Matrix(),
@@ -243,9 +250,10 @@ export function createStationView(
       if (!deck || deck.stationId !== input.id) return undefined;
       passages = passagesOf(people);
       const key = `${deck.deck}:${doorKey()}`;
-      if (passages.extra || walk.key !== key)
+      if (passages.extra !== walk.extra || walk.key !== key)
         walk = {
           key,
+          extra: passages.extra,
           frame: stationDeckFrame(station, input.id, deck.deck, passages),
         };
       return walk.frame;
