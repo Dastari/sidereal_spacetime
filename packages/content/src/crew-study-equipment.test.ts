@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  STARTER_CLOTHING,
   STUDY_EVA_FAMILIES,
   STUDY_EQUIPMENT_KITS,
   STUDY_WEARABLES,
@@ -14,6 +15,7 @@ import {
   CREW_WARDROBE_STARTER_DELIVERY,
   evaSuitCheck,
   isMaglockBoots,
+  isPlainClothing,
 } from "./crew-wardrobe";
 import {
   INVENTORY_DEFINITIONS,
@@ -143,4 +145,44 @@ describe("provisional game-owned study equipment", () => {
       ).ready,
     ).toBe(true);
   });
+});
+
+it("starter clothing is ordinary clothing: owned, stocked with mass and seed, and worse or better at nothing", () => {
+  expect(STARTER_CLOTHING.map((w) => [w.id, w.slot])).toEqual([
+    ["basic-jumpsuit", "uniform"],
+    ["basic-deck-boots", "boots"],
+  ]);
+  for (const { id: wardrobeId, slot, study } of STARTER_CLOTHING) {
+    const id = `wardrobe-${wardrobeId}`;
+    const definition = inventoryDefinition(id);
+    // The whole definition: no colour, armour, storage or effect to differ by.
+    expect(definition).toEqual({
+      id,
+      name: expect.stringMatching(/^Basic /),
+      width: 2,
+      height: slot === "uniform" ? 3 : 2,
+      massKg: slot === "uniform" ? 0.9 : 0.65,
+      assetId: id,
+      equipSlot: slot,
+      wardrobeId,
+      iconUrl: expect.any(String),
+    });
+    expect(
+      INVENTORY_PHYSICAL_DEFINITIONS.find((d) => d.id === `inventory:${id}`)
+        ?.massKg,
+    ).toBe(definition.massKg);
+    expect(
+      CONTENT_DEFINITION_SEED.some(
+        (d) => d.kind === "item" && d.definitionId === id,
+      ),
+    ).toBe(true);
+    expect(isPlainClothing(id)).toBe(true);
+    expect(isMaglockBoots(id)).toBe(false);
+    expect(evaSuitCheck([{ slot, id }]).missing).toHaveLength(3);
+    for (const female of [false, true]) {
+      expect(crewStudyEquipment(slot, id, female)).toEqual(study);
+      expect(crewStudyPartFile(study.id, female)).toBeDefined();
+    }
+  }
+  expect(isPlainClothing("wardrobe-study-clothing-civilian")).toBe(false);
 });

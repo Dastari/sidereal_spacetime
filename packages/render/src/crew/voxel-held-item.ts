@@ -3,6 +3,9 @@ import { studyCrewPalette } from "./crew-study-materials";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { createSlingStrap } from "./crew-sling-strap";
+import { stockProfile, type StockProfile } from "./crew-worn-profile";
+import { itemTriangles, slingWeapon, type WornBack } from "./crew-sling";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF";
 import {
@@ -159,11 +162,65 @@ export function studyHolsterTransform(crew: VoxelCrew, name: string) {
   };
 }
 
-/** Fit the larger study models to the stylised short arms and wide head.
- * Keep the display and stowed versions at their original authored size. */
-export function fitStudyHeldProp(root: TransformNode, cls: string | null) {
-  if (cls && /^(smg|carbine|rifle|shotgun|heavy|beam|rail)$/.test(cls))
-    root.scaling.setAll(0.68);
+/** The size the catalogue wants an item to be in the hand, if it says. */
+export const studyHandScale = (item: CrewItemDefinition) =>
+  (sourceItem(item) as { handScale?: number } | undefined)?.handScale;
+
+/** Size of a two-handed weapon beside the crew unless its catalogue entry gives another, and the
+ * longest and the tallest stock their short arms can still hold clear of the face, rig metres. */
+const HELD = { scale: 0.68, stock: 0.24, top: 0.31 };
+
+/** Fit the larger study models to the stylised short arms and wide head. One with a longer
+ * stock is shown smaller. Tools and sidearms keep their authored size. */
+export function fitStudyHeldProp(
+  root: TransformNode,
+  cls: string | null,
+  wanted = HELD.scale,
+): StockProfile | undefined {
+  if (!cls || !/^(smg|carbine|rifle|shotgun|heavy|beam|rail)$/.test(cls))
+    return;
+  const item = itemTriangles(
+    root,
+    root.computeWorldMatrix(true).clone().invert(),
+  );
+  const { longest, top } = stockProfile(item);
+  const scale = Math.min(
+    wanted,
+    HELD.stock / Math.max(longest, 1e-6),
+    HELD.top / Math.max(top, 1e-6),
+  );
+  root.scaling.setAll(scale);
+  return stockProfile(item, scale);
+}
+
+/** Where a long weapon hangs on this crew member's back, the size it is in the hand. */
+export function studySlingTransform(
+  crew: VoxelCrew,
+  root: TransformNode,
+  back: WornBack,
+  scale = 1,
+) {
+  const joint = crew.joints.get("chest");
+  const bone = crew.skeleton?.bones.find((b) => b.name === "chest");
+  if (!joint || !bone) return;
+  const item = itemTriangles(
+    root,
+    root.computeWorldMatrix(true).clone().invert(),
+  ).map((v) => v * scale);
+  const pose = slingWeapon(item, back);
+  if (!pose) return;
+  const bind = bone.getAbsoluteInverseBindMatrix();
+  const frame = new Quaternion(),
+    at = new Vector3(),
+    rest = new Quaternion();
+  pose.frame.decompose(undefined, frame, at);
+  bind.decompose(undefined, rest);
+  return {
+    parent: joint,
+    position: Vector3.TransformCoordinates(at, bind),
+    rotation: rest.multiply(frame),
+    pose,
+  };
 }
 
 type Phase = "held" | "stowed";
@@ -173,6 +230,13 @@ interface Held {
   cls: string | null;
   phase: Phase;
   lod: "lod0" | "lod1";
+  /** Its size and shape as held, measured once. */
+  fit?: { scale: number; stock?: StockProfile };
+  /** Back it was last slung against, and how, going by which of its models. */
+  against?: WornBack;
+  slung?: NonNullable<ReturnType<typeof studySlingTransform>>;
+  slungLod?: Held["lod"];
+  strap?: ReturnType<typeof createSlingStrap>;
 }
 
 /** Presentation only. The selected item moves directly between the two
@@ -231,21 +295,57 @@ export function createVoxelHeldItem(
       : crewItemHandSocketRotation();
     visual.root.position.setAll(0);
   };
+  const wearStrap = (h: Held, seat?: Held["slung"]) => {
+    h.strap?.dispose();
+    h.strap = seat
+      ? createSlingStrap(crew.root.getChildMeshes(), seat.pose.slant)
+      : undefined;
+    h.strap?.mesh.setEnabled(!crew.seated);
+    if (crew.study) crew.setSlungRoom(seat?.pose.room);
+  };
+  /** Rest a slung weapon on the outfit worn now. */
+  const sling = (h: Held) => {
+    const back = crew.wornBack;
+    if (h.against === back) return;
+    h.against = back;
+    const seat = studySlingTransform(crew, h.visual.root, back, h.fit?.scale);
+    if (!seat) return;
+    wearStrap(h, seat);
+    h.slung = seat;
+    h.slungLod = h.lod;
+    h.visual.root.position.copyFrom(seat.position);
+    h.visual.root.rotationQuaternion = seat.rotation;
+  };
+  const unsling = (h: Held) => {
+    h.against = h.slung = h.slungLod = undefined;
+    wearStrap(h);
+  };
   const attach = (h: Held) => {
+    if (crew.study && !h.fit) {
+      const stock = fitStudyHeldProp(
+        h.visual.root,
+        h.cls,
+        studyHandScale(h.item),
+      );
+      h.fit = { scale: h.visual.root.scaling.x, stock };
+    }
+    unsling(h);
+    h.visual.root.setEnabled(true);
     const name = sourceItem(h.item)?.holster;
     const rest = stowed && name && holsters?.get(name);
     if (rest) {
-      h.visual.root.scaling.setAll(1);
+      h.visual.root.scaling.setAll(name === "back" ? (h.fit?.scale ?? 1) : 1);
       h.phase = "stowed";
       h.visual.root.parent = rest.parent;
       h.visual.root.position.copyFrom(rest.position);
       h.visual.root.rotationQuaternion = rest.rotation.clone();
+      if (name === "back") sling(h);
       crew.setArmedClass(null);
     } else {
       h.phase = "held";
       toHand(h.visual);
-      if (crew.study) fitStudyHeldProp(h.visual.root, h.cls);
-      crew.setArmedClass(h.cls);
+      if (h.fit) h.visual.root.scaling.setAll(h.fit.scale);
+      crew.setArmedClass(h.cls, h.fit?.stock);
     }
     updateSupport();
     options.onChange?.();
@@ -304,9 +404,17 @@ export function createVoxelHeldItem(
           current.visual.root.rotationQuaternion?.clone() ??
           Quaternion.Identity();
         visual.setPalette(studyItemPalette(crew.appearance, current.item));
+        visual.root.setEnabled(current.visual.root.isEnabled(false));
+        const { against, slung, slungLod } = current;
+        unsling(current);
         current.visual.dispose();
         current.visual = visual;
         current.lod = lod;
+        if (against && slung && (lod === "lod1" || slungLod === "lod0")) {
+          // Coming nearer or going away must not shift it on the back.
+          Object.assign(current, { against, slung, slungLod });
+          wearStrap(current, slung);
+        } else if (against) sling(current);
         updateSupport();
         options.onChange?.();
       })
@@ -343,6 +451,15 @@ export function createVoxelHeldItem(
   }
   function step() {
     if (crew.study && held && options.resting) setStowed(resting(held.item));
+    if (held?.against) {
+      sling(held);
+      // No seat has room for it behind the spine: put it away until they stand up.
+      if (held.visual.root.isEnabled(false) === crew.seated) {
+        held.visual.root.setEnabled(!crew.seated);
+        held.strap?.mesh.setEnabled(!crew.seated);
+        options.onChange?.();
+      }
+    }
     syncPalette();
   }
   function setStowed(on: boolean) {
@@ -364,6 +481,7 @@ export function createVoxelHeldItem(
       if (held) {
         lodGeneration++;
         crew.setSupportTarget(null);
+        unsling(held);
         held.visual.dispose();
         held = undefined;
         crew.setArmedClass(null);
@@ -404,6 +522,7 @@ export function createVoxelHeldItem(
       scene.onBeforeRenderObservable.remove(observer);
       scene.onBeforeAnimationsObservable.remove(supportObserver);
       crew.setSupportTarget(null);
+      if (held) unsling(held);
       held?.visual.dispose();
       held = undefined;
       crew.setArmedClass(null);

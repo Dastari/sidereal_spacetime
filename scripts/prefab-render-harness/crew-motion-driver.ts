@@ -60,6 +60,21 @@ const around = (speed: number, seconds: number, extra: Command) =>
       ],
   );
 
+/** Twelve turns of one size, always the same way round, each met at another point of the stride. */
+const pirouette = (degrees: number, speed = W): Scenario => ({
+  steps: [
+    [0.6, rest],
+    ...Array.from({ length: 13 }, (_, i): [number, Command] => {
+      const heading = (i * degrees * Math.PI) / 180;
+      return [
+        0.58 + 0.045 * i,
+        { vx: speed * Math.sin(heading), vy: speed * Math.cos(heading) },
+      ];
+    }),
+    [1, rest],
+  ],
+});
+
 export const SCENARIOS: Record<string, Scenario> = {
   idle: { steps: [[6, rest]] },
   walk: { steps: [[4, { vy: W }]] },
@@ -185,6 +200,13 @@ export const SCENARIOS: Record<string, Scenario> = {
       [1, rest],
     ],
   },
+  // A hair off a half turn, so the body goes round the named way.
+  "right-90": pirouette(90),
+  "left-90": pirouette(-90),
+  "right-135": pirouette(135),
+  "left-135": pirouette(-135),
+  "right-180": pirouette(178),
+  "left-180": pirouette(-178),
   "strafe-reverse": {
     steps: [
       [0.6, { combat: true, aim: 0 }],

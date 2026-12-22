@@ -94,6 +94,8 @@ type Seen = {
   slide: number;
   /** Degrees the head tips back from its rest angle to the chest. */
   nod: number;
+  /** Degrees the face points away from the horizon, up or down. */
+  gaze: number;
 };
 
 /** Move the real rig over a deck and read its worn mesh, not the solver's own idea of the boot. */
@@ -164,6 +166,16 @@ async function travel(legs: Leg[], turnRate = 22) {
       const ahead = new Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
       const pitch = (v: Vector3) => Math.atan2(Vector3.Dot(v, ahead), v.y);
       return ((pitch(a) - pitch(b)) * 180) / Math.PI;
+    };
+    const facing = crew
+      .skeleton!.bones.find((b) => b.name === "head")!
+      .getAbsoluteInverseBindMatrix();
+    const gaze = () => {
+      const to = Vector3.TransformNormal(
+        new Vector3(0, 0, -1),
+        facing.multiply(head.getWorldMatrix()),
+      );
+      return Math.abs((Math.asin(to.y / to.length()) * 180) / Math.PI);
     };
     let level = 0;
     let t = -0.4,
@@ -253,6 +265,7 @@ async function travel(legs: Leg[], turnRate = 22) {
             playback: crew.playbackRate,
             slide,
             nod: tilt() - level,
+            gaze: gaze(),
           });
       }
     return {
@@ -264,6 +277,7 @@ async function travel(legs: Leg[], turnRate = 22) {
       jump: Math.max(...seen.map((s) => s.jump)),
       slide: Math.max(...seen.map((s) => s.slide)),
       nod: Math.max(...seen.map((s) => s.nod)),
+      gaze: Math.max(...seen.map((s) => s.gaze)),
       drag: drags.reduce((a, b) => a + b, 0) / drags.length,
     };
   } finally {
@@ -318,7 +332,7 @@ it("turns through a right angle and a reversal without wrenching a leg", async (
   ]);
   expect(run.lowest).toBeGreaterThan(-0.0015);
   expect(run.cuff).toBeGreaterThan(-0.004);
-  expect(run.jump).toBeLessThan(50);
+  expect(run.jump).toBeLessThan(40);
 });
 
 it("sprints and strafes under an aim with soles on the deck", async () => {
@@ -332,13 +346,44 @@ it("sprints and strafes under an aim with soles on the deck", async () => {
   ];
   expect(sprint.lowest).toBeGreaterThan(-0.0015);
   expect(sprint.jump).toBeLessThan(45);
-  // Packs rise behind the head: it may not tip back into them as the body leans.
-  expect(sprint.nod).toBeLessThan(10);
+  // The body leans about 27 degrees; the neck gives back what the eyes need and no more.
+  // crew-gear-contact.test.ts measures the room that leaves behind every helmet.
+  expect(sprint.gaze).toBeLessThan(8);
+  expect(sprint.nod).toBeLessThan(25);
   expect(strafe.lowest).toBeGreaterThan(-0.0015);
   expect(strafe.cuff).toBeGreaterThan(-0.004);
   expect(strafe.drag).toBeLessThan(0.006);
   expect(strafe.slide).toBeLessThan(0.015);
 });
+
+it.each([
+  ["sideways", 1, 0],
+  ["fore and aft", 0, 1],
+  ["across", Math.SQRT1_2, Math.SQRT1_2],
+])(
+  "gets a foot under an aiming body soon after it is sent back %s",
+  async (_, x, y) => {
+    const run = await travel([
+      ...Array.from({ length: 16 }, (_, i): Leg => {
+        const v = i % 2 ? -WALK_SPEED_MPS : WALK_SPEED_MPS;
+        return [0.5 + 0.041 * i, v * x, v * y, { combat: true }];
+      }),
+      [0.8, 0, 0, { combat: true }],
+    ]);
+    expect(run.lowest).toBeGreaterThan(-0.0015);
+    expect(run.slide).toBeLessThan(0.015);
+    expect(run.jump).toBeLessThan(50);
+    let aloft = 0,
+      longest = 0;
+    for (const s of run.seen) {
+      aloft = s.sole > 0.006 ? aloft + DT : 0;
+      longest = Math.max(longest, aloft);
+    }
+    // Both feet are off the deck for 0.14 s of every ordinary step at this pace.
+    expect(longest).toBeLessThan(0.34);
+  },
+  20000,
+);
 
 it("spins through a half turn at speed without a foot sliding on the deck", async () => {
   const w = WALK_SPEED_MPS;
@@ -351,8 +396,26 @@ it("spins through a half turn at speed without a foot sliding on the deck", asyn
   ]);
   expect(run.lowest).toBeGreaterThan(-0.0015);
   expect(run.slide).toBeLessThan(0.015);
-  expect(run.jump).toBeLessThan(50);
+  expect(run.jump).toBeLessThan(40);
 });
+
+it.each([90, -90, 135, -135, 178, -178])(
+  "turns %i degrees at speed, at any point of the stride, without a knee snapping",
+  async (degrees) => {
+    const w = WALK_SPEED_MPS;
+    const run = await travel([
+      ...Array.from({ length: 13 }, (_, i): [number, number, number] => {
+        const heading = (i * degrees * Math.PI) / 180;
+        return [0.58 + 0.045 * i, w * Math.sin(heading), w * Math.cos(heading)];
+      }),
+      [0.8, 0, 0],
+    ]);
+    expect(run.lowest).toBeGreaterThan(-0.0015);
+    expect(run.slide).toBeLessThan(0.015);
+    expect(run.jump).toBeLessThan(40);
+  },
+  20000,
+);
 
 it.each(["crouching", "carrying"])(
   "keeps feet planted and an even step while %s",

@@ -70,6 +70,7 @@ const PACE_HALF_LIFE = 0.045;
 const COURSE_HALF_LIFE = 0.055;
 const TURN_HALF_LIFE = 0.075;
 const SWITCH_HALF_LIFE = 0.075;
+const UNTURNED = Quaternion.Identity();
 const SWING_HALF_LIFE = 0.05;
 const THROWN_HALF_LIFE = 0.03;
 /** A planted foot this far from where the body wants it lets go early. */
@@ -80,6 +81,9 @@ const REACH_SLACK = 0.012;
 /** A lifting foot stays on its spot until it is this far off the deck. */
 const PEEL_CLEAR = 0.006,
   QUICK = 0.008;
+/** For this long after a sharp turn, a foot must have reach left for this much more travel. */
+const SWERVE = 0.2,
+  OUTLOOK = 0.08;
 const LAUNCH = 0.12,
   LAUNCH_DIP = 0.045;
 /** A foot that has to let go early clears the deck by this much at once. */
@@ -95,6 +99,10 @@ const TIDY_TWIST = 0.14;
 const CLEARANCE = 0.035;
 /** The edge of the sole takes over from the toe hinge once it reaches this much further out. */
 const EDGE = 0.022;
+/** A body thrown into reverse has a foot under it again this soon, seconds, if its legs can move
+ * this many times faster than the stride for that long. */
+const CATCH = 0.13,
+  RUSH = 1.7;
 /** Closer to the deck than this counts as touching it. */
 const TOUCH = 0.005;
 
@@ -231,10 +239,19 @@ export function createCrewStride(
   const pace = new Spring(),
     course = new Spring(),
     /** The direction the steps are authored for. */
-    heeding = new Spring();
+    heeding = new Spring(),
+    hurry = new Spring();
+  hurry.set(1);
   /** How much of the stride a held item's trunk takes on, and whether it turns with the hips. */
   const rides = new Spring(),
-    turns = new Spring();
+    turns = new Spring(),
+    /** How much is left of the step from one stride's trunk to the next one's. */
+    trailing = new Spring();
+  const strides = trunk.map(() => ({
+    last: new Quaternion(),
+    step: new Quaternion(),
+  }));
+  let lending = false;
   const drop = new Spring(),
     shift = new Spring(),
     facing = new Spring();
@@ -265,6 +282,8 @@ export function createCrewStride(
     veered = false,
     /** Seconds since the body was sent back the way it came. */
     thrown = 9,
+    /** Seconds since the travel last changed direction outright. */
+    swerved = 9,
     settling = false,
     switched = false,
     lastCycles = 0,
@@ -325,6 +344,7 @@ export function createCrewStride(
     owed = false;
     moving = false;
     phase = lag = speed = 0;
+    hurry.set(1);
     source = upperSource = "";
     for (const s of [pace, course, heeding, ...pelvisOffset, drop, shift])
       s.set(0);
@@ -408,6 +428,7 @@ export function createCrewStride(
           if (moving && Math.abs(wrapAngle(to - heeding.x)) > 1.9) thrown = 0;
           heeding.set(to);
           veered = true;
+          if (moving) swerved = 0;
         } else {
           heeding.x = to + wrapAngle(heeding.x - to);
           heeding.to(to, COURSE_HALF_LIFE, dt);
@@ -416,6 +437,7 @@ export function createCrewStride(
     }
     speed = Math.max(0, pace.x);
     thrown += dt;
+    swerved += dt;
     // The hips follow the facing a moment late, so a turn passes through the legs.
     const astray = moving ? wrapAngle(course.x - heading) : 0;
     awayFor = Math.abs(astray) > 1.9 ? awayFor + dt : 0;
@@ -562,8 +584,27 @@ export function createCrewStride(
           ? lastCycles
           : travelled.length() / blend!.stride;
         lastCycles = cycles;
-        if (moving) phase = wrap01(phase + Math.min(0.2, cycles));
-        playback = blend!.playback;
+        // Sent back the way it came with both feet up, an aiming body needs one under it at once:
+        // the foot that is nearer to landing hurries there, and the cycle goes on from that step.
+        // Anyone else turns round, which their legs are busy with already.
+        let rush = 1;
+        if (
+          moving &&
+          cycles > 0 &&
+          input.aiming &&
+          thrown < 0.4 &&
+          !feet.some((f) => f.locked)
+        ) {
+          const next = 1 - Math.max(phase, wrap01(phase + 0.5));
+          rush = clamp(
+            ((next / cycles) * dt) / Math.max(dt, CATCH - thrown),
+            1,
+            RUSH,
+          );
+        }
+        hurry.to(rush, rush > hurry.x ? 0.02 : 0.03, dt);
+        if (moving) phase = wrap01(phase + Math.min(0.2, cycles * hurry.x));
+        playback = blend!.playback * hurry.x;
         const amplitude = moving ? blend!.amplitude : 0;
         idleTime += dt;
         const rest = still[stance];
@@ -736,15 +777,31 @@ export function createCrewStride(
         // Down both trunks from the hips in rig space: q1 as held, q4 as striding, q3 as shown.
         q4.copyFrom(pelvisQ);
         q3.copyFrom(pelvisQ);
-        for (const l of trunk) {
+        if (!lending) trailing.set(0);
+        else if (legsSwitch) trailing.set(1);
+        else trailing.to(0, SWITCH_HALF_LIFE, dt);
+        for (const [i, l] of trunk.entries()) {
           q1.multiplyInPlace(l.pose);
           mix.rotation(l.index, q2);
+          const { last, step } = strides[i];
+          if (lending && legsSwitch) {
+            q2.conjugateToRef(step);
+            last.multiplyToRef(step, step);
+          }
+          if (trailing.x > 0.001) {
+            Quaternion.SlerpToRef(UNTURNED, step, trailing.x, last);
+            last.multiplyToRef(q2, q2);
+          }
+          last.copyFrom(q2);
           q4.multiplyInPlace(q2);
           Quaternion.SlerpToRef(q1, q4, rides.x, q2);
           q3.conjugateInPlace().multiplyToRef(q2, l.pose);
           q3.copyFrom(q2);
+          // The next change of source sets out from what was shown.
+          l.last.copyFrom(l.pose);
         }
-      }
+        lending = true;
+      } else lending = false;
       for (const l of layer) if (l.raw) l.joint.rotationQuaternion = l.pose;
       pelvis.position.copyFrom(pelvisGoal);
       if (!input.onDeck && !owed) history = 0;
@@ -808,6 +865,11 @@ export function createCrewStride(
       // -------------------------------------------------- each foot over the deck
       // Setting off, the hips dip so the foot being pushed from can stay down a little longer.
       const give = setOff < LAUNCH ? LAUNCH_DIP : REACH_SLACK;
+      // A body that has just turned away leaves its standing foot behind. That foot lets go, or
+      // does not land, while its knee is still bent; held to the end of its reach it would be
+      // pulled straight and snap back.
+      const outlook =
+        swerved < SWERVE && dt > 0 ? Math.max(1, OUTLOOK / dt) : 1;
       let sink = 0,
         side = 0;
       for (const f of feet) {
@@ -896,9 +958,13 @@ export function createCrewStride(
             return Vector3.Distance(v2, v3) - (f.l1 + f.l2) - give;
           };
           if (!f.locked && wants && (gap < TOUCH || near)) {
-            // A foot about to be pulled straight off its spot again stays up instead.
-            if (moving && stretch(f.offX.x, f.offZ.x, 1) > 0) f.released = true;
-            else {
+            // A foot about to be pulled straight off its spot again stays up instead, clear of
+            // the deck it would skim along with the body.
+            if (moving && stretch(f.offX.x, f.offZ.x, outlook) > 0) {
+              f.released = true;
+              f.lift.x = Math.max(f.lift.x, LET_GO - authoredGap);
+              f.lift.v = Math.max(f.lift.v, 0);
+            } else {
               hold(tilt > 0.02);
               f.locked = true;
             }
@@ -916,7 +982,7 @@ export function createCrewStride(
             const far = Math.hypot(at.x, at.z);
             // A leg stretched past its length would tear the foot off its spot; let it go first.
             const gone = moving && stretch(at.x, at.z, 0) > 0,
-              going = moving && stretch(at.x, at.z, 1) > 0;
+              going = moving && stretch(at.x, at.z, outlook) > 0;
             if (
               (moving && thrown < 0.02) ||
               going ||

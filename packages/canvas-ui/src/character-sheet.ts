@@ -3,7 +3,10 @@ import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
 import { crewSource, crewViewport, drawCrewPreview } from "./crew-preview";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { EquipmentSlot } from "@sidereal/content/character-components";
-import type { CrewAppearance } from "@sidereal/render/crew/appearance";
+import {
+  wornColours,
+  type CrewAppearance,
+} from "@sidereal/render/crew/appearance";
 import type { InventoryState } from "./inventory";
 import {
   type InventoryDefinition,
@@ -38,6 +41,15 @@ export type CharacterCosmetics = {
   change?: (patch: CrewAppearance) => void;
   onRegisterRelease?: (release: () => void) => void;
 };
+/** The look the game draws for the worn items: the same colours on the paper doll, its
+ * slots and the equipped icons. */
+export function wornLook(
+  cosmetics: CharacterCosmetics | undefined,
+  items: InventoryState["items"],
+): CrewAppearance {
+  const look = cosmetics?.appearance?.() ?? {};
+  return { ...look, ...wornColours(look, items) };
+}
 export type LiveHealth = { health: number; maxHealth: number };
 export type CrewStatus = {
   connected: boolean;
@@ -346,7 +358,7 @@ export function createCharacterSheet(
           Math.round(surface.h * 1.5),
         );
         preview.setAppearance(preset, {
-          ...options.cosmetics?.appearance?.(),
+          ...wornLook(options.cosmetics, state.items),
           visorOpen: liveStatus?.suit?.helmetSealed === false,
           civilianBase: true,
           equippedComponents: characterEquipmentFromInventory(state.items),
@@ -460,6 +472,7 @@ export function createCharacterSheet(
     ];
     const rows = Math.ceil(slots.length / 2);
     const step = cardW + gap;
+    const look = wornLook(options.cosmetics, state.items);
     if (painting && options.cosmetics?.change)
       drawPaint(
         ui,
@@ -523,7 +536,7 @@ export function createCharacterSheet(
           ui.ctx.globalAlpha *= 0.1;
           ui.ctx.fillRect(glyph.x, glyph.y, glyph.w, glyph.h);
           ui.ctx.restore();
-          options.icon(ui, d, glyph, options.cosmetics?.appearance?.());
+          options.icon(ui, d, glyph, look);
         } else {
           ui.ctx.save();
           ui.ctx.globalAlpha = ui.hover === id || ui.focus === id ? 0.85 : 0.42;

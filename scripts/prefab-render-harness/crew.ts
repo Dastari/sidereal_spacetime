@@ -5,6 +5,7 @@
  *
  * Query: ?prefab=<id>&body=male|female&equip=<definition ids, comma separated>
  *        &hand=<definition id>&x=&y=&heading=&cam=alpha,beta,radius[,tx,ty]&moving=1
+ *        &handscale=0.85 shows the weapon at that size instead of its catalogue size
  * window.__crew.dress(ids[], hand?) re-dresses live; window.__crewReady / __crewError as game.html.
  * &clear=1 hides ship meshes between the review camera and the crew (walls of a small deck would
  * otherwise block full-body views at the game's narrow field of view); the deck stays drawn.
@@ -18,6 +19,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
@@ -37,6 +39,8 @@ type RouteStep = {
   aim?: number;
   /** Motion fields the harness forces, e.g. crouching or carrying. */
   motion?: Record<string, unknown>;
+  /** Degrees above level the weapon points, with its own aim point; from the cursor otherwise. */
+  pitch?: number;
 };
 declare global {
   interface Window {
@@ -103,7 +107,16 @@ function appearanceFor(
   };
 }
 
+/** The size a weapon would be in the hand with this in its catalogue entry. */
+function resize(hand: string | null, scale: string | null) {
+  const id = INVENTORY_DEFINITIONS.find((d) => d.id === hand)?.crewItemId;
+  if (!id || !scale) return;
+  const entry = CREW_STUDY.items["item." + id.replaceAll("-", "_")];
+  Object.assign(entry, { handScale: Number(scale) });
+}
+
 async function main() {
+  resize(q.get("hand"), q.get("handscale"));
   const construction = prefabConstructionDocument(
     doc,
     defaultPrefabComponentCatalog(),
@@ -331,7 +344,8 @@ async function main() {
         step.aim === undefined
           ? undefined
           : { active: true, drawn: true, angle: step.aim, range: 8 };
-      crew()?.setMotionOverride(step.motion);
+      const pitch = step.pitch,
+        aim = step.aim ?? 0;
       const steps = Math.max(1, Math.round(ms / 16));
       for (let i = 0; i < steps; i++) {
         accepted += 16;
@@ -341,6 +355,22 @@ async function main() {
           state.localY += (step.vy ?? 0) * 0.05;
           world.update({ ...state });
         }
+        const at = crew()?.root.getAbsolutePosition();
+        // The cursor lies on the deck, so a raised weapon needs its own point.
+        crew()?.setMotionOverride(
+          pitch === undefined || !at
+            ? step.motion
+            : {
+                ...step.motion,
+                aimPoint: at.add(
+                  new Vector3(
+                    Math.sin(aim) * 6,
+                    1.3 + Math.tan((pitch * Math.PI) / 180) * 6,
+                    -Math.cos(aim) * 6,
+                  ),
+                ),
+              },
+        );
         // Advance everything on every step, but only pay for pixels on the frame being kept.
         const camera = scene!.activeCamera;
         const mask = camera?.layerMask ?? 0x0fffffff;

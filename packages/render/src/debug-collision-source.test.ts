@@ -48,6 +48,8 @@ import { createDebugCollisionSource } from "./debug-collision-source";
 import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { cargoContainerCollision } from "@sidereal/sim/cargo-containers";
 import { prefabDeckObstacles } from "@sidereal/sim/prefab-deck-objects";
 import { FURNISHING_DEFAULT } from "@sidereal/content/wayfarer-furnishings";
 import type { ConstructionRenderInput } from "./construction-instance";
@@ -78,6 +80,78 @@ test("Wayfarer collision debug uses the same accepted moved/deleted furniture as
       });
     else expect(actual).toBeUndefined();
   }
+});
+
+test("a prefab deck follows logic doors and placed cargo, and says when it is exact", () => {
+  const doc = PREFAB_SHIPS.find((p) => p.id === "fed.l.bastion")!;
+  const catalog = defaultPrefabComponentCatalog();
+  const document = prefabConstructionDocument(doc, catalog);
+  const source = createDebugCollisionSource(input(document));
+  const deckId = document.layout.playableDeckId;
+  const [door, other] = compileDeckCollision(document.layout, deckId, {
+    shipId: document.layout.id,
+    perimeterHalfWidthM: 0,
+    partitionHalfWidthM: 0,
+  }).openings.map((opening) => opening.id);
+  const [doorId, otherId] = [door, other].map((id) =>
+    id.replace("opening-", ""),
+  );
+  const shut = source.resolve({
+    deckId,
+    logicDoors: new Map([
+      [doorId, false],
+      [otherId, false],
+    ]),
+  });
+  expect(shut.exact).toBe(true);
+  const blocks = (result: typeof shut, id: string) =>
+    result.frames[0].segments.some((s) => s.id === `opening:${id}`);
+  expect(blocks(shut, door)).toBe(true);
+  const open = source.resolve({
+    deckId,
+    logicDoors: new Map([
+      [doorId, true],
+      [otherId, false],
+      ["a door of another ship", true],
+    ]),
+  });
+  expect(open.exact).toBe(true);
+  expect(blocks(open, door)).toBe(false);
+  expect(blocks(open, other)).toBe(true);
+  // The same rows in the world step's own function.
+  const cargo = [
+    {
+      id: "crate",
+      shipId: "ship",
+      deckId,
+      sizeClass: "cargo-crate-small",
+      x: 4,
+      y: 6,
+      quarterTurns: 1,
+      revision: 1n,
+    },
+  ];
+  const loaded = source.resolve({
+    deckId,
+    logicDoors: new Map([
+      [doorId, false],
+      [otherId, false],
+    ]),
+    cargo: [...cargo, { ...cargo[0], id: "elsewhere", deckId: "deck-1" }],
+  });
+  expect(loaded.frames[0]).toEqual(
+    cargoContainerCollision(shut.frames[0], cargo, prefabOrigin(doc)),
+  );
+  expect(loaded.frames[0].obstacles.length).toBe(
+    shut.frames[0].obstacles.length + 1,
+  );
+});
+
+test("a deck with native doors is never called exact", () => {
+  const document = createNativePressureRoomDocument();
+  expect(createDebugCollisionSource(input(document)).resolve().exact).toBe(
+    false,
+  );
 });
 
 const input = (
