@@ -19,6 +19,7 @@ import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationView } from "../../packages/render/src/station/station-view";
+import { attachStationShops } from "../../packages/render/src/station-shops/attach";
 import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
 import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
 import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
@@ -93,6 +94,8 @@ void (async () => {
       factionId: params.get("faction") ?? "federation",
     };
   const view = createStationView(scene, root, input, { pieces, paintSets }),
+    // Goods and people of the shops, unless the bare rooms are wanted.
+    shops = params.has("empty") ? undefined : attachStationShops(scene, view),
     exteriors = createStationExteriors(scene, {
       pieces: () => dressed(!params.has("near")),
       paintSets,
@@ -139,6 +142,7 @@ void (async () => {
       hull();
     }
     const builtMs = performance.now() - from;
+    await shops?.ready();
     await scene.whenReadyAsync();
     scene.render();
     const active = scene.getActiveMeshes();
