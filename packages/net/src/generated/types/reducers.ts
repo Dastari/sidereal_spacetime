@@ -195,6 +195,7 @@ import UnsocketShipComponentReducer from "../unsocket_ship_component_reducer";
 import UpdateTractorTargetReducer from "../update_tractor_target_reducer";
 import UseInventoryItemReducer from "../use_inventory_item_reducer";
 import UseStationReducer from "../use_station_reducer";
+import UseStationAirlockReducer from "../use_station_airlock_reducer";
 import WithdrawStationCargoReducer from "../withdraw_station_cargo_reducer";
 
 export type AcceptDockedBoardingRequestParams = __Infer<typeof AcceptDockedBoardingRequestReducer>;
@@ -386,5 +387,6 @@ export type UnsocketShipComponentParams = __Infer<typeof UnsocketShipComponentRe
 export type UpdateTractorTargetParams = __Infer<typeof UpdateTractorTargetReducer>;
 export type UseInventoryItemParams = __Infer<typeof UseInventoryItemReducer>;
 export type UseStationParams = __Infer<typeof UseStationReducer>;
+export type UseStationAirlockParams = __Infer<typeof UseStationAirlockReducer>;
 export type WithdrawStationCargoParams = __Infer<typeof WithdrawStationCargoReducer>;
 

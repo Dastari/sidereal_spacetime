@@ -223,6 +223,7 @@ import UnsocketShipComponentReducer from "./unsocket_ship_component_reducer";
 import UpdateTractorTargetReducer from "./update_tractor_target_reducer";
 import UseInventoryItemReducer from "./use_inventory_item_reducer";
 import UseStationReducer from "./use_station_reducer";
+import UseStationAirlockReducer from "./use_station_airlock_reducer";
 import WithdrawStationCargoReducer from "./withdraw_station_cargo_reducer";
 
 // Import all procedure arg schemas
@@ -1626,6 +1627,7 @@ const reducersSchema = __reducers(
   __reducerSchema("update_tractor_target", UpdateTractorTargetReducer),
   __reducerSchema("use_inventory_item", UseInventoryItemReducer),
   __reducerSchema("use_station", UseStationReducer),
+  __reducerSchema("use_station_airlock", UseStationAirlockReducer),
   __reducerSchema("withdraw_station_cargo", WithdrawStationCargoReducer),
 );
 

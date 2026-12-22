@@ -55,6 +55,7 @@ import {
   signalShipLogic,
   stepShipLogic,
 } from "./ship-logic";
+import { CREW_WARDROBE, EVA_SUIT_SET } from "@sidereal/content/crew-wardrobe";
 import { isShipClamped, shipDockingProfile } from "./station-berths";
 import {
   cancelStationBerth,
@@ -66,7 +67,8 @@ import {
   tryBoardFromStation,
   visibleStationBerths,
 } from "./station-docking";
-import { tryStepOut } from "./eva";
+import { stepEva, tryStepOut } from "./eva";
+import { useStationAirlock } from "./station-airlock";
 import { placeCharacter, stepStationActor } from "./station-plan-host";
 import { stationPassages } from "./station-passages";
 import { isCompartmentSealed } from "./compartment-pressure";
@@ -122,7 +124,7 @@ function fixture() {
     station: ["shipId"],
     gameShipAccess: ["shipId"],
     worldAdmission: ["characterId", { by_owner: "owner" }],
-    shipWorldMotion: ["shipId", { by_system: "systemId" }],
+    shipWorldMotion: ["shipId", { by_system: "systemId", by_cell: "systemId" }],
     shipLogicState: ["key", { by_ship: "shipId" }],
     shipLogicTimer: ["key", { by_ship: "shipId" }],
     shipDockingLink: ["id", { by_ship_a: "shipAId", by_ship_b: "shipBId" }],
@@ -132,6 +134,7 @@ function fixture() {
     evaBody: ["characterId", { by_anchor: "anchorId" }],
     evaSuit: ["characterId"],
     evaAirlockCycle: ["characterId"],
+    inventoryItem: ["id", { by_character: "characterId" }],
     evaTetherLink: [
       "id",
       {
@@ -722,5 +725,106 @@ describe("the operator puts somebody in a room", () => {
     f.db.worldAdmission.characterId.find(who.id).systemId = "elsewhere";
     expect(() => place(f, who.id)).toThrow("another system");
     expect([...f.db.stationVisit.iter()]).toEqual([]);
+  });
+});
+
+describe("an airlock of the station for people in suits", () => {
+  const south = plan.berths.find(({ id }) => id === "EVA-S")!;
+  /** Their ship is parked south of the hull; they stand in Freight Street. */
+  function visitor() {
+    const f = fixture(),
+      who = f.install(1, { x: 95, y: -70, heading: 2.25 });
+    f.db.constructionPilotSeat.characterId.delete(who.id);
+    placeCharacter(f.context(Identity.fromString("9".repeat(64)), true), {
+      operationId: "op-visitor",
+      characterId: who.id,
+      stationId: STATION,
+      roomId: "street",
+    });
+    const actor = () => f.db.character.id.find(who.id),
+      stand = (x: number, y: number) =>
+        Object.assign(actor(), { localX: x, localY: y }),
+      use = () =>
+        useStationAirlock(f.context(who.owner), { stationId: STATION }),
+      body = () => f.db.evaBody.characterId.find(who.id),
+      wear = () => {
+        for (const { id, slot } of CREW_WARDROBE.filter(
+          (item) => item.set === EVA_SUIT_SET,
+        ))
+          f.db.inventoryItem.insert({
+            id,
+            characterId: who.id,
+            definitionId: `wardrobe-${id}`,
+            equipmentSlot: slot,
+          });
+      };
+    return { f, who, actor, stand, use, body, wear };
+  }
+
+  it("lets a person in a suit out, who floats free and comes back in", () => {
+    const { f, who, actor, stand, use, body, wear } = visitor();
+    wear();
+    stand(59, 30);
+    expect(use).toThrow("Go to the airlock first");
+    stand(58, south.at[1] + 1.2);
+    use();
+    expect(f.db.stationVisit.characterId.find(who.id)).toBeUndefined();
+    expect(actor().shipId).toBe(who.shipId);
+    expect(body()).toMatchObject({
+      phase: "free",
+      systemId: "sol",
+      exitShipId: who.shipId,
+      deckId: `${who.shipId}:deck`,
+    });
+    const outside = () => {
+      const dx = body().x - HOST.x,
+        dy = body().y - HOST.y,
+        c = Math.cos(HOST.heading),
+        s = Math.sin(HOST.heading);
+      return [dx * c + dy * s, dy * c - dx * s];
+    };
+    for (let i = 0; i < 60; i++) {
+      f.run(0.05);
+      stepEva(f.context(who.owner));
+    }
+    // Through the hatch, not through the wall beside it, and at rest again.
+    expect(outside()[0]).toBeCloseTo(59, 3);
+    expect(outside()[1]).toBeLessThan(18.4);
+    expect(outside()[1]).toBeGreaterThan(15);
+    expect(Math.hypot(body().vx, body().vy)).toBeLessThan(0.1);
+    use();
+    expect(body()).toBeUndefined();
+    expect(actor().shipId).toBe(STATION);
+    expect(actor().localY).toBeGreaterThan(20.5);
+    // The parked ship is still theirs to return to.
+    expect(f.db.stationVisit.characterId.find(who.id)).toMatchObject({
+      returnShipId: who.shipId,
+      deck: 2,
+    });
+  });
+
+  it("keeps people in without a suit, and out while they are fast, towed or far", () => {
+    const { f, who, stand, use, body, wear } = visitor();
+    stand(59, south.at[1] + 1.2);
+    expect(use).toThrow("Put on a sealed space suit first");
+    wear();
+    use();
+    const at = { ...body() };
+    Object.assign(body(), { vx: 4 });
+    expect(use).toThrow("Slow down first");
+    Object.assign(body(), { vx: 0 });
+    f.db.evaTetherLink.insert({
+      id: who.id,
+      sourceOwner: who.owner,
+      targetId: "x",
+      systemId: "sol",
+    });
+    expect(use).toThrow("tether");
+    f.db.evaTetherLink.id.delete(who.id);
+    Object.assign(body(), { x: at.x + 9 });
+    expect(use).toThrow("Float to the airlock first");
+    Object.assign(body(), at);
+    f.db.stationPlanHost.stationId.find(STATION).stage = "testers";
+    expect(use).toThrow("No such station");
   });
 });

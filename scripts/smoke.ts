@@ -31,6 +31,7 @@ import { arenaSmoke } from "./drone-smoke";
 import { stationSmoke } from "./station-smoke";
 import { watchSmoke } from "./watch-smoke";
 import { stationCargoSmoke } from "./station-cargo-smoke";
+import { stationAirlockSmoke } from "./station-airlock-smoke";
 import { stationDockSmoke, stationHangarSmoke } from "./station-dock-smoke";
 import { combatSmoke } from "./combat-smoke";
 import { inventorySmoke } from "./inventory-smoke";
@@ -1011,6 +1012,11 @@ if (restore) {
       client,
       wait,
       operator,
+    );
+    summary.plan_station_airlock = await stationAirlockSmoke(
+      client,
+      wait,
+      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
     );
     summary.plan_station_cargo = await stationCargoSmoke(
       client,
