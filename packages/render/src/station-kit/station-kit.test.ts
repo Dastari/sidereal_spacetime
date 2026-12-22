@@ -30,7 +30,7 @@ const folder = new URL(
   import.meta.url,
 );
 const kit = createStationKit(
-  ["structure", "ways", "services", "hull", "roof"].flatMap((group) => {
+  ["structure", "ways", "services", "hull", "roof", "docks"].flatMap((group) => {
     const file = readFileSync(new URL(`${group}.glb`, folder));
     return readStationKitFile(
       file.buffer.slice(
