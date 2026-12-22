@@ -1,7 +1,14 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { markFlightDirty } from "./construction-flight-compilation";
+import type { FlightMassContribution } from "@sidereal/sim/flight-definition";
 type Context = ReducerCtx<InferSchema<typeof world>>;
+interface Actor {
+  id: string;
+  shipId: string;
+  localX: number;
+  localY: number;
+}
 /** Physical mutation marker only; it never grants admission or a control lease. */
 export function markShipFlightDirty(ctx: Context, shipId: string) {
   if (shipId && ctx.db.constructionFlightBinding.shipId.find(shipId))
@@ -17,6 +24,7 @@ export function commitFlightCharacter<T extends { id: string }>(
   ctx: Context,
   row: T,
   commit: (row: T) => unknown,
+  countsInShip: (after: Actor) => boolean = () => true,
 ) {
   const before = ctx.db.character.id.find(row.id);
   const result = commit(row);
@@ -25,11 +33,39 @@ export function commitFlightCharacter<T extends { id: string }>(
     after &&
     (!before ||
       before.shipId !== after.shipId ||
-      before.localX !== after.localX ||
-      before.localY !== after.localY)
+      ((before.localX !== after.localX || before.localY !== after.localY) &&
+        countsInShip(after)))
   ) {
     if (before) markShipFlightDirty(ctx, before.shipId);
     markShipFlightDirty(ctx, after.shipId);
   }
   return result;
+}
+/** A walking step inside one ship. It moves the ship's centre of mass by a fraction of a
+ * millimetre, yet compiling the ship again rewrites a row of about 19 kB. So steps wait
+ * until together they move that centre by a centimetre (#501). Taking a seat, using a
+ * stair, moving cargo and changing ship are not walking and still compile at once, with
+ * everyone's exact place. */
+export function commitWalkingCharacter<T extends { id: string }>(
+  ctx: Context,
+  row: T,
+  commit: (row: T) => unknown,
+) {
+  return commitFlightCharacter(ctx, row, commit, (after) =>
+    walkShiftsShip(ctx, after),
+  );
+}
+const WALK_SHIFT_METERS = 0.01;
+/** True when the compiled centre of mass would be wrong by more than the limit. */
+function walkShiftsShip(ctx: Context, actor: Actor) {
+  const compiled = ctx.db.constructionFlightCompiled.shipId.find(actor.shipId);
+  if (compiled?.status !== "ready") return true;
+  const place = (
+    JSON.parse(compiled.contributionsJson) as FlightMassContribution[]
+  ).find((part) => part.source === "crew" && part.sourceId === actor.id);
+  return (
+    !place ||
+    place.massKg * Math.hypot(actor.localX - place.x, actor.localY - place.y) >
+      WALK_SHIFT_METERS * compiled.massKg
+  );
 }

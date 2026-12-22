@@ -98,8 +98,31 @@ type Seen = {
   gaze: number;
 };
 
+/** A flight of steps along the body's first heading, as a station builds them. */
+type Flight = { from: number; run: number; rise: number };
+const RISER = 0.179;
+/** Height of the slope the body rides on, and of the step below it. */
+function flight({ from, run, rise }: Flight) {
+  const count = Math.round(Math.abs(rise) / RISER);
+  const along = (z: number) => Math.max(0, Math.min(1, (-z - from) / run));
+  return {
+    smooth: (z: number) => along(z) * rise,
+    // Downwards the upper step reaches out to the edge, so it is counted from the far end.
+    step: (z: number) =>
+      rise > 0
+        ? (Math.floor(along(z) * count + 1e-6) / count) * rise
+        : (Math.ceil(along(z) * count - 1e-6) / count) * rise,
+  };
+}
+
 /** Move the real rig over a deck and read its worn mesh, not the solver's own idea of the boot. */
-async function travel(legs: Leg[], turnRate = 22) {
+async function travel(legs: Leg[], turnRate = 22, stairs?: Flight) {
+  const climb = stairs && flight(stairs);
+  /** The step under a point; one this close to an edge only brushes it. */
+  const floor = ({ z }: Vector3) =>
+    climb
+      ? Math.min(climb.step(z - 0.025), climb.step(z), climb.step(z + 0.025))
+      : 0;
   const ship = new TransformNode("ship", scene);
   const crew = await createVoxelCrewVisual(
     scene,
@@ -193,10 +216,12 @@ async function travel(legs: Leg[], turnRate = 22) {
         crew.root.rotation.y = yaw;
         crew.root.position.x += vx * DT;
         crew.root.position.z -= vy * DT;
+        if (climb) crew.root.position.y = climb.smooth(crew.root.position.z);
         crew.update({
           moving: speed > 0,
           seated: false,
           speed: speed / WALK_SPEED_MPS,
+          ground: climb && ((_, z) => climb.step(z)),
           travelYaw: speed ? Math.atan2(vx, vy) + yaw : undefined,
           ...more,
         });
@@ -205,9 +230,11 @@ async function travel(legs: Leg[], turnRate = 22) {
           n.computeWorldMatrix(true);
         const now = parts.map((part) => {
           const m = crew.joints.get(part.name)!.getWorldMatrix();
-          return [...part.points.values()].map((p) =>
-            Vector3.TransformCoordinates(p, m),
-          );
+          return [...part.points.values()].map((p) => {
+            const at = Vector3.TransformCoordinates(p, m);
+            at.y -= floor(at);
+            return at;
+          });
         });
         let sole = Infinity,
           cuff = Infinity,
@@ -568,3 +595,46 @@ it("follows a boot that is longer, wider and stiffer past the toe joint", async 
     crew.dispose();
   }
 });
+
+const STEEP = { from: 1, run: 7.5, rise: 5.012 },
+  EASY = { from: 1, run: 10, rise: 5.012 };
+const down = (stairs: Flight) => ({ ...stairs, rise: -stairs.rise });
+it.each([
+  ["up steep stairs", STEEP, 1.4, WALK_SPEED_MPS],
+  ["down steep stairs", down(STEEP), 1.4, WALK_SPEED_MPS],
+  ["up easy stairs", EASY, 1.4, WALK_SPEED_MPS],
+  ["down easy stairs", down(EASY), 1.4, WALK_SPEED_MPS],
+  ["up steep stairs slowly", STEEP, 3, 1.8],
+  ["down steep stairs slowly", down(STEEP), 3, 1.8],
+] as const)(
+  "puts its feet on the steps %s, and stands on them",
+  async (_, stairs, seconds, speed) => {
+    const { seen, drags, landings } = await travel(
+      [
+        [seconds, 0, speed],
+        [0.9, 0, 0],
+      ],
+      22,
+      stairs,
+    );
+    if (process.env.MEASURE)
+      console.log(
+        "@@",
+        _,
+        seen.filter((s) => s.sole < -0.004).length,
+        Math.max(...drags).toFixed(4),
+        landings,
+        seen.at(-1),
+      );
+    // A toe may brush an edge for a moment as it pushes off, but no sole stands in a step.
+    expect(seen.filter((s) => s.sole < -0.004).length).toBeLessThan(5);
+    expect(Math.max(...drags)).toBeLessThan(0.006);
+    expect(landings).toBeGreaterThan(6);
+    for (const s of seen.slice(-10)) {
+      expect(Math.abs(s.sole)).toBeLessThan(0.003);
+      expect(s.slide).toBeLessThan(0.001);
+      expect(s.jump).toBeLessThan(3);
+    }
+  },
+  30000,
+);

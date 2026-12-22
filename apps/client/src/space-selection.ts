@@ -52,10 +52,15 @@ export function contactPanel(
     s = Math.sin(source.heading);
   const distance = Math.hypot(x, y);
   const tier = intel?.tier ?? 0;
-  const locked = "— Scan required";
+  const locked = "Scan required";
   const stats: ObjectDetailsState["stats"][number][] = [];
   const add = (label: string, value: string, meter?: number) =>
-    stats.push({ label, value, meter });
+    stats.push({
+      label,
+      value,
+      meter,
+      ...(value === locked ? { unknown: true } : {}),
+    });
   const heading = (angle: number) =>
     (((Math.round((-angle * 180) / Math.PI) % 360) + 360) % 360) + "°";
   add(

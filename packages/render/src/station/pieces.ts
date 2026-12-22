@@ -12,8 +12,11 @@
 import type {
   StationDoorKind,
   StationLinkKind,
+  StationRect,
+  StationPlan,
 } from "@sidereal/content/station-plan";
 import type { StationSink } from "./geometry";
+import type { StationRoomStyle } from "./layout";
 
 export const STATION_CUT_M = 1.1;
 export const STATION_WALL_FACE_M = 0.125;
@@ -37,12 +40,19 @@ export const STATION_OPENING_HEIGHT_M: Record<
   berth: 2.6,
 };
 
-export interface StationWallSpec {
+/** Picks one of several looks; the plain boxes do without. */
+export interface StationLookSpec {
+  seed?: number;
+  style?: StationRoomStyle;
+}
+export interface StationWallSpec extends StationLookSpec {
   length: number;
   height: number;
   /** The near side of the camera: only the lowest 1.1 m stands. */
   low: boolean;
   outer: boolean;
+  /** Spans along the wall where furniture stands: no ribs, no equipment. */
+  plain?: readonly (readonly [number, number])[];
 }
 export interface StationOpeningSpec {
   width: number;
@@ -60,10 +70,22 @@ export interface StationFixtureSpec {
 }
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
-const floor: StationPiece<{ w: number; d: number; bay: boolean }> = (
-  sink,
-  { w, d, bay },
-) => {
+export interface StationFloorSpec extends StationLookSpec {
+  w: number;
+  d: number;
+  bay: boolean;
+  /** Metres of its edges with a wall on them, or with a door. Side 0 is y = 0,
+   * then x = w, y = d and x = 0; each runs with the floor to its left. */
+  walls?: readonly {
+    side: 0 | 1 | 2 | 3;
+    from: number;
+    to: number;
+    door?: boolean;
+  }[];
+  /** A street or a hall that many rooms open to. */
+  street?: boolean;
+}
+const floor: StationPiece<StationFloorSpec> = (sink, { w, d, bay }) => {
   sink.plate(
     "dark",
     [
@@ -288,10 +310,16 @@ const bayMouth: StationPiece<{ length: number }> = (sink, { length }) => {
   sink.box("secondary", [0, 0.2, 0], [length, 0.5, 0.03]);
 };
 
-const link: Record<
-  StationLinkKind,
-  StationPiece<{ w: number; d: number; from: number; to: number; at: number }>
-> = {
+export interface StationLinkSpec {
+  w: number;
+  d: number;
+  from: number;
+  to: number;
+  at: number;
+  /** Which one it is, for pieces that draw its real doors and steps. */
+  of: { plan: StationPlan; id: string; deck: number };
+}
+const link: Record<StationLinkKind, StationPiece<StationLinkSpec>> = {
   // `from` and `to` are the floors it joins, `at` the deck being drawn.
   stair(sink, { w, d, from, to, at }) {
     const along = d >= w,
@@ -384,7 +412,8 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
   },
   platform(sink, { size: [w, d, h] }) {
     sink.box("metal", [-w / 2, -d / 2, 0], [w / 2, d / 2, h], { skip: "d" });
-    sink.box("accent", [-w / 2, -d / 2, h], [w / 2, d / 2, h + 0.02], {
+    // Grey, like the covers: in the arena red only ever means danger.
+    sink.box("trim", [-w / 2, -d / 2, h], [w / 2, d / 2, h + 0.02], {
       shade: 0.7,
     });
   },
@@ -393,7 +422,7 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
       skip: "ud",
       shade: 0.8,
     });
-    sink.box("accent", [-w / 2, -d / 2, h - 0.12], [w / 2, d / 2, h]);
+    sink.box("trim", [-w / 2, -d / 2, h - 0.12], [w / 2, d / 2, h]);
   },
   "armoury-crate"(sink, { size: [w, d, h] }) {
     sink.box("secondary", [-w / 2, -d / 2, 0], [w / 2, d / 2, h - 0.2], {
@@ -438,6 +467,8 @@ const roof: StationPiece<{
   d: number;
   room: string;
   bay: boolean;
+  /** Where a name is painted, x0, y0, x1, y1: low and flat, no machines. */
+  clear?: readonly StationRect[];
 }> = (sink, { w, d, bay }) => {
   sink.box("metal", [0, 0, -0.6], [w, d, 0], { skip: "d", shade: 0.55 });
   const inset = Math.min(1, w / 8, d / 8);
@@ -460,10 +491,19 @@ const roofEdge: StationPiece<{ length: number }> = (sink, { length }) => {
     sink.box("emit_b", [x, -0.32, 0.1], [x + 1.2, -0.3, 0.25]);
 };
 /** Outer wall of one deck, the outside at -Y, floor at 0. */
-const hull: StationPiece<{ length: number; height: number }> = (
-  sink,
-  { length, height },
-) => {
+const hull: StationPiece<
+  {
+    length: number;
+    height: number;
+    /** Two digits painted large on long walls. */
+    /** Painted large on one panel; without it no panel is kept for it. */
+    section?: string;
+    /** Rooms open to the public behind it: lit windows. */
+    glass?: boolean;
+    /** Carries the long stripe that runs round the station. */
+    stripe?: boolean;
+  } & StationLookSpec
+> = (sink, { length, height }) => {
   sink.box("primary", [0, -0.25, -0.6], [length, 0, height], {
     skip: "ud",
     shade: 0.75,

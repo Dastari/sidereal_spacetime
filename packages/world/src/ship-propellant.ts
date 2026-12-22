@@ -5,6 +5,7 @@ import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems
 import { POWER_STEP_SECONDS, type PowerDevice } from "@sidereal/sim/ship-power";
 import { serviceStation } from "./ship-service-station";
 import { effectsOf } from "./progression";
+import { fuelIsShown, syncFuel } from "./shown-figures";
 import { overdriveLoad, type OverdriveMode } from "@sidereal/sim/afterburner";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -71,6 +72,7 @@ export function applyPropulsionLoad(
   const mode = (db.shipAfterburner?.shipId.find(shipId)?.mode ??
     "") as OverdriveMode;
   const { jetUse } = effectsOf(db, db.station?.shipId.find(shipId)?.occupantId);
+  let changed = !fuelIsShown(db, shipId);
   for (const d of devices) {
     const part = defs.get(d.definition.split("@")[0])!;
     if (part.fluids.fuelCapacityL > 0) {
@@ -78,8 +80,10 @@ export function applyPropulsionLoad(
       if (!device) continue;
       const capacityL = part.fluids.fuelCapacityL;
       // Pinned tanks that predate fuel accounting start at their former nominal load.
+      const store = stores.get(device.id);
+      changed ||= !store;
       const row =
-        stores.get(device.id) ??
+        store ??
         db.shipPropellant.insert({
           id: device.id,
           shipId,
@@ -94,9 +98,11 @@ export function applyPropulsionLoad(
         (refilling ??= !!serviceStation(db, shipId))
       )
         remainingL = Math.min(capacityL, remainingL + capacityL / 10);
+      const same = remainingL === row.remainingL && capacityL === row.capacityL;
+      changed ||= !same;
       tanks.set(
         d.id,
-        remainingL === row.remainingL && capacityL === row.capacityL
+        same
           ? row
           : db.shipPropellant.id.update({ ...row, capacityL, remainingL }),
       );
@@ -137,11 +143,13 @@ export function applyPropulsionLoad(
       const tank = tanks.get(id);
       if (!tank) continue;
       const draw = Math.min(used, tank.remainingL);
-      if (draw > 0)
+      if (draw > 0) {
         db.shipPropellant.id.update({
           ...tank,
           remainingL: tank.remainingL - draw,
         });
+        changed = true;
+      }
       used -= draw;
       available += tank.remainingL - draw;
     }
@@ -150,6 +158,7 @@ export function applyPropulsionLoad(
       if (rates.has(id))
         supply.set(id, budget > 0 ? Math.min(1, available / budget) : 0);
   }
+  if (changed) syncFuel(db, shipId);
   return (d: PowerDevice, connected: number) =>
     d.definition.startsWith("ion-drive.")
       ? 1

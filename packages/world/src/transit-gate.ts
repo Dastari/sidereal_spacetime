@@ -22,6 +22,7 @@
  *   `shipWorldMotion` and every aboard character's `worldAdmission.systemId`
  *   (owner + admitted passengers) in one transaction.
  */
+import { dropJets } from "./shown-figures";
 import {
   SenderError,
   type Infer,
@@ -29,6 +30,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { saveShipMotion } from "./ship-place";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -439,6 +441,7 @@ function clearPilotAndShipInputs(
     for (const id of toDelete) {
       ctx.db.actuatorOutput.id.delete(id);
     }
+    dropJets(ctx.db, shipId);
   }
 }
 
@@ -450,7 +453,7 @@ function lockShipVelocityDuringTransit(
   clearPilotAndShipInputs(ctx, pilotCharacterId, shipId);
   const motion = ctx.db.shipWorldMotion.shipId.find(shipId);
   if (motion && (motion.vx !== 0 || motion.vy !== 0 || motion.omega !== 0)) {
-    ctx.db.shipWorldMotion.shipId.update({
+    saveShipMotion(ctx.db, {
       ...motion,
       vx: 0,
       vy: 0,
@@ -520,7 +523,7 @@ function commitShipArrival(
         ? destSystemTick
         : motion.serverTick + 1n;
 
-    ctx.db.shipWorldMotion.shipId.update({
+    saveShipMotion(ctx.db, {
       ...motion,
       systemId: event.destinationSystemId,
       cellX: BigInt(cell.cellX),

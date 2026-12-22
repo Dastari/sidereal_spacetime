@@ -6,6 +6,7 @@ import { WALK_SPEED_MPS } from "../packages/sim/src/index";
 import { prefabFlightModel } from "../packages/sim/src/prefab-flight";
 import { prefabPilotPose } from "../packages/sim/src/construction-pilot";
 import { prefabWalkRoute } from "../packages/sim/src/prefab-construction";
+import { enterOnFreshPower } from "../apps/client/src/pilot-power";
 import { traversalWait as wait } from "./traversal-smoke";
 
 /** The starter ship the standard smoke configures (the owner-picked Wren). */
@@ -141,9 +142,7 @@ type EventTable = {
 };
 
 /**
- * Wake immediately when SpacetimeDB delivers a fresh power/flight row update
- * instead of burning up to 40 ms in `traversalWait` polling against the
- * server's 100 ms power-freshness window. Falls back to `traversalWait` for
+ * Wake when SpacetimeDB delivers a power or flight row. Falls back to `traversalWait` for
  * minimal test doubles that omit event registration methods.
  */
 async function waitForPilotReadiness(
@@ -201,19 +200,13 @@ async function waitForPilotReadiness(
 }
 
 export async function acquireNativePilot(c: DbConnection) {
-  // Wait for a newly observed powered solve. The actor-filtered power view is
-  // already server-freshness checked. Its tick is floor(solvedMicros / 50_000),
-  // not the exact solve timestamp: local wall-clock age adds quantization, clock
-  // skew and delivery latency, so it cannot impose a tighter freshness gate.
-  // The single entry command below still receives exact server-time, station
-  // proximity, access and power validation; never retry an authority rejection.
+  // The entry command still receives exact server-time, station proximity, access and power
+  // validation. It is repeated only while the server says that its power solve is too old:
+  // somebody who is not seated does not see the tick of the last solve (#512).
   const currentFlight = () => {
     const shipId = [...c.db.ownCharacters.iter()][0]?.shipId;
     return [...c.db.ownAuthoredFlights.iter()].find((f) => f.shipId === shipId);
   };
-  const initial = currentFlight();
-  const initialPowerTick =
-    (initial && c.db.ownShipPower.shipId.find(initial.shipId)?.tick) ?? 0n;
   let lastReadiness: Record<string, unknown> = {};
   const ready = () => {
     const flight = currentFlight();
@@ -225,21 +218,19 @@ export async function acquireNativePilot(c: DbConnection) {
       flightAdmitted: flight?.flightAdmitted,
       physicsStatus: physics?.status,
       corePowered: power?.corePowered,
-      newPoweredTickObserved: !!power && power.tick > initialPowerTick,
     };
     return (
       !!flight?.active &&
       flight.flightAdmitted &&
       physics?.status === "ready" &&
-      !!power?.corePowered &&
-      power.tick > initialPowerTick
+      !!power?.corePowered
     );
   };
   try {
     await waitForPilotReadiness(
       c,
       ready,
-      "starter fresh powered tick and compiled flight ready",
+      "starter powered and compiled flight ready",
     );
   } catch (error) {
     console.error(
@@ -252,12 +243,13 @@ export async function acquireNativePilot(c: DbConnection) {
     f?.active && f.flightAdmitted,
     "starter ship has accepted active flight admission",
   );
-  // Send one command; a real authority failure still fails the smoke.
-  await c.reducers.enterAuthoredPilot({
+  const entry = {
     stationId: f.stationId,
     expectedStationRevision: f.stationRevision,
     operationId: crypto.randomUUID(),
-  });
+  };
+  // One request; a real authority failure still fails the smoke.
+  await enterOnFreshPower(() => c.reducers.enterAuthoredPilot(entry), ready);
   await wait(
     () => currentFlight()?.seatState === "seated",
     "native pilot entry",
