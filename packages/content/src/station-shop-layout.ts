@@ -177,19 +177,22 @@ function shelve(
     provision(o.definitionId)
       ? (["food-case", ...PLACES.island] as const)
       : PLACES[showsIn(o.definitionId)];
-  // One of every section, then the second of every section, and so on: where
-  // places are few, no section is left out.
+  // One of every section and part of the body, then the second of each, and so
+  // on: where places are few, none is left out.
   const seen = new Map<string, number>();
   const inTurn = offers
     .map((o) => {
-      const n = seen.get(o.section) ?? 0;
-      seen.set(o.section, n + 1);
+      const { equipSlot } = inventoryDefinition(o.definitionId);
+      const group = `${o.section}/${equipSlot ?? ""}`;
+      const n = seen.get(group) ?? 0;
+      seen.set(group, n + 1);
       return { o, n };
     })
     .sort((a, b) => a.n - b.n)
     .map(({ o }) => o);
   // In the window: the first good of the first sections, besides its shelf.
-  for (const o of inTurn.slice(0, seen.size)) put(o, ["stand"]);
+  for (const o of inTurn.slice(0, new Set(offers.map((o) => o.section)).size))
+    put(o, ["stand"]);
   // A figure for every chest piece, suit and uniform; no stand stays empty.
   const dressy = ["chest", "uniform"].flatMap((slot) =>
     offers.filter(
@@ -198,7 +201,12 @@ function shelve(
   );
   while (dressy.length && free.some((f) => f.kind === "mannequin"))
     for (const o of dressy) put(o, ["mannequin"]);
-  for (const o of inTurn) put(o, wanted(o));
+  // What stands in the window or on a figure waits for the others.
+  const shown = new Set(out.map((d) => d.definitionId));
+  for (const again of [false, true])
+    for (const o of inTurn)
+      if (shown.has(o.definitionId) === again && out.length < MOST_DISPLAYS)
+        put(o, wanted(o));
   // A long gun lying on a short shelf would look like a toy, so only a case or
   // a rack repeats it.
   const again = (o: ShopOffer): readonly ShopPieceKind[] =>

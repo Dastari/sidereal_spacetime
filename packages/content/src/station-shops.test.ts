@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { INVENTORY_DEFINITIONS, OPERATOR_ITEM_KITS } from "./inventory";
+import { evaRating } from "./crew-wardrobe";
+import {
+  INVENTORY_DEFINITIONS,
+  inventoryDefinition,
+  OPERATOR_ITEM_KITS,
+} from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import { SHIP_PART_DEFINITIONS } from "./ship-part-items";
 import { CARGO_CONTAINER_SPECS } from "./cargo-containers";
@@ -91,6 +96,18 @@ describe("station shops", () => {
       expect(prices).toEqual([...prices].sort((a, b) => a - b));
     }
   });
+  it("keeps fine and legendary pieces off the shelves", () => {
+    const ids = STATION_SHOPS.flatMap((s) =>
+      shopOffers(s).map((o) => o.definitionId),
+    );
+    expect(ids).toContain("wardrobe-armor-chest-cordon-uncommon");
+    for (const id of ids) expect(id).not.toMatch(/rare|superior|epic-|legend-/);
+    // A shop still knows what it is, so whoever finds one can sell it.
+    const found = INVENTORY_DEFINITIONS.find((d) =>
+      d.id.startsWith("wardrobe-legend-"),
+    )!;
+    expect(shopGoods(found)).toBe("armour");
+  });
   it("charges the same for the same slot whatever it looks like", () => {
     const chests = shopOffers(stationShop("armour")!).filter(
       (o) =>
@@ -99,7 +116,15 @@ describe("station shops", () => {
           .equipSlot === "chest",
     );
     expect(chests.length).toBeGreaterThan(1);
-    expect(new Set(chests.map((o) => o.price)).size).toBe(1);
+    // Only a chest that seals against vacuum costs more.
+    for (const seals of [false, true])
+      expect(
+        new Set(
+          chests
+            .filter((o) => !!evaRating(o.definitionId) === seals)
+            .map((o) => o.price),
+        ).size,
+      ).toBe(1);
   });
   it("carries a flight mass for food, drink and ship parts", () => {
     for (const p of SHIP_PART_DEFINITIONS)
@@ -161,16 +186,31 @@ describe("shop layout", () => {
         }
     }
   });
-  it("shows every good of every shop, and leaves no shelf bare", () => {
+  it("shows every good there is a place for, and leaves no shelf bare", () => {
     for (const shop of STATION_SHOPS) {
       if (!("room" in shop.place)) continue;
       const layout = shopLayout(KEYSTONE, shop)!;
       const shown = new Set(layout.displays.map((d) => d.definitionId));
-      for (const offer of shopOffers(shop))
-        expect(
-          shown.has(offer.definitionId),
-          `${shop.id} ${offer.definitionId}`,
-        ).toBe(true);
+      const offers = shopOffers(shop);
+      if (offers.length <= 60)
+        for (const offer of offers)
+          expect(
+            shown.has(offer.definitionId),
+            `${shop.id} ${offer.definitionId}`,
+          ).toBe(true);
+      else
+        // More goods than places: something of every section and body part.
+        for (const offer of offers)
+          expect(
+            offers.some(
+              (o) =>
+                shown.has(o.definitionId) &&
+                o.section === offer.section &&
+                inventoryDefinition(o.definitionId).equipSlot ===
+                  inventoryDefinition(offer.definitionId).equipSlot,
+            ),
+            `${shop.id} ${offer.definitionId}`,
+          ).toBe(true);
       expect(layout.displays.length).toBeLessThanOrEqual(100);
       const slots = layout.pieces.reduce(
         (n, p) => n + (SHOP_PIECE_SLOTS[p.kind]?.slots.length ?? 0),

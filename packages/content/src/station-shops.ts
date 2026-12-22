@@ -6,6 +6,7 @@ import {
 } from "./inventory";
 import { crewWardrobeItem, evaRating } from "./crew-wardrobe";
 import { STUDY_RP_WEARABLES } from "./crew-study-equipment";
+import { ARSENAL_PARTS } from "./crew-arsenal";
 import { provision } from "./provisions";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
 import { shipPart } from "./ship-part-items";
@@ -92,12 +93,23 @@ const SHIP_AMMO = new Set(SHIP_AMMO_DEFINITIONS.map((d) => d.id));
 const roundPrice = (id: string) =>
   SHIP_AMMO.has(id) ? shipAmmoPrice(id.slice("ship-ammo-".length)) : undefined;
 
+const arsenalPart = (d: InventoryDefinition) => {
+  const part = d.wardrobeId && crewWardrobeItem(d.wardrobeId)?.study?.id;
+  return part ? ARSENAL_PARTS[part] : undefined;
+};
+/** Finer pieces are found or made, not bought new; shops do buy them used. */
+const SHOP_QUALITIES = new Set(["common", "uncommon"]);
+const isShopQuality = (d: InventoryDefinition) =>
+  !/^(epic|legend)-/.test(d.id) &&
+  SHOP_QUALITIES.has(arsenalPart(d)?.quality ?? "common");
+
 /** What kind of goods an item is. Undefined: no shop carries it. */
 export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
   if (RETIRED(d)) return undefined;
   const wearable = d.wardrobeId ? crewWardrobeItem(d.wardrobeId) : undefined;
   if (wearable)
-    return evaRating(d.id)
+    // Armour that also seals stays armour; the EVA shop has the suits made for it.
+    return evaRating(d.id) && !arsenalPart(d)
       ? "eva"
       : d.storage
         ? "bag"
@@ -183,8 +195,8 @@ export function basePrice(
     price =
       150 + (4000 * hit) / weapon.cooldownMs + weapon.rangeMeters * 3 + hit * 2;
   } else if (d.equipSlot && WORN_PRICE[d.equipSlot] !== undefined)
-    // The same slot always costs the same: a look is never worth more.
-    price = WORN_PRICE[d.equipSlot]! * (goods === "eva" ? 1.5 : 1);
+    // A look is never worth more; only a piece that seals against vacuum is.
+    price = WORN_PRICE[d.equipSlot]! * (evaRating(d.id) ? 1.5 : 1);
   else price = 60 + d.massKg * 45;
   return round(price * (1 + 0.1 * Math.max(0, (levelOf(d.id) ?? 1) - 1)));
 }
@@ -543,6 +555,7 @@ export function buildShopOffers(
           return (
             goods &&
             rule.goods?.includes(goods) &&
+            isShopQuality(d) &&
             !(
               d.legacy &&
               d.crewItemId &&
