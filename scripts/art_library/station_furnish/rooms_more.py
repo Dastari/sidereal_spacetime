@@ -56,8 +56,10 @@ def liner():
     for y in (3.4, 6.8):
         r.seats(12.0, y, 0, 3)
         r.seats(21.4, y + 0.98, 180, 3)
-        r.seats(23.6, y, 0, 3)
-        r.seats(33.0, y + 0.98, 180, 3)
+        n = 3 if y < 5 else 2  # the name of berth L2 lies behind the shorter row
+        x = 23.6 if y < 5 else 22.9
+        r.seats(x, y, 0, n)
+        r.seats(x + 3 * n + 0.4, y + 0.98, 180, n)
     run = r.along(["hero.end.l", "hero.mid.2", "hero.mid.2", "hero.end.r"], 24.0, 14.6)
     for i in (1, 2):
         r.on(run[i], "top.1", "top.monitor", 180)
@@ -72,7 +74,7 @@ def liner():
     r.wall("n", 22.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
     r.wall("s", 2.0, ["vend.drink", "vend.snack", 0.3, "bin.sort", 0.5, "rack.news", 1.0, "bench.2", "bench.2", 0.6, "locker.row.2", "locker.row.2"])
     r.wall("n", 1.0, ["bench.2", "bench.2", 0.3, "vend.drink"])
-    r.hedge(22.5, 5.4, 90)
+    r.hedge(22.5, 5.1, 90)
     r.person("crew.c", 26.2, 15.8, 0)
     r.person("crew.a", 26.6, 13.4, 180)
     r.person("sit.b", 14.7, 3.3, 0)
@@ -396,17 +398,17 @@ def drones():
 def street():
     """Freight Street: vehicles keep to the west side."""
     r = Room("street", window=(0, 60, 10, 86))
-    for y, k in ((108.5, "a"), (90.5, "b"), (88.0, "a"), (84.0, "c"), (70.4, "b"), (54.0, "a"), (51.4, "b"), (38.0, "a"), (24.0, "b"), (21.4, "a"), (3.2, "b")):
+    for y, k in ((108.5, "a"), (90.5, "b"), (88.0, "a"), (84.0, "c"), (55.2, "a"), (49.2, "b"), (38.0, "a"), (24.0, "b"), (21.4, "a")):
         r.wall("e", y - 1, ["crate.stack." + k])
     for y in (81.0, 57.0, 19.0, 6.0):
         r.wall("e", y - 0.7, ["barrel.4"])
     for y in (105.0, 72.8, 41.0, 17.0):
         r.wall("e", y - 0.5, ["cabinet.power", "bin.sort"])
-    for y in (86.0, 53.0, 24.5):
+    for y in (94.6, 86.0, 24.5):
         r.put("lifter", 6.6, y, 100)
         r.put("pallet", 6.9, y + 1.9, 10, "cargo:amber")
         r.put("crate.m", 6.9, y + 1.9, 10, "cargo:white", 0.16)
-    for y in (79.0, 50.0, 36.0):
+    for y in (100.0, 79.0, 47.2):
         r.put("trolley", 7.5, y, 80)
         r.put("crate.s", 7.5, y, 80, "cargo:amber", 0.315)
     r.person("crew.b", 7.6, 85.0, 90)
@@ -833,7 +835,7 @@ def view():
     r = Room("view")
     for x in (2.2, 9.0, 24.0, 31.0):
         r.seats(x + 6.4, 1.6, 180, 2)
-        if x < 30:  # the stair to the arena comes out behind the last block
+        if x < 20:  # the stair to the arena and the lift come out behind the others
             r.seats(x + 6.4, 3.6, 180, 2)
     r.green(20.0, 1.4)
     r.wall("n", 2.0, ["vend.drink", "vend.snack", 0.3, "bin.sort", 0.4, "bench.2"])

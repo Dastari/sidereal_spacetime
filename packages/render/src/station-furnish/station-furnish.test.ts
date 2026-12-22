@@ -1,3 +1,4 @@
+import { stationFloor } from "@sidereal/sim/station-floor-signs";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
@@ -265,5 +266,47 @@ describe("station furniture", () => {
             }
           });
     }
+  });
+  it("stands beside the painted lines and words of the floor", () => {
+    const { plan, furnish } = stationStructure("keystone", 1)!,
+      floor = stationFloor(plan, furnish),
+      bare = new Set(stationFloor(plan).missing),
+      covered: string[] = [];
+    const over = (room: string, [x, y]: readonly [number, number], m: number) =>
+      (furnish!.blockers[room] ?? []).some(([bx, by, w, d, , turnDeg = 0]) => {
+        const turn = (turnDeg * Math.PI) / 180,
+          c = Math.cos(turn),
+          s = Math.sin(turn),
+          dx = x - bx,
+          dy = y - by;
+        return (
+          Math.abs(dx * c + dy * s) < w / 2 + m &&
+          Math.abs(dy * c - dx * s) < d / 2 + m
+        );
+      });
+    for (const { line, room, points } of floor.runs)
+      points.slice(1).forEach((to, i) => {
+        const from = points[i]!,
+          steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / 0.2);
+        for (let k = 0; k <= steps; k++) {
+          const t = steps ? k / steps : 0;
+          if (
+            over(
+              room,
+              [
+                from[0] + (to[0] - from[0]) * t,
+                from[1] + (to[1] - from[1]) * t,
+              ],
+              0.1,
+            )
+          )
+            covered.push(`${line} in ${room}`);
+        }
+      });
+    for (const { id, room, at } of floor.prints)
+      if (over(room, at, 0)) covered.push(id);
+    expect([...new Set(covered)]).toEqual([]);
+    // Every word that has a place in empty rooms still has one.
+    expect(floor.missing.filter((id) => !bare.has(id))).toEqual([]);
   });
 });
