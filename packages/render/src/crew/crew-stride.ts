@@ -99,6 +99,10 @@ const TIDY_TWIST = 0.14;
 const CLEARANCE = 0.035;
 /** The edge of the sole takes over from the toe hinge once it reaches this much further out. */
 const EDGE = 0.022;
+/** A body thrown into reverse has a foot under it again this soon, seconds, if its legs can move
+ * this many times faster than the stride for that long. */
+const CATCH = 0.13,
+  RUSH = 1.7;
 /** Closer to the deck than this counts as touching it. */
 const TOUCH = 0.005;
 
@@ -235,7 +239,9 @@ export function createCrewStride(
   const pace = new Spring(),
     course = new Spring(),
     /** The direction the steps are authored for. */
-    heeding = new Spring();
+    heeding = new Spring(),
+    hurry = new Spring();
+  hurry.set(1);
   /** How much of the stride a held item's trunk takes on, and whether it turns with the hips. */
   const rides = new Spring(),
     turns = new Spring(),
@@ -338,6 +344,7 @@ export function createCrewStride(
     owed = false;
     moving = false;
     phase = lag = speed = 0;
+    hurry.set(1);
     source = upperSource = "";
     for (const s of [pace, course, heeding, ...pelvisOffset, drop, shift])
       s.set(0);
@@ -577,8 +584,27 @@ export function createCrewStride(
           ? lastCycles
           : travelled.length() / blend!.stride;
         lastCycles = cycles;
-        if (moving) phase = wrap01(phase + Math.min(0.2, cycles));
-        playback = blend!.playback;
+        // Sent back the way it came with both feet up, an aiming body needs one under it at once:
+        // the foot that is nearer to landing hurries there, and the cycle goes on from that step.
+        // Anyone else turns round, which their legs are busy with already.
+        let rush = 1;
+        if (
+          moving &&
+          cycles > 0 &&
+          input.aiming &&
+          thrown < 0.4 &&
+          !feet.some((f) => f.locked)
+        ) {
+          const next = 1 - Math.max(phase, wrap01(phase + 0.5));
+          rush = clamp(
+            ((next / cycles) * dt) / Math.max(dt, CATCH - thrown),
+            1,
+            RUSH,
+          );
+        }
+        hurry.to(rush, rush > hurry.x ? 0.02 : 0.03, dt);
+        if (moving) phase = wrap01(phase + Math.min(0.2, cycles * hurry.x));
+        playback = blend!.playback * hurry.x;
         const amplitude = moving ? blend!.amplitude : 0;
         idleTime += dt;
         const rest = still[stance];
@@ -932,10 +958,13 @@ export function createCrewStride(
             return Vector3.Distance(v2, v3) - (f.l1 + f.l2) - give;
           };
           if (!f.locked && wants && (gap < TOUCH || near)) {
-            // A foot about to be pulled straight off its spot again stays up instead.
-            if (moving && stretch(f.offX.x, f.offZ.x, outlook) > 0)
+            // A foot about to be pulled straight off its spot again stays up instead, clear of
+            // the deck it would skim along with the body.
+            if (moving && stretch(f.offX.x, f.offZ.x, outlook) > 0) {
               f.released = true;
-            else {
+              f.lift.x = Math.max(f.lift.x, LET_GO - authoredGap);
+              f.lift.v = Math.max(f.lift.v, 0);
+            } else {
               hold(tilt > 0.02);
               f.locked = true;
             }
