@@ -60,11 +60,50 @@ import {
   runBatch,
   type Workcell,
 } from "@sidereal/sim/manufacturing";
+import {
+  addLoad,
+  takeLoads,
+  trimLoads,
+  type PartLoads,
+} from "@sidereal/sim/batch-credit";
+import { effectsOf, payBatch } from "./progression";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Binding = NonNullable<ReturnType<typeof prefabBindingOf>>;
 type Point = [number, number];
-type State = { stock: Bill; bench: Workcell; bay?: RepairBay };
+type State = {
+  stock: Bill;
+  bench: Workcell;
+  bay?: RepairBay;
+  /** Who loaded the parts in `stock`, and those of the batch now being made (#471). */
+  loads?: PartLoads;
+  maker?: string;
+  /** When each of them last used this bay or was aboard for a finished batch, in milliseconds. */
+  seen?: Record<string, number>;
+};
+/** Remember that a loader is here now, and forget everyone who has nothing left in the bay. */
+function noteSeen(state: State, characterId: string, nowMs: number) {
+  const working = new Set(
+    Object.values(state.loads ?? {}).flatMap((l) => l.map(({ by }) => by)),
+  );
+  if (state.maker) working.add(state.maker);
+  const seen = Object.fromEntries(
+    Object.entries({ ...state.seen, [characterId]: nowMs }).filter(([id]) =>
+      working.has(id),
+    ),
+  );
+  if (Object.keys(seen).length) state.seen = seen;
+  else delete state.seen;
+}
+const nowMsOf = (ctx: Context) =>
+  Number(ctx.timestamp.microsSinceUnixEpoch / 1000n);
+const BATCH_NAMES = {
+  "repair-drone": "repair drone made",
+  "patch-kit": "patch kits made",
+} as const;
+const CRAFT_PARTS: ReadonlySet<string> = new Set(
+  Object.values(REPAIR_RECIPES).flatMap((r) => Object.keys(r.inputs)),
+);
 type Row = NonNullable<
   ReturnType<Context["db"]["shipRepairBay"]["deviceId"]["find"]>
 >;
@@ -281,13 +320,16 @@ export function setRepairBay(
   if (currentRevision !== args.expectedRevision)
     throw new SenderError("Repair bay settings changed");
   if (currentEnabled !== args.enabled) {
-    if (row)
+    if (row) {
+      const state = unpack(row);
+      noteSeen(state, actor.id, nowMsOf(ctx));
       db.shipRepairBay.deviceId.update({
         ...row,
+        stateJson: JSON.stringify(state),
         enabled: args.enabled,
         revision: row.revision + 1n,
       });
-    else
+    } else
       db.shipRepairBay.insert({
         deviceId: device.id,
         shipId: device.shipId,
@@ -446,6 +488,8 @@ export function transferRepairStock(
           },
         );
         state.stock[args.definitionId] = currentStock + itemQty;
+        if (CRAFT_PARTS.has(args.definitionId))
+          addLoad((state.loads ??= {}), args.definitionId, a.actor.id, itemQty);
       } else {
         if (args.quantity > currentStock)
           throw new SenderError("Insufficient repair bay stock");
@@ -566,7 +610,9 @@ export function transferRepairStock(
         const remaining = currentStock - args.quantity;
         if (remaining > 0) state.stock[args.definitionId] = remaining;
         else delete state.stock[args.definitionId];
+        if (state.loads) trimLoads(state.loads, args.definitionId, remaining);
       }
+      noteSeen(state, a.actor.id, nowMsOf(ctx));
 
       const nextRow = {
         deviceId: device.id,
@@ -858,8 +904,37 @@ export function prepareRepairBays(
           }
       }
       if (crafting) {
-        if (build) queueRepairBatch(bench, stock, build);
+        if (build) {
+          state.maker =
+            state.loads &&
+            takeLoads(state.loads, stock, REPAIR_RECIPES[build].inputs);
+          queueRepairBatch(bench, stock, build);
+          bench.job!.remainingMs = Math.round(
+            bench.job!.remainingMs * effectsOf(ctx.db, state.maker).craftTime,
+          );
+        }
+        const product = bench.job!.product;
         runBatch(bench, stock, 50, FACILITIES.fabricator_sm[0] * 50);
+        if (!bench.job) {
+          const { maker } = state;
+          if (maker) {
+            const loader = ctx.db.character.id.find(maker),
+              now = nowMsOf(ctx),
+              seen =
+                loader?.connected && loader.shipId === shipId
+                  ? now
+                  : (state.seen?.[maker] ?? now);
+            payBatch(
+              ctx,
+              maker,
+              product,
+              BATCH_NAMES[product as keyof typeof BATCH_NAMES],
+              BigInt(seen) * 1000n,
+            );
+            delete state.maker;
+            noteSeen(state, maker, seen);
+          }
+        }
         if (stock["repair-drone"] > 0) loadDrone(bay, stock);
       }
       const stockAfter = canonicalStockJson(stock);

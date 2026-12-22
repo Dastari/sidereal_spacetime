@@ -41,13 +41,26 @@ const JAMB_M = 3,
   FIRST_BAR_M = 13,
   BAR_STEP_M = 5.5;
 
+export interface CargoBayOptions {
+  /** Approach bars in front of the mouth. */
+  bars?: number;
+  /** Heads at the sides, on the wall and on booms that reach out. */
+  arms?: boolean;
+  booth?: boolean;
+  /** Metres along the mouth where a head hangs; each goes to the nearest free
+   * place under the header. None given: one in every second place. */
+  yokes?: readonly number[];
+  /** Where crates land: x0, y0, x1, y1. None given: beside the booth. */
+  landing?: readonly [number, number, number, number];
+}
+
 export function cargoBay(
   kit: StationKit,
   /** Metres of the mouth, whole fours. */
   width: number,
   /** Metres from the wall line to the back wall. */
   depth: number,
-  bars = 4,
+  { bars = 4, arms = true, booth = true, yokes, landing }: CargoBayOptions = {},
 ): CargoBay {
   if (width < CARGO_BAY_MIN_WIDTH_M || width % 4)
     throw new Error(`A cargo bay cannot be ${width} m wide`);
@@ -85,28 +98,42 @@ export function cargoBay(
     ["r", width + JAMB_M],
   ] as const) {
     const on = put(`dock.cargo.jamb.${side}`, x, 0);
+    bay.strobes.push(on("strobe").at);
+    if (!arms) continue;
     bay.emitters.push({ id: `side.${side}`, ...on("emitter") });
     const arm = put(`dock.tractor.arm.${side}`, ...on("arm").at, true);
     bay.emitters.push({ id: `arm.${side}`, ...arm("emitter") });
-    bay.strobes.push(on("strobe").at);
   }
-  for (let i = 0; i < width / 4; i++) {
+  const places = Array.from({ length: width / 4 }, (_, i) => i),
+    taken: number[] = [];
+  for (const at of yokes ?? places.filter((i) => i % 2).map((i) => i * 4 + 2)) {
+    const off = (i: number) => Math.abs(i * 4 + 2 - at),
+      free = places.filter((i) => !taken.includes(i));
+    if (!free.length) throw new Error("More beams than the mouth has places");
+    taken.push(free.reduce((a, b) => (off(b) < off(a) ? b : a)));
+  }
+  for (const i of places) {
     const on = put("dock.cargo.beam.4", i * 4, 0, 0, true);
     put("dock.cargo.sill.4", i * 4, 0);
     put("dock.cargo.field.4", i * 4, 0);
-    if (i % 2) {
+    if (taken.includes(i)) {
       const yoke = put("dock.tractor.yoke", ...on("yoke").at, true);
-      bay.emitters.push({ id: `top.${(i - 1) / 2}`, ...yoke("emitter") });
+      bay.emitters.push({ id: `top.${taken.indexOf(i)}`, ...yoke("emitter") });
     }
   }
   // The booth stands in the left corner, so the pads begin beside it.
-  for (let i = 0; i < width / 4 - 1; i++)
-    for (let j = 0; j < Math.floor((depth - 6) / 4); j++) {
-      const at: [number, number] = [4 + i * 4, 4 + j * 4];
+  const [x0, y0, x1, y1] = landing ?? [4, 4, width, depth - 2],
+    [nx, ny] = [Math.floor((x1 - x0) / 4), Math.floor((y1 - y0) / 4)] as const,
+    // In the middle of the zone, on whole metres of the floor grid.
+    left = landing ? Math.round((x0 + x1) / 2 - nx * 2) : x0,
+    front = landing ? Math.round((y0 + y1) / 2 - ny * 2) : y0;
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < ny; j++) {
+      const at: [number, number] = [left + i * 4, front + j * 4];
       bay.pads.push(at);
       put("dock.cargo.pad.4", ...at);
     }
-  bay.strobes.push(put("dock.cargo.booth", 0.4, 1)("strobe").at);
+  if (booth) bay.strobes.push(put("dock.cargo.booth", 0.4, 1)("strobe").at);
   for (const at of bay.strobes) put("dock.strobe", ...at);
   for (const { at, turn } of bay.emitters)
     bay.pieces.push({ id: "dock.tractor.head", at, turn, overhead: true });

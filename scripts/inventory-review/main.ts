@@ -39,6 +39,10 @@ const loot = () =>
     localY: 0,
     reachable: !far,
   })) as never;
+const comfort = {
+  reducedMotion: query.has("still"),
+  reducedFlash: query.has("still"),
+};
 const state = (): GameUIState => ({
   inventory,
   error,
@@ -55,7 +59,7 @@ const state = (): GameUIState => ({
   interior: true,
   receipts: 0,
   vistaId: "default",
-  reducedMotion: query.has("still"),
+  ...comfort,
   destinations: [],
   objectDetails: object,
   objectMenuAt:
@@ -124,7 +128,14 @@ const game = createGameUI(
     enter: nothing,
     rename: nothing,
     vista: nothing,
-    motion: nothing,
+    motion: (reducedMotion) => {
+      Object.assign(comfort, { reducedMotion });
+      game.update(state());
+    },
+    flash: (reducedFlash) => {
+      Object.assign(comfort, { reducedFlash });
+      game.update(state());
+    },
     camera: nothing,
     focusDestination: nothing,
     crew: nothing,

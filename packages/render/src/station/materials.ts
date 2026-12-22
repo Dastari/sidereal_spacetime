@@ -10,6 +10,7 @@ import {
   STATION_LAMP_GAIN,
   stationKitFaction,
   stationKitTables,
+  type StationKitPaint,
   type StationKitFaction,
   type StationKitRow,
 } from "../station-kit/paints";
@@ -33,8 +34,6 @@ const GLOWING = new Set<StationSlot>([
 /** Lamps of rows without a kit paint, against the gain of the kit (sRGB). */
 const PLAIN_LAMP = 0.77;
 type Paint = readonly [r: number, g: number, b: number];
-/** Colours 0..255 for the slots it changes. Glowing slots are lamp colours. */
-export type StationPaintSet = Partial<Record<StationSlot, Paint>>;
 const read = (hex: string, part = 1): Paint => [
   parseInt(hex.slice(1, 3), 16) * part,
   parseInt(hex.slice(3, 5), 16) * part,
@@ -103,7 +102,7 @@ export function createStationMaterials(
   scene: Scene,
   plan: StationPlan,
   /** Fixed paints, in rows from `STATION_PAINT_SET_ROW`. */
-  sets: readonly StationPaintSet[] = [],
+  sets: readonly StationKitPaint[] = [],
   /** Whose colours the walls, stripes and light lines wear. */
   factionId?: string,
 ) {
@@ -111,10 +110,7 @@ export function createStationMaterials(
     emissive = new Uint8Array(COLUMNS * ROWS * 4),
     finish = new Uint8Array(COLUMNS * ROWS * 4);
   for (let row = 0; row < ROWS; row++) {
-    const colors = {
-      ...paints(plan.districts[row]?.color ?? "#c9d6e8"),
-      ...sets[row - STATION_PAINT_SET_ROW],
-    };
+    const colors = paints(plan.districts[row]?.color ?? "#c9d6e8");
     STATION_SLOTS.forEach((slot, column) => {
       const rgb = colors[slot],
         texel = (row * COLUMNS + column) * 4;
@@ -130,7 +126,7 @@ export function createStationMaterials(
     });
   }
   /** Rows painted by the kit; districts keep a row each, to be lit alone. */
-  const wear = (paint: StationKitRow, row: number) => {
+  const wear = (paint: StationKitRow | StationKitPaint, row: number) => {
     const tables = stationKitTables([paint]),
       at = row * COLUMNS * 4;
     albedo.set(tables.albedo, at);
@@ -143,6 +139,7 @@ export function createStationMaterials(
       const district = plan.districts[row]?.id;
       wear(district === undefined ? faction : kitRow(faction, district), row);
     }
+  sets.forEach((paint, i) => wear(paint, STATION_PAINT_SET_ROW + i));
   roomPaints(plan).forEach(({ district, faction }, i) =>
     wear(kitRow(faction, district), plan.districts.length + i),
   );

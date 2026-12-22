@@ -45,7 +45,8 @@ test("every arsenal piece has the rarity of its own quality", () => {
   for (const { id } of INVENTORY_DEFINITIONS)
     if (id.startsWith("wardrobe-") && !arsenal.has(id))
       expect([id, itemRarity(id)]).toEqual([id, "common"]);
-  expect(itemRarity("legend-br71-treeline")).toBe("legendary");
+  // A Unique gun is always epic.
+  expect(itemRarity("legend-br71-treeline")).toBe("epic");
   expect(itemRarity("alloy-sheet")).toBe("common");
   expect(rarityLabel("alloy-sheet", ", ")).toBe("");
   expect(rarityLabel(HELMET, ", ")).toBe(", Legendary");

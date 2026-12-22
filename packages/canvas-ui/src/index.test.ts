@@ -118,6 +118,7 @@ function makeState(overrides: Partial<GameUIState> = {}): GameUIState {
     pending: false,
     vistaId: "default",
     reducedMotion: false,
+    reducedFlash: false,
     destinations: [
       { id: "dest-1", name: "Ceres Station", kind: "station", x: 1000, y: 200 },
     ],
@@ -134,6 +135,7 @@ function makeActions(overrides: Partial<GameUIActions> = {}): GameUIActions {
     rename: vi.fn(),
     vista: vi.fn(),
     motion: vi.fn(),
+    flash: vi.fn(),
     camera: vi.fn(),
     focusDestination: vi.fn(),
     crew: vi.fn(),

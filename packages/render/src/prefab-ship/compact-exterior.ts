@@ -8,6 +8,7 @@ import {
   type PaintBatch,
 } from "./distant-hull";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { patternTint } from "../surface-pattern";
 import { moldedLightRig } from "../molded-plastic";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -98,6 +99,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
     }
     const world = mesh.computeWorldMatrix(true);
     world.toNormalMatrix(normal);
+    const band = patternTint(mesh, mat);
     for (let i = 0; i < mesh.getTotalVertices(); i++) {
       const j = 3 * i,
         k = 4 * i,
@@ -123,6 +125,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       colors[c + 1] = tint.g * (paint?.[k + 1] ?? 1);
       colors[c + 2] = tint.b * (paint?.[k + 2] ?? 1);
       colors[c + 3] = 1;
+      if (band?.on(i)) colors.set(band.colour, c);
     }
     const ccw =
       (mesh.sideOrientation ===
