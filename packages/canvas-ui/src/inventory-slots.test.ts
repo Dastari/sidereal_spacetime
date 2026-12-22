@@ -285,10 +285,10 @@ test("a wide display row shares the whole width between its item and details", (
   expect(stock.rect.w).toBeGreaterThan(480);
   const labels = text.mock.calls.map(([label]) => label);
   expect(labels).toContain("Survey scanner");
-  expect(labels).toContain("Empty bay");
-  expect(
-    labels.some((l) => l.includes("1 × 2 cells") && l.includes("0.5 kg")),
-  ).toBe(true);
+  expect(labels).toContain("Empty");
+  expect(labels.some((l) => l.includes("0.5 kg"))).toBe(true);
+  // Every bay says one thing: no size class, grid cells or invented quality.
+  expect(labels.join(" ")).not.toMatch(/BAY|Universal|cells|Common/);
   expect(hit("slot-rack-0-2").label).toMatch(/Empty.*4 × 2/);
   stock.action?.();
   draw();

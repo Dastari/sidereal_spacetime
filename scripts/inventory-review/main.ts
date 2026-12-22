@@ -1,13 +1,14 @@
 /** The real game HUD over a still picture, on invented data: no sign-in, server or world.
  *
- * ?kit=full|empty|bare|none  ?open=inventory,character  ?pending  ?offline  ?touch  ?reject
+ * ?kit=full|empty|bare|none  ?pending  ?offline  ?touch  ?reject  ?error=text
+ * ?loot  ?object=crate|couch|engine|gun|contact|placing|failed  ?menu
  * ?bay=working|parts|paused|ready|full|stalled   a repair bay; review.openBay() opens it
  */
 import { createGameUI, type GameUIState } from "@sidereal/canvas-ui";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { mountComponentGallery } from "../../packages/canvas-ui/src/component-gallery";
-import { fixtureBay, fixtureInventory, RHEA } from "./fixtures";
+import { fixtureBay, fixtureInventory, LOOT, OBJECTS, RHEA } from "./fixtures";
 
 const query = new URLSearchParams(location.search);
 const log: string[] = [];
@@ -27,6 +28,17 @@ if (query.has("bay"))
   };
 let error = query.get("error") ?? "";
 const connected = !query.has("offline");
+let object = OBJECTS[query.get("object") ?? ""];
+/** Around the middle of the picture, where the player stands. */
+const loot = () =>
+  LOOT.map(({ dx, dy, far, ...row }) => ({
+    ...row,
+    x: innerWidth / 2 + dx,
+    y: innerHeight * 0.42 + dy,
+    localX: 0,
+    localY: 0,
+    reachable: !far,
+  })) as never;
 const state = (): GameUIState => ({
   inventory,
   error,
@@ -45,6 +57,11 @@ const state = (): GameUIState => ({
   vistaId: "default",
   reducedMotion: query.has("still"),
   destinations: [],
+  objectDetails: object,
+  objectMenuAt:
+    object && query.has("menu")
+      ? { x: innerWidth * 0.5, y: innerHeight * 0.4 }
+      : undefined,
   vesselServices: [
     { id: "inventory-operations", label: "Inventory operations" },
     { id: "eva-suit", label: "EVA suit" },
@@ -117,6 +134,17 @@ const game = createGameUI(
       game.update(state());
     },
     openService: (id) => log.push("service:" + id),
+    groundItems: query.has("loot") ? loot : undefined,
+    objectDetails: {
+      action: (id) => log.push("object:" + id),
+      inspect: () => log.push("object:inspect"),
+      assignGroup: (id, n) => log.push(`group:${id}:${n}`),
+      fireMode: (id, mode) => log.push(`mode:${id}:${mode}`),
+      close: () => {
+        object = undefined as never;
+        game.update(state());
+      },
+    },
     inventory: {
       claimKit: () => log.push("claim-kit"),
       moveItem: ({ itemId, ...to }) =>
