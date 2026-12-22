@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, test } from "vitest";
+import { fillPlaces } from "./character-place";
 import {
+  type ScenarioMoment,
   VIEW_NAMES,
   playViewScenario,
   show,
@@ -38,18 +40,58 @@ function watched(ctx: any, read: () => void) {
   };
 }
 
+/** Moments at which the table is emptied, as when a release adds it to a running game. */
+const UPGRADES = [
+  "both aboard, step 1",
+  "guest lies dead, step 1",
+  "owner is seated, step 1",
+  "owner floats, step 1",
+  "owner is away, step 1",
+  "the second character, step 1",
+];
+
 describe("a scenario with an owner, a guest and a stranger", () => {
   const different: string[] = [],
     untrue: string[] = [],
+    upgraded: string[] = [],
     seen = new Map<string, Set<string>>(),
     reads: Record<string, Set<string>> = { owner: new Set(), guest: new Set() };
   let guestSaw = 0,
     guestDidNotSee = 0,
     moments = 0;
+  /** The moment after an upgrade: the table exists and is empty. Then the first world step. */
+  const upgrade = ({ world, sessions, what }: ScenarioMoment) => {
+    const { harness } = world,
+      { db } = harness,
+      shown = () =>
+        Object.entries(sessions).flatMap(([who, session]) => {
+          const ctx = harness.viewContext(session.auth);
+          return VIEW_NAMES.map((name) => ({
+            view: `${what}: ${name} for ${who}`,
+            now: show(name, ctx),
+          }));
+        }),
+      before = shown(),
+      same = (when: string) =>
+        shown().forEach(({ view, now }, i) => {
+          if (now !== before[i]!.now) different.push(`${when}, ${view}`);
+        });
+    harness.withReducerTx(world.operatorAuth, (ctx) => {
+      for (const place of [...ctx.db.characterPlace.iter()])
+        ctx.db.characterPlace.id.delete(place.id);
+    });
+    if (db.characterPlace.count() !== 0n) untrue.push(`${what}: not emptied`);
+    same("upgraded");
+    harness.withReducerTx(world.operatorAuth, (ctx) => fillPlaces(ctx.db));
+    same("filled");
+    upgraded.push(what);
+  };
   beforeAll(() => {
     // Only collects: the test database hides an error thrown while it is in use.
-    playViewScenario(({ world, sessions, ids, what }) => {
+    playViewScenario((moment) => {
+      const { world, sessions, ids, what } = moment;
       moments++;
+      if (UPGRADES.includes(what)) upgrade(moment);
       const { db } = world.harness;
       for (const {
         id,
@@ -95,6 +137,10 @@ describe("a scenario with an owner, a guest and a stranger", () => {
 
   test("place rows always repeat the character rows", () => {
     expect(untrue).toEqual([]);
+  });
+  test("an upgrade shows the same before and after the table is filled", () => {
+    // In a visit, dead, seated, outside, disconnected, and an account with two characters.
+    expect(upgraded).toEqual(UPGRADES);
   });
   test("every view shows everybody the same as from the character row", () => {
     expect(different).toEqual([]);
