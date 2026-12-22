@@ -100,7 +100,12 @@ it("holds the 24 bespoke sets, each of eight pieces", () => {
   const bespoke = Object.values(ARSENAL_PARTS).filter((p) =>
     /^(epic|legendary)$/.test(p.quality),
   );
-  const bySet = Map.groupBy(bespoke, (p) => p.set);
+  const bySet = new Map(
+    [...new Set(bespoke.map((p) => p.set))].map((set) => [
+      set,
+      bespoke.filter((p) => p.set === set),
+    ]),
+  );
   expect(bySet.size).toBe(24);
   for (const [set, pieces] of bySet) {
     expect(new Set(pieces.map((p) => p.slot)).size, set).toBe(8);
