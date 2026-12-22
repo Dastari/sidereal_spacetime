@@ -1,4 +1,4 @@
-import { saveCharacter } from "./character-place";
+import { saveCharacter, supportedBody } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -923,8 +923,7 @@ export function ownLocation(ctx: ReadContext) {
     return [];
   try {
     const standingElevationM = standingSupport({
-      // Decks are flat: the height does not depend on where the body stands.
-      actor: { id: actor.id, shipId: actor.shipId, localX: 0, localY: 0 },
+      actor: supportedBody(actor),
       location,
       instance,
       deck,

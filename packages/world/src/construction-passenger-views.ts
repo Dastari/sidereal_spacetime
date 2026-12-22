@@ -5,6 +5,7 @@ import {
   isStationAdmissionSource,
 } from "@sidereal/sim/station-hosting";
 import { activeCharacterFor } from "./active-character";
+import { supportedBody } from "./character-place";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createConstructionStandingSupport } from "./construction-standing-support";
@@ -307,8 +308,7 @@ export function visibleInteriorBodies(ctx: Context) {
       continue;
     try {
       const standingElevationM = support({
-        // Decks are flat: the height does not depend on where the body stands.
-        actor: { id: body.id, shipId: body.shipId, localX: 0, localY: 0 },
+        actor: supportedBody(body),
         location,
         instance,
         deck,
@@ -340,7 +340,6 @@ export function currentInteriorCrew(ctx: Context) {
   const out = [];
   for (const { body, location, standingElevationM } of visible.bodies) {
     try {
-      if (![body.localX, body.localY].every(Number.isFinite)) continue;
       const vitals = ctx.db.characterVitals.characterId.find(body.id);
       const dead = vitals?.state === "dead" || vitals?.state === "downed";
       const pilot = ctx.db.constructionPilotSeat.characterId.find(body.id);

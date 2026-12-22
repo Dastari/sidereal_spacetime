@@ -16,5 +16,7 @@ export const characterPlace = table(
     name: t.string(),
     shipId: t.string(),
     connected: t.bool(),
+    /** The stored position is a real one. Views leave out a body without one. */
+    placed: t.bool(),
   },
 );

@@ -27,12 +27,15 @@ type Character = NonNullable<ReturnType<CharacterTable["id"]["find"]>>;
 /** Small databases of older tests have no place table; everything then reads `character`. */
 type PlaceDb = Pick<Db, "character"> & Partial<Pick<Db, "characterPlace">>;
 
-const placeOf = ({ id, owner, name, shipId, connected }: Character): Place => ({
-  id,
-  owner,
-  name,
-  shipId,
-  connected,
+const isPlaced = (row: { localX: number; localY: number }) =>
+  Number.isFinite(row.localX) && Number.isFinite(row.localY);
+const placeOf = (row: Character): Place => ({
+  id: row.id,
+  owner: row.owner,
+  name: row.name,
+  shipId: row.shipId,
+  connected: row.connected,
+  placed: isPlaced(row),
 });
 
 /** Bring a character's place row in line with its `character` row. */
@@ -45,6 +48,7 @@ export function syncPlace(db: PlaceDb, row: Character) {
     old.shipId !== row.shipId ||
     old.connected !== row.connected ||
     old.name !== row.name ||
+    old.placed !== isPlaced(row) ||
     !old.owner.isEqual(row.owner)
   )
     places.id.update(placeOf(row));
@@ -88,7 +92,10 @@ export function insertCharacter(ctx: { db: PlaceDb }, row: Character) {
 }
 
 /** A character row whose position is read only when somebody asks for it. */
-function placedCharacter(db: PlaceDb, place: Place): Character {
+function placedCharacter(
+  db: PlaceDb,
+  place: Place,
+): Character & { placed: boolean } {
   let row: Character | null | undefined;
   const exact = () => (row ??= db.character.id.find(place.id));
   return {
@@ -97,6 +104,7 @@ function placedCharacter(db: PlaceDb, place: Place): Character {
     name: place.name,
     shipId: place.shipId,
     connected: place.connected,
+    placed: place.placed,
     // Enumerable on purpose: a view that copies the row gets a true copy.
     get localX() {
       return exact()?.localX ?? NaN;
@@ -108,6 +116,18 @@ function placedCharacter(db: PlaceDb, place: Place): Character {
       return exact()?.sprinting ?? false;
     },
   };
+}
+/**
+ * The body for `standingSupport`. Decks are flat: the height does not depend on where the body
+ * stands, only on whether it has a position at all, so the position itself is not read.
+ */
+export function supportedBody(
+  body: Pick<Character, "id" | "shipId" | "localX" | "localY"> & {
+    placed?: boolean;
+  },
+) {
+  const at = (body.placed ?? isPlaced(body)) ? 0 : NaN;
+  return { id: body.id, shipId: body.shipId, localX: at, localY: at };
 }
 /**
  * `db.character` for views. A key without a place row falls back to the real table, which covers

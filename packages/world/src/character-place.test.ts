@@ -63,7 +63,8 @@ describe("a scenario with an owner, a guest and a stranger", () => {
           !place?.owner.isEqual(owner) ||
           place.name !== name ||
           place.shipId !== shipId ||
-          place.connected !== connected
+          place.connected !== connected ||
+          !place.placed
         )
           untrue.push(`${what}: ${name}`);
       }
