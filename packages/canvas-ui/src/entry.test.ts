@@ -114,6 +114,7 @@ function create(
     create: vi.fn<EntryActions["create"]>(async () => true),
     customize: vi.fn<EntryActions["customize"]>(async () => true),
     retry: vi.fn(),
+    progress: undefined as EntryActions["progress"],
     retryPreview: vi.fn(),
     stageChanged: vi.fn(),
     account: options.account,
@@ -420,10 +421,7 @@ describe("creating a character", () => {
     expect(f.shown("Name is already used")).toBe(true);
     f.set({
       kind: "loading",
-      stage: "connecting",
-      shipName: "",
       error: "",
-      awaitingShip: false,
       reconnecting: true,
     });
     f.set(chosen(crew("a")));
@@ -532,10 +530,7 @@ describe("before and after the roster", () => {
   it("offers retry after a failed load and a way back while loading", () => {
     const loading = {
       kind: "loading",
-      stage: "ship",
-      shipName: "Wren",
       error: "",
-      awaitingShip: false,
       cancellable: true,
     } as const;
     const f = create(1366, 768, loading);
@@ -549,6 +544,41 @@ describe("before and after the roster", () => {
     f.key("Escape");
     expect(f.actions.cancel).toHaveBeenCalledOnce();
     f.ui.dispose();
+  });
+  it("shows how far it is below the character and a way out when it is stuck", () => {
+    for (const [width, height] of [
+      [1920, 1080],
+      [844, 390],
+      [390, 844],
+    ] as const) {
+      const f = create(width, height, {
+        kind: "loading",
+        error: "",
+        cancellable: true,
+      });
+      f.actions.progress = () => ({
+        fraction: 0.426,
+        label: "Building the Atrium",
+        detail: "12.4 of 38.0 MB",
+      });
+      f.paint();
+      for (const text of ["42%", "Building the Atrium", "12.4 of 38.0 MB"])
+        expect(f.shown(text), text).toBe(true);
+      expect(f.control("retry-loading")).toBeUndefined();
+      f.press("cancel-loading");
+      expect(f.actions.cancel).toHaveBeenCalledOnce();
+      f.actions.progress = () => ({
+        fraction: 0.2,
+        label: "Joining the game",
+        detail: "The server has not answered for 24 s",
+        stuck: true,
+      });
+      f.paint();
+      expect(f.shown("Joining the game")).toBe(true);
+      f.press("retry-loading");
+      expect(f.actions.retry).toHaveBeenCalledOnce();
+      f.ui.dispose();
+    }
   });
   it("forgets drafts and characters after signing out", () => {
     const f = create(1366, 768, chosen(crew("a")));

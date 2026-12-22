@@ -14,6 +14,9 @@ import {
   type EntryState,
   type EntryStage,
 } from "@sidereal/canvas-ui/entry";
+import { downloads } from "@sidereal/render/asset-downloads";
+import { loadProgress } from "@sidereal/render/load-progress";
+import { createEntryProgress } from "./entry-progress";
 import type { CharacterStage } from "@sidereal/render/character-stage";
 /** A 3D load that takes longer than this is reported, with a retry. */
 const STAGE_TIMEOUT_MS = 30_000;
@@ -21,6 +24,13 @@ const FAILED_STAGE: EntryStage = {
   status: "error",
   characterStatus: () => "error",
   portrait: () => undefined,
+};
+const deviceStorage = () => {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined; // Blocked in this browser.
+  }
 };
 /** The only React root owns nonvisual world/SDK lifecycles. It renders no player controls. */
 export function startCanvasClient(parent: HTMLElement) {
@@ -162,6 +172,12 @@ export function startCanvasClient(parent: HTMLElement) {
   };
   const update = () => {
     if (disposed) return;
+    const before = state.kind;
+    show();
+    if (state.kind === "loading" && before !== "loading") progress.restart();
+    if (state.kind === "world" && before !== "world") progress.finish();
+  };
+  const show = () => {
     const authenticated = ready && (development || !!user);
     if (!authenticated) {
       state = {
@@ -186,10 +202,7 @@ export function startCanvasClient(parent: HTMLElement) {
     } else {
       state = {
         kind: "loading",
-        stage: "connecting",
-        shipName: "",
         error: "",
-        awaitingShip: false,
       };
       entry.hidden = false;
       entry.inert = false;
@@ -199,6 +212,12 @@ export function startCanvasClient(parent: HTMLElement) {
     ui.invalidate();
   };
   const invalidateEntry = () => ui.invalidate();
+  loadProgress.begin("program");
+  const progress = createEntryProgress({
+    load: loadProgress,
+    downloads: () => downloads.state(),
+    store: deviceStorage(),
+  });
   const receive = (next: GamePresentation) => {
     if (disposed || !running) return;
     presentation = next;
@@ -282,11 +301,8 @@ export function startCanvasClient(parent: HTMLElement) {
           if (disposed || !running || gen !== appGeneration) return;
           state = {
             kind: "loading",
-            stage: "connecting",
-            shipName: "",
             error:
-              "The game client could not load. Check your connection and retry.",
-            awaitingShip: false,
+              "The game itself did not arrive. Check your connection and try again.",
           };
           ui.invalidate();
         });
@@ -357,6 +373,7 @@ export function startCanvasClient(parent: HTMLElement) {
         development = true;
         start();
       },
+      progress: progress.read,
       // Read the state again: a press can arrive after the screen changed.
       enter: () => {
         if (state.kind === "character" && state.activeId && !state.busy)

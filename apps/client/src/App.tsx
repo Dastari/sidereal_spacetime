@@ -108,6 +108,9 @@ import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
+import { downloads } from "@sidereal/render/asset-downloads";
+import { loadProgress } from "@sidereal/render/load-progress";
+import { failureText } from "./entry-progress";
 import { accountSummary, openAccountService } from "./account-service";
 import { openInventoryOperations } from "./inventory-operations";
 import {
@@ -407,7 +410,8 @@ export default function App({
   const reducedFlash = flashChoice ?? reducedMotion;
   const [loadedSceneKey, setLoadedSceneKey] = useState<string>();
   const [worldReady, setWorldReady] = useState(false);
-  const [loadStage, setLoadStage] = useState("connecting");
+  /** The station whose rooms are built and on the picture. */
+  const [shownStation, setShownStation] = useState<string>();
   const [loadFailure, setLoadFailure] = useState<string>();
   const loadingRef = useRef(true);
   const [enteredWorld, setEnteredWorld] = useState(false);
@@ -787,6 +791,23 @@ export default function App({
   const stationHere =
     stationVisit &&
     stationRows.find((row) => row.stationId === stationVisit.stationId);
+  // Its parts come in next to the rest instead of after it.
+  const aboardStation = !!stationHere;
+  useEffect(() => {
+    if (!aboardStation) return;
+    let release: (() => void) | undefined,
+      left = false;
+    void renderModulePreloader.load().then(
+      ({ fetchStationFiles }) => {
+        if (!left) release = fetchStationFiles();
+      },
+      () => undefined,
+    );
+    return () => {
+      left = true;
+      release?.();
+    };
+  }, [aboardStation]);
   const spotHere: StationSpot | undefined = stationVisit &&
     stationHere &&
     actor && {
@@ -944,7 +965,13 @@ export default function App({
   requestedVessel.current = { key: sceneKey, input: vesselInput };
   acceptedSceneKey.current = sceneKey;
   loadingRef.current =
-    !worldReady || loadedSceneKey !== sceneKey || status !== "ready";
+    !worldReady ||
+    loadedSceneKey !== sceneKey ||
+    status !== "ready" ||
+    // Only on the way in: later the rooms appear round the player.
+    (!enteredWorld &&
+      !!vesselInput.station &&
+      shownStation !== vesselInput.station.id);
   localShipId.current =
     acceptedInterior && installedSceneKey.current === sceneKey
       ? ship?.id
@@ -2908,7 +2935,7 @@ export default function App({
   useEffect(() => {
     setLoadFailure(undefined);
     setWorldReady(false);
-    setLoadStage(ready ? "ship" : "connecting");
+    setShownStation(undefined);
     if (!ready) return;
     // Start the account world once. Its accepted private vessel is installed
     // separately as keyed projections arrive, and revoked without restarting.
@@ -2923,6 +2950,7 @@ export default function App({
       .load()
       .then(async ({ createWorld }) => {
         if (lifecycle.disposed) return null;
+        loadProgress.end("program");
         return createWorld(
           element,
           (text) => {
@@ -2933,8 +2961,8 @@ export default function App({
           },
           {
             signal: abort.signal,
-            onLoadStage: (stage) => {
-              if (!lifecycle.disposed) setLoadStage(stage);
+            onStationShown: (id) => {
+              if (!lifecycle.disposed) setShownStation(id);
             },
             sharedWorld: sharedEnabled
               ? {
@@ -4943,6 +4971,19 @@ export default function App({
     setEnteredWorld(true);
     requestAnimationFrame(() => canvas.current?.focus());
   }, [canEnter, enteredWorld]);
+  // For the bar of the loading screen.
+  useEffect(() => {
+    if (enteredWorld) return;
+    if (!ready) loadProgress.begin("connect");
+    else {
+      loadProgress.end("connect");
+      loadProgress.begin("join");
+    }
+  }, [ready, enteredWorld]);
+  const placed = ready && (acceptedInterior || !!evaBody);
+  useEffect(() => {
+    if (placed) loadProgress.end("join");
+  }, [placed]);
   const worldEntryReportedRef = useRef(false);
   useLayoutEffect(() => {
     if (enteredWorld && worldEntryReportedRef.current) return;
@@ -4973,10 +5014,10 @@ export default function App({
           }
         : {
             kind: "loading",
-            stage: ready ? loadStage : "connecting",
-            shipName: ship?.name ?? "",
-            awaitingShip,
-            error: (ready && loadFailure) || "",
+            error:
+              ready && loadFailure
+                ? failureText(loadFailure, downloads.state().failed)
+                : "",
             reconnecting: !ready && wasReady.current,
             cancellable: ready,
           };
@@ -5020,10 +5061,10 @@ export default function App({
     ready,
     revision,
     sharedAdmission,
-    loadStage,
     loadFailure,
     loadedSceneKey,
     worldReady,
+    shownStation,
     rendererFailed,
     onPresentation,
     canvasElement,
