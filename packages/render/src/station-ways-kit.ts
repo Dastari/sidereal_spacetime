@@ -335,7 +335,7 @@ function wayPieces(kit: StationKit) {
     const flat = whole - stair.run;
     if (flat > 0.01 && layer === "solid") {
       const top = own.at(0, stair.run, stair.rise);
-      pieces.floor(top, { w: broad, d: flat });
+      pieces.floor(top, { w: broad, d: flat, bay: false });
       top.box("metal", [0.02, 0, -0.3], [broad - 0.02, flat, -0.06], {
         shade: 0.3,
         skip: "d",
@@ -495,21 +495,18 @@ export const gateSignal = (
 
 /** The rooms on both sides of a door: at -1 the one with less x or y. */
 export function roomsBeside(plan: StationPlan, way: StationDoorway) {
-  const { axis, a, b, door } = way,
-    line = a[1 - axis]!,
-    middle = (a[axis] + b[axis]) / 2,
+  const { axis, door } = way,
+    line = way.a[1 - axis]!,
     beside: { id: string; from: -1 | 1 }[] = [];
   for (const id of new Set([door.a, door.b])) {
     const room = plan.rooms.find((r) => r.id === id);
-    let best: { off: number; from: -1 | 1 } | undefined;
-    for (const rect of room?.rects ?? []) {
-      if (middle < rect[axis] || middle > rect[axis + 2]!) continue;
-      for (const from of [-1, 1] as const) {
-        const off = Math.abs(rect[(from < 0 ? 3 : 1) - axis]! - line);
-        if (!best || off < best.off) best = { off, from };
-      }
-    }
-    if (best) beside.push({ id: id!, from: best.from });
+    if (!room) continue;
+    const offs = ([-1, 1] as const).map((from) => ({
+        from,
+        off: Math.abs(room.rect[from < 0 ? 3 - axis : 1 - axis]! - line),
+      })),
+      best = offs[0]!.off < offs[1]!.off ? offs[0]! : offs[1]!;
+    beside.push({ id: id!, from: best.from });
   }
   return beside;
 }

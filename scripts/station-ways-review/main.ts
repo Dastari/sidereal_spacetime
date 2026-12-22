@@ -9,8 +9,8 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
-import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
-import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
+import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -23,6 +23,8 @@ import {
 } from "@sidereal/canvas-ui/station-lift";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { createArenaCrew } from "@sidereal/render/crew-arena";
+import { cabinLighting } from "../../packages/render/src/cabin-lighting";
+import { stationKit } from "../../packages/render/src/station-kit/game-kit";
 import { createStationVessel } from "../../packages/render/src/station/vessel";
 import { arenaOutfits } from "@sidereal/render/training-station";
 import { callStationLift } from "@sidereal/sim/station-lift";
@@ -55,14 +57,23 @@ const camera = new ArcRotateCamera(
 camera.mode = Camera.PERSPECTIVE_CAMERA;
 camera.fov = 0.5;
 camera.minZ = 0.5;
-const sun = new DirectionalLight("key", new Vector3(0.45, -1, -0.55), scene);
-sun.intensity = 2.2;
-const fill = new HemisphericLight("fill", Vector3.Up(), scene);
-fill.intensity = 0.75;
-fill.groundColor = new Color3(0.25, 0.3, 0.4);
-const shadows = new ShadowGenerator(2048, sun);
-shadows.usePercentageCloserFiltering = true;
-sun.autoUpdateExtends = true;
+scene.environmentTexture = new HDRCubeTexture(
+  "/assets/materials/frontier-workshop.hdr",
+  scene,
+  128,
+  false,
+  true,
+  false,
+  true,
+);
+scene.environmentIntensity = 0.28;
+const sky = new HemisphericLight("fill", new Vector3(0.2, 1, 0.1), scene);
+sky.intensity = 0.55;
+sky.groundColor = new Color3(0.12, 0.13, 0.16);
+const sun = new DirectionalLight("key", new Vector3(-0.45, -1, -0.35), scene);
+sun.intensity = 1.3;
+cabinLighting(scene, [sky, sun]);
+new GlowLayer("glow", scene, { blurKernelSize: 32 }).intensity = 0.5;
 
 const world = new StationWaysDouble();
 const { ways } = world,
@@ -74,8 +85,17 @@ const stationId = "review";
 const vessel = createStationVessel(
   scene,
   root,
-  { id: stationId, planId: plan.id, planRevision: plan.revision },
-  { localMs: () => Number(drawnNow) / 1000 },
+  {
+    id: stationId,
+    planId: plan.id,
+    planRevision: plan.revision,
+    factionId: query.get("faction") ?? "federation",
+  },
+  {
+    localMs: () => Number(drawnNow) / 1000,
+    // `?boxes` leaves the kit out.
+    kit: query.has("boxes") ? undefined : await stationKit(),
+  },
 );
 // ---- People ----
 const outfit = (id: string) => arenaOutfits.find((o) => o.id === id)!.gear;

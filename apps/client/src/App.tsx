@@ -843,6 +843,7 @@ export default function App({
             id: stationHere.stationId,
             planId: stationHere.planId,
             planRevision: stationHere.planRevision,
+            factionId: stationHere.factionId,
           }
         : undefined,
     authoredFlightEffects: true,

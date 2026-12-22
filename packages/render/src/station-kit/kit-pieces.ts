@@ -23,13 +23,10 @@ import {
   roofTiles,
   wallRun,
   type KitRun,
-  type StationRoomStyle,
 } from "./runs";
 
-/** Optional facts core can add to a spec; without them a wall is still valid. */
+/** Optional facts about an outer wall; without them it is still valid. */
 export interface StationKitHints {
-  seed?: number;
-  style?: StationRoomStyle;
   /** Outer wall of a lounge or gallery: more window than plate. */
   glass?: boolean;
   /** Starts of 3 m panels that hold a ship component, metres along the wall. */
@@ -75,7 +72,7 @@ export function stationKitPieces(
   };
   return {
     floor(sink, spec) {
-      const { w, d, bay, seed, style } = spec as typeof spec & StationKitHints,
+      const { w, d, bay, seed, style } = spec,
         columns = Math.max(1, Math.round(w)),
         rows = Math.max(1, Math.round(d));
       for (const tile of floorTiles(
@@ -95,8 +92,7 @@ export function stationKitPieces(
         kit.stamp(along, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
     },
     wall(sink, spec) {
-      const { length, low, seed, style } = spec as StationWallSpec &
-        StationKitHints;
+      const { length, low, seed, style } = spec;
       faces(
         sink,
         low
@@ -218,12 +214,12 @@ export function stationKitPieces(
           layer: GLASS_LAYER[part],
         });
     },
-    roof(sink, { w, d, room, bay }) {
+    roof(sink, { w, d, room, bay, clear }) {
       // One dark slab closes the roof; the plates lie on it.
       sink.box("metal", [0, 0, -0.5], [w, d, 0], { skip: "d", shade: 0.17 });
       let seed = w * 31 + d;
       for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
-      for (const { id, x, y, z, stretch } of roofTiles(w, d, seed, bay))
+      for (const { id, x, y, z, stretch } of roofTiles(w, d, seed, bay, clear))
         kit.stamp(sink, id, x, y, z, 0, { stretch, lod: options.hullLod });
       if (bay && Math.min(w, d) >= 6)
         for (const [x, y, turn, length] of [

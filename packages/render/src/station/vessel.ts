@@ -7,6 +7,9 @@ import type { Scene } from "@babylonjs/core/scene";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import type { InstalledPlacement } from "../installed-equipment";
+import type { StationKit } from "../station-kit/kit-file";
+import { stationKitPieces } from "../station-kit/kit-pieces";
+import { stationWaysKit } from "../station-ways-kit";
 import {
   createStationWaysLink,
   STATION_WAY_KINDS,
@@ -38,6 +41,8 @@ export function createStationVessel(
   parent: TransformNode,
   input: StationInput,
   options: Parameters<typeof createStationView>[3] & {
+    /** The station kit, in place of plain boxes. */
+    kit?: StationKit;
     /** The computer's clock, for review pages that step time themselves. */
     localMs?: () => number;
   } = {},
@@ -45,7 +50,10 @@ export function createStationVessel(
   let live = false;
   const view = createStationView(scene, parent, input, {
     ...options,
-    pieces: stationPiecesWithoutWays(options.pieces),
+    pieces: stationPiecesWithoutWays(
+      { ...(options.kit && stationKitPieces(options.kit)), ...options.pieces },
+      options.kit,
+    ),
     foreignLeaves: STATION_WAY_KINDS,
     passages: (at) =>
       live
@@ -60,6 +68,8 @@ export function createStationVessel(
     view.station,
     input.id,
     options.localMs,
+    options.kit &&
+      stationWaysKit(scene, view.station.plan, options.kit, view.materials),
   );
   const people = (
     state: StationSceneState,
