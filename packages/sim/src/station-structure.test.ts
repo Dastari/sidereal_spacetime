@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   KEYSTONE_PLAN,
+  berthOpensToSpace,
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
@@ -173,7 +174,8 @@ it("builds every Keystone deck with the dock deck at height zero", () => {
   expect(keystone.decks.get(3)!.elevationM).toBe(5);
   expect(keystone.decks.get(2)!.openings).toHaveLength(
     KEYSTONE_PLAN.doors.filter((d) => d.deck === 2).length +
-      KEYSTONE_PLAN.berths.filter(({ kind }) => kind !== "bay").length,
+      KEYSTONE_PLAN.berths.filter(({ kind }) => !berthOpensToSpace(kind))
+        .length,
   );
 });
 
