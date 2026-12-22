@@ -238,6 +238,11 @@ it("steps a reload with the motion, and hands over to renderer events without do
   );
   expect(weapon).toHaveBeenCalledOnce();
   weapon.mockClear();
+  // So does an item the renderer has no firing look for.
+  const unknown = { ...theirs, crewItemId: null, shotMicros: 1700n };
+  tick({ ...state, combatActions: [unknown] }, feedback);
+  expect(weapon).toHaveBeenCalled();
+  weapon.mockClear();
   const event = {
     kind: "shot",
     profile: "laser.smg",

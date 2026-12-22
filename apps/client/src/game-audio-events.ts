@@ -1,4 +1,7 @@
-import type { SceneState } from "@sidereal/render";
+import type { CombatActionState, SceneState } from "@sidereal/render";
+import type { WeaponEvent } from "@sidereal/render/weapon-events";
+import { CREW_ITEMS } from "@sidereal/content/crew-items";
+import { weaponFeelId } from "@sidereal/content/weapon-feel";
 import {
   splitProfile,
   weaponProfileOf,
@@ -14,8 +17,12 @@ type Audio = Pick<
   typeof gameAudio,
   "play" | "weapon" | "arm" | "cancelWeapon" | "update" | "cameraAlpha"
 >;
-/** Items the renderer sends no weapon events for. */
-const undirected = new Set(["stun-gun", "baton", "grenade"]);
+/** Whether the renderer sends weapon events for this action (the rule in combat-fx.ts). */
+function sendsEvents(a: CombatActionState) {
+  if (a.mode === "melee" || a.mode === "thrown") return false;
+  const item = CREW_ITEMS.find((i) => i.id === a.crewItemId);
+  return !!item && !!weaponFeelId(item, a.definitionId);
+}
 const quick = new Set(["pistol", "heavy-pistol", "smg"]);
 /** Reload steps at the times the reload clips move the magazine, cell or pump. */
 export function playReload(
@@ -42,29 +49,6 @@ export function playReload(
     audio.weapon({ kind: "part", part, profile, characterId, delay }, place);
 }
 
-/** The feel lane's event (packages/render/src/weapon-events.ts), accepted by shape. */
-export type WeaponEvent = {
-  characterId: string;
-  profile: string;
-  /** Ship-local metres. */
-  x: number;
-  y: number;
-  ageMs?: number;
-} & (
-  | { kind: "shot"; endX?: number; endY?: number }
-  | {
-      kind: "charge";
-      phase: "start" | "cancel" | "refill";
-      durationMs: number;
-    }
-  | { kind: "eject"; vent?: boolean }
-  | { kind: "casing" }
-  | { kind: "impact"; surface: Surface }
-  | { kind: "reload"; step: "out" | "in" | "ready" }
-  | { kind: "dry" }
-  | { kind: "equip" }
-  | { kind: "swing" }
-);
 function battery(id: string): SoundCue {
   if (/missile|torpedo/.test(id)) return "missile";
   if (/laser|beam/.test(id)) return "ship-laser";
@@ -315,8 +299,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
           (e.x - s.x) / 90,
         );
     }
-    // Once the renderer sends weapon events, they replace these triggers.
-    const events = "weaponAudio" in s && !!s.weaponAudio;
+    // Weapon events from the renderer replace these triggers where it sends them.
     for (const a of s.combatActions ?? []) {
       const self = a.characterId === s.selfCharacterId;
       const seed = baseline || !prev?.interior;
@@ -324,7 +307,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       // zeroes the sequence for shots fired outside this deck.
       const shot = a.shotSequence ? (a.shotMicros ?? a.shotSequence) : 0n;
       const { characterId } = a;
-      const directed = events && !undirected.has(a.definitionId ?? "");
+      const directed = !!s.weaponAudio && sendsEvents(a);
       const profile = weaponProfileOf(
         a.definitionId ||
           (self && meta.weaponDefinitionId) ||
