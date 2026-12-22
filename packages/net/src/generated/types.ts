@@ -280,6 +280,16 @@ export const CharacterCreationReceipt = __t.object("CharacterCreationReceipt", {
 });
 export type CharacterCreationReceipt = __Infer<typeof CharacterCreationReceipt>;
 
+export const CharacterPlace = __t.object("CharacterPlace", {
+  id: __t.string(),
+  owner: __t.identity(),
+  name: __t.string(),
+  shipId: __t.string(),
+  connected: __t.bool(),
+  placed: __t.bool(),
+});
+export type CharacterPlace = __Infer<typeof CharacterPlace>;
+
 export const CharacterSelectionReceipt = __t.object("CharacterSelectionReceipt", {
   key: __t.string(),
   owner: __t.identity(),

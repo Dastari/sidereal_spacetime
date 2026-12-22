@@ -122,6 +122,11 @@ export function createCombatFx(
       options.look?.(action) ?? weaponFeelId(item, action.definitionId);
     return id ? weaponFeel(id) : undefined;
   };
+  /** The weapon a listener hears. A look that replaces its own brings its own sound. */
+  const weaponId = (action: CombatActionState) =>
+    options.look?.(action)
+      ? undefined
+      : action.definitionId || action.crewItemId || undefined;
   const toShip = (world: Vector3) =>
     Vector3.TransformCoordinates(
       world,
@@ -247,6 +252,7 @@ export function createCombatFx(
     fx.shot(item, muzzle, rays, {
       shooterId: action.characterId,
       profile: feel.id,
+      definitionId: weaponId(action),
       eject: hand
         ? () => {
             const pose = hand.eject();
@@ -296,8 +302,11 @@ export function createCombatFx(
           const item = itemOf(action.crewItemId);
           const feel = item && feelOf(item, action);
           if (feel && body)
-            fx.feel.reload(feel, action.characterId, () =>
-              body.root.isDisposed() ? undefined : body.root.position,
+            fx.feel.reload(
+              feel,
+              action.characterId,
+              () => (body.root.isDisposed() ? undefined : body.root.position),
+              weaponId(action),
             );
         }
         if (action.stunSequence !== entry.stun) {

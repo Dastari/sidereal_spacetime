@@ -139,6 +139,7 @@ function hud(overrides: Partial<GameUIState> = {}) {
     openService: vi.fn(),
     closeService: vi.fn(() => false),
     signOut: vi.fn(),
+    sharedEntry: { join: vi.fn(), review: vi.fn() },
     inventory: overrides.inventory
       ? {
           claimKit: noop,
@@ -528,6 +529,71 @@ test.each([
     draw();
     activate("look-destination");
     expect(actions.focusDestination).toHaveBeenCalledWith("0");
+  },
+);
+
+test.each([
+  [390, 700],
+  [390, 844],
+  [667, 375],
+  [844, 390],
+  [960, 540],
+  [1280, 720],
+])(
+  "the shared system offer keeps clear of the seat, actions and status at %i×%i",
+  (width, height) => {
+    for (const seated of [true, false])
+      for (const interior of [true, false])
+        for (const admitted of [true, false]) {
+          const { ui, draw } = hud({
+            seated,
+            interior,
+            nearStation: true,
+            x: 0,
+            y: 0,
+            heading: 0,
+            shipHud: {
+              flight: "Core powered",
+              cruiseAvailable: true,
+              cruiseActive: false,
+            },
+            destinations: [
+              { id: "dock", name: "Dock", kind: "station", x: 0, y: 10 },
+            ],
+            sharedEntry: {
+              admitted,
+              ready: true,
+              canJoin: false,
+              pending: false,
+              contactCount: 1,
+              message: "Return from construction review first.",
+              reviewRequired: false,
+            },
+          });
+          ui.width = width;
+          ui.height = height;
+          ui.shortcut("KeyN");
+          draw();
+          const rects = (...ids: string[]) =>
+            ui.hits.filter((h) => ids.includes(h.id)).map((h) => h.rect);
+          const own = rects("shared-world-join", "look-destination");
+          if (!admitted) expect(own.length).toBeGreaterThan(0);
+          const panels = ui.panels.filter((p) =>
+            own.some((r) => overlaps(p, r)),
+          );
+          for (const other of [
+            ...rects("station"),
+            playerStatusRect(width, height, !interior),
+            interior
+              ? actionBarRect(width, height)
+              : shipActionRects(width, height).weapons,
+          ])
+            for (const r of [...own, ...panels])
+              expect(
+                overlaps(r, other),
+                JSON.stringify({ seated, interior, admitted, r, other }),
+              ).toBe(false);
+        }
   },
 );
 

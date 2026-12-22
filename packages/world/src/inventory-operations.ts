@@ -286,16 +286,11 @@ export function visibleGroundItemsView(ctx: ReadContext) {
   if (!onStation && (!instance || !deck || deck.instanceId !== instance.id))
     return [];
   const { instanceId, deckId } = location;
-  // Motion changes re-evaluate this view and the definition-pin view.
-  // Empty decks still read the indexed containers, bindings and placements
-  // so a new drop triggers the normal subscription update.
+  // The position is read only once an item lies on this deck, so walking on an empty deck runs
+  // neither this view nor the definition-pin view (character-place.ts). Empty decks still read the
+  // indexed containers, bindings and placements, so a new drop triggers the normal update.
   let seen: ((x: number, y: number) => boolean) | undefined;
   let frame: ReturnType<typeof constructionCollision> | undefined;
-  const from = {
-    shipId: instanceId,
-    deckId,
-    position: [actor.localX, actor.localY] as [number, number],
-  };
   const seated =
     Boolean(ctx.db.constructionPilotSeat?.characterId.find(actor.id)) ||
     Boolean(ctx.db.couchSeat?.characterId.find(actor.id)) ||
@@ -353,7 +348,12 @@ export function visibleGroundItemsView(ctx: ReadContext) {
       elevationM = onStation
         ? onStation.elevationM
         : standingSupport({
-            actor: { ...actor, localX: c.localX, localY: c.localY },
+            actor: {
+              id: actor.id,
+              shipId: actor.shipId,
+              localX: c.localX,
+              localY: c.localY,
+            },
             location,
             instance: instance!,
             deck: deck!,
@@ -373,7 +373,11 @@ export function visibleGroundItemsView(ctx: ReadContext) {
         (frame ??= onStation
           ? stationFrame(ctx, onStation, onStation)
           : constructionCollision(ctx, instance!, deckId)),
-        from,
+        {
+          shipId: instanceId,
+          deckId,
+          position: [actor.localX, actor.localY],
+        },
         to,
         1.8,
       ) &&

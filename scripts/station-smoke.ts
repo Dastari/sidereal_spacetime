@@ -233,9 +233,10 @@ export async function stationSmoke(
     assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);
 
     // Back in view together, then home.
+    // A walk ends within 0.5 m of its goal and a door opens at 2.2 m.
     await b!.walkTo([
       [b!.at()[0], wharf[1] + 2],
-      [wharf[0], wharf[1] + 2],
+      [wharf[0], wharf[1] + 1.5],
     ]);
     await wait(() => !!sees(a!, b!), "an open door shows the Wharf again");
     for (const p of [a!, b!]) {

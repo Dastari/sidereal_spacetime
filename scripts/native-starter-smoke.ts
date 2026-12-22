@@ -48,12 +48,16 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
     });
   let stopped = false;
   let brakingDistance = 0.35;
+  let nudge = 1;
+  const begun = Date.now(),
+    seen: string[] = [];
   try {
     while (Date.now() < Math.min(stallAt, end)) {
       const { localX, localY } = [...c.db.ownCharacters.iter()][0]!;
       const dx = x - localX,
         dy = y - localY;
       const remaining = Math.hypot(dx, dy);
+      seen.push(`${Date.now() - begun}:${remaining.toFixed(2)}`);
       if (remaining < 0.07) {
         // A late server step can advance the outgoing command while accepting
         // the stop. Qualify the settled pose before asking for the seat.
@@ -68,7 +72,12 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
         best = remaining;
         stallAt = Date.now() + 15000;
       }
-      const scale = Math.max(brakingDistance, remaining);
+      // Late server steps pay a held command for up to 350 ms at once. Close by, that walks
+      // past the point again and again (#516): nudge, stop, and look where that ended.
+      const near = remaining < 1;
+      const scale = near
+        ? Math.max(1 / nudge, remaining)
+        : Math.max(brakingDistance, remaining);
       stopped = false;
       await c.reducers.setIntent({
         sequence: nextSequence(c),
@@ -79,6 +88,16 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
         sprint: false,
       });
       await new Promise((r) => setTimeout(r, 60));
+      if (near) {
+        await stop();
+        stopped = true;
+        // Without gravity the body moves at a quarter of the speed: push harder.
+        const at = [...c.db.ownCharacters.iter()][0]!;
+        const moved = Math.hypot(at.localX - localX, at.localY - localY);
+        if (moved < remaining * 0.3) nudge = Math.min(8, nudge * 2);
+        else if (moved > remaining) nudge = Math.max(1, nudge / 2);
+        continue;
+      }
       // Brake over at least one observed command interval. On a powered
       // deck several sweeps can arrive together between observations.
       const after = [...c.db.ownCharacters.iter()][0]!;
@@ -90,7 +109,7 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
     }
     const a = [...c.db.ownCharacters.iter()][0]!;
     throw Error(
-      `Native walk blocked at ${a.localX},${a.localY} toward ${x},${y}`,
+      `Native walk blocked at ${a.localX},${a.localY} toward ${x},${y}; last ms:metres left ${seen.slice(-12).join(" ")}`,
     );
   } finally {
     if (!stopped) await stop();

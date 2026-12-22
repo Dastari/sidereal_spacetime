@@ -24774,6 +24774,194 @@
     "icon": "/assets/crew/items/r001/icons/wrench.png"
   },
   {
+    "id": "crew/military-guns-r001/items/bastion_ballistic",
+    "name": "Bastion ballistic",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/military-guns-r001/items/bastion_ballistic.glb",
+    "triangles": 3672,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/military-guns-r001/icons/bastion-ballistic.png"
+  },
+  {
+    "id": "crew/military-guns-r001/items/bulkhead_ballistic",
+    "name": "Bulkhead ballistic",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/military-guns-r001/items/bulkhead_ballistic.glb",
+    "triangles": 3082,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/military-guns-r001/icons/bulkhead-ballistic.png"
+  },
+  {
+    "id": "crew/military-guns-r001/items/drover_ballistic",
+    "name": "Drover ballistic",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/military-guns-r001/items/drover_ballistic.glb",
+    "triangles": 2772,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/military-guns-r001/icons/drover-ballistic.png"
+  },
+  {
+    "id": "crew/military-guns-r001/items/mandrel_ballistic",
+    "name": "Mandrel ballistic",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/military-guns-r001/items/mandrel_ballistic.glb",
+    "triangles": 1792,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/military-guns-r001/icons/mandrel-ballistic.png"
+  },
+  {
+    "id": "crew/military-guns-r001/items/outrider_ballistic",
+    "name": "Outrider ballistic",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/military-guns-r001/items/outrider_ballistic.glb",
+    "triangles": 3218,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/military-guns-r001/icons/outrider-ballistic.png"
+  },
+  {
+    "id": "crew/military-guns-r001/items/palisade_ballistic",
+    "name": "Palisade ballistic",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/military-guns-r001/items/palisade_ballistic.glb",
+    "triangles": 4228,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/military-guns-r001/icons/palisade-ballistic.png"
+  },
+  {
+    "id": "crew/military-guns-r001/items/postern_ballistic",
+    "name": "Postern ballistic",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/military-guns-r001/items/postern_ballistic.glb",
+    "triangles": 1624,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/military-guns-r001/icons/postern-ballistic.png"
+  },
+  {
+    "id": "crew/military-guns-r001/items/stockade_ballistic",
+    "name": "Stockade ballistic",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/military-guns-r001/items/stockade_ballistic.glb",
+    "triangles": 3726,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/military-guns-r001/icons/stockade-ballistic.png"
+  },
+  {
+    "id": "crew/military-guns-r001/items/traverse_ballistic",
+    "name": "Traverse ballistic",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/military-guns-r001/items/traverse_ballistic.glb",
+    "triangles": 3226,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/military-guns-r001/icons/traverse-ballistic.png"
+  },
+  {
+    "id": "crew/military-guns-r001/items/vantage_ballistic",
+    "name": "Vantage ballistic",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/military-guns-r001/items/vantage_ballistic.glb",
+    "triangles": 3258,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/military-guns-r001/icons/vantage-ballistic.png"
+  },
+  {
     "id": "crew/refit-r002/crew-body",
     "name": "Crew body",
     "group": "Crew",
@@ -30303,6 +30491,101 @@
     ]
   },
   {
+    "id": "crew/visors-r001/parts/armor/armor.helmet.t1@all",
+    "name": "Armor helmet t1 all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/armor/armor.helmet.t1@all.glb",
+    "triangles": 2996,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.suit_primary",
+      "crew.suit_secondary",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/visors-r001/parts/armor/armor.helmet.t2@all",
+    "name": "Armor helmet t2 all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/armor/armor.helmet.t2@all.glb",
+    "triangles": 2908,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.suit_primary",
+      "crew.suit_secondary",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/visors-r001/parts/armor/armor.helmet.t3@all",
+    "name": "Armor helmet t3 all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/armor/armor.helmet.t3@all.glb",
+    "triangles": 2762,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.metal",
+      "crew.suit_primary",
+      "crew.suit_secondary",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/visors-r001/parts/headwear/headwear.eva_helmet@all",
+    "name": "Headwear eva helmet all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/headwear/headwear.eva_helmet@all.glb",
+    "triangles": 2230,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit",
+      "crew.suit_primary",
+      "crew.suit_secondary",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/visors-r001/parts/headwear/headwear.medic_helmet@all",
+    "name": "Headwear medic helmet all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/headwear/headwear.medic_helmet@all.glb",
+    "triangles": 2413,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.emit_b",
+      "crew.suit_primary",
+      "crew.visor"
+    ]
+  },
+  {
+    "id": "crew/visors-r001/parts/headwear/headwear.pilot_helmet@all",
+    "name": "Headwear pilot helmet all",
+    "group": "Crew",
+    "category": "Headwear",
+    "path": "/assets/crew/visors-r001/parts/headwear/headwear.pilot_helmet@all.glb",
+    "triangles": 3230,
+    "materials": [
+      "crew.accent",
+      "crew.dark",
+      "crew.suit_primary",
+      "crew.suit_secondary",
+      "crew.visor"
+    ]
+  },
+  {
     "id": "crew/voxel/r005/crew-body",
     "name": "Crew body",
     "group": "Crew",
@@ -30528,6 +30811,194 @@
       "equipment.rubber"
     ],
     "icon": "/assets/equipment/icons/utility-backpack.png"
+  },
+  {
+    "id": "factory/conveyor/r001/stock-1",
+    "name": "Belt goods 1",
+    "group": "Interiors",
+    "category": "Conveyors",
+    "path": "/assets/factory/conveyor/r001/stock-1.glb",
+    "triangles": 32240,
+    "materials": ["stock"]
+  },
+  {
+    "id": "factory/conveyor/r001/stock-2",
+    "name": "Belt goods 2",
+    "group": "Interiors",
+    "category": "Conveyors",
+    "path": "/assets/factory/conveyor/r001/stock-2.glb",
+    "triangles": 31720,
+    "materials": ["stock"]
+  },
+  {
+    "id": "factory/conveyor/r002/pieces",
+    "name": "Belt pieces",
+    "group": "Interiors",
+    "category": "Conveyors",
+    "path": "/assets/factory/conveyor/r002/pieces.glb",
+    "triangles": 45044,
+    "materials": [
+      "accent",
+      "belt",
+      "dark",
+      "hull",
+      "lamp",
+      "metal",
+      "roller",
+      "rubber",
+      "trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r004/advanced_alloy_forge/federation-md",
+    "name": "Advanced alloy forge · Medium · Federation",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r004/advanced_alloy_forge/federation-md.glb",
+    "triangles": 6900,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Oxide",
+      "Plasma",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r004/chemical_refinery/federation-md",
+    "name": "Chemical refinery · Medium · Federation",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r004/chemical_refinery/federation-md.glb",
+    "triangles": 8416,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r004/composite_fabricator/federation-md",
+    "name": "Composite fabricator · Medium · Federation",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r004/composite_fabricator/federation-md.glb",
+    "triangles": 7092,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r004/fabricator_sm/federation-md",
+    "name": "Small fabricator · Medium · Federation",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r004/fabricator_sm/federation-md.glb",
+    "triangles": 6112,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Porcelain",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r004/recycler/federation-md",
+    "name": "Recycler · Medium · Federation",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r004/recycler/federation-md.glb",
+    "triangles": 8964,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r004/smelter/federation-md",
+    "name": "Smelter · Medium · Federation",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r004/smelter/federation-md.glb",
+    "triangles": 6888,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Oxide",
+      "Plasma",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
   },
   {
     "id": "hull-access/r001/cargo.2m.frame",

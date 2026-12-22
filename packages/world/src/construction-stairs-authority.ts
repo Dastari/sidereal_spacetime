@@ -20,6 +20,7 @@ import type {
   TraversalPoint3,
   TraversalBounds3,
 } from "@sidereal/content/construction-traversal";
+import { saveCharacter } from "./character-place";
 
 export const STAIR_AUTHORITY_LIMITS = Object.freeze({
   links: 128,
@@ -535,7 +536,7 @@ export function tryEnterConstructionStair(
     h.suspendCombat(a.id);
     // Preserve the accepted planar intent on entry; caller clears combat only and
     // suppresses sprint. Clearing dx/dy here would make a held key stop on entry.
-    if (a.sprinting) ctx.db.character.id.update({ ...a, sprinting: false });
+    if (a.sprinting) saveCharacter(ctx, { ...a, sprinting: false });
     return true;
   }
   return false;
@@ -571,7 +572,7 @@ function commitExit(
 ) {
   const a = ctx.db.character.id.find(row.characterId)!,
     v = ctx.db.constructionLocation.characterId.find(row.characterId)!;
-  ctx.db.character.id.update({
+  saveCharacter(ctx, {
     ...a,
     localX: s.positionM[0],
     localY: s.positionM[1],

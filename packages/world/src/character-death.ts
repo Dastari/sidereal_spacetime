@@ -18,6 +18,7 @@
 import { wakeOnStation } from "./station-plan-host";
 import { countFall, nothingIsLost } from "./drones";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import { saveCharacter } from "./character-place";
 import type world from "./index";
 import {
   conditionOf,
@@ -98,7 +99,7 @@ export function releaseForDeath(
       sprint: false,
     });
   const now = ctx.db.character.id.find(characterId);
-  if (now?.sprinting) ctx.db.character.id.update({ ...now, sprinting: false });
+  if (now?.sprinting) saveCharacter(ctx, { ...now, sprinting: false });
   if (!spawnCorpse) return;
   countFall(ctx, characterId);
   if (!nothingIsLost(ctx, characterId)) spawnCorpseSalvage(ctx, characterId);
@@ -279,7 +280,7 @@ export function respawnCharacter(ctx: Context, characterId: string) {
           localY: place.y,
           sprinting: false,
         },
-        (next) => ctx.db.character.id.update(next),
+        (next) => saveCharacter(ctx, next),
       );
     }
   }

@@ -27,7 +27,7 @@ test("every machine export preserves markers, physical scale progression and fiv
         const path = id + "/" + theme + "-" + size + ".glb";
         const glb = readFileSync(
           new URL(
-            "../../../assets/art-library/industry/r003/" + path,
+            "../../../assets/art-library/industry/r004/" + path,
             import.meta.url,
           ),
         );
@@ -80,3 +80,30 @@ test("every machine export preserves markers, physical scale progression and fiv
     }
   }
 }, 20000);
+
+test("a pipe inlet per lane stays clear of belts, taps and the pipe outlet", () => {
+  for (const id of Object.keys(FACILITIES) as Facility[])
+    for (const size of MACHINE_SIZES) {
+      const { ports, lanes, widthM, depthM } = machineLayout(id, size);
+      const inlets = ports.filter((p) => p.name.startsWith("fluid_in"));
+      const dry = ["extractor", "smelter", "recycler", "fabricator_lg"];
+      const label = id + " " + size;
+      expect(inlets.length, label).toBe(
+        size === "sm" || dry.includes(id) ? 0 : lanes,
+      );
+      for (const inlet of inlets) {
+        expect(inlet.normal).toEqual([-1, 0, 0]);
+        expect(inlet.position[0]).toBe(-widthM / 2);
+        // The whole flange lies on the machine.
+        expect(Math.abs(inlet.position[1]) + 0.155).toBeLessThan(depthM / 2);
+        for (const other of ports) {
+          if (other === inlet) continue;
+          const gap = Math.hypot(
+            ...inlet.position.map((v, i) => v - other.position[i]),
+          );
+          // Belt rails reach 0.46 m from the middle, a pipe flange 0.155 m.
+          expect(gap, label + " " + other.name).toBeGreaterThan(0.62);
+        }
+      }
+    }
+});
