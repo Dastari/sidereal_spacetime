@@ -20,6 +20,9 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { handheldStyle } from "./handheld-style";
 import { createHandheldFeedback } from "./handheld-impact";
+import { weaponFeel, weaponFeelId } from "@sidereal/content/weapon-feel";
+import { createFeelPlayer } from "../weapon-feel/player";
+import type { WeaponEventListener } from "../weapon-events";
 
 /** One ray end of an accepted shot, in the FX parent's frame. */
 export interface FxRay {
@@ -28,6 +31,21 @@ export interface FxRay {
   struck: boolean;
   /** Support elevation in this frame, for short-lived deck marks only. */
   deckY?: number;
+  /** What the ray stopped at, when known. A body takes no lasting mark. */
+  surface?: "structure" | "body";
+  /** Outward normal of the struck surface, when known. */
+  normal?: Vector3;
+}
+
+/** Who fired and with what, for effects that differ by weapon. All optional. */
+export interface FxShotDetail {
+  shooterId?: string;
+  /** Inventory definition, where one model stands for several weapons. */
+  definitionId?: string;
+  /** Firing look to use instead of the item's own. */
+  profile?: string;
+  /** Casing or vent exit of the weapon in hand. */
+  eject?: () => SocketPose | undefined;
 }
 
 /** Colour of an item's emissive slot, for FX authored with `tint: emit_a | emit_b`. */
@@ -68,7 +86,7 @@ interface Bundle {
   baseEmissive: Color3[];
   baseAlbedo: Color3[];
 }
-type SocketPose = { position: Vector3; direction: Vector3 };
+export type SocketPose = { position: Vector3; direction: Vector3 };
 type Follow = () => SocketPose | undefined;
 interface Attachment {
   follow: Follow;
@@ -125,12 +143,18 @@ export function createVoxelFxPlayer(
     maxIdle?: number;
     /** Presentation time scale (review slow motion); 1 = real time. */
     timeScale?: number;
+    /** Weapon moments, for sound. */
+    onEvent?: WeaponEventListener;
   } = {},
 ) {
   const base = options.baseUrl ?? CREW_ITEM_CATALOG.assetBase;
   const onMesh = options.onMesh;
   const maxLive = Math.max(0, Math.floor(options.maxLive ?? 96));
   const feedback = createHandheldFeedback(scene, parent);
+  const feel = createFeelPlayer(scene, parent, {
+    timeScale: options.timeScale,
+    onEvent: options.onEvent,
+  });
   const containers = new Map<string, Promise<AssetContainer>>();
   const live: Live[] = [];
   const idle: Bundle[] = [];
@@ -390,6 +414,7 @@ export function createVoxelFxPlayer(
     if (disposed) return;
     disposed = true;
     feedback.dispose();
+    feel.dispose();
     scene.onBeforeRenderObservable.remove(observer);
     scene.onDisposeObservable.remove(sceneDisposal);
     parent.onDisposeObservable.remove(parentDisposal);
@@ -425,16 +450,28 @@ export function createVoxelFxPlayer(
       await instance(fxId, spawn);
     },
     /**
-     * An accepted shot of `item`: muzzle flash, the projectile or beam to every ray end, impact
-     * sparks where a ray struck, and the item's `after` effect (smoke) at the muzzle.
+     * An accepted shot of `item`. Guns play their firing profile (`@sidereal/content/weapon-feel`);
+     * anything without one (the stun gun) plays the authored effect models below.
      */
     shot(
       item: CrewItemDefinition,
       muzzle: SocketPose & { follow?: Follow },
       rays: readonly FxRay[],
+      detail: FxShotDetail = {},
     ) {
       if (disposed || !maxLive || parent.isDisposed() || scene.isDisposed)
         return;
+      const profile = detail.profile ?? weaponFeelId(item, detail.definitionId);
+      if (profile) {
+        feel.shot({
+          feel: weaponFeel(profile),
+          shooterId: detail.shooterId,
+          muzzle,
+          eject: detail.eject,
+          rays,
+        });
+        return;
+      }
       // Resolve the animated socket only once per shot and frame across the
       // light, burst, beam and all concurrent travelling effects.
       let sampled = -1,
@@ -560,7 +597,12 @@ export function createVoxelFxPlayer(
         lengthM: 0.9,
       });
     },
-    getLocalLightSources: feedback.getLocalLightSources,
+    getLocalLightSources: (allowed = true) => [
+      ...feedback.getLocalLightSources(allowed),
+      ...feel.getLocalLightSources(allowed),
+    ],
+    /** Firing effects of guns: events and review counters. */
+    feel,
     get count() {
       return live.length;
     },

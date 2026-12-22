@@ -67,15 +67,32 @@ it("includes reflected glTF conversion, hand rotation and parent translation in 
   engine.dispose();
 });
 
-it('refreshes intermediate attachment transforms after a same-frame hand solve',()=>{
-  const engine=new NullEngine(),scene=new Scene(engine);
-  const hand=new TransformNode('hand',scene),socket=new TransformNode('socket',scene),placement=new TransformNode('item',scene),converted=new TransformNode('gltf',scene);
-  socket.parent=hand;placement.parent=socket;converted.parent=placement;converted.scaling.z=-1;
-  const source=equipmentAimSource(converted,hand,{attachmentOrigin:[0,0,0],forward:[0,0,-1],up:[0,1,0],anchors:{muzzle:[0,0,-1]}});
+it("refreshes intermediate attachment transforms after a same-frame hand solve", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const hand = new TransformNode("hand", scene),
+    socket = new TransformNode("socket", scene),
+    placement = new TransformNode("item", scene),
+    converted = new TransformNode("gltf", scene);
+  socket.parent = hand;
+  placement.parent = socket;
+  converted.parent = placement;
+  converted.scaling.z = -1;
+  const source = equipmentAimSource(converted, hand, {
+    attachmentOrigin: [0, 0, 0],
+    forward: [0, 0, -1],
+    up: [0, 1, 0],
+    anchors: { muzzle: [0, 0, -1] },
+  });
   source.getMuzzleWorld();
-  hand.position.set(4,2,9);socket.position.y=.25;placement.position.x=.1;
-  const muzzle=source.getMuzzleWorld()!;
-  expect(Vector3.Distance(muzzle.position,new Vector3(4.1,2.25,10))).toBeLessThan(1e-6);
-  expect(muzzle.direction.asArray()).toEqual([0,0,1]);
-  scene.dispose();engine.dispose();
+  hand.position.set(4, 2, 9);
+  socket.position.y = 0.25;
+  placement.position.x = 0.1;
+  const muzzle = source.getMuzzleWorld()!;
+  expect(
+    Vector3.Distance(muzzle.position, new Vector3(4.1, 2.25, 10)),
+  ).toBeLessThan(1e-6);
+  expect(muzzle.direction.asArray()).toEqual([0, 0, 1]);
+  scene.dispose();
+  engine.dispose();
 });

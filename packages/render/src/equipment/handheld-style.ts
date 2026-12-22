@@ -4,6 +4,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { CrewItemDefinition } from "@sidereal/content/crew-items";
+import { ENERGY_COLOR } from "@sidereal/content/weapon-feel";
 
 // Enamel shells, satin insets and luminous family colours. The same swatch
 // supplies the display rack, both handheld LODs and their transient effects.
@@ -39,11 +40,11 @@ const styles = new Map([
   ["shotgun", finish("scatter", "#de643c", "#36263b", "#ffcd76", "#ff653c", 3)],
   [
     "beam-rifle",
-    finish("laser", "#d4f0f1", "#145772", "#18a9c9", "#28e4ff", 1),
+    finish("laser", "#d4f0f1", "#145772", "#18a9c9", ENERGY_COLOR.laser, 1),
   ],
   [
     "rail-rifle",
-    finish("plasma", "#b2a6ea", "#322251", "#a956f1", "#c559ff", 2),
+    finish("plasma", "#b2a6ea", "#322251", "#a956f1", ENERGY_COLOR.plasma, 2),
   ],
   ["stun-gun", finish("arc", "#d2e7ab", "#214742", "#4fdeb1", "#65ffb0", 1)],
 ]);

@@ -32,6 +32,7 @@ function fakeFx() {
     melee: vi.fn(),
     blast: vi.fn(),
     stun: vi.fn(),
+    feel: { reload: vi.fn() },
   };
 }
 
@@ -80,6 +81,8 @@ describe("combat FX from accepted combat actions", () => {
       action({ shotSequence: 5n, reloadSequence: 3n, stunSequence: 1n }),
     ]);
     expect(body.held.reload).toHaveBeenCalledTimes(1);
+    expect(fx.feel.reload).toHaveBeenCalledTimes(1);
+    expect(fx.feel.reload.mock.calls[0][0].id).toBe("ballistic.shotgun");
     expect(fx.stun).toHaveBeenCalledTimes(1);
     combat.dispose();
     scene.dispose();
@@ -174,24 +177,35 @@ describe("r001 FX player", () => {
         onMesh: (m) => meshes.push(m),
       },
     );
-    const beam = crewItem("beam-rifle");
+    const stunner = crewItem("stun-gun");
     player.shot(
-      beam,
+      stunner,
       { position: new Vector3(0, 1.3, 0), direction: new Vector3(0, 0, -1) },
       [{ end: new Vector3(0, 1.3, -6), struck: true }],
     );
     await vi.waitFor(() => expect(player.count).toBeGreaterThanOrEqual(3));
-    // muzzle flash, beam lance (stretched to 6 m) and the impact spark: one GLB parse each
+    // muzzle flash, stun arc (stretched to 6 m) and the impact spark: one GLB parse each
     expect(new Set(spy.mock.calls.map((c) => c[1]))).toEqual(
       new Set([
         "fx/muzzle-flash.glb",
-        "fx/beam-lance.glb",
+        "fx/stun-arc.glb",
         "fx/impact-spark.glb",
       ]),
     );
+    const parsed = spy.mock.calls.length;
     expect(meshes.length).toBeGreaterThan(0);
     // beam-lance is tinted from the item's emit_a slot
-    expect(crewItemFxTint(beam, { tint: "emit_a" } as never)).toBeDefined();
+    expect(
+      crewItemFxTint(crewItem("beam-rifle"), { tint: "emit_a" } as never),
+    ).toBeDefined();
+    // Guns draw through the pooled weapon-feel batches: no model loads at all.
+    player.shot(
+      crewItem("rifle"),
+      { position: new Vector3(0, 1.3, 0), direction: new Vector3(0, 0, -1) },
+      [{ end: new Vector3(0, 1.3, -6), struck: true }],
+    );
+    expect(player.feel.stats().core).toBeGreaterThan(0);
+    expect(spy).toHaveBeenCalledTimes(parsed);
     player.dispose();
     expect(player.count).toBe(0);
     spy.mockRestore();

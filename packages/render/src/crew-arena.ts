@@ -8,6 +8,8 @@ import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import { createVoxelCrewOutfit } from "./crew/voxel-crew-outfit";
 import { createVoxelItemVisual } from "./equipment/voxel-items";
 import { createVoxelHeldItem } from "./crew/voxel-held-item";
+import type { WeaponFeel } from "@sidereal/content/weapon-feel";
+import { createWeaponInHand } from "./weapon-feel/weapon-in-hand";
 
 export interface ArenaFrame {
   x: number;
@@ -110,6 +112,12 @@ export async function createArenaCrew(
     : createVoxelHeldItem(scene, crew, {
         resting: () => !combat,
       });
+  const hand =
+    held &&
+    createWeaponInHand(scene, {
+      joints: crew.joints,
+      visual: () => held.visual,
+    });
   function setAppearance(next: CharacterPreviewAppearance) {
     if (disposed) return;
     const { equipmentItem, equipmentAsset: _retired, ...look } = next;
@@ -132,6 +140,10 @@ export async function createArenaCrew(
       held?.playItem("fire");
       return held?.muzzle()?.position;
     },
+    /** Recoil and weapon light for a shot that was just shown. */
+    recoil: (feel: WeaponFeel) => hand?.fire(feel),
+    /** Casing or vent exit of the weapon in hand. */
+    eject: () => hand?.eject(),
     reload: () => held?.reload() ?? false,
     update(frame: ArenaFrame) {
       if (disposed) return;
@@ -155,6 +167,7 @@ export async function createArenaCrew(
       if (disposed) return;
       disposed = true;
       flashlight?.dispose();
+      hand?.dispose();
       held?.dispose();
       outfit.dispose();
       crew.dispose();

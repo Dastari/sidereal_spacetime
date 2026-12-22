@@ -9,6 +9,7 @@ import {
 } from "./gauges";
 import { drawAttitude, drawCompassTape, headingDelta } from "./instruments";
 import {
+  drawBalance,
   drawCapacityBar,
   drawLevelScale,
   drawMeter,
@@ -38,6 +39,29 @@ describe("meters", () => {
     ]);
     expect(levelTone(0.95, { warnAt: 0.7, dangerAt: 0.9 })).toBe("critical");
     expect(levelTone(NaN, low)).toBe("unknown");
+  });
+  test("a balance leans from the middle and names a critical value", () => {
+    const said = (value: number | null) => {
+      let bars: number[][] = [];
+      const f = chartFixture((ui) => (r) => {
+        const fill = vi.spyOn(ui.ctx, "fillRect");
+        const used = drawBalance(
+          ui,
+          { ...r, w: 200 },
+          { label: "Standing", value, dangerAt: -75, id: "standing" },
+        );
+        bars = fill.mock.calls.filter(([, y, , h]) => y === 39 && h === 7);
+        fill.mockRestore();
+        return used;
+      });
+      expect(f.used()).toBe(27);
+      return { text: f.find("standing").a11y!.label, bars };
+    };
+    expect(said(50).text).toBe("Standing +50");
+    expect(said(50).bars).toContainEqual([120, 39, 50, 7]);
+    expect(said(-75).text).toBe("Standing −75, critical");
+    expect(said(-75).bars).toContainEqual([45, 39, 75, 7]);
+    expect(said(null).text).toBe("Standing no reading");
   });
   test("a reading and its spoken form agree", () => {
     const shield = { label: "Shield", value: 256, max: 320 };
