@@ -63,10 +63,23 @@ export interface StationSink {
   }): void;
   /** A lamp that `light` may use. Draws nothing. */
   lamp?(at: Point3, watts: number, slot: StationSlot, palette?: number): void;
+  /** A shining surface, for the soft light round it. Draws nothing here. */
+  glow?(surface: Omit<StationGlow, "row">, palette?: number): void;
   /** The same sink with its origin moved and turned (radians, about Z). */
   at(x: number, y: number, z?: number, turn?: number): StationSink;
 }
 
+/** A shining surface: its middle and half its sides, as arrows. It shines to
+ * the side that `u` x `v` points to. */
+export interface StationGlow {
+  at: Point3;
+  u: Point3;
+  v: Point3;
+  /** Shines to all sides, so its card turns to the camera. */
+  round: boolean;
+  slot: StationSlot;
+  row: number;
+}
 /** A lamp in the frame of the finished mesh. */
 export interface StationLamp {
   at: Point3;
@@ -85,6 +98,7 @@ const LAMP_GAIN = 0.34;
 export interface StationGeometry extends StationSink {
   readonly triangles: number;
   readonly lamps: readonly StationLamp[];
+  readonly glows: readonly StationGlow[];
   /**
    * Bakes light into the vertex colours, once, before `build`: `ambient` of the
    * scene's own light, and the lamps around. It costs no light and no draw.
@@ -103,7 +117,8 @@ export function createStationGeometry(palette: number): StationGeometry {
     paints: number[] = [],
     colors: number[] = [],
     indices: number[] = [],
-    lamps: StationLamp[] = [];
+    lamps: StationLamp[] = [],
+    glows: StationGlow[] = [];
 
   function sink(ox: number, oy: number, oz: number, turn: number): StationSink {
     const c = Math.cos(turn),
@@ -296,6 +311,20 @@ export function createStationGeometry(palette: number): StationGeometry {
           row,
         });
       },
+      glow({ at: [x, y, z], u, v, ...rest }, row = palette) {
+        const arrow = ([a, b, up]: Point3): Point3 => [
+          a * c - b * s,
+          up,
+          -(a * s + b * c),
+        ];
+        glows.push({
+          ...rest,
+          at: [ox + x * c - y * s, oz + z, -(oy + x * s + y * c)],
+          u: arrow(u),
+          v: arrow(v),
+          row,
+        });
+      },
       at: (x, y, z = 0, by = 0) =>
         sink(ox + x * c - y * s, oy + x * s + y * c, oz + z, turn + by),
     };
@@ -306,6 +335,7 @@ export function createStationGeometry(palette: number): StationGeometry {
       return indices.length / 3;
     },
     lamps,
+    glows,
     shades: () => colors,
     light(lights, ambient) {
       // Lamps by the squares of a grid, so a vertex asks only those near it.

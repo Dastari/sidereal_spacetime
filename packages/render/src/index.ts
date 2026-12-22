@@ -648,8 +648,12 @@ async function buildWorld(
           }),
       )
     : undefined;
+  // Stations are built before the switches exist.
+  let glowOn = () => true;
+  const stationGlow = () => glowOn();
   const stationExteriors = createStationExteriors(scene, {
     pieces: () => stationPiecesFromKit(true),
+    glow: stationGlow,
     onError: (error) => console.warn("station exterior unavailable", error),
     crew: (root) =>
       createRemoteCrew(scene, root, {
@@ -774,6 +778,7 @@ async function buildWorld(
     } else if (options.station) {
       stationVessel = createStationVessel(scene, vesselRoot, options.station, {
         pieces: await stationPiecesOrPlain(),
+        glow: stationGlow,
       });
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
@@ -920,6 +925,7 @@ async function buildWorld(
     glow,
     () => debugFeatures.snapshot().glow,
   );
+  glowOn = () => debugFeatures.snapshot().glow;
   const includeLocalGlowMesh = (mesh: AbstractMesh) => localGlow.include(mesh);
   localGlow.sync();
   let flightEffects =
@@ -2510,6 +2516,7 @@ async function buildWorld(
           loaded = input.station
             ? createStationVessel(scene, root, input.station, {
                 pieces: await stationPiecesOrPlain(),
+                glow: stationGlow,
               })
             : input.constructionEgress
               ? await loadNativeStairEgress(

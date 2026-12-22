@@ -27,6 +27,7 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { stationWallIsLow } from "./layout";
+import { createStationGlow } from "./glow-cards";
 import {
   createStationMaterials,
   stationPaletteRow,
@@ -93,6 +94,8 @@ export function createStationView(
     /** How far a door is open, 0..1, when something else drives it. */
     doorOpen?: (id: string) => number | undefined;
     onChange?: () => void;
+    /** The player's choice for glow; lamps have a soft edge while it is on. */
+    glow?: () => boolean;
   } = {},
 ) {
   const structure = hostedStation({ ...input, stationId: input.id });
@@ -109,6 +112,7 @@ export function createStationView(
       options.paintSets,
       input.factionId,
     );
+  const glow = createStationGlow(scene, parent, options.glow);
   const rooms = new Map<string, StationRoomView>(),
     shown = new Map<string, boolean[]>();
   let visible: ReadonlySet<string> = new Set();
@@ -334,6 +338,21 @@ export function createStationView(
           for (const listener of cut) listener(id, side.normal, isLow);
         });
       }
+      if (changed)
+        glow.set(
+          [...visible].flatMap((id) => {
+            const view = rooms.get(id);
+            if (!view) return [];
+            const low = shown.get(id)!;
+            return [
+              view.glow,
+              ...view.sides.map(({ fullGlow, lowGlow }, i) =>
+                low[i] ? lowGlow : fullGlow,
+              ),
+            ];
+          }),
+        );
+      if (glow.sync()) changed = true;
       for (const door of doors.values()) {
         const { opening } = door,
           inView = opening.rooms.some((id) => visible.has(id)),
@@ -375,6 +394,7 @@ export function createStationView(
       };
       for (const { node } of rooms.values())
         for (const mesh of node.getChildMeshes()) count(mesh);
+      if (glow.mesh) count(glow.mesh);
       return { rooms: visible.size, draws, triangles };
     },
     dispose() {
@@ -385,6 +405,7 @@ export function createStationView(
         for (const leaf of door.leaves) leaf.dispose();
       for (const source of sources.values()) source.dispose();
       for (const mesh of underlays.values()) mesh.dispose();
+      glow.dispose();
       materials.dispose();
     },
   };
