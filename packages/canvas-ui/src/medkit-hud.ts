@@ -4,6 +4,7 @@
  * derived from accepted rows (`apps/client/src/medkit-use.ts`), only to draw them moving.
  */
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
+import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   MEDKIT_INTERRUPTIONS,
   type MedkitInterruption,
@@ -27,15 +28,30 @@ export const isMedkit = (definitionId: string) =>
   Object.hasOwn(CONSUMABLE_EFFECTS, definitionId) &&
   CONSUMABLE_EFFECTS[definitionId]?.kind === "heal_self";
 
+/** The name of the medkit in use, from the carried item. */
+export function medkitName(
+  inventory:
+    | {
+        medkit?: MedkitHudState;
+        items: readonly { id: string; definitionId: string }[];
+      }
+    | undefined,
+) {
+  const id = inventory?.medkit?.use?.itemId;
+  const item = id && inventory.items.find((i) => i.id === id);
+  return (item && itemDefinitionOf(item)?.name) || undefined;
+}
+
 /** What the panel shows at `now`, or nothing. */
 export function medkitPanel(
   state: MedkitHudState | undefined,
   now = performance.now(),
+  name = "Medkit",
 ) {
   const { use, result } = state ?? {};
   if (use)
     return {
-      label: "Using medkit",
+      label: "Using " + name.toLowerCase(),
       meta: "Do not sprint or attack",
       value: Math.max(
         0,
@@ -70,9 +86,9 @@ export function drawMedkitHud(
   ui: CanvasUI,
   area: Rect,
   state: MedkitHudState | undefined,
-  options: { cancel?: () => void; pending?: boolean } = {},
+  options: { cancel?: () => void; pending?: boolean; name?: string } = {},
 ) {
-  const panel = medkitPanel(state);
+  const panel = medkitPanel(state, undefined, options.name);
   if (!panel) return false;
   const h = panel.state === "done" ? 50 : 72;
   const r = { ...area, y: area.y + area.h - h, h };

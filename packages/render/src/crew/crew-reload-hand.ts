@@ -63,10 +63,11 @@ export function createReloadHand(
       }
     }
   } else {
-    // One shell, pushed up into the port behind the pump, in the weapon's own accent.
+    // One shell, pushed up into the port behind the pump, in the weapon's own accent. It is as long
+    // as it has to be to show from the game camera with a glove round its rear end.
     shell = CreateBox(
       "reload-shell",
-      { width: 1.9 * VOX, height: 1.9 * VOX, depth: 4.4 * VOX },
+      { width: 2.4 * VOX, height: 2.4 * VOX, depth: 8 * VOX },
       item.getScene(),
     );
     const like = item
@@ -80,7 +81,7 @@ export function createReloadHand(
     shell.parent =
       item.getChildTransformNodes(false).find((n) => /^item\./.test(n.name)) ??
       item;
-    shell.position.set(0, -0.6 * VOX, -6.4 * VOX);
+    shell.position.set(0, -0.6 * VOX, -8.2 * VOX);
     shell.setEnabled(false);
     slide.set(0, -4 * VOX, 0);
     part = shell;
@@ -90,7 +91,8 @@ export function createReloadHand(
     turned = part.rotationQuaternion.clone();
   const falls = !!moved && /^(pistol|smg)/.test(cls);
 
-  // Where it is held: below a magazine, beside a cell that comes out upwards.
+  // Where it is held: below a magazine, beside a cell that comes out upwards, and a shell by the
+  // rear end, so that the rest of it sticks out of the hand.
   const low = new Vector3(Infinity, Infinity, Infinity),
     high = low.negate();
   for (const mesh of [
@@ -110,7 +112,8 @@ export function createReloadHand(
   }
   if (!(low.x < high.x)) return;
   const held = low.add(high).scaleInPlace(0.5);
-  if (slide.y > 0) held.x = low.x - 0.8 * VOX;
+  if (shell) held.set(held.x, low.y - 2.5 * VOX, held.z + 5 * VOX);
+  else if (slide.y > 0) held.x = low.x - 0.8 * VOX;
   else held.y = low.y - 0.6 * VOX;
 
   const out = rest.add(slide);

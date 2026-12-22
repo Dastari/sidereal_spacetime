@@ -11,8 +11,11 @@ export const closeWeapon = (itemId: string): CloseWeapon | undefined =>
     ? itemId
     : undefined;
 
-/** The violet-blue of a real arc, apart from laser cyan and plasma magenta. */
-export const SHOCK_COLOR = "#8294ff";
+/**
+ * The violet of a stun, on the weapon and in its effects. Cyan, magenta and mint already mean laser,
+ * plasma and medical.
+ */
+export const SHOCK_COLOR = "#8d78ff";
 /** A charge burning. */
 export const BLAST_COLOR = "#ff9a3d";
 /** Its fuse lamp. */
