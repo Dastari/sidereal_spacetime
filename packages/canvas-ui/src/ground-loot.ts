@@ -174,6 +174,7 @@ export function drawGroundLoot(
     });
   } else {
     dismissGroundLootMenu(ui);
-    if (hover) drawItemTooltip(ui, hover.d, hover.r, drawInventoryIcon);
+    if (hover)
+      drawItemTooltip(ui, hover.d, hover.r, { icon: drawInventoryIcon });
   }
 }

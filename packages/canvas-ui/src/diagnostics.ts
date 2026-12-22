@@ -363,7 +363,7 @@ export function createDiagnosticsUI(
             h: RENDER_BACKEND_COMPACT_HEIGHT,
           },
           backendControls,
-          { compact: true, visible: inView },
+          { visible: inView },
         );
         const top = viewport.y - window.scroll + BACKEND_HEIGHT;
         const drawGroup = (

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { openAtmosphereService } from "./atmosphere-service";
+import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 
 function setup() {
   const actor = { id: "pilot", shipId: "crest", connected: true };
@@ -57,29 +58,36 @@ function setup() {
       string,
       { label: string; run: () => void; disabled: boolean; variant?: string }
     >();
-    const ui = {
-      width: 1024,
-      height: 800,
-      hits: [],
-      invalidate() {},
-      windowFrame() {},
-      scrollRegion(_rect: unknown, draw: () => void) {
-        draw();
+    const ui = serviceTestUi(
+      {
+        text(text: string) {
+          messages.push(text);
+        },
+        button(
+          id: string,
+          label: string,
+          _rect: unknown,
+          run: () => void,
+          options: { disabled: boolean; variant?: string },
+        ) {
+          buttons.set(id.replace("atmosphere-", ""), {
+            label,
+            run,
+            ...options,
+          });
+        },
       },
-      paragraph(text: string) {
-        messages.push(text);
-      },
-      button(
-        id: string,
-        label: string,
-        _rect: unknown,
-        run: () => void,
-        options: { disabled: boolean; variant?: string },
-      ) {
-        buttons.set(id.replace("atmosphere-", ""), { label, run, ...options });
-      },
-    };
-    display.draw(ui as unknown as Parameters<typeof display.draw>[0]);
+      { width: 1024, height: 800 },
+    );
+    display.draw(ui);
+    // Rooms are list rows, which put their own control on the canvas.
+    for (const hit of ui.hits)
+      if (hit.id.startsWith("atmosphere-room-"))
+        buttons.set(hit.id.replace("atmosphere-", ""), {
+          label: `${hit.label} ${hit.a11y?.description}`,
+          run: () => hit.action?.(),
+          disabled: !!hit.disabled,
+        });
     return { messages: messages.join(" "), buttons };
   }
   function press(id: string) {
@@ -107,7 +115,7 @@ it("shows live pressure, valve, power and server exposure independently", () => 
   const { bridge, paint } = setup();
   const initial = paint();
   expect(initial.messages).toMatch(
-    /Wayfarer.*1 unsafe compartment.*Breathable.*Vent closed.*Vacuum.*Vent open.*No power/,
+    /WAYFARER.*1 unsafe compartment.*Vent closed.*Breathable · Powered.*Vent open.*Vacuum · No power/,
   );
   Object.assign(bridge, {
     pressureKpa: 59.99,
@@ -243,5 +251,5 @@ it("identifies the current passenger ship in the confirmation", () => {
   actor.shipId = bridge.shipId = "visiting";
   bridge.id = "visiting:bridge";
   press("room-visiting:bridge");
-  expect(paint().messages).toMatch(/Traveller.*Bridge.*Current ship.*visiting/);
+  expect(paint().messages).toMatch(/BRIDGE.*Traveller.*Current ship.*visiting/);
 });

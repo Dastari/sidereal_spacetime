@@ -14,6 +14,7 @@ import {
   type DeckCargoHost,
 } from "./deck-cargo";
 import { openCargoService, type CargoServiceHost } from "./cargo-service";
+import { serviceTestUi } from "@sidereal/canvas-ui/test-ui";
 
 const hold = {
   id: "hold",
@@ -125,49 +126,42 @@ function setup(
     invalidate,
     host,
   );
+  // One interface for all paints, so that a scrolled window stays scrolled.
+  const ui = serviceTestUi({}, { width: host ? 320 : 980 });
   function paint() {
     const buttons = new Map<string, { run: () => void; disabled: boolean }>();
     const descriptions = new Map<string, string>();
     const fields = new Map<string, (v: string) => void>();
     const messages: string[] = [];
-    display.draw({
-      ctx: new Proxy({}, { get: () => () => {} }),
-      width: host ? 320 : 980,
-      panel() {},
-      height: 780,
-      hits: [],
-      invalidate() {},
-      windowFrame() {},
-      text() {},
-      paragraph(text: string) {
-        messages.push(text);
-      },
-      scrollRegion(_: unknown, draw: () => void) {
-        draw();
-      },
-      button(
-        id: string,
-        _label: string,
-        _rect: unknown,
-        run: () => void,
-        options: { disabled: boolean; description?: string },
-      ) {
-        descriptions.set(id, options.description ?? _label);
-        buttons.set(id.replace(/^cargo-/, ""), {
-          run,
-          disabled: options.disabled,
-        });
-      },
-      input(
-        id: string,
-        _label: string,
-        _value: string,
-        _r: unknown,
-        change: (v: string) => void,
-      ) {
-        fields.set(id.replace(/^cargo-/, ""), change);
-      },
-    } as unknown as Parameters<typeof display.draw>[0]);
+    display.draw(
+      Object.assign(ui, {
+        paragraph(text: string) {
+          messages.push(text);
+        },
+        button(
+          id: string,
+          _label: string,
+          _rect: unknown,
+          run: () => void,
+          options: { disabled: boolean; description?: string },
+        ) {
+          descriptions.set(id, options.description ?? _label);
+          buttons.set(id.replace(/^cargo-/, ""), {
+            run,
+            disabled: options.disabled,
+          });
+        },
+        input(
+          id: string,
+          _label: string,
+          _value: string,
+          _r: unknown,
+          change: (v: string) => void,
+        ) {
+          fields.set(id.replace(/^cargo-/, ""), change);
+        },
+      }),
+    );
     return { buttons, fields, messages, descriptions };
   }
   function press(id: string) {
@@ -222,7 +216,6 @@ it("uses only the validated ship theme for all twelve freight images and never r
   expect(cargoLayout(documentJson).paintKey).toBe(freightPaintKey(wren.theme));
   expect(cargoLayout('{"theme":"federation"}').paintKey).toBe("");
   Object.assign(data.ownConstructionInstances, [{ id: "ship", documentJson }]);
-  urls.clear();
   paint();
   display.scroll(Infinity);
   paint();
