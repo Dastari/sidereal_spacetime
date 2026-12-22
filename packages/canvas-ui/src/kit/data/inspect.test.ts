@@ -408,6 +408,32 @@ function graph(movable = false) {
   };
 }
 
+test("a flowing diagram does not repaint on every frame", () => {
+  const f = kitFixture(800, 600);
+  const canvas = createNodeCanvas(f.ui, "flow", {
+    label: "Flow",
+    reducedMotion: () => false,
+  });
+  const nodes = ["a", "b"].map((id) => ({ id, title: id }));
+  const links = [
+    { id: "ab", from: { node: "a" }, to: { node: "b" }, flowing: true },
+  ];
+  let paints = 0;
+  f.ui.draw = () => {
+    paints++;
+    canvas.draw({ x: 0, y: 0, w: 760, h: 400 }, { nodes, links });
+  };
+  f.paint();
+  paints = 0;
+  // One second on a 125 Hz screen.
+  for (let i = 0; i < 125; i++) {
+    f.advance(8);
+    f.ui.paint();
+  }
+  expect(paints).toBeGreaterThan(10);
+  expect(paints).toBeLessThanOrEqual(20);
+});
+
 test("a diagram is selected and walked by keyboard and mouse", () => {
   const f = graph();
   f.click("graph:bus");

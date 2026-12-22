@@ -920,10 +920,9 @@ export function createNodeCanvas(
           },
         });
       }
-      if (flowing) {
-        ui.fluid = true;
-        ui.invalidate();
-      }
+      // Slow steps are enough here. A repaint on every frame would redraw the
+      // whole interface for as long as the diagram is open.
+      if (flowing) ui.wake(50);
     });
 
     if (options.tools === false) return;
