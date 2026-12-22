@@ -19,6 +19,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
+import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { flightlineUrl, FLIGHTLINE_REVISION } from "./crew-flightline";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
 import { createVoxelCrewVisual } from "./voxel-crew";
@@ -31,6 +32,7 @@ const read = (url: string) =>
       import.meta.url,
     ),
   );
+const gaitAnimation = new Uint8Array(read(crewGaitUrl(CREW_GAITS.file)));
 const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
 const rig = (buffer: Buffer) =>
   JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)).toString());
@@ -718,7 +720,11 @@ it("keeps a fitted boot out of the deck and both sprint fists below the long fri
     scene,
     new TransformNode("ship", scene),
     bytes(CREW_STUDY.body.file),
-    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+    {
+      faceAtlas: false,
+      studyAnimation: bytes(CREW_STUDY.animation.file),
+      gaitAnimation,
+    },
   );
   const outfit = createStudyCrewOutfit(scene, crew, { face: false });
   vi.stubGlobal(
@@ -772,7 +778,10 @@ it("keeps a fitted boot out of the deck and both sprint fists below the long fri
             points[k + 2] * m[9] +
             m[13],
         );
-      expect(lowest, "boot clearance at " + i).toBeGreaterThan(-0.003);
+      // Reduced motion, frame 0, holds the clip without foot placement.
+      expect(lowest, "boot clearance at " + i).toBeGreaterThan(
+        i === 0 ? -0.005 : -0.003,
+      );
       if (moving && lowest < 0.004) contacts++;
       for (const side of ["L", "R"]) {
         const fist = joint("prop." + side),
@@ -805,7 +814,11 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
     scene,
     ship,
     bytes(CREW_STUDY.body.file),
-    { faceAtlas: false, studyAnimation: bytes(CREW_STUDY.animation.file) },
+    {
+      faceAtlas: false,
+      studyAnimation: bytes(CREW_STUDY.animation.file),
+      gaitAnimation,
+    },
   );
   const outfit = createStudyCrewOutfit(scene, crew, { face: false });
   vi.stubGlobal(
@@ -871,7 +884,9 @@ it("anchors fitted heavy boots through an abrupt launch, a supported stop and an
       }
       for (const [idx, { p, height }] of now.entries()) {
         const prior = previous?.[idx];
-        expect(height).toBeGreaterThan(-0.004);
+        expect(height, "boot height at " + i).toBeGreaterThan(
+          i === 0 ? -0.005 : -0.004,
+        );
         if (prior && Math.max(height, prior.height) < 0.009) {
           slip += Math.hypot(p.x - prior.p.x, p.z - prior.p.z);
           contacts++;

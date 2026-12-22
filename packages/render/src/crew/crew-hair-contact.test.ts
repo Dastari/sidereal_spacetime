@@ -4,6 +4,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
+import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS } from "@sidereal/sim";
 import { expect, it, vi } from "vitest";
@@ -39,6 +40,7 @@ async function reviewCrew() {
       shared: true,
       faceAtlas: false,
       studyAnimation: bytes(crewStudyUrl(CREW_STUDY.animation.file)),
+      gaitAnimation: bytes(crewGaitUrl(CREW_GAITS.file)),
     },
   );
   const outfit = createStudyCrewOutfit(scene, crew, { face: false });
