@@ -6,13 +6,15 @@ import {
 import type { StudyPart } from "./crew-study";
 import type { StudyWearable } from "./crew-study-equipment";
 import armor from "./crew-arsenal-armor.catalog.json";
+import epics from "./crew-arsenal-epics.catalog.json";
 
 /**
  * Clothing and armour made after the pinned crew study. Each art lane owns one catalogue here, with
  * its own asset revision; its parts are drawn exactly like study parts (`CREW_STUDY.parts`), and
  * every part is one wearable item. Item ids follow from part ids: never rename a released part.
  */
-export type ArsenalQuality = "common" | "uncommon" | "rare" | "superior";
+export type ArsenalQuality =
+  "common" | "uncommon" | "rare" | "superior" | "epic" | "legendary";
 export type ArsenalWeight = "cloth" | "light" | "medium" | "heavy";
 export type ArsenalPart = StudyPart & {
   label: string;
@@ -35,6 +37,7 @@ export interface ArsenalCatalogue {
 }
 export const ARSENAL_CATALOGUES: readonly ArsenalCatalogue[] = [
   armor as unknown as ArsenalCatalogue,
+  epics as unknown as ArsenalCatalogue,
 ];
 export const ARSENAL_PARTS: Readonly<Record<string, ArsenalPart>> =
   Object.assign({}, ...ARSENAL_CATALOGUES.map((c) => c.parts));
