@@ -195,7 +195,7 @@ export function createStationRoom(
   const base = createStationGeometry(row);
   const turnOf = (wing: string) =>
     ((plan.wings.find(({ id }) => id === wing)?.angleDeg ?? 0) * Math.PI) / 180;
-  for (const floor of layout.room.floors) {
+  for (const floor of layout.room.drawnFloors) {
     // Floors are rectangles of the wing grid, or a joint's own small shape.
     const a = floor[0]!,
       b = floor[1]!,
@@ -268,6 +268,7 @@ export function createStationRoom(
         from: Math.min(...floors),
         to: Math.max(...floors),
         at: layout.elevationM,
+        of: { plan, id: area.id, deck: deck.deck },
       },
     );
   }

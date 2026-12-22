@@ -4292,6 +4292,51 @@ export const StationDrone = __t.object("StationDrone", {
 });
 export type StationDrone = __Infer<typeof StationDrone>;
 
+export const StationDoorInView = __t.object("StationDoorInView", {
+  id: __t.string(),
+  stationId: __t.string(),
+  wayId: __t.string(),
+  open: __t.bool(),
+  fromOpen: __t.f64(),
+  sinceMicros: __t.u64(),
+  locked: __t.bool(),
+  refused: __t.bool(),
+});
+export type StationDoorInView = __Infer<typeof StationDoorInView>;
+
+export const StationDoorState = __t.object("StationDoorState", {
+  id: __t.string(),
+  stationId: __t.string(),
+  wayId: __t.string(),
+  open: __t.bool(),
+  fromOpen: __t.f64(),
+  sinceMicros: __t.u64(),
+  locked: __t.bool(),
+  refused: __t.bool(),
+  clearedMicros: __t.u64(),
+});
+export type StationDoorState = __Infer<typeof StationDoorState>;
+
+export const StationGateInView = __t.object("StationGateInView", {
+  id: __t.string(),
+  stationId: __t.string(),
+  gateId: __t.string(),
+  closed: __t.bool(),
+  shows: __t.string(),
+  sinceMicros: __t.u64(),
+});
+export type StationGateInView = __Infer<typeof StationGateInView>;
+
+export const StationGateState = __t.object("StationGateState", {
+  id: __t.string(),
+  stationId: __t.string(),
+  gateId: __t.string(),
+  closed: __t.bool(),
+  shows: __t.string(),
+  sinceMicros: __t.u64(),
+});
+export type StationGateState = __Infer<typeof StationGateState>;
+
 export const StationInView = __t.object("StationInView", {
   stationId: __t.string(),
   planId: __t.string(),
@@ -4344,6 +4389,32 @@ export const StationInstanceStatus = __t.object("StationInstanceStatus", {
 });
 export type StationInstanceStatus = __Infer<typeof StationInstanceStatus>;
 
+export const StationLiftInView = __t.object("StationLiftInView", {
+  id: __t.string(),
+  stationId: __t.string(),
+  liftId: __t.string(),
+  phase: __t.string(),
+  sinceMicros: __t.u64(),
+  fromDeck: __t.i32(),
+  toDeck: __t.i32(),
+  goingUp: __t.bool(),
+  calls: __t.u32(),
+});
+export type StationLiftInView = __Infer<typeof StationLiftInView>;
+
+export const StationLiftState = __t.object("StationLiftState", {
+  id: __t.string(),
+  stationId: __t.string(),
+  liftId: __t.string(),
+  phase: __t.string(),
+  sinceMicros: __t.u64(),
+  fromDeck: __t.i32(),
+  toDeck: __t.i32(),
+  goingUp: __t.bool(),
+  calls: __t.u32(),
+});
+export type StationLiftState = __Infer<typeof StationLiftState>;
+
 export const StationPlanHost = __t.object("StationPlanHost", {
   stationId: __t.string(),
   planId: __t.string(),
@@ -4359,6 +4430,14 @@ export const StationPlanHost = __t.object("StationPlanHost", {
   updatedMicros: __t.u64(),
 });
 export type StationPlanHost = __Infer<typeof StationPlanHost>;
+
+export const StationRoomFight = __t.object("StationRoomFight", {
+  id: __t.string(),
+  stationId: __t.string(),
+  roomId: __t.string(),
+  untilMicros: __t.u64(),
+});
+export type StationRoomFight = __Infer<typeof StationRoomFight>;
 
 export const StationRoomPolicy = __t.object("StationRoomPolicy", {
   id: __t.string(),
@@ -4895,8 +4974,17 @@ export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
 
+export const VisibleStationDoors = __t.object("VisibleStationDoors", {});
+export type VisibleStationDoors = __Infer<typeof VisibleStationDoors>;
+
+export const VisibleStationGates = __t.object("VisibleStationGates", {});
+export type VisibleStationGates = __Infer<typeof VisibleStationGates>;
+
 export const VisibleStationInstances = __t.object("VisibleStationInstances", {});
 export type VisibleStationInstances = __Infer<typeof VisibleStationInstances>;
+
+export const VisibleStationLifts = __t.object("VisibleStationLifts", {});
+export type VisibleStationLifts = __Infer<typeof VisibleStationLifts>;
 
 export const VisibleStations = __t.object("VisibleStations", {});
 export type VisibleStations = __Infer<typeof VisibleStations>;

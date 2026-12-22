@@ -68,6 +68,8 @@ export interface StationViewFrame {
   /** Everyone the player can see, the player too: doors open for them. */
   people: readonly StationPerson[];
   dt: number;
+  /** The rooms to show, when somebody else knows better: on a stair, in a lift. */
+  rooms?: ReadonlySet<string>;
 }
 /** What signs, docking, ways and the shops hang their own parts on. */
 export interface StationRooms {
@@ -93,6 +95,8 @@ export function createStationView(
     passages?: (people: readonly StationPerson[]) => StationPassages;
     /** How far a door is open, 0..1, when something else drives it. */
     doorOpen?: (id: string) => number | undefined;
+    /** Kinds of door whose leaves are drawn elsewhere. */
+    foreignLeaves?: ReadonlySet<StationOpening["kind"]>;
     onChange?: () => void;
     /** The player's choice for glow; lamps have a soft edge while it is on. */
     glow?: () => boolean;
@@ -138,7 +142,10 @@ export function createStationView(
     sources = new Map<string, Mesh>();
   for (const deck of station.decks.values())
     for (const opening of deck.openings)
-      if (STATION_LEAF_KINDS.has(opening.kind))
+      if (
+        STATION_LEAF_KINDS.has(opening.kind) &&
+        !options.foreignLeaves?.has(opening.kind)
+      )
         doors.set(opening.id, {
           opening,
           elevation: deck.elevationM,
@@ -192,7 +199,7 @@ export function createStationView(
     if (mesh || !deck) return mesh;
     const geometry = createStationGeometry(0);
     for (const room of deck.rooms)
-      for (const floor of room.floors)
+      for (const floor of room.drawnFloors)
         geometry.plate("dark", floor, deck.elevationM - 0.08, 0.6);
     mesh = geometry.build(`station-underlay:${number}`, scene);
     if (!mesh) return undefined;
@@ -308,13 +315,15 @@ export function createStationView(
         if (door.open > 0.02) see.add(id);
         else if (given !== undefined) see.delete(id);
       }
-      const next = visibleStationRooms(
-        station,
-        frame.deck,
-        frame.player[0],
-        frame.player[1],
-        see,
-      );
+      const next =
+        frame.rooms ??
+        visibleStationRooms(
+          station,
+          frame.deck,
+          frame.player[0],
+          frame.player[1],
+          see,
+        );
       const moved =
         next.size !== visible.size || [...next].some((id) => !visible.has(id));
       if (moved && next.size) {

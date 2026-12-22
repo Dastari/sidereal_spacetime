@@ -240,10 +240,9 @@ import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import { droneActions } from "./station-drones/actions";
-import {
-  stationPiecesFromKit,
-  stationPiecesOrPlain,
-} from "./station-kit/game-kit";
+import type { StationWaysState } from "./station-ways-link";
+export type { StationWaysState } from "./station-ways-link";
+import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -271,6 +270,8 @@ export type SceneState = {
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
   arenaBoard?: ArenaBoardState;
+  /** Live doors, lifts and gates of the station the player is on. */
+  stationWays?: StationWaysState;
   /** People the server shows through the glass of a station near by. */
   stationPeople?: readonly StationPersonSeen[];
   /** Accepted deck speeds for the player's own walk. Absent when this client
@@ -783,7 +784,7 @@ async function buildWorld(
       }
     } else if (options.station) {
       stationVessel = createStationVessel(scene, vesselRoot, options.station, {
-        pieces: await stationPiecesOrPlain(),
+        kit: await stationKitOrNone(),
         glow: stationGlow,
       });
       walkingElevation = stationVessel.walkingElevation;
@@ -1436,9 +1437,13 @@ async function buildWorld(
         frame?: DeckCollisionFrame;
       }
     | undefined;
+  /** Loose items travel with the lift they lie in. */
+  const carried = (items: readonly GroundItem[]) =>
+    stationVessel?.carry(items) ?? items;
   /** Accepted walking collision of the current deck, resolved once per update. */
-  const acceptedWalkFrame = () => {
-    if (stationVessel) return stationVessel.walkFrame(state, displayed);
+  const acceptedWalkFrame = (seconds: number) => {
+    if (stationVessel)
+      return stationVessel.walkFrame(state, displayed, seconds);
     if (walkFrame?.state !== state || walkFrame.source !== debugCollision) {
       const collision = debugCollision.resolve({
         deckId: state.constructionDeckId,
@@ -1697,14 +1702,17 @@ async function buildWorld(
       !state.constructionTraversal;
     // A slow frame still covers the walking time it took.
     const walkSeconds = Math.min(engine.getDeltaTime() / 1000, 1);
+    stationVessel?.begin(state, displayed, walkSeconds);
     const deckFrame =
       onFoot && vesselPresented && state.walkSpeeds
-        ? acceptedWalkFrame()
+        ? acceptedWalkFrame(walkSeconds)
         : undefined;
     let predictedWalk = false;
     if (deckFrame)
       predictedWalk = walkPrediction.advance(displayed, {
-        place: `${state.selfCharacterId}/${state.mountShipId}/${state.constructionDeckId}`,
+        place:
+          stationVessel?.walkPlace(state) ??
+          `${state.selfCharacterId}/${state.mountShipId}/${state.constructionDeckId}`,
         accepted: { x: state.localX, y: state.localY },
         answers: walkAnswers,
         settled: walkSettled,
@@ -1734,7 +1742,9 @@ async function buildWorld(
       !traversalFrame?.inTransit &&
       Number.isFinite(state.constructionSupportElevation)
     )
-      walkingElevation = state.constructionSupportElevation!;
+      walkingElevation =
+        stationVessel?.standing(displayed) ??
+        state.constructionSupportElevation!;
     const eva = state.eva ?? undefined;
     const awaitingView =
       !!state.awaitingInterior ||
@@ -1858,7 +1868,7 @@ async function buildWorld(
       state.constructionDeckId,
       preparedCabin,
     );
-    groundItems.update(state.groundItems ?? [], cabinVisible);
+    groundItems.update(carried(state.groundItems ?? []), cabinVisible);
     // The own body outside the ship is drawn in the (top-down) space view too.
     if (eva || evaCamera)
       avatar.setEnabled(debugFeatures.snapshot().characters);
@@ -1891,6 +1901,7 @@ async function buildWorld(
       });
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
+      heightOf: stationVessel?.heightOf,
     });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
@@ -2152,9 +2163,10 @@ async function buildWorld(
       vesselRoot.setEnabled(true);
       vesselPresented = true;
       cabinVisible = preparedCabin;
-      groundItems.update(state.groundItems ?? [], cabinVisible);
+      groundItems.update(carried(state.groundItems ?? []), cabinVisible);
       remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
         reducedMotion: state.reducedMotion,
+        heightOf: stationVessel?.heightOf,
       });
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -2532,7 +2544,7 @@ async function buildWorld(
         try {
           loaded = input.station
             ? createStationVessel(scene, root, input.station, {
-                pieces: await stationPiecesOrPlain(),
+                kit: await stationKitOrNone(),
                 glow: stationGlow,
               })
             : input.constructionEgress

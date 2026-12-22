@@ -179,6 +179,7 @@ import {
   type FixtureAction,
   type StationSpot,
 } from "./station-arena";
+import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -1200,9 +1201,24 @@ export default function App({
     nearbyButton?.airlock && (airlock?.cycle || airlock?.phase === "Cycling")
       ? undefined
       : nearbyButton;
+  const stationWays =
+    c && actor && stationVisit && stationHere
+      ? stationWaysView({
+          characterId: actor.id,
+          station: stationHere,
+          visit: stationVisit,
+          at: { x: actor.localX, y: actor.localY },
+          doors: c.db.visibleStationDoors.iter(),
+          lifts: c.db.visibleStationLifts.iter(),
+          gates: c.db.visibleStationGates.iter(),
+        })
+      : undefined;
+  const onStationWays =
+    ready && actor?.connected && acceptedInterior && !seated;
   const stationWay =
     ready && actor?.connected && acceptedInterior && !seated
-      ? stationAction({
+      ? (stationWays?.action ??
+        stationAction({
           here: stationVisit &&
             stationHere && {
               station: stationHere,
@@ -1212,7 +1228,7 @@ export default function App({
             },
           ship: ownedVesselId ? ship : undefined,
           stations: stationRows,
-        })
+        }))
       : undefined;
   stationSpot.current =
     ready && actor?.connected && acceptedInterior && stationVisit && stationHere
@@ -2141,6 +2157,8 @@ export default function App({
                 : [],
             ),
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
+    stationLift: onStationWays ? stationWays?.lift : undefined,
+    stationNotice: onStationWays ? stationWays?.notice : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {
         ...evaSuitRow,
@@ -2745,11 +2763,15 @@ export default function App({
       setServicePanel(fixture.current.service);
       gui.current?.invalidate();
     } else if (live.current.stationWay && current) {
-      const { kind, stationId } = live.current.stationWay;
+      const way = live.current.stationWay;
       void perform(() =>
-        kind === "enter"
-          ? current.reducers.enterStation({ stationId })
-          : current.reducers.leaveStation({}),
+        way.kind === "lift"
+          ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })
+          : way.kind === "door"
+            ? current.reducers.pressStationDoor({ doorId: way.id })
+            : way.kind === "enter"
+              ? current.reducers.enterStation({ stationId: way.stationId })
+              : current.reducers.leaveStation({}),
       );
     }
   };
@@ -3170,6 +3192,13 @@ export default function App({
                   },
                   view: () => toggleVesselView(),
                   station: useControlStation,
+                  chooseLiftDeck: (liftId, deck) => {
+                    const current = connection.current;
+                    if (current)
+                      void perform(() =>
+                        current.reducers.callStationLift({ liftId, deck }),
+                      );
+                  },
                   enter: (name) =>
                     void perform(() =>
                       connection.current!.reducers.enterLab({ name }),
@@ -3696,10 +3725,7 @@ export default function App({
       groundItems:
         deliverInterior && ready && c && stationVisit
           ? [...c.db.visibleGroundItems.iter()].filter(
-              (item) =>
-                item.instanceId === stationVisit.stationId &&
-                item.deckId ===
-                  stationDeckId(stationVisit.stationId, stationVisit.deck),
+              (item) => item.instanceId === stationVisit.stationId,
             )
           : deliverInterior && ready && c
             ? groundItemsForScene(
@@ -3740,6 +3766,7 @@ export default function App({
             ? constructionVisit?.standingElevationM
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
+      stationWays: deliverInterior ? stationWays?.scene : undefined,
       constructionTraversal: deliverInterior
         ? (constructionScene.acceptedStair ??
           (c && constructionVisit

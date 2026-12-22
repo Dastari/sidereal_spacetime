@@ -76,6 +76,7 @@ import { drawHudIcon } from "./hud-icons";
 import { CHARACTER_PREVIEW } from "./character-data";
 import { drawHudStatus, drawShipActions, drawShipNavigation } from "./ship-hud";
 import { airlockCountdown, drawAirlockStatus } from "./airlock-status";
+import { drawStationLiftPanel, drawStationWayNotice } from "./station-lift";
 import {
   drawStackBadge,
   drawSlotWell,
@@ -229,7 +230,8 @@ export function createComponentGallery(
   let groupNumber = 1,
     payload: Payload = "standard",
     warhead: Warhead = "he";
-  let telemetry = true,
+  let liftDeck = 1,
+    telemetry = true,
     sampleQuantity = "2";
   let inspect = false,
     helmetOn = false;
@@ -1488,6 +1490,38 @@ export function createComponentGallery(
               cycle: { endsMicros: 0n },
             },
           );
+        });
+        add(206, (r) => {
+          drawStationLiftPanel(
+            ui,
+            r,
+            {
+              liftId: "gallery",
+              stops: [
+                { deck: 1, name: "West lobby" },
+                { deck: 2, name: "The Atrium" },
+                { deck: 3, name: "Ring walk" },
+              ],
+              at: 3,
+              phase: "open",
+              to: 3,
+              called: [liftDeck],
+            },
+            (deck) => {
+              liftDeck = deck;
+              change();
+            },
+          );
+        });
+        add(206, (r) => {
+          for (const [i, notice] of (
+            [
+              { kind: "staff-only" },
+              { kind: "locked" },
+              { kind: "gate", reasons: ["weapon-drawn"] },
+            ] as const
+          ).entries())
+            drawStationWayNotice(ui, { ...r, y: r.y + i * 66, h: 58 }, notice);
         });
         add(168, (r) => {
           ui.panel(r);

@@ -494,6 +494,8 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
+import * as stationWays from "./station-ways";
+import * as stationWaysTables from "./station-ways-tables";
 import {
   transitGateStructure,
   transitGateState,
@@ -880,6 +882,10 @@ const db = schema(
     arenaFighter: droneTables.arenaFighter,
     armouryCopy: armouryTables.armouryCopy,
     armouryRounds: armouryTables.armouryRounds,
+    stationDoorState: stationWaysTables.stationDoorState,
+    stationLiftState: stationWaysTables.stationLiftState,
+    stationGateState: stationWaysTables.stationGateState,
+    stationRoomFight: stationWaysTables.stationRoomFight,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -3991,6 +3997,37 @@ export const enterStation = db.reducer(
 export const leaveStation = db.reducer(
   {},
   auth.gameAction(alive(stationPlan.leaveStation), true),
+);
+export const visibleStationDoors = db.view(
+  { name: "visible_station_doors", public: true },
+  t.array(stationWaysTables.visibleStationDoorProjection),
+  auth.gameView(stationWays.visibleStationDoors),
+);
+export const visibleStationLifts = db.view(
+  { name: "visible_station_lifts", public: true },
+  t.array(stationWaysTables.visibleStationLiftProjection),
+  auth.gameView(stationWays.visibleStationLifts),
+);
+export const visibleStationGates = db.view(
+  { name: "visible_station_gates", public: true },
+  t.array(stationWaysTables.visibleStationGateProjection),
+  auth.gameView(stationWays.visibleStationGates),
+);
+export const callStationLift = db.reducer(
+  { liftId: t.string(), deck: t.i32() },
+  auth.gameAction(alive(stationWays.callLift), true),
+);
+export const pressStationDoor = db.reducer(
+  { doorId: t.string() },
+  auth.gameAction(alive(stationWays.pressDoor), true),
+);
+export const lockStationDoor = db.reducer(
+  { doorId: t.string(), locked: t.bool() },
+  auth.gameAction(alive(stationWays.lockDoor), true),
+);
+export const closeStationGate = db.reducer(
+  { gateId: t.string(), closed: t.bool() },
+  auth.gameAction(alive(stationWays.closeGate), true),
 );
 
 // The arena's combat drones (#490).
