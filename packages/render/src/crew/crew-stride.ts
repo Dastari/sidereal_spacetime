@@ -80,6 +80,9 @@ const REACH_SLACK = 0.012;
 /** A lifting foot stays on its spot until it is this far off the deck. */
 const PEEL_CLEAR = 0.006,
   QUICK = 0.008;
+/** For this long after a sharp turn, a foot must have reach left for this much more travel. */
+const SWERVE = 0.2,
+  OUTLOOK = 0.08;
 const LAUNCH = 0.12,
   LAUNCH_DIP = 0.045;
 /** A foot that has to let go early clears the deck by this much at once. */
@@ -265,6 +268,8 @@ export function createCrewStride(
     veered = false,
     /** Seconds since the body was sent back the way it came. */
     thrown = 9,
+    /** Seconds since the travel last changed direction outright. */
+    swerved = 9,
     settling = false,
     switched = false,
     lastCycles = 0,
@@ -408,6 +413,7 @@ export function createCrewStride(
           if (moving && Math.abs(wrapAngle(to - heeding.x)) > 1.9) thrown = 0;
           heeding.set(to);
           veered = true;
+          if (moving) swerved = 0;
         } else {
           heeding.x = to + wrapAngle(heeding.x - to);
           heeding.to(to, COURSE_HALF_LIFE, dt);
@@ -416,6 +422,7 @@ export function createCrewStride(
     }
     speed = Math.max(0, pace.x);
     thrown += dt;
+    swerved += dt;
     // The hips follow the facing a moment late, so a turn passes through the legs.
     const astray = moving ? wrapAngle(course.x - heading) : 0;
     awayFor = Math.abs(astray) > 1.9 ? awayFor + dt : 0;
@@ -808,6 +815,11 @@ export function createCrewStride(
       // -------------------------------------------------- each foot over the deck
       // Setting off, the hips dip so the foot being pushed from can stay down a little longer.
       const give = setOff < LAUNCH ? LAUNCH_DIP : REACH_SLACK;
+      // A body that has just turned away leaves its standing foot behind. That foot lets go, or
+      // does not land, while its knee is still bent; held to the end of its reach it would be
+      // pulled straight and snap back.
+      const outlook =
+        swerved < SWERVE && dt > 0 ? Math.max(1, OUTLOOK / dt) : 1;
       let sink = 0,
         side = 0;
       for (const f of feet) {
@@ -897,7 +909,8 @@ export function createCrewStride(
           };
           if (!f.locked && wants && (gap < TOUCH || near)) {
             // A foot about to be pulled straight off its spot again stays up instead.
-            if (moving && stretch(f.offX.x, f.offZ.x, 1) > 0) f.released = true;
+            if (moving && stretch(f.offX.x, f.offZ.x, outlook) > 0)
+              f.released = true;
             else {
               hold(tilt > 0.02);
               f.locked = true;
@@ -916,7 +929,7 @@ export function createCrewStride(
             const far = Math.hypot(at.x, at.z);
             // A leg stretched past its length would tear the foot off its spot; let it go first.
             const gone = moving && stretch(at.x, at.z, 0) > 0,
-              going = moving && stretch(at.x, at.z, 1) > 0;
+              going = moving && stretch(at.x, at.z, outlook) > 0;
             if (
               (moving && thrown < 0.02) ||
               going ||

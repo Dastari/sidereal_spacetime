@@ -318,7 +318,7 @@ it("turns through a right angle and a reversal without wrenching a leg", async (
   ]);
   expect(run.lowest).toBeGreaterThan(-0.0015);
   expect(run.cuff).toBeGreaterThan(-0.004);
-  expect(run.jump).toBeLessThan(50);
+  expect(run.jump).toBeLessThan(40);
 });
 
 it("sprints and strafes under an aim with soles on the deck", async () => {
@@ -351,8 +351,26 @@ it("spins through a half turn at speed without a foot sliding on the deck", asyn
   ]);
   expect(run.lowest).toBeGreaterThan(-0.0015);
   expect(run.slide).toBeLessThan(0.015);
-  expect(run.jump).toBeLessThan(50);
+  expect(run.jump).toBeLessThan(40);
 });
+
+it.each([90, -90, 135, -135, 178, -178])(
+  "turns %i degrees at speed, at any point of the stride, without a knee snapping",
+  async (degrees) => {
+    const w = WALK_SPEED_MPS;
+    const run = await travel([
+      ...Array.from({ length: 13 }, (_, i): [number, number, number] => {
+        const heading = (i * degrees * Math.PI) / 180;
+        return [0.58 + 0.045 * i, w * Math.sin(heading), w * Math.cos(heading)];
+      }),
+      [0.8, 0, 0],
+    ]);
+    expect(run.lowest).toBeGreaterThan(-0.0015);
+    expect(run.slide).toBeLessThan(0.015);
+    expect(run.jump).toBeLessThan(40);
+  },
+  20000,
+);
 
 it.each(["crouching", "carrying"])(
   "keeps feet planted and an even step while %s",
