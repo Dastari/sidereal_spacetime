@@ -23,12 +23,18 @@ import type {
   StationFacing,
   StationSign,
 } from "@sidereal/content/station-wayfinding";
+import { FACING_DIR, type SignFrame } from "@sidereal/sim/station-floor-signs";
 import {
-  FACING_DIR,
+  DOOR_PLATE,
+  doorPlateBeside,
+  NEON_BOARD,
+  NEON_CODE_M,
+  neonBoardWidth,
+  overheadBox,
   SIGN_BOTTOM_M,
   SIGN_FRAME_M,
-  type SignFrame,
-} from "@sidereal/sim/station-floor-signs";
+  SIGN_PAD_M as PAD_M,
+} from "@sidereal/sim/station-sign-shadow";
 import {
   areaTile,
   SignPage,
@@ -46,8 +52,6 @@ const BODY = signColor("#0a0e15"),
 /** Signs lean back a little, towards the camera above. */
 const LEAN = (18 * Math.PI) / 180;
 const THICK_M = 0.12;
-const PAD_M = 0.14;
-export const WALL_SIDE_M = 0.4;
 
 /** What a door lets you do now. Colour, word and picture say it together. */
 export type SignDoorState = "open" | "locked" | "staff";
@@ -274,15 +278,7 @@ export function overheadSign(
   iconOf: (room: string) => string,
   frame: SignFrame | undefined,
 ): SignCover {
-  const { rows, lines } = layoutSignRows(sign.faces[facing].rows, sign.columns);
-  const width = sign.columns * sign.cellWidth + PAD_M * 2,
-    height = lines * SIGN_CELL.height + PAD_M * 2;
-  // Turned a quarter it may reach a wall: slide it along itself.
-  const axis = facing % 2,
-    at: [number, number] = [...sign.at];
-  const half = width / 2 + WALL_SIDE_M;
-  const [lo, hi] = [room[axis] + half, room[axis + 2] - half];
-  at[axis] = lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, at[axis]));
+  const { rows, at, width, height } = overheadBox(sign, facing, room);
   if (frame) signFrame(out, frame, floorZ, facing, { at, width, height });
   const page = board(
     out,
@@ -394,11 +390,6 @@ function boxPart(
  * opening; on a side wall it is a blade that stands out from the wall; on the
  * near wall, which is cut low, a small plate on top of the wall.
  */
-/** The dark board a shop's neon is mounted on. */
-export const NEON_BOARD = { bottom: 2.62, height: 1.3, lean: 0.12 } as const;
-/** Part of that board for the room code and what the door does. */
-export const NEON_CODE_M = 1.45;
-
 export function doorSign(
   out: SignQuads,
   door: StationDoorSign,
@@ -420,7 +411,7 @@ export function doorSign(
   const { color: lamp, word, short } = STATE[state];
   const [fx, fy] = FACING_DIR[door.facing];
   if (neon && turn % 2 === 0) {
-    const width = neon + NEON_CODE_M + 0.5;
+    const width = neonBoardWidth(neon);
     const page = board(
       out,
       [door.at[0] - fx * (low ? 0 : 0.42), door.at[1] - fy * (low ? 0 : 0.42)],
@@ -488,9 +479,9 @@ export function doorSign(
     return;
   }
   const near = low;
-  const width = near ? 1.5 : 1.35,
-    height = near ? 0.72 : 1.18;
-  const beside = door.width / 2 + width / 2 + 0.25;
+  const width = near ? DOOR_PLATE.width : 1.35,
+    height = near ? DOOR_PLATE.height : 1.18;
+  const beside = doorPlateBeside(door);
   const [sx, sy] = door.axis === "x" ? [1, 0] : [0, 1];
   const [vx, vy] = FACING_DIR[view];
   // Beside the opening: on a side wall behind it as the camera sees it.

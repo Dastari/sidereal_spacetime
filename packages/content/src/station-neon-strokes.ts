@@ -1,4 +1,4 @@
-import { MEDICAL_MARK } from "@sidereal/content/station-medical-mark";
+import { MEDICAL_MARK } from "./station-medical-mark";
 /**
  * Letters and pictures as bent glass tubes: a few strokes each, on a grid 6
  * high, y up. Corners are rounded by `neonStrokes`, the way a tube is bent.

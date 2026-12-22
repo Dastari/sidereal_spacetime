@@ -2,7 +2,10 @@ import { MEDICAL_MARK } from "@sidereal/content/station-medical-mark";
 import type { Scene } from "@babylonjs/core/scene";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
-import { neonPictures, pictureStrokes } from "./neon-strokes";
+import {
+  neonPictures,
+  pictureStrokes,
+} from "@sidereal/content/station-neon-strokes";
 import {
   signCharacters,
   signFontMetrics,

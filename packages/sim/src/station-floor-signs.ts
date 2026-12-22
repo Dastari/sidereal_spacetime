@@ -24,6 +24,7 @@ import {
   signFontMetrics,
   signTextWidth,
 } from "@sidereal/content/station-sign-text";
+import { stationSignShadows } from "./station-sign-shadow";
 import { stationFixtureSize } from "./station-structure";
 
 /**
@@ -102,9 +103,6 @@ export interface StationFloor {
   missing: string[];
 }
 
-/** Underside of an overhead sign, and the top of the beam that holds it. */
-export const SIGN_BOTTOM_M = 2.45;
-export const SIGN_FRAME_M = 2.6;
 /** Holds one overhead sign: a beam between two ends, with posts or on walls. */
 export interface SignFrame {
   a: StationPoint;
@@ -568,6 +566,14 @@ export function stationFloor(plan: StationPlan): StationFloor {
         rect: [x - 0.3, y - 0.3, x + 0.3, y + 0.3],
       });
   }
+  // What a sign hides from the camera when a player arrives.
+  const shadows = stationSignShadows(plan);
+  const hiddenHere = new Map(
+    rooms.map((room) => [
+      room.id,
+      shadows.filter((s) => inRoom(room, s)).map((s) => s.rect),
+    ]),
+  );
   type Wish = Omit<
     FloorPrint,
     "at" | "width" | "depth" | "scale" | "wing" | "deck" | "field"
@@ -623,6 +629,13 @@ export function stationFloor(plan: StationPlan): StationFloor {
       for (const at of spots([width, depth])) {
         const box: StationRect = [at[0] - x, at[1] - y, at[0] + x, at[1] + y];
         if (!free(room, box, hidden)) continue;
+        const words: StationRect = [
+          box[0] + field,
+          box[1] + field,
+          box[2] - field,
+          box[3] - field,
+        ];
+        if (hiddenHere.get(room.id)!.some((rect) => hit(words, rect))) continue;
         take({ wing: room.wing, deck: room.deck, rect: box });
         const { wing, deck } = room;
         const print = { ...wish, wing, deck, at, scale, width, depth, field };
@@ -973,7 +986,7 @@ export function stationFloor(plan: StationPlan): StationFloor {
         name: staff ? "Staff" : to.name,
         icon: staff ? "no-entry" : undefined,
       },
-      ahead(door.at, back, [1, 4.5], Math.max(3, door.width / 2 + 2)),
+      ahead(door.at, back, [1, 6], Math.max(4, door.width / 2 + 3)),
       [0.77],
       ...(staff ? [] : [{ drop: ["name"] as const, scales: [0.77, 0.6] }]),
     );

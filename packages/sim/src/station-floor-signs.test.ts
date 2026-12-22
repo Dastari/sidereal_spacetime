@@ -5,7 +5,10 @@ import {
   type StationPlan,
   type StationRect,
 } from "@sidereal/content/station-plan";
-import { FLOOR_LINE_WIDTH_M } from "@sidereal/content/station-wayfinding";
+import {
+  FLOOR_LINE_WIDTH_M,
+  stationSigns,
+} from "@sidereal/content/station-wayfinding";
 import {
   FLOOR_CAPS,
   FLOOR_LEAST_CAP_M,
@@ -15,6 +18,7 @@ import {
   stationFloor,
   type FloorPrint,
 } from "./station-floor-signs";
+import { stationSignShadows } from "./station-sign-shadow";
 import { walkByFloor } from "./station-floor-walk";
 import { compileStation, stationFixtureSize } from "./station-structure";
 
@@ -48,10 +52,8 @@ describe("Keystone's floor", () => {
           .map((w) => `${w.from} to ${w.to}: ${w.why}`),
       );
     expect(lost).toEqual([]);
-    // The ore dock is the one berth whose only door is for staff.
-    expect(plan.berths.filter((b) => closedIn(b.id)).map((b) => b.id)).toEqual([
-      "ORE",
-    ]);
+    // Nobody is shut in at a berth.
+    expect(plan.berths.filter((b) => closedIn(b.id))).toEqual([]);
   });
 
   it("does not find the way when the names are taken off the floor", () => {
@@ -139,6 +141,41 @@ describe("Keystone's floor", () => {
           faults.push(`${print.id} on line ${run.line}`);
     });
     expect(faults).toEqual([]);
+  });
+
+  it("puts no words where a hanging sign or a shop board hides them", () => {
+    const shadows = stationSignShadows(plan);
+    const faults = floor.prints.flatMap((p) =>
+      shadows
+        .filter(
+          (s) =>
+            s.deck === p.deck &&
+            s.wing === p.wing &&
+            // The far side of a wall is another room.
+            overlap(s.rect, box(p)),
+        )
+        .map((s) => `${p.id} behind ${s.sign}`),
+    );
+    expect(faults).toEqual([]);
+    // Seen north and down at 35.26 degrees, 1 m up hides floor 1.41 m on.
+    const sign = stationSigns(plan).find((s) => s.room === "promw")!;
+    const { rect } = shadows.find((s) => s.sign === sign.id)!;
+    expect(rect[1]).toBeCloseTo(sign.at[1] + 2.45 * Math.SQRT2 - 0.2);
+  });
+
+  it("hangs at most one direction sign at a crossing", () => {
+    const signs = stationSigns(plan);
+    const close = signs.flatMap((a, i) =>
+      signs
+        .slice(i + 1)
+        .filter(
+          (b) =>
+            a.deck === b.deck &&
+            Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) < 15,
+        )
+        .map((b) => `${a.id} and ${b.id}`),
+    );
+    expect(close).toEqual([]);
   });
 
   it("stops every line at the walls", () => {

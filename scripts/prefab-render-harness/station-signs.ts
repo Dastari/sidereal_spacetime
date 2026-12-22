@@ -27,6 +27,7 @@ import {
   createStationView,
   type StationViewFrame,
 } from "../../packages/render/src/station/station-view";
+import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationMap } from "../../packages/canvas-ui/src/station-map";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
@@ -68,9 +69,18 @@ sun.intensity = 1.3;
 cabinLighting(scene, [sky, sun]);
 
 const root = new TransformNode("station", scene);
-const input = { id: "keystone", planId: plan.id, planRevision: plan.revision };
+const input = {
+  id: "keystone",
+  planId: plan.id,
+  planRevision: plan.revision,
+  factionId: params.get("faction") ?? "federation",
+};
+// "?plain" shows the stand-in walls and floors instead of the station kit.
+const kit = (outside: boolean) =>
+  params.has("plain") ? Promise.resolve({}) : stationPiecesFromKit(outside);
 const view = createStationView(scene, root, input, {
   pieces: {
+    ...(await kit(false)),
     fixture: {
       // The crown is to turn see-through over people; here only its planter.
       tree(sink, { size: [w] }) {
@@ -79,7 +89,7 @@ const view = createStationView(scene, root, input, {
     },
   },
 });
-const exteriors = createStationExteriors(scene);
+const exteriors = createStationExteriors(scene, { pieces: () => kit(true) });
 let extras: TransformNode | undefined;
 let signs: ReturnType<typeof attachStationSigns>;
 

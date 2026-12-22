@@ -39,13 +39,18 @@ import {
   type NeonSign,
 } from "./neon";
 import { createGuideLine } from "./guide";
-import { neonStrokes } from "./neon-strokes";
+import {
+  NEON_BOARD,
+  NEON_CODE_M,
+  NEON_MOST_M,
+  neonSize as sizeOfNeon,
+  STATION_CUT_WALL_M,
+  stationNeons,
+} from "@sidereal/sim/station-sign-shadow";
 import {
   berthBoard,
   doorSign,
   gateSign,
-  NEON_BOARD,
-  NEON_CODE_M,
   overheadSign,
   signHides,
   type SignCover,
@@ -110,9 +115,6 @@ export function onceEach(
   return kept;
 }
 
-/** Widest a shop's neon gets. */
-const NEON_MOST_M = 6.4;
-
 /** All signs of a station. Make it once the canvas fonts have loaded. */
 export function createStationSigns(
   scene: Scene,
@@ -120,7 +122,7 @@ export function createStationSigns(
   {
     parent,
     floorFaces = "walker",
-    cutWallHeight = 1.1,
+    cutWallHeight = STATION_CUT_WALL_M,
     wallFace = 0.17,
     roofHeight = plan.deckPitchM + 0.28,
   }: StationSignsOptions = {},
@@ -171,24 +173,12 @@ export function createStationSigns(
     neonMaterials = createNeonMaterials(scene, glow);
   const neons = new Map<string, ReturnType<typeof createNeonRoom>>();
   const dark = new Set<string>();
-  const neonPlaces = plan.fixtures
-    .filter((f) => f.kind === "neon")
-    .flatMap((fixture) => {
-      const shop = rooms.get(fixture.room)!;
-      const door = doors.find(
-        (d) =>
-          d.to === fixture.room &&
-          Math.hypot(d.at[0] - fixture.at[0], d.at[1] - fixture.at[1]) < 3,
-      );
-      if (!door) return [];
-      return [
-        {
-          fixture,
-          door,
-          color: fixture.color ?? districts.get(shop.district)!.color,
-        },
-      ];
-    });
+  const neonPlaces = stationNeons(plan, doors).map(({ fixture, door }) => ({
+    fixture,
+    door,
+    color:
+      fixture.color ?? districts.get(rooms.get(fixture.room)!.district)!.color,
+  }));
   /** Walls the station view has cut low, or not: `room/facing`. */
   const cuts = new Map<string, boolean>();
   /** The wall of a room in a compass direction. Told nothing, the one in front
@@ -197,12 +187,8 @@ export function createStationSigns(
     cuts.get(`${room}/${wall}`) ?? (wall - facing + 4) % 4 === 2;
   const wallKey = (room: string) =>
     ([0, 1, 2, 3] as const).map((f) => (wallLow(room, f) ? 1 : 0)).join("");
-  /** Letter height and width of a neon: as large as its place allows. */
-  function neonSize({ fixture, door }: (typeof neonPlaces)[number]) {
-    const { width } = neonStrokes(fixture.text ?? door.name, fixture.icon);
-    const cap = Math.min(0.82, NEON_MOST_M / width);
-    return { cap, width: width * cap };
-  }
+  const neonSize = ({ fixture, door }: (typeof neonPlaces)[number]) =>
+    sizeOfNeon(fixture, door.name);
   const neonWidths = new Map(
     neonPlaces.map((place) => [place.door.door, neonSize(place).width]),
   );

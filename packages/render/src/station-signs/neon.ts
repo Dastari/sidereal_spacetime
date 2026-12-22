@@ -12,7 +12,10 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationFacing } from "@sidereal/content/station-wayfinding";
 import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
 import { setMeshRole } from "../mesh-roles";
-import { neonStrokes, type NeonStrokes } from "./neon-strokes";
+import {
+  neonStrokes,
+  type NeonStrokes,
+} from "@sidereal/content/station-neon-strokes";
 import { signColor } from "./quads";
 
 /**

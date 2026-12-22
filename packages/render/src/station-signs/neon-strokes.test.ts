@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
-import { bendStroke, neonStrokes } from "./neon-strokes";
+import {
+  bendStroke,
+  neonStrokes,
+} from "@sidereal/content/station-neon-strokes";
 import { neonFlicker } from "./neon";
 
 it("bends every shop name of the plan into smooth tubes", () => {
