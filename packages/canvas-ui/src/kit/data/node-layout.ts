@@ -18,6 +18,8 @@ export function layerNodes(
     direction?: LayoutDirection;
     layerGap?: number;
     nodeGap?: number;
+    /** Place every box in the last layer before its first use. */
+    late?: boolean;
   } = {},
 ): Map<string, { x: number; y: number }> {
   const down = options.direction === "down",
@@ -75,7 +77,7 @@ export function layerNodes(
   // Pull sources up to their first use, so short links stay short.
   for (let i = order.length - 1; i >= 0; i--) {
     const n = order[i];
-    if (next[n].length && !back[n].length)
+    if (next[n].length && (options.late || !back[n].length))
       layer[n] = Math.min(...next[n].map((to) => layer[to])) - 1;
   }
   const layers: number[][] = [];
