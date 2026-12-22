@@ -6,16 +6,19 @@ import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
+import type { HitSurfaceQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import { attachStationArmoury } from "../station-armoury/goods";
 import type { InstalledPlacement } from "../installed-equipment";
 import type { StationKit } from "../station-kit/kit-file";
 import { stationKitPieces } from "../station-kit/kit-pieces";
+import { stationKitFaction } from "../station-kit/paints";
 import { stationWaysKit } from "../station-ways-kit";
 import {
   createStationWaysLink,
   STATION_WAY_KINDS,
   stationPiecesWithoutWays,
+  type StationMoment,
   type StationWaysState,
 } from "../station-ways-link";
 import {
@@ -33,6 +36,7 @@ interface StationSceneState {
   constructionDeckId?: string;
   /** Live doors, lifts and gates. Without them people open doors. */
   stationWays?: StationWaysState;
+  stationAudio?: (moment: StationMoment) => void;
   localX?: number;
   localY?: number;
   crewmates?: readonly { localX: number; localY: number }[];
@@ -60,7 +64,13 @@ export function createStationVessel(
   const view = createStationView(scene, parent, input, {
     ...options,
     pieces: stationPiecesWithoutWays(
-      { ...(options.kit && stationKitPieces(options.kit)), ...options.pieces },
+      {
+        ...(options.kit &&
+          stationKitPieces(options.kit, {
+            faction: stationKitFaction(input.factionId),
+          })),
+        ...options.pieces,
+      },
       options.kit,
     ),
     foreignLeaves: STATION_WAY_KINDS,
@@ -122,16 +132,15 @@ export function createStationVessel(
     /** Start of a frame: the live doors and lifts, and where the body stands. */
     begin(state: StationSceneState, displayed: Displayed, dt: number) {
       live = !!state.stationWays && deckOf(state) !== undefined;
-      if (live)
-        ways.begin(
-          state.stationWays!,
-          { x: displayed.localX, y: displayed.localY },
-          {
-            x: state.localX ?? displayed.localX,
-            y: state.localY ?? displayed.localY,
-          },
-          dt,
-        );
+      if (!live) return;
+      const at = { x: displayed.localX, y: displayed.localY };
+      ways.begin(
+        state.stationWays!,
+        at,
+        { x: state.localX ?? at.x, y: state.localY ?? at.y },
+        dt,
+      );
+      state.stationAudio?.(ways.moment(at));
     },
     /** What the prediction must not mistake for a relocation: the deck changes
      * in the middle of a stair. */
@@ -153,7 +162,7 @@ export function createStationVessel(
       items: readonly T[],
     ) => (live ? ways.carry(items) : items),
     walkFrame(state: StationSceneState, displayed: Displayed, dt: number) {
-      if (live) return ways.walkFrame(dt);
+      if (live) return ways.walkFrame(dt, options.berths?.());
       const deck = deckOf(state);
       return deck === undefined
         ? undefined
@@ -173,6 +182,10 @@ export function createStationVessel(
       return deck === undefined
         ? undefined
         : view.beamClip(shipRoot, deck, origin, direction, range);
+    },
+    surface(deckId: string | undefined, ...hit: Parameters<HitSurfaceQuery>) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined ? undefined : view.surface(deck, ...hit);
     },
     /** `dt` Infinity: the first look, with doors already where they belong. */
     update(

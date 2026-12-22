@@ -18,6 +18,7 @@ import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationView } from "../../packages/render/src/station/station-view";
+import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
 import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
 import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
 import { attachStationArmoury } from "../../packages/render/src/station-armoury/goods";
@@ -76,8 +77,9 @@ interface Look {
 
 void (async () => {
   const started = performance.now(),
+    factionId = params.get("faction") ?? "federation",
     dressed = async (far: boolean) => ({
-      ...(await stationPiecesFromKit(far)),
+      ...(await stationPiecesFromKit(far, factionId)),
       ...(params.has("empty") ? {} : await stationFurnishPieces()),
     }),
     paintSets = stationFurnishPaintSets(),
@@ -88,7 +90,7 @@ void (async () => {
       id: "keystone",
       planId: plan.id,
       planRevision: plan.revision,
-      factionId: params.get("faction") ?? "federation",
+      factionId,
     };
   const view = createStationView(scene, root, input, {
       pieces,
@@ -101,6 +103,10 @@ void (async () => {
       paintSets,
     });
   const armoury = attachStationArmoury(scene, view);
+  await document.fonts.ready;
+  const signs = params.has("nosigns")
+    ? undefined
+    : attachStationSigns(scene, root, view, { floorFaces: "view" });
   async function look({
     x,
     y,
@@ -119,14 +125,17 @@ void (async () => {
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
     camera.maxZ = 3000;
     camera.target.set(x, (deck - 2) * plan.deckPitchM + 0.8, -y);
-    if (!outside)
-      view.update({
+    if (!outside) {
+      const frame = {
         deck,
         player: people[0]!,
-        toCamera: [-Math.sin(a), -Math.cos(a)],
+        toCamera: [-Math.sin(a), -Math.cos(a)] as [number, number],
         people: people.map(([px, py]) => ({ deck, x: px, y: py })),
         dt: Infinity,
-      });
+      };
+      view.update(frame);
+      signs?.update(frame, 0, true);
+    }
     const hull = () =>
       exteriors.update(
         outside ? [{ ...input, x: 0, y: 0, heading: 0 }] : [],

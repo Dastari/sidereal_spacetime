@@ -9,6 +9,7 @@ import {
   stationDeckId,
   stationStructure,
 } from "../packages/sim/src/station-structure";
+import { nextSequence } from "./native-starter-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
@@ -38,15 +39,24 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     name + " aboard",
   );
   const actor = () => [...c.db.ownCharacters.iter()][0]!;
-  let sequence = 0n;
   const push = (dx: number, dy: number, sprint = false) =>
     c.reducers.setIntent({
-      sequence: ++sequence,
+      sequence: nextSequence(c),
       throttle: 0,
       turn: 0,
       dx,
       dy,
       sprint,
+    });
+  /** From the pilot seat. */
+  const fly = (throttle: number, turn: number) =>
+    c.reducers.setIntent({
+      sequence: nextSequence(c),
+      throttle,
+      turn,
+      dx: 0,
+      dy: 0,
+      sprint: false,
     });
   return {
     c,
@@ -55,6 +65,7 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     actor,
     at: () => [actor().localX, actor().localY] as [number, number],
     push,
+    fly,
     /** Hold the way to each point in turn; fails when no progress is made. */
     async walkTo(
       points: readonly (readonly [number, number])[],
@@ -85,6 +96,7 @@ export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
  * Keystone 32 m from a ship, its Wharf windows facing it, visible to the given
  * characters only. South of the ship, or turned so that a second ship is near
  * enough to go over too: behind the first one, or beyond the station.
+ * `pose` puts the ship at a point of the plan instead.
  */
 export function placeKeystone(
   operator: (reducer: string, ...args: string[]) => void,
@@ -92,6 +104,7 @@ export function placeKeystone(
   systemId: string,
   testers: readonly string[],
   second?: { x: number; y: number },
+  pose?: { at: readonly [number, number]; heading: number },
 ) {
   let up: readonly [number, number] = [0, 1];
   if (second) {
@@ -103,8 +116,10 @@ export function placeKeystone(
     up = [(side * dx) / d, (side * dy) / d];
   }
   // 32 m from the window wall of the Wharf: near enough to look in.
-  const [x, y] = [134, 170],
-    [s, c] = [-up[0], up[1]];
+  const [x, y] = pose?.at ?? [134, 170],
+    [s, c] = pose
+      ? [Math.sin(pose.heading), Math.cos(pose.heading)]
+      : [-up[0], up[1]];
   const op = `station-${Date.now()}`;
   operator(
     "operator_place_station",

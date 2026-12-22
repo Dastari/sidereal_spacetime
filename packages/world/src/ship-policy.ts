@@ -103,6 +103,23 @@ export function setStarterPrefab(
   });
 }
 
+/** More than any new character needs, with its kit, ship and visit. */
+const IDS_PER_CHARACTER = 1024;
+/**
+ * An id nobody has. SpacetimeDB seeds a transaction's random numbers with its
+ * timestamp alone, so two characters made in the same microsecond draw the same ids
+ * in the same order (#557). Then this one starts behind everything the other drew.
+ */
+function freshCharacterId(ctx: Context) {
+  for (let others = 0; others < 8; others++) {
+    const id = ctx.newUuidV4().toString();
+    if (!ctx.db.character.id.find(id) && !ctx.db.inventoryItem.id.find(id))
+      return id;
+    for (let i = 0; i < IDS_PER_CHARACTER; i++) ctx.newUuidV4();
+  }
+  throw new SenderError("Fresh character UUID required");
+}
+
 /** Persistent character with its personal carried kit and no ship. */
 export function createShiplessCharacter(
   ctx: Context,
@@ -117,15 +134,7 @@ export function createShiplessCharacter(
     throw new SenderError("Account already has a character");
   if (ownedCount >= MAX_CHARACTERS_PER_ACCOUNT)
     throw new SenderError("Maximum character slots reached");
-  let id = ctx.newUuidV4().toString();
-  for (
-    let i = 0;
-    ctx.db.character.id.find(id) || ctx.db.inventoryItem.id.find(id);
-    i++
-  ) {
-    if (i > 8) throw new SenderError("Fresh character UUID required");
-    id = ctx.newUuidV4().toString();
-  }
+  const id = freshCharacterId(ctx);
   insertCharacter(ctx, {
     id,
     owner: ctx.sender,
