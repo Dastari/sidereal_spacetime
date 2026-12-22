@@ -18,6 +18,7 @@ import {
   machineProgress,
   machineView,
 } from "./view";
+import { recipeReady } from "./machine-window";
 
 const catalog = manufacturingCatalog();
 const bench = (id: keyof typeof MACHINE_BENCHES, over: object = {}) =>
@@ -69,8 +70,9 @@ test("every facility and size reads into one view", () => {
         v.order,
         v.history,
         v.carried,
+        v.bag,
         v.services[0].gotKw,
-      ]).toEqual(Array(5).fill(undefined));
+      ]).toEqual(Array(6).fill(undefined));
     }
 });
 
@@ -234,6 +236,15 @@ test("a recipe with more goods than ports says so", () => {
       sampleCatalog.get("servo")!,
     ),
   ).toBe(undefined);
+});
+
+test("the recipe list counts goods the current recipe does not use", () => {
+  const v = bench("small-smelter").view();
+  expect(new Set(v.carried!.map((s) => s.definitionId))).toEqual(
+    new Set(["iron-ore"]),
+  );
+  expect(recipeReady(v, sampleCatalog.get("nickel-ingot")!)).toBe(true);
+  expect(recipeReady(v, sampleCatalog.get("glass")!)).toBe(false);
 });
 
 test("one belt can bring several goods", () => {

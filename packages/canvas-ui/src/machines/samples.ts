@@ -418,7 +418,7 @@ export function createMachineBench(o: BenchOptions) {
           : undefined,
         history,
         carried: small
-          ? Object.keys(recipe().inputs).flatMap((id) =>
+          ? Object.keys(bag).flatMap((id) =>
               // A stack holds at most what the slot does.
               Array.from(
                 { length: Math.ceil((bag[id] ?? 0) / profile.bufferUnits) },

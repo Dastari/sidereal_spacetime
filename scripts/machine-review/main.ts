@@ -145,6 +145,7 @@ const review = {
     [...pictures.values()].every((image) => image.complete),
   async run(ms = 0, frames = 3) {
     for (let i = 0; i < frames; i++) {
+      clock += 16;
       ui.invalidate();
       await new Promise(requestAnimationFrame);
       if (ms) await new Promise((r) => setTimeout(r, ms / frames));

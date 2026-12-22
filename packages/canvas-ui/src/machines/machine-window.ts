@@ -90,7 +90,7 @@ const atHand = (v: MachineView, id: string) =>
   (v.size === "sm"
     ? (v.inputs.find((i) => i.item.id === id)?.staged ?? 0)
     : (v.inputs.find((i) => i.item.id === id)?.count ?? 0)) +
-  (v.carried ?? []).reduce(
+  (v.bag ?? []).reduce(
     (sum, s) => sum + (s.definitionId === id ? (s.quantity ?? 1) : 0),
     0,
   );
@@ -326,11 +326,18 @@ export function createMachineWindow(
       const have = i.count + i.staged;
       const used = drawHave(ui, r.x + r.w, y + 4, have, i.batch);
       drawItemArt(ui, { x: r.x, y, w: 24, h: 24 }, i.item, art);
-      drawText(ui, i.item.name, r.x + 30, y + 4, {
-        size: 14,
-        width: r.w - 36 - used,
-      });
-      y += 28;
+      const { lines } = clampLines(
+        ui,
+        i.item.name,
+        r.w - 36 - used,
+        2,
+        14,
+        "label",
+      );
+      lines.forEach((line, n) =>
+        drawText(ui, line, r.x + 30, y + 4 + n * 16, { size: 14 }),
+      );
+      y += 12 + lines.length * 16;
     }
     if (v.carried && a.load) {
       y += 6;
@@ -458,7 +465,7 @@ export function createMachineWindow(
     const { name } = link.other;
     if (link.state === "broken") return "Broken line";
     if (out && link.state === "held" && v.state === "full")
-      return `${name} is full`;
+      return w < 200 ? name : `${name} is full`;
     if (!out && link.state === "empty" && v.state === "starved")
       return "None arriving";
     return w < 200 ? name : `${out ? "to" : "from"} ${name}`;
@@ -713,9 +720,20 @@ export function createMachineWindow(
         state,
         width: mode === "wide" ? 18 : 14,
       });
-    const cy = picture.y + picture.h * 0.56;
+    // Machine pictures are square; the frame around one can be wider or taller.
+    const shape = place(
+      picture,
+      Math.min(picture.w, picture.h),
+      Math.min(picture.w, picture.h),
+    );
+    const cy = shape.y + shape.h * 0.56;
+    // More lanes make a longer machine, which rises from front left to back right.
+    const rise =
+      shape.h *
+      { sm: 0, md: 0.03, lg: 0.12, xl: 0.18 }[v.size] *
+      (tall ? 0 : 1);
     // Lines run in under the picture, so a long machine still meets them.
-    const edge = picture.w * 0.36;
+    const edge = shape.x - picture.x + shape.w * 0.3;
     if (tall) {
       // Beside the picture there is room for one line each way.
       const kindOf = (x: typeof input) =>
@@ -742,8 +760,7 @@ export function createMachineWindow(
       );
     } else {
       const ends = (n: number, i: number) =>
-        cy +
-        (i - (n - 1) / 2) * Math.min(26, (picture.h * 0.5) / Math.max(1, n));
+        (i - (n - 1) / 2) * Math.min(26, (shape.h * 0.4) / Math.max(1, n));
       // Mixed goods share a belt, so their lines meet at the same port.
       const doors =
         input && "lines" in input
@@ -755,7 +772,8 @@ export function createMachineWindow(
             { x: a1.x + col + 5, y: l.y },
             {
               x: picture.x + edge,
-              y: ends(doors.length, doors.indexOf(l.port ?? `${i}`)),
+              y:
+                cy + rise + ends(doors.length, doors.indexOf(l.port ?? `${i}`)),
             },
             l.kind,
             l.state,
@@ -773,7 +791,7 @@ export function createMachineWindow(
           side(
             {
               x: picture.x + picture.w - edge,
-              y: ends(output.lines.length, i),
+              y: cy - rise + ends(output.lines.length, i),
             },
             { x: b1.x - 5, y: l.y },
             l.kind,

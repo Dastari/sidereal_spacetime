@@ -133,8 +133,10 @@ export interface MachineView {
   readonly on?: boolean;
   readonly order?: MachineOrder;
   readonly history?: readonly MachineSample[];
-  /** Matching stacks the player carries, for hand loading. */
+  /** Carried stacks that fit this recipe, for hand loading. */
   readonly carried?: readonly SlotStack[];
+  /** Everything carried, to tell which other recipes are ready. */
+  readonly bag?: readonly SlotStack[];
   readonly pending?: string;
   readonly refused?: string;
 }
@@ -164,6 +166,7 @@ export interface MachineSnapshot {
   readonly access?: boolean;
   readonly order?: MachineOrder;
   readonly history?: readonly MachineSample[];
+  /** Every stack the player carries. */
   readonly carried?: readonly SlotStack[];
   readonly pending?: string;
   readonly refused?: string;
@@ -360,7 +363,8 @@ export function machineView(s: MachineSnapshot): MachineView {
     on: s.on,
     order: s.order,
     history: s.history,
-    carried: s.carried,
+    carried: s.carried?.filter((i) => product.recipe?.inputs[i.definitionId]),
+    bag: s.carried,
     pending: s.pending,
     refused: s.refused,
   };

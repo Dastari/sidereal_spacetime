@@ -120,9 +120,9 @@ test("the recipe list searches ingredients, shows what is missing and chooses", 
   m.click("m-change");
   m.click("m-search");
   m.type("copper");
-  expect(m.ui.hits.some((h) => h.label === "Copper cathode")).toBe(true);
+  expect(m.ui.hits.some((h) => h.label === "Copper cathode, ready")).toBe(true);
   expect(m.ui.hits.some((h) => h.label === "Iron ingot, ready")).toBe(false);
-  m.click("Copper cathode");
+  m.click("Copper cathode, ready");
   m.click("m-make");
   expect(m.bench.plant.target).toBe("copper-cathode");
   expect(m.window.picking).toBe(false);
@@ -131,7 +131,7 @@ test("the recipe list searches ingredients, shows what is missing and chooses", 
 test("a phone chooses a recipe with one tap", () => {
   const m = mount("small-smelter", 390, 844);
   m.click("m-change");
-  m.click("Nickel ingot");
+  m.click("Nickel ingot, ready");
   expect(m.bench.plant.target).toBe("nickel-ingot");
 });
 
