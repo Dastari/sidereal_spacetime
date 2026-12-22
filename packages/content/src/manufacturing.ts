@@ -224,6 +224,8 @@ const REPAIR_STOCK_ITEM_ID_SET = new Set(REPAIR_STOCK_ITEM_IDS);
 function personalParts(item: InventoryDefinition) {
   const { id } = item;
   if (REPAIR_STOCK_ITEM_ID_SET.has(id)) return id;
+  // Cooked and packed on the station; there is no farming yet.
+  if (/^(food|drink)-/.test(id)) return "distilled-water polymer-resin";
   if (/ammo|grenade/.test(id))
     return /missile|torpedo/.test(id)
       ? "missile-body warhead"

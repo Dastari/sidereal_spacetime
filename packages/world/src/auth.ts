@@ -181,8 +181,10 @@ export function gameAction<A>(
     action(ctx, args);
   };
 }
-export function gameView<R>(view: (ctx: ReadContext) => R[]) {
-  return (ctx: ReadContext): R[] => (canReadGame(ctx) ? view(ctx) : []);
+export function gameView<R, C extends ReadContext = ReadContext>(
+  view: (ctx: C) => R[],
+) {
+  return (ctx: C): R[] => (canReadGame(ctx) ? view(ctx) : []);
 }
 export function clearOwner(
   ctx: Context,

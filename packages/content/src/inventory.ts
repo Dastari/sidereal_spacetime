@@ -1,3 +1,4 @@
+import { PROVISION_DEFINITIONS } from "./provisions";
 import {
   CHARACTER_COMPONENTS,
   characterComponentImageUrl,
@@ -392,6 +393,7 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
   ),
   ...AMMO_ITEM_DEFINITIONS,
   ...REPAIR_STOCK_DEFINITIONS,
+  ...PROVISION_DEFINITIONS,
   ...CHARACTER_ARMOR_DEFINITIONS,
   ...CREW_WARDROBE_DEFINITIONS,
 ];

@@ -1,0 +1,58 @@
+/**
+ * Live state of station shops (#490, #244). What a shop carries and asks is
+ * content (`@sidereal/content/station-shops`); a row exists only where the live
+ * state differs from it. Both base tables are private.
+ */
+import { table, t } from "spacetimedb/server";
+
+/** Goods that are not at a full shelf. */
+export const stationShopStock = table(
+  {
+    name: "station_shop_stock",
+    public: false,
+    indexes: [
+      { accessor: "by_shop", algorithm: "btree", columns: ["shopKey"] },
+    ],
+  },
+  {
+    /** JSON [stationId, shopId, definitionId]. */
+    id: t.string().primaryKey(),
+    /** JSON [stationId, shopId]. */
+    shopKey: t.string(),
+    definitionId: t.string(),
+    quantity: t.u32(),
+    /** When the next delivery started counting. */
+    sinceMicros: t.i64(),
+  },
+);
+/** A shop somebody shut (or opened again). */
+export const stationShopState = table(
+  { name: "station_shop_state", public: false },
+  {
+    /** JSON [stationId, shopId]. */
+    shopKey: t.string().primaryKey(),
+    open: t.bool(),
+    changedBy: t.string(),
+    updatedMicros: t.i64(),
+  },
+);
+/** A shop this player can be served at. */
+export const visibleStationShopProjection = t.row("VisibleStationShop", {
+  id: t.string().primaryKey(),
+  stationId: t.string(),
+  planId: t.string(),
+  shopId: t.string(),
+  open: t.bool(),
+});
+export const visibleShopShelfProjection = t.row("VisibleShopShelf", {
+  id: t.string().primaryKey(),
+  shopId: t.string(),
+  definitionId: t.string(),
+  quantity: t.u32(),
+  sinceMicros: t.i64(),
+});
+/** What a shop here would pay for something the player carries. */
+export const ownResaleOfferProjection = t.row("OwnResaleOffer", {
+  itemId: t.string().primaryKey(),
+  credits: t.u64(),
+});

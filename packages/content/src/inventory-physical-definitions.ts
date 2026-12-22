@@ -1745,4 +1745,23 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     })),
+    ...Object.entries({
+      "food-noodle-bowl": 0.5,
+      "food-dumplings": 0.3,
+      "food-bean-stew": 0.5,
+      "food-garden-wrap": 0.3,
+      "food-ration-bar": 0.2,
+      "drink-coffee": 0.3,
+      "drink-tea": 0.3,
+      "drink-water": 0.5,
+      "drink-citrus-fizz": 0.4,
+      "drink-ring-tonic": 0.4,
+    }).map(([id, massKg]): FlightPhysicalDefinition => ({
+      id: "inventory:" + id,
+      revision: 1,
+      kind: "inventory",
+      massKg,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    })),
   ];

@@ -1,0 +1,510 @@
+import {
+  INVENTORY_DEFINITIONS,
+  type InventoryDefinition,
+  REPAIR_STOCK_ITEM_IDS,
+} from "./inventory";
+import { crewWardrobeItem } from "./crew-wardrobe";
+import { STUDY_RP_WEARABLES } from "./crew-study-equipment";
+import { provision } from "./provisions";
+import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
+import { AMMO_ITEM_IDS } from "./weapon-ammunition";
+import { LAB_WEAPONS, weaponMode } from "./weapons";
+
+/**
+ * Shops as data (#490, #244). A shop says where it is and which kinds of goods
+ * it carries; the goods themselves come from the item catalogue, so a new item
+ * turns up in the right shops without an edit here. The database keeps only
+ * what differs from this file: stock that was sold, and a shop that was shut.
+ * Every price and stock figure is a proposal, not an approved balance.
+ */
+export type ShopKind = "full" | "open-front" | "kiosk";
+export type ShopGoods =
+  | "sidearm"
+  | "rifle"
+  | "close"
+  | "heavy"
+  | "melee"
+  | "thrown"
+  | "armour"
+  | "clothing"
+  | "eva"
+  | "bag"
+  | "ammo"
+  | "medical"
+  | "tool"
+  | "utility"
+  | "canister"
+  | "food"
+  | "drink"
+  | "ship-ammo"
+  | "repair";
+export interface ShopRule {
+  /** Tab in the shop window. */
+  section: string;
+  goods?: readonly ShopGoods[];
+  /** Exact goods, in this order. */
+  ids?: readonly string[];
+  /** Only items up to this level, once items have one. */
+  maxLevel?: number;
+}
+/**
+ * The feel of a shop inside: wall and shelf material and the colour of its
+ * lamps. `warm` wood and copper, `bright` full white shelves, `dark` racks with
+ * lit cases, `workshop` steel and tools, `clean` pale panels.
+ */
+export type ShopFitout = "warm" | "bright" | "dark" | "workshop" | "clean";
+export type ShopNeonColor = "cyan" | "amber" | "magenta" | "green" | "white";
+export interface StationShop {
+  id: string;
+  planId: string;
+  name: string;
+  neon: { text: string; icon: string; color: ShopNeonColor };
+  kind: ShopKind;
+  fitout: ShopFitout;
+  /** Ids of the plan. A kiosk is a fixture, every other shop is a room. */
+  place: { room: string } | { fixture: string };
+  sells: readonly ShopRule[];
+  /** Times the base price. */
+  markup: number;
+  /** Set while the shop is not trading yet; shown on its door. */
+  closed?: string;
+}
+export type ItemLevelSource = (definitionId: string) => number | undefined;
+/** Items have no level yet. The item-level work replaces this one function. */
+export const itemLevelOf: ItemLevelSource = () => undefined;
+
+/** Glasses, scarves, headsets: worn on the head for looks. */
+const HEADWEAR = new Set(STUDY_RP_WEARABLES.map((w) => w.id));
+const RETIRED = (d: InventoryDefinition) => !!d.characterComponentId;
+const SHIP_AMMO = new Set(SHIP_AMMO_DEFINITIONS.map((d) => d.id));
+
+/** What kind of goods an item is. Undefined: no shop carries it. */
+export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
+  if (RETIRED(d)) return undefined;
+  const wearable = d.wardrobeId ? crewWardrobeItem(d.wardrobeId) : undefined;
+  if (wearable)
+    return wearable.eva || wearable.pressureCoverage
+      ? "eva"
+      : d.storage
+        ? "bag"
+        : d.equipSlot === "uniform" ||
+            wearable.plain ||
+            HEADWEAR.has(wearable.id)
+          ? "clothing"
+          : "armour";
+  if (d.storage) return "bag";
+  if (d.reservoir) return "canister";
+  const eatable = provision(d.id);
+  if (eatable) return eatable.kind;
+  if (SHIP_AMMO.has(d.id)) return "ship-ammo";
+  if (REPAIR_STOCK_ITEM_IDS.includes(d.id)) return "repair";
+  if (AMMO_ITEM_IDS.includes(d.id) || d.id === "power-cell") return "ammo";
+  if (d.category === "weapon") {
+    const weapon = LAB_WEAPONS[d.id];
+    const mode = weapon && weaponMode(weapon);
+    if (mode === "melee" || mode === "thrown") return mode;
+    if (!d.twoHanded) return "sidearm";
+    if (weapon && weapon.capacity >= 200) return "heavy";
+    if (weapon && weapon.rangeMeters < 45) return "close";
+    return "rifle";
+  }
+  return d.category;
+}
+
+const WORN_PRICE: Readonly<Record<string, number>> = {
+  helmet: 240,
+  visor: 80,
+  chest: 320,
+  shoulders: 120,
+  gloves: 90,
+  belt: 70,
+  legs: 220,
+  boots: 110,
+  back: 260,
+  uniform: 60,
+};
+const SHIP_ROUND_PRICE = new Map(
+  SHIP_AMMO_DEFINITIONS.map((d) => [d.id, Math.max(8, d.massKg * 12)]),
+);
+const FIXED_PRICE: Readonly<Record<string, number>> = {
+  "power-cell": 15,
+  medkit: 45,
+  medgun: 380,
+  "resource-canister": 60,
+  "patch-kit": 45,
+};
+const round = (value: number) =>
+  Math.max(1, value < 100 ? Math.round(value) : Math.round(value / 10) * 10);
+
+/** Proposed price of one, in credits, before a shop's markup. */
+export function basePrice(
+  d: InventoryDefinition,
+  levelOf: ItemLevelSource = itemLevelOf,
+): number {
+  const goods = shopGoods(d);
+  const weapon = LAB_WEAPONS[d.id];
+  const own =
+    provision(d.id)?.price ?? SHIP_ROUND_PRICE.get(d.id) ?? FIXED_PRICE[d.id];
+  let price: number;
+  if (own !== undefined) price = own;
+  else if (goods === "ammo") price = 12;
+  else if (goods === "repair") price = 20;
+  else if (weapon) {
+    const hit = weapon.damage * (weapon.pellets ?? 1);
+    price =
+      150 + (4000 * hit) / weapon.cooldownMs + weapon.rangeMeters * 3 + hit * 2;
+  } else if (d.equipSlot && WORN_PRICE[d.equipSlot] !== undefined)
+    // The same slot always costs the same: a look is never worth more.
+    price = WORN_PRICE[d.equipSlot]! * (goods === "eva" ? 1.5 : 1);
+  else price = 60 + d.massKg * 45;
+  return round(price * (1 + 0.1 * Math.max(0, (levelOf(d.id) ?? 1) - 1)));
+}
+
+const FULL_STOCK: Readonly<Record<ShopGoods, number>> = {
+  sidearm: 4,
+  rifle: 4,
+  close: 4,
+  heavy: 2,
+  melee: 6,
+  thrown: 8,
+  armour: 3,
+  clothing: 6,
+  eva: 3,
+  bag: 3,
+  ammo: 40,
+  medical: 12,
+  tool: 5,
+  utility: 5,
+  canister: 6,
+  food: 24,
+  drink: 24,
+  "ship-ammo": 24,
+  repair: 40,
+};
+/** New goods arrive in batches: a quarter of a full shelf every ten minutes. */
+export const SHOP_RESTOCK_MS = 600_000;
+export const SHOP_BUY_LIMIT = 20;
+/** Share of the base price a shop pays for used goods. */
+export const SHOP_SELL_SHARE = 0.4;
+
+export interface ShopOffer {
+  definitionId: string;
+  section: string;
+  goods: ShopGoods;
+  /** Credits for one. */
+  price: number;
+  /** Units on a full shelf, and in one delivery. */
+  full: number;
+  batch: number;
+  level?: number;
+}
+
+const planId = "keystone";
+const kiosk = (
+  n: number,
+  name: string,
+  text: string,
+  icon: string,
+  color: ShopNeonColor,
+  fitout: ShopFitout,
+  ids: readonly string[],
+): StationShop => ({
+  id: `kiosk-${n}`,
+  planId,
+  name,
+  neon: { text, icon, color },
+  kind: "kiosk",
+  fitout,
+  place: { fixture: `kiosk-shop-${n}` },
+  sells: [{ section: "Quick buy", ids }],
+  markup: 1.2,
+});
+const BREW = [
+  "drink-coffee",
+  "drink-tea",
+  "drink-water",
+  "food-dumplings",
+  "food-ration-bar",
+  "medkit",
+];
+const TRAVEL = [
+  "medkit",
+  "power-cell",
+  "drink-water",
+  "food-ration-bar",
+  "ammo-mag-sidearm",
+  "patch-kit",
+];
+const RANGE = [
+  "ammo-mag-sidearm",
+  "ammo-mag-carbine",
+  "ammo-pack-scatter",
+  "power-cell",
+  "medkit",
+  "drink-water",
+];
+const SNACK = [
+  "food-garden-wrap",
+  "food-dumplings",
+  "food-ration-bar",
+  "drink-citrus-fizz",
+  "drink-water",
+  "drink-coffee",
+];
+
+export const STATION_SHOPS: readonly StationShop[] = [
+  {
+    id: "weapons",
+    planId,
+    name: "Weapons",
+    neon: { text: "SIDEARM & RIFLE", icon: "weapon", color: "amber" },
+    kind: "full",
+    fitout: "dark",
+    place: { room: "guns" },
+    sells: [
+      { section: "Sidearms", goods: ["sidearm"], maxLevel: 10 },
+      { section: "Rifles", goods: ["rifle"], maxLevel: 10 },
+      { section: "Close range", goods: ["close"], maxLevel: 10 },
+      { section: "Heavy", goods: ["heavy"], maxLevel: 10 },
+      { section: "Melee and thrown", goods: ["melee", "thrown"], maxLevel: 10 },
+      { section: "Ammunition", goods: ["ammo"] },
+    ],
+    markup: 1,
+  },
+  {
+    id: "armour",
+    planId,
+    name: "Armour and suits",
+    neon: { text: "SECOND SKIN", icon: "armour", color: "cyan" },
+    kind: "full",
+    fitout: "clean",
+    place: { room: "armour" },
+    sells: [
+      { section: "Armour", goods: ["armour"], maxLevel: 10 },
+      { section: "Clothing", goods: ["clothing"] },
+      { section: "Packs", goods: ["bag"] },
+    ],
+    markup: 1,
+  },
+  {
+    id: "general",
+    planId,
+    name: "General",
+    neon: { text: "EVERYDAY", icon: "bag", color: "green" },
+    kind: "full",
+    fitout: "bright",
+    place: { room: "general" },
+    sells: [
+      { section: "Tools", goods: ["tool"] },
+      { section: "Utility", goods: ["utility", "canister"] },
+      { section: "Medical", goods: ["medical"] },
+      { section: "Packs", goods: ["bag"] },
+      { section: "Food and drink", goods: ["food", "drink"] },
+    ],
+    markup: 1.05,
+  },
+  {
+    id: "eva",
+    planId,
+    name: "EVA gear",
+    neon: { text: "OUTSIDE", icon: "suit", color: "cyan" },
+    kind: "full",
+    fitout: "clean",
+    place: { room: "eva-shop" },
+    sells: [
+      { section: "Suits", goods: ["eva"] },
+      { section: "Supplies", ids: ["power-cell", "patch-kit", "medkit"] },
+    ],
+    markup: 1,
+  },
+  {
+    id: "engines",
+    planId,
+    name: "Engines",
+    neon: { text: "THRUST", icon: "engine", color: "amber" },
+    kind: "full",
+    fitout: "workshop",
+    place: { room: "engines" },
+    sells: [],
+    markup: 1,
+    closed: "Ship parts are not on sale yet",
+  },
+  {
+    id: "power",
+    planId,
+    name: "Power",
+    neon: { text: "CORE", icon: "power", color: "cyan" },
+    kind: "full",
+    fitout: "workshop",
+    place: { room: "power-s" },
+    sells: [],
+    markup: 1,
+    closed: "Ship parts are not on sale yet",
+  },
+  {
+    id: "guns-and-shields",
+    planId,
+    name: "Guns and shields",
+    neon: { text: "HARDPOINT", icon: "turret", color: "magenta" },
+    kind: "full",
+    fitout: "workshop",
+    place: { room: "mounts" },
+    sells: [{ section: "Ship ammunition", goods: ["ship-ammo"] }],
+    markup: 1,
+  },
+  {
+    id: "hull-and-paint",
+    planId,
+    name: "Hull and paint",
+    neon: { text: "NEW SKIN", icon: "paint", color: "magenta" },
+    kind: "full",
+    fitout: "workshop",
+    place: { room: "paint" },
+    sells: [{ section: "Repair stock", goods: ["repair"] }],
+    markup: 1,
+  },
+  {
+    id: "gunsmith",
+    planId,
+    name: "Gunsmith",
+    neon: { text: "GUNSMITH", icon: "weapon", color: "amber" },
+    kind: "open-front",
+    fitout: "workshop",
+    place: { room: "gunsmith" },
+    sells: [
+      {
+        section: "Weapons",
+        goods: ["sidearm", "rifle", "close", "heavy"],
+      },
+      { section: "Ammunition", goods: ["ammo"] },
+    ],
+    markup: 1.1,
+  },
+  {
+    id: "noodle-bar",
+    planId,
+    name: "Noodle bar",
+    neon: { text: "NOODLES", icon: "bowl", color: "magenta" },
+    kind: "open-front",
+    fitout: "warm",
+    place: { room: "food" },
+    sells: [
+      { section: "Food", goods: ["food"] },
+      { section: "Drinks", goods: ["drink"] },
+    ],
+    markup: 1,
+  },
+  {
+    id: "food-terrace",
+    planId,
+    name: "Food terrace",
+    neon: { text: "TERRACE", icon: "bowl", color: "green" },
+    kind: "open-front",
+    fitout: "warm",
+    place: { room: "canteen" },
+    sells: [
+      { section: "Food", goods: ["food"] },
+      { section: "Drinks", goods: ["drink"] },
+    ],
+    markup: 1,
+  },
+  {
+    id: "zenith-bar",
+    planId,
+    name: "Zenith bar",
+    neon: { text: "ZENITH", icon: "glass", color: "white" },
+    kind: "open-front",
+    fitout: "dark",
+    place: { room: "zenith" },
+    sells: [
+      { section: "Drinks", goods: ["drink"] },
+      { section: "Food", ids: ["food-dumplings", "food-garden-wrap"] },
+    ],
+    markup: 1.3,
+  },
+  kiosk(1, "Wharf brew", "BREW", "cup", "amber", "warm", BREW),
+  kiosk(2, "Wharf supplies", "GO KIT", "medkit", "green", "bright", TRAVEL),
+  kiosk(3, "East wharf snacks", "BITE", "bowl", "magenta", "warm", SNACK),
+  kiosk(
+    4,
+    "Arrivals supplies",
+    "FIRST STOP",
+    "medkit",
+    "cyan",
+    "bright",
+    TRAVEL,
+  ),
+  kiosk(5, "Atrium brew", "BREW", "cup", "amber", "warm", BREW),
+  kiosk(6, "Atrium snacks", "BITE", "bowl", "magenta", "warm", SNACK),
+  kiosk(7, "Promenade supplies", "GO KIT", "medkit", "green", "bright", TRAVEL),
+  kiosk(8, "Ship Row brew", "BREW", "cup", "amber", "warm", BREW),
+  kiosk(9, "Range supplies", "RELOAD", "ammo", "amber", "dark", RANGE),
+  kiosk(10, "Ship Hall brew", "BREW", "cup", "amber", "warm", BREW),
+  kiosk(11, "Mess snacks", "BITE", "bowl", "magenta", "warm", SNACK),
+];
+export const stationShop = (id: string, plan = planId) =>
+  STATION_SHOPS.find((shop) => shop.id === id && shop.planId === plan);
+
+/** Goods too heavy to carry wait for the freight counter; not on sale yet. */
+export const SHOP_CARRY_MAX_KG = 20;
+
+/** Everything a shop carries, in shelf order. Pure: same catalogue, same list. */
+export function buildShopOffers(
+  shop: StationShop,
+  definitions: readonly InventoryDefinition[] = INVENTORY_DEFINITIONS,
+  levelOf: ItemLevelSource = itemLevelOf,
+): ShopOffer[] {
+  const seen = new Set<string>();
+  // An older item with the same art as a newer one is the same gun under two ids.
+  const newer = new Set(
+    definitions.filter((d) => !d.legacy && d.crewItemId).map((d) => d.id),
+  );
+  return shop.sells.flatMap((rule) => {
+    const wanted = rule.ids
+      ? rule.ids.flatMap((id) => definitions.find((d) => d.id === id) ?? [])
+      : definitions.filter((d) => {
+          const goods = shopGoods(d);
+          return (
+            goods &&
+            rule.goods?.includes(goods) &&
+            !(
+              d.legacy &&
+              d.crewItemId &&
+              d.crewItemId !== d.id &&
+              newer.has(d.crewItemId)
+            )
+          );
+        });
+    return wanted.flatMap((d): ShopOffer[] => {
+      const goods = shopGoods(d);
+      const level = levelOf(d.id);
+      if (
+        !goods ||
+        seen.has(d.id) ||
+        d.massKg > SHOP_CARRY_MAX_KG ||
+        (rule.maxLevel !== undefined && (level ?? 1) > rule.maxLevel)
+      )
+        return [];
+      seen.add(d.id);
+      const full = FULL_STOCK[goods];
+      return [
+        {
+          definitionId: d.id,
+          section: rule.section,
+          goods,
+          price: round(basePrice(d, levelOf) * shop.markup),
+          full,
+          batch: Math.ceil(full / 4),
+          ...(level === undefined ? {} : { level }),
+        },
+      ];
+    });
+  });
+}
+const built = new Map<string, readonly ShopOffer[]>();
+export function shopOffers(shop: StationShop): readonly ShopOffer[] {
+  const key = `${shop.planId}/${shop.id}`;
+  let offers = built.get(key);
+  if (!offers) built.set(key, (offers = buildShopOffers(shop)));
+  return offers;
+}

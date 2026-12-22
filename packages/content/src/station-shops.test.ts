@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import { INVENTORY_DEFINITIONS } from "./inventory";
+import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
+import { PROVISIONS } from "./provisions";
+import { KEYSTONE_PLAN } from "./station-plan";
+import {
+  buildShopOffers,
+  shopGoods,
+  shopOffers,
+  STATION_SHOPS,
+  stationShop,
+} from "./station-shops";
+import { counterDesks, shopLayout } from "./station-shop-layout";
+
+const weapons = stationShop("weapons")!;
+
+describe("station shops", () => {
+  it("covers every shop room and kiosk of the plan once", () => {
+    const kiosks = KEYSTONE_PLAN.fixtures.filter(
+      (f) => f.kind === "kiosk-shop",
+    );
+    const places = STATION_SHOPS.map((s) =>
+      "room" in s.place ? s.place.room : s.place.fixture,
+    );
+    expect(new Set(places).size).toBe(23);
+    expect(places).toEqual(expect.arrayContaining(kiosks.map((k) => k.id)));
+    for (const shop of STATION_SHOPS)
+      expect(shopLayout(KEYSTONE_PLAN, shop), shop.id).toBeDefined();
+  });
+  it("sells real, carriable goods and gives a kiosk about six", () => {
+    const known = new Set(INVENTORY_DEFINITIONS.map((d) => d.id));
+    for (const shop of STATION_SHOPS) {
+      const offers = shopOffers(shop);
+      for (const offer of offers) {
+        expect(known.has(offer.definitionId)).toBe(true);
+        expect(Number.isInteger(offer.price) && offer.price > 0).toBe(true);
+      }
+      if (shop.kind === "kiosk") expect(offers).toHaveLength(6);
+      else expect(offers.length > 0).toBe(!shop.closed);
+    }
+  });
+  it("puts a new weapon on the shelf without an edit, up to the level limit", () => {
+    const fresh = {
+      ...INVENTORY_DEFINITIONS.find((d) => d.id === "rifle")!,
+      id: "new-rifle",
+      crewItemId: undefined,
+    };
+    const list = [...INVENTORY_DEFINITIONS, fresh];
+    const sold = (level: number) =>
+      buildShopOffers(weapons, list, (id) =>
+        id === "new-rifle" ? level : undefined,
+      ).find((o) => o.definitionId === "new-rifle");
+    expect(sold(10)).toMatchObject({ section: "Rifles", level: 10 });
+    expect(sold(10)!.price).toBeGreaterThan(sold(1)!.price);
+    expect(sold(11)).toBeUndefined();
+  });
+  it("charges the same for the same slot whatever it looks like", () => {
+    const chests = shopOffers(stationShop("armour")!).filter(
+      (o) =>
+        o.goods === "armour" &&
+        INVENTORY_DEFINITIONS.find((d) => d.id === o.definitionId)!
+          .equipSlot === "chest",
+    );
+    expect(chests.length).toBeGreaterThan(1);
+    expect(new Set(chests.map((o) => o.price)).size).toBe(1);
+  });
+  it("carries a flight mass for food and drink", () => {
+    for (const p of PROVISIONS)
+      expect(
+        INVENTORY_PHYSICAL_DEFINITIONS.find((d) => d.id === "inventory:" + p.id)
+          ?.massKg,
+      ).toBe(p.massKg);
+    expect(
+      shopGoods(INVENTORY_DEFINITIONS.find((d) => d.id === "drink-tea")!),
+    ).toBe("drink");
+  });
+});
+
+describe("shop layout", () => {
+  it("keeps furniture inside the room and the way in clear", () => {
+    for (const shop of STATION_SHOPS) {
+      if (!("room" in shop.place)) continue;
+      const id = shop.place.room;
+      const layout = shopLayout(KEYSTONE_PLAN, shop)!;
+      const [x0, y0, x1, y1] = KEYSTONE_PLAN.rooms.find(
+        (r) => r.id === id,
+      )!.rect;
+      const door = KEYSTONE_PLAN.doors.find(
+        (d) => (d.a === id || d.b === id) && d.kind === "glass",
+      );
+      for (const piece of layout.pieces) {
+        const side = Math.abs(piece.rotationDeg) % 180 === 90;
+        const hx = piece.size[side ? 1 : 0] / 2,
+          hy = piece.size[side ? 0 : 1] / 2,
+          [x, y] = piece.at;
+        const where = `${piece.id} at ${piece.at}`;
+        expect(x - hx, where).toBeGreaterThanOrEqual(x0);
+        expect(x + hx, where).toBeLessThanOrEqual(x1);
+        expect(y - hy, where).toBeGreaterThanOrEqual(y0);
+        expect(y + hy, where).toBeLessThanOrEqual(y1);
+        if (door)
+          expect(
+            Math.hypot(x - door.at[0], y - door.at[1]),
+            where,
+          ).toBeGreaterThan(2);
+      }
+      for (let i = 0; i < layout.pieces.length; i++)
+        for (const b of layout.pieces.slice(i + 1)) {
+          const a = layout.pieces[i]!;
+          expect(
+            Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]),
+            `${a.id} ${b.id}`,
+          ).toBeGreaterThan(0.9);
+        }
+    }
+  });
+  it("shows each good at most once, on its own slot", () => {
+    const layout = shopLayout(KEYSTONE_PLAN, weapons)!;
+    expect(layout.displays).toHaveLength(shopOffers(weapons).length);
+    expect(new Set(layout.displays.map((d) => d.id)).size).toBe(
+      layout.displays.length,
+    );
+  });
+  it("splits a counter into desks with their own service", () => {
+    const counter = shopLayout(KEYSTONE_PLAN, weapons)!.pieces[0]!;
+    const desks = counterDesks(counter, [
+      { service: "permits", label: "Permits" },
+      { service: "crew-services", label: "Crew Services" },
+    ]);
+    expect(desks.map((d) => d.service)).toEqual(["permits", "crew-services"]);
+    expect(
+      Math.hypot(
+        desks[0]!.at[0] - desks[1]!.at[0],
+        desks[0]!.at[1] - desks[1]!.at[1],
+      ),
+    ).toBeCloseTo(counter.size[0] / 2);
+  });
+});
