@@ -109,12 +109,10 @@ export const stationDoorClearance = (
   );
 
 /** For the visibility rules: a door lets sight through from the first moment it
- * opens until it is completely shut. */
-export const stationDoorOpen = (
-  door: StationDoorState | undefined,
-  timing: StationDoorTiming,
-  now: bigint,
-) => stationDoorFraction(door, timing, now) > 0;
+ * opens until it is completely shut. Needs no clock, because database views have
+ * none: `stepStationDoor` settles a door the moment its leaves have met. */
+export const stationDoorOpen = (door: StationDoorState | undefined) =>
+  !!door && (door.open || door.from > 0);
 
 const IDLE: StationDoorState = {
   open: false,
@@ -166,8 +164,13 @@ export function stepStationDoor(
   }
   const refused =
     !open && (sense.unwelcome || (!!sense.pressed && !!sense.sealed));
-  if (!open && !locked && !refused && (fraction === 0 || !door))
-    return undefined;
+  if (!open && fraction === 0) {
+    if (!locked && !refused) return undefined;
+    if (from > 0) {
+      from = 0;
+      since = now;
+    }
+  }
   if (
     door &&
     open === door.open &&

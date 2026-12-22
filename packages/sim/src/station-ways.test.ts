@@ -27,9 +27,9 @@ describe("doors", () => {
     w.walkTo("a", 120, 56);
     for (let i = 0; i < 100; i++) w.step();
     expect(w.doors.size).toBe(0);
-    expect(
-      stationDoorSeesThrough(ways, w.live, door("atrium--lobby"), w.now),
-    ).toBe(false);
+    expect(stationDoorSeesThrough(ways, w.live, door("atrium--lobby"))).toBe(
+      false,
+    );
   });
   it("cost nothing where nobody is", () => {
     const w = world();
@@ -129,7 +129,7 @@ describe("stairs", () => {
       const jumps = heights.slice(1).map((h, i) => Math.abs(h - heights[i]!));
       // 0.24 m a step on the steepest stair is at most 0.18 m of height.
       expect(Math.max(...jumps)).toBeLessThan(0.18);
-      expect(Math.max(...heights)).toBe((deck - 1) * 5);
+      expect(Math.max(...heights)).toBe((deck - 2) * 5);
     },
   );
   it("cannot be entered from the side", () => {
@@ -142,10 +142,7 @@ describe("stairs", () => {
   it("show both ends while somebody is on them, and have treads for feet", () => {
     const w = world();
     const a = w.add("a", 2, 118, 68);
-    expect(stationPlaceRooms(ways, w.live, a, w.now)).toEqual([
-      "atrium",
-      "ring",
-    ]);
+    expect(stationPlaceRooms(ways, w.live, a)).toEqual(["atrium", "ring"]);
     const stair = ways.stairs.get("l1-stair-1")!;
     expect(stationStairTread(stair, 118, 63)).toMatchObject({ index: 0 });
     expect(stationStairTread(stair, 118, 73).heightM).toBeCloseTo(5);
@@ -191,7 +188,7 @@ describe("lifts", () => {
     for (let i = 0; i < 160; i++) {
       w.step();
       const a = w.people.get("a")!;
-      if (!stationPlaceRooms(ways, w.live, a, w.now).length) hidden++;
+      if (!stationPlaceRooms(ways, w.live, a).length) hidden++;
       expect(stationHeight(ways, w.live, a, w.now)).toBe(
         stationLiftHeight(
           ways.shafts.get(id)!.spec,

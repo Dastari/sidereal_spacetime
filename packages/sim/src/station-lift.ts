@@ -19,6 +19,8 @@ export interface StationLiftSpec {
   /** Decks it stops at, lowest first. */
   decks: readonly number[];
   deckPitchM: number;
+  /** The deck whose floor is at height 0. */
+  zeroDeck: number;
   speedMps: number;
   accelerationMps2: number;
   doorOpenS: number;
@@ -42,8 +44,13 @@ export function stationLiftSpec(
   kind: "lift" | "goods-lift" | "hoist",
   decks: readonly number[],
   deckPitchM: number,
+  zeroDeck = 1,
 ): StationLiftSpec {
-  const common = { decks: [...decks].sort((a, b) => a - b), deckPitchM };
+  const common = {
+    decks: [...decks].sort((a, b) => a - b),
+    deckPitchM,
+    zeroDeck,
+  };
   if (kind === "lift")
     return {
       ...common,
@@ -104,15 +111,15 @@ export function stationLiftRideSeconds(
   const distance = Math.abs(to - from) * spec.deckPitchM;
   return distance ? ride(spec, distance).total : 0;
 }
-/** Metres of cabin floor above the deck 1 floor. */
+/** Metres of cabin floor above the floor of the zero deck. */
 export function stationLiftHeight(
   spec: StationLiftSpec,
   state: StationLiftState,
   now: bigint,
 ): number {
-  const start = (state.from - 1) * spec.deckPitchM;
+  const start = (state.from - spec.zeroDeck) * spec.deckPitchM;
   if (state.phase !== "moving" || state.from === state.to)
-    return (state.to - 1) * spec.deckPitchM;
+    return (state.to - spec.zeroDeck) * spec.deckPitchM;
   const distance = Math.abs(state.to - state.from) * spec.deckPitchM,
     { a, top, ramp, cruise, total } = ride(spec, distance);
   const t = Math.min(seconds(state, now), total);

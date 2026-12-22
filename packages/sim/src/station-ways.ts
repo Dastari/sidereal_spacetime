@@ -10,6 +10,7 @@ import {
   type StationSide,
 } from "@sidereal/content/station-plan";
 import type { DeckColliderSegment } from "./construction-collision";
+import { stationDockDeck } from "./station-structure";
 import {
   stationDoorClearance,
   stationDoorOpen,
@@ -90,6 +91,8 @@ interface Cell {
 }
 export interface StationWays {
   plan: StationPlan;
+  /** Heights count from the floor of this deck, where the ships dock. */
+  zeroDeck: number;
   doorways: ReadonlyMap<string, StationDoorway>;
   stairs: ReadonlyMap<string, StationStair>;
   shafts: ReadonlyMap<string, StationShaft>;
@@ -120,6 +123,7 @@ const within = (x: number, y: number, r: StationRect, pad = 0) =>
 
 export function compileStationWays(plan: StationPlan): StationWays {
   const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
+  const zeroDeck = stationDockDeck(plan);
   const doorways = new Map<string, StationDoorway>(),
     stairs = new Map<string, StationStair>(),
     shafts = new Map<string, StationShaft>(),
@@ -255,7 +259,7 @@ export function compileStationWays(plan: StationPlan): StationWays {
         rise: (upper - lower) * plan.deckPitchM,
       });
     else {
-      const spec = stationLiftSpec(link.kind, decks, plan.deckPitchM);
+      const spec = stationLiftSpec(link.kind, decks, plan.deckPitchM, zeroDeck);
       const doors = new Map<
         number,
         { side: StationSide; a: StationPoint; b: StationPoint }
@@ -319,7 +323,7 @@ export function compileStationWays(plan: StationPlan): StationWays {
       }
     }
   }
-  return { plan, doorways, stairs, shafts, rooms, cells };
+  return { plan, zeroDeck, doorways, stairs, shafts, rooms, cells };
 }
 
 const cellAt = (
@@ -448,7 +452,7 @@ function stairProgress(stair: StationStair, x: number, y: number) {
   return Math.max(0, Math.min(1, s / stair.run));
 }
 const deckFloor = (ways: StationWays, deck: number) =>
-  (deck - 1) * ways.plan.deckPitchM;
+  (deck - ways.zeroDeck) * ways.plan.deckPitchM;
 
 /** Call after a step was walked: is the body on a stair or in a cabin now, and
  * which deck does it belong to? The client predicts with the same call. */
@@ -482,7 +486,7 @@ export function settleStationPlace(
   return place.link ? { ...place, link: "" } : place;
 }
 
-/** Metres above the deck 1 floor: smooth on a slope, the cabin floor in a lift. */
+/** Metres above the floor of the dock deck: smooth on a slope, the cabin floor in a lift. */
 export function stationHeight(
   ways: StationWays,
   live: StationLive,
@@ -523,18 +527,13 @@ export function stationPlaceRooms(
   ways: StationWays,
   live: StationLive,
   place: StationPlace,
-  now: bigint,
 ): string[] {
   const stair = ways.stairs.get(place.link);
   if (stair) return stair.link.stops.map((s) => s.room);
   const shaft = ways.shafts.get(place.link);
   if (shaft) {
     const lift = liftOf(shaft, live);
-    if (
-      lift.phase === "moving" ||
-      !stationLiftDoor(shaft.spec, lift, lift.to, now)
-    )
-      return [];
+    if (lift.phase === "moving" || lift.phase === "idle") return [];
     return shaft.link.stops
       .filter((s) => s.deck === lift.to)
       .map((s) => s.room);
@@ -554,13 +553,11 @@ export function stationDoorSeesThrough(
   ways: StationWays,
   live: StationLive,
   door: StationDoor,
-  now: bigint,
 ): boolean {
   if (["arch", "counter", "window"].includes(door.kind)) return true;
   const way = ways.doorways.get(door.id);
   if (!way) return true;
-  const open = (w: StationDoorway) =>
-    stationDoorOpen(live.door(w.id), w.timing, now);
+  const open = (w: StationDoorway) => stationDoorOpen(live.door(w.id));
   const other = way.pair && ways.doorways.get(way.pair);
   return door.kind === "glass" || open(way) || (!!other && open(other));
 }
