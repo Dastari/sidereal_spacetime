@@ -436,7 +436,8 @@ if (process.argv[1]?.endsWith("drone-smoke.ts")) {
     );
   if (process.argv[2] === "load") await load(client, wait, operator, put, host);
   else if (process.argv[2] === "factory") {
-    await stationSmoke(client, wait, operator);
+    // `factory again`: the station of an earlier run is still there.
+    if (process.argv[3] !== "again") await stationSmoke(client, wait, operator);
     console.log(
       await factorySmoke(client, wait, operator, (query) =>
         operatorSql(host, database, query),
