@@ -57,14 +57,17 @@ export async function stationWaysSmoke(
   };
   const [gateOne, gateTwo] = [...ways.gates.values()];
 
+  // The light stays on for 1.5 s after the scan began. A busy server may need longer to
+  // bring One through, so watch for it on the way instead of looking afterwards.
+  let scanned = false;
+  type Gate = { gateId: string; shows: string; closed: boolean };
+  const watch = (g: Gate) => {
+    scanned ||= g.gateId === gateOne!.id && g.shows === "scan" && !g.closed;
+  };
+  one.c.db.visibleStationGates.onInsert((_ctx, g) => watch(g));
+  one.c.db.visibleStationGates.onUpdate((_ctx, _old, g) => watch(g));
   await one.walkTo([[one.at()[0], 112], ...through(gateOne!)]);
-  await wait(
-    () =>
-      [...one.c.db.visibleStationGates.iter()].some(
-        (g) => g.gateId === gateOne!.id && g.shows === "scan" && !g.closed,
-      ),
-    "the gate scans and lets One through",
-  );
+  await wait(() => scanned, "the gate scans and lets One through");
 
   // Up the stair: every accepted height lies between the decks, never backwards.
   const heights: number[] = [];
