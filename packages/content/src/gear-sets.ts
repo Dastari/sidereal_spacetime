@@ -5,6 +5,7 @@
  */
 import { CHARACTER_COMPONENT_SETS } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
+import { factionUnique } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS } from "./weapons";
@@ -83,7 +84,8 @@ export interface ArmouryEntry {
   name: string;
   items: readonly string[];
 }
-/** Each weapon, set, tool and ammunition type once. */
+/** Each weapon, set, tool and ammunition type once. The twelve crates of special weapons hold the faction
+ * Uniques: one faction to a crate, eight guns in each. */
 export const ARMOURY_ENTRIES: readonly ArmouryEntry[] = (() => {
   const worn = GEAR_SETS.map((set): ArmouryEntry => {
     const wardrobe = set.items.map(
@@ -103,12 +105,11 @@ export const ARMOURY_ENTRIES: readonly ArmouryEntry[] = (() => {
   const loose = INVENTORY_DEFINITIONS.filter(
     (d) => !d.wardrobeId && !d.characterComponentId,
   ).map((d): ArmouryEntry => {
-    const quality = (d as { quality?: unknown }).quality;
     return {
       id: d.id,
       group:
         d.id in LAB_WEAPONS || d.category === "weapon"
-          ? quality === "legendary"
+          ? factionUnique(d.id)
             ? "weapon-legendary"
             : "weapon"
           : AMMO_ITEM_IDS.includes(d.id) || (!d.category && !d.equipSlot)

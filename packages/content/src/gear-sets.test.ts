@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { factionUnique } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import {
   ARMOURY_ENTRIES,
@@ -27,6 +28,17 @@ describe("armoury", () => {
     );
     expect(new Set(crates.map((c) => c.id)).size).toBe(crates.length);
     expect(crates.every((c) => known.has(c.id) && c.label)).toBe(true);
+  });
+  it("keeps each faction's Uniques in a crate of their own", () => {
+    const special = fillArmoury(KEYSTONE_PLAN.fixtures).filter(
+      (c) => c.group === "weapon-legendary",
+    );
+    expect(special).toHaveLength(12);
+    for (const { entries, label } of special) {
+      expect(entries, label).toHaveLength(8);
+      const factions = entries.map((e) => factionUnique(e.id)?.faction);
+      expect(new Set(factions).size, label).toBe(1);
+    }
   });
   it("takes in new items by itself, however many", () => {
     const extra: ArmouryEntry[] = Array.from({ length: 300 }, (_, i) => ({
