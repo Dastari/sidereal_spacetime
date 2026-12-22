@@ -7,14 +7,13 @@ import assert from "node:assert/strict";
 import { DRONES } from "@sidereal/sim/drones";
 import { bearing } from "@sidereal/sim/station-arena";
 import { arm, subscribeArena } from "./drone-smoke";
-import { stationPlayer, type placeKeystone } from "./station-smoke";
+import { placeKeystone, stationPlayer } from "./station-smoke";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
 type Operator = Parameters<typeof placeKeystone>[0];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** The station stands already (`stationSmoke` placed it). */
 export async function watchSmoke(
   client: Client,
   wait: Wait,
@@ -23,12 +22,9 @@ export async function watchSmoke(
 ) {
   const p = await stationPlayer(client, wait, "Watch Check");
   try {
-    operator(
-      "operator_set_station_tester",
-      JSON.stringify(`watch-tester-${Date.now()}`),
-      JSON.stringify(p.actor().id),
-      "true",
-    );
+    // Earlier steps moved the station to their own ships.
+    const ship = p.c.db.visibleShipMotion.shipId.find(p.actor().shipId)!;
+    placeKeystone(operator, ship, ship.systemId, [p.actor().id]);
     await wait(() => p.c.db.visibleStations.count() === 1n, "station seen");
     await subscribeArena(p, wait);
     await arm(p, "carbine", wait);
