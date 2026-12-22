@@ -381,7 +381,11 @@ class Piece:
         while a < 0.9:
             b = min(0.96, a + r.uniform(0.25, 0.6) / max(w, 0.6))
             if r.random() < 0.7:
-                part(0, a, b, 0, r.uniform(0.12, 0.34), 0.004)
+                # Out of focus: a dim halo with rounded shoulders round a smaller dark core.
+                top, soft, lip = r.uniform(0.12, 0.34), 0.07 / max(w, 0.6), 0.07 / max(h, 0.6)
+                part(0.15, a - soft, b + soft, 0, top, 0.003)
+                part(0.15, a, b, top, top + lip, 0.003)
+                part(0, a + soft * 0.4, b - soft * 0.4, 0, top - lip * 0.6, 0.006)
             a = b + r.uniform(0.1, 0.5) / max(w, 0.6)
 
     def light(self, x, y, z, colour, watts, radius=0.3, kind="POINT", size=(1, 1), aim=(0, 0, -1)):

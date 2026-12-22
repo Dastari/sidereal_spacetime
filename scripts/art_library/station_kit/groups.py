@@ -280,7 +280,7 @@ def hull():
     for x in range(0, 64, 4):
         put("hull.keel.4", x, 0)
     word("S1", 0.7, 0, 0.2)
-    put("decal.slashes", 4.6, 0, 0)
+    put("decal.slashes", 4.35, 0, 0)
     put("decal.text.dock", 5.0, 0, 5.2)
     roof(0, 0, 64, 16, 9.5, 5, lips="se")
 

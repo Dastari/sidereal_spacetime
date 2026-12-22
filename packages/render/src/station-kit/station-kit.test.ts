@@ -236,7 +236,8 @@ describe("station hull", () => {
       const panel = run.find((p) => at >= p.at && at < p.at + p.length)!,
         box = measure((sink) => kit.stamp(sink, id, at));
       expect(panel.id).toMatch(/plate|split/);
-      expect(box.x[1], id).toBeLessThan(panel.at + panel.length + 0.05);
+      // On the plate, not over the rib beside it.
+      expect(box.x[1], id).toBeLessThan(panel.at + panel.length - 0.05);
       expect(box.z[1], id).toBeLessThan(4);
     }
   });
