@@ -90,6 +90,10 @@ type Seen = {
   jump: number;
   playback: number;
   speed: number;
+  /** Most a touching foot moved over the deck in this frame. */
+  slide: number;
+  /** Degrees the head tips back from its rest angle to the chest. */
+  nod: number;
 };
 
 /** Move the real rig over a deck and read its worn mesh, not the solver's own idea of the boot. */
@@ -152,6 +156,16 @@ async function travel(legs: Leg[], turnRate = 22) {
     let landings = 0;
     const aloft = [false, false];
     let was: Vector3[][] | undefined;
+    const [chest, head] = ["chest", "head"].map((n) => crew.joints.get(n)!);
+    const tilt = () => {
+      const [a, b] = [chest, head].map((n) =>
+        Vector3.TransformNormal(Vector3.Up(), n.computeWorldMatrix(true)),
+      );
+      const ahead = new Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const pitch = (v: Vector3) => Math.atan2(Vector3.Dot(v, ahead), v.y);
+      return ((pitch(a) - pitch(b)) * 180) / Math.PI;
+    };
+    let level = 0;
     let t = -0.4,
       yaw = 0;
     for (const [seconds, vx, vy, more] of [[0.4, 0, 0], ...legs] as Leg[])
@@ -184,7 +198,8 @@ async function travel(legs: Leg[], turnRate = 22) {
           );
         });
         let sole = Infinity,
-          cuff = Infinity;
+          cuff = Infinity,
+          slide = 0;
         for (const side of [0, 1]) {
           let low = Infinity,
             moved = Infinity;
@@ -204,9 +219,10 @@ async function travel(legs: Leg[], turnRate = 22) {
             });
           });
           sole = Math.min(sole, low);
-          if (moved < Infinity)
+          if (moved < Infinity) {
+            slide = Math.max(slide, moved);
             contact[side] = Math.max(0, contact[side]) + moved;
-          else if (contact[side] >= 0) {
+          } else if (contact[side] >= 0) {
             drags.push(contact[side]);
             contact[side] = -1;
           }
@@ -226,7 +242,8 @@ async function travel(legs: Leg[], turnRate = 22) {
           lastRate[k] = rate;
           last[k].copyFrom(joint.rotationQuaternion!);
         });
-        if (t > 0)
+        if (t <= 0) level = tilt();
+        else
           seen.push({
             t,
             sole,
@@ -234,6 +251,8 @@ async function travel(legs: Leg[], turnRate = 22) {
             jump,
             speed,
             playback: crew.playbackRate,
+            slide,
+            nod: tilt() - level,
           });
       }
     return {
@@ -243,6 +262,8 @@ async function travel(legs: Leg[], turnRate = 22) {
       lowest: Math.min(...seen.map((s) => s.sole)),
       cuff: Math.min(...seen.map((s) => s.cuff)),
       jump: Math.max(...seen.map((s) => s.jump)),
+      slide: Math.max(...seen.map((s) => s.slide)),
+      nod: Math.max(...seen.map((s) => s.nod)),
       drag: drags.reduce((a, b) => a + b, 0) / drags.length,
     };
   } finally {
@@ -311,10 +332,47 @@ it("sprints and strafes under an aim with soles on the deck", async () => {
   ];
   expect(sprint.lowest).toBeGreaterThan(-0.0015);
   expect(sprint.jump).toBeLessThan(45);
+  // Packs rise behind the head: it may not tip back into them as the body leans.
+  expect(sprint.nod).toBeLessThan(10);
   expect(strafe.lowest).toBeGreaterThan(-0.0015);
   expect(strafe.cuff).toBeGreaterThan(-0.004);
   expect(strafe.drag).toBeLessThan(0.006);
+  expect(strafe.slide).toBeLessThan(0.015);
 });
+
+it("spins through a half turn at speed without a foot sliding on the deck", async () => {
+  const w = WALK_SPEED_MPS;
+  const run = await travel([
+    [0.77, 0, w],
+    [0.84, 0, -w],
+    [0.71, 0, w],
+    [0.8, 0, -w],
+    [0.6, 0, 0],
+  ]);
+  expect(run.lowest).toBeGreaterThan(-0.0015);
+  expect(run.slide).toBeLessThan(0.015);
+  expect(run.jump).toBeLessThan(50);
+});
+
+it.each(["crouching", "carrying"])(
+  "keeps feet planted and an even step while %s",
+  async (how) => {
+    const slow = WALK_SPEED_MPS * 0.6;
+    const run = await travel([
+      [1.4, 0, slow, { [how]: true }],
+      [1.2, 0, WALK_SPEED_MPS, { [how]: true }],
+      [0.8, 0, 0, { [how]: true }],
+    ]);
+    expect(run.lowest).toBeGreaterThan(-0.0015);
+    expect(run.slide).toBeLessThan(0.015);
+    expect(run.jump).toBeLessThan(45);
+    expect(run.nod).toBeLessThan(10.5);
+    for (const s of run.seen.filter((s) => s.speed && s.t > 0.4)) {
+      expect(s.playback).toBeGreaterThan(0.85);
+      expect(s.playback).toBeLessThan(1.2);
+    }
+  },
+);
 
 it("steps round when turned on the spot instead of spinning on planted feet", async () => {
   const ship = new TransformNode("ship", scene);
