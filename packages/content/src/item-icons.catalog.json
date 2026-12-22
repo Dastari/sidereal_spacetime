@@ -85,6 +85,16 @@
       "model": "5b7102147159dea16f0de50a04ef0def01562c0c5f5c1d701722eaa0de4618a6",
       "cells": [2, 2]
     },
+    "item.medkit_ampoule": {
+      "sha256": "8d90641622de6601e5cf22c23da46e192d705099db2b90e7671aa758d2fe56a4",
+      "model": "f46d12da661e910ad85f1a83f31f279088cb3c48426d011d9126aa502ace0127",
+      "cells": [1, 2]
+    },
+    "item.medkit_cuff": {
+      "sha256": "fe898fa1b162c60cfb61456c21fe483aa425449a360bc01b4f94da536413d756",
+      "model": "59109f2130b1c71ead599fc8fd2c5dcd0285fc4b1ad4f2c00d052e684e5a1383",
+      "cells": [3, 2]
+    },
     "item.mining_drill": {
       "sha256": "929a381d71671f26ee1f8e985cc7f300c8bc1183ef4dbefb6f5b3bd4ed7fab2c",
       "model": "9ce69eaf91483b20ad32f66cc8d2ed537812124a75844c4c49c57ee3f8ae9c61",

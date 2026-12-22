@@ -230,6 +230,12 @@
   "/assets/crew/field-items-r001/icons/medgun.png?v=a5be3736": [
     15, 9, 177, 183
   ],
+  "/assets/crew/field-items-r001/icons/medkit_ampoule.png?v=8d906416": [
+    4, 13, 92, 179
+  ],
+  "/assets/crew/field-items-r001/icons/medkit_cuff.png?v=fe898fa1": [
+    34, 9, 254, 183
+  ],
   "/assets/crew/field-items-r001/icons/mining_drill.png?v=929a381d": [
     14, 9, 274, 183
   ],

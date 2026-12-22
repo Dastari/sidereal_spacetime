@@ -9,9 +9,13 @@ function setup(reduced = false) {
   const ship = new TransformNode("ship", scene);
   const root = new TransformNode("body", scene);
   const play = vi.fn();
+  const stop = vi.fn();
   let now = 0;
-  const bodies: Record<string, { root: TransformNode; play?: () => void }> = {
-    mate: { root, play },
+  const bodies: Record<
+    string,
+    { root: TransformNode; play?: () => void; stop?: () => void }
+  > = {
+    mate: { root, play, stop },
   };
   const fx = createMedkitFx(scene, ship, {
     bodyOf: (id) => bodies[id],
@@ -24,7 +28,7 @@ function setup(reduced = false) {
   };
   const mark = () =>
     scene.meshes.filter((m) => m.name === "medkit-use-mark" && m.isEnabled());
-  return { scene, root, play, bodies, fx, frame, mark };
+  return { scene, root, play, stop, bodies, fx, frame, mark };
 }
 const use = (startedMicros = 1n, ms = 2000) => ({
   characterId: "mate",
@@ -42,7 +46,7 @@ it("marks the body and plays the clip once over the whole use", () => {
   fx.sync([use()]);
   frame(1000);
   expect(play).toHaveBeenCalledTimes(1);
-  expect(play).toHaveBeenCalledWith("use_interact", 2);
+  expect(play).toHaveBeenCalledWith("use_medkit_plate", 2);
   root.position.x = 5;
   frame(16);
   expect(mark()[0].parent).toMatchObject({ position: { x: 5, y: 1, z: -4 } });
@@ -82,5 +86,21 @@ it("lasts as long as the item takes, and a late arrival joins the rest", () => {
   frame(1000);
   bodies.mate = { root, play };
   frame(0);
-  expect(play.mock.calls).toEqual([["use_interact", 2]]);
+  expect(play.mock.calls).toEqual([["use_medkit_plate", 2]]);
+});
+
+it("moves the body as the kind of medkit needs, and stops when the use is broken off", () => {
+  const { fx, play, stop, frame } = setup();
+  const kinds = [
+    ["medkit-ampoule", "use_medkit_ampoule", 1000],
+    ["medkit", "use_medkit_plate", 2000],
+    ["medkit-cuff", "use_medkit_cuff", 3000],
+  ] as const;
+  kinds.forEach(([definitionId, clip, ms], i) => {
+    fx.sync([{ ...use(BigInt(i + 1), ms), definitionId }]);
+    expect(play).toHaveBeenLastCalledWith(clip, ms / 1000);
+    frame(300);
+    fx.sync([]);
+    expect(stop).toHaveBeenLastCalledWith(clip);
+  });
 });

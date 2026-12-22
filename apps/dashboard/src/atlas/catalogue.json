@@ -24052,6 +24052,43 @@
     "icon": "/assets/crew/field-items-r001/icons/medgun.png"
   },
   {
+    "id": "crew/field-items-r001/field/medkit_ampoule",
+    "name": "Medkit ampoule",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/medkit_ampoule.glb",
+    "triangles": 1012,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/medkit_ampoule.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/medkit_cuff",
+    "name": "Medkit cuff",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/medkit_cuff.glb",
+    "triangles": 1216,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/medkit_cuff.png"
+  },
+  {
     "id": "crew/field-items-r001/field/mining_drill",
     "name": "Mining drill",
     "group": "Equipment",

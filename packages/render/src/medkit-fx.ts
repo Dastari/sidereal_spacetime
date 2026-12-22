@@ -7,11 +7,14 @@ import { Mesh as BabylonMesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { MedkitClip } from "./crew/crew-medkit-clips";
 import { setMeshRole } from "./mesh-roles";
 
 /** One body using a medkit now (the `visible_medkit_use` row). */
 export interface MedkitUseState {
   characterId: string;
+  /** Which medkit it is. */
+  definitionId?: string;
   startedMicros: bigint;
   finishMicros: bigint;
 }
@@ -19,10 +22,16 @@ interface Body {
   /** Ship-frame root of the body, at its feet. */
   root: TransformNode;
   /** Play a clip once over this many seconds. Absent for a seated body. */
-  play?: (clip: string, lastsS: number) => void;
+  play?: (clip: MedkitClip, lastsS: number) => void;
+  /** Break that clip off. */
+  stop?: (clip: MedkitClip) => void;
 }
 
-const CLIP = "use_interact";
+const CLIPS: Readonly<Record<string, MedkitClip>> = {
+  "medkit-ampoule": "use_medkit_ampoule",
+  medkit: "use_medkit_plate",
+  "medkit-cuff": "use_medkit_cuff",
+};
 /** The medical mark in its own units: half width 1, y up. Counter-clockwise from the front. */
 const MARK = [
   [
@@ -94,6 +103,7 @@ export function createMedkitFx(
     started: bigint;
     at: number;
     lastsS: number;
+    clip: MedkitClip;
     played: boolean;
     node: TransformNode;
     ring: Mesh;
@@ -134,6 +144,8 @@ export function createMedkitFx(
   };
   const drop = (id: string, entry: Live) => {
     live.delete(id);
+    // Nothing is left to stop after a use that ran its full time.
+    if (entry.played) options.bodyOf(id)?.stop?.(entry.clip);
     entry.node.setEnabled(false);
     spare.push(entry);
   };
@@ -161,7 +173,7 @@ export function createMedkitFx(
       entry.played = true;
       // A body that came into view late joins for the time that is left.
       const left = entry.lastsS - (t - entry.at) / 1000;
-      if (left > 0.2) body.play?.(CLIP, left);
+      if (left > 0.2) body.play?.(entry.clip, left);
     }
   };
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -179,6 +191,7 @@ export function createMedkitFx(
           started: use.startedMicros,
           at: now(),
           lastsS: Number(use.finishMicros - use.startedMicros) / 1e6,
+          clip: CLIPS[use.definitionId ?? "medkit"] ?? CLIPS.medkit,
           played: false,
         };
         live.set(use.characterId, entry);

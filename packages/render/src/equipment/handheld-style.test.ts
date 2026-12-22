@@ -5,7 +5,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { CREW_STUDY } from "@sidereal/content/crew-study";
+import { CREW_STUDY, studyItemKey } from "@sidereal/content/crew-study";
 import { CREW_ITEM_CATALOG, crewItem } from "@sidereal/content/crew-items";
 import { SHOCK_COLOR } from "@sidereal/content/weapon-feel";
 import { expect, test } from "vitest";
@@ -97,7 +97,7 @@ test("explicit personal colours survive the style pass and unrelated tools keep 
   expect(handheldPalette(crewItem("scanner"), authored)).toBe(authored);
 });
 
-test("an outfit colours the shell and accents of a tool, never its grip, metal, lens or lamps", () => {
+test("an outfit colours only the shell and accents of a tool, and nothing of a medkit", () => {
   const look = {
     suit: "#7a2a40",
     trim: "#c7ccd6",
@@ -106,7 +106,7 @@ test("an outfit colours the shell and accents of a tool, never its grip, metal, 
     light: "#ff5a70",
     visor: "#ff5a70",
   };
-  for (const id of ["medkit", "multi-tool", "utility-cutter", "stun-gun"]) {
+  for (const id of ["multi-tool", "utility-cutter", "stun-gun"]) {
     const own = studyItemPalette({}, crewItem(id)),
       worn = studyItemPalette(look, crewItem(id));
     expect(worn.suit_primary, id).toBe(look.suit);
@@ -121,5 +121,13 @@ test("an outfit colours the shell and accents of a tool, never its grip, metal, 
       "emit_b",
     ])
       expect(worn[slot], `${id} ${slot}`).toBe(own[slot]);
+  }
+  // Anyone must know a medkit at a glance, whatever suit holds it.
+  for (const id of ["medkit-ampoule", "medkit", "medkit-cuff"]) {
+    const worn = studyItemPalette(look, crewItem(id));
+    expect(worn, id).toMatchObject({
+      ...CREW_STUDY.items[studyItemKey(id)].palette,
+    });
+    expect(worn.suit_primary, id).toBe("#dcdad2");
   }
 });
