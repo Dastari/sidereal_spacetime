@@ -16,6 +16,7 @@ import type { ManagedLocalLight } from "../local-light-budget";
 import type { WeaponEvent, WeaponEventListener } from "../weapon-events";
 import { createFeelBatch, Shape } from "./batch";
 import { createCloseEffects, type CloseShot } from "./close-effects";
+import { createDroneEffects, type DroneBreak } from "./drone-effects";
 import { createRandom } from "./impulse";
 import { flashReduced, weaponFeelSettings } from "./settings";
 
@@ -1561,7 +1562,7 @@ export function createFeelPlayer(
     pending.push({ at: clock + seconds, run });
     if (pending.length > PENDING_CAP) pending.shift();
   };
-  const effects = createCloseEffects({
+  const kit: EffectKit = {
     add,
     some,
     spread,
@@ -1576,7 +1577,9 @@ export function createFeelPlayer(
     anchor: anchorAt,
     pieces,
     calm: () => flashReduced(settings) || settings.reducedMotion,
-  });
+  };
+  const effects = createCloseEffects(kit),
+    droneLoses = createDroneEffects(kit);
   const gone = () => disposed || parent.isDisposed() || scene.isDisposed;
 
   function dispose() {
@@ -1604,6 +1607,8 @@ export function createFeelPlayer(
       void (gone() || effects.fuse(shooterId, at, deck)),
     blast: (shooterId: string, at: Vector3, deck: number, radiusM: number) =>
       void (gone() || effects.blast(shooterId, at, deck, radiusM)),
+    /** Parts come off an arena drone, as `createDroneHits` tells it. */
+    droneLoss: (event: DroneBreak) => void (gone() || droneLoses(event)),
     /**
      * A gun handled without firing: an empty trigger, drawn, or put away. `pose` is where it is.
      */
