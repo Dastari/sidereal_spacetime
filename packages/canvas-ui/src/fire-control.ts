@@ -113,10 +113,66 @@ export function overlayRevision(
   ].join("/");
 }
 
+const meets = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+/** Put the aim readout beside the pointer, clear of what is already there. The
+ * usual place is above and to the right. Without a clear place it stays there. */
+export function placeReadout(
+  pointer: P,
+  size: { w: number; h: number },
+  taken: readonly Rect[],
+  width: number,
+  height: number,
+): Rect {
+  const near = 18;
+  const right = Math.max(
+      pointer.x + near,
+      ...taken
+        .filter((t) => t.x < pointer.x + near + size.w && t.x + t.w > pointer.x)
+        .map((t) => t.x + t.w + 6),
+    ),
+    left =
+      Math.min(
+        pointer.x - near,
+        ...taken
+          .filter(
+            (t) => t.x + t.w > pointer.x - near - size.w && t.x < pointer.x,
+          )
+          .map((t) => t.x - 6),
+      ) - size.w;
+  const above = pointer.y - size.h - 6,
+    below = pointer.y + near;
+  const places = [
+    [pointer.x + near, above],
+    [pointer.x - near - size.w, above],
+    [right, above],
+    [left, above],
+    [pointer.x + near, below],
+    [pointer.x - near - size.w, below],
+    [right, below],
+    [left, below],
+  ].map(([x, y]) => ({ x, y, ...size }));
+  const inside = (r: Rect) =>
+    r.x >= 8 && r.y >= 8 && r.x + r.w <= width - 8 && r.y + r.h <= height - 8;
+  const best =
+    places.find((r) => inside(r) && !taken.some((t) => meets(r, t))) ??
+    places.find(inside) ??
+    places[0];
+  return {
+    ...best,
+    x: Math.max(8, Math.min(width - size.w - 8, best.x)),
+    y: Math.max(8, Math.min(height - size.h - 8, best.y)),
+  };
+}
+
+/** `framed` holds the target frames and `marked` the bearing marks that are
+ * painted over this: captions and the readout keep clear of both. */
 export function drawEnvelope(
   ui: CanvasUI,
   f: FireOverlay,
   missile: FireControl["missile"],
+  framed: readonly Rect[] = [],
+  marked: readonly P[] = [],
 ) {
   const c = ui.ctx,
     w = ui.width,
@@ -166,6 +222,45 @@ export function drawEnvelope(
   }
   for (const other of f.others ?? []) cone(other, 0.62);
   cone(f, 1);
+  // The contact a missile would go for, with its caption and name.
+  const seeks = !!missile && missile.variant !== "standard";
+  const candidate = seeks
+    ? (missile.target ?? nearestContact(f, w, h))
+    : undefined;
+  const hot = f.contacts.find((t) => t.id === candidate);
+  // The marks round a large hull are far from its centre and leave room inside.
+  const small = framed.filter((r) => r.h < 130);
+  const taken: Rect[] = small.map((r) => ({
+    x: r.x - 4,
+    y: r.y - 20,
+    w: r.w + 8,
+    h: r.h + 46,
+  }));
+  for (const m of marked)
+    taken.push({ x: m.x - 34, y: m.y - 20, w: 68, h: 46 });
+  let tag: { name: string; x: number; top: number; bottom: number } | undefined;
+  if (hot) {
+    const name = hot.name + " · " + Math.round(hot.distance) + " m";
+    const half = textWidth(ui, name, 14) / 2 + 12;
+    const at = { x: x(hot) - 34, y: y(hot) - 34, w: 68, h: 68 };
+    let top = y(hot) - 54,
+      bottom = y(hot) + 36;
+    for (const r of small)
+      if (meets(at, r)) {
+        top = Math.min(top, r.y - 38);
+        bottom = Math.max(bottom, r.y + r.h + 26);
+      }
+    tag = {
+      name,
+      x: Math.min(w - half, Math.max(half, x(hot))),
+      top: Math.max(5, top),
+      bottom: Math.min(h - 22, bottom),
+    };
+    taken.push(
+      { x: at.x, y: tag.top, w: at.w, h: tag.bottom - tag.top },
+      { x: tag.x - half, y: tag.bottom - 2, w: half * 2, h: 24 },
+    );
+  }
   if (f.pointer && f.distance > 1) {
     stroke([f.origin, f.pointer], tone, 0.56);
     c.setLineDash([]);
@@ -181,22 +276,14 @@ export function drawEnvelope(
           : Math.round(100 * f.damage) + "% damage");
     const reach =
       Math.round(f.effective) + " m full · " + Math.round(f.range) + " m max";
-    // Give the lock brackets and their two labels room when aiming
-    // directly at a contact. Flip the readout at the viewport edges.
-    const lockable = missile && missile.variant !== "standard";
-    const offset = lockable ? 44 : 18;
     const width = Math.max(textWidth(ui, label, 15), textWidth(ui, reach, 13));
-    const box = {
-      x: Math.max(
-        8,
-        x(f.pointer) + offset + width + 32 > w
-          ? x(f.pointer) - width - 24 - offset
-          : x(f.pointer) + offset,
-      ),
-      y: Math.max(8, Math.min(h - 56, y(f.pointer) - (lockable ? 24 : 53))),
-      w: width + 24,
-      h: 48,
-    };
+    const box = placeReadout(
+      { x: x(f.pointer), y: y(f.pointer) },
+      { w: width + 24, h: 48 },
+      taken,
+      w,
+      h,
+    );
     drawPlate(ui, box, { accent: tone, passive: true });
     drawText(ui, label, box.x + 12, box.y + 7, { size: 15, color: tone });
     drawText(ui, reach, box.x + 12, box.y + 27, {
@@ -206,37 +293,27 @@ export function drawEnvelope(
   }
   c.setLineDash([]);
   c.globalAlpha = 1;
-  if (missile && missile.variant !== "standard") {
-    const candidate = missile.target ?? nearestContact(f, w, h);
+  if (seeks) {
     for (const t of f.contacts) {
-      const hot = t.id === candidate;
-      const kind: Reticle = !hot
-        ? "contact"
-        : !missile.target
-          ? "candidate"
-          : missile.ready
-            ? "locked"
-            : "acquiring";
+      const kind: Reticle =
+        t !== hot
+          ? "contact"
+          : !missile.target
+            ? "candidate"
+            : missile.ready
+              ? "locked"
+              : "acquiring";
       const color = reticleTone[kind];
-      drawReticle(ui, x(t), y(t), hot ? 30 : 17, kind);
-      if (hot) {
+      drawReticle(ui, x(t), y(t), t === hot ? 30 : 17, kind);
+      if (t === hot && tag) {
         const caption =
           kind === "locked"
             ? "Locked"
             : kind === "acquiring"
               ? "Acquiring"
               : "L · Lock";
-        const name = t.name + " · " + Math.round(t.distance) + " m";
-        const half = textWidth(ui, name, 14) / 2 + 12;
-        const center = Math.min(w - half, Math.max(half, x(t)));
-        drawValueTag(ui, caption, center, Math.max(5, y(t) - 54), color);
-        drawValueTag(
-          ui,
-          name,
-          center,
-          Math.min(h - 22, y(t) + 36),
-          palette.text,
-        );
+        drawValueTag(ui, caption, tag.x, tag.top, color);
+        drawValueTag(ui, tag.name, tag.x, tag.bottom, palette.text);
       }
     }
   }

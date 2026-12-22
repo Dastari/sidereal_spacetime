@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import {
   drawEnvelope,
   drawPayload,
+  placeReadout,
   overlayRevision,
   type FireOverlay,
   type FireControl,
@@ -138,4 +139,28 @@ it("draws one cone per selected mount with a single cursor readout", () => {
   expect(overlayRevision(turned, 640, 480)).not.toBe(
     overlayRevision(three, 640, 480),
   );
+});
+
+it("keeps the aim readout off the target, its labels and the bearing marks", () => {
+  const size = { w: 160, h: 48 };
+  const hits = (r: { x: number; y: number }, t: typeof target) =>
+    r.x < t.x + t.w &&
+    t.x < r.x + size.w &&
+    r.y < t.y + t.h &&
+    t.y < r.y + size.h;
+  const target = { x: 370, y: 150, w: 120, h: 110 };
+  // Aimed straight at the target, and with a mark in the usual place.
+  for (const taken of [
+    [target],
+    [target, { x: 496, y: 140, w: 68, h: 46 }],
+    [target, { x: 200, y: 140, w: 68, h: 46 }],
+  ]) {
+    const box = placeReadout({ x: 430, y: 200 }, size, taken, 844, 390);
+    for (const t of taken) expect(hits(box, t)).toBe(false);
+  }
+  // Nothing in the way: up and right, and flipped at the edge.
+  expect(placeReadout({ x: 100, y: 200 }, size, [], 844, 390).x).toBe(118);
+  const edge = placeReadout({ x: 830, y: 10 }, size, [], 844, 390);
+  expect(edge.x + size.w).toBeLessThan(830);
+  expect(edge.y).toBeGreaterThan(10);
 });

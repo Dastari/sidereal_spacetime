@@ -1,5 +1,6 @@
 import { drawMarker, edgeLayout, type BearingMarker } from "./edge-markers";
 import {
+  reticleLayout,
   drawTargetReticle,
   resolveMarkers,
   reticleRevision,
@@ -1135,9 +1136,15 @@ export function createGameUI(
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
     if (tactical.draw(state)) return;
-    if (overlay && !menu && !inventory?.isOpen())
-      drawEnvelope(ui, overlay, state.shipHud?.fire?.missile);
     const { framed, edge } = bearings();
+    if (overlay && !menu && !inventory?.isOpen())
+      drawEnvelope(
+        ui,
+        overlay,
+        state.shipHud?.fire?.missile,
+        framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
+        edge,
+      );
     for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
     for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
     const w = ui.width,
