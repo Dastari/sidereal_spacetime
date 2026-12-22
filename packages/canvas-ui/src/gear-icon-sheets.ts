@@ -1,4 +1,6 @@
 import arsenalArmor from "./gear-icons-arsenal-armor-r001.json";
+import arsenalLooks from "./gear-icons-arsenal-looks-r001.json";
+import arsenalStandard from "./gear-icons-arsenal-standard-r001.json";
 import crew from "./crew-inventory-icons.json";
 
 /** Icons of worn gear, drawn from the worn models by scripts/art_library/crew-inventory-icons.mjs. */
@@ -19,4 +21,6 @@ export interface GearIconSheet {
 export const GEAR_ICON_SHEETS: readonly GearIconSheet[] = [
   crew,
   { catalogue: "arsenal-armor-r001", ...arsenalArmor },
+  { catalogue: "arsenal-standard-r001", ...arsenalStandard },
+  { catalogue: "arsenal-looks-r001", ...arsenalLooks },
 ];
