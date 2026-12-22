@@ -248,6 +248,8 @@ const LOWER = [0, 2, 4, 6],
 /** Or this much to one side. */
 const ASIDE = [0, 2.5, -2.5],
   OFF = 0.1;
+/** Grip and magazine point down unless the other side lies this much closer, voxels. */
+const GRIPS_UP = 1.2;
 /** What it costs to lie on two places close together, for each voxel nearer than steady. */
 const ROCKY = 0.6,
   STEADY = 7,
@@ -368,6 +370,7 @@ function hangsFor(item: Float32Array, back: WornBack, side: 1 | -1) {
         const price =
           STEEP * (LEANS[0] - slant) +
           LOW * Math.abs(lower - HANGS) +
+          (side > 0 ? GRIPS_UP : 0) +
           OFF * Math.abs(aside);
         const cost = price + lies(line.at, line.slope * half, apart);
         found.push({ side, slant, lower, aside, price, cost });
