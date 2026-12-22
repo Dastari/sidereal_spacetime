@@ -4,6 +4,8 @@ import {
   fitPlate,
   floorPoint,
   HANGAR_PLATE,
+  MOVE_MS,
+  PLATFORM,
   plateProjection,
   platePoint,
   projectStage,
@@ -131,13 +133,13 @@ describe("standing places", () => {
     let last = layout.spots.find((s) => s.id === "c")!.x;
     expect(last).toBeCloseTo(before.c.x, 6);
     let largest = 0;
-    for (let t = 0; t <= 720; t += 16) {
+    for (let t = 0; t <= MOVE_MS; t += 16) {
       layout.step(5000 + t);
       const x = layout.spots.find((s) => s.id === "c")!.x;
       largest = Math.max(largest, Math.abs(x - last));
       last = x;
     }
-    expect(largest).toBeLessThan(0.08);
+    expect(largest).toBeLessThan(0.15);
     const after = settle(layout, 6000);
     for (const [now, then, focus] of [
       [after.c, before.a, 1],
@@ -150,17 +152,72 @@ describe("standing places", () => {
     expect(after.b).toEqual(before.b);
     expect(layout.moving).toBe(false);
   });
-  it("changes direction in the middle of a move without a jump", () => {
+  it("finishes a move before the next one and skips choices in between", () => {
     const layout = createStageLayout();
     const ids = ["a", "b", "c"];
     layout.arrange({ ids, selected: "a", platforms: 3 });
     settle(layout, 0);
+    const front = () => layout.spots.find((s) => s.focus === 1)?.id;
     layout.arrange({ ids, selected: "b", platforms: 3 });
-    layout.step(5300);
+    layout.step(5000 + MOVE_MS / 2);
     const mid = layout.spots.map((s) => ({ id: s.id, x: s.x }));
+    layout.arrange({ ids, selected: "a", platforms: 3 });
     layout.arrange({ ids, selected: "c", platforms: 3 });
     for (const s of mid)
-      expect(layout.spots.find((n) => n.id === s.id)!.x).toBeCloseTo(s.x, 2);
+      expect(layout.spots.find((n) => n.id === s.id)!.x).toBeCloseTo(s.x, 6);
+    expect(layout.moving).toBe(true);
+    layout.step(5000 + MOVE_MS);
+    expect(front()).toBe("b");
+    layout.step(5000 + MOVE_MS * 2);
+    expect(front()).toBe("c");
+    expect(layout.moving).toBe(false);
+  });
+  it.each([1, 0.75, 0.5])(
+    "never moves characters through each other (spread %f)",
+    (spread) => {
+      for (let n = 2; n <= 4; n++) {
+        const ids = ["a", "b", "c", "d"].slice(0, n);
+        for (const selected of ids.slice(1)) {
+          const layout = createStageLayout();
+          layout.arrange({ ids, selected: "a", platforms: 3, spread });
+          const before = settle(layout, 0);
+          layout.arrange({ ids, selected, platforms: 3, spread });
+          for (let t = 0; t <= MOVE_MS; t += 10) {
+            layout.step(5000 + t);
+            const seen = layout.spots.filter((s) => s.body > 0 || !s.id);
+            seen.forEach((s, i) => {
+              const still = Object.values(before).some(
+                (b) => Math.hypot(b.x - s.x, b.z - s.z) < 1e-6,
+              );
+              for (const other of seen.slice(i + 1))
+                // A platform that travels keeps clear of all the others.
+                if (!still)
+                  expect(
+                    Math.hypot(s.x - other.x, s.z - other.z),
+                  ).toBeGreaterThanOrEqual(PLATFORM.radius * 2);
+            });
+          }
+          expect(MOVE_MS).toBeLessThan(500);
+          expect(layout.moving).toBe(false);
+          expect(layout.spots.every((s) => s.body === 1)).toBe(true);
+        }
+      }
+    },
+  );
+  it("fades a character that has no clear way round", () => {
+    const layout = createStageLayout();
+    const ids = ["a", "b", "c", "d"];
+    layout.arrange({ ids, selected: "a" });
+    const before = settle(layout, 0);
+    layout.arrange({ ids, selected: "d" });
+    const d = () => layout.spots.find((s) => s.id === "d")!;
+    layout.step(5000 + MOVE_MS * 0.4);
+    expect(d()).toMatchObject({ x: before.d.x, z: before.d.z });
+    expect(d().body).toBeLessThan(0.4);
+    layout.step(5000 + MOVE_MS * 0.6);
+    expect(d().x).toBeCloseTo(before.a.x, 9);
+    expect(d().z).toBeCloseTo(before.a.z, 9);
+    expect(d().body).toBeLessThan(0.4);
   });
   it("arrives at once with reduced motion", () => {
     const layout = createStageLayout();

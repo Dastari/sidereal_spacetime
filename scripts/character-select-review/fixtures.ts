@@ -16,8 +16,11 @@ const worn = (role: string, items: Record<string, string>): FixtureItem[] =>
     definitionId,
     equipmentSlot,
   }));
-const kit = (role: string, slots: string[]) =>
-  Object.fromEntries(slots.map((slot) => [slot, `crew-${role}-${slot}`]));
+const kit = (role: string, slots: string[], source = "crew-") =>
+  Object.fromEntries(slots.map((slot) => [slot, `${source}${role}-${slot}`]));
+const SET = ["chest", "legs", "gloves", "boots"];
+const eva = (role: string, slots: string[]) =>
+  kit(role, slots, "wardrobe-study-eva-");
 
 export type FixtureCharacter = {
   id: string;
@@ -26,112 +29,133 @@ export type FixtureCharacter = {
   look: CrewAppearance;
   items: FixtureItem[];
 };
-export const ROSTER: FixtureCharacter[] = [
+const RHEA: CrewAppearance = {
+  bodyType: "female",
+  faceVariant: "f_classic",
+  hairStyle: "hair.long_wavy",
+  hair: "#5a3325",
+  skin: "#e0b899",
+  eyes: "#3b7f9c",
+};
+const TOMAS: CrewAppearance = {
+  bodyType: "male",
+  faceVariant: "m_bold",
+  hairStyle: "hair.crop",
+  hair: "#1d1a1c",
+  skin: "#764e3b",
+  facialHair: "short",
+  eyes: "#4a2f1c",
+};
+const ILSE: CrewAppearance = {
+  bodyType: "female",
+  faceVariant: "f_sharp",
+  hairStyle: "hair.messy_bun",
+  hair: "#d8c27c",
+  skin: "#edc8ad",
+  eyes: "#4d8b57",
+};
+const BRAM: CrewAppearance = {
+  bodyType: "male",
+  faceVariant: "m_classic",
+  hairStyle: "hair.tousled",
+  hair: "#a8431f",
+  skin: "#bc8c68",
+  facialHair: "full",
+  eyes: "#5a6d7a",
+};
+/** A pilot, an engineer, a marine and somebody in plain clothes. */
+const MIXED: FixtureCharacter[] = [
   {
     id: "fixture-1",
     name: "Rhea Calder",
     ship: "Orion Crest",
-    look: {
-      outfit: "engineer",
-      bodyType: "female",
-      faceVariant: "f_classic",
-      hairStyle: "hair.long_wavy",
-      hair: "#5a3325",
-      skin: "#e0b899",
-      eyes: "#3b7f9c",
-      suit: "#33486b",
-      accent: "#ed903a",
-    },
+    look: RHEA,
     items: worn("rhea", {
-      ...kit("engineer", [
-        "chest",
-        "shoulders",
-        "gloves",
-        "belt",
-        "legs",
-        "boots",
-      ]),
-      uniform: "wardrobe-uniform-engineering",
+      ...eva("pilot", SET),
+      ...kit("pilot", ["shoulders", "belt"]),
+      hand: "compact-pistol",
+    }),
+  },
+  {
+    id: "fixture-2",
+    name: "Bram Teague",
+    ship: "Kestrel",
+    look: BRAM,
+    items: worn("bram", {
+      ...eva("salvage", ["gloves", "boots"]),
+      ...kit("engineer", ["shoulders", "belt", "back"]),
+      uniform: "wardrobe-study-clothing-engineer",
+      helmet: "wardrobe-study-goggles_up_orange",
+      hand: "multi-tool",
+    }),
+  },
+  {
+    id: "fixture-3",
+    name: "Tomas Okafor",
+    ship: "Wayfarer",
+    look: TOMAS,
+    items: worn("tomas", {
+      ...eva("marine", [...SET, "helmet", "back"]),
+      ...kit("marine", ["shoulders", "belt"]),
+      hand: "carbine",
+    }),
+  },
+  {
+    id: "fixture-4",
+    name: "Ilse Marr",
+    ship: "Orion Crest",
+    look: ILSE,
+    items: worn("ilse", { back: "field-pack" }),
+  },
+];
+/** Complete sets with helmets and the highest packs. */
+const SETS: FixtureCharacter[] = [
+  {
+    id: "fixture-1",
+    name: "Tomas Okafor",
+    ship: "Wayfarer",
+    look: TOMAS,
+    items: worn("tomas", {
+      ...eva("marine", [...SET, "helmet", "back"]),
+      ...kit("marine", ["shoulders", "belt"]),
       hand: "carbine",
     }),
   },
   {
     id: "fixture-2",
-    name: "Tomas Okafor",
-    ship: "Wayfarer",
-    look: {
-      outfit: "marine",
-      bodyType: "male",
-      faceVariant: "m_bold",
-      hairStyle: "hair.crop",
-      hair: "#1d1a1c",
-      skin: "#764e3b",
-      facialHair: "short",
-      eyes: "#4a2f1c",
-      suit: "#3a4152",
-      accent: "#38a3e8",
-    },
-    items: worn("tomas", {
-      ...kit("marine", [
-        "chest",
-        "shoulders",
-        "gloves",
-        "belt",
-        "legs",
-        "boots",
-      ]),
-      uniform: "wardrobe-uniform-security",
-      hand: "compact-pistol",
+    name: "Bram Teague",
+    ship: "Kestrel",
+    look: BRAM,
+    items: worn("bram", {
+      ...kit("engineer", [...SET, "shoulders", "belt", "helmet", "back"]),
+      hand: "multi-tool",
     }),
   },
   {
     id: "fixture-3",
-    name: "Ilse Marr",
+    name: "Rhea Calder",
     ship: "Orion Crest",
-    look: {
-      outfit: "pilot",
-      bodyType: "female",
-      faceVariant: "f_sharp",
-      hairStyle: "hair.messy_bun",
-      hair: "#d8c27c",
-      skin: "#edc8ad",
-      eyes: "#4d8b57",
-      suit: "#4a3a5e",
-      accent: "#ff4fa0",
-    },
-    items: worn("ilse", {
-      ...kit("pilot", ["chest", "gloves", "belt", "boots"]),
-      uniform: "wardrobe-uniform-command",
+    look: RHEA,
+    items: worn("rhea", {
+      ...eva("salvage", [...SET, "helmet", "back"]),
+      ...kit("salvage", ["shoulders", "belt"]),
     }),
   },
   {
     id: "fixture-4",
-    name: "Bram Teague",
-    ship: "Kestrel",
-    look: {
-      outfit: "salvage",
-      bodyType: "male",
-      faceVariant: "m_classic",
-      hairStyle: "hair.tousled",
-      hair: "#8c4a24",
-      skin: "#bc8c68",
-      facialHair: "full",
-      eyes: "#5a6d7a",
-      suit: "#5b5140",
-      accent: "#ffb547",
-    },
-    items: worn("bram", {
-      ...kit("salvage", [
-        "chest",
-        "shoulders",
-        "gloves",
-        "belt",
-        "legs",
-        "boots",
-      ]),
+    name: "Ilse Marr",
+    ship: "Orion Crest",
+    look: ILSE,
+    items: worn("ilse", {
+      ...kit("security", [...SET, "shoulders", "belt", "helmet", "back"]),
+      hand: "carbine",
     }),
   },
 ];
+export const ROSTERS: Record<string, FixtureCharacter[]> = {
+  mixed: MIXED,
+  sets: SETS,
+};
 export function fixtureLook(character: FixtureCharacter) {
   const { crewAppearance, heldItem } = equipmentAppearance(
     character.items,
@@ -146,15 +170,13 @@ export function fixtureLook(character: FixtureCharacter) {
   };
 }
 
-/** The entry screen's view of a fixture. Only the active character has vitals and
- * equipment, as the server sends them. */
+/** The entry screen's view of a fixture. Everyone is dressed, but only the active
+ * character has vitals and item details, as the server sends them. */
 export function fixtureEntry(
   character: FixtureCharacter,
   active: boolean,
 ): CharacterEntry {
-  const { appearance } = fixtureLook(
-    active ? character : { ...character, items: [] },
-  );
+  const { appearance } = fixtureLook(character);
   const item = (row: FixtureItem) => {
     const definition = itemDefinitionOf(row);
     return {

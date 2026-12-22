@@ -60,6 +60,12 @@ export function dressed(
   return { ...crewAppearance, equipmentItem: heldItem ?? undefined };
 }
 
+/** What the server equips on a new character (personal-kit.ts, checked by the world's
+ * roster-equipment test): a field pack and no clothing. */
+const STARTER_EQUIPMENT: readonly WornItem[] = [
+  { definitionId: "field-pack", equipmentSlot: "back" },
+];
+
 /** What the 3D stage shows, with unsaved edits over the worn equipment. */
 export const stageCharacters = (cast: readonly EntryCast[]): StageCharacter[] =>
   cast.map(({ id, look, character }) => {
@@ -68,16 +74,42 @@ export const stageCharacters = (cast: readonly EntryCast[]): StageCharacter[] =>
         ? character.appearance
         : dressed(
             look,
-            (character?.equipment ?? []).map((item) => ({
-              definitionId: item.definition?.id ?? "",
-              equipmentSlot: item.slot,
-            })),
+            character
+              ? (character.equipment ?? []).map((item) => ({
+                  definitionId: item.definition?.id ?? "",
+                  equipmentSlot: item.slot,
+                }))
+              : STARTER_EQUIPMENT,
           );
     return { id, preset: look.outfit ?? "engineer", appearance };
   });
 
-/** Read the roster for the entry screen. Equipment and vitals exist only for the
- * active character; another character keeps the outfit it was last seen in. */
+/** Equipped catalogue ids by character, from the server's roster view. An older
+ * server has no such view, so a character may be missing. */
+export function rosterEquipment(
+  rows: Iterable<{ characterId: string; equipmentJson: string }>,
+) {
+  const worn = new Map<string, readonly WornItem[]>();
+  for (const { characterId, equipmentJson } of rows)
+    try {
+      const slots = Object.entries(JSON.parse(equipmentJson));
+      worn.set(
+        characterId,
+        slots.flatMap(([equipmentSlot, definitionId]) =>
+          typeof definitionId === "string"
+            ? [{ equipmentSlot, definitionId }]
+            : [],
+        ),
+      );
+    } catch {
+      // Treat an unreadable row as missing.
+    }
+  return worn;
+}
+
+/** Read the roster for the entry screen. Vitals and item details exist only for the
+ * active character. Without the roster view, another character keeps the outfit it
+ * was last seen in. */
 export function createRosterReader() {
   const lastWorn = new Map<string, readonly WornItem[]>();
   return {
@@ -88,7 +120,13 @@ export function createRosterReader() {
       const active = activeCharacter(db);
       const ships = [...db.ownShips.iter()];
       const looks = [...db.ownAppearance.iter()];
-      return [...db.ownCharacters.iter()].map((row) => {
+      const equipped = rosterEquipment(db.ownRosterEquipment?.iter() ?? []);
+      // The server sends rows in no fixed order, and an update moves a row in the
+      // cache. Slots must not change places.
+      const rows = [...db.ownCharacters.iter()].sort((a, b) =>
+        a.id < b.id ? -1 : 1,
+      );
+      return rows.map((row) => {
         const look = parseLook(
           looks.find((entry) => entry.characterId === row.id)?.appearanceJson,
         );
@@ -101,7 +139,10 @@ export function createRosterReader() {
           name: row.name,
           shipName,
           look,
-          appearance: dressed(look, lastWorn.get(row.id) ?? []),
+          appearance: dressed(
+            look,
+            equipped.get(row.id) ?? lastWorn.get(row.id) ?? [],
+          ),
         };
         // The inventory projection belongs to the connected active character.
         const inventory =

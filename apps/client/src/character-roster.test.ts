@@ -95,11 +95,67 @@ describe("the roster", () => {
     for (const key of ["health", "suit", "carried", "equipment", "location"])
       expect(b).not.toHaveProperty(key);
   });
+  it("keeps every character in its slot whatever order the rows arrive in", () => {
+    const read = (...ids: string[]) =>
+      createRosterReader()
+        .read(
+          database({ ownCharacters: rows(...ids.map((i) => character(i))) }),
+        )
+        .map((entry) => entry.id);
+    expect(read("c", "a", "b")).toEqual(read("b", "c", "a"));
+  });
   it("does not lend one character's inventory to another during a switch", () => {
     const [a] = createRosterReader().read(
       database({ ownCharacters: rows(character("a"), character("b")) }),
     );
     expect(a.equipment).toBeUndefined();
+  });
+  it("dresses every character from the server's roster equipment", () => {
+    const [, b] = createRosterReader().read(
+      database({
+        ownRosterEquipment: rows(
+          { characterId: "a", equipmentJson: "{}" },
+          {
+            characterId: "b",
+            equipmentJson:
+              '{"chest":"crew-marine-chest","hand":"compact-pistol"}',
+          },
+        ),
+      }),
+    );
+    expect(b.appearance).toMatchObject({
+      equippedComponents: { chest: "marine-chest" },
+      weapon: "pistol",
+    });
+    expect(b.appearance.equipmentItem).toBeTruthy();
+    // Names and tiles stay with the active character.
+    expect(b).not.toHaveProperty("equipment");
+  });
+  it("keeps the last seen outfit when the server has no roster equipment", () => {
+    const reader = createRosterReader();
+    const worn = rows({
+      id: "1",
+      definitionId: "crew-marine-chest",
+      equipmentSlot: "chest",
+    });
+    reader.read(database({ ownInventoryItems: worn }));
+    const switched = {
+      ownCharacters: rows(character("a"), character("b", { connected: true })),
+      ownActiveCharacter: rows({ characterId: "b", revision: 4n }),
+      ownInventoryItems: rows(),
+    };
+    for (const missing of [
+      undefined,
+      rows(),
+      rows({ characterId: "a", equipmentJson: "{" }),
+    ]) {
+      const [a] = reader.read(
+        database({ ...switched, ownRosterEquipment: missing }),
+      );
+      expect(a.appearance.equippedComponents).toEqual({
+        chest: "marine-chest",
+      });
+    }
   });
   it("survives a damaged saved look", () => {
     const [a] = createRosterReader().read(
@@ -120,7 +176,13 @@ describe("the roster", () => {
     expect(list[1]).toMatchObject({
       id: "new",
       preset: "engineer",
-      appearance: { hair: "#aaaaaa" },
+      // The starter kit: a pack, and plain clothes in the default role's colours.
+      appearance: {
+        hair: "#aaaaaa",
+        backpack: true,
+        equippedComponents: {},
+        suit: "#C96D22",
+      },
     });
   });
 });
