@@ -353,6 +353,8 @@ export type SceneState = {
   vistaId?: string;
   spaceRegion?: SpaceRegion;
   reducedMotion?: boolean;
+  /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
+  reducedFlash?: boolean;
   bodies?: readonly SpaceBodyState[];
   crewAppearance?: CrewAppearance;
   /** Other characters on this deck (server views only; never inventory or health). */
@@ -1987,6 +1989,7 @@ async function buildWorld(
     options.onFrameCamera?.(camera);
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
+    feelSettings.reducedFlash = state.reducedFlash;
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
     if (kicked) camera.target.addInPlace(viewKick);

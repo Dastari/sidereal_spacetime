@@ -320,6 +320,8 @@ export type GameUIState = {
   pending: boolean;
   vistaId: string;
   reducedMotion: boolean;
+  /** Signal lights hold still and gunfire is dimmer. */
+  reducedFlash: boolean;
   destinations: {
     appearance?: string;
     id: string;
@@ -389,6 +391,7 @@ export type GameUIActions = FireActions &
     rename: (name: string) => void;
     vista: (id: string) => void;
     motion: (reduced: boolean) => void;
+    flash: (reduced: boolean) => void;
     camera: () => void;
     focusDestination: (id?: string) => void;
     crew: (appearance: CrewAppearance) => void;
@@ -1057,6 +1060,8 @@ export function createGameUI(
       display: {
         reducedMotion: state.reducedMotion,
         motion: actions.motion,
+        reducedFlash: state.reducedFlash,
+        flash: actions.flash,
         vistas,
         vista: state.vistaId,
         setVista: actions.vista,
