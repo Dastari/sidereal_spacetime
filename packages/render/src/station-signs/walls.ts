@@ -1,3 +1,4 @@
+import { MEDICAL_TEAL } from "@sidereal/content/station-medical-mark";
 import { signTextWidth } from "@sidereal/content/station-sign-text";
 import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
 import {
@@ -9,7 +10,8 @@ import { SignPage, signColor, type SignQuads } from "./quads";
 
 const INK = signColor("#14181d"),
   SLASH = signColor("#c8403a"),
-  PALE = signColor("#e4e7ea");
+  PALE = signColor("#e4e7ea"),
+  TEAL = signColor(MEDICAL_TEAL);
 
 /** Middle of the plain part of a wall panel, 1.4 to 3.2 m above the floor. */
 const PRINT_Z = 2.37;
@@ -38,7 +40,11 @@ export function wallPrint(
   }
   const code = print.code!;
   const width = signTextWidth(code, WALL_PRINT.code, "label");
-  const start = -(width + 1.9) / 2;
+  const mark = print.medical ? WALL_PRINT.mark : 0,
+    before = mark && mark + WALL_PRINT.gap;
+  const start = -(width + 1.9 + before) / 2 + before;
+  if (mark)
+    page.mark("medical", start - before + mark / 2, 0.26, mark, mark, TEAL);
   page.text(code, start, -0.32, WALL_PRINT.code, INK, { font: "stencil" });
   page.mark("slashes", start + width + 1.15, 0.26, 1.5, 0.8, SLASH);
   page.text(print.name.toUpperCase(), 0, -0.95, WALL_PRINT.name, INK, {

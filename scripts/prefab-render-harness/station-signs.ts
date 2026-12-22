@@ -167,8 +167,8 @@ function look({
         plan.rooms.filter((r) => alarm.includes(r.district)).map((r) => r.id),
       ),
   );
-  // The game: alpha = pi - heading + orbit looks east; north is a quarter on.
-  camera.alpha = Math.PI / 2 - a;
+  // On the side `toCamera` says: renderer z runs south.
+  camera.alpha = Math.PI / 2 + a;
   camera.beta = RPG_BETA;
   camera.radius = zoom / Math.tan(camera.fov / 2);
   camera.minZ = Math.max(0.1, camera.radius * 0.02);

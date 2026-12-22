@@ -1,3 +1,4 @@
+import { isMedicalLetter } from "@sidereal/content/station-medical-mark";
 import type {
   StationPlan,
   StationPoint,
@@ -25,18 +26,31 @@ export interface WallPrint {
   width: number;
   code?: string;
   name: string;
+  /** The medical mark stands before the code. */
+  medical?: boolean;
 }
-export const WALL_PRINT = { code: 1.15, name: 0.4, badge: 1.3 } as const;
+export const WALL_PRINT = {
+  code: 1.15,
+  name: 0.4,
+  badge: 1.3,
+  /** Width of the medical mark, and of the clear wall after it. */
+  mark: 1.05,
+  gap: 0.35,
+} as const;
 /** Clear wall kept beside doors for their headers and lamps. */
 const DOOR_SIDE_M = 1.4;
 
-export const wallPrintWidth = (p: Pick<WallPrint, "kind" | "code" | "name">) =>
+export const wallPrintWidth = (
+  p: Pick<WallPrint, "kind" | "code" | "name" | "medical">,
+) =>
   p.kind === "station"
     ? WALL_PRINT.badge +
       0.3 +
       signTextWidth(p.name.toUpperCase(), 0.62, "label")
     : Math.max(
-        signTextWidth(p.code!, WALL_PRINT.code, "label") + 1.9,
+        signTextWidth(p.code!, WALL_PRINT.code, "label") +
+          1.9 +
+          (p.medical ? WALL_PRINT.mark + WALL_PRINT.gap : 0),
         signTextWidth(p.name.toUpperCase(), WALL_PRINT.name, "label"),
       );
 
@@ -149,6 +163,9 @@ export function stationWallPrints(plan: StationPlan): WallPrint[] {
         kind: "room",
         code: shortCode(room),
         name: room.name,
+        medical: isMedicalLetter(
+          plan.districts.find(({ id }) => id === room.district)!.letter,
+        ),
       } as const;
       const i = spans.findIndex((span) => place(own, span));
       // The station's name only in public rooms with wall to spare.

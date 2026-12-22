@@ -133,15 +133,9 @@ export function guideSteps(plan: StationPlan, guide: StationGuide): string[] {
 /** Same scale on every deck, so rooms stay put when the deck changes. */
 export function mapFit(r: Rect, plan: StationPlan, wing: string) {
   const { bounds } = plan.wings.find((w) => w.id === wing)!;
-  // Berth numbers stand outside the hull.
-  const edge = 7;
-  const [x0, y0, x1, y1] = [
-    bounds[0] - edge,
-    bounds[1] - edge,
-    bounds[2] + edge,
-    bounds[3] + edge,
-  ];
-  const scale = Math.min((r.w - 20) / (x1 - x0), (r.h - 20) / (y1 - y0));
+  const [x0, y0, x1, y1] = bounds;
+  // Berth numbers stand outside the hull, the longest is "REFIT".
+  const scale = Math.min((r.w - 100) / (x1 - x0), (r.h - 60) / (y1 - y0));
   return {
     scale,
     point: ([x, y]: StationPoint): StationPoint => [
@@ -457,7 +451,7 @@ export function createStationMap(
     c.fillStyle = palette.red;
     chamfer(ui, b, 6);
     c.fill();
-    drawText(ui, label, b.x + 8, b.y + 4, { size: 14, color: "#ffffff" });
+    drawText(ui, label, b.x + 8, b.y + 4, { size: 14, color: "#0b1018" });
   }
 
   function drawDetail(ui: CanvasUI, r: Rect, state: StationMapState) {

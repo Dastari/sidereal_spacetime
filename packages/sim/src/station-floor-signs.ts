@@ -1,3 +1,4 @@
+import { isMedicalLetter } from "@sidereal/content/station-medical-mark";
 import {
   stationLinkOpening,
   type StationPlan,
@@ -63,7 +64,7 @@ export interface FloorPrint {
   field: number;
   code?: string;
   name?: string;
-  icon?: "shield" | "lift" | "stair" | "no-entry";
+  icon?: "shield" | "medical" | "lift" | "stair" | "no-entry";
   arrow?: SignArrow;
   /** For deck prints: where the link goes. */
   stops?: { deck: number; up: boolean; tiles: SignTile[] }[];
@@ -931,7 +932,11 @@ export function stationFloor(plan: StationPlan): StationFloor {
           tile: tileOf(room),
           code: shortCode(room),
           name: room.name,
-          icon: security ? "shield" : undefined,
+          icon: security
+            ? "shield"
+            : isMedicalLetter(tileOf(room).letter)
+              ? "medical"
+              : undefined,
         },
         ahead(
           door.at,

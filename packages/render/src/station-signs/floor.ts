@@ -17,6 +17,7 @@ import {
 } from "@sidereal/sim/station-floor-signs";
 import {
   areaTile,
+  MINT,
   SignPage,
   signColor,
   type Rgba,
@@ -174,8 +175,9 @@ export function floorPrint(
   const tint = signColor(print.tile.color);
   if (print.field > 0) {
     // One plate field painted darker, so the pale code stands out on any floor.
+    const [w0] = floorPrintSize(print);
     const [w, d] = turned
-      ? [print.depth, print.width]
+      ? [w0 * scale, d0 * scale]
       : [print.width, print.depth];
     page.plate(0, 0, w + print.field * 2, d + print.field * 2, 0.34, FIELD);
   }
@@ -212,6 +214,7 @@ export function floorPrint(
     );
   }
   if (print.code) {
+    const medical = print.icon === "medical";
     const bottom = line(c.code),
       beside = print.icon ? FLOOR_ICON_M + 0.3 : 0,
       width = printWidth(print.code, c.code * k) + beside;
@@ -221,8 +224,9 @@ export function floorPrint(
         (-width / 2 + FLOOR_ICON_M / 2) * scale,
         bottom + (c.code / 2) * scale,
         FLOOR_ICON_M * scale,
-        c.code * 0.92 * scale,
-        PAINT,
+        // The medical mark is never stretched, even on the floor.
+        (medical ? FLOOR_ICON_M : c.code * 0.92) * scale,
+        medical ? MINT : PAINT,
       );
     page.text(print.code, (beside / 2) * scale, bottom, c.code * scale, PAINT, {
       align: "center",

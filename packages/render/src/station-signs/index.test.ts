@@ -6,6 +6,7 @@ import {
   stationGuide,
   stationWays,
 } from "@sidereal/content/station-wayfinding";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { stationFloor } from "@sidereal/sim/station-floor-signs";
 import { createStationView } from "../station/station-view";
@@ -175,6 +176,42 @@ it("comes to the player's station once the letters have loaded", async () => {
   expect(lines()).toHaveLength(0);
   vessel.dispose();
   expect(signs()).toHaveLength(0);
+  own.dispose();
+  vi.unstubAllGlobals();
+});
+
+it("turns every sign to the camera of the game, from all four sides", async () => {
+  vi.stubGlobal("document", { fonts: { ready: Promise.resolve() } });
+  const own = new Scene(engine),
+    root = new TransformNode("station", own);
+  const input = { id: "s", planId: plan.id, planRevision: plan.revision };
+  const vessel = createStationVessel(own, root, input);
+  await Promise.resolve();
+  await Promise.resolve();
+  for (const side of [0, 1, 2, 3]) {
+    // Babylon puts an orbit camera at (cos alpha, sin alpha) from its target.
+    const alpha = (side * Math.PI) / 2,
+      to = [Math.cos(alpha), Math.sin(alpha)];
+    vessel.update(
+      { constructionDeckId: "s/deck-2" },
+      { localX: 134, localY: 95, heading: 0 },
+      { alpha } as never,
+      Infinity,
+    );
+    const mesh = own.meshes.find(
+      (m) => m.name === "station-signs-atrium" && m.isEnabled(),
+    )!;
+    const normals = mesh.getVerticesData(VertexBuffer.NormalKind)!;
+    let seen = 0,
+      away = 0;
+    for (let i = 0; i < normals.length; i += 3) {
+      const facing = normals[i]! * to[0]! + normals[i + 2]! * to[1]!;
+      if (facing > 0.5) seen++;
+      if (facing < -0.5) away++;
+    }
+    expect(seen).toBeGreaterThan(away * 5);
+  }
+  vessel.dispose();
   own.dispose();
   vi.unstubAllGlobals();
 });

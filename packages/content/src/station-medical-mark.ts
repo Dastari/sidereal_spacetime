@@ -21,6 +21,8 @@ export const MEDICAL_MARK: readonly (readonly [number, number][])[] = [
 ];
 /** Lit, or printed on a dark ground. */
 export const MEDICAL_MINT = "#2ff0a4";
+/** Printed on a light ground. */
+export const MEDICAL_TEAL = "#1c7f72";
 /** Width of the mark on a square tile; leaves over a quarter of it clear. */
 export const MEDICAL_MARK_SHARE = 0.62;
 /** In plan data this letter stands for the mark. It is never drawn itself. */

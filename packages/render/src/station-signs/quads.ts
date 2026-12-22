@@ -212,6 +212,7 @@ export class SignPage {
 
 const TILE_INK = signColor("#0b0e13"),
   MINT = signColor(MEDICAL_MINT);
+export { MINT };
 /** An area's tile: its letter on its colour, or the medical mark on dark. */
 export function areaTile(
   page: SignPage,
