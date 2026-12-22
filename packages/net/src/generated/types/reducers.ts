@@ -50,6 +50,7 @@ import EnqueueStationConveyorParcelReducer from "../enqueue_station_conveyor_par
 import EnterAuthoredPilotReducer from "../enter_authored_pilot_reducer";
 import EnterConstructionReviewReducer from "../enter_construction_review_reducer";
 import EnterLabReducer from "../enter_lab_reducer";
+import EnterStationReducer from "../enter_station_reducer";
 import EquipInventoryItemReducer from "../equip_inventory_item_reducer";
 import EquipScopedCargoItemReducer from "../equip_scoped_cargo_item_reducer";
 import EvaCycleAirlockReducer from "../eva_cycle_airlock_reducer";
@@ -75,6 +76,7 @@ import JoinSharedSystemReducer from "../join_shared_system_reducer";
 import LaunchShipMissileReducer from "../launch_ship_missile_reducer";
 import LeaveAuthoredPilotReducer from "../leave_authored_pilot_reducer";
 import LeaveConstructionReviewReducer from "../leave_construction_review_reducer";
+import LeaveStationReducer from "../leave_station_reducer";
 import LeaveStationVisitorReducer from "../leave_station_visitor_reducer";
 import LootSalvageItemReducer from "../loot_salvage_item_reducer";
 import MergeInventoryStacksReducer from "../merge_inventory_stacks_reducer";
@@ -87,6 +89,7 @@ import OperatorImportContentSeedReducer from "../operator_import_content_seed_re
 import OperatorInstallFactionFleetReducer from "../operator_install_faction_fleet_reducer";
 import OperatorInstallSentinelReducer from "../operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "../operator_issue_prefab_ship_reducer";
+import OperatorPlaceStationReducer from "../operator_place_station_reducer";
 import OperatorRecoverStrandedEvaReducer from "../operator_recover_stranded_eva_reducer";
 import OperatorReplacePrefabShipReducer from "../operator_replace_prefab_ship_reducer";
 import OperatorResetTestShipReducer from "../operator_reset_test_ship_reducer";
@@ -96,6 +99,7 @@ import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_
 import OperatorSetFactionPolicyReducer from "../operator_set_faction_policy_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "../operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
+import OperatorSetStationTesterReducer from "../operator_set_station_tester_reducer";
 import OperatorShieldRangePulseReducer from "../operator_shield_range_pulse_reducer";
 import OperatorStockShipCargoReducer from "../operator_stock_ship_cargo_reducer";
 import OperatorStockSlottedShipCargoReducer from "../operator_stock_slotted_ship_cargo_reducer";
@@ -223,6 +227,7 @@ export type EnqueueStationConveyorParcelParams = __Infer<typeof EnqueueStationCo
 export type EnterAuthoredPilotParams = __Infer<typeof EnterAuthoredPilotReducer>;
 export type EnterConstructionReviewParams = __Infer<typeof EnterConstructionReviewReducer>;
 export type EnterLabParams = __Infer<typeof EnterLabReducer>;
+export type EnterStationParams = __Infer<typeof EnterStationReducer>;
 export type EquipInventoryItemParams = __Infer<typeof EquipInventoryItemReducer>;
 export type EquipScopedCargoItemParams = __Infer<typeof EquipScopedCargoItemReducer>;
 export type EvaCycleAirlockParams = __Infer<typeof EvaCycleAirlockReducer>;
@@ -248,6 +253,7 @@ export type JoinSharedSystemParams = __Infer<typeof JoinSharedSystemReducer>;
 export type LaunchShipMissileParams = __Infer<typeof LaunchShipMissileReducer>;
 export type LeaveAuthoredPilotParams = __Infer<typeof LeaveAuthoredPilotReducer>;
 export type LeaveConstructionReviewParams = __Infer<typeof LeaveConstructionReviewReducer>;
+export type LeaveStationParams = __Infer<typeof LeaveStationReducer>;
 export type LeaveStationVisitorParams = __Infer<typeof LeaveStationVisitorReducer>;
 export type LootSalvageItemParams = __Infer<typeof LootSalvageItemReducer>;
 export type MergeInventoryStacksParams = __Infer<typeof MergeInventoryStacksReducer>;
@@ -260,6 +266,7 @@ export type OperatorImportContentSeedParams = __Infer<typeof OperatorImportConte
 export type OperatorInstallFactionFleetParams = __Infer<typeof OperatorInstallFactionFleetReducer>;
 export type OperatorInstallSentinelParams = __Infer<typeof OperatorInstallSentinelReducer>;
 export type OperatorIssuePrefabShipParams = __Infer<typeof OperatorIssuePrefabShipReducer>;
+export type OperatorPlaceStationParams = __Infer<typeof OperatorPlaceStationReducer>;
 export type OperatorRecoverStrandedEvaParams = __Infer<typeof OperatorRecoverStrandedEvaReducer>;
 export type OperatorReplacePrefabShipParams = __Infer<typeof OperatorReplacePrefabShipReducer>;
 export type OperatorResetTestShipParams = __Infer<typeof OperatorResetTestShipReducer>;
@@ -269,6 +276,7 @@ export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinit
 export type OperatorSetFactionPolicyParams = __Infer<typeof OperatorSetFactionPolicyReducer>;
 export type OperatorSetShipAmmoTestAccessParams = __Infer<typeof OperatorSetShipAmmoTestAccessReducer>;
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
+export type OperatorSetStationTesterParams = __Infer<typeof OperatorSetStationTesterReducer>;
 export type OperatorShieldRangePulseParams = __Infer<typeof OperatorShieldRangePulseReducer>;
 export type OperatorStockShipCargoParams = __Infer<typeof OperatorStockShipCargoReducer>;
 export type OperatorStockSlottedShipCargoParams = __Infer<typeof OperatorStockSlottedShipCargoReducer>;

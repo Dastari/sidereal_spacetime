@@ -2288,6 +2288,9 @@ export type OwnStationConveyorLanes = __Infer<typeof OwnStationConveyorLanes>;
 export const OwnStationConveyorParcels = __t.object("OwnStationConveyorParcels", {});
 export type OwnStationConveyorParcels = __Infer<typeof OwnStationConveyorParcels>;
 
+export const OwnStationVisit = __t.object("OwnStationVisit", {});
+export type OwnStationVisit = __Infer<typeof OwnStationVisit>;
+
 export const OwnStations = __t.object("OwnStations", {});
 export type OwnStations = __Infer<typeof OwnStations>;
 
@@ -3935,6 +3938,21 @@ export const StationConveyorReceipt = __t.object("StationConveyorReceipt", {
 });
 export type StationConveyorReceipt = __Infer<typeof StationConveyorReceipt>;
 
+export const StationInView = __t.object("StationInView", {
+  stationId: __t.string(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  systemId: __t.string(),
+  name: __t.string(),
+  factionId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  stage: __t.string(),
+  revision: __t.u64(),
+});
+export type StationInView = __Infer<typeof StationInView>;
+
 export const StationInstance = __t.object("StationInstance", {
   stationId: __t.string(),
   constructionInstanceId: __t.string(),
@@ -3972,6 +3990,22 @@ export const StationInstanceStatus = __t.object("StationInstanceStatus", {
 });
 export type StationInstanceStatus = __Infer<typeof StationInstanceStatus>;
 
+export const StationPlanHost = __t.object("StationPlanHost", {
+  stationId: __t.string(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  systemId: __t.string(),
+  name: __t.string(),
+  factionId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  stage: __t.string(),
+  revision: __t.u64(),
+  updatedMicros: __t.u64(),
+});
+export type StationPlanHost = __Infer<typeof StationPlanHost>;
+
 export const StationRoomPolicy = __t.object("StationRoomPolicy", {
   id: __t.string(),
   stationId: __t.string(),
@@ -3999,6 +4033,39 @@ export const StationShopStock = __t.object("StationShopStock", {
   sinceMicros: __t.i64(),
 });
 export type StationShopStock = __Infer<typeof StationShopStock>;
+
+export const StationTester = __t.object("StationTester", {
+  owner: __t.identity(),
+  addedMicros: __t.u64(),
+});
+export type StationTester = __Infer<typeof StationTester>;
+
+export const StationVisit = __t.object("StationVisit", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  visitId: __t.string(),
+  deck: __t.i32(),
+  z: __t.f64(),
+  linkId: __t.string(),
+  returnShipId: __t.string(),
+  returnX: __t.f64(),
+  returnY: __t.f64(),
+  revision: __t.u64(),
+});
+export type StationVisit = __Infer<typeof StationVisit>;
+
+export const StationVisitStatus = __t.object("StationVisitStatus", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  visitId: __t.string(),
+  deck: __t.i32(),
+  z: __t.f64(),
+  linkId: __t.string(),
+  returnShipId: __t.string(),
+  revision: __t.u64(),
+});
+export type StationVisitStatus = __Infer<typeof StationVisitStatus>;
 
 export const StationVisitorAdmission = __t.object("StationVisitorAdmission", {
   characterId: __t.string(),
@@ -4482,11 +4549,15 @@ export const VisibleStationShop = __t.object("VisibleStationShop", {
   planId: __t.string(),
   shopId: __t.string(),
   open: __t.bool(),
+  testCredits: __t.bool(),
 });
 export type VisibleStationShop = __Infer<typeof VisibleStationShop>;
 
 export const VisibleStationShops = __t.object("VisibleStationShops", {});
 export type VisibleStationShops = __Infer<typeof VisibleStationShops>;
+
+export const VisibleStations = __t.object("VisibleStations", {});
+export type VisibleStations = __Infer<typeof VisibleStations>;
 
 export const VisibleTractorBeamLinkStatus = __t.object("VisibleTractorBeamLinkStatus", {
   characterId: __t.string(),

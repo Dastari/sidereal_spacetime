@@ -19,6 +19,8 @@ export function operatorCall(
       host,
       "--yes",
       "--no-config",
+      // Arguments may be negative numbers.
+      "--",
       database,
       reducer,
       ...args,

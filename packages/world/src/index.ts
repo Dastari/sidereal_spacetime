@@ -461,6 +461,8 @@ import {
   visibleStationShopProjection,
 } from "./station-shops-tables";
 import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
+import * as stationPlan from "./station-plan-host";
+import * as stationPlanTables from "./station-plan-tables";
 import {
   transitGateStructure,
   transitGateState,
@@ -823,6 +825,9 @@ const db = schema(
     evaTetherLink,
     evaTetherReceipt,
     stationInstance,
+    stationPlanHost: stationPlanTables.stationPlanHost,
+    stationTester: stationPlanTables.stationTester,
+    stationVisit: stationPlanTables.stationVisit,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -1485,6 +1490,7 @@ function walkFor(
     // Same-plane EVA: pushing out through an open exterior door steps outside (eva.ts).
     if (eva.tryStepOut(ctx, actor, command)) return;
     if (
+      !stationPlan.stepStationActor(ctx, actor, command, Number(step) / 1e6) &&
       !constructionInstances.stepActor(
         ctx,
         actor,
@@ -1721,6 +1727,7 @@ export const stepWorld = db.reducer(
         ctx.db.actuatorOutput.id.delete(output.id);
       }
     }
+    stationPlan.stepStations(ctx);
     for (const actor of ctx.db.character.iter()) {
       const command = ctx.db.input.characterId.find(actor.id);
       const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
@@ -3823,6 +3830,46 @@ export const removeStationConveyorParcel = db.reducer(
     expectedRevision: t.u64(),
   },
   auth.gameAction(alive(stationConveyor.removeStationConveyorParcel), true),
+);
+
+// Plan stations (#490).
+export const visibleStations = db.view(
+  { name: "visible_stations", public: true },
+  t.array(stationPlanTables.visibleStationProjection),
+  auth.gameView(stationPlan.visibleStations),
+);
+export const ownStationVisit = db.view(
+  { name: "own_station_visit", public: true },
+  t.array(stationPlanTables.ownStationVisitProjection),
+  auth.gameView(stationPlan.ownStationVisit),
+);
+export const operatorPlaceStation = db.reducer(
+  {
+    operationId: t.string(),
+    stationId: t.string(),
+    planId: t.string(),
+    planRevision: t.u32(),
+    systemId: t.string(),
+    name: t.string(),
+    factionId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    heading: t.f64(),
+    stage: t.string(),
+  },
+  stationPlan.placeStation,
+);
+export const operatorSetStationTester = db.reducer(
+  { operationId: t.string(), characterId: t.string(), allowed: t.bool() },
+  stationPlan.setStationTester,
+);
+export const enterStation = db.reducer(
+  { stationId: t.string() },
+  auth.gameAction(alive(stationPlan.enterStation), true),
+);
+export const leaveStation = db.reducer(
+  {},
+  auth.gameAction(alive(stationPlan.leaveStation), true),
 );
 
 export const visibleStationInstances = db.view(

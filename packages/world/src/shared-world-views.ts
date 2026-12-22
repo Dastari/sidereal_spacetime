@@ -61,6 +61,20 @@ export interface SharedViewContext {
           }>;
         };
       };
+      stationVisit?: {
+        characterId: {
+          find(
+            id: string,
+          ): { stationId: string; returnShipId: string } | null | undefined;
+        };
+      };
+      stationPlanHost?: {
+        stationId: {
+          find(
+            id: string,
+          ): { systemId: string; x: number; y: number } | null | undefined;
+        };
+      };
       activeCharacterSession?: ActiveCharacterReadDb["activeCharacterSession"];
       constructionLocation: { characterId: { find(id: string): unknown } };
       authSession: {
@@ -217,7 +231,7 @@ function admission(ctx: SharedViewContext): AdmissionRow | undefined {
     !row.owner.isEqual(ctx.sender) ||
     !actor?.connected ||
     !actor.owner.isEqual(ctx.sender) ||
-    actor.shipId !== row.shipId ||
+    (actor.shipId !== row.shipId && !visitingFrom(ctx, actor, row)) ||
     (ctx.db.constructionLocation.characterId.find(actor.id) &&
       !hasAcceptedAuthoredFlight(ctx, actor) &&
       !acceptedPassengerAccess(ctx, actor.id).readInterior) ||
@@ -226,6 +240,15 @@ function admission(ctx: SharedViewContext): AdmissionRow | undefined {
     return undefined;
   return row;
 }
+/** On a station the admission still names the ship they came from. */
+const visitingFrom = (
+  ctx: SharedViewContext,
+  actor: { id: string; shipId: string },
+  row: { shipId: string },
+) => {
+  const visit = ctx.db.stationVisit?.characterId.find(actor.id);
+  return visit?.stationId === actor.shipId && visit.returnShipId === row.shipId;
+};
 /**
  * The admitted viewer's discovery centre: their EVA body while outside a ship (EVA milestone 1),
  * otherwise their ship. `center` stays the admitted ship's motion row (always visible to its own
@@ -237,10 +260,14 @@ export function spaceObserver(ctx: SharedViewContext) {
   const center = ctx.db.shipWorldMotion.shipId.find(admitted.shipId);
   if (!center || center.systemId !== admitted.systemId) return undefined;
   const eva = ctx.db.evaBody?.characterId.find(admitted.characterId);
+  const visit = ctx.db.stationVisit?.characterId.find(admitted.characterId),
+    host = visit && ctx.db.stationPlanHost?.stationId.find(visit.stationId);
   const point =
     eva && eva.systemId === admitted.systemId
       ? { x: eva.x, y: eva.y }
-      : { x: center.x, y: center.y };
+      : host?.systemId === admitted.systemId
+        ? { x: host.x, y: host.y }
+        : { x: center.x, y: center.y };
   try {
     return {
       admitted,

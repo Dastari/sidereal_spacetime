@@ -43,6 +43,8 @@ export const visibleStationShopProjection = t.row("VisibleStationShop", {
   planId: t.string(),
   shopId: t.string(),
   open: t.bool(),
+  /** This player tests the station and may ask for test credits. */
+  testCredits: t.bool(),
 });
 export const visibleShopShelfProjection = t.row("VisibleShopShelf", {
   id: t.string().primaryKey(),

@@ -21,6 +21,12 @@ import { createConstructionStandingSupport } from "./construction-standing-suppo
 import { activeCharacterFor } from "./active-character";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
+import {
+  ownLocationOnStation,
+  stationFrame,
+  stationPlace,
+  stationSight,
+} from "./station-visit";
 import { commitPin } from "./item-definitions";
 import { recordItemMove, recordLifecycleEvent } from "./lifecycle";
 import { resolveCargoAccess } from "./scoped-inventory";
@@ -262,9 +268,13 @@ export const visibleSharedGroundItemProjection = t.row(
 export function visibleGroundItemsView(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.shipId) return [];
-  const location = ctx.db.constructionLocation?.characterId.find(actor.id);
+  const onStation = stationPlace(ctx, actor);
+  const location = onStation
+    ? { ...ownLocationOnStation(onStation), characterId: actor.id }
+    : ctx.db.constructionLocation?.characterId.find(actor.id);
   if (!location || location.instanceId !== actor.shipId) return [];
   if (
+    !onStation &&
     !ownedGameShipAccess(ctx, actor.shipId, location.deckId).readInterior &&
     !acceptedPassengerAccess(ctx, actor.id).readInterior &&
     !acceptedStationVisitorAccess(ctx, actor.id).readInterior
@@ -272,15 +282,17 @@ export function visibleGroundItemsView(ctx: ReadContext) {
     return [];
   const instance = ctx.db.constructionInstance?.id.find(actor.shipId);
   const deck = ctx.db.constructionDeck?.id.find(location.deckId);
-  if (!instance || !deck || deck.instanceId !== instance.id) return [];
+  if (!onStation && (!instance || !deck || deck.instanceId !== instance.id))
+    return [];
+  const { instanceId, deckId } = location;
   // Motion changes re-evaluate this view and the definition-pin view.
   // Empty decks still read the indexed containers, bindings and placements
   // so a new drop triggers the normal subscription update.
-  let visibility: ReturnType<typeof resolveInteriorVisibility> | undefined;
+  let seen: ((x: number, y: number) => boolean) | undefined;
   let frame: ReturnType<typeof constructionCollision> | undefined;
   const from = {
-    shipId: instance.id,
-    deckId: deck.id,
+    shipId: instanceId,
+    deckId,
     position: [actor.localX, actor.localY] as [number, number],
   };
   const seated =
@@ -311,27 +323,40 @@ export function visibleGroundItemsView(ctx: ReadContext) {
     if (
       !placement ||
       placement.version !== 2 ||
-      placement.instanceId !== instance.id ||
-      placement.deckId !== deck.id
+      placement.instanceId !== instanceId ||
+      placement.deckId !== deckId
     )
       continue;
     const item = ctx.db.inventoryItem.id.find(placement.itemId);
     if (!item || item.containerId !== c.id || item.equipmentSlot) continue;
     const to = {
-      shipId: instance.id,
-      deckId: deck.id,
+      shipId: instanceId,
+      deckId,
       position: [c.localX, c.localY] as [number, number],
     };
-    visibility ??= resolveInteriorVisibility(ctx, actor, instance, deck);
-    if (!visibility.isPointVisible(c.localX, c.localY)) continue;
+    if (!seen) {
+      if (onStation) {
+        const sight = stationSight(ctx, onStation);
+        seen = (x, y) => sight.sees({ deck: onStation.deck, x, y });
+      } else
+        seen = resolveInteriorVisibility(
+          ctx,
+          actor,
+          instance!,
+          deck!,
+        ).isPointVisible;
+    }
+    if (!seen(c.localX, c.localY)) continue;
     let elevationM: number;
     try {
-      elevationM = standingSupport({
-        actor: { ...actor, localX: c.localX, localY: c.localY },
-        location,
-        instance,
-        deck,
-      });
+      elevationM = onStation
+        ? onStation.elevationM
+        : standingSupport({
+            actor: { ...actor, localX: c.localX, localY: c.localY },
+            location,
+            instance: instance!,
+            deck: deck!,
+          });
     } catch {
       continue;
     }
@@ -344,7 +369,9 @@ export function visibleGroundItemsView(ctx: ReadContext) {
     const reachable =
       !seated &&
       canReachOnDeck(
-        (frame ??= constructionCollision(ctx, instance, deck.id)),
+        (frame ??= onStation
+          ? stationFrame(ctx, onStation, onStation)
+          : constructionCollision(ctx, instance!, deckId)),
         from,
         to,
         1.8,
@@ -360,8 +387,8 @@ export function visibleGroundItemsView(ctx: ReadContext) {
       localX: c.localX,
       localY: c.localY,
       reachable,
-      instanceId: instance.id,
-      deckId: deck.id,
+      instanceId,
+      deckId,
       elevationM,
     });
   }

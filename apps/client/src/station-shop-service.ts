@@ -120,11 +120,7 @@ export function openStationShopService(
       items,
       cosmetics,
       notice,
-      allowance:
-        !!row?.stationId.startsWith("test:") ||
-        [...db.ownConstructionGrants.iter()].some(
-          (g) => g.capability === "instance.spawn" && !g.revoked,
-        ),
+      allowance: !!row?.testCredits,
     };
   }
   async function order(done: string, send: () => Promise<unknown>) {

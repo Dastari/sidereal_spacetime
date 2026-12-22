@@ -10,14 +10,10 @@ vi.mock("spacetimedb/server", () => {
   };
 });
 vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
-const place = vi.hoisted(() => ({ now: undefined as any }));
-vi.mock("./station-shop-place", async (original) => ({
-  ...(await original<object>()),
-  shopPlace: () => place.now,
-}));
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationShop } from "@sidereal/content/station-shops";
+import { wingToStation } from "@sidereal/sim/station-structure";
 import { issuePersonalKit } from "./personal-kit";
 import {
   itemDefinitionTestTables,
@@ -62,7 +58,6 @@ function table(primary: string, indexes: Record<string, string> = {}) {
 const owner = Identity.fromString("1".repeat(64));
 const MINUTE = 60_000_000n;
 const weapons = stationShop("weapons")!;
-const everywhere = { stationId: "s1", plan: KEYSTONE_PLAN };
 
 function fixture() {
   const mine = { by_character: "characterId" };
@@ -71,7 +66,9 @@ function fixture() {
     ...itemDefinitionTestTables(),
     character: table("id", { by_ship: "shipId", by_owner: "owner" }),
     constructionFlightBinding: table("shipId"),
-    constructionGrant: table("id", { by_principal: "principal" }),
+    stationPlanHost: table("stationId"),
+    stationVisit: table("characterId", { by_station: "stationId" }),
+    stationTester: table("owner"),
     constructionLocation: table("characterId"),
     inventoryItem: table("id", mine),
     inventoryContainer: table("id", mine),
@@ -100,6 +97,7 @@ function fixture() {
     db,
     sender: owner,
     timestamp: { microsSinceUnixEpoch: MINUTE },
+    env: { SIDEREAL_SHOP_TEST_PLAN: "keystone" } as object,
     newUuidV4: () => ({ toString: () => `id-${++n}` }),
   };
   issuePersonalKit(ctx, "me");
@@ -150,7 +148,6 @@ function fixture() {
 }
 let f: ReturnType<typeof fixture>;
 beforeEach(() => {
-  place.now = everywhere;
   f = fixture();
   claimTestAllowance(f.ctx, { operationId: "a" });
 });
@@ -271,11 +268,35 @@ describe("station shops", () => {
   });
   it("serves only near the counter or the display with that item", () => {
     const layout = shopLayout(KEYSTONE_PLAN, weapons)!;
-    const at = (room: string, point: number[]) =>
-      (place.now = { ...everywhere, visitor: { room, at: point } });
+    f.ctx.env = {};
+    f.db.stationPlanHost.insert({
+      stationId: "s1",
+      planId: "keystone",
+      planRevision: 1,
+    });
+    /** Stand on the real station, in this room. */
+    const at = (room: string, point: readonly number[]) => {
+      const spot = KEYSTONE_PLAN.rooms.find((r) => r.id === room)!;
+      const wing = KEYSTONE_PLAN.wings.find((w) => w.id === spot.wing)!;
+      const [localX, localY] = wingToStation(wing, [point[0]!, point[1]!]);
+      f.db.character.id.update({
+        ...f.db.character.id.find("me"),
+        localX,
+        localY,
+      });
+      f.db.stationVisit.characterId.update({
+        characterId: "me",
+        stationId: "s1",
+        deck: spot.deck,
+        z: 0,
+      });
+    };
     at("guns", layout.desks[0]!.at);
     f.buy("weapons", "rifle", 1, 720);
-    at("promw", layout.desks[0]!.at);
+    const [x0, y0, x1, y1] = KEYSTONE_PLAN.rooms.find(
+      (r) => r.id === "promw",
+    )!.rect;
+    at("promw", [(x0 + x1) / 2, (y0 + y1) / 2]);
     expect(visibleStationShops(f.ctx).map((s) => s.shopId)).toEqual([
       "noodle-bar",
       "kiosk-7",
@@ -284,13 +305,18 @@ describe("station shops", () => {
     at("guns", [92, 88.5]);
     expect(visibleStationShops(f.ctx)).toMatchObject([{ shopId: "weapons" }]);
     expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/counter/);
-    // On a real station only a developer gets test credits.
+    // On a real station only a tester gets test credits.
     expect(() => claimTestAllowance(f.ctx, { operationId: "d" })).toThrow(
-      /developers/,
+      /testers/,
     );
+    expect(visibleStationShops(f.ctx)[0]!.testCredits).toBe(false);
+    f.db.stationTester.insert({ owner });
+    expect(visibleStationShops(f.ctx)[0]!.testCredits).toBe(true);
+    claimTestAllowance(f.ctx, { operationId: "d" });
+    expect(f.credits()).toBe(25_000n);
   });
   it("shows and sells nothing where there is no shop", () => {
-    place.now = undefined;
+    f.ctx.env = {};
     expect(visibleStationShops(f.ctx)).toEqual([]);
     expect(ownResaleOffers(f.ctx)).toEqual([]);
     expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/no shop/);
@@ -299,15 +325,9 @@ describe("station shops", () => {
     );
   });
   it("lets staff shut a shop and nobody else", () => {
-    const shut = { stationId: "s1", shopId: "weapons", open: false };
+    const shut = { stationId: "test:keystone", shopId: "weapons", open: false };
     expect(() => setStationShopOpen(f.ctx, shut)).toThrow(/staff/);
-    f.db.constructionGrant.insert({
-      id: "g",
-      principal: owner,
-      capability: "instance.spawn",
-      revoked: false,
-      expiresMicros: 10n * MINUTE,
-    });
+    f.db.stationTester.insert({ owner });
     setStationShopOpen(f.ctx, shut);
     expect(() => f.buy("weapons", "rifle", 1, 720)).toThrow(/closed/);
     setStationShopOpen(f.ctx, { ...shut, open: true });

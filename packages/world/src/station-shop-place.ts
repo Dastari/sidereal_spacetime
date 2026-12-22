@@ -1,13 +1,12 @@
-/**
- * Where a customer is, for the shops. One function, so the station location of
- * the core lane (#490) replaces the test place without touching the shop rules.
- */
+/** Where a customer is, for the shops. */
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import type { ShopVisitor } from "@sidereal/sim/station-shops";
+import { stationToWing } from "@sidereal/sim/station-structure";
+import { stationPlace, type StationReadContext } from "./station-visit";
 
-/** Set only on a private test database: every shop of this plan is in reach. On
- * any other database it is unset, no shop can be reached and nothing is sent. */
+/** Set only on a private test database: whoever is not on a station then has
+ * every shop of this plan in reach. Unset on every other database. */
 export const SHOP_TEST_PLAN_ENV_KEY = "SIDEREAL_SHOP_TEST_PLAN" as const;
 export interface ShopPlace {
   stationId: string;
@@ -15,9 +14,29 @@ export interface ShopPlace {
   /** Undefined on the test place, which has no floor to stand on. */
   visitor?: ShopVisitor;
 }
-export function shopPlace(ctx: {
-  env?: { readonly [SHOP_TEST_PLAN_ENV_KEY]?: string | null };
-}): ShopPlace | undefined {
+export function shopPlace(
+  ctx: StationReadContext & {
+    env?: { readonly [SHOP_TEST_PLAN_ENV_KEY]?: string | null };
+  },
+  actor: Parameters<typeof stationPlace>[1],
+): ShopPlace | undefined {
+  const here = stationPlace(ctx, actor);
+  if (here) {
+    const { plan } = here.station;
+    const room = here.station.rooms.get(here.room ?? "");
+    const wing = plan.wings.find((w) => w.id === room?.wing);
+    // In a doorway or a joint: on the station, but in no shop's room.
+    return room && wing
+      ? {
+          stationId: here.stationId,
+          plan,
+          visitor: {
+            room: room.id,
+            at: stationToWing(wing, [here.x, here.y]),
+          },
+        }
+      : undefined;
+  }
   return ctx.env?.[SHOP_TEST_PLAN_ENV_KEY] === KEYSTONE_PLAN.id
     ? { stationId: `test:${KEYSTONE_PLAN.id}`, plan: KEYSTONE_PLAN }
     : undefined;

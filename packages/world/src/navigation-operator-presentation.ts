@@ -250,7 +250,10 @@ export function operatorSnapshotJson(
 }
 
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-type Visible = NonNullable<ReturnType<typeof visibleInteriorBodies>>;
+type Visible = Exclude<
+  NonNullable<ReturnType<typeof visibleInteriorBodies>>,
+  { instance: undefined }
+>;
 export interface OperatorWorldRegistration extends NavigationOperatorRegistration {
   measuredVisualKeys: readonly string[];
   measuredAppearanceKeys: readonly string[];

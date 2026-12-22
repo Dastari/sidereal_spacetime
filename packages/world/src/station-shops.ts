@@ -75,8 +75,14 @@ function reachableShops(place: ShopPlace, definitionId?: string) {
     return !!layout && canReachShop(layout, place.visitor, definitionId);
   });
 }
-function servedAt(ctx: Context, shopId: string, definitionId?: string) {
-  const place = shopPlace(ctx);
+type Customer = Parameters<typeof shopPlace>[1];
+function servedAt(
+  ctx: Context,
+  actor: Customer,
+  shopId: string,
+  definitionId?: string,
+) {
+  const place = shopPlace(ctx, actor);
   if (!place) fail("There is no shop here");
   const shop = reachableShops(place, definitionId).find((s) => s.id === shopId);
   if (!shop) fail("Go to the counter first");
@@ -347,7 +353,12 @@ export function buyShopItem(
       JSON.stringify(request),
     );
     if (receipt.replay) return;
-    const { place, shop } = servedAt(ctx, args.shopId, args.definitionId);
+    const { place, shop } = servedAt(
+      ctx,
+      a.actor,
+      args.shopId,
+      args.definitionId,
+    );
     const now = ctx.timestamp.microsSinceUnixEpoch;
     const quote = quotePurchase({
       shop,
@@ -422,7 +433,7 @@ export function sellShopItem(
       JSON.stringify(request),
     );
     if (receipt.replay) return;
-    const { place, shop } = servedAt(ctx, args.shopId);
+    const { place, shop } = servedAt(ctx, a.actor, args.shopId);
     if (!isOpen(ctx, place, shop)) fail(SHOP_REFUSAL_TEXT.closed);
     const item = a.data.items.find((i) => i.id === args.itemId);
     if (!item || !a.carriedContainer(item.containerId))
@@ -475,16 +486,15 @@ export function sellShopItem(
   });
 }
 
-/** The operator, or an account that may spawn developer instances. */
-function isDeveloper(ctx: Context) {
-  if (isShipOperator(ctx)) return true;
-  const now = ctx.timestamp.microsSinceUnixEpoch;
-  return [...ctx.db.constructionGrant.by_principal.filter(ctx.sender)].some(
-    (g) =>
-      g.capability === "instance.spawn" && !g.revoked && g.expiresMicros > now,
-  );
-}
-/** Test money for a developer: fills the wallet up to a fixed amount, so asking
+/** The operator, or a tester of the plan stations, who counts as staff. */
+const isStaff = (ctx: Context) =>
+  isShipOperator(ctx) || !!ctx.db.stationTester.owner.find(ctx.sender);
+/** The test place exists only on a private database, where everyone tests. */
+const hasTestCredits = (
+  ctx: Pick<ReadContext, "db" | "sender">,
+  p: ShopPlace,
+) => !p.visitor || !!ctx.db.stationTester.owner.find(ctx.sender);
+/** Test money for a tester: fills the wallet up to a fixed amount, so asking
  * twice gives nothing more. Never open to ordinary players. */
 export function claimTestAllowance(
   ctx: Context,
@@ -493,11 +503,9 @@ export function claimTestAllowance(
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.owner.isEqual(ctx.sender))
     fail("Enter the world first");
-  const place = shopPlace(ctx);
+  const place = shopPlace(ctx, actor);
   if (!place) fail("There is no shop here");
-  // The test place exists only on a private database, where everyone tests.
-  if (place.visitor && !isDeveloper(ctx))
-    fail("Test credits are for developers");
+  if (!hasTestCredits(ctx, place)) fail("Test credits are for testers");
   const operationId = `allowance:${args.operationId}`;
   const receipt = checkStationReceipt(ctx, actor.id, operationId, "allowance");
   if (receipt.replay) return;
@@ -522,7 +530,7 @@ export function setStationShopOpen(
   ctx: Context,
   args: { stationId: string; shopId: string; open: boolean },
 ) {
-  if (!isDeveloper(ctx)) fail("Only station staff can do that");
+  if (!isStaff(ctx)) fail("Only station staff can do that");
   const shop = STATION_SHOPS.find((s) => s.id === args.shopId);
   if (!shop || args.stationId.length > 200) fail("Unknown shop");
   const shopKey = shopKeyOf(args.stationId, shop.id);
@@ -540,7 +548,7 @@ export function setStationShopOpen(
 // A display is in reach on its own too, so its shop and shelf are sent then.
 function shopsInView(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
-  const place = actor?.connected ? shopPlace(ctx) : undefined;
+  const place = actor?.connected ? shopPlace(ctx, actor) : undefined;
   if (!place) return undefined;
   return {
     place,
@@ -561,6 +569,7 @@ export function visibleStationShops(ctx: ReadContext) {
     planId: shop.planId,
     shopId: shop.id,
     open: isOpen(ctx, seen!.place, shop),
+    testCredits: hasTestCredits(ctx, seen!.place),
   }));
 }
 export function visibleShopShelves(ctx: ReadContext) {

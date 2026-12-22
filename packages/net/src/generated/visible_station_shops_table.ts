@@ -16,4 +16,5 @@ export default __t.row({
   planId: __t.string().name("plan_id"),
   shopId: __t.string().name("shop_id"),
   open: __t.bool(),
+  testCredits: __t.bool().name("test_credits"),
 });

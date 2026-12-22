@@ -29,11 +29,7 @@ const NOW = 1_800_000_000_000;
 const rows = (list: unknown[] = []) => ({
   iter: () => list[Symbol.iterator](),
 });
-function world(
-  shopId: string,
-  patch: Record<string, unknown[]> = {},
-  stationId = "test:keystone",
-) {
+function world(shopId: string, patch: Record<string, unknown[]> = {}) {
   const buyShopItem = vi.fn(async (_: unknown) => {}),
     sellShopItem = vi.fn(async (_: unknown) => {}),
     claimTestAllowance = vi.fn(async (_: unknown) => {});
@@ -41,14 +37,13 @@ function world(
     ownActiveCharacter: rows([{ characterId: "me" }]),
     ownCharacters: rows([{ id: "me", connected: true }]),
     visibleStationShops: rows([
-      { id: "a", stationId, planId: "keystone", shopId, open: true },
+      { id: "a", stationId: "s1", planId: "keystone", shopId, open: true },
     ]),
     visibleShopShelves: rows(),
     ownResaleOffers: rows(),
     ownCharacterWallet: rows([
       { characterId: "me", credits: 900n, revision: 1n },
     ]),
-    ownConstructionGrants: rows(),
     ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, rows(v)])),
   };
   const connection = {
@@ -174,16 +169,14 @@ it("offers for resale only what is still carried", async () => {
     expectedRevision: 41n,
   });
 });
-it("shows test credits to a developer only, and no goods once out of reach", () => {
-  world("weapons", {}, "station-7");
+it("shows test credits only when the server offers them, and no goods once out of reach", () => {
+  world("weapons");
   expect(windows.read().allowance).toBe(false);
-  world(
-    "weapons",
-    {
-      ownConstructionGrants: [{ capability: "instance.spawn", revoked: false }],
-    },
-    "station-7",
-  );
+  world("weapons", {
+    visibleStationShops: [
+      { shopId: "weapons", planId: "keystone", open: true, testCredits: true },
+    ],
+  });
   expect(windows.read().allowance).toBe(true);
   world("weapons", { visibleStationShops: [] });
   expect(windows.read()).toMatchObject({
