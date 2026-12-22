@@ -1,5 +1,11 @@
-import { drawMarker, edgeLayout, type BearingMarker } from "./edge-markers";
 import {
+  drawMarker,
+  edgeLayout,
+  markerBounds,
+  type BearingMarker,
+} from "./edge-markers";
+import {
+  reticleLayout,
   drawTargetReticle,
   resolveMarkers,
   reticleRevision,
@@ -128,6 +134,7 @@ export { carriedRefills } from "./combat-feedback";
 export type { CombatHitFeedback, VitalsFeedback } from "./combat-feedback";
 import { cargoReload, type RearmIntent } from "./ship-rearm";
 import { actionBarRect, playerStatusRect, contextHudRects } from "./action-bar";
+import { drawMedkitHud, medkitPanel } from "./medkit-hud";
 import {
   drawHudStatus,
   drawShipActions,
@@ -334,6 +341,8 @@ export type GameUIActions = FireActions &
     combat?: () => void;
     readHelmAim?: () => HelmAim | undefined;
     rearmShip?: (intent: RearmIntent) => void;
+    /** Stop the medkit in use. The medkit is kept. */
+    cancelMedkit?: () => void;
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
     cruise?: () => void;
@@ -767,6 +776,8 @@ export function createGameUI(
     if (menu) menu = false;
     else if (inventory?.isOpen()) inventory.close();
     else if (objectDetails?.isOpen()) objectDetails.close();
+    else if (state.inventory?.medkit?.use && actions.cancelMedkit)
+      return actions.cancelMedkit();
     else menu = !menu;
     actions.sound?.(menu ? "open" : "close");
     change();
@@ -1135,9 +1146,15 @@ export function createGameUI(
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
     if (tactical.draw(state)) return;
-    if (overlay && !menu && !inventory?.isOpen())
-      drawEnvelope(ui, overlay, state.shipHud?.fire?.missile);
     const { framed, edge } = bearings();
+    if (overlay && !menu && !inventory?.isOpen())
+      drawEnvelope(
+        ui,
+        overlay,
+        state.shipHud?.fire?.missile,
+        framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
+        [...instruments, ...edge.map(markerBounds)],
+      );
     for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
     for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
     const w = ui.width,
@@ -1329,7 +1346,10 @@ export function createGameUI(
         selected: menu,
       });
     const showStatus = state.hasActor && !inventory?.isOpen() && !menu;
-    const showCombat = showStatus && !!state.combat?.enabled && !shipContext;
+    // A medkit in use takes the weapon panel's place: the hands are busy.
+    const medkit = showStatus && !!medkitPanel(state.inventory?.medkit);
+    const showCombat =
+      medkit || (showStatus && !!state.combat?.enabled && !shipContext);
     const showPrompt =
       showStatus &&
       state.vitals?.state !== "dead" &&
@@ -1452,7 +1472,11 @@ export function createGameUI(
           },
         );
     }
-    if (showCombat && state.combat) {
+    if (medkit)
+      drawMedkitHud(ui, weapon, state.inventory?.medkit, {
+        cancel: actions.cancelMedkit,
+      });
+    else if (showCombat && state.combat) {
       const r = weapon;
       const reading = combatSupplyLine(state.combat, state.inventory);
       const waiting =

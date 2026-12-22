@@ -10,13 +10,17 @@ import { fixtureActions, states, vistas } from "./fixtures";
 
 const query = new URLSearchParams(location.search);
 const canvas = document.querySelector("canvas")!;
-// The game keeps its CanvasUI private. The first paint hands it over here.
+// The game keeps its CanvasUI private. The first paint hands it over here, and
+// a screen on a canvas of its own takes over when it opens.
 let ui!: CanvasUI;
+const seen = new WeakSet<CanvasUI>();
 const paint = CanvasUI.prototype.paint;
 CanvasUI.prototype.paint = function (this: CanvasUI) {
-  ui = this;
+  if (!seen.has(this)) ui = this;
+  seen.add(this);
   return paint.call(this);
 };
+const surface = () => document.querySelector("canvas:last-of-type")!;
 let state: GameUIState = {
   ...states.foot,
   reducedMotion: query.has("still"),
@@ -32,10 +36,10 @@ const game = createGameUI(canvas, undefined as never, state, actions, vistas);
 const apply = (patch: Partial<GameUIState>) =>
   game.update((state = { ...state, ...patch }));
 const settle = (ms = 90) => new Promise((done) => setTimeout(done, ms));
-canvas.setPointerCapture = () => {};
-canvas.releasePointerCapture = () => {};
+HTMLElement.prototype.setPointerCapture = () => {};
+HTMLElement.prototype.releasePointerCapture = () => {};
 const pointer = (type: string, x: number, y: number, touch = false) =>
-  canvas.dispatchEvent(
+  surface().dispatchEvent(
     new PointerEvent(type, {
       clientX: x,
       clientY: y,
@@ -65,6 +69,22 @@ const review = {
   settle,
   ready: () => !!ui && document.fonts.status === "loaded",
   hits: () => ui.hits.map((h) => ({ id: h.id, ...h.rect, off: !!h.disabled })),
+  /** Wait for a control, such as one of a service that loads on demand. */
+  async until(name: string) {
+    for (let i = 0; i < 200; i++) {
+      if (ui.hits.some((h) => h.id === name || h.label === name)) return;
+      await settle(50);
+    }
+    find(name);
+  },
+  /** Open a ship service and wait for its own window. */
+  async service(id: string, wait?: string) {
+    actions.openService!(id);
+    apply({});
+    for (let i = 0; i < 200 && !actions.readService!(); i++) await settle(50);
+    if (wait) await review.until(wait);
+    await settle(200);
+  },
   async show(name: string) {
     if (!states[name]) throw new Error("No state " + name);
     // Keep the menu, focus and windows; change only what the server would send.
@@ -80,6 +100,13 @@ const review = {
     pointer("pointermove", ...centre(name));
     await settle(700);
   },
+  /** Press a point of the interface, such as a place on a slider. */
+  async at(x: number, y: number) {
+    pointer("pointermove", x * ui.scale, y * ui.scale);
+    pointer("pointerdown", x * ui.scale, y * ui.scale);
+    pointer("pointerup", x * ui.scale, y * ui.scale);
+    await settle();
+  },
   async press(name: string, touch = false) {
     const [x, y] = centre(name);
     if (!touch) pointer("pointermove", x, y);
@@ -93,7 +120,7 @@ const review = {
     await settle();
   },
   async wheel(delta: number, x = innerWidth / 2, y = innerHeight / 2) {
-    canvas.dispatchEvent(
+    surface().dispatchEvent(
       new WheelEvent("wheel", {
         deltaY: delta,
         clientX: x,
@@ -120,7 +147,10 @@ const review = {
   /** Text or controls that leave the screen, and controls that overlap. */
   faults() {
     const out: string[] = [];
-    const hits = ui.hits.filter((h) => !h.surface);
+    // Scroll areas lie under their rows; resize edges lie along the frame.
+    const hits = ui.hits.filter(
+      (h) => !h.surface && !/-(scroll|size-[nesw]+)$/.test(h.id),
+    );
     for (const { id, rect: r } of hits)
       if (
         r.x < -0.5 ||

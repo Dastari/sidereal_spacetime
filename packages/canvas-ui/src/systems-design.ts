@@ -1,10 +1,31 @@
 import type { Scene } from "@babylonjs/core/scene";
-import type {
-  SystemsDesign,
-  DesignChannel,
-} from "@sidereal/sim/ship-systems-design";
-import { DESIGN_CHANNELS } from "@sidereal/sim/ship-systems-design";
 import { SHIP_COMPONENT_CHANNEL_UNITS } from "@sidereal/content/ship-components";
+import {
+  DESIGN_CHANNELS,
+  type DesignChannel,
+  type DesignComponent,
+  type SystemsDesign,
+} from "@sidereal/sim/ship-systems-design";
+import {
+  drawSegmented,
+  drawSwitch,
+  drawToggleGroup,
+} from "./kit/choices/toggles";
+import { drawFactList } from "./kit/data/facts";
+import { drawRowContent } from "./kit/data/list-row";
+import { drawStatusMessage } from "./kit/data/paint";
+import { createScrollArea } from "./kit/data/scroll-area";
+import { createVirtualList } from "./kit/data/virtual-list";
+import {
+  drawButton,
+  drawIcon,
+  drawIconButton,
+  drawSectionHeading,
+  drawSurface,
+  drawText,
+  type KitIcon,
+} from "./kit/display";
+import type { Rect } from "./layout";
 import {
   drawRoutePlanner,
   routePlannerHeight,
@@ -12,8 +33,7 @@ import {
 } from "./route-planner";
 export type { RouteEdit, RoutePlanner } from "./route-planner";
 import { CanvasUI, palette } from "./toolkit";
-import { contains, type Rect } from "./layout";
-import { systemsDesignLayout } from "./systems-design-layout";
+import { planningDeckLayout } from "./systems-design-layout";
 const NAMES: Record<DesignChannel, string> = {
   power: "Power",
   data: "Data",
@@ -21,6 +41,16 @@ const NAMES: Record<DesignChannel, string> = {
   fuel: "Fuel",
   ventilation: "Ventilation",
 };
+const ICONS: Record<DesignChannel, KitIcon> = {
+  power: "bolt",
+  data: "network",
+  coolant: "snowflake",
+  fuel: "fuel",
+  ventilation: "life-support",
+};
+const DIRECTIONS: Record<string, string> = { in: "Input", out: "Output" };
+const mountId = (id: string) => id.replace("mount:", "");
+const metres = (v: number) => v.toFixed(2) + " m";
 export type SystemsInspectionActions = {
   close: () => void;
   plan: RoutePlanner;
@@ -53,46 +83,348 @@ export function createSystemsInspectionUI(
   let channels: DesignChannel[] = ["power"],
     status = "Loading machinery…",
     error = "";
-  let equipmentScroll = 0,
-    inspectorScroll = 0;
-  let layout = systemsDesignLayout(1280, 800);
+  /** On an upright phone one pane shows the equipment or the details. */
+  let pane: "equipment" | "details" = "equipment";
+  let layout = planningDeckLayout(1280, 800);
+  const list = createVirtualList<DesignComponent>(ui, "equipment", {
+    label: "Equipment",
+  });
+  const details = createScrollArea(ui, "inspector", { label: "details" });
+  const under = model.components.filter((c) => c.belowDeck);
+  const counts = new Map(
+    DESIGN_CHANNELS.map((ch) => [
+      ch,
+      model.routes.filter((r) => r.channel === ch).length,
+    ]),
+  );
+  const notices = [
+    model.unconnected.length &&
+      `${model.unconnected.length} inputs have no compatible source`,
+    model.unsupportedChannels.length &&
+      `Not shown: ${model.unsupportedChannels.join(", ")}`,
+  ].filter((text): text is string => !!text);
   ui.focus = "systems-close";
   ui.keyboard = true;
   const change = () => ui.invalidate();
-  const connections = () =>
+  const attached = () =>
     model.routes.filter(
       (r) =>
-        channels.includes(r.channel) &&
-        (r.from.startsWith(`${selected}/`) || r.to.startsWith(`${selected}/`)),
+        r.from.startsWith(`${selected}/`) || r.to.startsWith(`${selected}/`),
     );
+  const connections = () =>
+    attached().filter((r) => channels.includes(r.channel));
+  /** The end of a route that is not the selected equipment. */
+  const otherEnd = (r: { from: string; to: string }) =>
+    (r.from.startsWith(`${selected}/`) ? r.to : r.from).split("/")[0];
   let routeId = connections()[0]?.id;
   const select = (id: string | undefined) => {
     selected = id;
-    inspectorScroll = 0;
+    if (id) list.reveal(id);
+    details.scrollTo({ y: 0 });
     routeId = connections()[0]?.id;
     actions.select(id);
     actions.route(routeId);
     change();
   };
+  if (selected) list.reveal(selected);
   ui.escape = actions.close;
-  ui.scroll = (delta, x, y) => {
-    const inspector =
-      x === undefined
-        ? ui.focus.startsWith("inspector")
-        : contains(layout.inspector, x, y ?? 0);
-    if (inspector) inspectorScroll = Math.max(0, inspectorScroll + delta);
-    else if (x === undefined || contains(layout.equipment, x, y ?? 0))
-      equipmentScroll = Math.max(0, equipmentScroll + delta);
-    change();
+  ui.scroll = (delta, x) => {
+    // Under a pointer the panes take the wheel themselves.
+    if (x === undefined) details.scrollBy(0, delta);
   };
-  ui.draw = () => {
-    layout = systemsDesignLayout(
-      ui.width,
-      ui.height,
-      (model.unconnected.length ? 1 : 0) +
-        (model.unsupportedChannels.length ? 1 : 0),
+
+  function drawToolbar() {
+    const { mode, fit } = layout;
+    drawSegmented(ui, "deck", mode, {
+      label: "Deck",
+      options: [
+        { value: "hidden", label: "Hide deck" },
+        { value: "lifted", label: "Lift deck" },
+      ],
+      value: deck,
+      change: (next) => {
+        deck = next;
+        actions.deck(next);
+        change();
+      },
+    });
+    if (fit.w < 90)
+      drawIconButton(ui, "fit", "fullscreen", "Fit ship", fit, actions.fit, {
+        variant: "secondary",
+      });
+    else
+      drawButton(ui, "fit", "Fit ship", fit, actions.fit, {
+        icon: fit.w >= 100 ? "fullscreen" : undefined,
+        fontSize: 15,
+      });
+    const rows =
+      layout.channels.length > 1
+        ? [DESIGN_CHANNELS.slice(0, 3), DESIGN_CHANNELS.slice(3)]
+        : [DESIGN_CHANNELS];
+    rows.forEach((row, i) => {
+      // Names matter more than icons, and icons more than counts.
+      const each = layout.channels[i].w / row.length - 6;
+      const icons = layout.stacked || each >= 120 || each < 96;
+      drawToggleGroup(ui, "channel", layout.channels[i], {
+        label: "Channel",
+        options: row.map((ch) => ({
+          value: ch,
+          label: NAMES[ch],
+          count: layout.stacked || each < 150 ? undefined : counts.get(ch),
+          icon: icons
+            ? (ui, r, color) => drawIcon(ui, r, ICONS[ch], { color })
+            : undefined,
+        })),
+        value: channels.filter((ch) => row.includes(ch)),
+        change: (next) => {
+          const added = next.find((ch) => !channels.includes(ch));
+          channels = DESIGN_CHANNELS.filter((ch) =>
+            row.includes(ch) ? next.includes(ch) : channels.includes(ch),
+          );
+          // Show a newly enabled circuit at once, even beside another channel.
+          const available = connections();
+          routeId = (
+            available.find((r) => r.channel === added) ??
+            available.find((r) => r.id === routeId) ??
+            available[0]
+          )?.id;
+          details.scrollTo({ y: 0 });
+          actions.channels(channels);
+          actions.route(routeId);
+          change();
+        },
+      });
+    });
+  }
+
+  function drawEquipment(r: Rect) {
+    drawSurface(ui, r, { kind: "inset" });
+    const box = { x: r.x + 10, y: r.y + 8, w: r.w - 20 };
+    const shown = below ? under : model.components;
+    drawSwitch(
+      ui,
+      "under-floor",
+      { ...box, x: box.x - 6, w: box.w + 12, h: 0 },
+      {
+        label: "Under floor only",
+        on: below,
+        change: (next) => {
+          below = next;
+          actions.belowOnly(next);
+          if (next && !under.some((c) => c.id === selected))
+            select(under[0]?.id);
+          change();
+        },
+      },
     );
-    const { frame, toolbar, equipment, viewport, inspector, footer } = layout;
+    const top = ui.pointerType === "touch" ? 52 : 40;
+    list.draw(
+      { ...box, y: r.y + top + 2, h: r.h - top - 8 },
+      {
+        items: shown,
+        keyOf: (c) => c.id,
+        labelOf: (c) => c.name,
+        rowHeight: 48,
+        gap: 3,
+        mode: "single",
+        selected: new Set(selected ? [selected] : []),
+        onSelect: (_, id) => {
+          select(id);
+          pane = "details";
+        },
+        status: shown.length
+          ? undefined
+          : {
+              kind: "empty",
+              title: "No under-floor equipment",
+              detail: "Turn the filter off to see all installations.",
+            },
+        render: (c, at, state) =>
+          drawRowContent(
+            ui,
+            "equipment-" + c.id,
+            at,
+            { title: c.name, detail: mountId(c.id), card: true },
+            state,
+          ),
+      },
+    );
+  }
+
+  function drawPort(
+    x: number,
+    y: number,
+    w: number,
+    icon: KitIcon,
+    a: string,
+    b: string,
+  ) {
+    drawIcon(ui, { x, y: y + 2, w: 16, h: 16 }, icon, { color: palette.blue });
+    drawText(ui, a, x + 26, y, { size: 14, width: w - 26 });
+    drawText(ui, b, x + 26, y + 18, {
+      size: 13,
+      color: palette.muted,
+      width: w - 26,
+    });
+    return 42;
+  }
+
+  function drawInspector(r: Rect) {
+    drawSurface(ui, r, { kind: "inset" });
+    const component = model.components.find((c) => c.id === selected);
+    if (!component) {
+      drawStatusMessage(ui, "inspector", r, {
+        kind: "empty",
+        title: "Nothing selected",
+        detail: "Select equipment to see its ports and routes.",
+      });
+      return;
+    }
+    const x = r.x + 12;
+    drawText(ui, component.name, x, r.y + 13, { size: 18, width: r.w - 64 });
+    drawIconButton(
+      ui,
+      "inspector-focus",
+      "locate",
+      "Focus the view on " + component.name,
+      { x: r.x + r.w - 42, y: r.y + 6, w: 34, h: 32 },
+      () => actions.focus(component.id),
+    );
+    details.draw(
+      { x: r.x + 12, y: r.y + 44, w: r.w - 18, h: r.h - 50 },
+      (view) => {
+        const { x } = view;
+        const w = view.w - 6;
+        let y = view.y;
+        const heading = (title: string, trailing?: string) => {
+          y +=
+            drawSectionHeading(ui, { x, y, w, h: 18 }, title, {
+              trailing,
+              size: 15,
+            }) + 9;
+        };
+        const routes = attached();
+        const choices = connections(),
+          index = choices.findIndex((r) => r.id === routeId),
+          route = choices[index];
+        if (route) {
+          drawRoutePlanner(
+            ui,
+            { x, y, w, h: routePlannerHeight },
+            actions.plan.read(route.id),
+            `${NAMES[route.channel]} · ${mountId(otherEnd(route))}`,
+            index,
+            choices.length,
+            (i) => {
+              routeId = choices[i].id;
+              actions.route(routeId);
+              change();
+            },
+            (step) => {
+              actions.plan.edit(route.id, step);
+              change();
+            },
+          );
+          y += routePlannerHeight - 16;
+        } else {
+          drawText(
+            ui,
+            routes.length
+              ? "Turn on a matching channel"
+              : "No routed connections",
+            x,
+            y,
+            { size: 14, color: palette.gold, width: w },
+          );
+          y += 28;
+        }
+        y +=
+          drawFactList(
+            ui,
+            { x, y, w, h: 0 },
+            [
+              { label: "Size", value: component.definition.sizeClass },
+              {
+                label: "Mass",
+                value:
+                  Math.round(component.definition.massKg).toLocaleString() +
+                  " kg",
+              },
+              {
+                label: component.belowDeck ? "Under floor" : "Above floor",
+                value: metres(component.placement.position[2]),
+              },
+            ],
+            { size: 14 },
+          ) + 16;
+        heading("Service ports", String(component.ports.length));
+        for (const p of component.ports)
+          y += drawPort(
+            x,
+            y,
+            w,
+            ICONS[p.channel as DesignChannel] ?? "plug",
+            `${NAMES[p.channel as DesignChannel] ?? p.channel} · ${DIRECTIONS[p.direction] ?? "Both ways"}`,
+            `${p.capacity.toLocaleString()} ${SHIP_COMPONENT_CHANNEL_UNITS[p.channel]} · ${p.id}`,
+          );
+        y += 10;
+        heading("Proposed connections", String(routes.length));
+        for (const r of routes) {
+          const id = otherEnd(r);
+          const other = model.components.find((c) => c.id === id);
+          y += drawPort(
+            x,
+            y,
+            w,
+            ICONS[r.channel],
+            `${r.from.startsWith(`${selected}/`) ? "To" : "From"} ${other?.name ?? "equipment"}`,
+            `${NAMES[r.channel]} · ${mountId(id)}`,
+          );
+        }
+        return y - view.y;
+      },
+    );
+  }
+
+  function drawFooter() {
+    const { footer } = layout;
+    notices.forEach((text, i) => {
+      const y = footer.y - 19 * (notices.length - i);
+      drawIcon(ui, { x: footer.x, y, w: 14, h: 14 }, "warning", {
+        color: palette.gold,
+      });
+      drawText(ui, text, footer.x + 20, y, {
+        size: 13,
+        color: palette.gold,
+        width: footer.w - 20,
+      });
+    });
+    const plan = actions.plan.notice();
+    const saved =
+      plan && !layout.stacked
+        ? drawText(ui, plan, footer.x + footer.w, footer.y, {
+            size: 13,
+            align: "right",
+            color: palette.muted,
+            width: footer.w * 0.5,
+          }) + 16
+        : 0;
+    drawText(
+      ui,
+      error || status || "Drag to orbit · right drag to pan · wheel to zoom",
+      footer.x,
+      footer.y,
+      {
+        size: 13,
+        color: error ? palette.red : palette.muted,
+        width: footer.w - saved,
+      },
+    );
+  }
+
+  ui.draw = () => {
+    layout = planningDeckLayout(ui.width, ui.height, notices.length);
+    const { frame, viewport, switcher } = layout;
     ui.viewportWindow(
       "systems",
       "Planning deck",
@@ -101,290 +433,38 @@ export function createSystemsInspectionUI(
       actions.close,
     );
     actions.viewport(viewport, ui.width, ui.height);
-    ui.text(
-      `${name} · Local plan · Live ship unchanged`,
-      toolbar.x,
-      toolbar.y,
-      14,
-      palette.muted,
-      toolbar.w,
-    );
-    let index = 0;
-    for (const [id, label, active, run] of [
-      [
-        "reveal",
-        "Hide deck",
-        deck === "hidden",
-        () => {
-          deck = "hidden";
-          actions.deck(deck);
+    if (frame.w >= 640)
+      drawText(
+        ui,
+        `${name} · Local plan · Live ship unchanged`,
+        frame.x + frame.w - 58,
+        frame.y + 15,
+        { size: 14, align: "right", color: palette.muted, width: frame.w / 2 },
+      );
+    drawToolbar();
+    if (switcher)
+      drawSegmented(ui, "pane", switcher, {
+        label: "Pane",
+        options: [
+          {
+            value: "equipment",
+            label: "Equipment",
+            count: model.components.length,
+          },
+          { value: "details", label: "Details" },
+        ],
+        value: pane,
+        change: (next) => {
+          pane = next;
           change();
         },
-      ],
-      [
-        "lift",
-        "Lift deck",
-        deck === "lifted",
-        () => {
-          deck = "lifted";
-          actions.deck(deck);
-          change();
-        },
-      ],
-      ["fit", "Fit ship", false, actions.fit],
-    ] as const) {
-      ui.button(id, label, layout.deckButtons[index++], run, {
-        selected: active,
       });
-    }
-    index = 0;
-    for (const ch of DESIGN_CHANNELS) {
-      ui.button(
-        `channel-${ch}`,
-        `${NAMES[ch]} ${model.routes.filter((r) => r.channel === ch).length}`,
-        layout.channelButtons[index++],
-        () => {
-          channels = channels.includes(ch)
-            ? channels.filter((c) => c !== ch)
-            : [...channels, ch];
-          // Show a newly enabled circuit immediately, even when another bus is active.
-          const available = connections();
-          routeId = (
-            available.find((r) => r.channel === ch) ??
-            available.find((r) => r.id === routeId) ??
-            available[0]
-          )?.id;
-          inspectorScroll = 0;
-          actions.channels(channels);
-          actions.route(routeId);
-          change();
-        },
-        { selected: channels.includes(ch) },
-      );
-    }
-    ui.panel(equipment);
-    ui.panel(inspector);
-    ui.text(
-      `Equipment (${model.components.length})`,
-      equipment.x + 8,
-      equipment.y + 8,
-      18,
-      palette.text,
-      equipment.w - 16,
-    );
-    ui.toggle(
-      "under-floor",
-      equipment.w < 180 ? "Below" : "Under-floor only",
-      below,
-      { x: equipment.x + 6, y: equipment.y + 34, w: equipment.w - 12, h: 32 },
-      (next) => {
-        below = next;
-        equipmentScroll = 0;
-        actions.belowOnly(next);
-        if (next && !model.components.find((c) => c.id === selected)?.belowDeck)
-          select(model.components.find((c) => c.belowDeck)?.id);
-        change();
-      },
-    );
-    const visible = model.components.filter((c) => !below || c.belowDeck);
-    const list: Rect = {
-      x: equipment.x + 6,
-      y: equipment.y + 72,
-      w: equipment.w - 12,
-      h: Math.max(0, equipment.h - 78),
-    };
-    equipmentScroll = Math.min(
-      equipmentScroll,
-      Math.max(0, visible.length * 62 - list.h),
-    );
-    ui.scrollRegion(list, () =>
-      visible.forEach((c, i) => {
-        const r = {
-          x: list.x,
-          y: list.y + i * 62 - equipmentScroll,
-          w: list.w,
-          h: 56,
-        };
-        ui.listButton(
-          `equipment-${c.id}`,
-          c.name,
-          `${c.placement.position[2].toFixed(2)} m · ${c.id.replace("mount:", "")}`,
-          r,
-          () => select(c.id),
-          selected === c.id,
-        );
-      }),
-    );
-    if (!visible.length)
-      ui.paragraph(
-        "No under-floor equipment. Disable the filter to inspect all installations.",
-        list,
-        13,
-      );
-    const compact = inspector.w >= 270;
-    const component = model.components.find((c) => c.id === selected);
-    ui.text(
-      component?.name ?? "Connections",
-      inspector.x + 8,
-      inspector.y + 8,
-      20,
-      palette.text,
-      inspector.w - (compact ? 88 : 16),
-    );
-    if (component)
-      ui.button(
-        "inspector-focus",
-        "Focus",
-        {
-          x: compact ? inspector.x + inspector.w - 78 : inspector.x + 8,
-          y: inspector.y + (compact ? 6 : 36),
-          w: compact ? 70 : Math.min(86, inspector.w - 16),
-          h: 28,
-        },
-        () => actions.focus(component.id),
-      );
-    const detail: Rect = {
-      x: inspector.x + 8,
-      y: inspector.y + (compact ? 42 : 72),
-      w: inspector.w - 16,
-      h: Math.max(0, inspector.h - (compact ? 48 : 78)),
-    };
-    const routes = model.routes.filter(
-      (r) =>
-        r.from.startsWith(`${selected}/`) || r.to.startsWith(`${selected}/`),
-    );
-    const lines: { text: string; heading?: boolean }[] = component
-      ? [
-          {
-            text: `${component.definition.sizeClass} · ${Math.round(component.definition.massKg).toLocaleString()} kg`,
-          },
-          { text: component.belowDeck ? "Under floor" : "Above floor" },
-          { text: `Elevation ${component.placement.position[2].toFixed(2)} m` },
-          {
-            text: `${component.ports.length} ports · ${routes.length} connections`,
-          },
-          { text: "Service ports", heading: true },
-          ...component.ports.flatMap((p) => [
-            {
-              text: `${NAMES[p.channel as DesignChannel]} · ${p.direction === "in" ? "Input" : p.direction === "out" ? "Output" : "Bidirectional"}`,
-            },
-            {
-              text: `${p.id} · rated ${p.capacity.toLocaleString()} ${SHIP_COMPONENT_CHANNEL_UNITS[p.channel]}`,
-            },
-          ]),
-          { text: "Proposed connections", heading: true },
-          ...routes.flatMap((r) => {
-            const other = model.components.find((c) =>
-              (r.from.startsWith(`${selected}/`) ? r.to : r.from).startsWith(
-                `${c.id}/`,
-              ),
-            );
-            return [
-              {
-                text: `${NAMES[r.channel]} · ${r.from.startsWith(`${selected}/`) ? "To" : "From"} ${other?.name ?? "equipment"}`,
-              },
-              { text: other?.id.replace("mount:", "") ?? r.id },
-            ];
-          }),
-        ]
-      : [{ text: "Select equipment to inspect ports." }];
-    const choices = connections(),
-      currentIndex = choices.findIndex((r) => r.id === routeId),
-      route = choices[currentIndex];
-    const extra = route ? routePlannerHeight : component ? 26 : 0;
-    inspectorScroll = Math.min(
-      inspectorScroll,
-      Math.max(0, lines.length * 25 + extra - detail.h),
-    );
-    ui.scrollRegion(detail, () => {
-      const top = detail.y - inspectorScroll;
-      if (route) {
-        const other = (
-          route.from.startsWith(`${selected}/`) ? route.to : route.from
-        )
-          .split("/")[0]
-          .replace("mount:", "");
-        drawRoutePlanner(
-          ui,
-          { ...detail, y: top },
-          actions.plan.read(route.id),
-          `${NAMES[route.channel]} · ${other}`,
-          currentIndex,
-          choices.length,
-          (i) => {
-            routeId = choices[i].id;
-            actions.route(routeId);
-            change();
-          },
-          (step) => {
-            actions.plan.edit(route.id, step);
-            change();
-          },
-        );
-      } else if (component)
-        ui.text(
-          routes.length ? "Enable a matching channel" : "No routed connections",
-          detail.x,
-          top,
-          13,
-          palette.gold,
-          detail.w,
-        );
-      lines.forEach((line, i) =>
-        ui.text(
-          line.text,
-          detail.x,
-          top + extra + i * 25,
-          line.heading ? 17 : 13,
-          line.heading ? palette.text : palette.muted,
-          detail.w,
-        ),
-      );
-    });
-    ui.text(
-      deck === "lifted" ? "Deck lifted 4 m" : "Deck hidden",
-      viewport.x + 8,
-      viewport.y + viewport.h - 26,
-      13,
-      palette.muted,
-      viewport.w - 16,
-    );
-    if (model.unconnected.length)
-      ui.text(
-        `${model.unconnected.length} inputs have no compatible source`,
-        footer.x,
-        footer.y - 17,
-        12,
-        palette.gold,
-        footer.w,
-      );
-    if (model.unsupportedChannels.length)
-      ui.text(
-        `Other service channels not shown: ${model.unsupportedChannels.join(", ")}`,
-        footer.x,
-        footer.y - 34,
-        12,
-        palette.gold,
-        footer.w,
-      );
-    ui.text(
-      error
-        ? "Inspection: " + error
-        : status || "Drag to orbit · right drag to pan · wheel to zoom",
-      footer.x,
-      footer.y,
-      13,
-      error ? palette.red : palette.muted,
-      footer.w,
-    );
-    ui.paragraph(
-      actions.plan.notice(),
-      { ...footer, y: footer.y + 21, h: 24 },
-      13,
-    );
+    if (!switcher || pane === "equipment") drawEquipment(layout.equipment);
+    if (!switcher || pane === "details") drawInspector(layout.inspector);
+    drawFooter();
     canvas.setAttribute(
       "aria-description",
-      `Planning deck. Local routing preview for ${name}. ${visible.length} equipment installations. ${channels.join(", ")} routes. ${component?.name ?? "Select equipment"}. ${error || status}`,
+      `Planning deck. Local routing preview for ${name}. ${(below ? under : model.components).length} equipment installations. ${channels.join(", ")} routes. ${model.components.find((c) => c.id === selected)?.name ?? "Select equipment"}. ${error || status}`,
     );
   };
   return {

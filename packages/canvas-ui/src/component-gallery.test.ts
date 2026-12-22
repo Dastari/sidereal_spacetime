@@ -4,9 +4,9 @@ import {
   galleryLayout,
   galleryPages,
 } from "./component-gallery";
+import { kitFixture } from "./kit/test-fixture";
 import type { CanvasUI } from "./toolkit";
 import type { Rect } from "./layout";
-import { kitFixture } from "./kit/test-fixture";
 
 test("gallery viewport bounds remain reachable at all owner review scales", () => {
   for (const [width, height] of [
@@ -202,7 +202,10 @@ test("placement gallery exercises blocked, pending and actionable states without
   expect(ui).not.toHaveProperty("allowScenePointer", true);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 test("Media & Focus gallery page exercises pending/ready/error media, tabs, disabled cards and narrow viewports", () => {
   const { ui, gallery, controls } = fixture();
@@ -340,19 +343,16 @@ test("route planning gallery separates route selection, undo and reset", () => {
 });
 
 test("diplomacy specimen has local war and ceasefire actions", () => {
-  const { ui, gallery, controls } = fixture();
-  ui.width = 920;
-  ui.height = 730;
-  gallery.open();
-  gallery.draw();
-  for (let i = 0; i < 2; i++) {
-    controls.get("gallery-previous")!.action();
-    gallery.draw();
-  }
-  controls.get("declare-federation")!.action();
-  gallery.draw();
-  expect(controls.has("cease-federation")).toBe(true);
-  expect(controls.has("sentinel-waypoint")).toBe(true);
+  const f = kitFixture(920, 730);
+  const gallery = createComponentGallery(f.ui);
+  gallery.open("Factions");
+  f.ui.draw = () => void gallery.draw();
+  f.paint();
+  expect(f.has("sentinel-waypoint")).toBe(true);
+  f.click("declare-federation");
+  f.click("dialog-accept");
+  expect(f.has("cease-federation")).toBe(true);
+  expect(f.has("declare-federation")).toBe(false);
 });
 
 test("machine specimens use the machine title and keep touch targets inside every window size", () => {

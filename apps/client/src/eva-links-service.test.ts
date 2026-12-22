@@ -184,6 +184,9 @@ function setup() {
     display.draw(
       serviceTestUi(
         {
+          text(text: string) {
+            lines.push(text);
+          },
           paragraph(text: string) {
             lines.push(text);
           },

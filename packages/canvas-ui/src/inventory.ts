@@ -104,6 +104,7 @@ import {
   type ItemCategory,
 } from "./item-details";
 import { actionBarRect, drawActionBar } from "./action-bar";
+import { drawMedkitSlot, isMedkit, type MedkitHudState } from "./medkit-hud";
 export interface InventoryItem {
   id: string;
   definitionId: string;
@@ -144,6 +145,7 @@ export interface InventoryState {
   hotbar: { slot: number; itemId: string }[];
   carriedMassKg: number;
   carryLimitKg: number;
+  medkit?: MedkitHudState;
 }
 export interface InventoryActions {
   transferRepairStock?(input: RepairTransfer): void;
@@ -155,6 +157,8 @@ export interface InventoryActions {
     y: number,
   ): void;
   openSupply?(itemId: string): void;
+  /** Start using a medkit now. The server times it, and the player can still stop it. */
+  useSupply?(itemId: string): void;
   openOperation?(section: "stacks" | "liquids" | "weapon", id: string): void;
   setSuitGear?(itemId: string, slot: "helmet" | "boots", value: boolean): void;
   claimKit(): void;
@@ -787,6 +791,16 @@ export function createInventoryUI(
       r,
       look ?? (isPlainClothing(d.id) ? cosmetics?.appearance?.() : undefined),
     );
+  /** The icon of one item, in the colours it is worn in while it is equipped. */
+  const iconOf =
+    (state: InventoryState, item: InventoryItem): typeof icon =>
+    (ui, d, r) =>
+      itemIcon(
+        ui,
+        d,
+        r,
+        item.equipmentSlot ? wornLook(cosmetics, state.items) : undefined,
+      );
   /** Release glide, about 100 ms, from where the item was let go to where it lands. */
   function glide(d: InventoryDefinition, from: Rect, to: Rect, fade = false) {
     settle = reducedMotion()
@@ -1415,12 +1429,12 @@ export function createInventoryUI(
     });
     // An icon tile has the room to name its item; a footprint in the grid does not.
     const art = named ? { ...box, h: box.h - 20 } : box;
-    itemIcon(
-      ui,
-      d,
-      { x: art.x + 5, y: art.y + 5, w: art.w - 10, h: art.h - 10 },
-      item.equipmentSlot ? wornLook(cosmetics, state.items) : undefined,
-    );
+    iconOf(state, item)(ui, d, {
+      x: art.x + 5,
+      y: art.y + 5,
+      w: art.w - 10,
+      h: art.h - 10,
+    });
     if (named)
       drawText(ui, d.name, box.x + box.w / 2, box.y + box.h - 20, {
         size: 13,
@@ -2456,6 +2470,10 @@ export function createInventoryUI(
       return;
     }
     const item = quickItem(index, state);
+    if (item && actions.useSupply && isMedkit(item.definitionId)) {
+      actions.useSupply(item.id);
+      return;
+    }
     if (item && actions.openSupply && supplyEffect(item.definitionId)) {
       actions.openSupply(item.id);
       return;
@@ -2515,9 +2533,14 @@ export function createInventoryUI(
         if (assign && selected) {
           actions.assignHotbar(n, selected);
           cancelHeld();
-        } else if (state.hotbar.some((h) => h.slot === n))
-          actions.activateHotbar(n);
-        else open("inventory");
+        } else if (state.hotbar.some((h) => h.slot === n)) {
+          const id = state.hotbar.find((h) => h.slot === n)?.itemId;
+          const item = state.items.find((i) => i.id === id);
+          // A medkit is used, not drawn: the same as on the quick keys.
+          if (item && actions.useSupply && isMedkit(item.definitionId))
+            actions.useSupply(item.id);
+          else actions.activateHotbar(n);
+        } else open("inventory");
       },
       clear: (n) => actions.assignHotbar(n, ""),
       activateQuick: (n) => quickSlot(n, state, assign, pending),
@@ -2532,6 +2555,15 @@ export function createInventoryUI(
       if (item) {
         itemHits.set(hit.id, { item, rect: hit.rect, window: "hotbar" });
         wireContext(hit, item);
+        if (actions.useSupply && isMedkit(item.definitionId))
+          hit.label = hit.label?.replace("review supply", "use now");
+        const wait = drawMedkitSlot(
+          ui,
+          hit.rect,
+          item.definitionId,
+          state.medkit,
+        );
+        if (wait) hit.label += `; ${wait}`;
       }
     }
     if (!assign && context) drawContext(state, pending);
@@ -2541,10 +2573,11 @@ export function createInventoryUI(
         ),
         item = hit && itemHits.get(hit.id)?.item,
         d = item && definition(item);
-      if (hit && d) tooltip(item, d, hit.rect, false);
+      if (hit && d) tooltip(state, item, d, hit.rect, false);
     }
   }
   function tooltip(
+    state: InventoryState,
     item: InventoryItem,
     d: InventoryDefinition,
     anchor: Rect,
@@ -2552,7 +2585,7 @@ export function createInventoryUI(
   ) {
     const pad = ui.inputModality === "gamepad";
     drawItemTooltip(ui, d, anchor, {
-      icon: itemIcon,
+      icon: iconOf(state, item),
       weapon: weaponDefinitionOf(item),
       quantity: item.quantity,
       hints: !acts
@@ -2710,11 +2743,19 @@ export function createInventoryUI(
         icon: effect.kind === "heal_self" ? "medkit" : "battery-charging",
         label:
           effect.kind === "heal_self"
-            ? "Use medkit…"
+            ? actions.useSupply
+              ? "Use medkit"
+              : "Use medkit…"
             : effect.kind === "reload_magazine"
               ? "Reload equipment…"
               : "Recharge equipment…",
-        action: () => actions.openSupply?.(item.id),
+        action: () => {
+          if (effect.kind !== "heal_self" || !actions.useSupply)
+            return actions.openSupply?.(item.id);
+          // Back to the world: the use shows there, and so does what stops it.
+          for (const w of [...stack.windows]) closeWindow(w.id);
+          actions.useSupply(item.id);
+        },
       });
     if (d.equipSlot && (item.quantity ?? 1) === 1)
       entries.push(
@@ -3155,6 +3196,7 @@ export function createInventoryUI(
               ui.width - active.rect.x - active.rect.w >= 384))
         )
           tooltip(
+            state,
             entry.item,
             d,
             pane && (active || clear)
@@ -3260,7 +3302,7 @@ export function createInventoryUI(
       inspecting = undefined;
       return;
     }
-    tooltip(item, d, inspecting!.anchor, false);
+    tooltip(state, item, d, inspecting!.anchor, false);
     ui.hits.push({
       id: "item-details-close",
       label: "Close details",

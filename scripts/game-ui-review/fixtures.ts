@@ -5,10 +5,12 @@ import type {
   GameUIState,
 } from "../../packages/canvas-ui/src/index";
 import { GRAPHICS_DEFAULTS } from "../../packages/render/src/graphics-settings-data";
+import type { FireOverlay } from "../../packages/canvas-ui/src/fire-control";
 import {
   createServiceWindow,
   type ServiceRow,
 } from "../../packages/canvas-ui/src/service-window";
+import type { CanvasServiceView } from "../../packages/canvas-ui/src/ship-systems";
 
 const items = [
   ["carbine", "hand_r"],
@@ -60,6 +62,13 @@ const reserves = {
   batteryKJ: { current: 288, max: 900 },
   propellantKg: { current: 1.4, max: 8 },
 };
+const faction = (
+  id: string,
+  name: string,
+  theirs: number,
+  yours: number,
+  war: { yourWar?: boolean; theirWar?: boolean } = {},
+) => ({ id, name, theirs, yours, yourWar: false, theirWar: false, ...war });
 const foot: GameUIState = {
   status: "ready",
   error: "",
@@ -158,7 +167,13 @@ const foot: GameUIState = {
     maglockActive: false,
     maglockRequested: false,
   },
-  factions: { rows: [{}] } as never,
+  factions: {
+    rows: [
+      faction("federation", "Federation", 36, 12),
+      faction("helios", "Helios League", -20, 0),
+      faction("drift", "Drift Clans", -82, -40),
+    ],
+  },
   inventory,
 };
 const ship: NonNullable<GameUIState["shipHud"]> = {
@@ -219,6 +234,37 @@ const helm: GameUIState = {
   heading: 318,
   shipHud: ship,
 };
+const missile = {
+  variant: "seeker",
+  warhead: "he",
+  target: "raider",
+  ready: true,
+  name: "Raider",
+} as const;
+const missiles: GameUIState = {
+  ...helm,
+  markerTarget: {
+    x: 1600,
+    y: 40,
+    key: "raider",
+    vitals: { hull: 62, shield: 18 },
+  },
+  shipHud: {
+    ...ship,
+    afterburner: { active: true, locked: false, heat: 0.72 },
+    defense: { ...ship.defense!, enabled: true, status: "Returning fire" },
+    fire: { ...ship.fire!, number: 3, active: { count: 2 }, missile },
+  },
+};
+const firing = (patch: object): GameUIState => ({
+  ...missiles,
+  markerTarget: undefined,
+  shipHud: {
+    ...missiles.shipHud!,
+    fire: { ...missiles.shipHud!.fire!, missile: { ...missile, ...patch } },
+  },
+});
+const sentinel = { factionId: "federation", distanceM: 175, x: 175, y: 0 };
 const hit = {
   shotSequence: 9n,
   damage: 27,
@@ -284,31 +330,35 @@ export const states: Record<string, GameUIState> = {
     speed: 1300.5,
     shipHud: { ...ship, cruiseActive: true, cruiseSpeed: 1300.5 },
   },
-  missiles: {
+  missiles,
+  /** Fire control: `aim=...` in the address places the pointer. */
+  seeking: firing({ target: undefined, ready: false, name: undefined }),
+  acquiring: firing({ warhead: "emp", ready: false }),
+  breaker: firing({ variant: "breaker", warhead: "cluster" }),
+  unguided: firing({
+    variant: "standard",
+    target: undefined,
+    ready: false,
+    name: undefined,
+  }),
+  war: {
     ...helm,
-    markerTarget: {
-      x: 1600,
-      y: 40,
-      key: "raider",
-      vitals: { hull: 62, shield: 18 },
+    factions: {
+      sentinel,
+      rows: [
+        faction("federation", "Federation", 36, 12, { yourWar: true }),
+        ...foot.factions!.rows.slice(1),
+      ],
     },
-    shipHud: {
-      ...ship,
-      afterburner: { active: true, locked: false, heat: 0.72 },
-      defense: { ...ship.defense!, enabled: true, status: "Returning fire" },
-      fire: {
-        ...ship.fire!,
-        number: 3,
-        active: { count: 2 },
-        missile: {
-          variant: "seeker",
-          warhead: "he",
-          target: "raider",
-          ready: true,
-          name: "Raider",
-        },
-      },
-    },
+  },
+  sentinel: { ...helm, factions: { ...foot.factions!, sentinel } },
+  "one-faction": {
+    ...helm,
+    factions: { rows: foot.factions!.rows.slice(0, 1), sentinel },
+  },
+  refused: {
+    ...foot,
+    error: "Your stance was not saved. Reconnect and try again.",
   },
   damaged: {
     ...helm,
@@ -376,12 +426,65 @@ const rows: ServiceRow[] = [
   },
   { kind: "button", id: "drop", text: "Vent suit", run() {}, danger: true },
 ];
+const query = new URLSearchParams(globalThis.location?.search);
+/** Which situation a service window opens in. */
+const scene = query.get("scene") ?? "";
+const aim = query.get("aim")?.split(",").map(Number);
+/** Two turrets with limited arcs, aimed at a share of the screen. */
+function envelope([px, py]: readonly number[]): FireOverlay {
+  const wide = innerWidth / innerHeight;
+  const cone = (x: number, y: number, from: number, to: number) => {
+    const at = (radius: number, turn: number) => ({
+      x: x + (radius * Math.cos(turn)) / wide,
+      y: y - radius * Math.sin(turn),
+    });
+    const arc = (radius: number) =>
+      Array.from({ length: 25 }, (_, i) =>
+        at(radius, from + ((to - from) * i) / 24),
+      );
+    const turn = Math.atan2(y - py, (px - x) * wide);
+    return {
+      origin: { x, y },
+      range: 2400,
+      effective: 1500,
+      distance: Math.hypot((px - x) * wide, py - y) * 5000,
+      inside: turn >= from && turn <= to,
+      edges: [at(0.48, from), at(0.48, to)],
+      outer: arc(0.48),
+      inner: arc(0.3),
+    };
+  };
+  const main = cone(0.5, 0.52, 0.2, 2.6);
+  return {
+    ...main,
+    pointer: { x: px, y: py },
+    arc: 2.4,
+    damage: Math.max(0.35, Math.min(1, 1.6 - main.distance / 2400)),
+    others: [cone(0.48, 0.5, 0.9, 3)],
+    contacts: [
+      { id: "raider", name: "Raider", distance: 1480, x: 0.62, y: 0.34 },
+      { id: "corsair", name: "Corsair", distance: 1910, x: 0.42, y: 0.24 },
+    ],
+  };
+}
 export function fixtureActions(
   read: () => GameUIState,
   set: (patch: Partial<GameUIState>) => void,
   log: (name: string, value?: unknown) => void,
 ): GameUIActions {
-  let service: ReturnType<typeof createServiceWindow> | undefined;
+  let service: CanvasServiceView | undefined;
+  const changeFaction = (id: string, patch: object) => {
+    const { factions } = read();
+    if (factions)
+      set({
+        factions: {
+          ...factions,
+          rows: factions.rows.map((r) =>
+            r.id === id ? { ...r, ...patch } : r,
+          ),
+        },
+      });
+  };
   const call =
     (name: string) =>
     (value?: unknown): void =>
@@ -434,15 +537,31 @@ export function fixtureActions(
       tracks.map((t) =>
         t.key === "raider" ? { x: 0.62, y: 0.34, size: 0.12 } : undefined,
       ),
+    setStanding: (id, yours) => changeFaction(id, { yours }),
+    setWar: (id, yourWar) => changeFaction(id, { yourWar }),
+    sentinelWaypoint: call("sentinel-waypoint"),
+    readOverlay: () =>
+      read().shipHud?.fire && aim ? envelope(aim) : undefined,
     openService: (id) => {
       log("service", id);
-      service = createServiceWindow(
-        () => ({ title: "EVA suit", rows }),
-        () => (service = undefined),
-      );
+      const close = () => {
+        service = undefined;
+        set({});
+      };
+      if (id === "inventory-operations")
+        service = createServiceWindow(
+          () => ({ title: "Inventory operations", rows }),
+          close,
+        );
+      else
+        void import("./services").then(({ openReviewService }) => {
+          service = openReviewService(id, scene, close, () => set({}))?.display;
+          set({});
+        });
     },
     readService: () => service,
-    closeService: () => !!service && ((service = undefined), true),
+    closeService: () =>
+      !!service && (service.close?.() || ((service = undefined), true)),
     inventory: {
       claimKit: call("claim-kit"),
       moveItem: call("move-item"),
