@@ -26,6 +26,7 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     .subscribe([
       tables.visibleStations,
       tables.ownStationVisit,
+      tables.ownStationRole,
       tables.currentInteriorCrew,
       tables.visibleCrewPresentation,
       tables.visibleStationDoors,

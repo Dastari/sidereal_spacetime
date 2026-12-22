@@ -335,6 +335,7 @@ import OwnStationBerthRow from "./own_station_berth_table";
 import OwnStationCargoRow from "./own_station_cargo_table";
 import OwnStationConveyorLanesRow from "./own_station_conveyor_lanes_table";
 import OwnStationConveyorParcelsRow from "./own_station_conveyor_parcels_table";
+import OwnStationRoleRow from "./own_station_role_table";
 import OwnStationVisitRow from "./own_station_visit_table";
 import OwnStationsRow from "./own_stations_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
@@ -1126,6 +1127,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationConveyorParcelsRow),
+  ownStationRole: __table({
+    name: 'own_station_role',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationRoleRow),
   ownStationVisit: __table({
     name: 'own_station_visit',
     indexes: [

@@ -4120,6 +4120,11 @@ export const ownStationVisit = db.view(
   t.array(stationPlanTables.ownStationVisitProjection),
   auth.gameView(stationPlan.ownStationVisit),
 );
+export const ownStationRole = db.view(
+  { name: "own_station_role", public: true },
+  t.array(stationPlanTables.ownStationRoleProjection),
+  auth.gameView(stationPlan.ownStationRole),
+);
 export const operatorPlaceStation = db.reducer(
   {
     operationId: t.string(),

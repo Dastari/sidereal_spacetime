@@ -1,8 +1,11 @@
 /** Doors, lifts and gates of the plan station the character is on (#490): what
  * E does here, the panel in a lift and what a shut door says. The server checks
  * every request again. */
-import type { StationWayNotice } from "@sidereal/canvas-ui/station-lift";
-import type { StationLiftPanelState } from "@sidereal/canvas-ui/station-lift";
+import type {
+  StationLiftPanelState,
+  StationStaffControl,
+  StationWayNotice,
+} from "@sidereal/canvas-ui/station-lift";
 import type { StationWaysState } from "@sidereal/render";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import {
@@ -30,6 +33,8 @@ export interface StationWaysInput {
   doors: Iterable<StationDoorRow>;
   lifts: Iterable<StationLiftRow>;
   gates: Iterable<StationGateRow>;
+  /** Staff of this station. The server says so and checks it again. */
+  staff?: boolean;
 }
 export type StationWayAction =
   | { kind: "lift"; id: string; deck: number; label: string }
@@ -39,9 +44,13 @@ export interface StationWaysView {
   action?: StationWayAction;
   lift?: StationLiftPanelState;
   notice?: StationWayNotice;
+  /** The lock or barrier that staff can work from here. */
+  staff?: StationStaffControl;
 }
 /** Metres from a door or gate where it concerns the person. */
 const DOOR_M = 2.2;
+/** Staff stand closer to work a lock, so it is not offered in passing by. */
+const LOCK_M = 1.6;
 
 export function stationWaysView(
   input: StationWaysInput,
@@ -119,11 +128,16 @@ export function stationWaysView(
       : undefined;
     if (way.timing.mode === "button" && !view.action && !state?.open)
       view.action = { kind: "door", id, label: "Open door" };
+    if (input.staff && metres <= LOCK_M)
+      view.staff = { kind: "door", id, shut: !!state?.locked };
   }
   for (const [id, gate] of ways.gates) {
     if (gate.wing !== place.wing || gate.deck !== place.deck) continue;
-    const state = live.gate(id);
-    if (!state || off(gate) > DOOR_M) continue;
+    const state = live.gate(id),
+      metres = off(gate);
+    if (input.staff && metres <= LOCK_M)
+      view.staff = { kind: "gate", id, shut: !!state?.closed };
+    if (!state || metres > DOOR_M) continue;
     if (state.closed) view.notice = { kind: "gate-closed" };
     else if (state.shows === "refused")
       view.notice = { kind: "gate", reasons: [] };

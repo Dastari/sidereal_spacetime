@@ -1274,6 +1274,10 @@ export default function App({
           doors: c.db.visibleStationDoors.iter(),
           lifts: c.db.visibleStationLifts.iter(),
           gates: c.db.visibleStationGates.iter(),
+          staff: [...c.db.ownStationRole.iter()].some(
+            (row) =>
+              row.stationId === stationHere.stationId && row.role === "staff",
+          ),
         })
       : undefined;
   const onStationWays =
@@ -2248,6 +2252,7 @@ export default function App({
     interactionPrompt: assignment.notice ? undefined : interactionPrompt,
     stationLift: onStationWays ? stationWays?.lift : undefined,
     stationNotice: onStationWays ? stationWays?.notice : undefined,
+    stationStaff: onStationWays ? stationWays?.staff : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {
         ...evaSuitRow,
@@ -3316,6 +3321,21 @@ export default function App({
                     if (current)
                       void perform(() =>
                         current.reducers.callStationLift({ liftId, deck }),
+                      );
+                  },
+                  setStationLock: ({ kind, id }, shut) => {
+                    const current = connection.current;
+                    if (current)
+                      void perform(() =>
+                        kind === "door"
+                          ? current.reducers.lockStationDoor({
+                              doorId: id,
+                              locked: shut,
+                            })
+                          : current.reducers.closeStationGate({
+                              gateId: id,
+                              closed: shut,
+                            }),
                       );
                   },
                   enter: (name) =>
