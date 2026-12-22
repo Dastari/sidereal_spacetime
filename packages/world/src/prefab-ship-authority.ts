@@ -13,7 +13,11 @@ import { saveShipMotion } from "./ship-place";
 import { recordSpawn } from "./lifecycle";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
-import { prefabById } from "@sidereal/content/prefabs";
+import {
+  FED_SENTINEL,
+  prefabById,
+  WATCH_SHIPS,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   prefabStats,
@@ -130,11 +134,12 @@ export function installPrefabShip(
   const revision = options.instanceRevision ?? 1n;
   if (revision < 1n) throw Error("Positive instance revision required");
   const seeds = [...(options.reuseIds ?? [])];
-  // An uncrewed station belongs to the authority and has no character,
-  // player grants, admission, helm lease or personal storage.
+  // An uncrewed station or patrol ship belongs to the authority and has no
+  // character, player grants, admission, helm lease or personal storage.
   if (
     !actor &&
-    (options.boardActor !== false || request.prefabId !== "fed.s.sentinel")
+    (options.boardActor !== false ||
+      ![FED_SENTINEL, ...WATCH_SHIPS].some(({ id }) => id === request.prefabId))
   )
     throw Error("Invalid uncrewed platform");
   const owner = actor?.owner ?? ctx.databaseIdentity;

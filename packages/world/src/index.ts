@@ -82,6 +82,7 @@ import {
   restoreSentinel,
   stepDefensePlatforms,
 } from "./defense-platform";
+import { parkWatchShip, removeWatchShip } from "./watch-ships";
 import { shieldRangePulse } from "./shield-range";
 import * as diplomacy from "./faction-relations";
 import { issuePrefabShip } from "./ship-issue";
@@ -3384,6 +3385,20 @@ const withComponentSnapshots =
 export const operatorInstallSentinel = db.reducer(
   { operationId: t.string(), x: t.f64(), y: t.f64() },
   withComponentSnapshots(installSentinel),
+);
+/** Put an uncrewed ship of the Common Watch at a station's berth, and take one away. */
+export const operatorParkWatchShip = db.reducer(
+  {
+    operationId: t.string(),
+    prefabId: t.string(),
+    stationId: t.string(),
+    berthId: t.string(),
+  },
+  withComponentSnapshots(parkWatchShip),
+);
+export const operatorRemoveWatchShip = db.reducer(
+  { operationId: t.string(), shipId: t.string() },
+  removeWatchShip,
 );
 export const operatorRestoreSentinel = db.reducer(
   { operationId: t.string() },

@@ -8,6 +8,7 @@ import { DRONES } from "@sidereal/sim/drones";
 import { bearing } from "@sidereal/sim/station-arena";
 import { arm, subscribeArena } from "./drone-smoke";
 import { stationPlayer, type placeKeystone } from "./station-smoke";
+import { tables } from "../packages/net/src/generated";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
@@ -101,8 +102,68 @@ export async function watchSmoke(
       return health() < full;
     }, "the Watch shoots back");
     assert(!red, "no blinking red on a drone that aims");
-    return { warned: true, answered: true, health: health() };
+    return {
+      warned: true,
+      answered: true,
+      health: health(),
+      parked: await parkSmoke(p, wait, operator, stationId),
+    };
   } finally {
     p.c.disconnect();
   }
+}
+
+/** A patrol ship lies at a collar with its doors shut, and can be taken away. */
+async function parkSmoke(
+  p: Awaited<ReturnType<typeof stationPlayer>>,
+  wait: Wait,
+  operator: Operator,
+  stationId: string,
+) {
+  let ready = false;
+  p.c
+    .subscriptionBuilder()
+    .onApplied(() => (ready = true))
+    .subscribe([
+      tables.visibleShipDescriptions,
+      tables.visibleShipMotion,
+      tables.visibleStationBerths,
+    ]);
+  await wait(() => ready, "berths read");
+  const op = Date.now(),
+    park = (suffix: string, berthId: string) =>
+      operator(
+        "operator_park_watch_ship",
+        ...[
+          `watch-park-${suffix}-${op}`,
+          "cw.s.patrol",
+          stationId,
+          berthId,
+        ].map((v) => JSON.stringify(v)),
+      ),
+    ship = () =>
+      [...p.c.db.visibleShipDescriptions.iter()].find(
+        (d) => d.publishedExteriorAssetId === "prefab:cw.s.patrol",
+      );
+  park("a", "N3");
+  await wait(() => !!ship(), "the patrol ship is seen");
+  const { shipId } = ship()!,
+    motion = () =>
+      [...p.c.db.visibleShipMotion.iter()].find((m) => m.shipId === shipId),
+    berth = () =>
+      [...p.c.db.visibleStationBerths.iter()].find((b) => b.shipId === shipId);
+  await wait(() => berth()?.state === "docked", "it is at its berth");
+  assert.equal(berth()!.berthId, "N3");
+  await wait(() => !!motion(), "it has a place in space");
+  const { x, y } = motion()!;
+  await sleep(2_000);
+  assert(Math.hypot(motion()!.x - x, motion()!.y - y) < 0.01, "it is held");
+  assert.throws(() => park("b", "N3"), undefined, "a berth holds one ship");
+  operator(
+    "operator_remove_watch_ship",
+    JSON.stringify(`watch-gone-${op}`),
+    JSON.stringify(shipId),
+  );
+  await wait(() => !ship() && !berth(), "it is gone");
+  return true;
 }
