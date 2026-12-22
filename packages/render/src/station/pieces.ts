@@ -126,6 +126,24 @@ const wallPost: StationPiece<{ height: number; low: boolean }> = (
   sink.box("secondary", [-0.05, -0.05, 0], [0.28, 0.28, top], { skip: "d" });
   if (!low) sink.box("emit_b", [0.28, 0.1, 1.2], [0.3, 0.16, height - 0.7]);
 };
+/** Inside of an outer wall of glass: sill, ribs and header. `pane` fills it. */
+const windowWall: StationPiece<StationWallSpec> = (
+  sink,
+  { length, height, low },
+) => {
+  sink.box("secondary", [0, 0, 0], [length, FACE, 0.9], { skip: "d" });
+  sink.box("trim", [0, -0.02, 0.9], [length, FACE + 0.1, 0.95]);
+  if (!low)
+    sink.box("secondary", [0, 0, height - 0.5], [length, FACE, height], {
+      skip: "",
+    });
+  const bays = Math.max(1, Math.round(length / 4));
+  for (let i = 0; i <= bays; i++)
+    windowRib(
+      sink.at(Math.min(length - 0.15, Math.max(0.15, (i * length) / bays)), 0),
+      { height, low },
+    );
+};
 /** Leaning rib between two outer windows. */
 const windowRib: StationPiece<{ height: number; low: boolean }> = (
   sink,
@@ -454,6 +472,125 @@ const hull: StationPiece<{ length: number; height: number }> = (
   for (let x = 1; x + 1.4 < length; x += 4)
     sink.box("emit_b", [x, -0.37, 1.4], [x + 1.4, -0.35, 1.7], { skip: "b" });
 };
+/** Which part of a glass outer wall or roof is asked for. `glow` is the lit,
+ * blurred pane most glass shows; `clear` is drawn see-through in its place when
+ * the real room behind it is shown. */
+export type StationGlassPart = "frame" | "glow" | "clear";
+/** Outer wall of glass on one deck, the outside at -Y, floor at 0. */
+const hullGlass: StationPiece<{
+  length: number;
+  height: number;
+  part: StationGlassPart;
+}> = (sink, { length, height, part }) => {
+  if (part === "clear")
+    return sink.box("glass", [0, -0.2, 0.9], [length, -0.17, height], {
+      skip: "ud",
+    });
+  const bays = Math.max(1, Math.round(length / 4));
+  if (part === "glow") {
+    // A cheap picture of a room: bright low down, darker towards the ceiling.
+    sink.box("glow_low", [0, -0.2, 0.9], [length, -0.12, 2.2], { skip: "udb" });
+    sink.box("glow_high", [0, -0.2, 2.2], [length, -0.12, height], {
+      skip: "udb",
+    });
+    return;
+  }
+  sink.box("primary", [0, -0.25, -0.6], [length, 0, 0.9], {
+    skip: "d",
+    shade: 0.75,
+  });
+  sink.box("secondary", [0, -0.35, height], [length, 0, height + 0.02]);
+  for (let i = 0; i <= bays; i++) {
+    const x = Math.min(length - 0.12, Math.max(0.12, (i * length) / bays));
+    sink.box("secondary", [x - 0.12, -0.42, 0], [x + 0.12, -0.17, height], {
+      skip: "d",
+    });
+  }
+};
+/** Dome or skylight over 0..w, 0..d, its foot at the top of the roof. */
+const roofGlass: StationPiece<{
+  w: number;
+  d: number;
+  part: StationGlassPart;
+}> = (sink, { w, d, part }) => {
+  const rise = Math.min(w, d) * 0.12,
+    inset = Math.min(w, d) * 0.22;
+  if (part !== "frame") {
+    const slot = part === "glow" ? "glow_high" : "glass";
+    sink.plate(
+      slot,
+      [
+        [inset, inset],
+        [w - inset, inset],
+        [w - inset, d - inset],
+        [inset, d - inset],
+      ],
+      rise,
+    );
+    // Four sloped sides.
+    const low = [
+        [0, 0],
+        [w, 0],
+        [w, d],
+        [0, d],
+      ] as const,
+      high = [
+        [inset, inset],
+        [w - inset, inset],
+        [w - inset, d - inset],
+        [inset, d - inset],
+      ] as const;
+    low.forEach(([ax, ay], i) => {
+      const j = (i + 1) % 4,
+        [bx, by] = low[j]!,
+        [cx, cy] = high[j]!,
+        [ex, ey] = high[i]!,
+        along = Math.hypot(bx - ax, by - ay),
+        out = [(by - ay) / along, -(bx - ax) / along] as const,
+        n = Math.hypot(rise, inset),
+        normal = [(out[0] * rise) / n, (out[1] * rise) / n, inset / n] as const;
+      sink.mesh({
+        slot,
+        positions: [ax, ay, 0, bx, by, 0, cx, cy, rise, ex, ey, rise],
+        normals: [...normal, ...normal, ...normal, ...normal],
+        indices: [0, 1, 2, 0, 2, 3],
+      });
+    });
+    return;
+  }
+  for (const [from, to] of [
+    [
+      [-0.5, -0.5],
+      [w + 0.5, 0.1],
+    ],
+    [
+      [-0.5, d - 0.1],
+      [w + 0.5, d + 0.5],
+    ],
+    [
+      [-0.5, 0.1],
+      [0.1, d - 0.1],
+    ],
+    [
+      [w - 0.1, 0.1],
+      [w + 0.5, d - 0.1],
+    ],
+  ] as const)
+    sink.box("secondary", [...from, -0.2], [...to, 0.5], { skip: "d" });
+  // Ring around the flat top.
+  for (const y of [inset, d - inset])
+    sink.box(
+      "metal",
+      [inset, y - 0.2, rise - 0.1],
+      [w - inset, y + 0.2, rise + 0.15],
+    );
+  for (const x of [inset, w - inset])
+    sink.box(
+      "metal",
+      [x - 0.2, inset, rise - 0.1],
+      [x + 0.2, d - inset, rise + 0.15],
+    );
+};
 /** Far away the whole station is a few of these. */
 const farBlock: StationPiece<{ w: number; d: number; h: number }> = (
   sink,
@@ -470,6 +607,7 @@ const plain = {
   wall,
   wallPost,
   windowRib,
+  windowWall,
   opening,
   nameHeader,
   counter,
@@ -482,6 +620,8 @@ const plain = {
   roof,
   roofEdge,
   hull,
+  hullGlass,
+  roofGlass,
   farBlock,
 };
 export type StationPieceSet = typeof plain & {

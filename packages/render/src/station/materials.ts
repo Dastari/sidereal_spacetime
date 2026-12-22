@@ -12,7 +12,12 @@ import {
   type StationSlot,
 } from "./geometry";
 
-const GLOWING = new Set<StationSlot>(["emit_a", "emit_b"]);
+const GLOWING = new Set<StationSlot>([
+  "emit_a",
+  "emit_b",
+  "glow_low",
+  "glow_high",
+]);
 const paints = (district: string): Record<StationSlot, string> => ({
   primary: "#c3c6cd",
   secondary: "#30343d",
@@ -23,6 +28,8 @@ const paints = (district: string): Record<StationSlot, string> => ({
   emit_a: district,
   emit_b: "#ff9d3a",
   glass: "#7fd0ff",
+  glow_low: "#6e4522",
+  glow_high: "#33200f",
 });
 /** Row of the paint table for a district. The last row is the outside. */
 export const stationPaletteRow = (plan: StationPlan, district: string) =>

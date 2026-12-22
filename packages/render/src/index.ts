@@ -229,7 +229,11 @@ import {
   type PlayerView,
 } from "./camera-motion";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
-import { createStationExteriors, type StationPose } from "./station/exterior";
+import {
+  createStationExteriors,
+  type StationPersonSeen,
+  type StationPose,
+} from "./station/exterior";
 import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
@@ -256,6 +260,8 @@ export type SceneState = {
   shipCargoContainers?: readonly ShipCargoPlacement[];
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
+  /** People the server shows through the glass of a station near by. */
+  stationPeople?: readonly StationPersonSeen[];
   /** Accepted deck speeds for the player's own walk. Absent when this client
    * cannot know every rule the server applies here; the body then only replays
    * accepted positions. */
@@ -634,6 +640,11 @@ async function buildWorld(
     : undefined;
   const stationExteriors = createStationExteriors(scene, {
     onError: (error) => console.warn("station exterior unavailable", error),
+    crew: (root) =>
+      createRemoteCrew(scene, root, {
+        onMeshesChanged: () => refreshCrewPresentation(),
+        tracers: false,
+      }),
   });
   let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined;
   let crewOutfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
@@ -920,6 +931,7 @@ async function buildWorld(
     ...(crew?.root.getChildMeshes() ?? []),
     ...(remoteCrew?.meshes() ?? []),
     ...(evaCrew?.meshes() ?? []),
+    ...stationExteriors.peopleMeshes(),
   ];
   const refreshLocalGlow = () => {
     localGlowOcclusion.set([
@@ -1333,6 +1345,17 @@ async function buildWorld(
     y: 0,
     localX: 0,
     localY: PILOT_LAYOUT.station.y,
+  };
+  /** The ship, or the suit while outside: where the server sees from too. */
+  const viewerPoint = () => {
+    if (!state.eva) return displayed;
+    const c = Math.cos(displayed.heading),
+      s = Math.sin(displayed.heading),
+      { localX, localY } = displayed;
+    return {
+      x: displayed.x + localX * c - localY * s,
+      y: displayed.y + localX * s + localY * c,
+    };
   };
   // The server casts from the body on a 2D plane. Deriving yaw from a moving
   // hand feeds animation back into input and can flip the body on near targets.
@@ -1838,6 +1861,9 @@ async function buildWorld(
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
+    stationExteriors.framePeople(debugFeatures.snapshot().characters, {
+      reducedMotion: state.reducedMotion,
+    });
     evaCrew?.frame(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
@@ -2111,6 +2137,7 @@ async function buildWorld(
         vesselPresented ? options.station?.id : undefined,
         camera,
         engine.getRenderHeight(),
+        viewerPoint(),
       )
     ) {
       fastSnapshot?.invalidate();
@@ -3099,6 +3126,7 @@ async function buildWorld(
         y: next.localY,
       });
       evaCrew?.sync(next.evaBodies ?? [], { x: next.localX, y: next.localY });
+      stationExteriors.syncPeople(next.stationPeople ?? []);
       const selection =
         furnishingPreview?.active || shipCargo?.previewActive
           ? undefined

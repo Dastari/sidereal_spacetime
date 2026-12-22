@@ -13,8 +13,8 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
 import {
+  hostedStation,
   readStationDeckId,
-  stationStructure,
   type StationOpening,
   type StationPassages,
 } from "@sidereal/sim/station-structure";
@@ -34,7 +34,11 @@ import {
   STATION_OPENING_HEIGHT_M,
   type StationPieceSet,
 } from "./pieces";
-import { createStationRoom, type StationRoomView } from "./room-mesh";
+import {
+  createStationRoom,
+  STATION_LEAF_KINDS,
+  type StationRoomView,
+} from "./room-mesh";
 
 const COVERED = 0x10000000;
 
@@ -71,16 +75,6 @@ export interface StationRooms {
   ): () => void;
 }
 
-const LEAF_KINDS = new Set<StationOpening["kind"]>([
-  "sliding",
-  "glass",
-  "staff",
-  "cargo",
-  "blast",
-  "airlock",
-  "berth",
-]);
-
 export function createStationView(
   scene: Scene,
   parent: TransformNode,
@@ -94,10 +88,10 @@ export function createStationView(
     onChange?: () => void;
   } = {},
 ) {
-  const structure = stationStructure(input.planId, input.planRevision);
+  const structure = hostedStation({ ...input, stationId: input.id });
   if (!structure)
     throw new Error(
-      `Station plan ${input.planId}@${input.planRevision} is not in this build`,
+      `Station plan ${input.planId}@${input.planRevision} cannot be drawn`,
     );
   const station = structure,
     { plan } = station;
@@ -128,7 +122,7 @@ export function createStationView(
     sources = new Map<string, Mesh>();
   for (const deck of station.decks.values())
     for (const opening of deck.openings)
-      if (LEAF_KINDS.has(opening.kind))
+      if (STATION_LEAF_KINDS.has(opening.kind))
         doors.set(opening.id, {
           opening,
           elevation: deck.elevationM,

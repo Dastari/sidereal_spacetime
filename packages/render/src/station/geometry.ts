@@ -7,7 +7,8 @@ import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 
-/** The nine paint slots of the station kit, in palette order. */
+/** The nine paint slots of the station kit, in palette order, then the light
+ * that shows through blurred windows from outside, near the floor and above. */
 export const STATION_SLOTS = [
   "primary",
   "secondary",
@@ -18,6 +19,8 @@ export const STATION_SLOTS = [
   "emit_a",
   "emit_b",
   "glass",
+  "glow_low",
+  "glow_high",
 ] as const;
 export type StationSlot = (typeof STATION_SLOTS)[number];
 export type Point3 = [number, number, number];
