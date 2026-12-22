@@ -153,5 +153,29 @@ export function canReachShop(
       ))
   );
 }
+/** What a customer standing here means: the nearest item on show they can reach,
+ * or else the counter. An empty place offers nothing. */
+export function shopOfferAt(
+  layout: ShopLayout,
+  visitor: ShopVisitor,
+  left: (definitionId: string) => number,
+): { definitionId?: string } | undefined {
+  if (!layout.rooms.includes(visitor.room)) return undefined;
+  const away = (at: readonly [number, number]) =>
+    Math.hypot(at[0] - visitor.at[0], at[1] - visitor.at[1]);
+  // The counter wins where its reach and a shelf's overlap.
+  if (
+    layout.desks.some(
+      (desk) => desk.service === "shop" && away(desk.at) <= DESK_REACH_M,
+    )
+  )
+    return {};
+  const [nearest] = layout.displays
+    .map((d) => ({ d, m: away(d.at) }))
+    .filter(({ d, m }) => m <= DISPLAY_REACH_M && left(d.definitionId) > 0)
+    // Two items hang above each other: the upper one, at eye height, is first.
+    .sort((a, b) => a.m - b.m || b.d.heightM - a.d.heightM);
+  return nearest && { definitionId: nearest.d.definitionId };
+}
 /** A developer's test money is topped up to this, never added on top of it. */
 export const TEST_ALLOWANCE_CREDITS = 25_000n;

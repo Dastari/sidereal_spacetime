@@ -1,9 +1,15 @@
+import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { shopOffers, stationShop } from "@sidereal/content/station-shops";
+import {
+  stationStructure,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import type { DbConnection } from "@sidereal/net";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   openStationShopService,
   shopOfPanel,
+  shopPrompt,
   shopsInReach,
 } from "./station-shop-service";
 
@@ -93,7 +99,7 @@ it("lists only shops the server sent, and ignores ones it does not know", () => 
     ],
   });
   const list = shopsInReach(connection);
-  expect(list.map((s) => shopOfPanel(s.id))).toEqual(["weapons"]);
+  expect(list.map((s) => shopOfPanel(s.id)?.shopId)).toEqual(["weapons"]);
   expect(shopOfPanel("cargo")).toBeUndefined();
   expect(shopsInReach(null)).toEqual([]);
 });
@@ -191,4 +197,47 @@ it("does not touch the screen after it closed", async () => {
   const drawn = w.invalidate.mock.calls.length;
   await settled();
   expect(w.invalidate.mock.calls.length).toBe(drawn);
+});
+
+it("offers the item in front of the player, or the counter", () => {
+  const plan = stationStructure("keystone", 1)!.plan;
+  const layout = shopLayout(plan, stationShop("weapons")!)!;
+  const wing = plan.wings.find((w) => w.id === layout.wing)!;
+  const prompt = (
+    at: readonly [number, number],
+    deck = 2,
+    shelves: unknown[] = [],
+  ) => {
+    const [x, y] = wingToStation(wing, [at[0], at[1]]);
+    const { connection } = world("weapons", { visibleShopShelves: shelves });
+    return shopPrompt(connection, { deck, x, y }, NOW);
+  };
+  expect(prompt(layout.desks[0]!.at)).toEqual({
+    panel: "shop:weapons",
+    label: "Shop at Weapons",
+  });
+  // Next to the stand furthest from the counter.
+  const stand = layout.displays.find((d) => d.piece.endsWith("stand-1"))!;
+  const near: [number, number] = [stand.at[0], stand.at[1] - 0.9];
+  const offer = shopOffers(stationShop("weapons")!).find(
+    (o) => o.definitionId === stand.definitionId,
+  )!;
+  expect(prompt(near)).toMatchObject({
+    panel: `shop:weapons:${stand.definitionId}`,
+  });
+  expect(prompt(near)!.label).toContain(`${offer.price} cr`);
+  expect(shopOfPanel(prompt(near)!.panel)).toEqual({
+    shopId: "weapons",
+    definitionId: stand.definitionId,
+  });
+  const sold = {
+    shopId: "weapons",
+    definitionId: stand.definitionId,
+    quantity: 0,
+    sinceMicros: BigInt(NOW) * 1000n,
+  };
+  expect(prompt(near, 2, [sold])?.panel).not.toBe(
+    `shop:weapons:${stand.definitionId}`,
+  );
+  expect(prompt(near, 3)).toBeUndefined();
 });

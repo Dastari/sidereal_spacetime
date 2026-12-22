@@ -105,6 +105,7 @@ import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import {
   openStationShopService,
   shopOfPanel,
+  shopPrompt,
   shopsInReach,
 } from "./station-shop-service";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
@@ -562,9 +563,10 @@ export default function App({
       canvas: () => canvas.current,
     };
     function openService(connection: NonNullable<typeof c>) {
-      const shopId = shopOfPanel(servicePanel);
-      if (shopId)
-        return openStationShopService(connection, shopId, {
+      const shop = shopOfPanel(servicePanel);
+      if (shop)
+        return openStationShopService(connection, shop.shopId, {
+          definitionId: shop.definitionId,
           close: closeServicePanel,
           invalidate,
           inventory: () => inventoryView(connection, live.current.ready),
@@ -1130,6 +1132,15 @@ export default function App({
     nearbyButton?.airlock && (airlock?.cycle || airlock?.phase === "Cycling")
       ? undefined
       : nearbyButton;
+  const stationDeck =
+    c && actor
+      ? [...c.db.ownStationVisit.iter()].find((v) => v.characterId === actor.id)
+          ?.deck
+      : undefined;
+  const shopHere =
+    c && actor && ready && stationDeck !== undefined
+      ? shopPrompt(c, { deck: stationDeck, x: actor.localX, y: actor.localY })
+      : undefined;
   const interactionPrompt =
     evaAction && (evaBody || !contextObject)
       ? evaAction.label
@@ -1139,7 +1150,7 @@ export default function App({
           ? "Leave control seat"
           : nearStation
             ? "Control seat"
-            : reachableStorage?.name;
+            : (shopHere?.label ?? reachableStorage?.name);
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
   // wayfarer.json) belongs to the retired Wayfarer assets that the game client
   // no longer delivers, so it is never fetched.
@@ -2117,6 +2128,7 @@ export default function App({
     combatEnabled,
     constructionInstance,
     storageId: reachableStorage?.id,
+    shopHere: shopHere?.panel,
     evaAction,
     evaPhase: evaView?.phase,
     evaFrameHeading: 0,
@@ -2154,6 +2166,7 @@ export default function App({
     combatEnabled,
     constructionInstance,
     storageId: reachableStorage?.id,
+    shopHere: shopHere?.panel,
     evaAction,
     evaPhase: evaView?.phase,
     // The body's heading in its current frame (the facing fallback when there is no pointer).
@@ -2607,6 +2620,7 @@ export default function App({
       (live.current.uiState.seated || live.current.uiState.nearStation)
     )
       useControlStation();
+    else if (live.current.shopHere) openServicePanel(live.current.shopHere);
     else if (live.current.storageId)
       gui.current?.openContainer(live.current.storageId);
   };

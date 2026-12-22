@@ -10,19 +10,27 @@ import {
   shopOffers,
   stationShop,
 } from "@sidereal/content/station-shops";
+import { shopLayout } from "@sidereal/content/station-shop-layout";
 import type { DbConnection } from "@sidereal/net";
 import {
   type CrewAppearance,
   resolveCrewAppearance,
 } from "@sidereal/render/crew/appearance";
-import { shelfNow } from "@sidereal/sim/station-shops";
+import { shelfNow, shopOfferAt } from "@sidereal/sim/station-shops";
+import {
+  stationStructure,
+  stationToWing,
+} from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 
 /** The service-panel name of a shop, and back. */
-export const shopPanel = (shopId: string) => `shop:${shopId}`;
-export const shopOfPanel = (panel: string) =>
-  panel.startsWith("shop:") ? panel.slice(5) : undefined;
+export const shopPanel = (shopId: string, definitionId = "") =>
+  `shop:${shopId}${definitionId && `:${definitionId}`}`;
+export function shopOfPanel(panel: string) {
+  const [kind, shopId, definitionId] = panel.split(":");
+  return kind === "shop" && shopId ? { shopId, definitionId } : undefined;
+}
 
 /** Shops the server says this player can be served at now. */
 export function shopsInReach(connection: DbConnection | null) {
@@ -31,6 +39,52 @@ export function shopsInReach(connection: DbConnection | null) {
     const shop = stationShop(row.shopId, row.planId);
     return shop ? [{ id: shopPanel(shop.id), label: shop.name }] : [];
   });
+}
+
+/** What pressing "use" does where the player stands in a shop: buy the item in
+ * front of them, or talk to the counter. The server checks the reach again. */
+export function shopPrompt(
+  connection: DbConnection,
+  place: { deck: number; x: number; y: number },
+  now = Date.now(),
+): { panel: string; label: string } | undefined {
+  const { db } = connection;
+  for (const row of db.visibleStationShops.iter()) {
+    const shop = stationShop(row.shopId, row.planId);
+    if (!shop || shop.closed || !row.open) continue;
+    const plan = stationStructure(row.planId, 1)?.plan;
+    const layout = plan && shopLayout(plan, shop);
+    const wing = plan?.wings.find((w) => w.id === layout?.wing);
+    if (!layout || !wing || layout.deck !== place.deck) continue;
+    const room = stationStructure(row.planId, 1)!.roomAt(
+      place.deck,
+      place.x,
+      place.y,
+    );
+    if (!room) continue;
+    const offers = new Map(shopOffers(shop).map((o) => [o.definitionId, o]));
+    const shelves = new Map(
+      [...db.visibleShopShelves.iter()]
+        .filter((r) => r.shopId === shop.id)
+        .map((r) => [r.definitionId, r]),
+    );
+    const found = shopOfferAt(
+      layout,
+      { room: room.id, at: stationToWing(wing, [place.x, place.y]) },
+      (id) =>
+        shelfNow(shelves.get(id), offers.get(id)!, BigInt(now) * 1000n)
+          .quantity,
+    );
+    if (!found) continue;
+    const offer = offers.get(found.definitionId ?? "");
+    return offer
+      ? {
+          panel: shopPanel(shop.id, offer.definitionId),
+          label: `Buy ${inventoryDefinition(offer.definitionId)!.name}, ${offer.price} cr`,
+        }
+      : { panel: shopPanel(shop.id), label: `Shop at ${shop.name}` };
+  }
+  return undefined;
 }
 
 const reason = (e: unknown) => {
