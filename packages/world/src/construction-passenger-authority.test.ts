@@ -1,16 +1,13 @@
 import { expect, test, vi } from "vitest";
-vi.mock("spacetimedb/server", () => ({
-  SenderError: class SenderError extends Error {},
-  Range: class {},
-  t: {
-    row: () => ({}),
-    string: () => ({ primaryKey: () => ({}) }),
-    u64: () => ({}),
-    f64: () => ({}),
-    bool: () => ({}),
-    option: () => ({}),
-  },
-}));
+vi.mock("spacetimedb/server", () => {
+  const chain: unknown = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class SenderError extends Error {},
+    Range: class {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
 vi.mock("./auth", () => ({
   requireGame: (ctx: { live: boolean }) => {
     if (!ctx.live) throw Error("Live game required");

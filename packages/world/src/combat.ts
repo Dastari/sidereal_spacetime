@@ -1,4 +1,11 @@
 import { stationDeckOf } from "./station-visit";
+import {
+  countShot,
+  dronesNear,
+  hitDrone,
+  nothingIsLost,
+  shotsAreFree,
+} from "./drones";
 import { calibreBallisticsForWeapon } from "@sidereal/sim/combat-damage";
 import {
   SenderError,
@@ -391,6 +398,20 @@ function resolveRays(
             ballistics,
           );
     if (result) applied = merge(applied, result);
+    if (hit.kind === "drone")
+      applied = merge(applied, {
+        ...NO_DAMAGE,
+        damage: hitDrone(ctx, {
+          droneId: hit.targetId,
+          characterId: actor.id,
+          from: { x: actor.localX, y: actor.localY },
+          damage: definition.damage,
+          distanceM: hit.distanceM,
+          weaponId: weaponDefinitionId,
+          how: weaponMode(definition) === "melee" ? "melee" : "shot",
+          stunMs: definition.stunMs,
+        }),
+      });
     if (hit.kind === "character" && definition.stunMs)
       stun(ctx, hit.targetId, definition.stunMs, now);
   }
@@ -423,10 +444,11 @@ function executeShot(
   // A thrown charge lands and detonates on a deck; space has no deck to land on yet.
   if (evaBody && weaponMode(definition) === "thrown")
     throw new SenderError("Nothing to throw at in EVA");
+  const free = shotsAreFree(ctx, actor.id);
   try {
     validateWeaponShot(
       item.definitionId,
-      energy,
+      free ? definition.capacity : energy,
       definition.shotCost,
       definition.cooldownMs,
       old?.lastShotMicros ?? 0n,
@@ -440,7 +462,7 @@ function executeShot(
   if (writeAim) upsertAim(ctx, actor.id, true, angle, now);
   const row = {
     itemId: item.id,
-    energy: energy - definition.shotCost,
+    energy: free ? energy : energy - definition.shotCost,
     checkpointMicros: now,
     lastShotMicros: now,
     revision: (old?.revision ?? 0n) + 1n,
@@ -481,6 +503,7 @@ function executeShot(
       hit.kind !== "none",
     );
     landing = { x: round6(land.x), y: round6(land.y) };
+    countShot(ctx, actor.id, 1, false);
     point = [landing.x, landing.y];
     kind = "thrown";
     distanceM = round6(land.distanceM);
@@ -500,6 +523,12 @@ function executeShot(
       slope,
     );
     applied = rays.applied;
+    countShot(
+      ctx,
+      actor.id,
+      1,
+      rays.hits.some((h) => h.kind === "drone"),
+    );
     point = rays.main.point;
     kind = rays.main.kind;
     distanceM = rays.main.distanceM;
@@ -759,12 +788,9 @@ export function reload(ctx: Context, args: WeaponArgs) {
   // Existing live starter players onboarded before #312 receive their one-time starter magazines
   // cleanly on first reload/aim so reloads work immediately without destructive migration.
   ensureStarterAmmo(ctx, actor.id);
-  const consumedDefinitionId = consumeCompatibleReloadItem(
-    ctx,
-    actor,
-    item.definitionId,
-    id,
-  );
+  const consumedDefinitionId = nothingIsLost(ctx, actor.id)
+    ? undefined
+    : consumeCompatibleReloadItem(ctx, actor, item.definitionId, id);
   const refillSpec = consumedDefinitionId
     ? ammoRefillSpec(consumedDefinitionId)
     : undefined;
@@ -854,6 +880,7 @@ function detonate(ctx: Context, action: CombatActionRow) {
       if (
         hit.kind !== "none" &&
         hit.kind !== "character" &&
+        hit.kind !== "drone" &&
         hit.distanceM < d - 0.35
       )
         continue;
@@ -873,6 +900,56 @@ function detonate(ctx: Context, action: CombatActionRow) {
       ),
     );
   }
+  let struck = false;
+  for (const drone of dronesNear(ctx, action)) {
+    const dx = drone.x - action.landX,
+      dy = drone.y - action.landY,
+      d = Math.hypot(dx, dy);
+    const damage = blastDamage(
+      definition.damage,
+      d,
+      action.blastRadiusM,
+      definition.blastEdgeFraction ?? 1,
+    );
+    if (!(damage > 0)) continue;
+    if (thrower && d > 0.05) {
+      const wall = resolveShotImpact(
+        ctx,
+        {
+          id: thrower.id,
+          shipId: action.shipId,
+          localX: action.landX,
+          localY: action.landY,
+        },
+        Math.atan2(dx, dy),
+        d,
+      );
+      if (
+        wall.kind !== "none" &&
+        wall.kind !== "character" &&
+        wall.kind !== "drone" &&
+        wall.distanceM < d - 0.35
+      )
+        continue;
+    }
+    struck = true;
+    total = merge(total, {
+      ...NO_DAMAGE,
+      damage: hitDrone(ctx, {
+        droneId: drone.id,
+        characterId: action.characterId,
+        from: { x: action.landX, y: action.landY },
+        damage,
+        distanceM: Math.hypot(
+          drone.x - action.originX,
+          drone.y - action.originY,
+        ),
+        weaponId: action.definitionId,
+        how: "blast",
+      }),
+    });
+  }
+  if (struck) countShot(ctx, action.characterId, 0, true);
   const impact = ctx.db.combatImpact.characterId.find(action.characterId);
   if (impact && impact.shotSequence === action.shotSequence)
     ctx.db.combatImpact.characterId.update({

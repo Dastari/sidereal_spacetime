@@ -54,11 +54,12 @@ export interface CombatActionState {
 interface Body {
   /** Ship-frame root of the body (x, elevation, -y). */
   root: TransformNode;
-  held?: Pick<VoxelHeldItem, "muzzle" | "itemId" | "playItem" | "reload"> &
-    Partial<Pick<VoxelHeldItem, "visual">> & {
-      /** "held", "stowed", or on its way there. */
-      phase?: string | null;
-    };
+  held?: Pick<VoxelHeldItem, "muzzle" | "itemId"> & {
+    playItem(...args: Parameters<VoxelHeldItem["playItem"]>): unknown;
+    reload(...args: Parameters<VoxelHeldItem["reload"]>): unknown;
+    /** "held", "stowed", or on its way there. */
+    phase?: string | null;
+  } & Partial<Pick<VoxelHeldItem, "visual">>;
   /** Plays a gesture once, stretched or squeezed to `lastsS` seconds. */
   play?: (clip: string, lastsS?: number) => void;
   /** Rig joints, for recoil. Without them the shot still shows. */

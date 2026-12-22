@@ -1,0 +1,400 @@
+/**
+ * The station arena in the game's own renderer and windows, playing a fight again that
+ * `scripts/drone-smoke.ts <file>` recorded on a private server. No database and no sign-in:
+ * the page puts the recorded rows where the client puts live ones and steps time evenly.
+ * Driven by weapon-feel-capture.mjs --page station-arena through window.__feel.
+ */
+const q = new URLSearchParams(location.search);
+let clock = 1000;
+const waiting: FrameRequestCallback[] = [];
+performance.now = () => clock;
+window.requestAnimationFrame = (run) => waiting.push(run);
+function tick(ms: number) {
+  clock += ms;
+  for (const run of waiting.splice(0)) run(clock);
+}
+const paint = (blob: Blob, clip: string, n: number) =>
+  fetch(`/frame/${clip}/${n}`, { method: "POST", body: blob });
+
+interface Recording {
+  self: string;
+  order: Record<string, unknown>;
+  worn: { definitionId: string; equipmentSlot: string }[];
+  frames: {
+    t: number;
+    at: [number, number];
+    health: number;
+    combat?: { weaponDefinitionId: string; magazine: number };
+    drones: import("@sidereal/render/station-drones").SceneDrone[];
+    actions: Parameters<
+      typeof import("../../apps/client/src/crewmates").combatActionsFromView
+    >[0] extends Iterable<infer Row>
+      ? Row[]
+      : never;
+    board?: { scores: { own: boolean }[]; deaths: unknown[]; standing: number };
+  }[];
+}
+/** A press on a control of a window, at a moment of the clip. */
+interface Press {
+  at: number;
+  id: string;
+}
+
+async function main() {
+  const { createWorld } = await import("@sidereal/render");
+  const { CanvasUI } = await import("../../packages/canvas-ui/src/toolkit");
+  const { drawText } =
+    await import("../../packages/canvas-ui/src/kit/display/text");
+  const { SceneInstrumentation } =
+    await import("@babylonjs/core/Instrumentation/sceneInstrumentation");
+  const { openDroneService } =
+    await import("../../apps/client/src/station-arena");
+  const { combatActionsFromView } =
+    await import("../../apps/client/src/crewmates");
+  const { characterEquipmentFromInventory, inventoryDefinition } =
+    await import("@sidereal/content/inventory");
+  const { KEYSTONE_PLAN } = await import("@sidereal/content/station-plan");
+  const { stationDeckId, stationStructure } =
+    await import("@sidereal/sim/station-structure");
+  const { DRONE_TYPES } = await import("@sidereal/sim/drones");
+  type State = import("@sidereal/render").SceneState;
+
+  const rec: Recording = JSON.parse(
+    await (await fetch("/data/recording.json")).text(),
+    (_k, v) => (v && typeof v === "object" && "big" in v ? BigInt(v.big) : v),
+  );
+  const canvas = document.getElementById("view") as HTMLCanvasElement;
+  canvas.width = Number(q.get("w") ?? 1280);
+  canvas.height = Number(q.get("h") ?? 720);
+  canvas.style.cssText = `width:${canvas.width}px;height:${canvas.height}px;display:block`;
+  const pump = setInterval(() => tick(16), 4);
+
+  // The room's own red on the plain stand-in blocks would drown the drones'
+  // red. The finished furniture has it as thin lines only.
+  const district = KEYSTONE_PLAN.districts.find(({ id }) => id === "proving")!;
+  Object.assign(district, { color: "#77829a" });
+
+  let zooming = false;
+  const deck = 2,
+    station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
+    elevation = station.decks.get(deck)!.elevationM;
+  let ui: InstanceType<typeof CanvasUI> | undefined,
+    counts: InstanceType<typeof SceneInstrumentation> | undefined,
+    failed = "";
+  const world = await createWorld(canvas, () => {}, {
+    station: {
+      id: "arena-review",
+      planId: KEYSTONE_PLAN.id,
+      planRevision: KEYSTONE_PLAN.revision,
+    },
+    blocksCameraInput: () => !zooming,
+    onLoadError: (m) => (failed = m),
+    onScene: (scene) => {
+      ui = new CanvasUI(canvas, scene);
+      counts = new SceneInstrumentation(scene);
+    },
+  });
+  if (failed) throw Error(failed);
+
+  const frameAt = (t: number) => {
+    let i = rec.frames.findIndex((f) => f.t > t);
+    if (i < 0) i = rec.frames.length;
+    return rec.frames[Math.max(0, i - 1)]!;
+  };
+  let row = rec.frames[0]!,
+    windowOn = false,
+    caption = "",
+    pointer: { x: number; y: number; press: number } | undefined;
+  const sent: unknown[] = [];
+  const table = <T>(rows: () => T[]) => ({ iter: () => rows().values() });
+  const connection = {
+    isActive: true,
+    db: {
+      arenaBoard: table(() =>
+        row.board
+          ? [row.board]
+          : [
+              {
+                usable: true,
+                standing: 0,
+                room: 20,
+                wave: 0,
+                endlessAmmo: false,
+                scores: [],
+                deaths: [],
+              },
+            ],
+      ),
+    },
+    reducers: {
+      spawnDrones: async (order: unknown) => void sent.push(order),
+      clearDrones: async () => {},
+      setArenaAmmo: async () => {},
+    },
+  };
+  const open = (page: "setup" | "board") =>
+    openDroneService(
+      connection as never,
+      () => (windowOn = false),
+      () => ui!.invalidate(),
+      page,
+    );
+  let service = open("setup");
+  ui!.draw = () => {
+    if (windowOn) service.display.draw(ui!);
+    if (caption)
+      drawText(ui!, caption, 16, ui!.height - 30, {
+        size: 15,
+        width: ui!.width - 32,
+      });
+    if (!pointer) return;
+    const c = ui!.ctx,
+      { x, y, press } = pointer;
+    c.save();
+    c.fillStyle = "#fff";
+    c.strokeStyle = "#0b1020";
+    c.lineWidth = 1.5;
+    c.beginPath();
+    for (const [px, py] of [
+      [0, 0],
+      [0, 17],
+      [4.5, 13],
+      [7.5, 19.5],
+      [10, 18.4],
+      [7.2, 12],
+      [12.5, 12],
+    ])
+      c.lineTo(x + px!, y + py!);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    if (press > 0) {
+      c.beginPath();
+      c.arc(x, y, 8 + 14 * (1 - press), 0, 7);
+      c.globalAlpha = press;
+      c.strokeStyle = "#fff";
+      c.stroke();
+    }
+    c.restore();
+  };
+
+  const look = {
+    bodyType: "male",
+    weapon: "none",
+    equippedComponents: characterEquipmentFromInventory(rec.worn as never),
+  } as never;
+  const deckId = stationDeckId("arena-review", deck);
+  let aim = 1.5;
+  /** What the client hands the renderer, from one recorded moment. */
+  function sceneOf(f: Recording["frames"][number], extra: Partial<State> = {}) {
+    const mine = f.drones.filter((d) => d.intent !== "dead"),
+      own = f.actions.find((a) => a.characterId === rec.self);
+    const near = mine.sort(
+      (a, b) =>
+        Math.hypot(a.x - f.at[0], a.y - f.at[1]) -
+        Math.hypot(b.x - f.at[0], b.y - f.at[1]),
+    )[0];
+    if (near) aim = Math.atan2(near.x - f.at[0], near.y - f.at[1]);
+    const weapon = f.combat && inventoryDefinition(f.combat.weaponDefinitionId);
+    return {
+      heading: 0,
+      x: 0,
+      y: 0,
+      localX: f.at[0],
+      localY: f.at[1],
+      interior: true,
+      inspect: false,
+      grid: false,
+      constructionDeckId: deckId,
+      constructionSupportElevation: elevation,
+      selfCharacterId: rec.self,
+      crewAppearance: look,
+      heldItem: weapon?.crewItemId ?? null,
+      combat: {
+        drawn: mine.length > 0,
+        active: mine.length > 0,
+        angle: aim,
+        range: 30,
+        itemId: f.combat?.weaponDefinitionId,
+        shotSequence: own?.shotSequence,
+      },
+      combatActions: combatActionsFromView(f.actions),
+      drones: f.drones,
+      arenaBoard: f.board as State["arenaBoard"],
+      ...extra,
+    } as State;
+  }
+  world.update(sceneOf(row));
+
+  /** The player's wheel. 1 is the view a station opens with. */
+  function zoomTo(part: number) {
+    zooming = true;
+    for (let left = Math.log(part) * 1000; Math.abs(left) > 1;) {
+      const deltaY = Math.max(-300, Math.min(300, left));
+      canvas.dispatchEvent(new WheelEvent("wheel", { deltaY }));
+      left -= deltaY;
+    }
+    zooming = false;
+  }
+  async function shoot(clip: string, n: number) {
+    const blob = await new Promise<Blob>((r) =>
+      canvas.toBlob((b) => r(b!), "image/jpeg", 0.92),
+    );
+    await paint(blob, clip, n);
+  }
+  /** Textures and shaders arrive in real time while the clock runs. */
+  async function settle(ms: number) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      tick(16);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  }
+  const events = { sent, errors: [] as string[] };
+  const api = {
+    events,
+    /** `take`: recorded milliseconds [from, to]; `lead`: seconds at the console first. */
+    async play(
+      clip: string,
+      take: {
+        lead: number;
+        to: number;
+        presses: Press[];
+        close: number;
+        zoom?: number;
+      },
+      _mode: string,
+      options: { every?: number; from?: number; until?: number } = {},
+    ) {
+      clearInterval(pump);
+      const every = options.every ?? 2,
+        total = take.lead + take.to / 1000,
+        first = options.from ?? 0,
+        last = Math.min(total, options.until ?? total),
+        step = every / 60;
+      const start = Math.max(0, Math.round(first / step) - 40),
+        spawnAt = take.presses.at(-1)!.at;
+      let shot = 0,
+        boardOpen = false;
+      row = frameAt((start * step - take.lead) * 1000);
+      world.update(sceneOf(row));
+      windowOn = start * step < take.close;
+      zoomTo(take.zoom ?? 1);
+      await settle(6000);
+      for (let i = start; i * step < last; i++) {
+        const t = i * step;
+        row = frameAt((t - take.lead) * 1000);
+        windowOn = t > 0.6 && t < take.close;
+        if (t >= total - 2.6) {
+          if (!boardOpen) service = open("board");
+          boardOpen = windowOn = true;
+        }
+        const next = take.presses.find((p) => p.at + 0.25 > t),
+          before = take.presses.filter((p) => p.at + 0.25 <= t).at(-1);
+        const middle = (id?: string) => {
+          const hit = ui!.hits.find((h) => h.id === id)?.rect;
+          return hit && { x: hit.x + hit.w / 2, y: hit.y + hit.h / 2 };
+        };
+        const to = middle(next?.id),
+          from = middle(before?.id) ?? {
+            x: canvas.width * 0.6,
+            y: canvas.height * 0.7,
+          };
+        pointer = undefined;
+        if (to && next && t < take.close) {
+          const began = before ? before.at + 0.25 : 0.6,
+            k = Math.min(1, Math.max(0, (t - began) / (next.at - began))),
+            e = k * k * (3 - 2 * k);
+          pointer = {
+            x: from.x + (to.x - from.x) * e,
+            y: from.y + (to.y - from.y) * e,
+            press: t >= next.at ? 1 - (t - next.at) / 0.25 : 0,
+          };
+          const due = t >= next.at && t - step < next.at;
+          for (const type of [
+            "pointermove",
+            ...(due ? ["pointerdown", "pointerup"] : []),
+          ])
+            canvas.dispatchEvent(
+              new PointerEvent(type, {
+                clientX: pointer.x,
+                clientY: pointer.y,
+                bubbles: true,
+                button: type === "pointermove" ? -1 : 0,
+                buttons: type === "pointerdown" ? 1 : 0,
+                pointerId: 1,
+                pointerType: "mouse",
+              }),
+            );
+        }
+        caption =
+          t < spawnAt || t >= take.close
+            ? "Test page. A real fight on a private server, played again."
+            : "";
+        ui!.invalidate();
+        world.update(sceneOf(row));
+        tick(step * 1000);
+        if (t < first) continue;
+        await shoot(clip, shot++);
+      }
+      return { frames: shot, draws: counts!.drawCallsCounter.current };
+    },
+    /** The five types in a row at the arena's floor, one picture for each light. */
+    async stills(
+      clip: string,
+      take: {
+        intents: string[];
+        health?: number;
+        zoom?: number;
+        /** Stand here instead, alone, with the numbers of the finished fight. */
+        board?: [number, number];
+      },
+    ) {
+      clearInterval(pump);
+      zoomTo(take.zoom ?? 1);
+      const y = 12.5,
+        out: unknown[] = [];
+      for (const [n, intent] of take.intents.entries()) {
+        row = {
+          ...(take.board ? rec.frames.at(-1)! : rec.frames[0]!),
+          at: take.board ?? [147, y - 2.5],
+          drones: (take.board ? [] : DRONE_TYPES).map((droneType, i) => ({
+            id: `d${i}`,
+            droneType,
+            deck,
+            x: 141 + i * 3,
+            y,
+            yaw: 2.6,
+            aim: 2.6,
+            ducked: false,
+            intent,
+            health: take.health ?? 100,
+            maxHealth: 100,
+            guard: 1,
+            shotSequence: 0,
+            hitSequence: 0,
+            raysJson: "[]",
+          })),
+        } as never;
+        const began = clock + 16;
+        world.update(sceneOf(row, { combat: undefined }));
+        await settle(n ? 1500 : 6000);
+        // The lit half of the slow blink, 400 ms long.
+        for (tick(16); (clock - began) % 400 > 160;) tick(16);
+        await shoot(clip, n);
+        out.push({ intent, draws: counts!.drawCallsCounter.current });
+      }
+      return out;
+    },
+    ids: () => (ui!.invalidate(), tick(16), ui!.hits.map((h) => h.id)),
+    show: (page: "setup" | "board") => {
+      service = open(page);
+      windowOn = true;
+    },
+  };
+  Object.assign(window, { __feel: api, __ready: true });
+}
+main().catch((e) => {
+  console.error(e);
+  Object.assign(window, { __error: String(e?.stack ?? e) });
+});

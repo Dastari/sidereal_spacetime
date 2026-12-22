@@ -259,6 +259,7 @@ export function createStationView(
     along = Vector3.Zero();
 
   return {
+    input,
     station,
     rooms: facade,
     materials,

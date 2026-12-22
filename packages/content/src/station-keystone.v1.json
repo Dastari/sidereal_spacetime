@@ -3133,6 +3133,33 @@
       "rotationDeg": 0
     },
     {
+      "id": "drone-console-ready",
+      "wing": "main",
+      "deck": 2,
+      "room": "ready",
+      "kind": "drone-console",
+      "at": [114.5, 45.25],
+      "rotationDeg": 0
+    },
+    {
+      "id": "drone-console-dcontrol",
+      "wing": "main",
+      "deck": 3,
+      "room": "dcontrol",
+      "kind": "drone-console",
+      "at": [114.5, 45],
+      "rotationDeg": 270
+    },
+    {
+      "id": "damage-board-arena",
+      "wing": "main",
+      "deck": 2,
+      "room": "arena",
+      "kind": "damage-board",
+      "at": [124, 51.25],
+      "rotationDeg": 180
+    },
+    {
       "id": "drone-dock-38",
       "wing": "main",
       "deck": 2,

@@ -63,6 +63,48 @@ export const AppearanceReceipt = __t.object("AppearanceReceipt", {
 });
 export type AppearanceReceipt = __Infer<typeof AppearanceReceipt>;
 
+export const ArenaBoard = __t.object("ArenaBoard", {});
+export type ArenaBoard = __Infer<typeof ArenaBoard>;
+
+export const ArenaBoardStatus = __t.object("ArenaBoardStatus", {
+  arenaId: __t.string(),
+  usable: __t.bool(),
+  endlessAmmo: __t.bool(),
+  standing: __t.u32(),
+  room: __t.u32(),
+  wave: __t.u32(),
+  get scores() {
+    return __t.array(DroneScoreStatus);
+  },
+  get deaths() {
+    return __t.array(DroneDeathStatus);
+  },
+});
+export type ArenaBoardStatus = __Infer<typeof ArenaBoardStatus>;
+
+export const ArenaFighter = __t.object("ArenaFighter", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  arenaId: __t.string(),
+  atConsole: __t.bool(),
+  sees: __t.bool(),
+  endlessAmmo: __t.bool(),
+});
+export type ArenaFighter = __Infer<typeof ArenaFighter>;
+
+export const ArmouryCopy = __t.object("ArmouryCopy", {
+  itemId: __t.string(),
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+});
+export type ArmouryCopy = __Infer<typeof ArmouryCopy>;
+
+export const ArmouryTestItem = __t.object("ArmouryTestItem", {
+  itemId: __t.string(),
+});
+export type ArmouryTestItem = __Infer<typeof ArmouryTestItem>;
+
 export const AuthSession = __t.object("AuthSession", {
   connectionId: __t.string(),
   owner: __t.identity(),
@@ -1336,6 +1378,98 @@ export const DockedBoardingRequestStatus = __t.object("DockedBoardingRequestStat
 });
 export type DockedBoardingRequestStatus = __Infer<typeof DockedBoardingRequestStatus>;
 
+export const DroneArena = __t.object("DroneArena", {
+  arenaId: __t.string(),
+  stationId: __t.string(),
+  roomId: __t.string(),
+  deck: __t.i32(),
+  steppedMs: __t.f64(),
+  usedMs: __t.f64(),
+  revision: __t.u64(),
+});
+export type DroneArena = __Infer<typeof DroneArena>;
+
+export const DroneBoard = __t.object("DroneBoard", {
+  arenaId: __t.string(),
+  standing: __t.u32(),
+  wave: __t.u32(),
+  get scores() {
+    return __t.array(DroneScoreStatus);
+  },
+  get deaths() {
+    return __t.array(DroneDeathStatus);
+  },
+  writtenMs: __t.f64(),
+});
+export type DroneBoard = __Infer<typeof DroneBoard>;
+
+export const DroneDeathStatus = __t.object("DroneDeathStatus", {
+  id: __t.string(),
+  name: __t.string(),
+  droneType: __t.string(),
+  level: __t.u32(),
+  weaponId: __t.string(),
+  how: __t.string(),
+  distanceM: __t.f64(),
+  seconds: __t.f64(),
+  atMs: __t.f64(),
+});
+export type DroneDeathStatus = __Infer<typeof DroneDeathStatus>;
+
+export const DroneGroup = __t.object("DroneGroup", {
+  id: __t.string(),
+  arenaId: __t.string(),
+  characterId: __t.string(),
+  droneType: __t.string(),
+  count: __t.u32(),
+  level: __t.u32(),
+  behaviour: __t.string(),
+  armourId: __t.string(),
+  fire: __t.string(),
+  returns: __t.string(),
+  wave: __t.u32(),
+  waveAtMs: __t.f64(),
+  createdMs: __t.f64(),
+});
+export type DroneGroup = __Infer<typeof DroneGroup>;
+
+export const DroneScore = __t.object("DroneScore", {
+  id: __t.string(),
+  arenaId: __t.string(),
+  characterId: __t.string(),
+  name: __t.string(),
+  damage: __t.f64(),
+  blocked: __t.f64(),
+  taken: __t.f64(),
+  shots: __t.u32(),
+  hits: __t.u32(),
+  kills: __t.u32(),
+  falls: __t.u32(),
+  farthestM: __t.f64(),
+  runDamage: __t.f64(),
+  runStartMs: __t.f64(),
+  runEndMs: __t.f64(),
+  bestDps: __t.f64(),
+});
+export type DroneScore = __Infer<typeof DroneScore>;
+
+export const DroneScoreStatus = __t.object("DroneScoreStatus", {
+  id: __t.string(),
+  own: __t.bool(),
+  name: __t.string(),
+  damage: __t.f64(),
+  blocked: __t.f64(),
+  taken: __t.f64(),
+  shots: __t.u32(),
+  hits: __t.u32(),
+  kills: __t.u32(),
+  falls: __t.u32(),
+  farthestM: __t.f64(),
+  dps: __t.f64(),
+  bestDps: __t.f64(),
+});
+export type DroneScoreStatus = __Infer<typeof DroneScoreStatus>;
+
 export const EditReceipt = __t.object("EditReceipt", {
   id: __t.string(),
   owner: __t.identity(),
@@ -2390,6 +2524,9 @@ export type OwnTalents = __Infer<typeof OwnTalents>;
 
 export const OwnTargetIntel = __t.object("OwnTargetIntel", {});
 export type OwnTargetIntel = __Infer<typeof OwnTargetIntel>;
+
+export const OwnTestItems = __t.object("OwnTestItems", {});
+export type OwnTestItems = __Infer<typeof OwnTestItems>;
 
 export const OwnTractorBeamLinkStatus = __t.object("OwnTractorBeamLinkStatus", {
   characterId: __t.string(),
@@ -4034,6 +4171,44 @@ export const StationConveyorReceipt = __t.object("StationConveyorReceipt", {
 });
 export type StationConveyorReceipt = __Infer<typeof StationConveyorReceipt>;
 
+export const StationDrone = __t.object("StationDrone", {
+  id: __t.string(),
+  arenaId: __t.string(),
+  groupId: __t.string(),
+  droneType: __t.string(),
+  level: __t.u32(),
+  behaviour: __t.string(),
+  fire: __t.string(),
+  armour: __t.f64(),
+  x: __t.f64(),
+  y: __t.f64(),
+  yaw: __t.f64(),
+  health: __t.f64(),
+  guard: __t.f64(),
+  intent: __t.string(),
+  intentUntil: __t.f64(),
+  ducked: __t.bool(),
+  targetId: __t.string(),
+  aim: __t.f64(),
+  shotsLeft: __t.u32(),
+  nextShot: __t.f64(),
+  shotSequence: __t.u32(),
+  goalX: __t.f64(),
+  goalY: __t.f64(),
+  stance: __t.string(),
+  stanceUntil: __t.f64(),
+  spotX: __t.f64(),
+  spotY: __t.f64(),
+  side: __t.i32(),
+  nextThink: __t.f64(),
+  random: __t.u32(),
+  bornMs: __t.f64(),
+  woundedMs: __t.f64(),
+  raysJson: __t.string(),
+  hitSequence: __t.u32(),
+});
+export type StationDrone = __Infer<typeof StationDrone>;
+
 export const StationInView = __t.object("StationInView", {
   stationId: __t.string(),
   planId: __t.string(),
@@ -4386,6 +4561,31 @@ export type VisibleComponentCatalogSnapshot = __Infer<typeof VisibleComponentCat
 
 export const VisibleCrewPresentation = __t.object("VisibleCrewPresentation", {});
 export type VisibleCrewPresentation = __Infer<typeof VisibleCrewPresentation>;
+
+export const VisibleDrone = __t.object("VisibleDrone", {
+  id: __t.string(),
+  droneType: __t.string(),
+  level: __t.u32(),
+  x: __t.f64(),
+  y: __t.f64(),
+  deck: __t.i32(),
+  yaw: __t.f64(),
+  aim: __t.f64(),
+  ducked: __t.bool(),
+  intent: __t.string(),
+  intentUntil: __t.f64(),
+  health: __t.f64(),
+  maxHealth: __t.f64(),
+  guard: __t.f64(),
+  maxGuard: __t.f64(),
+  shotSequence: __t.u32(),
+  raysJson: __t.string(),
+  hitSequence: __t.u32(),
+});
+export type VisibleDrone = __Infer<typeof VisibleDrone>;
+
+export const VisibleDrones = __t.object("VisibleDrones", {});
+export type VisibleDrones = __Infer<typeof VisibleDrones>;
 
 export const VisibleEvaBodies = __t.object("VisibleEvaBodies", {});
 export type VisibleEvaBodies = __Infer<typeof VisibleEvaBodies>;
