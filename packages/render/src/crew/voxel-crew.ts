@@ -11,6 +11,7 @@ import { headProfile, type HeadProfile } from "./crew-worn-profile";
 import { wornBack, type WornBack } from "./crew-sling";
 import { bootProfiles, type BootProfile } from "./crew-boot-profile";
 import { createCrewGaze } from "./crew-gaze";
+import { createHeadCut } from "./crew-visor";
 import { createCrewStride, type StrideInput } from "./crew-stride";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
@@ -943,6 +944,7 @@ export async function createVoxelCrewVisual(
   const hasNeutral = container.meshes.some((m) => m.name.includes("-neutral"));
   const meshVariant = () =>
     variant === "neutral" && !hasNeutral ? "male" : variant;
+  const headCut = createHeadCut(container.meshes);
   let hairHiddenByLook = false;
   const refreshRegions = (hairHidden = hairHiddenByLook) => {
     hairHiddenByLook = hairHidden;
@@ -1280,6 +1282,8 @@ export async function createVoxelCrewVisual(
       return lastMotion.seated;
     },
     /** Hide regions replaced by attached parts (heads, gloves, boots, armour); see bodyMeshRegions. */
+    /** End the head at the chin seal of an open helmet. */
+    setHeadCut: headCut,
     setStudyCoverage(regions: Iterable<string>) {
       studyCovered = new Set(regions);
       forgetWorn();
@@ -1517,6 +1521,7 @@ export async function createVoxelCrewVisual(
       attached.clear();
       regionalLayers?.dispose();
       studyCoverage?.dispose();
+      headCut(false);
       container.dispose();
       root.dispose();
     },
