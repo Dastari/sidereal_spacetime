@@ -264,6 +264,15 @@ const firing = (patch: object): GameUIState => ({
     fire: { ...missiles.shipHud!.fire!, missile: { ...missile, ...patch } },
   },
 });
+const offer = {
+  admitted: false,
+  ready: true,
+  canJoin: false,
+  pending: false,
+  contactCount: 0,
+  message: "Return from construction review first.",
+  reviewRequired: false,
+};
 const sentinel = { factionId: "federation", distanceM: 175, x: 175, y: 0 };
 const hit = {
   shotSequence: 9n,
@@ -352,6 +361,8 @@ export const states: Record<string, GameUIState> = {
     },
   },
   sentinel: { ...helm, factions: { ...foot.factions!, sentinel } },
+  offer: { ...foot, nearStation: true, sharedEntry: offer },
+  "offer-helm": { ...helm, sharedEntry: offer },
   "one-faction": {
     ...helm,
     factions: { rows: foot.factions!.rows.slice(0, 1), sentinel },
@@ -540,6 +551,7 @@ export function fixtureActions(
     setStanding: (id, yours) => changeFaction(id, { yours }),
     setWar: (id, yourWar) => changeFaction(id, { yourWar }),
     sentinelWaypoint: call("sentinel-waypoint"),
+    sharedEntry: { join: call("join"), review: call("review") },
     readOverlay: () =>
       read().shipHud?.fire && aim ? envelope(aim) : undefined,
     openService: (id) => {

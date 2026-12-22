@@ -1,6 +1,5 @@
 import { systemsMap } from "./systems-map";
 import { tables, type DbConnection } from "@sidereal/net";
-import { LAB_FLIGHT_ACTUATORS } from "@sidereal/content/flight";
 import {
   createShipSystemsWindow,
   type ShipSystemsState,
@@ -13,14 +12,9 @@ import {
   estimateShipSystems,
 } from "./ship-systems-budget";
 import { componentDirectory } from "./component-inspector";
+import { engineNames } from "./engine-names";
 import { systemsDesignSource } from "./systems-design-source";
 import type { openSystemsDesign } from "./systems-design";
-function engineName(sourceId: string) {
-  const d = LAB_FLIGHT_ACTUATORS.find((d) => d.id === sourceId);
-  if (!d) return "Engine";
-  const side = d.x < 0 ? "Port" : d.x > 0 ? "Starboard" : "Centre";
-  return `${side} ${sourceId.startsWith("drives-main") ? "main drive" : sourceId.startsWith("drives-retro") ? "retro drive" : `${d.y < 0 ? "aft" : "forward"} maneuver drive`}`;
-}
 /** SDK state/commands only. All service and inspection chrome is drawn by CanvasUI. */
 export function openShipSystemsService(
   connection: DbConnection,
@@ -196,6 +190,13 @@ export function openShipSystemsService(
     } catch {
       /* A missing compile is disclosed by the status line. */
     }
+    const engines = [...connection.db.ownAuthoredFlightPowerFittings.iter()]
+      .filter((r) => r.shipId === actor?.shipId && r.kind === "actuator")
+      .sort((a, b) => a.sourceDeviceId.localeCompare(b.sourceDeviceId));
+    const names = engineNames(
+      engines.map((r) => r.sourceDeviceId),
+      source?.doc,
+    );
     state = {
       ready,
       name: source?.doc.name ?? "Current ship",
@@ -207,15 +208,12 @@ export function openShipSystemsService(
       budget: budget ? budgetLines(budget) : [],
       issues,
       canInspect: !!actor?.connected && !!source,
-      engines: [...connection.db.ownAuthoredFlightPowerFittings.iter()]
-        .filter((r) => r.shipId === actor?.shipId && r.kind === "actuator")
-        .sort((a, b) => a.sourceDeviceId.localeCompare(b.sourceDeviceId))
-        .map((r) => ({
-          id: r.placedObjectId,
-          label: engineName(r.sourceDeviceId),
-          connected: r.powered,
-          enabled: owned && binding?.lifecycle === "active",
-        })),
+      engines: engines.map((r, i) => ({
+        id: r.placedObjectId,
+        label: names[i],
+        connected: r.powered,
+        enabled: owned && binding?.lifecycle === "active",
+      })),
     };
     refreshDirectory();
     callbacks.invalidate();
