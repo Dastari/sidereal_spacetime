@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+import type { DbConnection } from "@sidereal/net";
+import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import { prefabById } from "@sidereal/content/prefabs";
+import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
+import { stationDockDeck } from "@sidereal/sim/station-structure";
+import { publishedExteriorModels } from "./eva";
+import {
+  atStationBerth,
+  dockingPanel,
+  stationDockingScene,
+} from "./station-docking";
+
+const wren = prefabById("fed.s.wren")!;
+const table = (key: string, rows: any[] = []) => ({
+  iter: () => rows.values(),
+  count: () => BigInt(rows.length),
+  [key]: { find: (id: unknown) => rows.find((row) => row[key] === id) },
+});
+const OPEN_DOOR = publishedExteriorModels(
+  prefabExteriorAssetId(wren.id),
+  BigInt(wren.revision),
+)!
+  .logic!.doors.filter(({ exterior }) => exterior)
+  .map(({ deviceId }) => ({
+    key: deviceId,
+    shipId: "wren",
+    deviceId,
+    kind: "door",
+    open: true,
+  }));
+const idle = { pending: false, error: "" };
+
+/** A Wren near Keystone, which stands turned and away from the origin. */
+function world(options: {
+  at?: [number, number];
+  claim?: Record<string, unknown>;
+  berths?: Record<string, unknown>[];
+  visit?: boolean;
+}) {
+  const host = { x: 900, y: -400, heading: 0.6 },
+    [x, y] = options.at ?? [134, 147.5],
+    c = Math.cos(host.heading),
+    s = Math.sin(host.heading);
+  const db = {
+    ownCharacters: table("id", [
+      {
+        id: "me",
+        connected: true,
+        shipId: options.visit ? "keystone" : "wren",
+      },
+    ]),
+    ownStationVisit: table(
+      "characterId",
+      options.visit
+        ? [{ characterId: "me", stationId: "keystone", returnShipId: "wren" }]
+        : [],
+    ),
+    visibleStations: table("stationId", [
+      {
+        stationId: "keystone",
+        planId: plan.id,
+        planRevision: plan.revision,
+        name: "Keystone",
+        revision: 1n,
+        ...host,
+      },
+    ]),
+    visibleShipMotion: table("shipId", [
+      {
+        shipId: "wren",
+        x: host.x + x * c - y * s,
+        y: host.y + x * s + y * c,
+        heading: host.heading - Math.PI / 2,
+        vx: 0,
+        vy: 0,
+        omega: 0,
+      },
+    ]),
+    visibleShipDescriptions: table("shipId", [
+      {
+        shipId: "wren",
+        publishedExteriorAssetId: prefabExteriorAssetId(wren.id),
+        appearanceRevision: BigInt(wren.revision),
+      },
+    ]),
+    visibleShipLogic: table("key"),
+    ownStationBerth: table("shipId", options.claim ? [options.claim] : []),
+    visibleStationBerths: table("key", options.berths),
+  };
+  return db as unknown as DbConnection["db"];
+}
+const docked = {
+  key: "keystone/N2",
+  stationId: "keystone",
+  berthId: "N2",
+  shipId: "wren",
+  state: "docked",
+  collarM: 6,
+  shiftM: 0,
+  revision: 4n,
+};
+const claim = {
+  shipId: "wren",
+  stationId: "keystone",
+  berthId: "N2",
+  phase: "docked",
+  queue: 0,
+};
+
+describe("docking panel", () => {
+  it("offers the free berths that fit, and none that is taken or closed", () => {
+    const berths = [
+      { ...docked, shipId: "", state: "assigned" },
+      { ...docked, key: "keystone/N3", berthId: "N3", state: "closed" },
+    ];
+    const panel = dockingPanel(world({ at: [60, 186], berths }), true, idle)!;
+    const ids = panel.free.map(({ id }) => id);
+    expect(ids).toContain("N1");
+    expect(ids).not.toContain("N2");
+    expect(ids).not.toContain("N3");
+    expect(panel).toMatchObject({ phase: "", tooFar: false });
+    expect(panel.refusal).toBeUndefined();
+  });
+  it("is for the pilot, near a station", () => {
+    expect(dockingPanel(world({}), false, idle)).toBeUndefined();
+    expect(dockingPanel(world({ at: [9000, 0] }), true, idle)).toBeUndefined();
+    expect(dockingPanel(world({ at: [2000, 0] }), true, idle)).toMatchObject({
+      tooFar: true,
+    });
+  });
+});
+
+describe("the way across a collar", () => {
+  const dock = stationDockDeck(plan);
+  it("opens for the walker only while the ship is held with its door open", () => {
+    const shut = world({ visit: true, claim, berths: [docked] });
+    expect(stationDockingScene(shut, true)?.berths?.doors).toEqual([]);
+    const open = world({ visit: true, claim, berths: [docked] });
+    // The accepted state of the ship's outer door.
+    (open as any).visibleShipLogic = table("key", OPEN_DOOR);
+    const scene = stationDockingScene(open, true)!;
+    expect(scene.berths!.doors).toEqual(["N2"]);
+    expect(scene.berths!.extra(dock).floors!.length).toBeGreaterThan(2);
+    expect(scene.berths!.extra(dock + 1)).toEqual({});
+    // The same object while nothing changes: the walker's frame is not built again.
+    expect(stationDockingScene(open, true)!.berths).toBe(scene.berths);
+  });
+  it("offers no other way over while the ship is held", () => {
+    expect(atStationBerth(world({ claim }))).toBe(true);
+    expect(atStationBerth(world({ claim, visit: true }))).toBe(true);
+    expect(
+      atStationBerth(world({ claim: { ...claim, phase: "assigned" } })),
+    ).toBe(false);
+    expect(atStationBerth(world({}))).toBe(false);
+  });
+});
