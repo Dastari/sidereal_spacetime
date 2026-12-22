@@ -3,10 +3,12 @@ import {
   type MountAudio,
   type SoundCue,
   type SoundState,
+  type WeaponCue,
+  type WeaponPlace,
 } from "@sidereal/render/game-sound";
 
 const key = "sidereal.audio.v1";
-const defaults = {
+export const defaults = {
   master: 0.75,
   music: 0.85,
   ambience: 0.6,
@@ -35,23 +37,32 @@ const menu: SoundState = {
   speed: 0,
   cruise: false,
 };
+/** Four volume groups into the master volume and a safety limiter. */
+export function createMixer(ctx: BaseAudioContext) {
+  const master = ctx.createGain(),
+    limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -6;
+  limiter.ratio.value = 10;
+  limiter.knee.value = 5;
+  master.connect(limiter).connect(ctx.destination);
+  const bus = () => {
+    const gain = ctx.createGain();
+    gain.connect(master);
+    return gain;
+  };
+  return {
+    master,
+    buses: { music: bus(), ambience: bus(), effects: bus(), ui: bus() },
+  };
+}
 export function createGameAudio() {
+  /** The weapon in hand; its sounds are prepared before the first shot. */
+  let armed = "";
   let mix = defaults,
     state = menu;
   let graph: ReturnType<typeof connect> | undefined;
   function connect(ctx: AudioContext) {
-    const master = ctx.createGain(),
-      limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -6;
-    limiter.ratio.value = 10;
-    limiter.knee.value = 5;
-    master.connect(limiter).connect(ctx.destination);
-    const bus = () => {
-      const gain = ctx.createGain();
-      gain.connect(master);
-      return gain;
-    };
-    const buses = { music: bus(), ambience: bus(), effects: bus(), ui: bus() };
+    const { master, buses } = createMixer(ctx);
     const sound = createSoundscape(ctx, buses);
     function apply() {
       const t = ctx.currentTime;
@@ -62,6 +73,7 @@ export function createGameAudio() {
     master.gain.value = 0;
     apply();
     sound.update(state);
+    if (armed) sound.warmWeapon(armed);
     return { ctx, sound, apply };
   }
   function wake() {
@@ -97,6 +109,9 @@ export function createGameAudio() {
   function play(cue: SoundCue, level?: number, pan?: number, delay?: number) {
     audible()?.play(cue, level, pan, delay);
   }
+  const weapon = (cue: WeaponCue, place?: WeaponPlace) => {
+    if (mix.effects > 0) audible()?.weapon(cue, place);
+  };
   let cameraAlpha = Math.PI / 2;
   const mountAudio: MountAudio = (x, y, camera) => {
     cameraAlpha = camera.alpha;
@@ -135,6 +150,14 @@ export function createGameAudio() {
       if (patch.muted === false) play("confirm");
     },
     play,
+    weapon,
+    arm(profile: string) {
+      armed = profile;
+      if (profile) graph?.sound.warmWeapon(profile);
+    },
+    /** Break off a reload or charge, for example when the weapon is put away. */
+    cancelWeapon: (characterId: string) =>
+      graph?.sound.cancelWeapon(characterId),
     cameraAlpha: () => cameraAlpha,
     mountAudio,
     update(next: SoundState = menu) {
