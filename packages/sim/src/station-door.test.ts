@@ -133,9 +133,12 @@ describe("without power", () => {
     // With power it is an automatic door again.
     expect(run(left.door, nobody, 200, left.now).door).toBeUndefined();
   });
-  it("never shuts on a body, and a fight does not hold a blast door", () => {
-    const blast = stationDoorTiming("blast", 4);
-    const open = run(undefined, { ...dead, pressed: true }, 60, 0n, blast);
+  it("never shuts on a body, and a fight holds a blast door as it is", () => {
+    const blast = stationDoorTiming("blast", 4),
+      fight = { ...dead, pressed: true, sealed: true };
+    const turned = run(undefined, { ...dead, pressed: true }, 1, 0n, blast),
+      open = run(turned.door, dead, 60, turned.now, blast);
+    expect(open.door!.open).toBe(true);
     expect(
       stepStationDoor(
         open.door,
@@ -144,13 +147,9 @@ describe("without power", () => {
         open.now,
       )!.open,
     ).toBe(true);
-    expect(
-      stepStationDoor(
-        undefined,
-        blast,
-        { ...dead, pressed: true, sealed: true },
-        1n,
-      )!.open,
-    ).toBe(true);
+    expect(run(undefined, fight, 60, 0n, blast).door?.open ?? false).toBe(
+      false,
+    );
+    expect(run(open.door, fight, 60, open.now, blast).door!.open).toBe(true);
   });
 });

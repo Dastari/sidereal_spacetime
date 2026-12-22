@@ -100,7 +100,7 @@ export function drawStationLiftPanel(
 export type StationWayNotice =
   | { kind: "staff-only" }
   | { kind: "locked" }
-  | { kind: "no-power"; way: "door" | "lift" }
+  | { kind: "no-power"; way: "door" | "lift" | "airlock" }
   | { kind: "gate"; reasons: readonly string[] }
   | { kind: "gate-closed" };
 const REASONS: Record<string, string> = {
@@ -123,7 +123,9 @@ export function stationWayNotice(notice: StationWayNotice): {
         text:
           notice.way === "lift"
             ? "Use the stairs"
-            : "Turn the crank to move this door",
+            : notice.way === "airlock"
+              ? "Crank once to shut the other door, again to open this one"
+              : "Turn the crank to move this door",
       };
     case "gate-closed":
       return { title: "Gate closed", text: "Use a gate with a green arrow" };

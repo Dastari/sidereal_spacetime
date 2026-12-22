@@ -141,7 +141,10 @@ export function stationWaysView(
     view.notice = state?.refused
       ? { kind: state.locked ? "locked" : "staff-only" }
       : crank && !state?.open
-        ? { kind: "no-power", way: "door" }
+        ? {
+            kind: "no-power",
+            way: way.pair && live.door(way.pair)?.open ? "airlock" : "door",
+          }
         : undefined;
     if (way.timing.mode === "none" || view.action?.kind === "lift") continue;
     view.action = crank

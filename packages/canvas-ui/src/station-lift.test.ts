@@ -96,6 +96,9 @@ it("shows a lift without power as dark, and says what to do instead", () => {
   expect(stationWayNotice({ kind: "no-power", way: "lift" }).text).toBe(
     "Use the stairs",
   );
+  expect(stationWayNotice({ kind: "no-power", way: "airlock" }).text).toContain(
+    "other door",
+  );
   expect(stationWayNotice({ kind: "no-power", way: "door" }).text).toContain(
     "crank",
   );

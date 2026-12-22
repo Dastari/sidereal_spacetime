@@ -149,14 +149,16 @@ export function stepStationDoor(
   };
 
   const byHand = timing.mode === "button" || !!sense.crank;
-  const asked = byHand ? !!sense.pressed && !open : sense.welcome;
+  // In a fight a dead blast door stays as it is: a power cut is no way in.
+  const held = !!sense.crank && !!sense.sealed;
+  const asked = byHand ? !!sense.pressed && !open && !held : sense.welcome;
   const keep =
     sense.blocked || !!sense.crank || (timing.mode === "auto" && sense.welcome);
   // A body between the leaves always wins, also over a lock or a fight.
   if (sense.blocked && fraction > 0) turn(true);
   else if (sense.sealed && !sense.crank) turn(false);
   else if (asked) turn(true);
-  else if (open && byHand && sense.pressed) turn(false);
+  else if (open && byHand && sense.pressed && !held) turn(false);
 
   if (!open) clearedAt = 0n;
   else if (keep) clearedAt = 0n;
