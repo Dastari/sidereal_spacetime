@@ -552,15 +552,28 @@ describe("neckwear in its own slot", () => {
     const f = wearer("neck-swap");
     f.add(HAT, "helmet");
     const scarf = f.add(SCARF, "neck");
-    // The kit leaves the pack partly free. Fill every other cell with magazines of one cell.
-    const shawl = f.add(SHAWL, "", 0, 4);
     const taken = new Set<string>();
+    const take = (x: number, y: number, w: number, h: number) => {
+      for (let i = x; i < x + w; i++)
+        for (let j = y; j < y + h; j++) taken.add(`${i},${j}`);
+    };
     for (const i of f.items().filter((i) => i.containerId === f.pack.id)) {
       const { width, height } = inventoryDefinition(i.definitionId);
-      const [w, h] = i.rotated ? [height, width] : [width, height];
-      for (let x = i.x; x < i.x + w; x++)
-        for (let y = i.y; y < i.y + h; y++) taken.add(`${x},${y}`);
+      if (i.rotated) take(i.x, i.y, height, width);
+      else take(i.x, i.y, width, height);
     }
+    // The shawl takes the first free square, and magazines of one cell every other free cell.
+    const [x, y] = Array.from(
+      { length: f.pack.width * f.pack.height },
+      (_, n) => [n % f.pack.width, Math.floor(n / f.pack.width)],
+    ).find(
+      ([x, y]) =>
+        x + 2 <= f.pack.width &&
+        y + 2 <= f.pack.height &&
+        [0, 1, 2, 3].every((n) => !taken.has(`${x + (n % 2)},${y + (n >> 1)}`)),
+    )!;
+    const shawl = f.add(SHAWL, "", x, y);
+    take(x, y, 2, 2);
     f.world.harness.withReducerTx(f.session.auth, (ctx) => {
       ctx.db.inventoryContainer.id.update({ ...f.pack, maxMassKg: 100 });
       for (let x = 0; x < f.pack.width; x++)
