@@ -70,7 +70,7 @@ import {
   moveScopedCargo,
   moveCargoBatch,
 } from "./scoped-cargo";
-import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
+import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip } from "./remote-exhaust";
 import {
@@ -118,6 +118,13 @@ import {
 import { cargoDragTarget } from "./deck-cargo";
 import { openAtmosphereService } from "./atmosphere-service";
 import { openEvaLinksService } from "./eva-links-service";
+import {
+  atStationBerth,
+  cratesInBeams,
+  createDockingCommands,
+  dockingPanel,
+  stationDockingScene,
+} from "./station-docking";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
 import { airlockReadout, pressureWarnings } from "./airlock-readout";
@@ -186,6 +193,7 @@ import {
   type FixtureAction,
   type StationSpot,
 } from "./station-arena";
+import { stationAirlockAction } from "./station-airlock";
 import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -1261,21 +1269,43 @@ export default function App({
       : undefined;
   const onStationWays =
     ready && actor?.connected && acceptedInterior && !seated;
-  const stationWay =
-    ready && actor?.connected && acceptedInterior && !seated
-      ? (stationWays?.action ??
-        stationAction({
-          here: stationVisit &&
-            stationHere && {
-              station: stationHere,
-              deck: stationVisit.deck,
-              x: actor.localX,
-              y: actor.localY,
-            },
-          ship: ownedVesselId ? ship : undefined,
+  // Out of a station in a suit, or in from space.
+  const stationAirlock =
+    ready && actor?.connected && (evaBody || onStationWays)
+      ? stationAirlockAction({
           stations: stationRows,
-        }))
+          here:
+            !evaBody && stationVisit && stationHere
+              ? {
+                  station: stationHere,
+                  deck: stationVisit.deck,
+                  x: actor.localX,
+                  y: actor.localY,
+                }
+              : undefined,
+          body: evaBody,
+          suited: evaSuitCheck(wornGear).ready,
+        })
       : undefined;
+  const stationWay =
+    stationAirlock ??
+    (ready && actor?.connected && acceptedInterior && !seated
+      ? (stationWays?.action ??
+        // At a berth you walk between the ship and the station.
+        (c && atStationBerth(c.db)
+          ? undefined
+          : stationAction({
+              here: stationVisit &&
+                stationHere && {
+                  station: stationHere,
+                  deck: stationVisit.deck,
+                  x: actor.localX,
+                  y: actor.localY,
+                },
+              ship: ownedVesselId ? ship : undefined,
+              stations: stationRows,
+            })))
+      : undefined);
   stationSpot.current =
     ready && actor?.connected && acceptedInterior && stationVisit && stationHere
       ? {
@@ -2520,6 +2550,15 @@ export default function App({
       for (const stop of stops) stop();
     };
   }, [sharedEnabled, sharedPresentation]);
+  const dockingCommands = useMemo(
+    () =>
+      createDockingCommands(
+        () => connection.current,
+        () => gui.current?.update(live.current.uiState),
+      ),
+    [],
+  );
+  useEffect(() => dockingCommands.dispose, [dockingCommands]);
   const inventoryCommand = () => ({
     expectedRevision: BigInt(live.current.uiState.inventory?.revision ?? "0"),
     operationId:
@@ -2820,11 +2859,13 @@ export default function App({
       void perform(() =>
         way.kind === "lift"
           ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })
-          : way.kind === "door"
-            ? current.reducers.pressStationDoor({ doorId: way.id })
-            : way.kind === "enter"
-              ? current.reducers.enterStation({ stationId: way.stationId })
-              : current.reducers.leaveStation({}),
+          : way.kind === "airlock"
+            ? current.reducers.useStationAirlock({ stationId: way.stationId })
+            : way.kind === "door"
+              ? current.reducers.pressStationDoor({ doorId: way.id })
+              : way.kind === "enter"
+                ? current.reducers.enterStation({ stationId: way.stationId })
+                : current.reducers.leaveStation({}),
       );
     }
   };
@@ -2892,6 +2933,13 @@ export default function App({
                     const field = readFieldBodies();
                     return field.length > 0 ? [...shared, ...field] : shared;
                   },
+                  docks: () =>
+                    connection.current
+                      ? stationDockingScene(
+                          connection.current.db,
+                          live.current.uiState.interior,
+                        )
+                      : undefined,
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
                     store: sharedPresentation.store,
@@ -3327,6 +3375,17 @@ export default function App({
                   },
                   markerBasis: () => view.current?.markerBasis(),
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
+                  docking: {
+                    ...dockingCommands,
+                    read: () =>
+                      connection.current
+                        ? dockingPanel(
+                            connection.current.db,
+                            live.current.uiState.seated,
+                            dockingCommands.request,
+                          )
+                        : undefined,
+                  },
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   inventory: {
                     openOperation: (section, id) =>
@@ -3724,6 +3783,7 @@ export default function App({
     const medkitUsers = new Set(medkitUses.map((use) => use.characterId));
     sceneState.current = {
       weaponAudio: worldSound.weaponEvent,
+      stationAudio: worldSound.stationMoment,
       shipSystems:
         deliverInterior &&
         c &&
@@ -3773,7 +3833,7 @@ export default function App({
               c,
               constructionVisit.instanceId,
               constructionVisit.deckId,
-            )
+            ).filter((crate) => !cratesInBeams(c.db).has(crate.id))
           : [],
       groundItems:
         deliverInterior && ready && c && stationVisit
@@ -4709,6 +4769,7 @@ export default function App({
           expectedRevision,
           operationId: createOperationId(),
         }),
+      empty: () => view.current?.emptyTrigger(),
       error: (error) => setError(String(error)),
     });
     combatInputRef.current = input;

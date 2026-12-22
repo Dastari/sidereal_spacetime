@@ -92,8 +92,10 @@ export type VoxelCrewAction =
   | "run_back"
   | "crouch_walk_back"
   | `${"" | "run_" | "crouch_"}strafe_${"left" | "right"}`
-  | `ZeroG_Thrust_${"Back" | "Left" | "Right"}`;
-/** Clip played while an EVA clip is missing from the loaded bundle. */
+  | `ZeroG_Thrust_${"Back" | "Left" | "Right"}`
+  // Built by the renderer for the study rig.
+  | `use_medkit_${"ampoule" | "plate" | "cuff"}`;
+/** Clip played while an EVA or medkit clip is missing from the loaded bundle. */
 export const VOXEL_CREW_CLIP_FALLBACK: Partial<
   Record<VoxelCrewAction, VoxelCrewAction>
 > = {
@@ -103,6 +105,9 @@ export const VOXEL_CREW_CLIP_FALLBACK: Partial<
   ZeroG_Locomotion_Prone: "jetpack_hover",
   Maglock_Idle: "idle",
   Maglock_Walk: "walk",
+  use_medkit_ampoule: "use_interact",
+  use_medkit_plate: "use_interact",
+  use_medkit_cuff: "use_interact",
 };
 /** Zero-g loops that show the body prone (belly-down); the runtime pitches the model itself only
  * while such a clip is missing (the authored clips bake the prone pose in). */

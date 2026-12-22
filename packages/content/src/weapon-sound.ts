@@ -34,6 +34,8 @@ export type WeaponSound = {
     }
 );
 
+const CYLINDER = new Set(["mandrel-ballistic", "barbican-ballistic"]);
+
 /** Every weapon in `LAB_WEAPONS` has a row; `weapon-sound-events.test.ts` fails without one. */
 export const WEAPON_SOUNDS: Readonly<Record<string, WeaponSound>> = {
   "compact-pistol": { profile: "ballistic.pistol" },
@@ -58,7 +60,7 @@ export const WEAPON_SOUNDS: Readonly<Record<string, WeaponSound>> = {
         profile: g.fxProfile,
         reload: militaryGunReload(g.id),
         // Its reload clip swings a cylinder out.
-        ...(g.id === "mandrel-ballistic" && { cylinder: true }),
+        ...(CYLINDER.has(g.id) && { cylinder: true }),
       },
     ]),
   ),

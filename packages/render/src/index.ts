@@ -1,3 +1,8 @@
+import {
+  createStationDockingView,
+  openHangar,
+  type StationDockingState,
+} from "./station-docking";
 import { createRepairDroneView } from "./repair-drone-view";
 export type { OperatorInteriorRow } from "./crew/operator-readiness";
 import {
@@ -154,6 +159,7 @@ import {
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
 import { createCombatFx, type CombatActionState } from "./combat-fx";
+import { isPlateArmor } from "@sidereal/content/weapon-feel";
 import { weaponFeelSettings } from "./weapon-feel/settings";
 import type { WeaponEventListener } from "./weapon-events";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
@@ -243,8 +249,8 @@ import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import { droneActions } from "./station-drones/actions";
-import type { StationWaysState } from "./station-ways-link";
-export type { StationWaysState } from "./station-ways-link";
+import type { StationMoment, StationWaysState } from "./station-ways-link";
+export type { StationMoment, StationWaysState } from "./station-ways-link";
 import { stationKitOrNone, stationPiecesFromKit } from "./station-kit/game-kit";
 import { stationFurnishPaintSets } from "./station-furnish/furnish";
 import { stationFurnishPieces } from "./station-furnish/game-furnish";
@@ -343,6 +349,8 @@ export type SceneState = {
   selfCharacterId?: string;
   /** Moments of handheld weapon effects, for sound. */
   weaponAudio?: WeaponEventListener;
+  /** The doors and lifts of the station in each frame, for sound. */
+  stationAudio?: (moment: StationMoment) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
@@ -408,6 +416,8 @@ export interface WorldOptions {
   instanceStaticAsteroids?: boolean;
   sharedWorld?: {
     bodies: (nowMs: number) => readonly SpaceBodyState[] | undefined;
+    /** Lane lights, gates and collars of the station nearby. */
+    docks?: () => StationDockingState | undefined;
     /** Other players' ships from the accepted `visible_ship_*` views (exterior only). */
     ships?: {
       store: import("./prefab-ship/remote-exteriors").RemoteShipStore;
@@ -650,6 +660,9 @@ async function buildWorld(
     ...moldedLightRig(scene).globalLights,
   ]);
   const sharedShips = options.sharedWorld?.ships;
+  const docks = createStationDockingView(scene);
+  let docksNow: StationDockingState | undefined;
+  const stationBerths = { berths: () => docksNow?.berths };
   let vesselPresented = !!(
     options.construction ||
     options.constructionEgress ||
@@ -808,6 +821,7 @@ async function buildWorld(
       stationVessel = createStationVessel(scene, vesselRoot, options.station, {
         ...(await stationInside()),
         glow: stationGlow,
+        ...stationBerths,
       });
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
@@ -1328,8 +1342,8 @@ async function buildWorld(
               root: avatar,
               held: heldItem,
               joints: "joints" in crew ? crew.joints : undefined,
-              play: (clip) =>
-                crew && "play" in crew && crew.play(clip as never),
+              play: (clip, lastsS) =>
+                crew && "play" in crew && crew.play(clip as never, lastsS),
             };
           const body = remoteCrew?.body(id);
           return body
@@ -1337,16 +1351,34 @@ async function buildWorld(
                 root: body.crew.root,
                 held: body.held,
                 joints: body.crew.joints,
-                play: (clip) => body.crew.play(clip as never),
+                play: (clip, lastsS) => body.crew.play(clip as never, lastsS),
               }
             : arenaDrones.body(id);
         },
         {
           // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
-          onBody: (x, y) =>
-            [state, ...(state.crewmates ?? [])].some(
-              (c) => Math.hypot(c.localX - x, c.localY - y) < 0.55,
-            ) || arenaDrones.at(x, y),
+          onBody: (x, y, shooterId) => {
+            const near = (c: { localX: number; localY: number }) =>
+              Math.hypot(c.localX - x, c.localY - y) < 0.55;
+            const hit =
+              shooterId !== state.selfCharacterId && near(state)
+                ? { appearance: state.crewAppearance }
+                : state.crewmates?.find((c) => c.id !== shooterId && near(c));
+            if (hit)
+              return isPlateArmor(hit.appearance?.equippedComponents?.chest)
+                ? "armor"
+                : "body";
+            return arenaDrones.at(x, y) ? "drone" : undefined;
+          },
+          surface: (from, end, height) =>
+            stationVessel
+              ? stationVessel.surface(
+                  state.constructionDeckId,
+                  from,
+                  end,
+                  height,
+                )
+              : prefabBeamClip?.surface(from, end, height),
         },
       )
     : undefined;
@@ -2243,6 +2275,22 @@ async function buildWorld(
       undefined,
       sharedShips?.exteriorLogic?.(),
     );
+    if (
+      docks.update(
+        (docksNow = options.sharedWorld?.docks?.()),
+        displayed,
+        frameStarted / 1000,
+        state.reducedMotion,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
+    if (docksNow)
+      stationExteriors.setOpenRoofs(
+        docksNow.stationId,
+        openHangar(docksNow, viewerPoint()),
+      );
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
       state.mountShipId,
@@ -2579,6 +2627,7 @@ async function buildWorld(
             ? createStationVessel(scene, root, input.station, {
                 ...(await stationInside()),
                 glow: stationGlow,
+                ...stationBerths,
               })
             : input.constructionEgress
               ? await loadNativeStairEgress(
@@ -2969,6 +3018,10 @@ async function buildWorld(
         Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
       combatAim.pointer(x, y);
     },
+    /** The player's own trigger clicked on an empty weapon. Presentation only. */
+    emptyTrigger() {
+      if (state.selfCharacterId) combatFx?.dry(state.selfCharacterId);
+    },
     /**
      * Ship-local unit direction from the own body's screen position to the pointer (the EVA suit
      * facing), independent of any deck or hull under the cursor. Presentation input only.
@@ -3301,6 +3354,7 @@ async function buildWorld(
       objects.dispose();
       combatAim.dispose();
       remoteShips?.dispose();
+      docks.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();
       staticMaterials.dispose();

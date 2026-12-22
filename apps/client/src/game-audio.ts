@@ -106,8 +106,14 @@ export function createGameAudio() {
       ? graph.sound
       : undefined;
   }
-  function play(cue: SoundCue, level?: number, pan?: number, delay?: number) {
-    audible()?.play(cue, level, pan, delay);
+  function play(
+    cue: SoundCue,
+    level?: number,
+    pan?: number,
+    delay?: number,
+    rate?: number,
+  ) {
+    audible()?.play(cue, level, pan, delay, rate);
   }
   const weapon = (cue: WeaponCue, place?: WeaponPlace) => {
     if (mix.effects > 0) audible()?.weapon(cue, place);

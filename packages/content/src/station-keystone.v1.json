@@ -298,6 +298,7 @@
       "rect": [122, 100, 146, 106],
       "kind": "room",
       "district": "arrivals",
+      "factionId": "security",
       "name": "Security",
       "code": "2-A1",
       "access": "public",
@@ -310,6 +311,7 @@
       "rect": [116, 100, 122, 106],
       "kind": "room",
       "district": "arrivals",
+      "factionId": "security",
       "name": "Desk",
       "code": "2-A2",
       "access": "staff",
@@ -322,6 +324,7 @@
       "rect": [146, 100, 152, 106],
       "kind": "room",
       "district": "arrivals",
+      "factionId": "security",
       "name": "Desk",
       "code": "2-A3",
       "access": "staff",
@@ -879,6 +882,7 @@
       "rect": [84, 36, 104, 54],
       "kind": "room",
       "district": "proving",
+      "factionId": "security",
       "name": "Security HQ & cells",
       "code": "3-P4",
       "access": "staff",
@@ -1049,6 +1053,30 @@
       "district": "works",
       "name": "Shield & turret plant",
       "code": "1-W14",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "cargo",
+      "wing": "main",
+      "deck": 2,
+      "rect": [18, 132, 64, 144],
+      "kind": "bay",
+      "district": "freight",
+      "name": "Cargo bay",
+      "code": "2-F12",
+      "access": "public",
+      "storeys": 1
+    },
+    {
+      "id": "cargolift",
+      "wing": "main",
+      "deck": 1,
+      "rect": [54, 128, 64, 144],
+      "kind": "room",
+      "district": "works",
+      "name": "Cargo lifts",
+      "code": "1-W15",
       "access": "staff",
       "storeys": 1
     }
@@ -2191,6 +2219,28 @@
       "at": [174, 36],
       "width": 4,
       "kind": "staff"
+    },
+    {
+      "id": "cargo--street",
+      "wing": "main",
+      "deck": 2,
+      "a": "cargo",
+      "b": "street",
+      "axis": "x",
+      "at": [59, 132],
+      "width": 6,
+      "kind": "cargo"
+    },
+    {
+      "id": "cargolift--ware",
+      "wing": "main",
+      "deck": 1,
+      "a": "cargolift",
+      "b": "ware",
+      "axis": "x",
+      "at": [59, 128],
+      "width": 8,
+      "kind": "cargo"
     }
   ],
   "links": [
@@ -2642,6 +2692,28 @@
           "side": "s"
         }
       ]
+    },
+    {
+      "id": "cargo-lift-1",
+      "name": "Cargo",
+      "wing": "main",
+      "kind": "goods-lift",
+      "rect": [56, 134, 62, 138],
+      "stops": [
+        { "deck": 1, "room": "cargolift", "side": "w" },
+        { "deck": 2, "room": "cargo", "side": "w" }
+      ]
+    },
+    {
+      "id": "cargo-lift-2",
+      "name": "Cargo",
+      "wing": "main",
+      "kind": "goods-lift",
+      "rect": [56, 139, 62, 143],
+      "stops": [
+        { "deck": 1, "room": "cargolift", "side": "w" },
+        { "deck": 2, "room": "cargo", "side": "w" }
+      ]
     }
   ],
   "berths": [
@@ -2743,7 +2815,8 @@
       "at": [14, 30],
       "normal": [-1, 0],
       "maxClass": "M",
-      "lane": "freight"
+      "lane": "freight",
+      "approachLights": true
     },
     {
       "id": "REFIT",
@@ -2764,6 +2837,27 @@
       "normal": [0, 1],
       "maxClass": "S",
       "lane": "people"
+    },
+    {
+      "id": "EVA-S",
+      "wing": "main",
+      "room": "street",
+      "kind": "eva",
+      "at": [59, 20],
+      "normal": [0, -1],
+      "maxClass": "S",
+      "lane": "freight"
+    },
+    {
+      "id": "C1",
+      "wing": "main",
+      "room": "cargo",
+      "kind": "cargo",
+      "at": [41, 144],
+      "normal": [0, 1],
+      "maxClass": "L",
+      "lane": "cargo",
+      "approachLights": true
     }
   ],
   "lanes": [
@@ -2809,6 +2903,16 @@
       "points": [
         [385, 40],
         [228, 40]
+      ]
+    },
+    {
+      "id": "cargo",
+      "district": "freight",
+      "width": 22,
+      "oneWay": false,
+      "points": [
+        [-165, 164],
+        [10, 164]
       ]
     }
   ],
@@ -4856,6 +4960,116 @@
       "kind": "scanner-gate",
       "at": [134.3, 103.5],
       "rotationDeg": 0
+    }
+  ],
+  "outside": [
+    {
+      "id": "turret-1",
+      "kind": "turret",
+      "at": [6, 146],
+      "mount": [14, 132],
+      "rotationDeg": 138,
+      "holdFire": { "lanes": ["cargo", "people"], "berths": ["C1"] }
+    },
+    {
+      "id": "turret-2",
+      "kind": "turret",
+      "at": [4, 8],
+      "mount": [16, 20],
+      "rotationDeg": 223,
+      "holdFire": { "moorings": ["mooring-1"] }
+    },
+    {
+      "id": "turret-3",
+      "kind": "turret",
+      "at": [212, 12],
+      "mount": [196, 18],
+      "rotationDeg": 320,
+      "holdFire": { "moorings": ["mooring-1"] }
+    },
+    {
+      "id": "turret-4",
+      "kind": "turret",
+      "at": [232, 156],
+      "mount": [220, 137],
+      "rotationDeg": 40
+    },
+    {
+      "id": "turret-5",
+      "kind": "turret",
+      "at": [74, 6],
+      "mount": [84, 14],
+      "rotationDeg": 252,
+      "holdFire": { "moorings": ["mooring-1"] }
+    },
+    {
+      "id": "turret-6",
+      "kind": "turret",
+      "at": [204, -14],
+      "mount": [194, 0],
+      "rotationDeg": 297,
+      "holdFire": { "moorings": ["mooring-1"] }
+    },
+    { "id": "shield-pylon-1", "kind": "shield-pylon", "at": [-10, 122] },
+    { "id": "shield-pylon-2", "kind": "shield-pylon", "at": [2, 60] },
+    { "id": "shield-pylon-3", "kind": "shield-pylon", "at": [100, -14] },
+    { "id": "shield-pylon-4", "kind": "shield-pylon", "at": [150, -14] },
+    { "id": "shield-pylon-5", "kind": "shield-pylon", "at": [234, 80] },
+    { "id": "shield-pylon-6", "kind": "shield-pylon", "at": [117, 150] },
+    {
+      "id": "mooring-1",
+      "kind": "mooring",
+      "at": [95, -70],
+      "airlock": "EVA-S"
+    },
+    {
+      "id": "hold-people",
+      "kind": "hold",
+      "at": [-105, 214],
+      "lane": "people"
+    },
+    {
+      "id": "hold-freight",
+      "kind": "hold",
+      "at": [-105, 112],
+      "lane": "freight"
+    },
+    { "id": "hold-big", "kind": "hold", "at": [318, 132], "lane": "big" },
+    { "id": "hold-cargo", "kind": "hold", "at": [-195, 134], "lane": "cargo" }
+  ],
+  "cargoBays": [
+    {
+      "id": "C1",
+      "berth": "C1",
+      "landing": [20, 134, 54, 143],
+      "lifts": ["cargo-lift-1", "cargo-lift-2"],
+      "store": { "room": "ware", "rect": [66, 104, 90, 124] },
+      "emitters": [
+        {
+          "id": "C1-beam-1",
+          "component": "tractor-projector.sm",
+          "at": [23, 144],
+          "upM": 3.7
+        },
+        {
+          "id": "C1-beam-2",
+          "component": "tractor-projector.sm",
+          "at": [35, 144],
+          "upM": 3.7
+        },
+        {
+          "id": "C1-beam-3",
+          "component": "tractor-projector.sm",
+          "at": [47, 144],
+          "upM": 3.7
+        },
+        {
+          "id": "C1-beam-4",
+          "component": "tractor-projector.sm",
+          "at": [59, 144],
+          "upM": 3.7
+        }
+      ]
     }
   ]
 }

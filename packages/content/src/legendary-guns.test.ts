@@ -31,7 +31,7 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
       INVENTORY_PHYSICAL_DEFINITIONS.find((p) => p.id === "inventory:" + id)
         ?.massKg,
     ).toBe(item.massKg);
-    expect(OPERATOR_ITEM_KITS["legendary-guns"]).toContain(id);
+    expect(OPERATOR_ITEM_KITS["unique-guns"]).toContain(id);
   });
 
   it("is held, carried in the bag and heard like its class", () => {

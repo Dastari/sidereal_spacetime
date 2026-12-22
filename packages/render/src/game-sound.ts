@@ -150,7 +150,8 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
 
   const held = new Map<AudioBufferSourceNode, () => void>();
   const loading = new Set<SoundCue>();
-  function play(cue: SoundCue, level = 1, pan = 0, delay = 0) {
+  /** `rate` fits a clip to a longer or shorter movement of the same kind. */
+  function play(cue: SoundCue, level = 1, pan = 0, delay = 0, rate = 1) {
     if (disposed || !Number.isFinite(level) || level <= 0) return;
     const now = ctx.currentTime,
       ui = uiCues.has(cue);
@@ -173,7 +174,13 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
           ctx.currentTime - now < 0.18 &&
           samples.ready(cue)
         )
-          play(cue, level, pan, Math.max(0, delay - (ctx.currentTime - now)));
+          play(
+            cue,
+            level,
+            pan,
+            Math.max(0, delay - (ctx.currentTime - now)),
+            rate,
+          );
       });
       return;
     }
@@ -189,7 +196,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
     voice.buffer = take.buffer;
     if (!ui && !critical.has(cue)) {
       voice.playbackRate.value =
-        1 + (Math.random() - 0.5) * (cue === "step" ? 0.21 : 0.088);
+        rate + (Math.random() - 0.5) * (cue === "step" ? 0.21 : 0.088);
     }
     // Multiple hardpoints can emit on one frame. Leave room for warning
     // tones even when all of the simultaneous effects pan to one side.
