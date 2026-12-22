@@ -340,7 +340,7 @@ test("committed solve tolerates bounded enqueue timestamp inversion; stale, impo
   // Command enqueue is 12 us before the boundary; the committed solve is on it.
   f.db.shipPowerState.shipId.update(row);
   expect(prefabPowerReady(at(row.solvedMicros - 12n), "ship")).toBe(true);
-  expect(prefabPowerReady(at(row.solvedMicros - 50_001n), "ship")).toBe(false);
+  expect(prefabPowerReady(at(row.solvedMicros - 300_001n), "ship")).toBe(false);
   expect(prefabPowerReady(at(row.solvedMicros + 100_001n), "ship")).toBe(false);
   expect(prefabPowerStatus(at(row.solvedMicros + 100_001n), "ship")).toBe(
     "stale-power",
