@@ -13,6 +13,7 @@ import { createGroundAccess } from "./inventory-ground-access";
 import { retargetGroundPlacement } from "@sidereal/sim/ground-placement";
 import { recordItemMove } from "./lifecycle";
 import { itemDefinitions, commitPin } from "./item-definitions";
+import { requireItemLevel } from "./item-gear";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import { AMMO_REFILL_SPECS } from "@sidereal/content/weapon-ammunition";
 import { clearAim } from "./combat";
@@ -483,6 +484,7 @@ export function equip(
   if (slot === "back" || slot === "belt")
     requireBedEquipmentClearance(ctx, a.actor.id);
   if (item.equipmentSlot === slot) return;
+  requireItemLevel(ctx, a.actor.id, item);
   const previous = a.data.items.find((i) => i.equipmentSlot === slot);
   if (slot === "back") {
     const plan = (data: typeof a.data, destination?: string) =>

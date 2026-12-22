@@ -6,11 +6,20 @@
  * reducers resolve pins from the database (`packages/world/src/item-definitions.ts`).
  */
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
+import type { ItemQuality, ItemStat } from "./item-rolls";
 import { LAB_WEAPONS, type WeaponDefinition } from "./weapons";
 
 /** `id` is the instance UUID when known; without it the instance resolves as revision 1. */
 export type ItemInstanceRef = { id?: string; definitionId: string };
+/** Quality, level and stat points of a rolled item, and who made it. */
+export interface ItemRollView {
+  readonly quality: ItemQuality;
+  readonly itemLevel: number;
+  readonly points: Readonly<Partial<Record<ItemStat, number>>>;
+  readonly makerName: string;
+}
 export interface ItemPresentationSource {
+  roll?(instance: ItemInstanceRef): ItemRollView | undefined;
   item(instance: ItemInstanceRef): InventoryDefinition | undefined;
   weapon(instance: ItemInstanceRef): WeaponDefinition | undefined;
 }
@@ -31,4 +40,10 @@ export function weaponDefinitionOf(
 ): WeaponDefinition | undefined {
   if (!instance) return undefined;
   return source ? source.weapon(instance) : LAB_WEAPONS[instance.definitionId];
+}
+/** The roll of an item the viewer can see. None: standard issue, or only a model. */
+export function itemRollOf(
+  instance: ItemInstanceRef | undefined,
+): ItemRollView | undefined {
+  return instance && source?.roll?.(instance);
 }

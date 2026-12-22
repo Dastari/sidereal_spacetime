@@ -42,6 +42,7 @@ import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
 import { recordItemMove } from "./lifecycle";
+import { createRoll, forgetRoll } from "./item-rolls";
 import { spaceObserver } from "./shared-world-views";
 export {
   visibleSalvageContainerProjection,
@@ -441,6 +442,8 @@ export function spawnShipWreckSalvage(
   y: number,
   lootTableJson?: string,
   cause?: { readonly causationId: string; readonly actorId?: string },
+  /** Item level of what the loot table gives. */
+  lootLevel = 1,
 ): SalvageRow {
   if (!systemId) fail("Ship wreck requires a valid system ID");
   let cell: { cellX: number; cellY: number };
@@ -631,6 +634,14 @@ export function spawnShipWreckSalvage(
         y: slot.y,
         rotated: slot.rotated,
         quantity: drop.quantity,
+      });
+      createRoll(ctx, {
+        itemId,
+        definitionId: drop.itemId,
+        level: lootLevel,
+        source: "found",
+        event: `wreck:${salvageId}:${placedItems}`,
+        characterId: cause?.actorId,
       });
       if (ctx.db.inventoryItemMembership) {
         ctx.db.inventoryItemMembership.insert({
@@ -1021,6 +1032,7 @@ export function expireSalvageContainers(ctx: Context) {
         ctx.db.inventoryItemMembership.itemId.delete(item.id);
       if (ctx.db.inventoryItemPin?.itemId.find(item.id))
         ctx.db.inventoryItemPin.itemId.delete(item.id);
+      forgetRoll(ctx, item.id);
     }
 
     if (ctx.db.inventoryContainerScope?.containerId.find(row.containerId))

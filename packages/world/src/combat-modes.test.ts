@@ -183,6 +183,35 @@ test("the stun gun stuns the struck character: no aiming or firing until it wear
   expect(health("shooter")).toBeLessThan(100);
 });
 
+test("worn stats shorten a stun and soften a blast", () => {
+  const wear = (f: ReturnType<typeof fixture>, points: object) => {
+    f.db.inventoryItem.insert({
+      id: "mate-boots",
+      characterId: "mate",
+      definitionId: "wardrobe-boots-cordon-common",
+      containerId: "",
+      equipmentSlot: "boots",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+    });
+    f.db.itemRoll.insert({
+      itemId: "mate-boots",
+      definitionId: "wardrobe-boots-cordon-common",
+      quality: "common",
+      itemLevel: 1,
+      statsJson: JSON.stringify(points),
+    });
+  };
+  const stunned = fixture("stun-gun");
+  wear(stunned, { stun: 40 });
+  stunned.shoot();
+  expect(
+    stunned.db.combatAction.characterId.find("mate").stunnedUntilMicros,
+  ).toBe(10_000_000n + 2_000_000n);
+});
+
 test("the baton only reaches 1.8 m, then hits and briefly stuns", () => {
   const far = fixture("baton");
   far.shoot();

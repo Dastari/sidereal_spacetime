@@ -12,7 +12,13 @@ import { crewWardrobeItem, evaRating } from "@sidereal/content/crew-wardrobe";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
-import { weaponDefinitionOf } from "@sidereal/content/item-presentation";
+import {
+  itemRollOf,
+  weaponDefinitionOf,
+  type ItemRollView,
+} from "@sidereal/content/item-presentation";
+import { ITEM_STATS, type ItemStat } from "@sidereal/content/item-rolls";
+import { requiredLevel, rollModel, statFigure } from "@sidereal/sim/item-rolls";
 import { drawSurface } from "./kit/display/card";
 import { drawHintRow } from "./kit/display/input-hint";
 import {
@@ -22,7 +28,7 @@ import {
   textWidth,
 } from "./kit/display/text";
 import { placePopup, popupPanel } from "./kit/overlays/place";
-import { ITEM_RARITY_PALETTES, itemRarity, rarityLabel } from "./item-frame";
+import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import type { Rect } from "./layout";
 import { drawRarity } from "./slot-grid";
 import { palette, type CanvasUI } from "./toolkit";
@@ -91,11 +97,12 @@ function weaponStats(
   const mode = weaponMode(w);
   const calibre = weaponCalibre(id);
   const rate = 1000 / Math.max(1, w.cooldownMs);
+  const damage = Math.round(w.damage * 10) / 10;
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
   const stats: [string, string][] = [
     [
       mode === "thrown" ? "Blast damage" : "Damage",
-      mode === "pellets" ? `${w.pellets} × ${w.damage}` : `${w.damage}`,
+      mode === "pellets" ? `${w.pellets} × ${damage}` : `${damage}`,
     ],
     ["Fire rate", `${rate >= 10 ? rate.toFixed(0) : rate.toFixed(1)} / s`],
     [
@@ -279,15 +286,35 @@ export function itemDetails(
   };
 }
 
-/** What the server will one day add to an item. Nothing sets these yet, so the
- * card leaves no gap for them. */
-export interface ItemExtras {
-  /** Under the type line. */
-  readonly level?: string;
-  /** Between the heading and the statistics. */
-  readonly effects?: readonly string[];
+/** Level and stats of one real item, in the words of the card. A model that can roll but has no roll
+ * is standard issue; anything else gets no line. */
+function itemRollText(
+  d: InventoryDefinition,
+  roll: ItemRollView | undefined,
+  real: boolean,
+) {
+  if (!roll)
+    return real && rollModel(d.id)
+      ? { level: "Standard issue", effects: [], maker: "" }
+      : undefined;
+  const needed = requiredLevel(roll.itemLevel);
+  return {
+    level:
+      `Item level ${roll.itemLevel}` +
+      (needed > 1 ? ` · Needs level ${needed}` : ""),
+    maker: roll.makerName,
+    effects: (Object.keys(ITEM_STATS) as ItemStat[]).flatMap((stat) => {
+      const figure = statFigure(stat, roll.points[stat] ?? 0),
+        { unit, label } = ITEM_STATS[stat];
+      return figure ? [`+${figure}${unit} ${label}`] : [];
+    }),
+  };
 }
-export interface ItemCardOptions extends ItemExtras {
+export interface ItemCardOptions {
+  /** The item itself. Without it the card shows the model only. */
+  readonly itemId?: string;
+  /** Its roll, where it is not one of the player's items. */
+  readonly roll?: ItemRollView;
   readonly icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
   readonly weapon?: WeaponDefinition;
   readonly quantity?: number;
@@ -307,6 +334,10 @@ export function itemCard(
   room = Infinity,
 ) {
   const data = itemDetails(d, options.weapon);
+  const roll =
+    options.roll ?? itemRollOf({ id: options.itemId, definitionId: d.id });
+  const own = itemRollText(d, roll, !!options.itemId);
+  const quality = roll?.quality ?? itemRarity(d.id);
   const inner = width - CARD_PAD * 2;
   const name = clampLines(ui, d.name, inner - 78, 2, 20, "label").lines;
   const quantity = options.quantity ?? 1;
@@ -322,6 +353,7 @@ export function itemCard(
     { label: quantity > 1 ? "Stack mass" : "Mass", value: mass },
     { label: "Size", value: `${d.width} × ${d.height}` },
     ...(quantity > 1 ? [{ label: "Quantity", value: String(quantity) }] : []),
+    ...(own?.maker ? [{ label: "Made by", value: own.maker }] : []),
   ].map((f) =>
     f.label === "Equipment slot"
       ? { label: "Slot", value: sentence(f.value) }
@@ -334,12 +366,13 @@ export function itemCard(
         inner / columns - 10,
     );
   const columns = fits(3) ? 3 : 2;
-  const rarity = rarityLabel(d.id);
+  const rarity =
+    quality === "common" ? "" : ITEM_RARITY_PALETTES[quality].label;
   const headH = Math.max(
     64,
-    name.length * 23 + 22 + (rarity ? 19 : 0) + (options.level ? 19 : 0),
+    name.length * 23 + 22 + (rarity ? 19 : 0) + (own ? 19 : 0),
   );
-  const effects = (options.effects ?? []).flatMap(
+  const effects = (own?.effects ?? []).flatMap(
     (text) => clampLines(ui, text, inner, 2, 15, "label").lines,
   );
   const effectsH = effects.length ? effects.length * 21 + 13 : 0;
@@ -357,7 +390,7 @@ export function itemCard(
       let y = r.y + CARD_PAD;
       const art = { x, y, w: 64, h: 64 };
       drawSurface(ui, art, { kind: "inset" });
-      drawRarity(ui, art, itemRarity(d.id), { cut: 9 });
+      drawRarity(ui, art, quality, { cut: 9 });
       options.icon(ui, d, { x: x + 5, y: y + 5, w: 54, h: 54 });
       name.forEach((line, i) =>
         drawText(ui, line, x + 78, y + i * 23, {
@@ -370,7 +403,7 @@ export function itemCard(
       if (rarity)
         drawText(ui, rarity, x + 78, type - 19, {
           size: 15,
-          color: ITEM_RARITY_PALETTES[itemRarity(d.id)].edge,
+          color: ITEM_RARITY_PALETTES[quality].edge,
           width: inner - 78,
         });
       drawText(ui, data.label, x + 78, type, {
@@ -378,8 +411,8 @@ export function itemCard(
         color: data.usable ? palette.blue : palette.gold,
         width: inner - 78,
       });
-      if (options.level)
-        drawText(ui, options.level, x + 78, type + 19, {
+      if (own)
+        drawText(ui, own.level, x + 78, type + 19, {
           size: 14,
           color: palette.muted,
           width: inner - 78,

@@ -1,0 +1,48 @@
+/**
+ * Rolled items (wiki `Design/Features/Proposed/RPG Item Rolls and Uniques`). All private and beside
+ * `inventory_item`, which keeps its shape. An item without a roll is "Standard issue": the figures
+ * of its model, and no level needed.
+ */
+import { table, t } from "spacetimedb/server";
+
+export const itemRoll = table(
+  { name: "item_roll" },
+  {
+    itemId: t.string().primaryKey(),
+    definitionId: t.string(),
+    quality: t.string(),
+    itemLevel: t.u32(),
+    /** Points of each stat, never finished figures: `ITEM_STATS` says what they buy. */
+    statsJson: t.string(),
+    makerId: t.string(),
+    /** The maker's name on the day it was made. */
+    makerName: t.string(),
+    /** "found", "crafted" or "test": which quality odds the seed was read with. */
+    source: t.string(),
+    /** An operator named the quality; the seed decided the rest. */
+    qualityChosen: t.bool(),
+    ruleRevision: t.u32(),
+    seed: t.string(),
+    rolledMicros: t.u64(),
+  },
+);
+
+/** One row for each item an event made. It stays when the item is gone, so the event cannot make it
+ * again. */
+export const itemOrigin = table(
+  { name: "item_origin" },
+  {
+    /** The event and the number of the item within it. */
+    eventKey: t.string().primaryKey(),
+    itemId: t.string(),
+    source: t.string(),
+    characterId: t.string(),
+    createdMicros: t.u64(),
+  },
+);
+
+/** One row: the current link of the private hash chain that seeds come from. */
+export const itemRollChain = table(
+  { name: "item_roll_chain" },
+  { id: t.u8().primaryKey(), link: t.string() },
+);

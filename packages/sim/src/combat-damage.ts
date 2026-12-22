@@ -181,9 +181,11 @@ export function armorRatingForDefinition(
  * Deterministic total combat damage mitigation across equipped items.
  * Fail-closed: deduplicates by `equipmentSlot` (at most one piece per slot counts),
  * sums positive slot ratings, clamps to `[0, MAX_CHARACTER_ARMOR_MITIGATION]`, and rounds to 4 decimals.
+ * `rolled` is the armour stat of the worn items, as a fraction; the same limit holds for the sum.
  */
 export function characterArmorMitigation(
   equipped: Iterable<EquippedArmorItem>,
+  rolled = 0,
 ): CharacterArmorMitigation {
   const seenSlots = new Set<string>();
   let total = 0;
@@ -201,7 +203,7 @@ export function characterArmorMitigation(
     }
   }
   const mitigation = round4(
-    Math.max(0, Math.min(MAX_CHARACTER_ARMOR_MITIGATION, total)),
+    Math.max(0, Math.min(MAX_CHARACTER_ARMOR_MITIGATION, total + rolled)),
   );
   return { mitigation, pieces };
 }
@@ -271,6 +273,7 @@ const finite = (v: number) => Number.isFinite(v) && v >= 0;
 export function settledVitals(
   v: CharacterVitals,
   now: bigint,
+  perSecond = REGEN_PER_SECOND,
 ): CharacterVitals {
   if (!finite(v.health) || !(v.maxHealth > 0)) throw Error("Invalid vitals");
   if (v.state === "dead") return v;
@@ -284,7 +287,7 @@ export function settledVitals(
     ...v,
     health: Math.min(
       v.maxHealth,
-      v.health + (Number(now - regenFrom) / 1e6) * REGEN_PER_SECOND,
+      v.health + (Number(now - regenFrom) / 1e6) * perSecond,
     ),
     checkpointMicros: now,
   };

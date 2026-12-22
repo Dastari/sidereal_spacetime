@@ -29,6 +29,7 @@ import {
   stationSight,
 } from "./station-visit";
 import { commitPin } from "./item-definitions";
+import { missingItemLevel } from "./item-gear";
 import { recordItemMove, recordLifecycleEvent } from "./lifecycle";
 import { resolveCargoAccess } from "./scoped-inventory";
 import {
@@ -105,6 +106,7 @@ export function transferItem(
         !args.containerId &&
         ground(a, item.containerId) &&
         a.defs.item(item).equipSlot === "back" &&
+        !missingItemLevel(ctx, a.actor.id, item) &&
         !a.data.items.some((i) => i.equipmentSlot === "back")
       ) {
         equip(ctx, a, item.id);
@@ -555,6 +557,7 @@ export function pickupGroundItem(
         !args.destinationContainerId &&
         a.defs.item(item).equipSlot === "back" &&
         (item.quantity ?? 1) === 1 &&
+        !missingItemLevel(ctx, a.actor.id, item) &&
         !a.data.items.some((i) => i.equipmentSlot === "back")
       ) {
         requireBedEquipmentClearance(ctx, a.actor.id);

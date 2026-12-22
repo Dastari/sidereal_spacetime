@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   clearItemFrameStampCache,
   drawItemFrame,
-  itemRarity,
   type ItemRarity,
 } from "./item-frame";
 
@@ -279,9 +278,3 @@ test.each([true, false])(
     expect(stamps[0]).not.toBe(stamps[1]);
   },
 );
-
-test("a Unique gun is epic, whatever old word its live id carries", () => {
-  expect(itemRarity("legend-hr12-bailiff")).toBe("epic");
-  expect(itemRarity("wardrobe-epic-any")).toBe("epic");
-  expect(itemRarity("wardrobe-legend-any")).toBe("legendary");
-});

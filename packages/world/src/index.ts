@@ -336,6 +336,8 @@ import {
 } from "./component-catalog-tables";
 import * as componentCatalog from "./component-catalog";
 import * as itemDefinitionViews from "./item-definition-views";
+import * as itemRollTables from "./item-roll-tables";
+import * as itemRolls from "./item-rolls";
 import { resyncItemDefinitions } from "./item-definition-resync";
 import {
   contentDefinitionHead,
@@ -884,6 +886,7 @@ const db = schema(
     contentDefinitionReceipt,
     contentDefinitionUsage,
     inventoryItemPin,
+    ...itemRollTables,
     combatActionPin,
     componentCatalogSnapshot,
     interactionObjectPin,
@@ -2987,6 +2990,27 @@ export const ownItemDefinitionPins = db.view(
   t.array(itemDefinitionViews.itemPinProjection),
   auth.gameView(itemDefinitionViews.ownItemDefinitionPins),
 );
+/** Quality, item level and stats of the rolled items the viewer can see. No row: standard issue. */
+export const ownItemRolls = db.view(
+  { name: "own_item_rolls", public: true },
+  t.array(itemRolls.itemRollProjection),
+  auth.gameView(itemRolls.ownItemRolls),
+);
+/** Operator-only (deployment identity): one new rolled item in a character's bags. */
+export const operatorIssueRolledItem = db.reducer(
+  {
+    operationId: t.string(),
+    dryRun: t.bool(),
+    characterId: t.string(),
+    definitionId: t.string(),
+    itemLevel: t.u32(),
+    /** common, uncommon, rare, epic or legendary. Empty: drawn like a found item. */
+    quality: t.string(),
+  },
+  itemRolls.issueRolledItem,
+);
+/** Operator-only: fails, and names the items, when a roll does not match its seed. */
+export const operatorCheckItemRolls = db.reducer({}, itemRolls.checkItemRolls);
 /** Operator-only (deployment identity): move chosen instances to another published revision. */
 export const operatorResyncItemDefinitions = db.reducer(
   {

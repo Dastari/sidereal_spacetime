@@ -107,6 +107,7 @@ export const GAME_VIEW_KEYS = [
   "ownCarriedInventoryRevisions",
   "publishedItemDefinitions",
   "ownItemDefinitionPins",
+  "ownItemRolls",
   "componentCatalogSnapshots",
 ] as const;
 

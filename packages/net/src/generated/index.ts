@@ -117,11 +117,13 @@ import MoveCargoCarrierReducer from "./move_cargo_carrier_reducer";
 import MoveCargoContainerReducer from "./move_cargo_container_reducer";
 import MoveInventoryItemReducer from "./move_inventory_item_reducer";
 import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reducer";
+import OperatorCheckItemRollsReducer from "./operator_check_item_rolls_reducer";
 import OperatorFitShipStoresReducer from "./operator_fit_ship_stores_reducer";
 import OperatorImportContentSeedReducer from "./operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet_reducer";
 import OperatorInstallSentinelReducer from "./operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "./operator_issue_prefab_ship_reducer";
+import OperatorIssueRolledItemReducer from "./operator_issue_rolled_item_reducer";
 import OperatorPlaceCharacterReducer from "./operator_place_character_reducer";
 import OperatorPlaceStationReducer from "./operator_place_station_reducer";
 import OperatorRecoverStrandedEvaReducer from "./operator_recover_stranded_eva_reducer";
@@ -287,6 +289,7 @@ import OwnInventoryHotbarRow from "./own_inventory_hotbar_table";
 import OwnInventoryItemsRow from "./own_inventory_items_table";
 import OwnInventoryStateRow from "./own_inventory_state_table";
 import OwnItemDefinitionPinsRow from "./own_item_definition_pins_table";
+import OwnItemRollsRow from "./own_item_rolls_table";
 import OwnMapShipsRow from "./own_map_ships_table";
 import OwnMedkitUseRow from "./own_medkit_use_table";
 import OwnMissileLockRow from "./own_missile_lock_table";
@@ -790,6 +793,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnItemDefinitionPinsRow),
+  ownItemRolls: __table({
+    name: 'own_item_rolls',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnItemRollsRow),
   ownMapShips: __table({
     name: 'own_map_ships',
     indexes: [
@@ -1521,11 +1531,13 @@ const reducersSchema = __reducers(
   __reducerSchema("move_cargo_container", MoveCargoContainerReducer),
   __reducerSchema("move_inventory_item", MoveInventoryItemReducer),
   __reducerSchema("operator_assign_prefab_ship", OperatorAssignPrefabShipReducer),
+  __reducerSchema("operator_check_item_rolls", OperatorCheckItemRollsReducer),
   __reducerSchema("operator_fit_ship_stores", OperatorFitShipStoresReducer),
   __reducerSchema("operator_import_content_seed", OperatorImportContentSeedReducer),
   __reducerSchema("operator_install_faction_fleet", OperatorInstallFactionFleetReducer),
   __reducerSchema("operator_install_sentinel", OperatorInstallSentinelReducer),
   __reducerSchema("operator_issue_prefab_ship", OperatorIssuePrefabShipReducer),
+  __reducerSchema("operator_issue_rolled_item", OperatorIssueRolledItemReducer),
   __reducerSchema("operator_place_character", OperatorPlaceCharacterReducer),
   __reducerSchema("operator_place_station", OperatorPlaceStationReducer),
   __reducerSchema("operator_recover_stranded_eva", OperatorRecoverStrandedEvaReducer),

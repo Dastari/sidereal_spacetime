@@ -1,3 +1,5 @@
+import { rolledWeapon, rollItem } from "@sidereal/sim/item-rolls";
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { drawRepairStock } from "./repair-stock";
 import { createWindowGallery } from "./window-gallery";
 import { createDroneGallery } from "./drone-gallery";
@@ -1974,6 +1976,22 @@ export function createComponentGallery(
             const box = { ...r, w: Math.min(ITEM_CARD_WIDTH, r.w) };
             ui.panel(box, true);
             card.draw(box);
+          });
+          const roll = rollItem("gallery", "carbine", 34, "crafted", "epic")!;
+          const rolled = itemCard(
+            ui,
+            inventoryDefinition("carbine"),
+            Math.min(ITEM_CARD_WIDTH, cellWidth),
+            {
+              icon: drawInventoryIcon,
+              roll: { ...roll, makerName: "Kit" },
+              weapon: rolledWeapon(LAB_WEAPONS.carbine!, roll),
+            },
+          );
+          add(rolled.height, (r) => {
+            const box = { ...r, w: Math.min(ITEM_CARD_WIDTH, r.w) };
+            ui.panel(box, true);
+            rolled.draw(box);
           });
         }
         add(86, (r) => {

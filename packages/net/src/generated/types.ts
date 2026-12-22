@@ -2013,6 +2013,37 @@ export const InventoryStatus = __t.object("InventoryStatus", {
 });
 export type InventoryStatus = __Infer<typeof InventoryStatus>;
 
+export const ItemOrigin = __t.object("ItemOrigin", {
+  eventKey: __t.string(),
+  itemId: __t.string(),
+  source: __t.string(),
+  characterId: __t.string(),
+  createdMicros: __t.u64(),
+});
+export type ItemOrigin = __Infer<typeof ItemOrigin>;
+
+export const ItemRoll = __t.object("ItemRoll", {
+  itemId: __t.string(),
+  definitionId: __t.string(),
+  quality: __t.string(),
+  itemLevel: __t.u32(),
+  statsJson: __t.string(),
+  makerId: __t.string(),
+  makerName: __t.string(),
+  source: __t.string(),
+  qualityChosen: __t.bool(),
+  ruleRevision: __t.u32(),
+  seed: __t.string(),
+  rolledMicros: __t.u64(),
+});
+export type ItemRoll = __Infer<typeof ItemRoll>;
+
+export const ItemRollChain = __t.object("ItemRollChain", {
+  id: __t.u8(),
+  link: __t.string(),
+});
+export type ItemRollChain = __Infer<typeof ItemRollChain>;
+
 export const LegacyBodyAlias = __t.object("LegacyBodyAlias", {
   legacyBodyId: __t.string(),
   owner: __t.identity(),
@@ -2344,6 +2375,9 @@ export type OwnInventoryState = __Infer<typeof OwnInventoryState>;
 
 export const OwnItemDefinitionPins = __t.object("OwnItemDefinitionPins", {});
 export type OwnItemDefinitionPins = __Infer<typeof OwnItemDefinitionPins>;
+
+export const OwnItemRolls = __t.object("OwnItemRolls", {});
+export type OwnItemRolls = __Infer<typeof OwnItemRolls>;
 
 export const OwnMapShips = __t.object("OwnMapShips", {});
 export type OwnMapShips = __Infer<typeof OwnMapShips>;
@@ -5059,6 +5093,16 @@ export const VisibleItemDefinitionPin = __t.object("VisibleItemDefinitionPin", {
   weaponRevision: __t.u64(),
 });
 export type VisibleItemDefinitionPin = __Infer<typeof VisibleItemDefinitionPin>;
+
+export const VisibleItemRoll = __t.object("VisibleItemRoll", {
+  itemId: __t.string(),
+  definitionId: __t.string(),
+  quality: __t.string(),
+  itemLevel: __t.u32(),
+  statsJson: __t.string(),
+  makerName: __t.string(),
+});
+export type VisibleItemRoll = __Infer<typeof VisibleItemRoll>;
 
 export const VisibleMedkitUse = __t.object("VisibleMedkitUse", {});
 export type VisibleMedkitUse = __Infer<typeof VisibleMedkitUse>;

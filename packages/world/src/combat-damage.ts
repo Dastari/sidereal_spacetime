@@ -35,6 +35,7 @@ import {
   hitCharacter,
   mitigateCharacterDamage,
   settledVitals,
+  REGEN_PER_SECOND,
   conditionOf,
   type CharacterTarget,
 } from "@sidereal/sim/combat-damage";
@@ -43,6 +44,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { releaseForDeath, vitalsOf } from "./character-death";
 import { effectsOf, payShipDestroyed } from "./progression";
+import { wornFigures } from "./item-gear";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
 
@@ -143,7 +145,10 @@ function equippedArmorMitigationFor(
     }
   }
   if (equipped.length === 0) return 0;
-  return characterArmorMitigation(equipped).mitigation;
+  return characterArmorMitigation(
+    equipped,
+    wornFigures(ctx.db, characterId).armour / 100,
+  ).mitigation;
 }
 
 export function damageCharacter(
@@ -596,7 +601,12 @@ export function stepDamage(ctx: Context) {
       continue;
     if (evaExposureFor(ctx, row.characterId) !== "none") continue;
     if (now - row.checkpointMicros < 250_000n) continue;
-    const settled = settledVitals(vitalsOf(row), now);
+    const settled = settledVitals(
+      vitalsOf(row),
+      now,
+      REGEN_PER_SECOND *
+        (1 + wornFigures(ctx.db, row.characterId).recovery / 100),
+    );
     if (
       settled.health !== row.health ||
       settled.checkpointMicros !== row.checkpointMicros

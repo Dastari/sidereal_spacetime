@@ -25,4 +25,4 @@ export const CHARACTER_PREVIEW = {
     },
   ] as const,
 };
-export { ITEM_PRESENTATION, itemRarity } from "@sidereal/ui/item-frame";
+export { itemRarity } from "./item-frame";

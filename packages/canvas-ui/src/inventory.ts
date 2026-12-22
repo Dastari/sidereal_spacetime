@@ -1463,7 +1463,7 @@ export function createInventoryUI(
       drawSlot(ui, box, {
         hovered: ui.hover === id && !pending,
         selected: item.id === selected,
-        rarity: itemRarity(d.id),
+        rarity: itemRarity(d.id, item.id),
       });
     // An icon tile has the room to name its item; a footprint in the grid does not.
     const art = named ? { ...box, h: box.h - 20 } : box;
@@ -1491,7 +1491,7 @@ export function createInventoryUI(
       label:
         d.name +
         (item.quantity && item.quantity > 1 ? " × " + item.quantity : "") +
-        rarityLabel(d.id, ", "),
+        rarityLabel(d.id, ", ", item.id),
       rect: box,
       disabled: pending || dim,
     });
@@ -2632,6 +2632,7 @@ export function createInventoryUI(
     drawItemTooltip(ui, d, anchor, {
       icon: iconOf(state, item),
       weapon: weaponDefinitionOf(item),
+      itemId: item.id,
       quantity: item.quantity,
       hints: !acts
         ? undefined

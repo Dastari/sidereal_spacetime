@@ -31,6 +31,7 @@ import { isDead } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
 import { effectsOf } from "./progression";
+import { wornFigures } from "./item-gear";
 import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
@@ -251,7 +252,10 @@ function finish(ctx: Context, use: UseRow) {
   if (!row || vitals.health >= vitals.maxHealth) return end(ctx, use, "full");
   const healed = healCharacter(
     vitals,
-    effect.healAmount * (1 + effectsOf(ctx.db, use.characterId).medkitHealth),
+    effect.healAmount *
+      (1 +
+        effectsOf(ctx.db, use.characterId).medkitHealth +
+        wornFigures(ctx.db, use.characterId).medicine / 100),
     now,
   );
   ctx.db.characterVitals.characterId.update({ ...row, ...healed.vitals });

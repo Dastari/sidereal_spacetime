@@ -33,6 +33,7 @@ const PRIMARY: Record<string, string> = {
   inventoryContainerScope: "containerId",
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
+  itemRoll: "itemId",
   weaponEnergy: "itemId",
   armouryCopy: "itemId",
   armouryRounds: "weaponId",
@@ -221,6 +222,11 @@ test("a crate gives a test copy again and again, and one of a kind only once", (
   expect(isTestCopy(ctx, gun!.id)).toBe(true);
   expect(testItemsView(ctx)).toEqual([{ itemId: gun!.id }]);
   expect(() => take("c1", "carbine")).toThrow(/already have/);
+  // It is rolled at the taker's own level, leaves no receipt, and goes with the copy.
+  expect(db.itemRoll.rows).toEqual([
+    expect.objectContaining({ itemId: gun!.id, source: "test", itemLevel: 1 }),
+  ]);
+  expect(db.itemOrigin.rows).toHaveLength(0);
   take("c1", "ammo-mag-carbine");
   take("c1", "ammo-mag-carbine");
   const stacks = items("c1").filter(
@@ -247,6 +253,7 @@ test("everything in the catalogue can be taken by an empty-handed player", () =>
     expect(db.armouryCopy.rows).toHaveLength(0);
     expect(db.inventoryContainer.rows).toHaveLength(1);
     expect(db.inventoryItemPin.rows).toHaveLength(0);
+    expect(db.itemRoll.rows).toHaveLength(0);
   }
   // Only munitions that a ship carries.
   expect(heavy.every((id) => id.startsWith("ship-ammo-"))).toBe(true);

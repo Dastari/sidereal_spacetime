@@ -21,6 +21,9 @@ import {
   type ItemPin,
 } from "@sidereal/sim/pinned-definitions";
 
+import { rolledWeapon } from "@sidereal/sim/item-rolls";
+import { rollOf } from "./item-gear";
+
 type Db = Pick<ViewCtx<InferSchema<typeof world>>, "db">["db"];
 type Instance = { id: string; definitionId: string };
 export type PinnedItemDefinitions = ReturnType<typeof itemDefinitions>;
@@ -76,12 +79,14 @@ export function itemDefinitions(ctx: { db: Db }) {
       );
     return d;
   };
-  const weapon = (instance: Instance): WeaponDefinition | undefined =>
-    resolveWeaponDefinition(
+  const weapon = (instance: Instance): WeaponDefinition | undefined => {
+    const w = resolveWeaponDefinition(
       reader,
       instance.definitionId,
       pinOf(instance).weaponRevision,
     );
+    return w && rolledWeapon(w, rollOf(ctx.db, instance));
+  };
   const find = (instance: Instance): InventoryDefinition | undefined =>
     resolveItemDefinition(
       reader,

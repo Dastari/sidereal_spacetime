@@ -16,6 +16,7 @@ import {
 import handheldCatalog from "./crew-items-r001.json";
 import { AMMO_ITEM_DEFINITIONS, AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { REPAIR_RECIPES } from "./industry-core";
+import { markName } from "./item-rolls";
 import { GUN_ITEMS, gunIconUrl } from "./gun-items";
 import { LEGENDARY_GUNS } from "./legendary-guns";
 import { MILITARY_GUNS } from "./military-guns";
@@ -203,7 +204,7 @@ export const CHARACTER_ARMOR_DEFINITIONS: readonly InventoryDefinition[] =
 export const CREW_WARDROBE_DEFINITIONS: readonly InventoryDefinition[] =
   CREW_WARDROBE.map((w) => ({
     id: WARDROBE_DEFINITION_PREFIX + w.id,
-    name: w.name,
+    name: markName(w.name),
     width: w.grid[0],
     height: w.grid[1],
     massKg: w.massKg,

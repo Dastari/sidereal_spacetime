@@ -47,13 +47,7 @@ export const itemPinProjection = t.row("VisibleItemDefinitionPin", {
 /** Explicit pins of the viewer's own characters' items and of cargo they can reach. Items without
  * a row pin revision 1 (created before X-2). */
 export function ownItemDefinitionPins(ctx: ReadContext) {
-  const ids = new Set<string>();
-  for (const character of activeCharacterListFor(ctx.db, ctx.sender))
-    for (const item of ctx.db.inventoryItem.by_character.filter(character.id))
-      ids.add(item.id);
-  for (const item of reachableCargoItems(ctx)) ids.add(item.id);
-  for (const item of visibleGroundItemsView(ctx)) ids.add(item.id);
-  return [...ids].flatMap((itemId) => {
+  return [...visibleItemIds(ctx)].flatMap((itemId) => {
     const pin = ctx.db.inventoryItemPin.itemId.find(itemId);
     return pin
       ? [
@@ -66,4 +60,14 @@ export function ownItemDefinitionPins(ctx: ReadContext) {
         ]
       : [];
   });
+}
+/** Items of the viewer's own characters, cargo in reach and visible ground items. */
+export function visibleItemIds(ctx: ReadContext) {
+  const ids = new Set<string>();
+  for (const character of activeCharacterListFor(ctx.db, ctx.sender))
+    for (const item of ctx.db.inventoryItem.by_character.filter(character.id))
+      ids.add(item.id);
+  for (const item of reachableCargoItems(ctx)) ids.add(item.id);
+  for (const item of visibleGroundItemsView(ctx)) ids.add(item.id);
+  return ids;
 }
