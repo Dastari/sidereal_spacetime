@@ -8,6 +8,8 @@ const WALL_REACH_M = 0.35;
 const WALL_RUN_M = 0.4;
 /** Reach from a short piece, such as the block where walls meet, to the rooms that touch it. */
 const WALL_BLOCK_REACH_M = 0.2;
+/** Inner walls are cut this little above the covers (1.75 m), the hull well above them (2 m). */
+const INNER_CUT_BAND_M = 0.05;
 /** Reach through an exterior wall from its cabin face to open space. */
 const HULL_REACH_M = 0.95;
 /** A fitted placement larger than this is a run (pipes, cables): sort it triangle by triangle. */
@@ -186,9 +188,13 @@ export function sortTriangles(
           look(x, y + reachY);
           look(x, y - reachY);
         }
-        return !outside;
       });
-      return outside ? ALWAYS : groupOf(seen);
+      // An inner wall ends in the hull. Its cut top there stands just above the covers and still
+      // belongs to the rooms at its sides; the hull itself is cut higher.
+      const top = Math.max(p[1], p[4], p[7]);
+      const innerCut =
+        top > COVER_HEIGHT_M && top < COVER_HEIGHT_M + INNER_CUT_BAND_M;
+      return outside && !(innerCut && seen.length > 1) ? ALWAYS : groupOf(seen);
     }
     const side = facing(triangle, nx, ny, nz);
     const dx = (nx / (length * across)) * (side || 1),

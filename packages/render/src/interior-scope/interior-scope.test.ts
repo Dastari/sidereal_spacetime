@@ -303,6 +303,19 @@ describe("ship triangles by room", () => {
     expect(seenFrom(2)).toEqual(["hall", "left"]);
   });
 
+  it("hides the end of a wall between two hidden rooms where it meets the hull", () => {
+    const up: [number, number, number] = [0, 0, 1];
+    // The wall at x = 4 meets the hull at y = 0; the hull top is cut higher.
+    const { seenFrom } = parts([
+      { corners: floor(3.9, 0.05, 4.1, 0.25, 1.75), normal: up, role: "wall" },
+      { corners: floor(3.9, -0.1, 4.1, 0.1, 2), normal: up, role: "hull" },
+      { corners: floor(1, -0.1, 3, 0.1, 2), normal: up, role: "hull" },
+    ]);
+    expect(seenFrom(0)).toEqual(["a", "b"]);
+    expect(seenFrom(1)).toBe("always");
+    expect(seenFrom(2)).toBe("always");
+  });
+
   it("packs exactly the drawn triangles and keeps the source untouched", () => {
     const up: [number, number, number] = [0, 0, 1];
     const { sorted, indices } = parts([
