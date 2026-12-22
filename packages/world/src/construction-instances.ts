@@ -7,7 +7,10 @@ import {
   stationVisitorPositionAllowed,
 } from "./station-hosting";
 import { recordSpawn } from "./lifecycle";
-import { commitFlightCharacter } from "./construction-flight-dirty";
+import {
+  commitFlightCharacter,
+  commitWalkingCharacter,
+} from "./construction-flight-dirty";
 import { qualifiedConstructionReviewEntry } from "./construction-review-entry";
 import {
   saveNativeReviewOrigin,
@@ -1095,7 +1098,7 @@ export function stepActor(
     next.position[0] !== actor.localX || next.position[1] !== actor.localY;
   const sprinting = gravity && command.sprint && moved;
   if (moved || actor.sprinting !== sprinting)
-    commitFlightCharacter(
+    commitWalkingCharacter(
       ctx,
       {
         ...actor,
