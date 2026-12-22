@@ -538,7 +538,7 @@
         "dark": "rubber",
         "visor": "visor"
       },
-      "fixedGlow": true
+      "ownColours": true
     },
     "item.medkit_ampoule": {
       "class": "carry",

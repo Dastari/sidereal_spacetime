@@ -65,6 +65,16 @@ describe("one model per item", () => {
     }
   });
 
+  it("never asks for a removed picture of the first set", () => {
+    // Saved items can carry the old address of their own or of another item.
+    const saved = "/assets/crew/items/r001/icons/grid/medkit.png?revision=r001";
+    for (const { d, m } of modelled)
+      if (m?.key && !m.packed && !gunItem(d.id))
+        expect(itemModelIcon({ ...d, iconUrl: saved }), d.id).toBe(m.icon);
+    const own = "/assets/crew/other/picture.png";
+    expect(itemModelIcon({ ...modelled[0].d, iconUrl: own })).toBeUndefined();
+  });
+
   it("leaves no unused or second file beside the models", () => {
     const folder = repo + `assets/runtime/crew/${FIELD_ITEMS.revision}/`;
     expect(readdirSync(folder + "field").sort()).toEqual(

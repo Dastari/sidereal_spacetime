@@ -13,6 +13,7 @@ import {
   type StudyItem,
 } from "./crew-study";
 import {
+  HANDHELD_ASSET_BASE,
   INVENTORY_DEFINITIONS,
   REPAIR_STOCK_ITEM_IDS,
   type InventoryDefinition,
@@ -82,7 +83,9 @@ export function itemModel(d: {
 const CODE = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d.iconUrl]));
 /** The picture of an item's model, unless a published revision names another one. */
 export function itemModelIcon(d: InventoryDefinition): string | undefined {
-  return !d.iconUrl || d.iconUrl === CODE.get(d.id)
+  return !d.iconUrl ||
+    d.iconUrl === CODE.get(d.id) ||
+    d.iconUrl.startsWith(HANDHELD_ASSET_BASE)
     ? itemModel(d)?.icon
     : undefined;
 }
