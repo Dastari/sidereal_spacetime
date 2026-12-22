@@ -844,15 +844,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         kind: "label",
         id: "place",
         label: units(point.x) + "  /  " + units(point.y),
+        plain: true,
       });
     entries.push({
       kind: "label",
       id: "range",
       label: range(ship, point) + "   ·   " + bearing(ship, point),
+      plain: true,
     });
     const scan = id && contacts.get(id);
     if (scan)
-      entries.push({ kind: "label", id: "faction", label: standing(scan) });
+      entries.push({
+        kind: "label",
+        id: "faction",
+        label: standing(scan),
+        plain: true,
+      });
     if (id === "station" && actions.sentinelWaypoint)
       entries.push({
         id: "approach",
