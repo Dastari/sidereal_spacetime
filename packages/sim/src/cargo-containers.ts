@@ -1287,3 +1287,53 @@ export function hasClearDeckSightline(
       ),
   );
 }
+
+/** Placed deck containers as walking obstacles, appended to a resolved deck frame.
+ * The world step and the client's walk prediction both use this function. */
+export function cargoContainerCollision(
+  frame: DeckCollisionFrame,
+  rows: readonly {
+    readonly id: string;
+    readonly sizeClass: string;
+    readonly x: number;
+    readonly y: number;
+    readonly quarterTurns: number;
+  }[],
+  prefabOriginM?: readonly [number, number],
+): DeckCollisionFrame {
+  const obstacles: DeckObstacle[] = [];
+  const segments: DeckCollisionFrame["segments"][number][] = [];
+  for (const row of rows) {
+    const spec = cargoContainerSpec(row.sizeClass);
+    const size = spec && cargoFootprintForRotation(spec, row.quarterTurns);
+    if (!spec || !size) continue;
+    const id = `ship-cargo:${row.id}`;
+    const vertices = projectCargoFootprintToShipLocal({
+      x: row.x,
+      y: row.y,
+      width: size.width,
+      height: size.height,
+      quarterTurns: row.quarterTurns,
+      prefabOriginM,
+    }).polygonM.map(([x, y]) => [x, y] as [number, number]);
+    obstacles.push({
+      id,
+      definitionId: `cargo-container:${spec.sizeClass}`,
+      vertices,
+    });
+    vertices.forEach((a, i) =>
+      segments.push({
+        id: `${id}:${i}`,
+        a,
+        b: vertices[(i + 1) % vertices.length]!,
+        halfWidthM: 0,
+      }),
+    );
+  }
+  if (!obstacles.length) return frame;
+  return {
+    ...frame,
+    obstacles: [...frame.obstacles, ...obstacles],
+    segments: [...frame.segments, ...segments],
+  };
+}

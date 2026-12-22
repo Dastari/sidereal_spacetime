@@ -1671,6 +1671,23 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     },
+    // Starter clothing (2026-12-22): worn by every new character.
+    {
+      id: "inventory:wardrobe-basic-jumpsuit",
+      revision: 1,
+      kind: "inventory",
+      massKg: 0.9,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    },
+    {
+      id: "inventory:wardrobe-basic-deck-boots",
+      revision: 1,
+      kind: "inventory",
+      massKg: 0.65,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    },
     {
       id: "inventory:ammo-mag-sidearm",
       revision: 1,

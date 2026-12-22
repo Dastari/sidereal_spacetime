@@ -5,7 +5,7 @@
  * (crew, outfit, deck, camera, speed and time step) is the same. Binds 127.0.0.1 only.
  *
  *   node scripts/prefab-render-harness/crew-travel-capture.mjs --out DIR [--port 5488]
- *     [--passes before,after] [--views side,quarter,game] [--seconds 3.2] [--every 32] [--speed 4.8]
+ *     [--passes before,after] [--views side,quarter,rear,game] [--seconds 3.2] [--every 32] [--speed 4.8]
  *     [--prefab fed.l.bastion] [--start x,y] [--equip ids] [--body male] [--size 720x720] [--zoom 3.5]
  *     [--route start-walk-stop] [--hand definition-id]
  * A route walks its own legs from a standstill; without one the crew travel straight ahead.
@@ -31,6 +31,10 @@ const [X, Y] = opt("--start", "0,-8").split(",").map(Number);
 const VIEWS = {
   side: [0, 1.5, 5.4, 0.72],
   quarter: [0.9 - Math.PI / 2, 1.25, 5.4, 0.72],
+  rear: [1, 1.3, 5.4, 0.72],
+  head: [0, 1.5, 2.7, 1.2],
+  back: [0.3, 1.4, 3.2, 0.95],
+  flank: [0, 1.48, 3.2, 0.95],
   game: undefined,
 };
 const W1 = 4.8,
@@ -68,6 +72,28 @@ const ROUTES = {
     [1.1, { vx: -W1, aim: 0 }],
     [1.1, { vy: -W1, aim: 0 }],
     [0.8, { aim: 0 }],
+  ],
+  "look-level": [
+    [0.6, { vy: W1 }],
+    [1, { vy: S1, sprinting: true }],
+    [0.6, { aim: 0 }],
+    [0.6, { vy: W1, aim: 0 }],
+  ],
+  // Up to 16 degrees above level, on the spot and then on the move.
+  "aim-up": [
+    [0.6, { aim: 0, pitch: 0 }],
+    ...Array.from({ length: 16 }, (_, i) => [0.05, { aim: 0, pitch: i + 1 }]),
+    [0.8, { aim: 0, pitch: 16 }],
+    [1.3, { vy: W1, aim: 0, pitch: 16 }],
+    ...Array.from({ length: 16 }, (_, i) => [0.05, { aim: 0, pitch: 15 - i }]),
+    [0.5, { aim: 0, pitch: 0 }],
+  ],
+  slung: [
+    [0.5, rest],
+    [1.3, { vy: T1 }],
+    [1.4, { vy: W1 }],
+    [1.2, { vy: S1, sprinting: true }],
+    [0.8, rest],
   ],
   // A long weapon rides on the pack until it is aimed, so both hands hold it only while aiming.
   armed: [

@@ -4,6 +4,7 @@ import {
   type CharacterEquipmentSlot,
 } from "./character-components";
 import {
+  STARTER_CLOTHING,
   STUDY_WEARABLES,
   STUDY_EQUIPMENT_KITS,
   type StudyWearable,
@@ -46,6 +47,9 @@ export interface CrewWardrobeItem {
   helmet?: string;
   study?: StudyWearable["study"];
   pressureCoverage?: StudyWearable["pressureCoverage"];
+  /** Basic clothing. It takes the wearer's colour scheme instead of colours of its own,
+   * and role clothing shows over it. Looks only: no rule may read this. */
+  plain?: boolean;
   iconUrl?: string;
 }
 
@@ -201,6 +205,7 @@ export const LEGACY_CREW_WARDROBE: readonly CrewWardrobeItem[] = [
 export const CREW_WARDROBE: readonly CrewWardrobeItem[] = [
   ...LEGACY_CREW_WARDROBE,
   ...STUDY_WEARABLES,
+  ...STARTER_CLOTHING,
 ];
 
 export const WARDROBE_DEFINITION_PREFIX = "wardrobe-";
@@ -210,6 +215,15 @@ export function crewWardrobeItem(id: string): CrewWardrobeItem | undefined {
     : id;
   return CREW_WARDROBE.find((item) => item.id === key);
 }
+
+const PLAIN_CLOTHING = new Set(
+  CREW_WARDROBE.filter((item) => item.plain).map(
+    (item) => WARDROBE_DEFINITION_PREFIX + item.id,
+  ),
+);
+/** Whether an inventory definition id is basic clothing (`CrewWardrobeItem.plain`). */
+export const isPlainClothing = (id: string | undefined) =>
+  !!id && PLAIN_CLOTHING.has(id);
 
 /**
  * Maglock rule input: whether an equipped item (wardrobe id or inventory definition id) is a pair
