@@ -11,6 +11,7 @@ import {
   assignBerth,
   berthFrame,
   berthGroup,
+  berthInfo,
   berthOffers,
   berthState,
   captureProblem,
@@ -296,4 +297,25 @@ it("knows the 500 m no-weapons zone", () => {
   expect(inNoWeaponsZone(plan, [719, 70])).toBe(true);
   expect(inNoWeaponsZone(plan, [721, 70])).toBe(false);
   expect(inNoWeaponsZone(plan, [-400, -400])).toBe(false);
+});
+
+it("tells the boards about every berth, and names no ship that has only a reservation", () => {
+  const info = berthInfo(plan, [
+    { berthId: "N2", state: "assigned", shipName: "Secret" },
+    { berthId: "N3", state: "docked", shipName: "Wren" },
+    { berthId: "H1", state: "closed" },
+    { berthId: "H2", state: "departing" },
+  ]);
+  const of = (id: string) => info.find(({ berthId }) => berthId === id);
+  expect(info).toHaveLength(shipBerths(plan).length);
+  expect(of("N1")).toMatchObject({ state: "free", tone: "ok" });
+  expect(of("N2")).toEqual({
+    berthId: "N2",
+    state: "assigned",
+    tone: "warn",
+    lines: ["Reserved"],
+  });
+  expect(of("N3")).toMatchObject({ state: "docked", shipName: "Wren" });
+  expect(of("H1")).toMatchObject({ tone: "bad", lines: ["Closed"] });
+  expect(of("H2")).toMatchObject({ state: "leaving" });
 });

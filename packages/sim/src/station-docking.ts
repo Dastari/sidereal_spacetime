@@ -558,6 +558,50 @@ export type BerthPhase =
 export const berthHoldsShip = (phase: string) =>
   phase === "clamping" || phase === "docked" || phase === "releasing";
 
+/** A berth as the landing and departures boards show it. */
+export interface StationBerthInfo {
+  berthId: string;
+  shipName?: string;
+  state: "free" | "assigned" | "arriving" | "docked" | "leaving";
+  lines?: string[];
+  tone?: "ok" | "warn" | "bad";
+}
+/** Every berth of a plan with its accepted row, in the order of the plan. */
+export function berthInfo(
+  plan: StationPlan,
+  rows: Iterable<{ berthId: string; state: string; shipName?: string }>,
+): StationBerthInfo[] {
+  const byId = new Map([...rows].map((row) => [row.berthId, row]));
+  return shipBerths(plan).map(({ id: berthId }) => {
+    const row = byId.get(berthId),
+      phase = row?.state;
+    const known = row?.shipName ? { shipName: row.shipName } : {};
+    if (phase === "closed")
+      return { berthId, state: "free", tone: "bad", lines: ["Closed"] };
+    if (phase === "assigned")
+      return { berthId, state: "assigned", tone: "warn", lines: ["Reserved"] };
+    if (phase === "clamping")
+      return {
+        berthId,
+        ...known,
+        state: "arriving",
+        tone: "warn",
+        lines: ["Arriving"],
+      };
+    if (phase === "docked")
+      return { berthId, ...known, state: "docked", lines: ["Docked"] };
+    if (phase === "releasing" || phase === "departing")
+      return {
+        berthId,
+        ...known,
+        state: "leaving",
+        tone: "warn",
+        lines: ["Leaving"],
+      };
+    return { berthId, state: "free", tone: "ok", lines: ["Free"] };
+  });
+}
+
 /** How far the collar is out, 0 to 1. Bays have no collar: their ramp counts the same way. */
 export function collarExtension(phase: string, seconds: number) {
   const s = Math.max(0, Math.min(1, seconds / STATION_DOCKING.collarSeconds));

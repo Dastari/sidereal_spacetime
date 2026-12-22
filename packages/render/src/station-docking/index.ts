@@ -474,7 +474,7 @@ function createCollar(
   };
 }
 
-/** Berth numbers on the roofs, gate signs and HOLD marks: one texture, one draw. */
+/** Berth numbers over the collars, gate signs and HOLD marks: one texture, one draw. */
 function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   if (typeof document === "undefined") return;
   type Mark = { text: string; at: StationPoint; up: number; height: number };
@@ -489,15 +489,17 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       ({ id }) => id === plan.lanes.find((l) => l.id === laneId)?.district,
     );
   for (const berth of shipBerths(plan)) {
+    // Hangar roofs carry their numbers in print (`stationRoofPrints`).
+    if (berth.kind === "bay") continue;
     const f = berthFrame(plan, berth),
-      inM = berth.kind === "bay" ? 22 : 5.5,
+      inM = 5.5,
       at: StationPoint = [f.at[0] - f.out[0] * inM, f.at[1] - f.out[1] * inM];
     add(
       {
         text: berth.id,
         at,
         up: roofHeight(plan, at) + 0.6,
-        height: berth.kind === "bay" ? 13 : 7,
+        height: 7,
       },
       district(berth.lane)?.color ?? PALE,
     );
