@@ -11,8 +11,8 @@ export type PackMount = {
 };
 
 /** Whether a long weapon hangs beside a pack that has room there. Off, every weapon lies on the
- * back. The owner has not chosen yet. */
-export const CREW_SIDE_MOUNT = { on: false };
+ * back. The owner chose the side on 2026-12-23. */
+export const CREW_SIDE_MOUNT = { on: true };
 
 /** Packs that have something at work on their sides, jets for one, whatever their shape. */
 export const CREW_PACK_SIDES_IN_USE: readonly string[] = ["back.eva_jetpack"];
