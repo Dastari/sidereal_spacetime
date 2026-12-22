@@ -39,7 +39,8 @@ import {
 } from "./static-material-freeze";
 import { createDebugVisibilityRevision } from "./debug-visibility-revision";
 import { createShipGlowOccluders } from "./ship-glow-occluders";
-import { createLocalGlowController } from "./local-glow-controller";
+import { setStationGlow } from "./station/glow";
+import { createLocalGlowController, LOCAL_GLOW } from "./local-glow-controller";
 import { setMeshRole } from "./mesh-roles";
 import { legacyMeshRole, legacyCutawayFade } from "./legacy-mesh-role";
 import {
@@ -648,8 +649,12 @@ async function buildWorld(
           }),
       )
     : undefined;
+  // Stations are built before and after the bloom exists; the first ones wait.
+  const waitingStationLamps: Mesh[] = [];
+  let stationLamps = (mesh: Mesh) => void waitingStationLamps.push(mesh);
   const stationExteriors = createStationExteriors(scene, {
     pieces: () => stationPiecesFromKit(true),
+    onLamps: (mesh) => stationLamps(mesh),
     onError: (error) => console.warn("station exterior unavailable", error),
     crew: (root) =>
       createRemoteCrew(scene, root, {
@@ -774,6 +779,7 @@ async function buildWorld(
     } else if (options.station) {
       stationVessel = createStationVessel(scene, vesselRoot, options.station, {
         pieces: await stationPiecesOrPlain(),
+        onLamps: (mesh) => stationLamps(mesh),
       });
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
@@ -912,15 +918,21 @@ async function buildWorld(
   emissive.disableLighting = true;
   const emitters: Mesh[] = [];
   const glow = new GlowLayer("local-instruments", scene, {
-    mainTextureFixedSize: 512,
-    blurKernelSize: 24,
+    mainTextureFixedSize: LOCAL_GLOW.mainTextureFixedSize,
+    blurKernelSize: LOCAL_GLOW.blurKernelSize,
   });
-  glow.intensity = 0.4;
+  glow.intensity = LOCAL_GLOW.intensity;
   const localGlow = createLocalGlowController(
     glow,
     () => debugFeatures.snapshot().glow,
   );
   const includeLocalGlowMesh = (mesh: AbstractMesh) => localGlow.include(mesh);
+  stationLamps = (mesh) => {
+    if (mesh.isDisposed()) return;
+    localGlow.include(mesh);
+    setStationGlow(glow, mesh);
+  };
+  for (const mesh of waitingStationLamps.splice(0)) stationLamps(mesh);
   localGlow.sync();
   let flightEffects =
     !options.construction ||
@@ -2510,6 +2522,7 @@ async function buildWorld(
           loaded = input.station
             ? createStationVessel(scene, root, input.station, {
                 pieces: await stationPiecesOrPlain(),
+                onLamps: (mesh) => stationLamps(mesh),
               })
             : input.constructionEgress
               ? await loadNativeStairEgress(

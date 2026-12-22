@@ -1,4 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { SHIP_GLOW_PROFILE } from "../ship-glow-profile";
+import { setStationGlow } from "./glow";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -218,5 +222,42 @@ it("shows the real room through open glass from near by, and glow from afar", ()
   expect(synced).toEqual([["ann"], []]);
   drawn = from(100, 200);
   expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  engine.dispose();
+});
+
+it("names every mesh with lamps for the bloom, and no glass", () => {
+  const { scene, root, engine } = setup();
+  const lamps: AbstractMesh[] = [];
+  const view = createStationView(scene, root, KEYSTONE, {
+    onLamps: (mesh) => lamps.push(mesh),
+  });
+  view.update({
+    deck: 2,
+    player: [134, 80],
+    toCamera: [0, -1],
+    people: [{ deck: 2, x: 134, y: 80 }],
+    dt: Infinity,
+  });
+  expect(lamps.length).toBeGreaterThan(0);
+  for (const { material } of lamps)
+    expect(material?.name).toBe("station-solid");
+  const rooms = scene.meshes.filter(
+    ({ name, material }) =>
+      name.startsWith("station:") && material?.name === "station-solid",
+  );
+  expect(new Set(rooms.filter((mesh) => !lamps.includes(mesh)))).toEqual(
+    new Set(),
+  );
+  // Weaker than tools in the same layer: together as soft as a ship's.
+  const layer = {
+    intensity: 0.4,
+    setEffectIntensity: vi.fn(),
+  } as unknown as GlowLayer;
+  setStationGlow(layer, lamps[0] as Mesh);
+  expect(layer.setEffectIntensity).toHaveBeenCalledWith(
+    lamps[0],
+    SHIP_GLOW_PROFILE.intensity / 0.4,
+  );
+  view.dispose();
   engine.dispose();
 });

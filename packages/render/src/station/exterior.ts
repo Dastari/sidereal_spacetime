@@ -119,6 +119,7 @@ function buildExterior(
   pieces: StationPieceSet,
   materials: StationMaterials,
   fields: readonly StationRoofField[],
+  onLamps?: (mesh: Mesh) => void,
 ) {
   const { plan } = station;
   const near = new TransformNode("station-near", scene);
@@ -145,6 +146,7 @@ function buildExterior(
     mesh.parent = owner;
     mesh.material = material;
     setMeshRole(mesh, "remote");
+    if (material === materials.solid) onLamps?.(mesh);
     return mesh;
   };
   const turn = (wing: string) => {
@@ -327,6 +329,8 @@ export type StationPersonSeen = RemoteCrewState & { stationId: string };
 export function createStationExteriors(
   scene: Scene,
   options: {
+    /** Told about each new mesh with lamps, for the bloom. */
+    onLamps?: (mesh: Mesh) => void;
     /** Pieces still on their way: no station is drawn before they come. */
     pieces?:
       Partial<StationPieceSet> | (() => Promise<Partial<StationPieceSet>>);
@@ -396,6 +400,7 @@ export function createStationExteriors(
           pieces,
           materials,
           options.roofFields?.(structure.plan) ?? [],
+          options.onLamps,
         ),
       dispose() {
         this.crew?.dispose();
@@ -429,6 +434,7 @@ export function createStationExteriors(
           pieces,
           materials,
           true,
+          options.onLamps,
         );
         if (room) rooms.set(id, room);
       }

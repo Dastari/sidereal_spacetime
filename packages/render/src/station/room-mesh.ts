@@ -144,6 +144,8 @@ export function createStationRoom(
   /** Seen from space through glass: lit from outside, its doors shut, whole
    * walls only. */
   fromSpace = false,
+  /** Told about each new mesh with lamps, for the bloom. */
+  onLamps?: (mesh: Mesh) => void,
 ): StationRoomView | undefined {
   const layout = stationRoomLayout(station, roomId);
   if (!layout) return undefined;
@@ -181,6 +183,7 @@ export function createStationRoom(
     if (!fromSpace) mesh.layerMask |= COVERED;
     mesh.receiveShadows = false;
     setMeshRole(mesh, role);
+    if (material === materials.solid) onLamps?.(mesh);
     return [mesh];
   };
 

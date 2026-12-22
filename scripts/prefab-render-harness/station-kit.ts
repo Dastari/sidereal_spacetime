@@ -15,6 +15,10 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { createGlowOccluders } from "../../packages/render/src/glow-occluders";
+import { LOCAL_GLOW } from "../../packages/render/src/local-glow-controller";
+import { setStationGlow } from "../../packages/render/src/station/glow";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
@@ -56,11 +60,22 @@ sky.groundColor = new Color3(0.12, 0.13, 0.16);
 const sun = new DirectionalLight("key", new Vector3(-0.45, -1, -0.35), scene);
 sun.intensity = 1.3;
 cabinLighting(scene, [sky, sun]);
-// The game's own bloom leaves stations out; this is only to try one.
-if (params.has("glow")) {
-  const glow = new GlowLayer("glow", scene, { blurKernelSize: 32 });
-  glow.intensity = 0.5;
+// The game's bloom, unless ?noglow: only lamps of the station are on its list.
+const glow = params.has("noglow")
+  ? undefined
+  : new GlowLayer("glow", scene, {
+      mainTextureFixedSize: LOCAL_GLOW.mainTextureFixedSize,
+      blurKernelSize: LOCAL_GLOW.blurKernelSize,
+    });
+if (glow) {
+  glow.intensity = LOCAL_GLOW.intensity;
+  createGlowOccluders(glow);
 }
+const onLamps = (mesh: Mesh) => {
+  if (!glow) return;
+  glow.addIncludedOnlyMesh(mesh);
+  setStationGlow(glow, mesh);
+};
 
 interface Look {
   x: number;
@@ -86,9 +101,10 @@ void (async () => {
       planRevision: plan.revision,
       factionId: params.get("faction") ?? "federation",
     };
-  const view = createStationView(scene, root, input, { pieces }),
+  const view = createStationView(scene, root, input, { pieces, onLamps }),
     exteriors = createStationExteriors(scene, {
       pieces: () => stationPiecesFromKit(!params.has("near")),
+      onLamps,
     });
   async function look({
     x,
@@ -146,7 +162,25 @@ void (async () => {
       rooms: view.rooms.visible.size,
     };
   }
+  /** Middle frame time in ms, graphics work included, without and with the
+   * bloom. Frames of both kinds take turns, so a busy computer hits both. */
+  function time(pairs = 9) {
+    const pixel = new Uint8Array(4),
+      gl = engine._gl,
+      times: [number[], number[]] = [[], []];
+    for (let i = 0; i < pairs * 2; i++) {
+      if (glow) glow.isEnabled = i % 2 > 0;
+      const from = performance.now();
+      scene.render();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      times[i % 2]!.push(performance.now() - from);
+    }
+    return times.map((all) => all.sort((a, b) => a - b)[pairs >> 1]!);
+  }
   engine.runRenderLoop(() => scene.render());
-  Object.assign(window, { __kit: { look, scene, engine }, __kitReady: true });
+  Object.assign(window, {
+    __kit: { look, time, scene, engine, glow },
+    __kitReady: true,
+  });
 })();
 addEventListener("resize", () => engine.resize());

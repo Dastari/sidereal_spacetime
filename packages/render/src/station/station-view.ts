@@ -93,6 +93,8 @@ export function createStationView(
     /** How far a door is open, 0..1, when something else drives it. */
     doorOpen?: (id: string) => number | undefined;
     onChange?: () => void;
+    /** Told about each new mesh with lamps, for the bloom. */
+    onLamps?: (mesh: Mesh) => void;
   } = {},
 ) {
   const structure = hostedStation({ ...input, stationId: input.id });
@@ -162,6 +164,7 @@ export function createStationView(
       source.layerMask |= COVERED;
       setMeshRole(source, "wall");
       source.isVisible = false;
+      options.onLamps?.(source);
       sources.set(key, source);
     }
     for (const [from, to] of [
@@ -202,7 +205,16 @@ export function createStationView(
   function room(id: string) {
     let built = rooms.get(id);
     if (!built) {
-      built = createStationRoom(scene, parent, station, id, pieces, materials);
+      built = createStationRoom(
+        scene,
+        parent,
+        station,
+        id,
+        pieces,
+        materials,
+        false,
+        options.onLamps,
+      );
       if (built) {
         rooms.set(id, built);
         shown.set(id, []);

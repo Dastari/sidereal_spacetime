@@ -4,6 +4,13 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Node } from "@babylonjs/core/node";
 import type { Observer } from "@babylonjs/core/Misc/observable";
 
+/** The game's one bloom for effects, tools and stations. */
+export const LOCAL_GLOW = {
+  intensity: 0.4,
+  mainTextureFixedSize: 512,
+  blurKernelSize: 24,
+} as const;
+
 /** Deduplicates local glow emitter registration, cleans up disposed meshes from
  * `_includedOnlyMeshes`, and sleeps the GlowLayer when no emitter is active. */
 export function createLocalGlowController(
