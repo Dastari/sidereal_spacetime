@@ -16,6 +16,7 @@ import * as interactions from "./interactions";
 import * as inventory from "./inventory";
 import * as lifecycle from "./lifecycle";
 import { alignPilotLayout } from "./pilot-layout";
+import { giveStarterClothing } from "./personal-kit";
 import { isAwaitingShip } from "./ship-policy";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
 
@@ -180,6 +181,7 @@ export function hydrateAndConnectCharacter(
     },
     { connected: target.connected },
   );
+  giveStarterClothing(ctx, target.id);
   if (isAwaitingShip(target)) {
     ctx.db.character.id.update({ ...target, connected: true });
     return;
