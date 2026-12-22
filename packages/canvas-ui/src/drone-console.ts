@@ -19,6 +19,8 @@ import { createSelect, type ChoiceOption } from "./kit/choices";
 import { drawSlider } from "./kit/choices/sliders";
 import { drawSegmented } from "./kit/choices/toggles";
 import { createDataTable, type TableColumn } from "./kit/data";
+import { touching } from "./kit/data/interaction";
+import { GUTTER } from "./kit/data/scroll-area";
 import { drawButton, drawToggleButton } from "./kit/display/button";
 import { drawText } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
@@ -195,7 +197,7 @@ export function createDroneBoard(ui: CanvasUI, id: string) {
     label: "Damage board",
     columns: COLUMNS,
     keyOf: (s) => s.id,
-    state: { sort: [{ field: "dps", descending: true }], density: "compact" },
+    state: { sort: [{ column: "dps", descending: true }], density: "compact" },
     cardsBelow: 0,
   });
   return {
@@ -208,11 +210,10 @@ export function createDroneBoard(ui: CanvasUI, id: string) {
         });
         return;
       }
-      const head = Math.min(
-        Math.max(96, 38 + board.scores.length * 30),
-        r.h * 0.5,
-      );
-      table.draw({ ...r, h: head }, { rows: board.scores });
+      // The column titles, a row for each player and room for a scroll bar.
+      const rows = Math.max(2, board.scores.length) * (touching(ui) ? 44 : 30),
+        head = Math.min(34 + rows + GUTTER, r.h * 0.5);
+      table.draw({ ...r, h: head }, { rows: board.scores, toolbar: false });
       let y = r.y + head + 14;
       drawText(ui, "How they fell", r.x, y, { size: 16, width: r.w });
       y += 26;

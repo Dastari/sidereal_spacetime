@@ -12,6 +12,7 @@ import {
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
+import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import {
   armouryOf,
   FIXTURE_REACH_M,
@@ -23,7 +24,6 @@ import {
   hostedStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
-import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 
 export interface StationSpot {
@@ -139,9 +139,12 @@ export function openDroneService(
           ? undefined
           : "Drones are set up at the console in the ready room or in drone control.",
         scores: row?.scores ?? [],
-        falls: [...(row?.deaths ?? [])]
-          .reverse()
-          .map((d) => ({ ...d, how: HOW[d.how] ?? d.how })),
+        falls: [...(row?.deaths ?? [])].reverse().map((d) => ({
+          ...d,
+          drone: DRONES[d.droneType as DroneType]?.name ?? d.droneType,
+          weapon: inventoryDefinition(d.weaponId)?.name ?? d.weaponId,
+          how: HOW[d.how] ?? d.how,
+        })),
       };
     },
     {
@@ -167,16 +170,10 @@ export function openArmouryService(
 ): Service {
   const { db, reducers } = connection,
     ask = requests(connection, invalidate);
-  const change = () => {
-    const actor = activeCharacter(db);
-    const state = [...db.ownInventoryState.iter()].find(
-      (s) => s.characterId === actor?.id,
-    );
-    return {
-      expectedRevision: state?.revision ?? 0n,
-      operationId: createOperationId(),
-    };
-  };
+  const change = () => ({
+    expectedRevision: [...db.ownInventoryState.iter()][0]?.revision ?? 0n,
+    operationId: createOperationId(),
+  });
   const display = createServiceWindow(() => {
     const spot = here(),
       crateId = open(),
@@ -206,7 +203,7 @@ export function openArmouryService(
     for (const entry of crate?.entries ?? []) {
       const parts = entry.items.map((id) => inventoryDefinition(id)!),
         first =
-          parts.find(({ equipSlot }) => equipSlot === "torso") ?? parts[0]!,
+          parts.find(({ equipSlot }) => equipSlot === "chest") ?? parts[0]!,
         stack = first.maxStack ?? 1,
         have = stack <= 1 && entry.items.every((id) => held.has(id));
       rows.push({
@@ -216,7 +213,7 @@ export function openArmouryService(
         detail:
           parts.length > 1
             ? parts.map(({ name }) => name).join(", ")
-            : (first.description ?? ""),
+            : (first.role ?? ""),
         badge: have
           ? "You have it"
           : parts.length > 1

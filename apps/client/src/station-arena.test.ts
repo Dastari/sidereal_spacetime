@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import type { DbConnection } from "@sidereal/net";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { armouryOf, fixtureSide } from "@sidereal/sim/station-armoury";
 import { stationStructure } from "@sidereal/sim/station-structure";
@@ -52,7 +54,22 @@ it("offers each crate, the consoles and the board from beside them", () => {
   expect(stationFixtureAction(undefined)).toBeUndefined();
 });
 
-const table = <T>(...rows: T[]) => ({ iter: () => rows.values() });
+type Tables = DbConnection["db"];
+type RowOf<K extends keyof Tables> = Tables[K] extends {
+  iter(): Iterable<infer Row>;
+}
+  ? Row
+  : never;
+/** Rows under their real column names; a test leaves out what it does not need. */
+const db = (tables: {
+  [K in keyof Tables]?: () => Partial<RowOf<K>>[];
+}) =>
+  Object.fromEntries(
+    Object.entries(tables).map(([name, rows]) => [
+      name,
+      { iter: () => (rows as () => unknown[])().values() },
+    ]),
+  );
 function shown(service: { display: { draw(ui: never): void } }) {
   const buttons = new Map<string, { run: () => void; off: boolean }>();
   const ui = serviceTestUi({
@@ -79,17 +96,19 @@ it("asks the server for drones with the settings on screen", async () => {
     {
       isActive: true,
       reducers,
-      db: {
-        arenaBoard: table({
-          usable: true,
-          standing: 1,
-          room: 19,
-          wave: 0,
-          endlessAmmo: false,
-          scores: [],
-          deaths: [],
-        }),
-      },
+      db: db({
+        arenaBoard: () => [
+          {
+            usable: true,
+            standing: 1,
+            room: 19,
+            wave: 0,
+            endlessAmmo: false,
+            scores: [],
+            deaths: [],
+          },
+        ],
+      }),
     } as never,
     vi.fn(),
     invalidate,
@@ -107,6 +126,56 @@ it("asks the server for drones with the settings on screen", async () => {
   expect(DRONE_ARMOUR_CHOICES.length).toBeGreaterThan(5);
 });
 
+it("names the drone and the weapon of each fall, not their ids", () => {
+  const painted: string[] = [];
+  const service = openDroneService(
+    {
+      isActive: true,
+      reducers: {},
+      db: db({
+        arenaBoard: () => [
+          {
+            usable: true,
+            scores: [],
+            deaths: [
+              {
+                id: "d",
+                name: "Ash",
+                droneType: "trooper",
+                level: 1,
+                weaponId: "carbine",
+                how: "melee",
+                distanceM: 3,
+                seconds: 10,
+                atMs: 0,
+              },
+            ],
+          },
+        ],
+      }),
+    } as never,
+    vi.fn(),
+    vi.fn(),
+    "board",
+  );
+  const ui = serviceTestUi({});
+  const { ctx } = ui;
+  Object.assign(ui, {
+    ctx: new Proxy(ctx, {
+      get: (target, key) =>
+        key === "fillText"
+          ? (text: string) => void painted.push(text)
+          : Reflect.get(target, key),
+    }),
+  });
+  ui.text = ((text: string) => void painted.push(text)) as typeof ui.text;
+  service.display.draw(ui);
+  const all = painted.join(" ");
+  expect(all).toContain("Trooper");
+  expect(all).toContain(inventoryDefinition("carbine")!.name);
+  expect(all).toContain("close up");
+});
+
 it("takes from the crate in reach and gives everything back", async () => {
   const reducers = {
     takeFromArmoury: vi.fn(() => Promise.resolve()),
@@ -121,13 +190,11 @@ it("takes from the crate in reach and gives everything back", async () => {
     {
       isActive: true,
       reducers,
-      db: {
-        ownTestItems: { iter: () => testing.values() },
-        ownInventoryItems: table(held),
-        ownInventoryState: table({ characterId: "me", revision: 4n }),
-        ownCharacters: table({ id: "me" }),
-        ownActiveCharacter: table({ characterId: "me" }),
-      },
+      db: db({
+        ownTestItems: () => testing,
+        ownInventoryItems: () => [held],
+        ownInventoryState: () => [{ revision: 4n }],
+      }),
     } as never,
     vi.fn(),
     vi.fn(),
@@ -138,7 +205,11 @@ it("takes from the crate in reach and gives everything back", async () => {
   expect(shown(service).get("armoury-return")!.off).toBe(true);
   shown(service).get(card)!.run();
   expect(reducers.takeFromArmoury).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ crateId: id, entryId: entry.id }),
+    expect.objectContaining({
+      crateId: id,
+      entryId: entry.id,
+      expectedRevision: 4n,
+    }),
   );
   await vi.waitFor(() => expect(shown(service).get(card)!.off).toBe(false));
   // An own copy of the item does not count: only a test copy is "had".

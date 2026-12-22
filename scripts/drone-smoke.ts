@@ -5,7 +5,6 @@
  */
 import { loadavg } from "node:os";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { DRONES } from "@sidereal/sim/drones";
@@ -20,7 +19,7 @@ import { armouryOf, fixtureSide } from "@sidereal/sim/station-armoury";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { STARTER_CATALOG, STARTER_PREFAB_ID } from "./native-starter-smoke";
-import { operatorCall } from "./smoke-operator";
+import { operatorCall, operatorSql } from "./smoke-operator";
 import {
   placeKeystone,
   stationPlayer,
@@ -429,19 +428,10 @@ if (process.argv[1]?.endsWith("drone-smoke.ts")) {
     "false",
   );
   const put = (id: string, x: number, y: number) =>
-    void execFileSync(
-      ".tools/spacetime/spacetime",
-      [
-        "--root-dir=.tools/spacetime",
-        "sql",
-        "--server",
-        host,
-        "--yes",
-        "--no-config",
-        database,
-        `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
-      ],
-      { stdio: "pipe" },
+    operatorSql(
+      host,
+      database,
+      `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
     );
   if (process.argv[2] === "load") await load(client, wait, operator, put, host);
   else if (process.argv[2] === "short") {

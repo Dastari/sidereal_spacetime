@@ -48,11 +48,13 @@ function open(
   );
   // Whatever way the kit paints a label, it ends in the canvas context.
   const ctx = ui.ctx;
-  ui.ctx = new Proxy(ctx, {
-    get: (target, key) =>
-      key === "fillText"
-        ? (text: string) => void painted.push(text)
-        : Reflect.get(target, key),
+  Object.assign(ui, {
+    ctx: new Proxy(ctx, {
+      get: (target, key) =>
+        key === "fillText"
+          ? (text: string) => void painted.push(text)
+          : Reflect.get(target, key),
+    }),
   });
   ui.text = ((text: string) => void painted.push(text)) as CanvasUI["text"];
   const view = createDroneConsole(() => state, actions);
@@ -74,7 +76,7 @@ function open(
     press(id: string) {
       const hit = ui.hits.find((h) => h.id === id),
         button = buttons.get(id);
-      if (hit) hit.action?.(hit.rect.x + 1, hit.rect.y + 1);
+      if (hit) hit.action?.();
       else if (button && !button.off) button.run();
       else throw Error(`${id} cannot be pressed`);
       draw();
@@ -137,6 +139,28 @@ test("the board counts what the server counted", () => {
       atMs: 0,
     }),
   ).toBe("Carbine · 7.7 m · 2.4 s");
+});
+
+test("the board puts the highest damage per second first", () => {
+  const c = open();
+  const score = (name: string, dps: number) => ({
+    id: name,
+    own: false,
+    name,
+    damage: 10,
+    taken: 0,
+    shots: 1,
+    hits: 1,
+    kills: 0,
+    falls: 0,
+    farthestM: 1,
+    dps,
+    bestDps: dps,
+  });
+  c.press("drone-pages-board");
+  c.set({ scores: [score("Slow", 2), score("Fast", 30), score("Middle", 9)] });
+  const names = c.painted.filter((t) => ["Slow", "Fast", "Middle"].includes(t));
+  expect(names).toEqual(["Fast", "Middle", "Slow"]);
 });
 
 test("the gallery sample draws, and scrolls on a small screen", () => {
