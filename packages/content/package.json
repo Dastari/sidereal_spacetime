@@ -35,6 +35,7 @@
     "./crew-pack-mounts": "./src/crew-pack-mounts.ts",
     "./weapon-feel": "./src/weapon-feel.ts",
     "./weapon-lights": "./src/weapon-lights.ts",
+    "./faction-uniques": "./src/faction-uniques.ts",
     "./gun-items": "./src/gun-items.ts",
     "./legendary-guns": "./src/legendary-guns.ts",
     "./military-guns": "./src/military-guns.ts",

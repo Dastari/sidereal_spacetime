@@ -1,3 +1,4 @@
+import { factionUnique } from "./faction-uniques";
 import { FACTORY_PROFILES, refineryRuns } from "./factory";
 import {
   INVENTORY_DEFINITIONS,
@@ -387,6 +388,8 @@ export function manufacturingCatalog() {
     );
   }
   for (const item of INVENTORY_DEFINITIONS) {
+    // A Unique has one source, and it is not a factory.
+    if (factionUnique(item.id)) continue;
     // A production run makes a box of ammunition. The item itself is still
     // a single round or magazine so counts match the inventory catalogue.
     const ammo = item.id.includes("ammo");

@@ -23,6 +23,7 @@ import { studyCrewPalette } from "./crew-study-materials";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { createVoxelItemVisual } from "../equipment/voxel-items";
+import { FACTION_UNIQUES } from "@sidereal/content/faction-uniques";
 import { LEGENDARY_GUNS } from "@sidereal/content/legendary-guns";
 import {
   createVoxelHeldItem,
@@ -304,7 +305,7 @@ describe("immutable provisional crew study", () => {
           ),
         }),
     });
-    const hip = LEGENDARY_GUNS.filter(
+    const hip = [...LEGENDARY_GUNS, ...FACTION_UNIQUES].filter(
       (g) =>
         CREW_STUDY.items[`item.${g.id.replace(/-/g, "_")}`].holster === "hip.R",
     );

@@ -1,3 +1,4 @@
+import { FACTION_UNIQUES, factionUniqueReload } from "./faction-uniques";
 import { LEGENDARY_GUNS, legendaryGunReload } from "./legendary-guns";
 import { MILITARY_GUNS, militaryGunReload } from "./military-guns";
 import type { WeaponDamage, WeaponFamily } from "./weapon-feel";
@@ -71,6 +72,27 @@ export const WEAPON_SOUNDS: Readonly<Record<string, WeaponSound>> = {
         ? { profile: g.fxProfile, reload: legendaryGunReload(g.id) }
         : { profile: "laser.melee" },
     ]),
+  ),
+  ...Object.fromEntries(
+    FACTION_UNIQUES.map((g): [string, WeaponSound] => {
+      const profile = g.fxProfile!;
+      const own = {
+        reload: factionUniqueReload(g),
+        ...(CYLINDER.has(`${g.chassis}-ballistic`) &&
+          profile.startsWith("ballistic") && { cylinder: true as const }),
+      };
+      // Sable Crest guns have a silencer; no quiet machine gun has been recorded yet.
+      return [
+        g.id,
+        g.faction === "covert" && profile !== "ballistic.heavy-gun"
+          ? {
+              ...own,
+              profile: profile as `ballistic.${SuppressedFamily}`,
+              suppressed: true,
+            }
+          : { ...own, profile },
+      ];
+    }),
   ),
   "legend-hr12-bailiff": {
     profile: "ballistic.heavy-pistol",

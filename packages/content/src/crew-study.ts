@@ -4,6 +4,7 @@ import refit from "./crew-refit.catalog.json";
 import guns from "./military-guns.catalog.json";
 import guns2 from "./military-guns-r002.catalog.json";
 import legends from "./legendary-guns.catalog.json";
+import uniques from "./faction-uniques.catalog.json";
 import type { WeaponLights } from "./weapon-lights";
 import evaPack from "./crew-eva-pack.catalog.json";
 import { characterComponent } from "./character-components";
@@ -61,6 +62,23 @@ export const MILITARY_GUN_CATALOG = {
   items: { ...guns.items, ...guns2.items },
 };
 export const LEGENDARY_GUN_CATALOG = legends;
+/** Colours and light keys are listed once in the file: a faction shares the first, a weapon class the second. */
+export const FACTION_UNIQUE_CATALOG = {
+  revision: uniques.revision,
+  items: Object.fromEntries(
+    Object.entries(uniques.items).map(([id, item]) => [
+      id,
+      {
+        ...item,
+        ownColours: true,
+        families: uniques.families,
+        palette:
+          uniques.palettes[item.palette as keyof typeof uniques.palettes],
+        lights: uniques.lights[item.lights] as unknown as WeaponLights,
+      },
+    ]),
+  ),
+};
 /** Game-owned parts beside the pinned study, each with a revision of its own. Provisional. */
 export const CREW_EVA_PACK = evaPack;
 /** The same helmets with a visor that opens. */
@@ -74,7 +92,13 @@ export const crewAdditionRevision = (file: string) =>
   additions.find((a) => Object.hasOwn(a.packs, file))?.revision;
 export const CREW_STUDY = {
   ...raw,
-  items: { ...raw.items, ...guns.items, ...guns2.items, ...legends.items },
+  items: {
+    ...raw.items,
+    ...guns.items,
+    ...guns2.items,
+    ...legends.items,
+    ...FACTION_UNIQUE_CATALOG.items,
+  },
   parts: {
     ...raw.parts,
     ...evaPack.parts,
@@ -124,7 +148,7 @@ export const CREW_REFIT = refit;
 const GUN_CATALOGS: readonly {
   revision: string;
   items: Record<string, { files: Record<string, StudyFile> }>;
-}[] = [guns, guns2, legends];
+}[] = [guns, guns2, legends, uniques];
 const GUN_FILES = new Map(
   GUN_CATALOGS.flatMap(({ revision, items }) =>
     Object.values(items).flatMap(({ files }) =>

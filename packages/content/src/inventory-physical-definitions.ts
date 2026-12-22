@@ -1811,4 +1811,85 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       centroid: [0, 0],
       inertiaKgM2: 0,
     })),
+    // Faction Uniques (faction-uniques.ts), v1 unit masses.
+    ...(
+      [
+        [
+          1.1,
+          `
+        aegis-wicket aurelian-wicket corsair-hasp covert-postern crystalline-wicket
+        federation-postern helix-wicket industrial-hasp riftjack-hasp security-postern
+        umbra-hasp verdant-postern`,
+        ],
+        [
+          1.8,
+          `
+        aegis-tenon aurelian-tenon corsair-mandrel covert-mandrel crystalline-mandrel
+        federation-tenon helix-tenon industrial-tenon riftjack-mandrel security-mandrel
+        umbra-tenon verdant-mandrel`,
+        ],
+        [
+          2.6,
+          `
+        aegis-drover aurelian-gantry corsair-turnstile covert-turnstile crystalline-drover
+        federation-drover helix-gantry industrial-gantry riftjack-turnstile security-gantry
+        umbra-turnstile verdant-drover`,
+        ],
+        [
+          3.2,
+          `
+        aegis-outrider aurelian-sally corsair-culvert covert-culvert crystalline-sally
+        federation-sally helix-sally industrial-culvert riftjack-culvert security-outrider
+        umbra-outrider verdant-outrider`,
+        ],
+        [
+          3.6,
+          `
+        aegis-bulkhead aurelian-sluice corsair-barbican covert-portcullis crystalline-barbican
+        federation-portcullis helix-bulkhead industrial-buttress riftjack-sluice
+        security-bulkhead umbra-portcullis verdant-buttress`,
+        ],
+        [
+          3.8,
+          `
+        aegis-stockade aurelian-escarp corsair-abutment crystalline-revet federation-escarp
+        helix-traverse umbra-traverse`,
+        ],
+        [
+          4,
+          `
+        covert-traverse industrial-revet riftjack-abutment security-stockade verdant-stockade`,
+        ],
+        [
+          4.4,
+          `
+        aegis-palisade aurelian-parapet corsair-embrasure covert-palisade industrial-cairn
+        riftjack-embrasure verdant-parapet`,
+        ],
+        [
+          5.2,
+          `
+        crystalline-cairn federation-vantage helix-vantage security-merlon umbra-merlon`,
+        ],
+        [
+          9.5,
+          `
+        aegis-casemate aurelian-glacis corsair-casemate covert-bastion crystalline-casemate
+        federation-redoubt helix-bastion industrial-glacis riftjack-redoubt security-glacis
+        umbra-redoubt verdant-bastion`,
+        ],
+      ] as const
+    ).flatMap(([massKg, guns]) =>
+      guns
+        .trim()
+        .split(/\s+/)
+        .map((gun): FlightPhysicalDefinition => ({
+          id: "inventory:unique-" + gun,
+          revision: 1,
+          kind: "inventory",
+          massKg,
+          centroid: [0, 0],
+          inertiaKgM2: 0,
+        })),
+    ),
   ];
