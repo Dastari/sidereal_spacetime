@@ -148,6 +148,30 @@ function safePrefabOrigin(document: {
     return undefined;
   }
 }
+const originCache = new Map<
+  string,
+  { source: string; origin?: readonly [number, number] }
+>();
+/** Prefab origin of an instance's stored plan, or undefined. The plan is a large text that changes
+ * only at a refit, and walking asks for it at every step, so it is read once per text. */
+export function instancePrefabOrigin(instance: {
+  id: string;
+  documentJson: string;
+}) {
+  let cached = originCache.get(instance.id);
+  if (cached?.source !== instance.documentJson) {
+    let origin: readonly [number, number] | undefined;
+    try {
+      origin = safePrefabOrigin(JSON.parse(instance.documentJson));
+    } catch {
+      origin = undefined;
+    }
+    if (originCache.size >= 32) originCache.clear();
+    cached = { source: instance.documentJson, origin };
+    originCache.set(instance.id, cached);
+  }
+  return cached.origin;
+}
 
 function shipCargoContainerCollision(
   ctx: Pick<ReadContext, "db">,
