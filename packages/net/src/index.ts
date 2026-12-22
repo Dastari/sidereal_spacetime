@@ -126,6 +126,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownGameShipAccess: "admission",
     ownPassengerGrants: "admission",
     ownPassengerVisit: "admission",
+    ownStationVisit: "admission",
+    visibleStations: "admission",
     ownConstructionGrants: "admission",
     // Remote actuator exhaust plumes
     visibleActuatorExhaust: "exhaust",
@@ -200,8 +202,6 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipDockingLinks: "eva",
     ownDockedBoardingRequests: "eva",
     visibleShipDockingLinks: "eva",
-    visibleStations: "world",
-    ownStationVisit: "world",
     visibleStationBerths: "eva",
     ownStationBerth: "eva",
     ownEvaTetherLinks: "eva",
