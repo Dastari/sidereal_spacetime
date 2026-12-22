@@ -1,8 +1,24 @@
 import { createSystemsMapView, type SystemsMap } from "./systems-map";
 export type { MapPoint, MapLine, SystemsMap } from "./systems-map";
-import { CanvasUI, palette } from "./toolkit";
-import { WindowStack } from "./windows";
-import { contains, type Rect } from "./layout";
+import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
+import { drawFactList } from "./kit/data/facts";
+import { drawRowContent } from "./kit/data/list-row";
+import { drawStatusMessage } from "./kit/data/paint";
+import { createScrollArea } from "./kit/data/scroll-area";
+import { createVirtualList, type VirtualList } from "./kit/data/virtual-list";
+import {
+  drawButton,
+  drawCallout,
+  drawIcon,
+  drawSectionHeading,
+  drawSeparator,
+  drawText,
+  type KitIcon,
+} from "./kit/display";
+import { drawTabs } from "./kit/overlays/tabs";
+import type { Rect } from "./layout";
+import { palette, type CanvasUI } from "./toolkit";
+import { createWindowManager } from "./window-manager";
 export type CanvasServiceView = {
   allowWalking?: boolean;
   close?: () => boolean;
@@ -39,6 +55,23 @@ export type ShipSystemsState = {
   }[];
   canInspect: boolean;
 };
+type Entry = ComponentDirectory[number];
+type Group = Entry["group"];
+type Row = Pick<Rect, "x" | "y" | "w">;
+const PAGES = ["Overview", "Mounts", "Logic", "Cargo"] as const;
+const groupIcons: Record<Group, KitIcon> = {
+  Mounts: "plug",
+  Logic: "network",
+  Cargo: "crate",
+};
+const ID = "ship-systems";
+const WINDOW = { w: 780, h: 640 };
+/** Below this width the list and the details take turns. */
+const BESIDE = 560;
+/** The part of an id that tells two entries with one name apart. */
+const shortId = (id: string) => id.slice(id.indexOf(":") + 1);
+const none: ComponentDirectory = [];
+
 /** Service content is a typed read model; paint/controls remain part of the shared kit. */
 export function createShipSystemsWindow(
   read: () => ShipSystemsState,
@@ -50,42 +83,325 @@ export function createShipSystemsWindow(
     power: (id: string, connected: boolean) => void;
   },
 ): CanvasServiceView {
-  const stack = new WindowStack();
-  let content: Rect | undefined;
-  let group: ComponentDirectory[number]["group"] | undefined;
+  let parts:
+    | {
+        ui: CanvasUI;
+        manager: ReturnType<typeof createWindowManager>;
+        page: ReturnType<typeof createScrollArea>;
+        details: ReturnType<typeof createScrollArea>;
+        /** One each, so every list keeps its own place. */
+        lists: Record<Group, VirtualList<Entry>>;
+      }
+    | undefined;
+  let group: Group | undefined;
   let selected = "";
+  /** Without room for both, the details cover the list until the player returns. */
+  let reading = false,
+    together = true;
   let key: string | undefined;
-  const pageSize = 5;
+  let source: ComponentDirectory | undefined,
+    shown: ComponentDirectory = none;
   const mapView = createSystemsMapView();
   let showingMap = false;
-  function back() {
+
+  const list = (ui: CanvasUI, kind: Group) =>
+    createVirtualList<Entry>(ui, "systems-" + kind.toLowerCase(), {
+      label: kind,
+    });
+  const kit = (ui: CanvasUI) =>
+    parts?.ui === ui
+      ? parts
+      : (parts = {
+          ui,
+          manager: createWindowManager(ui, { layout: "free" }),
+          page: createScrollArea(ui, "systems-page", {
+            label: "ship systems",
+          }),
+          details: createScrollArea(ui, "systems-details", {
+            label: "entry details",
+          }),
+          lists: {
+            Mounts: list(ui, "Mounts"),
+            Logic: list(ui, "Logic"),
+            Cargo: list(ui, "Cargo"),
+          },
+        });
+  const back = () => {
     showingMap = false;
+  };
+  function open(next: Group | undefined) {
+    group = next;
+    selected = "";
+    reading = false;
+    source = undefined;
+    parts?.page.scrollTo({ y: 0 });
+    parts?.details.scrollTo({ y: 0 });
+  }
+  const heading = (ui: CanvasUI, r: Row, title: string, trailing?: string) =>
+    drawSectionHeading(ui, { ...r, h: 20 }, title, { trailing }) + 10;
+
+  function status(ui: CanvasUI, r: Row, state: ShipSystemsState) {
+    let y = r.y;
+    if (state.error)
+      y +=
+        drawCallout(
+          ui,
+          "systems-error",
+          { ...r, y, h: 0 },
+          { tone: "danger", title: state.error },
+        ) + 10;
+    const [title, ...rest] = state.status.split(": ");
+    if (state.status)
+      y +=
+        drawCallout(
+          ui,
+          "systems-status",
+          { ...r, y, h: 0 },
+          {
+            // The report names its own problems; none means it is in budget.
+            tone: rest.length || state.issues.length ? "warning" : "primary",
+            title: rest.length ? `${title}: ${rest.join(": ")}` : title,
+            detail: state.issues.join("\n") || undefined,
+          },
+        ) + 16;
+    return y - r.y;
+  }
+
+  function budget(ui: CanvasUI, r: Row, state: ShipSystemsState) {
+    if (!state.budget.length) return 0;
+    const top = heading(ui, r, "Budget");
+    return (
+      top +
+      drawFactList(ui, { ...r, y: r.y + top, h: 0 }, state.budget, {
+        size: 14,
+      }) +
+      18
+    );
+  }
+
+  function connections(ui: CanvasUI, r: Row, state: ShipSystemsState) {
+    if (!state.engines.length) return 0;
+    let y =
+      r.y +
+      heading(
+        ui,
+        r,
+        "Engine power",
+        `${state.engines.filter((e) => e.connected).length} of ${state.engines.length} on`,
+      );
+    for (const engine of state.engines) {
+      const row = {
+        label: engine.label,
+        on: engine.connected,
+        pending: state.pending === engine.id,
+        disabled: !state.ready || !!state.pending || !engine.enabled,
+        change: (on: boolean) => actions.power(engine.id, on),
+      };
+      drawSwitch(
+        ui,
+        `power-${engine.id}`,
+        { x: r.x - 8, y, w: r.w + 16, h: 0 },
+        row,
+      );
+      y += choiceRowHeight(ui, row) + 2;
+    }
+    return y + 16 - r.y;
+  }
+
+  function overview(ui: CanvasUI, r: Row, state: ShipSystemsState) {
+    let y = r.y + status(ui, r, state);
+    if (r.w < BESIDE) {
+      y += connections(ui, { ...r, y }, state);
+      y += budget(ui, { ...r, y }, state);
+      return y - r.y;
+    }
+    const w = (r.w - 28) / 2;
+    return (
+      y +
+      Math.max(
+        budget(ui, { x: r.x, y, w }, state),
+        connections(ui, { x: r.x + w + 28, y, w }, state),
+      ) -
+      r.y
+    );
+  }
+
+  function describe(ui: CanvasUI, r: Row, entry: Entry) {
+    const lines = (y: number, items: readonly string[], empty: string) => {
+      let used = 0;
+      for (const item of items.length ? items : [empty]) {
+        const broken = item.startsWith("Severed");
+        if (broken)
+          drawIcon(ui, { x: r.x, y: y + used + 1, w: 14, h: 14 }, "error", {
+            color: palette.red,
+          });
+        for (const line of ui.wrap(item, r.w - (broken ? 20 : 0), 14, "body")) {
+          drawText(ui, line.trimEnd(), r.x + (broken ? 20 : 0), y + used, {
+            size: 14,
+            face: "body",
+            color: broken
+              ? palette.red
+              : items.length
+                ? palette.text
+                : palette.muted,
+          });
+          used += 20;
+        }
+        used += 3;
+      }
+      return used + 12;
+    };
+    let y = r.y;
+    for (const line of ui.wrap(entry.name, r.w, 20)) {
+      drawText(ui, line.trimEnd(), r.x, y, { size: 20 });
+      y += 25;
+    }
+    drawText(ui, entry.id, r.x, y, {
+      size: 13,
+      color: palette.muted,
+      width: r.w,
+    });
+    y += 26;
+    for (const reading of entry.status.split(" · ")) {
+      drawText(ui, reading, r.x, y, {
+        size: 15,
+        color: /^No |^Unoccupied/.test(reading) ? palette.muted : palette.gold,
+        width: r.w,
+      });
+      y += 21;
+    }
+    y += 8;
+    y += lines(y, entry.details, "No further details");
+    if (entry.group !== "Cargo") {
+      y += heading(ui, { ...r, y }, "Connections", String(entry.links.length));
+      y += lines(y, entry.links, "No explicit links reported");
+      if (entry.ports.length) {
+        y += heading(ui, { ...r, y }, "Declared ports");
+        y += lines(y, entry.ports, "");
+      }
+    }
+    drawText(ui, "Inspection only", r.x, y, {
+      size: 13,
+      color: palette.muted,
+      width: r.w,
+    });
+    return y + 18 - r.y;
+  }
+
+  function directory(
+    ui: CanvasUI,
+    r: Rect,
+    rows: ComponentDirectory,
+    kind: Group,
+  ) {
+    const { lists, details } = kit(ui);
+    // The virtual list keeps its layout for as long as the array is the same.
+    if (source !== rows) {
+      source = rows;
+      shown = rows.filter((entry) => entry.group === kind);
+    }
+    const current = shown.find((entry) => entry.id === selected) ?? shown[0];
+    selected = current?.id ?? "";
+    together = r.w >= BESIDE;
+    const width = together ? Math.min(330, r.w * 0.46) : r.w;
+    if (together || !reading || !current)
+      lists[kind].draw(
+        { ...r, w: width },
+        {
+          items: shown,
+          keyOf: (entry) => entry.id,
+          labelOf: (entry) => entry.name,
+          rowHeight: 52,
+          gap: 4,
+          mode: "single",
+          selected: new Set(together ? [selected] : []),
+          status: shown.length
+            ? undefined
+            : {
+                kind: "empty",
+                title: `No ${kind.toLowerCase()} entries`,
+                detail: "This ship reports none.",
+              },
+          onSelect: (_, id) => {
+            selected = id;
+            reading = true;
+            details.scrollTo({ y: 0 });
+          },
+          render: (entry, box, state) =>
+            drawRowContent(
+              ui,
+              "systems-entry-" + entry.id,
+              box,
+              {
+                title: entry.name,
+                detail: entry.status,
+                meta: kind === "Cargo" ? undefined : shortId(entry.id),
+                icon: (ui, at, color) =>
+                  drawIcon(
+                    ui,
+                    { x: at.x + 6, y: at.y + 6, w: at.w - 12, h: at.h - 12 },
+                    groupIcons[kind],
+                    { color },
+                  ),
+                tone: entry.links.some((l) => l.startsWith("Severed"))
+                  ? "danger"
+                  : undefined,
+                card: true,
+              },
+              state,
+            ),
+        },
+      );
+    if (!current || !(together || reading)) return;
+    const side = { ...r };
+    if (together) {
+      side.x += width + 24;
+      side.w -= width + 24;
+      drawSeparator(
+        ui,
+        { x: side.x - 13, y: r.y, w: 1, h: r.h },
+        { vertical: true },
+      );
+    } else {
+      drawButton(
+        ui,
+        "systems-back",
+        "All " + kind.toLowerCase(),
+        { x: r.x, y: r.y, w: Math.min(180, r.w), h: 40 },
+        () => {
+          reading = false;
+        },
+        { icon: "chevron-left", align: "start", variant: "ghost" },
+      );
+      side.y += 48;
+      side.h -= 48;
+    }
+    details.draw(side, ({ x, y, w }) =>
+      describe(ui, { x: x + 2, y, w: w - 8 }, current),
+    );
   }
 
   return {
     close() {
-      if (!showingMap) return false;
-      back();
+      if (showingMap) back();
+      else if (reading && !together) reading = false;
+      else return false;
       return true;
     },
     scroll(delta, x, y) {
       if (showingMap) return mapView.scroll(delta, x, y);
-      const window = stack.windows[0];
-      if (!window || (x !== undefined && !contains(window.rect, x, y ?? 0)))
-        return false;
-      window.scroll = Math.max(
-        0,
-        Math.min(window.limit, window.scroll + delta),
-      );
+      if (!parts) return false;
+      // Under a pointer the areas take the wheel themselves.
+      if (x !== undefined) return parts.manager.scroll(0, x, y);
+      (group ? parts.details : parts.page).scrollBy(0, delta);
       return true;
     },
     draw(ui) {
       const state = read();
+      const live = !!state.ready && !!state.directory?.length;
       if (showingMap) {
         const map =
-          key === state.directoryKey && state.ready && state.directory?.length
-            ? actions.map?.()
-            : undefined;
+          key === state.directoryKey && live ? actions.map?.() : undefined;
         if (map && state.directory) {
           mapView.draw(
             ui,
@@ -100,228 +416,116 @@ export function createShipSystemsWindow(
         }
         back();
       }
-      if (!stack.windows.length)
-        stack.open("ship-systems", {
-          x: 8,
-          y: 64,
-          w: 414,
-          h: Math.min(670, ui.height - 90),
-        });
-      stack.clamp(ui.width, ui.height);
-      const window = stack.windows[0],
-        r = window.rect;
-      ui.windowFrame(
-        "ship-systems",
-        "Ship systems",
-        r,
-        true,
-        (dx, dy) => stack.move(window.id, dx, dy, ui.width, ui.height),
-        actions.close,
-      );
-      content = { x: r.x + 12, y: r.y + 55, w: r.w - 24, h: r.h - 66 };
+      const { manager, page } = kit(ui);
       if (key !== state.directoryKey || !state.ready) {
-        group = undefined;
+        open(undefined);
         key = state.directoryKey;
-        selected = "";
-        window.scroll = 0;
       }
-      let y = content.y - window.scroll;
-      ui.scrollRegion(content, () => {
-        ui.text(state.name, content!.x, y, 17, palette.text, content!.w);
-        y += 28;
-        const { x, w } = content!;
-        const directory = state.directory;
-        if (directory?.length && state.ready && actions.map) {
-          ui.button(
-            "systems-map-open",
-            "Systems map",
-            { x, y, w, h: 36 },
-            () => {
-              if (actions.map?.()) {
-                mapView.reset();
-                showingMap = true;
-              }
-            },
-            { variant: "primary" },
-          );
-          y += 44;
-        }
-        if (directory?.length && state.ready) {
-          const tabs = ["Overview", "Mounts", "Logic", "Cargo"] as const;
-          const width = (w - 15) / 4;
-          tabs.forEach((tab, i) => {
-            const target = tab === "Overview" ? undefined : tab;
-            ui.button(
-              "systems-tab-" + tab,
-              tab,
-              { x: x + i * (width + 5), y, w: width, h: 34 },
-              () => {
-                group = target;
-                selected = "";
-                window.scroll = 0;
-              },
-              { selected: group === target },
-            );
-          });
-          y += 48;
-          if (group) {
-            const rows = directory.filter((d) => d.group === group);
-            const index = Math.max(
-              0,
-              rows.findIndex((d) => d.id === selected),
-            );
-            const start = Math.floor(index / pageSize) * pageSize;
-            const end = Math.min(rows.length, start + pageSize);
-            function line(label: string, color = palette.text, size = 14) {
-              ui.text(label, x, y, size, color, w);
-              y += size + 8;
-            }
-            line(state.power ?? "Grid reading unavailable", palette.muted);
-            if (!rows.length) {
-              line(
-                "No " + group.toLowerCase() + " entries reported.",
-                palette.muted,
-              );
+      const rect = {
+        x: 12,
+        y: 64,
+        w: WINDOW.w,
+        h: Math.max(320, Math.min(WINDOW.h, ui.height - 90)),
+      };
+      if (!manager.isOpen(ID)) manager.open(ID, rect);
+      manager.draw([
+        {
+          id: ID,
+          title: "Ship systems",
+          icon: (ui, r, color) => drawIcon(ui, r, "gauge", { color }),
+          rect,
+          minimumWidth: 320,
+          minimumHeight: 300,
+          minimizable: false,
+          onClose: actions.close,
+          draw: ({ viewport: v }) => {
+            if (!state.ready) {
+              if (state.error) status(ui, v, state);
+              else
+                drawStatusMessage(ui, ID, v, {
+                  kind: "loading",
+                  label: "Loading ship connections…",
+                });
               return;
             }
-            const current = rows[index];
-            selected = current.id;
-            const choose = (i: number) => {
-              selected = rows[i].id;
-              window.scroll = 0;
-            };
-            ui.button(
-              "systems-prev",
-              "Prev",
-              { x, y, w: 72, h: 30 },
-              () => choose(start - pageSize),
-              { disabled: start === 0 },
-            );
-            ui.text(
-              start + 1 + "–" + end + " of " + rows.length,
-              x + 86,
-              y + 7,
-              14,
-              palette.muted,
-              w - 172,
-            );
-            ui.button(
-              "systems-next",
-              "Next",
-              { x: x + w - 72, y, w: 72, h: 30 },
-              () => choose(end),
-              { disabled: end === rows.length },
-            );
-            y += 38;
-            rows.slice(start, end).forEach((row, i) => {
-              ui.button(
-                "systems-entry-" + row.id,
-                start +
-                  i +
-                  1 +
-                  "   " +
-                  row.name +
-                  (row.group === "Cargo"
-                    ? ""
-                    : "  ·  " + row.id.slice(row.id.indexOf(":") + 1)),
-                { x, y, w, h: 32 },
-                () => choose(start + i),
-                { selected: row.id === selected },
-              );
-              y += 37;
+            const wide = v.w >= BESIDE;
+            const buttons = wide ? 316 : 0;
+            drawText(ui, state.name, v.x, v.y, {
+              size: 20,
+              width: v.w - buttons,
             });
-            y += 7;
-            line(current.name, palette.text, 17);
-            line(current.id, palette.muted, 13);
-            line(current.status, palette.gold);
-            for (const detail of current.details) line(detail);
-            if (group !== "Cargo") {
-              y += 6;
-              line("Connections · " + current.links.length, palette.blue);
-              if (!current.links.length)
-                line("No explicit links reported", palette.muted);
-              for (const link of current.links)
-                line(
-                  link,
-                  link.startsWith("Severed") ? palette.red : palette.text,
-                  13,
-                );
-              if (current.ports.length) {
-                y += 6;
-                line("Declared ports", palette.blue);
-                for (const port of current.ports) line(port, palette.muted, 13);
-              }
+            drawText(
+              ui,
+              state.power ?? "Grid reading unavailable",
+              v.x,
+              v.y + 27,
+              { size: 14, color: palette.muted, width: v.w - buttons },
+            );
+            const mapped = live && !!actions.map;
+            const each = wide ? 150 : (v.w - 8) / 2;
+            const at = (i: number) => ({
+              x: v.x + v.w - (2 - i) * each - (1 - i) * 8,
+              y: wide ? v.y + 2 : v.y + 52,
+              w: each,
+              h: 38,
+            });
+            if (mapped)
+              drawButton(
+                ui,
+                "systems-map-open",
+                "Systems map",
+                at(0),
+                () => {
+                  if (!actions.map?.()) return;
+                  mapView.reset();
+                  showingMap = true;
+                },
+                { variant: "primary", icon: "route", fontSize: 15 },
+              );
+            drawButton(
+              ui,
+              "systems-design-open",
+              "Planning deck",
+              at(1),
+              actions.inspect,
+              {
+                icon: "layers",
+                fontSize: 15,
+                disabled: !state.canInspect,
+                reason: "No plan is available for this ship.",
+              },
+            );
+            let y = v.y + (wide ? 56 : 100);
+            if (live) {
+              drawTabs(
+                ui,
+                "systems-tab",
+                { x: v.x, y, w: v.w, h: 38 },
+                {
+                  items: PAGES.map((id) => ({
+                    id,
+                    label: id,
+                    count:
+                      id === "Overview"
+                        ? undefined
+                        : state.directory!.filter((d) => d.group === id).length,
+                  })),
+                  value: group ?? "Overview",
+                  change: (id) =>
+                    open(id === "Overview" ? undefined : (id as Group)),
+                },
+              );
+              y += 50;
             }
-            line("Inspection only", palette.muted, 13);
-            return;
-          }
-        }
-        ui.button(
-          "systems-design-open",
-          "Open planning deck",
-          { x: content!.x, y, w: content!.w, h: 36 },
-          actions.inspect,
-          { disabled: !state.ready || !state.canInspect },
-        );
-        y += 50;
-        ui.text(
-          state.ready ? state.status : "Loading ship connections…",
-          content!.x,
-          y,
-          14,
-          palette.muted,
-          content!.w,
-        );
-        y += 27;
-        for (const line of state.budget) {
-          ui.text(
-            line.label,
-            content!.x,
-            y,
-            14,
-            palette.muted,
-            content!.w * 0.4,
-          );
-          ui.text(
-            line.value,
-            content!.x + content!.w * 0.42,
-            y,
-            14,
-            palette.text,
-            content!.w * 0.58,
-          );
-          y += 24;
-        }
-        for (const issue of state.issues) {
-          ui.text(issue, content!.x, y, 13, palette.gold, content!.w);
-          y += 25;
-        }
-        if (state.error) {
-          ui.text(state.error, content!.x, y, 13, palette.red, content!.w);
-          y += 25;
-        }
-        if (state.engines.length) {
-          y += 10;
-          ui.text("Power connections", content!.x, y, 20);
-          y += 30;
-        }
-        for (const engine of state.engines) {
-          ui.button(
-            `power-${engine.id}`,
-            `${engine.connected ? "✓" : "○"} ${engine.label}`,
-            { x: content!.x, y, w: content!.w, h: 36 },
-            () => actions.power(engine.id, !engine.connected),
-            {
-              selected: engine.connected,
-              pending: state.pending === engine.id,
-              disabled: !state.ready || !!state.pending || !engine.enabled,
-            },
-          );
-          y += 46;
-        }
-      });
-      window.limit = Math.max(0, y + window.scroll - content.y - content.h);
-      window.scroll = Math.min(window.scroll, window.limit);
+            const body = { x: v.x, y, w: v.w, h: v.y + v.h - y };
+            if (live && group) directory(ui, body, state.directory!, group);
+            else
+              page.draw(body, ({ x, y, w }) =>
+                overview(ui, { x: x + 2, y, w: w - 6 }, state),
+              );
+          },
+        },
+      ]);
     },
   };
 }
