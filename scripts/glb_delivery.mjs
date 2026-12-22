@@ -61,7 +61,7 @@ export const COMPRESSIBLE = new Set([
 // These are complete gzip payloads fetched by the wardrobe, never HTTP
 // encoding sidecars. No other .pack path is part of the public surface.
 const CREW_PACK =
-  /^\/assets\/crew\/(?:flightline|visors)-r\d+\/parts\/(?:armor|groom|hair|headwear|outfits)\/[a-z0-9_]+(?:\.[a-z0-9_]+)+-(?:all|wide|narrow)(?:-(?:full|cap|fringe))?\.glb\.pack$/;
+  /^\/assets\/crew\/(?:flightline|visors)-r\d+\/parts\/(?:armor|groom|hair|headwear|outfits)\/[a-z0-9_]+(?:\.[a-z0-9_]+)+-(?:all|wide|narrow)(?:-(?:full|cap|fringe))?(?:-(?:seated|lying|lying_r|lying_l))?\.glb\.pack$/;
 const SIDECARS = new Set([".br", ".gz"]);
 const PUBLIC_ASSET_PREFIXES = [
   "/assets/",
