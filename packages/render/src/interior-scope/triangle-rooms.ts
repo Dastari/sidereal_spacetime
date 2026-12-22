@@ -190,11 +190,12 @@ export function sortTriangles(
         }
       });
       // An inner wall ends in the hull. Its cut top there stands just above the covers and still
-      // belongs to the rooms at its sides; the hull itself is cut higher.
+      // belongs to the rooms at its sides, or the one side a slanted hull leaves; the hull itself is
+      // cut higher.
       const top = Math.max(p[1], p[4], p[7]);
       const innerCut =
         top > COVER_HEIGHT_M && top < COVER_HEIGHT_M + INNER_CUT_BAND_M;
-      return outside && !(innerCut && seen.length > 1) ? ALWAYS : groupOf(seen);
+      return outside && !(innerCut && seen.length) ? ALWAYS : groupOf(seen);
     }
     const side = facing(triangle, nx, ny, nz);
     const dx = (nx / (length * across)) * (side || 1),
@@ -213,7 +214,7 @@ export function sortTriangles(
     if (outside) return ALWAYS;
     // The cabin face of an exterior wall rises above the covers there. Keep that strip, or the far
     // hull side would show open space over a hidden room.
-    if (Math.max(p[1], p[4], p[7]) > COVER_HEIGHT_M) {
+    if (Math.max(p[1], p[4], p[7]) > COVER_HEIGHT_M + INNER_CUT_BAND_M) {
       const beside = [...seen];
       probe(-HULL_REACH_M);
       if (outside) return ALWAYS;

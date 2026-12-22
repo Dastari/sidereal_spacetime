@@ -308,12 +308,15 @@ describe("ship triangles by room", () => {
     // The wall at x = 4 meets the hull at y = 0; the hull top is cut higher.
     const { seenFrom } = parts([
       { corners: floor(3.9, 0.05, 4.1, 0.25, 1.75), normal: up, role: "wall" },
+      // A slanted hull leaves a room on one side only.
+      { corners: floor(3.9, 7.7, 4.1, 7.9, 1.75), normal: up, role: "wall" },
       { corners: floor(3.9, -0.1, 4.1, 0.1, 2), normal: up, role: "hull" },
       { corners: floor(1, -0.1, 3, 0.1, 2), normal: up, role: "hull" },
     ]);
     expect(seenFrom(0)).toEqual(["a", "b"]);
-    expect(seenFrom(1)).toBe("always");
+    expect(seenFrom(1)).toEqual(["c"]);
     expect(seenFrom(2)).toBe("always");
+    expect(seenFrom(3)).toBe("always");
   });
 
   it("packs exactly the drawn triangles and keeps the source untouched", () => {
