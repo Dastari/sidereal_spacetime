@@ -1124,6 +1124,28 @@ test("sustained heavy salvo overheats before the next volley without spending ro
   fireShipMountAt(ctx, guns);
   expect(read().ammoLeft).toBe(4988);
 });
+test("Cool Hands takes 15% off the heat of the pilot's guns, and shows it", () => {
+  const { ctx } = fixture(prefabById("fed.m.crest")!);
+  const laser = { ...cmd, mountId: "laser", localHeading: 0 };
+  const read = () =>
+    ownShipWeapons(ctx).find((w: any) => w.mountId === "laser")!;
+  const pilot = ctx.db.station.shipId.find(cmd.shipId).occupantId;
+  ctx.db.characterSkill = { by_character: { filter: () => [] } };
+  ctx.db.characterTalent = {
+    by_character: {
+      filter: (id: string) => (id === pilot ? [{ node: "cool-hands" }] : []),
+    },
+  };
+  expect(read().heatPerShotJ).toBeCloseTo(77000 * 0.85);
+  ctx.db.shipWeaponCharge.insert({
+    key: "wren/laser",
+    deviceId: "device",
+    energyJ: 110000,
+  });
+  fireShipMountAt(ctx, laser);
+  expect(read().heatJ).toBeCloseTo(77000 * 0.85);
+});
+
 test("Crest laser spends a full pulse once, heats up, never consumes rounds, and denies uncharged shots", () => {
   const { ctx, advance } = fixture(prefabById("fed.m.crest")!);
   const laser = { ...cmd, mountId: "laser", localHeading: 0 };

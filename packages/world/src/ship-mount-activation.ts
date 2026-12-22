@@ -80,6 +80,7 @@ import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { shipsActivelyDocked } from "./eva-docking";
+import { effectsOf } from "./progression";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -410,7 +411,8 @@ function resolve(
   if (now + lead + BigInt(shot.graceMs) * 1000n < deadline)
     return "Mount cooling down";
   const heatJ =
-    remainingWeaponHeat(cycle, now, shot.coolingW) + shot.heatPerShotJ;
+    remainingWeaponHeat(cycle, now, shot.coolingW) +
+    shot.heatPerShotJ * effectsOf(ctx.db, occupantOf(ctx, shipId)).gunHeat;
   if (heatJ > shot.heatCapacityJ) return "Weapon overheated";
   const charge = shot.energyPerShotJ
     ? ctx.db.shipWeaponCharge.key.find(key)
@@ -1342,6 +1344,10 @@ export function ownShipWeapons(ctx: ReadContext) {
     ];
   });
   const coolant = coolantRatio(ctx.db, shipId);
+  const { gunHeat } = effectsOf(
+    ctx.db,
+    ctx.db.station.shipId.find(shipId)?.occupantId,
+  );
   return rig.arcs.flatMap((arc) => {
     const mountId = arc.mount;
     const component = rig.installed(mountId);
@@ -1398,7 +1404,7 @@ export function ownShipWeapons(ctx: ReadContext) {
           : 0,
         coolingW: shot.coolingW,
         heatCapacityJ: shot.heatCapacityJ,
-        heatPerShotJ: shot.heatPerShotJ,
+        heatPerShotJ: shot.heatPerShotJ * gunHeat,
         energyPerShotJ: shot.energyPerShotJ,
         roundsPerShot: shot.roundsPerShot,
         damagePerShot: shot.damagePerShot,
