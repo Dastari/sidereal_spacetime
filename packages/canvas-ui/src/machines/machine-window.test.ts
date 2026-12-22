@@ -1,0 +1,139 @@
+import { expect, test } from "vitest";
+import { kitFixture } from "../kit/test-fixture";
+import { createMachineWindow, machineWindowSize } from "./machine-window";
+import { STATE_SAMPLES, stateSample } from "./gallery";
+import {
+  createMachineBench,
+  MACHINE_BENCHES,
+  type BenchOptions,
+  type MachineBenchId,
+} from "./samples";
+import type { MachineSnapshot } from "./view";
+
+const SIZES = [
+  [1920, 1080],
+  [844, 390],
+  [390, 844],
+  [320, 568],
+] as const;
+function mount(
+  id: MachineBenchId,
+  width = 1200,
+  height = 900,
+  over: Partial<MachineSnapshot> = {},
+) {
+  const f = kitFixture(width, height);
+  const bench = createMachineBench(MACHINE_BENCHES[id] as BenchOptions);
+  const window = createMachineWindow(f.ui, "m");
+  const state = { over };
+  f.ui.draw = () => {
+    const v = bench.view(state.over);
+    const { w, h } = machineWindowSize(v, width, height);
+    window.draw({ x: 20, y: 60, w: w - 36, h: h - 72 }, v, bench.actions);
+  };
+  f.paint();
+  return { ...f, f, bench, window, state };
+}
+
+test("every state draws at desktop, phone and 320 px sizes with controls inside", () => {
+  for (const [width, height] of SIZES)
+    for (const { id } of STATE_SAMPLES) {
+      const f = kitFixture(width, height);
+      const { view, bench } = stateSample(id);
+      const window = createMachineWindow(f.ui, "m");
+      const { w, h } = machineWindowSize(view, width, height);
+      const r = { x: 6, y: 50, w: w - 24, h: h - 62 };
+      f.ui.draw = () => window.draw(r, view, bench.actions);
+      f.paint();
+      for (const { id: hit, rect } of f.ui.hits) {
+        expect(rect.x, hit).toBeGreaterThanOrEqual(r.x - 1);
+        expect(rect.x + rect.w, `${id} ${width} ${hit}`).toBeLessThanOrEqual(
+          r.x + r.w + 1,
+        );
+      }
+    }
+});
+
+test("a player loads, starts, pauses and collects with the window's controls", () => {
+  const m = mount("small-smelter");
+  m.click("m-load");
+  expect(m.bench.plant.input["iron-ore"]).toBe(64);
+  m.click("m-batches-next");
+  m.click("m-start");
+  expect(m.bench.view().order).toMatchObject({ active: true, batches: 2 });
+  for (let i = 0; i < 8; i++) m.bench.tick();
+  m.paint();
+  m.click("m-pause");
+  expect(m.bench.view().state).toBe("paused");
+  m.click("m-resume");
+  m.click("m-take");
+  expect(m.bench.bag["iron-ingot"]).toBe(8);
+  m.click("m-cancel");
+  expect(m.bench.bag["iron-ore"]).toBe(110);
+});
+
+test("dragging a carried stack loads it, and the output takes nothing", () => {
+  const m = mount("small-smelter");
+  const from = m.find("m-carried-0").rect,
+    to = m.find("m-input").rect,
+    out = m.find("m-output").rect;
+  m.drag("m-carried-0", out.x - from.x + 10, out.y - from.y + 10);
+  expect(m.bench.plant.input["iron-ore"] ?? 0).toBe(0);
+  m.drag("m-carried-0", to.x - from.x + 10, to.y - from.y + 10);
+  expect(m.bench.plant.input["iron-ore"]).toBe(64);
+  // Full now: the next stack is offered as disabled.
+  expect(m.find("m-carried-0").disabled).toBe(true);
+});
+
+test("keyboard and controller reach the same loading path", () => {
+  const m = mount("small-smelter");
+  m.ui.focus = "m-carried-0";
+  m.ui.keyboard = true;
+  m.key("Enter");
+  expect(m.bench.plant.input["iron-ore"]).toBe(64);
+});
+
+test("connected machines never offer hand loading, and small ones no ports", () => {
+  const m = mount("medium-smelter");
+  expect(m.ui.hits.some((h) => /input|carried|output/.test(h.id))).toBe(false);
+  m.click("m-power");
+  expect(m.bench.view().state).toBe("off");
+  m.click("m-turn-on");
+  expect(m.bench.view().state).not.toBe("off");
+  expect(mount("small-smelter").bench.view().ports).toEqual([]);
+});
+
+test("a waiting command turns every control off", () => {
+  const m = mount("small-smelter", 1200, 900, { pending: "Loading iron ore" });
+  for (const id of ["m-input", "m-start", "m-change"])
+    expect(m.find(id).disabled, id).toBe(true);
+});
+
+test("the recipe list searches ingredients, shows what is missing and chooses", () => {
+  const m = mount("small-smelter");
+  m.click("m-change");
+  m.click("m-search");
+  m.type("copper");
+  expect(m.ui.hits.some((h) => h.label === "Copper cathode")).toBe(true);
+  expect(m.ui.hits.some((h) => h.label === "Iron ingot, ready")).toBe(false);
+  m.click("Copper cathode");
+  m.click("m-make");
+  expect(m.bench.plant.target).toBe("copper-cathode");
+  expect(m.window.picking).toBe(false);
+});
+
+test("a phone chooses a recipe with one tap", () => {
+  const m = mount("small-smelter", 390, 844);
+  m.click("m-change");
+  m.click("Nickel ingot");
+  expect(m.bench.plant.target).toBe("nickel-ingot");
+});
+
+test("the recipe is locked while a batch is under way", () => {
+  const m = mount("small-smelter");
+  m.click("m-load");
+  m.click("m-start");
+  m.bench.tick();
+  m.paint();
+  expect(m.find("m-change").disabled).toBe(true);
+});

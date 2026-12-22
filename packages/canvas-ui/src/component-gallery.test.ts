@@ -6,6 +6,7 @@ import {
 } from "./component-gallery";
 import type { CanvasUI } from "./toolkit";
 import type { Rect } from "./layout";
+import { kitFixture } from "./kit/test-fixture";
 
 test("gallery viewport bounds remain reachable at all owner review scales", () => {
   for (const [width, height] of [
@@ -354,54 +355,43 @@ test("diplomacy specimen has local war and ceasefire actions", () => {
   expect(controls.has("sentinel-waypoint")).toBe(true);
 });
 
-test("machine specimens use the machine title and keep touch targets within the rotated window", () => {
-  const { ui, controls, gallery } = fixture();
-  gallery.open("Smelter");
-  for (const [w, h] of [
-    [390, 844],
-    [320, 568],
-    [1280, 810],
-    [844, 390],
-  ]) {
-    ui.width = w;
-    ui.height = h;
-    function draw() {
-      ui.hits = [];
-      controls.clear();
-      gallery.draw();
-      expect(ui.windowFrame.mock.lastCall?.[1]).toBe("Small smelter");
-      for (const { rect } of ui.hits) {
-        expect(rect.x).toBeGreaterThanOrEqual(0);
-        expect(rect.y).toBeGreaterThanOrEqual(0);
-        expect(rect.x + rect.w).toBeLessThanOrEqual(w + 0.001);
-        expect(rect.y + rect.h).toBeLessThanOrEqual(h + 0.001);
-        expect(rect.h).toBeGreaterThanOrEqual(43);
+test("machine specimens use the machine title and keep touch targets inside every window size", () => {
+  for (const [page, title] of [
+    ["Smelter", "Small smelter"],
+    ["Recycler", "Medium recycler"],
+  ] as const)
+    for (const [w, h] of [
+      [390, 844],
+      [320, 568],
+      [1280, 810],
+      [844, 390],
+    ]) {
+      const f = kitFixture(w, h);
+      f.ui.pointerType = "touch";
+      const frame = vi.spyOn(f.ui, "windowFrame");
+      const gallery = createComponentGallery(f.ui);
+      gallery.open(page);
+      f.ui.draw = () => void gallery.draw();
+      f.paint();
+      expect(frame.mock.lastCall?.[1]).toBe(title);
+      const press =
+        page === "Smelter" ? "demo-small-smelter-load" : "demo-recycler-power";
+      expect(f.has(press), `${w} ${press}`).toBe(true);
+      for (const hit of f.ui.hits) {
+        const { rect } = hit;
+        expect(rect.x, hit.id).toBeGreaterThanOrEqual(0);
+        expect(rect.y, hit.id).toBeGreaterThanOrEqual(0);
+        expect(rect.x + rect.w, hit.id).toBeLessThanOrEqual(w + 0.001);
+        expect(rect.y + rect.h, hit.id).toBeLessThanOrEqual(h + 0.001);
+        // A row cut by the edge of its scroll area is still a full row.
+        if (hit.id === press) expect(rect.h).toBeGreaterThanOrEqual(43);
       }
+      f.click(press);
+      if (page === "Smelter") {
+        f.click("demo-small-smelter-start");
+        expect(f.has("demo-small-smelter-cancel")).toBe(true);
+      } else expect(f.has("demo-recycler-turn-on")).toBe(true);
     }
-    draw();
-    expect(controls.has("processor-input")).toBe(true);
-    controls.get("processor-input")!.action();
-    controls.get("machine-tab-Batch")?.action();
-    draw();
-    expect(controls.get("batch-start")?.options.disabled).toBe(false);
-    controls.get("batch-start")!.action();
-    draw();
-    expect(controls.get("batch-hold")?.options.disabled).toBe(false);
-    controls.get("batch-cancel")!.action();
-    controls.get("machine-tab-History")?.action();
-    draw();
-    (
-      controls.get("machine-tab-Stacks") ??
-      controls.get("machine-tab-Production")
-    )?.action();
-  }
-  gallery.open("Recycler");
-  gallery.draw();
-  expect(ui.windowFrame.mock.lastCall?.[1]).toBe("Medium recycler");
-  controls.get("line-jam")!.action();
-  ui.hits = [];
-  gallery.draw();
-  expect(ui.hits.find((h) => h.id === "line-jam")?.label).toBe("Clear jam");
 });
 
 test("Windows gallery exercises managed windows, compact context menus, dialogs, and desktop/touch sizes", () => {

@@ -5,6 +5,7 @@ export * from "./badge";
 export * from "./button";
 export * from "./card";
 export * from "./composed";
+export * from "./flow-line";
 export * from "./icon";
 export * from "./input-hint";
 export {

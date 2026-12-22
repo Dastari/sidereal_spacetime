@@ -1,0 +1,444 @@
+/** One description of any factory machine, for the shared machine window. It is
+ * read from the factory rules. A field the caller cannot supply stays undefined
+ * and is left out of the window; it is never shown as zero. */
+import {
+  FACTORY_PROFILES,
+  machineLayout,
+  transportFor,
+  type MachineSize,
+} from "@sidereal/content/factory";
+import {
+  FACILITIES,
+  type Facility,
+  type Product,
+} from "@sidereal/content/industry-core";
+import type { Link, Plant, Services, Transport } from "@sidereal/sim/factory";
+import type { SlotStack } from "../slot-grid";
+import { describeStop, inSentence } from "./status";
+
+export type MachineState =
+  | "off"
+  | "idle"
+  | "paused"
+  | "working"
+  | "starved"
+  | "full"
+  | "power"
+  | "cooling"
+  | "fuel"
+  | "damaged"
+  | "locked";
+/** What one second of the factory rules returned for a machine. */
+export type PlantStatus =
+  | "working"
+  | "completed"
+  | "blocked"
+  | "starved"
+  | "power"
+  | "cooling"
+  | "fuel";
+
+export interface MachineItem {
+  readonly id: string;
+  readonly name: string;
+  readonly via: Transport;
+}
+export interface MachineStock {
+  readonly item: MachineItem;
+  /** In the machine's buffer or slot. */
+  readonly count: number;
+  /** Used, or made, by one batch. */
+  readonly batch: number;
+  /** Small machines only: already taken out of the slot for the next batch. */
+  readonly staged: number;
+}
+export type LinkState = "moving" | "empty" | "held" | "broken";
+export interface MachineLink {
+  /** Port name in the machine layout, for example `solid_in_2`. */
+  readonly port: string;
+  readonly item: MachineItem;
+  readonly via: Transport;
+  /** `held`: the far end has no room. `empty`: nothing left to send. */
+  readonly state: LinkState;
+  /** The machine or store at the other end. */
+  readonly other: { readonly id: string; readonly name: string };
+}
+export interface MachinePortView {
+  readonly name: string;
+  readonly kind: "solid" | "fluid";
+  readonly direction: "in" | "out";
+  readonly lane: number;
+  readonly link?: MachineLink;
+}
+export interface MachineService {
+  readonly kind: "power" | "cooling" | "fuel";
+  readonly needKw: number;
+  readonly gotKw?: number;
+  readonly connected?: boolean;
+}
+export interface MachineOrder {
+  readonly batches: number;
+  readonly done: number;
+  /** Started and not finished. Before that, `batches` is only what is chosen. */
+  readonly active: boolean;
+  readonly paused?: boolean;
+  /** Most batches the loaded stock and free output allow. */
+  readonly limit?: number;
+}
+/** One second of production. A missing second is null, not zero. */
+export interface MachineSample {
+  readonly made: number | null;
+  readonly powerKw?: number | null;
+}
+export interface MachineStop {
+  readonly title: string;
+  /** What the player can do about it. */
+  readonly advice: string;
+  readonly tone: "warning" | "danger" | "primary";
+  readonly action?: "load" | "unload" | "collect" | "turn-on" | "resume";
+}
+export interface MachineView {
+  readonly id: string;
+  readonly facility: Facility;
+  readonly size: MachineSize;
+  readonly name: string;
+  readonly process: string;
+  readonly state: MachineState;
+  readonly stop?: MachineStop;
+  readonly product: Product;
+  readonly recipes: readonly Product[];
+  readonly itemOf: (id: string) => MachineItem;
+  /** Seconds for one batch, and how much of the running one is left. */
+  readonly seconds: number;
+  readonly remainingMs?: number;
+  readonly inputs: readonly MachineStock[];
+  readonly output: MachineStock;
+  /** Goods in the output that are not what it makes now. */
+  readonly leftover?: MachineStock;
+  readonly buffer: {
+    readonly capacity: number;
+    readonly input: number;
+    readonly output: number;
+  };
+  /** What sits in a small machine's input slot. */
+  readonly loaded?: MachineStock;
+  readonly deposit?: { readonly remaining: number };
+  /** Empty for small machines, which have no product connections. */
+  readonly ports: readonly MachinePortView[];
+  /** False when the caller did not say what the ports connect to. */
+  readonly linked: boolean;
+  readonly services: readonly MachineService[];
+  readonly on?: boolean;
+  readonly order?: MachineOrder;
+  readonly history?: readonly MachineSample[];
+  /** Matching stacks the player carries, for hand loading. */
+  readonly carried?: readonly SlotStack[];
+  readonly pending?: string;
+  readonly refused?: string;
+}
+
+export interface MachineSnapshot {
+  readonly id: string;
+  readonly plant: Plant;
+  readonly catalog: ReadonlyMap<string, Product>;
+  readonly name?: string;
+  /** Result of the machine's last second. Without it the view works out what the
+   * rules would report from the stock and the running job. */
+  readonly status?: PlantStatus;
+  /** Milliseconds since that second, so the countdown moves between two reports. */
+  readonly elapsedMs?: number;
+  /** Measured at the machine's taps. */
+  readonly supplied?: Partial<Services>;
+  readonly taps?: {
+    readonly power: boolean;
+    readonly coolant: boolean;
+    readonly fuel: boolean;
+  };
+  readonly links?: readonly MachineLink[];
+  readonly on?: boolean;
+  readonly damaged?: boolean;
+  readonly access?: boolean;
+  readonly order?: MachineOrder;
+  readonly history?: readonly MachineSample[];
+  readonly carried?: readonly SlotStack[];
+  readonly pending?: string;
+  readonly refused?: string;
+}
+
+/** What the player may do. The window leaves out the control for a missing action,
+ * and the server decides whether each one succeeds. */
+export interface MachineActions {
+  readonly choose?: (productId: string) => void;
+  readonly load?: (stack: SlotStack) => void;
+  readonly unload?: () => void;
+  readonly collect?: () => void;
+  readonly setOn?: (on: boolean) => void;
+  readonly setBatches?: (batches: number) => void;
+  readonly start?: () => void;
+  readonly pause?: (paused: boolean) => void;
+  /** Stop the order and return its materials. */
+  readonly cancel?: () => void;
+  readonly dismissRefusal?: () => void;
+}
+
+export const FACILITY_NAMES: Readonly<Record<Facility, string>> = {
+  extractor: "Extractor",
+  smelter: "Smelter",
+  chemical_refinery: "Chemical refinery",
+  polymer_plant: "Polymer plant",
+  composite_fabricator: "Composite fabricator",
+  advanced_alloy_forge: "Advanced alloy forge",
+  biotech_vat: "Biotech vat",
+  capital_forge: "Capital forge",
+  drydock: "Drydock",
+  // The rules number these by the size of what they build, not of the machine.
+  fabricator_sm: "Parts fabricator",
+  fabricator_md: "Module fabricator",
+  fabricator_lg: "Heavy fabricator",
+  recycler: "Recycler",
+};
+const SIZE_NAMES: Readonly<Record<MachineSize, string>> = {
+  sm: "Small",
+  md: "Medium",
+  lg: "Large",
+  xl: "Extra large",
+};
+export const machineName = (facility: Facility, size: MachineSize) => {
+  return `${SIZE_NAMES[size]} ${inSentence(FACILITY_NAMES[facility])}`;
+};
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const total = (bin: Readonly<Record<string, number>>) =>
+  Object.values(bin).reduce((sum, n) => sum + n, 0);
+const readable = (id: string) =>
+  capital(id.replace(/^[a-z]+:/, "").replaceAll("-", " "));
+/** The catalogue writes "Iron Ingot"; screens write "Iron ingot". */
+export const productName = (p: Product) => capital(inSentence(p.name));
+const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
+  working: "working",
+  completed: "working",
+  blocked: "full",
+  starved: "starved",
+  power: "power",
+  cooling: "cooling",
+  fuel: "fuel",
+};
+
+/** Read a machine for the window. Pure: the same snapshot gives the same view. */
+export function machineView(s: MachineSnapshot): MachineView {
+  const { plant, catalog } = s;
+  const { facility, size } = plant;
+  const product = catalog.get(plant.target);
+  if (!product) throw Error("Unknown product " + plant.target);
+  const profile = FACTORY_PROFILES[facility];
+  const [powerKw, minimumSeconds] = FACILITIES[facility];
+  const recipe = product.recipe;
+  const small = size === "sm";
+  const itemOf = (id: string): MachineItem => {
+    const p = catalog.get(id);
+    return {
+      id,
+      name: p ? productName(p) : readable(id),
+      via: p ? transportFor(p) : "belt",
+    };
+  };
+  const stock = (id: string, count: number, batch: number, staged = 0) => ({
+    item: itemOf(id),
+    count,
+    batch,
+    staged,
+  });
+  const inputs = Object.entries(recipe?.inputs ?? {}).map(([id, n]) =>
+    stock(id, plant.input[id] ?? 0, n, plant.staged?.inputs[id] ?? 0),
+  );
+  const other = Object.keys(plant.output).find(
+    (id) => id !== product.id && plant.output[id] > 0,
+  );
+  const inSlot = small
+    ? Object.keys(plant.input).find((id) => plant.input[id] > 0)
+    : undefined;
+  const ports = small
+    ? []
+    : machineLayout(facility, size).ports.flatMap((p) =>
+        p.kind === "solid" || p.kind === "fluid"
+          ? [
+              {
+                name: p.name,
+                kind: p.kind,
+                direction: p.direction,
+                lane: Number(p.name.match(/_(\d+)$/)?.[1] ?? 1),
+                link: s.links?.find((l) => l.port === p.name),
+              },
+            ]
+          : [],
+      );
+  const service = (
+    kind: MachineService["kind"],
+    needKw: number,
+    gotKw?: number,
+    connected?: boolean,
+  ) => (needKw ? [{ kind, needKw, gotKw, connected }] : []);
+  const output = plant.output[product.id] ?? 0;
+  const held = total(plant.output);
+  const running = !!plant.job;
+  // Before it has run, say what the rules would say: output first, then input.
+  const expected: PlantStatus | undefined = running
+    ? "working"
+    : (small && held > 0 && !output) ||
+        held + (recipe?.output ?? 1) > profile.bufferUnits
+      ? "blocked"
+      : (
+            recipe
+              ? inputs.some((i) => i.count + i.staged < i.batch)
+              : !plant.deposit?.remaining
+          )
+        ? "starved"
+        : undefined;
+  const status = s.status ?? expected;
+  const state: MachineState =
+    s.access === false
+      ? "locked"
+      : s.damaged
+        ? "damaged"
+        : s.on === false
+          ? "off"
+          : s.order?.active && s.order.paused
+            ? "paused"
+            : status
+              ? STATE_OF[status]
+              : "idle";
+  const view: MachineView = {
+    id: s.id,
+    facility,
+    size,
+    name: s.name ?? machineName(facility, size),
+    process: profile.process,
+    state,
+    product,
+    recipes: [...catalog.values()].filter(
+      (p) => (p.recipe?.facility ?? "extractor") === facility,
+    ),
+    itemOf,
+    seconds: recipe?.seconds ?? minimumSeconds,
+    remainingMs:
+      plant.job &&
+      Math.max(
+        1,
+        plant.job.remainingMs -
+          (state === "working"
+            ? Math.max(0, Math.min(1000, s.elapsedMs ?? 0))
+            : 0),
+      ),
+    inputs,
+    output: stock(product.id, output, recipe?.output ?? 1),
+    leftover: other ? stock(other, plant.output[other], 0) : undefined,
+    buffer: {
+      capacity: profile.bufferUnits,
+      input: total(plant.input),
+      output: held,
+    },
+    loaded: inSlot
+      ? stock(inSlot, plant.input[inSlot], recipe?.inputs[inSlot] ?? 0)
+      : undefined,
+    deposit: plant.deposit && { remaining: plant.deposit.remaining },
+    ports,
+    linked: s.links !== undefined,
+    services: [
+      ...service("power", powerKw, s.supplied?.powerKj, s.taps?.power),
+      ...service(
+        "cooling",
+        profile.heatKw,
+        s.supplied?.coolingKj,
+        s.taps?.coolant,
+      ),
+      ...service("fuel", profile.fuelKw, s.supplied?.fuelKj, s.taps?.fuel),
+    ],
+    on: s.on,
+    order: s.order,
+    history: s.history,
+    carried: s.carried,
+    pending: s.pending,
+    refused: s.refused,
+  };
+  return { ...view, stop: describeStop(view) };
+}
+
+/** 0 to 1 through the running batch. */
+export const machineProgress = (v: MachineView) =>
+  v.remainingMs === undefined
+    ? 0
+    : Math.max(0, Math.min(1, 1 - v.remainingMs / (v.seconds * 1000)));
+
+/** Units made in the last 60 samples, or undefined without a full record. */
+export function madeLastMinute(v: MachineView) {
+  const last = v.history?.slice(-60);
+  if (!last?.length || last.some((x) => x.made === null)) return undefined;
+  return last.reduce((sum, x) => sum + (x.made ?? 0), 0);
+}
+
+/** What the port of a linked machine carries right now, from the same factory
+ * snapshot the rules use. A server that reports its own belts can send this instead. */
+export function factoryLinks(
+  id: string,
+  plants: Readonly<Record<string, Plant>>,
+  links: readonly Link[],
+  catalog: ReadonlyMap<string, Product>,
+  nameOf: (id: string) => string,
+): MachineLink[] {
+  return links.flatMap((link) => {
+    if (link.from !== id && link.to !== id) return [];
+    const out = link.from === id;
+    const kind =
+      link.via === "belt" || link.via === "gantry" ? "solid" : "fluid";
+    const lane = (out ? link.fromLane : link.toLane) ?? link.lane ?? 0;
+    const to = plants[link.to];
+    const need = catalog.get(to.target)?.recipe?.inputs[link.product] ?? 0;
+    const room =
+      need > (to.input[link.product] ?? 0) &&
+      total(to.input) < FACTORY_PROFILES[to.facility].bufferUnits;
+    const has = (plants[link.from].output[link.product] ?? 0) > 0;
+    const product = catalog.get(link.product);
+    return [
+      {
+        port: `${kind}_${out ? "out" : "in"}${lane ? "_" + (lane + 1) : ""}`,
+        item: {
+          id: link.product,
+          name: product ? productName(product) : readable(link.product),
+          via: link.via,
+        },
+        via: link.via,
+        state: !room
+          ? ("held" as const)
+          : has
+            ? ("moving" as const)
+            : ("empty" as const),
+        other: {
+          id: out ? link.to : link.from,
+          name: nameOf(out ? link.to : link.from),
+        },
+      },
+    ];
+  });
+}
+
+/** Why this size of machine cannot be connected for a product: each belt or pipe
+ * port carries one product. Undefined when it can. */
+export function connectionLimit(
+  v: Pick<MachineView, "size" | "ports" | "itemOf">,
+  product: Product,
+) {
+  if (v.size === "sm") return undefined;
+  const count = { solid: 0, fluid: 0 };
+  for (const id of Object.keys(product.recipe?.inputs ?? {})) {
+    const { via } = v.itemOf(id);
+    count[via === "liquid" || via === "gas" ? "fluid" : "solid"]++;
+  }
+  for (const kind of ["solid", "fluid"] as const) {
+    const has = v.ports.filter(
+      (p) => p.kind === kind && p.direction === "in",
+    ).length;
+    const line = kind === "solid" ? "belt" : "pipe";
+    if (count[kind] > has)
+      return `Needs ${count[kind]} ${line} inputs. This machine has ${has || "none"}.`;
+  }
+  return undefined;
+}

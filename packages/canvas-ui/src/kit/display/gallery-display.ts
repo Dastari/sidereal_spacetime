@@ -22,6 +22,7 @@ import {
   drawCrewSlot,
   type CrewDetails,
 } from "./composed";
+import { drawFlowLine, type FlowLineState } from "./flow-line";
 import { componentImage, page } from "./gallery-samples";
 import { drawIcon, type KitIcon } from "./icon";
 import { autoGrid, createStack, row, wrapRow } from "./layout";
@@ -1021,6 +1022,34 @@ const layout = page("layout", "Layout", (ui) => ({ area }) => {
   ]);
 });
 
+const lines = page("flow-lines", "Belts and pipes", (ui) => ({ area }) => {
+  const samples: [string, FlowLineState][] = [
+    ["Moving", "moving"],
+    ["Nothing to carry", "idle"],
+    ["Waiting for room", "held"],
+    ["Broken", "broken"],
+  ];
+  return drawSpecimens(
+    ui,
+    area,
+    samples.map(([label, state]) => ({
+      label,
+      height: 176,
+      draw: (r) =>
+        (["belt", "pipe", "hand"] as const).forEach((kind, i) => {
+          const y = r.y + 24 + i * 50;
+          drawFlowLine(ui, {
+            from: { x: r.x + 8, y },
+            to: { x: r.x + r.w - 8, y: y + 26 },
+            kind,
+            state,
+          });
+        }),
+    })),
+    250,
+  );
+});
+
 const stage = page("stage", "Character stage", (ui) => {
   let chosen = 0;
   const names = [
@@ -1317,6 +1346,7 @@ export const displayPages: readonly KitPage[] = [
   media,
   status,
   layout,
+  lines,
   stage,
   target,
 ];

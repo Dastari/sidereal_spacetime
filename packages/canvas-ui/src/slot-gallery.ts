@@ -10,12 +10,11 @@ import {
 } from "@sidereal/sim/inventory";
 import { FACTORY_PROFILES } from "@sidereal/content/factory";
 import { FACILITIES } from "@sidereal/content/industry-core";
-import { sampleIron } from "./smelter-gallery";
+import { sampleIron } from "./machines/samples";
 import { requestImage } from "./service-window";
-import { drawGlassMedia } from "./glass-media";
+import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import { drawStackBadge } from "./inventory-controls";
 import type { Rect } from "./layout";
-import type { ProcessorArt } from "./production-panel";
 import {
   drawSlotInventory,
   heldStack,
@@ -25,7 +24,10 @@ import {
 import { palette, type CanvasUI } from "./toolkit";
 
 /** Isolated kit example. The host owns every stack and can reject a stale command. */
-export function createSlotGallery(ui: CanvasUI, art: ProcessorArt) {
+export function createSlotGallery(
+  ui: CanvasUI,
+  art: Readonly<Record<string, GlassMediaSource>>,
+) {
   const names: Record<string, string> = {
     "iron-ore": "Iron ore",
     "nickel-ore": "Nickel ore",

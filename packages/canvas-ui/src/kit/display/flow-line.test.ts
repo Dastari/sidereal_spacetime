@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
-import type { CanvasUI } from "./toolkit";
-import { drawProductionFlow, routeFlow } from "./production-flow";
+import { expect, test, vi } from "vitest";
+import type { CanvasUI } from "../../toolkit";
+import { drawFlowLine, flowRoute, type FlowLineState } from "./flow-line";
 test("connectors traverse mirrored and straight routes at constant velocity", () => {
   for (const [x, y] of [
     [100, 0],
@@ -10,7 +10,7 @@ test("connectors traverse mirrored and straight routes at constant velocity", ()
     [6, 2],
     [0, 0],
   ]) {
-    const route = routeFlow({ x: 0, y: 0 }, { x, y });
+    const route = flowRoute({ x: 0, y: 0 }, { x, y });
     expect(route.at(route.length).x).toBeCloseTo(x);
     expect(route.at(route.length).y).toBeCloseTo(y);
     let prev = route.at(0);
@@ -24,10 +24,12 @@ test("connectors traverse mirrored and straight routes at constant velocity", ()
 test("only an active route animates and reduced motion retains directional marks", () => {
   function markers(
     timeMs: number,
-    state: "running" | "idle" | "blocked",
+    state: FlowLineState,
     reducedMotion = false,
   ) {
+    vi.spyOn(performance, "now").mockReturnValue(timeMs);
     const positions: number[] = [];
+    let woken = false;
     const ctx = {
       save() {},
       restore() {},
@@ -39,25 +41,28 @@ test("only an active route animates and reduced motion retains directional marks
         positions.push(x);
       },
       rotate() {},
+      scale() {},
       setLineDash() {},
       fillRect() {},
-      createLinearGradient() {
-        return { addColorStop() {} };
-      },
     };
-    drawProductionFlow({ ctx } as unknown as CanvasUI, {
+    const ui = {
+      ctx,
+      still: () => reducedMotion,
+      wake: () => (woken = true),
+    } as unknown as CanvasUI;
+    drawFlowLine(ui, {
       from: { x: 0, y: 0 },
       to: { x: 180, y: 0 },
       kind: "belt",
       state,
-      timeMs,
-      reducedMotion,
     });
+    // A still line must not keep the screen repainting.
+    expect(woken).toBe(state === "moving" && !reducedMotion);
     return positions;
   }
-  expect(markers(0, "running")).not.toEqual(markers(240, "running"));
-  expect(markers(0, "running", true)).toEqual(markers(240, "running", true));
+  expect(markers(0, "moving")).not.toEqual(markers(240, "moving"));
+  expect(markers(0, "moving", true)).toEqual(markers(240, "moving", true));
   expect(markers(0, "idle")).toEqual(markers(240, "idle"));
-  expect(markers(0, "blocked")).toEqual(markers(240, "blocked"));
-  expect(markers(0, "running", true).length).toBeGreaterThan(2);
+  expect(markers(0, "held")).toEqual(markers(240, "held"));
+  expect(markers(0, "moving", true).length).toBeGreaterThan(2);
 });

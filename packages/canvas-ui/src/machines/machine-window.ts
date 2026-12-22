@@ -1,0 +1,1247 @@
+/** The one window for every factory machine. Differences between a smelter, a
+ * refinery and a fabricator come from the view, never from a separate layout. */
+import { uiTheme } from "@sidereal/ui/theme";
+import type { Product } from "@sidereal/content/industry-core";
+import { drawStepper } from "../glass-controls";
+import { drawSearchField, drawStackBadge } from "../inventory-controls";
+import type { Rect } from "../layout";
+import { drawTransferSlot, type SlotStack } from "../slot-grid";
+import { palette, type CanvasUI } from "../toolkit";
+import { drawSparkline } from "../kit/charts/spark";
+import { createScrollArea } from "../kit/data/scroll-area";
+import { createVirtualList } from "../kit/data/virtual-list";
+import { drawItemSurface } from "../kit/data/paint";
+import {
+  buttonWidth,
+  drawButton,
+  drawIconButton,
+  drawToggleButton,
+} from "../kit/display/button";
+import { drawSurface } from "../kit/display/card";
+import { drawFlowLine, type FlowLineState } from "../kit/display/flow-line";
+import { drawIcon, type KitIcon } from "../kit/display/icon";
+import { controlHeight, inset, place, row } from "../kit/display/layout";
+import { clampLines, drawText, textWidth } from "../kit/display/text";
+import {
+  drawHave,
+  drawItemArt,
+  drawItemTile,
+  drawMachineArt,
+  drawPanelTitle,
+  drawServiceRow,
+  drawStateStrip,
+  SERVICE_ROW,
+  type MachineArt,
+  type StateStripProps,
+} from "./parts";
+import { inSentence, lineWord, MACHINE_STATES } from "./status";
+import {
+  connectionLimit,
+  machineProgress,
+  madeLastMinute,
+  productName,
+  type LinkState,
+  type MachineActions,
+  type MachineLink,
+  type MachineStock,
+  type MachineView,
+} from "./view";
+
+type Mode = "wide" | "short" | "tall";
+const { colors, space } = uiTheme;
+const GAP = space.md;
+
+/** Outer window size: room for the lanes on a desktop, the whole screen on a phone. */
+export function machineWindowSize(
+  v: Pick<MachineView, "ports">,
+  width: number,
+  height: number,
+) {
+  const lanes = Math.max(
+    ...(["in", "out"] as const).map(
+      (d) => v.ports.filter((p) => p.direction === d).length,
+    ),
+  );
+  return {
+    w: Math.min(width - 12, 920),
+    h: Math.min(height - 12, 640 + Math.max(0, lanes - 3) * 40),
+  };
+}
+
+/** Whether the goods for one batch are at hand, for the recipe list. */
+export function recipeReady(v: MachineView, p: Product) {
+  if (connectionLimit(v, p)) return false;
+  return Object.entries(p.recipe?.inputs ?? {}).every(
+    ([id, n]) => atHand(v, id) >= n || arrives(v, id),
+  );
+}
+const atHand = (v: MachineView, id: string) =>
+  (v.loaded?.item.id === id ? v.loaded.count : 0) +
+  (v.size === "sm"
+    ? (v.inputs.find((i) => i.item.id === id)?.staged ?? 0)
+    : (v.inputs.find((i) => i.item.id === id)?.count ?? 0)) +
+  (v.carried ?? []).reduce(
+    (sum, s) => sum + (s.definitionId === id ? (s.quantity ?? 1) : 0),
+    0,
+  );
+const arrives = (v: MachineView, id: string) =>
+  v.ports.some((p) => p.direction === "in" && p.link?.item.id === id);
+
+const LINK_LINE: Readonly<Record<LinkState, FlowLineState>> = {
+  moving: "moving",
+  empty: "idle",
+  held: "held",
+  broken: "broken",
+};
+
+export function createMachineWindow(
+  ui: CanvasUI,
+  id: string,
+  options: { readonly art?: MachineArt } = {},
+) {
+  const art = options.art ?? {};
+  const main = createScrollArea(ui, `${id}-main`, { label: "Machine" });
+  const side = createScrollArea(ui, `${id}-side`, {
+    label: "Supplies and production",
+  });
+  const recipeInfo = createScrollArea(ui, `${id}-recipe`, { label: "Recipe" });
+  const recipes = createVirtualList<Product>(ui, `${id}-recipes`, {
+    label: "Recipes",
+  });
+  let picking = false,
+    query = "",
+    readyOnly = false,
+    looking = "";
+  let listed: { key: string; items: readonly Product[] } | undefined;
+  const pick = (open: boolean) => {
+    picking = open;
+    query = "";
+    looking = "";
+    ui.invalidate();
+  };
+
+  function header(r: Rect, v: MachineView, a: MachineActions, mode: Mode) {
+    const size = mode === "short" ? 42 : 50;
+    const box = { x: r.x, y: r.y, w: size, h: size };
+    drawItemTile(ui, box, v.output.item, art);
+    let right = r.x + r.w;
+    if (picking || (a.choose && v.recipes.length > 1)) {
+      const h = controlHeight(ui, "md");
+      const label = picking
+        ? "Back"
+        : mode === "tall"
+          ? "Recipe"
+          : "Change recipe";
+      const icon: KitIcon = picking ? "chevron-left" : "list-ordered";
+      const w = buttonWidth(ui, label, { icon });
+      const busy =
+        v.remainingMs !== undefined || v.inputs.some((i) => i.staged > 0);
+      drawButton(
+        ui,
+        `${id}-change`,
+        label,
+        { x: right - w, y: r.y + (size - h) / 2, w, h },
+        () => pick(!picking),
+        {
+          icon,
+          disabled: !picking && (busy || !!v.pending),
+          reason: busy
+            ? "Finish or cancel the current batch first."
+            : undefined,
+        },
+      );
+      right -= w + 10;
+    }
+    const x = r.x + size + 12;
+    drawText(ui, v.output.item.name, x, r.y + (mode === "short" ? 2 : 4), {
+      size: 21,
+      width: right - x,
+    });
+    drawText(
+      ui,
+      v.deposit
+        ? `${v.deposit.remaining.toLocaleString("en-AU")} left in the deposit`
+        : `Makes ${v.output.batch} every ${v.seconds} s`,
+      x,
+      r.y + (mode === "short" ? 25 : 30),
+      { size: 14, color: palette.muted, width: right - x },
+    );
+    return size;
+  }
+
+  function strip(v: MachineView, a: MachineActions): StateStripProps {
+    const look = MACHINE_STATES[v.state];
+    const batch = v.order?.active
+      ? `Batch ${Math.min(v.order.batches, v.order.done + 1)} of ${v.order.batches}`
+      : undefined;
+    const progress = v.remainingMs === undefined ? 0 : machineProgress(v);
+    if (v.pending)
+      return {
+        icon: "clock",
+        tone: "primary",
+        title: v.pending,
+        text: "Waiting for the server.",
+        progress,
+        pending: true,
+      };
+    if (v.stop) {
+      const run = {
+        load: a.load && firstCarried(v) && (() => a.load!(firstCarried(v)!)),
+        unload: a.unload,
+        collect: a.collect,
+        "turn-on": a.setOn && (() => a.setOn!(true)),
+        resume: a.pause && (() => a.pause!(false)),
+      };
+      const names = {
+        load: ["Load", "package"],
+        unload: ["Take out", "backpack"],
+        collect: ["Collect", "backpack"],
+        "turn-on": ["Turn on", "power"],
+        resume: ["Resume", "play"],
+      } as const;
+      const kind = v.stop.action;
+      const press = kind && run[kind];
+      return {
+        icon: look.icon,
+        tone: v.stop.tone,
+        title: v.stop.title,
+        text: v.stop.advice,
+        progress,
+        action: press
+          ? {
+              id: kind,
+              label: names[kind][0],
+              icon: names[kind][1],
+              run: press,
+            }
+          : undefined,
+      };
+    }
+    if (v.state === "working") {
+      const left = Math.ceil((v.remainingMs ?? 0) / 1000);
+      return {
+        icon: "gear",
+        tone: "success",
+        title: v.deposit
+          ? `Extracting ${inSentence(v.output.item.name)}`
+          : `Making ${v.output.batch} ${inSentence(v.output.item.name)}`,
+        text: batch ?? "Next batch starts by itself.",
+        value: v.remainingMs === undefined ? undefined : `${left} s`,
+        progress,
+      };
+    }
+    return {
+      icon: "clock",
+      tone: "neutral",
+      title: "Ready",
+      text: a.start
+        ? `Press Start to make ${v.output.batch * (v.order?.batches ?? 1)} ${inSentence(v.output.item.name)}.`
+        : "Everything for the next batch is here.",
+      progress,
+    };
+  }
+  /** The carried stack for the ingredient that is missing, else any that fits. */
+  function firstCarried(v: MachineView): SlotStack | undefined {
+    const missing = v.inputs.find((i) => i.count + i.staged < i.batch);
+    return v.carried?.find((s) => s.definitionId === missing?.item.id);
+  }
+
+  function handInput(r: Rect, v: MachineView, a: MachineActions) {
+    let y = r.y + drawPanelTitle(ui, r, "Input");
+    const size = r.w < 200 ? 60 : 72;
+    const free = v.buffer.capacity - v.buffer.input;
+    const only = v.loaded?.item.id;
+    const busy = !!v.pending;
+    const slot = { x: r.x, y, w: size, h: size };
+    const names = v.inputs.map((i) => inSentence(i.item.name)).join(" or ");
+    drawTransferSlot(
+      ui,
+      slot,
+      {
+        id: `${id}-input`,
+        label: v.loaded
+          ? `Input slot, ${v.loaded.count} ${v.loaded.item.name}`
+          : `Input slot, empty. Takes ${names}`,
+        stack: v.loaded
+          ? {
+              id: `${id}-input`,
+              definitionId: v.loaded.item.id,
+              quantity: v.loaded.count,
+            }
+          : undefined,
+        disabled: busy || !a.load,
+        allow: v.inputs.map((i) => i.item.id),
+        reason: (s) =>
+          only && only !== s.definitionId
+            ? "Take the other goods out first"
+            : free <= 0
+              ? "The input slot is full"
+              : undefined,
+        receive: a.load,
+        draggable: !!v.loaded && !!a.unload,
+        activate: v.loaded ? a.unload : undefined,
+      },
+      (b) => {
+        if (v.loaded) {
+          drawItemArt(ui, inset(b, 5), v.loaded.item, art);
+          drawStackBadge(ui, b, v.loaded.count);
+        } else if (v.inputs[0])
+          // A ghost of what belongs here.
+          drawItemArt(ui, inset(b, 10), v.inputs[0].item, art, true);
+      },
+    );
+    const x = r.x + size + 10,
+      w = r.w - size - 10;
+    drawText(ui, v.loaded?.item.name ?? "Empty", x, y + 4, {
+      size: 16,
+      width: w,
+      color: v.loaded ? palette.text : palette.muted,
+    });
+    drawText(ui, `${v.buffer.input} of ${v.buffer.capacity}`, x, y + 26, {
+      size: 14,
+      color: palette.muted,
+      width: w,
+    });
+    y += size + 12;
+    drawText(ui, "One batch needs", r.x, y, {
+      size: 13,
+      color: palette.muted,
+      width: r.w,
+    });
+    y += 20;
+    for (const i of v.inputs) {
+      const have = i.count + i.staged;
+      const used = drawHave(ui, r.x + r.w, y + 4, have, i.batch, 14);
+      drawItemArt(ui, { x: r.x, y, w: 24, h: 24 }, i.item, art);
+      drawText(ui, i.item.name, r.x + 30, y + 4, {
+        size: 14,
+        width: r.w - 36 - used,
+      });
+      y += 28;
+    }
+    if (v.carried && a.load) {
+      y += 6;
+      drawText(ui, "In your bag", r.x, y, {
+        size: 13,
+        color: palette.muted,
+        width: r.w,
+      });
+      y += 20;
+      if (!v.carried.length) {
+        drawText(ui, `No ${names}`, r.x, y + 4, {
+          size: 14,
+          color: palette.muted,
+          width: r.w,
+        });
+        y += 26;
+      }
+      const cell = controlHeight(ui, "lg");
+      const columns = Math.max(1, Math.floor((r.w + 6) / (cell + 6)));
+      v.carried.slice(0, columns * 2).forEach((stack, i) => {
+        const item = v.itemOf(stack.definitionId);
+        const fits =
+          free > 0 && (!only || only === stack.definitionId) && !busy;
+        drawTransferSlot(
+          ui,
+          {
+            x: r.x + (i % columns) * (cell + 6),
+            y: y + Math.floor(i / columns) * (cell + 6),
+            w: cell,
+            h: cell,
+          },
+          {
+            id: `${id}-carried-${i}`,
+            label: `Load ${stack.quantity ?? 1} ${item.name}`,
+            stack,
+            draggable: true,
+            disabled: !fits,
+            activate: () => a.load!(stack),
+          },
+          (b) => {
+            drawItemArt(ui, inset(b, 3), item, art, !fits);
+            drawStackBadge(ui, b, stack.quantity);
+          },
+        );
+      });
+      y +=
+        Math.ceil(Math.min(v.carried.length, columns * 2) / columns) *
+        (cell + 6);
+    }
+    return { used: y - r.y, at: [slot.y + size / 2] };
+  }
+
+  function handOutput(r: Rect, v: MachineView, a: MachineActions) {
+    let y = r.y + drawPanelTitle(ui, r, "Output");
+    const size = r.w < 200 ? 60 : 72;
+    const kept: MachineStock = v.leftover ?? v.output;
+    const slot = { x: r.x, y, w: size, h: size };
+    drawTransferSlot(
+      ui,
+      slot,
+      {
+        id: `${id}-output`,
+        label: kept.count
+          ? `Output slot, ${kept.count} ${kept.item.name}. Collect`
+          : "Output slot, empty",
+        stack: kept.count
+          ? {
+              id: `${id}-output`,
+              definitionId: kept.item.id,
+              quantity: kept.count,
+            }
+          : undefined,
+        // Goods only ever leave this slot, so it has no `receive`.
+        disabled: !!v.pending || !a.collect,
+        draggable: kept.count > 0,
+        activate: kept.count ? a.collect : undefined,
+      },
+      (b) => {
+        drawItemArt(
+          ui,
+          inset(b, kept.count ? 5 : 10),
+          kept.item,
+          art,
+          !kept.count,
+        );
+        drawStackBadge(ui, b, kept.count);
+      },
+    );
+    const x = r.x + size + 10,
+      w = r.w - size - 10;
+    drawText(ui, kept.count ? kept.item.name : "Empty", x, y + 4, {
+      size: 16,
+      width: w,
+      color: kept.count ? palette.text : palette.muted,
+    });
+    drawText(ui, `${v.buffer.output} of ${v.buffer.capacity}`, x, y + 26, {
+      size: 14,
+      color: palette.muted,
+      width: w,
+    });
+    y += size + 12;
+    if (a.collect) {
+      const h = controlHeight(ui, "md");
+      drawButton(
+        ui,
+        `${id}-take`,
+        "Collect",
+        { x: r.x, y, w: Math.min(r.w, 150), h },
+        a.collect,
+        { icon: "backpack", disabled: !kept.count || !!v.pending },
+      );
+      y += h + 8;
+    }
+    return { used: y - r.y, at: [slot.y + size / 2] };
+  }
+
+  const linkText = (link: MachineLink, out: boolean) =>
+    link.state === "broken"
+      ? "Broken line"
+      : out
+        ? link.state === "held"
+          ? `${link.other.name} is full`
+          : `to ${link.other.name}`
+        : link.state === "empty"
+          ? `${link.other.name} is empty`
+          : `from ${link.other.name}`;
+  function free(v: MachineView, direction: "in" | "out") {
+    const open = v.ports.filter((p) => p.direction === direction && !p.link);
+    const parts = (["solid", "fluid"] as const).flatMap((kind) => {
+      const n = open.filter((p) => p.kind === kind).length;
+      const word = kind === "solid" ? "belt" : "pipe";
+      return n ? [`${n} ${word}`] : [];
+    });
+    if (!parts.length) return "";
+    const noun = direction === "in" ? "input" : "output";
+    const many = open.length > 1 ? "s" : "";
+    return `${v.linked ? "Free: " : ""}${parts.join(", ")} ${noun}${many}`;
+  }
+  type Wired = {
+    used: number;
+    /** Where each line meets its row, for the belts and pipes. */
+    lines: { y: number; kind: "belt" | "pipe"; state: FlowLineState }[];
+  };
+  function portRow(
+    r: Rect,
+    stock: MachineStock,
+    link: MachineLink | undefined,
+    detail: string,
+    bad: boolean,
+  ) {
+    drawSurface(ui, r, { tone: bad ? "warning" : undefined, cut: 7 });
+    const size = Math.min(40, r.h - 12);
+    const narrow = r.w < 200;
+    const box = { x: r.x + 7, y: r.y + (r.h - size) / 2, w: size, h: size };
+    drawItemArt(ui, box, stock.item, art);
+    const x = box.x + size + 8,
+      right = r.x + r.w - 10;
+    const count = drawHave(
+      ui,
+      right,
+      r.y + (narrow ? r.h - 24 : 9),
+      stock.count,
+      stock.batch,
+      14,
+    );
+    drawText(ui, stock.item.name, x, r.y + 8, {
+      size: 15,
+      width: right - x - (narrow ? 0 : count + 8),
+    });
+    drawText(ui, detail, x, r.y + 28, {
+      size: 13,
+      color: bad || link?.state === "empty" ? colors.warning : palette.muted,
+      width: right - x - (narrow ? count + 6 : 0),
+    });
+  }
+  function wiredInput(r: Rect, v: MachineView): Wired {
+    let y = r.y + drawPanelTitle(ui, r, "Input");
+    const lines: Wired["lines"] = [];
+    const h = 54;
+    for (const stock of v.inputs) {
+      const link = v.ports.find(
+        (p) => p.direction === "in" && p.link?.item.id === stock.item.id,
+      )?.link;
+      const word = lineWord(stock.item);
+      const bad = v.linked && (!link || link.state === "broken");
+      portRow(
+        { x: r.x, y, w: r.w, h },
+        stock,
+        link,
+        link
+          ? linkText(link, false)
+          : v.linked
+            ? `No ${word} connected`
+            : `By ${word}`,
+        bad,
+      );
+      if (link || !v.linked)
+        lines.push({
+          y: y + h / 2,
+          kind: word === "pipe" ? "pipe" : "belt",
+          // A full input is the normal rest between two batches, not a jam.
+          state: !link
+            ? v.state === "working"
+              ? "moving"
+              : "idle"
+            : link.state === "held"
+              ? "idle"
+              : LINK_LINE[link.state],
+        });
+      y += h + 8;
+    }
+    const open = free(v, "in");
+    if (open) {
+      drawText(ui, open, r.x + 2, y + 2, {
+        size: 13,
+        color: palette.muted,
+        width: r.w,
+      });
+      y += 22;
+    }
+    return { used: y - r.y, lines };
+  }
+  function wiredOutput(r: Rect, v: MachineView): Wired {
+    let y = r.y + drawPanelTitle(ui, r, "Output");
+    const lines: Wired["lines"] = [];
+    const kept = v.leftover ?? v.output;
+    const head = { x: r.x, y, w: r.w, h: 62 };
+    const full = v.state === "full";
+    drawSurface(ui, head, { tone: full ? "warning" : undefined, cut: 7 });
+    drawItemArt(ui, { x: r.x + 7, y: y + 8, w: 40, h: 40 }, kept.item, art);
+    const x = r.x + 55,
+      right = r.x + r.w - 10;
+    drawText(ui, kept.item.name, x, y + 8, { size: 15, width: right - x });
+    drawText(
+      ui,
+      `${v.buffer.output} of ${v.buffer.capacity} stored`,
+      x,
+      y + 28,
+      {
+        size: 13,
+        color: full ? colors.warning : palette.muted,
+        width: right - x,
+      },
+    );
+    ui.bar(
+      { x, y: y + 48, w: right - x, h: 5 },
+      v.buffer.output / v.buffer.capacity,
+      full ? colors.warning : palette.blue,
+    );
+    const word = lineWord(kept.item);
+    const kind = word === "pipe" ? ("pipe" as const) : ("belt" as const);
+    const links = v.ports.flatMap((p) =>
+      p.direction === "out" && p.link ? [p.link] : [],
+    );
+    lines.push({
+      y: y + 31,
+      kind,
+      state: links.some((l) => l.state === "moving")
+        ? "moving"
+        : links.length
+          ? LINK_LINE[links[0].state]
+          : v.linked
+            ? "held"
+            : v.state === "working"
+              ? "moving"
+              : "idle",
+    });
+    if (v.linked && !links.length) lines.pop();
+    y += head.h + 8;
+    for (const link of links) {
+      const bad = link.state === "held" || link.state === "broken";
+      const line = { x: r.x, y, w: r.w, h: 34 };
+      drawSurface(ui, line, {
+        kind: "inset",
+        tone: bad ? "warning" : undefined,
+        cut: 6,
+      });
+      drawIcon(
+        ui,
+        { x: r.x + 9, y: y + 9, w: 16, h: 16 },
+        bad ? "warning" : "arrow-right",
+        { color: bad ? colors.warning : palette.blue },
+      );
+      drawText(ui, linkText(link, true), r.x + 33, y + 9, {
+        size: 14,
+        width: r.w - 42,
+        color: bad ? colors.warning : palette.text,
+      });
+      y += 40;
+    }
+    if (v.linked && !links.length) {
+      const line = { x: r.x, y, w: r.w, h: 34 };
+      drawSurface(ui, line, { kind: "dashed", cut: 6 });
+      drawText(ui, `No ${word} connected`, r.x + 12, y + 9, {
+        size: 14,
+        color: palette.muted,
+        width: r.w - 24,
+      });
+      y += 40;
+    }
+    const open = free(v, "out");
+    if (open) {
+      drawText(ui, open, r.x + 2, y + 2, {
+        size: 13,
+        color: palette.muted,
+        width: r.w,
+      });
+      y += 22;
+    }
+    return { used: y - r.y, lines };
+  }
+
+  /** Input on the left, the machine in the middle, output on the right. A narrow
+   * column puts the machine above the pair. Returns the height used. */
+  function flow(
+    r: Rect,
+    v: MachineView,
+    a: MachineActions,
+    mode: Mode,
+    minimum: number,
+  ) {
+    const small = v.size === "sm";
+    const tall = mode === "tall";
+    const stage = tall ? 118 : 0;
+    const col = tall
+      ? (r.w - GAP) / 2
+      : Math.max(150, Math.min(mode === "wide" ? 262 : 196, r.w * 0.32));
+    const top = r.y + (stage ? stage + 10 : 0);
+    const a1 = { x: r.x, y: top, w: col, h: 0 };
+    const b1 = { x: r.x + r.w - col, y: top, w: col, h: 0 };
+    // The panels report where their lines start, so they are drawn first.
+    const input = v.inputs.length
+      ? small
+        ? handInput(a1, v, a)
+        : wiredInput(a1, v)
+      : undefined;
+    const output = small ? handOutput(b1, v, a) : wiredOutput(b1, v);
+    const used = Math.max(input?.used ?? 0, output.used);
+    const h = tall ? stage + 10 + used : Math.max(used, minimum);
+    const mid = tall
+      ? { x: r.x, y: r.y, w: r.w, h: stage }
+      : { x: a1.x + col, y: r.y, w: r.w - col * 2, h: Math.min(h, 300) };
+    const caption = mode === "wide" ? 26 : tall ? 0 : 20;
+    const picture = place(
+      { ...mid, h: mid.h - caption },
+      Math.min(mid.w - (tall ? 130 : 72), (mid.h - caption) * 1.3),
+      mid.h - caption,
+    );
+    const working = v.state === "working";
+    const side = (
+      from: { x: number; y: number },
+      to: { x: number; y: number },
+      kind: "belt" | "pipe" | "hand",
+      state: FlowLineState,
+    ) =>
+      drawFlowLine(ui, {
+        from,
+        to,
+        kind,
+        state,
+        width: mode === "wide" ? 18 : 14,
+      });
+    const cy = picture.y + picture.h * 0.56;
+    const edge = picture.w * 0.24;
+    if (tall) {
+      // Beside the picture there is room for one line each way.
+      const kindOf = (x: typeof input) =>
+        x && "lines" in x && x.lines[0] ? x.lines[0].kind : "belt";
+      const stateOf = (x: typeof input): FlowLineState =>
+        x && "lines" in x
+          ? ((x.lines.find((l) => l.state === "moving") ?? x.lines[0])?.state ??
+            "idle")
+          : working
+            ? "moving"
+            : "idle";
+      if (input)
+        side(
+          { x: r.x + 14, y: cy },
+          { x: picture.x + edge, y: cy },
+          small ? "hand" : kindOf(input),
+          stateOf(input),
+        );
+      side(
+        { x: picture.x + picture.w - edge, y: cy },
+        { x: r.x + r.w - 14, y: cy },
+        small ? "hand" : kindOf(output as typeof input),
+        stateOf(output as typeof input),
+      );
+    } else {
+      const ends = (n: number, i: number) =>
+        cy +
+        (i - (n - 1) / 2) * Math.min(26, (picture.h * 0.5) / Math.max(1, n));
+      if (input && "lines" in input)
+        input.lines.forEach((l, i) =>
+          side(
+            { x: a1.x + col + 5, y: l.y },
+            { x: picture.x + edge, y: ends(input.lines.length, i) },
+            l.kind,
+            l.state,
+          ),
+        );
+      else if (input)
+        side(
+          { x: a1.x + 72 + (col - 72), y: input.at[0] },
+          { x: picture.x + edge, y: cy },
+          "hand",
+          working ? "moving" : "idle",
+        );
+      if ("lines" in output)
+        output.lines.forEach((l, i) =>
+          side(
+            {
+              x: picture.x + picture.w - edge,
+              y: ends(output.lines.length, i),
+            },
+            { x: b1.x - 5, y: l.y },
+            l.kind,
+            l.state,
+          ),
+        );
+      else
+        side(
+          { x: picture.x + picture.w - edge, y: cy },
+          { x: b1.x - 4, y: output.at[0] },
+          "hand",
+          working ? "moving" : "idle",
+        );
+    }
+    drawMachineArt(ui, picture, v, art);
+    if (caption)
+      drawText(ui, v.process, mid.x + mid.w / 2, mid.y + mid.h - caption + 4, {
+        size: 14,
+        color: palette.muted,
+        align: "center",
+        width: mid.w - 20,
+      });
+    return h;
+  }
+
+  function supplies(r: Rect, v: MachineView, minimum = 0) {
+    const h = Math.max(minimum, 20 + 23 + v.services.length * SERVICE_ROW);
+    drawSurface(ui, { ...r, h }, { kind: "inset" });
+    const box = inset(r, 14, 12);
+    let y = box.y + drawPanelTitle(ui, box, "Supplies");
+    for (const s of v.services) {
+      drawServiceRow(ui, { ...box, y, h: SERVICE_ROW }, s);
+      y += SERVICE_ROW;
+    }
+    return h;
+  }
+  function production(r: Rect, v: MachineView, minimum = 0) {
+    const h = Math.max(minimum, v.history ? 136 : 70);
+    drawSurface(ui, { ...r, h }, { kind: "inset" });
+    const box = inset(r, 14, 12);
+    let y = box.y + drawPanelTitle(ui, box, "Production");
+    const facts = [
+      [
+        "At full speed",
+        `${Math.round((v.output.batch * 600) / v.seconds) / 10} / min`,
+      ],
+    ];
+    if (v.history) {
+      const made = madeLastMinute(v);
+      facts.push([
+        "Last minute",
+        made === undefined ? "No full record" : `${made}`,
+      ]);
+    }
+    for (const [label, value] of facts) {
+      const used = drawText(ui, value, box.x + box.w, y, {
+        size: 15,
+        align: "right",
+      });
+      drawText(ui, label, box.x, y, {
+        size: 14,
+        color: palette.muted,
+        width: box.w - used - 8,
+      });
+      y += 21;
+    }
+    if (v.history) {
+      const plot = { x: box.x, y: y + 4, w: box.w, h: r.y + h - 12 - y - 4 };
+      // Newest at the right edge; the start of a record stays empty.
+      const data = Array.from({ length: 60 }, (_, i) =>
+        v.history!.length >= 60 - i
+          ? v.history![v.history!.length - 60 + i].made
+          : null,
+      );
+      drawSparkline(ui, plot, data as number[], {
+        bars: true,
+        color: colors.success,
+        domain: [0, v.output.batch],
+      });
+      ui.ctx.fillStyle = palette.line;
+      ui.ctx.fillRect(plot.x, plot.y + plot.h, plot.w, 1);
+    }
+    return h;
+  }
+
+  function dock(r: Rect, v: MachineView, a: MachineActions, mode: Mode) {
+    const h = controlHeight(ui, "lg");
+    const o = v.order;
+    const busy = !!v.pending || v.state === "locked" || v.state === "damaged";
+    let x = r.x,
+      right = r.x + r.w;
+    const end = (
+      key: string,
+      label: string,
+      icon: KitIcon,
+      run: () => void,
+      opts: Parameters<typeof drawButton>[5] = {},
+      minimum = 0,
+    ) => {
+      const w = Math.max(minimum, buttonWidth(ui, label, { icon, size: "lg" }));
+      right -= w;
+      drawButton(ui, `${id}-${key}`, label, { x: right, y: r.y, w, h }, run, {
+        icon,
+        ...opts,
+      });
+      right -= 8;
+    };
+    if (a.setOn && v.on !== undefined) {
+      const label = v.on ? "Turn off" : "Turn on";
+      const w = buttonWidth(ui, "Turn off", { icon: "power", size: "lg" });
+      drawButton(
+        ui,
+        `${id}-power`,
+        label,
+        { x, y: r.y, w, h },
+        () => a.setOn!(!v.on),
+        {
+          icon: "power",
+          disabled: busy,
+          variant: v.on ? "secondary" : "primary",
+        },
+      );
+      x += w + 10;
+    }
+    if (o?.active) {
+      if (a.pause)
+        end(
+          "pause",
+          o.paused ? "Resume" : "Pause",
+          o.paused ? "play" : "pause",
+          () => a.pause!(!o.paused),
+          { disabled: busy, variant: "primary" },
+          112,
+        );
+      if (a.cancel)
+        end("cancel", "Cancel", "close", a.cancel, {
+          disabled: busy,
+          reason: "Returns the materials of the current batch.",
+        });
+    } else if (o && a.start) {
+      const limit = o.limit ?? o.batches;
+      end(
+        "start",
+        "Start",
+        "play",
+        a.start,
+        {
+          disabled: busy || limit < 1 || o.batches > limit,
+          variant: "primary",
+          reason: limit < 1 ? v.stop?.title : undefined,
+        },
+        112,
+      );
+      if (a.setBatches) {
+        const w = Math.min(154, right - x);
+        const box = { x: right - w, y: r.y, w, h };
+        drawStepper(
+          ui,
+          `${id}-batches`,
+          box,
+          o.batches,
+          1,
+          Math.max(1, limit),
+          a.setBatches,
+          {
+            label: "batches",
+            disabled: busy || limit < 1,
+          },
+        );
+        right -= w + 10;
+        const label = "Batches";
+        if (right - x > textWidth(ui, label, 15) + 4)
+          drawText(ui, label, right, r.y + (h - 16) / 2, {
+            size: 15,
+            color: palette.muted,
+            align: "right",
+          });
+      }
+    }
+    // A refusal stays until the player has read it.
+    if (mode === "wide" && !o && v.on !== undefined)
+      drawText(
+        ui,
+        v.on ? "Runs while its supplies last." : "Keeps its goods while off.",
+        x + 6,
+        r.y + (h - 15) / 2,
+        { size: 14, color: palette.muted, width: right - x - 6 },
+      );
+  }
+
+  function ingredients(r: Rect, v: MachineView, p: Product) {
+    let y = r.y;
+    for (const [part, n] of Object.entries(p.recipe?.inputs ?? {})) {
+      const item = v.itemOf(part);
+      drawItemArt(ui, { x: r.x, y, w: 34, h: 34 }, item, art);
+      const wired = v.size !== "sm" && v.linked;
+      const known = v.size === "sm" ? !!v.carried : wired;
+      const come = wired && arrives(v, part);
+      let used = 0;
+      if (come) {
+        const text = `${n}, on a ${lineWord(item)}`;
+        used =
+          drawText(ui, text, r.x + r.w - 20, y + 9, {
+            size: 14,
+            align: "right",
+          }) + 20;
+        drawIcon(ui, { x: r.x + r.w - 15, y: y + 10, w: 15, h: 15 }, "check", {
+          color: colors.success,
+        });
+      } else if (known)
+        used = drawHave(ui, r.x + r.w, y + 9, atHand(v, part), n, 14);
+      else
+        used = drawText(ui, `${n}`, r.x + r.w, y + 9, {
+          size: 15,
+          align: "right",
+        });
+      drawText(ui, item.name, r.x + 42, y + 9, {
+        size: 15,
+        width: r.w - 50 - used,
+      });
+      y += 40;
+    }
+    return y - r.y;
+  }
+  function picker(r: Rect, v: MachineView, a: MachineActions) {
+    const split = r.w >= 620;
+    const left = split ? Math.min(360, r.w * 0.46) : r.w;
+    const h = controlHeight(ui, "md");
+    const ready = buttonWidth(ui, "Ready", { icon: "check" });
+    drawSearchField(
+      ui,
+      `${id}-search`,
+      "Search recipes",
+      query,
+      { x: r.x, y: r.y, w: left - ready - 8, h },
+      (value) => {
+        query = value;
+        ui.invalidate();
+      },
+    );
+    drawToggleButton(
+      ui,
+      `${id}-ready`,
+      "Ready",
+      readyOnly,
+      { x: r.x + left - ready, y: r.y, w: ready, h },
+      (value) => {
+        readyOnly = value;
+        ui.invalidate();
+      },
+      { icon: "check", description: "Only recipes with everything at hand" },
+    );
+    // Search covers ingredients, so "iron" also finds steel.
+    const key = [query, readyOnly, v.facility, v.recipes.length].join("|");
+    if (readyOnly || listed?.key !== key) {
+      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const items = v.recipes.filter((p) => {
+        const text = [
+          p.name,
+          ...Object.keys(p.recipe?.inputs ?? {}).map((x) => v.itemOf(x).name),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return (
+          words.every((word) => text.includes(word)) &&
+          (!readyOnly || recipeReady(v, p))
+        );
+      });
+      if (
+        listed?.key !== key ||
+        items.length !== listed.items.length ||
+        items.some((p, i) => p !== listed!.items[i])
+      )
+        listed = { key, items };
+    }
+    const items = listed!.items;
+    const shown =
+      items.find((p) => p.id === looking) ??
+      items.find((p) => p.id === v.product.id) ??
+      items[0];
+    const choose = (p: Product) => {
+      if (p.id !== v.product.id) a.choose?.(p.id);
+      pick(false);
+    };
+    const list = { x: r.x, y: r.y + h + 8, w: left, h: r.h - h - 8 };
+    recipes.draw(list, {
+      items,
+      keyOf: (p) => p.id,
+      labelOf: (p) => `${productName(p)}${recipeReady(v, p) ? ", ready" : ""}`,
+      rowHeight: 56,
+      gap: 4,
+      activateOnClick: true,
+      onActivate: (p) => {
+        if (split) {
+          looking = p.id;
+          ui.invalidate();
+        } else choose(p);
+      },
+      status: items.length
+        ? undefined
+        : {
+            kind: "empty",
+            title: readyOnly ? "Nothing is ready to make" : "No recipe found",
+            detail: readyOnly
+              ? "Turn off Ready to see every recipe."
+              : "Try another name or ingredient.",
+          },
+      render: (p, box, state) => {
+        const on = split && p === shown;
+        drawItemSurface(ui, box, { ...state, selected: on }, { card: true });
+        drawItemArt(
+          ui,
+          { x: box.x + 7, y: box.y + 8, w: 40, h: 40 },
+          v.itemOf(p.id),
+          art,
+        );
+        const ok = recipeReady(v, p);
+        const x = box.x + 55,
+          right = box.x + box.w - 10;
+        drawIcon(
+          ui,
+          { x: right - 16, y: box.y + 10, w: 16, h: 16 },
+          p.id === v.product.id ? "play" : ok ? "check" : "warning",
+          {
+            color:
+              p.id === v.product.id
+                ? palette.blue
+                : ok
+                  ? colors.success
+                  : colors.warning,
+          },
+        );
+        drawText(ui, productName(p), x, box.y + 8, {
+          size: 16,
+          width: right - x - 24,
+        });
+        drawText(
+          ui,
+          Object.entries(p.recipe?.inputs ?? {})
+            .map(([part, n]) => `${n} ${inSentence(v.itemOf(part).name)}`)
+            .join(", ") ||
+            (p.source ?? ""),
+          x,
+          box.y + 31,
+          { size: 13, color: palette.muted, width: right - x },
+        );
+      },
+    });
+    if (!split || !shown) return;
+    const pane = { x: r.x + left + GAP, y: r.y, w: r.w - left - GAP, h: r.h };
+    drawSurface(ui, pane, { kind: "inset" });
+    const box = inset(pane, 16, 14);
+    const bh = controlHeight(ui, "lg");
+    const limit = connectionLimit(v, shown);
+    recipeInfo.draw({ ...box, h: box.h - bh - 10 }, (view) => {
+      const { x, w } = view;
+      let y = view.y;
+      drawItemTile(ui, { x, y, w: 64, h: 64 }, v.itemOf(shown.id), art);
+      drawText(ui, productName(shown), x + 76, y + 8, {
+        size: 20,
+        width: w - 76,
+      });
+      drawText(
+        ui,
+        shown.recipe
+          ? `Makes ${shown.recipe.output} in ${shown.recipe.seconds} s`
+          : "From a deposit",
+        x + 76,
+        y + 35,
+        { size: 14, color: palette.muted, width: w - 76 },
+      );
+      y += 80;
+      y += drawPanelTitle(ui, { x, y, w, h: 0 }, "Ingredients");
+      y += ingredients({ x, y: y + 2, w, h: 0 }, v, shown) + 2;
+      if (limit) {
+        const { lines } = clampLines(ui, limit, w - 26, 3, 14);
+        drawIcon(ui, { x, y: y + 5, w: 17, h: 17 }, "warning", {
+          color: colors.warning,
+        });
+        lines.forEach((line, i) =>
+          drawText(ui, line, x + 26, y + 5 + i * 19, {
+            size: 14,
+            face: "body",
+            color: colors.warning,
+          }),
+        );
+        y += 12 + lines.length * 19;
+      }
+      return { h: y - view.y };
+    });
+    const current = shown.id === v.product.id;
+    drawButton(
+      ui,
+      `${id}-make`,
+      current ? "Current recipe" : "Make this",
+      { x: box.x, y: box.y + box.h - bh, w: box.w, h: bh },
+      () => choose(shown),
+      {
+        variant: "primary",
+        icon: current ? undefined : "check",
+        disabled: current,
+      },
+    );
+  }
+
+  return {
+    get picking() {
+      return picking;
+    },
+    openRecipes: () => pick(true),
+    /** Leave the recipe list first; the window closes on the next Escape. */
+    back() {
+      if (!picking) return false;
+      pick(false);
+      return true;
+    },
+    draw(rect: Rect, v: MachineView, a: MachineActions = {}) {
+      const mode: Mode =
+        rect.w < 540
+          ? "tall"
+          : rect.w >= 680 && rect.h >= 420
+            ? "wide"
+            : "short";
+      const gap = mode === "wide" ? GAP : 9;
+      let y = rect.y + header({ ...rect }, v, a, mode) + gap;
+      if (picking && a.choose) {
+        picker({ x: rect.x, y, w: rect.w, h: rect.y + rect.h - y }, v, a);
+        return;
+      }
+      const controls = !!(
+        (a.setOn && v.on !== undefined) ||
+        (v.order && (v.order.active ? a.pause || a.cancel : a.start))
+      );
+      const dockH = controls ? controlHeight(ui, "lg") : 0;
+      const bottom = rect.y + rect.h - (dockH ? dockH + gap : 0);
+      if (controls)
+        dock({ x: rect.x, y: bottom + gap, w: rect.w, h: dockH }, v, a, mode);
+      const notices = (r: Rect) => {
+        let used = 0;
+        if (v.refused) {
+          used +=
+            drawStateStrip(ui, id, r, {
+              icon: "close",
+              tone: "danger",
+              title: "The server refused that",
+              text: v.refused,
+              action: a.dismissRefusal && {
+                id: "dismiss",
+                label: "OK",
+                run: a.dismissRefusal,
+              },
+            }) + 8;
+        }
+        return (
+          used + drawStateStrip(ui, id, { ...r, y: r.y + used }, strip(v, a))
+        );
+      };
+      const room = { x: rect.x, y, w: rect.w, h: Math.max(0, bottom - y) };
+      if (mode === "wide") {
+        const used = notices(room);
+        const area = { ...room, y: y + used + gap, h: room.h - used - gap };
+        const cards = Math.max(
+          v.history ? 136 : 70,
+          43 + v.services.length * SERVICE_ROW,
+        );
+        main.draw(area, (view) => {
+          const h = flow(
+            { x: view.x, y: view.y, w: view.w, h: 0 },
+            v,
+            a,
+            mode,
+            area.h - cards - gap,
+          );
+          const [one, two] = row(
+            { x: view.x, y: view.y + h + gap, w: view.w, h: cards },
+            [{ grow: 1 }, { grow: 1 }],
+            gap,
+          );
+          supplies(one, v, cards);
+          production(two, v, cards);
+          return { h: h + gap + cards };
+        });
+      } else if (mode === "short") {
+        const w = Math.max(220, Math.min(280, rect.w * 0.33));
+        main.draw({ ...room, w: rect.w - w - GAP }, (view) => ({
+          h: flow(
+            { x: view.x, y: view.y, w: view.w, h: 0 },
+            v,
+            a,
+            mode,
+            room.h - 2,
+          ),
+        }));
+        side.draw({ ...room, x: rect.x + rect.w - w, w }, (view) => {
+          const r = { x: view.x, y: view.y, w: view.w, h: 0 };
+          let used = notices(r) + 9;
+          used += supplies({ ...r, y: r.y + used }, v) + 9;
+          used += production({ ...r, y: r.y + used }, v);
+          return { h: used };
+        });
+      } else
+        main.draw(room, (view) => {
+          const r = { x: view.x, y: view.y, w: view.w, h: 0 };
+          let used = notices(r) + 10;
+          used += flow({ ...r, y: r.y + used }, v, a, mode, 0) + 12;
+          used += supplies({ ...r, y: r.y + used }, v) + 10;
+          used += production({ ...r, y: r.y + used }, v);
+          return { h: used };
+        });
+    },
+  };
+}
+export type MachineWindow = ReturnType<typeof createMachineWindow>;
