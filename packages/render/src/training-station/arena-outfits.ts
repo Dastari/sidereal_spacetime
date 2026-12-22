@@ -1,5 +1,6 @@
 import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
 import {
+  STARTER_CLOTHING,
   STUDY_CLOTHING,
   STUDY_EVA_FAMILIES,
   STUDY_RP_WEARABLES,
@@ -108,6 +109,12 @@ export const arenaOutfits: readonly Choice[] = [
       [WARDROBE_DEFINITION_PREFIX + item.id],
       roles.find((role) => role === item.colourway),
     ),
+  ),
+  kit(
+    "Clothing",
+    "starter-clothing",
+    "Basic crew clothing",
+    STARTER_CLOTHING.map((item) => WARDROBE_DEFINITION_PREFIX + item.id),
   ),
   ...STUDY_CLOTHING.filter((item) => item.slot === "uniform").map((item) =>
     kit("Clothing", item.id, item.name, [WARDROBE_DEFINITION_PREFIX + item.id]),

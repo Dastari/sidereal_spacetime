@@ -3,7 +3,10 @@ import { createGearPaintControls, paintViewport } from "./gear-paint-controls";
 import { crewSource, crewViewport, drawCrewPreview } from "./crew-preview";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { EquipmentSlot } from "@sidereal/content/character-components";
-import type { CrewAppearance } from "@sidereal/render/crew/appearance";
+import {
+  wornColours,
+  type CrewAppearance,
+} from "@sidereal/render/crew/appearance";
 import type { InventoryState } from "./inventory";
 import {
   type InventoryDefinition,
@@ -41,6 +44,15 @@ export type CharacterCosmetics = {
   change?: (patch: CrewAppearance) => void;
   onRegisterRelease?: (release: () => void) => void;
 };
+/** The look the game draws for the worn items: the same colours on the paper doll, its
+ * slots and the equipped icons. */
+export function wornLook(
+  cosmetics: CharacterCosmetics | undefined,
+  items: InventoryState["items"],
+): CrewAppearance {
+  const look = cosmetics?.appearance?.() ?? {};
+  return { ...look, ...wornColours(look, items) };
+}
 export type LiveHealth = { health: number; maxHealth: number };
 export type CrewStatus = {
   connected: boolean;
@@ -447,7 +459,7 @@ export function createCharacterSheet(
           Math.round(surface.h * 1.5),
         );
         preview.setAppearance(preset, {
-          ...options.cosmetics?.appearance?.(),
+          ...wornLook(options.cosmetics, state.items),
           visorOpen: liveStatus?.suit?.helmetSealed === false,
           civilianBase: true,
           equippedComponents: characterEquipmentFromInventory(state.items),
@@ -559,6 +571,7 @@ export function createCharacterSheet(
         },
       );
     let height = r.h;
+    const look = wornLook(options.cosmetics, state.items);
     if (painting && options.cosmetics?.change)
       height = drawPaint(
         ui,
@@ -619,7 +632,7 @@ export function createCharacterSheet(
               w: cell - inset * 2,
               h: cell - inset * 2,
             },
-            options.cosmetics?.appearance?.(),
+            look,
           );
         else {
           const lit = over || focused;

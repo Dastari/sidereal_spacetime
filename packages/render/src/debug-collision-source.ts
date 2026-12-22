@@ -6,6 +6,8 @@ import {
   LAB_CREW_CLEARANCE,
 } from "@sidereal/content/pilot-layout";
 import type { Point } from "@sidereal/content/ship-layout";
+import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
+import { cargoContainerCollision } from "@sidereal/sim/cargo-containers";
 import {
   bindNativeAirlockPlan,
   nativeAirlockCollision,
@@ -30,6 +32,7 @@ import { compileConstruction } from "@sidereal/sim/construction-transactions";
 import { nativeTraversalRoomCollision } from "@sidereal/sim/construction-traversal-document";
 import { prefabConstructionObstacles } from "@sidereal/sim/prefab-deck-objects";
 import type { ConstructionRenderInput } from "./construction-instance";
+import type { ShipCargoPlacement } from "./ship-cargo";
 
 export interface DebugCollisionAcceptedState {
   deckId?: string;
@@ -38,16 +41,21 @@ export interface DebugCollisionAcceptedState {
     fraction: number;
     sealRetraction?: number;
   }[];
+  /** Every door worked by ship logic, by door id. An unlisted passage stays open. */
+  logicDoors?: ReadonlyMap<string, boolean>;
+  cargo?: readonly ShipCargoPlacement[];
 }
 export interface DebugCollisionSourceResult {
   frames: readonly DeckCollisionFrame[];
   supported: boolean;
   partial: boolean;
+  /** Same inputs and rules as the server's walk step on this deck. */
+  exact?: boolean;
   /** Display this limitation with the overlay. These frames never grant access. */
   scope: string;
 }
 const dynamicScope =
-  "Current deck walking collision; moving cargo/carriers and 3D traversal support are not projected";
+  "Current deck walking collision; cargo carriers and 3D traversal support are not projected";
 const requireSource = (condition: unknown, reason: string): void => {
   if (!condition) throw Error(reason);
 };
@@ -185,6 +193,7 @@ export function createDebugCollisionSource(
     const prefab = prefabConstructionObstacles(
       d as { prefab?: unknown },
       readFurnishingOverrides(input?.furnishingsJson),
+      deckId,
     );
     const obstacles = prefab
       ? prefab
@@ -205,15 +214,30 @@ export function createDebugCollisionSource(
       obstacles,
     });
     const doors = nativeDoorFrames(d, deckId);
+    const openings = new Set(base.openings.map((o) => o.id));
+    const origin = prefab
+      ? prefabOrigin(
+          readShipPrefab(
+            (d as { prefab?: { document?: unknown } }).prefab!.document,
+          ),
+        )
+      : undefined;
     return (state: DebugCollisionAcceptedState): DebugCollisionSourceResult => {
       const states = state.doors ?? [];
-      const frame = resolveDeckCollision(
-        base,
-        states.map((door) => ({
+      const logic = [...(state.logicDoors ?? [])]
+        .map(([id, open]) => ({ openingId: `opening-${id}`, passable: open }))
+        .filter(
+          ({ openingId }) =>
+            openings.has(openingId) &&
+            !states.some((door) => door.openingId === openingId),
+        );
+      const frame = resolveDeckCollision(base, [
+        ...states.map((door) => ({
           openingId: door.openingId,
           passable: door.fraction === 1,
         })),
-      );
+        ...logic,
+      ]);
       // Only accepted physical leaves are drawn. Missing poses retain closed
       // aperture blockers; inventing a leaf rotation would misstate authority.
       const leaves = states.map((state) => {
@@ -225,17 +249,22 @@ export function createDebugCollisionSource(
       return {
         supported: true,
         partial: true,
+        exact: !!prefab && !states.length && !doors.length,
         scope:
           dynamicScope +
           (states.length < doors.length
             ? "; missing door pose: closed aperture only"
             : ""),
         frames: [
-          {
-            ...frame,
-            obstacles: [...frame.obstacles, ...extra],
-            segments: [...frame.segments, ...obstacleSegments(extra)],
-          },
+          cargoContainerCollision(
+            {
+              ...frame,
+              obstacles: [...frame.obstacles, ...extra],
+              segments: [...frame.segments, ...obstacleSegments(extra)],
+            },
+            (state.cargo ?? []).filter((row) => row.deckId === deckId),
+            origin,
+          ),
         ],
       };
     };
@@ -245,7 +274,19 @@ export function createDebugCollisionSource(
       state: DebugCollisionAcceptedState = {},
     ): DebugCollisionSourceResult {
       const deckId = state.deckId ?? input?.deckId;
-      const key = JSON.stringify([deckId, state.doors]);
+      const key = JSON.stringify([
+        deckId,
+        state.doors,
+        state.logicDoors && [...state.logicDoors],
+        state.cargo?.map((c) => [
+          c.id,
+          c.deckId,
+          c.sizeClass,
+          c.x,
+          c.y,
+          c.quarterTurns,
+        ]),
+      ]);
       if (lastResult && key === lastKey) return lastResult;
       lastKey = key;
       try {

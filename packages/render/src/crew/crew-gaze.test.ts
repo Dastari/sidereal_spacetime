@@ -46,7 +46,16 @@ function figure(seed = 1) {
   ) => {
     for (let i = 0; i < seconds / 0.016; i++) {
       gaze.restore();
-      gaze.update({ dt: 0.016, free: true, idle: false, ahead: 0, ...more });
+      gaze.update({
+        dt: 0.016,
+        free: true,
+        idle: false,
+        ahead: 0,
+        level: false,
+        aiming: false,
+        stock: 0,
+        ...more,
+      });
       each?.();
     }
     return forward();

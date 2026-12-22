@@ -21,7 +21,7 @@ import {
 } from "@sidereal/content/crew-study";
 import { flowingHair } from "./crew-hair-motion";
 import type { CrewAppearance } from "./appearance";
-import { resolveCrewAppearance } from "./appearance";
+import { resolveCrewAppearance, schemeColours } from "./appearance";
 import type { createVoxelCrewVisual } from "./voxel-crew";
 import { partitionCrewTriangles } from "./voxel-crew-regions";
 import { studyCrewPalette, studyMaterials } from "./crew-study-materials";
@@ -31,7 +31,10 @@ import {
   loadCrewFaceAtlas,
 } from "./crew-study-face";
 import { toneCrewEmissive } from "./voxel-crew-outfit";
-import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import {
+  crewWardrobeItem,
+  isPlainClothing,
+} from "@sidereal/content/crew-wardrobe";
 
 /** The pressure helmet's glass is a separate mesh. Lift it out of view and keep
  * the shell and its rig. */
@@ -165,8 +168,19 @@ export function createStudyCrewOutfit(
     options.load
       ? options.load(crewStudyUrl(file))
       : loadFlightlinePart(scene, file);
+  function fabricPalette(id: string) {
+    const gear = appearance.equippedComponents;
+    const plain = [gear?.uniform, gear?.boots].some(
+      (item) =>
+        isPlainClothing(item) && crewWardrobeItem(item!)?.study?.id === id,
+    );
+    return studyCrewPalette(
+      plain ? { ...appearance, ...schemeColours(appearance) } : appearance,
+      CREW_STUDY.parts[id].palette,
+    );
+  }
   function garmentPalette(id: string) {
-    const palette = studyCrewPalette(appearance, CREW_STUDY.parts[id].palette);
+    const palette = fabricPalette(id);
     // Vacuum gear reuses the pilot cut, heavy boots and marine pack. Match
     // by the actual item, so mixed loadouts retain the other role's paint.
     const gear = appearance.equippedComponents;
@@ -206,10 +220,7 @@ export function createStudyCrewOutfit(
         owned?.uniform && crewStudyEquipment("uniform", owned.uniform)?.id;
       const layer = role?.startsWith("uniform.") ? role : uniform;
       if (layer && layer.startsWith("uniform.")) {
-        const fabric = studyCrewPalette(
-          appearance,
-          CREW_STUDY.parts[layer].palette,
-        );
+        const fabric = fabricPalette(layer);
         palette.suit_primary = fabric.suit_primary;
         palette.suit_secondary = fabric.suit_secondary;
       }
@@ -404,7 +415,9 @@ export function createStudyCrewOutfit(
     )
       requests.set("gloves", { id: "gloves.flight" });
     // A full uniform owns garment regions already represented by a role chest or legs.
-    if (requests.has("uniform"))
+    // Basic clothing gives way to them instead.
+    const plain = isPlainClothing(next.equippedComponents?.uniform);
+    if (requests.has("uniform") && !plain)
       for (const slot of ["chest", "legs"]) {
         if (
           requests.get(slot)?.id.startsWith("uniform.") &&
@@ -458,7 +471,9 @@ export function createStudyCrewOutfit(
       const candidate = part.hair_mode ?? "full";
       if (ranking.indexOf(candidate) > ranking.indexOf(mode)) mode = candidate;
     }
-    const rolePart = requests.get("uniform")?.id ?? requests.get("chest")?.id;
+    const rolePart =
+      (plain ? undefined : requests.get("uniform")?.id) ??
+      requests.get("chest")?.id;
     const defaultRole =
       appearance.hairStyle === undefined
         ? rolePart === "uniform.scientist"
