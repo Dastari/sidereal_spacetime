@@ -1,5 +1,6 @@
 import { palette, type CanvasUI } from "./toolkit";
-import { drawSegments, outlinedText } from "./flight-readouts";
+import { drawSegments } from "./flight-readouts";
+import { drawValueTag } from "./kit/display/hud";
 import { markerColors, rangeLabel, type BearingMarker } from "./edge-markers";
 
 /** Scanner disclosure in percent. A missing or negative value is unknown. */
@@ -180,16 +181,7 @@ export function drawTargetReticle(
       bar.color,
     ),
   );
-  outlinedText(
-    ui,
-    rangeLabel(marker.distance),
-    at.label.x,
-    at.label.y,
-    14,
-    color,
-    90,
-    "center",
-  );
+  drawValueTag(ui, rangeLabel(marker.distance), at.label.x, at.label.y, color);
 }
 
 export const reticleRevision = (

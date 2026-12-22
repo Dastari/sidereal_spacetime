@@ -1,8 +1,17 @@
-import { test, expect, vi } from "vitest";
-import type { CanvasUI } from "./toolkit";
+import { afterEach, expect, test, vi } from "vitest";
+import { kitFixture } from "./kit/test-fixture";
 import { createShipSystemsWindow, type ShipSystemsState } from "./ship-systems";
-test("inspect a mount across updates, page by identity and clear on a ship change", () => {
-  const actions = { power: vi.fn(), inspect: vi.fn(), close: vi.fn() };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+function setup(width = 1024) {
+  const actions = {
+    power: vi.fn(),
+    inspect: vi.fn(),
+    close: vi.fn(),
+  };
   const state: ShipSystemsState = {
     name: "Ship",
     status: "",
@@ -10,62 +19,105 @@ test("inspect a mount across updates, page by identity and clear on a ship chang
     canInspect: true,
     pending: "",
     error: "",
-    engines: [],
-    budget: [],
+    engines: [
+      { id: "port", label: "Port main drive", connected: true, enabled: true },
+      { id: "aft", label: "Aft drive", connected: false, enabled: false },
+    ],
+    budget: [{ label: "Mass", value: "41.0 t" }],
     issues: [],
     directoryKey: "ship1",
     directory: Array.from({ length: 7 }, (_, i) => ({
-      id: "m" + i,
+      id: "mount:" + i,
       name: "Engine " + i,
       group: "Mounts",
       status: "reading " + i,
       links: [],
       ports: [],
-      details: [],
+      details: ["detail " + i],
     })),
   };
   const view = createShipSystemsWindow(() => state, actions);
-  const buttons = new Map<string, () => void>();
-  const labels: string[] = [];
-  const ui = {
-    width: 1024,
-    height: 768,
-    windowFrame() {},
-    scrollRegion(_: unknown, f: () => void) {
-      f();
-    },
-    button(
-      id: string,
-      _: string,
-      _rect: unknown,
-      fn: () => void,
-      opts: { disabled?: boolean },
-    ) {
-      if (!opts.disabled) buttons.set(id, fn);
-    },
-    text(t: string) {
-      labels.push(t);
-    },
-  } as unknown as CanvasUI;
-  function draw() {
-    labels.length = 0;
-    buttons.clear();
-    view.draw(ui);
-  }
-  draw();
-  buttons.get("systems-tab-Mounts")!();
-  draw();
-  expect(buttons.has("systems-prev")).toBe(false);
-  buttons.get("systems-next")!();
-  draw();
-  expect(labels).toContain("reading 5");
-  buttons.get("systems-entry-m6")!();
-  state.directory = [...state.directory!].reverse();
-  draw();
-  expect(labels).toContain("reading 6");
-  state.directoryKey = "ship2";
-  draw();
-  expect(buttons.has("systems-design-open")).toBe(true);
-  expect(labels).not.toContain("reading 6");
-  expect(actions.power).not.toHaveBeenCalled();
+  const f = kitFixture(width, 768);
+  const text = vi.spyOn(f.ui, "text");
+  f.ui.draw = () => {
+    text.mockClear();
+    view.draw(f.ui);
+  };
+  f.paint();
+  return {
+    ...f,
+    view,
+    state,
+    actions,
+    words: () => text.mock.calls.map(([value]) => value),
+  };
+}
+
+test("an inspected mount follows its identity across updates and clears on a ship change", () => {
+  const f = setup();
+  f.click("systems-tab-Mounts");
+  expect(f.words()).toContain("detail 0");
+  f.click("Engine 6");
+  expect(f.words()).toContain("detail 6");
+  expect(f.words()).not.toContain("detail 0");
+  f.state.directory = [...f.state.directory!].reverse();
+  f.paint();
+  expect(f.words()).toContain("detail 6");
+  f.state.directoryKey = "ship2";
+  f.paint();
+  expect(f.words()).toContain("41.0\u00a0t");
+  expect(f.words()).not.toContain("detail 6");
+  expect(f.actions.power).not.toHaveBeenCalled();
+});
+
+test("on a phone the details take the place of the list and Back returns to it", () => {
+  const f = setup(390);
+  f.click("systems-tab-Mounts");
+  expect(f.words()).toContain("Engine 3");
+  expect(f.words()).not.toContain("detail 0");
+  f.click("Engine 3");
+  expect(f.words()).toContain("detail 3");
+  expect(f.words()).not.toContain("Engine 4");
+  expect(f.view.close!()).toBe(true);
+  f.paint();
+  expect(f.words()).toContain("Engine 4");
+  expect(f.view.close!()).toBe(false);
+});
+
+test("engine power is a switch that waits for the server and names nothing it cannot change", () => {
+  const f = setup();
+  f.click("power-port");
+  expect(f.actions.power).toHaveBeenCalledExactlyOnceWith("port", false);
+  expect(f.find("power-port").a11y?.checked).toBe(true);
+  expect(f.find("power-aft").disabled).toBe(true);
+  f.state.pending = "port";
+  f.paint();
+  expect(f.find("power-port").disabled).toBe(true);
+});
+
+test("before the readings arrive only the loading note or the error shows", () => {
+  const f = setup();
+  Object.assign(f.state, { ready: false, directory: undefined });
+  f.paint();
+  expect(f.words()).toContain("Loading ship connections…");
+  expect(f.has("systems-design-open")).toBe(false);
+  f.state.error = "Ship systems are unavailable.";
+  f.paint();
+  expect(f.words()).toContain("Ship systems are unavailable.");
+});
+
+test("a brownout is named above the budget report", () => {
+  const f = setup();
+  expect(f.words()).not.toContain("Brownout");
+  f.state.status = "All systems within budget";
+  f.paint();
+  expect(f.words()).toContain("All systems within budget");
+  f.state.power = "Brownout · 210.0 kW gen / 612.0 kW demand";
+  f.paint();
+  expect(f.words()).toContain("Brownout");
+  expect(f.words()).not.toContain("All systems within budget");
+  // Its own problems still show beside it.
+  f.state.status = "Outside catalogue budget: 1 error";
+  f.paint();
+  expect(f.words()).toContain("Outside catalogue budget: 1 error");
 });

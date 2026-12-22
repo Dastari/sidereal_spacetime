@@ -2,12 +2,13 @@ import { expect, it, vi } from "vitest";
 import {
   drawEnvelope,
   drawPayload,
+  placeReadout,
   overlayRevision,
   type FireOverlay,
   type FireControl,
 } from "./fire-control";
 import { drawReticle } from "./targeting";
-import type { CanvasUI } from "./toolkit";
+import { serviceTestUi } from "./kit/test-ui";
 
 const overlay: FireOverlay = {
   origin: { x: 0.5, y: 0.5 },
@@ -34,18 +35,21 @@ function sample(missile?: FireControl["missile"], frame = overlay) {
       arc: vi.fn(),
       stroke: vi.fn(),
       fill: vi.fn(),
+      measureText: (text: string) => ({ width: text.length * 7 }),
     },
-    { get: (obj, key) => Reflect.get(obj, key) ?? vi.fn() },
+    {
+      get: (obj, key) =>
+        Reflect.get(obj, key) ??
+        (/^create.*Gradient$/.test(String(key))
+          ? () => ({ addColorStop() {} })
+          : vi.fn()),
+    },
   );
   const text = vi.fn();
-  const ui = {
-    width: 640,
-    height: 480,
-    ctx,
-    text,
-    hits: [],
-    panels: [],
-  } as unknown as CanvasUI;
+  const ui = Object.assign(
+    serviceTestUi({ text }, { width: 640, height: 480 }),
+    { ctx },
+  );
   drawEnvelope(ui, frame, missile);
   expect(ui.hits).toHaveLength(0);
   expect(ui.panels).toHaveLength(0);
@@ -54,26 +58,26 @@ function sample(missile?: FireControl["missile"], frame = overlay) {
 }
 it("a nearest contact stays a lock prompt, never a confirmed lock", () => {
   const { labels } = sample({ variant: "seeker", ready: true });
-  expect(labels).toContain("L · LOCK");
+  expect(labels).toContain("L · Lock");
   expect(labels).toContain("Nearest · 110 m");
-  expect(labels).not.toContain("LOCKED");
+  expect(labels).not.toContain("Locked");
 });
 it("only an acknowledged tracked contact gets hard brackets", () => {
   const pending = sample({ variant: "breaker", target: "b", ready: false });
   const locked = sample({ variant: "breaker", target: "b", ready: true });
-  expect(pending.labels).toContain("ACQUIRING");
-  expect(locked.labels).toContain("LOCKED");
+  expect(pending.labels).toContain("Acquiring");
+  expect(locked.labels).toContain("Locked");
   expect(locked.labels).toContain("Tracked · 90 m");
   expect(locked.ctx.stroke.mock.calls.length).toBeGreaterThan(
     pending.ctx.stroke.mock.calls.length,
   );
   expect(
     sample({ variant: "seeker", target: "gone", ready: true }).labels,
-  ).not.toContain("LOCKED");
+  ).not.toContain("Locked");
 });
 it("manual aim remains independent from locks and invalid projections are ignored", () => {
   const { ui, ctx, labels } = sample({ variant: "standard" });
-  expect(labels).toContain("100 m · 100% dmg");
+  expect(labels).toContain("100 m · 100% damage");
   expect(ctx.arc).toHaveBeenCalledOnce();
   ctx.stroke.mockClear();
   drawReticle(ui, NaN, 5, 10, "locked");
@@ -83,7 +87,7 @@ it("manual aim remains independent from locks and invalid projections are ignore
 it("short missile captions retain their accessible names and actions", () => {
   const button = vi.fn(),
     payload = vi.fn();
-  const ui = { panel: vi.fn(), button } as unknown as CanvasUI;
+  const ui = serviceTestUi({ button });
   drawPayload(
     ui,
     { x: 0, y: 0, w: 204, h: 78 },
@@ -135,4 +139,40 @@ it("draws one cone per selected mount with a single cursor readout", () => {
   expect(overlayRevision(turned, 640, 480)).not.toBe(
     overlayRevision(three, 640, 480),
   );
+});
+
+it("keeps the aim readout off the target, its labels and the bearing marks", () => {
+  const size = { w: 160, h: 48 };
+  const hits = (r: { x: number; y: number }, t: typeof target) =>
+    r.x < t.x + t.w &&
+    t.x < r.x + size.w &&
+    r.y < t.y + t.h &&
+    t.y < r.y + size.h;
+  const target = { x: 370, y: 150, w: 120, h: 110 };
+  // Aimed straight at the target, and with a mark in the usual place.
+  for (const taken of [
+    [target],
+    [target, { x: 496, y: 140, w: 68, h: 46 }],
+    [target, { x: 200, y: 140, w: 68, h: 46 }],
+  ]) {
+    const box = placeReadout({ x: 430, y: 200 }, size, taken, 844, 390);
+    for (const t of taken) expect(hits(box, t)).toBe(false);
+  }
+  // A landscape phone: the ship panel covers both usual places.
+  const panels = [
+    { x: 11, y: 11, w: 432, h: 106 },
+    { x: 15, y: 152, w: 246, h: 130 },
+    { x: 272, y: 207, w: 392, h: 78 },
+    { x: 596, y: 113, w: 80, h: 44 },
+    { x: 466, y: 76, w: 114, h: 112 },
+  ];
+  const phone = placeReadout({ x: 506, y: 144 }, size, panels, 844, 390);
+  for (const p of panels) expect(hits(phone, p)).toBe(false);
+  // The free strip above the target is nearer than the one below the panel.
+  expect(phone.y + size.h).toBeLessThan(76);
+  // Nothing in the way: up and right, and flipped at the edge.
+  expect(placeReadout({ x: 100, y: 200 }, size, [], 844, 390).x).toBe(118);
+  const edge = placeReadout({ x: 830, y: 10 }, size, [], 844, 390);
+  expect(edge.x + size.w).toBeLessThan(830);
+  expect(edge.y).toBeGreaterThan(10);
 });

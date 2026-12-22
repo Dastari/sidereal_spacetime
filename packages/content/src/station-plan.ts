@@ -1,0 +1,246 @@
+import keystone from "./station-keystone.v1.json";
+
+/**
+ * A station as data: wings joined at any angle, each with its own 1 m grid.
+ * Metres; +X east and +Y north in the wing frame. The layout is fixed content
+ * shipped as a file. Live state (doors, lifts, stock, people) stays in the
+ * database and refers to the ids used here.
+ */
+export type StationPoint = [x: number, y: number];
+export type StationRect = [x0: number, y0: number, x1: number, y1: number];
+export type StationAccess = "public" | "staff";
+export type StationDoorKind =
+  | "arch" // no leaves, always open
+  | "window" // glass, never passable, can be seen through
+  | "counter" // open serving front, passable
+  | "glass"
+  | "sliding"
+  | "staff"
+  | "cargo"
+  | "blast"
+  | "airlock";
+export type StationLinkKind = "stair" | "lift" | "goods-lift" | "hoist";
+
+export interface StationDistrict {
+  id: string;
+  letter: string;
+  color: string;
+  name: string;
+}
+export interface StationWing {
+  id: string;
+  /** Outside shape. Rooms inside always stay on the wing's square grid. */
+  shape: "rect" | "arc" | "hub";
+  /** Where the wing's (0, 0) sits in the station frame, and its turn. */
+  origin: StationPoint;
+  angleDeg: number;
+  bounds: StationRect;
+  decks: number[];
+}
+/** The one standard connection between two wings. */
+export interface StationJoint {
+  id: string;
+  deck: number;
+  width: number;
+  a: { wing: string; room: string; at: StationPoint };
+  b: { wing: string; room: string; at: StationPoint };
+}
+export interface StationRoom {
+  id: string;
+  wing: string;
+  deck: number;
+  rect: StationRect;
+  /** bay: open to space behind a force curtain. void: open to the deck below. */
+  kind: "room" | "bay" | "void";
+  district: string;
+  name: string;
+  /** Printed on the door plate, for example 2-M1. */
+  code: string;
+  access: StationAccess;
+  storeys: number;
+}
+export interface StationDoor {
+  id: string;
+  wing: string;
+  deck: number;
+  a: string;
+  b: string;
+  /** Direction the opening runs along. `at` is its centre on the shared wall. */
+  axis: "x" | "y";
+  at: StationPoint;
+  width: number;
+  kind: StationDoorKind;
+}
+export interface StationLink {
+  id: string;
+  name: string;
+  wing: string;
+  kind: StationLinkKind;
+  rect: StationRect;
+  stops: { deck: number; room: string }[];
+}
+export interface StationBerth {
+  id: string;
+  wing: string;
+  room: string;
+  kind: "collar" | "gate" | "bay" | "eva";
+  at: StationPoint;
+  /** Unit vector pointing away from the station. */
+  normal: StationPoint;
+  maxClass: "S" | "M" | "L" | "XL";
+  lane: string;
+}
+export interface StationLane {
+  id: string;
+  district: string;
+  width: number;
+  oneWay: boolean;
+  points: StationPoint[];
+}
+export interface StationRoute {
+  id: string;
+  district: string;
+  deck: number;
+  points: StationPoint[];
+}
+export interface StationFixture {
+  id: string;
+  wing: string;
+  deck: number;
+  room: string;
+  kind: string;
+  at: StationPoint;
+  rotationDeg: number;
+  size?: [number, number, number];
+  material?: string;
+  group?: string;
+}
+export interface StationPlan {
+  schema: "sidereal.station-plan.v1";
+  id: string;
+  revision: number;
+  name: string;
+  status: string;
+  districts: StationDistrict[];
+  deckPitchM: number;
+  clearHeightM: number;
+  wings: StationWing[];
+  joints: StationJoint[];
+  rooms: StationRoom[];
+  doors: StationDoor[];
+  links: StationLink[];
+  berths: StationBerth[];
+  lanes: StationLane[];
+  routes: StationRoute[];
+  fixtures: StationFixture[];
+}
+
+export const KEYSTONE_PLAN = keystone as unknown as StationPlan;
+
+/** Doors a person can walk through when they are open. */
+export const stationDoorPassable = (kind: StationDoorKind) => kind !== "window";
+
+const inside = ([x, y]: StationPoint, [x0, y0, x1, y1]: StationRect) =>
+  x >= x0 && x <= x1 && y >= y0 && y <= y1;
+
+export function stationRoomAt(
+  plan: StationPlan,
+  wing: string,
+  deck: number,
+  at: StationPoint,
+) {
+  return plan.rooms.find(
+    (room) =>
+      room.wing === wing &&
+      room.deck === deck &&
+      room.kind !== "void" &&
+      inside(at, room.rect),
+  );
+}
+
+/** Everything wrong with a plan, in words. Empty means it can be built. */
+export function stationPlanErrors(plan: StationPlan): string[] {
+  const errors: string[] = [];
+  const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
+  for (const [name, list] of Object.entries({
+    room: plan.rooms,
+    door: plan.doors,
+    link: plan.links,
+    berth: plan.berths,
+    fixture: plan.fixtures,
+  }))
+    if (new Set(list.map(({ id }) => id)).size !== list.length)
+      errors.push(`duplicate ${name} id`);
+  const solid = plan.rooms.filter(({ kind }) => kind !== "void");
+  solid.forEach((a, i) => {
+    if (a.rect.some((v) => !Number.isInteger(v)))
+      errors.push(`${a.id} is off the 1 m grid`);
+    for (const b of solid.slice(i + 1))
+      if (
+        a.wing === b.wing &&
+        a.deck === b.deck &&
+        Math.min(a.rect[2], b.rect[2]) > Math.max(a.rect[0], b.rect[0]) &&
+        Math.min(a.rect[3], b.rect[3]) > Math.max(a.rect[1], b.rect[1])
+      )
+        errors.push(`${a.id} overlaps ${b.id}`);
+  });
+  const next = new Map<string, Set<string>>();
+  const join = (a: string, b: string) => {
+    next.set(a, (next.get(a) ?? new Set()).add(b));
+    next.set(b, (next.get(b) ?? new Set()).add(a));
+  };
+  for (const door of plan.doors) {
+    const a = rooms.get(door.a),
+      b = rooms.get(door.b);
+    if (!a || !b || a.deck !== door.deck || b.deck !== door.deck) {
+      errors.push(`${door.id} joins rooms that are not on its deck`);
+      continue;
+    }
+    // along: index of the axis the opening runs on; across: the wall position.
+    const along = door.axis === "x" ? 0 : 1,
+      across = 1 - along,
+      wall = door.at[across],
+      half = door.width / 2;
+    const shared =
+      (a.rect[across + 2] === wall && b.rect[across] === wall) ||
+      (b.rect[across + 2] === wall && a.rect[across] === wall);
+    if (
+      !shared ||
+      door.at[along] - half < Math.max(a.rect[along], b.rect[along]) ||
+      door.at[along] + half > Math.min(a.rect[along + 2], b.rect[along + 2])
+    )
+      errors.push(`${door.id} is not on the wall its rooms share`);
+    if (stationDoorPassable(door.kind)) join(door.a, door.b);
+  }
+  for (const joint of plan.joints) {
+    if (rooms.has(joint.a.room) && rooms.has(joint.b.room))
+      join(joint.a.room, joint.b.room);
+    else errors.push(`${joint.id} joins a missing room`);
+  }
+  for (const link of plan.links) {
+    link.stops.forEach((stop, i) => {
+      if (rooms.get(stop.room)?.deck !== stop.deck)
+        errors.push(
+          `${link.id} stops at a room that is not on deck ${stop.deck}`,
+        );
+      if (i && link.kind !== "hoist") join(link.stops[i - 1]!.room, stop.room);
+    });
+  }
+  for (const item of [...plan.fixtures, ...plan.berths])
+    if (!rooms.has(item.room)) errors.push(`${item.id} is in a missing room`);
+  for (const fixture of plan.fixtures) {
+    const room = rooms.get(fixture.room);
+    if (room && !inside(fixture.at, room.rect))
+      errors.push(`${fixture.id} is outside ${room.id}`);
+  }
+  const seen = new Set<string>(),
+    queue = [plan.berths[0]?.room].filter((id): id is string => !!id);
+  for (let id = queue.pop(); id; id = queue.pop()) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    queue.push(...(next.get(id) ?? []));
+  }
+  for (const { id } of solid)
+    if (!seen.has(id)) errors.push(`${id} cannot be reached from a berth`);
+  return errors;
+}

@@ -46,6 +46,7 @@ function fitPressureVisor(meshes: AbstractMesh[]) {
 /** These packs rise behind the head, where a hanging tail has no way out. */
 const HIGH_PACKS = new Set([
   "armor.back.t3",
+  "back.eva_jetpack",
   "back.engineer",
   "back.salvage",
   "back.security",
@@ -181,12 +182,12 @@ export function createStudyCrewOutfit(
   }
   function garmentPalette(id: string) {
     const palette = fabricPalette(id);
-    // Vacuum gear reuses the pilot cut, heavy boots and marine pack. Match
-    // by the actual item, so mixed loadouts retain the other role's paint.
+    // Vacuum gear reuses the pilot cut and heavy boots. Match by the actual
+    // item, so mixed loadouts retain the other role's paint.
     const gear = appearance.equippedComponents;
     const helmet =
       id === "headwear.eva_helmet" && gear?.helmet === "wardrobe-suit-helmet";
-    const pack = id === "armor.back.t3" && gear?.back === "wardrobe-suit-pack";
+    const pack = id === "back.eva_jetpack";
     const suit =
       id === "uniform.pilot" && gear?.uniform === "wardrobe-suit-body";
     const boots = id === "boots.heavy" && gear?.boots === "wardrobe-suit-boots";
