@@ -12,6 +12,7 @@ import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { controlHeight, inset, place } from "../kit/display/layout";
 import {
   alpha,
+  chamfer,
   clampLines,
   drawText,
   textWidth,
@@ -119,7 +120,9 @@ export function drawMachineArt(
   c.restore();
   const media = art.machine?.(v);
   c.save();
-  if (v.state === "off" || v.state === "locked") c.globalAlpha *= 0.55;
+  // Darkened, not see-through: the belts run in under the picture.
+  if (v.state === "off" || v.state === "locked")
+    c.filter = "brightness(0.5) saturate(0.6)";
   if (media) drawGlassMedia(ui, r, media);
   else {
     const size = Math.min(r.w, r.h) * 0.6;
@@ -136,6 +139,7 @@ export interface StripAction {
   readonly icon?: KitIcon;
   readonly disabled?: boolean;
   readonly run: () => void;
+  readonly variant?: "primary" | "secondary";
 }
 export interface StateStripProps {
   readonly icon: KitIcon;
@@ -155,7 +159,7 @@ export function drawStateStrip(
   id: string,
   r: Rect,
   p: StateStripProps,
-  minimum = 60,
+  minimum = 68,
 ) {
   const color = toneColor(p.tone);
   const mark = 24,
@@ -164,7 +168,7 @@ export function drawStateStrip(
   const bw = p.action
     ? buttonWidth(ui, p.action.label, { icon: p.action.icon })
     : 0;
-  const vw = p.value ? textWidth(ui, p.value, 24) : 0;
+  const vw = p.value ? textWidth(ui, p.value, 28) : 0;
   const room = r.x + r.w - 14 - left;
   // A short column puts the button under the words instead of beside them.
   const beside = bw + vw === 0 || room - bw - vw - 14 >= 190;
@@ -174,17 +178,18 @@ export function drawStateStrip(
   const words = title.length * 21 + (body.length ? 2 + body.length * 18 : 0);
   const bar = p.progress === undefined ? 0 : 6;
   const below = p.action && !beside ? bh + 8 : 0;
-  const h = Math.max(minimum, words + below + bar + 20);
+  const h = Math.max(minimum, words + below + bar + 22);
   const box = { ...r, h };
   const c = ui.ctx;
   drawSurface(ui, box, { tone: p.tone, cut: 8 });
   c.save();
+  chamfer(ui, box, 8, 1);
   c.fillStyle = alpha(color, 0.09);
-  c.fillRect(r.x + 2, r.y + 9, r.w - 4, h - 18);
+  c.fill();
   c.fillStyle = color;
   c.fillRect(r.x, r.y + 9, 3, h - 18);
   c.restore();
-  const top = r.y + Math.max(10, (h - bar - words - below) / 2);
+  const top = r.y + Math.max(11, (h - bar - words - below) / 2 + 1);
   const iconBox = {
     x: r.x + 14,
     y: beside ? r.y + (h - bar - mark) / 2 : top,
@@ -208,8 +213,8 @@ export function drawStateStrip(
       ui,
       p.value,
       r.x + r.w - 14 - (beside && bw ? bw + 14 : 0),
-      beside ? r.y + (h - bar - 26) / 2 : top,
-      { size: 24, align: "right", face: "title" },
+      beside ? r.y + (h - bar - 28) / 2 : top,
+      { size: 28, align: "right" },
     );
   if (p.action)
     drawButton(
@@ -225,7 +230,11 @@ export function drawStateStrip(
           }
         : { x: left, y: top + words + 8, w: Math.min(bw, room), h: bh },
       p.action.run,
-      { icon: p.action.icon, disabled: p.action.disabled, variant: "primary" },
+      {
+        icon: p.action.icon,
+        disabled: p.action.disabled,
+        variant: p.action.variant ?? "primary",
+      },
     );
   if (bar)
     drawMeterBar(
@@ -268,26 +277,34 @@ export function drawHave(
   y: number,
   have: number,
   need: number,
-  size = 15,
+  options: {
+    readonly size?: number;
+    /** Do not warn about a shortage. */
+    readonly calm?: boolean;
+    /** Start here instead of ending at `right`. */
+    readonly left?: number;
+  } = {},
 ) {
+  const size = options.size ?? 14;
   const enough = have >= need;
+  const warn = !enough && !options.calm;
   const text = `${have} / ${need}`;
-  const color = enough ? uiTheme.colors.success : uiTheme.colors.warning;
-  drawIcon(
-    ui,
-    { x: right - size, y: y + 1, w: size, h: size },
-    enough ? "check" : "warning",
-    { color },
-  );
-  return (
-    drawText(ui, text, right - size - 5, y, {
-      size,
-      align: "right",
-      color: enough ? palette.text : color,
-    }) +
-    size +
-    5
-  );
+  const width = textWidth(ui, text, size);
+  const mark = size + 5;
+  const x = options.left ?? right - mark - width;
+  drawText(ui, text, x, y, {
+    size,
+    color: warn ? uiTheme.colors.warning : palette.text,
+  });
+  // The space for the mark stays, so numbers line up in a column.
+  if (enough || warn)
+    drawIcon(
+      ui,
+      { x: x + width + 5, y: y + 1, w: size, h: size },
+      enough ? "check" : "warning",
+      { color: enough ? uiTheme.colors.success : uiTheme.colors.warning },
+    );
+  return width + mark;
 }
 
 const SERVICE = {

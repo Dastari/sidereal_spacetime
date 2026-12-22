@@ -1,5 +1,4 @@
 /** Machine windows on local stock. No server, order or inventory is involved. */
-import { machineLayout } from "@sidereal/content/factory";
 import type { Rect } from "../layout";
 import type { CanvasUI } from "../toolkit";
 import { drawSpecimens, type KitPage } from "../kit/gallery-page";
@@ -201,24 +200,9 @@ const benchPages: readonly KitPage[] = (
   title: TITLES[id],
   create(ui) {
     const demo = createMachineDemo(ui, id);
-    const { facility, size } = MACHINE_BENCHES[id];
-    const ports = machineLayout(facility, size).ports;
     return ({ area, viewport }) => {
       const outer = machineWindowSize(
-        {
-          ports: ports.flatMap((p) =>
-            p.kind === "solid" || p.kind === "fluid"
-              ? [
-                  {
-                    name: p.name,
-                    kind: p.kind,
-                    direction: p.direction,
-                    lane: 1,
-                  },
-                ]
-              : [],
-          ),
-        },
+        demo.bench.view(),
         area.w + 12,
         Math.max(viewport.h, 300) + 12,
       );

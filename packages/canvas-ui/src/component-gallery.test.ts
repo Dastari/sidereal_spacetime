@@ -390,7 +390,7 @@ test("machine specimens use the machine title and keep touch targets inside ever
       if (page === "Smelter") {
         f.click("demo-small-smelter-start");
         expect(f.has("demo-small-smelter-cancel")).toBe(true);
-      } else expect(f.has("demo-recycler-turn-on")).toBe(true);
+      } else expect(f.find("demo-recycler-power").label).toBe("Turn on");
     }
 });
 

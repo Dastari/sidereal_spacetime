@@ -95,7 +95,7 @@ export interface MachineStop {
   /** What the player can do about it. */
   readonly advice: string;
   readonly tone: "warning" | "danger" | "primary";
-  readonly action?: "load" | "unload" | "collect" | "turn-on" | "resume";
+  readonly action?: "load" | "unload" | "collect";
 }
 export interface MachineView {
   readonly id: string;

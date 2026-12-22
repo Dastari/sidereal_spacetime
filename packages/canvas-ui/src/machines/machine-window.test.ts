@@ -29,7 +29,12 @@ function mount(
   f.ui.draw = () => {
     const v = bench.view(state.over);
     const { w, h } = machineWindowSize(v, width, height);
-    window.draw({ x: 20, y: 60, w: w - 36, h: h - 72 }, v, bench.actions);
+    window.draw({ x: 20, y: 60, w: w - 36, h: h - 72 }, v, {
+      ...bench.actions,
+      dismissRefusal: () => {
+        state.over = {};
+      },
+    });
   };
   f.paint();
   return { ...f, f, bench, window, state };
@@ -65,7 +70,8 @@ test("a player loads, starts, pauses and collects with the window's controls", (
   m.paint();
   m.click("m-pause");
   expect(m.bench.view().state).toBe("paused");
-  m.click("m-resume");
+  m.click("m-pause");
+  expect(m.bench.view().state).not.toBe("paused");
   m.click("m-take");
   expect(m.bench.bag["iron-ingot"]).toBe(8);
   m.click("m-cancel");
@@ -98,7 +104,7 @@ test("connected machines never offer hand loading, and small ones no ports", () 
   expect(m.ui.hits.some((h) => /input|carried|output/.test(h.id))).toBe(false);
   m.click("m-power");
   expect(m.bench.view().state).toBe("off");
-  m.click("m-turn-on");
+  m.click("m-power");
   expect(m.bench.view().state).not.toBe("off");
   expect(mount("small-smelter").bench.view().ports).toEqual([]);
 });
@@ -136,4 +142,12 @@ test("the recipe is locked while a batch is under way", () => {
   m.bench.tick();
   m.paint();
   expect(m.find("m-change").disabled).toBe(true);
+});
+
+test("a refusal takes the strip until the player has read it", () => {
+  const m = mount("small-smelter", 1200, 900, { refused: "Too far away." });
+  expect(m.ui.hits.some((h) => h.id === "m-load")).toBe(false);
+  m.click("m-dismiss");
+  m.click("m-load");
+  expect(m.bench.plant.input["iron-ore"]).toBe(64);
 });

@@ -126,12 +126,12 @@ test("connected machines name the belt or pipe at fault", () => {
     advice: "Connect a pipe with distilled water to a free input.",
   });
   const jam = bench("medium-smelter", {
-    sink: { target: "turret-ring", name: "Turret fabricator", runs: false },
+    sink: { target: "tungsten-steel", name: "Tungsten smelter", runs: false },
   });
   run(jam, 90);
   expect(jam.view()).toMatchObject({
     state: "full",
-    stop: { title: "Turret fabricator is full" },
+    stop: { title: "Tungsten smelter is full" },
   });
   const end = bench("medium-smelter", { sink: undefined });
   run(end, 90);

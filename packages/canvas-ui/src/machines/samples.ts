@@ -50,6 +50,14 @@ const RECIPES: readonly (readonly [
   ["graphite", "Graphite", "smelter", 14, 8, "carbon-powder:10"],
   ["steel", "Steel", "smelter", 8, 9, "iron-ingot:8 carbon-powder:2"],
   [
+    "tungsten-steel",
+    "Tungsten Steel",
+    "smelter",
+    8,
+    9,
+    "steel:5 tungsten-bar:5",
+  ],
+  [
     "stainless-steel",
     "Stainless Steel",
     "smelter",
@@ -447,7 +455,7 @@ export const MACHINE_BENCHES = {
       { product: "iron-ingot", name: "Iron smelter" },
       { product: "carbon-powder", name: "Carbon smelter" },
     ],
-    sink: { target: "turret-ring", name: "Turret fabricator" },
+    sink: { target: "tungsten-steel", name: "Tungsten smelter" },
   },
   "chemical-refinery": {
     facility: "chemical_refinery",

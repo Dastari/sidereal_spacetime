@@ -132,7 +132,7 @@ function full(v: MachineView): MachineStop {
       : {
           tone,
           title: "The output slot is full",
-          advice: `Collect the ${kept.count} ${name} to make room.`,
+          advice: `Collect the ${name} to make room for the next batch.`,
           action: "collect",
         };
   const line = lineWord(kept.item);
@@ -162,7 +162,7 @@ function full(v: MachineView): MachineStop {
   return {
     tone,
     title: "The output is full",
-    advice: `It holds ${kept.count} ${name}. Move some out by ${line}.`,
+    advice: `It holds ${kept.count} × ${name}. Move some out by ${line}.`,
   };
 }
 
@@ -222,7 +222,6 @@ export function describeStop(v: MachineView): MachineStop | undefined {
         tone: "primary",
         title: "The machine is off",
         advice: "Turn it on to start production.",
-        action: "turn-on",
       };
     case "paused":
       return {
@@ -231,7 +230,6 @@ export function describeStop(v: MachineView): MachineStop | undefined {
         advice: v.remainingMs
           ? "The current batch keeps its place."
           : "Resume to start the next batch.",
-        action: "resume",
       };
     case "starved":
       return starved(v);

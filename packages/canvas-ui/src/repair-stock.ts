@@ -142,6 +142,18 @@ function dronesOf(bay: RepairStock): { slot: number; phase: string }[] {
   return bay.dronesJson ? JSON.parse(bay.dronesJson) : [];
 }
 
+/** What the bay still makes once the batch it is on is done. */
+function wantedOf(bay: RepairStock, stock: Record<string, number>) {
+  const slots = droneSlots(bay);
+  return (Object.keys(PRODUCTS) as Made[]).filter((made) => {
+    const coming = bay.manufacturing === made ? 1 : 0;
+    return made === "patch-kit"
+      ? (stock[made] ?? 0) + REPAIR_RECIPES[made].output * (1 + coming) <=
+          bay.patchCapacity
+      : slots === undefined || dronesOf(bay).length + coming < slots;
+  });
+}
+
 function bayStrip(
   ui: CanvasUI,
   bay: RepairStock,
@@ -196,12 +208,7 @@ function bayStrip(
           progress: done,
         };
   }
-  const slots = droneSlots(bay);
-  const wanted = (Object.keys(PRODUCTS) as Made[]).filter((made) =>
-    made === "patch-kit"
-      ? (stock[made] ?? 0) + REPAIR_RECIPES[made].output <= bay.patchCapacity
-      : slots === undefined || dronesOf(bay).length < slots,
-  );
+  const wanted = wantedOf(bay, stock);
   if (!wanted.length)
     return {
       icon: "check",
@@ -253,7 +260,7 @@ export function drawRepairStock(
   let y =
     r.y +
     drawStateStrip(ui, prefix, r, bayStrip(ui, bay, stock, !transfer), 66) +
-    14;
+    18;
   const drones = dronesOf(bay);
   const slots = droneSlots(bay);
   if (bay.dronesJson !== undefined) {
@@ -291,7 +298,10 @@ export function drawRepairStock(
   const carried = new Set(
     state.containers.filter((c) => c.carried).map((c) => c.id),
   );
-  function stockRow(part: string, needed: number) {
+  const wanted = wantedOf(bay, stock);
+  // The narrowest phones get the buttons under the name, so nothing is cut.
+  const under = w < 340;
+  function stockRow(part: string, needed: number, calm = true) {
     const id = prefix + "-" + part;
     const count = stock[part] ?? 0;
     const name = itemName(part);
@@ -308,10 +318,12 @@ export function drawRepairStock(
     const input = (itemId: string, quantity: number) =>
       transfer?.({ ...command(state, bay, part, quantity), itemId });
     const take = () => transfer?.(command(state, bay, part, 1));
-    const h = touch ? 60 : 54;
+    const bh = touch ? 44 : 36;
+    const line = touch ? 60 : 54;
+    const h = under ? line + bh + 4 : line;
     drawTransferSlot(
       ui,
-      { x, y: y + (h - 50) / 2, w: 50, h: 50 },
+      { x, y: y + (line - 50) / 2, w: 50, h: 50 },
       {
         id,
         label: name + " · " + count,
@@ -344,20 +356,21 @@ export function drawRepairStock(
         drawStackBadge(ui, b, count);
       },
     );
-    const bw = w < 380 ? 66 : 74,
-      bh = touch ? 44 : 36;
-    const left = x + w - bw * 2 - 6,
-      by = y + (h - bh) / 2;
-    const space = Math.max(1, left - x - 70);
-    const short = count < needed;
-    drawText(ui, name, x + 60, y + (h - 38) / 2, { size: 16, width: space });
+    // Touch buttons have wider ends; "Load 64" still has to fit.
+    const bw = touch ? 72 : 74,
+      loadW = touch ? 88 : bw;
+    const left = under ? x + 60 : x + w - bw - loadW - 6,
+      by = under ? y + line : y + (h - bh) / 2;
+    const space = Math.max(1, under ? w - 60 : left - x - 70);
+    const short = !calm && count < needed;
+    drawText(ui, name, x + 60, y + (line - 38) / 2, { size: 16, width: space });
     drawText(
       ui,
       needed
         ? `${count} stored, uses ${needed}`
         : `${count} of ${capacity} stored`,
       x + 60,
-      y + (h - 38) / 2 + 22,
+      y + (line - 38) / 2 + 22,
       {
         size: 14,
         width: space,
@@ -369,7 +382,7 @@ export function drawRepairStock(
       ui,
       id + "-load",
       load ? `Load ${amount}` : "Load",
-      { x: left, y: by, w: bw, h: bh },
+      { x: left, y: by, w: loadW, h: bh },
       () => {
         if (load) input(load.id, amount);
       },
@@ -388,7 +401,7 @@ export function drawRepairStock(
       ui,
       id + "-take",
       "Take 1",
-      { x: left + bw + 6, y: by, w: bw, h: bh },
+      { x: left + loadW + 6, y: by, w: bw, h: bh },
       take,
       {
         disabled: !transfer || !count,
@@ -406,7 +419,8 @@ export function drawRepairStock(
       PRODUCTS[made].heading,
       `Makes ${recipe.output} in ${recipe.seconds} s`,
     );
-    for (const [part, n] of Object.entries(recipe.inputs)) stockRow(part, n);
+    for (const [part, n] of Object.entries(recipe.inputs))
+      stockRow(part, n, !wanted.includes(made));
     // Finished kits wait here. A finished drone goes straight to its slot.
     if (made === "patch-kit") stockRow(made, 0);
     y += 10;
