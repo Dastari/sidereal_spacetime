@@ -147,6 +147,9 @@ void (async () => {
     };
   }
   engine.runRenderLoop(() => scene.render());
-  Object.assign(window, { __kit: { look, scene, engine, glow }, __kitReady: true });
+  Object.assign(window, {
+    __kit: { look, scene, engine, glow },
+    __kitReady: true,
+  });
 })();
 addEventListener("resize", () => engine.resize());
