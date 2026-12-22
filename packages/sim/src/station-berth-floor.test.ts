@@ -8,13 +8,17 @@ import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { evaExitThrough, prefabEvaModel, rotate } from "./eva";
 import { sweepDeckCircle } from "./construction-collision";
 import { fitBerth, shipDockProfile } from "./station-docking";
-import { stationStructure, CLOSED_PASSAGES } from "./station-structure";
+import {
+  CLOSED_PASSAGES,
+  stationStructure,
+  type StationPassages,
+} from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
 import {
   berthBoarding,
+  berthPassages,
   shipToStation,
   stationToShip,
-  withBerthedShips,
   type BerthedShip,
 } from "./station-berth-floor";
 
@@ -34,6 +38,10 @@ function berthed(berthId: string, prefab: string, open = true): BerthedShip {
     open,
   };
 }
+const passages = (ships: BerthedShip[]): StationPassages => {
+  const { doors, extra } = berthPassages(plan, ships);
+  return { doors: new Set(doors), extra };
+};
 /** Walk in 0.24 m steps until the ship takes the walker, or the steps run out. */
 function walkTo(
   ship: BerthedShip,
@@ -51,13 +59,7 @@ function walkTo(
       const board = berthBoarding([ship], at, walk);
       if (board) return { at, board };
       const here = { x: at[0], y: at[1] };
-      const frame = withBerthedShips(
-        stationDeckFrame(station, "s", 2, CLOSED_PASSAGES, here)!,
-        plan,
-        2,
-        [ship],
-        here,
-      );
+      const frame = stationDeckFrame(station, "s", 2, passages([ship]), here)!;
       at = sweepDeckCircle(
         frame,
         { shipId: "s", deckId: frame.deckId, position: at },
@@ -93,14 +95,28 @@ it("has a solid wall while the collar is not out", () => {
   const { at, board } = walkTo(ship, [134, 133], [[134, 146]], 60);
   expect(board).toBeUndefined();
   expect(at[1]).toBeLessThan(137.7);
-  expect(
-    withBerthedShips(
-      stationDeckFrame(station, "s", 2, CLOSED_PASSAGES)!,
-      plan,
-      2,
-      [ship],
-    ),
-  ).toEqual(stationDeckFrame(station, "s", 2, CLOSED_PASSAGES));
+  const shut = passages([ship]);
+  expect(shut.doors.size).toBe(0);
+  expect(shut.extra!(2)).toEqual({});
+});
+
+it("ends the collar at a shut ship door, with floor to stand on", () => {
+  const ship = {
+    ...berthed("N2", "fed.s.wren"),
+    openEntries: new Set<string>(),
+  };
+  const { at, board } = walkTo(
+    ship,
+    [134, 133],
+    [
+      [134, 139.5],
+      [134 + ship.shiftM, 150],
+    ],
+    60,
+  );
+  expect(board).toBeUndefined();
+  expect(at[1]).toBeGreaterThan(143);
+  expect(at[1]).toBeLessThan(138 + ship.collarM);
 });
 
 it("cannot step off the side of a collar", () => {

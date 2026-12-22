@@ -1,10 +1,9 @@
 /**
  * Walking between a station and a ship at one of its berths (issue #490): the way through a collar,
- * and the hull of a ship that stands in a bay. It only adds to the `DeckCollisionFrame` of
- * `station-walk`, so there is one walker for ships, stations and the way between them.
+ * and the hull of a ship that stands in a bay. It is one more part of `StationPassages`, so there is one walker for ships, stations and the way between them.
  */
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
-import type { DeckCollisionFrame } from "./construction-collision";
+import type { DeckColliderSegment } from "./construction-collision";
 import {
   EVA,
   evaEntryThrough,
@@ -19,7 +18,11 @@ import {
   type DockKind,
   type StationPose,
 } from "./station-docking";
-import { STATION_WALL_HALF_M, stationDockDeck } from "./station-structure";
+import {
+  STATION_WALL_HALF_M,
+  stationDockDeck,
+  type StationPassages,
+} from "./station-structure";
 
 /** A held ship as far as walkers are concerned. */
 export interface BerthedShip {
@@ -38,7 +41,7 @@ export interface BerthedShip {
   open: boolean;
 }
 
-/** Half the opening in the station wall behind a collar (m). */
+/** Half the hatch in the station wall behind a collar, as in `station-structure` (m). */
 export const BERTH_DOOR_HALF_M = 1.5;
 /** The walkway reaches this far into the ship's doorway, so the two floors overlap (m). */
 const OVERLAP_M = 1.2;
@@ -55,47 +58,52 @@ export const stationToShip = (
   p: readonly [number, number],
 ): StationPoint => worldToShip({ ...pose, vx: 0, vy: 0, omega: 0 }, p);
 
-export function withBerthedShips(
-  frame: DeckCollisionFrame,
+type Extra = ReturnType<NonNullable<StationPassages["extra"]>>;
+
+/**
+ * The hatches that are open and the collision that held ships bring to the dock deck, for
+ * `StationPassages`: add `doors` to the open doors and `extra` to the other lanes' collision.
+ */
+export function berthPassages(
   plan: StationPlan,
-  deck: number,
   ships: readonly BerthedShip[],
-  at?: { x: number; y: number },
-): DeckCollisionFrame {
-  if (deck !== stationDockDeck(plan)) return frame;
-  let floors = frame.floors,
-    segments = frame.segments;
-  for (const ship of ships) {
-    // A step near one berth never needs another.
-    if (at && Math.hypot(ship.pose.x - at.x, ship.pose.y - at.y) > 60) continue;
+) {
+  const dock = stationDockDeck(plan);
+  const parts = ships.flatMap((ship) => {
     const berth = plan.berths.find(({ id }) => id === ship.berthId);
-    if (!berth) continue;
-    const add =
-      ship.kind === "bay"
-        ? hullWalls(ship)
-        : ship.open
-          ? walkway(berthFrame(plan, berth), ship)
-          : undefined;
-    if (!add) continue;
-    floors = [...floors, ...add.floors];
-    segments = [
-      ...(add.gap ? cutSegments(segments, add.gap) : segments),
-      ...add.segments,
+    if (!berth || (ship.kind !== "bay" && !ship.open)) return [];
+    return [
+      {
+        pose: ship.pose,
+        ...(ship.kind === "bay"
+          ? { floors: [], segments: hullWalls(ship) }
+          : walkway(berthFrame(plan, berth), ship)),
+      },
     ];
-  }
-  return floors === frame.floors && segments === frame.segments
-    ? frame
-    : { ...frame, floors, segments };
+  });
+  return {
+    doors: ships
+      .filter(({ kind, open }) => open && kind !== "bay")
+      .map(({ berthId }) => berthId),
+    extra(deck: number, at?: { x: number; y: number }): Extra {
+      if (deck !== dock || !parts.length) return {};
+      // A step near one berth never needs another.
+      const near = at
+        ? parts.filter(
+            ({ pose }) => Math.hypot(pose.x - at.x, pose.y - at.y) < 60,
+          )
+        : parts;
+      return {
+        floors: near.flatMap(({ floors }) => floors),
+        segments: near.flatMap(({ segments }) => segments),
+      };
+    },
+  };
 }
 
-type Segments = DeckCollisionFrame["segments"];
-interface Addition {
-  floors: StationPoint[][];
-  segments: Segments;
-  gap?: [StationPoint, StationPoint];
-}
+type Segments = DeckColliderSegment[];
 
-function walkway(f: BerthFrame, ship: BerthedShip): Addition {
+function walkway(f: BerthFrame, ship: BerthedShip) {
   const { porchDepthM: depth, porchHalfM, tubeHalfM: h } = STATION_DOCKING;
   const { shiftM: s, collarM: end } = ship;
   const lo = Math.min(0, s) - porchHalfM,
@@ -118,13 +126,13 @@ function walkway(f: BerthFrame, ship: BerthedShip): Addition {
     });
   const lane = ship.model.entries.find(({ id }) => id === ship.entryId);
   const door = Math.min(h, lane?.clearHalfM ?? EVA.doorwayHalfM);
+  const way = ship.openEntries.has(ship.entryId);
   return {
-    gap: [p(-w, 0), p(w, 0)],
     floors: [
       box(-w, w, -0.5, 0.5),
       box(lo, hi, 0, depth),
       box(s - h, s + h, depth - 0.5, end),
-      box(s - door, s + door, end - 0.5, end + OVERLAP_M),
+      ...(way ? [box(s - door, s + door, end - 0.5, end + OVERLAP_M)] : []),
     ],
     segments: [
       ...(lo < -w ? [wall("wall-l", p(lo, 0), p(-w, 0))] : []),
@@ -135,13 +143,17 @@ function walkway(f: BerthFrame, ship: BerthedShip): Addition {
       wall("front-r", p(s + h, depth), p(hi, depth)),
       wall("tube-l", p(s - h, depth), p(s - h, end)),
       wall("tube-r", p(s + h, depth), p(s + h, end)),
-      { ...wall("lock-l", p(s - door, end), p(s - door, end + OVERLAP_M)) },
-      { ...wall("lock-r", p(s + door, end), p(s + door, end + OVERLAP_M)) },
-      wall("end-l", p(s - h, end), p(s - door, end)),
-      wall("end-r", p(s + door, end), p(s + h, end)),
+      ...(way
+        ? [
+            wall("lock-l", p(s - door, end), p(s - door, end + OVERLAP_M)),
+            wall("lock-r", p(s + door, end), p(s + door, end + OVERLAP_M)),
+            wall("end-l", p(s - h, end), p(s - door, end)),
+            wall("end-r", p(s + door, end), p(s + h, end)),
+          ]
+        : [wall("end", p(s - h, end), p(s + h, end))]),
     ].map((segment) =>
       // Ship doorways are as wide as their clear lane, without wall thickness.
-      segment.id.includes(":lock-") || segment.id.includes(":end-")
+      segment.id.includes(":lock-") || segment.id.includes(":end")
         ? { ...segment, halfWidthM: 0 }
         : segment,
     ),
@@ -149,7 +161,7 @@ function walkway(f: BerthFrame, ship: BerthedShip): Addition {
 }
 
 /** The hull of a ship in a bay stops people, except in the lane of its open doors. */
-function hullWalls(ship: BerthedShip): Addition {
+function hullWalls(ship: BerthedShip): Segments {
   const segments: Segments = [];
   const open = ship.model.entries.filter(({ id }) => ship.openEntries.has(id));
   const gaps = open.map((e): [StationPoint, StationPoint] => {
@@ -184,7 +196,7 @@ function hullWalls(ship: BerthedShip): Addition {
       a: shipToStation(ship.pose, edge.a),
       b: shipToStation(ship.pose, edge.b),
     });
-  return { floors: [], segments };
+  return segments;
 }
 
 /** Takes the opening between two points out of every wall that runs along it. */

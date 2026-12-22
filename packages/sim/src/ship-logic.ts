@@ -184,7 +184,9 @@ export function readLogicState(
 export type LogicEvent =
   | { kind: "press"; device: string }
   | { kind: "timer"; device: string }
-  | { kind: "init"; device: string };
+  | { kind: "init"; device: string }
+  /** A command from outside the ship: a station's clamps open or shut the door at their collar. */
+  | { kind: "command"; device: string; value: DoorCommand };
 
 export interface LogicEnv {
   /** Event time (µs since the epoch). */
@@ -418,7 +420,12 @@ export function evaluateLogic(
   note(`${event.kind} ${event.device}`);
   queue.push({
     device: event.device,
-    emits: run(event.device, { kind: event.kind }),
+    emits: run(
+      event.device,
+      event.kind === "command"
+        ? { kind: "signal", port: "command", value: event.value }
+        : { kind: event.kind },
+    ),
     depth: 0,
   });
   // Breadth-first: each device's emits in order, each emit to its wires in wire-id order.
