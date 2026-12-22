@@ -30,6 +30,7 @@ import {
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import { canReadGame } from "./auth";
+import { crateInStationBeam } from "./cargo-in-beam";
 import { canAccessShipCargo } from "./cargo-containers";
 import {
   markCharacterFlightDirty,
@@ -521,6 +522,8 @@ export function spawnShipWreckSalvage(
     cargoTransfer: for (const crate of ctx.db.shipCargoContainer.by_ship.filter(
       shipId,
     )) {
+      // Not aboard: it lands at the station.
+      if (crateInStationBeam(ctx.db, crate.id)) continue;
       const crateItems = itemsInContainer(ctx, crate.id);
       for (const item of crateItems) {
         if (placedItems >= SALVAGE_LIMITS.maxItemsPerSalvage)

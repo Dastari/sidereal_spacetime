@@ -620,7 +620,7 @@ export const stationStructure = (planId: string, revision: number) =>
 
 /** Something on a station that needs power. The id is a door, link or room. */
 export interface StationPowerUse {
-  kind: "door" | "lift" | "light";
+  kind: "door" | "lift" | "light" | "beam";
   id: string;
 }
 

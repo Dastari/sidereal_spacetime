@@ -70,39 +70,7 @@ import { tryStepOut } from "./eva";
 import { stepStationActor } from "./station-plan-host";
 import { stationPassages } from "./station-passages";
 import { isCompartmentSealed } from "./compartment-pressure";
-
-function mockTable(primary: string, indexes: Record<string, string> = {}) {
-  const rows: any[] = [];
-  const same = (a: any, b: any) => a === b || !!a?.isEqual?.(b);
-  const table: any = {
-    rows,
-    iter: () => [...rows].values(),
-    count: () => BigInt(rows.length),
-    insert(row: any) {
-      if (rows.some((other) => same(other[primary], row[primary])))
-        throw Error(`duplicate ${primary}`);
-      rows.push(row);
-      return row;
-    },
-  };
-  table[primary] = {
-    find: (value: any) => rows.find((row) => same(row[primary], value)),
-    update(row: any) {
-      const at = rows.findIndex((other) => same(other[primary], row[primary]));
-      if (at < 0) throw Error(`missing ${primary}`);
-      rows[at] = row;
-    },
-    delete(value: any) {
-      const at = rows.findIndex((row) => same(row[primary], value));
-      if (at >= 0) rows.splice(at, 1);
-    },
-  };
-  for (const [name, column] of Object.entries(indexes))
-    table[name] = {
-      filter: (value: any) => rows.filter((row) => same(row[column], value)),
-    };
-  return table;
-}
+import { mockTable } from "./station-test-tables";
 
 const STATION = "keystone";
 /** The station stands turned and away from the origin, so that a mixed-up frame shows. */
@@ -174,6 +142,7 @@ function fixture() {
     stationVisit: ["characterId", { by_station: "stationId" }],
     stationBerthClaim: ["shipId", { by_station: "stationId" }],
     stationBerthState: ["key", { by_station: "stationId" }],
+    stationBeamJob: ["containerId", { by_ship: "shipId" }],
   };
   const db: any = {};
   for (const [name, [key, indexes]] of Object.entries(tables))

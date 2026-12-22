@@ -83,6 +83,7 @@ import {
   returnToShip,
   stationKnownTo,
 } from "./station-plan-host";
+import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
 
@@ -389,6 +390,8 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
         ? "Someone is in the doorway"
         : "Someone is in the collar",
     );
+  if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, shipId))
+    fail("A crate is in the beams. Wait, or take it back");
   const { revision } = save(ctx, claim, {
     phase: "releasing",
     collarOut: false,

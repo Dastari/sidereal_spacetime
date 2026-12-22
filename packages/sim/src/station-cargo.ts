@@ -91,8 +91,9 @@ export interface CargoPath {
   /** Poses every `CARGO_STEP_S`, from the hold to the landing zone. */
   poses: readonly CratePose[];
   seconds: number;
-  /** When the crate passes the ship's door (s). */
+  /** When the crate passes the ship's door, and when it starts down onto its slot (s). */
   doorSeconds: number;
+  lowerSeconds: number;
 }
 export const CARGO_STEP_S = 0.05;
 /** Near enough to a corner to go on to the next (m). */
@@ -129,7 +130,8 @@ export function cargoPath(plan: StationPlan, flight: CargoFlight): CargoPath {
   let pos = { x: hold.x, y: hold.y, z: hold.z },
     vel = { x: 0, y: 0, z: 0 },
     at = 0,
-    doorSeconds = 0;
+    doorSeconds = 0,
+    lowerSeconds = 0;
   for (let n = 1; n < MAX_STEPS; n++) {
     const c = corners[at]!,
       last = at === corners.length - 1;
@@ -148,6 +150,7 @@ export function cargoPath(plan: StationPlan, flight: CargoFlight): CargoPath {
     // Straight up from the deck and over the slot; wider corners elsewhere.
     if (step.distanceM < (at === 0 || at === 4 ? 0.12 : CORNER_M)) {
       if (at === 1) doorSeconds = n * CARGO_STEP_S;
+      if (at === 4) lowerSeconds = n * CARGO_STEP_S;
       at++;
     }
   }
@@ -157,6 +160,7 @@ export function cargoPath(plan: StationPlan, flight: CargoFlight): CargoPath {
   const path: CargoPath = {
     seconds,
     doorSeconds,
+    lowerSeconds,
     poses: points.map(([x, y, z], i) => {
       const t = i * CARGO_STEP_S,
         s = Math.max(0, Math.min(1, (t - doorSeconds - 1) / 4));
@@ -213,7 +217,8 @@ export function cratePoseAt(path: CargoPath, seconds: number): CratePose {
  * Where a job should be going now.
  *
  * A released crate goes to its new place. When the release is taken back it returns to the old one.
- * Without the ship only the landing zone is left. A shut door stops a crate in front of it.
+ * Without the ship only the landing zone is left. A shut door stops a crate in front of it, and a crate
+ * does not come down on people.
  */
 export function cargoHeading(input: {
   load: boolean;
@@ -221,23 +226,22 @@ export function cargoHeading(input: {
   shipHere: boolean;
   powered: boolean;
   doorOpen: boolean;
+  /** Nobody stands on its slot. */
+  slotClear: boolean;
   atSeconds: number;
-  doorSeconds: number;
+  path: Pick<CargoPath, "doorSeconds" | "lowerSeconds">;
 }): number {
-  const { load, released, shipHere, powered, doorOpen } = input;
-  const wanted = !shipHere ? 1 : released === load ? -1 : 1;
+  const { load, released, shipHere, powered, doorOpen, atSeconds } = input;
+  const { doorSeconds, lowerSeconds } = input.path;
   if (!powered) return 0;
-  const inside = input.atSeconds <= input.doorSeconds;
-  // A shut door stops a crate that would have to go through it.
-  if (
-    shipHere &&
-    !doorOpen &&
-    (wanted < 0
-      ? !inside && input.atSeconds <= input.doorSeconds + 1.5
-      : inside)
-  )
-    return 0;
-  return wanted;
+  const out = !shipHere || released !== load;
+  if (out) {
+    if (shipHere && !doorOpen && atSeconds <= doorSeconds) return 0;
+    const over = atSeconds >= lowerSeconds && atSeconds < lowerSeconds + 0.3;
+    return over && !input.slotClear ? 0 : 1;
+  }
+  const before = atSeconds > doorSeconds && atSeconds <= doorSeconds + 1.5;
+  return before && !doorOpen ? 0 : -1;
 }
 
 // ------------------------------------------------------------------ places on the floor

@@ -46,6 +46,11 @@ import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { canConsume, canReadGame } from "./auth";
+import {
+  CRATE_IN_BEAM,
+  crateInStationBeam,
+  placeKeptForBeam,
+} from "./cargo-in-beam";
 import { canAccessShipCargo, deckCargoGridBounds } from "./cargo-containers";
 import {
   constructionCollision,
@@ -207,7 +212,7 @@ type MassCalculationResult =
   | { readonly ok: true; readonly massKg: number }
   | { readonly ok: false; readonly reason: string };
 
-function containerContentsMassKg(
+export function containerContentsMassKg(
   ctx: Pick<ReadContext, "db">,
   rootContainerId: string,
   initialDepth = 0,
@@ -348,6 +353,7 @@ function resolveTractorTarget(
     if (pose.mode !== "aboard" || !pose.shipId) return { status: "missing" };
     const crate = ctx.db.shipCargoContainer?.id.find(targetId);
     if (!crate || crate.shipId !== pose.shipId) return { status: "missing" };
+    if (crateInStationBeam(ctx.db, crate.id)) return { status: "missing" };
     if (pose.deckId && crate.deckId && crate.deckId !== pose.deckId)
       return { status: "missing" };
     if (checkAcl && !canAccessShipCargo(ctx, crate.shipId, actor, nowMicros))
@@ -504,24 +510,26 @@ function hasSuitPower(suit: ReturnType<typeof actorSuitRow>): boolean {
   return Number.isFinite(suit.powerJ) && suit.powerJ > 0;
 }
 
-function deckCollisionWithoutSelf(
+/** The deck as a beam sees it: without the crates that beams hold. */
+export function deckCollisionWithoutCrates(
   ctx: Pick<ReadContext, "db">,
   shipId: string,
   deckId: string,
-  target: ResolvedTractorTarget,
+  crateIds: readonly string[],
 ): DeckCollisionFrame | undefined {
   if (!shipId || !deckId) return undefined;
   const instance = ctx.db.constructionInstance?.id.find(shipId);
   const deck = ctx.db.constructionDeck?.id.find(deckId);
   if (!instance || !deck) return undefined;
   const raw = constructionCollision(ctx, instance, deckId);
-  if (target.kind !== "cargo_crate") return raw;
-  const selfObstacleId = `ship-cargo:${target.id}`;
-  const selfSegmentPrefix = `${selfObstacleId}:`;
+  if (!crateIds.length) return raw;
+  const held = new Set(crateIds.map((id) => `ship-cargo:${id}`));
   return {
     ...raw,
-    obstacles: raw.obstacles.filter((o) => o.id !== selfObstacleId),
-    segments: raw.segments.filter((s) => !s.id.startsWith(selfSegmentPrefix)),
+    obstacles: raw.obstacles.filter((o) => !held.has(o.id)),
+    segments: raw.segments.filter(
+      (s) => ![...held].some((id) => s.id.startsWith(`${id}:`)),
+    ),
   };
 }
 
@@ -782,11 +790,11 @@ export function engageTractorBeam(ctx: Context, args: EngageTractorBeamArgs) {
   const target = resolved.target;
 
   if (pose.mode === "aboard") {
-    const frame = deckCollisionWithoutSelf(
+    const frame = deckCollisionWithoutCrates(
       ctx,
       target.shipId,
       target.deckId || pose.deckId,
-      target,
+      target.kind === "cargo_crate" ? [target.id] : [],
     );
     if (!hasDeckLosToTarget(frame, pose, target.pos))
       fail("No clear line of sight to tractor beam target");
@@ -1026,6 +1034,14 @@ export function snapTractorCargoToGrid(
     existing: existingOnShip,
   });
   if (!gridCheck.ok) fail(gridCheck.message);
+  if (
+    placeKeptForBeam(ctx.db, crate.shipId, crate.deckId, {
+      x: cellX,
+      y: cellY,
+      ...rotated,
+    })
+  )
+    fail(CRATE_IN_BEAM);
 
   const binding = ctx.db.constructionInstance
     ? shipPrefabBinding(ctx.db, crate.shipId)
@@ -1255,11 +1271,11 @@ export function stepTractorBeams(ctx: Context) {
 
     const deckFrame =
       pose.mode === "aboard"
-        ? deckCollisionWithoutSelf(
+        ? deckCollisionWithoutCrates(
             ctx,
             target.shipId,
             target.deckId || pose.deckId,
-            target,
+            target.kind === "cargo_crate" ? [target.id] : [],
           )
         : undefined;
     if (deckFrame && !hasDeckLosToTarget(deckFrame, pose, target.pos)) {

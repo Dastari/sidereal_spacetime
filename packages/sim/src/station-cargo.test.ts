@@ -85,6 +85,8 @@ describe("the way of a crate", () => {
             ),
         );
         expect(path.seconds).toBeLessThan(35);
+        expect(path.lowerSeconds).toBeGreaterThan(path.doorSeconds + 1);
+        expect(path.lowerSeconds).toBeLessThan(path.seconds - 0.3);
         const atDoor = cratePoseAt(path, path.doorSeconds);
         expect(
           Math.hypot(atDoor.x - flight.doorX, atDoor.y - flight.doorY),
@@ -125,8 +127,9 @@ describe("where a crate should go", () => {
     shipHere: true,
     powered: true,
     doorOpen: true,
+    slotClear: true,
     atSeconds: 10,
-    doorSeconds: 4,
+    path: { doorSeconds: 4, lowerSeconds: 16 },
   };
   it("goes out when released, and back when the release is taken back", () => {
     expect(cargoHeading(flying)).toBe(1);
@@ -163,6 +166,30 @@ describe("where a crate should go", () => {
     expect(cargoHeading(home)).toBe(-1);
     expect(cargoHeading({ ...home, atSeconds: 5 })).toBe(0);
     expect(cargoHeading({ ...home, atSeconds: 2 })).toBe(-1);
+  });
+});
+
+describe("a slot with somebody on it", () => {
+  it("keeps the crate above it until they step away", () => {
+    const over = {
+      load: false,
+      released: true,
+      shipHere: true,
+      powered: true,
+      doorOpen: true,
+      slotClear: false,
+      path: { doorSeconds: 4, lowerSeconds: 16 },
+    };
+    expect(cargoHeading({ ...over, atSeconds: 15.9 })).toBe(1);
+    expect(cargoHeading({ ...over, atSeconds: 16.05 })).toBe(0);
+    expect(cargoHeading({ ...over, atSeconds: 16.05, slotClear: true })).toBe(
+      1,
+    );
+    expect(cargoHeading({ ...over, atSeconds: 16.05, released: false })).toBe(
+      -1,
+    );
+    // Already on its way down.
+    expect(cargoHeading({ ...over, atSeconds: 16.4 })).toBe(1);
   });
 });
 
