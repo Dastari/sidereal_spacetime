@@ -7,7 +7,8 @@ import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 
-/** The nine paint slots of the station kit, in palette order. */
+/** The nine paint slots of the station kit, in palette order, then the
+ * two lamp colours dimmed: vertex colour does not dim a glowing surface. */
 export const STATION_SLOTS = [
   "primary",
   "secondary",
@@ -18,6 +19,10 @@ export const STATION_SLOTS = [
   "emit_a",
   "emit_b",
   "glass",
+  "emit_a_mid",
+  "emit_a_low",
+  "emit_b_mid",
+  "emit_b_low",
 ] as const;
 export type StationSlot = (typeof STATION_SLOTS)[number];
 export type Point3 = [number, number, number];
@@ -52,6 +57,8 @@ export interface StationSink {
     normals: ArrayLike<number>;
     uvs?: ArrayLike<number>;
     shades?: ArrayLike<number>;
+    /** Row of the paint table, when it is not the one of the room. */
+    palette?: number;
     indices: ArrayLike<number>;
   }): void;
   /** The same sink with its origin moved and turned (radians, about Z). */
@@ -86,12 +93,13 @@ export function createStationGeometry(palette: number): StationGeometry {
       u: number,
       v: number,
       shade: number,
+      row = palette,
     ) => {
       // Station (x, y, up z) is (x, z, -y) in the renderer.
       positions.push(ox + x * c - y * s, oz + z, -(oy + x * s + y * c));
       normals.push(nx * c - ny * s, nz, -(nx * s + ny * c));
       uvs.push(u, v);
-      paints.push(STATION_SLOTS.indexOf(slot), palette);
+      paints.push(STATION_SLOTS.indexOf(slot), row);
       colors.push(shade, shade, shade, 1);
       return positions.length / 3 - 1;
     };
@@ -245,6 +253,7 @@ export function createStationGeometry(palette: number): StationGeometry {
             part.uvs?.[i * 2] ?? 0,
             part.uvs?.[i * 2 + 1] ?? 0,
             part.shades?.[i] ?? 1,
+            part.palette,
           );
         for (let i = 0; i < part.indices.length; i += 3)
           indices.push(
@@ -289,4 +298,6 @@ export function createStationGeometry(palette: number): StationGeometry {
   };
 }
 export const STATION_PALETTE_COLUMNS = 16;
-export const STATION_PALETTE_ROWS = 16;
+export const STATION_PALETTE_ROWS = 64;
+/** The first row after the districts: paint sets of the kit and furniture. */
+export const STATION_PAINT_SET_ROW = 16;

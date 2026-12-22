@@ -1,0 +1,197 @@
+/**
+ * The outside of a station for ships and spacewalkers: the outline of all its
+ * decks with the bays open at their mouth. The same outline model ships use, so
+ * contacts have one set of rules. Curtains let ships through; docking decides
+ * who may use a berth.
+ */
+import type { StationPlan, StationRect } from "@sidereal/content/station-plan";
+import { contactOutline, type RigidBody } from "./collision";
+import type { EvaHullPart, EvaShipModel, P2 } from "./eva";
+import { wingToStation, type CompiledStation } from "./station-structure";
+
+/** Thickness of the side walls of a bay. */
+const BAY_WALL_M = 0.5;
+const ROOF_M = 10;
+
+/** Bay space a ship can fly in: open on the side of its berth. */
+export function stationBaySpace(plan: StationPlan, wing: string) {
+  return plan.rooms
+    .filter((room) => room.wing === wing && room.kind === "bay")
+    .map((room): StationRect => {
+      const [nx, ny] = plan.berths.find(
+          (berth) => berth.kind === "bay" && berth.room === room.id,
+        )?.normal ?? [0, 0],
+        [x0, y0, x1, y1] = room.rect;
+      return [
+        nx < -0.5 ? x0 : x0 + BAY_WALL_M,
+        ny < -0.5 ? y0 : y0 + BAY_WALL_M,
+        nx > 0.5 ? x1 : x1 - BAY_WALL_M,
+        ny > 0.5 ? y1 : y1 - BAY_WALL_M,
+      ];
+    });
+}
+
+/** Outlines of `solid` without `open`: outer loops counter-clockwise. */
+export function rectOutlines(
+  solid: readonly StationRect[],
+  open: readonly StationRect[],
+): { outer: P2[]; holes: P2[][] }[] {
+  const cuts = (a: 0 | 1) =>
+    [...new Set([...solid, ...open].flatMap((r) => [r[a], r[a + 2]!]))].sort(
+      (p, q) => p - q,
+    );
+  const xs = cuts(0),
+    ys = cuts(1);
+  const covers = (r: StationRect, x: number, y: number) =>
+    x > r[0] && x < r[2] && y > r[1] && y < r[3];
+  const full = (i: number, j: number) => {
+    if (i < 0 || j < 0 || i >= xs.length - 1 || j >= ys.length - 1)
+      return false;
+    const x = (xs[i]! + xs[i + 1]!) / 2,
+      y = (ys[j]! + ys[j + 1]!) / 2;
+    return (
+      solid.some((r) => covers(r, x, y)) && !open.some((r) => covers(r, x, y))
+    );
+  };
+  // Every edge of the shape once, with the shape on its left.
+  const from = new Map<string, [number, number][]>();
+  const edge = (a: [number, number], b: [number, number]) => {
+    const key = a.join();
+    from.set(key, [...(from.get(key) ?? []), b]);
+  };
+  for (let i = 0; i < xs.length - 1; i++)
+    for (let j = 0; j < ys.length - 1; j++) {
+      if (!full(i, j)) continue;
+      if (!full(i, j - 1)) edge([i, j], [i + 1, j]);
+      if (!full(i + 1, j)) edge([i + 1, j], [i + 1, j + 1]);
+      if (!full(i, j + 1)) edge([i + 1, j + 1], [i, j + 1]);
+      if (!full(i - 1, j)) edge([i, j + 1], [i, j]);
+    }
+  const loops: P2[][] = [];
+  for (;;) {
+    const start = [...from].find(([, next]) => next.length)?.[0];
+    if (!start) break;
+    const points: [number, number][] = [];
+    let at = start.split(",").map(Number) as [number, number],
+      way: [number, number] = [0, 0];
+    do {
+      points.push(at);
+      const next = from.get(at.join())!;
+      // Where two corners touch, turn left: they stay two shapes.
+      next.sort((p, q) => turn(way, at, q) - turn(way, at, p));
+      const to = next.shift()!;
+      way = [to[0] - at[0], to[1] - at[1]];
+      at = to;
+    } while (at.join() !== start);
+    const loop = points.map(([i, j]): P2 => [xs[i]!, ys[j]!]);
+    loops.push(
+      loop.filter((p, i) => {
+        const a = loop[(i || loop.length) - 1]!,
+          b = loop[(i + 1) % loop.length]!;
+        return !(
+          (a[0] === p[0] && p[0] === b[0]) ||
+          (a[1] === p[1] && p[1] === b[1])
+        );
+      }),
+    );
+  }
+  const outers = loops
+    .filter((loop) => area(loop) > 0)
+    .map((outer) => ({ outer, holes: [] as P2[][] }));
+  for (const hole of loops.filter((loop) => area(loop) < 0))
+    outers
+      .filter(({ outer }) => insideLoop(outer, hole[0]!))
+      .sort((a, b) => area(a.outer) - area(b.outer))[0]
+      ?.holes.push(hole);
+  return outers;
+}
+const turn = (
+  [wx, wy]: [number, number],
+  at: [number, number],
+  to: [number, number],
+) => Math.sign(wx * (to[1] - at[1]) - wy * (to[0] - at[0]));
+const area = (loop: readonly P2[]) =>
+  loop.reduce((sum, [x, y], i) => {
+    const [u, v] = loop[(i + 1) % loop.length]!;
+    return sum + x * v - u * y;
+  }, 0) / 2;
+/** A corner of a hole is strictly inside its outer loop, or on it. */
+const insideLoop = (loop: readonly P2[], [px, py]: P2) => {
+  let hit = false;
+  loop.forEach(([x, y], i) => {
+    const [u, v] = loop[(i + 1) % loop.length]!;
+    if (y > py !== v > py && px < x + ((py - y) * (u - x)) / (v - y))
+      hit = !hit;
+  });
+  return hit;
+};
+
+const models = new WeakMap<CompiledStation, EvaShipModel>();
+/** Station frame, metres. Without entries: nobody walks in from space here. */
+export function stationHullModel(station: CompiledStation): EvaShipModel {
+  let model = models.get(station);
+  if (model) return model;
+  const { plan } = station;
+  const hull = plan.wings.flatMap((wing): EvaHullPart[] =>
+    rectOutlines(
+      plan.rooms
+        .filter((room) => room.wing === wing.id && room.kind !== "void")
+        .map(({ rect }) => rect),
+      stationBaySpace(plan, wing.id),
+    ).map(({ outer, holes }, i) => {
+      const place = (loop: P2[]) => loop.map((p) => wingToStation(wing, p));
+      return {
+        id: `${wing.id}/${i}`,
+        outline: { outer: place(outer), holes: holes.map(place) },
+        roofM: ROOF_M,
+      };
+    }),
+  );
+  model = {
+    entries: [],
+    airlocks: [],
+    hull,
+    radiusM: Math.max(
+      ...hull.flatMap(({ outline }) =>
+        outline.outer.map(([x, y]) => Math.hypot(x, y)),
+      ),
+    ),
+  };
+  models.set(station, model);
+  return model;
+}
+
+/** Anything a ship meets is a feather to it; it never moves by itself. */
+const MASS_KG = 1e12;
+/** The station as one body of the contact step. */
+export function stationRigidBody(
+  station: CompiledStation,
+  pose: { id: string; x: number; y: number; heading: number },
+  /** Only these ships meet it; nothing passes when left out. */
+  solidFor?: ReadonlySet<string>,
+): RigidBody {
+  const outline = contactOutline(stationHullModel(station));
+  if (!outline)
+    throw new Error(`Station plan ${station.plan.id}: outline too detailed`);
+  const c = Math.cos(pose.heading),
+    s = Math.sin(pose.heading),
+    radius = Math.hypot(outline.halfX, outline.halfY);
+  return {
+    id: pose.id,
+    // Its centre, so that everything far away can treat it as a circle.
+    x: pose.x + outline.x * c - outline.y * s,
+    y: pose.y + outline.x * s + outline.y * c,
+    vx: 0,
+    vy: 0,
+    heading: pose.heading,
+    omega: 0,
+    massKg: MASS_KG,
+    inertia: MASS_KG * radius ** 2,
+    radius,
+    halfLength: 0,
+    lateralOffset: -outline.x,
+    longitudinalOffset: -outline.y,
+    outline,
+    ...(solidFor ? { solidFor } : {}),
+  };
+}

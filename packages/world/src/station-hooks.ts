@@ -4,7 +4,16 @@
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
+import type { StationPowerUse } from "@sidereal/sim/station-structure";
 type Context = ReducerCtx<InferSchema<typeof world>>;
+
+/** Does this door, lift or lamp have power? THE HOOK FOR THE SYSTEMS LANE:
+ * everything has power until that lane brings live wiring. */
+export const stationPowered = (
+  _ctx: { db: unknown },
+  _stationId: string,
+  _use: StationPowerUse,
+): boolean => true;
 
 /** Once per world step for each station with people on it, before they walk:
  * doors and lifts move, drones think, ships settle in their berths. */

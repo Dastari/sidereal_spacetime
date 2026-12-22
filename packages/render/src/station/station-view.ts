@@ -13,8 +13,8 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
 import {
+  hostedStation,
   readStationDeckId,
-  stationStructure,
   type StationOpening,
   type StationPassages,
 } from "@sidereal/sim/station-structure";
@@ -27,14 +27,22 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { stationWallIsLow } from "./layout";
-import { createStationMaterials, stationPaletteRow } from "./materials";
+import {
+  createStationMaterials,
+  stationPaletteRow,
+  type StationPaintSet,
+} from "./materials";
 import {
   createStationPieces,
   STATION_CUT_M,
   STATION_OPENING_HEIGHT_M,
   type StationPieceSet,
 } from "./pieces";
-import { createStationRoom, type StationRoomView } from "./room-mesh";
+import {
+  createStationRoom,
+  STATION_LEAF_KINDS,
+  type StationRoomView,
+} from "./room-mesh";
 
 const COVERED = 0x10000000;
 
@@ -71,22 +79,13 @@ export interface StationRooms {
   ): () => void;
 }
 
-const LEAF_KINDS = new Set<StationOpening["kind"]>([
-  "sliding",
-  "glass",
-  "staff",
-  "cargo",
-  "blast",
-  "airlock",
-  "berth",
-]);
-
 export function createStationView(
   scene: Scene,
   parent: TransformNode,
   input: StationInput,
   options: {
     pieces?: Partial<StationPieceSet>;
+    paintSets?: readonly StationPaintSet[];
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
     /** How far a door is open, 0..1, when something else drives it. */
@@ -94,15 +93,15 @@ export function createStationView(
     onChange?: () => void;
   } = {},
 ) {
-  const structure = stationStructure(input.planId, input.planRevision);
+  const structure = hostedStation({ ...input, stationId: input.id });
   if (!structure)
     throw new Error(
-      `Station plan ${input.planId}@${input.planRevision} is not in this build`,
+      `Station plan ${input.planId}@${input.planRevision} cannot be drawn`,
     );
   const station = structure,
     { plan } = station;
   const pieces = createStationPieces(options.pieces),
-    materials = createStationMaterials(scene, plan);
+    materials = createStationMaterials(scene, plan, options.paintSets);
   const rooms = new Map<string, StationRoomView>(),
     shown = new Map<string, boolean[]>();
   let visible: ReadonlySet<string> = new Set();
@@ -128,7 +127,7 @@ export function createStationView(
     sources = new Map<string, Mesh>();
   for (const deck of station.decks.values())
     for (const opening of deck.openings)
-      if (LEAF_KINDS.has(opening.kind))
+      if (STATION_LEAF_KINDS.has(opening.kind))
         doors.set(opening.id, {
           opening,
           elevation: deck.elevationM,

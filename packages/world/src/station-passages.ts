@@ -5,6 +5,7 @@
  */
 import type { StationPassages } from "@sidereal/sim/station-structure";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
+import { stationPowered } from "./station-hooks";
 import type { StationPlace, StationReadContext } from "./station-visit";
 import { stationStructureOf, stationPeople } from "./station-visit";
 
@@ -14,10 +15,15 @@ export function stationPassages(
   stationId: string,
 ): StationPassages {
   const station = stationStructureOf(ctx, stationId);
+  if (!station) return { doors: new Set() };
+  // A door without power stays shut.
+  const near = doorsNearPeople(station, stationPeople(ctx, stationId));
   return {
-    doors: station
-      ? doorsNearPeople(station, stationPeople(ctx, stationId))
-      : new Set(),
+    doors: new Set(
+      [...near].filter((id) =>
+        stationPowered(ctx, stationId, { kind: "door", id }),
+      ),
+    ),
   };
 }
 

@@ -136,7 +136,7 @@ it("keeps one walking frame while no door changes", () => {
 
 it("draws the outside only for people who are not in it", () => {
   const { scene, engine } = setup();
-  const roofs = stationRoofs(station()).map(({ id }) => id);
+  const roofs = stationRoofs(station()).map(({ room }) => room.id);
   expect(roofs).toContain("h1");
   const camera = new FreeCamera("c", new Vector3(110, 200, -70), scene);
   const outside = createStationExteriors(scene);
@@ -160,5 +160,63 @@ it("draws the outside only for people who are not in it", () => {
   expect(near()).toEqual([]);
   outside.update([], { x: 0, y: 0 }, undefined, camera, 720);
   expect(scene.meshes).toHaveLength(0);
+  engine.dispose();
+});
+
+it("covers the station with roofs once, and glass over the Atrium", () => {
+  const roofs = stationRoofs(station()),
+    covering = (x: number, y: number) =>
+      roofs
+        .filter(
+          ({ rect }) =>
+            x > rect[0] && x < rect[2] && y > rect[1] && y < rect[3],
+        )
+        .map(({ room }) => room.id);
+  for (let x = 0.5; x < 220; x += 3)
+    for (let y = 0.5; y < 138; y += 3) {
+      const built = station().plan.rooms.some(
+        ({ rect }) => x > rect[0] && x < rect[2] && y > rect[1] && y < rect[3],
+      );
+      expect(covering(x, y), `${x},${y}`).toHaveLength(built ? 1 : 0);
+    }
+  expect(covering(134, 80)).toEqual(["v-atrium"]);
+});
+
+it("shows the real room through open glass from near by, and glow from afar", () => {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(100, 90, -190), scene);
+  const synced: string[][] = [];
+  const outside = createStationExteriors(scene, {
+    crew: () => ({
+      sync: (people) => void synced.push(people.map(({ id }) => id)),
+      frame() {},
+      meshes: () => [],
+      dispose() {},
+    }),
+  });
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  const from = (x: number, y: number) => {
+    outside.update([pose], { x: 0, y: 0 }, undefined, camera, 720, { x, y });
+    return scene.meshes
+      .filter((mesh) => mesh.isEnabled())
+      .map(({ name }) => name);
+  };
+  let drawn = from(100, 200);
+  expect([...outside.roomsSeen("k")]).toEqual([]);
+  expect(drawn).toContain("station-exterior:glow:wharf");
+  expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  drawn = from(100, 160);
+  expect(drawn).toContain("station-exterior:clear:wharf");
+  expect(drawn).not.toContain("station-exterior:glow:wharf");
+  expect(drawn).toContain("station:wharf:floor");
+  expect(drawn).toContain("station:arrivals:floor");
+  expect(drawn.some((name) => name.startsWith("station:security"))).toBe(false);
+  // The whole view, station only, against the budget of 300.
+  expect(drawn.length).toBeLessThan(120);
+  outside.syncPeople([{ id: "ann", stationId: "k" } as never]);
+  outside.syncPeople([]);
+  expect(synced).toEqual([["ann"], []]);
+  drawn = from(100, 200);
+  expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
   engine.dispose();
 });
