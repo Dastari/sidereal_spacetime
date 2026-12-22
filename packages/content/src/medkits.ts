@@ -38,9 +38,3 @@ export const MEDKIT_KINDS: readonly MedkitKind[] = [
     waitMs: 30_000,
   },
 ];
-const MEDKIT_IDS: ReadonlySet<string> = new Set([
-  "medkit",
-  ...MEDKIT_KINDS.map((m) => m.id),
-]);
-export const isMedkitId = (definitionId: string) =>
-  MEDKIT_IDS.has(definitionId);
