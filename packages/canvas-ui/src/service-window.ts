@@ -119,12 +119,17 @@ export function drawServiceChoice(
     disabled ? palette.muted : palette.text,
     compact ? w : w - 78,
   );
-  drawText(ui, badge, compact ? x : x + w, r.y + (compact ? 23 : 10), {
-    size: 14,
-    color: disabled ? palette.muted : palette.blue,
-    width: compact ? w : 72,
-    align: compact ? "left" : "right",
-  });
+  ui.ctx.save();
+  if (!compact) ui.ctx.textAlign = "right";
+  ui.text(
+    badge,
+    compact ? x : x + w,
+    r.y + (compact ? 23 : 10),
+    14,
+    disabled ? palette.muted : palette.blue,
+    compact ? w : 72,
+  );
+  ui.ctx.restore();
   ui.text(
     detail,
     x,

@@ -102,7 +102,7 @@ export function drawControlsGuide(
     if (y > r.y) y += 18;
     if (seen(y, HEADING))
       drawSectionHeading(ui, { x, y, w, h: HEADING }, group.title);
-    y += HEADING + 10;
+    y += HEADING + 12;
     const caps = Math.max(
       ...CAPS[i].map((keys) =>
         keys.reduce(
