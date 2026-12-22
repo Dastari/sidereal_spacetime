@@ -46,14 +46,22 @@ const STOP_AFTER_S = 1.45;
 const RELOCATED_M = 1.5;
 /** A step tests the walls within this distance of the body and not the whole ship. */
 const NEAR_M = 6;
-/** Steady walking changes speed by at most 4% to correct itself. */
-const ALONG = 0.04;
-const ACROSS = 0.08;
+/** While moving, a correction adds or takes this much: 4% of the walking speed. */
+const ALONG_MPS = 0.19;
+const ACROSS_MPS = 0.38;
 /** Below the pace where the legs move, so a small correction at rest is a drift. */
 const REST_MPS = 0.25;
 const LARGE_M = 0.6;
-/** The server can only have lost walking time if every recent sample is this late. */
+/** Paused walking is repaid by the server within about a second. Only when every
+ * accepted position of this long is late has walking time really been lost. */
+const LOST_AFTER_S = 1.6;
 const LOST_S = 0.06;
+/** With positions arriving normally, growing this much later within a second means
+ * that the server walks slower than predicted. */
+const SLOWER_S = 0.5;
+/** More of it above LARGE_M, still without stopping a walk. Beyond FAR_M it hurries. */
+const LARGE_MPS = 1.2;
+const FAR_M = 3;
 
 /** The part of a deck that one walking step around `at` can touch. */
 export function nearby(
@@ -89,7 +97,9 @@ export function createWalkPrediction() {
   let steps: Step[] = [];
   /** Usual age of an accepted position. */
   let latency: number | undefined;
-  let ages: number[] = [];
+  let ages: { at: number; age: number }[] = [];
+  /** Start of the present unbroken series of accepted positions. */
+  let since = 0;
   let sinceAccepted = 0,
     serverSteps = 0,
     released = 0,
@@ -99,7 +109,7 @@ export function createWalkPrediction() {
   let refused: string | undefined;
   /** The server keeps walking slower than predicted. Replay it until release. */
   let suspended = false;
-  let losses: number[] = [];
+  let walked: { intent: string; speed: number } | undefined;
 
   let near:
     | { source: DeckCollisionFrame; at: Point; frame: DeckCollisionFrame }
@@ -143,7 +153,8 @@ export function createWalkPrediction() {
   /** Where on the unconfirmed path the accepted position lies. */
   function locate(point: Point) {
     const found: { distance: number; age: number; part: number }[] = [];
-    let age = steps.reduce((sum, step) => sum + step.seconds, 0);
+    const total = steps.reduce((sum, step) => sum + step.seconds, 0);
+    let age = total;
     let from = accepted;
     let best = -1,
       bestCost = Infinity;
@@ -170,8 +181,9 @@ export function createWalkPrediction() {
       );
       const at = age - part * step.seconds;
       found.push({ distance, age: at, part });
-      // A path that turns back crosses itself. Prefer the usual age there.
-      const cost = distance ** 2 + (0.7 * (at - (latency ?? at))) ** 2;
+      // A path that turns back crosses itself. The server walks it in order, so
+      // prefer the crossing it reaches first.
+      const cost = distance ** 2 + (0.2 * (total - at)) ** 2;
       if (cost < bestCost) {
         bestCost = cost;
         best = i;
@@ -222,23 +234,35 @@ export function createWalkPrediction() {
     if (!match) return;
     drop(total - match.age);
     if (!walking) return;
-    ages.push(match.age);
-    if (ages.length > 6) ages.shift();
-    if (ages.length < 4) return;
-    // After a stall the server repays owed walking over several steps.
-    if (ages[0] - match.age > 0.05) return;
-    // Late delivery only ever adds age, so the smallest recent age is the steady one.
-    const age = Math.min(...ages);
-    if (latency === undefined) latency = age;
-    else if (age < latency) latency += (age - latency) * 0.2;
-    else if (age > latency + LOST_S) {
-      const lost = age - latency;
-      drop(lost);
+    const last = ages.at(-1);
+    // A pause starts a new series: afterwards the server repays owed walking.
+    if (!last || now - last.at > 0.2) {
       ages = [];
-      losses = losses.filter((at) => now - at < 1.5);
-      losses.push(now);
-      if (losses.length >= 4) suspended = true;
-    } else latency += Math.min(0.0005, age - latency);
+      since = now;
+    }
+    ages = ages.filter(({ at }) => now - at <= 1.25);
+    ages.push({ at: now, age: match.age });
+    // Late delivery only ever adds age, so the smallest recent age is the steady one.
+    const youngest = (from: number, to: number) =>
+      Math.min(
+        ...ages
+          .filter(({ at }) => now - at <= from && now - at >= to)
+          .map((sample) => sample.age),
+      );
+    if (youngest(0.25, 0) - youngest(1.25, 1) > SLOWER_S) {
+      suspended = true;
+      return;
+    }
+    const age = youngest(1, 0);
+    if (latency === undefined) {
+      if (ages.length >= 4) latency = age;
+    } else if (age < latency) latency += (age - latency) * 0.2;
+    else if (age <= latency + LOST_S)
+      latency += Math.min(0.0005, age - latency);
+    else if (now - since > LOST_AFTER_S) {
+      drop(age - latency);
+      ages = [];
+    }
   }
 
   return {
@@ -272,6 +296,19 @@ export function createWalkPrediction() {
 
       const intent = command && `${command.dx},${command.dy},${command.sprint}`;
       if (refused !== undefined && refused !== intent) refused = undefined;
+      if (intent && intent === walked?.intent && walked.speed) {
+        // Gravity or boots changed under a held key: the server has been walking the
+        // unconfirmed part at the new speed already.
+        const change = input.speedMps / walked.speed;
+        if (change !== 1) {
+          for (const step of steps) {
+            step.vx *= change;
+            step.vy *= change;
+          }
+          rewalk(frame);
+        }
+      }
+      walked = intent ? { intent, speed: input.speedMps } : undefined;
       // Walk this frame first: a slow frame can also bring its own confirmation.
       const start = head();
       let at = start;
@@ -361,16 +398,16 @@ export function createWalkPrediction() {
         [shown.localX, shown.localY] = at;
         return true;
       }
-      const extra = off > LARGE_M ? (off - LARGE_M) * 2.5 : 0;
       if (travelled > 1e-9 && seconds > 0) {
-        const speed = travelled / seconds,
+        const large = off > LARGE_M ? (off - LARGE_M) * 2.5 : 0,
+          extra = off > FAR_M ? large : Math.min(large, LARGE_MPS),
           ux = tx / travelled,
           uy = ty / travelled;
         const ease = (value: number, limit: number) =>
           Math.sign(value) *
-          Math.max(0, Math.abs(value) - (limit * speed + extra) * seconds);
-        const along = ease(ox * ux + oy * uy, ALONG),
-          across = ease(oy * ux - ox * uy, ACROSS);
+          Math.max(0, Math.abs(value) - (limit + extra) * seconds);
+        const along = ease(ox * ux + oy * uy, ALONG_MPS),
+          across = ease(oy * ux - ox * uy, ACROSS_MPS);
         ox = along * ux - across * uy;
         oy = along * uy + across * ux;
       } else {

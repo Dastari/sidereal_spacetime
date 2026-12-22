@@ -60,6 +60,9 @@ function session(options: {
   /** Client frames that take this long. */
   hitches?: [number, number][];
   offline?: number;
+  /** The client's repeats do not get out during a stall either. The server then
+   * repays the owed time slowly, with the repeats that follow. */
+  quiet?: boolean;
   /** After a stall the waiting world step runs before the waiting commands. */
   stepFirst?: boolean;
   speed?: (seconds: number, command: WalkCommand) => number;
@@ -78,6 +81,7 @@ function session(options: {
     hitches = [],
     offline = Infinity,
     stepFirst = false,
+    quiet = false,
     speed = nominal,
     clientSpeed = speed,
     jitter = 0,
@@ -178,7 +182,8 @@ function session(options: {
         server(at);
         const command = options.command(at);
         const key = JSON.stringify(command);
-        if (key !== sentKey || (command && at - sent >= 0.1)) {
+        const silent = quiet && during(gaps, at) && key === sentKey;
+        if (!silent && (key !== sentKey || (command && at - sent >= 0.1))) {
           inbox.push({ at: at + UP, command });
           sent = at;
           sentKey = key;
@@ -279,6 +284,38 @@ describe.each([30, 60, 144])("held walking at %i fps", (fps) => {
     expectSteady(between(samples, 0.05, 5 - 1 / fps));
     expectSettled(samples, 5);
   });
+  it.each([0.2, 0.5, 0.8])(
+    "keeps the pace while the server slowly repays a %f s gap",
+    (gap) => {
+      for (const jitter of [0, 0.05, 0.12]) {
+        const samples = session({
+          fps,
+          command: (s) =>
+            s < 2.6 + gap
+              ? FORWARD
+              : s < 6.5
+                ? { dx: 0, dy: -1, sprint: false }
+                : undefined,
+          gaps: [
+            [1.51, gap],
+            [4.1, gap],
+          ],
+          quiet: true,
+          jitter,
+        }).run(10);
+        expectSteady(between(samples, 0.05, 2.6 + gap - 1 / fps));
+        const back = between(samples, 2.6 + gap + 1 / fps, 6.5 - 1 / fps);
+        for (const s of back)
+          expect(
+            Math.abs(s.speed / WALK_SPEED_MPS - 1),
+            `${jitter} at ${s.at.toFixed(3)} s`,
+          ).toBeLessThan(0.05);
+        for (let i = 1; i < back.length; i++)
+          expect(back[i].shown[1]).toBeLessThan(back[i - 1].shown[1]);
+        expectSettled(samples, 6.5, 0.7);
+      }
+    },
+  );
   it.each([0.1, 0.2, 0.5, 0.8])("ignores a %f s burst of replies", (gap) => {
     const samples = session({ fps, command: held, holds: [[2, gap]] }).run(8);
     expectSteady(between(samples, 0.05, 5 - 1 / fps));
@@ -405,7 +442,7 @@ test("losing gravity changes the pace once and stays with the server", () => {
     clientSpeed: (s) => (s > 2.06 ? 0.625 : WALK_SPEED_MPS),
     command: (s) => (s < 5 ? FORWARD : undefined),
   }).run(7);
-  expect(Math.max(...between(samples, 2.06, 9).map(apart))).toBeLessThan(1.2);
+  expect(Math.max(...between(samples, 2.06, 9).map(apart))).toBeLessThan(1.3);
   expect(between(samples, 3.5, 5).every((s) => apart(s) < 0.4)).toBe(true);
   expect(apart(samples.at(-1)!)).toBeLessThan(0.01);
 });
