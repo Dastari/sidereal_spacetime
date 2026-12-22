@@ -388,7 +388,7 @@ export async function createVoxelCrewVisual(
       )
     : undefined;
   let slungRoom: SlungPose["room"] | undefined;
-  let gripGuide: HandGuide | undefined;
+  let gripGuide: HandGuide | undefined, freeHandGuide: HandGuide | undefined;
   const slingArms =
     study && !options.mannequin
       ? createSlingArms(joints, container.skeletons[0])
@@ -684,6 +684,7 @@ export async function createVoxelCrewVisual(
     );
     placeSupportHand();
     leadHand("R", gripGuide);
+    leadHand("L", freeHandGuide);
     heldMotion?.finish(frameS);
   });
   /**
@@ -1330,6 +1331,17 @@ export async function createVoxelCrewVisual(
     /** Keeps the right hand on a weapon that is being put away. */
     setGripGuide(guide: HandGuide | undefined) {
       gripGuide = guide;
+    },
+    /** Takes the left hand to something it handles beside the weapon. */
+    setFreeHandGuide(guide: HandGuide | undefined) {
+      freeHandGuide = guide;
+    },
+    /** The action being shown and how long it has been, seconds. */
+    get acting() {
+      if (!oneShot) return;
+      const { clip, group } = oneShot;
+      const fps = group.targetedAnimations[0]?.animation.framePerSecond || 60;
+      return { clip, seconds: (group.getCurrentFrame() - group.from) / fps };
     },
     /** On its feet, with both arms free to put something away. */
     get upright() {

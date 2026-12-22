@@ -6,6 +6,7 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createPackClips, createSlingStrap } from "./crew-sling-strap";
 import { stockProfile, type StockProfile } from "./crew-worn-profile";
 import { createGunTravel } from "./crew-gun-travel";
+import { createReloadHand, type ReloadHand } from "./crew-reload-hand";
 import { itemTriangles, slingWeapon, type WornBack } from "./crew-sling";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF";
@@ -264,6 +265,8 @@ interface Held {
   /** Back it was last slung against, and how, going by which of its models. */
   against?: WornBack;
   slung?: NonNullable<ReturnType<typeof studySlingTransform>>;
+  /** Changes its magazine by hand; null when it does that by itself. */
+  reload?: ReloadHand | null;
   /** What brings a weapon shown smaller back against the leg it is carried on. */
   gap?: Vector3;
   slungLod?: Held["lod"];
@@ -377,11 +380,21 @@ export function createVoxelHeldItem(
     onTheWay(held);
     return led;
   };
-  if (crew.study) crew.setGripGuide(gripGuide);
+  /** The left hand is led to the magazine it takes out or brings. */
+  const magazineGuide = () => {
+    const hand = crew.joints.get("prop.L");
+    if (hand && held?.phase === "held") return held.reload?.guide(hand);
+  };
+  if (crew.study) {
+    crew.setGripGuide(gripGuide);
+    crew.setFreeHandGuide(magazineGuide);
+  }
   const travelObserver = scene.onAfterAnimationsObservable.add(() => {
     seen = false;
     if (!held || !chest || !chestBind || held.lod !== "lod0") return;
     if (travel.active) show(held, onTheWay(held));
+    const hand = held.reload?.active && crew.joints.get("prop.L");
+    if (hand) held.reload!.apply(hand, scene.getEngine().getDeltaTime() / 1000);
     last.copyFrom(fromChest(held));
     seen = held.visual.root.isEnabled(false);
   });
@@ -527,6 +540,8 @@ export function createVoxelHeldItem(
         visual.root.setEnabled(current.visual.root.isEnabled(false));
         const { against, slung, slungLod } = current;
         unsling(current);
+        current.reload?.dispose();
+        current.reload = undefined;
         current.visual.dispose();
         current.visual = visual;
         current.lod = lod;
@@ -558,6 +573,7 @@ export function createVoxelHeldItem(
       }
     }
     step();
+    if (held) stepReload(held);
     updateSupport();
   });
   function updateSupport() {
@@ -577,6 +593,14 @@ export function createVoxelHeldItem(
         crewUsesSupportGrip(crew.activeClips)
         ? held.visual.supportTarget
         : null,
+    );
+  }
+  /** How far the body is into changing the magazine. */
+  function stepReload(h: Held) {
+    if (!h.reload) return;
+    const acting = h.phase === "held" ? crew.acting : undefined;
+    h.reload.at(
+      acting?.clip.endsWith(".reload") ? acting.seconds * 24 : undefined,
     );
   }
   function step() {
@@ -613,6 +637,7 @@ export function createVoxelHeldItem(
         travel.end();
         crew.setSupportTarget(null);
         unsling(held);
+        held.reload?.dispose();
         held.visual.dispose();
         held = undefined;
         crew.setArmedClass(null);
@@ -648,6 +673,13 @@ export function createVoxelHeldItem(
     reload() {
       if (!held || held.phase !== "held") return false;
       const info = held.cls ? crewArmedClipInfo(held.item, "reload") : null;
+      if (crew.study && held.lod === "lod0")
+        held.reload ??=
+          createReloadHand(
+            held.visual.root,
+            held.visual.partClip("reload"),
+            held.cls,
+          ) ?? null;
       if (info) crew.play(info.animation as VoxelCrewAction);
       held.visual.play("reload");
       return !!info;
@@ -659,9 +691,13 @@ export function createVoxelHeldItem(
       scene.onBeforeRenderObservable.remove(observer);
       scene.onBeforeAnimationsObservable.remove(supportObserver);
       scene.onAfterAnimationsObservable.remove(travelObserver);
-      if (crew.study) crew.setGripGuide(undefined);
+      if (crew.study) {
+        crew.setGripGuide(undefined);
+        crew.setFreeHandGuide(undefined);
+      }
       crew.setSupportTarget(null);
       if (held) unsling(held);
+      held?.reload?.dispose();
       held?.visual.dispose();
       held = undefined;
       crew.setArmedClass(null);

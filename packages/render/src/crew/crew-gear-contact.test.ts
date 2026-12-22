@@ -987,3 +987,79 @@ it.each(["pistol", "smg", ...LONG])(
   },
   30000,
 );
+
+it.each(["pistol", "smg", ...LONG])(
+  "changes the magazine of a %s with the hand",
+  async (item) => {
+    const at = await dressed("recon", item);
+    const { crew, held } = at;
+    const aim = { combat: true };
+    for (let i = 0; i < 60; i++) at.step(0, 0, aim);
+    const nodes = () =>
+      held
+        .visual!.root.getChildTransformNodes(false)
+        .filter((n) => /^part\.(mag|cell|canister)$|^reload-/.test(n.name));
+    const rest = nodes().map((n) => n.position.clone());
+    const inHand = () => {
+      const part = nodes()[0];
+      return part?.isEnabled()
+        ? part
+            .computeWorldMatrix(true)
+            .multiply(
+              Matrix.Invert(
+                crew.joints.get("prop.L")!.computeWorldMatrix(true),
+              ),
+            )
+            .getTranslation()
+        : undefined;
+    };
+    expect(held.reload()).toBe(true);
+    const grip: Vector3[] = [];
+    let most = 0,
+      last: Vector3 | undefined;
+    for (let i = 0; i < 100; i++) {
+      at.step(0, 0, aim);
+      const f = (crew.acting?.seconds ?? 9) * 24;
+      if (f > 13.5 && f < 16.5) {
+        const p = inHand();
+        if (p) grip.push(p);
+      }
+      // Never a jump on its way from the belt to the weapon.
+      if (f > 13.5 && f < 26) {
+        const p = nodes()[0]?.getAbsolutePosition().clone();
+        if (p && last) most = Math.max(most, Vector3.Distance(p, last));
+        last = p;
+      }
+    }
+    const spread = grip.reduce(
+      (m, p) => Math.max(m, Vector3.Distance(p, grip[0])),
+      0,
+    );
+    if (process.env.MEASURE)
+      console.log(
+        `@@ ${item} grip ${grip.length} spread ${spread.toFixed(4)} reach ${grip[0]?.length().toFixed(3)} step ${most.toFixed(3)}`,
+      );
+    expect(grip.length).toBeGreaterThan(3);
+    expect(spread).toBeLessThan(0.002);
+    expect(grip[0].length()).toBeLessThan(0.3);
+    expect(most).toBeLessThan(0.12);
+    const home = () =>
+      nodes()
+        .filter((n) => n.name.startsWith("part."))
+        .forEach((n, i) => {
+          expect(n.isEnabled()).toBe(true);
+          expect(Vector3.Distance(n.position, rest[i])).toBeLessThan(1e-4);
+        });
+    home();
+    // Put away half way through, nothing is left hanging out.
+    held.reload();
+    for (let i = 0; i < 30; i++) at.step(0, 0, aim);
+    for (let i = 0; i < 80; i++) at.step(0, 0, {});
+    home();
+    expect(
+      nodes().some((n) => n.name === "reload-shell" && n.isEnabled()),
+    ).toBe(false);
+    at.dispose();
+  },
+  30000,
+);
