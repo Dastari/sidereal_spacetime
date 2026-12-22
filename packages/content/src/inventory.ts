@@ -362,7 +362,7 @@ export const GUN_ITEM_DEFINITIONS: readonly InventoryDefinition[] =
       role: g.role,
       twoHanded: art.twoHanded,
       maxStack: 1,
-      pose: handheldPose(art),
+      ...(handheldPose(art) ? { pose: handheldPose(art) } : {}),
     };
   });
 /** The other medkits: new items, held like the r001 medkit. Their picture comes from their model. */

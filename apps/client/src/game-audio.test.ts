@@ -97,7 +97,9 @@ it("gives each gun with its own model the sound of its look, timed to its own re
     "legend-sx5-stillwater": ".quiet",
   };
   for (const g of GUN_ITEMS)
-    expect(weaponProfileOf(g.id)).toBe(g.fxProfile + (extra[g.id] ?? ""));
+    expect(weaponProfileOf(g.id)).toBe(
+      (g.fxProfile ?? "laser.melee") + (extra[g.id] ?? ""),
+    );
   const weapon = vi.fn();
   playReload(
     { weapon },

@@ -56,6 +56,8 @@ export type StudyItem = {
   ownColours?: boolean;
   /** Lamps and energy keep their own colours whoever holds it. */
   fixedGlow?: boolean;
+  /** Fit at the hip: raised to clear the floor, and a blade slanted down and back from upright. */
+  hip?: { liftM: number; slantDeg?: number };
 };
 /** Game-owned items beside the pinned study. One with a study name takes its place. */
 export const FIELD_ITEMS = fieldItems;
