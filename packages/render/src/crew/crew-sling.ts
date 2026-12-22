@@ -242,7 +242,7 @@ type Hang = {
 const lies = (up: number, tilted: number, apart: number) =>
   up + Math.abs(tilted) + ROCKY * Math.max(0, STEADY - apart);
 /** Ways worth laying down in earnest. */
-const TRIED = 5;
+const TRIED = 3;
 
 /** The ways that bring a weapon closest to this back, from the side of it that lies there. */
 function hangsFor(item: Float32Array, back: WornBack, side: 1 | -1) {
