@@ -10,13 +10,15 @@ import { stationRoofs } from "../station/exterior";
 import { createStationPieces } from "../station/pieces";
 import { createStationKit, readStationKitFile } from "./kit-file";
 import { stationKitPieces } from "./kit-pieces";
-import { stationKitTables } from "./paints";
+import { cargoBay } from "./cargo-bay";
+import { STATION_LAMP_GAIN, stationKitTables } from "./paints";
 import {
   floorTiles,
   glassRun,
   hullDecals,
   hullRun,
   hullRunWith,
+  hullStripe,
   leafPanels,
   lowRun,
   plainRun,
@@ -133,6 +135,18 @@ describe("station kit runs", () => {
     expect(ids(3)).toBe(ids(3));
     expect(ids(3)).not.toBe(ids(4));
   });
+  it("keeps ribs and equipment away from furniture", () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const run = wallRun(24.4, seed, "works", [[4, 13]]);
+      expect(run.reduce((sum, { length }) => sum + length, 0)).toBeCloseTo(
+        24.4,
+        6,
+      );
+      for (const { id, at, length } of run)
+        if (at < 13 - 1e-6 && at + length > 4 + 1e-6)
+          expect(id).toMatch(/^face\.wall\./);
+    }
+  });
   it("covers a floor once, with pieces the kit has", () => {
     for (const style of [
       "public",
@@ -228,6 +242,36 @@ describe("station hull", () => {
       expect(dome.z[1]).toBeGreaterThan(5);
     }
   });
+  it("shows something large every 20 to 30 m of a long wall", () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const far = hullRun(120, seed).filter(({ id }) =>
+        /number|alcove/.test(id),
+      );
+      expect(far.length).toBeGreaterThanOrEqual(3);
+      far.slice(1).forEach(({ id, at }, i) => {
+        expect(at - far[i]!.at).toBeGreaterThanOrEqual(20);
+        expect(at - far[i]!.at).toBeLessThan(42);
+        expect(id).not.toBe(far[i]!.id);
+      });
+    }
+    expect(
+      hullRun(120, 3, true).some(({ id }) => /number|alcove/.test(id)),
+    ).toBe(false);
+  });
+  it("runs the stripe along the wall, but not over windows and ribs", () => {
+    const run = hullRun(90, 6),
+      stripe = hullStripe(run);
+    expect(stripe.reduce((sum, { length }) => sum + length, 0)).toBeGreaterThan(
+      40,
+    );
+    for (const { id, at, length } of stripe) {
+      expect(kit.has(id), id).toBe(true);
+      const under = run.find(
+        (p) => at >= p.at - 1e-6 && at + length <= p.at + p.length + 1e-6,
+      )!;
+      expect(under.id).not.toMatch(/window|rib|number|alcove/);
+    }
+  });
   it("prints on calm panels only, inside their edges", () => {
     const run = hullRun(220, 9),
       print = hullDecals(run, 9);
@@ -261,7 +305,7 @@ describe("station hull", () => {
   });
   it("starts and ends every panel in the shared frame", () => {
     for (const id of kit.ids().filter((name) => /^hull\..*\.\d$/.test(name))) {
-      if (/lip|keel|corner|joint/.test(id)) continue;
+      if (/lip|keel|corner|joint|stripe/.test(id)) continue;
       const width = kit.piece(id)!.cells[0],
         box = measure((sink) => {
           for (const layer of ["solid", "clear"] as const)
@@ -393,6 +437,88 @@ describe("station kit in core's frame", () => {
   });
 });
 
+describe("cargo bay", () => {
+  it("holds emitters on both sides, on both arms and under the header", () => {
+    const { pieces, emitters, strobes, pads, approach } = cargoBay(kit, 24, 14);
+    for (const { id } of pieces) expect(kit.has(id), id).toBe(true);
+    expect(emitters.map(({ id }) => id)).toEqual([
+      "side.l",
+      "arm.l",
+      "side.r",
+      "arm.r",
+      "top.0",
+      "top.1",
+      "top.2",
+    ]);
+    for (const { id, at, turn, tilt } of emitters) {
+      // Every beam leaves the station, those at the sides towards the middle.
+      const out = [Math.sin(turn), -Math.cos(turn)];
+      expect(out[1], id).toBeLessThan(-0.5);
+      if (/\.l$/.test(id)) expect(out[0], id).toBeGreaterThan(0.5);
+      if (/\.r$/.test(id)) expect(out[0], id).toBeLessThan(-0.5);
+      expect(at[2]).toBeGreaterThan(2);
+      expect(tilt).toBeLessThanOrEqual(0);
+    }
+    // Left and right are mirror images.
+    expect(emitters[0]!.at[0] + emitters[2]!.at[0]).toBeCloseTo(24, 6);
+    expect(strobes.length).toBe(3);
+    expect(pads.length).toBe(10);
+    for (const [x, y] of pads) {
+      expect(x + 4).toBeLessThanOrEqual(24);
+      expect(y + 4).toBeLessThanOrEqual(14);
+    }
+    expect(approach.every(([, y]) => y < -10)).toBe(true);
+    expect(() => cargoBay(kit, 10, 14)).toThrow();
+  });
+  it("leaves the mouth open and shows by its signal parts that it works", () => {
+    for (const side of ["l", "r"] as const) {
+      const box = measure((sink) =>
+        kit.stamp(sink, `dock.cargo.jamb.${side}`, side === "l" ? -3 : 27),
+      );
+      if (side === "l") expect(box.x[1]).toBeLessThan(0.1);
+      else expect(box.x[0]).toBeGreaterThan(23.9);
+    }
+    const header = measure((sink) => kit.stamp(sink, "dock.cargo.beam.4"));
+    expect(header.z[0]).toBeGreaterThan(4.8);
+    // A deck may lie over the bay: nothing reaches into it.
+    expect(header.y[1]).toBeLessThan(0.05);
+    for (const id of [
+      "dock.tractor.head",
+      "dock.strobe",
+      "dock.approach.bar",
+      "dock.cargo.pad.4",
+    ])
+      expect(kit.piece(id)!.lods[0]!.signal, id).toBeDefined();
+  });
+});
+
+describe("baked light", () => {
+  it("brightens what stands near a lamp and faces it, in the lamp's colour", () => {
+    const shade = (y: number, facing: number, ambient = 0.5) => {
+      const geometry = createStationGeometry(0);
+      geometry.mesh({
+        slot: "primary",
+        positions: [0, y, 0, 1, y, 0, 0, y, 1],
+        normals: [0, facing, 0, 0, facing, 0, 0, facing, 0],
+        indices: [0, 1, 2],
+      });
+      geometry.light(
+        [{ at: [0, 0, 0], watts: 20, color: [1, 0.5, 0] }],
+        ambient,
+      );
+      return geometry.shades().slice(0, 3);
+    };
+    const near = shade(2, -1),
+      away = shade(2, 1),
+      far = shade(9, -1);
+    expect(near[0]).toBeGreaterThan(0.6);
+    expect(near[0]!).toBeGreaterThan(near[1]!);
+    expect(near[2]).toBeCloseTo(0.5, 5);
+    expect(away).toEqual([0.5, 0.5, 0.5]);
+    expect(far).toEqual([0.5, 0.5, 0.5]);
+  });
+});
+
 describe("station kit paints", () => {
   it("keeps yellow yellow and dims lamps by state", () => {
     const at = (row: number, slot: (typeof STATION_SLOTS)[number]) =>
@@ -405,7 +531,13 @@ describe("station kit paints", () => {
       lamp = at(0, "emit_b");
     expect(lit.albedo[yellow]).toBeGreaterThan(200);
     expect(lit.albedo[yellow + 2]).toBeLessThan(80);
-    expect(lit.emissive[lamp + 2]).toBeGreaterThan(200);
+    expect(lit.emissive[lamp + 2]).toBeGreaterThan(150);
+    // Orange stays orange: green well under red, also once the gain is on.
+    const orange = at(1, "emit_b"),
+      shown = (k: number) =>
+        STATION_LAMP_GAIN * (lit.emissive[orange + k]! / 255) ** 2.2;
+    expect(shown(0)).toBeGreaterThan(1);
+    expect(shown(1)).toBeLessThan(0.7);
     expect(off.emissive[lamp]).toBe(0);
     // Emergency light is red.
     expect(emergency.emissive[lamp + 1]).toBeLessThan(
@@ -420,6 +552,13 @@ describe("station kit paints", () => {
     expect(lampOf(works, 0)).toEqual(lampOf(works, 1));
     expect(lampOf(lit, 0)).not.toEqual(lampOf(lit, 1));
     expect(lampOf(lit, 0)).not.toEqual(lampOf(works, 0));
+    // Works rooms are darker; Riftjack's public rooms are lighter than its ships.
+    const plate = (row: number, table: typeof lit) =>
+      table.albedo[at(row, "primary")]!;
+    expect(plate(0, works)).toBeLessThan(plate(0, lit));
+    expect(
+      plate(1, stationKitTables(["federation", "public:riftjack"])),
+    ).toBeGreaterThan(plate(1, lit) + 30);
     // The accent is the faction's own.
     expect([
       ...lit.albedo.slice(at(0, "accent"), at(0, "accent") + 3),

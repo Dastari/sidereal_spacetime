@@ -50,6 +50,8 @@ export interface StationWallSpec extends StationLookSpec {
   /** The near side of the camera: only the lowest 1.1 m stands. */
   low: boolean;
   outer: boolean;
+  /** Spans along the wall where furniture stands: no ribs, no equipment. */
+  plain?: readonly (readonly [number, number])[];
 }
 export interface StationOpeningSpec {
   width: number;
@@ -469,7 +471,14 @@ const roofEdge: StationPiece<{ length: number }> = (sink, { length }) => {
 };
 /** Outer wall of one deck, the outside at -Y, floor at 0. */
 const hull: StationPiece<
-  { length: number; height: number } & StationLookSpec
+  {
+    length: number;
+    height: number;
+    /** Two digits painted large on long walls. */
+    section?: number;
+    /** Carries the long stripe that runs round the station. */
+    stripe?: boolean;
+  } & StationLookSpec
 > = (sink, { length, height }) => {
   sink.box("primary", [0, -0.25, -0.6], [length, 0, height], {
     skip: "ud",

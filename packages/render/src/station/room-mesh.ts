@@ -11,11 +11,16 @@ import {
   type StationOpening,
 } from "@sidereal/sim/station-structure";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
-import { createStationGeometry } from "./geometry";
+import {
+  createStationGeometry,
+  type StationGeometry,
+  type StationLight,
+} from "./geometry";
 import {
   stationRoomLayout,
   stationRoomStyle,
   stationSeed,
+  type StationRoomStyle,
   type StationSide,
 } from "./layout";
 import { stationPaletteRow, type StationMaterials } from "./materials";
@@ -38,6 +43,15 @@ export const STATION_LEAF_KINDS = new Set<StationOpening["kind"]>([
   "airlock",
   "berth",
 ]);
+
+/** How much of the deck's even light a room keeps beside its own lamps. */
+const AMBIENT: Record<StationRoomStyle, number> = {
+  public: 0.52,
+  medical: 0.62,
+  garden: 0.55,
+  bay: 0.42,
+  works: 0.34,
+};
 
 export interface StationRoomView {
   id: string;
@@ -80,12 +94,19 @@ export function createStationRoom(
   node.parent = parent;
   node.position.y = layout.elevationM;
   let triangles = 0;
+  const lights: StationLight[] = [],
+    lampsOf = (geometry: StationGeometry) => {
+      for (const { at, watts, slot, row } of geometry.lamps)
+        lights.push({ at, watts, color: materials.lampColor(slot, row) });
+    };
   const finish = (
     geometry: ReturnType<typeof createStationGeometry>,
     name: string,
     role: MeshRole,
     material = materials.solid,
   ) => {
+    // From space the sun lights a room as well.
+    geometry.light(lights, fromSpace ? 1 : AMBIENT[stationRoomStyle(room)]);
     const mesh = geometry.build(`station:${roomId}:${name}`, scene);
     if (!mesh) return [];
     triangles += geometry.triangles;
@@ -162,9 +183,6 @@ export function createStationRoom(
       { id: fixture.id, kind: fixture.kind, size },
     );
   }
-  finish(base, "floor", "floor");
-  finish(curtains, "curtain", "effect", materials.clear);
-
   const drawSide = (side: StationSide, low: boolean) => {
     const solid = createStationGeometry(row),
       clear = createStationGeometry(row);
@@ -223,28 +241,38 @@ export function createStationRoom(
         height,
         low,
       });
+    if (!low) lampsOf(solid);
     const name = `${low ? "low" : "full"}:${Math.round((side.turn * 180) / Math.PI)}:${side.at.map((v) => v.toFixed(1)).join()}`;
-    return [
+    return () => [
       ...finish(solid, name, "wall"),
       ...finish(clear, `${name}:glass`, "effect", materials.clear),
     ];
   };
+  // First everything is laid out, so that each mesh knows all lamps around it.
+  const drawn = layout.sides
+    .filter(
+      (side) =>
+        side.openings.length ||
+        side.walls.some(
+          ({ wall }) => wall.kind === "wall" || wall.kind === "hull",
+        ),
+    )
+    .map((side) => ({
+      side,
+      full: drawSide(side, false),
+      low: fromSpace ? undefined : drawSide(side, true),
+    }));
+  lampsOf(base);
+  finish(base, "floor", "floor");
+  finish(curtains, "curtain", "effect", materials.clear);
   return {
     id: roomId,
     node,
-    sides: layout.sides
-      .filter(
-        (side) =>
-          side.openings.length ||
-          side.walls.some(
-            ({ wall }) => wall.kind === "wall" || wall.kind === "hull",
-          ),
-      )
-      .map((side) => ({
-        side,
-        full: drawSide(side, false),
-        low: fromSpace ? [] : drawSide(side, true),
-      })),
+    sides: drawn.map(({ side, full, low }) => ({
+      side,
+      full: full(),
+      low: low?.() ?? [],
+    })),
     triangles,
   };
 }

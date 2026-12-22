@@ -98,6 +98,16 @@ function buildExterior(
     owner: TransformNode,
     material = materials.solid,
   ) => {
+    // Lamps light the plates round them; the sun and the stars do the rest.
+    if (material === materials.solid && geometry.lamps.length)
+      geometry.light(
+        geometry.lamps.map(({ at, watts, slot, row }) => ({
+          at,
+          watts,
+          color: materials.lampColor(slot, row),
+        })),
+        1,
+      );
     const mesh = geometry.build(`station-exterior:${name}`, scene);
     if (!mesh) return undefined;
     mesh.parent = owner;
@@ -202,6 +212,11 @@ function buildExterior(
             Math.round(from[1]),
           ),
           style: stationRoomStyle(room),
+          section:
+            10 * (1 + plan.wings.findIndex(({ id }) => id === room.wing)) +
+            room.deck,
+          // One belt round the whole station, on its main deck.
+          stripe: room.deck === 2,
         });
       pieces.roofEdge(place(shell).at(0, 0, top), { length });
     }

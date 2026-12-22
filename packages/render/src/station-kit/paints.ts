@@ -10,14 +10,21 @@ import file from "./paints.json";
 export type StationKitFaction = keyof typeof file.factions;
 /** Paints that are the same for every faction, by the names in the kit files. */
 export type StationKitFixedPaint = keyof typeof file.fixed;
-/** One row: a faction, the same faction under amber lamps, or a fixed paint. */
+/**
+ * One row: a faction as its ships and hull wear it, its public rooms (never
+ * dark), its works rooms (darker plates, amber lamps), or a fixed paint.
+ */
 export type StationKitRow =
-  StationKitFaction | `works:${StationKitFaction}` | StationKitFixedPaint;
+  | StationKitFaction
+  | `${"public" | "works"}:${StationKitFaction}`
+  | StationKitFixedPaint;
 export type StationLampState = "normal" | "emergency" | "off";
 /** The strength of a lamp whose texel is full: use it as emissive intensity. */
 export const STATION_LAMP_GAIN = 3.2;
 /** Rows of a station's paint table that every station has: the last ones. */
 export const STATION_FIXED_PAINT_ROW = {
+  tractor: ROWS - 4,
+  medical: ROWS - 3,
   safety: ROWS - 2,
   fire: ROWS - 1,
 } as const satisfies Record<StationKitFixedPaint, number>;
@@ -40,6 +47,11 @@ interface Paint {
   >;
   lamps: Record<StationLampState, Partial<Record<StationSlot, number[]>>>;
 }
+/**
+ * The brightest channel of a lamp on the screen. The kit's lamps are brighter
+ * than white; cut off channel by channel an orange lamp would turn yellow.
+ */
+const LAMP_PEAK = 1.15;
 const byte = (linear: number) => {
   const v = Math.min(1, Math.max(0, linear));
   return Math.round(
@@ -61,8 +73,14 @@ export function stationKitTables(
     emissive = new Uint8Array(size).fill(255),
     finish = new Uint8Array(size).fill(255);
   rows.forEach((name, row) => {
-    const works = name?.startsWith("works:"),
-      plain = (works ? name!.slice(6) : (name ?? "safety")) as string,
+    const [plain, room] = (name ?? "safety").split(":").reverse() as [
+        string,
+        ("public" | "works")?,
+      ],
+      works = room === "works",
+      plate = room
+        ? ((file.plate[room] as Record<string, number>)[plain] ?? 1)
+        : 1,
       paint = { ...file.fixed, ...file.factions }[
         plain as StationKitFaction | StationKitFixedPaint
       ] as unknown as Paint,
@@ -74,10 +92,11 @@ export function stationKitTables(
         { color, roughness, metallic } = paint.surface[slot],
         lamp = (works && slot.startsWith("emit_b") ? amber : lamps)[slot] ?? [
           0, 0, 0,
-        ];
+        ],
+        glow = LAMP_PEAK / Math.max(LAMP_PEAK, ...lamp) / STATION_LAMP_GAIN;
       for (let k = 0; k < 3; k++) {
-        albedo[at + k] = byte(color[k]!);
-        emissive[at + k] = byte(lamp[k]! / STATION_LAMP_GAIN);
+        albedo[at + k] = byte(color[k]! * (slot === "primary" ? plate : 1));
+        emissive[at + k] = byte(lamp[k]! * glow);
       }
       finish[at + 1] = Math.round(roughness * 255);
       finish[at + 2] = Math.round(metallic * 255);

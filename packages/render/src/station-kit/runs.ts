@@ -74,8 +74,17 @@ export function wallRun(
   length: number,
   seed: number,
   style: StationRoomStyle = "public",
+  /** Spans where furniture stands against the wall: flat plates only. */
+  plain: readonly (readonly [number, number])[] = [],
 ): KitRun[] {
   const random = kitRandom(seed),
+    whole = metres(length),
+    /** May something that stands out or needs a hand fill the next n metres? */
+    free = (n: number) => {
+      const from = ((whole - left) * length) / whole,
+        to = from + (n * length) / whole;
+      return !plain.some(([a, b]) => a < to && b > from);
+    },
     share = style === "works" || style === "bay" ? 0.6 : 0.3,
     ids: [string, number][] = [];
   let left = metres(length),
@@ -87,14 +96,17 @@ export function wallRun(
   };
   while (left > 0) {
     const calm = /^face\.wall\.\d/.test(last);
-    if (calm && left >= 5 && random() < share) {
-      const free = EQUIPMENT[style].filter(
+    if (calm && left >= 5 && random() < share && free(2)) {
+      const kinds = EQUIPMENT[style].filter(
         (id) => !ids.slice(-3).some(([old]) => old === id),
       );
-      add(free[Math.floor(random() * free.length)] ?? "face.wall.service.2", 2);
+      add(
+        kinds[Math.floor(random() * kinds.length)] ?? "face.wall.service.2",
+        2,
+      );
     } else if (calm && left >= 4 && random() < 0.4)
       add("face.wall.service.2", 2);
-    else if (calm && left >= 5 && random() < 0.5) {
+    else if (calm && left >= 5 && random() < 0.5 && free(1)) {
       add("face.rib.1", 1);
     } else {
       const n = left >= 6 && random() < 0.6 ? 4 : left >= 2 ? 2 : 1;
@@ -249,6 +261,12 @@ const GLASS: HullPanel[] = [
   ["glass", 2],
 ];
 
+/** Seen from afar: a section number and a deep bay, one every 20 to 30 m. */
+const FAR: HullPanel[] = [
+  ["number", 8],
+  ["alcove", 6],
+];
+
 /**
  * An outer wall: calm plates, then a short busy stretch, a rib between them.
  * No panel comes back within three places. `glass` turns the calm stretches
@@ -256,8 +274,11 @@ const GLASS: HullPanel[] = [
  */
 export function hullRun(length: number, seed: number, glass = false): KitRun[] {
   const random = kitRandom(seed),
-    out: HullPanel[] = [];
-  let left = metres(length);
+    out: HullPanel[] = [],
+    whole = metres(length);
+  let left = whole,
+    due = glass || whole < 14 ? Infinity : 3 + Math.floor(random() * 8),
+    far = Math.floor(random() * 2);
   const pick = (options: HullPanel[]): HullPanel => {
     const free = options.filter(
       (option) =>
@@ -271,6 +292,12 @@ export function hullRun(length: number, seed: number, glass = false): KitRun[] {
     );
   };
   for (let busy = false; left > 0; busy = !busy) {
+    if (whole - left >= due && left > FAR[far]![1]) {
+      due = whole - left + 20 + Math.floor(random() * 10);
+      out.push(FAR[far]!, ["rib", 1]);
+      left -= FAR[far]![1] + 1;
+      far = 1 - far;
+    }
     const count = 2 + Math.floor(random() * 2);
     for (let i = 0; i < count && left > 0; i++) {
       const panel = pick(busy ? BUSY : glass ? GLASS : CALM);
@@ -287,6 +314,19 @@ export function hullRun(length: number, seed: number, glass = false): KitRun[] {
     out.map(([name, n]) => [`hull.${name}.${n}`, n]),
   );
 }
+
+const UNSTRIPED =
+  /^hull\.(window|glass|strip|lean|control|emitter|number|alcove|ladder|rib)\./;
+/** One long rail in the faction's colour, broken by windows and ribs only. */
+export const hullStripe = (run: readonly KitRun[]): KitRun[] =>
+  run
+    .filter(({ id }) => !UNSTRIPED.test(id))
+    .flatMap(({ at, length }) =>
+      plainRun("hull.stripe", length).map((part) => ({
+        ...part,
+        at: at + part.at,
+      })),
+    );
 
 /** What each calm panel may carry, by its width. */
 const DECALS: Record<string, string[]> = {

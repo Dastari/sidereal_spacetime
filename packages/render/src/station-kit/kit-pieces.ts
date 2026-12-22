@@ -10,12 +10,14 @@ import type {
   StationWallSpec,
 } from "../station/pieces";
 import type { StationSink } from "../station/geometry";
+import type { StationRoomStyle } from "../station/layout";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   floorTiles,
   glassRun,
   hullDecals,
   hullRunWith,
+  hullStripe,
   leafPanels,
   lowRun,
   plainRun,
@@ -70,6 +72,29 @@ export function stationKitPieces(
         layer,
       });
   };
+  /** Digits 3.1 m high, their middle at the origin of the sink. */
+  const sectionNumber = (sink: StationSink, section: number) => {
+    const size = 1.35,
+      gap = 0.22,
+      text = [...String(section)],
+      width = (digit: string) => (digit === "1" ? 0.95 : 1.42) + gap;
+    let x = (gap - text.reduce((sum, digit) => sum + width(digit), 0)) / 2;
+    for (const digit of text) {
+      kit.stamp(
+        sink,
+        `decal.char.${digit}`,
+        x * size,
+        0,
+        0.45 - 0.86 * size,
+        0,
+        {
+          stretch: [size, 1, size],
+          lod: options.hullLod,
+        },
+      );
+      x += width(digit);
+    }
+  };
   return {
     floor(sink, spec) {
       const { w, d, bay, seed, style } = spec,
@@ -81,7 +106,9 @@ export function stationKitPieces(
         style ?? (bay ? "bay" : "public"),
         seed ?? columns * 31 + rows,
       ))
-        kit.stamp(sink, tile.id, tile.x, tile.y);
+        kit.stamp(sink, tile.id, tile.x, tile.y, 0, 0, {
+          shade: FLOOR_LIGHT[style ?? (bay ? "bay" : "public")],
+        });
     },
     floorGrate(sink, { w, d }) {
       const along = w >= d ? sink : sink.at(w, 0, 0, Math.PI / 2);
@@ -92,12 +119,12 @@ export function stationKitPieces(
         kit.stamp(along, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
     },
     wall(sink, spec) {
-      const { length, low, seed, style } = spec;
+      const { length, low, seed, style, plain } = spec;
       faces(
         sink,
         low
           ? lowRun(length, seed ?? Math.round(length * 8))
-          : wallRun(length, seed ?? Math.round(length * 8), style),
+          : wallRun(length, seed ?? Math.round(length * 8), style, plain),
       );
     },
     wallPost(sink, { low }) {
@@ -199,11 +226,18 @@ export function stationKitPieces(
           emitters.map((at) => ({ id: "hull.emitter.3", at, width: 3 })),
           glass,
         );
-      for (const { id, at, stretch } of [...run, ...hullDecals(run, from)])
+      for (const { id, at, stretch } of [
+        ...run,
+        ...hullDecals(run, from),
+        ...(spec.stripe ? hullStripe(run) : []),
+      ]) {
         kit.stamp(sink, id, at, 0, 0, 0, {
           stretch: [stretch, 1, 1],
           lod: options.hullLod,
         });
+        if (id === "hull.number.8")
+          sectionNumber(sink.at(at + 5 * stretch, 0), spec.section ?? 11);
+      }
     },
     /** Outside of a glass wall: tall panes, a rib where two groups meet. */
     hullGlass(sink, { length, part }) {
@@ -276,6 +310,14 @@ export function stationKitPieces(
     },
   };
 }
+/** Floors are dark metal, which the deck's soft light hardly shows. */
+const FLOOR_LIGHT = {
+  public: 4,
+  medical: 1.4,
+  garden: 1.6,
+  bay: 2.8,
+  works: 2.8,
+} as const satisfies Record<StationRoomStyle, number>;
 const GLASS_LAYER = {
   frame: "solid",
   glow: "glow",
