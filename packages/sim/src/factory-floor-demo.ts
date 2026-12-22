@@ -2,9 +2,11 @@
  * rules a player would use, so a layout that loads also proves the snapping.
  * Test content only: not a station, a recipe or a balance proposal. */
 import type { Product } from "@sidereal/content/industry-core";
+import { HEADINGS, turn, type Heading } from "@sidereal/content/conveyor";
 import {
   applyRun,
   checkFixture,
+  FloorIndex,
   planRun,
   type ConveyorPiece,
   type FactoryLayout,
@@ -140,4 +142,158 @@ export function firstChain(catalog: ReadonlyMap<string, Product>): Floor {
       goods: emptyBin(),
     },
   );
+}
+
+/** Pieces written out by hand, for shapes a drag would lay differently.
+ * f forward, l and r corners, u and d ramps, B buffer, 1 to 3 a lift up by
+ * that many levels and a to c a lift down. */
+export function trace(
+  layout: FactoryLayout,
+  name: string,
+  [x, y, level = 0]: Point,
+  heading: Heading,
+  steps: string,
+): FactoryLayout {
+  const pieces: ConveyorPiece[] = [];
+  let h = heading;
+  for (const step of steps) {
+    const up = "123".indexOf(step) + 1,
+      down = "abc".indexOf(step) + 1;
+    const kind = up
+      ? "lift-up"
+      : down
+        ? "lift-down"
+        : (
+            {
+              f: "straight",
+              l: "corner-left",
+              r: "corner-right",
+              u: "ramp-up",
+              d: "ramp-down",
+              B: "buffer",
+            } as const
+          )[step]!;
+    const drop = step === "d" ? 1 : down;
+    pieces.push({
+      id: name + "." + pieces.length,
+      kind,
+      x,
+      y,
+      level: level - drop,
+      turns: h,
+      ...(up || down ? { rise: up || down } : {}),
+    });
+    level += (step === "u" ? 1 : up) - drop;
+    if (step === "l") h = turn(h, 1);
+    if (step === "r") h = turn(h, 3);
+    const cells = step === "u" || step === "d" ? 2 : 1;
+    x += HEADINGS[h][0] * cells;
+    y += HEADINGS[h][1] * cells;
+  }
+  const next = applyRun(layout, pieces);
+  const index = new FloorIndex(next);
+  for (const p of pieces) {
+    const [wrong] = index.check(p);
+    if (wrong) throw Error(p.id + ": " + wrong.message);
+  }
+  return next;
+}
+
+/** One of each belt pattern, every one between its own bins. */
+export const PATTERNS = [
+  { name: "Corners and S-bends", x: 0, y: 20 },
+  { name: "Parallel runs", x: 14, y: 20 },
+  { name: "Splitter T", x: 28, y: 20 },
+  { name: "Cross-over on two levels", x: 0, y: 10 },
+  { name: "Rising spiral and lift", x: 14, y: 10 },
+  { name: "Loop with merger and sorters", x: 28, y: 10 },
+  { name: "Three stacked levels", x: 0, y: 0 },
+  { name: "Four belts into one", x: 14, y: 0 },
+  { name: "Buffer and bridge over a walkway", x: 28, y: 0 },
+] as const;
+type Lanes = Record<string, number>[];
+export function patternLayout(): FactoryLayout {
+  let f = emptyLayout(42, 30);
+  const store = (id: string, n: number, x: number, y: number) =>
+    f.stores.push({ id, x: PATTERNS[n].x + x, y: PATTERNS[n].y + y, turns: 0 });
+  for (const [n, ins, outs] of [
+    [0, [7], [3]],
+    [1, [6], [3]],
+    [2, [5], [7, 2]],
+    [3, [7, 2], [7, 2]],
+    [4, [2], [5]],
+    [5, [2], [5]],
+    [6, [7, 4], [7, 4]],
+    [7, [8, 5, 2], [5]],
+    [8, [6], [6]],
+  ] as const) {
+    ins.forEach((y, k) => store("in" + n + k, n, 1, y));
+    outs.forEach((y, k) => store("out" + n + k, n, 13, y));
+  }
+  for (let y = 0; y < 10; y++)
+    f.walkways.push({ x: 28 + 7, y }, { x: 28 + 8, y });
+  fixtures(f);
+  const at = (n: number, [x, y, level = 0]: Point): Point => [
+    PATTERNS[n].x + x,
+    PATTERNS[n].y + y,
+    level,
+  ];
+  const drag = (n: number, name: string, ...points: Point[]) =>
+    (f = lay(f, name, ...points.map((p) => at(n, p))));
+  const write = (n: number, name: string, p: Point, h: Heading, s: string) =>
+    (f = trace(f, name, at(n, p), h, s));
+  write(0, "bends", [2, 7], 0, "frlrlflfrfrfffflfff");
+  drag(1, "outer", [2, 6], [7, 6], [7, 3], [11, 3]);
+  drag(1, "inner", [2, 5], [6, 5], [6, 2], [11, 2]);
+  drag(2, "trunk", [2, 4], [5, 4]);
+  drag(2, "north", [5, 4], [5, 6], [11, 6]);
+  drag(2, "south", [5, 4], [5, 1], [11, 1]);
+  drag(3, "under", [2, 6], [7, 6], [7, 1], [11, 1]);
+  write(3, "over", [2, 1], 0, "flffrufffdlfr");
+  write(4, "spiral", [2, 2], 0, "fffululul" + "ffffl" + "ffffc" + "lfffrf");
+  write(5, "loop", [5, 5], 3, "fffflffflfffflfffl");
+  drag(5, "feed", [2, 1], [3, 1], [3, 3], [5, 3]);
+  drag(5, "first", [9, 3], [10, 3], [10, 4], [11, 4]);
+  drag(5, "second", [9, 5], [11, 5]);
+  write(6, "ground", [2, 4], 0, "ffflrffrlfff");
+  write(6, "middle", [2, 3], 0, "1flfrffffrflaf");
+  write(6, "top", [2, 6], 0, "2rlfffffflrb");
+  drag(7, "main", [2, 4], [11, 4]);
+  drag(7, "left", [2, 7], [5, 7], [5, 4]);
+  drag(7, "right", [2, 1], [5, 1], [5, 4]);
+  drag(7, "far", [2, 8], [8, 8], [8, 4]);
+  write(8, "hop", [2, 5], 0, "ffB2ffffbf");
+  f = swap(f, at(5, [9, 3]), { kind: "sorter", filter: ["steel"] });
+  f = swap(f, at(5, [9, 5]), { kind: "sorter", filter: ["copper-cathode"] });
+  return f;
+}
+/** Belts only: no machines, so a sheet of patterns shows nothing but motion. */
+export function patternFloor(catalog: ReadonlyMap<string, Product>): Floor {
+  const layout = patternLayout();
+  const goods: Record<string, Lanes> = {
+    in00: [{ "iron-ore": 9000 }, { "iron-ore": 9000 }],
+    in10: [{ "copper-ore": 9000 }, { "titanium-ore": 9000 }],
+    in20: [{ steel: 9000 }, {}],
+    in30: [{ sulfur: 9000 }, {}],
+    in31: [{ "chlorine-salts": 9000 }, {}],
+    in40: [{}, { "copper-cathode": 9000 }],
+    in50: [{ steel: 9000, "copper-cathode": 9000, glass: 5 }, {}],
+    in60: [{ "aluminum-ingot": 9000 }, {}],
+    in61: [{ "nickel-ore": 9000 }, { bauxite: 9000 }],
+    in70: [{ wire: 9000 }, { bearing: 9000 }],
+    in71: [{ coil: 9000 }, {}],
+    in72: [{ servo: 9000 }, {}],
+    in80: [{ "raw-scrap": 9000 }, {}],
+  };
+  const bins: Record<string, Bin> = {};
+  for (const { id } of layout.stores) {
+    const lanes = goods[id];
+    bins[id] = lanes
+      ? stockBin(
+          Object.assign({}, ...lanes),
+          lanes.map((l) => Object.keys(l)),
+        )
+      : emptyBin(1e6);
+  }
+  return createFloor(catalog, layout, {}, bins);
 }

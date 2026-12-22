@@ -189,7 +189,7 @@ export type Pose = {
 /** Belt height over a ramp: a straight slope with short curved ends, so belts and
  * loads meet the level pieces without a kink. `t` runs 0..1 over two metres. */
 export const RAMP_EASE = 0.16;
-export function rampHeight(t: number) {
+export function rampHeight(t: number): number {
   const slope = 1 / (1 - RAMP_EASE);
   const u = Math.min(Math.max(t, 0), 1);
   if (u < RAMP_EASE) return (slope * u * u) / (2 * RAMP_EASE);

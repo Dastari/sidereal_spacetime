@@ -5,7 +5,7 @@ import {
 } from "@sidereal/content/manufacturing";
 import { connectionNotices, FloorIndex } from "./conveyor-layout";
 import { census, floorReport, stepFloor, type Floor } from "./factory-floor";
-import { firstChain } from "./factory-floor-demo";
+import { firstChain, patternFloor } from "./factory-floor-demo";
 
 const catalog = manufacturingCatalog();
 /** Follow every finished batch, so stock may change only by whole recipes. */
@@ -80,4 +80,31 @@ test("a power cut stops everything and nothing is lost over it", () => {
   floor.state.powered = true;
   runChecked(floor, 60);
   expect(floor.state.bins.goods.stock.optics).toBeGreaterThan(0);
+});
+
+test("every belt pattern delivers, and nothing is lost on the way", () => {
+  const floor = patternFloor(catalog);
+  expect(connectionNotices(new FloorIndex(floor.state.layout))).toEqual([]);
+  const before = census(floor);
+  for (let i = 0; i < 20 * 120; i++) stepFloor(floor);
+  expect(census(floor)).toEqual(before);
+  const { bins, layout } = floor.state;
+  for (const { id } of layout.stores)
+    if (id.startsWith("out"))
+      expect(
+        Object.values(bins[id].stock).reduce((a, b) => a + b, 0),
+        id,
+      ).toBeGreaterThan(40);
+  // The loop sorts steel and copper out; the odd glass keeps going round.
+  expect(Object.keys(bins.out50.stock).sort()).toEqual([
+    "copper-cathode",
+    "steel",
+  ]);
+  expect(
+    floor.state.belts.loads.filter((l) => l?.product === "glass"),
+  ).toHaveLength(5);
+  // Three full belts and more squeeze into one, so its bin fills steadily.
+  const speed =
+    Object.values(bins.out70.stock).reduce((a, b) => a + b, 0) / 120;
+  expect(speed).toBeGreaterThan(2);
 });

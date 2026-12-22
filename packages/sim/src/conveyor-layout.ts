@@ -320,13 +320,18 @@ export class FloorIndex {
       for (let l = 0; l < p.level; l++) {
         const below = this.piece(c.x, c.y, l);
         if (!below) continue;
-        // Side posts straddle a parallel straight belt underneath.
-        if (
-          p.kind !== "straight" ||
-          below.kind !== "straight" ||
-          (below.turns - p.turns) % 2
-        )
-          free = false;
+        // Side posts straddle a parallel straight belt underneath, and the
+        // same piece stacked upon itself stands on the same posts.
+        const parallel =
+          p.kind === "straight" &&
+          below.kind === "straight" &&
+          !((below.turns - p.turns) % 2);
+        const stacked =
+          below.kind === p.kind &&
+          below.turns === p.turns &&
+          below.x === p.x &&
+          below.y === p.y;
+        if (!parallel && !stacked) free = false;
       }
       clear ||= free;
     }
@@ -793,8 +798,11 @@ export function planRun(
         swap: startPiece,
       });
     else if (open.length) for (const p of open) starts.push(beyond(p));
-    else if (startPiece.kind === "straight")
-      for (const by of [1, 3]) {
+    else if (plain)
+      // The way a straight or corner already leaves by stays as it is.
+      for (const by of { straight: [1, 3], "corner-left": [0, 3] }[
+        startPiece.kind as string
+      ] ?? [0, 1]) {
         const heading = turn(startPiece.turns, by);
         const [dx, dy] = HEADINGS[heading];
         starts.push({
@@ -845,15 +853,24 @@ export function planRun(
       (p) => p.direction === "in" && !index.mate(p),
     );
     for (const p of open) aim(beyond(p).cell, turn(p.heading, 2));
-    if (!open.length && endPiece.kind === "straight")
-      for (const by of [1, 3]) {
-        const heading = turn(endPiece.turns, by + 2);
+    const bend = { straight: 0, "corner-left": 1, "corner-right": 3 }[
+      endPiece.kind as string
+    ];
+    if (!open.length && bend !== undefined) {
+      // A merger leaves the way this belt did and may be fed from every other
+      // side, so skip the side that already feeds it.
+      const turns = turn(endPiece.turns, bend);
+      for (const by of [0, 1, 3]) {
+        const heading = turn(turns, by);
+        if (heading === endPiece.turns) continue;
         const [dx, dy] = HEADINGS[heading];
         aim({ x: to.x - dx, y: to.y - dy, level: to.level }, heading, {
           ...endPiece,
+          turns,
           kind: "merger",
         });
       }
+    }
     if (!goals.size) return fail(problem("no-inlet", to, endPiece.id));
   } else if (endBlock) {
     if (smallMachine(to)) return fail(problem("manual", to, endBlock.id));
