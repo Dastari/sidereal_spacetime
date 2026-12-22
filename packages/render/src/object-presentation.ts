@@ -2,11 +2,13 @@ import { placementAtFace } from "./structural-batches";
 import { setMeshRole } from "./mesh-roles";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { InstalledPlacement } from "./installed-equipment";
 import { createSelectionSilhouette } from "./selection-silhouette";
+import { createIndexedPicker } from "./combat-pick";
 import "@babylonjs/core/Culling/ray";
 
 type Installed = InstalledPlacement[];
@@ -27,6 +29,7 @@ export function createObjectPresentation(
   ) => string | undefined,
   exteriorView?: () => boolean,
 ) {
+  const nearest = createIndexedPicker(scene);
   let selected: string | undefined;
   let silhouette: ReturnType<typeof createSelectionSilhouette> | undefined;
   const offMaterials = new Map<Material, Material>();
@@ -65,17 +68,21 @@ export function createObjectPresentation(
       y =
         (event.clientY - rect.top) *
         (rect.height ? (engine.getRenderHeight() * scaling) / rect.height : 1);
-    const hit = scene.pick(x, y);
-    const picked = hit?.pickedMesh;
+    const ray = scene.createPickingRay(x, y, Matrix.Identity(), null);
+    const hit = nearest(
+      ray,
+      (mesh) => mesh.isEnabled() && mesh.isVisible && mesh.isPickable,
+    );
+    const picked = hit.pickedMesh;
     const candidate = picked
-      ? (placementAtFace(picked, hit!.faceId) as string | undefined)
+      ? (placementAtFace(picked, hit.faceId) as string | undefined)
       : undefined;
     // Individual structure cells belong to construction mode, not normal play.
     const structural =
       ["floor", "roof", "wall", "superstructure", "decoration"].includes(
         picked?.metadata?.category,
       ) || /^(floor|roof|superstructure|bulkhead)-/.test(candidate ?? "");
-    const cargoId = picked?.metadata?.shipCargoIds?.[hit!.thinInstanceIndex] as
+    const cargoId = picked?.metadata?.shipCargoIds?.[hit.thinInstanceIndex] as
       string | undefined;
     let id: string | undefined;
     if (cargoId && !structural) {
@@ -83,22 +90,27 @@ export function createObjectPresentation(
       // occlusion against actual visible faces only on cargo clicks, keeping
       // these large authored batches out of the per-frame pointer path.
       let authored = false;
-      const foreground = scene.pick(x, y, (mesh) => {
-        if (
-          !mesh.metadata?.authoredStudy ||
-          !mesh.isVisible ||
-          mesh.visibility <= 0 ||
-          !mesh.isEnabled()
-        )
-          return false;
-        authored = true;
-        return true;
-      });
+      const foreground = nearest(
+        ray,
+        (mesh) => {
+          if (
+            !mesh.metadata?.authoredStudy ||
+            !mesh.isVisible ||
+            mesh.visibility <= 0 ||
+            !mesh.isEnabled()
+          )
+            return false;
+          authored = true;
+          return true;
+        },
+        // Nothing behind the container can hide it.
+        hit.distance,
+      );
       id = authored
-        ? foreground?.hit && foreground.distance < hit!.distance
-          ? fallbackPick?.(event, hit!.distance)
+        ? foreground.hit && foreground.distance < hit.distance
+          ? fallbackPick?.(event, hit.distance)
           : "cargo:" + cargoId
-        : (fallbackPick?.(event, hit!.distance) ?? "cargo:" + cargoId);
+        : (fallbackPick?.(event, hit.distance) ?? "cargo:" + cargoId);
     } else if (!structural) id = candidate ?? fallbackPick?.(event);
     return id;
   }

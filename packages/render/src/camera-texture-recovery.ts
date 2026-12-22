@@ -13,11 +13,13 @@ export function protectCameraTextures(
   scene: Scene,
   camera: Camera,
   fail: (reason: string) => void,
+  onFirstGap?: (passName: string) => void,
 ) {
   const engine = scene.getEngine();
   if (!engine.isWebGPU) return;
   const seen = new WeakSet<PostProcess>();
-  let failed = false;
+  let failed = false,
+    reported = false;
   scene.onBeforeCameraRenderObservable.add((active) => {
     if (active !== camera) return;
     for (const pass of camera._postProcesses) {
@@ -44,6 +46,10 @@ export function protectCameraTextures(
         // target at next activation, never in the middle of a render pass.
         effect._bindTexture("textureSampler", engine.emptyTexture);
         pass.markTextureDirty();
+        if (!reported) {
+          reported = true;
+          onFirstGap?.(pass.name);
+        }
         if (missing && !failed) {
           failed = true;
           fail("Missing camera input on successive draws of " + pass.name);

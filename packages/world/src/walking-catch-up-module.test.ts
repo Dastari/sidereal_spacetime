@@ -1,0 +1,284 @@
+import { describe, expect, test } from "vitest";
+import * as worldModule from "./index";
+import { createWorldTestContext } from "./module-test-harness";
+import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import {
+  logicDeviceState,
+  openExteriorDoors,
+  shipPrefabBinding,
+} from "./ship-logic";
+
+const WALK_STEP_M = 4.8 * 0.05;
+type Move = { dx?: number; dy?: number; sprint?: boolean };
+
+function aboardBastion() {
+  const world = createWorldTestContext();
+  world.configureStarterPrefab(FED_BASTION_PIN);
+  let session = world.connectDevPlayer("walker");
+  const { characterId, shipId } = world.enterPlayer(session, "Walker");
+  const { harness } = world,
+    { db } = harness;
+  let sequence = 0n;
+  const claim = () =>
+    harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.claimInputControl(ctx, {}),
+    );
+  const actor = () => db.character.id.find(characterId)!;
+  const at = () => [actor().localX, actor().localY] as const;
+  const send = (move: Move, seq = ++sequence) =>
+    harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.setIntent(ctx, {
+        sequence: seq,
+        throttle: 0,
+        turn: 0,
+        dx: 0,
+        dy: 0,
+        sprint: false,
+        ...move,
+      }),
+    );
+  const place = (localX: number, localY: number) =>
+    harness.withReducerTx(world.operatorAuth, (ctx) => {
+      ctx.db.character.id.update({
+        ...ctx.db.character.id.find(characterId)!,
+        localX,
+        localY,
+      });
+    });
+  claim();
+  world.stepWorldTicks(2);
+  return {
+    world,
+    db,
+    characterId,
+    shipId,
+    actor,
+    at,
+    send,
+    place,
+    /** Advance `ms` without a world step. */
+    wait: (ms: number) => world.advanceMicros(BigInt(ms) * 1000n),
+    /** Advance `ms`, then run one production world step. */
+    step: (ms: number) => world.stepWorldTicks(1, BigInt(ms) * 1000n),
+    /** Hold a direction with the client's 100 ms heartbeat for `ms`. */
+    hold(move: Move, ms: number, stepMs: number) {
+      let nextStep = stepMs;
+      for (let t = 0; t < ms; t += 50) {
+        if (t % 100 === 0) send(move);
+        world.advanceMicros(50_000n);
+        if (t + 50 === nextStep) {
+          world.stepWorldTicks(1, 0n);
+          nextStep += stepMs;
+        }
+      }
+    },
+    reconnect() {
+      world.disconnectPlayer(session);
+      session = world.reconnectDevPlayer(session);
+      world.enterPlayer(session, "Walker");
+      claim();
+      sequence = 0n;
+    },
+  };
+}
+
+describe("production world module: walking while the world step is late (#435)", () => {
+  test("20 Hz still moves exactly one 50 ms step per tick", () => {
+    const f = aboardBastion();
+    const [x, y] = f.at();
+    for (let i = 1; i <= 8; i++) {
+      if (i % 2) f.send({ dx: 1 });
+      const before = f.at()[0];
+      f.world.stepWorldTicks(1);
+      expect(f.at()[0] - before).toBeCloseTo(WALK_STEP_M, 9);
+      expect(f.at()[1]).toBe(y);
+    }
+    expect(f.at()[0]).toBeCloseTo(x + 8 * WALK_STEP_M, 9);
+    f.send({});
+    f.world.stepWorldTicks(4);
+    expect(f.at()[0]).toBeCloseTo(x + 8 * WALK_STEP_M, 9);
+  });
+
+  test("5 Hz keeps the 20 Hz speed with a held key and 100 ms heartbeats", () => {
+    const f = aboardBastion();
+    const start = f.at();
+    for (const move of [{ dx: 1 }, { dx: -1, sprint: true }]) {
+      f.place(...start);
+      f.hold(move, 400, 50);
+      const normal = f.at();
+      f.send({});
+      f.place(...start);
+      f.step(50);
+      f.hold(move, 400, 200);
+      expect(Math.abs(normal[0] - start[0])).toBeGreaterThan(1.9);
+      expect(f.at()[0]).toBeCloseTo(normal[0], 6);
+      expect(f.at()[1]).toBeCloseTo(normal[1], 6);
+      f.send({});
+      f.step(50);
+    }
+    // Ship power is only fresh for 100 ms; later heartbeats must keep deck gravity.
+    f.place(...start);
+    f.send({ dx: 1 });
+    f.wait(170);
+    f.send({ dx: 1 });
+    f.step(30);
+    expect(f.at()[0]).toBeCloseTo(start[0] + 4 * WALK_STEP_M, 6);
+    f.send({});
+    f.step(50);
+    // A single command with no heartbeat, on consecutive 200 ms production ticks.
+    f.place(...start);
+    f.send({ dx: 1 });
+    f.world.stepWorldTicks(1, 200_000n);
+    expect(f.at()[0]).toBeCloseTo(start[0] + 4 * WALK_STEP_M, 6);
+    // 400 ms after receipt the command is stale; nothing more is replayed.
+    f.world.stepWorldTicks(3, 200_000n);
+    expect(f.at()[0]).toBeCloseTo(start[0] + 4 * WALK_STEP_M, 6);
+    expect(f.actor().sprinting).toBe(false);
+  });
+
+  test("late presses, turns and releases walk only while they were held", () => {
+    const f = aboardBastion();
+    const [x, y] = f.at();
+    // Idle for 150 ms, then a press: 50 ms of movement, not 200.
+    f.wait(150);
+    f.send({ dx: 1 });
+    expect(f.at()).toEqual([x, y]);
+    f.step(50);
+    expect(f.at()[0]).toBeCloseTo(x + WALK_STEP_M, 9);
+    // Turn after 100 ms of a 200 ms step: 100 ms each way.
+    f.wait(100);
+    f.send({ dy: 1 });
+    f.step(100);
+    expect(f.at()[0]).toBeCloseTo(x + 3 * WALK_STEP_M, 6);
+    expect(f.at()[1]).toBeCloseTo(y + 2 * WALK_STEP_M, 6);
+    // Release after 100 ms: that time is walked, the rest is not.
+    f.wait(100);
+    f.send({});
+    const released = f.at();
+    expect(released[1]).toBeCloseTo(y + 4 * WALK_STEP_M, 6);
+    f.step(100);
+    f.step(200);
+    expect(f.at()).toEqual(released);
+  });
+
+  test("stale commands, old sequences and long stalls do not teleport", () => {
+    const f = aboardBastion();
+    const start = f.at();
+    f.send({ dx: 1 });
+    f.step(50);
+    const [walked] = f.at();
+    // An old sequence is ignored and cannot trigger the catch-up walk.
+    f.wait(100);
+    f.send({ dx: 1 }, 1n);
+    expect(f.at()[0]).toBe(walked);
+    // The command goes stale during the stall.
+    f.step(400);
+    expect(f.at()[0]).toBe(walked);
+    // Neither a replacement nor a release revives stale time.
+    f.wait(400);
+    f.send({ dx: 1 });
+    expect(f.at()[0]).toBe(walked);
+    f.send({});
+    f.step(50);
+    expect(f.at()[0]).toBe(walked);
+    // Held through a 1 s stall: bounded to 250 ms.
+    f.place(...start);
+    f.hold({ dx: 1 }, 1000, 1000);
+    expect(f.at()[0] - start[0]).toBeGreaterThanOrEqual(4 * WALK_STEP_M - 1e-6);
+    expect(f.at()[0] - start[0]).toBeLessThanOrEqual(5 * WALK_STEP_M + 1e-6);
+  });
+
+  test("a new login and a seated body get no walking time", () => {
+    const f = aboardBastion();
+    f.send({ dx: 1 });
+    f.step(50);
+    const left = f.at();
+    f.wait(20);
+    f.reconnect();
+    expect(f.at()).toEqual(left);
+    f.step(200);
+    expect(f.at()).toEqual(left);
+    // Sit down with a walking command still stored, as if the seat had not cleared it.
+    f.send({ dx: 1 });
+    f.world.harness.withReducerTx(f.world.operatorAuth, (ctx) => {
+      ctx.db.couchSeat.insert({
+        characterId: f.characterId,
+        objectId: "test-couch",
+      });
+    });
+    f.wait(100);
+    f.send({ dx: 1 });
+    expect(f.at()).toEqual(left);
+  });
+
+  test(
+    "walls stop a late sprint where they stop a normal one",
+    { timeout: 20_000 },
+    () => {
+      const f = aboardBastion();
+      const start = f.at();
+      for (const move of [
+        { dx: 1, sprint: true },
+        { dx: -1, sprint: true },
+        { dy: 1, sprint: true },
+        { dy: -1, sprint: true },
+        { dx: 1, dy: 1, sprint: true },
+      ]) {
+        const reach = (stepMs: number) => {
+          f.send({});
+          f.step(50);
+          f.place(...start);
+          f.hold(move, 1200, stepMs);
+          return f.at();
+        };
+        const normal = reach(50),
+          late = reach(200);
+        expect(late[0]).toBeCloseTo(normal[0], 3);
+        expect(late[1]).toBeCloseTo(normal[1], 3);
+      }
+    },
+  );
+
+  test(
+    "a late sprint at an open exterior door steps outside instead of crossing it",
+    { timeout: 20_000 },
+    () => {
+      const f = aboardBastion();
+      const binding = shipPrefabBinding(f.db, f.shipId)!;
+      const entry = binding.eva.entries[0]!;
+      const door = binding.logic!.doors.find((d) => d.exterior)!;
+      f.place(entry.inside[0] - 0.6, entry.inside[1]);
+      f.hold({ dx: entry.normal[0], sprint: true }, 400, 200);
+      // Closed: still aboard, inside the hull line.
+      expect(f.db.evaBody.characterId.find(f.characterId)).toBeFalsy();
+      expect(f.at()[0]).toBeLessThan(entry.hatch[0]);
+
+      f.send({});
+      f.step(50);
+      f.place(entry.inside[0] - 0.6, entry.inside[1]);
+      const instance = f.db.constructionInstance.id.find(f.shipId)!;
+      f.world.harness.withReducerTx(f.world.operatorAuth, (ctx) => {
+        const state = {
+          ...logicDeviceState(ctx.db, binding, door.deviceId)!,
+          open: true,
+        };
+        const key = `${f.shipId}/${door.deviceId}`;
+        const row = {
+          key,
+          shipId: f.shipId,
+          deviceId: door.deviceId,
+          kind: "door",
+          instanceRevision: instance.revision,
+          stateJson: JSON.stringify(state),
+          updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        };
+        if (ctx.db.shipLogicState.key.find(key))
+          ctx.db.shipLogicState.key.update(row);
+        else ctx.db.shipLogicState.insert(row);
+      });
+      expect(openExteriorDoors(f.db, binding).has(door.doorId)).toBe(true);
+      f.hold({ dx: entry.normal[0], sprint: true }, 400, 200);
+      expect(f.db.evaBody.characterId.find(f.characterId)).toBeTruthy();
+    },
+  );
+});

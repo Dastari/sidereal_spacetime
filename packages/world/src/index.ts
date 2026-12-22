@@ -182,6 +182,11 @@ import * as sharedWorld from "./shared-world";
 import * as sharedViews from "./shared-world-views";
 import * as interiorVisibility from "./interior-visibility";
 import { sampleSchedule } from "./simulation-stats";
+import {
+  lateIntentWalkMicros,
+  stepWalkMicros,
+  WALK_STEP_MICROS,
+} from "./walking-catch-up";
 import { stepSharedWorld } from "./shared-world-physics";
 import * as stairs from "./construction-stairs-authority";
 import {
@@ -373,7 +378,7 @@ import {
   shipPowerState,
 } from "./ship-power-tables";
 import { pilotLayoutReceipt } from "./pilot-layout-tables";
-import { PILOT_LAYOUT, constrainLabDeck } from "../../content/src/pilot-layout";
+import { PILOT_LAYOUT, constrainLabDeck } from "@sidereal/content/pilot-layout";
 import {
   interactionObject,
   couchSeat,
@@ -461,11 +466,11 @@ import { tractorBeamLink, tractorBeamReceipt } from "./tractor-beam-tables";
 import * as tractorBeam from "./tractor-beam";
 import { salvageContainer, salvageReceipt } from "./salvage-tables";
 import * as salvage from "./salvage";
+import { ScheduleAt, Timestamp, type Infer } from "spacetimedb";
 import { schema, table, t, SenderError } from "spacetimedb/server";
-import { ScheduleAt } from "spacetimedb";
-import { walk, assertRevision } from "../../sim/src/index";
-import { CABIN_COLLIDERS } from "../../content/src/interior";
-import { bodyDiscoverable } from "../../content/src/space";
+import { walk, assertRevision } from "@sidereal/sim";
+import { CABIN_COLLIDERS } from "@sidereal/content/interior";
+import { bodyDiscoverable } from "@sidereal/content/space";
 import { actuatorOutput, spaceBody } from "./space";
 const character = table(
   {
@@ -1245,6 +1250,16 @@ export const setIntent = db.reducer(
     const command = ctx.db.input.characterId.find(actor.id);
     if (!command || !inputControl.canRecordInput(ctx, actor.id, args.sequence))
       return;
+    // While the world step is late, walk the outgoing command up to its replacement.
+    // Heartbeats, turns and releases then neither lose nor invent walking time.
+    const lastStep = ctx.db.simulationWindow.id.find(0)?.last;
+    const owed = lateIntentWalkMicros(
+      lastStep,
+      command.updatedMicros,
+      ctx.timestamp.microsSinceUnixEpoch,
+    );
+    if (lastStep !== undefined && owed > 0n && mayWalk(ctx, actor, command))
+      walkFor(ctx, actor.id, command, owed, new Timestamp(lastStep));
     const seat = ctx.db.station.shipId.find(actor.shipId);
     const onStair = !!ctx.db.constructionStairWalk.characterId.find(actor.id);
     // EVA: dx/dy are the jetpack direction and turn is the free-mode yaw torque (eva.ts).
@@ -1407,6 +1422,94 @@ function shipDocked(
     ...ctx.db.shipDockingLink.by_ship_a.filter(shipId),
     ...ctx.db.shipDockingLink.by_ship_b.filter(shipId),
   ].some((l) => l.state === "docked");
+}
+type WorldContext = Parameters<typeof constructionInstances.stepActor>[0];
+type WalkCommand = Infer<typeof input.rowType>;
+function mayWalk(
+  ctx: WorldContext,
+  actor: Infer<typeof character.rowType>,
+  command: WalkCommand | null | undefined,
+): command is WalkCommand {
+  return (
+    inputControl.consumeInputControl(ctx, actor.id) &&
+    ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id &&
+    !ctx.db.couchSeat.characterId.find(actor.id) &&
+    !combatDamage.isDead(ctx, actor.id) &&
+    // EVA bodies move in eva.stepEva.
+    !eva.isInEva(ctx.db, actor.id) &&
+    !!command &&
+    ctx.timestamp.microsSinceUnixEpoch - command.updatedMicros < 300000n &&
+    (command.dx !== 0 || command.dy !== 0)
+  );
+}
+/** Walks server-derived time in steps of at most 50 ms. Every step repeats the exit,
+ * stair, room and collision checks, so late world steps cannot skip a boundary. */
+function walkFor(
+  ctx: WorldContext,
+  characterId: string,
+  command: WalkCommand,
+  micros: bigint,
+  poweredAt = ctx.timestamp,
+) {
+  for (let left = micros; left > 0n; left -= WALK_STEP_MICROS) {
+    const actor = ctx.db.character.id.find(characterId);
+    if (!actor) return;
+    const step = left < WALK_STEP_MICROS ? left : WALK_STEP_MICROS;
+    // Same-plane EVA: pushing out through an open exterior door steps outside (eva.ts).
+    if (eva.tryStepOut(ctx, actor, command)) return;
+    if (
+      !constructionInstances.stepActor(
+        ctx,
+        actor,
+        command,
+        createConstructionStairWorldHooks(ctx),
+        Number(step) / 1e6,
+        poweredAt,
+      )
+    )
+      walkLegacyDeck(ctx, actor, command, Number(step) / 1e6);
+    const next = ctx.db.character.id.find(characterId);
+    // Blocked, or handed to a stair: the remaining time cannot move this body.
+    if (
+      !next ||
+      next.shipId !== actor.shipId ||
+      (next.localX === actor.localX && next.localY === actor.localY)
+    )
+      return;
+  }
+}
+function walkLegacyDeck(
+  ctx: WorldContext,
+  actor: Infer<typeof character.rowType>,
+  command: WalkCommand,
+  seconds: number,
+) {
+  // Three 1/60 s sweeps per 50 ms; a shorter step scales the direction instead.
+  const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
+    scale = seconds / 0.05 / norm;
+  let point = { x: actor.localX, y: actor.localY };
+  for (let i = 0; i < 3; i++)
+    point = walk(
+      point.x,
+      point.y,
+      command.dx * scale,
+      command.dy * scale,
+      CABIN_COLLIDERS,
+      command.sprint,
+      constrainLabDeck,
+    );
+  const sprinting =
+    command.sprint && (point.x !== actor.localX || point.y !== actor.localY);
+  if (
+    point.x !== actor.localX ||
+    point.y !== actor.localY ||
+    sprinting !== actor.sprinting
+  )
+    commitFlightCharacter(
+      ctx,
+      { ...actor, localX: point.x, localY: point.y, sprinting },
+      (row) => ctx.db.character.id.update(row),
+    );
 }
 export const stepWorld = db.reducer(
   { onSchedule: movementTimer },
@@ -1590,7 +1693,6 @@ export const stepWorld = db.reducer(
       }
     }
     for (const actor of ctx.db.character.iter()) {
-      const seat = ctx.db.station.shipId.find(actor.shipId);
       const command = ctx.db.input.characterId.find(actor.id);
       const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
       if (
@@ -1599,62 +1701,21 @@ export const stepWorld = db.reducer(
         !transitGate.isShipLockedInTransit(ctx.db, actor.shipId)
       )
         exploration.stepExploration(ctx, actor);
-      const active =
-        admitted &&
-        inputControl.consumeInputControl(ctx, actor.id) &&
-        seat?.occupantId !== actor.id &&
-        !ctx.db.couchSeat.characterId.find(actor.id) &&
-        !combatDamage.isDead(ctx, actor.id) &&
-        // EVA bodies move in eva.stepEva.
-        !eva.isInEva(ctx.db, actor.id) &&
-        command &&
-        ctx.timestamp.microsSinceUnixEpoch - command.updatedMicros < 300000n &&
-        (command.dx !== 0 || command.dy !== 0);
-      if (!active) {
+      if (!admitted || !mayWalk(ctx, actor, command)) {
         if (actor.sprinting)
           ctx.db.character.id.update({ ...actor, sprinting: false });
         continue;
       }
-      // Same-plane EVA: pushing out through an open exterior door steps outside (eva.ts).
-      if (eva.tryStepOut(ctx, actor, command)) continue;
-      if (
-        constructionInstances.stepActor(
-          ctx,
-          actor,
-          command,
-          createConstructionStairWorldHooks(ctx),
-        )
-      )
-        continue;
-      let point = { x: actor.localX, y: actor.localY };
-      for (let i = 0; i < 3; i++)
-        point = walk(
-          point.x,
-          point.y,
-          command.dx,
-          command.dy,
-          CABIN_COLLIDERS,
-          command.sprint,
-          constrainLabDeck,
-        );
-      const sprinting =
-        command.sprint &&
-        (point.x !== actor.localX || point.y !== actor.localY);
-      if (
-        point.x !== actor.localX ||
-        point.y !== actor.localY ||
-        sprinting !== actor.sprinting
-      )
-        commitFlightCharacter(
-          ctx,
-          {
-            ...actor,
-            localX: point.x,
-            localY: point.y,
-            sprinting,
-          },
-          (row) => ctx.db.character.id.update(row),
-        );
+      walkFor(
+        ctx,
+        actor.id,
+        command,
+        stepWalkMicros(
+          previous?.last,
+          command.updatedMicros,
+          ctx.timestamp.microsSinceUnixEpoch,
+        ),
+      );
     }
     tractorBeam.stepTractorBeams(ctx);
     salvage.expireSalvageContainers(ctx);

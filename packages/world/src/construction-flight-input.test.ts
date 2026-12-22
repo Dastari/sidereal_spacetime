@@ -10,7 +10,12 @@ vi.mock("spacetimedb/server", () => {
   };
 });
 vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
-import { readConstructionFlightInput } from "./construction-flight-input";
+import {
+  FLIGHT_SOURCE_LIMIT,
+  clearFlightSources,
+  flightSourceCount,
+  readConstructionFlightInput,
+} from "./construction-flight-input";
 import { compileFlightDefinition } from "@sidereal/sim/flight-definition";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -25,6 +30,7 @@ import {
   prefabFlightModel,
   prefabPlacedObjectId,
 } from "@sidereal/sim/prefab-flight";
+import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 const WREN = prefabById("fed.s.wren")!;
 const catalog = defaultPrefabComponentCatalog();
 const source = JSON.stringify(prefabConstructionDocument(WREN, catalog));
@@ -341,4 +347,160 @@ test("placed cargo tiers add tare and scoped payload once at the current ship-lo
   expect(f.compile).toThrow("invalid-flight-deck-cargo");
   f.tables.shipCargoContainer.pop();
   expect(f.compile).toThrow("unbound-flight-cargo-root");
+});
+
+/** The installed ship with every fitting present, solved power and one walking character. */
+function crewed() {
+  const f = fixture();
+  f.tables.character = [
+    { id: "crew", shipId: "ship", localX: 0, localY: 0, connected: true },
+  ];
+  f.tables.constructionFlightFitting = model.fittings.map((x, i) => ({
+    id: `fitting-${i}`,
+    placedObjectId: prefabPlacedObjectId("ship", x.sourceId),
+    sourceDeviceId: x.sourceId,
+    shipId: "ship",
+    definitionId: x.definitionId,
+    definitionRevision: x.definitionRevision,
+    kind: x.role,
+    installed: true,
+    powered: true,
+    availability: 1,
+    revision: 1n,
+  }));
+  const supply = Object.fromEntries(
+    model.fittings.map((x) => [
+      `mount:${prefabSourceMountId(x.sourceId) ?? ""}`,
+      1,
+    ]),
+  );
+  f.tables.shipPowerState = [
+    { shipId: "ship", inputHash: "h", tick: 0n, solvedMicros: 0n },
+  ];
+  f.tables.shipSystemsState = [{ shipId: "ship", inputHash: "h" }];
+  f.tables.shipPowerClock = [{ id: 0, admissionValid: true, lastTick: 0n }];
+  const setSupply = (change: Record<string, number>) => {
+    f.tables.shipPowerState[0].supplyJson = JSON.stringify({
+      ...supply,
+      ...change,
+    });
+  };
+  setSupply({});
+  /** The reused compile, checked against one with no reuse in the reader or compiler. */
+  const checked = () => {
+    const warm = JSON.stringify(f.compile());
+    clearFlightSources();
+    const cold = structuredClone(readConstructionFlightInput(f.ctx, "ship"));
+    expect(warm).toBe(JSON.stringify(compileFlightDefinition(cold)));
+    return f.compile();
+  };
+  return { ...f, supply, setSupply, checked };
+}
+
+test("walking crew reuse the parsed ship and still move mass, centre and inertia exactly", () => {
+  const f = crewed();
+  clearFlightSources();
+  const first = f.compile();
+  expect(first.envelope.forward).toBeGreaterThan(0);
+  const parts = readConstructionFlightInput(f.ctx, "ship").parts;
+  const parse = vi.spyOn(JSON, "parse");
+  const seen = new Set<string>([first.inputHash]);
+  try {
+    for (let step = 1; step <= 8; step++) {
+      f.tables.character[0].localX = step * 0.21;
+      f.tables.character[0].localY = -step * 0.13;
+      const input = readConstructionFlightInput(f.ctx, "ship");
+      expect(input.parts).toBe(parts);
+      seen.add(f.compile().inputHash);
+    }
+    expect(parse.mock.calls.some(([text]) => text === source)).toBe(false);
+  } finally {
+    parse.mockRestore();
+  }
+  expect(seen.size).toBe(9);
+  const moved = f.checked();
+  expect(moved.mass.massKg).toBe(first.mass.massKg);
+  expect(moved.mass.centerX).not.toBe(first.mass.centerX);
+  expect(moved.mass.inertiaKgM2).not.toBe(first.mass.inertiaKgM2);
+  expect(moved.hull.lateralOffset).not.toBe(first.hull.lateralOffset);
+});
+
+test("damage, removal, power, payload and crew changes are never hidden by reuse", () => {
+  const f = crewed();
+  let last = f.checked();
+  const change = (apply: () => void) => {
+    apply();
+    const next = f.checked();
+    expect(next.inputHash).not.toBe(last.inputHash);
+    const prior = last;
+    last = next;
+    return { prior, next };
+  };
+  const main = f.tables.constructionFlightFitting.find(
+    (x) => x.kind === "actuator",
+  )!;
+  const thrust = (r: typeof last) =>
+    r.actuators.find((a) => a.id === main.id)?.availability;
+  const damage = change(() => (main.availability = 0.5));
+  expect([thrust(damage.prior), thrust(damage.next)]).toEqual([1, 0.5]);
+  expect(damage.next.mass).toEqual(damage.prior.mass);
+  const mount = `mount:${prefabSourceMountId(main.sourceDeviceId)}`;
+  expect(thrust(change(() => f.setSupply({ [mount]: 0 })).next)).toBe(0);
+  expect(thrust(change(() => f.setSupply({})).next)).toBe(0.5);
+  const removed = change(() => (main.installed = false));
+  expect(thrust(removed.next)).toBeUndefined();
+  expect(removed.next.mass.massKg).toBeLessThan(removed.prior.mass.massKg);
+  const cargo = change(() => {
+    f.tables.inventoryContainer = [f.container("ground", "departed", false)];
+    f.tables.inventoryItem = [f.item("load", "departed", "ground")];
+  });
+  expect(cargo.next.mass.massKg - cargo.prior.mass.massKg).toBeCloseTo(
+    f.definition.massKg,
+    8,
+  );
+  const left = change(() => (f.tables.character = []));
+  expect(left.prior.mass.massKg - left.next.mass.massKg).toBeCloseTo(80, 8);
+});
+
+test("a refit replaces the reused source, and a rolled-back refit leaves nothing behind", () => {
+  const f = fixture();
+  const instance = f.tables.constructionInstance[0];
+  instance.revision = 1n;
+  const original = JSON.stringify(f.compile());
+  const refit = structuredClone(WREN);
+  refit.id = "fed.s.wren-refit";
+  // Same id and blueprint hash on purpose: only the source text shows the change.
+  instance.documentJson = JSON.stringify(
+    prefabConstructionDocument(refit, catalog),
+  );
+  const changed = JSON.stringify(f.compile());
+  expect(changed).not.toBe(original);
+  expect(changed).toContain("fed.s.wren-refit");
+  clearFlightSources();
+  expect(JSON.stringify(f.compile())).toBe(changed);
+  instance.revision = 2n;
+  expect(JSON.stringify(f.compile())).toBe(changed);
+  instance.documentJson = "{";
+  expect(f.compile).toThrow(SyntaxError);
+  instance.documentJson = source;
+  instance.revision = 1n;
+  instance.idMapJson = "{";
+  expect(f.compile).toThrow(SyntaxError);
+  instance.idMapJson = "{}";
+  expect(JSON.stringify(f.compile())).toBe(original);
+});
+
+test("reused sources stay bounded and an evicted ship compiles the same", () => {
+  clearFlightSources();
+  const f = fixture();
+  const first = JSON.stringify(f.compile());
+  for (let i = 0; i <= FLIGHT_SOURCE_LIMIT; i++) {
+    f.tables.constructionInstance[0].revision = BigInt(i);
+    f.tables.constructionInstance[0].id = `ship-${i}`;
+    f.tables.constructionFlightBinding[0].shipId = `ship-${i}`;
+    readConstructionFlightInput(f.ctx, `ship-${i}`);
+    expect(flightSourceCount()).toBeLessThanOrEqual(FLIGHT_SOURCE_LIMIT);
+  }
+  expect(flightSourceCount()).toBe(FLIGHT_SOURCE_LIMIT);
+  expect(JSON.stringify(fixture().compile())).toBe(first);
 });

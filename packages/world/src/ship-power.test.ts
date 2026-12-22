@@ -1534,3 +1534,286 @@ test("a lit burner draws extra propellant and power per impulse, and braking bil
   expect(lit.watts).toBeGreaterThan(plain.watts);
   expect(burn("brake", rated * 3).fuel).toBeCloseTo(plain.fuel * 3, 9);
 });
+
+/** Count row reads and writes the step makes, by table and operation. */
+function meter(f: ReturnType<typeof fixture>) {
+  const db = f.ctx.db;
+  const counts = new Map<string, number>();
+  const count = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
+  const wrap = (target: any, name: string): any =>
+    new Proxy(target, {
+      get: (t, key: string) => {
+        const value = t[key];
+        if (typeof value === "object" && value && key !== "rows")
+          return wrap(value, name);
+        if (typeof value !== "function") return value;
+        return (...args: any[]) => {
+          count(`${name}.${key}`);
+          return value(...args);
+        };
+      },
+    });
+  f.ctx.db = new Proxy({} as any, {
+    get: (_, name: string) => db[name] && wrap(db[name], name),
+  });
+  return {
+    take() {
+      const result = Object.fromEntries(counts);
+      counts.clear();
+      const writes = Object.entries(result).filter(([key]) =>
+        /\.(insert|update|delete)$/.test(key),
+      );
+      return { reads: result, writes: Object.fromEntries(writes) };
+    },
+  };
+}
+/** What stepWorld stores after the power step in the same transaction. */
+function scheduleAt(f: ReturnType<typeof fixture>, micros: bigint) {
+  f.ctx.timestamp = { microsSinceUnixEpoch: micros };
+  stepShipPower(f.ctx);
+  f.db.simulationWindow.rows.splice(0, 1, { id: 0, last: micros });
+}
+const at = (f: ReturnType<typeof fixture>, micros: bigint) => ({
+  ...f.ctx,
+  timestamp: { microsSinceUnixEpoch: micros },
+});
+function settle(f: ReturnType<typeof fixture>) {
+  for (const row of [...f.db.shieldSector.rows])
+    f.db.shieldSector.key.update({ ...row, chargeHp: row.capacityHp });
+  for (let i = 0; i < 60; i++) f.tick();
+}
+
+test.each(["fed.s.wren", "fed.l.bastion"])(
+  "%s decodes its document once per tick and an idle fleet writes only the shared clock",
+  (prefab) => {
+    const f = fixture(prefabById(prefab)!);
+    const ships = ["ship"];
+    const instance = f.db.constructionInstance.id.find("ship");
+    for (let i = 1; i < 8; i++) {
+      const id = `ship-${i}`;
+      ships.push(id);
+      f.db.ship.insert({ id, owner: OWNER });
+      f.db.shipWorldMotion.insert({
+        shipId: id,
+        systemId: SHARED_SYSTEM_SEED.systemId,
+        serverTick: 0n,
+      });
+      f.db.constructionInstance.insert({ ...instance, id });
+    }
+    for (const id of ships) {
+      installPrefabPower(f.ctx, id);
+      markShipSystemsDirty(f.ctx, id, "install");
+    }
+    for (let i = 0; i < 8; i++) stepShipSystems(f.ctx);
+    f.tick();
+    f.tick();
+    settle(f);
+    const markers = f.db.shipPowerInstallation.rows.map((r: any) => ({ ...r }));
+    const m = meter(f);
+    for (let i = 0; i < 20; i++) {
+      f.tick();
+      const { reads, writes } = m.take();
+      expect(reads["constructionInstance.find"]).toBe(ships.length);
+      expect(reads["shipPowerDevice.filter"]).toBe(ships.length);
+      expect(reads["shipPowerState.iter"]).toBeUndefined();
+      expect(writes).toEqual({ "shipPowerClock.update": 1 });
+    }
+    expect(f.db.shipPowerInstallation.rows).toEqual(markers);
+    // Skipped writes still report the last solve to every consumer.
+    const now = f.ctx.timestamp.microsSinceUnixEpoch;
+    for (const id of ships) {
+      expect(f.db.shipPowerState.shipId.find(id).tick).toBeLessThan(
+        now / 50_000n,
+      );
+      expect(currentShipPower(f.ctx, id)!.tick).toBe(now / 50_000n);
+      expect(prefabPowerReady(f.ctx, id)).toBe(true);
+    }
+    expect(ownShipPower(f.ctx)[0]!.tick).toBe(now / 50_000n);
+    // Only the ship whose load changed writes again.
+    f.db.shipPowerDevice.id.update({ ...f.device("battery"), energyJ: 1_000 });
+    m.take();
+    f.tick();
+    expect(m.take().writes).toMatchObject({
+      "shipPowerState.update": 1,
+      "shipPowerDevice.update": 1,
+    });
+  },
+);
+
+test("an unchanged row expires exactly 100 ms after its last solve and recovers on the next step", () => {
+  const f = fixture();
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  settle(f);
+  f.db.input.insert({ characterId: "pilot", throttle: 1, turn: 1 });
+  const step = f.ctx.timestamp.microsSinceUnixEpoch + 87_000n;
+  scheduleAt(f, step);
+  expect(f.db.shipPowerState.shipId.find("ship").solvedMicros).toBeLessThan(
+    step,
+  );
+  expect(currentShipPower(at(f, step + 100_000n), "ship")!.solvedMicros).toBe(
+    step,
+  );
+  const stalled = at(f, step + 100_001n);
+  expect(currentShipPower(stalled, "ship")).toBeUndefined();
+  expect(prefabPowerReady(stalled, "ship")).toBe(false);
+  expect(prefabPowerStatus(stalled, "ship")).toBe("stale-power");
+  expect(prefabPowerReady(at(f, step - 50_001n), "ship")).toBe(false);
+  // A late step solves again. The stall itself never cleared the helm demand.
+  scheduleAt(f, step + 400_000n);
+  expect(prefabPowerStatus(f.ctx, "ship")).toBe("ready");
+  expect(f.db.input.characterId.find("pilot")).toMatchObject({
+    throttle: 1,
+    turn: 1,
+  });
+});
+
+test("a repeated step in one tick cannot extend the age of an unchanged solve", () => {
+  const f = fixture();
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  settle(f);
+  const first = f.ctx.timestamp.microsSinceUnixEpoch + 51_000n;
+  scheduleAt(f, first);
+  scheduleAt(f, first + 40_000n);
+  expect(prefabPowerReady(at(f, first + 100_000n), "ship")).toBe(true);
+  expect(prefabPowerReady(at(f, first + 100_001n), "ship")).toBe(false);
+});
+
+test("the shared clock never vouches for a ship that left the island, an overflow or a rewound step", () => {
+  const f = fixture();
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  settle(f);
+  const solved = f.ctx.timestamp.microsSinceUnixEpoch / 50_000n;
+  const motion = f.db.shipWorldMotion.shipId.find("ship");
+  f.db.shipWorldMotion.shipId.delete("ship");
+  f.tick();
+  expect(currentShipPower(f.ctx, "ship")).toBeUndefined();
+  expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
+  expect(f.db.shipPowerInstallation.shipId.find("ship").lastSolvedTick).toBe(
+    solved,
+  );
+  f.db.shipWorldMotion.insert(motion);
+  expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
+  f.tick();
+  expect(prefabPowerReady(f.ctx, "ship")).toBe(true);
+  const clock = { ...f.db.shipPowerClock.id.find(0) };
+  for (let i = 0; i < 60; i++)
+    f.db.shipWorldMotion.insert({
+      shipId: `extra-${i}`,
+      systemId: SHARED_SYSTEM_SEED.systemId,
+    });
+  f.tick();
+  f.tick();
+  expect(f.db.shipPowerClock.id.find(0)).toEqual({
+    ...clock,
+    admissionValid: false,
+  });
+  expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
+  f.db.shipWorldMotion.rows.splice(1);
+  f.tick();
+  expect(prefabPowerReady(f.ctx, "ship")).toBe(true);
+  const battery = { ...f.device("battery") };
+  scheduleAt(f, f.ctx.timestamp.microsSinceUnixEpoch - 500_000n);
+  expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
+  expect(f.device("battery")).toEqual(battery);
+});
+
+test("dropping an unchanged solve keeps its tick, so a reinstall or recompile cannot solve twice", () => {
+  const f = fixture();
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  settle(f);
+  f.db.shipPowerDevice.id.update({ ...f.device("battery"), energyJ: 1_000 });
+  const tick = f.ctx.timestamp.microsSinceUnixEpoch / 50_000n;
+  const marker = () => f.db.shipPowerInstallation.shipId.find("ship");
+  expect(marker().lastSolvedTick).toBeLessThan(tick);
+  installPrefabPower(f.ctx, "ship");
+  expect(marker().lastSolvedTick).toBe(tick);
+  stepShipPower(f.ctx);
+  expect(f.device("battery").energyJ).toBe(1_000);
+  f.tick();
+  expect(f.device("battery").energyJ).toBeGreaterThan(1_000);
+  const energyJ = f.device("battery").energyJ;
+  markShipSystemsDirty(f.ctx, "ship", "damage");
+  stepShipPower(f.ctx);
+  expect(marker().lastSolvedTick).toBe(tick + 1n);
+  stepShipSystems(f.ctx);
+  stepShipPower(f.ctx);
+  expect(f.device("battery").energyJ).toBe(energyJ);
+});
+
+test("a pilot's cruise setting expires with the input or lease although the idle grid writes nothing", () => {
+  const f = fixture(prefabById("fed.l.bastion")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  f.tick();
+  settle(f);
+  const combat = currentShipPower(f.ctx, "ship")!.supplyJson;
+  const protectedBy = () => f.db.shieldSector.rows.every((s: any) => s.powered);
+  const connectionId = "conn";
+  f.db.character.id.update({
+    ...f.db.character.id.find("pilot"),
+    connected: true,
+  });
+  f.db.station.insert({
+    shipId: "ship",
+    operational: true,
+    occupantId: "pilot",
+  });
+  f.db.shipWorldMotion.shipId.update({
+    ...f.db.shipWorldMotion.shipId.find("ship"),
+    heading: 0,
+    vx: 0,
+    vy: 0,
+    omega: 0,
+  });
+  f.db.inputControl.rows.push({
+    characterId: "pilot",
+    owner: OWNER,
+    connectionId,
+    sequence: 1n,
+  });
+  f.db.connectionPresence.rows.push({ connectionId, owner: OWNER });
+  const session = {
+    connectionId,
+    owner: OWNER,
+    game: true,
+    expiresMicros: 1n << 60n,
+  };
+  f.db.authSession.rows.push(session);
+  const press = () =>
+    f.db.input.rows.splice(0, 1, {
+      characterId: "pilot",
+      throttle: 1,
+      turn: 0,
+      dx: 0,
+      dy: 0,
+      sprint: true,
+      updatedMicros: f.ctx.timestamp.microsSinceUnixEpoch,
+    });
+  press();
+  f.tick();
+  expect(protectedBy()).toBe(false);
+  for (let i = 0; i < 4; i++) f.tick();
+  expect(protectedBy()).toBe(false);
+  f.tick(); // 300 ms after the last accepted input
+  expect(protectedBy()).toBe(true);
+  expect(currentShipPower(f.ctx, "ship")!.supplyJson).toBe(combat);
+  press();
+  f.tick();
+  expect(protectedBy()).toBe(false);
+  session.expiresMicros = 0n;
+  f.tick();
+  expect(protectedBy()).toBe(true);
+});

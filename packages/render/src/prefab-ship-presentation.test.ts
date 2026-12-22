@@ -5,7 +5,10 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HULL_ACCESS_SOURCE } from "@sidereal/content/hull-access-profile";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
-import { loadPrefabShipPresentation } from "./prefab-ship-presentation";
+import {
+  bankWarmup,
+  loadPrefabShipPresentation,
+} from "./prefab-ship-presentation";
 const fixtures = vi.hoisted(() => ({
   viewDispose: vi.fn(),
   exhaustDispose: vi.fn(),
@@ -90,4 +93,23 @@ test("revocation while doors load releases all completed per-visit consumers", a
     scene.dispose();
     engine.dispose();
   }
+});
+
+test("inactive bank warms past slow shaders within a bounded per-frame budget", () => {
+  const order: number[] = [];
+  let compiling = true;
+  const step = bankWarmup([1, 2, 3, 4, 5], (id) => {
+    order.push(id);
+    return id % 2 === 0 || !compiling;
+  });
+  expect(step(2)).toBe(true);
+  expect(order).toEqual([1, 2]);
+  expect(step(2)).toBe(true);
+  expect(step(2)).toBe(true);
+  expect(order).toEqual([1, 2, 3, 4, 5]);
+  compiling = false;
+  expect(step(2)).toBe(true);
+  expect(step(2)).toBe(false);
+  expect(step(2)).toBe(false);
+  expect(order).toEqual([1, 2, 3, 4, 5, 1, 3, 5]);
 });

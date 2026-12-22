@@ -15,7 +15,9 @@ export const shipPowerDevice = table(
     issuedMicros: t.u64(),
   },
 );
-/** Permanent installation/migration marker, independent of the derived solver state. */
+/** Permanent installation/migration marker, independent of the derived solver state.
+ * `lastSolvedTick` is written when a solved row is dropped. While the ship has a
+ * `ship_power_state` row, its last solve is the fleet clock's tick. */
 export const shipPowerInstallation = table(
   { name: "ship_power_installation" },
   {
@@ -25,7 +27,9 @@ export const shipPowerInstallation = table(
     lastSolvedTick: t.u64(),
   },
 );
-/** Module's first runtime activation boundary. Survives deploy and restart. */
+/** Module's first runtime activation boundary. Survives deploy and restart.
+ * `lastTick` is the last tick solved for the whole admitted fleet, and so the solve tick of
+ * every `ship_power_state` row. It does not advance while admission is invalid. */
 export const shipPowerClock = table(
   { name: "ship_power_clock" },
   {
@@ -35,7 +39,8 @@ export const shipPowerClock = table(
     admissionValid: t.bool(),
   },
 );
-/** Last successful fixed-step solve; exact revision/hash and server time protect consumption. */
+/** Last fixed-step solve that changed something; `tick` and `solvedMicros` belong to that
+ * change. Read it through `currentShipPower`, which supplies the effective solve time. */
 export const shipPowerState = table(
   { name: "ship_power_state" },
   {

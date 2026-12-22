@@ -1,56 +1,224 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
+import { PickingInfo } from "@babylonjs/core/Collisions/pickingInfo";
+import { Constants } from "@babylonjs/core/Engines/constants";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Ray } from "@babylonjs/core/Culling/ray";
 
 // The deck batches keep triangles in placement order. A small block usually
 // covers only one fixture, even when its parent spans the entire ship.
 const blockSize = 3 * 64;
-function bounds(p: ArrayLike<number>, indices: ArrayLike<number>) {
-  const result = [];
-  for (let start = 0; start < indices.length; start += blockSize) {
-    const min = new Vector3(Infinity, Infinity, Infinity),
-      max = new Vector3(-Infinity, -Infinity, -Infinity);
+const indexedFrom = 1536;
+interface TriangleIndex {
+  p: ArrayLike<number>;
+  indices: ArrayLike<number>;
+  /** Six floats per block: minimum then maximum. */
+  boxes: Float64Array;
+}
+function buildIndex(
+  p: ArrayLike<number>,
+  indices: ArrayLike<number>,
+): TriangleIndex {
+  const boxes = new Float64Array(Math.ceil(indices.length / blockSize) * 6);
+  for (let start = 0, o = 0; start < indices.length; start += blockSize) {
+    let x0 = Infinity,
+      y0 = Infinity,
+      z0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity,
+      z1 = -Infinity;
     const end = Math.min(indices.length, start + blockSize);
     for (let i = start; i < end; i++) {
-      const j = indices[i] * 3;
-      min.minimizeInPlaceFromFloats(p[j], p[j + 1], p[j + 2]);
-      max.maximizeInPlaceFromFloats(p[j], p[j + 1], p[j + 2]);
+      const j = indices[i] * 3,
+        x = p[j],
+        y = p[j + 1],
+        z = p[j + 2];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
     }
-    result.push({ min, max, start, end });
+    boxes[o++] = x0;
+    boxes[o++] = y0;
+    boxes[o++] = z0;
+    boxes[o++] = x1;
+    boxes[o++] = y1;
+    boxes[o++] = z1;
   }
-  return { p, indices, blocks: result };
+  return { p, indices, boxes };
 }
 
-const cache = new WeakMap<AbstractMesh, ReturnType<typeof bounds>>();
-/** Prepare at batch assembly so entering combat pays no index construction cost. */
+const cache = new WeakMap<AbstractMesh, TriangleIndex>();
+/** Prepare at batch assembly so the first pick pays no index construction cost. */
 export function primeCombatPick(mesh: AbstractMesh) {
-  if (mesh.getTotalIndices() < 1536) return;
+  if (mesh.getTotalIndices() < indexedFrom) return;
   const positions = mesh.getVerticesData("position"),
     indices = mesh.getIndices();
-  if (positions && indices) cache.set(mesh, bounds(positions, indices));
+  if (positions && indices) cache.set(mesh, buildIndex(positions, indices));
 }
-export function createCombatPicker(scene: Scene) {
+
+// Result of the latest triangle walk, so rejected meshes allocate nothing.
+let face = -1,
+  hitU = 0,
+  hitV = 0;
+/** Babylon's `Ray.intersectsTriangle` over flat buffers. Returns the nearest
+ * local distance below `limit`, or `limit`; the first equal face wins. */
+function nearestTriangle(
+  ray: Ray,
+  p: ArrayLike<number>,
+  idx: ArrayLike<number>,
+  start: number,
+  end: number,
+  limit: number,
+) {
+  const ox = ray.origin.x,
+    oy = ray.origin.y,
+    oz = ray.origin.z,
+    dx = ray.direction.x,
+    dy = ray.direction.y,
+    dz = ray.direction.z,
+    low = -ray.epsilon,
+    high = 1 + ray.epsilon;
+  for (let i = start; i + 2 < end; i += 3) {
+    const a = idx[i] * 3,
+      b = idx[i + 1] * 3,
+      c = idx[i + 2] * 3;
+    const ax = p[a],
+      ay = p[a + 1],
+      az = p[a + 2];
+    const e1x = p[b] - ax,
+      e1y = p[b + 1] - ay,
+      e1z = p[b + 2] - az,
+      e2x = p[c] - ax,
+      e2y = p[c + 1] - ay,
+      e2z = p[c + 2] - az;
+    const px = dy * e2z - dz * e2y,
+      py = dz * e2x - dx * e2z,
+      pz = dx * e2y - dy * e2x;
+    const det = e1x * px + e1y * py + e1z * pz;
+    if (det === 0) continue;
+    const inv = 1 / det;
+    const tx = ox - ax,
+      ty = oy - ay,
+      tz = oz - az;
+    const u = (tx * px + ty * py + tz * pz) * inv;
+    if (u < low || u > high) continue;
+    const qx = ty * e1z - tz * e1y,
+      qy = tz * e1x - tx * e1z,
+      qz = tx * e1y - ty * e1x;
+    const v = (dx * qx + dy * qy + dz * qz) * inv;
+    if (v < low || u + v > high) continue;
+    const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+    if (t >= 0 && t < limit) {
+      limit = t;
+      face = i / 3;
+      hitU = 1 - u - v;
+      hitV = u;
+    }
+  }
+  return limit;
+}
+function nearestIndexed(ray: Ray, index: TriangleIndex, limit: number) {
+  const { p, indices, boxes } = index;
+  const ox = ray.origin.x,
+    oy = ray.origin.y,
+    oz = ray.origin.z;
+  // Dividing by zero gives the correct unbounded slab except on its exact
+  // boundary, where a tiny direction avoids 0 * Infinity.
+  const ix = 1 / (ray.direction.x || 1e-30),
+    iy = 1 / (ray.direction.y || 1e-30),
+    iz = 1 / (ray.direction.z || 1e-30);
+  // The triangle test accepts a sliver beyond each edge, in edge lengths.
+  const slack = ray.epsilon * 2;
+  for (let o = 0, start = 0; o < boxes.length; o += 6, start += blockSize) {
+    const x0 = boxes[o],
+      y0 = boxes[o + 1],
+      z0 = boxes[o + 2],
+      x1 = boxes[o + 3],
+      y1 = boxes[o + 4],
+      z1 = boxes[o + 5];
+    let pad = (x1 - x0) * slack + 1e-5;
+    let a = (x0 - pad - ox) * ix,
+      b = (x1 + pad - ox) * ix;
+    let near = a < b ? a : b,
+      far = a < b ? b : a;
+    if (far < 0 || near > limit) continue;
+    pad = (y1 - y0) * slack + 1e-5;
+    a = (y0 - pad - oy) * iy;
+    b = (y1 + pad - oy) * iy;
+    if (a > b) {
+      const swap = a;
+      a = b;
+      b = swap;
+    }
+    if (a > near) near = a;
+    if (b < far) far = b;
+    if (near > far || far < 0 || near > limit) continue;
+    pad = (z1 - z0) * slack + 1e-5;
+    a = (z0 - pad - oz) * iz;
+    b = (z1 + pad - oz) * iz;
+    if (a > b) {
+      const swap = a;
+      a = b;
+      b = swap;
+    }
+    if (a > near) near = a;
+    if (b < far) far = b;
+    if (near > far || far < 0 || near > limit) continue;
+    limit = nearestTriangle(
+      ray,
+      p,
+      indices,
+      start,
+      Math.min(indices.length, start + blockSize),
+      limit,
+    );
+  }
+  return limit;
+}
+
+/** One rigid, indexed triangle list: exactly what Babylon tests triangle by
+ * triangle. Skins, morphs, instances, lines and material splits stay with it. */
+function plainTriangles(mesh: AbstractMesh) {
+  if (
+    mesh.getClassName() !== "Mesh" ||
+    mesh.hasThinInstances ||
+    mesh.skeleton ||
+    mesh.morphTargetManager ||
+    mesh.subMeshes?.length !== 1 ||
+    mesh.isWorldMatrixCameraDependent()
+  )
+    return false;
+  const sub = mesh.subMeshes[0];
+  return (
+    sub.indexStart === 0 &&
+    sub.indexCount > 0 &&
+    sub.indexCount === mesh.getTotalIndices() &&
+    sub.getMaterial()?.fillMode === Constants.MATERIAL_TriangleFillMode
+  );
+}
+
+/** Drop-in nearest `scene.pickWithRay`: same mesh, face, thin instance and
+ * distance, without expanding every batch into a vector per vertex. Hits at or
+ * beyond `maxDistance` may be omitted, which lets an occlusion test stop early. */
+export function createIndexedPicker(scene: Scene) {
   const inverse = Matrix.Identity(),
     local = Ray.Zero(),
-    a = Vector3.Zero(),
-    b = Vector3.Zero(),
-    c = Vector3.Zero();
-  return (ray: Ray, accepts: (mesh: AbstractMesh) => boolean) => {
-    let nearest = ray.length;
-    let picked: Vector3 | undefined;
-    // Preserve Babylon picking for skinned characters, instances and other
-    // dynamic content. Only accelerate the indexed ship assembly.
-    const other = scene.pickWithRay(ray, (mesh) => {
+    origin = Vector3.Zero(),
+    offset = Vector3.Zero();
+  return (
+    ray: Ray,
+    accepts: (mesh: AbstractMesh) => boolean,
+    maxDistance = Infinity,
+  ): PickingInfo => {
+    let nearest = Infinity;
+    let picked: PickingInfo | undefined;
+    const other = scene.pickWithRay(ray, (mesh, thinInstance) => {
       if (!accepts(mesh)) return false;
-      if (
-        !mesh.metadata?.authoredStudy ||
-        mesh.hasThinInstances ||
-        mesh.skeleton ||
-        mesh.getTotalIndices() < 1536
-      )
-        return true;
-      const world = mesh.getWorldMatrix();
+      if (thinInstance !== -1 || !plainTriangles(mesh)) return true;
+      const world = mesh.computeWorldMatrix(false);
       world.invertToRef(inverse);
       Ray.TransformToRef(ray, inverse, local);
       if (!local.intersectsBox(mesh.getBoundingInfo().boundingBox))
@@ -58,38 +226,53 @@ export function createCombatPicker(scene: Scene) {
       const p = mesh.getVerticesData("position"),
         idx = mesh.getIndices();
       if (!p || !idx) return true;
-      let index = cache.get(mesh);
-      // Accepted furnishing moves replace the batch's position buffer.
-      if (index?.p !== p || index.indices !== idx) {
-        index = bounds(p, idx);
-        cache.set(mesh, index);
-      }
-      let t = Infinity;
-      for (const block of index.blocks) {
-        if (!local.intersectsBoxMinMax(block.min, block.max, 1e-5)) continue;
-        for (let i = block.start; i < block.end; i += 3) {
-          Vector3.FromArrayToRef(p, idx[i] * 3, a);
-          Vector3.FromArrayToRef(p, idx[i + 1] * 3, b);
-          Vector3.FromArrayToRef(p, idx[i + 2] * 3, c);
-          const hit = local.intersectsTriangle(a, b, c);
-          if (hit && hit.distance >= 0 && hit.distance < t) t = hit.distance;
+      // Local distances scale with the mesh. Carry the world limit across,
+      // rounded up, so farther batches skip their blocks.
+      Vector3.TransformNormalToRef(ray.direction, inverse, offset);
+      const bound = Math.min(nearest, maxDistance) * offset.length();
+      const limit = Math.min(local.length, bound * (1 + 1e-6) + 1e-6);
+      let t: number;
+      // Only authored batches are cached: their edits replace whole buffers.
+      // Anything else may be rewritten in place and is read directly.
+      if (mesh.metadata?.authoredStudy && idx.length >= indexedFrom) {
+        let index = cache.get(mesh);
+        if (index?.p !== p || index.indices !== idx) {
+          index = buildIndex(p, idx);
+          cache.set(mesh, index);
         }
-      }
-      if (Number.isFinite(t)) {
-        const point = Vector3.TransformCoordinates(
-          local.origin.add(local.direction.scale(t)),
-          world,
-        );
-        const distance = Vector3.Distance(ray.origin, point);
-        if (distance < nearest) {
-          nearest = distance;
-          picked = point;
-        }
-      }
+        t = nearestIndexed(local, index, limit);
+      } else t = nearestTriangle(local, p, idx, 0, idx.length, limit);
+      if (t >= limit) return false;
+      Vector3.TransformCoordinatesToRef(local.origin, world, origin);
+      local.direction.scaleToRef(t, offset);
+      Vector3.TransformNormalToRef(offset, world, offset);
+      const distance = offset.length();
+      if (distance >= nearest) return false;
+      nearest = distance;
+      picked ??= new PickingInfo();
+      picked.hit = true;
+      picked.distance = distance;
+      picked.pickedPoint = origin.add(offset);
+      picked.pickedMesh = mesh;
+      picked.faceId = picked.subMeshFaceId = face;
+      picked.subMeshId = 0;
+      picked.bu = hitU;
+      picked.bv = hitV;
+      picked.ray = ray;
       return false;
     });
-    return other?.hit && other.distance < nearest
-      ? (other.pickedPoint ?? undefined)
+    if (!picked) return other ?? new PickingInfo();
+    if (!other?.hit || other.distance > nearest) return picked;
+    // Babylon keeps the earlier scene mesh when two surfaces coincide.
+    return other.distance < nearest ||
+      scene.meshes.indexOf(other.pickedMesh!) <
+        scene.meshes.indexOf(picked.pickedMesh!)
+      ? other
       : picked;
   };
+}
+export function createCombatPicker(scene: Scene) {
+  const pick = createIndexedPicker(scene);
+  return (ray: Ray, accepts: (mesh: AbstractMesh) => boolean) =>
+    pick(ray, accepts).pickedPoint ?? undefined;
 }

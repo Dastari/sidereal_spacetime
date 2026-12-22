@@ -85,6 +85,25 @@ export interface PrefabShipViewHandle {
 const GAME_SHIP_DIRECT = 0.6;
 const GAME_INTERIOR_DIRECT = 0.9;
 
+/** Compact unfinished work in place. One slow shader must never block other
+ * materials, or consume both checks within the same frame. */
+export function bankWarmup<T>(queue: T[], ready: (item: T) => boolean) {
+  let cursor = 0,
+    deferred = 0;
+  return (budget: number) => {
+    const end = Math.min(queue.length, cursor + budget);
+    while (cursor < end) {
+      const item = queue[cursor++];
+      if (!ready(item)) queue[deferred++] = item;
+    }
+    if (cursor === queue.length) {
+      queue.length = deferred;
+      cursor = deferred = 0;
+    }
+    return queue.length > 0;
+  };
+}
+
 /** A trusted prefab construction document carries its canonical grammar source
  * under `prefab` (admitted by readConstructionDraft). Returns undefined for any
  * other construction, so native Wayfarer/Studio instances are untouched. The
@@ -288,8 +307,7 @@ export async function loadPrefabShipPresentation(
     const warmedMeshes = new WeakSet<AbstractMesh>();
     let warmedPipelineMeshes = new WeakSet<AbstractMesh>();
     let lastPipelineTargetRevision = -1;
-    let warmQueue: AbstractMesh[] | undefined;
-    let warmCursor = 0;
+    let warmBank: ((budget: number) => boolean) | undefined;
     const hasDisabledAncestorUnderView = (mesh: AbstractMesh) => {
       if (!mesh.isEnabled(false)) return true;
       for (
@@ -335,8 +353,8 @@ export async function loadPrefabShipPresentation(
         }
       }
       adaptedMeshes = meshes;
-      warmQueue = undefined;
-      warmCursor = 0;
+      warmBank = undefined;
+
       rig.include(meshes);
       for (const mesh of meshes) {
         const m = mesh.material;
@@ -431,11 +449,10 @@ export async function loadPrefabShipPresentation(
         if (targetRev !== lastPipelineTargetRevision) {
           lastPipelineTargetRevision = targetRev;
           warmedPipelineMeshes = new WeakSet<AbstractMesh>();
-          warmQueue = undefined;
-          warmCursor = 0;
+          warmBank = undefined;
         }
-        if (!warmQueue) {
-          warmQueue = [];
+        if (!warmBank) {
+          const warmQueue: AbstractMesh[] = [];
           const proxies = glowBatches.proxies;
           const children = view.root.getChildMeshes();
           for (let i = 0; i < children.length; i++) {
@@ -452,35 +469,18 @@ export async function loadPrefabShipPresentation(
             )
               warmQueue.push(mesh);
           }
-          warmCursor = 0;
-        }
-        let checked = 0;
-        let pending = false;
-        while (warmCursor < warmQueue.length && checked < budget) {
-          const mesh = warmQueue[warmCursor];
-          if (
-            mesh.isDisposed() ||
-            (warmedMeshes.has(mesh) &&
-              (!prewarmer?.supported || warmedPipelineMeshes.has(mesh)))
-          ) {
-            warmCursor++;
-            continue;
-          }
-          checked++;
-          if (warmedMeshes.has(mesh) || mesh.isReady(true)) {
+          warmBank = bankWarmup(warmQueue, (mesh) => {
+            if (mesh.isDisposed()) return true;
+            if (!warmedMeshes.has(mesh) && !mesh.isReady(true)) return false;
             warmedMeshes.add(mesh);
             if (prewarmer?.supported && !warmedPipelineMeshes.has(mesh)) {
               enqueueWebGPUPipelinePrewarm(scene, mesh, "ship-bank");
               warmedPipelineMeshes.add(mesh);
             }
-            warmCursor++;
-          } else {
-            // Re-check on a later frame once async shader compilation advances.
-            pending = true;
-            break;
-          }
+            return true;
+          });
         }
-        return pending || warmCursor < warmQueue.length;
+        return warmBank(budget);
       },
       setInterior(next) {
         const enabled = shipRoot.isEnabled();

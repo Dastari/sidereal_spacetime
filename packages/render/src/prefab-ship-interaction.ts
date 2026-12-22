@@ -3,6 +3,7 @@ import {
   selectionPose,
   type SelectedPiece,
 } from "./component-preview";
+import { createIndexedPicker } from "./combat-pick";
 import { inHelmBatch } from "./prefab-ship/helm-detail-batches";
 import { doorInstancePoses, prefabDoorSpecs } from "./prefab-ship/doors";
 import {
@@ -570,6 +571,7 @@ export function createPrefabObjectPicker(
   const identity = Matrix.Identity();
   const inverse = new Matrix();
   const pickRay = Ray.Zero();
+  const nearest = createIndexedPicker(scene);
   const localOrigin = Vector3.Zero();
   const localDir = Vector3.Zero();
   // Build a proxy only for the selected object, never on pointer movement.
@@ -643,7 +645,7 @@ export function createPrefabObjectPicker(
     if (!deck && precise) {
       // Only inspect triangles on clicks. An articulated barrel can extend
       // far outside its socket bounds. Match the live, transformed face.
-      const hit = scene.pickWithRay(
+      const hit = nearest(
         pickRay,
         (mesh) =>
           !!mesh.metadata?.authoredStudy?.placementRanges &&
@@ -652,8 +654,9 @@ export function createPrefabObjectPicker(
           mesh.visibility > 0 &&
           (mesh.layerMask !== 0 || inHelmBatch(mesh)) &&
           mesh.isDescendantOf(shipRoot),
+        maxDistance,
       );
-      if (hit?.pickedMesh && hit.distance < maxDistance) {
+      if (hit.pickedMesh && hit.distance < maxDistance) {
         const index = hit.faceId * 3;
         const range =
           hit.pickedMesh.metadata.authoredStudy.placementRanges.find(
