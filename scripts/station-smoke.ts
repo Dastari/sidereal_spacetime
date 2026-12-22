@@ -77,13 +77,30 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
 }
 export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
 
-/** Keystone 40 m south of a ship, visible to the given characters only. */
+/**
+ * Keystone 32 m from a ship, its Wharf windows facing it, visible to the given
+ * characters only. South of the ship, or turned so that a second ship is near
+ * enough to go over too: behind the first one, or beyond the station.
+ */
 export function placeKeystone(
   operator: (reducer: string, ...args: string[]) => void,
   ship: { x: number; y: number },
   systemId: string,
   testers: readonly string[],
+  second?: { x: number; y: number },
 ) {
+  let up = [0, 1] as const;
+  if (second) {
+    const dx = second.x - ship.x,
+      dy = second.y - ship.y,
+      d = Math.hypot(dx, dy) || 1;
+    assert(d < 420, `ships ${d.toFixed(0)} m apart, too far for one station`);
+    const side = d < 215 ? 1 : -1;
+    up = [(side * dx) / d, (side * dy) / d];
+  }
+  // 32 m from the window wall of the Wharf: near enough to look in.
+  const [x, y] = [134, 170],
+    [s, c] = [-up[0], up[1]];
   const op = `station-${Date.now()}`;
   operator(
     "operator_place_station",
@@ -95,10 +112,9 @@ export function placeKeystone(
       systemId,
       "Keystone",
       "federation",
-      ship.x - 134,
-      // 32 m from the window wall of the Wharf: near enough to look in.
-      ship.y - 170,
-      0,
+      ship.x - (x * c - y * s),
+      ship.y - (x * s + y * c),
+      Math.atan2(s, c),
       "testers",
     ].map((v) => JSON.stringify(v)),
   );
@@ -124,14 +140,19 @@ export async function stationSmoke(
   );
   const players = [a!, b!, stranger!];
   try {
-    const home = [...a!.c.db.visibleShipMotion.iter()].find(
-      (m) => m.shipId === a!.actor().shipId,
-    )!;
+    const motionOf = (p: StationPlayer) =>
+      [...p.c.db.visibleShipMotion.iter()].find(
+        (m) => m.shipId === p.actor().shipId,
+      )!;
+    const home = motionOf(a!);
     const shipOf = new Map(players.map((p) => [p, p.actor().shipId]));
-    placeKeystone(operator, home, home.systemId, [
-      a!.actor().id,
-      b!.actor().id,
-    ]);
+    placeKeystone(
+      operator,
+      home,
+      home.systemId,
+      [a!.actor().id, b!.actor().id],
+      motionOf(b!),
+    );
     await wait(
       () =>
         a!.c.db.visibleStations.count() === 1n &&
