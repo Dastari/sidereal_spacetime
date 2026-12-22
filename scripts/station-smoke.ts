@@ -95,7 +95,10 @@ export function placeKeystone(
   systemId: string,
   testers: readonly string[],
   [atX, atY]: readonly [number, number] = [134, 178],
+  heading = 0,
 ) {
+  const c = Math.cos(heading),
+    s = Math.sin(heading);
   const op = `station-${Date.now()}`;
   operator(
     "operator_place_station",
@@ -107,9 +110,9 @@ export function placeKeystone(
       systemId,
       "Keystone",
       "federation",
-      ship.x - atX,
-      ship.y - atY,
-      0,
+      ship.x - (atX * c - atY * s),
+      ship.y - (atX * s + atY * c),
+      heading,
       "testers",
     ].map((v) => JSON.stringify(v)),
   );

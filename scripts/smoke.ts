@@ -28,7 +28,7 @@ import { constructionDenialSmoke } from "./construction-smoke";
 import { identityLinkSmoke } from "./identity-link-smoke";
 import { persistenceSmoke, verifyPersistence } from "./persistence-smoke";
 import { stationSmoke } from "./station-smoke";
-import { stationDockSmoke } from "./station-dock-smoke";
+import { stationDockSmoke, stationHangarSmoke } from "./station-dock-smoke";
 import { combatSmoke } from "./combat-smoke";
 import { inventorySmoke } from "./inventory-smoke";
 import {
@@ -988,6 +988,11 @@ if (restore) {
       (reducer, ...args) => operatorCall(host, database, reducer, ...args),
     );
     summary.plan_station_berth = await stationDockSmoke(
+      client,
+      wait,
+      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
+    );
+    summary.plan_station_hangar = await stationHangarSmoke(
       client,
       wait,
       (reducer, ...args) => operatorCall(host, database, reducer, ...args),

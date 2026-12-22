@@ -5,11 +5,7 @@
 import assert from "node:assert/strict";
 import { KEYSTONE_PLAN as plan } from "../packages/content/src/station-plan";
 import { tables } from "../packages/net/src/generated";
-import {
-  berthFrame,
-  motionInStation,
-  shipBerths,
-} from "../packages/sim/src/station-docking";
+import { motionInStation } from "../packages/sim/src/station-docking";
 import { nearestAlong, pointAlong } from "../packages/sim/src/station-lanes";
 import { stationStructure } from "../packages/sim/src/station-structure";
 import type { StationPoint } from "../packages/content/src/station-plan";
@@ -126,6 +122,85 @@ export async function flyIn(
   }
 }
 
+/** From the reservation to the berth, out into the station, back aboard and away. */
+async function visitBerth(
+  p: StationPlayer,
+  wait: Wait,
+  way: {
+    /** The way in, up to the last leg to the berth. */
+    line: readonly StationPoint[];
+    ashore: readonly StationPoint[];
+    room: string;
+    /** How far the clamps push the ship out when it leaves. */
+    clearM: number;
+  },
+) {
+  const shipId = p.actor().shipId,
+    { stationId, berthId, toX, toY, toHeading } =
+      p.c.db.ownStationBerth.shipId.find(shipId)!;
+  const phase = () => p.c.db.ownStationBerth.shipId.find(shipId)?.phase;
+  const ship = () =>
+    motionInStation(
+      p.c.db.visibleStations.stationId.find(stationId)!,
+      p.c.db.visibleShipMotion.shipId.find(shipId)!,
+    );
+  const off = () => Math.hypot(ship().x - toX, ship().y - toY);
+
+  await flyIn(p, [...way.line, [toX, toY]], toHeading);
+  const touched = Date.now();
+  await wait(() => phase() === "docked", "clamped at " + berthId);
+  const clampMs = Date.now() - touched;
+  await wait(() => off() < 0.05, "held at the berth");
+  // The helm is off while the station holds the ship.
+  await fly(p, 1, 1);
+  await sleep(600);
+  assert(off() < 0.05, "stays held");
+  await fly(p, 0, 0);
+
+  await sleep(3500);
+  await leaveNativePilot(p.c);
+  const { entryId } = p.c.db.ownStationBerth.shipId.find(shipId)!;
+  const { inside, normal } = prefabEvaModel(
+    STARTER_PREFAB,
+    STARTER_CATALOG,
+  ).entries.find(({ id }) => id === entryId)!;
+  const lock: StationPoint = [
+    inside[0] - normal[0] * 0.5,
+    inside[1] - normal[1] * 0.5,
+  ];
+  await walkStarterTo(p.c, lock);
+  for (let i = 0; i < 200 && p.actor().shipId === shipId; i++) {
+    await p.push(normal[0], normal[1]);
+    await sleep(60);
+  }
+  await wait(() => p.actor().shipId === stationId, "on the station");
+  await p.walkTo(way.ashore);
+  assert.equal(
+    stationStructure(plan.id, plan.revision)!.roomAt(2, ...p.at())?.id,
+    way.room,
+  );
+
+  // Home the same way.
+  await p.walkTo([...way.ashore].reverse().slice(1));
+  const c = Math.cos(toHeading),
+    s = Math.sin(toHeading),
+    home = [toX + lock[0] * c - lock[1] * s, toY + lock[0] * s + lock[1] * c];
+  for (let i = 0; i < 300 && p.actor().shipId === stationId; i++) {
+    const [x, y] = p.at(),
+      d = Math.hypot(home[0]! - x, home[1]! - y) || 1;
+    await p.push((home[0]! - x) / d, (home[1]! - y) / d);
+    await sleep(60);
+  }
+  await p.push(0, 0);
+  assert.equal(p.actor().shipId, shipId, "back aboard");
+
+  await takeSeat(p);
+  await p.c.reducers.leaveStationBerth({ operationId: operation() });
+  await wait(() => phase() === "departing", "let go");
+  assert(off() >= way.clearM, "pushed clear of the wall");
+  return { berthId, clampMs };
+}
+
 export async function stationDockSmoke(
   client: Client,
   wait: Wait,
@@ -179,77 +254,21 @@ export async function stationDockSmoke(
     )!;
     assert.equal(other.shipId, "");
 
-    const { toX, toY, toHeading } = claimOf(a!)!;
-    await flyIn(
-      a!,
-      [
+    const collar = await visitBerth(a!, wait, {
+      line: [
         [-165, 186],
         [80, 186],
-        [toX - 24, toY + 7],
-        [toX, toY],
+        [110, 154.5],
       ],
-      toHeading,
-    );
-    const touched = Date.now();
-    await wait(() => claimOf(a!)?.phase === "docked", "clamped");
-    const clamps = Date.now() - touched;
-    const at = motionInStation(host()!, motion());
-    assert(Math.hypot(at.x - toX, at.y - toY) < 0.05, "held at the berth");
-    // The helm is off while the station holds the ship.
-    await a!.fly(1, 1);
-    await sleep(600);
-    const held = motionInStation(host()!, motion());
-    assert(Math.hypot(held.x - toX, held.y - toY) < 0.05, "stays held");
-    await a!.fly(0, 0);
+      ashore: [
+        [134, 138],
+        [134, 134],
+      ],
+      room: "wharf",
+      clearM: 12,
+    });
 
-    // Out through the airlock onto the Wharf, and back.
-    await sleep(3500);
-    await leaveNativePilot(a!.c);
-    const { inside: lock, normal } = prefabEvaModel(
-      STARTER_PREFAB,
-      STARTER_CATALOG,
-    ).entries.find(({ id }) => id === claimOf(a!)!.entryId)!;
-    await walkStarterTo(a!.c, [
-      lock[0] - normal[0] * 0.5,
-      lock[1] - normal[1] * 0.5,
-    ]);
-    for (let i = 0; i < 200 && a!.actor().shipId === shipId; i++) {
-      await a!.push(normal[0], normal[1]);
-      await sleep(60);
-    }
-    await wait(() => a!.actor().shipId === stationId, "on the station");
-    const frame = berthFrame(
-      plan,
-      shipBerths(plan).find(({ id }) => id === "N2")!,
-    );
-    const inside: StationPoint = [
-      frame.at[0] - frame.out[0] * 4,
-      frame.at[1] - frame.out[1] * 4,
-    ];
-    await a!.walkTo([frame.at, inside]);
-    const room = stationStructure(plan.id, plan.revision)!.roomAt(
-      2,
-      ...a!.at(),
-    );
-    assert.equal(room?.id, "wharf");
-    // Home the same way.
-    await wait(() => !!claimOf(a!, shipId), "own ship still known");
-    for (let i = 0; i < 200 && a!.actor().shipId === stationId; i++) {
-      const [x] = a!.at();
-      await a!.push(Math.max(-1, Math.min(1, (frame.at[0] - x) * 2)), 1);
-      await sleep(60);
-    }
-    await a!.push(0, 0);
-    assert.equal(a!.actor().shipId, shipId, "back aboard");
-
-    await takeSeat(a!);
-    await a!.c.reducers.leaveStationBerth({ operationId: operation() });
-    await wait(() => claimOf(a!)?.phase === "departing", "let go");
-    assert(
-      motionInStation(host()!, motion()).y - toY > 12,
-      "pushed clear of the wall",
-    );
-    return { berth: "N2", clampMs: clamps, walked: "both ways" };
+    return collar;
   } finally {
     for (const p of players) {
       await p.c.reducers
@@ -257,5 +276,57 @@ export async function stationDockSmoke(
         .catch(() => {});
       p.c.disconnect();
     }
+  }
+}
+
+/** A hangar: through the curtain onto the marked spot, out to Freight Street and back, and away. */
+export async function stationHangarSmoke(
+  client: Client,
+  wait: Wait,
+  operator: Operator,
+) {
+  const p = await stationPlayer(client, wait, "Hangar One");
+  try {
+    const shipId = p.actor().shipId,
+      start = p.c.db.visibleShipMotion.shipId.find(shipId)!,
+      claim = () => p.c.db.ownStationBerth.shipId.find(shipId);
+    const stationId = "keystone-test";
+    // Ships of earlier players wait in a row every 50 m along x. The station is turned by a quarter, so
+    // that its freight lane does not lead through them.
+    placeKeystone(
+      operator,
+      start,
+      start.systemId,
+      [p.actor().id],
+      [-110, 84],
+      Math.PI / 2,
+    );
+    await subscribeBerths(p, wait);
+    await wait(() => {
+      const row = p.c.db.visibleStations.stationId.find(stationId);
+      return !!row && Math.abs(motionInStation(row, start).x + 110) < 1;
+    }, "the station is there");
+    await takeSeat(p);
+    await p.c.reducers.requestStationBerth({
+      stationId,
+      berthId: "H2",
+      operationId: operation(),
+    });
+    await wait(() => claim()?.phase === "assigned", "H2 is reserved");
+    return await visitBerth(p, wait, {
+      line: [[-165, 84]],
+      ashore: [
+        [44, 78],
+        [51, 84],
+        [58, 84],
+      ],
+      room: "street",
+      clearM: 0,
+    });
+  } finally {
+    await p.c.reducers
+      .cancelStationBerth({ operationId: operation() })
+      .catch(() => {});
+    p.c.disconnect();
   }
 }
