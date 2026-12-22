@@ -55,6 +55,9 @@ const LAMP: Record<DoorLamp, StationSignal> = {
 };
 /** Lit by the deck's own light, not by the sun (cabin-lighting). */
 const COVERED = 0x10000000;
+/** Even light of the deck on what stands and on what moves. Rooms keep 0.42 to
+ * 0.62 beside their lamps (room-mesh); moving pieces have no lamp near them. */
+const AMBIENT = { still: 0.62, moving: 0.7 };
 /** Size a kit step is modelled at. */
 const STEP = { tread: 0.36, riser: 5 / 28 };
 /** Height of a storey of the shaft pieces, and of the walls on the top deck. */
@@ -516,7 +519,7 @@ export function stationWaysKit(
   scene: Scene,
   plan: StationPlan,
   kit: StationKit,
-  materials: Pick<StationMaterials, "solid" | "clear">,
+  materials: Pick<StationMaterials, "solid" | "clear" | "lampColor">,
 ): StationWaysPainters {
   const pieces = wayPieces(kit),
     lamps = new Map<StationSignal, Material>(),
@@ -574,6 +577,7 @@ export function stationWaysKit(
           const meshes = LAYERS.flatMap((layer) => {
             const geometry = createStationGeometry(mine[0]!.row);
             kit.stamp(geometry, mine[0]!.id, 0, 0, 0, 0, { layer });
+            geometry.light([], AMBIENT.moving);
             const mesh = geometry.build(
               `${name} ${mine[0]!.id} ${layer}`,
               scene,
@@ -662,6 +666,14 @@ export function stationWaysKit(
                   gate,
                   layer,
                 );
+              geometry.light(
+                geometry.lamps.map(({ at, watts, slot, row }) => ({
+                  at,
+                  watts,
+                  color: materials.lampColor(slot, row),
+                })),
+                AMBIENT.still,
+              );
               const mesh = geometry.build(
                 `station ways ${deck} ${layer}`,
                 scene,
@@ -776,6 +788,8 @@ function withRow(sink: StationSink, row: number): StationSink {
   return {
     ...sink,
     mesh: (part) => sink.mesh({ ...part, palette: part.palette ?? row }),
+    lamp: (at, watts, slot, palette = row) =>
+      sink.lamp?.(at, watts, slot, palette),
     at: (...place) => withRow(sink.at(...place), row),
   };
 }
