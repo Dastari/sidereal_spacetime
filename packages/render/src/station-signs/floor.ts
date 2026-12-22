@@ -143,17 +143,25 @@ export function floorBand(out: SignQuads, band: FloorBand, z: number) {
  */
 export function floorPrint(
   out: SignQuads,
-  print: FloorPrint,
+  given: FloorPrint,
   z: number,
   view?: StationFacing,
 ) {
+  let print = given;
   const facing = view ?? print.facing;
   const turned = (facing - print.facing + 4) % 2 === 1;
-  const [w0, d0] = floorPrintSize(print);
   // Turned a quarter, the print must still fit the floor kept free for it.
-  const scale = turned
-    ? Math.min(print.scale, print.depth / w0, print.width / d0)
-    : print.scale;
+  const fit = () => {
+    const [w, d] = floorPrintSize(print);
+    return turned
+      ? Math.min(print.scale, print.depth / w, print.width / d)
+      : print.scale;
+  };
+  // An arrow and a letter to read say more than a name too small to.
+  if (fit() < 0.6 && print.name && (print.code || print.arrow !== undefined))
+    print = { ...print, name: undefined };
+  const scale = fit(),
+    [, d0] = floorPrintSize(print);
   const [fx, fy] = FACING_DIR[facing];
   const page = new SignPage(
     out,

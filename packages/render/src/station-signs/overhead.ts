@@ -598,6 +598,14 @@ export function berthBoard(
   });
   page.mark("solid", 0, y0 + 0.02, width - 0.5, 0.03, signColor(color), 1);
   const lines = Math.ceil(spec.rows.length / spec.columns);
+  // The names of a column start in line, just after its longest berth.
+  const names = Array.from({ length: spec.columns }, (_, c) =>
+    Math.max(
+      ...spec.rows
+        .slice(c * lines, (c + 1) * lines)
+        .map(({ berth }) => signTextWidth(berth, cap, "label")),
+    ),
+  );
   for (const [i, { berth, tile: sign, walk }] of spec.rows.entries()) {
     const x = left + Math.floor(i / lines) * column,
       y = y0 - ((i % lines) + 0.5) * row,
@@ -612,15 +620,13 @@ export function berthBoard(
       align: "right",
       layer: 1,
     });
-    const from = x + 0.68 + 1.12;
-    page.text(
-      fitText(ship, 0.24, says - long - 0.16 - from),
-      from,
-      y - 0.12,
-      0.24,
-      TEXT,
-      { layer: 1 },
-    );
+    const from = x + 0.68 + names[Math.floor(i / lines)] + 0.24;
+    const space = says - long - 0.16 - from;
+    // A little smaller first; letters are lost only after that.
+    const size = 0.24 * (signTextScale(ship, 0.24, "label", space, 0.8) ?? 0.8);
+    page.text(fitText(ship, size, space), from, y - size / 2, size, TEXT, {
+      layer: 1,
+    });
     if (i % lines)
       page.mark(
         "solid",

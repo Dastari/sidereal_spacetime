@@ -100,7 +100,8 @@ export function onceEach(
           p.name === print.name &&
           p.code === print.code &&
           p.line === print.line &&
-          way(p) === way(print) &&
+          // Two ways round a corner, half a quarter apart, are one way.
+          [0, 1, 7].includes((way(p) - way(print) + 8) % 8) &&
           Math.hypot(p.at[0] - print.at[0], p.at[1] - print.at[1]) < near,
       )
     )
@@ -608,7 +609,7 @@ export function createStationSigns(
     setPeople(people: readonly StationPoint[]) {
       for (const { covers } of fades.values())
         for (const part of covers)
-          part.want = people.some((p) => signHides(part.cover, p)) ? 0.16 : 1;
+          part.want = people.some((p) => signHides(part.cover, p)) ? 0.1 : 1;
     },
     /**
      * Once a frame. `still` holds every tube steady: pass it for reduced

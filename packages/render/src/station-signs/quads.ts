@@ -226,8 +226,8 @@ export function areaTile(
     const rim = Math.min(w, h) * 0.07,
       size = Math.min(w, h) * MEDICAL_MARK_SHARE;
     page.mark("round", x, y, w, h, MINT, layer);
-    page.mark("round", x, y, w - rim * 2, h - rim * 2, TILE_INK, layer);
-    page.mark("medical", x, y, size, size, MINT, layer + 1);
+    page.mark("round", x, y, w - rim * 2, h - rim * 2, TILE_INK, layer + 1);
+    page.mark("medical", x, y, size, size, MINT, layer + 2);
     return;
   }
   page.mark("round", x, y, w, h, signColor(color), layer);

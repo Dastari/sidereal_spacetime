@@ -947,7 +947,8 @@ const JOIN_M = 4.5;
 function joinEnds(
   points: StationPoint[],
   others: readonly StationPoint[][],
-  held: (p: StationPoint) => boolean,
+  /** The line ends where it leads to; `dir` is the way it runs there. */
+  held: (p: StationPoint, dir: StationPoint) => boolean,
 ) {
   const out = points.map(([x, y]): StationPoint => [x, y]);
   for (const [end, before] of [
@@ -956,9 +957,9 @@ function joinEnds(
   ]) {
     const p = out[end],
       q = out[before];
-    if (held(p)) continue;
     const long = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
     const [dx, dy] = [(p[0] - q[0]) / long, (p[1] - q[1]) / long];
+    if (held(p, [dx, dy])) continue;
     let best = Infinity;
     for (const other of others)
       for (let i = 0; i + 1 < other.length; i++) {
@@ -1130,7 +1131,7 @@ export function stationFloorLines(plan: StationPlan): {
           lines[k].wing === lines[i].wing &&
           lines[k].deck === lines[i].deck,
       ),
-      (p) =>
+      (p, dir) =>
         rings.some(
           (ring) =>
             ring.wing === lines[i].wing &&
@@ -1142,6 +1143,8 @@ export function stationFloorLines(plan: StationPlan): {
           (d) =>
             d.wing === lines[i].wing &&
             d.deck === lines[i].deck &&
+            // A door beside the line is not where it leads.
+            Math.abs(dir[d.axis === "x" ? 1 : 0]) > 0.7 &&
             Math.hypot(d.at[0] - p[0], d.at[1] - p[1]) < d.width / 2 + 0.6,
         ),
     ),

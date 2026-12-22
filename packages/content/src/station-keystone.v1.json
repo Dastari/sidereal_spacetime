@@ -2988,9 +2988,10 @@
       "district": "works",
       "deck": 2,
       "points": [
-        [139, 98],
-        [139, 92],
-        [147.6, 92]
+        [136.5, 95],
+        [141.2, 95],
+        [141.2, 89.4],
+        [144.5, 89.4]
       ]
     },
     {
@@ -3225,7 +3226,7 @@
       "kind": "berth-board",
       "at": [121, 114],
       "rotationDeg": 0,
-      "size": [11.56, 0.3, 3.95],
+      "size": [13.16, 0.3, 3.95],
       "text": "Departures"
     },
     {
@@ -3236,7 +3237,7 @@
       "kind": "berth-board",
       "at": [122, 135.5],
       "rotationDeg": 0,
-      "size": [5.96, 0.3, 4.47],
+      "size": [6.76, 0.3, 4.47],
       "text": "Berths",
       "group": "people,big"
     },
@@ -3248,7 +3249,7 @@
       "kind": "berth-board",
       "at": [181, 135],
       "rotationDeg": 0,
-      "size": [5.96, 0.3, 4.47],
+      "size": [6.76, 0.3, 4.47],
       "text": "Berths",
       "group": "people,big"
     },
