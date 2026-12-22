@@ -546,14 +546,17 @@ def inspect():
 
 
 def medical():
+    """Eight beds in two rows with curtains between them, the desk by the doors, a waiting corner."""
     r = Room("medical")
     for i in range(5):
         r.put("bed.medical", 1.6 + i * 3.0, 14.6)
         r.put("monitor.medical", 2.6 + i * 3.0, 15.3)
+        r.north("headwall.medical.2", 1.6 + i * 3.0, 0.12)
+        if i:
+            r.put("curtain.2", 0.25 + i * 3.0, 14.4, 90)
         if i % 2 == 0:
             r.put("stool.medical", 2.7 + i * 3.0, 13.8)
-        if i in (1, 3):
-            r.north("cabinet.medical", 3.1 + i * 3.0, 0.5)
+    r.north("cabinet.medical", 16.2, 0.5)
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 12.4, 8.2, 0, "medical")
     r.on(run[1], "top.1", "top.monitor", 180, "medical")
     r.on(run[0], "top.1", "top.trays")
@@ -562,14 +565,27 @@ def medical():
         r.east("cabinet.medical", 8.8 - i * 1.02, 0.5, "medical")
     r.seats(13.0, 2.0, 0, 2)
     r.green(12.2, 1.6)
-    r.green(1.0, 1.2, "plant.fern")
+    # Near row: heads together at a low green line, open to the south.
     for i in range(3):
         r.put("bed.medical", 1.6 + i * 3.0, 7.6)
         r.put("monitor.medical", 2.6 + i * 3.0, 8.3)
+        if i:
+            r.put("curtain.2", 0.25 + i * 3.0, 7.4, 90)
+    r.put("stool.medical", 5.7, 6.7)
     r.hedge(10.4, 6.0, 90)
-    r.person("crew.d", 5.9, 13.6, 180)
+    # Treatment corner: a bench with trays, a trolley and the scanner table.
+    for i in range(3):
+        r.wall("w", 1.0 + i * 1.02, ["cabinet.medical"], "medical")
+    r.put("bed.medical", 5.0, 2.6, 90)
+    r.put("monitor.medical", 3.4, 3.6, 30)
+    r.put("monitor.medical", 3.4, 1.5, 140)
+    r.put("stool.medical", 5.2, 3.9)
+    r.put("curtain.2", 7.4, 2.4, 90)
+    r.green(8.6, 1.0, "plant.fern")
+    r.person("crew.d", 5.9, 13.4, 180)
     r.person("crew.b", 14.0, 6.6, 180)
     r.person("crew.d", 13.6, 9.2, 0)
+    r.person("crew.c", 5.6, 4.1, 0)
     r.person("sit.b", 15.7, 1.9, 0)
     return r
 

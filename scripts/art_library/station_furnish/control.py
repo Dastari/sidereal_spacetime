@@ -48,6 +48,38 @@ def _(p):
     p.solid()
 
 
+@fitting("screen.wall.1", (1.2, 0.1, 2.2), "Small wall screen in a pale frame, hung at eye height", "office")
+def _(p):
+    p.prism("primary", octagon(-0.6, 1.30, 0.6, 2.14, 0.10), -0.03, 0.05, "y", 0.018, 2)
+    with p.pin("screen"):
+        screen(p, -0.52, 1.38, 1.04, 0.68, -0.032, "list")
+    p.box("emit_b", (-0.30, 0.30), (-0.034, -0.02), (1.325, 1.35), 0)
+    p.light(0, -0.4, 1.7, "cool", 2.5, 0.3)
+    p.solid()
+
+
+@fitting("shelf.wall.2", (2, 0.3, 2.1), "Two wood boards on the wall with books, a plant and a small lamp", "office")
+def _(p):
+    with p.pin("wood"):
+        for z in (1.28, 1.74):
+            p.box("primary", (-0.98, 0.98), (-0.14, 0.15), (z, z + 0.045), 0.01, 2)
+    p.box("emit_b", (-0.90, 0.90), (0.11, 0.14), (1.715, 1.735), 0)
+    for x in (-0.7, 0.7):
+        p.box("dark", (x - 0.02, x + 0.02), (0.09, 0.15), (1.16, 1.90), 0.004)
+    with p.pin("pack:a"):
+        for z, x0, k in ((1.325, -0.88, 9), (1.785, 0.10, 11)):
+            x = x0
+            for i in range(k):
+                w, h = 0.035 + 0.011 * (i * 7 % 4), 0.21 + 0.03 * (i * 5 % 4)
+                p.box(("primary", "trim", "accent", "secondary", "metal")[(i * 3 + k) % 5], (x, x + w), (-0.08, 0.10), (z, z + h), 0.004, skip="bd")
+                x += w + 0.004
+    p.lathe("primary", [(0.055, 1.325), (0.08, 1.33), (0.095, 1.45), (0.08, 1.45), (0, 1.43)], (0.45, 0), 10)
+    p.lathe("accent", [(0.05, 1.785), (0.06, 1.79), (0.045, 1.95), (0.02, 1.99), (0, 1.99)], (-0.6, 0), 10)
+    p.socket("top.1", 0.45, 0, 1.43, [0.2, 0.2])
+    p.light(0, -0.2, 1.65, "warm", 4, 0.3)
+    p.solid()
+
+
 @fitting("table.council", (6, 2.4, 0.76), "Council table in wood with a light line and a screen well; ten seats", "office")
 def _(p):
     o = cut_rect((-2.95, 2.95), (-1.15, 1.15), 0.55)

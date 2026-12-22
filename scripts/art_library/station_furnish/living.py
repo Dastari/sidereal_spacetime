@@ -213,3 +213,37 @@ def _(p):
     p.cylinder("metal", (0, 0), 0.025, (0.06, 0.36), 8, 0)
     p.lathe("accent", [(0.17, 0.35), (0.19, 0.37), (0.19, 0.41), (0.165, 0.43), (0, 0.435)], (0, 0), 18)
     p.use(0, 0, 0, "sit")
+
+
+@fitting("headwall.medical.2", (2, 0.12, 1.7), "Bed wall of the sick bay: long lamp, gas and power outlets, small chart; hangs behind a bed", "medical", "medical")
+def _(p):
+    p.prism("primary", octagon(-0.97, 0.62, 0.97, 1.62, 0.12), -0.03, 0.06, "y", 0.02, 2)
+    p.prism("secondary", octagon(-0.90, 0.98, 0.90, 1.30, 0.06), -0.045, -0.02, "y", 0.01)
+    p.box("emit_b", (-0.80, 0.80), (-0.055, -0.03), (1.50, 1.535), 0)
+    p.box("accent", (-0.97, 0.97), (-0.036, -0.02), (0.72, 0.745), 0, skip="b")
+    with p.fine():
+        for i, slot in enumerate(("accent", "trim", "metal", "accent")):
+            with p.at(-0.72 + i * 0.17, -0.045, 1.14, 0, 0):
+                p.cylinder("metal", (0, 0), 0.045, (-0.045, 0.045), 10, 0.006)
+                p.plate(slot, -0.028, -0.028, 0.028, 0.028, -0.047, 0.012)
+        for i in range(3):
+            p.plate("dark", 0.06 + i * 0.13, 1.09, 0.15 + i * 0.13, 1.19, -0.047, 0.015)
+    with p.pin("screen"):
+        screen(p, 0.50, 1.03, 0.34, 0.22, -0.047, "chart")
+    p.light(0, -0.4, 1.45, "cool", 5, 0.4)
+    p.solid()
+
+
+@fitting("curtain.2", (2, 0.2, 2.2), "Teal curtain on a rail between two beds", "medical", "medical")
+def _(p):
+    for s in (-1, 1):
+        p.cylinder("metal", (s * 0.97, 0), 0.022, (0, 2.16), 8, 0)
+        p.cylinder("dark", (s * 0.97, 0), 0.09, (0, 0.03), 10, 0.008)
+    p.tube("metal", [(-0.97, 0, 2.16), (0.97, 0, 2.16)], 0.02, 6)
+    n = 9 if p.lod else 19
+    line = [(-0.93 + 1.86 * i / (n - 1), 0.055 * (1 if i % 2 else -1)) for i in range(n)]
+    for (ax, ay), (bx, by) in zip(line, line[1:]):
+        k = 1.0 if by > ay else 0.72
+        p.face("accent", [(ax, ay, 0.25), (bx, by, 0.25), (bx, by, 2.12), (ax, ay, 2.12)], shade=k)
+        p.face("accent", [(bx, by, 0.25), (ax, ay, 0.25), (ax, ay, 2.12), (bx, by, 2.12)], shade=1.72 - k)
+    p.solid((-1, -0.08, 1, 0.08, 2.2))

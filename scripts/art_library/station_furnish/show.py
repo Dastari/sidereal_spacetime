@@ -9,6 +9,7 @@ The kit folder holds a built kit (kit.blend) and its sources; people and stock c
 import argparse
 import json
 import math
+import random
 import re
 import sys
 from pathlib import Path
@@ -37,6 +38,7 @@ import bpy  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
 import render as kitshow  # noqa: E402
+import rooms  # noqa: E402
 from paints import PAINTS  # noqa: E402
 
 FACTS = {p["id"]: p for p in json.loads((a.lib / "pieces.json").read_text())["pieces"]}
@@ -100,24 +102,47 @@ def furnish(rows, get, themes, origin=Matrix.Identity(4), lights=True):
     return tri, of
 
 
-def shell(room, door_kinds=("window",)):
+WORKS = {r["id"] for r in rooms.PLAN["rooms"] if r["deck"] == 1}
+EQUIPMENT = dict(public=("screen", "vent", "fire"), medical=("fire", "screen", "vent"), works=("pipes", "power", "riser", "vent", "battery", "fire"),
+                 bay=("pipes", "fire", "riser", "vent"))
+
+
+def wall_run(length, seed, style):
+    """The same mix as wallRun in packages/render/src/station-kit/runs.ts: calm plates, service plates and equipment."""
+    dice, ids, left, last = random.Random(seed), [], length, ""
+    share = 0.6 if style in ("works", "bay") else 0.3
+    while left > 0:
+        calm = re.match(r"face\.wall\.\d", last)
+        if calm and left >= 5 and dice.random() < share:
+            last, n = "bay." + dice.choice([e for e in EQUIPMENT[style] if f"bay.{e}.2" not in ids[-3:]]) + ".2", 2
+        elif calm and left >= 4 and dice.random() < 0.4:
+            last, n = "face.wall.service.2", 2
+        elif calm and left >= 5 and dice.random() < 0.5:
+            last, n = "face.rib.1", 1
+        else:
+            n = 4 if left >= 6 and dice.random() < 0.6 else 2 if left >= 2 else 1
+            last = f"face.wall.{n}"
+        ids.append(last)
+        left -= n
+    return ids
+
+
+def shell(room):
     """Floors and walls of the kit round the shown part of a room: full on the north and east, cut on the near sides."""
     rows = []
-    put = lambda n, x, y, z=0.0, turn=0, paint="faction": rows.append((n, x, y, z, turn, paint, 1.0, 0.0, (0, 0, 0)))
+    put = lambda n, x, y, z=0.0, turn=0: rows.append((n, x, y, z, turn, "faction", 1.0, 0.0, (0, 0, 0)))
     x0, y0, x1, y1 = room.window
-    shop = room.paint.startswith("fit:") or room.id in ("guns", "armour")
+    style = "bay" if rooms.ROOMS[room.id]["kind"] == "bay" else "medical" if room.id == "medical" else "works" if room.id in WORKS else "public"
+    floor = dict(public="floor.deck", works="floor.works", medical="floor.medical", bay="floor.hangar")[style]
     x = x0
     while x < x1:
         y = y0
         while y < y1:
-            if shop:
-                put("floor.shop.2", x, y, paint=room.paint)
-                y += 2
-            else:
-                w = 4 if x + 4 <= x1 and y + 4 <= y1 else 2
-                put("floor.street.4" if w == 4 else "floor.street.2", x, y)
-                y += w
-        x += 2 if shop else (4 if x + 4 <= x1 else 2)
+            w = next(n for n in (4, 2, 1) if x + n <= x1 and y + n <= y1 and (n == 1 or (x - x0) % n == 0))
+            for k in range(0, 1 if w == 4 or x + 4 > x1 else 4 // w, 1):
+                put(f"{floor}.{w}", x + k * w, y)
+            y += w
+        x += 4 if x + 4 <= x1 else 2 if x + 2 <= x1 else 1
 
     def side(name, lo, hi, line, full):
         gaps = sorted((max(lo, c - w / 2), min(hi, c + w / 2), w, kind) for s, c, w, kind in room.doors if s == name and c + w / 2 > lo and c - w / 2 < hi)
@@ -126,11 +151,11 @@ def shell(room, door_kinds=("window",)):
         flip = name in "se"
 
         def wall(t0, t1):
-            t = t0
-            while t < t1 - 1e-6:
-                w = 2 if t1 - t >= 2 else 1
-                p = at(t + w) if flip else at(t)
-                put(f"wall.tall.{w}" if full else f"wall.low.{w}", *p, turn=turn)
+            t, n = t0, round(t1 - t0)
+            ids = wall_run(n, f"{room.id}{name}{t0}", style) if full else [f"wall.low.{2 if n - i >= 2 else 1}" for i in range(0, n, 2)]
+            for i in ids:
+                w = int(i.rsplit(".", 1)[1])
+                put(i, *(at(t + w) if flip else at(t)), turn=turn)
                 t += w
 
         t = lo
@@ -138,18 +163,17 @@ def shell(room, door_kinds=("window",)):
             wall(t, g0)
             if kind == "window":
                 if full:
-                    n = int(g1 - g0) // 2
-                    for i in range(n):
+                    for i in range(int(g1 - g0) // 2):
                         q = g0 + 2 * i
-                        put("shop.window.2", *(at(q + 2) if flip else at(q)), turn=turn)
-                    wall(g0 + 2 * n, g1)
+                        put("face.window.2", *(at(q + 2) if flip else at(q)), turn=turn)
+                    wall(g0 + 2 * (int(g1 - g0) // 2), g1)
                 else:
                     wall(g0, g1)
-            elif full and g1 - g0 == w and f"portal.{kind}.{w:g}" in KIT_FACTS:
-                put(f"portal.{kind}.{w:g}", *(at(g1) if flip else at(g0)), turn=turn)
+            elif full and g1 - g0 == w and f"face.portal.{kind}.{w:g}" in KIT_FACTS:
+                put(f"face.portal.{kind}.{w:g}", *(at(g1) if flip else at(g0)), turn=turn)
             else:
                 for q in (g0, g1):
-                    put("wall.post.tall" if full else "wall.post.low", *at(q))
+                    put("wall.post" if full else "wall.post.low", *at(q))
             t = g1
         wall(t, hi)
 
@@ -161,9 +185,12 @@ def shell(room, door_kinds=("window",)):
         side("s", x0, x1, 0, False)
     if x0 == 0:
         side("w", y0, y1, 0, False)
-    put("wall.post.tall", x1, y1)
+    if y1 == room.d and x1 == room.w:
+        put("post.corner", x1, y1)
     put("wall.post.low", x0, y0)
-    return [r for r in rows if r[0] in KIT_FACTS or print("  no kit piece", r[0])]
+    for r in rows:
+        assert r[0] in KIT_FACTS, r[0]
+    return rows
 
 
 def people(rows, origin):
@@ -246,8 +273,6 @@ def main():
     __import__("addon_utils").enable("cycles")
     size = tuple(int(v) for v in a.size.split("x"))
     if a.room:
-        import rooms
-
         room = rooms.SCENES[a.room]()
         # Only the shown part of a big hall: no lone furniture on black beside it.
         wx0, wy0, wx1, wy1 = room.window
