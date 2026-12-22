@@ -548,6 +548,7 @@ test.each([
           const { ui, draw } = hud({
             seated,
             interior,
+            progress,
             nearStation: true,
             x: 0,
             y: 0,
@@ -597,6 +598,13 @@ test.each([
   },
 );
 
+const progress = {
+  characterId: "me",
+  experience: 0,
+  skills: {},
+  owned: [],
+  dayBonusLeft: 1000,
+};
 const magazines = {
   shipId: "wren",
   bank: "missiles" as const,
@@ -631,7 +639,12 @@ test.each([
 ])(
   "helm actions stay clear of the status and the world has no reload strip or flight hints at %i × %i",
   (width, height) => {
-    const { ui, draw } = hud({ interior: false, seated: true, shipHud: helm });
+    const { ui, draw } = hud({
+      interior: false,
+      seated: true,
+      shipHud: helm,
+      progress,
+    });
     ui.width = width;
     ui.height = height;
     const labels = vi.spyOn(ui, "text");
@@ -647,7 +660,16 @@ test.each([
     expect(ui.panels).toContainEqual(navigation);
     expect(ui.panels).toContainEqual(weapons);
     expect(labels.mock.calls.filter(([s]) => s === "Wren")).toHaveLength(1);
-    for (const hit of ui.hits.filter((h) => h.id.startsWith("ship-"))) {
+    const level = ui.hits.find((h) => h.id === "skills")!.rect;
+    expect(Math.min(level.w, level.h)).toBeGreaterThanOrEqual(44);
+    expect(level.x + level.w).toBeLessThanOrEqual(width - 12);
+    for (const r of [
+      navigation,
+      weapons,
+      playerStatusRect(width, height, true),
+    ])
+      expect(overlaps(level, r)).toBe(false);
+    for (const hit of ui.hits.filter((h) => /^(ship-|skills$)/.test(h.id))) {
       expect(overlaps(hit.rect, playerStatusRect(width, height, true))).toBe(
         false,
       );
