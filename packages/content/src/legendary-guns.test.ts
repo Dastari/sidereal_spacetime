@@ -8,7 +8,7 @@ import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions
 import { LEGENDARY_GUNS } from "./legendary-guns";
 import { LAMP_CHANNEL } from "./weapon-lights";
 import { weaponCalibre } from "./weapon-ammunition";
-import { weaponFeel, weaponFeelId } from "./weapon-feel";
+import { flightSeconds, weaponFeel, weaponFeelId } from "./weapon-feel";
 import { LAB_WEAPONS } from "./weapons";
 
 const asset = (url: string) =>
@@ -39,8 +39,22 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
       item = inventoryDefinition(id);
     expect([item.width, item.height]).toEqual([held.width, held.height]);
     expect(crewArmedClass(crewItem(id))).toBe(crewArmedClass(crewItem(g.hold)));
-    const feel = weaponFeelId(crewItem(id), id);
-    expect(weaponFeel(feel).id).toBe(feel);
+  });
+
+  it("fires with its own profile, of its class and damage, and hits at the same moment", () => {
+    const feel = weaponFeel(weaponFeelId(crewItem(id), id));
+    expect(feel.id).toBe(id.replace("legend-", "legend."));
+    const plain = weaponFeel(crewItem(id).fxProfile);
+    expect(plain.id).not.toBe(feel.id);
+    expect([feel.damage, feel.projectile.kind]).toEqual([
+      plain.damage,
+      plain.projectile.kind,
+    ]);
+    // The look may differ; when the round arrives may not.
+    for (const metres of [2, 10, 40])
+      expect(flightSeconds(feel.projectile, metres)).toBe(
+        flightSeconds(plain.projectile, metres),
+      );
   });
 
   it("ships the pinned models and an icon at its bag shape", () => {

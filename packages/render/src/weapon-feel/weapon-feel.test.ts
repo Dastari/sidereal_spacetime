@@ -270,6 +270,26 @@ describe("the server's result", () => {
     expect(heard.map((e) => e.kind)).not.toContain("casing");
   });
 
+  it("gas leaves on both sides of any weapon that has vents or a cylinder", () => {
+    const pieces = (flash: object, base = "plasma.pistol") => {
+      const player = createFeelPlayer(scene, ship);
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
+      player.shot(
+        shot(base, {
+          feel: defineLegend("legend.x", { base, over: { flash } }),
+        }),
+      );
+      const { core } = player.stats();
+      player.dispose();
+      return core;
+    };
+    const plain = pieces({ sideM: 0 });
+    expect(pieces({ sideM: 0.3 })).toBe(plain + 2);
+    expect(pieces({ sideM: 0, gap: { backM: 0.3, lengthM: 0.3 } })).toBe(
+      plain + 2,
+    );
+  });
+
   it("a broken listener stops neither the effects nor other listeners", () => {
     const player = createFeelPlayer(scene, ship);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
