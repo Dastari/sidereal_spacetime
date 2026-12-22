@@ -79,9 +79,7 @@ const input = {
 const kit = (outside: boolean) =>
   params.has("plain") ? Promise.resolve({}) : stationPiecesFromKit(outside);
 const view = createStationView(scene, root, input, {
-  pieces: {
-    ...(await kit(false)),
-  },
+  pieces: await kit(false),
 });
 const exteriors = createStationExteriors(scene, { pieces: () => kit(true) });
 let extras: TransformNode | undefined;

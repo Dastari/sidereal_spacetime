@@ -392,7 +392,7 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
   /** Its round planter. The furniture brings the tree itself. */
   tree(sink, { size: [w] }) {
     sink.drum("secondary", [0, 0, 0], w / 2, 0.45, { sides: 48 });
-    sink.drum("floor_dark", [0, 0, 0.45], w / 2 - 0.35, 0.02, { sides: 48 });
+    sink.drum("dark", [0, 0, 0.45], w / 2 - 0.35, 0.02, { sides: 48 });
   },
   // Drawn whole by station-signs: the frame, the board and the tubes.
   "sign-hanging"() {},

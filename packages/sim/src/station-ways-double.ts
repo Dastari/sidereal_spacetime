@@ -1,6 +1,6 @@
 import {
   canOccupyDeck,
-  sweepDeckCircle,
+  walkDeckCircle,
   type DeckCollisionFrame,
 } from "./construction-collision";
 import type { StationGateState } from "./station-checkpoint";
@@ -131,7 +131,7 @@ export class StationWaysDouble {
     };
     if (!canOccupyDeck(frame, start, BODY_RADIUS_M))
       throw Error(`${id} is stuck at ${person.deck}: ${person.x},${person.y}`);
-    const [x, y] = sweepDeckCircle(
+    const [x, y] = walkDeckCircle(
       frame,
       start,
       [dx, dy],

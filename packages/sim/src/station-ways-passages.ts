@@ -10,6 +10,7 @@ import {
   compileStationWays,
   settleStationPlace,
   stationHeight,
+  stationStairPace,
   stationWayCollision,
   type StationLive,
   type StationPlace,
@@ -47,6 +48,37 @@ export function wingPlace(
   return { wing: wing.id, deck: at.deck, x, y, link };
 }
 
+type Pace = (x: number, y: number) => number;
+const paces = new WeakMap<StationWays, Map<number, Pace | undefined>>();
+/** How fast people walk at a point of this deck: slower on the stairs that start or
+ * end here. The same function each time; undefined on a deck without stairs. */
+function stairPaceOf(ways: StationWays, deck: number): Pace | undefined {
+  let known = paces.get(ways);
+  if (!known) paces.set(ways, (known = new Map()));
+  if (!known.has(deck)) {
+    const stairs = [...ways.stairs.values()]
+      .filter((stair) => stair.lower === deck || stair.upper === deck)
+      .map((stair) => ({
+        stair,
+        wing: ways.plan.wings.find((w) => w.id === stair.link.wing)!,
+      }));
+    known.set(
+      deck,
+      stairs.length
+        ? (x, y) => {
+            let pace = 1;
+            for (const { stair, wing } of stairs) {
+              const at = stationToWing(wing, [x, y]);
+              pace = Math.min(pace, stationStairPace(stair, at[0], at[1]));
+            }
+            return pace;
+          }
+        : undefined,
+    );
+  }
+  return known.get(deck);
+}
+
 /** Doors, stairs and shafts for `stationDeckFrame` and the sight rules. `now` is
  * missing in database views; they ask only for `doors`, which needs no clock. */
 export function stationWaysPassages(
@@ -81,6 +113,7 @@ export function stationWaysPassages(
         ? places.map((p) => p.wing)
         : station.plan.wings.map((w) => w.id);
       return {
+        pace: stairPaceOf(ways, deck),
         floors: found.flatMap((f, i) => {
           const wing = station.plan.wings.find((w) => w.id === wings[i])!;
           return f.floors.map(([x0, y0, x1, y1]) =>

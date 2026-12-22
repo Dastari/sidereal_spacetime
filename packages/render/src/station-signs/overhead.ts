@@ -415,7 +415,10 @@ export function doorSign(
     const width = neonBoardWidth(neon);
     const page = board(
       out,
-      [door.at[0] - fx * (low ? 0 : DOOR_BOARD_OUT_M), door.at[1] - fy * (low ? 0 : DOOR_BOARD_OUT_M)],
+      [
+        door.at[0] - fx * (low ? 0 : DOOR_BOARD_OUT_M),
+        door.at[1] - fy * (low ? 0 : DOOR_BOARD_OUT_M),
+      ],
       floorZ + (low ? cutHeight + 0.05 : NEON_BOARD.bottom),
       width,
       NEON_BOARD.height,
@@ -448,7 +451,10 @@ export function doorSign(
     }
     const { lines, scale } = name ?? { lines: [], scale: 1 };
     const height = 0.5 + Math.max(lines.length, 1) * 0.52;
-    const at: StationPoint = [door.at[0] - fx * DOOR_BOARD_OUT_M, door.at[1] - fy * DOOR_BOARD_OUT_M];
+    const at: StationPoint = [
+      door.at[0] - fx * DOOR_BOARD_OUT_M,
+      door.at[1] - fy * DOOR_BOARD_OUT_M,
+    ];
     const page = board(
       out,
       at,
