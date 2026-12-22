@@ -39,6 +39,8 @@ const engine = new NullEngine();
 const scene = new Scene(engine);
 let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 let outfit: ReturnType<typeof createStudyCrewOutfit>;
+/** Holds back one file until the promise settles. */
+let slow: { url: string; until: Promise<void> } | undefined;
 beforeAll(async () => {
   scene.activeCamera = new FreeCamera("view", new Vector3(0, 1, -5), scene);
   crew = await createVoxelCrewVisual(
@@ -52,14 +54,16 @@ beforeAll(async () => {
   );
   outfit = createStudyCrewOutfit(scene, crew, {
     face: false,
-    load: (url) =>
-      SceneLoader.LoadAssetContainerAsync(
+    load: async (url) => {
+      if (slow && url === slow.url) await slow.until;
+      return SceneLoader.LoadAssetContainerAsync(
         "",
         bytes(url),
         scene,
         undefined,
         ".glb",
-      ),
+      );
+    },
   });
 }, 30_000);
 afterAll(() => {
@@ -139,6 +143,37 @@ it("shows the face behind the open visor of a visored helmet only", async () => 
   }
   await wear(worn("picket.common"), { visorOpen: false });
   expect(head()).toBe(true);
+}, 30_000);
+
+it("shows the hair below an open hat put on straight after a visored helmet", async () => {
+  const hair = () =>
+    crew.root
+      .getChildMeshes()
+      .some((m) => m.isEnabled() && m.name.includes("hair.swept"));
+  const look = { hairStyle: "swept" } as const;
+  // The hair is there first, while the visored helmet is still worn.
+  await wear(worn("epic.kilnborn"), look);
+  let arrive = () => {};
+  slow = {
+    url: crewStudyUrl(
+      CREW_STUDY.parts["epic.lamplighter.helmet"].files.all.file,
+    ),
+    until: new Promise((done) => (arrive = done)),
+  };
+  outfit.apply({
+    bodyType: "male",
+    ...look,
+    equippedComponents: worn("epic.lamplighter"),
+  } as CrewAppearance);
+  await vi.waitFor(() => expect(outfit.pending).toBe(1), {
+    timeout: 20_000,
+    interval: 5,
+  });
+  expect(hair()).toBe(false);
+  slow = undefined;
+  arrive();
+  await vi.waitFor(() => expect(outfit.pending).toBe(0));
+  expect(hair()).toBe(true);
 }, 30_000);
 
 it("shows the armour's own cloth over basic clothing, which leaves the study armour as it was", async () => {
