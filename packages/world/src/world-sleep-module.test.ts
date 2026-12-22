@@ -216,11 +216,11 @@ function story(awake: boolean) {
 }
 
 describe("a world with nobody online (#501)", () => {
-  test("shows exact motion to people aboard a station, and to nobody else far away", () => {
+  test("shows exact motion around a guest's own ship and around a station with people aboard", () => {
     const w = busyWorld();
     w.logout();
     w.login();
-    // Bob goes elsewhere, so only the station is near the drifting ship.
+    // Bob goes elsewhere, but still sees space around their own drifting ship.
     const move = (name: string, shipId: string) =>
       w.harness.withReducerTx(w.operatorAuth, (ctx) => {
         const actor = [...ctx.db.character.iter()].find(
@@ -228,8 +228,22 @@ describe("a world with nobody online (#501)", () => {
         )!;
         ctx.db.character.id.update({ ...actor, shipId });
       });
-    move("Bob", w.shipId);
     const row = () => ({ ...w.db.shipWorldMotion.shipId.find(w.far)! });
+    const isExact = () => {
+      for (let i = 0; i < 3; i++) {
+        const before = row();
+        w.stepWorldTicks(1);
+        expect(row().serverTick).toBeGreaterThan(before.serverTick);
+        expect(row().x).toBeGreaterThan(before.x);
+      }
+    };
+    move("Bob", w.shipId);
+    isExact();
+    // Admitted with the near ship as well: nobody can see the far one.
+    w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+      for (const row of [...ctx.db.worldAdmission.iter()])
+        ctx.db.worldAdmission.characterId.update({ ...row, shipId: w.shipId });
+    });
     w.pass(100, true);
     const waiting = row();
     w.pass(300, true);
@@ -247,12 +261,7 @@ describe("a world with nobody online (#501)", () => {
       }),
     );
     move("Bob", "test-station");
-    for (let i = 0; i < 3; i++) {
-      const before = row();
-      w.stepWorldTicks(1);
-      expect(row().serverTick).toBeGreaterThan(before.serverTick);
-      expect(row().x).toBeGreaterThan(before.x);
-    }
+    isExact();
   });
 
   test(

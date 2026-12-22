@@ -1651,7 +1651,12 @@ function driftWatch(
     if (point) points.push(point);
   };
   for (const actor of db.character.iter())
-    if (actor.connected) near(actor.shipId);
+    if (actor.connected) {
+      near(actor.shipId);
+      // A guest elsewhere still sees space around the ship they are admitted with.
+      const admission = db.worldAdmission.characterId.find(actor.id);
+      if (admission) near(admission.shipId);
+    }
   for (const platform of db.defensePlatform.iter()) near(platform.shipId);
   for (const body of db.evaBody.iter()) points.push(body);
   for (const tether of db.evaTetherLink.iter()) ids.add(tether.targetId);
