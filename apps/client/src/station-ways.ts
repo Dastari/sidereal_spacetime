@@ -4,7 +4,7 @@
 import type { StationWayNotice } from "@sidereal/canvas-ui/station-lift";
 import type { StationLiftPanelState } from "@sidereal/canvas-ui/station-lift";
 import type { StationWaysState } from "@sidereal/render";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import { hostedStation } from "@sidereal/sim/station-structure";
 import {
   stationLiveOfRows,
   type StationDoorRow,
@@ -47,7 +47,7 @@ export function stationWaysView(
   input: StationWaysInput,
 ): StationWaysView | undefined {
   const { station: row, visit, at } = input,
-    station = stationStructure(row.planId, row.planRevision);
+    station = hostedStation(row);
   if (!station) return undefined;
   const rows = {
       doors: [...input.doors],

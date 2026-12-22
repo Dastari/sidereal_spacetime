@@ -14,17 +14,23 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { characterTargets } from "./combat-damage";
 import { resolveShotImpact } from "./combat-impact";
-import { visibleInteriorBodies } from "./construction-passenger-views";
+import {
+  currentInteriorCrew,
+  visibleBodiesToDraw,
+  visibleInteriorBodies,
+} from "./construction-passenger-views";
 import {
   distanceToStation,
   ownStationVisit,
   placeInStationRoom,
   placeOnStation,
+  stationToWorld,
   stepStationActor,
   stepStations,
   visibleStations,
   wakeOnStation,
 } from "./station-plan-host";
+import { stationContact } from "./station-hull";
 import { stationPlaceOf, stationReach, stationSight } from "./station-visit";
 
 function table(primary: string, indexes: Record<string, string> = {}) {
@@ -55,7 +61,14 @@ beforeEach(() => {
   uuid = 0;
   db = {
     character: table("id", { by_ship: "shipId", by_owner: "owner" }),
-    worldAdmission: table("characterId"),
+    worldAdmission: table("characterId", { by_owner: "owner" }),
+    worldSystem: table("id"),
+    shipWorldMotion: table("shipId"),
+    authSession: table("connectionId", { by_owner: "owner" }),
+    retiredIdentity: table("source"),
+    constructionPilotSeat: table("characterId"),
+    couchSeat: table("characterId"),
+    station: table("shipId"),
     stationPlanHost: table("stationId", { by_system: "systemId" }),
     stationVisit: table("characterId", { by_station: "stationId" }),
     stationTester: table("owner"),
@@ -252,7 +265,91 @@ test("hides a station until its stage allows it, and measures the way to it", ()
   db.stationPlanHost.stationId.update({ ...host, stage: "public" });
   expect(visibleStations(as(1))).toHaveLength(1);
   // Turned by 90 degrees: the plan's +x is world +y.
-  expect(distanceToStation(host, { x: 1000, y: 500 })).toBeCloseTo(0);
-  expect(distanceToStation(host, { x: 1000, y: 490 })).toBeCloseTo(10);
-  expect(distanceToStation(host, { x: 900, y: 600 })).toBe(0);
+  expect(distanceToStation(db, host, { x: 1000, y: 500 })).toBeCloseTo(0);
+  expect(distanceToStation(db, host, { x: 1000, y: 490 })).toBeCloseTo(10);
+  expect(distanceToStation(db, host, { x: 900, y: 600 })).toBe(0);
+});
+
+test("is a wall to a spacewalker who knows it and nothing to a stranger", () => {
+  db.stationTester.insert({ owner: owners[0] });
+  const host = db.stationPlanHost.stationId.find("keystone"),
+    // Drifting west into the outer wall of the station hall.
+    [x, y] = stationToWorld(host, { x: 220.1, y: 80 }),
+    [toX, toY] = stationToWorld(host, { x: 218.1, y: 80 }),
+    body = { x, y, vx: toX - x, vy: toY - y, heading: 0, omega: 0 };
+  const contact = stationContact(db, owners[0]!, "sol", body)!;
+  expect(contact.impactSpeed).toBeCloseTo(2);
+  expect(
+    Math.hypot(contact.body.x - host.x, contact.body.y - host.y),
+  ).toBeGreaterThan(Math.hypot(x - host.x, y - host.y));
+  expect(stationContact(db, owners[1]!, "sol", body)).toBeUndefined();
+  expect(stationContact(db, owners[0]!, "vega", body)).toBeUndefined();
+});
+
+test("shows people behind open glass to a ship nearby, and nobody else", () => {
+  const host = db.stationPlanHost.stationId.find("keystone");
+  db.worldSystem.insert({ id: "sol" });
+  owners.forEach((owner, n) => {
+    const admission = db.worldAdmission.characterId.find("c" + n);
+    db.worldAdmission.insert({ ...admission, owner, shipId: "ship" + n });
+    db.authSession.insert({ connectionId: "s" + n, owner, game: true });
+  });
+  /** Puts the ship of the third character at a point of the station plan. */
+  const fly = (x: number, y: number) => {
+    const [wx, wy] = stationToWorld(host, { x, y });
+    db.shipWorldMotion.insert({
+      shipId: "ship2",
+      systemId: "sol",
+      x: wx,
+      y: wy,
+    });
+  };
+  const seen = () =>
+    currentInteriorCrew(as(2))
+      .map(({ characterId, shipId }: any) => [characterId, shipId])
+      .sort();
+  // The viewer sits in a ship without a walking deck of its own.
+  db.constructionLocation.characterId.delete("c2");
+  db.stationTester.insert({ owner: owners[2] });
+  put(0, 100, 134); // the Wharf
+  put(1, 90, 116); // EVA & lockers: behind a door of the arrivals hall
+  fly(100, 170);
+  expect(seen()).toEqual([["c0", "keystone"]]);
+  // Standing near the glass outside is not being inside: nothing to touch.
+  expect(visibleInteriorBodies(as(2))).toBeUndefined();
+  fly(100, 200);
+  expect(seen()).toEqual([]);
+  fly(100, 170);
+  // Into the arrivals hall: it shows through its windows on the Wharf.
+  db.stationVisit.characterId.delete("c0");
+  put(0, 134, 118);
+  expect(seen()).toEqual([["c0", "keystone"]]);
+  // Security desk, shops and hotel never show, however near the ship is.
+  for (const [x, y, deck] of [
+    [119, 103, 2],
+    [92, 96, 2],
+    [190, 117, 3],
+    [94, 45, 3],
+  ] as const) {
+    db.stationVisit.characterId.delete("c0");
+    expect(put(0, x, y, deck)).toBe(true);
+    for (const at of [
+      [100, 150],
+      [230, 117],
+      [94, -10],
+      [40, 84],
+    ] as const) {
+      fly(at[0], at[1]);
+      expect(seen()).toEqual([]);
+    }
+  }
+  // The staff control room over the hangars: the person, and nothing else.
+  db.stationVisit.characterId.delete("c0");
+  put(0, 66, 90, 3);
+  fly(40, 84);
+  expect(visibleBodiesToDraw(as(2))!.bodies).toHaveLength(1);
+  expect(seen()).toEqual([["c0", "keystone"]]);
+  // A stranger is told nothing while the station is not public.
+  db.stationTester.owner.delete(owners[2]);
+  expect(seen()).toEqual([]);
 });
