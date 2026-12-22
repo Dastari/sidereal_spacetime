@@ -25,6 +25,13 @@ export function rangeLabel(m: number) {
 const HALF = 40,
   ABOVE = 20,
   BELOW = 24;
+/** Where a marker with its range is painted. */
+export const markerBounds = ({ x, y }: { x: number; y: number }): Rect => ({
+  x: x - HALF,
+  y: y - ABOVE,
+  w: HALF * 2,
+  h: ABOVE + BELOW,
+});
 const covers = (r: Rect, x: number, y: number) =>
   x + HALF > r.x &&
   x - HALF < r.x + r.w &&

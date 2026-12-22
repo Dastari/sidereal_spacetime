@@ -115,8 +115,8 @@ export function overlayRevision(
 
 const meets = (a: Rect, b: Rect) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-/** Put the aim readout beside the pointer, clear of what is already there. The
- * usual place is above and to the right. Without a clear place it stays there. */
+/** Put the aim readout beside the pointer, clear of what is already there: up
+ * and to the right, else up and to the left, else at the nearest free place. */
 export function placeReadout(
   pointer: P,
   size: { w: number; h: number },
@@ -124,55 +124,54 @@ export function placeReadout(
   width: number,
   height: number,
 ): Rect {
-  const near = 18;
-  const right = Math.max(
-      pointer.x + near,
-      ...taken
-        .filter((t) => t.x < pointer.x + near + size.w && t.x + t.w > pointer.x)
-        .map((t) => t.x + t.w + 6),
-    ),
-    left =
-      Math.min(
-        pointer.x - near,
-        ...taken
-          .filter(
-            (t) => t.x + t.w > pointer.x - near - size.w && t.x < pointer.x,
-          )
-          .map((t) => t.x - 6),
-      ) - size.w;
-  const above = pointer.y - size.h - 6,
-    below = pointer.y + near;
-  const places = [
-    [pointer.x + near, above],
-    [pointer.x - near - size.w, above],
-    [right, above],
-    [left, above],
-    [pointer.x + near, below],
-    [pointer.x - near - size.w, below],
-    [right, below],
-    [left, below],
-  ].map(([x, y]) => ({ x, y, ...size }));
-  const inside = (r: Rect) =>
-    r.x >= 8 && r.y >= 8 && r.x + r.w <= width - 8 && r.y + r.h <= height - 8;
-  const best =
-    places.find((r) => inside(r) && !taken.some((t) => meets(r, t))) ??
-    places.find(inside) ??
-    places[0];
-  return {
-    ...best,
-    x: Math.max(8, Math.min(width - size.w - 8, best.x)),
-    y: Math.max(8, Math.min(height - size.h - 8, best.y)),
-  };
+  const near = 18,
+    gap = 6;
+  const { w, h } = size;
+  const free = (r: Rect) =>
+    r.x >= 8 &&
+    r.y >= 8 &&
+    r.x + w <= width - 8 &&
+    r.y + h <= height - 8 &&
+    !taken.some((t) => meets(r, t));
+  const above = pointer.y - h - gap;
+  const right = { x: pointer.x + near, y: above, w, h },
+    left = { ...right, x: pointer.x - near - w };
+  if (free(right)) return right;
+  if (free(left)) return left;
+  const xs = [right.x, left.x],
+    ys = [above, pointer.y - h / 2, pointer.y + near];
+  for (const t of taken) {
+    xs.push(t.x + t.w + gap, t.x - gap - w);
+    ys.push(t.y + t.h + gap, t.y - gap - h);
+  }
+  let best: Rect | undefined,
+    least = Infinity;
+  for (const x of xs)
+    for (const y of ys) {
+      const far = Math.hypot(x + w / 2 - pointer.x, y + h / 2 - pointer.y);
+      const box = { x, y, w, h };
+      if (far < least && free(box)) {
+        best = box;
+        least = far;
+      }
+    }
+  return (
+    best ?? {
+      ...right,
+      x: Math.max(8, Math.min(width - w - 8, right.x)),
+      y: Math.max(8, Math.min(height - h - 8, above)),
+    }
+  );
 }
 
-/** `framed` holds the target frames and `marked` the bearing marks that are
- * painted over this: captions and the readout keep clear of both. */
+/** Captions move out of the way of the target frames in `framed`. The readout
+ * also keeps clear of `occupied`: the panels and marks painted over this. */
 export function drawEnvelope(
   ui: CanvasUI,
   f: FireOverlay,
   missile: FireControl["missile"],
   framed: readonly Rect[] = [],
-  marked: readonly P[] = [],
+  occupied: readonly Rect[] = [],
 ) {
   const c = ui.ctx,
     w = ui.width,
@@ -230,14 +229,9 @@ export function drawEnvelope(
   const hot = f.contacts.find((t) => t.id === candidate);
   // The marks round a large hull are far from its centre and leave room inside.
   const small = framed.filter((r) => r.h < 130);
-  const taken: Rect[] = small.map((r) => ({
-    x: r.x - 4,
-    y: r.y - 20,
-    w: r.w + 8,
-    h: r.h + 46,
-  }));
-  for (const m of marked)
-    taken.push({ x: m.x - 34, y: m.y - 20, w: 68, h: 46 });
+  const taken: Rect[] = [...occupied];
+  for (const r of small)
+    taken.push({ x: r.x - 4, y: r.y - 20, w: r.w + 8, h: r.h + 46 });
   let tag: { name: string; x: number; top: number; bottom: number } | undefined;
   if (hot) {
     const name = hot.name + " · " + Math.round(hot.distance) + " m";

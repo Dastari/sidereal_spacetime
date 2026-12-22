@@ -158,6 +158,18 @@ it("keeps the aim readout off the target, its labels and the bearing marks", () 
     const box = placeReadout({ x: 430, y: 200 }, size, taken, 844, 390);
     for (const t of taken) expect(hits(box, t)).toBe(false);
   }
+  // A landscape phone: the ship panel covers both usual places.
+  const panels = [
+    { x: 11, y: 11, w: 432, h: 106 },
+    { x: 15, y: 152, w: 246, h: 130 },
+    { x: 272, y: 207, w: 392, h: 78 },
+    { x: 596, y: 113, w: 80, h: 44 },
+    { x: 466, y: 76, w: 114, h: 112 },
+  ];
+  const phone = placeReadout({ x: 506, y: 144 }, size, panels, 844, 390);
+  for (const p of panels) expect(hits(phone, p)).toBe(false);
+  // The free strip above the target is nearer than the one below the panel.
+  expect(phone.y + size.h).toBeLessThan(76);
   // Nothing in the way: up and right, and flipped at the edge.
   expect(placeReadout({ x: 100, y: 200 }, size, [], 844, 390).x).toBe(118);
   const edge = placeReadout({ x: 830, y: 10 }, size, [], 844, 390);
