@@ -1,3 +1,4 @@
+import { placedContext, saveCharacter } from "./character-place";
 import { recoverConstructionPilotAuthority } from "./construction-pilot-authority";
 import {
   SenderError,
@@ -182,7 +183,9 @@ export function gameAction<A>(
   };
 }
 export function gameView<R>(view: (ctx: ReadContext) => R[]) {
-  return (ctx: ReadContext): R[] => (canReadGame(ctx) ? view(ctx) : []);
+  // `ctx.db.character` reads the exact position only when the view uses it (character-place.ts).
+  return (ctx: ReadContext): R[] =>
+    canReadGame(ctx) ? view(placedContext(ctx)) : [];
 }
 export function clearOwner(
   ctx: Context,
@@ -195,7 +198,7 @@ export function clearOwner(
     combat.clearAim(ctx, actor.id);
     interactions.leaveCouch(ctx, actor.id, reason);
     if (actor.connected || actor.sprinting)
-      ctx.db.character.id.update({
+      saveCharacter(ctx, {
         ...ctx.db.character.id.find(actor.id)!,
         connected: false,
         sprinting: false,
@@ -409,7 +412,7 @@ export function acceptIdentityLink(
   if (receipts.length > 512 || receipts.some((r) => r.shipId !== ship.id))
     throw new SenderError("Source audit requires explicit migration review");
   clearOwner(ctx, row.source);
-  ctx.db.character.id.update({
+  saveCharacter(ctx, {
     ...ctx.db.character.id.find(actor.id)!,
     owner: ctx.sender,
     connected: true,

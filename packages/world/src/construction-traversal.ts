@@ -1,3 +1,4 @@
+import { saveCharacter } from "./character-place";
 import {
   commitFlightCharacter,
   markShipFlightDirty,
@@ -400,8 +401,7 @@ function clearInputs(ctx: TraversalContext, characterId: string) {
     });
   clearAim(ctx, characterId);
   const actor = ctx.db.character.id.find(characterId);
-  if (actor?.sprinting)
-    ctx.db.character.id.update({ ...actor, sprinting: false });
+  if (actor?.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
 }
 function reservation(row: TraversalReservationRow): TraversalReservation {
   return JSON.parse(row.reservationJson) as TraversalReservation;
@@ -946,7 +946,7 @@ export function stepConstructionTraversals(
           localY: placement.positionM[1],
           sprinting: false,
         },
-        (row) => ctx.db.character.id.update(row),
+        (row) => saveCharacter(ctx, row),
       );
       ctx.db.constructionLocation.characterId.update({
         ...visit,
