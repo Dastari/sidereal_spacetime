@@ -20,6 +20,7 @@ import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { readShipArmament, stepPlatformDefense } from "./ship-mount-activation";
 import { restoreHull } from "./ship-rearm";
 import { enemyShip } from "./faction-relations";
+import { periodStarts } from "./world-clock";
 import type world from "./index";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
@@ -176,14 +177,13 @@ export function restoreSentinel(ctx: Context, args: { operationId: string }) {
     createdMicros: now,
   });
 }
-export function stepDefensePlatforms(ctx: Context) {
+/** Scans five times a second, on the first step of each fifth. The world's step clock
+ * decides that, so an idle platform writes nothing. */
+export function stepDefensePlatforms(ctx: Context, previousStep?: bigint) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  if (!periodStarts(previousStep, now, 200_000n)) return;
   const platform = ctx.db.defensePlatform.id.find("sentinel");
-  if (!platform || now < platform.nextScanMicros) return;
-  ctx.db.defensePlatform.id.update({
-    ...platform,
-    nextScanMicros: now + 200_000n,
-  });
+  if (!platform) return;
   ensureBerth(ctx, platform.shipId);
   stepPlatformDefense(ctx, platform.shipId, (id) =>
     enemyShip(ctx, platform.factionId, id),

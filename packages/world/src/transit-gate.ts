@@ -29,6 +29,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { systemTick } from "./world-clock";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -514,7 +515,7 @@ function commitShipArrival(
     const exitVy = zero(Math.cos(destHeading) * TRANSIT_EXIT_SPEED_MPS);
     const cell = spatialCell({ x: destX, y: destY });
     const destSystem = ctx.db.worldSystem.id.find(event.destinationSystemId);
-    const destSystemTick = destSystem?.lastSimulationTick ?? 0n;
+    const destSystemTick = systemTick(ctx.db, destSystem);
     const nextTick =
       destSystemTick > motion.serverTick
         ? destSystemTick

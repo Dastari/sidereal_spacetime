@@ -19,6 +19,7 @@
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { Range, t } from "spacetimedb/server";
+import { lastStepMicros, periodStarts } from "./world-clock";
 import type world from "./index";
 import { activeCharacterListFor } from "./active-character";
 import {
@@ -317,7 +318,12 @@ export function stepShipSystems(ctx: Pick<Context, "db" | "timestamp">) {
   const db = ctx.db;
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const clock = clockOf(db);
-  const sweep = now - clock.lastSweepMicros >= SHIP_SYSTEMS_SWEEP_MICROS;
+  // The last step's time is still the previous one here: this runs before ship power.
+  const sweep = periodStarts(
+    lastStepMicros(db),
+    now,
+    SHIP_SYSTEMS_SWEEP_MICROS,
+  );
   if (sweep) sweepStale(ctx);
   const pending: { shipId: string }[] = [];
   for (const row of db.shipSystemsDirty.by_revision.filter(
@@ -339,8 +345,8 @@ export function stepShipSystems(ctx: Pick<Context, "db" | "timestamp">) {
     }
   }
   const remaining = Number(db.shipSystemsDirty.count());
-  // Idle ticks write nothing (no queue, no sweep, nothing compiled).
-  if (sweep || compiles > 0n || remaining > 0 || clock.lastQueue !== remaining)
+  // Idle ticks write nothing (no queue, nothing compiled).
+  if (compiles > 0n || remaining > 0 || clock.lastQueue !== remaining)
     db.shipSystemsClock.id.update({
       ...clock,
       compiles: clock.compiles + compiles,

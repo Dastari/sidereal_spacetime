@@ -16,12 +16,21 @@ import { TRANSIT_HOLD_TICKS } from "@sidereal/sim/supercruise";
 import { ZoneBudgetError } from "@sidereal/sim/zones";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import type { Identity } from "spacetimedb";
+import { STEP_MICROS } from "./world-clock";
+import {
+  coast,
+  coasted,
+  openDrift,
+  type DriftDatabase,
+  type Watch,
+} from "./world-drift";
 import {
   stepSystemSpace,
   type SystemFlightControl,
   type SystemActuatorConsumption,
 } from "@sidereal/sim/system-space";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
+import type { Motion } from "@sidereal/sim";
 import type { EvaShipModel } from "@sidereal/sim/eva";
 import {
   contactOutline,
@@ -106,6 +115,8 @@ export interface SharedPhysicsReport {
   changedMotions: number;
   changedOutputs: number;
   impacts: number;
+  /** All three substeps ran, so every coasting body is one step further on. */
+  advanced?: boolean;
 }
 function limited<T>(rows: Iterable<T>, max: number): T[] | undefined {
   const result: T[] = [];
@@ -114,6 +125,19 @@ function limited<T>(rows: Iterable<T>, max: number): T[] | undefined {
     result.push(row);
   }
   return result;
+}
+function motionFields(frame: Motion) {
+  const cell = spatialCell(frame);
+  return {
+    x: frame.x,
+    y: frame.y,
+    vx: frame.vx,
+    vy: frame.vy,
+    heading: frame.heading,
+    omega: frame.omega,
+    cellX: BigInt(cell.cellX),
+    cellY: BigInt(cell.cellY),
+  };
 }
 /** One invocation per fixed world tick/system, never once per observer or ship.
  * All ship inertia, hull offsets and control inputs come from compiled authority.
@@ -143,6 +167,21 @@ export function stepSharedWorld(
       trace: readonly MotionSegment[],
       tick: bigint,
     ): boolean;
+    /** The world step's own clock. Without it the system row keeps the tick itself and
+     * every moving body is written on every step. */
+    clock?: {
+      /** Tick of the step before this one. */
+      previousTick: bigint;
+      /** Physics steps run so far. */
+      steps: number;
+      /** How many steps an unseen coasting body's row may wait. */
+      maxBehind: number;
+      drift: DriftDatabase;
+      /** Asked only when a body coasts. `at` gives a ship's present position. */
+      watch(
+        at: (shipId: string) => { x: number; y: number } | undefined,
+      ): Watch;
+    };
   },
 ): SharedPhysicsReport {
   const report: SharedPhysicsReport = {
@@ -155,28 +194,45 @@ export function stepSharedWorld(
   };
   const system = ctx.db.worldSystem.id.find(systemId);
   if (!system) return report;
-  const sampleTick = ctx.timestamp.microsSinceUnixEpoch / 50_000n;
-  if (system.lastSimulationTick >= sampleTick)
+  const sampleTick = ctx.timestamp.microsSinceUnixEpoch / STEP_MICROS;
+  const { clock } = hooks;
+  const lastTick =
+    clock && clock.previousTick > system.lastSimulationTick
+      ? clock.previousTick
+      : system.lastSimulationTick;
+  if (lastTick >= sampleTick) {
+    // Only a clock that ran backwards needs its tick kept; the step clock follows it back.
+    if (lastTick > sampleTick && lastTick !== system.lastSimulationTick)
+      ctx.db.worldSystem.id.update({ ...system, lastSimulationTick: lastTick });
     return {
       ...report,
-      status: system.lastSimulationTick === sampleTick ? "idle" : "exhausted",
+      status: lastTick === sampleTick ? "idle" : "exhausted",
       reason:
-        system.lastSimulationTick === sampleTick
-          ? "sample-already-applied"
-          : "sample-regressed",
+        lastTick === sampleTick ? "sample-already-applied" : "sample-regressed",
     };
+  }
   hooks.compileDirty();
-  const ships = limited(ctx.db.shipWorldMotion.by_system.filter(systemId), 60);
+  const storedShips = limited(
+    ctx.db.shipWorldMotion.by_system.filter(systemId),
+    60,
+  );
   const descriptions = limited(
     ctx.db.systemBody.by_system.filter(systemId),
     SOLAR_SYSTEM_BODY_LIMIT,
   );
-  if (!ships || !descriptions)
+  if (!storedShips || !descriptions)
     return {
       ...report,
       status: "exhausted",
       reason: "island-admission-budget",
     };
+  const drift =
+    clock &&
+    openDrift(clock.drift, clock.steps, clock.maxBehind, () =>
+      clock.watch((id) => shipRows.get(id)),
+    );
+  /** Present rows. A waiting row is brought up to date here, before anything reads it. */
+  const ships = [...storedShips];
   const rejectIsland = (reason: string): SharedPhysicsReport => {
     // No command was integrated. Clear retained telemetry for the entire island
     // so a rejected initial definition cannot leave another ship's old burn lit.
@@ -201,18 +257,29 @@ export function stepSharedWorld(
     controls: SystemFlightControl[] = [],
     shipRows = new Map<string, ShipMotionRow>(),
     rockRows = new Map<string, BodyMotionRow>(),
-    masses = new Map<string, MassProperties>();
-  for (const ship of ships) {
+    masses = new Map<string, MassProperties>(),
+    stored = new Map<string, { row: Motion; tick: bigint; behind: number }>();
+  for (const [index, storedShip] of storedShips.entries()) {
+    let ship = storedShip;
     if (ship.systemId !== systemId || !ctx.db.ship.id.find(ship.shipId))
       return rejectIsland("invalid-system-ship");
     const definition = hooks.definitionForShip(ship.shipId);
     if (definition.status === "invalid") return rejectIsland(definition.reason);
+    const mass = definition.mass;
+    const behind = drift?.behind(ship.shipId, ship.serverTick) ?? 0;
+    let motion = toCenterOfMassMotion(ship, mass);
+    stored.set(ship.shipId, { row: ship, tick: ship.serverTick, behind });
+    if (behind) {
+      motion = coast(motion, behind);
+      ship = ships[index] = {
+        ...ship,
+        ...motionFields(toAuthoredFrameMotion(motion, mass)),
+      };
+    }
     shipRows.set(ship.shipId, ship);
-    masses.set(ship.shipId, definition.mass);
+    masses.set(ship.shipId, mass);
     const model = hooks.hullForShip?.(ship.shipId);
     const berth = hooks.stationKeeping?.(ship.shipId);
-    const mass = definition.mass;
-    const motion = toCenterOfMassMotion(ship, mass);
     bodies.push({
       ...motion,
       ...definition.hull,
@@ -376,9 +443,13 @@ export function stepSharedWorld(
       stars.push({ x: star.x, y: star.y, radius: body.radius });
     }
     if (body.kind !== "asteroid") continue;
-    const motion = ctx.db.bodyWorldMotion.bodyId.find(body.id);
+    let motion = ctx.db.bodyWorldMotion.bodyId.find(body.id);
     if (!motion || motion.systemId !== systemId)
       return rejectIsland("missing-body-motion");
+    const behind = drift?.behind(body.id, motion.serverTick) ?? 0;
+    stored.set(body.id, { row: motion, tick: motion.serverTick, behind });
+    if (behind)
+      motion = { ...motion, ...motionFields(coast({ ...motion }, behind)) };
     rockRows.set(body.id, motion);
     bodies.push({
       ...motion,
@@ -428,21 +499,27 @@ export function stepSharedWorld(
     recordEngineHeat(ships, overdriven, result.commands, hooks.afterburner);
   hooks.recordConsumption(sampleTick, result.consumption);
   const changed = new Set(result.changedBodyIds);
+  report.advanced = !result.exhausted;
+  const before = new Map(bodies.map((body) => [body.id, body]));
   for (const body of result.bodies) {
-    if (!changed.has(body.id)) continue;
+    const old = stored.get(body.id)!;
+    if (!changed.has(body.id) && !old.behind) continue;
     const mass = masses.get(body.id);
-    const frame = mass ? toAuthoredFrameMotion(body, mass) : body;
-    const cell = spatialCell(frame),
-      motion = {
-        x: frame.x,
-        y: frame.y,
-        vx: frame.vx,
-        vy: frame.vy,
-        heading: frame.heading,
-        omega: frame.omega,
-        cellX: BigInt(cell.cellX),
-        cellY: BigInt(cell.cellY),
-      };
+    const motion = motionFields(
+      mass ? toAuthoredFrameMotion(body, mass) : body,
+    );
+    // Nothing pushed it, so its stored start value still says where it is.
+    if (
+      drift &&
+      report.advanced &&
+      !flights.has(body.id) &&
+      coasted(before.get(body.id)!, body) &&
+      drift.mayWait(body.id, old.row, motion, old.behind + 1)
+    ) {
+      drift.wait(body.id, old.tick, old.behind + 1);
+      continue;
+    }
+    drift?.settle(body.id);
     const ship = shipRows.get(body.id),
       rock = rockRows.get(body.id);
     if (ship)
@@ -459,6 +536,8 @@ export function stepSharedWorld(
       });
     report.changedMotions++;
   }
+  if (drift)
+    for (const id of drift.ids()) if (!stored.has(id)) drift.settle(id);
   const outputs = new Map(
     result.commands.map((command) => [
       command.bodyId,
@@ -500,13 +579,11 @@ export function stepSharedWorld(
       else ctx.db.actuatorOutput.insert(row);
       report.changedOutputs++;
     }
-  // One small clock write per active system sample; completely idle samples do
-  // not write. Admission motion stamps are not proof that physics has run.
+  // The step clock already says this sample ran. Without one, write one small clock
+  // per active sample. Admission motion stamps are not proof that physics has run.
   if (
-    report.changedMotions ||
-    report.changedOutputs ||
-    consumed ||
-    zonesChanged
+    !clock &&
+    (report.changedMotions || report.changedOutputs || consumed || zonesChanged)
   )
     ctx.db.worldSystem.id.update({ ...system, lastSimulationTick: sampleTick });
   return report;

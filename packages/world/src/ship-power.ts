@@ -40,6 +40,8 @@ import {
   persistedServiceRoutesOf,
 } from "./ship-service-routes";
 import { allocateShipChannelViaRoutes } from "@sidereal/sim/ship-service-routes";
+import { emptyWindow } from "./simulation-stats";
+import { lastStepMicros, STEP_MICROS } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -218,7 +220,7 @@ export function installPrefabPower(ctx: Context, shipId: string) {
   else {
     // The caller may already have dropped the solved row, so the marker takes
     // over from the fleet clock. A reinstall can never solve one tick twice.
-    const fleetTick = ctx.db.shipPowerClock.id.find(0)?.lastTick ?? 0n;
+    const fleetTick = fleetSolve(ctx.db)?.tick ?? 0n;
     const policy =
       marker.policy === "legacy-pending" ? "issued" : marker.policy;
     const lastSolvedTick =
@@ -414,16 +416,17 @@ export function replaceInstalledPowerDevice(
     ctx,
     shipId,
     ctx.db.shipPowerState.shipId.find(shipId),
-    ctx.db.shipPowerClock.id.find(0)?.lastTick ?? 0n,
+    fleetSolve(ctx.db)?.tick ?? 0n,
   );
   markShipSystemsDirty(ctx, shipId, "refit");
   markShipFlightDirty(ctx, shipId);
 }
 /** No wall-clock catch-up: server downtime freezes energy; repeat schedule calls solve once.
  *
- * `shipPowerClock.lastTick` is the shared freshness stamp. When this returns, every
- * remaining `shipPowerState` row was solved at that tick; a ship that was skipped, failed
- * or left the island has no row. An idle ship therefore needs no write of its own. */
+ * `fleetSolve` is the shared freshness stamp. When this returns, every remaining
+ * `shipPowerState` row was solved then; a ship that was skipped, failed or left the island
+ * has no row. An idle ship therefore needs no write of its own, and the stamp itself is
+ * the world step's own clock row. */
 export function stepShipPower(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch,
     tick = now / 50_000n;
@@ -433,7 +436,9 @@ export function stepShipPower(ctx: Context) {
     legacyCutoffMicros: now,
     lastTick: 0n,
     admissionValid: true,
+    solvedMicros: 0n,
   };
+  const last = fleetSolve(ctx.db) ?? { tick: 0n, micros: 0n };
   const admitted = [];
   for (const motion of ctx.db.shipWorldMotion.by_system.filter(
     SHARED_SYSTEM_SEED.systemId,
@@ -444,17 +449,22 @@ export function stepShipPower(ctx: Context) {
   const valid = admitted.length <= SHARED_SYSTEM_MAX_SHIPS;
   // Nothing solves during an overflow, so the stamp must not advance. It also never
   // goes back: rows solved ahead of a rewound clock stay in the future and are refused.
+  // A repeated tick keeps its first solve time, so the repeat cannot extend its 100 ms life.
   const nextClock = {
     ...clock,
-    lastTick: valid && tick > clock.lastTick ? tick : clock.lastTick,
+    ...(valid && tick > last.tick
+      ? {}
+      : { lastTick: last.tick, solvedMicros: last.micros }),
     admissionValid: valid,
   };
   if (!existingClock) ctx.db.shipPowerClock.insert(nextClock);
   else if (
     nextClock.lastTick !== clock.lastTick ||
+    nextClock.solvedMicros !== clock.solvedMicros ||
     nextClock.admissionValid !== clock.admissionValid
   )
     ctx.db.shipPowerClock.id.update(nextClock);
+  stampWorldStep(ctx.db, now);
   if (!valid) {
     // Invalid historical/manual admission already exceeds the physics contract. Fail the
     // entire fleet closed, never integrate a partial island or throw the character/world tick.
@@ -506,12 +516,12 @@ export function stepShipPower(ctx: Context) {
       ctx.db.shipSystemsDirty.shipId.find(shipId) ||
       row.instanceRevision !== instance.revision
     ) {
-      invalidate(ctx, shipId, previous, clock.lastTick);
+      invalidate(ctx, shipId, previous, last.tick);
       continue;
     }
     // A stored row was last solved at the previous fleet stamp, whatever its own tick says.
     const lastSolvedTick = previous
-      ? solvedTickOf(previous, clock.lastTick)
+      ? solvedTickOf(previous, last.tick)
       : marker.lastSolvedTick;
     if (
       previous &&
@@ -519,14 +529,6 @@ export function stepShipPower(ctx: Context) {
       previous.inputHash === row.inputHash &&
       previous.instanceRevision === instance.revision
     ) {
-      // A repeated schedule call moves the shared solve time without solving. Pin the
-      // real solve time on the row, so the repeat cannot extend its 100 ms life.
-      if (previous.tick < lastSolvedTick)
-        ctx.db.shipPowerState.shipId.update({
-          ...previous,
-          tick: lastSolvedTick,
-          solvedMicros: solvedMicrosOf(ctx, previous, clock.lastTick),
-        });
       current.add(shipId);
       continue;
     }
@@ -534,7 +536,7 @@ export function stepShipPower(ctx: Context) {
     const compiled = compile(ctx, pinned, serviceRoutes);
     if (compiled.inputHash !== row.inputHash) {
       markShipSystemsDirty(ctx, shipId, "backfill");
-      invalidate(ctx, shipId, previous, clock.lastTick);
+      invalidate(ctx, shipId, previous, last.tick);
       continue;
     }
     const installed = initializeLegacy(ctx, marker, binding.catalog, compiled);
@@ -813,7 +815,7 @@ export function stepShipPower(ctx: Context) {
   // that left the island. The count keeps the normal step from decoding every row again.
   if (ctx.db.shipPowerState.count() !== BigInt(current.size))
     for (const row of [...ctx.db.shipPowerState.iter()])
-      if (!current.has(row.shipId)) dropSolve(ctx, row, clock.lastTick);
+      if (!current.has(row.shipId)) dropSolve(ctx, row, last.tick);
 }
 /** Everything a consumer reads except when it was solved. */
 function sameSolve(a: StateRow, b: StateRow) {
@@ -832,20 +834,33 @@ function sameSolve(a: StateRow, b: StateRow) {
 function solvedTickOf(row: { tick: bigint }, fleetTick: bigint) {
   return row.tick > fleetTick ? row.tick : fleetTick;
 }
-/** Exact server time of the solve behind a stored row. A changed row carries it. An
- * unchanged row was solved again by the last fleet step, whose schedule time the same
- * transaction stored in `simulationWindow`. Without that evidence assume the start of
- * the tick: never later than the solve, so it can only shorten the row's life. */
-function solvedMicrosOf(
-  ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
-  row: { tick: bigint; solvedMicros: bigint },
-  fleetTick: bigint,
-) {
-  if (row.tick >= fleetTick) return row.solvedMicros;
-  const last = ctx.db.simulationWindow?.id.find(0)?.last;
-  return last !== undefined && last / 50_000n === fleetTick
-    ? last
-    : fleetTick * 50_000n;
+/** When the whole admitted fleet was last solved. That is the last world step, unless the
+ * power clock row holds a later or a kept solve (see the table). A row from before
+ * `solvedMicros` existed gives only its tick: use the step in that tick, or its start,
+ * which is never later than the solve and so can only shorten a row's life. */
+export function fleetSolve(db: ReadContext["db"]) {
+  const clock = db.shipPowerClock.id.find(0);
+  if (!clock) return undefined;
+  const step = lastStepMicros(db);
+  const stepTick = step === undefined ? undefined : step / STEP_MICROS;
+  if (step && stepTick! > clock.lastTick && clock.admissionValid)
+    return { tick: stepTick!, micros: step };
+  return {
+    tick: clock.lastTick,
+    micros:
+      clock.solvedMicros ||
+      (step && stepTick === clock.lastTick
+        ? step
+        : clock.lastTick * STEP_MICROS),
+  };
+}
+/** The fleet solve is part of this world step. The end of the step writes the same row
+ * again with its statistics, which costs nothing extra in one transaction. */
+function stampWorldStep(db: Db, now: bigint) {
+  const window = db.simulationWindow.id.find(0);
+  if (!window) db.simulationWindow.insert(emptyWindow(now, 0));
+  else if (window.last !== now)
+    db.simulationWindow.id.update({ ...window, last: now });
 }
 /** Remove a solve. The marker keeps its tick, so a later solve neither repeats this
  * tick nor loses the flight impulse that still has to be paid for. */
@@ -892,14 +907,14 @@ function matchedSolve(
   instance?: InstanceRow,
 ) {
   const row = ctx.db.shipPowerState.shipId.find(shipId);
-  const clock = ctx.db.shipPowerClock.id.find(0);
   if (
     !row ||
-    !clock?.admissionValid ||
+    !ctx.db.shipPowerClock.id.find(0)?.admissionValid ||
     row.tick !== row.solvedMicros / 50_000n ||
     ctx.db.shipSystemsDirty.shipId.find(shipId)
   )
     return undefined;
+  const fleet = fleetSolve(ctx.db)!;
   const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
   // Last, because it decodes the whole ship document.
   const revision = (instance ?? ctx.db.constructionInstance.id.find(shipId))
@@ -914,11 +929,11 @@ function matchedSolve(
   return {
     row: {
       ...row,
-      tick: solvedTickOf(row, clock.lastTick),
-      solvedMicros: solvedMicrosOf(ctx, row, clock.lastTick),
+      tick: solvedTickOf(row, fleet.tick),
+      solvedMicros: row.tick >= fleet.tick ? row.solvedMicros : fleet.micros,
     },
     // Only a rewound or missing step can leave a row ahead of the fleet stamp.
-    ahead: row.tick > clock.lastTick,
+    ahead: row.tick > fleet.tick,
   };
 }
 /** Enqueue timestamps can precede a committed scheduled solve by microseconds.

@@ -356,7 +356,9 @@ test("committed solve tolerates bounded enqueue timestamp inversion; stale, impo
   });
   expect(prefabPowerReady(at(row.solvedMicros), "ship")).toBe(false);
   f.db.shipPowerState.shipId.update(row);
-  f.db.shipPowerClock.id.update({ ...clock, lastTick: row.tick - 1n });
+  const step = { ...f.db.simulationWindow.id.find(0) };
+  f.db.simulationWindow.id.update({ ...step, last: step.last - 50_000n });
+  expect(f.db.shipPowerClock.id.find(0)).toEqual(clock);
   expect(prefabPowerReady(at(row.solvedMicros), "ship")).toBe(false);
   f.db.shipPowerClock.id.delete(0);
   expect(prefabPowerReady(at(row.solvedMicros), "ship")).toBe(false);
@@ -1584,7 +1586,7 @@ function settle(f: ReturnType<typeof fixture>) {
 }
 
 test.each(["fed.s.wren", "fed.l.bastion"])(
-  "%s decodes its document once per tick and an idle fleet writes only the shared clock",
+  "%s decodes its document once per tick and an idle fleet writes only the step clock",
   (prefab) => {
     const f = fixture(prefabById(prefab)!);
     const ships = ["ship"];
@@ -1616,7 +1618,7 @@ test.each(["fed.s.wren", "fed.l.bastion"])(
       expect(reads["constructionInstance.find"]).toBe(ships.length);
       expect(reads["shipPowerDevice.filter"]).toBe(ships.length);
       expect(reads["shipPowerState.iter"]).toBeUndefined();
-      expect(writes).toEqual({ "shipPowerClock.update": 1 });
+      expect(writes).toEqual({ "simulationWindow.update": 1 });
     }
     expect(f.db.shipPowerInstallation.rows).toEqual(markers);
     // Skipped writes still report the last solve to every consumer.
@@ -1679,7 +1681,12 @@ test("a repeated step in one tick cannot extend the age of an unchanged solve", 
   settle(f);
   const first = f.ctx.timestamp.microsSinceUnixEpoch + 51_000n;
   scheduleAt(f, first);
+  const m = meter(f);
   scheduleAt(f, first + 40_000n);
+  // The repeat keeps the first solve time once, for the whole fleet (#501).
+  expect(m.take().writes).toMatchObject({ "shipPowerClock.update": 1 });
+  scheduleAt(f, first + 45_000n);
+  expect(m.take().writes["shipPowerState.update"]).toBeUndefined();
   expect(prefabPowerReady(at(f, first + 100_000n), "ship")).toBe(true);
   expect(prefabPowerReady(at(f, first + 100_001n), "ship")).toBe(false);
 });
@@ -1705,6 +1712,7 @@ test("the shared clock never vouches for a ship that left the island, an overflo
   f.tick();
   expect(prefabPowerReady(f.ctx, "ship")).toBe(true);
   const clock = { ...f.db.shipPowerClock.id.find(0) };
+  const lastSolve = f.ctx.timestamp.microsSinceUnixEpoch;
   for (let i = 0; i < 60; i++)
     f.db.shipWorldMotion.insert({
       shipId: `extra-${i}`,
@@ -1714,6 +1722,8 @@ test("the shared clock never vouches for a ship that left the island, an overflo
   f.tick();
   expect(f.db.shipPowerClock.id.find(0)).toEqual({
     ...clock,
+    lastTick: lastSolve / 50_000n,
+    solvedMicros: lastSolve,
     admissionValid: false,
   });
   expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
