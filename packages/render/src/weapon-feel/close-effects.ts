@@ -158,12 +158,17 @@ export function createCloseEffects(kit: EffectKit) {
         });
       line(1, arc.lifeS, 0);
       line(0.75, arc.lifeS * 0.6, 0.03, 0.7);
-      for (let k = 1; k <= 3; k++)
+      // Close enough together to lie on the deck as one band.
+      const spots = Math.min(
+        7,
+        Math.max(2, Math.round(Vector3.Distance(from, ray.end) / 0.8)),
+      );
+      for (let k = 1; k <= spots; k++)
         pool(
           shock,
-          from.x + ((ray.end.x - from.x) * k) / 4,
+          from.x + ((ray.end.x - from.x) * k) / (spots + 1),
           deck,
-          from.z + ((ray.end.z - from.z) * k) / 4,
+          from.z + ((ray.end.z - from.z) * k) / (spots + 1),
           arc.pool.radiusM,
           arc.lifeS,
           arc.pool.power,

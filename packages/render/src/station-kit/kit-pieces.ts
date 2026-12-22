@@ -1,0 +1,418 @@
+/**
+ * The station kit in place of core's plain boxes: overrides for
+ * `createStationPieces`. Kit pieces look to -Y; core's room lies at +Y, so
+ * faces are turned half round and laid from their far end.
+ */
+import type {
+  StationGlassPart,
+  StationOpeningSpec,
+  StationPieceSet,
+  StationWallSpec,
+} from "../station/pieces";
+import type { StationSink } from "../station/geometry";
+import type { StationRoomStyle } from "../station/layout";
+import type { StationKit, StationKitLayer } from "./kit-file";
+import {
+  floorBorder,
+  floorTiles,
+  glassRun,
+  hullDecals,
+  hullRunWith,
+  hullStripe,
+  kitRandom,
+  leafPanels,
+  lowRun,
+  plainRun,
+  portalFor,
+  roofTiles,
+  wallRun,
+  type KitRun,
+} from "./runs";
+
+/** Optional facts about an outer wall; without them it is still valid. */
+export interface StationKitHints {
+  /** Starts of 3 m panels that hold a ship component, metres along the wall. */
+  emitters?: readonly number[];
+}
+type Kinds =
+  | "floor"
+  | "floorGrate"
+  | "wall"
+  | "wallPost"
+  | "windowRib"
+  | "opening"
+  | "nameHeader"
+  | "counter"
+  | "pane"
+  | "doorLeaf"
+  | "railing"
+  | "voidEdge"
+  | "windowWall"
+  | "hull"
+  | "hullGlass"
+  | "roof"
+  | "roofGlass"
+  | "roofEdge";
+
+export function stationKitPieces(
+  kit: StationKit,
+  /** 1 draws the outside with its far version. */
+  options: { hullLod?: 0 | 1 } = {},
+): Pick<StationPieceSet, Kinds> {
+  /** A run of faces that look to +Y, from `start` along +X. */
+  const faces = (
+    sink: StationSink,
+    runs: KitRun[],
+    start = 0,
+    layer: StationKitLayer = "solid",
+  ) => {
+    for (const { id, at, length, stretch } of runs)
+      kit.stamp(sink, id, start + at + length, 0, 0, Math.PI, {
+        stretch: [stretch, 1, 1],
+        layer,
+      });
+  };
+  /** Letters up to 3.1 m high, their middle at the origin of the sink. */
+  const sectionNumber = (sink: StationSink, section: string) => {
+    const gap = 0.22,
+      text = [...section],
+      width = (letter: string) => (LETTER_WIDTH[letter] ?? 1.42) + gap,
+      total = text.reduce((sum, letter) => sum + width(letter), 0) - gap,
+      size = Math.min(1.35, 5.2 / total);
+    let x = -total / 2;
+    for (const letter of text) {
+      kit.stamp(
+        sink,
+        `decal.char.${letter.toLowerCase()}`,
+        x * size,
+        0,
+        2.45 - 2 * size,
+        0,
+        {
+          stretch: [size, 1, size],
+          lod: options.hullLod,
+        },
+      );
+      x += width(letter);
+    }
+  };
+  return {
+    floor(sink, spec) {
+      const { w, d, bay, seed, style, walls = [], street } = spec,
+        columns = Math.max(1, Math.round(w)),
+        rows = Math.max(1, Math.round(d)),
+        look = style ?? (bay ? "bay" : "public"),
+        from = seed ?? columns * 31 + rows,
+        shade = FLOOR_LIGHT[look],
+        kind =
+          Math.min(columns, rows) < 6
+            ? undefined
+            : look === "works" || look === "bay"
+              ? "works"
+              : look === "public"
+                ? street && Math.min(columns, rows) >= 8
+                  ? "street"
+                  : "shop"
+                : undefined,
+        border = kind && floorBorder(columns, rows, kind, walls, from);
+      for (const { id, at, y, stretch, turn } of border?.parts ?? [])
+        kit.stamp(sink, id, at, y, 0, (turn * Math.PI) / 2, {
+          stretch: [stretch, 1, 1],
+          shade: id.startsWith("floor.mark") ? undefined : shade,
+        });
+      const tone = kitRandom(from + 23);
+      for (const tile of floorTiles(
+        columns,
+        rows,
+        look,
+        from,
+        border?.taken,
+        kind === "street" ? 2 : kind === "shop" ? 1 : 0,
+      ))
+        kit.stamp(sink, tile.id, tile.x, tile.y, 0, 0, {
+          // Here and there a dark field, so that a street is no plain sheet.
+          shade:
+            kind === "street" && tile.size === 4 && tone() < 0.14
+              ? shade * 0.72
+              : shade,
+        });
+    },
+    floorGrate(sink, { w, d }) {
+      const along = w >= d ? sink : sink.at(w, 0, 0, Math.PI / 2);
+      for (const { id, at, stretch } of plainRun(
+        "floor.grate.run",
+        Math.max(w, d),
+      ))
+        kit.stamp(along, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
+    },
+    wall(sink, spec) {
+      const { length, low, seed, style, plain } = spec;
+      faces(
+        sink,
+        low
+          ? lowRun(length, seed ?? Math.round(length * 8))
+          : wallRun(length, seed ?? Math.round(length * 8), style, plain),
+      );
+    },
+    wallPost(sink, { low }) {
+      kit.stamp(
+        sink,
+        low ? "post.corner.low" : "post.corner",
+        0,
+        0,
+        0,
+        Math.PI,
+      );
+    },
+    windowRib(sink, { low }) {
+      if (!low) kit.stamp(sink, "face.rib.1", 0.5, 0, 0, Math.PI);
+    },
+    opening(sink, { width, kind, low }: StationOpeningSpec) {
+      const half = width / 2;
+      if (kind === "window") {
+        faces(
+          sink,
+          low ? lowRun(width, Math.round(width * 8)) : plainWindow(width),
+          -half,
+        );
+        return;
+      }
+      if (low) {
+        // Turned round, the left jamb of the piece stands at the far end.
+        kit.stamp(sink, "face.jamb.low.l", half, 0, 0, Math.PI);
+        kit.stamp(sink, "face.jamb.low.r", -half, 0, 0, Math.PI);
+        return;
+      }
+      const portal = portalFor(kit, kind, width);
+      if (portal)
+        for (const layer of ["solid", "signal"] as const)
+          kit.stamp(sink, portal.id, half, 0, 0, Math.PI, {
+            stretch: [portal.stretch, 1, 1],
+            layer,
+          });
+    },
+    // The board is part of the frame; its socket is `sign.header`.
+    nameHeader() {},
+    counter(sink, { width }) {
+      const length = width / 2 - 0.14 - 0.9;
+      if (length < 0.4) return;
+      const count = Math.max(1, Math.round(length));
+      for (const start of [-width / 2 + 0.14, 0.9])
+        for (let i = 0; i < count; i++)
+          kit.stamp(
+            sink,
+            "desk.front.1",
+            start + (i * length) / count,
+            0,
+            0,
+            0,
+            {
+              stretch: [length / count, 1, 1],
+            },
+          );
+    },
+    /** A window has a sill at 1.1 m, a glass wall starts lower. */
+    pane(sink, { width, from }) {
+      faces(
+        sink,
+        from < 1 ? glassFaces(width) : plainWindow(width),
+        -width / 2,
+        "clear",
+      );
+    },
+    /** Inside of an outer wall of glass. */
+    windowWall(sink, { length, low }) {
+      faces(
+        sink,
+        low ? lowRun(length, Math.round(length * 8)) : glassFaces(length),
+      );
+    },
+    /** One half, closed: from the jamb at 0 to the meeting edge at `width`. */
+    doorLeaf(sink, { width, kind }) {
+      for (const panel of leafPanels(kit, kind, width * 2))
+        kit.stamp(sink, panel.id, width - panel.from, panel.y, 0, Math.PI, {
+          stretch: [panel.width / kit.piece(panel.id)!.cells[0], 1, 1],
+        });
+    },
+    railing(sink, { length }) {
+      for (const { id, at, stretch } of plainRun("rail", length))
+        kit.stamp(sink, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
+    },
+    /** Hull pieces look to -Y like core's hull: outside is outside. */
+    hull(sink, spec) {
+      const {
+        length,
+        seed,
+        glass,
+        emitters = [],
+      } = spec as typeof spec & StationKitHints;
+      const from = seed ?? Math.round(length * 8),
+        run = hullRunWith(
+          length,
+          from,
+          emitters.map((at) => ({ id: "hull.emitter.3", at, width: 3 })),
+          glass,
+          spec.section !== undefined,
+        );
+      for (const { id, at, stretch } of [
+        ...run,
+        ...hullDecals(run, from),
+        ...(spec.stripe ? hullStripe(run) : []),
+      ]) {
+        // Windows show a lit room; pieces without glass have no such layer.
+        for (const layer of ["solid", "glow"] as const)
+          kit.stamp(sink, id, at, 0, 0, 0, {
+            stretch: [stretch, 1, 1],
+            lod: options.hullLod,
+            layer,
+          });
+        if (id === "hull.number.8" && spec.section)
+          sectionNumber(sink.at(at + 5 * stretch, 0), spec.section);
+      }
+    },
+    /** Outside of a glass wall: tall panes, a rib where two groups meet. */
+    hullGlass(sink, { length, part }) {
+      for (const { id, at, stretch } of glassRun(length))
+        kit.stamp(sink, id, at, 0, 0, 0, {
+          stretch: [stretch, 1, 1],
+          lod: options.hullLod,
+          layer: GLASS_LAYER[part],
+        });
+    },
+    roof(sink, { w, d, room, bay, clear }) {
+      let seed = w * 31 + d;
+      for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
+      // A slab closes the roof and shows as seams between sheets of 4 m, small
+      // enough for lamp light to fade over them. The plates lie on those.
+      sink.box("metal", [0, 0, -0.5], [w, d, -0.03], {
+        skip: "d",
+        shade: ROOF_DECK * 0.35,
+      });
+      const tone = kitRandom(seed + 17),
+        columns = Math.max(1, Math.round(w / 4)),
+        rows = Math.max(1, Math.round(d / 4));
+      for (let i = 0; i < columns; i++)
+        for (let j = 0; j < rows; j++) {
+          const x = (i * w) / columns,
+            y = (j * d) / rows;
+          sink.plate(
+            "metal",
+            [
+              [x + 0.03, y + 0.03],
+              [x + w / columns - 0.03, y + 0.03],
+              [x + w / columns - 0.03, y + d / rows - 0.03],
+              [x + 0.03, y + d / rows - 0.03],
+            ],
+            0,
+            ROOF_DECK * (0.85 + 0.3 * tone()),
+          );
+        }
+      for (const { id, x, y, z, stretch } of roofTiles(w, d, seed, bay, clear))
+        for (const layer of ["solid", "glow"] as const)
+          kit.stamp(sink, id, x, y, z, 0, {
+            stretch,
+            lod: options.hullLod,
+            layer,
+            shade: id.startsWith("roof.armour")
+              ? 0.84 + 0.2 * tone()
+              : undefined,
+          });
+      if (bay && Math.min(w, d) >= 6)
+        for (const [x, y, turn, length] of [
+          [1, 1, 0, w - 2],
+          [w - 1, d - 1, Math.PI, w - 2],
+        ] as const)
+          for (const run of plainRun("roof.bay.rail", length, [4, 2]))
+            kit.stamp(sink.at(x, y, 0, turn), run.id, run.at, -1, 0, 0, {
+              stretch: [run.stretch, 1, 1],
+              lod: options.hullLod,
+            });
+    },
+    /** A dome over a large square, else a grid of roof lights in a curb. */
+    roofGlass(sink, { w, d, part }) {
+      const layer = GLASS_LAYER[part],
+        lod = options.hullLod;
+      if (Math.min(w, d) >= 18) {
+        const [a, b] = [w / 36, d / 36],
+          height = Math.min(a, b);
+        for (const [turn, x, y] of [
+          [0, a, b],
+          [Math.PI / 2, b, a],
+          [Math.PI, a, b],
+          [-Math.PI / 2, b, a],
+        ] as const)
+          kit.stamp(sink, "roof.dome.quarter", w / 2, d / 2, 0, turn, {
+            stretch: [x, y, height],
+            lod,
+            layer,
+          });
+        return;
+      }
+      const columns = Math.max(1, Math.round(w / 4)),
+        rows = Math.max(1, Math.round(d / 4)),
+        [x, y] = [w / columns, d / rows];
+      for (let i = 0; i < columns; i++)
+        for (let j = 0; j < rows; j++)
+          kit.stamp(sink, "roof.glass.4x4", i * x, j * y, 0, 0, {
+            stretch: [x / 4, y / 4, 1],
+            lod,
+            layer,
+          });
+    },
+    roofEdge(sink, { length }) {
+      for (const { id, at, stretch } of plainRun("hull.lip", length))
+        kit.stamp(sink, id, at, 0, 0, 0, {
+          stretch: [stretch, 1, 1],
+          lod: options.hullLod,
+        });
+    },
+    voidEdge(sink, { length }) {
+      for (const { id, at, stretch } of plainRun("edge.deck", length))
+        kit.stamp(sink, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
+    },
+  };
+}
+/** How light the floors lie under the deck's soft light. */
+const FLOOR_LIGHT = {
+  public: 1.25,
+  medical: 1.4,
+  garden: 1.6,
+  bay: 1.15,
+  works: 1.5,
+} as const satisfies Record<StationRoomStyle, number>;
+/** Shade of the bare roof between the plates: dark grey, never black. */
+const ROOF_DECK = 0.3;
+const LETTER_WIDTH: Record<string, number> = {
+  1: 0.95,
+  I: 0.62,
+  M: 2.05,
+  W: 2.45,
+};
+const GLASS_LAYER = {
+  frame: "solid",
+  glow: "glow",
+  clear: "clear",
+} as const satisfies Record<StationGlassPart, StationKitLayer>;
+const glassFaces = (length: number) => plainWindow(length, "face.glass");
+/** Windows come up to 4 m wide; wider ones are laid side by side. */
+function plainWindow(width: number, name = "face.window"): KitRun[] {
+  const whole = Math.max(1, Math.round(width)),
+    parts: number[] = [];
+  for (let left = whole; left > 0;) {
+    const n = left > 4 ? (left === 5 ? 3 : 4) : left;
+    parts.push(n);
+    left -= n;
+  }
+  const stretch = width / whole;
+  let at = 0;
+  return parts.map((n) => {
+    const run = {
+      id: `${name}.${n}`,
+      at,
+      length: n * stretch,
+      stretch,
+    };
+    at += n * stretch;
+    return run;
+  });
+}

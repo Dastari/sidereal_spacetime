@@ -872,6 +872,7 @@ export default function App({
             id: stationHere.stationId,
             planId: stationHere.planId,
             planRevision: stationHere.planRevision,
+            factionId: stationHere.factionId,
           }
         : undefined,
     authoredFlightEffects: true,
@@ -2490,9 +2491,9 @@ export default function App({
             document.hidden ||
             entryBlocked.current
           )
-            return;
-          const power = current.db.ownShipPower.shipId.find(actorNow.shipId);
-          return power?.corePowered ? power.tick : undefined;
+            return false;
+          return !!current.db.ownShipPower.shipId.find(actorNow.shipId)
+            ?.corePowered;
         },
       ),
     );
