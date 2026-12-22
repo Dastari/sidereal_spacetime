@@ -297,7 +297,6 @@ const theme = [
   "aurelian",
   "industrial",
   "crystalline",
-  "security",
 ].includes(faction)
   ? faction
   : "industrial";

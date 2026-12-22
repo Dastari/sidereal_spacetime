@@ -1,6 +1,7 @@
 import {
   canOccupyDeck,
   sweepDeckCircle,
+  walkDeckCircle,
   withoutPenetratedObstacles,
   type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
@@ -139,7 +140,13 @@ export function createWalkPrediction() {
     settling = steppingBack = false;
     sinceAccepted = unanswered = settledFor = stuck = 0;
   }
-  function walk(deck: DeckCollisionFrame, from: Point, delta: Point): Point {
+  /** `sweep` moves the drawn body; the default walks, slower on a stair. */
+  function walk(
+    deck: DeckCollisionFrame,
+    from: Point,
+    delta: Point,
+    sweep = walkDeckCircle,
+  ): Point {
     if (!delta[0] && !delta[1]) return from;
     let frame = deck;
     // A long correction can leave the cached part; test it on the whole deck.
@@ -159,7 +166,7 @@ export function createWalkPrediction() {
     };
     // The server leaves an unsupported body where it is.
     if (!canOccupyDeck(open, start, BODY_RADIUS_M)) return from;
-    return sweepDeckCircle(open, start, delta, BODY_RADIUS_M).position;
+    return sweep(open, start, delta, BODY_RADIUS_M).position;
   }
   const head = (): Point => {
     const last = steps.at(-1);
@@ -449,7 +456,12 @@ export function createWalkPrediction() {
       }
       const goal: Point = [at[0] + ox, at[1] + oy];
       const from: Point = [shown.localX, shown.localY];
-      const to = walk(frame, from, [goal[0] - from[0], goal[1] - from[1]]);
+      const to = walk(
+        frame,
+        from,
+        [goal[0] - from[0], goal[1] - from[1]],
+        sweepDeckCircle,
+      );
       // Never draw the body through a wall, but do not leave it caught behind one.
       const caught = Math.hypot(goal[0] - to[0], goal[1] - to[1]) > 0.01;
       stuck = caught ? stuck + seconds : 0;
