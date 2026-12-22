@@ -1,0 +1,1519 @@
+{
+  "revision": "military-guns-r002",
+  "status": "provisional, not owner-approved",
+  "sourceCommit": "e6ee06d230380951ace3dae006cad47074e02f5a",
+  "items": {
+    "item.wicket_ballistic": {
+      "class": "pistol",
+      "two_handed": false,
+      "holster": "hip.R",
+      "handScale": 1.0,
+      "files": {
+        "lod0": {
+          "file": "items/wicket_ballistic.glb",
+          "sha256": "ccb1d60e2dc98ad559a5d281c9ae83cf8f12d0f3d3709ed5959ae80fd829bf12",
+          "bytes": 121116,
+          "tris": 1548
+        },
+        "lod1": {
+          "file": "items/wicket_ballistic.lod1.glb",
+          "sha256": "300ffa3a15caed457f1c3ce7e9df52bd0ec6d61f9fd1992edc6f48ac2e23cf60",
+          "bytes": 36656,
+          "tris": 360
+        }
+      },
+      "palette": {
+        "suit_primary": "#4f7a86",
+        "accent": "#d9d5c8",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.hasp_ballistic": {
+      "class": "pistol",
+      "two_handed": false,
+      "holster": "hip.R",
+      "handScale": 1.0,
+      "files": {
+        "lod0": {
+          "file": "items/hasp_ballistic.glb",
+          "sha256": "e3b7a0fddde7102ed63799f12f87620e8f9449fe8bf310098fc588f408e45c2e",
+          "bytes": 120956,
+          "tris": 1578
+        },
+        "lod1": {
+          "file": "items/hasp_ballistic.lod1.glb",
+          "sha256": "0cce52b5d0e027ce20ce23044ebf24f3e5c7b4686fc619393f52999aa94caf3d",
+          "bytes": 39072,
+          "tris": 390
+        }
+      },
+      "palette": {
+        "suit_primary": "#a08a52",
+        "accent": "#b4531f",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [21, 0.3],
+              [26, 2],
+              [30, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.tenon_ballistic": {
+      "class": "pistol",
+      "two_handed": false,
+      "holster": "hip.R",
+      "handScale": 1.0,
+      "files": {
+        "lod0": {
+          "file": "items/tenon_ballistic.glb",
+          "sha256": "99862de5ff9cb5bf80085759ac863d83b84555b48d9db193e488ed239cbc4bbf",
+          "bytes": 163184,
+          "tris": 2066
+        },
+        "lod1": {
+          "file": "items/tenon_ballistic.lod1.glb",
+          "sha256": "d276cd5ebe4e9bb16dc6909c1a988f45ca3ff186c9e00de8942ba9358d061782",
+          "bytes": 43620,
+          "tris": 428
+        }
+      },
+      "palette": {
+        "suit_primary": "#5b604c",
+        "accent": "#d0a040",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.turnstile_ballistic": {
+      "class": "smg",
+      "two_handed": true,
+      "holster": "hip.R",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/turnstile_ballistic.glb",
+          "sha256": "3e05bccad82315c186680506eb428f8b87f13d7e3f22d06f597c6cd83d711d31",
+          "bytes": 188620,
+          "tris": 2470
+        },
+        "lod1": {
+          "file": "items/turnstile_ballistic.lod1.glb",
+          "sha256": "fb802a3be2a939735497974fcaef0ced2c83835384e172452f3135370dbd8f0b",
+          "bytes": 50004,
+          "tris": 514
+        }
+      },
+      "palette": {
+        "suit_primary": "#c08a2c",
+        "accent": "#d9d5c8",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.gantry_ballistic": {
+      "class": "smg",
+      "two_handed": true,
+      "holster": "hip.R",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/gantry_ballistic.glb",
+          "sha256": "6321228a74b9669f6ff635faa62a5ef40497b3b0540d5b95eb795202583099f9",
+          "bytes": 169908,
+          "tris": 2226
+        },
+        "lod1": {
+          "file": "items/gantry_ballistic.lod1.glb",
+          "sha256": "213a9c3c6e997ef592eeac4e5525b350f0dcf9a64ee18b286526ef4e8a4251cc",
+          "bytes": 45240,
+          "tris": 458
+        }
+      },
+      "palette": {
+        "suit_primary": "#7c848c",
+        "accent": "#b4531f",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.sally_ballistic": {
+      "class": "carbine",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/sally_ballistic.glb",
+          "sha256": "a232eea1c042098ec0db52f14e476c3d99df26fe9a169387191daddae9bb2b95",
+          "bytes": 211996,
+          "tris": 2759
+        },
+        "lod1": {
+          "file": "items/sally_ballistic.lod1.glb",
+          "sha256": "75a017df9b10fb132fcc894ab0a1dd8c0ede6365854195ab5807bcc935c32c3a",
+          "bytes": 58728,
+          "tris": 640
+        }
+      },
+      "palette": {
+        "suit_primary": "#39597f",
+        "accent": "#d8a02e",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.culvert_ballistic": {
+      "class": "carbine",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/culvert_ballistic.glb",
+          "sha256": "a96919faf36d60db97a662cfcf90d482c10904b2da06f477cfd2c8cf792727d5",
+          "bytes": 209236,
+          "tris": 2752
+        },
+        "lod1": {
+          "file": "items/culvert_ballistic.lod1.glb",
+          "sha256": "7ea119a67184f31a103744909e3fd9137fb71a176a7a634c0173d3b2aa4a752d",
+          "bytes": 59400,
+          "tris": 654
+        }
+      },
+      "palette": {
+        "suit_primary": "#7a3b2c",
+        "accent": "#d9d5c8",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.escarp_ballistic": {
+      "class": "rifle",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/escarp_ballistic.glb",
+          "sha256": "b9972b227aa436e3cd30b93c61699575eaadc7be9ed224674773cacee1cefe1a",
+          "bytes": 219872,
+          "tris": 2876
+        },
+        "lod1": {
+          "file": "items/escarp_ballistic.lod1.glb",
+          "sha256": "f94b3965d90d5f6a8dd88cef30b1c51da997f490556f393387c1d6ceddf1f179",
+          "bytes": 58348,
+          "tris": 610
+        }
+      },
+      "palette": {
+        "suit_primary": "#a7adb0",
+        "accent": "#b4531f",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.revet_ballistic": {
+      "class": "rifle",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/revet_ballistic.glb",
+          "sha256": "d34880bbefc1ff26bda11e3ace68122222bc1c2d5c1f39b403fdbc59cd68ea67",
+          "bytes": 258100,
+          "tris": 3349
+        },
+        "lod1": {
+          "file": "items/revet_ballistic.lod1.glb",
+          "sha256": "fafd043195f959ccbb65006e516eab944a62c2d8c602463e743089d600597d4c",
+          "bytes": 61984,
+          "tris": 674
+        }
+      },
+      "palette": {
+        "suit_primary": "#6a6d57",
+        "accent": "#c8802a",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.abutment_ballistic": {
+      "class": "rifle",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/abutment_ballistic.glb",
+          "sha256": "40c3a14d51bbff08a71ef975cb1fb11ded2597c3e101668ae150cb85976a0ad4",
+          "bytes": 217932,
+          "tris": 2788
+        },
+        "lod1": {
+          "file": "items/abutment_ballistic.lod1.glb",
+          "sha256": "76d267471d8e0983f4bf234856e788bd15219ccb308d4390a2725199d50cdeaf",
+          "bytes": 63860,
+          "tris": 696
+        }
+      },
+      "palette": {
+        "suit_primary": "#8a5a34",
+        "accent": "#d9d5c8",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.parapet_ballistic": {
+      "class": "rifle",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/parapet_ballistic.glb",
+          "sha256": "e0b275f77938b5c8e789fb23462e0cfbd46367cd886102bc597a9c00a48e020d",
+          "bytes": 246220,
+          "tris": 3246
+        },
+        "lod1": {
+          "file": "items/parapet_ballistic.lod1.glb",
+          "sha256": "a59feb6ac48f5043670e516ded2737f228899e31a74d247d5257714f83141055",
+          "bytes": 68996,
+          "tris": 764
+        }
+      },
+      "palette": {
+        "suit_primary": "#9a8f68",
+        "accent": "#b4531f",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.merlon_ballistic": {
+      "class": "rifle",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/merlon_ballistic.glb",
+          "sha256": "2326841e1ed2564af236c9cafaa36363f9da7988e4e6be99728308b516c1aa7a",
+          "bytes": 245128,
+          "tris": 3284
+        },
+        "lod1": {
+          "file": "items/merlon_ballistic.lod1.glb",
+          "sha256": "c50a5ebc8cacedcf4b1629fb1c8f8cf027e1308f7c2dbf382f4a1daeb5b4cd4f",
+          "bytes": 74668,
+          "tris": 816
+        }
+      },
+      "palette": {
+        "suit_primary": "#5d829e",
+        "accent": "#d8a02e",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.embrasure_ballistic": {
+      "class": "rifle",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/embrasure_ballistic.glb",
+          "sha256": "75ae8f1ff2a62c9ae6c9fc334384b3b9b5c53bc2f387fdaa99f6143a452455ef",
+          "bytes": 213384,
+          "tris": 2836
+        },
+        "lod1": {
+          "file": "items/embrasure_ballistic.lod1.glb",
+          "sha256": "4c090fbae42c3209fb1166f5bfbd5c1ed81c84762c6a44ebd303cc50f4987341",
+          "bytes": 67664,
+          "tris": 734
+        }
+      },
+      "palette": {
+        "suit_primary": "#b0692a",
+        "accent": "#d9d5c8",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [23, 0.3],
+              [28, 2],
+              [32, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.cairn_ballistic": {
+      "class": "rifle",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/cairn_ballistic.glb",
+          "sha256": "10cc6d34dbe4cb540caf3ddbe9e7abd03d9f08b093b03bb5a6bb42190deea1ab",
+          "bytes": 212432,
+          "tris": 2816
+        },
+        "lod1": {
+          "file": "items/cairn_ballistic.lod1.glb",
+          "sha256": "b746bcd380f027a797d2ee1b125e09065cdaf956dbe7749604f82929f01c766c",
+          "bytes": 60992,
+          "tris": 664
+        }
+      },
+      "palette": {
+        "suit_primary": "#5f8062",
+        "accent": "#c8802a",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.sluice_ballistic": {
+      "class": "shotgun",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/sluice_ballistic.glb",
+          "sha256": "94aebd6941899e0cf596245d17e476d28461ffe126df4f864d0497380769a13a",
+          "bytes": 186736,
+          "tris": 2403
+        },
+        "lod1": {
+          "file": "items/sluice_ballistic.lod1.glb",
+          "sha256": "cfaa8b768d2428edfc8a4cb124ccc8110472862e734ea0a567ce5cbaac144395",
+          "bytes": 68148,
+          "tris": 736
+        }
+      },
+      "palette": {
+        "suit_primary": "#4b8074",
+        "accent": "#d9d5c8",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [19, 0.3],
+              [24, 2],
+              [28, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.portcullis_ballistic": {
+      "class": "shotgun",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/portcullis_ballistic.glb",
+          "sha256": "173487c8d1cad18c0a2062f081154fb62a8980d0e84e414f0ba297defc463217",
+          "bytes": 225208,
+          "tris": 2980
+        },
+        "lod1": {
+          "file": "items/portcullis_ballistic.lod1.glb",
+          "sha256": "c4104397f63446d50d6c160bce447b41d4512a872d2bcedbf04d8b3d5a728467",
+          "bytes": 56996,
+          "tris": 608
+        }
+      },
+      "palette": {
+        "suit_primary": "#a88b4e",
+        "accent": "#b4531f",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.buttress_ballistic": {
+      "class": "shotgun",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/buttress_ballistic.glb",
+          "sha256": "2af225840b1e348d8e83e92c37af1ef4cc9c60aeefb212a2c2eb377cfc9bca19",
+          "bytes": 206140,
+          "tris": 2654
+        },
+        "lod1": {
+          "file": "items/buttress_ballistic.lod1.glb",
+          "sha256": "fdd7aca3fc13a5c2e825afe6349067a9be9ff9e35c01084036b29e0a460e0815",
+          "bytes": 62480,
+          "tris": 678
+        }
+      },
+      "palette": {
+        "suit_primary": "#8592a0",
+        "accent": "#c8802a",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.barbican_ballistic": {
+      "class": "shotgun",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/barbican_ballistic.glb",
+          "sha256": "b6e182d97be23388dbc336129fce1cd60c14af85fd9e3e0d5a4832927ba1f61e",
+          "bytes": 198800,
+          "tris": 2540
+        },
+        "lod1": {
+          "file": "items/barbican_ballistic.lod1.glb",
+          "sha256": "f2f420991393517665564e8d07683a31a10ce29e3c753479522a1d14376c498d",
+          "bytes": 55712,
+          "tris": 604
+        }
+      },
+      "palette": {
+        "suit_primary": "#9c4c38",
+        "accent": "#d9d5c8",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [16, 0.3],
+              [21, 2],
+              [25, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.redoubt_ballistic": {
+      "class": "heavy",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/redoubt_ballistic.glb",
+          "sha256": "9aeea06d34affc2c5ebaba884d5ae4fede0ba175024e9182c93177a45bb67a75",
+          "bytes": 262080,
+          "tris": 3366
+        },
+        "lod1": {
+          "file": "items/redoubt_ballistic.lod1.glb",
+          "sha256": "a1f1003e67749c685425b7ca145238c180887ce82f4998bbef5ea9b27ae4d3fe",
+          "bytes": 72240,
+          "tris": 766
+        }
+      },
+      "palette": {
+        "suit_primary": "#5d6350",
+        "accent": "#d0a040",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.glacis_ballistic": {
+      "class": "heavy",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/glacis_ballistic.glb",
+          "sha256": "25ca86b356846e84534a92140f20aec7851eeaedb646a60181285e05a9d7f169",
+          "bytes": 246176,
+          "tris": 3206
+        },
+        "lod1": {
+          "file": "items/glacis_ballistic.lod1.glb",
+          "sha256": "d31fdb760ff126f34bf977e6377aa57f14e753ef85796336f562f1e93eac1147",
+          "bytes": 65508,
+          "tris": 700
+        }
+      },
+      "palette": {
+        "suit_primary": "#c0b288",
+        "accent": "#b4531f",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    },
+    "item.casemate_ballistic": {
+      "class": "heavy",
+      "two_handed": true,
+      "holster": "back",
+      "handScale": 0.85,
+      "files": {
+        "lod0": {
+          "file": "items/casemate_ballistic.glb",
+          "sha256": "4743935e138e70a6c868e6578d090729226942db9cae627ec79dc8e7f5a8ea94",
+          "bytes": 228312,
+          "tris": 2992
+        },
+        "lod1": {
+          "file": "items/casemate_ballistic.lod1.glb",
+          "sha256": "84a8488efa59941e8ba98b9a740267b1a36d21974af7e968b326b9f8049ce24a",
+          "bytes": 63072,
+          "tris": 690
+        }
+      },
+      "palette": {
+        "suit_primary": "#4c6d90",
+        "accent": "#d8a02e",
+        "suit_secondary": "#3a4048",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#e8f4ff",
+        "emit_b": "#1f1614",
+        "glass": "#7fb0c0"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber"
+      },
+      "lights": {
+        "heat": {
+          "perShot": 0.09,
+          "coolS": 4.5,
+          "showAt": 0.35
+        },
+        "clips": {
+          "fire": {
+            "emit": [
+              [0, 1],
+              [1, 1.7],
+              [6, 1]
+            ],
+            "light": [
+              [0, 1],
+              [1, 0.7],
+              [3, 0]
+            ]
+          },
+          "reload": {
+            "emit": [
+              [0, 1],
+              [5, 0.3],
+              [24, 0.3],
+              [29, 2],
+              [33, 1]
+            ]
+          },
+          "idle": {
+            "emit": [
+              [0, 1],
+              [48, 0.75],
+              [96, 1]
+            ]
+          }
+        }
+      }
+    }
+  }
+}

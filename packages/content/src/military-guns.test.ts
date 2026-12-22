@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { crewArmedClass, crewItem } from "./crew-items";
-import { CREW_STUDY, crewStudyUrl, MILITARY_GUN_CATALOG } from "./crew-study";
+import { CREW_STUDY, crewStudyUrl } from "./crew-study";
 import { inventoryDefinition, OPERATOR_ITEM_KITS } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import { MILITARY_GUNS } from "./military-guns";
@@ -46,7 +46,7 @@ describe.each(MILITARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
     const entry = CREW_STUDY.items["item." + id.replaceAll("-", "_")];
     for (const file of Object.values(entry.files)) {
       const url = crewStudyUrl(file.file);
-      expect(url).toContain(MILITARY_GUN_CATALOG.revision);
+      expect(url).toContain(`/${g.art}/`);
       expect(createHash("sha256").update(asset(url)).digest("hex")).toBe(
         file.sha256,
       );
