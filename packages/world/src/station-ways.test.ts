@@ -30,6 +30,7 @@ import {
   lockDoor,
   noteStationFight,
   pressDoor,
+  sendHoist,
   visibleStationDoors,
   visibleStationGates,
   visibleStationLifts,
@@ -233,42 +234,65 @@ test("a pause of the server in the middle of a ride only ends the ride", () => {
   go(0, 113.4, 92);
 });
 
-test("a dropped thing rides along", () => {
-  const drop = (id: string, x: number) => {
-    db.inventoryContainer.insert({
-      id,
-      shipId: "keystone",
-      localX: x,
-      localY: 92,
-      parentItemId: "",
-      carried: false,
-    });
-    db.storageBinding.insert({
-      id,
-      containerId: id,
-      placementId: writeGroundPlacement({
-        version: 2,
-        itemId: id,
-        instanceId: "keystone",
-        deckId: stationDeckId("keystone", 2),
-        elevationM: 0,
-      }),
-    });
+/** A loose crate on deck 2. */
+const drop = (id: string, x: number, y: number) => {
+  db.inventoryContainer.insert({
+    id,
+    shipId: "keystone",
+    localX: x,
+    localY: y,
+    parentItemId: "",
+    carried: false,
+  });
+  db.storageBinding.insert({
+    id,
+    containerId: id,
+    placementId: writeGroundPlacement({
+      version: 2,
+      itemId: id,
+      instanceId: "keystone",
+      deckId: stationDeckId("keystone", 2),
+      elevationM: 0,
+    }),
+  });
+};
+const lies = (id: string) =>
+  readGroundPlacement(db.storageBinding.id.find(id).placementId) as {
+    deckId: string;
+    elevationM: number;
   };
-  drop("in", 118);
-  drop("out", 125);
+
+test("a dropped thing rides along", () => {
+  drop("in", 118, 92);
+  drop("out", 125, 92);
   put(0, 118, 92);
   go(0, 118.1, 92);
   until(() => lifting()?.phase === "open");
   callLift(as(0), { liftId: lift, deck: 3 });
   until(() => at(0).deck === 3);
-  const lies = (id: string) =>
-    readGroundPlacement(db.storageBinding.id.find(id).placementId);
   expect(lies("in")).toMatchObject({
     deckId: stationDeckId("keystone", 3),
     elevationM: 5,
   });
   expect(lies("out")).toMatchObject({ deckId: stationDeckId("keystone", 2) });
+});
+
+test("a hoist fetches goods and brings them to another deck, never people", () => {
+  const hoist = [...ways().shafts.values()].find(
+      ({ link, spec }) => link.kind === "hoist" && spec.decks.includes(2),
+    )!,
+    [x0, y0, x1, y1] = hoist.link.rect,
+    { id } = hoist.link;
+  drop("goods", (x0 + x1) / 2, (y0 + y1) / 2);
+  put(0, 134, 80);
+  expect(sendHoist(ctx, "keystone", id, 2, 1)).toBe(true);
+  until(() => lies("goods").deckId === stationDeckId("keystone", 1));
+  expect(lies("goods")).toMatchObject({ elevationM: -5 });
+  expect(sendHoist(ctx, "keystone", id, 1, 2)).toBe(true);
+  until(() => lies("goods").deckId === stationDeckId("keystone", 2));
+  expect(sendHoist(ctx, "keystone", id, 2, 7)).toBe(false);
+  expect(sendHoist(ctx, "keystone", lift, 2, 1)).toBe(false);
+  expect(() => callLift(as(0), { liftId: id, deck: 1 })).toThrow(/lift/);
 });
 
 test("nobody operates a lift, door or gate from afar", () => {
