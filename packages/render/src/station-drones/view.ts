@@ -5,7 +5,7 @@
  */
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import type { Material } from "@babylonjs/core/Materials/material";
+import { Material } from "@babylonjs/core/Materials/material";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -67,7 +67,7 @@ const LIGHTS: Record<DroneLight, string> = {
 const POOL_WIDE = 3.1;
 const POOL: Record<DroneLight, number> = {
   calm: 0.3,
-  aim: 0.75,
+  aim: 1.1,
   fire: 0.9,
   off: 0,
 };
@@ -187,7 +187,9 @@ export function createStationDrones(
       colours = new Float32Array(CAPACITY * each * 4).fill(1);
     mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
     mesh.thinInstanceSetBuffer("color", colours, 4, false);
-    mesh.thinInstanceCount = 0;
+    // Never zero, only switched off: a mesh prepared while it has no copies
+    // would be drawn without their colours later.
+    mesh.thinInstanceCount = 1;
     mesh.setEnabled(false);
     options.onMesh?.(mesh, kind);
     return { mesh, matrices, colours, count: 0 };
@@ -217,6 +219,9 @@ export function createStationDrones(
           let b = shared.get(key);
           if (!b) {
             const mesh = new Mesh(part.name, scene);
+            // Models and stand-ins wind outward faces counter-clockwise, as glTF
+            // does. Babylon's default would draw only their insides.
+            mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
             data.applyToMesh(mesh);
             b = batch(
               `station-drone:${type}:${part.name}.${kind}${level}`,
@@ -445,8 +450,8 @@ export function createStationDrones(
       for (const p of poses) place(p);
       for (const b of batches()) {
         b.mesh.setEnabled(b.count > 0);
-        b.mesh.thinInstanceCount = b.count;
         if (!b.count) continue;
+        b.mesh.thinInstanceCount = b.count;
         drawn += `${b.mesh.uniqueId}x${b.count} `;
         b.mesh.thinInstanceBufferUpdated("matrix");
         b.mesh.thinInstanceBufferUpdated("color");

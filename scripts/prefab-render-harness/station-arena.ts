@@ -376,9 +376,11 @@ async function main() {
             raysJson: "[]",
           })),
         } as never;
+        const began = clock + 16;
         world.update(sceneOf(row, { combat: undefined }));
         await settle(n ? 1500 : 6000);
-        tick(16);
+        // The lit half of the slow blink, 400 ms long.
+        for (tick(16); (clock - began) % 400 > 160;) tick(16);
         await shoot(clip, n);
         out.push({ intent, draws: counts!.drawCallsCounter.current });
       }

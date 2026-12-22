@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Material } from "@babylonjs/core/Materials/material";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import "@babylonjs/loaders/glTF";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Scene } from "@babylonjs/core/scene";
 import { afterEach, describe, expect, test } from "vitest";
 import { DRONE_TYPES, DRONES } from "@sidereal/sim/drones";
@@ -214,6 +216,25 @@ describe("view", () => {
     view.update([row({ intent: "dead", health: 0 })], 200, 0.1);
     expect(pool()).toBeUndefined();
   });
+  test("shows the outside of every part, as glTF winds it", () => {
+    const { scene, view } = stage();
+    view.update([row()], 0, 0.016);
+    const parts = shown(scene).filter((m) => /\.(body|light)/.test(m.name));
+    expect(parts.length).toBeGreaterThan(3);
+    for (const m of parts)
+      expect(m.sideOrientation, m.name).toBe(
+        Material.CounterClockWiseSideOrientation,
+      );
+  });
+  test("a mesh no drone uses yet still knows its copies have colours", () => {
+    const { scene, view } = stage();
+    view.update([row()], 0, 0.016);
+    view.update([], 16, 0.016);
+    for (const m of scene.meshes as Mesh[]) {
+      expect(m.isEnabled()).toBe(false);
+      expect(m.hasThinInstances, m.name).toBe(true);
+    }
+  });
   test("a lift fan all rings share is drawn once, for every ring of 20 Brutes", () => {
     const { scene, view } = stage();
     view.update(
@@ -273,6 +294,24 @@ describe("view", () => {
       expect(far, type).toBeGreaterThan(100);
       expect(far / near, type).toBeLessThan(0.4);
       const stand = standInModel(type);
+      // The view draws counter-clockwise faces as the outside of a drone.
+      const outward = (data: VertexData) => {
+        const { positions: p, normals: n, indices: at } = data;
+        const v = (list: ArrayLike<number>, i: number) =>
+          new Vector3(list[i * 3], list[i * 3 + 1], list[i * 3 + 2]);
+        let sum = 0;
+        for (let i = 0; i < at!.length; i += 3) {
+          const a = v(p!, at![i]!);
+          const cross = v(p!, at![i + 1]!)
+            .subtract(a)
+            .cross(v(p!, at![i + 2]!).subtract(a));
+          sum += Math.sign(Vector3.Dot(cross, v(n!, at![i]!)));
+        }
+        return sum / (at!.length / 3);
+      };
+      for (const p of [...stand.parts, ...model.parts])
+        for (const data of [p.body, p.light, p.far?.body, p.far?.light])
+          if (data) expect(outward(data), p.name).toBeGreaterThan(0.95);
       expect(model.parts[model.muzzle.part]!.tags).toContain("gun");
       expect(model.parts.filter((p) => p.light && p.far?.light).length).toBe(
         model.parts.filter((p) => p.light).length,

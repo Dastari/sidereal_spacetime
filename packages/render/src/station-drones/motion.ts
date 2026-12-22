@@ -255,7 +255,7 @@ export function createDroneMotion() {
               : light === "aim"
                 ? (((now - t.aimAt) / 1000) * BLINKS_PER_S) % 1 < 0.6
                   ? 1.2
-                  : 0.25
+                  : 0.4
                 : 0.85;
         p.line =
           p.type === "sniper" &&

@@ -6,7 +6,12 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { DroneType } from "@sidereal/sim/drones";
 import { stationDeckId, wingToStation } from "@sidereal/sim/station-structure";
 import type { StationVessel } from "../station/vessel";
-import { createArenaBoard, type ArenaBoardState } from "./board";
+import {
+  BOARD_H,
+  BOARD_W,
+  createArenaBoard,
+  type ArenaBoardState,
+} from "./board";
 import type { DroneRow } from "./motion";
 import { createStationDrones, type StationDrones } from "./view";
 
@@ -14,9 +19,11 @@ export type SceneDrone = DroneRow & { deck: number };
 /** Half the picture's height in metres from where the far models do. */
 const FAR_M = 10;
 const BEAM_M = 1.3;
-/** The middle of the damage board: over heads, and back against its wall. */
-const BOARD_HIGH_M = 2.5,
-  BOARD_BACK_M = 0.35;
+/** The damage board hangs out from its wall like a sign, over heads, turned to
+ * the door people come in by and leaning back to the camera above them. */
+const BOARD_LEAN = 0.6,
+  BOARD_HIGH_M = 2.2 + (BOARD_H / 2) * Math.cos(BOARD_LEAN),
+  BOARD_OUT_M = BOARD_W / 2 - 0.5;
 
 export const droneModelUrl = (type: DroneType) =>
   `/assets/station/drones-r001/${type}.glb`;
@@ -30,7 +37,7 @@ export function createArenaDrones(
   let board: ReturnType<typeof createArenaBoard> | undefined,
     boardOf: StationVessel | undefined,
     boardRoom = "";
-  /** The screen on the plan's damage board, a little in front of its wall. */
+  /** The screen at the plan's damage board. */
   function hangBoard(vessel: StationVessel) {
     board?.dispose();
     board = undefined;
@@ -43,10 +50,11 @@ export function createArenaDrones(
       facing = (-(wing.angleDeg + f.rotationDeg) * Math.PI) / 180;
     boardRoom = f.room;
     board = createArenaBoard(scene, shipRoot, {
-      x: x - Math.sin(facing) * BOARD_BACK_M,
-      y: y - Math.cos(facing) * BOARD_BACK_M,
+      x: x + Math.sin(facing) * BOARD_OUT_M,
+      y: y + Math.cos(facing) * BOARD_OUT_M,
       z: (decks.get(f.deck)?.elevationM ?? 0) + BOARD_HIGH_M,
-      facing,
+      facing: facing + Math.PI / 2,
+      lean: BOARD_LEAN,
     });
     onMesh?.(board.mesh);
   }

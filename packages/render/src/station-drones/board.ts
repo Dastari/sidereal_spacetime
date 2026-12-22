@@ -59,7 +59,14 @@ export function createArenaBoard(
   scene: Scene,
   parent: TransformNode,
   /** Station frame: the middle of the board, and the way it faces. */
-  at: { x: number; y: number; z: number; facing: number },
+  at: {
+    x: number;
+    y: number;
+    z: number;
+    facing: number;
+    /** Leans back by this much, towards the camera over the player. */
+    lean?: number;
+  },
 ) {
   const mesh = setMeshRole(
     CreatePlane("arena-board", { width: BOARD_W, height: BOARD_H }, scene),
@@ -69,6 +76,7 @@ export function createArenaBoard(
   mesh.position.set(at.x, at.z, -at.y);
   // Unturned it reads from the south; `facing` is clockwise from north.
   mesh.rotation.y = Math.PI - at.facing;
+  mesh.rotation.x = -(at.lean ?? 0);
   mesh.isPickable = false;
   const texture = new DynamicTexture(
     "arena-board",
@@ -79,7 +87,9 @@ export function createArenaBoard(
   const material = new StandardMaterial("arena-board", scene);
   material.disableLighting = true;
   material.emissiveTexture = texture;
-  material.emissiveColor = Color3.White();
+  // The picture is added to this colour, so anything but black washes it out.
+  material.emissiveColor = Color3.Black();
+  material.specularColor = Color3.Black();
   material.backFaceCulling = false;
   mesh.material = material;
   let drawn = "";

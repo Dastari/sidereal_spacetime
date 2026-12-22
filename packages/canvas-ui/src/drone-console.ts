@@ -147,7 +147,7 @@ const COLUMNS: readonly TableColumn<DroneScoreRow>[] = [
     title: "Damage/s",
     value: (s) => s.bestDps,
     format: (v) => whole(Number(v)),
-    width: 84,
+    width: 106,
     align: "end",
   },
   {
@@ -457,7 +457,7 @@ export function createDroneConsole(
       const rect = {
         x: 12,
         y: 64,
-        w: Math.min(600, ui.width - 24),
+        w: Math.min(660, ui.width - 24),
         h: Math.min(touch ? 760 : 560, ui.height - 84),
       };
       if (!manager.isOpen("drones")) manager.open("drones", rect);
