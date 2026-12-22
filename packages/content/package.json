@@ -9,6 +9,7 @@
     "./ship-layout": "./src/ship-layout.ts",
     "./station-space": "./src/station-space.ts",
     "./station-plan": "./src/station-plan.ts",
+    "./station-watch": "./src/station-watch.ts",
     "./gear-sets": "./src/gear-sets.ts",
     "./station-display": "./src/station-display.ts",
     "./station-layout": "./src/station-layout.ts",

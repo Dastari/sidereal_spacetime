@@ -880,6 +880,7 @@ const db = schema(
     droneScore: droneTables.droneScore,
     droneBoard: droneTables.droneBoard,
     arenaFighter: droneTables.arenaFighter,
+    watchPerson: droneTables.watchPerson,
     armouryCopy: armouryTables.armouryCopy,
     armouryRounds: armouryTables.armouryRounds,
     stationDoorState: stationWaysTables.stationDoorState,
