@@ -21,6 +21,8 @@ import {
   takeFromArmoury,
   testItemsView,
 } from "./armoury";
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
+import { useItemInternal } from "./inventory-consumables";
 import { mergeStacks, splitStack } from "./inventory-operations";
 import { onStationLeave } from "./station-hooks";
 import { stationStructureOf } from "./station-visit";
@@ -390,4 +392,52 @@ test("rounds that cost nothing leave a player's own gun with the player", () => 
   const copy = items("c1").find((i) => i.id !== gun.id)!;
   noteReload(ctx, "c1", copy.id, { before: 1, after: 30, paid: 0 });
   expect(db.armouryRounds.rows).toHaveLength(0);
+});
+
+test("a magazine used in the arena is kept, so its rounds do not count as paid", () => {
+  const gun = real("c1", "carbine", { equipmentSlot: "hand", containerId: "" }),
+    own = real("c1", "ammo-mag-carbine", { quantity: 2 });
+  const use = (x: number, y: number, energy: number) => {
+    // Ten seconds on: the last reload is over.
+    ctx.timestamp = {
+      microsSinceUnixEpoch: ctx.timestamp.microsSinceUnixEpoch + 10_000_000n,
+    };
+    db.character.id.update({
+      ...db.character.id.find("c1"),
+      localX: x,
+      localY: y,
+    });
+    const old = db.weaponEnergy.itemId.find(gun.id),
+      row = {
+        itemId: gun.id,
+        energy,
+        checkpointMicros: 0n,
+        lastShotMicros: 0n,
+        revision: 1n,
+      };
+    if (old) db.weaponEnergy.itemId.update(row);
+    else db.weaponEnergy.insert(row);
+    useItemInternal(
+      ctx,
+      {
+        actor: db.character.id.find("c1"),
+        data: {
+          items: items("c1"),
+          containers: db.inventoryContainer.rows,
+        },
+        carriedContainer: () => true,
+        defs: {
+          weapon: (i: Row) => LAB_WEAPONS[i.definitionId],
+        },
+      } as any,
+      own.id,
+    );
+    return db.armouryRounds.weaponId.find(gun.id)?.own;
+  };
+  // In the arena the magazine stays, and the gun keeps count of its own rounds.
+  expect(use(122, 48, 20)).toBe(20);
+  expect(db.inventoryItem.id.find(own.id).quantity).toBe(2);
+  // In the ready room it is spent, and pays for the load.
+  expect(use(110, 47, 20)).toBeUndefined();
+  expect(db.inventoryItem.id.find(own.id).quantity).toBe(1);
 });

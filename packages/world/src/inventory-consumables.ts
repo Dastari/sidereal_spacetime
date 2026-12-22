@@ -1,4 +1,5 @@
 import { isTestCopy, noteReload } from "./armoury";
+import { nothingIsLost } from "./drones";
 import { SenderError } from "spacetimedb/server";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import {
@@ -50,6 +51,8 @@ export function useItemInternal(
   // A medkit takes time: this only starts it, and the item is spent when the heal lands.
   if (effect?.kind === "heal_self") return startMedkit(ctx, a.actor, item);
   interruptMedkit(ctx, a.actor.id, "hands");
+  // Rounds that cost the player nothing: test ones, or anything in the arena.
+  const free = isTestCopy(ctx, item.id) || nothingIsLost(ctx, a.actor.id);
   if (effect?.kind === "recharge_weapon") {
     const target = targetItemId
       ? a.data.items.find((i) => i.id === targetItemId)
@@ -85,7 +88,7 @@ export function useItemInternal(
     noteReload(ctx, a.actor.id, target.id, {
       before: currentEnergy,
       after: nextEnergy,
-      paid: isTestCopy(ctx, item.id) ? 0 : effect.energyAmount,
+      paid: free ? 0 : effect.energyAmount,
     });
     const energyRow = {
       itemId: target.id,
@@ -136,7 +139,7 @@ export function useItemInternal(
     noteReload(ctx, a.actor.id, target.id, {
       before: currentEnergy,
       after: weaponDef.capacity,
-      paid: isTestCopy(ctx, item.id) ? 0 : weaponDef.capacity,
+      paid: free ? 0 : weaponDef.capacity,
     });
     const until = weaponDef.reloadMs
       ? reloadUntil(now, weaponDef.reloadMs)
