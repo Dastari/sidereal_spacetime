@@ -4011,6 +4011,15 @@ export const operatorSetStationTester = db.reducer(
   { operationId: t.string(), characterId: t.string(), allowed: t.bool() },
   stationPlan.setStationTester,
 );
+export const operatorPlaceCharacter = db.reducer(
+  {
+    operationId: t.string(),
+    characterId: t.string(),
+    stationId: t.string(),
+    roomId: t.string(),
+  },
+  stationPlan.placeCharacter,
+);
 export const visibleStationBerths = db.view(
   { name: "visible_station_berths", public: true },
   t.array(stationDockingTables.stationBerthProjection),

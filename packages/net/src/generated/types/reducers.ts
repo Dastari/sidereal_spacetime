@@ -94,6 +94,7 @@ import OperatorImportContentSeedReducer from "../operator_import_content_seed_re
 import OperatorInstallFactionFleetReducer from "../operator_install_faction_fleet_reducer";
 import OperatorInstallSentinelReducer from "../operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "../operator_issue_prefab_ship_reducer";
+import OperatorPlaceCharacterReducer from "../operator_place_character_reducer";
 import OperatorPlaceStationReducer from "../operator_place_station_reducer";
 import OperatorRecoverStrandedEvaReducer from "../operator_recover_stranded_eva_reducer";
 import OperatorReplacePrefabShipReducer from "../operator_replace_prefab_ship_reducer";
@@ -284,6 +285,7 @@ export type OperatorImportContentSeedParams = __Infer<typeof OperatorImportConte
 export type OperatorInstallFactionFleetParams = __Infer<typeof OperatorInstallFactionFleetReducer>;
 export type OperatorInstallSentinelParams = __Infer<typeof OperatorInstallSentinelReducer>;
 export type OperatorIssuePrefabShipParams = __Infer<typeof OperatorIssuePrefabShipReducer>;
+export type OperatorPlaceCharacterParams = __Infer<typeof OperatorPlaceCharacterReducer>;
 export type OperatorPlaceStationParams = __Infer<typeof OperatorPlaceStationReducer>;
 export type OperatorRecoverStrandedEvaParams = __Infer<typeof OperatorRecoverStrandedEvaReducer>;
 export type OperatorReplacePrefabShipParams = __Infer<typeof OperatorReplacePrefabShipReducer>;

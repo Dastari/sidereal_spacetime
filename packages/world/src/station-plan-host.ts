@@ -27,6 +27,7 @@ import { freeStationSpot } from "@sidereal/sim/station-walk";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
 import { clearAim } from "./combat";
+import { isDead } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { commitAboard, ownedDeckAccess } from "./eva";
 import { freeDeckSpot } from "./character-death";
@@ -158,6 +159,74 @@ export function setStationTester(
     kind,
     request,
     summaryJson: archiveJson({ before: !!old, after: args.allowed }),
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+/**
+ * Put a named character, online or not, on free floor in a room of a station. They must stand free
+ * aboard their own ship in the same system, or on this station; that ship stays the one they return to.
+ */
+export function placeCharacter(
+  ctx: Context,
+  args: {
+    operationId: string;
+    characterId: string;
+    stationId: string;
+    roomId: string;
+  },
+) {
+  requireShipOperator(ctx);
+  const { db } = ctx,
+    { operationId, characterId, stationId, roomId } = args,
+    kind = "place-character",
+    request = archiveJson(args);
+  if (priorOperation(db, ctx.sender, operationId, kind, request)) return;
+  const actor = db.character.id.find(characterId),
+    host = db.stationPlanHost.stationId.find(stationId);
+  if (!actor) throw new SenderError("Unknown character");
+  if (!host) throw new SenderError("Unknown station");
+  if (!stationKnownTo(db, host, actor.owner))
+    fail("This account may not see the station: add it as a tester first");
+  if (!stationStructureFor(db, host)?.rooms.has(roomId)) fail("Unknown room");
+  if (isDead(ctx, characterId)) fail("The character is dead");
+  requireFree(ctx, actor);
+  const before = db.stationVisit.characterId.find(characterId);
+  if (before) {
+    if (before.stationId !== stationId) fail("They are on another station");
+  } else {
+    const access = ownedDeckAccess(ctx, actor, actor.shipId);
+    if (
+      !access ||
+      db.constructionLocation.characterId.find(characterId)?.instanceId !==
+        actor.shipId
+    )
+      throw new SenderError("They are not aboard their own ship");
+    if (access.motion.systemId !== host.systemId)
+      fail("Their ship is in another system");
+  }
+  if (!placeInStationRoom(ctx, characterId, stationId, roomId))
+    fail("No free floor in that room");
+  const visit = db.stationVisit.characterId.find(characterId)!,
+    after = db.character.id.find(characterId)!;
+  db.shipOperatorOperation.insert({
+    operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: archiveJson({
+      before: {
+        shipId: actor.shipId,
+        localX: actor.localX,
+        localY: actor.localY,
+        deck: before?.deck ?? null,
+      },
+      after: {
+        deck: visit.deck,
+        localX: after.localX,
+        localY: after.localY,
+        returnShipId: visit.returnShipId,
+      },
+    }),
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }
