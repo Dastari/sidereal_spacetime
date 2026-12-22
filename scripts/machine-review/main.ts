@@ -36,6 +36,10 @@ const picture = (name: string) => {
   }
   return image.complete && image.naturalWidth ? { image } : undefined;
 };
+// A clip must not show the still picture while a frame of the loop loads.
+if (query.has("art") && query.has("clock"))
+  for (let i = 0; i < 16; i++)
+    picture(`smelter-sm-${String(i).padStart(2, "0")}`);
 let frame = 0;
 const art: MachineArt = query.has("art")
   ? {
@@ -135,7 +139,10 @@ const review = {
   machine,
   benches: MACHINE_BENCHES,
   createMachineBench,
-  ready: () => frame > 0 && document.fonts.status === "loaded",
+  ready: () =>
+    frame > 0 &&
+    document.fonts.status === "loaded" &&
+    [...pictures.values()].every((image) => image.complete),
   async run(ms = 0, frames = 3) {
     for (let i = 0; i < frames; i++) {
       ui.invalidate();
