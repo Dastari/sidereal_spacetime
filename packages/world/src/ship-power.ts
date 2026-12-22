@@ -45,17 +45,32 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Db = Context["db"];
 export const SHIP_POWER_SOLVES_PER_TICK = SHARED_SYSTEM_MAX_SHIPS;
+type InstanceRow = NonNullable<
+  ReturnType<Db["constructionInstance"]["id"]["find"]>
+>;
+type StateRow = NonNullable<ReturnType<Db["shipPowerState"]["shipId"]["find"]>>;
+type PrefabBinding = NonNullable<ReturnType<typeof prefabBindingOf>>;
+type PinnedShip = { instance: InstanceRow; binding: PrefabBinding };
 const COMPILES = new Map<string, PrefabShipSystemsCompile>();
-function compile(ctx: Pick<Context, "db">, shipId: string) {
+/** The instance row carries the whole ship document. Decode it once per ship and
+ * pass it on; nothing in a power solve can change the pinned document. */
+function pinnedShip(ctx: Pick<Context, "db">, shipId: string): PinnedShip {
   const instance = ctx.db.constructionInstance.id.find(shipId);
   const binding = instance && prefabBindingOf(instance);
   if (!instance || !binding)
     throw Error("Power requires pinned prefab instance");
+  return { instance, binding };
+}
+function compile(
+  ctx: Pick<Context, "db">,
+  { instance, binding }: PinnedShip,
+  serviceRoutes = persistedServiceRoutesOf(ctx.db, instance.id),
+) {
+  const shipId = instance.id;
   const conditions = [...ctx.db.shipComponentDamage.by_ship.filter(shipId)].map(
     (r) => ({ objectId: r.objectId, performance: r.performance }),
   );
   const mountSlots = persistedMountSlotsOf(ctx.db, shipId);
-  const serviceRoutes = persistedServiceRoutesOf(ctx.db, shipId);
   const serviceFeedthroughs = persistedServiceFeedthroughsOf(ctx.db, shipId);
   const topology =
     mountSlots.length > 0 ||
@@ -83,17 +98,20 @@ function compile(ctx: Pick<Context, "db">, shipId: string) {
   }
   return value;
 }
+/** Returns the installed rows, read again only when this call changed one. */
 function reconcile(
   ctx: Context,
   shipId: string,
+  catalog: string,
   compiled: PrefabShipSystemsCompile,
   policy: "issue" | "compile" | "legacy",
 ) {
+  let changed = false;
   const devices = powerDevices(compiled.input);
   const old = [...ctx.db.shipPowerDevice.by_ship.filter(shipId)];
   const seen = new Set<string>();
   for (const d of devices) {
-    const identity = `${prefabBindingOf(ctx.db.constructionInstance.id.find(shipId)!)!.catalog}/${d.definition}`;
+    const identity = `${catalog}/${d.definition}`;
     const found = old.find(
       (r) =>
         r.mountId === d.id &&
@@ -102,14 +120,17 @@ function reconcile(
     );
     if (found) {
       seen.add(found.id);
-      if (found.definition !== identity || found.energyJ > d.capacityJ)
+      if (found.definition !== identity || found.energyJ > d.capacityJ) {
+        changed = true;
         ctx.db.shipPowerDevice.id.update({
           ...found,
           definition: identity,
           energyJ: Math.min(found.energyJ, d.capacityJ),
         });
+      }
       continue;
     }
+    changed = true;
     const id = ctx.newUuidV4().toString();
     seen.add(id);
     const performance = compiled.input.performance?.[d.id] ?? 1;
@@ -148,7 +169,12 @@ function reconcile(
       { mountId: d.id, energyJ, policy },
     );
   }
-  for (const row of old) if (!seen.has(row.id)) retire(ctx, row);
+  for (const row of old)
+    if (!seen.has(row.id)) {
+      changed = true;
+      retire(ctx, row);
+    }
+  return changed ? [...ctx.db.shipPowerDevice.by_ship.filter(shipId)] : old;
 }
 function retire(
   ctx: Context,
@@ -181,27 +207,50 @@ function retire(
 }
 /** Called only by trusted prefab install. Existing matching devices retain their UUID/J. */
 export function installPrefabPower(ctx: Context, shipId: string) {
-  if (!ctx.db.shipPowerInstallation.shipId.find(shipId))
+  const marker = ctx.db.shipPowerInstallation.shipId.find(shipId);
+  if (!marker)
     ctx.db.shipPowerInstallation.insert({
       shipId,
       initializedMicros: ctx.timestamp.microsSinceUnixEpoch,
       policy: "issued",
       lastSolvedTick: 0n,
     });
-  const marker = ctx.db.shipPowerInstallation.shipId.find(shipId)!;
-  if (marker.policy === "legacy-pending")
-    ctx.db.shipPowerInstallation.shipId.update({ ...marker, policy: "issued" });
-  reconcile(ctx, shipId, compile(ctx, shipId), "issue");
+  else {
+    // The caller may already have dropped the solved row, so the marker takes
+    // over from the fleet clock. A reinstall can never solve one tick twice.
+    const fleetTick = ctx.db.shipPowerClock.id.find(0)?.lastTick ?? 0n;
+    const policy =
+      marker.policy === "legacy-pending" ? "issued" : marker.policy;
+    const lastSolvedTick =
+      marker.lastSolvedTick > fleetTick ? marker.lastSolvedTick : fleetTick;
+    if (policy !== marker.policy || lastSolvedTick !== marker.lastSolvedTick)
+      ctx.db.shipPowerInstallation.shipId.update({
+        ...marker,
+        policy,
+        lastSolvedTick,
+      });
+  }
+  const pinned = pinnedShip(ctx, shipId);
+  reconcile(ctx, shipId, pinned.binding.catalog, compile(ctx, pinned), "issue");
   ctx.db.shipPowerState.shipId.delete(shipId);
 }
 function initializeLegacy(
   ctx: Context,
-  shipId: string,
+  marker: NonNullable<
+    ReturnType<Db["shipPowerInstallation"]["shipId"]["find"]>
+  >,
+  catalog: string,
   compiled: PrefabShipSystemsCompile,
 ) {
-  const marker = ctx.db.shipPowerInstallation.shipId.find(shipId)!;
+  const { shipId } = marker;
   const legacy = marker.policy === "legacy-pending";
-  reconcile(ctx, shipId, compiled, legacy ? "legacy" : "compile");
+  const installed = reconcile(
+    ctx,
+    shipId,
+    catalog,
+    compiled,
+    legacy ? "legacy" : "compile",
+  );
   if (legacy) {
     restoreKnownLegacyDerating(ctx, shipId, compiled);
     ctx.db.shipPowerInstallation.shipId.update({
@@ -209,6 +258,7 @@ function initializeLegacy(
       policy: "legacy-running",
     });
   }
+  return installed;
 }
 /** Only remove a proven old power factor; unrelated physical reductions remain unchanged. */
 function restoreKnownLegacyDerating(
@@ -327,7 +377,7 @@ export function legacyQueuedPowerDamageLoss(
   const { factor, physical } = legacyDerating(
     ctx,
     event.shipId,
-    compile(ctx, event.shipId),
+    compile(ctx, pinnedShip(ctx, event.shipId)),
   );
   const mount = prefabSourceMountId(fitting.sourceDeviceId);
   if (!mount || factor >= 1) return event.lossFraction;
@@ -354,27 +404,36 @@ export function replaceInstalledPowerDevice(
     installed.mountId !== mountId
   )
     throw Error("Power device replacement revision mismatch");
-  const compiled = compile(ctx, shipId);
+  const pinned = pinnedShip(ctx, shipId);
+  const compiled = compile(ctx, pinned);
   if (!compiled.input.components.some((p) => p.id === mountId))
     throw Error("Installed power mount required");
   retire(ctx, installed);
-  reconcile(ctx, shipId, compiled, "compile");
-  invalidate(ctx, shipId, ctx.db.shipPowerState.shipId.find(shipId));
+  reconcile(ctx, shipId, pinned.binding.catalog, compiled, "compile");
+  invalidate(
+    ctx,
+    shipId,
+    ctx.db.shipPowerState.shipId.find(shipId),
+    ctx.db.shipPowerClock.id.find(0)?.lastTick ?? 0n,
+  );
   markShipSystemsDirty(ctx, shipId, "refit");
   markShipFlightDirty(ctx, shipId);
 }
-/** No wall-clock catch-up: server downtime freezes energy; repeat schedule calls solve once. */
+/** No wall-clock catch-up: server downtime freezes energy; repeat schedule calls solve once.
+ *
+ * `shipPowerClock.lastTick` is the shared freshness stamp. When this returns, every
+ * remaining `shipPowerState` row was solved at that tick; a ship that was skipped, failed
+ * or left the island has no row. An idle ship therefore needs no write of its own. */
 export function stepShipPower(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch,
     tick = now / 50_000n;
-  const clock =
-    ctx.db.shipPowerClock.id.find(0) ??
-    ctx.db.shipPowerClock.insert({
-      id: 0,
-      legacyCutoffMicros: now,
-      lastTick: tick,
-      admissionValid: true,
-    });
+  const existingClock = ctx.db.shipPowerClock.id.find(0);
+  const clock = existingClock ?? {
+    id: 0,
+    legacyCutoffMicros: now,
+    lastTick: 0n,
+    admissionValid: true,
+  };
   const admitted = [];
   for (const motion of ctx.db.shipWorldMotion.by_system.filter(
     SHARED_SYSTEM_SEED.systemId,
@@ -383,11 +442,19 @@ export function stepShipPower(ctx: Context) {
     if (admitted.length > SHARED_SYSTEM_MAX_SHIPS) break;
   }
   const valid = admitted.length <= SHARED_SYSTEM_MAX_SHIPS;
-  ctx.db.shipPowerClock.id.update({
+  // Nothing solves during an overflow, so the stamp must not advance. It also never
+  // goes back: rows solved ahead of a rewound clock stay in the future and are refused.
+  const nextClock = {
     ...clock,
-    lastTick: tick,
+    lastTick: valid && tick > clock.lastTick ? tick : clock.lastTick,
     admissionValid: valid,
-  });
+  };
+  if (!existingClock) ctx.db.shipPowerClock.insert(nextClock);
+  else if (
+    nextClock.lastTick !== clock.lastTick ||
+    nextClock.admissionValid !== clock.admissionValid
+  )
+    ctx.db.shipPowerClock.id.update(nextClock);
   if (!valid) {
     // Invalid historical/manual admission already exceeds the physics contract. Fail the
     // entire fleet closed, never integrate a partial island or throw the character/world tick.
@@ -399,23 +466,32 @@ export function stepShipPower(ctx: Context) {
     return;
   }
   const selected = admitted
-    .map((m) => ctx.db.constructionInstance.id.find(m.shipId))
-    .filter(
-      (instance) =>
-        !!instance &&
-        !!ctx.db.ship.id.find(instance.id) &&
-        !!prefabBindingOf(instance),
-    )
-    .sort((a, b) => (a!.id < b!.id ? -1 : a!.id > b!.id ? 1 : 0));
-  for (const candidate of selected) {
-    const instance = candidate!;
+    .flatMap((motion) => {
+      const instance = ctx.db.constructionInstance.id.find(motion.shipId);
+      const binding =
+        instance &&
+        ctx.db.ship.id.find(instance.id) &&
+        prefabBindingOf(instance);
+      return instance && binding ? [{ instance, binding, motion }] : [];
+    })
+    .sort((a, b) =>
+      a.instance.id < b.instance.id
+        ? -1
+        : a.instance.id > b.instance.id
+          ? 1
+          : 0,
+    );
+  // Ships whose solved row is current for the new stamp. Any other row is dropped below.
+  const current = new Set<string>();
+  for (const pinned of selected) {
+    const { instance, binding, motion } = pinned;
     const shipId = instance.id;
-    if (!ctx.db.shipPowerInstallation.shipId.find(shipId)) {
-      const motion = admitted.find((m) => m.shipId === shipId)!;
+    let marker = ctx.db.shipPowerInstallation.shipId.find(shipId);
+    if (!marker) {
       const legacy =
         instance.createdMicros < clock.legacyCutoffMicros &&
         motion.serverTick < clock.legacyCutoffMicros / 50_000n;
-      ctx.db.shipPowerInstallation.insert({
+      marker = ctx.db.shipPowerInstallation.insert({
         shipId,
         initializedMicros: now,
         policy: legacy ? "legacy-pending" : "unissued",
@@ -430,24 +506,43 @@ export function stepShipPower(ctx: Context) {
       ctx.db.shipSystemsDirty.shipId.find(shipId) ||
       row.instanceRevision !== instance.revision
     ) {
-      invalidate(ctx, shipId, previous);
+      invalidate(ctx, shipId, previous, clock.lastTick);
       continue;
     }
+    // A stored row was last solved at the previous fleet stamp, whatever its own tick says.
+    const lastSolvedTick = previous
+      ? solvedTickOf(previous, clock.lastTick)
+      : marker.lastSolvedTick;
     if (
-      previous?.tick === tick &&
+      previous &&
+      lastSolvedTick >= tick &&
       previous.inputHash === row.inputHash &&
       previous.instanceRevision === instance.revision
-    )
-      continue;
-    const compiled = compile(ctx, shipId);
-    if (compiled.inputHash !== row.inputHash) {
-      markShipSystemsDirty(ctx, shipId, "backfill");
-      invalidate(ctx, shipId, previous);
+    ) {
+      // A repeated schedule call moves the shared solve time without solving. Pin the
+      // real solve time on the row, so the repeat cannot extend its 100 ms life.
+      if (previous.tick < lastSolvedTick)
+        ctx.db.shipPowerState.shipId.update({
+          ...previous,
+          tick: lastSolvedTick,
+          solvedMicros: solvedMicrosOf(ctx, previous, clock.lastTick),
+        });
+      current.add(shipId);
       continue;
     }
-    initializeLegacy(ctx, shipId, compiled);
-    const marker = ctx.db.shipPowerInstallation.shipId.find(shipId)!;
-    if (marker.lastSolvedTick >= tick) continue;
+    const serviceRoutes = persistedServiceRoutesOf(ctx.db, shipId);
+    const compiled = compile(ctx, pinned, serviceRoutes);
+    if (compiled.inputHash !== row.inputHash) {
+      markShipSystemsDirty(ctx, shipId, "backfill");
+      invalidate(ctx, shipId, previous, clock.lastTick);
+      continue;
+    }
+    const installed = initializeLegacy(ctx, marker, binding.catalog, compiled);
+    // Already solved this tick under an older compile. Consumers refuse the mismatched row.
+    if (lastSolvedTick >= tick) {
+      if (previous) current.add(shipId);
+      continue;
+    }
     const station = ctx.db.station?.shipId.find(shipId);
     const actor =
       station?.operational && station.occupantId
@@ -457,13 +552,11 @@ export function stepShipPower(ctx: Context) {
       actor?.connected && actor.shipId === shipId
         ? ctx.db.input.characterId.find(actor.id)
         : undefined;
-    const motion = admitted.find((m) => m.shipId === shipId);
     const fieldActive = ctx.db.shipTransit?.shipId.find(shipId)?.reason === "";
     const mode =
       fieldActive ||
       (actor &&
         command &&
-        motion &&
         straightCruise(motion, command) &&
         command.updatedMicros <= now &&
         now - command.updatedMicros < 300000n &&
@@ -478,7 +571,6 @@ export function stepShipPower(ctx: Context) {
         ? { ...d, generationW: 0, demandW: 0, idleW: 0 }
         : d,
     );
-    const installed = [...ctx.db.shipPowerDevice.by_ship.filter(shipId)];
     // Settle the previous flight impulse even if a switch just opened.
     // Do not simulate destruction or discharge storage when a device is isolated.
     const isolated = new Set<string>();
@@ -508,7 +600,7 @@ export function stepShipPower(ctx: Context) {
       compiled,
       devices,
       installed,
-      marker.lastSolvedTick,
+      lastSolvedTick,
       tick,
       isolated,
     );
@@ -606,8 +698,7 @@ export function stepShipPower(ctx: Context) {
     );
     // When persisted power service routes exist on this ship, route live power delivery
     // through `allocateConstructionServices` so severed conduits/feedthroughs cut supply.
-    const shipRoutes = persistedServiceRoutesOf(ctx.db, shipId);
-    const hasPowerRoutes = shipRoutes.some((r) => r.networkKind === "power");
+    const hasPowerRoutes = serviceRoutes.some((r) => r.networkKind === "power");
     if (hasPowerRoutes) {
       const shipFeedthroughs = persistedServiceFeedthroughsOf(ctx.db, shipId);
       const stateById = new Map(result.devices.map((s) => [s.id, s]));
@@ -632,7 +723,7 @@ export function stepShipPower(ctx: Context) {
       const routed = allocateShipChannelViaRoutes({
         channel: "power",
         nodeIds: devices.map((d) => d.id),
-        routes: shipRoutes,
+        routes: serviceRoutes,
         feedthroughs: shipFeedthroughs,
         supplies: routeSupplies,
         demands: routeDemands,
@@ -705,12 +796,10 @@ export function stepShipPower(ctx: Context) {
       supplyJson,
       networksJson: JSON.stringify(result.networks),
     };
-    if (previous) ctx.db.shipPowerState.shipId.update(next);
-    else ctx.db.shipPowerState.insert(next);
-    ctx.db.shipPowerInstallation.shipId.update({
-      ...marker,
-      lastSolvedTick: tick,
-    });
+    if (!previous) ctx.db.shipPowerState.insert(next);
+    else if (!sameSolve(previous, next))
+      ctx.db.shipPowerState.shipId.update(next);
+    current.add(shipId);
     if (
       !previous ||
       previous.supplyJson !== supplyJson ||
@@ -720,6 +809,52 @@ export function stepShipPower(ctx: Context) {
     if (!corePowered || (previous && !previous.corePowered))
       clearShipControl(ctx.db, shipId);
   }
+  // The shared stamp must never vouch for a ship this step did not solve, such as one
+  // that left the island. The count keeps the normal step from decoding every row again.
+  if (ctx.db.shipPowerState.count() !== BigInt(current.size))
+    for (const row of [...ctx.db.shipPowerState.iter()])
+      if (!current.has(row.shipId)) dropSolve(ctx, row, clock.lastTick);
+}
+/** Everything a consumer reads except when it was solved. */
+function sameSolve(a: StateRow, b: StateRow) {
+  return (
+    a.instanceRevision === b.instanceRevision &&
+    a.inputHash === b.inputHash &&
+    a.energyJ === b.energyJ &&
+    a.generationW === b.generationW &&
+    a.demandW === b.demandW &&
+    a.brownout === b.brownout &&
+    a.corePowered === b.corePowered &&
+    a.supplyJson === b.supplyJson &&
+    a.networksJson === b.networksJson
+  );
+}
+function solvedTickOf(row: { tick: bigint }, fleetTick: bigint) {
+  return row.tick > fleetTick ? row.tick : fleetTick;
+}
+/** Exact server time of the solve behind a stored row. A changed row carries it. An
+ * unchanged row was solved again by the last fleet step, whose schedule time the same
+ * transaction stored in `simulationWindow`. Without that evidence assume the start of
+ * the tick: never later than the solve, so it can only shorten the row's life. */
+function solvedMicrosOf(
+  ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
+  row: { tick: bigint; solvedMicros: bigint },
+  fleetTick: bigint,
+) {
+  if (row.tick >= fleetTick) return row.solvedMicros;
+  const last = ctx.db.simulationWindow?.id.find(0)?.last;
+  return last !== undefined && last / 50_000n === fleetTick
+    ? last
+    : fleetTick * 50_000n;
+}
+/** Remove a solve. The marker keeps its tick, so a later solve neither repeats this
+ * tick nor loses the flight impulse that still has to be paid for. */
+function dropSolve(ctx: Context, row: StateRow, fleetTick: bigint) {
+  ctx.db.shipPowerState.shipId.delete(row.shipId);
+  const marker = ctx.db.shipPowerInstallation.shipId.find(row.shipId);
+  const lastSolvedTick = solvedTickOf(row, fleetTick);
+  if (marker && marker.lastSolvedTick < lastSolvedTick)
+    ctx.db.shipPowerInstallation.shipId.update({ ...marker, lastSolvedTick });
 }
 function clearShipControl(db: Db, shipId: string) {
   for (const actor of db.character.by_ship.filter(shipId)) {
@@ -736,49 +871,86 @@ function invalidate(
   ctx: Context,
   shipId: string,
   row: ReturnType<Db["shipPowerState"]["shipId"]["find"]>,
+  fleetTick: bigint,
 ) {
   suspendShipShields(ctx, shipId);
-  if (row) ctx.db.shipPowerState.shipId.delete(shipId);
-  if (row) markShipFlightDirty(ctx, shipId);
+  if (row) {
+    dropSolve(ctx, row, fleetTick);
+    markShipFlightDirty(ctx, shipId);
+  }
   clearShipControl(ctx.db, shipId);
 }
-/** Current authority only. A missing/dirty compile must never reuse yesterday's power. */
-export function currentShipPower(
-  ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
+type PowerReadContext = {
+  db: ReadContext["db"];
+  timestamp?: Context["timestamp"];
+};
+/** The stored row of a clean, matching compile with its effective solve time. It says
+ * nothing about age: callers must still apply `solveAge`. */
+function matchedSolve(
+  ctx: PowerReadContext,
   shipId: string,
+  instance?: InstanceRow,
 ) {
   const row = ctx.db.shipPowerState.shipId.find(shipId);
-  const instance = ctx.db.constructionInstance.id.find(shipId);
-  const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
-  if (
-    !row ||
-    !instance ||
-    !compiled ||
-    ctx.db.shipSystemsDirty.shipId.find(shipId) ||
-    row.instanceRevision !== instance.revision ||
-    row.inputHash !== compiled.inputHash ||
-    compiled.instanceRevision !== instance.revision
-  )
-    return undefined;
   const clock = ctx.db.shipPowerClock.id.find(0);
   if (
-    !clock ||
-    !clock.admissionValid ||
-    row.tick > clock.lastTick ||
-    clock.lastTick > row.tick + 2n ||
-    row.tick !== row.solvedMicros / 50_000n
+    !row ||
+    !clock?.admissionValid ||
+    row.tick !== row.solvedMicros / 50_000n ||
+    ctx.db.shipSystemsDirty.shipId.find(shipId)
   )
     return undefined;
-  if (ctx.timestamp) {
-    // Enqueue timestamps can precede a committed scheduled solve by microseconds.
-    // The transaction reads that committed state, including across a tick boundary.
-    // Permit at most one fixed step ahead; old-state expiry remains exactly 100 ms.
-    const now = ctx.timestamp.microsSinceUnixEpoch;
-    const age = now - row.solvedMicros;
-    if (age > 100_000n || age < -50_000n || row.tick > now / 50_000n + 1n)
-      return undefined;
-  }
-  return row;
+  const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
+  // Last, because it decodes the whole ship document.
+  const revision = (instance ?? ctx.db.constructionInstance.id.find(shipId))
+    ?.revision;
+  if (
+    !compiled ||
+    row.inputHash !== compiled.inputHash ||
+    row.instanceRevision !== revision ||
+    compiled.instanceRevision !== revision
+  )
+    return undefined;
+  return {
+    row: {
+      ...row,
+      tick: solvedTickOf(row, clock.lastTick),
+      solvedMicros: solvedMicrosOf(ctx, row, clock.lastTick),
+    },
+    // Only a rewound or missing step can leave a row ahead of the fleet stamp.
+    ahead: row.tick > clock.lastTick,
+  };
+}
+/** Enqueue timestamps can precede a committed scheduled solve by microseconds.
+ * The transaction reads that committed state, including across a tick boundary.
+ * Permit at most one fixed step ahead; old-state expiry remains exactly 100 ms.
+ * Views have no clock and only see the last committed step. */
+function solveAge(
+  ctx: PowerReadContext,
+  { row, ahead }: NonNullable<ReturnType<typeof matchedSolve>>,
+): "fresh" | "stale" | "future" {
+  if (ahead) return "future";
+  if (!ctx.timestamp) return "fresh";
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  const age = now - row.solvedMicros;
+  if (age < -50_000n || row.tick > now / 50_000n + 1n) return "future";
+  return age > 100_000n ? "stale" : "fresh";
+}
+/** Current authority only. A missing/dirty compile must never reuse yesterday's power.
+ * `tick` and `solvedMicros` are those of the last solve, also when it changed nothing. */
+export function currentShipPower(
+  ctx: PowerReadContext,
+  shipId: string,
+  instance?: InstanceRow,
+) {
+  const solve = matchedSolve(ctx, shipId, instance);
+  return solve && solveAge(ctx, solve) === "fresh" ? solve.row : undefined;
+}
+/** A clean powered solve that only grew too old. Never true for missing, dirty,
+ * mismatched, inadmissible or future state. */
+export function shipPowerExpired(ctx: PowerReadContext, shipId: string) {
+  const solve = matchedSolve(ctx, shipId);
+  return !!solve?.row.corePowered && solveAge(ctx, solve) === "stale";
 }
 export type PrefabPowerStatus = "ready" | "stale-power" | "unpowered";
 
@@ -787,30 +959,14 @@ export type PrefabPowerStatus = "ready" | "stale-power" | "unpowered";
  * Preserves currentShipPower's 100 ms freshness window and never advances simulation.
  */
 export function prefabPowerStatus(
-  ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
+  ctx: PowerReadContext,
   shipId: string,
 ): PrefabPowerStatus {
   const instance = ctx.db.constructionInstance.id.find(shipId);
   if (!instance || !prefabBindingOf(instance)) return "ready";
-  const current = currentShipPower(ctx, shipId);
-  if (current) return current.corePowered ? "ready" : "unpowered";
-  const row = ctx.db.shipPowerState.shipId.find(shipId);
-  const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
-  const clock = ctx.db.shipPowerClock.id.find(0);
-  if (
-    row &&
-    compiled &&
-    !ctx.db.shipSystemsDirty.shipId.find(shipId) &&
-    row.instanceRevision === instance.revision &&
-    row.inputHash === compiled.inputHash &&
-    compiled.instanceRevision === instance.revision &&
-    clock?.admissionValid &&
-    row.tick === row.solvedMicros / 50_000n &&
-    row.corePowered
-  ) {
-    return "stale-power";
-  }
-  return "unpowered";
+  const solve = matchedSolve(ctx, shipId, instance);
+  if (!solve?.row.corePowered) return "unpowered";
+  return solveAge(ctx, solve) === "fresh" ? "ready" : "stale-power";
 }
 export function prefabPowerReady(
   ctx: { db: ReadContext["db"]; timestamp?: Context["timestamp"] },
@@ -821,7 +977,7 @@ export function prefabPowerReady(
   return (
     !instance ||
     !prefabBindingOf(instance) ||
-    !!currentShipPower(ctx, shipId)?.corePowered
+    !!currentShipPower(ctx, shipId, instance)?.corePowered
   );
 }
 export function powerSupplyOf(

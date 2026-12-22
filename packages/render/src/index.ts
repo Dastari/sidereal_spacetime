@@ -212,14 +212,17 @@ import {
   angleDelta,
   screenToDeck,
   RPG_BETA,
-  easeCameraZoom,
   deckCameraActorWeight,
   orbitalDeckFrame,
   createObservationCamera,
-  createPlayerCameraFrame,
-  createEvaCameraHandoff,
   flightWheelZoom,
 } from "./camera";
+import {
+  createPlayerCameraMotion,
+  createPlayerViewSelector,
+  sameWorldPlace,
+  type PlayerView,
+} from "./camera-motion";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
@@ -873,8 +876,6 @@ async function buildWorld(
   let evaCrew: ReturnType<typeof createRemoteCrew> | undefined;
   let ownEva: ReturnType<typeof createEvaBodyPresentation> | undefined;
   let evaShown = false;
-  let evaCameraShown = false;
-  let flightZoomBeforeEva: number | undefined;
   const actorMeshes = () => [
     ...(crew?.root.getChildMeshes() ?? []),
     ...(remoteCrew?.meshes() ?? []),
@@ -1058,9 +1059,9 @@ async function buildWorld(
   const groundItems = createGroundItems(scene, shipRoot);
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const graphics = createGraphicsSettings(scene);
-  protectCameraTextures(scene, camera, (reason) =>
-    onWebGPUFailure(reason, true),
-  );
+  let resizeFrame: number | undefined,
+    aaFrame: number | undefined,
+    ssaoFrame: number | undefined;
   const antialiasing = createAntialiasing(scene, camera, {
     initialMode: pageUrl?.searchParams.get("aa"),
     temporalResetIntegrated: true,
@@ -1072,12 +1073,31 @@ async function buildWorld(
     antialiasing,
     renderQuality.ssao,
   );
+  protectCameraTextures(
+    scene,
+    camera,
+    (reason) => onWebGPUFailure(reason, true),
+    (pass) => {
+      const frame = scene.getFrameId();
+      console.warn("WebGPU recovered a missing camera input", {
+        pass,
+        frame,
+        resizeFrame,
+        aaFrame,
+        ssaoFrame,
+        resolution: [engine.getRenderWidth(true), engine.getRenderHeight(true)],
+        aa: antialiasing.snapshot().effective,
+        ssao: contactShading.enabled,
+      });
+    },
+  );
   /** Apply (live) and save the F3 render-cost switches. Presentation only. */
   function applyRenderQuality(next: RenderQuality) {
     transmissionLifecycle.invalidate();
     const previous = renderQuality;
     renderQuality = normalizeRenderQuality(next);
     writeRenderQuality(backendStorage, renderQuality);
+    if (previous.ssao !== renderQuality.ssao) ssaoFrame = scene.getFrameId();
     contactShading.enabled = renderQuality.ssao;
     if (
       previous.plastic !== renderQuality.plastic ||
@@ -1278,9 +1298,14 @@ async function buildWorld(
     orbit = 0.45,
     zoom = initialDeckZoom;
   let flightZoom = initialFlightZoom;
-  let displayedZoom = zoom;
-  const playerCameraFrame = createPlayerCameraFrame();
-  const evaCameraHandoff = createEvaCameraHandoff();
+  // Each view keeps its own wheel setting across transitions.
+  let evaZoom = EVA_FLIGHT_ZOOM;
+  const playerCamera = createPlayerCameraMotion();
+  const selectPlayerView = createPlayerViewSelector();
+  let playerView: PlayerView = "flight";
+  /** Overview centre of the last installed deck, kept while its model is gone. */
+  let deckCentre = { x: 0, y: 0 };
+  let originShipId: string | undefined;
   let focusedBodyId: string | undefined;
   const observation = createObservationCamera();
   let resizePending = true;
@@ -1364,12 +1389,13 @@ async function buildWorld(
       );
       return;
     }
-    if (!state.interior) {
-      flightZoom = flightWheelZoom(
-        flightZoom,
-        e.deltaY,
-        !!constructionFrame || evaCameraShown || !!state.eva,
-      );
+    // Follow the view on screen, which can outlast the accepted deck state.
+    if (playerView === "eva") {
+      evaZoom = flightWheelZoom(evaZoom, e.deltaY, true);
+      return;
+    }
+    if (playerView === "flight") {
+      flightZoom = flightWheelZoom(flightZoom, e.deltaY, !!constructionFrame);
       return;
     }
     zoom = Math.max(
@@ -1469,6 +1495,7 @@ async function buildWorld(
     );
     if (resizePending) {
       resizePending = false;
+      resizeFrame = scene.getFrameId();
       engine.resize();
     }
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.1),
@@ -1501,9 +1528,6 @@ async function buildWorld(
         !state.constructionTraversal,
     );
     blend += ((cameraInterior ? 1 : 0) - blend) * transition;
-    displayedZoom = state.reducedMotion
-      ? zoom
-      : easeCameraZoom(displayedZoom, zoom, dt);
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
     const turning = shipRoot.rotation.y !== displayed.heading;
     if (turning) shipRoot.rotation.y = displayed.heading;
@@ -1520,10 +1544,16 @@ async function buildWorld(
     )
       walkingElevation = state.constructionSupportElevation!;
     const eva = state.eva ?? undefined;
-    const evaCamera = evaCameraHandoff(
-      !!eva,
-      !!state.awaitingInterior || (!vesselPresented && !!options.construction),
-    );
+    const awaitingView =
+      !!state.awaitingInterior || (!vesselPresented && !!options.construction);
+    const selectedView = selectPlayerView({
+      eva: !!eva,
+      deck: cameraInterior,
+      awaiting: awaitingView,
+      vesselPresented,
+    });
+    playerView = selectedView.view;
+    const evaCamera = playerView === "eva";
     if (eva)
       walkingElevation =
         eva.elevation -
@@ -1531,17 +1561,6 @@ async function buildWorld(
           eva,
           (clip) => !!crew && "hasClip" in crew && crew.hasClip(clip),
         );
-    if (evaCamera !== evaCameraShown) {
-      // Leaving the ship: close top-down EVA view; coming back: the previous flight zoom.
-      if (evaCamera) {
-        flightZoomBeforeEva = flightZoom;
-        flightZoom = EVA_FLIGHT_ZOOM;
-      } else if (flightZoomBeforeEva !== undefined) {
-        flightZoom = flightZoomBeforeEva;
-        flightZoomBeforeEva = undefined;
-      }
-      evaCameraShown = evaCamera;
-    }
     const acceptedStair =
       state.constructionTraversal &&
       "kind" in state.constructionTraversal &&
@@ -1705,65 +1724,57 @@ async function buildWorld(
     lighting.update(blend, avatar.position.x, -avatar.position.z);
     if (flightEffects.update(state.flightActuators ?? [], state.reducedMotion))
       refreshLocalGlow();
-    camera.alpha +=
-      angleDelta(
-        camera.alpha,
-        cameraAlpha(displayed.heading, cameraInterior, orbit),
-      ) * transition;
-    camera.beta +=
-      ((cameraInterior
+    const c = Math.cos(displayed.heading),
+      s = Math.sin(displayed.heading);
+    // EVA: the top-down camera follows the body, not the ship centre.
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    if (constructionFrame)
+      deckCentre = {
+        x: constructionFrame.centerX,
+        y: constructionFrame.centerY,
+      };
+    const deckView = playerView === "deck";
+    const framing = playerCamera.frame({
+      view: playerView,
+      actor: {
+        x: avatar.position.x,
+        y: -avatar.position.z,
+        // Orbital flight frames the ship datum when no deck is installed.
+        z:
+          options.construction || options.constructionEgress || evaCamera
+            ? avatar.position.y
+            : 0,
+      },
+      centre: deckCentre,
+      // Pass wheel intent. The motion eases the resulting framing only once.
+      actorWeight: evaCamera
+        ? 1
+        : deckView
+          ? deckCameraActorWeight(zoom, initialDeckZoom, !!reviewDeck, aspect)
+          : 0,
+      lift: deckView ? 0.8 : 0,
+      halfExtent: deckView ? zoom : evaCamera ? evaZoom : flightZoom,
+      alpha: cameraAlpha(displayed.heading, deckView, orbit),
+      beta: deckView
         ? RPG_BETA
         : state.inspect
           ? 0.6
           : evaCamera
             ? EVA_CAMERA_BETA
-            : 0.015) -
-        camera.beta) *
-      transition;
-    const c = Math.cos(displayed.heading),
-      s = Math.sin(displayed.heading);
-    // EVA: the top-down camera follows the body, not the ship centre.
-    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    // Ease the final camera offset only once. Multiplying by the cutaway
-    // blend pulls the view back to the ship centre during boarding.
-    const actorBlend = evaCamera
-      ? 1
-      : cameraInterior
-        ? deckCameraActorWeight(
-            displayedZoom,
-            initialDeckZoom,
-            !!reviewDeck,
-            aspect,
-          )
-        : 0;
-    const targetLocalX =
-      (constructionFrame?.centerX ?? 0) * (1 - actorBlend) +
-      avatar.position.x * actorBlend;
-    const targetLocalY =
-      (constructionFrame?.centerY ?? 0) * (1 - actorBlend) +
-      -avatar.position.z * actorBlend;
-    const desiredTarget: [number, number, number] = [
-      targetLocalX * c - targetLocalY * s,
-      0.8 * blend +
-        (options.construction || options.constructionEgress
-          ? avatar.position.y
-          : 0),
-      -(targetLocalX * s + targetLocalY * c),
-    ];
-    const framing = playerCameraFrame.frame({
-      actor: [
-        avatar.position.x * c + avatar.position.z * s,
-        avatar.position.y,
-        -avatar.position.x * s + avatar.position.z * c,
-      ],
-      target: desiredTarget,
-      halfExtent: cameraInterior ? zoom : flightZoom,
+            : 0.015,
       dt,
+      awaiting: awaitingView,
+      cut: selectedView.cut,
       reducedMotion: state.reducedMotion,
     });
-    camera.target.set(...framing.target);
-    const half = framing.halfExtent;
-    camera.radius = half / Math.tan(camera.fov / 2);
+    camera.alpha = framing.alpha;
+    camera.beta = framing.beta;
+    camera.target.set(
+      framing.target.x * c - framing.target.y * s,
+      framing.target.z,
+      -(framing.target.x * s + framing.target.y * c),
+    );
+    camera.radius = framing.halfExtent / Math.tan(camera.fov / 2);
     const bodies = visibleBodies(frameStarted);
     const focus = bodies.find((body) => body.id === focusedBodyId);
     if (focusedBodyId && !focus) {
@@ -2224,9 +2235,14 @@ async function buildWorld(
     );
     combatAim = createVesselAim([]);
     refreshCrewPresentation();
-    invalidateStaticMaterials(scene);
+    // Crossing the airlock parks the same model and its cabin materials.
+    // Preserve compiled state on both legs. A cache miss still performs
+    // the full invalidation in install() before drawing a new vessel.
+    if (!parkedEvaRoot) {
+      invalidateStaticMaterials(scene);
+      engine.wipeCaches(true);
+    }
     scene.resetCachedMaterial();
-    engine.wipeCaches(true);
     fastSnapshot?.invalidate();
     flightActiveSet.invalidate();
     antialiasing.resetHistory();
@@ -2331,7 +2347,6 @@ async function buildWorld(
         );
         initialDeckZoom = framing.overview;
         zoom = framing.zoom;
-        displayedZoom = zoom;
       }
       updateConstructionView = loaded.setView;
       updateConstructionDoors = loaded.setDoors;
@@ -2563,6 +2578,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
       invalidateStaticMaterials(scene);
+      aaFrame = scene.getFrameId();
       antialiasing.set(patch);
       worldPipelinePrewarm.invalidateTarget();
     },
@@ -2578,6 +2594,7 @@ async function buildWorld(
       flightActiveSet.invalidate();
       invalidateStaticMaterials(scene);
       graphics.reset();
+      aaFrame = scene.getFrameId();
       antialiasing.reset();
       worldPipelinePrewarm.invalidateTarget();
       localLights.reset();
@@ -2853,11 +2870,27 @@ async function buildWorld(
       temporalStateAt = temporalNow;
       if (!initialStateApplied) {
         initialStateApplied = true;
-        playerCameraFrame.reset();
+        playerCamera.reset();
         blend = next.interior ? 1 : 0;
         camera.alpha = cameraAlpha(next.heading, next.interior, orbit);
         camera.beta = next.interior ? RPG_BETA : next.inspect ? 0.6 : 0.015;
         options.onLoadStage?.("finishing");
+      }
+      if (next.mountShipId && next.mountShipId !== originShipId) {
+        // Poses of two ships never blend. Restart in the new frame, keeping the
+        // view around the body unless the body itself was moved elsewhere.
+        if (originShipId && sameWorldPlace(state, next))
+          playerCamera.rebase(displayed.heading - next.heading);
+        else playerCamera.reset();
+        originShipId = next.mountShipId;
+        deckCentre = { x: 0, y: 0 };
+        flightMotion.receive(undefined, next, temporalNow);
+        displayed.heading = next.heading;
+        displayed.x = next.x;
+        displayed.y = next.y;
+        displayed.localX = next.localX;
+        displayed.localY = next.localY;
+        antialiasing.resetHistory();
       }
       flightMotion.receive(next.flightStamp, next, temporalNow);
       if (next.evaDocking || state.evaDocking)
@@ -2921,6 +2954,7 @@ async function buildWorld(
       observation.reset();
       up();
       flightZoom = initialFlightZoom;
+      evaZoom = EVA_FLIGHT_ZOOM;
       orbit = 0.45;
       zoom = initialDeckZoom;
     },

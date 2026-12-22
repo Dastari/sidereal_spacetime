@@ -93,6 +93,37 @@ test.each([10, 30])(
   },
 );
 
+test("a stop that settles past the helm needs a second approach", async () => {
+  vi.useFakeTimers();
+  const { actor, connection, setIntent } = darkDeck();
+  actor.localX = actor.localY = 0;
+  setIntent.mockImplementationOnce(async () => {
+    actor.localX = 0.45;
+  });
+  const walk = walkNative(connection, 0, 0);
+  await vi.runAllTimersAsync();
+  await walk;
+  expect(Math.abs(actor.localX)).toBeLessThan(0.07);
+  expect(setIntent).toHaveBeenLastCalledWith(
+    expect.objectContaining({ dx: 0, dy: 0 }),
+  );
+});
+
+test("a powered deck delivering four sweeps per reply still settles at the requested point", async () => {
+  vi.useFakeTimers();
+  const { actor, connection, setIntent } = darkDeck();
+  setIntent.mockImplementation(async ({ dx, dy }) => {
+    actor.localX += dx * 4.8 * 0.2;
+    actor.localY += dy * 4.8 * 0.2;
+  });
+  const walk = walkNative(connection, 2.65, -1.25);
+  await vi.runAllTimersAsync();
+  await walk;
+  expect(Math.hypot(actor.localX - 2.65, actor.localY + 1.25)).toBeLessThan(
+    0.07,
+  );
+});
+
 test("a blocked walk still fails and clears input after 15 seconds", async () => {
   vi.useFakeTimers();
   const { connection, setIntent } = darkDeck(true);

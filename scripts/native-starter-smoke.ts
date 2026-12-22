@@ -37,18 +37,39 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
   let best = distance;
   let stallAt = Date.now() + 15000;
   const end = stallAt + travelMs;
+  const stop = () =>
+    c.reducers.setIntent({
+      sequence: nextSequence(c),
+      throttle: 0,
+      turn: 0,
+      dx: 0,
+      dy: 0,
+      sprint: false,
+    });
+  let stopped = false;
+  let brakingDistance = 0.35;
   try {
     while (Date.now() < Math.min(stallAt, end)) {
-      const a = [...c.db.ownCharacters.iter()][0]!;
-      const dx = x - a.localX,
-        dy = y - a.localY;
+      const { localX, localY } = [...c.db.ownCharacters.iter()][0]!;
+      const dx = x - localX,
+        dy = y - localY;
       const remaining = Math.hypot(dx, dy);
-      if (remaining < 0.07) return;
+      if (remaining < 0.07) {
+        // A late server step can advance the outgoing command while accepting
+        // the stop. Qualify the settled pose before asking for the seat.
+        await stop();
+        stopped = true;
+        const settled = [...c.db.ownCharacters.iter()][0]!;
+        if (Math.hypot(x - settled.localX, y - settled.localY) < 0.07) return;
+        brakingDistance = WALK_SPEED_MPS * 0.3;
+        continue;
+      }
       if (remaining < best - 0.01) {
         best = remaining;
         stallAt = Date.now() + 15000;
       }
-      const scale = Math.max(0.35, remaining);
+      const scale = Math.max(brakingDistance, remaining);
+      stopped = false;
       await c.reducers.setIntent({
         sequence: nextSequence(c),
         throttle: 0,
@@ -58,20 +79,21 @@ export async function walkNative(c: DbConnection, x: number, y: number) {
         sprint: false,
       });
       await new Promise((r) => setTimeout(r, 60));
+      // Brake over at least one observed command interval. On a powered
+      // deck several sweeps can arrive together between observations.
+      const after = [...c.db.ownCharacters.iter()][0]!;
+      const moved = Math.hypot(after.localX - localX, after.localY - localY);
+      brakingDistance = Math.max(
+        brakingDistance,
+        Math.min(WALK_SPEED_MPS * 0.3, (1.5 * moved * scale) / remaining),
+      );
     }
     const a = [...c.db.ownCharacters.iter()][0]!;
     throw Error(
       `Native walk blocked at ${a.localX},${a.localY} toward ${x},${y}`,
     );
   } finally {
-    await c.reducers.setIntent({
-      sequence: nextSequence(c),
-      throttle: 0,
-      turn: 0,
-      dx: 0,
-      dy: 0,
-      sprint: false,
-    });
+    if (!stopped) await stop();
   }
 }
 /** Walk the starter ship's door-aware route from here to a ship-local point. */

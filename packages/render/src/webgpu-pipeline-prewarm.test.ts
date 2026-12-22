@@ -524,7 +524,7 @@ describe("bounded scheduling, priority, and render-target matching", () => {
         });
       }
 
-      // 4. Active PrePassRenderer MRT is detected and skipped safely.
+      // 4. An active pre-pass target without textures yet is not something to warm against.
       (scene as unknown as { prePassRenderer: unknown }).prePassRenderer = {
         enabled: true,
         defaultRT: {
@@ -534,7 +534,7 @@ describe("bounded scheduling, priority, and render-target matching", () => {
         dispose: () => {},
       };
       expect(resolveScenePassTarget(scene)).toMatchObject({
-        ready: true,
+        ready: false,
         mrt: true,
       });
     } finally {

@@ -3,7 +3,7 @@ import {
   constructionPilotRepository,
   type ConstructionPilotContext,
 } from "./construction-pilot-authority";
-import { prefabPowerReady } from "./ship-power";
+import { shipPowerExpired } from "./ship-power";
 
 /** Exact `SenderError` message when a seated, authorized pilot's ship power solve lagged past 100 ms. */
 export const STALE_SHIP_POWER_ERROR =
@@ -20,9 +20,10 @@ export type PilotIntentRejectionReason =
 /**
  * Pure read-only check: returns true ONLY when a prefab ship has a clean,
  * revision- and inputHash-matched powered `shipPowerState` row (`corePowered`)
- * with a valid `shipPowerClock` and non-future solve timestamp/tick that failed
- * `prefabPowerReady` solely because the solve is genuinely old (`age > 100 ms`
- * or `clock.lastTick > row.tick + 2n`).
+ * with a valid `shipPowerClock` and non-future solve time that failed
+ * `prefabPowerReady` solely because its last solve is genuinely old
+ * (`age > 100 ms`). A row's own tick may be older than the shared clock: that
+ * means later solves changed nothing, not that they were missed.
  *
  * Missing clock, `admissionValid === false`, and future-dated solves return
  * `false` so they are never classified or retried as transient stale power.
@@ -34,27 +35,7 @@ export function isPrefabPowerStale(
 ): boolean {
   const instance = ctx.db.constructionInstance.id.find(shipId);
   if (!instance || !prefabBindingOf(instance)) return false;
-  if (prefabPowerReady(ctx, shipId)) return false;
-  const row = ctx.db.shipPowerState.shipId.find(shipId);
-  const compiled = ctx.db.shipSystemsState.shipId.find(shipId);
-  if (
-    !row ||
-    !row.corePowered ||
-    !compiled ||
-    ctx.db.shipSystemsDirty.shipId.find(shipId) ||
-    row.instanceRevision !== instance.revision ||
-    row.inputHash !== compiled.inputHash ||
-    compiled.instanceRevision !== instance.revision ||
-    row.tick !== row.solvedMicros / 50_000n
-  )
-    return false;
-  const clock = ctx.db.shipPowerClock.id.find(0);
-  if (!clock || !clock.admissionValid || row.tick > clock.lastTick)
-    return false;
-  const now = ctx.timestamp.microsSinceUnixEpoch;
-  const age = now - row.solvedMicros;
-  if (age < -50_000n || row.tick > now / 50_000n + 1n) return false;
-  return age > 100_000n || clock.lastTick > row.tick + 2n;
+  return shipPowerExpired(ctx, shipId);
 }
 
 /**

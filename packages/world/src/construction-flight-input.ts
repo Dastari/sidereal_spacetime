@@ -12,7 +12,6 @@ import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { ConstructionDocument } from "@sidereal/content/construction";
-import type { ConstructionInstanceMappings } from "@sidereal/sim/construction-instance";
 import {
   PHYSICAL_CATALOG,
   CREW_BODY_DEFINITION,
@@ -21,6 +20,7 @@ import type { GridDefinition } from "@sidereal/sim/inventory";
 import { itemDefinitions } from "./item-definitions";
 import { inventoryMass, type InventorySnapshot } from "@sidereal/sim/inventory";
 import {
+  reuseFlightStatic,
   transformFlightVector,
   type FlightPlacedPart,
   type FlightCargoMass,
@@ -42,36 +42,101 @@ import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import {
   PREFAB_FLIGHT_DEFINITION,
   prefabFlightInput,
-  prefabFlightModelFor,
+  prefabDocumentOf,
+  prefabFlightModel,
   prefabPlacedObjectId,
+  type PrefabFlightModel,
 } from "@sidereal/sim/prefab-flight";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
-/** Storage socket centres of a prefab source (ship-local m) by socket key, memoised per source. */
-const PREFAB_SOCKET_MEMO = new Map<
-  string,
-  ReadonlyMap<string, [number, number]>
->();
-function prefabStorageSocketCentres(
-  key: string,
-  document: unknown,
-  furnishings: FurnishingOverrides = {},
-): ReadonlyMap<string, [number, number]> {
-  const hit = PREFAB_SOCKET_MEMO.get(key);
-  if (hit) return hit;
-  if (!isPrefabConstruction(document)) throw Error("prefab-flight-source");
-  const centres = new Map(
-    prefabCargoSockets(
-      readShipPrefab(document.prefab.document),
-      0,
-      prefabComponentCatalogFor(document.prefab.catalog),
-      furnishings,
-    ).map((s) => [s.key, s.centreM] as const),
-  );
-  if (PREFAB_SOCKET_MEMO.size >= 64) PREFAB_SOCKET_MEMO.clear();
-  PREFAB_SOCKET_MEMO.set(key, centres);
-  return centres;
+/**
+ * Immutable data derived from one installed ship source. Every field is a pure function of the
+ * two source texts, so an aborted transaction cannot leave a wrong value behind. Live rows
+ * (fittings, power, damage, cargo, furnishings, crew) are never stored here.
+ */
+class FlightSource {
+  readonly document: ConstructionDocument;
+  /** Parts, catalogue and hull with this ship's placed-object ids, frozen for compiler reuse. */
+  private model?: PrefabFlightModel & { placed: FlightPlacedPart[] };
+  private prefab?: ShipPrefabDocumentV1;
+  private sockets?: {
+    overridesJson: string;
+    centres: ReadonlyMap<string, [number, number]>;
+  };
+  constructor(
+    readonly shipId: string,
+    readonly revision: bigint,
+    readonly documentJson: string,
+    readonly idMapJson: string,
+  ) {
+    this.document = JSON.parse(documentJson) as ConstructionDocument;
+    JSON.parse(idMapJson); // A malformed identity map still rejects the ship.
+  }
+  prefabDocument(): ShipPrefabDocumentV1 {
+    if (!isPrefabConstruction(this.document))
+      throw Error("prefab-flight-source");
+    return (this.prefab ??= readShipPrefab(this.document.prefab.document));
+  }
+  /** Storage socket centres (ship-local m) by socket key for the current furnishing layout. */
+  socketCentres(overridesJson: string, overrides: FurnishingOverrides) {
+    if (this.sockets?.overridesJson !== overridesJson) {
+      const document = this.document;
+      if (!isPrefabConstruction(document)) throw Error("prefab-flight-source");
+      this.sockets = {
+        overridesJson,
+        centres: new Map(
+          prefabCargoSockets(
+            this.prefabDocument(),
+            0,
+            prefabComponentCatalogFor(document.prefab.catalog),
+            overrides,
+          ).map((s) => [s.key, s.centreM] as const),
+        ),
+      };
+    }
+    return this.sockets.centres;
+  }
+  flightModel() {
+    if (!this.model) {
+      const { document, catalog } = prefabDocumentOf(this.documentJson);
+      const model = prefabFlightModel(document, catalog);
+      const placed = model.parts.map(({ sourceId, ...part }) => ({
+        ...part,
+        id: prefabPlacedObjectId(this.shipId, sourceId),
+      }));
+      reuseFlightStatic(placed, model.catalog, model.hull);
+      this.model = { ...model, placed };
+    }
+    return this.model;
+  }
+}
+/** Bounded and optional: a miss only repeats the parse. Least recently used ships leave first. */
+const FLIGHT_SOURCES = new Map<string, FlightSource>();
+export const FLIGHT_SOURCE_LIMIT = 32;
+export const clearFlightSources = () => FLIGHT_SOURCES.clear();
+export const flightSourceCount = () => FLIGHT_SOURCES.size;
+function flightSourceOf(instance: {
+  id: string;
+  revision: bigint;
+  documentJson: string;
+  idMapJson: string;
+}): FlightSource {
+  const { id, revision, documentJson, idMapJson } = instance;
+  let source = FLIGHT_SOURCES.get(id);
+  // The full texts are compared. A hash or revision alone could match after a rolled-back refit.
+  if (
+    !source ||
+    source.revision !== revision ||
+    source.documentJson !== documentJson ||
+    source.idMapJson !== idMapJson
+  )
+    source = new FlightSource(id, revision, documentJson, idMapJson);
+  FLIGHT_SOURCES.delete(id);
+  FLIGHT_SOURCES.set(id, source);
+  if (FLIGHT_SOURCES.size > FLIGHT_SOURCE_LIMIT)
+    FLIGHT_SOURCES.delete(FLIGHT_SOURCES.keys().next().value!);
+  return source;
 }
 
 function bounded<T>(rows: Iterable<T>, limit: number): T[] {
@@ -101,6 +166,18 @@ export function characterCarriedMassKg(
     carried += masses.itemMass(item.id);
   return carried;
 }
+/** The physical catalogue is frozen content; these replace a linear search per item. */
+const PHYSICAL_BY_ID = new Map(
+  PHYSICAL_CATALOG.definitions.map((d) => [d.id, d]),
+);
+const PAYLOAD_V1 = new Map(
+  PHYSICAL_CATALOG.definitions
+    .filter(
+      (d) =>
+        d.revision === 1 && (d.kind === "inventory" || d.kind === "liquid"),
+    )
+    .map((d) => [d.kind + ":" + d.id, d]),
+);
 /**
  * Payload mass from each item's pinned definition (X-2). Revision 1 keeps the explicit v1 physical
  * snapshot (equal to the seed); a later revision, or an item the snapshot does not list, uses its
@@ -118,12 +195,7 @@ function payloadMass(
       inventory = defs.find(item);
     const physical =
       pin.itemRevision === 1n
-        ? PHYSICAL_CATALOG.definitions.find(
-            (d) =>
-              d.id === "inventory:" + item.definitionId &&
-              d.revision === 1 &&
-              d.kind === "inventory",
-          )
+        ? PAYLOAD_V1.get("inventory:inventory:" + item.definitionId)
         : undefined;
     if (!inventory)
       throw Error("missing-inventory-physical-definition:" + item.definitionId);
@@ -134,12 +206,7 @@ function payloadMass(
   }
   for (const c of snapshot.containers)
     if (c.kind === "liquid") {
-      const physical = PHYSICAL_CATALOG.definitions.find(
-        (d) =>
-          d.id === "liquid:" + c.liquidType &&
-          d.revision === 1 &&
-          d.kind === "liquid",
-      );
+      const physical = PAYLOAD_V1.get("liquid:liquid:" + c.liquidType);
       if (!physical)
         throw Error("missing-liquid-physical-definition:" + c.liquidType);
       densities[c.liquidType] = physical.massKg;
@@ -200,11 +267,9 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
   // Only trusted prefab installations compile flight (the Wayfarer variants were
   // retired on 2026-09-29).
   if (!prefab) throw Error("unqualified-flight-structure");
-  const document = JSON.parse(instance.documentJson) as ConstructionDocument;
+  const source = flightSourceOf(instance);
+  const document = source.document;
   const furnishing = furnishingState(ctx.db, shipId);
-  const mappings = JSON.parse(
-    instance.idMapJson,
-  ) as ConstructionInstanceMappings;
   const fittingRows = bounded(
     ctx.db.constructionFlightFitting.by_ship.filter(shipId),
     256,
@@ -234,9 +299,8 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
   const cargo: FlightCargoMass[] = [];
   const crew: FlightCrewMass[] = [];
   const roots = new Set<string>();
-  const catalog = new Map(PHYSICAL_CATALOG.definitions.map((d) => [d.id, d]));
   const shellPoint = (part: FlightPlacedPart): readonly [number, number] => {
-    const definition = catalog.get(part.definitionId);
+    const definition = PHYSICAL_BY_ID.get(part.definitionId);
     if (!definition || definition.revision !== part.revision)
       throw Error("missing-cargo-shell-definition");
     const local = transformFlightVector(
@@ -274,14 +338,10 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
       furnishing.overrides[sourceObject]?.deleted &&
       WAYFARER_STORAGE_OBJECTS.some((id) => id === sourceObject) &&
       isPrefabConstruction(document) &&
-      isWayfarerGameplay(readShipPrefab(document.prefab.document)) &&
+      isWayfarerGameplay(source.prefabDocument()) &&
       emptyFurnishingStorage(ctx.db, root.id)
     ) {
-      assertWayfarerPrefabContract(
-        readShipPrefab(
-          (document as { prefab: { document: unknown } }).prefab.document,
-        ),
-      );
+      assertWayfarerPrefabContract(source.prefabDocument());
       roots.add(root.id);
       continue;
     }
@@ -347,11 +407,9 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
           deck?.instanceId === shipId &&
           deck.sourceDeckId === PREFAB_DECK_ID &&
           binding.placedObjectId.startsWith(prefix)
-            ? prefabStorageSocketCentres(
-                `${instance.id}:${instance.blueprintSha256}:${furnishing.revision}`,
-                document,
-                furnishing.overrides,
-              ).get(binding.placedObjectId.slice(prefix.length))
+            ? source
+                .socketCentres(furnishing.overridesJson, furnishing.overrides)
+                .get(binding.placedObjectId.slice(prefix.length))
             : undefined;
         if (!centre) throw Error("missing-flight-cargo-shell");
         position = centre;
@@ -401,7 +459,7 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
       position: [root.localX, root.localY],
     });
   }
-  const body = catalog.get(CREW_BODY_DEFINITION);
+  const body = PHYSICAL_BY_ID.get(CREW_BODY_DEFINITION);
   if (!body) throw Error("missing-crew-body-definition");
   for (const actor of bounded(ctx.db.character.by_ship.filter(shipId), 256)) {
     // EVA: a character outside the hull (free or maglocked) is not ship mass.
@@ -441,8 +499,7 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
     roots.add(root.id);
   }
   if (replacements.length) throw Error("prefab-flight-refit-unsupported");
-  const key = `${instance.id}:${instance.blueprintSha256}`;
-  const model = prefabFlightModelFor(key, instance.documentJson);
+  const model = source.flightModel();
   // Runtime supply is transient. Physical mount damage remains in fitting availability;
   // fractional power multiplies it exactly once in the flight compiler.
   const runtimeSupply = powerSupplyOf(ctx, shipId);
@@ -462,9 +519,13 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
         (runtimeSupply[
           `mount:${prefabSourceMountId(fittingRows[i].sourceDeviceId) ?? ""}`
         ] ?? 0) >= 1;
-  return prefabFlightInput(
-    model,
-    (sourceId) => prefabPlacedObjectId(shipId, sourceId),
-    { fittings, cargo, crew, supply: prefabSupply },
-  );
+  // The placed parts are reused, not rebuilt, so the compiler recognises them.
+  return {
+    ...prefabFlightInput(
+      { ...model, parts: [] },
+      (sourceId) => prefabPlacedObjectId(shipId, sourceId),
+      { fittings, cargo, crew, supply: prefabSupply },
+    ),
+    parts: model.placed,
+  };
 }

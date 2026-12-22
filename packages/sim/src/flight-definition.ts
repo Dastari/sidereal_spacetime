@@ -196,7 +196,12 @@ const point = (v: unknown, dimensions: number): v is number[] =>
   v.every(
     (x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 10000,
   );
+/** Text already produced by `canonical` for an immutable value. */
+class CanonicalText {
+  constructor(readonly text: string) {}
+}
 function canonical(v: unknown): string {
+  if (v instanceof CanonicalText) return v.text;
   if (v === null || typeof v === "string" || typeof v === "boolean")
     return JSON.stringify(v);
   if (typeof v === "number" && Number.isFinite(v)) return JSON.stringify(v);
@@ -278,29 +283,200 @@ export function flightDefinitionCatalogHash(
     ),
   });
 }
+/** Everything derived from the placed parts, catalogue and hull alone. No fitting, supply,
+ * cargo or crew value enters here, so walking crew cannot make it stale. */
+interface FlightStatic {
+  catalog: FlightDefinitionCatalog;
+  hull: FlightHullDefinition;
+  reasons: ReadonlySet<string>;
+  placed: ReadonlyMap<
+    string,
+    { part: FlightPlacedPart; definition?: FlightPhysicalDefinition }
+  >;
+  /** Located parts in id order; read only when there are no reasons. */
+  located(): readonly LocatedFlightPart[];
+  definitionHash(): string;
+  partsText(): CanonicalText;
+}
+interface LocatedFlightPart {
+  partId: string;
+  contribution: FlightMassContribution;
+  /** `id` and `availability` are placeholders for the installed fitting. */
+  actuator?: CompiledFlightActuator;
+  computer?: ComputerDefinition;
+}
+const lazy = <T>(make: () => T) => {
+  let value: { is: T } | undefined;
+  return () => (value ??= { is: make() }).is;
+};
+function flightStatic(
+  parts: readonly FlightPlacedPart[],
+  catalog: FlightDefinitionCatalog,
+  hull: FlightHullDefinition,
+): FlightStatic {
+  const reasons = new Set<string>();
+  const reject = (r: string) => reasons.add(r);
+  const definitions = new Map<string, FlightPhysicalDefinition>();
+  for (const d of catalog.definitions) {
+    if (!checkedDefinition(d)) {
+      reject("invalid-physical-definition:" + String(d?.id));
+      continue;
+    }
+    const k = JSON.stringify([d.id, d.revision]);
+    if (definitions.has(k)) reject("duplicate-physical-definition:" + d.id);
+    else definitions.set(k, d);
+  }
+  if (
+    !hull ||
+    !identifier(hull.id) ||
+    !positiveRevision(hull.revision) ||
+    !nonnegative(hull.radius) ||
+    hull.radius <= 0 ||
+    !nonnegative(hull.halfLength) ||
+    !point(hull.center, 2)
+  )
+    reject("invalid-flight-hull");
+  const placed = new Map<
+    string,
+    { part: FlightPlacedPart; definition?: FlightPhysicalDefinition }
+  >();
+  for (const p of parts) {
+    if (
+      !p ||
+      !identifier(p.id) ||
+      !identifier(p.definitionId) ||
+      !positiveRevision(p.revision) ||
+      !point(p.position, 3) ||
+      typeof p.rotation !== "number" ||
+      !Number.isFinite(p.rotation) ||
+      Math.abs(p.rotation) > 1e9 ||
+      typeof p.flipped !== "boolean"
+    ) {
+      reject("invalid-part-placement:" + String(p?.id));
+      continue;
+    }
+    const definition = definitions.get(
+      JSON.stringify([p.definitionId, p.revision]),
+    );
+    if (placed.has(p.id)) reject("duplicate-placed-part:" + p.id);
+    else placed.set(p.id, { part: p, definition });
+    if (!definition)
+      reject(
+        "missing-physical-definition:" + p.definitionId + "@" + p.revision,
+      );
+    else if (
+      p.thrustScale !== undefined &&
+      (definition.kind !== "actuator" ||
+        !nonnegative(p.thrustScale) ||
+        p.thrustScale === 0)
+    )
+      reject("invalid-installed-thrust:" + p.id);
+  }
+  return {
+    catalog,
+    hull,
+    reasons,
+    placed,
+    located: lazy(() =>
+      byId(parts).map((p) => locatePart(p, placed.get(p.id)!.definition!)),
+    ),
+    definitionHash: lazy(() => flightDefinitionCatalogHash(catalog)),
+    partsText: lazy(() => new CanonicalText(canonical(byId(parts)))),
+  };
+}
+function locatePart(
+  p: FlightPlacedPart,
+  d: FlightPhysicalDefinition,
+): LocatedFlightPart {
+  const [x, y] = located(d.centroid, p);
+  const row: LocatedFlightPart = {
+    partId: p.id,
+    contribution: {
+      id: "part:" + p.id,
+      source: "part",
+      sourceId: p.id,
+      definitionId: d.id,
+      definitionRevision: d.revision,
+      massKg: d.massKg,
+      x,
+      y,
+      inertiaKgM2: d.inertiaKgM2,
+    },
+  };
+  if (d.kind === "actuator") {
+    const a = d as ActuatorDefinition,
+      mount = located(a.mountOffset, p),
+      nozzle = located(a.nozzleOffset, p),
+      force = transformFlightVector(a.forceAxis, p.rotation, p.flipped);
+    row.actuator = {
+      id: "",
+      placedObjectId: p.id,
+      definitionId: d.id,
+      definitionRevision: d.revision,
+      x: mount[0],
+      y: mount[1],
+      rotation: Math.atan2(-force[0], force[1]),
+      maxThrustN: a.maxThrustN * (p.thrustScale ?? 1),
+      availability: 0,
+      nozzleX: nozzle[0],
+      nozzleY: nozzle[1],
+      height: p.position[2] + a.nozzleHeight,
+      exhaustX: -force[0],
+      exhaustY: -force[1],
+    };
+  }
+  if (d.kind === "computer") row.computer = d as ComputerDefinition;
+  return row;
+}
+/** Owned by the caller's parts array, so dropping that array drops the derived data. */
+const FLIGHT_STATICS = new WeakMap<readonly FlightPlacedPart[], FlightStatic>();
+function deepFreeze(value: unknown) {
+  if (!value || typeof value !== "object" || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const child of Object.values(value)) deepFreeze(child);
+}
+/** Optional speed-up for a caller that reuses the same placed parts. Freezes the three
+ * values, then later hashes and compilations that pass these exact objects reuse the
+ * checks, geometry and canonical text. Any other input takes the same code uncached. */
+export function reuseFlightStatic(
+  parts: readonly FlightPlacedPart[],
+  catalog: FlightDefinitionCatalog,
+  hull: FlightHullDefinition,
+) {
+  for (const value of [parts, catalog, hull]) deepFreeze(value);
+  FLIGHT_STATICS.set(parts, flightStatic(parts, catalog, hull));
+}
+function reusedStatic(input: FlightDefinitionInput): FlightStatic | undefined {
+  const found = FLIGHT_STATICS.get(input.parts);
+  return found?.catalog === input.catalog && found.hull === input.hull
+    ? found
+    : undefined;
+}
 /** Hash-only entry point for authoritative dirty detection. This is not a
  * validator or permission grant; malformed inputs throw and must fail closed. */
 export function flightDefinitionInputHash(
   input: FlightDefinitionInput,
 ): string {
+  const reused = reusedStatic(input);
   return flightDefinitionHash({
-    parts: byId(input.parts),
+    parts: reused?.partsText() ?? byId(input.parts),
     fittings: byId(input.fittings),
     cargo: [...input.cargo].sort((a, b) => order(a.containerId, b.containerId)),
     crew: [...input.crew].sort((a, b) => order(a.characterId, b.characterId)),
     supply: input.supply ?? {},
     hull: input.hull,
-    definitionHash: flightDefinitionCatalogHash(input.catalog),
+    definitionHash:
+      reused?.definitionHash() ?? flightDefinitionCatalogHash(input.catalog),
   });
 }
 /** Bounded, deterministic compiler. Availability changes actuation, never mass.
  * Removal is represented by absent parts or installed=false, and no stock ship
- * is selected if a definition or placement is invalid. */
+ * is selected if a definition or placement is invalid. A caller that has just
+ * computed `flightDefinitionInputHash(input)` may pass it to avoid hashing twice. */
 export function compileFlightDefinition(
   input: FlightDefinitionInput,
+  knownInputHash?: string,
 ): CompiledFlightDefinition {
-  const reasons = new Set<string>();
-  const reject = (r: string) => reasons.add(r);
   if (
     !input ||
     !Array.isArray(input.parts) ||
@@ -322,63 +498,14 @@ export function compileFlightDefinition(
       reason: "invalid-flight-input-budget",
       reasons: ["invalid-flight-input-budget"],
     };
-  const definitions = new Map<string, FlightPhysicalDefinition>();
-  for (const d of input.catalog.definitions) {
-    if (!checkedDefinition(d)) {
-      reject("invalid-physical-definition:" + String(d?.id));
-      continue;
-    }
-    const k = JSON.stringify([d.id, d.revision]);
-    if (definitions.has(k)) reject("duplicate-physical-definition:" + d.id);
-    else definitions.set(k, d);
-  }
+  const fixed =
+    reusedStatic(input) ?? flightStatic(input.parts, input.catalog, input.hull);
   const h = input.hull;
-  if (
-    !h ||
-    !identifier(h.id) ||
-    !positiveRevision(h.revision) ||
-    !nonnegative(h.radius) ||
-    h.radius <= 0 ||
-    !nonnegative(h.halfLength) ||
-    !point(h.center, 2)
-  )
-    reject("invalid-flight-hull");
-  const parts = new Map<string, FlightPlacedPart>(),
-    fittings = new Map<string, FlightFitting>(),
+  const reasons = new Set<string>(fixed.reasons);
+  const reject = (r: string) => reasons.add(r);
+  const fittings = new Map<string, FlightFitting>(),
     fittingIds = new Set<string>(),
     actuatorFittingIds = new Set<string>();
-  for (const p of input.parts) {
-    if (
-      !p ||
-      !identifier(p.id) ||
-      !identifier(p.definitionId) ||
-      !positiveRevision(p.revision) ||
-      !point(p.position, 3) ||
-      typeof p.rotation !== "number" ||
-      !Number.isFinite(p.rotation) ||
-      Math.abs(p.rotation) > 1e9 ||
-      typeof p.flipped !== "boolean"
-    ) {
-      reject("invalid-part-placement:" + String(p?.id));
-      continue;
-    }
-    if (parts.has(p.id)) reject("duplicate-placed-part:" + p.id);
-    else parts.set(p.id, p);
-    const definition = definitions.get(
-      JSON.stringify([p.definitionId, p.revision]),
-    );
-    if (!definition)
-      reject(
-        "missing-physical-definition:" + p.definitionId + "@" + p.revision,
-      );
-    else if (
-      p.thrustScale !== undefined &&
-      (definition.kind !== "actuator" ||
-        !nonnegative(p.thrustScale) ||
-        p.thrustScale === 0)
-    )
-      reject("invalid-installed-thrust:" + p.id);
-  }
   for (const f of input.fittings) {
     if (
       !f ||
@@ -399,8 +526,8 @@ export function compileFlightDefinition(
       reject("duplicate-flight-fitting:" + f.id);
     fittingIds.add(f.id);
     fittings.set(f.placedObjectId, f);
-    const p = parts.get(f.placedObjectId),
-      d = p && definitions.get(JSON.stringify([p.definitionId, p.revision]));
+    const p = fixed.placed.get(f.placedObjectId),
+      d = p?.definition;
     if (d?.kind === "actuator") actuatorFittingIds.add(f.id);
     if (!p) reject("orphan-flight-fitting:" + f.id);
     else if (
@@ -412,7 +539,7 @@ export function compileFlightDefinition(
     )
       reject("flight-fitting-definition-mismatch:" + f.id);
   }
-  const payloadIds = new Set<string>(parts.keys());
+  const payloadIds = new Set<string>(fixed.placed.keys());
   for (const [source, rows] of [
     ["cargo", input.cargo],
     ["crew", input.crew],
@@ -454,36 +581,19 @@ export function compileFlightDefinition(
     const contributions: FlightMassContribution[] = [],
       actuators: CompiledFlightActuator[] = [],
       computers: CompiledFlightComputer[] = [];
-    for (const p of byId(input.parts)) {
-      const d = definitions.get(JSON.stringify([p.definitionId, p.revision]))!,
-        f = fittings.get(p.id);
+    for (const {
+      partId,
+      contribution,
+      actuator,
+      computer,
+    } of fixed.located()) {
+      const f = fittings.get(partId);
       if (f && !f.installed) continue;
-      const [x, y] = located(d.centroid, p);
-      contributions.push({
-        id: "part:" + p.id,
-        source: "part",
-        sourceId: p.id,
-        definitionId: d.id,
-        definitionRevision: d.revision,
-        massKg: d.massKg,
-        x,
-        y,
-        inertiaKgM2: d.inertiaKgM2,
-      });
-      if (d.kind === "actuator" && f) {
-        const a = d as ActuatorDefinition,
-          mount = located(a.mountOffset, p),
-          nozzle = located(a.nozzleOffset, p),
-          force = transformFlightVector(a.forceAxis, p.rotation, p.flipped);
+      contributions.push({ ...contribution });
+      if (actuator && f)
         actuators.push({
+          ...actuator,
           id: f.id,
-          placedObjectId: p.id,
-          definitionId: d.id,
-          definitionRevision: d.revision,
-          x: mount[0],
-          y: mount[1],
-          rotation: Math.atan2(-force[0], force[1]),
-          maxThrustN: a.maxThrustN * (p.thrustScale ?? 1),
           availability:
             f.powered && !f.detached
               ? f.availability *
@@ -491,25 +601,17 @@ export function compileFlightDefinition(
                   ? input.supply[f.id]
                   : 1)
               : 0,
-          nozzleX: nozzle[0],
-          nozzleY: nozzle[1],
-          height: p.position[2] + a.nozzleHeight,
-          exhaustX: -force[0],
-          exhaustY: -force[1],
         });
-      }
-      if (d.kind === "computer" && f) {
-        const c = d as ComputerDefinition;
+      if (computer && f)
         computers.push({
           id: f.id,
-          placedObjectId: p.id,
-          definitionId: d.id,
-          definitionRevision: d.revision,
+          placedObjectId: partId,
+          definitionId: computer.id,
+          definitionRevision: computer.revision,
           installed: true,
           powered: f.powered && !f.detached && f.availability > 0,
-          requiredPowerW: c.requiredPowerW,
+          requiredPowerW: computer.requiredPowerW,
         });
-      }
     }
     for (const r of [...input.cargo].sort((a, b) =>
       order(a.containerId, b.containerId),
@@ -537,8 +639,8 @@ export function compileFlightDefinition(
       });
     const mass = compileMass(contributions),
       sortedActuators = byId(actuators);
-    const definitionHash = flightDefinitionCatalogHash(input.catalog),
-      inputHash = flightDefinitionInputHash(input);
+    const definitionHash = fixed.definitionHash(),
+      inputHash = knownInputHash ?? flightDefinitionInputHash(input);
     return {
       status: "ready",
       inputHash,

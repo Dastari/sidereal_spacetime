@@ -3,6 +3,8 @@ import {
   compileFlightDefinition,
   compiledCruiseSpeed,
   flightDefinitionHash,
+  flightDefinitionInputHash,
+  reuseFlightStatic,
   transformFlightVector,
   type FlightDefinitionInput,
   type CompiledFlightDefinition,
@@ -454,5 +456,77 @@ describe("compileFlightDefinition", () => {
       flightDefinitionHash({ a: 1, b: 2 }),
     );
     expect(() => flightDefinitionHash({ x: NaN })).toThrow();
+  });
+});
+
+describe("reused flight statics", () => {
+  const loaded = (): FlightDefinitionInput => ({
+    ...fixture(),
+    crew: [{ characterId: "crew", massKg: 80, position: [1, 2] }],
+    cargo: [{ containerId: "crate", massKg: 30, position: [-1, 1] }],
+    supply: { "fit-port": 0.5 },
+  });
+  it("keeps the hash that already stored rows were written with", () => {
+    const input = loaded();
+    expect(flightDefinitionInputHash(input)).toBe(
+      "7c27c87974bdd3d700492952779e35daf22f6e7b3ec8e868fd72342f9bd9d5d6",
+    );
+    reuseFlightStatic(input.parts, input.catalog, input.hull);
+    expect(flightDefinitionInputHash(input)).toBe(
+      "7c27c87974bdd3d700492952779e35daf22f6e7b3ec8e868fd72342f9bd9d5d6",
+    );
+  });
+  it("matches a cold compile for every change outside the parts, catalogue and hull", () => {
+    const shared = loaded();
+    reuseFlightStatic(shared.parts, shared.catalog, shared.hull);
+    const fitting = shared.fittings[0];
+    const changes: Partial<FlightDefinitionInput>[] = [
+      {},
+      { crew: [{ characterId: "crew", massKg: 95, position: [-1, 0.5] }] },
+      { crew: [] },
+      { cargo: [] },
+      { supply: { "fit-port": 0 } },
+      { supply: undefined },
+      { fittings: [{ ...fitting, availability: 0.25 }] },
+      { fittings: [{ ...fitting, installed: false }] },
+      { fittings: [{ ...fitting, powered: false }] },
+      { fittings: [{ ...fitting, placedObjectId: "absent" }] },
+      { crew: [{ characterId: "port", massKg: 1, position: [0, 0] }] },
+    ];
+    for (const change of changes) {
+      const warm = { ...shared, ...change };
+      const cold = structuredClone(warm);
+      const expected = JSON.stringify(compileFlightDefinition(cold));
+      expect(JSON.stringify(compileFlightDefinition(warm))).toBe(expected);
+      const hash = flightDefinitionInputHash(cold);
+      expect(flightDefinitionInputHash(warm)).toBe(hash);
+      expect(JSON.stringify(compileFlightDefinition(warm, hash))).toBe(
+        expected,
+      );
+    }
+  });
+  it("ignores reuse when any of the three objects is replaced, and results stay private", () => {
+    const shared = loaded();
+    reuseFlightStatic(shared.parts, shared.catalog, shared.hull);
+    const first = ready(compileFlightDefinition(shared));
+    const before = JSON.stringify(first);
+    first.contributions[0].massKg = 1;
+    first.actuators[0].x = 99;
+    expect(JSON.stringify(compileFlightDefinition(shared))).toBe(before);
+    for (const change of [
+      { parts: shared.parts.map((p) => ({ ...p, rotation: 1 })) },
+      { catalog: { ...shared.catalog, revision: 2 } },
+      { hull: { ...shared.hull, radius: 3 } },
+    ] satisfies Partial<FlightDefinitionInput>[]) {
+      const input = { ...shared, ...change };
+      const result = compileFlightDefinition(input);
+      expect(JSON.stringify(result)).not.toBe(before);
+      expect(JSON.stringify(result)).toBe(
+        JSON.stringify(compileFlightDefinition(structuredClone(input))),
+      );
+    }
+    expect(() => {
+      (shared.parts[0].position as unknown as number[])[0] = 5;
+    }).toThrow(TypeError);
   });
 });

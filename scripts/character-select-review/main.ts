@@ -1,7 +1,7 @@
 /** The real entry screen and 3D stage on invented data: no sign-in, server or world.
  *
  * ?state=select|sign-in|loading|reconnecting|failed  ?count=0..4  ?mode=create|customize
- * ?clock steps time by hand, for videos.  ?tab=body|face|hair|outfit|colors  ?fail=stage|character|reject  ?grid  ?live
+ * ?crew=mixed|sets  ?clock steps time by hand, for videos.  ?tab=body|face|hair|outfit|colors  ?fail=stage|character|reject  ?grid  ?live
  */
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -15,7 +15,7 @@ import { createCharacterStage } from "@sidereal/render/character-stage";
 import { HANGAR_PLATE } from "@sidereal/render/character-stage-layout";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import { stageCharacters } from "../../apps/client/src/character-roster";
-import { fixtureEntry, ROSTER, type FixtureCharacter } from "./fixtures";
+import { fixtureEntry, ROSTERS, type FixtureCharacter } from "./fixtures";
 
 const query = new URLSearchParams(location.search);
 /** A clock the recorder moves, so slow software rendering still gives a smooth video. */
@@ -24,7 +24,7 @@ if (query.has("clock")) performance.now = () => clock;
 const kind = query.get("state") ?? "select";
 const fail = query.get("fail");
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
-let people: FixtureCharacter[] = ROSTER.slice(
+let people: FixtureCharacter[] = ROSTERS[query.get("crew") ?? "mixed"].slice(
   0,
   Number(query.get("count") ?? 3),
 );
@@ -125,7 +125,22 @@ const ui = createCanvasEntryUI(
       log.push("create:" + name);
       return act("create", () => {
         const id = "fixture-" + (people.length + 1);
-        people = [...people, { id, name, ship: "Wren", look, items: [] }];
+        people = [
+          ...people,
+          {
+            id,
+            name,
+            ship: "Wren",
+            look,
+            items: [
+              {
+                id: id + "-pack",
+                definitionId: "field-pack",
+                equipmentSlot: "back",
+              },
+            ],
+          },
+        ];
         activeId = id;
       });
     },

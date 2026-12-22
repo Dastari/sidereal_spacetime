@@ -322,10 +322,10 @@ export function createEntryEditor(ui: CanvasUI, changed: () => void) {
               y + 2,
               14,
               palette.muted,
-              width - used - (reset ? 70 : 12),
+              width - used - (reset ? 86 : 12),
             );
           if (reset) {
-            const box = { x: r.x + width - 54, y: y - 3, w: 54, h: 24 };
+            const box = { x: r.x + width - 70, y: y - 3, w: 70, h: 24 };
             drawButton(
               ui,
               "editor-reset-" + title.toLowerCase().replaceAll(" ", "-"),

@@ -9,7 +9,10 @@ import {
 } from "./entry";
 import type { Rect } from "./layout";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const person = (
   id: string,
@@ -122,8 +125,12 @@ function create(
     actions,
     () => options.stage,
   );
-  // Paint through the public invalidate path; frames run by hand.
+  // Paint through the public invalidate path; frames run by hand, a little further
+  // apart than the interface's own 30 Hz limit.
+  let clock = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
   const paint = () => {
+    clock += 40;
     text = [];
     ui.invalidate();
     for (const frame of frames.splice(0)) frame();
@@ -132,6 +139,11 @@ function create(
     ui,
     actions,
     paint,
+    /** Paint until every character has arrived. */
+    settle() {
+      do paint();
+      while (ui.layout.moving);
+    },
     get text() {
       return text;
     },
@@ -309,6 +321,7 @@ describe("choosing a character", () => {
     expect(f.ui.layout.spots[0].id).toBe("b");
     await tick();
     f.set(chosen(people, { error: "Leave the seat first" }));
+    f.settle();
     expect(f.ui.layout.spots[0].id).toBe("a");
     expect(f.shown("Leave the seat first")).toBe(true);
     f.ui.dispose();

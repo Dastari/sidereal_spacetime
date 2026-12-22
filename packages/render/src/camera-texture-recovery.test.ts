@@ -25,8 +25,10 @@ function fixture(isWebGPU = true) {
     _effectWrapper: { drawWrapper: { materialContext: { textures } } },
   };
   const camera = { _postProcesses: [null, pass] } as unknown as Camera;
-  protectCameraTextures(scene, camera, fail);
+  const gap = vi.fn();
+  protectCameraTextures(scene, camera, fail, gap);
   return {
+    gap,
     begin,
     camera,
     binding,
@@ -52,6 +54,7 @@ it("repairs an absent input once per draw and tolerates separate transient gaps"
   expect(f.fail).not.toHaveBeenCalled();
   f.draw();
   f.draw();
+  expect(f.gap).toHaveBeenCalledExactlyOnceWith("capture");
   expect(f.fail).toHaveBeenCalledExactlyOnceWith(
     "Missing camera input on successive draws of capture",
   );
@@ -69,4 +72,5 @@ it("leaves WebGL, unrelated cameras and passes without a scene sampler alone", (
   gpu.draw();
   expect(gpu.bind).not.toHaveBeenCalled();
   expect(gpu.dirty).not.toHaveBeenCalled();
+  expect(gpu.gap).not.toHaveBeenCalled();
 });
