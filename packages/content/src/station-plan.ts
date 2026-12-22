@@ -100,6 +100,8 @@ export interface StationLane {
 export interface StationRoute {
   id: string;
   district: string;
+  /** Left out on a station with one wing. */
+  wing?: string;
   deck: number;
   points: StationPoint[];
 }
@@ -114,6 +116,11 @@ export interface StationFixture {
   size?: [number, number, number];
   material?: string;
   group?: string;
+  /** What a sign or a neon says, when it is not simply the room's name. */
+  text?: string;
+  /** A drawn shape beside the text, for example "bowl". */
+  icon?: string;
+  color?: string;
 }
 export interface StationPlan {
   schema: "sidereal.station-plan.v1";

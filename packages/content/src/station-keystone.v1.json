@@ -3969,6 +3969,418 @@
       "at": [113.2, 38.1],
       "rotationDeg": 0,
       "group": "ammo"
+    },
+    {
+      "id": "tree-127",
+      "wing": "main",
+      "deck": 2,
+      "room": "atrium",
+      "kind": "tree",
+      "at": [134, 80],
+      "rotationDeg": 0,
+      "size": [12, 12, 9]
+    },
+    {
+      "id": "sign-hanging-128",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "sign-hanging",
+      "at": [100, 133],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-129",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "sign-hanging",
+      "at": [134, 133],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-130",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "sign-hanging",
+      "at": [168, 133],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-131",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "sign-hanging",
+      "at": [202, 133],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-132",
+      "wing": "main",
+      "deck": 2,
+      "room": "liner",
+      "kind": "sign-hanging",
+      "at": [206, 117],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-133",
+      "wing": "main",
+      "deck": 2,
+      "room": "lounge",
+      "kind": "sign-hanging",
+      "at": [172, 117],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-134",
+      "wing": "main",
+      "deck": 2,
+      "room": "street",
+      "kind": "sign-hanging",
+      "at": [59, 108],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-135",
+      "wing": "main",
+      "deck": 2,
+      "room": "street",
+      "kind": "sign-hanging",
+      "at": [59, 92],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-136",
+      "wing": "main",
+      "deck": 2,
+      "room": "street",
+      "kind": "sign-hanging",
+      "at": [59, 72],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-137",
+      "wing": "main",
+      "deck": 2,
+      "room": "street",
+      "kind": "sign-hanging",
+      "at": [59, 40],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-138",
+      "wing": "main",
+      "deck": 2,
+      "room": "hall",
+      "kind": "sign-hanging",
+      "at": [184, 82],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-139",
+      "wing": "main",
+      "deck": 2,
+      "room": "hall",
+      "kind": "sign-hanging",
+      "at": [200, 64],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-140",
+      "wing": "main",
+      "deck": 2,
+      "room": "refitgal",
+      "kind": "sign-hanging",
+      "at": [184, 57],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-141",
+      "wing": "main",
+      "deck": 2,
+      "room": "lobby",
+      "kind": "sign-hanging",
+      "at": [134, 57],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-142",
+      "wing": "main",
+      "deck": 2,
+      "room": "gunsmith",
+      "kind": "sign-hanging",
+      "at": [100, 9],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-143",
+      "wing": "main",
+      "deck": 3,
+      "room": "ring",
+      "kind": "sign-hanging",
+      "at": [113, 80],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-144",
+      "wing": "main",
+      "deck": 3,
+      "room": "ring",
+      "kind": "sign-hanging",
+      "at": [155, 80],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-145",
+      "wing": "main",
+      "deck": 3,
+      "room": "ring",
+      "kind": "sign-hanging",
+      "at": [134, 103],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-146",
+      "wing": "main",
+      "deck": 3,
+      "room": "ring",
+      "kind": "sign-hanging",
+      "at": [134, 57],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-147",
+      "wing": "main",
+      "deck": 3,
+      "room": "westgal",
+      "kind": "sign-hanging",
+      "at": [97, 82],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-148",
+      "wing": "main",
+      "deck": 3,
+      "room": "eastgal",
+      "kind": "sign-hanging",
+      "at": [167, 82],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-149",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "kind": "sign-hanging",
+      "at": [190, 117],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-150",
+      "wing": "main",
+      "deck": 3,
+      "room": "view",
+      "kind": "sign-hanging",
+      "at": [134, 49],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-151",
+      "wing": "main",
+      "deck": 1,
+      "room": "wlobby",
+      "kind": "sign-hanging",
+      "at": [134, 91],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-152",
+      "wing": "main",
+      "deck": 1,
+      "room": "belts",
+      "kind": "sign-hanging",
+      "at": [108, 82],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-153",
+      "wing": "main",
+      "deck": 1,
+      "room": "belts",
+      "kind": "sign-hanging",
+      "at": [160, 82],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-154",
+      "wing": "main",
+      "deck": 1,
+      "room": "lifth",
+      "kind": "sign-hanging",
+      "at": [74, 60],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-155",
+      "wing": "main",
+      "deck": 1,
+      "room": "factory",
+      "kind": "sign-hanging",
+      "at": [118, 72],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-156",
+      "wing": "main",
+      "deck": 1,
+      "room": "refinery",
+      "kind": "sign-hanging",
+      "at": [56, 82],
+      "rotationDeg": 90
+    },
+    {
+      "id": "sign-hanging-157",
+      "wing": "main",
+      "deck": 1,
+      "room": "shops",
+      "kind": "sign-hanging",
+      "at": [174, 72],
+      "rotationDeg": 0
+    },
+    {
+      "id": "neon-158",
+      "wing": "main",
+      "deck": 2,
+      "room": "guns",
+      "kind": "neon",
+      "at": [92, 88],
+      "rotationDeg": 0,
+      "text": "ARMS",
+      "icon": "pistol",
+      "color": "#ff5a4a"
+    },
+    {
+      "id": "neon-159",
+      "wing": "main",
+      "deck": 2,
+      "room": "armour",
+      "kind": "neon",
+      "at": [108, 88],
+      "rotationDeg": 0,
+      "text": "SHELL & SEAL",
+      "icon": "helmet",
+      "color": "#c58bff"
+    },
+    {
+      "id": "neon-160",
+      "wing": "main",
+      "deck": 2,
+      "room": "general",
+      "kind": "neon",
+      "at": [89, 76],
+      "rotationDeg": 180,
+      "text": "GENERAL",
+      "icon": "cross",
+      "color": "#5fe0a0"
+    },
+    {
+      "id": "neon-161",
+      "wing": "main",
+      "deck": 2,
+      "room": "eva-shop",
+      "kind": "neon",
+      "at": [99, 76],
+      "rotationDeg": 180,
+      "text": "EVA GEAR",
+      "icon": "helmet",
+      "color": "#57d2ff"
+    },
+    {
+      "id": "neon-162",
+      "wing": "main",
+      "deck": 2,
+      "room": "food",
+      "kind": "neon",
+      "at": [110, 76],
+      "rotationDeg": 180,
+      "text": "NOODLES",
+      "icon": "bowl",
+      "color": "#ffb36b"
+    },
+    {
+      "id": "neon-163",
+      "wing": "main",
+      "deck": 2,
+      "room": "engines",
+      "kind": "neon",
+      "at": [158, 88],
+      "rotationDeg": 0,
+      "text": "ENGINES",
+      "icon": "ship",
+      "color": "#2fd6c3"
+    },
+    {
+      "id": "neon-164",
+      "wing": "main",
+      "deck": 2,
+      "room": "power-s",
+      "kind": "neon",
+      "at": [170, 88],
+      "rotationDeg": 0,
+      "text": "POWER",
+      "icon": "bolt",
+      "color": "#ffd84a"
+    },
+    {
+      "id": "neon-165",
+      "wing": "main",
+      "deck": 2,
+      "room": "mounts",
+      "kind": "neon",
+      "at": [158, 76],
+      "rotationDeg": 180,
+      "text": "GUNS & SHIELDS",
+      "icon": "pistol",
+      "color": "#ff7a5c"
+    },
+    {
+      "id": "neon-166",
+      "wing": "main",
+      "deck": 2,
+      "room": "paint",
+      "kind": "neon",
+      "at": [170, 76],
+      "rotationDeg": 180,
+      "text": "HULL & PAINT",
+      "icon": "wrench",
+      "color": "#ff8ad0"
+    },
+    {
+      "id": "neon-167",
+      "wing": "main",
+      "deck": 3,
+      "room": "canteen",
+      "kind": "neon",
+      "at": [97, 76],
+      "rotationDeg": 180,
+      "text": "FOOD TERRACE",
+      "icon": "bowl",
+      "color": "#ffb36b"
+    },
+    {
+      "id": "neon-168",
+      "wing": "main",
+      "deck": 3,
+      "room": "zenith",
+      "kind": "neon",
+      "at": [212, 106],
+      "rotationDeg": 180,
+      "text": "ZENITH BAR",
+      "icon": "glass",
+      "color": "#ff4fb8"
     }
   ]
 }
