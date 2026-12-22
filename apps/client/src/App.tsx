@@ -21,6 +21,7 @@ import {
 import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
+import { hostedStation, stationDeckId } from "@sidereal/sim/station-structure";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower } from "./pilot-power";
 import {
@@ -174,6 +175,7 @@ import {
   storageObjectDetails,
 } from "./container-selection";
 import { prefabSeatPresentation } from "./seated-presentation";
+import { stationAction } from "./station-visit";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -717,9 +719,32 @@ export default function App({
           (m) => m.shipId === passengerVisit.shipId,
         )
       : undefined;
+  // Plan stations (#490): on foot in one, the station takes the ship's place.
+  const stationRows = c ? [...c.db.visibleStations.iter()] : [];
+  const stationVisit =
+    c && actor
+      ? [...c.db.ownStationVisit.iter()].find(
+          (row) =>
+            row.characterId === actor.id && row.stationId === actor.shipId,
+        )
+      : undefined;
+  const stationHere =
+    stationVisit &&
+    stationRows.find((row) => row.stationId === stationVisit.stationId);
   const ship =
     c && actor
       ? ([...c.db.ownShips.iter()].find((row) => row.id === actor.shipId) ??
+        (stationHere && {
+          id: stationHere.stationId,
+          name: stationHere.name,
+          x: stationHere.x,
+          y: stationHere.y,
+          heading: stationHere.heading,
+          vx: 0,
+          vy: 0,
+          omega: 0,
+          serverTick: 0n,
+        }) ??
         (passengerInterior && passengerMotion
           ? {
               ...passengerMotion,
@@ -782,11 +807,12 @@ export default function App({
     status === "ready" &&
     actor?.connected &&
     !evaBody &&
-    constructionScene.active &&
-    constructionVisit &&
-    constructionInstance &&
-    constructionVisit.instanceId === actor.shipId &&
-    constructionInstance.id === actor.shipId
+    (stationHere ||
+      (constructionScene.active &&
+        constructionVisit &&
+        constructionInstance &&
+        constructionVisit.instanceId === actor.shipId &&
+        constructionInstance.id === actor.shipId))
   );
   const sceneDocument = useRef({
     json: undefined as string | undefined,
@@ -819,6 +845,9 @@ export default function App({
     constructionScene.egress?.proofHash,
     constructionScene.egress?.stairId,
     acceptedInterior,
+    stationHere?.stationId,
+    stationHere?.planId,
+    stationHere?.planRevision,
   ]);
   const worldKey = c?.identity?.toHexString();
   const vesselInput = {
@@ -826,6 +855,14 @@ export default function App({
     evaReturnShipId,
     construction: acceptedInterior ? constructionScene.construction : undefined,
     constructionEgress: !evaBody ? constructionScene.egress : undefined,
+    station:
+      acceptedInterior && stationHere
+        ? {
+            id: stationHere.stationId,
+            planId: stationHere.planId,
+            planRevision: stationHere.planRevision,
+          }
+        : undefined,
     authoredFlightEffects: true,
   };
   const requestedVessel = useRef({ key: sceneKey, input: vesselInput });
@@ -1132,14 +1169,28 @@ export default function App({
     nearbyButton?.airlock && (airlock?.cycle || airlock?.phase === "Cycling")
       ? undefined
       : nearbyButton;
-  const stationDeck =
-    c && actor
-      ? [...c.db.ownStationVisit.iter()].find((v) => v.characterId === actor.id)
-          ?.deck
-      : undefined;
+  const stationNow = stationHere && hostedStation(stationHere);
   const shopHere =
-    c && actor && ready && stationDeck !== undefined
-      ? shopPrompt(c, { deck: stationDeck, x: actor.localX, y: actor.localY })
+    c && actor && ready && stationVisit && stationNow
+      ? shopPrompt(c, stationNow, {
+          deck: stationVisit.deck,
+          x: actor.localX,
+          y: actor.localY,
+        })
+      : undefined;
+  const stationWay =
+    ready && actor?.connected && acceptedInterior && !seated
+      ? stationAction({
+          here: stationVisit &&
+            stationHere && {
+              station: stationHere,
+              deck: stationVisit.deck,
+              x: actor.localX,
+              y: actor.localY,
+            },
+          ship: ownedVesselId ? ship : undefined,
+          stations: stationRows,
+        })
       : undefined;
   const interactionPrompt =
     evaAction && (evaBody || !contextObject)
@@ -1150,7 +1201,7 @@ export default function App({
           ? "Leave control seat"
           : nearStation
             ? "Control seat"
-            : (shopHere?.label ?? reachableStorage?.name);
+            : (shopHere?.label ?? reachableStorage?.name ?? stationWay?.label);
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
   // wayfarer.json) belongs to the retired Wayfarer assets that the game client
   // no longer delivers, so it is never fetched.
@@ -2127,6 +2178,7 @@ export default function App({
     combat,
     combatEnabled,
     constructionInstance,
+    stationWay,
     storageId: reachableStorage?.id,
     shopHere: shopHere?.panel,
     evaAction,
@@ -2137,6 +2189,7 @@ export default function App({
     shipHeading: 0,
   });
   live.current = {
+    stationWay,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     actor,
     ship,
@@ -2623,6 +2676,14 @@ export default function App({
     else if (live.current.shopHere) openServicePanel(live.current.shopHere);
     else if (live.current.storageId)
       gui.current?.openContainer(live.current.storageId);
+    else if (live.current.stationWay && current) {
+      const { kind, stationId } = live.current.stationWay;
+      void perform(() =>
+        kind === "enter"
+          ? current.reducers.enterStation({ stationId })
+          : current.reducers.leaveStation({}),
+      );
+    }
   };
   const issuedKit = useRef("");
   useEffect(() => {
@@ -3495,6 +3556,7 @@ export default function App({
         : [];
     const medkitUsers = new Set(medkitUses.map((use) => use.characterId));
     sceneState.current = {
+      weaponAudio: worldSound.weaponEvent,
       shipSystems:
         deliverInterior &&
         c &&
@@ -3547,12 +3609,19 @@ export default function App({
             )
           : [],
       groundItems:
-        deliverInterior && ready && c
-          ? groundItemsForScene(
-              [...c.db.visibleGroundItems.iter()],
-              constructionScene,
+        deliverInterior && ready && c && stationVisit
+          ? [...c.db.visibleGroundItems.iter()].filter(
+              (item) =>
+                item.instanceId === stationVisit.stationId &&
+                item.deckId ===
+                  stationDeckId(stationVisit.stationId, stationVisit.deck),
             )
-          : [],
+          : deliverInterior && ready && c
+            ? groundItemsForScene(
+                [...c.db.visibleGroundItems.iter()],
+                constructionScene,
+              )
+            : [],
       combat: {
         drawn: combatEnabled,
         active: combatEnabled && localStanceActive,
@@ -3574,12 +3643,17 @@ export default function App({
           : undefined,
       },
       constructionDeckId: deliverInterior
-        ? constructionVisit?.deckId
+        ? stationVisit
+          ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+          : constructionVisit?.deckId
         : undefined,
-      constructionSupportElevation:
-        deliverInterior && constructionInstance
-          ? constructionVisit?.standingElevationM
-          : undefined,
+      constructionSupportElevation: !deliverInterior
+        ? undefined
+        : (stationVisit?.z ??
+          (constructionInstance
+            ? constructionVisit?.standingElevationM
+            : undefined)),
+      stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
       constructionTraversal: deliverInterior
         ? (constructionScene.acceptedStair ??
           (c && constructionVisit
@@ -3624,7 +3698,7 @@ export default function App({
       // Keep the same world clock while walking on a moving deck. The
       // passenger projection names the identical motion bucket serverTick.
       flightStamp:
-        !staticConstruction && ship && routeScope && !evaBody
+        !staticConstruction && ship && routeScope && !evaBody && !stationHere
           ? {
               scope: routeScope,
               tick: "tick" in ship ? ship.tick : ship.serverTick,
@@ -3677,7 +3751,7 @@ export default function App({
       y: staticConstruction ? 0 : (ship?.y ?? 0),
       localX: evaView?.localX ?? actor?.localX ?? 0,
       localY: evaView?.localY ?? actor?.localY ?? PILOT_LAYOUT.station.y,
-      interior: interior && deliverInterior,
+      interior: (interior || !!stationHere) && deliverInterior,
       // Occupancy views may arrive after ownEvaBody is removed. Preserve actor
       // framing through that gap without delivering any private deck geometry.
       awaitingInterior,
@@ -3762,19 +3836,34 @@ export default function App({
       // Station visitors can meet private room rules that no view discloses.
       // Only an owned ship or an admitted passenger visit is predicted.
       walkSpeeds:
-        deliverInterior && c && (ownedVesselId || passengerVisit)
-          ? deckWalkSpeeds(
-              [...c.db.ownShipGravity.iter()].find(
-                (row) => row.shipId === actor?.shipId,
-              )?.effective,
-              evaSuitRow?.maglockActive,
-            )
-          : undefined,
+        deliverInterior && stationHere
+          ? deckWalkSpeeds(true, false)
+          : deliverInterior && c && (ownedVesselId || passengerVisit)
+            ? deckWalkSpeeds(
+                [...c.db.ownShipGravity.iter()].find(
+                  (row) => row.shipId === actor?.shipId,
+                )?.effective,
+                evaSuitRow?.maglockActive,
+              )
+            : undefined,
       // Other characters on this deck: two server views, never their inventory or health.
+      // From space: people behind the open glass of a station near by.
+      stationPeople:
+        ready && c && actor?.connected && !stationHere && stationRows.length
+          ? crewmatesFromViews(
+              [...c.db.currentInteriorCrew.iter()].filter(
+                (row) => row.shipId !== actor.shipId,
+              ),
+              c.db.visibleCrewPresentation.iter(),
+              actor.id,
+            ).map(({ shipId, ...mate }) => ({ ...mate, stationId: shipId }))
+          : [],
       crewmates:
         deliverInterior && ready && c && actor?.connected
           ? crewmatesFromViews(
-              c.db.currentInteriorCrew.iter(),
+              [...c.db.currentInteriorCrew.iter()].filter(
+                (row) => row.shipId === actor.shipId,
+              ),
               c.db.visibleCrewPresentation.iter(),
               actor.id,
             ).map((mate) => {

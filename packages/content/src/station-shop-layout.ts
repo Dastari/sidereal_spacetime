@@ -36,7 +36,7 @@ const slot = (
   ...more,
 });
 const BAY = [0.85, 0.36, 0.42] as const,
-  SHELF = [0.6, 0.55, 0.42] as const;
+  SHELF = [0.58, 0.55, 0.42] as const;
 /**
  * The furniture that carries goods: width, depth, height and slots. Slots count
  * from 1, left to right as the customer sees them, top row first. This table is
@@ -51,8 +51,8 @@ export const SHOP_PIECE_SLOTS: Readonly<
   >
 > = {
   "wall-case": {
-    size: [1.05, 0.6, 2.4],
-    slots: [slot(0, -0.05, 0.55, [0.9, 1.45, 0.35], { hold: "upright" })],
+    size: [1, 0.6, 2.4],
+    slots: [slot(0, -0.05, 0.55, [0.86, 1.45, 0.35], { hold: "upright" })],
   },
   // Four bays a side, two shelves a bay; the near side comes first.
   island: {
@@ -68,9 +68,9 @@ export const SHOP_PIECE_SLOTS: Readonly<
     ),
   },
   shelf: {
-    size: [2.1, 0.6, 2.4],
+    size: [2, 0.6, 2.4],
     slots: [1.65, 1, 0.35].flatMap((height) =>
-      [-0.68, 0, 0.68].map((x) => slot(x, -0.05, height, SHELF)),
+      [-0.65, 0, 0.65].map((x) => slot(x, -0.05, height, SHELF)),
     ),
   },
   stand: {
@@ -322,13 +322,14 @@ export function buildShopLayout(
     offers.filter((o) => showsIn(o.definitionId) === kind).length;
   /** Cases first, shelves in what is left of the width. */
   const wallRow = (middle: number, v: number, width: number) => {
-    const cases = Math.min(wanted("wall-case"), Math.floor(width / 1.05));
-    const shelves = Math.floor((width - cases * 1.05 + 1e-6) / 2.1);
-    let u = middle - (cases * 1.05 + shelves * 2.1) / 2;
-    for (let i = 0; i < cases; i++, u += 1.05)
-      pieces.push(place(`case-${i + 1}`, "wall-case", u + 0.525, v));
-    for (let i = 0; i < shelves; i++, u += 2.1)
-      pieces.push(place(`shelf-back-${i + 1}`, "shelf", u + 1.05, v));
+    const cases = Math.min(wanted("wall-case"), Math.floor(width));
+    const shelves = Math.floor((width - cases) / 2);
+    // Whole metres from the corner, like the bays of the wall behind.
+    let u = Math.round(middle - (cases + shelves * 2) / 2 + W / 2) - W / 2;
+    for (let i = 0; i < cases; i++, u += 1)
+      pieces.push(place(`case-${i + 1}`, "wall-case", u + 0.5, v));
+    for (let i = 0; i < shelves; i++, u += 2)
+      pieces.push(place(`shelf-back-${i + 1}`, "shelf", u + 1, v));
   };
   if (shop.kind === "open-front") {
     const width = Math.min(front.width, 8) - 1;
@@ -338,11 +339,11 @@ export function buildShopLayout(
       place("keeper", "keeper", doorAt, 2.1, [0.6, 0.6, 1.8]),
     );
     const need =
-      wanted("wall-case") * 1.05 +
-      Math.ceil((offers.length - wanted("wall-case")) / 9 + 1) * 2.1;
-    const wide = Math.min(Math.max(need, width), W - 1.4);
+      wanted("wall-case") +
+      Math.ceil((offers.length - wanted("wall-case")) / 9 + 1) * 2;
+    const wide = Math.min(Math.max(need, width), W - 2);
     // Behind the opening, but inside the room when the opening is off centre.
-    const most = (W - 1.4 - wide) / 2;
+    const most = (W - 2 - wide) / 2;
     wallRow(
       Math.max(-most, Math.min(most, doorAt)),
       Math.min(D - 0.4, 3.6),
@@ -351,7 +352,7 @@ export function buildShopLayout(
   } else {
     // Long guns and shelves on the walls, islands in the middle, the counter at
     // the back right with the staff behind it, two plinths in the windows.
-    const counterW = Math.min(6, W * 0.38);
+    const counterW = Math.min(6, Math.round(W * 0.38));
     const counterU = W / 2 - counterW / 2 - 0.6,
       counterV = D * 0.66;
     counter = place("counter", "counter", counterU, counterV, [
@@ -365,15 +366,15 @@ export function buildShopLayout(
       place("stand-1", "stand", doorAt - W * 0.3, 1.6),
       place("stand-2", "stand", doorAt + W * 0.3, 1.6),
     );
-    wallRow(0, D - 0.4, W - 1.4);
-    const sides = Math.floor((D - FRONT_CLEAR_M - 1.4) / 2.1);
+    wallRow(0, D - 0.4, W - 2);
+    const sides = Math.floor((D - FRONT_CLEAR_M - 1) / 2);
     for (let i = 0; i < sides; i++)
       pieces.push(
         place(
           `shelf-side-${i + 1}`,
           "shelf",
           -W / 2 + 0.4,
-          FRONT_CLEAR_M + 1.05 + i * 2.1,
+          FRONT_CLEAR_M + 1 + i * 2,
           undefined,
           90,
         ),

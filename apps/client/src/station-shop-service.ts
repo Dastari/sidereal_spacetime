@@ -18,7 +18,7 @@ import {
 } from "@sidereal/render/crew/appearance";
 import { shelfNow, shopOfferAt } from "@sidereal/sim/station-shops";
 import {
-  stationStructure,
+  type CompiledStation,
   stationToWing,
 } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
@@ -45,23 +45,20 @@ export function shopsInReach(connection: DbConnection | null) {
  * front of them, or talk to the counter. The server checks the reach again. */
 export function shopPrompt(
   connection: DbConnection,
+  station: CompiledStation,
   place: { deck: number; x: number; y: number },
   now = Date.now(),
 ): { panel: string; label: string } | undefined {
   const { db } = connection;
+  const { plan } = station;
+  const room = station.roomAt(place.deck, place.x, place.y);
+  if (!room) return undefined;
   for (const row of db.visibleStationShops.iter()) {
     const shop = stationShop(row.shopId, row.planId);
     if (!shop || shop.closed || !row.open) continue;
-    const plan = stationStructure(row.planId, 1)?.plan;
-    const layout = plan && shopLayout(plan, shop);
-    const wing = plan?.wings.find((w) => w.id === layout?.wing);
+    const layout = shopLayout(plan, shop);
+    const wing = plan.wings.find((w) => w.id === layout?.wing);
     if (!layout || !wing || layout.deck !== place.deck) continue;
-    const room = stationStructure(row.planId, 1)!.roomAt(
-      place.deck,
-      place.x,
-      place.y,
-    );
-    if (!room) continue;
     const offers = new Map(shopOffers(shop).map((o) => [o.definitionId, o]));
     const shelves = new Map(
       [...db.visibleShopShelves.iter()]

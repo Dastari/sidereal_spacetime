@@ -9,9 +9,11 @@ import { castPrefabBeam } from "./prefab-beam";
 import {
   CLOSED_PASSAGES,
   compileStation,
+  hostedStation,
   readStationDeckId,
   stationDeckId,
   stationStructure,
+  wingToStation,
   type CompiledStation,
   type StationPassages,
 } from "./station-structure";
@@ -20,7 +22,7 @@ import {
   stationBeamModel,
   stationDeckFrame,
 } from "./station-walk";
-import { visibleStationRooms } from "./station-visibility";
+import { roomsSeenFromSpace, visibleStationRooms } from "./station-visibility";
 
 const keystone = stationStructure("keystone", 1)!;
 const open = (...doors: string[]): StationPassages => ({
@@ -409,4 +411,70 @@ it("keeps a readable deck id", () => {
     deck: -1,
   });
   expect(readStationDeckId("deck-main")).toBeUndefined();
+});
+
+it("shows open rooms through glass from close by and nothing behind their doors", () => {
+  const seen = (x: number, y: number) =>
+    [...roomsSeenFromSpace(keystone, [x, y])].sort();
+  const dome = ["atrium", "v-atrium"];
+  // North of the long window wall: the arrivals hall shows through its windows.
+  expect(seen(100, 150)).toEqual(["arrivals", ...dome, "wharf"].sort());
+  expect(seen(100, 177.9)).toEqual(["arrivals", ...dome, "wharf"].sort());
+  expect(seen(100, 178.1)).toEqual([]);
+  // The control room over the hangars, from a ship on the pad below it.
+  expect(seen(40, 84)).toContain("fcontrol");
+  // Behind the wall instead of in front of it.
+  expect(seen(70, 118)).not.toContain("wharf");
+  // The south side has no glass; only the dome shows above the roofs.
+  expect(seen(140, -20)).toEqual(dome);
+  // A room with ordinary windows never shows: hotel, bar, traffic control.
+  for (const [x, y] of [
+    [225, 117],
+    [225, 80],
+    [134, 142],
+  ] as const)
+    for (const id of ["hotel", "zenith", "hall", "traffic", "armoury", "hq"])
+      expect(seen(x, y)).not.toContain(id);
+});
+
+it("puts glass in part of an outer wall, also in a turned wing", () => {
+  const plan = bentPlan();
+  const room = plan.rooms.find(({ wing }) => wing === plan.wings[1]!.id)!;
+  const [x0, , x1] = room.rect;
+  room.glassMode = "open";
+  room.outer = [{ side: "n", from: x0 + 1, to: x1 - 1, skin: "glass" }];
+  const station = compileStation(plan),
+    glass = station.decks.get(room.deck)!.walls.filter((w) => w.glass);
+  expect(glass).toHaveLength(1);
+  const [wall] = glass as [(typeof glass)[0]];
+  expect(Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1])).toBeCloseTo(
+    x1 - x0 - 2,
+  );
+  const wing = plan.wings[1]!,
+    out = wingToStation(wing, [(x0 + x1) / 2, room.rect[3] + 10]);
+  expect([...roomsSeenFromSpace(station, out)]).toEqual([room.id]);
+});
+
+it("compiles a plan once per station and revision, and survives a bad one", () => {
+  const ref = { stationId: "mine", planId: "home", planRevision: 1 },
+    own = { ...bentPlan(), id: "home" };
+  expect(hostedStation(ref)).toBeUndefined();
+  let reads = 0;
+  const source = () => (reads++, own);
+  const first = hostedStation(ref, source)!;
+  expect(first.plan).toBe(own);
+  expect(hostedStation(ref, source)).toBe(first);
+  expect(reads).toBe(1);
+  // Another station's own plan with the same name is another layout.
+  const other = structuredClone(own);
+  expect(hostedStation({ ...ref, stationId: "yours" }, () => other)!.plan).toBe(
+    other,
+  );
+  const bad = { ...structuredClone(own), rooms: [] };
+  expect(hostedStation({ ...ref, planRevision: 2 }, () => bad)).toBeUndefined();
+  // Two stations with a pinned plan share one compiled layout.
+  const pinned = { planId: "keystone", planRevision: 1 };
+  expect(hostedStation({ stationId: "a", ...pinned })).toBe(
+    hostedStation({ stationId: "b", ...pinned }),
+  );
 });

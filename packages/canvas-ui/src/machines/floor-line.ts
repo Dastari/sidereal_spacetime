@@ -1,0 +1,300 @@
+/** Read the conveyor test floor as a line, and one of its machines as a window.
+ * A server that reports the same facts can fill `LineView` directly. */
+import { BUFFER_UNITS } from "@sidereal/content/conveyor";
+import type { Product } from "@sidereal/content/industry-core";
+import { floorReport, type Floor } from "@sidereal/sim/factory-floor";
+import type { PieceState } from "@sidereal/sim/conveyor-network";
+import {
+  neighbours,
+  type JunctionKind,
+  type LineBelt,
+  type LineStop,
+  type LineView,
+} from "./line";
+import {
+  machineView,
+  productName,
+  type LinkState,
+  type MachineItem,
+  type MachineLink,
+  type MachineSnapshot,
+} from "./view";
+import { transportFor } from "@sidereal/content/factory";
+
+const JUNCTIONS: Readonly<Record<string, readonly [JunctionKind, string]>> = {
+  splitter: ["splitter", "Splitter"],
+  merger: ["merger", "Merger"],
+  sorter: ["sorter", "Sorter"],
+  buffer: ["buffer", "Buffer"],
+};
+
+/** The run of plain belt behind one exit, up to the next stop. */
+interface Run {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
+  readonly pieces: readonly number[];
+  /** Machine or store port at either end. */
+  readonly out?: string;
+  readonly in?: string;
+  /** Exit slot of a sorter this run leaves by. */
+  readonly side?: boolean;
+}
+
+/** The layout does not change while a line runs, so this is worked out once. */
+export function readRuns({ net }: Pick<Floor, "net">): Run[] {
+  const stopOf = (piece: number) =>
+    JUNCTIONS[net.pieces[piece].kind] ? net.pieces[piece].id : undefined;
+  const exits = net.pieces.map(() => new Map<number, number>());
+  const sinks = new Map<number, number>();
+  net.slots.forEach((slot, s) => {
+    if (slot.sink !== undefined) sinks.set(slot.piece, slot.sink);
+    for (const to of slot.next)
+      if (net.slots[to].piece !== slot.piece)
+        exits[slot.piece].set(net.slots[to].piece, s);
+  });
+  const runs: Run[] = [];
+  const follow = (
+    from: string,
+    first: number | undefined,
+    start: Partial<Run>,
+    before?: number,
+  ) => {
+    const pieces: number[] = [];
+    let at = first;
+    let last = before;
+    while (at !== undefined && !stopOf(at) && !pieces.includes(at)) {
+      pieces.push(at);
+      last = at;
+      at = [...exits[at].keys()][0];
+    }
+    const sink =
+      at === undefined && last !== undefined && sinks.has(last)
+        ? net.sinks[sinks.get(last)!]
+        : undefined;
+    const to =
+      at !== undefined
+        ? (stopOf(at) ?? `end-${runs.length}`)
+        : (sink?.owner ?? `end-${runs.length}`);
+    runs.push({
+      id: `run-${runs.length}`,
+      from,
+      to,
+      pieces,
+      in: sink?.name,
+      ...start,
+    });
+  };
+  net.slots.forEach((slot) => {
+    if (slot.source === undefined) return;
+    const { owner, name } = net.sources[slot.source];
+    follow(owner, slot.piece, { out: name });
+  });
+  net.pieces.forEach((piece, i) => {
+    if (!stopOf(i)) return;
+    for (const [to, slot] of exits[i])
+      follow(piece.id, to, {
+        // A sorter's own exits come after the way straight on.
+        side: piece.kind === "sorter" && slot - piece.first > 1,
+      });
+    if (sinks.has(i)) follow(piece.id, undefined, {}, i);
+  });
+  return runs;
+}
+
+/** What each run can carry, from the makers and stores behind it. */
+function goodsOn(floor: Floor, runs: readonly Run[]) {
+  const { net, state, catalog } = floor;
+  const solid = (id: string) => {
+    const p = catalog.get(id);
+    return !!p && transportFor(p) === "belt";
+  };
+  const goods = runs.map(() => new Set<string>());
+  for (let changed = true; changed;) {
+    changed = false;
+    runs.forEach((run, i) => {
+      const bin = state.bins[run.from],
+        plant = state.plants[run.from];
+      let ids: string[];
+      if (bin) {
+        const lane = Number(run.out?.split("_")[1] ?? 1) - 1;
+        ids = bin.lanes?.[lane] ?? [];
+      } else if (plant) ids = [plant.target].filter(solid);
+      else {
+        ids = runs.flatMap((r, j) => (r.to === run.from ? [...goods[j]] : []));
+        const filter = net.pieces[net.byId.get(run.from)!]?.filter;
+        if (run.side && filter) ids = ids.filter((id) => filter.has(id));
+      }
+      for (const id of ids)
+        if (!goods[i].has(id)) {
+          goods[i].add(id);
+          changed = true;
+        }
+    });
+  }
+  return goods;
+}
+
+function runState(states: readonly PieceState[], loaded: boolean): LinkState {
+  if (states.some((s) => s === "damaged" || s === "obstructed"))
+    return "broken";
+  if (states.some((s) => s === "unpowered")) return "held";
+  // A queue that still closes up behind the machine is delivering.
+  if (states.length && states.every((s) => s === "blocked")) return "held";
+  return loaded ? "moving" : "empty";
+}
+
+export function createFloorLine(
+  floor: Floor,
+  names: Readonly<Record<string, string>>,
+) {
+  let runs = readRuns(floor),
+    goods = goodsOn(floor, runs),
+    net = floor.net;
+  const nameOf = (id: string) => names[id] ?? id;
+  const itemOf = (id: string): MachineItem => {
+    const p: Product | undefined = floor.catalog.get(id);
+    return {
+      id,
+      name: p ? productName(p) : id,
+      via: p ? transportFor(p) : "belt",
+    };
+  };
+
+  function read(over: Readonly<Record<string, Partial<MachineSnapshot>>> = {}) {
+    if (net !== floor.net) {
+      net = floor.net;
+      runs = readRuns(floor);
+      goods = goodsOn(floor, runs);
+    }
+    const { state } = floor;
+    const report = floorReport(floor);
+    const belts = runs.map((run, i): LineBelt => {
+      const states = run.pieces.map((p) => report.pieces[p].state);
+      const loaded = run.pieces.some((p) => {
+        const { first, count } = net.pieces[p];
+        return state.belts.loads.slice(first, first + count).some(Boolean);
+      });
+      return {
+        id: run.id,
+        from: run.from,
+        to: run.to,
+        kind: "belt",
+        // Two junctions side by side have no belt between them to look at.
+        state: run.pieces.length ? runState(states, loaded) : "moving",
+        items: [...goods[i]].map(itemOf),
+        unpowered: states.includes("unpowered"),
+      };
+    });
+    const junctions: LineStop[] = net.pieces.flatMap((p) => {
+      const kind = JUNCTIONS[p.kind];
+      if (!kind) return [];
+      const held = state.belts.buffers[p.id];
+      return [
+        {
+          id: p.id,
+          kind: kind[0],
+          name: names[p.id] ?? kind[1],
+          ...(held && { held: held.length, capacity: BUFFER_UNITS }),
+        },
+      ];
+    });
+    const stores: LineStop[] = report.bins.map((bin) => ({
+      id: bin.id,
+      kind: "store",
+      name: nameOf(bin.id),
+      stock: Object.entries(bin.stock).map(([id, count]) => ({
+        item: itemOf(id),
+        count,
+      })),
+      capacity: bin.capacity,
+      closed: bin.closed,
+    }));
+    const ends: LineStop[] = belts.flatMap((b) =>
+      b.to.startsWith("end-")
+        ? [{ id: b.to, kind: "end" as const, name: "Open end" }]
+        : [],
+    );
+    // Neighbours are found before the machines, whose windows name them.
+    const outline: LineView = {
+      belts,
+      stops: [
+        ...junctions,
+        ...stores,
+        ...report.machines.map(
+          (m) =>
+            ({
+              id: m.id,
+              kind: "store",
+              name: nameOf(m.id),
+              stock: [],
+              capacity: 0,
+            }) as const,
+        ),
+      ],
+    };
+    const linksOf = (id: string): MachineLink[] =>
+      runs.flatMap((run, i) => {
+        const out = run.from === id;
+        const port = out ? run.out : run.to === id ? run.in : undefined;
+        if (!port || !belts[i].items.length) return [];
+        const far = neighbours(
+          {
+            ...outline,
+            belts: belts.filter(
+              (b, j) => i === j || (b.from !== id && b.to !== id),
+            ),
+          },
+          id,
+          belts[i].items[0].id,
+          out,
+        );
+        const [first] = far;
+        return [
+          {
+            port,
+            items: belts[i].items,
+            via: "belt",
+            state: belts[i].state,
+            other: {
+              id: first?.id ?? belts[i].id,
+              name: first
+                ? first.name +
+                  (far.length > 1 ? ` and ${far.length - 1} more` : "")
+                : "an open belt",
+            },
+          },
+        ];
+      });
+    const snapshot = (
+      m: (typeof report.machines)[number],
+    ): MachineSnapshot => ({
+      id: m.id,
+      name: nameOf(m.id),
+      plant: state.plants[m.id],
+      catalog: floor.catalog,
+      status: m.status === "off" ? undefined : m.status,
+      on: m.status === "off" ? false : undefined,
+      links: linksOf(m.id),
+      mixedBelts: true,
+      ...over[m.id],
+    });
+    const line: LineView = {
+      belts,
+      stops: [
+        ...stores,
+        ...report.machines.map((m): LineStop => ({
+          id: m.id,
+          kind: "machine",
+          name: nameOf(m.id),
+          view: machineView(snapshot(m)),
+        })),
+        ...junctions,
+        ...ends,
+      ],
+    };
+    return line;
+  }
+  return { read, floor };
+}
+export type FloorLine = ReturnType<typeof createFloorLine>;

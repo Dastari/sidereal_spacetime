@@ -200,7 +200,8 @@ it("does not touch the screen after it closed", async () => {
 });
 
 it("offers the item in front of the player, or the counter", () => {
-  const plan = stationStructure("keystone", 1)!.plan;
+  const station = stationStructure("keystone", 1)!;
+  const { plan } = station;
   const layout = shopLayout(plan, stationShop("weapons")!)!;
   const wing = plan.wings.find((w) => w.id === layout.wing)!;
   const prompt = (
@@ -210,7 +211,7 @@ it("offers the item in front of the player, or the counter", () => {
   ) => {
     const [x, y] = wingToStation(wing, [at[0], at[1]]);
     const { connection } = world("weapons", { visibleShopShelves: shelves });
-    return shopPrompt(connection, { deck, x, y }, NOW);
+    return shopPrompt(connection, station, { deck, x, y }, NOW);
   };
   expect(prompt(layout.desks[0]!.at)).toEqual({
     panel: "shop:weapons",

@@ -376,7 +376,8 @@ export const REPAIR_STOCK_DEFINITIONS: readonly InventoryDefinition[] =
         height: 1,
         massKg: 1,
         assetId: id,
-        iconUrl: handheldGridIconUrl("cargo-box"),
+        // Rendered by scripts/art_library/industry/part_icons.py.
+        iconUrl: `/assets/equipment/parts-r001/icons/${id}.png`,
         role: meta.role,
         maxStack: REPAIR_STOCK_MAX_STACK,
       });

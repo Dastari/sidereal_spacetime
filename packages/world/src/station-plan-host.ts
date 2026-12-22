@@ -18,13 +18,13 @@ import {
 } from "@sidereal/sim/construction-collision";
 import {
   STATION_BODY_RADIUS_M,
+  STATION_ENTRY_RANGE_M,
   stationDeckElevation,
-  stationStructure,
-  stationToWing,
+  stationDistanceM,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import { freeStationSpot } from "@sidereal/sim/station-walk";
-import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
+import { shipToWorld } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
 import { clearAim } from "./combat";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -37,6 +37,7 @@ import {
 } from "./ship-operator";
 import { stationFrame, stationPeople, stationPlace } from "./station-visit";
 import { settleOnStation, stationPassages } from "./station-passages";
+import { stationStructureFor } from "./station-plans";
 import { beforeStationWalk, onStationLeave } from "./station-hooks";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -47,8 +48,6 @@ type Host = NonNullable<
 type Actor = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
 
 export const STATION_STAGES = ["off", "testers", "public"] as const;
-/** How near the ship must be to the station's outline to send somebody over. */
-export const STATION_ENTRY_RANGE_M = 250;
 const BODY_SPACING_M = 0.8;
 const fail = (message: string): never => {
   throw new SenderError(message);
@@ -93,8 +92,7 @@ export function placeStation(
   const { operationId, ...place } = args;
   if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(args.stationId))
     fail("Station ID must be 3-63 lower-case letters, digits or '-'");
-  if (!stationStructure(args.planId, args.planRevision))
-    fail("Unknown station plan revision");
+  if (!stationStructureFor(ctx.db, args)) fail("Unknown station plan revision");
   if (!db.worldSystem.id.find(args.systemId)) fail("Unknown system");
   if (![args.x, args.y, args.heading].every(Number.isFinite))
     fail("Invalid station position");
@@ -220,7 +218,7 @@ export function placeOnStation(
   const { db } = ctx,
     host = db.stationPlanHost.stationId.find(stationId),
     actor = db.character.id.find(characterId),
-    station = host && stationStructure(host.planId, host.planRevision);
+    station = host && stationStructureFor(ctx.db, host);
   if (!actor || !station) return false;
   const spot = freeStationSpot(
     station,
@@ -276,7 +274,7 @@ export function placeInStationRoom(
   roomId: string,
 ): boolean {
   const host = ctx.db.stationPlanHost.stationId.find(stationId),
-    station = host && stationStructure(host.planId, host.planRevision),
+    station = host && stationStructureFor(ctx.db, host),
     room = station?.rooms.get(roomId);
   if (!station || !room) return false;
   const [x0, y0, x1, y1] = room.rect,
@@ -302,31 +300,18 @@ export function wakeOnStation(ctx: Context, characterId: string) {
     host = visit && ctx.db.stationPlanHost.stationId.find(visit.stationId),
     room =
       host &&
-      stationStructure(host.planId, host.planRevision)?.plan.rooms.find(
+      stationStructureFor(ctx.db, host)?.plan.rooms.find(
         ({ district }) => district === "medical",
       );
   if (visit && room)
     placeInStationRoom(ctx, characterId, visit.stationId, room.id);
 }
 /** Metres from a world point to the station's rooms, 0 when over them. */
-export function distanceToStation(
+export const distanceToStation = (
+  db: unknown,
   host: Host,
   point: { x: number; y: number },
-): number {
-  const station = stationStructure(host.planId, host.planRevision);
-  if (!station) return Infinity;
-  const at = worldToShip(poseOf(host), [point.x, point.y]);
-  let best = Infinity;
-  for (const wing of station.plan.wings) {
-    const [lx, ly] = stationToWing(wing, at),
-      [x0, y0, x1, y1] = wing.bounds;
-    best = Math.min(
-      best,
-      Math.hypot(Math.max(x0 - lx, 0, lx - x1), Math.max(y0 - ly, 0, ly - y1)),
-    );
-  }
-  return best;
-}
+) => stationDistanceM(host, point, stationStructureFor(db, host));
 export const poseOf = (host: Pick<Host, "x" | "y" | "heading">) => ({
   x: host.x,
   y: host.y,
@@ -354,10 +339,10 @@ export function enterStation(ctx: Context, args: { stationId: string }) {
     throw new SenderError("Go from aboard your own ship");
   if (
     access.motion.systemId !== host.systemId ||
-    distanceToStation(host, access.motion) > STATION_ENTRY_RANGE_M
+    distanceToStation(ctx.db, host, access.motion) > STATION_ENTRY_RANGE_M
   )
     fail("Fly closer to the station first");
-  const station = stationStructure(host.planId, host.planRevision)!,
+  const station = stationStructureFor(ctx.db, host)!,
     { plan } = station;
   // Arrivals come in through the first collar with room behind it.
   for (const berth of plan.berths.filter(({ kind }) => kind === "collar")) {

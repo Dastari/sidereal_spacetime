@@ -56,7 +56,8 @@ export function advanceTransit(
     const body = bodies.find((b) => b.id === id)!;
     const obstacles = fixed.slice();
     for (const other of bodies) {
-      if (other.id === id) continue;
+      if (other.id === id || (other.solidFor && !other.solidFor.has(id)))
+        continue;
       const end = completed.get(other.id);
       const radius = envelope(other) + 3;
       obstacles.push({
