@@ -90,9 +90,16 @@ export function stationKitTables(
         ("public" | "works")?,
       ],
       works = room === "works",
-      plate = room
-        ? ((file.plate[room] as Record<string, number>)[plain] ?? 1)
-        : 1,
+      // How much lighter or darker the paint is in rooms of this kind.
+      light: { [slot in StationSlot]?: number } = {
+        ...(works &&
+          (file.lift as Record<string, { [slot in StationSlot]?: number }>)[
+            plain
+          ]),
+        primary: room
+          ? (file.plate[room] as Record<string, number>)[plain]
+          : undefined,
+      },
       paint = { ...file.fixed, ...file.factions }[
         plain as StationKitFaction | StationKitFixedPaint
       ] as unknown as Paint,
@@ -112,7 +119,7 @@ export function stationKitTables(
           Math.max(peak, 1e-6) /
           STATION_LAMP_GAIN;
       for (let k = 0; k < 3; k++) {
-        albedo[at + k] = byte(color[k]! * (slot === "primary" ? plate : 1));
+        albedo[at + k] = byte(color[k]! * (light[slot] ?? 1));
         emissive[at + k] = byte(lamp[k]! * glow);
       }
       finish[at + 1] = Math.round(roughness * 255);

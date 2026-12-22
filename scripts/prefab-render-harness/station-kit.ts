@@ -113,7 +113,7 @@ void (async () => {
       view.update({
         deck,
         player: people[0]!,
-        toCamera: [-Math.sin(a), -Math.cos(a)],
+        toCamera: [Math.sin(a), -Math.cos(a)],
         people: people.map(([px, py]) => ({ deck, x: px, y: py })),
         dt: Infinity,
       });
