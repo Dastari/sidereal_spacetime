@@ -252,6 +252,8 @@ export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
   objective?: { x: number; y: number };
+  /** For somebody in space: the ways inside, in world metres from them. */
+  airlocks?: readonly { dx: number; dy: number; label: string }[];
   factions?: Factions;
   /** Own level, skills and points (#471). Absent until the server has sent them. */
   progress?: ProgressState;
@@ -923,6 +925,16 @@ export function createGameUI(
         { key: "space:body:" + chosenDestination },
       );
     add("objective", state.objective);
+    for (const { dx, dy, label } of state.airlocks ?? []) {
+      const { alpha: a, scale } = basis;
+      markers.push({
+        kind: "airlock",
+        label,
+        dx: Math.sin(a) * dx + Math.cos(a) * dy,
+        dy: (Math.cos(a) * dx - Math.sin(a) * dy) * scale,
+        distance: Math.hypot(dx, dy),
+      });
+    }
     const { framed, edge } = resolveMarkers(
       markers,
       currentActions.targetFrames,

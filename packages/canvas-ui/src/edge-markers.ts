@@ -1,18 +1,23 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import type { CanvasUI } from "./toolkit";
 import { drawValueTag } from "./kit/display/hud";
+import { textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 
 export type BearingMarker = {
-  kind: "waypoint" | "target" | "selection" | "objective";
+  kind: "waypoint" | "target" | "selection" | "objective" | "airlock";
   dx: number;
   dy: number;
   distance: number;
+  /** A name under the range, for a place that explains itself by it. */
+  label?: string;
 };
 export const markerColors = {
   waypoint: "#ffc654",
   target: "#ff6779",
   selection: "#64eaff",
   objective: "#ca99ff",
+  airlock: uiTheme.colors.signalGreen,
 };
 export function rangeLabel(m: number) {
   return m < 1000
@@ -24,26 +29,44 @@ export function rangeLabel(m: number) {
 /** Half width, and the reach above and below, of a marker with its range. */
 const HALF = 40,
   ABOVE = 20,
-  BELOW = 24;
+  BELOW = 24,
+  NAME = 20;
 /** Where a marker with its range is painted. */
-export const markerBounds = ({ x, y }: { x: number; y: number }): Rect => ({
+export const markerBounds = ({
+  x,
+  y,
+  label,
+}: {
+  x: number;
+  y: number;
+  label?: string;
+}): Rect => ({
   x: x - HALF,
   y: y - ABOVE,
   w: HALF * 2,
-  h: ABOVE + BELOW,
+  h: ABOVE + BELOW + (label ? NAME : 0),
 });
-const covers = (r: Rect, x: number, y: number) =>
+const covers = (r: Rect, x: number, y: number, below: number) =>
   x + HALF > r.x &&
   x - HALF < r.x + r.w &&
-  y + BELOW > r.y &&
+  y + below > r.y &&
   y - ABOVE < r.y + r.h;
 /** The nearest height at which a marker at `x` is clear of every panel. */
-function clearHeight(x: number, y: number, h: number, avoid: readonly Rect[]) {
-  if (!avoid.some((r) => covers(r, x, y))) return y;
+function clearHeight(
+  x: number,
+  y: number,
+  h: number,
+  avoid: readonly Rect[],
+  below: number,
+) {
+  if (!avoid.some((r) => covers(r, x, y, below))) return y;
   const free = avoid
-    .flatMap((r) => [r.y - BELOW - 6, r.y + r.h + ABOVE + 6])
+    .flatMap((r) => [r.y - below - 6, r.y + r.h + ABOVE + 6])
     .filter(
-      (at) => at >= 24 && at <= h - 24 && !avoid.some((r) => covers(r, x, at)),
+      (at) =>
+        at >= 24 &&
+        at <= h - below &&
+        !avoid.some((r) => covers(r, x, at, below)),
     );
   return free.reduce(
     (best, at) => (Math.abs(at - y) < Math.abs(best - y) ? at : best),
@@ -69,6 +92,8 @@ export function edgeLayout<T extends BearingMarker>(
       (!p.dx && !p.dy)
     )
       continue;
+    const below = BELOW + (p.label ? NAME : 0),
+      apart = p.label || placed.some((q) => q.label) ? 66 : 46;
     const t = 1 / Math.max(Math.abs(p.dx) / a, Math.abs(p.dy) / b);
     let x = w / 2 + t * p.dx,
       y = h / 2 + t * p.dy;
@@ -93,15 +118,15 @@ export function edgeLayout<T extends BearingMarker>(
     for (
       let n = 0;
       n < placed.length &&
-      placed.some((q) => Math.abs(q.x - x) < 88 && Math.abs(q.y - y) < 46);
+      placed.some((q) => Math.abs(q.x - x) < 88 && Math.abs(q.y - y) < apart);
       n++
     ) {
-      if (side) y += y < h / 2 ? 47 : -47;
+      if (side) y += y < h / 2 ? apart + 1 : -apart - 1;
       else x += x < w / 2 ? 90 : -90;
     }
     x = Math.max(44, Math.min(w - 44, x));
-    y = Math.max(24, Math.min(h - 24, y));
-    placed.push({ ...p, x, y: clearHeight(x, y, h, avoid) });
+    y = Math.max(24, Math.min(h - below, y));
+    placed.push({ ...p, x, y: clearHeight(x, y, h, avoid, below) });
   }
   return placed;
 }
@@ -139,6 +164,15 @@ export function drawMarker(
       c.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
     }
     c.closePath();
+  } else if (p.kind === "airlock") {
+    // A doorway with its two leaves.
+    c.rect(-8, -9, 16, 18);
+    c.moveTo(0, -9);
+    c.lineTo(0, 9);
+    c.moveTo(-3.5, -1.5);
+    c.lineTo(-3.5, 1.5);
+    c.moveTo(3.5, -1.5);
+    c.lineTo(3.5, 1.5);
   } else {
     c.moveTo(0, 10);
     c.bezierCurveTo(-20, -12, 20, -12, 0, 10);
@@ -154,4 +188,7 @@ export function drawMarker(
   c.stroke();
   c.restore();
   drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
+  if (!p.label) return;
+  const w = Math.min(HALF * 2 - 4, textWidth(ui, p.label, 13));
+  ui.text(p.label, x - w / 2, y + 6 + NAME, 13, color, w + 1);
 }
