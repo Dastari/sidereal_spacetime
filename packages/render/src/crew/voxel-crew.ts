@@ -99,6 +99,9 @@ import {
 } from "./crew-asset-cache";
 
 type Mask = "full" | "upper" | "lower";
+/** Clips of the study that the first library did not have. */
+const SIT_DOWN = "sit_down" as VoxelCrewAction,
+  STAND_UP = "stand_up" as VoxelCrewAction;
 /** Where a hand should be in the world, and how firmly it is taken there. */
 export type HandGuide = () => { goal: Matrix; weight: number } | undefined;
 
@@ -1218,14 +1221,14 @@ export async function createVoxelCrewVisual(
       sits;
     if (
       locked
-        ? oneShot?.clip !== "sit_down" || !sits
-        : oneShot?.clip === "sit_down" ||
-          (oneShot?.clip === "stand_up" && motion.moving)
+        ? oneShot?.clip !== SIT_DOWN || !sits
+        : oneShot?.clip === SIT_DOWN ||
+          (oneShot?.clip === STAND_UP && motion.moving)
     )
       oneShot = undefined;
     if (sits !== sitsDown) {
       sitsDown = sits;
-      const clip: VoxelCrewAction = sits ? "sit_down" : "stand_up";
+      const clip = sits ? SIT_DOWN : STAND_UP;
       if (
         hasClip(clip) &&
         !motion.reducedMotion &&
