@@ -93,6 +93,31 @@ test.each([10, 30])(
   },
 );
 
+test("late server steps cannot carry the final approach past the point for ever", async () => {
+  vi.useFakeTimers();
+  // A held command keeps walking at full deck speed and is only seen again 300 ms later.
+  const actor = { localX: 2.8, localY: -1.42 };
+  let held = { dx: 0, dy: 0 };
+  const connection = {
+    db: { ownCharacters: { iter: () => [{ ...actor }] } },
+    reducers: {
+      setIntent: async (next: { dx: number; dy: number }) => {
+        await new Promise((resolve) => setTimeout(resolve, 240));
+        actor.localX += held.dx * 4.8 * 0.3;
+        actor.localY += held.dy * 4.8 * 0.3;
+        held = { dx: next.dx, dy: next.dy };
+      },
+    },
+  } as unknown as DbConnection;
+  const walk = walkNative(connection, 2.65, -1.25);
+  const done = expect(walk).resolves.toBeUndefined();
+  await vi.runAllTimersAsync();
+  await done;
+  expect(Math.hypot(actor.localX - 2.65, actor.localY + 1.25)).toBeLessThan(
+    0.07,
+  );
+});
+
 test("a stop that settles past the helm needs a second approach", async () => {
   vi.useFakeTimers();
   const { actor, connection, setIntent } = darkDeck();
