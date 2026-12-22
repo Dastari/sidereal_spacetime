@@ -685,7 +685,7 @@ function layDown(
 }
 
 /** An arm is about this thick around its bones, voxels, with 18 mm of air. */
-const ARM = 2.5 + 0.63,
+const ARM = 2.5 + 0.68,
   /** A bent elbow reaches this much further towards a weapon that hangs right behind it. */
   ELBOW = 1.4;
 /** Height of one step of the room for the arms, voxels. */

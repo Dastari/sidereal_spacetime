@@ -16,7 +16,7 @@ const SHOT_S = 0.032;
 /** A drawn weapon keeps closer to the body than one that is put away. */
 const CLOSE = 0.7;
 /** The hand lets go of a weapon that is put away between these shares of the way. */
-const LET_GO = [0.36, 0.62] as const;
+const LET_GO = [0.05, 0.5] as const;
 
 export type CarriedAt = "back" | "hip.R" | "hip.L";
 const v = (x: number, y: number, z: number) =>
