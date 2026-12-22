@@ -1,25 +1,70 @@
 import type { SceneState } from "@sidereal/render";
 import {
-  isPersonalWeapon,
+  splitProfile,
+  weaponProfileOf,
   type DriveSound,
   type SoundCue,
+  type Surface,
+  type WeaponPlace,
 } from "@sidereal/render/game-sound";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { gameAudio } from "./game-audio";
-export function firearm(id = ""): SoundCue {
-  if (isPersonalWeapon(id)) return id;
-  if (/laser|beam/.test(id)) return "beam-rifle";
-  if (/stun/.test(id)) return "stun-gun";
-  if (/plasma/.test(id)) return "plasma";
-  if (/rail/.test(id)) return "rail-rifle";
-  if (/long-rifle|sniper/.test(id)) return "long-rifle";
-  if (/baton|blade|knife|melee/.test(id)) return "baton";
-  if (/grenade/.test(id)) return "grenade";
-  if (/shotgun|scatter/.test(id)) return "shotgun";
-  if (/pistol|handgun/.test(id)) return "pistol";
-  return "rifle";
+type Audio = Pick<
+  typeof gameAudio,
+  "play" | "weapon" | "arm" | "cancelWeapon" | "update" | "cameraAlpha"
+>;
+/** Items the renderer sends no weapon events for. */
+const undirected = new Set(["stun-gun", "baton", "grenade"]);
+const quick = new Set(["pistol", "heavy-pistol", "smg"]);
+/** Reload steps at the times the reload clips move the magazine, cell or pump. */
+export function playReload(
+  audio: Pick<Audio, "weapon">,
+  profile: string,
+  characterId: string,
+  place?: WeaponPlace,
+) {
+  const { family } = splitProfile(profile);
+  if (family === "melee") return;
+  const steps =
+    family === "shotgun"
+      ? ([
+          ["out", 0.12],
+          ["in", 0.34],
+          ["ready", 0.46],
+        ] as const)
+      : ([
+          ["out", 0.05],
+          ["in", 0.72],
+          ["ready", quick.has(family) ? 1 : 1.3],
+        ] as const);
+  for (const [part, delay] of steps)
+    audio.weapon({ kind: "part", part, profile, characterId, delay }, place);
 }
+
+/** The feel lane's event (packages/render/src/weapon-events.ts), accepted by shape. */
+export type WeaponEvent = {
+  characterId: string;
+  profile: string;
+  /** Ship-local metres. */
+  x: number;
+  y: number;
+  ageMs?: number;
+} & (
+  | { kind: "shot"; endX?: number; endY?: number }
+  | {
+      kind: "charge";
+      phase: "start" | "cancel" | "refill";
+      durationMs: number;
+    }
+  | { kind: "eject"; vent?: boolean }
+  | { kind: "casing" }
+  | { kind: "impact"; surface: Surface }
+  | { kind: "reload"; step: "out" | "in" | "ready" }
+  | { kind: "dry" }
+  | { kind: "equip" }
+  | { kind: "swing" }
+);
 function battery(id: string): SoundCue {
   if (/missile|torpedo/.test(id)) return "missile";
   if (/laser|beam/.test(id)) return "ship-laser";
@@ -89,29 +134,58 @@ function mainDrives(s: SceneState, meta: Feedback): DriveSound[] | undefined {
   return drives;
 }
 
-export function createWorldSound(audio = gameAudio) {
+export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
   // The listener is the player. Express deck XY relative to screen-right,
   // including both the ship heading and the player's current camera orbit.
-  function deckSound(
-    s: SceneState,
-    cue: SoundCue,
-    x: number,
-    y: number,
-    level: number,
-    delay = 0,
-  ) {
+  function placeOf(s: SceneState, x: number, y: number): WeaponPlace {
     const dx = x - s.localX,
       dy = y - s.localY;
     const distance = Math.hypot(dx, dy);
     const angle = audio.cameraAlpha() + s.heading;
     const pan =
       (dx * Math.sin(angle) + dy * Math.cos(angle)) / Math.hypot(3, distance);
-    play(cue, level / (1 + distance / 9), pan, delay);
+    return { own: false, pan, distance };
+  }
+  /** Someone else's round going past the listener. */
+  function passing(
+    s: SceneState,
+    profile: string,
+    characterId: string,
+    from: readonly [number, number],
+    to: readonly [number, number],
+  ) {
+    const dx = to[0] - from[0],
+      dy = to[1] - from[1];
+    const length = Math.hypot(dx, dy);
+    if (!(length > 1)) return;
+    const along =
+      ((s.localX - from[0]) * dx + (s.localY - from[1]) * dy) / length;
+    // It has to go past: a round that stops at the listener is a hit.
+    if (along < 1.2 || along > length - 0.7) return;
+    const x = from[0] + (dx / length) * along,
+      y = from[1] + (dy / length) * along;
+    const place = placeOf(s, x, y);
+    if (place.distance < 2.5)
+      audio.weapon(
+        { kind: "pass", profile, characterId, delay: along / 420 },
+        place,
+      );
+  }
+  /** What an accepted hit struck, as far as this client can see. */
+  function struck(s: SceneState, x: number, y: number): Surface {
+    if (Math.hypot(x - s.localX, y - s.localY) < 0.6) return "body";
+    return s.crewmates?.some(
+      (c) => Math.hypot(x - c.localX, y - c.localY) < 0.6,
+    )
+      ? "body"
+      : "metal";
   }
   let previous: SceneState | undefined,
     last: Feedback | undefined,
-    stride = 0;
+    stride = 0,
+    armed = "",
+    armedOutside = false;
   // Sequence history survives view churn. Bound memory in long fleet sessions.
   const doors = new Map<string, number>();
   const recent = new Map<string, bigint>();
@@ -123,7 +197,7 @@ export function createWorldSound(audio = gameAudio) {
     if (recent.size > 512) recent.delete(recent.keys().next().value!);
     return !baseline;
   }
-  return function update(s: SceneState, meta: Feedback) {
+  function update(s: SceneState, meta: Feedback) {
     const prev = previous,
       before = last;
     previous = s;
@@ -150,6 +224,28 @@ export function createWorldSound(audio = gameAudio) {
       powered: meta.powered ?? true,
       cruise: meta.cruise,
     });
+    // Prepare the weapon in hand, and again where the way it rings changes.
+    const hand = meta.weaponDefinitionId ?? "";
+    const where = !!eva;
+    if (hand !== armed || where !== armedOutside) {
+      if (hand !== armed) {
+        audio.cancelWeapon(s.selfCharacterId);
+        if (
+          armed &&
+          prev?.selfCharacterId === s.selfCharacterId &&
+          s.mountShipId === prev.mountShipId
+        )
+          audio.weapon({
+            kind: "part",
+            part: "holster",
+            profile: weaponProfileOf(armed),
+            characterId: s.selfCharacterId,
+          });
+      }
+      armed = hand;
+      armedOutside = where;
+      audio.arm(hand && weaponProfileOf(hand));
+    }
     const baseline =
       !prev ||
       !before ||
@@ -200,42 +296,107 @@ export function createWorldSound(audio = gameAudio) {
           (e.x - s.x) / 90,
         );
     }
+    // Once the renderer sends weapon events, they replace these triggers.
+    const events = "weaponAudio" in s && !!s.weaponAudio;
     for (const a of s.combatActions ?? []) {
       const self = a.characterId === s.selfCharacterId;
       const seed = baseline || !prev?.interior;
       // Shot counters belong to the item and can reset on swap. The view
       // zeroes the sequence for shots fired outside this deck.
       const shot = a.shotSequence ? (a.shotMicros ?? a.shotSequence) : 0n;
-      if (fresh("shot:" + a.characterId, shot, seed)) {
-        const cue = firearm(
-          a.definitionId ||
-            (self && meta.weaponDefinitionId) ||
-            a.crewItemId ||
-            undefined,
-        );
-        if (self) play(cue);
-        else deckSound(s, cue, a.originX, a.originY, 0.83);
+      const { characterId } = a;
+      const directed = events && !undirected.has(a.definitionId ?? "");
+      const profile = weaponProfileOf(
+        a.definitionId ||
+          (self && meta.weaponDefinitionId) ||
+          a.crewItemId ||
+          undefined,
+      );
+      const { damage, family } = splitProfile(profile);
+      if (fresh("shot:" + characterId, shot, seed) && !directed) {
+        const place = self ? undefined : placeOf(s, a.originX, a.originY);
+        if (a.mode === "thrown") {
+          // The arm and the pin; the charge itself is heard where it goes off.
+          audio.weapon(
+            {
+              kind: "shot",
+              profile: "ballistic.melee",
+              action: "grenade",
+              characterId,
+            },
+            place,
+          );
+          audio.weapon(
+            { kind: "part", part: "dry", profile, characterId },
+            place,
+          );
+        } else {
+          audio.weapon(
+            {
+              kind: "shot",
+              profile,
+              characterId,
+              action:
+                a.definitionId === "stun-gun"
+                  ? "stun"
+                  : a.definitionId === "baton"
+                    ? "baton"
+                    : undefined,
+            },
+            place,
+          );
+          if (damage === "ballistic" && family !== "melee")
+            audio.weapon(
+              {
+                kind: "part",
+                part: "casing",
+                profile,
+                characterId,
+                delay: family === "shotgun" ? 0.62 : 0.34,
+              },
+              place,
+            );
+        }
         // One spatial impact per accepted volley, even for a shotgun.
         const hit = a.points.find((p) => p[2] === 1);
-        if (hit && a.mode !== "thrown") {
-          const arc =
-            cue === "baton" || cue === "stun-gun" || cue === "beam-rifle";
-          const range = Math.hypot(hit[0] - a.originX, hit[1] - a.originY);
-          deckSound(
+        const end = hit ?? a.points[0];
+        if (!self && end && a.mode !== "thrown" && family !== "melee")
+          passing(
             s,
-            arc ? "arc-impact" : "impact",
-            hit[0],
-            hit[1],
-            0.72,
-            cue === "baton" ? 0.055 : 0.012 + range / 420,
+            profile,
+            characterId,
+            [a.originX, a.originY],
+            [end[0], end[1]],
+          );
+        if (hit && a.mode !== "thrown") {
+          const range = Math.hypot(hit[0] - a.originX, hit[1] - a.originY);
+          audio.weapon(
+            {
+              kind: "impact",
+              surface: struck(s, hit[0], hit[1]),
+              profile,
+              characterId,
+              delay:
+                family === "melee"
+                  ? 0.055
+                  : Math.min(0.09, 0.012 + range / 420),
+            },
+            placeOf(s, hit[0], hit[1]),
           );
         }
       }
-      if (a.detonated && fresh("detonate:" + a.characterId, shot, seed))
-        deckSound(s, "charge-blast", a.landX, a.landY, 1);
-      if (fresh("reload:" + a.characterId, a.reloadSequence, seed))
-        if (self) play("reload");
-        else deckSound(s, "reload", a.originX, a.originY, 0.7);
+      if (a.detonated && fresh("detonate:" + characterId, shot, seed))
+        audio.weapon(
+          { kind: "blast", profile, characterId },
+          placeOf(s, a.landX, a.landY),
+        );
+      if (fresh("reload:" + characterId, a.reloadSequence, seed) && !directed)
+        playReload(
+          audio,
+          profile,
+          characterId,
+          self ? undefined : placeOf(s, a.originX, a.originY),
+        );
     }
     if (s.constructionDoors !== prev?.constructionDoors || baseline) {
       if (baseline) doors.clear();
@@ -269,12 +430,17 @@ export function createWorldSound(audio = gameAudio) {
       (meta.contacts ?? 0) > 0
     )
       play("notify");
-    if (meta.error && meta.error !== before.error)
-      play(
-        /empty|ammunition|reload|no compatible/i.test(meta.error)
-          ? "empty"
-          : "error",
-      );
+    if (meta.error && meta.error !== before.error) {
+      const empty = /empty|ammunition|reload|no compatible/i.test(meta.error);
+      if (empty && !s.seated && meta.weaponDefinitionId)
+        audio.weapon({
+          kind: "part",
+          part: "dry",
+          profile: weaponProfileOf(meta.weaponDefinitionId),
+          characterId: s.selfCharacterId,
+        });
+      else play(empty ? "empty" : "error");
+    }
     if (
       s.combat?.shotSequence &&
       (!s.interior || s.combat.presentation !== "scoped") &&
@@ -283,7 +449,13 @@ export function createWorldSound(audio = gameAudio) {
         (prev.combat?.shotSequence ?? s.combat.shotSequence) &&
       !s.combatActions?.some((a) => a.characterId === s.selfCharacterId)
     )
-      play(firearm(meta.weaponDefinitionId ?? s.heldItem ?? s.combat.itemId));
+      audio.weapon({
+        kind: "shot",
+        profile: weaponProfileOf(
+          meta.weaponDefinitionId ?? s.heldItem ?? s.combat.itemId,
+        ),
+        characterId: s.selfCharacterId,
+      });
     if (s.shipSystems?.power?.brownout && !prev.shipSystems?.power?.brownout)
       play("warning");
     if (s.dead && !prev.dead) play("death");
@@ -294,8 +466,16 @@ export function createWorldSound(audio = gameAudio) {
       s.heldItem !== prev.heldItem &&
       s.interior &&
       prev.interior
-    )
-      play("equip");
+    ) {
+      if (meta.weaponDefinitionId)
+        audio.weapon({
+          kind: "part",
+          part: "equip",
+          profile: weaponProfileOf(meta.weaponDefinitionId),
+          characterId: s.selfCharacterId,
+        });
+      else play("equip");
+    }
     if (s.shipLogic && prev.shipLogic)
       for (const [id, open] of s.shipLogic.doors) {
         if (prev.shipLogic.doors.get(id) === !open)
@@ -315,5 +495,65 @@ export function createWorldSound(audio = gameAudio) {
         play("step", s.sprinting ? 0.88 : 0.63);
       }
     } else stride = 0;
-  };
+  }
+  /** Weapon events from the renderer, sent on the frame the action is seen. */
+  function weaponEvent(e: WeaponEvent) {
+    const s = previous;
+    if (!s || (e.ageMs ?? 0) > 150) return;
+    const { profile, characterId } = e;
+    const self = characterId === s.selfCharacterId;
+    const place = self ? undefined : placeOf(s, e.x, e.y);
+    const base = { profile, characterId };
+    switch (e.kind) {
+      case "shot":
+      case "swing":
+        audio.weapon({ ...base, kind: "shot" }, place);
+        if (
+          !self &&
+          e.kind === "shot" &&
+          e.endX !== undefined &&
+          e.endY !== undefined
+        )
+          passing(s, profile, characterId, [e.x, e.y], [e.endX, e.endY]);
+        return;
+      case "impact":
+        audio.weapon(
+          { ...base, kind: "impact", surface: e.surface },
+          placeOf(s, e.x, e.y),
+        );
+        return;
+      case "charge":
+        if (e.phase === "cancel") audio.cancelWeapon(characterId);
+        else
+          audio.weapon(
+            {
+              ...base,
+              kind: "part",
+              part: "charge",
+              seconds: e.durationMs / 1000,
+              soft: e.phase === "refill",
+            },
+            place,
+          );
+        return;
+      case "reload":
+        audio.weapon({ ...base, kind: "part", part: e.step }, place);
+        return;
+      case "eject":
+        audio.weapon(
+          { ...base, kind: "part", part: e.vent ? "vent" : "eject" },
+          place,
+        );
+        return;
+      case "casing":
+        audio.weapon(
+          { ...base, kind: "part", part: "casing" },
+          placeOf(s, e.x, e.y),
+        );
+        return;
+      default:
+        audio.weapon({ ...base, kind: "part", part: e.kind }, place);
+    }
+  }
+  return Object.assign(update, { weaponEvent });
 }

@@ -1,11 +1,31 @@
-import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { describe, expect, it, vi } from "vitest";
 import { createSoundscape, type SoundState } from "./game-sound";
 import { effects, renderEffect, type SoundCue } from "./game-sound-effects";
 
-function mono(_channels: number, frames: number, sampleRate: number) {
-  const samples = new Float32Array(frames);
-  return { sampleRate, getChannelData: () => samples };
+vi.mock("./sample-bank", () => ({
+  SAMPLE_CACHE_BYTES: 24_000_000,
+  sampleBank: () => ({
+    get: (url: string) =>
+      url.endsWith(".room.opus")
+        ? undefined
+        : { duration: 2.65, numberOfChannels: 1 },
+    hold: () => () => undefined,
+    preload: async () => {},
+    stats: () => ({ bytes: 0, sounds: 0, waiting: 0 }),
+  }),
+}));
+
+function mono(channels: number, frames: number, sampleRate: number) {
+  const samples = Array.from(
+    { length: channels },
+    () => new Float32Array(frames),
+  );
+  return {
+    sampleRate,
+    length: frames,
+    numberOfChannels: channels,
+    getChannelData: (channel: number) => samples[channel],
+  };
 }
 
 function graph() {
@@ -16,6 +36,7 @@ function graph() {
     return {
       value: 1,
       setTargetAtTime: vi.fn((...args: number[]) => targets(...args)),
+      cancelScheduledValues: vi.fn(),
     };
   }
   class NodeStub {
@@ -27,6 +48,11 @@ function graph() {
     Q = param();
     detune = param();
     playbackRate = param();
+    threshold = param();
+    knee = param();
+    ratio = param();
+    attack = param();
+    release = param();
     loop = false;
     buffer?: AudioBuffer;
     onended?: () => void;
@@ -59,6 +85,8 @@ function graph() {
     createBufferSource: node,
     createStereoPanner: node,
     createDelay: node,
+    createDynamicsCompressor: node,
+    createWaveShaper: node,
   };
   const buses = {
     music: node(),
@@ -160,13 +188,13 @@ describe("game soundscape", () => {
     sound.play("step", 0);
     sound.play("click");
     expect(voices()).toHaveLength(1);
-    sound.play("rifle", 1, -0.5);
+    sound.play("seat", 1, -0.5);
     const weapon = voices()[1];
     const emitter = weapon.outputs[0].outputs[0];
     expect(emitter.outputs[0].outputs).toContain(buses.effects);
     expect(emitter.pan.value).toBe(-0.5);
     ctx.currentTime += 0.2;
-    sound.play("rifle");
+    sound.play("seat");
     expect(voices()[2].buffer).toBe(weapon.buffer);
     weapon.onended!();
     expect(weapon.disconnect).toHaveBeenCalledOnce();
@@ -301,44 +329,17 @@ it("mixes at most two smooth drive voices, with a deeper large drive, camera-rel
   expect(lg.disconnect).toHaveBeenCalledOnce();
 });
 
-it("keeps simultaneous shooters distinct and reserves room for the player under load", () => {
-  const { sound, voices } = graph();
-  for (let i = 0; i < 12; i++) sound.play("smg", 0.5, i % 2 ? -0.7 : 0.7);
-  expect(voices()).toHaveLength(4);
-  sound.play("smg");
-  expect(voices()).toHaveLength(5);
-  const [one, two] = voices();
-  expect(one.buffer).toBe(two.buffer);
-  expect(one.outputs[0].outputs[0].pan.value).toBe(0.7);
-  expect(two.outputs[0].outputs[0].pan.value).toBe(-0.7);
-  sound.play("arc-impact", 0.7, 0.2, 0.055);
-  expect(voices().at(-1)?.when).toBe(0.055);
-  sound.play("impact", 0.7, -0.2, 12);
-  expect(voices().at(-1)?.when).toBe(0.09);
-});
-
-it("gives automatic weapons a clear attack and trough at their authored cadence", () => {
-  const ctx = { createBuffer: mono } as unknown as BaseAudioContext;
-  for (const cue of [
-    "heavy-gun",
-    "smg",
-    "compact-carbine",
-    "carbine",
-  ] as const) {
-    const buffer = renderEffect(ctx, cue);
-    const pcm = buffer.getChannelData(0);
-    const framesPerMs = buffer.sampleRate / 1000;
-    const energy = (start: number) => {
-      let sum = 0;
-      for (let i = start * framesPerMs; i < (start + 8) * framesPerMs; i++)
-        sum += pcm[i] ** 2;
-      return Math.sqrt(sum / (8 * framesPerMs));
-    };
-    const cadence = LAB_WEAPONS[cue].cooldownMs;
-    expect(energy(0), cue).toBeGreaterThan(0.1);
-    expect(energy(cadence - 8), cue).toBeLessThan(energy(0) * 0.2);
-    expect(pcm.length / framesPerMs, cue).toBeLessThan(cadence * 3);
-  }
+it("dips weapon fire under an alarm and lets it back afterwards", () => {
+  const { sound, targets, voices } = graph();
+  const shot = { kind: "shot", characterId: "me" } as const;
+  sound.weapon({ ...shot, profile: "ballistic.assault-rifle" });
+  expect(voices()).toHaveLength(1);
+  targets.mockClear();
+  sound.play("warning");
+  expect(targets.mock.calls[0][0]).toBeLessThan(0.4);
+  expect(targets.mock.calls[1].slice(0, 2)).toEqual([1, 0.62]);
+  sound.clearRounds();
+  expect(sound.weaponStats().voices).toBe(0);
 });
 
 it("makes the railgun the deepest and longest gun, and keeps a trough between rotary reports", () => {

@@ -1,7 +1,16 @@
 import { createBeds } from "./game-sound-bed";
 import { renderEffect, type SoundCue } from "./game-sound-effects";
-import { isPersonalWeapon } from "./game-sound-personal";
-export { isPersonalWeapon } from "./game-sound-personal";
+import {
+  createWeaponSound,
+  type WeaponCue,
+  type WeaponPlace,
+} from "./weapon-sound";
+export type { WeaponCue, WeaponPlace } from "./weapon-sound";
+export {
+  weaponProfileOf,
+  splitProfile,
+  type Surface,
+} from "./weapon-sound-profiles";
 import { createRoundAudio, type MountAudio } from "./game-sound-rounds";
 import type { DriveSound } from "./game-sound-drive";
 export type { DriveSound } from "./game-sound-drive";
@@ -38,23 +47,38 @@ const critical = new Set<SoundCue>([
   "death",
   "shield",
   "explosion",
-  "charge-blast",
   "airlock",
 ]);
 const intervals: Partial<Record<SoundCue, number>> = {
   step: 0.096,
-  impact: 0.067,
   explosion: 0.149,
   shield: 0.12,
   warning: 0.55,
   error: 0.221,
-  reload: 0.245,
   empty: 0.135,
   scan: 0.25,
   notify: 0.22,
   airlock: 0.6,
   "door-open": 0.134,
   "door-close": 0.134,
+};
+/** Sounds a fight must not cover, how far weapons dip under them, and for how long. */
+const overWeapons: Partial<Record<SoundCue, [number, number]>> = {
+  warning: [0.3, 0.62],
+  lock: [0.42, 0.3],
+  error: [0.32, 0.34],
+  notify: [0.3, 0.45],
+  confirm: [0.45, 0.24],
+  airlock: [0.6, 1],
+  hurt: [0.7, 0.16],
+};
+/** Where a shot rings in each scene: a ship's rooms, an open station, or a suit in vacuum. */
+const spaces: Record<SoundState["scene"], "interior" | "open" | "vacuum"> = {
+  menu: "open",
+  deck: "interior",
+  training: "open",
+  helm: "interior",
+  eva: "vacuum",
 };
 const acoustic: Record<SoundState["scene"], [number, number]> = {
   menu: [9500, 0],
@@ -94,6 +118,8 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
   }
   const buffers = new Map<SoundCue, AudioBuffer>();
   const rounds = createRoundAudio(ctx, filter, buffers);
+  // Personal weapons carry their own acoustics, so they bypass the scene filter and echo.
+  const weapons = createWeaponSound(ctx, buses.effects);
   const mountAudio: MountAudio = (x, y, camera) => {
     if (disposed) return;
     beds.listener(camera);
@@ -106,12 +132,24 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
 
   return {
     mountAudio,
-    clearRounds: rounds.clear,
+    clearRounds() {
+      rounds.clear();
+      weapons.clear();
+    },
+    weapon(cue: WeaponCue, place?: WeaponPlace) {
+      if (!disposed) weapons.play(cue, place);
+    },
+    warmWeapon: weapons.warm,
+    cancelWeapon: weapons.cancel,
+    /** Dip weapon fire under speech. Alarms and interface cues do this by themselves. */
+    duckWeapons: weapons.duck,
+    weaponStats: weapons.stats,
     update(state: SoundState) {
       if (disposed) return;
       if (scene !== state.scene) {
         scene = state.scene;
         if (scene === "menu" || scene === "training") rounds.clear();
+        weapons.space(spaces[scene]);
         const [cutoff, echo] = acoustic[scene];
         filter.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.17);
         room.gain.setTargetAtTime(echo, ctx.currentTime, 0.11);
@@ -122,23 +160,15 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       if (disposed || !Number.isFinite(level) || level <= 0) return;
       const now = ctx.currentTime,
         ui = uiCues.has(cue);
-      // Accepted shots are already deduplicated per actor. A shared cooldown
-      // would suppress simultaneous shooters or closely spaced automatic fire.
-      const personal = isPersonalWeapon(cue);
-      const ownShot = personal && level >= 1;
-      if (
-        !personal &&
-        now - (last.get(cue) ?? -Infinity) < (intervals[cue] ?? 0.041)
-      )
+      if (now - (last.get(cue) ?? -Infinity) < (intervals[cue] ?? 0.041))
         return;
-      if (
-        playing.size >= (ui ? 20 : critical.has(cue) ? 18 : ownShot ? 16 : 14)
-      )
-        return;
+      if (playing.size >= (ui ? 20 : critical.has(cue) ? 18 : 14)) return;
       let count = 0;
       for (const other of playing.values()) if (other === cue) count++;
-      if (count >= (ownShot ? 7 : 4)) return;
+      if (count >= 4) return;
       last.set(cue, now);
+      const over = overWeapons[cue];
+      if (over) weapons.duck(...over);
 
       let buffer = buffers.get(cue);
       if (!buffer) {
@@ -156,9 +186,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       // Multiple hardpoints can emit on one frame. Leave room for warning
       // tones even when all of the simultaneous effects pan to one side.
       const crowd = ui || critical.has(cue) ? 0 : Math.max(0, playing.size - 1);
-      const overlap = ownShot
-        ? count * 0.12 + crowd * 0.09
-        : count * 0.74 + crowd * 0.36;
+      const overlap = count * 0.74 + crowd * 0.36;
       volume.gain.value = Math.min(1, level) / Math.sqrt(1 + overlap);
       position.pan.value = Number.isFinite(pan)
         ? Math.max(-1, Math.min(1, pan))
@@ -182,6 +210,7 @@ export function createSoundscape(ctx: BaseAudioContext, buses: Buses) {
       if (disposed) return;
       disposed = true;
       rounds.clear();
+      weapons.dispose();
       beds.dispose();
       for (const source of playing.keys()) {
         source.stop();

@@ -1,5 +1,4 @@
 import { air, latch, pitch, tap, type Layer } from "./game-sound-layers";
-import { personalEffects, isPersonalWeapon } from "./game-sound-personal";
 
 // The first trigger renders a short mono sample. Subsequent triggers only
 // start one buffer player, even for a layered salvo or a sliding hatch.
@@ -30,14 +29,14 @@ export const effects = {
     tap(1175, 0.28, 0.018, 0.083),
   ],
   error: [
-    pitch(263, 205, 0.158, 0.068),
-    pitch(230, 182, 0.2, 0.056, 0.13),
-    tap(463, 0.19, 0.019, 0.13),
+    pitch(263, 205, 0.158, 0.0952),
+    pitch(230, 182, 0.2, 0.0784, 0.13),
+    tap(463, 0.19, 0.0266, 0.13),
   ],
   notify: [
-    tap(880, 0.4, 0.04),
-    tap(1320, 0.42, 0.02, 0.009),
-    tap(1108, 0.31, 0.036, 0.13),
+    tap(880, 0.4, 0.068),
+    tap(1320, 0.42, 0.034, 0.009),
+    tap(1108, 0.31, 0.0612, 0.13),
   ],
   equip: [
     air(120, 1850, 0.26, 0.058, 0, 0.04),
@@ -45,13 +44,6 @@ export const effects = {
     ...latch(0.17, 0.72),
   ],
   pickup: [...latch(0, 0.6), pitch(490, 756, 0.14, 0.046, 0.04)],
-  reload: [
-    ...latch(0, 0.67),
-    air(460, 4200, 0.25, 0.079, 0.12, 0.047),
-    pitch(185, 97, 0.13, 0.078, 0.24),
-    ...latch(0.242),
-    ...latch(0.389, 0.8),
-  ],
   empty: [...latch(0, 0.77), pitch(265, 184, 0.095, 0.044, 0.015)],
   step: [
     air(320, 2400, 0.108, 0.033),
@@ -121,36 +113,21 @@ export const effects = {
     tap(1175, 0.46, 0.011, 0.45),
   ],
   lock: [
-    tap(740, 0.16, 0.053),
-    tap(988, 0.21, 0.054, 0.09),
-    tap(1480, 0.21, 0.018, 0.09),
+    tap(740, 0.16, 0.0848),
+    tap(988, 0.21, 0.0864, 0.09),
+    tap(1480, 0.21, 0.0288, 0.09),
   ],
   warning: [
-    tap(441, 0.22, 0.068),
-    tap(452, 0.22, 0.045),
-    tap(441, 0.22, 0.069, 0.31),
-    tap(452, 0.22, 0.045, 0.31),
+    tap(441, 0.22, 0.136),
+    tap(452, 0.22, 0.09),
+    tap(441, 0.22, 0.138, 0.31),
+    tap(452, 0.22, 0.09, 0.31),
   ],
-  ...personalEffects,
   plasma: [
     pitch(562, 84, 0.41, 0.127),
     pitch(713, 127, 0.49, 0.076),
     air(160, 1550, 0.62, 0.112),
     air(1700, 6300, 0.19, 0.051),
-  ],
-  // A charge is only audible at the landing point once the fuse expires.
-  "charge-blast": [
-    air(1200, 8700, 0.079, 0.25, 0, 0.0004),
-    ...bloom(0.002, 1),
-    pitch(430, 61, 0.33, 0.13, 0.004),
-    air(460, 8000, 0.57, 0.091, 0.11),
-    air(420, 2300, 0.86, 0.064, 0.21),
-  ],
-  "arc-impact": [
-    air(1050, 9100, 0.061, 0.19, 0, 0.0003),
-    pitch(1930, 315, 0.147, 0.12, 0.006),
-    pitch(169, 65, 0.23, 0.12, 0.001),
-    air(940, 7400, 0.124, 0.1, 0.052),
   ],
   // One rotary discharge. Leave a dip before the next pressure front, with
   // the action and the low barrel resonance bridging that gap.
@@ -214,12 +191,6 @@ export const effects = {
     air(43, 580, 0.52, 0.142),
     air(195, 4100, 1.11, 0.138, 0.035, 0.099),
     pitch(245, 580, 0.96, 0.045, 0.049, 0.152),
-  ],
-  impact: [
-    air(350, 6300, 0.13, 0.163),
-    pitch(315, 86, 0.193, 0.091),
-    tap(962, 0.34, 0.037),
-    tap(1401, 0.27, 0.031),
   ],
   shield: [
     pitch(1340, 470, 0.55, 0.067),
@@ -296,12 +267,6 @@ export function renderEffect(ctx: BaseAudioContext, cue: SoundCue) {
       samples[offset + i] +=
         sample * level * Math.min(1, i / attack, (count - 1 - i) / 64);
     }
-  }
-  // Compress the pressure peaks while keeping quieter tails audible, with
-  // headroom for simultaneous impacts and neighbouring shooters.
-  if (isPersonalWeapon(cue)) {
-    for (let i = 0; i < frames; i++)
-      samples[i] = 0.48 * Math.tanh(samples[i] * 2.85);
   }
   return buffer;
 }
