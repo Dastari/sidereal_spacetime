@@ -215,9 +215,11 @@ function rest(need: Float64Array, from: number) {
 /** Leans tried, flattest across the back first, radians, and what a steeper one costs, voxels. */
 const LEANS = [42, 38, 34, 30, 26, 22].map((d) => (d * Math.PI) / 180);
 const STEEP = 5;
-/** It may hang this much lower to get away from the back of the head, and what that costs, voxels. */
+/** It may hang this much lower than the shoulders, is best with its butt below the ears, and what
+ * each voxel away from that costs. */
 const LOWER = [0, 2, 4, 6],
-  LOW = 0.12;
+  HANGS = 4,
+  LOW = 0.25;
 /** Or this much to one side. */
 const ASIDE = [0, 2.5, -2.5],
   OFF = 0.1;
@@ -339,7 +341,9 @@ function hangsFor(item: Float32Array, back: WornBack, side: 1 | -1) {
         }
         const apart = Math.max(0, last - first);
         const price =
-          STEEP * (LEANS[0] - slant) + LOW * lower + OFF * Math.abs(aside);
+          STEEP * (LEANS[0] - slant) +
+          LOW * Math.abs(lower - HANGS) +
+          OFF * Math.abs(aside);
         const cost = price + lies(line.at, line.slope * half, apart);
         found.push({ side, slant, lower, aside, price, cost });
       }
@@ -497,8 +501,8 @@ function layDown(
   };
 }
 
-/** An arm is about this thick around its bones, voxels, with 15 mm of air. */
-const ARM = 2.5 + 0.53;
+/** An arm is about this thick around its bones, voxels, with 18 mm of air. */
+const ARM = 2.5 + 0.63;
 /** Height of one step of the room for the arms, voxels. */
 export const LEVEL = 1;
 

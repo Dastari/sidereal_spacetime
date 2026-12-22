@@ -35,6 +35,7 @@ const VIEWS = {
   head: [0, 1.5, 2.7, 1.2],
   back: [0.3, 1.4, 3.2, 0.95],
   flank: [0, 1.48, 3.2, 0.95],
+  behind: [1.3, 1.38, 3.2, 0.95],
   game: undefined,
 };
 const W1 = 4.8,
