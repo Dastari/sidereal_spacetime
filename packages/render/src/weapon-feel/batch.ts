@@ -26,10 +26,12 @@ export const enum Shape {
   Wisp = 20,
   Bolt = 21,
   Slug = 22,
+  Arc = 23,
   Pool = 32,
   Scorch = 33,
   Dent = 34,
   Splash = 35,
+  Crack = 36,
 }
 
 const softVertex = `
@@ -217,6 +219,25 @@ void main(){
     float heart=inside(length(vec2(p.x/(0.42*w+0.05),over/0.42)),0.8,0.3)*smoothstep(0.45,0.95,t);
     col=mix(col,vec3(1.0),heart*hot);
     col+=tint*0.35*exp(-3.4*p.x*p.x)*pow(t,1.5)*step(over,0.9)*(1.0-over);
+  } else if(shape<23.5){
+    // Electric arc: straight hops between knots that jump many times a second, and one thin fork.
+    float beat=(hot>0.4?floor(time*32.0):0.0)+floor(seed*97.0);
+    float k=p.y*1.1;
+    float i=floor(k);
+    float f=fract(k);
+    float pinned=clamp(min(p.y,ratio-p.y)*0.6,0.0,1.0);
+    float bend=mix(hash(vec2(i,beat)),hash(vec2(i+1.0,beat)),f)-0.5;
+    float m=p.y*3.7;
+    bend+=0.34*(mix(hash(vec2(floor(m),beat+7.0)),hash(vec2(floor(m)+1.0,beat+7.0)),fract(m))-0.5);
+    float d=abs(p.x-bend*1.1*pinned);
+    float lean=hash(vec2(i,beat+3.0));
+    float fork=abs(p.x-bend*1.1*pinned-(lean>0.5?0.9:-0.9)*f);
+    float twig=inside(fork,0.045,0.04)*(1.0-f)*step(0.62,hash(vec2(i,beat+11.0)));
+    float line=inside(d,0.075,0.05);
+    float on=step(0.0,p.y)*step(p.y,ratio)*(0.6+0.4*hash(vec2(beat,5.0)));
+    col=tint*(exp(-22.0*d*d)*0.6*inside(abs(p.x),0.8,0.18)+line+twig*0.9);
+    col=mix(col,vec3(1.0),line*0.9)*on;
+    cover=max(line,twig*0.5)*0.7*on;
   } else if(shape<32.5){
     float f=max(0.0,1.0-r*r);
     col=tint*f*f*f;
@@ -242,7 +263,7 @@ void main(){
     float heat=pow(max(0.0,1.0-age*5.0),2.0);
     gl_FragColor=vec4(base*cover+(vec3(1.0,0.55,0.2)*inside(d,0.42,0.2)*heat)*power,cover);
     return;
-  } else {
+  } else if(shape<35.5){
     // Plasma burn: molten metal that runs down the plate, cools through dull red and leaves char.
     float run=smoothstep(0.5,0.8,noise(vec2(p.x*7.0+seed*91.0,seed*17.0)))*smoothstep(0.0,0.3,age+0.12);
     vec2 q=vec2(p.x,p.y>0.0?p.y/(1.0+0.9*run):p.y);
@@ -255,6 +276,24 @@ void main(){
     cover=burnt*0.86*power;
     col=glow*melt*(0.22+0.78*vein)*smoothstep(0.0,0.05,heat);
     gl_FragColor=vec4(vec3(0.03,0.025,0.035)*cover+(col+tint*0.16*heat*exp(-5.0*r*r))*power,cover);
+    return;
+  } else {
+    // Crazed glass: a crushed hole, uneven straight cracks and a few chords between them.
+    float a=atan(p.y,p.x)*1.7507+5.5;
+    float spoke=floor(a);
+    float lean=hash(vec2(spoke,seed*41.0));
+    float side=abs(fract(a)-0.25-0.5*lean+0.1*(noise(vec2(r*7.0,spoke*3.0+seed*19.0))-0.5))*r*0.571;
+    float reach=0.34+0.62*hash(vec2(spoke+17.0,seed*29.0));
+    float crack=inside(side,0.013*(1.3-r),0.009)*step(r,reach);
+    float bent=r*(0.86+0.3*abs(fract(a)-0.5));
+    float chord=inside(abs(bent-0.24-0.05*lean),0.008,0.008)*step(0.35,lean);
+    chord+=inside(abs(bent-0.45-0.07*lean),0.006,0.007)*step(0.62,lean);
+    float d=r*(1.0+0.5*(noise(vec2(a*1.4+20.0,seed*61.0))-0.5));
+    float hole=inside(d,0.075,0.02);
+    float crushed=inside(d,0.17,0.05)*(1.0-hole);
+    float white=min(1.0,crack*0.85+chord*0.6+crushed*0.75);
+    cover=min(1.0,white+hole*0.9)*power;
+    gl_FragColor=vec4(vec3(0.74,0.86,0.92)*white*power*(1.0-hole),cover);
     return;
   }
   gl_FragColor=vec4(col*power,cover*min(1.0,power));

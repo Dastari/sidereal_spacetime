@@ -10,6 +10,7 @@ import {
   defineLegend,
   flightSeconds,
   WEAPON_FEEL_IDS,
+  type HitMaterial,
   weaponFeel,
 } from "@sidereal/content/weapon-feel";
 import { createLocalLightBudget } from "../local-light-budget";
@@ -449,4 +450,138 @@ describe("item light", () => {
     light.dispose();
     expect(coil.emissiveIntensity).toBeCloseTo(2);
   });
+});
+
+describe("what a round hits", () => {
+  const strike = (over: Partial<FeelShot["rays"][number]>) => {
+    const player = createFeelPlayer(scene, ship);
+    const heard: WeaponEvent[] = [];
+    player.onEvent((e) => heard.push(e));
+    player.shot(
+      shot("ballistic.sniper-rifle", {
+        rays: [
+          { end: new Vector3(0, 1.2, -6), struck: true, deckY: 0, ...over },
+        ],
+      }),
+    );
+    tick(8);
+    const at = player.stats();
+    tick(60);
+    // After a second only a mark is still there.
+    const left = player.stats().core;
+    player.dispose();
+    return { ...at, left, impact: heard.find((e) => e.kind === "impact") };
+  };
+  it("sends the material's own sound", () => {
+    const sound = (surface?: HitMaterial) => strike({ surface }).impact;
+    expect(sound("glass")).toMatchObject({
+      surface: "glass",
+      material: "glass",
+    });
+    expect(sound("crate")).toMatchObject({
+      surface: "metal",
+      material: "crate",
+    });
+    expect(sound("soft")).toMatchObject({ surface: "soft" });
+    expect(sound("armor")).toMatchObject({ surface: "armor" });
+    expect(sound()).toMatchObject({ surface: "metal", material: undefined });
+  });
+  it("marks only what stays where it is, and knocks more off a crate than off a body", () => {
+    expect(strike({ surface: "hull" }).left).toBe(1);
+    expect(strike({ surface: "glass" }).left).toBe(1);
+    for (const surface of ["door", "body", "soft", "drone"] as const)
+      expect(strike({ surface }).left, surface).toBe(0);
+    expect(strike({ surface: "crate" }).solids).toBeGreaterThan(
+      strike({ surface: "body" }).solids,
+    );
+  });
+});
+
+describe("stun gun, baton and grenade", () => {
+  const listen = () => {
+    const player = createFeelPlayer(scene, ship);
+    const heard: WeaponEvent[] = [];
+    player.onEvent((e) => heard.push(e));
+    return { player, heard, kinds: () => heard.map((e) => e.kind) };
+  };
+  const close = { ...shot("laser.pistol") };
+  it("use the same two draws, tell what happened and end on their own", () => {
+    const { player, heard, kinds } = listen();
+    const meshes = scene.meshes.length;
+    player.shock({ ...close, shooterId: "a" });
+    expect(kinds()).toEqual(["shot", "impact"]);
+    let x = 0;
+    player.swing({
+      ...close,
+      shooterId: "a",
+      muzzle: {
+        ...close.muzzle,
+        follow: () => ({
+          position: new Vector3((x += 0.05), 1.2, 0),
+          direction: new Vector3(0, 0, -1),
+        }),
+      },
+    });
+    tick(4);
+    expect(player.stats().core).toBeGreaterThan(5);
+    tick(6);
+    expect(kinds()).toEqual(["shot", "impact", "swing", "impact"]);
+    player.stunned(() => Vector3.Zero());
+    let flying: Vector3 | undefined = new Vector3(0, 1, 0);
+    player.fuse("a", () => flying, 0);
+    tick(20);
+    flying = undefined;
+    player.blast("a", new Vector3(0, 0.1, -4), 0, 3.5);
+    expect(heard.at(-1)).toMatchObject({
+      kind: "blast",
+      radiusM: 3.5,
+      profile: "close.grenade",
+    });
+    tick();
+    expect(player.stats().core).toBeLessThanOrEqual(FEEL_CAPS.core);
+    expect(player.stats().solids).toBeGreaterThan(4);
+    expect(scene.meshes).toHaveLength(meshes);
+    tick(600);
+    expect(player.stats()).toMatchObject({ core: 0, ambient: 0, solids: 0 });
+  });
+  it("a swing at nothing strikes nothing", () => {
+    const { player, kinds } = listen();
+    player.swing({
+      ...close,
+      rays: [{ end: new Vector3(0, 1, -1.8), struck: false }],
+    });
+    tick(30);
+    expect(kinds()).toEqual(["swing"]);
+  });
+  it("many charges at once stay inside the caps", () => {
+    const { player } = listen();
+    for (let i = 0; i < 12; i++) {
+      player.blast("a", new Vector3(i, 0, 0), 0, 3.5);
+      player.fuse("a", () => new Vector3(i, 0, 0), 0);
+      tick();
+      const s = player.stats();
+      expect(s.core).toBeLessThanOrEqual(FEEL_CAPS.core);
+      expect(s.ambient).toBeLessThanOrEqual(FEEL_CAPS.ambient);
+      expect(s.solids).toBeLessThanOrEqual(FEEL_CAPS.solids);
+    }
+    player.dispose();
+    expect(() => tick(5)).not.toThrow();
+  });
+});
+
+it("handling a gun is told but never looks like a shot", () => {
+  const player = createFeelPlayer(scene, ship);
+  const heard: WeaponEvent[] = [];
+  player.onEvent((e) => heard.push(e));
+  const pose = { position: new Vector3(1, 1, -2), direction: Vector3.Down() };
+  for (const kind of ["dry", "equip", "holster"] as const)
+    player.handle(kind, weaponFeel("plasma.pistol"), "a", pose);
+  expect(heard.map((e) => [e.kind, e.x, e.y])).toEqual([
+    ["dry", 1, 2],
+    ["equip", 1, 2],
+    ["holster", 1, 2],
+  ]);
+  tick();
+  expect(player.stats()).toMatchObject({ rounds: 0, solids: 0 });
+  expect(player.stats().core).toBeLessThanOrEqual(1);
 });

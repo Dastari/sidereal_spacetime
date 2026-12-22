@@ -153,6 +153,7 @@ import {
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
 import { createCombatFx, type CombatActionState } from "./combat-fx";
+import { isPlateArmor } from "@sidereal/content/weapon-feel";
 import { weaponFeelSettings } from "./weapon-feel/settings";
 import type { WeaponEventListener } from "./weapon-events";
 import { createMedkitFx, type MedkitUseState } from "./medkit-fx";
@@ -1252,10 +1253,22 @@ async function buildWorld(
         },
         {
           // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
-          onBody: (x, y) =>
-            [state, ...(state.crewmates ?? [])].some(
-              (c) => Math.hypot(c.localX - x, c.localY - y) < 0.55,
-            ),
+          onBody: (x, y, shooterId) => {
+            const near = (c: { localX: number; localY: number }) =>
+              Math.hypot(c.localX - x, c.localY - y) < 0.55;
+            const hit =
+              shooterId !== state.selfCharacterId && near(state)
+                ? { appearance: state.crewAppearance }
+                : state.crewmates?.find((c) => c.id !== shooterId && near(c));
+            return (
+              hit &&
+              (isPlateArmor(hit.appearance?.equippedComponents?.chest)
+                ? "armor"
+                : "body")
+            );
+          },
+          surface: (from, end, height) =>
+            prefabBeamClip?.surface(from, end, height),
         },
       )
     : undefined;
@@ -2775,6 +2788,10 @@ async function buildWorld(
       pointerClient =
         Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
       combatAim.pointer(x, y);
+    },
+    /** The player's own trigger clicked on an empty weapon. Presentation only. */
+    emptyTrigger() {
+      if (state.selfCharacterId) combatFx?.dry(state.selfCharacterId);
     },
     /**
      * Ship-local unit direction from the own body's screen position to the pointer (the EVA suit

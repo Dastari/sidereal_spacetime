@@ -30,9 +30,14 @@ function fakeFx() {
   return {
     shot: vi.fn(),
     melee: vi.fn(),
-    blast: vi.fn(),
-    stun: vi.fn(),
-    feel: { reload: vi.fn() },
+    feel: {
+      reload: vi.fn(),
+      stunned: vi.fn(),
+      fuse: vi.fn(),
+      blast: vi.fn(),
+      handle: vi.fn(),
+      later: vi.fn((_s: number, run: () => void) => run()),
+    },
   };
 }
 
@@ -83,13 +88,13 @@ describe("combat FX from accepted combat actions", () => {
     expect(body.held.reload).toHaveBeenCalledTimes(1);
     expect(fx.feel.reload).toHaveBeenCalledTimes(1);
     expect(fx.feel.reload.mock.calls[0][0].id).toBe("ballistic.shotgun");
-    expect(fx.stun).toHaveBeenCalledTimes(1);
+    expect(fx.feel.stunned).toHaveBeenCalledTimes(1);
     combat.dispose();
     scene.dispose();
     engine.dispose();
   });
 
-  it("melee sparks only on a strike; a thrown charge blasts at the server's detonation", () => {
+  it("a swing says whether it struck; a thrown charge blasts at the server's detonation", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
     const ship = new TransformNode("ship", scene);
@@ -110,7 +115,8 @@ describe("combat FX from accepted combat actions", () => {
         points: [[0, 1.8, 0]],
       }),
     ]);
-    expect(fx.melee).not.toHaveBeenCalled();
+    expect(fx.melee).toHaveBeenCalledTimes(1);
+    expect(fx.melee.mock.calls[0][2][0].struck).toBe(false);
     combat.sync([
       action({
         crewItemId: "baton",
@@ -119,7 +125,8 @@ describe("combat FX from accepted combat actions", () => {
         points: [[0, 1, 1]],
       }),
     ]);
-    expect(fx.melee).toHaveBeenCalledTimes(1);
+    expect(fx.melee).toHaveBeenCalledTimes(2);
+    expect(fx.melee.mock.calls[1][2][0].struck).toBe(true);
     const grenade = (over: Partial<CombatActionState>) =>
       action({
         crewItemId: "grenade",
@@ -133,13 +140,14 @@ describe("combat FX from accepted combat actions", () => {
       });
     combat.sync([grenade({})]);
     expect(body.play).toHaveBeenCalledWith("throw");
-    expect(fx.blast).not.toHaveBeenCalled();
+    expect(fx.feel.fuse).toHaveBeenCalledTimes(1);
+    expect(fx.feel.blast).not.toHaveBeenCalled();
     combat.sync([grenade({ detonated: true })]);
-    expect(fx.blast).toHaveBeenCalledTimes(1);
-    const [, at, radius] = fx.blast.mock.calls[0];
+    expect(fx.feel.blast).toHaveBeenCalledTimes(1);
+    const [, at, , radius] = fx.feel.blast.mock.calls[0];
     expect([at.x, at.z, radius]).toEqual([0, -4, 3.5]);
     combat.sync([grenade({ detonated: true })]);
-    expect(fx.blast).toHaveBeenCalledTimes(1);
+    expect(fx.feel.blast).toHaveBeenCalledTimes(1);
     combat.dispose();
     scene.dispose();
     engine.dispose();
@@ -147,6 +155,98 @@ describe("combat FX from accepted combat actions", () => {
 });
 
 describe("r001 FX player", () => {
+  it("asks for the face the shot stopped at, and takes a body over it", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const ship = new TransformNode("ship", scene);
+    const fx = fakeFx();
+    const body = { root: new TransformNode("body", scene) };
+    const normal = new Vector3(1, 0, 0);
+    const surface = vi.fn(() => ({ material: "glass" as const, normal }));
+    const combat = createCombatFx(
+      scene,
+      ship,
+      fx as never,
+      () => body as never,
+      {
+        onBody: (x, _y, shooter) =>
+          x > 5 && shooter === "mate" ? "armor" : undefined,
+        surface,
+      },
+    );
+    combat.sync([action()]);
+    const points = [
+      [1, 5, 1, 0.8],
+      [9, 5, 1, 0.8],
+      [3, 60, 0, 1.3],
+    ] as [number, number, number, number][];
+    combat.sync([action({ shotSequence: 1n, originX: 2, originY: 3, points })]);
+    expect(surface.mock.calls).toEqual([[[2, 3], [1, 5], 0.8]]);
+    const rays = fx.shot.mock.calls[0][2];
+    expect(rays[0]).toMatchObject({ surface: "glass", normal });
+    expect(rays[1].surface).toBe("armor");
+    expect(rays[1].normal).toBeUndefined();
+    expect(rays[2].surface).toBeUndefined();
+    // The end is the server's, whatever face was found.
+    expect([rays[0].end.x, -rays[0].end.z]).toEqual([1, 5]);
+    combat.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+
+  it("shows drawing and putting away once each, never on arrival, and a dry trigger only in hand", () => {
+    const engine = new NullEngine();
+    vi.spyOn(engine, "getDeltaTime").mockReturnValue(50);
+    const scene = new Scene(engine);
+    const ship = new TransformNode("ship", scene);
+    const fx = fakeFx();
+    const held = {
+      phase: "held" as string | null,
+      itemId: "rifle",
+      muzzle: () => undefined,
+      playItem: vi.fn(),
+      reload: vi.fn(),
+    };
+    const body = { root: new TransformNode("body", scene), held };
+    const combat = createCombatFx(scene, ship, fx as never, (id) =>
+      id === "me" ? (body as never) : undefined,
+    );
+    const frames = (n: number) => {
+      for (let i = 0; i < n; i++)
+        scene.onBeforeRenderObservable.notifyObservers(scene);
+    };
+    const kinds = () => fx.feel.handle.mock.calls.map((c) => c[0]);
+    combat.sync([], "me");
+    frames(2);
+    held.phase = "stowed";
+    frames(2);
+    expect(kinds()).toEqual([]);
+    frames(40);
+    held.phase = "held";
+    frames(5);
+    held.phase = null;
+    frames(3);
+    held.phase = "held";
+    frames(3);
+    held.phase = "stowed";
+    frames(5);
+    expect(kinds()).toEqual(["equip", "holster"]);
+    combat.dry("me");
+    expect(kinds()).toHaveLength(2);
+    held.phase = "held";
+    frames(1);
+    combat.dry("me");
+    combat.dry("nobody");
+    expect(kinds().slice(2)).toEqual(["equip", "dry"]);
+    expect(fx.shot).not.toHaveBeenCalled();
+    combat.dispose();
+    held.phase = "stowed";
+    frames(2);
+    expect(kinds()).toHaveLength(4);
+    scene.dispose();
+    engine.dispose();
+  });
+
   it("instances the authored FX GLBs for a shot and tints emit-slot effects", async () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
@@ -177,7 +277,8 @@ describe("r001 FX player", () => {
         onMesh: (m) => meshes.push(m),
       },
     );
-    const stunner = crewItem("stun-gun");
+    // Something that shoots but has no firing look of its own.
+    const stunner = { ...crewItem("stun-gun"), id: "arc-tool" };
     player.shot(
       stunner,
       { position: new Vector3(0, 1.3, 0), direction: new Vector3(0, 0, -1) },

@@ -1,10 +1,7 @@
 import { crewItem } from "@sidereal/content/crew-items";
-import { createLocalLightBudget } from "../local-light-budget";
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 
 import { afterEach, expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -12,8 +9,9 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { createHandheldFeedback } from "./handheld-impact";
 import { createVoxelFxPlayer } from "./voxel-item-fx";
+/** Something that shoots but has no firing look of its own: it plays the authored models. */
+const arcTool = { ...crewItem("stun-gun"), id: "arc-tool" };
 const engines: NullEngine[] = [];
 afterEach(() => {
   for (const engine of engines.splice(0)) engine.dispose();
@@ -244,93 +242,6 @@ const origin = {
   direction: new Vector3(0, 0, -1),
 };
 
-test("rapid fire reuses two depth-tested sprites without changing receiver lights", () => {
-  const f = setup();
-  f.player.dispose();
-  const feedback = createHandheldFeedback(f.scene, f.parent);
-  const budget = createLocalLightBudget();
-  const wall = CreateBox("wall", {}, f.scene);
-  const count = f.scene.meshes.length;
-  const read = vi.spyOn(wall, "getBoundingInfo");
-  for (let i = 0; i < 100; i++) {
-    feedback.launch(new Vector3(i, 0, 0), Color3.White(), 1);
-    feedback.impact(new Vector3(i, 0, -1), 0, Color3.White(), 1);
-    budget.update(feedback.getLocalLightSources(), { focus: Vector3.Zero() });
-    feedback.tick(0.2);
-  }
-  expect(read).not.toHaveBeenCalled();
-  expect(f.scene.lights).toHaveLength(0);
-  expect(f.scene.meshes.length).toBe(count + 1);
-  budget.dispose();
-  feedback.dispose();
-});
-test("accepted contacts share one bounded mark batch and two light slots subject to the scene budget", async () => {
-  const f = setup();
-  const budget = createLocalLightBudget();
-  const focus = Vector3.Zero();
-  f.parent.position.x = 7;
-  const floor = CreateBox(
-    "deck",
-    { width: 50, height: 0.2, depth: 14 },
-    f.scene,
-  );
-  floor.parent = f.parent;
-  floor.position.x = 13;
-  floor.computeWorldMatrix(true);
-  const stunner = crewItem("stun-gun");
-  f.player.shot(stunner, origin, [
-    { end: new Vector3(0, 1.3, -3), struck: false },
-  ]);
-  expect(f.scene.getMeshByName("crew impact marks")).toBeNull();
-  expect(f.player.getLocalLightSources()).toHaveLength(1);
-  const hits = Array.from({ length: 32 }, (_, i) => ({
-    end: new Vector3(i, 1.3, -4),
-    struck: true,
-    deckY: 0.5,
-  }));
-  f.player.shot(stunner, origin, hits);
-  const sources = f.player.getLocalLightSources();
-  expect(sources).toHaveLength(2);
-  const flashes = f.scene.meshes.filter(
-    (m) =>
-      m.name.startsWith("crew-glint:") &&
-      m.name.includes(String(f.parent.uniqueId)),
-  );
-  expect(flashes).toHaveLength(2);
-  expect(f.scene.lights).toHaveLength(0);
-  expect(sources[1].position.x).toBe(38);
-  budget.setLimit(0);
-  budget.update(sources, { focus });
-  expect(flashes.every((m) => !m.isEnabled())).toBe(true);
-  budget.setLimit(4);
-  expect(flashes.every((m) => m.isEnabled() && !m.isPickable)).toBe(true);
-  budget.update(f.player.getLocalLightSources(false), { focus });
-  expect(flashes.every((m) => !m.isEnabled())).toBe(true);
-  budget.update(f.player.getLocalLightSources(), { focus });
-  await vi.waitFor(() => expect(f.player.count).toBe(4));
-  f.tick(1);
-  const marks = f.scene.meshes.filter((m) => m.name === "crew impact marks");
-  expect(marks).toHaveLength(1);
-  expect(marks[0].isPickable).toBe(false);
-  expect(marks[0].isEnabled()).toBe(true);
-  const vertices = marks[0].getVerticesData(VertexBuffer.PositionKind)!;
-  expect(vertices.length).toBeLessThan(3000);
-  expect(vertices[1]).toBeCloseTo(0.512);
-  expect(Math.min(...vertices.filter((_, i) => i % 3 === 0))).toBeGreaterThan(
-    7,
-  );
-  f.tick(3);
-  expect(f.player.getLocalLightSources()).toHaveLength(0);
-  expect(flashes.every((m) => !m.isEnabled())).toBe(true);
-  f.tick(20);
-  expect(marks[0].isEnabled()).toBe(false);
-  expect(f.player.count).toBe(0);
-  budget.dispose();
-  f.parent.dispose();
-  expect(f.scene.lights).toHaveLength(0);
-  expect(f.scene.meshes).toHaveLength(0);
-});
-
 test.each([
   ["rail-rifle", "plasma.sniper-rifle"],
   ["rifle", "ballistic.assault-rifle"],
@@ -359,19 +270,14 @@ test.each([
   },
 );
 
-test("an arc keeps its fixed endpoints and releases its launch colour on reuse", async () => {
+test("an authored arc keeps its fixed endpoints and its model is used again", async () => {
   const f = setup();
-  f.player.shot(crewItem("stun-gun"), origin, [
+  f.player.shot(arcTool, origin, [
     { end: new Vector3(0, 1.3, -6), struck: false },
   ]);
   await vi.waitFor(() => expect(f.player.count).toBe(2));
   const beam = f.scene.getTransformNodeByName("crew-fx:stun-arc")!;
   const flash = f.scene.getTransformNodeByName("crew-fx:muzzle-flash")!;
-  const material = flash
-    .getChildMeshes()
-    .find((mesh) => mesh.material?.name.includes("fx:glow@"))!
-    .material as PBRMaterial;
-  expect(material.emissiveColor.g).toBeGreaterThan(material.emissiveColor.r);
   f.tick(1);
   const contact = Vector3.TransformCoordinates(
     origin.direction,
@@ -380,7 +286,6 @@ test("an arc keeps its fixed endpoints and releases its launch colour on reuse",
   expect(contact.z).toBeCloseTo(-6);
   f.tick(20);
   await f.player.spawn("muzzle-flash", { at: Vector3.Zero() });
-  expect(material.emissiveColor.r).toBeGreaterThan(material.emissiveColor.g);
   expect(f.scene.getTransformNodeByName("crew-fx:muzzle-flash")).toBe(flash);
   f.player.dispose();
 });
@@ -394,9 +299,7 @@ test("a moving socket updates both visual origins but keeps the original contact
     ...origin,
     position,
   }));
-  f.player.shot(crewItem("stun-gun"), { ...origin, follow }, [
-    { end, struck: false },
-  ]);
+  f.player.shot(arcTool, { ...origin, follow }, [{ end, struck: false }]);
   await vi.waitFor(() => expect(f.player.count).toBe(2));
   const beam = f.scene.getTransformNodeByName("crew-fx:stun-arc")!;
   const flash = f.scene.getTransformNodeByName("crew-fx:muzzle-flash")!;

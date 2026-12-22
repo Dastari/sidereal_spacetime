@@ -7,6 +7,9 @@
  * row of data, never new code: a damage type gives the look, a family gives the weight and rhythm,
  * and a profile may override any field. An unknown id falls back (`weaponFeel`).
  */
+export * from "./weapon-feel-surface";
+export * from "./weapon-feel-close";
+
 export type WeaponDamage = "ballistic" | "laser" | "plasma";
 export const WEAPON_DAMAGE: readonly WeaponDamage[] = [
   "ballistic",
