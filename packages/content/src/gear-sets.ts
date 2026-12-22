@@ -6,6 +6,8 @@
 import { CHARACTER_COMPONENT_SETS } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
+import { provision } from "./provisions";
+import { shipPart } from "./ship-part-items";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS } from "./weapons";
 
@@ -83,6 +85,9 @@ export interface ArmouryEntry {
   name: string;
   items: readonly string[];
 }
+/** Crated ship parts and food are goods for the shops, not gear to try. */
+export const isArmouryGear = ({ id }: InventoryDefinition) =>
+  !shipPart(id) && !provision(id);
 /** Each weapon, set, tool and ammunition type once. */
 export const ARMOURY_ENTRIES: readonly ArmouryEntry[] = (() => {
   const worn = GEAR_SETS.map((set): ArmouryEntry => {
@@ -101,7 +106,7 @@ export const ARMOURY_ENTRIES: readonly ArmouryEntry[] = (() => {
     };
   });
   const loose = INVENTORY_DEFINITIONS.filter(
-    (d) => !d.wardrobeId && !d.characterComponentId,
+    (d) => !d.wardrobeId && !d.characterComponentId && isArmouryGear(d),
   ).map((d): ArmouryEntry => {
     const quality = (d as { quality?: unknown }).quality;
     return {

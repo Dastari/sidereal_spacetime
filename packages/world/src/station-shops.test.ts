@@ -12,7 +12,7 @@ vi.mock("spacetimedb/server", () => {
 vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
-import { stationShop } from "@sidereal/content/station-shops";
+import { shopOffers, stationShop } from "@sidereal/content/station-shops";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { issuePersonalKit } from "./personal-kit";
 import {
@@ -87,6 +87,7 @@ function fixture() {
     stationCommerceReceipt: table("id", { by_actor: "actorId" }),
     stationShopStock: table("id", { by_shop: "shopKey" }),
     stationShopState: table("shopKey"),
+    armouryCopy: table("itemId", mine),
     stationFreight: table("id", mine),
     stationBerthClaim: table("shipId", { by_station: "stationId" }),
     ship: table("id"),
@@ -274,6 +275,27 @@ describe("station shops", () => {
     expect(visibleShopShelves(f.ctx)).toEqual([]);
     const issued = f.items("carbine")[0];
     expect(() => f.sell("weapons", issued.id, 1n)).toThrow(/do not buy/);
+  });
+  it("never pays for a free test item, nor adds bought goods to one", () => {
+    const mark = (itemId: string) =>
+      f.db.armouryCopy.insert({ itemId, characterId: "me" });
+    f.buy("weapons", "rifle", 1, 720);
+    const rifle = f.items("rifle")[0];
+    mark(rifle.id);
+    expect(ownResaleOffers(f.ctx)).toEqual([]);
+    expect(() => f.sell("weapons", rifle.id, 288n)).toThrow(/Free test items/);
+    expect(f.items("rifle")).toHaveLength(1);
+
+    const price = Number(
+      shopOffers(weapons).find((o) => o.definitionId === "ammo-mag-carbine")!
+        .price,
+    );
+    f.buy("weapons", "ammo-mag-carbine", 1, price);
+    const free = f.items("ammo-mag-carbine").at(-1);
+    mark(free.id);
+    f.buy("weapons", "ammo-mag-carbine", 1, price);
+    expect(f.db.inventoryItem.id.find(free.id).quantity).toBe(free.quantity);
+    expect(f.items("ammo-mag-carbine").length).toBeGreaterThan(1);
   });
   it("tops test credits up to a fixed amount, once", () => {
     expect(f.credits()).toBe(25_000n);

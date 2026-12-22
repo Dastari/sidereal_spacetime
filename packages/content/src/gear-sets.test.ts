@@ -5,18 +5,23 @@ import {
   ARMOURY_GROUPS,
   fillArmoury,
   GEAR_SETS,
+  isArmouryGear,
   type ArmouryEntry,
 } from "./gear-sets";
 import { KEYSTONE_PLAN } from "./station-plan";
 
 describe("armoury", () => {
-  it("holds every item of the game exactly once", () => {
+  it("holds all gear of the game exactly once, and no ship parts or food", () => {
     const ids = fillArmoury(KEYSTONE_PLAN.fixtures).flatMap((c) =>
       c.entries.flatMap((e) => e.items),
     );
     expect([...ids].sort()).toEqual(
-      INVENTORY_DEFINITIONS.map((d) => d.id).sort(),
+      INVENTORY_DEFINITIONS.filter(isArmouryGear)
+        .map((d) => d.id)
+        .sort(),
     );
+    expect(ids).toContain("ammo-mag-carbine");
+    expect(ids.some((id) => /^(part\.|food-|drink-)/.test(id))).toBe(false);
   });
   it("uses the plan's crates, each at most once", () => {
     const crates = fillArmoury(KEYSTONE_PLAN.fixtures);

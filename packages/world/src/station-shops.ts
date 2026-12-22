@@ -41,6 +41,7 @@ import {
   TEST_ALLOWANCE_CREDITS,
 } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
+import { isTestCopy } from "./armoury";
 import { access, transaction } from "./inventory";
 import { commitPin } from "./item-definitions";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -194,7 +195,9 @@ function deliver(
         item.definitionId !== definitionId ||
         item.equipmentSlot ||
         !targets.includes(item.containerId) ||
-        has >= maxStack
+        has >= maxStack ||
+        // Bought goods in a free stack would vanish with it.
+        isTestCopy(ctx, item.id)
       )
         return item;
       const pin = a.defs.pin(item);
@@ -425,6 +428,8 @@ function resaleOf(
   a: Pick<Access, "data" | "defs">,
   item: Item,
 ): { credits: bigint } | { refusal: string } {
+  if (isTestCopy(ctx, item.id))
+    return { refusal: "Free test items cannot be sold" };
   if (item.equipmentSlot) return { refusal: "Take it off first" };
   for (const own of a.data.containers.filter((c) => c.parentItemId === item.id))
     if (
