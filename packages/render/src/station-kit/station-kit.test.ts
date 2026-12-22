@@ -1,0 +1,419 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  STATION_SLOTS,
+  createStationGeometry,
+  type StationSink,
+} from "../station/geometry";
+import { stationRoofs } from "../station/exterior";
+import { createStationPieces } from "../station/pieces";
+import { createStationKit, readStationKitFile } from "./kit-file";
+import { stationKitPieces } from "./kit-pieces";
+import { stationKitTables } from "./paints";
+import {
+  floorTiles,
+  glassRun,
+  hullDecals,
+  hullRun,
+  hullRunWith,
+  leafPanels,
+  lowRun,
+  plainRun,
+  portalFor,
+  roofTiles,
+  wallRun,
+} from "./runs";
+
+const folder = new URL(
+  "../../../../assets/runtime/station/kit-r001/",
+  import.meta.url,
+);
+const kit = createStationKit(
+  ["structure", "ways", "services", "hull", "roof", "docks"].flatMap(
+    (group) => {
+      const file = readFileSync(new URL(`${group}.glb`, folder));
+      return readStationKitFile(
+        file.buffer.slice(
+          file.byteOffset,
+          file.byteOffset + file.byteLength,
+        ) as ArrayBuffer,
+      );
+    },
+  ),
+);
+const pieces = createStationPieces(stationKitPieces(kit));
+
+/** Records the points a piece draws, in the frame of the sink it was given. */
+function measure(draw: (sink: StationSink) => void) {
+  const points: number[][] = [];
+  const at = (
+    ox: number,
+    oy: number,
+    oz: number,
+    turn: number,
+  ): StationSink => ({
+    box() {},
+    plate() {},
+    drum() {},
+    mesh({ positions }) {
+      for (let i = 0; i < positions.length; i += 3) {
+        const [x, y, z] = [positions[i]!, positions[i + 1]!, positions[i + 2]!];
+        points.push([
+          ox + x * Math.cos(turn) - y * Math.sin(turn),
+          oy + x * Math.sin(turn) + y * Math.cos(turn),
+          oz + z,
+        ]);
+      }
+    },
+    at: (x, y, z = 0, by = 0) =>
+      at(
+        ox + x * Math.cos(turn) - y * Math.sin(turn),
+        oy + x * Math.sin(turn) + y * Math.cos(turn),
+        oz + z,
+        turn + by,
+      ),
+  });
+  draw(at(0, 0, 0, 0));
+  const range = (axis: number) => [
+    Math.min(...points.map((p) => p[axis]!)),
+    Math.max(...points.map((p) => p[axis]!)),
+  ];
+  return { x: range(0), y: range(1), z: range(2), count: points.length };
+}
+
+describe("station kit file", () => {
+  it("has a far version of every piece, never heavier than the near one", () => {
+    const size = (id: string, lod: number) =>
+      Object.values(kit.piece(id)!.lods[lod] ?? {})
+        .flat()
+        .reduce((sum, part) => sum + part.indices.length, 0);
+    for (const id of kit.ids()) {
+      expect(size(id, 0), id).toBeGreaterThan(0);
+      expect(size(id, 1), id).toBeLessThanOrEqual(size(id, 0));
+    }
+  });
+  it("keeps every normal at unit length and every index inside its part", () => {
+    for (const id of kit.ids())
+      for (const lod of kit.piece(id)!.lods)
+        for (const part of Object.values(lod).flat()) {
+          expect(Math.max(...part.indices)).toBeLessThan(part.shades.length);
+          for (let i = 0; i < part.normals.length; i += 3)
+            expect(Math.hypot(...part.normals.slice(i, i + 3))).toBeCloseTo(
+              1,
+              1,
+            );
+        }
+  });
+});
+
+describe("station kit runs", () => {
+  it("fills any length exactly, without gaps", () => {
+    for (const length of [1, 2, 3.4, 5, 7.5, 24, 61])
+      for (const run of [
+        plainRun("face.low", length),
+        lowRun(length, 3),
+        wallRun(length, 7),
+        wallRun(length, 8, "works"),
+      ]) {
+        let at = 0;
+        for (const part of run) {
+          expect(part.at).toBeCloseTo(at, 6);
+          expect(kit.has(part.id), part.id).toBe(true);
+          at += part.length;
+        }
+        expect(at).toBeCloseTo(length, 6);
+      }
+  });
+  it("gives the same wall for the same seed and another for another", () => {
+    const ids = (seed: number) =>
+      wallRun(40, seed)
+        .map(({ id }) => id)
+        .join();
+    expect(ids(3)).toBe(ids(3));
+    expect(ids(3)).not.toBe(ids(4));
+  });
+  it("covers a floor once, with pieces the kit has", () => {
+    for (const style of [
+      "public",
+      "works",
+      "medical",
+      "garden",
+      "bay",
+    ] as const) {
+      const tiles = floorTiles(13, 9, style);
+      expect(tiles.reduce((sum, { size }) => sum + size * size, 0)).toBe(117);
+      for (const { id } of tiles) expect(kit.has(id), id).toBe(true);
+    }
+  });
+});
+
+describe("station hull", () => {
+  it("fills any wall with panels the kit has and does not repeat itself", () => {
+    for (const length of [4, 10, 38.5, 144, 220])
+      for (const glass of [false, true]) {
+        const run = hullRun(length, 11, glass);
+        expect(run.reduce((sum, part) => sum + part.length, 0)).toBeCloseTo(
+          length,
+          4,
+        );
+        for (const { id } of run) expect(kit.has(id), id).toBe(true);
+        // A window of twelve panels never comes back in the same order.
+        const names = run.map(({ id }) => id),
+          windows = names
+            .slice(0, -11)
+            .map((_, i) => names.slice(i, i + 12).join());
+        expect(new Set(windows).size).toBe(windows.length);
+      }
+  });
+  it("covers a roof once, with pieces the kit has", () => {
+    for (const [w, d] of [
+      [3, 9],
+      [20, 13],
+      [44, 46],
+      [32, 24],
+    ] as const)
+      for (const bay of [false, true]) {
+        const tiles = roofTiles(w, d, 5, bay),
+          boxes = tiles
+            .filter(({ z }) => z === 0)
+            .map(({ id, x, y, stretch }) => {
+              expect(kit.has(id), id).toBe(true);
+              const [a, b] = kit.piece(id)!.cells;
+              return { id, x, y, r: x + a * stretch[0], t: y + b * stretch[1] };
+            })
+            .filter(({ id }) => !/trench|pipe/.test(id));
+        for (const box of boxes) {
+          expect(box.x).toBeGreaterThanOrEqual(-1e-6);
+          expect(box.r).toBeLessThanOrEqual(w + 1e-6);
+          expect(box.t).toBeLessThanOrEqual(d + 1e-6);
+          for (const other of boxes)
+            if (other !== box)
+              expect(
+                Math.min(box.r, other.r) - Math.max(box.x, other.x) > 1e-6 &&
+                  Math.min(box.t, other.t) - Math.max(box.y, other.y) > 1e-6,
+              ).toBe(false);
+        }
+      }
+  });
+  it("keeps the field of a roof name free of machines", () => {
+    const field = [10, 8, 34, 14] as const,
+      over = roofTiles(44, 32, 5, false, [field]).filter(({ id, x, y }) => {
+        const [w, d] = kit.piece(id)!.cells;
+        return (
+          x < field[2] && x + w > field[0] && y < field[3] && y + d > field[1]
+        );
+      });
+    expect(over.length).toBeGreaterThan(8);
+    expect(new Set(over.map(({ id }) => id))).toEqual(
+      new Set(["roof.bay.4x4"]),
+    );
+  });
+  it("draws glass in its three parts over the same length", () => {
+    expect(
+      glassRun(156).reduce((sum, { length }) => sum + length, 0),
+    ).toBeCloseTo(156, 4);
+    for (const part of ["frame", "glow", "clear"] as const) {
+      const wall = measure((sink) =>
+          pieces.hullGlass(sink, { length: 22, height: 4.4, part }),
+        ),
+        dome = measure((sink) =>
+          pieces.roofGlass(sink, { w: 36, d: 40, part }),
+        );
+      expect(wall.x[1]).toBeLessThan(22.01);
+      expect(wall.x[1]! - wall.x[0]!).toBeGreaterThan(21);
+      expect(dome.x[0]).toBeGreaterThan(-0.01);
+      expect(dome.x[1]).toBeLessThan(36.01);
+      expect(dome.y[1]).toBeLessThan(40.01);
+      expect(dome.z[1]).toBeGreaterThan(5);
+    }
+  });
+  it("prints on calm panels only, inside their edges", () => {
+    const run = hullRun(220, 9),
+      print = hullDecals(run, 9);
+    expect(print.length).toBeGreaterThan(5);
+    for (const { id, at } of print) {
+      const panel = run.find((p) => at >= p.at && at < p.at + p.length)!,
+        box = measure((sink) => kit.stamp(sink, id, at));
+      expect(panel.id).toMatch(/plate|split/);
+      expect(box.x[1], id).toBeLessThan(panel.at + panel.length + 0.05);
+      expect(box.z[1], id).toBeLessThan(4);
+    }
+  });
+  it("leaves the place of an emitter free and closes the wall round it", () => {
+    const run = hullRunWith(60, 4, [
+      { id: "hull.emitter.3", at: 40, width: 3 },
+      { id: "hull.emitter.3", at: 12, width: 3 },
+    ]);
+    let at = 0;
+    for (const part of run) {
+      expect(part.at).toBeCloseTo(at, 6);
+      at += part.length;
+    }
+    expect(at).toBeCloseTo(60, 6);
+    expect(
+      run.filter(({ id }) => id === "hull.emitter.3").map((part) => part.at),
+    ).toEqual([12, 40]);
+    expect(kit.piece("hull.emitter.3")!.sockets![0]!.name).toBe(
+      "mount.hull.face.lg",
+    );
+  });
+  it("starts and ends every panel in the shared frame", () => {
+    for (const id of kit.ids().filter((name) => /^hull\..*\.\d$/.test(name))) {
+      if (/lip|keel|corner|joint/.test(id)) continue;
+      const width = kit.piece(id)!.cells[0],
+        box = measure((sink) => {
+          for (const layer of ["solid", "clear"] as const)
+            kit.stamp(sink, id, 0, 0, 0, 0, { layer });
+        });
+      expect(box.x[0], id).toBeCloseTo(0, 2);
+      expect(box.x[1], id).toBeCloseTo(width, 2);
+      expect(box.z[0], id).toBeCloseTo(-0.5, 2);
+      expect(box.z[1], id).toBeCloseTo(4.5, 2);
+    }
+  });
+  it("spells any code in letters that stand clear of the plates", () => {
+    for (const c of "abcdefghijklmnopqrstuvwxyz0123456789") {
+      const box = measure((sink) => kit.stamp(sink, `decal.char.${c}`));
+      expect(box.y[1]).toBeLessThan(-0.305);
+      expect(box.z[1]! - box.z[0]!).toBeGreaterThan(2);
+    }
+  });
+});
+
+describe("station kit in core's frame", () => {
+  it("stands a wall between its ends with the room at +Y", () => {
+    const wall = measure((sink) =>
+      pieces.wall(sink, { length: 11, height: 4, low: false, outer: false }),
+    );
+    expect(wall.x[0]).toBeCloseTo(0, 2);
+    expect(wall.x[1]).toBeCloseTo(11, 2);
+    expect(wall.y[0]).toBeGreaterThanOrEqual(-0.06);
+    expect(wall.y[1]).toBeLessThan(0.33);
+    expect(wall.z[1]).toBeLessThan(4.05);
+  });
+  it("cuts the near side at the agreed height", () => {
+    const low = measure((sink) =>
+      pieces.wall(sink, { length: 6, height: 4, low: true, outer: false }),
+    );
+    expect(low.z[1]).toBeCloseTo(1.1, 1);
+  });
+  it("centres a frame on its opening and laps over the walls beside it", () => {
+    for (const width of [2, 3, 5, 7, 12, 16]) {
+      const frame = measure((sink) =>
+        pieces.opening(sink, {
+          width,
+          height: 2.6,
+          wallHeight: 4,
+          kind: width > 4 ? "arch" : "sliding",
+          low: false,
+        }),
+      );
+      expect(frame.x[0]! + frame.x[1]!).toBeCloseTo(0, 1);
+      expect(frame.x[1]).toBeGreaterThan(width / 2 + 0.15);
+      expect(frame.x[1]).toBeLessThan(width / 2 + 0.4);
+    }
+  });
+  it("closes both halves of a door in the middle and hides them when open", () => {
+    for (const [kind, width] of [
+      ["sliding", 3],
+      ["sliding", 8],
+      ["cargo", 12],
+      ["staff", 1],
+      ["airlock", 4],
+    ] as const) {
+      const half = measure((sink) =>
+        pieces.doorLeaf(sink, { width: width / 2, height: 2.6, kind }),
+      );
+      expect(half.x[0]).toBeCloseTo(0, 1);
+      expect(half.x[1]).toBeCloseTo(width / 2, 1);
+      for (const panel of leafPanels(kit, kind, width)) {
+        const near = panel.from + panel.travel;
+        expect(near).toBeCloseTo(width / 2, 3);
+        // Behind the 0.075 m sheet of the wall, no further than 2 m past the jamb.
+        expect(Math.abs(panel.y)).toBeLessThan(0.075);
+        expect(near + panel.width).toBeLessThanOrEqual(width / 2 + 2.001);
+      }
+    }
+  });
+  it("has a frame for every opening of the Keystone plan", () => {
+    const station = stationStructure("keystone", 1);
+    expect(station).toBeDefined();
+    for (const deck of station!.decks.values())
+      for (const { kind, a, b } of deck.openings) {
+        if (kind === "window") continue;
+        const width = Math.hypot(b[0] - a[0], b[1] - a[1]),
+          frame = portalFor(kit, kind, width);
+        expect(frame, `${kind} ${width}`).toBeDefined();
+        expect(Math.abs(Math.log(frame!.stretch))).toBeLessThan(0.35);
+      }
+  });
+  it("counts what a room of 20 by 12 m costs", () => {
+    const geometry = createStationGeometry(0);
+    pieces.floor(geometry, { w: 20, d: 12, bay: false });
+    for (const length of [20, 12, 20, 12])
+      pieces.wall(geometry, { length, height: 4, low: false, outer: false });
+    expect(geometry.triangles).toBeGreaterThan(2_000);
+    expect(geometry.triangles).toBeLessThan(30_000);
+  });
+  it("draws the whole outside of Keystone within the budget", () => {
+    const station = stationStructure("keystone", 1)!,
+      far = createStationPieces(stationKitPieces(kit, { hullLod: 1 })),
+      geometry = createStationGeometry(0);
+    for (const deck of station.decks.values())
+      for (const { kind, glass, a, b } of deck.walls) {
+        if (kind !== "hull") continue;
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (glass)
+          far.hullGlass(geometry, { length, height: 4.4, part: "frame" });
+        else far.hull(geometry, { length, height: 4.4 });
+        far.roofEdge(geometry, { length });
+      }
+    const walls = geometry.triangles;
+    for (const { room, rect } of stationRoofs(station)) {
+      const size = { w: rect[2] - rect[0], d: rect[3] - rect[1] };
+      if (room.roof === "glass")
+        far.roofGlass(geometry, { ...size, part: "frame" });
+      else
+        far.roof(geometry, {
+          ...size,
+          room: room.id,
+          bay: room.kind === "bay",
+        });
+    }
+    console.info(
+      "Keystone outside",
+      walls,
+      "wall triangles",
+      geometry.triangles - walls,
+      "roof triangles",
+    );
+    expect(geometry.triangles).toBeLessThan(400_000);
+  });
+});
+
+describe("station kit paints", () => {
+  it("keeps yellow yellow and dims lamps by state", () => {
+    const at = (row: number, slot: (typeof STATION_SLOTS)[number]) =>
+        (row * 16 + STATION_SLOTS.indexOf(slot)) * 4,
+      rows = ["federation", "riftjack", "safety"] as const,
+      lit = stationKitTables(rows),
+      off = stationKitTables(rows, "off"),
+      emergency = stationKitTables(rows, "emergency"),
+      yellow = at(2, "accent"),
+      lamp = at(0, "emit_b");
+    expect(lit.albedo[yellow]).toBeGreaterThan(200);
+    expect(lit.albedo[yellow + 2]).toBeLessThan(80);
+    expect(lit.emissive[lamp]).toBe(255);
+    expect(off.emissive[lamp]).toBe(0);
+    // Emergency light is red.
+    expect(emergency.emissive[lamp + 1]).toBeLessThan(
+      emergency.emissive[lamp]! / 2,
+    );
+    expect(lit.finish[at(0, "metal") + 2]).toBeGreaterThan(200);
+    // The accent is the faction's own.
+    expect([
+      ...lit.albedo.slice(at(0, "accent"), at(0, "accent") + 3),
+    ]).not.toEqual([...lit.albedo.slice(at(1, "accent"), at(1, "accent") + 3)]);
+  });
+});

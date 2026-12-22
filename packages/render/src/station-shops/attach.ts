@@ -21,18 +21,16 @@ export interface ShopStock {
 export function attachStationShops(scene: Scene, view: StationView) {
   const { plan } = view.station;
   const goods = createShopGoods(scene);
-  const byRoom = new Map(
-    STATION_SHOPS.flatMap((shop) => {
-      const layout =
-        shop.planId === plan.id && "room" in shop.place
-          ? shopLayout(plan, shop)
-          : undefined;
-      const wing = plan.wings.find((w) => w.id === layout?.wing);
-      return layout && wing
-        ? [[layout.rooms[0]!, { shop, layout, wing }] as const]
-        : [];
-    }),
-  );
+  const shops = STATION_SHOPS.flatMap((shop) => {
+    const layout =
+      shop.planId === plan.id ? shopLayout(view.station, shop) : undefined;
+    const wing = plan.wings.find((w) => w.id === layout?.wing);
+    // A kiosk without a shell is a closed box: nothing to put in it.
+    return layout && wing && ("room" in shop.place || layout.displays.length)
+      ? [{ shop, layout, wing, room: layout.rooms[0]! }]
+      : [];
+  });
+  /** By shop: a hall can have a kiosk besides its own counter. */
   const shown = new Map<string, ReturnType<typeof goods.show>>();
   const low = new Map<
     string,
@@ -49,32 +47,40 @@ export function attachStationShops(scene: Scene, view: StationView) {
   const stop = [
     view.rooms.onVisible((rooms) => {
       for (const id of rooms) {
-        const here = byRoom.get(id),
-          room = view.rooms.node(id);
-        if (!here || !room || shown.has(id)) continue;
-        const { shop, layout, wing } = here;
-        const frame = new TransformNode(`shop-wing:${shop.id}`, scene);
-        frame.parent = room;
-        frame.position.set(wing.origin[0], 0, -wing.origin[1]);
-        frame.rotation.y = (wing.angleDeg * Math.PI) / 180;
-        // Plain furniture until the furnish lane's pieces stand here.
-        const made = goods.show(layout, frame, { pieces: true, keeper: shop });
-        made.stock(leftIn(shop.id));
-        for (const wall of low.get(id) ?? [])
-          made.setWallLow(wall.normal, wall.low);
-        shown.set(id, made);
+        const room = view.rooms.node(id);
+        if (!room) continue;
+        for (const { shop, layout, wing, room: at } of shops) {
+          if (at !== id || shown.has(shop.id)) continue;
+          const frame = new TransformNode(`shop-wing:${shop.id}`, scene);
+          frame.parent = room;
+          frame.position.set(wing.origin[0], 0, -wing.origin[1]);
+          frame.rotation.y = (wing.angleDeg * Math.PI) / 180;
+          // Plain furniture only where the station has none of its own.
+          const made = goods.show(layout, frame, {
+            pieces: true,
+            keeper: shop,
+          });
+          made.stock(leftIn(shop.id));
+          for (const wall of low.get(id) ?? [])
+            made.setWallLow(wall.normal, wall.low);
+          shown.set(shop.id, made);
+        }
       }
     }),
     view.rooms.onCut((id, normal, isLow) => {
-      const here = byRoom.get(id);
-      if (!here) return;
-      const [x, y] = stationToWing({ ...here.wing, origin: [0, 0] }, normal);
+      const here = shops.filter((s) => s.room === id);
+      if (!here.length) return;
+      const [x, y] = stationToWing(
+        { ...here[0]!.wing, origin: [0, 0] },
+        normal,
+      );
       const walls = low.get(id) ?? [];
       low.set(id, [
         ...walls.filter((w) => w.normal[0] * x + w.normal[1] * y < 0.99),
         { normal: [x, y], low: isLow },
       ]);
-      shown.get(id)?.setWallLow([x, y], isLow);
+      for (const { shop } of here)
+        shown.get(shop.id)?.setWallLow([x, y], isLow);
     }),
   ];
   return {
@@ -82,8 +88,7 @@ export function attachStationShops(scene: Scene, view: StationView) {
     stock(rows: readonly ShopStock[]) {
       if (rows === stock) return;
       stock = rows;
-      for (const [id, made] of shown)
-        made.stock(leftIn(byRoom.get(id)!.shop.id));
+      for (const [id, made] of shown) made.stock(leftIn(id));
     },
     ready: () => Promise.all([...shown.values()].map((s) => s.ready())),
     dispose() {

@@ -52,6 +52,8 @@ export interface ShopRule {
   ids?: readonly string[];
   /** Only items up to this level, once items have one. */
   maxLevel?: number;
+  /** Only goods of at least this mass. */
+  minMassKg?: number;
 }
 /**
  * The feel of a shop inside: wall and shelf material and the colour of its
@@ -387,6 +389,23 @@ export const STATION_SHOPS: readonly StationShop[] = [
     markup: 1,
   },
   {
+    // The biggest parts of the three shops beside it, at their real size.
+    id: "ship-hall",
+    planId,
+    name: "Ship Hall",
+    neon: { text: "SHIP HALL", icon: "engine", color: "white" },
+    kind: "full",
+    fitout: "clean",
+    place: { room: "hall" },
+    sells: [
+      { section: "Engines", goods: ["engine"], minMassKg: 500 },
+      { section: "Power and cooling", goods: ["ship-power"], minMassKg: 500 },
+      { section: "Guns", goods: ["ship-gun"], minMassKg: 500 },
+      { section: "Shields", goods: ["shield"], minMassKg: 500 },
+    ],
+    markup: 1,
+  },
+  {
     id: "hull-and-paint",
     planId,
     name: "Hull and paint",
@@ -530,6 +549,7 @@ export function buildShopOffers(
       if (
         !goods ||
         seen.has(d.id) ||
+        d.massKg < (rule.minMassKg ?? 0) ||
         (rule.maxLevel !== undefined && (level ?? 1) > rule.maxLevel)
       )
         return [];

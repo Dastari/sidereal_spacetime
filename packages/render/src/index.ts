@@ -238,9 +238,16 @@ import {
   type StationPersonSeen,
   type StationPose,
 } from "./station/exterior";
+import type { StationPieceSet } from "./station/pieces";
 import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ShopStock } from "./station-shops/attach";
+import {
+  stationPiecesFromKit,
+  stationPiecesOrPlain,
+} from "./station-kit/game-kit";
+import { stationFurnishPaintSets } from "./station-furnish/furnish";
+import { stationFurnishPieces } from "./station-furnish/game-furnish";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -478,6 +485,14 @@ export function createWorld(
   canvasStarts.set(canvas, pending);
   return pending;
 }
+/** What draws the inside of a hosted station: walls and furniture. */
+const stationInside = async () => ({
+  pieces: Object.assign(
+    {},
+    ...(await Promise.all([stationPiecesOrPlain(), stationFurnishPieces()])),
+  ) as Partial<StationPieceSet>,
+  paintSets: stationFurnishPaintSets(),
+});
 async function buildWorld(
   canvas: HTMLCanvasElement,
   onReady: (text: string) => void,
@@ -651,6 +666,15 @@ async function buildWorld(
       )
     : undefined;
   const stationExteriors = createStationExteriors(scene, {
+    pieces: async () =>
+      Object.assign(
+        {},
+        ...(await Promise.all([
+          stationPiecesFromKit(true),
+          stationFurnishPieces(true),
+        ])),
+      ),
+    paintSets: stationFurnishPaintSets(),
     onError: (error) => console.warn("station exterior unavailable", error),
     crew: (root) =>
       createRemoteCrew(scene, root, {
@@ -773,12 +797,10 @@ async function buildWorld(
           for (const mesh of imported.meshes) mesh.setEnabled(false);
       }
     } else if (options.station) {
-      stationVessel = createStationVessel(
-        scene,
-        vesselRoot,
-        options.station,
-        stationBerths,
-      );
+      stationVessel = createStationVessel(scene, vesselRoot, options.station, {
+        ...stationBerths,
+        ...(await stationInside()),
+      });
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
       disposeConstruction = stationVessel.dispose;
@@ -2520,7 +2542,10 @@ async function buildWorld(
         let prefab: PrefabShipViewHandle | undefined;
         try {
           loaded = input.station
-            ? createStationVessel(scene, root, input.station, stationBerths)
+            ? createStationVessel(scene, root, input.station, {
+                ...stationBerths,
+                ...(await stationInside()),
+              })
             : input.constructionEgress
               ? await loadNativeStairEgress(
                   scene,

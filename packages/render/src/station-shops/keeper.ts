@@ -12,7 +12,10 @@ import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ShopFitout } from "@sidereal/content/station-shops";
-import { shopKeeperLook } from "@sidereal/content/station-shop-keepers";
+import {
+  shopFigureLook,
+  shopKeeperLook,
+} from "@sidereal/content/station-shop-keepers";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
 import { bake, dress, type Finishes, still } from "./bake";
@@ -82,61 +85,76 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     owned.push(skin);
   }
 
+  // One body is dressed at a time: a shop full of figures must not stop a frame.
+  let line: Promise<unknown> = Promise.resolve();
+  const inLine = (
+    name: string,
+    look: ReturnType<typeof shopKeeperLook>,
+  ): Promise<TransformNode | undefined> => {
+    const next = line.then(() => (disposed ? undefined : make(name, look)));
+    line = next;
+    return next;
+  };
+  async function make(
+    name: string,
+    look: ReturnType<typeof shopKeeperLook>,
+  ): Promise<TransformNode | undefined> {
+    const stage = new TransformNode("shop-keeper-fitting", scene);
+    let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined;
+    let outfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
+    try {
+      crew = await createVoxelCrewVisual(scene, stage, undefined, {
+        shared: true,
+        mannequin: true,
+      });
+      crew.customize(look);
+      outfit = createVoxelCrewOutfit(scene, crew);
+      outfit.apply(look);
+      const { face: features } = crew,
+        clothes = outfit;
+      await dressed(stage, () => !clothes.pending && features.ready);
+      if (disposed || scene.isDisposed) return undefined;
+      const body = crew.root
+        .getChildMeshes(false)
+        .filter(
+          (m): m is Mesh =>
+            m instanceof Mesh &&
+            m.isVisible &&
+            m.isEnabled() &&
+            m.getTotalVertices() > 0,
+        );
+      const node = new TransformNode(`${name}`, scene);
+      const { parts } = bake(
+        `${name}`,
+        body.filter((m) => !textureOf(m)),
+        finishes,
+        scene,
+        { origin: Matrix.Identity() },
+      );
+      for (const part of parts) {
+        part.parent = node;
+        part.isVisible = true;
+      }
+      for (const mesh of body) if (textureOf(mesh)) await face(mesh, node);
+      return node;
+    } catch (error) {
+      // The shop still trades with nobody behind the counter.
+      console.warn("shopkeeper unavailable", error);
+      return undefined;
+    } finally {
+      outfit?.dispose();
+      crew?.dispose();
+      stage.dispose();
+    }
+  }
+
   return {
     /** Someone standing at the origin, facing the shop's front. */
-    async stand(
-      shopId: string,
-      fitout: ShopFitout,
-    ): Promise<TransformNode | undefined> {
-      const look = shopKeeperLook(shopId, fitout);
-      const stage = new TransformNode("shop-keeper-fitting", scene);
-      let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined;
-      let outfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
-      try {
-        crew = await createVoxelCrewVisual(scene, stage, undefined, {
-          shared: true,
-          mannequin: true,
-        });
-        crew.customize(look);
-        outfit = createVoxelCrewOutfit(scene, crew);
-        outfit.apply(look);
-        const { face: features } = crew,
-          clothes = outfit;
-        await dressed(stage, () => !clothes.pending && features.ready);
-        if (disposed || scene.isDisposed) return undefined;
-        const body = crew.root
-          .getChildMeshes(false)
-          .filter(
-            (m): m is Mesh =>
-              m instanceof Mesh &&
-              m.isVisible &&
-              m.isEnabled() &&
-              m.getTotalVertices() > 0,
-          );
-        const node = new TransformNode(`shop-keeper:${shopId}`, scene);
-        const { parts } = bake(
-          `shop-keeper:${shopId}`,
-          body.filter((m) => !textureOf(m)),
-          finishes,
-          scene,
-          { origin: Matrix.Identity() },
-        );
-        for (const part of parts) {
-          part.parent = node;
-          part.isVisible = true;
-        }
-        for (const mesh of body) if (textureOf(mesh)) await face(mesh, node);
-        return node;
-      } catch (error) {
-        // The shop still trades with nobody behind the counter.
-        console.warn("shopkeeper unavailable", error);
-        return undefined;
-      } finally {
-        outfit?.dispose();
-        crew?.dispose();
-        stage.dispose();
-      }
-    },
+    stand: (shopId: string, fitout: ShopFitout) =>
+      inLine(`shop-keeper:${shopId}`, shopKeeperLook(shopId, fitout)),
+    /** A shop figure in clothes that are for sale. */
+    wear: (definitionIds: readonly string[]) =>
+      inLine(`shop-figure:${definitionIds[0]}`, shopFigureLook(definitionIds)),
     dispose() {
       disposed = true;
       for (const thing of owned) thing.dispose();

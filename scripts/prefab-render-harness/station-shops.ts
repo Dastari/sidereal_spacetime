@@ -18,6 +18,8 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationShop } from "@sidereal/content/station-shops";
 import { createShopGoods } from "../../packages/render/src/station-shops/goods";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
 
 const query = new URLSearchParams(location.search);
 const canvas = document.createElement("canvas");
@@ -30,7 +32,7 @@ new HemisphericLight("sky", new Vector3(0, 1, 0), scene).intensity = 0.55;
 new DirectionalLight("key", new Vector3(-0.4, -1, -0.5), scene).intensity = 1.1;
 
 const keeper = stationShop(query.get("shop") ?? "weapons")!;
-const layout = shopLayout(KEYSTONE_PLAN, keeper)!;
+const layout = shopLayout(KEYSTONE, keeper)!;
 const room = KEYSTONE_PLAN.rooms.find((r) => r.id === layout.rooms[0])!;
 const [x0, y0, x1, y1] = room.rect;
 const wing = new TransformNode("wing", scene);

@@ -1,3 +1,4 @@
+import { inventoryDefinition } from "./inventory";
 import type { ShopFitout } from "./station-shops";
 
 /**
@@ -33,9 +34,26 @@ export function shopKeeperLook(shopId: string, fitout: ShopFitout) {
     skin: pick(SKIN, 2),
     hair: pick(HAIR, 10),
     hairStyle: pick(CUTS, 50),
-    equippedComponents: {
+    equippedComponents: <Record<string, string>>{
       uniform: `wardrobe-${pick(CLOTHES[fitout], 300)}`,
       boots: "wardrobe-basic-deck-boots",
     },
+  };
+}
+
+/** A figure on a stand: the goods it shows over plain work clothes. */
+export function shopFigureLook(definitionIds: readonly string[]) {
+  return {
+    ...shopKeeperLook(definitionIds[0]!, "clean"),
+    equippedComponents: {
+      uniform: "wardrobe-basic-jumpsuit",
+      boots: "wardrobe-basic-deck-boots",
+      ...Object.fromEntries(
+        definitionIds.flatMap((id) => {
+          const { equipSlot } = inventoryDefinition(id);
+          return equipSlot ? [[equipSlot, id]] : [];
+        }),
+      ),
+    } as Record<string, string>,
   };
 }

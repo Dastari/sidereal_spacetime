@@ -19,6 +19,7 @@ const hired = vi.hoisted((): string[] => []);
 vi.mock("./keeper", () => ({
   createShopKeepers: () => ({
     stand: async (shop: string) => void hired.push(shop),
+    wear: async () => undefined,
     dispose() {},
   }),
 }));
@@ -43,8 +44,9 @@ it("fills the shop the player looks into, and nothing they cannot see", async ()
     planRevision: 1,
   });
   const shops = attachStationShops(scene, view);
-  const { plan } = stationStructure("keystone", 1)!;
-  const layout = shopLayout(plan, stationShop("weapons")!)!;
+  const station = stationStructure("keystone", 1)!;
+  const { plan } = station;
+  const layout = shopLayout(station, stationShop("weapons")!)!;
   const wing = plan.wings.find((w) => w.id === layout.wing)!;
   const stand = async (x: number, y: number) => {
     view.update({
@@ -70,7 +72,9 @@ it("fills the shop the player looks into, and nothing they cannot see", async ()
   expect(new Set(hired).size).toBe(hired.length);
 
   // A good stands where the layout and the server's reach both say.
-  const display = layout.displays.find((d) => d.piece.includes("/stand-"))!;
+  const display = layout.displays.find((d) =>
+    d.piece.includes("/stand.plinth-"),
+  )!;
   const [mesh] = goods("guns").filter((m) => m.name.endsWith(`:${display.id}`));
   const [x, y] = wingToStation(wing, display.at);
   mesh!.computeWorldMatrix(true);

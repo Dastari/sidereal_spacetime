@@ -1,0 +1,282 @@
+"""Shape helpers of the furnish pieces, on top of the station kit's builder.
+
+Metres, Z up. The origin is the middle of the footprint on the floor and the front looks to -Y (the
+same frame as the plan's fixtures). Wall pieces have their back at y = +depth / 2.
+Every piece is built twice from the same code: LOD0, and LOD1 without small parts, print and bevels."""
+
+import importlib
+import sys
+from contextlib import contextmanager
+from math import atan2, cos, hypot, pi, sin
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+KIT = HERE.parent / "station_kit"
+
+
+def kit(name):
+    """A module of the station kit. Its folder goes last on the path, so equal names here win."""
+    if str(KIT) not in sys.path:
+        sys.path.append(str(KIT))
+    return importlib.import_module(name)
+
+
+mesh = kit("mesh")
+structure = kit("structure")
+import bmesh  # noqa: E402
+from mathutils import Vector  # noqa: E402
+
+fillet, Piece, SLOTS = mesh.fillet, mesh.Piece, mesh.SLOTS
+octagon, armour, bolts, bar_lamp = structure.octagon, structure.armour, structure.bolts, structure.bar_lamp
+sector, GRAPHITE, STEEL = structure.sector, structure.GRAPHITE, structure.STEEL
+FITTINGS = {}
+
+
+class Fitting(Piece):
+    def __init__(self, name, size, note, group, lod):
+        super().__init__(name, size, note)
+        self.group, self.lod = group, lod
+        self.pins, self.hinges, self.uses, self.solids = [], {}, [], None
+        self._pin, self._hide = "", 0
+
+    # ---- what a face belongs to ----------------------------------------------------------------
+    def face(self, slot, points, normals=None, shade=1.0):
+        if self._hide:
+            return
+        n = len(self.faces)
+        super().face(slot, points, normals, shade)
+        if len(self.faces) > n:
+            self.pins.append(self._pin)
+
+    @contextmanager
+    def pin(self, paint):
+        """Faces that keep this paint set whatever the placement wears."""
+        old, self._pin = self._pin, paint
+        yield
+        self._pin = old
+
+    @contextmanager
+    def moving(self, name, pivot):
+        """A moving part with its own node, for example a lid."""
+        old, self.part = self.part, name
+        self.hinges[name] = [round(v, 3) for v in self.matrix @ Vector(pivot)]
+        yield
+        self.part = old
+
+    @contextmanager
+    def fine(self):
+        """Detail for close views: not in LOD1."""
+        self._hide += self.lod
+        yield
+        self._hide -= self.lod
+
+    # ---- more solids ---------------------------------------------------------------------------
+    def loft(self, slot, levels, bevel=0.02, seg=1, shade=1.0, open_edges=(), skip=""):
+        """Plan outlines (counter-clockwise, equal length) stacked at rising heights: [(z, outline)].
+        `open_edges` are edge numbers that meet the next part: no face and no bevel there."""
+        bm = bmesh.new()
+        rings = [[bm.verts.new((x, y, z)) for x, y in ring] for z, ring in levels]
+        n = len(rings[0])
+        if "d" not in skip:
+            bm.faces.new(rings[0][::-1])
+        if "u" not in skip:
+            bm.faces.new(rings[-1])
+        for a, b in zip(rings, rings[1:]):
+            for i in range(n):
+                if i not in open_edges:
+                    bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+        for v in [v for v in bm.verts if not v.link_faces]:
+            bm.verts.remove(v)
+        self._solid(bm, slot, bevel, seg, shade)
+
+    def cbox(self, slot, x, y, z, cut=0.06, bevel=0.02, seg=1, shade=1.0, skip=""):
+        """A box with 45 degree upright corners."""
+        self.loft(slot, [(z[0], cut_rect(x, y, cut)), (z[1], cut_rect(x, y, cut))], bevel, seg, shade, (), skip)
+
+    def slab(self, slot, x, y, z, cut=0.05, bevel=0.02, seg=1, shade=1.0, axis="x"):
+        """A bar with chamfered long edges, running along `axis`."""
+        a, b = (y, z) if axis == "x" else (x, z)
+        lo, hi = x if axis == "x" else y
+        self.prism(slot, octagon(a[0], b[0], a[1], b[1], cut), lo, hi, axis, bevel, seg, shade)
+
+    def edge(self, a, b, z=0.0, tilt=0.0):
+        """Local frame on a plan edge: +X runs from a to b and -Y looks out of the piece."""
+        return self.at(a[0], a[1], z, atan2(b[1] - a[1], b[0] - a[0]), tilt)
+
+    # ---- facts for the game --------------------------------------------------------------------
+    def goods(self, *rows):
+        """Places for real items: (x, y, z, (w, h, d)[, turn, hold]). Numbered from 1 in call order."""
+        n = sum(s["name"].startswith("goods.") for s in self.sockets)
+        for i, (x, y, z, box, *more) in enumerate(rows):
+            self.sockets.append(dict(name=f"goods.{n + i + 1}", at=[round(v, 3) for v in (x, y, z)], box=list(box),
+                                     turnDeg=more[0] if more else 0, hold=more[1] if len(more) > 1 else "flat"))
+
+    def use(self, x, y, face=0, kind="use"):
+        """Where a person stands or sits. `face` in degrees: 0 looks to +Y, counter-clockwise."""
+        self.uses.append(dict(kind=kind, at=[round(x, 3), round(y, 3)], faceDeg=face))
+
+    def solid(self, *boxes):
+        """Collision boxes (x0, y0, x1, y1, height); without them the declared size is one box."""
+        self.solids = [list(b) for b in boxes]
+
+    def report(self):
+        row = super().report()
+        w, d, h = self.size
+        cells = [int(-(-v // 1)) for v in (w, d)]
+        out = dict(id=self.name, group=self.group, note=self.note, size=[w, d, h], cells=cells, bounds=row["bounds"],
+                   triangles=row["triangles"], lamps=row["lights"], slots=row["slots"],
+                   pinned=sorted(set(self.pins) - {""}),
+                   collision=self.solids if self.solids is not None else [[-w / 2, -d / 2, w / 2, d / 2, h]])
+        for key, value in (("sockets", self.sockets), ("use", self.uses), ("parts", self.hinges)):
+            if value:
+                out[key] = value
+        return out
+
+
+def fitting(name, size, note, group, paint="faction"):
+    """Declare a piece: size is width, depth, height in metres."""
+
+    def wrap(fn):
+        def make(lod=0):
+            p = Fitting(name, size, note, group, lod)
+            fn(p)
+            return p
+
+        make.paint, make.group = paint, group
+        assert name not in FITTINGS, name
+        FITTINGS[name] = make
+        return fn
+
+    return wrap
+
+
+# ---- plan outlines --------------------------------------------------------------------------------
+def rect(x, y):
+    return [(x[0], y[0]), (x[1], y[0]), (x[1], y[1]), (x[0], y[1])]
+
+
+def cut_rect(x, y, c):
+    return octagon(x[0], y[0], x[1], y[1], c)
+
+
+def ring(r, n, turn=0.0, centre=(0, 0)):
+    return [(centre[0] + r * cos(2 * pi * i / n + turn), centre[1] + r * sin(2 * pi * i / n + turn)) for i in range(n)]
+
+
+def inset(poly, by):
+    """Move edge i of a counter-clockwise outline inwards by by[i] (or one number)."""
+    n = len(poly)
+    by = [by] * n if isinstance(by, (int, float)) else by
+    lines = []
+    for i, (a, b) in enumerate(zip(poly, poly[1:] + poly[:1])):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        k = hypot(dx, dy)
+        dx, dy = dx / k, dy / k
+        lines.append((a[0] - dy * by[i], a[1] + dx * by[i], dx, dy))
+    out = []
+    for i in range(n):
+        ax, ay, adx, ady = lines[i - 1]
+        bx, by_, bdx, bdy = lines[i]
+        det = adx * bdy - ady * bdx
+        if abs(det) < 1e-9:
+            out.append((bx, by_))
+            continue
+        t = ((bx - ax) * bdy - (by_ - ay) * bdx) / det
+        out.append((ax + adx * t, ay + ady * t))
+    return out
+
+
+# ---- small parts everybody uses -------------------------------------------------------------------
+def slashes(p, x, z, h, y, n=3, slot="accent"):
+    """The faction's slashes, on a face that looks to -Y. x, z is the lower left."""
+    w = h * 0.42
+    for i in range(n):
+        a = x + i * w * 1.55
+        p.flat(slot, [(a, z), (a + w, z), (a + w + h * 0.5, z + h), (a + h * 0.5, z + h)], 0, y)
+
+
+def medmark(p, x, z, r, y, lit=True):
+    """The station's medical mark, approved by the owner on 2026-12-23: a diamond above an open V, half width r.
+    It stands instead of any cross. Numbers from the item models lane; do not redraw, stretch or turn it."""
+    with p.pin("mark"):
+        for q in ([(-1.0, 0.2), (0.0, -0.9), (0.0, -0.33), (-0.48, 0.2)], [(0.0, -0.9), (1.0, 0.2), (0.48, 0.2), (0.0, -0.33)],
+                  [(0.0, 0.08), (0.42, 0.5), (0.0, 0.92), (-0.42, 0.5)]):
+            p.flat("emit_a" if lit else "accent", [(x + r * a, z + r * b) for a, b in q], 0, y)
+
+
+def ticks(p, x, z, w, h, y):
+    """Yellow hazard ticks, the same in every faction."""
+    with p.pin("safety"):
+        n = max(2, int(w / (h * 1.15)))
+        s = w / n
+        for i in range(n):
+            a = x + i * s
+            p.flat("primary", [(a, z), (a + s * 0.5, z), (a + s * 0.5 + h * 0.5, z + h), (a + h * 0.5, z + h)], 0, y)
+
+
+def panel(p, slot, x0, z0, x1, z1, y, cut=0.05, thick=0.03, bevel=0.012, shade=1.0, seg=1):
+    """A bolted plate standing `thick` proud of a face at y."""
+    armour(p, slot, x0, z0, x1, z1, cut, y, y - thick, bevel, seg, shade)
+
+
+def studs(p, points, y, r=0.014):
+    with p.fine():
+        bolts(p, points, y, r)
+
+
+def screen(p, x, z, w, h, y, kind="list"):
+    """A blue picture on a face that looks to -Y. Emission only: no texture."""
+    e = y - 0.002
+    p.plate("emit_a", x, z, x + w, z + h, y, min(w, h) * 0.05, shade=0.10)
+    box = lambda a, b, c, d, s=0.8: p.plate("emit_a", x + w * a, z + h * b, x + w * c, z + h * d, e, 0, shade=s)
+    if kind != "logo":
+        box(0.06, 0.84, 0.50, 0.91, 1.0)
+    with p.fine():
+        if kind == "list":
+            for i in range(5):
+                box(0.06, 0.68 - i * 0.13, 0.12, 0.74 - i * 0.13, 0.9)
+                box(0.17, 0.68 - i * 0.13, 0.80 - (i * 37 % 5) * 0.07, 0.74 - i * 0.13, 0.45)
+        elif kind == "chart":
+            pts = [(0.08, 0.2), (0.24, 0.42), (0.4, 0.34), (0.58, 0.62), (0.76, 0.5), (0.92, 0.7)]
+            for a, b in zip(pts, pts[1:]):
+                p.flat("emit_a", [(x + w * a[0], z + h * (a[1] - 0.02)), (x + w * b[0], z + h * (b[1] - 0.02)),
+                                  (x + w * b[0], z + h * (b[1] + 0.025)), (x + w * a[0], z + h * (a[1] + 0.025))], 0, e)
+            for i in range(6):
+                box(0.08 + i * 0.145, 0.08, 0.17 + i * 0.145, 0.10 + 0.05 * (i * 5 % 4), 0.35)
+        elif kind == "map":
+            for a, b, c, d in ((0.08, 0.3, 0.30, 0.7), (0.33, 0.12, 0.52, 0.5), (0.33, 0.55, 0.70, 0.72), (0.56, 0.12, 0.92, 0.5), (0.74, 0.55, 0.92, 0.72)):
+                box(a, b, c, d, 0.32)
+        elif kind == "orbit":
+            for r in (0.16, 0.27, 0.38):
+                n = 28
+                c = (x + w * 0.5, z + h * 0.45)
+                q = [(c[0] + r * w * cos(2 * pi * i / n), c[1] + r * h * 0.9 * sin(2 * pi * i / n)) for i in range(n)]
+                k = 1 + 0.012 / r
+                for i in range(n):
+                    j = (i + 1) % n
+                    o = lambda s: (c[0] + (s[0] - c[0]) * k, c[1] + (s[1] - c[1]) * k)
+                    p.flat("emit_a", [q[i], q[j], o(q[j]), o(q[i])], 0, e, shade=0.55)
+            p.flat("emit_b", ring(min(w, h) * 0.09, 14, 0, (x + w * 0.5, z + h * 0.45)), 0, e)
+            for r, a in ((0.16, 0.9), (0.27, 2.8), (0.38, 5.1)):
+                p.flat("emit_a", ring(min(w, h) * 0.03, 8, 0, (x + w * (0.5 + r * cos(a)), z + h * (0.45 + 0.9 * r * sin(a)))), 0, e)
+        elif kind == "logo":
+            p.flat("emit_a", ring(h * 0.17, 16, 0, (x + w * 0.5, z + h * 0.5)), 0, e, shade=0.9)
+            box(0.3, 0.2, 0.7, 0.25, 0.5)
+
+
+def feet(p, x, y, w=0.07, h=0.05, slot="dark"):
+    for a in x:
+        for b in y:
+            p.box(slot, (a - w / 2, a + w / 2), (b - w / 2, b + w / 2), (0, h), 0, skip="du")
+
+
+def handle(p, x0, x1, z, y, slot="metal"):
+    with p.fine():
+        p.tube(slot, [(x0, y, z), (x0, y - 0.035, z), (x1, y - 0.035, z), (x1, y, z)], 0.009, 5)
+
+
+def strip(p, slot, a, b, z, h, out=0.0, shade=1.0):
+    """A thin glowing band on a plan edge, `out` metres in front of it."""
+    with p.edge(a, b):
+        n = hypot(b[0] - a[0], b[1] - a[1])
+        p.face(slot, [(0, -out, z), (n, -out, z), (n, -out, z + h), (0, -out, z + h)], shade=shade)

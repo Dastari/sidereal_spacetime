@@ -30,6 +30,8 @@ import {
   visibleShopShelves,
   visibleStationShops,
 } from "./station-shops";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
 
 function table(primary: string, indexes: Record<string, string> = {}) {
   const rows = new Map<string, any>();
@@ -273,7 +275,7 @@ describe("station shops", () => {
     expect(f.credits()).toBe(25_000n);
   });
   it("serves only near the counter or the display with that item", () => {
-    const layout = shopLayout(KEYSTONE_PLAN, weapons)!;
+    const layout = shopLayout(KEYSTONE, weapons)!;
     f.ctx.env = {};
     f.db.stationPlanHost.insert({
       stationId: "s1",

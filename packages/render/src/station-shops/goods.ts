@@ -85,6 +85,9 @@ export function seatGood(
   };
 }
 
+/** A figure on its round plinth fits under the lamp of the stand. */
+const FIGURE_SCALE = 0.94;
+
 /** Ship parts whose published model set has no file for them yet. */
 const NO_MODEL = new Set([
   "solar-array.sm",
@@ -256,7 +259,7 @@ export function createShopGoods(scene: Scene) {
     );
     if (options.pieces)
       for (const piece of layout.pieces) {
-        if (piece.kind === "keeper") continue;
+        if (piece.kind === "keeper" || piece.placed) continue;
         const body = plainPiece(scene, piece);
         if (!body) continue;
         const node = new TransformNode(`shop-node:${piece.id}`, scene);
@@ -270,9 +273,28 @@ export function createShopGoods(scene: Scene) {
     const drawn = new Map<string, { count: number; node: TransformNode }>();
     let gone = false;
 
+    /** A figure wears the good with the rest of its set, until it is sold out. */
+    async function wear(display: ShopDisplay) {
+      const count = left.get(display.definitionId) === 0 ? 0 : 1;
+      const now = drawn.get(display.id);
+      if (now) return now.node.setEnabled(count > 0);
+      if (!count) return;
+      const figure = await keepers.wear([
+        display.definitionId,
+        ...(display.outfit ?? []),
+      ]);
+      if (!figure) return;
+      if (gone) return figure.dispose();
+      figure.parent = groups.get(display.piece)!.node;
+      seatNode(figure, display.at, display.rotationDeg, display.heightM);
+      figure.scaling.setAll(FIGURE_SCALE);
+      drawn.set(display.id, { count, node: figure });
+      figure.setEnabled(left.get(display.definitionId) !== 0);
+    }
     async function place(display: ShopDisplay) {
       const d = inventoryDefinition(display.definitionId);
       if (!d) return;
+      if (display.hold === "worn") return wear(display);
       const goods = await model(d);
       if (!goods || gone) return;
       const seat = seatGood(goods.size, display.box, display.hold);
@@ -331,7 +353,12 @@ export function createShopGoods(scene: Scene) {
        * wing's frame. What stands along it follows. */
       setWallLow(normal: readonly [number, number], low: boolean) {
         for (const { piece, node } of groups.values()) {
-          if (piece.kind !== "wall-case" && piece.kind !== "shelf") continue;
+          // Furniture of the plan stays when its wall is cut; so do its goods.
+          if (
+            piece.placed ||
+            (piece.kind !== "wall-case" && piece.kind !== "shelf")
+          )
+            continue;
           const turn = (piece.rotationDeg * Math.PI) / 180;
           const facing =
             normal[0] * Math.sin(turn) - normal[1] * Math.cos(turn);

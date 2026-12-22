@@ -23,6 +23,8 @@ import {
   wingToStation,
 } from "./station-structure";
 import { stationDeckFrame } from "./station-walk";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
 
 const shop = stationShop("weapons")!;
 const def = (id: string) => INVENTORY_DEFINITIONS.find((d) => d.id === id)!;
@@ -87,7 +89,7 @@ describe("shop rules", () => {
     expect(shopTakesBack(stationShop("kiosk-1")!, def("medkit"))).toBe(false);
   });
   it("serves at the desk or at the display that holds the item", () => {
-    const layout = shopLayout(KEYSTONE_PLAN, shop)!;
+    const layout = shopLayout(KEYSTONE, shop)!;
     const desk = layout.desks[0]!.at,
       shown = layout.displays.find(
         (d) => Math.hypot(d.at[0] - desk[0], d.at[1] - desk[1]) > 5,
@@ -103,73 +105,88 @@ describe("shop rules", () => {
 });
 
 describe("walking in a shop", () => {
-  it("lets a customer reach the counter and every good, but not walk through them", () => {
-    const station = compileStation(KEYSTONE_PLAN);
-    const { plan } = station;
-    const STEP = 0.25;
-    for (const shop of STATION_SHOPS) {
-      if (!("room" in shop.place)) continue;
-      const layout = shopLayout(plan, shop)!;
-      const wing = plan.wings.find((w) => w.id === layout.wing)!;
-      const passages = {
-        doors: new Set(
-          plan.doors
-            .filter((d) => d.deck === layout.deck && d.kind !== "window")
-            .map((d) => d.id),
-        ),
-      };
-      const free = (x: number, y: number) => {
-        const position = wingToStation(wing, [x, y]);
-        const [a, b] = position;
-        return canOccupyDeck(
-          stationDeckFrame(station, "s", layout.deck, passages, {
-            x: a,
-            y: b,
-          })!,
-          { shipId: "s", deckId: stationDeckId("s", layout.deck), position },
-          0.3,
-        );
-      };
-      const [x0, y0, x1, y1] = plan.rooms.find(
-        (r) => r.id === layout.rooms[0],
-      )!.rect;
-      for (const piece of layout.pieces)
-        expect(free(...piece.at), `${piece.id} is solid`).toBe(false);
-      // Everywhere a person gets to from the desk, a metre around the room.
-      const start = layout.desks[0]!.at;
-      expect(free(...start), `${shop.id} desk`).toBe(true);
-      const key = (i: number, j: number) => i * 10_000 + j;
-      const seen = new Set([key(0, 0)]);
-      const todo: [number, number][] = [[0, 0]];
-      const spots: [number, number][] = [];
-      while (todo.length) {
-        const [i, j] = todo.pop()!;
-        const x = start[0] + i * STEP,
-          y = start[1] + j * STEP;
-        spots.push([x, y]);
-        for (const [di, dj] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ] as const) {
-          const [a, b] = [x + di * STEP, y + dj * STEP];
-          if (seen.has(key(i + di, j + dj))) continue;
-          seen.add(key(i + di, j + dj));
-          if (a < x0 - 1 || a > x1 + 1 || b < y0 - 1 || b > y1 + 1) continue;
-          if (free(a, b)) todo.push([i + di, j + dj]);
+  // Compiled once: every shop is walked on both.
+  const stations = {
+    "with its furniture": compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH),
+    "without a furniture list": compileStation(KEYSTONE_PLAN),
+  };
+  it.each(
+    STATION_SHOPS.filter((shop) => "room" in shop.place).flatMap((shop) =>
+      Object.entries(stations).map(
+        ([how, station]) => [shop.id, how, shop, station] as const,
+      ),
+    ),
+  )(
+    "lets a customer of %s reach the counter and every good, but not walk through them, %s",
+    (_id, _how, shop, station) => {
+      const { plan } = station;
+      // The hall is twenty times a shop; half-metre steps find its aisles too.
+      const STEP = shop.id === "ship-hall" ? 0.5 : 0.25;
+      {
+        const layout = shopLayout(station, shop)!;
+        const wing = plan.wings.find((w) => w.id === layout.wing)!;
+        const passages = {
+          doors: new Set(
+            plan.doors
+              .filter((d) => d.deck === layout.deck && d.kind !== "window")
+              .map((d) => d.id),
+          ),
+        };
+        const free = (x: number, y: number) => {
+          const position = wingToStation(wing, [x, y]);
+          const [a, b] = position;
+          return canOccupyDeck(
+            stationDeckFrame(station, "s", layout.deck, passages, {
+              x: a,
+              y: b,
+            })!,
+            { shipId: "s", deckId: stationDeckId("s", layout.deck), position },
+            0.3,
+          );
+        };
+        const [x0, y0, x1, y1] = plan.rooms.find(
+          (r) => r.id === layout.rooms[0],
+        )!.rect;
+        for (const piece of layout.pieces)
+          expect(free(...piece.at), `${piece.id} is solid`).toBe(false);
+        // Everywhere a person gets to from the desk, a metre around the room.
+        const start = layout.desks[0]!.at;
+        expect(free(...start), `${shop.id} desk`).toBe(true);
+        const key = (i: number, j: number) => i * 10_000 + j;
+        const seen = new Set([key(0, 0)]);
+        const todo: [number, number][] = [[0, 0]];
+        const spots: [number, number][] = [];
+        while (todo.length) {
+          const [i, j] = todo.pop()!;
+          const x = start[0] + i * STEP,
+            y = start[1] + j * STEP;
+          spots.push([x, y]);
+          for (const [di, dj] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ] as const) {
+            const [a, b] = [x + di * STEP, y + dj * STEP];
+            if (seen.has(key(i + di, j + dj))) continue;
+            seen.add(key(i + di, j + dj));
+            if (a < x0 - 1 || a > x1 + 1 || b < y0 - 1 || b > y1 + 1) continue;
+            if (free(a, b)) todo.push([i + di, j + dj]);
+          }
         }
+        const outside = spots.some(
+          ([x, y]) => x < x0 || x > x1 || y < y0 || y > y1,
+        );
+        expect(outside, `${shop.id}: a way out`).toBe(true);
+        if (shop.kind === "full")
+          for (const d of layout.displays)
+            expect(
+              spots.some(
+                ([x, y]) => Math.hypot(x - d.at[0], y - d.at[1]) <= d.reachM,
+              ),
+              `${shop.id}: ${d.id}`,
+            ).toBe(true);
       }
-      const outside = spots.some(
-        ([x, y]) => x < x0 || x > x1 || y < y0 || y > y1,
-      );
-      expect(outside, `${shop.id}: a way out`).toBe(true);
-      if (shop.kind === "full")
-        for (const d of layout.displays)
-          expect(
-            spots.some(([x, y]) => Math.hypot(x - d.at[0], y - d.at[1]) <= 2),
-            `${shop.id}: ${d.id}`,
-          ).toBe(true);
-    }
-  });
+    },
+  );
 });

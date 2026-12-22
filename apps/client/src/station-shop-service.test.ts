@@ -218,7 +218,7 @@ it("does not touch the screen after it closed", async () => {
 it("offers the item in front of the player, or the counter", () => {
   const station = stationStructure("keystone", 1)!;
   const { plan } = station;
-  const layout = shopLayout(plan, stationShop("weapons")!)!;
+  const layout = shopLayout(station, stationShop("weapons")!)!;
   const wing = plan.wings.find((w) => w.id === layout.wing)!;
   const prompt = (
     at: readonly [number, number],
@@ -234,7 +234,9 @@ it("offers the item in front of the player, or the counter", () => {
     label: "Shop at Weapons",
   });
   // Next to the stand furthest from the counter.
-  const stand = layout.displays.find((d) => d.piece.endsWith("stand-1"))!;
+  const stand = layout.displays.find((d) =>
+    d.piece.includes("/stand.plinth-"),
+  )!;
   const near: [number, number] = [stand.at[0], stand.at[1] - 0.9];
   const offer = shopOffers(stationShop("weapons")!).find(
     (o) => o.definitionId === stand.definitionId,

@@ -14,6 +14,8 @@ import {
 import { STATION_SHOPS, stationShop } from "@sidereal/content/station-shops";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createShopGoods, goodsCopies } from "./goods";
+/** The rule for a station without furniture. */
+const KEYSTONE = { plan: KEYSTONE_PLAN };
 
 describe("copies of a good", () => {
   it("shows two of a gun and a full row of cans, front row first", () => {
@@ -74,7 +76,7 @@ describe("a shop's goods in the scene", () => {
     scene.meshes.filter((m) => m instanceof InstancedMesh) as InstancedMesh[];
 
   it("stands long guns on end in a case and keeps every good in its box", async () => {
-    const layout = shopLayout(KEYSTONE_PLAN, stationShop("weapons")!)!;
+    const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
     const shop = createShopGoods(scene).show(layout, wing);
     await shop.ready();
     const upright = layout.displays.filter((d) => d.hold === "upright");
@@ -103,7 +105,7 @@ describe("a shop's goods in the scene", () => {
     }
   });
   it("stands ship parts on floor plates, models from the ship's own set", async () => {
-    const layout = shopLayout(KEYSTONE_PLAN, stationShop("power")!)!;
+    const layout = shopLayout(KEYSTONE, stationShop("power")!)!;
     const shop = createShopGoods(scene).show(layout, wing, { pieces: true });
     await shop.ready();
     const plates = layout.displays.filter((d) => d.piece.includes("/plinth-"));
@@ -122,7 +124,7 @@ describe("a shop's goods in the scene", () => {
       );
   });
   it("loads each model once however often it stands there", async () => {
-    const layout = shopLayout(KEYSTONE_PLAN, stationShop("weapons")!)!;
+    const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
     const goods = createShopGoods(scene);
     const twice = [goods.show(layout, wing), goods.show(layout, wing)];
     await Promise.all(twice.map((s) => s.ready()));
@@ -131,7 +133,7 @@ describe("a shop's goods in the scene", () => {
     expect(calls).toBe(loaded.size);
   });
   it("takes the furniture on a cut wall away with its goods", async () => {
-    const layout = shopLayout(KEYSTONE_PLAN, stationShop("weapons")!)!;
+    const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
     const shop = createShopGoods(scene).show(layout, wing, { pieces: true });
     await shop.ready();
     const drawn = () => copies().filter((m) => m.isEnabled()).length;
@@ -152,7 +154,7 @@ describe("a shop's goods in the scene", () => {
     expect(drawn()).toBe(all);
   });
   it("empties a place that sold out and fills it again", async () => {
-    const layout = shopLayout(KEYSTONE_PLAN, stationShop("weapons")!)!;
+    const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;
     const shop = createShopGoods(scene).show(layout, wing);
     await shop.ready();
     const full = copies().length;
@@ -172,7 +174,7 @@ describe("a shop's goods in the scene", () => {
   it("leaves nothing behind when the room is left", async () => {
     const goods = createShopGoods(scene);
     for (const s of STATION_SHOPS) {
-      const layout: ShopLayout = shopLayout(KEYSTONE_PLAN, s)!;
+      const layout: ShopLayout = shopLayout(KEYSTONE, s)!;
       const shop = goods.show(layout, wing, { pieces: true });
       await shop.ready();
       shop.dispose();

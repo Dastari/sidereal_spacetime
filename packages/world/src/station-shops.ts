@@ -73,7 +73,7 @@ function reachableShops(place: ShopPlace, definitionId?: string) {
   return STATION_SHOPS.filter((shop) => {
     if (shop.planId !== place.plan.id) return false;
     if (!place.visitor) return true;
-    const layout = shopLayout(place.plan, shop);
+    const layout = shopLayout(place, shop);
     return !!layout && canReachShop(layout, place.visitor, definitionId);
   });
 }
@@ -596,7 +596,7 @@ function shopsInView(ctx: ReadContext) {
       if (shop.planId !== place.plan.id) return false;
       return (
         !place.visitor ||
-        !!shopLayout(place.plan, shop)?.rooms.includes(place.visitor.room)
+        !!shopLayout(place, shop)?.rooms.includes(place.visitor.room)
       );
     }),
   };

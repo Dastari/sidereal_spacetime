@@ -1,117 +1,41 @@
+import type { StationFurnish } from "./station-furnish";
 import type { StationPlan, StationPoint } from "./station-plan";
 import { inventoryDefinition } from "./inventory";
+import { provision } from "./provisions";
 import { shipPart } from "./ship-part-items";
+import {
+  KIOSK_SLOTS,
+  placedShopPieces,
+  placesOn,
+  roomToStand,
+  SHOP_PIECE_SLOTS,
+  type ShopPiece,
+  type ShopPieceKind,
+  type ShopPlace,
+  turned as turn,
+} from "./station-shop-pieces";
 import { shopOffers, type ShopOffer, type StationShop } from "./station-shops";
+export {
+  DISPLAY_REACH_M,
+  SHOP_PIECE_SLOTS,
+  type ShopPiece,
+  type ShopPieceKind,
+  type ShopSlot,
+} from "./station-shop-pieces";
 
 /**
- * Where a shop's furniture and goods stand, worked out from the room and front
- * opening in the plan. Nothing here is typed by hand for one room, so a changed
- * or new room gets a working shop. Points are in the wing frame, metres.
+ * Where a shop's furniture and goods stand. A furnished room keeps the pieces
+ * of its furniture list and gets its goods on them; a room without furniture is
+ * worked out from its shape and front opening. Nothing here is typed by hand
+ * for one room, so a changed or new room gets a working shop. Points are in the
+ * wing frame, metres.
  */
-export type ShopPieceKind =
-  | "counter"
-  | "wall-case"
-  | "island"
-  | "plinth"
-  | "shelf"
-  | "stand"
-  | "kiosk"
-  | "keeper";
-/** A free box on a piece where one good stands: the kit's `goods.<n>` socket. */
-export interface ShopSlot {
-  /** Bottom centre of the box from the middle of the piece, metres. */
-  at: StationPoint;
-  heightM: number;
-  /** 180 on the far side of an island. */
-  turnDeg: 0 | 180;
-  /** Along the piece, up, and out towards the customer. */
-  box: readonly [number, number, number];
-  /** Long guns stand on end in a case; everything else lies or stands flat. */
-  hold: "upright" | "flat";
-}
-const slot = (
-  x: number,
-  y: number,
-  heightM: number,
-  box: ShopSlot["box"],
-  more: Partial<ShopSlot> = {},
-): ShopSlot => ({
-  at: [x, y],
-  heightM,
-  box,
-  turnDeg: 0,
-  hold: "flat",
-  ...more,
-});
-const BAY = [0.85, 0.36, 0.42] as const,
-  SHELF = [0.58, 0.55, 0.42] as const;
-/**
- * The furniture that carries goods: width, depth, height and slots. Slots count
- * from 1, left to right as the customer sees them, top row first. This table is
- * what the station kit's models are built to.
- */
-export const SHOP_PIECE_SLOTS: Readonly<
-  Partial<
-    Record<
-      ShopPieceKind,
-      { size: [number, number, number]; slots: readonly ShopSlot[] }
-    >
-  >
-> = {
-  "wall-case": {
-    size: [1, 0.6, 2.4],
-    slots: [slot(0, -0.05, 0.55, [0.86, 1.45, 0.35], { hold: "upright" })],
-  },
-  // Four bays a side, two shelves a bay; the near side comes first.
-  island: {
-    size: [4.8, 1.4, 1.25],
-    slots: ([0, 180] as const).flatMap((turnDeg) =>
-      [0.68, 0.2].flatMap((height) =>
-        [-1.65, -0.55, 0.55, 1.65].map((x) =>
-          slot(turnDeg ? -x : x, turnDeg ? 0.45 : -0.45, height, BAY, {
-            turnDeg,
-          }),
-        ),
-      ),
-    ),
-  },
-  shelf: {
-    size: [2, 0.6, 2.4],
-    slots: [1.65, 1, 0.35].flatMap((height) =>
-      [-0.65, 0, 0.65].map((x) => slot(x, -0.05, height, SHELF)),
-    ),
-  },
-  // A low floor plate for one engine, reactor or ship gun at its real size.
-  plinth: {
-    size: [3, 2.2, 0.25],
-    slots: [slot(0, 0, 0.25, [2.8, 2, 2])],
-  },
-  stand: {
-    size: [0.9, 0.9, 0.9],
-    slots: [slot(0, 0, 0.9, [0.8, 0.8, 0.8])],
-  },
-};
-export interface ShopPiece {
-  id: string;
-  kind: ShopPieceKind;
-  at: StationPoint;
-  /** Turn of the piece; 0 means its customer side looks to -Y. */
-  rotationDeg: number;
-  /** Width along the front, depth, height. */
-  size: [number, number, number];
-}
 /** A good on show that a person can walk up to and buy. */
-export interface ShopDisplay {
+export interface ShopDisplay extends Omit<ShopPlace, "kind"> {
   id: string;
-  piece: string;
-  /** Slot on that piece, matching the kit's `goods.<n>` sockets. */
-  slot: number;
   definitionId: string;
-  at: StationPoint;
-  heightM: number;
-  rotationDeg: number;
-  box: ShopSlot["box"];
-  hold: ShopSlot["hold"];
+  /** What else the figure wears that shows this good: the rest of its set. */
+  outfit?: readonly string[];
 }
 /**
  * A place at a counter where a person is served. A counter can have several,
@@ -135,16 +59,11 @@ export interface ShopLayout {
   displays: ShopDisplay[];
 }
 export const DESK_REACH_M = 2.2;
-export const DISPLAY_REACH_M = 2;
 
 /** Floor inside the door that stays free for the painted room code. */
 const FRONT_CLEAR_M = 4;
 const AISLE_M = 1.5;
 const MOST_DISPLAYS = 100;
-const turn = ([x, y]: StationPoint, deg: number): StationPoint => {
-  const a = (deg * Math.PI) / 180;
-  return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
-};
 const tidy = (n: number) => Math.round(n * 1000) / 1000;
 
 /** Desks spread evenly along a counter, `services` from left to right. */
@@ -179,62 +98,108 @@ function showsIn(
   if (d?.equipSlot && d.equipSlot !== "hand") return "shelf";
   return d && d.width * d.height <= 2 ? "island" : "shelf";
 }
+const PLACES: Readonly<
+  Record<ReturnType<typeof showsIn>, readonly ShopPieceKind[]>
+> = {
+  "wall-case": ["wall-case", "rack", "shelf", "island"],
+  island: ["island", "gondola", "shelf", "kiosk"],
+  // What finds no floor plate stands on a shelf as a small model.
+  plinth: ["plinth", "shelf"],
+  shelf: ["shelf", "gondola", "island", "plinth", "kiosk"],
+};
+/** The other pieces of the same set: `t1-legs` and `t1-boots` with `t1-chest`. */
+function restOfSet(definitionId: string, offers: readonly ShopOffer[]) {
+  const stem = definitionId.slice(0, definitionId.lastIndexOf("-") + 1);
+  const slots = new Set([inventoryDefinition(definitionId).equipSlot]);
+  return offers.flatMap(({ definitionId: id }) => {
+    const { equipSlot } = inventoryDefinition(id);
+    if (
+      !id.startsWith(stem) ||
+      id.lastIndexOf("-") + 1 !== stem.length ||
+      !equipSlot ||
+      slots.has(equipSlot)
+    )
+      return [];
+    slots.add(equipSlot);
+    return [id];
+  });
+}
+/** Whether a part keeps its real size here, and how much space is left over. */
+function plinthFit(definitionId: string, [w, h, d]: ShopPlace["box"]) {
+  const part = shipPart(definitionId);
+  if (!part) return 0;
+  const [low, high] = part.mount.envelopeM;
+  const scale = Math.min(
+    w / (high[0] - low[0]),
+    h / (high[2] - low[2]),
+    d / (high[1] - low[1]),
+  );
+  return scale < 1 ? scale : 1 + 1 / scale;
+}
 
 /** Give every good a place, then repeat goods until the furniture looks full. */
 function shelve(
-  pieces: readonly ShopPiece[],
+  places: readonly ShopPlace[],
   offers: readonly ShopOffer[],
 ): ShopDisplay[] {
-  const free = pieces.flatMap((piece) =>
-    (SHOP_PIECE_SLOTS[piece.kind]?.slots ?? []).map((s, i) => ({
-      kind: piece.kind,
-      piece: piece.id,
-      slot: i + 1,
-      at: turn(s.at, piece.rotationDeg).map((n, axis) =>
-        tidy(n + piece.at[axis]!),
-      ) as StationPoint,
-      heightM: s.heightM,
-      rotationDeg: piece.rotationDeg + s.turnDeg,
-      box: s.box,
-      hold: s.hold,
-    })),
-  );
+  const free = [...places];
   const out: ShopDisplay[] = [];
-  const put = (offer: ShopOffer, kinds: readonly ShopPieceKind[]) => {
+  const put = (
+    { definitionId }: ShopOffer,
+    kinds: readonly ShopPieceKind[],
+  ) => {
     for (const kind of kinds) {
-      const i = free.findIndex((f) => f.kind === kind);
+      let i = free.findIndex((f) => f.kind === kind);
       if (i < 0) continue;
+      if (kind === "plinth")
+        free.forEach((f, j) => {
+          if (
+            f.kind === kind &&
+            plinthFit(definitionId, f.box) >
+              plinthFit(definitionId, free[i]!.box) + 1e-6
+          )
+            i = j;
+        });
       const { kind: _, ...place } = free.splice(i, 1)[0]!;
       out.push({
         id: `${place.piece}/${place.slot}`,
         ...place,
-        definitionId: offer.definitionId,
+        definitionId,
+        ...(place.hold === "worn"
+          ? { outfit: restOfSet(definitionId, offers) }
+          : {}),
       });
       return true;
     }
     return false;
   };
-  const places = (o: ShopOffer): ShopPieceKind[] => {
-    const best = showsIn(o.definitionId);
-    return best === "wall-case"
-      ? ["wall-case", "shelf", "island"]
-      : best === "island"
-        ? ["island", "shelf"]
-        : best === "plinth"
-          ? // What finds no floor plate stands on a shelf as a small model.
-            ["plinth", "shelf"]
-          : ["shelf", "island"];
-  };
+  const wanted = (o: ShopOffer) =>
+    provision(o.definitionId)
+      ? (["food-case", ...PLACES.island] as const)
+      : PLACES[showsIn(o.definitionId)];
+  // One of every section, then the second of every section, and so on: where
+  // places are few, no section is left out.
+  const seen = new Map<string, number>();
+  const inTurn = offers
+    .map((o) => {
+      const n = seen.get(o.section) ?? 0;
+      seen.set(o.section, n + 1);
+      return { o, n };
+    })
+    .sort((a, b) => a.n - b.n)
+    .map(({ o }) => o);
   // In the window: the first good of the first sections, besides its shelf.
-  const heroes = offers.filter(
-    (o, i) => offers.findIndex((p) => p.section === o.section) === i,
-  );
-  for (const o of heroes) put(o, ["stand"]);
-  for (const o of offers) put(o, places(o));
-  // A long gun lying on a short shelf would look like a toy, so only a case
-  // repeats it.
-  const again = (o: ShopOffer): ShopPieceKind[] =>
-    showsIn(o.definitionId) === "wall-case" ? ["wall-case"] : places(o);
+  for (const o of inTurn.slice(0, seen.size)) put(o, ["stand"]);
+  // A figure for every chest piece, suit and uniform, best first.
+  for (const slot of ["chest", "uniform"])
+    for (const o of offers)
+      if (inventoryDefinition(o.definitionId).equipSlot === slot)
+        put(o, ["mannequin"]);
+  for (const o of inTurn) put(o, wanted(o));
+  // A long gun lying on a short shelf would look like a toy, so only a case or
+  // a rack repeats it.
+  const again = (o: ShopOffer): readonly ShopPieceKind[] =>
+    showsIn(o.definitionId) === "wall-case" ? ["wall-case", "rack"] : wanted(o);
   for (let more = true; more && out.length < MOST_DISPLAYS;) {
     more = false;
     for (const o of offers)
@@ -243,11 +208,49 @@ function shelve(
   return out;
 }
 
+/** Desks along a counter and the place of the person behind it, clear of the
+ * stools and chairs that stand there. */
+function served(
+  counter: ShopPiece,
+  label: string,
+  stands: (at: StationPoint) => boolean,
+) {
+  const spot = (u: number, v: number): StationPoint => {
+    const [x, y] = turn([u, v], counter.rotationDeg);
+    return [tidy(counter.at[0] + x), tidy(counter.at[1] + y)];
+  };
+  const [width, depth] = counter.size;
+  const many = Math.max(1, Math.floor(width / 4));
+  const desks = Array.from({ length: many }, (_, i): ServiceDesk => {
+    const u = ((i + 0.5) / many - 0.5) * width;
+    let out = depth / 2 + 0.6;
+    while (out < 2.2 && !stands(spot(u, -out))) out += 0.1;
+    return {
+      id: `${counter.id}/shop${i ? `-${i + 1}` : ""}`,
+      piece: counter.id,
+      service: "shop",
+      label,
+      at: spot(u, -out),
+    };
+  });
+  const staff = Array.from({ length: Math.ceil(width) * 2 }, (_, i) =>
+    spot((i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.5, depth / 2 + 0.7),
+  );
+  const keeper: ShopPiece = {
+    id: `${counter.id.split("/")[0]}/keeper`,
+    kind: "keeper",
+    at: staff.find(stands) ?? staff[0]!,
+    rotationDeg: counter.rotationDeg,
+    size: [0.6, 0.6, 1.8],
+  };
+  return { desks, keeper };
+}
+
 export function buildShopLayout(
   plan: StationPlan,
   shop: StationShop,
+  furnish?: StationFurnish,
 ): ShopLayout | undefined {
-  const serve = [{ service: "shop", label: shop.name }];
   if ("fixture" in shop.place) {
     const id = shop.place.fixture;
     const fixture = plan.fixtures.find((f) => f.id === id);
@@ -258,6 +261,8 @@ export function buildShopLayout(
       at: fixture.at,
       rotationDeg: fixture.rotationDeg,
       size: fixture.size ?? [3, 3, 2.8],
+      // The plan draws its own fixtures and makes them solid.
+      placed: true,
     };
     // Served on three sides: the back is the store.
     const desks = [0, 90, -90].map((deg): ServiceDesk => {
@@ -284,20 +289,28 @@ export function buildShopLayout(
         },
       ],
       desks,
-      displays: [],
+      // A plain box has no counter to put goods on.
+      displays: furnish
+        ? shelve(placesOn(body, KIOSK_SLOTS), shopOffers(shop))
+        : [],
     };
   }
   const roomId = shop.place.room;
   const room = plan.rooms.find((r) => r.id === roomId);
+  // The shop front; a hall without one has its widest door.
+  const isFront = (kind: string) =>
+    kind === "glass" || kind === "counter" || kind === "arch" ? 1 : 0;
   const front =
     room &&
     plan.doors
       .filter(
         (d) =>
           (d.a === roomId || d.b === roomId) &&
-          (d.kind === "glass" || d.kind === "counter" || d.kind === "arch"),
+          (isFront(d.kind) || d.kind === "sliding"),
       )
-      .sort((a, b) => b.width - a.width)[0];
+      .sort(
+        (a, b) => isFront(b.kind) - isFront(a.kind) || b.width - a.width,
+      )[0];
   if (!room || !front) return undefined;
   const [x0, y0, x1, y1] = room.rect;
   const cx = (x0 + x1) / 2,
@@ -334,9 +347,13 @@ export function buildShopLayout(
   };
   // Where the opening sits along the front wall, seen from inside the frame.
   const doorAt = turn([front.at[0] - cx, front.at[1] - cy], -turnDeg)[0];
+  const offers = shopOffers(shop);
+  const stands = roomToStand(furnish, roomId);
+  const standing = furnish?.rooms[roomId]
+    ? placedShopPieces(furnish, roomId)
+    : undefined;
   const pieces: ShopPiece[] = [];
   let counter: ShopPiece;
-  const offers = shopOffers(shop);
   const wanted = (kind: ReturnType<typeof showsIn>) =>
     offers.filter((o) => showsIn(o.definitionId) === kind).length;
   /** Cases first, shelves in what is left of the width. */
@@ -350,13 +367,20 @@ export function buildShopLayout(
     for (let i = 0; i < shelves; i++, u += 2)
       pieces.push(place(`shelf-back-${i + 1}`, "shelf", u + 1, v));
   };
-  if (shop.kind === "open-front") {
-    const width = Math.min(front.width, 8) - 1;
-    counter = place("counter", "counter", doorAt, 1, [width, 0.8, 1.05]);
-    pieces.push(
-      counter,
-      place("keeper", "keeper", doorAt, 2.1, [0.6, 0.6, 1.8]),
-    );
+  /** A counter in the opening itself. */
+  const inFront = () =>
+    place("counter", "counter", doorAt, 1, [
+      Math.min(front.width, 8) - 1,
+      0.8,
+      1.05,
+    ]);
+  if (standing) {
+    counter = standing.counter ?? inFront();
+    pieces.push(counter, ...standing.pieces);
+  } else if (shop.kind === "open-front") {
+    counter = inFront();
+    const width = counter.size[0];
+    pieces.push(counter);
     const need =
       wanted("wall-case") +
       Math.ceil((offers.length - wanted("wall-case")) / 9 + 1) * 2;
@@ -382,7 +406,6 @@ export function buildShopLayout(
     ]);
     pieces.push(
       counter,
-      place("keeper", "keeper", counterU, counterV + 1.1, [0.6, 0.6, 1.8]),
       place("stand-1", "stand", doorAt - W * 0.3, 1.6),
       place("stand-2", "stand", doorAt + W * 0.3, 1.6),
     );
@@ -427,6 +450,8 @@ export function buildShopLayout(
         pieces.push(place(`${middle}-${i + 1}`, middle, x, v)),
       );
   }
+  const { desks, keeper } = served(counter, shop.name, stands);
+  pieces.push(keeper);
   return {
     wing: room.wing,
     deck: room.deck,
@@ -437,14 +462,25 @@ export function buildShopLayout(
         : []),
     ],
     pieces,
-    desks: counterDesks(counter, serve),
-    displays: shelve(pieces, shopOffers(shop)),
+    desks,
+    displays: shelve(
+      standing?.places ?? pieces.flatMap((piece) => placesOn(piece)),
+      offers,
+    ),
   };
 }
-const built = new WeakMap<StationPlan, Map<string, ShopLayout | undefined>>();
-export function shopLayout(plan: StationPlan, shop: StationShop) {
-  let byShop = built.get(plan);
-  if (!byShop) built.set(plan, (byShop = new Map()));
-  if (!byShop.has(shop.id)) byShop.set(shop.id, buildShopLayout(plan, shop));
+const built = new WeakMap<object, Map<string, ShopLayout | undefined>>();
+/** `station` is a compiled station, or a plan with its furniture. */
+export function shopLayout(
+  station: { plan: StationPlan; furnish?: StationFurnish },
+  shop: StationShop,
+) {
+  const { plan, furnish } = station;
+  // A furniture list belongs to one plan.
+  const key = furnish ?? plan;
+  let byShop = built.get(key);
+  if (!byShop) built.set(key, (byShop = new Map()));
+  if (!byShop.has(shop.id))
+    byShop.set(shop.id, buildShopLayout(plan, shop, furnish));
   return byShop.get(shop.id);
 }

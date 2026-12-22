@@ -65,7 +65,7 @@ export function shopPrompt(
   for (const row of db.visibleStationShops.iter()) {
     const shop = stationShop(row.shopId, row.planId);
     if (!shop || shop.closed || !row.open) continue;
-    const layout = shopLayout(plan, shop);
+    const layout = shopLayout(station, shop);
     const wing = plan.wings.find((w) => w.id === layout?.wing);
     if (!layout || !wing || layout.deck !== place.deck) continue;
     const offers = new Map(shopOffers(shop).map((o) => [o.definitionId, o]));

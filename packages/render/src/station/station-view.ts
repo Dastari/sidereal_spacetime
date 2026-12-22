@@ -31,11 +31,8 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { stationWallIsLow } from "./layout";
-import {
-  createStationMaterials,
-  stationPaletteRow,
-  type StationPaintSet,
-} from "./materials";
+import type { StationKitPaint } from "../station-kit/paints";
+import { createStationMaterials, stationPaletteRow } from "./materials";
 import {
   createStationPieces,
   STATION_CUT_M,
@@ -55,6 +52,8 @@ export interface StationInput {
   id: string;
   planId: string;
   planRevision: number;
+  /** Whose colours it wears. */
+  factionId?: string;
 }
 export interface StationPerson {
   deck: number;
@@ -89,7 +88,7 @@ export function createStationView(
   input: StationInput,
   options: {
     pieces?: Partial<StationPieceSet>;
-    paintSets?: readonly StationPaintSet[];
+    paintSets?: readonly StationKitPaint[];
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
     /** Ships at the berths: open hatches, collars, hulls in the bays. The same object while nothing changes. */
@@ -107,7 +106,12 @@ export function createStationView(
   const station = structure,
     { plan } = station;
   const pieces = createStationPieces(options.pieces),
-    materials = createStationMaterials(scene, plan, options.paintSets);
+    materials = createStationMaterials(
+      scene,
+      plan,
+      options.paintSets,
+      input.factionId,
+    );
   const rooms = new Map<string, StationRoomView>(),
     shown = new Map<string, boolean[]>();
   let visible: ReadonlySet<string> = new Set();

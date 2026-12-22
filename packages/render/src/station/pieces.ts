@@ -12,8 +12,11 @@
 import type {
   StationDoorKind,
   StationLinkKind,
+  StationRect,
 } from "@sidereal/content/station-plan";
+import type { StationFurnish } from "@sidereal/content/station-furnish";
 import type { StationSink } from "./geometry";
+import type { StationRoomStyle } from "./layout";
 
 export const STATION_CUT_M = 1.1;
 export const STATION_WALL_FACE_M = 0.125;
@@ -37,7 +40,12 @@ export const STATION_OPENING_HEIGHT_M: Record<
   berth: 2.6,
 };
 
-export interface StationWallSpec {
+/** Picks one of several looks; the plain boxes do without. */
+export interface StationLookSpec {
+  seed?: number;
+  style?: StationRoomStyle;
+}
+export interface StationWallSpec extends StationLookSpec {
   length: number;
   height: number;
   /** The near side of the camera: only the lowest 1.1 m stands. */
@@ -57,13 +65,15 @@ export interface StationFixtureSpec {
   kind: string;
   /** Width, depth and height, metres. */
   size: [number, number, number];
+  /** Of the plan: what a crate holds, what a cover is made of. */
+  group?: string;
+  material?: string;
 }
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
-const floor: StationPiece<{ w: number; d: number; bay: boolean }> = (
-  sink,
-  { w, d, bay },
-) => {
+const floor: StationPiece<
+  { w: number; d: number; bay: boolean } & StationLookSpec
+> = (sink, { w, d, bay }) => {
   sink.plate(
     "dark",
     [
@@ -438,6 +448,8 @@ const roof: StationPiece<{
   d: number;
   room: string;
   bay: boolean;
+  /** Where a name is painted, x0, y0, x1, y1: low and flat, no machines. */
+  clear?: readonly StationRect[];
 }> = (sink, { w, d, bay }) => {
   sink.box("metal", [0, 0, -0.6], [w, d, 0], { skip: "d", shade: 0.55 });
   const inset = Math.min(1, w / 8, d / 8);
@@ -460,10 +472,9 @@ const roofEdge: StationPiece<{ length: number }> = (sink, { length }) => {
     sink.box("emit_b", [x, -0.32, 0.1], [x + 1.2, -0.3, 0.25]);
 };
 /** Outer wall of one deck, the outside at -Y, floor at 0. */
-const hull: StationPiece<{ length: number; height: number }> = (
-  sink,
-  { length, height },
-) => {
+const hull: StationPiece<
+  { length: number; height: number } & StationLookSpec
+> = (sink, { length, height }) => {
   sink.box("primary", [0, -0.25, -0.6], [length, 0, height], {
     skip: "ud",
     shade: 0.75,
@@ -631,6 +642,13 @@ export type StationPieceSet = typeof plain & {
   /** By fixture kind of the plan; `box` stands in for a kind without one. */
   fixture: typeof fixture;
   box: typeof box;
+  /** All loose furniture of a room at once. Both sinks stand at the origin of
+   * the room's wing, not of the room. */
+  dress?: (
+    solid: StationSink,
+    clear: StationSink,
+    spec: { room: string; furnish: StationFurnish },
+  ) => void;
 };
 export const createStationPieces = (
   kit: Partial<StationPieceSet> = {},

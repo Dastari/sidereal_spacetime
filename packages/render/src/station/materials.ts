@@ -6,6 +6,13 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import {
+  STATION_FIXED_PAINT_ROW,
+  STATION_LAMP_GAIN,
+  stationKitFaction,
+  stationKitTables,
+  type StationKitPaint,
+} from "../station-kit/paints";
+import {
   STATION_PALETTE_COLUMNS as COLUMNS,
   STATION_PAINT_SET_ROW,
   STATION_PALETTE_ROWS as ROWS,
@@ -21,9 +28,9 @@ const GLOWING = new Set<StationSlot>([
   "emit_b_mid",
   "emit_b_low",
 ]);
+/** Lamps of rows without a kit paint, against the gain of the kit (sRGB). */
+const PLAIN_LAMP = 0.77;
 type Paint = readonly [r: number, g: number, b: number];
-/** Colours 0..255 for the slots it changes. Glowing slots are lamp colours. */
-export type StationPaintSet = Partial<Record<StationSlot, Paint>>;
 const read = (hex: string, part = 1): Paint => [
   parseInt(hex.slice(1, 3), 16) * part,
   parseInt(hex.slice(3, 5), 16) * part,
@@ -55,22 +62,46 @@ export function createStationMaterials(
   scene: Scene,
   plan: StationPlan,
   /** Fixed paints, in rows from `STATION_PAINT_SET_ROW`. */
-  sets: readonly StationPaintSet[] = [],
+  sets: readonly StationKitPaint[] = [],
+  /** Whose colours the walls, stripes and light lines wear. */
+  factionId?: string,
 ) {
   const albedo = new Uint8Array(COLUMNS * ROWS * 4),
-    emissive = new Uint8Array(COLUMNS * ROWS * 4);
+    emissive = new Uint8Array(COLUMNS * ROWS * 4),
+    finish = new Uint8Array(COLUMNS * ROWS * 4);
   for (let row = 0; row < ROWS; row++) {
-    const colors = {
-      ...paints(plan.districts[row]?.color ?? "#c9d6e8"),
-      ...sets[row - STATION_PAINT_SET_ROW],
-    };
+    const colors = paints(plan.districts[row]?.color ?? "#c9d6e8");
     STATION_SLOTS.forEach((slot, column) => {
       const rgb = colors[slot],
         texel = (row * COLUMNS + column) * 4;
       albedo.set([...(GLOWING.has(slot) ? [8, 8, 8] : rgb), 255], texel);
-      emissive.set([...(GLOWING.has(slot) ? rgb : [0, 0, 0]), 255], texel);
+      emissive.set(
+        [
+          ...(GLOWING.has(slot) ? rgb.map((v) => v * PLAIN_LAMP) : [0, 0, 0]),
+          255,
+        ],
+        texel,
+      );
+      finish.set([255, 0.62 * 255, 0.12 * 255, 255], texel);
     });
   }
+  /** Rows painted by the kit; districts keep a row each, to be lit alone. */
+  const wear = (
+    paint: Parameters<typeof stationKitTables>[0][number],
+    row: number,
+  ) => {
+    const tables = stationKitTables([paint]),
+      at = row * COLUMNS * 4;
+    albedo.set(tables.albedo, at);
+    emissive.set(tables.emissive, at);
+    finish.set(tables.finish, at);
+  };
+  const faction = stationKitFaction(factionId);
+  if (faction)
+    for (let row = 0; row < STATION_PAINT_SET_ROW; row++) wear(faction, row);
+  sets.forEach((paint, i) => wear(paint, STATION_PAINT_SET_ROW + i));
+  wear("safety", STATION_FIXED_PAINT_ROW.safety);
+  wear("fire", STATION_FIXED_PAINT_ROW.fire);
   const table = (data: Uint8Array, name: string) => {
     const texture = RawTexture.CreateRGBATexture(
       data,
@@ -87,20 +118,25 @@ export function createStationMaterials(
     return texture;
   };
   const colors = table(albedo, "station-paint"),
-    lamps = table(emissive, "station-lamps");
+    lamps = table(emissive, "station-lamps"),
+    surface = table(finish, "station-finish");
   const solid = new PBRMaterial("station-solid", scene);
   solid.albedoTexture = colors;
   solid.emissiveTexture = lamps;
   solid.emissiveColor = Color3.White();
-  solid.emissiveIntensity = 1.8;
-  solid.metallic = 0.12;
-  solid.roughness = 0.62;
+  solid.emissiveIntensity = STATION_LAMP_GAIN;
+  solid.metallicTexture = surface;
+  solid.useRoughnessFromMetallicTextureAlpha = false;
+  solid.useRoughnessFromMetallicTextureGreen = true;
+  solid.useMetallnessFromMetallicTextureBlue = true;
+  solid.metallic = 1;
+  solid.roughness = 1;
   // Seen through: windows, glass doors and the curtains of the bays.
   const clear = new PBRMaterial("station-clear", scene);
   clear.albedoTexture = colors;
   clear.emissiveTexture = lamps;
   clear.emissiveColor = Color3.White();
-  clear.emissiveIntensity = 0.7;
+  clear.emissiveIntensity = 1.25;
   clear.metallic = 0;
   clear.roughness = 0.15;
   clear.alpha = 0.22;
@@ -113,6 +149,7 @@ export function createStationMaterials(
       clear.dispose();
       colors.dispose();
       lamps.dispose();
+      surface.dispose();
     },
   };
 }

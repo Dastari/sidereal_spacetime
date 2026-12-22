@@ -1,4 +1,5 @@
 /** Where a customer is, for the shops. */
+import type { StationFurnish } from "@sidereal/content/station-furnish";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import type { ShopVisitor } from "@sidereal/sim/station-shops";
@@ -11,6 +12,7 @@ export const SHOP_TEST_PLAN_ENV_KEY = "SIDEREAL_SHOP_TEST_PLAN" as const;
 export interface ShopPlace {
   stationId: string;
   plan: StationPlan;
+  furnish?: StationFurnish;
   /** Undefined on the test place, which has no floor to stand on. */
   visitor?: ShopVisitor;
 }
@@ -30,6 +32,7 @@ export function shopPlace(
       ? {
           stationId: here.stationId,
           plan,
+          furnish: here.station.furnish,
           visitor: {
             room: room.id,
             at: stationToWing(wing, [here.x, here.y]),

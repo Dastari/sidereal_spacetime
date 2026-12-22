@@ -149,7 +149,7 @@ export function canReachShop(
     ) ||
     (definitionId !== undefined &&
       layout.displays.some(
-        (d) => d.definitionId === definitionId && near(d.at, DISPLAY_REACH_M),
+        (d) => d.definitionId === definitionId && near(d.at, d.reachM),
       ))
   );
 }
@@ -172,7 +172,7 @@ export function shopOfferAt(
     return {};
   const [nearest] = layout.displays
     .map((d) => ({ d, m: away(d.at) }))
-    .filter(({ d, m }) => m <= DISPLAY_REACH_M && left(d.definitionId) > 0)
+    .filter(({ d, m }) => m <= d.reachM && left(d.definitionId) > 0)
     // Two items hang above each other: the upper one, at eye height, is first.
     .sort((a, b) => a.m - b.m || b.d.heightM - a.d.heightM);
   return nearest && { definitionId: nearest.d.definitionId };

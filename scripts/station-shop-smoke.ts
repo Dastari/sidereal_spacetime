@@ -10,6 +10,8 @@ import { shopOffers, stationShop } from "../packages/content/src/station-shops";
 import { tables } from "../packages/net/src/generated";
 import { wingToStation } from "../packages/sim/src/station-structure";
 import type { StationPlayer } from "./station-smoke";
+import { KEYSTONE_FURNISH } from "../packages/content/src/station-furnish";
+const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
 
 export async function stationShopSmoke(
   p: StationPlayer,
@@ -29,7 +31,7 @@ export async function stationShopSmoke(
     ]);
   await wait(() => applied, "shop views");
   const shop = stationShop("kiosk-2")!;
-  const layout = shopLayout(KEYSTONE_PLAN, shop)!;
+  const layout = shopLayout(KEYSTONE, shop)!;
   const wing = KEYSTONE_PLAN.wings.find((w) => w.id === layout.wing)!;
   const desk = wingToStation(wing, layout.desks[0]!.at);
   const price = (id: string) =>
