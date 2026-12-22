@@ -235,6 +235,7 @@ async function main() {
     let x = 0,
       y = 0,
       shots = 0n,
+      reloads = 0n,
       fired = 0,
       next = 0,
       reloaded = false,
@@ -278,7 +279,7 @@ async function main() {
           landY: 0,
           detonated: false,
           blastRadiusM: 0,
-          reloadSequence: 0n,
+          reloadSequence: reloads,
           stunSequence: 0n,
         });
       },
@@ -303,7 +304,7 @@ async function main() {
         held.setEmpty?.(t >= (me.emptyAt ?? Infinity) && !reloaded);
         if (!reloaded && t >= (me.reloadAt ?? Infinity)) {
           reloaded = true;
-          row = Object.freeze({ ...row!, reloadSequence: 1n });
+          row = Object.freeze({ ...row!, reloadSequence: ++reloads });
         }
         if (shoot && !over && t >= next) {
           const wanders = Math.sin(fired * 2.3 + index) * 0.035,
