@@ -38,6 +38,8 @@ const VIEWS = {
   behind: [1.3, 1.38, 3.2, 0.95],
   // From behind on the right, where a weapon beside the pack shows.
   hip: [0.72, 1.36, 3.2, 0.95],
+  // From the front on the left, where the free hand works.
+  hand: [-2.35, 1.4, 2.8, 1.08],
   game: undefined,
 };
 const W1 = 4.8,
@@ -178,6 +180,13 @@ const ROUTES = {
     [0.6, { vy: W1, aim: 0 }],
     [0.9, { vy: S1, sprinting: true }],
     [0.8, { aim: 0 }],
+  ],
+  // Reloaded on the spot and again on the move.
+  reload: [
+    [0.5, { aim: 0, reloads: 0 }],
+    [1.7, { aim: 0, reloads: 1 }],
+    [0.3, { vy: W1, aim: 0, reloads: 1 }],
+    [1.7, { vy: W1, aim: 0, reloads: 2 }],
   ],
   tour: [
     [0.9, rest],

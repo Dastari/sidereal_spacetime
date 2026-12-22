@@ -485,6 +485,7 @@ export async function createVoxelCrewVisual(
       (Number.isFinite(m.speed) ? m.speed! : 1) *
       (stance === "crouch" || stance === "carry" ? 0.6 : 1);
     input.travelYaw = m.travelYaw ?? 0;
+    input.ground = m.ground;
     return input;
   };
   /** The other hand, on the weapon or tool that the right one holds. */

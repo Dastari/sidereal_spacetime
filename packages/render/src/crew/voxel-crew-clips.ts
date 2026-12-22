@@ -36,6 +36,11 @@ export type VoxelCrewMotion = {
   shotSequence?: number | bigint;
   /** One-shot actions (emotes, reload, interact...); a new sequence plays the action once. */
   action?: { name: VoxelCrewAction; sequence: number };
+  /**
+   * Floor height under a point, in the frame of the body's parent node, wherever the floor is not
+   * level: the step under a foot on stairs. The body itself stays on the smooth slope.
+   */
+  ground?: (x: number, z: number) => number;
   /** Outside a ship (EVA): jetpack flight or maglocked on a hull (wiki `Systems/EVA`). */
   eva?: VoxelCrewEva;
 };

@@ -46,6 +46,8 @@ type RouteStep = {
   motion?: Record<string, unknown>;
   /** Degrees above level the weapon points, with its own aim point; from the cursor otherwise. */
   pitch?: number;
+  /** Accepted reloads so far; the weapon is reloaded when it goes up. */
+  reloads?: number;
 };
 declare global {
   interface Window {
@@ -387,6 +389,28 @@ async function main() {
           : { active: true, drawn: true, angle: step.aim, range: 8 };
       const pitch = step.pitch,
         aim = step.aim ?? 0;
+      // The same finished result the game receives for an accepted reload.
+      if (step.reloads !== undefined)
+        Object.assign(state, {
+          selfCharacterId: "review",
+          combatActions: [
+            {
+              characterId: "review",
+              crewItemId: state.heldItem ?? null,
+              mode: "beam",
+              shotSequence: 0n,
+              points: [],
+              originX: 0,
+              originY: 0,
+              landX: 0,
+              landY: 0,
+              detonated: false,
+              blastRadiusM: 0,
+              reloadSequence: BigInt(step.reloads),
+              stunSequence: 0n,
+            },
+          ],
+        });
       const steps = Math.max(1, Math.round(ms / 16));
       for (let i = 0; i < steps; i++) {
         accepted += 16;
