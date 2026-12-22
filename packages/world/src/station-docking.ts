@@ -1,0 +1,911 @@
+/**
+ * Ships at station berths (issue #490): traffic control gives a berth or a place in the queue, the
+ * clamps take a ship over for the last metres, hold it, and let it go again. The rules are pure, in
+ * `@sidereal/sim/station-docking`; everything is checked again here when it is used.
+ *
+ * Only the pilot in the seat asks, cancels or undocks. Each ship has at most one claim and each berth
+ * at most one ship. `station_berth_claim.phase` says what happens; `stepStationBerths` moves it on.
+ */
+import { SenderError } from "spacetimedb/server";
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import type world from "./index";
+import {
+  berthOpensToSpace,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
+import {
+  STATION_DOCKING,
+  assignBerth,
+  BERTH_REFUSAL_TEXT,
+  berthFrame,
+  berthHoldsShip,
+  berthOffers,
+  captureProblem,
+  clampMove,
+  clampPose,
+  collarOpen,
+  fitBerth,
+  inCollar,
+  motionInStation,
+  motionInWorld,
+  releaseMove,
+  shipBerths,
+  stationToWorld,
+  type BerthFit,
+  type BerthFrame,
+  type ShipDockProfile,
+  type StationMotion,
+  type StationPose,
+} from "@sidereal/sim/station-docking";
+import {
+  berthBoarding,
+  shipToStation,
+} from "@sidereal/sim/station-berth-floor";
+import { stationDockDeck } from "@sidereal/sim/station-structure";
+import { evaExitThrough } from "@sidereal/sim/eva";
+import { activeCharacterFor } from "./active-character";
+import { freeDeckSpot } from "./character-death";
+import { isDead } from "./combat-damage";
+import { constructionPilotCanControl } from "./construction-pilot";
+import { constructionPilotRepository } from "./construction-pilot-authority";
+import { ownedDeckAccess } from "./eva";
+import {
+  checkReceipt,
+  shipsDockedTo,
+  updateShipWorldPose,
+  writeReceipt,
+  zeroShipPilotInputs,
+} from "./eva-docking";
+import { recordLifecycleEvent } from "./lifecycle";
+import {
+  logicDeviceState,
+  logicDoorOpen,
+  openExteriorDoors,
+  shipPrefabBinding,
+  signalShipLogic,
+  type ShipPrefabBinding,
+} from "./ship-logic";
+import {
+  archiveJson,
+  priorOperation,
+  requireShipOperator,
+} from "./ship-operator";
+import {
+  berthClaimOf,
+  berthTraffic,
+  berthedShips,
+  shipDockingProfile,
+  type BerthClaim,
+} from "./station-berths";
+import {
+  distanceToStation,
+  placeOnStation,
+  returnToShip,
+  stationKnownTo,
+} from "./station-plan-host";
+import { shipMayLeaveCargoBay } from "./station-cargo";
+import { stationStructureFor } from "./station-plans";
+import { stationPeople } from "./station-visit";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Host = NonNullable<
+  ReturnType<Context["db"]["stationPlanHost"]["stationId"]["find"]>
+>;
+type Motion = NonNullable<
+  ReturnType<Context["db"]["shipWorldMotion"]["shipId"]["find"]>
+>;
+type Actor = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
+
+/** Claims looked at in one world step. */
+const CLAIMS_PER_STEP = 128;
+const fail = (message: string): never => {
+  throw new SenderError(message);
+};
+const now = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
+const seconds = (ctx: Context, since: bigint) => Number(now(ctx) - since) / 1e6;
+const planOf = (db: unknown, host: Host) => stationStructureFor(db, host)?.plan;
+const poseOf = ({ x, y, heading }: Host): StationPose => ({ x, y, heading });
+
+// ------------------------------------------------------------------ who may ask
+
+/** The pilot in the seat of a flying ship. */
+function pilotOf(ctx: Context) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) throw new SenderError("Character unavailable");
+  if (isDead(ctx, actor.id)) throw new SenderError("You are dead");
+  const seat = ctx.db.constructionPilotSeat.characterId.find(actor.id);
+  if (
+    seat?.shipId !== actor.shipId ||
+    // The seat, access and lease rules of the helm. A radio call needs no engine power, whose
+    // reading a busy server may have let grow older than the helm's 100 ms.
+    !constructionPilotCanControl(
+      {
+        ...constructionPilotRepository(ctx, actor.id),
+        hasOperationalFlight: () => true,
+      },
+      actor.id,
+    )
+  )
+    throw new SenderError("Take the pilot seat first");
+  const motion = ctx.db.shipWorldMotion.shipId.find(actor.shipId);
+  const binding = shipPrefabBinding(ctx.db, actor.shipId);
+  if (!motion || !binding) throw new SenderError("This ship cannot dock here");
+  return { actor, shipId: actor.shipId, motion, binding };
+}
+
+// ------------------------------------------------------------------ claims
+
+const freshClaim = (
+  ctx: Context,
+  shipId: string,
+  characterId: string,
+  stationId: string,
+  wantedBerthId: string,
+): BerthClaim => ({
+  shipId,
+  stationId,
+  berthKey: `hold/${shipId}`,
+  berthId: "",
+  wantedBerthId,
+  entryId: "",
+  kind: "",
+  characterId,
+  phase: "hold",
+  collarM: 0,
+  shiftM: 0,
+  fromX: 0,
+  fromY: 0,
+  fromVx: 0,
+  fromVy: 0,
+  fromHeading: 0,
+  fromOmega: 0,
+  toX: 0,
+  toY: 0,
+  toHeading: 0,
+  moveSeconds: 0,
+  collarOut: false,
+  doorOpened: false,
+  queuedMicros: now(ctx),
+  phaseMicros: now(ctx),
+  expiresMicros: 0n,
+  revision: 1n,
+});
+function reserve(ctx: Context, claim: BerthClaim, fit: BerthFit): BerthClaim {
+  return {
+    ...claim,
+    berthKey: `${claim.stationId}/${fit.berthId}`,
+    berthId: fit.berthId,
+    entryId: fit.entryId,
+    kind: fit.kind,
+    phase: "assigned",
+    collarM: fit.collarM,
+    shiftM: fit.shiftM,
+    toX: fit.pose.x,
+    toY: fit.pose.y,
+    toHeading: fit.pose.heading,
+    phaseMicros: now(ctx),
+    expiresMicros: now(ctx) + STATION_DOCKING.reservationMicros,
+  };
+}
+function save(ctx: Context, claim: BerthClaim, change: Partial<BerthClaim>) {
+  const row = { ...claim, ...change, revision: claim.revision + 1n };
+  ctx.db.stationBerthClaim.shipId.update(row);
+  return row;
+}
+/** Reservations and places in the queue end by themselves: "gone" when this one just did. */
+function pilotWaits(
+  ctx: Context,
+  claim: BerthClaim,
+  distance: number,
+): "here" | "absent" | "gone" {
+  const D = STATION_DOCKING,
+    time = now(ctx),
+    pilot = ctx.db.character.id.find(claim.characterId),
+    here = !!pilot?.connected && pilot.shipId === claim.shipId,
+    limit =
+      claim.phase === "assigned" ? claim.phaseMicros + D.reservationMicros : 0n;
+  // For an absent pilot the end comes closer; it moves back when they return.
+  let ends = claim.expiresMicros;
+  if (here) ends = limit;
+  else if (!ends || ends > time + D.absentMicros) ends = time + D.absentMicros;
+  const over =
+    here && distance <= D.reservationKeepM
+      ? limit > 0n && time >= claim.phaseMicros + D.reservationMaxMicros
+      : ends > 0n && time >= ends;
+  if (over) {
+    ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+    return "gone";
+  }
+  if (ends !== claim.expiresMicros)
+    ctx.db.stationBerthClaim.shipId.update({ ...claim, expiresMicros: ends });
+  return here ? "here" : "absent";
+}
+const fitOf = (
+  plan: StationPlan,
+  claim: Pick<BerthClaim, "berthId">,
+  ship: ShipDockProfile,
+) => {
+  const result = fitBerth(plan, claim.berthId, ship);
+  return result.ok ? result.fit : undefined;
+};
+
+/** Another ship stands where this one would be held, with or without a reservation. */
+function obstructed(
+  ctx: Context,
+  host: Host,
+  fit: BerthFit,
+  shipId: string,
+  radiusM: number,
+) {
+  const [x, y] = stationToWorld(poseOf(host), [fit.pose.x, fit.pose.y]);
+  let seen = 0;
+  for (const other of ctx.db.shipWorldMotion.by_system.filter(host.systemId)) {
+    if (++seen > 128) break;
+    if (other.shipId === shipId) continue;
+    const distance = Math.hypot(other.x - x, other.y - y);
+    if (distance > 80) continue;
+    // A neighbour held at its own berth is in its own slot.
+    if (berthHoldsShip(berthClaimOf(ctx.db, other.shipId)?.phase ?? ""))
+      continue;
+    const size = shipPrefabBinding(ctx.db, other.shipId)?.eva.radiusM ?? 10;
+    if (distance < 0.6 * (radiusM + size)) return true;
+  }
+  return false;
+}
+
+/** The first berth this claim can have now, or undefined. */
+function chooseBerth(
+  ctx: Context,
+  host: Host,
+  plan: StationPlan,
+  claim: BerthClaim,
+  binding: ShipPrefabBinding,
+): BerthFit | undefined {
+  const ship = shipDockingProfile(binding);
+  let offers = berthOffers(
+    plan,
+    ship,
+    berthTraffic(ctx.db, host.stationId, claim.shipId),
+  );
+  for (;;) {
+    const berthId = assignBerth(offers, claim.wantedBerthId);
+    if (!berthId) return;
+    const fit = fitOf(plan, { berthId }, ship);
+    if (fit && !obstructed(ctx, host, fit, claim.shipId, binding.eva.radiusM))
+      return fit;
+    offers = offers.filter((offer) => offer.berthId !== berthId);
+  }
+}
+
+// ------------------------------------------------------------------ reducers
+
+/** Ask traffic control for a berth. An empty `berthId` means any that fits. */
+export function requestStationBerth(
+  ctx: Context,
+  args: { stationId: string; berthId: string; operationId: string },
+) {
+  const { actor, shipId, motion, binding } = pilotOf(ctx);
+  const request = JSON.stringify({ kind: "station_berth_request", ...args });
+  if (checkReceipt(ctx, actor.id, args.operationId, request)) return;
+  const host = ctx.db.stationPlanHost.stationId.find(args.stationId);
+  const plan = host && planOf(ctx.db, host);
+  if (!host || !plan || !stationKnownTo(ctx.db, host, ctx.sender))
+    throw new SenderError("No such station");
+  if (
+    motion.systemId !== host.systemId ||
+    distanceToStation(ctx.db, host, motion) > STATION_DOCKING.requestRangeM
+  )
+    fail("Fly closer to the station first");
+  if (shipsDockedTo(ctx.db, shipId)) fail("Undock from the other ship first");
+  const old = berthClaimOf(ctx.db, shipId);
+  if (old && old.phase !== "hold" && old.phase !== "assigned")
+    fail("Your ship is still at its berth");
+  const ship = shipDockingProfile(binding);
+  const wanted = shipBerths(plan).find(({ id }) => id === args.berthId);
+  if (wanted?.kind === "cargo") {
+    if (!ship.cargoDoors?.length) fail(BERTH_REFUSAL_TEXT["no-cargo-door"]);
+  } else if (!ship.airlocks.length)
+    fail("This ship has no airlock that can open to a station");
+  const open = berthOffers(plan, ship, {
+    taken: new Set(),
+    closed: new Set(),
+  }).filter(
+    ({ berthId, kind, state }) =>
+      state !== "unfit" &&
+      (args.berthId ? berthId === args.berthId : kind !== "cargo"),
+  );
+  if (!open.length)
+    fail(
+      args.berthId
+        ? "That berth does not fit your ship"
+        : "No berth here fits your ship",
+    );
+  let claim = freshClaim(ctx, shipId, actor.id, host.stationId, args.berthId);
+  // Asking again keeps the place in the queue.
+  if (old?.phase === "hold" && old.stationId === host.stationId)
+    claim = { ...claim, queuedMicros: old.queuedMicros };
+  const fit = chooseBerth(ctx, host, plan, claim, binding);
+  if (fit) claim = reserve(ctx, claim, fit);
+  else {
+    let waiting = 0;
+    for (const other of ctx.db.stationBerthClaim.by_station.filter(
+      host.stationId,
+    ))
+      if (other.phase === "hold" && other.shipId !== shipId) waiting++;
+    if (waiting >= STATION_DOCKING.holdLimit)
+      fail("Too many ships are waiting. Try again later");
+  }
+  if (old)
+    ctx.db.stationBerthClaim.shipId.update({
+      ...claim,
+      revision: old.revision + 1n,
+    });
+  else ctx.db.stationBerthClaim.insert(claim);
+  writeReceipt(
+    ctx,
+    actor.id,
+    args.operationId,
+    request,
+    shipId,
+    claim.revision,
+  );
+}
+
+/** Give up a reservation or a place in the queue. */
+export function cancelStationBerth(
+  ctx: Context,
+  args: { operationId: string },
+) {
+  const { actor, shipId } = pilotOf(ctx);
+  const request = JSON.stringify({ kind: "station_berth_cancel" });
+  if (checkReceipt(ctx, actor.id, args.operationId, request)) return;
+  const claim = berthClaimOf(ctx.db, shipId);
+  if (claim) {
+    if (claim.phase !== "hold" && claim.phase !== "assigned")
+      fail("Your ship is still at its berth");
+    ctx.db.stationBerthClaim.shipId.delete(shipId);
+  }
+  writeReceipt(ctx, actor.id, args.operationId, request, shipId, 0n);
+}
+
+/** Leave the berth: doors shut, collar back, pushed out. */
+export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
+  const { actor, shipId, binding } = pilotOf(ctx);
+  const request = JSON.stringify({ kind: "station_berth_leave" });
+  if (checkReceipt(ctx, actor.id, args.operationId, request)) return;
+  const claim = berthClaimOf(ctx.db, shipId);
+  if (claim?.phase !== "docked")
+    throw new SenderError("Your ship is not docked");
+  const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
+  const plan = host && planOf(ctx.db, host);
+  if (
+    host &&
+    plan &&
+    claim.kind !== "cargo" &&
+    someoneBetween(ctx, plan, claim, binding)
+  )
+    fail(
+      claim.kind === "bay"
+        ? "Someone is in the doorway"
+        : "Someone is in the collar",
+    );
+  if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, shipId))
+    fail("A crate is in the beams. Wait, or take it back");
+  const { revision } = save(ctx, claim, {
+    phase: "releasing",
+    collarOut: false,
+    phaseMicros: now(ctx),
+  });
+  commandDoor(ctx, binding, claim.entryId, "close");
+  recordLifecycleEvent(
+    ctx,
+    { objectId: shipId, objectKind: "ship" },
+    "object.updated",
+    { causationId: `undock:${args.operationId}`, actorId: actor.id },
+    {
+      action: "ship.left-station",
+      stationId: claim.stationId,
+      berthId: claim.berthId,
+    },
+  );
+  writeReceipt(ctx, actor.id, args.operationId, request, shipId, revision);
+}
+
+function someoneBetween(
+  ctx: Context,
+  plan: StationPlan,
+  claim: BerthClaim,
+  binding: ShipPrefabBinding,
+) {
+  const berth = shipBerths(plan).find(({ id }) => id === claim.berthId);
+  const entry = binding.eva.entries.find(({ id }) => id === claim.entryId);
+  if (!berth || !entry) return false;
+  const f = berthFrame(plan, berth),
+    dock = stationDockDeck(plan);
+  const door = shipToStation(
+    { x: claim.toX, y: claim.toY, heading: claim.toHeading },
+    entry.hatch,
+  );
+  for (const { deck, x, y } of stationPeople(ctx, claim.stationId))
+    if (
+      deck === dock &&
+      (Math.hypot(x - door[0], y - door[1]) < 1.6 ||
+        inCollar(f, { ...claim, kind: berth.kind }, [x, y], 0.5))
+    )
+      return true;
+  return false;
+}
+
+/** Traffic control closes or opens a berth. A ship that is already there may stay and leave. */
+export function setStationBerthClosed(
+  ctx: Context,
+  args: {
+    operationId: string;
+    stationId: string;
+    berthId: string;
+    closed: boolean;
+  },
+) {
+  requireShipOperator(ctx);
+  const { db } = ctx,
+    kind = "set-station-berth-closed",
+    request = archiveJson(args);
+  if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
+  const host = db.stationPlanHost.stationId.find(args.stationId),
+    plan = host && planOf(ctx.db, host);
+  if (!plan || !shipBerths(plan).some(({ id }) => id === args.berthId))
+    throw new SenderError("Unknown berth");
+  const key = `${args.stationId}/${args.berthId}`,
+    old = db.stationBerthState.key.find(key);
+  const row = {
+    key,
+    stationId: args.stationId,
+    berthId: args.berthId,
+    closed: args.closed,
+    revision: (old?.revision ?? 0n) + 1n,
+    updatedMicros: now(ctx),
+  };
+  if (old) db.stationBerthState.key.update(row);
+  else db.stationBerthState.insert(row);
+  db.shipOperatorOperation.insert({
+    operationId: args.operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: archiveJson({
+      before: old?.closed ?? false,
+      after: row.closed,
+    }),
+    createdMicros: now(ctx),
+  });
+}
+
+// ------------------------------------------------------------------ the ship's door
+
+/** Work the ship's door at the collar. True once it stands as asked. */
+function commandDoor(
+  ctx: Context,
+  binding: ShipPrefabBinding,
+  entryId: string,
+  command: "open" | "close",
+): boolean {
+  const { logic, shipId } = binding;
+  const door = logic?.doors.find(({ doorId }) => doorId === entryId);
+  if (!logic || !door) return true;
+  const isOpen = () => !!logicDoorOpen(ctx.db, binding, entryId);
+  if (isOpen() === (command === "open")) return true;
+  if (command === "open") {
+    // An airlock that is out of air fills first; its inner door opens by itself.
+    const entry = binding.eva.entries.find(({ id }) => id === entryId);
+    for (const chamber of logic.chambers) {
+      if (chamber.room !== entry?.room) continue;
+      const lock = logicDeviceState(ctx.db, binding, chamber.controllerId);
+      if (lock?.kind !== "airlock-controller" || lock.phase === "pressurised")
+        continue;
+      if (lock.phase === "vacuum")
+        signalShipLogic(ctx, shipId, chamber.controllerId, "open_inner");
+      return false;
+    }
+  }
+  signalShipLogic(ctx, shipId, door.deviceId, "command", command);
+  return isOpen() === (command === "open");
+}
+
+// ------------------------------------------------------------------ world step
+
+/** After the physics step: move, hold and release ships, then serve the queues. */
+export function stepStationBerths(ctx: Context) {
+  if (!ctx.db.stationBerthClaim) return;
+  const claims: BerthClaim[] = [];
+  for (const claim of ctx.db.stationBerthClaim.iter()) {
+    if (claims.length >= CLAIMS_PER_STEP) break;
+    claims.push(claim);
+  }
+  if (!claims.length) return;
+  claims.sort((a, b) => (a.shipId < b.shipId ? -1 : 1));
+  const waiting: BerthClaim[] = [];
+  for (const claim of claims) {
+    const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
+    const plan = host && planOf(ctx.db, host);
+    const motion = ctx.db.shipWorldMotion.shipId.find(claim.shipId);
+    const binding = shipPrefabBinding(ctx.db, claim.shipId);
+    if (!plan || !motion || !binding || motion.systemId !== host.systemId) {
+      ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+      continue;
+    }
+    if (claim.phase === "hold") {
+      if (
+        distanceToStation(ctx.db, host, motion) >
+        STATION_DOCKING.requestRangeM * 1.5
+      )
+        ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+      else if (pilotWaits(ctx, claim, Infinity) === "here") waiting.push(claim);
+    } else stepClaim(ctx, host, plan, claim, motion, binding);
+  }
+  waiting.sort((a, b) =>
+    a.queuedMicros === b.queuedMicros
+      ? a.shipId < b.shipId
+        ? -1
+        : 1
+      : a.queuedMicros < b.queuedMicros
+        ? -1
+        : 1,
+  );
+  // Twice a second is soon enough for ships that wait.
+  if (!waiting.length || (now(ctx) / 50_000n) % 10n) return;
+  for (const claim of waiting) {
+    const host = ctx.db.stationPlanHost.stationId.find(claim.stationId)!;
+    const fit = chooseBerth(
+      ctx,
+      host,
+      planOf(ctx.db, host)!,
+      claim,
+      shipPrefabBinding(ctx.db, claim.shipId)!,
+    );
+    if (fit) save(ctx, claim, reserve(ctx, claim, fit));
+  }
+}
+
+function stepClaim(
+  ctx: Context,
+  host: Host,
+  plan: StationPlan,
+  claim: BerthClaim,
+  motion: Motion,
+  binding: ShipPrefabBinding,
+) {
+  const D = STATION_DOCKING;
+  const berth = shipBerths(plan).find(({ id }) => id === claim.berthId);
+  if (!berth) {
+    ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+    return;
+  }
+  const f = berthFrame(plan, berth);
+  const target: StationPose = {
+    x: claim.toX,
+    y: claim.toY,
+    heading: claim.toHeading,
+  };
+  const ship = motionInStation(host, motion);
+  const distance = Math.hypot(ship.x - target.x, ship.y - target.y);
+  const elapsed = seconds(ctx, claim.phaseMicros);
+  switch (claim.phase) {
+    case "assigned": {
+      if (ctx.db.stationBerthState.key.find(claim.berthKey)?.closed) {
+        // Back to the head of the queue; another berth may be free at once.
+        save(ctx, claim, {
+          ...freshClaim(
+            ctx,
+            claim.shipId,
+            claim.characterId,
+            claim.stationId,
+            "",
+          ),
+          queuedMicros: claim.queuedMicros,
+        });
+        return;
+      }
+      if (pilotWaits(ctx, claim, distance) !== "here") return;
+      const fit = fitOf(plan, claim, shipDockingProfile(binding));
+      if (!fit) {
+        ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+        return;
+      }
+      const transit = ctx.db.shipTransit?.shipId.find(claim.shipId);
+      if (
+        (transit && transit.reason === "") ||
+        shipsDockedTo(ctx.db, claim.shipId) ||
+        captureProblem(f, fit, ship)
+      )
+        return;
+      zeroShipPilotInputs(ctx, claim.shipId);
+      save(ctx, claim, {
+        phase: "clamping",
+        phaseMicros: now(ctx),
+        fromX: ship.x,
+        fromY: ship.y,
+        fromVx: ship.vx,
+        fromVy: ship.vy,
+        fromHeading: ship.heading,
+        fromOmega: ship.omega,
+        moveSeconds: clampMove(ship, target).seconds,
+      });
+      return;
+    }
+    case "clamping": {
+      const pose = clampPose(
+        {
+          from: {
+            x: claim.fromX,
+            y: claim.fromY,
+            vx: claim.fromVx,
+            vy: claim.fromVy,
+            heading: claim.fromHeading,
+            omega: claim.fromOmega,
+          },
+          to: { ...target, vx: 0, vy: 0, omega: 0 },
+          seconds: claim.moveSeconds,
+        },
+        elapsed,
+      );
+      hold(ctx, host, motion, pose);
+      if (elapsed < claim.moveSeconds) return;
+      save(ctx, claim, { phase: "docked", phaseMicros: now(ctx) });
+      recordLifecycleEvent(
+        ctx,
+        { objectId: claim.shipId, objectKind: "ship" },
+        "object.updated",
+        {
+          causationId: `dock:${claim.shipId}:${claim.phaseMicros}`,
+          actorId: claim.characterId,
+        },
+        {
+          action: "ship.docked-at-station",
+          stationId: claim.stationId,
+          berthId: claim.berthId,
+        },
+      );
+      return;
+    }
+    case "docked": {
+      hold(ctx, host, motion, still(target));
+      if (!claim.collarOut) {
+        if (collarOpen(claim.phase, elapsed))
+          save(ctx, claim, { collarOut: true });
+        return;
+      }
+      // Both doors open together, once. Later the crew may shut theirs.
+      // A cargo door opens to space: that is for the crew to do.
+      if (
+        claim.kind !== "cargo" &&
+        !claim.doorOpened &&
+        commandDoor(ctx, binding, claim.entryId, "open")
+      )
+        save(ctx, claim, { doorOpened: true });
+      return;
+    }
+    case "releasing": {
+      if (logicDoorOpen(ctx.db, binding, claim.entryId)) {
+        // A body in the doorway keeps the door open, and so the ship here.
+        hold(ctx, host, motion, still(target));
+        if (!commandDoor(ctx, binding, claim.entryId, "close"))
+          save(ctx, claim, { phaseMicros: now(ctx) });
+        return;
+      }
+      const push = releaseMove(f, target),
+        t = elapsed - D.collarSeconds;
+      // Only a collar pushes. From a cargo bay that would be into the next lane.
+      const free = berthOpensToSpace(berth.kind);
+      hold(
+        ctx,
+        host,
+        motion,
+        t > 0 && !free ? clampPose(push, t) : still(target),
+      );
+      if (t >= (free ? 0 : push.seconds)) {
+        zeroShipPilotInputs(ctx, claim.shipId);
+        save(ctx, claim, { phase: "departing", phaseMicros: now(ctx) });
+      }
+      return;
+    }
+    case "departing":
+      if (distance > D.clearedM)
+        ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+      return;
+    default:
+      ctx.db.stationBerthClaim.shipId.delete(claim.shipId);
+  }
+}
+const still = (pose: StationPose): StationMotion => ({
+  ...pose,
+  vx: 0,
+  vy: 0,
+  omega: 0,
+});
+/** Put the ship there, without a write when it already is. */
+function hold(ctx: Context, host: Host, motion: Motion, at: StationMotion) {
+  const pose = motionInWorld(host, at);
+  if (
+    pose.x !== motion.x ||
+    pose.y !== motion.y ||
+    pose.vx !== motion.vx ||
+    pose.vy !== motion.vy ||
+    pose.heading !== motion.heading ||
+    pose.omega !== motion.omega
+  )
+    updateShipWorldPose(ctx, motion, pose);
+}
+
+// ------------------------------------------------------------------ walking across
+
+/**
+ * Ship to station, asked before a walker would step out into space. "none": this door does not lead to
+ * a station. "stay": it does, but not now. "ashore": the walker stands on the station, at the same
+ * point of the world.
+ */
+export function tryStepAshore(
+  ctx: Context,
+  actor: Actor,
+  entry: ReturnType<typeof evaExitThrough> & object,
+): "none" | "stay" | "ashore" {
+  const claim = berthClaimOf(ctx.db, actor.shipId);
+  if (!claim || !berthHoldsShip(claim.phase) || claim.kind === "cargo")
+    return "none";
+  const bay = claim.kind === "bay";
+  // The other doors of a ship at a collar open to space. In a bay every door has floor outside.
+  if (!bay && entry.id !== claim.entryId) return "none";
+  if (claim.phase !== "docked" || !claim.collarOut) return "stay";
+  const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
+  const plan = host && planOf(ctx.db, host);
+  if (!plan) return "stay";
+  const [x, y] = shipToStation(
+    { x: claim.toX, y: claim.toY, heading: claim.toHeading },
+    [actor.localX, actor.localY],
+  );
+  return placeOnStation(ctx, actor.id, claim.stationId, {
+    deck: stationDockDeck(plan),
+    x,
+    y,
+  })
+    ? "ashore"
+    : "stay";
+}
+
+/** Station to ship, asked before each step of a walker on a station. */
+export function tryBoardFromStation(
+  ctx: Context,
+  actor: Actor,
+  walk: { dx: number; dy: number },
+): boolean {
+  const visit = ctx.db.stationVisit?.characterId.find(actor.id);
+  if (!visit || visit.stationId !== actor.shipId) return false;
+  const host = ctx.db.stationPlanHost.stationId.find(visit.stationId);
+  const plan = host && planOf(ctx.db, host);
+  if (!plan || visit.deck !== stationDockDeck(plan)) return false;
+  const board = berthBoarding(
+    berthedShips(ctx.db, visit.stationId),
+    [actor.localX, actor.localY],
+    [walk.dx, walk.dy],
+  );
+  if (!board) return false;
+  const [x, y] = board.point,
+    { shipId } = board.ship;
+  const access = ownedDeckAccess(
+    ctx,
+    { ...actor, shipId: visit.returnShipId },
+    shipId,
+  );
+  if (!access) return false;
+  // Walk on until the ship's own floor holds the body here, so nobody is moved.
+  const spot = freeDeckSpot(
+    ctx,
+    actor,
+    access.instance,
+    access.deck,
+    {
+      characterId: actor.id,
+      visitId: visit.visitId,
+      instanceId: shipId,
+      deckId: access.deck.id,
+      returnShipId: "",
+      returnX: 0,
+      returnY: 0,
+      revision: 0n,
+    },
+    [x, y],
+  );
+  if (!spot || spot.x !== x || spot.y !== y) return false;
+  return returnToShip(ctx, actor.id, { shipId, x, y });
+}
+
+// ------------------------------------------------------------------ views
+
+/** Berths that are closed, reserved or in use at the stations of the viewer's system. */
+export function visibleStationBerths(ctx: ReadContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
+    admission = actor && ctx.db.worldAdmission.characterId.find(actor.id);
+  if (!admission) return [];
+  const rows = [];
+  for (const host of ctx.db.stationPlanHost.by_system.filter(
+    admission.systemId,
+  )) {
+    if (!stationKnownTo(ctx.db, host, ctx.sender)) continue;
+    const used = new Set<string>();
+    for (const claim of ctx.db.stationBerthClaim.by_station.filter(
+      host.stationId,
+    )) {
+      if (!claim.berthId) continue;
+      used.add(claim.berthId);
+      rows.push({
+        key: `${host.stationId}/${claim.berthId}`,
+        stationId: host.stationId,
+        berthId: claim.berthId,
+        state: claim.phase,
+        // A reservation names nobody. A ship at the berth can be seen anyway.
+        shipId: claim.phase === "assigned" ? "" : claim.shipId,
+        collarM: claim.collarM,
+        shiftM: claim.shiftM,
+        phaseMicros: claim.phaseMicros,
+        revision: claim.revision,
+      });
+    }
+    for (const row of ctx.db.stationBerthState.by_station.filter(
+      host.stationId,
+    ))
+      if (row.closed && !used.has(row.berthId))
+        rows.push({
+          key: row.key,
+          stationId: row.stationId,
+          berthId: row.berthId,
+          state: "closed",
+          shipId: "",
+          collarM: 0,
+          shiftM: 0,
+          phaseMicros: row.updatedMicros,
+          revision: row.revision,
+        });
+  }
+  return rows;
+}
+
+/** The visits of the ship the viewer is on, and of their own ships. */
+export function ownStationBerths(ctx: ReadContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor) return [];
+  const ships = new Set([actor.shipId]);
+  for (const ship of ctx.db.ship.by_owner.filter(ctx.sender)) {
+    if (ships.size > 64) break;
+    ships.add(ship.id);
+  }
+  return [...ships].flatMap((shipId) => {
+    const claim = berthClaimOf(ctx.db, shipId);
+    if (!claim) return [];
+    let queue = 0;
+    if (claim.phase === "hold")
+      for (const other of ctx.db.stationBerthClaim.by_station.filter(
+        claim.stationId,
+      ))
+        if (other.phase === "hold" && other.queuedMicros <= claim.queuedMicros)
+          queue++;
+    return [
+      {
+        shipId,
+        stationId: claim.stationId,
+        berthId: claim.berthId,
+        entryId: claim.entryId,
+        phase: claim.phase,
+        queue,
+        collarM: claim.collarM,
+        shiftM: claim.shiftM,
+        toX: claim.toX,
+        toY: claim.toY,
+        toHeading: claim.toHeading,
+        moveSeconds: claim.moveSeconds,
+        phaseMicros: claim.phaseMicros,
+        expiresMicros: claim.expiresMicros,
+        revision: claim.revision,
+      },
+    ];
+  });
+}

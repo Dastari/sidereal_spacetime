@@ -506,7 +506,11 @@ function buildView(
           scene,
           parent,
           nativeDoors.map(componentAccessPlacement),
-          { pack: HULL_ACCESS_DOORS, fetchBytes: publishedShipAccessBytes },
+          {
+            pack: HULL_ACCESS_DOORS,
+            theme: doc.theme,
+            fetchBytes: publishedShipAccessBytes,
+          },
         );
         if (disposed) {
           doors.dispose();

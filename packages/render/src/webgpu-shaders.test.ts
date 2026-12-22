@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -54,10 +54,11 @@ import {
 } from "./environment/stellar-convection";
 import type { SurfaceGeometry } from "./environment/planet-terrain";
 
-import { createHandheldFeedback } from "./equipment/handheld-impact";
 import { createCombatBatch } from "./ship-activation-batch";
 import { createFeelPlayer } from "./weapon-feel/player";
 import { createFogVolume } from "./environment/fog-volume";
+import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
+import { createSignalBars } from "./signal-lights";
 
 let harness: WebGPUShaderHarness;
 beforeAll(async () => {
@@ -125,6 +126,46 @@ function surface(): SurfaceGeometry {
 }
 
 describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () => {
+  it("compiles the pattern in the shared paint", async () => {
+    const scene = sceneWithCamera();
+    const paint = new PBRMaterial("painted-hull", scene);
+    new PatternPaint(paint, {
+      kind: "checker",
+      a: [1, 1, 1],
+      b: [0, 0, 0.1],
+      rows: 2,
+      cell: { ship: 0.5, drone: 0.04, crew: 0.0625, station: 0.25 },
+    });
+    const mesh = CreateBox("plate", {}, scene);
+    mesh.material = paint;
+    mesh.setVerticesData(
+      PATTERN_ATTRIBUTE,
+      new Float32Array(mesh.getTotalVertices() * 3),
+      false,
+      3,
+    );
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "surface pattern");
+    expect(modules).toBeGreaterThan(0);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the signal light bars", async () => {
+    const scene = sceneWithCamera();
+    const bars = createSignalBars(scene, {
+      left: [1, 0, 0],
+      right: [0, 0, 1],
+      centre: [1, 1, 1],
+    });
+    bars.set([{ matrix: Matrix.Identity(), state: "alarm" }]);
+    bars.update(0, false);
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "signal light bars");
+    expect(modules).toBeGreaterThan(0);
+    bars.dispose();
+    scene.dispose();
+  }, 30_000);
+
   it("compiles the shared animated cabin glass and printed signs", async () => {
     const scene = sceneWithCamera();
     const glass = new StandardMaterial("instrument", scene, true);
@@ -172,10 +213,9 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     feel.dispose();
     scene.dispose();
   });
-  it("compiles handheld radiance, missile smoke and spatial fog", async () => {
+  it("compiles missile smoke and spatial fog", async () => {
     const scene = sceneWithCamera(),
       root = new TransformNode("ship", scene);
-    const feedback = createHandheldFeedback(scene, root);
     createCombatBatch(scene);
     const fog = createFogVolume(scene, root);
     fog.setRegion({
@@ -200,8 +240,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     fog.update(0, 0, 0);
     const { failures, glsl } = await compileScene(scene);
     expectClean(failures, "combat and fog shaders");
-    expect(glsl).toBeGreaterThanOrEqual(4);
-    feedback.dispose();
+    expect(glsl).toBeGreaterThanOrEqual(2);
     fog.dispose();
     scene.dispose();
   });

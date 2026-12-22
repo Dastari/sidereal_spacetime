@@ -178,7 +178,7 @@ const BASE_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
   },
 };
 
-/** Every handheld weapon. The military and legendary guns copy the rules of the weapon they stand beside. */
+/** Every handheld weapon. The military and Unique guns copy the rules of the weapon they stand beside. */
 export const LAB_WEAPONS: Readonly<Record<string, WeaponDefinition>> = {
   ...BASE_WEAPONS,
   ...Object.fromEntries(

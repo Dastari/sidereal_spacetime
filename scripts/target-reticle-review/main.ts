@@ -99,6 +99,7 @@ const state: GameUIState = {
   pending: false,
   vistaId: "",
   reducedMotion: false,
+  reducedFlash: false,
   destinations: [],
 };
 const nothing = () => {};
@@ -109,6 +110,7 @@ const actions: GameUIActions = {
   rename: nothing,
   vista: nothing,
   motion: nothing,
+  flash: nothing,
   camera: nothing,
   focusDestination: nothing,
   crew: nothing,
