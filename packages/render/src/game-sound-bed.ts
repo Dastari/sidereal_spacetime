@@ -1,15 +1,10 @@
 import type { SoundState } from "./game-sound";
-import { createDriveRumble } from "./game-sound-drive";
 
 type Source = AudioBufferSourceNode | OscillatorNode;
 
 // Long independent phrases are envelopes at 32 Hz, not streams of sampled
 // music. The audio clock keeps playing them through stalls in the render loop.
-export function createBeds(
-  ctx: BaseAudioContext,
-  music: AudioNode,
-  ambience: AudioNode,
-) {
+export function createBeds(ctx: BaseAudioContext, music: AudioNode) {
   const sources: Source[] = [];
   function gain(output: AudioNode, value = 0) {
     const g = ctx.createGain();
@@ -142,47 +137,6 @@ export function createBeds(
     [3, 6],
     [32, 9],
   ]);
-  // Filtered air and machinery rumble share a single noise buffer. Each
-  // layer runs at a different rate, avoiding a repeated breathing rhythm.
-  const noise = ctx.createBuffer(1, 48000, 16000);
-  const samples = noise.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  function wind(
-    output: AudioNode,
-    frequency: number,
-    rate: number,
-    side: number,
-    q = 0.48,
-  ) {
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.value = frequency;
-    filter.Q.value = q;
-    filter.connect(pan(output, side));
-    loop(filter, noise, rate);
-    return filter;
-  }
-  const air = gain(ambience);
-  wind(air, 310, 1, -0.64);
-  wind(air, 530, 0.91, 0.6);
-  const hull = gain(ambience);
-  wind(hull, 87, 0.84, 0.1, 1.5);
-  tone(gain(hull, 0.15), 58.28, organ);
-  tone(gain(hull, 0.055), 116.83);
-  const suit = gain(ambience);
-  const breath = gain(suit);
-  wind(breath, 680, 0.77, 0.1);
-  motion(breath.gain, 7, (t) => 0.25 + 0.65 * Math.sin((t * Math.PI) / 7) ** 4);
-  const drive = gain(ambience);
-  const motor = tone(gain(drive, 0.17), 47, organ);
-  const roar = wind(drive, 174, 1.13, -0.19);
-  const thrust = gain(ambience);
-  const jet = wind(thrust, 740, 1.31, 0.23);
-  const cruise = gain(ambience);
-  tone(gain(cruise, 0.24), 147);
-  wind(cruise, 340, 1.45, -0.58, 1.4);
-  wind(cruise, 448, 1.24, 0.58, 1.6);
-
   for (const node of sources) node.start();
   const last = new Map<AudioParam, number>();
   const target = (param: AudioParam, value: number, time = 0.45) => {
@@ -190,55 +144,21 @@ export function createBeds(
     last.set(param, value);
     param.setTargetAtTime(value, ctx.currentTime, time);
   };
-  const quantize = (v: number) =>
-    Number.isFinite(v) ? Math.round(Math.min(1, Math.abs(v)) * 48) / 48 : 0;
-  const engines = createDriveRumble(ctx, ambience, target);
   return {
-    listener: engines.listener,
-    update(state: SoundState) {
-      engines.update(state);
-      const { scene, powered } = state;
-      const eva = scene === "eva",
-        deck = scene === "deck",
-        helm = scene === "helm";
-      const moving = eva || (helm && powered);
-      const throttle = moving ? quantize(state.thrust) : 0;
-      const speed = moving ? quantize(state.speed / (eva ? 14 : 80)) : 0;
+    update({ scene }: SoundState) {
       target(
         score.gain,
-        scene === "menu" ? 1 : eva ? 0.94 : helm ? 0.77 : 0.62,
+        scene === "menu"
+          ? 1
+          : scene === "eva"
+            ? 0.94
+            : scene === "helm"
+              ? 0.77
+              : 0.62,
         1.5,
       );
-      target(
-        air.gain,
-        scene === "menu" ? 0.015 : eva ? 0.003 : powered ? 0.044 : 0.013,
-      );
-      target(
-        hull.gain,
-        powered
-          ? deck
-            ? 0.095
-            : helm
-              ? 0.056
-              : scene === "training"
-                ? 0.038
-                : 0
-          : 0,
-      );
-      target(suit.gain, eva ? 0.046 : 0);
-      target(
-        drive.gain,
-        helm && powered ? 0.043 + speed * 0.067 + throttle * 0.126 : 0,
-        0.17,
-      );
-      target(motor.frequency, 47 + speed * 26 + throttle * 19, 0.36);
-      target(roar.frequency, 158 + throttle * 187, 0.21);
-      target(thrust.gain, throttle * (eva ? 0.102 : 0.064), 0.063);
-      target(jet.frequency, (eva ? 1710 : 760) + throttle * 478, 0.109);
-      target(cruise.gain, helm && powered && state.cruise ? 0.094 : 0, 0.54);
     },
     dispose() {
-      engines.dispose();
       for (const node of sources) {
         node.stop();
         node.disconnect();

@@ -106,7 +106,7 @@ def lanes(p, x0, x1, y=0.5, z=0.0, low=False):
     for i, (slot, shade) in enumerate((("accent", 1), ("dark", 1), ("trim", 1), ("metal", 0.3), ("dark", 1))):
         c = y - 0.112 + i * 0.056
         p.tube(slot, [(x0, c, z + CABLE + 0.03), (x1, c, z + CABLE + 0.03)], 0.026, n, caps=False, shade=shade)
-    for dy, r, slot, shade in ((0.30, 0.065, "metal", 0.6), (-0.27, 0.05, "accent", 1), (-0.40, 0.05, "trim", 1)):
+    for dy, r, slot, shade in ((0.30, 0.065, "metal", 0.6), (-0.27, 0.05, "yellow", 1), (-0.40, 0.05, "trim", 1)):
         p.tube(slot, [(x0, y + dy, z + PIPES), (x1, y + dy, z + PIPES)], r, n + 1, caps=False, shade=shade)
 
 
@@ -155,7 +155,7 @@ def _(p):
         p.plate("dark", x, 0.70, x + 0.12, 0.80, 0.003, 0.03, "top")
     for i in range(3):
         a = 0.30 + i * 0.14
-        p.flat("accent", [(a, 0.18), (a + 0.06, 0.18), (a + 0.12, 0.28), (a + 0.06, 0.28)], 0, 0, 0.003, "top")
+        p.flat("yellow", [(a, 0.18), (a + 0.06, 0.18), (a + 0.12, 0.28), (a + 0.06, 0.28)], 0, 0, 0.003, "top")
     studs(p, [(x, y) for x in (0.15, 0.85) for y in (0.15, 0.85)])
 
 
@@ -187,7 +187,7 @@ def swept(p, paths):
         p.tube(slot, [(x, y, z) for x, y in fillet(pts, 0.22, steps=4)], r, 8, caps=False, shade=shade)
 
 
-LANES = (("metal", 0.30, 0.065, 0.6), ("accent", -0.27, 0.05, 1.0), ("trim", -0.40, 0.05, 1.0))
+LANES = (("metal", 0.30, 0.065, 0.6), ("yellow", -0.27, 0.05, 1.0), ("trim", -0.40, 0.05, 1.0))
 
 
 @piece("service.turn", (1, 1, -1), "Service run turning from west to north")
@@ -269,7 +269,7 @@ for size, n in SIZES.items():
         p.prism("metal", octagon(i, i, n - i, n - i, c * 0.7), 0.26, 0.28, "z", 0.008, 1, G, skip_ends="0")
         for x in (i + 0.13, n - i - 0.13):
             for y in (i + 0.13, n - i - 0.13):
-                p.box("accent", (x - 0.06, x + 0.06), (y - 0.06, y + 0.06), (0.28, 0.32), 0.012, skip="d")
+                p.box("yellow", (x - 0.06, x + 0.06), (y - 0.06, y + 0.06), (0.28, 0.32), 0.012, skip="d")
         for k in range(n):
             # One service stub in each cell of the back edge: where the lanes come up.
             p.box("dark", (k + 0.36, k + 0.64), (n - 0.10, n + 0.0), (0, 0.13), 0.01, skip="db")
@@ -300,5 +300,5 @@ def _(p):
     for k in range(4):
         p.box("metal", (0.31 + k * 0.10, 0.38 + k * 0.10), (-0.315, -0.30), (1.56, 1.72), 0, skip="b", shade=0.7)
         p.plate("emit_b" if k != 2 else "emit_a", 0.325 + k * 0.10, 1.76, 0.365 + k * 0.10, 1.785, -0.304, 0)
-    p.box("accent", (0.34, 0.66), (-0.308, -0.30), (1.20, 1.28), 0, skip="b")
+    p.box("yellow", (0.34, 0.66), (-0.308, -0.30), (1.20, 1.28), 0, skip="b")
     p.tube("metal", [(0.5, -0.19, 1.88), (0.5, -0.19, 3.40)], 0.035, 6, caps=False, shade=0.5)

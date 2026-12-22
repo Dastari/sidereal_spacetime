@@ -19,7 +19,7 @@ for w in (1, 2, 3, 4):
             p.box("metal", x, (0.02, TREAD + 0.02), (-RISER - 0.03, -0.05), 0, skip="lrub", shade=GRAPHITE * 0.7)
             p.box("primary", (x[0] + 0.02, x[1] - 0.02), (-0.012, 0.035), (-0.004, 0.003), 0, skip="dlrb", shade=0.8)
             if lit:
-                p.box("emit_b", (x[0] + 0.12, x[1] - 0.12), (0.004, 0.02), (-0.105, -0.075), 0, skip="lrb")
+                p.box("emit_b", (x[0] + 0.12, x[1] - 0.12), (0.004, 0.02), (-0.105, -0.075), 0, skip="lrb", shade=0.4)
 
 
 def slanted(p, slot, y0, y1, lo, hi, x0, x1, shade=1.0, ends=False):
@@ -160,7 +160,7 @@ for n in (2, 4, 6):
         out, inn = octagon(-h + 0.24, -h + 0.24, h - 0.24, h - 0.24, 0.12), octagon(-h + 0.29, -h + 0.29, h - 0.29, h - 0.29, 0.10)
         for i in range(8):
             j = (i + 1) % 8
-            p.flat("emit_b" if n < 6 else "accent", [out[i], out[j], inn[j], inn[i]], 0, 0, 0.015, "top", 0.4)
+            p.flat("emit_b" if n < 6 else "yellow", [out[i], out[j], inn[j], inn[i]], 0, 0, 0.015, "top", 0.4)
 
 
 for n in (1, 2, 4):
@@ -179,7 +179,7 @@ for n in (1, 2, 4):
 
 @piece("hoist.post", (0, 0, 2.3), "Corner post of a goods hoist")
 def _(p):
-    p.box("accent", (-0.08, 0.08), (-0.08, 0.08), (0, 2.24), 0.02, 1, skip="d")
+    p.box("yellow", (-0.08, 0.08), (-0.08, 0.08), (0, 2.24), 0.02, 1, skip="d")
     p.box("dark", (-0.10, 0.10), (-0.10, 0.10), (0, 0.30), 0.015, skip="d")
     p.box("metal", (-0.09, 0.09), (-0.09, 0.09), (2.18, 2.30), 0.015, shade=STEEL)
 
@@ -195,7 +195,7 @@ for n in (1, 2):
                 armour(p, "metal", 0.09, 0.10, n - 0.09, top - 0.08, 0.06, -0.03, -0.055, 0.010, 1, STEEL * (0.72 if open_ else 1.0))
                 if not open_:
                     grille(p, n / 2 - 0.25, 0.4, 0.5, 5, -0.055)
-            p.box("accent" if open_ else "secondary", (0, n), (-0.09, 0.09), (top - 0.05, top + 0.04), 0.015, skip="lr")
+            p.box("yellow" if open_ else "secondary", (0, n), (-0.09, 0.09), (top - 0.05, top + 0.04), 0.015, skip="lr")
 
 
 # ---- gates -------------------------------------------------------------------------------------------

@@ -39,6 +39,8 @@ export function chamfer(ui: CanvasUI, r: Rect, cut: number, offset = 0.5) {
 }
 
 export interface TextOptions {
+  /** Smaller sizes to try, down to this one, before the text is cut. */
+  readonly least?: number;
   readonly size?: number;
   readonly color?: string;
   readonly face?: CanvasTypeface;
@@ -93,9 +95,15 @@ export function drawText(
   y: number,
   options: TextOptions = {},
 ) {
-  const size = options.size ?? type.body;
+  let size = options.size ?? type.body;
   const face = options.face ?? "label";
   const spacing = options.tracking ?? 0;
+  while (
+    options.width !== undefined &&
+    size > (options.least ?? size) &&
+    textWidth(ui, text, size, face, spacing) > options.width
+  )
+    size--;
   const shown =
     options.width === undefined
       ? text

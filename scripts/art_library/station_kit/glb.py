@@ -3,8 +3,10 @@
 Each piece becomes one node per level of detail, `<id>.lod0` and `<id>.lod1`, holding one mesh. Faces
 of a see-through or picture part go to a node of their own: `<id>.lod0.clear`, `<id>.lod0.glow`.
 POSITION is in metres, Y up, the front looks to +Z. TEXCOORD_0.x names the paint column, (slot + 0.5) / 16;
-COLOR_0 is the grey shade that multiplies the paint. Facts for code (sockets, leaves, cells) stand in the
-node's `extras`. The same pieces always give the same bytes."""
+TEXCOORD_0.y the paint row, (row + 0.5) / 32: 0 is the paint of the placement, 1 and up are the fixed paints named
+in the scene's `extras.pinned`. COLOR_0 is the grey shade that multiplies the paint, divided by `extras.shadeScale`.
+A part that moves is a node `<id>.lod0.part-<name>` with its `extras.pivot`. Facts for code (sockets, leaves, cells)
+stand in the node's `extras`. The same pieces always give the same bytes."""
 
 import json
 import struct
@@ -13,17 +15,18 @@ from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 
 SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass",
-         "emit_a_mid", "emit_a_low", "emit_b_mid")
+         "emit_a_mid", "emit_a_low", "emit_b_mid", "emit_b_low")
+ROWS = 32  # paint rows a file can name in TEXCOORD_0.y; row 0 is the paint of the placement
 FLOAT, UBYTE, BYTE, USHORT, UINT = 5126, 5121, 5120, 5123, 5125
 
 
-def column(slot, shade):
+def column(slot, shade, scale=1.0):
     """Paint column and shade. Lamps cannot be dimmed by a vertex colour in the game, so they have steps."""
     if slot == "emit_a":
-        slot, shade = ("emit_a" if shade > 0.6 else "emit_a_mid" if shade > 0.2 else "emit_a_low"), 1.0
+        slot, shade = ("emit_a" if shade > 0.6 else "emit_a_mid" if shade > 0.2 else "emit_a_low"), scale
     elif slot == "emit_b":
-        slot, shade = ("emit_b" if shade > 0.6 else "emit_b_mid"), 1.0
-    return SLOTS.index(slot), min(255, round(shade * 255))
+        slot, shade = ("emit_b" if shade > 0.6 else "emit_b_mid" if shade > 0.25 else "emit_b_low"), scale
+    return SLOTS.index(slot), min(255, round(shade / scale * 255))
 
 
 def triangles(points, normal):
@@ -39,15 +42,16 @@ def triangles(points, normal):
     return out
 
 
-def arrays(rows):
-    """Faces (slot, shade, points, normals) as welded vertex and index lists."""
+def arrays(rows, scale=1.0):
+    """Faces (slot, shade, points, normals[, paint row]) as welded vertex and index lists."""
     seen, vertices, index = {}, [], []
-    for slot, shade, points, normals in rows:
-        col, grey = column(slot, shade)
+    for slot, shade, points, normals, *paint in rows:
+        col, grey = column(slot, shade, scale)
+        row = paint[0] if paint else 0
         flat = sum((Vector(n) for n in normals), Vector())
         ids = []
         for p, n in zip(points, normals):
-            key = (round(p[0], 5), round(p[2], 5), round(-p[1], 5), round(n[0] * 127), round(n[2] * 127), round(-n[1] * 127), col, grey)
+            key = (round(p[0], 5), round(p[2], 5), round(-p[1], 5), round(n[0] * 127), round(n[2] * 127), round(-n[1] * 127), col, grey, row)
             if key not in seen:
                 seen[key] = len(vertices)
                 vertices.append(key)
@@ -60,7 +64,8 @@ def arrays(rows):
 
 
 class Writer:
-    def __init__(self):
+    def __init__(self, scale=1.0):
+        self.scale = scale
         self.data, self.views, self.accessors, self.meshes, self.nodes = bytearray(), [], [], [], []
 
     def _view(self, raw, target, stride=None):
@@ -78,7 +83,7 @@ class Writer:
         return len(self.accessors) - 1
 
     def add(self, name, rows, extras=None):
-        v, index = arrays(rows)
+        v, index = arrays(rows, self.scale)
         if not index:
             return 0
         n = len(v)
@@ -88,7 +93,7 @@ class Writer:
             POSITION=self._accessor(pos, FLOAT, n, "VEC3", min=lo, max=hi),
             NORMAL=self._accessor(self._view(b"".join(struct.pack("<4b", *q[3:6], 0) for q in v), 34962, 4), BYTE, n, "VEC3", normalized=True),
             # The column centre in 1/16 steps, exact enough as a normalised byte pair.
-            TEXCOORD_0=self._accessor(self._view(b"".join(struct.pack("<2H", round((q[6] + 0.5) / 16 * 65535), 32768) for q in v), 34962, 4), USHORT, n, "VEC2", normalized=True),
+            TEXCOORD_0=self._accessor(self._view(b"".join(struct.pack("<2H", round((q[6] + 0.5) / 16 * 65535), round((q[8] + 0.5) / ROWS * 65535)) for q in v), 34962, 4), USHORT, n, "VEC2", normalized=True),
             COLOR_0=self._accessor(self._view(b"".join(struct.pack("<4B", q[7], q[7], q[7], 255) for q in v), 34962, 4), UBYTE, n, "VEC4", normalized=True),
         )
         wide = n > 65535
@@ -113,26 +118,27 @@ class Writer:
         path.write_bytes(struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body)
 
 
-def layers(piece):
+def layers(piece, pinned=()):
     """Solid faces, see-through glass, lamps that change colour, and the lit panes that stand in for the glass from far away."""
-    out = {"": [], ".signal": [], ".clear": [], ".glow": [("emit_b", 0.4, pts, ns) for pts, ns in piece.panes]}
+    out = {"": [], ".signal": [], ".clear": [], ".glow": list(piece.panes)}
     for i, slot in enumerate(piece.slots):
         out[".clear" if slot == "glass" else "." + piece.parts[i] if piece.parts[i] else ""].append(
-            (slot, piece.shades[i], [piece.verts[k] for k in piece.faces[i]], piece.normals[i]))
+            (slot, piece.shades[i], [piece.verts[k] for k in piece.faces[i]], piece.normals[i], 1 + pinned.index(piece.paints[i]) if piece.paints[i] else 0))
     return out
 
 
-def write(path, pieces, extras=None):
+def write(path, pieces, extras=None, scale=1.0):
     """pieces: [(id, lod0 Piece, lod1 Piece or None, facts)]. Returns {id: [triangles lod0, triangles lod1]}."""
-    w, counts = Writer(), {}
+    w, counts = Writer(scale), {}
+    pinned = sorted({k for _, near, *_ in pieces for k in near.paints if k})
     for name, near, far, facts in pieces:
         counts[name] = []
         for lod, piece in enumerate((near, far)):
             if piece is None:
                 continue
             n = 0
-            for part, rows in layers(piece).items():
+            for part, rows in layers(piece, pinned).items():
                 n += w.add(f"{name}.lod{lod}{part}", rows, facts if lod == 0 and not part else None)
             counts[name].append(n)
-    w.save(path, dict(schema="sidereal.station-kit/1", slots=list(SLOTS), **(extras or {})))
+    w.save(path, dict(schema="sidereal.station-kit/1", slots=list(SLOTS), **({} if scale == 1 else dict(shadeScale=scale)), **(dict(pinned=pinned) if pinned else {}), **(extras or {})))
     return counts

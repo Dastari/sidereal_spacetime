@@ -48,14 +48,41 @@ for kind, top in (("wall", H), ("tall", TALL)):
     piece(f"face.{kind}.service.2", (2, 0, top), "Wall face with a service plate, handle and vent")(lambda p, top=top: plain(p, 2, top, 1))
 
 
-for n in (1, 2, 4):
+def low(p, n, kind="plain"):
+    """A cut wall: the player looks at its top and, from behind, at its back all the time, so both are finished.
+    The back lies just inside the wall line and is hidden when a second room draws its own half there."""
+    sheet(p, 0, n, 1.0)
+    dado(p, 0, n, 0.96)
+    run(p, "secondary", [(-BACK, 0.98), (-T, 0.98), (-T, 1.05), (-0.08, CUT), (0, CUT)], 0, n)
+    run(p, "primary", [(-0.074, CUT + 0.002), (-0.066, CUT + 0.012), (-0.022, CUT + 0.012), (-0.014, CUT + 0.002)], 0, n)
+    with p.at(n, 0, 0, pi):
+        p.box("metal", (0, n), (0.03, 0.06), (0, CUT), 0, skip="lrudb", shade=GRAPHITE * 0.6)
+        run(p, "secondary", [(0.03, 0.86), (0.0, 0.90), (0.0, CUT)], 0, n)
+        p.box("accent" if kind != "mark" else "yellow", (0, n), (0.012, 0.03), (0.795, 0.845), 0, skip="lrb")
+        for x in range(0, n, 2):
+            w = min(2, n - x)
+            armour(p, "metal", x + 0.03, 0.05, x + w - 0.03, 0.76, 0.08, 0.03, 0.0, 0.012, 1, STEEL * (0.95 if x % 4 else 0.8))
+        if kind == "lamp":
+            for a in (0.35, 1.25):
+                p.box("dark", (a - 0.03, a + 0.43), (-0.002, 0.01), (0.36, 0.48), 0, skip="lrb")
+                p.box("emit_b", (a, a + 0.40), (-0.006, 0.01), (0.39, 0.45), 0, skip="b")
+        elif kind == "vent":
+            for i in range(5):
+                p.box("dark", (0.5, 1.5), (-0.002, 0.01), (0.18 + i * 0.10, 0.23 + i * 0.10), 0, skip="lrudb")
+        elif kind == "mark":
+            for i in range(5):
+                a = 0.60 + i * 0.16
+                p.flat("yellow", [(a, 0.26), (a + 0.08, 0.26), (a + 0.22, 0.54), (a + 0.14, 0.54)], 0, -0.003, 0)
+        elif kind == "case":
+            armour(p, "primary", 0.30, 0.16, 1.05, 0.66, 0.06, 0.01, -0.012, 0.008, 1)
+            p.plate("dark", 1.20, 0.30, 1.62, 0.52, -0.002, 0.03)
+            p.plate("emit_a", 1.24, 0.34, 1.34, 0.48, -0.005, 0.01, shade=0.4)
 
-    @piece(f"face.low.{n}", (n, 0, CUT), "Cut wall face for the near side of the game camera")
-    def _(p, n=n):
-        sheet(p, 0, n, 1.0)
-        dado(p, 0, n, 0.96)
-        run(p, "secondary", [(-BACK, 0.98), (-T, 0.98), (-T, 1.05), (-0.08, CUT), (0, CUT)], 0, n)
-        p.face("metal", [(0, -0.05, CUT + 0.004), (n, -0.05, CUT + 0.004), (n, 0, CUT + 0.004), (0, 0, CUT + 0.004)], shade=0.55)
+
+for n in (1, 2, 4):
+    piece(f"face.low.{n}", (n, 0, CUT), "Cut wall face for the near side of the game camera")(lambda p, n=n: low(p, n))
+for kind, note in dict(lamp="two floor lamps", vent="an air grille", mark="yellow slashes", case="a service case").items():
+    piece(f"face.low.{kind}.2", (2, 0, CUT), "Cut wall face with " + note + " on its back", ("light",))(lambda p, kind=kind: low(p, 2, kind))
 
 
 # ---- wall equipment --------------------------------------------------------------------------------
@@ -101,12 +128,12 @@ def _(p):
 @piece("bay.pipes.2", (2, 0, H), "Wall bay: risers for air, water and coolant with valves")
 def _(p):
     niche(p, lamp=False)
-    for x, r, slot, shade in ((0.40, 0.052, "accent", 1), (0.62, 0.052, "metal", 0.6), (0.84, 0.052, "trim", 1), (1.10, 0.036, "metal", 0.4), (1.24, 0.036, "metal", 0.4), (1.56, 0.075, "metal", 0.5)):
+    for x, r, slot, shade in ((0.40, 0.052, "yellow", 1), (0.62, 0.052, "metal", 0.6), (0.84, 0.052, "trim", 1), (1.10, 0.036, "metal", 0.4), (1.24, 0.036, "metal", 0.4), (1.56, 0.075, "metal", 0.5)):
         p.tube(slot, [(x, -0.10, 0.0), (x, -0.10, H - 1.0)], r, 8, caps=False, shade=shade)
         for z in (0.55, 1.62, 2.66):
             p.tube("dark", [(x, -0.10, z), (x, -0.10, z + 0.08)], r + 0.013, 8)
     for x, z in ((0.40, 1.22), (0.84, 2.10), (1.56, 1.22)):
-        p.tube("accent" if x != 0.40 else "metal", [(x, -0.150, z), (x, -0.164, z)], 0.095, 10, shade=0.9)
+        p.tube("red" if x != 0.40 else "metal", [(x, -0.150, z), (x, -0.164, z)], 0.095, 10, shade=0.9)
     p.box("metal", (0.24, 1.76), (-0.09, -BACK), (0.56, 0.62), 0, skip="b", shade=0.4)
     p.box("metal", (0.24, 1.76), (-0.09, -BACK), (2.67, 2.73), 0, skip="b", shade=0.4)
 
@@ -127,17 +154,17 @@ def _(p):
     niche(p)
     armour(p, "metal", 0.24, 0.42, 1.76, 2.84, 0.05, -BACK, -0.085, 0, 1, GRAPHITE)
     for x in (0.46, 0.80):
-        p.tube("accent", [(x, -0.105, 0.62), (x, -0.105, 1.24)], 0.058, 10)
+        p.tube("red", [(x, -0.105, 0.62), (x, -0.105, 1.24)], 0.058, 10)
         p.tube("dark", [(x, -0.105, 1.24), (x, -0.105, 1.32)], 0.026, 6)
         p.box("dark", (x - 0.09, x + 0.02), (-0.13, -0.10), (1.31, 1.345), 0)
         for z in (0.72, 1.08):
             p.box("metal", (x - 0.075, x + 0.075), (-0.160, -0.09), (z, z + 0.035), 0, skip="b", shade=0.5)
     armour(p, "primary", 1.08, 0.72, 1.66, 1.24, 0.06, -0.085, -0.155, 0.012, 1)
-    p.box("accent", (1.32, 1.42), (-0.160, -0.155), (0.84, 1.12), 0, skip="b")
-    p.box("accent", (1.23, 1.51), (-0.160, -0.155), (0.93, 1.03), 0, skip="b")
+    p.box("red", (1.32, 1.42), (-0.160, -0.155), (0.84, 1.12), 0, skip="b")
+    p.box("red", (1.23, 1.51), (-0.160, -0.155), (0.93, 1.03), 0, skip="b")
     p.plate("dark", 0.34, 1.62, 1.66, 2.70, -0.087, 0.05)
     p.plate("emit_b", 0.40, 1.68, 1.60, 1.72, -0.090, 0)
-    p.cylinder_front("accent", 1.36, 2.18, 0.12, -0.087, 0.03, 12)
+    p.cylinder_front("red", 1.36, 2.18, 0.12, -0.087, 0.03, 12)
     p.socket("sign.plate", 0.76, -0.09, 2.2, [0.7, 0.8])
 
 

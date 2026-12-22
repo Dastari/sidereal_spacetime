@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True
 
 import corner  # noqa: E402
 import render  # noqa: E402
+from export import GROUPS as RELEASED  # noqa: E402
 
 GROUPS = (
     ("Floors", ("floor.",)), ("Floor print", ("route.", "mark.")), ("Walls and columns", ("wall.", "window.", "column.", "pipe.", "lamp.wall", "bracket")),
@@ -26,6 +27,20 @@ GROUPS = (
     ("Shops", ("case.", "shelf.", "locker.", "counter.", "screen.", "stool", "lamp.", "kitchen", "menu", "kiosk.", "stock.")),
     ("Street and planting", ("bench", "bin", "robot", "crate", "trolley", "planter", "plant.", "tree")), ("Roof and hull", ("roof.", "hull.")),
 )
+
+
+PARTS = (
+    ("Floors", ("floor.",)), ("Walls, windows and posts", ("face.wall", "face.tall", "face.low", "face.case", "face.rib", "face.window", "face.glass", "post.")),
+    ("Equipment in the wall", ("bay.", "face.")), ("Doors: frames, one half per room", ("face.portal", "face.jamb", "desk.front")), ("Doors: moving panels", ("leaf.",)),
+    ("Rails and deck edges", ("rail.", "edge.")), ("Stairs, lifts, airlocks, scanners", ("stair.", "lift.", "cab.", "hoist.", "gate.", "button.", "airlock.")),
+    ("Power, pipes and plinths", RELEASED["services"]), ("Outer wall", ("hull.",)), ("Print on the outer wall", ("decal.",)), ("Roofs", ("roof.",)),
+    ("Docks, masts and platforms", RELEASED["docks"]),
+)
+
+
+def part(name):
+    """The most exact key wins."""
+    return max(((len(k), -i) for i, (_, keys) in enumerate(PARTS) for k in keys if name.startswith(k)), default=(0, 0))[1] * -1
 
 
 def group(name):
@@ -43,10 +58,15 @@ def main():
     ap.add_argument("--samples", type=int, default=16)
     ap.add_argument("--cell", type=int, default=200)
     ap.add_argument("--columns", type=int, default=14)
+    ap.add_argument("--released", action="store_true", help="only the pieces the game loads")
+    ap.add_argument("--faction", default="federation")
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1 :])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     __import__("addon_utils").enable("cycles")
     manifest = [p for p in json.loads((HERE / "pieces.json").read_text())["pieces"] if p["id"] != "room.lid"]
+    if a.released:
+        keys = tuple(k for group_ in RELEASED.values() for k in group_)
+        manifest = [p for p in manifest if p["id"].startswith(keys)]
     paint = {}
     for scene in ("corner", "roof"):
         for r in corner.build(scene):
@@ -54,7 +74,7 @@ def main():
     with bpy.data.libraries.load(str(a.kit / "kit.blend")) as (src, dst):
         dst.meshes = [p["id"] for p in manifest]
     meshes = {m.name: m for m in dst.meshes}
-    get, _ = render.materials("federation")
+    get, _ = render.materials(a.faction)
     get_slot = lambda m: m.name.split(".", 1)[1]
     beta, orbit = math.radians(32), 0.55
     back = Vector((-math.sin(orbit) * math.cos(beta), -math.cos(orbit) * math.cos(beta), math.sin(beta)))
@@ -62,11 +82,12 @@ def main():
     up = back.cross(right)
     cells, col, row, last = [], 0, 0, None
     heads = []
-    for p in sorted(manifest, key=lambda p: (group(p["id"]), p["id"].split(".")[0])):
-        g = group(p["id"])
+    sort, titles = (part, PARTS) if a.released else (group, GROUPS)
+    for p in sorted(manifest, key=lambda p: (sort(p["id"]), p["id"].split(".")[0])):
+        g = sort(p["id"])
         if g != last:
             row, col, last = row + (1 if last is not None and col else 0), 0, g
-            heads.append((row, GROUPS[g][0]))
+            heads.append((row, titles[g][0]))
         if col == a.columns:
             row, col = row + 1, 0
         cells.append((p, col, row))
@@ -86,7 +107,8 @@ def main():
         bpy.context.scene.collection.objects.link(ob)
         for slot, m in zip(ob.material_slots, me.materials):
             slot.link = "OBJECT"
-            slot.material = get(paint.get(p["id"], "faction" if not p["id"].startswith("neon") else "neon:red"), get_slot(m))
+            name, _, fixed = get_slot(m).partition("@")
+            slot.material = get(fixed or paint.get(p["id"], "faction" if not p["id"].startswith("neon") else "neon:red"), name)
     scene = bpy.context.scene
     scene.world = bpy.data.worlds.new("w")
     scene.world.use_nodes = True

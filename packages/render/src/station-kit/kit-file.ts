@@ -40,6 +40,8 @@ export interface StationKitFacts {
 }
 interface Part {
   slot: StationSlot;
+  /** A fixed paint by name (leaves, wood, safety yellow); none: the room's. */
+  paint?: string;
   positions: number[];
   normals: number[];
   uvs: number[];
@@ -50,10 +52,17 @@ export interface StationKitPiece extends StationKitFacts {
   id: string;
   /** Near and far version. */
   lods: Partial<Record<StationKitLayer, Part[]>>[];
+  /** Parts that move by themselves, such as a lid, near version only. */
+  moving: Record<
+    string,
+    { pivot: [number, number, number]; parts: Part[] } | undefined
+  >;
 }
 export interface StampOptions {
   lod?: number;
   layer?: StationKitLayer;
+  /** One of the piece's moving parts instead of a layer. */
+  moving?: string;
   /** Stretch along the piece's own axes, for sizes that are no whole metres. */
   stretch?: readonly [number, number, number];
 }
@@ -73,19 +82,6 @@ export interface StationKit {
   ): void;
 }
 
-/** Paint columns of the file. The dimmed lamps fall back to the full ones. */
-const COLUMNS: StationSlot[] = [
-  ...STATION_SLOTS.slice(0, 9),
-  "emit_a",
-  "emit_a",
-  "emit_b",
-];
-const DIMMED = ["emit_a_mid", "emit_a_low", "emit_b_mid"];
-DIMMED.forEach((name, i) => {
-  if ((STATION_SLOTS as readonly string[]).includes(name))
-    COLUMNS[9 + i] = name as StationSlot;
-});
-
 const ARRAYS = {
   5120: Int8Array,
   5121: Uint8Array,
@@ -103,7 +99,12 @@ interface Accessor {
   normalized?: boolean;
 }
 interface GltfFile {
-  nodes: { name: string; mesh: number; extras?: StationKitFacts }[];
+  scenes?: { extras?: { pinned?: string[]; shadeScale?: number } }[];
+  nodes: {
+    name: string;
+    mesh: number;
+    extras?: StationKitFacts & { pivot?: [number, number, number] };
+  }[];
   meshes: {
     primitives: { attributes: Record<string, number>; indices: number }[];
   }[];
@@ -114,6 +115,9 @@ interface GltfFile {
     byteStride?: number;
   }[];
 }
+
+/** Rows a file can name; row 0 is the paint of the placement. */
+const PAINT_ROWS = 32;
 
 export function readStationKitFile(file: ArrayBuffer): StationKitPiece[] {
   const view = new DataView(file);
@@ -140,31 +144,46 @@ export function readStationKitFile(file: ArrayBuffer): StationKitPiece[] {
         out[i * width + k] = raw[i * step + k]! * scale;
     return out;
   };
-  const pieces = new Map<string, StationKitPiece>();
+  const { pinned = [], shadeScale = 1 } = gltf.scenes?.[0]?.extras ?? {},
+    pieces = new Map<string, StationKitPiece>();
   for (const node of gltf.nodes) {
-    const match = /^(.*)\.lod(\d)(?:\.(clear|glow|signal))?$/.exec(node.name);
+    const match = /^(.*)\.lod(\d)(?:\.(clear|glow|signal)|\.part-(.+))?$/.exec(
+      node.name,
+    );
     if (!match) continue;
-    const [, id, lod, layer = "solid"] = match as unknown as [
+    const [, id, lod, layer = "solid", moving] = match as unknown as [
       string,
       string,
       string,
       StationKitLayer?,
+      string?,
     ];
     let piece = pieces.get(id);
     if (!piece)
       pieces.set(
         id,
-        (piece = { id, cells: [0, 0, 0], collision: [], lods: [] }),
+        (piece = { id, cells: [0, 0, 0], collision: [], lods: [], moving: {} }),
       );
+    const { attributes, indices } = gltf.meshes[node.mesh]!.primitives[0]!,
+      parts = split(
+        numbers(attributes.POSITION!),
+        numbers(attributes.NORMAL!),
+        numbers(attributes.TEXCOORD_0!),
+        numbers(attributes.COLOR_0!),
+        numbers(indices),
+        pinned,
+        shadeScale,
+      );
+    if (moving) {
+      if (lod === "0")
+        piece.moving[moving] = {
+          pivot: node.extras?.pivot ?? [0, 0, 0],
+          parts,
+        };
+      continue;
+    }
     if (node.extras) Object.assign(piece, node.extras);
-    const { attributes, indices } = gltf.meshes[node.mesh]!.primitives[0]!;
-    (piece.lods[Number(lod)] ??= {})[layer] = split(
-      numbers(attributes.POSITION!),
-      numbers(attributes.NORMAL!),
-      numbers(attributes.TEXCOORD_0!),
-      numbers(attributes.COLOR_0!),
-      numbers(indices),
-    );
+    (piece.lods[Number(lod)] ??= {})[layer] = parts;
   }
   return [...pieces.values()];
 }
@@ -176,19 +195,26 @@ function split(
   columns: number[],
   colors: number[],
   indices: number[],
+  pinned: readonly string[],
+  shadeScale: number,
 ): Part[] {
-  const parts = new Map<StationSlot, Part>(),
+  const parts = new Map<string, Part>(),
     placed = new Map<number, number>();
   for (const at of indices) {
     const slot =
-      COLUMNS[Math.floor(columns[at * 2]! * STATION_PALETTE_COLUMNS)];
-    if (!slot) throw new Error("Station kit file has an unknown paint");
-    let part = parts.get(slot);
+        STATION_SLOTS[Math.floor(columns[at * 2]! * STATION_PALETTE_COLUMNS)],
+      row = Math.floor(columns[at * 2 + 1]! * PAINT_ROWS),
+      paint = row ? pinned[row - 1] : undefined;
+    if (!slot || (row && !paint))
+      throw new Error("Station kit file has an unknown paint");
+    const key = `${slot}:${row}`;
+    let part = parts.get(key);
     if (!part)
       parts.set(
-        slot,
+        key,
         (part = {
           slot,
+          paint,
           positions: [],
           normals: [],
           uvs: [],
@@ -213,7 +239,7 @@ function split(
       part.normals.push(nx, ny, nz);
       // Metres on the face, for the surface coating.
       part.uvs.push(Math.abs(nx) > 0.7 ? y : x, Math.abs(nz) > 0.7 ? y : z);
-      part.shades.push(colors[at * 4]!);
+      part.shades.push(colors[at * 4]! * shadeScale);
     }
     part.indices.push(index);
   }
@@ -222,6 +248,8 @@ function split(
 
 export function createStationKit(
   pieces: Iterable<StationKitPiece>,
+  /** Row of the paint table for a fixed paint. */
+  paintRow: (paint: string) => number | undefined = () => undefined,
 ): StationKit {
   const byId = new Map([...pieces].map((piece) => [piece.id, piece]));
   return {
@@ -229,21 +257,22 @@ export function createStationKit(
     piece: (id) => byId.get(id),
     ids: () => [...byId.keys()],
     stamp(sink, id, x = 0, y = 0, z = 0, turn = 0, options = {}) {
-      const { lod = 0, layer = "solid", stretch } = options,
+      const { lod = 0, layer = "solid", moving, stretch } = options,
         piece = byId.get(id);
       if (!piece) throw new Error(`Station kit has no piece ${id}`);
-      const parts = (piece.lods[lod] ?? piece.lods[0])?.[layer];
+      const parts = moving
+        ? piece.moving[moving]?.parts
+        : (piece.lods[lod] ?? piece.lods[0])?.[layer];
       if (!parts) return;
       const target = sink.at(x, y, z, turn);
       for (const part of parts)
-        target.mesh(
-          stretch
-            ? {
-                ...part,
-                positions: part.positions.map((v, i) => v * stretch[i % 3]!),
-              }
-            : part,
-        );
+        target.mesh({
+          ...part,
+          palette: part.paint === undefined ? undefined : paintRow(part.paint),
+          positions: stretch
+            ? part.positions.map((v, i) => v * stretch[i % 3]!)
+            : part.positions,
+        });
     },
   };
 }
@@ -255,7 +284,8 @@ export async function loadStationKit(
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     return response.arrayBuffer();
   },
+  paintRow?: (paint: string) => number | undefined,
 ): Promise<StationKit> {
   const files = await Promise.all(urls.map(read));
-  return createStationKit(files.flatMap(readStationKitFile));
+  return createStationKit(files.flatMap(readStationKitFile), paintRow);
 }

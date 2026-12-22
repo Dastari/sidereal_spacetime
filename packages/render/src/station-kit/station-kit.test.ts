@@ -1,16 +1,27 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { stationStructure } from "@sidereal/sim/station-structure";
-import { createStationGeometry, type StationSink } from "../station/geometry";
+import {
+  STATION_SLOTS,
+  createStationGeometry,
+  type StationSink,
+} from "../station/geometry";
+import { stationRoofs } from "../station/exterior";
 import { createStationPieces } from "../station/pieces";
 import { createStationKit, readStationKitFile } from "./kit-file";
 import { stationKitPieces } from "./kit-pieces";
+import { stationKitTables } from "./paints";
 import {
   floorTiles,
+  glassRun,
+  hullDecals,
   hullRun,
+  hullRunWith,
   leafPanels,
+  lowRun,
   plainRun,
   portalFor,
+  roofTiles,
   wallRun,
 } from "./runs";
 
@@ -19,7 +30,7 @@ const folder = new URL(
   import.meta.url,
 );
 const kit = createStationKit(
-  ["structure", "ways", "services", "hull"].flatMap((group) => {
+  ["structure", "ways", "services", "hull", "roof"].flatMap((group) => {
     const file = readFileSync(new URL(`${group}.glb`, folder));
     return readStationKitFile(
       file.buffer.slice(
@@ -99,6 +110,7 @@ describe("station kit runs", () => {
     for (const length of [1, 2, 3.4, 5, 7.5, 24, 61])
       for (const run of [
         plainRun("face.low", length),
+        lowRun(length, 3),
         wallRun(length, 7),
         wallRun(length, 8, "works"),
       ]) {
@@ -152,9 +164,88 @@ describe("station hull", () => {
         expect(new Set(windows).size).toBe(windows.length);
       }
   });
+  it("covers a roof once, with pieces the kit has", () => {
+    for (const [w, d] of [
+      [3, 9],
+      [20, 13],
+      [44, 46],
+      [32, 24],
+    ] as const)
+      for (const bay of [false, true]) {
+        const tiles = roofTiles(w, d, 5, bay),
+          boxes = tiles
+            .filter(({ z }) => z === 0)
+            .map(({ id, x, y, stretch }) => {
+              expect(kit.has(id), id).toBe(true);
+              const [a, b] = kit.piece(id)!.cells;
+              return { id, x, y, r: x + a * stretch[0], t: y + b * stretch[1] };
+            })
+            .filter(({ id }) => !/trench|pipe/.test(id));
+        for (const box of boxes) {
+          expect(box.x).toBeGreaterThanOrEqual(-1e-6);
+          expect(box.r).toBeLessThanOrEqual(w + 1e-6);
+          expect(box.t).toBeLessThanOrEqual(d + 1e-6);
+          for (const other of boxes)
+            if (other !== box)
+              expect(
+                Math.min(box.r, other.r) - Math.max(box.x, other.x) > 1e-6 &&
+                  Math.min(box.t, other.t) - Math.max(box.y, other.y) > 1e-6,
+              ).toBe(false);
+        }
+      }
+  });
+  it("draws glass in its three parts over the same length", () => {
+    expect(
+      glassRun(156).reduce((sum, { length }) => sum + length, 0),
+    ).toBeCloseTo(156, 4);
+    for (const part of ["frame", "glow", "clear"] as const) {
+      const wall = measure((sink) =>
+          pieces.hullGlass(sink, { length: 22, height: 4.4, part }),
+        ),
+        dome = measure((sink) =>
+          pieces.roofGlass(sink, { w: 36, d: 40, part }),
+        );
+      expect(wall.x[1]).toBeLessThan(22.01);
+      expect(wall.x[1]! - wall.x[0]!).toBeGreaterThan(21);
+      expect(dome.x[0]).toBeGreaterThan(-0.01);
+      expect(dome.x[1]).toBeLessThan(36.01);
+      expect(dome.y[1]).toBeLessThan(40.01);
+      expect(dome.z[1]).toBeGreaterThan(5);
+    }
+  });
+  it("prints on calm panels only, inside their edges", () => {
+    const run = hullRun(220, 9),
+      print = hullDecals(run, 9);
+    expect(print.length).toBeGreaterThan(5);
+    for (const { id, at } of print) {
+      const panel = run.find((p) => at >= p.at && at < p.at + p.length)!,
+        box = measure((sink) => kit.stamp(sink, id, at));
+      expect(panel.id).toMatch(/plate|split/);
+      expect(box.x[1], id).toBeLessThan(panel.at + panel.length + 0.05);
+      expect(box.z[1], id).toBeLessThan(4);
+    }
+  });
+  it("leaves the place of an emitter free and closes the wall round it", () => {
+    const run = hullRunWith(60, 4, [
+      { id: "hull.emitter.3", at: 40, width: 3 },
+      { id: "hull.emitter.3", at: 12, width: 3 },
+    ]);
+    let at = 0;
+    for (const part of run) {
+      expect(part.at).toBeCloseTo(at, 6);
+      at += part.length;
+    }
+    expect(at).toBeCloseTo(60, 6);
+    expect(
+      run.filter(({ id }) => id === "hull.emitter.3").map((part) => part.at),
+    ).toEqual([12, 40]);
+    expect(kit.piece("hull.emitter.3")!.sockets![0]!.name).toBe(
+      "mount.hull.face.lg",
+    );
+  });
   it("starts and ends every panel in the shared frame", () => {
     for (const id of kit.ids().filter((name) => /^hull\..*\.\d$/.test(name))) {
-      if (/lip|keel/.test(id)) continue;
+      if (/lip|keel|corner|joint/.test(id)) continue;
       const width = kit.piece(id)!.cells[0],
         box = measure((sink) => {
           for (const layer of ["solid", "clear"] as const)
@@ -249,5 +340,65 @@ describe("station kit in core's frame", () => {
       pieces.wall(geometry, { length, height: 4, low: false, outer: false });
     expect(geometry.triangles).toBeGreaterThan(2_000);
     expect(geometry.triangles).toBeLessThan(30_000);
+  });
+  it("draws the whole outside of Keystone within the budget", () => {
+    const station = stationStructure("keystone", 1)!,
+      far = createStationPieces(stationKitPieces(kit, { hullLod: 1 })),
+      geometry = createStationGeometry(0);
+    for (const deck of station.decks.values())
+      for (const { kind, glass, a, b } of deck.walls) {
+        if (kind !== "hull") continue;
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (glass)
+          far.hullGlass(geometry, { length, height: 4.4, part: "frame" });
+        else far.hull(geometry, { length, height: 4.4 });
+        far.roofEdge(geometry, { length });
+      }
+    const walls = geometry.triangles;
+    for (const { room, rect } of stationRoofs(station)) {
+      const size = { w: rect[2] - rect[0], d: rect[3] - rect[1] };
+      if (room.roof === "glass")
+        far.roofGlass(geometry, { ...size, part: "frame" });
+      else
+        far.roof(geometry, {
+          ...size,
+          room: room.id,
+          bay: room.kind === "bay",
+        });
+    }
+    console.info(
+      "Keystone outside",
+      walls,
+      "wall triangles",
+      geometry.triangles - walls,
+      "roof triangles",
+    );
+    expect(geometry.triangles).toBeLessThan(400_000);
+  });
+});
+
+describe("station kit paints", () => {
+  it("keeps yellow yellow and dims lamps by state", () => {
+    const at = (row: number, slot: (typeof STATION_SLOTS)[number]) =>
+        (row * 16 + STATION_SLOTS.indexOf(slot)) * 4,
+      rows = ["federation", "riftjack", "safety"] as const,
+      lit = stationKitTables(rows),
+      off = stationKitTables(rows, "off"),
+      emergency = stationKitTables(rows, "emergency"),
+      yellow = at(2, "accent"),
+      lamp = at(0, "emit_b");
+    expect(lit.albedo[yellow]).toBeGreaterThan(200);
+    expect(lit.albedo[yellow + 2]).toBeLessThan(80);
+    expect(lit.emissive[lamp]).toBe(255);
+    expect(off.emissive[lamp]).toBe(0);
+    // Emergency light is red.
+    expect(emergency.emissive[lamp + 1]).toBeLessThan(
+      emergency.emissive[lamp]! / 2,
+    );
+    expect(lit.finish[at(0, "metal") + 2]).toBeGreaterThan(200);
+    // The accent is the faction's own.
+    expect([
+      ...lit.albedo.slice(at(0, "accent"), at(0, "accent") + 3),
+    ]).not.toEqual([...lit.albedo.slice(at(1, "accent"), at(1, "accent") + 3)]);
   });
 });

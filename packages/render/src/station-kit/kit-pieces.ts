@@ -4,6 +4,7 @@
  * faces are turned half round and laid from their far end.
  */
 import type {
+  StationGlassPart,
   StationOpeningSpec,
   StationPieceSet,
   StationWallSpec,
@@ -12,10 +13,14 @@ import type { StationSink } from "../station/geometry";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   floorTiles,
-  hullRun,
+  glassRun,
+  hullDecals,
+  hullRunWith,
   leafPanels,
+  lowRun,
   plainRun,
   portalFor,
+  roofTiles,
   wallRun,
   type KitRun,
   type StationRoomStyle,
@@ -27,6 +32,8 @@ export interface StationKitHints {
   style?: StationRoomStyle;
   /** Outer wall of a lounge or gallery: more window than plate. */
   glass?: boolean;
+  /** Starts of 3 m panels that hold a ship component, metres along the wall. */
+  emitters?: readonly number[];
 }
 type Kinds =
   | "floor"
@@ -41,7 +48,11 @@ type Kinds =
   | "doorLeaf"
   | "railing"
   | "voidEdge"
+  | "windowWall"
   | "hull"
+  | "hullGlass"
+  | "roof"
+  | "roofGlass"
   | "roofEdge";
 
 export function stationKitPieces(
@@ -89,7 +100,7 @@ export function stationKitPieces(
       faces(
         sink,
         low
-          ? plainRun("face.low", length)
+          ? lowRun(length, seed ?? Math.round(length * 8))
           : wallRun(length, seed ?? Math.round(length * 8), style),
       );
     },
@@ -111,7 +122,7 @@ export function stationKitPieces(
       if (kind === "window") {
         faces(
           sink,
-          low ? plainRun("face.low", width) : plainWindow(width),
+          low ? lowRun(width, Math.round(width * 8)) : plainWindow(width),
           -half,
         );
         return;
@@ -150,8 +161,21 @@ export function stationKitPieces(
             },
           );
     },
-    pane(sink, { width }) {
-      faces(sink, plainWindow(width), -width / 2, "clear");
+    /** A window has a sill at 1.1 m, a glass wall starts lower. */
+    pane(sink, { width, from }) {
+      faces(
+        sink,
+        from < 1 ? glassFaces(width) : plainWindow(width),
+        -width / 2,
+        "clear",
+      );
+    },
+    /** Inside of an outer wall of glass. */
+    windowWall(sink, { length, low }) {
+      faces(
+        sink,
+        low ? lowRun(length, Math.round(length * 8)) : glassFaces(length),
+      );
     },
     /** One half, closed: from the jamb at 0 to the meeting edge at `width`. */
     doorLeaf(sink, { width, kind }) {
@@ -166,16 +190,82 @@ export function stationKitPieces(
     },
     /** Hull pieces look to -Y like core's hull: outside is outside. */
     hull(sink, spec) {
-      const { length, seed, glass } = spec as typeof spec & StationKitHints;
-      for (const { id, at, stretch } of hullRun(
+      const {
         length,
-        seed ?? Math.round(length * 8),
+        seed,
         glass,
-      ))
+        emitters = [],
+      } = spec as typeof spec & StationKitHints;
+      const from = seed ?? Math.round(length * 8),
+        run = hullRunWith(
+          length,
+          from,
+          emitters.map((at) => ({ id: "hull.emitter.3", at, width: 3 })),
+          glass,
+        );
+      for (const { id, at, stretch } of [...run, ...hullDecals(run, from)])
         kit.stamp(sink, id, at, 0, 0, 0, {
           stretch: [stretch, 1, 1],
           lod: options.hullLod,
         });
+    },
+    /** Outside of a glass wall: tall panes, a rib where two groups meet. */
+    hullGlass(sink, { length, part }) {
+      for (const { id, at, stretch } of glassRun(length))
+        kit.stamp(sink, id, at, 0, 0, 0, {
+          stretch: [stretch, 1, 1],
+          lod: options.hullLod,
+          layer: GLASS_LAYER[part],
+        });
+    },
+    roof(sink, { w, d, room, bay }) {
+      // One dark slab closes the roof; the plates lie on it.
+      sink.box("metal", [0, 0, -0.5], [w, d, 0], { skip: "d", shade: 0.17 });
+      let seed = w * 31 + d;
+      for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
+      for (const { id, x, y, z, stretch } of roofTiles(w, d, seed, bay))
+        kit.stamp(sink, id, x, y, z, 0, { stretch, lod: options.hullLod });
+      if (bay && Math.min(w, d) >= 6)
+        for (const [x, y, turn, length] of [
+          [1, 1, 0, w - 2],
+          [w - 1, d - 1, Math.PI, w - 2],
+        ] as const)
+          for (const run of plainRun("roof.bay.rail", length, [4, 2]))
+            kit.stamp(sink.at(x, y, 0, turn), run.id, run.at, -1, 0, 0, {
+              stretch: [run.stretch, 1, 1],
+              lod: options.hullLod,
+            });
+    },
+    /** A dome over a large square, else a grid of roof lights in a curb. */
+    roofGlass(sink, { w, d, part }) {
+      const layer = GLASS_LAYER[part],
+        lod = options.hullLod;
+      if (Math.min(w, d) >= 18) {
+        const [a, b] = [w / 36, d / 36],
+          height = Math.min(a, b);
+        for (const [turn, x, y] of [
+          [0, a, b],
+          [Math.PI / 2, b, a],
+          [Math.PI, a, b],
+          [-Math.PI / 2, b, a],
+        ] as const)
+          kit.stamp(sink, "roof.dome.quarter", w / 2, d / 2, 0, turn, {
+            stretch: [x, y, height],
+            lod,
+            layer,
+          });
+        return;
+      }
+      const columns = Math.max(1, Math.round(w / 4)),
+        rows = Math.max(1, Math.round(d / 4)),
+        [x, y] = [w / columns, d / rows];
+      for (let i = 0; i < columns; i++)
+        for (let j = 0; j < rows; j++)
+          kit.stamp(sink, "roof.glass.4x4", i * x, j * y, 0, 0, {
+            stretch: [x / 4, y / 4, 1],
+            lod,
+            layer,
+          });
     },
     roofEdge(sink, { length }) {
       for (const { id, at, stretch } of plainRun("hull.lip", length))
@@ -190,8 +280,14 @@ export function stationKitPieces(
     },
   };
 }
+const GLASS_LAYER = {
+  frame: "solid",
+  glow: "glow",
+  clear: "clear",
+} as const satisfies Record<StationGlassPart, StationKitLayer>;
+const glassFaces = (length: number) => plainWindow(length, "face.glass");
 /** Windows come up to 4 m wide; wider ones are laid side by side. */
-function plainWindow(width: number): KitRun[] {
+function plainWindow(width: number, name = "face.window"): KitRun[] {
   const whole = Math.max(1, Math.round(width)),
     parts: number[] = [];
   for (let left = whole; left > 0;) {
@@ -203,7 +299,7 @@ function plainWindow(width: number): KitRun[] {
   let at = 0;
   return parts.map((n) => {
     const run = {
-      id: `face.window.${n}`,
+      id: `${name}.${n}`,
       at,
       length: n * stretch,
       stretch,
