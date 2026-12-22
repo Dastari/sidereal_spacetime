@@ -13,6 +13,7 @@ import {
 } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
+import { levelProgress } from "@sidereal/sim/progression";
 import {
   armouryOf,
   FIXTURE_REACH_M,
@@ -132,6 +133,9 @@ export function openDroneService(
         room: row?.room ?? 0,
         wave: row?.wave ?? 0,
         endlessAmmo: row?.endlessAmmo ?? false,
+        level: levelProgress(
+          Number([...db.ownProgress.iter()][0]?.experience ?? 0n),
+        ).level,
         armour: DRONE_ARMOUR_CHOICES,
         pending: ask.pending,
         error: ask.error || undefined,

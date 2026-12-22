@@ -131,6 +131,7 @@ test("the board counts what the server counted", () => {
       id: "a",
       name: "Ana",
       drone: "Trooper",
+      number: 2,
       level: 3,
       weapon: "Carbine",
       how: "shot",
@@ -138,7 +139,7 @@ test("the board counts what the server counted", () => {
       seconds: 2.44,
       atMs: 0,
     }),
-  ).toBe("Carbine · 7.7 m · 2.4 s");
+  ).toBe("Level 3 · Carbine · 7.7 m · 2.4 s");
 });
 
 test("the board puts the highest damage per second first", () => {

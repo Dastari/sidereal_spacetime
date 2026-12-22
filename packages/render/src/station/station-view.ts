@@ -29,6 +29,7 @@ import { createHitSurface, type HitSurfaceQuery } from "../hit-surface";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { stationWallIsLow } from "./layout";
+import { createStationGlow } from "./glow-cards";
 import {
   createStationMaterials,
   stationPaletteRow,
@@ -69,6 +70,8 @@ export interface StationViewFrame {
   /** Everyone the player can see, the player too: doors open for them. */
   people: readonly StationPerson[];
   dt: number;
+  /** The rooms to show, when somebody else knows better: on a stair, in a lift. */
+  rooms?: ReadonlySet<string>;
 }
 /** What signs, docking, ways and the shops hang their own parts on. */
 export interface StationRooms {
@@ -94,7 +97,11 @@ export function createStationView(
     passages?: (people: readonly StationPerson[]) => StationPassages;
     /** How far a door is open, 0..1, when something else drives it. */
     doorOpen?: (id: string) => number | undefined;
+    /** Kinds of door whose leaves are drawn elsewhere. */
+    foreignLeaves?: ReadonlySet<StationOpening["kind"]>;
     onChange?: () => void;
+    /** The player's choice for glow; lamps have a soft edge while it is on. */
+    glow?: () => boolean;
   } = {},
 ) {
   const structure = hostedStation({ ...input, stationId: input.id });
@@ -111,6 +118,7 @@ export function createStationView(
       options.paintSets,
       input.factionId,
     );
+  const glow = createStationGlow(scene, parent, options.glow);
   const rooms = new Map<string, StationRoomView>(),
     shown = new Map<string, boolean[]>();
   let visible: ReadonlySet<string> = new Set();
@@ -136,7 +144,10 @@ export function createStationView(
     sources = new Map<string, Mesh>();
   for (const deck of station.decks.values())
     for (const opening of deck.openings)
-      if (STATION_LEAF_KINDS.has(opening.kind))
+      if (
+        STATION_LEAF_KINDS.has(opening.kind) &&
+        !options.foreignLeaves?.has(opening.kind)
+      )
         doors.set(opening.id, {
           opening,
           elevation: deck.elevationM,
@@ -190,7 +201,7 @@ export function createStationView(
     if (mesh || !deck) return mesh;
     const geometry = createStationGeometry(0);
     for (const room of deck.rooms)
-      for (const floor of room.floors)
+      for (const floor of room.drawnFloors)
         geometry.plate("dark", floor, deck.elevationM - 0.08, 0.6);
     mesh = geometry.build(`station-underlay:${number}`, scene);
     if (!mesh) return undefined;
@@ -266,6 +277,24 @@ export function createStationView(
     from = Vector3.Zero(),
     along = Vector3.Zero();
 
+  let more: readonly Float32Array[] = [];
+  /** Cards for every lamp in view, in the one mesh that draws them. */
+  const light = () =>
+    glow.set([
+      ...[...visible].flatMap((id) => {
+        const view = rooms.get(id);
+        if (!view) return [];
+        const low = shown.get(id)!;
+        return [
+          view.glow,
+          ...view.sides.map(({ fullGlow, lowGlow }, i) =>
+            low[i] ? lowGlow : fullGlow,
+          ),
+        ];
+      }),
+      ...more,
+    ]);
+
   return {
     input,
     station,
@@ -335,13 +364,15 @@ export function createStationView(
         if (door.open > 0.02) see.add(id);
         else if (given !== undefined) see.delete(id);
       }
-      const next = visibleStationRooms(
-        station,
-        frame.deck,
-        frame.player[0],
-        frame.player[1],
-        see,
-      );
+      const next =
+        frame.rooms ??
+        visibleStationRooms(
+          station,
+          frame.deck,
+          frame.player[0],
+          frame.player[1],
+          see,
+        );
       const moved =
         next.size !== visible.size || [...next].some((id) => !visible.has(id));
       if (moved && next.size) {
@@ -366,6 +397,8 @@ export function createStationView(
           for (const listener of cut) listener(id, side.normal, isLow);
         });
       }
+      if (changed) light();
+      if (glow.sync()) changed = true;
       for (const door of doors.values()) {
         const { opening } = door,
           inView = opening.rooms.some((id) => visible.has(id)),
@@ -396,6 +429,14 @@ export function createStationView(
       if (changed) options.onChange?.();
       return changed;
     },
+    /** Lamps that others draw, station frame. Pass the same array while they
+     * stay as they are. True when that changed the picture. */
+    addGlow(cards: readonly Float32Array[]) {
+      if (cards === more) return false;
+      more = cards;
+      light();
+      return true;
+    },
     /** For measuring: what is drawn now. */
     stats() {
       let triangles = 0,
@@ -407,6 +448,7 @@ export function createStationView(
       };
       for (const { node } of rooms.values())
         for (const mesh of node.getChildMeshes()) count(mesh);
+      if (glow.mesh) count(glow.mesh);
       return { rooms: visible.size, draws, triangles };
     },
     dispose() {
@@ -417,6 +459,7 @@ export function createStationView(
         for (const leaf of door.leaves) leaf.dispose();
       for (const source of sources.values()) source.dispose();
       for (const mesh of underlays.values()) mesh.dispose();
+      glow.dispose();
       materials.dispose();
     },
   };

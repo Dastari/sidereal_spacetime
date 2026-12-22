@@ -12,6 +12,15 @@ import {
   systemPlace,
 } from "./ship-place-tables";
 import { syncShipPlaces } from "./ship-place";
+import {
+  scannerSight,
+  shipBurnerShown,
+  shipFuelShown,
+  shipEnginesShown,
+  shipJetsShown,
+  shipTanksShown,
+} from "./shown-figures-tables";
+import { dropJets, saveAfterburner, shownBurner } from "./shown-figures";
 import { checkSight, syncSight } from "./character-sight";
 import {
   fillPlaces,
@@ -485,6 +494,8 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
+import * as stationWays from "./station-ways";
+import * as stationWaysTables from "./station-ways-tables";
 import {
   transitGateStructure,
   transitGateState,
@@ -822,6 +833,12 @@ const db = schema(
     systemPlace,
     spaceContacts,
     shipPowerLevel,
+    shipBurnerShown,
+    shipFuelShown,
+    shipTanksShown,
+    shipJetsShown,
+    shipEnginesShown,
+    scannerSight,
     activeCharacterSession,
     characterSelectionReceipt,
     ship,
@@ -864,6 +881,11 @@ const db = schema(
     droneBoard: droneTables.droneBoard,
     arenaFighter: droneTables.arenaFighter,
     armouryCopy: armouryTables.armouryCopy,
+    armouryRounds: armouryTables.armouryRounds,
+    stationDoorState: stationWaysTables.stationDoorState,
+    stationLiftState: stationWaysTables.stationLiftState,
+    stationGateState: stationWaysTables.stationGateState,
+    stationRoomFight: stationWaysTables.stationRoomFight,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -1212,7 +1234,7 @@ export const setAfterburner = db.reducer(
     const current = ctx.db.shipAfterburner.shipId.find(actor.shipId);
     if (!enabled) {
       if (current?.requested && current.characterId === actor.id)
-        ctx.db.shipAfterburner.shipId.update({ ...current, requested: false });
+        saveAfterburner(ctx.db, { ...current, requested: false });
       return;
     }
     if (
@@ -1230,8 +1252,7 @@ export const setAfterburner = db.reducer(
       connectionId: ctx.connectionId!.toHexString(),
       requested: true,
     };
-    if (current) ctx.db.shipAfterburner.shipId.update(row);
-    else ctx.db.shipAfterburner.insert(row);
+    saveAfterburner(ctx.db, row);
   },
 );
 export const ownAfterburner = db.view(
@@ -1242,19 +1263,19 @@ export const ownAfterburner = db.view(
       requested: t.bool(),
       active: t.bool(),
       locked: t.bool(),
-      /** Engine temperature as a fraction of its limit. */
+      /** Engine temperature as a fraction of its limit, in whole percent. */
       heat: t.f64(),
     }),
   ),
   auth.gameView((ctx) => {
     const admitted = sharedViews.ownWorldAdmission(ctx)[0];
-    const row = admitted && ctx.db.shipAfterburner.shipId.find(admitted.shipId);
+    const row = admitted && shownBurner(ctx.db, admitted.shipId);
     return row
       ? [
           {
             shipId: row.shipId,
             requested: row.requested,
-            active: row.mode === "burn",
+            active: row.active,
             locked: row.locked,
             heat: row.heat,
           },
@@ -1683,11 +1704,7 @@ export const stepWorld = db.reducer(
       },
       afterburner: {
         read: (id) => ctx.db.shipAfterburner.shipId.find(id),
-        write: (row) => {
-          if (ctx.db.shipAfterburner.shipId.find(row.shipId))
-            ctx.db.shipAfterburner.shipId.update(row);
-          else ctx.db.shipAfterburner.insert(row);
-        },
+        write: (row) => saveAfterburner(ctx.db, row),
         supplied: (id) => {
           const power = shipPower.currentShipPower(ctx, id);
           return !!power?.corePowered && !power.brownout;
@@ -1785,6 +1802,7 @@ export const stepWorld = db.reducer(
         if (++count > 256) throw Error("Legacy flight output budget");
         ctx.db.actuatorOutput.id.delete(output.id);
       }
+      if (count) dropJets(ctx.db, target.id);
     }
     stationPlan.stepStations(ctx);
     const connected: { id: string }[] = [];
@@ -1836,12 +1854,15 @@ export const stepWorld = db.reducer(
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
     const second = (micros = 0n) => micros / 1_000_000n;
-    syncShipPlaces(
-      ctx.db,
-      connected,
-      physics.changedMotions > 0 ||
-        second(previous?.last) !== second(ctx.timestamp.microsSinceUnixEpoch),
-    );
+    if (
+      syncShipPlaces(
+        ctx.db,
+        connected,
+        physics.changedMotions > 0 ||
+          second(previous?.last) !== second(ctx.timestamp.microsSinceUnixEpoch),
+      )
+    )
+      shipMountActivations.syncScannerSight(ctx);
   },
 );
 
@@ -3976,6 +3997,37 @@ export const enterStation = db.reducer(
 export const leaveStation = db.reducer(
   {},
   auth.gameAction(alive(stationPlan.leaveStation), true),
+);
+export const visibleStationDoors = db.view(
+  { name: "visible_station_doors", public: true },
+  t.array(stationWaysTables.visibleStationDoorProjection),
+  auth.gameView(stationWays.visibleStationDoors),
+);
+export const visibleStationLifts = db.view(
+  { name: "visible_station_lifts", public: true },
+  t.array(stationWaysTables.visibleStationLiftProjection),
+  auth.gameView(stationWays.visibleStationLifts),
+);
+export const visibleStationGates = db.view(
+  { name: "visible_station_gates", public: true },
+  t.array(stationWaysTables.visibleStationGateProjection),
+  auth.gameView(stationWays.visibleStationGates),
+);
+export const callStationLift = db.reducer(
+  { liftId: t.string(), deck: t.i32() },
+  auth.gameAction(alive(stationWays.callLift), true),
+);
+export const pressStationDoor = db.reducer(
+  { doorId: t.string() },
+  auth.gameAction(alive(stationWays.pressDoor), true),
+);
+export const lockStationDoor = db.reducer(
+  { doorId: t.string(), locked: t.bool() },
+  auth.gameAction(alive(stationWays.lockDoor), true),
+);
+export const closeStationGate = db.reducer(
+  { gateId: t.string(), closed: t.bool() },
+  auth.gameAction(alive(stationWays.closeGate), true),
 );
 
 // The arena's combat drones (#490).

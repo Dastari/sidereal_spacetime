@@ -66,6 +66,8 @@ export interface DroneFallRow {
   id: string;
   name: string;
   drone: string;
+  /** Tells two drones of a type apart. */
+  number: number;
   level: number;
   weapon: string;
   how: string;
@@ -83,7 +85,7 @@ export interface DroneConsoleState extends DroneBoard {
   room: number;
   wave: number;
   endlessAmmo: boolean;
-  /** Player level, once levels exist. */
+  /** The player's own level. */
   level?: number;
   /** Every armour set of the game, from the item catalogue. */
   armour: readonly ChoiceOption[];
@@ -136,9 +138,9 @@ const whole = (n: number) => Math.round(n).toLocaleString("en");
 const metres = (n: number) => `${n.toFixed(n < 10 ? 1 : 0)} m`;
 export const hitRate = (s: Pick<DroneScoreRow, "shots" | "hits">) =>
   s.shots ? s.hits / s.shots : 0;
-/** "Trooper 3 · Rifle, 12 m, 2.4 s" */
+/** "Level 3 · Rifle · 12 m · 2.4 s", beside the drone's name and number. */
 export const fallText = (f: DroneFallRow) =>
-  `${f.weapon}${f.how === "shot" ? "" : `, ${f.how}`} · ${metres(f.distanceM)} · ${f.seconds.toFixed(1)} s`;
+  `Level ${f.level} · ${f.weapon}${f.how === "shot" ? "" : `, ${f.how}`} · ${metres(f.distanceM)} · ${f.seconds.toFixed(1)} s`;
 
 const COLUMNS: readonly TableColumn<DroneScoreRow>[] = [
   { id: "name", title: "Player", value: (s) => s.name, minWidth: 90 },
@@ -220,7 +222,7 @@ export function createDroneBoard(ui: CanvasUI, id: string) {
       for (const f of board.falls) {
         if (y + 20 > r.y + r.h) break;
         const left = Math.min(230, r.w * 0.45);
-        drawText(ui, `${f.drone} ${f.level}`, r.x, y, {
+        drawText(ui, `${f.drone} ${f.number}`, r.x, y, {
           size: 14,
           width: 84,
         });

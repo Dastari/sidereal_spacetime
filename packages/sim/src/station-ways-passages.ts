@@ -1,0 +1,127 @@
+import type { StationPoint } from "@sidereal/content/station-plan";
+import { stationDoorOpen } from "./station-door";
+import {
+  stationToWing,
+  wingToStation,
+  type CompiledStation,
+  type StationPassages,
+} from "./station-structure";
+import {
+  compileStationWays,
+  settleStationPlace,
+  stationHeight,
+  stationWayCollision,
+  type StationLive,
+  type StationPlace,
+  type StationWays,
+} from "./station-ways";
+
+/** Joins the ways to the walking, shots and sight of a hosted station. Outside
+ * this file positions are in the station frame; the ways count in wing metres. */
+const compiled = new WeakMap<CompiledStation, StationWays>();
+export function stationWaysOf(station: CompiledStation): StationWays {
+  let ways = compiled.get(station);
+  if (!ways) compiled.set(station, (ways = compileStationWays(station.plan)));
+  return ways;
+}
+
+export interface StationAt {
+  deck: number;
+  x: number;
+  y: number;
+}
+/** The place in the wing that holds this point: by its room, else by a stair or
+ * shaft that stands there. */
+export function wingPlace(
+  station: CompiledStation,
+  at: StationAt,
+  link = "",
+): StationPlace | undefined {
+  const { plan } = station;
+  const id =
+    station.roomAt(at.deck, at.x, at.y)?.wing ??
+    plan.links.find((l) => l.id === link)?.wing;
+  const wing = plan.wings.find((w) => w.id === id);
+  if (!wing) return undefined;
+  const [x, y] = stationToWing(wing, [at.x, at.y]);
+  return { wing: wing.id, deck: at.deck, x, y, link };
+}
+
+/** Doors, stairs and shafts for `stationDeckFrame` and the sight rules. `now` is
+ * missing in database views; they ask only for `doors`, which needs no clock. */
+export function stationWaysPassages(
+  station: CompiledStation,
+  live: StationLive,
+  openRows: Iterable<string>,
+  now: bigint | undefined,
+): StationPassages {
+  const ways = stationWaysOf(station);
+  const doors = new Set<string>();
+  for (const id of openRows)
+    if (stationDoorOpen(live.door(id)))
+      // Either side of an airlock counts as its plan door.
+      doors.add(ways.doorways.get(id)?.door.id ?? id);
+  return {
+    doors,
+    ownDoors: true,
+    ownLinks: true,
+    extra: (deck, at) => {
+      if (now === undefined) return {};
+      const places: StationPlace[] = [];
+      if (at) {
+        const place = wingPlace(station, { deck, ...at });
+        if (place) places.push(place);
+      }
+      const found = at
+        ? places.map((p) => stationWayCollision(ways, live, p, now))
+        : station.plan.wings.map((w) =>
+            stationWayCollision(ways, live, { wing: w.id, deck }, now),
+          );
+      const wings = at
+        ? places.map((p) => p.wing)
+        : station.plan.wings.map((w) => w.id);
+      return {
+        floors: found.flatMap((f, i) => {
+          const wing = station.plan.wings.find((w) => w.id === wings[i])!;
+          return f.floors.map(([x0, y0, x1, y1]) =>
+            (
+              [
+                [x0, y0],
+                [x1, y0],
+                [x1, y1],
+                [x0, y1],
+              ] as StationPoint[]
+            ).map((p) => wingToStation(wing, p)),
+          );
+        }),
+        segments: found.flatMap((f, i) => {
+          const wing = station.plan.wings.find((w) => w.id === wings[i])!;
+          return f.segments.map((s) => ({
+            ...s,
+            a: wingToStation(wing, s.a),
+            b: wingToStation(wing, s.b),
+          }));
+        }),
+      };
+    },
+  };
+}
+
+/** Where a step ends: the deck it belongs to, the stair or cabin it is on, and
+ * the height of the floor there. Server and prediction use the same call. */
+export function settleStationWalk(
+  station: CompiledStation,
+  live: StationLive,
+  at: StationAt,
+  now: bigint,
+): { deck: number; z: number; linkId: string } {
+  const ways = stationWaysOf(station);
+  const place = wingPlace(station, at);
+  if (!place) return { deck: at.deck, z: 0, linkId: "" };
+  const settled = settleStationPlace(ways, live, place);
+  return {
+    deck: settled.deck,
+    linkId: settled.link,
+    z: stationHeight(ways, live, settled, now),
+  };
+}

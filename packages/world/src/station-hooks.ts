@@ -6,6 +6,7 @@ import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { eraseTestItems } from "./armoury";
 import { leaveArena, stepStationDrones } from "./drones";
+import { stepStationWaysFor } from "./station-ways";
 import type { StationPowerUse } from "@sidereal/sim/station-structure";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
@@ -21,6 +22,7 @@ export const stationPowered = (
  * doors and lifts move, drones think, ships settle in their berths. */
 export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationDrones(ctx, stationId);
+  stepStationWaysFor(ctx, stationId);
 }
 
 /** Just before a visit ends, while the character still stands on the station:

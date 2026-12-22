@@ -343,7 +343,7 @@ function visibleStationBodies(
   for (const person of stationPeople(ctx, place.stationId))
     if (
       person.body.id === a.id ||
-      (sight ??= stationSight(ctx, place)).sees(person)
+      (sight ??= stationSight(ctx, place)).seesPerson(person)
     )
       bodies.push(personOf(place.stationId, person));
   return { actor: a, instance: undefined, deck: undefined, bodies };

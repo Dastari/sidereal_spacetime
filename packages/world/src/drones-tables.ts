@@ -16,6 +16,8 @@ export const droneArena = table(
     steppedMs: t.f64(),
     /** Last time somebody was in the arena; drones go home when nobody comes. */
     usedMs: t.f64(),
+    /** Drones sent in during this fight: the number of the latest one. */
+    sent: t.u32(),
     revision: t.u64(),
   },
 );
@@ -58,6 +60,8 @@ export const stationDrone = table(
     id: t.string().primaryKey(),
     arenaId: t.string(),
     groupId: t.string(),
+    /** Counts up through a fight, so players can tell two Troopers apart. */
+    number: t.u32(),
     droneType: t.string(),
     level: t.u32(),
     behaviour: t.string(),
@@ -145,6 +149,7 @@ const deathLine = t.object("DroneDeathStatus", {
   id: t.string(),
   name: t.string(),
   droneType: t.string(),
+  number: t.u32(),
   level: t.u32(),
   weaponId: t.string(),
   /** shot | blast | melee */

@@ -24,6 +24,27 @@ export const armouryCopy = table(
     stationId: t.string(),
   },
 );
+/** A player's own gun loaded with rounds that cost nothing: test rounds, or any
+ * reload in the arena. On leaving it keeps what was its own. */
+export const armouryRounds = table(
+  {
+    name: "armoury_rounds",
+    public: false,
+    indexes: [
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    weaponId: t.string().primaryKey(),
+    characterId: t.string(),
+    /** Rounds or energy in it that the player paid for. */
+    own: t.f64(),
+  },
+);
 export const armouryCopyProjection = t.row("ArmouryTestItem", {
   itemId: t.string().primaryKey(),
 });

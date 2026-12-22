@@ -10,6 +10,7 @@ import {
   type AfterburnerHooks,
   type Overdriven,
 } from "./afterburner";
+import { dropJets, jetsAreShown, saveJets } from "./shown-figures";
 import { AFTERBURNER } from "@sidereal/sim/afterburner";
 import { TRANSIT_HOLD_TICKS } from "@sidereal/sim/supercruise";
 
@@ -195,6 +196,7 @@ export function stepSharedWorld(
         ctx.db.actuatorOutput.id.delete(output.id);
         report.changedOutputs++;
       }
+      if (outputs.length) dropJets(ctx.db, ship.shipId);
     }
     return { ...report, status: "exhausted", reason };
   };
@@ -474,7 +476,9 @@ export function stepSharedWorld(
       new Set(command.actuators.map((a) => a.id)),
     ]),
   );
+  const jets = new Set<string>();
   for (const ship of ships) {
+    if (!jetsAreShown(ctx.db, ship.shipId)) jets.add(ship.shipId);
     const current = outputs.get(ship.shipId);
     const oldOutputs = limited(
       ctx.db.actuatorOutput.by_ship.filter(ship.shipId),
@@ -486,6 +490,7 @@ export function stepSharedWorld(
       // Removal/rejection cannot leave a previously firing plume behind. Valid
       // repaired definitions backfill their complete output set on the next tick.
       ctx.db.actuatorOutput.id.delete(old.id);
+      jets.add(ship.shipId);
       report.changedOutputs++;
     }
   }
@@ -507,8 +512,10 @@ export function stepSharedWorld(
       };
       if (old) ctx.db.actuatorOutput.id.update(row);
       else ctx.db.actuatorOutput.insert(row);
+      jets.add(command.bodyId);
       report.changedOutputs++;
     }
+  for (const shipId of jets) saveJets(ctx.db, shipId);
   // One small clock write per active system sample; completely idle samples do
   // not write. Admission motion stamps are not proof that physics has run.
   if (

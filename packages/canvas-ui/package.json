@@ -17,7 +17,8 @@
     "./test-ui": "./src/kit/test-ui.ts",
     "./medkit-hud": "./src/medkit-hud.ts",
     "./inventory": "./src/inventory.ts",
-    "./drone-console": "./src/drone-console.ts"
+    "./drone-console": "./src/drone-console.ts",
+    "./station-lift": "./src/station-lift.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.40.0",

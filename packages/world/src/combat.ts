@@ -1,3 +1,4 @@
+import { isTestCopy, noteReload } from "./armoury";
 import { stationDeckOf } from "./station-visit";
 import {
   countShot,
@@ -6,6 +7,7 @@ import {
   nothingIsLost,
   shotsAreFree,
 } from "./drones";
+import { noteStationFight } from "./station-ways";
 import { calibreBallisticsForWeapon } from "@sidereal/sim/combat-damage";
 import {
   SenderError,
@@ -459,6 +461,7 @@ function executeShot(
     throw new SenderError((error as Error).message);
   }
   interruptMedkit(ctx, actor.id, "fired");
+  noteStationFight(ctx, actor.id);
   if (writeAim) upsertAim(ctx, actor.id, true, angle, now);
   const row = {
     itemId: item.id,
@@ -656,7 +659,7 @@ function consumeCompatibleReloadItem(
   actor: Actor,
   weaponDefinitionId: string,
   causationId: string,
-): string | undefined {
+): { id: string; definitionId: string } | undefined {
   const compatibleIds = compatibleAmmoItemIds(weaponDefinitionId);
   if (!compatibleIds.length) return undefined;
   const calibre = weaponCalibre(weaponDefinitionId);
@@ -765,7 +768,7 @@ function consumeCompatibleReloadItem(
   if (actor.shipId && ctx.db.constructionFlightDirty) {
     markShipFlightDirty(ctx, actor.shipId);
   }
-  return refill.definitionId;
+  return refill;
 }
 
 /** Manual reload: consumes a compatible carried magazine (refilling to capacity) or battery cell
@@ -788,16 +791,25 @@ export function reload(ctx: Context, args: WeaponArgs) {
   // Existing live starter players onboarded before #312 receive their one-time starter magazines
   // cleanly on first reload/aim so reloads work immediately without destructive migration.
   ensureStarterAmmo(ctx, actor.id);
-  const consumedDefinitionId = nothingIsLost(ctx, actor.id)
+  const free = nothingIsLost(ctx, actor.id);
+  const consumed = free
     ? undefined
     : consumeCompatibleReloadItem(ctx, actor, item.definitionId, id);
-  const refillSpec = consumedDefinitionId
-    ? ammoRefillSpec(consumedDefinitionId)
+  const refillSpec = consumed
+    ? ammoRefillSpec(consumed.definitionId)
     : undefined;
   const nextEnergy =
     refillSpec?.supplyKind === "battery" && refillSpec.energyAmount
       ? Math.min(definition.capacity, energy + refillSpec.energyAmount)
       : definition.capacity;
+  noteReload(ctx, actor.id, item.id, {
+    before: energy,
+    after: nextEnergy,
+    paid:
+      free || (consumed && isTestCopy(ctx, consumed.id))
+        ? 0
+        : (refillSpec?.energyAmount ?? definition.capacity),
+  });
   interruptMedkit(ctx, actor.id, "reloaded");
   const until = reloadUntil(now, definition.reloadMs);
   const row = {

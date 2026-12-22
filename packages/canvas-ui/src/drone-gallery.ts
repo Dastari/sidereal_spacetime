@@ -34,6 +34,7 @@ const FALLS: DroneConsoleState["falls"] = [
   id: String(i),
   name: SCORES[i % 2]!.name,
   drone: drone as string,
+  number: i + 1,
   level: 3,
   weapon: weapon as string,
   how: how as string,

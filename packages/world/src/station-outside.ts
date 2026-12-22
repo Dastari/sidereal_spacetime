@@ -11,6 +11,7 @@ import { spaceObserver } from "./shared-world-views";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
+import { stationPersonRooms } from "./station-ways";
 import { activeCharacterFor } from "./active-character";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -56,8 +57,13 @@ export function stationPeopleSeenFromSpace(ctx: Context) {
     // Nobody's position is read while no room is in view.
     if (!rooms.size) continue;
     for (const person of stationPeople(ctx, host.stationId)) {
-      const room = station.roomAt(person.deck, person.x, person.y);
-      if (room && rooms.has(room.id))
+      // The rule for people on board: a rider of a shut cabin is in no room.
+      const at = stationPersonRooms(ctx, {
+        ...person,
+        station,
+        stationId: host.stationId,
+      });
+      if (at.some((id) => rooms.has(id)))
         found.push(personOf(host.stationId, person));
     }
   }
