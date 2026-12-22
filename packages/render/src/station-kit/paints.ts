@@ -10,6 +10,9 @@ import file from "./paints.json";
 export type StationKitFaction = keyof typeof file.factions;
 /** Paints that are the same for every faction, by the names in the kit files. */
 export type StationKitFixedPaint = keyof typeof file.fixed;
+/** One row: a faction, the same faction under amber lamps, or a fixed paint. */
+export type StationKitRow =
+  StationKitFaction | `works:${StationKitFaction}` | StationKitFixedPaint;
 export type StationLampState = "normal" | "emergency" | "off";
 /** The strength of a lamp whose texel is full: use it as emissive intensity. */
 export const STATION_LAMP_GAIN = 3.2;
@@ -51,9 +54,7 @@ const byte = (linear: number) => {
  * fixed paints; changing `state` and writing `emissive` again dims a station.
  */
 export function stationKitTables(
-  rows: readonly (
-    StationKitFaction | StationKitFixedPaint | StationKitPaint | undefined
-  )[],
+  rows: readonly (StationKitRow | StationKitPaint | undefined)[],
   state: StationLampState | ((row: number) => StationLampState) = "normal",
 ) {
   const size = COLUMNS * rows.length * 4,
@@ -61,19 +62,23 @@ export function stationKitTables(
     emissive = new Uint8Array(size).fill(255),
     finish = new Uint8Array(size).fill(255);
   rows.forEach((name, row) => {
-    const paint =
-      typeof name === "object"
-        ? name
-        : ((name && name in file.factions
-            ? file.factions[name as StationKitFaction]
-            : file.fixed[
-                (name ?? "safety") as StationKitFixedPaint
-              ]) as unknown as StationKitPaint);
-    const lamps = paint.lamps[typeof state === "string" ? state : state(row)];
+    const works = typeof name === "string" && name.startsWith("works:"),
+      paint =
+        typeof name === "object"
+          ? name
+          : ({ ...file.fixed, ...file.factions }[
+              (works ? name.slice(6) : (name ?? "safety")) as
+                StationKitFaction | StationKitFixedPaint
+            ] as unknown as StationKitPaint),
+      lit = typeof state === "string" ? state : state(row),
+      amber = (file.fixed.safety as unknown as StationKitPaint).lamps[lit],
+      lamps = paint.lamps[lit];
     STATION_SLOTS.forEach((slot, column) => {
       const at = (row * COLUMNS + column) * 4,
         { color, roughness, metallic } = paint.surface[slot],
-        lamp = lamps[slot] ?? [0, 0, 0];
+        lamp = (works && slot.startsWith("emit_b") ? amber : lamps)[slot] ?? [
+          0, 0, 0,
+        ];
       for (let k = 0; k < 3; k++) {
         albedo[at + k] = byte(color[k]!);
         emissive[at + k] = byte(lamp[k]! / STATION_LAMP_GAIN);

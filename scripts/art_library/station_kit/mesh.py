@@ -16,7 +16,8 @@ from mathutils import Matrix, Vector
 
 SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass")
 # Two marks keep their colour in every faction: a slot of a fixed paint set (themes.FIXED).
-PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire")}
+PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire"), "amber": ("emit_b", "safety")}
+OUTSIDE = ("hull.", "roof.", "dock.", "platform.", "aerial.", "truss.", "sign.frame.", "joint.")
 FONTS = Path(__file__).resolve().parents[3] / "packages/canvas-ui/src/fonts"
 _font = {}
 
@@ -50,12 +51,15 @@ class Piece:
         self.verts, self.faces, self.normals, self.slots, self.shades = [], [], [], [], []
         self.parts, self.part, self.paints = [], "", []
         self.lights, self.sockets, self.panes = [], [], []
+        # Lamps of the outside and of heavy or dangerous pieces are amber in every faction; lit windows are not.
+        self.amber = name.startswith(OUTSIDE)
+        self.calm = False  # a great roof of glass glows evenly
         self.glazed, self.lit = set(), False  # `lit`: the preview shows the lit panes instead of clear glass
         self.matrix = Matrix.Identity(4)
 
     # ---- low level -----------------------------------------------------------------------------
     def face(self, slot, points, normals=None, shade=1.0):
-        slot, paint = PINNED.get(slot, (slot, ""))
+        slot, paint = PINNED.get("amber" if self.amber and slot == "emit_b" else slot, (slot, ""))
         assert slot in SLOTS, slot
         pts = [self.matrix @ Vector(p) for p in points]
         if normals is None:
@@ -366,10 +370,12 @@ class Piece:
             if len(poly) > 2:
                 self.panes.append(("dark" if shade == 0 else "emit_b", shade or 1.0, poly, [n] * len(poly)))
 
-        if roof:
+        if roof or self.calm:
             part(0.15, 0, 1, 0, 1, 0)
-            if not self.lod:
-                part(0.4, 0.2, 0.8, 0.12, 0.88, 0.004)
+            if n.z < 0.35:
+                part(0.4, 0, 1, 0, 0.22, 0.004)
+            elif not self.calm:
+                part(0.4, 0.44, 0.56, 0.08, 0.92, 0.004)
             return
         part(0.4, 0, 1, 0, 0.42, 0)
         part(0.15, 0, 1, 0.42, 1, 0)
@@ -380,12 +386,16 @@ class Piece:
         while a < 0.9:
             b = min(0.96, a + r.uniform(0.25, 0.6) / max(w, 0.6))
             if r.random() < 0.7:
-                part(0, a, b, 0, r.uniform(0.12, 0.34), 0.004)
+                # Out of focus: a dim halo with rounded shoulders round a smaller dark core.
+                top, soft, lip = r.uniform(0.12, 0.34), 0.07 / max(w, 0.6), 0.07 / max(h, 0.6)
+                part(0.15, a - soft, b + soft, 0, top, 0.003)
+                part(0.15, a, b, top, top + lip, 0.003)
+                part(0, a + soft * 0.4, b - soft * 0.4, 0, top - lip * 0.6, 0.006)
             a = b + r.uniform(0.1, 0.5) / max(w, 0.6)
 
     def light(self, x, y, z, colour, watts, radius=0.3, kind="POINT", size=(1, 1), aim=(0, 0, -1)):
         """Fixture hint: `colour` is a slot name (follows the paint set) or a linear RGB."""
-        self.lights.append(dict(at=(x, y, z), colour=colour, watts=watts, radius=radius, kind=kind, size=size, aim=aim))
+        self.lights.append(dict(at=(x, y, z), colour="amber" if self.amber and colour == "emit_b" else colour, watts=watts, radius=radius, kind=kind, size=size, aim=aim))
 
     def socket(self, name, x, y, z, size=None, tilt=0.0):
         """A place where code hangs something: signs, goods, screens. It faces -Y like the piece; `tilt` leans it up."""
@@ -407,6 +417,7 @@ class Piece:
             for name in ("faces", "normals", "slots", "shades", "parts", "paints"):
                 setattr(self, name, [getattr(self, name)[i] for i in keep])
             at, self.matrix, self.glazed = self.matrix, Matrix.Identity(4), set()
+            self.amber = False
             for slot, shade, points, normals in self.panes:
                 self.face(slot, points, normals, shade)
             self.matrix = at

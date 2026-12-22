@@ -183,6 +183,7 @@ def _(p):
 
 @piece("roof.dome.quarter", (18, 18, 12), "Quarter of a great dome, 36 m across: panes between ribs on an armoured ring. Stretch it to an oval", ("light",))
 def _(p):
+    p.calm = True
     R, H, n, m = 16.2, 8.6, 5, 9
     p.prism("metal", sector(R - 0.3, 17.9, 0, pi / 2, 18), 0, 0.5, "z", 0.06, 1, GRAPHITE * 1.3)
     for i in range(9):
