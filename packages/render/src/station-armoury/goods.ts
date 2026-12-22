@@ -79,8 +79,16 @@ function bounds(model: Partial<Record<Kind, VertexData>>) {
     }
   return { size: max.subtract(min), middle: max.add(min).scale(0.5), min };
 }
-/** How far back a flat thing leans in a locker, for the visitor looks down. */
-const LEAN = 0.6;
+/** How far back a flat thing leans in a locker, for the visitor looks down;
+ * less for a tall one, whose top would go under the roof of the locker. */
+function leaning(tall: number, room: number) {
+  for (let lean = 0.6; lean > 0.05; lean -= 0.1)
+    if (tall * (Math.cos(lean) + Math.sin(lean) * SLANT) <= room * 0.7)
+      return lean;
+  return 0;
+}
+/** Metres a look from the game camera drops for each metre it goes in. */
+const SLANT = 0.7;
 /** Smaller than life only when it would not fit: a thing in a case shows its
  * size. Long guns stand on end, muzzle up; small things come up to the glass,
  * or the roof of the locker hides them, and flat ones lean back. */
@@ -92,7 +100,7 @@ function seat(
   const { size, middle } = bounds(model),
     turn = upright ? size.x > size.y : size.y > size.x && size.y > box[1],
     [w, tall] = turn ? [size.y, size.x] : [size.x, size.y],
-    lean = !upright && size.z < tall * 0.6 ? LEAN : 0,
+    lean = !upright && size.z < tall * 0.6 ? leaning(tall, box[1]) : 0,
     h = tall * Math.cos(lean) + size.z * Math.sin(lean),
     d = tall * Math.sin(lean) + size.z * Math.cos(lean),
     scale = Math.min(1, box[0] / w, box[1] / h, box[2] / d);
