@@ -7,7 +7,9 @@
  */
 import {
   KEYSTONE_PLAN,
+  stationDoorGlazed,
   stationDoorPassable,
+  stationLinkOpening,
   stationPlanErrors,
   type StationDoorKind,
   type StationFixture,
@@ -33,6 +35,8 @@ const BERTH_HATCH_M = 3;
 /** Half the thickness of every wall. Walls stand centred on tile edges. */
 export const STATION_WALL_HALF_M = 0.125;
 export const STATION_BODY_RADIUS_M = 0.3;
+/** Half the width of the foot of an overhead sign's post. */
+export const SIGN_POST_HALF_M = 0.16;
 
 /** Where a person, item, container, drone or shop is on a station. */
 export interface StationLocation {
@@ -71,6 +75,8 @@ export interface StationOpening {
   rooms: [string, string];
   /** A person may ever pass. Whether it is open now is live state. */
   passable: boolean;
+  /** Seen through while it is shut. */
+  glazed?: boolean;
 }
 /** The footprint of a stair, lift or hoist on one deck it stops at. */
 export interface StationLinkArea {
@@ -95,6 +101,9 @@ export interface CompiledStationRoom extends StationRoom {
   polygon: StationPoint[];
   /** Convex floor pieces: the outline without the holes to the deck below. */
   floors: StationPoint[][];
+  /** The same without the holes that stairs, lifts and hoists come up through.
+   * For drawing only: people walk there on what the ways lane adds. */
+  drawnFloors: StationPoint[][];
   /** Rooms on the deck below that show through this void. */
   below: string[];
 }
@@ -135,6 +144,8 @@ export interface StationPassages {
     floors?: StationPoint[][];
     segments?: DeckColliderSegment[];
     obstacles?: DeckObstacle[];
+    /** Part of the walking speed left at a point: stairs are slower. */
+    pace?: (x: number, y: number) => number;
   };
   /** `extra` has its own collision for these: core then shuts none of them. */
   ownDoors?: boolean;
@@ -187,6 +198,12 @@ const corners = ([x0, y0, x1, y1]: StationRect): StationPoint[] => [
   [x1, y1],
   [x0, y1],
 ];
+/** Round things, as a polygon of twelve sides. */
+const circle = (r: number): StationPoint[] =>
+  Array.from({ length: 12 }, (_, i) => {
+    const a = ((i + 0.5) * Math.PI) / 6;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
 const overlap = (a: StationRect, b: StationRect): StationRect | undefined => {
   const r: StationRect = [
     Math.max(a[0], b[0]),
@@ -285,6 +302,15 @@ export function compileStation(
       room.kind === "void"
         ? []
         : plan.rooms.filter((v) => v.kind === "void" && here(v));
+    const wells =
+      room.kind === "void"
+        ? []
+        : plan.links.filter(
+            ({ wing: at, stops }) =>
+              at === room.wing &&
+              stops.some(({ deck }) => deck === room.deck) &&
+              stops.some(({ deck }) => deck < room.deck),
+          );
     const compiled: CompiledStationRoom = {
       ...room,
       polygon: place(room.rect),
@@ -294,6 +320,13 @@ export function compileStation(
           : rectsWithout(
               room.rect,
               holes.map(({ rect }) => rect),
+            ).map(place),
+      drawnFloors:
+        room.kind === "void"
+          ? []
+          : rectsWithout(
+              room.rect,
+              [...holes, ...wells].map(({ rect }) => rect),
             ).map(place),
       below:
         room.kind === "void"
@@ -340,6 +373,24 @@ export function compileStation(
             at,
             width: BERTH_HATCH_M,
           })),
+        // The top of a stair and a lift door open the rail around a void.
+        ...plan.links
+          .filter((link) => link.wing === wing.id && link.kind !== "hoist")
+          .flatMap((link) => {
+            const open = stationLinkOpening(link, number);
+            if (!open) return [];
+            const { side, a, b } = open;
+            return [
+              {
+                axis:
+                  side === "n" || side === "s"
+                    ? ("x" as const)
+                    : ("y" as const),
+                at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as StationPoint,
+                width: Math.hypot(b[0] - a[0], b[1] - a[1]),
+              },
+            ];
+          }),
         ...plan.joints
           .filter((j) => j.deck === number)
           .flatMap((j) =>
@@ -401,6 +452,7 @@ export function compileStation(
       b: wingToStation(wing, [door.at[0] + along[0], door.at[1] + along[1]]),
       rooms: [door.a, door.b],
       passable: stationDoorPassable(door.kind),
+      glazed: stationDoorGlazed(door),
     });
   }
   for (const { id, kind, wing: wingId, room, normal, at } of plan.berths) {
@@ -448,6 +500,7 @@ export function compileStation(
         code: "",
         polygon,
         floors: [polygon],
+        drawnFloors: [polygon],
         below: [],
       };
       rooms.set(room.id, room);
@@ -528,6 +581,20 @@ export function compileStation(
       );
     }
   for (const fixture of plan.fixtures) {
+    for (const [i, [x, y]] of (fixture.posts ?? []).entries())
+      decks.get(fixture.deck)!.blockers.push({
+        id: `${fixture.id}:post-${i + 1}`,
+        deck: fixture.deck,
+        room: fixture.room,
+        kind: "sign-post",
+        heightM: 2.6,
+        polygon: corners([
+          x - SIGN_POST_HALF_M,
+          y - SIGN_POST_HALF_M,
+          x + SIGN_POST_HALF_M,
+          y + SIGN_POST_HALF_M,
+        ]).map((p) => wingToStation(wings.get(fixture.wing)!, p)),
+      });
     const size = stationFixtureSize(fixture);
     if (!size) continue;
     const wing = wings.get(fixture.wing)!,
@@ -541,7 +608,10 @@ export function compileStation(
       room: fixture.room,
       kind: fixture.kind,
       heightM,
-      polygon: corners([-w / 2, -d / 2, w / 2, d / 2]).map(([x, y]) =>
+      polygon: (fixture.kind === "tree"
+        ? circle(w / 2)
+        : corners([-w / 2, -d / 2, w / 2, d / 2])
+      ).map(([x, y]) =>
         wingToStation(wing, [
           fixture.at[0] + c * x - s * y,
           fixture.at[1] + s * x + c * y,

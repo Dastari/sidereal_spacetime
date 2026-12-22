@@ -13,8 +13,9 @@ import type {
   StationDoorKind,
   StationLinkKind,
   StationRect,
+  StationPlan,
 } from "@sidereal/content/station-plan";
-import type { StationFurnish } from "@sidereal/content/station-furnish";
+import type { StationFurnishRow } from "@sidereal/content/station-furnish";
 import type { StationSink } from "./geometry";
 import type { StationRoomStyle } from "./layout";
 
@@ -70,6 +71,8 @@ export interface StationFixtureSpec {
   /** Of the plan: what a crate holds, what a cover is made of. */
   group?: string;
   material?: string;
+  /** Seen from another room or from far: the simple version. */
+  far?: boolean;
 }
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
@@ -313,10 +316,16 @@ const bayMouth: StationPiece<{ length: number }> = (sink, { length }) => {
   sink.box("secondary", [0, 0.2, 0], [length, 0.5, 0.03]);
 };
 
-const link: Record<
-  StationLinkKind,
-  StationPiece<{ w: number; d: number; from: number; to: number; at: number }>
-> = {
+export interface StationLinkSpec {
+  w: number;
+  d: number;
+  from: number;
+  to: number;
+  at: number;
+  /** Which one it is, for pieces that draw its real doors and steps. */
+  of: { plan: StationPlan; id: string; deck: number };
+}
+const link: Record<StationLinkKind, StationPiece<StationLinkSpec>> = {
   // `from` and `to` are the floors it joins, `at` the deck being drawn.
   stair(sink, { w, d, from, to, at }) {
     const along = d >= w,
@@ -386,10 +395,16 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
       [w / 2 - 0.08, -d / 2, h - 0.15],
     );
   },
-  // A frame over the walkway; the signs lane fills it.
-  "sign-hanging"(sink) {
-    sink.box("metal", [-1.5, -0.06, 2.9], [1.5, 0.06, 3.5]);
+  /** Its round planter. The furniture brings the tree itself. */
+  tree(sink, { size: [w] }) {
+    sink.drum("secondary", [0, 0, 0], w / 2, 0.45, { sides: 48 });
+    sink.drum("dark", [0, 0, 0.45], w / 2 - 0.35, 0.02, { sides: 48 });
   },
+  // Drawn whole by station-signs: the frame, the board and the tubes.
+  "sign-hanging"() {},
+  neon() {},
+  "berth-board"() {},
+  "route-map"() {},
   "drone-pad"(sink, { size: [w, d] }) {
     const r = Math.max(w, d, 2) / 2;
     sink.drum("secondary", [0, 0, 0], r, 0.03, { sides: 24 });
@@ -673,7 +688,7 @@ export type StationPieceSet = typeof plain & {
   dress?: (
     solid: StationSink,
     clear: StationSink,
-    spec: { room: string; furnish: StationFurnish },
+    spec: { row: StationFurnishRow; far?: boolean },
   ) => void;
 };
 export const createStationPieces = (

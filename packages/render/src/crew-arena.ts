@@ -28,6 +28,8 @@ export interface ArenaFrame {
   secondaryHandOccupied?: boolean;
   holdPose?: "hip" | "aim" | "scoped";
   aimPoint?: { x: number; y: number; z: number };
+  /** The steps at the feet, where the floor is not level. */
+  ground?: (x: number, z: number) => number;
 }
 
 /** Same local root turn, gait filter and upper-body target as the game.
@@ -61,6 +63,7 @@ export function createArenaMotion() {
         crouching: frame.crouching,
         sprinting: frame.sprinting,
         holdPose: frame.holdPose,
+        ground: frame.ground,
         aimPoint: frame.combat ? target : undefined,
         travelYaw: pace.moving ? facing - frame.travelYaw : undefined,
       },
@@ -131,6 +134,10 @@ export async function createArenaCrew(
   parent.setEnabled(true);
   return {
     setAppearance,
+    /** Out of sight, for example behind a shut door. */
+    show(on: boolean) {
+      if (!disposed && parent.isEnabled(false) !== on) parent.setEnabled(on);
+    },
     muzzle(id: string) {
       if (!disposed && combat && held?.itemId === id) return held.muzzle();
       return undefined;

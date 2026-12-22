@@ -1,3 +1,4 @@
+import type { Bone } from "@babylonjs/core/Bones/bone";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 
@@ -80,9 +81,16 @@ function measure(mesh: AbstractMesh): HeadProfile | undefined {
     corners = mesh.getIndices();
   const head = bones.findIndex((b) => b.name === "head");
   if (at && index && weight && corners && head >= 0) {
+    // A visor hangs on a joint of its own below the head's. It counts as closed also while it is
+    // open, so the weapon does not move with it.
+    const carried = bones.map((bone) => {
+      let b: Bone | null = bone;
+      while (b && b !== bones[head]) b = b.getParent();
+      return !!b;
+    });
     const on = (v: number) =>
       [0, 1, 2, 3].some(
-        (k) => index[v * 4 + k] === head && weight[v * 4 + k] > 0.5,
+        (k) => carried[index[v * 4 + k]] && weight[v * 4 + k] > 0.5,
       );
     const joint = bones[head]
       .getAbsoluteInverseBindMatrix()
@@ -205,6 +213,26 @@ function furthest(down: number, tip: number, bladed: boolean) {
   return lo;
 }
 
+/** Least distance ahead of the head joint that keeps a weapon off the head, with its grip this far
+ * below the joint, square to the line of sight. */
+export function clearAhead(
+  stock: StockProfile,
+  head: HeadProfile,
+  down: number,
+) {
+  // Bands of the head that lie level with each band of the weapon at this height.
+  const whole = Math.floor((BELOW - UNDER - down) / BAND);
+  let need = 0;
+  for (let i = 0; i < stock.rear.length; i++) {
+    if (stock.rear[i] < 0) continue;
+    for (const j of [i + whole, i + whole + 1]) {
+      const front = head.front[j] ?? -1;
+      if (front > 0) need = Math.max(need, stock.rear[i] + front + AIR);
+    }
+  }
+  return need;
+}
+
 /**
  * Where a shouldered weapon is held so its stock clears the head, from the two shapes alone:
  * pushed forward as far as the arms go and, if that is not enough, lowered until it passes
@@ -219,17 +247,7 @@ export function heldRoom(
   let best: (HeldRoom & { short: number }) | undefined;
   for (let lower = 0; lower <= 0.24; lower += 0.005) {
     const down = drop + lower;
-    // Bands of the head that lie level with each band of the weapon at this height.
-    const shift = (BELOW - UNDER - down) / BAND,
-      whole = Math.floor(shift);
-    let need = NEAR;
-    for (let i = 0; i < stock.rear.length; i++) {
-      if (stock.rear[i] < 0) continue;
-      for (const j of [i + whole, i + whole + 1]) {
-        const front = head.front[j] ?? -1;
-        if (front > 0) need = Math.max(need, stock.rear[i] + front + AIR);
-      }
-    }
+    const need = Math.max(NEAR, clearAhead(stock, head, down));
     let short = 0;
     const ahead: number[] = [];
     for (let i = -AIMS; i <= AIMS; i++) {

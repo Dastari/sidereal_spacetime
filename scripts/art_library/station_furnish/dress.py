@@ -23,6 +23,7 @@ from rooms import PLAN, ROOMS  # noqa: E402
 OUT = HERE.parents[2] / "packages/content/src/station-keystone-furnish.v1.json"
 PAINT_OUT = HERE.parents[2] / "packages/render/src/station-furnish/paints.json"
 FACE, BODY, STEP = 0.165, 0.35, 0.125
+TREE_HIGH = 9
 PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
 
 
@@ -77,6 +78,10 @@ def of_plan(room):
     x0, y0 = ROOMS[room]["rect"][:2]
     out = []
     for f in PLAN["fixtures"]:
+        if f["room"] == room and f["kind"] == "scanner-gate":  # two posts, 1.2 m clear
+            out += [box(a, -0.6, b, 0.6, 2.6, (f["at"][0] - x0, f["at"][1] - y0), f["rotationDeg"]) for a, b in ((-1.14, -0.6), (0.6, 1.14))]
+        if f["room"] == room:  # posts of hanging signs
+            out += [box(-0.16, -0.16, 0.16, 0.16, 2.6, (x - x0, y - y0), 0) for x, y in f.get("posts", ())]
         size = f.get("size") or PLAN_SIZE.get(f["kind"])
         if f["room"] == room and size and f["kind"] not in ("drone-pad", "sign-hanging"):
             out.append(box(-size[0] / 2, -size[1] / 2, size[0] / 2, size[1] / 2, size[2], (f["at"][0] - x0, f["at"][1] - y0), f["rotationDeg"]))
@@ -161,7 +166,9 @@ def check(room, placed, facts):
         ex, ey = hw * abs(c) + hd * abs(s), hw * abs(s) + hd * abs(c)
         if cx - ex < FACE - 0.06 or cy - ey < FACE - 0.06 or cx + ex > w - FACE + 0.06 or cy + ey > d - FACE + 0.06:
             bad.append(f"a box stands in the wall at {cx:.1f},{cy:.1f}")
-        for px, py, pw, pd, pc, ps, _ in plan:
+        for px, py, pw, pd, pc, ps, high in plan:
+            if high == TREE_HIGH and cx - ex > px - pw and cx + ex < px + pw and cy - ey > py - pd and cy + ey < py + pd:
+                continue  # what grows in the plan's planter
             if abs(cx - px) < ex + pw * abs(pc) + pd * abs(ps) + 0.03 and abs(cy - py) < ey + pw * abs(ps) + pd * abs(pc) + 0.03:
                 bad.append(f"a box stands on a fixture of the plan at {px:.1f},{py:.1f}")
         for name, (a, b, e, f) in shafts(room):

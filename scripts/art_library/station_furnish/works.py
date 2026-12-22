@@ -315,7 +315,8 @@ def _(p):
 
 # ---- combat deck -----------------------------------------------------------------------------------
 def cover(p, w, h, kind):
-    """One metre of cover along X. Runs join end to end; `metal` can be broken, `thick` cannot."""
+    """One metre of cover along X. Runs join end to end; `metal` can be broken, `thick` cannot. Tops are grey:
+    in the arena red and orange on the ground only ever mean danger."""
     t = 0.40 if kind == "thick" else 0.24
     p.box("dark", (-w / 2 + 0.02, w / 2 - 0.02), (-t - 0.06, t + 0.06), (0, 0.10), 0.01, skip="d")
     if kind == "glass":
@@ -327,11 +328,11 @@ def cover(p, w, h, kind):
             p.face("glass", [(-w / 2 + 0.1, y, 0.42), (w / 2 - 0.1, y, 0.42), (w / 2 - 0.1, y, h - 0.08), (-w / 2 + 0.1, y, h - 0.08)])
     else:
         lean = 0.10 if h < 1.5 else 0.06
-        p.prism("primary" if kind == "metal" else "metal", [(-t - lean, 0.08), (-t, h - 0.12), (-t + 0.10, h), (t - 0.10, h), (t, h - 0.12), (t + lean, 0.08)], -w / 2 + 0.006, w / 2 - 0.006, "x", 0.025, 2, 1.0 if kind == "metal" else 0.5)
+        p.prism("metal", [(-t - lean, 0.08), (-t, h - 0.12), (-t + 0.10, h), (t - 0.10, h), (t, h - 0.12), (t + lean, 0.08)], -w / 2 + 0.006, w / 2 - 0.006, "x", 0.025, 2, 1.0 if kind == "metal" else 0.5)
     for side in (0, 1):
         with p.at(0, 0, 0, pi * side):
             if kind == "metal":
-                panel(p, "secondary", -0.40, 0.18, 0.40, h - 0.30, -t - 0.055 if h < 1.5 else -t - 0.04, 0.08, 0.03, 0.014, 1.5)
+                panel(p, "primary", -0.40, 0.18, 0.40, h - 0.30, -t - 0.055 if h < 1.5 else -t - 0.04, 0.08, 0.03, 0.014, 1.5)
                 ticks(p, -0.34, h - 0.24, 0.68, 0.09, -t - 0.02)
             elif kind == "thick":
                 panel(p, "secondary", -0.42, 0.16, 0.42, h - 0.22, -t - 0.07 if h < 1.5 else -t - 0.05, 0.12, 0.05, 0.02, 1.7, 2)

@@ -12,6 +12,7 @@
     "./asteroid-preview": "./src/environment/asteroid-preview.ts",
     "./atlas": "./src/atlas.ts",
     "./faction-finishes": "./src/faction-finishes.ts",
+    "./station-signs": "./src/station-signs/index.ts",
     "./station-preview": "./src/station-preview.ts",
     "./atlas-paint": "./src/atlas-paint.ts",
     "./floor-finishes": "./src/floor-finishes.ts",
@@ -50,7 +51,8 @@
     "./character-stage-layout": "./src/character-stage-layout.ts",
     "./prefab-ship/authored-access-doors": "./src/prefab-ship/authored-access-doors.ts",
     "./crew/seat-presentation": "./src/crew/seat-presentation.ts",
-    "./ship-systems-design": "./src/ship-systems-design.ts"
+    "./ship-systems-design": "./src/ship-systems-design.ts",
+    "./station-ways-view": "./src/station-ways-view.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.40.0",

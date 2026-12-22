@@ -99,6 +99,10 @@ class Fitting(Piece):
         lo, hi = x if axis == "x" else y
         self.prism(slot, octagon(a[0], b[0], a[1], b[1], cut), lo, hi, axis, bevel, seg, shade)
 
+    def tube(self, slot, points, radius, *rest, **more):
+        """Rails and handles stay in LOD1 too; only wires go."""
+        super().tube(slot, points, max(radius, 0.025) if self.lod and radius >= 0.014 else radius, *rest, **more)
+
     def edge(self, a, b, z=0.0, tilt=0.0):
         """Local frame on a plan edge: +X runs from a to b and -Y looks out of the piece."""
         return self.at(a[0], a[1], z, atan2(b[1] - a[1], b[0] - a[0]), tilt)
@@ -283,37 +287,36 @@ def screen(p, x, z, w, h, y, kind="list"):
     box = lambda a, b, c, d, s=0.8: p.plate("emit_a", x + w * a, z + h * b, x + w * c, z + h * d, e, 0, shade=s)
     if kind != "logo":
         box(0.06, 0.84, 0.50, 0.91, 1.0)
-    with p.fine():
-        if kind == "list":
-            for i in range(5):
-                box(0.06, 0.68 - i * 0.13, 0.12, 0.74 - i * 0.13, 0.9)
-                box(0.17, 0.68 - i * 0.13, 0.80 - (i * 37 % 5) * 0.07, 0.74 - i * 0.13, 0.45)
-        elif kind == "chart":
-            pts = [(0.08, 0.2), (0.24, 0.42), (0.4, 0.34), (0.58, 0.62), (0.76, 0.5), (0.92, 0.7)]
-            for a, b in zip(pts, pts[1:]):
-                p.flat("emit_a", [(x + w * a[0], z + h * (a[1] - 0.02)), (x + w * b[0], z + h * (b[1] - 0.02)),
-                                  (x + w * b[0], z + h * (b[1] + 0.025)), (x + w * a[0], z + h * (a[1] + 0.025))], 0, e)
-            for i in range(6):
-                box(0.08 + i * 0.145, 0.08, 0.17 + i * 0.145, 0.10 + 0.05 * (i * 5 % 4), 0.35)
-        elif kind == "map":
-            for a, b, c, d in ((0.08, 0.3, 0.30, 0.7), (0.33, 0.12, 0.52, 0.5), (0.33, 0.55, 0.70, 0.72), (0.56, 0.12, 0.92, 0.5), (0.74, 0.55, 0.92, 0.72)):
-                box(a, b, c, d, 0.32)
-        elif kind == "orbit":
-            for r in (0.16, 0.27, 0.38):
-                n = 28
-                c = (x + w * 0.5, z + h * 0.45)
-                q = [(c[0] + r * w * cos(2 * pi * i / n), c[1] + r * h * 0.9 * sin(2 * pi * i / n)) for i in range(n)]
-                k = 1 + 0.012 / r
-                for i in range(n):
-                    j = (i + 1) % n
-                    o = lambda s: (c[0] + (s[0] - c[0]) * k, c[1] + (s[1] - c[1]) * k)
-                    p.flat("emit_a", [q[i], q[j], o(q[j]), o(q[i])], 0, e, shade=0.55)
-            p.flat("emit_b", ring(min(w, h) * 0.09, 14, 0, (x + w * 0.5, z + h * 0.45)), 0, e)
-            for r, a in ((0.16, 0.9), (0.27, 2.8), (0.38, 5.1)):
-                p.flat("emit_a", ring(min(w, h) * 0.03, 8, 0, (x + w * (0.5 + r * cos(a)), z + h * (0.45 + 0.9 * r * sin(a)))), 0, e)
-        elif kind == "logo":
-            p.flat("emit_a", ring(h * 0.17, 16, 0, (x + w * 0.5, z + h * 0.5)), 0, e, shade=0.9)
-            box(0.3, 0.2, 0.7, 0.25, 0.5)
+    if kind == "list":
+        for i in range(5):
+            box(0.06, 0.68 - i * 0.13, 0.12, 0.74 - i * 0.13, 0.9)
+            box(0.17, 0.68 - i * 0.13, 0.80 - (i * 37 % 5) * 0.07, 0.74 - i * 0.13, 0.45)
+    elif kind == "chart":
+        pts = [(0.08, 0.2), (0.24, 0.42), (0.4, 0.34), (0.58, 0.62), (0.76, 0.5), (0.92, 0.7)]
+        for a, b in zip(pts, pts[1:]):
+            p.flat("emit_a", [(x + w * a[0], z + h * (a[1] - 0.02)), (x + w * b[0], z + h * (b[1] - 0.02)),
+                              (x + w * b[0], z + h * (b[1] + 0.025)), (x + w * a[0], z + h * (a[1] + 0.025))], 0, e)
+        for i in range(6):
+            box(0.08 + i * 0.145, 0.08, 0.17 + i * 0.145, 0.10 + 0.05 * (i * 5 % 4), 0.35)
+    elif kind == "map":
+        for a, b, c, d in ((0.08, 0.3, 0.30, 0.7), (0.33, 0.12, 0.52, 0.5), (0.33, 0.55, 0.70, 0.72), (0.56, 0.12, 0.92, 0.5), (0.74, 0.55, 0.92, 0.72)):
+            box(a, b, c, d, 0.32)
+    elif kind == "orbit":
+        for r in (0.16, 0.27, 0.38):
+            n = 12 if p.lod else 28
+            c = (x + w * 0.5, z + h * 0.45)
+            q = [(c[0] + r * w * cos(2 * pi * i / n), c[1] + r * h * 0.9 * sin(2 * pi * i / n)) for i in range(n)]
+            k = 1 + 0.012 / r
+            for i in range(n):
+                j = (i + 1) % n
+                o = lambda s: (c[0] + (s[0] - c[0]) * k, c[1] + (s[1] - c[1]) * k)
+                p.flat("emit_a", [q[i], q[j], o(q[j]), o(q[i])], 0, e, shade=0.55)
+        p.flat("emit_b", ring(min(w, h) * 0.09, 14, 0, (x + w * 0.5, z + h * 0.45)), 0, e)
+        for r, a in ((0.16, 0.9), (0.27, 2.8), (0.38, 5.1)):
+            p.flat("emit_a", ring(min(w, h) * 0.03, 8, 0, (x + w * (0.5 + r * cos(a)), z + h * (0.45 + 0.9 * r * sin(a)))), 0, e)
+    elif kind == "logo":
+        p.flat("emit_a", ring(h * 0.17, 16, 0, (x + w * 0.5, z + h * 0.5)), 0, e, shade=0.9)
+        box(0.3, 0.2, 0.7, 0.25, 0.5)
 
 
 def feet(p, x, y, w=0.07, h=0.05, slot="dark"):

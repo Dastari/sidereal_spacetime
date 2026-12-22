@@ -44,6 +44,14 @@ it("offers every role set and every wardrobe item in its real slot with both bod
     expect(seen.has(`wardrobe-${id}`), id).toBe(true);
 });
 
+it("names every choice of a group differently and puts each new set in a named group", () => {
+  const names = arenaOutfits.map(({ group, label }) => `${group}: ${label}`);
+  expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
+  expect(arenaOutfits.map((o) => o.group)).not.toContain("New armour");
+  expect(names).toContain("New clothing: Drifter neck · Rare");
+  expect(names).toContain("New clothing: Garrison beret · Rare");
+});
+
 it("separates armour tiers, complete pressure kits and ordinary role clothing", () => {
   expect(Object.keys(equipped("t0")).sort()).toEqual([
     "back",
