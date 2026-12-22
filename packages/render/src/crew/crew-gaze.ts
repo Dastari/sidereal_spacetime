@@ -9,6 +9,16 @@ const BACK = 0.06;
 /** A target further round than this is behind the body: stop following it. */
 const LOST = 2.1;
 const NECK = 0.4;
+/** A leaning body never drops the face further than this below the way it is going. */
+const DROOP = 0.12;
+/** Rig metres the head comes forward off the neck per radian it tips back from the chest, so a
+ * helmet keeps clear of a pack that rises behind it. */
+const JUT = 0.38;
+/** Behind a weapon the chest comes up to this lean, so the head can be level without going back. */
+const BRACE = 0.06;
+
+/** Rig metres the head comes forward to a stock at the shoulder, clear of the pack behind it. */
+const PEER = 0.035;
 
 export type GazeInput = {
   dt: number;
@@ -20,6 +30,13 @@ export type GazeInput = {
   ahead: number;
   /** World-space point to look at. */
   point?: Vector3;
+  /** The body is upright on a deck, so its lean must not take the eyes with it. */
+  level: boolean;
+  /** Behind a weapon: the eye line follows its aim, level unless there is a point to aim at. */
+  aiming: boolean;
+  aim?: Vector3;
+  /** 1 with a stock at the cheek, 0 with a weapon held out in front. */
+  stock: number;
 };
 
 /** Turns neck and head toward a point, into a turn, or idly around. Presentation only. */
@@ -31,12 +48,53 @@ export function createCrewGaze(
     head = joints.get("head"),
     chest = joints.get("chest");
   if (!neck || !head || !chest) return;
+  const below = ["root", "pelvis", "spine"].flatMap((n) => joints.get(n) ?? []);
   const layers = [neck, head].map((joint, i) => ({
     joint,
     share: i ? 1 - NECK : NECK,
     pose: new Quaternion(),
     raw: null as Quaternion | null,
   }));
+  const baseQ = new Quaternion(),
+    chestQ = new Quaternion(),
+    neckQ = new Quaternion(),
+    headQ = new Quaternion(),
+    back = new Quaternion(),
+    ahead = Vector3.Zero(),
+    across = Vector3.Zero(),
+    chestPose = new Quaternion(),
+    seat = head.position.clone();
+  let moved = false,
+    chestRaw: Quaternion | null = null;
+  /** How much of the levelling applies, and how much of it belongs to a weapon. */
+  const upright = { x: 0, v: 0 },
+    sighting = { x: 0, v: 0 };
+  /** Radians a rig-space turn points the face below the horizon. */
+  const droop = (q: Quaternion, face: Vector3) => {
+    ahead.copyFrom(face).applyRotationQuaternionInPlace(q);
+    return Math.atan2(-ahead.y, Math.hypot(ahead.x, ahead.z));
+  };
+  /** Tip a joint back about the cross axis of the way `ahead` faces, under this parent. */
+  const tipBack = (parent: Quaternion, pose: Quaternion, angle: number) => {
+    const n = Math.hypot(ahead.x, ahead.z) || 1;
+    across.copyFromFloats(-ahead.z / n, 0, ahead.x / n);
+    Quaternion.RotationAxisToRef(across, angle, back);
+    parent.conjugateToRef(turn);
+    turn.multiplyInPlace(back).multiplyInPlace(parent);
+    turn.multiplyToRef(pose, pose);
+  };
+  // Which way each joint calls forward, from the pose the rig is built in.
+  for (const n of [...below, chest])
+    chestQ.multiplyInPlace(n.rotationQuaternion!);
+  const chestFace = new Vector3(0, 0, -1).applyRotationQuaternionInPlace(
+      chestQ.conjugate(),
+    ),
+    headFace = new Vector3(0, 0, -1).applyRotationQuaternionInPlace(
+      chestQ
+        .multiply(neck.rotationQuaternion!)
+        .multiply(head.rotationQuaternion!)
+        .conjugate(),
+    );
   const turn = new Quaternion(),
     to = Vector3.Zero(),
     at = Vector3.Zero();
@@ -60,7 +118,8 @@ export function createCrewGaze(
   let wait = 1.6 + 3 * random(),
     hold = 0,
     glanceYaw = 0,
-    glancePitch = 0;
+    glancePitch = 0,
+    sight = 0;
   const clamp = (n: number, lo: number, hi: number) =>
     Math.max(lo, Math.min(hi, n));
   return {
@@ -71,12 +130,21 @@ export function createCrewGaze(
     get pitch() {
       return pitch.x;
     },
+    /** How far below the horizon a weapon has the eyes looking, radians. */
+    get sight() {
+      return sight * clamp(sighting.x, 0, 1);
+    },
     restore() {
       for (const l of layers) {
         if (l.raw && l.joint.rotationQuaternion === l.pose)
           l.joint.rotationQuaternion = l.raw;
         l.raw = null;
       }
+      if (chestRaw && chest.rotationQuaternion === chestPose)
+        chest.rotationQuaternion = chestRaw;
+      chestRaw = null;
+      if (moved) head.position.copyFrom(seat);
+      moved = false;
     },
     update(input: GazeInput) {
       const dt = clamp(input.dt, 0, 0.1);
@@ -121,9 +189,66 @@ export function createCrewGaze(
       }
       ease(yaw, clamp(goalYaw, -SIDE, SIDE), halfLife, dt);
       ease(pitch, clamp(goalPitch, -BACK, DOWN), halfLife, dt);
-      if (Math.abs(yaw.x) + Math.abs(pitch.x) < 1e-4) return;
+      ease(upright, input.level ? 1 : 0, 0.06, dt);
+      ease(sighting, input.level && input.aiming ? 1 : 0, 0.06, dt);
+      const turned = Math.abs(yaw.x) + Math.abs(pitch.x) > 1e-4;
+      if (!turned && upright.x < 1e-3) return;
       for (const l of layers) {
         l.raw = l.joint.rotationQuaternion;
+        if (l.raw) l.pose.copyFrom(l.raw);
+        l.joint.rotationQuaternion = l.pose;
+      }
+      if (upright.x > 1e-3) {
+        const share = clamp(upright.x, 0, 1),
+          held = clamp(sighting.x, 0, 1);
+        baseQ.copyFromFloats(0, 0, 0, 1);
+        for (const n of below) baseQ.multiplyInPlace(n.rotationQuaternion!);
+        baseQ.multiplyToRef(chest.rotationQuaternion!, chestQ);
+        let lean = droop(chestQ, chestFace);
+        if (held > 1e-3 && lean > BRACE) {
+          chestRaw = chest.rotationQuaternion!;
+          chestPose.copyFrom(chestRaw);
+          tipBack(baseQ, chestPose, (lean - BRACE) * held * share);
+          chest.rotationQuaternion = chestPose;
+          baseQ.multiplyToRef(chestPose, chestQ);
+          lean = droop(chestQ, chestFace);
+        }
+        const [neckPose, headPose] = layers.map((l) => l.pose);
+        chestQ.multiplyToRef(neckPose, neckQ);
+        neckQ.multiplyToRef(headPose, headQ);
+        const now = droop(headQ, headFace);
+        let want = DROOP * Math.tanh(now / DROOP);
+        if (held > 1e-3) {
+          if (input.aim) {
+            head.getAbsolutePosition().subtractToRef(input.aim, to);
+            sight = clamp(
+              Math.atan2(to.y, Math.max(0.6, Math.hypot(to.x, to.z))),
+              -0.5,
+              0.5,
+            );
+          } else if (input.aiming) sight = 0;
+          want += (sight - want) * held;
+        }
+        const lift = (now - want) * share;
+        tipBack(chestQ, neckPose, lift * NECK);
+        chestQ.multiplyToRef(neckPose, neckQ);
+        tipBack(neckQ, headPose, lift * (1 - NECK));
+        // Forward along the deck, the way the head faces.
+        ahead.y = 0;
+        ahead
+          .normalize()
+          .scaleInPlace(
+            share *
+              (JUT * Math.max(0, lean - now + lift) +
+                PEER * input.stock * held),
+          );
+        neckQ.conjugateInPlace();
+        seat.copyFrom(head.position);
+        head.position.addInPlace(ahead.applyRotationQuaternionInPlace(neckQ));
+        moved = true;
+      }
+      if (!turned) return;
+      for (const l of layers) {
         if (!l.raw) continue;
         Quaternion.RotationYawPitchRollToRef(
           yaw.x * l.share,
@@ -131,8 +256,7 @@ export function createCrewGaze(
           0,
           turn,
         );
-        l.raw.multiplyToRef(turn, l.pose);
-        l.joint.rotationQuaternion = l.pose;
+        l.pose.multiplyInPlace(turn);
       }
     },
   };

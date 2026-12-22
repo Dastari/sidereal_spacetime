@@ -1,6 +1,7 @@
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { blendProgress } from "./animation";
+import type { HeadProfile } from "./crew-worn-profile";
 import { solveTwoBone } from "./voxel-ik";
 import type { VoxelCrewMotion } from "./voxel-crew-clips";
 
@@ -23,6 +24,10 @@ export function createHeldMotion(
   joints: ReadonlyMap<string, TransformNode>,
   root: TransformNode,
   model: TransformNode,
+  /** Room to leave for the headgear being worn; none for a bare head. */
+  headgear?: () => HeadProfile,
+  /** How far below the horizon the eyes follow the weapon, radians. */
+  sight?: () => number,
 ) {
   const upper = joints.get("upper_arm.R"),
     lower = joints.get("forearm.R"),
@@ -121,11 +126,30 @@ export function createHeldMotion(
       );
       // The different prop clips place the hands at very different heights.
       // Use the moving head as a stable reference in the upright study rig.
+      const gear = headgear?.();
+      // Only short or bulky weapons come up as high as the eyes.
+      const proud = !gear
+        ? 0
+        : !bulky || /^(smg|heavy)$/.test(cls)
+          ? Math.max(gear.chin, gear.brow)
+          : gear.chin;
       if (head && scoped > 0.0001) {
         head.computeWorldMatrix(true).getTranslationToRef(visor);
         Vector3.TransformCoordinatesToRef(visor, scratch, visor);
-        const drop = !bulky ? 0.035 : cls === "smg" ? 0.05 : 0.12;
-        position.y += (visor.y - drop - position.y) * scoped;
+        const drop =
+          (!bulky ? 0.035 : cls === "smg" ? 0.05 : 0.12) + proud * 0.5;
+        // Chin or brow swing out as the head tips to follow a steeper aim.
+        const tipped = sight?.() ?? 0,
+          // These two are already held out further, near the end of the support arm.
+          clear =
+            proud * (/^(carbine|rail)$/.test(cls) ? 0.2 : 0.5) +
+            Math.abs(tipped) * 0.25;
+        const dip = !bulky
+          ? Math.max(0, tipped) * 0.6
+          : cls === "heavy"
+            ? Math.max(0, -tipped) * 0.6
+            : 0;
+        position.y += (visor.y - drop - dip - position.y) * scoped;
         if (bulky) {
           // The longer rail stock needs 15 mm more visor clearance during a sprint.
           const depth =
@@ -135,8 +159,8 @@ export function createHeldMotion(
                 ? 0.48
                 : 0.42;
           position.x += (visor.x + handed * 0.05 - position.x) * scoped;
-          position.z += (visor.z - depth - position.z) * scoped;
-        }
+          position.z += (visor.z - depth - clear - position.z) * scoped;
+        } else position.z -= clear * scoped;
       }
       // Aim from the animated grip, preserving its roll. The support hand
       // follows the corrected socket. Never bend back towards a near cursor.
@@ -172,16 +196,23 @@ export function createHeldMotion(
       goal.multiplyToRef(world, scratch);
       for (const entry of saved)
         entry.rotation = entry.joint.rotationQuaternion;
-      if (scoped > 0.0001 && bulky) {
+      if (scoped > 0.0001 && (bulky || proud > 0)) {
         // Swing both clavicles forward to leave room for the head. Work in
         // the rig's parent frame so the model's handedness is applied once.
-        const swing = (cls === "heavy" ? 0.8 : 0.58) * scoped;
+        const swing = (!bulky ? 0 : cls === "heavy" ? 0.8 : 0.58) + proud * 3,
+          // Further round than this a shoulder takes its hand away from the weapon again.
+          most = cls === "heavy" ? 1.2 : cls === "smg" ? 0.9 : 1.05,
+          spread = cls === "heavy" ? 0.9 : most;
         for (const { joint, offset, turn } of shoulders) {
           if (!joint.rotationQuaternion || !joint.parent) continue;
           joint.parent.getWorldMatrix().invertToRef(local);
           world.multiplyToRef(local, rotation);
           Vector3.TransformNormalFromFloatsToRef(0, 1, 0, rotation, direction);
-          Quaternion.RotationAxisToRef(direction, turn * swing, correction);
+          Quaternion.RotationAxisToRef(
+            direction,
+            turn * scoped * Math.min(swing, turn > 0 ? most : spread),
+            correction,
+          );
           correction.multiplyToRef(joint.rotationQuaternion, offset);
           joint.rotationQuaternion = offset;
         }

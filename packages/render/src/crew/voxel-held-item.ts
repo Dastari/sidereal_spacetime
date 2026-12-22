@@ -1,5 +1,6 @@
 import { handheldPalette } from "../equipment/handheld-style";
 import { studyCrewPalette } from "./crew-study-materials";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -166,6 +167,86 @@ export function fitStudyHeldProp(root: TransformNode, cls: string | null) {
     root.scaling.setAll(0.68);
 }
 
+const VOX = 1 / 32;
+/** Highest point of a slung weapon, beside the neck. */
+const TOP = 44 * VOX;
+/** A pack this deep holds a weapon clear of the arms, which swing behind the body. */
+const PACK = 10.5 * VOX;
+/** With no pack it hangs by its muzzle end from here, steeper and leaning away from the head. */
+const BARE = { slant: 0.17, lean: -0.26, from: 7 * VOX, right: 1.25 * VOX };
+
+/** Where a long weapon hangs: centred on the spine with the authored slant,
+ * resting on the pack being worn. The authored frame alone leaves it beside
+ * the right arm and partly inside the pack. */
+export function studySlingTransform(
+  crew: VoxelCrew,
+  root: TransformNode,
+  depth: number,
+) {
+  const h = CREW_STUDY.holsters.back;
+  const joint = crew.joints.get("chest");
+  const bone = crew.skeleton?.bones.find((b) => b.name === "chest");
+  if (!h || !joint || !bone) return;
+  const packed = depth > PACK;
+  const slant = packed
+    ? Math.atan2(-h.itemForward[0], -h.itemForward[2])
+    : BARE.slant;
+  const lean = packed ? 0 : BARE.lean;
+  const z = new Vector3(
+    Math.sin(slant),
+    Math.cos(slant) * Math.cos(lean),
+    -Math.cos(slant) * Math.sin(lean),
+  );
+  const y = new Vector3(
+    Math.cos(slant),
+    -Math.sin(slant) * Math.cos(lean),
+    Math.sin(slant) * Math.sin(lean),
+  );
+  const x = Vector3.Cross(y, z).normalize();
+  const low = new Vector3(Infinity, Infinity, Infinity),
+    high = low.scale(-1),
+    p = new Vector3(),
+    q = new Vector3();
+  const inverse = root.computeWorldMatrix(true).clone().invert();
+  for (const mesh of root.getChildMeshes()) {
+    const at = mesh.getVerticesData(VertexBuffer.PositionKind);
+    if (!at) continue;
+    const m = mesh.computeWorldMatrix(true).multiply(inverse);
+    for (let i = 0; i < at.length; i += 3) {
+      Vector3.TransformCoordinatesFromFloatsToRef(
+        at[i],
+        at[i + 1],
+        at[i + 2],
+        m,
+        p,
+      );
+      q.set(
+        p.x * x.x + p.y * y.x + p.z * z.x,
+        p.x * x.y + p.y * y.y + p.z * z.y,
+        p.x * x.z + p.y * y.z + p.z * z.z,
+      );
+      low.minimizeInPlace(q);
+      high.maximizeInPlace(q);
+    }
+  }
+  if (!Number.isFinite(low.x)) return;
+  const at = new Vector3(
+    (packed ? 0 : BARE.right) - (low.x + high.x) / 2,
+    TOP - high.y,
+    (packed ? depth + 0.5 * VOX : Math.max(depth, BARE.from)) - low.z,
+  );
+  const bind = bone.getAbsoluteInverseBindMatrix();
+  const frame = new Quaternion();
+  Quaternion.RotationQuaternionFromAxisToRef(x, y, z, frame);
+  const rest = new Quaternion();
+  bind.decompose(undefined, rest);
+  return {
+    parent: joint,
+    position: Vector3.TransformCoordinates(at, bind),
+    rotation: rest.multiply(frame),
+  };
+}
+
 type Phase = "held" | "stowed";
 interface Held {
   item: CrewItemDefinition;
@@ -173,6 +254,8 @@ interface Held {
   cls: string | null;
   phase: Phase;
   lod: "lod0" | "lod1";
+  /** Back it was last slung against. */
+  against?: number;
 }
 
 /** Presentation only. The selected item moves directly between the two
@@ -231,7 +314,18 @@ export function createVoxelHeldItem(
       : crewItemHandSocketRotation();
     visual.root.position.setAll(0);
   };
+  /** Rest a slung weapon on the outfit worn now. */
+  const sling = (h: Held) => {
+    const depth = crew.backDepth;
+    if (h.against === depth) return;
+    h.against = depth;
+    const seat = studySlingTransform(crew, h.visual.root, depth);
+    if (!seat) return;
+    h.visual.root.position.copyFrom(seat.position);
+    h.visual.root.rotationQuaternion = seat.rotation;
+  };
   const attach = (h: Held) => {
+    h.against = undefined;
     const name = sourceItem(h.item)?.holster;
     const rest = stowed && name && holsters?.get(name);
     if (rest) {
@@ -240,6 +334,7 @@ export function createVoxelHeldItem(
       h.visual.root.parent = rest.parent;
       h.visual.root.position.copyFrom(rest.position);
       h.visual.root.rotationQuaternion = rest.rotation.clone();
+      if (name === "back") sling(h);
       crew.setArmedClass(null);
     } else {
       h.phase = "held";
@@ -343,6 +438,7 @@ export function createVoxelHeldItem(
   }
   function step() {
     if (crew.study && held && options.resting) setStowed(resting(held.item));
+    if (held?.against !== undefined) sling(held);
     syncPalette();
   }
   function setStowed(on: boolean) {
