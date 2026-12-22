@@ -55,8 +55,8 @@ const LAMP_PEAK = 1.15;
 /** Rooms behind glass, as shares of a lamp at its peak: large faces, so they
  * stay well under the lamps themselves. */
 const ROOM_GLOW: Partial<Record<StationSlot, number>> = {
-  emit_b_mid: 0.27,
-  emit_b_low: 0.13,
+  emit_b_mid: 0.8,
+  emit_b_low: 0.34,
 };
 /**
  * Metal shows what it mirrors. In the kit's pictures that is a studio; in the
