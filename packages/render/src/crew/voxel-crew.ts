@@ -16,6 +16,7 @@ import { wornBack, type SlungPose, type WornBack } from "./crew-sling";
 import { createSlingArms } from "./crew-sling-arms";
 import { bootProfiles, type BootProfile } from "./crew-boot-profile";
 import { createCrewGaze } from "./crew-gaze";
+import { createHeadCut } from "./crew-visor";
 import { createCrewStride, type StrideInput } from "./crew-stride";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
@@ -59,7 +60,10 @@ import {
 } from "./voxel-ik";
 import { setMeshRole } from "../mesh-roles";
 import { resolveCrewAppearance, type CrewAppearance } from "./appearance";
-import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import {
+  crewWardrobeItem,
+  EVA_SUIT_SET,
+} from "@sidereal/content/crew-wardrobe";
 import type { CrewArmorSlot } from "@sidereal/content/crew-armor";
 import {
   createCrewRegionalLayers,
@@ -967,6 +971,7 @@ export async function createVoxelCrewVisual(
   const hasNeutral = container.meshes.some((m) => m.name.includes("-neutral"));
   const meshVariant = () =>
     variant === "neutral" && !hasNeutral ? "male" : variant;
+  const headCut = createHeadCut(container.meshes);
   let hairHiddenByLook = false;
   const refreshRegions = (hairHidden = hairHiddenByLook) => {
     hairHiddenByLook = hairHidden;
@@ -994,7 +999,7 @@ export async function createVoxelCrewVisual(
       mesh.setEnabled(match[2] === meshVariant() && !hidden);
     }
     const uniform = appearance.equippedComponents?.uniform;
-    const eva = !!uniform && crewWardrobeItem(uniform)?.eva === "suit";
+    const eva = !!uniform && crewWardrobeItem(uniform)?.set === EVA_SUIT_SET;
     studyCoverage?.refresh(meshVariant(), studyCovered);
     regionalLayers?.refresh(
       meshVariant(),
@@ -1308,6 +1313,8 @@ export async function createVoxelCrewVisual(
       return lastMotion.seated;
     },
     /** Hide regions replaced by attached parts (heads, gloves, boots, armour); see bodyMeshRegions. */
+    /** End the head at the chin seal of an open helmet. */
+    setHeadCut: headCut,
     setStudyCoverage(regions: Iterable<string>) {
       studyCovered = new Set(regions);
       forgetWorn();
@@ -1454,6 +1461,9 @@ export async function createVoxelCrewVisual(
     get variant() {
       return variant;
     },
+    get reducedMotion() {
+      return !!lastMotion.reducedMotion;
+    },
     /** Whether the loaded bundle has this clip (EVA clips arrive in parallel). */
     hasClip(clip: string) {
       return hasClip(clip);
@@ -1543,6 +1553,7 @@ export async function createVoxelCrewVisual(
       attached.clear();
       regionalLayers?.dispose();
       studyCoverage?.dispose();
+      headCut(false);
       container.dispose();
       root.dispose();
     },

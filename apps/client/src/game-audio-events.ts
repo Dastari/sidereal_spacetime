@@ -2,6 +2,7 @@ import type { CombatActionState, SceneState } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
 import { CREW_ITEMS } from "@sidereal/content/crew-items";
 import { weaponFeelId } from "@sidereal/content/weapon-feel";
+import { weaponSound } from "@sidereal/content/weapon-sound";
 import {
   splitProfile,
   weaponProfileOf,
@@ -23,15 +24,11 @@ function sendsEvents(a: CombatActionState) {
   const item = CREW_ITEMS.find((i) => i.id === a.crewItemId);
   return !!item && !!weaponFeelId(item, a.definitionId);
 }
-/** Whether the renderer also sends the draw, holster and empty click of this weapon. */
-function sendsHandling(s: SceneState, definitionId: string) {
-  return (
-    !!s.weaponAudio &&
-    !!s.interior &&
-    !s.eva &&
-    (!!weaponFeelId({ id: definitionId }, definitionId) ||
-      weaponProfileOf(definitionId).startsWith("legend."))
-  );
+/** Whether the renderer also sends the draw, holster and empty click of this item in hand. */
+function sendsHandling(s: SceneState, heldItem?: string | null) {
+  if (!s.weaponAudio || !s.interior || s.eva) return false;
+  const item = CREW_ITEMS.find((i) => i.id === heldItem);
+  return !!item && !!weaponFeelId(item);
 }
 const quick = new Set(["pistol", "heavy-pistol", "smg"]);
 /** Reload steps at the times the reload clips move the magazine, cell or pump. */
@@ -40,11 +37,18 @@ export function playReload(
   profile: string,
   characterId: string,
   place?: WeaponPlace,
+  weaponId?: string,
 ) {
   const { family } = splitProfile(profile);
   if (family === "melee") return;
-  const steps =
-    family === "shotgun"
+  const own = weaponSound(weaponId)?.reload;
+  const steps = own
+    ? ([
+        ["out", own.out],
+        ["in", own.in],
+        ["ready", own.ready],
+      ] as const)
+    : family === "shotgun"
       ? ([
           ["out", 0.12],
           ["in", 0.34],
@@ -245,7 +249,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
         audio.cancelWeapon(s.selfCharacterId);
         if (
           armed &&
-          !sendsHandling(s, armed) &&
+          !sendsHandling(s, prev?.heldItem) &&
           prev?.selfCharacterId === s.selfCharacterId &&
           s.mountShipId === prev.mountShipId
         )
@@ -409,6 +413,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
           profile,
           characterId,
           self ? undefined : placeOf(s, a.originX, a.originY),
+          a.definitionId,
         );
     }
     if (s.constructionDoors !== prev?.constructionDoors || baseline) {
@@ -475,7 +480,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (meta.error && meta.error !== before.error) {
       const empty = /empty|ammunition|reload|no compatible/i.test(meta.error);
       if (empty && !s.seated && meta.weaponDefinitionId) {
-        if (!sendsHandling(s, meta.weaponDefinitionId))
+        if (!sendsHandling(s, s.heldItem))
           audio.weapon({
             kind: "part",
             part: "dry",
@@ -521,7 +526,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       prev.interior
     ) {
       if (!meta.weaponDefinitionId) play("equip");
-      else if (!sendsHandling(s, meta.weaponDefinitionId))
+      else if (!sendsHandling(s, s.heldItem))
         audio.weapon({
           kind: "part",
           part: "equip",
@@ -553,9 +558,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
   function weaponEvent(e: WeaponEvent) {
     const s = previous;
     if (!s || (e.ageMs ?? 0) > 150) return;
-    const { profile, characterId } = e;
     // Stun gun, baton and grenade are heard from their accepted actions in `update`.
-    if (profile.startsWith("close.")) return;
+    if (e.profile.startsWith("close.")) return;
+    const { characterId } = e;
+    // The weapon's own sound; the look alone cannot say that it is suppressed.
+    const profile = weaponSound(e.weaponId)
+      ? weaponProfileOf(e.weaponId)
+      : e.profile;
     const self = characterId === s.selfCharacterId;
     const place = self ? undefined : placeOf(s, e.x, e.y);
     const base = { profile, characterId };

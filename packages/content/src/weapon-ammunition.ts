@@ -7,6 +7,7 @@
  * shared catalogue. All calibres and stats are fictional sci-fi game rules, not real-world data.
  */
 import type { InventoryDefinition } from "./inventory";
+import { MILITARY_GUNS } from "./military-guns";
 
 export type WeaponSupplyKind =
   /** Finite projectile magazine: whole shots = floor(energy / shotCost), no passive recovery. */
@@ -197,7 +198,12 @@ const WEAPON_CALIBRE_BY_ID: Readonly<Record<string, WeaponCalibreId>> =
 export const WEAPON_AMMO_PROFILES: Readonly<Record<string, WeaponAmmoProfile>> =
   Object.freeze(
     Object.fromEntries(
-      Object.entries(WEAPON_CALIBRE_BY_ID).map(([weaponId, calibreId]) => [
+      [
+        ...Object.entries(WEAPON_CALIBRE_BY_ID),
+        ...MILITARY_GUNS.map(
+          (g) => [g.id, WEAPON_CALIBRE_BY_ID[g.rules]] as const,
+        ),
+      ].map(([weaponId, calibreId]) => [
         weaponId,
         Object.freeze({ weaponId, calibreId }),
       ]),

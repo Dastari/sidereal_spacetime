@@ -252,16 +252,24 @@ test.each([
     const f = setup();
     vi.mocked(f.scene.getEngine().getDeltaTime).mockReturnValue(20);
     const heard: string[] = [];
-    f.player.feel.onEvent((e) => heard.push(`${e.kind}:${e.profile}`));
-    f.player.shot(crewItem(id), origin, [
-      { end: new Vector3(0, 1.3, -4), struck: true },
-    ]);
+    const weapons = new Set<string | undefined>();
+    f.player.feel.onEvent((e) => {
+      heard.push(`${e.kind}:${e.profile}`);
+      weapons.add(e.weaponId);
+    });
+    f.player.shot(
+      crewItem(id),
+      origin,
+      [{ end: new Vector3(0, 1.3, -4), struck: true }],
+      { definitionId: id },
+    );
     expect(heard).toContain(`shot:${profile}`);
     f.tick(1);
     expect(heard).not.toContain(`impact:${profile}`);
     expect(f.player.feel.stats().rounds).toBe(1);
     f.tick(10);
     expect(heard).toContain(`impact:${profile}`);
+    expect([...weapons]).toEqual([id]);
     expect(f.player.feel.stats().rounds).toBe(0);
     expect(f.loader).not.toHaveBeenCalled();
     expect(f.scene.lights).toHaveLength(0);

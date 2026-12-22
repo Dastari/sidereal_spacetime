@@ -11,6 +11,7 @@ import {
   type WeaponDamage,
   type WeaponFeel,
 } from "@sidereal/content/weapon-feel";
+import { weaponSound } from "@sidereal/content/weapon-sound";
 import type { ManagedLocalLight } from "../local-light-budget";
 import type { WeaponEvent, WeaponEventListener } from "../weapon-events";
 import { createFeelBatch, Shape } from "./batch";
@@ -53,6 +54,8 @@ export interface FeelRay {
 export interface FeelShot {
   feel: WeaponFeel;
   shooterId?: string;
+  /** Inventory definition, passed on to listeners. */
+  weaponId?: string;
   muzzle: FeelPose & { follow?: () => FeelPose | undefined };
   /** Casing or vent exit. Falls back to a point beside the grip. */
   eject?: () => FeelPose | undefined;
@@ -130,6 +133,7 @@ interface Solid {
   chip: boolean;
   owner: string;
   profile: string;
+  weaponId?: string;
   x: number;
   y: number;
   z: number;
@@ -176,6 +180,7 @@ interface LiveShot {
   feel: WeaponFeel;
   color: Color3;
   shooterId: string;
+  weaponId?: string;
 }
 interface Shooter {
   heat: number;
@@ -193,6 +198,7 @@ export interface HitInput {
   impact: ImpactFeel;
   color: Color3;
   shooterId: string;
+  weaponId?: string;
   from: Vector3;
   at: Vector3;
   ray: FeelRay;
@@ -455,6 +461,7 @@ export function createFeelPlayer(
     emit({
       characterId: s.shooterId,
       profile: s.feel.id,
+      weaponId: s.weaponId,
       kind: "eject",
       vent: e.kind === "vent",
       x: at.x,
@@ -509,6 +516,7 @@ export function createFeelPlayer(
     c.chip = false;
     c.owner = s.shooterId;
     c.profile = s.feel.id;
+    c.weaponId = s.weaponId;
     c.x = at.x;
     c.y = at.y;
     c.z = at.z;
@@ -751,6 +759,7 @@ export function createFeelPlayer(
       emit({
         characterId: hit.shooterId,
         profile: hit.id,
+        weaponId: hit.weaponId,
         kind: "impact",
         surface: on.sound,
         material: ray.surface,
@@ -941,6 +950,7 @@ export function createFeelPlayer(
       impact: b.shot.feel.impact,
       color: b.shot.color,
       shooterId: b.shot.shooterId,
+      weaponId: b.shot.weaponId,
       from: b.from,
       at: b.to,
       ray: b.ray,
@@ -1128,6 +1138,7 @@ export function createFeelPlayer(
       emit({
         characterId: c.owner,
         profile: c.profile,
+        weaponId: c.weaponId,
         kind: "casing",
         x: c.x,
         y: -c.z,
@@ -1368,12 +1379,13 @@ export function createFeelPlayer(
 
   function shot(input: FeelShot) {
     if (disposed || parent.isDisposed() || scene.isDisposed) return;
-    const { feel, muzzle, rays } = input;
+    const { feel, muzzle, rays, weaponId } = input;
     const shooterId = input.shooterId ?? "";
     const s: LiveShot = {
       feel,
       color: Color3.FromHexString(feel.color),
       shooterId,
+      weaponId,
     };
     const who = shooters.get(shooterId) ?? { heat: 0, streak: 0, last: -9 };
     shooters.set(shooterId, who);
@@ -1404,6 +1416,7 @@ export function createFeelPlayer(
     emit({
       characterId: shooterId,
       profile: feel.id,
+      weaponId,
       kind: "shot",
       x: muzzle.position.x,
       y: -muzzle.position.z,
@@ -1515,6 +1528,7 @@ export function createFeelPlayer(
       emit({
         characterId: shooterId,
         profile: feel.id,
+        weaponId,
         kind: "charge",
         phase: "refill",
         durationMs: Math.round((keys[keys.length - 1]?.[0] ?? 0) * 1000),
@@ -1598,12 +1612,14 @@ export function createFeelPlayer(
       feel: WeaponFeel,
       shooterId: string,
       pose: FeelPose,
+      weaponId?: string,
     ) {
       if (gone()) return;
       const { position: at, direction: d } = pose;
       emit({
         characterId: shooterId,
         profile: feel.id,
+        weaponId,
         kind,
         x: at.x,
         y: -at.z,
@@ -1651,12 +1667,19 @@ export function createFeelPlayer(
     /** Run after some of the player's own time, unless it has gone by then. */
     later,
     /** Accepted reload: sends its moments at the clip's own times. `at` is read when each happens. */
-    reload(feel: WeaponFeel, shooterId: string, at: () => Vector3 | undefined) {
+    reload(
+      feel: WeaponFeel,
+      shooterId: string,
+      at: () => Vector3 | undefined,
+      weaponId?: string,
+    ) {
       if (disposed) return;
+      const { outS, inS, readyS } = feel.reload;
+      const own = weaponSound(weaponId)?.reload;
       const steps = [
-        ["out", feel.reload.outS],
-        ["in", feel.reload.inS],
-        ["ready", feel.reload.readyS],
+        ["out", own?.out ?? outS],
+        ["in", own?.in ?? inS],
+        ["ready", own?.ready ?? readyS],
       ] as const;
       for (const [step, seconds] of steps)
         pending.push({
@@ -1667,6 +1690,7 @@ export function createFeelPlayer(
               emit({
                 characterId: shooterId,
                 profile: feel.id,
+                weaponId,
                 kind: "reload",
                 step,
                 x: p.x,

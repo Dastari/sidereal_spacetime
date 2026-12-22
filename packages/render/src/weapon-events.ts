@@ -46,6 +46,8 @@ export type WeaponEvent = {
   characterId: string;
   /** `<damage>.<family>`, `legend.<slug>`, or `close.<item>` for stun gun, baton and grenade. */
   profile: string;
+  /** Inventory definition of the weapon, when known: its sound may differ from its look. */
+  weaponId?: string;
   x: number;
   y: number;
   /** How late the moment is being delivered. */

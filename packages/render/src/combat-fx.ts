@@ -132,6 +132,11 @@ export function createCombatFx(
       options.look?.(action) ?? weaponFeelId(item, action.definitionId);
     return id ? weaponFeel(id) : undefined;
   };
+  /** The weapon a listener hears. A look that replaces its own brings its own sound. */
+  const weaponId = (action: CombatActionState) =>
+    options.look?.(action)
+      ? undefined
+      : action.definitionId || action.crewItemId || undefined;
   const toShip = (world: Vector3) =>
     Vector3.TransformCoordinates(
       world,
@@ -276,6 +281,7 @@ export function createCombatFx(
     fx.shot(item, muzzle, rays, {
       shooterId: action.characterId,
       profile: feel.id,
+      definitionId: weaponId(action),
       eject: hand
         ? () => {
             const pose = hand.eject();
@@ -330,7 +336,7 @@ export function createCombatFx(
     const feel = gunOf(body, itemId);
     if (!feel) return;
     const drawn = phase === "held";
-    fx.feel.handle(drawn ? "equip" : "holster", feel, id, poseOf(body));
+    fx.feel.handle(drawn ? "equip" : "holster", feel, id, poseOf(body), itemId);
     const settle = () => {
       const now = bodyOf(id);
       if (disposed || now?.held?.phase !== phase || now.held.itemId !== itemId)
@@ -350,9 +356,10 @@ export function createCombatFx(
     dry(characterId: string) {
       const body = bodyOf(characterId);
       if (disposed || body?.held?.phase !== "held") return;
-      const feel = gunOf(body, body.held.itemId);
-      if (!feel) return;
-      fx.feel.handle("dry", feel, characterId, poseOf(body));
+      const { itemId } = body.held;
+      const feel = gunOf(body, itemId);
+      if (!itemId || !feel) return;
+      fx.feel.handle("dry", feel, characterId, poseOf(body), itemId);
       inHand(characterId, body)?.handle(feel, HANDLING.dry);
     },
     sync(actions: readonly CombatActionState[], ownId?: string) {
@@ -391,8 +398,11 @@ export function createCombatFx(
           const item = itemOf(action.crewItemId);
           const feel = item && feelOf(item, action);
           if (feel && body)
-            fx.feel.reload(feel, action.characterId, () =>
-              body.root.isDisposed() ? undefined : body.root.position,
+            fx.feel.reload(
+              feel,
+              action.characterId,
+              () => (body.root.isDisposed() ? undefined : body.root.position),
+              weaponId(action),
             );
         }
         if (action.stunSequence !== entry.stun) {

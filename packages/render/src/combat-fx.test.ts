@@ -89,6 +89,9 @@ describe("combat FX from accepted combat actions", () => {
     expect(fx.feel.reload).toHaveBeenCalledTimes(1);
     expect(fx.feel.reload.mock.calls[0][0].id).toBe("ballistic.shotgun");
     expect(fx.feel.stunned).toHaveBeenCalledTimes(1);
+    // Listeners are told which weapon it was, not only how it looks.
+    expect(fx.shot.mock.calls[0][3].definitionId).toBe("shotgun");
+    expect(fx.feel.reload.mock.calls[0][3]).toBe("shotgun");
     combat.dispose();
     scene.dispose();
     engine.dispose();
