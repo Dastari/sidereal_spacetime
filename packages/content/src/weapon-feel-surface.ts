@@ -48,7 +48,8 @@ export const SURFACE_FEEL: Readonly<Record<HitMaterial, SurfaceFeel>> = {
   // Painted panel over a frame: paint and filler come off.
   wall: {
     sound: "metal",
-    flash: 0.9,
+    // These panels are pale: more light than this burns out to a white disc.
+    flash: 0.6,
     sparks: 0.7,
     glance: 0.4,
     chips: { share: 1.5, add: 1, color: "#b9b4c6" },

@@ -1187,7 +1187,8 @@ export function createFeelPlayer(
   function stepParticle(q: Particle, dt: number) {
     if (q.delay > 0) {
       q.delay -= dt;
-      return 0;
+      // It is drawn in the frame its wait ends, so it needs its place in that frame.
+      if (q.delay > 0) return 0;
     }
     // A flash shorter than one slow frame is still seen once, at full strength.
     if (q.shown) q.age += dt;

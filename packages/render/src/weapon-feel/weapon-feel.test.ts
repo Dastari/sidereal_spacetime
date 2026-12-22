@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Buffer } from "@babylonjs/core/Buffers/buffer";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -545,6 +546,31 @@ describe("stun gun, baton and grenade", () => {
     expect(scene.meshes).toHaveLength(meshes);
     tick(600);
     expect(player.stats()).toMatchObject({ core: 0, ambient: 0, solids: 0 });
+  });
+  it("draws no piece before it has its place at the gun", () => {
+    let nearest = Infinity;
+    vi.spyOn(Buffer.prototype, "updateDirectly").mockImplementation(
+      (data, _offset, count = 0) => {
+        const d = data as Float32Array;
+        // Only the soft pieces: 16 numbers each, place first.
+        if (d.length < FEEL_CAPS.core * 16) return;
+        for (let i = 0; i < count; i++)
+          nearest = Math.min(nearest, Math.hypot(d[i * 16]!, d[i * 16 + 2]!));
+      },
+    );
+    const { player } = listen();
+    const far = {
+      muzzle: {
+        position: new Vector3(20, 1.3, 20),
+        direction: new Vector3(0, 0, -1),
+      },
+      rays: [{ end: new Vector3(20, 1.2, 14), struck: true, deckY: 0 }],
+    };
+    player.shock({ ...far, shooterId: "a" });
+    for (const id of WEAPON_FEEL_IDS) player.shot(shot(id, far));
+    tick(40);
+    expect(nearest).toBeGreaterThan(15);
+    expect(nearest).toBeLessThan(40);
   });
   it("a swing at nothing strikes nothing", () => {
     const { player, kinds } = listen();
