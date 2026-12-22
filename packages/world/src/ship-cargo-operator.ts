@@ -177,6 +177,48 @@ function prefabStorageSocket(
   return { deck, socket };
 }
 
+const LOOSE_CRATE = "cargo:";
+
+/** The socket an operator names: a fixed storage socket, or `cargo:<id>` for a loose crate aboard. */
+function stockTarget(
+  ctx: Context,
+  instance: ConstructionInstanceRow,
+  key: string,
+): {
+  deck: ConstructionDeckRow;
+  socket: PrefabCargoSocket;
+  crate?: { root: ContainerRow; scope: ScopeRow };
+} {
+  if (!key.startsWith(LOOSE_CRATE))
+    return prefabStorageSocket(ctx, instance, key);
+  const id = key.slice(LOOSE_CRATE.length),
+    root = ctx.db.inventoryContainer.id.find(id),
+    scope = ctx.db.inventoryContainerScope.containerId.find(id);
+  if (
+    !root ||
+    root.kind !== "grid" ||
+    !scope ||
+    scope.placedObjectId !== key ||
+    scope.rootContainerId !== id ||
+    scope.rootKind !== "instance" ||
+    scope.instanceId !== instance.id ||
+    scope.lifecycle !== "active"
+  )
+    fail("Unknown loose crate aboard this ship: " + key);
+  const deck = ctx.db.constructionDeck.id.find(scope.deckId);
+  if (!deck) fail("Crate deck not found");
+  // A crate that exists keeps its own place and access point; only the key and design are read.
+  const socket: PrefabCargoSocket = {
+    key,
+    designId: scope.definitionRevision,
+    room: "",
+    centreM: [root.localX, root.localY],
+    facing: "fore",
+    approachesM: [],
+  };
+  return { deck, socket, crate: { root, scope } };
+}
+
 interface SlottedStockTarget {
   readonly width: number;
   readonly height: number;
@@ -197,17 +239,22 @@ function planSocketStock(
   definitionIds: readonly string[],
   defs: PinnedItemDefinitions,
   slottedTarget?: SlottedStockTarget,
+  crate?: { root: ContainerRow; scope: ScopeRow },
 ) {
-  const placedObjectId = `${instance.id}:${deck.id}:${socket.key}`;
+  const placedObjectId = crate
+    ? crate.scope.placedObjectId
+    : `${instance.id}:${deck.id}:${socket.key}`;
 
   // Reuse the bound container, or qualify a new one's approach against current collision.
   const binding =
     ctx.db.instanceInventoryBinding.placedObjectId.find(placedObjectId);
   const root =
-    binding && ctx.db.inventoryContainer.id.find(binding.containerId);
+    crate?.root ??
+    (binding && ctx.db.inventoryContainer.id.find(binding.containerId));
   const rootScope =
-    binding &&
-    ctx.db.inventoryContainerScope.containerId.find(binding.containerId);
+    crate?.scope ??
+    (binding &&
+      ctx.db.inventoryContainerScope.containerId.find(binding.containerId));
   if (
     binding &&
     (!root ||
@@ -510,7 +557,8 @@ function commitSocketStock(
     deckId: deck.id,
     placedObjectId,
     instanceRevision: instance.revision,
-    definitionRevision: STOCKED_CARGO_DEFINITION_REVISION,
+    definitionRevision:
+      rootScope?.definitionRevision ?? STOCKED_CARGO_DEFINITION_REVISION,
     accessX: accessPoint[0],
     accessY: accessPoint[1],
     accessZ: accessPoint[2],
@@ -657,7 +705,7 @@ export function stockShipCargo(ctx: Context, args: StockShipCargoArgs) {
   const instance = ctx.db.constructionInstance.id.find(args.shipId);
   if (!instance || instance.workspaceId !== GAME_OWNED_TEMPLATE_NAMESPACE)
     fail("Game-owned construction instance required");
-  const { deck, socket } = prefabStorageSocket(ctx, instance, args.socketKey);
+  const { deck, socket, crate } = stockTarget(ctx, instance, args.socketKey);
   const plan = planSocketStock(
     ctx,
     instance,
@@ -665,6 +713,8 @@ export function stockShipCargo(ctx: Context, args: StockShipCargoArgs) {
     socket,
     definitionIds,
     defs,
+    undefined,
+    crate,
   );
   const summary = {
     characterId: actor.id,

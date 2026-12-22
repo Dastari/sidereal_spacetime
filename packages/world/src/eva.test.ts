@@ -320,6 +320,8 @@ function fixture() {
     shipWorldMotion: table("shipId"),
     fieldAsteroid: table("id", { by_system: "systemId" }),
     bodyWorldMotion: table("bodyId", { by_system: "systemId" }),
+    stationPlanHost: table("stationId", { by_system: "systemId" }),
+    stationTester: table("owner"),
     systemBody: table("id", { by_system: "systemId" }),
     inventoryItem: table("id", { by_character: "characterId" }),
     combatAim: table("characterId"),

@@ -107,10 +107,10 @@ export function crewmatesFromViews(
   interior: Iterable<InteriorCrewRow>,
   presentation: Iterable<CrewPresentationRow>,
   selfId: string | undefined,
-): RemoteCrewState[] {
+): (RemoteCrewState & { shipId: string })[] {
   const looks = new Map<string, CrewPresentationRow>();
   for (const row of presentation) looks.set(row.characterId, row);
-  const out: RemoteCrewState[] = [];
+  const out: (RemoteCrewState & { shipId: string })[] = [];
   for (const body of interior) {
     const look = looks.get(body.characterId);
     if (
@@ -126,6 +126,7 @@ export function crewmatesFromViews(
     );
     out.push({
       id: body.characterId,
+      shipId: body.shipId,
       name: body.name,
       localX: body.localX,
       localY: body.localY,

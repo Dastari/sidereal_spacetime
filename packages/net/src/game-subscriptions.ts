@@ -82,6 +82,8 @@ export const GAME_VIEW_KEYS = [
   "ownShipCargoContainers",
   "ownShipAtmosphere",
   "visibleGroundItems",
+  "visibleStations",
+  "ownStationVisit",
   "ownInventoryState",
   "ownInventoryItems",
   "ownInventoryContainers",

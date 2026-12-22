@@ -1,3 +1,4 @@
+import { saveCharacter } from "./character-place";
 import { commitFlightCharacter } from "./construction-flight-dirty";
 import {
   SenderError,
@@ -48,7 +49,7 @@ export function alignPilotLayout(ctx: Context, shipId: string) {
     commitFlightCharacter(
       ctx,
       { ...actor, localX: point.x, localY: point.y, sprinting: false },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
     const input = ctx.db.input.characterId.find(actor.id);
     if (input)

@@ -340,7 +340,7 @@ test("committed solve tolerates bounded enqueue timestamp inversion; stale, impo
   // Command enqueue is 12 us before the boundary; the committed solve is on it.
   f.db.shipPowerState.shipId.update(row);
   expect(prefabPowerReady(at(row.solvedMicros - 12n), "ship")).toBe(true);
-  expect(prefabPowerReady(at(row.solvedMicros - 50_001n), "ship")).toBe(false);
+  expect(prefabPowerReady(at(row.solvedMicros - 300_001n), "ship")).toBe(false);
   expect(prefabPowerReady(at(row.solvedMicros + 100_001n), "ship")).toBe(false);
   expect(prefabPowerStatus(at(row.solvedMicros + 100_001n), "ship")).toBe(
     "stale-power",
@@ -1660,7 +1660,10 @@ test("an unchanged row expires exactly 100 ms after its last solve and recovers 
   expect(currentShipPower(stalled, "ship")).toBeUndefined();
   expect(prefabPowerReady(stalled, "ship")).toBe(false);
   expect(prefabPowerStatus(stalled, "ship")).toBe("stale-power");
-  expect(prefabPowerReady(at(f, step - 50_001n), "ship")).toBe(false);
+  // A command that waited while this step committed reads newer state, not older (#230).
+  expect(prefabPowerReady(at(f, step - 50_001n), "ship")).toBe(true);
+  expect(prefabPowerReady(at(f, step - 300_000n), "ship")).toBe(true);
+  expect(prefabPowerReady(at(f, step - 300_001n), "ship")).toBe(false);
   // A late step solves again. The stall itself never cleared the helm demand.
   scheduleAt(f, step + 400_000n);
   expect(prefabPowerStatus(f.ctx, "ship")).toBe("ready");
@@ -1721,8 +1724,12 @@ test("the shared clock never vouches for a ship that left the island, an overflo
   f.tick();
   expect(prefabPowerReady(f.ctx, "ship")).toBe(true);
   const battery = { ...f.device("battery") };
-  scheduleAt(f, f.ctx.timestamp.microsSinceUnixEpoch - 500_000n);
-  expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
+  // Two steps back is as far as a waiting command may be behind. The stamp of the last
+  // world step tells them apart: here the step itself ran on the earlier clock.
+  for (const back of [100_000n, 400_000n]) {
+    scheduleAt(f, f.ctx.timestamp.microsSinceUnixEpoch - back);
+    expect(prefabPowerReady(f.ctx, "ship")).toBe(false);
+  }
   expect(f.device("battery")).toEqual(battery);
 });
 

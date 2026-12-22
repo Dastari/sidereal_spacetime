@@ -60,20 +60,18 @@ export async function combatSmoke(
     operationId: crypto.randomUUID(),
   };
   await assert.rejects(b.reducers.fireWeapon(shot));
-  await aimAndFire(a, 5 * Math.PI, shot);
+  const tooSoon = await aimAndFire(a, 5 * Math.PI, shot, 8, {
+    ...shot,
+    expectedRevision: 1n,
+    operationId: crypto.randomUUID(),
+  });
+  assert.match(tooSoon ?? "accepted", /cooling|cooldown/i);
   await a.reducers.fireWeapon(shot);
   assert.equal(state().shotSequence, 1n);
   assert.equal(state().energy, 92);
   assert.equal(state().revision, 1n);
   await assert.rejects(
     a.reducers.fireWeapon({ ...shot, expectedRevision: 1n }),
-  );
-  await assert.rejects(
-    a.reducers.fireWeapon({
-      ...shot,
-      expectedRevision: 1n,
-      operationId: crypto.randomUUID(),
-    }),
   );
   await new Promise((r) => setTimeout(r, 400));
   await wait(() => !state().aimActive, "stale aim clears");

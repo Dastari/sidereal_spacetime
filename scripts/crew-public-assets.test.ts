@@ -59,7 +59,11 @@ it("resolves every published study fit without accepting non-public or unrecogni
         const asset = join(publicDir, decodeURIComponent(url));
         mkdirSync(join(asset, ".."), { recursive: true });
         writeFileSync(asset, "");
-        expect(await publicCrewPart(publicDir, url + "?v=1"), url).toBe(asset);
+        // Packs have plain file names, so the ordinary public path serves them.
+        const served = url.endsWith(".pack")
+          ? (await publicPreparedAsset(publicDir, url + "?v=1"))?.file
+          : await publicCrewPart(publicDir, url + "?v=1");
+        expect(served, url).toBe(asset);
       }
     const base = "/assets/crew/study-v2-r003/parts/hair/";
     for (const name of [
