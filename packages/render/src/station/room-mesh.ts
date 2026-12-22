@@ -260,6 +260,7 @@ export function createStationRoom(
         from: Math.min(...floors),
         to: Math.max(...floors),
         at: layout.elevationM,
+        of: { plan, id: area.id, deck: deck.deck },
       },
     );
   }

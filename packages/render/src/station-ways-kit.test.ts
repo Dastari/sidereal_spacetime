@@ -18,7 +18,9 @@ import {
   liftPanelStamps,
   roomsBeside,
   sideStart,
+  stationKitLinks,
 } from "./station-ways-kit";
+import { createStationGeometry } from "./station/geometry";
 import { createStationVessel } from "./station/vessel";
 
 const folder = new URL(
@@ -216,4 +218,35 @@ it("draws the cabin at the height of the feet all the way down", () => {
   for (let i = 1; i < heights.length; i++)
     expect(heights[i]! - heights[i - 1]!).toBeLessThan(1e-6);
   vessel.dispose();
+});
+
+it("draws every stair, lift and hoist at rest for a view from outside", () => {
+  const { ways } = world(),
+    links = stationKitLinks(kit),
+    engine = new NullEngine(),
+    scene = new Scene(engine);
+  for (const { id, kind, rect, stops } of ways.plan.links)
+    for (const { deck } of stops) {
+      const geometry = createStationGeometry(0),
+        floors = stops.map((s) => (s.deck - 2) * 5);
+      links[kind](geometry, {
+        w: rect[2] - rect[0],
+        d: rect[3] - rect[1],
+        from: Math.min(...floors),
+        to: Math.max(...floors),
+        at: (deck - 2) * 5,
+        of: { plan: ways.plan, id, deck },
+      });
+      const mesh = geometry.build(id, scene)!;
+      expect(mesh, `${id} on deck ${deck}`).toBeTruthy();
+      expect(geometry.triangles).toBeLessThan(20_000);
+      const { minimum, maximum } = mesh.getBoundingInfo().boundingBox;
+      // Handrails and frames may stand a little over the edge of the hole.
+      expect(minimum.x).toBeGreaterThan(-0.6);
+      expect(maximum.x).toBeLessThan(rect[2] - rect[0] + 0.6);
+      expect(minimum.z).toBeGreaterThan(-(rect[3] - rect[1]) - 0.6);
+      expect(maximum.z).toBeLessThan(0.6);
+      expect(maximum.y).toBeGreaterThan(0.8);
+    }
+  engine.dispose();
 });

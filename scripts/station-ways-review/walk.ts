@@ -17,7 +17,7 @@ type Step =
   | { call: number }
   | { choose: number }
   | { landed: number };
-const steps: Step[] = [
+const milestone: Step[] = [
   { wait: 0.8 },
   { go: [130, 58] },
   { go: [130, 62] },
@@ -38,6 +38,31 @@ const steps: Step[] = [
   { go: [123, 92] },
   { go: [126, 90] },
   { wait: 1 },
+];
+/** `?route=stair`: up the stair, a look round, down again and up in the lift. */
+export const STAIR_START: Start = [2, 123.5, 60.9];
+const upAndDown: Step[] = [
+  { wait: 0.4 },
+  { go: [118, 61.6] },
+  { go: [118, 74] },
+  { go: [113.6, 74] },
+  { wait: 0.6 },
+  { go: [118, 74] },
+  { go: [118, 61.6] },
+  { go: [122.8, 63] },
+  { go: [122.8, 90] },
+  { go: [121.6, 91.4] },
+  { call: 2 },
+  { go: [121.4, 92] },
+  { landed: 2 },
+  { wait: 0.3 },
+  { go: [118, 92.2] },
+  { wait: 0.3 },
+  { choose: 3 },
+  { landed: 3 },
+  { wait: 0.2 },
+  { go: [113.4, 92] },
+  { wait: 0.8 },
 ];
 
 export function callLift(
@@ -65,7 +90,9 @@ export function milestoneWalk(
   world: StationWaysDouble,
   who: string,
   by: { choose(lift: string, deck: number): void },
+  route: "milestone" | "stair" = "milestone",
 ) {
+  const steps = route === "stair" ? upAndDown : milestone;
   let at = 0,
     waited = 0;
   /** Where to walk in this step of the world, metres a second. */

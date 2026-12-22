@@ -1066,7 +1066,7 @@
       "axis": "y",
       "at": [54, 30],
       "width": 2,
-      "kind": "staff"
+      "kind": "sliding"
     },
     {
       "id": "street--inspect",

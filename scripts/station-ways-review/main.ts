@@ -24,7 +24,11 @@ import {
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { createArenaCrew } from "@sidereal/render/crew-arena";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
-import { stationKit } from "../../packages/render/src/station-kit/game-kit";
+import {
+  stationKit,
+  stationPiecesFromKit,
+} from "../../packages/render/src/station-kit/game-kit";
+import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationVessel } from "../../packages/render/src/station/vessel";
 import { arenaOutfits } from "@sidereal/render/training-station";
 import {
@@ -40,6 +44,7 @@ import {
 import {
   callLift,
   milestoneWalk,
+  STAIR_START,
   WALK_START,
   WATCH_FROM,
   watchWalk,
@@ -137,13 +142,19 @@ async function enter(
 // ---- The walk ----
 /** What the server does with a call: check the reach, then the lift's own rule. */
 const ask = (id: string, deck: number) => callLift(world, "walker", id, deck);
-const walk = milestoneWalk(world, "walker", {
-  // Through the panel, with a real press. Another person's screen has no panel.
-  choose: (id, deck) =>
-    following === "walker"
-      ? press(`station-lift-${id}-${deck}`)
-      : callLift(world, "walker", id, deck),
-});
+const route = query.get("route") === "stair" ? "stair" : "milestone";
+const walk = milestoneWalk(
+  world,
+  "walker",
+  {
+    // Through the panel, with a real press. Another person's screen has no panel.
+    choose: (id, deck) =>
+      following === "walker"
+        ? press(`station-lift-${id}-${deck}`)
+        : callLift(world, "walker", id, deck),
+  },
+  route,
+);
 const watching = watchWalk(world, "watcher", "walker");
 
 // ---- Interface ----
@@ -342,18 +353,50 @@ function frame(time: number) {
 }
 addEventListener("resize", () => engine.resize());
 
+/** The same station from space, close enough to see in through the Atrium dome. */
+async function outside(x: number, y: number, half: number) {
+  root.setEnabled(false);
+  for (const { crew } of actors) crew.show(false);
+  const exteriors = createStationExteriors(scene, {
+    pieces: () => stationPiecesFromKit(true),
+    onError: (error) => console.error(error),
+  });
+  camera.radius = half / Math.tan(camera.fov / 2);
+  camera.target.set(x, 0, -y);
+  const pose = { id: stationId, planId: plan.id, planRevision: plan.revision };
+  const look = () =>
+    exteriors.update(
+      [{ ...pose, factionId: "federation", x: 0, y: 0, heading: 0 }],
+      { x: 0, y: 0 },
+      undefined,
+      camera,
+      engine.getRenderHeight(),
+      { x, y },
+    );
+  for (let i = 0; i < 100 && !exteriors.root(stationId); i++) {
+    look();
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  look();
+  await scene.whenReadyAsync();
+  scene.render();
+  document.querySelector<HTMLCanvasElement>("#hud")!.hidden = true;
+  return counters.drawCallsCounter.current;
+}
+
 let ready = false;
 Object.assign(window, {
   review: {
     ready: () => ready,
     frame,
     route: walk.route,
+    outside,
     worst,
     world,
     at: () => ({ ...world.people.get("walker")!, time: ticked }),
   },
 });
-await enter("walker", "t1", ...WALK_START);
+await enter("walker", "t1", ...(route === "stair" ? STAIR_START : WALK_START));
 await enter("watcher", "mechanic", ...WATCH_FROM, "walker");
 engine.resize();
 frame(0.05);

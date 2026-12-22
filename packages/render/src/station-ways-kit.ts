@@ -18,15 +18,18 @@ import type {
   StationRect,
 } from "@sidereal/content/station-plan";
 import type { StationGateState } from "@sidereal/sim/station-checkpoint";
-import type {
-  StationDoorway,
-  StationGate,
-  StationShaft,
-  StationStair,
+import {
+  compileStationWays,
+  type StationDoorway,
+  type StationGate,
+  type StationShaft,
+  type StationStair,
+  type StationWays,
 } from "@sidereal/sim/station-ways";
 import { setMeshRole } from "./mesh-roles";
 import { createStationGeometry, type StationSink } from "./station/geometry";
 import { stationPaletteRow, type StationMaterials } from "./station/materials";
+import type { StationPieceSet } from "./station/pieces";
 import type { StationKit, StationKitLayer } from "./station-kit/kit-file";
 import { stationKitPieces } from "./station-kit/kit-pieces";
 import { leafPanels, plainRun, portalFor } from "./station-kit/runs";
@@ -486,6 +489,46 @@ function wayPieces(kit: StationKit) {
     callButton,
     scanner,
   };
+}
+/** Stairs, lifts and hoists standing still, for views without their live state:
+ * a station seen from outside. The origin of the sink is a corner of the shaft. */
+export function stationKitLinks(kit: StationKit): StationPieceSet["link"] {
+  const pieces = wayPieces(kit),
+    known = new WeakMap<StationPlan, StationWays>(),
+    layer = "solid",
+    // Seen from all sides, so no side is cut low.
+    camera: TowardsCamera = [0, 0];
+  const draw: StationPieceSet["link"]["lift"] = (sink, { of, from, at }) => {
+    let ways = known.get(of.plan);
+    if (!ways) known.set(of.plan, (ways = compileStationWays(of.plan)));
+    const stair = ways.stairs.get(of.id),
+      shaft = ways.shafts.get(of.id),
+      rect = (stair ?? shaft)?.link.rect;
+    if (!rect) return;
+    const wing = sink.at(-rect[0], -rect[1]);
+    // The floor has a hole here; below it may be a room that is not drawn.
+    if (at > from && shaft?.home !== of.deck)
+      wing.box(
+        "dark",
+        [rect[0], rect[1], 0.05 - STOREY_M],
+        [rect[2], rect[3], 0.07 - STOREY_M],
+        { skip: "d" },
+      );
+    if (stair) {
+      if (of.deck === stair.lower) pieces.flight(wing, stair, camera, layer);
+      if (of.deck === stair.upper) pieces.well(wing, stair, layer);
+    }
+    if (!shaft) return;
+    pieces.landing(wing, shaft, of.deck, camera, layer);
+    for (const { id, x, y, z, turn, stretch } of [
+      ...liftPanelStamps(kit, shaft, of.deck, 0, camera),
+      ...(shaft.home === of.deck
+        ? cabinStamps(shaft, of.deck, true, 0, camera)
+        : []),
+    ])
+      kit.stamp(wing, id, x, y, z, turn, { layer, stretch });
+  };
+  return { stair: draw, lift: draw, "goods-lift": draw, hoist: draw };
 }
 export const gateSignal = (
   state: StationGateState | undefined,

@@ -1,7 +1,7 @@
 /** Film the station walk, or take single pictures of it.
  *
  *   node scripts/station-ways-review/shoot.mjs --out=DIR [--name=walk] [--query=view=watcher]
- *     [--size=1280x720] [--fps=20] [--from=0] [--to=40] [--stills=1,5.5,9] [--budget=600]
+ *     [--size=1280x720] [--fps=20] [--from=0] [--to=40] [--stills=1,5.5,9] [--outside=x,y,halfHeight] [--budget=600]
  *
  * The page advances by exact steps, so a slow computer films the same walk. */
 import { execFileSync, spawn } from "node:child_process";
@@ -129,6 +129,15 @@ try {
       console.log("The walk ended after", i / fps, "seconds");
       break;
     }
+  }
+  if (flags.outside) {
+    const [x, y, half] = flags.outside.split(",").map(Number);
+    console.log("outside", await evaluate(`review.outside(${x},${y},${half})`));
+    const { data } = await send("Page.captureScreenshot", {
+      format: "jpeg",
+      quality: 92,
+    });
+    writeFileSync(`${out}/${name}-outside.jpg`, Buffer.from(data, "base64"));
   }
   console.log("Drawn in", Math.round(spent()), "seconds");
   console.log(
