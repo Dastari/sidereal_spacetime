@@ -1,3 +1,4 @@
+import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { prefabPowerReady, prefabPowerStatus } from "./ship-power";
 import { compileShipFlight } from "./construction-flight-compilation";
@@ -318,7 +319,7 @@ export function constructionPilotRepository(
             localY: p.y,
             sprinting: false,
           },
-          (row) => ctx.db.character.id.update(row),
+          (row) => saveCharacter(ctx, row),
         );
     },
     clearInputAndAim: (id) => {

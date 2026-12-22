@@ -1,3 +1,4 @@
+import { saveCharacter } from "./character-place";
 import { commitFlightCharacter } from "./construction-flight-dirty";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -88,7 +89,7 @@ export function leaveCouch(
         localY: definition.approachY,
         sprinting: false,
       },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
   clearInteractionInput(ctx, characterId);
 }
@@ -214,7 +215,7 @@ export function interact(
         localY: d.seatY,
         sprinting: false,
       },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
     clearInteractionInput(ctx, actor.id);
   } else if (args.action === "stand") {
@@ -227,7 +228,7 @@ export function interact(
         localY: d.approachY,
         sprinting: false,
       },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
     clearInteractionInput(ctx, actor.id);
   }

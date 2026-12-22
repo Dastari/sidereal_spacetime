@@ -1,4 +1,5 @@
 import { crewArmorPart, crewArmorPreset } from "./crew-armor";
+import { ARSENAL_KITS, ARSENAL_WEARABLES } from "./crew-arsenal";
 import {
   CHARACTER_COMPONENT_SETS,
   characterComponent,
@@ -45,6 +46,8 @@ export interface CrewWardrobeItem {
   /** Head-kit helmet id drawn for a helmet item (crew-heads.v1.json `helmets`). */
   helmet?: string;
   study?: StudyWearable["study"];
+  /** The crew piece whose protection this one has (`crew-arsenal.ts`). */
+  comparable?: string;
   /** Basic clothing. It takes the wearer's colour scheme instead of colours of its own,
    * and role clothing shows over it. Looks only: no rule may read this. */
   plain?: boolean;
@@ -205,14 +208,19 @@ export const CREW_WARDROBE: readonly CrewWardrobeItem[] = [
   ...LEGACY_CREW_WARDROBE,
   ...STUDY_WEARABLES,
   ...STARTER_CLOTHING,
+  ...ARSENAL_WEARABLES,
 ];
+
+const WARDROBE_BY_ID = new Map<string, CrewWardrobeItem>(
+  CREW_WARDROBE.map((item) => [item.id, item]),
+);
 
 export const WARDROBE_DEFINITION_PREFIX = "wardrobe-";
 export function crewWardrobeItem(id: string): CrewWardrobeItem | undefined {
   const key = id.startsWith(WARDROBE_DEFINITION_PREFIX)
     ? id.slice(WARDROBE_DEFINITION_PREFIX.length)
     : id;
-  return CREW_WARDROBE.find((item) => item.id === key);
+  return WARDROBE_BY_ID.get(key);
 }
 
 const PLAIN_CLOTHING = new Set(
@@ -372,6 +380,7 @@ export const CREW_WARDROBE_KITS: Readonly<Record<string, readonly string[]>> = {
     ),
   ),
   ...STUDY_EQUIPMENT_KITS,
+  ...ARSENAL_KITS,
 };
 /** Everything the starter delivery grants (both kits). */
 export const CREW_WARDROBE_STARTER_DELIVERY: readonly string[] = [
