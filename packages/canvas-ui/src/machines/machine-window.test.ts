@@ -2,13 +2,18 @@ import { expect, test } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
 import { createMachineWindow, machineWindowSize } from "./machine-window";
 import { STATE_SAMPLES, stateSample } from "./gallery";
+import { lengthText, rateText } from "./status";
 import {
   createMachineBench,
+  hardestMachine,
   MACHINE_BENCHES,
   type BenchOptions,
   type MachineBenchId,
 } from "./samples";
-import type { MachineSnapshot } from "./view";
+import { MACHINE_SIZES } from "@sidereal/content/factory";
+import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { machineView, type MachineSnapshot } from "./view";
 
 const SIZES = [
   [1920, 1080],
@@ -203,4 +208,61 @@ test("a mixed belt is not reported as a missing one", () => {
   });
   expect(m.ui.hits.some((h) => h.id === "m-power")).toBe(true);
   expect(m.bench.view(m.state.over).stop?.title).not.toMatch(/^No belt/);
+});
+
+test.each(Object.keys(FACILITIES) as Facility[])(
+  "%s fits every size and screen with its hardest recipes",
+  (facility) => {
+    const catalog = manufacturingCatalog();
+    const actions = { choose() {}, load() {}, unload() {}, setOn() {} };
+    for (const size of MACHINE_SIZES)
+      for (const by of ["parts", "name"] as const) {
+        const view = machineView(hardestMachine(catalog, facility, size, by));
+        for (const [width, height] of SIZES) {
+          const f = kitFixture(width, height);
+          const window = createMachineWindow(f.ui, "m");
+          const { w, h } = machineWindowSize(view, width, height);
+          const r = { x: 6, y: 50, w: w - 24, h: h - 62 };
+          f.ui.draw = () => window.draw(r, view, actions);
+          f.paint();
+          for (const { id, rect } of f.ui.hits) {
+            expect(rect.x, id).toBeGreaterThanOrEqual(r.x - 1);
+            expect(rect.x + rect.w, `${size} ${width} ${id}`).toBeLessThan(
+              r.x + r.w + 2,
+            );
+          }
+        }
+      }
+  },
+);
+
+test("a phone on its side shows supplies, production and the way out at once", () => {
+  const f = kitFixture(844, 390);
+  const bench = createMachineBench(MACHINE_BENCHES["small-smelter"]);
+  const window = createMachineWindow(f.ui, "m");
+  f.ui.draw = () =>
+    window.draw({ x: 18, y: 58, w: 796, h: 314 }, bench.view(), bench.actions);
+  f.paint();
+  const load = f.ui.hits.find((h) => h.id === "m-load")!;
+  const start = f.ui.hits.find((h) => h.id === "m-start")!;
+  expect(load.rect.y).toBe(start.rect.y);
+  // Nothing in the column scrolls, so its list takes no wheel or drag.
+  expect(f.ui.hits.some((h) => h.id.startsWith("m-side") && h.drag)).toBe(
+    false,
+  );
+});
+
+test("long jobs read in hours and slow rates per day", () => {
+  expect([5, 119, 120, 150, 3600, 18_071].map(lengthText)).toEqual([
+    "5 s",
+    "119 s",
+    "2 min",
+    "2 min 30 s",
+    "1 h",
+    "5 h 1 min",
+  ]);
+  expect(lengthText(7199)).toBe("2 h");
+  expect(rateText(9, 8)).toBe("67.5 / min");
+  expect(rateText(1, 180)).toBe("20 / h");
+  expect(rateText(1, 18_071)).toBe("4.8 / day");
 });

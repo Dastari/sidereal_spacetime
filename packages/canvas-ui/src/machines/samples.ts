@@ -5,6 +5,7 @@
  * a small copy of the recipes it needs; a test checks them against the catalogue. */
 import {
   FACTORY_PROFILES,
+  machineLayout,
   transportFor,
   type MachineSize,
 } from "@sidereal/content/factory";
@@ -24,7 +25,10 @@ import type { SlotStack } from "../slot-grid";
 import {
   factoryLinks,
   machineView,
+  productName,
   type MachineActions,
+  type MachineItem,
+  type MachineLink,
   type MachineSample,
   type MachineSnapshot,
   type MachineView,
@@ -493,3 +497,110 @@ export const MACHINE_BENCHES = {
   },
 } satisfies Record<string, BenchOptions>;
 export type MachineBenchId = keyof typeof MACHINE_BENCHES;
+
+/** Any machine of the full catalogue on its hardest recipe: the most ingredients,
+ * or the longest name. For reviews and tests. The caller brings the catalogue, so
+ * the gallery does not have to. */
+export function hardestMachine(
+  catalog: ReadonlyMap<string, Product>,
+  facility: Facility,
+  size: MachineSize,
+  by: "parts" | "name" = "parts",
+): MachineSnapshot {
+  const parts = (p: Product) => Object.keys(p.recipe?.inputs ?? {}).length;
+  const made = [...catalog.values()].filter(
+    (p) => (p.recipe?.facility ?? "extractor") === facility,
+  );
+  const [product] = made.sort(
+    (a, b) =>
+      (by === "parts" ? parts(b) - parts(a) : 0) ||
+      b.name.length - a.name.length,
+  );
+  const small = size === "sm";
+  const bill = Object.entries(product.recipe?.inputs ?? {});
+  // Every third ingredient is short, so both kinds of row are on show.
+  const have = bill.map(
+    ([id, n], i) => [id, i % 3 === 1 ? Math.floor(n * 0.4) : n] as const,
+  );
+  const layout = machineLayout(facility, size);
+  const ports = (kind: string, direction: string) =>
+    layout.ports.filter((p) => p.kind === kind && p.direction === direction);
+  const itemOf = (p: Product): MachineItem => ({
+    id: p.id,
+    name: productName(p),
+    via: transportFor(p),
+  });
+  const links = new Map<string, MachineLink>();
+  if (!small)
+    bill.forEach(([id], i) => {
+      const item = itemOf(catalog.get(id)!);
+      const fluid = item.via === "gas" || item.via === "liquid";
+      const free = ports(fluid ? "fluid" : "solid", "in");
+      const port = free[i % free.length]?.name;
+      if (!port) return;
+      const at = links.get(port);
+      links.set(port, {
+        port,
+        via: item.via,
+        state: "moving",
+        items: [...(at?.items ?? []), item],
+        other: { id: `from-${port}`, name: `Extra large ${item.name} store` },
+      });
+    });
+  const via = transportFor(product);
+  const out = ports(
+    via === "gas" || via === "liquid" ? "fluid" : "solid",
+    "out",
+  );
+  return {
+    id: `${facility}-${size}`,
+    catalog,
+    plant: {
+      facility,
+      size,
+      target: product.id,
+      input: Object.fromEntries(small ? have.slice(0, 1) : have),
+      output: { [product.id]: product.recipe?.output ?? 1 },
+      staged: small
+        ? { target: product.id, inputs: Object.fromEntries(have.slice(1, 9)) }
+        : undefined,
+      deposit: product.recipe
+        ? undefined
+        : { source: product.source ?? "", remaining: 48_200 },
+    },
+    supplied: {
+      powerKj: FACILITIES[facility][0],
+      coolingKj: FACTORY_PROFILES[facility].heatKw,
+      fuelKj: FACTORY_PROFILES[facility].fuelKw,
+    },
+    taps: { power: true, coolant: true, fuel: true },
+    links: small
+      ? undefined
+      : [
+          ...links.values(),
+          ...out.map(({ name }, i): MachineLink => ({
+            port: name,
+            via,
+            items: [itemOf(product)],
+            state: "moving",
+            other: { id: `to-${name}`, name: `Finished goods store ${i + 1}` },
+          })),
+        ],
+    mixedBelts: true,
+    on: small ? undefined : true,
+    order: small ? { batches: 1, done: 0, active: false, limit: 1 } : undefined,
+    history: Array.from({ length: 60 }, (_, i) => ({
+      made:
+        i % 9 || (product.recipe?.seconds ?? 6) > 60
+          ? 0
+          : (product.recipe?.output ?? 1),
+    })),
+    carried: small
+      ? bill.map(([id, n]) => ({
+          id: `bag-${id}`,
+          definitionId: id,
+          quantity: Math.min(64, n),
+        }))
+      : undefined,
+  };
+}

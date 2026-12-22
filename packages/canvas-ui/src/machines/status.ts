@@ -40,6 +40,28 @@ export const inSentence = (name: string) =>
         : word,
     )
     .join(" ");
+export const number = (n: number) => n.toLocaleString("en-AU");
+/** Drydock jobs take hours, smelter batches seconds. */
+export function lengthText(seconds: number) {
+  const s = Math.ceil(seconds);
+  if (s < 120) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
+  const rest = Math.round((s % 3600) / 60);
+  const h = Math.floor(s / 3600) + (rest === 60 ? 1 : 0);
+  return rest % 60 ? `${h} h ${rest} min` : `${h} h`;
+}
+/** Units over time, in the shortest unit of time that makes at least one. */
+export function rateText(units: number, seconds: number) {
+  const perMinute = (units * 60) / seconds;
+  const [n, unit] =
+    perMinute >= 1
+      ? [perMinute, "min"]
+      : perMinute * 60 >= 1
+        ? [perMinute * 60, "h"]
+        : [perMinute * 1440, "day"];
+  return `${Math.round(n * 10) / 10} / ${unit}`;
+}
 export const lineWord = (item: Pick<MachineItem, "via">) =>
   item.via === "liquid" || item.via === "gas"
     ? "pipe"

@@ -19,6 +19,7 @@ import {
   toneColor,
   type KitTone,
 } from "../kit/display/text";
+import { number } from "./status";
 import type { MachineItem, MachineService, MachineView } from "./view";
 
 /** Pictures the host has. A missing one falls back to a kit glyph. */
@@ -288,7 +289,7 @@ export function drawHave(
   const size = options.size ?? 14;
   const enough = have >= need;
   const warn = !enough && !options.calm;
-  const text = `${have} / ${need}`;
+  const text = `${number(have)} / ${number(need)}`;
   const width = textWidth(ui, text, size);
   const mark = size + 5;
   const x = options.left ?? right - mark - width;
@@ -317,6 +318,31 @@ const SERVICE = {
   fuel: { label: "Fuel", icon: "flame", color: uiTheme.colors.warning },
 } as const;
 export const SERVICE_ROW = 31;
+/** One supply in a small space: what it is, the need, and a bar for the supply. */
+export function drawServiceCell(ui: CanvasUI, r: Rect, s: MachineService) {
+  const look = SERVICE[s.kind];
+  const cut = s.connected === false;
+  const short = cut || (s.gotKw !== undefined && s.gotKw < s.needKw);
+  const color = short ? uiTheme.colors.danger : look.color;
+  drawIcon(ui, { x: r.x, y: r.y + 1, w: 16, h: 16 }, look.icon, { color });
+  const text = cut
+    ? "None"
+    : short
+      ? `${Math.floor(s.gotKw!)} / ${s.needKw}`
+      : `${s.needKw} kW`;
+  drawText(ui, text, r.x + 20, r.y, {
+    size: 14,
+    color: short ? color : palette.text,
+    width: r.w - 20,
+  });
+  if (cut || s.gotKw !== undefined)
+    drawMeterBar(
+      ui,
+      { x: r.x, y: r.y + 23, w: r.w, h: 4 },
+      cut ? 0 : s.gotKw! / s.needKw,
+      color,
+    );
+}
 /** Need against supply. Without a reading it states only the need. */
 export function drawServiceRow(ui: CanvasUI, r: Rect, s: MachineService) {
   const look = SERVICE[s.kind];

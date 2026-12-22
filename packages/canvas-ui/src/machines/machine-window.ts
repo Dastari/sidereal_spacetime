@@ -28,13 +28,22 @@ import {
   drawItemTile,
   drawMachineArt,
   drawPanelTitle,
+  drawServiceCell,
   drawServiceRow,
   drawStateStrip,
   SERVICE_ROW,
   type MachineArt,
   type StateStripProps,
+  type StripAction,
 } from "./parts";
-import { inSentence, lineWord, MACHINE_STATES } from "./status";
+import {
+  inSentence,
+  lengthText,
+  lineWord,
+  MACHINE_STATES,
+  number,
+  rateText,
+} from "./status";
 import {
   connectionLimit,
   linkFor,
@@ -51,6 +60,9 @@ import {
 type Mode = "wide" | "short" | "tall";
 const { colors, space } = uiTheme;
 const GAP = space.md;
+/** A ship takes dozens of parts. More than this are listed in short rows. */
+const ROOMY = 5;
+const PART_ROW = 32;
 
 /** Outer window size: room for the lanes on a desktop, the whole screen on a phone.
  * It depends on what the machine can make, so choosing a recipe never resizes it. */
@@ -69,9 +81,11 @@ export function machineWindowSize(
     ...v.recipes.map((p) => Object.keys(p.recipe?.inputs ?? {}).length),
   );
   const extra =
-    v.size === "sm"
-      ? (Math.min(3, parts) - 1) * 28
-      : Math.max(0, lanes - 3) * 40;
+    parts > ROOMY
+      ? 140
+      : v.size === "sm"
+        ? (parts - 1) * 28
+        : Math.max(0, lanes - 3, (parts - 3) * 1.5) * 40;
   return {
     w: Math.min(width - 12, 920),
     h: Math.min(height - 12, width < 700 ? height : 676 + extra),
@@ -114,6 +128,7 @@ export function createMachineWindow(
   const side = createScrollArea(ui, `${id}-side`, {
     label: "Supplies and production",
   });
+  const partList = createScrollArea(ui, `${id}-parts`, { label: "Parts" });
   const recipeInfo = createScrollArea(ui, `${id}-recipe`, { label: "Recipe" });
   const recipes = createVirtualList<Product>(ui, `${id}-recipes`, {
     label: "Recipes",
@@ -170,8 +185,8 @@ export function createMachineWindow(
     drawText(
       ui,
       v.deposit
-        ? `${v.deposit.remaining.toLocaleString("en-AU")} left in the deposit`
-        : `Makes ${v.output.batch} every ${v.seconds} s`,
+        ? `${number(v.deposit.remaining)} left in the deposit`
+        : `Makes ${v.output.batch} every ${lengthText(v.seconds)}`,
       x,
       r.y + (mode === "short" ? 25 : 30),
       { size: 14, color: palette.muted, width: right - x },
@@ -225,7 +240,6 @@ export function createMachineWindow(
       };
     }
     if (v.state === "working") {
-      const left = Math.ceil((v.remainingMs ?? 0) / 1000);
       return {
         icon: "gear",
         tone: "success",
@@ -233,7 +247,7 @@ export function createMachineWindow(
           ? `Extracting ${inSentence(v.output.item.name)}`
           : `Making ${v.output.batch} × ${inSentence(v.output.item.name)}`,
         text: batch ?? "The next batch starts by itself.",
-        value: `${left} s`,
+        value: lengthText((v.remainingMs ?? 0) / 1000),
         // The rules rest for one second between two batches.
         progress: progress ?? 1,
       };
@@ -254,7 +268,56 @@ export function createMachineWindow(
     return v.carried?.find((s) => s.definitionId === missing?.item.id);
   }
 
-  function handInput(r: Rect, v: MachineView, a: MachineActions, mode: Mode) {
+  const many = (v: MachineView) => v.inputs.length > ROOMY;
+  /** Every part of a long recipe, in a list of its own. Returns its height. */
+  function manyParts(r: Rect, v: MachineView) {
+    const have = v.inputs.filter((i) => i.count + i.staged >= i.batch).length;
+    drawText(ui, `${have} of ${v.inputs.length} parts are here`, r.x, r.y, {
+      size: 13,
+      color: palette.muted,
+      width: r.w,
+    });
+    const h = Math.min(
+      Math.max(PART_ROW * 3, r.h - 28),
+      v.inputs.length * PART_ROW,
+    );
+    partList.draw({ x: r.x, y: r.y + 20, w: r.w, h }, (view) => {
+      v.inputs.forEach((i, n) => {
+        const y = view.y + n * PART_ROW;
+        if (y + PART_ROW < view.viewport.y || y > view.viewport.y + h) return;
+        const count = i.count + i.staged;
+        drawItemArt(ui, { x: view.x, y: y + 3, w: 24, h: 24 }, i.item, art);
+        const used =
+          count < i.batch
+            ? drawHave(ui, view.x + view.w, y + 8, count, i.batch)
+            : drawText(ui, number(i.batch), view.x + view.w - 19, y + 8, {
+                size: 14,
+                align: "right",
+              }) + 19;
+        if (count >= i.batch)
+          drawIcon(
+            ui,
+            { x: view.x + view.w - 14, y: y + 9, w: 14, h: 14 },
+            "check",
+            { color: colors.success },
+          );
+        drawText(ui, i.item.name, view.x + 30, y + 8, {
+          size: 14,
+          width: view.w - used - 36,
+        });
+      });
+      return { h: v.inputs.length * PART_ROW };
+    });
+    return h + 28;
+  }
+
+  function handInput(
+    r: Rect,
+    v: MachineView,
+    a: MachineActions,
+    mode: Mode,
+    room: number,
+  ) {
     const inner = mode !== "tall";
     let y = r.y + drawPanelTitle(ui, r, "Input");
     const size = r.w < 200 ? 60 : 72;
@@ -271,7 +334,7 @@ export function createMachineWindow(
         id: `${id}-input`,
         label: v.loaded
           ? `Input slot, ${v.loaded.count} ${v.loaded.item.name}`
-          : `Input slot, empty. Takes ${names}`,
+          : `Input slot, empty. Takes ${many(v) ? `${v.inputs.length} parts` : names}`,
         stack: v.loaded
           ? {
               id: `${id}-input`,
@@ -307,14 +370,20 @@ export function createMachineWindow(
       width: w,
       color: v.loaded ? palette.text : palette.muted,
     });
-    drawText(ui, `${v.buffer.input} of ${v.buffer.capacity}`, x, y + 26, {
-      size: 14,
-      color: palette.muted,
-      width: w,
-    });
+    drawText(
+      ui,
+      `${number(v.buffer.input)} of ${number(v.buffer.capacity)}`,
+      x,
+      y + 26,
+      {
+        size: 14,
+        color: palette.muted,
+        width: w,
+      },
+    );
     y += size + 12;
     // A phone on its side has room for the list but not for its caption.
-    if (mode !== "short") {
+    if (mode !== "short" && !many(v)) {
       drawText(ui, "One batch needs", r.x, y, {
         size: 13,
         color: palette.muted,
@@ -322,7 +391,9 @@ export function createMachineWindow(
       });
       y += 20;
     }
-    for (const i of v.inputs) {
+    if (many(v) && mode !== "tall")
+      y += manyParts({ x: r.x, y, w: r.w, h: r.y + room - y - 126 }, v);
+    for (const i of many(v) ? [] : v.inputs) {
       const have = i.count + i.staged;
       const used = drawHave(ui, r.x + r.w, y + 4, have, i.batch);
       drawItemArt(ui, { x: r.x, y, w: 24, h: 24 }, i.item, art);
@@ -348,16 +419,36 @@ export function createMachineWindow(
       });
       y += 20;
       if (!v.carried.length) {
-        drawText(ui, `No ${names}`, r.x, y + 4, {
-          size: 14,
-          color: palette.muted,
-          width: r.w,
-        });
+        drawText(
+          ui,
+          many(v) ? "None of these parts" : `No ${names}`,
+          r.x,
+          y + 4,
+          {
+            size: 14,
+            color: palette.muted,
+            width: r.w,
+          },
+        );
         y += 26;
       }
       const cell = controlHeight(ui, "lg");
       const columns = Math.max(1, Math.floor((r.w + 6) / (cell + 6)));
-      v.carried.slice(0, columns * 2).forEach((stack, i) => {
+      // What the batch still needs comes first when not everything fits here.
+      const lacking = new Set(
+        v.inputs.flatMap((i) =>
+          i.count + i.staged < i.batch ? [i.item.id] : [],
+        ),
+      );
+      const stacks =
+        v.carried.length > columns * 2
+          ? [...v.carried].sort(
+              (p, q) =>
+                Number(lacking.has(q.definitionId)) -
+                Number(lacking.has(p.definitionId)),
+            )
+          : v.carried;
+      stacks.slice(0, columns * 2).forEach((stack, i) => {
         const item = v.itemOf(stack.definitionId);
         const fits =
           free > 0 && (!only || only === stack.definitionId) && !busy;
@@ -433,11 +524,17 @@ export function createMachineWindow(
       width: w,
       color: kept.count ? palette.text : palette.muted,
     });
-    drawText(ui, `${v.buffer.output} of ${v.buffer.capacity}`, x, y + 26, {
-      size: 14,
-      color: palette.muted,
-      width: w,
-    });
+    drawText(
+      ui,
+      `${number(v.buffer.output)} of ${number(v.buffer.capacity)}`,
+      x,
+      y + 26,
+      {
+        size: 14,
+        color: palette.muted,
+        width: w,
+      },
+    );
     y += size + 12;
     if (a.collect) {
       const h = controlHeight(ui, "md");
@@ -499,10 +596,12 @@ export function createMachineWindow(
     bad: boolean,
     /** Low stock is normal while a batch runs, so it is not flagged then. */
     calm: boolean,
+    /** Two lines: a phone on its side names the source only when it is at fault. */
+    short: boolean,
   ) {
     drawSurface(ui, r, { tone: bad ? "warning" : undefined, cut: 7 });
     const narrow = r.w < 200;
-    const size = narrow ? 34 : 40;
+    const size = short ? 28 : narrow ? 34 : 40;
     const box = { x: r.x + 7, y: r.y + (r.h - size) / 2, w: size, h: size };
     drawItemArt(ui, box, stock.item, art);
     const x = box.x + size + 8,
@@ -510,26 +609,61 @@ export function createMachineWindow(
     const count = drawHave(
       ui,
       right,
-      r.y + (narrow ? 27 : 9),
+      r.y + (short ? 23 : narrow ? 27 : 9),
       stock.count,
       stock.batch,
       { size: 14, calm, left: narrow ? x : undefined },
     );
-    drawText(ui, stock.item.name, x, r.y + 8, {
+    drawText(ui, stock.item.name, x, r.y + (short ? 5 : 8), {
       size: 15,
       width: right - x - (narrow ? 0 : count + 8),
     });
+    if (short && bad)
+      drawText(ui, detail, x + count + 6, r.y + 23, {
+        size: 13,
+        color: colors.warning,
+        width: right - x - count - 6,
+      });
+    if (short) return;
     drawText(ui, detail, x, r.y + (narrow ? 46 : 29), {
       size: 13,
       color: bad ? colors.warning : palette.muted,
       width: right - x,
     });
   }
-  function wiredInput(r: Rect, v: MachineView): Wired {
+  function wiredInput(
+    r: Rect,
+    v: MachineView,
+    mode: Mode,
+    room: number,
+  ): Wired {
     let y = r.y + drawPanelTitle(ui, r, "Input");
     const lines: Wired["lines"] = [];
-    const h = r.w < 200 ? 68 : 54;
-    for (const stock of v.inputs) {
+    if (many(v)) {
+      const top = y;
+      if (mode !== "tall")
+        y += manyParts({ ...r, y, h: r.y + room - y - 24 }, v);
+      const wired = v.ports.filter((p) => p.direction === "in" && p.link);
+      wired.forEach((p, i) => {
+        const { state } = p.link!;
+        lines.push({
+          y: top + ((i + 0.5) * (Math.max(y, top + 60) - top)) / wired.length,
+          port: p.name,
+          kind: p.kind === "fluid" ? "pipe" : "belt",
+          state: state === "held" ? "idle" : LINK_LINE[state],
+        });
+      });
+      if (mode === "tall") {
+        const names = [...new Set(wired.map((p) => p.link!.other.name))];
+        for (const name of names) {
+          drawText(ui, `from ${name}`, r.x, y, { size: 13, width: r.w });
+          y += 20;
+        }
+      }
+    }
+    const short = mode === "short";
+    const h = short ? 44 : r.w < 200 ? 68 : 54;
+    for (const stock of many(v) ? [] : v.inputs) {
       const link = linkFor(v, "in", stock.item.id);
       const word = lineWord(stock.item);
       const lacking = v.state === "starved" && stock.count < stock.batch;
@@ -547,6 +681,7 @@ export function createMachineWindow(
             : `By ${word}`,
         bad,
         v.state !== "starved",
+        short,
       );
       if (link || !v.linked)
         lines.push({
@@ -562,7 +697,7 @@ export function createMachineWindow(
               ? "idle"
               : LINK_LINE[link.state],
         });
-      y += h + 8;
+      y += h + (short ? 5 : 8);
     }
     const open = free(v, "in");
     if (open) {
@@ -575,7 +710,7 @@ export function createMachineWindow(
     }
     return { used: y - r.y, lines };
   }
-  function wiredOutput(r: Rect, v: MachineView): Wired {
+  function wiredOutput(r: Rect, v: MachineView, mode: Mode): Wired {
     let y = r.y + drawPanelTitle(ui, r, "Output");
     const lines: Wired["lines"] = [];
     const kept = v.leftover ?? v.output;
@@ -588,7 +723,7 @@ export function createMachineWindow(
     drawText(ui, kept.item.name, x, y + 8, { size: 15, width: right - x });
     drawText(
       ui,
-      `${v.buffer.output} of ${v.buffer.capacity} stored`,
+      `${number(v.buffer.output)} of ${number(v.buffer.capacity)} stored`,
       x,
       y + 28,
       {
@@ -624,7 +759,9 @@ export function createMachineWindow(
     });
     if (v.linked && !links.length) lines.pop();
     y += head.h + 8;
-    for (const link of links) {
+    const shown =
+      mode === "short" && links.length > 3 ? links.slice(0, 2) : links;
+    for (const link of shown) {
       const bad = link.state === "broken" || (full && link.state === "held");
       const line = { x: r.x, y, w: r.w, h: 34 };
       drawSurface(ui, line, {
@@ -644,6 +781,14 @@ export function createMachineWindow(
         color: bad ? colors.warning : palette.text,
       });
       y += 40;
+    }
+    if (shown.length < links.length) {
+      drawText(ui, `and ${links.length - shown.length} more`, r.x + 33, y, {
+        size: 14,
+        color: palette.muted,
+        width: r.w - 42,
+      });
+      y += 22;
     }
     if (v.linked && !links.length) {
       const line = { x: r.x, y, w: r.w, h: 34 };
@@ -688,11 +833,14 @@ export function createMachineWindow(
     // The panels report where their lines start, so they are drawn first.
     const input = v.inputs.length
       ? small
-        ? handInput(a1, v, a, mode)
-        : wiredInput(a1, v)
+        ? handInput(a1, v, a, mode, minimum)
+        : wiredInput(a1, v, mode, minimum)
       : undefined;
-    const output = small ? handOutput(b1, v, a) : wiredOutput(b1, v);
-    const used = Math.max(input?.used ?? 0, output.used);
+    const output = small ? handOutput(b1, v, a) : wiredOutput(b1, v, mode);
+    let used = Math.max(input?.used ?? 0, output.used);
+    // Beside the output a phone has no room for so many names and numbers.
+    if (tall && many(v))
+      used += manyParts({ x: r.x, y: top + used + 6, w: r.w, h: 200 }, v) + 6;
     const h = tall ? stage + 10 + used : Math.max(used, minimum);
     const mid = tall
       ? { x: r.x, y: r.y, w: r.w, h: stage }
@@ -833,12 +981,7 @@ export function createMachineWindow(
     drawSurface(ui, { ...r, h }, { kind: "inset" });
     const box = inset(r, 14, 12);
     let y = box.y + drawPanelTitle(ui, box, "Production");
-    const facts = [
-      [
-        "At full speed",
-        `${Math.round((v.output.batch * 600) / v.seconds) / 10} / min`,
-      ],
-    ];
+    const facts = [["At full speed", rateText(v.output.batch, v.seconds)]];
     if (v.history?.length) {
       const made = madeLastMinute(v);
       facts.push([
@@ -877,7 +1020,50 @@ export function createMachineWindow(
     return h;
   }
 
-  function dock(r: Rect, v: MachineView, a: MachineActions) {
+  /** Supplies and production in one small panel, for a phone on its side, where
+   * two full panels would be below the edge of the screen. */
+  function digest(r: Rect, v: MachineView) {
+    const h = 96;
+    drawSurface(ui, { ...r, h }, { kind: "inset" });
+    const box = inset({ ...r, h }, 12, 10);
+    row(
+      { ...box, h: 34 },
+      v.services.map(() => ({ grow: 1 })),
+      10,
+    ).forEach((cell, i) => drawServiceCell(ui, cell, v.services[i]));
+    ui.ctx.fillStyle = palette.line;
+    ui.ctx.fillRect(box.x, box.y + 39, box.w, 1);
+    const made = v.history?.length ? madeLastMinute(v) : undefined;
+    const facts: [string, string][] = [
+      ["At full speed", rateText(v.output.batch, v.seconds)],
+    ];
+    if (v.history?.length)
+      facts.push([
+        "Last minute",
+        made === undefined ? "Not recorded" : `${made}`,
+      ]);
+    facts.forEach(([label, value], i) => {
+      const y = box.y + 44 + i * 18;
+      const used = drawText(ui, value, box.x + box.w, y, {
+        size: 14,
+        align: "right",
+      });
+      drawText(ui, label, box.x, y, {
+        size: 14,
+        color: palette.muted,
+        width: box.w - used - 8,
+      });
+    });
+    return h;
+  }
+
+  function dock(
+    r: Rect,
+    v: MachineView,
+    a: MachineActions,
+    /** The way out of a stop, when the strip has no room for its button. */
+    way?: StripAction,
+  ) {
     const h = controlHeight(ui, "lg");
     const o = v.order;
     const busy = !!v.pending || v.state === "locked" || v.state === "damaged";
@@ -913,6 +1099,18 @@ export function createMachineWindow(
           disabled: busy,
           variant: v.on ? "secondary" : "primary",
         },
+      );
+      x += w + 10;
+    }
+    if (way) {
+      const w = buttonWidth(ui, way.label, { icon: way.icon, size: "lg" });
+      drawButton(
+        ui,
+        `${id}-${way.id}`,
+        way.label,
+        { x, y: r.y, w, h },
+        way.run,
+        { icon: way.icon, disabled: way.disabled, variant: "primary" },
       );
       x += w + 10;
     }
@@ -1148,7 +1346,7 @@ export function createMachineWindow(
       drawText(
         ui,
         shown.recipe
-          ? `Makes ${shown.recipe.output} in ${shown.recipe.seconds} s`
+          ? `Makes ${shown.recipe.output} in ${lengthText(shown.recipe.seconds)}`
           : "From a deposit",
         x + 76,
         y + 35,
@@ -1239,8 +1437,15 @@ export function createMachineWindow(
       );
       const dockH = controls ? controlHeight(ui, "lg") : 0;
       const bottom = rect.y + rect.h - (dockH ? dockH + gap : 0);
+      const says = strip(v, a);
+      const lower = mode === "short" && controls && !v.refused;
       if (controls)
-        dock({ x: rect.x, y: bottom + gap, w: rect.w, h: dockH }, v, a);
+        dock(
+          { x: rect.x, y: bottom + gap, w: rect.w, h: dockH },
+          v,
+          a,
+          lower ? says.action : undefined,
+        );
       // A refusal takes the strip until it is read, so nothing below it moves.
       const notices = (r: Rect) =>
         drawStateStrip(
@@ -1260,7 +1465,9 @@ export function createMachineWindow(
                   run: a.dismissRefusal,
                 },
               }
-            : strip(v, a),
+            : lower
+              ? { ...says, action: undefined }
+              : says,
         );
       const room = { x: rect.x, y, w: rect.w, h: Math.max(0, bottom - y) };
       if (mode === "wide") {
@@ -1300,10 +1507,8 @@ export function createMachineWindow(
         }));
         side.draw({ ...room, x: rect.x + rect.w - w, w }, (view) => {
           const r = { x: view.x, y: view.y, w: view.w, h: 0 };
-          let used = notices(r) + 9;
-          used += supplies({ ...r, y: r.y + used }, v) + 9;
-          used += production({ ...r, y: r.y + used }, v);
-          return { h: used };
+          const used = notices(r) + 9;
+          return { h: used + digest({ ...r, y: r.y + used }, v) };
         });
       } else
         main.draw(room, (view) => {
