@@ -94,9 +94,11 @@ import OperatorImportContentSeedReducer from "../operator_import_content_seed_re
 import OperatorInstallFactionFleetReducer from "../operator_install_faction_fleet_reducer";
 import OperatorInstallSentinelReducer from "../operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "../operator_issue_prefab_ship_reducer";
+import OperatorParkWatchShipReducer from "../operator_park_watch_ship_reducer";
 import OperatorPlaceCharacterReducer from "../operator_place_character_reducer";
 import OperatorPlaceStationReducer from "../operator_place_station_reducer";
 import OperatorRecoverStrandedEvaReducer from "../operator_recover_stranded_eva_reducer";
+import OperatorRemoveWatchShipReducer from "../operator_remove_watch_ship_reducer";
 import OperatorReplacePrefabShipReducer from "../operator_replace_prefab_ship_reducer";
 import OperatorResetTestShipReducer from "../operator_reset_test_ship_reducer";
 import OperatorRestoreSentinelReducer from "../operator_restore_sentinel_reducer";
@@ -286,9 +288,11 @@ export type OperatorImportContentSeedParams = __Infer<typeof OperatorImportConte
 export type OperatorInstallFactionFleetParams = __Infer<typeof OperatorInstallFactionFleetReducer>;
 export type OperatorInstallSentinelParams = __Infer<typeof OperatorInstallSentinelReducer>;
 export type OperatorIssuePrefabShipParams = __Infer<typeof OperatorIssuePrefabShipReducer>;
+export type OperatorParkWatchShipParams = __Infer<typeof OperatorParkWatchShipReducer>;
 export type OperatorPlaceCharacterParams = __Infer<typeof OperatorPlaceCharacterReducer>;
 export type OperatorPlaceStationParams = __Infer<typeof OperatorPlaceStationReducer>;
 export type OperatorRecoverStrandedEvaParams = __Infer<typeof OperatorRecoverStrandedEvaReducer>;
+export type OperatorRemoveWatchShipParams = __Infer<typeof OperatorRemoveWatchShipReducer>;
 export type OperatorReplacePrefabShipParams = __Infer<typeof OperatorReplacePrefabShipReducer>;
 export type OperatorResetTestShipParams = __Infer<typeof OperatorResetTestShipReducer>;
 export type OperatorRestoreSentinelParams = __Infer<typeof OperatorRestoreSentinelReducer>;
