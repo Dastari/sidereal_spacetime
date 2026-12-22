@@ -78,7 +78,9 @@ export function powerDevices(
     });
 }
 
-/** Missing devices are empty/stopped. No implicit issue, recharge or grandfathering. */
+/** Missing devices are empty/stopped. No implicit issue, recharge or grandfathering.
+ * Ships solve every 50 ms. A station solves only when something changes and asks
+ * for one second, so that each joule moved is also the rate in watts. */
 export function stepPower(
   devices: readonly PowerDevice[],
   islands: readonly Pick<
@@ -86,6 +88,7 @@ export function stepPower(
     "channel" | "members"
   >[],
   previous: readonly PowerDeviceState[],
+  seconds = POWER_STEP_SECONDS,
 ): PowerStep {
   const old = new Map(previous.map((s) => [s.id, s]));
   const states = new Map<string, PowerDeviceState>();
@@ -167,14 +170,14 @@ export function stepPower(
       }
       dischargeLeft.set(
         d.id,
-        d.alive ? Math.min(s.energyJ, d.dischargeW * POWER_STEP_SECONDS) : 0,
+        d.alive ? Math.min(s.energyJ, d.dischargeW * seconds) : 0,
       );
       if (s.running && d.generationW > 0 && d.generationW >= d.idleW) {
         operating.add(d.id);
-        const own = d.idleW * POWER_STEP_SECONDS;
+        const own = d.idleW * seconds;
         row.generationJ += own;
         row.loadJ += own;
-        netGeneration += (d.generationW - d.idleW) * POWER_STEP_SECONDS;
+        netGeneration += (d.generationW - d.idleW) * seconds;
         supply[d.id] = 1;
       } else s.running = false;
     }
@@ -206,7 +209,7 @@ export function stepPower(
           !operating.has(d.id),
       )
       .sort((a, b) => order(a.id, b.id))) {
-      const required = d.idleW * POWER_STEP_SECONDS;
+      const required = d.idleW * seconds;
       if (budget() >= required) {
         take(required);
         row.startupJ += required;
@@ -217,7 +220,7 @@ export function stepPower(
     for (const d of members
       .filter((d) => d.alive && d.generationW === 0)
       .sort((a, b) => a.priority - b.priority || order(a.id, b.id))) {
-      const required = d.demandW * POWER_STEP_SECONDS;
+      const required = d.demandW * seconds;
       const give = Math.min(required, budget());
       take(give);
       row.loadJ += give;
@@ -233,7 +236,7 @@ export function stepPower(
       if (!d.alive || s.energyJ < (old.get(d.id)?.energyJ ?? 0)) continue;
       const give = Math.min(
         netGeneration,
-        d.chargeW * POWER_STEP_SECONDS,
+        d.chargeW * seconds,
         d.capacityJ - s.energyJ,
       );
       netGeneration -= give;

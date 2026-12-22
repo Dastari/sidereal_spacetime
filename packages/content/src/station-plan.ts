@@ -1,4 +1,5 @@
 import keystone from "./station-keystone.v1.json";
+import { KEYSTONE_SERVICES, stationServiceFixtures } from "./station-services";
 
 /**
  * A station as data: wings joined at any angle, each with its own 1 m grid.
@@ -149,7 +150,12 @@ export interface StationPlan {
   fixtures: StationFixture[];
 }
 
-export const KEYSTONE_PLAN = keystone as unknown as StationPlan;
+const layout = keystone as unknown as StationPlan;
+/** The layout, with the machines and consoles of its services standing in it. */
+export const KEYSTONE_PLAN: StationPlan = {
+  ...layout,
+  fixtures: [...layout.fixtures, ...stationServiceFixtures(KEYSTONE_SERVICES)],
+};
 
 /** Doors a person can walk through when they are open. */
 export const stationDoorPassable = (kind: StationDoorKind) => kind !== "window";

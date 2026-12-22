@@ -120,6 +120,8 @@
     "./ship-voxel-damage": "./src/ship-voxel-damage.ts",
     "./station-conveyor": "./src/station-conveyor.ts",
     "./station-hosting": "./src/station-hosting.ts",
+    "./station-sections": "./src/station-sections.ts",
+    "./station-power": "./src/station-power.ts",
     "./station-hull": "./src/station-hull.ts",
     "./station-door": "./src/station-door.ts",
     "./station-lift": "./src/station-lift.ts",

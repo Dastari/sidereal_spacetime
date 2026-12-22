@@ -1,0 +1,1610 @@
+{
+  "schema": "sidereal.station-services.v1",
+  "planId": "keystone",
+  "planRevision": 1,
+  "revision": 1,
+  "catalog": "ship-components-v1@4",
+  "sections": [
+    {
+      "id": "works",
+      "name": "Works",
+      "wing": "main",
+      "rooms": [
+        "hopper",
+        "refinery",
+        "silos",
+        "ware",
+        "recycle",
+        "lifth",
+        "wlock",
+        "belts",
+        "factory",
+        "wlobby",
+        "life",
+        "plant",
+        "shops",
+        "shield"
+      ],
+      "board": "board-works",
+      "breakerKw": 2400
+    },
+    {
+      "id": "freight",
+      "name": "Freight",
+      "wing": "main",
+      "rooms": [
+        "h1",
+        "h2",
+        "h3",
+        "ore",
+        "street",
+        "inspect",
+        "exchange",
+        "fcheck",
+        "vault",
+        "flift",
+        "mess",
+        "fcontrol"
+      ],
+      "board": "board-freight",
+      "breakerKw": 600
+    },
+    {
+      "id": "medical",
+      "name": "Medical",
+      "wing": "main",
+      "rooms": ["medical"],
+      "board": "board-medical",
+      "breakerKw": 600
+    },
+    {
+      "id": "proving",
+      "name": "Proving Ground",
+      "wing": "main",
+      "rooms": [
+        "lobby",
+        "ready",
+        "armoury",
+        "gunsmith",
+        "range",
+        "arena",
+        "vacuum",
+        "drones",
+        "view",
+        "dcontrol",
+        "hq"
+      ],
+      "board": "board-proving",
+      "breakerKw": 600
+    },
+    {
+      "id": "ships",
+      "name": "Ships",
+      "wing": "main",
+      "rooms": [
+        "row",
+        "engines",
+        "power-s",
+        "mounts",
+        "paint",
+        "hall",
+        "refitgal",
+        "refit",
+        "eastgal",
+        "library"
+      ],
+      "board": "board-ships",
+      "breakerKw": 600
+    },
+    {
+      "id": "atrium",
+      "name": "Atrium",
+      "wing": "main",
+      "rooms": ["atrium", "ring"],
+      "board": "board-atrium",
+      "breakerKw": 600
+    },
+    {
+      "id": "market",
+      "name": "Market",
+      "wing": "main",
+      "rooms": [
+        "promw",
+        "guns",
+        "armour",
+        "general",
+        "eva-shop",
+        "food",
+        "westgal",
+        "canteen",
+        "zenith"
+      ],
+      "board": "board-market",
+      "breakerKw": 600
+    },
+    {
+      "id": "control",
+      "name": "Control",
+      "wing": "main",
+      "rooms": [
+        "counter",
+        "office",
+        "council",
+        "director",
+        "traffic",
+        "quarters",
+        "guild"
+      ],
+      "board": "board-control",
+      "breakerKw": 600
+    },
+    {
+      "id": "arrivals",
+      "name": "Arrivals",
+      "wing": "main",
+      "rooms": [
+        "security",
+        "interview",
+        "secoff",
+        "arrivals",
+        "eva",
+        "lounge",
+        "liner",
+        "wharf",
+        "hotel"
+      ],
+      "board": "board-arrivals",
+      "breakerKw": 600
+    }
+  ],
+  "nodes": [
+    {
+      "id": "main-a",
+      "kind": "main-board",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "at": [156, 120]
+    },
+    {
+      "id": "main-b",
+      "kind": "main-board",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "at": [192, 120]
+    },
+    {
+      "id": "board-works",
+      "kind": "section-board",
+      "wing": "main",
+      "deck": 1,
+      "room": "belts",
+      "at": [100, 82]
+    },
+    {
+      "id": "board-freight",
+      "kind": "section-board",
+      "wing": "main",
+      "deck": 2,
+      "room": "fcheck",
+      "at": [70, 86]
+    },
+    {
+      "id": "board-medical",
+      "kind": "section-board",
+      "wing": "main",
+      "deck": 2,
+      "room": "medical",
+      "at": [86, 46]
+    },
+    {
+      "id": "board-proving",
+      "kind": "section-board",
+      "wing": "main",
+      "deck": 2,
+      "room": "ready",
+      "at": [106, 50]
+    },
+    {
+      "id": "board-ships",
+      "kind": "section-board",
+      "wing": "main",
+      "deck": 2,
+      "room": "engines",
+      "at": [162, 104]
+    },
+    {
+      "id": "board-atrium",
+      "kind": "section-board",
+      "wing": "main",
+      "deck": 2,
+      "room": "atrium",
+      "at": [118, 98]
+    },
+    {
+      "id": "board-market",
+      "kind": "section-board",
+      "wing": "main",
+      "deck": 2,
+      "room": "armour",
+      "at": [114, 102]
+    },
+    {
+      "id": "board-control",
+      "kind": "section-board",
+      "wing": "main",
+      "deck": 3,
+      "room": "office",
+      "at": [120, 108]
+    },
+    {
+      "id": "board-arrivals",
+      "kind": "section-board",
+      "wing": "main",
+      "deck": 2,
+      "room": "secoff",
+      "at": [151, 105]
+    }
+  ],
+  "equipment": [
+    {
+      "id": "reactor-1",
+      "component": "reactor.lg",
+      "name": "Reactor 1",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [162, 116],
+      "quarterTurns": 0,
+      "size": [3.8, 3.8, 3.2],
+      "board": "main-a"
+    },
+    {
+      "id": "reactor-2",
+      "component": "reactor.lg",
+      "name": "Reactor 2",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [174, 116],
+      "quarterTurns": 0,
+      "size": [3.8, 3.8, 3.2],
+      "board": "main-a"
+    },
+    {
+      "id": "reactor-3",
+      "component": "reactor.lg",
+      "name": "Reactor 3",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [186, 116],
+      "quarterTurns": 0,
+      "size": [3.8, 3.8, 3.2],
+      "board": "main-b"
+    },
+    {
+      "id": "battery-1",
+      "component": "battery.lg",
+      "name": "Battery bank 1",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [157, 110],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 1.8],
+      "board": "main-a"
+    },
+    {
+      "id": "battery-2",
+      "component": "battery.lg",
+      "name": "Battery bank 2",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [191, 110],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 1.8],
+      "board": "main-b"
+    },
+    {
+      "id": "fuel-1",
+      "component": "fuel-tank.lg",
+      "name": "Fuel tank 1",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [162, 125],
+      "quarterTurns": 0,
+      "size": [2.9, 2.9, 1.5],
+      "board": "main-a"
+    },
+    {
+      "id": "fuel-2",
+      "component": "fuel-tank.lg",
+      "name": "Fuel tank 2",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [186, 125],
+      "quarterTurns": 0,
+      "size": [2.9, 2.9, 1.5],
+      "board": "main-b"
+    },
+    {
+      "id": "pump-1",
+      "component": "coolant-pump.lg",
+      "name": "Cooling pump 1",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [168, 124],
+      "quarterTurns": 0,
+      "size": [1.8, 0.9, 1.4],
+      "board": "main-a"
+    },
+    {
+      "id": "pump-2",
+      "component": "coolant-pump.lg",
+      "name": "Cooling pump 2",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [180, 124],
+      "quarterTurns": 0,
+      "size": [1.8, 0.9, 1.4],
+      "board": "main-b"
+    },
+    {
+      "id": "pump-3",
+      "component": "coolant-pump.lg",
+      "name": "Cooling pump 3",
+      "wing": "main",
+      "deck": 1,
+      "room": "shield",
+      "mount": "floor",
+      "at": [155, 34],
+      "quarterTurns": 0,
+      "size": [1.8, 0.9, 1.4],
+      "board": "main-b"
+    },
+    {
+      "id": "shield-1",
+      "component": "shield-generator.lg",
+      "name": "Shield generator 1",
+      "wing": "main",
+      "deck": 1,
+      "room": "shield",
+      "mount": "floor",
+      "at": [160, 28],
+      "quarterTurns": 0,
+      "size": [2.8, 2.8, 2.4],
+      "board": "main-a"
+    },
+    {
+      "id": "shield-2",
+      "component": "shield-generator.lg",
+      "name": "Shield generator 2",
+      "wing": "main",
+      "deck": 1,
+      "room": "shield",
+      "mount": "floor",
+      "at": [168, 28],
+      "quarterTurns": 0,
+      "size": [2.8, 2.8, 2.4],
+      "board": "main-b"
+    },
+    {
+      "id": "shield-3",
+      "component": "shield-generator.lg",
+      "name": "Shield generator 3",
+      "wing": "main",
+      "deck": 1,
+      "room": "shield",
+      "mount": "floor",
+      "at": [180, 28],
+      "quarterTurns": 0,
+      "size": [2.8, 2.8, 2.4],
+      "board": "main-a"
+    },
+    {
+      "id": "shield-4",
+      "component": "shield-generator.lg",
+      "name": "Shield generator 4",
+      "wing": "main",
+      "deck": 1,
+      "room": "shield",
+      "mount": "floor",
+      "at": [188, 28],
+      "quarterTurns": 0,
+      "size": [2.8, 2.8, 2.4],
+      "board": "main-b"
+    },
+    {
+      "id": "air-1",
+      "component": "life-support.lg",
+      "name": "Air plant 1",
+      "wing": "main",
+      "deck": 1,
+      "room": "life",
+      "mount": "floor",
+      "at": [120, 112],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 2.2],
+      "board": "main-a"
+    },
+    {
+      "id": "air-2",
+      "component": "life-support.lg",
+      "name": "Air plant 2",
+      "wing": "main",
+      "deck": 1,
+      "room": "life",
+      "mount": "floor",
+      "at": [128, 112],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 2.2],
+      "board": "main-b"
+    },
+    {
+      "id": "air-3",
+      "component": "life-support.lg",
+      "name": "Air plant 3",
+      "wing": "main",
+      "deck": 1,
+      "room": "life",
+      "mount": "floor",
+      "at": [140, 112],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 2.2],
+      "board": "main-a"
+    },
+    {
+      "id": "air-4",
+      "component": "life-support.lg",
+      "name": "Air plant 4",
+      "wing": "main",
+      "deck": 1,
+      "room": "life",
+      "mount": "floor",
+      "at": [148, 112],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 2.2],
+      "board": "main-b"
+    },
+    {
+      "id": "air-5",
+      "component": "life-support.lg",
+      "name": "Air plant 5",
+      "wing": "main",
+      "deck": 1,
+      "room": "life",
+      "mount": "floor",
+      "at": [120, 120],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 2.2],
+      "board": "main-a"
+    },
+    {
+      "id": "air-6",
+      "component": "life-support.lg",
+      "name": "Air plant 6",
+      "wing": "main",
+      "deck": 1,
+      "room": "life",
+      "mount": "floor",
+      "at": [128, 120],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 2.2],
+      "board": "main-b"
+    },
+    {
+      "id": "air-7",
+      "component": "life-support.lg",
+      "name": "Air plant 7",
+      "wing": "main",
+      "deck": 1,
+      "room": "life",
+      "mount": "floor",
+      "at": [140, 120],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 2.2],
+      "board": "main-a"
+    },
+    {
+      "id": "air-8",
+      "component": "life-support.lg",
+      "name": "Air plant 8",
+      "wing": "main",
+      "deck": 1,
+      "room": "life",
+      "mount": "floor",
+      "at": [148, 120],
+      "quarterTurns": 0,
+      "size": [1.8, 1.8, 2.2],
+      "board": "main-b"
+    },
+    {
+      "id": "core-1",
+      "component": "computer-core.lg",
+      "name": "Station computer 1",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [157, 96],
+      "quarterTurns": 0,
+      "size": [1.8, 0.9, 2.1],
+      "board": "main-a"
+    },
+    {
+      "id": "core-2",
+      "component": "computer-core.lg",
+      "name": "Station computer 2",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "mount": "floor",
+      "at": [191, 96],
+      "quarterTurns": 0,
+      "size": [1.8, 0.9, 2.1],
+      "board": "main-b"
+    },
+    {
+      "id": "solar-1",
+      "component": "solar-array.md",
+      "name": "Starter solar panel 1",
+      "wing": "main",
+      "deck": 3,
+      "room": "quarters",
+      "mount": "roof",
+      "at": [90, 96],
+      "quarterTurns": 0,
+      "size": [2, 2, 0.65],
+      "board": "main-a"
+    },
+    {
+      "id": "solar-2",
+      "component": "solar-array.md",
+      "name": "Starter solar panel 2",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [200, 116],
+      "quarterTurns": 0,
+      "size": [2, 2, 0.65],
+      "board": "main-b"
+    },
+    {
+      "id": "radiator-1",
+      "component": "radiator.lg",
+      "name": "Radiator 1",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [166, 112],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main-a"
+    },
+    {
+      "id": "radiator-2",
+      "component": "radiator.lg",
+      "name": "Radiator 2",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [172, 112],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main-a"
+    },
+    {
+      "id": "radiator-3",
+      "component": "radiator.lg",
+      "name": "Radiator 3",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [178, 112],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main-a"
+    },
+    {
+      "id": "radiator-4",
+      "component": "radiator.lg",
+      "name": "Radiator 4",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [184, 112],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main-a"
+    },
+    {
+      "id": "radiator-5",
+      "component": "radiator.lg",
+      "name": "Radiator 5",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [166, 122],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main-b"
+    },
+    {
+      "id": "radiator-6",
+      "component": "radiator.lg",
+      "name": "Radiator 6",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [172, 122],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main-b"
+    },
+    {
+      "id": "radiator-7",
+      "component": "radiator.lg",
+      "name": "Radiator 7",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [178, 122],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main-b"
+    },
+    {
+      "id": "radiator-8",
+      "component": "radiator.lg",
+      "name": "Radiator 8",
+      "wing": "main",
+      "deck": 3,
+      "room": "hotel",
+      "mount": "roof",
+      "at": [184, 122],
+      "quarterTurns": 0,
+      "size": [3, 3, 1.2],
+      "board": "main-b"
+    }
+  ],
+  "routes": [
+    {
+      "id": "power:main-a:board-works",
+      "channel": "power",
+      "from": "main-a",
+      "to": "board-works",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:board-works:board-freight",
+      "channel": "power",
+      "from": "board-works",
+      "to": "board-freight",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:board-freight:board-medical",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "board-medical",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:board-medical:board-proving",
+      "channel": "power",
+      "from": "board-medical",
+      "to": "board-proving",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:board-proving:board-ships",
+      "channel": "power",
+      "from": "board-proving",
+      "to": "board-ships",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:board-ships:main-b",
+      "channel": "power",
+      "from": "board-ships",
+      "to": "main-b",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:main-a:board-atrium",
+      "channel": "power",
+      "from": "main-a",
+      "to": "board-atrium",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:board-atrium:board-market",
+      "channel": "power",
+      "from": "board-atrium",
+      "to": "board-market",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:board-market:board-control",
+      "channel": "power",
+      "from": "board-market",
+      "to": "board-control",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:board-control:board-arrivals",
+      "channel": "power",
+      "from": "board-control",
+      "to": "board-arrivals",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:board-arrivals:main-b",
+      "channel": "power",
+      "from": "board-arrivals",
+      "to": "main-b",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:main-a:main-b",
+      "channel": "power",
+      "from": "main-a",
+      "to": "main-b",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main-a:board-works",
+      "channel": "data",
+      "from": "main-a",
+      "to": "board-works",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-works:board-freight",
+      "channel": "data",
+      "from": "board-works",
+      "to": "board-freight",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-freight:board-medical",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "board-medical",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-medical:board-proving",
+      "channel": "data",
+      "from": "board-medical",
+      "to": "board-proving",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-proving:board-ships",
+      "channel": "data",
+      "from": "board-proving",
+      "to": "board-ships",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-ships:main-b",
+      "channel": "data",
+      "from": "board-ships",
+      "to": "main-b",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-a:board-atrium",
+      "channel": "data",
+      "from": "main-a",
+      "to": "board-atrium",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-atrium:board-market",
+      "channel": "data",
+      "from": "board-atrium",
+      "to": "board-market",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-market:board-control",
+      "channel": "data",
+      "from": "board-market",
+      "to": "board-control",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-control:board-arrivals",
+      "channel": "data",
+      "from": "board-control",
+      "to": "board-arrivals",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-arrivals:main-b",
+      "channel": "data",
+      "from": "board-arrivals",
+      "to": "main-b",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-a:main-b",
+      "channel": "data",
+      "from": "main-a",
+      "to": "main-b",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:main-b",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "main-b",
+      "trunk": "LG"
+    },
+    {
+      "id": "fuel:main-a:main-b",
+      "channel": "fuel",
+      "from": "main-a",
+      "to": "main-b",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:main-a:main-b",
+      "channel": "ventilation",
+      "from": "main-a",
+      "to": "main-b",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:main-a:board-works",
+      "channel": "ventilation",
+      "from": "main-a",
+      "to": "board-works",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-works:board-freight",
+      "channel": "ventilation",
+      "from": "board-works",
+      "to": "board-freight",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-freight:board-medical",
+      "channel": "ventilation",
+      "from": "board-freight",
+      "to": "board-medical",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-medical:board-proving",
+      "channel": "ventilation",
+      "from": "board-medical",
+      "to": "board-proving",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-proving:board-ships",
+      "channel": "ventilation",
+      "from": "board-proving",
+      "to": "board-ships",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-ships:main-b",
+      "channel": "ventilation",
+      "from": "board-ships",
+      "to": "main-b",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:main-a:board-atrium",
+      "channel": "ventilation",
+      "from": "main-a",
+      "to": "board-atrium",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-atrium:board-market",
+      "channel": "ventilation",
+      "from": "board-atrium",
+      "to": "board-market",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-market:board-control",
+      "channel": "ventilation",
+      "from": "board-market",
+      "to": "board-control",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-control:board-arrivals",
+      "channel": "ventilation",
+      "from": "board-control",
+      "to": "board-arrivals",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-arrivals:main-b",
+      "channel": "ventilation",
+      "from": "board-arrivals",
+      "to": "main-b",
+      "trunk": "LG"
+    },
+    {
+      "id": "power:main-a:reactor-1",
+      "channel": "power",
+      "from": "main-a",
+      "to": "reactor-1",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main-a:reactor-1",
+      "channel": "data",
+      "from": "main-a",
+      "to": "reactor-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:reactor-1",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "reactor-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "fuel:main-a:reactor-1",
+      "channel": "fuel",
+      "from": "main-a",
+      "to": "reactor-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:reactor-2",
+      "channel": "power",
+      "from": "main-a",
+      "to": "reactor-2",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main-a:reactor-2",
+      "channel": "data",
+      "from": "main-a",
+      "to": "reactor-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:reactor-2",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "reactor-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "fuel:main-a:reactor-2",
+      "channel": "fuel",
+      "from": "main-a",
+      "to": "reactor-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:reactor-3",
+      "channel": "power",
+      "from": "main-b",
+      "to": "reactor-3",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main-b:reactor-3",
+      "channel": "data",
+      "from": "main-b",
+      "to": "reactor-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:reactor-3",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "reactor-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "fuel:main-b:reactor-3",
+      "channel": "fuel",
+      "from": "main-b",
+      "to": "reactor-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:battery-1",
+      "channel": "power",
+      "from": "main-a",
+      "to": "battery-1",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main-a:battery-1",
+      "channel": "data",
+      "from": "main-a",
+      "to": "battery-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:battery-1",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "battery-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:battery-2",
+      "channel": "power",
+      "from": "main-b",
+      "to": "battery-2",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main-b:battery-2",
+      "channel": "data",
+      "from": "main-b",
+      "to": "battery-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:battery-2",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "battery-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "fuel:main-a:fuel-1",
+      "channel": "fuel",
+      "from": "main-a",
+      "to": "fuel-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "fuel:main-b:fuel-2",
+      "channel": "fuel",
+      "from": "main-b",
+      "to": "fuel-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:pump-1",
+      "channel": "power",
+      "from": "main-a",
+      "to": "pump-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-a:pump-1",
+      "channel": "data",
+      "from": "main-a",
+      "to": "pump-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:pump-1",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "pump-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:pump-2",
+      "channel": "power",
+      "from": "main-b",
+      "to": "pump-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-b:pump-2",
+      "channel": "data",
+      "from": "main-b",
+      "to": "pump-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:pump-2",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "pump-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:pump-3",
+      "channel": "power",
+      "from": "main-b",
+      "to": "pump-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-b:pump-3",
+      "channel": "data",
+      "from": "main-b",
+      "to": "pump-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:pump-3",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "pump-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:shield-1",
+      "channel": "power",
+      "from": "main-a",
+      "to": "shield-1",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main-a:shield-1",
+      "channel": "data",
+      "from": "main-a",
+      "to": "shield-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:shield-1",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "shield-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:shield-2",
+      "channel": "power",
+      "from": "main-b",
+      "to": "shield-2",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main-b:shield-2",
+      "channel": "data",
+      "from": "main-b",
+      "to": "shield-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:shield-2",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "shield-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:shield-3",
+      "channel": "power",
+      "from": "main-a",
+      "to": "shield-3",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main-a:shield-3",
+      "channel": "data",
+      "from": "main-a",
+      "to": "shield-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:shield-3",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "shield-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:shield-4",
+      "channel": "power",
+      "from": "main-b",
+      "to": "shield-4",
+      "trunk": "LG"
+    },
+    {
+      "id": "data:main-b:shield-4",
+      "channel": "data",
+      "from": "main-b",
+      "to": "shield-4",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:shield-4",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "shield-4",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:air-1",
+      "channel": "power",
+      "from": "main-a",
+      "to": "air-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-a:air-1",
+      "channel": "data",
+      "from": "main-a",
+      "to": "air-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:air-1",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "air-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:main-a:air-1",
+      "channel": "ventilation",
+      "from": "main-a",
+      "to": "air-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:air-2",
+      "channel": "power",
+      "from": "main-b",
+      "to": "air-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-b:air-2",
+      "channel": "data",
+      "from": "main-b",
+      "to": "air-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:air-2",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "air-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:main-b:air-2",
+      "channel": "ventilation",
+      "from": "main-b",
+      "to": "air-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:air-3",
+      "channel": "power",
+      "from": "main-a",
+      "to": "air-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-a:air-3",
+      "channel": "data",
+      "from": "main-a",
+      "to": "air-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:air-3",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "air-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:main-a:air-3",
+      "channel": "ventilation",
+      "from": "main-a",
+      "to": "air-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:air-4",
+      "channel": "power",
+      "from": "main-b",
+      "to": "air-4",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-b:air-4",
+      "channel": "data",
+      "from": "main-b",
+      "to": "air-4",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:air-4",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "air-4",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:main-b:air-4",
+      "channel": "ventilation",
+      "from": "main-b",
+      "to": "air-4",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:air-5",
+      "channel": "power",
+      "from": "main-a",
+      "to": "air-5",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-a:air-5",
+      "channel": "data",
+      "from": "main-a",
+      "to": "air-5",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:air-5",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "air-5",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:main-a:air-5",
+      "channel": "ventilation",
+      "from": "main-a",
+      "to": "air-5",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:air-6",
+      "channel": "power",
+      "from": "main-b",
+      "to": "air-6",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-b:air-6",
+      "channel": "data",
+      "from": "main-b",
+      "to": "air-6",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:air-6",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "air-6",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:main-b:air-6",
+      "channel": "ventilation",
+      "from": "main-b",
+      "to": "air-6",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:air-7",
+      "channel": "power",
+      "from": "main-a",
+      "to": "air-7",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-a:air-7",
+      "channel": "data",
+      "from": "main-a",
+      "to": "air-7",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:air-7",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "air-7",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:main-a:air-7",
+      "channel": "ventilation",
+      "from": "main-a",
+      "to": "air-7",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:air-8",
+      "channel": "power",
+      "from": "main-b",
+      "to": "air-8",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:main-b:air-8",
+      "channel": "data",
+      "from": "main-b",
+      "to": "air-8",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:air-8",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "air-8",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:main-b:air-8",
+      "channel": "ventilation",
+      "from": "main-b",
+      "to": "air-8",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:core-1",
+      "channel": "power",
+      "from": "main-a",
+      "to": "core-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:main-a:core-1",
+      "channel": "data",
+      "from": "main-a",
+      "to": "core-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-b:core-2",
+      "channel": "power",
+      "from": "main-b",
+      "to": "core-2",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:main-b:core-2",
+      "channel": "data",
+      "from": "main-b",
+      "to": "core-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "power:main-a:solar-1",
+      "channel": "power",
+      "from": "main-a",
+      "to": "solar-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:main-b:solar-2",
+      "channel": "power",
+      "from": "main-b",
+      "to": "solar-2",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:radiator-1",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "radiator-1",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:radiator-2",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "radiator-2",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:radiator-3",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "radiator-3",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-a:radiator-4",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "radiator-4",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:radiator-5",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "radiator-5",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:radiator-6",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "radiator-6",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:radiator-7",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "radiator-7",
+      "trunk": "MD"
+    },
+    {
+      "id": "coolant:main-b:radiator-8",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "radiator-8",
+      "trunk": "MD"
+    }
+  ],
+  "roomLoadKw": {
+    "refinery": 700,
+    "factory": 600,
+    "recycle": 140,
+    "belts": 60,
+    "shops": 250,
+    "ware": 120,
+    "ore": 40,
+    "hopper": 40,
+    "arena": 60,
+    "refit": 80,
+    "mess": 30,
+    "food": 40,
+    "canteen": 60,
+    "medical": 25,
+    "traffic": 40
+  },
+  "consoles": [
+    {
+      "id": "power-console-hall",
+      "wing": "main",
+      "deck": 1,
+      "room": "plant",
+      "kind": "power-console",
+      "at": [174, 94],
+      "rotationDeg": 0,
+      "size": [2.4, 0.9, 1.2]
+    },
+    {
+      "id": "power-console-control",
+      "wing": "main",
+      "deck": 3,
+      "room": "director",
+      "kind": "power-console",
+      "at": [152, 124],
+      "rotationDeg": 180,
+      "size": [2.4, 0.9, 1.2]
+    }
+  ]
+}
