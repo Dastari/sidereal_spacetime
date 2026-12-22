@@ -9,6 +9,7 @@ import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import type { HitSurfaceQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
+import { attachStationArmoury } from "../station-armoury/goods";
 import type { InstalledPlacement } from "../installed-equipment";
 import type { StationKit } from "../station-kit/kit-file";
 import { stationKitPieces } from "../station-kit/kit-pieces";
@@ -92,6 +93,7 @@ export function createStationVessel(
     options.kit &&
       stationWaysKit(scene, view.station.plan, options.kit, view.materials),
   );
+  const armoury = attachStationArmoury(scene, view);
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     disposed = false;
@@ -237,6 +239,7 @@ export function createStationVessel(
     },
     dispose() {
       disposed = true;
+      armoury.dispose();
       signs?.dispose();
       ways.dispose();
       view.dispose();

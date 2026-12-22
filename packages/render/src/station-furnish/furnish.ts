@@ -63,6 +63,18 @@ const lit = (sink: StationSink): StationSink => ({
       : sink.lamp?.(at, watts, slot, palette),
   at: (...to) => lit(sink.at(...to)),
 });
+/** A display with nothing on it: its lamps are dark strips. */
+const unlit = (sink: StationSink): StationSink => ({
+  ...sink,
+  mesh: (part) =>
+    sink.mesh(
+      part.slot.startsWith("emit")
+        ? { ...part, slot: "dark", palette: undefined }
+        : part,
+    ),
+  lamp: undefined,
+  at: (...to) => unlit(sink.at(...to)),
+});
 const RAD = Math.PI / 180;
 
 /** Cups, papers and such: nobody misses them in the next room. */
@@ -88,11 +100,13 @@ export function stationFurnishDress(
   kit: StationKit,
 ): NonNullable<StationPieceSet["dress"]> {
   const small = stationFurnishSmall(kit);
-  return (solid, clear, { row: [piece, x, y, z, turn, paint], far }) => {
+  return (solid, clear, { row: [piece, x, y, z, turn, paint], far, free }) => {
     if (far && small.has(piece)) return;
     const at = [x, y, z, turn * RAD] as const,
       lod = far ? 1 : 0;
-    kit.stamp(painted(lit(solid), paint), piece, ...at, { lod });
+    kit.stamp(painted((free ? unlit : lit)(solid), paint), piece, ...at, {
+      lod,
+    });
     kit.stamp(painted(clear, paint), piece, ...at, { lod, layer: "clear" });
     stampMoving(kit, painted(solid, paint), piece, ...at);
   };

@@ -77,6 +77,17 @@ describe("station furniture", () => {
       STATION_PAINT_SET_ROW + stationFurnishPaintSets().length,
     ).toBeLessThanOrEqual(STATION_PALETTE_ROWS);
   });
+  it("puts out the lamps of a display with nothing on it", () => {
+    const row = ["stand.armour", 0, 0, 0, 0] as const;
+    const [used, free] = [false, true].map((free) => {
+      const solid = createStationGeometry(0);
+      draw(solid, createStationGeometry(0), { row: [...row], free });
+      return solid;
+    });
+    expect(free!.triangles).toBe(used!.triangles);
+    expect(used!.lamps.length).toBeGreaterThan(0);
+    expect(free!.lamps).toHaveLength(0);
+  });
   it("has a lighter far version of every piece", () => {
     const size = (id: string, lod: number) =>
       Object.values(kit.piece(id)!.lods[lod] ?? {})
@@ -207,12 +218,15 @@ describe("station furniture", () => {
     expect(count(open, "armoury-crate", { group: "ammo" })).toBeLessThan(
       count(own, "armoury-crate", { group: "ammo" }),
     );
-    for (const { kind, group } of KEYSTONE_PLAN.fixtures)
-      if (kind === "armoury-crate")
-        expect(
-          stationFurnishRow(stationCratePaint(group)),
-          group,
-        ).toBeDefined();
+    for (const group of [
+      "weapon",
+      "weapon-legendary",
+      "armour",
+      "suit",
+      "tool",
+      "ammo",
+    ])
+      expect(stationFurnishRow(stationCratePaint(group)), group).toBeDefined();
   });
   it("leaves doors, routes and fixtures of the plan free", () => {
     const station = stationStructure("keystone", 1)!;

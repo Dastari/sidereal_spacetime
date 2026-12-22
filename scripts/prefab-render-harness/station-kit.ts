@@ -14,6 +14,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
@@ -21,6 +22,7 @@ import { createStationView } from "../../packages/render/src/station/station-vie
 import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
 import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
 import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
+import { attachStationArmoury } from "../../packages/render/src/station-armoury/goods";
 import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
 const params = new URLSearchParams(location.search);
@@ -101,7 +103,9 @@ void (async () => {
       pieces: () => dressed(!params.has("near")),
       paintSets,
     });
-  await document.fonts.ready;
+  const armoury = attachStationArmoury(scene, view);
+  // Signs draw their letters once, so the typefaces come first.
+  await loadCanvasFonts();
   const signs = params.has("nosigns")
     ? undefined
     : attachStationSigns(scene, root, view, { floorFaces: "view" });
@@ -150,6 +154,7 @@ void (async () => {
       hull();
     }
     const builtMs = performance.now() - from;
+    await armoury.ready();
     await scene.whenReadyAsync();
     scene.render();
     const active = scene.getActiveMeshes();

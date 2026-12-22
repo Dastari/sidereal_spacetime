@@ -478,32 +478,24 @@ def security():
 
 
 def armoury():
-    """The free Armoury: twelve crates of each category in rows, here the four rows nearest the south door."""
-    r = Room("armoury", window=(12, 2, 32, 18))
-    kinds = ("crate:weapon", "crate:legendary", "crate:armour", "crate:suit", "crate:tool", "crate:ammo")
-    fix = [f for f in PLAN["fixtures"] if f["kind"] == "armoury-crate" and f.get("room") == "armoury"]
-    x0, y0 = ROOMS["armoury"]["rect"][:2]
-    for f in fix:
-        x, y = f["at"][0] - x0, f["at"][1] - y0
-        if 12 < x < 31 and 2 < y < 18:
-            r.put("armoury.crate", x, y, f["rotationDeg"], "crate:" + {"weapon-legendary": "legendary"}.get(f["group"], f["group"]))
-    r.plan(0)
-    kinds = ["case.wall"] * 6 + ["rack.gun", "rack.gun"] + ["case.wall"] * 6
-    for i, c in enumerate(r.wall("w", 5.0, kinds, gap=0)):
-        r.goods(c, [LONG[i % 11]] if c["piece"] == "case.wall" else [LONG[(i + j) % 11] for j in range(6)])
-    r.wall("n", 2.0, ["locker.row.2", "locker.row.2", "locker.row.2", 0.5, "bench.2", 0.5, "locker.row.2", "locker.row.2"])
-    r.wall("n", 18.0, ["vend.drink", "shelf.office"])
-    for i in range(4):
-        r.goods(r.east("case.wall", 16.4 - i, 0.6), [LONG[i]])
-    for i, c in enumerate(r.wall("e", 18.0, ["case.wall"] * 4 + ["rack.gun"] + ["case.wall"] * 3, gap=0)):
-        r.goods(c, [LONG[(i + 4) % 11]] if c["piece"] == "case.wall" else LONG[:6])
-    r.goods(r.east("rack.gun", 11.6, 0.4), LONG[4:10])
-    r.goods(r.east("stand.armour", 5.4, 1.0), ["suit:marine"])
-    for y in (7.0, 8.4):
-        r.goods(r.east("stand.armour", y, 1.0), [("suit:scout", "suit:salvage")[y > 8]])
-    r.east("locker.row.2", 3.4, 0.6)
-    r.person("crew.a", 16.6, 2.8, 180)
-    r.person("crew.b", 25.4, 6.3, 220)
+    """The free Armoury: every gun, tool and set of the game on show."""
+    r = Room("armoury", window=(0, 0, 32, 20))
+    # What stands in it is the game's own list (packages/sim/src/station-armoury.ts): long guns on the north
+    # wall, small things in the islands, sets on the figures. Free places are for what comes next.
+    r.wall("n", 0.45, ["case.wall"] * 4 + ["rack.gun"] * 2 + ["case.wall"] * 4 + ["rack.gun"] * 2 + ["case.wall"] * 2 + ["rack.gun"] * 2, gap=0)
+    r.east("vend.drink", 25.6, 0.9)
+    for y in (21.3, 24.3, 27.3):
+        for x in (4.2, 10.2, 21.8, 27.8):
+            r.put("island", x, y)
+    for y in (4.6, 6.9, 9.2, 11.5, 13.8, 16.1, 18.4):
+        for i in range(15):
+            if i != 7:  # the way from the gunsmith's arch
+                r.put("stand.armour", 2 + 2 * i, y)
+    for x in (3.4, 7.4, 11.4, 20.6, 24.6):
+        r.put("stand.part.2", x, 2.35)
+    r.put("shelf.office", 28.4, 0.5, 180)
+    r.person("crew.a", 16.0, 6.8, 180)
+    r.person("crew.b", 13.4, 25.8, 220)
     return r
 
 
