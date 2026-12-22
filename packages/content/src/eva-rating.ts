@@ -1,3 +1,4 @@
+import { ARSENAL_PARTS } from "./crew-arsenal";
 import visors from "./crew-visors.catalog.json";
 
 /** How the visor of a helmet moves (#475). Rest is closed. Poses are in glTF helmet space:
@@ -16,12 +17,15 @@ export interface VisorContract {
   via?: { at: number } & Readonly<Record<string, VisorPose | number>>;
 }
 
-const CONTRACTS: Readonly<Record<string, VisorContract>> = Object.fromEntries(
-  Object.entries(visors.parts).map(([id, part]) => [
+const CONTRACTS: Readonly<Record<string, VisorContract>> = Object.fromEntries([
+  ...Object.entries(visors.parts).map(([id, part]) => [
     id,
     part.visor as VisorContract,
   ]),
-);
+  ...Object.entries(ARSENAL_PARTS).flatMap(([id, { visor }]) =>
+    visor ? [[id, visor]] : [],
+  ),
+]);
 /** The moving visor of a drawn helmet part. A helmet without one never seals. */
 export const visorContract = (part: string | undefined) =>
   part === undefined || !Object.hasOwn(CONTRACTS, part)
