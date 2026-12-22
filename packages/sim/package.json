@@ -23,6 +23,7 @@
     "./combat": "./src/combat.ts",
     "./combat-damage": "./src/combat-damage.ts",
     "./medkit-use": "./src/medkit-use.ts",
+    "./progression": "./src/progression.ts",
     "./eva": "./src/eva.ts",
     "./eva-suit": "./src/eva-suit.ts",
     "./eva-docking": "./src/eva-docking.ts",

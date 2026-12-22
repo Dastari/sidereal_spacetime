@@ -55,6 +55,8 @@ export interface StationInput {
   id: string;
   planId: string;
   planRevision: number;
+  /** Whose colours it wears. */
+  factionId?: string;
 }
 export interface StationPerson {
   deck: number;
@@ -107,7 +109,12 @@ export function createStationView(
   const station = structure,
     { plan } = station;
   const pieces = createStationPieces(options.pieces),
-    materials = createStationMaterials(scene, plan, options.paintSets);
+    materials = createStationMaterials(
+      scene,
+      plan,
+      options.paintSets,
+      input.factionId,
+    );
   const rooms = new Map<string, StationRoomView>(),
     shown = new Map<string, boolean[]>();
   let visible: ReadonlySet<string> = new Set();
@@ -154,6 +161,7 @@ export function createStationView(
         height: STATION_OPENING_HEIGHT_M[kind],
         kind: kind as "sliding",
       });
+      geometry.light([], 0.7);
       source = geometry.build(`station-door:${key}`, scene)!;
       source.parent = parent;
       source.material = materials.solid;

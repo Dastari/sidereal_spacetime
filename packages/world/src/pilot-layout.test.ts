@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+vi.mock("./character-sight", () => ({ syncSight: () => {} }));
 vi.mock("spacetimedb/server", () => ({
   SenderError: class SenderError extends Error {},
 }));
