@@ -65,7 +65,7 @@ const db = (tables: {
   [K in keyof Tables]?: () => Partial<RowOf<K>>[];
 }) =>
   Object.fromEntries(
-    Object.entries(tables).map(([name, rows]) => [
+    Object.entries({ ownProgress: () => [], ...tables }).map(([name, rows]) => [
       name,
       { iter: () => (rows as () => unknown[])().values() },
     ]),
@@ -142,6 +142,7 @@ it("names the drone and the weapon of each fall, not their ids", () => {
                 id: "d",
                 name: "Ash",
                 droneType: "trooper",
+                number: 2,
                 level: 1,
                 weaponId: "carbine",
                 how: "melee",
@@ -171,7 +172,7 @@ it("names the drone and the weapon of each fall, not their ids", () => {
   ui.text = ((text: string) => void painted.push(text)) as typeof ui.text;
   service.display.draw(ui);
   const all = painted.join(" ");
-  expect(all).toContain("Trooper");
+  expect(all).toContain("Trooper 2");
   expect(all).toContain(inventoryDefinition("carbine")!.name);
   expect(all).toContain("close up");
 });

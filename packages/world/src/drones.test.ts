@@ -74,6 +74,7 @@ function world() {
     ...itemDefinitionTestTables(),
     character: table("id", { by_ship: "shipId", by_owner: "owner" }),
     characterVitals: table("characterId"),
+    characterProgress: table("characterId"),
     stationPlanHost: table("stationId"),
     stationVisit: table("characterId", { by_station: "stationId" }),
     droneArena: table("arenaId"),
@@ -217,6 +218,30 @@ describe("asking for drones", () => {
     expect(light).toBeGreaterThan(0.1);
     expect(security).toBeGreaterThan(light);
     expect(heavy).toBeGreaterThan(security);
+  });
+});
+
+describe("telling drones apart", () => {
+  const numbers = () => drones().map((d: any) => d.number);
+  test("they count up through a fight, and from 1 again in the next", () => {
+    spawnDrones(w.as(1), order);
+    spawnDrones(w.as(1), { ...order, count: 2 });
+    expect(numbers()).toEqual([1, 2, 3, 4, 5]);
+    shoot(drones()[1].id, 1000);
+    w.run(1_000);
+    expect(board(1)!.deaths).toMatchObject([{ number: 2 }]);
+    clearDrones(w.as(1));
+    spawnDrones(w.as(1), order);
+    expect(numbers()).toEqual([1, 2, 3]);
+  });
+  test("match mine takes the player's own level", () => {
+    spawnDrones(w.as(1), { ...order, count: 1, level: 0 });
+    w.db.characterProgress.insert({ characterId: "c1", experience: 10n ** 9n });
+    spawnDrones(w.as(1), { ...order, count: 1, level: 0 });
+    const [first, second] = drones().map((d: any) => d.level);
+    expect(first).toBe(1);
+    expect(second).toBeGreaterThan(20);
+    expect(second).toBeLessThanOrEqual(50);
   });
 });
 

@@ -57,6 +57,39 @@ export function refuseMixedStacks(ctx: Context, a: string, b: string) {
     fail("Test items cannot be stacked with your own");
 }
 
+/** A gun is being reloaded from `before` to `after`. `paid` is how much of that
+ * the player's own magazine or cell brings, 0 when it costs nothing. */
+export function noteReload(
+  ctx: Context,
+  characterId: string,
+  weaponId: string,
+  { before, after, paid }: { before: number; after: number; paid: number },
+) {
+  const table = ctx.db.armouryRounds;
+  if (!table || isTestCopy(ctx, weaponId)) return;
+  const old = table.weaponId.find(weaponId),
+    own = Math.min(before, old?.own ?? before) + paid;
+  if (own >= after) {
+    if (old) table.weaponId.delete(weaponId);
+  } else if (old) table.weaponId.update({ weaponId, characterId, own });
+  else table.insert({ weaponId, characterId, own });
+}
+/** Take the free rounds back out of a player's own guns. */
+function unloadFreeRounds(ctx: Context, characterId: string) {
+  for (const { weaponId, own } of [
+    ...(ctx.db.armouryRounds?.by_character.filter(characterId) ?? []),
+  ]) {
+    const row = ctx.db.weaponEnergy.itemId.find(weaponId);
+    if (row && row.energy > own)
+      ctx.db.weaponEnergy.itemId.update({
+        ...row,
+        energy: own,
+        revision: row.revision + 1n,
+      });
+    ctx.db.armouryRounds.weaponId.delete(weaponId);
+  }
+}
+
 export function takeFromArmoury(
   ctx: Context,
   args: {
@@ -215,6 +248,7 @@ export function returnTestItems(
  * when it fits nowhere the pack stays, still marked, until the next time.
  */
 export function eraseTestItems(ctx: Context, characterId: string) {
+  unloadFreeRounds(ctx, characterId);
   if (!ctx.db.armouryCopy) return;
   const ids = new Set(
     [...ctx.db.armouryCopy.by_character.filter(characterId)].map(

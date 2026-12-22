@@ -16,6 +16,7 @@ import { armouryOf } from "@sidereal/sim/station-armoury";
 import {
   eraseTestItems,
   isTestCopy,
+  noteReload,
   returnTestItems,
   takeFromArmoury,
   testItemsView,
@@ -32,6 +33,7 @@ const PRIMARY: Record<string, string> = {
   inventoryItemPin: "itemId",
   weaponEnergy: "itemId",
   armouryCopy: "itemId",
+  armouryRounds: "weaponId",
   stationPlanHost: "stationId",
   stationVisit: "characterId",
   arenaFighter: "characterId",
@@ -353,4 +355,39 @@ test("a real item inside a test pack is saved, or the pack waits for it", () => 
     { id: kit.id, containerId: "pockets-c1" },
   ]);
   expect(db.inventoryContainer.rows).toHaveLength(1);
+});
+
+test("rounds that cost nothing leave a player's own gun with the player", () => {
+  const gun = real("c1", "carbine"),
+    load = (energy: number) => {
+      const old = db.weaponEnergy.itemId.find(gun.id);
+      if (old) db.weaponEnergy.itemId.update({ ...old, energy });
+      else db.weaponEnergy.insert({ itemId: gun.id, energy, revision: 1n });
+    },
+    note = (before: number, after: number, paid: number) => {
+      noteReload(ctx, "c1", gun.id, { before, after, paid });
+      load(after);
+    },
+    left = () => {
+      onStationLeave(ctx, "c1", STATION);
+      expect(db.armouryRounds.rows).toHaveLength(0);
+      return db.weaponEnergy.itemId.find(gun.id).energy;
+    };
+  // Seven of its own, filled for nothing twice.
+  note(7, 30, 0);
+  note(12, 30, 0);
+  expect(left()).toBe(7);
+  // Fewer left than it came with: nothing is added.
+  note(7, 30, 0);
+  load(3);
+  expect(left()).toBe(3);
+  // A magazine of the player's own pays for all of it.
+  note(3, 30, 0);
+  note(10, 30, 30);
+  expect(left()).toBe(30);
+  // A test gun goes as a whole, so it needs no count.
+  take("c1", "carbine");
+  const copy = items("c1").find((i) => i.id !== gun.id)!;
+  noteReload(ctx, "c1", copy.id, { before: 1, after: 30, paid: 0 });
+  expect(db.armouryRounds.rows).toHaveLength(0);
 });

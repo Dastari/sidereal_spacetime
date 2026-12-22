@@ -12,6 +12,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { levelProgress } from "@sidereal/sim/progression";
 import type world from "./index";
 import { GEAR_SETS } from "@sidereal/content/gear-sets";
 import type { StationWing } from "@sidereal/content/station-plan";
@@ -199,8 +200,17 @@ const changed = <T extends object>(a: T, b: T) =>
 
 // ------------------------------------------------------------------- spawning
 
-/** Fighting level of a character. Levels arrive with the RPG lane; until then 1. */
-export const fighterLevel = (_ctx: Context, _characterId: string) => 1;
+/** The character's own level, for "match mine". */
+export const fighterLevel = (ctx: Context, characterId: string) =>
+  Math.min(
+    MAX_DRONE_LEVEL,
+    levelProgress(
+      Number(
+        ctx.db.characterProgress?.characterId.find(characterId)?.experience ??
+          0n,
+      ),
+    ).level,
+  );
 
 /** Share of a hit the chosen armour takes. The sets are the game's own. */
 export function droneArmour(armourId: string): number | undefined {
@@ -275,12 +285,13 @@ export function spawnDrones(
         : `Room for ${MAX_DRONES - standing.length} more`,
     );
   // A new fight in an empty arena starts a new board.
-  if (!standing.length && !groups.some((g) => g.returns !== "never"))
-    wipeBoard(ctx, arenaId);
+  const fresh = !standing.length && !groups.some((g) => g.returns !== "never");
+  if (fresh) wipeBoard(ctx, arenaId);
   if (open)
     ctx.db.droneArena.arenaId.update({
       ...open,
       usedMs: now,
+      sent: fresh ? 0 : open.sent,
       revision: open.revision + 1n,
     });
   else
@@ -291,6 +302,7 @@ export function spawnDrones(
       deck: arena.model.deck,
       steppedMs: now,
       usedMs: now,
+      sent: 0,
       revision: 1n,
     });
   const group: GroupRow = {
@@ -339,6 +351,7 @@ function addDrones(
     fighters(ctx, stationId, arena).map(inWing),
     DRONES[type].radiusM > 0.5,
   );
+  let number = ctx.db.droneArena.arenaId.find(group.arenaId)?.sent ?? 0;
   for (const at of places) {
     const id = ctx.newUuidV4().toString();
     const state = newDrone(
@@ -358,12 +371,16 @@ function addDrones(
       ...fieldsOf(state, arena),
       arenaId: group.arenaId,
       groupId: group.id,
+      number: ++number,
       bornMs: now,
       woundedMs: 0,
       raysJson: "[]",
       hitSequence: 0,
     });
   }
+  // The step holds an older copy of this row, so it is read again here.
+  const open = ctx.db.droneArena.arenaId.find(group.arenaId);
+  if (open) ctx.db.droneArena.arenaId.update({ ...open, sent: number });
 }
 
 export function clearDrones(ctx: Context) {
@@ -760,6 +777,7 @@ export function hitDrone(
       id: row.id,
       name: ctx.db.character.id.find(hit.characterId)?.name ?? "",
       droneType: row.droneType,
+      number: row.number,
       level: row.level,
       weaponId: hit.weaponId,
       how: hit.how,

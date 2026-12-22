@@ -69,11 +69,6 @@ async function main() {
   canvas.style.cssText = `width:${canvas.width}px;height:${canvas.height}px;display:block`;
   const pump = setInterval(() => tick(16), 4);
 
-  // The room's own red on the plain stand-in blocks would drown the drones'
-  // red. The finished furniture has it as thin lines only.
-  const district = KEYSTONE_PLAN.districts.find(({ id }) => id === "proving")!;
-  Object.assign(district, { color: "#77829a" });
-
   let zooming = false;
   const deck = 2,
     station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,

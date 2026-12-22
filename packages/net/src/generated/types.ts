@@ -100,6 +100,13 @@ export const ArmouryCopy = __t.object("ArmouryCopy", {
 });
 export type ArmouryCopy = __Infer<typeof ArmouryCopy>;
 
+export const ArmouryRounds = __t.object("ArmouryRounds", {
+  weaponId: __t.string(),
+  characterId: __t.string(),
+  own: __t.f64(),
+});
+export type ArmouryRounds = __Infer<typeof ArmouryRounds>;
+
 export const ArmouryTestItem = __t.object("ArmouryTestItem", {
   itemId: __t.string(),
 });
@@ -1385,6 +1392,7 @@ export const DroneArena = __t.object("DroneArena", {
   deck: __t.i32(),
   steppedMs: __t.f64(),
   usedMs: __t.f64(),
+  sent: __t.u32(),
   revision: __t.u64(),
 });
 export type DroneArena = __Infer<typeof DroneArena>;
@@ -1407,6 +1415,7 @@ export const DroneDeathStatus = __t.object("DroneDeathStatus", {
   id: __t.string(),
   name: __t.string(),
   droneType: __t.string(),
+  number: __t.u32(),
   level: __t.u32(),
   weaponId: __t.string(),
   how: __t.string(),
@@ -4208,6 +4217,7 @@ export const StationDrone = __t.object("StationDrone", {
   id: __t.string(),
   arenaId: __t.string(),
   groupId: __t.string(),
+  number: __t.u32(),
   droneType: __t.string(),
   level: __t.u32(),
   behaviour: __t.string(),

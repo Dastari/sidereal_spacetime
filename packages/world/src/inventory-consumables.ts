@@ -1,3 +1,4 @@
+import { isTestCopy, noteReload } from "./armoury";
 import { SenderError } from "spacetimedb/server";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import {
@@ -81,6 +82,11 @@ export function useItemInternal(
       weaponDef.capacity,
       currentEnergy + effect.energyAmount,
     );
+    noteReload(ctx, a.actor.id, target.id, {
+      before: currentEnergy,
+      after: nextEnergy,
+      paid: isTestCopy(ctx, item.id) ? 0 : effect.energyAmount,
+    });
     const energyRow = {
       itemId: target.id,
       energy: nextEnergy,
@@ -127,6 +133,11 @@ export function useItemInternal(
       )
     )
       fail("Weapon magazine is already full");
+    noteReload(ctx, a.actor.id, target.id, {
+      before: currentEnergy,
+      after: weaponDef.capacity,
+      paid: isTestCopy(ctx, item.id) ? 0 : weaponDef.capacity,
+    });
     const until = weaponDef.reloadMs
       ? reloadUntil(now, weaponDef.reloadMs)
       : now;
