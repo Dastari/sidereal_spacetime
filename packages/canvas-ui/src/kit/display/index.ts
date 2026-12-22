@@ -1,2 +1,37 @@
-/** Public components of this section. */
-export {};
+/** Public components of this section. Drawing helpers with common names, such as
+ * `alpha` and `chamfer`, stay in their modules. */
+export * from "./avatar";
+export * from "./badge";
+export * from "./button";
+export * from "./card";
+export * from "./composed";
+export * from "./icon";
+export * from "./input-hint";
+export {
+  aspectRect,
+  autoGrid,
+  controlHeight,
+  createStack,
+  inset as insetRect,
+  place as placeRect,
+  row as layoutRow,
+  wrapRow as layoutWrap,
+  type ControlSize,
+} from "./layout";
+export * from "./loading";
+export * from "./media";
+export * from "./rich-text";
+export * from "./status";
+export {
+  clampLines,
+  drawCaption,
+  drawSectionHeading,
+  drawSeparator,
+  drawText,
+  drawTextTip,
+  drawTruncatedText,
+  fitText,
+  type KitTone,
+  type TextOptions,
+} from "./text";
+export * from "./stage";

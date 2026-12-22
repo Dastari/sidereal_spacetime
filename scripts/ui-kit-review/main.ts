@@ -45,10 +45,12 @@ Object.assign(window, {
   },
   async keys(...names: string[]) {
     for (const key of names) {
-      window.dispatchEvent(
+      // A focused text field keeps browser focus on its hidden text element.
+      (document.activeElement ?? window).dispatchEvent(
         new KeyboardEvent("keydown", {
           key,
           code: key === " " ? "Space" : key.length === 1 ? "" : key,
+          bubbles: true,
           cancelable: true,
         }),
       );

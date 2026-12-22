@@ -1,8 +1,10 @@
-"""Bake the provisional game-owned flightline wardrobe from the pinned 32-joint crew.
+"""Bake the provisional game wardrobe packs from the pinned 32-joint crew.
 
 blender -b --factory-startup -P scripts/art_library/crew_flightline.py -- --out /tmp/flightline
-Work in the original Blender frame (+Y forward, 32 voxels/metre). Retain the
-actual rig, bind poses, garment blends and source slot ownership in the GLBs.
+Work in the original Blender frame (+Y forward, 32 voxels/metre). Shapes come
+from the study unchanged: this step only bakes cavity shading and joins opaque
+paint slots into one draw. Retain the actual rig, bind poses, garment blends and
+source slot ownership in the GLBs.
 """
 import argparse
 from collections import defaultdict
@@ -19,13 +21,13 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).parent))
 from refit_crew_joints import Glb, ROOT, sha
-from crew_flightline_parts import dress, ROUNDED
-from crew_flightline_hair import comb, flowing
 
-STUDY = ROOT / "assets/runtime/crew/study-v2-r002"
-REFIT = ROOT / "assets/runtime/crew/refit-r001"
+STUDY = ROOT / "assets/runtime/crew/study-v2-r003"
+REFIT = ROOT / "assets/runtime/crew/refit-r002"
 CATALOG = json.loads((ROOT / "packages/content/src/crew-study.catalog.json").read_text())
-REVISION = "flightline-r004"
+REVISION = "flightline-r005"
+# Lights and glass keep their authored values.
+UNSHADED = ("emit", "emit_b", "visor", "glass")
 # Ten deterministic hemisphere directions, in the tangent frame.
 RAYS = []
 for i in range(10):
@@ -45,7 +47,6 @@ def blender(p):
 class Garment:
     def __init__(self, source, name):
         self.name = name
-        self.mode = source.file.stem.split("#")[-1]
         self.doc = doc = source.doc
         self.mesh, = doc["meshes"]
         self.joints = [doc["nodes"][n]["name"] for n in doc["skins"][0]["joints"]]
@@ -54,7 +55,6 @@ class Garment:
         self.vertices = []
         self.triangles = []
         self.by_slot = defaultdict(list)
-        self.hair = name.startswith(("groom.", "hair."))
         for primitive in self.mesh["primitives"]:
             slot = doc["materials"][primitive["material"]]["name"][5:]
             a = primitive["attributes"]
@@ -63,21 +63,9 @@ class Garment:
             offset = len(self.vertices)
             for p, n, color, joints, weights in zip(*rows):
                 at = blender(p)*32
-                if name.startswith("gloves."):
-                    # Taper the palm around the grip while retaining full clearance
-                    # where its cuff meets the sleeve. Leave the rig and sockets fixed.
-                    cuff = self.joints[joints[0]].startswith("forearm.")
-                    fit = .954 if cuff else .89
-                    cx = 9.5 if at.x > 0 else -9.5
-                    at.x = cx + (at.x-cx)*fit
-                    at.y *= fit
-                    if not cuff:
-                        at.z = 19 + (at.z-19)*.93
                 self.vertices.append((at, blender(n), joints, weights, color))
             for i in range(0, len(ids), 3):
                 self.triangle(slot, [j+offset for j in ids[i:i+3]])
-        self.surface = self.tree()
-        self.plates = []
 
     def tree(self):
         return BVHTree.FromPolygons([v[0] for v in self.vertices], self.triangles, all_triangles=True)
@@ -86,76 +74,9 @@ class Garment:
         self.by_slot[slot].append(indices)
         self.triangles.append(indices)
 
-    def panel(self, face, u, v, width, height, depth, slot, bone, *, bevel=.18, offset=0, shade=1, rim=0):
-        """Land a chamfered patch at the actual intersection with this variant's shell."""
-        outward, side = {
-            "front": ((0,1,0),(1,0,0)), "rear": ((0,-1,0),(1,0,0)),
-            "left": ((-1,0,0),(0,1,0)), "right": ((1,0,0),(0,1,0)),
-            "top": ((0,0,1),(1,0,0)),
-        }[face]
-        n, x = Vector(outward), Vector(side)
-        y = Vector((0,1,0) if face == "top" else (0,0,1))
-        p, normal, _, _ = self.surface.ray_cast(x*u + y*v + n*80, -n, 120)
-        if p is None or normal.dot(n) < .45 or (self.hair and (p.dot(n)<7 or p.z<43)):
-            return
-        a,b=width/2,height/2
-        c=min(a*.6,b*.6,bevel)
-        # Full rim on large housings. Fine piping has a rectangular footprint.
-        ring= [(-a,-b),(a,-b),(a,b),(-a,b)] if c<.1 else [
-            (-a+c,-b),(a-c,-b),(a,-b+c),(a,b-c),(a-c,b),(-a+c,b),(-a,b-c),(-a,-b+c)]
-        if x.cross(y).dot(n)<0:
-            ring.reverse()
-        # A short sloped shoulder catches the key light on the larger plates.
-        # Small fasteners retain just two loops. Keep the open back inside the host.
-        loops = [(min(-.14, offset-.18),1)]
-        if rim:
-            loops.extend([(depth+offset-rim, 1), (depth+offset, 1-rim/min(a,b))])
-        else:
-            loops.append((depth+offset, .93 if c>.1 else 1))
-        points=[p+n*z+x*(u*scale)+y*(v*scale) for z,scale in loops for u,v in ring]
-        k=len(ring)
-        last = k*(len(loops)-1)
-        faces=[tuple(range(last,last+k))]
-        for start in range(0,last,k):
-            faces.extend((start+i,start+(i+1)%k,start+(i+1)%k+k,start+i+k) for i in range(k))
-        self.plates.append((points,faces,slot,bone,shade))
-
-    def build(self):
-        if not self.plates:
-            return
-        data=bpy.data.meshes.new(self.name)
-        verts, polygons, tags=[], [], []
-        for points, faces, slot, bone, shade in self.plates:
-            start=len(verts)
-            verts.extend(points)
-            polygons.extend([tuple(i+start for i in f) for f in faces])
-            tags.extend([(slot,bone,shade)]*len(faces))
-        data.from_pydata(verts,[],polygons)
-        data.update()
-        data.calc_loop_triangles()
-        # Index by loop to keep crisp machined edges while sharing each face's fan.
-        index={}
-        for tri in data.loop_triangles:
-            slot,bone,shade=tags[tri.polygon_index]
-            ids=[]
-            for loop in tri.loops:
-                if loop not in index:
-                    index[loop]=len(self.vertices)
-                    p=data.vertices[data.loops[loop].vertex_index].co.copy()
-                    skin = bone(self, p) if callable(bone) else ((self.joints.index(bone),0,0,0),(1,0,0,0))
-                    self.vertices.append((p,tri.normal.copy(),*skin,(shade,)*3))
-                ids.append(index[loop])
-            self.triangle(slot,ids)
-        bpy.data.meshes.remove(data)
-
     def bake(self):
-        if flowing(self):
-            comb(self)
-        self.build()
         tree=self.tree()
-        for i,(p,n,j,w,color) in enumerate(self.vertices):
-            # Local cavities and the upper lip of each step are intentionally
-            # baked into material-independent values. Colour remains editable.
+        def cavity(p,n):
             t = n.orthogonal().normalized()
             b = n.cross(t)
             start = p + n*.045
@@ -164,14 +85,38 @@ class Garment:
                 hit=tree.ray_cast(start,t*x+b*y+n*z,3.2)[3]
                 if hit is not None:
                     shade += (1-hit/3.2)**1.25
-            falloff=max(.21, 1-.113*shade)
-            gain=(.92+.19*n.z+.055*n.y)*falloff
-            if self.hair:
-                # Narrow alternating locks and a crown highlight for swept, bob,
-                # cropped and tied variants. Share positions at all split normals.
-                phase=p.x*1.55 + .7*sin(.38*p.z+.2*p.y)+.23*p.y
-                gain*=1.01+.25*cos(phase)+.15*cos(.65*p.z+.26*p.x)
-                gain*=min(1.12,max(.64,.64+.024*(p.z-39)))
+            return shade
+        # The corners of a broad panel often sit under a strap or pouch. Shading
+        # only those would darken the whole face, so blend in its open middle.
+        middle=defaultdict(list)
+        for slot,triangles in self.by_slot.items():
+            if slot in UNSHADED:
+                continue
+            for tri in triangles:
+                corners=[self.vertices[i][0] for i in tri]
+                normal=self.vertices[tri[0]][1]
+                area=(corners[1]-corners[0]).cross(corners[2]-corners[0]).length/2
+                if area<1.5:
+                    continue
+                shade=sum(cavity(sum((c*(4 if k==j else 1) for j,c in enumerate(corners)),Vector())/6,normal)
+                          for k in range(3))/3
+                for i in tri:
+                    middle[i].append((area,shade))
+        plain={i for slot in UNSHADED for tri in self.by_slot.get(slot,()) for i in tri}
+        for i,(p,n,j,w,color) in enumerate(self.vertices):
+            if i in plain:
+                continue
+            shade=cavity(p,n)
+            if middle[i]:
+                area=sum(a for a,_ in middle[i])
+                inner=sum(a*s for a,s in middle[i])/area
+                share=min(.85,area/14)
+                shade+=(inner-shade)*share
+            # The study already paints soft variation into its colours. Add only
+            # the contact shadow that the game's lights cannot give, and keep a
+            # floor so recesses still show the wearer's colour.
+            falloff=max(.42, 1-.075*shade)
+            gain=(.93+.12*n.z+.035*n.y)*falloff
             self.vertices[i]=(p,n,j,w,tuple(min(1.,max(0.,c*gain)) for c in color[:3]))
 
     def pack(self):
@@ -179,9 +124,7 @@ class Garment:
         doc["accessors"]=[]
         doc["bufferViews"]=[]
         doc["materials"]=[]
-        # Preserve byte identity for previously baked parts outside this refit.
-        revision = "flightline-r003" if self.name in ROUNDED else "flightline-r002"
-        doc["asset"]["generator"]="Sidereal Blender "+(REVISION if flowing(self) else revision)
+        doc["asset"]["generator"]="Sidereal Blender "+REVISION
         data=bytearray()
         def write(rows,kind,component,fmt,**kwargs):
             data.extend(b'\0'*(-len(data)%4))
@@ -248,21 +191,32 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--only",nargs="*")
+    parser.add_argument("--share",default="0/1",help="Bake one share of the parts, e.g. 0/4; --merge joins the manifests")
+    parser.add_argument("--merge",type=int,help="Join this many share manifests and stop")
     args=parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     files={}
-    for name,part in CATALOG["parts"].items():
+    if args.merge:
+        for i in range(args.merge):
+            piece=args.out/f"manifest-{i}.json"
+            files.update(json.loads(piece.read_text())["files"])
+            piece.unlink()
+        (args.out/"manifest.json").write_text(json.dumps({"revision":REVISION,"files":dict(sorted(files.items()))},indent=2)+"\n")
+        return
+    share,shares=map(int,args.share.split("/"))
+    for order,(name,part) in enumerate(CATALOG["parts"].items()):
+        if order%shares!=share:
+            continue
         if args.only and name not in args.only:
             continue
         if name.startswith(("facial.","acc.")):
             continue
         for mode,entry in part["files"].items():
-            if "@" in mode:
+            if "@" in mode and not mode.endswith("@seated"):
                 continue
             file=entry["file"]
             src=next(p for p in (REFIT/file,STUDY/file) if p.exists())
             source=Glb(src)
             garment=Garment(source,name)
-            dress(garment)
             garment.bake()
             blob=gzip.compress(garment.pack(),compresslevel=7,mtime=0)
             target=args.out/(file.replace("@","-").replace("#","-")+".pack")
@@ -270,7 +224,7 @@ def main():
             target.write_bytes(blob)
             files[file]={"source":sha(source.original),"sha256":sha(blob),"bytes":len(blob)}
         print(name, len(files),flush=True)
-    (args.out/"manifest.json").write_text(json.dumps({"revision":REVISION,"files":files},indent=2)+"\n")
+    (args.out/(f"manifest-{share}.json" if shares>1 else "manifest.json")).write_text(json.dumps({"revision":REVISION,"files":files},indent=2)+"\n")
 
 if __name__=="__main__":
     main()

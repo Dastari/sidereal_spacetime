@@ -117,7 +117,7 @@ describe("provisional game-owned crew refit", () => {
     expect(digest(blend)).toBe(CREW_REFIT.sourceBlendSha256);
     expect(CREW_REFIT.status).toBe("provisional, not owner-approved");
     expect(CREW_REFIT.sourceRevision).toBe(CREW_STUDY.revision);
-    expect(Object.keys(CREW_REFIT.files)).toHaveLength(38);
+    expect(Object.keys(CREW_REFIT.files)).toHaveLength(42);
     for (const [file, pin] of Object.entries(CREW_REFIT.files)) {
       const original = bytes(CREW_STUDY.revision, file),
         derived = bytes(CREW_REFIT.revision, file);

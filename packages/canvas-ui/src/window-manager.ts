@@ -9,7 +9,11 @@
  */
 import { drawGlassTabBar } from "./glass-controls";
 import { createContextMenu, type ContextMenuOpenRequest } from "./item-actions";
+import type { TabsProps } from "./kit/overlays/tabs";
+import { createDesktop } from "./kit/overlays/window-desktop";
+import type { PlacementStore } from "./kit/overlays/window-geometry";
 import { contains, type Rect } from "./layout";
+import type { KitIcon } from "./kit/overlays/parts";
 import { type CanvasDialogOptions, type CanvasUI, palette } from "./toolkit";
 import { WindowStack, type FloatingWindow } from "./windows";
 
@@ -22,6 +26,8 @@ export interface ManagedWindowHeaderAction {
   readonly id: string;
   readonly label: string;
   readonly compactLabel?: string;
+  /** Free layout only: draw an icon and show the label as a tooltip. */
+  readonly icon?: KitIcon;
   readonly disabled?: boolean;
   readonly onActivate: (anchor: Rect) => void;
 }
@@ -49,6 +55,24 @@ export interface ManagedWindowSpec {
   readonly closeDisabled?: boolean;
   readonly draggable?: boolean;
   readonly headerAction?: ManagedWindowHeaderAction;
+  /** Closing asks first. A text replaces the usual question. */
+  readonly unsaved?: boolean | string;
+  /** Work is running, with a 0..1 share when it is known. Closing asks first. */
+  readonly busy?: boolean | number;
+  // The fields below only apply to managers with `layout: "free"`.
+  readonly icon?: KitIcon;
+  readonly minimumHeight?: number;
+  readonly minimizable?: boolean;
+  readonly maximizable?: boolean;
+  readonly resizable?: boolean;
+  /** Can shrink to a small window that stays on top, at this size. */
+  readonly pip?: boolean | { readonly w: number; readonly h: number };
+  readonly headerActions?: readonly ManagedWindowHeaderAction[];
+  readonly tabs?: TabsProps;
+  readonly status?: {
+    readonly tone: "primary" | "success" | "warning" | "danger";
+    readonly label: string;
+  };
   readonly onClose?: () => void;
   readonly onFocus?: () => void;
   /** Render window contents; return total content height to enable clipping & scrollbars. */
@@ -59,6 +83,14 @@ export interface WindowManagerOptions {
   /** Use an isolated window stack instead of sharing desktop tiling across the canvas. */
   readonly isolated?: boolean;
   readonly stack?: WindowStack;
+  /** "tile" (the default) lines windows up side by side. "free" lets the player
+   * resize, snap, maximise and minimise them. There, a window opened at 0, 0
+   * gets the next cascade position. */
+  readonly layout?: "tile" | "free";
+  /** Free layout: where positions are remembered between visits. */
+  readonly placements?: PlacementStore;
+  /** Free layout: id of the dock that minimised windows move to. */
+  readonly dockId?: string;
   /** Viewport width below which multiple windows switch to a compact tab switcher. */
   readonly compactBreakpoint?: number;
   readonly onFocusChange?: (windowId: string | undefined) => void;
@@ -75,7 +107,10 @@ export function createWindowManager(
   ui: CanvasUI,
   options: WindowManagerOptions = {},
 ) {
-  const stack = options.stack ?? new WindowStack(options.isolated ? {} : ui);
+  const free = options.layout === "free";
+  const stack =
+    options.stack ??
+    (free ? new WindowStack() : new WindowStack(options.isolated ? {} : ui));
   const menu = createContextMenu(ui);
   const windowHits = new Map<string, Set<string>>();
   const lastFocusByWindow = new Map<string, string>();
@@ -84,13 +119,18 @@ export function createWindowManager(
   let lastSpecs = new Map<string, ManagedWindowSpec>();
   let lastBounds: Rect | undefined;
 
+  const topWindow = () => (desktop ? desktop.top() : stack.top());
+
   const notifyTop = (prevTop: string | undefined) => {
-    const nextTop = stack.top()?.id;
+    const nextTop = topWindow()?.id;
     if (nextTop !== prevTop) {
       options.onFocusChange?.(nextTop);
       if (nextTop) lastSpecs.get(nextTop)?.onFocus?.();
     }
   };
+
+  const isTop = (id: string) =>
+    desktop ? topWindow()?.id === id : stack.isFocused(id);
 
   const closeContextMenu = () => {
     menuWindowId = undefined;
@@ -116,8 +156,9 @@ export function createWindowManager(
 
   const focus = (id: string) => {
     if (!stack.has(id)) return false;
-    const prevTop = stack.top()?.id;
+    const prevTop = topWindow()?.id;
     if (menuWindowId && menuWindowId !== id) closeContextMenu();
+    desktop?.reveal(id);
     stack.focus(id);
     if (ui.keyboard && prevTop !== id) {
       const remembered = lastFocusByWindow.get(id);
@@ -128,22 +169,42 @@ export function createWindowManager(
     return true;
   };
 
-  const close = (id: string, force = false) => {
+  const close = (id: string, force = false): boolean => {
     const spec = lastSpecs.get(id);
     if (!force && spec && (spec.closable === false || spec.closeDisabled)) {
       return false;
     }
     if (!stack.has(id)) return false;
-    const prevTop = stack.top()?.id;
+    if (!force && spec && (spec.unsaved || spec.busy)) {
+      // Escape can ask for this again while the question is already open.
+      if (!ui.hasDialog?.())
+        openDialog({
+          title: `Close ${spec.title}?`,
+          message:
+            typeof spec.unsaved === "string"
+              ? spec.unsaved
+              : spec.unsaved
+                ? "Changes you have not saved will be lost."
+                : "Work in this window is still running.",
+          tone: "warning",
+          acceptVariant: "danger",
+          acceptLabel: spec.unsaved ? "Discard and close" : "Close anyway",
+          cancelLabel: "Keep open",
+          onAccept: () => close(id, true),
+        });
+      return false;
+    }
+    const prevTop = topWindow()?.id;
     if (menuWindowId === id) closeContextMenu();
     const ownedHits = windowHits.get(id);
     const hadFocus = !!ui.focus && !!ownedHits?.has(ui.focus);
     stack.close(id);
+    desktop?.forget(id);
     windowHits.delete(id);
     lastFocusByWindow.delete(id);
     renderedRects.delete(id);
     spec?.onClose?.();
-    const nextTop = stack.top();
+    const nextTop = topWindow();
     if (hadFocus) {
       if (nextTop && ui.keyboard) {
         ui.focus = lastFocusByWindow.get(nextTop.id) ?? `${nextTop.id}-close`;
@@ -158,7 +219,8 @@ export function createWindowManager(
   };
 
   const open = (id: string, rect: Rect, minimumWidth?: number) => {
-    const prevTop = stack.top()?.id;
+    const prevTop = topWindow()?.id;
+    desktop?.reveal(id);
     stack.open(id, { ...rect }, minimumWidth);
     notifyTop(prevTop);
     ui.invalidate();
@@ -174,8 +236,14 @@ export function createWindowManager(
   };
 
   const cycle = (step: 1 | -1 = 1) => {
-    if (stack.windows.length < 2) return stack.top()?.id;
-    const prevTop = stack.top()?.id;
+    if (stack.windows.length < 2) return topWindow()?.id;
+    if (desktop) {
+      const shown = desktop.cycleOrder();
+      const next = step > 0 ? shown[0] : shown.at(-2);
+      if (next) focus(next.id);
+      return topWindow()?.id;
+    }
+    const prevTop = topWindow()?.id;
     if (menu.isOpen()) closeContextMenu();
     const next = stack.cycle(step);
     if (next && ui.keyboard) {
@@ -197,6 +265,7 @@ export function createWindowManager(
     }
     for (let i = stack.windows.length - 1; i >= 0; i--) {
       const candidate = stack.windows[i];
+      if (desktop?.isMinimised(candidate.id)) continue;
       const spec = lastSpecs.get(candidate.id);
       if (spec && (spec.closable === false || spec.closeDisabled)) continue;
       return close(candidate.id);
@@ -212,6 +281,7 @@ export function createWindowManager(
     if (x !== undefined && y !== undefined) {
       for (let i = stack.windows.length - 1; i >= 0; i--) {
         const win = stack.windows[i];
+        if (desktop && !renderedRects.has(win.id)) continue;
         const rect = renderedRects.get(win.id) ?? win.rect;
         if (contains(rect, x, y)) {
           target = win;
@@ -219,7 +289,7 @@ export function createWindowManager(
         }
       }
     } else {
-      target = stack.top();
+      target = topWindow();
     }
     if (!target) return false;
     if (target.limit <= 0) return true;
@@ -227,6 +297,23 @@ export function createWindowManager(
     ui.invalidate();
     return true;
   };
+
+  const desktop = free
+    ? createDesktop({
+        ui,
+        stack,
+        placements: options.placements,
+        dockId: options.dockId,
+        spec: (id) => lastSpecs.get(id),
+        focus,
+        close: (id) => close(id),
+        topChanged: (run) => {
+          const previous = topWindow()?.id;
+          run();
+          notifyTop(previous);
+        },
+      })
+    : undefined;
 
   const draw = (
     specs: readonly ManagedWindowSpec[],
@@ -245,22 +332,30 @@ export function createWindowManager(
     const compactBreakpoint =
       drawOptions.compactBreakpoint ?? options.compactBreakpoint ?? 540;
     const compact = bounds.w < compactBreakpoint || bounds.h < 340;
-    const openSpecs = stack.windows.filter((win) => specMap.has(win.id));
+    const openSpecs = stack.windows.filter(
+      (win) => specMap.has(win.id) && !desktop?.isMinimised(win.id),
+    );
     if (menuWindowId && !openSpecs.some((win) => win.id === menuWindowId)) {
       closeContextMenu();
     }
     renderedRects.clear();
     if (!openSpecs.length) {
+      desktop?.layout(bounds);
+      desktop?.drawFeedback();
       menu.draw({ bounds, revision: drawOptions.revision, touch });
       return false;
     }
 
-    if (!compact) {
+    let ordered: readonly FloatingWindow[] = openSpecs;
+    if (desktop)
+      ordered = desktop.layout(bounds).filter((win) => specMap.has(win.id));
+    else if (!compact) {
       stack.clamp(ui.width, ui.height, drawOptions.bounds);
     }
 
     let workspace = bounds;
-    if (compact && openSpecs.length > 1) {
+    // A dock already lists the windows, so the phone tabs would repeat it.
+    if (compact && openSpecs.length > 1 && !(desktop && options.dockId)) {
       const tabH = touch ? 44 : 38;
       const tabRect: Rect = {
         x: bounds.x + 6,
@@ -292,8 +387,54 @@ export function createWindowManager(
       };
     }
 
-    const toRender = compact ? [openSpecs[openSpecs.length - 1]] : openSpecs;
-    const topId = openSpecs[openSpecs.length - 1].id;
+    const toRender = compact ? [openSpecs[openSpecs.length - 1]] : ordered;
+    const topId =
+      desktop && !compact
+        ? topWindow()?.id
+        : openSpecs[openSpecs.length - 1].id;
+
+    const context = (
+      win: FloatingWindow,
+      r: Rect,
+      viewport: Rect,
+      content: Rect,
+      focused: boolean,
+    ): ManagedWindowRenderContext => ({
+      ui,
+      window: win,
+      rect: r,
+      viewport,
+      content,
+      focused,
+      compact,
+      touch,
+      openContextMenu: (request) =>
+        openContextMenu({
+          windowId: win.id,
+          bounds: drawOptions.bounds ?? lastBounds,
+          touch: request.touch ?? touch,
+          ...request,
+        }),
+      openDialog: (dialogOptions) =>
+        openDialog({
+          touch: dialogOptions.touch ?? touch,
+          ...dialogOptions,
+        }),
+    });
+    const own = (win: FloatingWindow, firstHit: number) => {
+      const owned = new Set<string>();
+      for (let i = firstHit; i < ui.hits.length; i++) {
+        const hit = ui.hits[i];
+        owned.add(hit.id);
+        if (hit.id === ui.focus) lastFocusByWindow.set(win.id, hit.id);
+        const prevPress = hit.press;
+        hit.press = () => {
+          if (!isTop(win.id)) focus(win.id);
+          prevPress?.();
+        };
+      }
+      windowHits.set(win.id, owned);
+    };
 
     for (const win of toRender) {
       const spec = specMap.get(win.id)!;
@@ -308,6 +449,19 @@ export function createWindowManager(
       renderedRects.set(win.id, r);
       const focused = win.id === topId;
       const firstHit = ui.hits.length;
+      if (desktop) {
+        win.rect = r;
+        desktop.drawWindow(
+          win,
+          spec,
+          focused,
+          { compact, touch: touch || compact },
+          (viewport, content) =>
+            spec.draw(context(win, r, viewport, content, focused)) || 0,
+        );
+        own(win, firstHit);
+        continue;
+      }
       const headerTouch = touch || compact;
       const headerH = headerTouch ? 44 : 43;
       const closeSpace = spec.closable === false ? 10 : headerTouch ? 50 : 46;
@@ -377,28 +531,7 @@ export function createWindowManager(
       };
       let measuredHeight = 0;
       ui.scrollRegion(viewport, () => {
-        const result = spec.draw({
-          ui,
-          window: win,
-          rect: r,
-          viewport,
-          content,
-          focused,
-          compact,
-          touch,
-          openContextMenu: (request) =>
-            openContextMenu({
-              windowId: win.id,
-              bounds: drawOptions.bounds ?? lastBounds,
-              touch: request.touch ?? touch,
-              ...request,
-            }),
-          openDialog: (dialogOptions) =>
-            openDialog({
-              touch: dialogOptions.touch ?? touch,
-              ...dialogOptions,
-            }),
-        });
+        const result = spec.draw(context(win, r, viewport, content, focused));
         if (typeof result === "number" && Number.isFinite(result)) {
           measuredHeight = result;
         }
@@ -468,20 +601,10 @@ export function createWindowManager(
         }
       }
 
-      const owned = new Set<string>();
-      for (let i = firstHit; i < ui.hits.length; i++) {
-        const hit = ui.hits[i];
-        owned.add(hit.id);
-        if (hit.id === ui.focus) lastFocusByWindow.set(win.id, hit.id);
-        const prevPress = hit.press;
-        hit.press = () => {
-          if (!stack.isFocused(win.id)) focus(win.id);
-          prevPress?.();
-        };
-      }
-      windowHits.set(win.id, owned);
+      own(win, firstHit);
     }
 
+    desktop?.drawFeedback();
     menu.draw({
       bounds: drawOptions.bounds ?? lastBounds,
       revision: drawOptions.revision,
@@ -492,12 +615,14 @@ export function createWindowManager(
 
   return {
     stack,
+    /** Placement commands and dock entries. Only set in the free layout. */
+    desktop,
     get windows() {
       return stack.windows;
     },
-    top: () => stack.top(),
+    top: topWindow,
     isOpen: (id?: string) => (id ? stack.has(id) : stack.windows.length > 0),
-    isFocused: (id: string) => stack.isFocused(id),
+    isFocused: isTop,
     hasContextMenu: () => menu.isOpen(),
     hasDialog: () => !!ui.hasDialog?.(),
     open,
@@ -514,6 +639,7 @@ export function createWindowManager(
     draw,
     dispose() {
       closeContextMenu();
+      desktop?.dispose();
       for (const win of [...stack.windows]) stack.close(win.id);
       windowHits.clear();
       lastFocusByWindow.clear();

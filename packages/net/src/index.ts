@@ -214,6 +214,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownConstructionStairWalks: "world",
     ownConstructionStairEgressGeometry: "world",
     ownCharacters: "world",
+    ownActiveCharacter: "world",
     ownShips: "world",
     ownStations: "world",
     ownEditReceipts: "world",

@@ -170,6 +170,14 @@ import { prefabSeatPresentation } from "./seated-presentation";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
+import {
+  activeAppearance,
+  activeCharacter,
+  CHARACTER_SLOTS,
+  createCharacterSelector,
+  createRosterReader,
+  plainError,
+} from "./character-roster";
 import { combatNote, trackReload } from "./combat-status";
 import {
   objectDetails,
@@ -226,7 +234,11 @@ const renderModulePreloader = createModulePreloader(
 export type GamePresentation = {
   state: EntryState;
   enter: () => void;
-  create: (name: string, draft: CrewAppearance) => Promise<void>;
+  cancel: () => void;
+  /** These resolve to whether the server accepted the change. */
+  select: (id: string) => Promise<boolean>;
+  create: (name: string, look: CrewAppearance) => Promise<boolean>;
+  customize: (look: CrewAppearance) => Promise<boolean>;
   account: () => void;
   service: () => CanvasServiceView | undefined;
 };
@@ -355,6 +367,12 @@ export default function App({
   const [loadFailure, setLoadFailure] = useState<string>();
   const loadingRef = useRef(true);
   const [enteredWorld, setEnteredWorld] = useState(false);
+  /** Play was pressed; the world opens once it has loaded. */
+  const [entering, setEntering] = useState(false);
+  const [entryBusy, setEntryBusy] = useState<"select" | "create" | "save">();
+  const [entryError, setEntryError] = useState("");
+  const [roster] = useState(createRosterReader);
+  const wasReady = useRef(false);
   const entryBlocked = useRef(true);
   entryBlocked.current = !enteredWorld;
   // HUD-only reload label timing (see combat-status.ts).
@@ -651,14 +669,9 @@ export default function App({
     return fieldBodiesCache.get(conn, getDomainRevisions(conn).asteroids);
   };
 
-  const ownedActors = c ? [...c.db.ownCharacters.iter()] : [];
-  const actor = (
-    sharedAdmission
-      ? ownedActors.find((row) => row.id === sharedAdmission.characterId)
-      : ownedActors.length === 1
-        ? ownedActors[0]
-        : undefined
-  ) as CharacterRow | undefined;
+  // The server decides which of the account's characters is active.
+  const actor = (c ? activeCharacter(c.db) : undefined) as
+    CharacterRow | undefined;
   const passengerInterior =
     c && actor
       ? [...c.db.currentPassengerInterior.iter()].find(
@@ -980,8 +993,7 @@ export default function App({
     !!(ready && actor?.connected),
   );
   const inventory = inventoryView(c, ready && !!actor?.connected);
-  const appearanceRow =
-    c && ready ? [...c.db.ownAppearance.iter()][0] : undefined;
+  const appearanceRow = c && ready ? activeAppearance(c.db) : undefined;
   const appearanceJson = appearanceRow?.appearanceJson;
   const cosmetics = useMemo<CrewAppearance>(
     () => (appearanceJson ? JSON.parse(appearanceJson) : {}),
@@ -1004,7 +1016,7 @@ export default function App({
           !live.current.ready
         )
           throw new Error("Reconnect before changing appearance.");
-        const row = [...db.db.ownAppearance.iter()][0];
+        const row = activeAppearance(db.db);
         if (!row) throw new Error("Character appearance is not ready.");
         await db.reducers.setCharacterAppearance({
           appearanceJson: JSON.stringify({
@@ -2280,7 +2292,7 @@ export default function App({
   });
   const useControlStation = () => {
     const current = connection.current;
-    const actorNow = current && [...current.db.ownCharacters.iter()][0];
+    const actorNow = current && activeCharacter(current.db);
     if (!current || !actorNow?.connected || actorNow.shipId === "") return;
     const visit = [...current.db.ownConstructionLocation.iter()].find(
       (row) => row.characterId === actorNow.id,
@@ -3040,8 +3052,7 @@ export default function App({
                         ].some(
                           (i) => i.id === itemId && i.equipmentSlot === slot,
                         );
-                        const actorId = [...current.db.ownCharacters.iter()][0]
-                          ?.id;
+                        const actorId = activeCharacter(current.db)?.id;
                         const suit = [...current.db.ownEvaSuit.iter()].find(
                           (s) => s.characterId === actorId,
                         );
@@ -4436,53 +4447,75 @@ export default function App({
     c,
     ownsCurrentShip,
   ]);
+  const [selectEntryCharacter] = useState(() =>
+    createCharacterSelector({
+      connection: () => (live.current.ready ? connection.current : null),
+      onBusy: (busy) => setEntryBusy(busy ? "select" : undefined),
+      onError: setEntryError,
+    }),
+  );
+  const entryAction = async (
+    kind: "create" | "save",
+    run: (connection: DbConnection) => Promise<unknown>,
+  ) => {
+    if (entryBusy) return false;
+    setEntryBusy(kind);
+    setEntryError("");
+    try {
+      const current = connection.current;
+      if (!current?.isActive || !live.current.ready)
+        throw new Error("Reconnect and try again.");
+      await run(current);
+      return true;
+    } catch (reason) {
+      setEntryError(plainError(reason));
+      return false;
+    } finally {
+      setEntryBusy(undefined);
+    }
+  };
+  const canEnter = entering && ready && !!actor && !loadingRef.current;
+  useEffect(() => {
+    if (!canEnter || enteredWorld) return;
+    setEnteredWorld(true);
+    requestAnimationFrame(() => canvas.current?.focus());
+  }, [canEnter, enteredWorld]);
   const worldEntryReportedRef = useRef(false);
   useLayoutEffect(() => {
     if (enteredWorld && worldEntryReportedRef.current) return;
-    const equipped =
-      !enteredWorld && c
-        ? [...c.db.ownInventoryItems.iter()].filter(
-            (item) => !!item.equipmentSlot,
-          )
-        : [];
-    const appearance = !enteredWorld
-      ? equipmentAppearance(equipped, wornLook)
-      : undefined;
+    if (ready) wasReady.current = true;
+    // The roster needs no world. It loads behind this screen for the active
+    // character, and Play waits for it.
     const state: EntryState = enteredWorld
       ? { kind: "world" }
-      : ready && (!actor || !loadingRef.current) && !enteredWorld
+      : ready && c && !(entering && actor)
         ? {
             kind: "character",
-            pending,
-            error,
-            character: actor
-              ? {
-                  id: actor.id,
-                  name: actor.name,
-                  shipName: ship?.name ?? "No ship assigned",
-                  appearance: {
-                    ...appearance!.crewAppearance,
-                    equipmentItem: appearance!.heldItem ?? undefined,
-                  },
-                  health: ownVitals?.health,
-                  maxHealth: ownVitals?.maxHealth,
-                  equipment: equipped.map((item) => {
-                    const definition = itemDefinitionOf(item);
-                    return {
-                      name: definition?.name ?? "Equipment",
-                      slot: item.equipmentSlot,
-                      definition,
-                    };
-                  }),
-                }
-              : undefined,
+            characters: roster.read(c.db, {
+              helmetOpen: evaSuitRow?.helmetSealed === false,
+              location:
+                ownVitals?.state === "dead"
+                  ? "Dead"
+                  : evaBody
+                    ? "Outside the ship"
+                    : awaitingShip
+                      ? "Waiting for a ship"
+                      : "On board",
+            }),
+            activeId: actor?.id,
+            limit: CHARACTER_SLOTS,
+            busy: entryBusy,
+            error: entryError || error,
+            accountName,
           }
         : {
             kind: "loading",
-            stage: status === "ready" ? loadStage : "connecting",
+            stage: ready ? loadStage : "connecting",
             shipName: ship?.name ?? "",
             awaitingShip,
-            error: loadFailure ?? "",
+            error: (ready && loadFailure) || "",
+            reconnecting: !ready && wasReady.current,
+            cancellable: ready,
           };
     worldEntryReportedRef.current = enteredWorld;
     canvasElement.inert = state.kind !== "world";
@@ -4491,40 +4524,39 @@ export default function App({
       account: () => setServicePanel("account"),
       service: () => serviceDisplay.current,
       enter: () => {
-        if (!actor || loadingRef.current || pending) return;
-        setEnteredWorld(true);
-        requestAnimationFrame(() => canvas.current?.focus());
+        if (actor && !entryBusy) setEntering(true);
       },
-      create: async (name, draft) => {
-        const current = connection.current;
-        if (!current?.isActive || !live.current.ready || actionPending.current)
-          return;
-        actionPending.current = true;
-        setPending(true);
-        setError("");
-        try {
+      cancel: () => setEntering(false),
+      select: selectEntryCharacter,
+      create: (name, look) =>
+        entryAction("create", async (current) => {
           await current.reducers.createCrewCharacter({
             name,
-            appearanceJson: JSON.stringify(draft),
+            appearanceJson: JSON.stringify(look),
             operationId: createOperationId(),
           });
-        } catch (error) {
-          setError(String(error));
-        } finally {
-          actionPending.current = false;
-          setPending(false);
-        }
-      },
+        }),
+      customize: (look) =>
+        entryAction("save", async (current) => {
+          const row = activeAppearance(current.db);
+          if (!row) throw new Error("Character appearance is not ready.");
+          await current.reducers.setCharacterAppearance({
+            appearanceJson: JSON.stringify(look),
+            expectedRevision: row.revision,
+            operationId: createOperationId(),
+          });
+        }),
     });
   }, [
     status,
     error,
-    pending,
+    entryError,
+    entryBusy,
+    entering,
     enteredWorld,
     ready,
     revision,
     sharedAdmission,
-    wornLook,
     loadStage,
     loadFailure,
     loadedSceneKey,

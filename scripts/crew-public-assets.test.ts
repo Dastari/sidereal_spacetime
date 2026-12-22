@@ -61,7 +61,7 @@ it("resolves every published study fit without accepting non-public or unrecogni
         writeFileSync(asset, "");
         expect(await publicCrewPart(publicDir, url + "?v=1"), url).toBe(asset);
       }
-    const base = "/assets/crew/study-v2-r002/parts/hair/";
+    const base = "/assets/crew/study-v2-r003/parts/hair/";
     for (const name of [
       "../../../../secret",
       "%2e%2e%2fsecret.glb",

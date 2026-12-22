@@ -65,10 +65,10 @@ for (const id of ["fed.s.wren-fleet", "fed.m.wayfarer-fleet"])
       const crew = await createVoxelCrewVisual(
         scene,
         new TransformNode("frame", scene),
-        bytes("crew/study-v2-r002/crew-body.glb"),
+        bytes("crew/study-v2-r003/crew-body.glb"),
         {
           faceAtlas: false,
-          studyAnimation: bytes("crew/study-v2-r002/anim/crew-anims.glb"),
+          studyAnimation: bytes("crew/study-v2-r003/anim/crew-anims.glb"),
         },
       );
       crew.customize({

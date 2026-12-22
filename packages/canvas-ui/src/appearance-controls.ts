@@ -212,7 +212,7 @@ export function drawAppearanceControls(
   return y - r.y;
 }
 
-function choiceLabel(value: string) {
+export function choiceLabel(value: string) {
   if (value === "warpaint") return "War paint";
   if (value === "cyber") return "Cyber markings";
   const faceNames: Record<string, string> = {
@@ -229,7 +229,7 @@ function choiceLabel(value: string) {
   );
 }
 
-function hairLabel(value: string) {
+export function hairLabel(value: string) {
   const name = value.replace(/^(hair|groom)\./, "");
   return choiceLabel(name) + (value.startsWith("groom.") ? " (sculpted)" : "");
 }

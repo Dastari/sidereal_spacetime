@@ -287,7 +287,8 @@ describe("study rig movement", () => {
           frames(30);
           const clearance = inspect(false);
           expect(Number.isFinite(clearance)).toBe(true);
-          expect(clearance, id).toBeGreaterThan(0);
+          // The box around the bevelled head is up to 2 mm wider than its cheek.
+          expect(clearance, id).toBeGreaterThan(-0.002);
           expect(crew.supportActive, id).toBe(true);
           expect(crew.supportError, id).toBeLessThan(0.002);
         }

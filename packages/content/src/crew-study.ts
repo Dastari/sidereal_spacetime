@@ -148,10 +148,10 @@ export function crewStudyEquipment(
       chest: { id: `armor.chest.t${tier}` },
       shoulders: { id: `armor.shoulders.t${tier}` },
       back: { id: `armor.back.t${tier}` },
-      gloves: { id: "gloves.tactical" },
-      boots: { id: "boots.combat" },
+      gloves: { id: `gloves.guard_t${tier}` },
+      boots: { id: `boots.guard_t${tier}` },
       belt: { id: "belt.utility" },
-      legs: { id: "uniform.civilian", regions: ["hips", "legs"] },
+      legs: { id: `armor.legs.t${tier}` },
     };
     return pieces[slot];
   }

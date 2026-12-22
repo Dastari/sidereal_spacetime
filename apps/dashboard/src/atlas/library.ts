@@ -103,12 +103,12 @@ const local: Entry[] = pins.pieces
 const all: Entry[] = [...models, ...local, ...requirements];
 const picks = [
   "ion-drive.lg",
-  "crew/study-v2-r002/parts/armor/armor.helmet.t3@all",
+  "crew/study-v2-r003/parts/armor/armor.helmet.t3@all",
   "ship-study/wayfarer-authored-r001/glb/props/bridge/prop.props_bridge.command_station",
-  "crew/study-v2-r002/items/scanner",
+  "crew/study-v2-r003/items/scanner",
   "sensor-dish.md",
   "ship-study/wayfarer-authored-r001/glb/props/quarters/prop.props_quarters.bunk_bed",
-  "crew/study-v2-r002/items/rifle",
+  "crew/study-v2-r003/items/rifle",
   "ship-study/wayfarer-authored-r001/glb/props/lounge/prop.props_lounge.plant_tall",
   "reactor.md",
 ];

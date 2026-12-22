@@ -1,4 +1,4 @@
-"""Blender-authored, provisional crew join/idle refit from the immutable r002 GLBs.
+"""Blender-authored, provisional crew join/idle refit from the immutable study GLBs.
 
 Run: blender -b --factory-startup -P scripts/art_library/refit_crew_joints.py
 The study directory is never needed. Original topology, skins, materials and unrelated
@@ -15,9 +15,9 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "assets/runtime/crew/study-v2-r002"
-OUT = ROOT / "assets/runtime/crew/refit-r001"
-BLEND = ROOT / "assets/source/crew-refit/r001/crew.blend"
+SOURCE = ROOT / "assets/runtime/crew/study-v2-r003"
+OUT = ROOT / "assets/runtime/crew/refit-r002"
+BLEND = ROOT / "assets/source/crew-refit/r002/crew.blend"
 CATALOG = ROOT / "packages/content/src/crew-refit.catalog.json"
 AXIS = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 COMPONENTS = {5121: "B", 5123: "H", 5125: "I", 5126: "f"}
@@ -263,7 +263,7 @@ def edit_meshes(glb):
 def edit_idle(glb):
     """Bake the extra bend into idle only; no runtime pose offsets or grip changes."""
     idle = next(a for a in glb.doc["animations"] if a["name"] == "idle")
-    action = bpy.data.actions.new("crew-refit-r001.idle")
+    action = bpy.data.actions.new("crew-refit.idle")
     for channel in idle["channels"]:
         name = glb.doc["nodes"][channel["target"]["node"]]["name"]
         if channel["target"]["path"] != "rotation" or name not in ("forearm.R", "forearm.L"):
@@ -311,7 +311,7 @@ def main():
             records[file] = glb.write()
     BLEND.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND), compress=True)
-    manifest = {"schema": "sidereal.crew-refit.v1", "revision": "refit-r001",
+    manifest = {"schema": "sidereal.crew-refit.v1", "revision": OUT.name,
                 "status": "provisional, not owner-approved", "sourceRevision": catalog["revision"],
                 "sourceCommit": catalog["sourceCommit"], "sourceBlend": str(BLEND.relative_to(ROOT)),
                 "sourceBlendSha256": sha(BLEND.read_bytes()), "files": records}
