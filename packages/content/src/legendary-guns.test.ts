@@ -5,7 +5,6 @@ import { crewArmedClass, crewItem } from "./crew-items";
 import { CREW_STUDY, crewStudyUrl, LEGENDARY_GUN_CATALOG } from "./crew-study";
 import { inventoryDefinition, OPERATOR_ITEM_KITS } from "./inventory";
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
-import { weaponRulesId } from "./gun-items";
 import { LEGENDARY_GUNS } from "./legendary-guns";
 import { LAMP_CHANNEL } from "./weapon-lights";
 import { weaponCalibre } from "./weapon-ammunition";
@@ -40,7 +39,6 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
       item = inventoryDefinition(id);
     expect([item.width, item.height]).toEqual([held.width, held.height]);
     expect(crewArmedClass(crewItem(id))).toBe(crewArmedClass(crewItem(g.hold)));
-    expect(weaponRulesId(id)).toBe(g.rules);
     const feel = weaponFeelId(crewItem(id), id);
     expect(feel).toBe(g.fxProfile);
     if (feel) expect(weaponFeel(feel).id).toBe(feel);

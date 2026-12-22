@@ -1,4 +1,5 @@
 import { drawGlassFocusRing } from "../../glass-focus";
+import { drawFlowLine, type FlowLineProps } from "../display/flow-line";
 import type { Rect } from "../../layout";
 import type { CanvasKey, CanvasUI, GridNavigation } from "../../toolkit";
 import {
@@ -53,6 +54,16 @@ export interface GraphNode {
   readonly locked?: boolean;
   /** Rows a link can attach to. */
   readonly ports?: readonly GraphPort[];
+  /** For a box the caller paints. Its links spread over the side they meet. */
+  readonly size?: { readonly w: number; readonly h: number };
+}
+export interface GraphNodeState {
+  readonly selected: boolean;
+  readonly hovered: boolean;
+  readonly pressed: boolean;
+  readonly focused: boolean;
+  /** At the other end of a link of the marked box. */
+  readonly linked: boolean;
 }
 export interface GraphEnd {
   readonly node: string;
@@ -68,6 +79,8 @@ export interface GraphLink {
   readonly dashed?: boolean;
   /** Moving marks along the link, for something flowing now. */
   readonly flowing?: boolean;
+  /** Draw it as a belt or pipe instead of a plain line. */
+  readonly line?: Pick<FlowLineProps, "kind" | "state">;
 }
 export type GraphPositions = ReadonlyMap<
   string,
@@ -80,10 +93,16 @@ export interface NodeCanvasProps {
   readonly selected?: string;
   readonly onSelect?: (id: string | undefined) => void;
   readonly onOpen?: (node: GraphNode) => void;
+  /** Open with the first press. For diagrams that have nothing to select. */
+  readonly openOnPress?: boolean;
+  /** Paint a box in place of the standard one. */
+  readonly render?: (node: GraphNode, r: Rect, state: GraphNodeState) => void;
   /** Places in canvas units. Nodes without one are laid out automatically. */
   readonly positions?: GraphPositions;
   /** Lets nodes be dragged. Runs when a move ends. */
   readonly onPositions?: (positions: GraphPositions) => void;
+  /** Add a mark in the middle of a link, over the line and under the boxes. */
+  readonly mark?: (link: GraphLink, at: { x: number; y: number }) => void;
   readonly status?: CollectionStatus;
 }
 
@@ -91,9 +110,10 @@ const ROW = 24,
   MIN_SCALE = 0.25,
   MAX_SCALE = 2;
 const heightOf = (n: GraphNode) =>
+  n.size?.h ??
   (n.detail || n.badge ? 54 : 38) +
-  (n.level === undefined ? 0 : 8) +
-  (n.ports?.length ? n.ports.length * ROW + 6 : 0);
+    (n.level === undefined ? 0 : 8) +
+    (n.ports?.length ? n.ports.length * ROW + 6 : 0);
 
 const endKey = (end: GraphLink["from"]) => `${end.node}/${end.port ?? ""}`;
 
@@ -123,6 +143,41 @@ function turnShifts(
   return shift;
 }
 
+/** Several links on one side of a sized box stand apart, in the order of the
+ * boxes they lead to. */
+function spreadEnds(
+  nodes: readonly GraphNode[],
+  links: readonly GraphLink[],
+  at: ReadonlyMap<string, { x: number; y: number }>,
+  down: boolean,
+) {
+  const spread = new Map<string, number>();
+  for (const node of nodes) {
+    if (!node.size) continue;
+    const side = down ? node.size.w : node.size.h;
+    for (const leaving of [true, false]) {
+      const middle = (l: GraphLink) => {
+        const id = leaving ? l.to.node : l.from.node;
+        const p = at.get(id),
+          other = nodes.find((n) => n.id === id);
+        return !p
+          ? 0
+          : down
+            ? p.x + (other?.size?.w ?? 0) / 2
+            : p.y + (other ? heightOf(other) : 0) / 2;
+      };
+      const ends = links
+        .filter((l) => (leaving ? l.from.node : l.to.node) === node.id)
+        .sort((a, b) => middle(a) - middle(b));
+      const step = Math.min(24, side / (ends.length + 1));
+      ends.forEach((l, i) =>
+        spread.set(`${l.id}/${leaving}`, (i - (ends.length - 1) / 2) * step),
+      );
+    }
+  }
+  return spread;
+}
+
 /** Linked boxes on a canvas that pans and zooms: a tech tree, a ship's
  * systems or a factory's connections. */
 export function createNodeCanvas(
@@ -132,6 +187,16 @@ export function createNodeCanvas(
     label: string;
     direction?: LayoutDirection;
     nodeWidth?: number;
+    /** Space between two layers, and between two boxes of one layer. */
+    layerGap?: number;
+    nodeGap?: number;
+    /** Place each box as late as its links allow, so side chains join near
+     * their use. */
+    late?: boolean;
+    /** False when the caller has its own zoom buttons. */
+    tools?: boolean;
+    /** Space kept around a diagram that fits. */
+    margin?: number;
     reducedMotion?: () => boolean;
   },
 ) {
@@ -156,6 +221,8 @@ export function createNodeCanvas(
         byId: Map<string, GraphNode>;
         /** Sideways shift of each link's turn, by the end it leaves from. */
         shift: Map<string, number>;
+        /** Offset along a sized box, by link and end. */
+        spread: Map<string, number>;
       }
     | undefined;
 
@@ -164,7 +231,12 @@ export function createNodeCanvas(
       moving?.id === node.id
         ? moving
         : (cache!.at.get(node.id) ?? { x: 0, y: 0 });
-    return { x: p.x, y: p.y, w: nodeW, h: heightOf(node) };
+    return {
+      x: p.x,
+      y: p.y,
+      w: node.size?.w ?? nodeW,
+      h: heightOf(node),
+    };
   };
   const bounds = () => {
     let x0 = Infinity,
@@ -189,7 +261,7 @@ export function createNodeCanvas(
   const fit = () => {
     if (!cache?.byId.size) return;
     const b = bounds(),
-      pad = 24;
+      pad = options.margin ?? 24;
     // Text below about two thirds is not readable, so open at the start of a
     // large diagram instead. Asked to show everything, it does.
     const scale = clamp(
@@ -356,17 +428,21 @@ export function createNodeCanvas(
   };
 
   /** Where a link meets a box, and the way it points there. */
-  const joint = (end: GraphEnd, other: GraphNode, leaving: boolean) => {
+  const joint = (link: GraphLink, other: GraphNode, leaving: boolean) => {
+    const end = leaving ? link.from : link.to;
     const node = cache!.byId.get(end.node)!,
       r = rectOf(node),
       o = rectOf(other);
+    const along = node.size
+      ? (cache!.spread.get(`${link.id}/${leaving}`) ?? 0)
+      : 0;
     const port = end.port
       ? (node.ports?.findIndex((p) => p.id === end.port) ?? -1)
       : -1;
     if (down && port < 0) {
       const below = leaving ? o.y >= r.y + r.h : o.y > r.y;
       return {
-        x: r.x + r.w / 2,
+        x: r.x + r.w / 2 + along,
         y: below ? r.y + r.h : r.y,
         dx: 0,
         dy: below ? 1 : -1,
@@ -377,15 +453,17 @@ export function createNodeCanvas(
     const y =
       port >= 0
         ? r.y + heightOf(node) - 3 - (node.ports!.length - port - 0.5) * ROW
-        : r.y + Math.min(27, r.h / 2);
+        : node.size
+          ? r.y + r.h / 2 + along
+          : r.y + Math.min(27, r.h / 2);
     return { x: right ? r.x + r.w : r.x, y, dx: right ? 1 : -1, dy: 0 };
   };
   const drawLink = (link: GraphLink, active: boolean, phase: number) => {
     const from = cache!.byId.get(link.from.node),
       to = cache!.byId.get(link.to.node);
     if (!from || !to) return;
-    const a = joint(link.from, to, true),
-      b = joint(link.to, from, false);
+    const a = joint(link, to, true),
+      b = joint(link, from, false);
     const c = ui.ctx;
     const s0 = toScreen({
       x: Math.min(a.x, b.x) - 60,
@@ -420,6 +498,12 @@ export function createNodeCanvas(
     const forward = down
       ? a.dy !== 0 && b.dy !== 0 && (ey - a.y) * a.dy > 16
       : a.dx !== 0 && b.dx !== 0 && (ex - a.x) * a.dx > 16;
+    if (link.line && facing && forward) {
+      drawFlowLine(ui, { ...link.line, from: a, to: b, width: 16, down });
+      if (link.label) linkLabel(link.label, mx, my, tone, active);
+      latest?.mark?.(link, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      return;
+    }
     if (facing && forward) {
       // Square run with the corners cut, as the frames have.
       if (down) {
@@ -469,36 +553,35 @@ export function createNodeCanvas(
     c.lineTo(b.x + b.dx * tip - b.dy * 4, b.y + b.dy * tip - b.dx * 4);
     c.lineTo(b.x + b.dx * tip + b.dy * 4, b.y + b.dy * tip + b.dx * 4);
     c.fill();
-    if (link.label && view.scale > 0.5) {
-      const w = textWidth(ui, link.label, 12) + 12,
-        r = { x: mx - w / 2, y: my - 9, w, h: 18 };
-      framePath(ui, r, 0.5, 4);
-      c.fillStyle = colors.panel;
-      c.fill();
-      c.strokeStyle = alpha(tone, 0.6);
-      c.lineWidth = 1;
-      c.stroke();
-      boxText(
-        ui,
-        link.label,
-        r,
-        12,
-        active ? colors.text : colors.textSecondary,
-        "center",
-      );
-    }
+    if (link.label && view.scale > 0.5)
+      linkLabel(link.label, mx, my, tone, active);
   };
-  const drawNode = (
-    node: GraphNode,
-    r: Rect,
-    state: {
-      selected: boolean;
-      hovered: boolean;
-      pressed: boolean;
-      focused: boolean;
-      linked: boolean;
-    },
+  const linkLabel = (
+    text: string,
+    x: number,
+    y: number,
+    tone: string,
+    active: boolean,
   ) => {
+    const c = ui.ctx;
+    const w = textWidth(ui, text, 12) + 12,
+      r = { x: x - w / 2, y: y - 9, w, h: 18 };
+    framePath(ui, r, 0.5, 4);
+    c.fillStyle = colors.panel;
+    c.fill();
+    c.strokeStyle = alpha(tone, 0.6);
+    c.lineWidth = 1;
+    c.stroke();
+    boxText(
+      ui,
+      text,
+      r,
+      12,
+      active ? colors.text : colors.textSecondary,
+      "center",
+    );
+  };
+  const drawNode = (node: GraphNode, r: Rect, state: GraphNodeState) => {
     const c = ui.ctx,
       off = !!node.locked,
       tone = off ? colors.textMuted : toneColor(node.tone ?? "primary");
@@ -650,13 +733,19 @@ export function createNodeCanvas(
       const at = new Map(p.positions ?? []);
       if (p.nodes.some((n) => !at.has(n.id))) {
         const auto = layerNodes(
-          p.nodes.map((n) => ({ id: n.id, w: nodeW, h: heightOf(n) })),
+          p.nodes.map((n) => ({
+            id: n.id,
+            w: n.size?.w ?? nodeW,
+            h: heightOf(n),
+          })),
           p.links.map((l) => ({ from: l.from.node, to: l.to.node })),
           {
             direction: options.direction,
+            nodeGap: options.nodeGap,
+            late: options.late,
             // Room for a label between two boxes, clear of the other links.
             layerGap: Math.max(
-              64,
+              options.layerGap ?? 64,
               ...p.links.map((l) =>
                 l.label ? (down ? 72 : textWidth(ui, l.label, 12) + 56) : 0,
               ),
@@ -679,6 +768,7 @@ export function createNodeCanvas(
         at,
         byId: new Map(p.nodes.map((n) => [n.id, n])),
         shift: turnShifts(p.links, at, down),
+        spread: spreadEnds(p.nodes, p.links, at, down),
       };
       if (!cache.byId.has(cursor))
         cursor =
@@ -777,7 +867,7 @@ export function createNodeCanvas(
         )
           continue;
         const nodeId = `${id}:${n.id}`;
-        drawNode(n, world, {
+        (p.render ?? drawNode)(n, world, {
           selected: p.selected === n.id,
           hovered: ui.hover === nodeId,
           pressed: isPressed(ui, nodeId),
@@ -825,17 +915,17 @@ export function createNodeCanvas(
           action: () => {
             ui.focus = focusId;
             // A second press on the chosen box opens it.
-            if (p.selected === n.id && p.onOpen) p.onOpen(n);
+            if ((p.openOnPress || p.selected === n.id) && p.onOpen) p.onOpen(n);
             else p.onSelect?.(n.id);
           },
         });
       }
-      if (flowing) {
-        ui.fluid = true;
-        ui.invalidate();
-      }
+      // Slow steps are enough here. A repaint on every frame would redraw the
+      // whole interface for as long as the diagram is open.
+      if (flowing) ui.wake(50);
     });
 
+    if (options.tools === false) return;
     const size = targetSize(ui, 28);
     const tools = [
       ["in", "plus", "Zoom in", () => zoom(1.25), view.scale >= MAX_SCALE],
@@ -872,6 +962,18 @@ export function createNodeCanvas(
     pan,
     get scale() {
       return view.scale;
+    },
+    /** Some of the diagram is outside the pane. */
+    get clipped() {
+      if (!cache?.byId.size) return false;
+      const b = bounds(),
+        s = view.scale;
+      return (
+        view.x + b.x * s < -1 ||
+        view.y + b.y * s < -1 ||
+        view.x + (b.x + b.w) * s > box.w + 1 ||
+        view.y + (b.y + b.h) * s > box.h + 1
+      );
     },
     get cursor() {
       return cursor;
