@@ -48,6 +48,9 @@ import {
   WATCH_FROM,
   watchWalk,
 } from "./walk";
+import { createStationFactory } from "../../packages/render/src/station-factory/scene";
+import { moldedLightRig } from "../../packages/render/src/molded-plastic";
+import { factoryReview } from "./factory";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
 
 const query = new URLSearchParams(location.search);
@@ -142,18 +145,30 @@ async function enter(
 /** What the server does with a call: check the reach, then the lift's own rule. */
 const ask = (id: string, deck: number) => callLift(world, "walker", id, deck);
 const route = query.get("route") === "stair" ? "stair" : "milestone";
-const walk = milestoneWalk(
-  world,
-  "walker",
-  {
-    // Through the panel, with a real press. Another person's screen has no panel.
-    choose: (id, deck) =>
-      following === "walker"
-        ? press(`station-lift-${id}-${deck}`)
-        : callLift(world, "walker", id, deck),
-  },
-  route,
+/** `?factory` shows the iron line of the Works instead, with its window. */
+const factory = query.has("factory")
+  ? factoryReview(stationId, plan, () => drawnNow, query)
+  : undefined;
+const factoryScene = createStationFactory(
+  scene,
+  root,
+  () => vessel,
+  (mesh) => moldedLightRig(scene).include([mesh]),
 );
+const walk =
+  factory?.walk ??
+  milestoneWalk(
+    world,
+    "walker",
+    {
+      // Through the panel, with a real press. Another person's screen has no panel.
+      choose: (id, deck) =>
+        following === "walker"
+          ? press(`station-lift-${id}-${deck}`)
+          : callLift(world, "walker", id, deck),
+    },
+    route,
+  );
 const watching = watchWalk(world, "watcher", "walker");
 
 // ---- Interface ----
@@ -189,6 +204,7 @@ const nearLift = () => {
 };
 const following = query.get("view") === "watcher" ? "watcher" : "walker";
 ui.draw = () => {
+  factory?.draw(ui);
   if (!world.people.has("walker") || following !== "walker") return;
   const me = world.people.get("walker")!,
     near = nearLift();
@@ -290,6 +306,7 @@ function frame(time: number) {
       localX: own.x,
       localY: own.y,
       stationWays: { visit: following, deck: own.deck, ...world.rows() },
+      factoryLines: factory?.rows,
     },
     displayed = {
       localX: from.x + (own.x - from.x) * part,
@@ -335,6 +352,7 @@ function frame(time: number) {
     place = world.people.get(following)!;
   camera.target.set(me.x, me.height + 1.08, -me.y);
   vessel.update(state, displayed, camera, dt);
+  factoryScene.update(factory?.rows, dt, Number(now) / 1000);
   const { visible } = vessel.station.rooms;
   for (const a of actors) {
     if (a === me) continue;
@@ -395,10 +413,24 @@ Object.assign(window, {
     at: () => ({ ...world.people.get("walker")!, time: ticked }),
   },
 });
-await enter("walker", "t1", ...(route === "stair" ? STAIR_START : WALK_START));
+if (factory) await enter("walker", "t1", ...factory.start);
+else
+  await enter(
+    "walker",
+    "t1",
+    ...(route === "stair" ? STAIR_START : WALK_START),
+  );
 await enter("watcher", "mechanic", ...WATCH_FROM, "walker");
 engine.resize();
 frame(0.05);
+// Models of the line come one after another.
+if (factory) {
+  for (let i = 0; i < 600; i++) {
+    await new Promise((done) => setTimeout(done, 50));
+    if (scene.meshes.some(({ name }) => name.startsWith("machine "))) break;
+  }
+  await new Promise((done) => setTimeout(done, 300));
+}
 await scene.whenReadyAsync();
 frame(0.1);
 ready = true;

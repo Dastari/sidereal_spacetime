@@ -1,3 +1,4 @@
+import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
 import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { Scene } from "@babylonjs/core/scene";
@@ -29,7 +30,11 @@ export type GroundItemLabel = GroundItem & { x: number; y: number };
 /** Runtime GLB drawn for a dropped item, or undefined for a label-only item. */
 export function groundItemMeshUrl(d: InventoryDefinition): string | undefined {
   // Sealed refills and repair materials share the authored supply case. Their labels carry the exact inventory identity.
-  if (AMMO_ITEM_IDS.includes(d.id) || REPAIR_STOCK_ITEM_IDS.includes(d.id))
+  if (
+    AMMO_ITEM_IDS.includes(d.id) ||
+    REPAIR_STOCK_ITEM_IDS.includes(d.id) ||
+    FACTORY_GOODS_IDS.includes(d.id)
+  )
     return "/assets/equipment/supply-crate.glb";
   // Wardrobe armour shows its armour-v1 part; a folded uniform has no ground mesh (label only).
   if (d.wardrobeId) {

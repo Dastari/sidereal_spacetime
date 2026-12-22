@@ -18,6 +18,7 @@ import {
 import { armouryOf, fixtureSide } from "@sidereal/sim/station-armoury";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { DbConnection, tables } from "../packages/net/src/generated";
+import { factorySmoke } from "./factory-smoke";
 import { STARTER_CATALOG, STARTER_PREFAB_ID } from "./native-starter-smoke";
 import { operatorCall, operatorSql } from "./smoke-operator";
 import {
@@ -434,7 +435,14 @@ if (process.argv[1]?.endsWith("drone-smoke.ts")) {
       `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
     );
   if (process.argv[2] === "load") await load(client, wait, operator, put, host);
-  else if (process.argv[2] === "short") {
+  else if (process.argv[2] === "factory") {
+    await stationSmoke(client, wait, operator);
+    console.log(
+      await factorySmoke(client, wait, operator, (query) =>
+        operatorSql(host, database, query),
+      ),
+    );
+  } else if (process.argv[2] === "short") {
     await stationSmoke(client, wait, operator);
     console.log(await arenaSmoke(client, wait, operator, put));
   } else

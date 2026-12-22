@@ -179,6 +179,12 @@ import {
   type FixtureAction,
   type StationSpot,
 } from "./station-arena";
+import {
+  factoryAction,
+  lookAtFactory,
+  openMachineService,
+  watchFactory,
+} from "./station-factory";
 import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -624,6 +630,12 @@ export default function App({
             () => stationSpot.current,
             () => fixture.current?.id ?? "",
           );
+        case "machine":
+          return openMachineService(
+            connection,
+            closeServicePanel,
+            () => fixture.current?.id ?? "",
+          );
         case "account":
           return openAccountService(connection, {
             name: accountName,
@@ -654,6 +666,7 @@ export default function App({
         "cargo",
         "drones",
         "armoury",
+        "machine",
       ].includes(servicePanel),
     };
     invalidate();
@@ -1239,9 +1252,17 @@ export default function App({
           y: actor.localY,
         }
       : undefined;
+  const factoryLines =
+    c && stationVisit ? [...c.db.visibleFactoryLines.iter()] : undefined;
+  const factoryHere = !!factoryLines?.length;
+  useEffect(
+    () => (c && factoryHere ? watchFactory(c) : undefined),
+    [c, factoryHere],
+  );
   const stationFixture = seated
     ? undefined
-    : stationFixtureAction(stationSpot.current);
+    : (stationFixtureAction(stationSpot.current) ??
+      factoryAction(stationSpot.current, factoryLines ?? []));
   const interactionPrompt =
     evaAction && (evaBody || !contextObject)
       ? evaAction.label
@@ -2756,9 +2777,10 @@ export default function App({
       (live.current.uiState.seated || live.current.uiState.nearStation)
     )
       useControlStation();
-    else if (live.current.storageId)
+    else if (live.current.storageId) {
+      if (current) lookAtFactory(current);
       gui.current?.openContainer(live.current.storageId);
-    else if (live.current.stationFixture) {
+    } else if (live.current.stationFixture) {
       fixture.current = live.current.stationFixture;
       setServicePanel(fixture.current.service);
       gui.current?.invalidate();
@@ -4000,6 +4022,7 @@ export default function App({
         deliverInterior && ready && c && stationVisit
           ? [...c.db.visibleDrones.iter()]
           : undefined,
+      factoryLines: deliverInterior && ready ? factoryLines : undefined,
       arenaBoard:
         c && stationVisit ? [...c.db.arenaBoard.iter()][0] : undefined,
       medkitUses,

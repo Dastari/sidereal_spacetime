@@ -4,6 +4,10 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
+import {
+  factoryStanding,
+  type FactoryLineRow,
+} from "@sidereal/sim/factory-line-client";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import type { InstalledPlacement } from "../installed-equipment";
@@ -26,6 +30,8 @@ interface StationSceneState {
   constructionDeckId?: string;
   /** Live doors, lifts and gates. Without them people open doors. */
   stationWays?: StationWaysState;
+  /** Machines and belts that stand here. */
+  factoryLines?: readonly FactoryLineRow[];
   localX?: number;
   localY?: number;
   crewmates?: readonly { localX: number; localY: number }[];
@@ -48,6 +54,7 @@ export function createStationVessel(
   } = {},
 ) {
   let live = false;
+  const standing = factoryStanding();
   const view = createStationView(scene, parent, input, {
     ...options,
     pieces: stationPiecesWithoutWays(
@@ -129,7 +136,8 @@ export function createStationVessel(
       items: readonly T[],
     ) => (live ? ways.carry(items) : items),
     walkFrame(state: StationSceneState, displayed: Displayed, dt: number) {
-      if (live) return ways.walkFrame(dt);
+      if (live)
+        return ways.walkFrame(dt, standing(input.id, state.factoryLines));
       const deck = deckOf(state);
       return deck === undefined
         ? undefined

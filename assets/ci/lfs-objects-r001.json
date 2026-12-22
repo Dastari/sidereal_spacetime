@@ -19859,6 +19859,22 @@
           "bytes": 539244
         }
       ]
+    },
+    {
+      "path": "assets/ci/goods-icons-r001-lfs.tar.xz",
+      "bytes": 38872,
+      "sha256": "99fc69950d422f337b51bab742cfea2ded8b8d642f873bb6a78107c243f17cce",
+      "status": "icons of iron ore and iron ingots (#565); CI-only copies",
+      "objects": [
+        {
+          "sha256": "04d5ad1b1c1a7e09cb662baca472c37c9b298fc5a19de208a1792f4d5008e584",
+          "bytes": 22435
+        },
+        {
+          "sha256": "f527b12de832d720d667606336d327dd39c3c446cc997fed02e0329bf6e55122",
+          "bytes": 16328
+        }
+      ]
     }
   ]
 }

@@ -20,6 +20,7 @@ import {
   type StationDoorRow,
   type StationGateRow,
   type StationLiftRow,
+  type StationStanding,
 } from "@sidereal/sim/station-ways-client";
 import { liftOf } from "@sidereal/sim/station-ways";
 import {
@@ -220,8 +221,8 @@ export function createStationWaysLink(
       );
     },
     /** Walls, doors and shafts of the deck under the feet, for prediction. */
-    walkFrame: (dt: number) =>
-      footing.frame(station, stationId, live, now, Math.min(dt, 1)),
+    walkFrame: (dt: number, standing?: StationStanding) =>
+      footing.frame(station, stationId, live, now, Math.min(dt, 1), standing),
     /** After the walk: the floor under the body where it is drawn. */
     settle(displayed: At) {
       if (rows)

@@ -239,6 +239,8 @@ import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
+import { createStationFactory } from "./station-factory/scene";
+import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { droneActions } from "./station-drones/actions";
 import type { StationWaysState } from "./station-ways-link";
 export type { StationWaysState } from "./station-ways-link";
@@ -269,6 +271,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
+  /** Machines and belts of the station, while the player can see them. */
+  factoryLines?: readonly FactoryLineRow[];
   arenaBoard?: ArenaBoardState;
   /** Live doors, lifts and gates of the station the player is on. */
   stationWays?: StationWaysState;
@@ -1138,6 +1142,12 @@ async function buildWorld(
   const groundItems = createGroundItems(scene, shipRoot);
   const repairDrones = createRepairDroneView(scene, shipRoot);
   const arenaDrones = createArenaDrones(scene, shipRoot, () => stationVessel);
+  const stationFactory = createStationFactory(
+    scene,
+    shipRoot,
+    () => stationVessel,
+    (mesh) => moldedLightRig(scene).include([mesh]),
+  );
   const graphics = createGraphicsSettings(scene);
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
@@ -2180,6 +2190,10 @@ async function buildWorld(
       camera.radius * Math.tan(camera.fov / 2),
       state.arenaBoard,
     );
+    const factoryChanged = stationFactory.update(
+      vesselPresented ? state.factoryLines : undefined,
+      dt,
+    );
     if (
       stationExteriors.update(
         state.stations ?? [],
@@ -2189,7 +2203,8 @@ async function buildWorld(
         engine.getRenderHeight(),
         viewerPoint(),
       ) ||
-      dronesChanged
+      dronesChanged ||
+      factoryChanged
     ) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -3273,6 +3288,7 @@ async function buildWorld(
       scene.onAfterAnimationsObservable.remove(combatObserver);
       repairDrones.dispose();
       arenaDrones.dispose();
+      stationFactory.dispose();
       groundItems.dispose();
       stationExteriors.dispose();
       combatAim.dispose();

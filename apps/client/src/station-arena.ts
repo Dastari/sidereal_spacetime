@@ -35,7 +35,7 @@ export interface StationSpot {
 }
 export interface FixtureAction {
   id: string;
-  service: "drones" | "armoury";
+  service: "drones" | "armoury" | "machine";
   label: string;
 }
 const structureOf = ({ station }: StationSpot) => hostedStation(station);
