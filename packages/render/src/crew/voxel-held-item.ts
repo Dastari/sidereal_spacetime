@@ -22,7 +22,11 @@ import {
 } from "../equipment/voxel-items";
 import type { createVoxelCrewVisual } from "./voxel-crew";
 import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
-import { CREW_STUDY } from "@sidereal/content/crew-study";
+import {
+  CREW_STUDY,
+  studyItemKey,
+  type StudyItem,
+} from "@sidereal/content/crew-study";
 import { createLampLight, type LampLight } from "../weapon-feel/lamp-light";
 
 type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
@@ -60,7 +64,10 @@ export function studyItemPalette(
           light: undefined,
           visor: undefined,
         }
-      : appearance,
+      : // Lamps that say what an item is or does are not part of the outfit.
+        source?.fixedGlow
+        ? { ...appearance, light: undefined, visor: undefined }
+        : appearance,
     item.id === "data-pad"
       ? {
           ...palette,
@@ -72,10 +79,8 @@ export function studyItemPalette(
   );
 }
 
-const sourceItem = (item: CrewItemDefinition) =>
-  CREW_STUDY.items[
-    `item.${item.id === "medkit" ? "med_kit" : item.id.replace(/-/g, "_")}`
-  ];
+const sourceItem = (item: CrewItemDefinition): StudyItem | undefined =>
+  CREW_STUDY.items[studyItemKey(item.id)];
 
 /** Ready/aim/fire grips follow the item; authored reload/draw/holster and seated poses release it. */
 export function crewUsesSupportGrip(clips: readonly string[]) {

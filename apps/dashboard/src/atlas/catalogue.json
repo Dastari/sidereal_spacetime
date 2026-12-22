@@ -23793,6 +23793,166 @@
     ]
   },
   {
+    "id": "crew/field-items-r001/field/ammo_box",
+    "name": "Ammo box",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/ammo_box.glb",
+    "triangles": 2238,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion",
+      "slot:visor@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/ammo_box.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/loot_crate",
+    "name": "Loot crate",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/loot_crate.glb",
+    "triangles": 1126,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/field-items-r001/field/med_kit",
+    "name": "Med kit",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/med_kit.glb",
+    "triangles": 1162,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/med_kit.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/medgun",
+    "name": "Medgun",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/medgun.glb",
+    "triangles": 1672,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:glass@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/medgun.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/multi_tool",
+    "name": "Multi tool",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/multi_tool.glb",
+    "triangles": 1762,
+    "materials": [
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/multi_tool.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/power_cell",
+    "name": "Power cell",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/power_cell.glb",
+    "triangles": 848,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/power_cell.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/repair_box",
+    "name": "Repair box",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/repair_box.glb",
+    "triangles": 1360,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ]
+  },
+  {
+    "id": "crew/field-items-r001/field/resource_canister",
+    "name": "Resource canister",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/resource_canister.glb",
+    "triangles": 1072,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion",
+      "slot:visor@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/resource_canister.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/scanner",
+    "name": "Scanner",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/scanner.glb",
+    "triangles": 1172,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion",
+      "slot:visor@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/scanner.png"
+  },
+  {
     "id": "crew/heads/v1/accessories",
     "name": "Accessories",
     "group": "Crew",

@@ -1,0 +1,166 @@
+"""Bake the inventory picture of every item model from the model file itself.
+
+python3 scripts/build_item_icons.py [KEY ...]     needs numpy and Pillow; no Blender
+
+Each picture is pinned to the checksum of the GLB it shows (packages/content/src/item-icons.catalog.json), so a test
+fails when a model changes and its picture does not. Run scripts/build_inventory_icon_bounds.py afterwards.
+"""
+from concurrent.futures import ProcessPoolExecutor
+import hashlib
+import json
+import math
+from pathlib import Path
+import struct
+import subprocess
+import sys
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+CATALOG = ROOT / "packages/content/src/item-icons.catalog.json"
+OUT = ROOT / "assets/runtime/crew/field-items-r001/icons"
+CELL_PX = 96
+SAMPLES = 3
+# Degrees to turn a model so that its best side shows; hand items show their left side.
+TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "data_pad": -90, "drone": 62, "cargo_box": 62, "shield_pack": -30}
+# Held upright in the fist, but longer than they are tall in the bag: laid down with the top forward.
+LAID = {"baton", "flashlight", "wrench", "utility_cutter"}
+TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+SLOT = {"primary": "suit_primary", "secondary": "suit_secondary", "emit_a": "emit"}
+
+
+def wanted():
+    """Every model that some item takes its picture from, with its colours and bag cells."""
+    return json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
+        import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
+        import {itemModel} from './packages/content/src/item-models';
+        import {CREW_ITEMS} from './packages/content/src/crew-items';
+        import {handheldPalette} from './packages/render/src/equipment/handheld-style';
+        const out = {};
+        for (const d of INVENTORY_DEFINITIONS) {
+          const m = itemModel(d);
+          if (!m?.key || m.packed || out[m.key]) continue;
+          const item = CREW_ITEMS.find(i => i.id === d.crewItemId);
+          const cells = item ? item.grid : d;
+          out[m.key] = {url: m.near, palette: (item && handheldPalette(item)) ?? {}, cells: [cells.width, cells.height]};
+        }
+        console.log(JSON.stringify(out));"""], cwd=ROOT))
+
+
+def triangles(path):
+    raw = path.read_bytes()
+    n = struct.unpack("<I", raw[12:16])[0]
+    g, data = json.loads(raw[20:20 + n]), raw[28 + n:]
+
+    def read(i):
+        a = g["accessors"][i]
+        v = g["bufferViews"][a["bufferView"]]
+        c, t = WIDTHS[a["type"]], np.dtype(TYPES[a["componentType"]])
+        at, stride = v.get("byteOffset", 0) + a.get("byteOffset", 0), v.get("byteStride", 0) or t.itemsize * c
+        rows = np.ndarray((a["count"], c), t, data, at, (stride, t.itemsize))
+        return rows / np.iinfo(t).max if a.get("normalized") and t != np.float32 else rows
+
+    out = []
+
+    def walk(i, parent):
+        node = g["nodes"][i]
+        x, y, z, w = node.get("rotation", [0, 0, 0, 1])
+        m = np.eye(4)
+        m[:3, :3] = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]) * np.array(node.get("scale", [1, 1, 1]))
+        m[:3, 3] = node.get("translation", [0, 0, 0])
+        m = parent @ m
+        for p in g["meshes"][node["mesh"]]["primitives"] if "mesh" in node else []:
+            at = p["attributes"]
+            pos, nor = read(at["POSITION"]) @ m[:3, :3].T + m[:3, 3], read(at["NORMAL"]) @ m[:3, :3].T
+            shade = read(at["COLOR_0"])[:, 0] if "COLOR_0" in at else np.ones(len(pos))
+            tri = read(p["indices"]).reshape(-1, 3).astype(int)
+            out.append((pos[tri], nor[tri], shade[tri], g["materials"][p["material"]]))
+        for child in node.get("children", []):
+            walk(child, m)
+
+    for root in g["scenes"][0]["nodes"]:
+        walk(root, np.eye(4))
+    return out
+
+
+def spin(axis, degrees):
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return np.array([[1, 0, 0], [0, c, -s], [0, s, c]] if axis == "x" else [[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def picture(key, path, palette, cells):
+    # Clear parts are left out: what is lit behind them is what reads at this size.
+    parts = [p for p in triangles(path) if "glass" not in p[3]["name"]]
+    turn = spin("x", 14) @ spin("z", -108 - TURN.get(key, 0)) @ spin("x", -90 if key in LAID else 0)
+    axes = lambda v: np.stack([v[..., 0], -v[..., 2], v[..., 1]], -1) @ turn.T  # noqa: E731
+    w, h = cells[0] * CELL_PX * SAMPLES, cells[1] * CELL_PX * SAMPLES
+    placed = [axes(p[0]) * 32 for p in parts]
+    every = np.concatenate([p.reshape(-1, 3) for p in placed])
+    lo, hi = every.min(0), every.max(0)
+    mid, scale = (lo + hi) / 2, 0.9 * min(w / (hi[0] - lo[0]), h / (hi[2] - lo[2]))
+    colour, depth = np.zeros((h, w, 3)), np.full((h, w), 1e9)
+    unit = lambda v: np.array(v) / np.linalg.norm(v)  # noqa: E731
+    key_light, fill = unit([-0.45, -0.65, 0.75]), unit([0.7, -0.5, 0.1])
+    for q, (_, normal, shade, material) in zip(placed, parts):
+        slot, pbr = material["name"].split(":")[1].split("@")[0], material["pbrMetallicRoughness"]
+        base, glow = np.array(pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]), np.array(material.get("emissiveFactor", [0, 0, 0]))
+        named = palette.get(SLOT.get(slot, slot))
+        if named:
+            base = np.array([(int(named[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)])
+            glow = base if glow.any() else glow
+        n, metal = axes(normal), pbr.get("metallicFactor", 0)
+        light = 0.34 + 0.22 * n[..., 2] + 1.05 * np.clip(n @ key_light, 0, 1) + 0.3 * np.clip(n @ fill, 0, 1)
+        spec = (0.55 if metal else 0.12) * np.clip(n @ unit(key_light + [0, -1, 0]), 0, 1) ** 18
+        lit = (base * (1 + 0.5 * metal)) * (light * shade)[..., None] + spec[..., None] + glow * 1.1
+        x, y, z = (q[..., 0] - mid[0]) * scale + w / 2, h / 2 - (q[..., 2] - mid[2]) * scale, q[..., 1]
+        area = (y[:, 1] - y[:, 2]) * (x[:, 0] - x[:, 2]) + (x[:, 2] - x[:, 1]) * (y[:, 0] - y[:, 2])
+        for i in np.nonzero(np.abs(area) > 1e-6)[0]:
+            x0, x1 = max(0, int(x[i].min())), min(w - 1, int(x[i].max()) + 1)
+            y0, y1 = max(0, int(y[i].min())), min(h - 1, int(y[i].max()) + 1)
+            gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+            u = ((y[i, 1] - y[i, 2]) * (gx - x[i, 2]) + (x[i, 2] - x[i, 1]) * (gy - y[i, 2])) / area[i]
+            v = ((y[i, 2] - y[i, 0]) * (gx - x[i, 2]) + (x[i, 0] - x[i, 2]) * (gy - y[i, 2])) / area[i]
+            t = 1 - u - v
+            d, box = u * z[i, 0] + v * z[i, 1] + t * z[i, 2], np.s_[y0:y1 + 1, x0:x1 + 1]
+            seen = (u >= -1e-6) & (v >= -1e-6) & (t >= -1e-6) & (d < depth[box])
+            depth[box][seen] = d[seen]
+            colour[box][seen] = (u[..., None] * lit[i, 0] + v[..., None] * lit[i, 1] + t[..., None] * lit[i, 2])[seen]
+    hit, shadow = depth < 1e8, np.zeros((h, w))
+    for reach in (0.2, 0.5, 0.9):  # Contact shade, voxels.
+        o = max(1, int(reach * scale))
+        for dx, dy in ((o, 0), (-o, 0), (0, o), (0, -o)):
+            near = np.full((h, w), 1e9)
+            near[max(0, dy):h + min(0, dy), max(0, dx):w + min(0, dx)] = depth[max(0, -dy):h + min(0, -dy), max(0, -dx):w + min(0, -dx)]
+            shadow += np.clip(np.where(near < 1e8, depth - near, 0), 0, 1.2) / 14.4
+    colour = np.clip(1 - np.exp(-1.9 * colour * (1 - 0.55 * shadow)[..., None]), 0, 1) ** (1 / 2.2)
+    shrink = lambda m: m.reshape(h // SAMPLES, SAMPLES, w // SAMPLES, SAMPLES, -1).mean((1, 3))  # noqa: E731
+    alpha = shrink(hit[..., None].astype(float))
+    rgb = shrink(colour * hit[..., None]) / np.maximum(alpha, 1e-6)
+    return Image.fromarray((np.concatenate([rgb, alpha], -1) * 255 + 0.5).astype(np.uint8), "RGBA")
+
+
+def bake(job):
+    key, spec = job
+    name = key.removeprefix("item.")
+    model = ROOT / "assets/runtime" / spec["url"].removeprefix("/assets/")
+    image = picture(name, model, spec["palette"], spec["cells"])
+    OUT.mkdir(parents=True, exist_ok=True)
+    image.save(OUT / f"{name}.png", optimize=True)
+    pin = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
+    return key, {"sha256": pin(OUT / f"{name}.png"), "model": pin(model), "cells": spec["cells"]}
+
+
+def main():
+    jobs = wanted()
+    kept = {k: v for k, v in json.loads(CATALOG.read_text())["items"].items() if k in jobs}
+    todo = [(k, v) for k, v in jobs.items() if not sys.argv[1:] or k.removeprefix("item.") in sys.argv[1:]]
+    with ProcessPoolExecutor(3) as pool:
+        kept |= dict(pool.map(bake, todo))
+    CATALOG.write_text(json.dumps({"items": dict(sorted(kept.items()))}, indent=2) + "\n")
+    print(len(todo), "pictures;", len(kept), "in the catalogue")
+
+
+if __name__ == "__main__":
+    main()

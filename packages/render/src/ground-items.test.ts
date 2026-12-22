@@ -20,7 +20,8 @@ const runtime = fileURLToPath(
   new URL("../../../assets/runtime/", import.meta.url),
 );
 const file = (url: string) =>
-  runtime + url.replace(/^\/assets\//, "").replace(/\?.*$/, "");
+  runtime +
+  decodeURIComponent(url.replace(/^\/assets\//, "").replace(/\?.*$/, ""));
 
 describe("ground item meshes", () => {
   it("every dropped item resolves to a published runtime GLB or is label-only", () => {
@@ -31,18 +32,21 @@ describe("ground item meshes", () => {
     expect(missing).toEqual([]);
   });
 
-  it("r001 handhelds and the legacy items upgraded to them show their in-hand art", () => {
+  it("shows a dropped item as the model it has in the hand", () => {
     const byId = (id: string) =>
       groundItemMeshUrl(INVENTORY_DEFINITIONS.find((d) => d.id === id)!);
     expect(byId("carbine")).toBe(
-      "/assets/crew/items/r001/compact-carbine.lod1.glb",
+      "/assets/crew/study-v2-r003/items/compact_carbine.lod1.glb",
     );
-    expect(byId("flashlight")).toBe(
-      "/assets/crew/items/r001/flashlight.lod1.glb",
+    expect(byId("medkit")).toBe(
+      "/assets/crew/field-items-r001/field/med_kit.lod1.glb",
     );
-    for (const id of [...AMMO_ITEM_IDS, ...REPAIR_STOCK_ITEM_IDS])
-      expect(byId(id)).toBe("/assets/equipment/supply-crate.glb");
-    expect(byId("power-cell")).toBe("/assets/equipment/power-cell.glb");
+    expect(new Set(AMMO_ITEM_IDS.map(byId))).toEqual(
+      new Set(["/assets/crew/field-items-r001/field/ammo_box.lod1.glb"]),
+    );
+    expect(new Set(REPAIR_STOCK_ITEM_IDS.map(byId))).toEqual(
+      new Set(["/assets/crew/field-items-r001/field/repair_box.lod1.glb"]),
+    );
   });
 
   afterEach(() => vi.restoreAllMocks());

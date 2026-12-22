@@ -36,10 +36,8 @@ import { drawServiceChoice } from "./service-window";
 import { CanvasUI, palette } from "./toolkit";
 import { drawGroundLoot } from "./ground-loot";
 import { createRackInventory } from "./rack-inventory";
-import {
-  handheldGridIconUrl,
-  inventoryDefinition,
-} from "@sidereal/content/inventory";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { itemModel } from "@sidereal/content/item-models";
 import {
   freightPaintKey,
   freightPaintWeights,
@@ -313,7 +311,10 @@ export function createComponentGallery(
         { id: "scanner", name: "Scanner", compatible: true },
         { id: "data-pad", name: "Data pad", compatible: true },
         { id: "drone", name: "Drone", compatible: false },
-      ].map((item) => ({ ...item, icon: handheldGridIconUrl(item.id) })),
+      ].map((item) => ({
+        ...item,
+        icon: itemModel(inventoryDefinition(item.id))!.icon!,
+      })),
     }),
     (id, slot) => {
       if (slot < 0) rackSlots[rackSlots.indexOf(id)] = null;

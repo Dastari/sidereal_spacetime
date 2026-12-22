@@ -1,0 +1,325 @@
+{
+  "revision": "field-items-r001",
+  "status": "look approved by the owner 2026-12-23",
+  "sourceCommit": "c27b210c7f6cea401cd857b77c076f573da00ea6",
+  "items": {
+    "item.ammo_box": {
+      "files": {
+        "lod0": {
+          "file": "field/ammo_box.glb",
+          "sha256": "bf87fbc22ea6e6534e887208c323e37d3274470156ed5959d51c9c99efe78b5f",
+          "bytes": 162528,
+          "tris": 2238
+        },
+        "lod1": {
+          "file": "field/ammo_box.lod1.glb",
+          "sha256": "59d23fe07c4f8cc76dfb48789897fc328d5d1a9614b58a7ad8aeab75c088f021",
+          "bytes": 61612,
+          "tris": 712
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#c9a25e",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#59633f",
+        "accent": "#c8602a",
+        "emit": "#ffa53a",
+        "emit_b": "#ffa53a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.loot_crate": {
+      "files": {
+        "lod0": {
+          "file": "field/loot_crate.glb",
+          "sha256": "e96e1eeaca367e35689f975b4acd6cc4546b5fecd5859072dafe3e4ae297a3ca",
+          "bytes": 97464,
+          "tris": 1126
+        },
+        "lod1": {
+          "file": "field/loot_crate.lod1.glb",
+          "sha256": "7403b924491340fee6019deba27ffc63d8e01a9a69b2664f0335b3b9d58bfd32",
+          "bytes": 57140,
+          "tris": 602
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#d2cfc6",
+        "accent": "#a93226",
+        "emit": "#ffae48",
+        "emit_b": "#ffae48"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.med_kit": {
+      "class": "carry",
+      "two_handed": false,
+      "holster": "belt",
+      "files": {
+        "lod0": {
+          "file": "field/med_kit.glb",
+          "sha256": "97011df67a85fa88154054cd50da6ede76db0df3e613f8e1a070d439075226e1",
+          "bytes": 98540,
+          "tris": 1162
+        },
+        "lod1": {
+          "file": "field/med_kit.lod1.glb",
+          "sha256": "234965b83326c4b431807a0df6dbba67b4ab10d97d4794fcbb94ca36383075c6",
+          "bytes": 49368,
+          "tris": 510
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#dcdad2",
+        "accent": "#1c7f72",
+        "emit": "#2ff0a4",
+        "emit_b": "#2ff0a4"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.medgun": {
+      "class": "pistol",
+      "two_handed": false,
+      "holster": "hip.R",
+      "files": {
+        "lod0": {
+          "file": "field/medgun.glb",
+          "sha256": "5b7102147159dea16f0de50a04ef0def01562c0c5f5c1d701722eaa0de4618a6",
+          "bytes": 131696,
+          "tris": 1672
+        },
+        "lod1": {
+          "file": "field/medgun.lod1.glb",
+          "sha256": "50c01c522eb11af5247a7d4ac41f9a6866bfc4cb649c0935e41edba3942879ad",
+          "bytes": 57820,
+          "tris": 576
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#dcdad2",
+        "accent": "#1c7f72",
+        "emit": "#2ff0a4",
+        "emit_b": "#2ff0a4"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.multi_tool": {
+      "class": "tool",
+      "two_handed": false,
+      "holster": "hip.R",
+      "files": {
+        "lod0": {
+          "file": "field/multi_tool.glb",
+          "sha256": "e5a16a018e2c6b916f94104034e7a9f9a163aa4d408dda7ec1896fd0b5fcfd78",
+          "bytes": 134716,
+          "tris": 1762
+        },
+        "lod1": {
+          "file": "field/multi_tool.lod1.glb",
+          "sha256": "1f16b517dcdd45cfa54ab4af390cc3a323c6998a5db67ed2d2836f4cafeca27e",
+          "bytes": 58440,
+          "tris": 578
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#d99420",
+        "accent": "#b4441c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.power_cell": {
+      "files": {
+        "lod0": {
+          "file": "field/power_cell.glb",
+          "sha256": "1e208fff28e16facb6b2b7c6185a774088e63648c17bc8a4ee8971d718e3cbad",
+          "bytes": 68900,
+          "tris": 848
+        },
+        "lod1": {
+          "file": "field/power_cell.lod1.glb",
+          "sha256": "fdc326cba303e224418d69a8ed9afcfcff6c1ceb078765e856961897e0306c8c",
+          "bytes": 28448,
+          "tris": 292
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#d6d4cc",
+        "accent": "#d99420",
+        "emit": "#35c4ff",
+        "emit_b": "#35c4ff"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.repair_box": {
+      "files": {
+        "lod0": {
+          "file": "field/repair_box.glb",
+          "sha256": "85e1946855c157c4095dc73f2ad856c8cd53397455a0e9a6a8de0985c07e11ae",
+          "bytes": 79896,
+          "tris": 1360
+        },
+        "lod1": {
+          "file": "field/repair_box.lod1.glb",
+          "sha256": "5db962cc589475e8f097fe008e7b1d3023a54cb270d2770f3ae80246bac65dd3",
+          "bytes": 41208,
+          "tris": 482
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#d99420",
+        "accent": "#b4441c",
+        "emit": "#2ff0a4",
+        "emit_b": "#ffa53a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.resource_canister": {
+      "files": {
+        "lod0": {
+          "file": "field/resource_canister.glb",
+          "sha256": "8e82c016c130c35fcac7adf25430f02d2386fbfcda67fa84bf7c590299979e4e",
+          "bytes": 75512,
+          "tris": 1072
+        },
+        "lod1": {
+          "file": "field/resource_canister.lod1.glb",
+          "sha256": "660e510663d2edf8eaba5a1820c4c280ddac00e9d76029f91c896dd76eac2535",
+          "bytes": 30672,
+          "tris": 300
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#b4501f",
+        "accent": "#d6d4cc",
+        "emit": "#ffa53a",
+        "emit_b": "#ff9a2a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.scanner": {
+      "class": "device",
+      "two_handed": false,
+      "holster": "belt",
+      "files": {
+        "lod0": {
+          "file": "field/scanner.glb",
+          "sha256": "51c5f4a2788dabb7211dc108b12064e495038559ba31794a84233e066d2068c9",
+          "bytes": 99056,
+          "tris": 1172
+        },
+        "lod1": {
+          "file": "field/scanner.lod1.glb",
+          "sha256": "d197966489d3fb0bd2b63891c4751c945d15bf94e56ebed7912409684781b486",
+          "bytes": 45744,
+          "tris": 424
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#5d7f9c",
+        "accent": "#d9a441",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    }
+  }
+}

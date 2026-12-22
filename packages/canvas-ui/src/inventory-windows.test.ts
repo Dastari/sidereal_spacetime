@@ -22,6 +22,7 @@ import {
   characterEquipmentFromInventory,
   INVENTORY_DEFINITIONS,
 } from "@sidereal/content/inventory";
+import { itemModel } from "@sidereal/content/item-models";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { crewStudyEquipment } from "@sidereal/content/crew-study";
@@ -1101,12 +1102,12 @@ test("each shipped revision has a supply glyph or a non-empty image crop, includ
     expect(bottom).toBeGreaterThan(top);
   }
   const medkit = INVENTORY_DEFINITIONS.find((d) => d.id === "medkit")!;
-  expect(inventoryIconUrl(medkit)).toContain(
-    "/icons/grid/medkit.png?revision=",
-  );
-  expect(inventoryIconUrl({ ...medkit, iconUrl: undefined })).toBe(
-    "/assets/equipment/icons/medkit.png",
-  );
+  // Older pins name the first pictures, or none: both show the model of today.
+  const today = itemModel(medkit)!.icon;
+  expect(inventoryIconUrl(medkit)).toBe(today);
+  expect(inventoryIconUrl({ ...medkit, iconUrl: undefined })).toBe(today);
+  const override = "/assets/crew/custom.png?revision=7";
+  expect(inventoryIconUrl({ ...medkit, iconUrl: override })).toBe(override);
 });
 
 test("older wardrobe pins reconstruct published URLs without replacing explicit icon revisions", () => {

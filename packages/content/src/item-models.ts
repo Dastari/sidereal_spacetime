@@ -1,0 +1,83 @@
+/**
+ * The one model of every item: in the hand, on the floor, in the air, on a shelf, and the source of
+ * its picture. Pictures are baked from the same file by scripts/build_item_icons.py, which pins them
+ * to its checksum. Clothing and armour are drawn from the worn crew parts instead.
+ */
+import icons from "./item-icons.catalog.json";
+import {
+  CREW_STUDY,
+  FIELD_ITEMS,
+  crewStudyPartFile,
+  crewStudyUrl,
+  studyItemKey,
+  type StudyItem,
+} from "./crew-study";
+import {
+  INVENTORY_DEFINITIONS,
+  REPAIR_STOCK_ITEM_IDS,
+  type InventoryDefinition,
+} from "./inventory";
+import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
+import { AMMO_ITEM_IDS } from "./weapon-ammunition";
+
+export interface ItemModel {
+  /** Entry in `CREW_STUDY.items`; undefined for the worn backpack. */
+  key?: string;
+  near: string;
+  far: string;
+  /** Picture of this model. Absent when the picture is drawn in code or shows what the box holds. */
+  icon?: string;
+  item?: StudyItem;
+  /** A box whose picture shows the contents. */
+  packed?: true;
+}
+
+/** Items that are never held, by the model that shows them. Ammunition and repair stock are packed
+ * goods: their box says the kind, and their picture shows the contents. */
+const GOODS: ReadonlyMap<string, { key: string; packed?: true }> = new Map([
+  ["power-cell", { key: "item.power_cell" }],
+  ["resource-canister", { key: "item.resource_canister" }],
+  ...SHIP_AMMO_DEFINITIONS.map(
+    (d) => [d.id, { key: "item.ammo_box" }] as const,
+  ),
+  ...AMMO_ITEM_IDS.map(
+    (id) => [id, { key: "item.ammo_box", packed: true }] as const,
+  ),
+  ...REPAIR_STOCK_ITEM_IDS.map(
+    (id) => [id, { key: "item.repair_box", packed: true }] as const,
+  ),
+]);
+const ICONS: Readonly<Record<string, { sha256: string }>> = icons.items;
+
+export const itemIconUrl = (key: string) =>
+  `/assets/crew/${FIELD_ITEMS.revision}/icons/${key.replace("item.", "")}.png?v=${ICONS[key].sha256.slice(0, 8)}`;
+
+export function itemModel(d: {
+  id: string;
+  crewItemId?: string;
+}): ItemModel | undefined {
+  if (d.id === "field-pack") {
+    const { file } = crewStudyPartFile("back.engineer", false)!;
+    return { near: crewStudyUrl(file), far: crewStudyUrl(file) };
+  }
+  const goods = GOODS.get(d.id);
+  const key = d.crewItemId ? studyItemKey(d.crewItemId) : goods?.key;
+  const item = key ? CREW_STUDY.items[key] : undefined;
+  if (!key || !item) return undefined;
+  return {
+    key,
+    near: crewStudyUrl(item.files.lod0.file),
+    far: crewStudyUrl(item.files.lod1.file),
+    icon: !goods?.packed && ICONS[key] ? itemIconUrl(key) : undefined,
+    item,
+    packed: goods?.packed,
+  };
+}
+
+const CODE = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d.iconUrl]));
+/** The picture of an item's model, unless a published revision names another one. */
+export function itemModelIcon(d: InventoryDefinition): string | undefined {
+  return !d.iconUrl || d.iconUrl === CODE.get(d.id)
+    ? itemModel(d)?.icon
+    : undefined;
+}

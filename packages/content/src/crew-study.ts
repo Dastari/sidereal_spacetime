@@ -5,6 +5,7 @@ import guns from "./military-guns.catalog.json";
 import legends from "./legendary-guns.catalog.json";
 import type { WeaponLights } from "./weapon-lights";
 import evaPack from "./crew-eva-pack.catalog.json";
+import fieldItems from "./field-items.catalog.json";
 import { characterComponent } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { ROLE_HELMETS, type VisorContract } from "./eva-rating";
@@ -52,7 +53,11 @@ export type StudyItem = {
   lights?: WeaponLights;
   /** Bespoke colours and glow, never replaced by the wearer's own. */
   ownColours?: boolean;
+  /** Lamps and energy keep their own colours whoever holds it. */
+  fixedGlow?: boolean;
 };
+/** Game-owned items beside the pinned study. One with a study name takes its place. */
+export const FIELD_ITEMS = fieldItems;
 /** Game-owned guns beside the pinned study, drawn and held the same way. */
 export const MILITARY_GUN_CATALOG = guns;
 export const LEGENDARY_GUN_CATALOG = legends;
@@ -69,7 +74,7 @@ export const crewAdditionRevision = (file: string) =>
   additions.find((a) => Object.hasOwn(a.packs, file))?.revision;
 export const CREW_STUDY = {
   ...raw,
-  items: { ...raw.items, ...guns.items, ...legends.items },
+  items: { ...raw.items, ...guns.items, ...legends.items, ...fieldItems.items },
   parts: {
     ...raw.parts,
     ...evaPack.parts,
@@ -133,12 +138,18 @@ export const crewStudyUrl = (file: string) => {
   if (pack) return pack;
   const revision = Object.hasOwn(CREW_REFIT.files, file)
     ? CREW_REFIT.revision
-    : (GUN_FILES.get(file) ?? crewAdditionRevision(file));
+    : (GUN_FILES.get(file) ??
+      (file.startsWith("field/")
+        ? FIELD_ITEMS.revision
+        : crewAdditionRevision(file)));
   return (
     (revision ? `/assets/crew/${revision}/` : CREW_STUDY_BASE) +
     file.split("/").map(encodeURIComponent).join("/")
   );
 };
+/** Catalogue key of a crew item's model. */
+export const studyItemKey = (crewItemId: string) =>
+  `item.${crewItemId === "medkit" ? "med_kit" : crewItemId.replace(/-/g, "_")}`;
 export type StudyPartRequest = { id: string; regions?: string[] };
 
 export function crewStudyPartFile(
