@@ -175,6 +175,7 @@ function parts(
     role?: string;
     placed?: boolean;
   }[],
+  rooms = map,
 ) {
   const positions: number[] = [],
     normals: number[] = [],
@@ -189,14 +190,14 @@ function parts(
     ranges.push({ first: indices.length / 3, count: 2, role, placed });
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
-  const sorted = sortTriangles(map, indices, positions, ranges, { normals });
+  const sorted = sortTriangles(rooms, indices, positions, ranges, { normals });
   const seenFrom = (part: number) => {
     const run = sorted.runs.find(
       (r) => r.first <= part * 2 && part * 2 < r.first + r.count,
     )!;
     return run.group === ALWAYS
       ? "always"
-      : sorted.groups[run.group].map((i) => map.ids[i]);
+      : sorted.groups[run.group].map((i) => rooms.ids[i]);
   };
   return { sorted, seenFrom, indices };
 }
@@ -279,6 +280,27 @@ describe("ship triangles by room", () => {
     expect(seenFrom(6)).toEqual(["b"]);
     expect(seenFrom(7)).toBe("always");
     expect(seenFrom(8)).toBe("always");
+  });
+
+  it("leaves no stub of a wall between two hidden rooms at the corner of a shown one", () => {
+    const up: [number, number, number] = [0, 0, 1];
+    // The wall between "left" and "right" meets the long wall of "hall" at (4, 4).
+    const corner = createRoomMap([
+      room("hall", 0, 0, 8, 4),
+      room("left", 0, 4, 4, 8),
+      room("right", 4, 4, 8, 8),
+    ]);
+    const { seenFrom } = parts(
+      [
+        { corners: floor(3.9, 4.1, 4.1, 5, 1.75), normal: up, role: "wall" },
+        { corners: floor(3.9, 3.9, 4.1, 4.1, 1.75), normal: up, role: "wall" },
+        { corners: floor(2, 3.9, 3.9, 4.1, 1.75), normal: up, role: "wall" },
+      ],
+      corner,
+    );
+    expect(seenFrom(0)).toEqual(["left", "right"]);
+    expect(seenFrom(1)).toContain("hall");
+    expect(seenFrom(2)).toEqual(["hall", "left"]);
   });
 
   it("packs exactly the drawn triangles and keeps the source untouched", () => {

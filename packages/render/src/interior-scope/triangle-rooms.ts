@@ -4,6 +4,10 @@ import type { RoomMap } from "./room-map";
 export const COVER_HEIGHT_M = 1.74;
 /** Reach across a wall from its face or its top to the room beside it. */
 const WALL_REACH_M = 0.35;
+/** A flat wall piece longer than this runs along its wall, and only the rooms at its sides see it. */
+const WALL_RUN_M = 0.4;
+/** Reach from a short piece, such as the block where walls meet, to the rooms that touch it. */
+const WALL_BLOCK_REACH_M = 0.2;
 /** Reach through an exterior wall from its cabin face to open space. */
 const HULL_REACH_M = 0.95;
 /** A fitted placement larger than this is a run (pipes, cables): sort it triangle by triangle. */
@@ -165,12 +169,23 @@ export function sortTriangles(
       else if (!seen.includes(room)) seen.push(room);
     };
     if (across < 0.7) {
-      // Wall tops, sills and lintels are part of the outline of every room beside them.
+      // Wall tops, sills and lintels are part of the outline of every room beside them. Looking
+      // along the wall as well would leave stubs of it standing in the covers past each corner.
+      const spanX = Math.max(p[0], p[3], p[6]) - Math.min(p[0], p[3], p[6]),
+        spanY = Math.max(p[2], p[5], p[8]) - Math.min(p[2], p[5], p[8]);
+      const block = Math.max(spanX, spanY) < WALL_RUN_M;
+      const reach = block ? WALL_BLOCK_REACH_M : WALL_REACH_M,
+        reachX = !block && spanX > spanY * 1.5 ? 0 : reach,
+        reachY = !block && spanY > spanX * 1.5 ? 0 : reach;
       samples((x, y) => {
-        look(x + WALL_REACH_M, y);
-        look(x - WALL_REACH_M, y);
-        look(x, y + WALL_REACH_M);
-        look(x, y - WALL_REACH_M);
+        if (reachX) {
+          look(x + reachX, y);
+          look(x - reachX, y);
+        }
+        if (reachY) {
+          look(x, y + reachY);
+          look(x, y - reachY);
+        }
         return !outside;
       });
       return outside ? ALWAYS : groupOf(seen);

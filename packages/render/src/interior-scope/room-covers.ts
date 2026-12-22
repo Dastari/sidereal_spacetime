@@ -10,15 +10,18 @@ import type { RoomMap } from "./room-map";
 import { COVER_HEIGHT_M } from "./triangle-rooms";
 
 type Colour = readonly [number, number, number];
-/** Calm navy, a light line along the walls you can see, and a shut door on that line. */
-const COVER: Colour = [0.0075, 0.012, 0.027];
-const LINE: Colour = [0.2, 0.27, 0.4];
-const DOOR: Colour = [0.72, 0.13, 0.09];
+/**
+ * Calm navy, a light line along the walls you can see, and a shut door on that line. Screen (sRGB)
+ * values: the final image processing turns a plain material's output into light by itself.
+ */
+const COVER: Colour = [0.085, 0.115, 0.185];
+const LINE: Colour = [0.46, 0.56, 0.74];
+const DOOR: Colour = [0.93, 0.31, 0.25];
 const STEP_M = 0.25;
 /** The line runs just inside the wall top. */
 const LINE_FROM_M = 0.16;
-const LINE_TO_M = 0.21;
-const DOOR_TO_M = 0.27;
+const LINE_TO_M = 0.23;
+const DOOR_TO_M = 0.31;
 
 /** Flat cover over rooms, in ship-local renderer axes. */
 export function coverGeometry(

@@ -8,8 +8,8 @@ import { BOW_HOSTS } from "./bow-fixtures";
  * a static SceneState stands the crew at the ship centre.
  *
  * Query: ?prefab=<id>&interior=1|0&inspect=1 (3/4 flight camera)&x=&y= (crew, ship metres)
- * &visitor=1: the crew is a visitor who sees only the rooms the server would list from that place
- *   (window.__prefabMove(x, y) walks them and answers again).
+ * &visitor=1: the crew is a visitor who sees only the rooms the server would list from that place;
+ *   any other value is the owner. window.__prefabMove(x, y) walks them and answers again.
  * Sets window.__prefabReady once the world has rendered a few frames; __prefabError on failure;
  * __prefabMetrics = [{ id, meshes, drawCalls }].
  */
@@ -304,14 +304,17 @@ async function main() {
       },
     });
   }
-  if (q.get("visitor") === "1") {
+  if (q.has("visitor")) {
     const rooms = visitorRooms(construction, doc);
     const answer = () => {
-      state.interiorScope = {
-        instanceId: construction.layout.id,
-        deckId: "deck-0",
-        visibleRooms: rooms(state.localX, state.localY),
-      };
+      state.interiorScope =
+        q.get("visitor") === "1"
+          ? {
+              instanceId: construction.layout.id,
+              deckId: "deck-0",
+              visibleRooms: rooms(state.localX, state.localY),
+            }
+          : undefined;
     };
     answer();
     Object.assign(window, {
