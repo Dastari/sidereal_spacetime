@@ -45,6 +45,12 @@ const PRIMARY: Record<string, string> = {
   shipCell: "shipId",
   spaceContacts: "observerId",
   shipPowerLevel: "shipId",
+  shipBurnerShown: "shipId",
+  shipFuelShown: "shipId",
+  shipTanksShown: "shipId",
+  shipJetsShown: "shipId",
+  shipEnginesShown: "shipId",
+  scannerSight: "observerId",
 };
 const FIELD: Record<string, string> = {
   by_owner: "owner",
