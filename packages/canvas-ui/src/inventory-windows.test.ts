@@ -94,11 +94,8 @@ test("a dense ground pile keeps pickup labels separate and inside a compact view
   expect(labels.mock.calls.some(([text]) => text.includes("more nearby"))).toBe(
     true,
   );
-  expect(labels.mock.calls.some(([text]) => text === "SURVEY SCANNER")).toBe(
-    true,
-  );
   expect(labels.mock.calls.some(([text]) => text === "Survey scanner")).toBe(
-    false,
+    true,
   );
 });
 test("ground backpack offers a separate Equip/Swap action and retains ordinary pickup", () => {
@@ -481,6 +478,40 @@ test("inventory-first and character-first both find nonoverlapping space without
     expect(a.w).toBe(440);
     expect(b.w).toBe(620);
   }
+});
+test("a storage window is as large as its contents need", () => {
+  const { board, draw, hit, state } = fixture();
+  const size = (width: number, height: number) => {
+    Object.assign(
+      state.containers.find((c) => c.id === "crate")!,
+      {
+        width,
+        height,
+      },
+    );
+    board.close();
+    board.open("crate");
+    draw();
+    draw();
+    return hit("crate-surface").rect;
+  };
+  const small = size(4, 2),
+    wide = size(12, 4);
+  expect(small.w).toBe(440);
+  expect(wide.w).toBe(620);
+  expect(wide.h).toBeGreaterThan(small.h);
+  // Tall contents stop at the screen and scroll.
+  expect(size(8, 40).h).toBeLessThanOrEqual(640);
+});
+test("Take all is drawn whole, below the title bar of its window", () => {
+  const { board, draw, hit } = fixture();
+  board.open("crate");
+  draw();
+  draw();
+  const top = hit("crate-surface").rect.y;
+  // A clipped control keeps only the part inside the window's contents.
+  expect(hit("take-all-crate").rect.h).toBeGreaterThanOrEqual(34);
+  expect(hit("take-all-crate").rect.y).toBeGreaterThan(top + 50);
 });
 test("dragging onto the Backpack tab targets that container without switching first", () => {
   const { board, draw, hit, actions, state } = fixture();
@@ -1827,7 +1858,7 @@ test("storage and backpack share smaller desktops in either order and still acce
     expect(hit("crate-surface").rect.x).toBe(before + dx);
     board.toggle("inventory");
     draw();
-    expect(hit("crate-surface").rect.w).toBe(620);
+    expect(hit("crate-surface").rect.w).toBe(440);
   }
 });
 

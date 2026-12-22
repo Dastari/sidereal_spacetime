@@ -238,6 +238,10 @@ import {
 } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
+import {
+  stationPiecesFromKit,
+  stationPiecesOrPlain,
+} from "./station-kit/game-kit";
 import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
@@ -646,6 +650,7 @@ async function buildWorld(
       )
     : undefined;
   const stationExteriors = createStationExteriors(scene, {
+    pieces: () => stationPiecesFromKit(true),
     onError: (error) => console.warn("station exterior unavailable", error),
     crew: (root) =>
       createRemoteCrew(scene, root, {
@@ -768,7 +773,9 @@ async function buildWorld(
           for (const mesh of imported.meshes) mesh.setEnabled(false);
       }
     } else if (options.station) {
-      stationVessel = createStationVessel(scene, vesselRoot, options.station);
+      stationVessel = createStationVessel(scene, vesselRoot, options.station, {
+        pieces: await stationPiecesOrPlain(),
+      });
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
       disposeConstruction = stationVessel.dispose;
@@ -2521,7 +2528,9 @@ async function buildWorld(
         let prefab: PrefabShipViewHandle | undefined;
         try {
           loaded = input.station
-            ? createStationVessel(scene, root, input.station)
+            ? createStationVessel(scene, root, input.station, {
+                pieces: await stationPiecesOrPlain(),
+              })
             : input.constructionEgress
               ? await loadNativeStairEgress(
                   scene,

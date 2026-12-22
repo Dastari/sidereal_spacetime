@@ -1,4 +1,5 @@
 import { SHARED_SYSTEM_MAX_SHIPS } from "@sidereal/content/shared-system";
+import { addShipMotion } from "./ship-place";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import type { ConstructionFlightContext } from "./construction-flight-authority";
 import {
@@ -64,7 +65,7 @@ export function insertQualifiedFlightPlan(
     throw Error("Flight plan differs from exact qualified reconstruction");
   // No write above this point. All errors below propagate to DB transaction rollback.
   ctx.db.ship.insert({ ...plan.ship, owner: ctx.sender });
-  ctx.db.shipWorldMotion.insert(plan.motion);
+  addShipMotion(ctx.db, plan.motion);
   const s = plan.station;
   ctx.db.station.insert({
     id: s.id,

@@ -61,12 +61,37 @@ export interface StationSink {
     palette?: number;
     indices: ArrayLike<number>;
   }): void;
+  /** A lamp that `light` may use. Draws nothing. */
+  lamp?(at: Point3, watts: number, slot: StationSlot, palette?: number): void;
   /** The same sink with its origin moved and turned (radians, about Z). */
   at(x: number, y: number, z?: number, turn?: number): StationSink;
 }
 
+/** A lamp in the frame of the finished mesh. */
+export interface StationLamp {
+  at: Point3;
+  watts: number;
+  slot: StationSlot;
+  row: number;
+}
+export type StationLight = Omit<StationLamp, "slot" | "row"> & {
+  /** Linear, the strongest part 1. */
+  color: readonly [number, number, number];
+};
+/** A lamp lights nothing beyond this distance, metres. */
+const LAMP_REACH_M = 8;
+const LAMP_GAIN = 0.34;
+
 export interface StationGeometry extends StationSink {
   readonly triangles: number;
+  readonly lamps: readonly StationLamp[];
+  /**
+   * Bakes light into the vertex colours, once, before `build`: `ambient` of the
+   * scene's own light, and the lamps around. It costs no light and no draw.
+   */
+  light(lights: readonly StationLight[], ambient: number): void;
+  /** Vertex colours as they stand, four numbers each. */
+  shades(): readonly number[];
   build(name: string, scene: Scene): Mesh | undefined;
 }
 
@@ -77,7 +102,8 @@ export function createStationGeometry(palette: number): StationGeometry {
     uvs: number[] = [],
     paints: number[] = [],
     colors: number[] = [],
-    indices: number[] = [];
+    indices: number[] = [],
+    lamps: StationLamp[] = [];
 
   function sink(ox: number, oy: number, oz: number, turn: number): StationSink {
     const c = Math.cos(turn),
@@ -262,6 +288,14 @@ export function createStationGeometry(palette: number): StationGeometry {
             first + part.indices[i + 1]!,
           );
       },
+      lamp([x, y, z], watts, slot, row = palette) {
+        lamps.push({
+          at: [ox + x * c - y * s, oz + z, -(oy + x * s + y * c)],
+          watts,
+          slot,
+          row,
+        });
+      },
       at: (x, y, z = 0, by = 0) =>
         sink(ox + x * c - y * s, oy + x * s + y * c, oz + z, turn + by),
     };
@@ -270,6 +304,52 @@ export function createStationGeometry(palette: number): StationGeometry {
     ...sink(0, 0, 0, 0),
     get triangles() {
       return indices.length / 3;
+    },
+    lamps,
+    shades: () => colors,
+    light(lights, ambient) {
+      // Lamps by the squares of a grid, so a vertex asks only those near it.
+      const grid = new Map<string, StationLight[]>(),
+        cell = (v: number) => Math.floor(v / LAMP_REACH_M);
+      for (const light of lights)
+        for (let i = -1; i <= 1; i++)
+          for (let j = -1; j <= 1; j++) {
+            const key = `${cell(light.at[0]) + i},${cell(light.at[2]) + j}`,
+              list = grid.get(key);
+            if (list) list.push(light);
+            else grid.set(key, [light]);
+          }
+      let key = "",
+        near: StationLight[] = [],
+        cx = NaN,
+        cz = NaN;
+      for (let v = 0; v < positions.length; v += 3) {
+        const x = positions[v]!,
+          y = positions[v + 1]!,
+          z = positions[v + 2]!,
+          sum = [ambient, ambient, ambient];
+        if (cell(x) !== cx || cell(z) !== cz) {
+          key = `${(cx = cell(x))},${(cz = cell(z))}`;
+          near = grid.get(key) ?? [];
+        }
+        for (const { at, watts, color } of near) {
+          const dx = at[0] - x,
+            dy = at[1] - y,
+            dz = at[2] - z,
+            square = dx * dx + dy * dy + dz * dz,
+            edge = 1 - square / (LAMP_REACH_M * LAMP_REACH_M);
+          if (edge <= 0) continue;
+          const facing =
+            (dx * normals[v]! + dy * normals[v + 1]! + dz * normals[v + 2]!) /
+            Math.sqrt(square + 1e-6);
+          // A lamp is a bar, not a point: faces along it still catch some.
+          const lit = facing * 0.75 + 0.25;
+          if (lit <= 0) continue;
+          const share = (LAMP_GAIN * watts * lit * edge * edge) / (square + 1);
+          for (let k = 0; k < 3; k++) sum[k]! += share * color[k]!;
+        }
+        for (let k = 0; k < 3; k++) colors[(v / 3) * 4 + k]! *= sum[k]!;
+      }
     },
     build(name, scene) {
       if (!indices.length) return undefined;
