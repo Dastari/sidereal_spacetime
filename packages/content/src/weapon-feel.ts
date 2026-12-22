@@ -609,7 +609,7 @@ export const LEGEND_FEEL: Readonly<Record<string, LegendFeel>> = {
     over: {
       color: "#ff9a2e",
       flash: {
-        sizeM: 0.36,
+        sizeM: 0.25,
         lifeS: 0.06,
         sparks: 7,
         plumeM: 0.72,
