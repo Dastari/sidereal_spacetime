@@ -1,11 +1,12 @@
 /** The real game HUD over a still picture, on invented data: no sign-in, server or world.
  *
  * ?kit=full|empty|bare|none  ?open=inventory,character  ?pending  ?offline  ?touch  ?reject
+ * ?bay=working|parts|paused|ready|full|stalled   a repair bay; review.openBay() opens it
  */
 import { createGameUI, type GameUIState } from "@sidereal/canvas-ui";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
-import { fixtureInventory, RHEA } from "./fixtures";
+import { fixtureBay, fixtureInventory, RHEA } from "./fixtures";
 
 const query = new URLSearchParams(location.search);
 const log: string[] = [];
@@ -18,6 +19,11 @@ CanvasUI.prototype.paint = function (this: CanvasUI) {
   return paint.call(this);
 };
 let inventory = fixtureInventory(query.get("kit") ?? "full");
+if (query.has("bay"))
+  inventory = {
+    ...inventory,
+    ...fixtureBay(query.get("bay")!, inventory),
+  };
 let error = query.get("error") ?? "";
 const connected = !query.has("offline");
 const state = (): GameUIState => ({
@@ -129,6 +135,22 @@ const game = createGameUI(
       dropItem: (id) => log.push("drop:" + id),
       assignHotbar: (slot, id) => log.push(`hotbar:${slot}:${id}`),
       activateHotbar: (slot) => log.push("activate:" + slot),
+      transferRepairStock: ({ definitionId, itemId, quantity }) =>
+        commit("repair-stock:" + definitionId, () => {
+          const bay = inventory.repairBays![0];
+          const stock = JSON.parse(bay.stockJson);
+          stock[definitionId] =
+            (stock[definitionId] ?? 0) + (itemId ? quantity : -quantity);
+          inventory.repairBays = [
+            {
+              ...bay,
+              revision: bay.revision + 1n,
+              stockJson: JSON.stringify(stock),
+            },
+          ];
+          if (itemId)
+            inventory.items = inventory.items.filter((i) => i.id !== itemId);
+        }),
       openSupply: (id) => log.push("supply:" + id),
       openOperation: (section, id) => log.push(`operation:${section}:${id}`),
       setSuitGear: (id, slot, value) => log.push(`suit:${id}:${slot}:${value}`),
@@ -197,6 +219,11 @@ const review = {
         if (this.has("character-rotate")) break;
         await this.run(60, 2);
       }
+    await this.run(500, 8);
+  },
+  /** Open the repair fabricator, as its object panel does. */
+  async openBay() {
+    game.openRepairStock("bay");
     await this.run(500, 8);
   },
   has: (id: string) => ui().hits.some((h) => h.id === id),

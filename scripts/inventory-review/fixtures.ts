@@ -116,3 +116,58 @@ export function fixtureInventory(kind: string): InventoryState {
     carryLimitKg: 45,
   };
 }
+
+const BAYS: Record<
+  string,
+  { stock: Record<string, number>; job?: string; left?: number }
+> = {
+  working: {
+    stock: {
+      "alloy-sheet": 12,
+      "pressure-seal": 3,
+      "patch-kit": 6,
+      "drone-frame": 2,
+      "flight-controller": 1,
+      microdrive: 1,
+      "battery-cell": 4,
+    },
+    job: "repair-drone",
+    left: 24_000,
+  },
+  parts: { stock: { "alloy-sheet": 2, "patch-kit": 1 } },
+  ready: { stock: { "alloy-sheet": 4, "pressure-seal": 4 } },
+  full: { stock: { "patch-kit": 64, "alloy-sheet": 8 } },
+};
+/** A drone bay in the shape the server's own view sends it. */
+export function fixtureBay(
+  kind: string,
+  inventory: InventoryState,
+): Partial<InventoryState> {
+  const { stock, job, left } =
+    BAYS[kind === "stalled" ? "working" : kind] ?? BAYS.working;
+  const phases = kind === "full" ? ["docked", "docked"] : ["welding"];
+  const bay = {
+    deviceId: "bay",
+    revision: 1n,
+    enabled: kind !== "paused",
+    canTransfer: true,
+    componentId: "drone-bay.md",
+    manufacturing: job ?? "",
+    remainingMs: left ?? 0,
+    patchCapacity: 64,
+    dronesJson: JSON.stringify(
+      phases.map((phase, slot) => ({ slot, phase, carryingPatch: false })),
+    ),
+    stockJson: JSON.stringify(stock),
+  };
+  const free = inventory.items.filter((i) => i.containerId !== "pockets");
+  return {
+    repairBays: [bay],
+    items: [
+      ...free,
+      item("parts-sheet", "alloy-sheet", "pockets", 0, 0, 8),
+      item("parts-seal", "pressure-seal", "pockets", 1, 0, 5),
+      item("parts-drive", "microdrive", "pockets", 2, 0, 2),
+    ],
+  };
+}

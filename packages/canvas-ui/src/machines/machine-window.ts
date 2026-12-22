@@ -721,7 +721,7 @@ export function createMachineWindow(
         );
       else if (input)
         side(
-          { x: a1.x + 72 + (col - 72), y: input.at[0] },
+          { x: a1.x + col, y: input.at[0] },
           { x: picture.x + edge, y: cy },
           "hand",
           working ? "moving" : "idle",
