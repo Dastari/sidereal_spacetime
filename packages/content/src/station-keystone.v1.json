@@ -2805,6 +2805,16 @@
       "lane": "people"
     },
     {
+      "id": "EVA-S",
+      "wing": "main",
+      "room": "street",
+      "kind": "eva",
+      "at": [59, 20],
+      "normal": [0, -1],
+      "maxClass": "S",
+      "lane": "freight"
+    },
+    {
       "id": "C1",
       "wing": "main",
       "room": "cargo",
@@ -4240,14 +4250,16 @@
       "kind": "turret",
       "at": [4, 8],
       "mount": [16, 20],
-      "rotationDeg": 223
+      "rotationDeg": 223,
+      "holdFire": { "moorings": ["mooring-1"] }
     },
     {
       "id": "turret-3",
       "kind": "turret",
       "at": [212, 12],
       "mount": [196, 18],
-      "rotationDeg": 320
+      "rotationDeg": 320,
+      "holdFire": { "moorings": ["mooring-1"] }
     },
     {
       "id": "turret-4",
@@ -4261,14 +4273,16 @@
       "kind": "turret",
       "at": [74, 6],
       "mount": [84, 14],
-      "rotationDeg": 252
+      "rotationDeg": 252,
+      "holdFire": { "moorings": ["mooring-1"] }
     },
     {
       "id": "turret-6",
       "kind": "turret",
       "at": [204, -14],
       "mount": [194, 0],
-      "rotationDeg": 297
+      "rotationDeg": 297,
+      "holdFire": { "moorings": ["mooring-1"] }
     },
     { "id": "shield-pylon-1", "kind": "shield-pylon", "at": [-10, 122] },
     { "id": "shield-pylon-2", "kind": "shield-pylon", "at": [2, 60] },
@@ -4276,6 +4290,12 @@
     { "id": "shield-pylon-4", "kind": "shield-pylon", "at": [150, -14] },
     { "id": "shield-pylon-5", "kind": "shield-pylon", "at": [234, 80] },
     { "id": "shield-pylon-6", "kind": "shield-pylon", "at": [117, 150] },
+    {
+      "id": "mooring-1",
+      "kind": "mooring",
+      "at": [95, -70],
+      "airlock": "EVA-S"
+    },
     {
       "id": "hold-people",
       "kind": "hold",

@@ -176,13 +176,16 @@ export interface StationFixture {
 /** Things in space around the station, in the station frame. */
 export interface StationOutsideItem {
   id: string;
-  kind: "turret" | "shield-pylon" | "hold";
+  /** mooring: a ship may be parked here for good, clear of every lane. */
+  kind: "turret" | "shield-pylon" | "hold" | "mooring";
   at: StationPoint;
   /** Turrets: where the arm meets the hull, and the aim, counter-clockwise from +x. */
   mount?: StationPoint;
   rotationDeg?: number;
-  /** Turrets: lanes, and ships held at berths, that no shot may cross. */
-  holdFire?: { lanes: string[]; berths: string[] };
+  /** Turrets: lanes, ships held at berths, and moorings with the way from their airlock, that no shot may cross. */
+  holdFire?: { lanes?: string[]; berths?: string[]; moorings?: string[] };
+  /** Moorings: the airlock (berth of kind eva) people come and go by. */
+  airlock?: string;
   /** Hold rings: the lane they belong to. */
   lane?: string;
 }
@@ -449,6 +452,10 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     for (const [known, asked] of [
       [plan.lanes, holdFire?.lanes ?? []],
       [plan.berths, holdFire?.berths ?? []],
+      [
+        plan.outside!.filter(({ kind }) => kind === "mooring"),
+        holdFire?.moorings ?? [],
+      ],
     ] as const)
       for (const other of asked)
         if (!known.some((k) => k.id === other))
@@ -456,6 +463,12 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   for (const { id, lane } of plan.outside ?? [])
     if (lane && !plan.lanes.some((l) => l.id === lane))
       errors.push(`${id} belongs to a missing lane`);
+  for (const { id, kind, airlock } of plan.outside ?? [])
+    if (
+      kind === "mooring" &&
+      !plan.berths.some((b) => b.id === airlock && b.kind === "eva")
+    )
+      errors.push(`${id} has no airlock`);
   for (const bay of plan.cargoBays ?? []) {
     const berth = plan.berths.find(({ id }) => id === bay.berth),
       room = berth && rooms.get(berth.room),

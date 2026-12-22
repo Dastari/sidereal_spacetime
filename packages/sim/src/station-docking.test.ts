@@ -6,6 +6,7 @@ import {
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { prefabEvaModel, rotate, wrapAngle } from "./eva";
+import { segmentDistance } from "./cargo-carrier-collision";
 import {
   STATION_DOCKING,
   assignBerth,
@@ -23,6 +24,7 @@ import {
   fitBerth,
   inCollar,
   gunMayFire,
+  MOORING,
   inNoWeaponsZone,
   motionInStation,
   motionInWorld,
@@ -398,4 +400,59 @@ it("keeps gun 1 from firing over the cargo lane, the held ship and the people la
   expect(may(-100, 60)).toBe(true);
   expect(gunMayFire(plan, "turret-4", [300, 300])).toBe(true);
   expect(gunMayFire(plan, "no-gun", [0, 0])).toBe(false);
+});
+
+describe("the ship parked for good south of the station", () => {
+  const [spot] = plan.outside!.filter(({ kind }) => kind === "mooring");
+  const door = berthOf(spot!.airlock!);
+  const bastion = profile("fed.l.bastion");
+  const turns = [Math.PI / 2, (129 * Math.PI) / 180];
+  const parked = (heading: number) => ({
+    berthId: "",
+    pose: { x: spot!.at[0], y: spot!.at[1], heading },
+  });
+
+  it("is clear of every lane and near its airlock", () => {
+    for (const { points, width } of plan.lanes)
+      for (let i = 1; i < points.length; i++)
+        expect(
+          segmentDistance(spot!.at, spot!.at, points[i - 1]!, points[i]!),
+        ).toBeGreaterThan(width / 2 + MOORING.shipM);
+    for (const heading of turns) {
+      const lock = rotate(bastion.airlocks[0]!.hatch, heading),
+        off = Math.hypot(
+          spot!.at[0] + lock[0] - door.at[0],
+          spot!.at[1] + lock[1] - door.at[1],
+        );
+      expect(off).toBeGreaterThan(60);
+      expect(off).toBeLessThan(120);
+    }
+  });
+
+  it("is not shot at, nor anybody on the way to it, by any gun that can reach", () => {
+    const guns = ["turret-2", "turret-3", "turret-5", "turret-6"];
+    for (const heading of turns) {
+      const hull = hullAt(bastion, parked(heading) as BerthFit);
+      for (const [x, y] of hull) {
+        expect(Math.hypot(x - spot!.at[0], y - spot!.at[1])).toBeLessThan(
+          MOORING.shipM,
+        );
+        for (const gun of guns)
+          expect(gunMayFire(plan, gun, [x, y]), `${gun} ${x} ${y}`).toBe(false);
+      }
+      const lock = rotate(bastion.airlocks[0]!.hatch, heading);
+      for (let t = 0; t <= 1; t += 0.1) {
+        const at: StationPoint = [
+          door.at[0] + (spot!.at[0] + lock[0] - door.at[0]) * t,
+          door.at[1] + (spot!.at[1] + lock[1] - door.at[1]) * t,
+        ];
+        for (const gun of guns)
+          expect(gunMayFire(plan, gun, at), `${gun} ${t}`).toBe(false);
+      }
+    }
+    // They still defend the other ways in.
+    expect(gunMayFire(plan, "turret-2", [-300, -100])).toBe(true);
+    expect(gunMayFire(plan, "turret-5", [400, 0])).toBe(true);
+    expect(gunMayFire(plan, "turret-6", [400, -300])).toBe(true);
+  });
 });
