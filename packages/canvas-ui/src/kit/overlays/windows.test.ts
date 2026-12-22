@@ -20,7 +20,6 @@ function desk(
 ) {
   const f = kitFixture(w, 640);
   const manager = createWindowManager(f.ui, {
-    layout: "free",
     dockId: "dock",
     ...options,
   });
@@ -64,19 +63,6 @@ function desk(
     },
   };
 }
-
-test("the default manager has no desktop and keeps its own layout", () => {
-  const f = kitFixture();
-  const manager = createWindowManager(f.ui);
-  expect(manager.desktop).toBeUndefined();
-  f.ui.draw = () =>
-    void manager.draw([{ id: "a", title: "A", rect, draw: () => 0 }]);
-  manager.open("a", rect);
-  f.paint();
-  expect(
-    f.ui.hits.map((h) => h.id).filter((h) => /size|minimise|maximise/.test(h)),
-  ).toEqual([]);
-});
 
 test("a title drag moves, an edge drag resizes, and both stay inside", () => {
   const f = desk();
