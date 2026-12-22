@@ -7,7 +7,8 @@ import {
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { loadStudyAnimations, loadStudyGaits } from "./crew-study-assets";
 import { parseGaitSet, type GaitSet, type GaitStance } from "./crew-gait";
-import { backDepth, headProfile, type HeadProfile } from "./crew-worn-profile";
+import { headProfile, type HeadProfile } from "./crew-worn-profile";
+import { wornBack, type WornBack } from "./crew-sling";
 import { bootProfiles, type BootProfile } from "./crew-boot-profile";
 import { createCrewGaze } from "./crew-gaze";
 import { createCrewStride, type StrideInput } from "./crew-stride";
@@ -356,11 +357,12 @@ export async function createVoxelCrewVisual(
   // Footwear, headgear and packs are measured from the meshes being worn, once per outfit.
   let boots: Record<"L" | "R", BootProfile> | undefined;
   let headgear: HeadProfile | undefined;
-  let back: number | undefined;
+  let back: WornBack | undefined,
+    backStale = true;
   const forgetWorn = () => {
     boots = undefined;
     headgear = undefined;
-    back = undefined;
+    backStale = true;
   };
   const heldMotion = study
     ? createHeldMotion(
@@ -1264,9 +1266,15 @@ export async function createVoxelCrewVisual(
     itemSockets,
     joints,
     attachPart,
-    /** How far the worn outfit reaches behind the spine, rest-pose rig metres. */
-    get backDepth() {
-      return (back ??= backDepth(root.getChildMeshes()));
+    /** The back or pack a slung weapon lies on; a new object only when its shape changes. */
+    get wornBack() {
+      if (backStale || !back) back = wornBack(root.getChildMeshes(), back);
+      backStale = false;
+      return back;
+    },
+    /** In a seat, with its back rest right behind the spine. */
+    get seated() {
+      return lastMotion.seated;
     },
     /** Hide regions replaced by attached parts (heads, gloves, boots, armour); see bodyMeshRegions. */
     setStudyCoverage(regions: Iterable<string>) {
