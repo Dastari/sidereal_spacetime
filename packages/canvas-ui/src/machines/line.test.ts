@@ -81,6 +81,7 @@ test("the first thing to look at is the cause, not a machine that waits", () => 
   });
   expect(found("power")).toMatchObject({
     title: "Every machine: power is not connected",
+    advice: "Run a power cable to the tap under each machine.",
   });
 });
 

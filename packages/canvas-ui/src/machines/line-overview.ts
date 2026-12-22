@@ -211,7 +211,8 @@ export function createLineOverview(
             s.kind === "machine"
               ? { w: mw, h: mode === "wide" ? 94 : 76 }
               : s.kind === "store"
-                ? { w: sw, h: mode === "wide" ? 58 : 56 }
+                ? // Room for the badge above a name of two lines.
+                  { w: sw, h: mode === "wide" ? 58 : 66 }
                 : { w: 58, h: 48 },
         })),
         links: line.belts.map((b) => ({

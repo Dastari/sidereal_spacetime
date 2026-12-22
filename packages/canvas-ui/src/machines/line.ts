@@ -168,7 +168,10 @@ export function findBottleneck(line: LineView): LineFinding | undefined {
       title: every
         ? `Every machine: ${inSentence(stop?.title ?? "Stopped")}`
         : `${list(same.map((m) => m.name))}: ${inSentence(stop?.title ?? "Stopped")}`,
-      advice: stop?.advice ?? "",
+      advice: (stop?.advice ?? "").replace(
+        "this machine",
+        same.length > 1 ? "each machine" : "this machine",
+      ),
     };
   }
   if (line.belts.some((b) => b.unpowered))
@@ -265,7 +268,7 @@ export function stopLine(s: LineMachine) {
       : `${lengthText(v.remainingMs / 1000)} left`;
   return (
     {
-      starved: "Waits for input",
+      starved: "Needs input",
       full: "Output full",
       idle: "Ready",
       power: "No power",
