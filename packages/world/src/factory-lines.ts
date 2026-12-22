@@ -377,7 +377,7 @@ function middleOf(line: LineRow) {
  * view. */
 function* shipLinesInView(
   ctx: ViewContext,
-  actor: NonNullable<ReturnType<typeof activeCharacterFor>>,
+  actor: NonNullable<ReturnType<Db["character"]["id"]["find"]>>,
 ) {
   const at = ctx.db.constructionLocation.characterId.find(actor.id);
   const near =
