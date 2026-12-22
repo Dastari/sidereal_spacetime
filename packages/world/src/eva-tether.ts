@@ -706,13 +706,13 @@ export function visibleEvaTetherLinks(ctx: ReadContext) {
   if (!ctx.db.evaTetherLink) return [];
   const origin = spaceObserver(ctx);
   if (!origin) return [];
-  const { admitted, point: center } = origin;
+  const { admitted } = origin;
   const out = [];
   let examined = 0;
   for (const row of ctx.db.evaTetherLink.by_system.filter(admitted.systemId)) {
     if (++examined > 128) break;
     const sourceBody = ctx.db.evaBody.characterId.find(row.sourceCharacterId);
-    if (sourceBody && withinSpaceDiscovery(center, sourceBody)) {
+    if (sourceBody && withinSpaceDiscovery(origin.point, sourceBody)) {
       out.push(projectTether(row));
     }
   }

@@ -1,4 +1,5 @@
 import { isBackdrop } from "@sidereal/content/shared-system";
+import { saveShipMotion } from "./ship-place";
 import {
   SenderError,
   type ReducerCtx,
@@ -155,7 +156,7 @@ export function restoreSentinel(ctx: Context, args: { operationId: string }) {
   const { x, y, heading } = berth,
     cell = spatialCell(berth),
     now = ctx.timestamp.microsSinceUnixEpoch;
-  db.shipWorldMotion.shipId.update({
+  saveShipMotion(db, {
     ...before,
     x,
     y,

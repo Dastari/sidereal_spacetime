@@ -70,6 +70,7 @@ import {
 } from "./construction-pilot-authority";
 import {
   exhaustSources,
+  visibleShipIds,
   visibleShipMotion,
   visibleBodyMotion,
 } from "./shared-world-views";
@@ -1059,7 +1060,7 @@ export function ownShipDefense(ctx: ReadContext) {
   return out;
 }
 function visibleIds(ctx: ReadContext) {
-  const ids = new Set(visibleShipMotion(ctx).map((m) => m.shipId));
+  const ids = new Set(visibleShipIds(ctx));
   for (const actor of activeCharacterListFor(ctx.db, ctx.sender))
     if (
       actor.connected &&
@@ -1387,11 +1388,14 @@ export function ownShipWeapons(ctx: ReadContext) {
         barrelCount: shot.barrelCount,
         cooldownMs: shot.cooldownMs,
         nextFireMicros: cycle?.nextFireMicros ?? 0n,
-        heatJ: remainingWeaponHeat(
-          cycle,
-          power?.solvedMicros ?? cycle?.updatedMicros ?? 0n,
-          shot.coolingW,
-        ),
+        // A cold gun needs no time, which changes at every step (ship-power-level.ts).
+        heatJ: cycle?.heatJ
+          ? remainingWeaponHeat(
+              cycle,
+              power?.solvedMicros ?? cycle.updatedMicros,
+              shot.coolingW,
+            )
+          : 0,
         coolingW: shot.coolingW,
         heatCapacityJ: shot.heatCapacityJ,
         heatPerShotJ: shot.heatPerShotJ,
@@ -1465,35 +1469,37 @@ function scannerRig(ctx: ReadContext, longRange: boolean) {
   const [access] = ownGameShipAccess(ctx);
   if (!access || ctx.db.evaBody.characterId.find(access.characterId)) return;
   const { shipId, characterId } = access;
-  const rows = visibleShipMotion(ctx);
-  const source = rows.find((m) => m.shipId === shipId);
-  if (
-    !source ||
-    (!longRange && rows.length < 2) ||
-    isShipLockedInTransit(ctx.db, shipId)
-  )
-    return;
+  // Nobody to scan: the own position, which changes at every step of a flight, is not read.
+  if (!longRange && visibleShipIds(ctx).length < 2) return;
+  if (isShipLockedInTransit(ctx.db, shipId)) return;
   const power = currentShipPower(ctx, shipId);
   if (!power?.corePowered) return;
   const rig = readShipArmament(ctx, shipId);
   if (!rig || isShipDestroyed(ctx, shipId)) return;
   const supply = JSON.parse(power.supplyJson);
-  const now = power.solvedMicros;
+  // Read only where something is timed: it changes at every step (ship-power-level.ts).
+  const now = () => power.solvedMicros;
   const damaged = new Set(
     [...ctx.db.shipComponentDamage.by_ship.filter(shipId)]
       .filter((d) => d.hp <= 0 || d.performance <= 0)
       .map((d) => d.objectId),
   );
+  const isDisrupted = (key: string) => {
+    const until = ctx.db.shipDisruption.key.find(key)?.untilMicros;
+    return !!until && until > now();
+  };
   const scan = rig.arcs.filter(
     (a) =>
       a.rangeM > 0 &&
       rig.installed(a.mount)?.sensor &&
       supply["mount:" + a.mount] >= 1 &&
       !damaged.has("mount:" + a.mount) &&
-      (ctx.db.shipDisruption.key.find(shipId + "|" + a.mount)?.untilMicros ??
-        0n) <= now,
+      !isDisrupted(shipId + "|" + a.mount),
   );
   if (!scan.length) return;
+  const rows = visibleShipMotion(ctx);
+  const source = rows.find((m) => m.shipId === shipId);
+  if (!source) return;
   const defense = ctx.db.shipDefense.shipId.find(shipId);
   const detect = (row: (typeof rows)[number]) => {
     if (
@@ -1504,7 +1510,7 @@ function scannerRig(ctx: ReadContext, longRange: boolean) {
     )
       return;
     const attacked =
-      defense?.attacker === row.shipId && defense.untilMicros > now;
+      defense?.attacker === row.shipId && defense.untilMicros > now();
     return {
       shipId: row.shipId,
       ...scannerDisposition(ctx, characterId, row.shipId, attacked),
@@ -1622,7 +1628,7 @@ export function ownScannerPlot(ctx: ReadContext) {
     let signal;
     for (const { arc, sensitivity } of receivers) {
       if (scanBearing(source, doc, arc, point) === undefined) continue;
-      signal ??= targetSignature(ctx, id, station, now);
+      signal ??= targetSignature(ctx, id, station, now());
       const { channel, fraction } = resolveSignal(signal, sensitivity);
       if (
         scanBearing(
