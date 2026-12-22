@@ -3,7 +3,14 @@ import { straightCruise } from "@sidereal/sim/ifcs";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor } from "./active-character";
 import { characterPlace } from "./character-place-tables";
-import { fillPlaces, saveCharacter, syncPlace } from "./character-place";
+import { characterSight } from "./character-sight-tables";
+import { checkSight, syncSight } from "./character-sight";
+import {
+  fillPlaces,
+  saveCharacter,
+  saveWalkStep,
+  syncPlace,
+} from "./character-place";
 import {
   activeCharacterSession,
   characterSelectionReceipt,
@@ -789,6 +796,7 @@ const db = schema(
       constructionInteractions.constructionInteractionBinding,
     character,
     characterPlace,
+    characterSight,
     activeCharacterSession,
     characterSelectionReceipt,
     ship,
@@ -1478,6 +1486,22 @@ function walkFor(
   micros: bigint,
   poweredAt = ctx.timestamp,
 ) {
+  const before = ctx.db.character.id.find(characterId);
+  walkSteps(ctx, characterId, command, micros, poweredAt);
+  const after = ctx.db.character.id.find(characterId);
+  if (
+    after &&
+    (after.localX !== before?.localX || after.localY !== before.localY)
+  )
+    syncSight(ctx.db, after);
+}
+function walkSteps(
+  ctx: WorldContext,
+  characterId: string,
+  command: WalkCommand,
+  micros: bigint,
+  poweredAt: Timestamp,
+) {
   for (let left = micros; left > 0n; left -= WALK_STEP_MICROS) {
     const actor = ctx.db.character.id.find(characterId);
     if (!actor) return;
@@ -1536,7 +1560,7 @@ function walkLegacyDeck(
     commitFlightCharacter(
       ctx,
       { ...actor, localX: point.x, localY: point.y, sprinting },
-      (row) => saveCharacter(ctx, row),
+      (row) => saveWalkStep(ctx, row),
     );
 }
 export const stepWorld = db.reducer(
@@ -1728,7 +1752,10 @@ export const stepWorld = db.reducer(
     stationPlan.stepStations(ctx);
     for (const actor of ctx.db.character.iter()) {
       // Every write already did this; it also covers a row an operator changed with SQL.
-      if (actor.connected) syncPlace(ctx.db, actor);
+      if (actor.connected) {
+        syncPlace(ctx.db, actor);
+        checkSight(ctx.db, actor);
+      }
       const command = ctx.db.input.characterId.find(actor.id);
       const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
       if (
