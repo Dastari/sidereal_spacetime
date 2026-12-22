@@ -484,7 +484,8 @@ def armoury():
     r.east("vend.drink", 25.6, 0.9)
     for y in (21.3, 24.3, 27.3):
         for x in (4.2, 10.2, 21.8, 27.8):
-            r.put("island", x, y)
+            if (x, y) != (27.8, 27.3):  # the way in from the ready room
+                r.put("island", x, y)
     for y in (4.6, 6.9, 9.2, 11.5, 13.8, 16.1, 18.4):
         for i in range(15):
             if i != 7:  # the way from the gunsmith's arch

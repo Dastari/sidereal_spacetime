@@ -290,13 +290,13 @@ it("numbers the lockers only where the furniture is drawn, in no extra mesh", ()
       furnish: KEYSTONE_FURNISH,
       furnished,
     });
-    signs.setRoomVisible("armoury", true);
+    signs.setRoomVisible("eva", true);
     const { meshes, triangles } = signs.stats();
     signs.dispose();
     return { meshes, triangles };
   };
   const [bare, full] = [count(false), count(true)];
   expect(full.meshes).toBe(bare.meshes);
-  // Five rows of four lockers stand along the wall the camera looks at.
+  // Twelve pairs of lockers stand in the EVA ready room.
   expect(full.triangles).toBeGreaterThan(bare.triangles + 20 * 6);
 });

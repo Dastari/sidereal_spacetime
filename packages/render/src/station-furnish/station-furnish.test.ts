@@ -167,12 +167,16 @@ describe("station furniture", () => {
                 far,
               }),
           );
-      for (const row of KEYSTONE_FURNISH.rooms[id] ?? [])
+      for (const row of KEYSTONE_FURNISH.rooms[id] ?? []) {
+        // As in the game: a hundred stands in one room are the simple one.
+        const simple = id === "armoury" && row[0] === "stand.armour";
         add(
-          row[0],
+          simple ? "armoury stand" : row[0],
           wingToStation(wing(room.wing), [row[1], row[2]]),
-          (solid, clear, far) => draw(solid, clear, { row, far }),
+          (solid, clear, far) =>
+            draw(solid, clear, { row, far: far || simple }),
         );
+      }
       squares.set(
         id,
         stationFurnitureSquares(items).map((square) => ({
