@@ -77,10 +77,10 @@ test("things keep inside their case and face the camera's side", () => {
       if (place.hold === "worn") continue;
       const { matrix } = matrices.get(id)!,
         { lit, glow } = models.get(id)!,
-        [w, h] = place.box,
+        [w, h, d] = place.box,
         point = new Vector3();
-      const min = [Infinity, Infinity],
-        max = [-Infinity, -Infinity];
+      const min = [Infinity, Infinity, Infinity],
+        max = [-Infinity, -Infinity, -Infinity];
       for (const { positions } of [lit!, ...(glow ? [glow] : [])])
         for (let i = 0; i < positions!.length; i += 3) {
           Vector3.TransformCoordinatesToRef(
@@ -88,12 +88,14 @@ test("things keep inside their case and face the camera's side", () => {
             matrix,
             point,
           );
-          [point.x, point.y].forEach((v, axis) => {
+          [point.x, point.y, point.z].forEach((v, axis) => {
             min[axis] = Math.min(min[axis]!, v);
             max[axis] = Math.max(max[axis]!, v);
           });
         }
       expect(max[0]! - min[0]!, id).toBeLessThan(w + 0.01);
+      expect(min[2]!, id).toBeGreaterThan(-place.at[1] - d / 2 - 0.01);
+      expect(max[2]!, id).toBeLessThan(-place.at[1] + d / 2 + 0.01);
       expect(min[1]!, id).toBeGreaterThan(place.heightM - 0.01);
       expect(max[1]!, id).toBeLessThan(place.heightM + h + 0.01);
     }

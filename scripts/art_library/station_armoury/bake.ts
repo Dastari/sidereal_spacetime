@@ -1,5 +1,5 @@
 /**
- * Everything the armoury shows, as one small file: npx tsx bake.ts [look ...]
+ * Everything the armoury shows, as one small file: npx tsx bake.ts [look ...] [--picture x.ppm]
  *
  * Each gun, tool, figure in its set and drone is put together by the game's own
  * loaders, in its own colours, then simplified and written with its colours in
@@ -50,6 +50,7 @@ import {
   DRONE_PAINT,
 } from "../../../packages/render/src/station-drones/view";
 import { bake } from "../../../packages/render/src/station-shops/bake";
+import { outside, picture, type Shape } from "./raster";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const OUT = resolve(ROOT, "assets/runtime/station/armoury-r001/goods.glb");
@@ -85,12 +86,6 @@ const finishes = {
 
 // -------------------------------------------------------------- the models
 
-interface Shape {
-  positions: Float32Array;
-  normals: Float32Array;
-  colors: Float32Array;
-  indices: Uint32Array;
-}
 type Model = Partial<Record<"lit" | "glow", Shape>>;
 
 const solids = (meshes: readonly unknown[]) =>
@@ -354,11 +349,41 @@ function simpler(shape: Shape, triangles: number): Shape {
     return to;
   };
   // compactMesh rewrites the indices in place.
+  return tidy(
+    crisp({
+      positions: take(shape.positions, 3),
+      normals: take(shape.normals, 3),
+      colors: take(shape.colors, 4),
+      indices: kept,
+    }),
+  );
+}
+/** Where a face no longer lies the way its points say, it gets points of its
+ * own: a block stays a block instead of looking torn. */
+function crisp(shape: Shape): Shape {
+  const p = [...shape.positions],
+    n = [...shape.normals],
+    c = [...shape.colors];
+  const indices = shape.indices.slice();
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, d] = [0, 1, 2].map((k) =>
+      Vector3.FromArray(p, indices[i + k]! * 3),
+    ) as [Vector3, Vector3, Vector3];
+    const face = Vector3.Cross(b.subtract(a), d.subtract(a)).normalize();
+    for (let k = 0; k < 3; k++) {
+      const v = indices[i + k]!;
+      if (Vector3.Dot(face, Vector3.FromArray(n, v * 3)) > 0.8) continue;
+      indices[i + k] = p.length / 3;
+      p.push(...p.slice(v * 3, v * 3 + 3));
+      n.push(face.x, face.y, face.z);
+      c.push(...c.slice(v * 4, v * 4 + 4));
+    }
+  }
   return {
-    positions: take(shape.positions, 3),
-    normals: take(shape.normals, 3),
-    colors: take(shape.colors, 4),
-    indices: kept,
+    positions: Float32Array.from(p),
+    normals: Float32Array.from(n),
+    colors: Float32Array.from(c),
+    indices,
   };
 }
 
@@ -491,7 +516,11 @@ async function model(look: ArmouryLook) {
   return look.as === "figure" ? figure(items) : thing(items[0]!);
 }
 await MeshoptSimplifier.ready;
-const only = process.argv.slice(2);
+const args = process.argv.slice(2);
+/** --picture FILE.ppm: also draw what was made. */
+const at = args.indexOf("--picture"),
+  paint = at < 0 ? undefined : args.splice(at, 2)[1];
+const only = args;
 const jobs: [string, number, () => Promise<Model | undefined>][] = [
   ...armouryLooks().map(
     (look) => [look.id, BUDGET[look.as], () => model(look)] as const,
@@ -509,25 +538,30 @@ for (const [id, budget, make] of jobs) {
     console.log(`${id}: no model`);
     continue;
   }
-  const full = Object.values(raw).reduce(
-    (n, s) => n + (s?.indices.length ?? 0),
-    0,
-  );
+  const kinds = (["lit", "glow"] as const).filter((kind) => raw[kind]);
+  const seen = outside(kinds.map((kind) => tidy(raw[kind]!)));
+  const count = (list: readonly Shape[]) =>
+    list.reduce((n, { indices }) => n + indices.length / 3, 0);
+  const full = count(kinds.map((kind) => raw[kind]!)),
+    open = count(seen);
   const small: Model = {};
-  for (const kind of ["lit", "glow"] as const) {
-    const shape = raw[kind];
-    if (!shape) continue;
-    const share = Math.max(12, (budget * shape.indices.length) / full);
-    small[kind] = simpler(tidy(shape), Math.round(share));
-  }
+  kinds.forEach((kind, i) => {
+    const share = Math.max(12, (budget * count([seen[i]!])) / open);
+    small[kind] = simpler(seen[i]!, Math.round(share));
+  });
   const now = Object.values(small).reduce(
     (n, s) => n + s!.indices.length / 3,
     0,
   );
   total += now;
-  console.log(`${id}: ${full / 3} -> ${now} triangles`);
+  console.log(`${id}: ${full} -> ${open} seen -> ${now} triangles`);
   made.set(id, small);
 }
+if (paint)
+  writeFileSync(
+    paint,
+    picture([...made.values()].map((m) => Object.values(m) as Shape[])),
+  );
 const file = glb(made);
 if (only.length) console.log("nothing written: only some were asked for");
 else {

@@ -79,8 +79,11 @@ function bounds(model: Partial<Record<Kind, VertexData>>) {
     }
   return { size: max.subtract(min), middle: max.add(min).scale(0.5), min };
 }
+/** How far back a flat thing leans in a locker, for the visitor looks down. */
+const LEAN = 0.6;
 /** Smaller than life only when it would not fit: a thing in a case shows its
- * size. Long guns stand on end, muzzle up. */
+ * size. Long guns stand on end, muzzle up; small things come up to the glass,
+ * or the roof of the locker hides them, and flat ones lean back. */
 function seat(
   model: Partial<Record<Kind, VertexData>>,
   box: GoodsBox,
@@ -88,14 +91,24 @@ function seat(
 ) {
   const { size, middle } = bounds(model),
     turn = upright ? size.x > size.y : size.y > size.x && size.y > box[1],
-    [w, h] = turn ? [size.y, size.x] : [size.x, size.y],
-    scale = Math.min(1, box[0] / w, box[1] / h, box[2] / size.z);
+    [w, tall] = turn ? [size.y, size.x] : [size.x, size.y],
+    lean = !upright && size.z < tall * 0.6 ? LEAN : 0,
+    h = tall * Math.cos(lean) + size.z * Math.sin(lean),
+    d = tall * Math.sin(lean) + size.z * Math.cos(lean),
+    scale = Math.min(1, box[0] / w, box[1] / h, box[2] / d);
   return Matrix.Translation(-middle.x, -middle.y, -middle.z)
     .multiply(
       Matrix.RotationZ(turn ? (upright ? Math.PI / 2 : -Math.PI / 2) : 0),
     )
+    .multiply(Matrix.RotationX(-lean))
     .multiply(Matrix.Scaling(scale, scale, scale))
-    .multiply(Matrix.Translation(0, (h * scale) / 2, 0));
+    .multiply(
+      Matrix.Translation(
+        0,
+        (h * scale) / 2,
+        upright ? 0 : (box[2] - d * scale) / 2,
+      ),
+    );
 }
 /** A figure fits under the lamp of its stand. */
 const FIGURE_SCALE = 0.94;
