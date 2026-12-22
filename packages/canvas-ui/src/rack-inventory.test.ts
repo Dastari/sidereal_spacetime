@@ -26,6 +26,7 @@ function fixture(slots = 9, w = 312, h = 454) {
     }[],
     invalidate: vi.fn(),
     ctx: new Proxy({}, { get: () => vi.fn() }),
+    measureWidth: (_font: string, text: string) => text.length * 7,
     windowFrame() {},
     bar() {},
     text() {},
