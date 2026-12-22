@@ -207,6 +207,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipDockingLinks: "eva",
     ownDockedBoardingRequests: "eva",
     visibleShipDockingLinks: "eva",
+    visibleStationBerths: "eva",
+    ownStationBerth: "eva",
     ownEvaTetherLinks: "eva",
     visibleEvaTetherLinks: "eva",
     // World, characters, ships, stations, space bodies & construction interior

@@ -464,6 +464,9 @@ import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
 import * as stationHull from "./station-hull";
 import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
+import * as stationDocking from "./station-docking";
+import * as stationDockingTables from "./station-docking-tables";
+import { isShipClamped } from "./station-berths";
 import {
   transitGateStructure,
   transitGateState,
@@ -829,6 +832,8 @@ const db = schema(
     stationPlanHost: stationPlanTables.stationPlanHost,
     stationTester: stationPlanTables.stationTester,
     stationVisit: stationPlanTables.stationVisit,
+    stationBerthClaim: stationDockingTables.stationBerthClaim,
+    stationBerthState: stationDockingTables.stationBerthState,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -1445,16 +1450,22 @@ export const renameShip = db.reducer(
 type DockLinks = {
   filter(shipId: string): Iterable<{ state: string }>;
 };
+/** Coupled to another ship, or held at a station berth. */
 function shipDocked(
   ctx: {
-    db: { shipDockingLink: { by_ship_a: DockLinks; by_ship_b: DockLinks } };
+    db: {
+      shipDockingLink: { by_ship_a: DockLinks; by_ship_b: DockLinks };
+    } & Parameters<typeof isShipClamped>[0];
   },
   shipId: string,
 ) {
-  return [
-    ...ctx.db.shipDockingLink.by_ship_a.filter(shipId),
-    ...ctx.db.shipDockingLink.by_ship_b.filter(shipId),
-  ].some((l) => l.state === "docked");
+  return (
+    isShipClamped(ctx.db, shipId) ||
+    [
+      ...ctx.db.shipDockingLink.by_ship_a.filter(shipId),
+      ...ctx.db.shipDockingLink.by_ship_b.filter(shipId),
+    ].some((l) => l.state === "docked")
+  );
 }
 type WorldContext = Parameters<typeof constructionInstances.stepActor>[0];
 type WalkCommand = Infer<typeof input.rowType>;
@@ -1490,6 +1501,8 @@ function walkFor(
     const step = left < WALK_STEP_MICROS ? left : WALK_STEP_MICROS;
     // Same-plane EVA: pushing out through an open exterior door steps outside (eva.ts).
     if (eva.tryStepOut(ctx, actor, command)) return;
+    // From a station through a collar, or up to a ship in a bay, onto its deck.
+    if (stationDocking.tryBoardFromStation(ctx, actor, command)) return;
     if (
       !stationPlan.stepStationActor(ctx, actor, command, Number(step) / 1e6) &&
       !constructionInstances.stepActor(
@@ -1689,6 +1702,7 @@ export const stepWorld = db.reducer(
           !!actor &&
           !combatDamage.isDead(ctx, characterId) &&
           !transitGate.isShipLockedInTransit(ctx.db, actor.shipId) &&
+          !isShipClamped(ctx.db, actor.shipId) &&
           (!ctx.db.constructionFlightBinding.shipId.find(actor.shipId) ||
             canConsumeConstructionPilot(ctx, characterId))
         );
@@ -1711,6 +1725,7 @@ export const stepWorld = db.reducer(
     // modular transit gates (#248), then EVA: ride-along, jetpack flight, hull contact, tethers
     // and doorway hand-offs (eva.ts).
     evaDocking.stepDockedShips(ctx);
+    stationDocking.stepStationBerths(ctx);
     transitGate.stepTransitGatesTick(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx);
@@ -3865,6 +3880,37 @@ export const operatorPlaceStation = db.reducer(
 export const operatorSetStationTester = db.reducer(
   { operationId: t.string(), characterId: t.string(), allowed: t.bool() },
   stationPlan.setStationTester,
+);
+export const visibleStationBerths = db.view(
+  { name: "visible_station_berths", public: true },
+  t.array(stationDockingTables.stationBerthProjection),
+  auth.gameView(stationDocking.visibleStationBerths),
+);
+export const ownStationBerth = db.view(
+  { name: "own_station_berth", public: true },
+  t.array(stationDockingTables.ownStationBerthProjection),
+  auth.gameView(stationDocking.ownStationBerths),
+);
+export const requestStationBerth = db.reducer(
+  { stationId: t.string(), berthId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationDocking.requestStationBerth), true),
+);
+export const cancelStationBerth = db.reducer(
+  { operationId: t.string() },
+  auth.gameAction(alive(stationDocking.cancelStationBerth), true),
+);
+export const leaveStationBerth = db.reducer(
+  { operationId: t.string() },
+  auth.gameAction(alive(stationDocking.leaveStationBerth), true),
+);
+export const operatorSetStationBerthClosed = db.reducer(
+  {
+    operationId: t.string(),
+    stationId: t.string(),
+    berthId: t.string(),
+    closed: t.bool(),
+  },
+  stationDocking.setStationBerthClosed,
 );
 export const enterStation = db.reducer(
   { stationId: t.string() },

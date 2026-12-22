@@ -99,6 +99,7 @@ import {
   pairedCollarDoorsOpen,
   shipsActivelyDocked,
 } from "./eva-docking";
+import { tryStepAshore } from "./station-docking";
 import {
   clearAllEvaTethersFor,
   clearOutgoingEvaTethers,
@@ -919,6 +920,9 @@ export function tryStepOut(
   );
   const motion = ctx.db.shipWorldMotion.shipId.find(actor.shipId);
   if (!entry || !motion) return false;
+  // A station holds the ship here: onto its floor, or stay aboard.
+  const ashore = tryStepAshore(ctx, actor, entry);
+  if (ashore !== "none") return ashore === "ashore";
   // Direct docked-collar transit: when this open door is coupled to a partner ship, never fall
   // through into vacuum. If the paired collar door is also open and the actor holds owned or
   // granted passenger boarding authority (with a valid home ship for safe return), step straight

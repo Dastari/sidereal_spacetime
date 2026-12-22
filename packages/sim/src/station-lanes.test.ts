@@ -1,0 +1,202 @@
+import { expect, it, describe } from "vitest";
+import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import { prefabById } from "@sidereal/content/prefabs";
+import { prefabComponentCatalogFor } from "./prefab-catalog";
+import { prefabEvaModel } from "./eva";
+import { fitBerth, shipBerths, shipDockProfile } from "./station-docking";
+import {
+  approachAdvice,
+  berthRoute,
+  holdRings,
+  lampLevel,
+  lampSignal,
+  laneGates,
+  laneLamps,
+  laneSignals,
+  lineLength,
+  nearestAlong,
+  pointAlong,
+} from "./station-lanes";
+
+const none = { taken: new Set<string>(), closed: new Set<string>() };
+const wren = (() => {
+  const doc = prefabById("fed.s.wren")!;
+  return shipDockProfile(
+    prefabEvaModel(doc, prefabComponentCatalogFor("ship-components-v1@4")),
+    doc.sizeClass,
+  );
+})();
+const fitOf = (id: string) => {
+  const r = fitBerth(plan, id, wren);
+  if (!r.ok) throw Error(r.code);
+  return r.fit;
+};
+
+describe("the way in and out", () => {
+  it("leads from the lane's open end to every berth and out again", () => {
+    for (const { id, lane, at } of shipBerths(plan)) {
+      const route = berthRoute(plan, id)!;
+      const points = plan.lanes.find((l) => l.id === lane)!.points;
+      expect(route.inbound[0], id).toEqual(points[0]);
+      const end = route.inbound.at(-1)!;
+      expect(Math.hypot(end[0] - at[0], end[1] - at[1])).toBeLessThan(14.1);
+      expect(route.outbound[0]).toEqual(end);
+      expect(route.outbound.at(-1)).toEqual(
+        route.lane.oneWay ? points.at(-1) : points[0],
+      );
+    }
+  });
+  it("turns off the people lane straight above N2", () => {
+    const route = berthRoute(plan, "N2")!;
+    expect(route.spur).toEqual([
+      [134, 186],
+      [134, 152],
+    ]);
+    expect(route.turnOffM).toBe(299);
+  });
+  it("measures along and beside a line", () => {
+    const line = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+    ] as [number, number][];
+    expect(lineLength(line)).toBe(20);
+    expect(pointAlong(line, 15).at).toEqual([10, 5]);
+    expect(nearestAlong(line, [5, 2])).toMatchObject({ along: 5, beside: 2 });
+    expect(nearestAlong(line, [12, 5])).toMatchObject({
+      along: 15,
+      beside: -2,
+    });
+  });
+});
+
+describe("lamps", () => {
+  const lamps = laneLamps(plan);
+  it("stand in two rows beside every lane, few enough to draw cheaply", () => {
+    expect(lamps.length).toBeLessThan(700);
+    for (const lane of plan.lanes) {
+      const own = lamps.filter((l) => l.laneId === lane.id && !l.berthId);
+      for (const { at } of own)
+        expect(nearestAlong(lane.points, at).distance).toBeGreaterThan(
+          lane.width / 2 - 2,
+        );
+    }
+    for (const { id } of shipBerths(plan))
+      expect(lamps.some((l) => l.berthId === id)).toBe(true);
+  });
+  it("run green to your berth only", () => {
+    const signals = laneSignals(plan, none, {
+      phase: "assigned",
+      berthId: "N2",
+    });
+    const shown = (x: (l: (typeof lamps)[0]) => boolean) =>
+      new Set(lamps.filter(x).map((l) => lampSignal(l, signals, true).signal));
+    expect(
+      shown((l) => l.laneId === "people" && !l.berthId && l.s < 290),
+    ).toEqual(new Set(["inbound"]));
+    expect(
+      shown((l) => l.laneId === "people" && !l.berthId && l.s > 305),
+    ).toEqual(new Set(["idle"]));
+    expect(shown((l) => l.berthId === "N2")).toEqual(new Set(["inbound"]));
+    expect(shown((l) => l.berthId === "N3")).toEqual(new Set(["idle"]));
+    expect(shown((l) => l.laneId === "freight" && !l.berthId)).toEqual(
+      new Set(["idle"]),
+    );
+  });
+  it("run white the other way when you leave", () => {
+    const signals = laneSignals(
+      plan,
+      { taken: new Set(["REFIT"]), closed: new Set() },
+      { phase: "departing", berthId: "REFIT" },
+    );
+    const lane = lamps.filter((l) => l.laneId === "refit" && !l.berthId);
+    const runs = lane.map((l) => lampSignal(l, signals, false));
+    expect(runs.every(({ signal }) => signal === "outbound")).toBe(true);
+    expect(runs[0]!.run).toBeGreaterThan(runs.at(-1)!.run);
+  });
+  it("blink amber on hold, show red when taken or closed", () => {
+    expect(
+      laneSignals(plan, none, { phase: "hold", berthId: "" }).lanes.get(
+        "people",
+      )!.signal,
+    ).toBe("hold");
+    const all = laneSignals(plan, {
+      taken: new Set(["N3"]),
+      closed: new Set(["REFIT"]),
+    });
+    expect(all.lanes.get("refit")!.signal).toBe("closed");
+    expect(all.lanes.get("people")!.signal).toBe("idle");
+    expect(all.berths.get("N3")).toBe("closed");
+    expect(all.berths.get("N2")).toBe("idle");
+  });
+  it("stay calm: smooth, no flash faster than 1 Hz, steady with reduced motion", () => {
+    for (const signal of ["inbound", "outbound", "hold"] as const) {
+      let turns = 0,
+        up = true,
+        prior = lampLevel(signal, 0, 0);
+      for (let t = 0.02; t < 10; t += 0.02) {
+        const v = lampLevel(signal, 0, t);
+        expect(v).toBeGreaterThanOrEqual(0.09);
+        expect(v).toBeLessThanOrEqual(1);
+        if (v > prior !== up && v !== prior) {
+          turns++;
+          up = v > prior;
+        }
+        prior = v;
+      }
+      expect(turns / 2 / 10).toBeLessThan(1);
+      expect(lampLevel(signal, 0, 1, true)).toBe(lampLevel(signal, 9, 7, true));
+    }
+    expect(lampLevel("closed", 0, 3)).toBe(1);
+  });
+  it("has a gate on every lane and hold rings from the plan", () => {
+    expect(laneGates(plan).map((g) => g.letter)).toEqual(["A", "F", "S", "S"]);
+    expect(laneGates(plan)[0]!.at).toEqual([-137, 186]);
+    expect(holdRings(plan, plan.lanes[1])[0]!.id).toBe("hold-freight");
+  });
+});
+
+describe("approach helper", () => {
+  const fit = fitOf("N2");
+  const me = { phase: "assigned", berthId: "N2" };
+  const at = (x: number, y: number, change = {}) => ({
+    x,
+    y,
+    heading: fit.pose.heading,
+    vx: 0,
+    vy: 0,
+    omega: 0,
+    ...change,
+  });
+  const step = (ship: ReturnType<typeof at>, viewer = me) =>
+    approachAdvice(plan, viewer, fit, ship).step;
+  it("names one next thing to do all the way in", () => {
+    expect(approachAdvice(plan, me, fit, at(-600, 400))).toMatchObject({
+      step: "gate",
+      text: "Fly to Gate A.",
+    });
+    expect(step(at(-100, 188, { vx: 20 }))).toBe("lane");
+    expect(step(at(-100, 188, { vx: 60 }))).toBe("slow");
+    expect(step(at(fit.pose.x - 15, 180, { vx: 15 }))).toBe("slow");
+    expect(step(at(fit.pose.x, 176, { vy: -3 }))).toBe("come-in");
+    expect(step(at(fit.pose.x, 165, { heading: 0 }))).toBe("turn");
+    expect(step(at(fit.pose.x, 160))).toBe("steady");
+  });
+  it("tells forward from back as the pilot sees it", () => {
+    const forward = [-Math.sin(fit.pose.heading), Math.cos(fit.pose.heading)];
+    expect(step(at(fit.pose.x - forward[0]! * 12, 160))).toBe("forward");
+    expect(step(at(fit.pose.x + forward[0]! * 12, 160))).toBe("back");
+  });
+  it("gives the distance along the lane and the side you are off", () => {
+    const a = approachAdvice(plan, me, fit, at(34, 191, { vx: 10 }));
+    expect(a.distanceM).toBeCloseTo(134);
+    expect(a.offsetM).toBeCloseTo(5);
+    expect(a.speedMs).toBe(10);
+  });
+  it("covers waiting, held and leaving ships", () => {
+    expect(step(at(0, 250), { phase: "hold", berthId: "" })).toBe("hold");
+    expect(step(at(0, 0), { ...me, phase: "clamping" })).toBe("clamps");
+    expect(step(at(0, 0), { ...me, phase: "docked" })).toBe("docked");
+    expect(step(at(134, 170), { ...me, phase: "departing" })).toBe("leave");
+  });
+});

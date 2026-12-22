@@ -4026,5 +4026,68 @@
       "rotationDeg": 0,
       "group": "ammo"
     }
+  ],
+  "outside": [
+    {
+      "id": "turret-1",
+      "kind": "turret",
+      "at": [6, 146],
+      "mount": [14, 132],
+      "rotationDeg": 138
+    },
+    {
+      "id": "turret-2",
+      "kind": "turret",
+      "at": [4, 8],
+      "mount": [16, 20],
+      "rotationDeg": 223
+    },
+    {
+      "id": "turret-3",
+      "kind": "turret",
+      "at": [212, 12],
+      "mount": [196, 18],
+      "rotationDeg": 320
+    },
+    {
+      "id": "turret-4",
+      "kind": "turret",
+      "at": [232, 156],
+      "mount": [220, 137],
+      "rotationDeg": 40
+    },
+    {
+      "id": "turret-5",
+      "kind": "turret",
+      "at": [74, 6],
+      "mount": [84, 14],
+      "rotationDeg": 252
+    },
+    {
+      "id": "turret-6",
+      "kind": "turret",
+      "at": [204, -14],
+      "mount": [194, 0],
+      "rotationDeg": 297
+    },
+    { "id": "shield-pylon-1", "kind": "shield-pylon", "at": [-10, 122] },
+    { "id": "shield-pylon-2", "kind": "shield-pylon", "at": [2, 60] },
+    { "id": "shield-pylon-3", "kind": "shield-pylon", "at": [100, -14] },
+    { "id": "shield-pylon-4", "kind": "shield-pylon", "at": [150, -14] },
+    { "id": "shield-pylon-5", "kind": "shield-pylon", "at": [234, 80] },
+    { "id": "shield-pylon-6", "kind": "shield-pylon", "at": [117, 150] },
+    {
+      "id": "hold-people",
+      "kind": "hold",
+      "at": [-105, 214],
+      "lane": "people"
+    },
+    {
+      "id": "hold-freight",
+      "kind": "hold",
+      "at": [-105, 112],
+      "lane": "freight"
+    },
+    { "id": "hold-big", "kind": "hold", "at": [318, 132], "lane": "big" }
   ]
 }
