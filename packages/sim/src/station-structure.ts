@@ -190,6 +190,12 @@ const corners = ([x0, y0, x1, y1]: StationRect): StationPoint[] => [
   [x1, y1],
   [x0, y1],
 ];
+/** Round things, as a polygon of twelve sides. */
+const circle = (r: number): StationPoint[] =>
+  Array.from({ length: 12 }, (_, i) => {
+    const a = ((i + 0.5) * Math.PI) / 6;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
 const overlap = (a: StationRect, b: StationRect): StationRect | undefined => {
   const r: StationRect = [
     Math.max(a[0], b[0]),
@@ -591,7 +597,10 @@ export function compileStation(plan: StationPlan): CompiledStation {
       room: fixture.room,
       kind: fixture.kind,
       heightM,
-      polygon: corners([-w / 2, -d / 2, w / 2, d / 2]).map(([x, y]) =>
+      polygon: (fixture.kind === "tree"
+        ? circle(w / 2)
+        : corners([-w / 2, -d / 2, w / 2, d / 2])
+      ).map(([x, y]) =>
         wingToStation(wing, [
           fixture.at[0] + c * x - s * y,
           fixture.at[1] + s * x + c * y,

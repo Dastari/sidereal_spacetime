@@ -66,10 +66,22 @@
     {
       "id": "main",
       "shape": "rect",
-      "origin": [0, 0],
+      "origin": [
+        0,
+        0
+      ],
       "angleDeg": 0,
-      "bounds": [0, 0, 220, 144],
-      "decks": [1, 2, 3]
+      "bounds": [
+        0,
+        0,
+        220,
+        144
+      ],
+      "decks": [
+        1,
+        2,
+        3
+      ]
     }
   ],
   "joints": [],
@@ -78,7 +90,12 @@
       "id": "h1",
       "wing": "main",
       "deck": 2,
-      "rect": [0, 100, 54, 132],
+      "rect": [
+        0,
+        100,
+        54,
+        132
+      ],
       "kind": "bay",
       "district": "freight",
       "name": "Hangar 1",
@@ -90,7 +107,12 @@
       "id": "h2",
       "wing": "main",
       "deck": 2,
-      "rect": [14, 72, 54, 96],
+      "rect": [
+        14,
+        72,
+        54,
+        96
+      ],
       "kind": "bay",
       "district": "freight",
       "name": "Hangar 2",
@@ -102,7 +124,12 @@
       "id": "h3",
       "wing": "main",
       "deck": 2,
-      "rect": [14, 44, 54, 68],
+      "rect": [
+        14,
+        44,
+        54,
+        68
+      ],
       "kind": "bay",
       "district": "freight",
       "name": "Hangar 3",
@@ -114,7 +141,12 @@
       "id": "ore",
       "wing": "main",
       "deck": 2,
-      "rect": [14, 20, 54, 40],
+      "rect": [
+        14,
+        20,
+        54,
+        40
+      ],
       "kind": "bay",
       "district": "freight",
       "name": "Ore dock",
@@ -126,7 +158,12 @@
       "id": "street",
       "wing": "main",
       "deck": 2,
-      "rect": [54, 20, 64, 132],
+      "rect": [
+        54,
+        20,
+        64,
+        132
+      ],
       "kind": "room",
       "district": "freight",
       "name": "Freight Street",
@@ -138,7 +175,12 @@
       "id": "inspect",
       "wing": "main",
       "deck": 2,
-      "rect": [64, 104, 84, 128],
+      "rect": [
+        64,
+        104,
+        84,
+        128
+      ],
       "kind": "room",
       "district": "freight",
       "name": "Cargo inspection",
@@ -150,7 +192,12 @@
       "id": "exchange",
       "wing": "main",
       "deck": 2,
-      "rect": [64, 88, 84, 104],
+      "rect": [
+        64,
+        88,
+        84,
+        104
+      ],
       "kind": "room",
       "district": "freight",
       "name": "Freight exchange",
@@ -162,7 +209,12 @@
       "id": "fcheck",
       "wing": "main",
       "deck": 2,
-      "rect": [64, 76, 72, 88],
+      "rect": [
+        64,
+        76,
+        72,
+        88
+      ],
       "kind": "room",
       "district": "freight",
       "name": "Crew checkpoint",
@@ -174,7 +226,12 @@
       "id": "vault",
       "wing": "main",
       "deck": 2,
-      "rect": [64, 56, 84, 76],
+      "rect": [
+        64,
+        56,
+        84,
+        76
+      ],
       "kind": "room",
       "district": "freight",
       "name": "Bonded store",
@@ -186,7 +243,12 @@
       "id": "flift",
       "wing": "main",
       "deck": 2,
-      "rect": [64, 44, 84, 56],
+      "rect": [
+        64,
+        44,
+        84,
+        56
+      ],
       "kind": "room",
       "district": "freight",
       "name": "Freight lifts",
@@ -198,7 +260,12 @@
       "id": "mess",
       "wing": "main",
       "deck": 2,
-      "rect": [64, 20, 84, 44],
+      "rect": [
+        64,
+        20,
+        84,
+        44
+      ],
       "kind": "room",
       "district": "freight",
       "name": "Haulers’ mess",
@@ -210,7 +277,12 @@
       "id": "promw",
       "wing": "main",
       "deck": 2,
-      "rect": [72, 76, 116, 88],
+      "rect": [
+        72,
+        76,
+        116,
+        88
+      ],
       "kind": "room",
       "district": "market",
       "name": "Market Row",
@@ -222,7 +294,12 @@
       "id": "guns",
       "wing": "main",
       "deck": 2,
-      "rect": [84, 88, 100, 104],
+      "rect": [
+        84,
+        88,
+        100,
+        104
+      ],
       "kind": "room",
       "district": "market",
       "name": "Weapons",
@@ -234,7 +311,12 @@
       "id": "armour",
       "wing": "main",
       "deck": 2,
-      "rect": [100, 88, 116, 104],
+      "rect": [
+        100,
+        88,
+        116,
+        104
+      ],
       "kind": "room",
       "district": "market",
       "name": "Armour & suits",
@@ -246,7 +328,12 @@
       "id": "general",
       "wing": "main",
       "deck": 2,
-      "rect": [84, 60, 94, 76],
+      "rect": [
+        84,
+        60,
+        94,
+        76
+      ],
       "kind": "room",
       "district": "market",
       "name": "General",
@@ -258,7 +345,12 @@
       "id": "eva-shop",
       "wing": "main",
       "deck": 2,
-      "rect": [94, 60, 104, 76],
+      "rect": [
+        94,
+        60,
+        104,
+        76
+      ],
       "kind": "room",
       "district": "market",
       "name": "EVA gear",
@@ -270,7 +362,12 @@
       "id": "food",
       "wing": "main",
       "deck": 2,
-      "rect": [104, 60, 116, 76],
+      "rect": [
+        104,
+        60,
+        116,
+        76
+      ],
       "kind": "room",
       "district": "market",
       "name": "Noodle bar",
@@ -282,7 +379,12 @@
       "id": "atrium",
       "wing": "main",
       "deck": 2,
-      "rect": [116, 60, 152, 100],
+      "rect": [
+        116,
+        60,
+        152,
+        100
+      ],
       "kind": "room",
       "district": "atrium",
       "name": "The Atrium",
@@ -295,7 +397,12 @@
       "id": "security",
       "wing": "main",
       "deck": 2,
-      "rect": [122, 100, 146, 106],
+      "rect": [
+        122,
+        100,
+        146,
+        106
+      ],
       "kind": "room",
       "district": "arrivals",
       "name": "Security",
@@ -307,7 +414,12 @@
       "id": "interview",
       "wing": "main",
       "deck": 2,
-      "rect": [116, 100, 122, 106],
+      "rect": [
+        116,
+        100,
+        122,
+        106
+      ],
       "kind": "room",
       "district": "arrivals",
       "name": "Desk",
@@ -319,7 +431,12 @@
       "id": "secoff",
       "wing": "main",
       "deck": 2,
-      "rect": [146, 100, 152, 106],
+      "rect": [
+        146,
+        100,
+        152,
+        106
+      ],
       "kind": "room",
       "district": "arrivals",
       "name": "Desk",
@@ -331,7 +448,12 @@
       "id": "arrivals",
       "wing": "main",
       "deck": 2,
-      "rect": [108, 106, 160, 128],
+      "rect": [
+        108,
+        106,
+        160,
+        128
+      ],
       "kind": "room",
       "district": "arrivals",
       "name": "Arrivals hall",
@@ -344,7 +466,12 @@
       "id": "eva",
       "wing": "main",
       "deck": 2,
-      "rect": [84, 104, 108, 128],
+      "rect": [
+        84,
+        104,
+        108,
+        128
+      ],
       "kind": "room",
       "district": "arrivals",
       "name": "EVA & lockers",
@@ -356,7 +483,12 @@
       "id": "lounge",
       "wing": "main",
       "deck": 2,
-      "rect": [160, 106, 184, 128],
+      "rect": [
+        160,
+        106,
+        184,
+        128
+      ],
       "kind": "room",
       "district": "arrivals",
       "name": "Lounge & baggage",
@@ -368,7 +500,12 @@
       "id": "liner",
       "wing": "main",
       "deck": 2,
-      "rect": [184, 106, 220, 128],
+      "rect": [
+        184,
+        106,
+        220,
+        128
+      ],
       "kind": "room",
       "district": "arrivals",
       "name": "Liner gates",
@@ -380,7 +517,12 @@
       "id": "wharf",
       "wing": "main",
       "deck": 2,
-      "rect": [64, 128, 220, 138],
+      "rect": [
+        64,
+        128,
+        220,
+        138
+      ],
       "kind": "room",
       "district": "arrivals",
       "name": "The Wharf",
@@ -399,7 +541,12 @@
       "id": "row",
       "wing": "main",
       "deck": 2,
-      "rect": [152, 76, 176, 88],
+      "rect": [
+        152,
+        76,
+        176,
+        88
+      ],
       "kind": "room",
       "district": "ships",
       "name": "Ship Row",
@@ -411,7 +558,12 @@
       "id": "engines",
       "wing": "main",
       "deck": 2,
-      "rect": [152, 88, 164, 106],
+      "rect": [
+        152,
+        88,
+        164,
+        106
+      ],
       "kind": "room",
       "district": "ships",
       "name": "Engines",
@@ -423,7 +575,12 @@
       "id": "power-s",
       "wing": "main",
       "deck": 2,
-      "rect": [164, 88, 176, 106],
+      "rect": [
+        164,
+        88,
+        176,
+        106
+      ],
       "kind": "room",
       "district": "ships",
       "name": "Power",
@@ -435,7 +592,12 @@
       "id": "mounts",
       "wing": "main",
       "deck": 2,
-      "rect": [152, 60, 164, 76],
+      "rect": [
+        152,
+        60,
+        164,
+        76
+      ],
       "kind": "room",
       "district": "ships",
       "name": "Guns & shields",
@@ -447,7 +609,12 @@
       "id": "paint",
       "wing": "main",
       "deck": 2,
-      "rect": [164, 60, 176, 76],
+      "rect": [
+        164,
+        60,
+        176,
+        76
+      ],
       "kind": "room",
       "district": "ships",
       "name": "Hull & paint",
@@ -459,7 +626,12 @@
       "id": "hall",
       "wing": "main",
       "deck": 2,
-      "rect": [176, 60, 220, 106],
+      "rect": [
+        176,
+        60,
+        220,
+        106
+      ],
       "kind": "room",
       "district": "ships",
       "name": "Ship Hall",
@@ -477,7 +649,12 @@
       "id": "refitgal",
       "wing": "main",
       "deck": 2,
-      "rect": [172, 54, 220, 60],
+      "rect": [
+        172,
+        54,
+        220,
+        60
+      ],
       "kind": "room",
       "district": "ships",
       "name": "Refit gallery",
@@ -489,7 +666,12 @@
       "id": "refit",
       "wing": "main",
       "deck": 2,
-      "rect": [172, 26, 220, 54],
+      "rect": [
+        172,
+        26,
+        220,
+        54
+      ],
       "kind": "bay",
       "district": "ships",
       "name": "Refit dock",
@@ -501,7 +683,12 @@
       "id": "lobby",
       "wing": "main",
       "deck": 2,
-      "rect": [104, 52, 172, 60],
+      "rect": [
+        104,
+        52,
+        172,
+        60
+      ],
       "kind": "room",
       "district": "proving",
       "name": "Proving Ground lobby",
@@ -513,7 +700,12 @@
       "id": "medical",
       "wing": "main",
       "deck": 2,
-      "rect": [84, 44, 104, 60],
+      "rect": [
+        84,
+        44,
+        104,
+        60
+      ],
       "kind": "room",
       "district": "medical",
       "name": "Medical",
@@ -525,7 +717,12 @@
       "id": "ready",
       "wing": "main",
       "deck": 2,
-      "rect": [104, 44, 116, 52],
+      "rect": [
+        104,
+        44,
+        116,
+        52
+      ],
       "kind": "room",
       "district": "proving",
       "name": "Ready room",
@@ -537,7 +734,12 @@
       "id": "armoury",
       "wing": "main",
       "deck": 2,
-      "rect": [84, 12, 116, 44],
+      "rect": [
+        84,
+        12,
+        116,
+        44
+      ],
       "kind": "room",
       "district": "proving",
       "name": "The Armoury",
@@ -549,7 +751,12 @@
       "id": "gunsmith",
       "wing": "main",
       "deck": 2,
-      "rect": [84, 0, 116, 12],
+      "rect": [
+        84,
+        0,
+        116,
+        12
+      ],
       "kind": "room",
       "district": "proving",
       "name": "Gunsmith",
@@ -561,7 +768,12 @@
       "id": "range",
       "wing": "main",
       "deck": 2,
-      "rect": [116, 0, 172, 8],
+      "rect": [
+        116,
+        0,
+        172,
+        8
+      ],
       "kind": "room",
       "district": "proving",
       "name": "Firing range",
@@ -573,7 +785,12 @@
       "id": "arena",
       "wing": "main",
       "deck": 2,
-      "rect": [116, 8, 172, 52],
+      "rect": [
+        116,
+        8,
+        172,
+        52
+      ],
       "kind": "room",
       "district": "proving",
       "name": "The Arena",
@@ -585,7 +802,12 @@
       "id": "vacuum",
       "wing": "main",
       "deck": 2,
-      "rect": [172, 0, 196, 14],
+      "rect": [
+        172,
+        0,
+        196,
+        14
+      ],
       "kind": "room",
       "district": "proving",
       "name": "Vacuum chamber",
@@ -597,7 +819,12 @@
       "id": "drones",
       "wing": "main",
       "deck": 2,
-      "rect": [172, 14, 196, 24],
+      "rect": [
+        172,
+        14,
+        196,
+        24
+      ],
       "kind": "room",
       "district": "proving",
       "name": "Drone bay",
@@ -609,7 +836,12 @@
       "id": "ring",
       "wing": "main",
       "deck": 3,
-      "rect": [110, 54, 158, 106],
+      "rect": [
+        110,
+        54,
+        158,
+        106
+      ],
       "kind": "room",
       "district": "atrium",
       "name": "Atrium gallery",
@@ -621,7 +853,12 @@
       "id": "v-atrium",
       "wing": "main",
       "deck": 3,
-      "rect": [116, 60, 152, 100],
+      "rect": [
+        116,
+        60,
+        152,
+        100
+      ],
       "kind": "void",
       "district": "atrium",
       "name": "open to the Atrium",
@@ -635,7 +872,12 @@
       "id": "counter",
       "wing": "main",
       "deck": 3,
-      "rect": [122, 106, 146, 114],
+      "rect": [
+        122,
+        106,
+        146,
+        114
+      ],
       "kind": "room",
       "district": "control",
       "name": "Public counter",
@@ -647,7 +889,12 @@
       "id": "office",
       "wing": "main",
       "deck": 3,
-      "rect": [84, 106, 122, 128],
+      "rect": [
+        84,
+        106,
+        122,
+        128
+      ],
       "kind": "room",
       "district": "control",
       "name": "Administration",
@@ -659,7 +906,12 @@
       "id": "council",
       "wing": "main",
       "deck": 3,
-      "rect": [122, 114, 146, 128],
+      "rect": [
+        122,
+        114,
+        146,
+        128
+      ],
       "kind": "room",
       "district": "control",
       "name": "Council room",
@@ -671,7 +923,12 @@
       "id": "director",
       "wing": "main",
       "deck": 3,
-      "rect": [146, 106, 160, 128],
+      "rect": [
+        146,
+        106,
+        160,
+        128
+      ],
       "kind": "room",
       "district": "control",
       "name": "Station director",
@@ -683,7 +940,12 @@
       "id": "traffic",
       "wing": "main",
       "deck": 3,
-      "rect": [112, 128, 156, 138],
+      "rect": [
+        112,
+        128,
+        156,
+        138
+      ],
       "kind": "room",
       "district": "control",
       "name": "Traffic control",
@@ -701,7 +963,12 @@
       "id": "fcontrol",
       "wing": "main",
       "deck": 3,
-      "rect": [54, 72, 84, 104],
+      "rect": [
+        54,
+        72,
+        84,
+        104
+      ],
       "kind": "room",
       "district": "freight",
       "name": "Freight control",
@@ -720,7 +987,12 @@
       "id": "westgal",
       "wing": "main",
       "deck": 3,
-      "rect": [84, 76, 110, 88],
+      "rect": [
+        84,
+        76,
+        110,
+        88
+      ],
       "kind": "room",
       "district": "market",
       "name": "West gallery",
@@ -732,7 +1004,12 @@
       "id": "quarters",
       "wing": "main",
       "deck": 3,
-      "rect": [84, 88, 110, 106],
+      "rect": [
+        84,
+        88,
+        110,
+        106
+      ],
       "kind": "room",
       "district": "control",
       "name": "Staff quarters",
@@ -744,7 +1021,12 @@
       "id": "canteen",
       "wing": "main",
       "deck": 3,
-      "rect": [84, 54, 110, 76],
+      "rect": [
+        84,
+        54,
+        110,
+        76
+      ],
       "kind": "room",
       "district": "market",
       "name": "Food terrace",
@@ -756,7 +1038,12 @@
       "id": "hotel",
       "wing": "main",
       "deck": 3,
-      "rect": [160, 106, 220, 128],
+      "rect": [
+        160,
+        106,
+        220,
+        128
+      ],
       "kind": "room",
       "district": "arrivals",
       "name": "Capsule hotel",
@@ -774,7 +1061,12 @@
       "id": "v-hall",
       "wing": "main",
       "deck": 3,
-      "rect": [176, 60, 204, 106],
+      "rect": [
+        176,
+        60,
+        204,
+        106
+      ],
       "kind": "void",
       "district": "ships",
       "name": "open to the Ship Hall",
@@ -786,7 +1078,12 @@
       "id": "zenith",
       "wing": "main",
       "deck": 3,
-      "rect": [204, 60, 220, 106],
+      "rect": [
+        204,
+        60,
+        220,
+        106
+      ],
       "kind": "room",
       "district": "market",
       "name": "Zenith bar",
@@ -804,7 +1101,12 @@
       "id": "eastgal",
       "wing": "main",
       "deck": 3,
-      "rect": [158, 76, 176, 88],
+      "rect": [
+        158,
+        76,
+        176,
+        88
+      ],
       "kind": "room",
       "district": "ships",
       "name": "East gallery",
@@ -816,7 +1118,12 @@
       "id": "library",
       "wing": "main",
       "deck": 3,
-      "rect": [158, 88, 176, 106],
+      "rect": [
+        158,
+        88,
+        176,
+        106
+      ],
       "kind": "room",
       "district": "ships",
       "name": "Blueprints & research",
@@ -828,7 +1135,12 @@
       "id": "guild",
       "wing": "main",
       "deck": 3,
-      "rect": [158, 54, 176, 76],
+      "rect": [
+        158,
+        54,
+        176,
+        76
+      ],
       "kind": "room",
       "district": "control",
       "name": "Guild offices",
@@ -840,7 +1152,12 @@
       "id": "v-arena",
       "wing": "main",
       "deck": 3,
-      "rect": [116, 8, 172, 46],
+      "rect": [
+        116,
+        8,
+        172,
+        46
+      ],
       "kind": "void",
       "district": "proving",
       "name": "open to the Arena",
@@ -852,7 +1169,12 @@
       "id": "view",
       "wing": "main",
       "deck": 3,
-      "rect": [116, 46, 158, 54],
+      "rect": [
+        116,
+        46,
+        158,
+        54
+      ],
       "kind": "room",
       "district": "proving",
       "name": "Spectator gallery",
@@ -864,7 +1186,12 @@
       "id": "dcontrol",
       "wing": "main",
       "deck": 3,
-      "rect": [104, 36, 116, 54],
+      "rect": [
+        104,
+        36,
+        116,
+        54
+      ],
       "kind": "room",
       "district": "proving",
       "name": "Drone control",
@@ -876,7 +1203,12 @@
       "id": "hq",
       "wing": "main",
       "deck": 3,
-      "rect": [84, 36, 104, 54],
+      "rect": [
+        84,
+        36,
+        104,
+        54
+      ],
       "kind": "room",
       "district": "proving",
       "name": "Security HQ & cells",
@@ -888,7 +1220,12 @@
       "id": "hopper",
       "wing": "main",
       "deck": 1,
-      "rect": [14, 20, 54, 40],
+      "rect": [
+        14,
+        20,
+        54,
+        40
+      ],
       "kind": "room",
       "district": "works",
       "name": "Ore hoppers",
@@ -900,7 +1237,12 @@
       "id": "refinery",
       "wing": "main",
       "deck": 1,
-      "rect": [14, 40, 64, 88],
+      "rect": [
+        14,
+        40,
+        64,
+        88
+      ],
       "kind": "room",
       "district": "works",
       "name": "Refinery",
@@ -912,7 +1254,12 @@
       "id": "silos",
       "wing": "main",
       "deck": 1,
-      "rect": [14, 88, 54, 128],
+      "rect": [
+        14,
+        88,
+        54,
+        128
+      ],
       "kind": "room",
       "district": "works",
       "name": "Raw stock silos",
@@ -924,7 +1271,12 @@
       "id": "ware",
       "wing": "main",
       "deck": 1,
-      "rect": [54, 88, 116, 128],
+      "rect": [
+        54,
+        88,
+        116,
+        128
+      ],
       "kind": "room",
       "district": "works",
       "name": "Automated warehouse",
@@ -936,7 +1288,12 @@
       "id": "recycle",
       "wing": "main",
       "deck": 1,
-      "rect": [64, 20, 84, 44],
+      "rect": [
+        64,
+        20,
+        84,
+        44
+      ],
       "kind": "room",
       "district": "works",
       "name": "Recycling",
@@ -948,7 +1305,12 @@
       "id": "lifth",
       "wing": "main",
       "deck": 1,
-      "rect": [64, 44, 84, 64],
+      "rect": [
+        64,
+        44,
+        84,
+        64
+      ],
       "kind": "room",
       "district": "works",
       "name": "Freight lifts",
@@ -960,7 +1322,12 @@
       "id": "wlock",
       "wing": "main",
       "deck": 1,
-      "rect": [64, 64, 84, 76],
+      "rect": [
+        64,
+        64,
+        84,
+        76
+      ],
       "kind": "room",
       "district": "works",
       "name": "Crew lockers",
@@ -972,7 +1339,12 @@
       "id": "belts",
       "wing": "main",
       "deck": 1,
-      "rect": [64, 76, 196, 88],
+      "rect": [
+        64,
+        76,
+        196,
+        88
+      ],
       "kind": "room",
       "district": "works",
       "name": "Belt Street",
@@ -984,7 +1356,12 @@
       "id": "factory",
       "wing": "main",
       "deck": 1,
-      "rect": [84, 20, 152, 76],
+      "rect": [
+        84,
+        20,
+        152,
+        76
+      ],
       "kind": "room",
       "district": "works",
       "name": "Factory floor",
@@ -996,7 +1373,12 @@
       "id": "wlobby",
       "wing": "main",
       "deck": 1,
-      "rect": [116, 88, 152, 102],
+      "rect": [
+        116,
+        88,
+        152,
+        102
+      ],
       "kind": "room",
       "district": "works",
       "name": "Works lobby",
@@ -1008,7 +1390,12 @@
       "id": "life",
       "wing": "main",
       "deck": 1,
-      "rect": [116, 102, 152, 128],
+      "rect": [
+        116,
+        102,
+        152,
+        128
+      ],
       "kind": "room",
       "district": "works",
       "name": "Air & water",
@@ -1020,7 +1407,12 @@
       "id": "plant",
       "wing": "main",
       "deck": 1,
-      "rect": [152, 88, 196, 128],
+      "rect": [
+        152,
+        88,
+        196,
+        128
+      ],
       "kind": "room",
       "district": "works",
       "name": "Reactor hall",
@@ -1032,7 +1424,12 @@
       "id": "shops",
       "wing": "main",
       "deck": 1,
-      "rect": [152, 36, 196, 76],
+      "rect": [
+        152,
+        36,
+        196,
+        76
+      ],
       "kind": "room",
       "district": "works",
       "name": "Ship part workshops",
@@ -1044,7 +1441,12 @@
       "id": "shield",
       "wing": "main",
       "deck": 1,
-      "rect": [152, 20, 196, 36],
+      "rect": [
+        152,
+        20,
+        196,
+        36
+      ],
       "kind": "room",
       "district": "works",
       "name": "Shield & turret plant",
@@ -1061,7 +1463,10 @@
       "a": "h1",
       "b": "street",
       "axis": "y",
-      "at": [54, 116],
+      "at": [
+        54,
+        116
+      ],
       "width": 8,
       "kind": "cargo"
     },
@@ -1072,7 +1477,10 @@
       "a": "h2",
       "b": "street",
       "axis": "y",
-      "at": [54, 84],
+      "at": [
+        54,
+        84
+      ],
       "width": 8,
       "kind": "cargo"
     },
@@ -1083,7 +1491,10 @@
       "a": "h3",
       "b": "street",
       "axis": "y",
-      "at": [54, 56],
+      "at": [
+        54,
+        56
+      ],
       "width": 8,
       "kind": "cargo"
     },
@@ -1094,7 +1505,10 @@
       "a": "ore",
       "b": "street",
       "axis": "y",
-      "at": [54, 30],
+      "at": [
+        54,
+        30
+      ],
       "width": 2,
       "kind": "sliding"
     },
@@ -1105,7 +1519,10 @@
       "a": "street",
       "b": "inspect",
       "axis": "y",
-      "at": [64, 120],
+      "at": [
+        64,
+        120
+      ],
       "width": 6,
       "kind": "cargo"
     },
@@ -1116,7 +1533,10 @@
       "a": "street",
       "b": "exchange",
       "axis": "y",
-      "at": [64, 96],
+      "at": [
+        64,
+        96
+      ],
       "width": 2,
       "kind": "sliding"
     },
@@ -1127,7 +1547,10 @@
       "a": "street",
       "b": "fcheck",
       "axis": "y",
-      "at": [64, 82],
+      "at": [
+        64,
+        82
+      ],
       "width": 4,
       "kind": "sliding"
     },
@@ -1138,7 +1561,10 @@
       "a": "street",
       "b": "vault",
       "axis": "y",
-      "at": [64, 66],
+      "at": [
+        64,
+        66
+      ],
       "width": 4,
       "kind": "cargo"
     },
@@ -1149,7 +1575,10 @@
       "a": "street",
       "b": "flift",
       "axis": "y",
-      "at": [64, 50],
+      "at": [
+        64,
+        50
+      ],
       "width": 8,
       "kind": "cargo"
     },
@@ -1160,7 +1589,10 @@
       "a": "street",
       "b": "mess",
       "axis": "y",
-      "at": [64, 32],
+      "at": [
+        64,
+        32
+      ],
       "width": 2,
       "kind": "sliding"
     },
@@ -1171,7 +1603,10 @@
       "a": "fcheck",
       "b": "promw",
       "axis": "y",
-      "at": [72, 82],
+      "at": [
+        72,
+        82
+      ],
       "width": 8,
       "kind": "arch"
     },
@@ -1182,7 +1617,10 @@
       "a": "exchange",
       "b": "promw",
       "axis": "x",
-      "at": [78, 88],
+      "at": [
+        78,
+        88
+      ],
       "width": 8,
       "kind": "counter"
     },
@@ -1193,7 +1631,10 @@
       "a": "vault",
       "b": "promw",
       "axis": "x",
-      "at": [79, 76],
+      "at": [
+        79,
+        76
+      ],
       "width": 4,
       "kind": "staff"
     },
@@ -1204,7 +1645,10 @@
       "a": "inspect",
       "b": "exchange",
       "axis": "x",
-      "at": [74, 104],
+      "at": [
+        74,
+        104
+      ],
       "width": 2,
       "kind": "staff"
     },
@@ -1215,7 +1659,10 @@
       "a": "promw",
       "b": "guns",
       "axis": "x",
-      "at": [92, 88],
+      "at": [
+        92,
+        88
+      ],
       "width": 2,
       "kind": "glass"
     },
@@ -1226,7 +1673,10 @@
       "a": "promw",
       "b": "guns",
       "axis": "x",
-      "at": [89.5, 88],
+      "at": [
+        89.5,
+        88
+      ],
       "width": 3.0,
       "kind": "window"
     },
@@ -1237,7 +1687,10 @@
       "a": "promw",
       "b": "guns",
       "axis": "x",
-      "at": [94.5, 88],
+      "at": [
+        94.5,
+        88
+      ],
       "width": 3.0,
       "kind": "window"
     },
@@ -1248,7 +1701,10 @@
       "a": "promw",
       "b": "armour",
       "axis": "x",
-      "at": [108, 88],
+      "at": [
+        108,
+        88
+      ],
       "width": 2,
       "kind": "glass"
     },
@@ -1259,7 +1715,10 @@
       "a": "promw",
       "b": "armour",
       "axis": "x",
-      "at": [105.5, 88],
+      "at": [
+        105.5,
+        88
+      ],
       "width": 3.0,
       "kind": "window"
     },
@@ -1270,7 +1729,10 @@
       "a": "promw",
       "b": "armour",
       "axis": "x",
-      "at": [110.5, 88],
+      "at": [
+        110.5,
+        88
+      ],
       "width": 3.0,
       "kind": "window"
     },
@@ -1281,7 +1743,10 @@
       "a": "promw",
       "b": "general",
       "axis": "x",
-      "at": [89, 76],
+      "at": [
+        89,
+        76
+      ],
       "width": 2,
       "kind": "glass"
     },
@@ -1292,7 +1757,10 @@
       "a": "promw",
       "b": "general",
       "axis": "x",
-      "at": [87.0, 76],
+      "at": [
+        87.0,
+        76
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1303,7 +1771,10 @@
       "a": "promw",
       "b": "general",
       "axis": "x",
-      "at": [91.0, 76],
+      "at": [
+        91.0,
+        76
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1314,7 +1785,10 @@
       "a": "promw",
       "b": "eva-shop",
       "axis": "x",
-      "at": [99, 76],
+      "at": [
+        99,
+        76
+      ],
       "width": 2,
       "kind": "glass"
     },
@@ -1325,7 +1799,10 @@
       "a": "promw",
       "b": "eva-shop",
       "axis": "x",
-      "at": [97.0, 76],
+      "at": [
+        97.0,
+        76
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1336,7 +1813,10 @@
       "a": "promw",
       "b": "eva-shop",
       "axis": "x",
-      "at": [101.0, 76],
+      "at": [
+        101.0,
+        76
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1347,7 +1827,10 @@
       "a": "promw",
       "b": "food",
       "axis": "x",
-      "at": [110, 76],
+      "at": [
+        110,
+        76
+      ],
       "width": 8,
       "kind": "counter"
     },
@@ -1358,7 +1841,10 @@
       "a": "promw",
       "b": "atrium",
       "axis": "y",
-      "at": [116, 82],
+      "at": [
+        116,
+        82
+      ],
       "width": 12,
       "kind": "arch"
     },
@@ -1369,7 +1855,10 @@
       "a": "atrium",
       "b": "security",
       "axis": "x",
-      "at": [134, 100],
+      "at": [
+        134,
+        100
+      ],
       "width": 16,
       "kind": "arch"
     },
@@ -1380,7 +1869,10 @@
       "a": "security",
       "b": "arrivals",
       "axis": "x",
-      "at": [134, 106],
+      "at": [
+        134,
+        106
+      ],
       "width": 16,
       "kind": "arch"
     },
@@ -1391,7 +1883,10 @@
       "a": "security",
       "b": "interview",
       "axis": "y",
-      "at": [122, 103],
+      "at": [
+        122,
+        103
+      ],
       "width": 2,
       "kind": "staff"
     },
@@ -1402,7 +1897,10 @@
       "a": "security",
       "b": "secoff",
       "axis": "y",
-      "at": [146, 103],
+      "at": [
+        146,
+        103
+      ],
       "width": 2,
       "kind": "staff"
     },
@@ -1413,7 +1911,10 @@
       "a": "arrivals",
       "b": "wharf",
       "axis": "x",
-      "at": [118, 128],
+      "at": [
+        118,
+        128
+      ],
       "width": 6,
       "kind": "sliding"
     },
@@ -1424,7 +1925,10 @@
       "a": "arrivals",
       "b": "wharf",
       "axis": "x",
-      "at": [134, 128],
+      "at": [
+        134,
+        128
+      ],
       "width": 8,
       "kind": "sliding"
     },
@@ -1435,7 +1939,10 @@
       "a": "arrivals",
       "b": "wharf",
       "axis": "x",
-      "at": [150, 128],
+      "at": [
+        150,
+        128
+      ],
       "width": 6,
       "kind": "sliding"
     },
@@ -1446,7 +1953,10 @@
       "a": "arrivals",
       "b": "wharf",
       "axis": "x",
-      "at": [111.5, 128],
+      "at": [
+        111.5,
+        128
+      ],
       "width": 5,
       "kind": "window"
     },
@@ -1457,7 +1967,10 @@
       "a": "arrivals",
       "b": "wharf",
       "axis": "x",
-      "at": [125.5, 128],
+      "at": [
+        125.5,
+        128
+      ],
       "width": 7,
       "kind": "window"
     },
@@ -1468,7 +1981,10 @@
       "a": "arrivals",
       "b": "wharf",
       "axis": "x",
-      "at": [142.5, 128],
+      "at": [
+        142.5,
+        128
+      ],
       "width": 7,
       "kind": "window"
     },
@@ -1479,7 +1995,10 @@
       "a": "arrivals",
       "b": "wharf",
       "axis": "x",
-      "at": [156.5, 128],
+      "at": [
+        156.5,
+        128
+      ],
       "width": 5,
       "kind": "window"
     },
@@ -1490,7 +2009,10 @@
       "a": "arrivals",
       "b": "eva",
       "axis": "y",
-      "at": [108, 117],
+      "at": [
+        108,
+        117
+      ],
       "width": 4,
       "kind": "sliding"
     },
@@ -1501,7 +2023,10 @@
       "a": "arrivals",
       "b": "lounge",
       "axis": "y",
-      "at": [160, 117],
+      "at": [
+        160,
+        117
+      ],
       "width": 8,
       "kind": "arch"
     },
@@ -1512,7 +2037,10 @@
       "a": "lounge",
       "b": "liner",
       "axis": "y",
-      "at": [184, 117],
+      "at": [
+        184,
+        117
+      ],
       "width": 8,
       "kind": "sliding"
     },
@@ -1523,7 +2051,10 @@
       "a": "liner",
       "b": "wharf",
       "axis": "x",
-      "at": [202, 128],
+      "at": [
+        202,
+        128
+      ],
       "width": 4,
       "kind": "sliding"
     },
@@ -1534,7 +2065,10 @@
       "a": "eva",
       "b": "wharf",
       "axis": "x",
-      "at": [94, 128],
+      "at": [
+        94,
+        128
+      ],
       "width": 4,
       "kind": "sliding"
     },
@@ -1545,7 +2079,10 @@
       "a": "atrium",
       "b": "row",
       "axis": "y",
-      "at": [152, 82],
+      "at": [
+        152,
+        82
+      ],
       "width": 12,
       "kind": "arch"
     },
@@ -1556,7 +2093,10 @@
       "a": "atrium",
       "b": "lobby",
       "axis": "x",
-      "at": [134, 60],
+      "at": [
+        134,
+        60
+      ],
       "width": 12,
       "kind": "sliding"
     },
@@ -1567,7 +2107,10 @@
       "a": "row",
       "b": "engines",
       "axis": "x",
-      "at": [158, 88],
+      "at": [
+        158,
+        88
+      ],
       "width": 2,
       "kind": "glass"
     },
@@ -1578,7 +2121,10 @@
       "a": "row",
       "b": "engines",
       "axis": "x",
-      "at": [156.0, 88],
+      "at": [
+        156.0,
+        88
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1589,7 +2135,10 @@
       "a": "row",
       "b": "engines",
       "axis": "x",
-      "at": [160.0, 88],
+      "at": [
+        160.0,
+        88
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1600,7 +2149,10 @@
       "a": "row",
       "b": "power-s",
       "axis": "x",
-      "at": [170, 88],
+      "at": [
+        170,
+        88
+      ],
       "width": 2,
       "kind": "glass"
     },
@@ -1611,7 +2163,10 @@
       "a": "row",
       "b": "power-s",
       "axis": "x",
-      "at": [168.0, 88],
+      "at": [
+        168.0,
+        88
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1622,7 +2177,10 @@
       "a": "row",
       "b": "power-s",
       "axis": "x",
-      "at": [172.0, 88],
+      "at": [
+        172.0,
+        88
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1633,7 +2191,10 @@
       "a": "row",
       "b": "mounts",
       "axis": "x",
-      "at": [158, 76],
+      "at": [
+        158,
+        76
+      ],
       "width": 2,
       "kind": "glass"
     },
@@ -1644,7 +2205,10 @@
       "a": "row",
       "b": "mounts",
       "axis": "x",
-      "at": [156.0, 76],
+      "at": [
+        156.0,
+        76
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1655,7 +2219,10 @@
       "a": "row",
       "b": "mounts",
       "axis": "x",
-      "at": [160.0, 76],
+      "at": [
+        160.0,
+        76
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1666,7 +2233,10 @@
       "a": "row",
       "b": "paint",
       "axis": "x",
-      "at": [170, 76],
+      "at": [
+        170,
+        76
+      ],
       "width": 2,
       "kind": "glass"
     },
@@ -1677,7 +2247,10 @@
       "a": "row",
       "b": "paint",
       "axis": "x",
-      "at": [168.0, 76],
+      "at": [
+        168.0,
+        76
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1688,7 +2261,10 @@
       "a": "row",
       "b": "paint",
       "axis": "x",
-      "at": [172.0, 76],
+      "at": [
+        172.0,
+        76
+      ],
       "width": 2.0,
       "kind": "window"
     },
@@ -1699,7 +2275,10 @@
       "a": "row",
       "b": "hall",
       "axis": "y",
-      "at": [176, 82],
+      "at": [
+        176,
+        82
+      ],
       "width": 8,
       "kind": "sliding"
     },
@@ -1710,7 +2289,10 @@
       "a": "hall",
       "b": "refitgal",
       "axis": "x",
-      "at": [200, 60],
+      "at": [
+        200,
+        60
+      ],
       "width": 4,
       "kind": "sliding"
     },
@@ -1721,7 +2303,10 @@
       "a": "lobby",
       "b": "refitgal",
       "axis": "y",
-      "at": [172, 57],
+      "at": [
+        172,
+        57
+      ],
       "width": 2,
       "kind": "sliding"
     },
@@ -1732,7 +2317,10 @@
       "a": "refitgal",
       "b": "refit",
       "axis": "x",
-      "at": [196, 54],
+      "at": [
+        196,
+        54
+      ],
       "width": 4,
       "kind": "airlock",
       "chamber": 3
@@ -1744,7 +2332,10 @@
       "a": "lobby",
       "b": "ready",
       "axis": "x",
-      "at": [110, 52],
+      "at": [
+        110,
+        52
+      ],
       "width": 4,
       "kind": "sliding"
     },
@@ -1755,7 +2346,10 @@
       "a": "lobby",
       "b": "medical",
       "axis": "y",
-      "at": [104, 56],
+      "at": [
+        104,
+        56
+      ],
       "width": 2,
       "kind": "sliding"
     },
@@ -1766,7 +2360,10 @@
       "a": "ready",
       "b": "medical",
       "axis": "y",
-      "at": [104, 48],
+      "at": [
+        104,
+        48
+      ],
       "width": 2,
       "kind": "sliding"
     },
@@ -1777,7 +2374,10 @@
       "a": "ready",
       "b": "armoury",
       "axis": "x",
-      "at": [110, 44],
+      "at": [
+        110,
+        44
+      ],
       "width": 4,
       "kind": "sliding"
     },
@@ -1788,7 +2388,10 @@
       "a": "ready",
       "b": "arena",
       "axis": "y",
-      "at": [116, 48],
+      "at": [
+        116,
+        48
+      ],
       "width": 4,
       "kind": "blast"
     },
@@ -1799,7 +2402,10 @@
       "a": "armoury",
       "b": "gunsmith",
       "axis": "x",
-      "at": [100, 12],
+      "at": [
+        100,
+        12
+      ],
       "width": 4,
       "kind": "arch"
     },
@@ -1810,7 +2416,10 @@
       "a": "gunsmith",
       "b": "range",
       "axis": "y",
-      "at": [116, 4],
+      "at": [
+        116,
+        4
+      ],
       "width": 4,
       "kind": "blast"
     },
@@ -1821,7 +2430,10 @@
       "a": "arena",
       "b": "vacuum",
       "axis": "y",
-      "at": [172, 11],
+      "at": [
+        172,
+        11
+      ],
       "width": 2,
       "kind": "airlock",
       "chamber": 3
@@ -1833,7 +2445,10 @@
       "a": "arena",
       "b": "drones",
       "axis": "y",
-      "at": [172, 19],
+      "at": [
+        172,
+        19
+      ],
       "width": 6,
       "kind": "blast"
     },
@@ -1844,7 +2459,10 @@
       "a": "ring",
       "b": "counter",
       "axis": "x",
-      "at": [134, 106],
+      "at": [
+        134,
+        106
+      ],
       "width": 6,
       "kind": "arch"
     },
@@ -1855,7 +2473,10 @@
       "a": "counter",
       "b": "office",
       "axis": "y",
-      "at": [122, 110],
+      "at": [
+        122,
+        110
+      ],
       "width": 2,
       "kind": "staff",
       "glazed": true
@@ -1867,7 +2488,10 @@
       "a": "counter",
       "b": "council",
       "axis": "x",
-      "at": [134, 114],
+      "at": [
+        134,
+        114
+      ],
       "width": 2,
       "kind": "staff"
     },
@@ -1878,7 +2502,10 @@
       "a": "counter",
       "b": "director",
       "axis": "y",
-      "at": [146, 110],
+      "at": [
+        146,
+        110
+      ],
       "width": 2,
       "kind": "staff"
     },
@@ -1889,7 +2516,10 @@
       "a": "council",
       "b": "traffic",
       "axis": "x",
-      "at": [134, 128],
+      "at": [
+        134,
+        128
+      ],
       "width": 2,
       "kind": "staff"
     },
@@ -1900,7 +2530,10 @@
       "a": "ring",
       "b": "westgal",
       "axis": "y",
-      "at": [110, 82],
+      "at": [
+        110,
+        82
+      ],
       "width": 8,
       "kind": "arch"
     },
@@ -1911,7 +2544,10 @@
       "a": "ring",
       "b": "eastgal",
       "axis": "y",
-      "at": [158, 82],
+      "at": [
+        158,
+        82
+      ],
       "width": 8,
       "kind": "arch"
     },
@@ -1922,7 +2558,10 @@
       "a": "westgal",
       "b": "quarters",
       "axis": "x",
-      "at": [97, 88],
+      "at": [
+        97,
+        88
+      ],
       "width": 2,
       "kind": "staff"
     },
@@ -1933,7 +2572,10 @@
       "a": "westgal",
       "b": "canteen",
       "axis": "x",
-      "at": [97, 76],
+      "at": [
+        97,
+        76
+      ],
       "width": 8,
       "kind": "arch"
     },
@@ -1944,7 +2586,10 @@
       "a": "westgal",
       "b": "fcontrol",
       "axis": "y",
-      "at": [84, 82],
+      "at": [
+        84,
+        82
+      ],
       "width": 2,
       "kind": "staff"
     },
@@ -1955,7 +2600,10 @@
       "a": "eastgal",
       "b": "library",
       "axis": "x",
-      "at": [167, 88],
+      "at": [
+        167,
+        88
+      ],
       "width": 4,
       "kind": "sliding",
       "glazed": true
@@ -1967,7 +2615,10 @@
       "a": "eastgal",
       "b": "guild",
       "axis": "x",
-      "at": [167, 76],
+      "at": [
+        167,
+        76
+      ],
       "width": 4,
       "kind": "sliding",
       "glazed": true
@@ -1979,7 +2630,10 @@
       "a": "ring",
       "b": "view",
       "axis": "x",
-      "at": [134, 54],
+      "at": [
+        134,
+        54
+      ],
       "width": 8,
       "kind": "arch"
     },
@@ -1990,7 +2644,10 @@
       "a": "view",
       "b": "dcontrol",
       "axis": "y",
-      "at": [116, 50],
+      "at": [
+        116,
+        50
+      ],
       "width": 2,
       "kind": "sliding"
     },
@@ -2001,7 +2658,10 @@
       "a": "dcontrol",
       "b": "hq",
       "axis": "y",
-      "at": [104, 48],
+      "at": [
+        104,
+        48
+      ],
       "width": 2,
       "kind": "staff"
     },
@@ -2012,7 +2672,10 @@
       "a": "library",
       "b": "hotel",
       "axis": "x",
-      "at": [168, 106],
+      "at": [
+        168,
+        106
+      ],
       "width": 3,
       "kind": "sliding"
     },
@@ -2023,7 +2686,10 @@
       "a": "hotel",
       "b": "zenith",
       "axis": "x",
-      "at": [212, 106],
+      "at": [
+        212,
+        106
+      ],
       "width": 4,
       "kind": "arch"
     },
@@ -2034,7 +2700,10 @@
       "a": "hopper",
       "b": "refinery",
       "axis": "x",
-      "at": [34, 40],
+      "at": [
+        34,
+        40
+      ],
       "width": 8,
       "kind": "cargo"
     },
@@ -2045,7 +2714,10 @@
       "a": "refinery",
       "b": "silos",
       "axis": "x",
-      "at": [34, 88],
+      "at": [
+        34,
+        88
+      ],
       "width": 8,
       "kind": "cargo"
     },
@@ -2056,7 +2728,10 @@
       "a": "silos",
       "b": "ware",
       "axis": "y",
-      "at": [54, 108],
+      "at": [
+        54,
+        108
+      ],
       "width": 8,
       "kind": "cargo"
     },
@@ -2067,7 +2742,10 @@
       "a": "refinery",
       "b": "belts",
       "axis": "y",
-      "at": [64, 82],
+      "at": [
+        64,
+        82
+      ],
       "width": 8,
       "kind": "cargo"
     },
@@ -2078,7 +2756,10 @@
       "a": "ware",
       "b": "belts",
       "axis": "x",
-      "at": [85, 88],
+      "at": [
+        85,
+        88
+      ],
       "width": 12,
       "kind": "cargo"
     },
@@ -2089,7 +2770,10 @@
       "a": "wlock",
       "b": "belts",
       "axis": "x",
-      "at": [74, 76],
+      "at": [
+        74,
+        76
+      ],
       "width": 2,
       "kind": "sliding"
     },
@@ -2100,7 +2784,10 @@
       "a": "lifth",
       "b": "wlock",
       "axis": "x",
-      "at": [74, 64],
+      "at": [
+        74,
+        64
+      ],
       "width": 4,
       "kind": "sliding"
     },
@@ -2111,7 +2798,10 @@
       "a": "lifth",
       "b": "recycle",
       "axis": "x",
-      "at": [74, 44],
+      "at": [
+        74,
+        44
+      ],
       "width": 6,
       "kind": "cargo"
     },
@@ -2122,7 +2812,10 @@
       "a": "lifth",
       "b": "factory",
       "axis": "y",
-      "at": [84, 54],
+      "at": [
+        84,
+        54
+      ],
       "width": 6,
       "kind": "cargo"
     },
@@ -2133,7 +2826,10 @@
       "a": "factory",
       "b": "belts",
       "axis": "x",
-      "at": [118, 76],
+      "at": [
+        118,
+        76
+      ],
       "width": 12,
       "kind": "cargo"
     },
@@ -2144,7 +2840,10 @@
       "a": "wlobby",
       "b": "belts",
       "axis": "x",
-      "at": [134, 88],
+      "at": [
+        134,
+        88
+      ],
       "width": 4,
       "kind": "sliding"
     },
@@ -2155,7 +2854,10 @@
       "a": "wlobby",
       "b": "life",
       "axis": "x",
-      "at": [134, 102],
+      "at": [
+        134,
+        102
+      ],
       "width": 2,
       "kind": "staff"
     },
@@ -2166,7 +2868,10 @@
       "a": "plant",
       "b": "belts",
       "axis": "x",
-      "at": [174, 88],
+      "at": [
+        174,
+        88
+      ],
       "width": 4,
       "kind": "staff"
     },
@@ -2177,7 +2882,10 @@
       "a": "shops",
       "b": "belts",
       "axis": "x",
-      "at": [174, 76],
+      "at": [
+        174,
+        76
+      ],
       "width": 8,
       "kind": "cargo"
     },
@@ -2188,7 +2896,10 @@
       "a": "shield",
       "b": "shops",
       "axis": "x",
-      "at": [174, 36],
+      "at": [
+        174,
+        36
+      ],
       "width": 4,
       "kind": "staff"
     }
@@ -2199,7 +2910,12 @@
       "name": "Atrium",
       "wing": "main",
       "kind": "stair",
-      "rect": [116, 63, 120, 75],
+      "rect": [
+        116,
+        63,
+        120,
+        75
+      ],
       "stops": [
         {
           "deck": 2,
@@ -2219,7 +2935,12 @@
       "name": "Atrium",
       "wing": "main",
       "kind": "lift",
-      "rect": [116, 90, 120, 94],
+      "rect": [
+        116,
+        90,
+        120,
+        94
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2243,7 +2964,12 @@
       "name": "Atrium",
       "wing": "main",
       "kind": "lift",
-      "rect": [148, 90, 152, 94],
+      "rect": [
+        148,
+        90,
+        152,
+        94
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2267,7 +2993,12 @@
       "name": "Works stair",
       "wing": "main",
       "kind": "stair",
-      "rect": [143, 90, 146, 99],
+      "rect": [
+        143,
+        90,
+        146,
+        99
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2285,7 +3016,12 @@
       "name": "Freight",
       "wing": "main",
       "kind": "stair",
-      "rect": [65, 45, 68, 55],
+      "rect": [
+        65,
+        45,
+        68,
+        55
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2305,7 +3041,12 @@
       "name": "Freight",
       "wing": "main",
       "kind": "goods-lift",
-      "rect": [69, 45, 75, 51],
+      "rect": [
+        69,
+        45,
+        75,
+        51
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2324,7 +3065,12 @@
       "name": "Freight",
       "wing": "main",
       "kind": "goods-lift",
-      "rect": [77, 45, 83, 51],
+      "rect": [
+        77,
+        45,
+        83,
+        51
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2343,7 +3089,12 @@
       "name": "Ships",
       "wing": "main",
       "kind": "stair",
-      "rect": [177, 61, 180, 71],
+      "rect": [
+        177,
+        61,
+        180,
+        71
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2363,7 +3114,12 @@
       "name": "Ships",
       "wing": "main",
       "kind": "lift",
-      "rect": [177, 72, 180, 75],
+      "rect": [
+        177,
+        72,
+        180,
+        75
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2382,7 +3138,12 @@
       "name": "Proving",
       "wing": "main",
       "kind": "stair",
-      "rect": [148, 52, 157, 54],
+      "rect": [
+        148,
+        52,
+        157,
+        54
+      ],
       "stops": [
         {
           "deck": 2,
@@ -2402,7 +3163,12 @@
       "name": "Proving",
       "wing": "main",
       "kind": "lift",
-      "rect": [144, 52, 147, 54],
+      "rect": [
+        144,
+        52,
+        147,
+        54
+      ],
       "stops": [
         {
           "deck": 2,
@@ -2421,7 +3187,12 @@
       "name": "Hotel",
       "wing": "main",
       "kind": "stair",
-      "rect": [168, 126, 178, 128],
+      "rect": [
+        168,
+        126,
+        178,
+        128
+      ],
       "stops": [
         {
           "deck": 2,
@@ -2439,7 +3210,12 @@
       "name": "Hotel",
       "wing": "main",
       "kind": "lift",
-      "rect": [180, 125, 183, 128],
+      "rect": [
+        180,
+        125,
+        183,
+        128
+      ],
       "stops": [
         {
           "deck": 2,
@@ -2458,7 +3234,12 @@
       "name": "Goods",
       "wing": "main",
       "kind": "hoist",
-      "rect": [98, 102, 100, 104],
+      "rect": [
+        98,
+        102,
+        100,
+        104
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2477,7 +3258,12 @@
       "name": "Goods",
       "wing": "main",
       "kind": "hoist",
-      "rect": [114, 102, 116, 104],
+      "rect": [
+        114,
+        102,
+        116,
+        104
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2496,7 +3282,12 @@
       "name": "Goods",
       "wing": "main",
       "kind": "hoist",
-      "rect": [92, 60, 94, 62],
+      "rect": [
+        92,
+        60,
+        94,
+        62
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2515,7 +3306,12 @@
       "name": "Goods",
       "wing": "main",
       "kind": "hoist",
-      "rect": [102, 60, 104, 62],
+      "rect": [
+        102,
+        60,
+        104,
+        62
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2534,7 +3330,12 @@
       "name": "Goods",
       "wing": "main",
       "kind": "hoist",
-      "rect": [114, 60, 116, 62],
+      "rect": [
+        114,
+        60,
+        116,
+        62
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2553,7 +3354,12 @@
       "name": "Goods",
       "wing": "main",
       "kind": "hoist",
-      "rect": [152, 104, 154, 106],
+      "rect": [
+        152,
+        104,
+        154,
+        106
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2572,7 +3378,12 @@
       "name": "Goods",
       "wing": "main",
       "kind": "hoist",
-      "rect": [174, 104, 176, 106],
+      "rect": [
+        174,
+        104,
+        176,
+        106
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2591,7 +3402,12 @@
       "name": "Goods",
       "wing": "main",
       "kind": "hoist",
-      "rect": [152, 60, 154, 62],
+      "rect": [
+        152,
+        60,
+        154,
+        62
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2610,7 +3426,12 @@
       "name": "Goods",
       "wing": "main",
       "kind": "hoist",
-      "rect": [174, 60, 176, 62],
+      "rect": [
+        174,
+        60,
+        176,
+        62
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2629,7 +3450,12 @@
       "name": "Goods",
       "wing": "main",
       "kind": "hoist",
-      "rect": [113, 41, 115, 43],
+      "rect": [
+        113,
+        41,
+        115,
+        43
+      ],
       "stops": [
         {
           "deck": 1,
@@ -2650,8 +3476,14 @@
       "wing": "main",
       "room": "wharf",
       "kind": "collar",
-      "at": [100, 138],
-      "normal": [0, 1],
+      "at": [
+        100,
+        138
+      ],
+      "normal": [
+        0,
+        1
+      ],
       "maxClass": "M",
       "lane": "people"
     },
@@ -2660,8 +3492,14 @@
       "wing": "main",
       "room": "wharf",
       "kind": "collar",
-      "at": [134, 138],
-      "normal": [0, 1],
+      "at": [
+        134,
+        138
+      ],
+      "normal": [
+        0,
+        1
+      ],
       "maxClass": "M",
       "lane": "people"
     },
@@ -2670,8 +3508,14 @@
       "wing": "main",
       "room": "wharf",
       "kind": "collar",
-      "at": [168, 138],
-      "normal": [0, 1],
+      "at": [
+        168,
+        138
+      ],
+      "normal": [
+        0,
+        1
+      ],
       "maxClass": "M",
       "lane": "people"
     },
@@ -2680,8 +3524,14 @@
       "wing": "main",
       "room": "wharf",
       "kind": "collar",
-      "at": [202, 138],
-      "normal": [0, 1],
+      "at": [
+        202,
+        138
+      ],
+      "normal": [
+        0,
+        1
+      ],
       "maxClass": "M",
       "lane": "people"
     },
@@ -2690,8 +3540,14 @@
       "wing": "main",
       "room": "liner",
       "kind": "gate",
-      "at": [220, 122],
-      "normal": [1, 0],
+      "at": [
+        220,
+        122
+      ],
+      "normal": [
+        1,
+        0
+      ],
       "maxClass": "XL",
       "lane": "big"
     },
@@ -2700,8 +3556,14 @@
       "wing": "main",
       "room": "liner",
       "kind": "gate",
-      "at": [220, 112],
-      "normal": [1, 0],
+      "at": [
+        220,
+        112
+      ],
+      "normal": [
+        1,
+        0
+      ],
       "maxClass": "XL",
       "lane": "big"
     },
@@ -2710,8 +3572,14 @@
       "wing": "main",
       "room": "h1",
       "kind": "bay",
-      "at": [0, 116],
-      "normal": [-1, 0],
+      "at": [
+        0,
+        116
+      ],
+      "normal": [
+        -1,
+        0
+      ],
       "maxClass": "L",
       "lane": "freight"
     },
@@ -2720,8 +3588,14 @@
       "wing": "main",
       "room": "h2",
       "kind": "bay",
-      "at": [14, 84],
-      "normal": [-1, 0],
+      "at": [
+        14,
+        84
+      ],
+      "normal": [
+        -1,
+        0
+      ],
       "maxClass": "M",
       "lane": "freight"
     },
@@ -2730,8 +3604,14 @@
       "wing": "main",
       "room": "h3",
       "kind": "bay",
-      "at": [14, 56],
-      "normal": [-1, 0],
+      "at": [
+        14,
+        56
+      ],
+      "normal": [
+        -1,
+        0
+      ],
       "maxClass": "M",
       "lane": "freight"
     },
@@ -2740,8 +3620,14 @@
       "wing": "main",
       "room": "ore",
       "kind": "bay",
-      "at": [14, 30],
-      "normal": [-1, 0],
+      "at": [
+        14,
+        30
+      ],
+      "normal": [
+        -1,
+        0
+      ],
       "maxClass": "M",
       "lane": "freight"
     },
@@ -2750,8 +3636,14 @@
       "wing": "main",
       "room": "refit",
       "kind": "bay",
-      "at": [220, 40],
-      "normal": [1, 0],
+      "at": [
+        220,
+        40
+      ],
+      "normal": [
+        1,
+        0
+      ],
       "maxClass": "L",
       "lane": "refit"
     },
@@ -2760,8 +3652,14 @@
       "wing": "main",
       "room": "wharf",
       "kind": "eva",
-      "at": [72, 138],
-      "normal": [0, 1],
+      "at": [
+        72,
+        138
+      ],
+      "normal": [
+        0,
+        1
+      ],
       "maxClass": "S",
       "lane": "people"
     }
@@ -2773,9 +3671,18 @@
       "width": 22,
       "oneWay": true,
       "points": [
-        [-165, 186],
-        [262, 186],
-        [385, 232]
+        [
+          -165,
+          186
+        ],
+        [
+          262,
+          186
+        ],
+        [
+          385,
+          232
+        ]
       ]
     },
     {
@@ -2784,11 +3691,26 @@
       "width": 22,
       "oneWay": true,
       "points": [
-        [-165, 84],
-        [-14, 84],
-        [-14, 56],
-        [-60, 20],
-        [-165, 20]
+        [
+          -165,
+          84
+        ],
+        [
+          -14,
+          84
+        ],
+        [
+          -14,
+          56
+        ],
+        [
+          -60,
+          20
+        ],
+        [
+          -165,
+          20
+        ]
       ]
     },
     {
@@ -2797,8 +3719,14 @@
       "width": 34,
       "oneWay": false,
       "points": [
-        [385, 98],
-        [256, 98]
+        [
+          385,
+          98
+        ],
+        [
+          256,
+          98
+        ]
       ]
     },
     {
@@ -2807,8 +3735,14 @@
       "width": 30,
       "oneWay": false,
       "points": [
-        [385, 40],
-        [228, 40]
+        [
+          385,
+          40
+        ],
+        [
+          228,
+          40
+        ]
       ]
     }
   ],
@@ -2818,9 +3752,18 @@
       "district": "control",
       "deck": 2,
       "points": [
-        [131.5, 129.4],
-        [131.5, 92],
-        [120.4, 92]
+        [
+          131.5,
+          129.4
+        ],
+        [
+          131.5,
+          92
+        ],
+        [
+          120.4,
+          92
+        ]
       ]
     },
     {
@@ -2828,9 +3771,18 @@
       "district": "market",
       "deck": 2,
       "points": [
-        [132.5, 129.4],
-        [132.5, 83],
-        [74, 83]
+        [
+          132.5,
+          129.4
+        ],
+        [
+          132.5,
+          83
+        ],
+        [
+          74,
+          83
+        ]
       ]
     },
     {
@@ -2838,8 +3790,14 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [133.5, 136],
-        [133.5, 82]
+        [
+          133.5,
+          136
+        ],
+        [
+          133.5,
+          82
+        ]
       ]
     },
     {
@@ -2847,8 +3805,14 @@
       "district": "arrivals",
       "deck": 2,
       "points": [
-        [134.5, 82],
-        [134.5, 129.4]
+        [
+          134.5,
+          82
+        ],
+        [
+          134.5,
+          129.4
+        ]
       ]
     },
     {
@@ -2856,10 +3820,22 @@
       "district": "proving",
       "deck": 2,
       "points": [
-        [135.5, 129.4],
-        [135.5, 56],
-        [110, 56],
-        [110, 46]
+        [
+          135.5,
+          129.4
+        ],
+        [
+          135.5,
+          56
+        ],
+        [
+          110,
+          56
+        ],
+        [
+          110,
+          46
+        ]
       ]
     },
     {
@@ -2867,9 +3843,18 @@
       "district": "ships",
       "deck": 2,
       "points": [
-        [136.5, 129.4],
-        [136.5, 82],
-        [176, 82]
+        [
+          136.5,
+          129.4
+        ],
+        [
+          136.5,
+          82
+        ],
+        [
+          176,
+          82
+        ]
       ]
     },
     {
@@ -2877,9 +3862,18 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [72, 136],
-        [72, 130.6],
-        [133.5, 130.6]
+        [
+          72,
+          136
+        ],
+        [
+          72,
+          130.6
+        ],
+        [
+          133.5,
+          130.6
+        ]
       ]
     },
     {
@@ -2887,8 +3881,14 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [100, 136],
-        [100, 130.6]
+        [
+          100,
+          136
+        ],
+        [
+          100,
+          130.6
+        ]
       ]
     },
     {
@@ -2896,8 +3896,14 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [168, 136],
-        [168, 130.6]
+        [
+          168,
+          136
+        ],
+        [
+          168,
+          130.6
+        ]
       ]
     },
     {
@@ -2905,9 +3911,18 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [202, 136],
-        [202, 130.6],
-        [133.5, 130.6]
+        [
+          202,
+          136
+        ],
+        [
+          202,
+          130.6
+        ],
+        [
+          133.5,
+          130.6
+        ]
       ]
     },
     {
@@ -2915,8 +3930,14 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [216, 117],
-        [133.5, 117]
+        [
+          216,
+          117
+        ],
+        [
+          133.5,
+          117
+        ]
       ]
     },
     {
@@ -2924,9 +3945,18 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [57, 126],
-        [57, 81],
-        [134, 81]
+        [
+          57,
+          126
+        ],
+        [
+          57,
+          81
+        ],
+        [
+          134,
+          81
+        ]
       ]
     },
     {
@@ -2934,8 +3964,14 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [57, 24],
-        [57, 81]
+        [
+          57,
+          24
+        ],
+        [
+          57,
+          81
+        ]
       ]
     },
     {
@@ -2943,8 +3979,14 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [34, 30],
-        [57, 30]
+        [
+          34,
+          30
+        ],
+        [
+          57,
+          30
+        ]
       ]
     },
     {
@@ -2952,8 +3994,14 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [34, 56],
-        [57, 56]
+        [
+          34,
+          56
+        ],
+        [
+          57,
+          56
+        ]
       ]
     },
     {
@@ -2961,8 +4009,14 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [34, 84],
-        [57, 84]
+        [
+          34,
+          84
+        ],
+        [
+          57,
+          84
+        ]
       ]
     },
     {
@@ -2970,8 +4024,14 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [27, 116],
-        [57, 116]
+        [
+          27,
+          116
+        ],
+        [
+          57,
+          116
+        ]
       ]
     },
     {
@@ -2979,12 +4039,30 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [196, 40],
-        [196, 56.3],
-        [150, 56.3],
-        [150, 55],
-        [136.5, 55],
-        [136.5, 82]
+        [
+          196,
+          40
+        ],
+        [
+          196,
+          56.3
+        ],
+        [
+          150,
+          56.3
+        ],
+        [
+          150,
+          55
+        ],
+        [
+          136.5,
+          55
+        ],
+        [
+          136.5,
+          82
+        ]
       ]
     },
     {
@@ -2992,8 +4070,14 @@
       "district": "atrium",
       "deck": 2,
       "points": [
-        [182, 81],
-        [134, 81]
+        [
+          182,
+          81
+        ],
+        [
+          134,
+          81
+        ]
       ]
     },
     {
@@ -3001,9 +4085,18 @@
       "district": "freight",
       "deck": 2,
       "points": [
-        [134, 82],
-        [56, 82],
-        [56, 126]
+        [
+          134,
+          82
+        ],
+        [
+          56,
+          82
+        ],
+        [
+          56,
+          126
+        ]
       ]
     },
     {
@@ -3011,8 +4104,14 @@
       "district": "freight",
       "deck": 2,
       "points": [
-        [56, 82],
-        [56, 24]
+        [
+          56,
+          82
+        ],
+        [
+          56,
+          24
+        ]
       ]
     },
     {
@@ -3020,9 +4119,18 @@
       "district": "medical",
       "deck": 2,
       "points": [
-        [132.5, 82],
-        [132.5, 57],
-        [105, 57]
+        [
+          132.5,
+          82
+        ],
+        [
+          132.5,
+          57
+        ],
+        [
+          105,
+          57
+        ]
       ]
     },
     {
@@ -3030,10 +4138,22 @@
       "district": "works",
       "deck": 2,
       "points": [
-        [136.5, 95],
-        [141.2, 95],
-        [141.2, 89.4],
-        [144.5, 89.4]
+        [
+          136.5,
+          95
+        ],
+        [
+          141.2,
+          95
+        ],
+        [
+          141.2,
+          89.4
+        ],
+        [
+          144.5,
+          89.4
+        ]
       ]
     },
     {
@@ -3041,10 +4161,22 @@
       "district": "works",
       "deck": 2,
       "points": [
-        [58, 79],
-        [58, 52.6],
-        [72, 52.6],
-        [72, 51.4]
+        [
+          58,
+          79
+        ],
+        [
+          58,
+          52.6
+        ],
+        [
+          72,
+          52.6
+        ],
+        [
+          72,
+          51.4
+        ]
       ]
     },
     {
@@ -3052,11 +4184,26 @@
       "district": "control",
       "deck": 3,
       "points": [
-        [115.6, 92],
-        [113, 92],
-        [113, 103],
-        [134, 103],
-        [134, 109]
+        [
+          115.6,
+          92
+        ],
+        [
+          113,
+          92
+        ],
+        [
+          113,
+          103
+        ],
+        [
+          134,
+          103
+        ],
+        [
+          134,
+          109
+        ]
       ]
     },
     {
@@ -3064,9 +4211,18 @@
       "district": "control",
       "deck": 3,
       "points": [
-        [115.6, 74],
-        [113, 74],
-        [113, 92]
+        [
+          115.6,
+          74
+        ],
+        [
+          113,
+          74
+        ],
+        [
+          113,
+          92
+        ]
       ]
     },
     {
@@ -3074,10 +4230,22 @@
       "district": "market",
       "deck": 3,
       "points": [
-        [112, 80],
-        [112, 83],
-        [97, 83],
-        [97, 73]
+        [
+          112,
+          80
+        ],
+        [
+          112,
+          83
+        ],
+        [
+          97,
+          83
+        ],
+        [
+          97,
+          73
+        ]
       ]
     },
     {
@@ -3085,11 +4253,26 @@
       "district": "ships",
       "deck": 3,
       "points": [
-        [152.4, 92],
-        [155, 92],
-        [155, 82],
-        [167, 82],
-        [167, 87]
+        [
+          152.4,
+          92
+        ],
+        [
+          155,
+          92
+        ],
+        [
+          155,
+          82
+        ],
+        [
+          167,
+          82
+        ],
+        [
+          167,
+          87
+        ]
       ]
     },
     {
@@ -3097,11 +4280,26 @@
       "district": "works",
       "deck": 1,
       "points": [
-        [147.6, 92],
-        [134, 92],
-        [134, 82],
-        [118, 82],
-        [118, 73]
+        [
+          147.6,
+          92
+        ],
+        [
+          134,
+          92
+        ],
+        [
+          134,
+          82
+        ],
+        [
+          118,
+          82
+        ],
+        [
+          118,
+          73
+        ]
       ]
     },
     {
@@ -3109,9 +4307,18 @@
       "district": "works",
       "deck": 1,
       "points": [
-        [144.5, 100.4],
-        [134, 100.4],
-        [134, 92]
+        [
+          144.5,
+          100.4
+        ],
+        [
+          134,
+          100.4
+        ],
+        [
+          134,
+          92
+        ]
       ]
     },
     {
@@ -3119,10 +4326,22 @@
       "district": "works",
       "deck": 1,
       "points": [
-        [72, 51.4],
-        [72, 54],
-        [118, 54],
-        [118, 60]
+        [
+          72,
+          51.4
+        ],
+        [
+          72,
+          54
+        ],
+        [
+          118,
+          54
+        ],
+        [
+          118,
+          60
+        ]
       ]
     },
     {
@@ -3130,11 +4349,26 @@
       "district": "atrium",
       "deck": 1,
       "points": [
-        [119, 73],
-        [119, 81],
-        [135, 81],
-        [135, 91],
-        [147.6, 91]
+        [
+          119,
+          73
+        ],
+        [
+          119,
+          81
+        ],
+        [
+          135,
+          81
+        ],
+        [
+          135,
+          91
+        ],
+        [
+          147.6,
+          91
+        ]
       ]
     }
   ],
@@ -3145,7 +4379,10 @@
       "deck": 2,
       "room": "wharf",
       "kind": "kiosk-shop",
-      "at": [107, 134],
+      "at": [
+        107,
+        134
+      ],
       "rotationDeg": 0
     },
     {
@@ -3154,7 +4391,10 @@
       "deck": 2,
       "room": "wharf",
       "kind": "kiosk-shop",
-      "at": [151, 134],
+      "at": [
+        151,
+        134
+      ],
       "rotationDeg": 0
     },
     {
@@ -3163,7 +4403,10 @@
       "deck": 2,
       "room": "wharf",
       "kind": "kiosk-shop",
-      "at": [210, 134],
+      "at": [
+        210,
+        134
+      ],
       "rotationDeg": 0
     },
     {
@@ -3172,7 +4415,10 @@
       "deck": 2,
       "room": "arrivals",
       "kind": "kiosk-shop",
-      "at": [143, 124],
+      "at": [
+        143,
+        124
+      ],
       "rotationDeg": 0
     },
     {
@@ -3181,7 +4427,10 @@
       "deck": 2,
       "room": "atrium",
       "kind": "kiosk-shop",
-      "at": [120, 96],
+      "at": [
+        120,
+        96
+      ],
       "rotationDeg": 0
     },
     {
@@ -3190,7 +4439,10 @@
       "deck": 2,
       "room": "atrium",
       "kind": "kiosk-shop",
-      "at": [148, 64],
+      "at": [
+        148,
+        64
+      ],
       "rotationDeg": 0
     },
     {
@@ -3199,7 +4451,10 @@
       "deck": 2,
       "room": "promw",
       "kind": "kiosk-shop",
-      "at": [97, 80],
+      "at": [
+        97,
+        80
+      ],
       "rotationDeg": 0
     },
     {
@@ -3208,7 +4463,10 @@
       "deck": 2,
       "room": "row",
       "kind": "kiosk-shop",
-      "at": [168.5, 79.2],
+      "at": [
+        168.5,
+        79.2
+      ],
       "rotationDeg": 0
     },
     {
@@ -3217,7 +4475,10 @@
       "deck": 2,
       "room": "lobby",
       "kind": "kiosk-shop",
-      "at": [140, 57],
+      "at": [
+        140,
+        57
+      ],
       "rotationDeg": 0
     },
     {
@@ -3226,7 +4487,10 @@
       "deck": 2,
       "room": "hall",
       "kind": "kiosk-shop",
-      "at": [211, 95],
+      "at": [
+        211,
+        95
+      ],
       "rotationDeg": 0
     },
     {
@@ -3235,7 +4499,10 @@
       "deck": 2,
       "room": "mess",
       "kind": "kiosk-shop",
-      "at": [81, 35],
+      "at": [
+        81,
+        35
+      ],
       "rotationDeg": 0
     },
     {
@@ -3244,9 +4511,16 @@
       "deck": 2,
       "room": "arrivals",
       "kind": "route-map",
-      "at": [152, 111],
+      "at": [
+        152,
+        111
+      ],
       "rotationDeg": 0,
-      "size": [5.8, 0.3, 4.4],
+      "size": [
+        5.8,
+        0.3,
+        4.4
+      ],
       "text": "Keystone, deck 2"
     },
     {
@@ -3255,9 +4529,16 @@
       "deck": 2,
       "room": "atrium",
       "kind": "route-map",
-      "at": [127, 66.5],
+      "at": [
+        127,
+        66.5
+      ],
       "rotationDeg": 0,
-      "size": [5.8, 0.3, 4.4],
+      "size": [
+        5.8,
+        0.3,
+        4.4
+      ],
       "text": "Keystone, deck 2"
     },
     {
@@ -3266,9 +4547,16 @@
       "deck": 2,
       "room": "arrivals",
       "kind": "berth-board",
-      "at": [121, 114],
+      "at": [
+        121,
+        114
+      ],
       "rotationDeg": 0,
-      "size": [13.16, 0.3, 4.47],
+      "size": [
+        13.16,
+        0.3,
+        4.47
+      ],
       "text": "Departures"
     },
     {
@@ -3277,9 +4565,16 @@
       "deck": 2,
       "room": "wharf",
       "kind": "berth-board",
-      "at": [122, 135.5],
+      "at": [
+        122,
+        135.5
+      ],
       "rotationDeg": 0,
-      "size": [6.76, 0.3, 4.47],
+      "size": [
+        6.76,
+        0.3,
+        4.47
+      ],
       "text": "Berths",
       "group": "people,big"
     },
@@ -3289,9 +4584,16 @@
       "deck": 2,
       "room": "wharf",
       "kind": "berth-board",
-      "at": [181, 135],
+      "at": [
+        181,
+        135
+      ],
       "rotationDeg": 0,
-      "size": [6.76, 0.3, 4.47],
+      "size": [
+        6.76,
+        0.3,
+        4.47
+      ],
       "text": "Berths",
       "group": "people,big"
     },
@@ -3301,7 +4603,10 @@
       "deck": 2,
       "room": "promw",
       "kind": "sign-hanging",
-      "at": [112, 82],
+      "at": [
+        112,
+        82
+      ],
       "rotationDeg": 90
     },
     {
@@ -3310,7 +4615,10 @@
       "deck": 2,
       "room": "promw",
       "kind": "sign-hanging",
-      "at": [84, 82],
+      "at": [
+        84,
+        82
+      ],
       "rotationDeg": 90
     },
     {
@@ -3319,7 +4627,10 @@
       "deck": 2,
       "room": "row",
       "kind": "sign-hanging",
-      "at": [156, 82],
+      "at": [
+        156,
+        82
+      ],
       "rotationDeg": 90
     },
     {
@@ -3328,11 +4639,20 @@
       "deck": 2,
       "room": "atrium",
       "kind": "sign-hanging",
-      "at": [134, 97],
+      "at": [
+        134,
+        93
+      ],
       "rotationDeg": 0,
       "posts": [
-        [125.35, 97],
-        [142.65, 97]
+        [
+          125.35,
+          97
+        ],
+        [
+          142.65,
+          97
+        ]
       ]
     },
     {
@@ -3341,9 +4661,17 @@
       "deck": 2,
       "room": "arrivals",
       "kind": "sign-hanging",
-      "at": [134, 117],
+      "at": [
+        134,
+        117
+      ],
       "rotationDeg": 0,
-      "posts": [[129.6, 117]]
+      "posts": [
+        [
+          129.6,
+          117
+        ]
+      ]
     },
     {
       "id": "sign-hanging-23",
@@ -3351,9 +4679,17 @@
       "deck": 2,
       "room": "lobby",
       "kind": "sign-hanging",
-      "at": [110, 53],
+      "at": [
+        110,
+        53
+      ],
       "rotationDeg": 0,
-      "posts": [[114.4, 53]]
+      "posts": [
+        [
+          114.4,
+          53
+        ]
+      ]
     },
     {
       "id": "map-kiosk-24",
@@ -3361,7 +4697,10 @@
       "deck": 2,
       "room": "fcheck",
       "kind": "map-kiosk",
-      "at": [67, 85],
+      "at": [
+        67,
+        85
+      ],
       "rotationDeg": 0
     },
     {
@@ -3370,7 +4709,10 @@
       "deck": 2,
       "room": "refitgal",
       "kind": "map-kiosk",
-      "at": [180, 57],
+      "at": [
+        180,
+        57
+      ],
       "rotationDeg": 0
     },
     {
@@ -3379,7 +4721,10 @@
       "deck": 2,
       "room": "wharf",
       "kind": "map-kiosk",
-      "at": [158, 133],
+      "at": [
+        158,
+        133
+      ],
       "rotationDeg": 0
     },
     {
@@ -3388,7 +4733,10 @@
       "deck": 2,
       "room": "wharf",
       "kind": "map-kiosk",
-      "at": [112, 133],
+      "at": [
+        112,
+        133
+      ],
       "rotationDeg": 0
     },
     {
@@ -3397,7 +4745,10 @@
       "deck": 2,
       "room": "wharf",
       "kind": "map-kiosk",
-      "at": [188, 133],
+      "at": [
+        188,
+        133
+      ],
       "rotationDeg": 0
     },
     {
@@ -3406,7 +4757,10 @@
       "deck": 2,
       "room": "arrivals",
       "kind": "map-kiosk",
-      "at": [130, 124],
+      "at": [
+        130,
+        124
+      ],
       "rotationDeg": 0
     },
     {
@@ -3415,7 +4769,10 @@
       "deck": 2,
       "room": "atrium",
       "kind": "map-kiosk",
-      "at": [125.5, 88.5],
+      "at": [
+        125.5,
+        88.5
+      ],
       "rotationDeg": 0
     },
     {
@@ -3424,7 +4781,10 @@
       "deck": 2,
       "room": "atrium",
       "kind": "map-kiosk",
-      "at": [150.5, 87.5],
+      "at": [
+        150.5,
+        87.5
+      ],
       "rotationDeg": 0
     },
     {
@@ -3433,7 +4793,10 @@
       "deck": 2,
       "room": "atrium",
       "kind": "map-kiosk",
-      "at": [125.5, 71.5],
+      "at": [
+        125.5,
+        71.5
+      ],
       "rotationDeg": 0
     },
     {
@@ -3442,7 +4805,10 @@
       "deck": 2,
       "room": "atrium",
       "kind": "map-kiosk",
-      "at": [142.5, 71.5],
+      "at": [
+        142.5,
+        71.5
+      ],
       "rotationDeg": 0
     },
     {
@@ -3451,7 +4817,10 @@
       "deck": 2,
       "room": "arena",
       "kind": "drone-pad",
-      "at": [160, 14],
+      "at": [
+        160,
+        14
+      ],
       "rotationDeg": 0
     },
     {
@@ -3460,7 +4829,10 @@
       "deck": 2,
       "room": "arena",
       "kind": "drone-pad",
-      "at": [153, 45],
+      "at": [
+        153,
+        45
+      ],
       "rotationDeg": 0
     },
     {
@@ -3469,7 +4841,10 @@
       "deck": 2,
       "room": "arena",
       "kind": "drone-pad",
-      "at": [166, 29],
+      "at": [
+        166,
+        29
+      ],
       "rotationDeg": 0
     },
     {
@@ -3478,7 +4853,10 @@
       "deck": 2,
       "room": "arena",
       "kind": "drone-pad",
-      "at": [140, 42],
+      "at": [
+        140,
+        42
+      ],
       "rotationDeg": 0
     },
     {
@@ -3487,7 +4865,10 @@
       "deck": 2,
       "room": "drones",
       "kind": "drone-dock",
-      "at": [175, 17],
+      "at": [
+        175,
+        17
+      ],
       "rotationDeg": 0
     },
     {
@@ -3496,7 +4877,10 @@
       "deck": 2,
       "room": "drones",
       "kind": "drone-dock",
-      "at": [179, 17],
+      "at": [
+        179,
+        17
+      ],
       "rotationDeg": 0
     },
     {
@@ -3505,7 +4889,10 @@
       "deck": 2,
       "room": "drones",
       "kind": "drone-dock",
-      "at": [183, 17],
+      "at": [
+        183,
+        17
+      ],
       "rotationDeg": 0
     },
     {
@@ -3514,7 +4901,10 @@
       "deck": 2,
       "room": "drones",
       "kind": "drone-dock",
-      "at": [187, 17],
+      "at": [
+        187,
+        17
+      ],
       "rotationDeg": 0
     },
     {
@@ -3523,7 +4913,10 @@
       "deck": 2,
       "room": "drones",
       "kind": "drone-dock",
-      "at": [191, 17],
+      "at": [
+        191,
+        17
+      ],
       "rotationDeg": 0
     },
     {
@@ -3532,9 +4925,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "platform",
-      "at": [127.0, 17.0],
+      "at": [
+        127.0,
+        17.0
+      ],
       "rotationDeg": 0,
-      "size": [6, 6, 1.5]
+      "size": [
+        6,
+        6,
+        1.5
+      ]
     },
     {
       "id": "platform-44",
@@ -3542,9 +4942,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "platform",
-      "at": [162.0, 43.5],
+      "at": [
+        162.0,
+        43.5
+      ],
       "rotationDeg": 0,
-      "size": [8, 7, 1.5]
+      "size": [
+        8,
+        7,
+        1.5
+      ]
     },
     {
       "id": "platform-45",
@@ -3552,9 +4959,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "platform",
-      "at": [144.0, 30.0],
+      "at": [
+        144.0,
+        30.0
+      ],
       "rotationDeg": 0,
-      "size": [6, 6, 3]
+      "size": [
+        6,
+        6,
+        3
+      ]
     },
     {
       "id": "cover-46",
@@ -3562,9 +4976,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [125.0, 26.5],
+      "at": [
+        125.0,
+        26.5
+      ],
       "rotationDeg": 0,
-      "size": [6, 1, 1],
+      "size": [
+        6,
+        1,
+        1
+      ],
       "material": "metal"
     },
     {
@@ -3573,9 +4994,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [126.5, 37.5],
+      "at": [
+        126.5,
+        37.5
+      ],
       "rotationDeg": 0,
-      "size": [1, 7, 2],
+      "size": [
+        1,
+        7,
+        2
+      ],
       "material": "metal"
     },
     {
@@ -3584,9 +5012,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [137.0, 38.5],
+      "at": [
+        137.0,
+        38.5
+      ],
       "rotationDeg": 0,
-      "size": [6, 1, 1],
+      "size": [
+        6,
+        1,
+        1
+      ],
       "material": "glass"
     },
     {
@@ -3595,9 +5030,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [134.5, 18.5],
+      "at": [
+        134.5,
+        18.5
+      ],
       "rotationDeg": 0,
-      "size": [1, 7, 2],
+      "size": [
+        1,
+        7,
+        2
+      ],
       "material": "thick"
     },
     {
@@ -3606,9 +5048,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [153.5, 18.5],
+      "at": [
+        153.5,
+        18.5
+      ],
       "rotationDeg": 0,
-      "size": [7, 1, 1],
+      "size": [
+        7,
+        1,
+        1
+      ],
       "material": "metal"
     },
     {
@@ -3617,9 +5066,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [161.5, 28.0],
+      "at": [
+        161.5,
+        28.0
+      ],
       "rotationDeg": 0,
-      "size": [1, 8, 2],
+      "size": [
+        1,
+        8,
+        2
+      ],
       "material": "glass"
     },
     {
@@ -3628,9 +5084,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [150.5, 39.5],
+      "at": [
+        150.5,
+        39.5
+      ],
       "rotationDeg": 0,
-      "size": [1, 5, 2],
+      "size": [
+        1,
+        5,
+        2
+      ],
       "material": "thick"
     },
     {
@@ -3639,9 +5102,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [141.0, 45.5],
+      "at": [
+        141.0,
+        45.5
+      ],
       "rotationDeg": 0,
-      "size": [6, 1, 1],
+      "size": [
+        6,
+        1,
+        1
+      ],
       "material": "metal"
     },
     {
@@ -3650,9 +5120,16 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [165.5, 15.0],
+      "at": [
+        165.5,
+        15.0
+      ],
       "rotationDeg": 0,
-      "size": [1, 6, 2],
+      "size": [
+        1,
+        6,
+        2
+      ],
       "material": "metal"
     },
     {
@@ -3661,7 +5138,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [87.9, 16.1],
+      "at": [
+        87.9,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3671,7 +5151,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [90.2, 16.1],
+      "at": [
+        90.2,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3681,7 +5164,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [92.5, 16.1],
+      "at": [
+        92.5,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3691,7 +5177,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [94.8, 16.1],
+      "at": [
+        94.8,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3701,7 +5190,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [97.1, 16.1],
+      "at": [
+        97.1,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3711,7 +5203,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [99.4, 16.1],
+      "at": [
+        99.4,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3721,7 +5216,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [101.7, 16.1],
+      "at": [
+        101.7,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3731,7 +5229,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [104.0, 16.1],
+      "at": [
+        104.0,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3741,7 +5242,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [106.3, 16.1],
+      "at": [
+        106.3,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3751,7 +5255,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [108.6, 16.1],
+      "at": [
+        108.6,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3761,7 +5268,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [110.9, 16.1],
+      "at": [
+        110.9,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3771,7 +5281,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [113.2, 16.1],
+      "at": [
+        113.2,
+        16.1
+      ],
       "rotationDeg": 0,
       "group": "weapon"
     },
@@ -3781,7 +5294,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [87.9, 20.5],
+      "at": [
+        87.9,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3791,7 +5307,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [90.2, 20.5],
+      "at": [
+        90.2,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3801,7 +5320,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [92.5, 20.5],
+      "at": [
+        92.5,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3811,7 +5333,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [94.8, 20.5],
+      "at": [
+        94.8,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3821,7 +5346,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [97.1, 20.5],
+      "at": [
+        97.1,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3831,7 +5359,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [99.4, 20.5],
+      "at": [
+        99.4,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3841,7 +5372,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [101.7, 20.5],
+      "at": [
+        101.7,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3851,7 +5385,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [104.0, 20.5],
+      "at": [
+        104.0,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3861,7 +5398,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [106.3, 20.5],
+      "at": [
+        106.3,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3871,7 +5411,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [108.6, 20.5],
+      "at": [
+        108.6,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3881,7 +5424,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [110.9, 20.5],
+      "at": [
+        110.9,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3891,7 +5437,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [113.2, 20.5],
+      "at": [
+        113.2,
+        20.5
+      ],
       "rotationDeg": 0,
       "group": "weapon-legendary"
     },
@@ -3901,7 +5450,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [87.9, 24.9],
+      "at": [
+        87.9,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -3911,7 +5463,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [90.2, 24.9],
+      "at": [
+        90.2,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -3921,7 +5476,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [92.5, 24.9],
+      "at": [
+        92.5,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -3931,7 +5489,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [94.8, 24.9],
+      "at": [
+        94.8,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -3941,7 +5502,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [97.1, 24.9],
+      "at": [
+        97.1,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -3951,7 +5515,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [99.4, 24.9],
+      "at": [
+        99.4,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -3961,7 +5528,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [101.7, 24.9],
+      "at": [
+        101.7,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -3971,7 +5541,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [104.0, 24.9],
+      "at": [
+        104.0,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -3981,7 +5554,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [106.3, 24.9],
+      "at": [
+        106.3,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -3991,7 +5567,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [108.6, 24.9],
+      "at": [
+        108.6,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -4001,7 +5580,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [110.9, 24.9],
+      "at": [
+        110.9,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -4011,7 +5593,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [113.2, 24.9],
+      "at": [
+        113.2,
+        24.9
+      ],
       "rotationDeg": 0,
       "group": "armour"
     },
@@ -4021,7 +5606,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [87.9, 29.3],
+      "at": [
+        87.9,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4031,7 +5619,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [90.2, 29.3],
+      "at": [
+        90.2,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4041,7 +5632,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [92.5, 29.3],
+      "at": [
+        92.5,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4051,7 +5645,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [94.8, 29.3],
+      "at": [
+        94.8,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4061,7 +5658,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [97.1, 29.3],
+      "at": [
+        97.1,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4071,7 +5671,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [99.4, 29.3],
+      "at": [
+        99.4,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4081,7 +5684,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [101.7, 29.3],
+      "at": [
+        101.7,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4091,7 +5697,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [104.0, 29.3],
+      "at": [
+        104.0,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4101,7 +5710,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [106.3, 29.3],
+      "at": [
+        106.3,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4111,7 +5723,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [108.6, 29.3],
+      "at": [
+        108.6,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4121,7 +5736,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [110.9, 29.3],
+      "at": [
+        110.9,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4131,7 +5749,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [113.2, 29.3],
+      "at": [
+        113.2,
+        29.3
+      ],
       "rotationDeg": 0,
       "group": "suit"
     },
@@ -4141,7 +5762,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [87.9, 33.7],
+      "at": [
+        87.9,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4151,7 +5775,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [90.2, 33.7],
+      "at": [
+        90.2,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4161,7 +5788,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [92.5, 33.7],
+      "at": [
+        92.5,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4171,7 +5801,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [94.8, 33.7],
+      "at": [
+        94.8,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4181,7 +5814,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [97.1, 33.7],
+      "at": [
+        97.1,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4191,7 +5827,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [99.4, 33.7],
+      "at": [
+        99.4,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4201,7 +5840,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [101.7, 33.7],
+      "at": [
+        101.7,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4211,7 +5853,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [104.0, 33.7],
+      "at": [
+        104.0,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4221,7 +5866,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [106.3, 33.7],
+      "at": [
+        106.3,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4231,7 +5879,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [108.6, 33.7],
+      "at": [
+        108.6,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4241,7 +5892,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [110.9, 33.7],
+      "at": [
+        110.9,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4251,7 +5905,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [113.2, 33.7],
+      "at": [
+        113.2,
+        33.7
+      ],
       "rotationDeg": 0,
       "group": "tool"
     },
@@ -4261,7 +5918,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [87.9, 38.1],
+      "at": [
+        87.9,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4271,7 +5931,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [90.2, 38.1],
+      "at": [
+        90.2,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4281,7 +5944,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [92.5, 38.1],
+      "at": [
+        92.5,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4291,7 +5957,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [94.8, 38.1],
+      "at": [
+        94.8,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4301,7 +5970,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [97.1, 38.1],
+      "at": [
+        97.1,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4311,7 +5983,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [99.4, 38.1],
+      "at": [
+        99.4,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4321,7 +5996,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [101.7, 38.1],
+      "at": [
+        101.7,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4331,7 +6009,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [104.0, 38.1],
+      "at": [
+        104.0,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4341,7 +6022,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [106.3, 38.1],
+      "at": [
+        106.3,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4351,7 +6035,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [108.6, 38.1],
+      "at": [
+        108.6,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4361,7 +6048,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [110.9, 38.1],
+      "at": [
+        110.9,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4371,7 +6061,10 @@
       "deck": 2,
       "room": "armoury",
       "kind": "armoury-crate",
-      "at": [113.2, 38.1],
+      "at": [
+        113.2,
+        38.1
+      ],
       "rotationDeg": 0,
       "group": "ammo"
     },
@@ -4381,9 +6074,16 @@
       "deck": 2,
       "room": "atrium",
       "kind": "tree",
-      "at": [134, 80],
+      "at": [
+        134,
+        80
+      ],
       "rotationDeg": 0,
-      "size": [10, 10, 9]
+      "size": [
+        10,
+        10,
+        9
+      ]
     },
     {
       "id": "sign-hanging-128",
@@ -4391,11 +6091,20 @@
       "deck": 2,
       "room": "wharf",
       "kind": "sign-hanging",
-      "at": [100, 133],
+      "at": [
+        100,
+        133
+      ],
       "rotationDeg": 0,
       "posts": [
-        [95.6, 133],
-        [104.4, 133]
+        [
+          95.6,
+          133
+        ],
+        [
+          104.4,
+          133
+        ]
       ]
     },
     {
@@ -4404,11 +6113,20 @@
       "deck": 2,
       "room": "wharf",
       "kind": "sign-hanging",
-      "at": [134, 133],
+      "at": [
+        134,
+        133
+      ],
       "rotationDeg": 0,
       "posts": [
-        [129.6, 133],
-        [138.4, 133]
+        [
+          129.6,
+          133
+        ],
+        [
+          138.4,
+          133
+        ]
       ]
     },
     {
@@ -4417,11 +6135,20 @@
       "deck": 2,
       "room": "wharf",
       "kind": "sign-hanging",
-      "at": [168, 133],
+      "at": [
+        168,
+        133
+      ],
       "rotationDeg": 0,
       "posts": [
-        [163.6, 133],
-        [172.4, 133]
+        [
+          163.6,
+          133
+        ],
+        [
+          172.4,
+          133
+        ]
       ]
     },
     {
@@ -4430,11 +6157,20 @@
       "deck": 2,
       "room": "wharf",
       "kind": "sign-hanging",
-      "at": [202, 133],
+      "at": [
+        202,
+        133
+      ],
       "rotationDeg": 0,
       "posts": [
-        [197.6, 133],
-        [206.4, 133]
+        [
+          197.6,
+          133
+        ],
+        [
+          206.4,
+          133
+        ]
       ]
     },
     {
@@ -4443,11 +6179,20 @@
       "deck": 2,
       "room": "liner",
       "kind": "sign-hanging",
-      "at": [206, 117],
+      "at": [
+        206,
+        117
+      ],
       "rotationDeg": 90,
       "posts": [
-        [206, 112.6],
-        [206, 121.4]
+        [
+          206,
+          112.6
+        ],
+        [
+          206,
+          121.4
+        ]
       ]
     },
     {
@@ -4456,11 +6201,20 @@
       "deck": 2,
       "room": "lounge",
       "kind": "sign-hanging",
-      "at": [172, 117],
+      "at": [
+        172,
+        117
+      ],
       "rotationDeg": 90,
       "posts": [
-        [172, 112.6],
-        [172, 121.4]
+        [
+          172,
+          112.6
+        ],
+        [
+          172,
+          121.4
+        ]
       ]
     },
     {
@@ -4469,7 +6223,10 @@
       "deck": 2,
       "room": "street",
       "kind": "sign-hanging",
-      "at": [59, 108],
+      "at": [
+        59,
+        108
+      ],
       "rotationDeg": 0
     },
     {
@@ -4478,7 +6235,10 @@
       "deck": 2,
       "room": "street",
       "kind": "sign-hanging",
-      "at": [59, 72],
+      "at": [
+        59,
+        72
+      ],
       "rotationDeg": 0
     },
     {
@@ -4487,7 +6247,10 @@
       "deck": 2,
       "room": "street",
       "kind": "sign-hanging",
-      "at": [59, 40],
+      "at": [
+        59,
+        40
+      ],
       "rotationDeg": 0
     },
     {
@@ -4496,11 +6259,20 @@
       "deck": 2,
       "room": "hall",
       "kind": "sign-hanging",
-      "at": [184, 82],
+      "at": [
+        184,
+        82
+      ],
       "rotationDeg": 90,
       "posts": [
-        [184, 77.6],
-        [184, 86.4]
+        [
+          184,
+          77.6
+        ],
+        [
+          184,
+          86.4
+        ]
       ]
     },
     {
@@ -4509,11 +6281,20 @@
       "deck": 2,
       "room": "hall",
       "kind": "sign-hanging",
-      "at": [200, 64],
+      "at": [
+        200,
+        64
+      ],
       "rotationDeg": 0,
       "posts": [
-        [195.6, 64],
-        [204.4, 64]
+        [
+          195.6,
+          64
+        ],
+        [
+          204.4,
+          64
+        ]
       ]
     },
     {
@@ -4522,7 +6303,10 @@
       "deck": 2,
       "room": "refitgal",
       "kind": "sign-hanging",
-      "at": [184, 57],
+      "at": [
+        184,
+        57
+      ],
       "rotationDeg": 90
     },
     {
@@ -4531,9 +6315,17 @@
       "deck": 2,
       "room": "lobby",
       "kind": "sign-hanging",
-      "at": [134, 57],
+      "at": [
+        134,
+        57
+      ],
       "rotationDeg": 0,
-      "posts": [[141.4, 57]]
+      "posts": [
+        [
+          141.4,
+          57
+        ]
+      ]
     },
     {
       "id": "sign-hanging-142",
@@ -4541,11 +6333,20 @@
       "deck": 2,
       "room": "gunsmith",
       "kind": "sign-hanging",
-      "at": [100, 9],
+      "at": [
+        100,
+        9
+      ],
       "rotationDeg": 0,
       "posts": [
-        [95.6, 9],
-        [104.4, 9]
+        [
+          95.6,
+          9
+        ],
+        [
+          104.4,
+          9
+        ]
       ]
     },
     {
@@ -4554,7 +6355,10 @@
       "deck": 3,
       "room": "ring",
       "kind": "sign-hanging",
-      "at": [113, 84],
+      "at": [
+        113,
+        84
+      ],
       "rotationDeg": 0
     },
     {
@@ -4563,7 +6367,10 @@
       "deck": 3,
       "room": "ring",
       "kind": "sign-hanging",
-      "at": [155, 80],
+      "at": [
+        155,
+        80
+      ],
       "rotationDeg": 0
     },
     {
@@ -4572,9 +6379,17 @@
       "deck": 3,
       "room": "ring",
       "kind": "sign-hanging",
-      "at": [134, 103],
+      "at": [
+        134,
+        103
+      ],
       "rotationDeg": 0,
-      "posts": [[138.4, 103]]
+      "posts": [
+        [
+          138.4,
+          103
+        ]
+      ]
     },
     {
       "id": "sign-hanging-146",
@@ -4582,11 +6397,20 @@
       "deck": 3,
       "room": "ring",
       "kind": "sign-hanging",
-      "at": [134, 57],
+      "at": [
+        134,
+        57
+      ],
       "rotationDeg": 0,
       "posts": [
-        [129.6, 57],
-        [138.4, 57]
+        [
+          129.6,
+          57
+        ],
+        [
+          138.4,
+          57
+        ]
       ]
     },
     {
@@ -4595,11 +6419,20 @@
       "deck": 3,
       "room": "hotel",
       "kind": "sign-hanging",
-      "at": [190, 117],
+      "at": [
+        190,
+        117
+      ],
       "rotationDeg": 90,
       "posts": [
-        [190, 112.6],
-        [190, 121.4]
+        [
+          190,
+          112.6
+        ],
+        [
+          190,
+          121.4
+        ]
       ]
     },
     {
@@ -4608,9 +6441,17 @@
       "deck": 1,
       "room": "wlobby",
       "kind": "sign-hanging",
-      "at": [134, 91],
+      "at": [
+        134,
+        91
+      ],
       "rotationDeg": 0,
-      "posts": [[129.6, 91]]
+      "posts": [
+        [
+          129.6,
+          91
+        ]
+      ]
     },
     {
       "id": "sign-hanging-152",
@@ -4618,7 +6459,10 @@
       "deck": 1,
       "room": "belts",
       "kind": "sign-hanging",
-      "at": [108, 82],
+      "at": [
+        108,
+        82
+      ],
       "rotationDeg": 90
     },
     {
@@ -4627,7 +6471,10 @@
       "deck": 1,
       "room": "belts",
       "kind": "sign-hanging",
-      "at": [160, 82],
+      "at": [
+        160,
+        82
+      ],
       "rotationDeg": 90
     },
     {
@@ -4636,11 +6483,20 @@
       "deck": 1,
       "room": "lifth",
       "kind": "sign-hanging",
-      "at": [74, 60],
+      "at": [
+        74,
+        60
+      ],
       "rotationDeg": 0,
       "posts": [
-        [69.6, 60],
-        [78.4, 60]
+        [
+          69.6,
+          60
+        ],
+        [
+          78.4,
+          60
+        ]
       ]
     },
     {
@@ -4649,9 +6505,17 @@
       "deck": 1,
       "room": "refinery",
       "kind": "sign-hanging",
-      "at": [56, 82],
+      "at": [
+        56,
+        82
+      ],
       "rotationDeg": 90,
-      "posts": [[56, 77.6]]
+      "posts": [
+        [
+          56,
+          77.6
+        ]
+      ]
     },
     {
       "id": "sign-hanging-157",
@@ -4659,11 +6523,20 @@
       "deck": 1,
       "room": "shops",
       "kind": "sign-hanging",
-      "at": [174, 72],
+      "at": [
+        174,
+        72
+      ],
       "rotationDeg": 0,
       "posts": [
-        [169.6, 72],
-        [181.15, 72]
+        [
+          169.6,
+          72
+        ],
+        [
+          181.15,
+          72
+        ]
       ]
     },
     {
@@ -4672,7 +6545,10 @@
       "deck": 2,
       "room": "guns",
       "kind": "neon",
-      "at": [92, 88],
+      "at": [
+        92,
+        88
+      ],
       "rotationDeg": 0,
       "text": "SIDEARM & RIFLE",
       "icon": "pistol",
@@ -4684,7 +6560,10 @@
       "deck": 2,
       "room": "armour",
       "kind": "neon",
-      "at": [108, 88],
+      "at": [
+        108,
+        88
+      ],
       "rotationDeg": 0,
       "text": "SECOND SKIN",
       "icon": "helmet",
@@ -4696,7 +6575,10 @@
       "deck": 2,
       "room": "general",
       "kind": "neon",
-      "at": [89, 76],
+      "at": [
+        89,
+        76
+      ],
       "rotationDeg": 180,
       "text": "EVERYDAY",
       "icon": "bag",
@@ -4708,7 +6590,10 @@
       "deck": 2,
       "room": "eva-shop",
       "kind": "neon",
-      "at": [99, 76],
+      "at": [
+        99,
+        76
+      ],
       "rotationDeg": 180,
       "text": "OUTSIDE",
       "icon": "helmet",
@@ -4720,7 +6605,10 @@
       "deck": 2,
       "room": "food",
       "kind": "neon",
-      "at": [110, 76],
+      "at": [
+        110,
+        76
+      ],
       "rotationDeg": 180,
       "text": "NOODLES",
       "icon": "bowl",
@@ -4732,7 +6620,10 @@
       "deck": 2,
       "room": "engines",
       "kind": "neon",
-      "at": [158, 88],
+      "at": [
+        158,
+        88
+      ],
       "rotationDeg": 0,
       "text": "THRUST",
       "icon": "engine",
@@ -4744,7 +6635,10 @@
       "deck": 2,
       "room": "power-s",
       "kind": "neon",
-      "at": [170, 88],
+      "at": [
+        170,
+        88
+      ],
       "rotationDeg": 0,
       "text": "CORE",
       "icon": "bolt",
@@ -4756,7 +6650,10 @@
       "deck": 2,
       "room": "mounts",
       "kind": "neon",
-      "at": [158, 76],
+      "at": [
+        158,
+        76
+      ],
       "rotationDeg": 180,
       "text": "HARDPOINT",
       "icon": "turret",
@@ -4768,7 +6665,10 @@
       "deck": 2,
       "room": "paint",
       "kind": "neon",
-      "at": [170, 76],
+      "at": [
+        170,
+        76
+      ],
       "rotationDeg": 180,
       "text": "NEW SKIN",
       "icon": "paint",
@@ -4780,7 +6680,10 @@
       "deck": 3,
       "room": "canteen",
       "kind": "neon",
-      "at": [97, 76],
+      "at": [
+        97,
+        76
+      ],
       "rotationDeg": 180,
       "text": "TERRACE",
       "icon": "bowl",
@@ -4792,7 +6695,10 @@
       "deck": 3,
       "room": "zenith",
       "kind": "neon",
-      "at": [212, 106],
+      "at": [
+        212,
+        106
+      ],
       "rotationDeg": 180,
       "text": "ZENITH",
       "icon": "glass",
@@ -4804,7 +6710,10 @@
       "deck": 2,
       "room": "ready",
       "kind": "drone-console",
-      "at": [114.5, 45.25],
+      "at": [
+        114.5,
+        45.25
+      ],
       "rotationDeg": 0
     },
     {
@@ -4813,7 +6722,10 @@
       "deck": 3,
       "room": "dcontrol",
       "kind": "drone-console",
-      "at": [114.5, 45],
+      "at": [
+        114.5,
+        45
+      ],
       "rotationDeg": 270
     },
     {
@@ -4822,7 +6734,10 @@
       "deck": 2,
       "room": "arena",
       "kind": "damage-board",
-      "at": [124, 51.25],
+      "at": [
+        124,
+        51.25
+      ],
       "rotationDeg": 180
     },
     {
@@ -4831,7 +6746,10 @@
       "deck": 2,
       "room": "security",
       "kind": "scanner-gate",
-      "at": [128.3, 103.5],
+      "at": [
+        128.3,
+        103.5
+      ],
       "rotationDeg": 0
     },
     {
@@ -4840,7 +6758,10 @@
       "deck": 2,
       "room": "security",
       "kind": "scanner-gate",
-      "at": [131.3, 103.5],
+      "at": [
+        131.3,
+        103.5
+      ],
       "rotationDeg": 0
     },
     {
@@ -4849,7 +6770,10 @@
       "deck": 2,
       "room": "security",
       "kind": "scanner-gate",
-      "at": [134.3, 103.5],
+      "at": [
+        134.3,
+        103.5
+      ],
       "rotationDeg": 0
     }
   ]

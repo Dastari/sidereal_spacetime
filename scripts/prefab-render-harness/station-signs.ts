@@ -81,12 +81,6 @@ const kit = (outside: boolean) =>
 const view = createStationView(scene, root, input, {
   pieces: {
     ...(await kit(false)),
-    fixture: {
-      // The crown is to turn see-through over people; here only its planter.
-      tree(sink, { size: [w] }) {
-        sink.drum("secondary", [0, 0, 0], w / 2, 0.7, { sides: 32 });
-      },
-    },
   },
 });
 const exteriors = createStationExteriors(scene, { pieces: () => kit(true) });

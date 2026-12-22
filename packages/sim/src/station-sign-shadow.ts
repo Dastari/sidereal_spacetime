@@ -17,8 +17,8 @@ import {
 import { stationFixtureSize } from "./station-structure";
 
 /**
- * Where hanging signs and shop boards are, and the strip of floor each hides
- * from the deck camera when a player arrives: the camera looks north and down
+ * Where hanging signs and shop boards are, and the strip of floor each hides,
+ * as kiosks and standing boards do, from the deck camera when a player arrives: the camera looks north and down
  * at 35.26 degrees. Words on the floor stay out of those strips.
  */
 
@@ -35,6 +35,8 @@ export const NEON_BOARD = { bottom: 2.62, height: 1.3, lean: 0.12 } as const;
 export const NEON_CODE_M = 1.45;
 /** Widest a shop's neon gets. */
 export const NEON_MOST_M = 6.4;
+/** A board over a door hangs this far out, clear of the door's own frame. */
+export const DOOR_BOARD_OUT_M = 0.78;
 /** Small plate beside a door in a wall that is cut low. */
 export const DOOR_PLATE = { width: 1.5, height: 0.72 } as const;
 export const doorPlateBeside = (door: Pick<StationDoorSign, "width">) =>
@@ -89,6 +91,9 @@ const REACH = Math.SQRT2;
 /** Letters keep this far from the edge of a sign, as seen on the screen. */
 const CLEAR_M = 0.2;
 
+/** What stands lower than this hides next to nothing. */
+const TALL_M = 1.5;
+
 export interface SignShadow {
   sign: string;
   wing: string;
@@ -125,9 +130,10 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
     );
     add(sign, at, width, SIGN_BOTTOM_M, SIGN_BOTTOM_M + height);
   }
+  // Boards, kiosks and gates that stand on the floor. A tree is seen through.
   for (const f of plan.fixtures) {
-    if (f.kind !== "berth-board" && f.kind !== "route-map") continue;
-    const size = stationFixtureSize(f)!;
+    const size = stationFixtureSize(f);
+    if (!size || size[2] < TALL_M || f.kind === "tree") continue;
     const turned = Math.round(f.rotationDeg / 90) % 2 !== 0;
     add(f, f.at, turned ? size[1] : size[0], 0, size[2]);
   }

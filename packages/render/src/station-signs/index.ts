@@ -40,6 +40,7 @@ import {
 } from "./neon";
 import { createGuideLine } from "./guide";
 import {
+  DOOR_BOARD_OUT_M,
   NEON_BOARD,
   NEON_CODE_M,
   NEON_MOST_M,
@@ -212,7 +213,7 @@ export function createStationSigns(
         const { cap, width } = neonSize(place);
         const size = side ? Math.min(cap, (cap * 2.6) / width) : cap;
         // Out from a side wall, or on the dark board beside the code.
-        const off = side ? (width * size) / cap / 2 + 0.3 : low ? -0.09 : 0.51,
+        const off = side ? (width * size) / cap / 2 + 0.3 : low ? -0.09 : DOOR_BOARD_OUT_M + 0.09,
           left = side ? 0 : NEON_CODE_M / 2;
         const z = (door.deck - 2) * pitch;
         return {
