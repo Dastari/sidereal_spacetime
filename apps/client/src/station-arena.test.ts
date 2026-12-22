@@ -37,7 +37,7 @@ function beside(id: string) {
   return { station, ...side };
 }
 
-it("offers each crate, the consoles and the board from beside them", () => {
+it("offers each case, the consoles and the board from beside them", () => {
   for (const [id, crate] of crates) {
     const action = stationFixtureAction(beside(id));
     expect(action?.service, id).toBe("armoury");
@@ -225,7 +225,7 @@ it("takes from the case in reach and gives everything back", async () => {
   await vi.waitFor(() => expect(shown(service).get(card)!.off).toBe(true));
 });
 
-it("has every armoury entry in some crate", () => {
+it("has every armoury entry in some case", () => {
   const all = [...crates.values()].flatMap((c) => c.entries.map((e) => e.id));
   expect(all.sort()).toEqual(ARMOURY_ENTRIES.map((e) => e.id).sort());
 });
