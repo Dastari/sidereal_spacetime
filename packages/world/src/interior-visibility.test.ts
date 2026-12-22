@@ -1048,6 +1048,54 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
     expect(ownShipCargoContainers(passCtx)).toEqual([]);
   });
 
+  it("opens the view with a door that slides for anybody near, and with no other door", () => {
+    const { db, roomPos } = seedWrenFixture();
+    const passCtx = ctxFor(db, PASSENGER);
+    const rooms = () =>
+      JSON.parse(ownInteriorVisibility(passCtx)[0]!.visibleRoomIdsJson);
+    const move = (id: string, x: number, y: number) =>
+      db.character.id.update({
+        ...db.character.id.find(id),
+        localX: x,
+        localY: y,
+      });
+    // A live prefab ship has no door rows: its cabin leaves have no server state.
+    const door = db.constructionDoor.id.find("opening-d-engine");
+    for (const id of ["d-engine", "d-bunks", "d-hold", "d-bridge"])
+      db.constructionDoor.id.delete(`opening-${id}`);
+    const engine = roomPos("engine"),
+      hall = roomPos("hall");
+    const away = (from: [number, number], metres: number) => {
+      const d = Math.hypot(from[0] - door.x, from[1] - door.y);
+      return [
+        door.x + ((from[0] - door.x) / d) * metres,
+        door.y + ((from[1] - door.y) / d) * metres,
+      ] as [number, number];
+    };
+    // Everybody else far from that door.
+    for (const id of ["char-eng", "char-hall", "char-owner", "char-bridge"])
+      move(id, ...roomPos("bridge"));
+    move("char-hold", ...roomPos("bridge"));
+
+    move("char-pass", ...away(engine, 1.75));
+    expect(rooms()).toEqual(["room-engine"]);
+    move("char-pass", ...away(engine, 1.6));
+    expect(rooms()).toContain("room-hall");
+
+    // Somebody else at the door opens it just as well, on this deck only.
+    move("char-pass", ...away(engine, 1.75));
+    move("char-hall", ...away(hall, 1));
+    expect(rooms()).toContain("room-hall");
+    const at = db.constructionLocation.characterId.find("char-hall");
+    db.constructionLocation.characterId.update({ ...at, deckId: "deck-2" });
+    expect(rooms()).toEqual(["room-engine"]);
+
+    // A door the server owns stays shut however near the observer stands.
+    db.constructionDoor.insert(door);
+    move("char-pass", ...away(engine, 0.6));
+    expect(rooms()).toEqual(["room-engine"]);
+  });
+
   it("scopes hosted station visitors across concourse/backroom crew, items, salvage, doors, and conveyors", () => {
     const { db } = makeMockDb();
     const { doc, deckId } = makeStationDoc();

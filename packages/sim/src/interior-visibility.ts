@@ -18,6 +18,12 @@ import { compileLayout, type CompiledLayout } from "./layout-compiler";
 export const DOOR_VISIBILITY_OPEN_FRACTION = 0.05;
 /** Maximum BFS room-hop depth for visitor visibility propagation. */
 export const MAX_VISIBILITY_DEPTH = 4;
+/**
+ * Interior doors without a server-owned leaf slide open for anybody this close to the door centre
+ * (plan metres). The renderer draws those leaves and the server decides who sees through them, so
+ * both read this one distance.
+ */
+export const AUTO_DOOR_APPROACH_M = 1.7;
 /** Upper bound on visible rooms per query (hard cap for bounded server work). */
 export const MAX_VISIBLE_ROOMS = 64;
 
@@ -53,6 +59,11 @@ export interface VisibilityPortal {
   readonly a: Vec2;
   readonly b: Vec2;
   readonly opaqueWhenClosed: boolean;
+  /**
+   * The leaf or pane is glass. Glass shows the one room behind it and nothing further, unless an
+   * open way leads there as well.
+   */
+  readonly glass: boolean;
   readonly roomIds: readonly string[];
 }
 
@@ -77,6 +88,8 @@ export interface CompileDeckVisibilityOptions {
   readonly transparentPortals?: readonly VisibilityPortalSegment[];
   /** Optional mapping from layout opening ID to live door/source ID. */
   readonly doorIdMap?: Readonly<Record<string, string>>;
+  /** Opening or door/source ids whose closed leaf is glass. */
+  readonly glassDoorIds?: ReadonlySet<string>;
 }
 
 export interface InteriorVisibilityInput {
@@ -430,6 +443,7 @@ function detectOpenPassages(
             a: ua,
             b: ub,
             opaqueWhenClosed: false,
+            glass: false,
             roomIds: [rA.roomId, rB.roomId],
           });
         }
@@ -565,6 +579,7 @@ export function compileDeckVisibilityGraph(
       a: tp.a,
       b: tp.b,
       opaqueWhenClosed: false,
+      glass: (tp.kind ?? "glazed") === "glazed",
       roomIds: roomsTouchingSegment(rooms, tp.a, tp.b),
     });
   }
@@ -605,6 +620,11 @@ export function compileDeckVisibilityGraph(
       a,
       b,
       opaqueWhenClosed: isDoor,
+      glass:
+        isDoor &&
+        !!options?.glassDoorIds &&
+        (options.glassDoorIds.has(opening.id) ||
+          (sourceId !== undefined && options.glassDoorIds.has(sourceId))),
       roomIds: roomsTouchingSegment(rooms, a, b),
     });
   }
@@ -625,6 +645,7 @@ export function compileDeckVisibilityGraph(
         a,
         b,
         opaqueWhenClosed: false,
+        glass: false,
         roomIds: roomsTouchingSegment(rooms, a, b),
       });
       continue;
@@ -688,15 +709,20 @@ export function compileDeckVisibilityGraph(
   };
 }
 
-function isPortalSeeThrough(
+type PortalSight = "opaque" | "glass" | "open";
+
+function portalSight(
   portal: VisibilityPortal,
   openDoorIds: ReadonlySet<string>,
-): boolean {
-  if (!portal.opaqueWhenClosed) return true;
-  if (openDoorIds.has(portal.id)) return true;
-  if (portal.sourceId !== undefined && openDoorIds.has(portal.sourceId))
-    return true;
-  return false;
+): PortalSight {
+  if (portal.kind === "glazed") return portal.glass ? "glass" : "open";
+  if (
+    !portal.opaqueWhenClosed ||
+    openDoorIds.has(portal.id) ||
+    (portal.sourceId !== undefined && openDoorIds.has(portal.sourceId))
+  )
+    return "open";
+  return portal.glass ? "glass" : "opaque";
 }
 
 function hasPortalLos(
@@ -719,9 +745,10 @@ function hasPortalLos(
  * Evaluate room, portal, and point visibility for an observer on a compiled deck graph.
  *
  * - `"owner_full"`: returns all rooms/portals visible and `isPointVisible() => true`.
- * - `"visitor_scoped"`: runs conservative BFS from observer room(s) through open doors,
- *   glazed walls, and open passages (depth 1 conservative; depth >= 2 requires unobstructed
- *   LOS to the connecting portal), while strictly occluding behind closed doors and solid walls.
+ * - `"visitor_scoped"`: runs conservative BFS from observer room(s) through open doors and open
+ *   passages (depth 1 conservative; depth >= 2 requires unobstructed LOS to the connecting
+ *   portal), while strictly occluding behind closed doors and solid walls. Glass then adds the one
+ *   room behind it for every room reached that way, and never leads further.
  */
 export function computeInteriorVisibility(
   graph: DeckVisibilityGraph,
@@ -756,17 +783,19 @@ export function computeInteriorVisibility(
   const activeOccluders: { readonly a: Vec2; readonly b: Vec2 }[] = [
     ...graph.solidWalls,
   ];
-  const portalsByRoom = new Map<string, VisibilityPortal[]>();
+  const openPortalsByRoom = new Map<string, VisibilityPortal[]>();
+  const glassPortalsByRoom = new Map<string, VisibilityPortal[]>();
 
   for (const portal of graph.portals) {
-    const seeThrough = isPortalSeeThrough(portal, openDoorIds);
-    if (!seeThrough) {
+    const sight = portalSight(portal, openDoorIds);
+    if (sight === "opaque") {
       activeOccluders.push(portal);
     } else if (portal.roomIds.length >= 2) {
+      const byRoom = sight === "glass" ? glassPortalsByRoom : openPortalsByRoom;
       for (const roomId of portal.roomIds) {
-        const list = portalsByRoom.get(roomId) ?? [];
+        const list = byRoom.get(roomId) ?? [];
         list.push(portal);
-        portalsByRoom.set(roomId, list);
+        byRoom.set(roomId, list);
       }
     }
   }
@@ -779,31 +808,43 @@ export function computeInteriorVisibility(
     queue.push({ roomId, depth: 0 });
   }
 
-  while (queue.length > 0 && visibleRoomIds.size < MAX_VISIBLE_ROOMS) {
-    const current = queue.shift()!;
-    if (current.depth >= MAX_VISIBILITY_DEPTH) continue;
-    const adjPortals = portalsByRoom.get(current.roomId);
-    if (!adjPortals) continue;
-    for (const portal of adjPortals) {
+  const reached: { roomId: string; depth: number }[] = [];
+  const lookThrough = (
+    from: { roomId: string; depth: number },
+    portals: readonly VisibilityPortal[] | undefined,
+    found: (roomId: string) => void,
+  ) => {
+    for (const portal of portals ?? []) {
       for (const neighborId of portal.roomIds) {
-        if (neighborId === current.roomId || visibleRoomIds.has(neighborId))
+        if (visibleRoomIds.size >= MAX_VISIBLE_ROOMS) return;
+        if (neighborId === from.roomId || visibleRoomIds.has(neighborId))
           continue;
-        const allowed =
-          current.depth === 0 ||
-          hasPortalLos(
+        if (
+          from.depth > 0 &&
+          !hasPortalLos(
             input.observerX,
             input.observerY,
             portal,
             activeOccluders,
-          );
-        if (!allowed) continue;
+          )
+        )
+          continue;
         visibleRoomIds.add(neighborId);
-        if (visibleRoomIds.size >= MAX_VISIBLE_ROOMS) break;
-        queue.push({ roomId: neighborId, depth: current.depth + 1 });
+        found(neighborId);
       }
-      if (visibleRoomIds.size >= MAX_VISIBLE_ROOMS) break;
     }
+  };
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (current.depth >= MAX_VISIBILITY_DEPTH) continue;
+    reached.push(current);
+    lookThrough(current, openPortalsByRoom.get(current.roomId), (roomId) =>
+      queue.push({ roomId, depth: current.depth + 1 }),
+    );
   }
+  // Glass last: a room that also has an open way in was already walked through above.
+  for (const room of reached)
+    lookThrough(room, glassPortalsByRoom.get(room.roomId), () => {});
 
   const visiblePortalIds = new Set<string>();
   const visiblePortalAliases = new Set<string>();

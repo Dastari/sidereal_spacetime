@@ -31,6 +31,7 @@ import {
 } from "@sidereal/content/construction-grammar";
 import type { PrefabComponentCatalog } from "@sidereal/content/ship-prefab";
 import { prefabEvaModel } from "@sidereal/sim/eva";
+import { AUTO_DOOR_APPROACH_M } from "@sidereal/sim/interior-visibility";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
 import { slotMaterial } from "./materials";
 import { setMeshRole } from "../mesh-roles";
@@ -69,7 +70,7 @@ export const AIRLOCK_LEAF_OFFSET_M = 0.09;
 const INTERIOR_JAMB_M = 0.375;
 const LEAF_T = 0.07;
 /** Interior doors open when a character is this close to the door centre (plan distance). */
-export const DOOR_APPROACH_M = 1.7;
+export const DOOR_APPROACH_M = AUTO_DOOR_APPROACH_M;
 /** A spacewalker cycling in within this distance of a hatch opens that hatch. */
 const REMOTE_CYCLE_RADIUS_M = 3;
 /** Seconds for a leaf to travel fully open or closed. */
