@@ -7,6 +7,13 @@ import { drawHudIcon, type HudIconKind } from "./hud-icons";
 import { itemRarity } from "./character-data";
 import { drawStackBadge } from "./inventory-controls";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
+import { uiTheme } from "@sidereal/ui/theme";
+import { drawPlate } from "./kit/display/hud";
+import { drawIcon } from "./kit/display/icon";
+import { drawInputHint } from "./kit/display/input-hint";
+import { drawText } from "./kit/display/text";
+
+const { colors } = uiTheme;
 
 export const HELM_STATUS = { w: 244, h: 134 } as const;
 const STATUS_EDGE = 16,
@@ -116,8 +123,7 @@ export function contextHudRects(
   const airlock = { ...interaction, y: interaction.y - 47, h: 43 };
   return { interaction, weapon, airlock };
 }
-/** Shared character and helm action surfaces. */
-export function drawActionWell(
+function drawActionWell(
   ui: CanvasUI,
   box: Rect,
   id: string,
@@ -150,26 +156,6 @@ export function drawActionWell(
     empty: !occupied,
     well: !occupied && !focus && !hover && !feedback,
   });
-}
-
-export function drawActionKey(
-  ui: CanvasUI,
-  box: Rect,
-  key: string,
-  disabled: boolean,
-  narrow: boolean,
-) {
-  const c = ui.ctx;
-  const keyX = narrow ? box.x + box.w / 2 : box.x + 11;
-  c.save();
-  c.textAlign = "center";
-  c.fillStyle = disabled ? "#0a1c31" : "#061d38";
-  c.fillRect(keyX - 8, box.y + 2, 16, 16);
-  c.strokeStyle = disabled ? "#325174" : "#558ec6";
-  c.lineWidth = 1;
-  c.strokeRect(keyX - 7.5, box.y + 2.5, 15, 15);
-  ui.text(key, keyX, box.y + 3, 14, disabled ? "#8ca4c0" : palette.text);
-  c.restore();
 }
 
 type Entry =
@@ -209,30 +195,28 @@ export function drawActionBar(
   const mainW = 8 * size + 7 * gap + 2 * pad;
   const main = { ...r, w: mainW },
     quick = { ...r, x: r.x + mainW + split, w: r.w - mainW - split };
-  ui.panel(main, true);
-  ui.panel(quick, true);
-  ui.text("Actions", main.x + 10, main.y + 6, 14, palette.blue);
-  ui.text(
-    quick.w < 95 ? "Quick" : "Quick slots",
-    quick.x + 9,
+  drawPlate(ui, main);
+  drawPlate(ui, quick);
+  const caption = { size: 13, color: palette.blue, tracking: 0.8 };
+  drawText(ui, "ACTIONS", main.x + 11, main.y + 6, caption);
+  drawText(
+    ui,
+    quick.w < 105 ? "QUICK" : "QUICK SLOTS",
+    quick.x + 10,
     quick.y + 6,
-    14,
-    palette.blue,
-    quick.w - 14,
+    {
+      ...caption,
+      width: quick.w - 14,
+    },
   );
-  if (options.assign && main.w >= 210) {
-    ui.ctx.save();
-    ui.ctx.textAlign = "right";
-    ui.text(
+  if (options.assign && main.w >= 210)
+    drawText(
+      ui,
       options.binding ? "Choose a slot" : "Drag to assign",
-      main.x + main.w - 10,
-      main.y + 7,
-      13,
-      palette.muted,
-      main.w - 90,
+      main.x + main.w - 11,
+      main.y + 6,
+      { size: 13, color: palette.muted, align: "right", width: main.w - 90 },
     );
-    ui.ctx.restore();
-  }
   const glyphs: HudIconKind[] = [
     "dash",
     "crosshair",
@@ -247,7 +231,6 @@ export function drawActionBar(
     const id = isQuick ? "quick-slot-" + index : "tool-" + index,
       key = isQuick ? (index ? "0" : "9") : String(index + 1);
     const disabled = options.pending || (!isQuick && index >= 5);
-    const c = ui.ctx;
     drawActionWell(ui, box, id, {
       disabled,
       occupied: !!entry,
@@ -278,23 +261,22 @@ export function drawActionBar(
         ui,
         { x: cx - glyph / 2, y: cy - glyph / 2, w: glyph, h: glyph },
         glyphs[index],
-        { color: options.binding ? palette.blue : "#76b5d9" },
+        { color: options.binding ? palette.blue : palette.muted },
       );
     } else if (!isQuick) {
       // Reserved positions cannot accept an assignment.
-      c.save();
-      c.strokeStyle = c.fillStyle = "#436487";
-      c.lineWidth = 2;
-      c.beginPath();
-      c.arc(cx, cy - 3, 4, Math.PI, 2 * Math.PI);
-      c.lineTo(cx + 4, cy);
-      c.moveTo(cx - 4, cy - 3);
-      c.lineTo(cx - 4, cy);
-      c.stroke();
-      c.fillRect(cx - 6, cy - 1, 12, 9);
-      c.restore();
+      const mark = Math.min(side, 18);
+      drawIcon(
+        ui,
+        { x: cx - mark / 2, y: cy - mark / 2, w: mark, h: mark },
+        "lock",
+        { color: colors.border },
+      );
     }
-    drawActionKey(ui, box, key, disabled, narrow);
+    drawInputHint(ui, narrow ? cx - 8 : box.x + 4, box.y + 3, key, {
+      size: 16,
+      disabled,
+    });
     if (isQuick && (entry?.quantity ?? 0) > 1 && size >= 32)
       drawStackBadge(ui, box, entry?.quantity);
     else if (entry?.equipped && !options.assign)

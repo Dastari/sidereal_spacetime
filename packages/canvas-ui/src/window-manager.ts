@@ -10,11 +10,11 @@
 import { drawGlassTabBar } from "./glass-controls";
 import { createContextMenu, type ContextMenuOpenRequest } from "./item-actions";
 import type { TabsProps } from "./kit/overlays/tabs";
-import { createDesktop } from "./kit/overlays/window-desktop";
+import { createDesktop, scrollWindow } from "./kit/overlays/window-desktop";
 import type { PlacementStore } from "./kit/overlays/window-geometry";
 import { contains, type Rect } from "./layout";
 import type { KitIcon } from "./kit/overlays/parts";
-import { type CanvasDialogOptions, type CanvasUI, palette } from "./toolkit";
+import { type CanvasDialogOptions, type CanvasUI } from "./toolkit";
 import { WindowStack, type FloatingWindow } from "./windows";
 
 export interface ManagedContextMenuRequest extends ContextMenuOpenRequest {
@@ -517,89 +517,19 @@ export function createWindowManager(
       }
 
       const padX = compact ? 10 : 14;
-      const hasScroll = win.limit > 0;
-      const scrollGutter = hasScroll ? (touch ? 48 : 28) : 0;
       const viewport: Rect = {
         x: r.x + padX,
         y: r.y + headerH + 10,
-        w: Math.max(1, r.w - padX * 2 - scrollGutter),
+        w: Math.max(1, r.w - padX * 2),
         h: Math.max(1, r.h - headerH - 20),
       };
-      const content: Rect = {
-        ...viewport,
-        y: viewport.y - win.scroll,
-      };
-      let measuredHeight = 0;
-      ui.scrollRegion(viewport, () => {
-        const result = spec.draw(context(win, r, viewport, content, focused));
-        if (typeof result === "number" && Number.isFinite(result)) {
-          measuredHeight = result;
-        }
-      });
-      const nextLimit = Math.max(0, measuredHeight - viewport.h);
-      const overflowChanged = nextLimit > 0 !== win.limit > 0;
-      win.limit = nextLimit;
-      win.scroll = Math.max(0, Math.min(win.limit, win.scroll));
-      if (overflowChanged) ui.invalidate();
-
-      if (win.limit > 0 && viewport.h >= 54) {
-        const btnW = touch ? 44 : 22;
-        const btnH = touch ? 44 : 24;
-        const sx = r.x + r.w - btnW - (touch ? 4 : 6);
-        const step = Math.max(64, viewport.h - btnH * 2);
-        ui.button(
-          `${win.id}-scroll-up`,
-          "↑",
-          { x: sx, y: viewport.y, w: btnW, h: btnH },
-          () => {
-            win.scroll = Math.max(0, win.scroll - step);
-            ui.invalidate();
-          },
-          {
-            variant: "ghost",
-            disabled: win.scroll <= 0,
-            description: `Scroll ${spec.title} up`,
-          },
-        );
-        ui.button(
-          `${win.id}-scroll-down`,
-          "↓",
-          {
-            x: sx,
-            y: viewport.y + viewport.h - btnH,
-            w: btnW,
-            h: btnH,
-          },
-          () => {
-            win.scroll = Math.min(win.limit, win.scroll + step);
-            ui.invalidate();
-          },
-          {
-            variant: "ghost",
-            disabled: win.scroll >= win.limit,
-            description: `Scroll ${spec.title} down`,
-          },
-        );
-        const trackTop = viewport.y + btnH + 4;
-        const trackH = viewport.h - btnH * 2 - 8;
-        if (trackH >= 12) {
-          const cx = sx + Math.floor(btnW / 2);
-          ui.ctx.fillStyle = palette.line;
-          ui.ctx.fillRect(cx - 1, trackTop, 2, trackH);
-          const thumbH = Math.max(
-            14,
-            Math.min(
-              trackH,
-              (trackH * viewport.h) / Math.max(1, measuredHeight),
-            ),
-          );
-          const thumbY =
-            trackTop +
-            ((trackH - thumbH) * win.scroll) / Math.max(1, win.limit);
-          ui.ctx.fillStyle = palette.blue;
-          ui.ctx.fillRect(cx - 3, thumbY, 6, thumbH);
-        }
-      }
+      scrollWindow(
+        ui,
+        win,
+        viewport,
+        (content) =>
+          spec.draw(context(win, r, viewport, content, focused)) || 0,
+      );
 
       own(win, firstHit);
     }

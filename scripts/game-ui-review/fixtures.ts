@@ -1,0 +1,578 @@
+/** Invented readings for reviewing the game interface without a connection.
+ * Every field exists in the state the client builds; nothing here is authority. */
+import type {
+  GameUIActions,
+  GameUIState,
+} from "../../packages/canvas-ui/src/index";
+import { GRAPHICS_DEFAULTS } from "../../packages/render/src/graphics-settings-data";
+import type { FireOverlay } from "../../packages/canvas-ui/src/fire-control";
+import {
+  createServiceWindow,
+  type ServiceRow,
+} from "../../packages/canvas-ui/src/service-window";
+import type { CanvasServiceView } from "../../packages/canvas-ui/src/ship-systems";
+
+const items = [
+  ["carbine", "hand_r"],
+  ["compact-pistol", ""],
+  ["scanner", ""],
+  ["plasma-cutter", ""],
+  ["medkit", ""],
+  ["power-cell", ""],
+  ["field-pack", "back"],
+].map(([definitionId, equipmentSlot], i) => ({
+  id: "item-" + definitionId,
+  definitionId,
+  quantity: definitionId === "power-cell" ? 6 : 1,
+  containerId: equipmentSlot ? "" : "pack",
+  equipmentSlot: equipmentSlot as never,
+  x: i,
+  y: 0,
+  rotated: false,
+}));
+export const inventory: NonNullable<GameUIState["inventory"]> = {
+  revision: "1",
+  items,
+  containers: [
+    {
+      id: "pack",
+      parentItemId: "item-field-pack",
+      kind: "grid",
+      name: "Field pack",
+      width: 10,
+      height: 6,
+      maxMassKg: 40,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      carried: true,
+    },
+  ],
+  hotbar: [
+    { slot: 0, itemId: "item-carbine" },
+    { slot: 1, itemId: "item-compact-pistol" },
+    { slot: 2, itemId: "item-scanner" },
+    { slot: 3, itemId: "item-plasma-cutter" },
+  ],
+  carriedMassKg: 21.4,
+  carryLimitKg: 45,
+};
+const reserves = {
+  oxygenLitres: { current: 412.6, max: 600 },
+  batteryKJ: { current: 288, max: 900 },
+  propellantKg: { current: 1.4, max: 8 },
+};
+const faction = (
+  id: string,
+  name: string,
+  theirs: number,
+  yours: number,
+  war: { yourWar?: boolean; theirWar?: boolean } = {},
+) => ({ id, name, theirs, yours, yourWar: false, theirWar: false, ...war });
+const foot: GameUIState = {
+  status: "ready",
+  error: "",
+  modelStatus: "Models ready",
+  hasActor: true,
+  connected: true,
+  actorName: "Rhea Calder",
+  shipName: "Wayfarer",
+  seated: false,
+  nearStation: false,
+  interior: true,
+  interactionPrompt: "Open cargo locker",
+  speed: 0,
+  heading: 42,
+  mass: 186400,
+  thrust: 2140000,
+  x: 1284.6,
+  y: -402.1,
+  revision: "17",
+  receipts: 23,
+  pending: false,
+  vistaId: "blue",
+  reducedMotion: false,
+  destinations: [
+    ["Aster Station", "station", 5200, 3100],
+    ["Kepler Reach", "planet", 48200, -21000],
+    ["Meridian", "moon", 61000, -18400],
+    ["Halden Yard", "station", -9200, 4100],
+  ].map(([name, kind, x, y], i) => ({
+    id: "body-" + i,
+    name: name as string,
+    kind: kind as string,
+    x: x as number,
+    y: y as number,
+  })),
+  tactical: {
+    scope: "review",
+    characterId: "rhea",
+    systemId: "aster",
+    canPilot: true,
+    active: false,
+    waypoint: { x: 5200, y: 3100 },
+  } as GameUIState["tactical"],
+  account: {
+    name: "rhea.calder",
+    note: "Characters and ships are saved on the server.",
+    transfer: true,
+  },
+  accountKind: "oidc",
+  vesselServices: [
+    ["ship-systems", "Ship systems"],
+    ["inventory-operations", "Inventory operations"],
+    ["cargo", "Cargo manager"],
+    ["atmosphere", "Atmosphere"],
+    ["eva-links", "Docking & rescue"],
+    ["eva-suit", "EVA suit"],
+    ["training", "Training station ↗"],
+  ].map(([id, label]) => ({ id, label })),
+  audio: {
+    master: 0.8,
+    music: 0.45,
+    ambience: 0.7,
+    effects: 0.9,
+    ui: 0.6,
+    muted: false,
+  },
+  graphics: { ...GRAPHICS_DEFAULTS },
+  localLightLimit: "all",
+  antialiasing: {
+    requested: { mode: "msaa-fxaa", samples: 4 },
+    effective: { mode: "msaa-fxaa", samples: 4, renderScale: 1, fxaa: true },
+    pending: false,
+  },
+  combat: {
+    enabled: false,
+    active: false,
+    weaponName: "Carbine",
+    definitionId: "carbine",
+    energy: 22,
+    capacity: 30,
+    shotCost: 1,
+    spares: 3,
+  },
+  vitals: {
+    health: 86,
+    maxHealth: 120,
+    state: "alive",
+    downedUntilMicros: 0n,
+    hitSequence: 3n,
+    lastHitDamage: 14,
+  },
+  suit: {
+    reserves,
+    helmetSealed: false,
+    sealIntegrity: 1,
+    maglockActive: false,
+    maglockRequested: false,
+  },
+  factions: {
+    rows: [
+      faction("federation", "Federation", 36, 12),
+      faction("helios", "Helios League", -20, 0),
+      faction("drift", "Drift Clans", -82, -40),
+    ],
+  },
+  inventory,
+};
+const ship: NonNullable<GameUIState["shipHud"]> = {
+  flight: "Core powered",
+  cruiseAvailable: true,
+  cruiseActive: false,
+  integrity: { hp: 8420, maxHp: 10000, damaged: 2, count: 48 },
+  shields: Array.from({ length: 8 }, (_, sector) => ({
+    sector,
+    chargeHp: sector === 2 ? 410 : 760,
+    capacityHp: 800,
+    powered: true,
+  })),
+  grid: { generationW: 940_000, demandW: 612_000, brownout: false },
+  propellant: { remainingL: 1840, capacityL: 2600 },
+  weapons: {
+    selected: "guns",
+    guns: { count: 6 },
+    missiles: { count: 2 },
+  },
+  defense: {
+    enabled: false,
+    status: "Watching",
+    lastDamage: 0,
+    shotsLeft: 90,
+  },
+  rearm: {
+    shipId: "wayfarer",
+    bank: "guns",
+    left: 312,
+    spares: 1200,
+    price: 1840,
+    stationId: "aster",
+    stationName: "Aster Station",
+    credits: 25_640n,
+    canTest: false,
+    unlimited: false,
+  },
+  fire: {
+    number: 1,
+    groups: [
+      { number: 1, guns: 4, missiles: 0 },
+      { number: 2, guns: 2, missiles: 0 },
+      { number: 3, guns: 0, missiles: 2 },
+      { number: 4, guns: 0, missiles: 0 },
+      { number: 5, guns: 0, missiles: 0 },
+      { number: 6, guns: 0, missiles: 0 },
+    ],
+    active: { count: 4 },
+  },
+};
+const helm: GameUIState = {
+  ...foot,
+  interior: false,
+  seated: true,
+  interactionPrompt: undefined,
+  speed: 142.6,
+  heading: 318,
+  shipHud: ship,
+};
+const missile = {
+  variant: "seeker",
+  warhead: "he",
+  target: "raider",
+  ready: true,
+  name: "Raider",
+} as const;
+const missiles: GameUIState = {
+  ...helm,
+  markerTarget: {
+    x: 1600,
+    y: 40,
+    key: "raider",
+    vitals: { hull: 62, shield: 18 },
+  },
+  shipHud: {
+    ...ship,
+    afterburner: { active: true, locked: false, heat: 0.72 },
+    defense: { ...ship.defense!, enabled: true, status: "Returning fire" },
+    fire: { ...ship.fire!, number: 3, active: { count: 2 }, missile },
+  },
+};
+const firing = (patch: object): GameUIState => ({
+  ...missiles,
+  markerTarget: undefined,
+  shipHud: {
+    ...missiles.shipHud!,
+    fire: { ...missiles.shipHud!.fire!, missile: { ...missile, ...patch } },
+  },
+});
+const sentinel = { factionId: "federation", distanceM: 175, x: 175, y: 0 };
+const hit = {
+  shotSequence: 9n,
+  damage: 27,
+  kind: "character",
+  label: "Raider",
+  targetState: "alive",
+  targetHp: 43,
+  targetMaxHp: 100,
+};
+/** Named situations. `foot` is the resting state; the rest change what matters. */
+export const states: Record<string, GameUIState> = {
+  foot,
+  combat: { ...foot, combat: { ...foot.combat!, enabled: true, active: true } },
+  hit: {
+    ...foot,
+    combat: { ...foot.combat!, enabled: true, active: true, lastHit: hit },
+    vitals: { ...foot.vitals!, hitSequence: 4n, health: 72 },
+  },
+  airlock: {
+    ...foot,
+    zones: ["Airlock", "Port corridor"],
+    interactionPrompt: "Cycle airlock",
+    airlock: {
+      phase: "Venting",
+      pressureKpa: 48.3,
+      cycle: {
+        endsMicros: BigInt(Date.now() + 42_000) * 1000n,
+        cycleMicros: 60_000_000,
+      },
+    },
+  },
+  suit: {
+    ...foot,
+    suitWarning: { reason: "Helmet open", danger: false, due: 0n },
+  },
+  eva: {
+    ...foot,
+    interior: false,
+    interactionPrompt: "Enter airlock",
+    vitals: { ...foot.vitals!, health: 104 },
+    eva: {
+      label: "EVA · Drifting 2.4 m/s",
+      help: "",
+      maglock: false,
+      stranded: true,
+      beacon: false,
+      reserves,
+    },
+  },
+  dead: {
+    ...foot,
+    vitals: {
+      ...foot.vitals!,
+      health: 0,
+      state: "dead",
+      downedUntilMicros: 0n,
+      respawnAboard: "Wayfarer",
+    },
+  },
+  helm,
+  cruise: {
+    ...helm,
+    speed: 1300.5,
+    shipHud: { ...ship, cruiseActive: true, cruiseSpeed: 1300.5 },
+  },
+  missiles,
+  /** Fire control: `aim=...` in the address places the pointer. */
+  seeking: firing({ target: undefined, ready: false, name: undefined }),
+  acquiring: firing({ warhead: "emp", ready: false }),
+  breaker: firing({ variant: "breaker", warhead: "cluster" }),
+  unguided: firing({
+    variant: "standard",
+    target: undefined,
+    ready: false,
+    name: undefined,
+  }),
+  war: {
+    ...helm,
+    factions: {
+      sentinel,
+      rows: [
+        faction("federation", "Federation", 36, 12, { yourWar: true }),
+        ...foot.factions!.rows.slice(1),
+      ],
+    },
+  },
+  sentinel: { ...helm, factions: { ...foot.factions!, sentinel } },
+  "one-faction": {
+    ...helm,
+    factions: { rows: foot.factions!.rows.slice(0, 1), sentinel },
+  },
+  refused: {
+    ...foot,
+    error: "Your stance was not saved. Reconnect and try again.",
+  },
+  damaged: {
+    ...helm,
+    shipHud: {
+      ...ship,
+      integrity: { hp: 2100, maxHp: 10000, damaged: 19, count: 48 },
+      grid: { generationW: 410_000, demandW: 612_000, brownout: true },
+      propellant: { remainingL: 240, capacityL: 2600 },
+      fire: { ...ship.fire!, active: { count: 4, blocked: "No power" } },
+    },
+  },
+  error: { ...foot, error: "That locker is out of reach." },
+  offline: { ...foot, status: "offline", connected: false },
+  create: { ...foot, hasActor: false },
+};
+const rows: ServiceRow[] = [
+  {
+    kind: "text",
+    text: "Helmet sealed. Suit pressure is normal.",
+    tone: "normal",
+  },
+  {
+    kind: "text",
+    text: "Oxygen 412.6 / 600 L · Battery 288 / 900 kJ",
+    tone: "muted",
+  },
+  { kind: "button", id: "seal", text: "Open helmet", run() {}, primary: true },
+  { kind: "button", id: "boots", text: "Magnetic boots", run() {} },
+  { kind: "button", id: "wait", text: "Refilling", run() {}, pending: true },
+  {
+    kind: "text",
+    text: "Suit refill needs a powered locker.",
+    tone: "warning",
+  },
+  {
+    kind: "input",
+    id: "label",
+    label: "Suit label",
+    value: "Rhea EVA 2",
+    change() {},
+  },
+  {
+    kind: "input",
+    id: "amount",
+    label: "Cells to load",
+    value: "2",
+    maxQuantity: 6,
+    change() {},
+  },
+  ...["Crate dolly", "Tool cabinet", "Suit rack"].map(
+    (text, i): ServiceRow => ({
+      kind: "choice",
+      id: "choice-" + i,
+      text,
+      detail: "Stands against a wall · 120 kg",
+      badge: "2 × 1 m",
+      disabled: i === 2,
+      run() {},
+    }),
+  ),
+  {
+    kind: "text",
+    text: "The locker is out of reach. Move closer to use it.",
+    tone: "error",
+  },
+  { kind: "button", id: "drop", text: "Vent suit", run() {}, danger: true },
+];
+const query = new URLSearchParams(globalThis.location?.search);
+/** Which situation a service window opens in. */
+const scene = query.get("scene") ?? "";
+const aim = query.get("aim")?.split(",").map(Number);
+/** Two turrets with limited arcs, aimed at a share of the screen. */
+function envelope([px, py]: readonly number[]): FireOverlay {
+  const wide = innerWidth / innerHeight;
+  const cone = (x: number, y: number, from: number, to: number) => {
+    const at = (radius: number, turn: number) => ({
+      x: x + (radius * Math.cos(turn)) / wide,
+      y: y - radius * Math.sin(turn),
+    });
+    const arc = (radius: number) =>
+      Array.from({ length: 25 }, (_, i) =>
+        at(radius, from + ((to - from) * i) / 24),
+      );
+    const turn = Math.atan2(y - py, (px - x) * wide);
+    return {
+      origin: { x, y },
+      range: 2400,
+      effective: 1500,
+      distance: Math.hypot((px - x) * wide, py - y) * 5000,
+      inside: turn >= from && turn <= to,
+      edges: [at(0.48, from), at(0.48, to)],
+      outer: arc(0.48),
+      inner: arc(0.3),
+    };
+  };
+  const main = cone(0.5, 0.52, 0.2, 2.6);
+  return {
+    ...main,
+    pointer: { x: px, y: py },
+    arc: 2.4,
+    damage: Math.max(0.35, Math.min(1, 1.6 - main.distance / 2400)),
+    others: [cone(0.48, 0.5, 0.9, 3)],
+    contacts: [
+      { id: "raider", name: "Raider", distance: 1480, x: 0.62, y: 0.34 },
+      { id: "corsair", name: "Corsair", distance: 1910, x: 0.42, y: 0.24 },
+    ],
+  };
+}
+export function fixtureActions(
+  read: () => GameUIState,
+  set: (patch: Partial<GameUIState>) => void,
+  log: (name: string, value?: unknown) => void,
+): GameUIActions {
+  let service: CanvasServiceView | undefined;
+  const changeFaction = (id: string, patch: object) => {
+    const { factions } = read();
+    if (factions)
+      set({
+        factions: {
+          ...factions,
+          rows: factions.rows.map((r) =>
+            r.id === id ? { ...r, ...patch } : r,
+          ),
+        },
+      });
+  };
+  const call =
+    (name: string) =>
+    (value?: unknown): void =>
+      log(name, value);
+  return {
+    view: call("view"),
+    station: call("station"),
+    interact: call("interact"),
+    enter: call("enter"),
+    rename: call("rename"),
+    vista: (vistaId) => set({ vistaId }),
+    motion: (reducedMotion) => set({ reducedMotion }),
+    camera: call("camera"),
+    focusDestination: call("focus-destination"),
+    crew: call("crew"),
+    dismiss: () => set({ error: "" }),
+    retry: call("retry"),
+    signOut: call("sign-out"),
+    combat: call("combat"),
+    cruise: call("cruise"),
+    supercruise: call("supercruise"),
+    autopilot: call("autopilot"),
+    defense: call("defense"),
+    selectGroup: call("select-group"),
+    selectShipWeapon: call("select-weapon"),
+    warhead: call("warhead"),
+    payload: call("payload"),
+    lock: call("lock"),
+    rearmShip: call("rearm"),
+    audio: (patch) => set({ audio: { ...read().audio!, ...patch } }),
+    graphics: (patch) => set({ graphics: { ...read().graphics!, ...patch } }),
+    graphicsReset: () => set({ graphics: { ...GRAPHICS_DEFAULTS } }),
+    localLightLimit: (localLightLimit) => set({ localLightLimit }),
+    antialiasing: (patch) =>
+      set({
+        antialiasing: {
+          ...read().antialiasing!,
+          requested: { ...read().antialiasing!.requested, ...patch },
+        },
+      }),
+    readRenderBackend: () => ({
+      requested: "auto",
+      active: "webgl",
+      reloadRequired: false,
+    }),
+    renderBackend: call("backend"),
+    applyRenderBackend: call("apply-backend"),
+    markerBasis: () => ({ alpha: 0, scale: 0.7, heading: 0 }),
+    targetFrames: (tracks) =>
+      tracks.map((t) =>
+        t.key === "raider" ? { x: 0.62, y: 0.34, size: 0.12 } : undefined,
+      ),
+    setStanding: (id, yours) => changeFaction(id, { yours }),
+    setWar: (id, yourWar) => changeFaction(id, { yourWar }),
+    sentinelWaypoint: call("sentinel-waypoint"),
+    readOverlay: () =>
+      read().shipHud?.fire && aim ? envelope(aim) : undefined,
+    openService: (id) => {
+      log("service", id);
+      const close = () => {
+        service = undefined;
+        set({});
+      };
+      if (id === "inventory-operations")
+        service = createServiceWindow(
+          () => ({ title: "Inventory operations", rows }),
+          close,
+        );
+      else
+        void import("./services").then(({ openReviewService }) => {
+          service = openReviewService(id, scene, close, () => set({}))?.display;
+          set({});
+        });
+    },
+    readService: () => service,
+    closeService: () =>
+      !!service && (service.close?.() || ((service = undefined), true)),
+    inventory: {
+      claimKit: call("claim-kit"),
+      moveItem: call("move-item"),
+      equipItem: call("equip-item"),
+      assignHotbar: call("assign-hotbar"),
+      activateHotbar: call("activate-hotbar"),
+    },
+  };
+}
+export const vistas = [
+  { id: "blue", name: "Blue nebula" },
+  { id: "amber", name: "Amber dust" },
+  { id: "deep", name: "Deep field" },
+];

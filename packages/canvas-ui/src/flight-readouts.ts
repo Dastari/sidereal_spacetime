@@ -1,22 +1,6 @@
 import type { CanvasUI } from "./toolkit";
 import type { Rect } from "./layout";
 
-export function outlinedText(
-  ui: CanvasUI,
-  text: string,
-  x: number,
-  y: number,
-  size: number,
-  color: string,
-  maxWidth: number,
-  align: "left" | "right" | "center" = "left",
-) {
-  const c = ui.ctx;
-  c.save();
-  c.textAlign = align;
-  ui.text(text, x, y, size, color, maxWidth, true);
-  c.restore();
-}
 export const meterFraction = (fraction: number) =>
   Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
 export function drawSegments(

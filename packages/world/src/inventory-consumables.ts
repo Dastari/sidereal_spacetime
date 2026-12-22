@@ -10,12 +10,10 @@ import {
   reloadUntil,
   settledWeaponEnergy,
 } from "@sidereal/sim/combat";
-import { freshVitals, healCharacter } from "@sidereal/sim/combat-damage";
-import { vitalsOf } from "./character-death";
 import { clearAim, isStunned } from "./combat";
 import { isDead } from "./combat-damage";
 import { access, transaction } from "./inventory";
-import { recordLifecycleEvent } from "./lifecycle";
+import { interruptMedkit, spendItemUnit, startMedkit } from "./medkit-use";
 
 type Context = Parameters<typeof transaction>[0];
 type Mutation = Parameters<typeof transaction>[1];
@@ -25,7 +23,8 @@ function fail(message: string): never {
   throw new SenderError(message);
 }
 
-/** Consume one unit of a carried consumable item inside an active inventory transaction. */
+/** Use one carried consumable inside an active inventory transaction. Everything but a medkit is
+ * consumed at once. */
 export function useItemInternal(
   ctx: Context,
   a: Access,
@@ -47,19 +46,10 @@ export function useItemInternal(
   const isMagazineRefill = refillSpec?.supplyKind === "magazine";
   if (!effect && !isMagazineRefill) fail("Item cannot be used");
 
-  if (effect?.kind === "heal_self") {
-    const row = ctx.db.characterVitals.characterId.find(a.actor.id);
-    const before = row ? vitalsOf(row) : freshVitals(now);
-    const healed = healCharacter(before, effect.healAmount, now);
-    const next = {
-      characterId: a.actor.id,
-      ...healed.vitals,
-      hitSequence: row?.hitSequence ?? 0n,
-      lastHitDamage: row?.lastHitDamage ?? 0,
-    };
-    if (row) ctx.db.characterVitals.characterId.update(next);
-    else ctx.db.characterVitals.insert(next);
-  } else if (effect?.kind === "recharge_weapon") {
+  // A medkit takes time: this only starts it, and the item is spent when the heal lands.
+  if (effect?.kind === "heal_self") return startMedkit(ctx, a.actor, item);
+  interruptMedkit(ctx, a.actor.id, "hands");
+  if (effect?.kind === "recharge_weapon") {
     const target = targetItemId
       ? a.data.items.find((i) => i.id === targetItemId)
       : a.data.items.find((i) => i.equipmentSlot === "hand");
@@ -188,51 +178,12 @@ export function useItemInternal(
     }
   }
 
-  const qty = item.quantity ?? 1;
-  const cause = {
+  spendItemUnit(ctx, ctx.db.inventoryItem.id.find(item.id)!, {
     causationId: a.causationId ?? `consume:${a.actor.id}`,
     actorId: a.actor.id,
-  };
-  if (qty > 1) {
-    ctx.db.inventoryItem.id.update({ ...item, quantity: qty - 1 });
-    recordLifecycleEvent(
-      ctx,
-      {
-        objectId: item.id,
-        objectKind: "item",
-        definitionRef: item.definitionId,
-        frameId: item.containerId,
-      },
-      "object.updated",
-      cause,
-      { quantity: qty - 1, consumed: 1 },
-    );
-  } else {
-    ctx.db.inventoryItem.id.delete(item.id);
-    if (ctx.db.inventoryItemPin?.itemId.find(item.id))
-      ctx.db.inventoryItemPin.itemId.delete(item.id);
-    if (ctx.db.weaponEnergy?.itemId.find(item.id))
-      ctx.db.weaponEnergy.itemId.delete(item.id);
-    if (ctx.db.inventoryHotbar) {
-      for (const h of ctx.db.inventoryHotbar.by_character.filter(a.actor.id))
-        if (h.itemId === item.id)
-          ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
-    }
-    if (item.equipmentSlot === "hand" && ctx.db.combatAim)
-      clearAim(ctx, a.actor.id);
-    recordLifecycleEvent(
-      ctx,
-      {
-        objectId: item.id,
-        objectKind: "item",
-        definitionRef: item.definitionId,
-        frameId: item.containerId,
-      },
-      "object.destroyed",
-      cause,
-      { reason: "consumed" },
-    );
-  }
+  });
+  if (item.equipmentSlot === "hand" && ctx.db.combatAim)
+    clearAim(ctx, a.actor.id);
 }
 
 export function useInventoryItem(

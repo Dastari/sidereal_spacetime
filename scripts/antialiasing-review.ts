@@ -48,10 +48,10 @@ export function createAntialiasingReview(canvas: HTMLCanvasElement) {
     temporalResetIntegrated: true,
   });
   const ui = new CanvasUI(canvas, scene);
-  ui.draw = () =>
+  ui.draw = () => {
     drawAntialiasingMenu(
       ui,
-      { x: 20, y: 20, w: 280, h: 340 },
+      { x: 20, y: 20, w: 280 },
       {
         state: aa.snapshot(),
         set(patch) {
@@ -60,6 +60,7 @@ export function createAntialiasingReview(canvas: HTMLCanvasElement) {
         },
       },
     );
+  };
   const frame = (time = 0) => {
     moving.position.x = Math.sin(time) * 2;
     ui.invalidate();

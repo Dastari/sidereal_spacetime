@@ -140,15 +140,20 @@ function contacts(db: DbConnection["db"]) {
 
 type Contacts = NonNullable<ReturnType<typeof contacts>>;
 type Notice = Extract<ServiceRow, { kind: "text" }>;
-type Action = {
+type Heading = Extract<ServiceRow, { kind: "heading" }>;
+type Action = Pick<
+  Extract<ServiceRow, { kind: "button" }>,
+  "id" | "text" | "danger" | "primary" | "icon" | "beside"
+> & {
   kind: "action";
-  id: string;
-  text: string;
   send: (operationId: string) => Promise<unknown>;
-  danger?: boolean;
-  primary?: boolean;
 };
-type Row = Notice | Action;
+type Row = Notice | Heading | Action;
+const heading = (
+  text: string,
+  icon: Heading["icon"],
+  trailing?: string,
+): Heading => ({ kind: "heading", text, icon, trailing });
 const note = (text: string, tone: Notice["tone"] = "muted"): Notice => ({
   kind: "text",
   text,
@@ -201,6 +206,7 @@ function boardingRows(c: DbConnection, state: Contacts): Row[] {
       id: `cancel-board:${requestId}:${expectedRevision}`,
       text,
       danger: true,
+      beside: true,
       send: (operationId) =>
         c.reducers.cancelDockedBoardingRequest({
           requestId,
@@ -240,6 +246,7 @@ function boardingRows(c: DbConnection, state: Contacts): Row[] {
           id: `admit:${requestId}:${expectedRevision}:${expectedInstanceRevision}:${expectedFlightRevision}`,
           text: `Grant 10 min pass · ${requesterName}`,
           primary: true,
+          beside: true,
           send: (operationId) =>
             c.reducers.acceptDockedBoardingRequest({
               requestId,
@@ -283,6 +290,7 @@ function boardingRows(c: DbConnection, state: Contacts): Row[] {
           kind: "action",
           id: `board:${linkId}:${link.revision}:${partner}:${location.visitId}`,
           text: `Request boarding · ${contact}`,
+          icon: "door-open",
           send: (operationId) =>
             c.reducers.requestDockedBoarding({
               linkId,
@@ -292,6 +300,7 @@ function boardingRows(c: DbConnection, state: Contacts): Row[] {
         },
       );
   }
+  if (rows.length) rows.unshift(heading("Boarding", "door-open"));
   return rows;
 }
 
@@ -309,6 +318,7 @@ function passengerRows(c: DbConnection, state: Contacts): Row[] {
       kind: "action",
       id: `return:${expectedVisitId}:${expectedRevision}`,
       text: "Return to home ship",
+      icon: "home",
       send: (operationId) =>
         c.reducers.returnShipPassenger({
           expectedVisitId,
@@ -397,7 +407,7 @@ function passengerRows(c: DbConnection, state: Contacts): Row[] {
       }
     }
   }
-  if (rows.length) rows.unshift(note("Passenger access", "normal"));
+  if (rows.length) rows.unshift(heading("Passenger access", "users"));
   return rows;
 }
 
@@ -489,9 +499,10 @@ function tetherRows(c: DbConnection, state: Contacts): Row[] {
   const { actor, body, crew, ships, tethers, crewName, shipName } = state;
   if (!body)
     return [
+      heading("EVA tether", "link"),
       note("Enter EVA to tether to a hull or rescue another spacewalker."),
     ];
-  const rows: Row[] = [note("EVA tether", "normal")];
+  const rows: Row[] = [heading("EVA tether", "link")];
   for (const link of tethers) {
     const outgoing = link.sourceCharacterId === actor.id;
     const target =
@@ -516,6 +527,7 @@ function tetherRows(c: DbConnection, state: Contacts): Row[] {
             kind: "action",
             id: `mode:${key}:${mode}`,
             text: modes[mode],
+            beside: true,
             send: (operationId) =>
               c.reducers.setEvaTetherMode({
                 mode,
@@ -593,7 +605,7 @@ function tetherRows(c: DbConnection, state: Contacts): Row[] {
 
 function dockingRows(c: DbConnection, state: Contacts): Row[] {
   const { actor, ships, controls, model, docks, shipName } = state;
-  const rows: Row[] = [note("Docking collars", "normal")];
+  const rows: Row[] = [heading("Docking collars", "dock")];
   const occupied = new Set<string>();
   let nearby = 0;
   for (const d of docks.values()) {
@@ -632,6 +644,7 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
             id: "accept:" + key,
             text: "Accept docking",
             primary: true,
+            beside: true,
             send: (operationId) =>
               c.reducers.acceptShipDock({ ...intent, operationId }),
           });
@@ -662,7 +675,9 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
             ? "Decline docking"
             : "Cancel request"
           : "Undock",
+        icon: pending ? undefined : "undock",
         danger: true,
+        beside: true,
         send: (operationId) =>
           c.reducers.undockShip({ ...intent, operationId }),
       });
@@ -699,6 +714,7 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
             kind: "action",
             id: `dock:${shipId}:${entryId}:${targetShipId}:${targetEntryId}`,
             text: `Request docking · ${name} · ${metres(check.distanceM)}`,
+            icon: "dock",
             primary: true,
             send: (operationId) =>
               c.reducers.requestShipDock({
@@ -733,7 +749,7 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
 
 function readLinks(c: DbConnection) {
   const state = c.isActive && contacts(c.db);
-  if (!state) return { rows: [note("Waiting for ship and crew telemetry…")] };
+  if (!state) return { rows: [] };
   const { actor, admission, body, otherTethers } = state;
   if (
     [...c.db.ownCharacterVitals.iter()].some(
@@ -761,7 +777,8 @@ export function openEvaLinksService(
 ) {
   let disposed = false;
   let pending = "";
-  let message: Notice | undefined;
+  let message:
+    { text: string; tone: "neutral" | "warning" | "danger" } | undefined;
   let messageContext: string | undefined;
   async function send(context: string | undefined, id: string) {
     if (disposed || pending || !c.isActive) return;
@@ -773,16 +790,16 @@ export function openEvaLinksService(
       (row) => row.kind === "action" && row.id === id,
     );
     if (!context || context !== current.context || action?.kind !== "action") {
-      message = note(
-        "Link or position changed. Check the readings and try again.",
-        "warning",
-      );
+      message = {
+        text: "Link or position changed. Check the readings and try again.",
+        tone: "warning",
+      };
       display.scroll?.(-Infinity);
       invalidate();
       return;
     }
     pending = id;
-    message = note("Waiting for confirmation…");
+    message = { text: "Waiting for confirmation…", tone: "neutral" };
     invalidate();
     try {
       await action.send(createOperationId());
@@ -790,12 +807,13 @@ export function openEvaLinksService(
       // confirmation can contradict a subsequent reply from the other crew.
       message = undefined;
     } catch (error) {
-      message = note(
-        error instanceof Error
-          ? error.message
-          : String(error || "Link command failed."),
-        "error",
-      );
+      message = {
+        text:
+          error instanceof Error
+            ? error.message
+            : String(error || "Link command failed."),
+        tone: "danger",
+      };
     } finally {
       pending = "";
       if (!disposed) {
@@ -806,24 +824,32 @@ export function openEvaLinksService(
   }
   const display = createServiceWindow(() => {
     const current = readLinks(c);
-    const rows: ServiceRow[] = current.rows.map((row) =>
-      row.kind === "text"
-        ? row
-        : {
-            kind: "button",
-            id: row.id,
-            text: row.text,
-            primary: row.primary,
-            danger: row.danger,
-            disabled: !!pending,
-            pending: row.id === pending,
-            run: () => send(current.context, row.id),
-          },
-    );
+    const rows: ServiceRow[] = current.rows.map((row) => {
+      if (row.kind !== "action") return row;
+      const { send: _, ...button } = row;
+      return {
+        ...button,
+        kind: "button",
+        disabled: !!pending,
+        pending: row.id === pending,
+        run: () => send(current.context, row.id),
+      };
+    });
+    if (!rows.length)
+      rows.push({
+        kind: "loading",
+        text: "Waiting for ship and crew telemetry…",
+      });
     if (message && current.context && messageContext === current.context)
-      rows.unshift(message);
+      rows.unshift({
+        kind: "callout",
+        id: "links-message",
+        title: message.text,
+        tone: message.tone,
+      });
     return {
       title: "Docking & rescue",
+      icon: "dock",
       rows,
       pending: !!pending && c.isActive,
     };

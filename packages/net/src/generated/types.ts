@@ -1856,6 +1856,28 @@ export const MapShipProjection = __t.object("MapShipProjection", {
 });
 export type MapShipProjection = __Infer<typeof MapShipProjection>;
 
+export const MedkitUse = __t.object("MedkitUse", {
+  characterId: __t.string(),
+  itemId: __t.string(),
+  definitionId: __t.string(),
+  startedMicros: __t.u64(),
+  finishMicros: __t.u64(),
+  seat: __t.string(),
+  hand: __t.string(),
+  kit: __t.string(),
+});
+export type MedkitUse = __Infer<typeof MedkitUse>;
+
+export const MedkitWait = __t.object("MedkitWait", {
+  characterId: __t.string(),
+  sequence: __t.u64(),
+  readyMicros: __t.u64(),
+  endedMicros: __t.u64(),
+  outcome: __t.string(),
+  healed: __t.f64(),
+});
+export type MedkitWait = __Infer<typeof MedkitWait>;
+
 export const MissileFlightStatus = __t.object("MissileFlightStatus", {
   id: __t.string(),
   shipId: __t.string(),
@@ -2114,6 +2136,22 @@ export type OwnItemDefinitionPins = __Infer<typeof OwnItemDefinitionPins>;
 
 export const OwnMapShips = __t.object("OwnMapShips", {});
 export type OwnMapShips = __Infer<typeof OwnMapShips>;
+
+export const OwnMedkitUse = __t.object("OwnMedkitUse", {});
+export type OwnMedkitUse = __Infer<typeof OwnMedkitUse>;
+
+export const OwnMedkitUseRow = __t.object("OwnMedkitUseRow", {
+  characterId: __t.string(),
+  itemId: __t.string(),
+  startedMicros: __t.u64(),
+  finishMicros: __t.u64(),
+  readyMicros: __t.u64(),
+  sequence: __t.u64(),
+  endedMicros: __t.u64(),
+  outcome: __t.string(),
+  healed: __t.f64(),
+});
+export type OwnMedkitUseRow = __Infer<typeof OwnMedkitUseRow>;
 
 export const OwnMissileLock = __t.object("OwnMissileLock", {});
 export type OwnMissileLock = __Infer<typeof OwnMissileLock>;
@@ -4301,6 +4339,17 @@ export const VisibleItemDefinitionPin = __t.object("VisibleItemDefinitionPin", {
   weaponRevision: __t.u64(),
 });
 export type VisibleItemDefinitionPin = __Infer<typeof VisibleItemDefinitionPin>;
+
+export const VisibleMedkitUse = __t.object("VisibleMedkitUse", {});
+export type VisibleMedkitUse = __Infer<typeof VisibleMedkitUse>;
+
+export const VisibleMedkitUseRow = __t.object("VisibleMedkitUseRow", {
+  characterId: __t.string(),
+  definitionId: __t.string(),
+  startedMicros: __t.u64(),
+  finishMicros: __t.u64(),
+});
+export type VisibleMedkitUseRow = __Infer<typeof VisibleMedkitUseRow>;
 
 export const VisibleMissiles = __t.object("VisibleMissiles", {});
 export type VisibleMissiles = __Infer<typeof VisibleMissiles>;

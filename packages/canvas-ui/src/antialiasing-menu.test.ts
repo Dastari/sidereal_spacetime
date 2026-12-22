@@ -1,53 +1,68 @@
-import { expect, it, vi } from "vitest";
-import { drawAntialiasingMenu } from "./antialiasing-menu";
-import type { CanvasUI } from "./toolkit";
+import { afterEach, expect, it, vi } from "vitest";
 import type { AntialiasingSnapshot } from "@sidereal/render/antialiasing-settings";
-const draw = (state: AntialiasingSnapshot) => {
-  const ui = { text: vi.fn(), paragraph: vi.fn(), button: vi.fn() },
-    set = vi.fn();
-  drawAntialiasingMenu(
-    ui as unknown as CanvasUI,
-    { x: 0, y: 0, w: 260, h: 340 },
-    { state, set },
-  );
-  return { ui, set };
+import { activeAntialiasing, drawAntialiasingMenu } from "./antialiasing-menu";
+import { kitFixture } from "./kit/test-fixture";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+const draw = (state?: AntialiasingSnapshot) => {
+  const f = kitFixture(700, 400);
+  const set = vi.fn();
+  const text = vi.spyOn(f.ui, "text");
+  f.ui.draw = () => {
+    drawAntialiasingMenu(
+      f.ui,
+      { x: 10, y: 10, w: 660 },
+      state && { state, set },
+    );
+  };
+  f.paint();
+  const said = () => text.mock.calls.map(([s]) => s).join(" ");
+  return { ...f, f, set, said };
 };
-it("renders six explicit modes without mutating settings and reports fallback rather than the requested label", () => {
-  const { ui, set } = draw({
+it("offers six modes and reports the fallback rather than the request", () => {
+  const { f, set, said } = draw({
     requested: { mode: "taa", samples: 4 },
     effective: {
       mode: "fxaa",
       samples: 1,
       fxaa: true,
       renderScale: 1,
-      reason: "Motion buffers unavailable",
+      reason: "Motion buffers unavailable.",
     },
     pending: false,
   });
   expect(set).not.toHaveBeenCalled();
-  expect(ui.button.mock.calls).toHaveLength(9);
-  expect(ui.text.mock.calls.some((c) => c[0] === "Active: FXAA")).toBe(true);
-  expect(ui.paragraph.mock.calls[0][0]).toBe("Motion buffers unavailable");
-  const mode = ui.button.mock.calls.find(
-    (c) => c[0] === "graphics-aa-msaa-fxaa",
-  )!;
-  mode[3]();
-  expect(set).toHaveBeenCalledWith({ mode: "msaa-fxaa" });
-  expect(
-    ui.button.mock.calls
-      .filter((c) => c[0].includes("samples"))
-      .every((c) => c[4].disabled),
-  ).toBe(true);
+  for (const mode of ["off", "fxaa", "msaa", "msaa-fxaa", "taa", "ssaa"])
+    expect(f.find("graphics-aa-" + mode).disabled).toBeFalsy();
+  expect(said()).toContain("Motion buffers unavailable. Active: FXAA.");
+  // Sample counts belong to MSAA only.
+  expect(f.find("graphics-aa-samples-8").disabled).toBe(true);
+  f.click("graphics-aa-msaa-fxaa");
+  expect(set).toHaveBeenCalledExactlyOnceWith({ mode: "msaa-fxaa" });
 });
-it("labels FSAA supersampling as four times the pixels and never edits brightness or display scale", () => {
-  const { ui, set } = draw({
+it("sets samples while MSAA is on", () => {
+  const { f, set } = draw({
+    requested: { mode: "msaa", samples: 4 },
+    effective: { mode: "msaa", samples: 4, fxaa: false, renderScale: 1 },
+    pending: false,
+  });
+  f.click("graphics-aa-samples-8");
+  expect(set).toHaveBeenCalledExactlyOnceWith({ samples: 8 });
+});
+it("names supersampling as four times the pixels", () => {
+  const state: AntialiasingSnapshot = {
     requested: { mode: "ssaa", samples: 4 },
     effective: { mode: "ssaa", samples: 1, fxaa: false, renderScale: 2 },
     pending: false,
-  });
-  expect(ui.text.mock.calls.some((c) => c[0].includes("4× pixels"))).toBe(true);
-  expect(ui.paragraph.mock.calls[0][0]).toContain(
-    "display scale stays unchanged",
-  );
-  expect(set).not.toHaveBeenCalled();
+  };
+  expect(activeAntialiasing(state)).toContain("4× pixels");
+  expect(draw(state).said()).toContain("4× the pixels");
+});
+it("explains why nothing can be chosen without a renderer", () => {
+  const { f, said } = draw();
+  expect(said()).toContain("Not available on this device.");
+  expect(f.find("graphics-aa-fxaa").disabled).toBe(true);
 });
