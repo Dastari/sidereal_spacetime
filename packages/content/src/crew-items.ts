@@ -43,7 +43,11 @@ export type CrewItemSocketName =
   | "stock"
   | "sight"
   | "eye"
-  | "display";
+  | "display"
+  /** Casing or vent exit; its forward axis is the way out. */
+  | "eject"
+  /** Centre of the energy cell or charge glow. */
+  | "core";
 export type CharacterSocketName =
   | "socket.hand.R"
   | "socket.hand.L"
@@ -117,6 +121,8 @@ export interface CrewItemDefinition {
   notes: string;
   /** Inventory grid footprint derived from the voxel bounds (see crewItemGridFootprint). */
   grid: CrewItemGridFootprint;
+  /** Firing look (`weapon-feel.ts`) named by the art manifest; older items use a table. */
+  fxProfile?: string;
 }
 export interface CrewItemGridFootprint {
   /** Cells across / down in the item's natural icon view; rotation in the grid swaps them. */

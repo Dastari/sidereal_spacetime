@@ -10,8 +10,10 @@ export function createGroundLootLayout() {
     height: number,
     /** Height of every label. Touch needs taller ones. */
     h = 28,
+    /** Parts of the HUD that labels stay clear of. */
+    avoid: readonly Rect[] = [],
   ) => {
-    const used: Rect[] = [];
+    const used: Rect[] = [...avoid];
     const result = new Map<string, Rect>();
     const current = new Set(anchors.map((a) => a.id));
     for (const id of offsets.keys()) if (!current.has(id)) offsets.delete(id);

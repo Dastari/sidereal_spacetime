@@ -116,9 +116,7 @@ export function objectDetails(
         ? "You are seated here"
         : undefined
       : knownStorage
-        ? storage
-          ? "Storage available"
-          : undefined
+        ? undefined
         : isHelm
           ? "Control station · Tab changes camera"
           : "Inspection only",

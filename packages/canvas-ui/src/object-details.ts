@@ -573,7 +573,11 @@ export function createObjectDetailsUI(
         w: 340,
         h: Math.min(660, TOP + contentH + tail),
       });
-      stack.clamp(ui.width, ui.height);
+      // On a low screen the action bar would cover the buttons at the bottom.
+      const bounds = short
+        ? { x: 0, y: 0, w: ui.width, h: ui.height - 90 }
+        : undefined;
+      stack.clamp(ui.width, ui.height, bounds);
       const r = window.rect;
       ui.windowFrame(
         "object-details",
@@ -581,7 +585,7 @@ export function createObjectDetailsUI(
         r,
         true,
         (dx, dy) => {
-          stack.move("object-details", dx, dy, ui.width, ui.height);
+          stack.move("object-details", dx, dy, ui.width, ui.height, bounds);
           invalidate();
         },
         close,

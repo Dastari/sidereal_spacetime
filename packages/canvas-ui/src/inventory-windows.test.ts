@@ -502,6 +502,16 @@ test("a storage window is as large as its contents need", () => {
   // Tall contents stop at the screen and scroll.
   expect(size(8, 40).h).toBeLessThanOrEqual(640);
 });
+test("Take all is drawn whole, below the title bar of its window", () => {
+  const { board, draw, hit } = fixture();
+  board.open("crate");
+  draw();
+  draw();
+  const top = hit("crate-surface").rect.y;
+  // A clipped control keeps only the part inside the window's contents.
+  expect(hit("take-all-crate").rect.h).toBeGreaterThanOrEqual(34);
+  expect(hit("take-all-crate").rect.y).toBeGreaterThan(top + 50);
+});
 test("dragging onto the Backpack tab targets that container without switching first", () => {
   const { board, draw, hit, actions, state } = fixture();
   state.items[1].containerId = "pocket";
@@ -978,6 +988,45 @@ test.each([
     expect(JSON.stringify(state)).toBe(before);
   },
 );
+test("a medkit starts from its quick slot, hotbar slot and item menu, and shows its wait", () => {
+  const f = fixture();
+  const useSupply = vi.fn();
+  Object.assign(f.actions, { useSupply });
+  const { board, draw, hit, actions, state, ui } = f;
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  state.items[1] = { ...state.items[1], id: "kit", definitionId: "medkit" };
+  state.hotbar = [{ slot: 2, itemId: "kit" }];
+  board.quickSlot(0, state);
+  expect(useSupply).toHaveBeenCalledExactlyOnceWith("kit");
+  board.open("inventory");
+  draw();
+  expect(hit("quick-slot-0").label).toContain("use now");
+  hit("tool-2").action?.();
+  expect(useSupply).toHaveBeenCalledTimes(2);
+  expect(actions.activateHotbar).not.toHaveBeenCalled();
+  hit("item-inventory-kit").context?.({
+    x: 0,
+    y: 0,
+    button: 2,
+    shiftKey: false,
+  });
+  draw();
+  expect(hit("use-supply").label).toBe("Use medkit");
+  hit("use-supply").action?.();
+  expect(useSupply).toHaveBeenCalledTimes(3);
+  expect(board.isOpen()).toBe(false);
+  expect(actions.openSupply).not.toHaveBeenCalled();
+
+  state.medkit = { wait: { startedAt: 1000, readyAt: 21000 } };
+  board.open("inventory");
+  draw();
+  for (const id of ["quick-slot-0", "tool-2"])
+    expect(hit(id).label).toContain("ready in 20 seconds");
+  ui.hits.length = 0;
+  vi.spyOn(performance, "now").mockReturnValue(21001);
+  draw();
+  expect(hit("quick-slot-0").label).not.toContain("ready in");
+});
 test("storage cannot seed, bind or activate quick supplies, even after transfer", () => {
   const { board, draw, hit, actions, state, ui } = fixture();
   const item = (state.items[1] = {
@@ -1243,8 +1292,8 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   expect(JSON.stringify(move.mock.calls)).toBe(silhouettes[2]);
 });
 
-test("the basic clothing icon follows the wearer's scheme, and a repaint is not served from the old one", () => {
-  const { ui } = fixture();
+/** Every canvas records the pixel it was last given, so a draw reports its colour. */
+function recordPaint() {
   class Loaded {
     src = "";
     complete = true;
@@ -1252,7 +1301,6 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
     naturalHeight = this.naturalWidth;
   }
   vi.stubGlobal("Image", Loaded);
-  // Every canvas records the pixel it was last given, so a draw reports its colour.
   const surface = () => {
     const canvas = { width: 0, height: 0, pixel: "factory" };
     const ctx = {
@@ -1275,6 +1323,11 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
   };
   vi.stubGlobal("document", { createElement: surface });
   vi.stubGlobal("OffscreenCanvas", undefined);
+}
+
+test("the basic clothing icon follows the wearer's scheme, and a repaint is not served from the old one", () => {
+  const { ui } = fixture();
+  recordPaint();
   let shown = "";
   ui.ctx.drawImage = ((source: { pixel?: string }) => {
     shown = source.pixel ?? "factory";
@@ -1299,6 +1352,42 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
   expect(painted(suit, {})).toBe(scheme);
   // The same picture on an item with its own colours stays untouched.
   expect(painted("wardrobe-study-clothing-civilian", {})).toBe("factory");
+});
+
+test("a slot and its tooltip show equipped gear in the worn colours, and loose gear in its own", () => {
+  const { ui, state, actions } = fixture();
+  recordPaint();
+  const look = { suit: "#e8e8f0", trim: "#902838", accent: "#282838" };
+  const board = createInventoryUI(ui, actions, {
+    presets: [],
+    selected: () => "crew",
+    select: () => {},
+    appearance: () => look,
+  });
+  Object.assign(state.items[0], { definitionId: "wardrobe-suit-pack" });
+  Object.assign(state.items[1], { definitionId: "wardrobe-suit-helmet" });
+  board.open("character");
+  board.open("inventory");
+  const colours = (hover: string) => {
+    ui.hits = [];
+    ui.panels = [];
+    ui.hover = hover;
+    const seen: string[] = [];
+    ui.ctx.drawImage = ((source: { pixel?: string }) => {
+      seen.push(source.pixel ?? "factory");
+    }) as typeof ui.ctx.drawImage;
+    board.draw(state, { x: 0, y: 0, w: 1280, h: 800 }, "Review", () => {});
+    return seen.sort();
+  };
+  colours("");
+  // The worn pack in its slot and the loose helmet in the bag.
+  expect(colours("")).toEqual([look.suit, "factory"]);
+  expect(colours("equip-slot-back")).toEqual([look.suit, look.suit, "factory"]);
+  expect(colours("item-inventory-gun")).toEqual([
+    look.suit,
+    "factory",
+    "factory",
+  ]);
 });
 
 test("category totals reflect search but physical usage includes dimmed footprints", () => {

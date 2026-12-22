@@ -5,6 +5,7 @@ import { drawItemActions, type ItemAction } from "./item-actions";
 import { drawGlassFocusRing } from "./glass-focus";
 import { drawSurface } from "./kit/display/card";
 import { alpha, drawText, textWidth } from "./kit/display/text";
+import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { drawItemTooltip } from "./item-details";
 import { drawInventoryIcon } from "./inventory";
@@ -40,7 +41,12 @@ export function drawGroundLoot(
   rows: readonly GroundItemLabel[],
   pickup: (id: string) => void,
   pending: boolean,
-  equipment?: { equip?: (id: string) => void; backpackEquipped?: boolean },
+  equipment?: {
+    equip?: (id: string) => void;
+    backpackEquipped?: boolean;
+    /** Parts of the HUD that labels stay clear of. */
+    avoid?: readonly Rect[];
+  },
 ) {
   const closeMenu = () => dismissGroundLootMenu(ui);
   let layout = layouts.get(ui);
@@ -83,6 +89,7 @@ export function drawGroundLoot(
     ui.width,
     ui.height,
     h,
+    equipment?.avoid,
   );
   let hover:
     | {
@@ -200,6 +207,8 @@ export function drawGroundLoot(
       anchor: { x: menu.x, y: menu.y, w: 0, h: 0 },
       entries,
       pending,
+      // The action bar is painted later and would cover the last entries.
+      bounds: { x: 0, y: 0, w: ui.width, h: ui.height - 96 },
       close: closeMenu,
     });
   } else {

@@ -22,7 +22,15 @@ import {
   drawCrewSlot,
   type CrewDetails,
 } from "./composed";
+import { drawFlowLine, type FlowLineState } from "./flow-line";
 import { componentImage, page } from "./gallery-samples";
+import {
+  drawKeyPrompt,
+  drawKeyTile,
+  drawPlate,
+  drawReadings,
+  drawValueTag,
+} from "./hud";
 import { drawIcon, type KitIcon } from "./icon";
 import { autoGrid, createStack, row, wrapRow } from "./layout";
 import { drawLoading, drawSkeleton } from "./loading";
@@ -975,6 +983,128 @@ const status = page("status", "Status bar and alerts", (ui) => {
     ]);
 });
 
+const hud = page("hud", "HUD instruments", (ui) => {
+  let selected = "map";
+  const readings = [
+    {
+      label: "Hull",
+      icon: "hull",
+      value: "82%",
+      fraction: 0.82,
+      color: colors.signalGreen,
+    },
+    {
+      label: "Shields",
+      icon: "shield",
+      value: "24%",
+      fraction: 0.24,
+      color: palette.red,
+    },
+    {
+      label: "Grid",
+      icon: "bolt",
+      value: "71%",
+      fraction: 0.71,
+      color: colors.energy,
+    },
+    {
+      label: "Fuel",
+      icon: "fuel",
+      value: "—",
+      fraction: NaN,
+      color: colors.stamina,
+    },
+  ] as const;
+  const tiles = [
+    { id: "cruise", label: "Cruise", icon: "thruster", hint: "X" },
+    { id: "map", label: "Map", icon: "star-map", hint: "M" },
+    { id: "systems", label: "Systems", icon: "gauge", hint: "Y" },
+    { id: "flags", label: "Factions", icon: "flag", hint: "F", disabled: true },
+    { id: "dock", label: "Dock", icon: "dock", hint: "K", pending: true },
+  ] as const;
+  const bar = (r: Rect, gap: number, prefix: string) => {
+    drawPlate(ui, r);
+    const w = (r.w - 16 - gap * (tiles.length - 1)) / tiles.length;
+    tiles.forEach((tile, i) =>
+      drawKeyTile(
+        ui,
+        prefix + tile.id,
+        { x: r.x + 8 + i * (w + gap), y: r.y + 8, w, h: r.h - 16 },
+        {
+          ...tile,
+          selected: selected === tile.id,
+          action: () => {
+            selected = tile.id;
+            ui.invalidate();
+          },
+        },
+      ),
+    );
+  };
+  return ({ area }) =>
+    drawSpecimens(
+      ui,
+      area,
+      [
+        {
+          label: "Key tiles",
+          height: 74,
+          draw: (r) => bar({ ...r, w: Math.min(r.w, 330) }, 5, "tile-"),
+        },
+        {
+          label: "Narrow key tiles keep the key and the icon",
+          height: 74,
+          draw: (r) => bar({ ...r, w: Math.min(r.w, 226) }, 3, "narrow-"),
+        },
+        {
+          label: "Readings, bars lined up. Fuel is unknown",
+          height: 108,
+          draw: (r) => {
+            const box = { ...r, w: Math.min(r.w, 260) };
+            drawPlate(ui, box, { passive: true });
+            drawReadings(
+              ui,
+              { x: box.x + 12, y: box.y + 10, w: box.w - 24, h: 88 },
+              readings,
+            );
+          },
+        },
+        {
+          label: "Readings in two columns for a low plate",
+          height: 70,
+          draw: (r) => {
+            const box = { ...r, w: Math.min(r.w, 260) };
+            drawPlate(ui, box, { passive: true, accent: colors.warning });
+            drawReadings(
+              ui,
+              { x: box.x + 12, y: box.y + 10, w: box.w - 24, h: 50 },
+              readings,
+              { layout: "under", columns: 2 },
+            );
+          },
+        },
+        {
+          label: "Key prompt",
+          height: 26,
+          draw: (r) =>
+            drawKeyPrompt(ui, r.x, r.y, "B", "Cancel rescue beacon", {
+              width: r.w,
+            }),
+        },
+        {
+          label: "Tag over a bright hull",
+          height: 40,
+          draw: (r) => {
+            ui.ctx.fillStyle = colors.text;
+            ui.ctx.fillRect(r.x, r.y, 120, 40);
+            drawValueTag(ui, "5.3 km", r.x + 60, r.y + 12, colors.warning);
+          },
+        },
+      ],
+      300,
+    );
+});
+
 const layout = page("layout", "Layout", (ui) => ({ area }) => {
   const block = (r: Rect, label: string) => {
     drawSurface(ui, r, { kind: "inset", cut: 4 });
@@ -1019,6 +1149,34 @@ const layout = page("layout", "Layout", (ui) => ({ area }) => {
         ),
     },
   ]);
+});
+
+const lines = page("flow-lines", "Belts and pipes", (ui) => ({ area }) => {
+  const samples: [string, FlowLineState][] = [
+    ["Moving", "moving"],
+    ["Nothing to carry", "idle"],
+    ["Waiting for room", "held"],
+    ["Broken", "broken"],
+  ];
+  return drawSpecimens(
+    ui,
+    area,
+    samples.map(([label, state]) => ({
+      label,
+      height: 176,
+      draw: (r) =>
+        (["belt", "pipe", "hand"] as const).forEach((kind, i) => {
+          const y = r.y + 24 + i * 50;
+          drawFlowLine(ui, {
+            from: { x: r.x + 8, y },
+            to: { x: r.x + r.w - 8, y: y + 26 },
+            kind,
+            state,
+          });
+        }),
+    })),
+    250,
+  );
 });
 
 const stage = page("stage", "Character stage", (ui) => {
@@ -1316,7 +1474,9 @@ export const displayPages: readonly KitPage[] = [
   text,
   media,
   status,
+  hud,
   layout,
+  lines,
   stage,
   target,
 ];

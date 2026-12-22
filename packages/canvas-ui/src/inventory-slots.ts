@@ -69,7 +69,7 @@ function showsDetails(box: Rect) {
 
 export function compartmentInterior(box: Rect): Rect {
   if (showsDetails(box)) {
-    const w = Math.min(148, Math.max(54, Math.floor(box.w * 0.29)));
+    const w = Math.min(148, Math.max(54, Math.floor(box.w * 0.34)));
     const h = Math.min(w, 84, box.h - 20);
     return {
       x: box.x + 10,

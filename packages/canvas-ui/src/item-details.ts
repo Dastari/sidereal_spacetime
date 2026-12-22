@@ -210,6 +210,12 @@ export function itemDetails(
               ? WEAPON_CALIBRES[effect.calibreId].shortLabel
               : `Up to +${effect.energyAmount} energy`,
         ],
+        ...(effect.kind === "heal_self"
+          ? ([
+              ["Time to use", effect.useMs / 1000 + " s"],
+              ["Wait after use", effect.waitMs / 1000 + " s"],
+            ] as [string, string][])
+          : []),
       ]
     : d.reservoir
       ? [

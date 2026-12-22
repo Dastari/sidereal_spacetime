@@ -77,6 +77,7 @@ export { createDrag, type Drag, type DropTarget } from "./drag";
 export {
   drawDetailTile,
   drawFactList,
+  factListHeight,
   type DetailTile,
   type Fact,
 } from "./facts";
@@ -134,6 +135,7 @@ export {
   type GraphEnd,
   type GraphLink,
   type GraphNode,
+  type GraphNodeState,
   type GraphPort,
   type GraphPositions,
   type NodeCanvasProps,

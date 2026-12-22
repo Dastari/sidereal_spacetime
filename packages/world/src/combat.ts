@@ -53,6 +53,7 @@ import {
 } from "./scoped-inventory-authority";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
+import { interruptMedkit } from "./medkit-use";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 function actorFor(ctx: ReadContext) {
@@ -434,6 +435,7 @@ function executeShot(
   } catch (error) {
     throw new SenderError((error as Error).message);
   }
+  interruptMedkit(ctx, actor.id, "fired");
   if (writeAim) upsertAim(ctx, actor.id, true, angle, now);
   const row = {
     itemId: item.id,
@@ -767,6 +769,7 @@ export function reload(ctx: Context, args: WeaponArgs) {
     refillSpec?.supplyKind === "battery" && refillSpec.energyAmount
       ? Math.min(definition.capacity, energy + refillSpec.energyAmount)
       : definition.capacity;
+  interruptMedkit(ctx, actor.id, "reloaded");
   const until = reloadUntil(now, definition.reloadMs);
   const row = {
     itemId: item.id,
