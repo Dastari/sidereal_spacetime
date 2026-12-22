@@ -14,6 +14,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { saveCharacter } from "./character-place";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -813,7 +814,7 @@ export function admitStationVisitor(
     ctx.db.constructionLocation.characterId.update(nextLocation);
   else ctx.db.constructionLocation.insert(nextLocation);
 
-  ctx.db.character.id.update({
+  saveCharacter(ctx, {
     ...actor,
     shipId: station.constructionInstanceId,
     localX: entryX,
@@ -909,7 +910,7 @@ export function leaveStationVisitor(
     ctx.db.constructionLocation.characterId.delete(actor.id);
   }
 
-  ctx.db.character.id.update({
+  saveCharacter(ctx, {
     ...actor,
     shipId: returnShip.id,
     localX: location.returnX,

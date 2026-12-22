@@ -30,13 +30,21 @@ import {
   wakeOnStation,
 } from "./station-plan-host";
 import { stationContact } from "./station-hull";
-import { stationPlaceOf, stationReach, stationSight } from "./station-visit";
+import { fillPlaces, placedContext } from "./character-place";
+import {
+  stationCargo,
+  stationPlace,
+  stationPlaceOf,
+  stationReach,
+  stationSight,
+} from "./station-visit";
 
 function table(primary: string, indexes: Record<string, string> = {}) {
   const rows = new Map<string, any>();
   const t: any = {
     rows,
     iter: () => [...rows.values()],
+    count: () => BigInt(rows.size),
     insert: (r: any) => (rows.set(keyOf(r[primary]), r), r),
     [primary]: {
       find: (id: any) => rows.get(keyOf(id)),
@@ -339,4 +347,35 @@ test("shows people behind open glass to a ship nearby, and nobody else", () => {
   // A stranger is told nothing while the station is not public.
   db.stationTester.owner.delete(owners[2]);
   expect(seen()).toEqual([]);
+});
+
+test("views read a position only when somebody else or a thing is there", () => {
+  db.characterPlace = table("id", { by_ship: "shipId", by_owner: "owner" });
+  fillPlaces(db);
+  put(0, 118, 131);
+  expect(db.characterPlace.id.find("c0").shipId).toBe("keystone");
+  let reads = 0;
+  const { find } = db.character.id;
+  // As in the game: every read of the row that changes at each step counts.
+  const watching = {
+    ...db,
+    character: {
+      ...db.character,
+      id: { find: (id: string) => (reads++, find(id)) },
+    },
+  };
+  const view = (n: number) => placedContext({ ...as(n), db: watching });
+  const actor = view(0).db.character.id.find("c0")!,
+    place = stationPlace(view(0), actor)!;
+  expect(place.deckId).toBe(stationDeckId("keystone", 2));
+  expect(stationCargo(view(0), actor)!.visit.instanceId).toBe("keystone");
+  // Alone on the station, and from a ship far away: nobody's position.
+  expect(visibleInteriorBodies(view(0))!.bodies).toHaveLength(1);
+  db.constructionLocation.characterId.delete("c1");
+  visibleBodiesToDraw(view(1));
+  expect(reads).toBe(0);
+  put(1, 121, 131);
+  expect(visibleInteriorBodies(view(0))!.bodies).toHaveLength(2);
+  expect(reads).toBeGreaterThan(0);
+  expect([place.x, place.y, place.room]).toEqual([118, 131, "wharf"]);
 });

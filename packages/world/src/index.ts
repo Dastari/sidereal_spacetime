@@ -2,6 +2,8 @@ import { courseError, AUTO_TRANSIT_DISTANCE } from "@sidereal/sim/supercruise";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor } from "./active-character";
+import { characterPlace } from "./character-place-tables";
+import { fillPlaces, saveCharacter, syncPlace } from "./character-place";
 import {
   activeCharacterSession,
   characterSelectionReceipt,
@@ -785,6 +787,7 @@ const db = schema(
     constructionInteractionBinding:
       constructionInteractions.constructionInteractionBinding,
     character,
+    characterPlace,
     activeCharacterSession,
     characterSelectionReceipt,
     ship,
@@ -1364,11 +1367,11 @@ export const useStation = db.reducer((ctx) => {
         localY: seat.localY,
         sprinting: false,
       },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
   }
   if (actor.sprinting)
-    ctx.db.character.id.update({
+    saveCharacter(ctx, {
       ...ctx.db.character.id.find(actor.id)!,
       sprinting: false,
     });
@@ -1530,7 +1533,7 @@ function walkLegacyDeck(
     commitFlightCharacter(
       ctx,
       { ...actor, localX: point.x, localY: point.y, sprinting },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
 }
 export const stepWorld = db.reducer(
@@ -1541,6 +1544,7 @@ export const stepWorld = db.reducer(
       throw new SenderError("Server schedule only");
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
+    fillPlaces(ctx.db);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
@@ -1720,6 +1724,8 @@ export const stepWorld = db.reducer(
     }
     stationPlan.stepStations(ctx);
     for (const actor of ctx.db.character.iter()) {
+      // Every write already did this; it also covers a row an operator changed with SQL.
+      if (actor.connected) syncPlace(ctx.db, actor);
       const command = ctx.db.input.characterId.find(actor.id);
       const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
       if (
@@ -1748,8 +1754,7 @@ export const stepWorld = db.reducer(
           walkOwedMicros: pay.owed,
         });
       if (!held || !fresh) {
-        if (actor.sprinting)
-          ctx.db.character.id.update({ ...actor, sprinting: false });
+        if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
         continue;
       }
       walkFor(ctx, actor.id, held, pay.walk);
