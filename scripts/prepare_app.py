@@ -42,6 +42,8 @@ PUBLISHED_RUNTIME = (
     "ship-access/r002",
     "wayfarer-access/r002",
     "hull-access/r001",
+    # Belts, goods and machines of the test factory in the training station (#469).
+    "factory",
     "ship-study/wayfarer-authored-r001",
     "ship-study/wayfarer-details-r001",
     "ship-study/wayfarer-object-lighting-r001",
