@@ -28,6 +28,16 @@ import {
   characterEquipmentFromInventory,
 } from "@sidereal/content/inventory";
 
+/** One leg of a review route: accepted ship-local velocity, pace and where the crew aims. */
+type RouteStep = {
+  vx?: number;
+  vy?: number;
+  sprinting?: boolean;
+  /** Ship-frame angle the weapon points at, radians; omitted while not aiming. */
+  aim?: number;
+  /** Motion fields the harness forces, e.g. crouching or carrying. */
+  motion?: Record<string, unknown>;
+};
 declare global {
   interface Window {
     __crewReady?: boolean;
@@ -46,6 +56,12 @@ declare global {
       freeze(): void;
       advance(ms: number): void;
       thaw(): void;
+      travel(
+        ms: number,
+        move: number | RouteStep,
+        view?: [alpha: number, beta: number, radius: number, height: number],
+        draw?: boolean,
+      ): void;
     };
   }
 }
@@ -259,6 +275,23 @@ async function main() {
   };
   let frozen: (() => void)[] | undefined;
   const deltaTime = engine.getDeltaTime.bind(engine);
+  // Frozen travel through the game's own frame function: accepted positions arrive at 20 Hz and
+  // the deck smoothing, gait filter, facing and camera all run as they do in play.
+  let accepted = 0;
+  let follow: [number, number, number, number] | undefined;
+  scene!.onBeforeRenderObservable.add(() => {
+    const body = follow && crew()?.root;
+    const c = scene!.activeCamera as unknown as {
+      alpha: number;
+      beta: number;
+      radius: number;
+      target: Vector3;
+    } | null;
+    if (!follow || !body || !c || !("alpha" in c)) return;
+    const at = body.getAbsolutePosition();
+    c.target = new Vector3(at.x, follow[3], at.z);
+    [c.alpha, c.beta, c.radius] = follow;
+  });
   window.__crew = {
     state,
     visual: crew,
@@ -287,6 +320,33 @@ async function main() {
           if (cam && cam.length >= 5) cam[4] += walkSpeed * 0.016;
         }
         scene!.render();
+      }
+    },
+    travel(ms, move, view, draw = true) {
+      if (!frozen) throw Error("Freeze the review before stepping travel");
+      follow = view;
+      const step: RouteStep = typeof move === "number" ? { vy: move } : move;
+      state.sprinting = !!step.sprinting;
+      state.combat =
+        step.aim === undefined
+          ? undefined
+          : { active: true, drawn: true, angle: step.aim, range: 8 };
+      crew()?.setMotionOverride(step.motion);
+      const steps = Math.max(1, Math.round(ms / 16));
+      for (let i = 0; i < steps; i++) {
+        accepted += 16;
+        while (accepted >= 50) {
+          accepted -= 50;
+          state.localX += (step.vx ?? 0) * 0.05;
+          state.localY += (step.vy ?? 0) * 0.05;
+          world.update({ ...state });
+        }
+        // Advance everything on every step, but only pay for pixels on the frame being kept.
+        const camera = scene!.activeCamera;
+        const mask = camera?.layerMask ?? 0x0fffffff;
+        if (camera && !(draw && i === steps - 1)) camera.layerMask = 0;
+        for (const frame of frozen) frame();
+        if (camera) camera.layerMask = mask;
       }
     },
     thaw() {
