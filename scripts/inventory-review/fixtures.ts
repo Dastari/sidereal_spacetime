@@ -45,7 +45,7 @@ const grid = (
 export const RHEA = ROSTERS.mixed[0];
 
 export function fixtureInventory(kind: string): InventoryState {
-  const bare = kind === "bare";
+  const bare = kind === "bare" || kind === "none";
   const worn: Item[] = bare
     ? []
     : [

@@ -2208,6 +2208,11 @@ test("touch brings rotate, details and put back to a picked-up item instead of a
     expect(Math.min(r.w, r.h)).toBeGreaterThanOrEqual(44);
     expect(r.y + r.h).toBeLessThan(surface.y + surface.h);
   }
+  // With no finger down there is no place to preview yet.
+  expect(says("Tap where it goes")).toBe(true);
+  expect(
+    text.mock.calls.some(([value]) => String(value).startsWith("Store in")),
+  ).toBe(false);
   hit("held-rotate").action?.();
   draw();
   hit("held-details").action?.();
