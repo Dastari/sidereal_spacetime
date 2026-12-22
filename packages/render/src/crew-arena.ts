@@ -145,6 +145,7 @@ export async function createArenaCrew(
     /** Casing or vent exit of the weapon in hand. */
     eject: () => hand?.eject(),
     reload: () => held?.reload() ?? false,
+    setEmpty: (empty: boolean) => held?.setEmpty(empty),
     update(frame: ArenaFrame) {
       if (disposed) return;
       crew.root.position.set(frame.x, frame.y, frame.z);

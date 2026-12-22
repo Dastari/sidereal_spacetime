@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, test } from "vitest";
 import { fillPlaces } from "./character-place";
+import { syncSight } from "./character-sight";
 import {
   type ScenarioMoment,
   VIEW_NAMES,
@@ -12,7 +13,10 @@ import {
 function withoutPlaces(ctx: any) {
   return {
     ...ctx,
-    db: Object.create(ctx.db, { characterPlace: { value: undefined } }),
+    db: Object.create(ctx.db, {
+      characterPlace: { value: undefined },
+      characterSight: { value: undefined },
+    }),
   };
 }
 /** Counts how often a view reads the row that changes at every walking step. */
@@ -58,7 +62,8 @@ describe("a scenario with an owner, a guest and a stranger", () => {
     reads: Record<string, Set<string>> = { owner: new Set(), guest: new Set() };
   let guestSaw = 0,
     guestDidNotSee = 0,
-    moments = 0;
+    moments = 0,
+    wrongRows = 0;
   /** The moment after an upgrade: the table exists and is empty. Then the first world step. */
   const upgrade = ({ world, sessions, what }: ScenarioMoment) => {
     const { harness } = world,
@@ -79,11 +84,46 @@ describe("a scenario with an owner, a guest and a stranger", () => {
     harness.withReducerTx(world.operatorAuth, (ctx) => {
       for (const place of [...ctx.db.characterPlace.iter()])
         ctx.db.characterPlace.id.delete(place.id);
+      for (const sight of [...ctx.db.characterSight.iter()])
+        ctx.db.characterSight.id.delete(sight.id);
     });
     if (db.characterPlace.count() !== 0n) untrue.push(`${what}: not emptied`);
     same("upgraded");
     harness.withReducerTx(world.operatorAuth, (ctx) => fillPlaces(ctx.db));
     same("filled");
+    // Rows worked out for another plan, deck, ship, set of doors or owner answer for nobody.
+    const sights = () => [...db.characterSight.iter()];
+    harness.withReducerTx(world.operatorAuth, (ctx) => {
+      for (const row of [...ctx.db.character.iter()]) syncSight(ctx.db, row);
+    });
+    same("worked out again");
+    const all = JSON.stringify(
+      sights().flatMap((s) => JSON.parse(s.visibleRoomsJson)),
+    );
+    for (const wrong of [
+      { plan: "0/other" },
+      { deckId: "other" },
+      { instanceId: "other" },
+      { openDoors: "owner" },
+      { openDoors: "some|door" },
+    ]) {
+      const right = sights();
+      const write = (rows: typeof right) =>
+        harness.withReducerTx(world.operatorAuth, (ctx) => {
+          for (const row of rows) ctx.db.characterSight.id.update(row);
+        });
+      write(
+        right.map((row) => ({
+          ...row,
+          ...wrong,
+          visibleRoomsJson: all,
+          ...("openDoors" in wrong ? {} : { roomsJson: "[]" }),
+        })),
+      );
+      same(JSON.stringify(wrong));
+      write(right);
+      wrongRows += right.length;
+    }
     upgraded.push(what);
   };
   beforeAll(() => {
@@ -141,6 +181,7 @@ describe("a scenario with an owner, a guest and a stranger", () => {
   test("an upgrade shows the same before and after the table is filled", () => {
     // In a visit, dead, seated, outside, disconnected, and an account with two characters.
     expect(upgraded).toEqual(UPGRADES);
+    expect(wrongRows).toBeGreaterThan(30);
   });
   test("every view shows everybody the same as from the character row", () => {
     expect(different).toEqual([]);
@@ -165,26 +206,19 @@ describe("a scenario with an owner, a guest and a stranger", () => {
   // A view on these lists runs again at every walking step. Add one only when it needs the exact
   // position, and never inventory, vitals or the player's own combat.
   test("walking runs only the views that show or measure a position", () => {
-    // A visitor sees only the rooms in view, which depends on where everybody stands.
+    // Which rooms a visitor sees comes from character_sight (#511), not from the position.
     const guest = [
       "currentInteriorCrew",
       "ownCharacters",
-      "ownConstructionDoors",
-      "ownInteriorVisibility",
       "ownItemDefinitionPins",
       "ownReachableCargoContainers",
       "ownReachableCargoItems",
       "ownReachableCargoSlotPolicies",
-      "ownShipAtmosphere",
-      "visibleCombatActions",
-      "visibleCrewPresentation",
-      "visibleShipLogic",
     ];
     const own = [
       "currentInteriorCrew",
       "ownCharacters",
       "ownInteractions",
-      "ownInteriorVisibility",
       "ownItemDefinitionPins",
       "ownReachableCargoContainers",
       "ownReachableCargoItems",
@@ -212,4 +246,15 @@ test("every write of a character goes through character-place.ts", () => {
     )
     .sort();
   expect(direct, "use saveCharacter or insertCharacter").toEqual([]);
+  const walks = readdirSync(here).filter(
+    (f) =>
+      f.endsWith(".ts") &&
+      !/test/.test(f) &&
+      readFileSync(new URL(f, here), "utf8").includes("saveWalkStep(ctx"),
+  );
+  expect(walks.sort(), "only the steps inside walkFor").toEqual([
+    "character-place.ts",
+    "construction-instances.ts",
+    "index.ts",
+  ]);
 });
