@@ -81,6 +81,18 @@ const shot = async (name) => {
   const s = await page("Page.captureScreenshot", { format: "png" });
   writeFileSync(join(out, `${name}.png`), Buffer.from(s.data, "base64"));
 };
+let ahead = 0;
+/** Which way the wearer faces, radians. */
+const facing = () =>
+  js(
+    "(()=>{const m=window.__crew.visual().root.getWorldMatrix().m;return Math.atan2(m[8],m[10])})()",
+  );
+const turned = async () => Math.cos((await facing()) - ahead) < 0.99;
+/** A few steps forward to the same spot: moving back from a walk leaves the wearer turned round. */
+const faceAhead = () =>
+  js(
+    "(async()=>{const c=window.__crew,y=c.state.localY;for(let i=8;i>=0;i--){c.state.localY=y-i*0.07;c.visor(false);await new Promise(r=>setTimeout(r,200))}})()",
+  );
 let opened = "";
 const metrics = {};
 for (const j of jobs) {
@@ -110,6 +122,7 @@ for (const j of jobs) {
     await js("document.getElementById('hud').style.display='none'");
     const backdrop = opt("--backdrop");
     if (backdrop) await js(`window.__crewScene.clearColor.set(${backdrop},1)`);
+    ahead = await facing();
     opened = search;
   }
   logs = [];
@@ -119,6 +132,11 @@ for (const j of jobs) {
   await sleep(1500);
   for (let i = 0; i < 240 && !(await js("window.__crew.settled()")); i++)
     await sleep(250);
+  for (let i = 0; i < 4 && (await turned()); i++) {
+    await faceAhead();
+    await sleep(1000);
+  }
+  if (await turned()) console.log(j.name, "still turned");
   for (const v of j.views ?? ["q"]) {
     await js(`window.__crewCam=${JSON.stringify(VIEWS[v])}`);
     await sleep(500);
