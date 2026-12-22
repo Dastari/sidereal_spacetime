@@ -2141,6 +2141,9 @@ export type OwnRearmStation = __Infer<typeof OwnRearmStation>;
 export const OwnRepairBays = __t.object("OwnRepairBays", {});
 export type OwnRepairBays = __Infer<typeof OwnRepairBays>;
 
+export const OwnRosterEquipment = __t.object("OwnRosterEquipment", {});
+export type OwnRosterEquipment = __Infer<typeof OwnRosterEquipment>;
+
 export const OwnScannerContacts = __t.object("OwnScannerContacts", {});
 export type OwnScannerContacts = __Infer<typeof OwnScannerContacts>;
 
@@ -2395,6 +2398,12 @@ export const RetiredIdentity = __t.object("RetiredIdentity", {
   linkedMicros: __t.u64(),
 });
 export type RetiredIdentity = __Infer<typeof RetiredIdentity>;
+
+export const RosterEquipment = __t.object("RosterEquipment", {
+  characterId: __t.string(),
+  equipmentJson: __t.string(),
+});
+export type RosterEquipment = __Infer<typeof RosterEquipment>;
 
 export const SalvageContainer = __t.object("SalvageContainer", {
   id: __t.string(),
