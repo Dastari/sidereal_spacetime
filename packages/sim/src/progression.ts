@@ -59,14 +59,21 @@ export function skillProgress(experience: number) {
       };
 }
 
+/** What earlier clock hours and UTC days already paid, by their number since 1970. */
+export interface PastPay {
+  readonly hours: Readonly<Record<string, number>>;
+  readonly days: Readonly<Record<string, number>>;
+}
 /** The part of a progress row that decides what the next deed pays. */
 export interface PayState {
   experience: number;
   /** UTC day of `dayBonus`, and the bonus already paid in it. */
   day: number;
   dayBonus: number;
+  /** Any time in the newest clock hour that paid, and what it paid. */
   hourStartMs: number;
   hourPaid: number;
+  past?: PastPay;
 }
 export const FRESH_PAY: Readonly<PayState> = Object.freeze({
   experience: 0,
@@ -77,41 +84,81 @@ export const FRESH_PAY: Readonly<PayState> = Object.freeze({
 });
 const DAY_MS = 86_400_000,
   HOUR_MS = 3_600_000;
+/** Work finished longer ago than this pays nothing, so older hours can be forgotten. */
+export const PAST_PAY_DAYS = 7;
+const NO_PAST: PastPay = Object.freeze({ hours: {}, days: {} });
+/** `past` with one more period, without the periods too old to pay again. */
+const remember = (
+  past: PastPay["hours"],
+  period: number,
+  paid: number,
+  oldest: number,
+): PastPay["hours"] =>
+  Object.fromEntries(
+    Object.entries<number>({ ...past, [period]: paid }).filter(
+      ([p, n]) => n > 0 && Number(p) >= oldest,
+    ),
+  );
 /**
  * Pay one accepted deed: cut to the hourly limit first (unless it can happen only once), then
  * doubled for the level while the daily bonus lasts. The skill gets the amount without the bonus.
+ * A machine's work may be paid long after it was done: `atMs` is when it was done, and it counts
+ * towards the limit and the bonus of that hour and day, whatever has been paid since.
  */
 export function payDeed(
   state: Readonly<PayState>,
   amount: number,
-  nowMs: number,
+  atMs: number,
   limited = true,
 ) {
-  const day = Math.floor(nowMs / DAY_MS);
-  const sameDay = state.day === day,
-    sameHour =
-      nowMs >= state.hourStartMs && nowMs - state.hourStartMs < HOUR_MS;
-  const hourPaid = sameHour ? state.hourPaid : 0,
-    dayBonus = sameDay ? state.dayBonus : 0;
-  const earned = limited
-    ? Math.min(whole(amount), Math.max(0, EXPERIENCE.hourlyLimit - hourPaid))
-    : whole(amount);
+  const hour = Math.floor(atMs / HOUR_MS),
+    day = Math.floor(atMs / DAY_MS),
+    lastHour = Math.floor(state.hourStartMs / HOUR_MS),
+    past = state.past ?? NO_PAST;
+  const paidIn = (
+    period: number,
+    last: number,
+    paid: number,
+    before: PastPay["hours"],
+  ) => (period === last ? paid : period > last ? 0 : (before[period] ?? 0));
+  const hourPaid = paidIn(hour, lastHour, state.hourPaid, past.hours),
+    dayBonus = paidIn(day, state.day, state.dayBonus, past.days);
+  const newestDay = Math.max(day, state.day, Math.floor(lastHour / 24));
+  const tooOld = day <= newestDay - PAST_PAY_DAYS;
+  const earned = tooOld
+    ? 0
+    : limited
+      ? Math.min(whole(amount), Math.max(0, EXPERIENCE.hourlyLimit - hourPaid))
+      : whole(amount);
+  if (!earned) return { earned, bonus: 0, state: { ...state } };
   const bonus = Math.min(earned, Math.max(0, EXPERIENCE.dailyBonus - dayBonus));
-  const experience = Math.min(
-    MAX_EXPERIENCE,
-    whole(state.experience) + earned + bonus,
-  );
-  return {
-    earned,
-    bonus,
-    state: {
-      experience,
-      day,
-      dayBonus: dayBonus + bonus,
-      hourStartMs: sameHour ? state.hourStartMs : nowMs,
-      hourPaid: hourPaid + (limited ? earned : 0),
-    } satisfies PayState,
+  const next: PayState = {
+    ...state,
+    experience: Math.min(
+      MAX_EXPERIENCE,
+      whole(state.experience) + earned + bonus,
+    ),
   };
+  const oldestDay = newestDay - PAST_PAY_DAYS + 1,
+    paidNow = hourPaid + (limited ? earned : 0),
+    bonusNow = dayBonus + bonus;
+  let { hours, days } = past;
+  if (hour < lastHour) hours = remember(hours, hour, paidNow, oldestDay * 24);
+  else {
+    if (hour > lastHour && state.hourPaid)
+      hours = remember(hours, lastHour, state.hourPaid, oldestDay * 24);
+    next.hourStartMs = hour * HOUR_MS;
+    next.hourPaid = paidNow;
+  }
+  if (day < state.day) days = remember(days, day, bonusNow, oldestDay);
+  else {
+    if (day > state.day && state.dayBonus)
+      days = remember(days, state.day, state.dayBonus, oldestDay);
+    next.day = day;
+    next.dayBonus = bonusNow;
+  }
+  if (hours !== past.hours || days !== past.days) next.past = { hours, days };
+  return { earned, bonus, state: next };
 }
 
 /** A deed key pays again only after `everyMs`; without it, once for good. */

@@ -25,6 +25,7 @@ import {
   levelStart,
   levelStep,
   payDeed,
+  type PayState,
   pointsAt,
   pointsSpent,
   rankStart,
@@ -80,6 +81,17 @@ test("one hour pays at most the limit, and the first 1,000 a day counts double",
     bonus: 0,
   });
   expect(payDeed(state, 100, NOON + 12 * HOUR).bonus).toBe(100);
+});
+
+test("earlier hours are remembered for a week and then forgotten", () => {
+  let state: PayState = { ...FRESH_PAY };
+  for (let h = 0; h < 400; h++)
+    state = payDeed(state, 2000, NOON + h * HOUR).state;
+  expect(Object.keys(state.past!.hours).length).toBeLessThanOrEqual(168);
+  expect(Object.keys(state.past!.days).length).toBeLessThan(7);
+  expect(payDeed(state, 10, NOON + 300 * HOUR).earned).toBe(0);
+  // Forgotten, so it must not pay again.
+  expect(payDeed(state, 10, NOON).earned).toBe(0);
 });
 
 test("a bad amount or a full bar pays nothing extra", () => {
