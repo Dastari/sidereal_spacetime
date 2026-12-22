@@ -108,3 +108,28 @@ test("an upright phone shows the parts or the details, and survives a ship witho
   expect(none.f.has("node-a")).toBe(false);
   expect(none.f.has("map-rows:a")).toBe(true);
 });
+
+test("a part without a known place does not hide the others", () => {
+  const { f } = open(1150, 750, {
+    ...map,
+    locations: new Map([
+      ["a", [2, 3]],
+      ["b", [NaN, NaN]],
+    ]),
+    hulls: [
+      {
+        loops: [
+          [
+            [0, 0],
+            [8, 0],
+            [8, 6],
+          ],
+        ],
+        plate: false,
+      },
+    ],
+  });
+  const { x, y } = f.find("node-a").rect;
+  expect(Number.isFinite(x + y)).toBe(true);
+  expect(f.has("node-b")).toBe(false);
+});

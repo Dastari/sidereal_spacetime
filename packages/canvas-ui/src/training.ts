@@ -313,7 +313,7 @@ export function createTrainingHud(
     manager.draw([
       {
         id: WINDOW,
-        title: "Practice settings",
+        title: "Settings",
         icon: iconPainter("settings"),
         rect,
         minimumWidth: 280,

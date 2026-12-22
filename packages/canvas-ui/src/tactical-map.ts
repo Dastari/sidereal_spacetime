@@ -626,7 +626,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     }
     c.restore();
   }
-  function drawGoal(ship: Point, goal: Point, chart: Chart, beacon?: Rect) {
+  function drawGoal(goal: Point, chart: Chart, beacon?: Rect) {
     const c = ui.ctx,
       { pixel, station } = chart;
     const p = chart.project(goal),
@@ -638,21 +638,16 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     c.fillStyle = palette.gold;
     c.fillRect(-5, -5, 10, 10);
     c.restore();
+    // The bar with its range and bearing names it too, so a crowded place
+    // keeps the diamond alone.
     const near = (q: Point) =>
       Math.abs(p.x - q.x) < 180 && Math.abs(p.y - q.y) < 80;
-    const crowded = near(pixel) || (marker && near(marker));
-    const x = crowded
-      ? clamp(p.x - 42, 6, ui.width - 135)
-      : p.x > ui.width - 165
-        ? p.x - 156
-        : p.x + 18;
-    const above =
-      p.y + 65 > ui.height ||
-      (p.y > 65 && ((crowded && pixel.y > p.y) || (beacon && beacon.y > p.y)));
-    const y = crowded ? p.y + (above ? -62 : 26) : p.y - 18;
-    drawText(ui, "Waypoint", x, y, { size: 14, color: palette.gold });
-    drawText(ui, range(ship, goal) + "   " + bearing(ship, goal), x, y + 19, {
-      size: 13,
+    if (near(pixel) || (marker && near(marker))) return;
+    const left = p.x > ui.width - 100;
+    drawText(ui, "Waypoint", p.x + (left ? -18 : 18), p.y - 9, {
+      size: 14,
+      color: palette.gold,
+      align: left ? "right" : undefined,
     });
   }
   function drawHelm(
@@ -843,13 +838,18 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     const target = targets.find((t) => t.id === id);
     if (id && !target) return dismiss();
     const point = target?.point ?? menu.point;
-    const entries: MenuEntry[] = [
-      {
+    const entries: MenuEntry[] = [];
+    if (!target)
+      entries.push({
         kind: "label",
-        id: "range",
-        label: range(ship, point) + "   ·   " + bearing(ship, point),
-      },
-    ];
+        id: "place",
+        label: units(point.x) + "  /  " + units(point.y),
+      });
+    entries.push({
+      kind: "label",
+      id: "range",
+      label: range(ship, point) + "   ·   " + bearing(ship, point),
+    });
     const scan = id && contacts.get(id);
     if (scan)
       entries.push({ kind: "label", id: "faction", label: standing(scan) });
@@ -899,7 +899,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     );
     drawMenu(ui, MENU, entries, {
       title:
-        (target?.name ?? units(point.x) + "  /  " + units(point.y)) +
+        (target?.name ?? "This place") +
         (id?.startsWith("body:") && gravity.has(id.slice(5))
           ? " · Gravity"
           : ""),
@@ -1080,7 +1080,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 width,
               });
             }
-            if (goal) drawGoal(ship, goal, chart, beacon);
+            if (goal) drawGoal(goal, chart, beacon);
             drawHelm(state, chart, goal);
           },
         },

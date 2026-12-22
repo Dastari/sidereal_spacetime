@@ -92,7 +92,8 @@ function shell(model: SystemsMap): Pick<MapScene, "bounds" | "areas"> & {
   const points = [
     ...model.hulls.flatMap((h) => h.loops.flat()),
     ...model.locations.values(),
-  ];
+    // One part without a known place must not hide the whole ship.
+  ].filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
   const range = (i: 0 | 1) => {
     const values = points.map((p) => p[i]);
     return values.length ? [Math.min(...values), Math.max(...values)] : [-1, 1];
@@ -337,7 +338,7 @@ export function createSystemsMapView(ui: CanvasUI) {
           spread: true,
           marks: rows.flatMap((row, i) => {
             const at = model.locations.get(row.id);
-            return at
+            return at && Number.isFinite(at[0] + at[1])
               ? [
                   {
                     id: row.id,
