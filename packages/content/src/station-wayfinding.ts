@@ -939,6 +939,42 @@ export interface StationFloorRing {
 }
 
 /** Floor lines from the plan's routes: side by side, never on top of each other. */
+const JOIN_M = 4.5;
+/** Draws each loose end on, straight ahead, to the first line it meets. */
+function joinEnds(
+  points: StationPoint[],
+  others: readonly StationPoint[][],
+  held: (p: StationPoint) => boolean,
+) {
+  const out = points.map(([x, y]): StationPoint => [x, y]);
+  for (const [end, before] of [
+    [0, 1],
+    [out.length - 1, out.length - 2],
+  ]) {
+    const p = out[end],
+      q = out[before];
+    if (held(p)) continue;
+    const long = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+    const [dx, dy] = [(p[0] - q[0]) / long, (p[1] - q[1]) / long];
+    let best = Infinity;
+    for (const other of others)
+      for (let i = 0; i + 1 < other.length; i++) {
+        const [a, b] = [other[i], other[i + 1]];
+        const [ex, ey] = [b[0] - a[0], b[1] - a[1]];
+        const det = ex * dy - ey * dx;
+        if (Math.abs(det) < 1e-9) continue;
+        const [ax, ay] = [a[0] - p[0], a[1] - p[1]];
+        const ahead = (ex * ay - ey * ax) / det,
+          along = (dx * ay - dy * ax) / det;
+        // Already on a line: nothing to add.
+        if (along >= -1e-6 && along <= 1 + 1e-6 && ahead > -0.2)
+          best = Math.min(best, ahead);
+      }
+    if (best > 0.05 && best <= JOIN_M)
+      out[end] = [p[0] + dx * best, p[1] + dy * best];
+  }
+  return out;
+}
 export function stationFloorLines(plan: StationPlan): {
   lines: StationFloorLine[];
   rings: StationFloorRing[];
@@ -1080,10 +1116,37 @@ export function stationFloorLines(plan: StationPlan): {
       line.points = next;
     }
   }
+  // 4. A line that starts beside another one starts on it.
+  const painted = lines.map((line) => chamferWay(line.points, 2.4));
+  const joined = painted.map((points, i) =>
+    joinEnds(
+      points,
+      painted.filter(
+        (_, k) =>
+          k !== i &&
+          lines[k].wing === lines[i].wing &&
+          lines[k].deck === lines[i].deck,
+      ),
+      (p) =>
+        rings.some(
+          (ring) =>
+            ring.wing === lines[i].wing &&
+            ring.deck === lines[i].deck &&
+            Math.hypot(ring.at[0] - p[0], ring.at[1] - p[1]) <
+              ring.radius + 0.6,
+        ) ||
+        plan.doors.some(
+          (d) =>
+            d.wing === lines[i].wing &&
+            d.deck === lines[i].deck &&
+            Math.hypot(d.at[0] - p[0], d.at[1] - p[1]) < d.width / 2 + 0.6,
+        ),
+    ),
+  );
   return {
     rings,
-    lines: lines.map((line) => {
-      const points = chamferWay(line.points, 2.4);
+    lines: lines.map((line, i) => {
+      const points = joined[i];
       const d = districts.get(line.district)!;
       return {
         id: line.id,

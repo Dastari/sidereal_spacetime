@@ -300,6 +300,26 @@ export function stationFloor(plan: StationPlan): StationFloor {
     }
     close();
   });
+  // An arch has no door and no threshold: the paint runs on through it.
+  for (const run of runs)
+    for (const [end, before] of [
+      [0, 1],
+      [run.points.length - 1, run.points.length - 2],
+    ]) {
+      const p = run.points[end],
+        axis = Math.abs(p[0] - run.points[before][0]) < 1e-6 ? 1 : 0;
+      const arch = plan.doors.find(
+        (d) =>
+          d.kind === "arch" &&
+          d.wing === run.wing &&
+          d.deck === run.deck &&
+          (d.axis === "x") === (axis === 1) &&
+          Math.abs(d.at[axis] - p[axis]) <= WALL_GAP_M + 1e-6 &&
+          Math.abs(d.at[1 - axis] - p[1 - axis]) < d.width / 2,
+      );
+      if (arch)
+        run.points[end] = axis === 1 ? [p[0], arch.at[1]] : [arch.at[0], p[1]];
+    }
 
   /* 2. Keep-clear bands. */
   const bands: FloorBand[] = [];

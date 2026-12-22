@@ -125,7 +125,14 @@ export function guideSteps(plan: StationPlan, guide: StationGuide): string[] {
 /** Same scale on every deck, so rooms stay put when the deck changes. */
 export function mapFit(r: Rect, plan: StationPlan, wing: string) {
   const { bounds } = plan.wings.find((w) => w.id === wing)!;
-  const [x0, y0, x1, y1] = bounds;
+  // Berth numbers stand outside the hull.
+  const edge = 7;
+  const [x0, y0, x1, y1] = [
+    bounds[0] - edge,
+    bounds[1] - edge,
+    bounds[2] + edge,
+    bounds[3] + edge,
+  ];
   const scale = Math.min((r.w - 20) / (x1 - x0), (r.h - 20) / (y1 - y0));
   return {
     scale,
@@ -322,7 +329,8 @@ export function createStationMap(
             },
           );
         }
-      // Names where they fit, else codes.
+      if (guide) drawWay(ui, guide, shown, point, scale);
+      // Names where they fit, else codes; they stay readable over the way.
       for (const room of rooms) {
         const b = boxOf(room.rect);
         const short = room.code.slice(room.code.indexOf("-") + 1);
@@ -342,7 +350,6 @@ export function createStationMap(
             align: "center",
           });
       }
-      if (guide) drawWay(ui, guide, shown, point, scale);
       for (const berth of plan.berths) {
         const room = plan.rooms.find((q) => q.id === berth.room)!;
         if (

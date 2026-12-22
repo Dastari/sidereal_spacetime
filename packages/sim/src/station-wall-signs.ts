@@ -72,6 +72,9 @@ export function freeWall(
         d.at[axis] - d.width / 2 - DOOR_SIDE_M,
         d.at[axis] + d.width / 2 + DOOR_SIDE_M,
       );
+  const side = (["n", "e", "s", "w"] as const)[facing];
+  for (const glass of room.outer ?? [])
+    if (glass.side === side) cut(glass.from ?? -Infinity, glass.to ?? Infinity);
   /** Anything high that stands against this wall hides what is printed there. */
   const block = (rect: StationRect) => {
     const near =
@@ -176,7 +179,7 @@ export interface RoofPrint {
   text: string;
 }
 /** Letters on a roof keep this far from its edge. */
-const ROOF_EDGE_M = 1.5;
+const ROOF_EDGE_M = 2;
 /** Letter height that reads from normal flight distance. */
 export const ROOF_CAP_M = { least: 3, most: 15 } as const;
 
@@ -223,7 +226,8 @@ export function stationRoofPrints(plan: StationPlan): RoofPrint[] {
   ): { cap: number; width: number; depth: number; at: StationPoint } => {
     const [w, d] = [x1 - x0 - 2 * ROOF_EDGE_M, y1 - y0 - 2 * ROOF_EDGE_M];
     const unit = signTextWidth(text, 1, "label") + extra;
-    const cap = Math.min(ROOF_CAP_M.most, d, w / unit);
+    // Letters are set wide; the slashes under them need room as well.
+    const cap = Math.min(ROOF_CAP_M.most, d / 1.56, w / unit / 1.12);
     return {
       cap,
       width: unit * cap,

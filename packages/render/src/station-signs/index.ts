@@ -14,7 +14,11 @@ import {
   type StationFacing,
   type StationGuide,
 } from "@sidereal/content/station-wayfinding";
-import { FACING_DIR, stationFloor } from "@sidereal/sim/station-floor-signs";
+import {
+  FACING_DIR,
+  stationFloor,
+  type FloorPrint,
+} from "@sidereal/sim/station-floor-signs";
 import {
   stationRoofPrints,
   stationWallPrints,
@@ -29,8 +33,11 @@ import {
   type NeonSign,
 } from "./neon";
 import { createGuideLine } from "./guide";
+import { neonStrokes } from "./neon-strokes";
 import {
   doorSign,
+  NEON_BOARD,
+  NEON_CODE_M,
   overheadSign,
   signHides,
   type SignCover,
@@ -62,6 +69,39 @@ export interface StationSignsOptions {
   /** From a room's floor to the top of its roof plates, for each storey. */
   roofHeight?: number;
 }
+
+/** Turned to the camera, prints for two ways of walking say the same twice. */
+export function onceEach(
+  prints: readonly FloorPrint[],
+  view: StationFacing,
+): FloorPrint[] {
+  const kept: FloorPrint[] = [];
+  // The one that lies as it will be read has the better place.
+  for (const print of [...prints].sort(
+    (a, b) => Number(b.facing === view) - Number(a.facing === view),
+  )) {
+    const way = (p: FloorPrint) =>
+      p.arrow === undefined ? -1 : (p.arrow + p.facing * 2) % 8;
+    const near = print.kind === "way" ? 6.5 : 9;
+    if (
+      !["way", "room"].includes(print.kind) ||
+      !kept.some(
+        (p) =>
+          p.kind === print.kind &&
+          p.name === print.name &&
+          p.code === print.code &&
+          p.line === print.line &&
+          way(p) === way(print) &&
+          Math.hypot(p.at[0] - print.at[0], p.at[1] - print.at[1]) < near,
+      )
+    )
+      kept.push(print);
+  }
+  return kept;
+}
+
+/** Widest a shop's neon gets. */
+const NEON_MOST_M = 6.4;
 
 /** All signs of a station. Make it once the canvas fonts have loaded. */
 export function createStationSigns(
@@ -115,7 +155,6 @@ export function createStationSigns(
     neonMaterials = createNeonMaterials(scene, glow);
   const neons = new Map<string, ReturnType<typeof createNeonRoom>>();
   const dark = new Set<string>();
-  const neonDoors = new Set<string>();
   const neonPlaces = plan.fixtures
     .filter((f) => f.kind === "neon")
     .flatMap((fixture) => {
@@ -126,7 +165,6 @@ export function createStationSigns(
           Math.hypot(d.at[0] - fixture.at[0], d.at[1] - fixture.at[1]) < 3,
       );
       if (!door) return [];
-      neonDoors.add(door.door);
       return [
         {
           fixture,
@@ -143,32 +181,56 @@ export function createStationSigns(
     cuts.get(`${room}/${wall}`) ?? (wall - facing + 4) % 4 === 2;
   const wallKey = (room: string) =>
     ([0, 1, 2, 3] as const).map((f) => (wallLow(room, f) ? 1 : 0)).join("");
+  /** Letter height and width of a neon: as large as its place allows. */
+  function neonSize({ fixture, door }: (typeof neonPlaces)[number]) {
+    const { width } = neonStrokes(fixture.text ?? door.name, fixture.icon);
+    const cap = Math.min(0.82, NEON_MOST_M / width);
+    return { cap, width: width * cap };
+  }
+  const neonWidths = new Map(
+    neonPlaces.map((place) => [place.door.door, neonSize(place).width]),
+  );
   function buildNeon(room: string, view: StationFacing) {
     const signs = neonPlaces
-      .filter(
-        ({ door }) =>
-          door.from === room &&
-          ((door.facing - view + 4) % 4 !== 2 || wallLow(room, door.facing)),
-      )
-      .map(({ fixture, door, color }, i): NeonSign => {
+      .filter(({ door }) => {
         const turn = (door.facing - view + 4) % 4;
-        const [fx, fy] = FACING_DIR[door.facing];
-        const low = wallLow(room, door.facing);
-        const maxWidth = turn % 2 ? 3 : Math.max(3, door.width - 0.6);
-        // On the far wall; standing out from a side wall; or on the low wall
-        // in front of the camera, which would otherwise show its back.
-        const off = low ? 0 : turn === 0 ? 0.34 : maxWidth / 2 + 0.3;
+        // As the door signs: not on the back of a wall.
+        return (
+          door.from === room &&
+          (turn % 2 === 1 || wallLow(room, door.facing) === (turn === 2))
+        );
+      })
+      .map((place, i): NeonSign => {
+        const { fixture, door, color } = place;
+        const side = (door.facing - view) % 2 !== 0,
+          low = !side && wallLow(room, door.facing);
+        const [fx, fy] = FACING_DIR[door.facing],
+          [vx, vy] = FACING_DIR[view];
+        const { cap, width } = neonSize(place);
+        const size = side ? Math.min(cap, (cap * 2.6) / width) : cap;
+        // Out from a side wall, or on the dark board beside the code.
+        const off = side ? (width * size) / cap / 2 + 0.3 : low ? -0.09 : 0.51,
+          left = side ? 0 : NEON_CODE_M / 2;
         const z = (door.deck - 2) * pitch;
         return {
           id: fixture.id,
           text: fixture.text ?? door.name,
           icon: fixture.icon,
           color,
-          at: [door.at[0] - fx * off, door.at[1] - fy * off],
-          z: z + (low ? cutWallHeight + 0.5 : turn === 0 ? 3.1 : 2.9),
+          at: [
+            door.at[0] - fx * off - vy * left,
+            door.at[1] - fy * off + vx * left,
+          ],
+          z:
+            z +
+            (side
+              ? 3.5
+              : (low ? cutWallHeight + 0.05 : NEON_BOARD.bottom) +
+                (NEON_BOARD.height - size) / 2),
           facing: view,
-          cap: 0.78,
-          maxWidth,
+          lean: side ? 0.2 : NEON_BOARD.lean,
+          cap: size,
+          maxWidth: NEON_MOST_M,
           lit: !dark.has(fixture.id),
           // One or two in a street, never all.
           flicker: i % 3 === 1,
@@ -197,8 +259,13 @@ export function createStationSigns(
       floor.runs.filter((run) => run.room === room),
       z,
     );
-    for (const print of floor.prints)
-      if (print.room === room) floorPrint(out, print, z, view);
+    for (const print of view === undefined
+      ? floor.prints.filter((p) => p.room === room)
+      : onceEach(
+          floor.prints.filter((p) => p.room === room),
+          view,
+        ))
+      floorPrint(out, print, z, view);
     return meshOf(out, `station-floor-signs-${room}`, paint, -1000);
   }
   /** Print on the far wall, the one the camera looks at. */
@@ -280,7 +347,7 @@ export function createStationSigns(
           view,
           z,
           cutWallHeight,
-          neonDoors.has(door.door),
+          neonWidths.get(door.door) ?? 0,
           iconOf(door.to),
           door.access === "staff"
             ? "staff"

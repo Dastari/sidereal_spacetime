@@ -268,7 +268,7 @@ export function neonStrokes(text: string, picture?: string): NeonStrokes {
         ]),
         part: "text",
       });
-    pen += letter.width / 6 + (i < chars.length - 1 ? 0.24 : 0);
+    pen += letter.width / 6 + (i < chars.length - 1 ? 0.3 : 0);
   });
   return { width: pen, low, high, strokes };
 }

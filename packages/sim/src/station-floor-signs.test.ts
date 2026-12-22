@@ -146,7 +146,15 @@ describe("Keystone's floor", () => {
       const [x0, y0, x1, y1] = roomOf.get(run.room)!.rect;
       for (const [x, y] of run.points)
         expect(
-          x >= x0 + 0.3 && x <= x1 - 0.3 && y >= y0 + 0.3 && y <= y1 - 0.3,
+          (x >= x0 + 0.3 && x <= x1 - 0.3 && y >= y0 + 0.3 && y <= y1 - 0.3) ||
+            // Only an open arch lets the paint run on, as far as its line.
+            plan.doors.some(
+              (d) =>
+                d.kind === "arch" &&
+                (d.a === run.room || d.b === run.room) &&
+                Math.hypot(d.at[0] - x, d.at[1] - y) < d.width / 2 &&
+                (d.axis === "x" ? y === d.at[1] : x === d.at[0]),
+            ),
           `${run.line} in ${run.room}`,
         ).toBe(true);
     }

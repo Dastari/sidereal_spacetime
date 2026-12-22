@@ -32,6 +32,8 @@ export interface NeonSign {
   /** Height of a capital in metres, and the widest the sign may be. */
   cap: number;
   maxWidth: number;
+  /** How far it leans back, in radians. */
+  lean?: number;
   lit?: boolean;
   /** Now and then a tube stutters for a moment. */
   flicker?: boolean;
@@ -185,9 +187,11 @@ export function createNeonRoom(
   const parts = signs.map((sign) => {
     const { shape, uv } = glow.halo(sign.text, sign.icon);
     const cap = Math.min(sign.cap, sign.maxWidth / shape.width);
+    // Small letters need thinner glass, or they close up.
+    const tube = Math.min(TUBE_M, cap * 0.05);
     const [fx, fy] = FACING_DIR[sign.facing];
     const right = [fy, -fx],
-      lean = 0.2;
+      { lean = 0.2 } = sign;
     // Leans back a little like the other signs, for the camera above.
     const up = [fx * Math.sin(lean), fy * Math.sin(lean), Math.cos(lean)];
     const out = [-fx * Math.cos(lean), -fy * Math.cos(lean), Math.sin(lean)];
@@ -210,11 +214,11 @@ export function createNeonRoom(
         const [nx, ny] = [-(b[1] - a[1]) / d, (b[0] - a[0]) / d];
         for (let k = 0; k < SIDES; k++) {
           const t = (k / SIDES) * Math.PI * 2,
-            r = TUBE_M / cap;
+            r = tube / cap;
           const p = point(
             x + nx * Math.cos(t) * r,
             y + ny * Math.cos(t) * r,
-            Math.sin(t) * TUBE_M + 0.07,
+            Math.sin(t) * tube + 0.07,
           );
           tubes.p.push(...p);
           tubes.n.push(0, 1, 0);

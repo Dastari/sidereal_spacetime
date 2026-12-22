@@ -3,7 +3,11 @@ import {
   signNameLines,
   type PlacedRow,
 } from "@sidereal/content/station-sign-layout";
-import { SIGN_CELL, signTextScale } from "@sidereal/content/station-sign-text";
+import {
+  SIGN_CELL,
+  signTextScale,
+  signTextWidth,
+} from "@sidereal/content/station-sign-text";
 import type { StationPoint, StationRect } from "@sidereal/content/station-plan";
 import type {
   SignTile,
@@ -38,10 +42,17 @@ export const WALL_SIDE_M = 0.4;
 
 /** What a door lets you do now. Colour, word and picture say it together. */
 export type SignDoorState = "open" | "locked" | "staff";
-const STATE: Record<SignDoorState, { color: Rgba; word: string }> = {
-  open: { color: signColor("#46d17a"), word: "OPEN TO ALL" },
-  locked: { color: signColor("#ff5148"), word: "LOCKED" },
-  staff: { color: signColor("#f2b52c"), word: "AUTHORISED CREW ONLY" },
+const STATE: Record<
+  SignDoorState,
+  { color: Rgba; word: string; short: string }
+> = {
+  open: { color: signColor("#46d17a"), word: "OPEN TO ALL", short: "OPEN" },
+  locked: { color: signColor("#ff5148"), word: "LOCKED", short: "LOCKED" },
+  staff: {
+    color: signColor("#f2b52c"),
+    word: "AUTHORISED CREW ONLY",
+    short: "CREW ONLY",
+  },
 };
 
 /** A flat box standing at `at` and facing a reader who looks along `facing`. */
@@ -249,7 +260,7 @@ export function overheadSign(
   const half = width / 2 + WALL_SIDE_M;
   const [lo, hi] = [room[axis] + half, room[axis + 2] - half];
   at[axis] = lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, at[axis]));
-  if (frame) signFrame(out, frame, floorZ);
+  if (frame) signFrame(out, frame, floorZ, facing, { at, width, height });
   const page = board(
     out,
     at,
@@ -284,8 +295,35 @@ export function overheadSign(
 const STEEL = signColor("#23282f"),
   LAMP = signColor("#ffb347");
 /** A slim beam over the way: on two posts, or from wall to wall. */
-function signFrame(out: SignQuads, frame: SignFrame, floorZ: number) {
+function signFrame(
+  out: SignQuads,
+  frame: SignFrame,
+  floorZ: number,
+  view: StationFacing,
+  board: { at: StationPoint; width: number; height: number },
+) {
   const { a, b, posts } = frame;
+  if (!posts.length && Math.abs(a[0] - b[0]) < 0.01 === (view % 2 === 0)) {
+    // Seen end on, a beam from wall to wall is a dark line through the whole
+    // picture. The board hangs on two rods instead, from the roof cut away.
+    const [fx, fy] = FACING_DIR[view];
+    const lean = Math.tan(LEAN) * board.height + 0.05;
+    for (const side of [-1, 1]) {
+      const s = side * (board.width / 2 - 0.5);
+      const [x, y] = [
+        board.at[0] + fy * s + fx * lean,
+        board.at[1] - fx * s + fy * lean,
+      ];
+      const z = floorZ + SIGN_BOTTOM_M + board.height * 0.9;
+      boxPart(
+        out,
+        [x - 0.035, y - 0.035, z],
+        [x + 0.035, y + 0.035, z + 0.55],
+        STEEL,
+      );
+    }
+    return;
+  }
   const z = floorZ + SIGN_FRAME_M;
   const pad = 0.06;
   boxPart(
@@ -333,14 +371,19 @@ function boxPart(
  * opening; on a side wall it is a blade that stands out from the wall; on the
  * near wall, which is cut low, a small plate on top of the wall.
  */
+/** The dark board a shop's neon is mounted on. */
+export const NEON_BOARD = { bottom: 2.62, height: 1.3, lean: 0.12 } as const;
+/** Part of that board for the room code and what the door does. */
+export const NEON_CODE_M = 1.45;
+
 export function doorSign(
   out: SignQuads,
   door: StationDoorSign,
   view: StationFacing,
   floorZ: number,
   cutHeight: number,
-  /** A neon hangs above: only the code and the state below it. */
-  neon: boolean,
+  /** Width of the shop's neon: it shares one dark board with the code. */
+  neon: number,
   icon: string,
   state: SignDoorState,
   /** The wall of the door is cut low, as a wall in front of the player is. */
@@ -348,19 +391,48 @@ export function doorSign(
 ) {
   const color = signColor(door.tile.color);
   const turn = (door.facing - view + 4) % 4;
-  // The back of a whole wall: nothing on it can be seen.
-  if (turn === 2 && !low) return;
+  // The back of a whole wall, or a wall the reader stands behind.
+  if (turn === 2 ? !low : turn === 0 && low) return;
   const code = door.code.slice(door.code.indexOf("-") + 1);
-  const { color: lamp, word } = STATE[state];
+  const { color: lamp, word, short } = STATE[state];
   const [fx, fy] = FACING_DIR[door.facing];
-  if (turn === 0 && !low) {
+  if (neon && turn % 2 === 0) {
+    const width = neon + NEON_CODE_M + 0.5;
+    const page = board(
+      out,
+      [door.at[0] - fx * (low ? 0 : 0.42), door.at[1] - fy * (low ? 0 : 0.42)],
+      floorZ + (low ? cutHeight + 0.05 : NEON_BOARD.bottom),
+      width,
+      NEON_BOARD.height,
+      view,
+      color,
+      NEON_BOARD.lean,
+    );
+    const x = width / 2 - NEON_CODE_M / 2;
+    page.mark(
+      "solid",
+      width / 2 - NEON_CODE_M,
+      0,
+      0.02,
+      NEON_BOARD.height - 0.4,
+      EDGE,
+      1,
+    );
+    page.text(code, x, 0.02, 0.4, TEXT, { align: "center", layer: 1 });
+    page.text(short, x, -0.34, 0.2, lamp, { align: "center", layer: 1 });
+    return;
+  }
+  if (turn === 0) {
     // Over the opening: picture, name, and a small second line.
-    const width = Math.max(2.8, Math.min(8, door.width + 1.6));
-    const text = neon
-      ? undefined
-      : signNameLines(door.name, 0.46, width - 1.75);
-    const lines = text?.lines ?? [];
-    const height = 0.5 + Math.max(lines.length, neon ? 0 : 1) * 0.52;
+    // As wide as the opening, and wider when the name needs it.
+    let width = Math.max(2.8, Math.min(8, door.width + 1.6));
+    let name = signNameLines(door.name, 0.46, width - 1.75);
+    while (!name && width < 9) {
+      width += 0.5;
+      name = signNameLines(door.name, 0.46, width - 1.75);
+    }
+    const { lines, scale } = name ?? { lines: [], scale: 1 };
+    const height = 0.5 + Math.max(lines.length, 1) * 0.52;
     const at: StationPoint = [door.at[0] - fx * 0.42, door.at[1] - fy * 0.42];
     const page = board(
       out,
@@ -378,18 +450,15 @@ export function doorSign(
     tile(page, door.tile, left + 0.2 + size / 2, 0, size, icon);
     const x = left + size + 0.36;
     lines.forEach((line, i) =>
-      page.text(
-        line,
-        x,
-        top - 0.46 - i * 0.52,
-        0.46 * (text?.scale ?? 1),
-        TEXT,
-        { layer: 1 },
-      ),
+      page.text(line, x, top - 0.46 - i * 0.52, 0.46 * scale, TEXT, {
+        layer: 1,
+      }),
     );
     const foot = -height / 2 + 0.14;
     page.text(code, x, foot, 0.24, lines.length ? QUIET : TEXT, { layer: 1 });
-    page.text(word, width / 2 - 0.2, foot, 0.2, lamp, {
+    const space = width - size - 0.96 - signTextWidth(code, 0.24, "label");
+    const says = signTextWidth(word, 0.2, "label") > space ? short : word;
+    page.text(says, width / 2 - 0.2, foot, 0.2, lamp, {
       align: "right",
       layer: 1,
     });

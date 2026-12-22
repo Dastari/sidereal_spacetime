@@ -341,7 +341,7 @@ export function createWearTexture(scene: Scene) {
         c.restore();
       }
   };
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 90; i++) {
     const [x, y, a, l] = [
       random() * size,
       random() * size,
@@ -349,7 +349,7 @@ export function createWearTexture(scene: Scene) {
       14 + random() * 60,
     ];
     const w = 1 + random() * 2.4,
-      alpha = 0.18 + random() * 0.4;
+      alpha = 0.3 + random() * 0.45;
     wrap(() => {
       c.strokeStyle = `rgba(0,0,0,${alpha})`;
       c.lineWidth = w;
@@ -359,13 +359,13 @@ export function createWearTexture(scene: Scene) {
       c.stroke();
     });
   }
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 420; i++) {
     const [x, y, r] = [
       random() * size,
       random() * size,
       0.8 + random() ** 3 * 5,
     ];
-    const alpha = 0.2 + random() * 0.45;
+    const alpha = 0.3 + random() * 0.5;
     wrap(() => {
       c.fillStyle = `rgba(0,0,0,${alpha})`;
       c.beginPath();

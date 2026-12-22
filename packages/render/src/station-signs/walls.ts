@@ -11,6 +11,8 @@ const INK = signColor("#2b3037"),
   SLASH = signColor("#c8403a"),
   PALE = signColor("#e4e7ea");
 
+/** Middle of the plain part of a wall panel, 1.4 to 3.2 m above the floor. */
+const PRINT_Z = 2.37;
 /** Dark stencil print on the pale upper panels of a wall. */
 export function wallPrint(
   out: SignQuads,
@@ -22,7 +24,7 @@ export function wallPrint(
   const [fx, fy] = FACING_DIR[print.facing];
   const page = new SignPage(
     out,
-    [print.at[0] - fx * face, print.at[1] - fy * face, floorZ + 2.75],
+    [print.at[0] - fx * face, print.at[1] - fy * face, floorZ + PRINT_Z],
     [fy, -fx, 0],
     [0, 0, 1],
   );
