@@ -1,3 +1,4 @@
+import { askBeforeBinding } from "./item-binding";
 import {
   drawMarker,
   edgeLayout,
@@ -473,9 +474,6 @@ export function createGameUI(
 ) {
   let currentActions = initialActions;
   const actions = createLiveActionProxy(() => currentActions);
-  const liveInventoryActions = createLiveActionProxy(
-    () => currentActions.inventory,
-  );
   const liveObjectDetailsActions = createLiveActionProxy(
     () => currentActions.objectDetails,
   );
@@ -484,6 +482,11 @@ export function createGameUI(
   );
   const ui = new CanvasUI(canvas, scene);
   ui.reducedMotion = () => state.reducedMotion;
+  const liveInventoryActions = askBeforeBinding(
+    ui,
+    createLiveActionProxy(() => currentActions.inventory),
+    () => state.inventory,
+  );
   const diagnostics = createDiagnosticsUI(
     ui,
     (enabled) => currentActions.diagnostics?.(enabled),
@@ -788,7 +791,8 @@ export function createGameUI(
       !shipHudContext(state.interior, state.eva, !!state.shipHud) &&
       /^Digit[1-5]$/.test(code)
     ) {
-      actions.inventory?.activateHotbar(Number(code.slice(-1)) - 1);
+      if (actions.inventory)
+        liveInventoryActions.activateHotbar(Number(code.slice(-1)) - 1);
       return true;
     }
     if (

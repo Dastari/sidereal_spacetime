@@ -2013,6 +2013,14 @@ export const InventoryStatus = __t.object("InventoryStatus", {
 });
 export type InventoryStatus = __Infer<typeof InventoryStatus>;
 
+export const ItemBinding = __t.object("ItemBinding", {
+  itemId: __t.string(),
+  characterId: __t.string(),
+  cause: __t.string(),
+  boundMicros: __t.u64(),
+});
+export type ItemBinding = __Infer<typeof ItemBinding>;
+
 export const ItemOrigin = __t.object("ItemOrigin", {
   eventKey: __t.string(),
   itemId: __t.string(),
@@ -2372,6 +2380,14 @@ export type OwnInventoryItems = __Infer<typeof OwnInventoryItems>;
 
 export const OwnInventoryState = __t.object("OwnInventoryState", {});
 export type OwnInventoryState = __Infer<typeof OwnInventoryState>;
+
+export const OwnItemBinding = __t.object("OwnItemBinding", {
+  itemId: __t.string(),
+});
+export type OwnItemBinding = __Infer<typeof OwnItemBinding>;
+
+export const OwnItemBindings = __t.object("OwnItemBindings", {});
+export type OwnItemBindings = __Infer<typeof OwnItemBindings>;
 
 export const OwnItemDefinitionPins = __t.object("OwnItemDefinitionPins", {});
 export type OwnItemDefinitionPins = __Infer<typeof OwnItemDefinitionPins>;

@@ -48,7 +48,13 @@ export function installItemPresentation(connection: DbConnection) {
     const r = i.id ? rolls.get(i.id) : undefined;
     return r?.definitionId === i.definitionId ? r : undefined;
   };
+  const bound = new Set(
+      [...connection.db.ownItemBindings.iter()].map((b) => b.itemId),
+    ),
+    test = new Set([...connection.db.ownTestItems.iter()].map((i) => i.itemId));
   setItemPresentationSource({
+    hold: ({ id = "" }) =>
+      bound.has(id) ? "bound" : test.has(id) ? "test" : undefined,
     roll: rollOf,
     item: (i) =>
       resolveItemDefinition(reader, i.definitionId, pinOf(i).itemRevision),

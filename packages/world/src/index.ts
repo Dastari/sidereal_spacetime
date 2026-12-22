@@ -342,6 +342,8 @@ import {
 import * as componentCatalog from "./component-catalog";
 import * as itemDefinitionViews from "./item-definition-views";
 import * as itemRollTables from "./item-roll-tables";
+import * as itemBindings from "./item-binding";
+import * as itemBindingTables from "./item-binding-tables";
 import * as itemRolls from "./item-rolls";
 import { resyncItemDefinitions } from "./item-definition-resync";
 import {
@@ -893,6 +895,7 @@ const db = schema(
     contentDefinitionUsage,
     inventoryItemPin,
     ...itemRollTables,
+    ...itemBindingTables,
     combatActionPin,
     componentCatalogSnapshot,
     interactionObjectPin,
@@ -2124,6 +2127,10 @@ export const dropInventoryItem = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(inventoryOperations.dropItem), true),
 );
+export const destroyInventoryItem = db.reducer(
+  { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
+  auth.gameAction(alive(inventoryOperations.destroyItem), true),
+);
 export const storeAllInventoryItems = db.reducer(
   {
     containerId: t.string(),
@@ -3003,6 +3010,12 @@ export const ownItemRolls = db.view(
   { name: "own_item_rolls", public: true },
   t.array(itemRolls.itemRollProjection),
   auth.gameView(itemRolls.ownItemRolls),
+);
+/** Items that are the viewer's own for good. They cannot be dropped, given away or sent. */
+export const ownItemBindings = db.view(
+  { name: "own_item_bindings", public: true },
+  t.array(itemBindings.itemBindingProjection),
+  auth.gameView(itemBindings.ownItemBindings),
 );
 /** Operator-only (deployment identity): one new rolled item in a character's bags. */
 export const operatorIssueRolledItem = db.reducer(

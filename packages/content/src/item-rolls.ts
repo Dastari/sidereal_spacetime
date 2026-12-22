@@ -109,6 +109,20 @@ export function uniqueQuality(definitionId: string): ItemQuality | undefined {
   return set && Object.hasOwn(UNIQUE_SETS, set) ? UNIQUE_SETS[set] : undefined;
 }
 
+/** The lowest quality that binds to whoever puts it on. */
+const BINDS_FROM: ItemQuality = "rare";
+/** When an item becomes one character's own for good. Undefined: it never does. */
+export function bindRule(
+  definitionId: string,
+  quality?: ItemQuality,
+): "equip" | "pickup" | undefined {
+  if (uniqueQuality(definitionId)) return "pickup";
+  return quality &&
+    ITEM_QUALITIES.indexOf(quality) >= ITEM_QUALITIES.indexOf(BINDS_FROM)
+    ? "equip"
+    : undefined;
+}
+
 const MARKS: Readonly<Record<string, number>> = {
   common: 1,
   uncommon: 2,

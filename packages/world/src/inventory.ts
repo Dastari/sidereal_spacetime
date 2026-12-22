@@ -14,6 +14,12 @@ import { retargetGroundPlacement } from "@sidereal/sim/ground-placement";
 import { recordItemMove } from "./lifecycle";
 import { itemDefinitions, commitPin } from "./item-definitions";
 import { requireItemLevel } from "./item-gear";
+import {
+  bindPickedUp,
+  bindWorn,
+  holdsBoundItem,
+  requireUnbound,
+} from "./item-binding";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import { AMMO_REFILL_SPECS } from "@sidereal/content/weapon-ammunition";
 import { clearAim } from "./combat";
@@ -459,8 +465,28 @@ export function commitItems(
         causationId: a.causationId ?? `inventory:${a.actor.id}`,
         actorId: a.actor.id,
       });
+      if (item.equipmentSlot && !old.equipmentSlot)
+        bindWorn(ctx, a.actor.id, item.id);
+      if (
+        !old.equipmentSlot &&
+        !a.carriedContainer(old.containerId) &&
+        (item.equipmentSlot || a.carriedContainer(item.containerId))
+      )
+        bindPickedUp(ctx, a.actor.id, item.id);
     }
   }
+  // A swap can lay the old item where the new one lay.
+  for (const item of items)
+    if (
+      a.bindings.some(
+        (b) =>
+          b.containerId === item.containerId &&
+          b.placementId.startsWith("ground:"),
+      ) &&
+      a.data.items.find((i) => i.id === item.id)!.containerId !==
+        item.containerId
+    )
+      requireUnbound(ctx, item.id);
   // Ground wrappers have no identity of their own once their item is retrieved.
   for (const binding of a.bindings.filter((b) =>
     b.placementId.startsWith("ground:"),
@@ -513,6 +539,8 @@ export function equip(
       commitItems(ctx, { ...a, data }, swapped);
       ctx.db.inventoryContainer.insert(drop.container);
       ctx.db.storageBinding.insert(drop.binding);
+      // Its contents may have moved to the new pack, so look only now.
+      requireUnbound(ctx, previous.id);
       return;
     }
     commitItems(ctx, a, swapped);
@@ -543,7 +571,9 @@ export function equip(
       : i,
   );
   if (previous) {
-    // Hand swaps retain possession; only explicit moves may stow a weapon in world storage.
+    // Hand swaps retain possession; only explicit moves may stow a weapon in world storage. What is
+    // bound stays with its owner in the same way.
+    const keep = slot === "hand" || holdsBoundItem(ctx, previous.id);
     items = items.map((i) =>
       i.id === previous.id
         ? {
@@ -557,22 +587,21 @@ export function equip(
         : i,
     );
     const staged: InventorySnapshot = { ...a.data, items };
-    const destinations =
-      slot === "hand"
-        ? [
-            ...new Set([
-              item.containerId,
-              ...a.data.containers.map((container) => container.id),
-            ]),
-          ].filter(
-            (id) =>
-              a.canContainer(id) &&
-              a.carriedContainer(id) &&
-              a.data.containers.some(
-                (container) => container.id === id && container.kind === "grid",
-              ),
-          )
-        : [item.containerId];
+    const destinations = keep
+      ? [
+          ...new Set([
+            item.containerId,
+            ...a.data.containers.map((container) => container.id),
+          ]),
+        ].filter(
+          (id) =>
+            a.canContainer(id) &&
+            a.carriedContainer(id) &&
+            a.data.containers.some(
+              (container) => container.id === id && container.kind === "grid",
+            ),
+        )
+      : [item.containerId];
     const location = destinations
       .map((containerId) =>
         firstInventoryPlacement(
@@ -588,8 +617,10 @@ export function equip(
       .find((placement) => placement !== undefined);
     if (!location)
       fail(
-        slot === "hand"
-          ? "No carried storage space to stow the currently held item"
+        keep
+          ? slot === "hand"
+            ? "No carried storage space to stow the currently held item"
+            : "No room in your bags for the item you wear now"
           : "No room to stow currently equipped item",
       );
     items = items.map((i) =>

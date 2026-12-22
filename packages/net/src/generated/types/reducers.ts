@@ -40,6 +40,7 @@ import ConfigureStationContainerPolicyReducer from "../configure_station_contain
 import ConfigureStationRoomPolicyReducer from "../configure_station_room_policy_reducer";
 import CreateCrewCharacterReducer from "../create_crew_character_reducer";
 import CycleShipVentReducer from "../cycle_ship_vent_reducer";
+import DestroyInventoryItemReducer from "../destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "../detach_eva_tether_reducer";
 import DiscardDefinitionDraftReducer from "../discard_definition_draft_reducer";
 import DropInventoryItemReducer from "../drop_inventory_item_reducer";
@@ -234,6 +235,7 @@ export type ConfigureStationContainerPolicyParams = __Infer<typeof ConfigureStat
 export type ConfigureStationRoomPolicyParams = __Infer<typeof ConfigureStationRoomPolicyReducer>;
 export type CreateCrewCharacterParams = __Infer<typeof CreateCrewCharacterReducer>;
 export type CycleShipVentParams = __Infer<typeof CycleShipVentReducer>;
+export type DestroyInventoryItemParams = __Infer<typeof DestroyInventoryItemReducer>;
 export type DetachEvaTetherParams = __Infer<typeof DetachEvaTetherReducer>;
 export type DiscardDefinitionDraftParams = __Infer<typeof DiscardDefinitionDraftReducer>;
 export type DropInventoryItemParams = __Infer<typeof DropInventoryItemReducer>;

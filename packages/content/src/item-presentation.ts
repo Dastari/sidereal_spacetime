@@ -6,7 +6,7 @@
  * reducers resolve pins from the database (`packages/world/src/item-definitions.ts`).
  */
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
-import type { ItemQuality, ItemStat } from "./item-rolls";
+import { bindRule, type ItemQuality, type ItemStat } from "./item-rolls";
 import { LAB_WEAPONS, type WeaponDefinition } from "./weapons";
 
 /** `id` is the instance UUID when known; without it the instance resolves as revision 1. */
@@ -19,6 +19,8 @@ export interface ItemRollView {
   readonly makerName: string;
 }
 export interface ItemPresentationSource {
+  /** "bound": the viewer's own for good. "test": goes back when they leave the station. */
+  hold?(instance: ItemInstanceRef): "bound" | "test" | undefined;
   roll?(instance: ItemInstanceRef): ItemRollView | undefined;
   item(instance: ItemInstanceRef): InventoryDefinition | undefined;
   weapon(instance: ItemInstanceRef): WeaponDefinition | undefined;
@@ -46,4 +48,13 @@ export function itemRollOf(
   instance: ItemInstanceRef | undefined,
 ): ItemRollView | undefined {
   return instance && source?.roll?.(instance);
+}
+export const itemHoldOf = (instance: ItemInstanceRef | undefined) =>
+  instance && source?.hold?.(instance);
+/** Putting this item on would make it the viewer's own for good. */
+export function bindsWhenWorn(instance: ItemInstanceRef) {
+  return (
+    !itemHoldOf(instance) &&
+    !!bindRule(instance.definitionId, itemRollOf(instance)?.quality)
+  );
 }

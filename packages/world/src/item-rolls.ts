@@ -107,9 +107,10 @@ export function createRoll(ctx: Context, request: RollRequest) {
     rolledMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }
-/** The item is gone for good. Its receipt stays. */
+/** The item is gone for good, with its roll and its owner. Its receipt stays. */
 export function forgetRoll(ctx: Pick<Context, "db">, itemId: string) {
   ctx.db.itemRoll?.itemId.delete(itemId);
+  ctx.db.itemBinding?.itemId.delete(itemId);
 }
 
 export const itemRollProjection = t.row("VisibleItemRoll", {

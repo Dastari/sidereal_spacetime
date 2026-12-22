@@ -68,6 +68,7 @@ import ConfigureStationContainerPolicyReducer from "./configure_station_containe
 import ConfigureStationRoomPolicyReducer from "./configure_station_room_policy_reducer";
 import CreateCrewCharacterReducer from "./create_crew_character_reducer";
 import CycleShipVentReducer from "./cycle_ship_vent_reducer";
+import DestroyInventoryItemReducer from "./destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DiscardDefinitionDraftReducer from "./discard_definition_draft_reducer";
 import DropInventoryItemReducer from "./drop_inventory_item_reducer";
@@ -288,6 +289,7 @@ import OwnInventoryContainersRow from "./own_inventory_containers_table";
 import OwnInventoryHotbarRow from "./own_inventory_hotbar_table";
 import OwnInventoryItemsRow from "./own_inventory_items_table";
 import OwnInventoryStateRow from "./own_inventory_state_table";
+import OwnItemBindingsRow from "./own_item_bindings_table";
 import OwnItemDefinitionPinsRow from "./own_item_definition_pins_table";
 import OwnItemRollsRow from "./own_item_rolls_table";
 import OwnMapShipsRow from "./own_map_ships_table";
@@ -786,6 +788,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnInventoryStateRow),
+  ownItemBindings: __table({
+    name: 'own_item_bindings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnItemBindingsRow),
   ownItemDefinitionPins: __table({
     name: 'own_item_definition_pins',
     indexes: [
@@ -1482,6 +1491,7 @@ const reducersSchema = __reducers(
   __reducerSchema("configure_station_room_policy", ConfigureStationRoomPolicyReducer),
   __reducerSchema("create_crew_character", CreateCrewCharacterReducer),
   __reducerSchema("cycle_ship_vent", CycleShipVentReducer),
+  __reducerSchema("destroy_inventory_item", DestroyInventoryItemReducer),
   __reducerSchema("detach_eva_tether", DetachEvaTetherReducer),
   __reducerSchema("discard_definition_draft", DiscardDefinitionDraftReducer),
   __reducerSchema("drop_inventory_item", DropInventoryItemReducer),

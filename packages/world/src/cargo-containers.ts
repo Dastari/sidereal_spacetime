@@ -49,6 +49,7 @@ import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { shipPrefabBinding } from "./ship-logic";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
+import { bindPickedUp, requireBoundMove } from "./item-binding";
 import {
   CRATE_IN_BEAM,
   crateInStationBeam,
@@ -1159,6 +1160,8 @@ export function transferBetweenContainers(
   )
     fail("Item not found in source container");
 
+  requireBoundMove(ctx, actor.id, args.itemId, destAccess.shipId);
+
   const defs = itemDefinitions(ctx);
   const sourceState = buildContainerState(ctx, defs, sourceAccess);
   const destState = buildContainerState(ctx, defs, destAccess);
@@ -1363,6 +1366,9 @@ export function transferBetweenContainers(
         revision: targetMem.revision + 1n,
       });
   }
+
+  if (!sourceAccess.carried && destAccess.carried && plan.mode === "move")
+    bindPickedUp(ctx, actor.id, args.itemId);
 
   const bumpedStates = new Set<string>();
   const sourceNextRev = bumpContainerRevision(

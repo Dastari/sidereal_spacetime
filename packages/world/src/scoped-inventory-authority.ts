@@ -57,6 +57,7 @@ import {
 } from "@sidereal/sim/station-hosting";
 import { requireBedEquipmentClearance } from "./construction-interactions";
 import { requireItemLevel, settleWornHealth } from "./item-gear";
+import { bindPickedUp, bindWorn, requireBoundMove } from "./item-binding";
 import {
   CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
@@ -723,6 +724,20 @@ function executeScopedCargoTransfer(
     reader.rootForContainer(request.sourceContainerId),
     reader.rootForContainer(request.destinationContainerId),
   ].filter((id): id is string => !!id);
+  const aboard = (containerId: string) => {
+    const scope = ctx.db.inventoryContainerScope.containerId.find(containerId);
+    return scope?.rootKind === "instance" ? scope.instanceId : "";
+  };
+  if (mover)
+    requireBoundMove(
+      ctx,
+      mover,
+      request.itemId,
+      aboard(request.destinationContainerId),
+    );
+  const pickedUp =
+    !!aboard(request.sourceContainerId) &&
+    !aboard(request.destinationContainerId);
   const result = transferScopedCargo(repo, request, options);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   // Throws propagate through the enclosing transaction, including its receipt.
@@ -735,7 +750,10 @@ function executeScopedCargoTransfer(
       if (root?.rootCharacterId)
         markCharacterFlightDirty(ctx, root.rootCharacterId);
     }
-    if (mover) settleWornHealth(ctx, mover);
+    if (mover) {
+      if (pickedUp) bindPickedUp(ctx, mover, request.itemId);
+      settleWornHealth(ctx, mover);
+    }
   }
   return result;
 }
@@ -789,8 +807,20 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
     }
     if (actor) {
       for (const item of ctx.db.inventoryItem.by_character.filter(actor.id))
-        if (item.equipmentSlot && !wornBefore.has(item.id))
+        if (item.equipmentSlot && !wornBefore.has(item.id)) {
           requireItemLevel(ctx, actor.id, item);
+          requireBoundMove(ctx, actor.id, item.id, "");
+          bindWorn(ctx, actor.id, item.id);
+          bindPickedUp(ctx, actor.id, item.id);
+        }
+      // What it replaced may lie in the hold now.
+      const from = ctx.db.inventoryContainerScope.containerId.find(
+        request.sourceContainerId,
+      );
+      if (from?.rootKind === "instance")
+        for (const id of wornBefore)
+          if (ctx.db.inventoryItem.id.find(id)?.characterId === "")
+            requireBoundMove(ctx, actor.id, id, from.instanceId);
       settleWornHealth(ctx, actor.id);
     }
   }

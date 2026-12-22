@@ -13,11 +13,16 @@ import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
 import {
+  itemHoldOf,
   itemRollOf,
   weaponDefinitionOf,
   type ItemRollView,
 } from "@sidereal/content/item-presentation";
-import { ITEM_STATS, type ItemStat } from "@sidereal/content/item-rolls";
+import {
+  bindRule,
+  ITEM_STATS,
+  type ItemStat,
+} from "@sidereal/content/item-rolls";
 import { requiredLevel, rollModel, statFigure } from "@sidereal/sim/item-rolls";
 import { drawSurface } from "./kit/display/card";
 import { drawHintRow } from "./kit/display/input-hint";
@@ -368,10 +373,21 @@ export function itemCard(
   const columns = fits(3) ? 3 : 2;
   const rarity =
     quality === "common" ? "" : ITEM_RARITY_PALETTES[quality].label;
-  const headH = Math.max(
-    64,
-    name.length * 23 + 22 + (rarity ? 19 : 0) + (own ? 19 : 0),
-  );
+  const headBase =
+    name.length * 23 + 2 + (rarity ? 19 : 0) + 19 + (own ? 19 : 0);
+  const hold = itemHoldOf({ id: options.itemId, definitionId: d.id }),
+    rule = bindRule(d.id, roll?.quality);
+  const binding =
+    hold === "bound"
+      ? "Bound to you"
+      : hold === "test"
+        ? "Test item: goes back when you leave"
+        : rule === "equip"
+          ? "Binds to you when you put it on"
+          : rule === "pickup"
+            ? "Binds to you when you pick it up or put it on"
+            : "";
+  const headH = Math.max(64, headBase + 1 + (binding ? 19 : 0));
   const effects = (own?.effects ?? []).flatMap(
     (text) => clampLines(ui, text, inner, 2, 15, "label").lines,
   );
@@ -415,6 +431,12 @@ export function itemCard(
         drawText(ui, own.level, x + 78, type + 19, {
           size: 14,
           color: palette.muted,
+          width: inner - 78,
+        });
+      if (binding)
+        drawText(ui, binding, x + 78, y + headBase, {
+          size: 14,
+          color: hold === "bound" ? palette.gold : palette.muted,
           width: inner - 78,
         });
       y += headH;

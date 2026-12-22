@@ -3543,6 +3543,13 @@ export default function App({
                           ...inventoryCommand(),
                         }),
                       ),
+                    destroyItem: (itemId) =>
+                      void perform(() =>
+                        connection.current!.reducers.destroyInventoryItem({
+                          itemId,
+                          ...inventoryCommand(),
+                        }),
+                      ),
                     equipItem: (itemId) =>
                       void perform(async () => {
                         const current = connection.current!;
