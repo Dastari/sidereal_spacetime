@@ -15,7 +15,10 @@ import {
   overviewPatches,
   type ExplorationPatch,
 } from "@sidereal/sim/exploration";
-import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
+import {
+  MAX_SPACE_COORDINATE_METERS,
+  SPACE_DISCOVERY_RADIUS_METERS,
+} from "@sidereal/sim/spatial-cells";
 import type world from "./index";
 import { payMapAreas } from "./progression";
 import { ownWorldAdmission, spaceObserver } from "./shared-world-views";
@@ -23,6 +26,11 @@ import { ownWorldAdmission, spaceObserver } from "./shared-world-views";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 const PAGE_M = EXPLORATION_CHUNK_M * PAGE;
+/** The stored place may be this old, or this far away. */
+const CURSOR_MICROS = 250_000n,
+  CURSOR_M = SPACE_DISCOVERY_RADIUS_METERS / 4;
+/** Four steps after the oldest stored place: a gap longer than that is no path. */
+const BRIDGE_MICROS = CURSOR_MICROS + 200_000n;
 const RATIO = EXPLORATION_OVERVIEW_CELL_M / EXPLORATION_CELL_M;
 const signature = (
   characterId: string,
@@ -108,14 +116,17 @@ export function stepExploration(
     last.revision === revision &&
     last.eva === eva;
   // Suppress repeated scans on a resting ship. A small positional tolerance also absorbs solver jitter.
-  if (same && Math.hypot(x - last.x, y - last.y) < 1) return;
+  const moved = same ? Math.hypot(x - last.x, y - last.y) : Infinity;
+  if (moved < 1) return;
   const micros = ctx.timestamp.microsSinceUnixEpoch;
   const bridge =
     same &&
     micros > last.micros &&
-    micros - last.micros <= 200_000n &&
-    Math.hypot(x - last.x, y - last.y) <=
-      Math.hypot(origin.center.vx, origin.center.vy) * 0.2 + 25;
+    micros - last.micros <= BRIDGE_MICROS &&
+    moved <=
+      Math.hypot(origin.center.vx, origin.center.vy) *
+        (Number(BRIDGE_MICROS) / 1e6) +
+        25;
   const first = apply(
     ctx,
     characterId,
@@ -127,19 +138,32 @@ export function stepExploration(
     apply(ctx, characterId, systemId, 1, overviewPatches(first));
     payMapAreas(ctx, characterId, first.length);
   }
-  const cursor = { characterId, shipId, systemId, revision, eva, x, y, micros };
-  if (last) cursors.characterId.update(cursor);
-  else cursors.insert(cursor);
   const pageX = Math.floor(x / PAGE_M),
     pageY = Math.floor(y / PAGE_M);
   const anchor = ctx.db.explorationAnchor;
   const previous = anchor.characterId.find(characterId);
+  const turned =
+    previous?.systemId !== systemId ||
+    previous.pageX !== pageX ||
+    previous.pageY !== pageY;
+  // Every step surveys, but the place is stored less often: a step reaches much less far than the
+  // survey, so the line from an older place shows nothing else. A new page is always stored, so that
+  // a ship that comes to rest beside the older place turns the page back.
   if (
-    previous?.systemId === systemId &&
-    previous.pageX === pageX &&
-    previous.pageY === pageY
-  )
-    return;
+    !same ||
+    turned ||
+    micros <= last.micros ||
+    micros - last.micros >= CURSOR_MICROS ||
+    moved >= CURSOR_M
+  ) {
+    const cursor = {
+      ...{ characterId, shipId, systemId, revision, eva },
+      ...{ x, y, micros },
+    };
+    if (last) cursors.characterId.update(cursor);
+    else cursors.insert(cursor);
+  }
+  if (!turned) return;
   const next = { characterId, systemId, pageX, pageY };
   if (previous) anchor.characterId.update(next);
   else anchor.insert(next);
