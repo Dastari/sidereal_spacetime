@@ -16,6 +16,7 @@ import {
   type StationGeometry,
   type StationLight,
 } from "./geometry";
+import { stationGlowCards } from "./glow-cards";
 import {
   stationRoomLayout,
   stationRoomStyle,
@@ -79,7 +80,12 @@ export interface StationRoomView {
     side: StationSide;
     full: Mesh[];
     low: Mesh[];
+    /** Cards for the lamps of each state of the wall, station frame. */
+    fullGlow: Float32Array;
+    lowGlow: Float32Array;
   }[];
+  /** The same for everything that does not change with the camera. */
+  glow: Float32Array;
   triangles: number;
 }
 
@@ -184,6 +190,8 @@ export function createStationRoom(
     return [mesh];
   };
 
+  const glowOf = (geometry: StationGeometry) =>
+    stationGlowCards(geometry.glows, materials.lampColor, layout.elevationM);
   const base = createStationGeometry(row);
   const turnOf = (wing: string) =>
     ((plan.wings.find(({ id }) => id === wing)?.angleDeg ?? 0) * Math.PI) / 180;
@@ -337,10 +345,13 @@ export function createStationRoom(
       });
     if (!low) lampsOf(solid);
     const name = `${low ? "low" : "full"}:${Math.round((side.turn * 180) / Math.PI)}:${side.at.map((v) => v.toFixed(1)).join()}`;
-    return () => [
-      ...finish(solid, name, "wall"),
-      ...finish(clear, `${name}:glass`, "effect", materials.clear),
-    ];
+    return () => ({
+      meshes: [
+        ...finish(solid, name, "wall"),
+        ...finish(clear, `${name}:glass`, "effect", materials.clear),
+      ],
+      glow: glowOf(solid),
+    });
   };
   // First everything is laid out, so that each mesh knows all lamps around it.
   const drawn = layout.sides
@@ -362,11 +373,17 @@ export function createStationRoom(
   return {
     id: roomId,
     node,
-    sides: drawn.map(({ side, full, low }) => ({
-      side,
-      full: full(),
-      low: low?.() ?? [],
-    })),
+    sides: drawn.map(({ side, full, low }) => {
+      const [whole, cut] = [full(), low?.()];
+      return {
+        side,
+        full: whole.meshes,
+        low: cut?.meshes ?? [],
+        fullGlow: whole.glow,
+        lowGlow: cut?.glow ?? new Float32Array(),
+      };
+    }),
+    glow: glowOf(base),
     triangles,
   };
 }
