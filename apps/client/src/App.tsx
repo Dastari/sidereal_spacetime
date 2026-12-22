@@ -212,6 +212,7 @@ import {
   logicPanelLights,
   worldAimAngle,
 } from "./eva";
+import { deckWalkSpeeds } from "./walk-speeds";
 import {
   createGameUI,
   carriedRefills,
@@ -3679,6 +3680,17 @@ export default function App({
       })(),
       sprinting: actor?.sprinting ?? false,
       dead: ownVitals?.state === "dead",
+      // Station visitors can meet private room rules that no view discloses.
+      // Only an owned ship or an admitted passenger visit is predicted.
+      walkSpeeds:
+        deliverInterior && c && (ownedVesselId || passengerVisit)
+          ? deckWalkSpeeds(
+              [...c.db.ownShipGravity.iter()].find(
+                (row) => row.shipId === actor?.shipId,
+              )?.effective,
+              evaSuitRow?.maglockActive,
+            )
+          : undefined,
       // Other characters on this deck: two server views, never their inventory or health.
       crewmates:
         deliverInterior && ready && c && actor?.connected
@@ -3782,6 +3794,7 @@ export default function App({
   clearControlsRef.current = () => {
     connectionEpoch.current++;
     heldKeys.current.clear();
+    view.current?.setWalkCommand();
     cruise.cancel();
     autopilot.cancel();
     burner.reset();
@@ -3846,6 +3859,8 @@ export default function App({
     });
     const ticker = createFlightTicker(() => send());
     const send = () => {
+      // Set again below only when a walking command really goes out.
+      view.current?.setWalkCommand();
       const c = connection.current,
         control = movementControl.current;
       const focused = document.hasFocus() && !document.hidden;
@@ -3965,6 +3980,9 @@ export default function App({
         intent.horizontal,
         intent.vertical,
       ) ?? { dx: 0, dy: 0 };
+      view.current?.setWalkCommand(
+        seated ? undefined : { ...walk, sprint: intent.sprint },
+      );
       transmitter.offer(
         c,
         {
@@ -4197,6 +4215,7 @@ export default function App({
     };
     const blur = () => {
       keys.clear();
+      view.current?.setWalkCommand();
       if (
         seated &&
         (live.current.transit ||
@@ -4231,6 +4250,8 @@ export default function App({
     }, 50);
     return () => {
       trigger.cancel();
+      // A replacement effect sets a surviving command again before the next frame.
+      view.current?.setWalkCommand();
       ticker.dispose();
       element.removeEventListener("pointerdown", pointerDown);
       element.removeEventListener("pointerleave", stop);
