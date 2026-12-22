@@ -144,6 +144,23 @@ function stageManual(p: Plant, inputs: Bill) {
   return p.staged?.inputs ?? {};
 }
 
+/** Goods held for the next batch. A small machine lays the goods of a recipe
+ * with several parts aside one after another. */
+export const partHeld = (p: Plant, id: string) =>
+  (p.input[id] ?? 0) + (p.staged?.inputs[id] ?? 0);
+/** How many more of one part a machine takes from a belt or pipe. */
+export function partRoom(p: Plant, id: string, need: number) {
+  // One stack at a time in a small machine: another part waits outside.
+  if (p.size === "sm" && (singleStack(p.input) ?? id) !== id) return 0;
+  return Math.max(
+    0,
+    Math.min(
+      need - partHeld(p, id),
+      FACTORY_PROFILES[p.facility].bufferUnits - used(p.input),
+    ),
+  );
+}
+
 function operate(
   plant: Plant,
   product: Product,
@@ -326,13 +343,10 @@ export function stepFactory(
     const bin = plants[link.from].output,
       dest = plants[link.to],
       id = link.product;
-    const need =
-      orders.get(link.to)!.recipe!.inputs[id] - (dest.input[id] ?? 0);
     const n = Math.min(
       throughput[link.via],
       bin[id] ?? 0,
-      need,
-      FACTORY_PROFILES[dest.facility].bufferUnits - used(dest.input),
+      partRoom(dest, id, orders.get(link.to)!.recipe!.inputs[id]),
     );
     if (n > 0) {
       bin[id] -= n;

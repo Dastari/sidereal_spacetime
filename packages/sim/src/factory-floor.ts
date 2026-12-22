@@ -22,7 +22,7 @@ import {
   type PieceFault,
   type PieceState,
 } from "./conveyor-network";
-import { stepFactory, type Plant } from "./factory";
+import { partHeld, partRoom, stepFactory, type Plant } from "./factory";
 
 export type PlantStatus =
   | "working"
@@ -148,11 +148,7 @@ function accept(floor: Floor, port: FloorPort, load: Load) {
   }
   const plant = state.plants[port.owner];
   const need = catalog.get(plant.target)?.recipe?.inputs[load.product] ?? 0;
-  if (
-    (plant.input[load.product] ?? 0) >= need ||
-    total(plant.input) >= FACTORY_PROFILES[plant.facility].bufferUnits
-  )
-    return false;
+  if (!partRoom(plant, load.product, need)) return false;
   add(plant.input, load.product, 1);
   return true;
 }
@@ -277,6 +273,7 @@ export function census(floor: Floor): Bill {
   for (const p of Object.values(state.plants)) {
     count(p.input);
     count(p.output);
+    if (p.staged) count(p.staged.inputs);
     if (p.job) count(p.job.escrow);
   }
   for (const load of loadsOn(net, state.belts)) add(sum, load.product, 1);
@@ -330,15 +327,22 @@ export function floorReport(floor: Floor): FloorReport {
       const remainingMs = plant.job?.remainingMs ?? 0;
       const missing: Bill = {};
       for (const [id, n] of Object.entries(recipe?.inputs ?? {}))
-        if ((plant.input[id] ?? 0) < n)
-          missing[id] = n - (plant.input[id] ?? 0);
+        if (partHeld(plant, id) < n) missing[id] = n - partHeld(plant, id);
       return {
         id: m.id,
         order: plant.target,
         status: state.status[m.id],
         progress: plant.job ? 1 - remainingMs / length : 0,
         remainingMs,
-        input: { ...plant.input },
+        input: {
+          ...plant.input,
+          ...Object.fromEntries(
+            Object.keys(plant.staged?.inputs ?? {}).map((id) => [
+              id,
+              partHeld(plant, id),
+            ]),
+          ),
+        },
         needs: { ...recipe?.inputs },
         output: { ...plant.output },
         missing,

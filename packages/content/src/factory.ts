@@ -214,6 +214,14 @@ const PIPE_OFFSET_M = 0.84;
 /** Model coordinates in metres, centred in plan, Z up. SM has two UI interaction points.
  * Only solid and fluid connectors accept product routes. Larger machines have
  * one belt inlet and one pipe inlet per lane, side by side on the intake face. */
+/** The model of a machine, below `assets/art-library/` and `/assets/factory/`.
+ * Only small machines have belt gates over their hand trays, since R005. */
+export const machineModelPath = (
+  id: Facility,
+  theme: string,
+  size: MachineSize,
+) => `industry/${size === "sm" ? "r005" : "r004"}/${id}/${theme}-${size}.glb`;
+
 export function machineLayout(id: Facility, size: MachineSize) {
   const profile = FACTORY_PROFILES[id];
   const lanes = MACHINE_SIZES.indexOf(size) + 1;
@@ -245,14 +253,14 @@ export function machineLayout(id: Facility, size: MachineSize) {
     add("coolant", "out", 0.36, y, 0, i);
     if (profile.fuelKw) add("fuel", "in", 0, y + 0.4, 0, i);
     if (size === "sm") {
+      // Loaded by hand, by one belt each way, or both (owner, 2026-12-23).
       add("manual", "in", 0.25 - widthM / 2, 0, 0.56);
       add("manual", "out", widthM / 2 - 0.25, 0, 0.56);
-    } else {
-      if (id !== "extractor") add("solid", "in", -widthM / 2, y, 0.56, i);
-      add("solid", "out", widthM / 2, y, 0.56, i);
-      if (!DRY.has(id))
-        add("fluid", "in", -widthM / 2, y + PIPE_OFFSET_M, 0.41, i);
     }
+    if (id !== "extractor") add("solid", "in", -widthM / 2, y, 0.56, i);
+    add("solid", "out", widthM / 2, y, 0.56, i);
+    if (size !== "sm" && !DRY.has(id))
+      add("fluid", "in", -widthM / 2, y + PIPE_OFFSET_M, 0.41, i);
   }
   if (size !== "sm") {
     const rear = (depthM * lanes) / 2;

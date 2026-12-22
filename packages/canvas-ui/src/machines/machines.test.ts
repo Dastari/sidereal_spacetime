@@ -60,7 +60,9 @@ test("every facility and size reads into one view", () => {
       expect(v.services.some((s) => s.kind === "fuel")).toBe(
         FACTORY_PROFILES[facility].fuelKw > 0,
       );
-      expect(v.ports.length === 0).toBe(size === "sm");
+      expect(v.ports.filter((p) => p.kind === "solid").length).toBe(
+        (facility === "extractor" ? 1 : 2) * (MACHINE_SIZES.indexOf(size) + 1),
+      );
       expect(v.recipes).toContain(target);
       expect(v.state).toBe(target.recipe ? "starved" : "idle");
       expect(v.name).toBe(machineName(facility, size));

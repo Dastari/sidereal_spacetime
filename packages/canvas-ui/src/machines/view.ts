@@ -125,7 +125,7 @@ export interface MachineView {
   /** What sits in a small machine's input slot. */
   readonly loaded?: MachineStock;
   readonly deposit?: { readonly remaining: number };
-  /** Empty for small machines, which have no product connections. */
+  /** A small machine has one belt each way at most, beside its hand slots. */
   readonly ports: readonly MachinePortView[];
   /** False when the caller did not say what the ports connect to. */
   readonly linked: boolean;
@@ -267,21 +267,19 @@ export function machineView(s: MachineSnapshot): MachineView {
   const inSlot = small
     ? Object.keys(plant.input).find((id) => plant.input[id] > 0)
     : undefined;
-  const ports = small
-    ? []
-    : machineLayout(facility, size).ports.flatMap((p) =>
-        p.kind === "solid" || p.kind === "fluid"
-          ? [
-              {
-                name: p.name,
-                kind: p.kind,
-                direction: p.direction,
-                lane: Number(p.name.match(/_(\d+)$/)?.[1] ?? 1),
-                link: s.links?.find((l) => l.port === p.name),
-              },
-            ]
-          : [],
-      );
+  const ports = machineLayout(facility, size).ports.flatMap((p) =>
+    p.kind === "solid" || p.kind === "fluid"
+      ? [
+          {
+            name: p.name,
+            kind: p.kind,
+            direction: p.direction,
+            lane: Number(p.name.match(/_(\d+)$/)?.[1] ?? 1),
+            link: s.links?.find((l) => l.port === p.name),
+          },
+        ]
+      : [],
+  );
   const service = (
     kind: MachineService["kind"],
     needKw: number,
@@ -447,6 +445,10 @@ export const linkFor = (
     (p) =>
       p.direction === direction && p.link?.items.some((item) => item.id === id),
   )?.link;
+
+/** A small machine with a belt on this side. Others always have belts. */
+export const handFed = (v: MachineView, direction: "in" | "out") =>
+  v.size === "sm" && !v.ports.some((p) => p.direction === direction && p.link);
 
 export function connectionLimit(
   v: Pick<MachineView, "size" | "ports" | "itemOf" | "mixedBelts">,
