@@ -19,6 +19,7 @@ import {
   crewStudyUrl,
   type StudyPartRequest,
 } from "@sidereal/content/crew-study";
+import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import { flowingHair } from "./crew-hair-motion";
 import {
   acceptsBones,
@@ -49,11 +50,31 @@ const HIGH_PACKS = new Set([
   "back.salvage",
   "back.security",
 ]);
+const highPack = (id: string) =>
+  HIGH_PACKS.has(id) || !!ARSENAL_PARTS[id]?.highPack;
 // The sculpted styles have no trimmed cut. Their voxel twin supplies it.
 const TRIMMED_TWIN: Record<string, string> = {
   "groom.high_ponytail": "hair.high_ponytail",
   "groom.twin_tails": "hair.twin_tails",
 };
+
+/**
+ * What shows at the joints of armour worn without a uniform. Armour that names its own cloth also
+ * shows it over basic clothing, which every player starts in.
+ */
+function underSuit(
+  slot: "chest" | "legs",
+  id: string | undefined,
+  uniform: "none" | "plain" | "own",
+) {
+  if (!id || uniform === "own") return;
+  const arsenal = ARSENAL_PARTS[id];
+  if (arsenal?.under) return arsenal.under;
+  if (uniform === "plain") return;
+  if (arsenal) return "uniform.civilian";
+  if (!id.startsWith(`armor.${slot}.`)) return;
+  return id === `armor.${slot}.t3` ? "uniform.marine" : "uniform.civilian";
+}
 
 type Crew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 type Attachment = {
@@ -220,6 +241,11 @@ export function createStudyCrewOutfit(
     }
     if (id === "headwear.medic_helmet") {
       palette.emit = appearance.light ?? "#3376ad";
+    }
+    if (ARSENAL_PARTS[id]?.ownGlow) {
+      const { emit, emit_b } = ARSENAL_PARTS[id].palette;
+      if (emit) palette.emit = emit;
+      if (emit_b) palette.emit_b = emit_b;
     }
     // T1 is a shared asymmetric pair. Pick up the matching sleeve/trim swatches
     // from the actual department garment when available.
@@ -451,19 +477,16 @@ export function createStudyCrewOutfit(
           requests.delete(slot);
       }
     // Existing armor items own their authored underlayers without granting a uniform item.
-    const chest = requests.get("chest");
-    if (!requests.has("uniform") && chest?.id.startsWith("armor.chest."))
+    const uniform = !requests.has("uniform") ? "none" : plain ? "plain" : "own";
+    const chest = underSuit("chest", requests.get("chest")?.id, uniform);
+    if (chest)
       requests.set("chest-cloth", {
-        id:
-          chest.id === "armor.chest.t3" ? "uniform.marine" : "uniform.civilian",
+        id: chest,
         regions: ["torso", "upperArms", "forearms"],
       });
-    const legs = requests.get("legs")?.id;
-    if (!requests.has("uniform") && legs?.startsWith("armor.legs."))
-      requests.set("legs-cloth", {
-        id: legs === "armor.legs.t3" ? "uniform.marine" : "uniform.civilian",
-        regions: ["hips", "legs"],
-      });
+    const legs = underSuit("legs", requests.get("legs")?.id, uniform);
+    if (legs)
+      requests.set("legs-cloth", { id: legs, regions: ["hips", "legs"] });
     // The body study includes an anatomy layer for rig review. The game uses
     // civilian clothing where no equipped garment owns the region. Both
     // pieces are presentation only, with no armour or pressure coverage.
@@ -515,7 +538,7 @@ export function createStudyCrewOutfit(
       const tuck =
         hairState === "stand" &&
         flowingHair(hair) &&
-        HIGH_PACKS.has(requests.get("back")?.id ?? "");
+        highPack(requests.get("back")?.id ?? "");
       requests.set("hair", {
         id: tuck ? (TRIMMED_TWIN[hair] ?? hair) : hair,
         mode,

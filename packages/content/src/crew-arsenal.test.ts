@@ -51,7 +51,11 @@ it("makes each part one wearable item that the game knows everywhere", () => {
     const definition = INVENTORY_DEFINITIONS.find((d) => d.id === id)!;
     expect(definition.equipSlot, id).toBe(w.slot);
     expect(crewStudyEquipment(w.slot, id)).toEqual(w.study);
-    expect(CREW_STUDY.parts[w.study.id].slot).toBe(w.slot);
+    const part = CREW_STUDY.parts[w.study.id];
+    expect(part.slot).toBe(w.slot);
+    expect(part.covers, id).toBeInstanceOf(Array);
+    const { under } = ARSENAL_PARTS[w.study.id];
+    if (under) expect(CREW_STUDY.parts[under].slot, id).toBe("uniform");
     expect(
       INVENTORY_PHYSICAL_DEFINITIONS.find((d) => d.id === `inventory:${id}`)
         ?.massKg,

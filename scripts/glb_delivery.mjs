@@ -61,7 +61,7 @@ export const COMPRESSIBLE = new Set([
 // These are complete gzip payloads fetched by the wardrobe, never HTTP
 // encoding sidecars. No other .pack path is part of the public surface.
 const CREW_PACK =
-  /^\/assets\/crew\/(?:flightline|visors)-r\d+\/parts\/(?:armor|groom|hair|headwear|outfits)\/[a-z0-9_]+(?:\.[a-z0-9_]+)+-(?:all|wide|narrow)(?:-(?:full|cap|fringe))?(?:-(?:seated|lying|lying_r|lying_l))?\.glb\.pack$/;
+  /^\/assets\/crew\/(?:flightline|visors|arsenal-[a-z]+)-r\d+\/parts\/(?:armor|arsenal|groom|hair|headwear|outfits)\/[a-z0-9_]+(?:\.[a-z0-9_]+)+-(?:all|wide|narrow)(?:-(?:full|cap|fringe))?(?:-(?:seated|lying|lying_r|lying_l))?\.glb\.pack$/;
 const SIDECARS = new Set([".br", ".gz"]);
 const PUBLIC_ASSET_PREFIXES = [
   "/assets/",
@@ -76,7 +76,7 @@ const HASHED_BUNDLE =
   /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|mjs|css|wasm|map|woff2?|ttf)$/;
 /** Explicitly revisioned, hash-pinned runtime asset directories whose bytes never mutate in place. */
 const REVISIONED_ASSET =
-  /^(?:\/reviewed-planets\/[^/]+-r\d+\/|\/assets\/(?:ship-kit|ship-components|ship-objects|ship-logic|ship-access|wayfarer-access|hull-access)\/r\d+\/|\/assets\/(?:ship-study|construction)\/[^/]+-r\d+\/|\/assets\/crew\/(?:study-v\d+-r\d+|flightline-r\d+|refit-r\d+|visors-r\d+|voxel\/r\d+|items\/r\d+)\/)/;
+  /^(?:\/reviewed-planets\/[^/]+-r\d+\/|\/assets\/(?:ship-kit|ship-components|ship-objects|ship-logic|ship-access|wayfarer-access|hull-access)\/r\d+\/|\/assets\/(?:ship-study|construction)\/[^/]+-r\d+\/|\/assets\/crew\/(?:study-v\d+-r\d+|flightline-r\d+|refit-r\d+|visors-r\d+|arsenal-[a-z]+-r\d+|voxel\/r\d+|items\/r\d+)\/)/;
 const isImmutableAssetPath = (pathname) =>
   HASHED_BUNDLE.test(pathname) || REVISIONED_ASSET.test(pathname);
 const MAX_HASH_CACHE = 16384;

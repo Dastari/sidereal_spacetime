@@ -17,6 +17,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SPRINT_SPEED_MPS } from "@sidereal/sim";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import {
   CREW_STUDY,
   CREW_VISORS,
@@ -47,7 +48,9 @@ it("pins the fitted exports to the source or join refit, preserving each rig and
   );
   // The helmets with a moving visor have a revision of their own.
   Object.assign(manifest.files, CREW_VISORS.packs);
-  const files = Object.values(CREW_STUDY.parts)
+  // `crew-arsenal.test.ts` pins the parts made after the study.
+  const files = Object.entries(CREW_STUDY.parts)
+    .flatMap(([id, part]) => (Object.hasOwn(ARSENAL_PARTS, id) ? [] : [part]))
     .flatMap((p) => Object.values(p.files))
     .map((f) => f.file)
     .filter((f) => flightlineUrl(f));

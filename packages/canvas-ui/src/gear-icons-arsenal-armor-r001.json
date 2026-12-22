@@ -1,0 +1,8 @@
+{
+  "url": "",
+  "maskUrl": "",
+  "size": 96,
+  "columns": 12,
+  "cells": {},
+  "channels": ["suit", "trim", "accent", "insignia", "visor", "light"]
+}

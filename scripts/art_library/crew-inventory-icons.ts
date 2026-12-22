@@ -8,14 +8,10 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { crewStudyEquipment } from "@sidereal/content/crew-study";
-import {
-  characterEquipmentFromInventory,
-  INVENTORY_DEFINITIONS,
-} from "@sidereal/content/inventory";
 import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
 import { createStudyCrewOutfit } from "../../packages/render/src/crew/crew-study-outfit";
 import { paintChannels } from "../../packages/canvas-ui/src/gear-paint";
+import { gearIconPlan, gearIconSource } from "./crew-inventory-icon-source";
 
 // Grip and shoulder pairs span the whole skeleton in their bind pose.
 // Remove only a transparent centre gap so both parts read in one small slot.
@@ -59,28 +55,12 @@ function framePair(
   }
 }
 
-export async function bake() {
-  const cells: Record<string, number> = {};
-  const unique = new Map<string, number>();
-  const rows = INVENTORY_DEFINITIONS.flatMap((d) => {
-    const slot = d.equipSlot;
-    if (!slot || slot === "hand") return [];
-    const id = characterEquipmentFromInventory([
-      { definitionId: d.id, equipmentSlot: slot },
-    ])[slot];
-    if (!id) return [];
-    const part = crewStudyEquipment(slot, id);
-    if (!part) return [];
-    // The pressure kit shares base pieces with other roles but paints them separately.
-    const key = d.id.startsWith("wardrobe-suit-")
-      ? d.id
-      : JSON.stringify([d.equipSlot, part]);
-    const previous = unique.get(key);
-    cells[d.id] = previous ?? unique.size;
-    if (previous !== undefined) return [];
-    unique.set(key, unique.size);
-    return [{ id, slot, part: part.id }];
-  });
+export async function bake(revision?: string) {
+  const { cells, rows } = gearIconPlan(revision);
+  const source = await gearIconSource(
+    async (url) => (await fetch(url)).arrayBuffer(),
+    revision,
+  );
   const size = 96,
     columns = Math.ceil(Math.sqrt(rows.length));
   const atlas = document.createElement("canvas");
@@ -158,6 +138,10 @@ export async function bake() {
           : -1.05;
     key.direction.z = slot === "back" ? -0.75 : 0.75;
     rim.direction.z = -key.direction.z;
+    // Look at the whole wearer first. A part outside the last item's frame is
+    // culled, and its skeleton is then not ready to be measured or drawn.
+    camera.orthoRight = camera.orthoTop = 2;
+    camera.orthoLeft = camera.orthoBottom = -2;
     await scene.whenReadyAsync();
     scene.render();
     // Fit indexed vertices only. Some garments select a subset of the full uniform.
@@ -257,6 +241,7 @@ export async function bake() {
   scene.dispose();
   engine.dispose();
   return {
+    source,
     size,
     columns,
     cells,

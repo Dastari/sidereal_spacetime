@@ -21,6 +21,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.cordon.common@all.glb",
@@ -49,6 +50,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.cordon.rare@all.glb",
@@ -79,6 +81,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.cordon.superior@all.glb",
@@ -107,6 +110,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.cordon.uncommon@all.glb",
@@ -135,6 +139,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.picket.common@all.glb",
@@ -164,6 +169,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.picket.rare@all.glb",
@@ -194,6 +200,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.picket.superior@all.glb",
@@ -223,6 +230,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.picket.uncommon@all.glb",
@@ -251,6 +259,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.sapper.common@all.glb",
@@ -280,6 +289,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.sapper.rare@all.glb",
@@ -310,6 +320,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.sapper.superior@all.glb",
@@ -339,6 +350,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/armor.back.sapper.uncommon@all.glb",
@@ -378,7 +390,8 @@
           "sha256": "a6ca00bc9ea30c8ea4dce0250aeb39dc66f244793b8d01de2fa8cb601587299b",
           "bytes": 26269
         }
-      }
+      },
+      "under": "uniform.liner.common"
     },
     "armor.chest.cordon.rare": {
       "slot": "chest",
@@ -412,7 +425,8 @@
           "sha256": "6302c66dffdadda356c3ddd43ac28604853703f468bf3f5ba1bd1b45a4535e88",
           "bytes": 30621
         }
-      }
+      },
+      "under": "uniform.liner.rare"
     },
     "armor.chest.cordon.superior": {
       "slot": "chest",
@@ -448,7 +462,8 @@
           "sha256": "4a3709c5445024236fb4f0e718541e3df718e3521269cfbf0c19d3bde24fdafe",
           "bytes": 33058
         }
-      }
+      },
+      "under": "uniform.liner.superior"
     },
     "armor.chest.cordon.uncommon": {
       "slot": "chest",
@@ -482,7 +497,8 @@
           "sha256": "2b9a4e21d467bd4f5f43853207bf1e5384743cea4adc40be700d2fd4cd66dbbc",
           "bytes": 28759
         }
-      }
+      },
+      "under": "uniform.liner.uncommon"
     },
     "armor.chest.picket.common": {
       "slot": "chest",
@@ -515,7 +531,8 @@
           "sha256": "00b53d05ea954b528673d8beb7cb44b021aad692513d69db72634d414058342b",
           "bytes": 25227
         }
-      }
+      },
+      "under": "uniform.liner.common"
     },
     "armor.chest.picket.rare": {
       "slot": "chest",
@@ -549,7 +566,8 @@
           "sha256": "2983e94ee954095b4e772f5176dd29794d6b130ba96ca65283f2c5bdb27d93d6",
           "bytes": 29751
         }
-      }
+      },
+      "under": "uniform.liner.rare"
     },
     "armor.chest.picket.superior": {
       "slot": "chest",
@@ -584,7 +602,8 @@
           "sha256": "97486622fb89bc9ee924a52b332ef64a43970f106a3c2c034caa42aa33fef07e",
           "bytes": 32272
         }
-      }
+      },
+      "under": "uniform.liner.superior"
     },
     "armor.chest.picket.uncommon": {
       "slot": "chest",
@@ -617,7 +636,8 @@
           "sha256": "c94a323102f039e583509fff7297fc6c0e6721eabc64893af7e5dca78c2f2ca4",
           "bytes": 27456
         }
-      }
+      },
+      "under": "uniform.liner.uncommon"
     },
     "armor.chest.sapper.common": {
       "slot": "chest",
@@ -651,7 +671,8 @@
           "sha256": "83aa46af321726b848c9863f603d24f12eae1a1fe3b910d1d0285a76e03908b1",
           "bytes": 23912
         }
-      }
+      },
+      "under": "uniform.liner.common"
     },
     "armor.chest.sapper.rare": {
       "slot": "chest",
@@ -686,7 +707,8 @@
           "sha256": "f9829669281b8405fe4af49f5f0d029885339bb72d3e6d826e26c139ab43db67",
           "bytes": 28081
         }
-      }
+      },
+      "under": "uniform.liner.rare"
     },
     "armor.chest.sapper.superior": {
       "slot": "chest",
@@ -722,7 +744,8 @@
           "sha256": "d4673ef5b88a90bd10e5a264a984e8a6885e5507cb6ed3f258a0bf827b43b12b",
           "bytes": 29485
         }
-      }
+      },
+      "under": "uniform.liner.superior"
     },
     "armor.chest.sapper.uncommon": {
       "slot": "chest",
@@ -757,7 +780,8 @@
           "sha256": "b2c7ce73e416b83ec3753adaf5d08389a3d1532b4b60c091ca99dcb909f9f8dc",
           "bytes": 26259
         }
-      }
+      },
+      "under": "uniform.liner.uncommon"
     },
     "armor.helmet.cordon.common": {
       "slot": "helmet",
@@ -1262,7 +1286,8 @@
           "sha256": "050258c39b5b4ef98996b2b07edfb2e602bf0fd842c8cfe9f4fa8ba36725cf20",
           "bytes": 18801
         }
-      }
+      },
+      "under": "uniform.liner.common"
     },
     "armor.legs.cordon.rare": {
       "slot": "legs",
@@ -1295,7 +1320,8 @@
           "sha256": "e7eb8af51863479ff4b771e89bcedf5c14066ae034b5343af5701372538fa1fd",
           "bytes": 24749
         }
-      }
+      },
+      "under": "uniform.liner.rare"
     },
     "armor.legs.cordon.superior": {
       "slot": "legs",
@@ -1329,7 +1355,8 @@
           "sha256": "3468cc30af6e9b0fd251c9f05a5cea47c2c929561173f48d083b2a84b4c39280",
           "bytes": 28803
         }
-      }
+      },
+      "under": "uniform.liner.superior"
     },
     "armor.legs.cordon.uncommon": {
       "slot": "legs",
@@ -1362,7 +1389,8 @@
           "sha256": "5a70ceaf042be405e42bd4af93b69a7bcdb9e34b37049772ded9aec6e3aed9b5",
           "bytes": 22003
         }
-      }
+      },
+      "under": "uniform.liner.uncommon"
     },
     "armor.legs.picket.common": {
       "slot": "legs",
@@ -1396,7 +1424,8 @@
           "sha256": "35dfd020185f3203add6a4d1e2ff4b12782a09bc573f9f815312a520e6097077",
           "bytes": 19870
         }
-      }
+      },
+      "under": "uniform.liner.common"
     },
     "armor.legs.picket.rare": {
       "slot": "legs",
@@ -1430,7 +1459,8 @@
           "sha256": "bf243abb5bb005dbb70d06d7be46a45da4ab572d8eb783c5c7597a14dadf6451",
           "bytes": 26907
         }
-      }
+      },
+      "under": "uniform.liner.rare"
     },
     "armor.legs.picket.superior": {
       "slot": "legs",
@@ -1464,7 +1494,8 @@
           "sha256": "6ef693faa2adce8311739e10f1dab925caec74632548c7672c1af86a89b75f8f",
           "bytes": 29032
         }
-      }
+      },
+      "under": "uniform.liner.superior"
     },
     "armor.legs.picket.uncommon": {
       "slot": "legs",
@@ -1498,7 +1529,8 @@
           "sha256": "1b65dc7176bc2c64bb47396b770e822fd206d3711820c3709b6cc9760d8bb763",
           "bytes": 22943
         }
-      }
+      },
+      "under": "uniform.liner.uncommon"
     },
     "armor.legs.sapper.common": {
       "slot": "legs",
@@ -1532,7 +1564,8 @@
           "sha256": "f3e47453a85e11346ec20a1ef97167b28f331d816dbd7351ecde7c4d56641bf1",
           "bytes": 21935
         }
-      }
+      },
+      "under": "uniform.liner.common"
     },
     "armor.legs.sapper.rare": {
       "slot": "legs",
@@ -1567,7 +1600,8 @@
           "sha256": "4a0a69e65f9d572e48092ac5e5e81d7511d37f14392dd7c8686c6f8de93f2a50",
           "bytes": 26039
         }
-      }
+      },
+      "under": "uniform.liner.rare"
     },
     "armor.legs.sapper.superior": {
       "slot": "legs",
@@ -1602,7 +1636,8 @@
           "sha256": "acb75b2620fa4b12ced5b7152049647c668e3e2eaf242c53c3ee96aa70257271",
           "bytes": 27178
         }
-      }
+      },
+      "under": "uniform.liner.superior"
     },
     "armor.legs.sapper.uncommon": {
       "slot": "legs",
@@ -1637,7 +1672,8 @@
           "sha256": "9cdc9ae5eac5f757dd58d00466c4480d4c42a9d0d24fda29ba9d567f99b7830a",
           "bytes": 24000
         }
-      }
+      },
+      "under": "uniform.liner.uncommon"
     },
     "armor.shoulders.cordon.common": {
       "slot": "shoulders",
@@ -1658,6 +1694,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.cordon.common@wide.glb",
@@ -1692,6 +1729,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.cordon.rare@wide.glb",
@@ -1726,6 +1764,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.cordon.superior@wide.glb",
@@ -1759,6 +1798,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.cordon.uncommon@wide.glb",
@@ -1791,6 +1831,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.picket.common@wide.glb",
@@ -1824,6 +1865,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.picket.rare@wide.glb",
@@ -1858,6 +1900,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.picket.superior@wide.glb",
@@ -1891,6 +1934,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.picket.uncommon@wide.glb",
@@ -1923,6 +1967,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.sapper.common@wide.glb",
@@ -1957,6 +2002,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.sapper.rare@wide.glb",
@@ -1991,6 +2037,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.sapper.superior@wide.glb",
@@ -2024,6 +2071,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.shoulders.sapper.uncommon@wide.glb",
@@ -2057,6 +2105,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.cordon.common@wide.glb",
@@ -2090,6 +2139,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.cordon.rare@wide.glb",
@@ -2123,6 +2173,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.cordon.superior@wide.glb",
@@ -2156,6 +2207,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.cordon.uncommon@wide.glb",
@@ -2189,6 +2241,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.picket.common@wide.glb",
@@ -2222,6 +2275,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.picket.rare@wide.glb",
@@ -2255,6 +2309,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.picket.superior@wide.glb",
@@ -2288,6 +2343,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.picket.uncommon@wide.glb",
@@ -2320,6 +2376,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.sapper.common@wide.glb",
@@ -2353,6 +2410,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.sapper.rare@wide.glb",
@@ -2386,6 +2444,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.sapper.superior@wide.glb",
@@ -2419,6 +2478,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/belt.sapper.uncommon@wide.glb",
@@ -3522,6 +3582,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/wear.back.garrison.common@all.glb",
@@ -3551,6 +3612,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/wear.back.garrison.rare@all.glb",
@@ -3581,6 +3643,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/wear.back.garrison.superior@all.glb",
@@ -3609,6 +3672,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "all": {
           "file": "parts/arsenal/wear.back.garrison.uncommon@all.glb",
@@ -3637,6 +3701,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/wear.belt.garrison.common@wide.glb",
@@ -3670,6 +3735,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/wear.belt.garrison.rare@wide.glb",
@@ -3703,6 +3769,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/wear.belt.garrison.superior@wide.glb",
@@ -3736,6 +3803,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/wear.belt.garrison.uncommon@wide.glb",
@@ -3909,7 +3977,8 @@
           "sha256": "9fcdf91d2922c997c46f035131b63aee67045c008c6574b0a2d0530fcf9dc3cb",
           "bytes": 35746
         }
-      }
+      },
+      "under": "uniform.garrison.common"
     },
     "wear.chest.garrison.rare": {
       "slot": "chest",
@@ -3943,7 +4012,8 @@
           "sha256": "4a30a25c57b6d711d1ea847fbfdf04114a6674f4f5433ca721b53e0557711e9c",
           "bytes": 44325
         }
-      }
+      },
+      "under": "uniform.garrison.rare"
     },
     "wear.chest.garrison.superior": {
       "slot": "chest",
@@ -3977,7 +4047,8 @@
           "sha256": "ad47d804b54584d3db280b93855f33168b0e0be85a7c12317ab0e777a75cc8cd",
           "bytes": 49434
         }
-      }
+      },
+      "under": "uniform.garrison.superior"
     },
     "wear.chest.garrison.uncommon": {
       "slot": "chest",
@@ -4011,7 +4082,8 @@
           "sha256": "be7636b98e3f5d51bc5a67c8d7543f5f2b5077a6922c13355a30567a38a45a5f",
           "bytes": 38068
         }
-      }
+      },
+      "under": "uniform.garrison.uncommon"
     },
     "wear.gloves.garrison.common": {
       "slot": "gloves",
@@ -4162,6 +4234,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "hair_mode": "cap",
       "files": {
         "all": {
@@ -4191,6 +4264,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "hair_mode": "cap",
       "files": {
         "all": {
@@ -4222,6 +4296,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "hair_mode": "cap",
       "files": {
         "all": {
@@ -4251,6 +4326,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "hair_mode": "cap",
       "files": {
         "all": {
@@ -4289,7 +4365,8 @@
           "sha256": "d30f4452d305b18904b8a846751d7c33ecc1f46d3c05d042d7844d3d067f4283",
           "bytes": 17570
         }
-      }
+      },
+      "under": "uniform.garrison.common"
     },
     "wear.legs.garrison.rare": {
       "slot": "legs",
@@ -4322,7 +4399,8 @@
           "sha256": "b81c3862b97c8ee5c8e0f552cce6e36afd1657eca1027c54de15959841cf0a9f",
           "bytes": 25438
         }
-      }
+      },
+      "under": "uniform.garrison.rare"
     },
     "wear.legs.garrison.superior": {
       "slot": "legs",
@@ -4356,7 +4434,8 @@
           "sha256": "fd9937825b1de9218a94901510d8b357092cb645cc8b77a438bac813e94a4a44",
           "bytes": 26956
         }
-      }
+      },
+      "under": "uniform.garrison.superior"
     },
     "wear.legs.garrison.uncommon": {
       "slot": "legs",
@@ -4388,7 +4467,8 @@
           "sha256": "edc61cc72ec01dc979aef1e6ce6829734cfd6786cbc8f9e880029d1d37f4cb10",
           "bytes": 21997
         }
-      }
+      },
+      "under": "uniform.garrison.uncommon"
     },
     "wear.shoulders.garrison.common": {
       "slot": "shoulders",
@@ -4408,6 +4488,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/wear.shoulders.garrison.common@wide.glb",
@@ -4441,6 +4522,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/wear.shoulders.garrison.rare@wide.glb",
@@ -4474,6 +4556,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/wear.shoulders.garrison.superior@wide.glb",
@@ -4507,6 +4590,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
+      "covers": [],
       "files": {
         "wide": {
           "file": "parts/arsenal/wear.shoulders.garrison.uncommon@wide.glb",

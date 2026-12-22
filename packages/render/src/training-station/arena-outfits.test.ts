@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components";
+import { ARSENAL_KITS } from "@sidereal/content/crew-arsenal";
 import {
   crewStudyEquipment,
   crewStudyPartFile,
@@ -67,6 +68,9 @@ it("separates armour tiers, complete pressure kits and ordinary role clothing", 
     expect(Object.values(equipped(id)).sort()).toEqual(
       [...CREW_WARDROBE_KITS[id]].sort(),
     );
+  // New armour with a closing helmet is a pressure suit as well.
+  for (const id of Object.keys(ARSENAL_KITS))
+    if (/cordon|sapper/.test(id)) suits.add(id);
   for (const { id } of arenaOutfits.slice(1)) {
     const pieces = Object.entries(equipped(id)).map(([slot, item]) => ({
       slot,

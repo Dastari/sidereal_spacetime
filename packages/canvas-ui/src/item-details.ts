@@ -5,7 +5,11 @@ import {
   weaponCalibre,
   weaponMaxWholeShots,
 } from "@sidereal/content/weapon-ammunition";
-import { evaRating } from "@sidereal/content/crew-wardrobe";
+import {
+  ARSENAL_PARTS,
+  type ArsenalWeight,
+} from "@sidereal/content/crew-arsenal";
+import { crewWardrobeItem, evaRating } from "@sidereal/content/crew-wardrobe";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
@@ -196,6 +200,26 @@ export function gearPurpose(d: InventoryDefinition) {
   return d.equipSlot ? "Fits " + d.equipSlot + " slot" : undefined;
 }
 
+const ARSENAL_CLASS: Readonly<Record<ArsenalWeight, string>> = {
+  cloth: "Clothing, with no armour or pressure rating.",
+  light: "Light armour for scouts and patrols.",
+  medium: "Medium armour for general duty.",
+  heavy: "Heavy armour with the thickest plates.",
+};
+function arsenalDescription(d: InventoryDefinition) {
+  const part = crewWardrobeItem(d.wardrobeId ?? "")?.study?.id;
+  const arsenal = part ? ARSENAL_PARTS[part] : undefined;
+  if (!arsenal) return;
+  const { family, slot, weight } = arsenal;
+  const what =
+    slot === "back"
+      ? "A pack with secured compartments."
+      : family === "liner"
+        ? "A soft suit liner that shows at the joints under armour. No armour or pressure rating."
+        : ARSENAL_CLASS[weight];
+  return `${what} Compatible with either body type.`;
+}
+
 export function itemDescription(d: InventoryDefinition) {
   const supply = supplyEffect(d.id);
   if (supply?.kind === "reload_magazine")
@@ -216,6 +240,9 @@ export function itemDescription(d: InventoryDefinition) {
   const piece = rating && PRESSURE_PIECES[d.equipSlot ?? ""];
   if (piece)
     return `Seals the ${piece[1]}. With a visored helmet, the other sealed pieces and a jetpack it works as an EVA suit.`;
+
+  const arsenal = arsenalDescription(d);
+  if (arsenal) return arsenal;
 
   const archetype = d.characterComponentId?.split("-")[0] ?? "crew";
   return (

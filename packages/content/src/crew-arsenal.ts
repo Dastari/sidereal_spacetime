@@ -21,6 +21,12 @@ export type ArsenalPart = StudyPart & {
   set: string;
   quality: ArsenalQuality;
   weight: ArsenalWeight;
+  /** The garment that shows at the joints of a chest or legs worn without a uniform. Looks only. */
+  under?: string;
+  /** Its lights keep their own colour, whatever light colour the wearer chose. */
+  ownGlow?: boolean;
+  /** A pack that rises behind the head: long hair is worn tucked in. */
+  highPack?: boolean;
 };
 export interface ArsenalCatalogue {
   /** Folder below /assets/crew that holds the fitted packs. */

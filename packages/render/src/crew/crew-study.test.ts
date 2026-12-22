@@ -1,3 +1,4 @@
+import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { inflateSync } from "node:zlib";
@@ -519,7 +520,11 @@ describe("immutable provisional crew study", () => {
     );
     expect(snapshot.sourceCommit).toBe(CREW_STUDY.sourceCommit);
     expect(snapshot.runtimeCrewScale).toBe(0.9);
-    expect(Object.keys(CREW_STUDY.parts)).toHaveLength(124);
+    expect(
+      Object.keys(CREW_STUDY.parts).filter(
+        (id) => !Object.hasOwn(ARSENAL_PARTS, id),
+      ),
+    ).toHaveLength(124);
     expect(CREW_STUDY.parts["groom.fluffy_curls"]).toBeDefined();
     expect(CREW_STUDY.parts["groom.twin_puffs"]).toBeDefined();
     expect(CREW_STUDY.parts["groom.twin_tails"]).toBeDefined();
