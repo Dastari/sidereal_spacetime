@@ -9,6 +9,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { Scene } from "@babylonjs/core/scene";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import bar from "./signal-light-bar.json";
 
 /**
@@ -58,6 +59,12 @@ export interface SignalColours {
   right: Rgb;
   centre: Rgb;
 }
+/** The Common Watch's lamps: red on the left, blue on the right, white between. */
+export const WATCH_LAMPS: SignalColours = {
+  left: [1, 0.0103, 0.0273],
+  right: [0.00857, 0.063, 1],
+  centre: [0.905, 0.93, 1],
+};
 
 const ROWS = ["patrol", "alarm", "aim"] as const;
 const row = (state: SignalState) =>
@@ -185,6 +192,7 @@ export function createSignalBars(scene: Scene, colours: SignalColours) {
   mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.isPickable = false;
   mesh.isVisible = false;
+  mesh.metadata = { role: "effect", signalLamps: true };
   const paint = new SignalPaint(material, colours);
 
   let matrices = new Float32Array(0),

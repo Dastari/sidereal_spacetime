@@ -239,6 +239,7 @@ import type { StationInput } from "./station/station-view";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
+import { createShipLightBars } from "./prefab-ship/light-bars";
 import { droneActions } from "./station-drones/actions";
 import type { StationWaysState } from "./station-ways-link";
 export type { StationWaysState } from "./station-ways-link";
@@ -936,6 +937,12 @@ async function buildWorld(
   );
   glowOn = () => debugFeatures.snapshot().glow;
   const includeLocalGlowMesh = (mesh: AbstractMesh) => localGlow.include(mesh);
+  /** Lamps that share one mesh draw their own light into the glow. */
+  const glowLamps = (mesh: AbstractMesh) => {
+    includeLocalGlowMesh(mesh);
+    glow.referenceMeshToUseItsOwnMaterial(mesh);
+  };
+  const shipLightBars = createShipLightBars(scene, glowLamps);
   localGlow.sync();
   let flightEffects =
     !options.construction ||
@@ -2213,6 +2220,16 @@ async function buildWorld(
       undefined,
       sharedShips?.exteriorLogic?.(),
     );
+    if (
+      shipLightBars.update(
+        remoteShips?.hulls() ?? [],
+        Date.now(),
+        !!state.reducedFlash,
+      )
+    ) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
       state.mountShipId,
@@ -3265,6 +3282,7 @@ async function buildWorld(
       shipCargo?.dispose();
       objects.dispose();
       combatAim.dispose();
+      shipLightBars.dispose();
       remoteShips?.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();
