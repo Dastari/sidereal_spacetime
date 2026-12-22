@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SHIP = (ROOT / "packages/content/src/ship-themes.ts").read_text()
-FACTIONS = ("federation", "riftjack", "aurelian", "industrial", "crystalline")
+FACTIONS = ("federation", "riftjack", "aurelian", "industrial", "crystalline", "security")
 EMBLEM = dict(federation="planet", riftjack="skull", aurelian="crystal", industrial="gear", crystalline="crystal")
 
 
@@ -27,6 +27,8 @@ def lin(h):
 
 
 def faction(name):
+    if name in OWN:
+        return OWN[name]
     block = re.search(r"\n  %s: theme\((.*?)\n  \)," % name, SHIP, re.S)[1]
     vec = lambda k: tuple(float(v) for v in re.search(r"\b%s: \[([^\]]+)\]" % k, block)[1].split(","))
     num = lambda k: float(re.search(r"\b%s: ([\d.]+)" % k, block)[1])
@@ -46,7 +48,7 @@ def faction(name):
 
 
 # How light the wall plates are, against the ship's paint: public rooms are never dark, works rooms always darker.
-PLATE = dict(public=dict(riftjack=2.0), works=dict(federation=0.62, riftjack=0.85, aurelian=0.62, industrial=0.70, crystalline=0.55))
+PLATE = dict(public=dict(riftjack=2.0), works=dict(federation=0.62, riftjack=0.85, aurelian=0.62, industrial=0.70, crystalline=0.55, security=0.62))
 
 
 def works(paint, name):
@@ -68,6 +70,11 @@ def table(primary, secondary, accent, trim, metal, dark, emit_a, emit_b, a=3.0, 
     out["strength"] = dict(emit_a=a, emit_b=b)
     return out
 
+
+# Factions whose station colours were chosen by themselves, not read from their ships.
+# The Common Watch (owner-approved 2026-12-23): near-white plates, navy frames, cool white lines, amber lamps.
+OWN = dict(security=table("#d5dae2", "#182033", "#1d2436", "#5b6880", "#8d97a6", "#080a10", "#cfe0ff", "#ffffff", 1.5, 3.2, "#3f536f"))
+OWN["security"]["emit_b"] = AMBER
 
 FIXED = {
     **{f"sign:{k}": table("#eef3fb", "#10151f", c, "#c9d6e8", "#9aa3b5", "#05080f", c, "#ffffff", 0.85, 1.1) for k, c in AREAS.items()},
@@ -91,6 +98,8 @@ FIXED = {
 FIXED["safety"].update(emit_b=AMBER, strength=dict(emit_a=2.0, emit_b=3.2))
 # The Sidereal medical mark (owner-approved 2026-12-23): lit mint, printed teal.
 FIXED["medical"] = table("#e8e4dc", "#2a2f3c", "#1c7f72", "#0b0e16", "#a9b0bf", "#0b0e16", "#2ff0a4", "#2ff0a4", 1.5, 1.5)
+# The checker band of the Common Watch on pale wall plates: primary and secondary are its two colours.
+FIXED["checker"] = table("#f3f5f7", "#101728", "#101728", "#5b6880", "#8d97a6", "#080a10", "#cfe0ff", "#cfe0ff", 1.5, 1.5)
 # The tractor beam as ships have it (packages/render/src/orbital-effects.ts).
 FIXED["tractor"] = table("#e8e4dc", "#2a2f3c", "#19e9fd", "#0b0e16", "#a9b0bf", "#0b0e16", "#19e9fd", "#19e9fd", 2.6, 2.6, "#19e9fd")
 

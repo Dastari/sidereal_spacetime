@@ -73,14 +73,15 @@ interface Look {
 
 void (async () => {
   const started = performance.now(),
-    pieces = await stationPiecesFromKit(),
+    factionId = params.get("faction") ?? "federation",
+    pieces = await stationPiecesFromKit(false, factionId),
     loadedMs = performance.now() - started;
   const root = new TransformNode("station", scene),
     input = {
       id: "keystone",
       planId: plan.id,
       planRevision: plan.revision,
-      factionId: params.get("faction") ?? "federation",
+      factionId,
     };
   const view = createStationView(scene, root, input, {
       pieces,

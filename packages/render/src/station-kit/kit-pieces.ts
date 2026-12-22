@@ -13,7 +13,10 @@ import type { StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
 import { cargoBay } from "./cargo-bay";
 import type { StationKit, StationKitLayer } from "./kit-file";
+import { STATION_FIXED_PAINT_ROW, type StationKitFaction } from "./paints";
 import {
+  CHECKER_BAND,
+  checkerBand,
   floorBorder,
   floorTiles,
   glassRun,
@@ -56,10 +59,19 @@ type Kinds =
   | "roofEdge"
   | "cargoBay";
 
+/** Factions with a checker band on the inside of their walls. */
+const CHECKERED: ReadonlySet<StationKitFaction> = new Set(["security"]);
+/** In front of the plates and of the fine joints drawn on them. */
+const BAND_Y = -0.17;
+
 export function stationKitPieces(
   kit: StationKit,
   /** 1 draws the outside with its far version. */
-  options: { hullLod?: 0 | 1 } = {},
+  options: {
+    hullLod?: 0 | 1;
+    /** Whose station it is, for marks that only one faction wears. */
+    faction?: StationKitFaction;
+  } = {},
 ): Pick<StationPieceSet, Kinds> {
   /** A run of faces that look to +Y, from `start` along +X. */
   const faces = (
@@ -73,6 +85,48 @@ export function stationKitPieces(
         stretch: [stretch, 1, 1],
         layer,
       });
+  };
+  /** Two rows of squares on the pale plates of a wall, part of the same mesh. */
+  const checks = (sink: StationSink, runs: KitRun[]) => {
+    let column = 0;
+    for (const { id, at, length, stretch } of runs) {
+      const band = checkerBand(id, column),
+        plate = sink.at(at + length, 0, 0, Math.PI);
+      column += band.length / CHECKER_BAND.rows;
+      for (const dark of [false, true]) {
+        const positions: number[] = [],
+          normals: number[] = [],
+          uvs: number[] = [],
+          indices: number[] = [];
+        for (const check of band) {
+          if (check.dark !== dark) continue;
+          const n = positions.length / 3,
+            [x0, x1] = [check.x * stretch, (check.x + check.w) * stretch],
+            z0 = CHECKER_BAND.from + check.row * CHECKER_BAND.cell,
+            z1 = z0 + CHECKER_BAND.cell;
+          for (const [x, z] of [
+            [x0, z0],
+            [x1, z0],
+            [x1, z1],
+            [x0, z1],
+          ] as const) {
+            positions.push(x, BAND_Y, z);
+            normals.push(0, -1, 0);
+            uvs.push(x, z);
+          }
+          indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
+        }
+        if (indices.length)
+          plate.mesh({
+            slot: dark ? "secondary" : "primary",
+            palette: STATION_FIXED_PAINT_ROW.checker,
+            positions,
+            normals,
+            uvs,
+            indices,
+          });
+      }
+    }
   };
   /** Letters up to 3.1 m high, their middle at the origin of the sink. */
   const sectionNumber = (sink: StationSink, section: string) => {
@@ -148,13 +202,12 @@ export function stationKitPieces(
         kit.stamp(along, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
     },
     wall(sink, spec) {
-      const { length, low, seed, style, plain } = spec;
-      faces(
-        sink,
-        low
-          ? lowRun(length, seed ?? Math.round(length * 8))
-          : wallRun(length, seed ?? Math.round(length * 8), style, plain),
-      );
+      const { length, low, seed, style, plain } = spec,
+        from = seed ?? Math.round(length * 8),
+        runs = low ? lowRun(length, from) : wallRun(length, from, style, plain);
+      faces(sink, runs);
+      if (!low && options.faction && CHECKERED.has(options.faction))
+        checks(sink, runs);
     },
     wallPost(sink, { low }) {
       kit.stamp(
