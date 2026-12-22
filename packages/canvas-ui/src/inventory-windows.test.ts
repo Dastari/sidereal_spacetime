@@ -1,5 +1,6 @@
 import { drawTransferSlot, SLOT_ACCEPT, SLOT_REJECT } from "./slot-grid";
 import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
+import { provisionIconIds } from "./provision-icons";
 import { supplyIconIds } from "./supply-icons";
 import { paintChannels } from "./gear-paint";
 import {
@@ -1087,6 +1088,7 @@ test("each shipped revision has a supply glyph or a non-empty image crop, includ
       INVENTORY_DEFINITIONS.filter((d) => glyphs.has(d.id)).map((d) => d.id),
     ),
   ).toEqual(glyphs);
+  for (const id of provisionIconIds) glyphs.add(id);
   const urls = new Set(
     INVENTORY_DEFINITIONS.filter((d) => !glyphs.has(d.id)).map(
       inventoryIconUrl,

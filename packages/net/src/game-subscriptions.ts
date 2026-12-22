@@ -93,6 +93,10 @@ export const GAME_VIEW_KEYS = [
   "publishedItemDefinitions",
   "ownItemDefinitionPins",
   "componentCatalogSnapshots",
+  "ownCharacterWallet",
+  "visibleStationShops",
+  "visibleShopShelves",
+  "ownResaleOffers",
 ] as const;
 
 export function gameViewKeys(constructionReview = false) {

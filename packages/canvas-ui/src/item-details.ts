@@ -4,6 +4,7 @@ import {
   weaponCalibre,
   weaponMaxWholeShots,
 } from "@sidereal/content/weapon-ammunition";
+import { provision } from "@sidereal/content/provisions";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
@@ -151,6 +152,8 @@ export function itemDescription(d: InventoryDefinition) {
       WEAPON_CALIBRES[supply.calibreId].label +
       " equipment. One pack refills one magazine."
     );
+  const eatable = provision(d.id);
+  if (eatable) return eatable.about;
   const part = crewWardrobeItem(d.id)?.eva;
   if (part === "suit")
     return "Wear in the uniform slot with a sealed helmet and EVA jetpack for vacuum protection.";
@@ -194,11 +197,14 @@ export function itemDetails(
 ) {
   const category = itemCategory(d);
   /** Category line of the detail panel: the item's own data where it has a family. */
+  const eatable = provision(d.id);
   const label = d.category
     ? HANDHELD_LABELS[d.category] + (d.role ? " · " + d.role : "")
-    : category;
+    : eatable
+      ? d.role!
+      : category;
   const effect = supplyEffect(d.id);
-  const usable = !d.category || !!weapon || !!effect;
+  const usable = (!d.category && !eatable) || !!weapon || !!effect;
   const description = itemDescription(d);
   const values: [string, string][] = effect
     ? [
@@ -223,17 +229,19 @@ export function itemDetails(
           ["Contents", d.reservoir.liquidType],
         ]
       : (weaponStats(d.id, weapon) ??
-        (d.category
-          ? [
-              ["Use", "Not yet usable"],
-              ["Hold", d.twoHanded ? "Two hands" : "One hand"],
-            ]
-          : d.storage
+        (eatable
+          ? [["Use", "Not yet usable"]]
+          : d.category
             ? [
-                ["Grid capacity", d.storage.width + " × " + d.storage.height],
-                ["Payload", d.storage.maxMassKg + " kg"],
+                ["Use", "Not yet usable"],
+                ["Hold", d.twoHanded ? "Two hands" : "One hand"],
               ]
-            : []));
+            : d.storage
+              ? [
+                  ["Grid capacity", d.storage.width + " × " + d.storage.height],
+                  ["Payload", d.storage.maxMassKg + " kg"],
+                ]
+              : []));
   if (!weapon) {
     if (d.equipSlot) values.push(["Equipment slot", d.equipSlot]);
     values.push(["Footprint", d.width + " × " + d.height]);

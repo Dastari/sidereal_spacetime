@@ -14,6 +14,9 @@
     "./entry": "./src/entry.ts",
     "./training": "./src/training.ts",
     "./service-window": "./src/service-window.ts",
+    "./shop-parts": "./src/shop-parts.ts",
+    "./shop-window": "./src/shop-window.ts",
+    "./shop-kiosk": "./src/shop-kiosk.ts",
     "./test-ui": "./src/kit/test-ui.ts",
     "./medkit-hud": "./src/medkit-hud.ts"
   },

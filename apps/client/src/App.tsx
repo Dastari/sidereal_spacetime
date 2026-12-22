@@ -102,6 +102,11 @@ import {
 import { shipComponentIntegrity } from "./ship-hud";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
+import {
+  openStationShopService,
+  shopOfPanel,
+  shopsInReach,
+} from "./station-shop-service";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import { accountSummary, openAccountService } from "./account-service";
@@ -311,6 +316,8 @@ export default function App({
   const [burner] = useState(createAfterburnerControl);
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState("");
+  /** What the player wears, for trying clothes on in a shop. */
+  const shopLook = useRef({ look: {} as CrewAppearance, reducedMotion: false });
   const servicePanelOpen = useRef("");
   servicePanelOpen.current = furnishingEdit
     ? "furnishing-editor"
@@ -555,6 +562,15 @@ export default function App({
       canvas: () => canvas.current,
     };
     function openService(connection: NonNullable<typeof c>) {
+      const shopId = shopOfPanel(servicePanel);
+      if (shopId)
+        return openStationShopService(connection, shopId, {
+          close: closeServicePanel,
+          invalidate,
+          inventory: () => inventoryView(connection, live.current.ready),
+          look: () => shopLook.current.look,
+          reducedMotion: () => shopLook.current.reducedMotion,
+        });
       switch (servicePanel) {
         case "inventory-operations":
           return openInventoryOperations(
@@ -614,14 +630,15 @@ export default function App({
     if (!service) return;
     serviceDisplay.current = {
       ...service.display,
-      allowWalking: [
-        "eva-suit",
-        "eva-links",
-        "ship-systems",
-        "atmosphere",
-        "inventory-operations",
-        "cargo",
-      ].includes(servicePanel),
+      allowWalking:
+        [
+          "eva-suit",
+          "eva-links",
+          "ship-systems",
+          "atmosphere",
+          "inventory-operations",
+          "cargo",
+        ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
     return () => {
@@ -1010,6 +1027,7 @@ export default function App({
     () => ({ ...cosmetics, visorOpen: evaSuitRow?.helmetSealed === false }),
     [cosmetics, evaSuitRow?.helmetSealed],
   );
+  shopLook.current = { look: cosmetics, reducedMotion };
   function saveAppearance(patch: CrewAppearance) {
     const writeEpoch = connectionEpoch.current;
     // Serialize local clicks; authority still rejects stale revisions from other tabs.
@@ -1528,6 +1546,7 @@ export default function App({
           ))
           ? [{ id: "cargo", label: "Cargo manager" }]
           : []),
+        ...(ready ? shopsInReach(c) : []),
         ...(acceptedInterior && c && !c.db.ownShipAtmosphere.iter().next().done
           ? [{ id: "atmosphere", label: "Atmosphere" }]
           : []),

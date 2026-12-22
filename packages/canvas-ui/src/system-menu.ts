@@ -315,7 +315,8 @@ export function createSystemMenu(ui: CanvasUI) {
         },
         () => v.open?.(id),
         {
-          icon: serviceIcons[id] ?? "settings",
+          icon:
+            serviceIcons[id] ?? (id.startsWith("shop:") ? "store" : "settings"),
           trailingIcon: outside ? "external-link" : undefined,
           align: "start",
           fontSize: Math.min(15, h * 0.5),

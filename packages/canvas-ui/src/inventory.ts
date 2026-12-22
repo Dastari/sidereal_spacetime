@@ -22,6 +22,7 @@ import {
   type SlotStack,
 } from "./slot-grid";
 import { drawSupplyIcon } from "./supply-icons";
+import { drawProvisionIcon } from "./provision-icons";
 import { paintedIcon, paintKey } from "./gear-paint";
 import { drawGlassMedia } from "./glass-media";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
@@ -513,7 +514,7 @@ function icon(
   look?: CrewAppearance,
 ) {
   if (r.w <= 0 || r.h <= 0) return;
-  if (drawSupplyIcon(ui, r, d.id)) return;
+  if (drawSupplyIcon(ui, r, d.id) || drawProvisionIcon(ui, r, d.id)) return;
   const garment = garments.get(d.id);
   const crop =
     garment && (!d.iconUrl || d.iconUrl === garment.source)
