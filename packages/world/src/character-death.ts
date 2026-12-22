@@ -15,7 +15,9 @@
  *
  * Every step is idempotent: a respawn only happens for a stored dead row, and writes an alive row.
  */
+import { wakeOnStation } from "./station-plan-host";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import { saveCharacter } from "./character-place";
 import type world from "./index";
 import {
   conditionOf,
@@ -96,7 +98,7 @@ export function releaseForDeath(
       sprint: false,
     });
   const now = ctx.db.character.id.find(characterId);
-  if (now?.sprinting) ctx.db.character.id.update({ ...now, sprinting: false });
+  if (now?.sprinting) saveCharacter(ctx, { ...now, sprinting: false });
   if (spawnCorpse) spawnCorpseSalvage(ctx, characterId);
 }
 
@@ -251,6 +253,7 @@ export function respawnCharacter(ctx: Context, characterId: string) {
     // body stays in EVA and respawns in place.
     if (ctx.db.evaBody.characterId.find(characterId))
       evaReturnAboard(ctx, characterId);
+    wakeOnStation(ctx, characterId);
     let place: RespawnPlacement | undefined;
     try {
       place = respawnPlacement(ctx, ctx.db.character.id.find(characterId)!);
@@ -274,7 +277,7 @@ export function respawnCharacter(ctx: Context, characterId: string) {
           localY: place.y,
           sprinting: false,
         },
-        (next) => ctx.db.character.id.update(next),
+        (next) => saveCharacter(ctx, next),
       );
     }
   }

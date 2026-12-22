@@ -1,0 +1,222 @@
+import { expect, it } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { stationDeckId } from "@sidereal/sim/station-structure";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import { createStationGeometry } from "./geometry";
+import { stationRoomLayout, stationWallIsLow } from "./layout";
+import { createStationView } from "./station-view";
+import { createStationExteriors, stationRoofs } from "./exterior";
+
+const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
+function setup() {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  return { engine, scene, root: new TransformNode("ship", scene) };
+}
+/** Which way triangles wind against their normals: always one sign. */
+function winding(mesh: AbstractMesh) {
+  const p = mesh.getVerticesData("position")!,
+    n = mesh.getVerticesData("normal")!,
+    at = (data: ArrayLike<number>, i: number) =>
+      new Vector3(data[i * 3], data[i * 3 + 1], data[i * 3 + 2]),
+    index = mesh.getIndices()!;
+  const signs = new Set<number>();
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i]!, index[i + 1]!, index[i + 2]!],
+      face = Vector3.Cross(
+        at(p, b).subtract(at(p, a)),
+        at(p, c).subtract(at(p, a)),
+      );
+    signs.add(Math.sign(Vector3.Dot(face, at(n, a))));
+  }
+  return [...signs];
+}
+
+it("winds every shape the way Babylon's own box does", () => {
+  const { scene, engine } = setup();
+  const right = winding(CreateBox("box", {}, scene));
+  expect(right).toHaveLength(1);
+  const shapes = createStationGeometry(0);
+  shapes.box("primary", [0, 0, 0], [1, 2, 3]);
+  shapes.at(3, 4, 5, 0.7).box("dark", [0, 0, 0], [1, 2, 3]);
+  shapes.plate(
+    "metal",
+    [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ],
+    0,
+  );
+  shapes.drum("trim", [0, 0, 0], 1, 2);
+  expect(winding(shapes.build("shapes", scene)!)).toEqual(right);
+  engine.dispose();
+});
+
+it("gives every wall and opening of a room one side facing in", () => {
+  const station = stationStructure("keystone", 1)!;
+  const { sides, room } = stationRoomLayout(station, "atrium")!;
+  expect(room.polygon).toHaveLength(4);
+  expect(sides).toHaveLength(4);
+  expect(sides.flatMap(({ posts }) => posts)).toHaveLength(4);
+  for (const { normal, at } of sides)
+    expect(
+      normal[0] * (134 - at[0]) + normal[1] * (80 - at[1]),
+    ).toBeGreaterThan(0);
+});
+
+it("cuts the walls between the player and the camera, from both rooms", () => {
+  const wall = (normal: [number, number]) => ({
+    normal,
+    at: [10, 0] as [number, number],
+  });
+  // Camera to the west, wall on x = 10.
+  expect(stationWallIsLow(wall([1, 0]), [12, 0], [-1, 0])).toBe(true);
+  expect(stationWallIsLow(wall([-1, 0]), [12, 0], [-1, 0])).toBe(true);
+  expect(stationWallIsLow(wall([1, 0]), [8, 0], [-1, 0])).toBe(false);
+  expect(stationWallIsLow(wall([0, 1]), [8, 5], [-1, 0])).toBe(false);
+});
+
+it("shows the rooms in view, opens doors for people and shuts them again", () => {
+  const { scene, root, engine } = setup();
+  const view = createStationView(scene, root, KEYSTONE);
+  const heard: number[] = [];
+  view.rooms.onVisible((ids) => heard.push(ids.size));
+  const look = (x: number, y: number, dt = Infinity, deck = 2) =>
+    view.update({
+      deck,
+      player: [x, y],
+      toCamera: [-0.9, 0.43],
+      people: [{ deck, x, y }],
+      dt,
+    });
+  expect(look(134, 90)).toBe(true);
+  expect(view.rooms.visible.has("atrium")).toBe(true);
+  expect(look(134, 90)).toBe(false);
+  expect(heard).toHaveLength(2);
+  const { draws, triangles } = view.stats();
+  expect(draws).toBeLessThan(300);
+  expect(triangles).toBeLessThan(600_000);
+  // The gallery above looks down into the hall through the void.
+  look(110, 80, Infinity, 3);
+  const door = station()
+    .decks.get(2)!
+    .openings.find(({ kind }) => kind === "sliding")!;
+  const [mx, my] = [(door.a[0] + door.b[0]) / 2, (door.a[1] + door.b[1]) / 2];
+  look(mx + 0.5, my + 0.5);
+  const leaf = scene.meshes.find(
+    ({ name }) => name === `station-door:${door.id}`,
+  )!;
+  expect(leaf.isEnabled(false)).toBe(false);
+  view.dispose();
+  expect(scene.meshes).toHaveLength(0);
+  engine.dispose();
+});
+const station = () => stationStructure("keystone", 1)!;
+
+it("keeps one walking frame while no door changes", () => {
+  const { scene, root, engine } = setup();
+  const view = createStationView(scene, root, KEYSTONE);
+  const deck = stationDeckId("k", 2),
+    middle = [{ deck: 2, x: 134, y: 80 }];
+  const frame = view.walkFrame(deck, middle);
+  expect(frame).toBeDefined();
+  expect(view.walkFrame(deck, [{ deck: 2, x: 134.4, y: 80 }])).toBe(frame);
+  expect(view.walkFrame(stationDeckId("other", 2), middle)).toBeUndefined();
+  engine.dispose();
+});
+
+it("draws the outside only for people who are not in it", () => {
+  const { scene, engine } = setup();
+  const roofs = stationRoofs(station()).map(({ room }) => room.id);
+  expect(roofs).toContain("h1");
+  const camera = new FreeCamera("c", new Vector3(110, 200, -70), scene);
+  const outside = createStationExteriors(scene);
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  const near = () =>
+    scene.meshes.filter((mesh) => mesh.isEnabled()).map(({ name }) => name);
+  const show = (inside?: string) =>
+    outside.update([pose], { x: 0, y: 0 }, inside, camera, 720);
+  expect(show()).toBe(true);
+  expect(show()).toBe(false);
+  expect(near()).toContain("station-exterior:shell");
+  expect(near()).not.toContain("station-exterior:far");
+  outside.setOpenRoofs("k", new Set(["h1"]));
+  show();
+  expect(near()).not.toContain("station-exterior:roof:h1");
+  camera.position.y = 9000;
+  camera.computeWorldMatrix();
+  show();
+  expect(near()).toEqual(["station-exterior:far"]);
+  show("k");
+  expect(near()).toEqual([]);
+  outside.update([], { x: 0, y: 0 }, undefined, camera, 720);
+  expect(scene.meshes).toHaveLength(0);
+  engine.dispose();
+});
+
+it("covers the station with roofs once, and glass over the Atrium", () => {
+  const roofs = stationRoofs(station()),
+    covering = (x: number, y: number) =>
+      roofs
+        .filter(
+          ({ rect }) =>
+            x > rect[0] && x < rect[2] && y > rect[1] && y < rect[3],
+        )
+        .map(({ room }) => room.id);
+  for (let x = 0.5; x < 220; x += 3)
+    for (let y = 0.5; y < 138; y += 3) {
+      const built = station().plan.rooms.some(
+        ({ rect }) => x > rect[0] && x < rect[2] && y > rect[1] && y < rect[3],
+      );
+      expect(covering(x, y), `${x},${y}`).toHaveLength(built ? 1 : 0);
+    }
+  expect(covering(134, 80)).toEqual(["v-atrium"]);
+});
+
+it("shows the real room through open glass from near by, and glow from afar", () => {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(100, 90, -190), scene);
+  const synced: string[][] = [];
+  const outside = createStationExteriors(scene, {
+    crew: () => ({
+      sync: (people) => void synced.push(people.map(({ id }) => id)),
+      frame() {},
+      meshes: () => [],
+      dispose() {},
+    }),
+  });
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  const from = (x: number, y: number) => {
+    outside.update([pose], { x: 0, y: 0 }, undefined, camera, 720, { x, y });
+    return scene.meshes
+      .filter((mesh) => mesh.isEnabled())
+      .map(({ name }) => name);
+  };
+  let drawn = from(100, 200);
+  expect([...outside.roomsSeen("k")]).toEqual([]);
+  expect(drawn).toContain("station-exterior:glow:wharf");
+  expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  drawn = from(100, 160);
+  expect(drawn).toContain("station-exterior:clear:wharf");
+  expect(drawn).not.toContain("station-exterior:glow:wharf");
+  expect(drawn).toContain("station:wharf:floor");
+  expect(drawn).toContain("station:arrivals:floor");
+  expect(drawn.some((name) => name.startsWith("station:security"))).toBe(false);
+  // The whole view, station only, against the budget of 300.
+  expect(drawn.length).toBeLessThan(120);
+  outside.syncPeople([{ id: "ann", stationId: "k" } as never]);
+  outside.syncPeople([]);
+  expect(synced).toEqual([["ann"], []]);
+  drawn = from(100, 200);
+  expect(drawn.some((name) => name.startsWith("station:"))).toBe(false);
+  engine.dispose();
+});

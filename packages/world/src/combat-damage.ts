@@ -15,6 +15,7 @@
  * Structure hits (walls, hull, glass, hatches) are recorded on the impact row only: prefab ships
  * have no pressure/breach model, and per-tile hull hp is deferred.
  */
+import { stationDeckOf } from "./station-visit";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
 import type world from "./index";
@@ -68,6 +69,7 @@ export function characterTargets(
 ): CharacterTarget[] {
   if (!actor.shipId) return [];
   const own = ctx.db.constructionLocation.characterId.find(actor.id);
+  const stationDeck = stationDeckOf(ctx, actor.id);
   const targets: CharacterTarget[] = [];
   let count = 0;
   for (const other of ctx.db.character.by_ship.filter(actor.shipId)) {
@@ -80,6 +82,7 @@ export function characterTargets(
       ctx.db.constructionStairWalk.characterId.find(other.id)
     )
       continue;
+    if (stationDeckOf(ctx, other.id) !== stationDeck) continue;
     const location = ctx.db.constructionLocation.characterId.find(other.id);
     if (
       !!own !== !!location ||

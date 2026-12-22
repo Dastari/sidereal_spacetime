@@ -365,6 +365,56 @@ describe("pilot-intent-guard (#230)", () => {
     ).toBe("occupy-station");
   });
 
+  // The world step stamps its own start. A command that was already waiting then runs
+  // afterwards with an earlier timestamp and reads state newer than itself.
+  it("accepts a command that waited behind a world step, and names one whose input expired", () => {
+    const waited = (micros: bigint, step = 1_000_000n) => {
+      const f = makeFixture(1_000_000n - micros);
+      (f.ctx.db as any).simulationWindow = makeTable("id", [
+        { id: 0, last: step },
+      ]);
+      return f;
+    };
+    for (const micros of [50_001n, 85_000n, 207_000n, 300_000n])
+      expect(
+        prefabPowerReady(waited(micros).ctx, "ship-wren"),
+        `${micros}`,
+      ).toBe(true);
+
+    const late = waited(300_001n);
+    expect(prefabPowerReady(late.ctx, late.shipId)).toBe(false);
+    expect(classifyPilotIntentRejection(late.ctx, late.charId)).toBe(
+      "late-command",
+    );
+    // Seat, access, lease and power still come first.
+    const refused = [
+      (f: typeof late) => (f.tables.station.rows[0]!.occupantId = undefined),
+      (f: typeof late) => (f.tables.inputControl.rows.length = 0),
+      (f: typeof late) => (f.ctx.sender = OTHER),
+      (f: typeof late) =>
+        (f.tables.shipPowerState.rows[0]!.corePowered = false),
+      (f: typeof late) =>
+        f.tables.shipSystemsDirty.rows.push({ shipId: f.shipId }),
+    ];
+    for (const spoil of refused) {
+      const f = waited(300_001n);
+      spoil(f);
+      expect(classifyPilotIntentRejection(f.ctx, f.charId)).toBe(
+        "occupy-station",
+      );
+    }
+    const unpowered = waited(85_000n);
+    unpowered.tables.shipPowerState.rows[0]!.corePowered = false;
+    expect(prefabPowerReady(unpowered.ctx, unpowered.shipId)).toBe(false);
+    // After the clock was set back, the last step lies before the solve: no evidence.
+    const rewound = waited(85_000n, 915_000n);
+    expect(prefabPowerReady(rewound.ctx, rewound.shipId)).toBe(false);
+    expect(classifyPilotIntentRejection(rewound.ctx, rewound.charId)).toBe(
+      "occupy-station",
+    );
+    expect(late.totalWrites()).toBe(0);
+  });
+
   // An idle ship's solve changes nothing, so its row keeps an older tick than the
   // shared clock. Its age is that of the last fleet step, never that of the row.
   it("ages an unchanged power row from the exact last fleet step", () => {
