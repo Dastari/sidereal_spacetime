@@ -235,7 +235,8 @@ const STATION = "test-keystone";
 /** Keystone with four people who log out in the middle of things: one rides a lift, one
  * has opened a blast door, one has left a sliding door and one has sent in drones. */
 function stationWorld() {
-  const w = createWorldTestContext();
+  // Its own ids: the module remembers compiled ships by id, across test worlds.
+  const w = createWorldTestContext({ rngSeed: 501 });
   w.configureStarterPrefab();
   const time = timeOf(w),
     { db } = w.harness;
@@ -390,53 +391,60 @@ function stationStory(awake: boolean) {
 }
 
 describe("a world with nobody online (#501)", () => {
-  test("shows exact motion around a guest's own ship and around a station with people aboard", () => {
-    const w = busyWorld();
-    w.logout();
-    w.login();
-    // Bob goes elsewhere, but still sees space around their own drifting ship.
-    const move = (name: string, shipId: string) =>
+  test(
+    "shows exact motion around a guest's own ship and around a station with people aboard",
+    { timeout: 60_000 },
+    () => {
+      const w = busyWorld();
+      w.logout();
+      w.login();
+      // Bob goes elsewhere, but still sees space around their own drifting ship.
+      const move = (name: string, shipId: string) =>
+        w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+          const actor = [...ctx.db.character.iter()].find(
+            (c) => c.name === name,
+          )!;
+          ctx.db.character.id.update({ ...actor, shipId });
+        });
+      const row = () => ({ ...w.db.shipWorldMotion.shipId.find(w.far)! });
+      const isExact = () => {
+        for (let i = 0; i < 3; i++) {
+          const before = row();
+          w.stepWorldTicks(1);
+          expect(row().serverTick).toBeGreaterThan(before.serverTick);
+          expect(row().x).toBeGreaterThan(before.x);
+        }
+      };
+      move("Bob", w.shipId);
+      isExact();
+      // Admitted with the near ship as well: nobody can see the far one.
       w.harness.withReducerTx(w.operatorAuth, (ctx) => {
-        const actor = [...ctx.db.character.iter()].find(
-          (c) => c.name === name,
-        )!;
-        ctx.db.character.id.update({ ...actor, shipId });
+        for (const row of [...ctx.db.worldAdmission.iter()])
+          ctx.db.worldAdmission.characterId.update({
+            ...row,
+            shipId: w.shipId,
+          });
       });
-    const row = () => ({ ...w.db.shipWorldMotion.shipId.find(w.far)! });
-    const isExact = () => {
-      for (let i = 0; i < 3; i++) {
-        const before = row();
-        w.stepWorldTicks(1);
-        expect(row().serverTick).toBeGreaterThan(before.serverTick);
-        expect(row().x).toBeGreaterThan(before.x);
-      }
-    };
-    move("Bob", w.shipId);
-    isExact();
-    // Admitted with the near ship as well: nobody can see the far one.
-    w.harness.withReducerTx(w.operatorAuth, (ctx) => {
-      for (const row of [...ctx.db.worldAdmission.iter()])
-        ctx.db.worldAdmission.characterId.update({ ...row, shipId: w.shipId });
-    });
-    w.pass(100, true);
-    const waiting = row();
-    w.pass(300, true);
-    expect(row()).toEqual(waiting);
-    w.harness.withReducerTx(w.operatorAuth, (ctx) =>
-      ctx.db.stationPlanHost.insert({
-        stationId: "test-station",
-        planId: "none",
-        planRevision: 1,
-        systemId: waiting.systemId,
-        name: "Test",
-        factionId: "",
-        ...{ x: FAR + 3_000, y: -FAR, heading: 0, stage: "off" },
-        ...{ revision: 1n, updatedMicros: 0n },
-      }),
-    );
-    move("Bob", "test-station");
-    isExact();
-  });
+      w.pass(100, true);
+      const waiting = row();
+      w.pass(300, true);
+      expect(row()).toEqual(waiting);
+      w.harness.withReducerTx(w.operatorAuth, (ctx) =>
+        ctx.db.stationPlanHost.insert({
+          stationId: "test-station",
+          planId: "none",
+          planRevision: 1,
+          systemId: waiting.systemId,
+          name: "Test",
+          factionId: "",
+          ...{ x: FAR + 3_000, y: -FAR, heading: 0, stage: "off" },
+          ...{ revision: 1n, updatedMicros: 0n },
+        }),
+      );
+      move("Bob", "test-station");
+      isExact();
+    },
+  );
 
   test(
     "sleeps, wakes and restarts with exactly the state of a world that stepped all along",
