@@ -2,7 +2,7 @@
 /**
  * Wardrobe items on a player in the real game renderer (crew.html). Review only.
  *
- *   node scripts/prefab-render-harness/wardrobe-capture.mjs JOBS.json OUT [--port 5407] [--tile 360x560]
+ *   node scripts/prefab-render-harness/wardrobe-capture.mjs JOBS.json OUT [--port 5407] [--tile 360x560] [--backdrop r,g,b]
  *
  * JOBS: [{ name, body, wear: [inventory definition ids], hand?, hair?, views?: ["front"|"q"|"back"|"game"|"gameback"], poses?: [{ name, motion?, aim?, walk?, sprint?, visor?, ms?, view? }] }]
  * Writes OUT/<name>_<view or pose>.png and OUT/metrics.json (triangles, draw calls, console problems).
@@ -108,6 +108,8 @@ for (const j of jobs) {
     const err = await js("window.__crewError || ''");
     if (err) throw Error(err);
     await js("document.getElementById('hud').style.display='none'");
+    const backdrop = opt("--backdrop");
+    if (backdrop) await js(`window.__crewScene.clearColor.set(${backdrop},1)`);
     opened = search;
   }
   logs = [];
@@ -127,9 +129,9 @@ for (const j of jobs) {
     await js(
       `window.__crew.motion(${JSON.stringify(p.motion) ?? "undefined"})`,
     );
-    // Weapon drawn and pointed ahead (the crew member faces -Y).
+    // Weapon drawn and pointed ahead (angle 0 is ahead).
     await js(
-      `window.__crew.state.combat=${p.aim ? "{active:true,drawn:true,angle:-Math.PI/2,range:8}" : "undefined"}`,
+      `window.__crew.state.combat=${p.aim ? "{active:true,drawn:true,angle:0,range:8}" : "undefined"}`,
     );
     await js(`window.__crew.walk(${p.walk ?? 0}, ${!!p.sprint})`);
     await js(`window.__crew.visor(${!!p.visor})`);
