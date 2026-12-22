@@ -69,6 +69,7 @@ import { tintCabinBounce } from "./orbital-bounce";
 import { bakeOrbitalDeckLighting, berthDye } from "./orbital-deck-light";
 import { orbitalDressing, resolveOrbitalDecor } from "./orbital-dressing";
 import { panelLayer } from "./panel-coating";
+import { shipPatternLayer } from "./ship-pattern";
 import { coatingUV, orbitalSurface } from "./orbital-surface";
 import { setMeshRole } from "../mesh-roles";
 
@@ -795,7 +796,10 @@ export async function buildAuthoredTemplateView(
         material.emissiveColor.multiplyInPlace(tint);
       } else if (colour) material.albedoColor.copyFromFloats(...colour);
     };
+    const patterns = banks.map(() => shipPatternLayer(doc));
     const applyTheme = (theme: ShipThemeId, initial = false) => {
+      for (const [i, b] of banks.entries())
+        patterns[i](b.loaded.meshes, SHIP_THEMES[theme].pattern);
       const { emit_a, emit_b, primary, secondary } = SHIP_THEMES[theme].slots;
       const gunmetal = primary.colour.map(
         (v, i) => v * 0.25 + secondary.colour[i] * 0.75,

@@ -14,6 +14,7 @@ import { createFederationFleetAccessDoors } from "./federation-fleet-access";
 import { fleetAsset } from "./fleet-test-assets";
 import { configureShipBatches, type PaintSpan } from "./ship-palette";
 import { createPrefabShipView } from "./ship-view";
+import { PATTERN_ATTRIBUTE, PatternPaint } from "../surface-pattern";
 
 const runtime = fileURLToPath(
   new URL("../../../../assets/runtime/", import.meta.url),
@@ -67,6 +68,13 @@ function setup() {
     slots,
     inkOnDark: [0.2, 0.7, 0.1],
     inkOnLight: [0.1, 0.02, 0.3],
+    pattern: {
+      kind: "checker",
+      a: [1, 0.5, 0],
+      b: [0, 0.5, 1],
+      rows: 2,
+      cell: { ship: 0.5, drone: 0.04, crew: 0.0625, station: 0.25 },
+    },
   };
   const engine = new NullEngine();
   engines.push(engine);
@@ -103,8 +111,21 @@ function colours(root: TransformNode) {
   return rows;
 }
 
+/** For each painted material with pattern marks: whether its two colours are shown now. */
+function patterns(root: TransformNode) {
+  const shown = new Map<string, boolean>();
+  for (const mesh of root.getChildMeshes()) {
+    const marks = mesh.getVerticesData(PATTERN_ATTRIBUTE);
+    const paint =
+      mesh.material?.pluginManager?.getPlugin<PatternPaint>("PatternPaint");
+    if (paint && marks?.some((v, i) => i % 3 === 2 && v > 0))
+      shown.set(mesh.material!.name, !!paint.mean());
+  }
+  return [...shown.values()];
+}
+
 it.each(FEDERATION_FLEET.map((doc) => [doc.name, doc] as const))(
-  "a faction table repaints all of %s, and Federation comes back exactly",
+  "a faction table repaints all of %s under its pattern, and Federation comes back exactly",
   async (_, doc) => {
     const scene = setup();
     const view = await createPrefabShipView(scene, doc, {
@@ -119,8 +140,10 @@ it.each(FEDERATION_FLEET.map((doc) => [doc.name, doc] as const))(
     expect([
       ...new Set(same.map((r) => r.name).filter((name) => !SAME.test(name))),
     ]).toEqual([]);
+    expect(patterns(view.root)).toContain(true);
     view.setTheme("federation");
     expect(colours(view.root)).toEqual(before);
+    expect(patterns(view.root)).not.toContain(true);
     view.dispose();
   },
   60000,
