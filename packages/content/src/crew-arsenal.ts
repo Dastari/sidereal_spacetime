@@ -10,6 +10,8 @@ import clothing from "./crew-arsenal-clothing.catalog.json";
 import looks from "./crew-arsenal-looks.catalog.json";
 import standard from "./crew-arsenal-standard.catalog.json";
 import epics from "./crew-arsenal-epics.catalog.json";
+import { factionIssueCatalogues, type CheckBand } from "./faction-issue";
+import type { ShipThemeId } from "./ship-themes";
 
 /**
  * Clothing and armour made after the pinned crew study. Each art lane owns one catalogue here, with
@@ -34,24 +36,36 @@ export type ArsenalPart = StudyPart & {
   ownGlow?: boolean;
   /** A pack that rises behind the head: long hair is worn tucked in. */
   highPack?: boolean;
+  /** The faction whose people are issued it. It keeps that faction's colours on every wearer. */
+  issue?: ShipThemeId;
+  /** Where the faction's check pattern goes. */
+  check?: CheckBand;
 };
 export interface ArsenalCatalogue {
   /** Folder below /assets/crew that holds the fitted packs. */
   revision: string;
   parts: Readonly<Record<string, ArsenalPart>>;
 }
-export const ARSENAL_CATALOGUES: readonly ArsenalCatalogue[] = [
+const RELEASED: readonly ArsenalCatalogue[] = [
   armor as unknown as ArsenalCatalogue,
   standard as unknown as ArsenalCatalogue,
   looks as unknown as ArsenalCatalogue,
   clothing as unknown as ArsenalCatalogue,
   epics as unknown as ArsenalCatalogue,
 ];
-export const ARSENAL_PARTS: Readonly<Record<string, ArsenalPart>> =
-  Object.assign({}, ...ARSENAL_CATALOGUES.map((c) => c.parts));
+const partsOf = (
+  catalogues: readonly ArsenalCatalogue[],
+): Readonly<Record<string, ArsenalPart>> =>
+  Object.assign({}, ...catalogues.map((c) => c.parts));
+export const ARSENAL_CATALOGUES: readonly ArsenalCatalogue[] = [
+  ...RELEASED,
+  ...factionIssueCatalogues(partsOf(RELEASED)),
+];
+export const ARSENAL_PARTS = partsOf(ARSENAL_CATALOGUES);
 
+// Faction issue uses the files of released pieces, so only those have packs.
 const PACKS: ReadonlyMap<string, string> = new Map(
-  ARSENAL_CATALOGUES.flatMap((c) =>
+  RELEASED.flatMap((c) =>
     Object.values(c.parts).flatMap((part) =>
       Object.values(part.files).map(({ file }): [string, string] => [
         file,
