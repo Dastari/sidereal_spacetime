@@ -83,3 +83,14 @@ describe.each(LEGENDARY_GUNS.map((g) => [g.id, g] as const))("%s", (id, g) => {
     }
   });
 });
+
+it("moves the Shearline's cutting line together with its steel edge", () => {
+  const glb = asset(
+    crewStudyUrl(CREW_STUDY.items["item.legend_cb1_shearline"].files.lod0.file),
+  );
+  const { nodes } = JSON.parse(
+    glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8"),
+  ) as { nodes: { name: string; children?: number[] }[] };
+  const edge = nodes.find((n) => n.name === "part.edge")!;
+  expect(edge.children?.map((i) => nodes[i].name)).toContain("part.line");
+});

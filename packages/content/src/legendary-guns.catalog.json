@@ -1,6 +1,6 @@
 {
   "revision": "legendary-guns-r001",
-  "sourceCommit": "98a89e412773ee5a014ad75729ef1029539e42a5",
+  "sourceCommit": "a89ab6f9a5b4b71542c141bffb64cee1c19429b5",
   "items": {
     "item.legend_hr12_bailiff": {
       "class": "pistol",
@@ -2057,8 +2057,8 @@
       "files": {
         "lod0": {
           "file": "items/legend_cb1_shearline.glb",
-          "sha256": "775d3f864e59efed9ef65186835989e6d9b3d77a070dc0e567fa0cf4c89b487c",
-          "bytes": 145708,
+          "sha256": "fbbde0cb398f435e97401d32fb6a12f3b183ffdb67ccb58fa8883f68f368784d",
+          "bytes": 145716,
           "tris": 2284
         },
         "lod1": {
