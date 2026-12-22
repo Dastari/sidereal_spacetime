@@ -9,10 +9,14 @@
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import type { StationPlan } from "@sidereal/content/station-plan";
+import {
+  berthOpensToSpace,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
 import {
   STATION_DOCKING,
   assignBerth,
+  BERTH_REFUSAL_TEXT,
   berthFrame,
   berthHoldsShip,
   berthOffers,
@@ -144,6 +148,7 @@ const freshClaim = (
   berthId: "",
   wantedBerthId,
   entryId: "",
+  kind: "",
   characterId,
   phase: "hold",
   collarM: 0,
@@ -171,6 +176,7 @@ function reserve(ctx: Context, claim: BerthClaim, fit: BerthFit): BerthClaim {
     berthKey: `${claim.stationId}/${fit.berthId}`,
     berthId: fit.berthId,
     entryId: fit.entryId,
+    kind: fit.kind,
     phase: "assigned",
     collarM: fit.collarM,
     shiftM: fit.shiftM,
@@ -295,14 +301,18 @@ export function requestStationBerth(
   if (old && old.phase !== "hold" && old.phase !== "assigned")
     fail("Your ship is still at its berth");
   const ship = shipDockingProfile(binding);
-  if (!ship.airlocks.length)
+  const wanted = shipBerths(plan).find(({ id }) => id === args.berthId);
+  if (wanted?.kind === "cargo") {
+    if (!ship.cargoDoors?.length) fail(BERTH_REFUSAL_TEXT["no-cargo-door"]);
+  } else if (!ship.airlocks.length)
     fail("This ship has no airlock that can open to a station");
   const open = berthOffers(plan, ship, {
     taken: new Set(),
     closed: new Set(),
   }).filter(
-    ({ berthId, state }) =>
-      state !== "unfit" && (!args.berthId || berthId === args.berthId),
+    ({ berthId, kind, state }) =>
+      state !== "unfit" &&
+      (args.berthId ? berthId === args.berthId : kind !== "cargo"),
   );
   if (!open.length)
     fail(
@@ -368,9 +378,16 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
     throw new SenderError("Your ship is not docked");
   const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
   const plan = host && planOf(ctx.db, host);
-  if (host && plan && someoneBetween(ctx, plan, claim, binding))
+  if (
+    host &&
+    plan &&
+    claim.kind !== "cargo" &&
+    someoneBetween(ctx, plan, claim, binding)
+  )
     fail(
-      claim.collarM ? "Someone is in the collar" : "Someone is in the doorway",
+      claim.kind === "bay"
+        ? "Someone is in the doorway"
+        : "Someone is in the collar",
     );
   const { revision } = save(ctx, claim, {
     phase: "releasing",
@@ -656,7 +673,12 @@ function stepClaim(
         return;
       }
       // Both doors open together, once. Later the crew may shut theirs.
-      if (!claim.doorOpened && commandDoor(ctx, binding, claim.entryId, "open"))
+      // A cargo door opens to space: that is for the crew to do.
+      if (
+        claim.kind !== "cargo" &&
+        !claim.doorOpened &&
+        commandDoor(ctx, binding, claim.entryId, "open")
+      )
         save(ctx, claim, { doorOpened: true });
       return;
     }
@@ -670,9 +692,15 @@ function stepClaim(
       }
       const push = releaseMove(f, target),
         t = elapsed - D.collarSeconds;
-      if (berth.kind === "bay") hold(ctx, host, motion, still(target));
-      else hold(ctx, host, motion, t > 0 ? clampPose(push, t) : still(target));
-      if (t >= (berth.kind === "bay" ? 0 : push.seconds)) {
+      // Only a collar pushes. From a cargo bay that would be into the next lane.
+      const free = berthOpensToSpace(berth.kind);
+      hold(
+        ctx,
+        host,
+        motion,
+        t > 0 && !free ? clampPose(push, t) : still(target),
+      );
+      if (t >= (free ? 0 : push.seconds)) {
         zeroShipPilotInputs(ctx, claim.shipId);
         save(ctx, claim, { phase: "departing", phaseMicros: now(ctx) });
       }
@@ -719,8 +747,9 @@ export function tryStepAshore(
   entry: ReturnType<typeof evaExitThrough> & object,
 ): "none" | "stay" | "ashore" {
   const claim = berthClaimOf(ctx.db, actor.shipId);
-  if (!claim || !berthHoldsShip(claim.phase)) return "none";
-  const bay = claim.collarM === 0;
+  if (!claim || !berthHoldsShip(claim.phase) || claim.kind === "cargo")
+    return "none";
+  const bay = claim.kind === "bay";
   // The other doors of a ship at a collar open to space. In a bay every door has floor outside.
   if (!bay && entry.id !== claim.entryId) return "none";
   if (claim.phase !== "docked" || !claim.collarOut) return "stay";

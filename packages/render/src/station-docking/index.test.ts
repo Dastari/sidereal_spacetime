@@ -79,7 +79,7 @@ it("runs green to a cargo bay, amber on hold, and stands still with reduced moti
       .levels()
       .filter(({ kind }) => kind === "ring")
       .map(({ signal }) => signal),
-  ).toEqual(["hold", "hold", "hold"]);
+  ).toEqual(["hold", "hold", "hold", "hold"]);
 });
 
 it("shows a ship on its way to a collar only the two lamps of its frame and the gate", () => {

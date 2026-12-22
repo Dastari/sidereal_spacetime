@@ -26,6 +26,7 @@ import {
   motionInStation,
   motionInWorld,
   releaseMove,
+  stationToWorld,
   shipBerths,
   shipDockProfile,
   type BerthFit,
@@ -318,4 +319,56 @@ it("tells the boards about every berth, and names no ship that has only a reserv
   expect(of("N3")).toMatchObject({ state: "docked", shipName: "Wren" });
   expect(of("H1")).toMatchObject({ tone: "bad", lines: ["Closed"] });
   expect(of("H2")).toMatchObject({ state: "leaving" });
+});
+
+describe("the large cargo bay", () => {
+  const ship = (id: string) => {
+    const doc = prefabById(id)!;
+    const model = prefabEvaModel(
+      doc,
+      prefabComponentCatalogFor("ship-components-v1@4"),
+    );
+    return { model, profile: shipDockProfile(model, doc.sizeClass) };
+  };
+  it("takes every ship with a cargo door alongside, clear of the station and the people lane", () => {
+    for (const id of [
+      "fed.m.wayfarer",
+      "fed.m.wayfarer-fleet",
+      "fed.m.heron-fleet",
+      "fed.l.kestrel-fleet",
+      "fed.l.albatross-fleet",
+    ]) {
+      const { model, profile } = ship(id);
+      const result = fitBerth(plan, "C1", profile);
+      if (!result.ok) throw Error(`${id}: ${result.code}`);
+      const { pose, entryId, kind } = result.fit;
+      const door = model.entries.find((entry) => entry.id === entryId)!;
+      const at = (p: readonly [number, number]) =>
+        stationToWorld(pose, [p[0], p[1]]);
+      expect(kind).toBe("cargo");
+      expect(door.airlock).toBe(false);
+      expect(at(door.hatch)[0]).toBeCloseTo(41);
+      const ys = profile.hull.map((p) => at(p)[1]);
+      expect(Math.min(...ys)).toBeCloseTo(149);
+      expect(Math.max(...ys)).toBeLessThan(175);
+    }
+  });
+  it("sends a ship without a cargo door to a collar, and nobody there unasked", () => {
+    const { profile } = ship("fed.s.wren");
+    expect(fitBerth(plan, "C1", profile)).toEqual({
+      ok: false,
+      code: "no-cargo-door",
+    });
+    const only = berthOffers(plan, ship("fed.m.heron-fleet").profile, {
+      taken: new Set(
+        shipBerths(plan)
+          .map(({ id }) => id)
+          .filter((id) => id !== "C1"),
+      ),
+      closed: new Set(),
+    });
+    expect(only.find(({ berthId }) => berthId === "C1")!.state).toBe("free");
+    expect(assignBerth(only)).toBeUndefined();
+    expect(assignBerth(only, "C1")).toBe("C1");
+  });
 });

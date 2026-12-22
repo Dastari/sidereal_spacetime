@@ -6,6 +6,8 @@ import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
   berthHoldsShip,
+  shipDockProfile,
+  withWorkingDoors,
   type BerthTraffic,
   type ShipDockProfile,
 } from "@sidereal/sim/station-docking";
@@ -47,8 +49,9 @@ export function openToStationAir(
   const claim = berthClaimOf(db, shipId);
   return (
     !!claim &&
+    claim.kind !== "cargo" &&
     (claim.phase === "docked" || claim.phase === "releasing") &&
-    (claim.collarM === 0 || claim.entryId === entryId)
+    (claim.kind === "bay" || claim.entryId === entryId)
   );
 }
 
@@ -67,21 +70,18 @@ export function berthTraffic(
   return { taken, closed };
 }
 
-/** The ship's hull and the airlocks that can really be opened. */
+/** The ship's hull and the outer doors that can really be opened. */
 export function shipDockingProfile(
   binding: ShipPrefabBinding,
 ): ShipDockProfile {
   const doors = new Set(binding.logic?.doors.map(({ doorId }) => doorId));
-  return {
-    shipClass: binding.doc.sizeClass,
-    hull: binding.eva.hull.flatMap((part) => part.outline.outer),
-    airlocks: binding.eva.entries.filter(
-      (entry) => entry.airlock && doors.has(entry.id),
-    ),
-  };
+  return withWorkingDoors(
+    shipDockProfile(binding.eva, binding.doc.sizeClass),
+    (id) => doors.has(id),
+  );
 }
 
-/** The held ships of a station, for `berthPassages` and `berthBoarding`. */
+/** The held ships of a station that people can walk to, for `berthPassages` and `berthBoarding`. */
 export function berthedShips(
   tables: ClaimDb &
     Partial<Pick<Db, "constructionInstance" | "shipLogicState">>,
@@ -93,10 +93,10 @@ export function berthedShips(
     return ships;
   const db = { constructionInstance, shipLogicState };
   for (const claim of tables.stationBerthClaim.by_station.filter(stationId)) {
-    if (!berthHoldsShip(claim.phase)) continue;
+    if (!berthHoldsShip(claim.phase) || claim.kind === "cargo") continue;
     const binding = shipPrefabBinding(db, claim.shipId);
     if (!binding) continue;
-    const bay = claim.collarM === 0;
+    const bay = claim.kind === "bay";
     ships.push({
       shipId: claim.shipId,
       berthId: claim.berthId,
@@ -120,7 +120,7 @@ export function stationWalkerInDoor(
   entry: { hatch: readonly number[]; normal: readonly number[] },
 ): boolean {
   const claim = berthClaimOf(ctx.db, shipId);
-  if (claim?.phase !== "docked") return false;
+  if (claim?.phase !== "docked" || claim.kind === "cargo") return false;
   const pose = { x: claim.toX, y: claim.toY, heading: claim.toHeading };
   for (const { x, y } of stationPeople(ctx, claim.stationId)) {
     const p = stationToShip(pose, [x, y]),

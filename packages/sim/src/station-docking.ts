@@ -5,10 +5,11 @@
  * Station frame: metres, +X east and +Y north as in the station plan. A ship pose in that frame uses
  * the same heading as `@sidereal/sim/eva` (`forward = (-sin h, cos h)`).
  */
-import type {
-  StationBerth,
-  StationPlan,
-  StationPoint,
+import {
+  berthOpensToSpace,
+  type StationBerth,
+  type StationPlan,
+  type StationPoint,
 } from "@sidereal/content/station-plan";
 import type { EvaEntry, EvaShipModel } from "./eva";
 import { rotate, wrapAngle } from "./eva";
@@ -45,6 +46,8 @@ export const STATION_DOCKING = {
   /** Clear space around a ship in a bay: to the side walls and to the two ends (m). */
   baySideM: 1,
   bayEndM: 2,
+  /** A ship at a cargo bay waits this far from the mouth, measured at its widest part (m). */
+  cargoGapM: 5,
   /** The clamps hold the ship still, then the collar needs this long to extend or retract (s). */
   collarSeconds: 2.5,
   /** Clamped motion: average speed and time limits (m/s, s). */
@@ -72,7 +75,7 @@ export interface CaptureBox {
 }
 const deg = Math.PI / 180;
 /** A ship at a collar has room to turn, so the clamps finish that for the pilot; in a bay it must fit. */
-export const CAPTURE: Record<"collar" | "gate" | "bay", CaptureBox> = {
+export const CAPTURE: Record<DockKind, CaptureBox> = {
   collar: {
     outM: 18,
     inM: 2,
@@ -97,11 +100,20 @@ export const CAPTURE: Record<"collar" | "gate" | "bay", CaptureBox> = {
     speedMs: 3,
     spinRadS: 0.25,
   },
+  // The station's beams steady a ship that stops in front of the bay.
+  cargo: {
+    outM: 8,
+    inM: 2,
+    sideM: 10,
+    headingRad: 35 * deg,
+    speedMs: 3,
+    spinRadS: 0.25,
+  },
 };
 
 export type ShipClass = StationBerth["maxClass"];
 const CLASS_RANK: Record<ShipClass, number> = { S: 0, M: 1, L: 2, XL: 3 };
-export type DockKind = "collar" | "gate" | "bay";
+export type DockKind = "collar" | "gate" | "bay" | "cargo";
 
 export interface StationPose {
   x: number;
@@ -119,7 +131,18 @@ export interface ShipDockProfile {
   /** Hull outline points in the ship frame. */
   hull: readonly StationPoint[];
   airlocks: readonly Pick<EvaEntry, "id" | "hatch" | "normal">[];
+  /** Doors large enough for crates. Only a cargo bay asks for one. */
+  cargoDoors?: ShipDockProfile["airlocks"];
 }
+/** Only the doors that the ship's own controls can open. */
+export const withWorkingDoors = (
+  ship: ShipDockProfile,
+  works: (doorId: string) => boolean,
+): ShipDockProfile => ({
+  ...ship,
+  airlocks: ship.airlocks.filter(({ id }) => works(id)),
+  cargoDoors: ship.cargoDoors?.filter(({ id }) => works(id)),
+});
 export function shipDockProfile(
   model: Pick<EvaShipModel, "hull" | "entries">,
   shipClass: ShipClass,
@@ -128,6 +151,7 @@ export function shipDockProfile(
     shipClass,
     hull: model.hull.flatMap((part) => part.outline.outer),
     airlocks: model.entries.filter((entry) => entry.airlock),
+    cargoDoors: model.entries.filter((entry) => !entry.airlock),
   };
 }
 
@@ -210,16 +234,21 @@ const from = (f: BerthFrame, along: number, out: number): StationPoint => [
 export interface BerthFit {
   berthId: string;
   kind: DockKind;
-  /** The ship's own airlock that is used. */
+  /** The ship's own door that is used: an airlock, at a cargo bay the cargo door. */
   entryId: string;
   /** Where the held ship stands, in the station frame. */
   pose: StationPose;
-  /** Collar length and slide along the wall (m). Zero in a bay. */
+  /** Collar length and slide along the wall (m). Zero where there is no collar. */
   collarM: number;
   shiftM: number;
 }
 export type BerthRefusal =
-  "no-such-berth" | "too-big" | "kept-for-large" | "no-airlock" | "no-room";
+  | "no-such-berth"
+  | "too-big"
+  | "kept-for-large"
+  | "no-airlock"
+  | "no-cargo-door"
+  | "no-room";
 export type BerthFitResult =
   { ok: true; fit: BerthFit } | { ok: false; code: BerthRefusal };
 
@@ -228,6 +257,8 @@ export const BERTH_REFUSAL_TEXT: Record<BerthRefusal, string> = {
   "too-big": "Too small for your ship",
   "kept-for-large": "Kept for large ships",
   "no-airlock": "Your ship has no airlock",
+  "no-cargo-door":
+    "Your ship has no working cargo door. Dock at a collar and move crates by hand",
   "no-room": "Your ship does not fit",
 };
 
@@ -252,7 +283,7 @@ function slotHalf(plan: StationPlan, berth: StationBerth) {
   const group = new Set(berthGroup(plan, berth.id));
   let half = Infinity;
   for (const other of shipBerths(plan)) {
-    if (group.has(other.id) || other.kind === "bay") continue;
+    if (group.has(other.id) || berthOpensToSpace(other.kind)) continue;
     const f = berthFrame(plan, other);
     if (dot(f.out, own.out) < 0.99) continue;
     const d: StationPoint = [f.at[0] - own.at[0], f.at[1] - own.at[1]];
@@ -272,6 +303,7 @@ export function fitBerth(
   const size = CLASS_RANK[ship.shipClass],
     max = CLASS_RANK[berth.maxClass];
   if (size > max) return { ok: false, code: "too-big" };
+  if (berth.kind === "cargo") return fitCargo(plan, berth, ship);
   // One small ship must never take the only place a large one can use.
   if (berth.lane !== "refit" && max >= CLASS_RANK.L && size < CLASS_RANK.L)
     return { ok: false, code: "kept-for-large" };
@@ -330,6 +362,37 @@ function fitCollar(
   return best ? { ok: true, fit: best } : { ok: false, code: "no-room" };
 }
 
+/** Alongside the bay, the cargo door in front of the middle of its mouth. */
+function fitCargo(
+  plan: StationPlan,
+  berth: StationBerth,
+  ship: ShipDockProfile,
+): BerthFitResult {
+  const door = ship.cargoDoors?.[0];
+  if (!door || !ship.hull.length) return { ok: false, code: "no-cargo-door" };
+  const f = berthFrame(plan, berth);
+  const heading = wrapAngle(
+    Math.atan2(-f.out[1], -f.out[0]) -
+      Math.atan2(door.normal[1], door.normal[0]),
+  );
+  const near = Math.min(
+    ...ship.hull.map((p) => dot(rotate(p, heading), f.out)),
+  );
+  const hatch = rotate(door.hatch, heading);
+  const spot = from(f, -dot(hatch, f.along), STATION_DOCKING.cargoGapM - near);
+  return {
+    ok: true,
+    fit: {
+      berthId: berth.id,
+      kind: "cargo",
+      entryId: door.id,
+      pose: { x: spot[0], y: spot[1], heading },
+      collarM: 0,
+      shiftM: 0,
+    },
+  };
+}
+
 function fitBay(
   plan: StationPlan,
   berth: StationBerth,
@@ -383,6 +446,7 @@ function fitBay(
 export type BerthState = "free" | "taken" | "closed";
 export interface BerthOffer {
   berthId: string;
+  kind: DockKind;
   state: BerthState | "unfit";
   /** Why it cannot be used, in words. */
   note: string;
@@ -411,17 +475,19 @@ export function berthOffers(
   ship: ShipDockProfile,
   traffic: BerthTraffic,
 ): BerthOffer[] {
-  return shipBerths(plan).map(({ id }) => {
+  return shipBerths(plan).map(({ id, kind }) => {
     const fit = fitBerth(plan, id, ship);
     if (!fit.ok)
       return {
         berthId: id,
+        kind,
         state: "unfit",
         note: BERTH_REFUSAL_TEXT[fit.code],
       };
     const state = berthState(plan, id, traffic);
     return {
       berthId: id,
+      kind,
       state,
       note: state === "free" ? "" : state === "taken" ? "Taken" : "Closed",
     };
@@ -430,7 +496,8 @@ export function berthOffers(
 
 /**
  * The berth traffic control gives: the one asked for, else the first free one. `undefined` means
- * wait. A ship that fits nowhere is refused before this is asked.
+ * wait. A ship that fits nowhere is refused before this is asked. A cargo bay is only for ships that
+ * ask for it: nobody can walk off there.
  */
 export function assignBerth(
   offers: readonly BerthOffer[],
@@ -438,7 +505,7 @@ export function assignBerth(
 ): string | undefined {
   const free = offers.filter(({ state }) => state === "free");
   if (wanted) return free.find(({ berthId }) => berthId === wanted)?.berthId;
-  return free[0]?.berthId;
+  return free.find(({ kind }) => kind !== "cargo")?.berthId;
 }
 
 // ------------------------------------------------------------------ clamps
@@ -619,7 +686,7 @@ export function collarFloor(
   f: BerthFrame,
   fit: Pick<BerthFit, "kind" | "collarM" | "shiftM">,
 ): StationPoint[][] {
-  if (fit.kind === "bay") return [];
+  if (berthOpensToSpace(fit.kind)) return [];
   const { porchDepthM: d, porchHalfM: w, tubeHalfM: h } = STATION_DOCKING;
   const box = (a0: number, a1: number, o0: number, o1: number) => [
     from(f, a0, o0),
@@ -639,7 +706,7 @@ export function inCollar(
   p: StationPoint,
   marginM = 0,
 ) {
-  if (fit.kind === "bay") return false;
+  if (berthOpensToSpace(fit.kind)) return false;
   const D = STATION_DOCKING;
   const d: StationPoint = [p[0] - f.at[0], p[1] - f.at[1]];
   const out = dot(d, f.out),

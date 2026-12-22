@@ -18,6 +18,8 @@ export const stationBerthClaim = table(
     /** A berth the pilot asked for by name; empty means any. */
     wantedBerthId: t.string(),
     entryId: t.string(),
+    /** collar, gate, bay or cargo; empty while the ship waits. */
+    kind: t.string(),
     characterId: t.string(),
     phase: t.string(),
     collarM: t.f64(),

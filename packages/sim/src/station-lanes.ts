@@ -2,11 +2,12 @@
  * Pure geometry and meaning of a station's ship lanes (issue #490): the way to a berth and back, the
  * lamps beside it, what they show, and the approach helper's words.
  */
-import type {
-  StationBerth,
-  StationLane,
-  StationPlan,
-  StationPoint,
+import {
+  berthOpensToSpace,
+  type StationBerth,
+  type StationLane,
+  type StationPlan,
+  type StationPoint,
 } from "@sidereal/content/station-plan";
 import { wrapAngle } from "./eva";
 import {
@@ -222,7 +223,7 @@ export function berthLamps(plan: StationPlan) {
 }
 /** Half the width of a berth's frame along the wall (m). */
 export function berthHalfM(plan: StationPlan, berth: StationBerth) {
-  if (berth.kind !== "bay") return STATION_DOCKING.porchHalfM + 1;
+  if (!berthOpensToSpace(berth.kind)) return STATION_DOCKING.porchHalfM + 1;
   const [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === berth.room)!.rect;
   return (Math.abs(berth.normal[0]) > 0.5 ? y1 - y0 : x1 - x0) / 2 - 1;
 }
@@ -407,13 +408,20 @@ export function approachAdvice(
   if (!route || !berth || !fit) return say("lane", "Fly to your berth.");
   const lit = !!berth.approachLights;
   if (viewer.phase === "clamping")
-    return say("clamps", "Hands off. The clamps have your ship.");
+    return say(
+      "clamps",
+      berth.kind === "cargo"
+        ? "Hands off. The beams steady your ship."
+        : "Hands off. The clamps have your ship.",
+    );
   if (viewer.phase === "docked")
     return say(
       "docked",
-      berth.kind === "bay"
-        ? `Landed in ${berth.id}. Leave by the airlock.`
-        : `Docked at ${berth.id}. The way out is open.`,
+      berth.kind === "cargo"
+        ? `Held at ${berth.id}. Open the cargo door to unload.`
+        : berth.kind === "bay"
+          ? `Landed in ${berth.id}. Leave by the airlock.`
+          : `Docked at ${berth.id}. The way out is open.`,
     );
   if (viewer.phase === "releasing")
     return say("leave", "Letting go. Wait for the white light.");
@@ -460,7 +468,14 @@ export function approachAdvice(
   }
   const problem = captureProblem(f, fit, ship);
   if (!problem)
-    return say("steady", "Good. The clamps take over.", straight, o.sideM);
+    return say(
+      "steady",
+      fit.kind === "cargo"
+        ? "Good. The beams take over."
+        : "Good. The clamps take over.",
+      straight,
+      o.sideM,
+    );
   if (speedMs > Math.max(box.speedMs, straight / 3))
     return say(
       "slow",

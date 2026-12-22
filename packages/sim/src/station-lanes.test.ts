@@ -82,8 +82,12 @@ describe("lamps", () => {
           lane.width / 2 - 2,
         );
     }
-    expect(new Set(lamps.map((l) => l.laneId))).toEqual(new Set(["freight"]));
-    expect(new Set(lamps.map((l) => l.berthId))).toEqual(new Set(["", "ORE"]));
+    expect(new Set(lamps.map((l) => l.laneId))).toEqual(
+      new Set(["freight", "cargo"]),
+    );
+    expect(new Set(lamps.map((l) => l.berthId))).toEqual(
+      new Set(["", "ORE", "C1"]),
+    );
     // Every other berth has two lamps in its frame, and no more.
     const frames = berthLamps(plan);
     for (const berth of shipBerths(plan)) {
@@ -105,12 +109,14 @@ describe("lamps", () => {
     const { turnOffM } = berthRoute(plan, "ORE")!;
     const shown = (x: (l: (typeof lamps)[0]) => boolean) =>
       new Set(lamps.filter(x).map((l) => lampSignal(l, signals, true).signal));
-    expect(shown((l) => !l.berthId && l.s < turnOffM)).toEqual(
-      new Set(["inbound"]),
-    );
-    expect(shown((l) => !l.berthId && l.s > turnOffM + 5)).toEqual(
-      new Set(["idle"]),
-    );
+    expect(
+      shown((l) => l.laneId === "freight" && !l.berthId && l.s < turnOffM),
+    ).toEqual(new Set(["inbound"]));
+    expect(
+      shown(
+        (l) => l.laneId !== "freight" || (!l.berthId && l.s > turnOffM + 5),
+      ),
+    ).toEqual(new Set(["idle"]));
     expect(shown((l) => l.berthId === "ORE")).toEqual(new Set(["inbound"]));
   });
   it("stay quiet for a ship that goes to a collar; its frame lamps show green", () => {
@@ -172,7 +178,13 @@ describe("lamps", () => {
     expect(lampLevel("closed", 0, 3)).toBe(1);
   });
   it("has a gate on every lane and hold rings from the plan", () => {
-    expect(laneGates(plan).map((g) => g.letter)).toEqual(["A", "F", "S", "S"]);
+    expect(laneGates(plan).map((g) => g.letter)).toEqual([
+      "A",
+      "F",
+      "S",
+      "S",
+      "F",
+    ]);
     expect(laneGates(plan)[0]!.at).toEqual([-137, 186]);
     expect(holdRings(plan, plan.lanes[1])[0]!.id).toBe("hold-freight");
   });

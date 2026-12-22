@@ -21,6 +21,7 @@ import {
   motionInStation,
   shipBerths,
   shipDockProfile,
+  withWorkingDoors,
   stationOutlineDistance,
   worldToStation,
   type BerthTraffic,
@@ -55,12 +56,11 @@ function profileOf(db: Db, shipId: string): ShipDockProfile | null {
       doc = id ? prefabById(id, row.appearanceRevision) : undefined;
     profile = null;
     if (models && doc) {
-      const all = shipDockProfile(models.eva, doc.sizeClass),
-        doors = new Set(models.logic?.doors.map(({ doorId }) => doorId));
-      profile = {
-        ...all,
-        airlocks: all.airlocks.filter(({ id }) => doors.has(id)),
-      };
+      const doors = new Set(models.logic?.doors.map(({ doorId }) => doorId));
+      profile = withWorkingDoors(
+        shipDockProfile(models.eva, doc.sizeClass),
+        (id) => doors.has(id),
+      );
     }
     profiles.set(key, profile);
   }
@@ -174,7 +174,9 @@ function berthsForWalker(db: Db, host: Host, plan: StationPlan) {
     const openEntries = new Set(
       [...doors].filter(([, open]) => open).map(([id]) => id),
     );
-    const bay = row.collarM === 0;
+    const kind = plan.berths.find(({ id }) => id === row.berthId)?.kind;
+    if (!kind || kind === "cargo") continue;
+    const bay = kind === "bay";
     // The collar's door, as the server chose it for this berth.
     const fit = fitBerth(plan, row.berthId, profile);
     const entryId = fit.ok ? fit.fit.entryId : "";

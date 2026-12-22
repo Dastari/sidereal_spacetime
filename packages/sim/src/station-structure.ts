@@ -7,6 +7,7 @@
  */
 import {
   KEYSTONE_PLAN,
+  berthOpensToSpace,
   stationDoorPassable,
   stationPlanErrors,
   type StationDoorKind,
@@ -240,7 +241,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
 
   const mouths = new Map(
     plan.berths
-      .filter(({ kind }) => kind === "bay")
+      .filter(({ kind }) => berthOpensToSpace(kind))
       .map(({ room, at }) => [room, at]),
   );
 
@@ -322,7 +323,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
         ...plan.berths
           .filter(
             (b) =>
-              b.kind !== "bay" &&
+              !berthOpensToSpace(b.kind) &&
               b.wing === wing.id &&
               rooms.get(b.room)!.deck === number,
           )
@@ -395,7 +396,7 @@ export function compileStation(plan: StationPlan): CompiledStation {
     });
   }
   for (const { id, kind, wing: wingId, room, normal, at } of plan.berths) {
-    if (kind === "bay") continue;
+    if (berthOpensToSpace(kind)) continue;
     const wing = wings.get(wingId)!,
       { deck } = rooms.get(room)!,
       half = BERTH_HATCH_M / 2,

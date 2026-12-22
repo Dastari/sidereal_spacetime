@@ -10,7 +10,11 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import {
+  berthOpensToSpace,
+  type StationPlan,
+  type StationPoint,
+} from "@sidereal/content/station-plan";
 import {
   STATION_DOCKING,
   berthFrame,
@@ -204,7 +208,7 @@ export function stationLights(plan: StationPlan) {
       laneId: ring.lane ?? "",
     });
   for (const berth of shipBerths(plan)) {
-    if (berth.kind !== "bay") continue;
+    if (!berthOpensToSpace(berth.kind)) continue;
     const f = berthFrame(plan, berth),
       half = berthHalfM(plan, berth);
     const steady = { kind: "steady" } as const;
@@ -619,7 +623,7 @@ function createStation(scene: Scene, plan: StationPlan) {
   const numbers = createNumbers(plan, scene, root);
   const collars = new Map(
     shipBerths(plan)
-      .filter(({ kind }) => kind !== "bay")
+      .filter(({ kind }) => !berthOpensToSpace(kind))
       .map((berth) => [
         berth.id,
         createCollar(
