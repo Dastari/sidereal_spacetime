@@ -37,7 +37,10 @@ export function createStationVessel(
   scene: Scene,
   parent: TransformNode,
   input: StationInput,
-  options: Parameters<typeof createStationView>[3] = {},
+  options: Parameters<typeof createStationView>[3] & {
+    /** The computer's clock, for review pages that step time themselves. */
+    localMs?: () => number;
+  } = {},
 ) {
   let live = false;
   const view = createStationView(scene, parent, input, {
@@ -51,7 +54,13 @@ export function createStationVessel(
             doors: doorsNearPeople(view.station, at),
           }),
   });
-  const ways = createStationWaysLink(scene, parent, view.station, input.id);
+  const ways = createStationWaysLink(
+    scene,
+    parent,
+    view.station,
+    input.id,
+    options.localMs,
+  );
   const people = (
     state: StationSceneState,
     displayed: Displayed,
@@ -106,6 +115,9 @@ export function createStationVessel(
     ground: () => (live ? ways.ground() : undefined),
     heightOf: (x: number, y: number, z: number) =>
       live ? ways.heightOf({ x, y }, z) : z,
+    carry: <T extends { localX: number; localY: number; elevationM?: number }>(
+      items: readonly T[],
+    ) => (live ? ways.carry(items) : items),
     walkFrame(state: StationSceneState, displayed: Displayed, dt: number) {
       if (live) return ways.walkFrame(dt);
       const deck = deckOf(state);

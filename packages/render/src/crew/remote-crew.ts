@@ -618,8 +618,9 @@ export function createRemoteCrew(
       show: boolean,
       options: {
         reducedMotion?: boolean;
-        /** The floor under a walker where it is drawn: stairs and lift cabins. */
-        heightOf?: (x: number, y: number, z: number) => number;
+        /** The floor under a walker where it is drawn: stairs and lift cabins.
+         * Undefined while that floor itself is not drawn. */
+        heightOf?: (x: number, y: number, z: number) => number | undefined;
       } = {},
     ) {
       if (disposed) return;
@@ -631,7 +632,11 @@ export function createRemoteCrew(
       const { heightOf } = options;
       const grounded = <T extends { x: number; y: number; z: number }>(
         at: T,
-      ) => (heightOf ? { ...at, z: heightOf(at.x, at.y, at.z) } : at);
+      ): T | undefined => {
+        if (!heightOf) return at;
+        const z = heightOf(at.x, at.y, at.z);
+        return z === undefined ? undefined : { ...at, z };
+      };
       for (const entry of entries.values()) {
         const { crew } = entry;
         const accepted = entry.operator?.stationary
@@ -664,6 +669,10 @@ export function createRemoteCrew(
           marker.setEnabled(visible && entry.motion.ready);
           if (!visible || !entry.motion.ready) continue;
           const sampled = grounded(entry.motion.sample(t, pose));
+          if (!sampled) {
+            marker.setEnabled(false);
+            continue;
+          }
           const d = accepted
             ? {
                 ...sampled,
@@ -692,6 +701,11 @@ export function createRemoteCrew(
         entry.label?.setEnabled(visible);
         if (!visible) continue;
         const sampled = grounded(entry.motion.sample(t, pose));
+        if (!sampled) {
+          crew.root.setEnabled(false);
+          entry.label?.setEnabled(false);
+          continue;
+        }
         const d = accepted
           ? {
               ...sampled,

@@ -11,13 +11,9 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
-import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { Scene } from "@babylonjs/core/scene";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import {
@@ -27,19 +23,20 @@ import {
 } from "@sidereal/canvas-ui/station-lift";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { createArenaCrew } from "@sidereal/render/crew-arena";
-import { createStationWaysView } from "@sidereal/render/station-ways-view";
+import { createStationVessel } from "../../packages/render/src/station/vessel";
 import { arenaOutfits } from "@sidereal/render/training-station";
 import { callStationLift } from "@sidereal/sim/station-lift";
-import { visibleStationRooms } from "@sidereal/sim/station-visibility";
+import {
+  stationDeckElevation,
+  stationDeckId,
+} from "@sidereal/sim/station-structure";
 import {
   liftOf,
-  stationHeight,
   stationLiftInReach,
   stationPlaceRooms,
   type StationWalker,
 } from "@sidereal/sim/station-ways";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
-import { stationWaysPassages } from "@sidereal/sim/station-ways-passages";
 
 const query = new URLSearchParams(location.search);
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
@@ -68,124 +65,18 @@ shadows.usePercentageCloserFiltering = true;
 sun.autoUpdateExtends = true;
 
 const world = new StationWaysDouble();
-const { ways, station } = world,
+const { ways } = world,
   { plan } = ways;
 const root = new TransformNode("station", scene);
-const view = createStationWaysView(scene, ways, "main", root);
-
-// Floors and walls belong to the kit and core lanes. Here they are plain slabs.
-const slabs = plan.wings[0]!.decks.map((number) => {
-  const deck = station.decks.get(number)!;
-  const paint = (name: string, color: string, alpha = 1) => {
-    const material = new PBRMaterial(`${name} ${number}`, scene);
-    material.metallic = 0.1;
-    material.roughness = 0.8;
-    material.alpha = alpha;
-    material.albedoColor = Color3.FromHexString(color).toLinearSpace();
-    const mesh = CreateBox(`${name} ${number}`, {}, scene);
-    mesh.parent = root;
-    mesh.position.y = deck.elevationM;
-    mesh.material = material;
-    mesh.receiveShadows = true;
-    return mesh;
-  };
-  return {
-    number,
-    deck,
-    key: "",
-    floor: paint("floor", "#4d5a68"),
-    line: paint("tile line", "#38434f"),
-    wall: paint("wall", "#8d98a4"),
-    rail: paint("rail", "#a9b3bd"),
-  };
-});
-const put = (mesh: Mesh, boxes: Matrix[]) => {
-  mesh.setEnabled(boxes.length > 0);
-  if (!boxes.length) return;
-  const data = new Float32Array(boxes.length * 16);
-  boxes.forEach((m, i) => m.copyToArray(data, i * 16));
-  mesh.thinInstanceSetBuffer("matrix", data, 16, false);
-  mesh.thinInstanceRefreshBoundingInfo(true);
-};
-const slab = (
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  z0: number,
-  z1: number,
-) =>
-  Matrix.Scaling(x1 - x0, z1 - z0, y1 - y0).multiply(
-    Matrix.Translation((x0 + x1) / 2, (z0 + z1) / 2, -(y0 + y1) / 2),
-  );
-function drawRooms(
-  rooms: ReadonlySet<string>,
-  shown: number,
-  at: { x: number; y: number },
-  towards: [number, number],
-) {
-  for (const s of slabs) {
-    const on = s.number <= shown;
-    const near = `${Math.round(at.x / 2)},${Math.round(at.y / 2)}`;
-    const key = `${on}|${[...rooms].sort().join()}|${near}|${towards.map((v) => v.toFixed(1))}`;
-    if (key === s.key) continue;
-    s.key = key;
-    const seen = on ? s.deck.rooms.filter((r) => rooms.has(r.id)) : [];
-    const floors = seen.flatMap((r) =>
-      r.floors.map((p) => {
-        const xs = p.map((q) => q[0]),
-          ys = p.map((q) => q[1]);
-        return [
-          Math.min(...xs),
-          Math.min(...ys),
-          Math.max(...xs),
-          Math.max(...ys),
-        ] as const;
-      }),
-    );
-    put(
-      s.floor,
-      floors.map((r) => slab(...r, -0.3, 0)),
-    );
-    const lines: Matrix[] = [];
-    for (const [x0, y0, x1, y1] of floors) {
-      for (let x = Math.ceil(x0 / 2) * 2; x < x1; x += 2)
-        lines.push(slab(x - 0.02, y0, x + 0.02, y1, 0, 0.004));
-      for (let y = Math.ceil(y0 / 2) * 2; y < y1; y += 2)
-        lines.push(slab(x0, y - 0.02, x1, y + 0.02, 0, 0.004));
-    }
-    put(s.line, lines);
-    const walls: Matrix[] = [],
-      rails: Matrix[] = [];
-    for (const w of on ? s.deck.walls : []) {
-      if (!w.rooms.some((id) => id && rooms.has(id))) continue;
-      const mx = (w.a[0] + w.b[0]) / 2,
-        my = (w.a[1] + w.b[1]) / 2;
-      const alongX = Math.abs(w.a[1] - w.b[1]) < 0.01;
-      // A wall steps down when the player stands behind it, seen from the camera.
-      const off = alongX
-        ? (my - at.y) * Math.sign(towards[1] || 1)
-        : (mx - at.x) * Math.sign(towards[0] || 1);
-      const faces = Math.abs(alongX ? towards[1] : towards[0]) > 0.3;
-      const high =
-        w.kind === "rail" ? 1 : faces && off > -0.2 && off < 9 ? 0.4 : 3;
-      const half = w.kind === "rail" ? 0.04 : 0.125;
-      (w.kind === "rail" ? rails : walls).push(
-        slab(
-          Math.min(w.a[0], w.b[0]) - half,
-          Math.min(w.a[1], w.b[1]) - half,
-          Math.max(w.a[0], w.b[0]) + half,
-          Math.max(w.a[1], w.b[1]) + half,
-          0,
-          high,
-        ),
-      );
-    }
-    put(s.wall, walls);
-    put(s.rail, rails);
-  }
-}
-
+/** The world's time of this frame, as the clock of this computer. */
+let drawnNow = world.now;
+const stationId = "review";
+const vessel = createStationVessel(
+  scene,
+  root,
+  { id: stationId, planId: plan.id, planRevision: plan.revision },
+  { localMs: () => Number(drawnNow) / 1000 },
+);
 // ---- People ----
 const outfit = (id: string) => arenaOutfits.find((o) => o.id === id)!.gear;
 type Actor = {
@@ -414,11 +305,31 @@ function frame(time: number) {
     now = world.now - BigInt(Math.round((ticked - time) * 1e6)),
     dt = Math.max(1e-3, time - drawnAt);
   drawnAt = time;
+  drawnNow = now;
+  const own = world.people.get(following)!,
+    from = actors.find((a) => a.id === following)!.before,
+    state = {
+      constructionDeckId: stationDeckId(stationId, own.deck),
+      localX: own.x,
+      localY: own.y,
+      stationWays: { visit: following, deck: own.deck, ...world.rows() },
+    },
+    displayed = {
+      localX: from.x + (own.x - from.x) * part,
+      localY: from.y + (own.y - from.y) * part,
+      heading: 0,
+    };
+  vessel.begin(state, displayed, dt);
+  const standing = vessel.standing(displayed)!;
   for (const a of actors) {
     const to = world.people.get(a.id)!,
       x = a.before.x + (to.x - a.before.x) * part,
       y = a.before.y + (to.y - a.before.y) * part;
-    const height = stationHeight(ways, world.live, { ...to, x, y }, now);
+    // Somebody else's stored height waits for the arrival while a cabin moves.
+    const height =
+      a.id === following
+        ? standing
+        : (vessel.heightOf(x, y, stationDeckElevation(plan, to.deck)) ?? -99);
     if (a.id === following && drawnAt > 0.2)
       worst.heightStep = Math.max(
         worst.heightStep,
@@ -445,53 +356,18 @@ function frame(time: number) {
   }
   const me = actors.find((a) => a.id === following)!,
     place = world.people.get(following)!;
-  const doors = stationWaysPassages(
-    station,
-    world.live,
-    world.doors.keys(),
-    undefined,
-  ).doors;
-  // On a stair both ends are in view; in a shut cabin nothing outside it is.
-  const rooms = new Set<string>();
-  const own = stationPlaceRooms(ways, world.live, place);
-  const stair = ways.stairs.get(place.link);
-  if (stair)
-    for (const { deck } of stair.link.stops)
-      for (const id of visibleStationRooms(station, deck, me.x, me.y, doors))
-        rooms.add(id);
-  else if (own.length)
-    for (const id of visibleStationRooms(
-      station,
-      place.deck,
-      me.x,
-      me.y,
-      doors,
-    ))
-      rooms.add(id);
-  for (const id of own) rooms.add(id);
+  camera.target.set(me.x, me.height + 1.08, -me.y);
+  vessel.update(state, displayed, camera, dt);
+  const { visible } = vessel.station.rooms;
   for (const a of actors) {
     if (a === me) continue;
     const other = world.people.get(a.id)!,
       theirs = stationPlaceRooms(ways, world.live, other);
     a.crew.show(
       (!!place.link && place.link === other.link) ||
-        theirs.some((r) => rooms.has(r)),
+        theirs.some((r) => visible.has(r)),
     );
   }
-  const towards: [number, number] = [
-    Math.cos(camera.alpha),
-    -Math.sin(camera.alpha),
-  ];
-  view.update(world.live, now, {
-    wing: "main",
-    x: me.x,
-    y: me.y,
-    height: me.height,
-    camera: towards,
-    rooms,
-  });
-  drawRooms(rooms, view.shownDeck!, me, towards);
-  camera.target.set(me.x, me.height + 1.08, -me.y);
   scene.render();
   worst.draws = Math.max(worst.draws, counters.drawCallsCounter.current);
   ui.invalidate();

@@ -3606,10 +3606,7 @@ export default function App({
       groundItems:
         deliverInterior && ready && c && stationVisit
           ? [...c.db.visibleGroundItems.iter()].filter(
-              (item) =>
-                item.instanceId === stationVisit.stationId &&
-                item.deckId ===
-                  stationDeckId(stationVisit.stationId, stationVisit.deck),
+              (item) => item.instanceId === stationVisit.stationId,
             )
           : deliverInterior && ready && c
             ? groundItemsForScene(

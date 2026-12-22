@@ -141,6 +141,27 @@ export function createStationWaysLink(
     }
     rows = next;
   }
+  /** The stored height waits for the arrival while a cabin moves. */
+  const floorAt = (at: At, storedZ: number) =>
+    settleStationWalk(
+      station,
+      received,
+      {
+        deck: Math.round(storedZ / plan.deckPitchM) + ways.zeroDeck,
+        x: at.x,
+        y: at.y,
+      },
+      now,
+    ).z;
+  const shaftUnder = (x: number, y: number) =>
+    [...ways.shafts.values()].find(({ link }) => {
+      const [px, py] = stationToWing(
+          plan.wings.find(({ id }) => id === link.wing)!,
+          [x, y],
+        ),
+        [x0, y0, x1, y1] = link.rect;
+      return px >= x0 && px <= x1 && py >= y0 && py <= y1;
+    });
   const doorsSeen = () => {
     const open = new Set<string>();
     for (const id of live.openRows) {
@@ -192,19 +213,37 @@ export function createStationWaysLink(
     },
     /** The steps under the feet on a stair; nothing on a flat floor. */
     ground: () => stationStairGround(ways, feet.linkId),
-    /** The floor under somebody else, from where they are drawn. Their stored
-     * height waits for the arrival while a cabin moves. */
-    heightOf: (at: At, storedZ: number) =>
-      settleStationWalk(
-        station,
-        received,
-        {
-          deck: Math.round(storedZ / plan.deckPitchM) + ways.zeroDeck,
-          x: at.x,
-          y: at.y,
-        },
-        now,
-      ).z,
+    /** The floor under somebody else, from where they are drawn, or undefined
+     * while that deck is not drawn. */
+    heightOf(at: At, storedZ: number) {
+      const z = floorAt(at, storedZ);
+      return shown === undefined || stationShownDeck(ways, z) <= shown
+        ? z
+        : undefined;
+    },
+    /** Loose things: those in a cabin travel with it, those on a deck that is not
+     * drawn are left out. The same array while neither happens. */
+    carry<T extends { localX: number; localY: number; elevationM?: number }>(
+      items: readonly T[],
+    ): readonly T[] {
+      let changed = false;
+      const out: T[] = [];
+      for (const item of items) {
+        const stored = item.elevationM ?? 0,
+          elevationM = floorAt({ x: item.localX, y: item.localY }, stored);
+        if (shown !== undefined && stationShownDeck(ways, elevationM) > shown) {
+          changed = true;
+          continue;
+        }
+        // Only a cabin moves things; on the slope of a stair they lie as stored.
+        const carried =
+          Math.abs(elevationM - stored) > 1e-6 &&
+          !!shaftUnder(item.localX, item.localY);
+        if (carried) changed = true;
+        out.push(carried ? { ...item, elevationM } : item);
+      }
+      return changed ? out : items;
+    },
     passages: (): StationPassages =>
       stationWaysPassages(station, live, live.openRows, now),
     /** The deck and rooms to draw. A stair joins two decks, and a glass cabin

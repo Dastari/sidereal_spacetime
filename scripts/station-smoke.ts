@@ -177,7 +177,8 @@ export async function stationSmoke(
     await a!.walkTo([
       [a!.at()[0], wharf[1] + 2],
       [wharf[0], wharf[1] + 2],
-      [wharf[0], wharf[1] - 3],
+      // Past the reach of the door, which grows with its width.
+      [wharf[0], wharf[1] - 5],
     ]);
     assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
     // The door shuts behind One: Two in the Wharf is no longer sent.

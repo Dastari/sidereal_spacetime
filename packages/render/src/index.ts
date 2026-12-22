@@ -1386,6 +1386,9 @@ async function buildWorld(
         frame?: DeckCollisionFrame;
       }
     | undefined;
+  /** Loose items travel with the lift they lie in. */
+  const carried = (items: readonly GroundItem[]) =>
+    stationVessel?.carry(items) ?? items;
   /** Accepted walking collision of the current deck, resolved once per update. */
   const acceptedWalkFrame = (seconds: number) => {
     if (stationVessel)
@@ -1814,7 +1817,7 @@ async function buildWorld(
       state.constructionDeckId,
       preparedCabin,
     );
-    groundItems.update(state.groundItems ?? [], cabinVisible);
+    groundItems.update(carried(state.groundItems ?? []), cabinVisible);
     // The own body outside the ship is drawn in the (top-down) space view too.
     if (eva || evaCamera)
       avatar.setEnabled(debugFeatures.snapshot().characters);
@@ -2106,7 +2109,7 @@ async function buildWorld(
       vesselRoot.setEnabled(true);
       vesselPresented = true;
       cabinVisible = preparedCabin;
-      groundItems.update(state.groundItems ?? [], cabinVisible);
+      groundItems.update(carried(state.groundItems ?? []), cabinVisible);
       remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
         reducedMotion: state.reducedMotion,
         heightOf: stationVessel?.heightOf,
