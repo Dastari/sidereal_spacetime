@@ -82,7 +82,7 @@ describe("the personal kit", () => {
     const { revision } = state();
     for (let i = 0; i < 2; i++)
       world.harness.withReducerTx(alice.auth, (ctx) =>
-        worldModule.claimStarterKit(ctx),
+        worldModule.claimStarterKit(ctx, {}),
       );
     create(world, alice, "Kit");
     expect(owned(world, id)).toEqual(kit);
@@ -106,7 +106,7 @@ describe("the personal kit", () => {
     const again = world.reconnectDevPlayer(alice);
     world.enterPlayer(again, "Before");
     harness.withReducerTx(again.auth, (ctx) =>
-      worldModule.claimStarterKit(ctx),
+      worldModule.claimStarterKit(ctx, {}),
     );
     expect(owned(world, id)).toEqual(before);
     expect(slots(world, again, id)).toEqual({ back: "field-pack" });
