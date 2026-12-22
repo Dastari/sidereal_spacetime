@@ -1,0 +1,85 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { kitFixture } from "./kit/test-fixture";
+import {
+  drawStationLiftPanel,
+  stationLiftPanelHeight,
+  stationLiftStatus,
+  stationWayNotice,
+  type StationLiftPanelState,
+} from "./station-lift";
+
+let kit: ReturnType<typeof kitFixture>;
+beforeEach(() => (kit = kitFixture()));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+const state: StationLiftPanelState = {
+  liftId: "west",
+  stops: [
+    { deck: 1, name: "West lobby" },
+    { deck: 2, name: "The Atrium" },
+    { deck: 3, name: "Ring walk" },
+  ],
+  at: 3,
+  phase: "open",
+  to: 3,
+  called: [],
+};
+const area = { x: 20, y: 20, w: 240, h: 0 };
+
+it("asks for the pressed deck, top deck first, and not for the deck it stands at", () => {
+  const choose = vi.fn();
+  kit.ui.draw = () => {
+    drawStationLiftPanel(kit.ui, area, state, choose);
+  };
+  kit.paint();
+  const y = (deck: number) => kit.find(`station-lift-west-${deck}`).rect.y;
+  expect(y(3)).toBeLessThan(y(2));
+  expect(y(2)).toBeLessThan(y(1));
+  const last = kit.find("station-lift-west-1").rect;
+  expect(last.y + last.h).toBeLessThanOrEqual(
+    area.y + stationLiftPanelHeight(3),
+  );
+  kit.click("station-lift-west-3");
+  expect(choose).not.toHaveBeenCalled();
+  kit.click("station-lift-west-1");
+  expect(choose.mock.calls).toEqual([[1]]);
+});
+
+it("lets a rider choose the deck they left while the cabin moves", () => {
+  const choose = vi.fn();
+  kit.ui.draw = () => {
+    drawStationLiftPanel(
+      kit.ui,
+      area,
+      { ...state, phase: "moving", to: 1 },
+      choose,
+    );
+  };
+  kit.paint();
+  kit.click("station-lift-west-3");
+  expect(choose.mock.calls).toEqual([[3]]);
+});
+
+it("says what the lift is doing", () => {
+  expect(stationLiftStatus(state)).toBe("Deck 3");
+  expect(stationLiftStatus({ ...state, phase: "closing" })).toBe(
+    "Doors closing",
+  );
+  expect(stationLiftStatus({ ...state, phase: "moving", to: 1 })).toBe(
+    "Down · Deck 1",
+  );
+  expect(stationLiftStatus({ ...state, full: true })).toBe("Too many people");
+});
+
+it("tells a refused person why, also for a reason it does not know", () => {
+  expect(stationWayNotice({ kind: "staff-only" }).title).toBe("Staff only");
+  expect(
+    stationWayNotice({ kind: "gate", reasons: ["weapon-drawn", "no-permit"] })
+      .text,
+  ).toBe("Put your weapon away · You need a permit");
+  expect(
+    stationWayNotice({ kind: "gate", reasons: ["constructor"] }).text,
+  ).toBe("Not allowed");
+});

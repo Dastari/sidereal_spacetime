@@ -69,7 +69,7 @@ import {
   canRecordConstructionPilot,
 } from "./construction-pilot-authority";
 import {
-  exhaustSources,
+  visibleShipIds,
   visibleShipMotion,
   visibleBodyMotion,
 } from "./shared-world-views";
@@ -80,6 +80,8 @@ import { isShipLockedInTransit } from "./transit-gate";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { shipsActivelyDocked } from "./eva-docking";
 import { effectsOf } from "./progression";
+import { rememberedSight, saveSight } from "./scanner-sight";
+import { exhaustSources } from "./shown-figures";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -112,30 +114,40 @@ export function pilot(ctx: Context, shipId: string) {
 
 // Binding identity changes on every new prefab revision. Always read slot
 // overrides, since refitting does not require a new prefab revision.
-const stockArmaments = new WeakMap<
+type MountSlots = Map<
+  string,
+  { frameKind: string; componentDefinitionId: string; socketedItemId: string }
+>;
+type Armament = ReturnType<typeof deriveArmament>;
+const stockArmaments = new WeakMap<ShipPrefabBinding, Armament>();
+const refitted = new WeakMap<
   ShipPrefabBinding,
-  ReturnType<typeof deriveArmament>
+  { slots: string; rig: Armament }
 >();
 export function readShipArmament(ctx: Pick<ReadContext, "db">, shipId: string) {
   const binding = shipPrefabBinding(ctx.db, shipId);
   if (!binding) return;
-  const slots = new Map(
-    [...ctx.db.shipMountSlot.by_ship.filter(shipId)].map((s) => [s.mountId, s]),
-  );
-  if (slots.size) return deriveArmament(binding, slots);
-  const cached = stockArmaments.get(binding);
-  if (cached) return cached;
-  const stock = deriveArmament(binding, slots);
-  stockArmaments.set(binding, stock);
-  return stock;
+  const slots: MountSlots = new Map();
+  for (const slot of ctx.db.shipMountSlot.by_ship.filter(shipId)) {
+    const { mountId, frameKind, componentDefinitionId, socketedItemId } = slot;
+    slots.set(mountId, { frameKind, componentDefinitionId, socketedItemId });
+  }
+  if (!slots.size) {
+    const stock = stockArmaments.get(binding) ?? deriveArmament(binding, slots);
+    stockArmaments.set(binding, stock);
+    return stock;
+  }
+  const key = JSON.stringify([...slots]),
+    known = refitted.get(binding);
+  if (known?.slots === key) return known.rig;
+  const rig = deriveArmament(binding, slots);
+  refitted.set(binding, { slots: key, rig });
+  return rig;
 }
 
 function deriveArmament(
   { shipId, doc, catalog }: ShipPrefabBinding,
-  slots: ReadonlyMap<
-    string,
-    { frameKind: string; componentDefinitionId: string; socketedItemId: string }
-  >,
+  slots: Readonly<MountSlots>,
 ) {
   const definitions = shipComponentCatalogFor(catalog.revision);
   const items = new Map(definitions.components.map((c) => [c.id, c]));
@@ -1061,7 +1073,7 @@ export function ownShipDefense(ctx: ReadContext) {
   return out;
 }
 function visibleIds(ctx: ReadContext) {
-  const ids = new Set(visibleShipMotion(ctx).map((m) => m.shipId));
+  const ids = new Set(visibleShipIds(ctx));
   for (const actor of activeCharacterListFor(ctx.db, ctx.sender))
     if (
       actor.connected &&
@@ -1393,11 +1405,14 @@ export function ownShipWeapons(ctx: ReadContext) {
         barrelCount: shot.barrelCount,
         cooldownMs: shot.cooldownMs,
         nextFireMicros: cycle?.nextFireMicros ?? 0n,
-        heatJ: remainingWeaponHeat(
-          cycle,
-          power?.solvedMicros ?? cycle?.updatedMicros ?? 0n,
-          shot.coolingW,
-        ),
+        // A cold gun needs no time, which changes at every step (ship-power-level.ts).
+        heatJ: cycle?.heatJ
+          ? remainingWeaponHeat(
+              cycle,
+              power?.solvedMicros ?? cycle.updatedMicros,
+              shot.coolingW,
+            )
+          : 0,
         coolingW: shot.coolingW,
         heatCapacityJ: shot.heatCapacityJ,
         heatPerShotJ: shot.heatPerShotJ * gunHeat,
@@ -1467,55 +1482,62 @@ export function setShipFireMode(
 
 // Start with the admitted observer's own pose. A map pan, an EVA body or
 // an unoccupied alternate ship can never move the sensor origin.
-function scannerRig(ctx: ReadContext, longRange: boolean) {
+function workingScanners(ctx: ReadContext, longRange: boolean) {
   const [access] = ownGameShipAccess(ctx);
   if (!access || ctx.db.evaBody.characterId.find(access.characterId)) return;
   const { shipId, characterId } = access;
-  const rows = visibleShipMotion(ctx);
-  const source = rows.find((m) => m.shipId === shipId);
-  if (
-    !source ||
-    (!longRange && rows.length < 2) ||
-    isShipLockedInTransit(ctx.db, shipId)
-  )
-    return;
+  // Nobody to scan: the own position, which changes at every step of a flight, is not read.
+  if (!longRange && visibleShipIds(ctx).length < 2) return;
+  if (isShipLockedInTransit(ctx.db, shipId)) return;
   const power = currentShipPower(ctx, shipId);
   if (!power?.corePowered) return;
   const rig = readShipArmament(ctx, shipId);
   if (!rig || isShipDestroyed(ctx, shipId)) return;
   const supply = JSON.parse(power.supplyJson);
-  const now = power.solvedMicros;
+  // Read only where something is timed: it changes at every step (ship-power-level.ts).
+  const now = () => power.solvedMicros;
   const damaged = new Set(
     [...ctx.db.shipComponentDamage.by_ship.filter(shipId)]
       .filter((d) => d.hp <= 0 || d.performance <= 0)
       .map((d) => d.objectId),
   );
+  const isDisrupted = (key: string) => {
+    const until = ctx.db.shipDisruption.key.find(key)?.untilMicros;
+    return !!until && until > now();
+  };
   const scan = rig.arcs.filter(
     (a) =>
       a.rangeM > 0 &&
       rig.installed(a.mount)?.sensor &&
       supply["mount:" + a.mount] >= 1 &&
       !damaged.has("mount:" + a.mount) &&
-      (ctx.db.shipDisruption.key.find(shipId + "|" + a.mount)?.untilMicros ??
-        0n) <= now,
+      !isDisrupted(shipId + "|" + a.mount),
   );
   if (!scan.length) return;
   const defense = ctx.db.shipDefense.shipId.find(shipId);
-  const detect = (row: (typeof rows)[number]) => {
-    if (
-      row.shipId === shipId ||
-      row.systemId !== source.systemId ||
-      !scan.some((s) => scanBearing(source, rig.doc, s, row) !== undefined) ||
-      isShipLockedInTransit(ctx.db, row.shipId)
-    )
-      return;
-    const attacked =
-      defense?.attacker === row.shipId && defense.untilMicros > now;
+  const identify = (id: string) => {
+    if (id === shipId || isShipLockedInTransit(ctx.db, id)) return;
+    const attacked = defense?.attacker === id && defense.untilMicros > now();
     return {
-      shipId: row.shipId,
-      ...scannerDisposition(ctx, characterId, row.shipId, attacked),
+      shipId: id,
+      ...scannerDisposition(ctx, characterId, id, attacked),
     };
   };
+  return { shipId, characterId, rig, scan, now, identify };
+}
+function scannerRig(ctx: ReadContext, longRange: boolean) {
+  const working = workingScanners(ctx, longRange);
+  if (!working) return;
+  const { shipId, characterId, rig, scan, now, identify } = working;
+  const rows = visibleShipMotion(ctx);
+  const source = rows.find((m) => m.shipId === shipId);
+  if (!source) return;
+  const detect = (row: (typeof rows)[number]) =>
+    row.shipId === shipId ||
+    row.systemId !== source.systemId ||
+    !scan.some((s) => scanBearing(source, rig.doc, s, row) !== undefined)
+      ? undefined
+      : identify(row.shipId);
   return {
     source,
     rows,
@@ -1530,6 +1552,19 @@ function scannerRig(ctx: ReadContext, longRange: boolean) {
 
 // Keep the original view strictly local for existing clients.
 export function ownScannerContacts(ctx: ReadContext) {
+  const working = workingScanners(ctx, false);
+  if (!working) return [];
+  const { shipId, scan, identify } = working;
+  const sight = rememberedSight(ctx.db, shipId, working.rig.doc, scan);
+  if (sight) {
+    // From a station the reader may see fewer ships than their own ship does.
+    const visible = visibleShipIds(ctx);
+    if (!visible.includes(shipId)) return [];
+    return visible.flatMap((id) => {
+      const hit = sight.has(id) ? identify(id) : undefined;
+      return hit ? [{ ...hit, sourceId: shipId }] : [];
+    });
+  }
   const rig = scannerRig(ctx, false);
   if (!rig) return [];
   const { source, rows, detect } = rig;
@@ -1542,6 +1577,31 @@ export function ownScannerContacts(ctx: ReadContext) {
     const hit = detect(row);
     return hit ? [{ ...hit, sourceId: source.shipId }] : [];
   });
+}
+
+/** World step, after the contacts were measured: what the scanners of ships with players aboard
+ * have in sight. Ships that nobody else is near have none. */
+export function syncScannerSight(ctx: Pick<Context, "db">) {
+  const { spaceContacts, scannerSight, shipWorldMotion } = ctx.db;
+  if (!spaceContacts || !scannerSight) return;
+  const left = new Set([...scannerSight.iter()].map((row) => row.observerId));
+  for (const { observerId, shipsJson } of [...spaceContacts.iter()]) {
+    const ids = JSON.parse(shipsJson) as string[];
+    if (ids.length < 2) continue;
+    const source = shipWorldMotion.shipId.find(observerId);
+    const rig = source && readShipArmament(ctx, observerId);
+    const scanners = rig?.arcs.filter(
+      (arc) => arc.rangeM > 0 && rig.installed(arc.mount)?.sensor,
+    );
+    if (!source || !rig || !scanners?.length) continue;
+    const others = ids.flatMap((id) => {
+      const row = id !== observerId && shipWorldMotion.shipId.find(id);
+      return row ? [row] : [];
+    });
+    saveSight(ctx.db, source, others, rig.doc, scanners);
+    left.delete(observerId);
+  }
+  for (const id of left) scannerSight.observerId.delete(id);
 }
 
 function targetSignature(
@@ -1628,7 +1688,7 @@ export function ownScannerPlot(ctx: ReadContext) {
     let signal;
     for (const { arc, sensitivity } of receivers) {
       if (scanBearing(source, doc, arc, point) === undefined) continue;
-      signal ??= targetSignature(ctx, id, station, now);
+      signal ??= targetSignature(ctx, id, station, now());
       const { channel, fraction } = resolveSignal(signal, sensitivity);
       if (
         scanBearing(

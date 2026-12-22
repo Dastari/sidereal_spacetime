@@ -1,4 +1,5 @@
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
+import { bodiesChanged, placedCellOf } from "./ship-place";
 import { activeCharacterFor } from "./active-character";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { publishZones } from "./zones";
@@ -304,6 +305,7 @@ export function applySystemMap(
       cellY: BigInt(cell.cellY),
     });
   }
+  bodiesChanged(ctx.db);
   for (const row of ctx.db.fieldAsteroid.by_system.filter(doc.id))
     ctx.db.fieldAsteroid.id.delete(row.id);
   for (const rock of population) {
@@ -370,7 +372,10 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
       ship.systemId !== admission.systemId
     )
       continue;
-    for (const cell of neighboringSpatialCells(spatialCell(ship)))
+    // In a view the cell is known without the position, which is read only near a rock.
+    for (const cell of neighboringSpatialCells(
+      placedCellOf(ship)?.() ?? spatialCell(ship),
+    ))
       for (const rock of ctx.db.fieldAsteroid.by_cell.filter([
         ship.systemId,
         BigInt(cell.cellX),

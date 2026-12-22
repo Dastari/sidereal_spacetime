@@ -1,6 +1,10 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import { alpha, chamfer } from "./kit/display/text";
-import type { ItemRarity } from "./item-frame";
+import {
+  ITEM_RARITY_PALETTES,
+  itemRarity,
+  type ItemRarity,
+} from "./item-frame";
 import type { Rect } from "./layout";
 import { type CanvasUI, palette } from "./toolkit";
 
@@ -19,6 +23,30 @@ function well(ui: CanvasUI, r: Rect, active: boolean, tint?: string) {
   c.fill();
   c.lineWidth = tint ? 2 : 1;
   c.strokeStyle = tint ?? alpha(palette.line, active ? 0.7 : 0.3);
+  c.stroke();
+  c.restore();
+}
+
+/** The colour of an item better than common: light rising from the bottom edge and
+ * a coloured frame. A common item keeps the plain frame, so the others stand out. */
+export function drawRarity(
+  ui: CanvasUI,
+  r: Rect,
+  rarity: ItemRarity | undefined,
+  options: { readonly cut: number; readonly lit?: boolean },
+) {
+  if (!rarity || rarity === "common") return;
+  const { edge, bright } = ITEM_RARITY_PALETTES[rarity];
+  const c = ui.ctx;
+  c.save();
+  chamfer(ui, r, options.cut);
+  const light = c.createLinearGradient(0, r.y, 0, r.y + r.h);
+  light.addColorStop(0, alpha(edge, 0.05));
+  light.addColorStop(1, alpha(edge, options.lit ? 0.3 : 0.22));
+  c.fillStyle = light;
+  c.fill();
+  c.strokeStyle = options.lit ? bright : alpha(edge, 0.85);
+  c.lineWidth = 1.5;
   c.stroke();
   c.restore();
 }
@@ -51,6 +79,16 @@ function tile(ui: CanvasUI, r: Rect, o: SlotStyle, tint?: string) {
   }
   c.stroke();
   c.shadowBlur = 0;
+  // Where a held item may go matters more than what the slot holds now.
+  if (!tint && !o.empty) {
+    drawRarity(ui, r, o.rarity, { cut, lit: lit && !o.selected });
+    if (o.selected && !o.disabled) {
+      chamfer(ui, r, cut);
+      c.strokeStyle = palette.blue;
+      c.lineWidth = 2;
+      c.stroke();
+    }
+  }
   if (o.focused && !o.disabled && !tint) {
     chamfer(ui, r, cut, 2.5);
     c.strokeStyle = palette.text;
@@ -168,7 +206,7 @@ export interface SlotStyle {
   readonly active?: boolean;
   /** The thin cell used for large empty grids. */
   readonly well?: boolean;
-  /** Not drawn: the server does not send a rarity yet. The action bar passes one. */
+  /** Of the item in the slot. Colours the frame, except while a drop is shown. */
   readonly rarity?: ItemRarity;
 }
 export function drawSlot(ui: CanvasUI, box: Rect, style: SlotStyle = {}) {
@@ -301,6 +339,7 @@ export function drawTransferSlot(
     hovered,
     focused: ui.focus === id,
     selected: drag?.source === id,
+    rarity: stack && itemRarity(stack.definitionId),
     feedback: target?.disabled
       ? "disabled"
       : target?.reason
@@ -326,76 +365,4 @@ export function drawTransferSlot(
     };
   }
   ui.hits.push(hit);
-}
-export function drawSlotInventory(
-  ui: CanvasUI,
-  origin: Pick<Rect, "x" | "y">,
-  layout: SlotLayout,
-  slotAt: (index: number) => TransferSlot,
-  paint?: (box: Rect, slot: TransferSlot) => void,
-) {
-  const grid = slotGrid(origin, layout);
-  const slots = Array.from({ length: grid.columns * grid.rows }, (_, i) =>
-    slotAt(i),
-  );
-  const owners = new Map<number, string>();
-  // A stack has one anchor and one interactive frame, even when it spans cells.
-  for (const [i, slot] of slots.entries()) {
-    if (!slot.stack) continue;
-    const { width = 1, height = 1 } = slot.stack;
-    grid.at(i % grid.columns, Math.floor(i / grid.columns), width, height);
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++) {
-        const index = i + x + y * grid.columns;
-        if (owners.has(index))
-          throw new RangeError("Overlapping inventory footprints");
-        owners.set(index, slot.stack.id);
-      }
-  }
-  function reason(index: number, stack: SlotStack) {
-    const { width = 1, height = 1 } = stack;
-    if (
-      !Number.isSafeInteger(width) ||
-      !Number.isSafeInteger(height) ||
-      width < 1 ||
-      height < 1 ||
-      (index % grid.columns) + width > grid.columns ||
-      Math.floor(index / grid.columns) + height > grid.rows
-    )
-      return "Outside inventory grid";
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++) {
-        const cell = index + x + y * grid.columns;
-        const owner = owners.get(cell);
-        if (owner !== undefined && owner !== stack.id) return "Occupied";
-        const slot = slots[cell];
-        if (!slot.receive) return "Slot disabled";
-        const refusal = slotRefusal(stack, slot);
-        if (refusal) return refusal;
-      }
-  }
-  for (let row = 0; row < grid.rows; row++)
-    for (let col = 0; col < grid.columns; col++) {
-      const index = row * grid.columns + col;
-      const slot = slots[index];
-      if (!slot.stack && owners.has(index)) continue;
-      const box = grid.at(col, row, slot.stack?.width, slot.stack?.height);
-      const { id, label, stack, activate, receive, disabled, draggable } = slot;
-      drawTransferSlot(
-        ui,
-        box,
-        {
-          id,
-          label,
-          stack,
-          activate,
-          receive,
-          disabled,
-          draggable,
-          reason: (item) => reason(index, item),
-        },
-        (box) => paint?.(box, slot),
-      );
-    }
-  return grid.rect;
 }

@@ -137,3 +137,32 @@ it("falls back to the factory image for broken and mismatched masks and bounds i
   paint("");
   expect(images.at(-1)!.src).toBe("base.png");
 });
+
+it("gives a choice's own drawing the picture's place, and leaves it out when narrow", () => {
+  const { ui } = thumbnailFixture(),
+    icon = vi.fn(),
+    paint = (w: number) =>
+      drawServiceChoice(
+        ui as unknown as CanvasUI,
+        { x: 0, y: 0, w, h: 64 },
+        {
+          id: "a",
+          text: "Rifle",
+          badge: "Take",
+          detail: "",
+          icon,
+          run: vi.fn(),
+        },
+      );
+  paint(360);
+  expect(icon).toHaveBeenCalledExactlyOnceWith(ui, {
+    x: 8,
+    y: 4,
+    w: 56,
+    h: 56,
+  });
+  // The words start to the right of it.
+  expect(ui.text.mock.calls[0]![1]).toBeGreaterThanOrEqual(64);
+  paint(180);
+  expect(icon).toHaveBeenCalledOnce();
+});

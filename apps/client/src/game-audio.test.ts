@@ -243,9 +243,9 @@ it("steps a reload with the motion, and hands over to renderer events without do
   playReload({ weapon }, "ballistic.pistol", "me");
   playReload({ weapon }, "plasma.melee", "me");
   expect(weapon.mock.calls.map(([c]) => [c.part, c.delay])).toEqual([
-    ["out", 0.05],
-    ["in", 0.72],
-    ["ready", 1],
+    ["out", 0.3],
+    ["in", 1.04],
+    ["ready", 1.2],
   ]);
   weapon.mockClear();
   const tick = createWorldSound({ ...createGameAudio(), weapon });
