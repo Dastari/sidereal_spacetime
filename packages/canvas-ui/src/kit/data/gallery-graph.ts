@@ -1,7 +1,7 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import { drawGlassFocusRing } from "../../glass-focus";
 import { drawSurface } from "../display/card";
-import { drawIcon } from "../display/icon";
+import { drawIcon, type KitIcon } from "../display/icon";
 import { drawText } from "../display/text";
 import { drawSpecimens, type KitPage } from "../gallery-page";
 import {
@@ -104,18 +104,19 @@ const wires: readonly GraphLink[] = [
 // Boxes the caller paints, and belts for lines. The real diagram is the
 // "Production line" page of the machines.
 const SIZE = { w: 148, h: 58 };
-const yard: readonly GraphNode[] = (
-  [
-    ["store", "Ore store", "cargo", "397"],
-    ["split", "Splitter", "split", ""],
-    ["one", "Smelter 1", "gear", "19 s left"],
-    ["two", "Smelter 2", "gear", "Output full"],
-    ["goods", "Goods store", "cargo", "Closed"],
-  ] as const
-).map(([id, title, icon, detail]) => ({
+const YARD = [
+  ["store", "Ore store", "cargo", "397"],
+  ["split", "Splitter", "split", ""],
+  ["one", "Smelter 1", "gear", "19 s left"],
+  ["two", "Smelter 2", "gear", "Output full"],
+  ["goods", "Goods store", "cargo", "Closed"],
+] as const;
+const yardIcons = new Map<string, KitIcon>(
+  YARD.map(([id, , icon]) => [id, icon]),
+);
+const yard: readonly GraphNode[] = YARD.map(([id, title, , detail]) => ({
   id,
   title,
-  icon,
   detail,
   size: id === "split" ? { w: 110, h: 40 } : SIZE,
 }));
@@ -189,7 +190,7 @@ export const graphPage: KitPage = {
                   drawIcon(
                     ui,
                     { x: box.x + 9, y: box.y + 9, w: 18, h: 18 },
-                    node.icon!,
+                    yardIcons.get(node.id)!,
                   );
                   drawText(ui, node.title, box.x + 33, box.y + 10, {
                     size: 14,

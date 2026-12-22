@@ -6,7 +6,7 @@ import { stepFloor, type Floor } from "@sidereal/sim/factory-floor";
 import { buttonWidth, drawButton } from "../kit/display/button";
 import { controlHeight } from "../kit/display/layout";
 import { createFloorLine } from "./floor-line";
-import { createLineOverview } from "./line-overview";
+import { createLineOverview, lineWindowSize } from "./line-overview";
 import { drawSpecimens, type KitPage } from "../kit/gallery-page";
 import { drawMachineCard, MACHINE_CARD } from "./card";
 import { createMachineWindow, machineWindowSize } from "./machine-window";
@@ -163,6 +163,16 @@ export function createLineDemo(
     show(id: string | undefined) {
       open = id;
       ui.invalidate();
+    },
+    /** Title and outer size of the window that `draw` fills. */
+    frame(width: number, height: number) {
+      const stop = read().stops.find((s) => s.id === open);
+      return stop?.kind === "machine"
+        ? {
+            title: stop.name,
+            ...machineWindowSize(stop.view, width, height),
+          }
+        : { title: "Production line", ...lineWindowSize(width, height) };
     },
     advance() {
       const now = performance.now();
