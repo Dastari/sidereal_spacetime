@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { meterFraction } from "./flight-readouts";
-import { edgeLayout, rangeLabel } from "./edge-markers";
+import { edgeLayout, markerBounds, rangeLabel } from "./edge-markers";
 it("separates aligned contacts and keeps labels legible across scales", () => {
   const waypoint = { kind: "waypoint" as const, dx: 10, dy: 0, distance: 1500 };
   const [a, b] = edgeLayout(1280, 720, [
@@ -39,4 +39,22 @@ it("keeps the bearing clear of the compact helm header", () => {
   expect(p.x).toBeGreaterThan(390);
   expect(p.y).toBeGreaterThan(109);
   expect(p.y).toBeLessThan(121);
+});
+
+it("leaves room for the name under an airlock marker", () => {
+  const airlock = {
+    kind: "airlock" as const,
+    label: "Keystone",
+    dx: 10,
+    dy: 0,
+    distance: 62,
+  };
+  const [a, b] = edgeLayout(1280, 720, [
+    airlock,
+    { ...airlock, label: "Bastion" },
+  ]);
+  expect(Math.abs(a.y - b.y)).toBeGreaterThan(markerBounds(a).h);
+  const [low] = edgeLayout(1280, 720, [{ ...airlock, dx: 0, dy: 10 }]);
+  const bounds = markerBounds(low);
+  expect(bounds.y + bounds.h).toBeLessThanOrEqual(720);
 });
