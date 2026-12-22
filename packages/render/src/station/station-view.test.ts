@@ -6,6 +6,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { stationFurnishWalls } from "@sidereal/content/station-furnish";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import {
   CLOSED_PASSAGES,
@@ -17,7 +18,9 @@ import { createStationGeometry } from "./geometry";
 import { stationRoomLayout, stationWallIsLow } from "./layout";
 import { createStationPieces, type StationWallSpec } from "./pieces";
 import { createStationView } from "./station-view";
+import { createStationRoom } from "./room-mesh";
 import {
+  createStationMaterials,
   STATION_OUTSIDE_ROW,
   stationPaletteRow,
   stationRoomRow,
@@ -432,5 +435,38 @@ it("knows the face and material of an accepted hit on every deck", () => {
     material: "floor",
   });
   view.dispose();
+  engine.dispose();
+});
+
+it("draws what hangs on a wall with that wall, so both are cut together", () => {
+  const { scene, root, engine } = setup();
+  const station = stationStructure("keystone", 1)!,
+    materials = createStationMaterials(scene, station.plan);
+  let hanging = 0;
+  for (const [room, rows] of Object.entries(station.furnish!.rooms)) {
+    const walls = stationFurnishWalls(station.furnish, room);
+    if (!walls.size) continue;
+    // Full walls are the only thing drawn in full detail before a player comes.
+    const withWall: number[] = [],
+      loose: number[] = [];
+    createStationRoom(
+      scene,
+      root,
+      station,
+      room,
+      createStationPieces({
+        dress: (_solid, _clear, { row, far }) =>
+          void (far ? loose : withWall).push(rows.indexOf(row)),
+      }),
+      materials,
+    );
+    expect(
+      withWall.sort((a, b) => a - b),
+      room,
+    ).toEqual([...walls.keys()].sort((a, b) => a - b));
+    expect(loose.length, room).toBe(rows.length - walls.size);
+    hanging += walls.size;
+  }
+  expect(hanging).toBeGreaterThan(100);
   engine.dispose();
 });

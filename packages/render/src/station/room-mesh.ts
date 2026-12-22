@@ -2,6 +2,10 @@
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
+import {
+  stationFurnishWalls,
+  type StationFurnishWall,
+} from "@sidereal/content/station-furnish";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import {
   stationDeckElevation,
@@ -146,6 +150,31 @@ function wallsOfFloor(
       if (on(p[0], 0) && on(q[0], 0)) add(3, h - p[1], h - q[1], h);
     }
   return out;
+}
+
+const WALL_ANGLE = { s: 0, e: 90, n: 180, w: 270 } as const;
+/** The side of a room that a piece on one of its walls hangs on. */
+function sideOfWall(
+  sides: readonly StationSide[],
+  wall: StationFurnishWall,
+  wingTurn: number,
+  at: StationPoint,
+) {
+  // Seen from inside, the south wall runs east.
+  const turn = wingTurn + (WALL_ANGLE[wall] * Math.PI) / 180;
+  const off = (side: StationSide) =>
+    Math.abs(
+      (at[0] - side.at[0]) * side.normal[0] +
+        (at[1] - side.at[1]) * side.normal[1],
+    );
+  const [nearest] = sides
+    .filter(
+      (side) =>
+        Math.cos(side.turn - turn) > 0.99 &&
+        side.walls.some(({ wall: { kind } }) => /^(wall|hull)$/.test(kind)),
+    )
+    .sort((a, b) => off(a) - off(b));
+  return nearest && off(nearest) < 1 ? nearest : undefined;
 }
 
 /** Where the code of the room is printed on a wall, in metres along it: there it
@@ -331,20 +360,31 @@ export function createStationRoom(
         }),
     });
   }
+  /** What hangs on a wall is drawn with it, so it goes when the wall is cut. */
+  const hung = new Map<StationSide, StationFurnitureItem[]>();
   const { dress } = pieces;
   if (dress) {
     const wing = wingOf(plan, room.wing),
       [x, y] = wingToStation(wing, [0, 0]),
       turn = turnOf(room.wing);
-    for (const row of station.furnish?.rooms[roomId] ?? [])
-      items.push({
-        at: wingToStation(wing, [row[1], row[2]]),
-        draw: (solid, clear, far) =>
-          dress(solid.at(x, y, 0, turn), clear.at(x, y, 0, turn), {
-            row,
-            far,
-          }),
-      });
+    const wallOf = stationFurnishWalls(station.furnish, roomId);
+    for (const [index, row] of (
+      station.furnish?.rooms[roomId] ?? []
+    ).entries()) {
+      const item: StationFurnitureItem = {
+          at: wingToStation(wing, [row[1], row[2]]),
+          draw: (solid, clear, far) =>
+            dress(solid.at(x, y, 0, turn), clear.at(x, y, 0, turn), {
+              row,
+              far,
+            }),
+        },
+        wall = wallOf.get(index),
+        side =
+          wall && !fromSpace && sideOfWall(layout.sides, wall, turn, item.at);
+      if (side) hung.set(side, [...(hung.get(side) ?? []), item]);
+      else items.push(item);
+    }
   }
   // From space everything is far, and one mesh with the floor.
   const glass = createStationGeometry(row);
@@ -357,6 +397,7 @@ export function createStationRoom(
       clear
         ? finish(geometry, name, "effect", materials.clear)
         : finish(geometry, name, "floor"),
+    glowOf,
   );
   const drawSide = (side: StationSide, low: boolean) => {
     const solid = createStationGeometry(row),
@@ -430,7 +471,10 @@ export function createStationRoom(
         height,
         low,
       });
-    if (!low) lampsOf(solid);
+    if (!low) {
+      for (const { draw } of hung.get(side) ?? []) draw(solid, clear, false);
+      lampsOf(solid);
+    }
     const name = `${low ? "low" : "full"}:${Math.round((side.turn * 180) / Math.PI)}:${side.at.map((v) => v.toFixed(1)).join()}`;
     return () => ({
       meshes: [
