@@ -339,7 +339,7 @@ function clips(chest: Heights, under: Heights, along: Vector3): SlingClip[] {
     Math.max(...touching) - Math.min(...touching) >= SPREAD
   )
     return [];
-  const find = (railed: boolean) => {
+  const find = (railed: boolean, meets: number) => {
     spots.clear();
     each((k, x, y) => {
       if (Math.abs(x) > SPINE || under[k] <= EMPTY / 2) return;
@@ -359,7 +359,7 @@ function clips(chest: Heights, under: Heights, along: Vector3): SlingClip[] {
       for (let b = -r; b <= r; b++)
         for (let a = -r; a <= r; a++)
           if (head - under[k + b * WIDE + a] < TOUCH) met++;
-      if (met < MEETS * (2 * r + 1) ** 2) return;
+      if (met < meets * (2 * r + 1) ** 2) return;
       const s = x * along.x + y * along.y,
         gap = -head - (railed ? level : base),
         known = spots.get(Math.round(s));
@@ -370,8 +370,14 @@ function clips(chest: Heights, under: Heights, along: Vector3): SlingClip[] {
       ? Math.min(...[...spots.values()].map((spot) => spot.gap))
       : Infinity;
   };
-  const railed = find(false) > RAIL.from;
-  if (railed) find(true);
+  const railed = find(false, MEETS) > RAIL.from;
+  if (railed) find(true, MEETS);
+  const room = () => {
+    const at = [...spots.values()].map(({ s }) => s);
+    return at.length ? Math.max(...at) - Math.min(...at) : 0;
+  };
+  // Far enough apart matters more than a full seat on an odd shape.
+  for (const meets of [MEETS / 2, 0]) if (room() < SPREAD) find(railed, meets);
   // The shortest posts that stand far enough apart, or as far as there is room.
   const all = [...spots.values()].sort((a, b) => a.gap - b.gap);
   if (!all.length) return [];
