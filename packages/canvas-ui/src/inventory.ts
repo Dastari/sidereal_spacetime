@@ -777,6 +777,16 @@ export function createInventoryUI(
       r,
       look ?? (isPlainClothing(d.id) ? cosmetics?.appearance?.() : undefined),
     );
+  /** The icon of one item, in the colours it is worn in while it is equipped. */
+  const iconOf =
+    (state: InventoryState, item: InventoryItem): typeof icon =>
+    (ui, d, r) =>
+      itemIcon(
+        ui,
+        d,
+        r,
+        item.equipmentSlot ? wornLook(cosmetics, state.items) : undefined,
+      );
   /** Release glide, about 100 ms, from where the item was let go to where it lands. */
   function glide(d: InventoryDefinition, from: Rect, to: Rect, fade = false) {
     settle = reducedMotion()
@@ -1387,12 +1397,12 @@ export function createInventoryUI(
       focused: ui.focus === id && !ui.keyboard,
       selected: item.id === selected,
     });
-    itemIcon(
-      ui,
-      d,
-      { x: box.x + 6, y: box.y + 6, w: box.w - 12, h: box.h - 12 },
-      item.equipmentSlot ? wornLook(cosmetics, state.items) : undefined,
-    );
+    iconOf(state, item)(ui, d, {
+      x: box.x + 6,
+      y: box.y + 6,
+      w: box.w - 12,
+      h: box.h - 12,
+    });
     drawStackBadge(ui, box, item.quantity);
     ui.ctx.restore();
     if (!dim && ui.keyboard && ui.focus === id && !selected)
@@ -2456,7 +2466,13 @@ export function createInventoryUI(
         item = hit && itemHits.get(hit.id)?.item,
         d = item && definition(item);
       if (hit && d)
-        drawItemTooltip(ui, d, hit.rect, itemIcon, weaponDefinitionOf(item));
+        drawItemTooltip(
+          ui,
+          d,
+          hit.rect,
+          iconOf(state, item),
+          weaponDefinitionOf(item),
+        );
     }
   }
   function drawContext(state: InventoryState, pending: boolean) {
@@ -3002,7 +3018,7 @@ export function createInventoryUI(
             active
               ? { ...hit.rect, x: active.rect.x, w: active.rect.w }
               : hit.rect,
-            itemIcon,
+            iconOf(state, entry.item),
             weaponDefinitionOf(entry.item),
             !!hit.actionsOnActivate,
           );

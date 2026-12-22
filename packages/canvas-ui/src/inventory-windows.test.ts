@@ -1219,8 +1219,8 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   expect(JSON.stringify(move.mock.calls)).toBe(silhouettes[2]);
 });
 
-test("the basic clothing icon follows the wearer's scheme, and a repaint is not served from the old one", () => {
-  const { ui } = fixture();
+/** Every canvas records the pixel it was last given, so a draw reports its colour. */
+function recordPaint() {
   class Loaded {
     src = "";
     complete = true;
@@ -1228,7 +1228,6 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
     naturalHeight = this.naturalWidth;
   }
   vi.stubGlobal("Image", Loaded);
-  // Every canvas records the pixel it was last given, so a draw reports its colour.
   const surface = () => {
     const canvas = { width: 0, height: 0, pixel: "factory" };
     const ctx = {
@@ -1251,6 +1250,11 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
   };
   vi.stubGlobal("document", { createElement: surface });
   vi.stubGlobal("OffscreenCanvas", undefined);
+}
+
+test("the basic clothing icon follows the wearer's scheme, and a repaint is not served from the old one", () => {
+  const { ui } = fixture();
+  recordPaint();
   let shown = "";
   ui.ctx.drawImage = ((source: { pixel?: string }) => {
     shown = source.pixel ?? "factory";
@@ -1275,6 +1279,41 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
   expect(painted(suit, {})).toBe(scheme);
   // The same picture on an item with its own colours stays untouched.
   expect(painted("wardrobe-study-clothing-civilian", {})).toBe("factory");
+});
+
+test("a slot and its tooltip show equipped gear in the worn colours, and loose gear in its own", () => {
+  const { ui, state, actions } = fixture();
+  recordPaint();
+  const look = { suit: "#e8e8f0", trim: "#902838", accent: "#282838" };
+  const board = createInventoryUI(ui, actions, {
+    selected: () => "crew",
+    select: () => {},
+    appearance: () => look,
+  });
+  Object.assign(state.items[0], { definitionId: "wardrobe-suit-pack" });
+  Object.assign(state.items[1], { definitionId: "wardrobe-suit-helmet" });
+  board.open("character");
+  board.open("inventory");
+  const colours = (hover: string) => {
+    ui.hits = [];
+    ui.panels = [];
+    ui.hover = hover;
+    const seen: string[] = [];
+    ui.ctx.drawImage = ((source: { pixel?: string }) => {
+      seen.push(source.pixel ?? "factory");
+    }) as typeof ui.ctx.drawImage;
+    board.draw(state, { x: 0, y: 0, w: 1280, h: 800 }, "Review", () => {});
+    return seen.sort();
+  };
+  colours("");
+  // The worn pack in its slot and the loose helmet in the bag.
+  expect(colours("")).toEqual([look.suit, "factory"]);
+  expect(colours("equip-slot-back")).toEqual([look.suit, look.suit, "factory"]);
+  expect(colours("item-inventory-gun")).toEqual([
+    look.suit,
+    "factory",
+    "factory",
+  ]);
 });
 
 test("category totals reflect search but physical usage includes dimmed footprints", () => {
