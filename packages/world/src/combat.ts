@@ -1,3 +1,4 @@
+import { stationDeckOf } from "./station-visit";
 import { calibreBallisticsForWeapon } from "@sidereal/sim/combat-damage";
 import {
   SenderError,
@@ -450,7 +451,9 @@ function executeShot(
   else ctx.db.weaponEnergy.insert(row);
   const mode = weaponMode(definition);
   const deckId =
-    ctx.db.constructionLocation.characterId.find(actor.id)?.deckId ?? "";
+    stationDeckOf(ctx, actor.id) ??
+    ctx.db.constructionLocation.characterId.find(actor.id)?.deckId ??
+    "";
   let point: [number, number],
     kind: string,
     distanceM: number,
@@ -819,8 +822,11 @@ function detonate(ctx: Context, action: CombatActionRow) {
       ctx.db.constructionStairWalk.characterId.find(body.id)
     )
       continue;
-    const location = ctx.db.constructionLocation.characterId.find(body.id);
-    if ((location?.deckId ?? "") !== action.deckId) continue;
+    const deckId =
+      stationDeckOf(ctx, body.id) ??
+      ctx.db.constructionLocation.characterId.find(body.id)?.deckId ??
+      "";
+    if (deckId !== action.deckId) continue;
     const dx = body.localX - action.landX,
       dy = body.localY - action.landY,
       d = Math.hypot(dx, dy);

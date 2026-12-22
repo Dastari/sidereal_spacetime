@@ -10,6 +10,8 @@ import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { resolveInteriorVisibility } from "./interior-visibility";
+import { personOf, stationPeopleSeenFromSpace } from "./station-outside";
+import { stationPeople, stationPlace, stationSight } from "./station-visit";
 import { currentNavigationOperatorSnapshots } from "./navigation-operator-presentation";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type StationInstanceRow = NonNullable<
@@ -268,7 +270,9 @@ const support = createConstructionStandingSupport();
  */
 export function visibleInteriorBodies(ctx: Context) {
   const a = currentActor(ctx),
-    l = a && ctx.db.constructionLocation.characterId.find(a.id);
+    onStation = a && visibleStationBodies(ctx, a);
+  if (onStation) return onStation;
+  const l = a && ctx.db.constructionLocation.characterId.find(a.id);
   if (
     !a ||
     !l ||
@@ -322,18 +326,56 @@ export function visibleInteriorBodies(ctx: Context) {
   }
   return { actor: a, instance, deck, bodies };
 }
+/** The same for a plan station (#490): bodies in the rooms the actor can see,
+ * also on the deck below through a hole. Each body carries its own deck id. */
+function visibleStationBodies(
+  ctx: Context,
+  a: NonNullable<ReturnType<typeof currentActor>>,
+) {
+  const place = stationPlace(ctx, a);
+  if (!place) return undefined;
+  const bodies = [];
+  // Positions are read only once somebody else is on the station.
+  let sight: ReturnType<typeof stationSight> | undefined;
+  for (const person of stationPeople(ctx, place.stationId))
+    if (
+      person.body.id === a.id ||
+      (sight ??= stationSight(ctx, place)).sees(person)
+    )
+      bodies.push(personOf(place.stationId, person));
+  return { actor: a, instance: undefined, deck: undefined, bodies };
+}
+/** The bodies of `visibleInteriorBodies` and, from space, the people behind the
+ * open glass of a station nearby. Those belong to another place: their `shipId`
+ * is the station. For drawing people only, never for reach, aim or items. */
+export function visibleBodiesToDraw(ctx: Context) {
+  const inside = visibleInteriorBodies(ctx),
+    actor = inside?.actor ?? currentActor(ctx);
+  if (!actor) return undefined;
+  const outside = stationPeopleSeenFromSpace(ctx);
+  return inside
+    ? { ...inside, bodies: [...inside.bodies, ...outside] }
+    : { actor, instance: undefined, deck: undefined, bodies: outside };
+}
 /** Current same-deck bodies only; never account identities or inventory. Retained
  * disconnected/recovering bodies remain physically present and visible to crew. */
 export function currentInteriorCrew(ctx: Context) {
-  const visible = visibleInteriorBodies(ctx);
+  const visible = visibleBodiesToDraw(ctx);
   if (!visible) return [];
-  const { deck: d } = visible;
   // EMPTY activation returns before any new source admission or pinned visual resolver.
   let operatorSnapshot: (
     entry: NonNullable<typeof visible>["bodies"][number],
   ) => string | undefined;
   try {
-    operatorSnapshot = currentNavigationOperatorSnapshots(ctx, visible);
+    const { instance, deck } = visible;
+    operatorSnapshot =
+      instance && deck
+        ? currentNavigationOperatorSnapshots(ctx, {
+            ...visible,
+            instance,
+            deck,
+          })
+        : () => undefined;
   } catch {
     operatorSnapshot = () => undefined;
   }
@@ -363,7 +405,7 @@ export function currentInteriorCrew(ctx: Context) {
         characterId: body.id,
         name: body.name,
         shipId: body.shipId,
-        deckId: d.id,
+        deckId: location.deckId,
         visitId: location.visitId,
         locationRevision: location.revision.toString(),
         localX: body.localX,

@@ -1,0 +1,256 @@
+/**
+ * Plan stations (#490) over real websockets: an operator places Keystone beside
+ * two players' ships, they go over, walk, see each other only through open
+ * doors, and return. A third player who is no tester learns nothing.
+ */
+import assert from "node:assert/strict";
+import { tables, type DbConnection } from "../packages/net/src/generated";
+import {
+  stationDeckId,
+  stationStructure,
+} from "../packages/sim/src/station-structure";
+
+type Client = () => Promise<{ connection: DbConnection; token: string }>;
+type Wait = (fn: () => boolean, message: string) => Promise<void>;
+const station = stationStructure("keystone", 1)!;
+export async function stationPlayer(client: Client, wait: Wait, name: string) {
+  const { connection: c, token } = await client();
+  await c.reducers.enterLab({ name });
+  await c.reducers.claimInputControl({});
+  let applied = false;
+  c.subscriptionBuilder()
+    .onApplied(() => (applied = true))
+    .subscribe([
+      tables.visibleStations,
+      tables.ownStationVisit,
+      tables.currentInteriorCrew,
+      tables.visibleCrewPresentation,
+    ]);
+  await wait(
+    () =>
+      applied &&
+      c.db.ownShips.count() === 1n &&
+      c.db.visibleShipMotion.count() > 0n,
+    name + " aboard",
+  );
+  const actor = () => [...c.db.ownCharacters.iter()][0]!;
+  let sequence = 0n;
+  const push = (dx: number, dy: number, sprint = false) =>
+    c.reducers.setIntent({
+      sequence: ++sequence,
+      throttle: 0,
+      turn: 0,
+      dx,
+      dy,
+      sprint,
+    });
+  return {
+    c,
+    token,
+    name,
+    actor,
+    at: () => [actor().localX, actor().localY] as [number, number],
+    push,
+    /** Hold the way to each point in turn; fails when no progress is made. */
+    async walkTo(
+      points: readonly (readonly [number, number])[],
+      sprint = true,
+    ) {
+      for (const [x, y] of points)
+        for (let tries = 0; ; tries++) {
+          const { localX, localY } = actor(),
+            dx = x - localX,
+            dy = y - localY,
+            d = Math.hypot(dx, dy);
+          if (d < 0.5) break;
+          assert(
+            tries < 400,
+            `${name} stuck at ${localX.toFixed(2)},${localY.toFixed(2)} on the way to ${x},${y}`,
+          );
+          const scale = Math.min(1, d / 1.2) / d;
+          await push(dx * scale, dy * scale, sprint && d > 3);
+          await new Promise((r) => setTimeout(r, 60));
+        }
+      await push(0, 0);
+    },
+  };
+}
+export type StationPlayer = Awaited<ReturnType<typeof stationPlayer>>;
+
+/**
+ * Keystone 32 m from a ship, its Wharf windows facing it, visible to the given
+ * characters only. South of the ship, or turned so that a second ship is near
+ * enough to go over too: behind the first one, or beyond the station.
+ */
+export function placeKeystone(
+  operator: (reducer: string, ...args: string[]) => void,
+  ship: { x: number; y: number },
+  systemId: string,
+  testers: readonly string[],
+  second?: { x: number; y: number },
+) {
+  let up: readonly [number, number] = [0, 1];
+  if (second) {
+    const dx = second.x - ship.x,
+      dy = second.y - ship.y,
+      d = Math.hypot(dx, dy) || 1;
+    assert(d < 420, `ships ${d.toFixed(0)} m apart, too far for one station`);
+    const side = d < 215 ? 1 : -1;
+    up = [(side * dx) / d, (side * dy) / d];
+  }
+  // 32 m from the window wall of the Wharf: near enough to look in.
+  const [x, y] = [134, 170],
+    [s, c] = [-up[0], up[1]];
+  const op = `station-${Date.now()}`;
+  operator(
+    "operator_place_station",
+    ...[
+      op,
+      "keystone-test",
+      "keystone",
+      1,
+      systemId,
+      "Keystone",
+      "federation",
+      ship.x - (x * c - y * s),
+      ship.y - (x * s + y * c),
+      Math.atan2(s, c),
+      "testers",
+    ].map((v) => JSON.stringify(v)),
+  );
+  testers.forEach((id, i) =>
+    operator(
+      "operator_set_station_tester",
+      JSON.stringify(`${op}-${i}`),
+      JSON.stringify(id),
+      "true",
+    ),
+  );
+}
+
+export async function stationSmoke(
+  client: Client,
+  wait: Wait,
+  operator: (reducer: string, ...args: string[]) => void,
+) {
+  const players = await Promise.all(
+    ["Keystone One", "Keystone Two", "Keystone Three"].map((name) =>
+      stationPlayer(client, wait, name),
+    ),
+  );
+  const motionOf = (p: StationPlayer) =>
+    [...p.c.db.visibleShipMotion.iter()].find(
+      (m) => m.shipId === p.actor().shipId,
+    )!;
+  // New ships berth left and right of the middle in turn, so any two may lie
+  // far apart: the two that are nearest to each other are the testers.
+  const gap = (one: StationPlayer, two: StationPlayer) => {
+    const p = motionOf(one),
+      q = motionOf(two);
+    return Math.hypot(p.x - q.x, p.y - q.y);
+  };
+  const [a, b, stranger] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 2, 0],
+  ]
+    .map((order) => order.map((n) => players[n]!))
+    .sort((p, q) => gap(p[0]!, p[1]!) - gap(q[0]!, q[1]!))[0]!;
+  try {
+    const home = motionOf(a!);
+    const shipOf = new Map(players.map((p) => [p, p.actor().shipId]));
+    placeKeystone(
+      operator,
+      home,
+      home.systemId,
+      [a!.actor().id, b!.actor().id],
+      motionOf(b!),
+    );
+    await wait(
+      () =>
+        a!.c.db.visibleStations.count() === 1n &&
+        b!.c.db.visibleStations.count() === 1n,
+      "testers see the station",
+    );
+    const { stationId, planId } = [...a!.c.db.visibleStations.iter()][0]!;
+    assert.equal(planId, "keystone");
+    assert.equal(stranger!.c.db.visibleStations.count(), 0n);
+    await assert.rejects(stranger!.c.reducers.enterStation({ stationId }));
+
+    for (const p of [b!, a!]) {
+      if (p === a) {
+        // Still in space, through the glass; the stranger is told nothing.
+        await wait(
+          () =>
+            [...a!.c.db.currentInteriorCrew.iter()].some(
+              (row) =>
+                row.characterId === b!.actor().id && row.shipId === stationId,
+            ),
+          "a person behind the glass seen from the ship",
+        );
+        assert.ok(
+          ![...stranger!.c.db.currentInteriorCrew.iter()].some(
+            (row) => row.shipId === stationId,
+          ),
+        );
+      }
+      await p.c.reducers.enterStation({ stationId });
+      await wait(
+        () =>
+          p.actor().shipId === stationId &&
+          p.c.db.ownStationVisit.count() === 1n,
+        p.name + " aboard the station",
+      );
+    }
+    const visit = [...a!.c.db.ownStationVisit.iter()][0]!;
+    assert.equal(visit.returnShipId, shipOf.get(a!));
+    assert.equal(station.roomAt(2, ...a!.at())?.id, "wharf");
+    const sees = (p: StationPlayer, q: StationPlayer) =>
+      [...p.c.db.currentInteriorCrew.iter()].find(
+        (row) => row.characterId === q.actor().id,
+      );
+    await wait(() => !!sees(a!, b!) && !!sees(b!, a!), "both in the Wharf");
+    assert.equal(sees(a!, b!)!.deckId, stationDeckId(stationId, 2));
+
+    // From the Wharf into the locker room, by the plan's own door. The Arrivals
+    // hall will not do: its windows show the Wharf.
+    const walkable = station.plan.doors.filter(
+      (d) => d.deck === 2 && d.kind !== "window",
+    );
+    const between = (p: string, q: string) =>
+      walkable.find(
+        (d) => (d.a === p && d.b === q) || (d.a === q && d.b === p),
+      )!.at as [number, number];
+    const wharf = between("wharf", "eva");
+    await a!.walkTo([
+      [a!.at()[0], wharf[1] + 2],
+      [wharf[0], wharf[1] + 2],
+      [wharf[0], wharf[1] - 3],
+    ]);
+    assert.equal(station.roomAt(2, ...a!.at())?.id, "eva");
+    // The door shuts behind One: Two in the Wharf is no longer sent.
+    await wait(() => !sees(a!, b!) && !sees(b!, a!), "door hides the Wharf");
+    assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);
+
+    // Back in view together, then home.
+    // A walk ends within 0.5 m of its goal and a door opens at 2.2 m.
+    await b!.walkTo([
+      [b!.at()[0], wharf[1] + 2],
+      [wharf[0], wharf[1] + 1.5],
+    ]);
+    await wait(() => !!sees(a!, b!), "an open door shows the Wharf again");
+    for (const p of [a!, b!]) {
+      await p.c.reducers.leaveStation({});
+      await wait(
+        () =>
+          p.actor().shipId === shipOf.get(p) &&
+          p.c.db.ownStationVisit.count() === 0n &&
+          p.c.db.ownConstructionLocation.count() === 1n,
+        p.name + " back on their ship",
+      );
+    }
+    return { entered: 2, hiddenFromStrangers: true, doorHidesRoom: true };
+  } finally {
+    for (const p of players) p.c.disconnect();
+  }
+}
