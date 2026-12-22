@@ -57,7 +57,7 @@ const OUT = resolve(ROOT, "assets/runtime/station/armoury-r001/goods.glb");
 /** Step of the written points: an eighth of a millimetre. */
 const UNIT_M = 1 / 8192;
 /** Triangles a thing may have: about what is still seen from the game camera. */
-const BUDGET = { long: 900, small: 340, figure: 1500, drone: 2200 };
+const BUDGET = { long: 800, small: 340, figure: 1200, drone: 2200 };
 
 // ------------------------------------------------------ the game's files
 

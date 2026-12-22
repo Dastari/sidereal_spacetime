@@ -485,12 +485,10 @@ def armoury():
     # wall, small things in the islands, sets on the figures. Free places are for what comes next.
     r.wall("n", 0.45, ["case.wall"] * 4 + ["rack.gun"] * 2 + ["case.wall"] * 4 + ["rack.gun"] * 2 + ["case.wall"] * 2 + ["rack.gun"] * 2, gap=0)
     r.east("vend.drink", 25.6, 0.9)
-    for x in (8.2, 11.4, 20.6):
-        r.put("bench.2", x, 27.2)
-    for y in (20.2, 23.8):
+    for y in (21.3, 24.3, 27.3):
         for x in (4.2, 10.2, 21.8, 27.8):
             r.put("island", x, y)
-    for y in (4.9, 7.8, 10.7, 13.6, 16.5):
+    for y in (4.6, 6.9, 9.2, 11.5, 13.8, 16.1, 18.4):
         for i in range(15):
             if i != 7:  # the way from the gunsmith's arch
                 r.put("stand.armour", 2 + 2 * i, y)

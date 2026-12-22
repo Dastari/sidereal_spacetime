@@ -13,6 +13,7 @@ import {
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import {
   placedShopPieces,
+  type ShopPiece,
   type ShopPlace,
 } from "@sidereal/content/station-shop-pieces";
 import {
@@ -143,14 +144,36 @@ export function stockArmoury(
     racks = of("rack");
   const own = long.filter((l) => l.special).slice(0, cases.length);
   put(own, cases);
-  // Racks first, then the cases that are left.
+  // Racks first, then the cases that are left; the last ones lie in a locker.
+  const others = long.filter((l) => !own.includes(l)),
+    wall = [...racks, ...cases.slice(own.length)];
+  put(others.slice(0, wall.length), wall);
   put(
-    long.filter((l) => !own.includes(l)),
-    [...racks, ...cases.slice(own.length)],
+    [
+      ...as("small"),
+      ...others.slice(wall.length).map((l) => ({ ...l, wide: true })),
+    ],
+    of("island"),
+    true,
   );
-  put(as("small"), of("island"), true);
   put(as("figure"), of("mannequin"));
   return spots;
+}
+
+/** The furniture of the armoury that holds nothing yet. */
+export function armourySpare(station: CompiledStation): ShopPiece[] {
+  const { furnish } = station;
+  if (!furnish?.rooms[ARMOURY_ROOM] || !ARMOURY_PLANS.includes(station.plan.id))
+    return [];
+  const used = new Set(
+    [...armouryOf(station).values()].flatMap(({ goods }) =>
+      goods.map(({ place }) => place.piece),
+    ),
+  );
+  return placedShopPieces(furnish, ARMOURY_ROOM).pieces.filter(
+    // The drones stand on the plinths.
+    ({ id, kind }) => kind !== "plinth" && !used.has(id),
+  );
 }
 
 const filled = new WeakMap<CompiledStation, Map<string, PlacedCrate>>();

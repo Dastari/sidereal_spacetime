@@ -3,6 +3,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import { ARMOURY_ROOM, armourySpare } from "@sidereal/sim/station-armoury";
 import {
   stationDeckElevation,
   stationFixtureSize,
@@ -307,14 +308,21 @@ export function createStationRoom(
   if (dress) {
     const wing = wingOf(plan, room.wing),
       [x, y] = wingToStation(wing, [0, 0]),
-      turn = turnOf(room.wing);
+      turn = turnOf(room.wing),
+      free = new Set(
+        roomId === ARMOURY_ROOM
+          ? armourySpare(station).map(({ at }) => at.join())
+          : [],
+      );
     for (const row of station.furnish?.rooms[roomId] ?? [])
       items.push({
         at: wingToStation(wing, [row[1], row[2]]),
         draw: (solid, clear, far) =>
           dress(solid.at(x, y, 0, turn), clear.at(x, y, 0, turn), {
             row,
-            far,
+            // A hundred stands in one room: the simple one does.
+            far: far || (roomId === ARMOURY_ROOM && row[0] === "stand.armour"),
+            free: free.has(`${row[1]},${row[2]}`),
           }),
       });
   }

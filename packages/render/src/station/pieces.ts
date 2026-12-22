@@ -688,7 +688,8 @@ export type StationPieceSet = typeof plain & {
   dress?: (
     solid: StationSink,
     clear: StationSink,
-    spec: { row: StationFurnishRow; far?: boolean },
+    /** `free`: nothing stands on it yet, so its lamps are out. */
+    spec: { row: StationFurnishRow; far?: boolean; free?: boolean },
   ) => void;
 };
 export const createStationPieces = (

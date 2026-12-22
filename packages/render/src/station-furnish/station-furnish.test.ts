@@ -76,6 +76,17 @@ describe("station furniture", () => {
       STATION_PAINT_SET_ROW + stationFurnishPaintSets().length,
     ).toBeLessThanOrEqual(STATION_PALETTE_ROWS);
   });
+  it("puts out the lamps of a display with nothing on it", () => {
+    const row = ["stand.armour", 0, 0, 0, 0] as const;
+    const [used, free] = [false, true].map((free) => {
+      const solid = createStationGeometry(0);
+      draw(solid, createStationGeometry(0), { row: [...row], free });
+      return solid;
+    });
+    expect(free!.triangles).toBe(used!.triangles);
+    expect(used!.lamps.length).toBeGreaterThan(0);
+    expect(free!.lamps).toHaveLength(0);
+  });
   it("has a lighter far version of every piece", () => {
     const size = (id: string, lod: number) =>
       Object.values(kit.piece(id)!.lods[lod] ?? {})

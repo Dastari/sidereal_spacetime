@@ -8,10 +8,15 @@ import { armouryLooks } from "@sidereal/content/gear-sets";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { DRONE_TYPES } from "@sidereal/sim/drones";
-import { armouryOf, stockArmoury } from "@sidereal/sim/station-armoury";
+import {
+  armouryOf,
+  armourySpare,
+  stockArmoury,
+} from "@sidereal/sim/station-armoury";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import {
+  armouryFittings,
   armouryGoods,
   attachStationArmoury,
   drawArmouryGoods,
@@ -68,6 +73,25 @@ test("something new gets a place by itself, and is never lost when all is full",
     ({ goods }) => goods.map(({ id }) => id),
   );
   expect(stocked.sort()).toEqual(looks.map(({ id }) => id).sort());
+});
+
+test("a gun has a shining back behind it, a free place a plate", () => {
+  const spare = armourySpare(station),
+    fittings = armouryFittings(station);
+  expect(fittings.filter(({ id }) => id === "reserved")).toHaveLength(
+    spare.length,
+  );
+  const guns = new Set(
+    [...armouryOf(station).values()].flatMap(({ goods }) =>
+      goods
+        .filter(({ place }) => place.hold === "upright")
+        .map(({ place }) => place.piece),
+    ),
+  );
+  expect(fittings.filter(({ id }) => id.startsWith("back:"))).toHaveLength(
+    guns.size,
+  );
+  expect(spare.some(({ id }) => guns.has(id))).toBe(false);
 });
 
 test("things keep inside their case and face the camera's side", () => {

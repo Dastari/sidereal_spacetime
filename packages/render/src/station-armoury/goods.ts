@@ -16,7 +16,11 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { placedShopPieces } from "@sidereal/content/station-shop-pieces";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
-import { ARMOURY_ROOM, armouryOf } from "@sidereal/sim/station-armoury";
+import {
+  ARMOURY_ROOM,
+  armouryOf,
+  armourySpare,
+} from "@sidereal/sim/station-armoury";
 import {
   type CompiledStation,
   wingToStation,
@@ -24,6 +28,7 @@ import {
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
 import { dress, type GoodsBox } from "../station-shops/bake";
 import type { StationView } from "../station/station-view";
+import { FITTINGS, PLATE_AT } from "./fittings";
 
 export const ARMOURY_GOODS_URL = "/assets/station/armoury-r001/goods.glb";
 type Kind = "lit" | "glow";
@@ -126,30 +131,53 @@ const HALF = 0.49;
 const HOVER_M = 0.22,
   DRONE_MAX_M = 1.9;
 
+/** Puts things into the room, in the frame of its wing. */
+function standing({ plan }: CompiledStation) {
+  const out: StandingGood[] = [];
+  const room = plan.rooms.find(({ id }) => id === ARMOURY_ROOM),
+    wing = plan.wings.find(({ id }) => id === room?.wing);
+  const stand =
+    wing &&
+    ((
+      id: string,
+      own: Matrix,
+      at: readonly [number, number],
+      heightM: number,
+      turnDeg: number,
+    ) => {
+      const [x, y] = wingToStation(wing, [...at]);
+      out.push({
+        id,
+        at: [x, y],
+        matrix: own
+          .multiply(
+            Matrix.RotationY(((turnDeg + wing.angleDeg) * Math.PI) / 180),
+          )
+          .multiply(Matrix.Translation(x, heightM, -y)),
+      });
+    });
+  return { out, stand };
+}
+/** Shining backs behind the guns, and plates where nothing stands yet. */
+export function armouryFittings(station: CompiledStation): StandingGood[] {
+  const { out, stand } = standing(station);
+  if (!stand || !station.furnish) return out;
+  const spare = new Set(armourySpare(station).map(({ id }) => id));
+  for (const piece of placedShopPieces(station.furnish, ARMOURY_ROOM).pieces) {
+    const free = spare.has(piece.id),
+      id = free ? "reserved" : `back:${piece.kind}`,
+      own = free ? PLATE_AT[piece.kind] : Matrix.Identity();
+    if (own && FITTINGS.has(id)) stand(id, own, piece.at, 0, piece.rotationDeg);
+  }
+  return out;
+}
+
 export function armouryGoods(
   station: CompiledStation,
   models: GoodModels,
 ): StandingGood[] {
-  const out: StandingGood[] = [];
-  const room = station.plan.rooms.find(({ id }) => id === ARMOURY_ROOM);
-  const wing = station.plan.wings.find(({ id }) => id === room?.wing);
-  if (!room || !wing || !station.furnish) return out;
-  const stand = (
-    id: string,
-    own: Matrix,
-    at: readonly [number, number],
-    heightM: number,
-    turnDeg: number,
-  ) => {
-    const [x, y] = wingToStation(wing, [...at]);
-    out.push({
-      id,
-      at: [x, y],
-      matrix: own
-        .multiply(Matrix.RotationY(((turnDeg + wing.angleDeg) * Math.PI) / 180))
-        .multiply(Matrix.Translation(x, heightM, -y)),
-    });
-  };
+  const { out, stand } = standing(station);
+  if (!stand || !station.furnish) return out;
   for (const { goods } of armouryOf(station).values())
     for (const { id, part, place } of goods) {
       const model = models.get(id);
@@ -172,7 +200,7 @@ export function armouryGoods(
             );
       stand(id, own, place.at, place.heightM, place.rotationDeg);
     }
-  const plinths = placedShopPieces(station.furnish, room.id).places.filter(
+  const plinths = placedShopPieces(station.furnish, ARMOURY_ROOM).places.filter(
     ({ kind }) => kind === "plinth",
   );
   (Object.keys(DRONES) as DroneType[]).forEach((type, i) => {
@@ -209,12 +237,15 @@ export function drawArmouryGoods(
   finishes: Record<Kind, PBRMaterial>,
 ): Mesh[] {
   const tiles = new Map<string, Record<Kind, VertexData[]>>();
-  for (const { id, at, matrix } of armouryGoods(station, models)) {
+  for (const { id, at, matrix } of [
+    ...armouryGoods(station, models),
+    ...armouryFittings(station),
+  ]) {
     const key = at.map((v, i) => Math.floor(v / TILE_M[i]!)).join();
     let tile = tiles.get(key);
     if (!tile) tiles.set(key, (tile = { lit: [], glow: [] }));
     for (const kind of ["lit", "glow"] as const) {
-      const data = models.get(id)![kind];
+      const data = (models.get(id) ?? FITTINGS.get(id))![kind];
       if (!data) continue;
       const copy = new VertexData();
       copy.positions = Float32Array.from(data.positions!);
