@@ -468,13 +468,9 @@ export function createStudyCrewOutfit(
             : undefined
         : undefined;
     const hair = crewStudyHair(look.hairStyle, female, defaultRole);
-    // The catalogue's cap and fringe cuts describe available meshes. Both
-    // hardhats cover the back of the head, but still allow separate eyewear
-    // and facial hair. Only open hats expose a fitted scalp mesh.
-    const headwear = requests.get("helmet")?.id;
-    const hardhat =
-      headwear === "headwear.hardhat_lamp" ||
-      headwear === "headwear.salvage_hardhat";
+    // The engineer's hard hat has flaps over the ears and neck. The other open
+    // hats show the hair below their rim.
+    const hardhat = requests.get("helmet")?.id === "headwear.hardhat_lamp";
     if (hair && mode !== "hidden" && !hardhat) {
       // Under a high pack, long hair is worn tucked in. The seated cut is
       // already trimmed clear of a chair back at the same height.

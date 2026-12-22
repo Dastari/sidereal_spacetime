@@ -59,7 +59,7 @@ async function reviewCrew() {
   };
 }
 
-it("keeps the braid tails animated under open caps and hides them under hardhats and full helmets", async () => {
+it("keeps the braid tails animated under open caps and hides them under a flapped hard hat and full helmets", async () => {
   const { crew, outfit, scene, dispose } = await reviewCrew();
   try {
     const hair = () =>
@@ -82,6 +82,7 @@ it("keeps the braid tails animated under open caps and hides them under hardhats
       "captain-helmet",
       "security-helmet",
       "mechanic-helmet",
+      "salvage-helmet",
     ]) {
       await wear(hat);
       const mesh = hair()[0];
@@ -111,11 +112,7 @@ it("keeps the braid tails animated under open caps and hides them under hardhats
           swing = Math.max(swing, Math.abs(before[i] - after[i]));
       expect(swing, hat).toBeGreaterThan(0.025);
     }
-    for (const helmet of [
-      "engineer-helmet",
-      "salvage-helmet",
-      "pilot-helmet",
-    ]) {
+    for (const helmet of ["engineer-helmet", "medic-helmet", "pilot-helmet"]) {
       await wear(helmet);
       expect(hair(), helmet).toHaveLength(0);
       await wear("captain-helmet");
