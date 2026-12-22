@@ -14,6 +14,8 @@ import bpy
 from mathutils import Matrix, Vector
 
 SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass")
+# Two marks keep their colour in every faction: a slot of a fixed paint set (themes.FIXED).
+PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire")}
 FONTS = Path(__file__).resolve().parents[3] / "packages/canvas-ui/src/fonts"
 _font = {}
 
@@ -45,12 +47,13 @@ class Piece:
     def __init__(self, name, size, note="", tags=()):
         self.name, self.size, self.note, self.tags = name, size, note, tags
         self.verts, self.faces, self.normals, self.slots, self.shades = [], [], [], [], []
-        self.parts, self.part = [], ""
+        self.parts, self.part, self.paints = [], "", []
         self.lights, self.sockets, self.panes = [], [], []
         self.matrix = Matrix.Identity(4)
 
     # ---- low level -----------------------------------------------------------------------------
     def face(self, slot, points, normals=None, shade=1.0):
+        slot, paint = PINNED.get(slot, (slot, ""))
         assert slot in SLOTS, slot
         pts = [self.matrix @ Vector(p) for p in points]
         if normals is None:
@@ -73,6 +76,7 @@ class Piece:
         self.slots.append(slot)
         self.shades.append(shade)
         self.parts.append(self.part)
+        self.paints.append(paint)
 
     def signal(self):
         """Faces drawn in here become a node of their own, `.signal`: a lamp that code recolours."""
@@ -354,10 +358,11 @@ class Piece:
     def mesh(self):
         me = bpy.data.meshes.new(self.name)
         me.from_pydata(self.verts, [], self.faces)
-        used = [s for s in SLOTS if s in set(self.slots)]
+        named = [s + ("@" + k if k else "") for s, k in zip(self.slots, self.paints)]
+        used = sorted(set(named), key=lambda s: (SLOTS.index(s.split("@")[0]), s))
         for s in used:
             me.materials.append(bpy.data.materials.get("slot." + s) or bpy.data.materials.new("slot." + s))
-        for f, s in zip(me.polygons, self.slots):
+        for f, s in zip(me.polygons, named):
             f.material_index = used.index(s)
             f.use_smooth = True
         me.uv_layers.new(name="UVMap")

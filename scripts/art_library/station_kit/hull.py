@@ -135,7 +135,7 @@ def _(p, w):
     skin(p, "metal", 0.36, 0.40, 1.64, 2.86, 0.34, 0.24, STEEL * 0.7, 0.03, 0.29)
     skin(p, "primary", 0.48, 0.52, 1.52, 2.74, RAISED, 0.20, PALE * 1.1, 0.04, 0.33)
     ring = [(1.0 + 0.21 * cos(pi * i / 8), -RAISED - 0.05, 1.66 + 0.21 * sin(pi * i / 8)) for i in range(16)]
-    p.tube("accent", ring, 0.032, 6, closed=True)
+    p.tube("red", ring, 0.032, 6, closed=True)
     for a in (0, pi / 2, pi):
         p.tube("metal", [(1, -RAISED - 0.03, 1.66), (1 + 0.2 * cos(a + 0.5), -RAISED - 0.05, 1.66 + 0.2 * sin(a + 0.5))], 0.02, 5, shade=0.6)
     for x in (0.20, 1.80):
@@ -212,7 +212,7 @@ def _(p, w):
         skin(p, "primary", x, A, x + 0.17, B, SHEET, 0.04, PALE * 0.9, 0.03)
     for i in range(9):
         z = 0.35 + i * 0.42
-        p.tube("accent", [(0.22, -0.32, z), (0.78, -0.32, z)], 0.025, 5)
+        p.tube("yellow", [(0.22, -0.32, z), (0.78, -0.32, z)], 0.025, 5)
 
 
 @panel("rib", 1, "heavy structural rib with a running lamp", ("light",))
@@ -424,7 +424,7 @@ def _(p):
 
 @piece("decal.hazard.4", (4, 0, 1), "Hazard band, in the fixed safety paint")
 def _(p):
-    p.flat("primary", [(0, 0.30), (4, 0.30), (4, 0.66), (0, 0.66)], 0, INK, 0)
+    p.flat("yellow", [(0, 0.30), (4, 0.30), (4, 0.66), (0, 0.66)], 0, INK, 0)
     for i in range(9):
         a = i * 0.45 - 0.05
         q = [(max(0, a), 0.30), (min(4, a + 0.22), 0.30), (min(4, a + 0.58), 0.66), (max(0, a + 0.36), 0.66)]

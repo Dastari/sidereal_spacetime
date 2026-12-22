@@ -17,6 +17,7 @@ import floors  # noqa: E402,F401
 import glb  # noqa: E402
 import hull  # noqa: E402,F401
 import openings  # noqa: E402
+import rooftops  # noqa: E402,F401
 import walls  # noqa: E402,F401
 import ways  # noqa: E402,F401
 from mesh import Piece  # noqa: E402
@@ -32,12 +33,17 @@ GROUPS = {
     "hull": ("hull.plate", "hull.split", "hull.dark", "hull.raised", "hull.notch", "hull.tiles", "hull.vent", "hull.hatch", "hull.pipes",
              "hull.radiator", "hull.box", "hull.patch", "hull.ladder", "hull.rib", "hull.emitter", "hull.window", "hull.strip", "hull.glass",
              "hull.lean", "hull.control", "hull.corner", "hull.joint", "hull.lip", "hull.keel", "decal."),
+    "roof": ("roof.deck", "roof.armour", "roof.sheet", "roof.repair", "roof.bay", "roof.radiator", "roof.tanks", "roof.walk", "roof.lamp", "roof.mount",
+             "roof.turret.tower", "roof.glass", "roof.dome.quarter", "roof.trench", "roof.vent", "roof.machine", "roof.hatch", "roof.skylight",
+             "roof.mast", "roof.dish", "roof.pipe"),
     "services": ("service.", "riser.", "tray.", "plinth.", "battery.rack", "breaker.box"),
 }
 
 
 def collision(p, name):
     """Boxes a body cannot enter: [x0, y0, x1, y1, height] in the piece's own frame. Empty: walk over it."""
+    if name.startswith(("hull.", "decal.", "roof.")):  # the outline of the station is solid by itself
+        return []
     if name.startswith(("floor.", "service.", "edge.", "tray.", "face.jamb")) and name != "floor.hatch.open.1":
         return []
     w, d, h = p.size

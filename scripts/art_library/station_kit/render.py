@@ -39,6 +39,8 @@ VIEWS = {  # target, half height at the target, orbit, elevation, fov
     "ways": ((10.0, 6.5, 1.2), 8.6, ORBIT, ELEVATION, FOV),
     "hull": ((20.0, 3.0, 1.0), 18.0, ORBIT, ELEVATION, FOV),
     "hullnear": ((15.0, -0.3, 3.2), 5.2, 0.35, math.radians(20), FOV),
+    "roofs": ((36.0, 30.0, 0.0), 34.0, ORBIT, ELEVATION, FOV),
+    "roofnear": ((20.0, 10.0, 0.0), 11.0, ORBIT, ELEVATION, FOV),
     "shop": ((3.9, 14.5, 1.5), 3.4, 0.40, math.radians(30), FOV),
 }
 
@@ -119,7 +121,8 @@ def place(rows, name, kit, lights=True):
         scene.collection.objects.link(ob)
         for k, s in enumerate(ob.material_slots):
             s.link = "OBJECT"
-            s.material = get(paint, me.materials[k].name.split(".", 1)[1])
+            slot, _, fixed = me.materials[k].name.split(".", 1)[1].partition("@")
+            s.material = get(fixed or paint, slot)
         stats["placed"] += 1
         stats["triangles"] += manifest[piece]["triangles"]
         stats["pieces"].add(piece)
@@ -261,7 +264,7 @@ def main():
     outside = a.view in ("roof", "flight")
     for d in json.loads(Path(a.dress).read_text()) if a.dress and scene == "corner" else ():
         props_from(d["blend"], d["rows"])
-    void(-16 if scene == "hull" else -8 if scene == "roof" else -1.4)
+    void(-16 if scene in ("hull", "hullnear", "roofs", "roofnear") else -8 if scene == "roof" else -1.4)
     stage()
     size = tuple(int(v) for v in a.size.split("x"))
     camera(a.view, size)

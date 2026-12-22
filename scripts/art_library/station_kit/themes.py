@@ -60,6 +60,7 @@ FIXED = {
     "cargo:amber": table("#c9851b", "#2b3040", "#20242f", "#20242f", "#8d94a6", "#0b0e16", "#57d2ff", "#7dffae", 2.0, 2.0),
     "cargo:dark": table("#3a4256", "#1b2030", "#e8a420", "#e8a420", "#8d94a6", "#0b0e16", "#57d2ff", "#ffb14c", 2.0, 2.0),
     "safety": table("#e9b21f", "#2a2f3c", "#f0b01c", "#0b0e16", "#a9b0bf", "#0b0e16", "#ffb14c", "#ffb14c", 2.0, 2.0),
+    "fire": table("#e8e4dc", "#2a2f3c", "#c4201c", "#0b0e16", "#a9b0bf", "#0b0e16", "#ffb14c", "#ffb14c", 2.0, 2.0),
     "screen": table("#dfe9f7", "#1b2030", "#3f8cff", "#2a2f3c", "#8d94a6", "#05080f", "#2f8dff", "#dcecff", 2.2, 2.0),
     "cargo:white": table("#c6cad6", "#343a4c", "#a8242c", "#343a4c", "#8d94a6", "#0b0e16", "#57d2ff", "#7dffae", 2.0, 2.0),
     "cargo:red": table("#a3262f", "#343a4c", "#d9dce6", "#343a4c", "#8d94a6", "#0b0e16", "#57d2ff", "#7dffae", 2.0, 2.0),

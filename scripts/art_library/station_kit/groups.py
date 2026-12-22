@@ -232,12 +232,12 @@ def hull_run(length_, seed, glass=False):
     return [f"hull.{k}.{n}" for k, n in out]
 
 
-def word(text, x, y, z, turn=0, size=1.0, paint="faction"):
+def word(text, x, y, z, turn=0, size=1.0, paint="faction", flat=False):
     """Compose a code or a name from the big letters."""
     widths = {"1": 0.95, "I": 0.62, "M": 2.05, "W": 2.45, "-": 0.95}
     for c in text:
         if c != " ":
-            put(f"decal.char.{'dash' if c == '-' else c.lower()}", x, y, z, turn=turn, paint=paint, scale=(size, 1, size))
+            put(f"decal.char.{'dash' if c == '-' else c.lower()}", x, y, z, turn=turn, paint=paint, scale=(size, 1, size), **(dict(tilt=1.5707963) if flat else {}))
         x += (widths.get(c, 1.42) + 0.22) * size if c != " " else 0.8 * size
 
 
@@ -272,7 +272,122 @@ def hull():
             put("roof.armour.4x4" if k < 2 else "roof.armour.split.4x4" if k == 2 else "roof.deck.4", x, y, 9.5)
 
 
-SCENES = dict(structure=structure, works=works, ways=ways, hull=hull)
+ROOF_BUSY = ["roof.machine.4x4", "roof.radiator.4x4", "roof.tanks.4x4", "roof.skylight.4x4"]
+
+
+def roof_tiles(w, d, seed, bay=False):
+    """The same choice as `roofTiles` in runs.ts: rows of (id, x, y, z, stretch)."""
+    random, out = rng(seed), []
+    put_ = lambda name, x, y, z=0: out.append((name, x, y, z, (1, 1, 1)))
+    edge = 1 if min(w, d) >= 6 else 0
+    columns, rows = int((w - 2 * edge) // 4), int((d - 2 * edge) // 4)
+    if not columns or not rows:
+        return [("roof.deck.4", 0, 0, 0, (w / 4, d / 4, 1))]
+    x0, y0 = (w - columns * 4) / 2, (d - rows * 4) / 2
+    if bay:
+        fx, fy = (w - 2 * edge) / columns / 4, (d - 2 * edge) / rows / 4
+        return [("roof.bay.4x4", edge + i * 4 * fx, edge + j * 4 * fy, 0, (fx, fy, 1)) for i in range(columns) for j in range(rows)]
+    used = set()
+
+    def take(i, j, n, m):
+        cells = {(i + a, j + b) for a in range(n) for b in range(m)}
+        if i + n > columns or j + m > rows or cells & used:
+            return False
+        used.update(cells)
+        return True
+
+    last = ""
+    for j in range(rows):
+        for i in range(columns):
+            if (i, j) in used:
+                continue
+            x, y = x0 + i * 4, y0 + j * 4
+            field = rng(seed + 7919 * (i // 3) + 104729 * (j // 2))()
+            roll = random()
+            if field < 0.3:
+                take(i, j, 1, 1)
+                if roll < 0.62:
+                    free = [n for n in ROOF_BUSY if n != last]
+                    last = free[int(random() * len(free))]
+                    put_(last, x, y)
+                elif roll < 0.8:
+                    put_("roof.deck.4", x, y)
+                    for a, b in ((0, 0), (2, 2)):
+                        put_("roof.vent.2" if random() < 0.6 else "roof.hatch.2", x + a, y + b, 0.02)
+                else:
+                    put_("roof.deck.4", x, y)
+                    put_("roof.trench.4", x, y + 1.5)
+                    put_("roof.pipe.4", x, y + 2.6)
+            elif field > 0.55 and take(i, j, 2, 2):
+                put_("roof.armour.8x8", x, y)
+            elif roll < 0.3 and take(i, j, 2, 1):
+                put_("roof.armour.8x4", x, y)
+            elif roll < 0.45 and take(i, j, 1, 2):
+                put_("roof.armour.4x8", x, y)
+            else:
+                take(i, j, 1, 1)
+                put_("roof.armour.4x4" if roll < 0.62 else "roof.sheet.4x4" if roll < 0.78 else "roof.armour.split.4x4" if roll < 0.9 else "roof.repair.4x4", x, y)
+    return out
+
+
+def roof(x, y, w, d, z, seed, bay=False, lips="snwe"):
+    put("roof.deck.4", x, y, z - 0.02, scale=(w / 4, d / 4, 1))
+    for name, a, b, c, fit in roof_tiles(w, d, seed, bay):
+        put(name, x + a, y + b, z + c, scale=fit)
+    if bay:
+        for i in range(0, w - 2, 4):
+            n = min(4, w - 2 - i)
+            put(f"roof.bay.rail.{n}", x + 1 + i, y, z)
+            put(f"roof.bay.rail.{n}", x + 1 + i + n, y + d, z, turn=2)
+    for i in range(0, w, 4):
+        if "s" in lips:
+            put("hull.lip.4", x + i, y, z)
+        if "n" in lips:
+            put("hull.lip.4", x + i + 4, y + d, z, turn=2)
+    for i in range(0, d, 4):
+        if "e" in lips:
+            put("hull.lip.4", x + w, y + i, z, turn=1)
+        if "w" in lips:
+            put("hull.lip.4", x, y + i + 4, z, turn=3)
+    for cx, cy, turn in ((x, y, 0), (x + w, y, 1), (x + w, y + d, 2), (x, y + d, 3)):
+        put("hull.lip.corner", cx, cy, z, turn=turn)
+
+
+def face(x, y, n, z, seed, turn=0, glass=False):
+    dx, dy = ((1, 0), (0, 1))[turn]
+    for name in hull_run(n, seed, glass):
+        put(name, x, y, z, turn=turn)
+        x, y = x + dx * length(name), y + dy * length(name)
+
+
+def roofs():
+    # Three roofs at two heights: a district, a hangar and the great dome.
+    roof(0, 0, 44, 32, 0, 12)
+    face(0, 0, 44, -5 + 0.5, 21)
+    face(44, 0, 32, -5 + 0.5, 22, 1)
+    put("hull.corner", 44, 0, -4.5, turn=1)
+    put("hull.corner", 0, 0, -4.5)
+    roof(48, 0, 24, 32, 0, 3, True)
+    face(48, 0, 24, -4.5, 23)
+    face(72, 0, 32, -4.5, 24, 1)
+    put("hull.corner", 72, 0, -4.5, turn=1)
+    put("hull.corner", 48, 0, -4.5)
+    word("H1", 53.5, 12, 0.24, paint="faction", size=3.2, flat=True)
+    roof(0, 36, 36, 36, 5, 8)
+    face(0, 36, 36, 0.5, 31, glass=True)
+    for turn, sx, sy in ((0, 1, 1), (1, 1, 1), (2, 1, 1), (3, 1, 1)):
+        put("roof.dome.quarter", 18, 54, 5.0, turn=turn, scale=(sx, sy, 1))
+    for i, size in enumerate(("md", "lg", "xl")):
+        put(f"roof.mount.turret.{size}", 40 + i * 6, 40, 0)
+        put(f"roof.mount.fixed.{size}", 40 + i * 6, 46, 0)
+    put("roof.turret.tower", 60, 40, 0)
+    put("roof.mount.turret.xl", 61, 41, 2.75)
+    for i in range(3):
+        for j in range(2):
+            put("roof.glass.4x4", 42 + i * 4, 52 + j * 4, 0)
+
+
+SCENES = dict(structure=structure, works=works, ways=ways, hull=hull, hullnear=hull, roofs=roofs, roofnear=roofs)
 
 
 def build(scene):

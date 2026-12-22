@@ -65,6 +65,11 @@ def frame(p, kind, w, d, head, cut, one=False, **_):
             armour(p, "primary", a, 1.22, b, head - 0.10, c, -d + 0.08, -d, 0.03)
             p.box("accent", (a, b), (-d + 0.012, -d + 0.08), (1.08, 1.19), 0.01, skip="b")
             bolts(p, [((a + b) / 2, 1.36), ((a + b) / 2, head - 0.24)], -d, 0.02, shade=0.4)
+            if kind in ("cargo", "blast") and one:
+                x0, x1 = X(-OUT + 0.02, IN - 0.10)
+                for i in range(5):
+                    z = 1.45 + i * 0.28
+                    p.flat("yellow", [(x0, z), (x1, z + 0.16), (x1, z + 0.30), (x0, z + 0.14)], 0, -d - 0.004, 0)
             if kind != "staff":
                 x = X(0.095, 0.095)[0]
                 for z0, z1 in ((0.75, 1.45), (1.75, 2.45)) if heavy else ((1.15, 2.15),):

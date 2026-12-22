@@ -22,6 +22,7 @@ import hull  # noqa: E402,F401
 import openings  # noqa: E402
 import props  # noqa: E402,F401
 import roofs  # noqa: E402,F401
+import rooftops  # noqa: E402,F401
 import signs  # noqa: E402,F401
 import walls  # noqa: E402,F401
 import ways  # noqa: E402,F401

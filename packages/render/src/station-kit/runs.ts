@@ -39,11 +39,16 @@ function laid(length: number, ids: [string, number][]): KitRun[] {
 }
 const metres = (length: number) => Math.max(1, Math.round(length));
 
-/** 4, 2 and 1 m pieces of one kind, the long ones first. */
-export function plainRun(prefix: string, length: number): KitRun[] {
-  const ids: [string, number][] = [];
-  let left = metres(length);
-  for (const n of [4, 2, 1])
+/** Pieces of one kind, the long ones first; the shortest closes a rest. */
+export function plainRun(
+  prefix: string,
+  length: number,
+  sizes: readonly number[] = [4, 2, 1],
+): KitRun[] {
+  const ids: [string, number][] = [],
+    least = sizes.at(-1)!;
+  let left = Math.max(least, metres(length));
+  for (const n of sizes)
     for (; left >= n; left -= n) ids.push([`${prefix}.${n}`, n]);
   return laid(length, ids);
 }
@@ -284,4 +289,147 @@ export function hullRun(length: number, seed: number, glass = false): KitRun[] {
     length,
     out.map(([name, n]) => [`hull.${name}.${n}`, n]),
   );
+}
+
+/** A wall of glass: panes of up to 4 m, with a rib after every second one. */
+export function glassRun(length: number): KitRun[] {
+  const ids: [string, number][] = [];
+  let left = metres(length);
+  for (let i = 1; left > 0; i++) {
+    const n = Math.min(4, left);
+    ids.push([`hull.glass.${n}`, n]);
+    left -= n;
+    if (i % 2 === 0 && left > 1) {
+      ids.push(["hull.rib.1", 1]);
+      left -= 1;
+    }
+  }
+  return laid(length, ids);
+}
+
+/**
+ * A roof of w by d metres, deck at 0: groups of 8 m, each either calm (large
+ * plates) or busy (machines, vents, skylights), with service trenches between
+ * them. What is left over at the far edges is bare deck, stretched to fit.
+ * `bay` gives the broad low plates of a hangar, clear for a number.
+ */
+export interface KitRoofTile {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  stretch: [number, number, number];
+}
+const ROOF_BUSY = [
+  "roof.machine.4x4",
+  "roof.radiator.4x4",
+  "roof.tanks.4x4",
+  "roof.skylight.4x4",
+];
+export function roofTiles(
+  w: number,
+  d: number,
+  seed: number,
+  bay = false,
+): KitRoofTile[] {
+  const random = kitRandom(seed),
+    out: KitRoofTile[] = [],
+    put = (id: string, x: number, y: number, z = 0) =>
+      out.push({ id, x, y, z, stretch: [1, 1, 1] }),
+    // Room for the lip of the outer wall on every side.
+    edge = Math.min(w, d) >= 6 ? 1 : 0,
+    columns = Math.floor((w - 2 * edge) / 4),
+    rows = Math.floor((d - 2 * edge) / 4);
+  if (!columns || !rows) {
+    out.push({
+      id: "roof.deck.4",
+      x: 0,
+      y: 0,
+      z: 0,
+      stretch: [w / 4, d / 4, 1],
+    });
+    return out;
+  }
+  const x0 = (w - columns * 4) / 2,
+    y0 = (d - rows * 4) / 2;
+  if (bay) {
+    const fit: [number, number, number] = [
+      (w - 2 * edge) / columns / 4,
+      (d - 2 * edge) / rows / 4,
+      1,
+    ];
+    for (let i = 0; i < columns; i++)
+      for (let j = 0; j < rows; j++)
+        out.push({
+          id: "roof.bay.4x4",
+          x: edge + i * 4 * fit[0],
+          y: edge + j * 4 * fit[1],
+          z: 0,
+          stretch: fit,
+        });
+    return out;
+  }
+  const used = new Set<number>(),
+    take = (i: number, j: number, n: number, m: number) => {
+      if (i + n > columns || j + m > rows) return false;
+      for (let a = 0; a < n; a++)
+        for (let b = 0; b < m; b++)
+          if (used.has((j + b) * columns + i + a)) return false;
+      for (let a = 0; a < n; a++)
+        for (let b = 0; b < m; b++) used.add((j + b) * columns + i + a);
+      return true;
+    };
+  let last = "";
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < columns; i++) {
+      if (used.has(j * columns + i)) continue;
+      const x = x0 + i * 4,
+        y = y0 + j * 4,
+        // One field in four is busy; its cells hold different machines.
+        field = kitRandom(
+          seed + 7919 * Math.floor(i / 3) + 104_729 * Math.floor(j / 2),
+        )(),
+        roll = random();
+      if (field < 0.3) {
+        take(i, j, 1, 1);
+        if (roll < 0.62) {
+          const free = ROOF_BUSY.filter((id) => id !== last);
+          last = free[Math.floor(random() * free.length)]!;
+          put(last, x, y);
+        } else if (roll < 0.8) {
+          put("roof.deck.4", x, y);
+          for (const [a, b] of [
+            [0, 0],
+            [2, 2],
+          ] as const)
+            put(
+              random() < 0.6 ? "roof.vent.2" : "roof.hatch.2",
+              x + a,
+              y + b,
+              0.02,
+            );
+        } else {
+          put("roof.deck.4", x, y);
+          put("roof.trench.4", x, y + 1.5);
+          put("roof.pipe.4", x, y + 2.6);
+        }
+      } else if (field > 0.55 && take(i, j, 2, 2)) put("roof.armour.8x8", x, y);
+      else if (roll < 0.3 && take(i, j, 2, 1)) put("roof.armour.8x4", x, y);
+      else if (roll < 0.45 && take(i, j, 1, 2)) put("roof.armour.4x8", x, y);
+      else {
+        take(i, j, 1, 1);
+        put(
+          roll < 0.62
+            ? "roof.armour.4x4"
+            : roll < 0.78
+              ? "roof.sheet.4x4"
+              : roll < 0.9
+                ? "roof.armour.split.4x4"
+                : "roof.repair.4x4",
+          x,
+          y,
+        );
+      }
+    }
+  return out;
 }

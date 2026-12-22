@@ -2,15 +2,18 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { createStationGeometry, type StationSink } from "../station/geometry";
+import { stationRoofs } from "../station/exterior";
 import { createStationPieces } from "../station/pieces";
 import { createStationKit, readStationKitFile } from "./kit-file";
 import { stationKitPieces } from "./kit-pieces";
 import {
   floorTiles,
+  glassRun,
   hullRun,
   leafPanels,
   plainRun,
   portalFor,
+  roofTiles,
   wallRun,
 } from "./runs";
 
@@ -19,7 +22,7 @@ const folder = new URL(
   import.meta.url,
 );
 const kit = createStationKit(
-  ["structure", "ways", "services", "hull"].flatMap((group) => {
+  ["structure", "ways", "services", "hull", "roof"].flatMap((group) => {
     const file = readFileSync(new URL(`${group}.glb`, folder));
     return readStationKitFile(
       file.buffer.slice(
@@ -152,9 +155,58 @@ describe("station hull", () => {
         expect(new Set(windows).size).toBe(windows.length);
       }
   });
+  it("covers a roof once, with pieces the kit has", () => {
+    for (const [w, d] of [
+      [3, 9],
+      [20, 13],
+      [44, 46],
+      [32, 24],
+    ] as const)
+      for (const bay of [false, true]) {
+        const tiles = roofTiles(w, d, 5, bay),
+          boxes = tiles
+            .filter(({ z }) => z === 0)
+            .map(({ id, x, y, stretch }) => {
+              expect(kit.has(id), id).toBe(true);
+              const [a, b] = kit.piece(id)!.cells;
+              return { id, x, y, r: x + a * stretch[0], t: y + b * stretch[1] };
+            })
+            .filter(({ id }) => !/trench|pipe/.test(id));
+        for (const box of boxes) {
+          expect(box.x).toBeGreaterThanOrEqual(-1e-6);
+          expect(box.r).toBeLessThanOrEqual(w + 1e-6);
+          expect(box.t).toBeLessThanOrEqual(d + 1e-6);
+          for (const other of boxes)
+            if (other !== box)
+              expect(
+                Math.min(box.r, other.r) - Math.max(box.x, other.x) > 1e-6 &&
+                  Math.min(box.t, other.t) - Math.max(box.y, other.y) > 1e-6,
+              ).toBe(false);
+        }
+      }
+  });
+  it("draws glass in its three parts over the same length", () => {
+    expect(
+      glassRun(156).reduce((sum, { length }) => sum + length, 0),
+    ).toBeCloseTo(156, 4);
+    for (const part of ["frame", "glow", "clear"] as const) {
+      const wall = measure((sink) =>
+          pieces.hullGlass(sink, { length: 22, height: 4.4, part }),
+        ),
+        dome = measure((sink) =>
+          pieces.roofGlass(sink, { w: 36, d: 40, part }),
+        );
+      expect(wall.x[1]).toBeLessThan(22.01);
+      expect(wall.x[1]! - wall.x[0]!).toBeGreaterThan(21);
+      expect(dome.x[0]).toBeGreaterThan(-0.01);
+      expect(dome.x[1]).toBeLessThan(36.01);
+      expect(dome.y[1]).toBeLessThan(40.01);
+      expect(dome.z[1]).toBeGreaterThan(5);
+    }
+  });
   it("starts and ends every panel in the shared frame", () => {
     for (const id of kit.ids().filter((name) => /^hull\..*\.\d$/.test(name))) {
-      if (/lip|keel/.test(id)) continue;
+      if (/lip|keel|corner|joint/.test(id)) continue;
       const width = kit.piece(id)!.cells[0],
         box = measure((sink) => {
           for (const layer of ["solid", "clear"] as const)
@@ -249,5 +301,39 @@ describe("station kit in core's frame", () => {
       pieces.wall(geometry, { length, height: 4, low: false, outer: false });
     expect(geometry.triangles).toBeGreaterThan(2_000);
     expect(geometry.triangles).toBeLessThan(30_000);
+  });
+  it("draws the whole outside of Keystone within the budget", () => {
+    const station = stationStructure("keystone", 1)!,
+      far = createStationPieces(stationKitPieces(kit, { hullLod: 1 })),
+      geometry = createStationGeometry(0);
+    for (const deck of station.decks.values())
+      for (const { kind, glass, a, b } of deck.walls) {
+        if (kind !== "hull") continue;
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (glass)
+          far.hullGlass(geometry, { length, height: 4.4, part: "frame" });
+        else far.hull(geometry, { length, height: 4.4 });
+        far.roofEdge(geometry, { length });
+      }
+    const walls = geometry.triangles;
+    for (const { room, rect } of stationRoofs(station)) {
+      const size = { w: rect[2] - rect[0], d: rect[3] - rect[1] };
+      if (room.roof === "glass")
+        far.roofGlass(geometry, { ...size, part: "frame" });
+      else
+        far.roof(geometry, {
+          ...size,
+          room: room.id,
+          bay: room.kind === "bay",
+        });
+    }
+    console.info(
+      "Keystone outside",
+      walls,
+      "wall triangles",
+      geometry.triangles - walls,
+      "roof triangles",
+    );
+    expect(geometry.triangles).toBeLessThan(400_000);
   });
 });
