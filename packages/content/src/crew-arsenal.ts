@@ -40,8 +40,6 @@ export type ArsenalPart = StudyPart & {
   under?: string;
   /** The colours that garment has here, in place of its own. */
   underPalette?: Readonly<Record<string, string>>;
-  /** Its lights keep their own colour, whatever light colour the wearer chose. */
-  ownGlow?: boolean;
   /** A pack that rises behind the head: long hair is worn tucked in. */
   highPack?: boolean;
 };

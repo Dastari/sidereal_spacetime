@@ -20886,6 +20886,38 @@
           "bytes": 9555088
         }
       ]
+    },
+    {
+      "path": "assets/ci/crew-medical-r001-lfs.tar.xz",
+      "bytes": 599032,
+      "sha256": "4ba799f37958878da364d5af3f1407cf4c980bb3e2f320e94737bddfd4a4af3e",
+      "status": "Medic pieces with the medical mark, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "2458496a1aabb527a1aadff0f446fd4c44ed46d673e738231afcd0f84bc01552",
+          "bytes": 190952
+        },
+        {
+          "sha256": "2a4412b48364f0f1b4fdc8656e0b528a20cedebdb5f589929cfebedf8a70866f",
+          "bytes": 100828
+        },
+        {
+          "sha256": "34377c046b5e5748ec591bb842dcb9e5ccb6bc5aa48915f454df3014cc4fa639",
+          "bytes": 556506
+        },
+        {
+          "sha256": "3d41a723b9ad39bd7c40b1fa9dbf9f4cee43366f551f7ec4beab93f08ce2fef1",
+          "bytes": 36468
+        },
+        {
+          "sha256": "7794194ae7f78fe24128404fb409b89f54ac60f3bf5dac470faa946a32ec8323",
+          "bytes": 359796
+        },
+        {
+          "sha256": "e686a8b1252e7ba19de83d255b3fe433c5978758d820f7f39d5fdadc7d229de2",
+          "bytes": 364856
+        }
+      ]
     }
   ]
 }
