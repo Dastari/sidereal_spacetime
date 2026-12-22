@@ -22,9 +22,9 @@ import {
   type StationPassages,
 } from "./station-structure";
 
-/** A step tests what is this near to the walker's 1 m cell. A step is at most
- * 0.3 m long and a body 0.3 m wide. */
-const REACH_M = 2;
+/** A frame around a point holds what is this near to its 1 m cell: enough for a
+ * step (0.3 m, by a body 0.3 m wide) and to reach for something 1.8 m away. */
+const REACH_M = 3;
 
 interface Colliders {
   floors: StationPoint[][];

@@ -1,0 +1,245 @@
+import { beforeEach, expect, test, vi } from "vitest";
+import { Identity } from "spacetimedb";
+vi.mock("spacetimedb/server", () => {
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class extends Error {},
+    Range: class {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
+import { WALK_SPEED_MPS } from "@sidereal/sim";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationDeckId } from "@sidereal/sim/station-structure";
+import { characterTargets } from "./combat-damage";
+import { resolveShotImpact } from "./combat-impact";
+import { visibleInteriorBodies } from "./construction-passenger-views";
+import {
+  distanceToStation,
+  ownStationVisit,
+  placeInStationRoom,
+  placeOnStation,
+  stepStationActor,
+  visibleStations,
+  wakeOnStation,
+} from "./station-plan-host";
+import { stationPlaceOf, stationReach, stationSight } from "./station-visit";
+
+function table(primary: string, indexes: Record<string, string> = {}) {
+  const rows = new Map<string, any>();
+  const t: any = {
+    rows,
+    iter: () => [...rows.values()],
+    insert: (r: any) => (rows.set(keyOf(r[primary]), r), r),
+    [primary]: {
+      find: (id: any) => rows.get(keyOf(id)),
+      update: (r: any) => rows.set(keyOf(r[primary]), r),
+      delete: (id: any) => rows.delete(keyOf(id)),
+    },
+  };
+  for (const [name, column] of Object.entries(indexes))
+    t[name] = {
+      filter: (v: any) =>
+        [...rows.values()].filter((r) => keyOf(r[column]) === keyOf(v)),
+    };
+  return t;
+}
+const keyOf = (v: any) => (v?.toHexString ? v.toHexString() : v);
+const owners = ["1", "2", "3"].map((n) => Identity.fromString(n.repeat(64)));
+let db: any, ctx: any, uuid: number;
+const as = (n: number) => ({ ...ctx, sender: owners[n] });
+
+beforeEach(() => {
+  uuid = 0;
+  db = {
+    character: table("id", { by_ship: "shipId", by_owner: "owner" }),
+    worldAdmission: table("characterId"),
+    stationPlanHost: table("stationId", { by_system: "systemId" }),
+    stationVisit: table("characterId", { by_station: "stationId" }),
+    stationTester: table("owner"),
+    constructionLocation: table("characterId", { by_instance: "instanceId" }),
+    constructionFlightBinding: table("shipId"),
+    constructionInstance: table("id"),
+    constructionTraversal: table("characterId"),
+    constructionStairWalk: table("characterId"),
+    characterVitals: table("characterId"),
+    evaBody: table("characterId"),
+    input: table("characterId"),
+    combatAim: table("characterId"),
+    activeCharacterSession: table("owner"),
+  };
+  ctx = {
+    db,
+    sender: owners[0],
+    timestamp: { microsSinceUnixEpoch: 1n },
+    newUuidV4: () => "uuid-" + ++uuid,
+  };
+  db.stationPlanHost.insert({
+    stationId: "keystone",
+    planId: "keystone",
+    planRevision: 1,
+    systemId: "sol",
+    name: "Keystone",
+    factionId: "f",
+    x: 1000,
+    y: 500,
+    heading: Math.PI / 2,
+    stage: "testers",
+    revision: 1n,
+    updatedMicros: 1n,
+  });
+  owners.forEach((owner, n) => {
+    db.character.insert({
+      id: "c" + n,
+      owner,
+      name: "C" + n,
+      shipId: "ship" + n,
+      localX: 1,
+      localY: 2,
+      connected: true,
+      sprinting: false,
+    });
+    db.worldAdmission.insert({ characterId: "c" + n, systemId: "sol" });
+    db.constructionLocation.insert({
+      characterId: "c" + n,
+      instanceId: "ship" + n,
+    });
+  });
+});
+const put = (n: number, x: number, y: number, deck = 2) =>
+  placeOnStation(ctx, "c" + n, "keystone", { deck, x, y });
+const walk = (n: number, dx: number, dy: number, steps: number) => {
+  for (let i = 0; i < steps; i++)
+    stepStationActor(
+      ctx,
+      db.character.id.find("c" + n),
+      { dx, dy, sprint: false },
+      0.05,
+    );
+  const { localX, localY } = db.character.id.find("c" + n);
+  return [localX, localY];
+};
+const seenBy = (n: number) =>
+  visibleInteriorBodies(as(n))!
+    .bodies.map(({ body }: any) => body.id)
+    .sort();
+const door = (id: string) => KEYSTONE_PLAN.doors.find((d) => d.id === id)!.at;
+
+test("moves a person from ship to station and remembers the way back", () => {
+  expect(put(0, 134, 70)).toBe(true);
+  expect(db.character.id.find("c0")).toMatchObject({
+    shipId: "keystone",
+    localX: 134,
+    localY: 70,
+  });
+  expect(db.constructionLocation.characterId.find("c0")).toBeUndefined();
+  expect(ownStationVisit(as(0))).toEqual([
+    {
+      characterId: "c0",
+      stationId: "keystone",
+      visitId: "uuid-1",
+      deck: 2,
+      z: 0,
+      linkId: "",
+      returnShipId: "ship0",
+      revision: 1n,
+    },
+  ]);
+  // Up to the gallery: same visit, next revision, 5 m higher.
+  expect(put(0, 134, 57, 3)).toBe(true);
+  expect(db.stationVisit.characterId.find("c0")).toMatchObject({
+    deck: 3,
+    z: 5,
+    returnShipId: "ship0",
+    returnX: 1,
+    revision: 2n,
+  });
+});
+
+test("does not stand two people in one spot or anybody in a wall", () => {
+  put(0, 134, 70);
+  put(1, 134, 70);
+  const [a, b] = ["c0", "c1"].map((id) => db.character.id.find(id));
+  expect(Math.hypot(a.localX - b.localX, a.localY - b.localY)).toBeGreaterThan(
+    0.7,
+  );
+  expect(placeOnStation(ctx, "c2", "keystone", { deck: 2, x: 1, y: 1 })).toBe(
+    false,
+  );
+  expect(db.character.id.find("c2").shipId).toBe("ship2");
+});
+
+test("walks at ship speed, through a door and not through a wall", () => {
+  const [x, y] = door("atrium--lobby");
+  put(0, x, y + 6);
+  const [, after] = walk(0, 0, -1, 20);
+  expect(y + 6 - after!).toBeCloseTo(WALK_SPEED_MPS, 6);
+  expect(walk(0, 0, -1, 60)[1]).toBeLessThan(y - 2);
+  put(1, 118, 70);
+  expect(walk(1, -1, 0, 80)[0]).toBeGreaterThan(116.3);
+});
+
+test("shows people only in rooms in view", () => {
+  put(0, 134, 70);
+  put(1, 140, 72);
+  put(2, 134, 56);
+  expect(seenBy(0)).toEqual(["c0", "c1"]);
+  expect(seenBy(2)).toEqual(["c2"]);
+  // At the lobby door it opens, and both sides see each other.
+  const [x, y] = door("atrium--lobby");
+  put(2, x, y - 1);
+  expect(seenBy(2)).toContain("c0");
+  // From the gallery you look down into the Atrium, with the right deck.
+  put(2, 134, 57, 3);
+  const low = visibleInteriorBodies(as(2))!.bodies.find(
+    ({ body }: any) => body.id === "c0",
+  )!;
+  expect(low.location.deckId).toBe(stationDeckId("keystone", 2));
+  expect(low.standingElevationM).toBe(0);
+});
+
+test("shots hit people on the same deck and stop at walls", () => {
+  put(0, 134, 70);
+  put(1, 140, 70);
+  put(2, 134, 57, 3);
+  const actor = db.character.id.find("c0");
+  expect(characterTargets(ctx, actor).map(({ id }) => id)).toEqual(["c1"]);
+  expect(resolveShotImpact(ctx, actor, Math.PI / 2, 60)).toMatchObject({
+    kind: "character",
+    targetId: "c1",
+  });
+  const west = resolveShotImpact(ctx, actor, Math.PI, 60);
+  expect(west.kind).toBe("wall");
+});
+
+test("answers where a person is and what is in reach", () => {
+  put(0, 134, 70);
+  const place = stationPlaceOf(ctx, "c0")!;
+  expect(place).toMatchObject({ room: "atrium", deck: 2, elevationM: 0 });
+  expect(stationReach(ctx, place, { deck: 2, x: 135, y: 70 }, 1.8)).toBe(true);
+  expect(stationReach(ctx, place, { deck: 3, x: 135, y: 70 }, 1.8)).toBe(false);
+  expect(stationReach(ctx, place, { deck: 2, x: 137, y: 70 }, 1.8)).toBe(false);
+  expect(stationSight(ctx, place).sees({ deck: 2, x: 130, y: 30 })).toBe(false);
+  expect(stationPlaceOf(ctx, "c1")).toBeUndefined();
+  expect(placeInStationRoom(ctx, "c0", "keystone", "arena")).toBe(true);
+  expect(stationPlaceOf(ctx, "c0")!.room).toBe("arena");
+  wakeOnStation(ctx, "c0");
+  expect(stationPlaceOf(ctx, "c0")!.room).toBe("medical");
+});
+
+test("hides a station until its stage allows it, and measures the way to it", () => {
+  expect(visibleStations(as(0))).toEqual([]);
+  db.stationTester.insert({ owner: owners[0], addedMicros: 1n });
+  expect(visibleStations(as(0))).toHaveLength(1);
+  expect(visibleStations(as(1))).toEqual([]);
+  const host = db.stationPlanHost.stationId.find("keystone");
+  db.stationPlanHost.stationId.update({ ...host, stage: "off" });
+  expect(visibleStations(as(0))).toEqual([]);
+  db.stationPlanHost.stationId.update({ ...host, stage: "public" });
+  expect(visibleStations(as(1))).toHaveLength(1);
+  // Turned by 90 degrees: the plan's +x is world +y.
+  expect(distanceToStation(host, { x: 1000, y: 500 })).toBeCloseTo(0);
+  expect(distanceToStation(host, { x: 1000, y: 490 })).toBeCloseTo(10);
+  expect(distanceToStation(host, { x: 900, y: 600 })).toBe(0);
+});
