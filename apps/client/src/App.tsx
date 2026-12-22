@@ -194,6 +194,7 @@ import {
   type StationSpot,
 } from "./station-arena";
 import { stationAirlockAction } from "./station-airlock";
+import { stationBerthsNow } from "./station-berth-board";
 import { stationWaysView } from "./station-ways";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
@@ -3880,6 +3881,15 @@ export default function App({
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
       stationGuide: stationWayLit,
+      stationBerths:
+        c && deliverInterior && stationHere
+          ? stationBerthsNow(
+              stationHere,
+              c.db.visibleStationBerths.iter(),
+              (shipId) =>
+                c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
+            )
+          : undefined,
       stationWays: deliverInterior ? stationWays?.scene : undefined,
       constructionTraversal: deliverInterior
         ? (constructionScene.acceptedStair ??

@@ -37,6 +37,10 @@ export const WALL_PRINT = {
   mark: 1.05,
   gap: 0.35,
 } as const;
+/** Lower edge of the print, and how much higher a thing hides for each metre it
+ * stands nearer to the camera. */
+const PRINT_FOOT_M = 1.4,
+  VIEW_RISE = Math.SQRT1_2;
 /** Clear wall kept beside doors for their headers and lamps. */
 const DOOR_SIDE_M = 1.4;
 
@@ -59,6 +63,8 @@ export function freeWall(
   plan: StationPlan,
   room: StationRoom,
   facing: StationFacing,
+  /** Also without what stands further off, but hides the print from above. */
+  seen = false,
 ) {
   const [x0, y0, x1, y1] = room.rect;
   const axis = facing % 2 ? 1 : 0;
@@ -90,7 +96,7 @@ export function freeWall(
   for (const glass of room.outer ?? [])
     if (glass.side === side) cut(glass.from ?? -Infinity, glass.to ?? Infinity);
   /** Anything high that stands against this wall hides what is printed there. */
-  const block = (rect: StationRect) => {
+  const block = (rect: StationRect, height: number) => {
     const near =
       facing === 0
         ? y1 - rect[3]
@@ -99,7 +105,9 @@ export function freeWall(
           : facing === 2
             ? rect[1] - y0
             : rect[0] - x0;
-    if (near > -0.5 && near < 1.5) cut(rect[axis] - 0.2, rect[axis + 2] + 0.2);
+    const reach = seen ? (height - PRINT_FOOT_M) / VIEW_RISE : 0;
+    if (near > -0.5 && near < Math.max(1.5, reach))
+      cut(rect[axis] - 0.2, rect[axis + 2] + 0.2);
   };
   for (const l of plan.links)
     if (
@@ -108,16 +116,17 @@ export function freeWall(
       l.rect[0] >= x0 - 0.01 &&
       l.rect[2] <= x1 + 0.01
     )
-      block(l.rect);
+      block(l.rect, room.storeys * plan.deckPitchM);
   for (const f of plan.fixtures) {
     const size = f.room === room.id ? stationFixtureSize(f) : undefined;
-    if (size && size[2] > 2)
-      block([
-        f.at[0] - size[0] / 2,
-        f.at[1] - size[1] / 2,
-        f.at[0] + size[0] / 2,
-        f.at[1] + size[1] / 2,
-      ]);
+    if (size && size[2] > 2 && f.kind !== "tree") {
+      const [w, d] =
+        Math.round(f.rotationDeg / 90) % 2 ? [size[1], size[0]] : size;
+      block(
+        [f.at[0] - w / 2, f.at[1] - d / 2, f.at[0] + w / 2, f.at[1] + d / 2],
+        size[2],
+      );
+    }
   }
   return { line, axis, spans: spans.sort((a, b) => b[1] - b[0] - a[1] + a[0]) };
 }
@@ -139,7 +148,8 @@ export function stationWallPrints(plan: StationPlan): WallPrint[] {
         )
       )
         continue;
-      const { line, axis, spans } = freeWall(plan, room, facing);
+      const { line, axis, spans } = freeWall(plan, room, facing),
+        open = freeWall(plan, room, facing, true).spans;
       const place = (
         print: Pick<WallPrint, "kind" | "code" | "name">,
         [a, b]: [number, number],
@@ -167,14 +177,24 @@ export function stationWallPrints(plan: StationPlan): WallPrint[] {
           plan.districts.find(({ id }) => id === room.district)!.letter,
         ),
       } as const;
-      const i = spans.findIndex((span) => place(own, span));
+      // Where nothing hides it, if there is such a place.
+      const span =
+        open.find((s) => place(own, s)) ?? spans.find((s) => place(own, s));
       // The station's name only in public rooms with wall to spare.
-      const next = spans.find((_, k) => k !== i);
-      if (room.access === "public" && i >= 0 && next)
+      const next = span && open.find(([a, b]) => b <= span[0] || a >= span[1]);
+      if (room.access === "public" && next)
         place({ kind: "station", name: `${plan.name} Station` }, next);
     }
   }
   return out;
+}
+
+const known = new WeakMap<StationPlan, WallPrint[]>();
+/** The same, worked out once for each plan. */
+export function wallPrintsOf(plan: StationPlan) {
+  let prints = known.get(plan);
+  if (!prints) known.set(plan, (prints = stationWallPrints(plan)));
+  return prints;
 }
 
 /* ------------------------------------------------------------------ roof */

@@ -53,7 +53,7 @@ export interface StationWallSpec extends StationLookSpec {
   /** The near side of the camera: only the lowest 1.1 m stands. */
   low: boolean;
   outer: boolean;
-  /** Spans along the wall where furniture stands: no ribs, no equipment. */
+  /** Spans along the wall with furniture or a room code: flat plates only. */
   plain?: readonly (readonly [number, number])[];
 }
 export interface StationOpeningSpec {

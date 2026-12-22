@@ -243,6 +243,7 @@ import {
   type StationPose,
 } from "./station/exterior";
 import type { StationInput } from "./station/station-view";
+import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
@@ -277,6 +278,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** The way a map kiosk lit on the station floor, for this player only. */
   stationGuide?: StationGuide;
+  /** Which ship is at which berth, for the boards of the station. */
+  stationBerths?: readonly BerthNow[];
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
   arenaBoard?: ArenaBoardState;

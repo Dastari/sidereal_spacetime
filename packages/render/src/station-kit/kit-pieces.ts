@@ -15,6 +15,7 @@ import { cargoBay } from "./cargo-bay";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   STATION_FIXED_PAINT_ROW,
+  stationHasBand,
   stationKitFaction,
   type StationKitFaction,
 } from "./paints";
@@ -63,8 +64,6 @@ type Kinds =
   | "roofEdge"
   | "cargoBay";
 
-/** Factions with a checker band on the inside of their walls. */
-const CHECKERED: ReadonlySet<StationKitFaction> = new Set(["security"]);
 /** In front of the plates and of the fine joints drawn on them. */
 const BAND_Y = -0.17;
 
@@ -211,7 +210,7 @@ export function stationKitPieces(
         from = seed ?? Math.round(length * 8),
         runs = low ? lowRun(length, from) : wallRun(length, from, style, plain);
       faces(sink, runs);
-      if (!low && faction && CHECKERED.has(faction)) checks(sink, runs);
+      if (!low && stationHasBand(faction)) checks(sink, runs);
     },
     wallPost(sink, { low }) {
       kit.stamp(

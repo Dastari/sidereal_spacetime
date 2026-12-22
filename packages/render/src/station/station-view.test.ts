@@ -10,7 +10,7 @@ import { stationDeckId } from "@sidereal/sim/station-structure";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { createStationGeometry } from "./geometry";
 import { stationRoomLayout, stationWallIsLow } from "./layout";
-import { createStationPieces } from "./pieces";
+import { createStationPieces, type StationWallSpec } from "./pieces";
 import { createStationView } from "./station-view";
 import {
   STATION_OUTSIDE_ROW,
@@ -18,6 +18,7 @@ import {
   stationRoomRow,
 } from "./materials";
 import { stationKitFaction } from "../station-kit/paints";
+import { wallRun } from "../station-kit/runs";
 import { createStationExteriors, stationRoofs } from "./exterior";
 
 const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
@@ -343,5 +344,29 @@ it("puts the frame of the cargo bay on its open wall, with a head at each beam",
   expect(calls[0]!.beams).toHaveLength(4);
   const north = see([0, 1]);
   expect(south).not.toEqual(north);
+  engine.dispose();
+});
+
+it("keeps a wall flat where the code of the room is printed on it", () => {
+  const { scene, root, engine } = setup();
+  const walls: StationWallSpec[] = [],
+    view = createStationView(scene, root, KEYSTONE, {
+      pieces: { wall: (_, spec) => void walls.push(spec) },
+    });
+  // In Weapons: "M2" on its north, east and west walls.
+  view.update({
+    deck: 2,
+    player: [92, 96],
+    toCamera: [0, -1],
+    people: [],
+    dt: Infinity,
+  });
+  const marked = walls.filter(({ low, plain }) => !low && plain?.length);
+  expect(marked.length).toBeGreaterThanOrEqual(3);
+  for (const { length, plain, seed, style } of marked)
+    for (const [from, to] of plain!)
+      for (const { id, at, length: n } of wallRun(length, seed!, style, plain))
+        if (at < to && at + n > from) expect(id).toMatch(/^face\.wall\.\d/);
+  view.dispose();
   engine.dispose();
 });

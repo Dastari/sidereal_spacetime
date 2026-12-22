@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import {
+  freeWall,
   ROOF_CAP_M,
   stationRoofPrints,
   stationWallPrints,
@@ -100,4 +101,13 @@ it("keeps the standing boards clear of doors, stairs and other things", () => {
     ].filter((o) => near(box, o.box, 1));
     expect([board.id, inWay.map(({ id }) => id)]).toEqual([board.id, []]);
   }
+});
+
+it("puts a room's code where no lift, stair or kiosk hides it from above", () => {
+  const prints = stationWallPrints(plan);
+  const { spans } = freeWall(plan, rooms.get("atrium")!, 0, true);
+  const { at, width } = prints.find((p) => p.id === "room/atrium/0")!;
+  expect(
+    spans.some(([a, b]) => a <= at[0] - width / 2 && b >= at[0] + width / 2),
+  ).toBe(true);
 });

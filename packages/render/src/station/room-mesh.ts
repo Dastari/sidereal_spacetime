@@ -10,6 +10,7 @@ import {
   type CompiledStation,
   type StationOpening,
 } from "@sidereal/sim/station-structure";
+import { wallPrintsOf } from "@sidereal/sim/station-wall-signs";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import {
   createStationGeometry,
@@ -139,6 +140,28 @@ function wallsOfFloor(
       if (on(p[0], 0) && on(q[0], 0)) add(3, h - p[1], h - q[1], h);
     }
   return out;
+}
+
+/** Where the code of the room is printed on a wall, in metres along it: there it
+ * stays flat, or a pilaster or a vent would hide the letters. */
+function printsOnWall(
+  plan: StationPlan,
+  roomId: string,
+  { normal, turn }: StationSide,
+  from: StationPoint,
+  length: number,
+): [number, number][] {
+  const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
+  return wallPrintsOf(plan).flatMap((print): [number, number][] => {
+    if (print.room !== roomId) return [];
+    const [x, y] = wingToStation(wingOf(plan, print.wing), print.at),
+      off = (x - from[0]) * normal[0] + (y - from[1]) * normal[1],
+      along = (x - from[0]) * dx + (y - from[1]) * dy,
+      half = print.width / 2 + 0.1;
+    return Math.abs(off) < 0.05 && along + half > 0 && along - half < length
+      ? [[along - half, along + half]]
+      : [];
+  });
 }
 
 export function createStationRoom(
@@ -318,6 +341,7 @@ export function createStationRoom(
           height,
           low,
           outer: wall.kind === "hull",
+          plain: printsOnWall(plan, roomId, side, from, length),
           ...look(from),
         });
     for (const { from, length, wall } of side.walls) {

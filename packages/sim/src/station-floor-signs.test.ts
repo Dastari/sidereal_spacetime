@@ -22,15 +22,19 @@ import { stationSignShadows } from "./station-sign-shadow";
 import { walkByFloor } from "./station-floor-walk";
 import { compileStation, stationFixtureSize } from "./station-structure";
 
-const floor = stationFloor(plan);
+/** As the game draws it: words along the picture of a camera to the south. */
+const inPicture = stationFloor(plan, 0);
 const roomOf = new Map(plan.rooms.map((r) => [r.id, r]));
 const box = (p: FloorPrint): StationRect => {
-  const [w, d] = p.facing % 2 ? [p.depth, p.width] : [p.width, p.depth];
+  const [w, d] = p.laid ? [p.depth, p.width] : [p.width, p.depth];
   return [p.at[0] - w / 2, p.at[1] - d / 2, p.at[0] + w / 2, p.at[1] + d / 2];
 };
 const overlap = (a: StationRect, b: StationRect) =>
   Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1e-6 &&
   Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1e-6;
+/** Where people come ashore. At a cargo bay the ship keeps its distance and only
+ * crates cross. */
+const docks = plan.berths.filter((b) => b.kind !== "cargo");
 /** Doors only staff may use: nobody arriving there can walk on. */
 const closedIn = (berth: string) => {
   const room = plan.berths.find((b) => b.id === berth)!.room;
@@ -39,11 +43,15 @@ const closedIn = (berth: string) => {
     .every((d) => d.kind === "staff" || d.kind === "window");
 };
 
-describe("Keystone's floor", () => {
-  it("keeps the plan sound", () => expect(stationPlanErrors(plan)).toEqual([]));
+it("keeps the plan sound", () => expect(stationPlanErrors(plan)).toEqual([]));
 
+describe.each([
+  ["laid along the picture", inPicture],
+  ["laid for a camera from the side", stationFloor(plan, 1)],
+  ["laid for each walker", stationFloor(plan)],
+])("Keystone's floor, %s", (_, floor) => {
   it("leads a new player from every dock to every area by the floor alone", () => {
-    const lost = plan.berths
+    const lost = docks
       .filter((b) => !closedIn(b.id))
       .flatMap((b) =>
         plan.districts
@@ -53,7 +61,7 @@ describe("Keystone's floor", () => {
       );
     expect(lost).toEqual([]);
     // Nobody is shut in at a berth.
-    expect(plan.berths.filter((b) => closedIn(b.id))).toEqual([]);
+    expect(docks.filter((b) => closedIn(b.id))).toEqual([]);
   });
 
   it("does not find the way when the names are taken off the floor", () => {
@@ -201,7 +209,9 @@ describe("Keystone's floor", () => {
   it("names every public room on its floor", () => {
     const named = new Set(
       floor.prints
-        .filter((p) => (p.kind === "room" || p.kind === "berth") && p.name)
+        .filter((p) => p.kind === "room" || p.kind === "berth")
+        // From the side the longest name has only room for its code.
+        .filter((p) => p.name || (floor !== inPicture && p.code))
         .map((p) => p.room),
     );
     const bare = plan.rooms
@@ -216,9 +226,14 @@ describe("Keystone's floor", () => {
       floor.prints.find((p) => p.kind === "room" && p.room === security.id)
         ?.icon,
     ).toBe("shield");
-    const missing = floor.missing.filter((id) => id.startsWith("deck/"));
-    // This one lands in a passage 1 m wide; its number goes on the wall.
-    expect(missing).toEqual(["deck/l2-stair-5/2"]);
+    expect(
+      inPicture.missing.filter((id) => /^(deck|door|room|berth)/.test(id)),
+    ).toEqual([]);
+  });
+
+  it("writes a word beside every arrow, never a letter alone", () => {
+    for (const print of floor.prints)
+      if (print.kind === "way") expect(print.name, print.id).toBeTruthy();
   });
 
   it("can be read at the normal zoom on both common screens", () => {
@@ -245,6 +260,22 @@ describe("Keystone's floor", () => {
       expect(p.depth).toBeCloseTo(d * p.scale);
     }
   });
+});
+
+it("names each shop on the floor before it", () => {
+  const shops = plan.doors.filter(
+    ({ kind, b }) =>
+      (kind === "glass" || kind === "counter") &&
+      plan.fixtures.some((f) => f.kind === "neon" && f.room === b),
+  );
+  expect(shops.length).toBeGreaterThan(8);
+  for (const { id, at } of shops) {
+    const print = inPicture.prints.find((p) => p.id === `door/${id}`);
+    expect(print?.name, id).toBeTruthy();
+    // An arrow across the way points at the shop, not past it.
+    if (print!.arrow !== undefined)
+      expect(Math.abs(print!.at[0] - at[0]), id).toBeLessThanOrEqual(5);
+  }
 });
 
 it("works on a small station with a turned second wing", () => {

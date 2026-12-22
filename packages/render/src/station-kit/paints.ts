@@ -40,6 +40,9 @@ export const stationKitFaction = (
       : factionId !== undefined && Object.hasOwn(file.factions, factionId)
         ? (factionId as StationKitFaction)
         : undefined;
+/** Factions with a checker band on the inside of their walls. */
+export const stationHasBand = (factionId: string | undefined) =>
+  stationKitFaction(factionId) === "security";
 
 interface Paint {
   surface: Record<
