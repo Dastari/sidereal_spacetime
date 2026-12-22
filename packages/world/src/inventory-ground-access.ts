@@ -7,6 +7,7 @@ import {
 } from "@sidereal/sim/ground-placement";
 import { readCargo } from "./scoped-inventory-authority";
 import { resolveCargoAccess } from "./scoped-inventory";
+import { stationPlace } from "./station-visit";
 import type { access } from "./inventory";
 type Context = Parameters<typeof access>[0];
 type Actor = { id: string; shipId: string; localX: number; localY: number };
@@ -23,7 +24,9 @@ type Container = {
  * ground mutations. Native failure never falls back to the historical lab. */
 export function createGroundAccess(ctx: Context, actor: Actor, nowMicros = 0n) {
   function native() {
-    const visit = ctx.db.constructionLocation?.characterId.find(actor.id);
+    const visit =
+      stationPlace(ctx, actor) ??
+      ctx.db.constructionLocation?.characterId.find(actor.id);
     const instance = ctx.db.constructionInstance?.id.find(actor.shipId);
     const knownNative =
       !!visit ||

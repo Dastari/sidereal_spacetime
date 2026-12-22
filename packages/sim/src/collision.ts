@@ -34,7 +34,12 @@ export interface RigidBody {
   /** Pinned capsule midpoint in authored coordinates; compiled bodies carry both. */
   authoredMidpointX?: number;
   authoredMidpointY?: number;
+  /** Only these bodies meet it; the rest pass. Left out: everything does. */
+  solidFor?: ReadonlySet<string>;
 }
+const meets = (a: RigidBody, b: RigidBody) =>
+  (!a.solidFor || a.solidFor.has(b.id)) &&
+  (!b.solidFor || b.solidFor.has(a.id));
 const EPS = 1e-5;
 /** Closest points of two finite planar capsule spines. Parallel overlapping
  * spines use the overlap midpoint, avoiding arbitrary endpoint torque. */
@@ -365,6 +370,7 @@ export function stepContacts(
     work.broadphaseAxisChecks += candidates.axisChecks;
     work.narrowphasePairs += candidates.pairs.length;
     for (const [i, j] of candidates.pairs) {
+      if (!meets(bodies[i]!, bodies[j]!)) continue;
       const time: { time: number; confirmed: boolean; hit?: Hit } | undefined =
         (bodies[i].outline || bodies[j].outline ? outlineImpact : impactTime)(
           bodies[i]!,

@@ -2,6 +2,8 @@ import { courseError, AUTO_TRANSIT_DISTANCE } from "@sidereal/sim/supercruise";
 import { straightCruise } from "@sidereal/sim/ifcs";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import { activeCharacterFor } from "./active-character";
+import { characterPlace } from "./character-place-tables";
+import { fillPlaces, saveCharacter, syncPlace } from "./character-place";
 import {
   activeCharacterSession,
   characterSelectionReceipt,
@@ -19,6 +21,7 @@ import * as exploration from "./exploration";
 import {
   classifyPilotIntentRejection,
   DAMAGE_UPDATE_ERROR,
+  LATE_COMMAND_ERROR,
   OCCUPY_CONTROL_STATION_ERROR,
   STALE_SHIP_POWER_ERROR,
 } from "./pilot-intent-guard";
@@ -452,6 +455,9 @@ import {
   ownCharacterWalletProjection,
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
+import * as stationHull from "./station-hull";
+import * as stationPlan from "./station-plan-host";
+import * as stationPlanTables from "./station-plan-tables";
 import {
   transitGateStructure,
   transitGateState,
@@ -782,6 +788,7 @@ const db = schema(
     constructionInteractionBinding:
       constructionInteractions.constructionInteractionBinding,
     character,
+    characterPlace,
     activeCharacterSession,
     characterSelectionReceipt,
     ship,
@@ -814,6 +821,9 @@ const db = schema(
     evaTetherLink,
     evaTetherReceipt,
     stationInstance,
+    stationPlanHost: stationPlanTables.stationPlanHost,
+    stationTester: stationPlanTables.stationTester,
+    stationVisit: stationPlanTables.stationVisit,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -1302,7 +1312,9 @@ export const setIntent = db.reducer(
           ? STALE_SHIP_POWER_ERROR
           : reason === "damage-update"
             ? DAMAGE_UPDATE_ERROR
-            : OCCUPY_CONTROL_STATION_ERROR,
+            : reason === "late-command"
+              ? LATE_COMMAND_ERROR
+              : OCCUPY_CONTROL_STATION_ERROR,
       );
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
@@ -1358,11 +1370,11 @@ export const useStation = db.reducer((ctx) => {
         localY: seat.localY,
         sprinting: false,
       },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
   }
   if (actor.sprinting)
-    ctx.db.character.id.update({
+    saveCharacter(ctx, {
       ...ctx.db.character.id.find(actor.id)!,
       sprinting: false,
     });
@@ -1473,6 +1485,7 @@ function walkFor(
     // Same-plane EVA: pushing out through an open exterior door steps outside (eva.ts).
     if (eva.tryStepOut(ctx, actor, command)) return;
     if (
+      !stationPlan.stepStationActor(ctx, actor, command, Number(step) / 1e6) &&
       !constructionInstances.stepActor(
         ctx,
         actor,
@@ -1523,7 +1536,7 @@ function walkLegacyDeck(
     commitFlightCharacter(
       ctx,
       { ...actor, localX: point.x, localY: point.y, sprinting },
-      (row) => ctx.db.character.id.update(row),
+      (row) => saveCharacter(ctx, row),
     );
 }
 export const stepWorld = db.reducer(
@@ -1534,6 +1547,7 @@ export const stepWorld = db.reducer(
       throw new SenderError("Server schedule only");
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
+    fillPlaces(ctx.db);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
@@ -1618,6 +1632,8 @@ export const stepWorld = db.reducer(
           return !!power?.corePowered && !power.brownout;
         },
       },
+      fixedBodies: (systemId, ships) =>
+        stationHull.stationBodies(ctx.db, systemId, ships),
       hullForShip: (shipId) => shipLogic.shipPrefabBinding(ctx.db, shipId)?.eva,
       stationKeeping: (shipId) =>
         ctx.db.defensePlatformBerth.shipId.find(shipId) ?? undefined,
@@ -1709,7 +1725,10 @@ export const stepWorld = db.reducer(
         ctx.db.actuatorOutput.id.delete(output.id);
       }
     }
+    stationPlan.stepStations(ctx);
     for (const actor of ctx.db.character.iter()) {
+      // Every write already did this; it also covers a row an operator changed with SQL.
+      if (actor.connected) syncPlace(ctx.db, actor);
       const command = ctx.db.input.characterId.find(actor.id);
       const admitted = actor.connected && auth.canConsume(ctx, actor.owner);
       if (
@@ -1738,8 +1757,7 @@ export const stepWorld = db.reducer(
           walkOwedMicros: pay.owed,
         });
       if (!held || !fresh) {
-        if (actor.sprinting)
-          ctx.db.character.id.update({ ...actor, sprinting: false });
+        if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
         continue;
       }
       walkFor(ctx, actor.id, held, pay.walk);
@@ -3811,6 +3829,46 @@ export const removeStationConveyorParcel = db.reducer(
     expectedRevision: t.u64(),
   },
   auth.gameAction(alive(stationConveyor.removeStationConveyorParcel), true),
+);
+
+// Plan stations (#490).
+export const visibleStations = db.view(
+  { name: "visible_stations", public: true },
+  t.array(stationPlanTables.visibleStationProjection),
+  auth.gameView(stationPlan.visibleStations),
+);
+export const ownStationVisit = db.view(
+  { name: "own_station_visit", public: true },
+  t.array(stationPlanTables.ownStationVisitProjection),
+  auth.gameView(stationPlan.ownStationVisit),
+);
+export const operatorPlaceStation = db.reducer(
+  {
+    operationId: t.string(),
+    stationId: t.string(),
+    planId: t.string(),
+    planRevision: t.u32(),
+    systemId: t.string(),
+    name: t.string(),
+    factionId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    heading: t.f64(),
+    stage: t.string(),
+  },
+  stationPlan.placeStation,
+);
+export const operatorSetStationTester = db.reducer(
+  { operationId: t.string(), characterId: t.string(), allowed: t.bool() },
+  stationPlan.setStationTester,
+);
+export const enterStation = db.reducer(
+  { stationId: t.string() },
+  auth.gameAction(alive(stationPlan.enterStation), true),
+);
+export const leaveStation = db.reducer(
+  {},
+  auth.gameAction(alive(stationPlan.leaveStation), true),
 );
 
 export const visibleStationInstances = db.view(

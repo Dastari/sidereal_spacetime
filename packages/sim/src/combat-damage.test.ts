@@ -25,6 +25,10 @@ import {
   respawnedVitals,
   settledVitals,
 } from "./combat-damage";
+import {
+  ARSENAL_PARTS,
+  ARSENAL_WEARABLES,
+} from "@sidereal/content/crew-arsenal";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import {
   STARTER_CLOTHING,
@@ -480,6 +484,28 @@ describe("equipped armor combat mitigation", () => {
         calibreBallisticsForWeapon("shotgun")!.componentArmorMultiplier,
       ),
     ).toBe(8.5);
+  });
+});
+
+describe("arsenal clothing and armour", () => {
+  it("protects like today's crew set of its weight class, whatever the quality", () => {
+    const reference = { light: "recon", medium: "security", heavy: "marine" };
+    for (const w of ARSENAL_WEARABLES) {
+      const { weight } = ARSENAL_PARTS[w.study.id];
+      const expected =
+        weight === "cloth" || w.slot === "uniform"
+          ? 0
+          : armorRatingForDefinition(
+              `crew-${reference[weight]}-${w.slot}`,
+              w.slot,
+            );
+      expect(armorRatingForDefinition(`wardrobe-${w.id}`, w.slot), w.id).toBe(
+        expected,
+      );
+    }
+    expect(
+      armorRatingForDefinition("wardrobe-armor-chest-sapper-common", "chest"),
+    ).toBe(0.23);
   });
 });
 
