@@ -435,7 +435,7 @@ function build(damage: WeaponDamage, family: WeaponFamily): WeaponFeel {
       ...base,
       color: ENERGY_COLOR.ballistic,
       flash: {
-        sizeM: 0.21 * f.scale,
+        sizeM: 0.25 * f.scale,
         lifeS: 0.045 * f.hold,
         shape: "burst",
         sparks: 3 * f.scale,
@@ -455,7 +455,7 @@ function build(damage: WeaponDamage, family: WeaponFamily): WeaponFeel {
       },
       impact: {
         sizeM: 0.2 * f.scale,
-        sparks: Math.round(11 * f.scale),
+        sparks: Math.round(13 * f.scale),
         chips: Math.round(2.4 * f.scale),
         dust: Math.max(1, Math.round(1.6 * f.scale)),
         mark: "dent",

@@ -657,8 +657,8 @@ export function createFeelPlayer(
     const burst = { x, y, z, bright: true, fade: Fade.Burst };
     add(Shape.Glow, s.color, {
       ...burst,
-      hot: damage === "plasma" ? 0 : 0.8,
-      size: size * 2,
+      hot: damage === "laser" ? 0.8 : 0,
+      size: size * (damage === "ballistic" ? 1.35 : 2),
       life: damage === "plasma" ? 0.2 : 0.12,
       power: 0.8,
     });
@@ -673,7 +673,7 @@ export function createFeelPlayer(
       add(Shape.Flame, s.color, {
         ...burst,
         hot: 1,
-        size: size * (damage === "plasma" ? 1 : 0.7),
+        size: size * (damage === "plasma" ? 1 : 1.15),
         roll: random() * 6.28,
         life: damage === "plasma" ? 0.11 : 0.05,
       });

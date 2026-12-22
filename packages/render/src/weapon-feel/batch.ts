@@ -247,13 +247,13 @@ void main(){
     float run=smoothstep(0.5,0.8,noise(vec2(p.x*7.0+seed*91.0,seed*17.0)))*smoothstep(0.0,0.3,age+0.12);
     vec2 q=vec2(p.x,p.y>0.0?p.y/(1.0+0.9*run):p.y);
     float d=length(q)+0.5*(noise(p*4.2+seed*53.0)-0.5)+0.16*(noise(p*11.0+seed*7.0)-0.5);
-    float heat=pow(max(0.0,1.0-age*1.15),1.7);
+    float heat=pow(max(0.0,1.0-age*1.2),3.4);
     float burnt=inside(d,0.52,0.14);
-    float melt=inside(d,0.2+0.24*heat,0.09);
-    float vein=smoothstep(0.42,0.6,noise(p*8.0+seed*23.0));
-    vec3 glow=mix(vec3(0.62,0.07,0.02),mix(tint,vec3(1.0),heat*heat*0.55),smoothstep(0.08,0.5,heat));
+    float melt=inside(d,0.2+0.22*heat,0.1);
+    float vein=smoothstep(0.4,0.62,0.55*noise(p*9.0+seed*23.0)+0.45*noise(p*21.0+seed*5.0));
+    vec3 glow=mix(vec3(0.62,0.07,0.02),mix(tint,vec3(1.0),heat*heat*0.55),smoothstep(0.03,0.32,heat));
     cover=burnt*0.86*power;
-    col=glow*melt*(0.45+0.55*vein)*smoothstep(0.0,0.12,heat);
+    col=glow*melt*(0.22+0.78*vein)*smoothstep(0.0,0.05,heat);
     gl_FragColor=vec4(vec3(0.03,0.025,0.035)*cover+(col+tint*0.16*heat*exp(-5.0*r*r))*power,cover);
     return;
   }
