@@ -9,6 +9,7 @@ The kit folder holds a built kit (kit.blend) and its sources; people and stock c
 import argparse
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -89,7 +90,7 @@ def furnish(rows, get, themes, origin=Matrix.Identity(4), lights=True):
         ob.matrix_world = origin @ m
         bpy.context.scene.collection.objects.link(ob)
         for k, s in enumerate(ob.material_slots):
-            slot, _, pin = me.materials[k].name.split(".", 1)[1].partition("@")
+            slot, _, pin = re.sub(r"\.\d+$", "", me.materials[k].name).split(".", 1)[1].partition("@")  # Blender numbers a name it has twice
             s.link = "OBJECT"
             s.material = get(pin or r["paint"], slot)
         tri += FACTS[r["piece"]][f"lod{a.lod}"]["triangles"]
@@ -176,8 +177,13 @@ def stock(room, of):
         return
     with bpy.data.libraries.load(str(a.stock)) as (src, dst):
         dst.objects = list(src.objects)
+    loaded = list(dst.objects)
+    if a.people:  # worn suits are baked with the people
+        with bpy.data.libraries.load(str(a.people)) as (src, dst):
+            dst.objects = [n for n in src.objects if n.startswith("suit:")]
+        loaded += dst.objects
     groups = {}
-    for o in dst.objects:
+    for o in loaded:
         groups.setdefault(o.name.split("/")[0], []).append(o)
     missing = set()
     for parent, socket, name in room.stock:
@@ -197,7 +203,7 @@ def stock(room, of):
             local = Matrix.Translation((0, 0, size[1] * k / 2)) @ Matrix.Scale(k, 4) @ Matrix.Rotation(math.pi / 2, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "X") @ mid
         elif s["hold"] == "worn" or name.startswith(("suit:", "part:", "armour:")):
             k = min(w / size[0], h / size[2], d / size[1], 0.9 if name.startswith("suit:") else 9)
-            local = Matrix.Translation((0, 0, size[2] * k / 2)) @ Matrix.Scale(k, 4) @ mid
+            local = Matrix.Translation((0, 0, size[2] * k / 2)) @ Matrix.Scale(k, 4) @ Matrix.Rotation(math.pi if name.startswith("suit:") else 0, 4, "Z") @ mid
         else:
             # On a low stand, side to the viewer.
             k = min(w / size[1], h / size[2], d / size[0], 1.15)
@@ -243,6 +249,12 @@ def main():
         import rooms
 
         room = rooms.SCENES[a.room]()
+        # Only the shown part of a big hall: no lone furniture on black beside it.
+        wx0, wy0, wx1, wy1 = room.window
+        root = lambda r: root(r["on"]) if "on" in r else r
+        shown = lambda r: wx0 - 0.6 < root(r)["x"] < wx1 + 0.6 and wy0 - 0.6 < root(r)["y"] < wy1 + 0.6
+        room.rows = [r for r in room.rows if shown(r)]
+        room.stock = [s for s in room.stock if shown(s[0])]
         rows = shell(room)
         kitshow.HERE = a.kit / "scripts/art_library/station_kit"
         kitshow.FIXED.update(PAINTS)

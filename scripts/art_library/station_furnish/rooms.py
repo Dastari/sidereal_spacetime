@@ -504,7 +504,7 @@ def armoury():
     for y in (7.0, 8.4):
         r.goods(r.east("stand.armour", y, 1.0), [("suit:scout", "suit:salvage")[y > 8]])
     r.east("locker.row.2", 3.4, 0.6)
-    r.person("crew.a", 17.7, 3.1, 180)
+    r.person("crew.a", 16.6, 2.8, 180)
     r.person("crew.b", 25.4, 6.3, 220)
     return r
 

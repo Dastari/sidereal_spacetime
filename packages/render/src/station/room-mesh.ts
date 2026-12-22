@@ -149,11 +149,28 @@ export function createStationRoom(
         0,
         turnOf(fixture.wing) + (fixture.rotationDeg * Math.PI) / 180,
       ),
-      { id: fixture.id, kind: fixture.kind, size },
+      {
+        id: fixture.id,
+        kind: fixture.kind,
+        size,
+        group: fixture.group,
+        material: fixture.material,
+      },
     );
+  }
+  // Loose furniture is part of the room's one mesh; only its glass is apart.
+  const glass = createStationGeometry(row);
+  if (pieces.dress && station.furnish?.rooms[roomId]) {
+    const [x, y] = wingToStation(wingOf(plan, room.wing), [0, 0]),
+      turn = turnOf(room.wing);
+    pieces.dress(base.at(x, y, 0, turn), glass.at(x, y, 0, turn), {
+      room: roomId,
+      furnish: station.furnish,
+    });
   }
   finish(base, "floor", "floor");
   finish(curtains, "curtain", "effect", materials.clear);
+  finish(glass, "furniture:glass", "effect", materials.clear);
 
   const drawSide = (side: StationSide, low: boolean) => {
     const solid = createStationGeometry(row),

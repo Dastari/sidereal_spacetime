@@ -13,6 +13,7 @@ import type {
   StationDoorKind,
   StationLinkKind,
 } from "@sidereal/content/station-plan";
+import type { StationFurnish } from "@sidereal/content/station-furnish";
 import type { StationSink } from "./geometry";
 
 export const STATION_CUT_M = 1.1;
@@ -57,6 +58,9 @@ export interface StationFixtureSpec {
   kind: string;
   /** Width, depth and height, metres. */
   size: [number, number, number];
+  /** Of the plan: what a crate holds, what a cover is made of. */
+  group?: string;
+  material?: string;
 }
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
@@ -631,6 +635,13 @@ export type StationPieceSet = typeof plain & {
   /** By fixture kind of the plan; `box` stands in for a kind without one. */
   fixture: typeof fixture;
   box: typeof box;
+  /** All loose furniture of a room at once. Both sinks stand at the origin of
+   * the room's wing, not of the room. */
+  dress?: (
+    solid: StationSink,
+    clear: StationSink,
+    spec: { room: string; furnish: StationFurnish },
+  ) => void;
 };
 export const createStationPieces = (
   kit: Partial<StationPieceSet> = {},

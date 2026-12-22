@@ -4,9 +4,12 @@ A placement picks one set for a whole piece. Faces that must keep their own colo
 (leaves, wood, yellow marks, white case light) are pinned to a set of this list instead; the export
 writes that as the row of the paint table, so nothing here costs a draw call."""
 
-from forms import kit
+import sys
+from pathlib import Path
 
-themes = kit("themes")
+sys.path.append(str(Path(__file__).resolve().parent.parent / "station_kit"))
+import themes  # noqa: E402
+
 table = themes.table
 
 PAINTS = {
@@ -40,3 +43,26 @@ PAINTS = {
 # Row 0 of the export means "the set of the placement"; the pinned sets follow in this order.
 PINNED = ("lamp", "signal", "safety", "wood", "leather", "paper", "pack:a", "pack:b", "leaf", "leaf:dark", "medical", "screen",
           "cargo:dark", "cargo:white", "cargo:amber", "cargo:blue", "cargo:red")
+
+
+# ---- the tables for the game ---------------------------------------------------------------------------
+DIM = dict(emit_a_mid=("emit_a", 0.4), emit_a_low=("emit_a", 0.1), emit_b_mid=("emit_b", 0.4), emit_b_low=("emit_b", 0.15))
+SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass", *DIM)
+
+
+def tables(names):
+    """Rows in the shape of `fixed` in packages/render/src/station-kit/paints.json."""
+    out = {}
+    for name in names:
+        t = PAINTS[name]
+        surface, lamps = {}, dict(normal={}, emergency={}, off={})
+        for slot in SLOTS:
+            base, k = DIM.get(slot, (slot, 1.0))
+            rough, metal, _ = themes.FINISH[base]
+            lit = base.startswith("emit")
+            surface[slot] = dict(color=[round(v, 4) for v in ((0.01, 0.01, 0.01) if lit else t[base])], roughness=0.7 if name.startswith("leaf") else rough, metallic=metal)
+            if lit:
+                full = [round(v * t["strength"][base] * k, 4) for v in t[base]]
+                lamps["normal"][slot], lamps["emergency"][slot], lamps["off"][slot] = full, [round(v * 0.1, 4) for v in full], [0, 0, 0]
+        out[name] = dict(surface=surface, lamps=lamps)
+    return out

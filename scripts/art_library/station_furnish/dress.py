@@ -2,11 +2,12 @@
 
 rooms.py says what stands where; pieces.json says how big it is and where its sockets are. The result is
 packages/content/src/station-keystone-furnish.v1.json in metres of the wing: one row per piece, and the boxes
-a body cannot walk through. Nothing is written if a room cannot be walked: every door must reach every other
+a body cannot walk through. It also writes the paint tables of the furniture for the renderer. Nothing is written if a room cannot be walked: every door must reach every other
 door, and every place to stand must be reachable, for a body of 0.7 m."""
 
 import json
 import os
+import re
 import sys
 from collections import deque
 from math import cos, floor, radians, sin
@@ -16,11 +17,13 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import rooms  # noqa: E402
+import paints  # noqa: E402
 from rooms import PLAN, ROOMS  # noqa: E402
 
 OUT = HERE.parents[2] / "packages/content/src/station-keystone-furnish.v1.json"
+PAINT_OUT = HERE.parents[2] / "packages/render/src/station-furnish/paints.json"
 FACE, BODY, STEP = 0.165, 0.35, 0.125
-PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (2, 2, 2.4), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
+PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
 
 
 def turned(x, y, deg):
@@ -121,8 +124,8 @@ def walk(room, boxes, uses):
                 if hits(boxes, px, py, 0.3):
                     blocked.append(f"{q['id']} is blocked at {px:.1f},{py:.1f}")
                     break
-        # An open arch is wide: furniture may take up to half of it.
-        if blocked and (q["kind"] != "arch" or len(blocked) > count / 2):
+        # An arch or a very wide door: furniture may take up to half of it.
+        if blocked and (q["kind"] != "arch" and q["width"] < 10 or len(blocked) > count / 2):
             bad.append(blocked[0])
         doors.append((q["id"], x + inward[0], y + inward[1]))
     if doors:
@@ -227,11 +230,15 @@ def main():
         return
     if faults:
         raise SystemExit(1)
-    if "--check" in argv:
-        if OUT.read_text() != text:
-            raise SystemExit("the furnishing file does not match rooms.py: run dress.py")
-    else:
-        OUT.write_text(text)
+    worn = {row[5] for rows in out.values() for row in rows if len(row) > 5} | {k for k in paints.PAINTS if k.startswith("crate:")} | {"fit:warm"}
+    names = [k for k in paints.PINNED if k != "lamp"] + sorted(worn - set(paints.PINNED))
+    table = json.dumps(dict(schema="sidereal.station-paints/1", fixed=paints.tables(names)), indent=2)
+    table = re.sub(r"\[\s+([^\[\]]+?)\s+\]", lambda m: "[" + re.sub(r",\s+", ", ", m[1]) + "]", table) + "\n"
+    for path, new in ((OUT, text), (PAINT_OUT, table)):
+        if "--check" not in argv:
+            path.write_text(new)
+        elif path.read_text() != new:
+            raise SystemExit(f"{path.name} does not match its source: run dress.py")
 
 
 def boxes_with_turn(placed, facts):

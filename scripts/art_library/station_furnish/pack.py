@@ -53,6 +53,9 @@ def layers(piece, pinned, tessellate):
         key = (".part-" + part if part else "") + (".clear" if slot == "glass" else "")
         lookup, rows, index, pivot = out.setdefault(key, ({}, [], [], piece.hinges.get(part)))
         col, grey = column(slot, piece.shades[i])
+        # White case lamps stand on the row of the room, so they go out with the power of the room.
+        if slot.startswith("emit") and pin == "lamp":
+            pin = ""
         u, v = round((col + 0.5) / 16 * 65535), round(((pinned.index(pin) + 1 if pin else 0) + 0.5) / 32 * 65535)
         o = pivot or (0, 0, 0)
         points = [piece.verts[k] for k in face]
