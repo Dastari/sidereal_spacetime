@@ -111,7 +111,10 @@ it("rides the cabin down past the decks, and others ride at its height", () => {
     heights.push(z);
     expect(rooms.size, `rooms at ${z}`).toBeGreaterThan(0);
     // The stored height of another rider is still that of deck 3.
-    expect(vessel.heightOf(me.x + 0.5, me.y, me.deck === 1 ? -5 : 5)).toBe(z);
+    const stored = me.deck === 1 ? -5 : 5;
+    expect(vessel.heightOf(me.x + 0.5, me.y, stored)).toBe(z);
+    const box = { localX: me.x - 0.5, localY: me.y, elevationM: stored };
+    expect(vessel.carry([box])[0]?.elevationM).toBeCloseTo(z, 6);
   }
   expect(heights[0]).toBeCloseTo(5, 3);
   expect(heights.at(-1)).toBeCloseTo(-5, 3);
@@ -119,6 +122,21 @@ it("rides the cabin down past the decks, and others ride at its height", () => {
     expect(heights[i]!).toBeLessThanOrEqual(heights[i - 1]! + 1e-9);
     expect(heights[i - 1]! - heights[i]!).toBeLessThan(0.25);
   }
+  vessel.dispose();
+});
+
+it("leaves out what lies or stands on a deck that is not drawn", () => {
+  const { world, vessel, look } = visit(2, 130, 80);
+  world.step();
+  look();
+  const at = { localX: 113.4, localY: 80 },
+    here = { ...at, elevationM: 0 },
+    above = { ...at, elevationM: 5 };
+  const rows = [here];
+  expect(vessel.carry(rows)).toBe(rows);
+  expect(vessel.carry([here, above])).toEqual([here]);
+  expect(vessel.heightOf(113.4, 80, 0)).toBe(0);
+  expect(vessel.heightOf(113.4, 80, 5)).toBeUndefined();
   vessel.dispose();
 });
 

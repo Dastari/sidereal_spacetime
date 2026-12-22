@@ -115,6 +115,9 @@ export function createStationVessel(
     ground: () => (live ? ways.ground() : undefined),
     heightOf: (x: number, y: number, z: number) =>
       live ? ways.heightOf({ x, y }, z) : z,
+    carry: <T extends { localX: number; localY: number; elevationM?: number }>(
+      items: readonly T[],
+    ) => (live ? ways.carry(items) : items),
     walkFrame(state: StationSceneState, displayed: Displayed, dt: number) {
       if (live) return ways.walkFrame(dt);
       const deck = deckOf(state);

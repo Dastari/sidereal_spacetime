@@ -329,7 +329,7 @@ function frame(time: number) {
     const height =
       a.id === following
         ? standing
-        : vessel.heightOf(x, y, stationDeckElevation(plan, to.deck));
+        : (vessel.heightOf(x, y, stationDeckElevation(plan, to.deck)) ?? -99);
     if (a.id === following && drawnAt > 0.2)
       worst.heightStep = Math.max(
         worst.heightStep,
