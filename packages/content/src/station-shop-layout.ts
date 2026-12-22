@@ -1,4 +1,5 @@
 import type { StationPlan, StationPoint } from "./station-plan";
+import { inventoryDefinition } from "./inventory";
 import { shopOffers, type ShopOffer, type StationShop } from "./station-shops";
 
 /**
@@ -7,7 +8,76 @@ import { shopOffers, type ShopOffer, type StationShop } from "./station-shops";
  * or new room gets a working shop. Points are in the wing frame, metres.
  */
 export type ShopPieceKind =
-  "counter" | "wall-rack" | "stand" | "kiosk" | "keeper";
+  "counter" | "wall-case" | "island" | "shelf" | "stand" | "kiosk" | "keeper";
+/** A free box on a piece where one good stands: the kit's `goods.<n>` socket. */
+export interface ShopSlot {
+  /** Bottom centre of the box from the middle of the piece, metres. */
+  at: StationPoint;
+  heightM: number;
+  /** 180 on the far side of an island. */
+  turnDeg: 0 | 180;
+  /** Along the piece, up, and out towards the customer. */
+  box: readonly [number, number, number];
+  /** Long guns stand on end in a case; everything else lies or stands flat. */
+  hold: "upright" | "flat";
+}
+const slot = (
+  x: number,
+  y: number,
+  heightM: number,
+  box: ShopSlot["box"],
+  more: Partial<ShopSlot> = {},
+): ShopSlot => ({
+  at: [x, y],
+  heightM,
+  box,
+  turnDeg: 0,
+  hold: "flat",
+  ...more,
+});
+const BAY = [0.85, 0.36, 0.42] as const,
+  SHELF = [0.6, 0.55, 0.42] as const;
+/**
+ * The furniture that carries goods: width, depth, height and slots. Slots count
+ * from 1, left to right as the customer sees them, top row first. This table is
+ * what the station kit's models are built to.
+ */
+export const SHOP_PIECE_SLOTS: Readonly<
+  Partial<
+    Record<
+      ShopPieceKind,
+      { size: [number, number, number]; slots: readonly ShopSlot[] }
+    >
+  >
+> = {
+  "wall-case": {
+    size: [1.05, 0.6, 2.4],
+    slots: [slot(0, -0.05, 0.55, [0.9, 1.45, 0.35], { hold: "upright" })],
+  },
+  // Four bays a side, two shelves a bay; the near side comes first.
+  island: {
+    size: [4.8, 1.4, 1.25],
+    slots: ([0, 180] as const).flatMap((turnDeg) =>
+      [0.68, 0.2].flatMap((height) =>
+        [-1.65, -0.55, 0.55, 1.65].map((x) =>
+          slot(turnDeg ? -x : x, turnDeg ? 0.45 : -0.45, height, BAY, {
+            turnDeg,
+          }),
+        ),
+      ),
+    ),
+  },
+  shelf: {
+    size: [2.1, 0.6, 2.4],
+    slots: [1.65, 1, 0.35].flatMap((height) =>
+      [-0.68, 0, 0.68].map((x) => slot(x, -0.05, height, SHELF)),
+    ),
+  },
+  stand: {
+    size: [0.9, 0.9, 0.9],
+    slots: [slot(0, 0, 0.9, [0.8, 0.8, 0.8])],
+  },
+};
 export interface ShopPiece {
   id: string;
   kind: ShopPieceKind;
@@ -27,6 +97,8 @@ export interface ShopDisplay {
   at: StationPoint;
   heightM: number;
   rotationDeg: number;
+  box: ShopSlot["box"];
+  hold: ShopSlot["hold"];
 }
 /**
  * A place at a counter where a person is served. A counter can have several,
@@ -52,7 +124,10 @@ export interface ShopLayout {
 export const DESK_REACH_M = 2.2;
 export const DISPLAY_REACH_M = 2;
 
-const RACK_SLOTS = 6;
+/** Floor inside the door that stays free for the painted room code. */
+const FRONT_CLEAR_M = 4;
+const AISLE_M = 1.5;
+const MOST_DISPLAYS = 100;
 const turn = ([x, y]: StationPoint, deg: number): StationPoint => {
   const a = (deg * Math.PI) / 180;
   return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
@@ -80,43 +155,73 @@ export function counterDesks(
   });
 }
 
+/** Where a good wants to stand. */
+function showsIn(definitionId: string): "wall-case" | "island" | "shelf" {
+  const d = inventoryDefinition(definitionId);
+  if (d?.category === "weapon")
+    return Math.max(d.width, d.height) >= 4 ? "wall-case" : "island";
+  if (d?.equipSlot && d.equipSlot !== "hand") return "shelf";
+  return d && d.width * d.height <= 2 ? "island" : "shelf";
+}
+
+/** Give every good a place, then repeat goods until the furniture looks full. */
 function shelve(
   pieces: readonly ShopPiece[],
   offers: readonly ShopOffer[],
 ): ShopDisplay[] {
-  const slots = pieces.flatMap((piece) => {
-    const count =
-      piece.kind === "wall-rack" ? RACK_SLOTS : piece.kind === "stand" ? 1 : 0;
-    return Array.from({ length: count }, (_, i) => {
-      const column = (i % 3) - 1,
-        upper = i < 3;
-      const [x, y] =
-        count === 1
-          ? [0, 0]
-          : turn([(column * piece.size[0]) / 3, -0.1], piece.rotationDeg);
-      return {
-        piece: piece.id,
-        slot: i + 1,
-        at: [tidy(piece.at[0] + x), tidy(piece.at[1] + y)] as StationPoint,
-        heightM: count === 1 ? piece.size[2] : upper ? 1.55 : 0.85,
-        rotationDeg: piece.rotationDeg,
-      };
-    });
-  });
-  // The first good of every section goes on the stands, the rest on the racks.
-  const first = offers.filter(
+  const free = pieces.flatMap((piece) =>
+    (SHOP_PIECE_SLOTS[piece.kind]?.slots ?? []).map((s, i) => ({
+      kind: piece.kind,
+      piece: piece.id,
+      slot: i + 1,
+      at: turn(s.at, piece.rotationDeg).map((n, axis) =>
+        tidy(n + piece.at[axis]!),
+      ) as StationPoint,
+      heightM: s.heightM,
+      rotationDeg: piece.rotationDeg + s.turnDeg,
+      box: s.box,
+      hold: s.hold,
+    })),
+  );
+  const out: ShopDisplay[] = [];
+  const put = (offer: ShopOffer, kinds: readonly ShopPieceKind[]) => {
+    for (const kind of kinds) {
+      const i = free.findIndex((f) => f.kind === kind);
+      if (i < 0) continue;
+      const { kind: _, ...place } = free.splice(i, 1)[0]!;
+      out.push({
+        id: `${place.piece}/${place.slot}`,
+        ...place,
+        definitionId: offer.definitionId,
+      });
+      return true;
+    }
+    return false;
+  };
+  const places = (o: ShopOffer): ShopPieceKind[] => {
+    const best = showsIn(o.definitionId);
+    return best === "wall-case"
+      ? ["wall-case", "shelf", "island"]
+      : best === "island"
+        ? ["island", "shelf"]
+        : ["shelf", "island"];
+  };
+  // In the window: the first good of the first sections, besides its shelf.
+  const heroes = offers.filter(
     (o, i) => offers.findIndex((p) => p.section === o.section) === i,
   );
-  const stands = pieces.filter((p) => p.kind === "stand").length;
-  const order = [
-    ...first.slice(0, stands),
-    ...offers.filter((o) => !first.slice(0, stands).includes(o)),
-  ];
-  return slots.slice(0, order.length).map((slot, i) => ({
-    id: `${slot.piece}/${slot.slot}`,
-    ...slot,
-    definitionId: order[i]!.definitionId,
-  }));
+  for (const o of heroes) put(o, ["stand"]);
+  for (const o of offers) put(o, places(o));
+  // A long gun lying on a short shelf would look like a toy, so only a case
+  // repeats it.
+  const again = (o: ShopOffer): ShopPieceKind[] =>
+    showsIn(o.definitionId) === "wall-case" ? ["wall-case"] : places(o);
+  for (let more = true; more && out.length < MOST_DISPLAYS;) {
+    more = false;
+    for (const o of offers)
+      if (out.length < MOST_DISPLAYS && put(o, again(o))) more = true;
+  }
+  return out;
 }
 
 export function buildShopLayout(
@@ -195,9 +300,10 @@ export function buildShopLayout(
     kind: ShopPieceKind,
     u: number,
     v: number,
-    size: [number, number, number],
+    size = SHOP_PIECE_SLOTS[kind]?.size,
     turned = 0,
   ): ShopPiece => {
+    if (!size) throw Error(`No size for ${kind}`);
     const [x, y] = turn([u, v - D / 2], turnDeg);
     return {
       id: `${roomId}/${id}`,
@@ -211,6 +317,19 @@ export function buildShopLayout(
   const doorAt = turn([front.at[0] - cx, front.at[1] - cy], -turnDeg)[0];
   const pieces: ShopPiece[] = [];
   let counter: ShopPiece;
+  const offers = shopOffers(shop);
+  const wanted = (kind: ReturnType<typeof showsIn>) =>
+    offers.filter((o) => showsIn(o.definitionId) === kind).length;
+  /** Cases first, shelves in what is left of the width. */
+  const wallRow = (middle: number, v: number, width: number) => {
+    const cases = Math.min(wanted("wall-case"), Math.floor(width / 1.05));
+    const shelves = Math.floor((width - cases * 1.05 + 1e-6) / 2.1);
+    let u = middle - (cases * 1.05 + shelves * 2.1) / 2;
+    for (let i = 0; i < cases; i++, u += 1.05)
+      pieces.push(place(`case-${i + 1}`, "wall-case", u + 0.525, v));
+    for (let i = 0; i < shelves; i++, u += 2.1)
+      pieces.push(place(`shelf-back-${i + 1}`, "shelf", u + 1.05, v));
+  };
   if (shop.kind === "open-front") {
     const width = Math.min(front.width, 8) - 1;
     counter = place("counter", "counter", doorAt, 1, [width, 0.8, 1.05]);
@@ -218,23 +337,23 @@ export function buildShopLayout(
       counter,
       place("keeper", "keeper", doorAt, 2.1, [0.6, 0.6, 1.8]),
     );
-    const racks = Math.min(4, Math.floor(width / 2));
-    for (let i = 0; i < racks; i++)
-      pieces.push(
-        place(
-          `rack-${i + 1}`,
-          "wall-rack",
-          doorAt + (i - (racks - 1) / 2) * 2.1,
-          Math.min(D - 0.4, 3.6),
-          [2, 0.5, 2.2],
-        ),
-      );
+    const need =
+      wanted("wall-case") * 1.05 +
+      Math.ceil((offers.length - wanted("wall-case")) / 9 + 1) * 2.1;
+    const wide = Math.min(Math.max(need, width), W - 1.4);
+    // Behind the opening, but inside the room when the opening is off centre.
+    const most = (W - 1.4 - wide) / 2;
+    wallRow(
+      Math.max(-most, Math.min(most, doorAt)),
+      Math.min(D - 0.4, 3.6),
+      wide,
+    );
   } else {
-    // Sheet 10: guns on the back and left walls, stands in the middle, the
-    // counter on the right with the staff behind it, a clear path to the door.
+    // Long guns and shelves on the walls, islands in the middle, the counter at
+    // the back right with the staff behind it, two plinths in the windows.
     const counterW = Math.min(6, W * 0.38);
     const counterU = W / 2 - counterW / 2 - 0.6,
-      counterV = D * 0.62;
+      counterV = D * 0.66;
     counter = place("counter", "counter", counterU, counterV, [
       counterW,
       0.8,
@@ -243,38 +362,46 @@ export function buildShopLayout(
     pieces.push(
       counter,
       place("keeper", "keeper", counterU, counterV + 1.1, [0.6, 0.6, 1.8]),
+      place("stand-1", "stand", doorAt - W * 0.3, 1.6),
+      place("stand-2", "stand", doorAt + W * 0.3, 1.6),
     );
-    const standU = [-W * 0.22, -W * 0.02],
-      standV = [D * 0.36, D * 0.58];
-    standV.forEach((v, row) =>
-      standU.forEach((u, column) =>
-        pieces.push(
-          place(`stand-${row * 2 + column + 1}`, "stand", u, v, [0.9, 0.9, 1]),
-        ),
-      ),
-    );
-    const backs = Math.floor((W - 1.4) / 2.1);
-    for (let i = 0; i < backs; i++)
-      pieces.push(
-        place(
-          `rack-back-${i + 1}`,
-          "wall-rack",
-          (i - (backs - 1) / 2) * 2.1,
-          D - 0.4,
-          [2, 0.5, 2.2],
-        ),
-      );
-    const sides = Math.floor((D - 4.4) / 2.1);
+    wallRow(0, D - 0.4, W - 1.4);
+    const sides = Math.floor((D - FRONT_CLEAR_M - 1.4) / 2.1);
     for (let i = 0; i < sides; i++)
       pieces.push(
         place(
-          `rack-side-${i + 1}`,
-          "wall-rack",
+          `shelf-side-${i + 1}`,
+          "shelf",
           -W / 2 + 0.4,
-          3 + i * 2.1,
-          [2, 0.5, 2.2],
+          FRONT_CLEAR_M + 1.05 + i * 2.1,
+          undefined,
           90,
         ),
+      );
+    // Islands: from the counter forwards, never on the floor inside the door.
+    const [length, thick] = SHOP_PIECE_SLOTS.island!.size;
+    const left = -W / 2 + 0.7 + AISLE_M,
+      right = W / 2 - AISLE_M;
+    const columns = Math.floor((right - left + AISLE_M) / (length + AISLE_M));
+    const spots: [number, number][] = [];
+    for (let column = 0; column < columns; column++) {
+      const x = left + length / 2 + column * (length + AISLE_M);
+      const byCounter = x + length / 2 + AISLE_M > counterU - counterW / 2;
+      const back = byCounter ? counterV - 0.4 : D - 0.7;
+      for (
+        let v = back - AISLE_M - thick / 2;
+        v - thick / 2 >= FRONT_CLEAR_M;
+        v -= thick + AISLE_M
+      )
+        spots.push([x, v]);
+    }
+    const islands = Math.ceil(
+      wanted("island") / SHOP_PIECE_SLOTS.island!.slots.length,
+    );
+    spots
+      .slice(0, islands)
+      .forEach(([x, v], i) =>
+        pieces.push(place(`island-${i + 1}`, "island", x, v)),
       );
   }
   return {

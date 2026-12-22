@@ -29,8 +29,6 @@ import { groundItemMeshUrl } from "../ground-items";
 
 /** The space one good may fill: along the rack, up, and out from the wall. */
 export type GoodsBox = readonly [number, number, number];
-const RACK_BOX: GoodsBox = [0.6, 0.55, 0.42];
-const STAND_BOX: GoodsBox = [0.8, 0.8, 0.8];
 
 /** How often a good repeats in its place, side by side and one behind another,
  * so shelves of small things look full. `left` caps it: the last one shows. */
@@ -41,17 +39,20 @@ export function goodsCopies(
   stacks: boolean,
 ): readonly [number, number][] {
   if (left <= 0) return [];
-  if (!stacks) return [[0, 0]];
   const gap = 0.02;
   const across = Math.max(1, Math.floor((box[0] + gap) / (size[0] + gap)));
-  const deep = Math.max(1, Math.floor((box[2] + gap) / (size[2] + gap)));
+  const deep = stacks
+    ? Math.max(1, Math.floor((box[2] + gap) / (size[2] + gap)))
+    : 1;
+  // Two of a kind stand together in the middle, not at the ends.
+  const row0 = Math.min(across, stacks ? across : 2, left);
   const out: [number, number][] = [];
   // Front row first, so a shelf empties from the back.
   for (let row = 0; row < deep; row++)
-    for (let i = 0; i < across; i++)
-      if (out.length < Math.min(left, 12))
+    for (let i = 0; i < row0; i++)
+      if (out.length < Math.min(left, stacks ? 12 : 2))
         out.push([
-          (i - (across - 1) / 2) * (size[0] + gap),
+          (i - (row0 - 1) / 2) * (size[0] + gap),
           ((deep - 1) / 2 - row) * (size[2] + gap),
         ]);
   return out;
@@ -64,10 +65,12 @@ interface Model {
   dispose(): void;
 }
 
-/** Turn a long upright thing on its side and shrink what is too big. */
+/** Lay a long thing along the shelf, or stand it on end in a case, and shrink
+ * what is too big. */
 function settle(
   meshes: readonly Mesh[],
   box: GoodsBox,
+  hold: ShopDisplay["hold"],
 ): Pick<Model, "parts" | "size"> {
   const min = new Vector3(Infinity, Infinity, Infinity),
     max = min.scale(-1);
@@ -78,7 +81,8 @@ function settle(
     max.maximizeInPlace(b.maximumWorld);
   }
   const size = max.subtract(min);
-  const onSide = size.y > box[1] && size.y > size.x;
+  const onSide =
+    hold === "upright" ? size.x > size.y : size.y > size.x && size.y > box[1];
   const w = onSide ? size.y : size.x,
     h = onSide ? size.x : size.y;
   const scale = Math.min(1, box[0] / w, box[1] / h, box[2] / size.z);
@@ -87,7 +91,11 @@ function settle(
     -(min.y + max.y) / 2,
     -(min.z + max.z) / 2,
   )
-    .multiply(Matrix.RotationZ(onSide ? -Math.PI / 2 : 0))
+    .multiply(
+      Matrix.RotationZ(
+        onSide ? (hold === "upright" ? Math.PI / 2 : -Math.PI / 2) : 0,
+      ),
+    )
     .multiply(Matrix.Scaling(scale, scale, scale))
     .multiply(Matrix.Translation(0, (h * scale) / 2, 0));
   return {
@@ -141,8 +149,10 @@ export function plainPiece(scene: Scene, piece: ShopPiece): Mesh | undefined {
     counter: [width, height, depth],
     stand: [width, height, depth],
     keeper: [width, height, depth],
-    // Only the board: the goods hang in front of it.
-    "wall-rack": [width, height, 0.08],
+    // Only the back board or the middle wall: the goods stand in front of it.
+    "wall-case": [width - 0.06, height, 0.08],
+    shelf: [width - 0.06, height, 0.08],
+    island: [width, height, 0.1],
   };
   const box = flat[piece.kind];
   if (!box) return undefined;
@@ -152,7 +162,8 @@ export function plainPiece(scene: Scene, piece: ShopPiece): Mesh | undefined {
     scene,
   );
   mesh.position.y = box[1] / 2;
-  if (piece.kind === "wall-rack") mesh.position.z = -(depth - box[2]) / 2;
+  if (piece.kind === "wall-case" || piece.kind === "shelf")
+    mesh.position.z = -(depth - box[2]) / 2;
   return mesh;
 }
 
@@ -180,19 +191,23 @@ export function createShopGoods(scene: Scene) {
     return grey;
   };
 
-  function model(d: InventoryDefinition, box: GoodsBox) {
-    const key = `${d.id}:${box.join()}`;
+  function model(d: InventoryDefinition, { box, hold }: ShopDisplay) {
+    const key = `${d.id}:${box.join()}:${hold}`;
     let loading = models.get(key);
-    if (!loading) models.set(key, (loading = load(d, box)));
+    if (!loading) models.set(key, (loading = load(d, box, hold)));
     return loading;
   }
-  async function load(d: InventoryDefinition, box: GoodsBox) {
+  async function load(
+    d: InventoryDefinition,
+    box: GoodsBox,
+    hold: ShopDisplay["hold"],
+  ) {
     const url = provision(d.id) ? undefined : groundItemMeshUrl(d);
     if (!url) {
       const mesh = plainGood(scene, d);
       mesh.material = plain();
       mesh.isVisible = false;
-      return { ...settle([mesh], box), dispose: () => mesh.dispose() };
+      return { ...settle([mesh], box, hold), dispose: () => mesh.dispose() };
     }
     try {
       const asset = await SceneLoader.LoadAssetContainerAsync(
@@ -210,7 +225,7 @@ export function createShopGoods(scene: Scene) {
       const meshes = asset.meshes.filter(
         (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
       );
-      const settled = settle(meshes, box);
+      const settled = settle(meshes, box, hold);
       for (const mesh of meshes) mesh.isVisible = false;
       return { ...settled, dispose: () => asset.dispose() };
     } catch {
@@ -227,7 +242,6 @@ export function createShopGoods(scene: Scene) {
   ) {
     const root = new TransformNode(`shop:${layout.rooms[0]}`, scene);
     root.parent = parent;
-    const pieces = new Map(layout.pieces.map((p) => [p.id, p]));
     if (options.pieces)
       for (const piece of layout.pieces) {
         const body = plainPiece(scene, piece);
@@ -244,14 +258,12 @@ export function createShopGoods(scene: Scene) {
 
     async function place(display: ShopDisplay) {
       const d = inventoryDefinition(display.definitionId);
-      const piece = pieces.get(display.piece);
-      if (!d || !piece) return;
-      const box = piece.kind === "stand" ? STAND_BOX : RACK_BOX;
-      const goods = await model(d, box);
+      if (!d) return;
+      const goods = await model(d, display);
       if (!goods || gone) return;
       const spots = goodsCopies(
         goods.size,
-        box,
+        display.box,
         left.get(display.definitionId) ?? Infinity,
         (d.maxStack ?? 1) > 1,
       );

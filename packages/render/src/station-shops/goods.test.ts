@@ -15,8 +15,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createShopGoods, goodsCopies } from "./goods";
 
 describe("copies of a good", () => {
-  it("shows one of a gun and a full row of cans, front row first", () => {
-    expect(goodsCopies([0.6, 0.2, 0.05], [0.6, 0.55, 0.42], 9, false)).toEqual([
+  it("shows two of a gun and a full row of cans, front row first", () => {
+    const pair = goodsCopies([0.2, 1.1, 0.05], [0.9, 1.45, 0.35], 9, false);
+    expect(pair).toEqual([
+      [-0.11, 0],
+      [0.11, 0],
+    ]);
+    expect(goodsCopies([0.6, 0.2, 0.05], [0.6, 0.5, 0.4], 9, false)).toEqual([
       [0, 0],
     ]);
     const cans = goodsCopies([0.1, 0.1, 0.1], [0.6, 0.55, 0.42], 99, true);
@@ -67,24 +72,33 @@ describe("a shop's goods in the scene", () => {
   const copies = () =>
     scene.meshes.filter((m) => m instanceof InstancedMesh) as InstancedMesh[];
 
-  it("lays a long gun on its side, inside its place and at its height", async () => {
+  it("stands long guns on end in a case and keeps every good in its box", async () => {
     const layout = shopLayout(KEYSTONE_PLAN, stationShop("weapons")!)!;
     const shop = createShopGoods(scene).show(layout, wing);
     await shop.ready();
+    const upright = layout.displays.filter((d) => d.hold === "upright");
+    expect(upright.length).toBeGreaterThan(3);
     for (const display of layout.displays) {
-      const [mesh, more] = copies().filter((m) => m.name.endsWith(display.id));
-      expect(mesh, display.id).toBeDefined();
-      if (more) continue; // magazines stand in a row
-      mesh!.computeWorldMatrix(true);
-      const {
-        minimumWorld: lo,
-        maximumWorld: hi,
-        centerWorld,
-      } = mesh!.getBoundingInfo().boundingBox;
-      expect(lo.y).toBeCloseTo(display.heightM, 3);
-      expect(hi.y - lo.y).toBeLessThan(0.3);
-      expect(centerWorld.x).toBeCloseTo(display.at[0], 3);
-      expect(centerWorld.z).toBeCloseTo(-display.at[1], 3);
+      const mine = copies().filter((m) => m.name.endsWith(`:${display.id}`));
+      expect(mine.length, display.id).toBeGreaterThan(0);
+      const turned = display.rotationDeg % 180 !== 0;
+      for (const mesh of mine) {
+        mesh.computeWorldMatrix(true);
+        const { minimumWorld: lo, maximumWorld: hi } =
+          mesh.getBoundingInfo().boundingBox;
+        const [along, up, out] = display.box;
+        const half = [
+          turned ? out / 2 : along / 2,
+          turned ? along / 2 : out / 2,
+        ];
+        expect(lo.y).toBeCloseTo(display.heightM, 3);
+        expect(hi.y).toBeLessThanOrEqual(display.heightM + up + 1e-3);
+        expect(lo.x).toBeGreaterThanOrEqual(display.at[0] - half[0]! - 1e-3);
+        expect(hi.x).toBeLessThanOrEqual(display.at[0] + half[0]! + 1e-3);
+        expect(lo.z).toBeGreaterThanOrEqual(-display.at[1] - half[1]! - 1e-3);
+        expect(hi.z).toBeLessThanOrEqual(-display.at[1] + half[1]! + 1e-3);
+        if (display.hold === "upright") expect(hi.y - lo.y).toBeGreaterThan(1);
+      }
     }
   });
   it("loads each model once however often it stands there", async () => {
@@ -107,7 +121,11 @@ describe("a shop's goods in the scene", () => {
     await shop.ready();
     const full = copies().length;
     const id = layout.displays[0]!.definitionId;
-    const places = layout.displays.filter((d) => d.definitionId === id).length;
+    const places = copies().filter((m) =>
+      layout.displays.some(
+        (d) => d.definitionId === id && m.name.endsWith(`:${d.id}`),
+      ),
+    ).length;
     shop.stock(new Map([[id, 0]]));
     await shop.ready();
     expect(copies().length).toBe(full - places);

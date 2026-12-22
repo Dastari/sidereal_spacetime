@@ -10,7 +10,11 @@ import {
   STATION_SHOPS,
   stationShop,
 } from "./station-shops";
-import { counterDesks, shopLayout } from "./station-shop-layout";
+import {
+  counterDesks,
+  SHOP_PIECE_SLOTS,
+  shopLayout,
+} from "./station-shop-layout";
 
 const weapons = stationShop("weapons")!;
 
@@ -107,16 +111,48 @@ describe("shop layout", () => {
       for (let i = 0; i < layout.pieces.length; i++)
         for (const b of layout.pieces.slice(i + 1)) {
           const a = layout.pieces[i]!;
-          expect(
-            Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]),
-            `${a.id} ${b.id}`,
-          ).toBeGreaterThan(0.9);
+          const half = (p: typeof a, axis: 0 | 1) =>
+            p.size[Math.abs(p.rotationDeg) % 180 === 90 ? 1 - axis : axis]! / 2;
+          const apart = ([0, 1] as const).some(
+            (axis) =>
+              Math.abs(a.at[axis] - b.at[axis]) >=
+              half(a, axis) + half(b, axis) - 1e-3,
+          );
+          expect(apart, `${shop.id}: ${a.id} ${b.id}`).toBe(true);
         }
     }
   });
-  it("shows each good at most once, on its own slot", () => {
+  it("shows every good of every shop, and leaves no shelf bare", () => {
+    for (const shop of STATION_SHOPS) {
+      if (!("room" in shop.place)) continue;
+      const layout = shopLayout(KEYSTONE_PLAN, shop)!;
+      const shown = new Set(layout.displays.map((d) => d.definitionId));
+      for (const offer of shopOffers(shop))
+        expect(
+          shown.has(offer.definitionId),
+          `${shop.id} ${offer.definitionId}`,
+        ).toBe(true);
+      expect(layout.displays.length).toBeLessThanOrEqual(100);
+      const slots = layout.pieces.reduce(
+        (n, p) => n + (SHOP_PIECE_SLOTS[p.kind]?.slots.length ?? 0),
+        0,
+      );
+      if (shown.size > 1)
+        expect(layout.displays.length, shop.id).toBeGreaterThanOrEqual(
+          Math.min(100, slots) - 2,
+        );
+    }
+  });
+  it("leaves the floor code inside a shop door free", () => {
     const layout = shopLayout(KEYSTONE_PLAN, weapons)!;
-    expect(layout.displays).toHaveLength(shopOffers(weapons).length);
+    for (const p of layout.pieces.filter((p) => p.kind === "island"))
+      expect(p.at[1] - p.size[1] / 2 - 88).toBeGreaterThanOrEqual(4);
+  });
+  it("puts each good on its own slot", () => {
+    const layout = shopLayout(KEYSTONE_PLAN, weapons)!;
+    expect(new Set(layout.displays.map((d) => d.definitionId))).toEqual(
+      new Set(shopOffers(weapons).map((o) => o.definitionId)),
+    );
     expect(new Set(layout.displays.map((d) => d.id)).size).toBe(
       layout.displays.length,
     );

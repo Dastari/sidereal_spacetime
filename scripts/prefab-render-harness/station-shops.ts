@@ -44,7 +44,9 @@ floor.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
 const counter = layout.pieces.find((p) => p.kind === "counter")!;
 const turn = (counter.rotationDeg * Math.PI) / 180;
 const close = query.get("view") === "front";
-const rack = layout.pieces.find((p) => p.kind === "wall-rack");
+const rack =
+  layout.pieces.find((p) => p.kind === "island") ??
+  layout.pieces.find((p) => p.kind === "shelf");
 const target =
   close && rack
     ? new Vector3(rack.at[0], 1.1, -rack.at[1])
