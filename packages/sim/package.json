@@ -7,6 +7,7 @@
     "./supercruise": "./src/supercruise.ts",
     "./afterburner": "./src/afterburner.ts",
     "./station-keeping": "./src/station-keeping.ts",
+    "./walking-catch-up": "./src/walking-catch-up.ts",
     "./navigation-operator-context": "./src/navigation-operator-context.ts",
     ".": "./src/index.ts",
     "./prefab-flight": "./src/prefab-flight.ts",

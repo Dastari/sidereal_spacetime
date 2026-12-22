@@ -1607,6 +1607,7 @@ export const Input = __t.object("Input", {
   dy: __t.f64(),
   updatedMicros: __t.u64(),
   sprint: __t.bool(),
+  walkOwedMicros: __t.u64(),
 });
 export type Input = __Infer<typeof Input>;
 
