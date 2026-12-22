@@ -9,6 +9,7 @@ import { drawMarker } from "./edge-markers";
 import { drawTargetReticle } from "./target-reticle";
 import { drawTraces, drawMetrics } from "./telemetry";
 import { createDiplomacy } from "./factions";
+import { createSkillsWindow, type ProgressState } from "./skills-window";
 import {
   drawGroupPicker,
   drawPayload,
@@ -94,6 +95,7 @@ export const galleryPages = [
   "Inventory",
   "Media & Focus",
   "Stock",
+  "Skills",
   "Routing",
   "Chart",
   "Training",
@@ -255,8 +257,7 @@ export function createComponentGallery(
     inspect = false;
     visible = false;
     windowsDemo.close();
-    ui.focus = "";
-    ui.keyboard = false;
+    skills.close();
     onClose?.();
     change();
   };
@@ -279,6 +280,23 @@ export function createComponentGallery(
     },
     sentinelWaypoint: () => {
       message = "Example waypoint set.";
+      change();
+    },
+  });
+  const sample: ProgressState & { owned: string[] } = {
+    characterId: "sample",
+    experience: 1240,
+    skills: { gunnery: 1380, exploration: 460 },
+    owned: ["cool-hands"],
+    dayBonusLeft: 360,
+  };
+  const skills = createSkillsWindow(ui, {
+    learnTalent(node) {
+      sample.owned = [...sample.owned, node];
+      change();
+    },
+    resetTalents() {
+      sample.owned = [];
       change();
     },
   });
@@ -443,6 +461,20 @@ export function createComponentGallery(
             },
           },
         );
+        return true;
+      }
+      if (galleryPages[page] === "Skills") {
+        ui.button(
+          "skills-open",
+          "Open skills",
+          { x: content.x, y: content.y, w: Math.min(200, content.w), h: 44 },
+          () => {
+            skills.show();
+            change();
+          },
+          { variant: "primary" },
+        );
+        if (skills.open) skills.draw(sample, false, "");
         return true;
       }
       if (galleryPages[page] === "Contact") {

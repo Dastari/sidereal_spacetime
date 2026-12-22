@@ -1,0 +1,244 @@
+import { expect, test } from "vitest";
+import {
+  EXPERIENCE,
+  LEVELS,
+  SKILL_IDS,
+  SKILLS,
+  TALENTS,
+} from "@sidereal/content/progression";
+import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
+import { weaponCalibre } from "@sidereal/content/weapon-ammunition";
+import {
+  CHARACTER_MAX_HEALTH,
+  MAX_CHARACTER_ARMOR_MITIGATION,
+  mitigateCharacterDamage,
+} from "./combat-damage";
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
+import {
+  FRESH_PAY,
+  MAX_EXPERIENCE,
+  MAX_SKILL_EXPERIENCE,
+  NO_EFFECTS,
+  characterEffects,
+  deedPays,
+  levelProgress,
+  levelStart,
+  levelStep,
+  payDeed,
+  pointsAt,
+  pointsSpent,
+  rankStart,
+  skillProgress,
+  talentRefusal,
+} from "./progression";
+
+test("levels follow the approved curve and stop at 50", () => {
+  expect(levelStep(1)).toBe(380);
+  expect(levelStep(49)).toBe(4220);
+  expect(levelStart(1)).toBe(0);
+  for (let level = 1; level < LEVELS.max; level++) {
+    expect(levelStart(level + 1) - levelStart(level)).toBe(levelStep(level));
+    expect(levelProgress(levelStart(level)).level).toBe(level);
+    expect(levelProgress(levelStart(level + 1) - 1).level).toBe(level);
+  }
+  // About 113 hours at 1,000 an hour.
+  expect(MAX_EXPERIENCE).toBe(112_700);
+  expect(levelProgress(1e12)).toEqual({ level: 50, into: 0, step: 0 });
+  for (const bad of [-5, NaN, Infinity])
+    expect(levelProgress(bad).level).toBe(1);
+});
+
+test("skill ranks stop at 10", () => {
+  expect(rankStart(1)).toBe(1000);
+  expect(rankStart(5)).toBe(15_000);
+  expect(MAX_SKILL_EXPERIENCE).toBe(55_000);
+  expect(skillProgress(999)).toEqual({ rank: 0, into: 999, step: 1000 });
+  expect(skillProgress(3000)).toEqual({ rank: 2, into: 0, step: 3000 });
+  expect(skillProgress(1e9).rank).toBe(10);
+});
+
+const HOUR = 3_600_000,
+  NOON = 20_000 * 24 * HOUR + 12 * HOUR;
+test("one hour pays at most the limit, and the first 1,000 a day counts double", () => {
+  let state = { ...FRESH_PAY },
+    earned = 0,
+    bonus = 0;
+  for (let i = 0; i < 400; i++) {
+    const paid = payDeed(state, EXPERIENCE.mapArea, NOON + i * 1000);
+    state = paid.state;
+    earned += paid.earned;
+    bonus += paid.bonus;
+  }
+  expect(earned).toBe(EXPERIENCE.hourlyLimit);
+  expect(bonus).toBe(EXPERIENCE.dailyBonus);
+  expect(state.experience).toBe(earned + bonus);
+  // A first visit is not held back by a busy hour.
+  expect(payDeed(state, 100, NOON + 500_000, false).earned).toBe(100);
+  // The next hour pays again without the bonus; the next day brings the bonus back.
+  expect(payDeed(state, 100, NOON + HOUR)).toMatchObject({
+    earned: 100,
+    bonus: 0,
+  });
+  expect(payDeed(state, 100, NOON + 12 * HOUR).bonus).toBe(100);
+});
+
+test("a bad amount or a full bar pays nothing extra", () => {
+  for (const amount of [-1, 0, NaN, Infinity])
+    expect(payDeed(FRESH_PAY, amount, NOON)).toMatchObject({
+      earned: 0,
+      bonus: 0,
+      state: { experience: 0 },
+    });
+  expect(
+    payDeed({ ...FRESH_PAY, experience: MAX_EXPERIENCE }, 500, NOON).state
+      .experience,
+  ).toBe(MAX_EXPERIENCE);
+});
+
+test("a deed key pays once, or again after its time", () => {
+  expect(deedPays(undefined, 5)).toBe(true);
+  expect(deedPays(0, 1e15)).toBe(false);
+  expect(deedPays(1000, 1999, 1000)).toBe(false);
+  expect(deedPays(1000, 2000, 1000)).toBe(true);
+});
+
+test("the tree data is consistent", () => {
+  const ids = TALENTS.map((n) => n.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(SKILLS.map((s) => s.id)).toEqual([...SKILL_IDS]);
+  for (const node of TALENTS) {
+    expect(node.cost).toBeGreaterThan(0);
+    expect(SKILL_IDS).toContain(node.branch);
+    for (const need of node.needs) expect(ids).toContain(need);
+  }
+  // Every branch starts with a node for one point.
+  for (const id of SKILL_IDS)
+    expect(
+      TALENTS.filter((n) => n.branch === id && !n.needs.length),
+    ).toMatchObject([{ cost: 1 }]);
+  // A skill that says what a rank gives must also be trainable, and the other way round.
+  for (const s of SKILLS) expect(!!s.trainedBy).toBe(!!s.perRank);
+});
+
+test("points, repeats, needs and unfinished nodes are refused", () => {
+  expect(pointsAt(1)).toBe(1);
+  expect(pointsAt(50)).toBe(50);
+  expect(talentRefusal("patch-up", new Set(), 1)).toBeUndefined();
+  expect(talentRefusal("nope", new Set(), 50)).toBe("Unknown skill");
+  expect(talentRefusal("patch-up", new Set(["patch-up"]), 50)).toMatch(
+    /already/,
+  );
+  expect(talentRefusal("cool-hands", new Set(["patch-up"]), 1)).toBe(
+    "You have no points left. Level 2 brings one",
+  );
+  for (const node of TALENTS.filter((n) => !n.effect))
+    expect(talentRefusal(node.id, new Set(), 50)).toMatch(/not in the game/);
+  // Everything on sale can be bought in some order, and costs what it says.
+  const owned = new Set<string>();
+  for (const node of TALENTS.filter((n) => n.effect)) {
+    expect(talentRefusal(node.id, owned, 50)).toBeUndefined();
+    owned.add(node.id);
+  }
+  expect(pointsSpent(owned)).toBe(4);
+});
+
+test("no tree and no ranks change nothing", () => {
+  expect(characterEffects([])).toEqual(NO_EFFECTS);
+  expect(characterEffects(["brace", "nope"])).toEqual(NO_EFFECTS);
+});
+
+test("effects match their wording and stay inside every limit", () => {
+  expect(characterEffects(["patch-up"]).medkitHealth).toBe(15);
+  expect(characterEffects(["patch-up", "patch-up"]).medkitHealth).toBe(15);
+  expect(1 / characterEffects(["deep-breath"]).oxygenUse).toBeCloseTo(1.25);
+  expect(characterEffects(["deep-breath"])).toMatchObject({
+    suitUse: 1,
+    breathMs: 5000,
+  });
+  expect(characterEffects(["light-touch"]).jetUse).toBeCloseTo(0.75);
+  expect(characterEffects(["cool-hands"]).gunHeat).toBeCloseTo(0.85);
+  const max = Object.fromEntries(SKILL_IDS.map((s) => [s, 1e9]));
+  const all = characterEffects(
+    TALENTS.map((n) => n.id),
+    max,
+  );
+  expect(1 / all.suitUse).toBeCloseTo(1.1);
+  expect(all.gunHeat).toBeCloseTo(0.75);
+  expect(all.gunHeat).toBeGreaterThanOrEqual(0.65);
+  expect(all.jetUse).toBeGreaterThanOrEqual(0.65);
+  expect(all.medkitHealth).toBeLessThanOrEqual(25);
+  expect(1 / all.oxygenUse).toBeLessThanOrEqual(2);
+});
+
+/**
+ * The promise: two new players beat a veteran at least half the time. Damage, armour, piercing,
+ * magazine, reload and the medkit times are the server's own. The veteran has every node and rank
+ * on sale, the most armour anyone can have and four medkits; the new players have light armour,
+ * one medkit each and no points spent. Everyone holds a carbine and hits with half their shots.
+ */
+test("two new players still beat a veteran", () => {
+  const gun = LAB_WEAPONS.carbine;
+  const piercing = weaponCalibre("carbine")?.characterArmorPenetration ?? 0;
+  const medkit = CONSUMABLE_EFFECTS.medkit;
+  if (medkit.kind !== "heal_self") throw Error("medkit");
+  const best = characterEffects(
+    TALENTS.map((n) => n.id),
+    Object.fromEntries(SKILL_IDS.map((s) => [s, 1e9])),
+  );
+  let seed = 7;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const magazine = Math.floor(gun.capacity / gun.shotCost);
+  const fighter = (armour: number, kits: number, extra = 0) => ({
+    hp: CHARACTER_MAX_HEALTH,
+    armour,
+    kits,
+    heal: medkit.healAmount + extra,
+    rounds: magazine,
+    /** Moments, in ms, when the next shot, the running heal and the next medkit are due. */
+    shot: random() * 300,
+    healing: 0,
+    ready: 0,
+  });
+  type Fighter = ReturnType<typeof fighter>;
+  const act = (me: Fighter, foe: Fighter, now: number) => {
+    if (me.healing) {
+      if (now < me.healing) return;
+      me.hp = Math.min(CHARACTER_MAX_HEALTH, me.hp + me.heal);
+      me.healing = 0;
+      me.kits--;
+      me.ready = now + medkit.waitMs;
+    }
+    if (me.kits && me.hp <= CHARACTER_MAX_HEALTH - me.heal && now >= me.ready)
+      return void (me.healing = now + medkit.useMs);
+    if (now < me.shot) return;
+    if (random() < 0.5)
+      foe.hp -= mitigateCharacterDamage(gun.damage, foe.armour, piercing);
+    me.shot = now + gun.cooldownMs;
+    if (!--me.rounds) {
+      me.rounds = magazine;
+      me.shot = now + (gun.reloadMs ?? 0);
+    }
+  };
+  let wins = 0;
+  const fights = 2000;
+  for (let n = 0; n < fights; n++) {
+    const veteran = fighter(
+      MAX_CHARACTER_ARMOR_MITIGATION,
+      4,
+      best.medkitHealth,
+    );
+    const team = [fighter(0.3, 1), fighter(0.3, 1)];
+    for (let now = 0; now < 120_000 && veteran.hp > 0; now += 50) {
+      const alive = team.filter((p) => p.hp > 0);
+      if (!alive.length) break;
+      act(
+        veteran,
+        alive.reduce((a, b) => (a.hp <= b.hp ? a : b)),
+        now,
+      );
+      for (const p of alive) if (p.hp > 0) act(p, veteran, now);
+    }
+    if (veteran.hp <= 0) wins++;
+  }
+  expect(wins / fights).toBeGreaterThanOrEqual(0.5);
+});

@@ -93,6 +93,7 @@ import { prefabPowerReady } from "./ship-power";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { isCharacterInVacuumInterior } from "./compartment-pressure";
 import { recordLifecycleEvent } from "./lifecycle";
+import { effectsOf } from "./progression";
 import {
   activeDockedCollarPartner,
   pairedCollarDoorsOpen,
@@ -1590,14 +1591,21 @@ function persistSuitStep(
     dt: EVA.tickSeconds,
     mode: base.mode === "free" ? "free" : "hold",
   });
+  const { oxygenUse, suitUse } = effectsOf(ctx.db, suit.characterId);
+  const used = (before: number, after: number, share: number) =>
+    before - (before - after) * share;
   const next: SuitRow = {
     ...base,
     omega,
     facing,
     massKg: suit.massKg,
-    oxygenLitres: nextResources.oxygenLitres,
-    powerJ: nextResources.powerJ,
-    propellantKg: nextResources.propellantKg,
+    oxygenLitres: used(
+      base.oxygenLitres,
+      nextResources.oxygenLitres,
+      oxygenUse,
+    ),
+    powerJ: used(base.powerJ, nextResources.powerJ, suitUse),
+    propellantKg: used(base.propellantKg, nextResources.propellantKg, suitUse),
   };
   if (
     latest &&

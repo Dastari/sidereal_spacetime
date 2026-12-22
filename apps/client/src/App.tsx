@@ -46,6 +46,7 @@ import { openShipSystemsService } from "./ship-systems-service";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
 import { equipmentAppearance } from "./inventory";
+import { progressState } from "./progress";
 import { createMedkitClock, crewWithMedkit, medkitInHand } from "./medkit-use";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
 import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
@@ -1758,6 +1759,15 @@ export default function App({
               : undefined,
         }
       : undefined,
+    progress:
+      c && ready && actor?.connected
+        ? progressState(
+            actor.id,
+            c.db.ownProgress.iter(),
+            c.db.ownSkills.iter(),
+            c.db.ownTalents.iter(),
+          )
+        : undefined,
     markerTarget,
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
@@ -2798,6 +2808,29 @@ export default function App({
                           })
                         : conn.reducers.rearmShip({ ...intent, operationId }),
                     );
+                  },
+                  learnTalent: (node) => {
+                    const conn = connection.current;
+                    const row = conn && [...conn.db.ownProgress.iter()][0];
+                    if (conn?.isActive && row)
+                      void perform(() =>
+                        conn.reducers.learnTalent({
+                          node,
+                          expectedRevision: row.treeRevision,
+                          operationId: createOperationId(),
+                        }),
+                      );
+                  },
+                  resetTalents: () => {
+                    const conn = connection.current;
+                    const row = conn && [...conn.db.ownProgress.iter()][0];
+                    if (conn?.isActive && row)
+                      void perform(() =>
+                        conn.reducers.resetTalents({
+                          expectedRevision: row.treeRevision,
+                          operationId: createOperationId(),
+                        }),
+                      );
                   },
                   setStanding: (factionId, standing) => {
                     const conn = connection.current;

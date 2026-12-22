@@ -26,6 +26,7 @@
     "./crew-heads": "./src/crew-heads.ts",
     "./appearance": "./src/appearance.ts",
     "./consumables": "./src/consumables.ts",
+    "./progression": "./src/progression.ts",
     "./inventory": "./src/inventory.ts",
     "./manufacturing": "./src/manufacturing.ts",
     "./factory": "./src/factory.ts",

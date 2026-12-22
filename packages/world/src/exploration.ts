@@ -17,6 +17,7 @@ import {
 } from "@sidereal/sim/exploration";
 import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
+import { payMapAreas } from "./progression";
 import { ownWorldAdmission, spaceObserver } from "./shared-world-views";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -122,8 +123,10 @@ export function stepExploration(
     0,
     explorationPatches(point, bridge ? last : undefined),
   );
-  if (first.length)
+  if (first.length) {
     apply(ctx, characterId, systemId, 1, overviewPatches(first));
+    payMapAreas(ctx, characterId, first.length);
+  }
   const cursor = { characterId, shipId, systemId, revision, eva, x, y, micros };
   if (last) cursors.characterId.update(cursor);
   else cursors.insert(cursor);
