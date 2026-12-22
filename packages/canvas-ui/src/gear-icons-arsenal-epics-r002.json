@@ -1,9 +1,26 @@
 {
-  "url": "/assets/crew/inventory-icons-r001/a308b6339f55b43f.pack",
-  "maskUrl": "/assets/crew/inventory-icons-r001/72aa7fbee569571e.pack",
-  "source": "41b1bc69f064c822d1dcf51b2f65afa97eacae64df3842a4e59e3ba7bcf34573",
+  "url": "/assets/crew/inventory-icons-r001/c47afa5a07fd568b.pack",
+  "maskUrl": "/assets/crew/inventory-icons-r001/a3f696d5e667fc2c.pack",
+  "source": "cc86c41cec4a734fc1d589e74e5f5bac4d7361fa8e7b5b30bf5098db81591089",
   "size": 96,
-  "columns": 14,
-  "cells": {},
+  "columns": 4,
+  "cells": {
+    "wardrobe-legend-orrery-back": 0,
+    "wardrobe-epic-kilnborn-back": 1,
+    "wardrobe-epic-understory-back": 2,
+    "wardrobe-epic-lamplighter-back": 3,
+    "wardrobe-epic-honeywarden-back": 4,
+    "wardrobe-epic-firstlight-back": 5,
+    "wardrobe-epic-longcomet-back": 6,
+    "wardrobe-legend-moonmoth-back": 7,
+    "wardrobe-legend-slipway-back": 8,
+    "wardrobe-legend-calliope-back": 9,
+    "wardrobe-legend-thunderhead-back": 10,
+    "wardrobe-legend-anglermaw-back": 11,
+    "wardrobe-epic-ridgeline-back": 12,
+    "wardrobe-epic-standfast-back": 13,
+    "wardrobe-epic-goldenhour-back": 14,
+    "wardrobe-legend-longwatch-back": 15
+  },
   "channels": ["suit", "trim", "accent", "insignia", "visor", "light"]
 }
