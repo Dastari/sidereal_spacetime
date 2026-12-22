@@ -3,6 +3,7 @@ import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { blendProgress } from "./animation";
 import { createArmRaise } from "./crew-arm-raise";
+import { createHeldLife } from "./crew-held-life";
 import {
   heldAhead,
   heldRoom,
@@ -44,6 +45,8 @@ export function createHeldMotion(
   sight?: () => number,
   /** How far the chest has been raised behind the weapon, taking the arms with it, radians. */
   braced?: () => number,
+  /** What walks and turns on the deck; without it the weapon is held stock still. */
+  body?: TransformNode,
 ) {
   const upper = joints.get("upper_arm.R"),
     lower = joints.get("forearm.R"),
@@ -113,6 +116,7 @@ export function createHeldMotion(
     return room;
   };
   const raise = createArmRaise(joints);
+  const life = body && createHeldLife(body);
   /** An aim that ends sets out from where the weapon is shown. Returns how far it got. */
   const lowerWeapon = (dt: number) => {
     if (aiming) {
@@ -188,6 +192,7 @@ export function createHeldMotion(
         !/\.(aim|shoot|idle_armed|walk_armed|run_armed)$/.test(clip)
       ) {
         scoped = reach = lift = side = tilt = steady = 0;
+        life?.rest(m, dt);
         const eased = lowerWeapon(dt);
         if (
           !shown ||
@@ -303,6 +308,12 @@ export function createHeldMotion(
           position.z -= (proud * 0.5 + Math.abs(tipped) * 0.25) * scoped;
         }
       }
+      if (life) {
+        life.update(m, cls, dt, raise.rising);
+        position.x += handed * life.offset.x;
+        position.y += life.offset.y;
+        position.z -= life.offset.z;
+      }
       // Aim from the animated grip, preserving its roll. The support hand
       // follows the corrected socket. Never bend back towards a near cursor.
       if (point) Vector3.TransformCoordinatesToRef(point, scratch, desired);
@@ -348,6 +359,11 @@ export function createHeldMotion(
           correction.toRotationMatrix(rotation);
           goal.multiplyToRef(rotation, goal);
         }
+      }
+      if (life) {
+        // It turns about its own barrel only, and was pointed from where it is held.
+        Matrix.RotationZToRef(life.offset.cant, rotation);
+        rotation.multiplyToRef(goal, goal);
       }
       goal.setTranslation(position);
       shown = true;

@@ -381,6 +381,7 @@ export async function createVoxelCrewVisual(
         () => heldStock,
         () => gaze?.sight ?? 0,
         () => gaze?.braced ?? 0,
+        gaitSet && !options.mannequin ? root : undefined,
       )
     : undefined;
   let slungRoom: SlungPose["room"] | undefined;

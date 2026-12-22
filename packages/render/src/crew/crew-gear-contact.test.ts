@@ -616,6 +616,48 @@ it.each([
   30000,
 );
 
+it("breathes and is late with a heavy gun, and still points where it is aimed", async () => {
+  const late: number[] = [];
+  for (const gun of ["pistol", "rifle", "heavy-gun"]) {
+    const d = await dressed("none", gun);
+    const inside = headOverlap(d);
+    const grip = d.crew.joints.get("prop.R")!,
+      head = d.crew.joints.get("head")!;
+    /** How far the weapon strays about the head, metres, while the barrel stays on the point. */
+    const strays = (frames: number, vx: number) => {
+      const low = new Vector3(9, 9, 9),
+        high = low.scale(-1);
+      for (let i = 0; i < frames; i++) {
+        d.step(vx, 0, AIM);
+        const at = grip.getAbsolutePosition();
+        const along = Vector3.TransformNormal(
+          new Vector3(0, 0, -1),
+          grip.getWorldMatrix(),
+        ).normalize();
+        const to = d.ahead(1.08).subtract(at).normalize();
+        // A tenth of a degree is a centimetre at six metres.
+        expect(Vector3.Cross(along, to).length(), gun).toBeLessThan(0.0018);
+        expect(d.crew.supportError, gun).toBeLessThan(0.004);
+        if (i % 6 === 0) expect(inside(), gun).toBeLessThan(0.005);
+        const away = at.subtract(head.getAbsolutePosition());
+        low.minimizeInPlace(away);
+        high.maximizeInPlace(away);
+      }
+      return high.subtract(low);
+    };
+    for (let i = 0; i < 90; i++) d.step(0, 0, AIM);
+    const still = strays(300, 0);
+    expect(still.y, gun).toBeGreaterThan(0.002);
+    expect(still.y, gun).toBeLessThan(0.008);
+    strays(40, WALK_SPEED_MPS);
+    const turned = strays(30, -WALK_SPEED_MPS);
+    expect(turned.length(), gun).toBeLessThan(0.03);
+    late.push(turned.x);
+    d.dispose();
+  }
+  expect(late[2]).toBeGreaterThan(late[1]);
+}, 30000);
+
 it("kicks a rifle up from the line it was aimed along", async () => {
   const d = await dressed("marine", "rifle");
   for (let i = 0; i < 60; i++) d.step(0, 0, { ...AIM, shotSequence: 0 });
