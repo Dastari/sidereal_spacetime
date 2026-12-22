@@ -10,11 +10,12 @@ const itemPictures: Plugin = {
   name: "item-pictures",
   configureServer(server) {
     server.middlewares.use((request, response, next) => {
-      const name = /^\/assets\/equipment\/icons\/([a-z0-9-]+\.png)$/.exec(
-        request.url ?? "",
-      )?.[1];
+      const name =
+        /^\/assets\/((?:equipment|crew\/items\/r\d+)\/icons\/(?:grid\/)?[a-z0-9-]+\.png)(?:\?|$)/.exec(
+          request.url ?? "",
+        )?.[1];
       if (!name) return next();
-      readFile(path("../../assets/runtime/equipment/icons/" + name)).then(
+      readFile(path("../../assets/runtime/" + name)).then(
         (data) => response.setHeader("Content-Type", "image/png").end(data),
         next,
       );

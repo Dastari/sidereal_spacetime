@@ -233,7 +233,8 @@ export function createSystemMenu(ui: CanvasUI) {
     y += drawSwitch(
       ui,
       "motion",
-      { ...r, y, h: 44 },
+      // Its text lines up with the other rows; the wash reaches past them.
+      { x: r.x - 8, y, w: r.w + 16, h: 44 },
       {
         label: "Reduced motion",
         description: "Stops movement in the interface.",
@@ -482,20 +483,21 @@ export function createSystemMenu(ui: CanvasUI) {
             );
           }
           const page = {
-            x: viewport.x + (side && side + 22),
+            x: viewport.x + (side && side + 14),
             y: viewport.y + top,
-            w: viewport.w - (side && side + 22),
+            w: viewport.w - (side && side + 14),
             h: viewport.h - top,
           };
           if (tab === "Crew") {
-            editor.draw(page, p.crew.look, p.crew.change, {
+            const inner = { ...page, x: page.x + 8, w: page.w - 8 };
+            editor.draw(inner, p.crew.look, p.crew.change, {
               disabled: p.crew.disabled,
               compact: page.h < 320,
             });
             return;
           }
           pages.draw(page, ({ x, y, w, viewport: seen }) => {
-            const r = { x, y, w: w - 2 };
+            const r = { x: x + 8, y, w: w - 16 };
             if (tab === "Controls") return controls(r, p);
             if (tab === "Display") return display(r, p);
             if (tab === "Graphics")

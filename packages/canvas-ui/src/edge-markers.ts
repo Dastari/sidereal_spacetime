@@ -1,5 +1,5 @@
 import type { CanvasUI } from "./toolkit";
-import { outlinedText } from "./flight-readouts";
+import { drawValueTag } from "./kit/display/hud";
 import type { Rect } from "./layout";
 
 export type BearingMarker = {
@@ -30,6 +30,19 @@ const covers = (r: Rect, x: number, y: number) =>
   x - HALF < r.x + r.w &&
   y + BELOW > r.y &&
   y - ABOVE < r.y + r.h;
+/** The nearest height at which a marker at `x` is clear of every panel. */
+function clearHeight(x: number, y: number, h: number, avoid: readonly Rect[]) {
+  if (!avoid.some((r) => covers(r, x, y))) return y;
+  const free = avoid
+    .flatMap((r) => [r.y - BELOW - 6, r.y + r.h + ABOVE + 6])
+    .filter(
+      (at) => at >= 24 && at <= h - 24 && !avoid.some((r) => covers(r, x, at)),
+    );
+  return free.reduce(
+    (best, at) => (Math.abs(at - y) < Math.abs(best - y) ? at : best),
+    free[0] ?? y,
+  );
+}
 /** Intersect the projected bearing with the viewport and stagger coincident
  * labels. Markers stay clear of the instruments in `avoid`. */
 export function edgeLayout<T extends BearingMarker>(
@@ -81,16 +94,7 @@ export function edgeLayout<T extends BearingMarker>(
     }
     x = Math.max(44, Math.min(w - 44, x));
     y = Math.max(24, Math.min(h - 24, y));
-    // Step along the border, away from the nearer corner, past each panel.
-    for (let n = 0; n <= avoid.length; n++) {
-      const block = avoid.find((r) => covers(r, x, y));
-      if (!block) break;
-      y =
-        block.y + block.h / 2 < h / 2
-          ? block.y + block.h + ABOVE + 6
-          : block.y - BELOW - 6;
-    }
-    placed.push({ ...p, x, y: Math.max(24, Math.min(h - 24, y)) });
+    placed.push({ ...p, x, y: clearHeight(x, y, h, avoid) });
   }
   return placed;
 }
@@ -142,5 +146,5 @@ export function drawMarker(
   c.lineWidth = 2;
   c.stroke();
   c.restore();
-  outlinedText(ui, rangeLabel(p.distance), x, y + 6, 14, color, 90, "center");
+  drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
 }

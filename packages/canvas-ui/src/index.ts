@@ -141,7 +141,7 @@ import {
 } from "./ship-hud";
 import { createDiagnosticsUI } from "./diagnostics";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
-import { clampWindow, destinationBearing, type Rect } from "./layout";
+import { destinationBearing, type Rect } from "./layout";
 export { gameplayIntent } from "./layout";
 export {
   dialogLayout,
@@ -1232,7 +1232,8 @@ export function createGameUI(
           navigation: toggleNavigation,
         },
       );
-    } else {
+    } else if (!menu || (!narrow && h >= 500)) {
+      // On a small screen the menu covers the name, which would show through.
       const { vessel } = topHud;
       const zone = state.zones?.length ? state.zones.join(" / ") : "";
       const x = vessel.x + 44,
@@ -1733,11 +1734,12 @@ export function createGameUI(
           (transfer ? 54 : 0)
         : 44;
       const height = 20 + 38 + lines.length * 21 + 16 + form + 22;
-      const r = clampWindow(
-        { x: (w - width) / 2, y: (h - height) / 2, w: width, h: height },
-        w,
-        h,
-      );
+      const r = {
+        x: (w - width) / 2,
+        y: Math.max(8, (h - height) / 2),
+        w: width,
+        h: height,
+      };
       // Nothing under the panel may take its clicks.
       for (let i = ui.hits.length - 1; i >= 0; i--) {
         const { rect } = ui.hits[i];
@@ -1831,6 +1833,7 @@ export function createGameUI(
         });
       }
     }
+    const placed = String(instruments.map((r) => Object.values(r)));
     instruments = state.hasActor
       ? [
           topHud.vessel,
@@ -1843,6 +1846,12 @@ export function createGameUI(
           ...(destinationPanel ? [destinationPanel] : []),
         ]
       : [];
+    // The markers above were placed around the panels of the last frame.
+    if (
+      edge.length &&
+      placed !== String(instruments.map((r) => Object.values(r)))
+    )
+      ui.invalidate();
     if (menu) {
       const underneath = ui.hits.length;
       drawSystemMenu();

@@ -23,7 +23,13 @@ import {
   type CrewDetails,
 } from "./composed";
 import { componentImage, page } from "./gallery-samples";
-import { drawKeyPrompt, drawKeyTile, drawPlate, drawReadings } from "./hud";
+import {
+  drawKeyPrompt,
+  drawKeyTile,
+  drawPlate,
+  drawReadings,
+  drawValueTag,
+} from "./hud";
 import { drawIcon, type KitIcon } from "./icon";
 import { autoGrid, createStack, row, wrapRow } from "./layout";
 import { drawLoading, drawSkeleton } from "./loading";
@@ -1083,6 +1089,15 @@ const hud = page("hud", "HUD instruments", (ui) => {
             drawKeyPrompt(ui, r.x, r.y, "B", "Cancel rescue beacon", {
               width: r.w,
             }),
+        },
+        {
+          label: "Tag over a bright hull",
+          height: 40,
+          draw: (r) => {
+            ui.ctx.fillStyle = colors.text;
+            ui.ctx.fillRect(r.x, r.y, 120, 40);
+            drawValueTag(ui, "5.3 km", r.x + 60, r.y + 12, colors.warning);
+          },
         },
       ],
       300,

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as meters from "../charts/meters";
 import { kitFixture } from "../test-fixture";
-import { drawKeyTile, drawPlate, drawReadings } from "./hud";
+import { drawKeyTile, drawPlate, drawReadings, drawValueTag } from "./hud";
 
 let kit: ReturnType<typeof kitFixture>;
 beforeEach(() => {
@@ -21,6 +21,17 @@ it("a plate takes clicks unless it is only a readout, and never blurs", () => {
   drawPlate(kit.ui, { x: 0, y: 80, w: 100, h: 60 }, { passive: true });
   expect(kit.ui.panels).toEqual([{ x: 0, y: 0, w: 100, h: 60 }]);
   expect(blur).not.toHaveBeenCalled();
+});
+
+it("a tag centres its value on a chip that is as wide as the text needs", () => {
+  const chip = vi.fn();
+  Object.defineProperty(kit.ui.ctx, "fillRect", { value: chip });
+  const text = vi.spyOn(kit.ui, "text");
+  drawValueTag(kit.ui, "5.3 km", 200, 50, "#ffffff");
+  const [x, , w] = chip.mock.calls[0];
+  expect(x + w / 2).toBe(200);
+  expect(w).toBe(6 * 7 + 12);
+  expect(text.mock.calls[0].slice(0, 2)).toEqual(["5.3 km", x + 6]);
 });
 
 it.each([34, 60])("a %i px key tile runs its command unless disabled", (w) => {

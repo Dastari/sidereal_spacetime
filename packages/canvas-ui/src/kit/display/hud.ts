@@ -59,6 +59,24 @@ export function drawPlate(
   c.restore();
 }
 
+/** One short value over the scene, centred on `x`, on a dark chip so that it
+ * reads over a bright hull. */
+export function drawValueTag(
+  ui: CanvasUI,
+  text: string,
+  x: number,
+  y: number,
+  color: string,
+) {
+  const w = textWidth(ui, text, 14) + 12;
+  const c = ui.ctx;
+  c.save();
+  c.fillStyle = alpha(surface.panelBottom, 0.8);
+  c.fillRect(x - w / 2, y - 2, w, 20);
+  c.restore();
+  drawText(ui, text, x - w / 2 + 6, y, { size: 14, color, width: w });
+}
+
 /** Below this width a key tile has no room for its label. */
 export const KEY_TILE_LABEL_WIDTH = 48;
 

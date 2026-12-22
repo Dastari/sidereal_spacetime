@@ -31,7 +31,8 @@ export function drawAudioMenu(
     drawSwitch(
       ui,
       "audio-mute",
-      { ...r, h: 40 },
+      // Its text lines up with the sliders; the wash reaches past them.
+      { x: r.x - 8, y: r.y, w: r.w + 16, h: 40 },
       {
         label: "Mute all sound",
         on: mix.muted,
