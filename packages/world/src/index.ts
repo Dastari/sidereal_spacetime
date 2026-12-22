@@ -825,7 +825,7 @@ const db = schema(
     droneGroup: droneTables.droneGroup,
     stationDrone: droneTables.stationDrone,
     droneScore: droneTables.droneScore,
-    droneDeath: droneTables.droneDeath,
+    droneBoard: droneTables.droneBoard,
     arenaFighter: droneTables.arenaFighter,
     stationRoomPolicy,
     stationVisitorAdmission,
@@ -3874,20 +3874,10 @@ export const visibleDrones = db.view(
   t.array(droneTables.droneProjection),
   auth.gameView(drones.visibleDrones),
 );
-export const droneScores = db.view(
-  { name: "drone_scores", public: true },
-  t.array(droneTables.droneScoreProjection),
-  auth.gameView(drones.droneScores),
-);
-export const droneDeaths = db.view(
-  { name: "drone_deaths", public: true },
-  t.array(droneTables.droneDeathProjection),
-  auth.gameView(drones.droneDeaths),
-);
-export const droneConsole = db.view(
-  { name: "drone_console", public: true },
-  t.array(droneTables.droneConsoleProjection),
-  auth.gameView(drones.droneConsoleStatus),
+export const arenaBoard = db.view(
+  { name: "arena_board", public: true },
+  t.array(droneTables.arenaBoardProjection),
+  auth.gameView(drones.arenaBoard),
 );
 export const spawnDrones = db.reducer(
   {

@@ -3,6 +3,7 @@ import { createSlotGallery } from "./slot-gallery";
 import { createWindowGallery } from "./window-gallery";
 import { createProcessorGallery } from "./processor-gallery";
 import { smelterGallery } from "./smelter-gallery";
+import { createDroneGallery } from "./drone-gallery";
 import { drawSlot } from "./slot-grid";
 import { drawReticle, reticleTone } from "./targeting";
 import { drawMarker } from "./edge-markers";
@@ -105,6 +106,7 @@ export const galleryPages = [
   "Fabricator",
   "Windows",
   "Factions",
+  "Drones",
   "Placement",
 ] as const;
 
@@ -249,6 +251,7 @@ export function createComponentGallery(
   let sampleRevision = 1n;
   const slotsDemo = createSlotGallery(ui, machineArt);
   const windowsDemo = createWindowGallery(ui);
+  const drones = createDroneGallery(ui);
   const recycler = createProcessorGallery(ui, reducedMotion, machineArt);
   const close = () => {
     chairMenu = undefined;
@@ -568,6 +571,10 @@ export function createComponentGallery(
       }
       if (galleryPages[page] === "Recycler") {
         recycler(content);
+        return true;
+      }
+      if (galleryPages[page] === "Drones") {
+        maximumScroll = drones(content, scrollY);
         return true;
       }
       if (galleryPages[page] === "Smelter") {

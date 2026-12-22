@@ -18,7 +18,7 @@ import designs  # noqa: E402
 from themes import FINISH, lin  # noqa: E402
 
 PAINT = dict(primary="#d9d7d0", secondary="#3b4150", trim="#565d6d", metal="#9aa3b5", dark="#12151d", emit_a="#ffae42")
-INTENT = dict(calm=("#8fd8ff", 3.0), aim=("#ffc21a", 8.0), fire=("#ff2d1a", 16.0), damaged=("#ffc21a", 4.0), wreck=("#20262f", 0.0))
+INTENT = dict(calm=("#6fcaff", 1.6), aim=("#fff000", 2.0), fire=("#ff1408", 3.2), damaged=("#fff000", 1.6), wreck=("#20262f", 0.0))
 
 
 def material(name, colour, slot, strength=0.0, shade=1.0):
@@ -46,7 +46,7 @@ def build(key, at=(0, 0, 0), yaw=0.0, state="calm", spin=0.0):
     lean = {"damaged": (radians(-7), radians(9)), "wreck": (radians(14), radians(-23))}.get(state, (0, 0))
     root.rotation_euler = Euler((lean[0], lean[1], yaw), "XYZ")
     colour, power = INTENT[state]
-    mats = {s: material(f"{key}.{s}", c, s, 5.0 * (state != "wreck") if s == "emit_a" else 0) for s, c in PAINT.items()}
+    mats = {s: material(f"{key}.{s}", c, s, 2.2 * (state != "wreck") if s == "emit_a" else 0) for s, c in PAINT.items()}
     mats["accent"] = material(f"{key}.accent", designs.ACCENT[key], "accent")
     mats["emit_b"] = material(f"{key}.emit_b", colour, "emit_b", power)
     made = {}
@@ -76,7 +76,8 @@ def stage():
     floor = bpy.data.meshes.new("floor")
     floor.from_pydata([(-20, -20, 0), (20, -20, 0), (20, 20, 0), (-20, 20, 0)], [], [(0, 1, 2, 3)])
     m = material("floor", "#2b303b", "secondary")
-    m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.42
+    m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.5
+    m.node_tree.nodes["Principled BSDF"].inputs["Coat Weight"].default_value = 0
     floor.materials.append(m)
     sc.collection.objects.link(bpy.data.objects.new("floor", floor))
     seam = bpy.data.meshes.new("seam")

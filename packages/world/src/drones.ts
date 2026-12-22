@@ -61,7 +61,6 @@ import {
   stationPlaceOf,
   stationSight,
   stationStructureOf,
-  type StationPlace,
   type StationReadContext,
 } from "./station-visit";
 
@@ -72,12 +71,20 @@ type Row<T extends "droneGroup" | "stationDrone" | "droneScore"> = NonNullable<
 >;
 type DroneRow = Row<"stationDrone">;
 type GroupRow = Row<"droneGroup">;
+type FighterRow = NonNullable<
+  ReturnType<Context["db"]["arenaFighter"]["characterId"]["find"]>
+>;
+type BoardRow = NonNullable<
+  ReturnType<Context["db"]["droneBoard"]["arenaId"]["find"]>
+>;
 
 /** Drones go home when nobody has been near for this long. */
 const IDLE_MS = 60_000;
 /** Hits further apart than this start a new count of damage per second. */
 const RUN_GAP_MS = 3_000;
 const KEPT_DEATHS = 12;
+/** The board on the wall is this old at most while numbers run. */
+const BOARD_MS = 1_000;
 /** The rooms the arena is run from: the console stands in both. */
 const CONSOLE_ROOMS: readonly string[] = ["ready", "dcontrol"];
 const fail = (message: string): never => {
@@ -282,6 +289,7 @@ export function spawnDrones(
       arenaId,
       stationId: place.stationId,
       roomId: arena.model.roomId,
+      deck: arena.model.deck,
       steppedMs: now,
       usedMs: now,
       revision: 1n,
@@ -303,6 +311,7 @@ export function spawnDrones(
   };
   ctx.db.droneGroup.insert(group);
   addDrones(ctx, place.stationId, arena, group, args.count, now);
+  writeBoard(ctx, arenaId, now);
 }
 
 function living(ctx: { db: ReadContext["db"] }, arenaId: string) {
@@ -364,16 +373,106 @@ export function clearDrones(ctx: Context) {
 }
 export function setArenaAmmo(ctx: Context, args: { endless: boolean }) {
   const { actor, arenaId } = consoleOf(ctx);
-  const old = ctx.db.arenaFighter.characterId.find(actor.id);
-  const row = { characterId: actor.id, arenaId, endlessAmmo: args.endless };
-  if (old) ctx.db.arenaFighter.characterId.update(row);
-  else ctx.db.arenaFighter.insert(row);
+  setFighter(ctx, {
+    characterId: actor.id,
+    owner: actor.owner,
+    arenaId,
+    atConsole: true,
+    sees: ctx.db.arenaFighter.characterId.find(actor.id)?.sees ?? false,
+    endlessAmmo: args.endless,
+  });
+}
+function setFighter(ctx: Context, row: FighterRow) {
+  const old = ctx.db.arenaFighter.characterId.find(row.characterId);
+  if (!old) ctx.db.arenaFighter.insert(row);
+  else if (
+    old.arenaId !== row.arenaId ||
+    old.atConsole !== row.atConsole ||
+    old.sees !== row.sees ||
+    old.endlessAmmo !== row.endlessAmmo ||
+    !old.owner.isEqual(row.owner)
+  )
+    ctx.db.arenaFighter.characterId.update(row);
+}
+/** Note who stands at a console or looks into the arena. Says if anybody does. */
+function lookAround(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  arena: Arena,
+  fighting: boolean,
+) {
+  let near = false;
+  for (const p of stationPeople(ctx, stationId)) {
+    const room = station.roomAt(p.deck, p.x, p.y)?.id ?? "",
+      here = p.body.connected && room === arena.model.roomId,
+      atConsole = p.body.connected && CONSOLE_ROOMS.includes(room);
+    near ||= here || atConsole;
+    const place =
+      fighting && p.body.connected && !here
+        ? stationPlaceOf(ctx, p.body.id)
+        : undefined;
+    const old = ctx.db.arenaFighter.characterId.find(p.body.id);
+    setFighter(ctx, {
+      characterId: p.body.id,
+      owner: p.body.owner,
+      arenaId: arenaKey(stationId, arena),
+      atConsole,
+      sees:
+        here ||
+        (!!place && stationSight(ctx, place).seesRoom(arena.model.roomId)),
+      endlessAmmo: old?.endlessAmmo ?? false,
+    });
+  }
+  return near;
 }
 function wipeBoard(ctx: Context, arenaId: string) {
   for (const s of [...ctx.db.droneScore.by_arena.filter(arenaId)])
     ctx.db.droneScore.id.delete(s.id);
-  for (const s of [...ctx.db.droneDeath.by_arena.filter(arenaId)])
-    ctx.db.droneDeath.id.delete(s.id);
+  ctx.db.droneBoard.arenaId.delete(arenaId);
+}
+/** Bring the board up to date, with a fallen drone if one just fell. */
+function writeBoard(
+  ctx: Context,
+  arenaId: string,
+  now: number,
+  death?: BoardRow["deaths"][number],
+) {
+  const old = ctx.db.droneBoard.arenaId.find(arenaId);
+  const next: BoardRow = {
+    arenaId,
+    standing: living(ctx, arenaId).length,
+    wave: Math.max(
+      0,
+      ...[...ctx.db.droneGroup.by_arena.filter(arenaId)]
+        .filter((g) => g.returns === "waves")
+        .map((g) => g.wave),
+    ),
+    scores: [...ctx.db.droneScore.by_arena.filter(arenaId)].map(
+      ({
+        arenaId: _arena,
+        characterId: _character,
+        runDamage,
+        runStartMs,
+        runEndMs,
+        ...line
+      }) => ({
+        ...line,
+        own: false,
+        dps: perSecond(runDamage, runStartMs, runEndMs),
+      }),
+    ),
+    deaths: [...(old?.deaths ?? []), ...(death ? [death] : [])].slice(
+      -KEPT_DEATHS,
+    ),
+    writtenMs: now,
+  };
+  if (!old) ctx.db.droneBoard.insert(next);
+  else if (
+    JSON.stringify({ ...old, writtenMs: 0 }) !==
+    JSON.stringify({ ...next, writtenMs: 0 })
+  )
+    ctx.db.droneBoard.arenaId.update(next);
 }
 /** Remove every drone and group. The board keeps the numbers of the fight. */
 function closeArena(ctx: Context, arenaId: string) {
@@ -382,6 +481,7 @@ function closeArena(ctx: Context, arenaId: string) {
   for (const g of [...ctx.db.droneGroup.by_arena.filter(arenaId)])
     ctx.db.droneGroup.id.delete(g.id);
   ctx.db.droneArena.arenaId.delete(arenaId);
+  writeBoard(ctx, arenaId, nowMs(ctx));
 }
 /** A visit ends: the player's arena choice ends with it. */
 export function leaveArena(ctx: Context, characterId: string) {
@@ -411,15 +511,15 @@ export function stepStationDrones(ctx: Context, stationId: string) {
   if (!station || !arena) return;
   const arenaId = arenaKey(stationId, arena),
     open = ctx.db.droneArena.arenaId.find(arenaId);
-  if (!open) return;
+  if (!open) {
+    lookAround(ctx, stationId, station, arena, false);
+    return;
+  }
   const now = nowMs(ctx),
     since = now - open.steppedMs;
   // The world steps twice as often as drones do.
   if (since < DRONE_STEP_MS - 5) return;
-  const near = [...stationPeople(ctx, stationId)].some((p) => {
-    const room = station.roomAt(p.deck, p.x, p.y)?.id ?? "";
-    return room === arena.model.roomId || CONSOLE_ROOMS.includes(room);
-  });
+  const near = lookAround(ctx, stationId, station, arena, true);
   const usedMs = near ? now : open.usedMs;
   if (now - usedMs > IDLE_MS) return closeArena(ctx, arenaId);
   ctx.db.droneArena.arenaId.update({ ...open, steppedMs: now, usedMs });
@@ -459,6 +559,13 @@ export function stepStationDrones(ctx: Context, stationId: string) {
       if (shot.targetId) wound(ctx, arenaId, rows, shot);
   }
   bringBack(ctx, stationId, arena, arenaId, now);
+  const board = ctx.db.droneBoard.arenaId.find(arenaId);
+  if (
+    !board ||
+    now - board.writtenMs >= BOARD_MS ||
+    board.standing !== living(ctx, arenaId).length
+  )
+    writeBoard(ctx, arenaId, now);
 }
 
 /** A drone's shot goes through the same armour and death rules as a player's. */
@@ -647,16 +754,9 @@ export function hitDrone(
       bestDps: Math.max(s.bestDps, perSecond(runDamage, runStartMs, now)),
     };
   });
-  if (result.killed) {
-    const old = [...ctx.db.droneDeath.by_arena.filter(row.arenaId)].sort(
-      (a, b) => a.atMs - b.atMs,
-    );
-    for (const d of old.slice(0, Math.max(0, old.length - KEPT_DEATHS + 1)))
-      ctx.db.droneDeath.id.delete(d.id);
-    ctx.db.droneDeath.insert({
+  if (result.killed)
+    writeBoard(ctx, row.arenaId, now, {
       id: row.id,
-      arenaId: row.arenaId,
-      characterId: hit.characterId,
       name: ctx.db.character.id.find(hit.characterId)?.name ?? "",
       droneType: row.droneType,
       level: row.level,
@@ -666,7 +766,6 @@ export function hitDrone(
       seconds: (now - woundedMs) / 1000,
       atMs: now,
     });
-  }
   return result.applied;
 }
 /** A burst shorter than a second counts as a second, so one hit is no record. */
@@ -732,29 +831,18 @@ function scoreFor(
 
 // --------------------------------------------------------------------- views
 
-function viewer(ctx: ReadContext) {
-  const actor = activeCharacterFor(ctx.db, ctx.sender),
-    place = actor?.connected ? stationPlaceOf(ctx, actor.id) : undefined,
-    arena = place && arenaOf(place.station);
-  return actor && place && arena
-    ? { actor, place, arena, arenaId: arenaKey(place.stationId, arena) }
-    : undefined;
-}
-const seesArena = (
-  ctx: ReadContext,
-  place: StationPlace,
-  arena: Arena,
-): boolean =>
-  place.room === arena.model.roomId ||
-  stationSight(ctx, place).seesRoom(arena.model.roomId);
+/** The caller's place towards an arena, as the last step saw it. */
+const viewer = (ctx: ReadContext) =>
+  [...ctx.db.arenaFighter.by_owner.filter(ctx.sender)].find(
+    (f) => f.sees || f.atConsole,
+  );
 
 /** Drones, only for who can see into the arena from where they stand. */
 export function visibleDrones(ctx: ReadContext) {
-  const v = viewer(ctx);
-  if (!v) return [];
-  const rows = [...ctx.db.stationDrone.by_arena.filter(v.arenaId)];
-  if (!rows.length || !seesArena(ctx, v.place, v.arena)) return [];
-  return rows.map((d) => {
+  const v = viewer(ctx),
+    open = v?.sees && ctx.db.droneArena.arenaId.find(v.arenaId);
+  if (!v || !open) return [];
+  return [...ctx.db.stationDrone.by_arena.filter(v.arenaId)].map((d) => {
     const type = d.droneType as DroneType;
     return {
       id: d.id,
@@ -762,7 +850,7 @@ export function visibleDrones(ctx: ReadContext) {
       level: d.level,
       x: d.x,
       y: d.y,
-      deck: v.arena.model.deck,
+      deck: open.deck,
       yaw: d.yaw,
       aim: d.aim,
       ducked: d.ducked,
@@ -779,57 +867,24 @@ export function visibleDrones(ctx: ReadContext) {
   });
 }
 /** The board hangs in the arena; both console rooms repeat it. */
-const readsBoard = (
-  ctx: ReadContext,
-  v: NonNullable<ReturnType<typeof viewer>>,
-) =>
-  CONSOLE_ROOMS.includes(v.place.room ?? "") ||
-  seesArena(ctx, v.place, v.arena);
-
-export function droneScores(ctx: ReadContext) {
+export function arenaBoard(ctx: ReadContext) {
   const v = viewer(ctx);
-  if (!v || !readsBoard(ctx, v)) return [];
-  return [...ctx.db.droneScore.by_arena.filter(v.arenaId)].map((s) => ({
-    id: s.id,
-    own: s.characterId === v.actor.id,
-    name: s.name,
-    damage: s.damage,
-    blocked: s.blocked,
-    taken: s.taken,
-    shots: s.shots,
-    hits: s.hits,
-    kills: s.kills,
-    falls: s.falls,
-    farthestM: s.farthestM,
-    dps: perSecond(s.runDamage, s.runStartMs, s.runEndMs),
-    bestDps: s.bestDps,
-  }));
-}
-export function droneDeaths(ctx: ReadContext) {
-  const v = viewer(ctx);
-  if (!v || !readsBoard(ctx, v)) return [];
-  return [...ctx.db.droneDeath.by_arena.filter(v.arenaId)].map(
-    ({ arenaId: _arena, characterId: _character, ...row }) => row,
-  );
-}
-export function droneConsoleStatus(ctx: ReadContext) {
-  const v = viewer(ctx);
-  if (!v || !readsBoard(ctx, v)) return [];
-  const standing = living(ctx, v.arenaId).length;
+  if (!v) return [];
+  const board = ctx.db.droneBoard.arenaId.find(v.arenaId),
+    standing = board?.standing ?? 0;
   return [
     {
       arenaId: v.arenaId,
-      usable: CONSOLE_ROOMS.includes(v.place.room ?? ""),
-      endlessAmmo:
-        ctx.db.arenaFighter.characterId.find(v.actor.id)?.endlessAmmo ?? false,
+      usable: v.atConsole,
+      endlessAmmo: v.endlessAmmo,
       standing,
       room: MAX_DRONES - standing,
-      wave: Math.max(
-        0,
-        ...[...ctx.db.droneGroup.by_arena.filter(v.arenaId)]
-          .filter((g) => g.returns === "waves")
-          .map((g) => g.wave),
-      ),
+      wave: board?.wave ?? 0,
+      scores: (board?.scores ?? []).map((line) => ({
+        ...line,
+        own: line.id === `${v.arenaId}|${v.characterId}`,
+      })),
+      deaths: board?.deaths ?? [],
     },
   ];
 }

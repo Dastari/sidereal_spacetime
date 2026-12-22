@@ -9,6 +9,11 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
+import {
+  DroneScoreStatus,
+  DroneDeathStatus,
+} from "./types";
+
 
 export default __t.row({
   arenaId: __t.string().primaryKey().name("arena_id"),
@@ -17,4 +22,10 @@ export default __t.row({
   standing: __t.u32(),
   room: __t.u32(),
   wave: __t.u32(),
+  get scores() {
+    return __t.array(DroneScoreStatus);
+  },
+  get deaths() {
+    return __t.array(DroneDeathStatus);
+  },
 });

@@ -12,6 +12,7 @@ export const droneArena = table(
     arenaId: t.string().primaryKey(),
     stationId: t.string(),
     roomId: t.string(),
+    deck: t.i32(),
     steppedMs: t.f64(),
     /** Last time somebody was in the arena; drones go home when nobody comes. */
     usedMs: t.f64(),
@@ -123,37 +124,73 @@ export const droneScore = table(
     bestDps: t.f64(),
   },
 );
-/** The last drones that went down in an arena, and how. */
-export const droneDeath = table(
+/** One line of the damage board as players read it. */
+const scoreLine = t.object("DroneScoreStatus", {
+  id: t.string(),
+  own: t.bool(),
+  name: t.string(),
+  damage: t.f64(),
+  blocked: t.f64(),
+  taken: t.f64(),
+  shots: t.u32(),
+  hits: t.u32(),
+  kills: t.u32(),
+  falls: t.u32(),
+  farthestM: t.f64(),
+  dps: t.f64(),
+  bestDps: t.f64(),
+});
+/** How one drone went down. */
+const deathLine = t.object("DroneDeathStatus", {
+  id: t.string(),
+  name: t.string(),
+  droneType: t.string(),
+  level: t.u32(),
+  weaponId: t.string(),
+  /** shot | blast | melee */
+  how: t.string(),
+  distanceM: t.f64(),
+  /** From its first wound to its end. */
+  seconds: t.f64(),
+  atMs: t.f64(),
+});
+/**
+ * The damage board as it hangs in the arena. `drone_score` changes with every
+ * shot; the board copies it once a second, so nobody's view runs for each
+ * bullet.
+ */
+export const droneBoard = table(
+  { name: "drone_board", public: false },
   {
-    name: "drone_death",
-    public: false,
-    indexes: [
-      { accessor: "by_arena", algorithm: "btree", columns: ["arenaId"] },
-    ],
-  },
-  {
-    id: t.string().primaryKey(),
-    arenaId: t.string(),
-    characterId: t.string(),
-    name: t.string(),
-    droneType: t.string(),
-    level: t.u32(),
-    weaponId: t.string(),
-    /** shot | blast | melee */
-    how: t.string(),
-    distanceM: t.f64(),
-    /** From its first wound to its end. */
-    seconds: t.f64(),
-    atMs: t.f64(),
+    arenaId: t.string().primaryKey(),
+    standing: t.u32(),
+    wave: t.u32(),
+    scores: t.array(scoreLine),
+    /** The last drones that went down, oldest first. */
+    deaths: t.array(deathLine),
+    writtenMs: t.f64(),
   },
 );
-/** A player's own arena choices. */
+/**
+ * Where each person on a station stands towards its arena. The step writes a
+ * row only when that changes, so the views do not run for every step somebody
+ * walks.
+ */
 export const arenaFighter = table(
-  { name: "arena_fighter", public: false },
+  {
+    name: "arena_fighter",
+    public: false,
+    indexes: [{ accessor: "by_owner", algorithm: "btree", columns: ["owner"] }],
+  },
   {
     characterId: t.string().primaryKey(),
+    owner: t.identity(),
     arenaId: t.string(),
+    /** In a console room: may give orders. */
+    atConsole: t.bool(),
+    /** Looks into the arena, or stands in it. */
+    sees: t.bool(),
+    /** The player's own choice. */
     endlessAmmo: t.bool(),
   },
 );
@@ -179,33 +216,8 @@ export const droneProjection = t.row("VisibleDrone", {
   raysJson: t.string(),
   hitSequence: t.u32(),
 });
-export const droneScoreProjection = t.row("DroneScoreStatus", {
-  id: t.string().primaryKey(),
-  own: t.bool(),
-  name: t.string(),
-  damage: t.f64(),
-  blocked: t.f64(),
-  taken: t.f64(),
-  shots: t.u32(),
-  hits: t.u32(),
-  kills: t.u32(),
-  falls: t.u32(),
-  farthestM: t.f64(),
-  dps: t.f64(),
-  bestDps: t.f64(),
-});
-export const droneDeathProjection = t.row("DroneDeathStatus", {
-  id: t.string().primaryKey(),
-  name: t.string(),
-  droneType: t.string(),
-  level: t.u32(),
-  weaponId: t.string(),
-  how: t.string(),
-  distanceM: t.f64(),
-  seconds: t.f64(),
-  atMs: t.f64(),
-});
-export const droneConsoleProjection = t.row("DroneConsoleStatus", {
+/** The console and the damage board, for who stands at one or sees the arena. */
+export const arenaBoardProjection = t.row("ArenaBoardStatus", {
   arenaId: t.string().primaryKey(),
   /** The caller is in a console room and may use it. */
   usable: t.bool(),
@@ -214,4 +226,6 @@ export const droneConsoleProjection = t.row("DroneConsoleStatus", {
   /** Drones that can still be added. */
   room: t.u32(),
   wave: t.u32(),
+  scores: t.array(scoreLine),
+  deaths: t.array(deathLine),
 });

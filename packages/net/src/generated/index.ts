@@ -217,12 +217,10 @@ import AdminContentDefinitionHeadsRow from "./admin_content_definition_heads_tab
 import AdminContentDefinitionUsageRow from "./admin_content_definition_usage_table";
 import AdminContentDefinitionsRow from "./admin_content_definitions_table";
 import AdmittedSystemScapesRow from "./admitted_system_scapes_table";
+import ArenaBoardRow from "./arena_board_table";
 import ComponentCatalogSnapshotsRow from "./component_catalog_snapshots_table";
 import CurrentInteriorCrewRow from "./current_interior_crew_table";
 import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
-import DroneConsoleRow from "./drone_console_table";
-import DroneDeathsRow from "./drone_deaths_table";
-import DroneScoresRow from "./drone_scores_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
 import OwnActiveCharacterRow from "./own_active_character_table";
 import OwnActuatorOutputsRow from "./own_actuator_outputs_table";
@@ -387,6 +385,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, AdmittedSystemScapesRow),
+  arenaBoard: __table({
+    name: 'arena_board',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ArenaBoardRow),
   componentCatalogSnapshots: __table({
     name: 'component_catalog_snapshots',
     indexes: [
@@ -408,27 +413,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, CurrentPassengerInteriorRow),
-  droneConsole: __table({
-    name: 'drone_console',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, DroneConsoleRow),
-  droneDeaths: __table({
-    name: 'drone_deaths',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, DroneDeathsRow),
-  droneScores: __table({
-    name: 'drone_scores',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, DroneScoresRow),
   nearbyFieldAsteroids: __table({
     name: 'nearby_field_asteroids',
     indexes: [

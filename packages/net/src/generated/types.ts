@@ -63,9 +63,31 @@ export const AppearanceReceipt = __t.object("AppearanceReceipt", {
 });
 export type AppearanceReceipt = __Infer<typeof AppearanceReceipt>;
 
+export const ArenaBoard = __t.object("ArenaBoard", {});
+export type ArenaBoard = __Infer<typeof ArenaBoard>;
+
+export const ArenaBoardStatus = __t.object("ArenaBoardStatus", {
+  arenaId: __t.string(),
+  usable: __t.bool(),
+  endlessAmmo: __t.bool(),
+  standing: __t.u32(),
+  room: __t.u32(),
+  wave: __t.u32(),
+  get scores() {
+    return __t.array(DroneScoreStatus);
+  },
+  get deaths() {
+    return __t.array(DroneDeathStatus);
+  },
+});
+export type ArenaBoardStatus = __Infer<typeof ArenaBoardStatus>;
+
 export const ArenaFighter = __t.object("ArenaFighter", {
   characterId: __t.string(),
+  owner: __t.identity(),
   arenaId: __t.string(),
+  atConsole: __t.bool(),
+  sees: __t.bool(),
   endlessAmmo: __t.bool(),
 });
 export type ArenaFighter = __Infer<typeof ArenaFighter>;
@@ -1285,39 +1307,26 @@ export const DroneArena = __t.object("DroneArena", {
   arenaId: __t.string(),
   stationId: __t.string(),
   roomId: __t.string(),
+  deck: __t.i32(),
   steppedMs: __t.f64(),
   usedMs: __t.f64(),
   revision: __t.u64(),
 });
 export type DroneArena = __Infer<typeof DroneArena>;
 
-export const DroneConsole = __t.object("DroneConsole", {});
-export type DroneConsole = __Infer<typeof DroneConsole>;
-
-export const DroneConsoleStatus = __t.object("DroneConsoleStatus", {
+export const DroneBoard = __t.object("DroneBoard", {
   arenaId: __t.string(),
-  usable: __t.bool(),
-  endlessAmmo: __t.bool(),
   standing: __t.u32(),
-  room: __t.u32(),
   wave: __t.u32(),
+  get scores() {
+    return __t.array(DroneScoreStatus);
+  },
+  get deaths() {
+    return __t.array(DroneDeathStatus);
+  },
+  writtenMs: __t.f64(),
 });
-export type DroneConsoleStatus = __Infer<typeof DroneConsoleStatus>;
-
-export const DroneDeath = __t.object("DroneDeath", {
-  id: __t.string(),
-  arenaId: __t.string(),
-  characterId: __t.string(),
-  name: __t.string(),
-  droneType: __t.string(),
-  level: __t.u32(),
-  weaponId: __t.string(),
-  how: __t.string(),
-  distanceM: __t.f64(),
-  seconds: __t.f64(),
-  atMs: __t.f64(),
-});
-export type DroneDeath = __Infer<typeof DroneDeath>;
+export type DroneBoard = __Infer<typeof DroneBoard>;
 
 export const DroneDeathStatus = __t.object("DroneDeathStatus", {
   id: __t.string(),
@@ -1331,9 +1340,6 @@ export const DroneDeathStatus = __t.object("DroneDeathStatus", {
   atMs: __t.f64(),
 });
 export type DroneDeathStatus = __Infer<typeof DroneDeathStatus>;
-
-export const DroneDeaths = __t.object("DroneDeaths", {});
-export type DroneDeaths = __Infer<typeof DroneDeaths>;
 
 export const DroneGroup = __t.object("DroneGroup", {
   id: __t.string(),
@@ -1388,9 +1394,6 @@ export const DroneScoreStatus = __t.object("DroneScoreStatus", {
   bestDps: __t.f64(),
 });
 export type DroneScoreStatus = __Infer<typeof DroneScoreStatus>;
-
-export const DroneScores = __t.object("DroneScores", {});
-export type DroneScores = __Infer<typeof DroneScores>;
 
 export const EditReceipt = __t.object("EditReceipt", {
   id: __t.string(),

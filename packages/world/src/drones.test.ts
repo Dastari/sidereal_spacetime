@@ -12,11 +12,9 @@ vi.mock("spacetimedb/server", () => {
 vi.mock("./auth", () => ({ requireGame: () => {} }));
 import { DRONES, MAX_DRONES } from "@sidereal/sim/drones";
 import {
+  arenaBoard,
   clearDrones,
-  droneConsoleStatus,
-  droneDeaths,
   droneInRay,
-  droneScores,
   hitDrone,
   leaveArena,
   nothingIsLost,
@@ -82,8 +80,8 @@ function world() {
     droneGroup: table("id", { by_arena: "arenaId" }),
     stationDrone: table("id", { by_arena: "arenaId", by_group: "groupId" }),
     droneScore: table("id", { by_arena: "arenaId" }),
-    droneDeath: table("id", { by_arena: "arenaId" }),
-    arenaFighter: table("characterId"),
+    droneBoard: table("arenaId"),
+    arenaFighter: table("characterId", { by_owner: "owner" }),
     inventoryItem: table("id", { by_character: "characterId" }),
     evaBody: table("characterId"),
     evaAirlockCycle: table("characterId"),
@@ -173,6 +171,7 @@ beforeEach(() => {
   w = world();
   w.add(1, READY);
 });
+const board = (n: number) => arenaBoard(w.as(n))[0];
 const drones = () => w.db.stationDrone.iter();
 const shoot = (droneId: string, damage: number, n = 1) => {
   const body = w.db.character.id.find(`c${n}`);
@@ -248,11 +247,12 @@ describe("a fight", () => {
       100,
     );
     for (const d of drones()) while (shoot(d.id, 40, 2) > 0);
-    const [score] = droneScores(w.as(2));
+    w.run(1_000);
+    const [score] = board(2)!.scores;
     expect(score).toMatchObject({ own: true, kills: 3, damage: 300 });
     expect(score!.bestDps).toBeGreaterThan(0);
-    expect(droneDeaths(w.as(2))).toHaveLength(3);
-    expect(droneDeaths(w.as(2))[0]).toMatchObject({
+    expect(board(2)!.deaths).toHaveLength(3);
+    expect(board(2)!.deaths[0]).toMatchObject({
       droneType: "trooper",
       weaponId: "rifle",
       how: "shot",
@@ -314,7 +314,8 @@ describe("a fight", () => {
         how: "shot",
       }),
     ).toBe(20);
-    expect(droneScores(w.as(2))[0]).toMatchObject({ blocked: 20, damage: 20 });
+    w.run(1_000);
+    expect(board(2)!.scores[0]).toMatchObject({ blocked: 20, damage: 20 });
   });
 });
 
@@ -340,7 +341,7 @@ describe("coming back", () => {
       const alive = drones().filter((d: any) => d.intent !== "dead");
       expect(alive).toHaveLength(count);
       expect(alive.every((d: any) => d.level === level)).toBe(true);
-      expect(droneConsoleStatus(w.as(1))[0]).toMatchObject({ wave, room: 0 });
+      expect(board(1)).toMatchObject({ wave, room: 0 });
     }
   });
   test("they go home when nobody comes for a minute", () => {
@@ -359,16 +360,16 @@ describe("what a player may know and lose", () => {
     w.add(2, ARENA);
     w.add(3, MEDICAL);
     spawnDrones(w.as(1), order);
+    w.run(150);
     expect(visibleDrones(w.as(2))).toHaveLength(3);
     expect(visibleDrones(w.as(3))).toHaveLength(0);
-    expect(droneScores(w.as(3))).toHaveLength(0);
-    expect(droneConsoleStatus(w.as(3))).toHaveLength(0);
-    expect(droneConsoleStatus(w.as(1))[0]).toMatchObject({
+    expect(board(3)).toBeUndefined();
+    expect(board(1)).toMatchObject({
       usable: true,
       standing: 3,
       room: 17,
     });
-    expect(droneConsoleStatus(w.as(2))[0]!.usable).toBe(false);
+    expect(board(2)!.usable).toBe(false);
     // Where it hides and whom it wants stays on the server.
     expect(Object.keys(visibleDrones(w.as(2))[0]!)).not.toEqual(
       expect.arrayContaining(["targetId"]),
@@ -390,7 +391,26 @@ describe("what a player may know and lose", () => {
     w.db.salvageItem = new Proxy({}, { get: () => spy });
     releaseForDeath(w.ctx, "c1");
     expect(spy).not.toHaveBeenCalled();
-    expect(droneScores(w.as(1))[0]).toMatchObject({ falls: 1 });
+    w.run(1_000);
+    expect(board(1)!.scores[0]).toMatchObject({ falls: 1, own: true });
+  });
+  test("a walk or a volley does not make anybody's views run again", () => {
+    w.add(2, ARENA);
+    spawnDrones(w.as(1), { ...order, fire: "off", behaviour: "still" });
+    w.run(1_000);
+    const places = w.db.arenaFighter.writes,
+      boards = w.db.droneBoard.writes;
+    w.run(1_900, () => {
+      w.move(2, [ARENA[0] + Math.random(), ARENA[1]]);
+      shoot(drones()[0].id, 0.1, 2);
+    });
+    expect(w.db.arenaFighter.writes).toBe(places);
+    expect(w.db.droneBoard.writes - boards).toBeLessThanOrEqual(2);
+    // Out of sight, gone at once.
+    w.move(2, MEDICAL);
+    w.run(150);
+    expect(visibleDrones(w.as(2))).toHaveLength(0);
+    expect(board(2)).toBeUndefined();
   });
   test("a player's ray stops at the first drone and not at a wreck", () => {
     spawnDrones(w.as(1), { ...order, count: 1, behaviour: "still" });
