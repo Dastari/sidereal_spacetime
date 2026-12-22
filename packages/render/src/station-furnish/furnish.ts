@@ -8,23 +8,12 @@ import type {
   StationPiece,
   StationPieceSet,
 } from "../station/pieces";
-import {
-  STATION_PAINT_SET_ROW,
-  type StationSink,
-  type StationSlot,
-} from "../station/geometry";
-import type { StationPaintSet } from "../station/materials";
+import { STATION_PAINT_SET_ROW, type StationSink } from "../station/geometry";
 import type { StationKit } from "../station-kit/kit-file";
+import type { StationKitPaint } from "../station-kit/paints";
 import file from "./paints.json";
 
-type Fixed = Record<
-  string,
-  {
-    surface: Record<StationSlot, { color: number[] }>;
-    lamps: Record<"normal", Partial<Record<StationSlot, number[]>>>;
-  }
->;
-const FIXED = file.fixed as unknown as Fixed;
+const FIXED = file.fixed as unknown as Record<string, StationKitPaint>;
 /** Paints that are the same for every faction, in the order of their rows. */
 export const STATION_FURNISH_PAINTS: readonly string[] = Object.keys(FIXED);
 const ROWS = new Map(
@@ -32,26 +21,9 @@ const ROWS = new Map(
 );
 export const stationFurnishRow = (paint: string) => ROWS.get(paint);
 
-/** Lamps in the table are bytes; this is the light of a full one. */
-const FULL = 3.2;
-const byte = (linear: number) => {
-  const v = Math.min(1, Math.max(0, linear));
-  return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
-};
-/** The colours for `paintSets` of a station view. */
-export const stationFurnishPaintSets = (): StationPaintSet[] =>
-  STATION_FURNISH_PAINTS.map((name) => {
-    const { surface, lamps } = FIXED[name]!;
-    return Object.fromEntries(
-      (Object.keys(surface) as StationSlot[]).map((slot) => {
-        const lamp = lamps.normal[slot];
-        return [
-          slot,
-          (lamp ? lamp.map((v) => v / FULL) : surface[slot].color).map(byte),
-        ];
-      }),
-    ) as StationPaintSet;
-  });
+/** The paints for `paintSets` of a station view, in the order of their rows. */
+export const stationFurnishPaintSets = (): StationKitPaint[] =>
+  STATION_FURNISH_PAINTS.map((name) => FIXED[name]!);
 
 /**
  * The same sink with a fixed paint for everything that has none of its own.

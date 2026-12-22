@@ -27,11 +27,8 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { stationWallIsLow } from "./layout";
-import {
-  createStationMaterials,
-  stationPaletteRow,
-  type StationPaintSet,
-} from "./materials";
+import type { StationKitPaint } from "../station-kit/paints";
+import { createStationMaterials, stationPaletteRow } from "./materials";
 import {
   createStationPieces,
   STATION_CUT_M,
@@ -87,7 +84,7 @@ export function createStationView(
   input: StationInput,
   options: {
     pieces?: Partial<StationPieceSet>;
-    paintSets?: readonly StationPaintSet[];
+    paintSets?: readonly StationKitPaint[];
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
     /** How far a door is open, 0..1, when something else drives it. */

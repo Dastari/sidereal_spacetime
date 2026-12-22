@@ -30,7 +30,8 @@ export const stationKitFaction = (
         ? (factionId as StationKitFaction)
         : undefined;
 
-interface Paint {
+/** One paint: the finish of each slot and its lamps, linear. */
+export interface StationKitPaint {
   surface: Record<
     StationSlot,
     { color: number[]; roughness: number; metallic: number }
@@ -50,7 +51,9 @@ const byte = (linear: number) => {
  * fixed paints; changing `state` and writing `emissive` again dims a station.
  */
 export function stationKitTables(
-  rows: readonly (StationKitFaction | StationKitFixedPaint | undefined)[],
+  rows: readonly (
+    StationKitFaction | StationKitFixedPaint | StationKitPaint | undefined
+  )[],
   state: StationLampState | ((row: number) => StationLampState) = "normal",
 ) {
   const size = COLUMNS * rows.length * 4,
@@ -58,11 +61,14 @@ export function stationKitTables(
     emissive = new Uint8Array(size).fill(255),
     finish = new Uint8Array(size).fill(255);
   rows.forEach((name, row) => {
-    const paint = (name && name in file.factions
-      ? file.factions[name as StationKitFaction]
-      : file.fixed[
-          (name ?? "safety") as StationKitFixedPaint
-        ]) as unknown as Paint;
+    const paint =
+      typeof name === "object"
+        ? name
+        : ((name && name in file.factions
+            ? file.factions[name as StationKitFaction]
+            : file.fixed[
+                (name ?? "safety") as StationKitFixedPaint
+              ]) as unknown as StationKitPaint);
     const lamps = paint.lamps[typeof state === "string" ? state : state(row)];
     STATION_SLOTS.forEach((slot, column) => {
       const at = (row * COLUMNS + column) * 4,
