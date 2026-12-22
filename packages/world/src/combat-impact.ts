@@ -34,6 +34,7 @@ import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { impactedMount } from "@sidereal/sim/ship-defense";
 import { shipPrefabBinding, logicDoorOpen } from "./ship-logic";
 import { isShipLockedInTransit } from "./transit-gate";
+import { stationShotModel } from "./station-visit";
 import type { LifecycleCause } from "./lifecycle";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -118,6 +119,9 @@ function resolveStructureImpact(
       origin[1] + Math.cos(angle) * rangeM,
     ],
   });
+  const station = stationShotModel(ctx, actor);
+  if (station)
+    return castPrefabBeam(station, origin, angle, rangeM, undefined, slope);
   const instance = ctx.db.constructionInstance.id.find(actor.shipId);
   if (!instance) return none();
   const base = beamModelFor(ctx, instance);

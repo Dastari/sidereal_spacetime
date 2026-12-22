@@ -2,6 +2,9 @@ import type { DbConnection } from "../packages/net/src/generated";
 
 export const STALE_SHIP_POWER_MESSAGE =
   "Ship power state is stale; wait for the next server power tick";
+/** The command waited in the server's queue until its input had expired (#230). */
+export const LATE_COMMAND_MESSAGE =
+  "Steering command arrived too late; send the current controls again";
 
 export interface SmokePhaseDiagnostics {
   readonly [key: string]: unknown;
@@ -243,7 +246,10 @@ export async function waitForFreshShipPowerTick(
 
 export function isStaleShipPowerError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
-  return message.includes(STALE_SHIP_POWER_MESSAGE);
+  return (
+    message.includes(STALE_SHIP_POWER_MESSAGE) ||
+    message.includes(LATE_COMMAND_MESSAGE)
+  );
 }
 
 /**
@@ -373,7 +379,8 @@ export async function enterNativePilotSeatFresh(input: {
  * Send a seated piloting `setIntent` paced to a fresh server `ownShipPower` tick.
  *
  * Preserves all server authority checks: never retries `"Occupy the control station to pilot"`,
- * unpowered/unleased/invalid rejections, or non-stale failures. Only re-syncs to the next
+ * unpowered/unleased/invalid rejections, or non-stale failures. Besides stale power it only
+ * repeats the exact `LATE_COMMAND_MESSAGE`. Only re-syncs to the next
  * server `ownShipPower` tick (bounded by `maxStalePowerResyncs`) if host CPU load delays
  * `step_world` past 100 ms in the narrow window between the fresh power tick and reducer commit.
  */

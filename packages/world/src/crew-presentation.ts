@@ -2,7 +2,7 @@ import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { itemDefinitions } from "./item-definitions";
-import { visibleInteriorBodies } from "./construction-passenger-views";
+import { visibleBodiesToDraw } from "./construction-passenger-views";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
 /**
@@ -55,15 +55,15 @@ export function visibleEquipment(
 
 /**
  * Other characters on the viewer's own current deck (the same relation as `current_interior_crew`:
- * owned or accepted-passenger interior access). The viewer's own body is omitted; it has its own
+ * owned or accepted-passenger interior access, or behind a station's open glass). The viewer's own body is omitted; it has its own
  * private projections.
  */
 export function visibleCrewPresentation(ctx: Context) {
-  const visible = visibleInteriorBodies(ctx);
+  const visible = visibleBodiesToDraw(ctx);
   if (!visible) return [];
   const defs = itemDefinitions(ctx);
   const out = [];
-  for (const { body } of visible.bodies) {
+  for (const { body, location } of visible.bodies) {
     if (body.id === visible.actor.id) continue;
     const vitals = ctx.db.characterVitals.characterId.find(body.id),
       dead = vitals?.state === "dead" || vitals?.state === "downed";
@@ -80,7 +80,7 @@ export function visibleCrewPresentation(ctx: Context) {
     out.push({
       characterId: body.id,
       shipId: body.shipId,
-      deckId: visible.deck.id,
+      deckId: location.deckId,
       appearanceJson: visibleAppearance(ctx, body.id),
       equipmentJson: JSON.stringify(
         visibleEquipment(
