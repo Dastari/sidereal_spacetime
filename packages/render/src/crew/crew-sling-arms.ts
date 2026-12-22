@@ -1,4 +1,4 @@
-import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { blendProgress } from "./animation";
@@ -23,19 +23,37 @@ export function createSlingArms(
     const chain = ["upper_arm.", "forearm.", "hand.", "prop."].map((n) =>
       joints.get(n + side),
     );
-    return chain.every((n) => !!n) ? [chain as TransformNode[]] : [];
+    if (!chest || !chain.every((n) => !!n)) return [];
+    const [upper, ...below] = chain as TransformNode[];
+    const above: TransformNode[] = [];
+    let up = upper.parent;
+    for (; up && up !== chest; up = up.parent)
+      above.unshift(up as TransformNode);
+    return up ? [{ above, upper, below }] : [];
   });
   if (!chest || !bone || arms.length < 2) return;
-  // Chest space to the rest pose the weapon was fitted in.
-  const rest = bone.getAbsoluteInverseBindMatrix().clone().invert();
-  const toRest = new Matrix(),
-    toWorld = new Matrix(),
-    local = new Matrix(),
+  // Everything here hangs from the chest, so the arms are followed from there by their own turns
+  // alone: world matrices would be worked out down the whole body for each joint.
+  const rest = bone.getAbsoluteInverseBindMatrix().clone().invert(),
+    hand = rest.determinant() < 0 ? -1 : 1,
+    acrossChest = Vector3.TransformNormal(
+      new Vector3(1, 0, 0),
+      rest.clone().invert(),
+    ).normalize();
+  const at = new Vector3(),
     p = new Vector3(),
     root = new Vector3(),
     axis = new Vector3(),
+    facing = new Quaternion(),
     turn = new Quaternion();
-  const saved = arms.map(([joint]) => ({
+  /** One joint further out along the arm. */
+  const along = (joint: TransformNode) => {
+    joint.position.applyRotationQuaternionToRef(facing, p);
+    at.addInPlace(p);
+    if (joint.rotationQuaternion)
+      facing.multiplyToRef(joint.rotationQuaternion, facing);
+  };
+  const saved = arms.map(({ upper: joint }) => ({
     joint,
     rotation: null as Quaternion | null,
     shown: new Quaternion(),
@@ -59,26 +77,27 @@ export function createSlingArms(
       const room = given;
       if (!room || !share) return;
       const part = blendProgress(share, 1);
-      chest.computeWorldMatrix(true).invertToRef(toRest);
-      toRest.multiplyToRef(rest, toRest);
-      arms.forEach(([upper, ...below], i) => {
-        if (!upper.rotationQuaternion || !upper.parent) return;
-        Vector3.TransformCoordinatesToRef(
-          upper.computeWorldMatrix(true).getTranslationToRef(root),
-          toRest,
-          root,
-        );
+      arms.forEach(({ above, upper, below }, i) => {
+        if (!upper.rotationQuaternion) return;
+        at.setAll(0);
+        facing.copyFromFloats(0, 0, 0, 1);
+        for (const joint of above) along(joint);
+        // The line through both shoulders, as the upper arm's own parent sees it.
+        facing.conjugateToRef(turn);
+        acrossChest.applyRotationQuaternionToRef(turn, axis);
+        along(upper);
+        Vector3.TransformCoordinatesToRef(at, rest, root);
         let back = 0;
         for (const joint of below) {
-          joint.computeWorldMatrix(true).getTranslationToRef(p);
-          Vector3.TransformCoordinatesToRef(p, toRest, p);
-          const at = Math.min(
+          along(joint);
+          Vector3.TransformCoordinatesToRef(at, rest, p);
+          const step = Math.min(
               room[i].length - 1.001,
               Math.max(0, p.y / VOX / LEVEL - 0.5),
             ),
-            low = Math.floor(at);
+            low = Math.floor(step);
           const limit =
-            room[i][low] + (room[i][low + 1] - room[i][low]) * (at - low);
+            room[i][low] + (room[i][low + 1] - room[i][low]) * (step - low);
           const over = p.z / VOX - limit;
           if (over < -6 * SOFT) continue;
           const soft = SOFT * Math.log1p(Math.exp(over / SOFT));
@@ -89,13 +108,7 @@ export function createSlingArms(
           back = Math.max(back, soft / long);
         }
         if (back < 1e-4) return;
-        // Turn it forward about the line through both shoulders.
-        toRest.invertToRef(toWorld);
-        upper.parent!.getWorldMatrix().invertToRef(local);
-        toWorld.multiplyToRef(local, local);
-        Vector3.TransformNormalFromFloatsToRef(1, 0, 0, local, axis);
-        axis.normalize();
-        const hand = local.determinant() < 0 ? -1 : 1;
+        // Turn it forward about the shoulder.
         Quaternion.RotationAxisToRef(
           axis,
           hand * Math.min(MOST, back) * part,
