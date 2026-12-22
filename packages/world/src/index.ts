@@ -490,6 +490,10 @@ import * as stationHosting from "./station-hosting";
 import * as stationHull from "./station-hull";
 import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
+import * as drones from "./drones";
+import * as droneTables from "./drones-tables";
+import * as armoury from "./armoury";
+import * as armouryTables from "./armoury-tables";
 import {
   transitGateStructure,
   transitGateState,
@@ -868,6 +872,14 @@ const db = schema(
     stationPlanHost: stationPlanTables.stationPlanHost,
     stationTester: stationPlanTables.stationTester,
     stationVisit: stationPlanTables.stationVisit,
+    droneArena: droneTables.droneArena,
+    droneGroup: droneTables.droneGroup,
+    stationDrone: droneTables.stationDrone,
+    droneScore: droneTables.droneScore,
+    droneBoard: droneTables.droneBoard,
+    arenaFighter: droneTables.arenaFighter,
+    armouryCopy: armouryTables.armouryCopy,
+    armouryRounds: armouryTables.armouryRounds,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -3979,6 +3991,56 @@ export const enterStation = db.reducer(
 export const leaveStation = db.reducer(
   {},
   auth.gameAction(alive(stationPlan.leaveStation), true),
+);
+
+// The arena's combat drones (#490).
+export const visibleDrones = db.view(
+  { name: "visible_drones", public: true },
+  t.array(droneTables.droneProjection),
+  auth.gameView(drones.visibleDrones),
+);
+export const arenaBoard = db.view(
+  { name: "arena_board", public: true },
+  t.array(droneTables.arenaBoardProjection),
+  auth.gameView(drones.arenaBoard),
+);
+export const spawnDrones = db.reducer(
+  {
+    droneType: t.string(),
+    count: t.u32(),
+    level: t.u32(),
+    behaviour: t.string(),
+    armourId: t.string(),
+    fire: t.string(),
+    returns: t.string(),
+  },
+  auth.gameAction(alive(drones.spawnDrones), true),
+);
+export const clearDrones = db.reducer(
+  {},
+  auth.gameAction(alive(drones.clearDrones), true),
+);
+export const setArenaAmmo = db.reducer(
+  { endless: t.bool() },
+  auth.gameAction(alive(drones.setArenaAmmo), true),
+);
+export const ownTestItems = db.view(
+  { name: "own_test_items", public: true },
+  t.array(armouryTables.armouryCopyProjection),
+  auth.gameView(armoury.testItemsView),
+);
+export const takeFromArmoury = db.reducer(
+  {
+    crateId: t.string(),
+    entryId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(armoury.takeFromArmoury), true),
+);
+export const returnTestItems = db.reducer(
+  { expectedRevision: t.u64(), operationId: t.string() },
+  auth.gameAction(alive(armoury.returnTestItems), true),
 );
 
 export const visibleStationInstances = db.view(
