@@ -464,6 +464,8 @@ export function createStationDrones(
         }
       return drawn;
     },
+    /** The drones as they were drawn last. */
+    poses: () => shown,
     at: (x: number, y: number) =>
       shown.some(
         (p) => Math.hypot(p.x - x, p.y - y) < DRONES[p.type].radiusM + 0.3,
