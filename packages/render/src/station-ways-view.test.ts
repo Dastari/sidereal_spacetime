@@ -15,6 +15,7 @@ import {
 import {
   createStationWaysView,
   stationShownDeck,
+  stationGroundNear,
   stationStairGround,
 } from "./station-ways-view";
 
@@ -49,6 +50,29 @@ it("draws every way of the station within a small part of the budget", () => {
   const triangles = drawn.reduce((n, m) => n + m.thinInstanceCount * 12, 0);
   expect(triangles).toBeGreaterThan(5_000);
   expect(triangles).toBeLessThan(60_000);
+});
+
+it("draws no cabin of a shaft whose rooms are out of sight, except one's own", () => {
+  const { world, scene, made } = view();
+  const cabins = (x: number, y: number, rooms: string[]) => {
+    made.update(world.live, world.now, {
+      wing: "main",
+      x,
+      y,
+      height: 0,
+      rooms: new Set(rooms),
+    });
+    return meshes(scene)
+      .filter((m) => m.name.startsWith("station cabins"))
+      .reduce((n, m) => n + m.thinInstanceCount, 0);
+  };
+  expect(cabins(59, 80, ["street"])).toBe(0);
+  const one = cabins(130, 70, ["atrium"]);
+  expect(one).toBeGreaterThan(0);
+  // In a shut cabin no room is in view, only the cabin.
+  const own = cabins(118, 92, []);
+  expect(own).toBeGreaterThan(0);
+  expect(own).toBeLessThanOrEqual(one);
 });
 
 it("writes nothing to the GPU while nothing changes", () => {
@@ -196,4 +220,14 @@ it("tells feet the step in the station's own frame, with one function for a stai
   expect(ground(118, -62)).toBe(0);
   expect(ground(118, -74)).toBeCloseTo(5);
   expect(ground(118, -68.01)).toBeCloseTo(2.5);
+  // On it, a step before and after it, and never beside, below or above it.
+  const [x0, y0, x1, y1] = ways.stairs.get("l1-stair-1")!.link.rect,
+    x = (x0 + x1) / 2;
+  expect(stationGroundNear(ways, x, 68, 2.6)).toBe(ground);
+  expect(stationGroundNear(ways, x, y0 - 1, 0)).toBe(ground);
+  expect(stationGroundNear(ways, x, y0 - 2, 0)).toBeUndefined();
+  expect(stationGroundNear(ways, x, y1 + 1, 5)).toBe(ground);
+  expect(stationGroundNear(ways, x, y1 + 1, 0)).toBeUndefined();
+  expect(stationGroundNear(ways, x, y0 - 1, 5)).toBeUndefined();
+  expect(stationGroundNear(ways, x1 + 0.4, 68, 0)).toBeUndefined();
 });

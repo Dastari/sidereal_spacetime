@@ -87,6 +87,36 @@ export const takes = {
   docking: 1,
   incoming: 1,
   "reactor-alarm": 1,
+  "glass-door-open": 5,
+  "glass-door-close": 5,
+  "station-door-open": 5,
+  "station-door-close": 5,
+  "cargo-door-open": 3,
+  "cargo-door-close": 3,
+  "blast-door-open": 3,
+  "blast-door-close": 3,
+  "door-refused": 3,
+  "door-crank": 4,
+  "shutter-up": 3,
+  "shutter-down": 3,
+  "lift-arrive": 3,
+  "lift-doors-open": 4,
+  "lift-doors-close": 4,
+  "goods-doors-open": 3,
+  "goods-doors-close": 3,
+  "cabin-stop": 3,
+  "dock-clamp": 3,
+  "dock-release": 3,
+  "collar-out": 2,
+  "collar-in": 2,
+  "collar-seal": 2,
+  "reactor-breaker-on": 3,
+  "reactor-breaker-off": 3,
+  "station-dark": 1,
+  "station-light": 1,
+  "drone-wake": 3,
+  "drone-alert": 3,
+  "drone-down": 3,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Beds repeat this many seconds, starting after the guard. */
@@ -109,6 +139,9 @@ export type ShipLoop =
   | "drive-lg"
   | "drive-md"
   | "drive-sm"
+  | "drone-heavy"
+  | "drone-hover"
+  | "drone-siren"
   | "drydock"
   | "engine-room"
   | "extractor"
@@ -118,6 +151,7 @@ export type ShipLoop =
   | "idle"
   | "jet-burst"
   | "lift"
+  | "lift-cabin"
   | "machine-idle"
   | "polymer_plant"
   | "quarters"

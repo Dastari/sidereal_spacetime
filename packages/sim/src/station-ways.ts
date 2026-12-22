@@ -534,6 +534,17 @@ function stairProgress(stair: StationStair, x: number, y: number) {
   const s = { n: y - y0, e: x - x0, s: y1 - y, w: x1 - x }[stair.link.up!];
   return Math.max(0, Math.min(1, s / stair.run));
 }
+/** Part of the walking or running speed that is left on the steps of a stair. */
+export const STAIR_PACE = 0.7;
+/** Metres in which a body slows down at the first step and speeds up at the last. */
+const STAIR_PACE_EASE_M = 0.5;
+/** The pace at a point on a stair; 1 beside it and on its flat landing. */
+export function stationStairPace(stair: StationStair, x: number, y: number) {
+  if (!within(x, y, stair.link.rect)) return 1;
+  const s = stairProgress(stair, x, y) * stair.run,
+    inside = Math.min(s, stair.run - s) / STAIR_PACE_EASE_M;
+  return 1 - (1 - STAIR_PACE) * Math.max(0, Math.min(1, inside));
+}
 const deckFloor = (ways: StationWays, deck: number) =>
   (deck - ways.zeroDeck) * ways.plan.deckPitchM;
 

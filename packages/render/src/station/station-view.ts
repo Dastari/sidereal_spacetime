@@ -269,6 +269,7 @@ export function createStationView(
     ]);
 
   return {
+    input,
     station,
     rooms: facade,
     materials,

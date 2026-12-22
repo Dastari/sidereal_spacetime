@@ -1,5 +1,6 @@
 import { drawRepairStock } from "./repair-stock";
 import { createWindowGallery } from "./window-gallery";
+import { createDroneGallery } from "./drone-gallery";
 import { createMachineDemo } from "./machines/gallery";
 import { drawText } from "./kit/display/text";
 import { drawSlot } from "./slot-grid";
@@ -107,6 +108,7 @@ export const galleryPages = [
   "Fabricator",
   "Windows",
   "Factions",
+  "Drones",
   "Placement",
 ] as const;
 
@@ -258,6 +260,7 @@ export function createComponentGallery(
   };
   let sampleRevision = 1n;
   const windowsDemo = createWindowGallery(ui);
+  const drones = createDroneGallery(ui);
   const close = () => {
     chairMenu = undefined;
     inspect = false;
@@ -594,6 +597,10 @@ export function createComponentGallery(
       }
       if (galleryPages[page] === "Recycler") {
         recycler.draw(content);
+        return true;
+      }
+      if (galleryPages[page] === "Drones") {
+        maximumScroll = drones(content, scrollY);
         return true;
       }
       if (galleryPages[page] === "Smelter") {
@@ -2358,6 +2365,21 @@ export function createComponentGallery(
                 mediaSample = mediaSample === "ready" ? "pending" : "ready";
                 change();
               },
+            },
+          ),
+        );
+        add(72, (r) =>
+          drawServiceChoice(
+            ui,
+            { ...r, h: 64 },
+            {
+              id: "gallery-item-choice",
+              text: inventoryDefinition("carbine")!.name,
+              detail: "An item with its own picture",
+              badge: "Take",
+              icon: (ui, r) =>
+                drawInventoryIcon(ui, inventoryDefinition("carbine")!, r),
+              run: change,
             },
           ),
         );
