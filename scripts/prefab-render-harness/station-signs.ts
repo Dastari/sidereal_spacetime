@@ -19,6 +19,7 @@ import {
   stationGuide,
   stationWays,
 } from "@sidereal/content/station-wayfinding";
+import { berthInfo } from "@sidereal/sim/station-docking";
 import { createStationSigns } from "@sidereal/render/station-signs";
 import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
@@ -95,6 +96,18 @@ const exteriors = createStationExteriors(scene, { pieces: () => kit(true) });
 let extras: TransformNode | undefined;
 let signs: ReturnType<typeof attachStationSigns>;
 
+// Made-up ships, so the boards have something to say.
+const berths = berthInfo(plan, [
+  { berthId: "N1", state: "docked", shipName: "Kestrel" },
+  { berthId: "N2", state: "docked", shipName: "Second Breakfast" },
+  { berthId: "N3", state: "assigned" },
+  { berthId: "L1", state: "clamping", shipName: "Meridian Star" },
+  { berthId: "L2", state: "closed" },
+  { berthId: "H1", state: "docked", shipName: "Long Haul" },
+  { berthId: "H2", state: "departing", shipName: "Ox" },
+  { berthId: "REFIT", state: "docked", shipName: "Tin Whistle" },
+]);
+
 interface Look {
   x: number;
   y: number;
@@ -108,6 +121,9 @@ interface Look {
   guideTo?: string;
   /** Areas with an alarm. */
   alarm?: string[];
+  /** Scanner gates that are shut, and doors that are locked. */
+  shutGates?: string[];
+  lockedDoors?: string[];
   /** The station from outside, as from a ship. */
   outside?: boolean;
 }
@@ -124,6 +140,8 @@ function look({
   people,
   guideTo,
   alarm,
+  shutGates = [],
+  lockedDoors = [],
   outside = false,
 }: Look) {
   extras?.dispose(false, false);
@@ -173,6 +191,23 @@ function look({
         )
       : undefined,
   );
+  signs.setNews({
+    gates: shutGates.map((gateId) => ({
+      gateId,
+      closed: true,
+      shows: "ready",
+      sinceMicros: 0n,
+    })),
+    doors: lockedDoors.map((wayId) => ({
+      wayId,
+      open: false,
+      fromOpen: 0,
+      sinceMicros: 0n,
+      locked: true,
+      refused: false,
+    })),
+    berths,
+  });
   signs.setAlarm(
     alarm &&
       new Set(
@@ -206,25 +241,8 @@ function look({
 void loadCanvasFonts().then(async () => {
   signs = attachStationSigns(scene, root, view, {
     floorFaces: params.get("faces") === "view" ? "view" : "walker",
+    factionId: input.factionId,
   });
-  // Made-up ships, so the boards have something to say.
-  signs.setBerths([
-    { berthId: "N1", state: "docked", shipName: "Kestrel" },
-    { berthId: "N2", state: "docked", shipName: "Second Breakfast" },
-    { berthId: "N3", state: "assigned", tone: "warn", lines: ["Reserved"] },
-    { berthId: "N4", state: "free", tone: "ok" },
-    {
-      berthId: "L1",
-      state: "arriving",
-      tone: "warn",
-      shipName: "Meridian Star",
-    },
-    { berthId: "L2", state: "free", tone: "bad", lines: ["Closed"] },
-    { berthId: "H1", state: "docked", shipName: "Long Haul" },
-    { berthId: "H2", state: "leaving", tone: "warn", shipName: "Ox" },
-    { berthId: "H3", state: "free", tone: "ok" },
-    { berthId: "REFIT", state: "docked", shipName: "Tin Whistle" },
-  ]);
   look({ x: 134, y: 122 });
   await scene.whenReadyAsync();
   const still = params.has("still");
