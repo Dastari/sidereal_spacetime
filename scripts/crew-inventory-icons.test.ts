@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import icons from "../packages/canvas-ui/src/crew-inventory-icons.json";
+import { ARSENAL_CATALOGUES } from "@sidereal/content/crew-arsenal";
+import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
 import {
   gearIconPlan,
   gearIconSource,
@@ -10,10 +11,16 @@ const REBUILD = "run: node scripts/art_library/crew-inventory-icons.mjs";
 const runtime = (url: string) =>
   new URL("../assets/runtime" + url.slice("/assets".length), import.meta.url);
 
-it("draws every gear icon from the model that is worn today", async () => {
-  expect(icons.cells, REBUILD).toEqual(gearIconPlan().cells);
-  const source = await gearIconSource(async (url) =>
-    readFile(runtime(decodeURIComponent(url))),
-  );
-  expect(icons.source, REBUILD).toBe(source);
-});
+it.each([undefined, ...ARSENAL_CATALOGUES.map((c) => c.revision)])(
+  "draws every gear icon from the model that is worn today (%s)",
+  async (revision) => {
+    const icons = GEAR_ICON_SHEETS.find((s) => s.catalogue === revision)!;
+    const rebuild = REBUILD + (revision ? ` --catalogue ${revision}` : "");
+    expect(icons.cells, rebuild).toEqual(gearIconPlan(revision).cells);
+    const source = await gearIconSource(
+      async (url) => readFile(runtime(decodeURIComponent(url))),
+      revision,
+    );
+    expect(icons.source, rebuild).toBe(source);
+  },
+);

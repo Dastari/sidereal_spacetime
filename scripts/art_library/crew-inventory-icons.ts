@@ -55,10 +55,11 @@ function framePair(
   }
 }
 
-export async function bake() {
-  const { cells, rows } = gearIconPlan();
-  const source = await gearIconSource(async (url) =>
-    (await fetch(url)).arrayBuffer(),
+export async function bake(revision?: string) {
+  const { cells, rows } = gearIconPlan(revision);
+  const source = await gearIconSource(
+    async (url) => (await fetch(url)).arrayBuffer(),
+    revision,
   );
   const size = 96,
     columns = Math.ceil(Math.sqrt(rows.length));
@@ -135,6 +136,9 @@ export async function bake() {
         : part === "acc.earring_gold"
           ? -Math.PI / 2
           : -1.05;
+    // Belts and trousers are closed on top. From lower down that lid does not show.
+    camera.beta =
+      revision && (slot === "belt" || slot === "legs") ? 1.46 : 1.21;
     key.direction.z = slot === "back" ? -0.75 : 0.75;
     rim.direction.z = -key.direction.z;
     // Look at the whole wearer first. A part outside the last item's frame is

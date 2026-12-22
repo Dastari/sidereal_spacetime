@@ -433,3 +433,48 @@ export async function sendSeatedPilotIntent(input: {
     }
   }
 }
+
+/**
+ * Aim and fire. The server refuses a shot whose aim is older than 300 ms, which a busy machine can
+ * cause between the two calls (#508); only that refusal is retried, with a fresh aim. A refused shot
+ * changes nothing, so the same operation id is used again.
+ *
+ * `next` is a second shot sent right behind the first, without waiting for its answer, so a busy
+ * machine cannot let the weapon's cooldown pass in between. Returns why it was refused, if it was.
+ */
+export async function aimAndFire(
+  conn: {
+    reducers: {
+      setCombatAim(aim: { active: boolean; angle: number }): Promise<unknown>;
+      fireWeapon(shot: AimedShot): Promise<unknown>;
+    };
+  },
+  angle: number,
+  shot: AimedShot,
+  attempts = 8,
+  next?: AimedShot,
+): Promise<string | undefined> {
+  for (let attempt = 1; ; attempt++) {
+    await conn.reducers.setCombatAim({ active: true, angle });
+    const messageOf = (error: unknown) =>
+      error instanceof Error ? error.message : String(error);
+    const first = conn.reducers.fireWeapon(shot);
+    const second = next
+      ? conn.reducers.fireWeapon(next).then(() => undefined, messageOf)
+      : undefined;
+    try {
+      await first;
+      return await second;
+    } catch (error) {
+      const message = messageOf(error);
+      await second;
+      if (!message.includes("Aim intent expired") || attempt >= attempts)
+        throw error;
+    }
+  }
+}
+type AimedShot = {
+  itemId: string;
+  expectedRevision: bigint;
+  operationId: string;
+};

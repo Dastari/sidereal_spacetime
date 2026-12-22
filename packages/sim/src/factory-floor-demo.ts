@@ -119,7 +119,7 @@ export function firstChainLayout(): FactoryLayout {
   f = lay(f, "oxide", [13, 13], [16, 13], [16, 7], [21, 7]);
   f = lay(f, "join", [13, 10], [16, 10]);
   f = lay(f, "sand", [3, 4], [9, 4]);
-  f = lay(f, "glass", [13, 4], [18, 4], [18, 9], [21, 9]);
+  f = lay(f, "glass", [13, 4], [18, 4], [18, 9, 1], [20, 9], [21, 9]);
   f = lay(f, "lens", [24, 7], [26, 7]);
   return f;
 }
@@ -192,28 +192,26 @@ export function trace(
   }
   const next = applyRun(layout, pieces);
   const index = new FloorIndex(next);
-  for (const p of pieces) {
-    const [wrong] = index.check(p);
-    if (wrong) throw Error(p.id + ": " + wrong.message);
-  }
+  const [wrong] = index.problems();
+  if (wrong) throw Error(name + " " + wrong.other + ": " + wrong.message);
   return next;
 }
 
 /** One of each belt pattern, every one between its own bins. */
 export const PATTERNS = [
-  { name: "Corners and S-bends", x: 0, y: 20 },
-  { name: "Parallel runs", x: 14, y: 20 },
-  { name: "Splitter T", x: 28, y: 20 },
-  { name: "Cross-over on two levels", x: 0, y: 10 },
-  { name: "Rising spiral and lift", x: 14, y: 10 },
-  { name: "Loop with merger and sorters", x: 28, y: 10 },
-  { name: "Three stacked levels", x: 0, y: 0 },
-  { name: "Four belts into one", x: 14, y: 0 },
-  { name: "Buffer and bridge over a walkway", x: 28, y: 0 },
+  { name: "Corners and S-bends", x: 0, y: 23 },
+  { name: "Parallel runs", x: 16, y: 23 },
+  { name: "Splitter T", x: 32, y: 23 },
+  { name: "Cross-over on two levels", x: 0, y: 12 },
+  { name: "Rising spiral and lift", x: 16, y: 12 },
+  { name: "Loop with merger and sorters", x: 32, y: 12 },
+  { name: "Three stacked levels", x: 0, y: 1 },
+  { name: "Four belts into one", x: 16, y: 1 },
+  { name: "Buffer and bridge over a walkway", x: 32, y: 1 },
 ] as const;
 type Lanes = Record<string, number>[];
 export function patternLayout(): FactoryLayout {
-  let f = emptyLayout(42, 30);
+  let f = emptyLayout(46, 33);
   const store = (id: string, n: number, x: number, y: number) =>
     f.stores.push({ id, x: PATTERNS[n].x + x, y: PATTERNS[n].y + y, turns: 0 });
   for (const [n, ins, outs] of [
@@ -230,8 +228,9 @@ export function patternLayout(): FactoryLayout {
     ins.forEach((y, k) => store("in" + n + k, n, 1, y));
     outs.forEach((y, k) => store("out" + n + k, n, 13, y));
   }
-  for (let y = 0; y < 10; y++)
-    f.walkways.push({ x: 28 + 7, y }, { x: 28 + 8, y });
+  const { x } = PATTERNS[8];
+  for (let y = 0; y < 11; y++)
+    f.walkways.push({ x: x + 7, y }, { x: x + 8, y });
   fixtures(f);
   const at = (n: number, [x, y, level = 0]: Point): Point => [
     PATTERNS[n].x + x,

@@ -1,5 +1,6 @@
 import { SenderError } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
+import { saveCharacter } from "./character-place";
 import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
@@ -117,8 +118,7 @@ function clearMotion(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   const actor = ctx.db.character.id.find(characterId);
-  if (actor?.sprinting)
-    ctx.db.character.id.update({ ...actor, sprinting: false });
+  if (actor?.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
 }
 /** Explicit focus/user intent only; idle setIntent must never call this. */
 export function claimInputControl(ctx: InputControlContext): InputControlLease {

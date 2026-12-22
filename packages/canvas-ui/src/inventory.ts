@@ -39,7 +39,7 @@ import {
   drawCountTabs,
   drawSearchField,
 } from "./inventory-controls";
-import gearIcons from "./crew-inventory-icons.json";
+import { GEAR_ICON_SHEETS, type GearIconSheet } from "./gear-icon-sheets";
 import iconCrops from "./inventory-icon-bounds.json";
 import {
   characterComponentImageUrl,
@@ -48,6 +48,7 @@ import {
 import {
   crewWardrobeIconUrl,
   crewWardrobeItem,
+  evaRating,
   isMaglockBoots,
   isPlainClothing,
   WARDROBE_DEFINITION_PREFIX,
@@ -372,18 +373,22 @@ function requestIcon(ui: CanvasUI, key: string) {
 
 // Different garments can share a legacy icon. Match by definition and
 // preserve any explicitly pinned override from the item presentation source.
-const gearCells: Readonly<Record<string, number>> = gearIcons.cells;
 const garments = new Map<
   string,
-  { source?: string; bounds: readonly number[] }
+  { source?: string; bounds: readonly number[]; sheet: GearIconSheet }
 >();
 for (const d of INVENTORY_DEFINITIONS) {
-  if (!Object.hasOwn(gearCells, d.id)) continue;
-  const cell = gearCells[d.id],
-    { columns, size } = gearIcons;
+  const sheet = GEAR_ICON_SHEETS.find((s) => Object.hasOwn(s.cells, d.id));
+  if (!sheet) continue;
+  const cell = sheet.cells[d.id],
+    { columns, size } = sheet;
   const x = (cell % columns) * size,
     y = Math.floor(cell / columns) * size;
-  garments.set(d.id, { source: d.iconUrl, bounds: [x, y, x + size, y + size] });
+  garments.set(d.id, {
+    source: d.iconUrl,
+    bounds: [x, y, x + size, y + size],
+    sheet,
+  });
 }
 
 const MAX_SCALED_ICON_CACHE = 256;
@@ -515,11 +520,12 @@ function icon(
   if (r.w <= 0 || r.h <= 0) return;
   if (drawSupplyIcon(ui, r, d.id)) return;
   const garment = garments.get(d.id);
-  const crop =
+  const drawn =
     garment && (!d.iconUrl || d.iconUrl === garment.source)
-      ? garment.bounds
+      ? garment
       : undefined;
-  const key = crop ? gearIcons.url : inventoryIconUrl(d);
+  const crop = drawn?.bounds;
+  const key = drawn ? drawn.sheet.url : inventoryIconUrl(d);
   const bitmap = requestIcon(ui, key);
   if (
     d.equipSlot &&
@@ -541,13 +547,14 @@ function icon(
       );
     const painted =
       tint &&
+      drawn &&
       paintedIcon(
         ui,
         bitmap,
-        requestIcon(ui, gearIcons.maskUrl),
+        requestIcon(ui, drawn.sheet.maskUrl),
         sx,
         sy,
-        gearIcons.size,
+        drawn.sheet.size,
         tint,
       );
     const sw = ex - sx,
@@ -2628,18 +2635,19 @@ export function createInventoryUI(
     const suit = status?.connected ? status.suit : undefined;
     const source = state.containers.find((c) => c.id === item.containerId);
     const carried = isCarried(state, item);
-    const gear = crewWardrobeItem(item.definitionId);
+    const rating = evaRating(item.definitionId);
     if (
       suit &&
       actions.setSuitGear &&
       item.equipmentSlot === "helmet" &&
-      gear?.eva === "helmet" &&
+      rating?.helmet &&
       (!suit.outside || !suit.helmetSealed)
     )
       entries.push({
         id: "helmet-seal",
         icon: suit.helmetSealed ? "unlock" : "lock",
-        label: suit.helmetSealed ? "Open helmet" : "Seal helmet",
+        label: suit.helmetSealed ? "Open visor" : "Close visor",
+        hint: "H",
         action: () =>
           actions.setSuitGear?.(item.id, "helmet", !suit.helmetSealed),
       });
@@ -2656,12 +2664,7 @@ export function createInventoryUI(
         action: () =>
           actions.setSuitGear?.(item.id, "boots", !suit.maglockRequested),
       });
-    if (
-      suit &&
-      item.equipmentSlot &&
-      (gear?.eva || gear?.pressureCoverage?.length) &&
-      status?.openSuit
-    )
+    if (suit && item.equipmentSlot && rating && status?.openSuit)
       entries.push({
         id: "inspect-suit",
         icon: "suit",

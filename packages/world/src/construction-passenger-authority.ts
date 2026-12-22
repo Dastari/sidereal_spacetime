@@ -1,3 +1,4 @@
+import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import {
@@ -389,7 +390,7 @@ export function boardShipPassenger(
       localY: point[1],
       sprinting: false,
     },
-    (row) => ctx.db.character.id.update(row),
+    (row) => saveCharacter(ctx, row),
   );
   clearControls(ctx, a.id);
   receipt(ctx, op, visitId, 1n);
@@ -480,9 +481,7 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
   return () => {
     ctx.db.constructionLocation.characterId.update(location);
     ctx.db.worldAdmission.characterId.update(admission);
-    commitFlightCharacter(ctx, candidate, (row) =>
-      ctx.db.character.id.update(row),
-    );
+    commitFlightCharacter(ctx, candidate, (row) => saveCharacter(ctx, row));
     clearControls(ctx, a.id);
     ctx.db.constructionPassengerVisit.characterId.delete(a.id);
   };

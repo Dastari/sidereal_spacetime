@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  aimAndFire,
   enterNativePilotSeatFresh,
   runSmokePhase,
   sendSeatedPilotIntent,
@@ -129,6 +130,48 @@ function makeConn(
     },
   };
 }
+
+describe("aimAndFire", () => {
+  const shot = { itemId: "gun", expectedRevision: 3n, operationId: "op" };
+  const conn = (refusals: string[]) => ({
+    reducers: {
+      setCombatAim: vi.fn(async () => {}),
+      fireWeapon: vi.fn(async () => {
+        const message = refusals.shift();
+        if (message) throw new Error(message);
+      }),
+    },
+  });
+
+  it("sends a fresh aim and the same shot again after a late aim", async () => {
+    const c = conn(["Aim intent expired", "Aim intent expired"]);
+    await aimAndFire(c, 0.5, shot);
+    expect(c.reducers.setCombatAim).toHaveBeenCalledTimes(3);
+    expect(c.reducers.fireWeapon.mock.calls).toEqual([[shot], [shot], [shot]]);
+  });
+
+  it("sends a second shot right behind the first and says why it was refused", async () => {
+    const next = { ...shot, expectedRevision: 4n, operationId: "op-2" };
+    const c = conn(["Aim intent expired", "Stale", "", "Weapon cooldown"]);
+    expect(await aimAndFire(c, 0.5, shot, 8, next)).toBe("Weapon cooldown");
+    expect(c.reducers.fireWeapon.mock.calls).toEqual([
+      [shot],
+      [next],
+      [shot],
+      [next],
+    ]);
+    expect(await aimAndFire(conn([]), 0, shot, 8, next)).toBeUndefined();
+  });
+
+  it("never retries another refusal, and gives up in the end", async () => {
+    const other = conn(["Reloading"]);
+    await expect(aimAndFire(other, 0, shot)).rejects.toThrow("Reloading");
+    expect(other.reducers.fireWeapon).toHaveBeenCalledTimes(1);
+    const late = conn(Array(9).fill("Aim intent expired"));
+    await expect(aimAndFire(late, 0, shot, 2)).rejects.toThrow("expired");
+    expect(late.reducers.fireWeapon).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("smoke-phase (#230)", () => {
   it("stamps phase name and diagnostics onto rejected reducer errors while preserving cause", async () => {
