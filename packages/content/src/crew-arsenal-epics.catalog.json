@@ -86,7 +86,12 @@
           "tris": 1624
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#3a2c36",
+        "suit_secondary": "#211a24",
+        "accent": "#b9512f"
+      }
     },
     "epic.kilnborn.shoulders": {
       "label": "Kilnborn shoulders",
@@ -243,7 +248,12 @@
           "tris": 1134
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#3a2c36",
+        "suit_secondary": "#211a24",
+        "accent": "#b9512f"
+      }
     },
     "epic.kilnborn.boots": {
       "label": "Kilnborn boots",
@@ -405,7 +415,12 @@
           "tris": 2374
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2f4a44",
+        "suit_secondary": "#1f2f2e",
+        "accent": "#c79a4a"
+      }
     },
     "epic.understory.shoulders": {
       "label": "Understory shoulders",
@@ -570,7 +585,12 @@
           "tris": 2008
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2f4a44",
+        "suit_secondary": "#1f2f2e",
+        "accent": "#c79a4a"
+      }
     },
     "epic.understory.boots": {
       "label": "Understory boots",
@@ -721,7 +741,12 @@
           "tris": 1068
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2c3a48",
+        "suit_secondary": "#1c2430",
+        "accent": "#26505a"
+      }
     },
     "epic.lamplighter.shoulders": {
       "label": "Lamplighter shoulders",
@@ -878,7 +903,12 @@
           "tris": 460
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2c3a48",
+        "suit_secondary": "#1c2430",
+        "accent": "#26505a"
+      }
     },
     "epic.lamplighter.boots": {
       "label": "Lamplighter boots",
@@ -1036,7 +1066,12 @@
           "tris": 1024
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2a2c42",
+        "suit_secondary": "#191a28",
+        "accent": "#363a66"
+      }
     },
     "epic.magpie.shoulders": {
       "label": "Magpie shoulders",
@@ -1193,7 +1228,12 @@
           "tris": 1816
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2a2c42",
+        "suit_secondary": "#191a28",
+        "accent": "#363a66"
+      }
     },
     "epic.magpie.boots": {
       "label": "Magpie boots",
@@ -1352,7 +1392,12 @@
           "tris": 1068
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#262238",
+        "suit_secondary": "#15131f",
+        "accent": "#3a3358"
+      }
     },
     "epic.nightshift.shoulders": {
       "label": "Nightshift shoulders",
@@ -1513,7 +1558,12 @@
           "tris": 792
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#262238",
+        "suit_secondary": "#15131f",
+        "accent": "#3a3358"
+      }
     },
     "epic.nightshift.boots": {
       "label": "Nightshift boots",
@@ -1675,7 +1725,12 @@
           "tris": 1296
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#3a3042",
+        "suit_secondary": "#231d2a",
+        "accent": "#4a3d54"
+      }
     },
     "epic.honeywarden.shoulders": {
       "label": "Honeywarden shoulders",
@@ -1836,7 +1891,12 @@
           "tris": 704
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#3a3042",
+        "suit_secondary": "#231d2a",
+        "accent": "#4a3d54"
+      }
     },
     "epic.honeywarden.boots": {
       "label": "Honeywarden boots",
@@ -1998,7 +2058,12 @@
           "tris": 1150
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2b2a58",
+        "suit_secondary": "#1a1938",
+        "accent": "#3a387a"
+      }
     },
     "epic.firstlight.shoulders": {
       "label": "Firstlight shoulders",
@@ -2159,7 +2224,12 @@
           "tris": 872
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2b2a58",
+        "suit_secondary": "#1a1938",
+        "accent": "#3a387a"
+      }
     },
     "epic.firstlight.boots": {
       "label": "Firstlight boots",
@@ -2325,7 +2395,12 @@
           "tris": 1412
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#20375c",
+        "suit_secondary": "#142440",
+        "accent": "#2b4d80"
+      }
     },
     "epic.tidewall.shoulders": {
       "label": "Tidewall shoulders",
@@ -2486,7 +2561,12 @@
           "tris": 1044
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#20375c",
+        "suit_secondary": "#142440",
+        "accent": "#2b4d80"
+      }
     },
     "epic.tidewall.boots": {
       "label": "Tidewall boots",
@@ -2650,7 +2730,12 @@
           "tris": 2054
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#3a4252",
+        "suit_secondary": "#232936",
+        "accent": "#4a5468"
+      }
     },
     "epic.bulkhead.shoulders": {
       "label": "Bulkhead shoulders",
@@ -2815,7 +2900,12 @@
           "tris": 1408
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#3a4252",
+        "suit_secondary": "#232936",
+        "accent": "#4a5468"
+      }
     },
     "epic.bulkhead.boots": {
       "label": "Bulkhead boots",
@@ -2979,7 +3069,12 @@
           "tris": 1614
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#26345f",
+        "suit_secondary": "#161e3c",
+        "accent": "#34488a"
+      }
     },
     "epic.longcomet.shoulders": {
       "label": "Long Comet shoulders",
@@ -3140,7 +3235,12 @@
           "tris": 1136
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#26345f",
+        "suit_secondary": "#161e3c",
+        "accent": "#34488a"
+      }
     },
     "epic.longcomet.boots": {
       "label": "Long Comet boots",
@@ -3302,7 +3402,12 @@
           "tris": 1792
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#43365f",
+        "suit_secondary": "#2a2140",
+        "accent": "#bfe0b4"
+      }
     },
     "legend.moonmoth.shoulders": {
       "label": "Moonmoth shoulders",
@@ -3463,7 +3568,12 @@
           "tris": 744
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#43365f",
+        "suit_secondary": "#2a2140",
+        "accent": "#bfe0b4"
+      }
     },
     "legend.moonmoth.boots": {
       "label": "Moonmoth boots",
@@ -3626,7 +3736,12 @@
           "tris": 2234
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#232c55",
+        "suit_secondary": "#141a36",
+        "accent": "#dba840"
+      }
     },
     "legend.orrery.shoulders": {
       "label": "Orrery shoulders",
@@ -3791,7 +3906,12 @@
           "tris": 1116
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#232c55",
+        "suit_secondary": "#141a36",
+        "accent": "#dba840"
+      }
     },
     "legend.orrery.boots": {
       "label": "Orrery boots",
@@ -3956,7 +4076,12 @@
           "tris": 1422
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2f4058",
+        "suit_secondary": "#1f2a3a",
+        "accent": "#3d566f"
+      }
     },
     "legend.slipway.shoulders": {
       "label": "Slipway shoulders",
@@ -4121,7 +4246,12 @@
           "tris": 784
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2f4058",
+        "suit_secondary": "#1f2a3a",
+        "accent": "#3d566f"
+      }
     },
     "legend.slipway.boots": {
       "label": "Slipway boots",
@@ -4274,7 +4404,12 @@
           "tris": 1376
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#4a1c34",
+        "suit_secondary": "#2c1424",
+        "accent": "#6a2444"
+      }
     },
     "legend.calliope.shoulders": {
       "label": "Calliope shoulders",
@@ -4435,7 +4570,12 @@
           "tris": 1216
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#4a1c34",
+        "suit_secondary": "#2c1424",
+        "accent": "#6a2444"
+      }
     },
     "legend.calliope.boots": {
       "label": "Calliope boots",
@@ -4599,7 +4739,12 @@
           "tris": 1270
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#3a4166",
+        "suit_secondary": "#252a45",
+        "accent": "#4a5480"
+      }
     },
     "legend.thunderhead.shoulders": {
       "label": "Thunderhead shoulders",
@@ -4764,7 +4909,12 @@
           "tris": 1080
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#3a4166",
+        "suit_secondary": "#252a45",
+        "accent": "#4a5480"
+      }
     },
     "legend.thunderhead.boots": {
       "label": "Thunderhead boots",
@@ -4930,7 +5080,12 @@
           "tris": 1268
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#1f3a44",
+        "suit_secondary": "#13252d",
+        "accent": "#2b525c"
+      }
     },
     "legend.anglermaw.shoulders": {
       "label": "Anglermaw shoulders",
@@ -5095,7 +5250,12 @@
           "tris": 1980
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#1f3a44",
+        "suit_secondary": "#13252d",
+        "accent": "#2b525c"
+      }
     },
     "legend.anglermaw.boots": {
       "label": "Anglermaw boots",
@@ -5248,7 +5408,12 @@
           "tris": 1574
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#8a7a5c",
+        "suit_secondary": "#3c3f36",
+        "accent": "#59614a"
+      }
     },
     "epic.ridgeline.shoulders": {
       "label": "Ridgeline shoulders",
@@ -5409,7 +5574,12 @@
           "tris": 680
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#8a7a5c",
+        "suit_secondary": "#3c3f36",
+        "accent": "#59614a"
+      }
     },
     "epic.ridgeline.boots": {
       "label": "Ridgeline boots",
@@ -5570,7 +5740,12 @@
           "tris": 1402
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2c2f35",
+        "suit_secondary": "#1a1c20",
+        "accent": "#41464d"
+      }
     },
     "epic.standfast.shoulders": {
       "label": "Standfast shoulders",
@@ -5731,7 +5906,12 @@
           "tris": 672
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2c2f35",
+        "suit_secondary": "#1a1c20",
+        "accent": "#41464d"
+      }
     },
     "epic.standfast.boots": {
       "label": "Standfast boots",
@@ -5817,11 +5997,11 @@
       "palette": {
         "suit_primary": "#a7aca0",
         "suit_secondary": "#4b5548",
-        "accent": "#b03a30",
+        "accent": "#1c7f72",
         "metal": "#7b8286",
         "dark": "#1f2425",
         "emit": "#fff0d0",
-        "emit_b": "#6fe8b4",
+        "emit_b": "#2ff0a4",
         "visor": "#3f8a86"
       },
       "families": {
@@ -5848,9 +6028,9 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.goldenhour.helmet@all.glb",
-          "sha256": "f1043c5360e220ecfd4fc4ba4e8f152501a4f15c5683aefeab1c845c94508297",
-          "bytes": 31848,
-          "tris": 2922
+          "sha256": "597620da7e731a3ff1fe44c9fcd8dd05affb0761a530e5ee4ac3a06dbba6f891",
+          "bytes": 31841,
+          "tris": 2874
         }
       }
     },
@@ -5864,11 +6044,11 @@
       "palette": {
         "suit_primary": "#a7aca0",
         "suit_secondary": "#4b5548",
-        "accent": "#b03a30",
+        "accent": "#1c7f72",
         "metal": "#7b8286",
         "dark": "#1f2425",
         "emit": "#fff0d0",
-        "emit_b": "#6fe8b4",
+        "emit_b": "#2ff0a4",
         "visor": "#3f8a86"
       },
       "families": {
@@ -5883,18 +6063,23 @@
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.goldenhour.chest@wide.glb",
-          "sha256": "76dae99b216266ce33fe2bc24b9786e92b0acc2359740ddcbb3dd2c302f59ea1",
-          "bytes": 19098,
+          "sha256": "233f606b1581a2fa740852a2bb2f89a2a44b1e0ee807946ff2414eefdb2eebf9",
+          "bytes": 19100,
           "tris": 1538
         },
         "narrow": {
           "file": "parts/arsenal/armor.goldenhour.chest@narrow.glb",
-          "sha256": "6686eed8c7de8b1cd4b8fa148ff17d9c747fb052fb9327a95aa55412e142803b",
-          "bytes": 19127,
+          "sha256": "8eb3b168c08121a887923a6368c5c6a53e3518c8fd92cb26c922027d17959952",
+          "bytes": 19123,
           "tris": 1538
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#565f52",
+        "suit_secondary": "#31382f",
+        "accent": "#a7aca0"
+      }
     },
     "epic.goldenhour.shoulders": {
       "label": "Golden Hour shoulders",
@@ -5906,11 +6091,11 @@
       "palette": {
         "suit_primary": "#a7aca0",
         "suit_secondary": "#4b5548",
-        "accent": "#b03a30",
+        "accent": "#1c7f72",
         "metal": "#7b8286",
         "dark": "#1f2425",
         "emit": "#fff0d0",
-        "emit_b": "#6fe8b4",
+        "emit_b": "#2ff0a4",
         "visor": "#3f8a86"
       },
       "families": {
@@ -5925,15 +6110,15 @@
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.goldenhour.shoulders@wide.glb",
-          "sha256": "ec10906e0c34ae9be142325cb904414cb393e5efa534230ad2c318311e9416b2",
-          "bytes": 11643,
-          "tris": 880
+          "sha256": "223b17fc28972df8443401a4ff734f482bddd9a90937349f27c52e11047cc70f",
+          "bytes": 11091,
+          "tris": 784
         },
         "narrow": {
           "file": "parts/arsenal/armor.goldenhour.shoulders@narrow.glb",
-          "sha256": "c9ab97041d0ffddcc9bfde8aefc896bdb7db99c3cce43ac72315a27dc53bd775",
-          "bytes": 11542,
-          "tris": 880
+          "sha256": "df6b8b1fa7b2ab64badff1792151636d988281e9ea1deb8352173d1e9697768e",
+          "bytes": 10975,
+          "tris": 784
         }
       }
     },
@@ -5947,11 +6132,11 @@
       "palette": {
         "suit_primary": "#a7aca0",
         "suit_secondary": "#4b5548",
-        "accent": "#b03a30",
+        "accent": "#1c7f72",
         "metal": "#7b8286",
         "dark": "#1f2425",
         "emit": "#fff0d0",
-        "emit_b": "#6fe8b4",
+        "emit_b": "#2ff0a4",
         "visor": "#3f8a86"
       },
       "families": {
@@ -5966,14 +6151,14 @@
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.goldenhour.gloves@wide.glb",
-          "sha256": "d84adff67dc73106cb31592494c265e602a7d3d43a5a93339c58dfb102dd51cc",
-          "bytes": 15791,
+          "sha256": "85392666d36a9c0b0b80c6985b892e0df9b62ff20ad5e67eb305b138646ed9c0",
+          "bytes": 15796,
           "tris": 1320
         },
         "narrow": {
           "file": "parts/arsenal/armor.goldenhour.gloves@narrow.glb",
-          "sha256": "3e9b157d5b2f521638954046226a5111e1dae99dc8e28bb4a647e982e5440c6c",
-          "bytes": 15727,
+          "sha256": "ce65106f04058dad4c65bcd39e11815cd3b0429bbcdb164c9241332ec500a9ce",
+          "bytes": 15732,
           "tris": 1320
         }
       }
@@ -5988,11 +6173,11 @@
       "palette": {
         "suit_primary": "#a7aca0",
         "suit_secondary": "#4b5548",
-        "accent": "#b03a30",
+        "accent": "#1c7f72",
         "metal": "#7b8286",
         "dark": "#1f2425",
         "emit": "#fff0d0",
-        "emit_b": "#6fe8b4",
+        "emit_b": "#2ff0a4",
         "visor": "#3f8a86"
       },
       "families": {
@@ -6029,11 +6214,11 @@
       "palette": {
         "suit_primary": "#a7aca0",
         "suit_secondary": "#4b5548",
-        "accent": "#b03a30",
+        "accent": "#1c7f72",
         "metal": "#7b8286",
         "dark": "#1f2425",
         "emit": "#fff0d0",
-        "emit_b": "#6fe8b4",
+        "emit_b": "#2ff0a4",
         "visor": "#3f8a86"
       },
       "families": {
@@ -6059,7 +6244,12 @@
           "tris": 604
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#565f52",
+        "suit_secondary": "#31382f",
+        "accent": "#a7aca0"
+      }
     },
     "epic.goldenhour.boots": {
       "label": "Golden Hour boots",
@@ -6071,11 +6261,11 @@
       "palette": {
         "suit_primary": "#a7aca0",
         "suit_secondary": "#4b5548",
-        "accent": "#b03a30",
+        "accent": "#1c7f72",
         "metal": "#7b8286",
         "dark": "#1f2425",
         "emit": "#fff0d0",
-        "emit_b": "#6fe8b4",
+        "emit_b": "#2ff0a4",
         "visor": "#3f8a86"
       },
       "families": {
@@ -6112,11 +6302,11 @@
       "palette": {
         "suit_primary": "#a7aca0",
         "suit_secondary": "#4b5548",
-        "accent": "#b03a30",
+        "accent": "#1c7f72",
         "metal": "#7b8286",
         "dark": "#1f2425",
         "emit": "#fff0d0",
-        "emit_b": "#6fe8b4",
+        "emit_b": "#2ff0a4",
         "visor": "#3f8a86"
       },
       "families": {
@@ -6131,9 +6321,9 @@
       "files": {
         "all": {
           "file": "parts/arsenal/armor.goldenhour.back@all.glb",
-          "sha256": "7aee29406527462cf95af5e7de29b796434d5e4556772cc9ce63b0d00cf6f7cf",
-          "bytes": 12995,
-          "tris": 960
+          "sha256": "c342aa7d66a1f4a1791080f0feb5274680e0cd6f263284c5510e56bf97f27644",
+          "bytes": 12862,
+          "tris": 912
         }
       }
     },
@@ -6222,7 +6412,12 @@
           "tris": 1202
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#66715f",
+        "suit_secondary": "#33382f",
+        "accent": "#4a5345"
+      }
     },
     "epic.alertfive.shoulders": {
       "label": "Alert Five shoulders",
@@ -6383,7 +6578,12 @@
           "tris": 852
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#66715f",
+        "suit_secondary": "#33382f",
+        "accent": "#4a5345"
+      }
     },
     "epic.alertfive.boots": {
       "label": "Alert Five boots",
@@ -6544,7 +6744,12 @@
           "tris": 1742
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#6e614b",
+        "suit_secondary": "#3a352b",
+        "accent": "#98866a"
+      }
     },
     "epic.rallypoint.shoulders": {
       "label": "Rally Point shoulders",
@@ -6705,7 +6910,12 @@
           "tris": 568
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#6e614b",
+        "suit_secondary": "#3a352b",
+        "accent": "#98866a"
+      }
     },
     "epic.rallypoint.boots": {
       "label": "Rally Point boots",
@@ -6869,7 +7079,12 @@
           "tris": 1650
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2a2e35",
+        "suit_secondary": "#1b1e24",
+        "accent": "#66707a"
+      }
     },
     "legend.harddock.shoulders": {
       "label": "Hard Dock shoulders",
@@ -7034,7 +7249,12 @@
           "tris": 1340
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#2a2e35",
+        "suit_secondary": "#1b1e24",
+        "accent": "#66707a"
+      }
     },
     "legend.harddock.boots": {
       "label": "Hard Dock boots",
@@ -7200,7 +7420,12 @@
           "tris": 1990
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#4a4a3a",
+        "suit_secondary": "#2a2d26",
+        "accent": "#454f45"
+      }
     },
     "legend.longwatch.shoulders": {
       "label": "Longwatch shoulders",
@@ -7365,7 +7590,12 @@
           "tris": 692
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#4a4a3a",
+        "suit_secondary": "#2a2d26",
+        "accent": "#454f45"
+      }
     },
     "legend.longwatch.boots": {
       "label": "Longwatch boots",
@@ -7531,7 +7761,12 @@
           "tris": 1676
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#4a4a34",
+        "suit_secondary": "#2a2b24",
+        "accent": "#6e6a42"
+      }
     },
     "legend.strongback.shoulders": {
       "label": "Strongback shoulders",
@@ -7696,7 +7931,12 @@
           "tris": 1092
         }
       },
-      "under": "uniform.marine"
+      "under": "uniform.marine",
+      "underPalette": {
+        "suit_primary": "#4a4a34",
+        "suit_secondary": "#2a2b24",
+        "accent": "#6e6a42"
+      }
     },
     "legend.strongback.boots": {
       "label": "Strongback boots",

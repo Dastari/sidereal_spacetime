@@ -25,6 +25,8 @@ export type ArsenalPart = StudyPart & {
   weight: ArsenalWeight;
   /** The garment that shows at the joints of a chest or legs worn without a uniform. Looks only. */
   under?: string;
+  /** The colours that garment has here, in place of its own. */
+  underPalette?: Readonly<Record<string, string>>;
   /** Its lights keep their own colour, whatever light colour the wearer chose. */
   ownGlow?: boolean;
   /** A pack that rises behind the head: long hair is worn tucked in. */
