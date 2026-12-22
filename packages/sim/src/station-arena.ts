@@ -49,10 +49,7 @@ export const FULL_COVER_M = 1.4;
 export const WIDE_BODY_M = 0.5;
 
 const distanceToRect = (x: number, y: number, r: StationRect) =>
-  Math.hypot(
-    Math.max(r[0] - x, 0, x - r[2]),
-    Math.max(r[1] - y, 0, y - r[3]),
-  );
+  Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - y, 0, y - r[3]));
 
 export function compileArena(plan: StationPlan, roomId: string): ArenaModel {
   const room = plan.rooms.find((r) => r.id === roomId);

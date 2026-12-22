@@ -16,6 +16,7 @@
  * Every step is idempotent: a respawn only happens for a stored dead row, and writes an alive row.
  */
 import { wakeOnStation } from "./station-plan-host";
+import { countFall, nothingIsLost } from "./drones";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
@@ -98,7 +99,9 @@ export function releaseForDeath(
     });
   const now = ctx.db.character.id.find(characterId);
   if (now?.sprinting) ctx.db.character.id.update({ ...now, sprinting: false });
-  if (spawnCorpse) spawnCorpseSalvage(ctx, characterId);
+  if (!spawnCorpse) return;
+  countFall(ctx, characterId);
+  if (!nothingIsLost(ctx, characterId)) spawnCorpseSalvage(ctx, characterId);
 }
 
 function freeOfCrew(

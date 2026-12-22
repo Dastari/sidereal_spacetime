@@ -5,10 +5,7 @@
  */
 import { CHARACTER_COMPONENT_SETS } from "./character-components";
 import { crewWardrobeItem } from "./crew-wardrobe";
-import {
-  INVENTORY_DEFINITIONS,
-  type InventoryDefinition,
-} from "./inventory";
+import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS } from "./weapons";
 

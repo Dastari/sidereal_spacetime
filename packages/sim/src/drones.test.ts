@@ -127,7 +127,7 @@ describe("drones", () => {
       const targets = (now: number) =>
         [0, 1, 2, 3, 4].map((i) => ({
           id: `p${i}`,
-          x: 118.5 + ((now / 1000) * (1 + i * 0.4)) % 12,
+          x: 118.5 + (((now / 1000) * (1 + i * 0.4)) % 12),
           y: 10.5 + i * 8,
         }));
       let shots = 0;
@@ -163,17 +163,22 @@ describe("drones", () => {
     const target = { id: "p", x: 124.5, y: 36.5 };
     let hits = 0;
     let last = drones;
-    run(drones, () => [target], 40_000, (step) => {
-      for (const s of step.shots) {
-        if (!s.targetId) continue;
-        hits++;
-        const d = last.find((o) => o.id === s.droneId)!;
-        // The drone moves after it fired, so its place is that of the step before.
-        const wall = castPrefabBeam(arena.beam, [d.x, d.y], s.angle, 90);
-        expect(wall.distanceM).toBeGreaterThanOrEqual(s.distanceM - 1e-6);
-      }
-      last = step.drones;
-    });
+    run(
+      drones,
+      () => [target],
+      40_000,
+      (step) => {
+        for (const s of step.shots) {
+          if (!s.targetId) continue;
+          hits++;
+          const d = last.find((o) => o.id === s.droneId)!;
+          // The drone moves after it fired, so its place is that of the step before.
+          const wall = castPrefabBeam(arena.beam, [d.x, d.y], s.angle, 90);
+          expect(wall.distanceM).toBeGreaterThanOrEqual(s.distanceM - 1e-6);
+        }
+        last = step.drones;
+      },
+    );
     expect(hits).toBeGreaterThan(5);
   });
   it("shows a sniper's aim long before the shot", () => {
@@ -209,10 +214,15 @@ describe("drones", () => {
     );
     let across = 0;
     let x = 0;
-    run([solo({ behaviour: "strafe" })], () => [target], 12_000, (s) => {
-      across += Math.abs(s.drones[0]!.x - (x || s.drones[0]!.x));
-      x = s.drones[0]!.x;
-    });
+    run(
+      [solo({ behaviour: "strafe" })],
+      () => [target],
+      12_000,
+      (s) => {
+        across += Math.abs(s.drones[0]!.x - (x || s.drones[0]!.x));
+        x = s.drones[0]!.x;
+      },
+    );
     expect(across).toBeGreaterThan(3);
   });
   it("hides, comes out to shoot and hides again", () => {

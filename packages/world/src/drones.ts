@@ -49,6 +49,7 @@ import {
   type ArenaModel,
 } from "@sidereal/sim/station-arena";
 import {
+  stationDeckId,
   stationToWing,
   wingToStation,
   type CompiledStation,
@@ -101,7 +102,9 @@ export function arenaOf(station: CompiledStation): Arena | null {
     const pad = station.plan.fixtures.find((f) => f.kind === "drone-pad"),
       wing = pad && station.plan.wings.find((w) => w.id === pad.wing);
     arena =
-      pad && wing ? { model: compileArena(station.plan, pad.room), wing } : null;
+      pad && wing
+        ? { model: compileArena(station.plan, pad.room), wing }
+        : null;
     arenas.set(key, arena);
   }
   return arena;
@@ -452,7 +455,8 @@ export function stepStationDrones(ctx: Context, stationId: string) {
         );
       if (changed(row, next)) ctx.db.stationDrone.id.update(next);
     });
-    for (const shot of step.shots) if (shot.targetId) wound(ctx, arenaId, rows, shot);
+    for (const shot of step.shots)
+      if (shot.targetId) wound(ctx, arenaId, rows, shot);
   }
   bringBack(ctx, stationId, arena, arenaId, now);
 }
@@ -506,9 +510,7 @@ function bringBack(
       if (d.intent !== "dead") continue;
       const diedMs = d.intentUntil - DRONE_WRECK_MS;
       const due =
-        group.returns === "after5"
-          ? diedMs + DRONE_RETURN_MS
-          : d.intentUntil;
+        group.returns === "after5" ? diedMs + DRONE_RETURN_MS : d.intentUntil;
       if (now < due) continue;
       ctx.db.stationDrone.id.delete(d.id);
       left--;
@@ -573,19 +575,17 @@ export function droneInRay(
     slope,
   );
 }
-/** Living drones on a station deck, for a blast. */
+/** Living drones on the deck a thrown charge lies on. */
 export function dronesNear(
   ctx: Context,
-  stationId: string,
-  at: { x: number; y: number },
-  radiusM: number,
+  charge: { shipId: string; deckId: string },
 ) {
-  const station = stationStructureOf(ctx, stationId),
+  const station = stationStructureOf(ctx, charge.shipId),
     arena = station && arenaOf(station);
-  if (!arena) return [];
-  return living(ctx, arenaKey(stationId, arena)).filter(
-    (d) => Math.hypot(d.x - at.x, d.y - at.y) <= radiusM + 1,
-  );
+  return arena &&
+    charge.deckId === stationDeckId(charge.shipId, arena.model.deck)
+    ? living(ctx, arenaKey(charge.shipId, arena))
+    : [];
 }
 
 /** Damage from a player to a drone. Returns the health it took. */
@@ -673,14 +673,20 @@ export function hitDrone(
 const perSecond = (damage: number, start: number, end: number) =>
   damage / Math.max(1, (end - start) / 1000);
 
-/** One pull of the trigger in the arena, and whether it reached a drone. */
-export function countShot(ctx: Context, characterId: string, hit: boolean) {
+/** Count pulls of the trigger in the arena and those that reached a drone. A
+ * thrown charge counts when it leaves the hand and again when it goes off. */
+export function countShot(
+  ctx: Context,
+  characterId: string,
+  shots: number,
+  hit: boolean,
+) {
   if (!ctx.db.droneArena) return;
   const here = arenaAround(ctx, characterId);
   if (!here || !ctx.db.droneArena.arenaId.find(here.arenaId)) return;
   scoreFor(ctx, here.arenaId, characterId, (s) => ({
     ...s,
-    shots: s.shots + 1,
+    shots: s.shots + shots,
     hits: s.hits + (hit ? 1 : 0),
   }));
 }
@@ -773,8 +779,12 @@ export function visibleDrones(ctx: ReadContext) {
   });
 }
 /** The board hangs in the arena; both console rooms repeat it. */
-const readsBoard = (ctx: ReadContext, v: NonNullable<ReturnType<typeof viewer>>) =>
-  CONSOLE_ROOMS.includes(v.place.room ?? "") || seesArena(ctx, v.place, v.arena);
+const readsBoard = (
+  ctx: ReadContext,
+  v: NonNullable<ReturnType<typeof viewer>>,
+) =>
+  CONSOLE_ROOMS.includes(v.place.room ?? "") ||
+  seesArena(ctx, v.place, v.arena);
 
 export function droneScores(ctx: ReadContext) {
   const v = viewer(ctx);

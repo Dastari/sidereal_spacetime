@@ -3,6 +3,7 @@
  * the world tick finishes or stops it. The medkit leaves the inventory in the same transaction that
  * restores the health, so a stopped use costs nothing. Rules and reasons: sim `medkit-use`.
  */
+import { nothingIsLost } from "./drones";
 import {
   SenderError,
   t,
@@ -204,6 +205,7 @@ export function spendItemUnit(
   item: ItemRow,
   cause: { causationId: string; actorId: string },
 ) {
+  if (nothingIsLost(ctx, item.characterId)) return;
   const quantity = item.quantity ?? 1;
   const object = {
     objectId: item.id,

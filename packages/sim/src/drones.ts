@@ -282,7 +282,8 @@ function roll(d: DroneState) {
   return v / 0x100000000;
 }
 
-const heightOf = (d: DroneState) => DRONES[d.type].hoverM * (d.ducked ? 0.45 : 1);
+const heightOf = (d: DroneState) =>
+  DRONES[d.type].hoverM * (d.ducked ? 0.45 : 1);
 
 export function newDrone(
   id: string,
@@ -576,7 +577,8 @@ export function stepDrones(
     // Side-step across the line of fire, and drift toward the liked range.
     if (roll(d) < 0.35) d.side = -d.side;
     const toward = bearing(target.x - d.x, target.y - d.y);
-    const closer = d.behaviour === "hunt" ? def.nearM : (def.nearM + def.farM) / 2;
+    const closer =
+      d.behaviour === "hunt" ? def.nearM : (def.nearM + def.farM) / 2;
     const step = Math.max(-2, Math.min(2.5, range - closer));
     for (const side of [d.side, -d.side]) {
       const [fx, fy] = beamDirection(toward),
@@ -815,13 +817,7 @@ export function stepDrones(
       let x = d.goalX,
         y = d.goalY;
       if (!clearWalk(model, d.x, d.y, x, y, def.radiusM)) {
-        const field = flood(
-          model,
-          x,
-          y,
-          def.radiusM > WIDE_BODY_M,
-          work,
-        );
+        const field = flood(model, x, y, def.radiusM > WIDE_BODY_M, work);
         const next = field && downhill(model, field, d.x, d.y);
         if (next) [x, y] = next;
         else x = NaN;
