@@ -27,6 +27,7 @@ import { crewEquipmentSmoke } from "./crew-equipment-smoke";
 import { constructionDenialSmoke } from "./construction-smoke";
 import { identityLinkSmoke } from "./identity-link-smoke";
 import { persistenceSmoke, verifyPersistence } from "./persistence-smoke";
+import { stationSmoke } from "./station-smoke";
 import { combatSmoke } from "./combat-smoke";
 import { inventorySmoke } from "./inventory-smoke";
 import {
@@ -980,6 +981,11 @@ if (restore) {
       observerToken: second.token,
       wait,
     });
+    summary.plan_station_visit = await stationSmoke(
+      client,
+      wait,
+      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
+    );
     summary.two_account_appearance_inventory_equipment_reconnect = true;
     if (process.env.SIDEREAL_SMOKE_OIDC_TOKEN_FILE)
       summary.real_oidc_identity_link = await identityLinkSmoke(
