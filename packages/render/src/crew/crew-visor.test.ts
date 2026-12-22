@@ -258,6 +258,15 @@ it.each(HELMETS)(
         }
       }
     expect(enabled("facial.").length).toBeGreaterThan(0);
+    // The jaw does not hang out below the shell.
+    const lowest = () =>
+      Math.min(
+        ...enabled("GEO-crew-head").flatMap((mesh) => {
+          const at = mesh.getVerticesData("position")!;
+          return [...mesh.getIndices()!].map((i) => at[3 * i + 1] * 32);
+        }),
+      );
+    expect(lowest()).toBeCloseTo(43, 2);
 
     await wear(helmet, false, {
       hairStyle: "hair.long_wavy",
@@ -269,6 +278,9 @@ it.each(HELMETS)(
     expect(head()).toBe(true);
     frame(1000);
     expect(head()).toBe(false);
+    stage.outfit.apply({ bodyType: "male", equippedComponents: {} });
+    await settled();
+    expect(lowest()).toBeCloseTo(39, 1);
     expect(enabled("facial.")).toEqual([]);
   },
 );

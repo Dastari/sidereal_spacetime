@@ -2,7 +2,9 @@ import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Geometry } from "@babylonjs/core/Meshes/geometry";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { VisorContract, VisorPose } from "@sidereal/content/eva-rating";
@@ -222,4 +224,93 @@ export function fitBehindVisor(meshes: readonly AbstractMesh[]) {
     if (kept.length) mesh.setIndices(kept);
     else mesh.setEnabled(false);
   }
+}
+
+type Attributes = { kind: string; stride: number; data: number[] }[];
+
+/** The triangles of a geometry above a height, with new corners along the cut. */
+function geometryAbove(source: Geometry, height: number) {
+  const kinds: Attributes = source.getVerticesDataKinds().map((kind) => ({
+    kind,
+    stride: source.getVertexBuffer(kind)!.getSize(),
+    data: Array.from(source.getVerticesData(kind)!),
+  }));
+  const heights = kinds.find((k) => k.kind === VertexBuffer.PositionKind)!;
+  const y = (i: number) => heights.data[3 * i + 1];
+  let count = heights.data.length / 3;
+  const between = (inside: number, outside: number) => {
+    const t = (height - y(inside)) / (y(outside) - y(inside));
+    for (const { kind, stride, data } of kinds) {
+      // The head hangs on one bone, so the skin of either corner is right.
+      const skin = kind.startsWith("matrices");
+      for (let c = 0; c < stride; c++) {
+        const a = data[inside * stride + c];
+        data.push(skin ? a : a + t * (data[outside * stride + c] - a));
+      }
+    }
+    return count++;
+  };
+  const indices = source.getIndices()!;
+  const kept: number[] = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const corners = [indices[i], indices[i + 1], indices[i + 2]];
+    const shape = corners.flatMap((a, c) => {
+      const b = corners[(c + 1) % 3];
+      const [above, next] = [y(a) >= height, y(b) >= height];
+      return [
+        ...(above ? [a] : []),
+        ...(above === next ? [] : [above ? between(a, b) : between(b, a)]),
+      ];
+    });
+    for (let c = 2; c < shape.length; c++)
+      kept.push(shape[0], shape[c - 1], shape[c]);
+  }
+  const cut = new Geometry(`${source.id}-above-seal`, source.getScene());
+  for (const { kind, stride, data } of kinds)
+    cut.setVerticesData(kind, new Float32Array(data), false, stride);
+  cut.setIndices(kept);
+  return cut;
+}
+
+const cuts = new WeakMap<Geometry, Geometry>();
+
+/**
+ * Behind an open visor the head ends at the chin seal, or the jaw shows below the shell. Wearers of
+ * one body share the cut geometry; `cut(false)` gives every mesh its own geometry back.
+ */
+export function createHeadCut(meshes: readonly AbstractMesh[]) {
+  const heads = meshes.flatMap((mesh) =>
+    mesh instanceof Mesh && mesh.geometry && /^GEO-crew-head/.test(mesh.name)
+      ? [{ mesh, whole: mesh.geometry }]
+      : [],
+  );
+  let on = false;
+  return (next: boolean) => {
+    if (next === on) return;
+    on = next;
+    for (const { mesh, whole } of heads) {
+      let geometry = whole;
+      if (on) {
+        const known = cuts.get(whole);
+        geometry =
+          known && !known.isDisposed()
+            ? known
+            : geometryAbove(whole, OPENING.bottom / 32);
+        cuts.set(whole, geometry);
+      }
+      const previous = mesh.geometry;
+      geometry.applyToMesh(mesh);
+      mesh.releaseSubMeshes();
+      new SubMesh(
+        0,
+        0,
+        geometry.getTotalVertices(),
+        0,
+        geometry.getTotalIndices(),
+        mesh,
+      );
+      if (!on && previous && previous !== whole && !previous.meshes.length)
+        previous.dispose();
+    }
+  };
 }

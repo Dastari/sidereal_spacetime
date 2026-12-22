@@ -182,6 +182,7 @@ export function createStudyCrewOutfit(
     const covers = new Set([...active.values()].flatMap((part) => part.covers));
     const visor = active.get("helmet")?.visor;
     if (visor?.faceShown) covers.delete("head");
+    crew.setHeadCut(!!visor?.faceShown);
     if (visor)
       for (const slot of ["hair", "facial"])
         active.get(slot)?.stow(!visor.faceShown);
@@ -758,6 +759,7 @@ export function createStudyCrewOutfit(
       active.clear();
       crew.setHairMotion(undefined, false);
       crew.setStudyCoverage([]);
+      crew.setHeadCut(false);
       crew.setHiddenRegions([]);
     },
   };
