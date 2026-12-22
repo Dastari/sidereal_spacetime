@@ -83,6 +83,8 @@ export const EXPERIENCE = Object.freeze({
   /** A finished batch, paid to whoever loaded its parts: the first of each recipe, then the rest. */
   firstBatch: 50,
   batch: 5,
+  /** A machine goes on while its loader is away. It pays for this long after they last used it. */
+  awayMs: 8 * 3_600_000,
   /** Most people aboard the attacking ship who are paid for one kill. */
   crewLimit: 6,
 });
