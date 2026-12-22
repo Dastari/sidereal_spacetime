@@ -21,6 +21,8 @@ export interface DroneBreak {
 const FIRE = Color3.FromHexString("#ffa63d");
 const ARC = Color3.FromHexString("#8fd0ff");
 const METAL = Color3.FromHexString("#8f929c");
+/** The pale shell all five types wear. */
+const PLATE = Color3.FromHexString("#d9d7d0");
 const SMOKE = Color3.FromHexString("#2f3037");
 const DUST = Color3.FromHexString("#8a8b93");
 
@@ -138,26 +140,28 @@ export function createDroneEffects(kit: EffectKit) {
     if (!p) return;
     const k = Math.sqrt(r / 0.45);
     const paint = Color3.FromHexString(color);
-    const scrap = (n: number, from: Vector3, speed: number) => {
+    /** Crumbs of both colours, and `parts` pieces big enough to be read from above. */
+    const scrap = (n: number, parts: number, from: Vector3, speed: number) => {
       const half = Math.ceil(n / 2);
-      kit.pieces(some(half), from.x, from.y, from.z, away, METAL, deck, speed);
-      kit.pieces(
-        some(n - half),
-        from.x,
-        from.y,
-        from.z,
-        away,
-        paint,
-        deck,
-        speed,
-      );
+      const throwOff = (
+        count: number,
+        tone: Color3,
+        pace: number,
+        size: number,
+      ) =>
+        kit.pieces(count, from.x, from.y, from.z, away, tone, deck, pace, size);
+      throwOff(some(half), METAL, speed, 1);
+      throwOff(some(n - half), paint, speed, 1);
+      // Never fewer: they say what was lost.
+      throwOff(Math.ceil(parts / 2), PLATE, speed * 0.8, 5 * k);
+      throwOff(Math.floor(parts / 2), paint, speed * 0.8, 4 * k);
     };
     if (loss !== "down") {
       const front = p.add(away.scale(r * 0.8));
       const plates = loss === "plates";
       flash(front, (plates ? 0.34 : 0.26) * k, deck);
       sparks(plates ? 22 : 13, front, away, 5.5, deck);
-      scrap(plates ? 12 : 7, front, plates ? 1.5 : 1.1);
+      scrap(plates ? 12 : 7, plates ? 5 : 3, front, plates ? 1.5 : 1.1);
       smoke(3, front, 0.13 * k, 0.5, 0.4);
       if (!plates) later(0.12, () => short(at() ?? p, r * 0.7));
       return;
@@ -165,7 +169,7 @@ export function createDroneEffects(kit: EffectKit) {
     // The cell lets go first, then the lift fails and the body meets the deck.
     flash(p, 0.6 * k, deck);
     sparks(26 * k, p, Vector3.ZeroReadOnly, 7.5, deck);
-    scrap(14 * k, p, 1.7);
+    scrap(14 * k, 6, p, 1.7);
     smoke(6 * k, p, 0.24 * k, 1, 0.6);
     for (let i = 0; i < 3; i++)
       later(0.1 + i * 0.13 + random() * 0.06, () => {

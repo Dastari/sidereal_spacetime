@@ -234,6 +234,8 @@ export interface EffectKit {
     color: { r: number; g: number; b: number },
     deck: number,
     speed?: number,
+    /** 1 is a crumb of a centimetre or two; bigger parts also lie longer. */
+    size?: number,
   ): void;
   /** Fewer, steadier flashes were asked for. */
   calm(): boolean;
@@ -715,6 +717,7 @@ export function createFeelPlayer(
     color: { r: number; g: number; b: number },
     deck: number,
     speed = 1,
+    big = 1,
   ) {
     for (let i = count; i > 0; i--) {
       const c = take(
@@ -732,10 +735,11 @@ export function createFeelPlayer(
       c.vz = (away.z + spread(0.8)) * (1 + random() * 1.6) * speed;
       c.qx = c.qy = c.qz = 0;
       c.qw = 1;
-      c.wx = spread(24);
-      c.wy = spread(24);
-      c.wz = spread(24);
-      c.radius = 0.006 + random() * 0.011;
+      const turns = 24 / Math.sqrt(big);
+      c.wx = spread(turns);
+      c.wy = spread(turns);
+      c.wz = spread(turns);
+      c.radius = (0.006 + random() * 0.011) * big;
       c.length = c.radius * (1.6 + random() * 2);
       const shade = 0.75 + random() * 0.4;
       c.r = color.r * shade;
@@ -745,7 +749,7 @@ export function createFeelPlayer(
       c.bounces = 0;
       c.rest = false;
       c.age = 0;
-      c.life = 0.8 + random() * 0.5;
+      c.life = (0.8 + random() * 0.5) * Math.min(3, big);
     }
   }
   const n = new Vector3(),
