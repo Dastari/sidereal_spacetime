@@ -1096,6 +1096,40 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
     expect(rooms()).toEqual(["room-engine"]);
   });
 
+  it("shows one room past a window or a shut force field, and nothing past the next door", () => {
+    for (const [edge, type] of [
+      ["d-engine", "door.forcefield"],
+      ["window", "window"],
+    ]) {
+      const { db, roomPos } = seedWrenFixture();
+      const ship = db.constructionInstance.id.find("wren-1"),
+        doc = JSON.parse(ship.documentJson),
+        edges = doc.prefab.document.edges;
+      if (edge === "window") {
+        // Glaze the whole wall line between the engine room and the hall, beside its door.
+        const door = edges.find((e: any) => e.id === "d-engine");
+        edges.push({ ...door, id: "window", type });
+      } else edges.find((e: any) => e.id === edge).type = type;
+      db.constructionInstance.id.update({
+        ...ship,
+        documentJson: JSON.stringify(doc),
+      });
+      // Every door stays shut: the fixture's doors are the server's own.
+      for (const id of ["char-pass", "char-eng"])
+        db.character.id.update({
+          ...db.character.id.find(id),
+          localX: roomPos("engine")[0],
+          localY: roomPos("engine")[1],
+        });
+      const [row] = ownInteriorVisibility(ctxFor(db, PASSENGER));
+      expect(JSON.parse(row!.visibleRoomIdsJson).sort()).toEqual([
+        "room-engine",
+        "room-hall",
+      ]);
+      clearInteriorVisibilityCache();
+    }
+  });
+
   it("scopes hosted station visitors across concourse/backroom crew, items, salvage, doors, and conveyors", () => {
     const { db } = makeMockDb();
     const { doc, deckId } = makeStationDoc();
