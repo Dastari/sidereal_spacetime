@@ -58,3 +58,44 @@ it("leaves room for the name under an airlock marker", () => {
   const bounds = markerBounds(low);
   expect(bounds.y + bounds.h).toBeLessThanOrEqual(720);
 });
+
+it("keeps two airlock markers off the instruments and off each other", () => {
+  const w = 960,
+    h = 540;
+  const hud = [
+    { x: 16, y: 308, w: 285, h: 222 },
+    { x: 312, y: 443, w: 636, h: 87 },
+    { x: 12, y: 12, w: 230, h: 44 },
+    { x: 736, y: 12, w: 212, h: 44 },
+    { x: 760, y: 395, w: 184, h: 39 },
+  ];
+  const marker = (turn: number, label: string) => ({
+    kind: "airlock" as const,
+    label,
+    dx: Math.sin(turn) * 50,
+    dy: Math.cos(turn) * 50,
+    distance: 50,
+  });
+  const over = (a: (typeof hud)[number], b: (typeof hud)[number]) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const covered: unknown[] = [];
+  for (let i = 0; i < 72; i++)
+    for (let j = 0; j < 24; j++) {
+      const turn = (i * Math.PI) / 36;
+      const [station, ship] = edgeLayout(
+        w,
+        h,
+        [
+          marker(turn, "Keystone"),
+          marker(turn + (j * Math.PI) / 12, "Bastion"),
+        ],
+        hud,
+      ).map(markerBounds);
+      if (
+        over(station, ship) ||
+        hud.some((panel) => over(panel, station) || over(panel, ship))
+      )
+        covered.push([i, j]);
+    }
+  expect(covered).toEqual([]);
+});
