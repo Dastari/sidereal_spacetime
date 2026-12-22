@@ -63,6 +63,10 @@ export interface StationRoom {
   /** bay: open to space behind a force curtain. void: open to the deck below. */
   kind: "room" | "bay" | "void";
   district: string;
+  /** Who runs this room, when it is not the faction of the station: a post of
+   * the Common Watch, say. The inside of the room wears that faction's paint.
+   * It gives no rights. */
+  factionId?: string;
   name: string;
   /** Printed on the door plate, for example 2-M1. */
   code: string;

@@ -25,7 +25,7 @@ import {
   type StationSide,
 } from "./layout";
 import { stationCargoBay } from "./cargo-bay-place";
-import { stationPaletteRow, type StationMaterials } from "./materials";
+import { stationRoomRow, type StationMaterials } from "./materials";
 import {
   STATION_CUT_M,
   STATION_OPENING_HEIGHT_M,
@@ -157,11 +157,12 @@ export function createStationRoom(
   const { room } = layout,
     { plan } = station,
     deck = station.decks.get(room.deck)!,
-    row = stationPaletteRow(plan, room.district),
+    row = stationRoomRow(plan, room),
     height = plan.clearHeightM,
     look = (at: StationPoint) => ({
       seed: stationSeed(roomId, Math.round(at[0]), Math.round(at[1])),
       style: stationRoomStyle(room),
+      factionId: room.factionId,
     });
   const node = new TransformNode(`station-room:${roomId}`, scene);
   node.parent = parent;

@@ -17,6 +17,12 @@ import { createStationGeometry } from "./geometry";
 import { stationRoomLayout, stationWallIsLow } from "./layout";
 import { createStationPieces } from "./pieces";
 import { createStationView } from "./station-view";
+import {
+  STATION_OUTSIDE_ROW,
+  stationPaletteRow,
+  stationRoomRow,
+} from "./materials";
+import { stationKitFaction } from "../station-kit/paints";
 import { createStationExteriors, stationRoofs } from "./exterior";
 
 const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
@@ -137,6 +143,63 @@ it("keeps one walking frame while no door changes", () => {
   expect(frame).toBeDefined();
   expect(view.walkFrame(deck, [{ deck: 2, x: 134.4, y: 80 }])).toBe(frame);
   expect(view.walkFrame(stationDeckId("other", 2), middle)).toBeUndefined();
+  engine.dispose();
+});
+
+it("paints a room of another faction by itself, up to its own side of the wall", () => {
+  const { scene, root, engine } = setup();
+  const { plan } = station(),
+    roomOf = (id: string) => plan.rooms.find((room) => room.id === id)!,
+    watch = plan.rooms.filter(({ factionId }) => factionId === "security");
+  expect(watch.map(({ id }) => id).sort()).toEqual([
+    "hq",
+    "interview",
+    "secoff",
+    "security",
+  ]);
+  // Every faction in the plan has a paint, and a row that no district has.
+  for (const room of plan.rooms) {
+    const row = stationRoomRow(plan, room);
+    if (!room.factionId) {
+      expect(row).toBe(stationPaletteRow(plan, room.district));
+      continue;
+    }
+    expect(stationKitFaction(room.factionId), room.id).toBeDefined();
+    expect(row).toBeGreaterThanOrEqual(plan.districts.length);
+    expect(row).toBeLessThan(STATION_OUTSIDE_ROW);
+  }
+  // Rooms of one faction in two districts can still be lit apart.
+  expect(stationRoomRow(plan, roomOf("hq"))).not.toBe(
+    stationRoomRow(plan, roomOf("security")),
+  );
+  expect(stationRoomRow(plan, roomOf("secoff"))).toBe(
+    stationRoomRow(plan, roomOf("security")),
+  );
+  // A faction without a paint wears the colours of the station.
+  expect(
+    stationRoomRow(plan, { district: "market", factionId: "nobody" }),
+  ).toBe(stationPaletteRow(plan, "market"));
+
+  const view = createStationView(scene, root, KEYSTONE);
+  view.update({
+    deck: 2,
+    player: [134, 102],
+    toCamera: [0, -1],
+    people: [{ deck: 2, x: 134, y: 102 }],
+    dt: Infinity,
+  });
+  const rowsOf = (id: string) => {
+    const rows = new Set<number>();
+    for (const mesh of scene.meshes)
+      if (mesh.name.startsWith(`station:${id}:`)) {
+        const uv = mesh.getVerticesData("uv2") ?? [];
+        for (let i = 1; i < uv.length; i += 2)
+          rows.add(Math.floor(uv[i]! * 64));
+      }
+    return [...rows];
+  };
+  for (const id of ["security", "atrium", "arrivals"])
+    expect(rowsOf(id), id).toEqual([stationRoomRow(plan, roomOf(id))]);
   engine.dispose();
 });
 
