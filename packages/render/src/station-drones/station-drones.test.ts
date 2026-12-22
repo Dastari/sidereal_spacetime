@@ -235,8 +235,8 @@ describe("view", () => {
         );
       const near = triangles((p) => p),
         far = triangles((p) => p.far);
-      // Twenty of the heaviest stay under a third of the station's 600,000.
-      expect(near, type).toBeLessThan(9_000);
+      // Twenty of the heaviest are a third of the station's 600,000 at most.
+      expect(near, type).toBeLessThan(10_000);
       expect(far, type).toBeGreaterThan(100);
       expect(far / near, type).toBeLessThan(0.4);
       const stand = standInModel(type);

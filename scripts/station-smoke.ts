@@ -96,7 +96,8 @@ export function placeKeystone(
       "Keystone",
       "federation",
       ship.x - 134,
-      ship.y - 178,
+      // 32 m from the window wall of the Wharf: near enough to look in.
+      ship.y - 170,
       0,
       "testers",
     ].map((v) => JSON.stringify(v)),
@@ -142,7 +143,23 @@ export async function stationSmoke(
     assert.equal(stranger!.c.db.visibleStations.count(), 0n);
     await assert.rejects(stranger!.c.reducers.enterStation({ stationId }));
 
-    for (const p of [a!, b!]) {
+    for (const p of [b!, a!]) {
+      if (p === a) {
+        // Still in space, through the glass; the stranger is told nothing.
+        await wait(
+          () =>
+            [...a!.c.db.currentInteriorCrew.iter()].some(
+              (row) =>
+                row.characterId === b!.actor().id && row.shipId === stationId,
+            ),
+          "a person behind the glass seen from the ship",
+        );
+        assert.ok(
+          ![...stranger!.c.db.currentInteriorCrew.iter()].some(
+            (row) => row.shipId === stationId,
+          ),
+        );
+      }
       await p.c.reducers.enterStation({ stationId });
       await wait(
         () =>
@@ -161,7 +178,8 @@ export async function stationSmoke(
     await wait(() => !!sees(a!, b!) && !!sees(b!, a!), "both in the Wharf");
     assert.equal(sees(a!, b!)!.deckId, stationDeckId(stationId, 2));
 
-    // Wharf -> Arrivals hall -> Security -> Atrium, by the plan's own doors.
+    // From the Wharf into the locker room, by the plan's own door. The Arrivals
+    // hall will not do: its windows show the Wharf.
     const walkable = station.plan.doors.filter(
       (d) => d.deck === 2 && d.kind !== "window",
     );
@@ -169,13 +187,13 @@ export async function stationSmoke(
       walkable.find(
         (d) => (d.a === p && d.b === q) || (d.a === q && d.b === p),
       )!.at as [number, number];
-    const wharf = between("wharf", "arrivals");
+    const wharf = between("wharf", "eva");
     await a!.walkTo([
       [a!.at()[0], wharf[1] + 2],
       [wharf[0], wharf[1] + 2],
       [wharf[0], wharf[1] - 3],
     ]);
-    assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
+    assert.equal(station.roomAt(2, ...a!.at())?.id, "eva");
     // The door shuts behind One: Two in the Wharf is no longer sent.
     await wait(() => !sees(a!, b!) && !sees(b!, a!), "door hides the Wharf");
     assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);

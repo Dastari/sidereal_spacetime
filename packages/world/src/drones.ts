@@ -100,11 +100,10 @@ interface Arena {
   model: ArenaModel;
   wing: StationWing;
 }
-const arenas = new Map<string, Arena | null>();
+const arenas = new WeakMap<CompiledStation, Arena | null>();
 /** The arena of a station: its room with drone pads. */
 export function arenaOf(station: CompiledStation): Arena | null {
-  const key = `${station.plan.id}@${station.plan.revision}`;
-  let arena = arenas.get(key);
+  let arena = arenas.get(station);
   if (arena === undefined) {
     const pad = station.plan.fixtures.find((f) => f.kind === "drone-pad"),
       wing = pad && station.plan.wings.find((w) => w.id === pad.wing);
@@ -112,7 +111,7 @@ export function arenaOf(station: CompiledStation): Arena | null {
       pad && wing
         ? { model: compileArena(station.plan, pad.room), wing }
         : null;
-    arenas.set(key, arena);
+    arenas.set(station, arena);
   }
   return arena;
 }

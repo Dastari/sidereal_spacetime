@@ -20,7 +20,7 @@ import {
   type PlacedFixture,
 } from "@sidereal/sim/station-armoury";
 import {
-  stationStructure,
+  hostedStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
@@ -37,8 +37,7 @@ export interface FixtureAction {
   service: "drones" | "armoury";
   label: string;
 }
-const structureOf = ({ station }: StationSpot) =>
-  stationStructure(station.planId, station.planRevision);
+const structureOf = ({ station }: StationSpot) => hostedStation(station);
 const fixtures = new WeakMap<CompiledStation, readonly PlacedFixture[]>();
 function usable(station: CompiledStation) {
   let list = fixtures.get(station);

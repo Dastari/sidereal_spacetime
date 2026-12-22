@@ -7,13 +7,13 @@ import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
   stationDeckId,
-  stationStructure,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { stationBeamModel, stationDeckFrame } from "@sidereal/sim/station-walk";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import { stationPassages } from "./station-passages";
+import { stationStructureFor } from "./station-plans";
 
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
 export type StationReadContext = {
@@ -27,7 +27,7 @@ export function stationStructureOf(
   stationId: string,
 ): CompiledStation | undefined {
   const host = ctx.db.stationPlanHost?.stationId?.find(stationId);
-  return host ? stationStructure(host.planId, host.planRevision) : undefined;
+  return host ? stationStructureFor(ctx.db, host) : undefined;
 }
 /** The accepted place of a character on a plan station, or undefined. */
 export function stationPlace(ctx: StationReadContext, actor: Actor) {

@@ -1,8 +1,8 @@
 /** Plan stations (#490): where the character stands and how to come and go. */
 import {
   STATION_ENTRY_RANGE_M,
+  hostedStation,
   stationDistanceM,
-  stationStructure,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 
@@ -36,7 +36,7 @@ export function stationAction(input: {
   const { here } = input;
   if (here) {
     const { station: row } = here,
-      station = stationStructure(row.planId, row.planRevision);
+      station = hostedStation(row);
     const near = station?.plan.berths.some((berth) => {
       if (
         berth.kind !== "collar" ||

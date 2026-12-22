@@ -3860,10 +3860,23 @@ export default function App({
               )
             : undefined,
       // Other characters on this deck: two server views, never their inventory or health.
+      // From space: people behind the open glass of a station near by.
+      stationPeople:
+        ready && c && actor?.connected && !stationHere && stationRows.length
+          ? crewmatesFromViews(
+              [...c.db.currentInteriorCrew.iter()].filter(
+                (row) => row.shipId !== actor.shipId,
+              ),
+              c.db.visibleCrewPresentation.iter(),
+              actor.id,
+            ).map(({ shipId, ...mate }) => ({ ...mate, stationId: shipId }))
+          : [],
       crewmates:
         deliverInterior && ready && c && actor?.connected
           ? crewmatesFromViews(
-              c.db.currentInteriorCrew.iter(),
+              [...c.db.currentInteriorCrew.iter()].filter(
+                (row) => row.shipId === actor.shipId,
+              ),
               c.db.visibleCrewPresentation.iter(),
               actor.id,
             ).map((mate) => {

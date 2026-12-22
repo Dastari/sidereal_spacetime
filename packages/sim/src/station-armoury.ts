@@ -58,11 +58,10 @@ export function fixtureSide(f: PlacedFixture, x: number, y: number) {
   return { deck: f.deck, x: sx, y: sy };
 }
 
-const filled = new Map<string, Map<string, PlacedCrate>>();
+const filled = new WeakMap<CompiledStation, Map<string, PlacedCrate>>();
 export function armouryOf(station: CompiledStation) {
-  const { plan } = station,
-    key = `${plan.id}@${plan.revision}`;
-  let crates = filled.get(key);
+  const { plan } = station;
+  let crates = filled.get(station);
   if (!crates) {
     crates = new Map();
     if (ARMOURY_PLANS.includes(plan.id))
@@ -74,7 +73,7 @@ export function armouryOf(station: CompiledStation) {
           ),
           ...crate,
         });
-    filled.set(key, crates);
+    filled.set(station, crates);
   }
   return crates;
 }
