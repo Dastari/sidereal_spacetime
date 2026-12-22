@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -30,7 +31,7 @@ def check(i):
         block = re.search(r"creativecommons\.org/publicdomain/zero/1\.0/", page)
         others = set(re.findall(r"creativecommons\.org/licenses/[a-z-]+/[0-9.]+", page))
         if who and block:
-            m.update(author=unquote(who[1]), page=f"https://freesound.org/people/{who[1]}/sounds/{n}/", verified="2026-12-22", other_licences_on_page=sorted(others))
+            m.update(author=unquote(who[1]), page=f"https://freesound.org/people/{who[1]}/sounds/{n}/", verified=date.today().isoformat(), other_licences_on_page=sorted(others))
             p.write_text(json.dumps(m, indent=1))
     f = path(i)
     sha = hashlib.sha256(f.read_bytes()).hexdigest()

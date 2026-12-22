@@ -7,7 +7,7 @@
  *   node scripts/prefab-render-harness/crew-travel-capture.mjs --out DIR [--port 5488]
  *     [--passes before,after] [--views side,quarter,rear,game] [--seconds 3.2] [--every 32] [--speed 4.8]
  *     [--prefab fed.l.bastion] [--start x,y] [--equip ids] [--body male] [--size 720x720] [--zoom 3.5]
- *     [--route start-walk-stop] [--hand definition-id] [--hand-scale 0.85]
+ *     [--route start-walk-stop] [--hand definition-id] [--hand-scale 0.85] [--query mount=on&packwidth=20]
  * A route walks its own legs from a standstill; without one the crew travel straight ahead.
  * Writes DIR/<view>-<pass>/NNNN.png one frame per --every ms and DIR/<pass>.json.
  */
@@ -36,6 +36,10 @@ const VIEWS = {
   back: [0.3, 1.4, 3.2, 0.95],
   flank: [0, 1.48, 3.2, 0.95],
   behind: [1.3, 1.38, 3.2, 0.95],
+  // From behind on the right, where a weapon beside the pack shows.
+  hip: [0.72, 1.36, 3.2, 0.95],
+  // From the front on the left, where the free hand works.
+  hand: [-2.35, 1.4, 2.8, 1.08],
   game: undefined,
 };
 const W1 = 4.8,
@@ -159,6 +163,52 @@ const ROUTES = {
     [0.8, rest],
   ],
   idle: [[12, rest]],
+  // A slung weapon at every pace: standing, walking, sprinting and crouched.
+  mounted: [
+    [0.5, rest],
+    [1.2, { vy: W1 }],
+    [1.2, { vy: S1, sprinting: true }],
+    [0.3, rest],
+    [1, { vy: C1, motion: { crouching: true } }],
+  ],
+  // Put away and drawn again, on the spot and on the move.
+  holster: [
+    [0.7, { aim: 0 }],
+    [0.8, rest],
+    [0.7, { aim: 0 }],
+    [0.9, { vy: W1 }],
+    [0.6, { vy: W1, aim: 0 }],
+    [0.9, { vy: S1, sprinting: true }],
+    [0.8, { aim: 0 }],
+  ],
+  // Reloaded on the spot and again on the move.
+  reload: [
+    [0.5, { aim: 0, reloads: 0 }],
+    [1.7, { aim: 0, reloads: 1 }],
+    [0.3, { vy: W1, aim: 0, reloads: 1 }],
+    [1.7, { vy: W1, aim: 0, reloads: 2 }],
+  ],
+  // The review stages of crew.html: --query stage=stairs|counter|terminal|bench.
+  stairs: [
+    [0.3, rest],
+    [2.4, { vy: W1 }],
+    [0.4, rest],
+  ],
+  counter: [
+    [0.5, rest],
+    [2.4, { motion: { use: { kind: "counter", height: 0.9, ahead: 0.35 } } }],
+    [0.9, rest],
+  ],
+  terminal: [
+    [0.5, rest],
+    [4.2, { motion: { use: { kind: "terminal", height: 1, ahead: 0.42 } } }],
+    [0.9, rest],
+  ],
+  bench: [
+    [0.5, rest],
+    [2.4, { motion: { use: { kind: "bench", height: 0.42, behind: 0.3 } } }],
+    [1.4, rest],
+  ],
   tour: [
     [0.9, rest],
     [1, { vy: T1 }],
@@ -251,6 +301,8 @@ try {
       clear: "stage",
     }))
       if (v !== "") url.searchParams.set(k, String(v));
+    for (const [k, v] of new URLSearchParams(opt("--query", "")))
+      url.searchParams.set(k, v);
     await page("Page.navigate", { url: String(url) });
     for (let i = 0; i < 900; i++) {
       if (await js("!!window.__crewReady").catch(() => false)) break;

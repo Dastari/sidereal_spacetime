@@ -1,0 +1,143 @@
+import { drawPlate } from "./kit/display/hud";
+import { drawText } from "./kit/display/text";
+import type { Rect } from "./layout";
+import { palette, type CanvasUI } from "./toolkit";
+
+/** The panel inside a station lift, and the short notices at station doors. The
+ * server decides where the cabin goes; a press only asks. */
+export interface StationLiftPanelState {
+  liftId: string;
+  /** Every deck it stops at, in any order. */
+  stops: readonly { deck: number; name: string }[];
+  /** Deck the cabin stands at, or passes now. */
+  at: number;
+  phase: "idle" | "opening" | "open" | "closing" | "moving";
+  /** Where it goes while it moves. */
+  to: number;
+  /** Decks somebody asked for. */
+  called: readonly number[];
+  /** More people than it carries: it waits with open doors. */
+  full?: boolean;
+}
+const ROW = 46,
+  HEAD = 40,
+  GAP = 6;
+
+export function stationLiftStatus(state: StationLiftPanelState): string {
+  if (state.phase === "moving")
+    return `${state.to > state.at ? "Up" : state.to < state.at ? "Down" : "Arriving"} · Deck ${state.to}`;
+  if (state.full) return "Too many people";
+  if (state.phase === "closing") return "Doors closing";
+  return `Deck ${state.at}`;
+}
+export const stationLiftPanelHeight = (stops: number) =>
+  HEAD + stops * (ROW + GAP) + 10;
+
+/** Top deck first, like the building. Returns the rectangle it took. */
+export function drawStationLiftPanel(
+  ui: CanvasUI,
+  area: Rect,
+  state: StationLiftPanelState,
+  choose: (deck: number) => void,
+): Rect {
+  const stops = [...state.stops].sort((a, b) => b.deck - a.deck),
+    r = { ...area, h: stationLiftPanelHeight(stops.length) },
+    moving = state.phase === "moving";
+  drawPlate(ui, r, { accent: state.full ? palette.gold : palette.blue });
+  const status = drawText(
+    ui,
+    stationLiftStatus(state),
+    r.x + r.w - 14,
+    r.y + 13,
+    {
+      size: 14,
+      align: "right",
+      color: state.full ? palette.gold : palette.muted,
+      width: r.w - 70,
+    },
+  );
+  drawText(ui, "LIFT", r.x + 14, r.y + 13, {
+    size: 14,
+    color: palette.blue,
+    tracking: 0.8,
+    width: r.w - status - 34,
+  });
+  stops.forEach(({ deck, name }, i) => {
+    const here = !moving && deck === state.at,
+      called = state.called.includes(deck) || (moving && deck === state.to);
+    ui.button(
+      `station-lift-${state.liftId}-${deck}`,
+      `${deck}  ${name}`,
+      {
+        x: r.x + 10,
+        y: r.y + HEAD + i * (ROW + GAP),
+        w: r.w - 20,
+        h: ROW,
+      },
+      () => choose(deck),
+      {
+        selected: called,
+        disabled: here,
+        description: here
+          ? "You are on this deck"
+          : called
+            ? "The lift will stop here"
+            : `Go to deck ${deck}`,
+      },
+    );
+  });
+  return r;
+}
+
+/** What a door, gate or lift landing tells the person in front of it. */
+export type StationWayNotice =
+  | { kind: "staff-only" }
+  | { kind: "locked" }
+  | { kind: "gate"; reasons: readonly string[] }
+  | { kind: "gate-closed" };
+const REASONS: Record<string, string> = {
+  "weapon-drawn": "Put your weapon away",
+  wanted: "You are wanted here",
+  "no-permit": "You need a permit",
+};
+export function stationWayNotice(notice: StationWayNotice): {
+  title: string;
+  text: string;
+} {
+  switch (notice.kind) {
+    case "staff-only":
+      return { title: "Staff only", text: "You may not open this door" };
+    case "locked":
+      return { title: "Locked", text: "Station staff can unlock this door" };
+    case "gate-closed":
+      return { title: "Gate closed", text: "Use a gate with a green arrow" };
+    case "gate":
+      return {
+        title: "Stop",
+        text:
+          notice.reasons
+            .map((r) =>
+              Object.hasOwn(REASONS, r) ? REASONS[r]! : "Not allowed",
+            )
+            .join(" · ") || "Not allowed",
+      };
+  }
+}
+export function drawStationWayNotice(
+  ui: CanvasUI,
+  r: Rect,
+  notice: StationWayNotice,
+) {
+  const { title, text } = stationWayNotice(notice);
+  drawPlate(ui, r, { accent: palette.red, passive: true });
+  drawText(ui, title, r.x + 14, r.y + 9, {
+    size: 16,
+    color: palette.red,
+    width: r.w - 28,
+  });
+  drawText(ui, text, r.x + 14, r.y + 31, {
+    size: 14,
+    color: palette.text,
+    width: r.w - 28,
+  });
+}
