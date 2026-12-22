@@ -67,6 +67,20 @@ export interface StationFixtureSpec {
   /** Width, depth and height, metres. */
   size: [number, number, number];
 }
+export interface StationCargoBaySpec {
+  /** Metres of the wall that the bay opens in. */
+  length: number;
+  /** Metres from the wall line to the back wall. */
+  depth: number;
+  /** Metres along the wall of each tractor beam, from the plan. */
+  beams: readonly number[];
+  /** Where crates land: x0, y0, x1, y1 in the frame of the wall. */
+  landing: readonly [number, number, number, number];
+  /** `floor` is always seen; `frame` goes when the camera looks over the wall. */
+  part: "floor" | "frame";
+  /** The see-through field of the mouth, for the clear material. */
+  clear?: boolean;
+}
 export type StationPiece<Spec> = (sink: StationSink, spec: Spec) => void;
 
 export interface StationFloorSpec extends StationLookSpec {
@@ -307,6 +321,24 @@ const curtain: StationPiece<{ length: number; height: number }> = (
 const bayMouth: StationPiece<{ length: number }> = (sink, { length }) => {
   sink.box("emit_b", [0, 0.02, 0], [length, 0.12, 0.02]);
   sink.box("secondary", [0, 0.2, 0], [length, 0.5, 0.03]);
+};
+/** The mouth of a large cargo bay: threshold, landing zone, frame and beams. */
+const cargoBay: StationPiece<StationCargoBaySpec> = (
+  sink,
+  { length, beams, landing: [x0, y0, x1, y1], part, clear },
+) => {
+  if (clear) {
+    if (part === "frame") curtain(sink, { length, height: 4 });
+  } else if (part === "floor") {
+    bayMouth(sink, { length });
+    sink.box("accent", [x0, y0, 0], [x1, y1, 0.02], { skip: "d", shade: 0.4 });
+  } else {
+    for (const x of [0, length - 3])
+      sink.box("secondary", [x, -2, 0], [x + 3, 0, 5]);
+    sink.box("secondary", [0, -1.5, 5], [length, 0, 6]);
+    for (const x of beams)
+      sink.box("dark", [x - 0.6, -1.5, 3], [x + 0.6, 0, 5]);
+  }
 };
 
 const link: Record<
@@ -651,6 +683,7 @@ const plain = {
   voidEdge,
   curtain,
   bayMouth,
+  cargoBay,
   roof,
   roofEdge,
   hull,

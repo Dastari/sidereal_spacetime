@@ -262,6 +262,12 @@ function buildExterior(
     panes.set(room, { glow: finish(parts.glow, `glow:${room}`, near), clear });
   }
   finish(shell, "shell", near);
+  // A cargo bay is open to space, so its room belongs to the outside too.
+  for (const { berth } of plan.cargoBays ?? []) {
+    const room = plan.berths.find(({ id }) => id === berth)?.room;
+    if (room)
+      createStationRoom(scene, near, station, room, pieces, materials, true);
+  }
   // Each wing and deck becomes its outline box in the far version.
   const far = createStationGeometry(STATION_OUTSIDE_ROW);
   for (const wing of plan.wings)

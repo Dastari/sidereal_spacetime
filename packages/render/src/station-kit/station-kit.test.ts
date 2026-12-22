@@ -536,6 +536,27 @@ describe("cargo bay", () => {
     expect(approach.every(([, y]) => y < -10)).toBe(true);
     expect(() => cargoBay(kit, 10, 14)).toThrow();
   });
+  it("hangs its beams and lays its pads where a plan wants them", () => {
+    const bay = cargoBay(kit, 40, 12, {
+      bars: 0,
+      arms: false,
+      booth: false,
+      yokes: [3, 13, 27, 37],
+      landing: [7, 1, 41, 10],
+    });
+    expect(bay.emitters.map(({ at }) => at[0])).toEqual([2, 14, 26, 38]);
+    expect(bay.approach).toEqual([]);
+    expect(bay.pieces.some(({ id }) => /arm|booth|bar/.test(id))).toBe(false);
+    expect(bay.pads.length).toBe(16);
+    for (const [x, y] of bay.pads) {
+      expect([x % 1, y % 1]).toEqual([0, 0]);
+      expect(x).toBeGreaterThanOrEqual(7);
+      expect(x + 4).toBeLessThanOrEqual(41);
+      expect(y).toBeGreaterThanOrEqual(1);
+      expect(y + 4).toBeLessThanOrEqual(10);
+    }
+    expect(() => cargoBay(kit, 12, 14, { yokes: [1, 2, 3, 4] })).toThrow();
+  });
   it("leaves the mouth open and shows by its signal parts that it works", () => {
     for (const side of ["l", "r"] as const) {
       const box = measure((sink) =>
