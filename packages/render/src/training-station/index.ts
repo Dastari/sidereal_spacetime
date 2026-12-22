@@ -232,6 +232,7 @@ export function createTrainingStation(
       );
     click = false;
     range.update(position, controls.selected, time * 1000);
+    crew.setEmpty(range.spent(controls.selected, time * 1000));
     shadow.position.set(x, height + 0.01, -y);
     const slope =
       height > 0 && height < ramp.rise

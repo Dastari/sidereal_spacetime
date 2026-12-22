@@ -18,6 +18,7 @@
 import type { Identity } from "spacetimedb";
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { characterPlace } from "./character-place-tables";
+import { syncSight } from "./character-sight";
 import type world from "./index";
 
 type Place = Infer<typeof characterPlace.rowType>;
@@ -80,6 +81,16 @@ export function saveCharacter<T extends { id: string; connected: boolean }>(
   ctx: { db: { character: { id: { update(row: T): unknown } } } },
   row: T,
 ) {
+  const saved = saveWalkStep(ctx, row);
+  syncSight(ctx.db as Partial<Db>, row as unknown as Character);
+  return saved;
+}
+/** One of several short steps of a single walk. Only for `walkFor` (index.ts), which works out what
+ * the body sees once, where the walk ends. */
+export function saveWalkStep<T extends { id: string; connected: boolean }>(
+  ctx: { db: { character: { id: { update(row: T): unknown } } } },
+  row: T,
+) {
   const saved = ctx.db.character.id.update(row);
   syncPlace(ctx.db as PlaceDb, row as unknown as Character);
   return saved;
@@ -88,6 +99,7 @@ export function saveCharacter<T extends { id: string; connected: boolean }>(
 export function insertCharacter(ctx: { db: PlaceDb }, row: Character) {
   const saved = ctx.db.character.insert(row);
   syncPlace(ctx.db, row);
+  syncSight(ctx.db as Partial<Db>, row);
   return saved;
 }
 

@@ -29,6 +29,7 @@ import { vitalsOf } from "./character-death";
 import { isDead } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
+import { effectsOf } from "./progression";
 import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
@@ -247,7 +248,11 @@ function finish(ctx: Context, use: UseRow) {
   const vitals = settledVitals(row ? vitalsOf(row) : freshVitals(now), now);
   // Regeneration can fill the last points during the 2 s: keep the medkit.
   if (!row || vitals.health >= vitals.maxHealth) return end(ctx, use, "full");
-  const healed = healCharacter(vitals, effect.healAmount, now);
+  const healed = healCharacter(
+    vitals,
+    effect.healAmount * (1 + effectsOf(ctx.db, use.characterId).medkitHealth),
+    now,
+  );
   ctx.db.characterVitals.characterId.update({ ...row, ...healed.vitals });
   const before = legacyInventorySnapshot(ctx, use.characterId);
   spendItemUnit(ctx, item, {

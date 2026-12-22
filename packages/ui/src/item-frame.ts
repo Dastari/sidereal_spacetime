@@ -456,6 +456,8 @@ export function itemRarity(definitionId: string): ItemRarity {
     scientist: "epic",
   };
   return (
-    ITEM_PRESENTATION[definitionId]?.rarity ?? armor[archetype] ?? "common"
+    ITEM_PRESENTATION[definitionId]?.rarity ??
+    armor[archetype] ??
+    (definitionId.startsWith("legend-") ? "legendary" : "common")
   );
 }

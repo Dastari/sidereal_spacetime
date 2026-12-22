@@ -42,6 +42,7 @@ import { queueFlightDamage } from "./construction-flight-availability";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { releaseForDeath, vitalsOf } from "./character-death";
+import { effectsOf, payShipDestroyed } from "./progression";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
 
@@ -481,6 +482,8 @@ export function damageComponent(
       row?.state !== "destroyed" &&
       isShipDestroyed(ctx, shipId, binding)
     ) {
+      // Paid once here: a repaired and destroyed ship meets the repeat limits.
+      payShipDestroyed(ctx, shipId, cause.actorId, binding.doc.sizeClass);
       handleShipDestruction(ctx, shipId, cause);
     }
   }
@@ -622,7 +625,11 @@ export function stepDamage(ctx: Context) {
     const due = suit?.lastExposureMicros ?? 0n;
     if (due > now) return;
     const lastExposureMicros =
-      now + (due === 0n ? EVA_SUIT_RESOURCES.breathReserveMicros : step);
+      now +
+      (due === 0n
+        ? EVA_SUIT_RESOURCES.breathReserveMicros +
+          BigInt(effectsOf(ctx.db, characterId).breathMs) * 1000n
+        : step);
     if (suit)
       ctx.db.evaSuit.characterId.update({ ...suit, lastExposureMicros });
     else

@@ -75,6 +75,7 @@ import InstallStationConveyorLaneReducer from "../install_station_conveyor_lane_
 import InteractObjectReducer from "../interact_object_reducer";
 import JoinSharedSystemReducer from "../join_shared_system_reducer";
 import LaunchShipMissileReducer from "../launch_ship_missile_reducer";
+import LearnTalentReducer from "../learn_talent_reducer";
 import LeaveAuthoredPilotReducer from "../leave_authored_pilot_reducer";
 import LeaveConstructionReviewReducer from "../leave_construction_review_reducer";
 import LeaveStationReducer from "../leave_station_reducer";
@@ -134,6 +135,7 @@ import RequestIdentityLinkReducer from "../request_identity_link_reducer";
 import RequestShipDockReducer from "../request_ship_dock_reducer";
 import RequestShipTransitReducer from "../request_ship_transit_reducer";
 import RequestStationBerthReducer from "../request_station_berth_reducer";
+import ResetTalentsReducer from "../reset_talents_reducer";
 import RestockStationContainerReducer from "../restock_station_container_reducer";
 import RetireDefinitionReducer from "../retire_definition_reducer";
 import ReturnAuthoredFlightReviewReducer from "../return_authored_flight_review_reducer";
@@ -259,6 +261,7 @@ export type InstallStationConveyorLaneParams = __Infer<typeof InstallStationConv
 export type InteractObjectParams = __Infer<typeof InteractObjectReducer>;
 export type JoinSharedSystemParams = __Infer<typeof JoinSharedSystemReducer>;
 export type LaunchShipMissileParams = __Infer<typeof LaunchShipMissileReducer>;
+export type LearnTalentParams = __Infer<typeof LearnTalentReducer>;
 export type LeaveAuthoredPilotParams = __Infer<typeof LeaveAuthoredPilotReducer>;
 export type LeaveConstructionReviewParams = __Infer<typeof LeaveConstructionReviewReducer>;
 export type LeaveStationParams = __Infer<typeof LeaveStationReducer>;
@@ -318,6 +321,7 @@ export type RequestIdentityLinkParams = __Infer<typeof RequestIdentityLinkReduce
 export type RequestShipDockParams = __Infer<typeof RequestShipDockReducer>;
 export type RequestShipTransitParams = __Infer<typeof RequestShipTransitReducer>;
 export type RequestStationBerthParams = __Infer<typeof RequestStationBerthReducer>;
+export type ResetTalentsParams = __Infer<typeof ResetTalentsReducer>;
 export type RestockStationContainerParams = __Infer<typeof RestockStationContainerReducer>;
 export type RetireDefinitionParams = __Infer<typeof RetireDefinitionReducer>;
 export type ReturnAuthoredFlightReviewParams = __Infer<typeof ReturnAuthoredFlightReviewReducer>;
