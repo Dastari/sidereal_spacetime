@@ -1,0 +1,4524 @@
+{
+  "schema": "sidereal.crew-arsenal.v1",
+  "revision": "arsenal-armor-r001",
+  "parts": {
+    "armor.back.cordon.common": {
+      "slot": "back",
+      "label": "Cordon framed rucksack (common)",
+      "family": "cordon",
+      "set": "cordon.common",
+      "quality": "common",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.cordon.common@all.glb",
+          "sha256": "08859b08c3d9d3816a75190c76149de859ed52625baa15199524bfef9b099fef",
+          "bytes": 10911
+        }
+      }
+    },
+    "armor.back.cordon.rare": {
+      "slot": "back",
+      "label": "Cordon framed rucksack (rare)",
+      "family": "cordon",
+      "set": "cordon.rare",
+      "quality": "rare",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.cordon.rare@all.glb",
+          "sha256": "149d5d6afdf9aa6e254624618aa4321d8616b3b143bf03598b701825d9f61ae1",
+          "bytes": 18763
+        }
+      }
+    },
+    "armor.back.cordon.superior": {
+      "slot": "back",
+      "label": "Cordon framed rucksack (superior)",
+      "family": "cordon",
+      "set": "cordon.superior",
+      "quality": "superior",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "emit": "#ffc470"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.cordon.superior@all.glb",
+          "sha256": "da34a79d86a906f0a40a628a004c4631011f5db8dac7e6f2492c7cfb912c9a05",
+          "bytes": 21929
+        }
+      }
+    },
+    "armor.back.cordon.uncommon": {
+      "slot": "back",
+      "label": "Cordon framed rucksack (uncommon)",
+      "family": "cordon",
+      "set": "cordon.uncommon",
+      "quality": "uncommon",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.cordon.uncommon@all.glb",
+          "sha256": "b1d9b97705b73f76bfda46188c92e6efee35ce7dab785082b6bf6057e080ff5a",
+          "bytes": 14484
+        }
+      }
+    },
+    "armor.back.picket.common": {
+      "slot": "back",
+      "label": "Picket patrol pack (common)",
+      "family": "picket",
+      "set": "picket.common",
+      "quality": "common",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.picket.common@all.glb",
+          "sha256": "9ef49ddfefdb94fb4d6aae2e0425b9ee196fc2f04b723380448dbf5189bb23d9",
+          "bytes": 13170
+        }
+      }
+    },
+    "armor.back.picket.rare": {
+      "slot": "back",
+      "label": "Picket patrol pack (rare)",
+      "family": "picket",
+      "set": "picket.rare",
+      "quality": "rare",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "accent": "#b58a2e",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.picket.rare@all.glb",
+          "sha256": "f0adb5864c315d1be0bee66dd1c73169ce4ddd15889f8e44f115c2003e78b2ca",
+          "bytes": 18426
+        }
+      }
+    },
+    "armor.back.picket.superior": {
+      "slot": "back",
+      "label": "Picket patrol pack (superior)",
+      "family": "picket",
+      "set": "picket.superior",
+      "quality": "superior",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "accent": "#b58a2e",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "emit": "#ffc470"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.picket.superior@all.glb",
+          "sha256": "373a71753048458f90a490fd31e97656b133f0ba5d2ba3a13661eeff9672640a",
+          "bytes": 22938
+        }
+      }
+    },
+    "armor.back.picket.uncommon": {
+      "slot": "back",
+      "label": "Picket patrol pack (uncommon)",
+      "family": "picket",
+      "set": "picket.uncommon",
+      "quality": "uncommon",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "accent": "#b58a2e",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.picket.uncommon@all.glb",
+          "sha256": "2bae1c15e10128cea90841caddd1e4fd5df9013de4c8bc5ceb5dee557eb55b47",
+          "bytes": 15950
+        }
+      }
+    },
+    "armor.back.sapper.common": {
+      "slot": "back",
+      "label": "Sapper breaching frame (common)",
+      "family": "sapper",
+      "set": "sapper.common",
+      "quality": "common",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.sapper.common@all.glb",
+          "sha256": "7fd6647309f7ce724294dbbbc6470c29b10129bfe766a0c0bb92107d1ddb744c",
+          "bytes": 11206
+        }
+      }
+    },
+    "armor.back.sapper.rare": {
+      "slot": "back",
+      "label": "Sapper breaching frame (rare)",
+      "family": "sapper",
+      "set": "sapper.rare",
+      "quality": "rare",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.sapper.rare@all.glb",
+          "sha256": "b338fb6d091d56ff036bed726bd32885f14d69b4f8e725a8a11b6fbb6c79cf27",
+          "bytes": 17050
+        }
+      }
+    },
+    "armor.back.sapper.superior": {
+      "slot": "back",
+      "label": "Sapper breaching frame (superior)",
+      "family": "sapper",
+      "set": "sapper.superior",
+      "quality": "superior",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#ffb060"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.sapper.superior@all.glb",
+          "sha256": "c4b9c536a6ddfeae390487d779c78145bbde57c45581bc47c60085d6e64f13c7",
+          "bytes": 19374
+        }
+      }
+    },
+    "armor.back.sapper.uncommon": {
+      "slot": "back",
+      "label": "Sapper breaching frame (uncommon)",
+      "family": "sapper",
+      "set": "sapper.uncommon",
+      "quality": "uncommon",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.back.sapper.uncommon@all.glb",
+          "sha256": "c9f8bd1fbe07a2e1dc40ccc45ccd3e6ab711bf9e56a41a5aabbedc93ad7aa245",
+          "bytes": 14438
+        }
+      }
+    },
+    "armor.chest.cordon.common": {
+      "slot": "chest",
+      "label": "Cordon plate carrier (common)",
+      "family": "cordon",
+      "set": "cordon.common",
+      "quality": "common",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.cordon.common@wide.glb",
+          "sha256": "2f4daac337e651492414e99842da37fa11c78f29d4315b247ce7f945ea8ae879",
+          "bytes": 25057
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.cordon.common@narrow.glb",
+          "sha256": "a6ca00bc9ea30c8ea4dce0250aeb39dc66f244793b8d01de2fa8cb601587299b",
+          "bytes": 26269
+        }
+      }
+    },
+    "armor.chest.cordon.rare": {
+      "slot": "chest",
+      "label": "Cordon plate carrier (rare)",
+      "family": "cordon",
+      "set": "cordon.rare",
+      "quality": "rare",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.cordon.rare@wide.glb",
+          "sha256": "e36e3a563cb68b023c94873610741590fad7f603ee411f29f062ca9a170f0705",
+          "bytes": 29340
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.cordon.rare@narrow.glb",
+          "sha256": "6302c66dffdadda356c3ddd43ac28604853703f468bf3f5ba1bd1b45a4535e88",
+          "bytes": 30621
+        }
+      }
+    },
+    "armor.chest.cordon.superior": {
+      "slot": "chest",
+      "label": "Cordon plate carrier (superior)",
+      "family": "cordon",
+      "set": "cordon.superior",
+      "quality": "superior",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "emit": "#ffc470"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.cordon.superior@wide.glb",
+          "sha256": "12bccec0bd7f1585df35d1e3bca71b5b5ebc063f47d64124031367b1a3586ac8",
+          "bytes": 31759
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.cordon.superior@narrow.glb",
+          "sha256": "4a3709c5445024236fb4f0e718541e3df718e3521269cfbf0c19d3bde24fdafe",
+          "bytes": 33058
+        }
+      }
+    },
+    "armor.chest.cordon.uncommon": {
+      "slot": "chest",
+      "label": "Cordon plate carrier (uncommon)",
+      "family": "cordon",
+      "set": "cordon.uncommon",
+      "quality": "uncommon",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.cordon.uncommon@wide.glb",
+          "sha256": "fe4fd648687cb5218e20fac5cdd06e95d0f189ae58a7822da75acb0e9b0078c5",
+          "bytes": 27472
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.cordon.uncommon@narrow.glb",
+          "sha256": "2b9a4e21d467bd4f5f43853207bf1e5384743cea4adc40be700d2fd4cd66dbbc",
+          "bytes": 28759
+        }
+      }
+    },
+    "armor.chest.picket.common": {
+      "slot": "chest",
+      "label": "Picket chest rig (common)",
+      "family": "picket",
+      "set": "picket.common",
+      "quality": "common",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.picket.common@wide.glb",
+          "sha256": "699f7507ce63e0cb9ad6382082ae4fc9d5ab520d3e3002480bd5ce0c070f5cfd",
+          "bytes": 24037
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.picket.common@narrow.glb",
+          "sha256": "00b53d05ea954b528673d8beb7cb44b021aad692513d69db72634d414058342b",
+          "bytes": 25227
+        }
+      }
+    },
+    "armor.chest.picket.rare": {
+      "slot": "chest",
+      "label": "Picket chest rig (rare)",
+      "family": "picket",
+      "set": "picket.rare",
+      "quality": "rare",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.picket.rare@wide.glb",
+          "sha256": "0e44cec68b809398a703467039eb69cdb40630069cf64133fd743732210dfeda",
+          "bytes": 28346
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.picket.rare@narrow.glb",
+          "sha256": "2983e94ee954095b4e772f5176dd29794d6b130ba96ca65283f2c5bdb27d93d6",
+          "bytes": 29751
+        }
+      }
+    },
+    "armor.chest.picket.superior": {
+      "slot": "chest",
+      "label": "Picket chest rig (superior)",
+      "family": "picket",
+      "set": "picket.superior",
+      "quality": "superior",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "emit": "#ffc470"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.picket.superior@wide.glb",
+          "sha256": "90557724c7c26d92327c390dabdeb9b9e6161ffc10a55a9ffc2881b1eec1877c",
+          "bytes": 30824
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.picket.superior@narrow.glb",
+          "sha256": "97486622fb89bc9ee924a52b332ef64a43970f106a3c2c034caa42aa33fef07e",
+          "bytes": 32272
+        }
+      }
+    },
+    "armor.chest.picket.uncommon": {
+      "slot": "chest",
+      "label": "Picket chest rig (uncommon)",
+      "family": "picket",
+      "set": "picket.uncommon",
+      "quality": "uncommon",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.picket.uncommon@wide.glb",
+          "sha256": "d1571abe5030b77a2a1dfbac39fd670dec4936d96c2e433c03d40489bcef9d0d",
+          "bytes": 26094
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.picket.uncommon@narrow.glb",
+          "sha256": "c94a323102f039e583509fff7297fc6c0e6721eabc64893af7e5dca78c2f2ca4",
+          "bytes": 27456
+        }
+      }
+    },
+    "armor.chest.sapper.common": {
+      "slot": "chest",
+      "label": "Sapper blast plate (common)",
+      "family": "sapper",
+      "set": "sapper.common",
+      "quality": "common",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.sapper.common@wide.glb",
+          "sha256": "a8ee5bc20cd77423e4ce49f3ac09c39f9b914ef953bda55d7e05b17a39eec126",
+          "bytes": 22613
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.sapper.common@narrow.glb",
+          "sha256": "83aa46af321726b848c9863f603d24f12eae1a1fe3b910d1d0285a76e03908b1",
+          "bytes": 23912
+        }
+      }
+    },
+    "armor.chest.sapper.rare": {
+      "slot": "chest",
+      "label": "Sapper blast plate (rare)",
+      "family": "sapper",
+      "set": "sapper.rare",
+      "quality": "rare",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.sapper.rare@wide.glb",
+          "sha256": "d2e54510f4e04d9873a8bb33a603f51b6144255841eac16e1a3a2d784d3f9643",
+          "bytes": 26810
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.sapper.rare@narrow.glb",
+          "sha256": "f9829669281b8405fe4af49f5f0d029885339bb72d3e6d826e26c139ab43db67",
+          "bytes": 28081
+        }
+      }
+    },
+    "armor.chest.sapper.superior": {
+      "slot": "chest",
+      "label": "Sapper blast plate (superior)",
+      "family": "sapper",
+      "set": "sapper.superior",
+      "quality": "superior",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#ffb060"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.sapper.superior@wide.glb",
+          "sha256": "5fb87f29161e5fe185935cfc3b727ce9dbb2029743af6e9954be57817bf53807",
+          "bytes": 28204
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.sapper.superior@narrow.glb",
+          "sha256": "d4673ef5b88a90bd10e5a264a984e8a6885e5507cb6ed3f258a0bf827b43b12b",
+          "bytes": 29485
+        }
+      }
+    },
+    "armor.chest.sapper.uncommon": {
+      "slot": "chest",
+      "label": "Sapper blast plate (uncommon)",
+      "family": "sapper",
+      "set": "sapper.uncommon",
+      "quality": "uncommon",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.chest.sapper.uncommon@wide.glb",
+          "sha256": "ee75b54092994ba43da18c65bc52e9eed6b7e6b762d61fb4f05153716abe790b",
+          "bytes": 25003
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.chest.sapper.uncommon@narrow.glb",
+          "sha256": "b2c7ce73e416b83ec3753adaf5d08389a3d1532b4b60c091ca99dcb909f9f8dc",
+          "bytes": 26259
+        }
+      }
+    },
+    "armor.helmet.cordon.common": {
+      "slot": "helmet",
+      "label": "Cordon combat helmet (common)",
+      "family": "cordon",
+      "set": "cordon.common",
+      "quality": "common",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "visor": "#7fd6ff"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["head", "hair"],
+      "hair_mode": "hidden",
+      "visor": {
+        "nodes": ["part.visor"],
+        "seconds": 0.3,
+        "style": "hinge",
+        "open": {
+          "part.visor": {
+            "rotateDeg": [74.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
+          }
+        }
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.cordon.common@all.glb",
+          "sha256": "bef750f0e1138621197c0855a4263f23dbcacb61fcb9a85f41707bcf03032b06",
+          "bytes": 22123
+        }
+      }
+    },
+    "armor.helmet.cordon.rare": {
+      "slot": "helmet",
+      "label": "Cordon combat helmet (rare)",
+      "family": "cordon",
+      "set": "cordon.rare",
+      "quality": "rare",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "visor": "#7fd6ff"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["head", "hair"],
+      "hair_mode": "hidden",
+      "visor": {
+        "nodes": ["part.visor"],
+        "seconds": 0.3,
+        "style": "hinge",
+        "open": {
+          "part.visor": {
+            "rotateDeg": [74.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
+          }
+        }
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.cordon.rare@all.glb",
+          "sha256": "75a89580f5a602ecd0708e8c9aa2133ba8fff4ee0433deca97990ea8573238b4",
+          "bytes": 28438
+        }
+      }
+    },
+    "armor.helmet.cordon.superior": {
+      "slot": "helmet",
+      "label": "Cordon combat helmet (superior)",
+      "family": "cordon",
+      "set": "cordon.superior",
+      "quality": "superior",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "emit": "#ffc470",
+        "visor": "#7fd6ff"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["head", "hair"],
+      "hair_mode": "hidden",
+      "visor": {
+        "nodes": ["part.visor"],
+        "seconds": 0.3,
+        "style": "hinge",
+        "open": {
+          "part.visor": {
+            "rotateDeg": [74.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
+          }
+        }
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.cordon.superior@all.glb",
+          "sha256": "dcd97be4a1a91d77511467537a79ec285fd29a028ee383e07f4390d7a8c4004e",
+          "bytes": 30518
+        }
+      }
+    },
+    "armor.helmet.cordon.uncommon": {
+      "slot": "helmet",
+      "label": "Cordon combat helmet (uncommon)",
+      "family": "cordon",
+      "set": "cordon.uncommon",
+      "quality": "uncommon",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "visor": "#7fd6ff"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["head", "hair"],
+      "hair_mode": "hidden",
+      "visor": {
+        "nodes": ["part.visor"],
+        "seconds": 0.3,
+        "style": "hinge",
+        "open": {
+          "part.visor": {
+            "rotateDeg": [74.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
+          }
+        }
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.cordon.uncommon@all.glb",
+          "sha256": "f6ebfc8fd422be5e3e4fe7d86eb2059cd11f7dc8e7245030014187fa22054ff5",
+          "bytes": 26197
+        }
+      }
+    },
+    "armor.helmet.picket.common": {
+      "slot": "helmet",
+      "label": "Picket recon helmet (common)",
+      "family": "picket",
+      "set": "picket.common",
+      "quality": "common",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hair"],
+      "hair_mode": "hidden",
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.picket.common@all.glb",
+          "sha256": "c03e812c6575e5c2367933fda5cd84c52f6d225f2a36b37f1add0f42e0f8e2f2",
+          "bytes": 17707
+        }
+      }
+    },
+    "armor.helmet.picket.rare": {
+      "slot": "helmet",
+      "label": "Picket recon helmet (rare)",
+      "family": "picket",
+      "set": "picket.rare",
+      "quality": "rare",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "accent": "#b58a2e",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "visor": "#ff9d3c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hair"],
+      "hair_mode": "hidden",
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.picket.rare@all.glb",
+          "sha256": "8b57b02d9a103eaebc1380ce2133cfd8b24f9e499c629a4e2c9aa00907677815",
+          "bytes": 26907
+        }
+      }
+    },
+    "armor.helmet.picket.superior": {
+      "slot": "helmet",
+      "label": "Picket recon helmet (superior)",
+      "family": "picket",
+      "set": "picket.superior",
+      "quality": "superior",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "accent": "#b58a2e",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "emit": "#ffc470",
+        "visor": "#ff9d3c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hair"],
+      "hair_mode": "hidden",
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.picket.superior@all.glb",
+          "sha256": "91f335ab32c3d51772987675bb527dd14c9f122363e57e0293662388c49eae0d",
+          "bytes": 28678
+        }
+      }
+    },
+    "armor.helmet.picket.uncommon": {
+      "slot": "helmet",
+      "label": "Picket recon helmet (uncommon)",
+      "family": "picket",
+      "set": "picket.uncommon",
+      "quality": "uncommon",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "accent": "#b58a2e",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "visor": "#ff9d3c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hair"],
+      "hair_mode": "hidden",
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.picket.uncommon@all.glb",
+          "sha256": "ed39013b2f9a950d832f4dc64b584de0abbae9007c194a2fad99b7a30f146fd6",
+          "bytes": 23314
+        }
+      }
+    },
+    "armor.helmet.sapper.common": {
+      "slot": "helmet",
+      "label": "Sapper blast helmet (common)",
+      "family": "sapper",
+      "set": "sapper.common",
+      "quality": "common",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "visor": "#ffb060"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["head", "hair"],
+      "hair_mode": "hidden",
+      "visor": {
+        "nodes": ["part.visor"],
+        "seconds": 0.3,
+        "style": "hinge",
+        "open": {
+          "part.visor": {
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
+          }
+        }
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.sapper.common@all.glb",
+          "sha256": "34e27a2a436e5ae9ac2c146c570f766f28717cdc0bc7b1982b50bb24975c8d1c",
+          "bytes": 22611
+        }
+      }
+    },
+    "armor.helmet.sapper.rare": {
+      "slot": "helmet",
+      "label": "Sapper blast helmet (rare)",
+      "family": "sapper",
+      "set": "sapper.rare",
+      "quality": "rare",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#ffb060",
+        "visor": "#ffb060"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["head", "hair"],
+      "hair_mode": "hidden",
+      "visor": {
+        "nodes": ["part.visor"],
+        "seconds": 0.3,
+        "style": "hinge",
+        "open": {
+          "part.visor": {
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
+          }
+        }
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.sapper.rare@all.glb",
+          "sha256": "341e71dc8a7fc53173eb2f20262b89ae41e55b48f361ae70c36a705ac0196ba6",
+          "bytes": 27721
+        }
+      }
+    },
+    "armor.helmet.sapper.superior": {
+      "slot": "helmet",
+      "label": "Sapper blast helmet (superior)",
+      "family": "sapper",
+      "set": "sapper.superior",
+      "quality": "superior",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "emit": "#ffb060",
+        "visor": "#ffb060"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["head", "hair"],
+      "hair_mode": "hidden",
+      "visor": {
+        "nodes": ["part.visor"],
+        "seconds": 0.3,
+        "style": "hinge",
+        "open": {
+          "part.visor": {
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
+          }
+        }
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.sapper.superior@all.glb",
+          "sha256": "44fce53d4bc761d5812f7e16e1f62f762b025514aa6dd7fa5bd1cf0714aa1caa",
+          "bytes": 29516
+        }
+      }
+    },
+    "armor.helmet.sapper.uncommon": {
+      "slot": "helmet",
+      "label": "Sapper blast helmet (uncommon)",
+      "family": "sapper",
+      "set": "sapper.uncommon",
+      "quality": "uncommon",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21",
+        "visor": "#ffb060"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["head", "hair"],
+      "hair_mode": "hidden",
+      "visor": {
+        "nodes": ["part.visor"],
+        "seconds": 0.3,
+        "style": "hinge",
+        "open": {
+          "part.visor": {
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
+          }
+        }
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/armor.helmet.sapper.uncommon@all.glb",
+          "sha256": "a9f4e1a641c551a1c875039041eac9a0300c36f224ab2fb3df26a2da46fa8b0f",
+          "bytes": 23988
+        }
+      }
+    },
+    "armor.legs.cordon.common": {
+      "slot": "legs",
+      "label": "Cordon leg guards (common)",
+      "family": "cordon",
+      "set": "cordon.common",
+      "quality": "common",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.cordon.common@wide.glb",
+          "sha256": "994216775318383fef26f8cdbd0d51f06720d5011870fbe0382fa83793b6a6ea",
+          "bytes": 18764
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.cordon.common@narrow.glb",
+          "sha256": "050258c39b5b4ef98996b2b07edfb2e602bf0fd842c8cfe9f4fa8ba36725cf20",
+          "bytes": 18801
+        }
+      }
+    },
+    "armor.legs.cordon.rare": {
+      "slot": "legs",
+      "label": "Cordon leg guards (rare)",
+      "family": "cordon",
+      "set": "cordon.rare",
+      "quality": "rare",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.cordon.rare@wide.glb",
+          "sha256": "1cbbcf812612f56d89d178ad07256daf60f18852464abf006f92750af55f3461",
+          "bytes": 24680
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.cordon.rare@narrow.glb",
+          "sha256": "e7eb8af51863479ff4b771e89bcedf5c14066ae034b5343af5701372538fa1fd",
+          "bytes": 24749
+        }
+      }
+    },
+    "armor.legs.cordon.superior": {
+      "slot": "legs",
+      "label": "Cordon leg guards (superior)",
+      "family": "cordon",
+      "set": "cordon.superior",
+      "quality": "superior",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.cordon.superior@wide.glb",
+          "sha256": "ceefcd79d5dab5512474ca8d4c23edebfa15d4d7efe25cd671a8de1c4fe9628a",
+          "bytes": 28728
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.cordon.superior@narrow.glb",
+          "sha256": "3468cc30af6e9b0fd251c9f05a5cea47c2c929561173f48d083b2a84b4c39280",
+          "bytes": 28803
+        }
+      }
+    },
+    "armor.legs.cordon.uncommon": {
+      "slot": "legs",
+      "label": "Cordon leg guards (uncommon)",
+      "family": "cordon",
+      "set": "cordon.uncommon",
+      "quality": "uncommon",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.cordon.uncommon@wide.glb",
+          "sha256": "fa80dc9fcb580b402ce77b7c213b2623654a0aa8a2aa9cec8d3ebcd5a860e35f",
+          "bytes": 21946
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.cordon.uncommon@narrow.glb",
+          "sha256": "5a70ceaf042be405e42bd4af93b69a7bcdb9e34b37049772ded9aec6e3aed9b5",
+          "bytes": 22003
+        }
+      }
+    },
+    "armor.legs.picket.common": {
+      "slot": "legs",
+      "label": "Picket trousers (common)",
+      "family": "picket",
+      "set": "picket.common",
+      "quality": "common",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.picket.common@wide.glb",
+          "sha256": "680e5b303a9ef1a6d6ccc4066e2a8bd6220ebbfefd5406524ac06f174fa69485",
+          "bytes": 19869
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.picket.common@narrow.glb",
+          "sha256": "35dfd020185f3203add6a4d1e2ff4b12782a09bc573f9f815312a520e6097077",
+          "bytes": 19870
+        }
+      }
+    },
+    "armor.legs.picket.rare": {
+      "slot": "legs",
+      "label": "Picket trousers (rare)",
+      "family": "picket",
+      "set": "picket.rare",
+      "quality": "rare",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.picket.rare@wide.glb",
+          "sha256": "d535e76825bccac7731572fb59bf5d0d4b6bd216f4278027c6e7d2f407cb6962",
+          "bytes": 26935
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.picket.rare@narrow.glb",
+          "sha256": "bf243abb5bb005dbb70d06d7be46a45da4ab572d8eb783c5c7597a14dadf6451",
+          "bytes": 26907
+        }
+      }
+    },
+    "armor.legs.picket.superior": {
+      "slot": "legs",
+      "label": "Picket trousers (superior)",
+      "family": "picket",
+      "set": "picket.superior",
+      "quality": "superior",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.picket.superior@wide.glb",
+          "sha256": "b2792c842386012684ce2c64bdeddc96d7ccacdbd7a95f1b641771edefc37076",
+          "bytes": 29044
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.picket.superior@narrow.glb",
+          "sha256": "6ef693faa2adce8311739e10f1dab925caec74632548c7672c1af86a89b75f8f",
+          "bytes": 29032
+        }
+      }
+    },
+    "armor.legs.picket.uncommon": {
+      "slot": "legs",
+      "label": "Picket trousers (uncommon)",
+      "family": "picket",
+      "set": "picket.uncommon",
+      "quality": "uncommon",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.picket.uncommon@wide.glb",
+          "sha256": "33f495995d65ad954a4d75715395a3e7a06ce71afad89f9af6a8ab1985ce5c21",
+          "bytes": 22969
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.picket.uncommon@narrow.glb",
+          "sha256": "1b65dc7176bc2c64bb47396b770e822fd206d3711820c3709b6cc9760d8bb763",
+          "bytes": 22943
+        }
+      }
+    },
+    "armor.legs.sapper.common": {
+      "slot": "legs",
+      "label": "Sapper padded legs (common)",
+      "family": "sapper",
+      "set": "sapper.common",
+      "quality": "common",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.sapper.common@wide.glb",
+          "sha256": "9af78f7c1ab35324419c02fc1650a05e7bddde8676d7eea86adb92e25f644bef",
+          "bytes": 22015
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.sapper.common@narrow.glb",
+          "sha256": "f3e47453a85e11346ec20a1ef97167b28f331d816dbd7351ecde7c4d56641bf1",
+          "bytes": 21935
+        }
+      }
+    },
+    "armor.legs.sapper.rare": {
+      "slot": "legs",
+      "label": "Sapper padded legs (rare)",
+      "family": "sapper",
+      "set": "sapper.rare",
+      "quality": "rare",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.sapper.rare@wide.glb",
+          "sha256": "145e33f08b2aa5cd8623f450a87101573d02dcdb6faf5b54a08b85e91185d2a2",
+          "bytes": 26108
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.sapper.rare@narrow.glb",
+          "sha256": "4a0a69e65f9d572e48092ac5e5e81d7511d37f14392dd7c8686c6f8de93f2a50",
+          "bytes": 26039
+        }
+      }
+    },
+    "armor.legs.sapper.superior": {
+      "slot": "legs",
+      "label": "Sapper padded legs (superior)",
+      "family": "sapper",
+      "set": "sapper.superior",
+      "quality": "superior",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.sapper.superior@wide.glb",
+          "sha256": "726c818e43c448ad3930982246c93236e34858f7b56d49aad17f887c761f93e3",
+          "bytes": 27219
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.sapper.superior@narrow.glb",
+          "sha256": "acb75b2620fa4b12ced5b7152049647c668e3e2eaf242c53c3ee96aa70257271",
+          "bytes": 27178
+        }
+      }
+    },
+    "armor.legs.sapper.uncommon": {
+      "slot": "legs",
+      "label": "Sapper padded legs (uncommon)",
+      "family": "sapper",
+      "set": "sapper.uncommon",
+      "quality": "uncommon",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.legs.sapper.uncommon@wide.glb",
+          "sha256": "374fb6772140520717308b2be91ba41a069e6d77bab1325a340402e2b6a90a97",
+          "bytes": 24101
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.legs.sapper.uncommon@narrow.glb",
+          "sha256": "9cdc9ae5eac5f757dd58d00466c4480d4c42a9d0d24fda29ba9d567f99b7830a",
+          "bytes": 24000
+        }
+      }
+    },
+    "armor.shoulders.cordon.common": {
+      "slot": "shoulders",
+      "label": "Cordon shoulder shells (common)",
+      "family": "cordon",
+      "set": "cordon.common",
+      "quality": "common",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.cordon.common@wide.glb",
+          "sha256": "2d9ddcfb60445c83bd64d9fe8cf07e7589901fd31a07317bdf51259e5d3a2089",
+          "bytes": 9240
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.cordon.common@narrow.glb",
+          "sha256": "9b04e80b8b5dd5cad864acfa55ef0561d705d1dff92843a4305d75dfc5d2b084",
+          "bytes": 9324
+        }
+      }
+    },
+    "armor.shoulders.cordon.rare": {
+      "slot": "shoulders",
+      "label": "Cordon shoulder shells (rare)",
+      "family": "cordon",
+      "set": "cordon.rare",
+      "quality": "rare",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.cordon.rare@wide.glb",
+          "sha256": "e7a549298c098a679f30d87bad71c5f45513a628e44c32bb725e142cdbe3f074",
+          "bytes": 15274
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.cordon.rare@narrow.glb",
+          "sha256": "43b8709834d1e01597403592b16b09bc6f74f26984187d484c3c78e393f299ff",
+          "bytes": 15268
+        }
+      }
+    },
+    "armor.shoulders.cordon.superior": {
+      "slot": "shoulders",
+      "label": "Cordon shoulder shells (superior)",
+      "family": "cordon",
+      "set": "cordon.superior",
+      "quality": "superior",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.cordon.superior@wide.glb",
+          "sha256": "0bfd36cb674daa8217879e5717bc20f9ddf508f328abec92a20b0ad006503148",
+          "bytes": 18859
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.cordon.superior@narrow.glb",
+          "sha256": "a8b4f39344b5c9303988274f50fb442823432ef60f903caffc122f54b2fc8022",
+          "bytes": 18965
+        }
+      }
+    },
+    "armor.shoulders.cordon.uncommon": {
+      "slot": "shoulders",
+      "label": "Cordon shoulder shells (uncommon)",
+      "family": "cordon",
+      "set": "cordon.uncommon",
+      "quality": "uncommon",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "accent": "#b4531f",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.cordon.uncommon@wide.glb",
+          "sha256": "776d53553b709086762f516de1196621d44bda4a01b341f00bfe42fbddd0abe5",
+          "bytes": 11498
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.cordon.uncommon@narrow.glb",
+          "sha256": "66953b4d852db860c070484763f2cf931bdf91a68d4bdbd5561988b71dc9caa5",
+          "bytes": 11498
+        }
+      }
+    },
+    "armor.shoulders.picket.common": {
+      "slot": "shoulders",
+      "label": "Picket shoulder caps (common)",
+      "family": "picket",
+      "set": "picket.common",
+      "quality": "common",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.picket.common@wide.glb",
+          "sha256": "6b88ed97c1ca8a946a9e373d3231b9531ae446f9d8c0e8c07dcf8bb6c8527bed",
+          "bytes": 9414
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.picket.common@narrow.glb",
+          "sha256": "d8c21faf532a10b3a65070723f15d5cb75aa2bd8f6dd9e0eb38ddb04d12f003e",
+          "bytes": 9438
+        }
+      }
+    },
+    "armor.shoulders.picket.rare": {
+      "slot": "shoulders",
+      "label": "Picket shoulder caps (rare)",
+      "family": "picket",
+      "set": "picket.rare",
+      "quality": "rare",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "accent": "#b58a2e",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.picket.rare@wide.glb",
+          "sha256": "78bfcb0dfa65b6f234e60623b16278db8b3a48beb0f3758a92f3a03c5f1b5cac",
+          "bytes": 14315
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.picket.rare@narrow.glb",
+          "sha256": "e4c8bd2affd5179a68b53434c78bcb49505968821e6155cbeb2d60282104592c",
+          "bytes": 14316
+        }
+      }
+    },
+    "armor.shoulders.picket.superior": {
+      "slot": "shoulders",
+      "label": "Picket shoulder caps (superior)",
+      "family": "picket",
+      "set": "picket.superior",
+      "quality": "superior",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "accent": "#b58a2e",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.picket.superior@wide.glb",
+          "sha256": "c39d9dbff3ac8ba19e4cde123815910660c2b6b8f87abba4e5b9fc4ff0f6e3a6",
+          "bytes": 17643
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.picket.superior@narrow.glb",
+          "sha256": "cb8874457bb6cd11049e60c81f3dab9b1ac0e94fd35aa9e4ecaf4cd335b4f595",
+          "bytes": 17614
+        }
+      }
+    },
+    "armor.shoulders.picket.uncommon": {
+      "slot": "shoulders",
+      "label": "Picket shoulder caps (uncommon)",
+      "family": "picket",
+      "set": "picket.uncommon",
+      "quality": "uncommon",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "accent": "#b58a2e",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.picket.uncommon@wide.glb",
+          "sha256": "5fd6f4384ed1cc90315479160c84e65c5eeeb7bb6ff77bd551c375046ffaff20",
+          "bytes": 11490
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.picket.uncommon@narrow.glb",
+          "sha256": "5536520dc337409129c9402a36d45c4d33d6a822b78b92684cdf672b9aa4286a",
+          "bytes": 11478
+        }
+      }
+    },
+    "armor.shoulders.sapper.common": {
+      "slot": "shoulders",
+      "label": "Sapper sloped shoulders (common)",
+      "family": "sapper",
+      "set": "sapper.common",
+      "quality": "common",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.sapper.common@wide.glb",
+          "sha256": "39a83903b21132970c32a7c6b8f887270f88f9506b5e47dde2b73eb82c343e85",
+          "bytes": 10811
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.sapper.common@narrow.glb",
+          "sha256": "7ff10a23b2af67319bc022c7a25cedeea842eaca06352d0ffaaa98237db88a20",
+          "bytes": 10835
+        }
+      }
+    },
+    "armor.shoulders.sapper.rare": {
+      "slot": "shoulders",
+      "label": "Sapper sloped shoulders (rare)",
+      "family": "sapper",
+      "set": "sapper.rare",
+      "quality": "rare",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.sapper.rare@wide.glb",
+          "sha256": "fe58fb4aef1bb8365e39ebeb911ad802f8d53e1bf10141eb4bef00d8fa061d5b",
+          "bytes": 15605
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.sapper.rare@narrow.glb",
+          "sha256": "e966258bc4bfe568c1c6dbd864f57ab94199d32b8ab5b78871be41275289012e",
+          "bytes": 15632
+        }
+      }
+    },
+    "armor.shoulders.sapper.superior": {
+      "slot": "shoulders",
+      "label": "Sapper sloped shoulders (superior)",
+      "family": "sapper",
+      "set": "sapper.superior",
+      "quality": "superior",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.sapper.superior@wide.glb",
+          "sha256": "01e6c4b774fa926edbdc8559561500b9f0e69530b14c5aaf5d1e023ee3c195d6",
+          "bytes": 16810
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.sapper.superior@narrow.glb",
+          "sha256": "6e9ff70f3c472ad2bea5d77cecaba11527c2b417adcba0d6ac6b79b5aca5eef3",
+          "bytes": 16826
+        }
+      }
+    },
+    "armor.shoulders.sapper.uncommon": {
+      "slot": "shoulders",
+      "label": "Sapper sloped shoulders (uncommon)",
+      "family": "sapper",
+      "set": "sapper.uncommon",
+      "quality": "uncommon",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/armor.shoulders.sapper.uncommon@wide.glb",
+          "sha256": "a3ddd7c75c41a5e10b8b98062b8888a736ef5681f46d2e647c240eade3db1217",
+          "bytes": 12642
+        },
+        "narrow": {
+          "file": "parts/arsenal/armor.shoulders.sapper.uncommon@narrow.glb",
+          "sha256": "662ff70d71edb931e1b76d5fe44794c996bcbdac6e54cc9bd31f251a04c04b1b",
+          "bytes": 12665
+        }
+      }
+    },
+    "belt.cordon.common": {
+      "slot": "belt",
+      "label": "Cordon battle belt (common)",
+      "family": "cordon",
+      "set": "cordon.common",
+      "quality": "common",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.cordon.common@wide.glb",
+          "sha256": "c2ebc7ee9db17967195fe96922cb66fd877316c54694f836bd803a13bd713627",
+          "bytes": 10388
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.cordon.common@narrow.glb",
+          "sha256": "80b97c86088997f33b3776aed345bc37c80c5cbd11a5b9b140e458e63b722dc7",
+          "bytes": 10390
+        }
+      }
+    },
+    "belt.cordon.rare": {
+      "slot": "belt",
+      "label": "Cordon battle belt (rare)",
+      "family": "cordon",
+      "set": "cordon.rare",
+      "quality": "rare",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.cordon.rare@wide.glb",
+          "sha256": "4cf693279c72f48d8da67a42cd80f49aa79f3cc0df6bad9c600b224ea5ca2339",
+          "bytes": 18835
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.cordon.rare@narrow.glb",
+          "sha256": "3ff17d45d4b3d386785e896b4574341c6a671a3fcb5a0e061d5c090e5d3e5040",
+          "bytes": 18847
+        }
+      }
+    },
+    "belt.cordon.superior": {
+      "slot": "belt",
+      "label": "Cordon battle belt (superior)",
+      "family": "cordon",
+      "set": "cordon.superior",
+      "quality": "superior",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.cordon.superior@wide.glb",
+          "sha256": "7a83a0b0e820d785b49d9127495ad52e9206365026580ec85fbf01b949af7a9f",
+          "bytes": 19589
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.cordon.superior@narrow.glb",
+          "sha256": "fd50b2ca0ae15a45e1398554c0bb045decb31e39fc2b0e0335a4ce3de4ce89d5",
+          "bytes": 19616
+        }
+      }
+    },
+    "belt.cordon.uncommon": {
+      "slot": "belt",
+      "label": "Cordon battle belt (uncommon)",
+      "family": "cordon",
+      "set": "cordon.uncommon",
+      "quality": "uncommon",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.cordon.uncommon@wide.glb",
+          "sha256": "31f25dac3bd7a252ca45907cefe6a7166e4d915e0cd812e4d41d76b5daf09911",
+          "bytes": 14111
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.cordon.uncommon@narrow.glb",
+          "sha256": "25c33bc780bb48a1746035d6faaababfe7b880efbb41b7cfbd513cd0943b9dce",
+          "bytes": 14105
+        }
+      }
+    },
+    "belt.picket.common": {
+      "slot": "belt",
+      "label": "Picket utility belt (common)",
+      "family": "picket",
+      "set": "picket.common",
+      "quality": "common",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.picket.common@wide.glb",
+          "sha256": "24065da57b9ce7b60f229672fb6575c843ade6a8bdb5d9716cd5c3c3e46b324a",
+          "bytes": 9087
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.picket.common@narrow.glb",
+          "sha256": "866803523e5e0f5574c8501c3bccfdda080458cef5af0806b7ffc1502412f61e",
+          "bytes": 9066
+        }
+      }
+    },
+    "belt.picket.rare": {
+      "slot": "belt",
+      "label": "Picket utility belt (rare)",
+      "family": "picket",
+      "set": "picket.rare",
+      "quality": "rare",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.picket.rare@wide.glb",
+          "sha256": "f4e03522b85626acdab56e326117c52bb429eed04cedb23aaaeedf6a2d2d5cce",
+          "bytes": 15217
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.picket.rare@narrow.glb",
+          "sha256": "e0aa631e2874b0fef60b648940bf3e8de311da2e6af262f5a23eb766bf6250aa",
+          "bytes": 15240
+        }
+      }
+    },
+    "belt.picket.superior": {
+      "slot": "belt",
+      "label": "Picket utility belt (superior)",
+      "family": "picket",
+      "set": "picket.superior",
+      "quality": "superior",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.picket.superior@wide.glb",
+          "sha256": "6095944ae2f87d856ea44d6748e312b7a3246eeaaee1612c947ef829f5835916",
+          "bytes": 16864
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.picket.superior@narrow.glb",
+          "sha256": "b505cf9e301b90114fc36a245c06f796ae8f34a17679033f56c5fc1b55b0a263",
+          "bytes": 16901
+        }
+      }
+    },
+    "belt.picket.uncommon": {
+      "slot": "belt",
+      "label": "Picket utility belt (uncommon)",
+      "family": "picket",
+      "set": "picket.uncommon",
+      "quality": "uncommon",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.picket.uncommon@wide.glb",
+          "sha256": "cd308a112334e39d2a566ed1b2dda26510c2f103fa8c373be5595ca47e1de2ec",
+          "bytes": 12792
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.picket.uncommon@narrow.glb",
+          "sha256": "384a9f7a6fc391daf13c3fab15d3921206b24eb76af24a43d8846929a4d34822",
+          "bytes": 12812
+        }
+      }
+    },
+    "belt.sapper.common": {
+      "slot": "belt",
+      "label": "Sapper girdle (common)",
+      "family": "sapper",
+      "set": "sapper.common",
+      "quality": "common",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "metal": "#8d949c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.sapper.common@wide.glb",
+          "sha256": "5b4a3c42d5668d1c8307b25d92782f8cb9862ffb791efbf94782c2a049256687",
+          "bytes": 7891
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.sapper.common@narrow.glb",
+          "sha256": "292364685a5c3faf2aa8123e5a1828e1984a86d3598fa0a018b2bf34d1f23a9d",
+          "bytes": 7874
+        }
+      }
+    },
+    "belt.sapper.rare": {
+      "slot": "belt",
+      "label": "Sapper girdle (rare)",
+      "family": "sapper",
+      "set": "sapper.rare",
+      "quality": "rare",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.sapper.rare@wide.glb",
+          "sha256": "1a53bdf81a89a034e09980705c77ea1722b0258336d8d47908e9d066b4a53efd",
+          "bytes": 14058
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.sapper.rare@narrow.glb",
+          "sha256": "41c6e7b2eef37230ae4f18db6f4bb956a4fec78439efe546d9524172bc79137a",
+          "bytes": 14065
+        }
+      }
+    },
+    "belt.sapper.superior": {
+      "slot": "belt",
+      "label": "Sapper girdle (superior)",
+      "family": "sapper",
+      "set": "sapper.superior",
+      "quality": "superior",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.sapper.superior@wide.glb",
+          "sha256": "79604951d446c446d99674f23a89417ba23f392784413347e69f0abe8a494d41",
+          "bytes": 15721
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.sapper.superior@narrow.glb",
+          "sha256": "b6e2d687d3c21546600d0a80dfbaaf7960a293a8fb9f9679e224e7d24f5fd309",
+          "bytes": 15712
+        }
+      }
+    },
+    "belt.sapper.uncommon": {
+      "slot": "belt",
+      "label": "Sapper girdle (uncommon)",
+      "family": "sapper",
+      "set": "sapper.uncommon",
+      "quality": "uncommon",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/belt.sapper.uncommon@wide.glb",
+          "sha256": "16c299bf1ea05f7763d56f549cb9cfc482e93364760e1c940942986d00fc79fa",
+          "bytes": 12499
+        },
+        "narrow": {
+          "file": "parts/arsenal/belt.sapper.uncommon@narrow.glb",
+          "sha256": "29311e28e31066e3fdfc58543424f111cd5423ee6ac84ab7b711780d68b76c9c",
+          "bytes": 12474
+        }
+      }
+    },
+    "boots.cordon.common": {
+      "slot": "boots",
+      "label": "Cordon combat boots (common)",
+      "family": "cordon",
+      "set": "cordon.common",
+      "quality": "common",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.cordon.common@wide.glb",
+          "sha256": "396e0e1c43ecb220df0549b9662a08db2577e96d9725fdc45938690598aed768",
+          "bytes": 14881
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.cordon.common@narrow.glb",
+          "sha256": "6c01980ec77e9e1457dd32f33cb4672eb2d99cf792b2949eac50bd0061ab05ea",
+          "bytes": 14909
+        }
+      }
+    },
+    "boots.cordon.rare": {
+      "slot": "boots",
+      "label": "Cordon combat boots (rare)",
+      "family": "cordon",
+      "set": "cordon.rare",
+      "quality": "rare",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.cordon.rare@wide.glb",
+          "sha256": "9b2d0ce849a7ea78a9b8ff840ebd7f9f6f08bbd93695da1dff785f355437f431",
+          "bytes": 18874
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.cordon.rare@narrow.glb",
+          "sha256": "0078a046538b8e9372278bb6c1726911f5a56a38b0c0d6297d152d39d6bcfa6f",
+          "bytes": 18877
+        }
+      }
+    },
+    "boots.cordon.superior": {
+      "slot": "boots",
+      "label": "Cordon combat boots (superior)",
+      "family": "cordon",
+      "set": "cordon.superior",
+      "quality": "superior",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.cordon.superior@wide.glb",
+          "sha256": "4a72a1a26d48049c8fda7e1d331ff67300ace471c2aec2fc846706c400ecdb0b",
+          "bytes": 20477
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.cordon.superior@narrow.glb",
+          "sha256": "6a23ce172011775eb337f54ea9b3be41be45513c638f7f3791abbe845d10f9b2",
+          "bytes": 20471
+        }
+      }
+    },
+    "boots.cordon.uncommon": {
+      "slot": "boots",
+      "label": "Cordon combat boots (uncommon)",
+      "family": "cordon",
+      "set": "cordon.uncommon",
+      "quality": "uncommon",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.cordon.uncommon@wide.glb",
+          "sha256": "b630108135fb6a70ff6613024a096ce032a78ce7ed3c914990c0d5052ce23638",
+          "bytes": 17255
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.cordon.uncommon@narrow.glb",
+          "sha256": "60e87df1daf391039d2adaeb0ed33d71fe3e66c86793cba1a22bc2acf9cc7851",
+          "bytes": 17244
+        }
+      }
+    },
+    "boots.picket.common": {
+      "slot": "boots",
+      "label": "Picket field boots (common)",
+      "family": "picket",
+      "set": "picket.common",
+      "quality": "common",
+      "weight": "light",
+      "palette": {
+        "suit_secondary": "#5b5a48",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.picket.common@wide.glb",
+          "sha256": "261eaa040ddcc1bbd9d5f4fa4409c5c51af08e07b481bd6f55cf977ad9fd695c",
+          "bytes": 13930
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.picket.common@narrow.glb",
+          "sha256": "ae63415999da60630785fdd6ba7e8d5a47108c84c9c14004095115eab3c61f52",
+          "bytes": 13951
+        }
+      }
+    },
+    "boots.picket.rare": {
+      "slot": "boots",
+      "label": "Picket field boots (rare)",
+      "family": "picket",
+      "set": "picket.rare",
+      "quality": "rare",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.picket.rare@wide.glb",
+          "sha256": "165e952e6fb03a22a29b40feed6470548b54f27935d32a2b1b7dfef838d2bd2c",
+          "bytes": 18656
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.picket.rare@narrow.glb",
+          "sha256": "9bda31cef045c99ccb44655a53bdee8eee3e9a6c7eba76c25eec0249196bd24c",
+          "bytes": 18660
+        }
+      }
+    },
+    "boots.picket.superior": {
+      "slot": "boots",
+      "label": "Picket field boots (superior)",
+      "family": "picket",
+      "set": "picket.superior",
+      "quality": "superior",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.picket.superior@wide.glb",
+          "sha256": "5c99c6aade480d186860a9c99a6604009c33d63e9c86ab5ee2ea027e0c12e5ba",
+          "bytes": 19462
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.picket.superior@narrow.glb",
+          "sha256": "ced17e2a5b20604e328d6ac341c7313f70e0b2ccffdbf1f7785cd6a5c3ca7934",
+          "bytes": 19469
+        }
+      }
+    },
+    "boots.picket.uncommon": {
+      "slot": "boots",
+      "label": "Picket field boots (uncommon)",
+      "family": "picket",
+      "set": "picket.uncommon",
+      "quality": "uncommon",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.picket.uncommon@wide.glb",
+          "sha256": "c907d41785265b64fa53ef7c70f55670fa6689f9040dff1ddb8a5c4e7caa1773",
+          "bytes": 15501
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.picket.uncommon@narrow.glb",
+          "sha256": "19a892867bdebc2200e70d426f20b0c40f1dc23e9c8246bdd18204d24bebd627",
+          "bytes": 15518
+        }
+      }
+    },
+    "boots.sapper.common": {
+      "slot": "boots",
+      "label": "Sapper overboots (common)",
+      "family": "sapper",
+      "set": "sapper.common",
+      "quality": "common",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.sapper.common@wide.glb",
+          "sha256": "97cd24d765086f55fb954a4f377b0112aa9cb7e95ac00c113f106ed55e209ac7",
+          "bytes": 13444
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.sapper.common@narrow.glb",
+          "sha256": "98418e21278c0f4fe412d3df1729ec6e79534250312f1c75326ac82ebd38bfe0",
+          "bytes": 13466
+        }
+      }
+    },
+    "boots.sapper.rare": {
+      "slot": "boots",
+      "label": "Sapper overboots (rare)",
+      "family": "sapper",
+      "set": "sapper.rare",
+      "quality": "rare",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.sapper.rare@wide.glb",
+          "sha256": "994140f1a57a5b6ee77081108c3594ffb66eb2181faa25fc58238ffcde83de64",
+          "bytes": 16687
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.sapper.rare@narrow.glb",
+          "sha256": "edae814842efda75544b07b049ddfe7406ffd5550cd77386c66cbd80a6e1bcce",
+          "bytes": 16675
+        }
+      }
+    },
+    "boots.sapper.superior": {
+      "slot": "boots",
+      "label": "Sapper overboots (superior)",
+      "family": "sapper",
+      "set": "sapper.superior",
+      "quality": "superior",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.sapper.superior@wide.glb",
+          "sha256": "f1bd2a7e9b80da5d95ce9772b8399aafcedcb024005a44c4274b7a55ba99e81f",
+          "bytes": 17709
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.sapper.superior@narrow.glb",
+          "sha256": "61ba4db4d0889a02c424e518684ea63b3a152b88e1c2fc43cdbef516c6626156",
+          "bytes": 17720
+        }
+      }
+    },
+    "boots.sapper.uncommon": {
+      "slot": "boots",
+      "label": "Sapper overboots (uncommon)",
+      "family": "sapper",
+      "set": "sapper.uncommon",
+      "quality": "uncommon",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/boots.sapper.uncommon@wide.glb",
+          "sha256": "a0f8d008ad90690e891ac82d9a95b943d2b1fbb93df73fe461ab7a3833325eab",
+          "bytes": 15080
+        },
+        "narrow": {
+          "file": "parts/arsenal/boots.sapper.uncommon@narrow.glb",
+          "sha256": "9166e4b4571489203a2552900902ac3c942f8eb862b53e4b4f24193dc4fb4359",
+          "bytes": 15060
+        }
+      }
+    },
+    "gloves.cordon.common": {
+      "slot": "gloves",
+      "label": "Cordon forearm guards (common)",
+      "family": "cordon",
+      "set": "cordon.common",
+      "quality": "common",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.cordon.common@wide.glb",
+          "sha256": "0bade6d34c82688fb30699e59778a0f239103614693aa689662070132788bdc0",
+          "bytes": 19427
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.cordon.common@narrow.glb",
+          "sha256": "c48751f34c5253eeb6f7e77896e9edf2cb36d675d59937ad8c129cdffd43a199",
+          "bytes": 19443
+        }
+      }
+    },
+    "gloves.cordon.rare": {
+      "slot": "gloves",
+      "label": "Cordon forearm guards (rare)",
+      "family": "cordon",
+      "set": "cordon.rare",
+      "quality": "rare",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.cordon.rare@wide.glb",
+          "sha256": "f6d5ca83661a2296db62440f1eed42502cd32fe161102ab0621a973ecfd5fd55",
+          "bytes": 25287
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.cordon.rare@narrow.glb",
+          "sha256": "b13f1582c2afa7cebabce2e8e4e7b34c65634ca486c581263780d381b8dd9cf7",
+          "bytes": 25363
+        }
+      }
+    },
+    "gloves.cordon.superior": {
+      "slot": "gloves",
+      "label": "Cordon forearm guards (superior)",
+      "family": "cordon",
+      "set": "cordon.superior",
+      "quality": "superior",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.cordon.superior@wide.glb",
+          "sha256": "c34d3ccd2b7ac385c0c9e0ac41e45b91ef257f585e347209e81b0561b56482d7",
+          "bytes": 26593
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.cordon.superior@narrow.glb",
+          "sha256": "1361a90ce27183233c49dd0a5d4aa0d3c96c6801c539585688129edba6fdc516",
+          "bytes": 26704
+        }
+      }
+    },
+    "gloves.cordon.uncommon": {
+      "slot": "gloves",
+      "label": "Cordon forearm guards (uncommon)",
+      "family": "cordon",
+      "set": "cordon.uncommon",
+      "quality": "uncommon",
+      "weight": "medium",
+      "palette": {
+        "suit_primary": "#646b47",
+        "suit_secondary": "#3d4237",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.cordon.uncommon@wide.glb",
+          "sha256": "0e08f2f61e4e0af555c9266a1e6be1a6116c0e9df436376fc26618fd06ead9cb",
+          "bytes": 22572
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.cordon.uncommon@narrow.glb",
+          "sha256": "a0d6f769929ed76257bcaa80858da8541c032b28cf11bb423e3e57d48c64c482",
+          "bytes": 22618
+        }
+      }
+    },
+    "gloves.picket.common": {
+      "slot": "gloves",
+      "label": "Picket gloves (common)",
+      "family": "picket",
+      "set": "picket.common",
+      "quality": "common",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.picket.common@wide.glb",
+          "sha256": "99d2131b24281fc0c6dc3a1b5438db90ad684f4e652e6d2a89dbb883e6da6337",
+          "bytes": 21479
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.picket.common@narrow.glb",
+          "sha256": "c9a7a2607acf5db4393d8891aaa18f97d9615a58600f54472ad5744129757008",
+          "bytes": 21453
+        }
+      }
+    },
+    "gloves.picket.rare": {
+      "slot": "gloves",
+      "label": "Picket gloves (rare)",
+      "family": "picket",
+      "set": "picket.rare",
+      "quality": "rare",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "dark": "#1b1d21",
+        "emit": "#ffc470"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.picket.rare@wide.glb",
+          "sha256": "5161a88529a1ea98d74e0f69bf6d13830b5ed9d151d8a682bb982c644f4d0258",
+          "bytes": 24417
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.picket.rare@narrow.glb",
+          "sha256": "7e1a695c2c19e51076ea85b62427503b5fa2602c755497e89a58ee481831a3b8",
+          "bytes": 24419
+        }
+      }
+    },
+    "gloves.picket.superior": {
+      "slot": "gloves",
+      "label": "Picket gloves (superior)",
+      "family": "picket",
+      "set": "picket.superior",
+      "quality": "superior",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21",
+        "emit": "#ffc470"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.picket.superior@wide.glb",
+          "sha256": "ffac84b7da4132ac249123a9447a6413bc7871f030c66abfb432c1aa51454ea9",
+          "bytes": 26044
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.picket.superior@narrow.glb",
+          "sha256": "6b89a0cee540828ff218accce627bf3431975052c1ad2bc75b8ee291d3e641b6",
+          "bytes": 26069
+        }
+      }
+    },
+    "gloves.picket.uncommon": {
+      "slot": "gloves",
+      "label": "Picket gloves (uncommon)",
+      "family": "picket",
+      "set": "picket.uncommon",
+      "quality": "uncommon",
+      "weight": "light",
+      "palette": {
+        "suit_primary": "#a08d68",
+        "suit_secondary": "#5b5a48",
+        "metal": "#4a5059",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.picket.uncommon@wide.glb",
+          "sha256": "27678e834c3d1853e977a2639c0e805201fee68f454de24e37f7383d5e2e722e",
+          "bytes": 22917
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.picket.uncommon@narrow.glb",
+          "sha256": "a35fdf31d241f8bac02ee9b5d34eabe3647af9eb46fbcd2145b49b5f078f8363",
+          "bytes": 22913
+        }
+      }
+    },
+    "gloves.sapper.common": {
+      "slot": "gloves",
+      "label": "Sapper gauntlets (common)",
+      "family": "sapper",
+      "set": "sapper.common",
+      "quality": "common",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.sapper.common@wide.glb",
+          "sha256": "b07eb7e00dd8134193c80d76d29f7468d3219c5d77330c435cfce23a67b1bf03",
+          "bytes": 20487
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.sapper.common@narrow.glb",
+          "sha256": "321ed8b6d89201a78840f903492d65f5f803dadaff28d36a9940eec574579c33",
+          "bytes": 20927
+        }
+      }
+    },
+    "gloves.sapper.rare": {
+      "slot": "gloves",
+      "label": "Sapper gauntlets (rare)",
+      "family": "sapper",
+      "set": "sapper.rare",
+      "quality": "rare",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.sapper.rare@wide.glb",
+          "sha256": "9860a2c6ca49c4ffa14797ca8f80b3976b81b8b5f328a75534ddf63673645098",
+          "bytes": 24511
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.sapper.rare@narrow.glb",
+          "sha256": "1fee35742c61a098c066b0cb5960774c89f555bc5acca2d55fcae8f896b86ab6",
+          "bytes": 24925
+        }
+      }
+    },
+    "gloves.sapper.superior": {
+      "slot": "gloves",
+      "label": "Sapper gauntlets (superior)",
+      "family": "sapper",
+      "set": "sapper.superior",
+      "quality": "superior",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.sapper.superior@wide.glb",
+          "sha256": "12c96772eae38419370ae78c97e56647846c5a37df81a3e9f515f7358f6a5100",
+          "bytes": 25586
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.sapper.superior@narrow.glb",
+          "sha256": "152808a55c7f1e08a49b4fc085c355c0d9c4294f9aa6b967ca90f088583598dd",
+          "bytes": 26047
+        }
+      }
+    },
+    "gloves.sapper.uncommon": {
+      "slot": "gloves",
+      "label": "Sapper gauntlets (uncommon)",
+      "family": "sapper",
+      "set": "sapper.uncommon",
+      "quality": "uncommon",
+      "weight": "heavy",
+      "palette": {
+        "suit_primary": "#6f7b86",
+        "suit_secondary": "#2e3238",
+        "accent": "#b4531f",
+        "metal": "#8d949c",
+        "dark": "#1b1d21"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "cloth",
+        "accent": "plastic_colour",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/gloves.sapper.uncommon@wide.glb",
+          "sha256": "04326b574c2ec384b561dcc9380d3c3b6386226385ad8ce581b38b172f69293e",
+          "bytes": 22530
+        },
+        "narrow": {
+          "file": "parts/arsenal/gloves.sapper.uncommon@narrow.glb",
+          "sha256": "c35d894f27893be6192fa78633d316212366865f98b1d59df3381c19296e479d",
+          "bytes": 22935
+        }
+      }
+    },
+    "uniform.garrison.common": {
+      "slot": "uniform",
+      "label": "Garrison fatigues (common)",
+      "family": "garrison",
+      "set": "garrison.common",
+      "quality": "common",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms", "forearms", "hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/uniform.garrison.common@wide.glb",
+          "sha256": "351744b2f9496ac03fb0bc70103d57f6f97a161ab790a4619dc03e4e220c1896",
+          "bytes": 27296
+        },
+        "narrow": {
+          "file": "parts/arsenal/uniform.garrison.common@narrow.glb",
+          "sha256": "79ed49ead9436413a994b3efb11e8b0c0c066f226c942dbf664e242ac44c553d",
+          "bytes": 28639
+        }
+      }
+    },
+    "uniform.garrison.rare": {
+      "slot": "uniform",
+      "label": "Garrison fatigues (rare)",
+      "family": "garrison",
+      "set": "garrison.rare",
+      "quality": "rare",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms", "forearms", "hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/uniform.garrison.rare@wide.glb",
+          "sha256": "2358fd584d8c9ec062f1bfecb39b58b922dca38076ee80fcf5b8d90ed60d1e85",
+          "bytes": 31068
+        },
+        "narrow": {
+          "file": "parts/arsenal/uniform.garrison.rare@narrow.glb",
+          "sha256": "3dab9cf98778f846c3fbd9f90f3c7e183f2dc09c849b53df8724ce3a6677d388",
+          "bytes": 32451
+        }
+      }
+    },
+    "uniform.garrison.superior": {
+      "slot": "uniform",
+      "label": "Garrison fatigues (superior)",
+      "family": "garrison",
+      "set": "garrison.superior",
+      "quality": "superior",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms", "forearms", "hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/uniform.garrison.superior@wide.glb",
+          "sha256": "274df93902798c23b247518acb2464d9fc40e7e81d63b8a8ec11f25c5e8b1f46",
+          "bytes": 31736
+        },
+        "narrow": {
+          "file": "parts/arsenal/uniform.garrison.superior@narrow.glb",
+          "sha256": "48203f429d51f4fed4063938994d0f55a25de4ec05d2dd29a71a480154ad2162",
+          "bytes": 33115
+        }
+      }
+    },
+    "uniform.garrison.uncommon": {
+      "slot": "uniform",
+      "label": "Garrison fatigues (uncommon)",
+      "family": "garrison",
+      "set": "garrison.uncommon",
+      "quality": "uncommon",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms", "forearms", "hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/uniform.garrison.uncommon@wide.glb",
+          "sha256": "3bd2968846a7dbdd63b2209ebec9e0b51debd40be5cfb141da1cd060a5e66c20",
+          "bytes": 28368
+        },
+        "narrow": {
+          "file": "parts/arsenal/uniform.garrison.uncommon@narrow.glb",
+          "sha256": "ae89a956f7be9272ce77b06dfa0bab2697d1dcab4a0bc7a832ada98af9911748",
+          "bytes": 29736
+        }
+      }
+    },
+    "uniform.liner.common": {
+      "slot": "uniform",
+      "label": "Armour liner (common)",
+      "family": "liner",
+      "set": "liner.common",
+      "quality": "common",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#39435c",
+        "suit_secondary": "#232a3d"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "rubber",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "plastic_dark"
+      },
+      "covers": ["torso", "hips", "upperArms", "forearms", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/uniform.liner.common@wide.glb",
+          "sha256": "e633fb3614cb2310126d781e31397920712095afcea6b691674cdf52c0137725",
+          "bytes": 29958
+        },
+        "narrow": {
+          "file": "parts/arsenal/uniform.liner.common@narrow.glb",
+          "sha256": "28176972bc6039e3464993d33418b4a30f494fd46847bcc4ccf48d97cd17d21f",
+          "bytes": 31386
+        }
+      }
+    },
+    "uniform.liner.rare": {
+      "slot": "uniform",
+      "label": "Armour liner (rare)",
+      "family": "liner",
+      "set": "liner.rare",
+      "quality": "rare",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#39435c",
+        "suit_secondary": "#232a3d",
+        "accent": "#7f8bb0"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "rubber",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "plastic_dark"
+      },
+      "covers": ["torso", "hips", "upperArms", "forearms", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/uniform.liner.rare@wide.glb",
+          "sha256": "ea98519a75d025b4999c000309ab1c94302cf258d818dbb7184fa43b323e7cc3",
+          "bytes": 38451
+        },
+        "narrow": {
+          "file": "parts/arsenal/uniform.liner.rare@narrow.glb",
+          "sha256": "1c99428ddbf7bc3be4334df17f5ebaac26347989a27a1ccf34e62555da07308a",
+          "bytes": 39530
+        }
+      }
+    },
+    "uniform.liner.superior": {
+      "slot": "uniform",
+      "label": "Armour liner (superior)",
+      "family": "liner",
+      "set": "liner.superior",
+      "quality": "superior",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#39435c",
+        "suit_secondary": "#232a3d",
+        "accent": "#7f8bb0",
+        "emit": "#7fdcff"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "rubber",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "plastic_dark"
+      },
+      "covers": ["torso", "hips", "upperArms", "forearms", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/uniform.liner.superior@wide.glb",
+          "sha256": "28f0151bc6becd3104bf7e2db6c33c89c42d50ff1caf73f9f3be8a2ad3cf44be",
+          "bytes": 40342
+        },
+        "narrow": {
+          "file": "parts/arsenal/uniform.liner.superior@narrow.glb",
+          "sha256": "959a22a92ca4f964d53d25361a506fce1e97423089d4f22c5c4edf556c880c4d",
+          "bytes": 41438
+        }
+      }
+    },
+    "uniform.liner.uncommon": {
+      "slot": "uniform",
+      "label": "Armour liner (uncommon)",
+      "family": "liner",
+      "set": "liner.uncommon",
+      "quality": "uncommon",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#39435c",
+        "suit_secondary": "#232a3d",
+        "accent": "#7f8bb0"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "rubber",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "plastic_dark"
+      },
+      "covers": ["torso", "hips", "upperArms", "forearms", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/uniform.liner.uncommon@wide.glb",
+          "sha256": "379642712b4964208d539c5394460b9e4af7b248e823763e6012c7643cc4046c",
+          "bytes": 33998
+        },
+        "narrow": {
+          "file": "parts/arsenal/uniform.liner.uncommon@narrow.glb",
+          "sha256": "28ac6f7e52e0416e8df6e4e7bd0416fdc552d8c29fa43ca83435374077038eca",
+          "bytes": 35115
+        }
+      }
+    },
+    "wear.back.garrison.common": {
+      "slot": "back",
+      "label": "Garrison haversack (common)",
+      "family": "garrison",
+      "set": "garrison.common",
+      "quality": "common",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/wear.back.garrison.common@all.glb",
+          "sha256": "61ad79eb77fa35cba70d9ae11f0fc1372290f50ce996f2aa2870a935c66e536e",
+          "bytes": 8805
+        }
+      }
+    },
+    "wear.back.garrison.rare": {
+      "slot": "back",
+      "label": "Garrison haversack (rare)",
+      "family": "garrison",
+      "set": "garrison.rare",
+      "quality": "rare",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "metal": "#8d949c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/wear.back.garrison.rare@all.glb",
+          "sha256": "762b4d843d70a552b5bc9408a320b8934fcef238f629a80d15f50f51ce9483dd",
+          "bytes": 14756
+        }
+      }
+    },
+    "wear.back.garrison.superior": {
+      "slot": "back",
+      "label": "Garrison haversack (superior)",
+      "family": "garrison",
+      "set": "garrison.superior",
+      "quality": "superior",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "metal": "#8d949c",
+        "dark": "#2a2723",
+        "emit": "#ffc470"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/wear.back.garrison.superior@all.glb",
+          "sha256": "85c5fb65d0587ca6372ab0bb9eeee7e535c6f71dd8e6f3a8828d04f235e93f76",
+          "bytes": 16994
+        }
+      }
+    },
+    "wear.back.garrison.uncommon": {
+      "slot": "back",
+      "label": "Garrison haversack (uncommon)",
+      "family": "garrison",
+      "set": "garrison.uncommon",
+      "quality": "uncommon",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "all": {
+          "file": "parts/arsenal/wear.back.garrison.uncommon@all.glb",
+          "sha256": "6b3da0f519e2461dd996a0d8d43b69f743d7da6eb6afc7495d853111dac0fc64",
+          "bytes": 11408
+        }
+      }
+    },
+    "wear.belt.garrison.common": {
+      "slot": "belt",
+      "label": "Garrison webbing belt (common)",
+      "family": "garrison",
+      "set": "garrison.common",
+      "quality": "common",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "metal": "#8d949c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.belt.garrison.common@wide.glb",
+          "sha256": "6fc399a00b4fbf369f08bde88773d725398c8b823cddcf94711fc432baca840e",
+          "bytes": 9942
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.belt.garrison.common@narrow.glb",
+          "sha256": "ec1e0a9cfceb7dcc0d4bad109026f1befce2c3b0a4d00f9f6a8aa9f3ac614edc",
+          "bytes": 9957
+        }
+      }
+    },
+    "wear.belt.garrison.rare": {
+      "slot": "belt",
+      "label": "Garrison webbing belt (rare)",
+      "family": "garrison",
+      "set": "garrison.rare",
+      "quality": "rare",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "metal": "#8d949c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.belt.garrison.rare@wide.glb",
+          "sha256": "d64436031c14608993c8211b45d7633e9574892b5eebd0888240b9ea98d5d825",
+          "bytes": 15628
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.belt.garrison.rare@narrow.glb",
+          "sha256": "c821249de45b0494272320827e7b9a5d642fda99f6de63d47270d4a2082bcec2",
+          "bytes": 15620
+        }
+      }
+    },
+    "wear.belt.garrison.superior": {
+      "slot": "belt",
+      "label": "Garrison webbing belt (superior)",
+      "family": "garrison",
+      "set": "garrison.superior",
+      "quality": "superior",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "metal": "#8d949c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.belt.garrison.superior@wide.glb",
+          "sha256": "fc0def9bd8fe970b537c8a5cac5a44849460273c506e3267a41aceb15f2ec986",
+          "bytes": 17283
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.belt.garrison.superior@narrow.glb",
+          "sha256": "b3f2911543e26fc2598806ea8578f4d237823ff31447e0afa97fdaada07ba5b4",
+          "bytes": 17274
+        }
+      }
+    },
+    "wear.belt.garrison.uncommon": {
+      "slot": "belt",
+      "label": "Garrison webbing belt (uncommon)",
+      "family": "garrison",
+      "set": "garrison.uncommon",
+      "quality": "uncommon",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "metal": "#8d949c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.belt.garrison.uncommon@wide.glb",
+          "sha256": "46240ac03672b528268a557959cea54e8d7fc747a4f8a81bacb9712cbb8954f6",
+          "bytes": 12508
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.belt.garrison.uncommon@narrow.glb",
+          "sha256": "2f3bdf9a9b5b7774df8c5b4fa54173bd1910c62aa448947f0eb7c6c878b7c1f9",
+          "bytes": 12505
+        }
+      }
+    },
+    "wear.boots.garrison.common": {
+      "slot": "boots",
+      "label": "Garrison combat boots (common)",
+      "family": "garrison",
+      "set": "garrison.common",
+      "quality": "common",
+      "weight": "cloth",
+      "palette": {
+        "suit_secondary": "#4c4f3c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.boots.garrison.common@wide.glb",
+          "sha256": "a8e20789317f546cc61f5445e07c7885202bf0ce29f25b90b6a83d15f8d2182c",
+          "bytes": 13977
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.boots.garrison.common@narrow.glb",
+          "sha256": "856d3fb83b7f5cd98dea3ca514fd601ab78e13cbd5dd68e12f861ae4e22ce34f",
+          "bytes": 14001
+        }
+      }
+    },
+    "wear.boots.garrison.rare": {
+      "slot": "boots",
+      "label": "Garrison combat boots (rare)",
+      "family": "garrison",
+      "set": "garrison.rare",
+      "quality": "rare",
+      "weight": "cloth",
+      "palette": {
+        "suit_secondary": "#4c4f3c",
+        "metal": "#8d949c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.boots.garrison.rare@wide.glb",
+          "sha256": "1dff530911b6033d41ca05c1d56d4f22ad8c3781cc76edd4a343a5db2ed64d2b",
+          "bytes": 17911
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.boots.garrison.rare@narrow.glb",
+          "sha256": "0dc3dbda1fdbe3374e0e16cdbe21d8f282852eaccefa31190084ed2e8f95f861",
+          "bytes": 17951
+        }
+      }
+    },
+    "wear.boots.garrison.superior": {
+      "slot": "boots",
+      "label": "Garrison combat boots (superior)",
+      "family": "garrison",
+      "set": "garrison.superior",
+      "quality": "superior",
+      "weight": "cloth",
+      "palette": {
+        "suit_secondary": "#4c4f3c",
+        "metal": "#8d949c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.boots.garrison.superior@wide.glb",
+          "sha256": "03bc04f2dd474321706818ea94381a43e1f1d9ae15585c7e268863426a848c06",
+          "bytes": 19375
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.boots.garrison.superior@narrow.glb",
+          "sha256": "32185f62b801a4ee3e6c68cc43cdecf2da4d1031edd36a0de64a744ff13630ac",
+          "bytes": 19410
+        }
+      }
+    },
+    "wear.boots.garrison.uncommon": {
+      "slot": "boots",
+      "label": "Garrison combat boots (uncommon)",
+      "family": "garrison",
+      "set": "garrison.uncommon",
+      "quality": "uncommon",
+      "weight": "cloth",
+      "palette": {
+        "suit_secondary": "#4c4f3c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["feet"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.boots.garrison.uncommon@wide.glb",
+          "sha256": "bc6937e80828be2140a81ceb0c23bddbc2d4b904bd25508bdbcb6634cd89e355",
+          "bytes": 15583
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.boots.garrison.uncommon@narrow.glb",
+          "sha256": "9b77c2991c21265d72ce49452dc0bc1a8fae79e28351a90be01b405e227a504d",
+          "bytes": 15612
+        }
+      }
+    },
+    "wear.chest.garrison.common": {
+      "slot": "chest",
+      "label": "Garrison field jacket (common)",
+      "family": "garrison",
+      "set": "garrison.common",
+      "quality": "common",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.chest.garrison.common@wide.glb",
+          "sha256": "9b2cbad7a990a8c0068c9a3f33e913008967178f6c93aef0ce8a52dcc0256896",
+          "bytes": 34583
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.chest.garrison.common@narrow.glb",
+          "sha256": "9fcdf91d2922c997c46f035131b63aee67045c008c6574b0a2d0530fcf9dc3cb",
+          "bytes": 35746
+        }
+      }
+    },
+    "wear.chest.garrison.rare": {
+      "slot": "chest",
+      "label": "Garrison field jacket (rare)",
+      "family": "garrison",
+      "set": "garrison.rare",
+      "quality": "rare",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.chest.garrison.rare@wide.glb",
+          "sha256": "6e5f1ccffaea2dcd6f758bf70cb27bf40ddf933d87dc04d8028aba08926390dc",
+          "bytes": 43005
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.chest.garrison.rare@narrow.glb",
+          "sha256": "4a30a25c57b6d711d1ea847fbfdf04114a6674f4f5433ca721b53e0557711e9c",
+          "bytes": 44325
+        }
+      }
+    },
+    "wear.chest.garrison.superior": {
+      "slot": "chest",
+      "label": "Garrison field jacket (superior)",
+      "family": "garrison",
+      "set": "garrison.superior",
+      "quality": "superior",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.chest.garrison.superior@wide.glb",
+          "sha256": "b1b93bc8b3501e5747e89ff798f06792a17dd2eb08039df98da1da978f9f2b5a",
+          "bytes": 48247
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.chest.garrison.superior@narrow.glb",
+          "sha256": "ad47d804b54584d3db280b93855f33168b0e0be85a7c12317ab0e777a75cc8cd",
+          "bytes": 49434
+        }
+      }
+    },
+    "wear.chest.garrison.uncommon": {
+      "slot": "chest",
+      "label": "Garrison field jacket (uncommon)",
+      "family": "garrison",
+      "set": "garrison.uncommon",
+      "quality": "uncommon",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["torso", "upperArms", "forearms"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.chest.garrison.uncommon@wide.glb",
+          "sha256": "87be617bac308512f62a989b0cc9161f00cf52197034db501359937e5073dcc1",
+          "bytes": 36940
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.chest.garrison.uncommon@narrow.glb",
+          "sha256": "be7636b98e3f5d51bc5a67c8d7543f5f2b5077a6922c13355a30567a38a45a5f",
+          "bytes": 38068
+        }
+      }
+    },
+    "wear.gloves.garrison.common": {
+      "slot": "gloves",
+      "label": "Garrison leather gloves (common)",
+      "family": "garrison",
+      "set": "garrison.common",
+      "quality": "common",
+      "weight": "cloth",
+      "palette": {
+        "suit_secondary": "#4c4f3c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.gloves.garrison.common@wide.glb",
+          "sha256": "6903220daa3d987b5c8c1d3f74b50edf346c7014ee3f0f883fc27c7bd312e609",
+          "bytes": 10587
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.gloves.garrison.common@narrow.glb",
+          "sha256": "85d003165ea7d0b3ff59b4c1b9feff6506957e5b8d90642e04312c16a5301e94",
+          "bytes": 10589
+        }
+      }
+    },
+    "wear.gloves.garrison.rare": {
+      "slot": "gloves",
+      "label": "Garrison leather gloves (rare)",
+      "family": "garrison",
+      "set": "garrison.rare",
+      "quality": "rare",
+      "weight": "cloth",
+      "palette": {
+        "suit_secondary": "#4c4f3c",
+        "metal": "#8d949c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.gloves.garrison.rare@wide.glb",
+          "sha256": "a70df782901982267e11c6b67afdaa726a87478b8687bd4cb0ce93b56bdff6bb",
+          "bytes": 15903
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.gloves.garrison.rare@narrow.glb",
+          "sha256": "06616f1885448fb1ebdee8fd4b8354ab7d796b57df3c1b5ae5e92e4faef6a487",
+          "bytes": 15907
+        }
+      }
+    },
+    "wear.gloves.garrison.superior": {
+      "slot": "gloves",
+      "label": "Garrison leather gloves (superior)",
+      "family": "garrison",
+      "set": "garrison.superior",
+      "quality": "superior",
+      "weight": "cloth",
+      "palette": {
+        "suit_secondary": "#4c4f3c",
+        "metal": "#8d949c",
+        "dark": "#2a2723",
+        "emit": "#ffc470"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.gloves.garrison.superior@wide.glb",
+          "sha256": "a68bc0f1d09729cab300345cd311fcdd6c9ec5ef78e279a646c660038b00acb3",
+          "bytes": 17705
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.gloves.garrison.superior@narrow.glb",
+          "sha256": "2c169acd89c6d2d7d47b286d97df26d5499fc09e3fdf2e220ee9b5404e0f9d83",
+          "bytes": 17704
+        }
+      }
+    },
+    "wear.gloves.garrison.uncommon": {
+      "slot": "gloves",
+      "label": "Garrison leather gloves (uncommon)",
+      "family": "garrison",
+      "set": "garrison.uncommon",
+      "quality": "uncommon",
+      "weight": "cloth",
+      "palette": {
+        "suit_secondary": "#4c4f3c",
+        "metal": "#8d949c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hands"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.gloves.garrison.uncommon@wide.glb",
+          "sha256": "84b97ab6f4a45350c4ca165f1c01de87aaa7f369c8a11adaf688a5bf6e498473",
+          "bytes": 13755
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.gloves.garrison.uncommon@narrow.glb",
+          "sha256": "988844e1d72fe9ff92e99b513f8d0344ecc2eb37b50ce92ce40ef387bdd2308c",
+          "bytes": 13759
+        }
+      }
+    },
+    "wear.hat.garrison.common": {
+      "slot": "helmet",
+      "label": "Garrison patrol cap (common)",
+      "family": "garrison",
+      "set": "garrison.common",
+      "quality": "common",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "hair_mode": "cap",
+      "files": {
+        "all": {
+          "file": "parts/arsenal/wear.hat.garrison.common@all.glb",
+          "sha256": "4ad55ed6cf957f103a4b536aad2f4d24246e9689ac139fd81ead055800c19ace",
+          "bytes": 6618
+        }
+      }
+    },
+    "wear.hat.garrison.rare": {
+      "slot": "helmet",
+      "label": "Garrison patrol cap (rare)",
+      "family": "garrison",
+      "set": "garrison.rare",
+      "quality": "rare",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "hair_mode": "cap",
+      "files": {
+        "all": {
+          "file": "parts/arsenal/wear.hat.garrison.rare@all.glb",
+          "sha256": "20ce25ac8fbe1c7ee0c8f8776645e82c45ccf44e1446272202f50e8c31fbf6cf",
+          "bytes": 12178
+        }
+      }
+    },
+    "wear.hat.garrison.superior": {
+      "slot": "helmet",
+      "label": "Garrison patrol cap (superior)",
+      "family": "garrison",
+      "set": "garrison.superior",
+      "quality": "superior",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "metal": "#8d949c",
+        "dark": "#2a2723",
+        "emit": "#ffc470"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "hair_mode": "cap",
+      "files": {
+        "all": {
+          "file": "parts/arsenal/wear.hat.garrison.superior@all.glb",
+          "sha256": "b79dd7b09c382cbef0934c618a4e5e940e365c5c69b6c0e6213b45b7fd32efb0",
+          "bytes": 18262
+        }
+      }
+    },
+    "wear.hat.garrison.uncommon": {
+      "slot": "helmet",
+      "label": "Garrison patrol cap (uncommon)",
+      "family": "garrison",
+      "set": "garrison.uncommon",
+      "quality": "uncommon",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "hair_mode": "cap",
+      "files": {
+        "all": {
+          "file": "parts/arsenal/wear.hat.garrison.uncommon@all.glb",
+          "sha256": "ad3bf4c3bf53888d0282ec7a1d9f1bd352205ed1fee5a87501f646c7e4791e66",
+          "bytes": 10071
+        }
+      }
+    },
+    "wear.legs.garrison.common": {
+      "slot": "legs",
+      "label": "Garrison field trousers (common)",
+      "family": "garrison",
+      "set": "garrison.common",
+      "quality": "common",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.legs.garrison.common@wide.glb",
+          "sha256": "4fbe8b94d76b44bd104b73b16f818ef82a666b87bd02190c440769d4aabd458b",
+          "bytes": 17602
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.legs.garrison.common@narrow.glb",
+          "sha256": "d30f4452d305b18904b8a846751d7c33ecc1f46d3c05d042d7844d3d067f4283",
+          "bytes": 17570
+        }
+      }
+    },
+    "wear.legs.garrison.rare": {
+      "slot": "legs",
+      "label": "Garrison field trousers (rare)",
+      "family": "garrison",
+      "set": "garrison.rare",
+      "quality": "rare",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.legs.garrison.rare@wide.glb",
+          "sha256": "f3ceb7253d5f6352e9535f3196f6d949a29e342a9ae135f753de674c43fe616d",
+          "bytes": 25476
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.legs.garrison.rare@narrow.glb",
+          "sha256": "b81c3862b97c8ee5c8e0f552cce6e36afd1657eca1027c54de15959841cf0a9f",
+          "bytes": 25438
+        }
+      }
+    },
+    "wear.legs.garrison.superior": {
+      "slot": "legs",
+      "label": "Garrison field trousers (superior)",
+      "family": "garrison",
+      "set": "garrison.superior",
+      "quality": "superior",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "metal": "#8d949c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.legs.garrison.superior@wide.glb",
+          "sha256": "9dc490201994eb09e3e9bc0df9609ff617a0d83dab3da17e6215a0bd5794e31f",
+          "bytes": 26993
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.legs.garrison.superior@narrow.glb",
+          "sha256": "fd9937825b1de9218a94901510d8b357092cb645cc8b77a438bac813e94a4a44",
+          "bytes": 26956
+        }
+      }
+    },
+    "wear.legs.garrison.uncommon": {
+      "slot": "legs",
+      "label": "Garrison field trousers (uncommon)",
+      "family": "garrison",
+      "set": "garrison.uncommon",
+      "quality": "uncommon",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "covers": ["hips", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.legs.garrison.uncommon@wide.glb",
+          "sha256": "5e13bc7db0600e4b20307c4883fcaf9ac3607449dfdfba83c11a3b9ff9a57951",
+          "bytes": 22017
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.legs.garrison.uncommon@narrow.glb",
+          "sha256": "edc61cc72ec01dc979aef1e6ce6829734cfd6786cbc8f9e880029d1d37f4cb10",
+          "bytes": 21997
+        }
+      }
+    },
+    "wear.shoulders.garrison.common": {
+      "slot": "shoulders",
+      "label": "Garrison shoulder pads (common)",
+      "family": "garrison",
+      "set": "garrison.common",
+      "quality": "common",
+      "weight": "cloth",
+      "palette": {
+        "suit_secondary": "#4c4f3c",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.shoulders.garrison.common@wide.glb",
+          "sha256": "49e341b4d99cbb083bc91d099f4e1cce4619adab54a0cc343737962be8d127a2",
+          "bytes": 7745
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.shoulders.garrison.common@narrow.glb",
+          "sha256": "8ef464c7a4d54a3f075334c388ef38e91e3017423da57f929427e69156524a2b",
+          "bytes": 7692
+        }
+      }
+    },
+    "wear.shoulders.garrison.rare": {
+      "slot": "shoulders",
+      "label": "Garrison shoulder pads (rare)",
+      "family": "garrison",
+      "set": "garrison.rare",
+      "quality": "rare",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.shoulders.garrison.rare@wide.glb",
+          "sha256": "e222791b0c330c6832a5e528f7e9f5314f2598e06975978149027ece31e09af3",
+          "bytes": 13252
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.shoulders.garrison.rare@narrow.glb",
+          "sha256": "3d7e21005450e323964c8bf02eb22b79ab1caec2c20c504cf45ea4187fc9de95",
+          "bytes": 13260
+        }
+      }
+    },
+    "wear.shoulders.garrison.superior": {
+      "slot": "shoulders",
+      "label": "Garrison shoulder pads (superior)",
+      "family": "garrison",
+      "set": "garrison.superior",
+      "quality": "superior",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.shoulders.garrison.superior@wide.glb",
+          "sha256": "9b6680002ddf129b253ca4ccf294a9164cc3e2dfca0b00ddd48fc67a1322cd33",
+          "bytes": 14844
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.shoulders.garrison.superior@narrow.glb",
+          "sha256": "0676f8d06d01cfbc917c8a4388c7d59fb4a134e0736c836501889289fa1b3851",
+          "bytes": 14802
+        }
+      }
+    },
+    "wear.shoulders.garrison.uncommon": {
+      "slot": "shoulders",
+      "label": "Garrison shoulder pads (uncommon)",
+      "family": "garrison",
+      "set": "garrison.uncommon",
+      "quality": "uncommon",
+      "weight": "cloth",
+      "palette": {
+        "suit_primary": "#77785a",
+        "suit_secondary": "#4c4f3c",
+        "accent": "#b58a2e",
+        "dark": "#2a2723"
+      },
+      "families": {
+        "suit_primary": "cloth",
+        "suit_secondary": "cloth",
+        "accent": "cloth",
+        "metal": "plastic",
+        "dark": "rubber"
+      },
+      "files": {
+        "wide": {
+          "file": "parts/arsenal/wear.shoulders.garrison.uncommon@wide.glb",
+          "sha256": "d6b70e0daf162bb0b749ee487b47dba27a46e2ac0224cf822c3d16d4c015e754",
+          "bytes": 9813
+        },
+        "narrow": {
+          "file": "parts/arsenal/wear.shoulders.garrison.uncommon@narrow.glb",
+          "sha256": "636f351a36d207dce7db202898082a4fe7345c9e751e80aad4405d7b70d4a65b",
+          "bytes": 9778
+        }
+      }
+    }
+  }
+}

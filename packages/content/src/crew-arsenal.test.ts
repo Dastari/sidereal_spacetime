@@ -1,0 +1,91 @@
+import { expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import {
+  ARSENAL_CATALOGUES,
+  ARSENAL_KITS,
+  ARSENAL_PARTS,
+  ARSENAL_WEARABLES,
+  arsenalPackUrl,
+} from "./crew-arsenal";
+import { CREW_STUDY, crewStudyEquipment, crewStudyUrl } from "./crew-study";
+import { crewWardrobeItem, evaRating, evaSuitCheck } from "./crew-wardrobe";
+import { INVENTORY_DEFINITIONS } from "./inventory";
+import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
+
+const worn = (set: string) =>
+  ARSENAL_WEARABLES.filter((w) => w.set === set).map((w) => ({
+    slot: w.slot,
+    id: `wardrobe-${w.id}`,
+  }));
+const sets = [...new Set(ARSENAL_WEARABLES.map((w) => w.set))];
+
+it("ships every pack that a catalogue names, unchanged", () => {
+  const seen = new Set<string>();
+  for (const { parts } of ARSENAL_CATALOGUES)
+    for (const [id, part] of Object.entries(parts)) {
+      expect(seen.has(id), id).toBe(false);
+      seen.add(id);
+      for (const file of Object.values(part.files)) {
+        const url = arsenalPackUrl(file.file)!;
+        expect(crewStudyUrl(file.file)).toBe(url);
+        const pack = readFileSync(
+          new URL(
+            "../../../assets/runtime" + url.slice("/assets".length),
+            import.meta.url,
+          ),
+        );
+        expect(createHash("sha256").update(pack).digest("hex")).toBe(
+          file.sha256,
+        );
+      }
+    }
+});
+
+it("makes each part one wearable item that the game knows everywhere", () => {
+  expect(new Set(ARSENAL_WEARABLES.map((w) => w.id)).size).toBe(
+    Object.keys(ARSENAL_PARTS).length,
+  );
+  for (const w of ARSENAL_WEARABLES) {
+    const id = `wardrobe-${w.id}`;
+    const definition = INVENTORY_DEFINITIONS.find((d) => d.id === id)!;
+    expect(definition.equipSlot, id).toBe(w.slot);
+    expect(crewStudyEquipment(w.slot, id)).toEqual(w.study);
+    expect(CREW_STUDY.parts[w.study.id].slot).toBe(w.slot);
+    expect(
+      INVENTORY_PHYSICAL_DEFINITIONS.find((d) => d.id === `inventory:${id}`)
+        ?.massKg,
+    ).toBe(w.massKg);
+  }
+});
+
+it("gives the four qualities of a piece the same weight and size", () => {
+  for (const w of ARSENAL_WEARABLES) {
+    const plain = crewWardrobeItem(w.id.replace(/-[a-z]+$/, "-common"))!;
+    expect([w.massKg, w.grid], w.id).toEqual([plain.massKg, plain.grid]);
+  }
+});
+
+it("makes a set an EVA suit exactly when its helmet has a visor", () => {
+  for (const set of sets) {
+    const pieces = worn(set);
+    const helmet = Object.values(ARSENAL_PARTS).find(
+      (p) => p.set === set && p.slot === "helmet",
+    );
+    expect(evaSuitCheck(pieces).ready, set).toBe(!!helmet?.visor);
+    if (!helmet?.visor)
+      for (const { id } of pieces) expect(evaRating(id), id).toBeUndefined();
+  }
+  expect(evaSuitCheck(worn("cordon.common")).ready).toBe(true);
+  expect(evaSuitCheck(worn("sapper.superior")).ready).toBe(true);
+  expect(evaSuitCheck(worn("picket.superior")).ready).toBe(false);
+});
+
+it("offers each set as one kit, with the suit liner under armour", () => {
+  expect(Object.keys(ARSENAL_KITS)).toHaveLength(sets.length);
+  expect(ARSENAL_KITS["arsenal-cordon-rare"]).toHaveLength(9);
+  expect(ARSENAL_KITS["arsenal-cordon-rare"]).toContain(
+    "wardrobe-uniform-liner-rare",
+  );
+  expect(ARSENAL_KITS["arsenal-garrison-rare"]).toHaveLength(9);
+});
