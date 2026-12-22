@@ -45,6 +45,8 @@ async function main() {
   const { CanvasUI } = await import("../../packages/canvas-ui/src/toolkit");
   const { drawText } =
     await import("../../packages/canvas-ui/src/kit/display/text");
+  const { drawStationWayNotice } =
+    await import("../../packages/canvas-ui/src/station-lift");
   const { SceneInstrumentation } =
     await import("@babylonjs/core/Instrumentation/sceneInstrumentation");
   const { openDroneService } =
@@ -99,6 +101,7 @@ async function main() {
   let row = rec.frames[0]!,
     windowOn = false,
     caption = "",
+    warning: "warned" | "answered" | undefined,
     pointer: { x: number; y: number; press: number } | undefined;
   const sent: unknown[] = [];
   const table = <T>(rows: () => T[]) => ({ iter: () => rows().values() });
@@ -142,6 +145,12 @@ async function main() {
         size: 15,
         width: ui!.width - 32,
       });
+    if (warning)
+      drawStationWayNotice(
+        ui!,
+        { x: ui!.width / 2 - 150, y: ui!.height * 0.24, w: 300, h: 58 },
+        { kind: "watch", stage: warning },
+      );
     if (!pointer) return;
     const c = ui!.ctx,
       { x, y, press } = pointer;
@@ -380,6 +389,53 @@ async function main() {
         out.push({ intent, draws: counts!.drawCallsCounter.current });
       }
       return out;
+    },
+    /** The Watch on its round: one picture for each moment. */
+    async patrol(
+      clip: string,
+      take: {
+        zoom?: number;
+        at: [number, number];
+        moments: {
+          drones: Partial<
+            import("@sidereal/render/station-drones").SceneDrone
+          >[];
+          notice?: "warned" | "answered";
+        }[];
+      },
+    ) {
+      clearInterval(pump);
+      zoomTo(take.zoom ?? 1);
+      for (const [n, moment] of take.moments.entries()) {
+        row = {
+          ...rec.frames[0]!,
+          at: take.at,
+          drones: moment.drones.map((d, i) => ({
+            id: `w${i}`,
+            droneType: "trooper",
+            deck,
+            yaw: 0,
+            aim: d.yaw ?? 0,
+            ducked: false,
+            intent: "calm",
+            health: 100,
+            maxHealth: 100,
+            guard: 1,
+            shotSequence: 0,
+            hitSequence: 0,
+            raysJson: "[]",
+            paint: "security",
+            signal: "patrol",
+            ...d,
+          })),
+        } as never;
+        warning = moment.notice;
+        world.update(sceneOf(row));
+        await settle(n ? 1500 : 6000);
+        await shoot(clip, n);
+      }
+      warning = undefined;
+      return { draws: counts!.drawCallsCounter.current };
     },
     ids: () => (ui!.invalidate(), tick(16), ui!.hits.map((h) => h.id)),
     show: (page: "setup" | "board") => {
