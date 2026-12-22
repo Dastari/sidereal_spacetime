@@ -1198,7 +1198,8 @@ function stepAboard(
   return true;
 }
 
-function commitAboard(
+/** The one write that puts a character on a ship's deck. */
+export function commitAboard(
   ctx: Context,
   actor: CharacterRow,
   body: EvaRow | undefined,

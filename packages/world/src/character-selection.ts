@@ -188,6 +188,7 @@ export function hydrateAndConnectCharacter(
   }
   if (
     ctx.db.constructionLocation.characterId.find(target.id) ||
+    ctx.db.stationVisit?.characterId.find(target.id) ||
     eva.isInEva(ctx.db, target.id)
   ) {
     ctx.db.character.id.update({ ...target, connected: true });
