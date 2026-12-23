@@ -251,6 +251,7 @@ import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
+import { createStationSurround } from "./station/surround";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
@@ -680,6 +681,7 @@ async function buildWorld(
   ]);
   const sharedShips = options.sharedWorld?.ships;
   const docks = createStationDockingView(scene);
+  const surround = createStationSurround(scene);
   let docksNow: StationDockingState | undefined;
   const stationBerths = { berths: () => docksNow?.berths };
   let vesselPresented = !!(
@@ -2225,6 +2227,20 @@ async function buildWorld(
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
+    if (
+      surround.update(
+        vesselPresented && state.interior && !state.eva && !focusedBodyId
+          ? stationVessel?.inside(state)
+          : undefined,
+        vesselRoot,
+        camera,
+        firstFrame ? Infinity : dt,
+        state.reducedMotion,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
@@ -2240,7 +2256,7 @@ async function buildWorld(
       deckDust: !focusedBodyId && state.interior,
       aspect,
       dt,
-      enabled: !state.grid,
+      enabled: !state.grid && !surround.complete,
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
       bodies,
@@ -3420,6 +3436,7 @@ async function buildWorld(
       combatAim.dispose();
       remoteShips?.dispose();
       docks.dispose();
+      surround.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();
       staticMaterials.dispose();
