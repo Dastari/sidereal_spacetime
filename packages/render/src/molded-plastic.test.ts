@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { SHIP_KIT_SLOTS } from "@sidereal/content/ship-kit";
 import { CREW_MATERIAL_SLOTS } from "@sidereal/content/crew-armor";
@@ -21,6 +22,7 @@ import {
   setMoldedClearCoat,
   setMoldedFinishEnabled,
   shipSlotFamily,
+  keepForScene,
   studioEnvironmentHdr,
   studioRadiance,
   surfaceFamilyForMaterialName,
@@ -119,6 +121,18 @@ describe("studio environment", () => {
       expect(Math.abs(c[0] - c[1]) / c[1]).toBeLessThan(0.25);
       expect(Math.abs(c[2] - c[1]) / c[1]).toBeLessThan(0.25);
     }
+  });
+
+  it("outlives a material that is thrown away with its textures", () => {
+    const scene = new Scene(new NullEngine());
+    const studio = new Texture(null, scene);
+    const end = keepForScene(studio);
+    const m = new PBRMaterial("belt", scene);
+    m.reflectionTexture = studio;
+    m.dispose(true, true);
+    expect(scene.textures).toContain(studio);
+    end();
+    expect(scene.textures).not.toContain(studio);
   });
 
   it("encodes a valid flat RGBE radiance file", () => {

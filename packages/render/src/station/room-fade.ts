@@ -17,6 +17,10 @@ import { stationSpaceRooms } from "./space-openings";
 export const ROOM_FADE_S = 0.25;
 /** Signs stand this far above the walls. */
 const ABOVE_M = 0.6;
+/** Off the planes of walls, ways and floors: a surface in one of them flickers. */
+const OFF_PLANE_M = 0.007;
+/** The outer face of a wall, with its trim, stands this far outside the room. */
+const OUTSIDE_M = 0.2 + OFF_PLANE_M;
 
 export function createRoomFade(
   scene: Scene,
@@ -84,9 +88,39 @@ export function createRoomFade(
             station,
             new Set([id]),
           )[0]!,
+          top = to + ABOVE_M,
+          // The edge of the floor shows below a room at the end of a deck.
+          bottom =
+            from -
+            (station.plan.deckPitchM - station.plan.clearHeightM) -
+            OFF_PLANE_M,
+          [c, s] = [Math.cos(angle), Math.sin(angle)],
+          deck = station.rooms.get(id)!.deck,
+          at = (u: number, v: number) =>
+            [center[0] + c * u - s * v, center[1] + s * u + c * v] as const,
+          /** The outside of a wall, unless a room that shows has its other face. */
+          outside = (axis: 0 | 1, side: 1 | -1) => {
+            const along = half[1 - axis]!,
+              out = side * (half[axis]! + 0.5);
+            for (let t = 0.5 - along; t < along; t++) {
+              const beyond = station.roomAt(
+                deck,
+                ...(axis ? at(t, out) : at(out, t)),
+              );
+              if (beyond && next.has(beyond.id)) return OFF_PLANE_M;
+            }
+            return OUTSIDE_M;
+          },
+          [u0, u1, v0, v1] = [
+            -half[0] - outside(0, -1),
+            half[0] + outside(0, 1),
+            -half[1] - outside(1, -1),
+            half[1] + outside(1, 1),
+          ],
+          [x, y] = at((u0 + u1) / 2, (v0 + v1) / 2),
           mesh = boxes[i] ?? box();
-        mesh.position.set(center[0], (from + to + ABOVE_M) / 2, -center[1]);
-        mesh.scaling.set(half[0] * 2, to + ABOVE_M - from, half[1] * 2);
+        mesh.position.set(x, (bottom + top) / 2, -y);
+        mesh.scaling.set(u1 - u0, top - bottom, v1 - v0);
         mesh.rotation.y = angle;
         mesh.visibility = 1 - share;
         mesh.setEnabled(true);

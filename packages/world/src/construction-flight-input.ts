@@ -1,5 +1,9 @@
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
-import { LINE_CRATE_TARE_KG } from "@sidereal/sim/factory-line-designs";
+import {
+  LINE_CRATE_TARE_KG,
+  lineMass,
+} from "@sidereal/sim/factory-line-designs";
+import { layoutOf } from "./factory-floor-space";
 import {
   furnishingState,
   emptyFurnishingStorage,
@@ -460,9 +464,16 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
       position: [root.localX, root.localY],
     });
   }
-  // Crates of a production line (#565). Machines and belts have no mass yet.
-  // Small databases of older tests lack the tables.
-  for (const line of ctx.db.factoryLine?.by_instance.filter(shipId) ?? [])
+  // Production lines (#565): the machines and belts of each as one weight at
+  // their middle, then its crates. Small databases of older tests lack the tables.
+  for (const line of ctx.db.factoryLine?.by_instance.filter(shipId) ?? []) {
+    const mass = lineMass(layoutOf(line.layoutJson).layout);
+    if (mass)
+      cargo.push({
+        containerId: `factory:${line.id}`,
+        massKg: mass.massKg,
+        position: [line.x + mass.x, line.y + mass.y],
+      });
     for (const { containerId } of ctx.db.factoryStore.by_line.filter(line.id)) {
       const root = ctx.db.inventoryContainer.id.find(containerId);
       if (root?.shipId !== shipId || roots.has(containerId))
@@ -474,6 +485,7 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
         position: [root.localX, root.localY],
       });
     }
+  }
   const body = PHYSICAL_BY_ID.get(CREW_BODY_DEFINITION);
   if (!body) throw Error("missing-crew-body-definition");
   for (const actor of bounded(ctx.db.character.by_ship.filter(shipId), 256)) {

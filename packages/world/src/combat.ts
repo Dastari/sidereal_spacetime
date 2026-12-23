@@ -49,6 +49,7 @@ import {
 import { itemDefinitions, registryReader } from "./item-definitions";
 import { startShotEffects } from "./item-effect-steps";
 import { wornFigures } from "./item-gear";
+import { figuresNow, reloadTimeNow } from "./substances";
 import { resolveWeaponDefinition } from "@sidereal/sim/pinned-definitions";
 import {
   applyShotDamage,
@@ -333,7 +334,7 @@ function writeAction(
 /** Stun a struck character: no aiming or firing until the stun ends; their aim drops now. */
 function stun(ctx: Context, characterId: string, stunMs: number, now: bigint) {
   if (!(stunMs > 0) || isDead(ctx, characterId)) return;
-  const shorter = 1 - wornFigures(ctx.db, characterId).stun / 100;
+  const shorter = 1 - figuresNow(ctx, characterId).stun / 100;
   const until = now + BigInt(Math.round(stunMs * shorter)) * 1000n;
   writeAction(ctx, characterId, (row) => ({
     ...row,
@@ -830,7 +831,10 @@ export function reload(ctx: Context, args: WeaponArgs) {
         : (refillSpec?.energyAmount ?? definition.capacity),
   });
   interruptMedkit(ctx, actor.id, "reloaded");
-  const until = reloadUntil(now, definition.reloadMs);
+  const until = reloadUntil(
+    now,
+    reloadTimeNow(ctx, actor.id, definition.reloadMs),
+  );
   const row = {
     itemId: item.id,
     energy: nextEnergy,

@@ -1374,11 +1374,35 @@ export const ContentDefinitionUsage = __t.object("ContentDefinitionUsage", {
 });
 export type ContentDefinitionUsage = __Infer<typeof ContentDefinitionUsage>;
 
+export const ContrabandDemand = __t.object("ContrabandDemand", {
+  id: __t.string(),
+  day: __t.u32(),
+  traded: __t.u32(),
+});
+export type ContrabandDemand = __Infer<typeof ContrabandDemand>;
+
+export const ContrabandReach = __t.object("ContrabandReach", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  contactId: __t.string(),
+  offersJson: __t.string(),
+});
+export type ContrabandReach = __Infer<typeof ContrabandReach>;
+
 export const CouchSeat = __t.object("CouchSeat", {
   characterId: __t.string(),
   objectId: __t.string(),
 });
 export type CouchSeat = __Infer<typeof CouchSeat>;
+
+export const CrateWithMetal = __t.object("CrateWithMetal", {
+  containerId: __t.string(),
+  deckId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  goodsJson: __t.string(),
+});
+export type CrateWithMetal = __Infer<typeof CrateWithMetal>;
 
 export const CrewPresentation = __t.object("CrewPresentation", {
   characterId: __t.string(),
@@ -1839,6 +1863,12 @@ export const FactionStance = __t.object("FactionStance", {
 });
 export type FactionStance = __Infer<typeof FactionStance>;
 
+export const FactoryBuild = __t.object("FactoryBuild", {
+  lineId: __t.string(),
+  paidJson: __t.string(),
+});
+export type FactoryBuild = __Infer<typeof FactoryBuild>;
+
 export const FactoryLine = __t.object("FactoryLine", {
   id: __t.string(),
   instanceId: __t.string(),
@@ -2213,6 +2243,32 @@ export const ItemRollChain = __t.object("ItemRollChain", {
 });
 export type ItemRollChain = __Infer<typeof ItemRollChain>;
 
+export const LawCase = __t.object("LawCase", {
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  factionId: __t.string(),
+  stage: __t.string(),
+  goodsJson: __t.string(),
+  value: __t.u32(),
+  finds: __t.u32(),
+  fine: __t.u32(),
+  waitMs: __t.u32(),
+  waitLeftMs: __t.u32(),
+  countedMicros: __t.u64(),
+  openedMicros: __t.u64(),
+});
+export type LawCase = __Infer<typeof LawCase>;
+
+export const LawRecord = __t.object("LawRecord", {
+  id: __t.string(),
+  characterId: __t.string(),
+  factionId: __t.string(),
+  finds: __t.u32(),
+  lastFindMicros: __t.u64(),
+});
+export type LawRecord = __Infer<typeof LawRecord>;
+
 export const LegacyBodyAlias = __t.object("LegacyBodyAlias", {
   legacyBodyId: __t.string(),
   owner: __t.identity(),
@@ -2413,6 +2469,9 @@ export type OwnAuthoredFlightPowerFittings = __Infer<typeof OwnAuthoredFlightPow
 export const OwnAuthoredFlights = __t.object("OwnAuthoredFlights", {});
 export type OwnAuthoredFlights = __Infer<typeof OwnAuthoredFlights>;
 
+export const OwnBuildingMetal = __t.object("OwnBuildingMetal", {});
+export type OwnBuildingMetal = __Infer<typeof OwnBuildingMetal>;
+
 export const OwnCargoCarriers = __t.object("OwnCargoCarriers", {});
 export type OwnCargoCarriers = __Infer<typeof OwnCargoCarriers>;
 
@@ -2487,6 +2546,18 @@ export type OwnConstructionTraversalLinks = __Infer<typeof OwnConstructionTraver
 
 export const OwnConstructionTraversals = __t.object("OwnConstructionTraversals", {});
 export type OwnConstructionTraversals = __Infer<typeof OwnConstructionTraversals>;
+
+export const OwnContrabandOfferRow = __t.object("OwnContrabandOfferRow", {
+  definitionId: __t.string(),
+  place: __t.string(),
+  sells: __t.bool(),
+  price: __t.u32(),
+  left: __t.u32(),
+});
+export type OwnContrabandOfferRow = __Infer<typeof OwnContrabandOfferRow>;
+
+export const OwnContrabandOffers = __t.object("OwnContrabandOffers", {});
+export type OwnContrabandOffers = __Infer<typeof OwnContrabandOffers>;
 
 export const OwnCurrencies = __t.object("OwnCurrencies", {});
 export type OwnCurrencies = __Infer<typeof OwnCurrencies>;
@@ -2605,6 +2676,23 @@ export type OwnJob = __Infer<typeof OwnJob>;
 
 export const OwnJobs = __t.object("OwnJobs", {});
 export type OwnJobs = __Infer<typeof OwnJobs>;
+
+export const OwnLawCase = __t.object("OwnLawCase", {});
+export type OwnLawCase = __Infer<typeof OwnLawCase>;
+
+export const OwnLawCaseRow = __t.object("OwnLawCaseRow", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  factionId: __t.string(),
+  stage: __t.string(),
+  goodsJson: __t.string(),
+  value: __t.u32(),
+  finds: __t.u32(),
+  fine: __t.u32(),
+  waitMs: __t.u32(),
+  waitLeftMs: __t.u32(),
+});
+export type OwnLawCaseRow = __Infer<typeof OwnLawCaseRow>;
 
 export const OwnMapShips = __t.object("OwnMapShips", {});
 export type OwnMapShips = __Infer<typeof OwnMapShips>;
@@ -2847,6 +2935,20 @@ export type OwnStationWarnings = __Infer<typeof OwnStationWarnings>;
 export const OwnStations = __t.object("OwnStations", {});
 export type OwnStations = __Infer<typeof OwnStations>;
 
+export const OwnSubstanceRow = __t.object("OwnSubstanceRow", {
+  characterId: __t.string(),
+  substanceId: __t.string(),
+  strength: __t.f64(),
+  startedMicros: __t.u64(),
+  boostUntilMicros: __t.u64(),
+  comedownFromMicros: __t.u64(),
+  comedownUntilMicros: __t.u64(),
+});
+export type OwnSubstanceRow = __Infer<typeof OwnSubstanceRow>;
+
+export const OwnSubstanceState = __t.object("OwnSubstanceState", {});
+export type OwnSubstanceState = __Infer<typeof OwnSubstanceState>;
+
 export const OwnSupercruise = __t.object("OwnSupercruise", {});
 export type OwnSupercruise = __Infer<typeof OwnSupercruise>;
 
@@ -3074,6 +3176,13 @@ export const SalvageReceipt = __t.object("SalvageReceipt", {
   revision: __t.u64(),
 });
 export type SalvageReceipt = __Infer<typeof SalvageReceipt>;
+
+export const ScanPass = __t.object("ScanPass", {
+  id: __t.string(),
+  load: __t.u32(),
+  atMicros: __t.u64(),
+});
+export type ScanPass = __Infer<typeof ScanPass>;
 
 export const ScannerContact = __t.object("ScannerContact", {
   shipId: __t.string(),
@@ -5233,6 +5342,17 @@ export const StorageBinding = __t.object("StorageBinding", {
 });
 export type StorageBinding = __Infer<typeof StorageBinding>;
 
+export const SubstanceState = __t.object("SubstanceState", {
+  characterId: __t.string(),
+  substanceId: __t.string(),
+  strength: __t.f64(),
+  startedMicros: __t.u64(),
+  boostUntilMicros: __t.u64(),
+  comedownFromMicros: __t.u64(),
+  comedownUntilMicros: __t.u64(),
+});
+export type SubstanceState = __Infer<typeof SubstanceState>;
+
 export const SupercruiseReading = __t.object("SupercruiseReading", {
   shipId: __t.string(),
   speed: __t.f64(),
@@ -5562,6 +5682,8 @@ export const VisibleFactoryLine = __t.object("VisibleFactoryLine", {
   savedMicros: __t.u64(),
   cratesJson: __t.string(),
   mayOrder: __t.bool(),
+  mayUse: __t.bool(),
+  paidJson: __t.string(),
 });
 export type VisibleFactoryLine = __Infer<typeof VisibleFactoryLine>;
 

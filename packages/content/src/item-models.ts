@@ -57,6 +57,7 @@ const GOODS = new Map<string, { key: string }>([
   [shipAmmoItemId("rail-slug"), { key: "item.ship_rail" }],
   [shipAmmoItemId("missile-std"), { key: "item.ship_missile" }],
   [shipAmmoItemId("torpedo-hvy"), { key: "item.ship_torpedo" }],
+  ["contraband-bilgefire", { key: "item.bilgefire" }],
   ...[...REPAIR_STOCK_ITEM_IDS, ...FACTORY_GOODS_IDS].map(
     (id) => [id, { key: `item.part_${id.replace(/-/g, "_")}` }] as const,
   ),

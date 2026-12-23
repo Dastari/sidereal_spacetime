@@ -534,6 +534,12 @@ import {
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
 import * as stationShops from "./station-shops";
+import * as contraband from "./contraband";
+import * as contrabandTables from "./contraband-tables";
+import * as contrabandTrade from "./contraband-trade";
+import * as law from "./law";
+import * as lawAnswer from "./law-answer";
+import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
 import * as wallet from "./wallet";
@@ -567,6 +573,8 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
+import * as factoryBuilding from "./factory-building";
+import * as buildingMetal from "./building-metal";
 import * as stationRacks from "./station-racks";
 import * as stationRacksTables from "./station-racks-tables";
 import * as factoryLines from "./factory-lines";
@@ -1021,6 +1029,7 @@ const db = schema(
     factoryWake: factoryTables.factoryWake,
     factoryLoad: factoryTables.factoryLoad,
     factoryOrder: factoryTables.factoryOrder,
+    factoryBuild: factoryTables.factoryBuild,
     stationPower: stationPowerTables.stationPower,
     stationPowerDevice: stationPowerTables.stationPowerDevice,
     stationPowerFault: stationPowerTables.stationPowerFault,
@@ -1039,6 +1048,12 @@ const db = schema(
     stationShopStock,
     stationShopState,
     stationFreight,
+    substanceState: contrabandTables.substanceState,
+    scanPass: contrabandTables.scanPass,
+    lawRecord: contrabandTables.lawRecord,
+    lawCase: contrabandTables.lawCase,
+    contrabandDemand: contrabandTables.contrabandDemand,
+    contrabandReach: contrabandTables.contrabandReach,
     characterCurrency: walletTables.characterCurrency,
     currencyChange: walletTables.currencyChange,
     characterJob: walletTables.characterJob,
@@ -1958,6 +1973,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     compartmentPressure.stepShipAtmospheres(ctx);
     combatDamage.stepDamage(ctx);
     stepItemEffects(ctx);
+    substances.stepSubstances(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
     medkits.stepMedkits(ctx);
     shipSystems.stepShipSystems(ctx);
@@ -4597,6 +4613,45 @@ export const changeFactoryOrder = db.reducer(
   { lineId: t.string(), machineId: t.string(), change: t.string() },
   auth.gameAction(alive(factoryLines.changeFactoryOrder), true),
 );
+/** Build and take away pieces of a line in a cargo room, all of them or none (#699). */
+export const ownBuildingMetal = db.view(
+  { name: "own_building_metal", public: true },
+  t.array(factoryTables.buildingMetalProjection),
+  auth.gameView(buildingMetal.ownBuildingMetal),
+);
+export const buildFactoryLine = db.reducer(
+  {
+    roomId: t.string(),
+    editsJson: t.string(),
+    /** The layout the player saw, empty for a room without a line. */
+    seenJson: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(factoryBuilding.buildFactoryLine), true),
+);
+/** The hand slots of a small machine (#699). */
+export const loadFactoryMachine = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+    productId: t.string(),
+    units: t.u32(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(factoryBuilding.loadFactoryMachine), true),
+);
+export const unloadFactoryMachine = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+    slot: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(factoryBuilding.unloadFactoryMachine), true),
+);
 export const wakeFactoryLine = db.reducer(
   { onSchedule: factoryTables.factoryWake },
   { wake: factoryTables.factoryWake.rowType },
@@ -4756,6 +4811,54 @@ export const sellShopItem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(stationShops.sellShopItem), true),
+);
+/** Additive (#718): what a hidden place right beside the player offers. */
+export const ownContrabandOffers = db.view(
+  { name: "own_contraband_offers", public: true },
+  t.array(contrabandTables.ownContrabandOfferProjection),
+  auth.gameView(contraband.ownContrabandOffers),
+);
+/** Additive (#718): the find the player still has to answer for. */
+export const ownLawCase = db.view(
+  { name: "own_law_case", public: true },
+  t.array(contrabandTables.ownLawCaseProjection),
+  auth.gameView(law.ownLawCase),
+);
+/** Additive (#718): the substance at work on the player. */
+export const ownSubstanceState = db.view(
+  { name: "own_substance_state", public: true },
+  t.array(contrabandTables.ownSubstanceProjection),
+  auth.gameView(substances.ownSubstanceState),
+);
+export const buyContraband = db.reducer(
+  {
+    definitionId: t.string(),
+    expectedPrice: t.u64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(contrabandTrade.buyContraband), true),
+);
+export const sellContraband = db.reducer(
+  {
+    itemId: t.string(),
+    expectedPrice: t.u64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(contrabandTrade.sellContraband), true),
+);
+export const answerLaw = db.reducer(
+  {
+    choice: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(lawAnswer.answerLaw), true),
+);
+export const leaveInterview = db.reducer(
+  {},
+  auth.gameAction(alive(lawAnswer.leaveInterview), true),
 );
 export const claimTestAllowance = db.reducer(
   { operationId: t.string() },

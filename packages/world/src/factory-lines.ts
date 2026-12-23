@@ -14,7 +14,14 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
-import { createFloor, type Floor } from "@sidereal/sim/factory-floor";
+import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
+import type { Bill } from "@sidereal/content/industry-core";
+import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
+import {
+  createFloor,
+  rebuildFloor,
+  type Floor,
+} from "@sidereal/sim/factory-floor";
 import {
   advanceFloor,
   loadLine,
@@ -34,8 +41,10 @@ import {
   lineObstacles,
   type LineDesign,
 } from "@sidereal/sim/factory-line-designs";
+import { BUILD_MACHINES } from "@sidereal/sim/factory-build";
 import {
   changeOrder,
+  serveOrders,
   startOrder,
   type Returned,
 } from "@sidereal/sim/factory-orders";
@@ -60,6 +69,7 @@ import {
 import { layoutOf } from "./factory-floor-space";
 import { shipLinesPowered } from "./factory-power";
 import { constructionCollision } from "./construction-doors";
+import { canAccessShipCargo } from "./cargo-containers";
 import { cargoOnGround, stowCrates } from "./factory-stow";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -234,6 +244,32 @@ function writeCrate(
   }
 }
 
+/** Take so many of these goods out of a crate that holds them. */
+export function takeFromCrate(
+  ctx: Context,
+  containerId: string,
+  id: string,
+  quantity: number,
+) {
+  const defs = itemDefinitions(ctx);
+  const crate = crateOf(ctx, defs, containerId);
+  writeCrate(ctx, defs, crate, { [id]: quantity }, { [id]: 0 });
+}
+/** Put up to so many of these goods into a crate. Returns how many it took. */
+export function addToCrate(
+  ctx: Context,
+  containerId: string,
+  id: string,
+  quantity: number,
+) {
+  const defs = itemDefinitions(ctx);
+  const crate = crateOf(ctx, defs, containerId);
+  const { stock, capacity } = stockOf(crate, defs, [id]);
+  const n = Math.min(quantity, capacity - (stock[id] ?? 0));
+  if (n > 0) writeCrate(ctx, defs, crate, { [id]: 0 }, { [id]: n });
+  return Math.max(0, n);
+}
+
 // ------------------------------------------------------------------ the state
 
 function openLine(ctx: Context, line: LineRow, run: RunRow) {
@@ -368,6 +404,32 @@ export function settleLine(
   return floor;
 }
 
+/** Put another layout under a line that is up to date. Returns the goods of
+ * pieces that are gone. The caller has emptied the crates that go, has made the
+ * new ones, and settles the line afterwards. */
+export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
+  const run = ctx.db.factoryRun.lineId.find(line.id)!;
+  const { floor } = openLine(ctx, line, run);
+  const goods: Bill = rebuildFloor(
+    floor,
+    layout,
+    ({ facility }) =>
+      Object.values(BUILD_MACHINES).find((m) => m.facility === facility)!
+        .target,
+  );
+  serveOrders(floor, isItem);
+  ctx.db.factoryLine.id.update({ ...line, layoutJson: JSON.stringify(layout) });
+  ctx.db.factoryRun.lineId.update({
+    ...run,
+    stateJson: saveLine(floor),
+    restMicros: 0n,
+  });
+  for (const { id } of [...ctx.db.factoryOrder.by_line.filter(line.id)])
+    if (!floor.state.plants[id.slice(line.id.length + 1)])
+      ctx.db.factoryOrder.id.delete(id);
+  return goods;
+}
+
 // ------------------------------------------------------------------- the timer
 
 /** After a change, the next stop is worked out this much later, not in the
@@ -460,15 +522,32 @@ const mayOrder = (
   readStationDeckId(line.deckId)
     ? !!ctx.db.stationTester.owner.find(ctx.sender)
     : ownedGameShipAccess(ctx, line.instanceId, line.deckId).useObjects;
-/** The line and machine that a person stands at and may command. */
-function commanded(
+/** Whoever may use the crates of a ship may build there and use the hand slots. */
+const mayUse = (
+  ctx: ViewContext,
+  line: Pick<LineRow, "deckId" | "instanceId">,
+  actor: { id: string },
+  /** None in a view, which cannot see a grant run out. */
+  nowMicros?: bigint,
+) =>
+  readStationDeckId(line.deckId)
+    ? mayOrder(ctx, line)
+    : canAccessShipCargo(ctx, line.instanceId, actor, nowMicros);
+/** The line and machine that a person stands at and may command. `hands`: only
+ * to put goods in or take them out. */
+export function commanded(
   ctx: Context,
   { lineId, machineId }: { lineId: string; machineId: string },
+  hands = false,
 ) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   const line = [...linesInView(ctx)].find(({ id }) => id === lineId);
   if (!actor || !line) return fail("You are not at this machine");
-  if (!mayOrder(ctx, line)) fail("Only the owner can give this machine orders");
+  if (hands) {
+    if (!mayUse(ctx, line, actor, nowOf(ctx)))
+      fail("You need access to the cargo of this ship");
+  } else if (!mayOrder(ctx, line))
+    fail("Only the owner can give this machine orders");
   const { layout } = layoutOf(line.layoutJson);
   const gap = machineGapM(layout, machineId, [
     actor.localX - line.x,
@@ -522,7 +601,7 @@ function putBack(ctx: Context, lineId: string, { store, goods }: Returned) {
   const row = [...ctx.db.factoryStore.by_line.filter(lineId)].find(
     ({ storeId }) => storeId === store,
   );
-  if (!row) return fail("Empty the machine and its belts first");
+  if (!row) return fail("Take the goods out of the machine first");
   const defs = itemDefinitions(ctx);
   const crate = crateOf(ctx, defs, row.containerId);
   const { stock, capacity } = stockOf(crate, defs, ids);
@@ -558,7 +637,7 @@ export function changeFactoryOrder(
 }
 
 /** The middle of a line, which decides the room it is seen from. */
-function middleOf(line: LineRow) {
+export function middleOf(line: LineRow) {
   const { bounds } = layoutOf(line.layoutJson).layout;
   return {
     x: line.x + (bounds.x0 + bounds.x1) / 2,
@@ -609,9 +688,11 @@ function* linesInView(ctx: ViewContext & StationReadContext) {
 }
 export function visibleFactoryLines(ctx: ViewContext) {
   const out = [];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   for (const { createdMicros: _, ...line } of linesInView(ctx)) {
     const run = ctx.db.factoryRun.lineId.find(line.id);
-    if (!run) continue;
+    if (!run || !actor) continue;
+    const use = mayUse(ctx, line, actor);
     out.push({
       ...line,
       stateJson: run.stateJson,
@@ -625,6 +706,9 @@ export function visibleFactoryLines(ctx: ViewContext) {
         ),
       ),
       mayOrder: mayOrder(ctx, line),
+      mayUse: use,
+      paidJson:
+        (use && ctx.db.factoryBuild.lineId.find(line.id)?.paidJson) || "{}",
     });
   }
   return out;
@@ -725,6 +809,13 @@ function stationSpot(ctx: Context, stationId: string, design: LineDesign) {
     ),
   } satisfies Spot;
 }
+export const peopleOnDeck = (ctx: Context, shipId: string, deckId: string) =>
+  [...ctx.db.character.by_ship.filter(shipId)]
+    .filter(
+      ({ id }) =>
+        ctx.db.constructionLocation.characterId.find(id)?.deckId === deckId,
+    )
+    .map(({ localX, localY }) => ({ x: localX, y: localY }));
 function shipSpot(ctx: Context, shipId: string, design: LineDesign) {
   const instance = ctx.db.constructionInstance.id.find(shipId);
   const prefab = instance && prefabBindingOf(instance)?.doc.id;
@@ -762,12 +853,7 @@ function shipSpot(ctx: Context, shipId: string, design: LineDesign) {
     y,
     elevationM: deck.elevation + CARGO_STANDING_OFFSET_M,
     revision: instance.revision,
-    people: [...ctx.db.character.by_ship.filter(shipId)]
-      .filter(
-        ({ id }) =>
-          ctx.db.constructionLocation.characterId.find(id)?.deckId === deckId,
-      )
-      .map(({ localX, localY }) => ({ x: localX, y: localY })),
+    people: peopleOnDeck(ctx, shipId, deckId),
     clear: (x: number, y: number) =>
       canOccupyDeck(frame, { shipId, deckId, position: [x, y] }, CLEAR_M),
     makeRoom: () =>
@@ -782,6 +868,81 @@ function shipSpot(ctx: Context, shipId: string, design: LineDesign) {
 }
 /** Free floor around each point of the ground a line will stand on. */
 const CLEAR_M = 0.15;
+
+/** The container of a crate and where people open it. */
+export function addCrate(
+  { db }: Context,
+  crate: {
+    containerId: string;
+    lineId: string;
+    storeId: string;
+    name: string;
+    at: readonly [number, number];
+    access: readonly [number, number];
+    place: {
+      instanceId: string;
+      deckId: string;
+      elevationM: number;
+      revision: bigint;
+    };
+  },
+) {
+  const { containerId, lineId, storeId, place } = crate;
+  const { instanceId, deckId } = place;
+  db.inventoryContainer.insert({
+    id: containerId,
+    characterId: "",
+    parentItemId: "",
+    kind: "grid",
+    name: crate.name,
+    ...LINE_CRATE,
+    capacityLitres: 0,
+    amountLitres: 0,
+    liquidType: "",
+    shipId: instanceId,
+    localX: crate.at[0],
+    localY: crate.at[1],
+    carried: false,
+  });
+  db.inventoryContainerScope.insert({
+    containerId,
+    rootContainerId: containerId,
+    revision: 1n,
+    rootKind: "instance",
+    rootCharacterId: "",
+    instanceId,
+    deckId,
+    placedObjectId: `factory:${containerId}`,
+    instanceRevision: place.revision,
+    definitionRevision: "factory-crate",
+    accessX: crate.access[0],
+    accessY: crate.access[1],
+    accessZ: place.elevationM,
+    lifecycle: "active",
+  });
+  db.factoryStore.insert({ containerId, lineId, storeId });
+}
+/** Forget an empty crate. */
+export function dropCrate({ db }: Context, containerId: string) {
+  db.stationContainerPolicy.containerId.delete(containerId);
+  db.inventoryContainerScope.containerId.delete(containerId);
+  db.inventoryContainer.id.delete(containerId);
+  db.factoryStore.containerId.delete(containerId);
+}
+/** Forget a line whose crates are gone. */
+export function dropLine(ctx: Context, line: LineRow) {
+  const { db } = ctx;
+  const wake = db.factoryWake.lineId.find(line.id);
+  if (wake) db.factoryWake.scheduledId.delete(wake.scheduledId);
+  for (const { id } of [...db.factoryOrder.by_line.filter(line.id)])
+    db.factoryOrder.id.delete(id);
+  db.factoryRun.lineId.delete(line.id);
+  db.factoryLoad.lineId.delete(line.id);
+  db.factoryBuild.lineId.delete(line.id);
+  if (!readStationDeckId(line.deckId))
+    markShipFlightDirty(ctx, line.instanceId);
+  db.factoryLine.id.delete(line.id);
+}
 
 /** Set up a line on a station or a ship. A station owns its line and everything
  * in it; aboard a ship all of it belongs to the owner of the ship. */
@@ -823,36 +984,14 @@ export function placeFactoryLine(
     for (const crate of design.crates) {
       const containerId = `${id}/${crate.store}`;
       const at = design.layout.stores.find((s) => s.id === crate.store)!;
-      db.inventoryContainer.insert({
-        id: containerId,
-        characterId: "",
-        parentItemId: "",
-        kind: "grid",
-        name: crate.name,
-        ...LINE_CRATE,
-        capacityLitres: 0,
-        amountLitres: 0,
-        liquidType: "",
-        shipId: instanceId,
-        localX: x + at.x,
-        localY: y + at.y,
-        carried: false,
-      });
-      db.inventoryContainerScope.insert({
+      addCrate(ctx, {
         containerId,
-        rootContainerId: containerId,
-        revision: 1n,
-        rootKind: "instance",
-        rootCharacterId: "",
-        instanceId,
-        deckId,
-        placedObjectId: `factory:${containerId}`,
-        instanceRevision: spot.revision,
-        definitionRevision: "factory-crate",
-        accessX: x + crate.access[0],
-        accessY: y + crate.access[1],
-        accessZ: spot.elevationM,
-        lifecycle: "active",
+        lineId: id,
+        storeId: crate.store,
+        name: crate.name,
+        at: [x + at.x, y + at.y],
+        access: [x + crate.access[0], y + crate.access[1]],
+        place: { ...spot, instanceId },
       });
       // A ship crate follows the cargo access of its ship.
       if (roomId) {
@@ -869,11 +1008,6 @@ export function placeFactoryLine(
           updatedMicros: nowOf(ctx),
         });
       }
-      db.factoryStore.insert({
-        containerId,
-        lineId: id,
-        storeId: crate.store,
-      });
       bins[crate.store] = { stock: {}, capacity: 0, lanes: crate.lanes };
     }
     const floor = createFloor(catalog(), design.layout, design.orders, bins);
@@ -929,19 +1063,9 @@ export function removeFactoryLine(
         db.inventoryItemPin.itemId.delete(itemId);
         db.inventoryItemMembership.itemId.delete(itemId);
       }
-      db.stationContainerPolicy.containerId.delete(containerId);
-      db.inventoryContainerScope.containerId.delete(containerId);
-      db.inventoryContainer.id.delete(containerId);
-      db.factoryStore.containerId.delete(containerId);
+      dropCrate(ctx, containerId);
     }
-    const wake = db.factoryWake.lineId.find(args.lineId);
-    if (wake) db.factoryWake.scheduledId.delete(wake.scheduledId);
-    for (const { id } of [...db.factoryOrder.by_line.filter(args.lineId)])
-      db.factoryOrder.id.delete(id);
-    db.factoryRun.lineId.delete(args.lineId);
-    db.factoryLoad.lineId.delete(args.lineId);
-    if (aboard) markShipFlightDirty(ctx, line.instanceId);
-    db.factoryLine.id.delete(args.lineId);
+    dropLine(ctx, line);
     return { line, last: floor && saveLine(floor) };
   });
 }
@@ -963,7 +1087,9 @@ export function supplyFactoryLine(
         ({ storeId }) => storeId === args.storeId,
       );
       const bin = now.state.bins[args.storeId];
-      if (!store || !bin?.lanes?.flat().includes(args.definitionId))
+      // A crate for what the machines make takes metal for building as well.
+      const takes = bin?.lanes?.flat() ?? FACTORY_GOODS_IDS;
+      if (!store || !bin || !takes.includes(args.definitionId))
         return fail("This crate does not take these goods");
       added = Math.min(
         args.quantity,

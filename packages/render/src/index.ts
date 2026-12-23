@@ -290,6 +290,8 @@ import {
   createFactoryScene,
   stationFactoryHeight,
 } from "./station-factory/scene";
+import type { LinePlan } from "./station-factory/plan";
+export type { LinePlan };
 import {
   factoryGround,
   type FactoryLineRow,
@@ -3534,6 +3536,11 @@ async function buildWorld(
       if (!shipCargo?.previewActive) return;
       debugFeatures.beforeGeometryChange();
       shipCargo.clearPreview();
+    },
+    /** A production line that somebody plans on the deck they stand on. */
+    planLine(plan: LinePlan | undefined) {
+      debugFeatures.beforeGeometryChange();
+      factoryScene.plan(plan);
     },
     cargoRay(x: number, y: number) {
       return shipCargo?.ray(canvas, x, y);

@@ -15,6 +15,7 @@ import {
 import { clearAim, isStunned } from "./combat";
 import { isDead } from "./combat-damage";
 import { access, transaction } from "./inventory";
+import { reloadTimeNow, swallow } from "./substances";
 import { interruptMedkit, spendItemUnit, startMedkit } from "./medkit-use";
 
 type Context = Parameters<typeof transaction>[0];
@@ -53,7 +54,10 @@ export function useItemInternal(
   interruptMedkit(ctx, a.actor.id, "hands");
   // Rounds that cost the player nothing: test ones, or anything in the arena.
   const free = isTestCopy(ctx, item.id) || nothingIsLost(ctx, a.actor.id);
-  if (effect?.kind === "recharge_weapon") {
+  if (effect?.kind === "substance") {
+    if (nothingIsLost(ctx, a.actor.id)) fail("Not in the arena");
+    swallow(ctx, a.actor.id, item.definitionId);
+  } else if (effect?.kind === "recharge_weapon") {
     const target = targetItemId
       ? a.data.items.find((i) => i.id === targetItemId)
       : a.data.items.find((i) => i.equipmentSlot === "hand");
@@ -142,7 +146,7 @@ export function useItemInternal(
       paid: free ? 0 : weaponDef.capacity,
     });
     const until = weaponDef.reloadMs
-      ? reloadUntil(now, weaponDef.reloadMs)
+      ? reloadUntil(now, reloadTimeNow(ctx, a.actor.id, weaponDef.reloadMs))
       : now;
     const energyRow = {
       itemId: target.id,
