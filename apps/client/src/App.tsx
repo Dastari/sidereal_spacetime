@@ -242,6 +242,7 @@ import {
 } from "./objects";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { SceneState } from "@sidereal/render";
+import { boardingAhead, type ShipInside } from "./station-boarding";
 import {
   combatActionsFromView,
   crewmatesFromViews,
@@ -852,8 +853,13 @@ export default function App({
   const stationHere =
     stationVisit &&
     stationRows.find((row) => row.stationId === stationVisit.stationId);
-  // Its parts come in next to the rest instead of after it.
-  const aboardStation = !!stationHere;
+  // Its parts come in next to the rest instead of after it, for a ship on its way to a berth too.
+  const lastInside = useRef<ShipInside | undefined>(undefined);
+  const boarding =
+    c && status === "ready"
+      ? boardingAhead(c.db, lastInside.current)
+      : undefined;
+  const aboardStation = !!stationHere || !!boarding?.files;
   useEffect(() => {
     if (!aboardStation) return;
     let release: (() => void) | undefined,
@@ -1024,6 +1030,7 @@ export default function App({
   };
   const requestedVessel = useRef({ key: sceneKey, input: vesselInput });
   requestedVessel.current = { key: sceneKey, input: vesselInput };
+  if (vesselInput.construction) lastInside.current = vesselInput.construction;
   acceptedSceneKey.current = sceneKey;
   loadingRef.current =
     !worldReady ||
@@ -3933,6 +3940,11 @@ export default function App({
       cancelled = true;
     };
   }, [sceneKey]);
+  // After the vessel itself has changed: the one just left may be the one to keep.
+  const boardingKey = boarding?.ahead && boarding.key;
+  useEffect(() => {
+    if (worldReady) view.current?.prepareVessel(boarding?.ahead);
+  }, [boardingKey, worldReady, loadedSceneKey]);
   useEffect(() => {
     if (!rendererFailed || !canvas.current) return;
     const element = canvas.current;
