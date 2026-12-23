@@ -268,6 +268,7 @@ import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
+import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
@@ -2466,11 +2467,15 @@ async function buildWorld(
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
+    if (stationVessel) surround.prepare();
+    const seenFromInside = () =>
+      vesselPresented && state.interior && !state.eva && !focusedBodyId
+        ? stationVessel?.inside(state)
+        : undefined;
+    let insideStation = seenFromInside();
     if (
       surround.update(
-        vesselPresented && state.interior && !state.eva && !focusedBodyId
-          ? stationVessel?.inside(state)
-          : undefined,
+        insideStation,
         vesselRoot,
         camera,
         firstFrame || lastPicture.active ? Infinity : dt,
@@ -2492,13 +2497,13 @@ async function buildWorld(
       vy: state.vy ?? 0,
       viewHalfExtent: camera.radius * Math.tan(camera.fov / 2),
       dustParallax: !focusedBodyId && !state.interior,
-      deckDust: !focusedBodyId && state.interior,
+      deckDust: !focusedBodyId && state.interior && !insideStation,
       aspect,
       dt,
-      enabled: !state.grid && !surround.complete,
+      enabled: !state.grid && !surround.skyless,
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
-      bodies,
+      bodies: insideStation ? bodiesFromStation(bodies) : bodies,
     });
     debugFeatures.afterFrame();
     localGlow.sync();
@@ -2533,6 +2538,9 @@ async function buildWorld(
       vesselPresented = true;
       arrived = !lastPicture.active;
       loadProgress.end("place");
+      // The first picture of the rooms has the black round them already.
+      insideStation = seenFromInside();
+      surround.update(insideStation, vesselRoot, camera, Infinity);
       cabinVisible = preparedCabin;
       groundItems.update(carried(state.groundItems ?? []), cabinVisible);
       remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
@@ -2613,6 +2621,7 @@ async function buildWorld(
       sharedShips?.runningDark?.(),
       state.reducedMotion,
     );
+    remoteShips?.group.setEnabled(!surround.complete);
     if (
       shipLightBars.update(
         remoteShips?.hulls() ?? [],
@@ -2629,6 +2638,7 @@ async function buildWorld(
         displayed,
         frameStarted / 1000,
         state.reducedMotion,
+        surround.complete ? "none" : insideStation ? "docked" : "all",
       )
     ) {
       fastSnapshot?.invalidate();
