@@ -11,12 +11,12 @@
       "quality": "epic",
       "weight": "light",
       "palette": {
-        "suit_primary": "#cacacf",
-        "suit_secondary": "#373953",
-        "accent": "#94283e",
+        "suit_primary": "#e2e4ec",
+        "suit_secondary": "#2f3363",
+        "accent": "#b8284a",
         "metal": "#a8aab1",
         "dark": "#1c1e2f",
-        "emit": "#41b7ff"
+        "emit": "#38e4ff"
       },
       "families": {
         "suit_primary": "plastic",
