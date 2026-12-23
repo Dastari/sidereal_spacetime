@@ -169,14 +169,14 @@ def foot(p, r, top):
             p.box("metal", (-0.06, 0.012), (-0.10, 0.10), (0.07, top - 0.05), 0, shade=STEEL)
 
 
-# Component: scale of the sheet, metres it sinks into its mount, radius of the foot, where the barrels tilt,
+# Component: scale of the sheet, metres it sinks into its mount, radius of the foot and its height, where the barrels tilt,
 # the muzzles from there (across, ahead), and the parts: node, the node it hangs on, shape.
 GUNS = {
     "laser-cannon.lg": dict(scale=0.769, drop=0.375, foot=1.2, pivot=(0, 0.1, 2.4), muzzles=[(0, 7.52)],
                             parts=[("yaw", None, laser_body), ("pitch", "yaw", None), ("barrel", "pitch", laser_barrel)]),
     "autocannon.lg": dict(scale=0.769, drop=0.375, foot=1.2, pivot=(0, 0.2, 2.2), muzzles=[(-0.56, 6.42), (0, 6.42), (0.56, 6.42)],
                           parts=[("yaw", None, autocannon_body), ("pitch", "yaw", None), ("barrel", "pitch", autocannon_barrel)]),
-    "point-defense.md": dict(scale=0.72, drop=0.475, foot=0.8, pivot=(0, 0.05, 2.56), muzzles=[(0, 3.15)],
+    "point-defense.md": dict(scale=0.72, drop=0.475, foot=0.8, top=0.12, pivot=(0, 0.05, 2.56), muzzles=[(0, 3.15)],
                              parts=[("yaw", None, defence_body), ("pitch", "yaw", None), ("barrel", "pitch", defence_housing), ("spin", "barrel", defence_barrels)]),
 }
 
@@ -198,7 +198,7 @@ def build(name):
             draw(p)
             if turns:
                 low = piece(name)
-                foot(low, gun["foot"], {0.8: 0.12}.get(gun["foot"], 0.36))
+                foot(low, gun["foot"], gun.get("top", 0.36))
                 merge(p, low)
         out.append((node, parent, in_gun(gun, *gun["pivot"]) if node == "pitch" else (0, 0, 0), p))
     px, py, pz = gun["pivot"]

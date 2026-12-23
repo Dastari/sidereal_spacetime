@@ -183,6 +183,8 @@ export async function loadGunKitPiece(
     if (!(mesh instanceof Mesh) || !mesh.getTotalVertices()) continue;
     const part = new Mesh(`gun-kit:${id}:${mesh.name}`, scene);
     VertexData.ExtractFromMesh(mesh, true, true).applyToMesh(part);
+    // A new mesh shows the other side of its faces than one from a file.
+    part.sideOrientation = mesh.sideOrientation;
     part.hasVertexAlpha = false;
     part.isVisible = false;
     part.isPickable = false;

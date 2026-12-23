@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Material } from "@babylonjs/core/Materials/material";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF/2.0";
@@ -43,7 +44,8 @@ const standard = (id: string) =>
 const guns = gunKitIds().filter((id) => !id.startsWith("mount.")),
   mounts = gunKitIds().filter((id) => id.startsWith("mount."));
 
-/** Corners and triangles of a piece as it stands at rest. */
+/** Corners and triangles of a piece as it stands at rest, each triangle turned
+ * so that the side that is drawn is its front. */
 function shape(id: string, parts: ReadonlyMap<string, Mesh>) {
   const points: number[][] = [],
     faces: number[][] = [];
@@ -54,11 +56,15 @@ function shape(id: string, parts: ReadonlyMap<string, Mesh>) {
           : gunKitPiece(id)!.pivot!,
       from = points.length,
       at = mesh.getVerticesData(VertexBuffer.PositionKind)!,
-      index = mesh.getIndices()!;
+      index = mesh.getIndices()!,
+      front =
+        mesh.sideOrientation === Material.CounterClockWiseSideOrientation
+          ? [0, 1, 2]
+          : [0, 2, 1];
     for (let i = 0; i < at.length; i += 3)
       points.push([at[i]! + px, at[i + 1]! + py, at[i + 2]! + pz]);
     for (let i = 0; i < index.length; i += 3)
-      faces.push([0, 1, 2].map((k) => index[i + k]! + from));
+      faces.push(front.map((k) => index[i + k]! + from));
   }
   return { points, faces };
 }
