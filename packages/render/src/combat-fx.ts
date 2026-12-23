@@ -450,7 +450,7 @@ export function createCombatFx(
         if (effect === "burning") fx.feel.burning(targetId, at);
         else if (effect === "shield") fx.feel.shielded(targetId, at);
         else if (effect === "knockout") {
-          fx.feel.knocked(targetId, place);
+          fx.feel.knocked(targetId, at);
           // The accepted stun of a character draws its own charge.
           if (!seen.get(targetId)?.stun) fx.feel.stunned(at);
         }
