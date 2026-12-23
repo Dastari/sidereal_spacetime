@@ -19,7 +19,7 @@ import { createStationPieces } from "./pieces";
 import { createStationThings, type StationThingLook } from "./things";
 
 const folder = new URL(
-  "../../../../assets/runtime/station/furnish-r004/",
+  "../../../../assets/runtime/station/furnish-r005/",
   import.meta.url,
 );
 const kit = createStationKit(
