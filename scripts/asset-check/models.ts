@@ -52,8 +52,10 @@ export interface Model {
   triangles: () => number[];
   /** The version for the next room, when it is a mesh of its own. */
   far?: () => number[];
-  /** Stands on the floor by itself, so its pivot is the middle of its footprint. */
-  stands: boolean;
+  /** On the floor the pivot is the middle of the footprint; on a wall it is the middle of the place it takes there, at any height. */
+  stands: boolean | "wall";
+  /** Width and depth the piece declares, around its pivot. */
+  footprint?: readonly [number, number];
   /** Sides that something else always covers, and what. */
   covered?: { sides: readonly Side[]; by: string };
   /** Where the model has its ports, and where the content says they are. */
@@ -75,6 +77,8 @@ export interface Finding {
 }
 /** An open corner look without an open face is a gap that can only be seen at a slant. */
 const SLANT_SHARE = 0.08;
+/** Metres a pivot may be off before anybody sees it. */
+const OFF = 0.03;
 
 const NEXT = "the next piece of the row";
 const COVERED: readonly [RegExp, readonly Side[], string][] = [
@@ -184,20 +188,37 @@ export function modelsToCheck(
   };
   const name = (path: string) => path.split("/").pop()!.replace(".glb", "");
 
+  // What each piece of furniture says about itself: its size and its solid shape.
+  const declared = new Map(
+    (
+      JSON.parse(
+        readFileSync(
+          `${root}/scripts/art_library/station_furnish/pieces.json`,
+          "utf8",
+        ),
+      ) as { pieces: { id: string; size: Point; collision: unknown[] }[] }
+    ).pieces.map((piece) => [piece.id, piece]),
+  );
   for (const file of inFolder(station.furnish)) {
     const bytes = read(file);
     if (!bytes) continue;
-    for (const piece of readStationKitFile(Uint8Array.from(bytes).buffer))
+    for (const piece of readStationKitFile(Uint8Array.from(bytes).buffer)) {
+      const own = declared.get(piece.id);
+      // Nobody can bump into it and it starts above the floor: it hangs on a wall.
+      const hangs =
+        own?.collision.length === 0 &&
+        seenFromEverySide(stationTriangles(piece)).min[2] > OFF;
       add({
         id: piece.id,
         kind: "furniture",
         file,
         triangles: () => stationTriangles(piece),
         far: () => stationTriangles(piece, 1),
+        footprint: own && [own.size[0], own.size[1]],
         stands:
-          !/^(plant\.hang|tree\.|headwall|screen\.wall\.1|shelf\.wall|belt\.queue|pipe\.|fill\.|good\.|top\.)/.test(
+          !/^(plant\.hang|tree\.|belt\.queue|pipe\.|fill\.|good\.|top\.)/.test(
             piece.id,
-          ),
+          ) && (hangs ? "wall" : true),
         // Places for goods must be on or in the piece itself.
         ports: () => {
           const box = seenFromEverySide(stationTriangles(piece));
@@ -212,6 +233,7 @@ export function modelsToCheck(
           );
         },
       });
+    }
   }
   for (const file of inFolder("crew/displays"))
     add({ id: name(file), kind: "furniture", file, stands: true });
@@ -467,28 +489,48 @@ export function check(model: Model): Finding | undefined {
     ...(model.covered && {
       covered: `${model.covered.sides.length === 6 ? "all sides" : model.covered.sides.join(", ")}: ${model.covered.by}`,
     }),
-    ...(model.stands && { pivot: pivotFault(seen) }),
+    ...(model.stands && { pivot: pivotFault(seen, model) }),
     ...(model.ports && { ports: portFault(model.ports()) }),
   };
 }
-/** The model must fit a footprint of whole or half tiles around its pivot, and stand on the floor. */
-function pivotFault({ min, max }: Seen) {
+/**
+ * The model must fit a footprint of whole or half tiles around its pivot, or the
+ * one it declares, and stand on the floor. On a wall its back is where its
+ * declared depth ends, because that is where the rooms put the wall.
+ */
+export function pivotFault(
+  { min, max }: Pick<Seen, "min" | "max">,
+  { stands, footprint }: Pick<Model, "stands" | "footprint">,
+) {
   const faults: string[] = [];
   for (const [k, axis] of [
     [0, "sideways"],
     [1, "to the front or back"],
   ] as const) {
-    const foot =
-        Math.max(1, Math.ceil((max[k]! - min[k]! - SLACK) / HALF_TILE)) *
-        HALF_TILE,
-      over = Math.max(max[k]!, -min[k]!) - foot / 2 - SLACK / 2;
-    if (over > 0.03)
+    if (stands === "wall" && k === 1) continue;
+    const foot = Math.max(
+        1,
+        Math.ceil((max[k]! - min[k]! - SLACK) / HALF_TILE),
+      ),
+      over =
+        Math.max(max[k]!, -min[k]!) -
+        Math.max(foot * HALF_TILE, footprint?.[k] ?? 0) / 2 -
+        SLACK / 2;
+    if (over > OFF)
       faults.push(
         `pivot ${Math.abs((max[k]! + min[k]!) / 2).toFixed(2)} m off ${axis}`,
       );
   }
-  if (min[2] > 0.03) faults.push(`floats ${min[2].toFixed(2)} m`);
-  if (min[2] < -0.03) faults.push(`${(-min[2]).toFixed(2)} m under the floor`);
+  if (stands === "wall") {
+    const gap = (footprint?.[1] ?? 0) / 2 - max[1];
+    if (Math.abs(gap) > OFF)
+      faults.push(
+        `back ${Math.abs(gap).toFixed(2)} m ${gap > 0 ? "in front of" : "inside"} the wall`,
+      );
+    return faults.join(", ") || undefined;
+  }
+  if (min[2] > OFF) faults.push(`floats ${min[2].toFixed(2)} m`);
+  if (min[2] < -OFF) faults.push(`${(-min[2]).toFixed(2)} m under the floor`);
   return faults.join(", ") || undefined;
 }
 function portFault(ports: ReturnType<NonNullable<Model["ports"]>>) {
