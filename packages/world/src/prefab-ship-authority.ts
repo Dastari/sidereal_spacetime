@@ -388,6 +388,7 @@ export function installPrefabShip(
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     sprint: false,
     walkOwedMicros: 0n,
+    walkFloorId: "",
   };
   if (input) ctx.db.input.characterId.update(inputRow);
   else ctx.db.input.insert(inputRow);

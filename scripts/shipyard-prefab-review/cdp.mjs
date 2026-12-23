@@ -7,7 +7,8 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { endWithUs } from "../prefab-render-harness/cdp.mjs";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -33,7 +34,7 @@ export async function launch({
   profileRoot = process.env.REVIEW_PROFILE_ROOT ??
     "output/shipyard-prefab-review",
 } = {}) {
-  const profile = mkdtempSync(join(profileRoot, "chrome-"));
+  const profile = mkdtempSync(join(resolve(profileRoot), "chrome-"));
   const chrome = spawn(
     chromium(),
     [
@@ -52,6 +53,7 @@ export async function launch({
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
+  endWithUs(chrome, profile, profile);
   const endpoint = await new Promise((ok, fail) => {
     let buf = "";
     const timer = setTimeout(() => fail(Error("chrome did not start")), 60000);

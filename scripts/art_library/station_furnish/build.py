@@ -3,7 +3,8 @@
 blender -b --factory-startup -noaudio -P build.py -- OUT [--only text,text] [--glb DIR] [--check]
 OUT/furnish.blend + OUT/fixtures.json are for the preview renders. --glb writes one GLB per group and
 pieces.json beside this file: size, collision, sockets, places to stand, lamps and counts per piece.
---check builds and compares pieces.json and the GLB files instead of writing them."""
+--check builds and compares pieces.json and the GLB files instead of writing them.
+The build fails when a piece shows the inside of a face from one of 14 directions (sides.py): finish every side."""
 
 import argparse
 import json
@@ -17,13 +18,15 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
-import cargo, control, counters, displays, goods, green, living, machines, seating, security, works  # noqa: E402,E401,F401
+import cargo, control, counters, displays, goods, green, habitat, living, machines, seating, security, works  # noqa: E402,E401,F401
 import pack  # noqa: E402
 from forms import FITTINGS  # noqa: E402
 from mathutils.geometry import tessellate_polygon  # noqa: E402
 from paints import PAINTS, PINNED  # noqa: E402
+from sides import INSIDE, openings  # noqa: E402
 
 DECLARED = HERE / "pieces.json"
+OPEN = 0.004  # share of a view in which the inside of a face may show
 # The game bakes a lamp in a colour of the room or in fixed amber: white and blue light takes the room's light line.
 LAMP = {"emit_a": "emit_a", "emit_b": "emit_b", "warm": "amber"}
 tess = lambda loops: [tuple(t) for t in tessellate_polygon(loops)]
@@ -62,7 +65,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     a.out.mkdir(parents=True, exist_ok=True)
     only = [t for t in a.only.split(",") if t]
-    rows, lamps, meshes, groups, broken = [], {}, set(), {}, []
+    rows, lamps, meshes, groups, broken, loose = [], {}, set(), {}, [], []
     for name, make in FITTINGS.items():
         if only and not any(t in name for t in only):
             continue
@@ -75,6 +78,9 @@ def main():
                 broken.append(f"{name}.lod{lod}: {type(e).__name__} {e} at {' > '.join(at)}")
                 continue
             assert set(p.pins) - {""} <= set(PINNED), (name, set(p.pins) - set(PINNED))
+            open_ = {k: round(v, 3) for k, v in openings(p)[0].items() if v > OPEN and not name.startswith(INSIDE)}
+            if open_:
+                loose.append(f"{name}.lod{lod} {open_}")
             meshes.add(preview(p, f"{name}.lod{lod}"))
             facts = {k: v for k, v in p.report().items() if k in ("size", "cells", "collision", "sockets", "use")}
             if p.lights:
@@ -103,7 +109,7 @@ def main():
     text = "{\n" + "".join(f'  "{k}": {json.dumps(v)},\n' for k, v in head.items())
     text += '  "pieces": [\n    ' + ",\n    ".join(json.dumps(r) for r in rows) + "\n  ]\n}\n"
     if a.check:
-        same = DECLARED.read_text() == text and all((a.glb / f"{g}.glb").read_bytes() == (a.out / f"{g}.glb").read_bytes() for g in groups)
+        same = json.loads(DECLARED.read_text()) == json.loads(text) and all((a.glb / f"{g}.glb").read_bytes() == (a.out / f"{g}.glb").read_bytes() for g in groups)
         if not same:
             raise SystemExit("pieces.json or a GLB does not match the generator")
         print("CHECK ok")
@@ -113,8 +119,9 @@ def main():
     print("FURNISH", len(rows), "pieces", {k: sum(r[k]["triangles"] for r in rows if k in r) for k in ("lod0", "lod1")}, "triangles")
     for r in rows:
         print(f'  {r["id"]:16} {r["lod0"]["triangles"]:6} {r.get("lod1", dict(triangles=0))["triangles"]:6}  draws {r["lod0"]["draws"]}')
-    if broken:
-        raise SystemExit("BROKEN\n" + "\n".join(broken))
+    print("OPEN SIDES", len(loose), *loose, sep="\n  ")
+    if broken or loose:
+        raise SystemExit("BROKEN\n" + "\n".join(broken + [f"open side: {l}" for l in loose]))
 
 
 if __name__ == "__main__":

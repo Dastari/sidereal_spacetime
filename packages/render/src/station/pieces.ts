@@ -16,6 +16,7 @@ import type {
   StationPlan,
 } from "@sidereal/content/station-plan";
 import type { StationFurnishRow } from "@sidereal/content/station-furnish";
+import type { CompiledStation } from "@sidereal/sim/station-structure";
 import type { StationSink } from "./geometry";
 import type { StationFront } from "./facades";
 import type { StationRoomStyle } from "./layout";
@@ -261,7 +262,11 @@ const nameHeader: StationPiece<{ width: number; height: number }> = (
     [width / 2, FACE + 0.13, height + 0.5],
   );
 /** The serving desk in a counter front. The middle stays open to walk through. */
-const counter: StationPiece<{ width: number }> = (sink, { width }) => {
+const counter: StationPiece<{
+  width: number;
+  /** A second one in the same place, a little smaller. */
+  inner?: boolean;
+}> = (sink, { width }) => {
   for (const side of [-1, 1]) {
     const from = side * (width / 2 - 0.14),
       to = side * 0.9;
@@ -358,7 +363,13 @@ export interface StationLinkSpec {
   to: number;
   at: number;
   /** Which one it is, for pieces that draw its real doors and steps. */
-  of: { plan: StationPlan; id: string; deck: number };
+  of: {
+    plan: StationPlan;
+    id: string;
+    deck: number;
+    /** Its walls: a shaft in a corner of a room needs no panes along them. */
+    station?: CompiledStation;
+  };
 }
 const link: Record<StationLinkKind, StationPiece<StationLinkSpec>> = {
   // `from` and `to` are the floors it joins, `at` the deck being drawn.

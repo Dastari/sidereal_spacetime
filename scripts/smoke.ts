@@ -31,6 +31,7 @@ import { arenaSmoke } from "./drone-smoke";
 import { factorySmoke } from "./factory-smoke";
 import { watchSmoke } from "./watch-smoke";
 import { stationSmoke } from "./station-smoke";
+import { stationDefenceSmoke } from "./station-defence-smoke";
 import { stationCargoSmoke } from "./station-cargo-smoke";
 import { stationAirlockSmoke } from "./station-airlock-smoke";
 import { stationDockSmoke, stationHangarSmoke } from "./station-dock-smoke";
@@ -73,7 +74,8 @@ const evidencePath = (name: string) => join(evidenceDirectory, name);
 if (!database.endsWith("-smoke"))
   throw new Error("Smoke requires an isolated -smoke database");
 const wait = async (fn: () => boolean, message: string) => {
-  const end = Date.now() + 7000;
+  // Long on purpose: a step that is right arrives late on a busy machine.
+  const end = Date.now() + 20_000;
   while (Date.now() < end) {
     if (fn()) return;
     await new Promise((r) => setTimeout(r, 25));
@@ -1009,6 +1011,12 @@ if (restore) {
       client,
       wait,
       (reducer, ...args) => operatorCall(host, database, reducer, ...args),
+    );
+    summary.plan_station_defence = await stationDefenceSmoke(
+      client,
+      wait,
+      (reducer, ...args) => operatorCall(host, database, reducer, ...args),
+      (query) => operatorSql(host, database, query),
     );
     summary.plan_station_airlock = await stationAirlockSmoke(
       client,

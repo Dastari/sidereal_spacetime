@@ -176,6 +176,30 @@ describe("item card", () => {
         /level|standard|rare|common|epic/i,
       );
   });
+  it("names the mark and the faction colours of a gun that has them", () => {
+    const text = vi.fn();
+    const ui = Object.assign(kitFixture(600, 600).ui, { text, panels: [] });
+    const escarp = inventoryDefinition("escarp-ballistic");
+    const lines = (look: { mark?: number; skin?: string }) => {
+      text.mockClear();
+      const card = itemCard(ui, escarp, ITEM_CARD_WIDTH, {
+        icon: () => {},
+        roll: {
+          quality: "common",
+          itemLevel: 1,
+          points: {},
+          makerName: "",
+          ...look,
+        },
+      });
+      card.draw({ x: 0, y: 0, w: ITEM_CARD_WIDTH, h: card.height });
+      return text.mock.calls.map(([line]) => String(line)).join("|");
+    };
+    expect(lines({ mark: 2, skin: "aurelian" })).toMatch(
+      /Mk 2.*Colours\|Aurelian Synod/,
+    );
+    expect(lines({ mark: 0, skin: "" })).not.toMatch(/Mk|Colours/);
+  });
   it("does not call a model standard issue: that means an item without a roll", () => {
     const rifle = inventoryDefinition("rifle");
     expect(rifle.role).toBe("Standard issue");

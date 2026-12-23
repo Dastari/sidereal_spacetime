@@ -271,13 +271,18 @@ function deliver(
     created.push(placed);
     left -= candidate.quantity!;
   }
-  validateInventory(
-    { items, containers },
-    a.defs.grid,
-    LIQUID_DENSITY_KG_PER_LITRE,
-    a.pockets!.id,
-    CHARACTER_CARRY_LIMIT_KG,
-  );
+  try {
+    validateInventory(
+      { items, containers },
+      a.defs.grid,
+      LIQUID_DENSITY_KG_PER_LITRE,
+      a.pockets!.id,
+      CHARACTER_CARRY_LIMIT_KG,
+    );
+  } catch {
+    // Every new item has its place, so only a stack that grew can be too much.
+    fail("Too heavy to carry");
+  }
   for (const row of grown.values()) {
     const before = a.data.items.find((i) => i.id === row.id)!.quantity ?? 1;
     ctx.db.inventoryItem.id.update(row);

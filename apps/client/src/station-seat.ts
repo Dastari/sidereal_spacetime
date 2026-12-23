@@ -6,7 +6,10 @@ import {
   stationSeatPresentation,
   type SeatPresentation,
 } from "@sidereal/render/crew/seat-presentation";
-import { stationSeatsInReach } from "@sidereal/sim/station-seats";
+import {
+  stationSeatsInReach,
+  type StationSeat,
+} from "@sidereal/sim/station-seats";
 import {
   hostedStation,
   stationDockDeck,
@@ -16,8 +19,43 @@ import type { StationSpot } from "./station-arena";
 export interface StationSeatAction {
   objectId: string;
   label: string;
+  /** The other way to use the same piece: to sit on a bed, to lie on a couch. */
+  other?: StationSeatAction;
 }
-/** The nearest free seat or bed. A place with a body on it is taken. */
+/** What the key prompt says for a place on a piece of furniture. */
+export const seatLabel = (pose: "sit" | "lie", name: string) =>
+  `${pose === "sit" ? "Sit" : "Lie down"} ${pose === "lie" && /bunk|pod/i.test(name) ? "in" : "on"} ${name.toLowerCase()}`;
+/** The edge of a ship's bed is a place of its own beside the bed, `<bed>:edge-1`. */
+const bedOf = (placementId: string) => placementId.replace(/:edge-\d+$/, "");
+/** The pose of a place in a ship: beds are lain in, their edges and all else sat on. */
+export const shipSeatPose = (row: { placementId: string; assetId: string }) =>
+  /bunk|bed/i.test(row.assetId) && bedOf(row.placementId) === row.placementId
+    ? "lie"
+    : "sit";
+/**
+ * Of the free places in reach, nearest first: the bed itself when the nearest
+ * is only its edge, and the other way to use that bed.
+ */
+export function shipSeatChoice<
+  Row extends { kind: string; placementId: string; assetId: string },
+>(first: Row | undefined, free: readonly Row[]) {
+  if (first?.kind !== "seat") return { first, other: undefined };
+  const bed = bedOf(first.placementId),
+    main = free.find((row) => row.placementId === bed) ?? first;
+  return {
+    first: main,
+    other: free.find(
+      (row) =>
+        row !== main &&
+        row.placementId.startsWith(bed + ":edge-") &&
+        shipSeatPose(main) === "lie",
+    ),
+  };
+}
+/**
+ * The nearest free piece to sit or lie on: first what it is made for, then the
+ * other way when that is free too. A place with a body on it is taken.
+ */
 export function stationSeatAction(
   here: StationSpot | undefined,
   others: Iterable<{ localX: number; localY: number }>,
@@ -25,18 +63,17 @@ export function stationSeatAction(
   const station = here && hostedStation(here.station);
   if (!here || !station) return undefined;
   const bodies = [...others];
-  const [seat] = stationSeatsInReach(station, here, ({ x, y }) =>
+  const free = stationSeatsInReach(station, here, ({ x, y }) =>
     bodies.some((b) => Math.hypot(b.localX - x, b.localY - y) < 0.05),
   );
-  return (
-    seat && {
-      objectId: `${here.station.stationId}/seat/${seat.id}`,
-      label:
-        seat.spec.pose === "lie"
-          ? `Lie down in ${seat.spec.name.toLowerCase()}`
-          : `Sit on ${seat.spec.name.toLowerCase()}`,
-    }
-  );
+  const places = free.filter(({ piece }) => piece === free[0]!.piece),
+    first = places.find(({ main }) => main) ?? places[0],
+    other = places.find(({ spec }) => spec.pose !== first!.spec.pose);
+  const action = ({ id, spec }: StationSeat): StationSeatAction => ({
+    objectId: `${here.station.stationId}/seat/${id}`,
+    label: seatLabel(spec.pose, spec.name),
+  });
+  return first && { ...action(first), ...(other && { other: action(other) }) };
 }
 /** The seat under somebody who sits on a station, from the height of their deck. */
 export function seatOnStation(

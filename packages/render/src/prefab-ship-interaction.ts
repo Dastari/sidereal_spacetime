@@ -423,6 +423,40 @@ const portraits = new WeakMap<
   Mesh,
   ReturnType<typeof createComponentPreview>
 >();
+/** One mesh that follows some triangles of others, for an outline and a picture. */
+export function followingProxy(
+  scene: Scene,
+  shipRoot: TransformNode,
+  parts: SelectedPiece[],
+  name: string,
+) {
+  const pose = selectionPose(parts, shipRoot);
+  const proxy = new Mesh(name, scene);
+  const data = new VertexData();
+  data.positions = pose.positions;
+  data.indices = Array.from({ length: pose.positions.length / 3 }, (_, i) => i);
+  data.applyToMesh(proxy, true);
+  const portrait = createComponentPreview(pose);
+  portraits.set(proxy, portrait);
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    if (pose.update())
+      proxy.updateVerticesData("position", pose.positions, true);
+    portrait.changed();
+  });
+  proxy.onDisposeObservable.addOnce(() =>
+    scene.onBeforeRenderObservable.remove(observer),
+  );
+  return hiddenProxy(proxy, shipRoot);
+}
+/** Never drawn itself, only its outline. */
+export function hiddenProxy(proxy: Mesh, shipRoot: TransformNode) {
+  proxy.parent = shipRoot;
+  proxy.layerMask = 0;
+  proxy.isPickable = false;
+  setMeshRole(proxy, "effect");
+  return proxy;
+}
+export const proxyPortrait = (mesh: Mesh) => portraits.get(mesh);
 /**
  * Match the exact placement first, with spatial extraction for legacy batches
  * and a box only for geometry-free stand-ins. Never drawn in the main pass.
@@ -522,44 +556,18 @@ export function objectProxyMesh(
       for (const instance of poses) parts.push({ mesh, vertices, instance });
     }
   }
-  let proxy: Mesh;
-  if (parts.length) {
-    const pose = selectionPose(parts, shipRoot);
-    proxy = new Mesh(name, scene);
-    const data = new VertexData();
-    data.positions = pose.positions;
-    data.indices = Array.from(
-      { length: pose.positions.length / 3 },
-      (_, i) => i,
-    );
-    data.applyToMesh(proxy, true);
-    const portrait = createComponentPreview(pose);
-    portraits.set(proxy, portrait);
-    const observer = scene.onBeforeRenderObservable.add(() => {
-      if (pose.update())
-        proxy.updateVerticesData("position", pose.positions, true);
-      portrait.changed();
-    });
-    proxy.onDisposeObservable.addOnce(() =>
-      scene.onBeforeRenderObservable.remove(observer),
-    );
-  } else {
-    proxy = CreateBox(
-      name,
-      {
-        width: box.max.x - box.min.x,
-        height: box.max.y - box.min.y,
-        depth: box.max.z - box.min.z,
-      },
-      scene,
-    );
-    proxy.position.copyFrom(box.min.add(box.max).scale(0.5));
-  }
-  proxy.parent = shipRoot;
-  proxy.layerMask = 0;
-  proxy.isPickable = false;
-  setMeshRole(proxy, "effect");
-  return proxy;
+  if (parts.length) return followingProxy(scene, shipRoot, parts, name);
+  const proxy = CreateBox(
+    name,
+    {
+      width: box.max.x - box.min.x,
+      height: box.max.y - box.min.y,
+      depth: box.max.z - box.min.z,
+    },
+    scene,
+  );
+  proxy.position.copyFrom(box.min.add(box.max).scale(0.5));
+  return hiddenProxy(proxy, shipRoot);
 }
 
 /**

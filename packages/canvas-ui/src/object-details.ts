@@ -119,6 +119,8 @@ export interface ObjectDetailsState {
   /** Measured bounds (metres) drawn as a schematic when there is no rendered image. */
   schematic?: { widthM: number; depthM: number; heightM: number };
   category: string;
+  /** A sentence or two about it, under what it is. */
+  about?: string;
   stats: readonly {
     label: string;
     value: string;
@@ -297,15 +299,17 @@ export function createObjectDetailsUI(
           align: "right",
         });
       else if (away) line(away, palette.muted);
-      if (status)
-        for (const row of clampLines(ui, status, box.w, 2, 14).lines) {
-          drawText(ui, row, box.x, at, {
-            size: 14,
-            face: "body",
-            color: palette.muted,
-          });
+      const words = (text: string, color: string, lines: number) => {
+        for (const row of clampLines(ui, text, box.w, lines, 14).lines) {
+          drawText(ui, row, box.x, at, { size: 14, face: "body", color });
           at += 19;
         }
+      };
+      if (state.about) {
+        words(state.about, palette.text, 4);
+        if (status) at += 4;
+      }
+      if (status) words(status, palette.muted, 2);
       return at - box.y;
     };
     if (state.summary) y += identity({ ...r, y }) + 6;

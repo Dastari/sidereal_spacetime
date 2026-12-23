@@ -38,6 +38,8 @@ export interface CargoBay {
 /** The narrowest mouth that a freighter can unload in front of. */
 export const CARGO_BAY_MIN_WIDTH_M = 12;
 const JAMB_M = 3,
+  /** The floor of the room goes on below the pads; in its plane they flicker. */
+  PAD_OVER_M = 0.004,
   FIRST_BAR_M = 13,
   BAR_STEP_M = 5.5;
 
@@ -131,7 +133,7 @@ export function cargoBay(
     for (let j = 0; j < ny; j++) {
       const at: [number, number] = [left + i * 4, front + j * 4];
       bay.pads.push(at);
-      put("dock.cargo.pad.4", ...at);
+      put("dock.cargo.pad.4", ...at, PAD_OVER_M);
     }
   if (booth) bay.strobes.push(put("dock.cargo.booth", 0.4, 1)("strobe").at);
   for (const at of bay.strobes) put("dock.strobe", ...at);

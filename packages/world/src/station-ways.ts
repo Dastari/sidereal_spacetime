@@ -32,7 +32,10 @@ import {
   stationDeckId,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
-import { visibleStationRooms } from "@sidereal/sim/station-visibility";
+import {
+  STATION_SEND_SIGHT_M,
+  visibleStationRooms,
+} from "@sidereal/sim/station-visibility";
 import {
   liftOf,
   stationLiftInReach,
@@ -152,7 +155,8 @@ const wingPlaceOf = (
   at: { deck: number; x: number; y: number; visit: { linkId: string } },
 ): WingPlace | undefined => wingPlace(station, at, at.visit.linkId);
 
-/** Rooms a person can see: on a stair those of both decks, in a shut cabin none. */
+/** Rooms a person can see: on a stair those of both decks, in a shut cabin none.
+ * A little more than is drawn: also what a few steps would show. */
 export function stationRoomsInView(
   ctx: WaysContext,
   place: StationPlace,
@@ -165,7 +169,14 @@ export function stationRoomsInView(
   if (stair)
     return new Set(
       stair.link.stops.flatMap(({ deck }) => [
-        ...visibleStationRooms(station, deck, x, y, doors),
+        ...visibleStationRooms(
+          station,
+          deck,
+          x,
+          y,
+          doors,
+          STATION_SEND_SIGHT_M,
+        ),
       ]),
     );
   if (ways.shafts.has(link)) {
@@ -173,7 +184,14 @@ export function stationRoomsInView(
     if (!at || !stationPlaceRooms(ways, stationLive(ctx, stationId), at).length)
       return new Set();
   }
-  return visibleStationRooms(station, place.deck, x, y, doors);
+  return visibleStationRooms(
+    station,
+    place.deck,
+    x,
+    y,
+    doors,
+    STATION_SEND_SIGHT_M,
+  );
 }
 /** Rooms in which a person can be seen. A rider of a shut cabin is in none. */
 export function stationPersonRooms(

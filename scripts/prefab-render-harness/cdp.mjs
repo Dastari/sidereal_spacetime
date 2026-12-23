@@ -36,23 +36,29 @@ export async function up(url) {
   }
 }
 
-/** Stop a child when this process ends for any reason, including a kill it cannot catch. */
-function endWithUs(child, marker) {
+/** Stop a child when this process ends for any reason, including a kill it cannot catch.
+ * With `folder`, a new one of its own such as a browser profile, that goes too once the child has stopped. */
+export function endWithUs(child, marker, folder) {
   // The watcher reads a pipe only we hold open, so our death is its end of file.
   const watcher = spawn(
     "/bin/sh",
     [
       "-c",
-      'ours() { grep -qaF -- "$2" "/proc/$1/cmdline" 2>/dev/null; }; cat >/dev/null; ours "$@" && kill "$1"; sleep 3; ours "$@" && kill -9 "$1"; :',
+      'ours() { grep -qaF -- "$2" "/proc/$1/cmdline" 2>/dev/null; }; cat >/dev/null; ours "$1" "$2" && kill "$1"; ' +
+        'for i in 1 2 3 4 5 6; do ours "$1" "$2" || break; sleep 0.5; done; ours "$1" "$2" && kill -9 "$1"; ' +
+        // The browser's helpers may still write for a moment after it has gone.
+        '[ -z "$3" ] || for i in 1 2 3; do rm -rf -- "$3"; sleep 1; done; :',
       "watcher",
       String(child.pid),
       marker,
+      folder ?? "",
     ],
     { stdio: ["pipe", "ignore", "ignore"], detached: true },
   );
   watcher.unref();
   watcher.stdin.unref();
-  child.once("exit", () => watcher.kill());
+  // The child ended before us: the watcher only has the folder left to remove.
+  child.once("exit", () => (folder ? watcher.stdin.end() : watcher.kill()));
 }
 
 export async function startHarness(port) {
@@ -104,7 +110,7 @@ export async function launchChrome(width, height) {
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
-  endWithUs(chrome, profile);
+  endWithUs(chrome, profile, profile);
   const endpoint = await new Promise((ok, fail) => {
     let buf = "";
     const timer = setTimeout(

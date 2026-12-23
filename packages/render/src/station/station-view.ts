@@ -25,7 +25,7 @@ import {
   type BerthPassages,
 } from "@sidereal/sim/station-berth-floor";
 import { stationDoorstep } from "@sidereal/sim/station-doorstep";
-import { visibleStationRooms } from "@sidereal/sim/station-visibility";
+import { shownStationRooms } from "@sidereal/sim/station-visibility";
 import {
   doorsNearPeople,
   stationBeamModel,
@@ -41,11 +41,13 @@ import { loadProgress } from "../load-progress";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { castStationCursor, stationCursorBodies } from "./cursor";
+import { createStationThings, type StationThingLook } from "./things";
 import { stationWallIsLow } from "./layout";
 import type { StationKitPaint } from "../station-kit/paints";
 import { createStationGlow } from "./glow-cards";
 import { createStationMaterials, stationPaletteRow } from "./materials";
 import { STATION_AHEAD_M, stationRoomsAhead } from "./near-rooms";
+import { createRoomFade } from "./room-fade";
 import {
   createStationPieces,
   STATION_CUT_M,
@@ -95,6 +97,8 @@ export interface StationViewFrame {
   sliceMs?: number;
   /** The rooms to show, when somebody else knows better: on a stair, in a lift. */
   rooms?: ReadonlySet<string>;
+  /** Rooms come and go at once: a picture of another place fades on top. */
+  sudden?: boolean;
 }
 /** What signs, docking, ways and the shops hang their own parts on. */
 export interface StationRooms {
@@ -117,6 +121,8 @@ export function createStationView(
   input: StationInput,
   options: {
     pieces?: Partial<StationPieceSet>;
+    /** All of them, also those that other parts of the station draw. */
+    allPieces?: StationPieceSet;
     paintSets?: readonly StationKitPaint[];
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
@@ -152,7 +158,10 @@ export function createStationView(
   let settled = true;
   const rooms = new Map<string, StationRoomView>(),
     shown = new Map<string, boolean[]>();
-  let visible: ReadonlySet<string> = new Set();
+  /** Those in view, and `visible` with those that are still going. */
+  let inView: ReadonlySet<string> = new Set(),
+    visible: ReadonlySet<string> = new Set();
+  const fade = createRoomFade(scene, parent, station);
   const seen = new Set<(ids: ReadonlySet<string>) => void>(),
     cut = new Set<
       (roomId: string, normal: StationPoint, low: boolean) => void
@@ -292,9 +301,45 @@ export function createStationView(
         key: string;
         rooms: ReadonlySet<string>;
         bodies: ReturnType<typeof stationCursorBodies>;
+        /** Without the furniture. */
+        walls: ReturnType<typeof stationCursorBodies>;
       }
     | undefined;
   let looked: Pick<StationViewFrame, "player" | "toCamera"> | undefined;
+  const things = createStationThings(station, options.allPieces ?? pieces);
+  const pointedAt = (deckNumber: number) => {
+    const key = `${deckNumber}:${doorKey()}`;
+    if (pointed?.key !== key || pointed.rooms !== visible) {
+      const bodies = stationCursorBodies(
+        station,
+        deckNumber,
+        passages,
+        visible,
+      );
+      pointed = {
+        key,
+        rooms: visible,
+        bodies,
+        walls: bodies.filter(({ wall }) => wall),
+      };
+    }
+    return pointed;
+  };
+  /** A ray of the render world in the frame of a deck. */
+  function rayOnDeck(
+    shipRoot: TransformNode,
+    elevation: number,
+    origin: Vector3,
+    direction: Vector3,
+  ) {
+    shipRoot.computeWorldMatrix(true).invertToRef(inverse);
+    Vector3.TransformCoordinatesToRef(origin, inverse, from);
+    Vector3.TransformNormalToRef(direction, inverse, along);
+    return {
+      from: [from.x, -from.z, from.y - elevation],
+      along: [along.x, -along.z, along.y],
+    } as const;
+  }
   /** Faces for hits, per deck, with every door shut: a shot that passed an open
    * door does not end in it, and one that ended in it was stopped by it. */
   const surfaces = new Map<number, HitSurfaceQuery | undefined>();
@@ -323,6 +368,13 @@ export function createStationView(
     return query;
   };
   const doorKey = () => [...passages.doors].sort().join();
+  const thingLook = (): StationThingLook | undefined =>
+    looked && {
+      rooms: visible,
+      player: looked.player,
+      toCamera: looked.toCamera,
+      open: passages.doors,
+    };
   let walk: {
     key: string;
     extra?: StationPassages["extra"];
@@ -499,24 +551,56 @@ export function createStationView(
     ) {
       const elevation = station.decks.get(deckNumber)?.elevationM;
       if (elevation === undefined || !looked) return undefined;
-      const key = `${deckNumber}:${doorKey()}`;
-      if (pointed?.key !== key || pointed.rooms !== visible)
-        pointed = {
-          key,
-          rooms: visible,
-          bodies: stationCursorBodies(station, deckNumber, passages, visible),
-        };
-      shipRoot.computeWorldMatrix(true).invertToRef(inverse);
-      Vector3.TransformCoordinatesToRef(origin, inverse, from);
-      Vector3.TransformNormalToRef(direction, inverse, along);
+      const { bodies } = pointedAt(deckNumber),
+        ray = rayOnDeck(shipRoot, elevation, origin, direction);
       return castStationCursor(
-        pointed.bodies,
-        [from.x, -from.z, from.y - elevation],
-        [along.x, -along.z, along.y],
+        bodies,
+        ray.from,
+        ray.along,
         looked.player,
         looked.toCamera,
       );
     },
+    /** What stands under the cursor, for a look at it, and how far the walls
+     * let the eye go. Render-world in, `direction` of length one. */
+    thingAt(
+      shipRoot: TransformNode,
+      deckNumber: number,
+      origin: Vector3,
+      direction: Vector3,
+    ) {
+      const elevation = station.decks.get(deckNumber)?.elevationM;
+      if (elevation === undefined || !looked) return undefined;
+      const { walls } = pointedAt(deckNumber),
+        { from, along } = rayOnDeck(shipRoot, elevation, origin, direction),
+        { player, toCamera } = looked,
+        limit =
+          castStationCursor(walls, from, along, player, toCamera) ?? Infinity;
+      return {
+        deck: deckNumber,
+        elevationM: elevation,
+        from,
+        along,
+        limit,
+        hit: things.pick(from, along, thingLook()!, limit),
+      };
+    },
+    /** A thing that can be seen now, how it looks and where it stands. */
+    thing(id: string) {
+      const thing = things.find(id),
+        look = thingLook(),
+        shape = thing && look && things.shown(thing, look);
+      if (!shape) return undefined;
+      const { deck } = station.rooms.get(thing.rooms[0]!)!;
+      return {
+        thing,
+        shape,
+        elevationM: station.decks.get(deck)!.elevationM,
+      };
+    },
+    /** A few milliseconds of the first look at new rooms; true when done. */
+    thingsReady: (budgetMs: number) => things.prepare(visible, budgetMs),
+    thingStats: things.stats,
     /** Level distance to the next wall or door on a deck, for loose pieces. */
     wall(deckNumber: number, ...way: Parameters<WallQuery>) {
       surfaceOf(deckNumber);
@@ -546,9 +630,9 @@ export function createStationView(
       const first = frame.dt === Infinity,
         until = performance.now() + (frame.sliceMs ?? Infinity);
       const eyes = doorstepOf(frame);
-      const inView = frame.rooms?.size
+      inView = frame.rooms?.size
         ? frame.rooms
-        : visibleStationRooms(station, frame.deck, ...eyes, see);
+        : shownStationRooms(station, frame.deck, ...eyes, see, inView);
       let next = inView;
       const own = station.roomAt(frame.deck, ...eyes)?.id;
       settled = true;
@@ -572,13 +656,15 @@ export function createStationView(
         }
         if (!settled) next = new Set([...inView].filter((id) => tried.has(id)));
       }
-      const moved =
-        next.size !== visible.size || [...next].some((id) => !visible.has(id));
-      if (moved && next.size) {
-        for (const id of next) room(id);
-        for (const [id, { node }] of rooms) node.setEnabled(next.has(id));
-        visible = next;
+      const fading =
+        !!next.size &&
+        fade.update(next, own, frame.sudden ? Infinity : frame.dt);
+      const moved = fade.visible !== visible;
+      if (moved) {
+        visible = fade.visible;
         changed = true;
+        for (const id of visible) room(id);
+        for (const [id, { node }] of rooms) node.setEnabled(visible.has(id));
       }
       if (!first && !moved) tend(frame);
       // One square of furniture in full detail a frame, so walking stays even.
@@ -613,12 +699,12 @@ export function createStationView(
         });
       }
       if (changed) light();
-      if (glow.sync()) changed = true;
+      if (glow.sync() || fading) changed = true;
       for (const door of doors.values()) {
         const { opening } = door,
-          inView = opening.rooms.some((id) => visible.has(id)),
+          isSeen = opening.rooms.some((id) => visible.has(id)),
           isLow =
-            inView &&
+            isSeen &&
             stationWallIsLow(
               {
                 at: opening.a,
@@ -627,12 +713,12 @@ export function createStationView(
               frame.player,
               frame.toCamera,
             ),
-          drawn = `${inView && door.open < 0.98}:${isLow}:${door.open.toFixed(3)}`;
-        if (drawn === door.drawn || (!inView && !door.leaves.length)) continue;
+          drawn = `${isSeen && door.open < 0.98}:${isLow}:${door.open.toFixed(3)}`;
+        if (drawn === door.drawn || (!isSeen && !door.leaves.length)) continue;
         door.drawn = drawn;
         changed = true;
         for (const leaf of leavesOf(door)) {
-          leaf.setEnabled(inView && door.open < 0.98);
+          leaf.setEnabled(isSeen && door.open < 0.98);
           leaf.scaling.set(
             Math.max(0.02, 1 - door.open),
             isLow ? STATION_CUT_M / STATION_OPENING_HEIGHT_M[opening.kind] : 1,
@@ -675,6 +761,7 @@ export function createStationView(
       seen.clear();
       cut.clear();
       giveUp();
+      fade.dispose();
       for (const { node } of rooms.values()) node.dispose();
       for (const door of doors.values())
         for (const leaf of door.leaves) leaf.dispose();

@@ -20,7 +20,11 @@ import {
   stockArmoury,
   uniquesRacks,
 } from "@sidereal/sim/station-armoury";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import { stationRacks } from "@sidereal/sim/station-racks";
+import {
+  stationStructure,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { armourySources } from "../../../../scripts/art_library/station_armoury/sources";
 import {
@@ -192,7 +196,7 @@ test("things keep inside their case and face the camera's side", () => {
 });
 
 test("the room draws them all in a few meshes, within its share of triangles", () => {
-  const meshes = drawArmouryGoods(
+  const { meshes } = drawArmouryGoods(
     scene,
     new TransformNode("room", scene),
     station,
@@ -206,6 +210,91 @@ test("the room draws them all in a few meshes, within its share of triangles", (
   expect(
     meshes.reduce((sum, m) => sum + m.getTotalIndices() / 3, 0),
   ).toBeLessThan(260_000);
+});
+
+test("a place in a rack shows what hangs in it now", async () => {
+  const node = new TransformNode("armoury", scene),
+    armoury = attachStationArmoury(
+      scene,
+      {
+        station,
+        rooms: {
+          node: () => node,
+          onVisible(listener: (rooms: ReadonlySet<string>) => void) {
+            listener(new Set(["armoury"]));
+            return () => {};
+          },
+        },
+      } as never,
+      async () => models,
+    );
+  await armoury.ready();
+  const rack = stationRacks(station).get("armoury/rack.gun-1")!,
+    [first, second] = rack.slots,
+    of = (own: boolean) =>
+      node
+        .getChildMeshes()
+        .filter((m) => m.name.startsWith("armoury-goods:racks") === own),
+    /** Faces with a size, over all meshes. */
+    faces = (own: boolean) =>
+      of(own).reduce((sum, mesh) => {
+        const f = mesh.getIndices()!;
+        let n = 0;
+        for (let i = 0; i < f.length; i += 3)
+          if (f[i] !== f[i + 1] || f[i] !== f[i + 2]) n++;
+        return sum + n;
+      }, 0),
+    look = (slot: typeof first, definitionId: string) => ({
+      rackId: rack.id,
+      slotId: slot!.spec.slotId,
+      definitionId,
+    }),
+    size = (id: string) => {
+      const { lit, glow } = models.get(id)!;
+      return ((lit?.indices?.length ?? 0) + (glow?.indices?.length ?? 0)) / 3;
+    };
+  const all = faces(false),
+    draws = of(false).length;
+  // Taken: its faces are gone and nothing is drawn in its stead.
+  armoury.racks([look(first, "")]);
+  expect(all - faces(false)).toBe(size(first!.good.id));
+  expect(of(true)).toHaveLength(0);
+  // Somebody's own gun in one place, and a second place empty.
+  const mine = stationRacks(station).get("armoury/rack.gun-2")!.slots[0]!;
+  armoury.racks([look(first, mine.stock!.definitionId), look(second, "")]);
+  expect(all - faces(false)).toBe(size(first!.good.id) + size(second!.good.id));
+  expect(faces(true)).toBe(size(mine.good.id));
+  expect(of(true).length).toBeLessThanOrEqual(2);
+  // It hangs on the hook, not beside it.
+  const { min, max } = node.getHierarchyBoundingVectors(true, (m) =>
+      m.name.startsWith("armoury-goods:racks"),
+    ),
+    { at, box } = first!.good.place,
+    [x, y] = wingToStation(rack.crate.wing, [...at]);
+  expect(
+    Math.hypot((min.x + max.x) / 2 - x, (min.z + max.z) / 2 + y),
+  ).toBeLessThan(box[2]);
+  // As the station keeps it: the picture is whole again.
+  armoury.racks([]);
+  expect(faces(false)).toBe(all);
+  expect(of(true)).toHaveLength(0);
+  expect(of(false)).toHaveLength(draws);
+  // The faces of the models themselves were never touched.
+  const stand = [...stationRacks(station).values()].find(
+    (r) => r.policy.swapSlots,
+  )!;
+  armoury.racks(
+    stand.slots
+      .filter(({ stock }) => stock)
+      .map(({ spec }) => ({
+        rackId: stand.id,
+        slotId: spec.slotId,
+        definitionId: "",
+      })),
+  );
+  expect(all - faces(false)).toBe(size(stand.slots[0]!.good.id));
+  armoury.dispose();
+  expect(node.getChildMeshes()).toHaveLength(0);
 });
 
 test("the models are asked for once, when the room is first seen", async () => {

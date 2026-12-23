@@ -24,7 +24,8 @@ def kit(name):
 mesh = kit("mesh")
 structure = kit("structure")
 import bmesh  # noqa: E402
-from mathutils import Vector  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
+from sides import INSIDE, outline, seal  # noqa: E402
 
 fillet, Piece, SLOTS = mesh.fillet, mesh.Piece, mesh.SLOTS
 octagon, armour, bolts, bar_lamp = structure.octagon, structure.armour, structure.bolts, structure.bar_lamp
@@ -38,6 +39,7 @@ class Fitting(Piece):
         self.group, self.lod = group, lod
         self.pins, self.hinges, self.uses, self.solids = [], {}, [], None
         self._pin, self._hide = "", 0
+        self.caps, self._gone = [], []
 
     # ---- what a face belongs to ----------------------------------------------------------------
     def face(self, slot, points, normals=None, shade=1.0):
@@ -47,6 +49,49 @@ class Fitting(Piece):
         super().face(slot, points, normals, shade)
         if len(self.faces) > n:
             self.pins.append(self._pin)
+
+    def raw(self, slot, points, normal, shade, pin, part):
+        """A finished face in the frame of the piece."""
+        old = self.matrix, self._pin, self.part
+        self.matrix, self._pin, self.part = Matrix.Identity(4), pin, part
+        self.face(slot, points, [normal] * len(points) if normal else None, shade)
+        self.matrix, self._pin, self.part = old
+
+    def cap(self, slot, points, normal, shade):
+        """A plate over an open side, in the local frame. It is only drawn if somebody can see it: sides.seal."""
+        turn = self.matrix.to_3x3()
+        if not self._hide:
+            self.caps.append((slot, [self.matrix @ Vector(q) for q in points], (turn @ Vector(normal)).normalized(), shade, self._pin, self.part))
+
+    def _solid(self, bm, slot, bevel, segments, shade, keep=lambda n: True):
+        """As the kit's, but it remembers the sides that were left out."""
+        bm.normal_update()
+        gone = self._gone + [([v.co.copy() for v in f.verts], f.normal.copy()) for f in bm.faces if not keep(f.normal)]
+        self._gone, first = [], len(self.verts)
+        super()._solid(bm, slot, bevel, segments, shade, keep)
+        if len(self.verts) == first:
+            return
+        back = self.matrix.inverted()
+        ends = [back @ v for v in self.verts[first:]]
+        for points, normal in gone:
+            # The rim of what was built, with its bevels, or the plain corners.
+            rim = [q for q in ends if abs((q - points[0]).dot(normal)) < 1e-4]
+            n = len(points)
+            hollow = any((points[i] - points[i - 1]).cross(points[(i + 1) % n] - points[i]).dot(normal) < -1e-7 for i in range(n))
+            flat = outline(rim, normal) if len(rim) > 2 and not hollow else points
+            if len(flat) > 2:
+                self.cap(slot, flat, normal, shade)
+
+    def lathe(self, slot, profile, centre=(0, 0), sides=16, start=0.0, sweep=2 * pi, shade=1.0, sharp=0.72):
+        n = len(self.faces)
+        super().lathe(slot, profile, centre, sides, start, sweep, shade, sharp)
+        if len(self.faces) == n or abs(sweep - 2 * pi) > 1e-6 or profile[0] == profile[-1]:
+            return
+        k = max(6, sides // 2) if self.lod else sides
+        for (r, z), up in ((profile[0], -1), (profile[-1], 1)):
+            if r > 0.004:
+                disc = [(centre[0] + r * cos(start + up * 2 * pi * i / k), centre[1] + r * sin(start + up * 2 * pi * i / k), z) for i in range(k)]
+                self.cap(slot, disc, (0, 0, up), shade)
 
     @contextmanager
     def pin(self, paint):
@@ -77,10 +122,15 @@ class Fitting(Piece):
         bm = bmesh.new()
         rings = [[bm.verts.new((x, y, z)) for x, y in ring] for z, ring in levels]
         n = len(rings[0])
+        flat = lambda ring: [v.co.copy() for v in ring]
         if "d" not in skip:
             bm.faces.new(rings[0][::-1])
+        else:
+            self._gone.append((flat(rings[0][::-1]), Vector((0, 0, -1))))
         if "u" not in skip:
             bm.faces.new(rings[-1])
+        else:
+            self._gone.append((flat(rings[-1]), Vector((0, 0, 1))))
         for a, b in zip(rings, rings[1:]):
             for i in range(n):
                 if i not in open_edges:
@@ -101,7 +151,14 @@ class Fitting(Piece):
 
     def tube(self, slot, points, radius, *rest, **more):
         """Rails and handles stay in LOD1 too; only wires go."""
+        n = len(self.faces)
         super().tube(slot, points, max(radius, 0.025) if self.lod and radius >= 0.014 else radius, *rest, **more)
+        if self.lod and len(self.faces) - n >= 4 and not more.get("closed"):
+            # The kit leaves the ends of far tubes open.
+            for ends in ([(f, 0) for f in self.faces[n : n + 4]][::-1], [(f, 3) for f in self.faces[-4:]]):
+                q = [self.verts[f[k]] for f, k in ends]
+                normal = (q[1] - q[0]).cross(q[2] - q[1]).normalized()
+                self.caps.append((slot, q, normal, more.get("shade", 1.0), self._pin, self.part))
 
     def edge(self, a, b, z=0.0, tilt=0.0):
         """Local frame on a plan edge: +X runs from a to b and -Y looks out of the piece."""
@@ -187,6 +244,31 @@ def lower(p, of):
         box[4] = round(drop(box[4]), 3)
 
 
+# Machines and cupboards that mostly stand against a wall: the service plates on their back, (x0, z0, x1, z1, y).
+REAR = {
+    "vend.drink": [(-0.40, 0.20, 0.40, 1.80, 0.44)], "vend.snack": [(-0.40, 0.20, 0.40, 1.80, 0.44)],
+    "fridge.1": [(-0.32, 0.18, 0.32, 1.86, 0.35)], "cooler.1": [(-0.15, 0.10, 0.15, 0.80, 0.21)],
+    "laundry.2": [(-0.92, 0.16, -0.06, 1.88, 0.39), (0.06, 0.16, 0.92, 1.88, 0.39)],
+    "cabinet.power": [(-0.42, 0.20, 0.42, 1.86, 0.30)], "locker.row.2": [(-0.92, 0.20, -0.06, 1.94, 0.30), (0.06, 0.20, 0.92, 1.94, 0.30)],
+    "kitchen.run.2": [(-0.90, 0.16, 0.90, 0.80, 0.35), (-0.90, 1.56, 0.90, 2.08, 0.35)], "kitchen.sink.2": [(-0.90, 0.16, 0.90, 0.80, 0.35)],
+    "case.wall": [(-0.40, 0.56, 0.40, 2.08, 0.30)], "kitchen.range.2": [(-0.90, 0.16, 0.90, 0.80, 0.40)],
+}
+
+
+def rear(p, x0, z0, x1, z1, y):
+    """A finished back: a screwed plate and slots for the warm air, flat, so that it takes no depth."""
+    w = x1 - x0
+    with p.at(0, y, 0, pi):
+        p.plate("metal", -x1, z0, -x0, z1, -0.0015, min(0.05, w * 0.1), shade=0.62, steps=1)
+        for x in (-x1 + 0.045, -x0 - 0.045):
+            for z in (z0 + 0.045, z1 - 0.045):
+                p.plate("dark", x - 0.010, z - 0.010, x + 0.010, z + 0.010, -0.003, 0)
+        for i in range(4):
+            z = z1 - 0.16 - i * 0.05
+            p.plate("dark", -x1 + w * 0.22, z, -x0 - w * 0.22, z + 0.022, -0.003, 0)
+        slashes(p, -x1 + w * 0.22, z0 + 0.12, 0.07, -0.003)
+
+
 def fitting(name, size, note, group, paint="faction"):
     """Declare a piece: size is width, depth, height in metres."""
 
@@ -194,6 +276,11 @@ def fitting(name, size, note, group, paint="faction"):
         def make(lod=0):
             p = Fitting(name, size, note, group, lod)
             fn(p)
+            if not lod:
+                for plate in REAR.get(name, ()):
+                    rear(p, *plate)
+            if not name.startswith(INSIDE):
+                seal(p)
             if of := lowered(name):
                 lower(p, of)
             return p

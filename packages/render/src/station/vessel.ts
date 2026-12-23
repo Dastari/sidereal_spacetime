@@ -13,7 +13,10 @@ import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
-import { attachStationArmoury } from "../station-armoury/goods";
+import {
+  attachStationArmoury,
+  type RackSlotLook,
+} from "../station-armoury/goods";
 import type { InstalledPlacement } from "../installed-equipment";
 import { attachStationShops, type ShopStock } from "../station-shops/attach";
 import type { StationKit } from "../station-kit/kit-file";
@@ -39,6 +42,7 @@ import {
   type StationViewFrame,
 } from "./station-view";
 import type { StationInside } from "./surround";
+import { createStationPieces } from "./pieces";
 
 interface StationSceneState {
   constructionDeckId?: string;
@@ -51,6 +55,7 @@ interface StationSceneState {
   localY?: number;
   crewmates?: readonly { localX: number; localY: number }[];
   shopStock?: readonly ShopStock[];
+  rackSlots?: readonly RackSlotLook[];
   stationGuide?: StationGuide;
   /** Ships at the berths, for the boards. */
   stationBerths?: readonly BerthNow[];
@@ -75,18 +80,17 @@ export function createStationVessel(
 ) {
   let live = false;
   const standing = factoryStanding();
+  const given = {
+    ...(options.kit &&
+      stationKitPieces(options.kit, {
+        faction: stationKitFaction(input.factionId),
+      })),
+    ...options.pieces,
+  };
   const view = createStationView(scene, parent, input, {
     ...options,
-    pieces: stationPiecesWithoutWays(
-      {
-        ...(options.kit &&
-          stationKitPieces(options.kit, {
-            faction: stationKitFaction(input.factionId),
-          })),
-        ...options.pieces,
-      },
-      options.kit,
-    ),
+    pieces: stationPiecesWithoutWays(given, options.kit),
+    allPieces: createStationPieces(given),
     foreignLeaves: STATION_WAY_KINDS,
     passages: (at) =>
       live
@@ -102,7 +106,7 @@ export function createStationVessel(
     input.id,
     options.localMs,
     options.kit &&
-      stationWaysKit(scene, view.station.plan, options.kit, view.materials),
+      stationWaysKit(scene, view.station, options.kit, view.materials),
   );
   const lights = createStationPowerLights(view.station.plan, view.materials);
   const shops = attachStationShops(scene, view);
@@ -116,7 +120,6 @@ export function createStationVessel(
     if (disposed) return;
     try {
       signs = attachStationSigns(scene, parent, view, {
-        floorFaces: "view",
         factionId: input.factionId,
         furnished: !!options.pieces?.dress,
       });
@@ -144,6 +147,9 @@ export function createStationVessel(
   };
   return {
     station: view,
+    /** Who stands behind the counters, for a look at them. */
+    staff: shops.staff,
+    staffMeshes: shops.person,
     meshes: [] as AbstractMesh[],
     placements: [] as InstalledPlacement[],
     walkingElevation: 0,
@@ -231,6 +237,18 @@ export function createStationVessel(
         ? undefined
         : view.cursor(shipRoot, deck, origin, direction);
     },
+    /** What stands under the cursor, for a look at it. */
+    thingAt(
+      shipRoot: TransformNode,
+      deckId: string | undefined,
+      origin: Vector3,
+      direction: Vector3,
+    ) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined
+        ? undefined
+        : view.thingAt(shipRoot, deck, origin, direction);
+    },
     wall(deckId: string | undefined, ...way: Parameters<WallQuery>) {
       const deck = deckOf({ constructionDeckId: deckId });
       return deck === undefined ? undefined : view.wall(deck, ...way);
@@ -249,10 +267,13 @@ export function createStationVessel(
       camera: Camera & { alpha: number },
       dt: number,
       sliceMs?: number,
+      /** Rooms come and go at once. */
+      sudden?: boolean,
     ) {
       const deck = deckOf(state);
       if (deck === undefined) return false;
       if (state.shopStock) shops.stock(state.shopStock);
+      if (state.rackSlots) armoury.racks(state.rackSlots);
       // Renderer (cos a, -sin a) is station (cos, sin) turned back by heading.
       const angle = -camera.alpha - displayed.heading;
       const at = { x: displayed.localX, y: displayed.localY },
@@ -266,6 +287,7 @@ export function createStationVessel(
         dt,
         sliceMs,
         rooms: look?.rooms,
+        sudden,
       };
       let changed = view.update(frame);
       const lit = lights.update(
@@ -287,6 +309,7 @@ export function createStationVessel(
         doors: state.stationWays?.doors,
         gates: state.stationWays?.gates,
         berths: state.stationBerths,
+        light: lights.rooms(),
       });
       return (
         signs.update(

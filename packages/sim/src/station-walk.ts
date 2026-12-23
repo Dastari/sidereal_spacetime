@@ -9,7 +9,7 @@ import {
   type DeckCollisionFrame,
   type DeckObstacle,
 } from "./construction-collision";
-import type { PrefabBeamModel } from "./prefab-beam";
+import { FLOOR_TOP_M, type PrefabBeamModel } from "./prefab-beam";
 import {
   STATION_BODY_RADIUS_M,
   STATION_WALL_HALF_M,
@@ -62,11 +62,15 @@ function indexOf(deck: CompiledStationDeck): Index {
             b,
             halfWidthM: kind === "rail" ? 0.05 : STATION_WALL_HALF_M,
           })),
-          obstacles: deck.blockers.map(({ id, kind, polygon }) => ({
-            id,
-            definitionId: kind,
-            vertices: polygon,
-          })),
+          obstacles: deck.blockers.map(
+            ({ id, kind, polygon, heightM, notOver }) => ({
+              id,
+              definitionId: kind,
+              vertices: polygon,
+              // A hole in the floor has no top. Without one nothing is climbed over.
+              ...(heightM > 0 && !notOver && { topM: heightM }),
+            }),
+          ),
           openings: deck.openings,
           links: deck.links.map((link) => ({
             key: stationLinkKey(link.id, deck.deck),
@@ -194,7 +198,7 @@ export function stationBeamModel(
       .map(({ id, polygon, heightM }) => ({
         id,
         polygon,
-        z: [0, heightM] as [number, number],
+        z: [0, FLOOR_TOP_M + heightM] as [number, number],
       })),
     hull: [],
     bow: [],

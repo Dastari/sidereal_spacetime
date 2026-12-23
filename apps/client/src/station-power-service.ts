@@ -178,8 +178,22 @@ export function openStationPowerService(
         icon: "power",
         run: () => open("main"),
       });
-      for (const [kind, title] of Object.entries(MACHINES)) {
-        const list = services.equipment.filter((e) => family(e) === kind);
+      // Guns wait here for somebody who switches them on.
+      const groups: [title: string, list: StationEquipment[]][] = [
+        [
+          "Turrets",
+          services.equipment.filter(
+            (e) => e.arm && !e.component.startsWith("magazine."),
+          ),
+        ],
+        ...Object.entries(MACHINES).map(
+          ([kind, title]): [string, StationEquipment[]] => [
+            title,
+            services.equipment.filter((e) => family(e) === kind),
+          ],
+        ),
+      ];
+      for (const [title, list] of groups) {
         if (!list.length) continue;
         rows.push({ kind: "heading", text: title });
         for (const { id, name } of list) {
@@ -325,7 +339,7 @@ export function openStationPowerService(
     rows.push({
       kind: "button",
       id: "station-power-machines",
-      text: "Shields, air and other machines",
+      text: "Shields, turrets, air and other machines",
       icon: "gauge",
       run: () => open("machines"),
     });
