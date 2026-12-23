@@ -3,6 +3,7 @@
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { stationStructure } from "@sidereal/sim/station-structure";
@@ -12,6 +13,11 @@ import { createStationExteriors } from "./exterior";
 import { createFadeIn } from "./fade";
 import { stationRoomsAhead } from "./near-rooms";
 import { createStationView } from "./station-view";
+import { createStationAhead } from "./ahead";
+import type { StationVessel } from "./vessel";
+import { berthDoorstep } from "@sidereal/sim/station-doorstep";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { berthFrame } from "@sidereal/sim/station-docking";
 
 const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
 const station = stationStructure("keystone", 1)!;
@@ -221,4 +227,99 @@ it("is there at once when no time is given", () => {
   expect(fade(0)).toBe(true);
   expect(mesh.visibility).toBe(1);
   expect(fade(16)).toBe(false);
+});
+
+/** On the way between a docked ship and its hatch, in no room. */
+const inTube = (berth: string, metres: number): [number, number] => {
+  const { at, out } = berthFrame(
+    station.plan,
+    station.plan.berths.find(({ id }) => id === berth)!,
+  );
+  return [at[0] + out[0] * metres, at[1] + out[1] * metres];
+};
+
+it("shows the room behind the hatch to somebody in the tube of a docked ship", () => {
+  const player = inTube("N2", 5);
+  expect(station.roomAt(2, ...player)).toBeUndefined();
+  for (const rooms of [undefined, new Set<string>()]) {
+    const { engine, scene, root } = setup(),
+      view = createStationView(scene, root, KEYSTONE);
+    const people = [{ deck: 2, x: player[0], y: player[1] }];
+    view.update({ ...atrium, player, people, rooms, dt: Infinity });
+    expect([...view.rooms.visible]).toContain("wharf");
+    expect(view.rooms.node("wharf")?.isEnabled()).toBe(true);
+    engine.dispose();
+  }
+});
+
+it("knows the place inside every berth, and none for somebody in space", () => {
+  for (const { id, room } of station.plan.berths) {
+    const at = berthDoorstep(station, id);
+    if (at) expect(station.roomAt(2, ...at)?.id, id).toBe(room);
+  }
+  expect(berthDoorstep(station, "N2")).toBeDefined();
+  expect(berthDoorstep(station, "none")).toBeUndefined();
+  const { engine, scene, root } = setup(),
+    view = createStationView(scene, root, KEYSTONE);
+  view.update({ ...atrium, player: inTube("N2", 90), dt: Infinity });
+  expect(view.rooms.visible.size).toBe(0);
+  engine.dispose();
+});
+
+it("gets the rooms at a berth ready out of view, a little in each frame", () => {
+  const { engine, scene, root } = setup(),
+    view = createStationView(scene, root, KEYSTONE);
+  root.setEnabled(false);
+  const looks: number[] = [];
+  const vessel = {
+    station: view,
+    begin() {},
+    settled: () => view.settled(),
+    update(
+      _state: unknown,
+      at: { localX: number; localY: number },
+      _camera: unknown,
+      dt: number,
+      sliceMs: number,
+    ) {
+      looks.push(dt);
+      const player: [number, number] = [at.localX, at.localY],
+        people = [{ deck: 2, x: player[0], y: player[1] }];
+      return view.update({ ...atrium, player, people, dt, sliceMs });
+    },
+  } as unknown as StationVessel;
+  const ahead = createStationAhead(vessel, root),
+    camera = new ArcRotateCamera("c", 0, 0, 1, Vector3.Zero(), scene);
+  const [x, y] = berthDoorstep(station, "N2")!,
+    at = { deck: 2, x, y, heading: 0 };
+  let steps = 1;
+  // Each shader is asked for and is ready some time later.
+  const asked = new Set<unknown>();
+  vi.spyOn(Mesh.prototype, "isReady").mockImplementation(function (this: Mesh) {
+    return asked.has(this) || !asked.add(this);
+  });
+  while (!ahead.step(at, camera, 0.1) && steps < 800) steps++;
+  expect(steps).toBeLessThan(800);
+  expect(asked.size).toBeGreaterThan(20);
+  expect(looks.length).toBeGreaterThan(1);
+  expect(looks.every((dt) => dt === Infinity)).toBe(true);
+  expect([...view.rooms.visible]).toContain("wharf");
+  expect(scene.meshes.some((mesh) => mesh.isEnabled())).toBe(false);
+  // Then it goes on with the rooms next door, seldom.
+  const before = roomsOf(scene).size;
+  looks.length = 0;
+  for (let i = 0; i < 600; i++) ahead.step(at, camera, 0.1);
+  expect(looks.length).toBe(100);
+  expect(looks[1]).toBeCloseTo(0.6);
+  expect(roomsOf(scene).size).toBeGreaterThan(before);
+  // The player goes through: the same rooms, at once.
+  view.update({
+    ...atrium,
+    player: [x, y],
+    people: [{ deck: 2, x, y }],
+    dt: Infinity,
+    sliceMs: 0,
+  });
+  expect(view.settled()).toBe(true);
+  engine.dispose();
 });

@@ -398,3 +398,35 @@ test("a guest takes ingots only with cargo access", () => {
   );
   take(guest, "goods");
 });
+
+test("the owner gives the machine its order; a guest and a far owner cannot", () => {
+  supply(400);
+  pass(60_000_000n);
+  const command = (player: Player, change: string) =>
+    as(player.session, "changeFactoryOrder", {
+      lineId: line,
+      machineId: "smelter",
+      change,
+    });
+  expect(() => command(owner, "stop")).toThrow("Go to the machine");
+  // Beside the small smelter in the port wing, whose middle is at -8.5, -5.5.
+  put(owner, -6.8, -5.5);
+  const [seen] = (worldModule.visibleFactoryLines as any)(
+    world.harness.viewContext(owner.session.auth),
+  );
+  expect(seen.mayOrder).toBe(true);
+  command(owner, "stop");
+  pass(60_000_000n);
+  const before = crate("goods");
+  as(owner.session, "orderFactoryMachine", {
+    lineId: line,
+    machineId: "smelter",
+    productId: "iron-ingot",
+    batches: 6,
+  });
+  pass(HOUR);
+  expect(crate("goods") - before).toBe(48);
+  expect(state().status.smelter).toBe("idle");
+  // A machine without an order draws nothing.
+  expect(db().factoryLoad.lineId.find(line)!.loadW).toBe(0);
+});

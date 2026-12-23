@@ -81,6 +81,10 @@ export interface StationDockingState {
   berths?: BerthPassages;
 }
 
+/** What there is to see of the docks: all from space; from the rooms of the
+ * station only collars and the fields in its mouths; or nothing. */
+export type DockSight = "all" | "docked" | "none";
+
 /** A hangar opens its roof to the pilot who has it, from here on (m). */
 const ROOF_OPENS_M = 90;
 const CLOSED: ReadonlySet<string> = new Set();
@@ -122,7 +126,7 @@ type Light = {
   | { kind: "lamp"; lamp: LaneLamp; oneWay: boolean }
   | { kind: "gate" | "ring"; laneId: string }
   | { kind: "berth"; berthId: string }
-  | { kind: "steady" }
+  | { kind: "steady"; mouth?: true }
 );
 
 /** Every light of a plan as quads, with what each belongs to. */
@@ -241,7 +245,7 @@ export function stationLights(plan: StationPlan) {
     if (berth.kind !== "bay") continue;
     const f = berthFrame(plan, berth),
       half = berthHalfM(plan, berth);
-    const steady = { kind: "steady" } as const;
+    const steady = { kind: "steady", mouth: true } as const;
     add(
       {
         shape: GlowShape.Curtain,
@@ -695,10 +699,13 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
 
 function createStation(scene: Scene, plan: StationPlan) {
   const root = new TransformNode("station-docking", scene);
+  // Crates also stand inside, in the cargo hall; the rest is outside.
+  const outside = new TransformNode("station-dock-outside", scene);
+  outside.parent = root;
   const { quads, lights } = stationLights(plan);
-  const glow = createGlowMesh(scene, root, quads);
-  const solids = placeSolids(plan, scene, root);
-  const numbers = createNumbers(plan, scene, root);
+  const glow = createGlowMesh(scene, outside, quads);
+  const solids = placeSolids(plan, scene, outside);
+  const numbers = createNumbers(plan, scene, outside);
   const cargo = createStationCargo(scene, root);
   const guns = createStationGuns(scene, root, plan);
   const collars = new Map(
@@ -708,7 +715,7 @@ function createStation(scene: Scene, plan: StationPlan) {
         berth.id,
         createCollar(
           scene,
-          root,
+          outside,
           solids.material,
           berthFrame(plan, berth),
           berth.id,
@@ -738,8 +745,21 @@ function createStation(scene: Scene, plan: StationPlan) {
     plan,
     guns,
     /** True when draws were added or removed. */
-    update(state: StationDockingState, seconds: number, reduced: boolean) {
+    update(
+      state: StationDockingState,
+      seconds: number,
+      reduced: boolean,
+      sight: DockSight,
+    ) {
       let changed = false;
+      for (const [node, on] of [
+        [outside, sight !== "none"],
+        [solids.mesh, sight === "all"],
+      ] as const)
+        if (node.isEnabled(false) !== on) {
+          node.setEnabled(on);
+          changed = true;
+        }
       if (state.revision !== revision) {
         const first = revision === undefined;
         revision = state.revision;
@@ -764,7 +784,9 @@ function createStation(scene: Scene, plan: StationPlan) {
           (light.kind === "berth" && light.signal !== "idle")
             ? 1
             : lampLevel(light.signal, light.run, seconds, reduced);
-        glow.set(light.quad, color, level * light.gain);
+        const seen =
+          sight === "all" || (light.kind === "steady" && !!light.mouth);
+        glow.set(light.quad, color, seen ? level * light.gain : 0);
       }
       glow.flush();
       if (guns.update(seconds, reduced)) changed = true;
@@ -814,6 +836,7 @@ function createStation(scene: Scene, plan: StationPlan) {
       glow.dispose();
       solids.mesh.dispose();
       solids.material.dispose();
+      outside.dispose();
       root.dispose();
     },
   };
@@ -831,6 +854,7 @@ export function createStationDockingView(scene: Scene) {
       origin: { x: number; y: number },
       seconds: number,
       reducedMotion = false,
+      sight: DockSight = "all",
     ): boolean {
       const near =
         state &&
@@ -855,7 +879,7 @@ export function createStationDockingView(scene: Scene) {
         origin.y - state.pose.y,
       );
       station.root.rotation.y = state.pose.heading;
-      return station.update(state, seconds, reducedMotion) || changed;
+      return station.update(state, seconds, reducedMotion, sight) || changed;
     },
     levels: () => station?.levels() ?? [],
     /** For shield impacts: `station:<id>/<wing>`, while the station is drawn. */
