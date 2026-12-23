@@ -252,8 +252,14 @@ describe("equipped armor combat mitigation", () => {
       },
       {
         definitionId: "wardrobe-study-scarf_yellow",
-        equipmentSlot: "helmet",
+        equipmentSlot: "neck",
       },
+      ...["bow-gala", "neck-drifter", "scarf-layover", "shawl-homeport"].map(
+        (id) => ({
+          definitionId: `wardrobe-wear-${id}-superior`,
+          equipmentSlot: "neck",
+        }),
+      ),
       { definitionId: "wardrobe-study-nurse-cap", equipmentSlot: "helmet" },
       { definitionId: "field-pack", equipmentSlot: "back" },
       { definitionId: "wardrobe-t1-back", equipmentSlot: "back" },

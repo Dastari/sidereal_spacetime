@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { CREW_ITEMS } from "@sidereal/content/crew-items";
 import { LEGENDARY_GUNS } from "@sidereal/content/legendary-guns";
-import { WEAPON_FEEL_IDS, weaponFeelId } from "@sidereal/content/weapon-feel";
+import {
+  WEAPON_FEEL_IDS,
+  weaponFeel,
+  weaponFeelId,
+} from "@sidereal/content/weapon-feel";
 import { weaponCalibre } from "@sidereal/content/weapon-ammunition";
 import { WEAPON_SOUNDS, weaponSound } from "@sidereal/content/weapon-sound";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
@@ -54,9 +58,13 @@ it.each(Object.keys(LAB_WEAPONS))(
     );
     expect(key).toBe(own!.suppressed ? key : `${damage}.${family}`);
     expect(key.startsWith("quiet.")).toBe(!!own!.suppressed);
-    // Look and sound agree on the class.
+    // Look and sound agree on the class, also when the look is the weapon's own.
     const item = CREW_ITEMS.find((i) => i.id === id) ?? { id };
-    expect(weaponFeelId(item, id) ?? own!.profile).toBe(own!.profile);
+    const look = weaponFeelId(item, id);
+    if (look) {
+      const feel = weaponFeel(look);
+      expect(`${feel.damage}.${feel.family}`).toBe(own!.profile);
+    }
     if (own!.reload) {
       const { out, in: home, ready } = own!.reload;
       expect(out).toBeLessThan(home);

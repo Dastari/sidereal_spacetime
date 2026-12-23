@@ -34,6 +34,7 @@ import {
   evaEntryAllowed,
   resolveBoardingAuthority,
 } from "./eva";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -156,7 +157,7 @@ function updateEvaBodyKinematics(
   let localX = body.localX;
   let localY = body.localY;
   if (body.phase === "local" && body.anchorShipId) {
-    const anchor = ctx.db.shipWorldMotion.shipId.find(body.anchorShipId);
+    const anchor = shipMotionOf(ctx.db, body.anchorShipId);
     if (anchor) {
       const loc = worldToLocal(shipPoseOf(anchor), {
         x: next.x,
@@ -245,7 +246,7 @@ export function attachEvaTether(
       );
     }
   } else {
-    const shipMotion = ctx.db.shipWorldMotion.shipId.find(args.targetId);
+    const shipMotion = shipMotionOf(ctx.db, args.targetId);
     if (!shipMotion || shipMotion.systemId !== sourceBody.systemId) {
       throw new SenderError("Target ship is not in the same system");
     }
@@ -615,7 +616,7 @@ export function stepEvaTethers(ctx: Context) {
         updateEvaBodyKinematics(ctx, targetBody.characterId, res.target);
       }
     } else if (link.targetKind === "ship_anchor") {
-      const shipMotion = ctx.db.shipWorldMotion.shipId.find(link.targetId);
+      const shipMotion = shipMotionOf(ctx.db, link.targetId);
       if (!shipMotion || shipMotion.systemId !== link.systemId) {
         ctx.db.evaTetherLink.id.delete(link.id);
         continue;

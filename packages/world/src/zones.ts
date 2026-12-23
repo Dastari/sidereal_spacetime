@@ -15,6 +15,7 @@ import {
 import type { MotionSegment } from "@sidereal/sim/collision";
 import type { ShipMotionRow } from "./shared-world";
 import { ownWorldAdmission } from "./shared-world-views";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 interface Transition extends ZoneChange {
@@ -155,20 +156,19 @@ export function publishZones(
     (r) => JSON.parse(r.definitionJson) as CompiledZone,
   );
   const work = { remaining: 6_000_000 };
-  const plans = [...ctx.db.shipWorldMotion.by_system.filter(doc.id)].map(
-    (ship) =>
-      planState(
-        ctx,
-        doc.id,
-        ship,
-        zones,
-        revision,
-        [],
-        tick,
-        "map-edit",
-        work,
-        priorZones,
-      ),
+  const plans = [...shipMotionsIn(ctx.db, doc.id)].map((ship) =>
+    planState(
+      ctx,
+      doc.id,
+      ship,
+      zones,
+      revision,
+      [],
+      tick,
+      "map-edit",
+      work,
+      priorZones,
+    ),
   );
   for (const old of ctx.db.systemZone.by_system.filter(doc.id))
     ctx.db.systemZone.id.delete(old.id);
@@ -239,7 +239,7 @@ export function stepZones(
 export function ownShipZones(ctx: ReadContext) {
   const result = [];
   for (const admission of ownWorldAdmission(ctx)) {
-    const motion = ctx.db.shipWorldMotion.shipId.find(admission.shipId),
+    const motion = shipMotionOf(ctx.db, admission.shipId),
       row = ctx.db.shipZoneState.shipId.find(admission.shipId);
     if (
       row &&

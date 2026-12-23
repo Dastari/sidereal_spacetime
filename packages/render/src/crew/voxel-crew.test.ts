@@ -322,7 +322,7 @@ describe("voxel crew runtime", () => {
       new Uint8Array(
         readFileSync(
           new URL(
-            "../../../../assets/runtime/equipment/carbine.glb",
+            "../../../../assets/runtime/crew/study-v2-r003/items/compact_carbine.glb",
             import.meta.url,
           ),
         ),
