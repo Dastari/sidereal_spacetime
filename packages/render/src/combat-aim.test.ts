@@ -9,6 +9,7 @@ import {
   combatTargetDirection,
   createCombatAim,
   crewCursorYaw,
+  deckAimOf,
 } from "./combat-aim";
 
 const cleanup: (() => void)[] = [];
@@ -221,6 +222,27 @@ describe("physical combat target intent", () => {
     expect(Math.hypot(screen.x - pointer.x, screen.y - pointer.y)).toBeLessThan(
       0.001,
     );
+  });
+});
+
+it("sends an aim point behind a surface on the same line, and the floor as it is", () => {
+  const aim = { angle: 0.4, horizontal: 5, height: 1.8, surface: true };
+  for (const solid of [false, true]) {
+    const sent = deckAimOf({ ...aim, solid });
+    expect(sent.aimAngle).toBe(0.4);
+    expect(sent.aimDistance).toBeCloseTo(solid ? 7 : 5.5);
+    expect((sent.aimHeight - 1.3) / sent.aimDistance).toBeCloseTo(0.1);
+  }
+  // Never below the deck or higher than the server takes.
+  const low = deckAimOf({ ...aim, horizontal: 1, height: 0.1 });
+  expect(low.aimHeight).toBeCloseTo(0);
+  expect(low.aimDistance).toBeCloseTo(1 + 0.1 / 1.2);
+  const high = deckAimOf({ ...aim, horizontal: 1, height: 3.9, solid: true });
+  expect(high.aimHeight).toBeCloseTo(4);
+  expect(deckAimOf({ ...aim, height: 0, surface: false })).toEqual({
+    aimAngle: 0.4,
+    aimDistance: 5,
+    aimHeight: 0,
   });
 });
 

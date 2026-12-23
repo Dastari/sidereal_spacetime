@@ -9,6 +9,7 @@ import type {
   DeckObstacle,
 } from "./construction-collision";
 import {
+  machineCells,
   pieceCells,
   storeCells,
   tankPort,
@@ -106,7 +107,7 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
         name: "Ore crate",
         lanes: [["iron-ore"], ["iron-ore"]],
         access: [2, 5.5],
-        policy: "read_only",
+        policy: "staff_only",
       },
       {
         store: "goods",
@@ -142,6 +143,29 @@ export const lineDesign = (id: string) =>
 export const lineLoadKw = ({ machines, pieces }: FactoryLayout) =>
   machines.reduce((sum, m) => sum + FACILITIES[m.facility][0], 0) +
   pieces.reduce((sum, p) => sum + PIECE_POWER_KW[p.kind], 0);
+
+/** How far somebody stands from a machine, in the metres of the layout. */
+export function machineGapM(
+  { machines }: Pick<FactoryLayout, "machines">,
+  machineId: string,
+  [x, y]: StationPoint,
+): number {
+  const machine = machines.find(({ id }) => id === machineId);
+  if (!machine) return Infinity;
+  const cells = machineCells(machine);
+  const gap = (at: number, all: number[]) =>
+    Math.max(Math.min(...all) - at, 0, at - Math.max(...all) - 1);
+  return Math.hypot(
+    gap(
+      x,
+      cells.map((c) => c.x),
+    ),
+    gap(
+      y,
+      cells.map((c) => c.y),
+    ),
+  );
+}
 
 /** Head room of a person under a belt. */
 const HEAD_M = 1.9;

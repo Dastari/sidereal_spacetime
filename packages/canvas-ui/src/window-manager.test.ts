@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createScrollArea } from "./kit/data/scroll-area";
 import { CanvasUI } from "./toolkit";
 import { createWindowManager, type ManagedWindowSpec } from "./window-manager";
 
@@ -400,5 +401,48 @@ describe("createWindowManager", () => {
     expect(manager.isOpen("pinned")).toBe(true);
 
     f.ui.dispose();
+  });
+
+  it("taps and swipes a list inside a window on a touch screen", () => {
+    const f = createManagerFixture(390, 844),
+      manager = createWindowManager(f.ui),
+      tapped: number[] = [];
+    const area = createScrollArea(f.ui, "goods", {
+      label: "Goods",
+      reducedMotion: () => true,
+    });
+    manager.open("shop", { x: 0, y: 0, w: 390, h: 844 });
+    f.ui.draw = () =>
+      manager.draw([
+        {
+          id: "shop",
+          title: "Weapons",
+          rect: { x: 0, y: 0, w: 390, h: 844 },
+          draw: ({ content }) => {
+            area.draw({ ...content, h: 400 }, (view) => {
+              for (let i = 0; i < 40; i++)
+                f.ui.button(
+                  `good-${i}`,
+                  `Good ${i}`,
+                  { x: view.x, y: view.y + i * 60, w: view.w, h: 56 },
+                  () => tapped.push(i),
+                );
+              return 40 * 60;
+            });
+          },
+        },
+      ]);
+    f.paint();
+    const { rect } = f.ui.hits.find((h) => h.id === "good-2")!,
+      x = rect.x + 40,
+      y = rect.y + 20;
+    f.click(x, y, "touch");
+    expect(tapped).toEqual([2]);
+    f.pointer("pointerdown", x, y, { pointerType: "touch" });
+    f.pointer("pointermove", x, y - 60, { pointerType: "touch" });
+    f.pointer("pointermove", x, y - 120, { pointerType: "touch" });
+    f.pointer("pointerup", x, y - 120, { pointerType: "touch" });
+    expect(area.y).toBeGreaterThan(60);
+    expect(tapped).toEqual([2]);
   });
 });

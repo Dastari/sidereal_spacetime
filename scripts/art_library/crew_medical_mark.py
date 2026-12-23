@@ -1,10 +1,11 @@
 """Author the four medic pieces that carry Sidereal's own medical mark (#497), in the crew look v3 block kit.
 
 The mark is a small diamond above a wide open V, lit mint, always on a dark plate. It replaces the crosses of the pinned crew
-study on the medic suit, the sealed medic helmet and the medic pack. The nurse's cap becomes a short field cap.
+study on the medic suit, the sealed medic helmet and the medic pack. The nurse's cap becomes a field cap. Release r002 makes
+the cap as wide as the head: it covers the hair down to the hairline, and the hair is cut to fit under it like under any cap.
 These are game-owned revisions beside the pinned study, under file names of their own: the study snapshot stays byte-exact.
 
-blender -b --factory-startup -noaudio -t 2 -P scripts/art_library/crew_medical_mark.py -- --study <checkout> [--draft <folder>]
+blender -b --factory-startup -noaudio -t 2 -P scripts/art_library/crew_medical_mark.py -- --release r002 --study <checkout> [--draft <folder>]
 
 <checkout> is a copy of the crew study at the commit pinned in crew-study.catalog.json; it is only read. The suit gets the
 same joint refit as every other uniform, and the helmet the same moving visor as before (crew_visors.py).
@@ -26,11 +27,6 @@ from refit_crew_joints import Glb, ROOT, edit_meshes, sha  # noqa: E402
 from cr import armor, headwear, mats, outfits, rig, scene  # noqa: E402
 from cr.armor import BK  # noqa: E402
 from cr.helmets import Kit  # noqa: E402
-
-REVISION = "medical-r001"
-RUNTIME = ROOT / "assets/runtime/crew" / REVISION
-BLEND = ROOT / "assets/source/crew-medical/r001/medical.blend"
-OUTPUT = ROOT / "packages/content/src/crew-medical.catalog.json"
 
 P, S, A, D, E, EB = "suit_primary", "suit_secondary", "accent", "dark", "emit", "emit_b"
 MINT, TEAL = "#2ff0a4", "#1c7f72"
@@ -83,8 +79,8 @@ def helmet(_fit):
     return [k.b]
 
 
-def cap(_fit):
-    """A short field cap in the seat of the nurse's cap: dark band, teal folds, the mark in front, clear of the hair."""
+def small_cap(_fit):
+    """Release r001: a short field cap in the seat of the nurse's cap: dark band, teal folds, the mark in front, clear of the hair."""
     k = Kit("headwear.nurse_cap")
     x = 1.2
     k.add(x - 3.0, -0.6, 55.0, x + 3.0, 3.2, 59.2, D)                               # band
@@ -95,6 +91,21 @@ def cap(_fit):
     k.add(x - 1.9, 2.0, 58.8, x + 1.9, 3.5, 62.5, D)
     k.done()
     mark(k.b, "head", x, 60.7, 3.3, 3.9, 1.2, EB)
+    return [k.b]
+
+
+def cap(_fit):
+    """A soft field cap of the usual width: a turned-up teal band at the hairline, a low folded crown, the mark in front."""
+    k = Kit("headwear.nurse_cap")
+    k.slab(49.6, 53.6, 11.3, -11.1, 10.6, 2.2, A)                                   # band, turned up
+    k.sym(9.6, -7.0, 53.0, 11.7, 3.4, 56.0, A)                                      # higher over the ears
+    k.slab(53.0, 57.8, 10.7, -10.5, 10.0, 2.2, P)                                   # crown
+    k.slab(57.4, 59.4, 9.3, -9.2, 8.2, 2.2, P)
+    k.add(-1.3, -10.9, 53.0, 1.3, 8.4, 59.8, A)                                     # stripe front to back
+    k.add(-3.8, 7.0, 50.2, 3.8, 11.5, 57.0, D)                                      # plate
+    k.add(-1.8, -12.0, 50.2, 1.8, -10.0, 53.0, D)                                   # knot at the back
+    k.done()
+    mark(k.b, "head", 0.0, 53.6, 11.3, 12.0, 2.4, EB)
     return [k.b]
 
 
@@ -115,30 +126,41 @@ def pack(_fit):
     return [k.b]
 
 
-# part: builder, fits, study module, colours beside the study's own
-PIECES = {
-    "uniform.medic": (uniform, ("wide", "narrow"), outfits, {E: MINT}),
-    "headwear.medic_helmet": (helmet, ("all",), headwear, {EB: MINT}),
-    "headwear.nurse_cap": (cap, ("all",), headwear, {EB: MINT, D: "#2a2438", A: TEAL}),
-    "back.medic": (pack, ("all",), armor, {E: MINT}),
+CAP = (("all",), headwear, {EB: MINT, D: "#2a2438", A: TEAL})
+# release: catalogue, end of the file names, and by part its builder, fits, study module, colours beside the study's own
+RELEASES = {
+    "r001": ("crew-medical", "_mark", {
+        "uniform.medic": (uniform, ("wide", "narrow"), outfits, {E: MINT}),
+        "headwear.medic_helmet": (helmet, ("all",), headwear, {EB: MINT}),
+        "headwear.nurse_cap": (small_cap, *CAP),
+        "back.medic": (pack, ("all",), armor, {E: MINT}),
+    }),
+    "r002": ("crew-medical-cap", "_field", {"headwear.nurse_cap": (cap, *CAP)}),
 }
+# Hair is cut to fit under the cap.
+CHANGES = {("r002", "headwear.nurse_cap"): {"hair_mode": "cap"}}
 
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--release", choices=RELEASES, required=True)
     parser.add_argument("--study", type=Path, required=True)
     parser.add_argument("--draft", type=Path, help="Write everything under this folder instead of the repository")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
-    runtime, blend, output = RUNTIME, BLEND, OUTPUT
+    catalogue, ending, pieces = RELEASES[args.release]
+    revision = f"medical-{args.release}"
+    runtime = ROOT / "assets/runtime/crew" / revision
+    blend = ROOT / "assets/source/crew-medical" / args.release / "medical.blend"
+    output = ROOT / f"packages/content/src/{catalogue}.catalog.json"
     if args.draft:
         base = args.draft.resolve()
-        runtime, blend, output = base / REVISION, base / "medical.blend", base / "catalog.json"
-    elif RUNTIME.exists():
+        runtime, blend, output = base / revision, base / "medical.blend", base / "catalog.json"
+    elif runtime.exists():
         raise FileExistsError("Immutable revision exists; author a new revision instead")
 
     scene.reset()
     parts, packs, row = {}, {}, 0
-    for name, (build, fits, module, colours) in PIECES.items():
+    for name, (build, fits, module, colours) in pieces.items():
         study = STUDY["parts"][name]
         lit = E if E in colours else EB
         palette = {**study["palette"], **colours}
@@ -163,7 +185,7 @@ def main():
             for o in (arm, ob):
                 o.select_set(True)
             bpy.context.view_layer.objects.active = arm
-            file = study["files"][fit]["file"].replace("@", "_mark@")
+            file = study["files"][fit]["file"].replace("@", f"{ending}@")
             source = runtime / file
             source.parent.mkdir(parents=True, exist_ok=True)
             # The study's own export settings (src/export_crew.py).
@@ -192,13 +214,13 @@ def main():
             files[fit] = {"file": file, "sha256": sha(glb.original), "bytes": len(glb.original), "tris": triangles}
             packs[file] = {"source": sha(glb.original), "sha256": sha(packed), "bytes": len(packed)}
             print("MEDICAL", name, fit, triangles, "triangles", len(packed), "bytes", flush=True)
-        parts[name] = {**study, "palette": palette, "ownGlow": True, "files": files,
+        parts[name] = {**study, "palette": palette, "ownGlow": True, "files": files, **CHANGES.get((args.release, name), {}),
                        **({"visor": visors.visor_manifest(visor)} if visor else {})}
 
     blend.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
     output.write_text(json.dumps({
-        "schema": "sidereal.crew-addition.v1", "revision": REVISION,
+        "schema": "sidereal.crew-addition.v1", "revision": revision,
         "status": "released for the owner to test",
         "studyRevision": STUDY["revision"], "studyCommit": STUDY["sourceCommit"],
         "sourceBlendSha256": sha(blend.read_bytes()), "parts": parts, "packs": packs}, indent=2) + "\n")

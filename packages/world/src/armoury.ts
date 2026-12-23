@@ -28,7 +28,6 @@ import {
 } from "@sidereal/sim/station-armoury";
 import { clearAim } from "./combat";
 import { isAirUnsafe } from "./compartment-pressure";
-import { requireBedEquipmentClearance } from "./construction-interactions";
 import { transaction } from "./inventory";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { recordItemMove } from "./lifecycle";
@@ -243,8 +242,6 @@ export function takeFromArmoury(
     );
     if (worn.some((i) => slotOf(i) !== "hand") && isAirUnsafe(ctx, a.actor.id))
       fail("There is no air here. Change clothes where you can breathe");
-    if (worn.some((i) => ["back", "belt"].includes(slotOf(i)!)))
-      requireBedEquipmentClearance(ctx, a.actor.id);
 
     const replaced: ItemRow[] = [];
     for (const row of worn) {

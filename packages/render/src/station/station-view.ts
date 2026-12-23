@@ -24,6 +24,7 @@ import {
   withBerthPassages,
   type BerthPassages,
 } from "@sidereal/sim/station-berth-floor";
+import { stationDoorstep } from "@sidereal/sim/station-doorstep";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import {
   doorsNearPeople,
@@ -39,6 +40,7 @@ import {
 import { loadProgress } from "../load-progress";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
+import { castStationCursor, stationCursorBodies } from "./cursor";
 import { stationWallIsLow } from "./layout";
 import type { StationKitPaint } from "../station-kit/paints";
 import { createStationGlow } from "./glow-cards";
@@ -284,6 +286,15 @@ export function createStationView(
     key: "",
     model: undefined,
   };
+  /** What the cursor can point at, and where the player and the camera were. */
+  let pointed:
+    | {
+        key: string;
+        rooms: ReadonlySet<string>;
+        bodies: ReturnType<typeof stationCursorBodies>;
+      }
+    | undefined;
+  let looked: Pick<StationViewFrame, "player" | "toCamera"> | undefined;
   /** Faces for hits, per deck, with every door shut: a shot that passed an open
    * door does not end in it, and one that ended in it was stopped by it. */
   const surfaces = new Map<number, HitSurfaceQuery | undefined>();
@@ -373,11 +384,18 @@ export function createStationView(
           ),
       )
       .flatMap(({ rooms }) => rooms.filter((id) => id));
+  /** Where the eyes are for the choice of rooms: in the tube to a docked ship
+   * that is just inside its hatch. */
+  const doorstepOf = ({ deck, player }: StationViewFrame) =>
+    station.roomAt(deck, ...player)
+      ? player
+      : (stationDoorstep(station, deck, player) ?? player);
   /** Out of view: builds the rooms that come near, bit by bit, and releases the
    * far ones, one in a frame. */
   function tend(frame: StationViewFrame) {
     clock += frame.dt;
-    const { deck, player } = frame,
+    const { deck } = frame,
+      player = doorstepOf(frame),
       until =
         performance.now() +
         Math.min(TEND.to, Math.max(TEND.from, frame.dt * 1000 * TEND.share));
@@ -471,6 +489,34 @@ export function createStationView(
       );
       return hit.kind === "none" ? undefined : hit.distanceM / flat;
     },
+    /** Distance along the cursor's ray to the first wall, door or piece of
+     * furniture that is drawn on a deck. Render-world in and out. */
+    cursor(
+      shipRoot: TransformNode,
+      deckNumber: number,
+      origin: Vector3,
+      direction: Vector3,
+    ) {
+      const elevation = station.decks.get(deckNumber)?.elevationM;
+      if (elevation === undefined || !looked) return undefined;
+      const key = `${deckNumber}:${doorKey()}`;
+      if (pointed?.key !== key || pointed.rooms !== visible)
+        pointed = {
+          key,
+          rooms: visible,
+          bodies: stationCursorBodies(station, deckNumber, passages, visible),
+        };
+      shipRoot.computeWorldMatrix(true).invertToRef(inverse);
+      Vector3.TransformCoordinatesToRef(origin, inverse, from);
+      Vector3.TransformNormalToRef(direction, inverse, along);
+      return castStationCursor(
+        pointed.bodies,
+        [from.x, -from.z, from.y - elevation],
+        [along.x, -along.z, along.y],
+        looked.player,
+        looked.toCamera,
+      );
+    },
     /** Level distance to the next wall or door on a deck, for loose pieces. */
     wall(deckNumber: number, ...way: Parameters<WallQuery>) {
       surfaceOf(deckNumber);
@@ -482,6 +528,7 @@ export function createStationView(
     },
     update(frame: StationViewFrame) {
       let changed = false;
+      looked = frame;
       passages = passagesOf(frame.people);
       const see = new Set(passages.doors);
       for (const [id, door] of doors) {
@@ -498,17 +545,12 @@ export function createStationView(
       }
       const first = frame.dt === Infinity,
         until = performance.now() + (frame.sliceMs ?? Infinity);
-      const inView =
-        frame.rooms ??
-        visibleStationRooms(
-          station,
-          frame.deck,
-          frame.player[0],
-          frame.player[1],
-          see,
-        );
+      const eyes = doorstepOf(frame);
+      const inView = frame.rooms?.size
+        ? frame.rooms
+        : visibleStationRooms(station, frame.deck, ...eyes, see);
       let next = inView;
-      const own = station.roomAt(frame.deck, ...frame.player)?.id;
+      const own = station.roomAt(frame.deck, ...eyes)?.id;
       settled = true;
       if (first) {
         // The room of the player first, the others as time allows.

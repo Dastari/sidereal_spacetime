@@ -41,5 +41,6 @@ export function lineRow(
     ),
     savedMicros,
     cratesJson: "{}",
+    mayOrder: true,
   };
 }

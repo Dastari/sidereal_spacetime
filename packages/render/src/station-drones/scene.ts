@@ -145,9 +145,28 @@ export function createArenaDrones(
       const from = Vector3.TransformCoordinates(origin, inverse),
         along = Vector3.TransformNormal(direction, inverse),
         flat = Math.hypot(along.x, along.z);
-      return flat < 1e-6
-        ? undefined
-        : view.beam(from.x, -from.z, along.x / flat, -along.z / flat, range);
+      if (flat < 1e-6) return undefined;
+      const hit = view.beam(
+        from.x,
+        -from.z,
+        along.x / flat,
+        -along.z / flat,
+        range * flat,
+        from.y - floorOf(),
+        along.y / flat,
+      );
+      return hit === undefined ? undefined : hit / flat;
+    },
+    /** Distance along the cursor's ray to a drone. Render world in and out. */
+    cursor(origin: Vector3, direction: Vector3) {
+      if (!view) return undefined;
+      shipRoot.computeWorldMatrix(true).invertToRef(inverse);
+      const from = Vector3.TransformCoordinates(origin, inverse),
+        along = Vector3.TransformNormal(direction, inverse);
+      return view.cursor(
+        [from.x, -from.z, from.y - floorOf()],
+        [along.x, -along.z, along.y],
+      );
     },
     /** What a shot that ended here struck of a drone, if one is there. */
     material: hits.material,

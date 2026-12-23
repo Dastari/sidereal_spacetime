@@ -1,0 +1,151 @@
+{
+  "schema": "sidereal.seating/1",
+  "unit": "metre",
+  "sit": {
+    "height": 0.3,
+    "heightRange": [0.27, 0.35],
+    "footRestBelow": [0.3, 0.37],
+    "hipsBehindFront": 0.16,
+    "frontToBackrest": 0.38,
+    "frontToBackrestWithPack": 0.62,
+    "backrestDeg": [0, 15],
+    "width": 0.75,
+    "legRoom": 0.35,
+    "standRoom": 0.6
+  },
+  "lie": {
+    "heightRange": [0.3, 0.65],
+    "length": 1.55,
+    "width": 0.85,
+    "headroom": 0.5,
+    "standRoom": 0.6
+  },
+  "station": {
+    "seat.row.2": {
+      "name": "Seat",
+      "pose": "sit",
+      "height": 0.3,
+      "front": 0.36,
+      "back": 0.28,
+      "places": [
+        [-0.5, -0.1, 180],
+        [0.5, -0.1, 180]
+      ]
+    },
+    "seat.row.3": {
+      "name": "Seat",
+      "pose": "sit",
+      "height": 0.3,
+      "front": 0.36,
+      "back": 0.28,
+      "places": [
+        [-1, -0.1, 180],
+        [0, -0.1, 180],
+        [1, -0.1, 180]
+      ]
+    },
+    "booth.seat": {
+      "name": "Booth",
+      "pose": "sit",
+      "height": 0.3,
+      "front": 0.37,
+      "back": 0.32,
+      "places": [
+        [-0.49, -0.12, 180],
+        [0.49, -0.12, 180]
+      ]
+    },
+    "bench.2": {
+      "name": "Bench",
+      "pose": "sit",
+      "height": 0.3,
+      "front": 0.37,
+      "places": [
+        [-0.5, 0, 180],
+        [0.5, 0, 180]
+      ]
+    },
+    "chair.cafe": {
+      "name": "Chair",
+      "pose": "sit",
+      "height": 0.304,
+      "front": 0.2,
+      "back": 0.21,
+      "places": [[0, -0.02, 180]]
+    },
+    "chair.desk": {
+      "name": "Chair",
+      "pose": "sit",
+      "height": 0.3,
+      "front": 0.27,
+      "back": 0.2,
+      "places": [[0, 0, 180]]
+    },
+    "stool.bar": {
+      "name": "Bar stool",
+      "pose": "sit",
+      "turns": true,
+      "height": 0.54,
+      "front": 0.195,
+      "rest": { "height": 0.2, "ahead": -0.03 },
+      "places": [[0, 0, 0]]
+    },
+    "stool.medical": {
+      "name": "Stool",
+      "pose": "sit",
+      "height": 0.312,
+      "front": 0.19,
+      "places": [[0, 0, 0]]
+    },
+    "planter.ring": {
+      "name": "Planter seat",
+      "pose": "sit",
+      "height": 0.2,
+      "front": 0.38,
+      "places": [
+        [3, 0.81, 285],
+        [2.2, 2.2, 315],
+        [-0.81, 3, 15],
+        [-2.2, 2.2, 45],
+        [-3, -0.81, 105],
+        [-2.2, -2.2, 135],
+        [0.81, -3, 195],
+        [2.2, -2.2, 225]
+      ]
+    },
+    "planter.round": {
+      "name": "Planter seat",
+      "pose": "sit",
+      "height": 0.2,
+      "front": 0.17,
+      "back": 0.33,
+      "places": [
+        [1.08, 0.63, 300],
+        [0, 1.25, 0, 0.277],
+        [-1.08, 0.63, 60, 0.286],
+        [-1.08, -0.63, 120],
+        [0, -1.25, 180, 0.277],
+        [1.08, -0.63, 240]
+      ]
+    },
+    "bed.medical": {
+      "name": "Medical bed",
+      "pose": "lie",
+      "height": 0.58,
+      "entry": "side",
+      "edge": 0.43,
+      "places": [[0, -0.25, 180]]
+    },
+    "bunk.pod.2": {
+      "name": "Sleeping pod",
+      "pose": "lie",
+      "height": 0.47,
+      "entry": "foot",
+      "edge": 1.3,
+      "places": [
+        [0, 0.2, 180],
+        [0, 0.15, 180, 1.63]
+      ]
+    }
+  }
+}
