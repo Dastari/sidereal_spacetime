@@ -355,6 +355,7 @@ function* buildExterior(
       pieces.roofEdge(place(shell).at(0, 0, top), { length });
       yield;
     }
+  shell.aside();
   for (const { kind, at, mount } of plan.outside ?? [])
     if (kind === "shield-pylon" && mount) {
       const [dx, dy] = [mount[0] - at[0], mount[1] - at[1]];

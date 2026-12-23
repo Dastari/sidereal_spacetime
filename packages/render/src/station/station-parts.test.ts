@@ -171,3 +171,18 @@ it("cuts the Wharf, and lowers all lengths of a wall together", () => {
   expect(view.stats().draws).toBeLessThan(300);
   engine.dispose();
 });
+
+it("draws a small thing off the hull with the part beside it", () => {
+  const { engine, scene } = setup(),
+    hull = createStationGeometry(0);
+  for (let x = 0; x < 72; x += 4)
+    hull.box("primary", [x, 0, 0], [x + 4, 0.3, 4]);
+  const alone = hull.buildParts("alone", scene);
+  hull.aside();
+  hull.box("primary", [34, -40, 0], [36, -38, 4]);
+  hull.box("primary", [-14, 0, 0], [-12, 2, 4]);
+  const parts = hull.buildParts("hull", scene);
+  expect(parts).toHaveLength(alone.length);
+  expect(corners(parts)).toEqual(corners([hull.build("whole", scene)!]));
+  engine.dispose();
+});
