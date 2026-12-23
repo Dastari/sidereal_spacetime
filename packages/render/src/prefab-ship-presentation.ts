@@ -13,6 +13,8 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { helmDetail } from "./prefab-ship/helm-detail";
+import { createShipShutters } from "./prefab-ship/shutters";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -49,6 +51,8 @@ export interface PrefabShipViewHandle {
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
   updateSystems: ReturnType<typeof shipSystems>;
+  /** How far its rooms have fallen to the low blue light, 0 to 1. */
+  darkRooms?(): number;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
   /** Wall button lights and press flashes by button device id (ship logic). */
@@ -437,15 +441,33 @@ export async function loadPrefabShipPresentation(
         ? createPrefabExhaustBuffer(doc, catalog)
         : undefined;
     let lastLitCount = -1;
-    const handle: PrefabShipViewHandle = {
-      updateSystems: shipSystems(
-        view.root,
-        controls,
-        doc.mounts.reduce(
-          (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
-          0,
-        ),
+    const systems = shipSystems(
+      view.root,
+      controls,
+      doc.mounts.reduce(
+        (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
+        0,
       ),
+    );
+    const shutters = createShipShutters(
+      view.root,
+      SHIP_THEMES[doc.theme].slots,
+      (meshes) => {
+        rig.include(meshes);
+        for (const { material } of meshes)
+          if (material instanceof PBRMaterial)
+            material.directIntensity = GAME_SHIP_DIRECT;
+      },
+    );
+    cleanups.push(() => shutters.dispose());
+    const handle: PrefabShipViewHandle = {
+      updateSystems(state, now, reduced) {
+        const changed = systems(state, now, reduced, interior);
+        // The panes belong to the view from outside.
+        if (!interior) shutters.update(controls.dark ?? 0);
+        return changed;
+      },
+      darkRooms: () => controls.darkRooms ?? 0,
       setFlightScale: detail?.update,
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
@@ -546,7 +568,7 @@ export async function loadPrefabShipPresentation(
           if (jet.throttle > (thrustByMount.get(mount) ?? 0))
             thrustByMount.set(mount, jet.throttle);
         }
-        exhaust.update(jets, nowMs, controls.redline);
+        exhaust.update(jets, nowMs, controls.redline, controls.dark);
         // Review diagnostics: lit jet count on the canvas (changes only when the count changes).
         const litCount =
           typeof exhaust.litCount === "function"

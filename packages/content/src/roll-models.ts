@@ -21,21 +21,21 @@ export interface RollModel {
 
 const DEFINITIONS = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d]));
 const models = new Map<string, RollModel | undefined>();
-/** What a model can roll, or undefined when it cannot: stacks, tools without rules and Uniques. */
-export function rollModel(definitionId: string): RollModel | undefined {
+/** What a model can roll, or undefined when it cannot: stacks and tools without rules. */
+function anyModel(definitionId: string) {
   if (!models.has(definitionId)) models.set(definitionId, model(definitionId));
   return models.get(definitionId);
 }
+/** The same without the Uniques: they are never drawn. */
+export const rollModel = (definitionId: string): RollModel | undefined =>
+  uniqueQuality(definitionId) ? undefined : anyModel(definitionId);
+/** A Unique that can have stats: one that is worn, or a gun. */
+export const uniqueModel = (definitionId: string): RollModel | undefined =>
+  uniqueQuality(definitionId) ? anyModel(definitionId) : undefined;
 function model(definitionId: string): RollModel | undefined {
   const d = DEFINITIONS.get(definitionId),
     slot = d?.equipSlot;
-  if (
-    !d ||
-    !slot ||
-    (d.maxStack ?? 1) > 1 ||
-    !Object.hasOwn(SLOT_SHARE, slot) ||
-    uniqueQuality(definitionId)
-  )
+  if (!d || !slot || (d.maxStack ?? 1) > 1 || !Object.hasOwn(SLOT_SHARE, slot))
     return;
   if (slot === "hand") {
     const w = LAB_WEAPONS[definitionId];

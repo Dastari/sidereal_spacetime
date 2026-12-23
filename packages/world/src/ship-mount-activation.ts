@@ -80,12 +80,24 @@ import { shipsActivelyDocked } from "./eva-docking";
 import { effectsOf } from "./progression";
 import { rememberedSight, saveSight } from "./scanner-sight";
 import { drivesOf } from "./ship-running";
+import {
+  isRunningDark,
+  leaveDark,
+  signatureInTheDark,
+  weaponsAreCold,
+} from "./ship-running-dark";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
 const NEVER = 0xffffffffffffffffn;
+const UNKNOWN = {
+  faction: "Unknown",
+  hostile: false,
+  atWar: false,
+  platform: false,
+};
 const PERIOD = 200_000n;
 const MAX_DUE = 24;
 const PLATFORM_PREFAB = "fed.s.sentinel";
@@ -390,6 +402,8 @@ function resolve(
   if (!Number.isFinite(heading) || !arcAllows(arc, heading))
     return "Outside firing arc";
   if (payload && weapon.class !== "missile") return "Missile launcher required";
+  if (weaponsAreCold(ctx.db, shipId, ctx.timestamp.microsSinceUnixEpoch))
+    return "Weapons are cold";
   if (!rig.ready(mountId) || mountDisabled(ctx, shipId, mountId))
     return "Mount unavailable";
   const key = mountSlotKey(shipId, mountId);
@@ -683,6 +697,8 @@ function manualFire(
     ctx.db.shipRailCharge.key.find(key)?.recentRequests.includes(request)
   )
     return;
+  // The fire key of a dark ship lights it up. The first shot comes later, as a warning to others.
+  if (leaveDark(ctx, shipId, "fire")) return;
   if (
     ctx.db.shipTransit?.shipId.find(shipId)?.reason === "" ||
     ctx.db.input.characterId.find(actor.id)?.sprint
@@ -1609,6 +1625,19 @@ function targetSignature(
   station: boolean,
   now: bigint,
 ) {
+  return signatureInTheDark(
+    ctx.db,
+    id,
+    fittedSignature(ctx, id, station, now),
+    now,
+  );
+}
+function fittedSignature(
+  ctx: ReadContext,
+  id: string,
+  station: boolean,
+  now: bigint,
+) {
   const signature = hullSignature(station);
   const target = readShipArmament(ctx, id);
   if (!target) return signature;
@@ -1713,7 +1742,13 @@ export function ownScannerPlot(ctx: ReadContext) {
     if (!hit) continue;
     const echo = receive(row.shipId, row, hit.platform);
     if (echo) {
-      const { faction, hostile, atWar, platform } = hit;
+      // The mark of a dark ship says that something is there, not whose it is.
+      const { faction, hostile, atWar, platform } = isRunningDark(
+        ctx.db,
+        row.shipId,
+      )
+        ? UNKNOWN
+        : hit;
       echoes.push({ faction, hostile, atWar, platform, ...echo });
     }
   }

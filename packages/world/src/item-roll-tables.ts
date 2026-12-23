@@ -45,6 +45,17 @@ export const itemOrigin = table(
   },
 );
 
+/** One row for each Unique that a character got. It stays when the item is gone: a Unique comes once. */
+export const uniqueGrant = table(
+  { name: "unique_grant" },
+  {
+    /** `<characterId>|<definitionId>` */
+    id: t.string().primaryKey(),
+    itemId: t.string(),
+    grantedMicros: t.u64(),
+  },
+);
+
 /** One row: the current link of the private hash chain that seeds come from. */
 export const itemRollChain = table(
   { name: "item_roll_chain" },

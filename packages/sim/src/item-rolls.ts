@@ -13,16 +13,21 @@ import {
   QUALITY_BUDGET,
   QUALITY_ODDS,
   SLOT_SHARE,
+  uniqueQuality,
   type ItemQuality,
   type ItemStat,
   type RollSource,
 } from "@sidereal/content/item-rolls";
-import { rollModel, type RollModel } from "@sidereal/content/roll-models";
+import {
+  rollModel,
+  type RollModel,
+  uniqueModel,
+} from "@sidereal/content/roll-models";
 import type { WeaponDefinition } from "@sidereal/content/weapons";
 import { weaponMaxWholeShots } from "@sidereal/content/weapon-ammunition";
 import { createSeededPrng } from "./salvage";
 
-export { rollModel, type RollModel };
+export { rollModel, type RollModel, uniqueModel };
 export type StatPoints = Partial<Record<ItemStat, number>>;
 /** What a roll adds to its model. */
 export interface ItemRoll {
@@ -65,7 +70,33 @@ export function rollItem(
   quality?: ItemQuality,
 ): ItemRoll | undefined {
   const m = rollModel(definitionId);
-  if (!m) return;
+  return m && drawItem(m, seed, level, source, quality);
+}
+/** A Unique has one design, so every copy has the same stats. Only the level of its source counts. */
+export function uniqueItem(
+  definitionId: string,
+  level: number,
+  source: RollSource,
+): ItemRoll | undefined {
+  const m = uniqueModel(definitionId);
+  return (
+    m &&
+    drawItem(
+      m,
+      "unique:" + definitionId,
+      level,
+      source,
+      uniqueQuality(definitionId),
+    )
+  );
+}
+function drawItem(
+  m: RollModel,
+  seed: string,
+  level: number,
+  source: RollSource,
+  quality?: ItemQuality,
+): ItemRoll {
   const next = createSeededPrng(seed),
     drawn = rollQuality(next(), source);
   const q = quality ?? drawn,

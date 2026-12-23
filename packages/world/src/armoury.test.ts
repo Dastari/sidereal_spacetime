@@ -35,6 +35,7 @@ const PRIMARY: Record<string, string> = {
   inventoryItemMembership: "itemId",
   inventoryItemPin: "itemId",
   itemRoll: "itemId",
+  itemEffect: "itemId",
   weaponEnergy: "itemId",
   armouryCopy: "itemId",
   armouryRounds: "weaponId",
@@ -261,7 +262,11 @@ test("everything in the catalogue can be taken by an empty-handed player", () =>
     expect(db.inventoryContainer.rows).toHaveLength(1);
     expect(db.inventoryItemPin.rows).toHaveLength(0);
     expect(db.itemRoll.rows).toHaveLength(0);
+    expect(db.itemEffect.rows).toHaveLength(0);
   }
+  // A copy of a Unique is neither the player's own nor the one they may get.
+  expect(db.itemBinding.rows).toHaveLength(0);
+  expect(db.uniqueGrant.rows).toHaveLength(0);
   // Only munitions that a ship carries.
   expect(heavy.every((id) => id.startsWith("ship-ammo-"))).toBe(true);
 }, 30_000);

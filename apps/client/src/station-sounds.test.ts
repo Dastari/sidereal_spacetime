@@ -10,6 +10,7 @@ import { weaponSound } from "@sidereal/content/weapon-sound";
 import { CREW_ITEMS } from "@sidereal/content/crew-items";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import type { SceneState } from "@sidereal/render";
+import { muffled } from "@sidereal/render/game-sound";
 import { createStationSounds } from "./station-sounds";
 
 /** Keystone with one listener. Rows come from the server's own rules. */
@@ -19,8 +20,11 @@ function visit(deck: number, x: number, y: number) {
   const heard: { cue: string; at: number; level: number; rate: number }[] = [];
   const seconds = () => Number(world.now) / 1e6;
   const sounds = createStationSounds(
-    (cue, level = 1, _pan, delay = 0, rate = 1) =>
-      heard.push({ cue, at: seconds() + delay, level, rate }),
+    (cue, level = 1, _pan, delay = 0, rate = 1, from) =>
+      heard.push({
+        ...{ cue, at: seconds() + delay, rate },
+        level: level * muffled(from?.muffle).gain,
+      }),
     () => 0,
     seconds,
   );
@@ -141,6 +145,41 @@ it("is quieter behind a wall and silent far away", () => {
   const other = blast.door.deck === 2 ? -1 : 1;
   expect(level(other, 1, 1)).toBeLessThan(near * 0.4);
   expect(level(0, 60, 0)).toBe(0);
+});
+
+it("opens up what stands behind a door while its leaves run", () => {
+  const { ways } = new StationWaysDouble();
+  const [id, way] = [...ways.doorways].find(
+    ([, w]) => w.door.kind === "cargo" && !w.pair,
+  )!;
+  const x = (way.a[0] + way.b[0]) / 2,
+    y = (way.a[1] + way.b[1]) / 2,
+    [ax, ay] = way.axis === 0 ? [0, 1] : [1, 0];
+  const { world, listen, sounds, scene } = visit(
+    ...[way.door.deck, x + ax * 4, y + ay * 4],
+  );
+  const drone = {
+    ...{ id: "d", droneType: "trooper", intent: "calm", deck: way.door.deck },
+    ...{ x: x - ax * 4, y: y - ay * 4 },
+  };
+  const now = () =>
+    sounds.update(scene({ drones: [drone] as unknown as SceneState["drones"] }))
+      .loops![0]!.muffle!;
+  const shut = { from: 0, clearedAt: 0n, locked: false, refused: false };
+  listen();
+  expect(now()).toBeCloseTo(1);
+  world.doors.set(id, { ...shut, open: true, since: world.now });
+  const heard = [];
+  // The world has no wind of its own here: only the clock moves.
+  for (let i = 0; i < 60; i++) {
+    world.now += 50_000n;
+    if (listen()) heard.push(now());
+  }
+  expect(heard.length).toBeGreaterThan(5);
+  expect(heard).toEqual([...heard].sort((a, b) => b - a));
+  expect(heard.at(-1)).toBe(0);
+  // Once it stands open nothing asks for more work.
+  expect(listen()).toBe(false);
 });
 
 it("runs the cabin under the rider and lands its stop on the arrival", () => {

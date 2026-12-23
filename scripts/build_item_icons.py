@@ -109,12 +109,12 @@ def linear(colour):
     return np.array([(int(colour[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)])
 
 
-def picture(key, path, palette, cells):
+def picture(key, path, palette, cells, turn_by=None, tilt=None, cell_px=CELL_PX):
     # Clear parts are left out: what is lit behind them is what reads at this size.
     parts = [p for p in triangles(path) if "glass" not in p[3]["name"]]
-    turn = spin("x", TILT.get(key, 14)) @ spin("z", -108 - TURN.get(key, 0)) @ spin("x", -90 if key in LAID else 0)
+    turn = spin("x", TILT.get(key, 14) if tilt is None else tilt) @ spin("z", -108 - (TURN.get(key, 0) if turn_by is None else turn_by)) @ spin("x", -90 if key in LAID else 0)
     axes = lambda v: np.stack([v[..., 0], -v[..., 2], v[..., 1]], -1) @ turn.T  # noqa: E731
-    w, h = cells[0] * CELL_PX * SAMPLES, cells[1] * CELL_PX * SAMPLES
+    w, h = cells[0] * cell_px * SAMPLES, cells[1] * cell_px * SAMPLES
     placed = [axes(p[0]) * 32 for p in parts]
     every = np.concatenate([p.reshape(-1, 3) for p in placed])
     lo, hi = every.min(0), every.max(0)
@@ -123,7 +123,7 @@ def picture(key, path, palette, cells):
     unit = lambda v: np.array(v) / np.linalg.norm(v)  # noqa: E731
     key_light, fill = unit([-0.45, -0.65, 0.75]), unit([0.7, -0.5, 0.1])
     for q, (_, normal, shade, material, paint) in zip(placed, parts):
-        slot, pbr = re.split("[:.]", material["name"])[1].split("@")[0], material["pbrMetallicRoughness"]
+        slot, pbr = (re.split("[:.]", material["name"]) + [""])[1].split("@")[0], material["pbrMetallicRoughness"]
         base, glow = np.array(pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]), np.array(material.get("emissiveFactor", [0, 0, 0]))
         named = palette.get(SLOT.get(slot, slot))
         if named:

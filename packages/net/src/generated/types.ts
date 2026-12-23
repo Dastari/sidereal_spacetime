@@ -25,6 +25,21 @@ export const ActiveCharacterStatus = __t.object("ActiveCharacterStatus", {
 });
 export type ActiveCharacterStatus = __Infer<typeof ActiveCharacterStatus>;
 
+export const ActiveEffect = __t.object("ActiveEffect", {
+  id: __t.string(),
+  targetId: __t.string(),
+  arenaId: __t.string(),
+  effect: __t.string(),
+  sourceId: __t.string(),
+  weaponId: __t.string(),
+  startedMicros: __t.u64(),
+  untilMicros: __t.u64(),
+  readyMicros: __t.u64(),
+  amount: __t.f64(),
+  stepMicros: __t.u64(),
+});
+export type ActiveEffect = __Infer<typeof ActiveEffect>;
+
 export const ActuatorOutput = __t.object("ActuatorOutput", {
   id: __t.string(),
   shipId: __t.string(),
@@ -2066,6 +2081,21 @@ export const InventoryStatus = __t.object("InventoryStatus", {
 });
 export type InventoryStatus = __Infer<typeof InventoryStatus>;
 
+export const ItemBinding = __t.object("ItemBinding", {
+  itemId: __t.string(),
+  characterId: __t.string(),
+  cause: __t.string(),
+  boundMicros: __t.u64(),
+});
+export type ItemBinding = __Infer<typeof ItemBinding>;
+
+export const ItemEffect = __t.object("ItemEffect", {
+  itemId: __t.string(),
+  effectsJson: __t.string(),
+  ruleRevision: __t.u32(),
+});
+export type ItemEffect = __Infer<typeof ItemEffect>;
+
 export const ItemOrigin = __t.object("ItemOrigin", {
   eventKey: __t.string(),
   itemId: __t.string(),
@@ -2437,8 +2467,19 @@ export type OwnInventoryItems = __Infer<typeof OwnInventoryItems>;
 export const OwnInventoryState = __t.object("OwnInventoryState", {});
 export type OwnInventoryState = __Infer<typeof OwnInventoryState>;
 
+export const OwnItemBinding = __t.object("OwnItemBinding", {
+  itemId: __t.string(),
+});
+export type OwnItemBinding = __Infer<typeof OwnItemBinding>;
+
+export const OwnItemBindings = __t.object("OwnItemBindings", {});
+export type OwnItemBindings = __Infer<typeof OwnItemBindings>;
+
 export const OwnItemDefinitionPins = __t.object("OwnItemDefinitionPins", {});
 export type OwnItemDefinitionPins = __Infer<typeof OwnItemDefinitionPins>;
+
+export const OwnItemEffects = __t.object("OwnItemEffects", {});
+export type OwnItemEffects = __Infer<typeof OwnItemEffects>;
 
 export const OwnItemRolls = __t.object("OwnItemRolls", {});
 export type OwnItemRolls = __Infer<typeof OwnItemRolls>;
@@ -2566,6 +2607,9 @@ export type OwnShipPropellant = __Infer<typeof OwnShipPropellant>;
 
 export const OwnShipRearm = __t.object("OwnShipRearm", {});
 export type OwnShipRearm = __Infer<typeof OwnShipRearm>;
+
+export const OwnShipRunningDark = __t.object("OwnShipRunningDark", {});
+export type OwnShipRunningDark = __Infer<typeof OwnShipRunningDark>;
 
 export const OwnShipServiceFeedthroughs = __t.object("OwnShipServiceFeedthroughs", {});
 export type OwnShipServiceFeedthroughs = __Infer<typeof OwnShipServiceFeedthroughs>;
@@ -2858,6 +2902,15 @@ export const RosterEquipment = __t.object("RosterEquipment", {
   equipmentJson: __t.string(),
 });
 export type RosterEquipment = __Infer<typeof RosterEquipment>;
+
+export const RunningDarkReading = __t.object("RunningDarkReading", {
+  shipId: __t.string(),
+  dark: __t.bool(),
+  sinceMicros: __t.u64(),
+  heat: __t.f64(),
+  ended: __t.string(),
+});
+export type RunningDarkReading = __Infer<typeof RunningDarkReading>;
 
 export const SalvageContainer = __t.object("SalvageContainer", {
   id: __t.string(),
@@ -3892,6 +3945,16 @@ export const ShipRunning = __t.object("ShipRunning", {
   throttles: __t.array(__t.f32()),
 });
 export type ShipRunning = __Infer<typeof ShipRunning>;
+
+export const ShipRunningDark = __t.object("ShipRunningDark", {
+  shipId: __t.string(),
+  characterId: __t.string(),
+  dark: __t.bool(),
+  sinceMicros: __t.u64(),
+  heat: __t.f64(),
+  ended: __t.string(),
+});
+export type ShipRunningDark = __Infer<typeof ShipRunningDark>;
 
 export const ShipRunningOrder = __t.object("ShipRunningOrder", {
   shipId: __t.string(),
@@ -5190,6 +5253,26 @@ export const TransitGateStructure = __t.object("TransitGateStructure", {
 });
 export type TransitGateStructure = __Infer<typeof TransitGateStructure>;
 
+export const UniqueGrant = __t.object("UniqueGrant", {
+  id: __t.string(),
+  itemId: __t.string(),
+  grantedMicros: __t.u64(),
+});
+export type UniqueGrant = __Infer<typeof UniqueGrant>;
+
+export const VisibleActiveEffect = __t.object("VisibleActiveEffect", {
+  id: __t.string(),
+  targetId: __t.string(),
+  effect: __t.string(),
+  startedMicros: __t.u64(),
+  untilMicros: __t.u64(),
+  shieldLeft: __t.f64(),
+});
+export type VisibleActiveEffect = __Infer<typeof VisibleActiveEffect>;
+
+export const VisibleActiveEffects = __t.object("VisibleActiveEffects", {});
+export type VisibleActiveEffects = __Infer<typeof VisibleActiveEffects>;
+
 export const VisibleActuatorExhaust = __t.object("VisibleActuatorExhaust", {});
 export type VisibleActuatorExhaust = __Infer<typeof VisibleActuatorExhaust>;
 
@@ -5385,6 +5468,12 @@ export const VisibleItemDefinitionPin = __t.object("VisibleItemDefinitionPin", {
 });
 export type VisibleItemDefinitionPin = __Infer<typeof VisibleItemDefinitionPin>;
 
+export const VisibleItemEffect = __t.object("VisibleItemEffect", {
+  itemId: __t.string(),
+  effectsJson: __t.string(),
+});
+export type VisibleItemEffect = __Infer<typeof VisibleItemEffect>;
+
 export const VisibleItemRoll = __t.object("VisibleItemRoll", {
   itemId: __t.string(),
   definitionId: __t.string(),
@@ -5413,6 +5502,11 @@ export type VisibleMissiles = __Infer<typeof VisibleMissiles>;
 
 export const VisibleOrdnanceImpacts = __t.object("VisibleOrdnanceImpacts", {});
 export type VisibleOrdnanceImpacts = __Infer<typeof VisibleOrdnanceImpacts>;
+
+export const VisibleRunningDark = __t.object("VisibleRunningDark", {
+  shipId: __t.string(),
+});
+export type VisibleRunningDark = __Infer<typeof VisibleRunningDark>;
 
 export const VisibleSalvageContainerStatus = __t.object("VisibleSalvageContainerStatus", {
   id: __t.string(),
@@ -5491,6 +5585,9 @@ export type VisibleShipRailCharges = __Infer<typeof VisibleShipRailCharges>;
 
 export const VisibleShipSystemEffects = __t.object("VisibleShipSystemEffects", {});
 export type VisibleShipSystemEffects = __Infer<typeof VisibleShipSystemEffects>;
+
+export const VisibleShipsRunningDark = __t.object("VisibleShipsRunningDark", {});
+export type VisibleShipsRunningDark = __Infer<typeof VisibleShipsRunningDark>;
 
 export const VisibleShopShelf = __t.object("VisibleShopShelf", {
   id: __t.string(),

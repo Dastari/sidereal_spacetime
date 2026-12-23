@@ -33,7 +33,6 @@ const period = BigInt(SHOP_RESTOCK_MS) * 1000n;
 const quote = (over: Partial<Parameters<typeof quotePurchase>[0]> = {}) =>
   quotePurchase({
     shop,
-    open: true,
     definitionId: "rifle",
     quality: "common",
     quantity: 1,
@@ -71,7 +70,7 @@ describe("shop rules", () => {
     for (const quantity of [0, -1, 1.5, NaN, 21])
       expect(reason({ quantity })).toBe("bad-quantity");
     expect(reason({ definitionId: "drink-tea" })).toBe("not-sold");
-    expect(reason({ open: false })).toBe("closed");
+    expect(reason({ shop: { ...shop, closed: "Soon" } })).toBe("closed");
   });
   it("never pays more for an item than any shop asks for it", () => {
     for (const s of STATION_SHOPS)

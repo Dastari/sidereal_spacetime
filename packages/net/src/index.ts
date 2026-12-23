@@ -156,6 +156,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownSupercruise: "shipLogic",
     ownAfterburner: "shipLogic",
     ownShipPower: "shipLogic",
+    ownShipRunningDark: "shipLogic",
+    visibleShipsRunningDark: "shipLogic",
     ownShipAtmosphere: "shipLogic",
     ownShipComponentDamage: "shipLogic",
     ownShipCargoContainers: "shipLogic",
@@ -175,6 +177,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     publishedItemDefinitions: "inventory",
     ownItemDefinitionPins: "inventory",
     ownItemRolls: "inventory",
+    ownItemBindings: "inventory",
+    ownItemEffects: "inventory",
     // Wallet and the shops in reach
     ownCharacterWallet: "inventory",
     visibleStationShops: "inventory",
@@ -187,6 +191,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     componentCatalogSnapshots: "appearance",
     // Combat & vitals
     visibleCombatActions: "combat",
+    visibleActiveEffects: "combat",
     visibleShipMountTraces: "combat",
     visibleShipBarrels: "combat",
     visibleShipRailCharges: "combat",
@@ -425,7 +430,10 @@ export function bindGameTableRevisions(options: {
     } else if (
       key === "publishedItemDefinitions" ||
       key === "ownItemDefinitionPins" ||
-      key === "ownItemRolls"
+      key === "ownItemRolls" ||
+      key === "ownItemBindings" ||
+      key === "ownItemEffects" ||
+      key === "ownTestItems"
     ) {
       attachTable(db[key], domain, { sideEffect: "presentation" });
     } else {

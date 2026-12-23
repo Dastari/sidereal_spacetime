@@ -1,0 +1,322 @@
+/** Running dark on the real module: the switch, what it costs, what ends it and what others learn. */
+import { RUNNING_DARK } from "@sidereal/sim/running-dark";
+import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
+import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { expect, test } from "vitest";
+import * as worldModule from "./index";
+import {
+  createWorldTestContext,
+  type TestSession,
+} from "./module-test-harness";
+import {
+  FED_BASTION_PIN,
+  FED_WREN_PIN,
+  type PinnedPrefabShip,
+} from "./prefab-ship-pins";
+import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { saveShipMotion } from "./ship-place";
+import { VIEW_NAMES, answer } from "./view-scenario-test-support";
+
+/** The module remembers compiled ships by id, across test worlds. */
+let worlds = 0;
+function world(pin: PinnedPrefabShip = FED_BASTION_PIN) {
+  const w = createWorldTestContext({ rngSeed: 60_200 + ++worlds }),
+    db = w.harness.db as any;
+  w.configureStarterPrefab(pin);
+  const session = w.connectDevPlayer("dark-pilot"),
+    me = w.enterPlayer(session, "Nightjar");
+  // The stranger has the ship with the larger scanner.
+  w.configureStarterPrefab(FED_BASTION_PIN);
+  const other = w.connectDevPlayer("dark-stranger"),
+    stranger = w.enterPlayer(other, "Stranger");
+  const S = me.shipId;
+  /** Runs one reducer; gives its refusal, or "". */
+  const call = (auth: TestSession["auth"], act: (ctx: any) => void) => {
+    let refusal = "";
+    try {
+      w.harness.withReducerTx(auth, (ctx) => {
+        try {
+          act(ctx);
+        } catch (error) {
+          refusal = (error as Error).message;
+          throw error;
+        }
+      });
+    } catch (error) {
+      return refusal || String(error);
+    }
+    return "";
+  };
+  const operator = (act: (ctx: any) => void) => {
+    expect(call(w.operatorAuth, act)).toBe("");
+  };
+  const step = (ticks = 1) => w.stepWorldTicks(ticks);
+  const seconds = (n: number) => step(Math.round(n * 20));
+  const put = (shipId: string, x: number, y: number) =>
+    operator((ctx) => {
+      const at = {
+        ...shipMotionOf<ShipMotionRow>(ctx.db, shipId)!,
+        ...{ x, y, vx: 0, vy: 0, omega: 0, heading: 0 },
+      };
+      const { cellX, cellY } = spatialCell(at);
+      saveShipMotion(ctx.db, {
+        ...at,
+        ...{ cellX: BigInt(cellX), cellY: BigInt(cellY) },
+      });
+    });
+  let sequence = 0n;
+  const fly = (ticks: number, throttle: number) => {
+    for (let i = 0; i < ticks; i++) {
+      call(session.auth, (ctx) =>
+        worldModule.setIntent(ctx, {
+          sequence: ++sequence,
+          ...{ throttle, turn: 0, dx: 0, dy: 0, sprint: false },
+        }),
+      );
+      step();
+    }
+  };
+  let operations = 0;
+  const helm = (sit: boolean) => {
+    const [seat] = (
+      worldModule.ownAuthoredFlights as unknown as (ctx: object) => any[]
+    )(w.harness.viewContext(session.auth));
+    return call(session.auth, (ctx) => {
+      const args = {
+        stationId: seat.stationId,
+        expectedStationRevision: seat.stationRevision,
+        operationId: `dark-helm-${++operations}`,
+      };
+      if (sit) worldModule.enterAuthoredPilot(ctx, args);
+      else worldModule.leaveAuthoredPilot(ctx, args);
+    });
+  };
+  const dark = (enabled: boolean, auth = session.auth) =>
+    call(auth, (ctx) =>
+      worldModule.setRunningDark(ctx, { shipId: S, enabled }),
+    );
+  const fire = () =>
+    call(session.auth, (ctx) =>
+      worldModule.activateShipMount(ctx, {
+        shipId: S,
+        mountId: gun,
+        operationId: `dark-shot-${++operations}`,
+      }),
+    );
+  const see = (name: string, who: TestSession) => {
+    const shown = answer(name, w.harness.viewContext(who.auth));
+    return shown ? shown.split("\n").map((row) => JSON.parse(row)) : [];
+  };
+  const row = () => db.shipRunningDark.shipId.find(S) ?? undefined;
+
+  expect(
+    call(session.auth, (ctx) => worldModule.claimInputControl(ctx, {})),
+  ).toBe("");
+  step(2);
+  // The stranger looks along +y with the scanner; the pilot's ship is in front of it.
+  put(stranger.shipId, 5_000, 5_000);
+  const range = (metres: number) => put(S, 5_000, 5_000 + metres);
+  range(1_200);
+  const { doc, catalog } = shipPrefabBinding(db, S)!;
+  const gun = doc.mounts.find((m: { component: string }) =>
+    /^railgun/.test(m.component),
+  )?.id as string;
+  const [localX, localY] = prefabPilotPose(
+    prefabFlightModel(doc, catalog).station!,
+  ).approach;
+  operator((ctx) =>
+    ctx.db.character.id.update({
+      ...ctx.db.character.id.find(me.characterId)!,
+      ...{ localX, localY },
+    }),
+  );
+  step(2);
+  expect(helm(true)).toBe("");
+  fly(4, 0);
+  return {
+    ...{
+      w,
+      db,
+      S,
+      me,
+      stranger,
+      session,
+      other,
+      call,
+      operator,
+      step,
+      seconds,
+    },
+    ...{ put, range, fly, helm, dark, fire, see, row, gun },
+  };
+}
+
+test("only the pilot goes dark; shields and weapons lose power and the engines push less", () => {
+  const t = world();
+  const { S, session, other, see, row } = t;
+  const shields = () =>
+    [...t.db.shieldSector.by_ship.filter(S)].filter((s: any) => s.powered);
+  t.fly(40, 0);
+  expect(shields().length).toBeGreaterThan(0);
+  expect(t.dark(true, other.auth)).toMatch(/pilot/i);
+  expect(row()).toBeUndefined();
+
+  expect(t.dark(true)).toBe("");
+  const written = { ...row() };
+  expect(written).toMatchObject({ dark: true, heat: 0, ended: "" });
+  t.fly(40, 1);
+  expect(shields()).toEqual([]);
+  const flames = see("visibleActuatorExhaust", session).filter(
+    (jet) => jet.shipId === S,
+  );
+  const strongest = Math.max(...flames.map((jet) => jet.throttle));
+  expect(strongest).toBeGreaterThan(0.2);
+  expect(strongest).toBeLessThanOrEqual(RUNNING_DARK.engine + 1 / 16);
+  // Nothing is written while the store fills.
+  expect(row()).toEqual(written);
+  expect(see("ownShipRunningDark", session)).toMatchObject([
+    { shipId: S, dark: true, heat: 0 },
+  ]);
+  expect(see("ownShipRunningDark", other)).toEqual([]);
+
+  expect(t.dark(false)).toBe("");
+  expect(row()).toMatchObject({ dark: false, ended: "switch" });
+  expect(row().heat).toBeCloseTo(2 / RUNNING_DARK.fillS, 2);
+  expect(t.dark(true)).toMatch(/just run dark/);
+}, 120_000);
+
+test("the fire key lights the ship up and shoots only after the warning", () => {
+  const t = world();
+  t.fly(40, 0);
+  /** The Bastion has rail guns: their shot begins with a charge. */
+  const shots = () =>
+    t.db.shipRailCharge.key.find(`${t.S}/${t.gun}`) ?? undefined;
+  expect(t.dark(true)).toBe("");
+  t.fly(4, 0);
+  expect(t.fire()).toBe("");
+  expect(shots()).toBeUndefined();
+  expect(t.row()).toMatchObject({ dark: false, ended: "fire" });
+  t.fly(20, 0);
+  expect(t.fire()).toBe("Weapons are cold");
+  t.fly(RUNNING_DARK.coldS * 20, 0);
+  expect(t.fire()).toBe("");
+  expect(shots()).toBeDefined();
+}, 120_000);
+
+test("a full store, the burner, a jump, a dock, an empty helm or a lost connection end it", () => {
+  const t = world();
+  const { row } = t;
+  /** As if the ship had never run dark. */
+  const fresh = () => {
+    t.operator((ctx) => ctx.db.shipRunningDark.shipId.delete(t.S));
+    t.fly(2, 0);
+    expect(t.dark(true)).toBe("");
+    t.fly(1, 0);
+    expect(row().dark).toBe(true);
+  };
+  fresh();
+  const nearlyFull = { ...row(), heat: 0.99 };
+  t.operator((ctx) => ctx.db.shipRunningDark.shipId.update(nearlyFull));
+  t.fly(25, 0);
+  expect(row()).toMatchObject({ dark: false, ended: "heat", heat: 1 });
+  t.fly(RUNNING_DARK.restS * 20 + 1, 0);
+  expect(t.dark(true)).toMatch(/heat/);
+
+  fresh();
+  t.operator((ctx) =>
+    ctx.db.shipAfterburner.insert({
+      ...{ shipId: t.S, characterId: t.me.characterId, connectionId: "x" },
+      ...{ requested: true, mode: "", heat: 0, locked: false },
+    }),
+  );
+  t.fly(1, 0);
+  expect(row().ended).toBe("burner");
+  t.operator((ctx) => ctx.db.shipAfterburner.shipId.delete(t.S));
+
+  fresh();
+  const dock = () =>
+    t.operator((ctx) =>
+      ctx.db.shipDockingLink.insert({
+        ...{ id: "dark-link", collarAKey: "a", collarBKey: "b" },
+        ...{ shipAId: t.S, entryAId: "a", state: "docked" },
+        // The other ship is not there, so nothing moves this one.
+        ...{ shipBId: "gone", entryBId: "b", systemId: "nowhere" },
+        ...{ requestedBy: ctx.sender, requestedByCharacterId: "" },
+        ...{ sealPressurized: false, revision: 1n },
+        ...{ createdMicros: 0n, updatedMicros: 0n },
+      }),
+    );
+  dock();
+  t.fly(1, 0);
+  expect(row().ended).toBe("docked");
+  t.operator((ctx) => ctx.db.shipRunningDark.shipId.delete(t.S));
+  // The step has removed the link to a ship that is not there.
+  dock();
+  expect(t.dark(true)).toMatch(/Undock/);
+  t.operator((ctx) => ctx.db.shipDockingLink.id.delete("dark-link"));
+
+  fresh();
+  expect(t.helm(false)).toBe("");
+  t.step();
+  expect(row().ended).toBe("helm");
+  expect(t.dark(true)).toMatch(/pilot/i);
+  expect(t.helm(true)).toBe("");
+
+  fresh();
+  t.w.disconnectPlayer(t.session);
+  t.step();
+  expect(row().ended).toBe("helm");
+}, 240_000);
+
+test("a stranger finds a dark ship later, and learns neither whose it is nor its id", () => {
+  const t = world(FED_WREN_PIN);
+  const { S, other, see } = t;
+  t.fly(60, 0);
+  const echoes = () => see("ownScannerPlot", other)[0]?.echoes ?? [];
+  /** The farthest of these distances at which the stranger's scanner has a mark. */
+  const found = () => {
+    let last = 0;
+    for (let metres = 500; metres <= 6_000; metres += 250) {
+      t.range(metres);
+      if (echoes().length) last = metres;
+    }
+    return last;
+  };
+  const normal = found();
+  t.range(1_200);
+  t.fly(1, 0);
+  expect(echoes()).toMatchObject([{ faction: "Independent" }]);
+  expect(t.dark(true)).toBe("");
+  t.fly(4, 0);
+  const hidden = found();
+  expect(hidden).toBeGreaterThan(400);
+  expect(hidden).toBeLessThan(normal * 0.8);
+
+  t.range(1_200);
+  t.fly(1, 0);
+  expect(echoes()).toMatchObject([
+    { faction: "Unknown", hostile: false, atWar: false, platform: false },
+  ]);
+  // Nothing that any view tells the stranger names the ship or its pilot.
+  const secrets = [S, t.me.characterId, "Nightjar"];
+  const leaks = () =>
+    VIEW_NAMES.filter((name) => {
+      const shown = answer(name, t.w.harness.viewContext(other.auth));
+      return secrets.some((secret) => shown.includes(secret));
+    });
+  expect(leaks()).toEqual([]);
+  expect(see("visibleShipsRunningDark", other)).toEqual([]);
+
+  // Near by, a ship is always seen, and its look says that it is dark. Nothing else does.
+  t.range(300);
+  t.fly(3, 0);
+  expect(see("visibleShipMotion", other).map((m) => m.shipId)).toContain(S);
+  expect(see("visibleShipsRunningDark", other)).toEqual([{ shipId: S }]);
+  expect(see("ownShipRunningDark", other)).toEqual([]);
+
+  // Afterwards the store empties, and the ship is easier to find than before.
+  expect(t.dark(false)).toBe("");
+  expect(see("visibleShipsRunningDark", other)).toEqual([]);
+}, 240_000);

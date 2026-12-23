@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./game-sound": "./src/game-sound.ts",
+    "./ship-sound": "./src/ship-sound.ts",
+    "./deck-rooms": "./src/interior-scope/deck-rooms.ts",
     "./station-drones": "./src/station-drones/index.ts",
     "./weapon-events": "./src/weapon-events.ts",
     "./asset-downloads": "./src/asset-downloads.ts",

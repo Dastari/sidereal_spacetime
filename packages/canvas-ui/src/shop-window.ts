@@ -536,7 +536,7 @@ export function createShopWindow(
       if (!list.length)
         return empty(
           "Nothing to sell here",
-          "This shop buys the kind of goods it sells. Things you were given for free have no price.",
+          "This shop buys the kind of goods it sells. Bound items and things you were given for free have no price.",
         );
       if (wide || !opened)
         tiles(

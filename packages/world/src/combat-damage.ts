@@ -47,6 +47,7 @@ import { effectsOf, payShipDestroyed } from "./progression";
 import { wornFigures } from "./item-gear";
 import { recordLifecycleEvent, type LifecycleCause } from "./lifecycle";
 import { spawnShipWreckSalvage } from "./salvage";
+import { raiseShield, shieldDamage } from "./item-effects";
 
 import { activeCharacterFor } from "./active-character";
 import { shipMotionOf } from "./ship-motion";
@@ -183,10 +184,12 @@ export function damageCharacter(
     !bypassArmor && options?.armorPenetration !== undefined
       ? options.armorPenetration
       : 0;
+  // A shield stands in front of the armour, so it is worth the same to everybody.
+  const passed = bypassArmor ? damage : shieldDamage(ctx, characterId, damage);
   const effectiveDamage =
-    damage > 0
-      ? mitigateCharacterDamage(damage, mitigation, armorPenetration)
-      : damage;
+    passed > 0
+      ? mitigateCharacterDamage(passed, mitigation, armorPenetration)
+      : passed;
   const result = hitCharacter(baseVitals, effectiveDamage, now);
   const next = {
     characterId,
@@ -217,6 +220,13 @@ export function damageCharacter(
       },
     );
   if (result.killed) releaseForDeath(ctx, characterId);
+  else if (result.applied > 0 && !bypassArmor)
+    raiseShield(
+      ctx,
+      characterId,
+      result.vitals.health,
+      result.vitals.maxHealth,
+    );
   return {
     damage: result.applied,
     targetState: result.killed ? "dead" : "",

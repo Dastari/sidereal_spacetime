@@ -225,7 +225,8 @@ describe("item card", () => {
       return text.mock.calls.map(([line]) => String(line));
     };
     setItemPresentationSource({
-      roll: ({ id }) => (id === "rolled" ? roll : undefined),
+      hold: ({ id }) => (id === "mine" ? "bound" : undefined),
+      roll: ({ id }) => (id === "rolled" || id === "mine" ? roll : undefined),
       item: () => carbine,
       weapon: ({ id }) =>
         rolledWeapon(LAB_WEAPONS.carbine!, id === "rolled" ? roll : undefined),
@@ -241,11 +242,14 @@ describe("item card", () => {
           "8",
           "Made by",
           "Kit",
+          "Binds to you when you put it on",
         ]),
       );
+      expect(card("mine")).toContain("Bound to you");
       const plain = card("plain");
       expect(plain).toEqual(expect.arrayContaining(["Standard issue", "7"]));
       expect(plain).not.toContain("Epic");
+      expect(plain.join()).not.toMatch(/[Bb]inds|Bound/);
       expect(card()).not.toContain("Standard issue");
     } finally {
       setItemPresentationSource(null);

@@ -68,8 +68,10 @@ import {
 import { itemModel, itemModelIcon } from "@sidereal/content/item-models";
 import {
   itemDefinitionOf,
+  itemHoldOf,
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
+import { askToDestroy } from "./item-binding";
 import type { ContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
 import {
   compartmentError,
@@ -179,6 +181,8 @@ export interface InventoryActions {
   takeAll?(containerId: string): void;
   storeAll?(containerId: string, destinationId: string): void;
   dropItem?(itemId: string): void;
+  /** For an item that is bound to the player, which cannot be dropped. */
+  destroyItem?(itemId: string): void;
   assignHotbar(slot: number, itemId: string): void;
   activateHotbar(slot: number): void;
 }
@@ -1281,7 +1285,19 @@ export function createInventoryUI(
         label: "Store in " + pane.container.name,
         commit: () => transfer(item, pane.container.id),
       };
-    if (!top && !ui.panels.some((r) => contains(r, px, py)) && actions.dropItem)
+    const outside = !top && !ui.panels.some((r) => contains(r, px, py));
+    if (outside && itemHoldOf(item) === "bound")
+      return actions.destroyItem
+        ? {
+            valid: true,
+            label: "Release to destroy it",
+            commit: () => {
+              askToDestroy(ui, item, () => actions.destroyItem!(item.id));
+              cancelHeld();
+            },
+          }
+        : { valid: false, reason: "It is bound to you" };
+    if (outside && actions.dropItem)
       return {
         valid: true,
         label: "Release to drop on the ground",
@@ -2830,7 +2846,20 @@ export function createInventoryUI(
         rotateSelected();
       },
     });
-    if (
+    if (itemHoldOf(item) === "bound") {
+      if (actions.destroyItem && !item.equipmentSlot && !source?.scopedCargo)
+        entries.push({
+          id: "destroy-item",
+          dividerBefore: true,
+          icon: "trash",
+          label: "Destroy…",
+          danger: true,
+          action: () => {
+            askToDestroy(ui, item, () => actions.destroyItem!(item.id));
+            cancelHeld();
+          },
+        });
+    } else if (
       actions.dropItem &&
       !source?.scopedCargo &&
       !source?.placementId?.startsWith("ground:") &&

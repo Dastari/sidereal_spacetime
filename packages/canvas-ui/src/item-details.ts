@@ -16,12 +16,24 @@ import { CONSUMABLE_EFFECTS } from "@sidereal/content/consumables";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { weaponMode, type WeaponDefinition } from "@sidereal/content/weapons";
 import {
+  itemHoldOf,
   itemRollOf,
   weaponDefinitionOf,
   type ItemRollView,
 } from "@sidereal/content/item-presentation";
-import { ITEM_STATS, type ItemStat } from "@sidereal/content/item-rolls";
-import { requiredLevel, rollModel, statFigure } from "@sidereal/sim/item-rolls";
+import {
+  bindRule,
+  ITEM_STATS,
+  uniqueQuality,
+  type ItemStat,
+} from "@sidereal/content/item-rolls";
+import { ITEM_EFFECTS } from "@sidereal/content/item-effects";
+import {
+  requiredLevel,
+  rollModel,
+  statFigure,
+  uniqueModel,
+} from "@sidereal/sim/item-rolls";
 import { drawSurface } from "./kit/display/card";
 import { drawHintRow } from "./kit/display/input-hint";
 import {
@@ -319,8 +331,8 @@ function itemRollText(
   real: boolean,
 ) {
   if (!roll)
-    return real && rollModel(d.id)
-      ? { level: "Standard issue", effects: [], maker: "" }
+    return real && (rollModel(d.id) || uniqueModel(d.id))
+      ? { level: "Standard issue", effects: [], special: [], maker: "" }
       : undefined;
   const needed = requiredLevel(roll.itemLevel);
   return {
@@ -328,6 +340,9 @@ function itemRollText(
       `Item level ${roll.itemLevel}` +
       (needed > 1 ? ` · Needs level ${needed}` : ""),
     maker: roll.makerName,
+    special: (roll.effects ?? []).map(
+      (id) => `${ITEM_EFFECTS[id].label}: ${ITEM_EFFECTS[id].text}`,
+    ),
     effects: (Object.keys(ITEM_STATS) as ItemStat[]).flatMap((stat) => {
       const figure = statFigure(stat, roll.points[stat] ?? 0),
         { unit, label } = ITEM_STATS[stat];
@@ -408,14 +423,40 @@ export function itemCard(
     );
   const columns = fits(3) ? 3 : 2;
   const rarity =
-    quality === "common" ? "" : ITEM_RARITY_PALETTES[quality].label;
-  const headH = Math.max(
-    64,
-    name.length * 23 + 22 + (rarity ? 19 : 0) + (own ? 19 : 0),
-  );
-  const effects = [...(own?.effects ?? []), ...(options.promise ?? [])].flatMap(
-    (text) => clampLines(ui, text, inner, 2, 15, "label").lines,
-  );
+    quality === "common"
+      ? ""
+      : ITEM_RARITY_PALETTES[quality].label +
+        // Not on a copy from before its source: that one is standard issue.
+        (roll && uniqueQuality(d.id) ? " · Unique" : "");
+  const headBase =
+    name.length * 23 + 2 + (rarity ? 19 : 0) + 19 + (own ? 19 : 0);
+  const hold = itemHoldOf({ id: options.itemId, definitionId: d.id }),
+    rule = bindRule(d.id, roll?.quality);
+  const binding =
+    hold === "bound"
+      ? "Bound to you"
+      : hold === "test"
+        ? "Test item: goes back when you leave"
+        : rule === "equip"
+          ? "Binds to you when you put it on"
+          : rule === "pickup"
+            ? "Binds to you when you pick it up or put it on"
+            : "";
+  const headH = Math.max(64, headBase + 1 + (binding ? 19 : 0));
+  const effects = [
+    ...[...(own?.effects ?? []), ...(options.promise ?? [])].flatMap((text) =>
+      clampLines(ui, text, inner, 2, 15, "label").lines.map((line) => ({
+        line,
+        color: palette.green,
+      })),
+    ),
+    ...(own?.special ?? []).flatMap((text) =>
+      clampLines(ui, text, inner, 4, 15, "label").lines.map((line) => ({
+        line,
+        color: palette.gold,
+      })),
+    ),
+  ];
   const effectsH = effects.length ? effects.length * 21 + 13 : 0;
   const factsH = Math.ceil(facts.length / columns) * 43 + 5;
   const hintsH = options.hints?.length ? 35 : 0;
@@ -464,6 +505,12 @@ export function itemCard(
           color: palette.muted,
           width: inner - 78,
         });
+      if (binding)
+        drawText(ui, binding, x + 78, y + headBase, {
+          size: 14,
+          color: hold === "bound" ? palette.gold : palette.muted,
+          width: inner - 78,
+        });
       y += headH;
       const rule = () => {
         drawSeparator(ui, { x, y: y + 6, w: inner, h: 1 });
@@ -471,8 +518,8 @@ export function itemCard(
       };
       rule();
       if (effects.length) {
-        for (const line of effects) {
-          drawText(ui, line, x, y, { size: 15, color: palette.green });
+        for (const { line, color } of effects) {
+          drawText(ui, line, x, y, { size: 15, color });
           y += 21;
         }
         if (!split) rule();

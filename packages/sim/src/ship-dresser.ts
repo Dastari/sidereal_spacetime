@@ -1348,20 +1348,80 @@ export function dressShip(
           : "both",
   }));
 
-  // Plate decals (number strip on the first plate, emblem on the second).
+  // Plate decals (number strip on the first plate, emblem on the second). A mark
+  // under a gun moves to the nearest clear place on its plate, smaller if need be.
+  const standing = [
+    ...mounts.filter((m) => m.mount.attach !== "interior"),
+    ...tilePlacements,
+  ];
+  const clearPlace = (
+    w: VolumeGeometry,
+    x: number,
+    y: number,
+    hw: number,
+    hh: number,
+  ) => {
+    const top = w.z[1];
+    const clear = (cx: number, cy: number, k: number, gap: number) =>
+      standing.every(
+        ({ rect: [x0, y0, x1, y1], z }) =>
+          z[1] <= top ||
+          x0 >= cx + hw * k + gap ||
+          x1 <= cx - hw * k - gap ||
+          y0 >= cy + hh * k + gap ||
+          y1 <= cy - hh * k - gap,
+      );
+    if (clear(x, y, 1, -1e-6)) return { x, y, k: 1 };
+    // The frame along a higher part of the hull stands over the plate beside it.
+    const FRAME_M = 0.45;
+    const onPlate = (cx: number, cy: number, k: number) => {
+      const n = Math.ceil((hw * k) / 0.2);
+      for (let i = -n; i <= n; i++)
+        for (const j of [-1, 0, 1]) {
+          const at = (edge: number) =>
+            [cx + ((hw * k + edge) * i) / n, cy + (hh * k + edge) * j] as const;
+          if (
+            !insideOutline(w.outline!, ...at(0)) ||
+            otherCovers(w, ...at(FRAME_M), top, Infinity)
+          )
+            return false;
+        }
+      return true;
+    };
+    const steps = 24;
+    for (const k of [1, 0.85, 0.7, 0.55, 0.4, 0.3]) {
+      // No smaller than the marks of the smallest ships.
+      if (hw * k < (hw > hh ? 0.9 : 0.35)) break;
+      let best: { x: number; y: number; k: number } | undefined,
+        far = Infinity;
+      for (let i = -steps; i <= steps; i++)
+        for (let j = -steps; j <= steps; j++) {
+          const cx = x + i / 4,
+            cy = y + j / 4,
+            d = Math.hypot(i, j);
+          if (d < far && clear(cx, cy, k, 0.1) && onPlate(cx, cy, k))
+            ((best = { x: cx, y: cy, k }), (far = d));
+        }
+      if (best) return best;
+    }
+    return { x, y, k: 1 };
+  };
   const plates = geoms.filter((g) => g.volume.kind === "plate");
   plates.slice(0, 2).forEach((w, k) => {
     const xs = w.outline!.outer.map((p) => p[0]);
     const ys = w.outline!.outer.map((p) => p[1]);
-    const cx = xs.reduce((a, b) => a + b, 0) / xs.length;
-    const cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+    const midX = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const midY = ys.reduce((a, b) => a + b, 0) / ys.length;
     const spanX = (Math.max(...xs) - Math.min(...xs)) * 0.45;
     const spanY = (Math.max(...ys) - Math.min(...ys)) * 0.35;
-    const hw = k === 0 ? Math.min(spanX, spanY * 3.5) : Math.min(spanX, spanY);
-    const hh = k === 0 ? hw / 3.5 : hw;
-    if (hw <= 0.3) return;
+    const halfW =
+      k === 0 ? Math.min(spanX, spanY * 3.5) : Math.min(spanX, spanY);
+    const halfH = k === 0 ? halfW / 3.5 : halfW;
+    if (halfW <= 0.3) return;
     if (k === 0 && !doc.markings.number) return;
     if (k === 1 && doc.markings.emblem === "none") return;
+    const at = clearPlace(w, midX, midY, halfW, halfH);
+    const [cx, cy, hw, hh] = [at.x, at.y, halfW * at.k, halfH * at.k];
     const z = w.z[1] * TEXEL + 0.004;
     decals.push({
       kind: k === 0 ? "number" : "emblem",

@@ -5,6 +5,7 @@ import {
   type Surface,
   type WeaponPart,
 } from "./weapon-sound-profiles";
+import { muffled } from "./muffle";
 import { sampleBank, SAMPLE_CACHE_BYTES } from "./sample-bank";
 type Space = "interior" | "open" | "vacuum";
 type Clip = { buffer: AudioBuffer; index: number; count: number };
@@ -30,6 +31,8 @@ export type WeaponPlace = {
   pan: number;
   /** Metres from the listener. */
   distance: number;
+  /** Shut doors and walls on the way, see `muffled`. */
+  muffle?: number;
 };
 const own: WeaponPlace = { own: true, pan: 0, distance: 0 };
 
@@ -191,6 +194,9 @@ export function createWeaponSound(
       muffled?: boolean;
     },
   ) {
+    // Your own weapon is in your hands, whatever room its muzzle is in.
+    const { gain, cutoff } = muffled(place.own ? 0 : place.muffle);
+    level *= gain;
     if (!sample || !(level > 0.004)) return;
     const importance =
       rank[order] * (place.own ? 1 : 0.4 + 0.6 * Math.min(1, level));
@@ -207,10 +213,11 @@ export function createWeaponSound(
       : 0;
     const nodes: AudioNode[] = [source, volume, side];
     let head: AudioNode = source;
-    if (options.cutoff && options.cutoff < 15000) {
+    const corner = Math.min(options.cutoff || Infinity, cutoff);
+    if (corner < 15000) {
       const far = ctx.createBiquadFilter();
       far.type = "lowpass";
-      far.frequency.value = options.cutoff;
+      far.frequency.value = corner;
       far.Q.value = -2;
       nodes.push(far);
       head = source.connect(far);
@@ -352,7 +359,7 @@ export function createWeaponSound(
     return clip(key, pick(key, 5));
   }
   function play(cue: WeaponCue, place: WeaponPlace = own) {
-    if (disposed) return;
+    if (disposed || place.muffle === Infinity) return;
     // The spent cases stay in a cylinder until it is opened.
     if (
       cue.kind === "part" &&

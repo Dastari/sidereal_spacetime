@@ -19,6 +19,7 @@ import {
   readStatPoints,
   rolledWeapon,
 } from "@sidereal/sim/item-rolls";
+import { readEffects } from "@sidereal/sim/item-effects";
 import type { DbConnection } from "./generated";
 
 export function installItemPresentation(connection: DbConnection) {
@@ -35,6 +36,12 @@ export function installItemPresentation(connection: DbConnection) {
       : implicitPin(i.definitionId);
   };
   const rolls = new Map<string, ItemRollView & { definitionId: string }>();
+  const effects = new Map(
+    [...connection.db.ownItemEffects.iter()].map((e) => [
+      e.itemId,
+      readEffects(e.effectsJson),
+    ]),
+  );
   for (const r of connection.db.ownItemRolls.iter())
     if (isItemQuality(r.quality))
       rolls.set(r.itemId, {
@@ -45,12 +52,19 @@ export function installItemPresentation(connection: DbConnection) {
         makerName: r.makerName,
         mark: r.mark,
         skin: r.skin,
+        effects: effects.get(r.itemId),
       });
   const rollOf = (i: ItemInstanceRef) => {
     const r = i.id ? rolls.get(i.id) : undefined;
     return r?.definitionId === i.definitionId ? r : undefined;
   };
+  const bound = new Set(
+      [...connection.db.ownItemBindings.iter()].map((b) => b.itemId),
+    ),
+    test = new Set([...connection.db.ownTestItems.iter()].map((i) => i.itemId));
   setItemPresentationSource({
+    hold: ({ id = "" }) =>
+      bound.has(id) ? "bound" : test.has(id) ? "test" : undefined,
     roll: rollOf,
     item: (i) =>
       resolveItemDefinition(reader, i.definitionId, pinOf(i).itemRevision),
