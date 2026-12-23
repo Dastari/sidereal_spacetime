@@ -32,7 +32,7 @@ import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
-import { prefabBedsOfDocument } from "@sidereal/sim/prefab-seats";
+import { prefabSeatsOfDocument } from "@sidereal/sim/prefab-seats";
 import { stockShipCargo } from "./ship-cargo-operator";
 type Row = Record<string, any>;
 let fixtureSequence = 0;

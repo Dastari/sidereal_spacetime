@@ -192,6 +192,7 @@ import {
 } from "./container-selection";
 import { interiorScopeFor } from "./interior-scope";
 import { prefabSeatPresentation } from "./seated-presentation";
+import { seatOnStation, stationSeatAction } from "./station-seat";
 import { stationAction } from "./station-visit";
 import { openStationPowerService } from "./station-power-service";
 import {
@@ -1458,8 +1459,21 @@ export default function App({
     !seated && stationSpot.current
       ? mapKioskNear(stationSpot.current)
       : undefined;
-  const interactionPrompt =
-    evaAction && (evaBody || !contextObject)
+  // Last of all: chairs stand beside everything else one can use.
+  const stationSeat =
+    seated || constructionSeat || !c
+      ? undefined
+      : stationSeatAction(
+          stationSpot.current,
+          [...c.db.currentInteriorCrew.iter()].filter(
+            (row) =>
+              row.characterId !== actor?.id && row.shipId === actor?.shipId,
+          ),
+        );
+  // The key gets a sitter up before anything else.
+  const interactionPrompt = constructionSeat
+    ? "Stand up"
+    : evaAction && (evaBody || !contextObject)
       ? (evaAction.step ?? evaAction.label)
       : contextObject
         ? interactionLabel(contextObject)
@@ -1470,7 +1484,9 @@ export default function App({
             : (shopHere?.label ??
               reachableStorage?.name ??
               stationFixture?.label ??
-              (mapKiosk ? "Station map" : stationWay?.label));
+              (mapKiosk
+                ? "Station map"
+                : (stationWay?.label ?? stationSeat?.label)));
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
   // wayfarer.json) belongs to the retired Wayfarer assets that the game client
   // no longer delivers, so it is never fetched.
@@ -1714,16 +1730,7 @@ export default function App({
       ? "You are seated here"
       : inspectedSeat.occupied
         ? "Occupied"
-        : !inspectedSeat.enabled &&
-            /(?:^|\.)(?:crew-bunk|medical-bed)(?:\.|$)/.test(
-              inspectedSeat.assetId,
-            ) &&
-            inventory?.items.some(
-              (item) =>
-                item.equipmentSlot === "back" || item.equipmentSlot === "belt",
-            )
-          ? "Stow back gear and equipment belt before sitting on a bed"
-          : undefined;
+        : undefined;
   }
   const combatImpactRow =
     c && ready && actor?.connected
@@ -2498,6 +2505,7 @@ export default function App({
     stationWay,
     mapKioskId: mapKiosk?.id,
     stationFixture,
+    stationSeat,
     storageId: reachableStorage?.id,
     shopHere: shopHere?.panel,
     evaAction,
@@ -2511,6 +2519,7 @@ export default function App({
     stationWay,
     mapKioskId: mapKiosk?.id,
     stationFixture,
+    stationSeat,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
     actor,
     ship,
@@ -3012,7 +3021,25 @@ export default function App({
       }),
     );
   };
+  const useSeat = (objectId: string, action: "sit" | "stand", revision = 0n) =>
+    void perform(() =>
+      connection.current!.reducers.interactObject({
+        objectId,
+        action,
+        expectedRevision: revision,
+        operationId: createOperationId(),
+      }),
+    );
+  /** Up from a couch, chair or bed. False when not sitting on one. */
+  const standUp = () => {
+    const { couch, actor } = live.current;
+    if (!couch || !actor?.connected || !connection.current) return false;
+    if ("objectId" in couch) useSeat(couch.objectId, "stand");
+    else useSeat(couch.id, "stand", couch.revision);
+    return true;
+  };
   const interact = () => {
+    if (standUp()) return;
     const row = live.current.contextObject;
     const eva = live.current.evaAction;
     const current = connection.current;
@@ -3058,7 +3085,8 @@ export default function App({
                 ? current.reducers.enterStation({ stationId: way.stationId })
                 : current.reducers.leaveStation({}),
       );
-    }
+    } else if (live.current.stationSeat && current)
+      useSeat(live.current.stationSeat.objectId, "sit");
   };
   const issuedKit = useRef("");
   useEffect(() => {
@@ -4306,11 +4334,18 @@ export default function App({
       ...(() => {
         const seat =
           deliverInterior && (seated || couch || constructionSeat)
-            ? prefabSeatPresentation(
-                prefabShip,
-                actor?.localX ?? 0,
-                actor?.localY ?? 0,
-              )
+            ? stationHere
+              ? seatOnStation(
+                  stationHere,
+                  stationVisit!.z,
+                  actor?.localX ?? 0,
+                  actor?.localY ?? 0,
+                )
+              : prefabSeatPresentation(
+                  prefabShip,
+                  actor?.localX ?? 0,
+                  actor?.localY ?? 0,
+                )
             : undefined;
         return {
           seatFacing:
@@ -4348,7 +4383,22 @@ export default function App({
               ),
               c.db.visibleCrewPresentation.iter(),
               actor.id,
-            ).map(({ shipId, ...mate }) => ({ ...mate, stationId: shipId }))
+            ).map(({ shipId, ...mate }) => {
+              const seat = mate.seated
+                ? seatOnStation(
+                    stationRows.find((row) => row.stationId === shipId),
+                    mate.elevation,
+                    mate.localX,
+                    mate.localY,
+                  )
+                : undefined;
+              return {
+                ...mate,
+                stationId: shipId,
+                seatFacing: seat?.facing,
+                seatContact: seat,
+              };
+            })
           : [],
       crewmates:
         deliverInterior && ready && c && actor?.connected
@@ -4360,7 +4410,14 @@ export default function App({
               actor.id,
             ).map((mate) => {
               const mateSeat = mate.seated
-                ? prefabSeatPresentation(prefabShip, mate.localX, mate.localY)
+                ? stationHere
+                  ? seatOnStation(
+                      stationHere,
+                      mate.elevation,
+                      mate.localX,
+                      mate.localY,
+                    )
+                  : prefabSeatPresentation(prefabShip, mate.localX, mate.localY)
                 : undefined;
               return {
                 ...crewWithMedkit(mate, medkitUsers),
@@ -4906,6 +4963,8 @@ export default function App({
         e.preventDefault();
         if (!e.repeat && ["KeyW", "KeyS", "KeyA", "KeyD"].includes(e.code)) {
           const active = cruise.active || autopilot.active;
+          // Walking off is getting up.
+          if (!gui.current?.movementBlocked()) standUp();
           cruise.cancel();
           autopilot.cancel();
           if (active) refresh((v) => v + 1);

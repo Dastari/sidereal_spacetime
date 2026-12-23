@@ -13,6 +13,7 @@ import { stationShopSmoke } from "./station-shop-smoke";
 import { nextSequence } from "./native-starter-smoke";
 import { stationPowerSmoke } from "./station-power-smoke";
 import { roundFurniture } from "./station-smoke-route";
+import { stationSeatSmoke } from "./station-seat-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
@@ -280,6 +281,7 @@ export async function stationSmoke(
       [b!.at()[0], wharf[1] + 2],
       [wharf[0], wharf[1] + 1.5],
     ]);
+    const seats = await stationSeatSmoke(a!, b!, wait);
     const { liftId, ...ways } = await stationWaysSmoke(a!, b!, stranger!, wait);
     const power = await stationPowerSmoke(a!, b!, stranger!, liftId, wait);
     for (const p of [a!, b!]) {
@@ -297,6 +299,7 @@ export async function stationSmoke(
       hiddenFromStrangers: true,
       doorHidesRoom: true,
       shopping,
+      ...seats,
       ...ways,
       ...power,
     };

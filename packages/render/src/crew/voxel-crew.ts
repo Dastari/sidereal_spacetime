@@ -661,7 +661,8 @@ export async function createVoxelCrewVisual(
       !m.hovering &&
       !(sitsDown || (using?.sitting && !m.moving));
     if (stride) {
-      if (m.reducedMotion) stride.reset();
+      // A seat turns the body its own way: the legs must not remember how it stood before.
+      if (m.reducedMotion || using?.settled) stride.reset();
       stride.pose(readStride(m, frameS, onDeck));
     }
     hairMotion?.update(m, scene.getEngine().getDeltaTime() / 1000);
@@ -723,17 +724,28 @@ export async function createVoxelCrewVisual(
       for (const leg of legs) {
         const goal = leg.end.computeWorldMatrix(true).clone();
         const at = Vector3.TransformCoordinates(goal.getTranslation(), inverse);
-        const to = using.foot(at.x);
+        const to = using.foot(at.x, at.z);
         if (!to) continue;
         const sole = VOXEL_CREW_ANKLE_HEIGHT_M * modelScale;
+        const bones = [leg.upper, leg.lower, leg.end],
+          own = bones.map((b) => b.rotationQuaternion?.clone());
         // The step the clip takes on the way down stays; the seat's own height does not lift it.
         at.y = Math.max(sole, at.y - using.lift);
-        at.y += (sole - at.y) * to.weight;
+        at.y += (sole + to.y - at.y) * to.weight;
+        at.x += (to.x - at.x) * to.weight;
         at.z += (to.z - at.z) * to.weight;
         goal.setTranslation(
           Vector3.TransformCoordinates(at, root.getWorldMatrix()),
         );
         solveTwoBone(leg, goal);
+        // Mixed as turns of the bones: a knee would flip on the way to a leg that lies flat.
+        if (to.hold < 1)
+          bones.forEach((bone, i) => {
+            const from = own[i],
+              solved = bone.rotationQuaternion;
+            if (from && solved)
+              Quaternion.SlerpToRef(from, solved, to.hold, solved);
+          });
       }
     }
     if (stride && !m.reducedMotion) {
@@ -1279,9 +1291,13 @@ export async function createVoxelCrewVisual(
               };
     }
     const seat = using && inUse(motion);
-    const sits = seat?.kind === "bench";
-    if (sits) openSeat = !seat.backrest;
-    if (sits) layers = { full: "sit_idle", speedRatio: 1 };
+    const sits =
+      seat?.kind === "bench" ||
+      seat?.kind === "bed" ||
+      (!!using?.rising && !motion.moving && !motion.dead);
+    if (seat) openSeat = seat.kind === "bench" && !seat.backrest;
+    if (sits)
+      layers = { full: using?.lying ? "idle" : "sit_idle", speedRatio: 1 };
     // Seated / downed / dead / climbing bodies cancel any gesture or shot in progress.
     const locked =
       motion.seated ||
