@@ -83,6 +83,21 @@ describe("station shields", () => {
     );
     expect(sectors.size).toBe(SHIELD_SECTORS);
   });
+  it("stand on the roof, where a hit on the wall can reach every emitter", () => {
+    const model = stationHullModel(compileStation(KEYSTONE_PLAN));
+    const emitters = KEYSTONE_SERVICES.equipment.filter(({ component }) =>
+      component.startsWith("shield-emitter."),
+    );
+    expect(emitters.length).toBeGreaterThan(0);
+    for (const { id, mount, at } of emitters) {
+      expect(mount, id).toBe("roof");
+      // The foot covers three whole tiles.
+      for (const v of at) expect(v % 1, id).toBe(0.5);
+      expect(hullEdgeDistance(model, at)!.distance, id).toBeLessThanOrEqual(
+        STATION_STRIKE_REACH_M,
+      );
+    }
+  });
   it("have the strength of their ship generators", () => {
     const { banks } = shields(),
       half = shields({ off: ids("shield-generator.").slice(0, 2) }).banks;
