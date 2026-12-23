@@ -6,17 +6,26 @@
  * reducers resolve pins from the database (`packages/world/src/item-definitions.ts`).
  */
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
+import { gunLookKey, withLook } from "./gun-looks";
 import type { ItemQuality, ItemStat } from "./item-rolls";
 import { LAB_WEAPONS, type WeaponDefinition } from "./weapons";
 
 /** `id` is the instance UUID when known; without it the instance resolves as revision 1. */
-export type ItemInstanceRef = { id?: string; definitionId: string };
+export type ItemInstanceRef = {
+  id?: string;
+  definitionId: string;
+  /** Look of a gun that somebody else holds, whose instance the viewer does not know. */
+  look?: string;
+};
 /** Quality, level and stat points of a rolled item, and who made it. */
 export interface ItemRollView {
   readonly quality: ItemQuality;
   readonly itemLevel: number;
   readonly points: Readonly<Partial<Record<ItemStat, number>>>;
   readonly makerName: string;
+  /** Mark and skin of a gun (`gun-looks.ts`). */
+  readonly mark?: number;
+  readonly skin?: string;
 }
 export interface ItemPresentationSource {
   roll?(instance: ItemInstanceRef): ItemRollView | undefined;
@@ -33,7 +42,29 @@ export function itemDefinitionOf(
   instance: ItemInstanceRef | undefined,
 ): InventoryDefinition | undefined {
   if (!instance) return undefined;
-  return source ? source.item(instance) : CODE.get(instance.definitionId);
+  const d = source ? source.item(instance) : CODE.get(instance.definitionId);
+  return d && inItsLook(d, instance.look ?? rolledLook(instance));
+}
+const rolledLook = (instance: ItemInstanceRef) => {
+  const roll = instance.id ? source?.roll?.(instance) : undefined;
+  return roll && gunLookKey({ mark: roll.mark ?? 0, skin: roll.skin ?? "" });
+};
+const looked = new WeakMap<
+  InventoryDefinition,
+  Map<string, InventoryDefinition>
+>();
+/** The same definition with the art of its look, so that everything that draws the item shows it. */
+function inItsLook(d: InventoryDefinition, look: string | undefined) {
+  if (!look || !d.crewItemId) return d;
+  let looks = looked.get(d);
+  if (!looks) looked.set(d, (looks = new Map()));
+  let found = looks.get(look);
+  if (!found)
+    looks.set(
+      look,
+      (found = { ...d, crewItemId: withLook(d.crewItemId, look) }),
+    );
+  return found;
 }
 export function weaponDefinitionOf(
   instance: ItemInstanceRef | undefined,

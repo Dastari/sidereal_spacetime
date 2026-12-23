@@ -92,7 +92,12 @@ export function inventoryAppearance(
 }
 /** Crew look from worn items (definition id + slot): the local character and crewmates alike. */
 export function equipmentAppearance(
-  items: readonly { definitionId: string; equipmentSlot: string }[],
+  items: readonly {
+    id?: string;
+    definitionId: string;
+    equipmentSlot: string;
+    look?: string;
+  }[],
   cosmetics: CrewAppearance,
 ): {
   crewAppearance: CrewAppearance;

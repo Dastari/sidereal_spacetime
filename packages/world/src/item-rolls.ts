@@ -26,6 +26,7 @@ import {
   rollItem,
   rollModel,
 } from "@sidereal/sim/item-rolls";
+import { rollGunLook } from "@sidereal/sim/gun-looks";
 import { itemDefinitions, commitPin } from "./item-definitions";
 import { deckCargoItemIds, visibleItemIds } from "./item-definition-views";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -105,6 +106,7 @@ export function createRoll(ctx: Context, request: RollRequest) {
     ruleRevision: ITEM_ROLL_REVISION,
     seed,
     rolledMicros: ctx.timestamp.microsSinceUnixEpoch,
+    ...rollGunLook(seed, definitionId, source),
   });
 }
 /** The item is gone for good. Its receipt stays. */
@@ -119,6 +121,8 @@ export const itemRollProjection = t.row("VisibleItemRoll", {
   itemLevel: t.u32(),
   statsJson: t.string(),
   makerName: t.string(),
+  mark: t.u8(),
+  skin: t.string(),
 });
 /** Rolls of the items the viewer can see, or would see beside a crate on their deck: this view must
  * not run at every step. Never the seed, the event or the maker's id. */
@@ -135,6 +139,8 @@ export function ownItemRolls(ctx: ReadContext) {
               itemLevel: r.itemLevel,
               statsJson: r.statsJson,
               makerName: r.makerName,
+              mark: r.mark,
+              skin: r.skin,
             },
           ]
         : [];

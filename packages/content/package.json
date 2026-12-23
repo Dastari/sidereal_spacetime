@@ -38,6 +38,8 @@
     "./weapon-feel": "./src/weapon-feel.ts",
     "./weapon-lights": "./src/weapon-lights.ts",
     "./gun-items": "./src/gun-items.ts",
+    "./gun-looks": "./src/gun-looks.ts",
+    "./faction-guns": "./src/faction-guns.ts",
     "./legendary-guns": "./src/legendary-guns.ts",
     "./military-guns": "./src/military-guns.ts",
     "./weapon-sound": "./src/weapon-sound.ts",

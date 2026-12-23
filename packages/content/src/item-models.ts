@@ -7,8 +7,10 @@ import icons from "./item-icons.catalog.json";
 import {
   CREW_STUDY,
   FIELD_ITEMS,
+  crewStudyItem,
   crewStudyPartFile,
   crewStudyUrl,
+  gunLookIconUrl,
   studyItemKey,
   type StudyItem,
 } from "./crew-study";
@@ -18,6 +20,7 @@ import {
   type InventoryDefinition,
 } from "./inventory";
 import { shipAmmoItemId } from "./ship-ammunition";
+import { splitLook } from "./gun-looks";
 
 export interface ItemModel {
   /** Entry in `CREW_STUDY.items`; undefined for the worn backpack. */
@@ -66,14 +69,23 @@ export function itemModel(d: {
     return { near: crewStudyUrl(file), far: crewStudyUrl(file) };
   }
   const goods = GOODS.get(d.id);
-  const key = d.crewItemId ? studyItemKey(d.crewItemId) : goods?.key;
-  const item = key ? CREW_STUDY.items[key] : undefined;
+  const [crewItemId, look] = splitLook(d.crewItemId ?? "");
+  const key = crewItemId ? studyItemKey(crewItemId) : goods?.key;
+  const item = crewItemId
+    ? crewStudyItem({ id: crewItemId, look })
+    : key
+      ? CREW_STUDY.items[key]
+      : undefined;
   if (!key || !item) return undefined;
   return {
     key,
     near: crewStudyUrl(item.files.lod0.file),
     far: crewStudyUrl(item.files.lod1.file),
-    icon: !goods?.packed && ICONS[key] ? itemIconUrl(key) : undefined,
+    icon: look
+      ? gunLookIconUrl({ id: crewItemId, look })
+      : !goods?.packed && ICONS[key]
+        ? itemIconUrl(key)
+        : undefined,
     item,
     packed: goods?.packed,
   };

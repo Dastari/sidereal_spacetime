@@ -43,6 +43,8 @@ export function installItemPresentation(connection: DbConnection) {
         itemLevel: r.itemLevel,
         points: readStatPoints(r.statsJson),
         makerName: r.makerName,
+        mark: r.mark,
+        skin: r.skin,
       });
   const rollOf = (i: ItemInstanceRef) => {
     const r = i.id ? rolls.get(i.id) : undefined;

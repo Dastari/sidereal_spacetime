@@ -105,6 +105,7 @@ import OperatorRestoreSentinelReducer from "../operator_restore_sentinel_reducer
 import OperatorResyncItemDefinitionsReducer from "../operator_resync_item_definitions_reducer";
 import OperatorSetDefinitionGrantReducer from "../operator_set_definition_grant_reducer";
 import OperatorSetFactionPolicyReducer from "../operator_set_faction_policy_reducer";
+import OperatorSetItemLookReducer from "../operator_set_item_look_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "../operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "../operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "../operator_set_station_berth_closed_reducer";
@@ -299,6 +300,7 @@ export type OperatorRestoreSentinelParams = __Infer<typeof OperatorRestoreSentin
 export type OperatorResyncItemDefinitionsParams = __Infer<typeof OperatorResyncItemDefinitionsReducer>;
 export type OperatorSetDefinitionGrantParams = __Infer<typeof OperatorSetDefinitionGrantReducer>;
 export type OperatorSetFactionPolicyParams = __Infer<typeof OperatorSetFactionPolicyReducer>;
+export type OperatorSetItemLookParams = __Infer<typeof OperatorSetItemLookReducer>;
 export type OperatorSetShipAmmoTestAccessParams = __Infer<typeof OperatorSetShipAmmoTestAccessReducer>;
 export type OperatorSetStarterPrefabParams = __Infer<typeof OperatorSetStarterPrefabReducer>;
 export type OperatorSetStationBerthClosedParams = __Infer<typeof OperatorSetStationBerthClosedReducer>;

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./item-rolls": "./src/item-rolls.ts",
+    "./gun-looks": "./src/gun-looks.ts",
     "./supercruise": "./src/supercruise.ts",
     "./afterburner": "./src/afterburner.ts",
     "./station-keeping": "./src/station-keeping.ts",

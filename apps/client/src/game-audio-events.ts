@@ -4,7 +4,7 @@ import type {
   StationMoment,
 } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
-import { CREW_ITEMS } from "@sidereal/content/crew-items";
+import { findCrewItem } from "@sidereal/content/crew-items";
 import { weaponFeelId } from "@sidereal/content/weapon-feel";
 import { weaponSound } from "@sidereal/content/weapon-sound";
 import {
@@ -27,13 +27,13 @@ type Audio = Pick<
 /** Whether the renderer sends weapon events for this action (the rule in combat-fx.ts). */
 function sendsEvents(a: CombatActionState) {
   if (a.mode === "melee" || a.mode === "thrown") return false;
-  const item = CREW_ITEMS.find((i) => i.id === a.crewItemId);
+  const item = findCrewItem(a.crewItemId);
   return !!item && !!weaponFeelId(item, a.definitionId);
 }
 /** Whether the renderer also sends the draw, holster and empty click of this item in hand. */
 function sendsHandling(s: SceneState, heldItem?: string | null) {
   if (!s.weaponAudio || !s.interior || s.eva) return false;
-  const item = CREW_ITEMS.find((i) => i.id === heldItem);
+  const item = findCrewItem(heldItem);
   return !!item && !!weaponFeelId(item);
 }
 const quick = new Set(["pistol", "heavy-pistol", "smg"]);
@@ -503,7 +503,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
       audio.weapon({
         kind: "shot",
         profile: weaponProfileOf(
-          meta.weaponDefinitionId ?? s.heldItem ?? s.combat.itemId,
+          meta.weaponDefinitionId ??
+            findCrewItem(s.heldItem)?.id ??
+            s.combat.itemId,
         ),
         characterId: s.selfCharacterId,
       });

@@ -26,7 +26,7 @@ import type { createVoxelCrewVisual } from "./voxel-crew";
 import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
 import {
   CREW_STUDY,
-  studyItemKey,
+  crewStudyItem,
   type StudyItem,
 } from "@sidereal/content/crew-study";
 import { createLampLight, type LampLight } from "../weapon-feel/lamp-light";
@@ -81,7 +81,7 @@ export function studyItemPalette(
 }
 
 const sourceItem = (item: CrewItemDefinition): StudyItem | undefined =>
-  CREW_STUDY.items[studyItemKey(item.id)];
+  crewStudyItem(item);
 
 /** Ready/aim/fire grips follow the item; authored reload/draw/holster and seated poses release it. */
 export function crewUsesSupportGrip(clips: readonly string[]) {
@@ -294,6 +294,8 @@ function holsterGap(
 
 type Phase = "held" | "stowed";
 interface Held {
+  /** What was asked for: its id, with its look. */
+  key: string;
   item: CrewItemDefinition;
   visual: HeldItemVisual;
   cls: string | null;
@@ -554,7 +556,7 @@ export function createVoxelHeldItem(
       visual.dispose();
       return;
     }
-    held = { item, visual, cls, phase: "held", lod };
+    held = { key: id, item, visual, cls, phase: "held", lod };
     paintedAppearance = undefined;
     syncPalette();
     const lights = crew.study && sourceItem(item)?.lights;
@@ -574,7 +576,7 @@ export function createVoxelHeldItem(
     const current = held;
     const generation = ++lodGeneration;
     lodPending = true;
-    void createVisual(scene, hand(), current.item.id, {
+    void createVisual(scene, hand(), current.key, {
       study: true,
       lod,
       localRotation: Quaternion.Identity(),

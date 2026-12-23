@@ -10,6 +10,7 @@ import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { CharacterPreviewAppearance } from "@sidereal/render/character-preview";
 import type { StageCharacter } from "@sidereal/render/character-stage";
 import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
+import { equippedItems } from "./crewmates";
 import { equipmentAppearance } from "./inventory";
 import { createOperationId } from "./operation-id";
 
@@ -52,7 +53,11 @@ const parseLook = (json: string | undefined): CrewAppearance => {
     return {};
   }
 };
-type WornItem = { definitionId: string; equipmentSlot: string };
+type WornItem = {
+  definitionId: string;
+  equipmentSlot: string;
+  look?: string;
+};
 export function dressed(
   look: CrewAppearance,
   worn: readonly WornItem[],
@@ -87,15 +92,7 @@ export function rosterEquipment(
   const worn = new Map<string, readonly WornItem[]>();
   for (const { characterId, equipmentJson } of rows)
     try {
-      const slots = Object.entries(JSON.parse(equipmentJson));
-      worn.set(
-        characterId,
-        slots.flatMap(([equipmentSlot, definitionId]) =>
-          typeof definitionId === "string"
-            ? [{ equipmentSlot, definitionId }]
-            : [],
-        ),
-      );
+      worn.set(characterId, equippedItems(JSON.parse(equipmentJson)));
     } catch {
       // Treat an unreadable row as missing.
     }

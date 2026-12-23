@@ -22,7 +22,7 @@ import {
 } from "@sidereal/content/crew-items";
 import { setMeshRole } from "../mesh-roles";
 import { bindPoseEquipment } from "./pose-anchors";
-import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { crewStudyItem, crewStudyUrl } from "@sidereal/content/crew-study";
 import { handheldPalette, styleHandheld } from "./handheld-style";
 import { studyMaterials } from "../crew/crew-study-materials";
 import {
@@ -100,8 +100,7 @@ export async function createVoxelItemVisual(
   options: VoxelItemVisualOptions = {},
 ) {
   const item = crewItem(itemId);
-  const studyKey = `item.${item.id === "medkit" ? "med_kit" : item.id.replace(/-/g, "_")}`;
-  const studyItem = options.study ? CREW_STUDY.items[studyKey] : undefined;
+  const studyItem = options.study ? crewStudyItem(item) : undefined;
   if (options.study && !studyItem)
     throw new Error(`No pinned study mesh for ${item.id}`);
   const base = options.baseUrl ?? CREW_ITEM_CATALOG.assetBase;
@@ -136,7 +135,7 @@ export async function createVoxelItemVisual(
   const studyRegistry = studyItem
     ? studyMaterials(
         container.materials,
-        handheldPalette(item),
+        handheldPalette(item, item.look ? studyItem.palette : undefined),
         studyItem.families,
       )
     : undefined;

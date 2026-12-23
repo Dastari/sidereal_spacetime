@@ -1,7 +1,7 @@
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { CREW_ITEMS, crewArmedClass } from "@sidereal/content/crew-items";
+import { crewArmedClass, findCrewItem } from "@sidereal/content/crew-items";
 import { CREW_STUDY_SCALE } from "@sidereal/content/crew-study";
 import type { ItemModel } from "@sidereal/content/item-models";
 import { fitStudyHeldProp, studyHandScale } from "./crew/voxel-held-item";
@@ -18,10 +18,14 @@ export function placeItemModel(
   model: ItemModel,
   crewItemId?: string,
 ) {
-  const crewItem = CREW_ITEMS.find((item) => item.id === crewItemId);
+  const crewItem = findCrewItem(crewItemId);
   studyMaterials(
     asset.materials,
-    crewItem && handheldPalette(crewItem),
+    crewItem &&
+      handheldPalette(
+        crewItem,
+        crewItem.look ? model.item?.palette : undefined,
+      ),
     model.item?.families,
   );
   asset.addAllToScene();

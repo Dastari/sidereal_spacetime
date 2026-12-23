@@ -9,6 +9,7 @@
  * +Z up) and can also drive the existing r003 equipment pose controller via toEquipmentPoseItem.
  */
 import { GUN_ITEMS, gunItem } from "./gun-items";
+import { splitLook } from "./gun-looks";
 import { MEDKIT_KINDS } from "./medkits";
 import raw from "./crew-items-r001.json";
 import armedRaw from "./crew-items-r001-armed.json";
@@ -124,6 +125,8 @@ export interface CrewItemDefinition {
   notes: string;
   /** Inventory grid footprint derived from the voxel bounds (see crewItemGridFootprint). */
   grid: CrewItemGridFootprint;
+  /** Mark and skin of a gun (`gun-looks.ts`), when it is not drawn as its model. */
+  look?: string;
   /** Firing look (`weapon-feel.ts`) named by the art manifest; older items use a table. */
   fxProfile?: string;
 }
@@ -379,8 +382,17 @@ export const CREW_ITEMS: readonly CrewItemDefinition[] = [
 export const CREW_ITEM_FX: readonly CrewItemFxDefinition[] =
   CREW_ITEM_CATALOG.fx;
 
+/** The crew item an id names. The id may carry a look, which the item then has too. */
+export function findCrewItem(
+  id: string | null | undefined,
+): CrewItemDefinition | undefined {
+  if (!id) return undefined;
+  const [plain, look] = splitLook(id);
+  const found = CREW_ITEMS.find((item) => item.id === plain);
+  return found && look ? { ...found, look } : found;
+}
 export function crewItem(id: string): CrewItemDefinition {
-  const found = CREW_ITEMS.find((item) => item.id === id);
+  const found = findCrewItem(id);
   if (!found) throw new Error(`Unknown crew item ${id}`);
   return found;
 }

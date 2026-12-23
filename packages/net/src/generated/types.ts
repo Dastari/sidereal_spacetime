@@ -2035,6 +2035,8 @@ export const ItemRoll = __t.object("ItemRoll", {
   ruleRevision: __t.u32(),
   seed: __t.string(),
   rolledMicros: __t.u64(),
+  mark: __t.u8(),
+  skin: __t.string(),
 });
 export type ItemRoll = __Infer<typeof ItemRoll>;
 
@@ -5140,6 +5142,8 @@ export const VisibleItemRoll = __t.object("VisibleItemRoll", {
   itemLevel: __t.u32(),
   statsJson: __t.string(),
   makerName: __t.string(),
+  mark: __t.u8(),
+  skin: __t.string(),
 });
 export type VisibleItemRoll = __Infer<typeof VisibleItemRoll>;
 
