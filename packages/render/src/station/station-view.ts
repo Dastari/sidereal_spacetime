@@ -196,25 +196,6 @@ export function createStationView(
     return door.leaves;
   }
 
-  // ---- the rest of the deck: dark plating where the player cannot see
-  const underlays = new Map<number, Mesh>();
-  function underlay(number: number) {
-    let mesh = underlays.get(number);
-    const deck = station.decks.get(number);
-    if (mesh || !deck) return mesh;
-    const geometry = createStationGeometry(0);
-    for (const room of deck.rooms)
-      for (const floor of room.drawnFloors)
-        geometry.plate("dark", floor, deck.elevationM - 0.08, 0.6);
-    mesh = geometry.build(`station-underlay:${number}`, scene);
-    if (!mesh) return undefined;
-    mesh.parent = parent;
-    mesh.material = materials.solid;
-    mesh.layerMask |= COVERED;
-    setMeshRole(mesh, "floor");
-    underlays.set(number, mesh);
-    return mesh;
-  }
   function room(id: string) {
     let built = rooms.get(id);
     if (!built) {
@@ -308,6 +289,10 @@ export function createStationView(
     input,
     station,
     rooms: facade,
+    /** What is open now, as of the last frame. */
+    get open() {
+      return passages.doors;
+    },
     materials,
     /** Collision for walking and prediction: the frame the server uses. Its
      * identity is kept while nothing changed. */
@@ -388,9 +373,6 @@ export function createStationView(
       if (moved && next.size) {
         for (const id of next) room(id);
         for (const [id, { node }] of rooms) node.setEnabled(next.has(id));
-        for (const number of station.decks.keys())
-          if (number === frame.deck) underlay(number)?.setEnabled(true);
-          else underlays.get(number)?.setEnabled(false);
         visible = next;
         changed = true;
       }
@@ -475,7 +457,6 @@ export function createStationView(
       for (const door of doors.values())
         for (const leaf of door.leaves) leaf.dispose();
       for (const source of sources.values()) source.dispose();
-      for (const mesh of underlays.values()) mesh.dispose();
       glow.dispose();
       materials.dispose();
     },

@@ -32,6 +32,7 @@ import {
   type StationPerson,
   type StationViewFrame,
 } from "./station-view";
+import type { StationInside } from "./surround";
 
 interface StationSceneState {
   constructionDeckId?: string;
@@ -153,6 +154,15 @@ export function createStationVessel(
      * in the middle of a stair. */
     walkPlace: (state: StationSceneState) =>
       live ? state.stationWays!.visit : undefined,
+    /** What the player sees from inside; undefined when they are not in it. */
+    inside: (state: StationSceneState): StationInside | undefined =>
+      deckOf(state) === undefined
+        ? undefined
+        : {
+            station: view.station,
+            visible: view.rooms.visible,
+            open: view.open,
+          },
     /** The floor under the body where it is drawn now. */
     standing(displayed: Displayed) {
       return live
