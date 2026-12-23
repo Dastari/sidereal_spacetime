@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { KEYSTONE_PLAN as plan } from "../packages/content/src/station-plan";
 import { tables } from "../packages/net/src/generated";
 import { motionInStation } from "../packages/sim/src/station-docking";
-import { nearestAlong, pointAlong } from "../packages/sim/src/station-lanes";
 import { stationStructure } from "../packages/sim/src/station-structure";
 import type { StationPoint } from "../packages/content/src/station-plan";
 import {
@@ -23,6 +22,7 @@ import {
   stationPlayer,
   type StationPlayer,
 } from "./station-smoke";
+import { HELD, steer } from "./station-pilot";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
@@ -41,32 +41,6 @@ type Operator = (reducer: string, ...args: string[]) => void;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 let serial = 0;
 const operation = () => `dock-smoke-${Date.now()}-${++serial}`;
-
-/** What a pilot does by hand: nose towards a point ahead on the line and against the drift, slower near the end. */
-export function steer(
-  ship: ReturnType<typeof motionInStation>,
-  line: readonly StationPoint[],
-  cruise: number,
-  align: number,
-) {
-  const at: StationPoint = [ship.x, ship.y],
-    end = line.at(-1)!,
-    left = Math.hypot(end[0] - at[0], end[1] - at[1]),
-    speed = Math.min(cruise, Math.max(2, left / 5));
-  const { at: aim } = pointAlong(line, nearestAlong(line, at).along + 14);
-  const far = Math.hypot(aim[0] - at[0], aim[1] - at[1]) || 1,
-    x = (aim[0] - at[0]) / far - (0.5 * ship.vx) / speed,
-    y = (aim[1] - at[1]) / far - (0.5 * ship.vy) / speed;
-  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-  // Where the nose will point once the turn is stopped.
-  const error = wrap(
-    (left < 6 ? align : Math.atan2(-x, y)) - ship.heading - ship.omega * 0.4,
-  );
-  return {
-    turn: Math.max(-1, Math.min(1, error * 1.8)),
-    throttle: (speed * Math.max(0, Math.cos(error))) / 30,
-  };
-}
 
 async function subscribeBerths(p: StationPlayer, wait: Wait) {
   let applied = false;
@@ -134,16 +108,28 @@ export async function flyIn(
 ) {
   const [host] = [...p.c.db.visibleStations.iter()];
   const shipId = p.actor().shipId;
+  let tripS = 0;
   for (const inTime = gameTime(p, seconds); ;) {
     const claim = p.c.db.ownStationBerth.shipId.find(shipId);
     if (claim?.phase !== "assigned") return;
-    const ship = motionInStation(
-      host!,
-      p.c.db.visibleShipMotion.shipId.find(shipId)!,
+    const row = p.c.db.visibleShipMotion.shipId.find(shipId)!,
+      ship = motionInStation(host!, row);
+    // The server runs on this computer, so its clock is ours. A step takes 50 ms.
+    const lateS = (Date.now() - Number(row.serverTick) * 50) / 1000;
+    assert(
+      inTime(),
+      `not at the berth in time: ${JSON.stringify({ ...ship, lateS, tripS })}`,
     );
-    assert(inTime(), `not at the berth in time: ${JSON.stringify(ship)}`);
-    const { turn, throttle } = steer(ship, line, 16, align);
+    const { turn, throttle } = steer(
+      ship,
+      line,
+      16,
+      align,
+      lateS + HELD * tripS,
+    );
+    const sent = Date.now();
     await fly(p, throttle, turn);
+    tripS = (Date.now() - sent) / 1000;
     await sleep(80);
   }
 }
