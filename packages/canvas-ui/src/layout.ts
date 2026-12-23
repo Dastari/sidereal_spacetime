@@ -35,16 +35,6 @@ export function flex(
     return next;
   });
 }
-export function clampWindow(r: Rect, width: number, height: number): Rect {
-  const w = Math.min(Math.max(300, r.w), Math.max(1, width - 24)),
-    h = Math.min(Math.max(300, r.h), Math.max(1, height - 24));
-  return {
-    x: Math.max(12, Math.min(r.x, width - w - 12)),
-    y: Math.max(12, Math.min(r.y, height - h - 12)),
-    w,
-    h,
-  };
-}
 export function gameplayIntent(
   keys: ReadonlySet<string>,
   seated: boolean,

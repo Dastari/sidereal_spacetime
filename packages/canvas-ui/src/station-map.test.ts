@@ -8,8 +8,8 @@ import {
 import { kitFixture } from "./kit/test-fixture";
 import {
   createStationMap,
+  deckScene,
   guideSteps,
-  mapFit,
   mapPlaces,
   searchPlaces,
 } from "./station-map";
@@ -50,20 +50,23 @@ describe("finding a place", () => {
     expect(steps.some((s) => /(Lift|Stairs) to deck 3/.test(s))).toBe(true);
     expect(steps.at(-1)).toBe(`Arrive at ${target.name}`);
   });
-  it("keeps every room of every deck inside the map", () => {
-    const r = { x: 10, y: 20, w: 640, h: 420 };
-    const { point } = mapFit(r, plan, "main");
-    for (const { rect } of plan.rooms)
-      for (const p of [
-        [rect[0], rect[1]],
-        [rect[2], rect[3]],
-      ] as const) {
-        const [x, y] = point([...p]);
-        expect(x).toBeGreaterThanOrEqual(r.x);
-        expect(x).toBeLessThanOrEqual(r.x + r.w);
-        expect(y).toBeGreaterThanOrEqual(r.y);
-        expect(y).toBeLessThanOrEqual(r.y + r.h);
+  it("shows every room and berth of a deck, in one frame for all decks", () => {
+    const decks = [...new Set(plan.rooms.map((room) => room.deck))];
+    const scenes = decks.map((deck) => deckScene(plan, "main", deck));
+    for (const { bounds, areas } of scenes) {
+      expect(bounds).toEqual(scenes[0].bounds);
+      const [x0, y0, x1, y1] = bounds;
+      for (const [x, y] of areas.flatMap((area) => area.loops[0])) {
+        expect(x).toBeGreaterThanOrEqual(x0);
+        expect(x).toBeLessThanOrEqual(x1);
+        expect(y).toBeGreaterThanOrEqual(y0);
+        expect(y).toBeLessThanOrEqual(y1);
       }
+    }
+    const marks = scenes.flatMap((scene) => scene.marks.map((m) => m.text));
+    for (const berth of plan.berths)
+      if (berth.wing === "main" && berth.kind !== "eva")
+        expect(marks).toContain(berth.id);
   });
 });
 
@@ -104,6 +107,21 @@ for (const [name, w, h] of [
       expect(f.has("station-map-room-security")).toBe(true);
       f.click(f.has("Deck 3") ? "Deck 3" : "station-map-deck-3");
       expect(f.has("station-map-room-security")).toBe(false);
+    });
+    it("keeps the whole deck in view, and brings a chosen room to the middle when zoomed in", () => {
+      const { f } = open();
+      const plot = f.find("station-map-plot").rect;
+      const hall = f.find("station-map-room-arrivals").rect;
+      expect(hall.x).toBeGreaterThanOrEqual(plot.x);
+      expect(hall.x + hall.w).toBeLessThanOrEqual(plot.x + plot.w);
+      f.click("station-map-in");
+      f.click("station-map-search");
+      f.type("security");
+      f.key("Enter");
+      f.paint();
+      const room = f.find("station-map-room-security").rect;
+      expect(room.x + room.w / 2).toBeCloseTo(plot.x + plot.w / 2);
+      expect(room.y + room.h / 2).toBeCloseTo(plot.y + plot.h / 2);
     });
     it("searches by typing and picks the first match with Enter", () => {
       const { f, guide } = open();

@@ -389,7 +389,7 @@ export function createServiceWindow(
       if (!manager || owner !== ui) {
         manager?.closeContextMenu();
         owner = ui;
-        manager = createWindowManager(ui, { layout: "free" });
+        manager = createWindowManager(ui);
         fitted = 0;
       }
       const state = read();
@@ -404,7 +404,7 @@ export function createServiceWindow(
       const rect = { x: 12, y: 64, w, h };
       if (!manager.isOpen("service")) manager.open("service", rect);
       // Follow the content until the player picks a height.
-      const place = manager.desktop?.place("service");
+      const place = manager.desktop.place("service");
       if (place && place.free.h === fitted) place.free = { ...place.free, h };
       fitted = h;
       manager.draw(

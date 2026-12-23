@@ -20,7 +20,8 @@ import type { Rect } from "./layout";
 
 const { colors } = uiTheme;
 
-export type HelmAim = "Tracking" | "In arc" | "Out of arc";
+export type HelmAim =
+  "Tracking" | "In arc" | "Out of arc" | "Locking" | "Locked";
 export type ShipWeaponGroup = "guns" | "missiles";
 type WeaponBank = { count: number; shotsLeft?: number; blocked?: string };
 export type ShipHudState = {
@@ -661,9 +662,11 @@ export function drawShipActions(
   const aimColor =
     aim === "Out of arc"
       ? palette.red
-      : aim === "In arc"
+      : aim === "In arc" || aim === "Locked"
         ? palette.green
-        : aim === "Tracking" || (bank?.count && bank.blocked)
+        : aim === "Tracking" ||
+            aim === "Locking" ||
+            (bank?.count && bank.blocked)
           ? palette.gold
           : palette.blue;
   drawPlate(ui, r);

@@ -5,6 +5,7 @@ import {
 import type { GameUIState } from "./index";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
+import { drawText } from "./kit/display/text";
 
 type Body = GameUIState["destinations"][number];
 export type ChartPoint = { x: number; y: number };
@@ -121,8 +122,7 @@ export function drawBodies(
         )
       )
         continue;
-      c.textAlign = "center";
-      ui.text(label, lx, ly, 13, palette.text, 96);
+      drawText(ui, label, lx, ly, { size: 13, width: 96, align: "center" });
       labels.push({ x: lx, y: ly });
       break;
     }
