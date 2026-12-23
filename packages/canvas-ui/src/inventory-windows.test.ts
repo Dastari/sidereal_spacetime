@@ -1,6 +1,4 @@
 import { drawTransferSlot, SLOT_ACCEPT, SLOT_REJECT } from "./slot-grid";
-import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
-import { supplyIconIds } from "./supply-icons";
 import { paintChannels } from "./gear-paint";
 import {
   schemeColours,
@@ -22,6 +20,7 @@ import {
   characterEquipmentFromInventory,
   INVENTORY_DEFINITIONS,
 } from "@sidereal/content/inventory";
+import { itemModel } from "@sidereal/content/item-models";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { crewStudyEquipment } from "@sidereal/content/crew-study";
@@ -1111,19 +1110,8 @@ test("no item tooltip while dragging, nor after the drop until the pointer moves
   expect(tooltip()).toBe(true);
 });
 
-test("each shipped revision has a supply glyph or a non-empty image crop, including legacy aliases", () => {
-  const glyphs = new Set(supplyIconIds);
-  expect(glyphs).toEqual(new Set(AMMO_ITEM_IDS));
-  expect(
-    new Set(
-      INVENTORY_DEFINITIONS.filter((d) => glyphs.has(d.id)).map((d) => d.id),
-    ),
-  ).toEqual(glyphs);
-  const urls = new Set(
-    INVENTORY_DEFINITIONS.filter((d) => !glyphs.has(d.id)).map(
-      inventoryIconUrl,
-    ),
-  );
+test("each shipped revision has a non-empty image crop, including legacy aliases", () => {
+  const urls = new Set(INVENTORY_DEFINITIONS.map(inventoryIconUrl));
   expect(new Set(Object.keys(iconCrops))).toEqual(urls);
   for (const [left, top, right, bottom] of Object.values(iconCrops)) {
     expect(left).toBeGreaterThanOrEqual(0);
@@ -1132,12 +1120,12 @@ test("each shipped revision has a supply glyph or a non-empty image crop, includ
     expect(bottom).toBeGreaterThan(top);
   }
   const medkit = INVENTORY_DEFINITIONS.find((d) => d.id === "medkit")!;
-  expect(inventoryIconUrl(medkit)).toContain(
-    "/icons/grid/medkit.png?revision=",
-  );
-  expect(inventoryIconUrl({ ...medkit, iconUrl: undefined })).toBe(
-    "/assets/equipment/icons/medkit.png",
-  );
+  // Older pins name the first pictures, or none: both show the model of today.
+  const today = itemModel(medkit)!.icon;
+  expect(inventoryIconUrl(medkit)).toBe(today);
+  expect(inventoryIconUrl({ ...medkit, iconUrl: undefined })).toBe(today);
+  const override = "/assets/crew/custom.png?revision=7";
+  expect(inventoryIconUrl({ ...medkit, iconUrl: override })).toBe(override);
 });
 
 test("older wardrobe pins reconstruct published URLs without replacing explicit icon revisions", () => {

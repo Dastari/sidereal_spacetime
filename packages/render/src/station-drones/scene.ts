@@ -3,9 +3,10 @@ import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import type { DroneType } from "@sidereal/sim/drones";
+import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import { stationDeckId, wingToStation } from "@sidereal/sim/station-structure";
 import type { StationVessel } from "../station/vessel";
+import { createDroneHits, type DroneBreak } from "../weapon-feel/drone-effects";
 import {
   BOARD_H,
   BOARD_W,
@@ -13,7 +14,7 @@ import {
   type ArenaBoardState,
 } from "./board";
 import type { DroneRow } from "./motion";
-import { createStationDrones, type StationDrones } from "./view";
+import { createStationDrones, DRONE_ACCENT, type StationDrones } from "./view";
 
 export type SceneDrone = DroneRow & { deck: number };
 /** Half the picture's height in metres from where the far models do. */
@@ -32,8 +33,25 @@ export function createArenaDrones(
   scene: Scene,
   shipRoot: TransformNode,
   station: () => StationVessel | undefined,
-  onMesh?: (mesh: AbstractMesh) => void,
+  options: {
+    onMesh?: (mesh: AbstractMesh) => void;
+    /** Parts come off a drone: plates shot away, its shell, or all of it. */
+    onLoss?: (event: DroneBreak) => void;
+  } = {},
 ) {
+  const { onMesh, onLoss } = options;
+  const hits = createDroneHits(
+    (event) => onLoss?.(event),
+    (type) => {
+      if (!Object.hasOwn(DRONES, type)) return undefined;
+      const { radiusM, guardHalfAngle } = DRONES[type as DroneType];
+      return {
+        radiusM,
+        guardHalfAngle,
+        color: DRONE_ACCENT[type as DroneType],
+      };
+    },
+  );
   let board: ReturnType<typeof createArenaBoard> | undefined,
     boardOf: StationVessel | undefined,
     boardRoom = "";
@@ -112,6 +130,7 @@ export function createArenaDrones(
         floorM: floorOf(),
         far: halfExtentM > FAR_M,
       });
+      hits.step(view.poses(), floorOf());
       const changed = turned || next !== drawn;
       drawn = next;
       return changed;
@@ -128,8 +147,8 @@ export function createArenaDrones(
         ? undefined
         : view.beam(from.x, -from.z, along.x / flat, -along.z / flat, range);
     },
-    /** Is this place on a drone? A hit there leaves no mark in the air. */
-    at: (x: number, y: number) => view?.at(x, y) ?? false,
+    /** What a shot that ended here struck of a drone, if one is there. */
+    material: hits.material,
     dispose() {
       view?.dispose();
       view = undefined;

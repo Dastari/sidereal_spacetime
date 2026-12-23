@@ -8,10 +8,12 @@ import {
   factoryStanding,
   type FactoryLineRow,
 } from "@sidereal/sim/factory-line-client";
+import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import type { HitSurfaceQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
+import { attachStationArmoury } from "../station-armoury/goods";
 import type { InstalledPlacement } from "../installed-equipment";
 import type { StationKit } from "../station-kit/kit-file";
 import { stationKitPieces } from "../station-kit/kit-pieces";
@@ -46,6 +48,8 @@ interface StationSceneState {
   localY?: number;
   crewmates?: readonly { localX: number; localY: number }[];
   stationGuide?: StationGuide;
+  /** Ships at the berths, for the boards. */
+  stationBerths?: readonly BerthNow[];
   reducedMotion?: boolean;
 }
 interface Displayed {
@@ -96,6 +100,7 @@ export function createStationVessel(
     options.kit &&
       stationWaysKit(scene, view.station.plan, options.kit, view.materials),
   );
+  const armoury = attachStationArmoury(scene, view);
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     disposed = false;
@@ -103,7 +108,11 @@ export function createStationVessel(
   void globalThis.document?.fonts?.ready.then(() => {
     if (disposed) return;
     try {
-      signs = attachStationSigns(scene, parent, view, { floorFaces: "view" });
+      signs = attachStationSigns(scene, parent, view, {
+        floorFaces: "view",
+        factionId: input.factionId,
+        furnished: !!options.pieces?.dress,
+      });
     } catch (error) {
       console.warn("station signs unavailable", error);
     }
@@ -227,6 +236,11 @@ export function createStationVessel(
       if (!signs) return changed;
       if (guide !== state.stationGuide)
         signs.setGuide((guide = state.stationGuide));
+      signs.setNews({
+        doors: state.stationWays?.doors,
+        gates: state.stationWays?.gates,
+        berths: state.stationBerths,
+      });
       return (
         signs.update(
           frame,
@@ -237,6 +251,7 @@ export function createStationVessel(
     },
     dispose() {
       disposed = true;
+      armoury.dispose();
       signs?.dispose();
       ways.dispose();
       view.dispose();

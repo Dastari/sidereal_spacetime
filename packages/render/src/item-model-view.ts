@@ -1,0 +1,37 @@
+import type { AssetContainer } from "@babylonjs/core/assetContainer";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import { CREW_ITEMS, crewArmedClass } from "@sidereal/content/crew-items";
+import { CREW_STUDY_SCALE } from "@sidereal/content/crew-study";
+import type { ItemModel } from "@sidereal/content/item-models";
+import { fitStudyHeldProp, studyHandScale } from "./crew/voxel-held-item";
+import { studyMaterials } from "./crew/crew-study-materials";
+import { handheldPalette, styleHandheld } from "./equipment/handheld-style";
+
+/**
+ * Put a loaded item model under one node, in the colours and at the size it has in the hand. The
+ * caller owns the asset; the node goes with it.
+ */
+export function placeItemModel(
+  scene: Scene,
+  asset: AssetContainer,
+  model: ItemModel,
+  crewItemId?: string,
+) {
+  const crewItem = CREW_ITEMS.find((item) => item.id === crewItemId);
+  studyMaterials(
+    asset.materials,
+    crewItem && handheldPalette(crewItem),
+    model.item?.families,
+  );
+  asset.addAllToScene();
+  for (const group of asset.animationGroups) group.stop();
+  if (crewItem) styleHandheld(asset, crewItem);
+  const root = new TransformNode("item-model", scene);
+  for (const node of asset.rootNodes) node.parent = root;
+  if (crewItem) {
+    fitStudyHeldProp(root, crewArmedClass(crewItem), studyHandScale(crewItem));
+    root.scaling.scaleInPlace(CREW_STUDY_SCALE);
+  }
+  return root;
+}
