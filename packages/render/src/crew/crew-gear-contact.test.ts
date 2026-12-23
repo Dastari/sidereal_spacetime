@@ -574,6 +574,46 @@ it.each(["pistol", "smg", "rifle"])(
   120000,
 );
 
+it.each(["pistol", "smg", "rifle", "heavy-gun"])(
+  "brings the %s up to a point high on a wall, also on a near one",
+  async (gun) => {
+    const steepest = { "heavy-gun": 28, smg: 33 }[gun] ?? 38;
+    for (const set of ["marine", "none"]) {
+      const d = await dressed(set, gun);
+      const inside = headOverlap(d);
+      for (const [far, up] of [
+        [10, 1.3],
+        [5, 1.75],
+        [5, 3.4],
+        [1.6, 2.2],
+        [1.6, 3],
+      ] as const) {
+        const at = d.crew.root.position.add(new Vector3(0, up, -far)),
+          aim = { ...AIM, aimPoint: at };
+        for (let i = 0; i < 40; i++) d.step(0, 0, aim);
+        const from = d.crew.joints.get("prop.R")!.getAbsolutePosition(),
+          line =
+            (Math.atan2(
+              at.y - from.y,
+              Math.hypot(at.x - from.x, at.z - from.z),
+            ) *
+              180) /
+            Math.PI,
+          where = `${set}, ${up} m up at ${far} m`;
+        // Steeper than this the arms stop, and only the laser goes on.
+        expect(d.barrel(), where).toBeGreaterThan(
+          Math.min(line, steepest) - 1.5,
+        );
+        expect(d.barrel(), where).toBeLessThan(line + 1.5);
+        expect(d.crew.supportError, where).toBeLessThan(0.004);
+        expect(inside(), where).toBeLessThan(0.02);
+      }
+      d.dispose();
+    }
+  },
+  30000,
+);
+
 it.each(["none", "engineer", "marine", "recon"])(
   "keeps the heavy gun out of the %s head as it is aimed up",
   async (set) => {
