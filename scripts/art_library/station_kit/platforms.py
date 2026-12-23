@@ -63,10 +63,10 @@ def arm(p, length, k, top=0.0):
     pale = [(-1.7, -0.25), (-1.35, 0.12), (1.35, 0.12), (1.7, -0.25), (1.7, -1.35), (1.35, -1.7), (-1.35, -1.7), (-1.7, -1.35)]
     collar = [(-1.88, -0.2), (-1.45, 0.24), (1.45, 0.24), (1.88, -0.2), (1.88, -1.42), (1.45, -1.86), (-1.45, -1.86), (-1.88, -1.42)]
     scale = lambda q: [(x * k, top + z * k) for x, z in q]
-    p.prism("primary", scale(pale), 0, length, "y", 0, 1, PALE, skip_ends="01")
+    p.prism("primary", scale(pale), 0, length, "y", 0, 1, PALE)
     p.prism("secondary", scale(collar), length / 2 - 0.24 * k, length / 2 + 0.24 * k, "y", 0.05 * k, 1)
     if not p.lod:
-        p.prism("secondary", scale([(-1.3, -1.6), (1.3, -1.6), (1.0, -2.6), (-1.0, -2.6)]), 0, length, "y", 0, 1, skip_ends="01")
+        p.prism("secondary", scale([(-1.3, -1.6), (1.3, -1.6), (1.0, -2.6), (-1.0, -2.6)]), 0, length, "y", 0, 1)
 
 
 PYLON_R = 3.2
