@@ -104,6 +104,8 @@ test("close and reopen F3 during capture, export once, restart and dispose", () 
     expect(report.metrics.intervalMs.mean).toBe(100);
     expect(report.metrics.betweenFramesMs.mean).toBe(80);
     expect(report.gpuTiming).toBe("unavailable");
+    expect(report.passes).toEqual([]);
+    expect(report.visibleAtEnd).toMatchObject({ meshes: 0, allMeshes: 0 });
     d.read(true);
     c.start();
     expect(c.json()).toBeUndefined();

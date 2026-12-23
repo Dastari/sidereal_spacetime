@@ -50,6 +50,7 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS).toContain("arenaBoard");
   expect(GAME_VIEW_KEYS).toContain("visibleFactoryLines");
   expect(GAME_VIEW_KEYS).toContain("ownTestItems");
+  expect(GAME_VIEW_KEYS).toContain("visibleRackSlots");
   for (const key of ["visibleStationDoors", "visibleStationLifts"])
     expect(GAME_VIEW_KEYS).toContain(key);
   expect(GAME_VIEW_KEYS).toContain("visibleStationGates");

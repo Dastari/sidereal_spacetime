@@ -1,6 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
   buildHandheldDisplayPolicy,
+  buildSuitLockerPolicy,
+  buildWeaponRackPolicy,
   type HandheldDisplayFixtureKind,
 } from "@sidereal/sim/inventory-slot-policy";
 import { CanvasUI } from "./toolkit";
@@ -45,9 +47,11 @@ function fixture(
     hover: "",
     opacity: 0.94,
   }) as CanvasUI;
-  const moveItem = vi.fn();
+  const moveItem = vi.fn(),
+    swapOutfit = vi.fn();
   const board = createInventoryUI(ui, {
     claimKit: noop,
+    swapOutfit,
     moveItem,
     equipItem: noop,
     assignHotbar: noop,
@@ -119,7 +123,18 @@ function fixture(
       shiftKey: false,
     });
   };
-  return { state, rack, item, draw, hit, ui, moveItem, click };
+  return {
+    board,
+    state,
+    rack,
+    item,
+    draw,
+    hit,
+    ui,
+    moveItem,
+    swapOutfit,
+    click,
+  };
 }
 
 test("pointer at the far edge of a bay targets its origin and turns the pinned footprint", () => {
@@ -349,4 +364,88 @@ test("two locker bays fit a compact window without hiding a column or moving the
     y: 0,
     rotated: true,
   });
+});
+
+test("a gun rack: any point of a place takes the gun, on end, and nothing else", () => {
+  const f = fixture("display-case", "rifle"),
+    { width, height, policy } = buildWeaponRackPolicy(
+      [["long-gun", "long-gun", "long-gun"]],
+      true,
+    );
+  Object.assign(f.rack, { width, height, slotPolicy: policy });
+  f.draw();
+  // Seen as a whole: no search, no sorting, no "Take all".
+  expect(
+    f.ui.hits.some((h) => /(filter|search|take-all)-rack/.test(h.id)),
+  ).toBe(false);
+  f.hit("item-inventory-instance").action?.();
+  f.draw();
+  expect(f.hit("slot-rack-2-0").label).toBe("Long gun: empty");
+  f.click("slot-rack-2-0");
+  expect(f.moveItem).toHaveBeenCalledExactlyOnceWith({
+    itemId: "instance",
+    containerId: "rack",
+    x: 2,
+    y: 0,
+    rotated: true,
+  });
+  f.moveItem.mockClear();
+  f.item.definitionId = "scanner";
+  f.draw();
+  f.hit("item-inventory-instance").action?.();
+  f.draw();
+  f.click("slot-rack-2-0");
+  expect(f.moveItem).not.toHaveBeenCalled();
+});
+
+test("a suit stand has one button that swaps everything", () => {
+  const f = fixture("display-case", "scanner"),
+    { width, height, policy } = buildSuitLockerPolicy("suit-mannequin");
+  Object.assign(f.rack, { width, height, slotPolicy: policy });
+  f.state.items = [
+    {
+      ...f.item,
+      id: "worn",
+      definitionId: "wardrobe-basic-jumpsuit",
+      containerId: "",
+      equipmentSlot: "uniform",
+    },
+  ];
+  f.draw();
+  expect(f.hit("swap-outfit-rack").label).toMatch(/on the stand/);
+  f.state.items.push({
+    ...f.item,
+    id: "suit",
+    definitionId: "wardrobe-suit-body",
+    containerId: "rack",
+    ...policy.slots.find((s) => s.slotId === "uniform")!,
+  });
+  f.draw();
+  expect(f.hit("swap-outfit-rack").label).toBe("Swap with what I’m wearing");
+  f.hit("swap-outfit-rack").action?.();
+  expect(f.swapOutfit).toHaveBeenCalledExactlyOnceWith("rack");
+});
+
+test("a stand opens with the player's own things beside it, a plain box does not", () => {
+  const f = fixture("display-case", "scanner"),
+    { width, height, policy } = buildSuitLockerPolicy("suit-mannequin"),
+    open = (id: string) => {
+      while (f.board.isOpen()) f.board.close();
+      expect(f.board.openContainer(id, f.state)).toBe(true);
+      f.draw();
+      return f.ui.hits.map((h) => h.id);
+    };
+  Object.assign(f.rack, { width, height, slotPolicy: policy });
+  const beside = open("rack");
+  expect(beside).toContain("rack-title");
+  expect(beside).toContain("inventory-title");
+  const rack = f.hit("rack-surface").rect,
+    own = f.hit("inventory-surface").rect;
+  expect(own.x).toBeGreaterThanOrEqual(rack.x + rack.w);
+  // A narrow screen has room for one window.
+  f.ui.width = 1024;
+  expect(open("rack")).not.toContain("inventory-title");
+  f.ui.width = 1280;
+  f.rack.slotPolicy = undefined;
+  expect(open("rack")).not.toContain("inventory-title");
 });

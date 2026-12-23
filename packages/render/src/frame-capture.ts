@@ -11,6 +11,11 @@ import {
   sanitizeSessionResourceSnapshot,
   type SessionResourceSnapshot,
 } from "./session-resources";
+import {
+  readVisibleWork,
+  watchRenderPasses,
+  type VisibleWork,
+} from "./render-passes";
 
 export const CAPTURE_MS = 10000;
 export interface CaptureControls {
@@ -147,6 +152,8 @@ export function createFrameCapture(
     getGPUFrameTimeCounter?: () => { count: number; current: number };
   };
   let gpuCount = 0;
+  let passes: ReturnType<typeof watchRenderPasses> | undefined;
+  let work: VisibleWork | undefined;
   let hidden = false;
   const visibility = () => {
     hidden ||= document.hidden;
@@ -155,6 +162,8 @@ export function createFrameCapture(
     if (timer === undefined) return;
     clearTimeout(timer);
     timer = undefined;
+    passes?.stop();
+    passes = undefined;
     if (typeof document !== "undefined")
       document.removeEventListener("visibilitychange", visibility);
     if (instrument) {
@@ -168,6 +177,8 @@ export function createFrameCapture(
     frames = [];
   };
   function complete() {
+    const drawn = passes?.stop();
+    passes = undefined;
     try {
       const info = (
         engine as typeof engine & {
@@ -202,6 +213,9 @@ export function createFrameCapture(
           : "unavailable",
         devicePixelRatio: globalThis.devicePixelRatio ?? 1,
         ...summarizeFrames(frames),
+        passes: drawn,
+        visibleAtStart: work,
+        visibleAtEnd: readVisibleWork(scene),
         start: before,
         end: captureSettings(endDiagnostics),
         ...(effectErrors ? { effectErrors } : {}),
@@ -226,6 +240,8 @@ export function createFrameCapture(
       instrument = i;
       read = snapshot;
       before = captureSettings(snapshot());
+      work = readVisibleWork(scene);
+      passes = watchRenderPasses(scene);
       hidden = false;
       if (typeof document !== "undefined") {
         visibility();

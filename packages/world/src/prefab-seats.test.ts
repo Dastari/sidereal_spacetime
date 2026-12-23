@@ -275,6 +275,73 @@ test("several people share a sofa, and each has a place of their own", () => {
     });
   }
 });
+test("two sit on the edge of a bed, and nobody lies in it meanwhile; the other way round too", () => {
+  const f = fixture();
+  const edges = [1, 2].map((n) => `${f.args.objectId}:edge-${n}`);
+  const lies = f.bed.lie!,
+    // Beside each half of the bed, and one who waits further along.
+    places = [-0.31, 0.31, 1.2].map((by) => ({
+      localX: f.bed.approachX - Math.sin(lies.facing) * by,
+      localY: f.bed.approachY + Math.cos(lies.facing) * by,
+    }));
+  const people = ["one", "two", "three"].map((id, i) => {
+    const owner = Identity.fromString(String(i + 1).repeat(64));
+    f.db.character.insert({
+      ...f.db.character.rows[0],
+      id,
+      owner,
+      ...places[i],
+    });
+    f.db.constructionLocation.insert({
+      characterId: id,
+      instanceId: "ship",
+      deckId: "deck",
+    });
+    return { id, owner };
+  });
+  // The fixture's own person is not in the way.
+  f.db.constructionLocation.rows.shift();
+  let operation = 0;
+  const take = (who: number, objectId: string) => {
+    f.ctx.sender = people[who].owner;
+    return f.transact({
+      ...f.args,
+      objectId,
+      operationId: `edge-${++operation}`,
+      expectedRevision:
+        f.db.interactionObject.id.find(objectId)?.revision ?? 1n,
+    });
+  };
+  const seen = (who: number, id: string) => {
+    f.ctx.sender = people[who].owner;
+    return constructionInteractionView(f.ctx).find((row) => row.id === id);
+  };
+  expect(seen(0, edges[0])).toMatchObject({ reachable: true, occupied: false });
+  expect(take(0, edges[0])).toBe(true);
+  expect(take(1, edges[1])).toBe(true);
+  expect(seen(2, f.args.objectId)?.occupied).toBe(true);
+  expect(() => take(2, f.args.objectId)).toThrow("Seat occupied");
+  // One gets up: the bed is still half in use.
+  expect(releaseConstructionSeat(f.ctx, "one", "stand").released).toBe(true);
+  expect(() => take(2, f.args.objectId)).toThrow("Seat occupied");
+  expect(releaseConstructionSeat(f.ctx, "two", "disconnect").released).toBe(
+    true,
+  );
+  // They make room, one lies down, and they come back.
+  for (const { id } of people.slice(0, 2))
+    f.db.character.id.find(id).localY += 2;
+  expect(take(2, f.args.objectId)).toBe(true);
+  for (const { id } of people.slice(0, 2))
+    f.db.character.id.find(id).localY -= 2;
+  for (const [who, edge] of edges.entries()) {
+    expect(seen(who, edge)).toMatchObject({
+      occupied: true,
+      seatedByYou: false,
+    });
+    expect(() => take(who, edge)).toThrow("Seat occupied");
+  }
+  expect(f.db.couchSeat.rows).toHaveLength(1);
+});
 test("warm seat geometry still reflects document replacements", () => {
   const f = fixture();
   const bed = () =>

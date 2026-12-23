@@ -1,0 +1,61 @@
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { createRoomFade, ROOM_FADE_S } from "./room-fade";
+
+const station = stationStructure("keystone", 1)!;
+let engine: NullEngine, scene: Scene;
+let fade: ReturnType<typeof createRoomFade>;
+beforeEach(() => {
+  engine = new NullEngine();
+  scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  fade = createRoomFade(scene, new TransformNode("station", scene), station);
+  fade.update(new Set(["ring", "v-atrium"]), "ring", Infinity);
+});
+afterEach(() => engine.dispose());
+const boxes = () =>
+  scene.meshes
+    .filter((m) => m.name === "station-room-fade" && m.isEnabled())
+    .map((m) => +m.visibility.toFixed(2));
+
+it("shows the first rooms at once", () => {
+  expect([...fade.visible]).toEqual(["ring", "v-atrium"]);
+  expect(boxes()).toEqual([]);
+});
+it("brings a room in and lets it go in a quarter of a second, and turns round half way", () => {
+  const both = new Set(["ring", "v-atrium", "view"]),
+    one = new Set(["ring", "v-atrium"]);
+  expect(fade.update(both, "ring", ROOM_FADE_S / 4)).toBe(true);
+  const { visible } = fade;
+  expect(visible.has("view")).toBe(true);
+  expect(boxes()).toEqual([0.75]);
+  fade.update(both, "ring", ROOM_FADE_S / 4);
+  expect(fade.visible).toBe(visible);
+  expect(boxes()).toEqual([0.5]);
+  fade.update(one, "ring", ROOM_FADE_S / 4);
+  expect(boxes()).toEqual([0.75]);
+  expect(fade.visible).toBe(visible);
+  fade.update(one, "ring", ROOM_FADE_S);
+  expect(fade.visible.has("view")).toBe(false);
+  expect(boxes()).toEqual([]);
+  expect(fade.update(one, "ring", 1)).toBe(false);
+});
+it("never covers the room of the player", () => {
+  fade.update(new Set(["view", "ring"]), "view", 0.01);
+  expect(fade.visible.has("view")).toBe(true);
+  // Only the hole is going, and there is nothing in a hole to cover.
+  expect(boxes()).toEqual([]);
+});
+it("covers the room and what hangs on its walls", () => {
+  fade.update(new Set(["ring", "atrium"]), "ring", 0.1);
+  const mesh = scene.meshes.find((m) => m.isEnabled())!,
+    { minimumWorld, maximumWorld } = (mesh.computeWorldMatrix(true),
+    mesh.getBoundingInfo()).boundingBox;
+  expect([minimumWorld.x, maximumWorld.x]).toEqual([116, 152]);
+  expect([minimumWorld.z, maximumWorld.z]).toEqual([-100, -60]);
+  expect(minimumWorld.y).toBeCloseTo(0);
+  expect(maximumWorld.y).toBeGreaterThan(4);
+});

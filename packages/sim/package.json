@@ -144,6 +144,7 @@
     "./station-guns": "./src/station-guns.ts",
     "./station-power": "./src/station-power.ts",
     "./station-armoury": "./src/station-armoury.ts",
+    "./station-racks": "./src/station-racks.ts",
     "./station-arena": "./src/station-arena.ts",
     "./station-watch": "./src/station-watch.ts",
     "./drones": "./src/drones.ts",

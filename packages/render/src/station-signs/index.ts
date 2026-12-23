@@ -12,6 +12,7 @@ import {
   type BerthNow,
 } from "@sidereal/content/station-berth-board";
 import { roomIcon } from "@sidereal/content/station-sign-icons";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   stationDoorSigns,
   stationEscapes,
@@ -30,6 +31,8 @@ import {
   wallPrintsOf,
 } from "@sidereal/sim/station-wall-signs";
 import { setMeshRole } from "../mesh-roles";
+import type { StationRoomLight } from "../station-power-lights";
+import type { StationLighting } from "../station/materials";
 import { stationHasBand } from "../station-kit/paints";
 import { createSignAtlas, createWearTexture } from "./atlas";
 import { furnishTag } from "./furniture";
@@ -61,7 +64,7 @@ import {
   type SignCover,
   type SignDoorState,
 } from "./overhead";
-import { SignQuads } from "./quads";
+import { frontOnly, SignQuads } from "./quads";
 import { routeMap } from "./route-map";
 import { uniquesSign } from "./uniques";
 import {
@@ -77,6 +80,13 @@ export type { SignDoorState } from "./overhead";
 /** Same bit as the station rooms: lit by the light of the deck, not the sun. */
 const COVERED = 0x10000000;
 const ROOF = "station-roof-signs";
+/** Lit signs go down with the lamps of their room. On emergency light they are
+ * out but for a warm glimmer, so a name can still be read close by. */
+const SIGN_LIGHT: Record<StationLighting, readonly [number, number, number]> = {
+  mains: [1, 1, 1],
+  low: [0.36, 0.36, 0.36],
+  emergency: [0.26, 0.2, 0.15],
+};
 /** Paint sits this far above the floor plates and grates. */
 const PAINT_HEIGHT_M = 0.014;
 
@@ -95,7 +105,18 @@ export interface StationSignsOptions {
   furnish?: StationFurnish;
   /** The furniture is drawn as well: it gets its numbers. */
   furnished?: boolean;
+  /** Rooms of shops that are shut. */
+  shutShops?: ReadonlySet<string>;
 }
+/** Rooms that are a shop, and those of them that the plan itself keeps shut. */
+const shopRooms = (plan: StationPlan, shut = false) =>
+  new Set(
+    STATION_SHOPS.flatMap((shop) =>
+      shop.planId === plan.id && "room" in shop.place && (!shut || shop.closed)
+        ? [shop.place.room]
+        : [],
+    ),
+  );
 
 /** Neon hangs before its board and is seen from above: a little higher. */
 const NEON_RAISE_M = 0.13;
@@ -118,6 +139,7 @@ export function createStationSigns(
     factionId,
     furnish,
     furnished = false,
+    shutShops = shopRooms(plan, true),
   }: StationSignsOptions = {},
 ) {
   const { texture, atlas } = createSignAtlas(scene);
@@ -130,18 +152,31 @@ export function createStationSigns(
   paint.specularColor = new Color3(0.06, 0.06, 0.06);
   // Reads in a dark hall too, without looking like a lamp.
   paint.emissiveColor = new Color3(0.42, 0.42, 0.42);
-  paint.backFaceCulling = false;
+  frontOnly(paint, scene);
   // Pieces lie in one plane and are drawn in order; none writes depth.
   paint.disableDepthWrite = true;
 
   // Lit panels: solid, so they hide what is behind them.
-  const panel = new StandardMaterial("station-sign-panel", scene);
-  panel.diffuseTexture = texture;
-  panel.useAlphaFromDiffuseTexture = true;
-  panel.specularColor = new Color3(0.04, 0.04, 0.04);
-  panel.emissiveColor = new Color3(0.8, 0.8, 0.8);
-  panel.backFaceCulling = false;
-  panel.forceDepthWrite = true;
+  const panelIn = (how: StationLighting) => {
+    const light = new Color3(...SIGN_LIGHT[how]);
+    const panel = new StandardMaterial(`station-sign-panel-${how}`, scene);
+    panel.diffuseTexture = texture;
+    panel.useAlphaFromDiffuseTexture = true;
+    panel.diffuseColor = light;
+    panel.specularColor = light.scale(0.04);
+    panel.emissiveColor = light.scale(0.8);
+    frontOnly(panel, scene);
+    panel.forceDepthWrite = true;
+    return panel;
+  };
+  // Only panels dim. The floor lines lead to the exits, so they stay readable.
+  const panels = {
+    mains: panelIn("mains"),
+    low: panelIn("low"),
+    emergency: panelIn("emergency"),
+  };
+  let light: ReadonlyMap<string, StationRoomLight> = new Map();
+  const shownIn = (room: string) => light.get(room)?.shown ?? "mains";
 
   const floor = stationFloor(plan, furnish);
   const wallPrints = wallPrintsOf(plan, furnish);
@@ -160,7 +195,34 @@ export function createStationSigns(
     (d) => d.kind !== "arch" || neonDoors.some(({ door }) => door === d),
   );
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
-  const doorStates = new Map<StationDoorSign, SignDoorState>();
+  const locked = new Set<StationDoorSign>();
+  const shopIn = shopRooms(plan);
+  /** Why a shop does not trade. With little power there is light, but no shop. */
+  const noTrade = (room: string) =>
+    !shopIn.has(room)
+      ? undefined
+      : (light.get(room)?.level ?? "mains") !== "mains"
+        ? "no-power"
+        : shutShops.has(room)
+          ? "closed"
+          : undefined;
+  const doorState = (sign: StationDoorSign): SignDoorState =>
+    sign.access === "staff"
+      ? "staff"
+      : locked.has(sign)
+        ? "locked"
+        : (noTrade(sign.to) ??
+          (noTrade(sign.from) && !shopIn.has(sign.to) ? "way-out" : "open"));
+  /** What each door says now, to see which signs must be made again. */
+  const doorStates = new Map(doors.map((sign) => [sign, doorState(sign)]));
+  function restate() {
+    for (const sign of doors) {
+      const state = doorState(sign);
+      if (doorStates.get(sign) === state) continue;
+      doorStates.set(sign, state);
+      repaint(sign.from);
+    }
+  }
   const pitch = plan.deckPitchM;
   const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
   const shown = new Set<string>();
@@ -175,7 +237,8 @@ export function createStationSigns(
     string,
     ReturnType<typeof createNeonRoom> | undefined
   >();
-  const dark = new Set<string>();
+  /** A shop that does not trade has its neon off; it stutters with the lamps. */
+  const neonLit = (room: string) => shownIn(room) === "mains" && !noTrade(room);
   const neonPlaces = neonDoors.map(({ fixture, door }) => ({
     fixture,
     door,
@@ -229,7 +292,7 @@ export function createStationSigns(
             lean,
             cap,
             maxWidth: NEON_MOST_M,
-            lit: !dark.has(fixture.id),
+            lit: neonLit(fixture.room),
             // One or two in a street, never all.
             flicker: i % 3 === 1,
             on: { wall: door.facing, when },
@@ -407,10 +470,7 @@ export function createStationSigns(
             doorSign(out, door, z, when === "cut", {
               neon: neonWidths.get(door) ?? 0,
               icon: iconOf(door.to),
-              state:
-                door.access === "staff"
-                  ? "staff"
-                  : (doorStates.get(door) ?? "open"),
+              state: doorStates.get(door)!,
               room: room.rect,
               cutHeight: cutWallHeight,
             }),
@@ -423,7 +483,13 @@ export function createStationSigns(
       for (let v = part.from; v < part.to; v++) out.colors[v * 4 + 3] = level;
     }
     faded.delete(key);
-    const mesh = meshOf(out, `station-signs-${id}`, panel, 0, true);
+    const mesh = meshOf(
+      out,
+      `station-signs-${id}`,
+      panels[shownIn(id)],
+      0,
+      true,
+    );
     if (mesh && covers.length)
       fades.set(mesh, { covers, colors: new Float32Array(out.colors) });
     if (mesh && ranges.length)
@@ -554,12 +620,10 @@ export function createStationSigns(
       doorShut: (door: string, from: string) => boolean;
       gateShut: (gate: string) => boolean;
     }) {
-      for (const sign of doors) {
-        const state = doorShut(sign.door, sign.from) ? "locked" : "open";
-        if ((doorStates.get(sign) ?? "open") === state) continue;
-        doorStates.set(sign, state);
-        repaint(sign.from);
-      }
+      for (const sign of doors)
+        if (doorShut(sign.door, sign.from)) locked.add(sign);
+        else locked.delete(sign);
+      restate();
       const shut = new Set(
         gates.filter(({ id }) => gateShut(id)).map((g) => g.id),
       );
@@ -625,11 +689,26 @@ export function createStationSigns(
       }
       roof?.setEnabled(on);
     },
-    /** A shop that is shut has its neon off. */
-    setNeonLit(id: string, lit: boolean) {
-      if (lit) dark.delete(id);
-      else dark.add(id);
-      for (const neon of neons.values()) neon?.setLit(id, lit);
+    /**
+     * The light of each room. Signs dim with the room they hang in, neon goes
+     * out with its shop, and a door says when the shop behind it has no power.
+     */
+    setLight(next: ReadonlyMap<string, StationRoomLight>) {
+      const before = light;
+      light = next;
+      for (const [name, mesh] of meshes) {
+        const [room, kind] = name.split("/");
+        if (mesh && kind === "panel") mesh.material = panels[shownIn(room)];
+      }
+      for (const { fixture } of neonPlaces)
+        for (const neon of neons.values())
+          neon?.setLit(fixture.id, neonLit(fixture.room));
+      if (
+        [...shopIn].some(
+          (room) => before.get(room)?.level !== next.get(room)?.level,
+        )
+      )
+        restate();
     },
     /** Where people stand in the rooms in view, so no sign hides them. */
     setPeople(people: readonly StationPoint[]) {
@@ -693,7 +772,7 @@ export function createStationSigns(
       neonMaterials.halo.dispose();
       glow.texture.dispose();
       paint.dispose();
-      panel.dispose();
+      for (const material of Object.values(panels)) material.dispose();
       texture.dispose();
       wear.dispose();
     },
