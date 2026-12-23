@@ -33,7 +33,7 @@ import {
   handTake,
 } from "@sidereal/sim/factory-orders";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
-import { payFromCrates } from "./building-metal";
+import { payFromCrates, storeInCrates } from "./building-metal";
 import { canAccessShipCargo } from "./cargo-containers";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
@@ -236,9 +236,16 @@ export function buildFactoryLine(
       ...back,
       ...added.map(({ kind }) => minus(BUILD_PRICES[kind])),
     ]);
-    // Carried metal first, then the crates in this room.
-    const left = payFromCrates(ctx, a, room, deckId, change);
-    changePack(ctx, a, left, "factory-building");
+    // The pack first, then the crates in this room, both ways.
+    const due = payFromCrates(ctx, a, room, deckId, change);
+    const taken = packTakes(ctx, a, due);
+    const rest = addBills([due, minus(taken)]);
+    const homeless = storeInCrates(ctx, a, room, deckId, rest);
+    if (Object.keys(homeless).length)
+      fail(
+        `Your pack has no room for ${goodsText(a, homeless)}, and no crate here has either`,
+      );
+    changePack(ctx, a, taken, "factory-building");
     if (
       !layout.pieces.length &&
       !layout.machines.length &&

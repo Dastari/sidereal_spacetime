@@ -154,10 +154,13 @@ function planned(ctx: Context, a: Access, change: Bill): Item[] | undefined {
   return items;
 }
 
-/** The most of these goods that fit, kind by kind. */
+/** The most of these goods that fit, kind by kind. Goods below zero go out first. */
 export function packTakes(ctx: Context, a: Access, goods: Bill): Bill {
-  const taken: Bill = {};
+  const taken: Bill = Object.fromEntries(
+    Object.entries(goods).filter(([, n]) => n < 0),
+  );
   for (const [id, n] of Object.entries(goods)) {
+    if (n <= 0) continue;
     const fit = (units: number) => !!planned(ctx, a, { ...taken, [id]: units });
     let [fits, tooMany] = fit(n) ? [n, n] : [0, n];
     while (tooMany - fits > 1) {

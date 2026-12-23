@@ -179,7 +179,8 @@ async function buildSmoke(
       (c) => c.placedObjectId.startsWith("factory:") && !c.id.includes(madeBy),
     );
   const stow = async (what: (id: string) => boolean) => {
-    put(own.x + 3.4, own.y + 2);
+    // In front of it, where the wing leads to the door.
+    put(own.x + 2, own.y + 3.5);
     await wait(() => !!crateHere(), "the new crate in reach");
     const packs = carriedGrids(p.c).map(({ id }) => id);
     for (const { id } of [...db.ownInventoryItems.iter()].filter(
@@ -244,10 +245,20 @@ async function buildSmoke(
   await reducers.unloadFactoryMachine({ ...order(), ...mine, slot: "out" });
   await wait(() => carried("iron-ingot") === before + 8, "eight ingots");
 
-  // The full price comes back, and the crate stays.
+  // The full price comes back, what the pack cannot hold into the crate, which stays.
+  const all = (id: string): number =>
+    carried(id) +
+    [...db.ownBuildingMetal.iter()]
+      .filter((c) => c.x > room.x0 && c.x < room.x1)
+      .reduce((n, c) => n + (JSON.parse(c.goodsJson)[id] ?? 0), 0);
+  const had = [all("iron-ingot"), all("copper-cathode")];
   await build([{ do: "take", x: 1, y: 5 }]);
-  await wait(() => carried("iron-ingot") === before + 24, "iron given back");
-  assert.equal(carried("copper-cathode"), copper);
+  await wait(
+    () =>
+      all("iron-ingot") === had[0]! + 16 &&
+      all("copper-cathode") === had[1]! + 4,
+    "iron and copper given back",
+  );
   assert.equal(JSON.parse(line(lineId).layoutJson).machines.length, 0);
   return {
     builtAndTakenAway: true,

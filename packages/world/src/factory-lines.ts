@@ -255,6 +255,20 @@ export function takeFromCrate(
   const crate = crateOf(ctx, defs, containerId);
   writeCrate(ctx, defs, crate, { [id]: quantity }, { [id]: 0 });
 }
+/** Put up to so many of these goods into a crate. Returns how many it took. */
+export function addToCrate(
+  ctx: Context,
+  containerId: string,
+  id: string,
+  quantity: number,
+) {
+  const defs = itemDefinitions(ctx);
+  const crate = crateOf(ctx, defs, containerId);
+  const { stock, capacity } = stockOf(crate, defs, [id]);
+  const n = Math.min(quantity, capacity - (stock[id] ?? 0));
+  if (n > 0) writeCrate(ctx, defs, crate, { [id]: 0 }, { [id]: n });
+  return Math.max(0, n);
+}
 
 // ------------------------------------------------------------------ the state
 

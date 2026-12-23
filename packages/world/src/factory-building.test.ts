@@ -418,6 +418,44 @@ test("crates in the room pay for what the pack does not hold", () => {
   expect(metalSeenBy({ session, id: characterId })).toEqual([]);
 });
 
+test("what the pack cannot hold when a piece goes away lies in a crate of the room", () => {
+  strip(owner);
+  give(owner, { "iron-ingot": 16, "copper-cathode": 4 });
+  build([SMELTER]);
+  const take: BuildEdit = { do: "take", x: 1, y: 5 };
+  // A pack that is nearly full, as with the guns and tools of a new player.
+  const free = world.harness.withReducerTx(
+    owner.session.auth,
+    (ctx) =>
+      packTakes(ctx as any, access(ctx as any)!, { "iron-ore": 64 })[
+        "iron-ore"
+      ]!,
+  );
+  give(owner, { "iron-ore": free - 6 });
+  const next = deckCrate([-8, 1]);
+  expect(() => build([take])).toThrow("no crate here has either");
+  expect(state().plants.p1).toBeDefined();
+  expect([carried(owner)["iron-ingot"], holds(next)]).toEqual([undefined, 0]);
+
+  const here = deckCrate([9, 1]);
+  build([take]);
+  const { "iron-ingot": iron = 0, "copper-cathode": copper = 0 } =
+    carried(owner);
+  // Something in the pack, the rest in the crate of this room, twenty in all.
+  expect(iron + copper).toBeGreaterThan(0);
+  expect(holds(here)).toBeGreaterThan(0);
+  expect([iron + copper + holds(here), holds(next)]).toEqual([20, 0]);
+  expect(new Map(metalSeenBy(owner) as [string, Bill][]).get(here)).toEqual(
+    Object.fromEntries(
+      Object.entries({
+        "iron-ingot": 16 - iron,
+        "copper-cathode": 4 - copper,
+      }).filter(([, n]) => n),
+    ),
+  );
+  expect(lineRow()).toBeUndefined();
+});
+
 test("only in the room, on free floor, and never by a stranger", () => {
   strip(owner);
   give(owner, { "iron-ingot": 20 });

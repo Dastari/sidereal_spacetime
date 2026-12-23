@@ -1,7 +1,8 @@
 /**
- * Metal in the crates of a ship, which pays for building in the same room (#699).
- * Whoever may build may also take goods out of these crates: the owner of the ship
- * and crew with cargo access. What a person carries is used first.
+ * Metal in the crates of a ship, which pays for building in the same room (#699),
+ * and room in them for what a pack cannot hold when a piece is taken away. Whoever
+ * may build may also use these crates: the owner of the ship and crew with cargo
+ * access. What a person carries is used first.
  */
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -10,7 +11,12 @@ import { BUILD_PRICES, inBox, type Box } from "@sidereal/sim/factory-build";
 import { activeCharacterFor } from "./active-character";
 import { canAccessShipCargo } from "./cargo-containers";
 import { crateInStationBeam } from "./cargo-in-beam";
-import { settleLine, takeFromCrate } from "./factory-lines";
+import {
+  addToCrate,
+  beforeCrateChange,
+  settleLine,
+  takeFromCrate,
+} from "./factory-lines";
 import type { access } from "./inventory";
 import { carriedGoods } from "./pack-goods";
 
@@ -20,8 +26,9 @@ type Access = NonNullable<ReturnType<typeof access>>;
 
 const METALS = new Set(Object.values(BUILD_PRICES).flatMap(Object.keys));
 
-/** Metal lying openly in the crates of one deck: cargo crates and those of lines. */
-export function cratesWithMetal(
+/** The crates of one deck, cargo crates and those of lines, and the metal that lies
+ * openly in them. */
+function cratesOn(
   { db }: Pick<ReadContext, "db">,
   shipId: string,
   deckId: string,
@@ -48,11 +55,11 @@ export function cratesWithMetal(
         goods[item.definitionId] =
           (goods[item.definitionId] ?? 0) + (item.quantity ?? 1);
     }
-    return Object.keys(goods).length
-      ? [{ id, lineId, deckId, x: box.localX, y: box.localY, goods }]
-      : [];
+    return [{ id, lineId, deckId, x: box.localX, y: box.localY, goods }];
   });
 }
+export const cratesWithMetal = (...at: Parameters<typeof cratesOn>) =>
+  cratesOn(...at).filter(({ goods }) => Object.keys(goods).length);
 
 /** Take what the pack does not hold out of the crates in this room. Returns the
  * change that is left for the pack: with too little everywhere, it fails there. */
@@ -82,6 +89,33 @@ export function payFromCrates(
       else takeFromCrate(ctx, crate.id, id, n);
       left[id]! += n;
     }
+  return left;
+}
+
+/** Put goods into the crates in this room: cargo crates first, then those of lines,
+ * and of these the ones with metal in them. Returns what found no room. */
+export function storeInCrates(
+  ctx: Context,
+  a: Access,
+  room: Box,
+  deckId: string,
+  goods: Bill,
+): Bill {
+  const left: Bill = {};
+  const last = (crate: ReturnType<typeof cratesOn>[number]) =>
+    !crate.lineId ? 0 : Object.keys(crate.goods).length ? 1 : 2;
+  const crates = cratesOn(ctx, a.actor.shipId, deckId)
+    .filter(({ x, y }) => inBox(room, x, y))
+    .sort((p, q) => last(p) - last(q) || (p.id < q.id ? -1 : 1));
+  for (const [id, n] of Object.entries(goods)) {
+    let more = n;
+    for (const crate of crates) {
+      if (!more) break;
+      beforeCrateChange(ctx, [crate.id]);
+      more -= addToCrate(ctx, crate.id, id, more);
+    }
+    if (more) left[id] = more;
+  }
   return left;
 }
 
