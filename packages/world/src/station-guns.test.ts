@@ -27,8 +27,8 @@ vi.mock("./combat-damage", async (original) => ({
   ...(await original<typeof import("./combat-damage")>()),
   isShipDestroyed: () => false,
 }));
-vi.mock("./ship-logic", async (original) => ({
-  ...(await original<typeof import("./ship-logic")>()),
+// Loaded apart: the modules behind it lead back to the one under test.
+vi.mock("./ship-logic", () => ({
   shipPrefabBinding: () => WREN,
 }));
 import { prefabById } from "@sidereal/content/prefabs";
