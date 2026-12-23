@@ -531,5 +531,155 @@
   ],
   "/assets/crew/wardrobe/r001/icons/uniform-security.png?revision=r001": [
     62, 28, 194, 232
+  ],
+  "/assets/ship-components/icons-r001/armor-plate.heavy.sm.webp?v=ea992a58": [
+    40, 12, 216, 243
+  ],
+  "/assets/ship-components/icons-r001/armor-plate.light.sm.webp?v=59d3485f": [
+    44, 12, 212, 244
+  ],
+  "/assets/ship-components/icons-r001/armor-plate.medium.sm.webp?v=8de4ee48": [
+    6, 50, 122, 206
+  ],
+  "/assets/ship-components/icons-r001/armor-plate.reactive.sm.webp?v=3cc15447": [
+    9, 15, 183, 241
+  ],
+  "/assets/ship-components/icons-r001/autocannon.md.webp?v=aa423fd3": [
+    12, 13, 240, 240
+  ],
+  "/assets/ship-components/icons-r001/autocannon.sm.webp?v=acef9f40": [
+    18, 12, 238, 244
+  ],
+  "/assets/ship-components/icons-r001/aux-generator.sm.webp?v=fdb740f1": [
+    23, 12, 169, 244
+  ],
+  "/assets/ship-components/icons-r001/battery.md.webp?v=68091d79": [
+    68, 8, 184, 160
+  ],
+  "/assets/ship-components/icons-r001/battery.sm.webp?v=bb76e09d": [
+    24, 12, 168, 244
+  ],
+  "/assets/ship-components/icons-r001/capacitor.md.webp?v=c0268426": [
+    30, 12, 162, 244
+  ],
+  "/assets/ship-components/icons-r001/capacitor.sm.webp?v=d9ff1c30": [
+    6, 59, 122, 197
+  ],
+  "/assets/ship-components/icons-r001/coolant-pump.md.webp?v=aca92e81": [
+    13, 12, 179, 244
+  ],
+  "/assets/ship-components/icons-r001/coolant-pump.sm.webp?v=c8b895ed": [
+    6, 63, 122, 193
+  ],
+  "/assets/ship-components/icons-r001/flak-cannon.md.webp?v=984d737f": [
+    10, 13, 200, 239
+  ],
+  "/assets/ship-components/icons-r001/flak-cannon.sm.webp?v=6a33a0da": [
+    28, 13, 228, 244
+  ],
+  "/assets/ship-components/icons-r001/fuel-tank.md.webp?v=4d299ad4": [
+    19, 10, 236, 194
+  ],
+  "/assets/ship-components/icons-r001/fuel-tank.sm.webp?v=e25a2383": [
+    6, 44, 122, 212
+  ],
+  "/assets/ship-components/icons-r001/heat-sink.md.webp?v=e5db8153": [
+    54, 8, 198, 160
+  ],
+  "/assets/ship-components/icons-r001/heat-sink.sm.webp?v=fc7025e0": [
+    6, 42, 122, 214
+  ],
+  "/assets/ship-components/icons-r001/ion-drive.md.webp?v=a713238f": [
+    23, 9, 233, 183
+  ],
+  "/assets/ship-components/icons-r001/ion-drive.salvaged.md.webp?v=1e72baf5": [
+    11, 47, 213, 209
+  ],
+  "/assets/ship-components/icons-r001/ion-drive.salvaged.sm.webp?v=c71c09e0": [
+    10, 56, 200, 196
+  ],
+  "/assets/ship-components/icons-r001/ion-drive.sm.webp?v=92dc83f9": [
+    37, 8, 215, 160
+  ],
+  "/assets/ship-components/icons-r001/laser-cannon.md.webp?v=9b092f57": [
+    36, 10, 216, 206
+  ],
+  "/assets/ship-components/icons-r001/laser-cannon.sm.webp?v=33187ca2": [
+    13, 12, 243, 244
+  ],
+  "/assets/ship-components/icons-r001/magazine.ballistic.md.webp?v=9e75c102": [
+    10, 23, 200, 229
+  ],
+  "/assets/ship-components/icons-r001/magazine.ballistic.sm.webp?v=00b196d1": [
+    48, 13, 208, 243
+  ],
+  "/assets/ship-components/icons-r001/magazine.missile.md.webp?v=87aeb201": [
+    10, 23, 200, 229
+  ],
+  "/assets/ship-components/icons-r001/missile-pod.md.webp?v=7b66cf31": [
+    63, 9, 193, 183
+  ],
+  "/assets/ship-components/icons-r001/missile-pod.sm.webp?v=115f70eb": [
+    62, 10, 193, 194
+  ],
+  "/assets/ship-components/icons-r001/plasma-turret.md.webp?v=b4d0b12a": [
+    48, 9, 208, 183
+  ],
+  "/assets/ship-components/icons-r001/point-defense.md.webp?v=76fa7eac": [
+    55, 8, 197, 160
+  ],
+  "/assets/ship-components/icons-r001/point-defense.sm.webp?v=2f3e7ad7": [
+    9, 31, 183, 225
+  ],
+  "/assets/ship-components/icons-r001/radiator.md.webp?v=db20272d": [
+    12, 46, 244, 210
+  ],
+  "/assets/ship-components/icons-r001/radiator.sm.webp?v=1506d939": [
+    6, 82, 122, 174
+  ],
+  "/assets/ship-components/icons-r001/railgun.md.webp?v=f7d63484": [
+    12, 34, 244, 222
+  ],
+  "/assets/ship-components/icons-r001/rcs.md.webp?v=54b30465": [
+    9, 43, 183, 213
+  ],
+  "/assets/ship-components/icons-r001/rcs.sm.webp?v=14ace5bf": [
+    22, 13, 234, 243
+  ],
+  "/assets/ship-components/icons-r001/reactor.md.webp?v=2abc6a89": [
+    12, 10, 238, 190
+  ],
+  "/assets/ship-components/icons-r001/reactor.sm.webp?v=a184ea23": [
+    16, 12, 236, 240
+  ],
+  "/assets/ship-components/icons-r001/resonance-drive.aurelian.md.webp?v=c77061d3": [
+    23, 11, 229, 206
+  ],
+  "/assets/ship-components/icons-r001/resonance-drive.aurelian.sm.webp?v=70ebe723": [
+    26, 10, 229, 194
+  ],
+  "/assets/ship-components/icons-r001/shield-emitter.md.webp?v=0d12f060": [
+    6, 52, 122, 204
+  ],
+  "/assets/ship-components/icons-r001/shield-emitter.sm.webp?v=da017d2a": [
+    42, 12, 214, 244
+  ],
+  "/assets/ship-components/icons-r001/shield-generator.md.webp?v=84e97a2b": [
+    39, 9, 217, 183
+  ],
+  "/assets/ship-components/icons-r001/shield-generator.sm.webp?v=9d75517b": [
+    66, 10, 189, 194
+  ],
+  "/assets/ship-components/icons-r001/solar-array.md.webp?v=dafe9dcb": [
+    9, 74, 183, 182
+  ],
+  "/assets/ship-components/icons-r001/solar-array.sm.webp?v=9fa84533": [
+    12, 45, 244, 211
+  ],
+  "/assets/ship-components/icons-r001/thrust-block.md.webp?v=f2a002b8": [
+    21, 9, 235, 183
+  ],
+  "/assets/ship-components/icons-r001/thrust-block.sm.webp?v=f59d7f74": [
+    16, 10, 239, 194
   ]
 }
