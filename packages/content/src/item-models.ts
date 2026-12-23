@@ -22,6 +22,7 @@ import {
   type InventoryDefinition,
 } from "./inventory";
 import type { CharacterEquipmentSlot } from "./character-components";
+import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { shipAmmoItemId } from "./ship-ammunition";
 import { shipPart } from "./ship-part-items";
 
@@ -52,7 +53,7 @@ const GOODS = new Map<string, { key: string }>([
   [shipAmmoItemId("rail-slug"), { key: "item.ship_rail" }],
   [shipAmmoItemId("missile-std"), { key: "item.ship_missile" }],
   [shipAmmoItemId("torpedo-hvy"), { key: "item.ship_torpedo" }],
-  ...REPAIR_STOCK_ITEM_IDS.map(
+  ...[...REPAIR_STOCK_ITEM_IDS, ...FACTORY_GOODS_IDS].map(
     (id) => [id, { key: `item.part_${id.replace(/-/g, "_")}` }] as const,
   ),
 ]);

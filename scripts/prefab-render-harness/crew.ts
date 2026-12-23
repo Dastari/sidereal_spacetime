@@ -17,6 +17,8 @@
  * settled() and footTrace(seconds) (stance-foot slip and sole height from the animated foot bones),
  * visual() (the crew handle), freeze() / advance(ms) / thaw() (even-time frame stepping).
  */
+import { lineDesign } from "../../packages/sim/src/factory-line-designs";
+import { lineRow } from "../station-ways-review/line-row";
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -270,6 +272,19 @@ async function main() {
     sprinting: false,
     ...appearanceFor(equip, q.get("hand") ?? undefined),
   };
+  // `line=bastion-iron`: a production line stands aboard, at work (#565).
+  const design = lineDesign(q.get("line") ?? "");
+  // Belts go by the clock, and a film draws slower than it plays: time passes with its steps only.
+  let filmMs = Date.now();
+  if (design) {
+    Date.now = () => filmMs;
+    const deckId = "deck-0";
+    const [x, y] = design.origin;
+    const place = { instanceId: construction.layout.id, deckId, x, y };
+    const now = BigInt(Date.now()) * 1000n;
+    state.constructionDeckId = deckId;
+    state.factoryLines = [lineRow(design, place, now, q)];
+  }
   world.update(state);
   // Review camera override (alpha,beta,radius[,tx,ty] in ship metres); window.__crewCam changes it live.
   const holder = window as unknown as { __crewCam?: number[] };
@@ -536,6 +551,7 @@ async function main() {
       const steps = Math.max(1, Math.round(ms / 16));
       for (let i = 0; i < steps; i++) {
         accepted += 16;
+        filmMs += 16;
         while (accepted >= 50) {
           accepted -= 50;
           state.localX += (step.vx ?? 0) * 0.05;

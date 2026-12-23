@@ -46,6 +46,7 @@ import {
 } from "./status";
 import {
   connectionLimit,
+  handFed,
   linkFor,
   machineProgress,
   madeLastMinute,
@@ -350,6 +351,35 @@ export function createMachineWindow(
     return h + 28;
   }
 
+  /** The belt of a small machine, under the slot it shares its goods with. */
+  function beltRow(
+    r: Rect,
+    y: number,
+    v: MachineView,
+    direction: "in" | "out",
+    short: boolean,
+  ) {
+    const link = v.ports.find((p) => p.direction === direction && p.link)?.link;
+    if (!link) return 0;
+    const out = direction === "out";
+    const bad =
+      link.state === "broken" ||
+      (out
+        ? link.state === "held" && v.state === "full"
+        : link.state === "empty" && v.state === "starved");
+    if (short && !bad) return 0;
+    drawIcon(ui, { x: r.x, y, w: 16, h: 16 }, bad ? "warning" : "arrow-right", {
+      color: bad ? colors.warning : palette.blue,
+    });
+    drawText(ui, linkText(link, out, v, r.w), r.x + 22, y + 1, {
+      size: 14,
+      least: 12,
+      color: bad ? colors.warning : palette.text,
+      width: r.w - 22,
+    });
+    return 26;
+  }
+
   function handInput(
     r: Rect,
     v: MachineView,
@@ -406,6 +436,7 @@ export function createMachineWindow(
       w = r.w - size - 10;
     slotLabel({ x, y, w }, v.loaded, v.buffer.input, v);
     y += size + 12;
+    y += beltRow(r, y, v, "in", mode === "short");
     // A phone on its side has room for the list but not for its caption.
     if (mode !== "short" && !many(v)) {
       drawText(ui, "One batch needs", r.x, y, {
@@ -505,7 +536,7 @@ export function createMachineWindow(
     return { used: y - r.y, at: [slot.y + size / 2] };
   }
 
-  function handOutput(r: Rect, v: MachineView, a: MachineActions) {
+  function handOutput(r: Rect, v: MachineView, a: MachineActions, mode: Mode) {
     let y = r.y + drawPanelTitle(ui, r, "Output");
     const size = r.w < 200 ? 60 : 72;
     const kept: MachineStock = v.leftover ?? v.output;
@@ -545,6 +576,7 @@ export function createMachineWindow(
       w = r.w - size - 10;
     slotLabel({ x, y, w }, kept.count ? kept : undefined, v.buffer.output, v);
     y += size + 12;
+    y += beltRow(r, y, v, "out", mode === "short");
     if (a.collect) {
       const h = controlHeight(ui, "md");
       drawButton(
@@ -837,7 +869,21 @@ export function createMachineWindow(
     mode: Mode,
     minimum: number,
   ) {
-    const small = v.size === "sm";
+    // A small machine keeps its slots while somebody can use them. Its belts
+    // show as lines; without hands they are all there is.
+    const byHand = {
+      in: v.size === "sm" && (handFed(v, "in") || !!a.load),
+      out: v.size === "sm" && (handFed(v, "out") || !!a.collect),
+    };
+    const lineOf = (direction: "in" | "out") => {
+      const link = v.ports.find((p) => p.direction === direction && p.link);
+      return link
+        ? { kind: "belt" as const, state: LINK_LINE[link.link!.state] }
+        : {
+            kind: "hand" as const,
+            state: (v.state === "working" ? "moving" : "idle") as FlowLineState,
+          };
+    };
     const tall = mode === "tall";
     const stage = tall ? 118 : 0;
     const col = tall
@@ -848,11 +894,13 @@ export function createMachineWindow(
     const b1 = { x: r.x + r.w - col, y: top, w: col, h: 0 };
     // The panels report where their lines start, so they are drawn first.
     const input = v.inputs.length
-      ? small
+      ? byHand.in
         ? handInput(a1, v, a, mode, minimum)
         : wiredInput(a1, v, mode, minimum)
       : undefined;
-    const output = small ? handOutput(b1, v, a) : wiredOutput(b1, v, mode);
+    const output = byHand.out
+      ? handOutput(b1, v, a, mode)
+      : wiredOutput(b1, v, mode);
     let used = Math.max(input?.used ?? 0, output.used);
     // Beside the output a phone has no room for so many names and numbers.
     if (tall && many(v))
@@ -913,14 +961,14 @@ export function createMachineWindow(
         side(
           { x: r.x + 14, y: cy },
           { x: picture.x + edge, y: cy },
-          small ? "hand" : kindOf(input),
-          stateOf(input),
+          byHand.in ? lineOf("in").kind : kindOf(input),
+          byHand.in ? lineOf("in").state : stateOf(input),
         );
       side(
         { x: picture.x + picture.w - edge, y: cy },
         { x: r.x + r.w - 14, y: cy },
-        small ? "hand" : kindOf(output as typeof input),
-        stateOf(output as typeof input),
+        byHand.out ? lineOf("out").kind : kindOf(output as typeof input),
+        byHand.out ? lineOf("out").state : stateOf(output as typeof input),
       );
     } else {
       const ends = (n: number, i: number) =>
@@ -947,8 +995,8 @@ export function createMachineWindow(
         side(
           { x: a1.x + col + 5, y: input.at[0] },
           { x: picture.x + edge, y: cy },
-          "hand",
-          working ? "moving" : "idle",
+          lineOf("in").kind,
+          lineOf("in").state,
         );
       if ("lines" in output)
         output.lines.forEach((l, i) =>
@@ -966,8 +1014,8 @@ export function createMachineWindow(
         side(
           { x: picture.x + picture.w - edge, y: cy },
           { x: b1.x - 5, y: output.at[0] },
-          "hand",
-          working ? "moving" : "idle",
+          lineOf("out").kind,
+          lineOf("out").state,
         );
     }
     drawMachineArt(ui, picture, v, art);
@@ -1192,8 +1240,8 @@ export function createMachineWindow(
     for (const [part, n] of Object.entries(p.recipe?.inputs ?? {})) {
       const item = v.itemOf(part);
       drawItemArt(ui, { x: r.x, y, w: 34, h: 34 }, item, art);
-      const wired = v.size !== "sm" && v.linked;
-      const known = v.size === "sm" ? !!v.carried : wired;
+      const wired = !handFed(v, "in") && v.linked;
+      const known = handFed(v, "in") ? !!v.carried : wired;
       const come = wired && arrives(v, part);
       let used = 0;
       if (come) {

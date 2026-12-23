@@ -1,0 +1,353 @@
+/**
+ * Iron ore and ingots as items: npx tsx scripts/art_library/industry/item_models.ts
+ *
+ * Takes the shapes that ride on the belts (assets/art-library/industry/r002) and writes the near and
+ * the far model that every item has, in the item kit's colour slots, with their rows in the item
+ * catalogue. Ore stays one lump; ingots lie in a pile of three, or nobody would see them on a deck.
+ * Afterwards: build_item_icons.py, build_inventory_icon_bounds.py and station_armoury/bake.ts.
+ */
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { MeshoptSimplifier } from "meshoptimizer";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const FOLDER = resolve(ROOT, "assets/runtime/crew/field-items-r001");
+const CATALOG = resolve(ROOT, "packages/content/src/field-items.catalog.json");
+
+type Slot = keyof typeof SLOTS;
+/** Slot name in the file, in the palette, its finish, metal and roughness. */
+const SLOTS = {
+  dark: ["dark", "rubber", 0, 0.65],
+  secondary: ["suit_secondary", "plastic_dark", 0, 0.4],
+  metal: ["metal", "metal", 0.85, 0.34],
+  primary: ["suit_primary", "plastic", 0, 0.34],
+  accent: ["accent", "plastic_colour", 0, 0.3],
+} as const;
+interface Piece {
+  at: [number, number, number];
+  /** Degrees about the upright axis. */
+  turn: number;
+  /** Source materials left out where nobody sees them. */
+  without?: string[];
+}
+interface Goods {
+  scale: number;
+  pieces: Piece[];
+  /** Share of the triangles that the far model keeps. */
+  far: number;
+  slots: Record<string, Slot>;
+  colours: Partial<Record<Slot, string>>;
+}
+const GOODS: Record<string, Goods> = {
+  "iron-ore": {
+    scale: 1,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    far: 0.32,
+    slots: {
+      "iron-ore matrix root": "dark",
+      "iron-ore root": "dark",
+      "iron-ore matrix face": "secondary",
+      "iron-ore matrix edge": "metal",
+      "iron-ore face": "primary",
+      "iron-ore edge": "accent",
+    },
+    colours: {
+      dark: "#3a1f18",
+      secondary: "#4c352f",
+      metal: "#73554e",
+      primary: "#b04a27",
+      accent: "#ee6f41",
+    },
+  },
+  "iron-ingot": {
+    scale: 1.9,
+    pieces: [
+      { at: [0, 0, -0.054], turn: 2, without: ["Punch oxide"] },
+      { at: [0.006, 0, 0.054], turn: -3, without: ["Punch oxide"] },
+      { at: [0, 0.0494, 0.002], turn: 4 },
+    ],
+    far: 0.3,
+    slots: {
+      "iron-ingot cast skin": "metal",
+      "iron-ingot dressed edge": "primary",
+      "Punch oxide": "dark",
+      "iron-ingot assay": "accent",
+    },
+    colours: {
+      dark: "#1d2025",
+      metal: "#7d848c",
+      primary: "#a9b0b7",
+      accent: "#ad7546",
+    },
+  },
+};
+
+/** Corners of the triangles of each slot, nine numbers per triangle. */
+type Soup = Map<Slot, number[]>;
+function source(id: string, { scale, pieces, slots }: Goods): Soup {
+  const raw = readFileSync(
+    resolve(ROOT, `assets/art-library/industry/r002/${id}.glb`),
+  );
+  const length = raw.readUInt32LE(12),
+    gltf = JSON.parse(raw.subarray(20, 20 + length).toString()),
+    data = raw.subarray(28 + length);
+  const read = (index: number, width: number) => {
+    const {
+      bufferView,
+      byteOffset = 0,
+      componentType,
+      count,
+    } = gltf.accessors[index];
+    const view = gltf.bufferViews[bufferView],
+      at = (view.byteOffset ?? 0) + byteOffset;
+    return Array.from({ length: count * width }, (_, i) =>
+      componentType === 5126
+        ? data.readFloatLE(at + i * 4)
+        : componentType === 5125
+          ? data.readUInt32LE(at + i * 4)
+          : data.readUInt16LE(at + i * 2),
+    );
+  };
+  const out: Soup = new Map();
+  for (const { at, turn, without } of pieces) {
+    const c = Math.cos((turn * Math.PI) / 180),
+      s = Math.sin((turn * Math.PI) / 180);
+    for (const p of gltf.meshes[0].primitives) {
+      const name: string = gltf.materials[p.material].name,
+        slot = slots[name];
+      if (!slot) throw Error(`${id}: no slot for ${name}`);
+      if (without?.includes(name)) continue;
+      const points = read(p.attributes.POSITION, 3),
+        soup = out.get(slot) ?? [];
+      out.set(slot, soup);
+      for (const i of read(p.indices, 1)) {
+        const [x, y, z] = points
+          .slice(i * 3, i * 3 + 3)
+          .map((v) => v * scale) as [number, number, number];
+        soup.push(x * c + z * s + at[0], y + at[1], z * c - x * s + at[2]);
+      }
+    }
+  }
+  return out;
+}
+
+/** Fewer triangles. The shape is simplified as one, so that no gap opens; each
+ * triangle then takes the colour of the source triangle that lies nearest. */
+function simpler(soup: Soup, share: number): Soup {
+  const seen = new Map<string, number>(),
+    points: number[] = [],
+    indices: number[] = [];
+  const faces: { slot: Slot; at: number[]; normal: number[] }[] = [];
+  for (const [slot, corners] of soup)
+    for (let i = 0; i < corners.length; i += 9) {
+      const face = corners.slice(i, i + 9);
+      faces.push({ slot, at: middle(face), normal: normalOf(face) });
+      for (let k = 0; k < 9; k += 3) {
+        const point = face.slice(k, k + 3),
+          key = point.map((v) => v.toFixed(5)).join();
+        let known = seen.get(key);
+        if (known === undefined) {
+          seen.set(key, (known = seen.size));
+          points.push(...point);
+        }
+        indices.push(known);
+      }
+    }
+  const positions = Float32Array.from(points);
+  const [left] = MeshoptSimplifier.simplify(
+    Uint32Array.from(indices),
+    positions,
+    3,
+    Math.round((indices.length / 3) * share) * 3,
+    0.1,
+  );
+  const out: Soup = new Map();
+  for (let i = 0; i < left.length; i += 3) {
+    const face = [...left.slice(i, i + 3)].flatMap((v) => [
+      ...positions.slice(v * 3, v * 3 + 3),
+    ]);
+    const at = middle(face),
+      normal = normalOf(face);
+    let best = faces[0]!,
+      least = Infinity;
+    for (const f of faces) {
+      // A face that looks another way counts as three centimetres further off.
+      const away =
+        Math.hypot(...f.at.map((v, k) => v - at[k]!)) +
+        0.03 * (1 - f.normal.reduce((n, v, k) => n + v * normal[k]!, 0));
+      if (away < least) [least, best] = [away, f];
+    }
+    const list = out.get(best.slot) ?? [];
+    out.set(best.slot, list);
+    list.push(...face);
+  }
+  return out;
+}
+const middle = (face: number[]) =>
+  [0, 1, 2].map((k) => (face[k]! + face[k + 3]! + face[k + 6]!) / 3);
+function normalOf(face: number[]) {
+  const [a, b] = [3, 6].map((from) =>
+    [0, 1, 2].map((k) => face[from + k]! - face[k]!),
+  ) as [number[], number[]];
+  const n = [
+    a[1]! * b[2]! - a[2]! * b[1]!,
+    a[2]! * b[0]! - a[0]! * b[2]!,
+    a[0]! * b[1]! - a[1]! * b[0]!,
+  ];
+  const l = Math.hypot(...n) || 1;
+  return n.map((v) => v / l);
+}
+
+const linear = (colour: string) =>
+  [1, 3, 5].map(
+    (i) => +((parseInt(colour.slice(i, i + 2), 16) / 255) ** 2.2).toFixed(5),
+  );
+function glb(name: string, soup: Soup, colours: Goods["colours"]) {
+  const chunks: Buffer[] = [],
+    bufferViews: object[] = [],
+    accessors: object[] = [];
+  let size = 0;
+  const add = (list: number[], width: 1 | 3, more: object = {}) => {
+    const bytes = Buffer.from(
+      width === 1
+        ? Uint16Array.from(list).buffer
+        : Float32Array.from(list).buffer,
+    );
+    const pad = Buffer.alloc((4 - (bytes.length % 4)) % 4);
+    bufferViews.push({
+      buffer: 0,
+      byteOffset: size,
+      byteLength: bytes.length,
+      target: width === 1 ? 34963 : 34962,
+    });
+    accessors.push({
+      bufferView: bufferViews.length - 1,
+      componentType: width === 1 ? 5123 : 5126,
+      count: list.length / width,
+      type: width === 1 ? "SCALAR" : "VEC3",
+      ...more,
+    });
+    chunks.push(bytes, pad);
+    size += bytes.length + pad.length;
+    return accessors.length - 1;
+  };
+  const used = (Object.keys(SLOTS) as Slot[]).filter(
+    (slot) => soup.get(slot)?.length,
+  );
+  let tris = 0;
+  const primitives = used.map((slot, material) => {
+    const source = soup.get(slot)!,
+      corners: number[] = [],
+      normals: number[] = [],
+      indices: number[] = [],
+      seen = new Map<string, number>();
+    for (let i = 0; i < source.length; i += 9) {
+      const face = source.slice(i, i + 9),
+        n = normalOf(face);
+      for (let k = 0; k < 9; k += 3) {
+        const point = face.slice(k, k + 3),
+          key = [...point, ...n].map((v) => v.toFixed(4)).join();
+        let known = seen.get(key);
+        if (known === undefined) {
+          seen.set(key, (known = seen.size));
+          corners.push(...point);
+          normals.push(...n);
+        }
+        indices.push(known);
+      }
+    }
+    tris += indices.length / 3;
+    const axis = (k: number) => corners.filter((_, i) => i % 3 === k);
+    return {
+      attributes: {
+        POSITION: add(corners, 3, {
+          min: [0, 1, 2].map((k) => Math.fround(Math.min(...axis(k)))),
+          max: [0, 1, 2].map((k) => Math.fround(Math.max(...axis(k)))),
+        }),
+        NORMAL: add(normals, 3),
+        COLOR_0: add(new Array(corners.length).fill(0.95), 3),
+      },
+      indices: add(indices, 1),
+      material,
+    };
+  });
+  const json = Buffer.from(
+    JSON.stringify({
+      asset: { generator: "sidereal industry items", version: "2.0" },
+      scene: 0,
+      scenes: [{ name: "Scene", nodes: [2] }],
+      nodes: [
+        { name: `${name}.body`, mesh: 0 },
+        { name: "socket.grip" },
+        { name: `item.${name}`, children: [0, 1] },
+      ],
+      materials: used.map((slot) => {
+        const [key, family, metallicFactor, roughnessFactor] = SLOTS[slot];
+        return {
+          name: `slot:${slot}@orion`,
+          extras: { crew_slot: key, crew_family: family },
+          pbrMetallicRoughness: {
+            baseColorFactor: [...linear(colours[slot]!), 1],
+            metallicFactor,
+            roughnessFactor,
+          },
+        };
+      }),
+      meshes: [{ name: `${name}.body`, primitives }],
+      accessors,
+      bufferViews,
+      buffers: [{ byteLength: size }],
+    }),
+  );
+  const text = Buffer.concat([
+    json,
+    Buffer.alloc((4 - (json.length % 4)) % 4, " "),
+  ]);
+  const head = Buffer.alloc(20),
+    middle = Buffer.alloc(8);
+  head.write("glTF", 0, "latin1");
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(28 + text.length + size, 8);
+  head.writeUInt32LE(text.length, 12);
+  head.write("JSON", 16, "latin1");
+  middle.writeUInt32LE(size, 0);
+  middle.write("BIN\0", 4, "latin1");
+  return { file: Buffer.concat([head, text, middle, ...chunks]), tris };
+}
+
+await MeshoptSimplifier.ready;
+const catalog = JSON.parse(readFileSync(CATALOG, "utf8"));
+for (const [id, goods] of Object.entries(GOODS)) {
+  const name = `part_${id.replace(/-/g, "_")}`,
+    near = source(id, goods);
+  const write = (end: string, soup: Soup) => {
+    const { file, tris } = glb(name, soup, goods.colours);
+    writeFileSync(resolve(FOLDER, `field/${name}${end}`), file);
+    return {
+      file: `field/${name}${end}`,
+      sha256: createHash("sha256").update(file).digest("hex"),
+      bytes: file.length,
+      tris,
+    };
+  };
+  const files = {
+    lod0: write(".glb", near),
+    lod1: write(".lod1.glb", simpler(near, goods.far)),
+  };
+  const colour = (slot: Slot) => goods.colours[slot] ?? goods.colours.dark;
+  catalog.items[`item.${name}`] = {
+    files,
+    palette: {
+      ...catalog.items["item.part_alloy_sheet"].palette,
+      ...Object.fromEntries(
+        (Object.keys(SLOTS) as Slot[]).map((s) => [SLOTS[s][0], colour(s)]),
+      ),
+    },
+    families: catalog.items["item.part_alloy_sheet"].families,
+    fixedGlow: true,
+  };
+  console.log(name, files.lod0.tris, "and", files.lod1.tris, "triangles");
+}
+writeFileSync(CATALOG, JSON.stringify(catalog, undefined, 2) + "\n");

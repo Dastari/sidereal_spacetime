@@ -17,8 +17,10 @@ import {
 // is read here, so the server module does not pull in the presentation helpers of crew-items.ts.
 import handheldCatalog from "./crew-items-r001.json";
 import { AMMO_ITEM_DEFINITIONS, AMMO_ITEM_IDS } from "./weapon-ammunition";
+import { FACTORY_GOODS_DEFINITIONS } from "./factory-goods";
 import { REPAIR_RECIPES } from "./industry-core";
 import { GUN_ITEMS, gunIconUrl } from "./gun-items";
+import { FACTION_UNIQUES, UNIQUE_FACTIONS } from "./faction-uniques";
 import { LEGENDARY_GUNS } from "./legendary-guns";
 import { MILITARY_GUNS } from "./military-guns";
 import { MEDKIT_KINDS } from "./medkits";
@@ -439,6 +441,7 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
   ...MEDKIT_DEFINITIONS,
   ...AMMO_ITEM_DEFINITIONS,
   ...REPAIR_STOCK_DEFINITIONS,
+  ...FACTORY_GOODS_DEFINITIONS,
   ...PROVISION_DEFINITIONS,
   ...CHARACTER_ARMOR_DEFINITIONS,
   ...CREW_WARDROBE_DEFINITIONS,
@@ -455,6 +458,12 @@ export const OPERATOR_ITEM_KITS: Readonly<Record<string, readonly string[]>> = {
     (g) => g.art === "military-guns-r002",
   ).map((g) => g.id),
   "unique-guns": LEGENDARY_GUNS.map((g) => g.id),
+  ...Object.fromEntries(
+    Object.keys(UNIQUE_FACTIONS).map((faction) => [
+      `uniques-${faction}`,
+      FACTION_UNIQUES.filter((g) => g.faction === faction).map((g) => g.id),
+    ]),
+  ),
   medical: ["medkit-ampoule", "medkit", "medkit-cuff"],
   "ship-missiles": Array<string>(8).fill(shipAmmoItemId("missile-std")),
   "weapons-and-tools": HANDHELD_DEFINITIONS.map((d) => d.id),

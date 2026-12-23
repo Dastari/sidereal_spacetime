@@ -40,6 +40,8 @@ const VIEWS = {
   hip: [0.72, 1.36, 3.2, 0.95],
   // From the front on the left, where the free hand works.
   hand: [-2.35, 1.4, 2.8, 1.08],
+  // A production line in the hold of a ship (--query line=bastion-iron).
+  line: [0.5, 0.6, 14, 0.6],
   game: undefined,
 };
 const W1 = 4.8,
@@ -83,6 +85,14 @@ const ROUTES = {
     [1, { vy: S1, sprinting: true }],
     [0.6, { aim: 0 }],
     [0.6, { vy: W1, aim: 0 }],
+  ],
+  // Past a production line and back to its smelter (--query line=bastion-iron).
+  line: [
+    [1.5, rest],
+    [2.5, { vy: T1 }],
+    [2, rest],
+    [2.5, { vy: -T1 }],
+    [1.5, rest],
   ],
   // Up to 16 degrees above level, on the spot and then on the move.
   "aim-up": [

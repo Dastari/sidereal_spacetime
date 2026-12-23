@@ -277,6 +277,17 @@ function registry(scene: Scene) {
   return entries;
 }
 
+const budgetedLights = new WeakSet<Light>();
+/** Lamps in rooms a visitor is not shown. The shared budget must not spend a light on them. */
+const hiddenLights = new WeakSet<Light>();
+/** Returns false for a light this module does not switch; its owner must do it. */
+export function hideAssetLight(light: Light, hidden: boolean): boolean {
+  if (!budgetedLights.has(light)) return false;
+  if (hidden) hiddenLights.add(light);
+  else hiddenLights.delete(light);
+  return true;
+}
+
 /** Called by the existing scene budget; no private selection or camera priority. */
 export function getAuthoredAssetLightSources(
   scene: Scene,
@@ -293,6 +304,7 @@ export function getAuthoredAssetLightSources(
       source.enabled() &&
       parent.isEnabled() &&
       !light.isDisposed() &&
+      !hiddenLights.has(light) &&
       hasVisibleReceiver(light.includedOnlyMeshes);
     source.eligible = eligible;
     refresh(parent);
@@ -359,6 +371,7 @@ export function createAuthoredAssetLighting(
     light.shadowEnabled = false;
     light.includedOnlyMeshes = receivers;
     light.setEnabled(false);
+    budgetedLights.add(light);
     const source: RegisteredSource = {
       light,
       parent: lightParent,

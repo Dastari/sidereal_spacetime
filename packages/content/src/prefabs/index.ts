@@ -12,6 +12,13 @@ import { FEDERATION_FLEET } from "./federation-fleet";
 import { top } from "./builders";
 import { FED_SENTINEL } from "./sentinel";
 export { FED_SENTINEL };
+import { WATCH_SHIPS } from "./common-watch";
+export {
+  CW_CUTTER,
+  CW_PATROL,
+  SHIP_LIGHT_BARS,
+  WATCH_SHIPS,
+} from "./common-watch";
 export {
   FEDERATION_FLEET,
   FEDERATION_FLEET_ACCESS,
@@ -66,5 +73,7 @@ export function prefabById(
     return BASTION_REPAIR_FIT;
   // Range emplacements resolve for remote rendering without joining the player fleet.
   if (id === FED_SENTINEL.id) return FED_SENTINEL;
-  return PREFAB_SHIPS.find((p) => p.id === id);
+  const named = (p: ShipPrefabDocumentV1) => p.id === id;
+  // The Watch's own ships resolve the same way, outside the player fleet too.
+  return PREFAB_SHIPS.find(named) ?? WATCH_SHIPS.find(named);
 }

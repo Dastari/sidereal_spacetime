@@ -7,7 +7,10 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import type { MACHINE_CLIPS } from "@sidereal/content/factory";
+import {
+  machineModelPath,
+  type MACHINE_CLIPS,
+} from "@sidereal/content/factory";
 import type { MachineSpot } from "@sidereal/sim/conveyor-layout";
 import type { PlantStatus } from "@sidereal/sim/factory-floor";
 import { applySurfaceFinish, type SurfaceFamily } from "../molded-plastic";
@@ -41,6 +44,7 @@ export function clipFor(status: PlantStatus): Clip {
       return "processing";
     case "cooling":
     case "fuel":
+    case "damaged":
       return "error";
     case "power":
     case "off":
@@ -62,7 +66,7 @@ export async function createMachine(
   /** Moves the whole hall. */
   hall?: TransformNode,
 ) {
-  const path = `industry/r004/${spot.facility}/${theme}-${spot.size}.glb`;
+  const path = machineModelPath(spot.facility, theme, spot.size);
   const cache = containers.get(scene) ?? new Map();
   containers.set(scene, cache);
   if (!cache.has(path))

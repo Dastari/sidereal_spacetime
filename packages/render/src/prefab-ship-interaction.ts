@@ -572,6 +572,8 @@ export function createPrefabObjectPicker(
   shipRoot: TransformNode,
   binding: PrefabShipBinding,
   isDeckView: () => boolean,
+  /** Ship-local place an object stands at: false while a visitor is not shown its room. */
+  isShown: (x: number, y: number, door: boolean) => boolean = () => true,
 ) {
   const origin = prefabOrigin(binding.doc);
   const objects = prefabShipObjects(
@@ -631,6 +633,12 @@ export function createPrefabObjectPicker(
       },
     };
   })();
+  const shown = ({ object, box }: (typeof objects)[number]) =>
+    isShown(
+      (box.min.x + box.max.x) / 2,
+      -(box.min.z + box.max.z) / 2,
+      object.id.startsWith("door:"),
+    );
   let hoverId: string | undefined;
   let selectedId: string | undefined;
   let selectedDeck: boolean | undefined;
@@ -690,6 +698,7 @@ export function createPrefabObjectPicker(
     for (let i = 0; i < objects.length; i++) {
       const entry = objects[i];
       if (!inView(entry.object, deck)) continue;
+      if (deck && !shown(entry)) continue;
       const t = rayBox(localOrigin, localDir, entry.box);
       // Doors are thin slabs; prefer any object whose box the ray actually enters first.
       if (t !== undefined && t < bestT) {
@@ -719,8 +728,17 @@ export function createPrefabObjectPicker(
     select(id: string | undefined) {
       if (id === selectedId && (!id || isDeckView() === selectedDeck)) return;
       selectedDeck = isDeckView();
+      const hit = objects.find((o) => o.prefixedId === id);
+      if (hit && selectedDeck && !shown(hit)) id = undefined;
       selectedId = id?.startsWith(PREFAB_OBJECT_PREFIX) ? id : undefined;
       selected.show(selectedId);
+    },
+    /** Drop the outline of an object whose room has just been hidden. */
+    refreshSelection() {
+      const hit = objects.find((o) => o.prefixedId === selectedId);
+      if (!hit || !selectedDeck || shown(hit)) return;
+      selectedId = undefined;
+      selected.show(undefined);
     },
     preview(id: string, refresh: () => void) {
       return id === selectedId ? selected.portrait(refresh) : undefined;

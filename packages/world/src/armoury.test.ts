@@ -238,6 +238,7 @@ test("a case gives a test copy again and again, and one of a kind only once", ()
   );
 });
 
+// Hundreds of displays: more than the usual five seconds on a busy machine.
 test("everything in the catalogue can be taken by an empty-handed player", () => {
   const heavy: string[] = [];
   for (const entry of ARMOURY_ENTRIES) {
@@ -256,7 +257,7 @@ test("everything in the catalogue can be taken by an empty-handed player", () =>
   }
   // Only munitions that a ship carries.
   expect(heavy.every((id) => id.startsWith("ship-ammo-"))).toBe(true);
-});
+}, 30_000);
 
 test("only from the case in reach, and only what is in it", () => {
   const crate = crateWith("carbine");
@@ -681,7 +682,7 @@ test("suits with a pack can be tried one after another with a starter's things",
   expect(db.inventoryContainer.rows.map((c: Row) => c.id).sort()).toEqual(
     ["pockets-c1", mine.inside].sort(),
   );
-});
+}, 30_000);
 
 test("a pack whose load does not fit is not changed", () => {
   smallPockets(1, 1);

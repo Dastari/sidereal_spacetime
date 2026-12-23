@@ -496,4 +496,62 @@ describe("interior visibility engine (@sidereal/sim/interior-visibility)", () =>
     });
     expect(vis.isPointVisible(6, 2)).toBe(true);
   });
+
+  it("shows one room through glass and never the room behind that one", () => {
+    const layout = makeStationLayout();
+    const glass = {
+      id: "window-north",
+      a: [1, 4] as [number, number],
+      b: [3, 4] as [number, number],
+      kind: "glazed" as const,
+    };
+    const graph = compileDeckVisibilityGraph(layout, "deck-0", {
+      transparentPortals: [glass],
+      glassDoorIds: new Set(["door-shop-a"]),
+    });
+    const from = (x: number, y: number, open: string[] = []) =>
+      computeInteriorVisibility(graph, {
+        observerX: x,
+        observerY: y,
+        openDoorIds: new Set(open),
+        mode: "visitor_scoped",
+      });
+
+    // A shut glass door still shows the shop, a shut steel door still hides the vault.
+    const concourse = from(1, 1);
+    expect(concourse.isRoomVisible("shop-a")).toBe(true);
+    expect(concourse.isRoomVisible("vault")).toBe(false);
+    // The window shows the wing that the L-corner used to hide.
+    expect(concourse.isRoomVisible("north-west-wing")).toBe(true);
+
+    // From inside the shop the glass door shows the concourse and stops there: neither the open
+    // passage nor the window beyond it carries the view further.
+    const shop = from(2, -2);
+    expect([...shop.visibleRoomIds].sort()).toEqual([
+      "concourse-west",
+      "shop-a",
+    ]);
+    // Opening the same door is a normal open way again.
+    const opened = from(2, -2, ["door-shop-a"]);
+    expect(opened.isRoomVisible("concourse-west")).toBe(true);
+    expect(opened.isRoomVisible("north-west-wing")).toBe(true);
+  });
+
+  it("walks on through a room that has both a window and an open door", () => {
+    const layout = makeStationLayout();
+    // Glass beside the open passage between the two concourse rooms.
+    const graph = compileDeckVisibilityGraph(layout, "deck-0", {
+      transparentPortals: [
+        { id: "pane", a: [4, 0.5], b: [4, 1.5], kind: "glazed" },
+      ],
+    });
+    const vis = computeInteriorVisibility(graph, {
+      observerX: 1,
+      observerY: 1,
+      openDoorIds: new Set(),
+      mode: "visitor_scoped",
+    });
+    expect(vis.isRoomVisible("concourse-east")).toBe(true);
+    expect(vis.isRoomVisible("north-corridor")).toBe(true);
+  });
 });

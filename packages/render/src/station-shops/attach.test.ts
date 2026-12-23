@@ -89,6 +89,43 @@ it("fills the shop the player looks into, and nothing they cannot see", async ()
   expect(goods("guns").some((m) => m.name.endsWith(`:${display.id}`))).toBe(
     false,
   );
+  // Far away the room goes, and the goods with it. When the room is built again
+  // the shop is filled before anybody looks into it.
+  shops.stock([]);
+  const walk = async (
+    deck: number,
+    [x, y]: readonly number[],
+    seconds = 30,
+  ) => {
+    for (let i = 0; i < seconds * 10; i++) {
+      view.update({
+        deck,
+        player: [x!, y!],
+        toCamera: [0, -1],
+        people: [{ deck, x: x!, y: y! }],
+        dt: 0.1,
+      });
+      shops.look(deck, [x!, y!]);
+    }
+    await shops.ready();
+  };
+  const desk = wingToStation(wing, layout.desks[0]!.at);
+  await walk(2, desk);
+  const full = goods("guns").length,
+    keepers = () => hired.filter((shop) => shop === "weapons").length;
+  expect(full).toBeGreaterThan(20);
+  expect(keepers()).toBe(1);
+  const far = plan.rooms.find(({ id }) => id === "hq")!;
+  await walk(far.deck, [
+    (far.rect[0] + far.rect[2]) / 2,
+    (far.rect[1] + far.rect[3]) / 2,
+  ]);
+  expect(view.rooms.node(layout.rooms[0]!)).toBeUndefined();
+  expect(goods("guns")).toEqual([]);
+  await walk(2, desk);
+  expect(goods("guns")).toHaveLength(full);
+  expect(keepers()).toBe(2);
+
   shops.dispose();
   expect(goods("guns")).toEqual([]);
   view.dispose();

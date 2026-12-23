@@ -18,6 +18,7 @@ import {
 import { armouryOf, fixtureSide } from "@sidereal/sim/station-armoury";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { DbConnection, tables } from "../packages/net/src/generated";
+import { factorySmoke, shipFactorySmoke } from "./factory-smoke";
 import { STARTER_CATALOG, STARTER_PREFAB_ID } from "./native-starter-smoke";
 import { operatorCall, operatorSql } from "./smoke-operator";
 import {
@@ -43,7 +44,7 @@ const order = {
   returns: "never",
 };
 
-async function subscribeArena(p: StationPlayer, wait: Wait) {
+export async function subscribeArena(p: StationPlayer, wait: Wait) {
   let ready = false;
   p.c
     .subscriptionBuilder()
@@ -61,7 +62,7 @@ async function subscribeArena(p: StationPlayer, wait: Wait) {
     ]);
   await wait(() => ready, p.name + " reads the arena");
 }
-async function arm(p: StationPlayer, definitionId: string, wait: Wait) {
+export async function arm(p: StationPlayer, definitionId: string, wait: Wait) {
   await p.c.reducers.claimStarterKit({});
   const item = () =>
     [...p.c.db.ownInventoryItems.iter()].find(
@@ -425,7 +426,9 @@ export async function arenaSmoke(
 
 // ------------------------------------------------------------- on its own
 
-if (process.argv[1]?.endsWith("drone-smoke.ts")) {
+// Not awaited here: `watch-smoke` imports this file and would wait for it.
+if (process.argv[1]?.endsWith("drone-smoke.ts")) void alone();
+async function alone() {
   const host = process.env.SIDEREAL_SMOKE_URL!,
     database = process.env.SIDEREAL_SMOKE_DATABASE!;
   if (!database.endsWith("-smoke") || new URL(host).port === "3100")
@@ -461,13 +464,15 @@ if (process.argv[1]?.endsWith("drone-smoke.ts")) {
   };
   const operator: Operator = (reducer, ...args) =>
     operatorCall(host, database, reducer, ...args);
-  operator(
-    "operator_set_starter_prefab",
-    JSON.stringify(`arena-starter-${Date.now()}`),
-    JSON.stringify(STARTER_PREFAB_ID),
-    JSON.stringify(STARTER_CATALOG.revision),
-    "false",
-  );
+  const starter = (prefabId: string) =>
+    operator(
+      "operator_set_starter_prefab",
+      JSON.stringify(`arena-starter-${Date.now()}`),
+      JSON.stringify(prefabId),
+      JSON.stringify(STARTER_CATALOG.revision),
+      "false",
+    );
+  starter(STARTER_PREFAB_ID);
   const put = (id: string, x: number, y: number) =>
     operatorSql(
       host,
@@ -475,9 +480,24 @@ if (process.argv[1]?.endsWith("drone-smoke.ts")) {
       `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${id}'`,
     );
   if (process.argv[2] === "load") await load(client, wait, operator, put, host);
-  else if (process.argv[2] === "short") {
+  else if (process.argv[2] === "factory") {
+    // `factory again`: the station of an earlier run is still there.
+    console.log(
+      await shipFactorySmoke(client, wait, operator, starter, () =>
+        starter(STARTER_PREFAB_ID),
+      ),
+    );
+    if (process.argv[3] !== "again") await stationSmoke(client, wait, operator);
+    console.log(
+      await factorySmoke(client, wait, operator, (query) =>
+        operatorSql(host, database, query),
+      ),
+    );
+  } else if (process.argv[2] === "short") {
     await stationSmoke(client, wait, operator);
     console.log(await arenaSmoke(client, wait, operator, put));
+    const { watchSmoke } = await import("./watch-smoke");
+    console.log(await watchSmoke(client, wait, operator, put));
   } else
     console.log(await droneSmoke(client, wait, operator, put, process.argv[2]));
   process.exit(0);

@@ -441,11 +441,11 @@ export const ITEM_PRESENTATION: Readonly<
   "resource-canister": { rarity: "common" },
 };
 /** Arsenal ids name their set (`wardrobe-epic-…`, `wardrobe-legend-…`) or end in
- * their quality. A superior piece is an ordinary one with epic statistics. The `legend-…` guns are
- * Uniques: one design from one source, always of epic quality. Their live ids keep the old word. */
+ * their quality. A superior piece is an ordinary one with epic statistics. The `legend-…` and
+ * `unique-…` guns are Uniques: one design from one source, always of epic quality. Their live ids keep the old word. */
 function arsenalRarity(definitionId: string): ItemRarity | undefined {
   if (definitionId.startsWith("wardrobe-legend-")) return "legendary";
-  if (/^(wardrobe-epic|legend)-/.test(definitionId)) return "epic";
+  if (/^(wardrobe-epic|legend|unique)-/.test(definitionId)) return "epic";
   const quality = /^wardrobe-.+-(uncommon|rare|superior)$/.exec(
     definitionId,
   )?.[1];

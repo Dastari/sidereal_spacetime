@@ -173,6 +173,9 @@ class PrepareAppTests(unittest.TestCase):
             self.skipTest("runtime assets not exported in this checkout")
         for entry in PUBLISHED_RUNTIME:
             self.assertTrue((runtime / entry).exists(), f"allowlisted entry missing: {entry}")
+        # The client build writes this one itself, so it is not in the published tree.
+        built = re.search(r'GAME_FILES = "assets/([^"]+)"',
+                          (ROOT / "scripts/game-files.ts").read_text()).group(1)
         unresolved = set()
         for base in ("apps/client/src", "apps/dashboard/src", "packages"):
             for source in (ROOT / base).rglob("*.ts*"):
@@ -183,6 +186,8 @@ class PrepareAppTests(unittest.TestCase):
                     if "${" in url:
                         continue
                     relative = url.split("?")[0].split("#")[0][len("/assets/"):]
+                    if relative == built:
+                        continue
                     if not any(relative == e or relative.startswith(e.rstrip("/") + "/") or
                                relative.rstrip("/") == e for e in PUBLISHED_RUNTIME):
                         unresolved.add(f"{source.relative_to(ROOT)}: {url}")

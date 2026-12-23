@@ -2,8 +2,8 @@
 /**
  * Run weapon-feel.ts in headless Chrome (software WebGL, 127.0.0.1 only).
  *   node weapon-feel-capture.mjs --web BUILD --out DIR --jobs jobs.json [--port 5491] [--size 1280x540]
- *   [--page weapon-surfaces | station-arena | seats], the last with --data its recorded fight.
- * jobs: [{ "kind": "play" | "stills" | "measure", "clip", "take", "mode", "options" | "times" | "frames" }]
+ *   [--page weapon-surfaces | station-arena | seats], station-arena with --data its recorded fight.
+ * jobs: [{ "kind": "play" | "stills" | "patrol" | "measure", "clip", "take", "mode", "options" | "times" | "frames" }]
  * Frames go to DIR/frames/<clip>/NNNN.jpg, clips to DIR/<clip>.mp4 at 60 fps, numbers to stdout.
  */
 import { execFileSync } from "node:child_process";
@@ -156,8 +156,8 @@ for (const job of jobs) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const result =
-    job.kind === "stills"
-      ? await call("stills", job.clip, job.take, job.times)
+    job.kind === "stills" || job.kind === "patrol"
+      ? await call(job.kind, job.clip, job.take, job.times)
       : await call("play", job.clip, job.take, job.mode, job.options ?? {});
   if (job.kind === "play")
     execFileSync("ffmpeg", [

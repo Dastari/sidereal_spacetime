@@ -148,6 +148,8 @@ export async function createFederationFleetAccessDoors(
       ordinary?.setView(view);
       authored.setEnabled(true);
     },
+    setShown: (shown: ((x: number, y: number) => boolean) | undefined) =>
+      ordinary?.setShown(shown),
     update(input: DoorUpdate) {
       ordinary?.update(input);
       authored.update(

@@ -86,7 +86,7 @@ function starved(v: MachineView): MachineStop {
   const name = inSentence(need.item.name);
   const have = need.count + need.staged;
   const short = need.batch - have;
-  if (v.size === "sm") {
+  if (v.size === "sm" && !linkFor(v, "in", need.item.id)) {
     // One slot: what is left in it can block the ingredient that is missing.
     if (v.loaded && v.loaded.item.id !== need.item.id)
       return {
@@ -142,7 +142,7 @@ function full(v: MachineView): MachineStop {
   const tone = "warning";
   const kept = v.leftover ?? v.output;
   const name = inSentence(kept.item.name);
-  if (v.size === "sm")
+  if (v.size === "sm" && !linkFor(v, "out", kept.item.id))
     return v.leftover
       ? {
           tone,
