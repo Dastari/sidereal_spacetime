@@ -5,7 +5,12 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Scene } from "@babylonjs/core/scene";
 import { prefabMountArcs } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import {
+  BASTION_REPAIR_FIT,
+  FED_SENTINEL,
+  PREFAB_SHIPS,
+  WATCH_SHIPS,
+} from "@sidereal/content/prefabs";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { afterAll, expect, it } from "vitest";
 import { gunKitPiece, gunMuzzles, SHIP_GUN_FOOT_M } from "../gun-kit/pieces";
@@ -119,48 +124,72 @@ it("leaves a gun without power as it stands and lets its barrels sink", () => {
   expect(tip().subtract(aimed).length()).toBeCloseTo(0);
 });
 
-it("raises every gun whose barrels sweep over another gun", () => {
+it("knows every gun whose barrels sweep over equipment beside it", () => {
   const catalog = defaultPrefabComponentCatalog(),
     met = new Set<string>();
-  for (const doc of PREFAB_SHIPS) {
+  for (const doc of [
+    ...PREFAB_SHIPS,
+    ...WATCH_SHIPS,
+    FED_SENTINEL,
+    BASTION_REPAIR_FIT,
+  ]) {
     const arcs = new Map(
         prefabMountArcs(doc, catalog).map((arc) => [arc.mount, arc]),
       ),
-      guns = prefabShipObjects(doc, catalog).flatMap((row) => {
-        const kit = gunKitPiece(row.componentId ?? "");
-        if (row.attach !== "top" || !kit) return [];
-        const arc = arcs.get(row.sourceId),
-          half = (row.max[0] - row.min[0]) / 2;
-        return [
-          {
-            mount: row.sourceId,
-            at: arc?.at ?? [row.min[0] + half, (row.min[1] + row.max[1]) / 2],
-            roof: row.min[2],
-            turns: arc?.kind === "turret" && !!kit.pivot,
-            // The deck gun of its size: how far its body and its barrels reach.
-            body: { sm: 0.7, md: 1.2, lg: 1.8 }[
-              row.componentId!.split(".")[1] as "sm" | "md" | "lg"
-            ],
-            tip: -gunMuzzles(row.componentId!)[0]![2],
-          },
-        ];
-      });
-    for (const a of guns)
-      for (const b of guns)
-        if (
-          a !== b &&
-          a.turns &&
-          a.roof === b.roof &&
-          a.body >= b.body &&
-          Math.hypot(a.at[0]! - b.at[0]!, a.at[1]! - b.at[1]!) < a.tip + b.body
-        )
-          met.add(`${doc.id} ${a.mount}`);
+      rows = prefabShipObjects(doc, catalog);
+    for (const gun of rows) {
+      const kit = gunKitPiece(gun.componentId ?? "");
+      if (gun.attach !== "top" || !kit?.pivot) continue;
+      const arc = arcs.get(gun.sourceId),
+        [x, y] = arc?.at ?? [
+          (gun.min[0]! + gun.max[0]!) / 2,
+          (gun.min[1]! + gun.max[1]!) / 2,
+        ],
+        muzzles = gunMuzzles(gun.componentId!),
+        tip = -muzzles[0]![2],
+        wide = Math.max(...muzzles.map((m) => Math.abs(m[0]))) + 0.25,
+        // Underside of the barrels, without a raised plate.
+        low = gun.min[2]! + SHIP_GUN_FOOT_M + muzzles[0]![1] - 0.3,
+        first = (gun.max[1]! - gun.min[1]!) / 2,
+        turns = arc?.kind === "turret";
+      for (const other of rows) {
+        if (other === gun || other.max[2]! <= low || other.min[2]! > low + 0.8)
+          continue;
+        let hit = false;
+        for (let step = 0; step < (turns ? 72 : 1) && !hit; step++) {
+          const angle = (arc?.boresightRad ?? 0) + (step * Math.PI) / 36,
+            c = Math.cos(angle),
+            s = Math.sin(angle);
+          for (let along = first; along <= tip && !hit; along += 0.1)
+            for (const side of [-wide, 0, wide]) {
+              const px = x! + c * along - s * side,
+                py = y! + s * along + c * side;
+              hit ||=
+                px > other.min[0]! &&
+                px < other.max[0]! &&
+                py > other.min[1]! &&
+                py < other.max[1]!;
+            }
+        }
+        if (hit) met.add(`${doc.id} ${gun.sourceId} > ${other.componentId}`);
+      }
+    }
   }
-  expect([...met]).toEqual(["rj.l.maw guns"]);
-  for (const at of met) {
-    const [design, mount] = at.split(" ") as [string, string];
-    expect(gunPlinth(design, mount)).toBeGreaterThan(0.6);
-  }
+  // Boxes are larger than the models, so each pair here was measured with the models.
+  expect([...met].sort()).toEqual([
+    // The fixed laser passes beside the beacon.
+    "au.l.cathedral lance-s > relay-beacon.md",
+    // The drone bay of the repair version.
+    "fed.l.bastion flak > drone-bay.lg",
+    // Both guns clear each other because the autocannon stands higher.
+    "rj.l.maw flak > autocannon.lg",
+    "rj.l.maw guns > flak-cannon.md",
+    "rj.l.maw guns > missile-pod.lg",
+    "rj.s.jackal flak > autocannon.md",
+  ]);
+  expect(gunPlinth("rj.l.maw", "guns")).toBe(1.8);
+  expect(gunPlinth("fed.l.bastion", "flak")).toBe(0.3);
+  expect(gunPlinth("rj.s.jackal", "flak")).toBe(0.45);
   expect(gunPlinth("fed.s.wren", "guns")).toBe(0);
   const plate = raisePlate(
     { positions: [1, 0, 1, 1, SHIP_GUN_FOOT_M, 1], normals: [], indices: [] },
