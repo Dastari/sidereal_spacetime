@@ -16,7 +16,7 @@ import {
   neonStrokes,
   type NeonStrokes,
 } from "@sidereal/content/station-neon-strokes";
-import { signColor } from "./quads";
+import { frontOnly, signColor } from "./quads";
 import { createWallParts, type WallPart, type WallState } from "./wall-parts";
 
 /**
@@ -155,7 +155,7 @@ export function createNeonMaterials(scene: Scene, glow: NeonGlow) {
   halo.diffuseTexture = glow.texture;
   halo.alphaMode = Constants.ALPHA_ADD;
   halo.alpha = 0.999;
-  halo.backFaceCulling = false;
+  frontOnly(halo, scene);
   halo.disableDepthWrite = true;
   return { tube, halo };
 }
