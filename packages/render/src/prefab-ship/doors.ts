@@ -241,6 +241,23 @@ export interface DoorUpdate {
   fields?: ReadonlySet<string>;
 }
 
+/** Where a door is going, 0 closed to 1 open. */
+export function doorTarget(spec: PrefabDoorSpec, input: DoorUpdate): number {
+  const actuated = input.logic?.get(spec.id);
+  if (actuated !== undefined) return actuated ? 1 : 0;
+  const near = (bodies: readonly { x: number; y: number }[], metres: number) =>
+    bodies.some(
+      (b) => Math.hypot(b.x - spec.center[0], b.y - spec.center[1]) < metres,
+    );
+  if (spec.airlock)
+    return near(input.cyclingBodies ?? [], REMOTE_CYCLE_RADIUS_M)
+      ? 1
+      : input.cycle?.airlockId === spec.id
+        ? airlockOuterTarget(input.cycle, input.nowMs * 1000)
+        : 0;
+  return !spec.exterior && near(input.actors, DOOR_APPROACH_M) ? 1 : 0;
+}
+
 type View = "deck" | "flight";
 interface Part {
   slot: ShipKitSlot;
@@ -472,6 +489,13 @@ function leafParts(
 // wall pocket. Retain the transform of each part by door, independent of those
 // offsets. Only the selected door reads them for its outline and portrait.
 const leafPoses = new WeakMap<Mesh, Map<string, Matrix[]>>();
+export function rememberDoorPose(mesh: Mesh, id: string, pose: Matrix) {
+  const byDoor = leafPoses.get(mesh) ?? new Map<string, Matrix[]>();
+  leafPoses.set(mesh, byDoor);
+  const poses = byDoor.get(id);
+  if (poses) poses.push(pose);
+  else byDoor.set(id, [pose]);
+}
 export function doorInstancePoses(mesh: Mesh, id: string) {
   return leafPoses.get(mesh)?.get(id);
 }
@@ -566,12 +590,7 @@ export function createPrefabDoors(
           if (!pose) {
             pose = Matrix.Zero();
             d.poses.push(pose);
-            const source = meshFor(p.slot);
-            const byDoor = leafPoses.get(source) ?? new Map<string, Matrix[]>();
-            leafPoses.set(source, byDoor);
-            const pieces = byDoor.get(spec.id) ?? [];
-            pieces.push(pose);
-            byDoor.set(spec.id, pieces);
+            rememberDoorPose(meshFor(p.slot), spec.id, pose);
           }
           let u = center + (pressure ? side * p.u : p.u);
           let width = p.w;
@@ -659,31 +678,9 @@ export function createPrefabDoors(
       rebuild();
     },
     update(input: DoorUpdate) {
-      const nowMicros = input.nowMs * 1000;
       for (const d of doors) {
-        const { spec } = d;
-        let target = 0;
-        const actuated = input.logic?.get(spec.id);
-        if (actuated !== undefined) target = actuated ? 1 : 0;
-        else if (spec.airlock) {
-          if (input.cycle?.airlockId === spec.id)
-            target = airlockOuterTarget(input.cycle, nowMicros);
-          for (const b of input.cyclingBodies ?? [])
-            if (
-              Math.hypot(b.x - spec.center[0], b.y - spec.center[1]) <
-              REMOTE_CYCLE_RADIUS_M
-            )
-              target = 1;
-        } else if (!spec.exterior) {
-          for (const a of input.actors)
-            if (
-              Math.hypot(a.x - spec.center[0], a.y - spec.center[1]) <
-              DOOR_APPROACH_M
-            )
-              target = 1;
-        }
-        d.target = target;
-        const next = stepDoor(d.open, target, input.dt);
+        d.target = doorTarget(d.spec, input);
+        const next = stepDoor(d.open, d.target, input.dt);
         if (next !== d.open) {
           d.open = next;
           dirty = true;

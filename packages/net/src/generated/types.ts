@@ -3674,6 +3674,21 @@ export const ShipComponentDamageStatus = __t.object("ShipComponentDamageStatus",
 });
 export type ShipComponentDamageStatus = __Infer<typeof ShipComponentDamageStatus>;
 
+export const ShipCover = __t.object("ShipCover", {
+  key: __t.string(),
+  shipId: __t.string(),
+  kind: __t.string(),
+  itemId: __t.string(),
+  fittedMicros: __t.u64(),
+});
+export type ShipCover = __Infer<typeof ShipCover>;
+
+export const ShipCoversSeen = __t.object("ShipCoversSeen", {
+  shipId: __t.string(),
+  kinds: __t.string(),
+});
+export type ShipCoversSeen = __Infer<typeof ShipCoversSeen>;
+
 export const ShipDefense = __t.object("ShipDefense", {
   shipId: __t.string(),
   pilotId: __t.string(),
@@ -6023,6 +6038,9 @@ export type VisibleShieldImpacts = __Infer<typeof VisibleShieldImpacts>;
 
 export const VisibleShipBarrels = __t.object("VisibleShipBarrels", {});
 export type VisibleShipBarrels = __Infer<typeof VisibleShipBarrels>;
+
+export const VisibleShipCovers = __t.object("VisibleShipCovers", {});
+export type VisibleShipCovers = __Infer<typeof VisibleShipCovers>;
 
 export const VisibleShipDescriptions = __t.object("VisibleShipDescriptions", {});
 export type VisibleShipDescriptions = __Infer<typeof VisibleShipDescriptions>;

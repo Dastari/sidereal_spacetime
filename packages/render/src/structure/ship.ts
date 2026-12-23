@@ -1,0 +1,419 @@
+/**
+ * The structure of a ship in the game, built from layers (issue #509): hull, roof,
+ * walls, floors, lamps and windows as a few merged meshes for each view. The paint
+ * is in the vertex colours, so everything that reads a hull (the far versions, the
+ * shutters, a ship that runs dark, a room without air) works on it as on any other.
+ */
+import type { Scene } from "@babylonjs/core/scene";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import {
+  prefabOrigin,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+  type ShipThemeId,
+} from "@sidereal/content/ship-prefab";
+import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { buildStructure } from "@sidereal/sim/structure/build";
+import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import type {
+  StructureLamp,
+  StructureLayer,
+  StructureSlot,
+} from "@sidereal/sim/structure/layers";
+import type { DecalPlacement } from "@sidereal/sim/ship-dresser";
+import type { Playback } from "../orbital-motion";
+import { applySurfaceFinish, type SurfaceFamily } from "../molded-plastic";
+import { setMeshRole, type MeshRole } from "../mesh-roles";
+import {
+  bindCabinBounce,
+  tintCabinBounce,
+} from "../prefab-ship/orbital-bounce";
+import {
+  bindCabinLens,
+  type CabinLamp,
+} from "../prefab-ship/orbital-deck-light";
+import { roomLightingIndex } from "../prefab-ship/pressure-light";
+import { finishRow, ShipFinishes } from "../prefab-ship/ship-finishes";
+import { finishAlpha } from "../prefab-ship/ship-palette";
+import { drawLayers, type StructureHole } from "./draw";
+import { structureMarks } from "./marks";
+import { STRUCTURE_CUT } from "./switch";
+
+type Slot = StructureSlot;
+const FINISH: Record<Slot, SurfaceFamily> = {
+  // Large plates in gloss would show the lamps of the studio instead of their colour.
+  primary: "rubber",
+  secondary: "rubber",
+  accent: "rubber",
+  trim: "rubber",
+  metal: "rubber",
+  dark: "rubber",
+  emit_a: "emissive",
+  emit_b: "emissive",
+  glass: "glass",
+};
+type Kind = "floor" | "walls" | "hull" | "emit_a" | "emit_b" | "glass";
+interface Span {
+  /** First vertex. */
+  start: number;
+  layer: Pick<StructureLayer, "part" | "slot" | "zone">;
+  slot: Slot;
+  shade: number;
+}
+interface Part {
+  positions: number[];
+  normals: number[];
+  indices: number[];
+  shades: number[];
+  spans: Span[];
+  ranges: { object: string; role: string; from: number; inner: boolean }[];
+}
+const ROLE: Record<Kind, MeshRole> = {
+  floor: "floor",
+  walls: "wall",
+  hull: "hull",
+  emit_a: "wall",
+  emit_b: "wall",
+  glass: "hull",
+};
+
+const LAMP = 1.6,
+  /** How much stronger the thin lamps are in the glow. */
+  HALO = 4;
+/** Light of the lamps in a room, as the cool and the warm share of a vertex. */
+const REACH_M = 5,
+  LAMP_SHARE = 0.35,
+  /** Of the light from the ceiling. */
+  CEILING = { floor: 0.72, walls: 0.66 };
+function cabinWeights(
+  part: Part,
+  floor: boolean,
+  lamps: ReadonlyMap<string, readonly StructureLamp[]>,
+  [ox, oy]: readonly [number, number],
+) {
+  const { positions, normals, spans } = part,
+    out = new Float32Array((positions.length / 3) * 4);
+  spans.forEach(({ start, layer }, i) => {
+    const near = lamps.get(layer.zone) ?? [],
+      end = spans[i + 1]?.start ?? positions.length / 3;
+    for (let v = start; v < end; v++) {
+      const x = positions[v * 3]!,
+        y = positions[v * 3 + 1]!,
+        z = positions[v * 3 + 2]!,
+        [nx, ny, nz] = [
+          normals[v * 3]!,
+          normals[v * 3 + 1]!,
+          normals[v * 3 + 2]!,
+        ],
+        light = [0, 0];
+      for (const { at, watts, slot } of near) {
+        const dx = oy - at[1] - x,
+          dy = at[2] - y,
+          dz = ox - at[0] - z,
+          square = dx * dx + dy * dy + dz * dz,
+          edge = 1 - square / (REACH_M * REACH_M);
+        if (edge <= 0) continue;
+        const facing = (dx * nx + dy * ny + dz * nz) / Math.sqrt(square + 1e-6),
+          lit = facing * 0.75 + 0.25;
+        if (lit > 0)
+          light[slot === "emit_a" ? 0 : 1]! +=
+            (LAMP_SHARE * watts * lit * edge * edge) / (square + 1);
+      }
+      // Undersides and the foot of a wall get less light from above.
+      const ambient = floor
+        ? CEILING.floor
+        : CEILING.walls *
+          (0.63 + 0.37 * ny) *
+          (0.55 + 0.45 * Math.min(1, Math.max(0, y - 0.19) * 2.5));
+      out.set([light[0]!, light[1]!, 0, ambient], v * 4);
+    }
+  });
+  return out;
+}
+
+export interface ShipStructureView {
+  /** All of them carry `metadata.shipStructure`. */
+  meshes: readonly Mesh[];
+  /** Their share that shines by itself. */
+  lamps: readonly Mesh[];
+  /** Lamps in the rooms, for the light on what stands beside them. */
+  cabinLamps: readonly CabinLamp[];
+  setTheme(theme: ShipThemeId): void;
+  dispose(): void;
+}
+/** One view of a ship, in the ship's own frame (X starboard, Y up, Z aft). */
+export function createShipStructure(
+  scene: Scene,
+  parent: TransformNode,
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  view: "deck" | "flight",
+  options: {
+    theme?: ShipThemeId;
+    controls: Playback;
+    decals?: readonly DecalPlacement[];
+    deck?: number;
+    /** Places where a hit took cells away. */
+    holes?: readonly StructureHole[];
+  },
+): ShipStructureView {
+  const origin = prefabOrigin(doc),
+    [ox, oy] = origin,
+    inside = view === "deck",
+    { controls, deck = 0, holes } = options;
+  let theme = options.theme ?? doc.theme;
+  const input = structureOfShip(
+      { ...doc, theme },
+      catalog,
+      deck,
+      inside ? STRUCTURE_CUT : undefined,
+    ),
+    built = buildStructure({
+      ...input,
+      marks: structureMarks(options.decals ?? []),
+    }),
+    parts = new Map<Kind, Part>();
+  let current: StructureLayer | undefined;
+  const kindOf = (layer: StructureLayer, slot: Slot): Kind =>
+    slot === "emit_a" || slot === "emit_b"
+      ? slot
+      : layer.role === "glass"
+        ? "glass"
+        : layer.zone === "outside"
+          ? "hull"
+          : layer.part.startsWith("floor.")
+            ? "floor"
+            : "walls";
+  drawLayers(
+    built.layers,
+    (layer) => {
+      // Doors move: `doors.ts` draws them.
+      if (layer.role === "leaf") return;
+      current = layer;
+      return {
+        mesh({ slot, positions, normals, shades, indices }) {
+          const kind = kindOf(current!, slot as Slot);
+          let part = parts.get(kind);
+          if (!part)
+            parts.set(
+              kind,
+              (part = {
+                positions: [],
+                normals: [],
+                indices: [],
+                shades: [],
+                spans: [],
+                ranges: [],
+              }),
+            );
+          const first = part.positions.length / 3,
+            { zone, run, part: name } = current!,
+            object = `structure:${run ?? zone}`,
+            role = ROLE[kind];
+          if (part.ranges.at(-1)?.object !== object)
+            part.ranges.push({
+              object,
+              role,
+              from: part.indices.length,
+              // The lining of the hull belongs to no run.
+              inner: !!run && zone !== "outside",
+            });
+          part.spans.push({
+            start: first,
+            layer: { part: name, slot: current!.slot, zone },
+            slot: slot as Slot,
+            shade: 1,
+          });
+          for (let i = 0; i < positions.length; i += 3) {
+            part.positions.push(
+              oy - positions[i + 1]!,
+              positions[i + 2]!,
+              ox - positions[i]!,
+            );
+            part.normals.push(-normals[i + 1]!, normals[i + 2]!, -normals[i]!);
+            part.shades.push(shades?.[i / 3] ?? 1);
+          }
+          for (let i = 0; i < indices.length; i++)
+            part.indices.push(first + indices[i]!);
+        },
+      };
+    },
+    holes,
+  );
+
+  const lamps = new Map<string, StructureLamp[]>();
+  for (const lamp of built.lamps) {
+    const list = lamps.get(lamp.zone);
+    if (list) list.push(lamp);
+    else lamps.set(lamp.zone, [lamp]);
+  }
+  const register = inside
+      ? roomLightingIndex(
+          doc.rooms.filter((r) => r.deck === deck),
+          origin,
+        )
+      : undefined,
+    materials: PBRMaterial[] = [],
+    material = (name: string, family: SurfaceFamily) => {
+      const m = new PBRMaterial(name, scene);
+      m.metallic = 0;
+      m.roughness = 0.4;
+      applySurfaceFinish(m, family, { clearCoat: false });
+      materials.push(m);
+      return m;
+    };
+  const paint = material("structure", "plastic-light");
+  paint.albedoColor.set(1, 1, 1);
+  new ShipFinishes(paint);
+  const lampOf = (slot: "emit_a" | "emit_b") => {
+      const m = material(slot, "emissive");
+      m.albedoColor.set(0.01, 0.01, 0.01);
+      // Brighter ones lose their colour; the light around them is the glow's.
+      m.emissiveIntensity = LAMP;
+      m.metadata = { ...m.metadata, authoredAssetEmission: {} };
+      return m;
+    },
+    made: { mesh: Mesh; kind: Kind; part: Part }[] = [];
+  let glass: PBRMaterial | undefined;
+  for (const [kind, part] of parts) {
+    const mesh = new Mesh(`ship-structure:${doc.id}:${view}:${kind}`, scene),
+      data = new VertexData(),
+      vertices = part.positions.length / 3;
+    data.positions = Float32Array.from(part.positions);
+    data.normals = Float32Array.from(part.normals);
+    data.indices =
+      vertices < 65_536
+        ? Uint16Array.from(part.indices)
+        : Uint32Array.from(part.indices);
+    data.applyToMesh(mesh);
+    mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
+    mesh.parent = parent;
+    mesh.isPickable = false;
+    const key = `structure:${kind}`,
+      placementRanges = part.ranges.map(({ object, role, from, inner }, i) => ({
+        object,
+        piece: `hull.${key}`,
+        role,
+        ...(inner && { inner }),
+        indexStart: from,
+        indexCount: (part.ranges[i + 1]?.from ?? part.indices.length) - from,
+      }));
+    mesh.metadata = {
+      shipStructure: kind,
+      ...(kind.startsWith("emit") && { haloGain: HALO }),
+      // Below the cut one stands in the room: its light, not the sun.
+      ...(inside && { sheltered: true }),
+      authoredStudy: { materialKey: key, placementRanges },
+      roleRanges: placementRanges.map((r) => ({
+        role: r.role,
+        first: r.indexStart,
+        count: r.indexCount,
+      })),
+    };
+    setMeshRole(mesh, ROLE[kind]);
+    if (kind === "emit_a" || kind === "emit_b") {
+      const m = lampOf(kind);
+      mesh.material = m;
+      if (register) {
+        bindCabinLens(mesh, m, controls, theme);
+        register(mesh);
+      }
+    } else if (kind === "glass") {
+      glass = material("glass_structure", "glass");
+      glass.backFaceCulling = !inside;
+      mesh.material = glass;
+    } else {
+      mesh.material = paint;
+      if (register && kind !== "hull") {
+        bindCabinBounce(mesh, paint, controls, [], []);
+        mesh.setVerticesData(
+          "cabinWeights",
+          cabinWeights(part, kind === "floor", lamps, origin),
+          true,
+          4,
+        );
+        register(mesh);
+      }
+    }
+    made.push({ mesh, kind, part });
+  }
+  function setTheme(next: ShipThemeId) {
+    theme = next;
+    const {
+        hull,
+        rooms,
+        floor,
+        pane,
+        parts: other,
+      } = shipStructurePaint(theme),
+      { emit_a, emit_b } = SHIP_THEMES[theme].slots;
+    tintCabinBounce(paint, emit_b.colour, emit_a.colour);
+    for (const { mesh, kind, part } of made) {
+      if (kind === "emit_a" || kind === "emit_b") {
+        const m = mesh.material as PBRMaterial;
+        m.emissiveColor = Color3.FromArray(
+          (kind === "emit_a" ? emit_a : emit_b).colour,
+        );
+        if (inside) tintCabinBounce(m, emit_b.colour, emit_a.colour);
+        continue;
+      }
+      if (kind === "glass") {
+        glass!.albedoColor.copyFromFloats(
+          ...(inside ? pane.colour : hull.glass),
+        );
+        if (inside) {
+          glass!.emissiveColor.copyFromFloats(...pane.shine);
+          glass!.alpha = pane.alpha;
+          glass!.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+        }
+        continue;
+      }
+      const vertices = part.positions.length / 3,
+        colours = new Float32Array(vertices * 4);
+      part.spans.forEach(({ start, layer, slot }, i) => {
+        const own = slot === layer.slot ? other[layer.part] : undefined,
+          worn = own?.[0] ?? slot,
+          [r, g, b] =
+            layer.part === "floor.field"
+              ? floor
+              : (layer.zone === "outside" ? hull : rooms)[worn],
+          alpha = finishAlpha(finishRow(FINISH[worn])),
+          end = part.spans[i + 1]?.start ?? vertices;
+        for (let v = start; v < end; v++) {
+          const shade = part.shades[v]! * (own?.[1] ?? 1);
+          colours.set([r * shade, g * shade, b * shade, alpha], v * 4);
+        }
+      });
+      mesh.setVerticesData("color", colours);
+      // The fourth channel names the finish.
+      mesh.hasVertexAlpha = false;
+    }
+  }
+  setTheme(theme);
+  return {
+    meshes: made.map(({ mesh }) => mesh),
+    lamps: made
+      .filter(({ kind }) => kind === "emit_a" || kind === "emit_b")
+      .map(({ mesh }) => mesh),
+    cabinLamps: built.lamps
+      .filter(({ zone }) => zone !== "outside")
+      .map(({ at: [x, y, z], slot }) => ({
+        x: oy - y,
+        y: z,
+        z: ox - x,
+        channel: slot,
+        power: 1,
+      })),
+    setTheme,
+    dispose() {
+      for (const { mesh } of made) mesh.dispose();
+      for (const m of materials) m.dispose();
+    },
+  };
+}

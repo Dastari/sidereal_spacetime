@@ -61,8 +61,10 @@ import {
   type ShipExhaust,
 } from "./exhaust";
 import { createRemoteDarkness } from "./remote-dark";
+import { createShipCovers, type ShipCovers } from "./ship-covers";
 import { advanceDark } from "./running-dark";
 import { createPrefabShipView } from "./ship-view";
+import { usesShipStructure } from "../structure/switch";
 import {
   createFederationFleetAccessDoors,
   isFederationFleet,
@@ -423,6 +425,16 @@ async function createExteriorAccess(
   resolved: ResolvedExterior,
   resolver?: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>,
 ): Promise<ExteriorAccessHandle> {
+  if (usesShipStructure(scene, resolved.doc))
+    return (await import("../structure/doors")).createStructureDoors(
+      scene,
+      root,
+      resolved.doc,
+      resolved.catalog,
+      {
+        exteriorOnly: true,
+      },
+    );
   if (
     isFederationFleet(resolved.doc) ||
     (resolver && resolved.exact && usesFleetAccessDoors(resolved.doc))
@@ -527,6 +539,8 @@ interface Entry extends ExteriorMotion {
   dark?: number;
   /** Its lamps are out and its windows shut. */
   covered?: boolean;
+  /** What is fitted over its outside parts. Built the first time that it is near. */
+  covers?: ShipCovers;
 }
 
 export interface RemoteShipExteriorsOptions {
@@ -541,6 +555,10 @@ export interface RemoteShipExteriorsOptions {
       panels: ReadonlyMap<string, { state: string; light: string }>;
     }
   >;
+  /** `visible_ship_covers`: the kinds of covers on each ship. */
+  covers?: () => ReadonlyMap<string, string>;
+  /** Covers came or went. */
+  onCoversChanged?: () => void;
   resolve?: typeof resolvePublishedExterior;
   load?: (
     scene: Scene,
@@ -620,6 +638,14 @@ export function createRemoteShipExteriors(
         (error) => finish(undefined, error),
       );
     });
+  const remoteCoverMeshes = (meshes: readonly Mesh[]) => {
+    for (const { material } of meshes)
+      if (material instanceof PBRMaterial) {
+        material.directIntensity = REMOTE_SHIP_DIRECT;
+        material.allowShaderHotSwapping = false;
+      }
+    moldedLightRig(scene).include([...meshes]);
+  };
   let disposed = false,
     epoch = store.getSnapshot().epoch,
     inexact = 0;
@@ -649,6 +675,8 @@ export function createRemoteShipExteriors(
     entry.detailed = false;
     entry.exhaust = undefined;
     entry.dark = entry.covered = undefined;
+    entry.covers?.dispose();
+    entry.covers = undefined;
   };
   const destroy = (id: string) => {
     const entry = entries.get(id);
@@ -1084,6 +1112,7 @@ export function createRemoteShipExteriors(
         const px = projectedRadiusPx(radius, distance, fov, viewportHeightPx);
         sized.push({ id, px, previous: entry.rankedTier });
       }
+      const coversOf = options.covers?.();
       const reservedWarm = warm && entries.get(warm)?.prototype ? 1 : 0;
       const tiers = assignShipTiers(
         sized.filter(({ id }) => id !== warm),
@@ -1243,6 +1272,25 @@ export function createRemoteShipExteriors(
               ? "proxy"
               : "hidden",
         );
+        // Too small to see beyond the ships with full detail.
+        const near = tier < 2 && entry.rankedTier === 0 && !entry.offscreen;
+        const design = entry.prototype?.nativeAccess;
+        const kinds = coversOf?.get(id) ?? "";
+        if (design && (entry.covers || (near && kinds))) {
+          entry.covers ??= createShipCovers(
+            scene,
+            entry.root,
+            design.doc,
+            design.catalog,
+            {
+              exteriorOnly: true,
+              onMeshes: remoteCoverMeshes,
+              onError: options.onError,
+            },
+          );
+          entry.covers.setEnabled(near);
+          if (entry.covers.set(kinds)) options.onCoversChanged?.();
+        }
         const goesDark = !!runningDark?.has(id);
         // A ship seen for the first time shows as it is, without the fade.
         entry.dark = advanceDark(

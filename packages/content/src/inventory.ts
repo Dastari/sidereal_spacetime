@@ -26,6 +26,7 @@ import { uniqueQuality } from "./item-rolls";
 import { MILITARY_GUNS } from "./military-guns";
 import { MEDKIT_KINDS } from "./medkits";
 import { SILENCER_DEFINITIONS } from "./silencers";
+import { SHIP_COVER_DEFINITIONS } from "./ship-covers";
 /** Handheld item families (inventory filters, detail panels, HUD). */
 export type HandheldCategory = "weapon" | "medical" | "tool" | "utility";
 /** Versioned laboratory item definitions. Grid dimensions are storage footprints,
@@ -447,6 +448,7 @@ export const INVENTORY_DEFINITIONS: readonly InventoryDefinition[] = [
   ...PROVISION_DEFINITIONS,
   ...CONTRABAND_DEFINITIONS,
   ...SILENCER_DEFINITIONS,
+  ...SHIP_COVER_DEFINITIONS,
   ...CHARACTER_ARMOR_DEFINITIONS,
   ...CREW_WARDROBE_DEFINITIONS,
 ];

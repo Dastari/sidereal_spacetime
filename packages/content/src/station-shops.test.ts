@@ -69,7 +69,10 @@ describe("station shops", () => {
     expect(engines.find((o) => o.definitionId === "part.ion-drive.sm")).toEqual(
       expect.objectContaining({ price: 5500, freight: true }),
     );
-    expect(engines.every((o) => o.freight)).toBe(true);
+    // Covers for the outside of a ship are carried like other items.
+    expect(engines.every((o) => o.freight || o.goods === "ship-cover")).toBe(
+      true,
+    );
     expect(shopOffers(weapons).some((o) => o.freight)).toBe(false);
     // Every part fits a crate that exists, on its own.
     const crate = CARGO_CONTAINER_SPECS["cargo-crate-large"];

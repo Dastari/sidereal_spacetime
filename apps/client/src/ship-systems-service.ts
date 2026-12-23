@@ -4,7 +4,13 @@ import {
   createShipSystemsWindow,
   type ShipSystemsState,
 } from "@sidereal/canvas-ui/ship-systems";
+import {
+  coverKindsFor,
+  readShipCovers,
+  shipCover,
+} from "@sidereal/content/ship-covers";
 import { createOperationId } from "./operation-id";
+import { carriedStacks } from "./carried-goods";
 import {
   budgetLines,
   budgetOfReport,
@@ -197,6 +203,16 @@ export function openShipSystemsService(
       engines.map((r) => r.sourceDeviceId),
       source?.doc,
     );
+    const fitted = new Set(
+      readShipCovers(
+        [...connection.db.visibleShipCovers.iter()].find(
+          (r) => r.shipId === actor?.shipId,
+        )?.kinds,
+      ),
+    );
+    const carried = new Set(
+      carriedStacks(connection.db).map((item) => item.definitionId),
+    );
     state = {
       ready,
       name: source?.doc.name ?? "Current ship",
@@ -214,6 +230,19 @@ export function openShipSystemsService(
         connected: r.powered,
         enabled: owned && binding?.lifecycle === "active",
       })),
+      covers: coverKindsFor(
+        source?.doc.mounts.map((mount) => mount.component) ?? [],
+      ).map((kind) => {
+        const { id, name } = shipCover(kind)!,
+          on = fitted.has(kind);
+        return {
+          kind,
+          label: name,
+          on,
+          owned: on || carried.has(id),
+          enabled: owned,
+        };
+      }),
     };
     refreshDirectory();
     callbacks.invalidate();
@@ -243,6 +272,40 @@ export function openShipSystemsService(
         enginePlacedObjectId: id,
         connected,
         expectedRevision: binding.revision,
+        operationId: createOperationId(),
+      });
+    } catch (e) {
+      if (!disposed) {
+        error = String(e);
+        callbacks.error(error);
+      }
+    } finally {
+      pending = "";
+      refresh();
+    }
+  }
+  async function cover(kind: string, on: boolean) {
+    const { actor, owned } = context();
+    const revision = [...connection.db.ownInventoryState.iter()][0]?.revision;
+    if (
+      disposed ||
+      pending ||
+      !ready ||
+      !connection.isActive ||
+      !owned ||
+      !actor?.shipId ||
+      revision === undefined
+    )
+      return;
+    pending = "cover:" + kind;
+    error = "";
+    refresh();
+    try {
+      await connection.reducers.fitShipCover({
+        shipId: actor.shipId,
+        kind,
+        on,
+        expectedRevision: revision,
         operationId: createOperationId(),
       });
     } catch (e) {
@@ -327,6 +390,7 @@ export function openShipSystemsService(
     press: (id) => void press(id),
     close: callbacks.close,
     power: (id, connected) => void power(id, connected),
+    cover: (kind, on) => void cover(kind, on),
     inspect: () => {
       const { instance, actor } = context();
       const source = systemsDesignSource(instance?.documentJson);
@@ -385,6 +449,9 @@ export function openShipSystemsService(
     connection.db.ownShipNetworks,
     connection.db.ownShipSystemsReport,
     connection.db.ownShipComponentDamage,
+    connection.db.visibleShipCovers,
+    connection.db.ownInventoryItems,
+    connection.db.ownInventoryContainers,
   ];
   for (const table of watched) {
     table.onInsert(refresh);

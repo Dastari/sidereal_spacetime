@@ -15,7 +15,7 @@ function rigidPaint(mesh: Mesh): PaintBatch | undefined {
     m = mesh.material;
   if (
     meta?.role !== "hull" ||
-    !meta.paintSpans?.length ||
+    (!meta.paintSpans?.length && !meta.shipStructure) ||
     meta.orbitalJoint ||
     !meta.authoredStudy?.placementRanges?.every((p: { piece: string }) =>
       /^(hull|post|floor|roof|dorsal)\./.test(p.piece),

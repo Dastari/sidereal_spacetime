@@ -12,6 +12,10 @@ import {
 } from "@sidereal/sim/structure/layers";
 import type { StationSink, StationSlot } from "../station/geometry";
 
+/** Takes the triangles; lamps with a soft light round them only when it has `at`. */
+export type LayerSink = Pick<StationSink, "mesh"> &
+  Partial<Pick<StationSink, "at">>;
+
 type P3 = [number, number, number];
 interface Triangles {
   positions: number[];
@@ -171,7 +175,7 @@ export interface StructureHole {
  * smaller than a point on the screen from a distance: paint and soft edges. */
 export function drawLayers(
   layers: readonly StructureLayer[],
-  sinkOf: (layer: StructureLayer) => StationSink | undefined,
+  sinkOf: (layer: StructureLayer) => LayerSink | undefined,
   holes: readonly StructureHole[] = [],
   far = false,
 ) {
@@ -235,7 +239,8 @@ export function drawLayers(
   }
   if (hit) drawCells(layers, hit, sinkOf);
 }
-function glowOf(layer: StructureLayer, sink: StationSink) {
+function glowOf(layer: StructureLayer, sink: LayerSink) {
+  if (!sink.at) return;
   // The widest face of the lamp, on the side of the room or of space.
   const { axis, points, from, to, frame } = layer,
     us = points.map((p) => p[0]),
@@ -269,7 +274,7 @@ const AXES = [
 function drawCells(
   layers: readonly StructureLayer[],
   { boxes, gone }: StructureHole,
-  sinkOf: (layer: StructureLayer) => StationSink | undefined,
+  sinkOf: (layer: StructureLayer) => LayerSink | undefined,
 ) {
   const reach = (k: number, pick: (...v: number[]) => number) =>
       pick(...boxes.map((box) => box[k]!)),

@@ -53,8 +53,9 @@ export function applyShipGlowProfile(
     const color = source.emissiveColor;
     if (!color) return result.set(0, 0, 0, 0);
     if (options.assetHalo && source.metadata?.authoredAssetEmission) {
-      const [r, g, b] = authoredHaloColor(color, source.emissiveIntensity ?? 1);
-      return result.set(r, g, b, material.alpha);
+      const gain = mesh.metadata?.haloGain ?? 1,
+        [r, g, b] = authoredHaloColor(color, source.emissiveIntensity ?? 1);
+      return result.set(r! * gain, g! * gain, b! * gain, material.alpha);
     }
     const gain =
       (source.emissiveIntensity ?? 1) *
