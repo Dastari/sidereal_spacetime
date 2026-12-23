@@ -55,6 +55,7 @@ export function shelfNow(
 
 export type ShopRefusal =
   | "closed"
+  | "no-power"
   | "not-sold"
   | "bad-quantity"
   | "price-changed"
@@ -62,6 +63,7 @@ export type ShopRefusal =
   | "too-expensive";
 export const SHOP_REFUSAL_TEXT: Readonly<Record<ShopRefusal, string>> = {
   closed: "This shop is closed",
+  "no-power": "This shop has no power",
   "not-sold": "This shop does not sell that",
   "bad-quantity": `Buy between 1 and ${SHOP_BUY_LIMIT} at a time`,
   "price-changed": "The price has changed",
@@ -70,7 +72,6 @@ export const SHOP_REFUSAL_TEXT: Readonly<Record<ShopRefusal, string>> = {
 };
 export function quotePurchase(input: {
   shop: StationShop;
-  open: boolean;
   definitionId: string;
   quality: string;
   quantity: number;
@@ -82,7 +83,7 @@ export function quotePurchase(input: {
   | { ok: true; offer: ShopOffer; total: bigint; shelf: ShelfRow }
   | { ok: false; reason: ShopRefusal } {
   const no = (reason: ShopRefusal) => ({ ok: false as const, reason });
-  if (!input.open || input.shop.closed) return no("closed");
+  if (input.shop.closed) return no("closed");
   const offer = shopOffers(input.shop).find(
     (o) => o.definitionId === input.definitionId && o.quality === input.quality,
   );

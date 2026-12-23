@@ -32,7 +32,12 @@ import {
   shopTakesBack,
 } from "@sidereal/sim/station-shops";
 import {
+  stationPowerAnswers,
+  type StationSectionState,
+} from "@sidereal/sim/station-sections";
+import {
   type CompiledStation,
+  hostedStation,
   stationToWing,
 } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
@@ -55,6 +60,31 @@ export function shopsInReach(connection: DbConnection | null) {
   });
 }
 
+/** Why the server serves nobody at this shop now. */
+function shutText(
+  { db }: DbConnection,
+  row: { stationId: string; open: boolean },
+  shop: StationShop,
+): string | undefined {
+  if (row.open) return undefined;
+  const host = [...db.visibleStations.iter()].find(
+    (s) => s.stationId === row.stationId,
+  );
+  const station = host && hostedStation(host);
+  const [room] = (station && shopLayout(station, shop)?.rooms) ?? [];
+  const dark = [...db.visibleStationSections.iter()].filter(
+    (s) => s.stationId === row.stationId,
+  );
+  const power =
+    station &&
+    room &&
+    stationPowerAnswers(station.plan, (id) => {
+      const section = dark.find((s) => s.sectionId === id);
+      return section as StationSectionState | undefined;
+    }).room(room);
+  return power && power.level !== "mains" ? "No power" : "Closed";
+}
+
 /** What pressing "use" does where the player stands in a shop: buy the item in
  * front of them, or talk to the counter. The server checks the reach again. */
 export function shopPrompt(
@@ -69,7 +99,7 @@ export function shopPrompt(
   if (!room) return undefined;
   for (const row of db.visibleStationShops.iter()) {
     const shop = stationShop(row.shopId, row.planId);
-    if (!shop || shop.closed || !row.open) continue;
+    if (!shop || shop.closed) continue;
     const layout = shopLayout(station, shop);
     const wing = plan.wings.find((w) => w.id === layout?.wing);
     if (!layout || !wing || layout.deck !== place.deck) continue;
@@ -90,6 +120,9 @@ export function shopPrompt(
         ).quantity,
     );
     if (!found) continue;
+    const shut = shutText(connection, row, shop);
+    if (shut)
+      return { panel: shopPanel(shop.id), label: `${shop.name}: ${shut}` };
     const offer = offers.get(found.definitionId ?? "");
     return offer
       ? {
@@ -139,7 +172,7 @@ function frontOf(
   connection: DbConnection,
   shop: StationShop,
 ): Omit<ShopFront, "pending" | "notice"> & {
-  row?: { stationId: string; testCredits: boolean };
+  row?: { stationId: string; open: boolean; testCredits: boolean };
 } {
   const { db } = connection;
   const row = [...db.visibleStationShops.iter()].find(
@@ -158,7 +191,7 @@ function frontOf(
     credits: wallet ? Number(wallet.credits) : undefined,
     closed:
       shop.closed ??
-      (!row ? "Too far from the counter" : row.open ? undefined : "Closed"),
+      (row ? shutText(connection, row, shop) : "Too far from the counter"),
     connected: connection.isActive && !!actor?.connected,
   };
 }
