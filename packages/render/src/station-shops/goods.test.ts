@@ -13,6 +13,8 @@ import {
 } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS, stationShop } from "@sidereal/content/station-shops";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fleetModel, fleetUrl } from "../prefab-ship/fleet-components";
+import { fleetAsset } from "../prefab-ship/fleet-test-assets";
 import { createShopGoods, goodsCopies } from "./goods";
 /** The rule for a station without furniture. */
 const KEYSTONE = { plan: KEYSTONE_PLAN };
@@ -51,9 +53,14 @@ describe("a shop's goods in the scene", () => {
     scene = new Scene(engine);
     wing = new TransformNode("wing", scene);
     loads.mockClear();
+    vi.stubGlobal("fetch", async (url: string) => {
+      loads(url);
+      return fleetAsset(url);
+    });
     vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(
       async (_root, url) => {
-        loads(url);
+        // The bytes of a ship part were fetched before.
+        if (typeof url === "string") loads(url);
         const asset = new AssetContainer(scene);
         // Long front to back, as the gun models are.
         const body = MeshBuilder.CreateBox(
@@ -69,6 +76,7 @@ describe("a shop's goods in the scene", () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     scene.dispose();
     engine.dispose();
   });
@@ -134,12 +142,16 @@ describe("a shop's goods in the scene", () => {
         display.id,
       ).toBe(true);
     const asked = loads.mock.calls.map(([url]) => String(url));
-    expect(asked).toContain("/assets/ship-components/r004/reactor.sm.glb");
+    expect(asked).toContain(fleetUrl(fleetModel("reactor.sm")!.sha256));
     expect(new Set(asked).size).toBe(asked.length);
+    const parts = asked.filter((url) => url.includes("/fleet/"));
+    expect(parts.length).toBeGreaterThan(10);
     for (const url of asked)
-      expect(existsSync(url.replace("/assets/", "assets/runtime/")), url).toBe(
-        true,
-      );
+      if (!parts.includes(url))
+        expect(
+          existsSync(url.replace("/assets/", "assets/runtime/")),
+          url,
+        ).toBe(true);
   });
   it("loads each model once however often it stands there", async () => {
     const layout = shopLayout(KEYSTONE, stationShop("weapons")!)!;

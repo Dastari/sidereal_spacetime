@@ -24,6 +24,7 @@
     "./test-ui": "./src/kit/test-ui.ts",
     "./test-fixture": "./src/kit/test-fixture.ts",
     "./medkit-hud": "./src/medkit-hud.ts",
+    "./effect-status": "./src/effect-status.ts",
     "./station-map": "./src/station-map.ts",
     "./inventory": "./src/inventory.ts",
     "./machines": "./src/machines/index.ts",

@@ -30,6 +30,7 @@ import {
   type ShipThemeId,
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
+import { MOLDED_FINISH_KEY } from "../molded-plastic";
 import { canopyShift, hullPaint } from "@sidereal/content/ship-hull-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
@@ -821,6 +822,8 @@ export async function buildAuthoredTemplateView(
           }
           if (b === deck)
             tintCabinBounce(material, emit_b.colour, emit_a.colour);
+          if (material.metadata?.[MOLDED_FINISH_KEY]?.startsWith("plastic"))
+            material.metallicF0Factor = SHIP_THEMES[theme].gloss ?? 1;
           let dyed = false;
           if (review) {
             const dye = berthDye(

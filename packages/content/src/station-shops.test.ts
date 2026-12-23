@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { ARSENAL_PARTS } from "./crew-arsenal";
 import { evaRating } from "./crew-wardrobe";
+import { FACTION_UNIQUES } from "./faction-uniques";
+import { FACTORY_GOODS_IDS } from "./factory-goods";
 import {
   INVENTORY_DEFINITIONS,
   inventoryDefinition,
@@ -8,11 +11,14 @@ import {
 import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions";
 import { SHIP_PART_DEFINITIONS } from "./ship-part-items";
 import { CARGO_CONTAINER_SPECS } from "./cargo-containers";
+import { ITEM_QUALITIES, uniqueQuality } from "./item-rolls";
+import { rollModel } from "./roll-models";
 import { PROVISIONS } from "./provisions";
 import { KEYSTONE_PLAN } from "./station-plan";
 import {
   buildShopOffers,
   shopGoods,
+  shopModels,
   shopOffers,
   STATION_SHOPS,
   stationShop,
@@ -96,13 +102,72 @@ describe("station shops", () => {
       expect(prices).toEqual([...prices].sort((a, b) => a - b));
     }
   });
+  it("sells weapons and armour in two qualities, and everything else in one", () => {
+    for (const shop of STATION_SHOPS) {
+      const models = shopModels(shop);
+      const offers = shopOffers(shop);
+      expect(new Set(models.map((o) => o.definitionId)).size).toBe(
+        models.length,
+      );
+      for (const model of models) {
+        const all = offers.filter((o) => o.definitionId === model.definitionId);
+        const id = model.definitionId;
+        expect(
+          all.map((o) => o.quality),
+          id,
+        ).toEqual(rollModel(id) ? ["common", "uncommon"] : ["common"]);
+        if (all[1]) {
+          expect(all[1].price, id).toBeGreaterThan(all[0]!.price);
+          expect(all[1].full, id).toBeLessThanOrEqual(all[0]!.full);
+          expect(all[1].level).toBe(rollModel(id)!.firstLevel);
+          // A freight crate has no place for a roll.
+          expect(all[1].freight, id).toBeUndefined();
+        }
+      }
+    }
+    expect(ITEM_QUALITIES.slice(0, 2)).toEqual(["common", "uncommon"]);
+  });
+  it("sells no heavy armour on the first station: it starts above the limit", () => {
+    const levels = new Set(
+      shopOffers(stationShop("armour")!)
+        .filter((o) => o.goods === "armour" && rollModel(o.definitionId))
+        .map((o) => o.level),
+    );
+    expect(levels).toEqual(new Set([1, 10]));
+  });
+  it("neither sells nor buys faction Uniques, issued uniforms and factory goods", () => {
+    const issued = INVENTORY_DEFINITIONS.filter(({ id }) =>
+      Object.entries(ARSENAL_PARTS).some(
+        ([part, { issue }]) =>
+          issue && id === "wardrobe-" + part.replaceAll(".", "-"),
+      ),
+    );
+    expect(issued).toHaveLength(48);
+    expect(FACTION_UNIQUES).toHaveLength(96);
+    const never = [
+      ...issued.map((d) => d.id),
+      ...FACTION_UNIQUES.map((g) => g.id),
+      ...FACTORY_GOODS_IDS,
+    ];
+    for (const { id } of issued)
+      expect(shopGoods(inventoryDefinition(id)!), id).toBeUndefined();
+    for (const shop of STATION_SHOPS) {
+      const sold = new Set(shopOffers(shop).map((o) => o.definitionId));
+      expect(
+        never.filter((id) => sold.has(id)),
+        shop.id,
+      ).toEqual([]);
+    }
+  });
   it("keeps fine and legendary pieces off the shelves", () => {
     const ids = STATION_SHOPS.flatMap((s) =>
       shopOffers(s).map((o) => o.definitionId),
     );
     expect(ids).toContain("wardrobe-armor-chest-cordon-uncommon");
-    for (const id of ids)
+    for (const id of ids) {
       expect(id).not.toMatch(/rare|superior|epic-|legend-|unique-/);
+      expect(uniqueQuality(id)).toBeUndefined();
+    }
     // A shop still knows what it is, so whoever finds one can sell it.
     const found = INVENTORY_DEFINITIONS.find((d) =>
       d.id.startsWith("wardrobe-legend-"),
@@ -117,15 +182,13 @@ describe("station shops", () => {
           .equipSlot === "chest",
     );
     expect(chests.length).toBeGreaterThan(1);
-    // Only a chest that seals against vacuum costs more.
-    for (const seals of [false, true])
-      expect(
-        new Set(
-          chests
-            .filter((o) => !!evaRating(o.definitionId) === seals)
-            .map((o) => o.price),
-        ).size,
-      ).toBe(1);
+    // Only its level, its quality and a seal against vacuum make one dearer.
+    const prices = new Map<string, Set<number>>();
+    for (const o of chests) {
+      const kind = `${o.level} ${o.quality} ${!!evaRating(o.definitionId)}`;
+      prices.set(kind, (prices.get(kind) ?? new Set()).add(o.price));
+    }
+    for (const [kind, set] of prices) expect(set.size, kind).toBe(1);
   });
   it("carries a flight mass for food, drink and ship parts", () => {
     for (const p of SHIP_PART_DEFINITIONS)

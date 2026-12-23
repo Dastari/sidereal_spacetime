@@ -126,6 +126,7 @@ export function createFactoryScene(
   >();
   const live = createLiveLines(catalog);
   let models: Promise<Models> | undefined;
+  let running: ReturnType<typeof live.update> = new Map();
   let seconds = 0;
   let drawn = "";
   const group = new TransformNode("factory lines", scene);
@@ -135,6 +136,8 @@ export function createFactoryScene(
     lines.clear();
   }
   return {
+    /** Every line as it runs now, for sound. */
+    lines: () => running,
     /** Once per picture. Says if other meshes are drawn than before. */
     update(
       rows: readonly FactoryLineRow[] | undefined,
@@ -144,7 +147,7 @@ export function createFactoryScene(
       const here = rows ?? [];
       if (!here.length && !lines.size) return false;
       seconds += dt;
-      const now = live.update(here, localMs, dt);
+      const now = (running = live.update(here, localMs, dt));
       for (const [id, known] of lines)
         if (
           here.find((row) => row.id === id)?.layoutJson !== known.layoutJson
