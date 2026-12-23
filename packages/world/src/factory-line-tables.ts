@@ -31,7 +31,8 @@ export const factoryLine = table(
 const runColumns = {
   /** `LineState` of `@sidereal/sim/factory-line`: whole numbers only. */
   stateJson: t.string(),
-  /** What the crates held at `savedMicros`, for windows. The items decide. */
+  /** What the crates held at `savedMicros`, for windows. The items decide.
+   * `other`: goods that no order uses now. */
   stockJson: t.string(),
   /** The moment of this state. */
   savedMicros: t.u64(),
@@ -71,6 +72,24 @@ export const factoryWake = table(
     lineId: t.string().unique(),
   },
 );
+/** Who gave a machine its order (#698), to pay them for its batches. Kept apart
+ * from the state of the line, which others can see. */
+export const factoryOrder = table(
+  {
+    name: "factory_order",
+    public: false,
+    indexes: [{ accessor: "by_line", algorithm: "btree", columns: ["lineId"] }],
+  },
+  {
+    /** `line#machine`. */
+    id: t.string().primaryKey(),
+    lineId: t.string(),
+    characterId: t.string(),
+    productId: t.string(),
+    /** When they gave the order or last stood by it. */
+    seenMicros: t.u64(),
+  },
+);
 /** What a line aboard a ship draws, for the power solve of that ship: a small row,
  * so that the solve never reads the line itself. 0 while the line rests. */
 export const factoryLoad = table(
@@ -90,4 +109,6 @@ export const factoryLineProjection = t.row("VisibleFactoryLine", {
   ...runColumns,
   /** Containers by store: `{"goods":"<container id>"}`. */
   cratesJson: t.string(),
+  /** This person may give its machines orders. */
+  mayOrder: t.bool(),
 });

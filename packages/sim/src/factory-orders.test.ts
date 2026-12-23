@@ -1,0 +1,237 @@
+import { expect, test } from "vitest";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { emptyBin, emptyLayout, lay, stockBin } from "./factory-floor-demo";
+import { census, createFloor, stepFloor, type Floor } from "./factory-floor";
+import { advanceFloor, loadLine, saveLine, ticksToRest } from "./factory-line";
+import { LINE_DESIGNS } from "./factory-line-designs";
+import {
+  changeOrder,
+  goodsOfStore,
+  orderLimit,
+  startOrder,
+} from "./factory-orders";
+
+const catalog = manufacturingCatalog();
+const HOUR = 3600 * 20;
+const any = () => true;
+/** A real line, with ore for iron and copper in its crate. */
+function line(designId = "keystone-iron", ore = 3000): Floor {
+  const { layout, orders, crates } = structuredClone(
+    LINE_DESIGNS.find(({ id }) => id === designId)!,
+  );
+  return createFloor(
+    catalog,
+    layout,
+    orders,
+    Object.fromEntries(
+      crates.map(({ store, lanes }) => [
+        store,
+        lanes
+          ? stockBin({ "iron-ore": ore, "copper-ore": ore }, lanes)
+          : emptyBin(20000),
+      ]),
+    ),
+  );
+}
+const stop = (floor: Floor) => {
+  changeOrder(floor, "smelter", "stop");
+  advanceFloor(floor, 400);
+};
+const shape = ({ state }: Floor) => ({
+  ...state,
+  belts: { ...state.belts, loads: state.belts.loads.map((l) => l?.product) },
+});
+
+test("a counted order makes that many batches and then waits", () => {
+  for (const { id } of LINE_DESIGNS) {
+    const floor = line(id);
+    stop(floor);
+    const before = floor.state.bins.goods.stock["iron-ingot"] ?? 0;
+    startOrder(floor, "smelter", "iron-ingot", 25, any);
+    advanceFloor(floor, HOUR);
+    expect(floor.state.orders!.smelter.done).toBe(25);
+    expect(floor.state.status.smelter).toBe("idle");
+    expect(floor.state.bins.goods.stock["iron-ingot"] - before).toBe(25 * 8);
+    // An idle machine costs nothing until somebody comes.
+    expect(ticksToRest(floor)).toBe(0);
+  }
+});
+
+test("skipping repeats ends an order at the same moment as every single step", () => {
+  for (const batches of [1, 2, 7, 60, 0])
+    for (const ticks of [900, 6007, HOUR / 4]) {
+      const floors = [line(), line()];
+      for (const floor of floors) {
+        stop(floor);
+        startOrder(floor, "smelter", "iron-ingot", batches, any);
+      }
+      const [stepped, jumped] = floors;
+      for (let i = 0; i < ticks; i++) stepFloor(stepped);
+      const run = advanceFloor(jumped, ticks);
+      expect(run.ticks).toBe(ticks);
+      expect(shape(jumped)).toEqual(shape(stepped));
+    }
+});
+
+test("an order of a month costs a bounded number of steps", () => {
+  const floor = line("keystone-iron", 100_000);
+  stop(floor);
+  startOrder(floor, "smelter", "iron-ingot", 9000, any);
+  floor.state.bins.goods.capacity = 100_000;
+  const run = advanceFloor(floor, 30 * 24 * HOUR);
+  expect(run.ticks).toBe(30 * 24 * HOUR);
+  expect(run.steps).toBeLessThan(4000);
+  expect(floor.state.orders!.smelter.done).toBe(9000);
+});
+
+test("stop finishes the batch in the machine; pause holds it", () => {
+  const floor = line();
+  advanceFloor(floor, 700);
+  const left = floor.state.plants.smelter.job!.remainingMs;
+  changeOrder(floor, "smelter", "pause");
+  advanceFloor(floor, HOUR);
+  expect(floor.state.status.smelter).toBe("paused");
+  expect(floor.state.plants.smelter.job!.remainingMs).toBe(left);
+  changeOrder(floor, "smelter", "resume");
+  changeOrder(floor, "smelter", "stop");
+  expect(() => startOrder(floor, "smelter", "copper-cathode", 5, any)).toThrow(
+    "not finished",
+  );
+  const run = advanceFloor(floor, HOUR);
+  expect(run.finished).toHaveLength(1);
+  expect(floor.state.plants.smelter.job).toBeUndefined();
+  expect(floor.state.status.smelter).toBe("idle");
+  expect(() => changeOrder(floor, "smelter", "stop")).toThrow("no order");
+});
+
+test("an order that is stopped while paused still finishes its batch", () => {
+  const floor = line();
+  advanceFloor(floor, 700);
+  changeOrder(floor, "smelter", "pause");
+  changeOrder(floor, "smelter", "stop");
+  expect(advanceFloor(floor, HOUR).finished).toHaveLength(1);
+});
+
+test("another product: what is on the way goes back, and nothing is lost", () => {
+  for (const { id } of LINE_DESIGNS) {
+    const floor = line(id);
+    advanceFloor(floor, 1000);
+    expect(() =>
+      startOrder(floor, "smelter", "copper-cathode", 5, any),
+    ).toThrow("Stop its order");
+    stop(floor);
+    const before = census(floor);
+    const { store, goods } = startOrder(
+      floor,
+      "smelter",
+      "copper-cathode",
+      5,
+      any,
+    );
+    expect(store).toBe("ore");
+    expect(Object.keys(goods)).toEqual(["iron-ore"]);
+    expect(goods["iron-ore"]).toBeGreaterThan(0);
+    const after = census(floor);
+    expect(after["iron-ore"] + goods["iron-ore"]).toBe(before["iron-ore"]);
+    expect(after["iron-ingot"]).toBe(before["iron-ingot"]);
+    // The ingots still on their way count as goods of the last crate.
+    advanceFloor(floor, HOUR);
+    expect(floor.state.bins.goods.stock).toEqual({
+      "iron-ingot": before["iron-ingot"],
+      "copper-cathode": 40,
+    });
+  }
+});
+
+test("a crate handles only what it gives out or what can still reach it", () => {
+  const floor = line();
+  advanceFloor(floor, 1000);
+  const goods = (store: string) =>
+    goodsOfStore(floor.net, floor.state, store).sort();
+  expect(goods("ore")).toEqual(["iron-ore"]);
+  expect(goods("goods")).toEqual(["iron-ingot"]);
+  stop(floor);
+  // The last ingots are still on the belt.
+  floor.state.belts.loads[floor.net.slots.length - 1] ??= {
+    id: 1e6,
+    product: "iron-ingot",
+  };
+  startOrder(floor, "smelter", "copper-cathode", 1, any);
+  expect(goods("ore")).toEqual(["copper-ore"]);
+  const { sinks, slots } = floor.net;
+  const end = slots.findIndex(
+    ({ sink }) => sink !== undefined && sinks[sink].owner === "goods",
+  );
+  floor.state.belts.loads[end] = { id: 1e6 + 1, product: "iron-ingot" };
+  expect(goods("goods")).toEqual(["copper-cathode", "iron-ingot"]);
+});
+
+test("the save keeps the order, and the crates are asked for their goods", () => {
+  const floor = line();
+  stop(floor);
+  startOrder(floor, "smelter", "copper-cathode", 12, any);
+  advanceFloor(floor, 1500);
+  const asked: Record<string, string[]> = {};
+  const again = loadLine(
+    catalog,
+    floor.state.layout,
+    saveLine(floor),
+    (store, goods) => {
+      asked[store] = goods;
+      return floor.state.bins[store];
+    },
+  );
+  expect(asked.ore).toEqual(["copper-ore"]);
+  expect(shape(again)).toEqual(shape(floor));
+});
+
+test("only what the belts of a machine can bring is offered", () => {
+  const floor = line();
+  const limit = (id: string, isItem: (id: string) => boolean = any) =>
+    orderLimit(floor, "smelter", id, isItem);
+  expect(limit("nickel-ingot")).toBeUndefined();
+  expect(limit("nickel-ingot", (id) => id !== "nickel-ore")).toMatch(
+    "Nothing brings",
+  );
+  // One belt: two parts would lie in each other's way.
+  expect(limit("steel")).toMatch("Needs 2 belts");
+  expect(limit("epoxy")).toBe("This machine cannot make that");
+  expect(limit("no-such-thing")).toBe("This machine cannot make that");
+});
+
+test("two belts bring two parts, each from its own outlet", () => {
+  let layout = emptyLayout(21, 9);
+  layout.stores = [
+    { id: "ore", x: 2, y: 4, turns: 0 },
+    { id: "goods", x: 18, y: 4, turns: 0 },
+  ];
+  layout.machines = structuredClone(LINE_DESIGNS[0].layout.machines);
+  layout = lay(layout, "a", [3, 3], [7, 3]);
+  layout = lay(layout, "b", [3, 4], [5, 4], [5, 5], [7, 5]);
+  layout = lay(layout, "goods", [11, 3], [16, 3]);
+  const floor = createFloor(
+    catalog,
+    layout,
+    { smelter: "iron-ingot" },
+    {
+      ore: stockBin(
+        { "iron-ore": 200, "iron-ingot": 400, "carbon-powder": 100 },
+        [["iron-ore"], ["iron-ore"]],
+      ),
+      goods: emptyBin(2000),
+    },
+  );
+  expect(floor.net.sinks.filter((p) => p.owner === "smelter")).toHaveLength(2);
+  advanceFloor(floor, 700);
+  stop(floor);
+  startOrder(floor, "smelter", "steel", 10, any);
+  expect(floor.state.bins.ore.lanes!.flat().sort()).toEqual([
+    "carbon-powder",
+    "iron-ingot",
+  ]);
+  advanceFloor(floor, HOUR);
+  expect(floor.state.bins.goods.stock.steel).toBe(90);
+  expect(orderLimit(floor, "smelter", "stainless-steel", any)).toMatch(
+    "Needs 3 belts",
+  );
+});

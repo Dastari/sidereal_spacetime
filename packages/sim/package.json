@@ -161,6 +161,7 @@
     "./conveyor-network": "./src/conveyor-network.ts",
     "./factory-floor": "./src/factory-floor.ts",
     "./factory-line": "./src/factory-line.ts",
+    "./factory-orders": "./src/factory-orders.ts",
     "./factory-line-client": "./src/factory-line-client.ts",
     "./factory-line-designs": "./src/factory-line-designs.ts",
     "./factory-floor-demo": "./src/factory-floor-demo.ts",

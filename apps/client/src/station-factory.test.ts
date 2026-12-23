@@ -16,7 +16,7 @@ vi.stubGlobal(
   },
 );
 const design = lineDesign("keystone-iron")!;
-function lineRow(broken?: string[]): FactoryLineRow {
+function lineRow(broken?: string[], mayOrder = false): FactoryLineRow {
   const floor = createFloor(
     manufacturingCatalog(),
     design.layout,
@@ -45,6 +45,7 @@ function lineRow(broken?: string[]): FactoryLineRow {
     stockJson: JSON.stringify(floor.state.bins),
     savedMicros: BigInt(Date.now()) * 1000n,
     cratesJson: "{}",
+    mayOrder,
   };
 }
 
@@ -105,4 +106,146 @@ it("reads the same clock as the picture of the line, whatever that is", () => {
   expect(words).toContain("Iron ore");
   // By this computer's clock the ore would have run out years ago.
   expect(words).not.toContain("No iron ore is arriving");
+});
+
+/** The window with a server that takes every order and never answers with a row. */
+function ordering(
+  mayOrder: boolean,
+  stopped = true,
+  width = 1280,
+  height = 800,
+) {
+  const row = lineRow(undefined, mayOrder);
+  const state = JSON.parse(row.stateJson);
+  if (stopped) {
+    delete state.plants.smelter.job;
+    state.orders = { smelter: { batches: 4, done: 4 } };
+    state.status.smelter = "idle";
+  }
+  row.stateJson = JSON.stringify(state);
+  row.stockJson = JSON.stringify({
+    ore: {
+      stock: { "iron-ore": 60 },
+      capacity: 1200,
+      other: { "copper-ore": 30 },
+    },
+    goods: { stock: {}, capacity: 1200 },
+  });
+  const orderFactoryMachine = vi.fn(async () => {});
+  const changeFactoryOrder = vi.fn(async () => {
+    throw new Error("Go to the machine first");
+  });
+  const service = openMachineService(
+    {
+      isActive: true,
+      db: { visibleFactoryLines: { id: { find: () => row } } },
+      reducers: { orderFactoryMachine, changeFactoryOrder },
+    } as unknown as DbConnection,
+    vi.fn(),
+    () => "s/keystone-iron#smelter",
+  );
+  const f = kitFixture(width, height);
+  f.ui.draw = () => service.display.draw(f.ui);
+  f.paint();
+  const has = (id: string) =>
+    f.ui.hits.some((hit) => hit.id === "factory-machine-" + id);
+  const click = (id: string) => {
+    f.click("factory-machine-" + id);
+    f.paint();
+  };
+  return { ...f, has, click, orderFactoryMachine, changeFactoryOrder };
+}
+const MACHINE = { lineId: "s/keystone-iron", machineId: "smelter" };
+
+it("gives an order: another product, how much, then until stopped", async () => {
+  const w = ordering(true);
+  w.click("change");
+  const recipes = w.ui.hits
+    .filter(({ id }) => id.startsWith("factory-machine-recipes:"))
+    .map(({ label }) => label);
+  // Only what the belts can bring and a crate can hold.
+  expect(recipes.filter((l) => /cathode|ingot|steel/i.test(l))).toEqual([
+    "Iron ingot, ready",
+    "Nickel ingot",
+    "Copper cathode, ready",
+  ]);
+  w.click("recipes:copper-cathode");
+  w.click("make");
+  w.click("batches-next");
+  w.click("start");
+  expect(w.orderFactoryMachine).toHaveBeenLastCalledWith({
+    ...MACHINE,
+    productId: "copper-cathode",
+    batches: 5,
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  w.paint();
+  w.click("endless");
+  expect(w.has("batches-next")).toBe(false);
+  w.click("start");
+  expect(w.orderFactoryMachine).toHaveBeenLastCalledWith({
+    ...MACHINE,
+    productId: "iron-ingot",
+    batches: 0,
+  });
+});
+
+it("stops a running order, and shows why the server refused", async () => {
+  const w = ordering(true, false);
+  expect(w.has("start")).toBe(false);
+  w.click("stop");
+  expect(w.changeFactoryOrder).toHaveBeenCalledWith({
+    ...MACHINE,
+    change: "stop",
+  });
+  await new Promise((done) => setTimeout(done));
+  w.paint();
+  expect(w.has("dismiss")).toBe(true);
+  w.click("dismiss");
+  w.click("pause");
+  expect(w.changeFactoryOrder).toHaveBeenLastCalledWith({
+    ...MACHINE,
+    change: "pause",
+  });
+});
+
+it("shows no controls to somebody who may not give orders", () => {
+  for (const stopped of [true, false]) {
+    const w = ordering(false, stopped);
+    for (const id of ["start", "stop", "pause", "change", "batches-next"])
+      expect(w.has(id), id).toBe(false);
+  }
+});
+
+it("fits the controls into every screen", () => {
+  for (const [width, height] of [
+    [1920, 1080],
+    [844, 390],
+    [390, 844],
+    [320, 568],
+  ] as const)
+    for (const stopped of [true, false]) {
+      const w = ordering(true, stopped, width, height);
+      const own = w.ui.hits.filter(({ id }) =>
+        /-(start|stop|pause|endless|batches)/.test(id),
+      );
+      expect(own.length).toBeGreaterThan(1);
+      for (const { id, rect } of own) {
+        expect(rect.x, id).toBeGreaterThanOrEqual(0);
+        expect(rect.x + rect.w, `${id} ${width}`).toBeLessThanOrEqual(width);
+        expect(rect.y + rect.h, `${id} ${height}`).toBeLessThanOrEqual(height);
+        for (const other of own)
+          if (other.id !== id)
+            expect(
+              rect.x + rect.w <= other.rect.x + 1 ||
+                other.rect.x + other.rect.w <= rect.x + 1 ||
+                rect.y + rect.h <= other.rect.y + 1 ||
+                other.rect.y + other.rect.h <= rect.y + 1 ||
+                id.includes("batches"),
+              `${id} over ${other.id} at ${width}`,
+            ).toBe(true);
+      }
+    }
 });
