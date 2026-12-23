@@ -66,6 +66,25 @@ describe("station power", () => {
     expect(one.definition).toMatch(/^reactor\.lg@/);
   });
 
+  it("builds with the parts of ships, each in the size of the catalogue", () => {
+    const parts = new Map(
+      shipComponentCatalogFor(KEYSTONE_SERVICES.catalog).components.map((c) => [
+        c.id,
+        c,
+      ]),
+    );
+    for (const { id, component, size, arm } of KEYSTONE_SERVICES.equipment) {
+      if (arm) continue; // The gun mounts give these their size.
+      const [low, high] = parts.get(component)!.mount.envelopeM;
+      size.forEach((v, axis) =>
+        expect(v, `${id} is a ${component}`).toBeCloseTo(
+          high[axis]! - low[axis]!,
+          3,
+        ),
+      );
+    }
+  });
+
   it("opens one breaker and only that section goes dark", () => {
     for (const id of SECTIONS) {
       const state = after({ off: [stationBreakerId(id)] });

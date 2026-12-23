@@ -104,15 +104,22 @@ export function stationRoofs(station: CompiledStation): StationRoof[] {
   });
 }
 
-/** The shield emitters that stand on a roof, each on its own whole tiles. */
-export const stationRoofPylons = (
+export interface StationRoofItem extends StationRoofField {
+  /** Ship component catalogue id. */
+  component: string;
+  quarterTurns: number;
+}
+/** What is installed on the roofs, each on its own whole tiles: shield emitters,
+ * radiators, solar panels, aerials. Guns are drawn by themselves. */
+export const stationRoofItems = (
   plan: Pick<StationPlan, "id" | "revision">,
-): StationRoofField[] =>
+): StationRoofItem[] =>
   (stationServicesOf(plan.id, plan.revision)?.equipment ?? []).flatMap(
-    ({ component, mount, room, at, size: [width, depth] }) =>
-      mount === "roof" && component.startsWith("shield-emitter.")
-        ? [{ room, at, width, depth }]
-        : [],
+    ({ component, mount, arm, room, at, quarterTurns, size: [w, d] }) => {
+      if (mount !== "roof" || arm) return [];
+      const [width, depth] = quarterTurns % 2 ? [d, w] : [w, d];
+      return [{ component, quarterTurns, room, at, width, depth }];
+    },
   );
 
 /** The roof over the open upper storey of a hall belongs to that hall. */
@@ -269,7 +276,7 @@ function* buildExterior(
   // Bays keep a roof of their own, so a ship flying in can look inside.
   const shell = createStationGeometry(STATION_OUTSIDE_ROW);
   const bayRoofs = new Map<string, StationGeometry>();
-  const pylons = stationRoofPylons(plan),
+  const items = stationRoofItems(plan),
     batteries = stationRoofBatteries(plan);
   for (const { room, rect } of stationRoofs(station)) {
     const own = room.kind === "bay";
@@ -281,13 +288,13 @@ function* buildExterior(
       elevation = station.decks.get(room.deck)!.elevationM,
       place = (geometry: StationGeometry) =>
         geometry.at(origin[0], origin[1], elevation + top, angle).at(x0, y0),
-      standing = pylons.filter(
-        (pylon) =>
-          isOnRoof(station, pylon, room) &&
-          pylon.at[0] > x0 &&
-          pylon.at[0] < x1 &&
-          pylon.at[1] > y0 &&
-          pylon.at[1] < y1,
+      standing = items.filter(
+        (item) =>
+          isOnRoof(station, item, room) &&
+          item.at[0] > x0 &&
+          item.at[0] < x1 &&
+          item.at[1] > y0 &&
+          item.at[1] < y1,
       ),
       rectOf = ({ at, width, depth }: StationRoofField): StationRect => [
         at[0] - width / 2 - x0,
@@ -315,10 +322,15 @@ function* buildExterior(
           ...batteriesOver(station, batteries, { room, rect }),
         ].map(rectOf),
       });
-    for (const { at } of standing)
-      pieces.pylon?.(
-        place(own ? bayRoofs.get(room.id)! : shell).at(at[0] - x0, at[1] - y0),
-        {},
+    for (const { at, component, quarterTurns } of standing)
+      pieces.roofItem?.(
+        place(own ? bayRoofs.get(room.id)! : shell).at(
+          at[0] - x0,
+          at[1] - y0,
+          0,
+          (quarterTurns * Math.PI) / 2,
+        ),
+        { component },
       );
     yield;
   }

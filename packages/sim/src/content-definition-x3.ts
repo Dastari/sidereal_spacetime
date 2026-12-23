@@ -80,7 +80,12 @@ const COMPONENT_FIELDS: readonly FieldSpec[] = [
     "riftjack",
     "aurelian",
   ]),
-  choice("sizeClass", "Size class", SHIP_SIZE_CLASSES),
+  choice(
+    "sizeClass",
+    "Size class",
+    // A ship cannot carry an XXL part yet.
+    SHIP_SIZE_CLASSES.filter((size) => size !== "XXL"),
+  ),
   group(
     "mount",
     "Mount",

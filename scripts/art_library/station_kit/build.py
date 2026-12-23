@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 
 import cargo  # noqa: E402,F401
 import docks  # noqa: E402,F401
+import equipment  # noqa: E402,F401
 import floors  # noqa: E402,F401
 import hull  # noqa: E402,F401
 import openings  # noqa: E402

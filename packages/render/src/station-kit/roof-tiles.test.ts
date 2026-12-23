@@ -17,7 +17,7 @@ const pieces: Record<string, { cells: number[]; triangles: number[] }> =
     new Set(
       tiles
         .map(({ id }) => id)
-        .filter((id) => /house|ridge|cooler|mark|dark\.8x8/.test(id)),
+        .filter((id) => /house|ridge|tanks|mark|dark\.8x8/.test(id)),
     );
 
 describe("roofs", () => {

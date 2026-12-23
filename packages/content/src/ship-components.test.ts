@@ -9,6 +9,8 @@ import {
   type ShipComponentCatalog,
 } from "./ship-components";
 import { buildShipComponentCatalog } from "./ship-components-source";
+import { mountTileAccepts } from "./ship-mount-tiles";
+import { prefabComponentCatalogAt } from "./ship-prefab-catalog";
 
 const catalog = buildShipComponentCatalog();
 const byId = shipComponentIndex(catalog);
@@ -266,5 +268,65 @@ describe("ship component catalog v1", () => {
     expect(validateShipComponentCatalog(peak).join()).toContain(
       "idle <= active <= peak",
     );
+  });
+});
+
+describe("XXL roof parts (catalogue revision 5)", () => {
+  const next = buildShipComponentCatalog(5),
+    parts = shipComponentIndex(next),
+    xxl = next.components.filter(({ sizeClass }) => sizeClass === "XXL");
+
+  it("come on top of revision 4 and change nothing in it", () => {
+    expect(validateShipComponentCatalog(next)).toEqual([]);
+    expect(
+      next.components.filter(({ sizeClass }) => sizeClass !== "XXL"),
+    ).toEqual(buildShipComponentCatalog(4).components);
+    expect(xxl.map(({ id, mount }) => [id, mount.cells])).toEqual([
+      ["solar-array.xxl", [16, 16]],
+      ["radiator.xxl", [16, 16]],
+      ["radar-array.xxl", [16, 16]],
+      ["relay-beacon.xxl", [8, 8]],
+    ]);
+  });
+
+  it("are worth exactly the smaller parts they take the place of", () => {
+    for (const [id, part, count] of [
+      ["solar-array.xxl", "solar-array.md", 2],
+      ["radiator.xxl", "radiator.lg", 4],
+      ["radar-array.xxl", "radar-array.lg", 1],
+      ["relay-beacon.xxl", "relay-beacon.md", 1],
+    ] as const) {
+      const worth = (c: string, n: number) => {
+        const {
+          massKg,
+          integrity,
+          power,
+          heat,
+          fluids,
+          data,
+          sensor,
+          economy,
+        } = parts.get(c)!;
+        return {
+          armor: integrity.armor,
+          sensor,
+          sums: [
+            massKg,
+            integrity.hp,
+            economy.costCredits,
+            economy.buildTimeS,
+            ...[power, heat, fluids, data].flatMap((o) => Object.values(o)),
+          ].map((v) => v * n),
+        };
+      };
+      expect(worth(id, 1), id).toEqual(worth(part, count));
+    }
+  });
+
+  it("have no place on a ship yet", () => {
+    expect(mountTileAccepts("fixed", "XL", 1, "XXL")).toBe(false);
+    const ships = prefabComponentCatalogAt(5);
+    expect(ships.get("solar-array.md")).toBeDefined();
+    for (const { id } of xxl) expect(ships.get(id), id).toBeUndefined();
   });
 });

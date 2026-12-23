@@ -57,15 +57,16 @@ export function mountTileConfigs(
   });
 }
 
-/** True when `count` items of `item` size fit the tile (undersized items are allowed). */
+/** True when `count` items of `item` size fit the tile (undersized items are allowed).
+ * XXL parts stand on open roof and fit no tile. */
 export function mountTileAccepts(
   kind: MountTileKind,
   size: MountSizeId,
   count: number,
-  item: MountSizeId,
+  item: MountSizeId | "XXL",
 ): boolean {
   const max = mountTileCapacity(kind, size, count);
-  return !!max && mountSizeRank(item) <= mountSizeRank(max);
+  return !!max && item !== "XXL" && mountSizeRank(item) <= mountSizeRank(max);
 }
 
 export const mountTileRequired = (category: string): boolean =>

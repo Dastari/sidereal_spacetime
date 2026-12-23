@@ -52,24 +52,28 @@ function codeFields(plan: StationPlan): StationRoofField[] {
 
 /** Free width of a battery, metres. */
 const BATTERY_M = 10;
-/** The same place as a field of the roof under it. */
-function mountField(plan: StationPlan, at: StationPoint, size: number) {
+/** The same place as a field of the roof under it, `size` along its wing. */
+function mountField(
+  plan: StationPlan,
+  at: StationPoint,
+  [width, depth]: readonly [number, number],
+) {
   const under = roofUnder(plan, at);
-  return under
-    ? [{ room: under.room.id, at: under.at, width: size, depth: size }]
-    : [];
+  return under ? [{ room: under.room.id, at: under.at, width, depth }] : [];
 }
 /** The guns that stand on a roof, without a strut. */
 export const stationRoofBatteries = (plan: StationPlan): StationRoofField[] =>
   (plan.outside ?? []).flatMap(({ kind, mount, at }) =>
-    kind === "turret" && !mount ? mountField(plan, at, BATTERY_M) : [],
+    kind === "turret" && !mount
+      ? mountField(plan, at, [BATTERY_M, BATTERY_M])
+      : [],
   );
 /** Everything on a roof mount: guns, shield emitters, radiators. It stands on the
  * bare deck; the raised plates of `stationRoofFields` are for letters only. */
 export const stationRoofMounts = (plan: StationPlan): StationRoofField[] => [
   ...stationRoofBatteries(plan),
   ...(stationServicesOf(plan.id, plan.revision)?.equipment ?? []).flatMap(
-    ({ mount, arm, at, size, wing }) =>
+    ({ mount, arm, at, size: [w, d], wing, quarterTurns }) =>
       mount === "roof" && !arm
         ? mountField(
             plan,
@@ -77,7 +81,7 @@ export const stationRoofMounts = (plan: StationPlan): StationRoofField[] => [
               plan.wings.find(({ id }) => id === wing)!,
               at,
             ),
-            Math.max(size[0], size[1]),
+            quarterTurns % 2 ? [d, w] : [w, d],
           )
         : [],
   ),
