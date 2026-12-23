@@ -283,8 +283,8 @@ it("lets the stair down fall into the dark, seen from the deck above", () => {
   const top = light(4, 5),
     middle = light(2, 3),
     bottom = light(-0.5, 0.5);
-  expect(top).toBeGreaterThan(2 * middle);
-  expect(middle).toBeGreaterThan(2 * bottom);
+  expect(top).toBeGreaterThan(1.3 * middle);
+  expect(middle).toBeGreaterThan(1.3 * bottom);
   expect(bottom).toBeGreaterThan(0);
   vessel.dispose();
 });

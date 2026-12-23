@@ -30,6 +30,7 @@ import {
   stationPiecesFromKit,
 } from "../../packages/render/src/station-kit/game-kit";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
+import { createStationSurround } from "../../packages/render/src/station/surround";
 import { createStationVessel } from "../../packages/render/src/station/vessel";
 import { arenaOutfits } from "@sidereal/render/training-station";
 import {
@@ -121,6 +122,8 @@ const vessel = createStationVessel(
     kit: query.has("boxes") ? undefined : await stationKit(),
   },
 );
+/** The plain black round the rooms in view, which the game draws too. */
+const surround = createStationSurround(scene);
 // ---- People ----
 const outfit = (id: string) => {
   const gear = arenaOutfits.find((o) => o.id === id)?.gear;
@@ -291,7 +294,8 @@ function steered(): [number, number] | undefined {
 }
 const TICK = 0.05;
 let ticked = 0,
-  drawnAt = 0;
+  drawnAt = 0,
+  visits = 0;
 const worst = { heightStep: 0, draws: 0 };
 const counters = new SceneInstrumentation(scene);
 function frame(time: number) {
@@ -319,7 +323,11 @@ function frame(time: number) {
       constructionDeckId: stationDeckId(stationId, own.deck),
       localX: own.x,
       localY: own.y,
-      stationWays: { visit: following, deck: own.deck, ...world.rows() },
+      stationWays: {
+        visit: `${following}${visits}`,
+        deck: own.deck,
+        ...world.rows(),
+      },
       factoryLines: factory?.rows,
     },
     displayed = {
@@ -367,6 +375,8 @@ function frame(time: number) {
     place = world.people.get(following)!;
   camera.target.set(me.x, me.height + 1.08, -me.y);
   vessel.update(state, displayed, camera, dt);
+  camera.getViewMatrix(true);
+  surround.update(vessel.inside(state), root, camera, drawnAt < 1 ? 9 : dt);
   factoryScene.update(factory?.rows, dt, Number(now) / 1000);
   const { visible } = vessel.station.rooms;
   for (const a of actors) {
@@ -456,6 +466,8 @@ Object.assign(window, {
     stand(deck: number, x: number, y: number) {
       const before = world.add("walker", deck, x, y),
         me = actors.find(({ id }) => id === "walker")!;
+      // Another visit, or the walk there would count as a ride.
+      visits++;
       Object.assign(me, {
         before,
         x,

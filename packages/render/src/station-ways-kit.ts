@@ -93,7 +93,7 @@ const PIT_WATTS = 1.2;
  * little at the bottom, so it reads as depth and not as a hole. */
 const pitLight = (deep: number) => (z: number) => {
   const up = Math.min(1, Math.max(0, z / deep));
-  return 0.06 + 0.94 * up ** 1.4;
+  return 0.22 + 0.78 * up ** 1.2;
 };
 /** Turn that makes a piece look along `normal`. */
 const turnTo = ([x, y]: StationPoint) => Math.atan2(x, -y);
@@ -421,8 +421,19 @@ function wayPieces(kit: StationKit) {
       if (wayOut) {
         const wide = nearest([2, 3, 4], long);
         kit.stamp(own, `face.portal.arch.${wide}`, 0, 0, 0, 0, {
-          stretch: [long / wide, 0.5, top / 4.06],
+          stretch: [long / wide, 0.5, 1],
         });
+        own.box("secondary", [0, -WALL_DEEP_M, WALL_M], [long, 0, top], {
+          skip: "bud",
+        });
+        // The floor goes on beyond it, a few steps into the dark.
+        [0.5, 0.32, 0.18, 0.07].forEach((share, i) =>
+          pieces.floor(sinking(own, () => share).at(0, i, 0), {
+            w: long,
+            d: 1,
+            bay: false,
+          }),
+        );
       } else
         for (const { id, at, stretch } of plainRun("face.tall", long))
           kit.stamp(own, id, at, 0, 0, 0, {
