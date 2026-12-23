@@ -182,11 +182,8 @@ async function thing(d: InventoryDefinition) {
   } else if (d.crewItemId) {
     // As in the hand, with the item's own colours.
     const key = `item.${d.crewItemId === "medkit" ? "med_kit" : d.crewItemId.replace(/-/g, "_")}`;
-    const visual = await createVoxelItemVisual(scene, place, d.crewItemId, {
-      study: !!CREW_STUDY.items[key],
-    });
-    if (CREW_STUDY.items[key])
-      visual.setPalette(studyItemPalette({} as never, visual.item));
+    const visual = await createVoxelItemVisual(scene, place, d.crewItemId);
+    visual.setPalette(studyItemPalette({} as never, visual.item));
     done = () => visual.dispose();
   } else {
     const url = groundItemMeshUrl(d);
