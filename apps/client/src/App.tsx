@@ -38,6 +38,8 @@ import {
   assignmentPresentation,
   awaitingDeckPresentation,
   createDeckViewRestoration,
+  OUTSIDE_VIEW_HINT,
+  viewSwitch,
 } from "./vessel-view";
 import { evaSteering, EVA_HELP } from "./steering";
 import {
@@ -424,7 +426,8 @@ export default function App({
   const [status, setStatus] = useState("connecting"),
     [error, setError] = useState("");
   const [revision, refresh] = useState(0),
-    [interior, setInterior] = useState(true);
+    [interior, setInterior] = useState(true),
+    [outsideViewHint, setOutsideViewHint] = useState(false);
   const [vistaId, setVistaId] = useState(() => DEFAULT_SPACE_VISTA);
   const [reducedMotion, setReducedMotion] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -1149,9 +1152,19 @@ export default function App({
   useLayoutEffect(() => {
     const restore = deckViewRestoration.current(
       acceptedInterior ? sceneKey : undefined,
+      stationHere?.stationId,
     );
     if (restore !== undefined) setInterior(restore);
   }, [acceptedInterior, sceneKey, loadedSceneKey]);
+  useEffect(() => {
+    if (!outsideViewHint) return;
+    if (!aboardStation) return setOutsideViewHint(false);
+    const timer = setTimeout(
+      () => setOutsideViewHint(false),
+      OUTSIDE_VIEW_HINT.seconds * 1000,
+    );
+    return () => clearTimeout(timer);
+  }, [outsideViewHint, aboardStation]);
   useLayoutEffect(() => {
     // Clear a retained scene before the next browser frame on exit or revoked occupancy.
     if (acceptedInterior && installedSceneKey.current === sceneKey) return;
@@ -2139,6 +2152,7 @@ export default function App({
     zones: zoneNames,
     contextNotice:
       assignment.notice ??
+      (outsideViewHint && aboardStation ? OUTSIDE_VIEW_HINT : undefined) ??
       airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
       (awaitingShip
         ? {
@@ -2461,6 +2475,7 @@ export default function App({
 
   const live = useRef({
     canDeck: false,
+    onStation: false,
     actor,
     ship,
     ready,
@@ -2505,6 +2520,7 @@ export default function App({
     mapKioskId: mapKiosk?.id,
     stationFixture,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
+    onStation: aboardStation,
     actor,
     ship,
     ready,
@@ -2565,9 +2581,13 @@ export default function App({
     return () => suitInput.reset();
   }, [suitInput, c, actor?.id, actor?.connected, ready, suitVisit]);
   const toggleVesselView = () => {
-    if (!live.current.canDeck || loadingRef.current || entryBlocked.current)
-      return;
-    setInterior((v) => !v);
+    const press = viewSwitch({
+      canDeck: live.current.canDeck,
+      blocked: loadingRef.current || entryBlocked.current,
+      onStation: live.current.onStation,
+    });
+    if (press === "hint") setOutsideViewHint(true);
+    else if (press) setInterior((v) => !v);
   };
   const toggleDefense = () => {
     const { ship, uiState } = live.current;
@@ -4425,6 +4445,7 @@ export default function App({
     systemScape?.id,
     systemScape?.regionsJson,
     interior,
+    outsideViewHint,
     seated,
     vistaId,
     reducedMotion,
