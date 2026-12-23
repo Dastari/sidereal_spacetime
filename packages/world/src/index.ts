@@ -2689,7 +2689,10 @@ export const visibleOrdnanceImpacts = db.view(
 export const visibleShieldImpacts = db.view(
   { name: "visible_shield_impacts", public: true },
   t.array(visibleShieldImpactsProjection),
-  auth.gameView(shields.visibleShieldImpacts),
+  auth.gameView((ctx) => [
+    ...shields.visibleShieldImpacts(ctx),
+    ...stationDefence.visibleStationShieldImpacts(ctx),
+  ]),
 );
 export const ownScannerPlot = db.view(
   { name: "own_scanner_plot", public: true },

@@ -47,6 +47,8 @@ import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
+import type { StationField } from "../ship-shield-wave";
+import { stationShieldFields } from "../station-shield-field";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { CODE_FONT_PX, CODE_ROW_PX, stationRoofCodes } from "./roof-codes";
@@ -815,7 +817,8 @@ function createStation(scene: Scene, plan: StationPlan) {
 
 /** Keeps the docks of the station near the viewer in the space scene. */
 export function createStationDockingView(scene: Scene) {
-  let station: ReturnType<typeof createStation> | undefined;
+  let station: ReturnType<typeof createStation> | undefined,
+    stationId = "";
   return {
     /** `origin` is the world point at the scene's origin. True when draws were added or removed. */
     update(
@@ -835,6 +838,7 @@ export function createStationDockingView(scene: Scene) {
         changed = true;
       }
       if (!near) return changed;
+      stationId = state.stationId;
       if (!station) {
         station = createStation(scene, state.plan);
         changed = true;
@@ -848,6 +852,14 @@ export function createStationDockingView(scene: Scene) {
       return station.update(state, seconds, reducedMotion) || changed;
     },
     levels: () => station?.levels() ?? [],
+    /** For shield impacts: `station:<id>/<wing>`, while the station is drawn. */
+    field(id: string): StationField | undefined {
+      if (!station || !id.startsWith(`station:${stationId}/`)) return;
+      const field = stationShieldFields(station.plan).get(
+        id.slice(id.indexOf("/") + 1),
+      );
+      return field && { root: station.root, field };
+    },
     dispose() {
       station?.dispose();
       station = undefined;

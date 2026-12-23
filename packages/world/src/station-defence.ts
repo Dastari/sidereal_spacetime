@@ -14,6 +14,7 @@ import type { Contact } from "@sidereal/sim/ship-defense";
 import { worldToShip } from "@sidereal/sim/eva";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { stationHullModel } from "@sidereal/sim/station-hull";
+import { stationWingCentre } from "@sidereal/sim/station-shields";
 import {
   STATION_DEFENCE,
   markAttacker,
@@ -26,10 +27,10 @@ import {
 } from "@sidereal/sim/station-structure";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
-import { poseOf, stationKnownTo } from "./station-plan-host";
+import { poseOf, stationKnownTo, visibleStations } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { changeStationFault, stationShieldsNow } from "./station-power";
-import { strikeStationShield } from "./station-shield-rows";
+import { stationShieldKey, strikeStationShield } from "./station-shield-rows";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ViewContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -248,4 +249,20 @@ export function ownStationWarnings(ctx: ViewContext) {
       untilMicros,
     }),
   );
+}
+
+/** Flashes on the fields of the stations that the sender knows, station frame. */
+export function visibleStationShieldImpacts(ctx: ViewContext) {
+  return visibleStations(ctx).flatMap((host) => {
+    const plan = stationStructureFor(ctx.db, host)?.plan;
+    return (plan?.wings ?? []).flatMap((wing) => {
+      const [cx, cy] = stationWingCentre(wing),
+        shipId = stationShieldKey(host.stationId, wing.id);
+      return [...ctx.db.shieldImpact.by_ship.filter(shipId)].map((row) => ({
+        ...row,
+        localX: row.localX + cx,
+        localY: row.localY + cy,
+      }));
+    });
+  });
 }

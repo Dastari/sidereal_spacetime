@@ -19,6 +19,7 @@ import {
   stationContacts,
   stationsShotAt,
   stepStationDefence,
+  visibleStationShieldImpacts,
 } from "./station-defence";
 import { changeStationFault, stepStationPower } from "./station-power";
 
@@ -58,7 +59,7 @@ beforeEach(() => {
       stationAttacker: table("id", { by_ship: "shipId" }),
       ship: table("id"),
       activeCharacterSession: table("owner"),
-      character: table("id"),
+      character: table("id", { by_owner: "owner" }),
       stationPower: table("stationId"),
       stationPowerDevice: table("id", byStation),
       stationPowerFault: table("id", byStation),
@@ -204,6 +205,23 @@ describe("the station as a target", () => {
     });
     expect(ctx.db.shipComponentDamage.iter()).toEqual([]);
   });
+});
+
+it("shows the flash of a field where the wall is, to those who know the station", () => {
+  ctx.db.worldAdmission = table("characterId");
+  for (const id of ["on-wren", "on-mule"])
+    ctx.db.worldAdmission.insert({ characterId: id, systemId: "sol" });
+  hit(400);
+  const [flash, ...more] = visibleStationShieldImpacts({
+    ...ctx,
+    sender: tester,
+  });
+  expect(more).toEqual([]);
+  expect(flash).toMatchObject({ shipId: `${ID}/${emitter.wing}` });
+  // Struck from the south: it stands one offset below the emitter's wall.
+  expect(flash!.localX).toBeCloseTo(emitter.at[0]);
+  expect(flash!.localY).toBeCloseTo(emitter.at[1] - flash!.offsetM);
+  expect(visibleStationShieldImpacts({ ...ctx, sender: stranger })).toEqual([]);
 });
 
 describe("who the station takes for an attacker", () => {

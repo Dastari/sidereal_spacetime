@@ -3,7 +3,11 @@ import {
   type MissileEvent,
   type OrdnanceImpactEvent,
 } from "./ship-ordnance";
-import { createShieldWaves, type ShieldImpactEvent } from "./ship-shield-wave";
+import {
+  createShieldWaves,
+  type ShieldImpactEvent,
+  type StationField,
+} from "./ship-shield-wave";
 import type { RoundEmitter } from "./game-sound-rounds";
 export type { MissileEvent, OrdnanceImpactEvent, ShieldImpactEvent };
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -77,6 +81,8 @@ export type MountFrame = {
   missiles?: readonly MissileEvent[];
   ordnanceImpacts?: readonly OrdnanceImpactEvent[];
   shieldImpacts?: readonly ShieldImpactEvent[];
+  /** The field of a station's wing, by the id its impacts carry. */
+  stationField?: (id: string) => StationField | undefined;
 };
 type Origin = {
   x: number;
@@ -945,9 +951,12 @@ export function createMountEffects(scene: Scene) {
         );
         shields(
           fields,
-          frame.cabin
-            ? (id) => (id === own ? frame.cabin : resolve(id))
-            : resolve,
+          (id) =>
+            id.startsWith("station:")
+              ? frame.stationField?.(id)
+              : frame.cabin && id === own
+                ? frame.cabin
+                : resolve(id),
           now,
           wallMs,
           batch,

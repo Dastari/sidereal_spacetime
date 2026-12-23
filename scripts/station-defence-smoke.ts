@@ -36,6 +36,7 @@ async function subscribeGuns(p: StationPlayer, wait: Wait) {
       tables.ownAuthoredFlightPhysics,
       tables.visibleShipMountTraces,
       tables.ownStationWarnings,
+      tables.visibleShieldImpacts,
     ]);
   await wait(() => applied, "gun rows");
 }
@@ -135,6 +136,15 @@ export async function stationDefenceSmoke(
     const left = charge();
     assert(left < full, `the field lost nothing: ${left} of ${full}`);
     assert.deepEqual(broken(), []);
+    // The flash on the field, for those who know the station.
+    const flashes = (p: StationPlayer) =>
+      [...p.c.db.visibleShieldImpacts.iter()].filter(({ shipId }) =>
+        shipId.startsWith(`station:${STATION}/`),
+      );
+    await wait(() => flashes(one).length > 0, "the field flashes");
+    const [flash] = flashes(one);
+    assert(Math.abs(flash!.localX - emitter.at[0]) < 8);
+    assert.equal(flashes(stranger).length, 0);
 
     await wait(
       () => one.c.db.ownStationWarnings.count() === 1n,
