@@ -51,6 +51,11 @@ export interface SignAtlas {
 }
 
 const SIZE = 2048;
+/** For a small picture: only these stencil letters and marks, nothing else. */
+export interface SignAtlasPart {
+  letters: string;
+  marks: readonly SignMark[];
+}
 const LABEL = (px: number) =>
   `700 ${px}px Rajdhani, "Arial Narrow", sans-serif`;
 const EM = { label: 148, stencil: 196 } as const;
@@ -199,8 +204,16 @@ function polygon(c: Paint, ...p: number[]) {
   c.fill();
 }
 
+/** Some thirty letters fit in the small one. */
+const atlasSize = (part?: SignAtlasPart) =>
+  part && new Set(part.letters).size <= 24 ? SIZE / 2 : SIZE;
+
 /** Draws the atlas. Call it after the two fonts have loaded. */
-export function drawSignAtlas(c: Paint): SignAtlas {
+export function drawSignAtlas(
+  c: Paint,
+  part?: SignAtlasPart,
+  SIZE = atlasSize(part),
+): SignAtlas {
   c.clearRect(0, 0, SIZE, SIZE);
   c.fillStyle = "#fff";
   c.textBaseline = "alphabetic";
@@ -229,6 +242,7 @@ export function drawSignAtlas(c: Paint): SignAtlas {
   ];
   const found = new Map<string, UvRect>();
   for (const [name, draw] of Object.entries(marks)) {
+    if (part && !part.marks.includes(name as SignMark)) continue;
     const at = cell(MARK, MARK);
     c.save();
     c.beginPath();
@@ -247,7 +261,7 @@ export function drawSignAtlas(c: Paint): SignAtlas {
     );
   }
   // Pictures: the same bent strokes as the neon, printed.
-  for (const name of neonPictures) {
+  for (const name of part ? [] : neonPictures) {
     // Printed, the medical mark is filled: it is one of the marks above.
     if (name === "medical") continue;
     const { width, strokes } = pictureStrokes(name)!;
@@ -273,7 +287,9 @@ export function drawSignAtlas(c: Paint): SignAtlas {
     found.set(`icon-${name}`, uv(at.x, at.y, ICON, ICON));
   }
   const glyphs = new Map<string, SignGlyph>();
-  for (const font of ["label", "stencil"] as const) {
+  for (const font of part
+    ? (["stencil"] as const)
+    : (["label", "stencil"] as const)) {
     const em = EM[font];
     c.font = LABEL(em);
     const up = Math.ceil(em * 0.86),
@@ -281,7 +297,7 @@ export function drawSignAtlas(c: Paint): SignAtlas {
       side = Math.ceil(em * 0.04);
     const advance = metricsOf(font).advance as Record<string, number>;
     for (const char of font === "stencil" ? STENCIL : signCharacters("label")) {
-      if (char === " ") continue;
+      if (char === " " || (part && !part.letters.includes(char))) continue;
       const w = Math.ceil(advance[char] * em) + side * 2,
         h = up + down;
       const at = cell(w, h);
@@ -310,10 +326,11 @@ export function drawSignAtlas(c: Paint): SignAtlas {
   };
 }
 
-export function createSignAtlas(scene: Scene) {
+export function createSignAtlas(scene: Scene, part?: SignAtlasPart) {
+  const size = atlasSize(part);
   const texture = new DynamicTexture(
     "station-sign-atlas",
-    { width: SIZE, height: SIZE },
+    { width: size, height: size },
     scene,
     true,
     Texture.TRILINEAR_SAMPLINGMODE,
@@ -321,7 +338,7 @@ export function createSignAtlas(scene: Scene) {
   texture.hasAlpha = true;
   texture.anisotropicFilteringLevel = 16;
   texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-  const atlas = drawSignAtlas(texture.getContext() as unknown as Paint);
+  const atlas = drawSignAtlas(texture.getContext() as unknown as Paint, part);
   texture.update();
   return { texture, atlas };
 }

@@ -1,3 +1,4 @@
+import { shipPart } from "./ship-part-items";
 import { FACTORY_PROFILES, transportFor } from "./factory";
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
@@ -14,7 +15,8 @@ const catalog = manufacturingCatalog();
 describe("industrial catalogue", () => {
   it("resolves all equipment, ammunition, armour and prefabs through working facilities", () => {
     for (const [prefix, items] of [
-      ["item", INVENTORY_DEFINITIONS],
+      // Crated ship parts are made as the components below.
+      ["item", INVENTORY_DEFINITIONS.filter((d) => !shipPart(d.id))],
       ["component", buildShipComponentCatalog().components],
       ["ship", [...PREFAB_SHIPS, FED_SENTINEL]],
     ] as const)

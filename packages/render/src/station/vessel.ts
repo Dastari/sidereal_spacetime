@@ -7,10 +7,11 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
-import type { HitSurfaceQuery } from "../hit-surface";
+import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import { attachStationArmoury } from "../station-armoury/goods";
 import type { InstalledPlacement } from "../installed-equipment";
+import { attachStationShops, type ShopStock } from "../station-shops/attach";
 import type { StationKit } from "../station-kit/kit-file";
 import { stationKitPieces } from "../station-kit/kit-pieces";
 import { stationKitFaction } from "../station-kit/paints";
@@ -22,6 +23,7 @@ import {
   type StationMoment,
   type StationWaysState,
 } from "../station-ways-link";
+import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
   type AttachedStationSigns,
@@ -42,6 +44,7 @@ interface StationSceneState {
   localX?: number;
   localY?: number;
   crewmates?: readonly { localX: number; localY: number }[];
+  shopStock?: readonly ShopStock[];
   stationGuide?: StationGuide;
   /** Ships at the berths, for the boards. */
   stationBerths?: readonly BerthNow[];
@@ -94,6 +97,8 @@ export function createStationVessel(
     options.kit &&
       stationWaysKit(scene, view.station.plan, options.kit, view.materials),
   );
+  const lights = createStationPowerLights(view.station.plan, view.materials);
+  const shops = attachStationShops(scene, view);
   const armoury = attachStationArmoury(scene, view);
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
@@ -202,6 +207,10 @@ export function createStationVessel(
         ? undefined
         : view.beamClip(shipRoot, deck, origin, direction, range);
     },
+    wall(deckId: string | undefined, ...way: Parameters<WallQuery>) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined ? undefined : view.wall(deck, ...way);
+    },
     surface(deckId: string | undefined, ...hit: Parameters<HitSurfaceQuery>) {
       const deck = deckOf({ constructionDeckId: deckId });
       return deck === undefined ? undefined : view.surface(deck, ...hit);
@@ -219,6 +228,7 @@ export function createStationVessel(
     ) {
       const deck = deckOf(state);
       if (deck === undefined) return false;
+      if (state.shopStock) shops.stock(state.shopStock);
       // Renderer (cos a, -sin a) is station (cos, sin) turned back by heading.
       const angle = -camera.alpha - displayed.heading;
       const at = { x: displayed.localX, y: displayed.localY },
@@ -234,6 +244,14 @@ export function createStationVessel(
         rooms: look?.rooms,
       };
       let changed = view.update(frame);
+      const lit = lights.update(
+        state.stationWays?.sections ?? [],
+        dt,
+        state.reducedMotion,
+      );
+      if (lit) view.setDark(lights.dark());
+      changed = lit || changed;
+      shops.look(frame.deck, [at.x, at.y]);
       if (live) {
         const drawn = ways.draw(at, toCamera, view.rooms.visible);
         changed = view.addGlow(ways.glows()) || drawn || changed;
@@ -258,6 +276,7 @@ export function createStationVessel(
       disposed = true;
       armoury.dispose();
       signs?.dispose();
+      shops.dispose();
       ways.dispose();
       view.dispose();
     },

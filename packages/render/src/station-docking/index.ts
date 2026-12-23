@@ -49,6 +49,7 @@ import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
+import { CODE_FONT_PX, CODE_ROW_PX, stationRoofCodes } from "./roof-codes";
 import { solidBuilder, solidMaterial } from "./solids";
 
 export type { StationCargoRow } from "./cargo";
@@ -584,30 +585,11 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     plan.districts.find(
       ({ id }) => id === plan.lanes.find((l) => l.id === laneId)?.district,
     );
-  for (const berth of shipBerths(plan)) {
-    // Hangar roofs carry their numbers in print (`stationRoofPrints`).
-    if (berth.kind === "bay") continue;
-    const f = berthFrame(plan, berth),
-      inM = 5.5,
-      at: StationPoint = [f.at[0] - f.out[0] * inM, f.at[1] - f.out[1] * inM];
+  for (const { berth, text, at, height } of stationRoofCodes(plan))
     add(
-      {
-        text: berth.id,
-        at,
-        up: roofHeight(plan, at) + 0.6,
-        height: 7,
-      },
-      district(berth.lane)?.color ?? PALE,
+      { text, at, up: roofHeight(plan, at) + 0.6, height },
+      berth.kind === "eva" ? "#ffffff" : (district(berth.lane)?.color ?? PALE),
     );
-  }
-  for (const lock of stationAirlocks(plan)) {
-    const f = berthFrame(plan, lock),
-      at: StationPoint = [f.at[0] - f.out[0] * 4, f.at[1] - f.out[1] * 4];
-    add(
-      { text: "EVA", at, up: roofHeight(plan, at) + 0.6, height: 5 },
-      "#ffffff",
-    );
-  }
   for (const gate of laneGates(plan)) {
     const side = gate.halfM + 9;
     // Above the gate as the sheet has it: north of a lane that runs east or west.
@@ -630,7 +612,7 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       { text: "HOLD", at: ring.at, up: 0.3, height: 6.5 },
       district(ring.lane)?.color ?? PALE,
     );
-  const row = 128,
+  const row = CODE_ROW_PX,
     width = 512,
     cols = 2,
     rows = Math.ceil(marks.length / cols);
@@ -651,7 +633,7 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     ctx.clearRect(0, 0, width * cols, row * rows);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `700 118px Rajdhani, "Barlow Condensed", sans-serif`;
+    ctx.font = `700 ${CODE_FONT_PX}px Rajdhani, "Barlow Condensed", sans-serif`;
     marks.forEach(({ text }, i) => {
       ctx.fillStyle = colors[i]!;
       ctx.fillText(
