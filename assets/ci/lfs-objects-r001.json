@@ -22552,10 +22552,14 @@
     },
     {
       "path": "assets/ci/station-furnish-r003-lfs.tar.xz",
-      "bytes": 1086032,
-      "sha256": "79a1456aab78bee95ba6a61e3b89ccce6e12b5bd959a34d92a00713ce2cf1fc6",
+      "bytes": 1088060,
+      "sha256": "9279cfddb30bb4d31dfb147fd3c1cf3ba4b8f483793f1e318187dfd0d91fa987",
       "status": "provisional, not owner-approved; CI-only runtime fixtures",
       "objects": [
+        {
+          "sha256": "02812c387df9ed00541561e9f3e9603d499bad785669965de643c08ba38d8b79",
+          "bytes": 243432
+        },
         {
           "sha256": "0d67ecbe5bdc994bda2bd60491d5e85ab4921faa1ae1b1f4535f24d69b992f5f",
           "bytes": 674444
@@ -22565,16 +22569,16 @@
           "bytes": 179452
         },
         {
-          "sha256": "2f6d22056a451c44b02168b7be9ab5ed097deedba1e68d67c06eb226f007c7f3",
-          "bytes": 242016
-        },
-        {
           "sha256": "4126bf4ae56963be2c7343ae5980b9c9394c3783e0f214df72b850ce07a59717",
           "bytes": 42440
         },
         {
           "sha256": "4a4b409683f09772cbe0c3c23a636e98e30204e7a09aab88f2ca21e5113bdc0a",
           "bytes": 1274680
+        },
+        {
+          "sha256": "4baa6a85d27628013d1d748ac9d5a80250cb59f49441d6fd3bdf6db6f71e7a8f",
+          "bytes": 183200
         },
         {
           "sha256": "4c971b826a26eb8da4b076c578da11f0e6960118c59f75c340f309a91ab3fa8e",
@@ -22597,6 +22601,10 @@
           "bytes": 234080
         },
         {
+          "sha256": "86d032b2a9099c0a2379b17204210f91b76ca0755125caf538fb5dd88d13611d",
+          "bytes": 1031808
+        },
+        {
           "sha256": "9edf11bc33c8ca01f7e4fb1463aff6abc719461c6c75fc55059e908d7cec9f1c",
           "bytes": 684232
         },
@@ -22613,20 +22621,12 @@
           "bytes": 388368
         },
         {
-          "sha256": "c092be9941971b703e37a7de4e9b98ab658aeb3b7fa4ddfe2ea1ee519e1b8d26",
-          "bytes": 180368
-        },
-        {
           "sha256": "c0dc60e0e26dc3f96fdb1ee87ac82d50a3781a7da6fecbe35b902bda51b9cf45",
           "bytes": 838104
         },
         {
           "sha256": "cb0589eb0b10f4d34a12c46a330b39d6f74baeaccdb581927ce9ff0cb2fadce4",
           "bytes": 130656
-        },
-        {
-          "sha256": "dd49d792662ae20b42527185075fc865bf13804319864264ffd72c9b929cdce9",
-          "bytes": 1012732
         },
         {
           "sha256": "e18ebb449259bc8dae6e169533ac8940e875963a68180f36a5be180fd9da04b2",
