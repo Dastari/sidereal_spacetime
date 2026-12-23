@@ -78,7 +78,7 @@ def main():
                 broken.append(f"{name}.lod{lod}: {type(e).__name__} {e} at {' > '.join(at)}")
                 continue
             assert set(p.pins) - {""} <= set(PINNED), (name, set(p.pins) - set(PINNED))
-            open_ = {k: round(v, 3) for k, v in openings(p)[0].items() if v > OPEN and not name.startswith(INSIDE)}
+            open_ = {k: round(v, 3) for k, v in openings(p, slits=False)[0].items() if v > OPEN and not name.startswith(INSIDE)}
             if open_:
                 loose.append(f"{name}.lod{lod} {open_}")
             meshes.add(preview(p, f"{name}.lod{lod}"))

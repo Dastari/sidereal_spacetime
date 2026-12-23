@@ -68,7 +68,7 @@ def _(p):
 def _(p):
     r = Random(5)
     with p.pin("leaf"):
-        rosette(p, 31, ((9, 0.36, 0.075, 0.22, 0.20, "secondary", 1.0), (8, 0.26, 0.065, 0.32, 0.18, "primary", 1.0)))
+        rosette(p, 34, ((9, 0.36, 0.075, 0.22, 0.20, "secondary", 1.0), (8, 0.26, 0.065, 0.32, 0.18, "primary", 1.0)))
         for i in range(8):
             a, q = tau * i / 8 + r.uniform(-0.3, 0.3), r.uniform(0.06, 0.30)
             x, y, z = q * cos(a), q * sin(a), 0.20 + 0.16 * (1 - q / 0.30) + r.uniform(0.02, 0.07)

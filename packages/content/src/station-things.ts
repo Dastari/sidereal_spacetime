@@ -169,6 +169,11 @@ const PIECES = read({
     "Control",
     "Keys, two screens and somebody's cold coffee.",
   ],
+  "console.drone": [
+    "Drone console",
+    "Arena",
+    "Sends out training drones and calls them back.",
+  ],
   "console.end": [
     "Control desk",
     "Control",

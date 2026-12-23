@@ -8,6 +8,7 @@ import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { cabinLighting } from "./cabin-lighting";
+import { ShipFinishes, hasShipFinishes } from "./prefab-ship/ship-finishes";
 
 test("cutaway sunlight and world illumination stay outside, even when shadows are off", () => {
   const e = new NullEngine(),
@@ -171,6 +172,23 @@ test("detachStructure and attachStructure preserve cloned cabin materials across
   discarded.dispose();
   expect(wall.material).toBe(shared);
   expect(scene.materials).not.toContain(cloned);
+  scene.dispose();
+  engine.dispose();
+});
+test("a part inside keeps its finishes when it shares its material with a part outside", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const fan = CreateBox("fan", {}, scene),
+    turret = CreateBox("turret", {}, scene);
+  const solid = new PBRMaterial("solid", scene);
+  new ShipFinishes(solid);
+  fan.metadata = { sheltered: true };
+  fan.material = turret.material = solid;
+  const scope = cabinLighting(scene, []);
+  scope.structure([fan]);
+  scope.update(true);
+  expect(fan.material).not.toBe(solid);
+  expect(hasShipFinishes(fan.material as PBRMaterial)).toBe(true);
   scene.dispose();
   engine.dispose();
 });

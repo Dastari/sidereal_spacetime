@@ -23724,8 +23724,8 @@
   {
     "id": "crew/displays/r001/gear-rack",
     "name": "Gear rack",
-    "group": "Crew",
-    "category": "Character rigs",
+    "group": "Interiors",
+    "category": "Racks and stands",
     "path": "/assets/crew/displays/r001/gear-rack.glb",
     "triangles": 2066,
     "materials": ["Enamel"]
@@ -23733,8 +23733,8 @@
   {
     "id": "crew/displays/r001/mannequin-plinth",
     "name": "Mannequin plinth",
-    "group": "Crew",
-    "category": "Character rigs",
+    "group": "Interiors",
+    "category": "Racks and stands",
     "path": "/assets/crew/displays/r001/mannequin-plinth.glb",
     "triangles": 284,
     "materials": ["Enamel"]
@@ -23742,8 +23742,8 @@
   {
     "id": "crew/displays/r001/practice-dummy",
     "name": "Practice dummy",
-    "group": "Crew",
-    "category": "Character rigs",
+    "group": "Interiors",
+    "category": "Racks and stands",
     "path": "/assets/crew/displays/r001/practice-dummy.glb",
     "triangles": 1738,
     "materials": ["Enamel"]
@@ -23751,8 +23751,8 @@
   {
     "id": "crew/displays/r001/suit-locker",
     "name": "Suit locker",
-    "group": "Crew",
-    "category": "Character rigs",
+    "group": "Interiors",
+    "category": "Racks and stands",
     "path": "/assets/crew/displays/r001/suit-locker.glb",
     "triangles": 2050,
     "materials": ["Enamel", "Sea glass"]
@@ -23760,8 +23760,8 @@
   {
     "id": "crew/displays/r001/suit-rack",
     "name": "Suit rack",
-    "group": "Crew",
-    "category": "Character rigs",
+    "group": "Interiors",
+    "category": "Racks and stands",
     "path": "/assets/crew/displays/r001/suit-rack.glb",
     "triangles": 1436,
     "materials": ["Enamel"]
@@ -23769,8 +23769,8 @@
   {
     "id": "crew/displays/r001/supply-crate",
     "name": "Supply crate",
-    "group": "Crew",
-    "category": "Character rigs",
+    "group": "Interiors",
+    "category": "Racks and stands",
     "path": "/assets/crew/displays/r001/supply-crate.glb",
     "triangles": 1388,
     "materials": ["Enamel"]
@@ -26111,6 +26111,1751 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/wrench.png"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/abutment_ballistic.mk1",
+    "name": "Abutment ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/abutment_ballistic.mk1.glb",
+    "triangles": 2520,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/abutment-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/abutment_ballistic.mk2",
+    "name": "Abutment ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/abutment_ballistic.mk2.glb",
+    "triangles": 2618,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/abutment-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/abutment_ballistic.mk4",
+    "name": "Abutment ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/abutment_ballistic.mk4.glb",
+    "triangles": 2828,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/abutment-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/barbican_ballistic.mk1",
+    "name": "Barbican ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/barbican_ballistic.mk1.glb",
+    "triangles": 2296,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/barbican-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/barbican_ballistic.mk2",
+    "name": "Barbican ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/barbican_ballistic.mk2.glb",
+    "triangles": 2370,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/barbican-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/barbican_ballistic.mk4",
+    "name": "Barbican ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/barbican_ballistic.mk4.glb",
+    "triangles": 2580,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/barbican-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/bastion_ballistic.mk1",
+    "name": "Bastion ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/bastion_ballistic.mk1.glb",
+    "triangles": 3352,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/bastion-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/bastion_ballistic.mk2",
+    "name": "Bastion ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/bastion_ballistic.mk2.glb",
+    "triangles": 3390,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/bastion-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/bastion_ballistic.mk4",
+    "name": "Bastion ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/bastion_ballistic.mk4.glb",
+    "triangles": 3712,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/bastion-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/bulkhead_ballistic.mk1",
+    "name": "Bulkhead ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/bulkhead_ballistic.mk1.glb",
+    "triangles": 2888,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/bulkhead-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/bulkhead_ballistic.mk2",
+    "name": "Bulkhead ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/bulkhead_ballistic.mk2.glb",
+    "triangles": 2860,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/bulkhead-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/bulkhead_ballistic.mk4",
+    "name": "Bulkhead ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/bulkhead_ballistic.mk4.glb",
+    "triangles": 3126,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/bulkhead-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/buttress_ballistic.mk1",
+    "name": "Buttress ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/buttress_ballistic.mk1.glb",
+    "triangles": 2470,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/buttress-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/buttress_ballistic.mk2",
+    "name": "Buttress ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/buttress_ballistic.mk2.glb",
+    "triangles": 2486,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/buttress-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/buttress_ballistic.mk4",
+    "name": "Buttress ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/buttress_ballistic.mk4.glb",
+    "triangles": 2694,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/buttress-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/cairn_ballistic.mk1",
+    "name": "Cairn ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/cairn_ballistic.mk1.glb",
+    "triangles": 2706,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/cairn-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/cairn_ballistic.mk2",
+    "name": "Cairn ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/cairn_ballistic.mk2.glb",
+    "triangles": 2740,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/cairn-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/cairn_ballistic.mk4",
+    "name": "Cairn ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/cairn_ballistic.mk4.glb",
+    "triangles": 2904,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/cairn-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/casemate_ballistic.mk1",
+    "name": "Casemate ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/casemate_ballistic.mk1.glb",
+    "triangles": 2726,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/casemate-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/casemate_ballistic.mk2",
+    "name": "Casemate ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/casemate_ballistic.mk2.glb",
+    "triangles": 2744,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/casemate-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/casemate_ballistic.mk4",
+    "name": "Casemate ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/casemate_ballistic.mk4.glb",
+    "triangles": 3032,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/casemate-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/culvert_ballistic.mk1",
+    "name": "Culvert ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/culvert_ballistic.mk1.glb",
+    "triangles": 2538,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/culvert-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/culvert_ballistic.mk2",
+    "name": "Culvert ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/culvert_ballistic.mk2.glb",
+    "triangles": 2624,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/culvert-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/culvert_ballistic.mk4",
+    "name": "Culvert ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/culvert_ballistic.mk4.glb",
+    "triangles": 2792,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/culvert-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/drover_ballistic.mk1",
+    "name": "Drover ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/drover_ballistic.mk1.glb",
+    "triangles": 2504,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/drover-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/drover_ballistic.mk2",
+    "name": "Drover ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/drover_ballistic.mk2.glb",
+    "triangles": 2620,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/drover-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/drover_ballistic.mk4",
+    "name": "Drover ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/drover_ballistic.mk4.glb",
+    "triangles": 2812,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/drover-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/embrasure_ballistic.mk1",
+    "name": "Embrasure ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/embrasure_ballistic.mk1.glb",
+    "triangles": 2624,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/embrasure-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/embrasure_ballistic.mk2",
+    "name": "Embrasure ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/embrasure_ballistic.mk2.glb",
+    "triangles": 2698,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/embrasure-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/embrasure_ballistic.mk4",
+    "name": "Embrasure ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/embrasure_ballistic.mk4.glb",
+    "triangles": 2924,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/embrasure-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/escarp_ballistic.mk1",
+    "name": "Escarp ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/escarp_ballistic.mk1.glb",
+    "triangles": 2684,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/escarp-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/escarp_ballistic.mk2",
+    "name": "Escarp ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/escarp_ballistic.mk2.glb",
+    "triangles": 2788,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/escarp-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/escarp_ballistic.mk4",
+    "name": "Escarp ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/escarp_ballistic.mk4.glb",
+    "triangles": 2916,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/escarp-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/gantry_ballistic.mk1",
+    "name": "Gantry ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/gantry_ballistic.mk1.glb",
+    "triangles": 2034,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/gantry-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/gantry_ballistic.mk2",
+    "name": "Gantry ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/gantry_ballistic.mk2.glb",
+    "triangles": 2142,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/gantry-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/gantry_ballistic.mk4",
+    "name": "Gantry ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/gantry_ballistic.mk4.glb",
+    "triangles": 2266,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/gantry-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/glacis_ballistic.mk1",
+    "name": "Glacis ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/glacis_ballistic.mk1.glb",
+    "triangles": 2936,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/glacis-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/glacis_ballistic.mk2",
+    "name": "Glacis ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/glacis_ballistic.mk2.glb",
+    "triangles": 2962,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/glacis-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/glacis_ballistic.mk4",
+    "name": "Glacis ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/glacis_ballistic.mk4.glb",
+    "triangles": 3246,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/glacis-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/hasp_ballistic.mk1",
+    "name": "Hasp ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/hasp_ballistic.mk1.glb",
+    "triangles": 1506,
+    "materials": [
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/hasp-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/hasp_ballistic.mk2",
+    "name": "Hasp ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/hasp_ballistic.mk2.glb",
+    "triangles": 1482,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/hasp-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/hasp_ballistic.mk4",
+    "name": "Hasp ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/hasp_ballistic.mk4.glb",
+    "triangles": 1602,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/hasp-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/mandrel_ballistic.mk1",
+    "name": "Mandrel ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/mandrel_ballistic.mk1.glb",
+    "triangles": 1746,
+    "materials": [
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/mandrel-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/mandrel_ballistic.mk2",
+    "name": "Mandrel ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/mandrel_ballistic.mk2.glb",
+    "triangles": 1794,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/mandrel-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/mandrel_ballistic.mk4",
+    "name": "Mandrel ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/mandrel_ballistic.mk4.glb",
+    "triangles": 1852,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/mandrel-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/merlon_ballistic.mk1",
+    "name": "Merlon ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/merlon_ballistic.mk1.glb",
+    "triangles": 3068,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/merlon-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/merlon_ballistic.mk2",
+    "name": "Merlon ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/merlon_ballistic.mk2.glb",
+    "triangles": 3092,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/merlon-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/merlon_ballistic.mk4",
+    "name": "Merlon ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/merlon_ballistic.mk4.glb",
+    "triangles": 3372,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/merlon-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/outrider_ballistic.mk1",
+    "name": "Outrider ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/outrider_ballistic.mk1.glb",
+    "triangles": 2952,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/outrider-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/outrider_ballistic.mk2",
+    "name": "Outrider ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/outrider_ballistic.mk2.glb",
+    "triangles": 3014,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/outrider-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/outrider_ballistic.mk4",
+    "name": "Outrider ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/outrider_ballistic.mk4.glb",
+    "triangles": 3258,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/outrider-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/palisade_ballistic.mk1",
+    "name": "Palisade ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/palisade_ballistic.mk1.glb",
+    "triangles": 3968,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/palisade-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/palisade_ballistic.mk2",
+    "name": "Palisade ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/palisade_ballistic.mk2.glb",
+    "triangles": 3972,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/palisade-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/palisade_ballistic.mk4",
+    "name": "Palisade ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/palisade_ballistic.mk4.glb",
+    "triangles": 4316,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/palisade-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/parapet_ballistic.mk1",
+    "name": "Parapet ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/parapet_ballistic.mk1.glb",
+    "triangles": 2978,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/parapet-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/parapet_ballistic.mk2",
+    "name": "Parapet ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/parapet_ballistic.mk2.glb",
+    "triangles": 3062,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/parapet-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/parapet_ballistic.mk4",
+    "name": "Parapet ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/parapet_ballistic.mk4.glb",
+    "triangles": 3334,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/parapet-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/portcullis_ballistic.mk1",
+    "name": "Portcullis ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/portcullis_ballistic.mk1.glb",
+    "triangles": 2722,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/portcullis-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/portcullis_ballistic.mk2",
+    "name": "Portcullis ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/portcullis_ballistic.mk2.glb",
+    "triangles": 2720,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/portcullis-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/portcullis_ballistic.mk4",
+    "name": "Portcullis ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/portcullis_ballistic.mk4.glb",
+    "triangles": 3020,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/portcullis-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/postern_ballistic.mk1",
+    "name": "Postern ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/postern_ballistic.mk1.glb",
+    "triangles": 1488,
+    "materials": [
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/postern-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/postern_ballistic.mk2",
+    "name": "Postern ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/postern_ballistic.mk2.glb",
+    "triangles": 1576,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/postern-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/postern_ballistic.mk4",
+    "name": "Postern ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/postern_ballistic.mk4.glb",
+    "triangles": 1698,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/postern-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/redoubt_ballistic.mk1",
+    "name": "Redoubt ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/redoubt_ballistic.mk1.glb",
+    "triangles": 3188,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/redoubt-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/redoubt_ballistic.mk2",
+    "name": "Redoubt ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/redoubt_ballistic.mk2.glb",
+    "triangles": 3276,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/redoubt-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/redoubt_ballistic.mk4",
+    "name": "Redoubt ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/redoubt_ballistic.mk4.glb",
+    "triangles": 3406,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/redoubt-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/revet_ballistic.mk1",
+    "name": "Revet ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/revet_ballistic.mk1.glb",
+    "triangles": 3077,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/revet-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/revet_ballistic.mk2",
+    "name": "Revet ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/revet_ballistic.mk2.glb",
+    "triangles": 3129,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/revet-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/revet_ballistic.mk4",
+    "name": "Revet ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/revet_ballistic.mk4.glb",
+    "triangles": 3389,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/revet-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/sally_ballistic.mk1",
+    "name": "Sally ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/sally_ballistic.mk1.glb",
+    "triangles": 2487,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/sally-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/sally_ballistic.mk2",
+    "name": "Sally ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/sally_ballistic.mk2.glb",
+    "triangles": 2543,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/sally-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/sally_ballistic.mk4",
+    "name": "Sally ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/sally_ballistic.mk4.glb",
+    "triangles": 2799,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/sally-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/sluice_ballistic.mk1",
+    "name": "Sluice ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/sluice_ballistic.mk1.glb",
+    "triangles": 2251,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/sluice-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/sluice_ballistic.mk2",
+    "name": "Sluice ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/sluice_ballistic.mk2.glb",
+    "triangles": 2291,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/sluice-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/sluice_ballistic.mk4",
+    "name": "Sluice ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/sluice_ballistic.mk4.glb",
+    "triangles": 2427,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/sluice-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/stockade_ballistic.mk1",
+    "name": "Stockade ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/stockade_ballistic.mk1.glb",
+    "triangles": 3464,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/stockade-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/stockade_ballistic.mk2",
+    "name": "Stockade ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/stockade_ballistic.mk2.glb",
+    "triangles": 3524,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/stockade-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/stockade_ballistic.mk4",
+    "name": "Stockade ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/stockade_ballistic.mk4.glb",
+    "triangles": 3766,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/stockade-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/tenon_ballistic.mk1",
+    "name": "Tenon ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/tenon_ballistic.mk1.glb",
+    "triangles": 1990,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/tenon-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/tenon_ballistic.mk2",
+    "name": "Tenon ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/tenon_ballistic.mk2.glb",
+    "triangles": 2018,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/tenon-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/tenon_ballistic.mk4",
+    "name": "Tenon ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/tenon_ballistic.mk4.glb",
+    "triangles": 2090,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/tenon-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/traverse_ballistic.mk1",
+    "name": "Traverse ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/traverse_ballistic.mk1.glb",
+    "triangles": 3034,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/traverse-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/traverse_ballistic.mk2",
+    "name": "Traverse ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/traverse_ballistic.mk2.glb",
+    "triangles": 3054,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/traverse-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/traverse_ballistic.mk4",
+    "name": "Traverse ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/traverse_ballistic.mk4.glb",
+    "triangles": 3266,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/traverse-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/turnstile_ballistic.mk1",
+    "name": "Turnstile ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/turnstile_ballistic.mk1.glb",
+    "triangles": 2278,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/turnstile-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/turnstile_ballistic.mk2",
+    "name": "Turnstile ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/turnstile_ballistic.mk2.glb",
+    "triangles": 2374,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/turnstile-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/turnstile_ballistic.mk4",
+    "name": "Turnstile ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/turnstile_ballistic.mk4.glb",
+    "triangles": 2510,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/turnstile-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/vantage_ballistic.mk1",
+    "name": "Vantage ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/vantage_ballistic.mk1.glb",
+    "triangles": 2932,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/vantage-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/vantage_ballistic.mk2",
+    "name": "Vantage ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/vantage_ballistic.mk2.glb",
+    "triangles": 2978,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/vantage-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/vantage_ballistic.mk4",
+    "name": "Vantage ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/vantage_ballistic.mk4.glb",
+    "triangles": 3346,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:glass@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/vantage-ballistic.mk4.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/wicket_ballistic.mk1",
+    "name": "Wicket ballistic · Mk 1",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/wicket_ballistic.mk1.glb",
+    "triangles": 1472,
+    "materials": [
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/wicket-ballistic.mk1.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/wicket_ballistic.mk2",
+    "name": "Wicket ballistic · Mk 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/wicket_ballistic.mk2.glb",
+    "triangles": 1518,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/wicket-ballistic.mk2.webp"
+  },
+  {
+    "id": "crew/gun-looks-r001/items/wicket_ballistic.mk4",
+    "name": "Wicket ballistic · Mk 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-looks-r001/items/wicket_ballistic.mk4.glb",
+    "triangles": 1572,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:heat@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/gun-looks-r001/icons/wicket-ballistic.mk4.webp"
   },
   {
     "id": "crew/heads/v1/accessories",

@@ -29,6 +29,27 @@ class DashboardCatalogueTests(unittest.TestCase):
                 "then run that script. No rule for:\n" + "\n".join(missing)
             )
 
+    def test_every_shipped_model_is_listed(self):
+        rows = json.loads(catalogue.OUT.read_text())
+        listed = {row["path"] for row in rows}
+        missing = [
+            model
+            for model in sorted(filter(catalogue.include, catalogue.published()))
+            if f"/assets/{model}" not in listed
+        ]
+        if missing:
+            self.fail(
+                f"{len(missing)} published models are not in the dashboard's catalogue. "
+                "Run python3 scripts/art_library/orbital_catalogue.py, commit "
+                "catalogue.json and set the number of published models in "
+                "apps/dashboard/src/atlas/library.test.ts. Missing:\n"
+                + "\n".join(missing[:20])
+            )
+
+    def test_a_new_crew_folder_needs_a_rule(self):
+        with self.assertRaises(ValueError):
+            catalogue.classify(Path("crew/no-such-folder-r001/thing.glb"), {})
+
 
 if __name__ == "__main__":
     unittest.main()
