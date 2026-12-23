@@ -3,43 +3,37 @@ import { INVENTORY_DEFINITIONS } from "./inventory";
 import {
   ARMOURY_ENTRIES,
   ARMOURY_GROUPS,
-  fillArmoury,
+  armouryLooks,
   GEAR_SETS,
-  type ArmouryEntry,
 } from "./gear-sets";
-import { KEYSTONE_PLAN } from "./station-plan";
 
 describe("armoury", () => {
-  it("holds every item of the game exactly once", () => {
-    const ids = fillArmoury(KEYSTONE_PLAN.fixtures).flatMap((c) =>
-      c.entries.flatMap((e) => e.items),
+  it("shows every item of the game exactly once", () => {
+    const ids = armouryLooks().flatMap((look) =>
+      look.entries.flatMap((e) => e.items),
     );
     expect([...ids].sort()).toEqual(
       INVENTORY_DEFINITIONS.map((d) => d.id).sort(),
     );
-  });
-  it("uses the plan's crates, each at most once", () => {
-    const crates = fillArmoury(KEYSTONE_PLAN.fixtures);
-    const known = new Set(
-      KEYSTONE_PLAN.fixtures
-        .filter((f) => f.kind === "armoury-crate")
-        .map((f) => f.id),
+    expect(ARMOURY_ENTRIES.every((e) => ARMOURY_GROUPS.includes(e.group))).toBe(
+      true,
     );
-    expect(new Set(crates.map((c) => c.id)).size).toBe(crates.length);
-    expect(crates.every((c) => known.has(c.id) && c.label)).toBe(true);
   });
-  it("takes in new items by itself, however many", () => {
-    const extra: ArmouryEntry[] = Array.from({ length: 300 }, (_, i) => ({
-      id: `new-${i}`,
-      group: ARMOURY_GROUPS[i % 6]!,
-      name: `New ${i}`,
-      items: [`new-${i}`],
-    }));
-    const all = [...ARMOURY_ENTRIES, ...extra];
-    const filled = fillArmoury(KEYSTONE_PLAN.fixtures, all).flatMap((c) =>
-      c.entries.map((e) => e.id),
-    );
-    expect(filled.sort()).toEqual(all.map((e) => e.id).sort());
+  it("shows the grades of a set as one figure, lowest first", () => {
+    const graded = armouryLooks().filter((l) => l.entries.length > 1);
+    expect(graded.length).toBeGreaterThan(0);
+    const order = ["common", "uncommon", "superior", "rare"];
+    for (const look of graded) {
+      const grades = look.entries.map((e) =>
+        order.indexOf(e.id.split(".").at(-1)!),
+      );
+      expect(grades, look.id).toEqual([...grades].sort((a, b) => a - b));
+      expect(look.name).not.toMatch(/\(/);
+      // The buttons tell the grades apart.
+      expect(new Set(look.entries.map((e) => e.name)).size, look.id).toBe(
+        look.entries.length,
+      );
+    }
   });
   it("keeps the pieces of a set together, one per slot", () => {
     for (const set of GEAR_SETS) {
@@ -49,11 +43,6 @@ describe("armoury", () => {
     }
     expect(GEAR_SETS.filter((s) => s.items.length > 3).length).toBeGreaterThan(
       10,
-    );
-    console.log(
-      fillArmoury(KEYSTONE_PLAN.fixtures)
-        .map((c) => `${c.group}: ${c.label}`)
-        .join("\n"),
     );
   });
 });

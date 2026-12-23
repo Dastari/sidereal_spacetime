@@ -383,11 +383,7 @@ export const authoredFlightActuatorProjection = t.row(
     throttle: t.f64(),
   },
 );
-export function ownAuthoredFlightActuators(
-  ctx: PhysicalViewContext & {
-    db: { actuatorOutput: { id: Find<{ throttle: number }> } };
-  },
-) {
+export function ownAuthoredFlightActuators(ctx: PhysicalViewContext) {
   const a = actor(ctx);
   if (
     !a ||

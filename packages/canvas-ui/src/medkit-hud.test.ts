@@ -3,6 +3,7 @@ import { kitFixture } from "./kit/test-fixture";
 import {
   drawMedkitHud,
   drawMedkitSlot,
+  medkitName,
   medkitPanel,
   type MedkitHudState,
 } from "./medkit-hud";
@@ -34,6 +35,17 @@ it("fills over the use, then says what was healed for a moment", () => {
   });
   expect(medkitPanel({ result }, 6000)).toBeUndefined();
   expect(medkitPanel(undefined, 0)).toBeUndefined();
+});
+
+it("names the kind of medkit in use", () => {
+  const use = { itemId: "b", startedAt: 0, finishAt: 1000 };
+  const items = [
+    { id: "a", definitionId: "medkit" },
+    { id: "b", definitionId: "medkit-ampoule" },
+  ];
+  const name = medkitName({ medkit: { use }, items });
+  expect(medkitPanel({ use }, 1, name)?.label).toBe("Using medical ampoule");
+  expect(medkitName({ medkit: {}, items })).toBeUndefined();
 });
 
 it("names what stopped a use and that the medkit is kept", () => {

@@ -24,7 +24,11 @@ import {
 } from "../equipment/voxel-items";
 import type { createVoxelCrewVisual } from "./voxel-crew";
 import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
-import { CREW_STUDY } from "@sidereal/content/crew-study";
+import {
+  CREW_STUDY,
+  studyItemKey,
+  type StudyItem,
+} from "@sidereal/content/crew-study";
 import { createLampLight, type LampLight } from "../weapon-feel/lamp-light";
 
 type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
@@ -42,8 +46,7 @@ export function fitStudyDataPad(root: TransformNode) {
   );
 }
 
-/** Keep the display legible at deck scale. Personal colours still take
- * precedence, including a custom light colour on the original screen marks. */
+/** An item's own colours under the wearer's personal ones. */
 export function studyItemPalette(
   appearance: VoxelCrew["appearance"],
   item: CrewItemDefinition,
@@ -62,22 +65,23 @@ export function studyItemPalette(
           light: undefined,
           visor: undefined,
         }
-      : appearance,
-    item.id === "data-pad"
-      ? {
-          ...palette,
-          suit_primary: "#40527b",
-          suit_secondary: "#6087af",
-          emit: "#54e1ff",
-        }
-      : palette,
+      : // The wearer colours the shell and its accents. Grip, metal, lens and lamps stay the item's
+        // own: an outfit's bright accent would otherwise cover the whole grip and casing.
+        source?.fixedGlow
+        ? {
+            ...appearance,
+            trim: undefined,
+            accent: undefined,
+            light: undefined,
+            visor: undefined,
+          }
+        : appearance,
+    palette,
   );
 }
 
-const sourceItem = (item: CrewItemDefinition) =>
-  CREW_STUDY.items[
-    `item.${item.id === "medkit" ? "med_kit" : item.id.replace(/-/g, "_")}`
-  ];
+const sourceItem = (item: CrewItemDefinition): StudyItem | undefined =>
+  CREW_STUDY.items[studyItemKey(item.id)];
 
 /** Ready/aim/fire grips follow the item; authored reload/draw/holster and seated poses release it. */
 export function crewUsesSupportGrip(clips: readonly string[]) {
