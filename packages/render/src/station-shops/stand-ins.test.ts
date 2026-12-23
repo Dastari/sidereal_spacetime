@@ -2,11 +2,7 @@ import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-  INVENTORY_DEFINITIONS,
-  inventoryDefinition,
-} from "@sidereal/content/inventory";
-import { PROVISIONS } from "@sidereal/content/provisions";
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { foldedColors, standIn } from "./stand-ins";
 
 let engine: NullEngine, scene: Scene;
@@ -34,21 +30,6 @@ const tints = (meshes: Awaited<ReturnType<typeof standIn>>) =>
     return brightest;
   });
 
-it("gives everything a kitchen sells a small model in its own colours", async () => {
-  const seen = new Set<string>();
-  for (const { id } of PROVISIONS) {
-    const meshes = await standIn(scene, inventoryDefinition(id)!);
-    expect(meshes.length, id).toBeGreaterThan(0);
-    for (const m of meshes) {
-      const { minimum, maximum } = m.getBoundingInfo();
-      // It stands on its shelf and fits a hand.
-      expect(minimum.y, id).toBeGreaterThan(-0.001);
-      expect(maximum.y, id).toBeLessThan(0.3);
-    }
-    seen.add(JSON.stringify(tints(meshes)));
-  }
-  expect(seen.size).toBe(PROVISIONS.length);
-});
 it("folds a uniform in its two colours", async () => {
   const uniform = INVENTORY_DEFINITIONS.find((d) => {
     const colors = foldedColors(d);

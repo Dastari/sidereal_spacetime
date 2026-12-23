@@ -6,7 +6,6 @@ import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { gunIconUrl, gunItem } from "@sidereal/content/gun-items";
 import itemIcons from "../packages/content/src/item-icons.catalog.json";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
-import { provision } from "@sidereal/content/provisions";
 import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
 import {
   gearPicture,
@@ -15,6 +14,8 @@ import {
 import { schemeColours } from "../packages/render/src/crew/appearance";
 import { wornItemPalette } from "../packages/render/src/crew/worn-item-view";
 import { groundItemMeshUrl } from "../packages/render/src/ground-items";
+import firstPictures from "../packages/canvas-ui/src/first-item-pictures.json";
+import { firstItemPictures } from "./first-item-pictures";
 import {
   gearIconPlan,
   gearIconSource,
@@ -38,13 +39,6 @@ it.each([undefined, ...ARSENAL_CATALOGUES.map((c) => c.revision)])(
   },
 );
 
-// Old armour that no crew body can wear. It still has the mesh and the picture it was made with.
-const UNWEARABLE = [
-  "crew-legacy-armor-expedition-chest",
-  "crew-legacy-helmet-explorer-helmet",
-  "crew-legacy-helmet-standard-helmet",
-];
-
 it("gives every item a rendered picture of the model that is worn, held and dropped", () => {
   const plans = new Map(
     [undefined, ...ARSENAL_CATALOGUES.map((c) => c.revision)].map(
@@ -54,8 +48,6 @@ it("gives every item a rendered picture of the model that is worn, held and drop
   const wrong: string[] = [];
   const fault = (id: string, what: string) => wrong.push(`${id}: ${what}`);
   for (const d of INVENTORY_DEFINITIONS) {
-    // Food and drink are drawn in code, in the bag and on the floor.
-    if (UNWEARABLE.includes(d.id) || provision(d.id)) continue;
     const model = itemModel(d),
       worn = wornModel(d),
       gun = gunItem(d.id),
@@ -85,6 +77,17 @@ it("gives every item a rendered picture of the model that is worn, held and drop
       fault(d.id, "is pictured as another model than the one worn");
   }
   expect(wrong).toEqual([]);
+});
+
+it("keeps the first picture files, which older saves name, at the picture of today", () => {
+  const today = firstItemPictures();
+  expect(
+    firstPictures,
+    "run: python3 scripts/build_first_item_pictures.py",
+  ).toEqual(today);
+  expect(Object.keys(today)).toHaveLength(126);
+  for (const file of Object.keys(today))
+    expect(existsSync(runtime(`/assets/${file}`)), file).toBe(true);
 });
 
 it("shows the backpack of a new character in the colours of the suit they start with", () => {

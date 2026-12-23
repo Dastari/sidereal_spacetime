@@ -25315,6 +25315,62 @@
     "icon": "/assets/crew/field-items-r001/icons/data_pad.png"
   },
   {
+    "id": "crew/field-items-r001/field/drink_citrus_fizz",
+    "name": "Drink citrus fizz",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/drink_citrus_fizz.glb",
+    "triangles": 630,
+    "materials": [
+      "food:ink",
+      "food:lemon",
+      "food:orange",
+      "food:steel",
+      "food:white"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/drink_citrus_fizz.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/drink_coffee",
+    "name": "Drink coffee",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/drink_coffee.glb",
+    "triangles": 434,
+    "materials": ["food:coffee", "food:ink", "food:white", "food:wood"],
+    "icon": "/assets/crew/field-items-r001/icons/drink_coffee.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/drink_ring_tonic",
+    "name": "Drink ring tonic",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/drink_ring_tonic.glb",
+    "triangles": 705,
+    "materials": ["food:gold", "food:violet", "food:white"],
+    "icon": "/assets/crew/field-items-r001/icons/drink_ring_tonic.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/drink_tea",
+    "name": "Drink tea",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/drink_tea.glb",
+    "triangles": 594,
+    "materials": ["food:green", "food:leaf", "food:mint", "food:white"],
+    "icon": "/assets/crew/field-items-r001/icons/drink_tea.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/drink_water",
+    "name": "Drink water",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/drink_water.glb",
+    "triangles": 566,
+    "materials": ["food:blue", "food:water", "food:white"],
+    "icon": "/assets/crew/field-items-r001/icons/drink_water.png"
+  },
+  {
     "id": "crew/field-items-r001/field/drone",
     "name": "Drone",
     "group": "Equipment",
@@ -25349,6 +25405,89 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/flashlight.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/food_bean_stew",
+    "name": "Food bean stew",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/food_bean_stew.glb",
+    "triangles": 1442,
+    "materials": [
+      "food:bean",
+      "food:green",
+      "food:leaf",
+      "food:steel",
+      "food:stew",
+      "food:tomato",
+      "food:white",
+      "food:yolk"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/food_bean_stew.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/food_dumplings",
+    "name": "Food dumplings",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/food_dumplings.glb",
+    "triangles": 895,
+    "materials": ["food:dough", "food:paper", "food:red", "food:white"],
+    "icon": "/assets/crew/field-items-r001/icons/food_dumplings.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/food_garden_wrap",
+    "name": "Food garden wrap",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/food_garden_wrap.glb",
+    "triangles": 1578,
+    "materials": [
+      "food:bread",
+      "food:green",
+      "food:leaf",
+      "food:oat",
+      "food:tomato",
+      "food:white",
+      "food:wood",
+      "food:yolk"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/food_garden_wrap.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/food_noodle_bowl",
+    "name": "Food noodle bowl",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/food_noodle_bowl.glb",
+    "triangles": 973,
+    "materials": [
+      "food:broth",
+      "food:leaf",
+      "food:noodle",
+      "food:red",
+      "food:tomato",
+      "food:white",
+      "food:wood",
+      "food:yolk"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/food_noodle_bowl.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/food_ration_bar",
+    "name": "Food ration bar",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/food_ration_bar.glb",
+    "triangles": 744,
+    "materials": [
+      "food:blue",
+      "food:lemon",
+      "food:nut",
+      "food:oat",
+      "food:white"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/food_ration_bar.png"
   },
   {
     "id": "crew/field-items-r001/field/grapple",

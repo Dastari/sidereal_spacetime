@@ -15,7 +15,7 @@ from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 
 SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass",
-         "emit_a_mid", "emit_a_low", "emit_b_mid", "emit_b_low")
+         "emit_a_mid", "emit_a_low", "emit_b_mid", "emit_b_low", "emit_c")
 ROWS = 32  # paint rows a file can name in TEXCOORD_0.y; row 0 is the paint of the placement
 FLOAT, UBYTE, BYTE, USHORT, UINT = 5126, 5121, 5120, 5123, 5125
 
@@ -27,6 +27,11 @@ def column(slot, shade, scale=1.0):
     elif slot == "emit_b":
         slot, shade = ("emit_b" if shade > 0.6 else "emit_b_mid" if shade > 0.25 else "emit_b_low"), scale
     return SLOTS.index(slot), min(255, round(shade / scale * 255))
+
+
+def slots(pieces):
+    """The slots a file lists. The light of plasma came last: a file without it keeps the list, and the bytes, it had."""
+    return list(SLOTS if any("emit_c" in piece.slots for piece in pieces if piece) else SLOTS[:-1])
 
 
 def triangles(points, normal):
@@ -140,5 +145,5 @@ def write(path, pieces, extras=None, scale=1.0):
             for part, rows in layers(piece, pinned).items():
                 n += w.add(f"{name}.lod{lod}{part}", rows, facts if lod == 0 and not part else None)
             counts[name].append(n)
-    w.save(path, dict(schema="sidereal.station-kit/1", slots=list(SLOTS), **({} if scale == 1 else dict(shadeScale=scale)), **(dict(pinned=pinned) if pinned else {}), **(extras or {})))
+    w.save(path, dict(schema="sidereal.station-kit/1", slots=slots(piece for _, near, far, _ in pieces for piece in (near, far)), **({} if scale == 1 else dict(shadeScale=scale)), **(dict(pinned=pinned) if pinned else {}), **(extras or {})))
     return counts

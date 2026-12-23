@@ -382,6 +382,7 @@ import OwnStationCargoRow from "./own_station_cargo_table";
 import OwnStationConveyorLanesRow from "./own_station_conveyor_lanes_table";
 import OwnStationConveyorParcelsRow from "./own_station_conveyor_parcels_table";
 import OwnStationFreightRow from "./own_station_freight_table";
+import OwnStationNoticesRow from "./own_station_notices_table";
 import OwnStationPowerRow from "./own_station_power_table";
 import OwnStationRoleRow from "./own_station_role_table";
 import OwnStationVisitRow from "./own_station_visit_table";
@@ -401,6 +402,7 @@ import VisibleActiveEffectsRow from "./visible_active_effects_table";
 import VisibleActuatorExhaustRow from "./visible_actuator_exhaust_table";
 import VisibleBodyDescriptionsRow from "./visible_body_descriptions_table";
 import VisibleBodyMotionRow from "./visible_body_motion_table";
+import VisibleBrokenCamerasRow from "./visible_broken_cameras_table";
 import VisibleCombatActionsRow from "./visible_combat_actions_table";
 import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
 import VisibleCrewStanceRow from "./visible_crew_stance_table";
@@ -1270,6 +1272,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationFreightRow),
+  ownStationNotices: __table({
+    name: 'own_station_notices',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationNoticesRow),
   ownStationPower: __table({
     name: 'own_station_power',
     indexes: [
@@ -1403,6 +1412,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleBodyMotionRow),
+  visibleBrokenCameras: __table({
+    name: 'visible_broken_cameras',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleBrokenCamerasRow),
   visibleCombatActions: __table({
     name: 'visible_combat_actions',
     indexes: [

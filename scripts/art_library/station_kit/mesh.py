@@ -14,7 +14,7 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass")
+SLOTS = ("primary", "secondary", "accent", "trim", "metal", "dark", "emit_a", "emit_b", "glass", "emit_c")
 # Some marks keep their colour in every faction: a slot of a fixed paint set (themes.FIXED).
 PINNED = {"yellow": ("accent", "safety"), "red": ("accent", "fire"), "amber": ("emit_b", "safety"), "mint": ("emit_a", "medical"),
           "teal": ("accent", "medical"), "beam": ("emit_a", "tractor"), "beam_glass": ("glass", "tractor"),

@@ -26,6 +26,7 @@ import {
 } from "./inventory";
 import type { CharacterEquipmentSlot } from "./character-components";
 import { FACTORY_GOODS_IDS } from "./factory-goods";
+import { PROVISIONS } from "./provisions";
 import { shipAmmoItemId } from "./ship-ammunition";
 import { splitLook } from "./gun-looks";
 import { shipPart } from "./ship-part-items";
@@ -35,7 +36,7 @@ export interface ItemModel {
   key: string;
   near: string;
   far: string;
-  /** Picture of this model, or of the ship part in the crate. Absent when the picture is drawn in code. */
+  /** Picture of this model, or of the ship part in the crate. Absent for a picture that is not baked yet. */
   icon?: string;
   item?: StudyItem;
 }
@@ -58,6 +59,9 @@ const GOODS = new Map<string, { key: string }>([
   [shipAmmoItemId("missile-std"), { key: "item.ship_missile" }],
   [shipAmmoItemId("torpedo-hvy"), { key: "item.ship_torpedo" }],
   ["contraband-bilgefire", { key: "item.bilgefire" }],
+  ...PROVISIONS.map(
+    ({ id }) => [id, { key: `item.${id.replace(/-/g, "_")}` }] as const,
+  ),
   ...[...REPAIR_STOCK_ITEM_IDS, ...FACTORY_GOODS_IDS].map(
     (id) => [id, { key: `item.part_${id.replace(/-/g, "_")}` }] as const,
   ),

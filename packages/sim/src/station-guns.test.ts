@@ -13,6 +13,7 @@ import {
   gunFloorM,
   stationArmAt,
   stationBatteries,
+  stationTallEquipment,
   stationTargetModel,
 } from "./station-guns";
 import { stationHullModel, stationRoofs } from "./station-hull";
@@ -100,6 +101,42 @@ it("stands on the roof, and on a strut only where no roof can see", () => {
     if (n > 1) two++;
   }
   expect(two / places).toBeGreaterThan(0.85);
+});
+
+it("fires over or past the tall equipment on the roofs, never through it", () => {
+  const tall = stationTallEquipment(KEYSTONE_PLAN, KEYSTONE_SERVICES),
+    roofs = stationRoofs(KEYSTONE_PLAN);
+  // By size only, so a part that a ship can carry is no wall on either.
+  expect(tall.map(({ id }) => id)).toEqual([
+    "solar-1",
+    "solar-2",
+    "radiator-1",
+    "radiator-2",
+    "radar-1",
+    "beacon-1",
+  ]);
+  expect(tall.find(({ id }) => id === "radar-1")!.roofM).toBe(10 + 12);
+  let stopped = 0;
+  for (const { guns } of batteries)
+    for (const { origin, own, mount } of guns)
+      for (let degrees = 0; degrees < 360; degrees += 2)
+        for (const away of [60, 200, 400]) {
+          const a = (degrees * Math.PI) / 180,
+            clears = (hull: typeof roofs) =>
+              clearsOwnHull(
+                hull,
+                origin!,
+                own!.heightM,
+                [Math.cos(a), Math.sin(a)],
+                away,
+              );
+          const free = clears(own!.hull as typeof roofs);
+          if (!clears(tall)) expect(free, `${mount} ${degrees}`).toBe(false);
+          // Nothing else took a direction away.
+          else expect(free, `${mount} ${degrees}`).toBe(clears(roofs));
+          if (clears(roofs) && !free) stopped++;
+        }
+  expect(stopped).toBeGreaterThan(0);
 });
 
 it("turns every gun the way the arm looks, by the weapon's own arc", () => {

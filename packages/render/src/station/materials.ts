@@ -4,6 +4,7 @@ import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
+import { ENERGY_COLOR } from "@sidereal/content/weapon-feel";
 import type { StationPlan, StationRoom } from "@sidereal/content/station-plan";
 import { stationSections } from "@sidereal/sim/station-sections";
 import {
@@ -33,6 +34,7 @@ const GLOWING = new Set<StationSlot>([
   "emit_a_low",
   "emit_b_mid",
   "emit_b_low",
+  "emit_c",
 ]);
 /** Lamps of rows without a kit paint, against the gain of the kit (sRGB). */
 const PLAIN_LAMP = 0.77;
@@ -56,6 +58,7 @@ const paints = (district: string): Record<StationSlot, Paint> => ({
   emit_a_low: read(district, 0.1),
   emit_b_mid: read("#ff9d3a", 0.4),
   emit_b_low: read("#ff9d3a", 0.15),
+  emit_c: read(ENERGY_COLOR.plasma),
 });
 /** How a row of the table is lit: all of it, without the machines and signs, or
  * by emergency lamps only. */

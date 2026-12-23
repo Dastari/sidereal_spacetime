@@ -7,7 +7,8 @@ import {
   nothingIsLost,
   shotsAreFree,
 } from "./drones";
-import { attackedPerson } from "./station-watch";
+import { isSilenced } from "./station-sight";
+import { attackedPerson, shotAtCamera } from "./station-watch";
 import { noteStationFight } from "./station-ways";
 import { calibreBallisticsForWeapon } from "@sidereal/sim/combat-damage";
 import {
@@ -408,8 +409,12 @@ function resolveRays(
             ballistics,
           );
     if (result) applied = merge(applied, result);
+    const melee = weaponMode(definition) === "melee",
+      quiet = melee || isSilenced(weaponDefinitionId);
     if (hit.kind === "character" && result?.damage)
-      attackedPerson(ctx, actor.id, hit.targetId);
+      attackedPerson(ctx, actor.id, hit.targetId, quiet);
+    if (!evaBody && !melee && (hit.kind === "wall" || hit.kind === "none"))
+      shotAtCamera(ctx, actor, a, hit.distanceM, definition.damage, quiet);
     if (hit.kind === "drone")
       applied = merge(applied, {
         ...NO_DAMAGE,
@@ -420,7 +425,7 @@ function resolveRays(
           damage: definition.damage,
           distanceM: hit.distanceM,
           weaponId: weaponDefinitionId,
-          how: weaponMode(definition) === "melee" ? "melee" : "shot",
+          how: melee ? "melee" : "shot",
           stunMs: definition.stunMs,
         }),
       });

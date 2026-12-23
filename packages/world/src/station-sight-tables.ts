@@ -1,0 +1,82 @@
+/**
+ * Who has noticed whom on a station, and its broken cameras (#728). Private:
+ * players see their own notices through `own_station_notices`, and the cameras
+ * that do not work through `visible_broken_cameras`.
+ */
+import { table, t } from "spacetimedb/server";
+
+/**
+ * What one group of watchers knows of one person: the drones of an arena, or a
+ * station's security. Attention runs on by itself from `atMs`, so a row is
+ * written only when its course changes.
+ */
+export const stationNotice = table(
+  {
+    name: "station_notice",
+    public: false,
+    indexes: [
+      { accessor: "by_group", algorithm: "btree", columns: ["groupId"] },
+      { accessor: "by_owner", algorithm: "btree", columns: ["owner"] },
+    ],
+  },
+  {
+    /** `<groupId>|<characterId>` */
+    id: t.string().primaryKey(),
+    /** An arena id, or `<stationId>/security`. */
+    groupId: t.string(),
+    stationId: t.string(),
+    characterId: t.string(),
+    owner: t.identity(),
+    /** 0..1 at `atMs`. */
+    level: t.f64(),
+    /** Share a second while seen. */
+    rate: t.f64(),
+    atMs: t.f64(),
+    seen: t.bool(),
+    alerted: t.bool(),
+    /** Where they were last seen, station frame. */
+    x: t.f64(),
+    y: t.f64(),
+    /** Who sees them best: a drone or a camera. */
+    watcherId: t.string(),
+    watcherKind: t.string(),
+    /** wanted | staff | armed | sneaking, or "" in an arena. */
+    reason: t.string(),
+  },
+);
+/** Only cameras with damage have a row. */
+export const stationCameraFault = table(
+  {
+    name: "station_camera_fault",
+    public: false,
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    /** `<stationId>/<cameraId>` */
+    id: t.string().primaryKey(),
+    stationId: t.string(),
+    cameraId: t.string(),
+    health: t.f64(),
+    /** Server milliseconds at which it works again; 0 while it only has scratches. */
+    brokenUntilMs: t.f64(),
+  },
+);
+export const stationNoticeProjection = t.row("OwnStationNotice", {
+  id: t.string().primaryKey(),
+  /** arena | security */
+  group: t.string(),
+  level: t.f64(),
+  rate: t.f64(),
+  atMs: t.f64(),
+  seen: t.bool(),
+  alerted: t.bool(),
+  /** The camera or drone that sees the player best. */
+  watcherId: t.string(),
+  watcherKind: t.string(),
+  reason: t.string(),
+});
+export const brokenCameraProjection = t.row("BrokenStationCamera", {
+  cameraId: t.string().primaryKey(),
+});
