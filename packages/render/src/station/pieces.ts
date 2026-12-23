@@ -527,6 +527,8 @@ const roof: StationPiece<{
   bay: boolean;
   /** Where a name is painted, x0, y0, x1, y1: low and flat, no machines. */
   clear?: readonly StationRect[];
+  /** Where something stands on the roof: bare deck. */
+  taken?: readonly StationRect[];
 }> = (sink, { w, d, bay }) => {
   sink.box("metal", [0, 0, -0.6], [w, d, 0], { skip: "d", shade: 0.55 });
   const inset = Math.min(1, w / 8, d / 8);
@@ -741,6 +743,9 @@ export type StationPieceSet = typeof plain & {
       room?: (id: string | undefined) => boolean;
     },
   ) => void;
+  /** A shield pylon, on the roof at the origin. With `armM` it stands on a
+   * platform instead: its deck at the origin, the hull that far away at +Y. */
+  pylon?: (sink: StationSink, spec: { armM?: number }) => void;
 };
 export const createStationPieces = (
   kit: Partial<StationPieceSet> = {},

@@ -98,9 +98,11 @@ const near = { x: 1100, y: 900 };
 const sectors = () => ctx.db.shieldSector.iter();
 const total = () =>
   sectors().reduce((sum: number, s: any) => sum + s.chargeHp, 0);
-const emitter = KEYSTONE_SERVICES.equipment.find((e) => e.id === "emitter-12")!;
-const hit = (amount: number, kind = "thermal", at = emitter.at) =>
-  applyStationStrike(ctx, ID, [at[0], at[1]], amount, kind, [0, -1]) as {
+const emitter = KEYSTONE_SERVICES.equipment.find((e) => e.id === "emitter-12")!,
+  /** The outer wall under it. */
+  wall = [emitter.at[0], 0] as const;
+const hit = (amount: number, kind = "thermal", at: readonly number[] = wall) =>
+  applyStationStrike(ctx, ID, [at[0]!, at[1]!], amount, kind, [0, -1]) as {
     damage: number;
     offsetM: number;
   };
@@ -221,9 +223,9 @@ it("shows the flash of a field where the wall is, to those who know the station"
   });
   expect(more).toEqual([]);
   expect(flash).toMatchObject({ shipId: `${ID}/${emitter.wing}` });
-  // Struck from the south: it stands one offset below the emitter's wall.
-  expect(flash!.localX).toBeCloseTo(emitter.at[0]);
-  expect(flash!.localY).toBeCloseTo(emitter.at[1] - flash!.offsetM);
+  // Struck from the south: it stands one offset below that wall.
+  expect(flash!.localX).toBeCloseTo(wall[0]);
+  expect(flash!.localY).toBeCloseTo(wall[1] - flash!.offsetM);
   expect(visibleStationShieldImpacts({ ...ctx, sender: stranger })).toEqual([]);
 });
 

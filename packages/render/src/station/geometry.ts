@@ -141,8 +141,11 @@ export interface StationGeometry extends StationSink {
    * The same picture in meshes of about `STATION_PART_M` each way, so the
    * camera leaves out what is far from the view. `turn` is the direction of the
    * cuts, radians. The first mesh has the plain name, the others `name#1`...
+   * What was added after `aside()` joins the part beside it.
    */
   buildParts(name: string, scene: Scene, turn?: number): Mesh[];
+  /** From here on, small things that stand off: they get no parts of their own. */
+  aside(): void;
 }
 
 /** `palette` is the row of the paint table: one row for each district. Other
@@ -158,6 +161,8 @@ export function createStationGeometry(palette: number): StationGeometry {
     indices: number[] = [],
     lamps: StationLamp[] = [],
     glows: StationGlow[] = [];
+  /** Corners that decide where the parts are cut. */
+  let body = Infinity;
 
   /** One mesh of some of the triangles, with only the corners they use. */
   function meshOf(name: string, scene: Scene, part: readonly number[]) {
@@ -211,6 +216,7 @@ export function createStationGeometry(palette: number): StationGeometry {
       }
       const at: [number, number] = [x * c + y * s, y * c - x * s];
       middles.push(at);
+      if (i >= body) continue;
       for (const k of [0, 1] as const) {
         least[k] = Math.min(least[k]!, at[k]);
         most[k] = Math.max(most[k]!, at[k]);
@@ -222,10 +228,14 @@ export function createStationGeometry(palette: number): StationGeometry {
       parts = new Map<number, number[]>();
     middles.forEach((at, i) => {
       const [u, v] = [0, 1].map((k) =>
-          Math.min(
-            steps[k]! - 1,
-            Math.floor(
-              ((at[k]! - least[k]!) / (most[k]! - least[k]! || 1)) * steps[k]!,
+          Math.max(
+            0,
+            Math.min(
+              steps[k]! - 1,
+              Math.floor(
+                ((at[k]! - least[k]!) / (most[k]! - least[k]! || 1)) *
+                  steps[k]!,
+              ),
             ),
           ),
         ),
@@ -508,6 +518,9 @@ export function createStationGeometry(palette: number): StationGeometry {
       }
     },
     build: (name, scene) => meshOf(name, scene, indices),
+    aside() {
+      body = indices.length;
+    },
     buildParts(name, scene, turn = 0) {
       return partsOf(turn).map((part, i) =>
         meshOf(i ? `${name}#${i}` : name, scene, part)!,

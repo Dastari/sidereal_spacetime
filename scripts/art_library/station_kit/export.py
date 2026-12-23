@@ -22,6 +22,7 @@ import floors  # noqa: E402,F401
 import glb  # noqa: E402
 import hull  # noqa: E402,F401
 import openings  # noqa: E402
+import platforms  # noqa: E402,F401
 import rooftops  # noqa: E402,F401
 import walls  # noqa: E402,F401
 import ways  # noqa: E402,F401

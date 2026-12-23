@@ -24,6 +24,7 @@ import {
 import { stationWingCentre } from "@sidereal/sim/station-shields";
 import {
   STATION_DEFENCE,
+  STATION_STRIKE_REACH_M,
   markAttacker,
   stationShot,
 } from "@sidereal/sim/station-defence";
@@ -49,8 +50,6 @@ type P2 = [number, number];
 const PREFIX = "station:";
 /** Farther than any ship weapon reaches. */
 const NEAR_M = 10_000;
-/** Equipment this close to the struck place takes what the shield lets through. */
-export const STATION_STRIKE_REACH_M = 4;
 
 export const isStationContact = (id: string) => id.startsWith(PREFIX);
 

@@ -4290,12 +4290,6 @@
       "rotationDeg": 297,
       "holdFire": { "moorings": ["mooring-1"] }
     },
-    { "id": "shield-pylon-1", "kind": "shield-pylon", "at": [-10, 122] },
-    { "id": "shield-pylon-2", "kind": "shield-pylon", "at": [2, 60] },
-    { "id": "shield-pylon-3", "kind": "shield-pylon", "at": [100, -14] },
-    { "id": "shield-pylon-4", "kind": "shield-pylon", "at": [150, -14] },
-    { "id": "shield-pylon-5", "kind": "shield-pylon", "at": [234, 80] },
-    { "id": "shield-pylon-6", "kind": "shield-pylon", "at": [117, 150] },
     {
       "id": "mooring-1",
       "kind": "mooring",
