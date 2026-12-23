@@ -76,6 +76,7 @@ import {
   bayRefusal,
   bayView,
   drawBay,
+  hangsAt,
   layoutBays,
   type Bay,
 } from "./inventory-bays";
@@ -1486,6 +1487,8 @@ export function createInventoryUI(
     named = false,
     /** The bay around the item is already its frame. */
     framed = false,
+    /** Where a gun hangs on its rack, with the muzzle down as in the room. */
+    hung?: Rect,
   ) {
     const d = definition(item);
     if (!d) return;
@@ -1503,12 +1506,19 @@ export function createInventoryUI(
       });
     // An icon tile has the room to name its item; a footprint in the grid does not.
     const art = named ? { ...box, h: box.h - 20 } : box;
-    iconOf(state, item)(ui, d, {
-      x: art.x + 5,
-      y: art.y + 5,
-      w: art.w - 10,
-      h: art.h - 10,
-    });
+    if (hung) {
+      ui.ctx.translate(0, hung.y * 2 + hung.h);
+      ui.ctx.scale(1, -1);
+      iconOf(state, item)(ui, d, hung);
+      ui.ctx.scale(1, -1);
+      ui.ctx.translate(0, -(hung.y * 2 + hung.h));
+    } else
+      iconOf(state, item)(ui, d, {
+        x: art.x + 5,
+        y: art.y + 5,
+        w: art.w - 10,
+        h: art.h - 10,
+      });
     if (named)
       drawText(ui, d.name, box.x + box.w / 2, box.y + box.h - 20, {
         size: 13,
@@ -2101,6 +2111,7 @@ export function createInventoryUI(
             navigation,
             false,
             true,
+            bay && view === "rack" ? hangsAt(slot, bay) : undefined,
           );
           const hit = ui.hits.at(-1)!;
           hit.label = label + " · " + hit.label;

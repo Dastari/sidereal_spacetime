@@ -106,6 +106,15 @@ export function layoutBays(
   return { bays: policy.slots.map((s) => bays.get(s)!), height: y - GAP };
 }
 
+/** The picture of a gun that hangs upright: as large as its place allows. */
+export function hangsAt(slot: ContainerSlotSpec, { box, art }: Bay) {
+  if (slot.height <= slot.width) return undefined;
+  const h = art.h - 12,
+    // Clearly taller than wide, or the picture would lie on its side.
+    w = Math.min(box.w - 16, h / 1.25);
+  return { x: art.x + (art.w - w) / 2, y: art.y + 8, w, h };
+}
+
 const bodySlot = (id: string) =>
   id === "back" ? "Backpack" : `${id[0]!.toUpperCase()}${id.slice(1)}`;
 /** What a place is for, when nothing is in it. */
