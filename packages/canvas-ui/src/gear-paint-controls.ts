@@ -1,5 +1,5 @@
 import { uiTheme } from "@sidereal/ui/theme";
-import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { PLAYER_GEAR_SCHEMES } from "@sidereal/content/gear-schemes";
 import { paintChannels, type GearPaint } from "./gear-paint";
 import { drawButton, drawIconButton } from "./kit/display/button";
 import { controlHeight } from "./kit/display/layout";
@@ -27,35 +27,7 @@ const swatches = [
   "#9656db",
 ];
 
-// The ship kit specifies linear reflectance. Appearance fields are sRGB.
-function hex(rgb: number[], factor = 1) {
-  return (
-    "#" +
-    rgb
-      .map((value) => {
-        const v = Math.min(1, Math.max(0, value * factor));
-        return Math.round(
-          255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055),
-        )
-          .toString(16)
-          .padStart(2, "0");
-      })
-      .join("")
-  );
-}
-export const schemes = Object.values(SHIP_THEMES)
-  .filter((theme) => !theme.secret)
-  .map(({ label, slots: s }) => ({
-    name: label.split(" (")[0],
-    paint: {
-      suit: hex(s.primary.colour),
-      trim: hex(s.secondary.colour),
-      accent: hex(s.dark.colour),
-      insignia: hex(s.accent.colour),
-      visor: hex(s.glass.colour, 0.13),
-      light: hex(s.emit_a.colour),
-    },
-  }));
+const schemes = PLAYER_GEAR_SCHEMES;
 const factory = Object.fromEntries(paintChannels.map((k) => [k, undefined]));
 
 function chip(color?: string) {

@@ -25,6 +25,7 @@ import { onboardNewCharacter, setStarterPrefab } from "./ship-policy";
 import { ownAppearance, setCharacterAppearance } from "./appearance";
 import { MAX_CHARACTERS_PER_ACCOUNT } from "./active-character";
 import { createCrewCharacter } from "./character-creation";
+import { RESERVED_GEAR_SCHEMES } from "@sidereal/content/gear-schemes";
 
 type Row = Record<string, any>;
 let fixtureSequence = 0;
@@ -310,6 +311,15 @@ describe("createCrewCharacter authority (#217)", () => {
         operationId: "create-bad-color",
       }),
     ).toThrow(/Unsupported appearance field or color/);
+    expect(f.snapshot()).toBe(before);
+
+    expect(() =>
+      createCrewCharacter(f.ctx, {
+        name: "Nova",
+        appearanceJson: JSON.stringify(RESERVED_GEAR_SCHEMES[0]!.paint),
+        operationId: "create-reserved-paint",
+      }),
+    ).toThrow(/belong to a faction/);
     expect(f.snapshot()).toBe(before);
 
     expect(() =>
