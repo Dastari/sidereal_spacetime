@@ -239,8 +239,8 @@ export function createShopGoods(scene: Scene) {
       const baked = disposed
         ? undefined
         : bake(name, meshes, finishes, scene, {
-            profile: !d.wardrobeId,
-            turned: !!d.wardrobeId,
+            profile: !worn && !d.wardrobeId,
+            turned: !!worn || !!d.wardrobeId,
           });
       asset.dispose();
       return baked;

@@ -8,7 +8,6 @@ import iconCatalog from "./item-icons.catalog.json";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { itemModel, itemModelIcon } from "./item-models";
 import { provision } from "./provisions";
-import { shipPart } from "./ship-part-items";
 import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 
@@ -24,16 +23,12 @@ const icons: Record<string, { sha256: string; model: string }> =
 const modelled = INVENTORY_DEFINITIONS.map((d) => ({ d, m: itemModel(d)! }));
 
 describe("one model per item", () => {
-  // Clothing is drawn from the worn parts, food in code, a ship part as its crate.
-  it("gives every item a model, except clothing, food and crated ship parts", () => {
+  // Clothing is drawn from the worn parts, food in code.
+  it("gives every item a model, except clothing and food", () => {
     const without = modelled.filter(({ m }) => !m).map(({ d }) => d);
     expect(
       without.filter(
-        (d) =>
-          !d.wardrobeId &&
-          !d.characterComponentId &&
-          !provision(d.id) &&
-          !shipPart(d.id),
+        (d) => !d.wardrobeId && !d.characterComponentId && !provision(d.id),
       ),
     ).toEqual([]);
   });

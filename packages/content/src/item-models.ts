@@ -18,6 +18,7 @@ import {
   type InventoryDefinition,
 } from "./inventory";
 import { shipAmmoItemId } from "./ship-ammunition";
+import { shipPart } from "./ship-part-items";
 
 export interface ItemModel {
   /** Entry in `CREW_STUDY.items`; undefined for the worn backpack. */
@@ -52,6 +53,8 @@ const GOODS = new Map<string, { key: string; packed?: true }>([
     (id) => [id, { key: "item.repair_box", packed: true }] as const,
   ),
 ]);
+/** A ship part travels in a crate. Shops show the part itself. */
+const CRATED = { key: "item.cargo_box", packed: undefined };
 const ICONS: Readonly<Record<string, { sha256: string }>> = icons.items;
 
 export const itemIconUrl = (key: string) =>
@@ -65,7 +68,7 @@ export function itemModel(d: {
     const { file } = crewStudyPartFile("back.engineer", false)!;
     return { near: crewStudyUrl(file), far: crewStudyUrl(file) };
   }
-  const goods = GOODS.get(d.id);
+  const goods = GOODS.get(d.id) ?? (shipPart(d.id) ? CRATED : undefined);
   const key = d.crewItemId ? studyItemKey(d.crewItemId) : goods?.key;
   const item = key ? CREW_STUDY.items[key] : undefined;
   if (!key || !item) return undefined;

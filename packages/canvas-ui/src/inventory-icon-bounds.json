@@ -505,6 +505,7 @@
   "/assets/crew/wardrobe/r001/icons/uniform-security.png?revision=r001": [
     62, 28, 194, 232
   ],
+  "/assets/equipment/icons/supply-crate.png": [30, 41, 226, 225],
   "/assets/equipment/icons/utility-backpack.png": [48, 35, 202, 230],
   "/assets/equipment/parts-r001/icons/alloy-sheet.png": [5, 12, 123, 116],
   "/assets/equipment/parts-r001/icons/battery-cell.png": [23, 5, 105, 123],

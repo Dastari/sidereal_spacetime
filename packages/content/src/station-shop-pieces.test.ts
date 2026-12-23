@@ -48,17 +48,8 @@ describe("goods on the furniture of a station", () => {
       });
     };
     for (const [id, piece] of Object.entries(PLACED_SHOP_PIECES))
-      if (id !== "rack.gun") check(piece.slots!, id);
+      check(piece.slots!, id);
     check(KIOSK_SLOTS, "kiosk.shell");
-    // On the open rack every gun stands between two of the six sockets.
-    const rack = PIECES.find((p) => p.id === "rack.gun")!.sockets.filter((s) =>
-      s.name.startsWith("goods."),
-    );
-    PLACED_SHOP_PIECES["rack.gun"]!.slots!.forEach((slot, i) => {
-      const [a, b] = [rack[i * 2]!, rack[i * 2 + 1]!];
-      expect(slot.at[0]).toBeCloseTo((a.at[0]! + b.at[0]!) / 2, 2);
-      expect([slot.at[1], slot.heightM]).toEqual([a.at[1], a.at[2]]);
-    });
   });
   it("serves every shop at the counter that stands there", () => {
     for (const shop of inRooms) {

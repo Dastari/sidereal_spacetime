@@ -18,9 +18,11 @@ import { stationFurnishKit } from "../station-furnish/game-furnish";
 const wardrobe = (d: InventoryDefinition) =>
   d.wardrobeId ? crewWardrobeItem(d.wardrobeId) : undefined;
 
-/** The worn model that shows a garment on a shelf: a helmet, a pair of boots. */
+/** The worn model that shows a garment on a shelf: a helmet, a pair of boots,
+ * a backpack. */
 export function wornPart(d: InventoryDefinition): string | undefined {
-  const id = wardrobe(d)?.study?.id;
+  // The field pack has no clothes entry; it is worn all the same.
+  const id = d.id === "field-pack" ? "back.engineer" : wardrobe(d)?.study?.id;
   return id && CREW_STUDY.parts[id] ? id : undefined;
 }
 /** Main and second colour of a whole garment, which lies folded on a shelf. */
