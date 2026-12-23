@@ -33,6 +33,7 @@ import {
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "../../content/src/inventory";
 import {
+  automaticStorage,
   validateInventory,
   firstInventoryPlacement,
   type InventorySnapshot,
@@ -557,22 +558,19 @@ export function equip(
         : i,
     );
     const staged: InventorySnapshot = { ...a.data, items };
+    const worn = automaticStorage(a.data, a.pockets?.id);
+    // The place the new item came from is a good one, unless it is in a bag
+    // that is packed away.
+    const packed =
+      a.carriedContainer(item.containerId) && !worn.includes(item.containerId);
     const destinations =
       slot === "hand"
-        ? [
-            ...new Set([
-              item.containerId,
-              ...a.data.containers.map((container) => container.id),
-            ]),
-          ].filter(
-            (id) =>
-              a.canContainer(id) &&
-              a.carriedContainer(id) &&
-              a.data.containers.some(
-                (container) => container.id === id && container.kind === "grid",
-              ),
+        ? [...new Set([item.containerId, ...worn])].filter((id) =>
+            worn.includes(id),
           )
-        : [item.containerId];
+        : packed
+          ? worn
+          : [item.containerId];
     const location = destinations
       .map((containerId) =>
         firstInventoryPlacement(
@@ -678,20 +676,7 @@ export function unequipItem(
         // never drop implicitly onto the ground.
         targets = [a.pockets!.id];
       } else {
-        const pack = a.data.items.find((i) => i.equipmentSlot === "back");
-        targets = a.data.containers
-          .filter(
-            (c) =>
-              c.kind === "grid" &&
-              a.canContainer(c.id) &&
-              (c.parentItemId === pack?.id || c.id === a.pockets?.id),
-          )
-          .sort(
-            (x, y) =>
-              Number(y.parentItemId === pack?.id) -
-              Number(x.parentItemId === pack?.id),
-          )
-          .map((c) => c.id);
+        targets = automaticStorage(a.data, a.pockets?.id);
       }
       let location: ReturnType<typeof firstInventoryPlacement>;
       for (const containerId of targets) {

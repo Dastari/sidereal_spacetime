@@ -44,6 +44,7 @@ import { itemDefinitions } from "./item-definitions";
 import { recordItemMove } from "./lifecycle";
 import { createRoll, forgetRoll } from "./item-rolls";
 import { spaceObserver } from "./shared-world-views";
+import { shipMotionOf } from "./ship-motion";
 export {
   visibleSalvageContainerProjection,
   visibleSalvageItemProjection,
@@ -343,7 +344,7 @@ export function spawnCorpseSalvage(
       const loc = ctx.db.constructionLocation?.characterId.find(characterId);
       const admission = ctx.db.worldAdmission?.characterId.find(characterId);
       const motion = actor.shipId
-        ? ctx.db.shipWorldMotion?.shipId.find(actor.shipId)
+        ? shipMotionOf(ctx.db, actor.shipId)
         : undefined;
       systemId = admission?.systemId ?? motion?.systemId ?? "";
       shipId = actor.shipId;

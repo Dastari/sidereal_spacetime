@@ -161,3 +161,15 @@ export {
   type PropertyGroup,
 } from "./property-grid";
 export { createRecordPane, type RecordPaneProps } from "./record-pane";
+export {
+  createMapView,
+  MAP_PAPER,
+  type MapArea,
+  type MapCamera,
+  type MapFrame,
+  type MapLine,
+  type MapMark,
+  type MapScene,
+  type MapView,
+  type MapViewProps,
+} from "./map-view";

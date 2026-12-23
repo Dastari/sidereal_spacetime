@@ -60,6 +60,7 @@ import {
   type PinnedItemDefinitions,
 } from "./item-definitions";
 import { executeAuthorizedStationPurchaseTransfer } from "./scoped-inventory-authority";
+import { shipMotionOf } from "./ship-motion";
 export {
   acceptedStationVisitorAccess,
   type StationVisitorAccess,
@@ -739,7 +740,7 @@ export function admitStationVisitor(
     if (eva) fail("Use EVA admission while outside a ship");
     if (!worldAdm || worldAdm.systemId !== station.systemId)
       fail("Character must be admitted to the station's star system");
-    const motion = ctx.db.shipWorldMotion?.shipId?.find(actor.shipId);
+    const motion = shipMotionOf(ctx.db, actor.shipId);
     if (!motion || motion.systemId !== station.systemId)
       fail("Ship world motion in the station's star system is required");
     if (
@@ -1651,7 +1652,7 @@ export function visibleStationInstances(ctx: ReadContext) {
   const systemId =
     ctx.db.worldAdmission?.characterId?.find(actor.id)?.systemId ??
     ctx.db.evaBody?.characterId?.find(actor.id)?.systemId ??
-    ctx.db.shipWorldMotion?.shipId?.find(actor.shipId)?.systemId ??
+    shipMotionOf(ctx.db, actor.shipId)?.systemId ??
     admittedStation?.systemId;
   if (!systemId) return [];
 
