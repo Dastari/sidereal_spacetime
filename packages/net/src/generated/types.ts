@@ -1762,12 +1762,21 @@ export const FactoryLine = __t.object("FactoryLine", {
 });
 export type FactoryLine = __Infer<typeof FactoryLine>;
 
+export const FactoryPowerTurn = __t.object("FactoryPowerTurn", {
+  atMicros: __t.u64(),
+  on: __t.bool(),
+});
+export type FactoryPowerTurn = __Infer<typeof FactoryPowerTurn>;
+
 export const FactoryRun = __t.object("FactoryRun", {
   lineId: __t.string(),
   stateJson: __t.string(),
   stockJson: __t.string(),
   savedMicros: __t.u64(),
   restMicros: __t.u64(),
+  get turns() {
+    return __t.array(FactoryPowerTurn);
+  },
 });
 export type FactoryRun = __Infer<typeof FactoryRun>;
 
