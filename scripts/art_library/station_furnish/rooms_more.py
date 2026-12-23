@@ -99,6 +99,14 @@ def eva():
     r.wall("e", 18.0, ["bench.work.3"])
     r.put("cart.tool", 20.4, 16.6, 250, "cargo:red")
     r.wall("w", 17.0, ["cabinet.medical", 0.4, "bench.2"])
+    # Boots under the way out, and what is needed after a walk outside.
+    for x in (8.1, 14.7):
+        r.put("rack.shoes.2", x, 12.0)
+        r.put("rug.4", x, 7.0, 0)
+    r.put("cooler.1", 6.4, 12.0)
+    r.put("cart.linen", 17.0, 12.0)
+    r.put("rack.luggage.2", 16.0, 16.0)
+    r.put("rack.luggage.2", 18.1, 16.0)
     r.put("kiosk.info", 9.0, 15.0, 20)
     r.person("crew.b", 8.0, 12.0, 90)
     r.person("sit.a", 13.2, 9.0, 0)
@@ -107,22 +115,28 @@ def eva():
 
 def interview():
     r = Room("interview")
-    t = r.put("table.cafe", 2.5, 1.6)
-    r.on(t, "top.1", "top.tablet")
-    for a, x, y in ((90, 1.65, 1.6), (270, 3.35, 1.6)):
-        r.put("chair.cafe", x, y, a)
-    r.wall("n", 0.6, ["slats.2", "shelf.office"])
-    r.wall("w", 3.0, ["bench.2"])
-    r.green(5.2, 0.9, "plant.sword")
     r.put("rug.3", 2.5, 1.7)
+    t = r.put("table.cafe", 2.5, 1.7)
+    r.on(t, "top.1", "top.tablet")
+    for a, x, y in ((90, 1.65, 1.7), (270, 3.35, 1.7)):
+        r.put("chair.cafe", x, y, a)
+    r.put("camera.stand", 3.7, 0.6, 145)
+    r.wall("n", 0.6, ["board.case.2", "shelf.office"])
+    r.wall("w", 3.0, ["bench.2"])
+    r.put("cooler.1", 0.6, 5.4, 90)
+    r.green(5.2, 0.9, "plant.sword")
     return r
 
 
 def secoff():
     r = Room("secoff")
+    r.put("rug.3", 3.6, 2.6)
     r.desk(3.8, 3.4, 0)
+    r.put("chair.cafe", 3.6, 2.2, 180)
     r.wall("e", 0.7, ["rack.gun", "locker.row.2"])
-    r.wall("s", 0.8, ["vend.drink", 0.2, "shelf.office"])
+    r.wall("n", 0.4, ["shelf.office", 0.2, "board.case.2"])
+    r.wall("s", 0.8, ["bench.2", 0.3, "bin.sort"])
+    r.put("cooler.1", 0.6, 5.0, 90)
     r.person("crew.b", 1.7, 1.9, 90)
     return r
 
@@ -316,6 +330,7 @@ def lobby():
     r.wall("s", 10.0, ["slats.2", "chart.orbit", "slats.2", 0.6, "locker.row.2", "locker.row.2"])
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 19.8, 2.2)
     r.on(run[1], "top.1", "top.monitor", 180)
+    r.wall("n", 55.9, ["cooler.1", 0.3, "rack.luggage.2"])
     r.wall("s", 59.4, ["bench.2", "bench.2", 0.4, "locker.row.2"])
     r.green(1.1, 7.0)
     r.green(66.8, 7.0, "plant.fern")
@@ -328,13 +343,15 @@ def lobby():
 
 def ready():
     r = Room("ready")
-    for side in "ns":
-        r.wall(side, 0.9, ["locker.row.2"])
-    r.wall("n", 8.9, ["locker.row.2"])
+    r.wall("n", 0.9, ["rack.duty.2"])
+    r.wall("n", 8.9, ["rack.duty.2"])
+    r.wall("s", 0.9, ["locker.row.2"])
     r.put("console.end", 10.5, 1.25, 180)
     r.put("bench.2", 2.0, 6.2)
     r.put("bench.2", 9.8, 6.4)
     r.wall("w", 0.9, ["screen.wall.1"])
+    r.wall("w", 5.4, ["hooks.2"])
+    r.wall("e", 6.7, ["cooler.1"])
     r.person("crew.b", 6.6, 3.4, 60)
     r.person("sit.a", 2.0, 5.6, 0)
     return r
@@ -667,10 +684,18 @@ def director():
 
 
 def quarters():
+    """Where the crew of the station sleeps: pods, a washroom behind low screens, a kitchen and a corner to sit."""
     r = Room("quarters")
-    r.put("rug.4", 7.4, 6.9, 90)
-    r.wall("n", 0.8, ["bunk.pod.2"] * 8)
-    r.wall("w", 1.0, ["shower.1", "shower.1", "shower.1", 0.2, "wash.2", "wash.2"])
+    r.wall("n", 0.8, ["bunk.pod.2"] * 8 + [0.3, "laundry.2", "laundry.2", "shelf.linen.2"])
+    r.put("cart.linen", 20.4, 15.9, 90)
+    # Washroom.
+    r.wall("w", 1.0, ["shower.1", "shower.1", "shower.1", 0.2, "wash.2", "wash.2", 0.2, "toilet.stall.1", "toilet.stall.1"])
+    for y in (1.3, 3.3, 8.7, 10.7):
+        r.put("divider.2", 4.3, y, 90)
+    for y in (4.4, 7.6):
+        r.put("divider.post", 4.3, y)
+    r.put("divider.2", 3.2, 11.8, 180)
+    # Kitchen and tables.
     r.wall("e", 1.0, ["kitchen.run.2", "kitchen.run.2", "fridge.1", 0.3, "locker.row.2", "locker.row.2", "locker.row.2"])
     for x in (18.4, 21.45):
         t = r.put("table.long", x, 4.6)
@@ -678,13 +703,23 @@ def quarters():
         for s in (-1, 1):
             for k in (-0.5, 0.5):
                 r.put("chair.cafe", x + 2 * k, 4.6 + s * 0.8, 0 if s > 0 else 180)
-    r.wall("s", 3.0, ["locker.row.2"] * 4)
-    r.put("booth.seat", 7.4, 8.4)
-    r.put("booth.seat", 7.4, 5.4, 180)
-    r.put("table.low", 7.4, 6.9)
-    r.hedge(10.0, 6.9, 90)
-    r.wall("s", 15.6, ["vend.drink", 0.3, "bin.sort"])
-    r.person("crew.b", 12.0, 11.0, 0)
+    # Two corners to sit.
+    r.wall("s", 5.0, ["rack.shoes.2", "locker.row.2", "locker.row.2"])
+    for x, y in ((8.0, 6.2), (18.6, 11.0)):
+        r.put("rug.4", x, y, 90, "fit:warm")
+        r.put("booth.seat", x, y + 1.5, 0, "fit:warm")
+        r.put("booth.seat", x, y - 1.5, 180, "fit:warm")
+        t = r.put("table.low", x, y)
+        r.on(t, "top.1", "plant.flowers")
+    r.hedge(10.4, 6.2, 90)
+    r.fill(r.put("shelf.office", 21.6, 11.0, 270), "books", "books", "clothes")
+    r.put("rug.4", 9.0, 12.6, 0, "fit:warm")
+    r.put("bench.2", 7.8, 12.6)
+    r.put("bench.2", 10.4, 12.6)
+    r.hedge(12.8, 12.6)
+    r.put("bag.case", 14.6, 14.7, 20)
+    r.wall("s", 15.6, ["vend.drink", 0.3, "bin.sort", 0.2, "cooler.1"])
+    r.person("crew.b", 12.0, 10.6, 0)
     r.person("sit.a", 18.9, 5.4, 0)
     return r
 
@@ -880,25 +915,55 @@ def dcontrol():
 
 
 def hq():
+    """The Watch at home: cells and the desk where people are booked in on the north side, screens in the west,
+    the briefing table in the middle, and the evidence store behind mesh in the south-east corner."""
     r = Room("hq", "fit:dark")
-    r.put("rug.6", 9.0, 8.4)
-    t = r.put("table.council", 9.0, 8.4)
+    # Three cells; the one next to the desk is open. Each has a bunk and a toilet.
+    for i in range(3):
+        x = 1.75 + 3.05 * i
+        r.put("cell.open.3" if i == 2 else "cell.front.3", x, 14.8)
+        r.put("cell.side.3", x + 1.525, 16.35, 90)
+        r.put("bunk.cell", x - 0.95, 16.75)
+        r.put("toilet.steel", x + 0.95, 17.45)
+    # Booking: the desk, the wall for the picture and its camera.
+    run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 11.6, 14.6)
+    r.on(run[1], "top.1", "top.monitor", 180)
+    r.on(run[2], "top.1", "top.trays")
+    r.put("chair.desk", 13.6, 15.7)
+    r.wall("n", 18.0, ["mug.wall.1"])
+    r.put("camera.stand", 18.55, 15.3, 180)
+    r.wall("e", 14.6, ["rack.duty.2"])
+    # Watch over the station.
+    r.wall("w", 0.5, ["rack.gun", "rack.gun", "rack.duty.2", 0.5, "screen.wall.4", 0.4, "board.case.2"])
+    r.consoles(2.9, 12.0, 3, 270)
+    # Briefing.
+    r.put("rug.6", 9.0, 8.6)
+    t = r.put("table.council", 9.0, 8.6)
     for k in (-1.8, -0.6, 0.6, 1.8):
-        r.put("chair.desk", 9 + k, 6.8, 180)
-        r.put("chair.desk", 9 + k, 10.0, 0)
+        r.put("chair.desk", 9 + k, 7.0, 180)
+        r.put("chair.desk", 9 + k, 10.2, 0)
     r.on(t, "top.3", "top.tablet")
     r.on(t, "top.6", "top.mug")
-    r.wall("n", 0.7, ["screen.wall.4", "slats.2", 6.4, "slats.2", "screen.wall.4"])
-    r.wall("w", 2.0, ["chart.orbit", 0.4, "locker.row.2", "locker.row.2", 0.4, "chart.orbit"])
-    for i, s in enumerate(r.wall("s", 2.0, ["stand.armour"] * 6, gap=0.5)):
+    r.put("lectern.1", 13.3, 8.6, 270)
+    # Evidence store: mesh on two sides, its gate opens towards the briefing.
+    for y in (1.25, 3.25, 5.25):
+        r.put("fence.mesh.2", 13.6, y, 90)
+    r.put("fence.gate.2", 14.7, 6.3)
+    r.put("fence.mesh.2", 16.7, 6.3)
+    r.put("fence.mesh.2", 18.7, 6.3)
+    r.wall("e", 0.5, ["rack.evidence.2", "rack.evidence.2"])
+    r.wall("s", 14.2, ["rack.evidence.2", "rack.evidence.2"])
+    r.put("rack.evidence.2", 17.2, 5.7)
+    t = r.put("table.long", 16.4, 3.2)
+    r.put("crate.s", 15.7, 3.2, 10, "cargo:amber", 0.58)
+    r.put("crate.s", 17.2, 3.25, 0, "cargo:white", 0.58)
+    # Riot suits and lockers.
+    for i, s in enumerate(r.wall("s", 1.2, ["stand.armour"] * 4, gap=0.4)):
         r.goods(s, [("suit:marine", "suit:salvage", "suit:scout")[i % 3]])
-    for i, c in enumerate(r.wall("e", 2.0, ["rack.gun", "rack.gun", "rack.gun"])):
-        r.goods(c, LONG[i:i + 6])
-    r.green(18.8, 16.6)
-    r.green(16.0, 1.2, "plant.sword")
-    r.consoles(6.0, 14.2, 3)
-    r.person("sit.a", 8.4, 10.1, 0)
-    r.person("crew.b", 13.2, 9.0, 110)
+    r.wall("s", 7.0, ["locker.row.2", "locker.row.2", 0.3, "cooler.1", 0.2, "bin.sort"])
+    r.wall("e", 7.4, ["bench.2"])
+    r.person("sit.a", 8.4, 10.3, 0)
+    r.person("crew.b", 13.9, 8.6, 270)
     return r
 
 
@@ -1049,13 +1114,20 @@ def lifth():
 
 
 def wlock():
+    """Between the wharf and the dust outside: suits come off, boots stay, and there is a shower."""
     r = Room("wlock")
     r.wall("e", 1.0, ["locker.row.2", "locker.row.2", 0.3, "bench.2", 0.3, "locker.row.2"])
-    r.wall("w", 1.0, ["locker.row.2", "locker.row.2", 0.3, "bench.2", 0.3, "bench.2"])
+    r.wall("w", 1.0, ["wash.2", 0.2, "shower.1", "shower.1", "shower.1", 0.3, "locker.row.2", "locker.row.2"])
     r.wall("n", 1.4, ["cabinet.power", "cabinet.power", 0.3, "stand.armour", 0.3, "stand.armour"])
     s = r.wall("n", 13.0, ["stand.armour", 0.3, "stand.armour", 0.3, "cabinet.medical"])
-    r.put("bench.2", 4.6, 6.0)
-    r.put("bench.2", 15.4, 6.0)
+    for y in (2.6, 4.6):
+        r.put("divider.2", 3.4, y, 90)
+    r.put("bench.2", 5.6, 7.4)
+    r.put("rack.shoes.2", 5.6, 8.3)
+    r.put("bench.2", 14.6, 7.4)
+    r.put("rack.shoes.2", 14.6, 8.3)
+    r.wall("s", 13.4, ["bin.sort", 0.2, "rack.luggage.2"])
+    r.put("cart.linen", 5.0, 4.4, 90)
     r.person("crew.b", 10.0, 6.4, 0)
     return r
 

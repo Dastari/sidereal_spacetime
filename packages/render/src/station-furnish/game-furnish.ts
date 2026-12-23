@@ -16,6 +16,7 @@ export const STATION_FURNISH_URLS = [
   "displays",
   "goods",
   "green",
+  "habitat",
   "kitchen",
   "living",
   "machines",
