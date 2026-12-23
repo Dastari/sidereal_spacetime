@@ -505,7 +505,13 @@ export function hullSides(
         hi = Math.min(length, Math.round(along + half));
       if (from < lo) plates(lo);
       from = hi;
-      if (m.door) hullDoor(pen, [lo, hi], [input.floor, z1], input);
+      if (m.door)
+        hullDoor(
+          new Pen(out, "outside", frame, `door:${m.id}`),
+          [lo, hi],
+          [input.floor, z1],
+          input,
+        );
       else mountFrame(pen, [lo, hi], m.z ?? belt, belt);
     }
     plates(length);

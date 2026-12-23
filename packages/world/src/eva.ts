@@ -1,4 +1,4 @@
-import { stationContact } from "./station-hull";
+import { stationBeside, stationContact } from "./station-hull";
 import { rockInStation } from "./station-rocks";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { saveCharacter } from "./character-place";
@@ -41,6 +41,7 @@ import {
   evaImpactDamage,
   evaReference,
   evaReleaseReason,
+  evaStaysAtStation,
   evaWorldContact,
   hasMaglockBoots,
   localToWorld,
@@ -1837,6 +1838,29 @@ function stepLocal(
     worldState,
     shipId,
   );
+  // The ship goes on, and the suit stays at the station.
+  if (
+    !captured &&
+    evaStaysAtStation(
+      { id: shipId, pose, radiusM: model.radiusM },
+      worldState,
+      stationBeside(ctx.db, actor.owner, body.systemId, worldState),
+    )
+  ) {
+    writeBody(ctx, {
+      ...toFree(body, worldState, tick),
+      ...evaSuitPresentation(step.allocation),
+      walking: false,
+    });
+    persistSuitStep(
+      ctx,
+      suit,
+      next.omega,
+      wrapAngle(suit.facing + pose.heading),
+      step.allocation,
+    );
+    return;
+  }
   if (captured) {
     const targetPose = poseOf(
       ships.find((candidate) => candidate.motion.shipId === captured)!.motion,
@@ -1928,10 +1952,11 @@ function stepFree(
       radiusM: model.radiusM,
     }),
   );
-  const ref = evaReference(candidates, [body.x, body.y]);
+  const station = stationBeside(ctx.db, actor.owner, body.systemId, body),
+    ref = evaReference(candidates, [body.x, body.y], station);
   const vRef: [number, number] = ref ? ref.velocity : [body.refVx, body.refVy];
   const previous: [number, number] =
-    ref && ref.shipId === body.refShipId ? [body.refVx, body.refVy] : vRef;
+    ref && ref.id === body.refShipId ? [body.refVx, body.refVy] : vRef;
   const step = stepEvaFree(
     {
       x: body.x,
@@ -1975,7 +2000,7 @@ function stepFree(
   if (!ctx.db.evaBody.characterId.find(actor.id)) return;
   const shown = evaSuitPresentation(step.allocation);
   // Captured into a ship's frame: ride along from now on.
-  const captured = evaCaptureShip(candidates, state);
+  const captured = evaCaptureShip(candidates, state, station);
   if (captured) {
     const pose = candidates.find((c) => c.id === captured)!.pose;
     const local = worldToLocal(pose, state);
@@ -2016,7 +2041,7 @@ function stepFree(
     vx: state.vx,
     vy: state.vy,
     heading: state.heading,
-    refShipId: ref?.shipId ?? "",
+    refShipId: ref?.id ?? "",
     refVx: vRef[0],
     refVy: vRef[1],
     ...shown,

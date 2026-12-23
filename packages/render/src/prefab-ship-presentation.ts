@@ -3,6 +3,7 @@ import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
 import { shipSystems } from "./prefab-ship/orbital-systems";
+import { usesShipStructure } from "./structure/switch";
 import { isWayfarerHullAccessProfile } from "@sidereal/content/hull-access-profile";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { isWayfarerAccessProfile } from "@sidereal/content/wayfarer-access-profile";
@@ -14,6 +15,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { helmDetail } from "./prefab-ship/helm-detail";
 import { createShipShutters } from "./prefab-ship/shutters";
+import { createShipCovers } from "./prefab-ship/ship-covers";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
@@ -53,6 +55,8 @@ export interface PrefabShipViewHandle {
   updateSystems: ReturnType<typeof shipSystems>;
   /** How far its rooms have fallen to the low blue light, 0 to 1. */
   darkRooms?(): number;
+  /** The covers fitted over its outside parts (`visible_ship_covers`). Says if the picture changed. */
+  setCovers?(kinds: string): boolean;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
   /** Wall button lights and press flashes by button device id (ship logic). */
@@ -203,36 +207,44 @@ export async function loadPrefabShipPresentation(
       },
     );
     cleanups.push(() => exhaust.dispose());
-    const doors = isWayfarerHullAccessProfile(doc)
-      ? await (
-          await import("./prefab-ship/wayfarer-access-doors")
-        ).createWayfarerHullAccessDoors(
-          scene,
-          view.root,
-          doc,
-          catalog,
-          accessResolver!,
-        )
-      : isWayfarerAccessProfile(doc)
-        ? await (
-            await import("./prefab-ship/wayfarer-access-doors")
-          ).createWayfarerAccessDoors(scene, view.root, accessResolver!)
-        : accessResolver && usesFleetAccessDoors(doc)
-          ? await createFederationFleetAccessDoors(
+    const doors =
+      !visualVariant && !local && usesShipStructure(scene, doc)
+        ? (await import("./structure/doors")).createStructureDoors(
+            scene,
+            view.root,
+            doc,
+            catalog,
+          )
+        : isWayfarerHullAccessProfile(doc)
+          ? await (
+              await import("./prefab-ship/wayfarer-access-doors")
+            ).createWayfarerHullAccessDoors(
               scene,
               view.root,
               doc,
               catalog,
               accessResolver!,
             )
-          : createPrefabDoors(
-              scene,
-              view.root,
-              doc,
-              catalog,
-              doc.theme,
-              view.metrics().visualRevision !== undefined,
-            );
+          : isWayfarerAccessProfile(doc)
+            ? await (
+                await import("./prefab-ship/wayfarer-access-doors")
+              ).createWayfarerAccessDoors(scene, view.root, accessResolver!)
+            : accessResolver && usesFleetAccessDoors(doc)
+              ? await createFederationFleetAccessDoors(
+                  scene,
+                  view.root,
+                  doc,
+                  catalog,
+                  accessResolver!,
+                )
+              : createPrefabDoors(
+                  scene,
+                  view.root,
+                  doc,
+                  catalog,
+                  doc.theme,
+                  view.metrics().visualRevision !== undefined,
+                );
     cleanups.push(() => doors.dispose());
     if (scene.isDisposed || shipRoot.isDisposed())
       throw Error("Prefab presentation load cancelled");
@@ -460,6 +472,13 @@ export async function loadPrefabShipPresentation(
       },
     );
     cleanups.push(() => shutters.dispose());
+    const covers = createShipCovers(scene, view.root, doc, catalog, {
+      view: interior ? "deck" : "flight",
+      // They hide the glow behind them like every other part of the hull.
+      onMeshes: () => adapt(),
+      onError: (error) => console.warn("ship covers unavailable", error),
+    });
+    cleanups.push(() => covers.dispose());
     const handle: PrefabShipViewHandle = {
       updateSystems(state, now, reduced) {
         const changed = systems(state, now, reduced, interior);
@@ -467,6 +486,7 @@ export async function loadPrefabShipPresentation(
         if (!interior) shutters.update(controls.dark ?? 0);
         return changed;
       },
+      setCovers: (kinds) => covers.set(kinds),
       darkRooms: () => controls.darkRooms ?? 0,
       setFlightScale: detail?.update,
       setDormant(dormant) {
@@ -526,6 +546,7 @@ export async function loadPrefabShipPresentation(
         interior = next;
         view.setView(next ? "deck" : "flight");
         doors.setView(next ? "deck" : "flight");
+        covers.setView(next ? "deck" : "flight");
         panels.setView(next ? "deck" : "flight");
         adapt();
         notifySceneViewTransition(scene, next ? "view:deck" : "view:flight");

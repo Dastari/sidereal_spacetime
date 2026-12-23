@@ -1,0 +1,31 @@
+/** Which ships wear the structure built from layers (issue #509), and what of
+ * today's kit it replaces. Small, because every ship asks; the rules load later. */
+import type { Scene } from "@babylonjs/core/scene";
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
+
+/** Walls are cut 1.81 m above the floor while walking, texels above the datum. */
+export const STRUCTURE_CUT = 32;
+
+const chosen = new WeakMap<Scene, boolean>();
+/** `?shipStructure=new` shows every ship that has layers in them, `old` shows none. */
+export function configureShipStructure(scene: Scene, params?: URLSearchParams) {
+  const wish = params?.get("shipStructure");
+  if (wish === "new" || wish === "old") chosen.set(scene, wish === "new");
+}
+/** The authored Wayfarer keeps its own model; every other ship can be built. */
+export const shipHasStructure = ({ id }: Pick<ShipPrefabDocumentV1, "id">) =>
+  id !== "fed.m.wayfarer";
+export const usesShipStructure = (
+  scene: Scene,
+  doc: Pick<ShipPrefabDocumentV1, "id">,
+) => shipHasStructure(doc) && (chosen.get(scene) ?? shipWearsStructure(doc.id));
+
+/** Placed parts of today's kit that the layers replace. */
+const REPLACED = new Set(["floor", "glass", "hull", "post", "roof", "wall"]);
+export const replacedByStructure = (row: {
+  role: string;
+  object: string;
+  piece: string;
+}) =>
+  REPLACED.has(row.role) || /airlock|access/.test(`${row.object} ${row.piece}`);

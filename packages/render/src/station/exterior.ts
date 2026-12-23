@@ -11,7 +11,10 @@ import type {
   StationPoint,
   StationRect,
 } from "@sidereal/content/station-plan";
-import { stationServicesOf } from "@sidereal/content/station-services";
+import {
+  STATION_ARM_TOP_M,
+  stationServicesOf,
+} from "@sidereal/content/station-services";
 import {
   hostedStation,
   rectsWithout,
@@ -446,11 +449,18 @@ function* buildExterior(
     }
   shell.aside();
   for (const { kind, at, mount } of plan.outside ?? [])
-    if (kind === "shield-pylon" && mount) {
-      const [dx, dy] = [mount[0] - at[0], mount[1] - at[1]];
-      pieces.pylon?.(shell.at(at[0], at[1], 0, Math.atan2(-dx, dy)), {
-        armM: Math.hypot(dx, dy),
-      });
+    if (mount && (kind === "shield-pylon" || kind === "turret")) {
+      const [dx, dy] = [mount[0] - at[0], mount[1] - at[1]],
+        guns = kind === "turret";
+      pieces[guns ? "gunPlatform" : "pylon"]?.(
+        shell.at(
+          at[0],
+          at[1],
+          guns ? STATION_ARM_TOP_M : 0,
+          Math.atan2(-dx, dy),
+        ),
+        { armM: Math.hypot(dx, dy) },
+      );
     }
   for (const [room, geometry] of bayRoofs) {
     const mesh = finish(geometry, `roof:${room}`, near);

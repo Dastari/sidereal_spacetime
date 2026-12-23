@@ -53,6 +53,15 @@ export type ShipSystemsState = {
     connected: boolean;
     enabled: boolean;
   }[];
+  /** Looks for the outside parts, only the kinds that this ship has a place for. */
+  covers?: readonly {
+    kind: string;
+    label: string;
+    on: boolean;
+    /** On the ship, or carried. */
+    owned: boolean;
+    enabled: boolean;
+  }[];
   canInspect: boolean;
 };
 type Entry = ComponentDirectory[number];
@@ -87,6 +96,7 @@ export function createShipSystemsWindow(
     map?: () => SystemsMap | undefined;
     press?: (deviceId: string) => void;
     power: (id: string, connected: boolean) => void;
+    cover?: (kind: string, on: boolean) => void;
   },
 ): CanvasServiceView {
   let parts:
@@ -237,19 +247,47 @@ export function createShipSystemsWindow(
     return y + 16 - r.y;
   }
 
+  function covers(ui: CanvasUI, r: Row, state: ShipSystemsState) {
+    if (!state.covers?.length) return 0;
+    let y = r.y + heading(ui, r, "Covers");
+    for (const { kind, label, on, owned, enabled } of state.covers) {
+      const row = {
+        label,
+        description: owned
+          ? undefined
+          : "None carried. Engine shops sell them.",
+        on,
+        pending: state.pending === `cover:${kind}`,
+        disabled: !state.ready || !!state.pending || !enabled || !owned,
+        change: (next: boolean) => actions.cover?.(kind, next),
+      };
+      drawSwitch(
+        ui,
+        `cover-${kind}`,
+        { x: r.x - 8, y, w: r.w + 16, h: 0 },
+        row,
+      );
+      y += choiceRowHeight(ui, row) + 2;
+    }
+    return y + 16 - r.y;
+  }
+
   function overview(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     let y = r.y + status(ui, r, state);
     if (r.w < BESIDE) {
       y += connections(ui, { ...r, y }, state);
+      y += covers(ui, { ...r, y }, state);
       y += budget(ui, { ...r, y }, state);
       return y - r.y;
     }
-    const w = (r.w - 28) / 2;
+    const w = (r.w - 28) / 2,
+      right = { x: r.x + w + 28, y, w };
+    const power = connections(ui, right, state);
     return (
       y +
       Math.max(
         budget(ui, { x: r.x, y, w }, state),
-        connections(ui, { x: r.x + w + 28, y, w }, state),
+        power + covers(ui, { ...right, y: y + power }, state),
       ) -
       r.y
     );

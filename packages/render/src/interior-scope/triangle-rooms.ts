@@ -26,6 +26,8 @@ export interface PartRange {
   role?: string;
   /** One placed object: it is shown or hidden as a whole. */
   placed?: boolean;
+  /** Wall between rooms, at any height: never part of the hull it ends at. */
+  inner?: boolean;
 }
 
 /** Consecutive triangles that are drawn under the same condition. */
@@ -152,7 +154,10 @@ export function sortTriangles(
     });
     return seen.length === 1 ? groupOfRoom(seen[0]) : groupOf(seen);
   };
-  const structure = (triangle: number, role?: string) => {
+  const structure = (triangle: number, role?: string, inner?: boolean) => {
+    const innerCut = (top: number) =>
+      inner ||
+      (top > COVER_HEIGHT_M && top < COVER_HEIGHT_M + INNER_CUT_BAND_M);
     const ux = p[3] - p[0],
       uy = p[4] - p[1],
       uz = p[5] - p[2],
@@ -195,9 +200,9 @@ export function sortTriangles(
       // belongs to the rooms at its sides, or the one side a slanted hull leaves; the hull itself is
       // cut higher.
       const top = Math.max(p[1], p[4], p[7]);
-      const innerCut =
-        top > COVER_HEIGHT_M && top < COVER_HEIGHT_M + INNER_CUT_BAND_M;
-      return outside && !(innerCut && seen.length) ? ALWAYS : groupOf(seen);
+      return outside && !(innerCut(top) && seen.length)
+        ? ALWAYS
+        : groupOf(seen);
     }
     const side = facing(triangle, nx, ny, nz);
     const dx = (nx / (length * across)) * (side || 1),
@@ -216,12 +221,7 @@ export function sortTriangles(
     const top = Math.max(p[1], p[4], p[7]);
     // The end of an inner wall at a slanted hull looks out through it. It stands just above the
     // covers, so it belongs to the rooms around it and not to the hull.
-    if (
-      outside &&
-      (role === "wall" || role === "post") &&
-      top > COVER_HEIGHT_M &&
-      top < COVER_HEIGHT_M + INNER_CUT_BAND_M
-    ) {
+    if (outside && (role === "wall" || role === "post") && innerCut(top)) {
       const x = (p[0] + p[3] + p[6]) / 3,
         y = -(p[2] + p[5] + p[8]) / 3;
       for (const reach of [WALL_REACH_M, -WALL_REACH_M])
@@ -233,7 +233,7 @@ export function sortTriangles(
     if (outside) return ALWAYS;
     // The cabin face of an exterior wall rises above the covers there. Keep that strip, or the far
     // hull side would show open space over a hidden room.
-    if (top > COVER_HEIGHT_M + INNER_CUT_BAND_M) {
+    if (!inner && top > COVER_HEIGHT_M + INNER_CUT_BAND_M) {
       const beside = [...seen];
       probe(-HULL_REACH_M);
       if (outside) return ALWAYS;
@@ -273,7 +273,7 @@ export function sortTriangles(
     }
     for (let t = range.first; t < range.first + range.count; t++) {
       read(t);
-      add(t, 1, loose ? flat() : structure(t, range.role));
+      add(t, 1, loose ? flat() : structure(t, range.role, range.inner));
     }
   }
   return { groups, runs };

@@ -325,25 +325,6 @@ for n in (2, 4):
         p.tube("metal", [(0.92, 0, -0.10), (0.92, n, -0.10)], 0.09, 8, caps=False, shade=0.55)
 
 
-@piece("platform.gun", (9, 9, 5), "Free platform for a station gun: armoured drum with a roof frame of size XL", ("light",))
-def _(p):
-    p.prism("secondary", octagon(-4.4, -4.4, 4.4, 4.4, 1.9), -1.1, 0.0, "z", 0.14, 2)
-    p.prism("metal", octagon(-3.4, -3.4, 3.4, 3.4, 1.5), -2.6, -1.0, "z", 0.10, 1, GRAPHITE * 1.3)
-    p.prism("primary", octagon(-2.2, -2.2, 2.2, 2.2, 0.9), -3.4, -2.5, "z", 0.12, 1, PALE * 0.8)
-    for turn in range(4):
-        with p.at(0, 0, 0, turn * pi / 2):
-            p.prism("primary", octagon(-1.9, -0.92, 1.9, -0.18, 0.20), -4.50, -4.3, "y", 0.05, 1, PALE, skip_ends="1")
-            hazard(p, -0.9, 0.9, -2.2, -1.5, -3.41, 0.6)
-            p.box("emit_b", (-0.7, 0.7), (-4.53, -4.48), (-0.60, -0.50), 0.01, skip="b")
-            p.light(0, -5.0, -0.5, "emit_b", 30, 0.4)
-        with p.at(0, 0, 0, turn * pi / 2 + pi / 4):
-            # Plates over the cut corners leave the ring in the middle free.
-            p.box("primary", (-1.05, 1.05), (-4.55, -3.05), (-0.04, 0.12), 0.05, 1, skip="d", shade=PALE * 0.9)
-    p.prism("metal", octagon(-2.9, -2.9, 2.9, 2.9, 1.2), -0.02, 0.10, "z", 0.03, 1, STEEL * 0.7, skip_ends="0")
-    p.prism("secondary", octagon(-2.05, -2.05, 2.05, 2.05, 0.6), 0.08, 0.30, "z", 0.05, 1, skip_ends="0")
-    p.socket("mount.frame", 0, 0, 0.30, [4, 4])
-
-
 # ---- aerials and the frames of big signs --------------------------------------------------------------------------
 @piece("aerial.dish.6", (6, 6, 7), "Large dish on a turning yoke")
 def _(p):

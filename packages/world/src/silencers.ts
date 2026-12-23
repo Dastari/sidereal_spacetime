@@ -9,18 +9,10 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import {
-  CHARACTER_CARRY_LIMIT_KG,
-  LIQUID_DENSITY_KG_PER_LITRE,
-} from "@sidereal/content/inventory";
 import { silencerFor } from "@sidereal/content/silencers";
-import {
-  automaticStorage,
-  firstInventoryPlacement,
-} from "@sidereal/sim/inventory";
 import { isTestCopy } from "./armoury";
 import { transaction } from "./inventory";
-import { commitPin } from "./item-definitions";
+import { detachCarried, returnToBags } from "./item-fitting";
 import { recordLifecycleEvent } from "./lifecycle";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -67,47 +59,14 @@ export function fitSilencer(
       if (silencer.definitionId !== kind.id)
         fail(`This gun takes the ${kind.name.toLowerCase()}`);
       if (isTestCopy(ctx, silencer.id)) fail("Test parts stay at the station");
-      ctx.db.inventoryItem.id.delete(silencer.id);
-      ctx.db.inventoryItemPin.itemId.delete(silencer.id);
-      for (const h of [
-        ...ctx.db.inventoryHotbar.by_character.filter(a.actor.id),
-      ])
-        if (h.itemId === silencer.id)
-          ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
+      detachCarried(ctx, a.actor.id, silencer.id);
       ctx.db.itemRoll.itemId.update({ ...row, silencerId: silencer.id });
       note(silencer.id, gun.id, "on");
       return;
     }
     const id = row.silencerId || fail("It has no silencer");
-    a.defs.stage(id, kind.id);
-    const loose = {
-      id,
-      characterId: a.actor.id,
-      definitionId: kind.id,
-      containerId: "",
-      equipmentSlot: "",
-      x: 0,
-      y: 0,
-      rotated: false,
-      quantity: 1,
-    };
-    const spot = automaticStorage(a.data, a.pockets!.id)
-      .map((containerId) =>
-        firstInventoryPlacement(
-          { ...a.data, items: [...a.data.items, loose] },
-          a.defs.grid,
-          LIQUID_DENSITY_KG_PER_LITRE,
-          a.pockets!.id,
-          CHARACTER_CARRY_LIMIT_KG,
-          id,
-          containerId,
-        ),
-      )
-      .find(Boolean);
-    if (!spot) fail("No room in your bags for the silencer");
-    ctx.db.inventoryItem.insert({ ...loose, ...spot });
-    commitPin(ctx, a.defs, id);
+    const containerId = returnToBags(ctx, a, id, kind.id, "silencer");
     ctx.db.itemRoll.itemId.update({ ...row, silencerId: "" });
-    note(id, spot.containerId, "off");
+    note(id, containerId, "off");
   });
 }

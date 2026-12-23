@@ -1,10 +1,41 @@
 /** Floor plates. */
 import { hash01 } from "@sidereal/content/construction-grammar";
 import { type Pt2 } from "./layers";
-import { type StructureInput, type BuiltStructure, type Range } from "./input";
+import {
+  type BuiltStructure,
+  type Range,
+  type StructureInput,
+  type StructureRoom,
+} from "./input";
 import { Pen, octagon } from "./pen";
 import { areaOf, divideAt, fillTiles, insetOutline, partsIn } from "./outline";
 
+const FIELD = [
+  [2, 2],
+  [2, 1],
+  [1, 2],
+] as const;
+/** Which tiles of a room wear the colour of the faction: the middle of a large
+ * room, and a long hall but for its ends. Light tiles stay as a border along the
+ * walls and as ways across a very large room. */
+function fieldOf({
+  rect: [x0, y0, x1, y1],
+}: StructureRoom): (x: number, y: number) => boolean {
+  const [w, d] = [x1 - x0, y1 - y0];
+  if (Math.min(w, d) >= 4 && w * d >= 24) {
+    /** Inside the border, and not on one of the ways that part a long side. */
+    const inner = (at: number, size: number) => {
+      if (at < 1 || at > size - 2) return false;
+      const parts = size >= 12 ? Math.ceil((size - 1) / 9) : 1;
+      return !Array.from({ length: parts - 1 }, (_, i) =>
+        Math.round(((size - 1) * (i + 1)) / parts),
+      ).includes(at);
+    };
+    return (x, y) => inner(x - x0, w) && inner(y - y0, d);
+  }
+  if (Math.max(w, d) < 10) return () => false;
+  return (x, y) => (w > d ? x > x0 && x < x1 - 1 : y > y0 && y < y1 - 1);
+}
 export function floors(out: BuiltStructure, input: StructureInput) {
   const { floor, rooms } = input,
     outline = input.volumes.find((v) => v.rooms)?.outline ?? [],
@@ -38,12 +69,8 @@ export function floors(out: BuiltStructure, input: StructureInput) {
         .filter((f) => f.room === room.id)
         .map(({ cell }) => cell.join());
     const [x0, y0, x1, y1] = room.rect,
-      // A large room wears a border in the second colour of the ship.
-      large = Math.min(x1 - x0, y1 - y0) >= 4 && tiles.length >= 24,
-      rimmed = (k: string) => {
-        const [x, y] = k.split(",").map(Number) as [number, number];
-        return x === x0 || y === y0 || x === x1 - 1 || y === y1 - 1;
-      };
+      // Large rooms and long halls wear the colour of the faction.
+      coloured = fieldOf(room);
     const sizes = room.works
         ? ([
             [2, 1],
@@ -61,18 +88,21 @@ export function floors(out: BuiltStructure, input: StructureInput) {
               [2, 1],
             ] as const),
       seed = room.works ? "works" : `${room.id}:0`,
-      laid = [true, false].flatMap((border) =>
+      laid = [true, false].flatMap((field) =>
         fillTiles(
-          tiles.filter((k) => (large && rimmed(k)) === border),
-          sizes,
+          tiles.filter((k) => {
+            const [x, y] = k.split(",").map(Number) as [number, number];
+            return coloured(x, y) === field;
+          }),
+          field ? FIELD : sizes,
           seed,
         ).flatMap(({ x, y, w, d }) =>
-          divideAt(outline, [x, y, w, d]).map((area) => ({ area, border })),
+          divideAt(outline, [x, y, w, d]).map((area) => ({ area, field })),
         ),
       );
     for (const {
       area: [x, y, w, d],
-      border,
+      field,
     } of laid) {
       const u: Range = [x * 16, (x + w) * 16],
         v: Range = [y * 16, (y + d) * 16],
@@ -88,6 +118,7 @@ export function floors(out: BuiltStructure, input: StructureInput) {
       if (
         room.works &&
         w === 2 &&
+        d === 1 &&
         middle &&
         (x + y) % 2 === 0 &&
         (tiles.length <= 40 || hash01("grate", x, y) < 0.35)
@@ -124,9 +155,9 @@ export function floors(out: BuiltStructure, input: StructureInput) {
       }
       for (const plate of plates)
         pen.prism(
-          "floor.plate",
+          field ? "floor.field" : "floor.plate",
           "floor",
-          border ? "secondary" : room.works ? "metal" : "primary",
+          field ? "secondary" : room.works ? "metal" : "primary",
           "up",
           plate,
           [floor - 1, floor],
@@ -134,12 +165,12 @@ export function floors(out: BuiltStructure, input: StructureInput) {
             skip: "<",
             soft: [0.35, 0.5],
             shade:
-              (border ? 1.4 : room.works ? 0.8 : 0.42) *
+              (field ? 1 : room.works ? 0.8 : 0.42) *
               (0.96 + 0.08 * hash01(room.id, x, y)),
           },
         );
       if (!whole) continue;
-      if (!room.works || border) {
+      if (!room.works || field) {
         pen.screws("up", u, v, floor);
         continue;
       }
