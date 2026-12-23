@@ -1,0 +1,20 @@
+{
+  "url": "/assets/crew/inventory-icons-r001/20bc438a9848014e.pack",
+  "maskUrl": "/assets/crew/inventory-icons-r001/07973dcb9914070b.pack",
+  "source": "38cf0b0ae64b71305166a3dee8693795089a416326d665b2400955793b0ad1da",
+  "size": 96,
+  "columns": 4,
+  "cells": {
+    "wardrobe-unique-federation-back": 0,
+    "wardrobe-unique-helix-chest": 1,
+    "wardrobe-unique-riftjack-shoulders": 2,
+    "wardrobe-unique-industrial-back": 3,
+    "wardrobe-unique-aegis-helmet": 4,
+    "wardrobe-unique-corsair-shoulders": 5,
+    "wardrobe-unique-verdant-back": 6,
+    "wardrobe-unique-umbra-shoulders": 7,
+    "wardrobe-unique-aurelian-helmet": 8,
+    "wardrobe-unique-crystalline-back": 9
+  },
+  "channels": ["suit", "trim", "accent", "insignia", "visor", "light"]
+}

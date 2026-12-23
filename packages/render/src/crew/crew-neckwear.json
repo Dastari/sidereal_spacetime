@@ -982,6 +982,16 @@
     "shawl.homeport": 12,
     "shawl.homeport.long": 6
   },
+  "armor.chest.spiral_crest.rare": {
+    "bow.gala": 24,
+    "bow.gala.long": 24,
+    "neck.drifter": 12,
+    "neck.drifter.long": 12,
+    "scarf.layover": 24,
+    "scarf.layover.long": 24,
+    "shawl.homeport": 18,
+    "shawl.homeport.long": 12
+  },
   "armor.chest.sunspire.common": {
     "bow.gala": 12,
     "bow.gala.long": 12,
