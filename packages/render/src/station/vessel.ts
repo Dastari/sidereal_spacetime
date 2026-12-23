@@ -102,7 +102,7 @@ export function createStationVessel(
     input.id,
     options.localMs,
     options.kit &&
-      stationWaysKit(scene, view.station.plan, options.kit, view.materials),
+      stationWaysKit(scene, view.station, options.kit, view.materials),
   );
   const lights = createStationPowerLights(view.station.plan, view.materials);
   const shops = attachStationShops(scene, view);
