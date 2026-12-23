@@ -50,7 +50,9 @@ function entry(r: Row): Entry | undefined {
     };
   if (r.source === "freight-r001" || r.source === "airlock-r001")
     return { from: "freight", id, file };
-  if (id.startsWith("belt.")) return { from: "belt", id: id.slice(5) };
+  // Belts that people wear have the same first word.
+  if (r.kind === "Machines and belts" && id.startsWith("belt."))
+    return { from: "belt", id: id.slice(5) };
   if (id.startsWith("stock."))
     return { from: "glb", id, file, node: id.slice(6) };
   // The version for a distance is in the same file.
