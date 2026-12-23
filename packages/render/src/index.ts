@@ -1363,6 +1363,10 @@ async function buildWorld(
         onMesh: (mesh) => includeLocalGlowMesh(mesh),
         timeScale: presentationScale,
         onEvent: (event) => state.weaponAudio?.(event),
+        wall: (...way) =>
+          (stationVessel
+            ? stationVessel.wall(state.constructionDeckId, ...way)
+            : prefabBeamClip?.wall(...way)) ?? Infinity,
       })
     : undefined;
   const feelSettings = weaponFeelSettings(scene);
