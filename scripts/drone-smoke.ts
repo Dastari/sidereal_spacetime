@@ -22,7 +22,9 @@ import { factorySmoke, shipFactorySmoke } from "./factory-smoke";
 import { STARTER_CATALOG, STARTER_PREFAB_ID } from "./native-starter-smoke";
 import { operatorCall, operatorSql } from "./smoke-operator";
 import {
+  SHUTTLE_STOP,
   placeKeystone,
+  putAboard,
   stationPlayer,
   stationSmoke,
   type StationPlayer,
@@ -227,8 +229,7 @@ export async function droneSmoke(
       await subscribeArena(p, wait);
       await arm(p, "carbine", wait);
       const { stationId } = [...p.c.db.visibleStations.iter()][0]!;
-      await p.c.reducers.enterStation({ stationId });
-      await wait(() => p.actor().shipId === stationId, p.name + " aboard");
+      await putAboard(operator, p, wait, stationId);
     }
     await assert.rejects(
       a!.c.reducers.spawnDrones(order),
@@ -322,9 +323,7 @@ export async function arenaSmoke(
       home = p.actor().shipId,
       items = () => [...p.c.db.ownInventoryItems.iter()],
       own = items().length;
-    await p.c.reducers.enterStation({ stationId });
-    await wait(() => p.actor().shipId === stationId, "aboard");
-    const hatch = p.at();
+    await putAboard(operator, p, wait, stationId);
 
     const crates = armouryOf(
         stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
@@ -410,8 +409,8 @@ export async function arenaSmoke(
     await p.c.reducers.clearDrones({});
     await wait(() => boardOf(p)?.standing === 0, "arena cleared");
 
-    put(p.actor().id, ...hatch);
-    await wait(() => p.at()[1] === hatch[1], "at the hatch");
+    put(p.actor().id, ...SHUTTLE_STOP);
+    await wait(() => p.at()[1] === SHUTTLE_STOP[1], "at the berth board");
     await p.c.reducers.leaveStation({});
     await wait(() => p.actor().shipId === home, "home");
     await wait(() => p.c.db.ownTestItems.count() === 0n, "copy given back");
@@ -529,9 +528,12 @@ async function load(
     await wait(() => p.c.db.visibleStations.count() > 0n, "station seen");
     await subscribeArena(p, wait);
     await arm(p, "carbine", wait);
-    await p.c.reducers.enterStation({
-      stationId: [...p.c.db.visibleStations.iter()][0]!.stationId,
-    });
+    await putAboard(
+      operator,
+      p,
+      wait,
+      [...p.c.db.visibleStations.iter()][0]!.stationId,
+    );
   }
   const read = async () => {
     const text = await (await fetch(host + "/v1/metrics")).text();

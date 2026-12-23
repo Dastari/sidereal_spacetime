@@ -1,19 +1,24 @@
 /**
- * Out of a station and in again without a ship at a collar (#490), over real websockets: an operator
- * puts a character in a room of Keystone while their ship is moored outside; the character goes out
- * through the south airlock in the suit from their own locker, floats, and comes back in.
+ * Out of a station and in again without a ship at a collar (#490, #772), over real websockets: an
+ * operator puts a character in a room of Keystone while their ship is moored outside; the character
+ * walks into the chamber of the south airlock in the suit from their own locker, the airlock runs,
+ * they float out where they stood, and come back in the same way.
  */
 import assert from "node:assert/strict";
 import { KEYSTONE_PLAN as plan } from "../packages/content/src/station-plan";
 import { tables } from "../packages/net/src/generated";
 import {
   STATION_AIRLOCK,
-  airlockCrossing,
-  airlockFromOutside,
+  hatchFromOutside,
+  hatchOffsets,
   stationAirlocks,
+  stationChamber,
 } from "../packages/sim/src/station-airlock";
 import { EVA_SUIT } from "../packages/sim/src/eva-suit";
-import { worldToStation } from "../packages/sim/src/station-docking";
+import {
+  berthFrame,
+  worldToStation,
+} from "../packages/sim/src/station-docking";
 import { prefabCargoSockets } from "../packages/sim/src/prefab-cargo-sockets";
 import { WREN_SUIT_LOCKER_SOCKET } from "../packages/world/src/prefab-ship-pins";
 import {
@@ -22,7 +27,7 @@ import {
   walkStarterTo,
 } from "./native-starter-smoke";
 import { patient } from "./station-dock-smoke";
-import { placeKeystone, stationPlayer } from "./station-smoke";
+import { placeKeystone, shuttleHome, stationPlayer } from "./station-smoke";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
@@ -45,6 +50,7 @@ export async function stationAirlockSmoke(
       .onApplied(() => (applied = true))
       .subscribe([
         tables.ownEvaBody,
+        tables.visibleStationHatches,
         tables.ownInventoryItems,
         tables.ownInventoryState,
         tables.ownReachableCargoContainers,
@@ -77,18 +83,24 @@ export async function stationAirlockSmoke(
       );
     const aboard = () =>
       p.actor().shipId === stationId && c.db.ownStationVisit.count() === 1n;
-    const home = async () => {
-      await c.reducers.leaveStation({});
-      await wait(() => p.actor().shipId === shipId, "back on their ship");
-    };
-    const step = airlockCrossing(plan, lock);
+    const home = () => shuttleHome(operator, p, wait, shipId);
+    const frame = berthFrame(plan, lock),
+      { endM } = stationChamber(lock.kind),
+      inFront: [number, number] = [
+        lock.at[0] - frame.out[0] * 2,
+        lock.at[1] - frame.out[1] * 2,
+      ],
+      phase = () =>
+        c.db.visibleStationHatches.key.find(`${stationId}/${lock.id}`)?.phase;
     /** From where the operator put them to the hatch. */
     const toHatch = () =>
       p.walkTo([
-        [p.at()[0], step.stand[1] + 3],
-        [step.stand[0], step.stand[1] + 3],
-        [...step.stand],
+        [p.at()[0], inFront[1] + 2],
+        [inFront[0], inFront[1] + 2],
+        [...inFront],
       ]);
+
+    const toHatchFromChamber = () => p.walkTo([[...inFront]]);
 
     // Without a suit the airlock stays shut.
     put(lock.room);
@@ -136,9 +148,32 @@ export async function stationAirlockSmoke(
     put(lock.room);
     await wait(aboard, "on Freight Street in the suit");
     await toHatch();
+    await wait(() => phase() === "open", "the inner door opens for a suit");
+    await p.walkTo([
+      [
+        lock.at[0] + frame.out[0] * (endM - 0.9),
+        lock.at[1] + frame.out[1] * (endM - 0.9),
+      ],
+    ]);
+    const inside = hatchOffsets(frame, p.at());
+    assert(inside.out > 1.5, "in the chamber on their own feet");
     await c.reducers.useStationAirlock({ stationId });
     const body = () => [...c.db.ownEvaBody.iter()][0];
+    await wait(() => phase() === "venting", "the air goes");
+    assert.equal(body(), undefined, "not outside yet");
+    let first: ReturnType<typeof hatchOffsets> | undefined;
+    c.db.ownEvaBody.onInsert((_, row) => {
+      first ??= hatchOffsets(frame, worldToStation(host, [row.x, row.y]));
+    });
     await wait(() => !!body(), "floating free");
+    assert(
+      Math.hypot(first!.out - inside.out, first!.side - inside.side) < 0.7,
+      `they float where they stood: ${JSON.stringify([inside, first])}`,
+    );
+    await wait(
+      () => outM() > endM + 0.7 && phase() !== "space",
+      "outside, with the outer door shut again",
+    );
     assert.equal(c.db.ownStationVisit.count(), 0n);
     assert.equal(p.actor().shipId, shipId, "their ship is their home again");
     assert.throws(() => put(lock.room), "nobody is taken out of space");
@@ -147,7 +182,7 @@ export async function stationAirlockSmoke(
      * the speed one asks for: slow enough that late news never carries it past, and
      * the way is looked up afresh each time, so a drift to the side is put right. */
     const floatTo = async (outM: number, done: () => boolean, what: string) => {
-      const goal = [0, 1].map((k) => lock.at[k]! + step.out[k]! * outM);
+      const goal = [0, 1].map((k) => lock.at[k]! + frame.out[k]! * outM);
       for (const end = Date.now() + 120_000; !done();) {
         assert(Date.now() < end, `${what}: at ${at()}`);
         const [dx, dy] = [goal[0]! - at()[0], goal[1]! - at()[1]],
@@ -158,12 +193,10 @@ export async function stationAirlockSmoke(
       }
       await p.push(0, 0);
     };
-    const outM = () =>
-      (at()[0] - lock.at[0]) * step.out[0] +
-      (at()[1] - lock.at[1]) * step.out[1];
+    const outM = () => hatchOffsets(frame, at()).out;
     await floatTo(
-      STATION_AIRLOCK.outsideM + 5,
-      () => outM() > STATION_AIRLOCK.outsideM + 3,
+      endM + STATION_AIRLOCK.outsideM + 5,
+      () => outM() > endM + STATION_AIRLOCK.outsideM + 3,
       "going away",
     );
     await assert.rejects(
@@ -172,8 +205,8 @@ export async function stationAirlockSmoke(
     );
     const farM = outM();
     await floatTo(
-      STATION_AIRLOCK.floatM,
-      () => !!airlockFromOutside(plan, host, body()!),
+      endM + 1.5,
+      () => !!hatchFromOutside(plan, host, body()!),
       "back",
     );
     await wait(
@@ -183,7 +216,10 @@ export async function stationAirlockSmoke(
     await c.reducers.useStationAirlock({ stationId });
     await wait(() => aboard() && !body(), "inside again");
     assert.equal([...c.db.ownStationVisit.iter()][0]!.returnShipId, shipId);
-    assert.ok(Math.hypot(...minus(p.at(), step.stand)) < 1.5, "at the hatch");
+    const back = hatchOffsets(frame, p.at());
+    assert(back.out > 0.6 && back.out < endM, "in the chamber");
+    await wait(() => phase() === "open", "the inner door opens");
+    await toHatchFromChamber();
     await home();
     return {
       airlock: lock.id,
@@ -194,7 +230,3 @@ export async function stationAirlockSmoke(
     c.disconnect();
   }
 }
-const minus = (
-  a: readonly [number, number],
-  b: readonly [number, number],
-): [number, number] => [a[0] - b[0], a[1] - b[1]];

@@ -236,6 +236,16 @@ describe("what a player on the station sees of the outside, zoomed out", () => {
       gate.length(),
     );
   });
+  it("shows the chamber of a hatch in use, on black (#772)", () => {
+    const { surround, from } = stand(2, [100, 134]),
+      eye = from(270),
+      outer = new Vector3(100, 1, -141.5).subtract(eye),
+      sight = () => look(surround, outer.normalizeToNew());
+    surround.berths([], [{ berthId: "N1" }]);
+    from(270);
+    expect(sight().black).toBeGreaterThan(outer.length());
+    expect(sight().sky).toBe(false);
+  });
   it("is black in the first picture after boarding, its shader made before", () => {
     const scene = new Scene(engine),
       root = new TransformNode("station", scene),

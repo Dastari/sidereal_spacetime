@@ -230,6 +230,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownDockedBoardingRequests: "eva",
     visibleShipDockingLinks: "eva",
     visibleStationBerths: "eva",
+    visibleStationHatches: "eva",
     ownStationBerth: "eva",
     visibleStationCargo: "eva",
     ownStationCargo: "eva",

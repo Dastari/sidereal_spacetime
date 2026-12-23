@@ -2506,7 +2506,7 @@ async function buildWorld(
     camera.getViewMatrix(true);
     if (stationVessel) {
       surround.prepare();
-      surround.berths(docksNow?.ships);
+      surround.berths(docksNow?.ships, docksNow?.hatches);
     }
     const seenFromInside = () =>
       vesselPresented && state.interior && !state.eva && !focusedBodyId
@@ -3756,6 +3756,19 @@ async function buildWorld(
           }
         }
       }
+      // Between the rooms of a station and space, through an airlock: the same short fade both ways.
+      const intoSpace =
+          !!stationVessel &&
+          vesselPresented &&
+          state.interior &&
+          !next.awaitingInterior &&
+          (!!next.eva || !next.interior),
+        outOfSpace =
+          !!state.eva &&
+          !next.eva &&
+          !!next.awaitingInterior &&
+          (!!options.station || !!doorstep);
+      if (!firstFrame && (intoSpace || outOfSpace)) lastPicture.take();
       if (next.furnishings) updateFurnishings(next.furnishings);
       if (
         next.interior !== state.interior ||
