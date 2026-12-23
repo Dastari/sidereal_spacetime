@@ -45,6 +45,49 @@ export interface StationBattery {
   components: ReadonlyMap<string, ShipComponentDefinition>;
   guns: readonly PrefabMountArc[];
 }
+
+/** Roof equipment that a gun must not fire through, with its own height. Only
+ * the size XXL counts, for ships and stations alike: what a ship can carry too,
+ * up to XL, guns fire past on both. */
+export function stationTallEquipment(
+  plan: StationPlan,
+  services: StationServices,
+): EvaHullPart[] {
+  const catalog = shipComponentCatalogFor(services.catalog),
+    roofs = stationRoofs(plan) as EvaHullPart[];
+  return services.equipment.flatMap((e) => {
+    const part = catalog.components.find(({ id }) => id === e.component);
+    if (e.mount !== "roof" || part?.sizeClass !== "XXL") return [];
+    const wing = plan.wings.find(({ id }) => id === e.wing)!,
+      [[x0, y0], [x1, y1, topM]] = part.mount.envelopeM,
+      turn = (e.quarterTurns * Math.PI) / 2,
+      [c, s] = [Math.round(Math.cos(turn)), Math.round(Math.sin(turn))],
+      corners: P2[] = [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ];
+    return [
+      {
+        id: e.id,
+        outline: {
+          outer: corners.map(([x, y]): P2 =>
+            wingToStation(wing, [
+              e.at[0] + x * c - y * s,
+              e.at[1] + x * s + y * c,
+            ]),
+          ),
+          holes: [],
+        },
+        roofM:
+          (hullSurfaceAt({ hull: roofs }, wingToStation(wing, e.at)) ?? 0) +
+          topM,
+      },
+    ];
+  });
+}
+
 const known = new WeakMap<StationServices, readonly StationBattery[]>();
 
 export function stationBatteries(
@@ -54,12 +97,12 @@ export function stationBatteries(
   let batteries = known.get(services);
   if (batteries) return batteries;
   const catalog = shipComponentCatalogFor(services.catalog),
-    wings = new Map(plan.wings.map((wing) => [wing.id, wing]));
+    wings = new Map(plan.wings.map((wing) => [wing.id, wing])),
+    hull = [...stationRoofs(plan), ...stationTallEquipment(plan, services)];
   batteries = (services.arms ?? []).map(({ id: arm }) => {
     const on = services.equipment.filter((e) => e.arm === arm),
       place = plan.outside?.find(({ id }) => id === arm),
       aim = place?.rotationDeg ?? 0,
-      hull = stationRoofs(plan),
       floorM = place ? gunFloorM(plan, place) : 0;
     const components = new Map(
       on.map((e) => [
