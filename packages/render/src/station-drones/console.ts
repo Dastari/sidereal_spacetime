@@ -27,13 +27,13 @@ export const CONSOLE_SCREEN = {
   lean: 0.98,
 };
 export const CONSOLE_RING = [0, 0.18, 0.8] as const;
-const FLOATS_M = 0.42,
-  /** A scout of the arena, about half as large. */
-  SCALE = 0.52;
-/** The arena's orange. */
-const ORANGE = "#ff8a1e";
+const FLOATS_M = 0.46,
+  /** A scout of the arena, smaller. */
+  SCALE = 0.72;
+/** The arena's orange, a little lighter: shade makes it red. */
+const ORANGE = "#ffa742";
 const LOOK = {
-  idle: { bright: 0.5, turnsPerS: 0.05 },
+  idle: { bright: 0.62, turnsPerS: 0.05 },
   busy: { bright: 1, turnsPerS: 0.16 },
 };
 
@@ -63,7 +63,7 @@ function hologram(model: DroneModel): VertexData {
           positions.push(data.positions[k + axis]! + at[axis]);
         const up = data.normals[k + 1]!,
           side = Math.abs(data.normals[k]!),
-          shade = lamp ? 1.5 : 0.34 + 0.5 * Math.max(0, up) + 0.22 * side;
+          shade = lamp ? 1.5 : 0.5 + 0.45 * Math.max(0, up) + 0.15 * side;
         colors.push(shade, shade, shade, 1);
       }
       for (const index of data.indices) indices.push(index + first);
@@ -170,7 +170,7 @@ export function createArenaConsoles(
           {
             height: FLOATS_M,
             diameterBottom: 0.24,
-            diameterTop: 0.5,
+            diameterTop: 0.62,
             tessellation: 20,
             cap: Mesh.NO_CAP,
           },

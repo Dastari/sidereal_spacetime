@@ -205,10 +205,11 @@ def _(p):
     p.flat("dark", ring(0.176, 10 if p.lod else 20, 0, (0, 0.18)), 0, 0, 0.806, "top")
     n = 10 if p.lod else 20
     a, b = ring(0.150, n, 0, (0, 0.18)), ring(0.115, n, 0, (0, 0.18))
-    for i in range(n):
-        j = (i + 1) % n
-        p.flat("emit_b", [a[i], a[j], b[j], b[i]], 0, 0, 0.8085, "top")
-    p.flat("emit_b", ring(0.045, 8, 0, (0, 0.18)), 0, 0, 0.8085, "top")
+    with p.pin("leather"):  # its lamps are orange in every faction, as in the arena
+        for i in range(n):
+            j = (i + 1) % n
+            p.flat("emit_b", [a[i], a[j], b[j], b[i]], 0, 0, 0.8085, "top")
+        p.flat("emit_b", ring(0.045, 8, 0, (0, 0.18)), 0, 0, 0.8085, "top")
     p.socket("drone", 0, 0.18, 0.80, [0.6, 0.6])
     with p.pin("cargo:amber"):
         for s in (-1, 1):
@@ -219,7 +220,8 @@ def _(p):
         panel(p, "secondary", -0.24, 0.14, 0.24, 0.60, -0.372, 0.05, 0.024, 0.012, 1.5)
         with p.pin("cargo:amber"):
             drone_mark(p, 0, 0.37, 0.17, "primary", -0.3975)
-        bar_lamp(p, -0.20, 0.20, 0.105, -0.40, 0.03)
+        with p.pin("leather"):
+            bar_lamp(p, -0.20, 0.20, 0.105, -0.40, 0.03)
     p.use(0, -0.85, 0, "use")
     p.light(0, 0.18, 1.0, "emit_b", 5, 0.2)
     p.solid((-0.5, -0.45, 0.5, 0.45, 1.05))

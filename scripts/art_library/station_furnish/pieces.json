@@ -955,7 +955,7 @@
       ],
       "lamps": 1,
       "slots": ["primary", "secondary", "metal", "dark", "emit_b"],
-      "pinned": ["cargo:amber"],
+      "pinned": ["cargo:amber", "leather"],
       "collision": [[-0.5, -0.45, 0.5, 0.45, 1.05]],
       "sockets": [
         { "name": "screen", "at": [0.0, -0.13, 0.76], "size": [0.72, 0.36] },

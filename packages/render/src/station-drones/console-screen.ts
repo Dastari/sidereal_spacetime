@@ -39,7 +39,7 @@ export function createConsoleScreen(scene: Scene) {
     g.strokeStyle = g.fillStyle = standing > 0 ? "#ff9a2e" : "#c26a1c";
     g.lineWidth = 9;
     // A drone from above: body, arms and rings.
-    const [x, y, r] = [w * 0.24, h * 0.5, h * 0.33];
+    const [x, y, r] = [w * 0.2, h * 0.5, h * 0.33];
     for (const a of [-1, 1])
       for (const b of [-1, 1]) {
         g.beginPath();
@@ -53,11 +53,11 @@ export function createConsoleScreen(scene: Scene) {
     g.fillRect(x - r * 0.24, y - r * 0.32, r * 0.48, r * 0.64);
     g.textAlign = "left";
     for (const [words, size, at] of [
-      [large, standing > 0 ? 150 : 84, 0.56],
-      [small, 48, 0.84],
+      [large, standing > 0 ? 170 : 104, 0.57],
+      [small, 60, 0.86],
     ] as const) {
       g.font = `700 ${size}px Rajdhani, "Arial Narrow", sans-serif`;
-      g.fillText(words, w * 0.5, h * at);
+      g.fillText(words, w * 0.41, h * at);
     }
     texture.update();
   }
