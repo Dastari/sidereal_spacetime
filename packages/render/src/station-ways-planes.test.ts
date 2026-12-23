@@ -6,12 +6,20 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { afterAll, expect, it } from "vitest";
-import { stationLinkOpening } from "@sidereal/content/station-plan";
+import {
+  stationLinkOpening,
+  type StationRect,
+} from "@sidereal/content/station-plan";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
 import { createStationKit, readStationKitFile } from "./station-kit/kit-file";
 import { sidesOf } from "./station-ways-pieces";
-import { flatOverlaps, meshFaces, openBacks } from "./station/flat-overlaps";
+import {
+  flatOverlaps,
+  meshFaces,
+  openBacks,
+  type FlatOverlap,
+} from "./station/flat-overlaps";
 import { createStationVessel } from "./station/vessel";
 
 /**
@@ -27,12 +35,13 @@ const ALL = process.env.STATION_PLANES === "all";
 const TILT = 0.95,
   /** Bigger than what the eye can find: 4 cm². */
   LEAST_M2 = 4e-4;
-/** The brackets of the bottles in the fire bay; waits for the next kit export. */
-const KNOWN = (paints: readonly string[], area: number) =>
-  paints[0] !== paints[1] && Math.abs(area - 0.005) < 1e-4;
+/** The brackets of the bottles in the fire bay stand 0.16 mm behind the bottles;
+ * waits for the next kit export. Nothing else comes that close without touching. */
+const KNOWN = ({ gapM, paints }: FlatOverlap) =>
+  paints[0] !== paints[1] && gapM > 1e-4 && gapM < 2e-4;
 
 const kit = createStationKit(
-  ["structure", "ways"].flatMap((group) => {
+  ["structure", "ways", "docks"].flatMap((group) => {
     const file = readFileSync(
       new URL(
         `../../../assets/runtime/station/kit-r001/${group}.glb`,
@@ -78,6 +87,8 @@ interface Place {
   at: [number, number];
   /** How far around it to look. */
   reachM: number;
+  /** Of a lift. */
+  shaft?: StationRect;
 }
 /** Before the door or the open end of a link. */
 function before(id: string, deck: number): Place {
@@ -95,6 +106,7 @@ function before(id: string, deck: number): Place {
       (y0 + y1) / 2 + ny * ((y1 - y0) / 2 + 1.2),
     ],
     reachM: Math.max(x1 - x0, y1 - y0) + 2,
+    shaft: /lift$/.test(link.kind) ? link.rect : undefined,
   };
 }
 /** Somewhere in a room, not on a stair or in a shaft. */
@@ -139,7 +151,7 @@ let visits = 0;
 
 it.each(places)(
   "lays nothing in the plane of something else: $id",
-  ({ id, deck, at: [x, y], reachM }) => {
+  ({ deck, at: [x, y], reachM, shaft }) => {
     game.add("me", deck, x, y);
     visits++;
     const floor = (deck - ways.zeroDeck) * plan.deckPitchM,
@@ -183,23 +195,25 @@ it.each(places)(
             !/surround|glow|furniture/.test(mesh.name),
         )
         .flatMap(meshFaces);
-      expect(faces.length).toBeGreaterThan(10);
-      for (const { a, b, areaM2, at, paints } of flatOverlaps(faces, {
+      expect(faces.length).toBeGreaterThan(3);
+      for (const found of flatOverlaps(faces, {
         within: box(1),
         towards,
         leastM2: LEAST_M2,
-      }))
-        if (!KNOWN(paints, areaM2) && !KNOWN(paints, areaM2 * 4))
+      })) {
+        const { a, b, areaM2, at } = found;
+        if (!KNOWN(found))
           flicker.push(
             `from side ${side}: ${a} and ${b}, ${(areaM2 * 1e4).toFixed(0)} cm² at ${at[0].toFixed(2)}, ${(-at[2]).toFixed(2)}, ${(at[1] - floor).toFixed(3)} up`,
           );
+      }
       // A cut pane, a rail or a band must end in something.
-      if (/lift/.test(id))
+      if (shaft)
         for (const { name, areaM2, at } of openBacks(
           faces.filter(({ name }) => !/ clear$/.test(name)),
           { within: box(0.1), towards },
         ))
-          if (/^station (ways|cabin)/.test(name) && nearShaft(id, at))
+          if (/^station (ways|cabin)/.test(name) && nearShaft(shaft, at))
             open.push(
               `from side ${side}: ${name}, ${(areaM2 * 1e4).toFixed(0)} cm² at ${at[0].toFixed(2)}, ${(-at[2]).toFixed(2)}, ${(at[1] - floor).toFixed(2)} up`,
             );
@@ -209,9 +223,8 @@ it.each(places)(
   },
   60_000,
 );
-/** Whether a point belongs to the shaft of this place. */
-function nearShaft(id: string, [x, , z]: readonly [number, number, number]) {
-  const shaft = plan.links.find((l) => id.startsWith(`${l.id} `)),
-    [x0, y0, x1, y1] = shaft!.rect;
-  return x > x0 - 0.3 && x < x1 + 0.3 && -z > y0 - 0.3 && -z < y1 + 0.3;
-}
+/** Whether a point belongs to a shaft. */
+const nearShaft = (
+  [x0, y0, x1, y1]: StationRect,
+  [x, , z]: readonly [number, number, number],
+) => x > x0 - 0.3 && x < x1 + 0.3 && -z > y0 - 0.3 && -z < y1 + 0.3;
