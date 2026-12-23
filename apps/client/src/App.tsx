@@ -22,7 +22,7 @@ import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
-import { stationDeckId } from "@sidereal/sim/station-structure";
+import { hostedStation, stationDeckId } from "@sidereal/sim/station-structure";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import { enterOnFreshPower } from "./pilot-power";
 import {
@@ -106,6 +106,13 @@ import {
 import { shipComponentIntegrity } from "./ship-hud";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
+import {
+  openStationShopService,
+  shopOfPanel,
+  shopPrompt,
+  shopStock,
+  shopsInReach,
+} from "./station-shop-service";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import { downloads } from "@sidereal/render/asset-downloads";
@@ -351,6 +358,8 @@ export default function App({
   const [burner] = useState(createAfterburnerControl);
   /** The canvas service panel opened from the system menu ("" when none). */
   const [servicePanel, setServicePanel] = useState("");
+  /** What the player wears, for trying clothes on in a shop. */
+  const shopLook = useRef({ look: {} as CrewAppearance, reducedMotion: false });
   /** On a hosted station: where the character stands, and what it opened. */
   const stationSpot = useRef<StationSpot | undefined>(undefined),
     fixture = useRef<FixtureAction | undefined>(undefined);
@@ -606,6 +615,16 @@ export default function App({
       canvas: () => canvas.current,
     };
     function openService(connection: NonNullable<typeof c>) {
+      const shop = shopOfPanel(servicePanel);
+      if (shop)
+        return openStationShopService(connection, shop.shopId, {
+          definitionId: shop.definitionId,
+          close: closeServicePanel,
+          invalidate,
+          inventory: () => inventoryView(connection, live.current.ready),
+          look: () => shopLook.current.look,
+          reducedMotion: () => shopLook.current.reducedMotion,
+        });
       switch (servicePanel) {
         case "inventory-operations":
           return openInventoryOperations(
@@ -703,16 +722,17 @@ export default function App({
     }
     serviceDisplay.current = {
       ...service.display,
-      allowWalking: [
-        "eva-suit",
-        "eva-links",
-        "ship-systems",
-        "atmosphere",
-        "inventory-operations",
-        "cargo",
-        "drones",
-        "armoury",
-      ].includes(servicePanel),
+      allowWalking:
+        [
+          "eva-suit",
+          "eva-links",
+          "ship-systems",
+          "atmosphere",
+          "inventory-operations",
+          "cargo",
+          "drones",
+          "armoury",
+        ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
     return () => {
@@ -1198,6 +1218,7 @@ export default function App({
     }),
     [cosmetics, evaSuitRow?.helmetSealed],
   );
+  shopLook.current = { look: cosmetics, reducedMotion };
   function saveAppearance(patch: CrewAppearance) {
     const writeEpoch = connectionEpoch.current;
     // Serialize local clicks; authority still rejects stale revisions from other tabs.
@@ -1300,6 +1321,15 @@ export default function App({
     nearbyButton?.airlock && (airlock?.cycle || airlock?.phase === "Cycling")
       ? undefined
       : nearbyButton;
+  const stationNow = stationHere && hostedStation(stationHere);
+  const shopHere =
+    c && actor && ready && stationVisit && stationNow
+      ? shopPrompt(c, stationNow, {
+          deck: stationVisit.deck,
+          x: actor.localX,
+          y: actor.localY,
+        })
+      : undefined;
   const stationWays =
     c && actor && stationVisit && stationHere
       ? stationWaysView({
@@ -1381,7 +1411,8 @@ export default function App({
           ? "Leave control seat"
           : nearStation
             ? "Control seat"
-            : (reachableStorage?.name ??
+            : (shopHere?.label ??
+              reachableStorage?.name ??
               stationFixture?.label ??
               (mapKiosk ? "Station map" : stationWay?.label));
   // The legacy stock-ship inspection catalog (hull/cargo/equipment manifests,
@@ -1790,6 +1821,7 @@ export default function App({
           ))
           ? [{ id: "cargo", label: "Cargo manager" }]
           : []),
+        ...(ready ? shopsInReach(c) : []),
         ...(acceptedInterior && c && !c.db.ownShipAtmosphere.iter().next().done
           ? [{ id: "atmosphere", label: "Atmosphere" }]
           : []),
@@ -2393,6 +2425,7 @@ export default function App({
     mapKioskId: mapKiosk?.id,
     stationFixture,
     storageId: reachableStorage?.id,
+    shopHere: shopHere?.panel,
     evaAction,
     evaPhase: evaView?.phase,
     evaFrameHeading: 0,
@@ -2433,6 +2466,7 @@ export default function App({
     combatEnabled,
     constructionInstance,
     storageId: reachableStorage?.id,
+    shopHere: shopHere?.panel,
     evaAction,
     evaPhase: evaView?.phase,
     // The body's heading in its current frame (the facing fallback when there is no pointer).
@@ -2914,6 +2948,7 @@ export default function App({
       (live.current.uiState.seated || live.current.uiState.nearStation)
     )
       useControlStation();
+    else if (live.current.shopHere) openServicePanel(live.current.shopHere);
     else if (live.current.storageId)
       gui.current?.openContainer(live.current.storageId);
     else if (live.current.stationFixture) {
@@ -3977,6 +4012,7 @@ export default function App({
             ? constructionVisit?.standingElevationM
             : undefined)),
       stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
+      shopStock: c && stationVisit ? shopStock(c) : undefined,
       stationGuide: stationWayLit,
       stationBerths:
         c && deliverInterior && stationHere

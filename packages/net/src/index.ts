@@ -173,6 +173,12 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleGroundItems: "inventory",
     publishedItemDefinitions: "inventory",
     ownItemDefinitionPins: "inventory",
+    // Wallet and the shops in reach
+    ownCharacterWallet: "inventory",
+    visibleStationShops: "inventory",
+    visibleShopShelves: "inventory",
+    ownResaleOffers: "inventory",
+    ownStationFreight: "inventory",
     // Character/crew appearance & component catalog snapshots
     ownAppearance: "appearance",
     visibleCrewPresentation: "appearance",

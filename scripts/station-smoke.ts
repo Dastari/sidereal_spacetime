@@ -9,6 +9,7 @@ import {
   stationDeckId,
   stationStructure,
 } from "../packages/sim/src/station-structure";
+import { stationShopSmoke } from "./station-shop-smoke";
 import { nextSequence } from "./native-starter-smoke";
 import { stationPowerSmoke } from "./station-power-smoke";
 import { roundFurniture } from "./station-smoke-route";
@@ -270,6 +271,8 @@ export async function stationSmoke(
     ]);
     await wait(() => !!sees(a!, b!), "back in the Wharf, both in view");
 
+    const shopping = await stationShopSmoke(b!, wait);
+
     // On to the Arrivals hall together.
     await a!.walkTo([[wharf[0], wharf[1] - 5]]);
     assert.equal(station.roomAt(2, ...a!.at())?.id, "arrivals");
@@ -293,6 +296,7 @@ export async function stationSmoke(
       entered: 2,
       hiddenFromStrangers: true,
       doorHidesRoom: true,
+      shopping,
       ...ways,
       ...power,
     };

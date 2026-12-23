@@ -205,6 +205,7 @@ export function spendItemUnit(
   ctx: Context,
   item: ItemRow,
   cause: { causationId: string; actorId: string },
+  reason = "consumed",
 ) {
   if (nothingIsLost(ctx, item.characterId)) return;
   const quantity = item.quantity ?? 1;
@@ -234,7 +235,7 @@ export function spendItemUnit(
       if (h.itemId === item.id)
         ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
   recordLifecycleEvent(ctx, object, "object.destroyed", cause, {
-    reason: "consumed",
+    reason,
   });
 }
 

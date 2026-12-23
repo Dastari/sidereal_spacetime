@@ -51,6 +51,7 @@ export function createVoxelFace(
   let texture: RawTexture | undefined;
   let lastKey = "";
   let uploads = 0;
+  let pixels: { size: number; rgba: Uint8Array } | undefined;
 
   const blinkSeq = () =>
     composer ? DEFAULT_BLINK : (atlas?.blink ?? DEFAULT_BLINK);
@@ -67,15 +68,15 @@ export function createVoxelFace(
     const key = JSON.stringify([s, tints, !!composer]);
     if (key === lastKey) return;
     lastKey = key;
-    const pixels = composer
+    const drawn = composer
       ? composer(s)
       : composeFace(atlas!, image!, s, tints);
     // RawTexture rows start at the bottom; the face canvas row 0 is the top.
-    const flipped = new Uint8Array(pixels.length);
-    const n = Math.round(Math.sqrt(pixels.length / 4));
+    const flipped = new Uint8Array(drawn.length);
+    const n = Math.round(Math.sqrt(drawn.length / 4));
     for (let r = 0; r < n; r++)
       flipped.set(
-        pixels.subarray(r * n * 4, (r + 1) * n * 4),
+        drawn.subarray(r * n * 4, (r + 1) * n * 4),
         (options.flipRows === false ? r : n - 1 - r) * n * 4,
       );
     if (!texture) {
@@ -94,6 +95,7 @@ export function createVoxelFace(
       material.albedoTexture = texture;
       material.albedoColor = Color3.White();
     } else texture.update(flipped);
+    pixels = { size: n, rgba: flipped };
     uploads++;
   };
 
@@ -180,6 +182,11 @@ export function createVoxelFace(
     },
     get uploads() {
       return uploads;
+    },
+    /** The face as last drawn, in the row order of its texture. Copy it from
+     * here: reading a texture back makes the page wait for the graphics card. */
+    get pixels() {
+      return pixels;
     },
     dispose() {
       texture?.dispose();

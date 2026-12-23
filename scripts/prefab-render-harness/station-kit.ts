@@ -23,6 +23,7 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -32,6 +33,7 @@ import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationView } from "../../packages/render/src/station/station-view";
+import { attachStationShops } from "../../packages/render/src/station-shops/attach";
 import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
 import { createVoxelCrewVisual } from "../../packages/render/src/crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../../packages/render/src/crew/voxel-crew-outfit";
@@ -133,6 +135,8 @@ void (async () => {
       paintSets,
       glow: () => glow.on,
     }),
+    // Goods and people of the shops, unless the bare rooms are wanted.
+    shops = params.has("empty") ? undefined : attachStationShops(scene, view),
     exteriors = createStationExteriors(scene, {
       glassFadeMs: Number(params.get("fade") ?? 0),
       glow: () => glow.on,
@@ -258,6 +262,7 @@ void (async () => {
       };
       view.update(frame);
       signs?.update(frame, 0, true);
+      shops?.look(deck, people[0]!);
     }
     await stand(crew, (deck - 2) * plan.deckPitchM);
     const hull = () =>
@@ -278,16 +283,25 @@ void (async () => {
     await moor(ships, outside);
     const builtMs = performance.now() - from;
     await armoury.ready();
+    // People dress over a few drawn frames; small ones do for that.
+    engine.setHardwareScalingLevel(16);
+    await shops?.ready();
+    engine.setHardwareScalingLevel(1);
     await scene.whenReadyAsync();
     scene.render();
     const active = scene.getActiveMeshes();
     let triangles = 0;
-    for (let i = 0; i < active.length; i++)
-      triangles += active.data[i]!.getTotalIndices() / 3;
+    // Copies of one mesh are drawn together.
+    const drawn = new Set<unknown>();
+    for (let i = 0; i < active.length; i++) {
+      const mesh = active.data[i]!;
+      triangles += mesh.getTotalIndices() / 3;
+      drawn.add(mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh);
+    }
     return {
       loadedMs: Math.round(loadedMs),
       builtMs: Math.round(builtMs),
-      draws: active.length,
+      draws: drawn.size,
       triangles,
       rooms: view.rooms.visible.size,
     };

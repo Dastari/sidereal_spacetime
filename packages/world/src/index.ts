@@ -515,6 +515,18 @@ import {
   ownCharacterWalletProjection,
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
+import * as stationShops from "./station-shops";
+import { ownStationFreight as ownStationFreightRows } from "./station-freight";
+import {
+  ownResaleOfferProjection,
+  ownStationFreightProjection,
+  stationFreight,
+  stationShopState,
+  stationShopStock,
+  visibleShopShelfProjection,
+  visibleStationShopProjection,
+} from "./station-shops-tables";
+import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
 import * as stationHull from "./station-hull";
 import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
@@ -978,6 +990,9 @@ const db = schema(
     transitGateReceipt,
     medkitUse,
     medkitWait,
+    stationShopStock,
+    stationShopState,
+    stationFreight,
     characterProgress,
     characterSkill,
     characterTalent,
@@ -987,6 +1002,7 @@ const db = schema(
   },
   {
     env: {
+      [SHOP_TEST_PLAN_ENV_KEY]: t.option(t.string()),
       [OPERATOR_IDENTITY_ENV_KEY]: t.option(t.string()),
     },
   },
@@ -4374,6 +4390,61 @@ export const ownCharacterWallet = db.view(
   { name: "own_character_wallet", public: true },
   t.array(ownCharacterWalletProjection),
   auth.gameView(stationHosting.ownCharacterWallet),
+);
+
+export const visibleStationShops = db.view(
+  { name: "visible_station_shops", public: true },
+  t.array(visibleStationShopProjection),
+  auth.gameView(stationShops.visibleStationShops),
+);
+export const visibleShopShelves = db.view(
+  { name: "visible_shop_shelves", public: true },
+  t.array(visibleShopShelfProjection),
+  auth.gameView(stationShops.visibleShopShelves),
+);
+export const ownResaleOffers = db.view(
+  { name: "own_resale_offers", public: true },
+  t.array(ownResaleOfferProjection),
+  auth.gameView(stationShops.ownResaleOffers),
+);
+export const ownStationFreight = db.view(
+  { name: "own_station_freight", public: true },
+  t.array(ownStationFreightProjection),
+  auth.gameView(ownStationFreightRows),
+);
+export const loadStationFreight = db.reducer(
+  { freightId: t.string(), shipId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationShops.loadStationFreight), true),
+);
+export const buyShopItem = db.reducer(
+  {
+    shopId: t.string(),
+    definitionId: t.string(),
+    quality: t.string(),
+    quantity: t.u32(),
+    expectedUnitPrice: t.u64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(stationShops.buyShopItem), true),
+);
+export const sellShopItem = db.reducer(
+  {
+    shopId: t.string(),
+    itemId: t.string(),
+    expectedCredits: t.u64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(stationShops.sellShopItem), true),
+);
+export const claimTestAllowance = db.reducer(
+  { operationId: t.string() },
+  auth.gameAction(alive(stationShops.claimTestAllowance), true),
+);
+export const setStationShopOpen = db.reducer(
+  { stationId: t.string(), shopId: t.string(), open: t.bool() },
+  stationShops.setStationShopOpen,
 );
 
 export const hostStationInstance = db.reducer(

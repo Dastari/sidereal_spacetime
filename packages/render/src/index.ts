@@ -253,6 +253,7 @@ import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { createStationSurround } from "./station/surround";
 import { createStationVessel, type StationVessel } from "./station/vessel";
+import type { ShopStock } from "./station-shops/attach";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import { createFirstFrameGate } from "./first-frame-gate";
@@ -286,6 +287,8 @@ export type SceneState = {
   shipCargoContainers?: readonly ShipCargoPlacement[];
   /** Hosted plan stations in view, by world pose (#490). */
   stations?: readonly StationPose[];
+  /** Shop shelves there that are not full. */
+  shopStock?: readonly ShopStock[];
   /** The way a map kiosk lit on the station floor, for this player only. */
   stationGuide?: StationGuide;
   /** Which ship is at which berth, for the boards of the station. */
@@ -845,6 +848,7 @@ async function buildWorld(
         ...(await stationInside()),
         glow: stationGlow,
         ...stationBerths,
+        ...(await stationInside()),
       });
       walkingElevation = stationVessel.walkingElevation;
       constructionFrame = stationVessel.cameraFrame;
@@ -2713,6 +2717,7 @@ async function buildWorld(
                 ...(await stationInside()),
                 glow: stationGlow,
                 ...stationBerths,
+                ...(await stationInside()),
               })
             : input.constructionEgress
               ? await loadNativeStairEgress(
