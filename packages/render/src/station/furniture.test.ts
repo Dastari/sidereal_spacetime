@@ -28,6 +28,7 @@ const make = (items: StationFurnitureItem[]) =>
       const mesh = geometry.build(name, scene);
       return mesh ? [mesh] : [];
     },
+    (geometry) => new Float32Array(geometry.triangles),
   )();
 const drawn = () =>
   scene.meshes
@@ -48,6 +49,16 @@ it("starts far, comes near, and keeps one version of each square", () => {
   expect(drawn()).toEqual(["furniture:0:far", "furniture:1:far"]);
 });
 
+it("glows with the lamps of the version that is shown", () => {
+  const furniture = make([box(2, 2)]);
+  const sizes = () => furniture.glows().map((cards) => cards.length);
+  const [far] = sizes();
+  furniture.update([3, 3], true, Infinity);
+  const [near] = sizes();
+  expect(near).toBeGreaterThan(0);
+  expect(near).not.toBe(far);
+});
+
 it("makes no more near meshes in a frame than it may", () => {
   const furniture = make([box(1, 1), box(13, 1)]);
   furniture.update([7, 1], true, 1);
@@ -59,8 +70,8 @@ it("makes no more near meshes in a frame than it may", () => {
 });
 
 it("does not flicker at the edge", () => {
-  expect(stationFurnitureIsNear(25.5, true)).toBe(false);
-  expect(stationFurnitureIsNear(25.5, true, true)).toBe(true);
-  expect(stationFurnitureIsNear(28, true, true)).toBe(false);
+  expect(stationFurnitureIsNear(20.5, true)).toBe(false);
+  expect(stationFurnitureIsNear(20.5, true, true)).toBe(true);
+  expect(stationFurnitureIsNear(23, true, true)).toBe(false);
   expect(stationFurnitureIsNear(12, false)).toBe(false);
 });

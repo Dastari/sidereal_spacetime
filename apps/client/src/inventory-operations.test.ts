@@ -297,7 +297,7 @@ it("reviews only the requested medkit and waits for explicit confirmation", asyn
     operationId: expect.any(String),
   });
   await vi.waitFor(() =>
-    expect(paint().messages).toContain("Using the medkit."),
+    expect(paint().messages).toContain("Using the field medkit."),
   );
   expect(paint().buttons.has("use-other-")).toBe(false);
 });
