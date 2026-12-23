@@ -507,6 +507,11 @@ def armoury():
     for i in range(5):
         r.put("stand.part.2", 1.9 + 2.55 * i, 2.35)
     r.put("shelf.office", 28.4, 0.5, 180)
+    # Behind the racks of the Uniques, towards the islands: places to sit, and plants. No more racks: the server
+    # keeps what hangs in a rack under its number in this list (station-racks.ts), and north is the first view.
+    for x in (0.0, 17.6):
+        for i, name in enumerate(("bench.2", "planter.box.2", "bench.2", "planter.box.2", "bench.2")):
+            r.put(name, 2.2 + 2.5 * i + x, 18.45, 180)
     r.person("crew.a", 16.0, 6.8, 180)
     r.person("crew.b", 13.4, 25.8, 220)
     return r

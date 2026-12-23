@@ -1770,10 +1770,10 @@
       "cells": [2, 1],
       "bounds": [
         [-1.0, -0.264, 0.0],
-        [1.0, 0.2, 2.4]
+        [1.0, 0.202, 2.4]
       ],
       "lamps": 1,
-      "slots": ["primary", "secondary", "metal", "dark", "emit_a"],
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
       "pinned": ["lamp"],
       "collision": [[-1.0, -0.2, 1.0, 0.2, 2.4]],
       "sockets": [
@@ -1800,8 +1800,8 @@
         }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1436, "vertices": 970, "draws": 1 },
-      "lod1": { "triangles": 256, "vertices": 482, "draws": 1 }
+      "lod0": { "triangles": 1872, "vertices": 1321, "draws": 1 },
+      "lod1": { "triangles": 426, "vertices": 774, "draws": 1 }
     },
     {
       "id": "island",
@@ -3159,10 +3159,10 @@
       "cells": [2, 1],
       "bounds": [
         [-1.0, -0.379, 0.0],
-        [1.0, 0.35, 2.16]
+        [1.0, 0.353, 2.16]
       ],
       "lamps": 1,
-      "slots": ["primary", "secondary", "metal", "dark", "emit_b"],
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_b"],
       "pinned": ["wood"],
       "collision": [[-1.0, -0.35, 1.0, 0.35, 2.2]],
       "sockets": [
@@ -3170,7 +3170,7 @@
       ],
       "use": [{ "kind": "staff", "at": [0.0, -0.8], "faceDeg": 0 }],
       "paint": "faction",
-      "lod0": { "triangles": 918, "vertices": 710, "draws": 1 },
+      "lod0": { "triangles": 974, "vertices": 814, "draws": 1 },
       "lod1": { "triangles": 382, "vertices": 548, "draws": 1 }
     },
     {
@@ -5309,14 +5309,14 @@
       "cells": [2, 1],
       "bounds": [
         [-1.0, -0.35, 0.0],
-        [1.0, 0.35, 1.478]
+        [1.0, 0.353, 1.478]
       ],
       "lamps": 0,
-      "slots": ["metal", "dark"],
+      "slots": ["accent", "metal", "dark"],
       "pinned": [],
       "collision": [[-1.0, -0.35, 1.0, 0.35, 1.5]],
       "paint": "fit:warm",
-      "lod0": { "triangles": 416, "vertices": 308, "draws": 1 },
+      "lod0": { "triangles": 444, "vertices": 360, "draws": 1 },
       "lod1": { "triangles": 188, "vertices": 240, "draws": 1 }
     },
     {
