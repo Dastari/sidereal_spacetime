@@ -263,8 +263,10 @@ export function itemDetails(
   const category = itemCategory(d);
   /** Category line of the detail panel: the item's own data where it has a family. */
   const plain = provision(d.id) ?? shipPart(d.id);
+  // The card says "Standard issue" of an item without a roll, so it is no name for a model here.
+  const role = d.role === "Standard issue" ? undefined : d.role;
   const label = d.category
-    ? HANDHELD_LABELS[d.category] + (d.role ? " · " + d.role : "")
+    ? HANDHELD_LABELS[d.category] + (role ? " · " + role : "")
     : plain
       ? d.role!
       : category;
