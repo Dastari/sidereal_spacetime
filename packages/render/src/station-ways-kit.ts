@@ -937,12 +937,14 @@ function wayPieces(kit: StationKit) {
 }
 /** Stairs, lifts and hoists standing still, for views without their live state:
  * a station seen from outside. The origin of the sink is a corner of the shaft. */
-export function stationKitLinks(kit: StationKit): StationPieceSet["link"] {
+export function stationKitLinks(
+  kit: StationKit,
+  // From outside one sees it from all sides, so none is cut low.
+  camera: TowardsCamera = [0, 0],
+): StationPieceSet["link"] {
   const pieces = wayPieces(kit),
     known = new WeakMap<StationPlan, StationWays>(),
-    layer = "solid",
-    // Seen from all sides, so no side is cut low.
-    camera: TowardsCamera = [0, 0];
+    layer = "solid";
   const draw: StationPieceSet["link"]["lift"] = (sink, { of, from, at }) => {
     let ways = known.get(of.plan);
     if (!ways) known.set(of.plan, (ways = compileStationWays(of.plan)));
