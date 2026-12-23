@@ -17,7 +17,7 @@ export function coatingUV(
   normals?: readonly number[],
 ) {
   if (material === "glass_canopy") return canopyUV(positions, matrix);
-  if (/^(utility|reactor|prop|access|medical|post|drive|module|cover)\./.test(piece))
+  if (/^(utility|reactor|prop|access|medical|post|drive|module)\./.test(piece))
     return fittingUV(uvs);
   const uv =
     material === "primary" && /^(belt\.|(wall|hull)\.straight\.)/.test(piece)

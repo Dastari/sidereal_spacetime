@@ -2,10 +2,70 @@
   "revision": "covers-r001",
   "pieces": [
     {
+      "part": "ion-drive.lg",
+      "sha256": "1e232d71bb417b1f61be647b328242571e59d49791ff32cf8f067bd4ebb0c353",
+      "triangles": 1376,
+      "bytes": 63092
+    },
+    {
+      "part": "ion-drive.md",
+      "sha256": "41391884c6192793a48399b4ff94e73412df0b829acfc17b6a46c9871750f25e",
+      "triangles": 1032,
+      "bytes": 48304
+    },
+    {
+      "part": "ion-drive.salvaged.lg",
+      "sha256": "e5926adb5270bbd5216e716382c1956de761279f60fc2281a3044e6c4f66b86f",
+      "triangles": 1332,
+      "bytes": 61516
+    },
+    {
+      "part": "ion-drive.salvaged.md",
+      "sha256": "73b2fad163f8e87592042c2e26c38709d3a06f96a3867f1a6086e777637ad167",
+      "triangles": 1032,
+      "bytes": 48124
+    },
+    {
+      "part": "ion-drive.salvaged.sm",
+      "sha256": "86016d7d55e58b6a8e9d700f160f673e4751cdd103e326a3773fe13c894b68e4",
+      "triangles": 988,
+      "bytes": 46708
+    },
+    {
+      "part": "ion-drive.salvaged.xl",
+      "sha256": "1fcb766a94ac048696efebcfb2923ba7ba590af9f837305d477aea817491e4ae",
+      "triangles": 1720,
+      "bytes": 78812
+    },
+    {
+      "part": "ion-drive.sm",
+      "sha256": "295cf88caf1842a3f68c106a63f028e7cd0709f614a7dce2e43a71daa81d9629",
+      "triangles": 988,
+      "bytes": 45872
+    },
+    {
+      "part": "ion-drive.xl",
+      "sha256": "7c9687a4973c564cdaec05e2c825e9dffa386e5107770be3672bba0609c0b36e",
+      "triangles": 1720,
+      "bytes": 79380
+    },
+    {
+      "part": "radiator.lg",
+      "sha256": "e3c9aaa759d770db61ac6c448643310b5fc11e890381c6f64cd0553b828725d0",
+      "triangles": 1364,
+      "bytes": 66088
+    },
+    {
       "part": "radiator.md",
       "sha256": "284bb72f2694021a84599e586af307aae76721d64349dec061466577511e86b8",
       "triangles": 1188,
       "bytes": 57888
+    },
+    {
+      "part": "radiator.sm",
+      "sha256": "8a7539357f14188c541ce70fee60a60e2600a6e809135e7802d5a6e21e3ca1ef",
+      "triangles": 1100,
+      "bytes": 53784
     },
     {
       "part": "rcs.md",
@@ -14,16 +74,70 @@
       "bytes": 35216
     },
     {
+      "part": "rcs.sm",
+      "sha256": "3ac583f7eebaf9fa3989dd822bf51fdf24f9211e16d274a5e5bc6ae7aba05676",
+      "triangles": 740,
+      "bytes": 33880
+    },
+    {
+      "part": "resonance-drive.aurelian.lg",
+      "sha256": "1ce7438cd8831c3d05e6f7286553b97b4a8fd13a4065fb36ef00081868d20668",
+      "triangles": 1420,
+      "bytes": 65948
+    },
+    {
+      "part": "resonance-drive.aurelian.md",
+      "sha256": "d82aae42fee89442b3bf48977911a342baa64ae08d3fc9ae916822cdc0780330",
+      "triangles": 1208,
+      "bytes": 55520
+    },
+    {
+      "part": "resonance-drive.aurelian.sm",
+      "sha256": "bccb914d16555a2a3bd1328f1c6c397f127d9f3d3f86c707a8f6a58699f2a6bc",
+      "triangles": 988,
+      "bytes": 45320
+    },
+    {
+      "part": "sensor-dish.lg",
+      "sha256": "467bd1a3af3134576ecf8aa211689bed85d550017290897adaddf7839df16f3f",
+      "triangles": 1428,
+      "bytes": 77924
+    },
+    {
+      "part": "sensor-dish.md",
+      "sha256": "e1ad97a123f5265e754638882d1767f1b657fec224c2916f69bb7a874a8d40fa",
+      "triangles": 1284,
+      "bytes": 68228
+    },
+    {
       "part": "sensor-dish.sm",
       "sha256": "0bcb3d99e76777d662fce93abe674338bee54cbfc6c787fb23a27d436024c028",
       "triangles": 1140,
       "bytes": 56836
     },
     {
+      "part": "thrust-block.lg",
+      "sha256": "9bbeabc72712b21e5f0df434b856bf0ad9a2230c9bbef978a86f2e7462bf26dc",
+      "triangles": 1332,
+      "bytes": 61248
+    },
+    {
+      "part": "thrust-block.md",
+      "sha256": "f0ec8fa9e0a4c32127b8885a2e1bd2385e76946c2072d50fb608e451a4a739f1",
+      "triangles": 988,
+      "bytes": 45996
+    },
+    {
       "part": "thrust-block.sm",
       "sha256": "8477e6d14b6c7b4159ebd718103df92afaa9a1345f17691c60f91e7a40e6e185",
       "triangles": 988,
       "bytes": 45808
+    },
+    {
+      "part": "thrust-block.xl",
+      "sha256": "a3b6ffbf5a7d27d5d58463a44b321a03d50839096a26edda682a94c7f5315057",
+      "triangles": 1456,
+      "bytes": 67108
     }
   ]
 }
