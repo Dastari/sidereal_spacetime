@@ -55,10 +55,14 @@ describe("faction guns", () => {
 });
 
 describe("gun looks", () => {
-  it("gives a gun the skins of the factions that carry it, without the two not yet approved", () => {
+  it("gives a gun the skins of the factions that carry it", () => {
     expect(gunSkins("escarp-ballistic")).toEqual(["federation", "aurelian"]);
-    expect(GUN_SKINS).not.toContain("security");
-    expect(GUN_SKINS).not.toContain("covert");
+    expect(gunSkins("bastion-ballistic")).toEqual([
+      "helix",
+      "verdant",
+      "covert",
+    ]);
+    expect([...GUN_SKINS].sort()).toEqual([...factions].sort());
     for (const { id } of MILITARY_GUNS)
       expect(gunSkins(id), id).not.toHaveLength(0);
     for (const { id } of LEGENDARY_GUNS) expect(gunSkins(id)).toEqual([]);
@@ -71,6 +75,7 @@ describe("gun looks", () => {
     expect(ok(5, "")).toBe(false);
     expect(ok(2, "riftjack")).toBe(false);
     expect(ok(2, "covert")).toBe(false);
+    expect(ok(2, "covert", "traverse-ballistic")).toBe(true);
     expect(ok(2, "", "medkit")).toBe(false);
   });
   it("writes a look into the id of a drawn item and reads it back", () => {

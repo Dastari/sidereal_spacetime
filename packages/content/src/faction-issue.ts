@@ -256,13 +256,13 @@ const COVERT: FactionIssue = {
     },
   },
 };
-const ISSUES: readonly FactionIssue[] = [COMMON_WATCH, COVERT];
+export const FACTION_ISSUES: readonly FactionIssue[] = [COMMON_WATCH, COVERT];
 
 /** One catalogue for each faction, made from the released parts. */
 export function factionIssueCatalogues(
   released: Readonly<Record<string, ArsenalPart>>,
 ): ArsenalCatalogue[] {
-  return ISSUES.map(({ faction, revision, suffix, ...issue }) => {
+  return FACTION_ISSUES.map(({ faction, revision, suffix, ...issue }) => {
     const renamed = (id: string) => id.replace(/\.[a-z]+$/, `.${suffix}`);
     const parts: Record<string, ArsenalPart> = {};
     for (const [set, { family, pieces }] of Object.entries(issue.sets))

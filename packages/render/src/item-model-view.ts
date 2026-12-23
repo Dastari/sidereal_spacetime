@@ -6,6 +6,7 @@ import { CREW_STUDY_SCALE } from "@sidereal/content/crew-study";
 import type { ItemModel } from "@sidereal/content/item-models";
 import { fitStudyHeldProp, studyHandScale } from "./crew/voxel-held-item";
 import { studyMaterials } from "./crew/crew-study-materials";
+import { paintGunPattern } from "./equipment/gun-pattern";
 import { handheldPalette, styleHandheld } from "./equipment/handheld-style";
 
 /**
@@ -30,7 +31,10 @@ export function placeItemModel(
   );
   asset.addAllToScene();
   for (const group of asset.animationGroups) group.stop();
-  if (crewItem) styleHandheld(asset, crewItem);
+  if (crewItem) {
+    styleHandheld(asset, crewItem);
+    paintGunPattern(crewItem, asset.meshes);
+  }
   const root = new TransformNode("item-model", scene);
   for (const node of asset.rootNodes) node.parent = root;
   if (crewItem) {

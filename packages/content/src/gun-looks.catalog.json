@@ -72,6 +72,20 @@
       "accent": "#dce9ee",
       "metal": "#cad9e0",
       "dark": "#152229"
+    },
+    "security": {
+      "suit_primary": "#1a2d66",
+      "suit_secondary": "#0d1530",
+      "accent": "#f4f7fc",
+      "metal": "#8d97a6",
+      "dark": "#0a0d15"
+    },
+    "covert": {
+      "suit_primary": "#3b3e44",
+      "suit_secondary": "#1c1f24",
+      "accent": "#6a2832",
+      "metal": "#757c86",
+      "dark": "#0b0c0f"
     }
   },
   "models": {

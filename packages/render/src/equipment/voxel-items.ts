@@ -24,6 +24,7 @@ import { setMeshRole } from "../mesh-roles";
 import { bindPoseEquipment } from "./pose-anchors";
 import { crewStudyItem, crewStudyUrl } from "@sidereal/content/crew-study";
 import { handheldPalette, styleHandheld } from "./handheld-style";
+import { paintGunPattern } from "./gun-pattern";
 import { studyMaterials } from "../crew/crew-study-materials";
 
 /** Socket.hand.R item rotation: convert the catalog's Blender axes to glTF (x, z, -y). */
@@ -74,6 +75,7 @@ export async function createVoxelItemVisual(
     root.rotationQuaternion = options.localRotation.clone();
   container.addAllToScene();
   styleHandheld(container, item);
+  paintGunPattern(item, container.meshes);
   for (const mesh of container.meshes) setMeshRole(mesh, "equipment");
   // An item under a crew glTF socket already inherits the crew handedness conversion.
   for (const node of container.rootNodes)
