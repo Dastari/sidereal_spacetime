@@ -1,4 +1,9 @@
 import type { EquipmentSlot } from "@sidereal/content/character-components";
+import {
+  CREDITS,
+  type Currency,
+  moneyText,
+} from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import {
   itemDefinitionOf,
@@ -31,13 +36,18 @@ import {
   buyBlock,
   creditText,
   drawShopFront,
+  drawShopSteps,
   iconPainter,
+  locked,
+  priceText,
   type ShopActions,
   type ShopGood,
   type ShopResale,
   type ShopView,
   tileNavigation,
 } from "./shop-parts";
+import { drawShopJobs } from "./shop-jobs";
+import { drawMoney } from "./money";
 import { type CanvasUI, palette } from "./toolkit";
 import { createWindowManager } from "./window-manager";
 
@@ -127,9 +137,10 @@ export function createShopWindow(
   let manager: ReturnType<typeof createWindowManager>;
   let shelf: ReturnType<typeof createScrollArea>;
   let about: ReturnType<typeof createScrollArea>;
+  let board: ReturnType<typeof createScrollArea>;
   let amount: ReturnType<typeof createQuantityPicker>;
   let figure: ReturnType<typeof createCrewFigure> | undefined;
-  let mode: "buy" | "sell" = "buy",
+  let mode: "buy" | "sell" | "jobs" = "buy",
     /** A good asked for by name opens in its own section, so it is in sight. */
     section = sectionOf(start.definitionId),
     chosen = start.definitionId ?? "",
@@ -137,6 +148,8 @@ export function createShopWindow(
     offered = "",
     quantity = 1,
     trying = false,
+    /** The job that is about to be given up. */
+    dropping = "",
     /** On a narrow screen: the details have been opened over the shelf. */
     opened = !!start.definitionId;
 
@@ -168,7 +181,8 @@ export function createShopWindow(
     list: readonly {
       id: string;
       definition: InventoryDefinition;
-      price: string;
+      amount: number;
+      currency: Currency;
       note: string;
       noteColor?: string;
       dim: boolean;
@@ -198,7 +212,7 @@ export function createShopWindow(
           variant: "ghost",
           selected: tile.selected,
           grid,
-          description: `${tile.definition.name}, ${tile.price}${tile.note ? ", " + tile.note : ""}`,
+          description: `${tile.definition.name}, ${moneyText(tile.currency, tile.amount)}${tile.note ? ", " + tile.note : ""}`,
           content: () => {
             ui.ctx.save();
             if (tile.dim) ui.ctx.globalAlpha *= 0.45;
@@ -223,11 +237,20 @@ export function createShopWindow(
                 color: palette.text,
               }),
             );
-            drawText(ui, tile.price, b.x + 8, b.y + TILE_H - 21, {
-              size: 14,
-              color: palette.gold,
-              width: b.w - 16,
-            });
+            drawMoney(
+              ui,
+              tile.currency,
+              tile.amount,
+              b.x + 8,
+              b.y + TILE_H - 21,
+              {
+                width: b.w - 16,
+                // The picture says which Chits; the word would push out the note.
+                ...(tile.currency === CREDITS
+                  ? {}
+                  : { text: tile.amount.toLocaleString("en-AU") }),
+              },
+            );
             if (tile.note)
               drawText(ui, tile.note, b.x + b.w - 8, b.y + TILE_H - 20, {
                 size: 13,
@@ -310,6 +333,16 @@ export function createShopWindow(
             `Needs level ${needed}. You are level ${view.level}.`,
             palette.red,
           );
+        if (locked(view, good)) {
+          line(
+            `For sale once you have earned ${good.opensAt!.toLocaleString("en-AU")} Chits here.`,
+            palette.gold,
+          );
+          line(
+            `So far you have earned ${view.faction!.earned.toLocaleString("en-AU")}.`,
+          );
+        }
+        if (view.faction) line("It binds to you when you buy it.");
         if (good.freight) {
           line("Too heavy to carry.", palette.gold);
           line("It goes into your docked ship if a crate has room.");
@@ -395,7 +428,7 @@ export function createShopWindow(
       "shop-buy",
       block && !view.pending
         ? block
-        : `Buy for ${creditText(good.price * quantity)}`,
+        : `Buy for ${priceText(view, good.price * quantity)}`,
       { x: r.x + tryW + gap, y, w: r.w - tryW - gap, h },
       () => actions.buy(d.id, quantity, good.price, good.quality),
       {
@@ -403,7 +436,7 @@ export function createShopWindow(
         pending: view.pending,
         disabled: !!block,
         fontSize: 17,
-        description: `Buy ${quantity} ${d.name} for ${creditText(good.price * quantity)}`,
+        description: `Buy ${quantity} ${d.name} for ${priceText(view, good.price * quantity)}`,
       },
     );
   }
@@ -454,22 +487,34 @@ export function createShopWindow(
       view.allowance ? actions.allowance : undefined,
     );
     let y = front.y + front.h + 8;
+    if (view.faction)
+      y += drawShopSteps(ui, { x: r.x, y, w: r.w, h: 0 }, view, low) + 8;
     const modes = { x: r.x, y, w: Math.min(r.w, 230), h: control };
     drawTabs(ui, "shop-mode", modes, {
       variant: "pill",
       items: [
         { id: "buy", label: "Buy", icon: iconPainter("cart") },
-        {
-          id: "sell",
-          label: "Sell",
-          icon: iconPainter("credits"),
-          count: view.resale.length,
-        },
+        view.faction
+          ? {
+              id: "jobs",
+              label: "Jobs",
+              icon: iconPainter("waypoint"),
+              count:
+                view.jobs?.filter((j) => j.state === "done").length ||
+                undefined,
+            }
+          : {
+              id: "sell",
+              label: "Sell",
+              icon: iconPainter("credits"),
+              count: view.resale.length,
+            },
       ],
       value: mode,
       change: (id) => {
         mode = id as typeof mode;
         opened = false;
+        dropping = "";
         ui.invalidate();
       },
     });
@@ -524,6 +569,29 @@ export function createShopWindow(
           detail,
         },
       );
+    if (mode === "jobs") {
+      figure?.release();
+      board.draw(body, (page) => ({
+        h: drawShopJobs(ui, { ...page, h: 0 }, view.jobs ?? [], {
+          block: !view.connected ? "Offline" : view.closed,
+          pending: view.pending,
+          asking: dropping,
+          ask(id) {
+            dropping = id;
+            ui.invalidate();
+          },
+          actions: {
+            take: (id) => actions.jobs?.take(id),
+            claim: (id) => actions.jobs?.claim(id),
+            drop(id) {
+              dropping = "";
+              actions.jobs?.drop(id);
+            },
+          },
+        }),
+      }));
+      return;
+    }
     if (wide)
       drawSeparator(
         ui,
@@ -545,7 +613,8 @@ export function createShopWindow(
           list.map((i) => ({
             id: `shop-resale-${i.itemId}`,
             definition: i.definition,
-            price: creditText(i.credits),
+            amount: i.credits,
+            currency: CREDITS,
             ...rarityNote(i),
             dim: false,
             selected: wide && i === item,
@@ -607,12 +676,20 @@ export function createShopWindow(
         shown.map((g) => {
           const { id } = g.definition;
           const left = versions(id).reduce((sum, v) => sum + v.left, 0);
+          const shut = locked(view, g);
           return {
             id: `shop-good-${id}`,
             definition: g.definition,
-            price: creditText(g.price),
-            note: left === 0 ? "Sold out" : left <= 5 ? `${left} left` : "",
-            dim: left === 0,
+            amount: g.price,
+            currency: view.currency ?? CREDITS,
+            note: shut
+              ? `At ${g.opensAt!.toLocaleString("en-AU")}`
+              : left === 0
+                ? "Sold out"
+                : left <= 5
+                  ? `${left} left`
+                  : "",
+            dim: left === 0 || shut,
             selected: wide && id === current?.definition.id,
             run: () => pick(g),
           };
@@ -657,6 +734,7 @@ export function createShopWindow(
     manager = createWindowManager(ui);
     shelf = createScrollArea(ui, "shop-shelf", { label: "goods" });
     about = createScrollArea(ui, "shop-about", { label: "item details" });
+    board = createScrollArea(ui, "shop-board", { label: "jobs" });
     amount = createQuantityPicker(ui, "shop-quantity");
   }
 
@@ -667,6 +745,11 @@ export function createShopWindow(
     },
     scroll: (delta: number, x?: number, y?: number) =>
       manager?.scroll(delta, x, y) ?? false,
+    /** What this counter pays for. */
+    showJobs() {
+      mode = "jobs";
+      owner?.invalidate();
+    },
     /** Show one good, for example the one the player walked up to. */
     show(definitionId: string) {
       mode = "buy";

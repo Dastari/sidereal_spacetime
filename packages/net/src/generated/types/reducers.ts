@@ -34,6 +34,7 @@ import ChangeShipFlightFittingReducer from "../change_ship_flight_fitting_reduce
 import ClaimCharacterArmoryReducer from "../claim_character_armory_reducer";
 import ClaimInputControlReducer from "../claim_input_control_reducer";
 import ClaimStarterKitReducer from "../claim_starter_kit_reducer";
+import ClaimStationJobReducer from "../claim_station_job_reducer";
 import ClaimTestAllowanceReducer from "../claim_test_allowance_reducer";
 import ClearDronesReducer from "../clear_drones_reducer";
 import CloseStationGateReducer from "../close_station_gate_reducer";
@@ -46,6 +47,7 @@ import DestroyInventoryItemReducer from "../destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "../detach_eva_tether_reducer";
 import DiscardDefinitionDraftReducer from "../discard_definition_draft_reducer";
 import DropInventoryItemReducer from "../drop_inventory_item_reducer";
+import DropStationJobReducer from "../drop_station_job_reducer";
 import EditShipFurnishingReducer from "../edit_ship_furnishing_reducer";
 import EditShipServiceFeedthroughReducer from "../edit_ship_service_feedthrough_reducer";
 import EditShipServiceRouteReducer from "../edit_ship_service_route_reducer";
@@ -97,6 +99,7 @@ import OperatorAssignPrefabShipReducer from "../operator_assign_prefab_ship_redu
 import OperatorCheckItemRollsReducer from "../operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "../operator_damage_factory_machine_reducer";
 import OperatorFitShipStoresReducer from "../operator_fit_ship_stores_reducer";
+import OperatorGrantCurrencyReducer from "../operator_grant_currency_reducer";
 import OperatorImportContentSeedReducer from "../operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "../operator_install_faction_fleet_reducer";
 import OperatorInstallSentinelReducer from "../operator_install_sentinel_reducer";
@@ -201,6 +204,7 @@ import StoreAllInventoryItemsReducer from "../store_all_inventory_items_reducer"
 import SwitchConstructionReviewReducer from "../switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "../take_all_inventory_items_reducer";
 import TakeFromArmouryReducer from "../take_from_armoury_reducer";
+import TakeStationJobReducer from "../take_station_job_reducer";
 import TransferBetweenContainersReducer from "../transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "../transfer_inventory_item_reducer";
 import TransferLiquidReducer from "../transfer_liquid_reducer";
@@ -244,6 +248,7 @@ export type ChangeShipFlightFittingParams = __Infer<typeof ChangeShipFlightFitti
 export type ClaimCharacterArmoryParams = __Infer<typeof ClaimCharacterArmoryReducer>;
 export type ClaimInputControlParams = __Infer<typeof ClaimInputControlReducer>;
 export type ClaimStarterKitParams = __Infer<typeof ClaimStarterKitReducer>;
+export type ClaimStationJobParams = __Infer<typeof ClaimStationJobReducer>;
 export type ClaimTestAllowanceParams = __Infer<typeof ClaimTestAllowanceReducer>;
 export type ClearDronesParams = __Infer<typeof ClearDronesReducer>;
 export type CloseStationGateParams = __Infer<typeof CloseStationGateReducer>;
@@ -256,6 +261,7 @@ export type DestroyInventoryItemParams = __Infer<typeof DestroyInventoryItemRedu
 export type DetachEvaTetherParams = __Infer<typeof DetachEvaTetherReducer>;
 export type DiscardDefinitionDraftParams = __Infer<typeof DiscardDefinitionDraftReducer>;
 export type DropInventoryItemParams = __Infer<typeof DropInventoryItemReducer>;
+export type DropStationJobParams = __Infer<typeof DropStationJobReducer>;
 export type EditShipFurnishingParams = __Infer<typeof EditShipFurnishingReducer>;
 export type EditShipServiceFeedthroughParams = __Infer<typeof EditShipServiceFeedthroughReducer>;
 export type EditShipServiceRouteParams = __Infer<typeof EditShipServiceRouteReducer>;
@@ -307,6 +313,7 @@ export type OperatorAssignPrefabShipParams = __Infer<typeof OperatorAssignPrefab
 export type OperatorCheckItemRollsParams = __Infer<typeof OperatorCheckItemRollsReducer>;
 export type OperatorDamageFactoryMachineParams = __Infer<typeof OperatorDamageFactoryMachineReducer>;
 export type OperatorFitShipStoresParams = __Infer<typeof OperatorFitShipStoresReducer>;
+export type OperatorGrantCurrencyParams = __Infer<typeof OperatorGrantCurrencyReducer>;
 export type OperatorImportContentSeedParams = __Infer<typeof OperatorImportContentSeedReducer>;
 export type OperatorInstallFactionFleetParams = __Infer<typeof OperatorInstallFactionFleetReducer>;
 export type OperatorInstallSentinelParams = __Infer<typeof OperatorInstallSentinelReducer>;
@@ -411,6 +418,7 @@ export type StoreAllInventoryItemsParams = __Infer<typeof StoreAllInventoryItems
 export type SwitchConstructionReviewParams = __Infer<typeof SwitchConstructionReviewReducer>;
 export type TakeAllInventoryItemsParams = __Infer<typeof TakeAllInventoryItemsReducer>;
 export type TakeFromArmouryParams = __Infer<typeof TakeFromArmouryReducer>;
+export type TakeStationJobParams = __Infer<typeof TakeStationJobReducer>;
 export type TransferBetweenContainersParams = __Infer<typeof TransferBetweenContainersReducer>;
 export type TransferInventoryItemParams = __Infer<typeof TransferInventoryItemReducer>;
 export type TransferLiquidParams = __Infer<typeof TransferLiquidReducer>;

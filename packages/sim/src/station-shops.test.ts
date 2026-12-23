@@ -38,7 +38,7 @@ const quote = (over: Partial<Parameters<typeof quotePurchase>[0]> = {}) =>
     quantity: 1,
     expectedUnitPrice: 720n,
     shelf: undefined,
-    credits: 1000n,
+    balance: 1000n,
     nowMicros: 0n,
     ...over,
   });
@@ -65,15 +65,16 @@ describe("shop rules", () => {
       return q.ok ? "ok" : q.reason;
     };
     expect(reason({ expectedUnitPrice: 1n })).toBe("price-changed");
-    expect(reason({ credits: 719n })).toBe("too-expensive");
-    expect(reason({ quantity: 5, credits: 99999n })).toBe("sold-out");
+    expect(reason({ balance: 719n })).toBe("too-expensive");
+    expect(reason({ quantity: 5, balance: 99999n })).toBe("sold-out");
     for (const quantity of [0, -1, 1.5, NaN, 21])
       expect(reason({ quantity })).toBe("bad-quantity");
     expect(reason({ definitionId: "drink-tea" })).toBe("not-sold");
     expect(reason({ shop: { ...shop, closed: "Soon" } })).toBe("closed");
   });
   it("never pays more for an item than any shop asks for it", () => {
-    for (const s of STATION_SHOPS)
+    // What a quartermaster sells is bound, so no shop takes it.
+    for (const s of STATION_SHOPS.filter((s) => !s.faction))
       for (const offer of shopOffers(s)) {
         const back = resalePrice(
           def(offer.definitionId),

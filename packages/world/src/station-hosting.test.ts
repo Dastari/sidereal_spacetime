@@ -129,6 +129,8 @@ const PRIMARY: Record<string, string> = {
   stationContainerPolicy: "containerId",
   stationCommerceReceipt: "id",
   characterWallet: "characterId",
+  characterCurrency: "id",
+  currencyChange: "id",
   objectLifecycle: "objectId",
   lifecycleEvent: "eventId",
   lifecycleCursor: "consumerId",

@@ -11,6 +11,7 @@ import {
 } from "./crew-wardrobe";
 import { STUDY_RP_WEARABLES } from "./crew-study-equipment";
 import { ARSENAL_PARTS } from "./crew-arsenal";
+import { type ChitFaction, chitPrice, chitsOf, CREDITS } from "./currencies";
 import { type ItemQuality, QUALITY_PRICE, uniqueQuality } from "./item-rolls";
 import { rollModel } from "./roll-models";
 import { provision } from "./provisions";
@@ -62,6 +63,12 @@ export interface ShopRule {
   maxLevel?: number;
   /** Only goods of at least this mass. */
   minMassKg?: number;
+  /** Instead of the qualities that every shop sells. */
+  qualities?: readonly ItemQuality[];
+  /** Chits the customer must have earned from the faction in all. */
+  opensAt?: number;
+  /** A fixed price instead of the one worked out. */
+  price?: number;
 }
 /**
  * The feel of a shop inside: wall and shelf material and the colour of its
@@ -84,6 +91,8 @@ export interface StationShop {
   markup: number;
   /** Set while the shop is not trading yet; shown on its door. */
   closed?: string;
+  /** A quartermaster: sells only for the Chits of this faction, and what is bought is bound. */
+  faction?: ChitFaction;
   /** Hands out heavy goods bought elsewhere on the station and sells nothing. */
   service?: "freight";
 }
@@ -255,8 +264,10 @@ export interface ShopOffer {
   quality: ItemQuality;
   section: string;
   goods: ShopGoods;
-  /** Credits for one. */
+  /** For one, in the money of the shop. */
   price: number;
+  /** Chits earned in all before this is for sale. */
+  opensAt?: number;
   /** Units on a full shelf, and in one delivery. */
   full: number;
   batch: number;
@@ -322,6 +333,60 @@ const SNACK = [
   "drink-water",
   "drink-coffee",
 ];
+
+/** Chits earned in all that open the next shelves of a quartermaster. */
+export const QUARTERMASTER_STEPS = { rare: 250, heavy: 1_000 } as const;
+const UNIFORM_CHITS = 10;
+interface Quartermaster {
+  /** The guns this faction carries. */
+  guns: readonly string[];
+  uniforms: readonly string[];
+}
+const ORION_CREST: Quartermaster = {
+  guns: [
+    "postern",
+    "tenon",
+    "drover",
+    "sally",
+    "escarp",
+    "vantage",
+    "portcullis",
+    "redoubt",
+  ],
+  uniforms: ["command", "engineering", "medical", "security"],
+};
+/** The Mk 3 shape of an armour family, which no ordinary shop sells. */
+const armourSet = (family: string) => [
+  ...["helmet", "chest", "shoulders", "legs", "back"].map(
+    (slot) => `wardrobe-armor-${slot}-${family}-rare`,
+  ),
+  ...["gloves", "belt", "boots"].map(
+    (slot) => `wardrobe-${slot}-${family}-rare`,
+  ),
+];
+/** The same steps for every faction; only the goods differ. */
+function quartermaster({ guns, uniforms }: Quartermaster): ShopRule[] {
+  const armour = [...armourSet("picket"), ...armourSet("cordon")];
+  const ids = guns.map((name) => `${name}-ballistic`);
+  const { rare, heavy } = QUARTERMASTER_STEPS;
+  return [
+    { section: "Guns", ids, qualities: ["uncommon"] },
+    { section: "Guns", ids, qualities: ["rare"], opensAt: rare },
+    { section: "Armour", ids: armour, qualities: ["uncommon"] },
+    { section: "Armour", ids: armour, qualities: ["rare"], opensAt: rare },
+    {
+      section: "Armour",
+      ids: armourSet("sapper"),
+      qualities: ["rare"],
+      opensAt: heavy,
+    },
+    {
+      section: "Uniforms",
+      ids: uniforms.map((name) => `wardrobe-uniform-${name}`),
+      price: UNIFORM_CHITS,
+    },
+  ];
+}
 
 export const STATION_SHOPS: readonly StationShop[] = [
   {
@@ -528,6 +593,18 @@ export const STATION_SHOPS: readonly StationShop[] = [
     markup: 1,
     service: "freight",
   },
+  {
+    id: "orion-quartermaster",
+    planId,
+    name: "Orion Crest quartermaster",
+    neon: { text: "ORION CREST", icon: "weapon", color: "cyan" },
+    kind: "full",
+    fitout: "clean",
+    place: { room: "guild" },
+    faction: "federation",
+    sells: quartermaster(ORION_CREST),
+    markup: 1,
+  },
   kiosk(1, "Wharf brew", "BREW", "cup", "amber", "warm", BREW),
   kiosk(2, "Wharf supplies", "GO KIT", "medkit", "green", "bright", TRAVEL),
   kiosk(3, "East wharf snacks", "BITE", "bowl", "magenta", "warm", SNACK),
@@ -591,32 +668,41 @@ export function buildShopOffers(
       const level = levelOf(d.id);
       if (
         !goods ||
-        seen.has(d.id) ||
         d.massKg < (rule.minMassKg ?? 0) ||
         (rule.maxLevel !== undefined && (level ?? 1) > rule.maxLevel)
       )
         return [];
-      seen.add(d.id);
       const price = basePrice(d, levelOf) * shop.markup;
       // Goods that cannot have a quality are sold as common, and nothing else.
-      return SHOP_QUALITIES.filter(
-        (q) => q === "common" || rollModel(d.id),
-      ).map((quality) => {
-        const full = Math.ceil(
-          FULL_STOCK[goods] / (quality === "common" ? 1 : 2),
-        );
-        return {
-          definitionId: d.id,
-          quality,
-          section: rule.section,
-          goods,
-          price: round(price * QUALITY_PRICE[quality]),
-          full,
-          batch: Math.ceil(full / 4),
-          ...(level === undefined ? {} : { level }),
-          ...(d.massKg > SHOP_CARRY_MAX_KG ? { freight: true as const } : {}),
-        };
-      });
+      return (rule.qualities ?? SHOP_QUALITIES)
+        .filter((q) => {
+          const ware = wareKey({ definitionId: d.id, quality: q });
+          if (seen.has(ware) || (q !== "common" && !rollModel(d.id)))
+            return false;
+          seen.add(ware);
+          return true;
+        })
+        .map((quality) => {
+          const full = Math.ceil(
+            FULL_STOCK[goods] / (quality === "common" ? 1 : 2),
+          );
+          return {
+            definitionId: d.id,
+            quality,
+            section: rule.section,
+            goods,
+            price:
+              rule.price ??
+              (shop.faction ? chitPrice : round)(
+                price * QUALITY_PRICE[quality],
+              ),
+            ...(rule.opensAt ? { opensAt: rule.opensAt } : {}),
+            full,
+            batch: Math.ceil(full / 4),
+            ...(level === undefined ? {} : { level }),
+            ...(d.massKg > SHOP_CARRY_MAX_KG ? { freight: true as const } : {}),
+          };
+        });
     });
   });
 }
@@ -627,6 +713,12 @@ export function shopOffers(shop: StationShop): readonly ShopOffer[] {
   if (!offers) built.set(key, (offers = buildShopOffers(shop)));
   return offers;
 }
-/** One offer for each model: what stands on the shelves. */
+/** One offer for each model, in its plainest quality: what stands on the shelves. */
 export const shopModels = (shop: StationShop) =>
-  shopOffers(shop).filter((o) => o.quality === "common");
+  shopOffers(shop).filter(
+    (o, i, all) =>
+      all.findIndex((first) => first.definitionId === o.definitionId) === i,
+  );
+/** What a shop takes for its goods. */
+export const shopCurrency = (shop: StationShop) =>
+  shop.faction ? chitsOf(shop.faction) : CREDITS;

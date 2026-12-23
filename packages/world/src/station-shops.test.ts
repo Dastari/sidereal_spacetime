@@ -31,6 +31,7 @@ import {
   visibleShopShelves,
   visibleStationShops,
 } from "./station-shops";
+import { changeMoney } from "./wallet";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 const KEYSTONE = { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH };
 
@@ -86,6 +87,9 @@ function fixture() {
     storageBinding: table("id", mine),
     weaponEnergy: table("itemId"),
     characterWallet: table("characterId"),
+    characterCurrency: table("id", mine),
+    currencyChange: table("id", mine),
+    factionStance: table("key"),
     stationCommerceReceipt: table("id", { by_actor: "actorId" }),
     stationShopStock: table("id", { by_shop: "shopKey" }),
     stationShopState: table("shopKey"),
@@ -639,6 +643,90 @@ describe("station shops", () => {
       }),
     ).toThrow(/no power/);
     expect(f.db.stationFreight.iter()).toHaveLength(1);
+  });
+  it("writes down every change of the wallet", () => {
+    f.buy("weapons", "rifle", 1, 720);
+    f.sell("weapons", f.items("rifle")[0].id, 288n);
+    expect(
+      f.db.currencyChange
+        .iter()
+        .map((c: any) => [c.reason, c.currency, c.delta, c.balance]),
+    ).toEqual([
+      ["test-allowance", "credits", 25_000n, 25_000n],
+      ["shop-buy", "credits", -720n, 24_280n],
+      ["shop-sell", "credits", 288n, 24_568n],
+    ]);
+  });
+  it("sells for Chits at the quartermaster, bound to the buyer", () => {
+    const offer = (quality: string) =>
+      shopOffers(stationShop("orion-quartermaster")!).find(
+        (o) => o.definitionId === "postern-ballistic" && o.quality === quality,
+      )!;
+    const { price } = offer("uncommon");
+    const buy = (quality = "uncommon") =>
+      f.buy(
+        "orion-quartermaster",
+        "postern-ballistic",
+        1,
+        offer(quality).price,
+        { quality },
+      );
+    // Credits buy nothing here.
+    expect(() => buy()).toThrow(/Not enough Chits/);
+    changeMoney(f.ctx, f.db.character.id.find("me"), {
+      currency: "chits:federation",
+      delta: 500n,
+      earned: 100n,
+      reason: "grant",
+      operationId: "g",
+    });
+    buy();
+    const [gun] = f.items("postern-ballistic");
+    expect(f.db.itemRoll.itemId.find(gun.id)).toMatchObject({
+      quality: "uncommon",
+    });
+    expect(f.db.itemBinding.itemId.find(gun.id)).toMatchObject({
+      characterId: "me",
+    });
+    expect(f.credits()).toBe(25_000n);
+    const chits = () => f.db.characterCurrency.iter()[0];
+    // Spending does not lower what was earned.
+    expect(chits()).toMatchObject({
+      balance: 500n - BigInt(price),
+      earned: 100n,
+    });
+    expect(() => buy("rare")).toThrow(/Earn more Chits/);
+    f.db.characterCurrency.id.update({
+      ...chits(),
+      earned: BigInt(offer("rare").opensAt!),
+    });
+    buy("rare");
+    expect(f.items("postern-ballistic")).toHaveLength(2);
+    // Nobody turns them into credits.
+    expect(ownResaleOffers(f.ctx)).toEqual([]);
+    expect(() => f.sell("orion-quartermaster", gun.id, 1n)).toThrow();
+  });
+  it("does no business with an enemy of the faction", () => {
+    changeMoney(f.ctx, f.db.character.id.find("me"), {
+      currency: "chits:federation",
+      delta: 500n,
+      reason: "grant",
+      operationId: "g",
+    });
+    f.db.factionStance.insert({
+      key: "f:federation/p:me",
+      standing: 0,
+      atWar: true,
+    });
+    const before = f.snapshot();
+    expect(() =>
+      f.buy("orion-quartermaster", "wardrobe-uniform-command", 1, 10),
+    ).toThrow(/at war/);
+    expect(f.snapshot()).toBe(before);
+    f.buy("weapons", "rifle", 1, 720);
+    f.db.factionStance.key.delete("f:federation/p:me");
+    f.buy("orion-quartermaster", "wardrobe-uniform-command", 1, 10);
+    expect(f.db.characterCurrency.iter()[0].balance).toBe(490n);
   });
   it("lets staff shut a shop and nobody else", () => {
     const shut = { stationId: "test:keystone", shopId: "weapons", open: false };

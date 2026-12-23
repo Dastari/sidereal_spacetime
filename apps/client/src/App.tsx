@@ -115,6 +115,8 @@ import {
   shopStock,
   shopsInReach,
 } from "./station-shop-service";
+import { jobObjective } from "./station-jobs";
+import { hasWallet, openWalletService } from "./wallet-service";
 import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import { downloads } from "@sidereal/render/asset-downloads";
@@ -722,6 +724,8 @@ export default function App({
             signOut: () => onSignOutRef.current(),
             invalidate,
           });
+        case "wallet":
+          return openWalletService(connection, closeServicePanel);
         case "station-map":
           return openStationMap({
             spot: () => stationSpot.current,
@@ -763,6 +767,7 @@ export default function App({
           "drones",
           "armoury",
           "machine",
+          "wallet",
         ].includes(servicePanel) || !!shopOfPanel(servicePanel),
     };
     invalidate();
@@ -1876,6 +1881,9 @@ export default function App({
           ? [{ id: "cargo", label: "Cargo manager" }]
           : []),
         ...(ready ? shopsInReach(c) : []),
+        ...(ready && c && hasWallet(c)
+          ? [{ id: "wallet", label: "Wallet" }]
+          : []),
         ...(acceptedInterior && c && !c.db.ownShipAtmosphere.iter().next().done
           ? [{ id: "atmosphere", label: "Atmosphere" }]
           : []),
@@ -2120,6 +2128,10 @@ export default function App({
           )
         : undefined,
     markerTarget,
+    objective:
+      c && ready && (ship || evaBody)
+        ? jobObjective(c, sharedAdmission?.systemId)
+        : undefined,
     tactical:
       routeScope && actor && sharedAdmission && !evaBody
         ? {

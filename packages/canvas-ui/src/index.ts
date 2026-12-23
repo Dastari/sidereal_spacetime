@@ -254,7 +254,8 @@ export type MenuService = { id: string; label: string };
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
-  objective?: { x: number; y: number };
+  /** Where the job of the player leads, and what to do there. */
+  objective?: { x: number; y: number; lines?: readonly string[] };
   /** For somebody in space: the ways inside, in world metres from them. */
   airlocks?: readonly { dx: number; dy: number; label: string }[];
   factions?: Factions;
@@ -906,7 +907,7 @@ export function createGameUI(
       kind: BearingMarker["kind"],
       point?: { x: number; y: number },
       local = false,
-      track?: Pick<TrackedMarker, "key" | "position" | "vitals">,
+      track?: Pick<TrackedMarker, "key" | "position" | "vitals" | "lines">,
     ) => {
       if (
         !point ||
@@ -941,7 +942,9 @@ export function createGameUI(
         false,
         { key: "space:body:" + chosenDestination },
       );
-    add("objective", state.objective);
+    add("objective", state.objective, false, {
+      ...(state.objective?.lines ? { lines: state.objective.lines } : {}),
+    });
     for (const { dx, dy, label } of state.airlocks ?? []) {
       const { alpha: a, scale } = basis;
       markers.push({
