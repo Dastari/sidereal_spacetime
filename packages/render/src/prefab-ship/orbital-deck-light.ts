@@ -18,7 +18,7 @@ type Surface = {
   top: number;
   wall: boolean;
 };
-type Lamp = {
+export type CabinLamp = {
   x: number;
   y: number;
   z: number;
@@ -26,6 +26,7 @@ type Lamp = {
   power: number;
   direction?: [number, number];
 };
+type Lamp = CabinLamp;
 const floor = G.deck.floorTopTexels * TEXEL;
 const ours = new WeakSet<Mesh>();
 // The glass in the authored kit is blue across paint schemes.
@@ -88,6 +89,8 @@ export function bakeOrbitalDeckLighting(
     origin: readonly [number, number];
     controls: Playback;
     rooms?: readonly PrefabRoom[];
+    /** Lamps of walls and floors that are not among the meshes. */
+    lamps?: readonly CabinLamp[];
   },
 ) {
   const register = cabin?.rooms?.length
@@ -95,7 +98,7 @@ export function bakeOrbitalDeckLighting(
     : undefined;
   const slots = SHIP_THEMES[theme].slots;
   const surfaces = new Map<string, Surface>();
-  const lamps: Lamp[] = [];
+  const lamps: Lamp[] = [...(cabin?.lamps ?? [])];
   // Identify the inside of every fitted hull plate in the same coordinate
   // system as its clipped vertices. The outside shares both lamp materials.
   const planes = new Map<
