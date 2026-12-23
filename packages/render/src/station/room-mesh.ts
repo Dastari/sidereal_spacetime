@@ -92,6 +92,8 @@ const BEHIND_GLASS = {
 
 /** Height of the lamps that are not drawn. */
 const CEILING_M = 3.5;
+/** Low walls that run north and south are this much higher than the others. */
+const LOW_OVER_M = 0.0015;
 
 export interface StationRoomView {
   id: string;
@@ -465,7 +467,9 @@ export function* stationRoomSteps(
   );
   const drawSide = (side: StationSide, low: boolean) => {
     const solid = createStationGeometry(row),
-      clear = createStationGeometry(row);
+      clear = createStationGeometry(row),
+      // Two low walls that meet in a corner show their tops one over the other.
+      over = low && Math.abs(Math.sin(side.turn)) > 0.5 ? LOW_OVER_M : 0;
     for (const { from, length, wall } of side.walls)
       if (wall.glass) {
         pieces.windowWall(solid.at(from[0], from[1], 0, side.turn), {
@@ -481,7 +485,7 @@ export function* stationRoomSteps(
             { width: length, from: 0.95, to: height - 0.5 },
           );
       } else if (wall.kind === "wall" || wall.kind === "hull")
-        pieces.wall(solid.at(from[0], from[1], 0, side.turn), {
+        pieces.wall(solid.at(from[0], from[1], over, side.turn), {
           length,
           height,
           low,

@@ -82,6 +82,12 @@ const AMBIENT = { still: 0.62, moving: 0.7 };
 /** Handrails have a lamp for every step or two, close to white paint: together
  * they would wash the stair out. This much of each still counts. */
 const RAIL_LAMP = { flight: 0.15, well: 0.3 };
+/** Ends of the sides of a stair, a little larger than the sides themselves:
+ * half their width, how far they go below and above the line of the steps. */
+const STAIR_END_M = { half: 0.088, under: 0.43, over: 0.106, thick: 0.016 };
+/** The post at the head of a stair: how far before its end, and stretched so
+ * that it ends over the handrail. */
+const HEAD_POST = { inM: 0.104, tall: 1.12 };
 /** Size a kit step is modelled at. */
 const STEP = { tread: 0.36, riser: 5 / 28 };
 /** Height of a storey of the shaft pieces, and of the walls on the top deck. */
@@ -490,8 +496,56 @@ function wayPieces(kit: StationKit) {
             layer,
           });
       }
-      if (!near) kit.stamp(own, "stair.newel", at, 0, 0, 0, { layer });
+      if (!near) {
+        kit.stamp(own, "stair.newel", at, 0, 0, 0, { layer });
+        // One at the head too, on the last step, for the handrail to end in.
+        kit.stamp(
+          own,
+          "stair.newel",
+          at,
+          stair.run - HEAD_POST.inM,
+          stair.rise - riser,
+          0,
+          { layer, stretch: [1, 1, HEAD_POST.tall] },
+        );
+      }
+      if (layer !== "solid") continue;
+      // The pieces are open where the next one goes on: close both ends.
+      own.box(
+        "primary",
+        [at - STAIR_END_M.half, -STAIR_END_M.thick, 0],
+        [at + STAIR_END_M.half, 0.001, STAIR_END_M.over],
+      );
+      own.box(
+        "primary",
+        [
+          at - STAIR_END_M.half,
+          stair.run - 0.001,
+          stair.rise - STAIR_END_M.under,
+        ],
+        [
+          at + STAIR_END_M.half,
+          stair.run + STAIR_END_M.thick,
+          stair.rise + STAIR_END_M.over,
+        ],
+      );
     }
+    // And the back of the last step, which has none of its own.
+    if (layer === "solid")
+      own.box(
+        "metal",
+        [
+          0.1 + STAIR_END_M.half,
+          stair.run - 0.001,
+          stair.rise - STAIR_END_M.under,
+        ],
+        [
+          broad - 0.1 - STAIR_END_M.half,
+          stair.run + STAIR_END_M.thick,
+          stair.rise - riser - 0.004,
+        ],
+        { shade: 0.5 },
+      );
     const flat = whole - stair.run;
     if (flat > 0.01 && layer === "solid") {
       const top = own.at(0, stair.run, stair.rise);

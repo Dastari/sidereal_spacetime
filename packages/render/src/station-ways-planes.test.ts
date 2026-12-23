@@ -26,13 +26,15 @@ import { createStationVessel } from "./station/vessel";
  * No two surfaces of ways, walls and floors in one plane (#769): a graphics card
  * draws such a pair in shreds that change with every step of the camera, and the
  * software pictures of a review hardly show it. Everything here is what the game
- * draws, from all four sides, so with the near side cut low.
+ * draws, from all four sides and all four corners, so with the near sides cut low.
  *
  * `STATION_PLANES=all` asks every stop of every stair, lift and hoist and every
  * room; that takes minutes. Furniture and devices have their own test (#768).
  */
 const ALL = process.env.STATION_PLANES === "all";
 const TILT = 0.95,
+  /** Quarter turns of the camera; from a corner two sides are cut low at once. */
+  SIDES = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5],
   /** Bigger than what the eye can find: 5 cm². */
   LEAST_M2 = 5e-4;
 /** The brackets of the bottles in the fire bay stand 0.16 mm behind the bottles;
@@ -87,7 +89,7 @@ interface Place {
   at: [number, number];
   /** How far around it to look. */
   reachM: number;
-  /** Of a lift. */
+  /** Of a stair or a lift, which must show no open end. */
   shaft?: StationRect;
 }
 /** Before the door or the open end of a link. */
@@ -106,7 +108,7 @@ function before(id: string, deck: number): Place {
       (y0 + y1) / 2 + ny * ((y1 - y0) / 2 + 1.2),
     ],
     reachM: Math.max(x1 - x0, y1 - y0) + 2,
-    shaft: /lift$/.test(link.kind) ? link.rect : undefined,
+    shaft: /lift$|^stair$/.test(link.kind) ? link.rect : undefined,
   };
 }
 /** Somewhere in a room, not on a stair or in a shaft. */
@@ -141,6 +143,7 @@ const places: Place[] = ALL
       before("l1-lift-2", 3), // free on three sides, at the railing of the Atrium
       before("l4-lift-11", 3), // in the corner of a room, a stair beside it
       before("l1-stair-1", 3), // its hole lies along the railing
+      before("l3-stair-8", 1), // stands free, one sees the back of its head
       before("l5-lift-13", 2), // at its lowest stop, on the floor of the room
       before("l2-goods-lift-6", 2),
       before("cargo-lift-1", 2), // at the landing zone of the cargo bay
@@ -167,7 +170,7 @@ it.each(places)(
         ] as const,
       flicker: string[] = [],
       open: string[] = [];
-    for (const side of [0, 1, 2, 3]) {
+    for (const side of SIDES) {
       camera.alpha = (side * Math.PI) / 2;
       const towards = [
         [
@@ -176,7 +179,7 @@ it.each(places)(
           Math.sin(camera.alpha) * Math.sin(TILT),
         ],
       ] as const;
-      // Rooms around are built one after another.
+      // Rooms around are built one after another, and those left fade out.
       for (let i = 0; i < 3; i++) {
         const displayed = { localX: x, localY: y, heading: 0 },
           state = {
@@ -184,16 +187,16 @@ it.each(places)(
             ...displayed,
             stationWays: { visit: `me/s/${visits}`, deck, ...game.rows() },
           };
-        vessel.begin(state, displayed, 0.05);
+        vessel.begin(state, displayed, 0.3);
         vessel.standing(displayed);
-        vessel.update(state, displayed, camera, 0.05);
+        vessel.update(state, displayed, camera, 0.3);
       }
       const faces = (scene.meshes as Mesh[])
         .filter(
           (mesh) =>
             mesh.isEnabled() &&
             mesh.getTotalVertices() &&
-            !/surround|glow|furniture/.test(mesh.name),
+            !/surround|glow|furniture|room-fade/.test(mesh.name),
         )
         .flatMap(meshFaces);
       expect(faces.length).toBeGreaterThan(3);
