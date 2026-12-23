@@ -344,23 +344,6 @@ def _(p):
     p.socket("mount.frame", 0, 0, 0.30, [4, 4])
 
 
-@piece("platform.pylon", (6, 6, 8), "Slim pylon for a shield emitter or a sensor: a 3 x 3 m frame on top", ("light",))
-def _(p):
-    p.prism("secondary", octagon(-2.5, -2.5, 2.5, 2.5, 1.0), -3.0, -2.2, "z", 0.10, 1)
-    low, high = octagon(-1.6, -1.6, 1.6, 1.6, 0.6), octagon(-1.0, -1.0, 1.0, 1.0, 0.36)
-    for i in range(8):
-        j = (i + 1) % 8
-        a, b, c, d = low[i], low[j], high[j], high[i]
-        p.face("metal" if i % 2 else "primary", [(*a, -2.2), (*b, -2.2), (*c, 3.4), (*d, 3.4)], shade=GRAPHITE * 1.3 if i % 2 else PALE)
-    p.prism("secondary", octagon(-1.7, -1.7, 1.7, 1.7, 0.6), 3.3, 3.8, "z", 0.08, 1)
-    p.prism("emit_a", octagon(-1.715, -1.715, 1.715, 1.715, 0.6), 3.5, 3.6, "z", 0, skip_ends="01")
-    for turn in range(4):
-        with p.at(0, 0, 0, turn * pi / 2):
-            p.prism("yellow", [(-1.55, 3.3), (-1.35, 3.3), (-1.05, 1.9), (-1.05, 2.3)], -0.15, 0.15, "x", 0.02, 1)
-    p.socket("mount.roof.fixed.lg", 0, 0, 3.8, [3, 3])
-    p.light(0, -2.2, 3.4, "emit_a", 30, 0.4)
-
-
 # ---- aerials and the frames of big signs --------------------------------------------------------------------------
 @piece("aerial.dish.6", (6, 6, 7), "Large dish on a turning yoke")
 def _(p):

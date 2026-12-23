@@ -64,8 +64,11 @@ type Kinds =
   | "roofGlass"
   | "roofEdge"
   | "front"
+  | "pylon"
   | "cargoBay";
 
+/** Where the arm leaves the platform of a pylon, and the length of its piece. */
+const PYLON_ARM = { from: 3, step: 1.8 } as const;
 /** Walls whose lower plates, bare metal in the kit file, wear the colour of the
  * faction's frames: where the plates stand, and how light the paint is. */
 const PAINTED = /^face\.(wall|low|window|glass)\./;
@@ -431,6 +434,24 @@ export function stationKitPieces(
         own = { lod: options.hullLod, room };
       stampFacade(kit, sink, front.facade, layer, own);
       stampFacadeCorner(kit, sink, front, layer, own);
+    },
+    pylon(sink, { armM }) {
+      const lod = options.hullLod,
+        // From under the rim to a little way into the wall.
+        length = armM - PYLON_ARM.from + 0.3,
+        count = Math.max(1, Math.round(length / PYLON_ARM.step)),
+        step = length / count;
+      kit.stamp(sink, "platform.pylon", 0, 0, 0, 0, { lod });
+      for (let i = 0; i < count; i++)
+        kit.stamp(
+          sink,
+          "platform.pylon.arm",
+          0,
+          PYLON_ARM.from + i * step,
+          0,
+          0,
+          { lod, stretch: [1, step / PYLON_ARM.step, 1] },
+        );
     },
     /** Outside of a glass wall: tall panes, a rib where two groups meet. */
     hullGlass(sink, { length, part, seed }) {

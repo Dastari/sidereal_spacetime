@@ -1,11 +1,15 @@
 import { expect, it, describe } from "vitest";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import {
+  berthOpensToSpace,
+  KEYSTONE_PLAN as plan,
+} from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { prefabEvaModel } from "./eva";
 import { fitBerth, shipBerths, shipDockProfile } from "./station-docking";
 import {
   approachAdvice,
+  berthHalfM,
   berthLamps,
   berthRoute,
   holdRings,
@@ -247,4 +251,34 @@ describe("approach helper", () => {
     expect(step(at(0, 0), { ...me, phase: "docked" })).toBe("docked");
     expect(step(at(134, 170), { ...me, phase: "departing" })).toBe("leave");
   });
+});
+
+it("keeps every shield pylon off the lanes and out of the way into a hangar", () => {
+  const pylons = plan.outside!.filter(({ kind }) => kind === "shield-pylon"),
+    /** Half the platform of a pylon, and a little air. */
+    platformM = 3.2 + 1;
+  expect(pylons).toHaveLength(6);
+  for (const { id, at, mount } of pylons) {
+    const armM = Math.hypot(mount![0] - at[0], mount![1] - at[1]);
+    expect(armM, `${id} stands on a short arm`).toBeGreaterThan(platformM);
+    expect(armM, `${id} stands on a short arm`).toBeLessThan(15);
+    for (const lane of plan.lanes) {
+      const off = nearestAlong(lane.points, at).distance;
+      expect(off, `${id} beside ${lane.id}`).toBeGreaterThan(
+        lane.width / 2 + platformM,
+      );
+    }
+    for (const berth of plan.berths.filter(({ kind }) =>
+      berthOpensToSpace(kind),
+    )) {
+      const [x, y] = [at[0] - berth.at[0], at[1] - berth.at[1]],
+        out = x * berth.normal[0] + y * berth.normal[1],
+        aside = Math.abs(y * berth.normal[0] - x * berth.normal[1]);
+      if (out > 0 && out < 60)
+        // Two hangars leave 4 m between them: the platform fills it, level with their frames.
+        expect(aside, `${id} in front of ${berth.id}`).toBeGreaterThanOrEqual(
+          berthHalfM(plan, berth) + 3,
+        );
+    }
+  }
 });

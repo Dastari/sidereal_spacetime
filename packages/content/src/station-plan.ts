@@ -193,8 +193,9 @@ export interface StationOutsideItem {
   /** mooring: a ship may be parked here for good, clear of every lane. */
   kind: "turret" | "shield-pylon" | "hold" | "mooring";
   at: StationPoint;
-  /** Turrets: where the arm meets the hull, and the aim, counter-clockwise from +x. */
+  /** Turrets and pylons: where the arm meets the hull. */
   mount?: StationPoint;
+  /** Turrets: the aim, counter-clockwise from +x. */
   rotationDeg?: number;
   /** Turrets: lanes, ships held at berths, and moorings with the way from their airlock, that no shot may cross. */
   holdFire?: { lanes?: string[]; berths?: string[]; moorings?: string[] };

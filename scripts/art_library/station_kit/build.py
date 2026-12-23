@@ -22,6 +22,7 @@ import docks  # noqa: E402,F401
 import floors  # noqa: E402,F401
 import hull  # noqa: E402,F401
 import openings  # noqa: E402
+import platforms  # noqa: E402,F401
 import props  # noqa: E402,F401
 import roofs  # noqa: E402,F401
 import rooftops  # noqa: E402,F401

@@ -355,6 +355,13 @@ function* buildExterior(
       pieces.roofEdge(place(shell).at(0, 0, top), { length });
       yield;
     }
+  for (const { kind, at, mount } of plan.outside ?? [])
+    if (kind === "shield-pylon" && mount) {
+      const [dx, dy] = [mount[0] - at[0], mount[1] - at[1]];
+      pieces.pylon?.(shell.at(at[0], at[1], 0, Math.atan2(-dx, dy)), {
+        armM: Math.hypot(dx, dy),
+      });
+    }
   for (const [room, geometry] of bayRoofs) {
     const mesh = finish(geometry, `roof:${room}`, near);
     if (mesh) roofs.set(room, mesh);

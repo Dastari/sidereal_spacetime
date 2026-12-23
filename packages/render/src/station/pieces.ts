@@ -740,6 +740,9 @@ export type StationPieceSet = typeof plain & {
       room?: (id: string | undefined) => boolean;
     },
   ) => void;
+  /** A shield pylon on its platform: the deck at the origin, the hull at +Y,
+   * `armM` away. */
+  pylon?: (sink: StationSink, spec: { armM: number }) => void;
 };
 export const createStationPieces = (
   kit: Partial<StationPieceSet> = {},

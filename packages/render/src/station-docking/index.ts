@@ -1,6 +1,6 @@
 /**
  * What ships see of a station's docks (issue #490): rows of lamps to the large cargo bays, status lamps
- * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, and placeholders for guns and shield pylons. Everything is
+ * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, and placeholders for guns. Everything is
  * placed from the station plan. Rules for signals and brightness: `@sidereal/sim/station-lanes`.
  */
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
@@ -297,7 +297,7 @@ export function stationLights(plan: StationPlan) {
   }
   for (const item of plan.outside ?? [])
     if (item.kind === "shield-pylon")
-      add(flat(GlowShape.Lamp, item.at, 7, PYLON_M + 0.6), PYLON, 0.9, {
+      add(flat(GlowShape.Lamp, item.at, 7, PYLON_GLOW_M), PYLON, PYLON_LEVEL, {
         kind: "steady",
       });
   return { quads, lights };
@@ -305,7 +305,10 @@ export function stationLights(plan: StationPlan) {
 /** The step in front of an airlock for people (m). */
 const EVA_PORCH = { halfM: 2, outM: 3 } as const;
 const GATE_POST_M = 7,
-  PYLON_M = 5;
+  /** The light of a shield pylon: its height, and how bright it is. The pylon
+   * itself belongs to the outside of the station. */
+  PYLON_GLOW_M = 4.75,
+  PYLON_LEVEL = 0.9;
 
 /** Height of the roof over a point, above the dock deck. */
 export function roofHeight(plan: StationPlan, at: StationPoint) {
@@ -407,9 +410,6 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
           PALE,
           dir,
         );
-    } else if (item.kind === "shield-pylon") {
-      s.drum([x, y, -3], 2.6, 3, DARK, 12, 1.8);
-      s.drum([x, y, 0], 1.2, PYLON_M, STEEL, 12, 0.9);
     }
   }
   const mesh = s.build("station-dock-solids", scene, material);
