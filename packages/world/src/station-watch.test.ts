@@ -306,7 +306,12 @@ test("whoever leaves the station is forgotten, and an empty hall costs nothing",
   expect(w.db.watchPerson.iter()).toHaveLength(0);
   w.db.stationVisit.characterId.delete("c1");
   w.run(1_000);
-  const writes = w.db.stationDrone.writes;
+  const count = () => [
+    w.db.stationDrone.writes,
+    w.db.droneArena.writes,
+    w.db.watchPerson.writes,
+  ];
+  const writes = count();
   w.run(5_000);
-  expect(w.db.stationDrone.writes).toBe(writes);
+  expect(count()).toEqual(writes);
 });
