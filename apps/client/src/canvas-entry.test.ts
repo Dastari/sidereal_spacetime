@@ -51,6 +51,7 @@ const harness = vi.hoisted(() => ({
     portrait: vi.fn(),
     retry: vi.fn(),
     start: vi.fn(),
+    setBusy: vi.fn(),
     dispose: vi.fn(),
   },
 }));
@@ -170,10 +171,7 @@ const choosing = (
 const loading: { state: EntryState } = {
   state: {
     kind: "loading",
-    stage: "ship",
-    shipName: "Wren",
     error: "",
-    awaitingShip: false,
   },
 };
 
@@ -319,7 +317,9 @@ it.each([
           development: false,
         }),
       );
-      expect(localStorage.getItem).not.toHaveBeenCalled();
+      expect(localStorage.getItem).not.toHaveBeenCalledWith(
+        "sidereal.lab.token",
+      );
       harness.actions!.development();
       expect(harness.read!().kind).toBe("sign-in");
       expect(harness.receive).toBeUndefined();
