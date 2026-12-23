@@ -1,0 +1,1098 @@
+/**
+ * Developer mode inside the game (#876). Downloaded when an account that may use it opens it.
+ * It draws the running world with the game's own renderer from a camera that follows nobody, and
+ * reads what the character does not see through calls the server answers only to such an account.
+ */
+import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
+import {
+  createDeveloperCanvas,
+  createDeveloperScreen,
+  drawDeveloperMarkers,
+  type DeveloperInspectorPage,
+} from "@sidereal/canvas-ui/developer";
+import {
+  createCommandPalette,
+  iconPainter,
+  type PaletteCommand,
+  type StatusItem,
+  type ToolbarItem,
+  type TreeItem,
+} from "@sidereal/canvas-ui/kit";
+import type { SharedWorldStore } from "@sidereal/net";
+import type {
+  FreeCamera,
+  FreeCameraPose,
+  FreeCameraView,
+  SceneState,
+  SpaceBodyState,
+} from "@sidereal/render";
+import { shipToWorld } from "@sidereal/sim/eva";
+import {
+  chooseAnchor,
+  roomsInSight,
+  type Anchor,
+  type AnchorVessel,
+} from "./anchor";
+import type {
+  DeveloperKind,
+  Found,
+  InspectAnswer,
+  LeftSafety,
+  LookAnswer,
+  SearchAnswer,
+  VesselAnswer,
+} from "./answers";
+import { createDeveloperFeed } from "./feed";
+import { createDeveloperFlight, type FlightKey } from "./flight";
+import {
+  distance,
+  KIND_ICONS,
+  KIND_NAMES,
+  nodeId,
+  readNodeId,
+  worldNodes,
+} from "./list";
+import { EVERYTHING, inspectorPages } from "./pages";
+import { pickSeen, type Seen } from "./pick";
+import {
+  developerScene,
+  stationDecks,
+  vesselInputOf,
+  type DeveloperPlace,
+  type DeveloperVesselInput,
+} from "./scene";
+
+/** The calls of the server, each answered with JSON. */
+export interface DeveloperCalls {
+  enter(): Promise<unknown>;
+  leave(): Promise<unknown>;
+  look(args: {
+    systemId: string;
+    x: number;
+    y: number;
+    radiusM: number;
+    vesselId: string;
+    still: boolean;
+  }): Promise<string>;
+  search(args: {
+    text: string;
+    kinds: string;
+    within: string;
+    limit: number;
+  }): Promise<string>;
+  vessel(args: { id: string }): Promise<string>;
+  inspect(args: { kind: string; id: string; table: string }): Promise<string>;
+}
+export interface DeveloperHost {
+  /** Undefined while the connection is down. */
+  readonly calls: () => DeveloperCalls | undefined;
+  readonly renderer: () =>
+    | {
+        setFreeCamera(next: FreeCamera | undefined): void;
+        readonly freeCameraView: FreeCameraView;
+      }
+    | undefined;
+  readonly covered: HTMLCanvasElement;
+  /** What the game itself would draw now. */
+  readonly game: () => SceneState;
+  readonly character: () =>
+    | {
+        readonly id: string;
+        readonly floorId: string;
+        readonly systemId: string;
+      }
+    | undefined;
+  /** The renderer has built the place that was asked for. */
+  readonly built: () => boolean;
+  /** Something the renderer draws has changed. `place`: also which vessel it builds. */
+  readonly changed: (what: "scene" | "place") => void;
+  readonly closed: (message?: string) => void;
+}
+
+const LOOK_MS = 100,
+  STILL_MS = 5_000,
+  INSPECT_MS = 3_000,
+  LIST_MS = 1_000,
+  ANCHOR_MS = 250;
+/** The whole system. The server sends the nearest first when there are too many. */
+const EVERYWHERE_M = 1e9;
+const KEYS: Readonly<Record<string, FlightKey>> = {
+  KeyW: "forward",
+  ArrowUp: "forward",
+  KeyS: "back",
+  ArrowDown: "back",
+  KeyA: "left",
+  ArrowLeft: "left",
+  KeyD: "right",
+  ArrowRight: "right",
+  KeyQ: "turnLeft",
+  KeyE: "turnRight",
+  Equal: "nearer",
+  Minus: "farther",
+  ShiftLeft: "fast",
+  ShiftRight: "fast",
+};
+const CLOSE_UP: Readonly<Record<DeveloperKind, number>> = {
+  ship: 24,
+  station: 90,
+  person: 5,
+  item: 6,
+  body: 0,
+  rock: 0,
+  system: 40_000_000,
+};
+const DENIED = /Developer access required/i;
+const message = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+interface Selection {
+  readonly kind: DeveloperKind;
+  readonly id: string;
+  readonly name: string;
+  readonly detail: string;
+}
+
+export function openDeveloperMode(host: DeveloperHost) {
+  const overlay = mountCanvasOverlay(
+    "Developer mode. W A S D fly, Q and E turn, the wheel zooms, slash finds anything, F8 goes back to the game.",
+    host.covered,
+  );
+  const ui = createDeveloperCanvas(overlay.canvas);
+  const still = () =>
+    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
+    false;
+  ui.reducedMotion = still;
+  const renderer = host.renderer()!,
+    feed = createDeveloperFeed(),
+    flight = createDeveloperFlight(renderer.freeCameraView.pose(), still),
+    screen = createDeveloperScreen(ui, {
+      expanded: ["group-station", "group-ship"],
+    }),
+    palette = createCommandPalette(ui, "developer-find"),
+    aboard = new Map<string, readonly Found[]>();
+  const me = host.character();
+  let closed = false,
+    systemId = me?.systemId ?? "",
+    look: LookAnswer | undefined,
+    still_: Pick<LookAnswer, "bodies" | "rocks"> = {},
+    systems: readonly Found[] = [],
+    lookedAt = -Infinity,
+    stillAt = -Infinity,
+    looking = false,
+    trouble = "";
+  let place: DeveloperPlace = me
+      ? { kind: "own", id: me.floorId }
+      : { kind: "open", x: flight.pose.x, y: flight.pose.y },
+    anchor: Anchor | undefined = me && { kind: "vessel", id: me.floorId },
+    fetching = "",
+    anchoredAt = 0,
+    inside = true,
+    deck: number | undefined;
+  /** Vessels without a stored build. They are drawn from outside only. */
+  const hollow = new Set<string>();
+  let selected: Selection | undefined,
+    selection = 0,
+    answer: InspectAnswer | undefined,
+    whole: { table?: string; answer?: InspectAnswer } = {},
+    pages: DeveloperInspectorPage[] = [],
+    inspectTrouble = "",
+    inspectedAt = -Infinity;
+  let list: { nodes: TreeItem[]; total: number } = { nodes: [], total: 0 },
+    listKey = "",
+    listedAt = -Infinity;
+  let hovered: Seen | undefined,
+    seen: Seen[] = [],
+    commands: readonly PaletteCommand[] = [],
+    searching = false,
+    searches = 0;
+
+  const close = (why?: string) => {
+    if (closed) return;
+    closed = true;
+    clearInterval(timer);
+    clearTimeout(searchTimer);
+    window.removeEventListener("keydown", keyDown, true);
+    window.removeEventListener("keyup", keyUp, true);
+    window.removeEventListener("blur", release);
+    renderer.setFreeCamera(undefined);
+    ui.dispose();
+    overlay.dispose();
+    void host
+      .calls()
+      ?.leave()
+      .catch(() => {});
+    host.closed(why);
+    feed.dispose();
+  };
+  /** One question to the server. A lost right closes the tool. */
+  const ask = async <T>(
+    question: (calls: DeveloperCalls) => Promise<string>,
+  ): Promise<T | undefined> => {
+    const calls = host.calls();
+    if (!calls || closed) return undefined;
+    try {
+      const text = await question(calls);
+      return closed ? undefined : (JSON.parse(text) as T);
+    } catch (error) {
+      if (closed) return undefined;
+      if (DENIED.test(message(error))) {
+        close("You no longer have access to developer mode.");
+        return undefined;
+      }
+      throw error;
+    }
+  };
+
+  // ---------------------------------------------------------------- the world
+  const vessels = function* (): Generator<AnchorVessel> {
+    for (const s of look?.stations ?? [])
+      yield { id: s.id, kind: "station", x: s.x, y: s.y };
+    for (const s of look?.ships ?? [])
+      if (!hollow.has(s.id)) yield { id: s.id, kind: "ship", x: s.x, y: s.y };
+  };
+  const placeKind = () =>
+    place.kind === "open"
+      ? undefined
+      : look?.stations.some(({ id }) => id === (place as { id: string }).id)
+        ? ("station" as const)
+        : ("ship" as const);
+  const rooms = () => {
+    const kind = placeKind();
+    return inside && !!kind && roomsInSight(kind, flight.pose.halfExtent);
+  };
+  const setPlace = (next: DeveloperPlace) => {
+    place = next;
+    deck = undefined;
+    aboardNow = "";
+    host.changed("place");
+  };
+  let aboardNow = "";
+  const settleAnchor = async (now: number) => {
+    if (!look || fetching || now - anchoredAt < ANCHOR_MS) return;
+    anchoredAt = now;
+    const next = chooseAnchor(flight.goal, vessels(), anchor);
+    if (next === anchor) return;
+    if (next.kind === "open") {
+      anchor = next;
+      return setPlace({ kind: "open", x: next.x, y: next.y });
+    }
+    const own = host.character();
+    if (own?.floorId === next.id && host.game().constructionDeckId) {
+      anchor = next;
+      return setPlace({ kind: "own", id: next.id });
+    }
+    if (look.stations.some(({ id }) => id === next.id)) {
+      anchor = next;
+      return setPlace({ kind: "station", id: next.id });
+    }
+    fetching = next.id;
+    try {
+      const got = await ask<VesselAnswer>((c) => c.vessel({ id: next.id }));
+      if (got?.ship) {
+        anchor = next;
+        setPlace({ kind: "ship", id: next.id, ship: got.ship });
+      } else if (got) hollow.add(next.id);
+    } catch (error) {
+      hollow.add(next.id);
+      trouble = message(error);
+    } finally {
+      fetching = "";
+    }
+  };
+  const readWorld = async (now: number) => {
+    if (looking || now - lookedAt < LOOK_MS || document.hidden) return;
+    looking = true;
+    lookedAt = now;
+    const slow = now - stillAt >= STILL_MS,
+      asked = systemId,
+      vesselId = place.kind === "open" ? "" : place.id;
+    try {
+      const got = await ask<LookAnswer>((c) =>
+        c.look({
+          systemId: asked,
+          ...{ x: flight.pose.x, y: flight.pose.y, radiusM: EVERYWHERE_M },
+          vesselId,
+          still: slow,
+        }),
+      );
+      if (!got || asked !== systemId) return;
+      if (slow) {
+        stillAt = now;
+        still_ = { bodies: got.bodies, rocks: got.rocks };
+      }
+      look = got;
+      aboardNow = vesselId;
+      feed.accept(got, asked);
+      trouble = "";
+      host.changed("scene");
+    } catch (error) {
+      trouble = message(error);
+    } finally {
+      looking = false;
+      ui.invalidate();
+    }
+  };
+  const refreshList = (now: number) => {
+    if (!look || now - listedAt < LIST_MS) return;
+    listedAt = now;
+    const next = worldNodes({ ...look, ...still_ }, systems, aboard),
+      key = JSON.stringify(next, (name, value) =>
+        name === "icon" ? undefined : value,
+      );
+    if (key === listKey) return;
+    listKey = key;
+    list = next;
+    ui.invalidate();
+  };
+
+  // ---------------------------------------------------------------- selection
+  const describe = () => {
+    pages = answer
+      ? inspectorPages(answer, selected!.id, {
+          ...whole,
+          choose: (table) => {
+            whole = { table };
+            describe();
+            void readTable();
+          },
+        })
+      : [];
+    ui.invalidate();
+  };
+  const readTable = async () => {
+    const mine = selection,
+      { table } = whole;
+    if (!selected || !table) return;
+    const { kind, id } = selected;
+    try {
+      const got = await ask<InspectAnswer>((c) =>
+        c.inspect({ kind, id, table }),
+      );
+      if (!got || mine !== selection || whole.table !== table) return;
+      whole = { table, answer: got };
+      describe();
+    } catch (error) {
+      inspectTrouble = message(error);
+    }
+  };
+  let inspecting = false;
+  const readSelected = async (now: number) => {
+    if (!selected || inspecting || now - inspectedAt < INSPECT_MS) return;
+    inspecting = true;
+    inspectedAt = now;
+    const mine = selection,
+      { kind, id } = selected;
+    try {
+      if (answer && screen.inspector.page === EVERYTHING && whole.table)
+        return await readTable();
+      const got = await ask<InspectAnswer>((c) =>
+        c.inspect({ kind, id, table: "" }),
+      );
+      if (!got || mine !== selection) return;
+      answer = got;
+      inspectTrouble = "";
+      describe();
+    } catch (error) {
+      if (mine === selection) inspectTrouble = message(error);
+    } finally {
+      inspecting = false;
+      ui.invalidate();
+    }
+  };
+  const select = (next: Selection | undefined) => {
+    if (next?.id === selected?.id && next?.kind === selected?.kind) return;
+    selected = next;
+    selection++;
+    answer = undefined;
+    whole = {};
+    pages = [];
+    inspectTrouble = "";
+    inspecting = false;
+    inspectedAt = -Infinity;
+    if (next) void readSelected(performance.now());
+    ui.invalidate();
+  };
+  /** Where a thing is now, for following it and for going to it. */
+  const whereIs = (
+    kind: DeveloperKind,
+    id: string,
+  ): { x: number; y: number; z?: number; radius?: number } | undefined => {
+    if (place.kind !== "open" && place.id === id && host.built())
+      return renderer.freeCameraView.origin();
+    if (kind === "ship") return feed.store.sampleShip(id);
+    if (kind === "station") return look?.stations.find((s) => s.id === id);
+    if (kind === "body") {
+      const body = still_.bodies?.find((b) => b.id === id);
+      return body && { x: body.x, y: body.y, radius: body.radius };
+    }
+    if (kind === "rock") return still_.rocks?.find((r) => r.id === id);
+    if (kind === "person") {
+      const outside = look?.outside.find((p) => p.id === id);
+      return outside ?? seenPeople().find((p) => p.id === id);
+    }
+    return undefined;
+  };
+  const seenPeople = () => {
+    if (place.kind === "open" || aboardNow !== place.id) return [];
+    const base =
+      look?.stations.find(({ id }) => id === aboardNow) ??
+      look?.ships.find(({ id }) => id === aboardNow);
+    if (!base) return [];
+    const at = { ...renderer.freeCameraView.origin(), heading: base.heading };
+    return (look?.people ?? [])
+      .filter((p) => !p.outside)
+      .map((p) => {
+        const [x, y] = shipToWorld({ vx: 0, vy: 0, omega: 0, ...at }, [
+          p.localX,
+          p.localY,
+        ]);
+        return { id: p.id, name: p.name, x, y, z: p.elevation };
+      });
+  };
+  const goTo = (f: { kind: DeveloperKind; id: string; at?: Found["at"] }) => {
+    if (f.at && f.at.systemId !== systemId) {
+      systemId = f.at.systemId;
+      look = undefined;
+      still_ = {};
+      stillAt = -Infinity;
+      anchor = { kind: "open", x: f.at.x, y: f.at.y };
+      setPlace({ kind: "open", x: f.at.x, y: f.at.y });
+    }
+    const at = whereIs(f.kind, f.id) ?? f.at;
+    if (!at) return;
+    const radius = "radius" in at ? (at.radius ?? 0) : 0;
+    flight.goTo({
+      ...{ x: at.x, y: at.y, z: "z" in at ? (at.z ?? 0) : 0 },
+      halfExtent: CLOSE_UP[f.kind] || Math.max(20, radius * 2.2),
+    });
+    anchoredAt = -Infinity;
+    ui.invalidate();
+  };
+  const choose = (f: Found) => {
+    select({ kind: f.kind, id: f.id, name: f.name, detail: f.detail });
+    goTo(f);
+  };
+  const nodeOf = (
+    id: string,
+    nodes: readonly TreeItem[] = list.nodes,
+  ): TreeItem | undefined => {
+    for (const n of nodes) {
+      if (n.id === id) return n;
+      const inner: TreeItem | undefined = n.children && nodeOf(id, n.children);
+      if (inner) return inner;
+    }
+    return undefined;
+  };
+  const selectNode = (node: string) => {
+    const at = readNodeId(node);
+    if (!at) return;
+    const known = nodeOf(node);
+    select({
+      ...at,
+      name: known?.label ?? at.id,
+      detail: KIND_NAMES[at.kind][0],
+    });
+  };
+  const findIn = async (kind: DeveloperKind, within: string, text = "") =>
+    (
+      await ask<SearchAnswer>((c) =>
+        c.search({ text, kinds: kind, within, limit: 200 }),
+      )
+    )?.groups.flatMap((g) => g.found) ?? [];
+  const load = async (node: TreeItem) => {
+    const at = readNodeId(node.id);
+    if (!at) return;
+    aboard.set(
+      at.id,
+      await findIn(at.kind === "person" ? "item" : "person", at.id),
+    );
+    listedAt = -Infinity;
+    refreshList(performance.now());
+  };
+
+  // ---------------------------------------------------------------- find
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  const always = (): PaletteCommand[] => [
+    {
+      id: "go-self",
+      label: "Go to your character",
+      group: "Commands",
+      icon: iconPainter("locate"),
+      run: goToSelf,
+    },
+    {
+      id: "rooms",
+      label: inside ? "Put the roofs on" : "Take the roofs off",
+      group: "Commands",
+      icon: iconPainter("eye"),
+      shortcut: "V",
+      run: toggleInside,
+    },
+    {
+      id: "leave",
+      label: "Back to the game",
+      group: "Commands",
+      icon: iconPainter("sign-out"),
+      shortcut: "F8",
+      run: () => close(),
+    },
+  ];
+  const find = (text: string) => {
+    clearTimeout(searchTimer);
+    const mine = ++searches;
+    if (!text.trim()) {
+      searching = false;
+      commands = always();
+      return;
+    }
+    searching = true;
+    searchTimer = setTimeout(() => {
+      void ask<SearchAnswer>((c) =>
+        c.search({
+          text,
+          kinds: "ship,station,person,item,body,rock,system",
+          within: "",
+          limit: 12,
+        }),
+      )
+        .then((got) => {
+          if (!got || mine !== searches) return;
+          commands = [
+            ...got.groups.flatMap(({ kind, total, found }) =>
+              found.map((f) => ({
+                id: nodeId(kind, f.id),
+                label: f.name,
+                detail: f.detail,
+                group:
+                  total > found.length
+                    ? `${KIND_NAMES[kind][1]} (${found.length} of ${total})`
+                    : KIND_NAMES[kind][1],
+                icon: iconPainter(KIND_ICONS[kind]),
+                matched: true,
+                run: () => choose(f),
+              })),
+            ),
+            ...always(),
+          ];
+        })
+        .catch((error) => {
+          trouble = message(error);
+        })
+        .finally(() => {
+          if (mine === searches) searching = false;
+          ui.invalidate();
+        });
+    }, 160);
+  };
+  const openSearch = () => {
+    flight.held.clear();
+    find("");
+    palette.open();
+  };
+  const goToSelf = () => {
+    const own = host.character();
+    if (!own) return;
+    void findIn("person", "", own.id)
+      .then(([f]) => f && choose(f))
+      .catch(() => {});
+  };
+  function toggleInside() {
+    inside = !inside;
+    host.changed("scene");
+    ui.invalidate();
+  }
+
+  // ---------------------------------------------------------------- picture
+  const project = (x: number, y: number, z = 0, radius = 0) => {
+    const at = renderer.freeCameraView.project(x, y, z, radius);
+    return (
+      at && {
+        x: at.x * ui.width,
+        y: at.y * ui.height,
+        size: (at.size * ui.height) / 2,
+      }
+    );
+  };
+  const lookAround = (): Seen[] => {
+    const out: Seen[] = [];
+    const add = (
+      kind: DeveloperKind,
+      thing: { id: string; name: string },
+      at: { x: number; y: number; z?: number } | undefined,
+      radius: number,
+    ) => {
+      const p = at && project(at.x, at.y, at.z, radius);
+      if (p) out.push({ kind, id: thing.id, name: thing.name, ...p });
+    };
+    if (!look) return out;
+    for (const s of look.stations) add("station", s, s, 60);
+    for (const s of look.ships)
+      add("ship", { ...s, name: s.name || "Ship" }, whereIs("ship", s.id), 12);
+    if (flight.pose.halfExtent < 120)
+      for (const p of seenPeople())
+        if (rooms()) add("person", p, { ...p, z: p.z + 0.9 }, 0.5);
+    for (const p of look.outside) add("person", p, p, 0.6);
+    for (const b of still_.bodies ?? []) add("body", b, b, b.radius);
+    if (flight.pose.halfExtent < 20_000)
+      for (const r of still_.rocks ?? [])
+        add("rock", { id: r.id, name: "" }, r, r.radius);
+    return out;
+  };
+  const safetyText = (left: LeftSafety | undefined): StatusItem => {
+    const said = (value: string, tone: StatusItem["tone"]) => ({
+      id: "left",
+      icon: "user" as const,
+      label: "Your character",
+      value,
+      tone,
+      priority: 5,
+      press: goToSelf,
+    });
+    if (!left) return said("not in the world", "neutral");
+    if (left.safe)
+      return said("stands where you left them, protected", "success");
+    const wait =
+      left.fromMicros && look
+        ? Math.ceil(Number(BigInt(left.fromMicros) - BigInt(look.micros)) / 1e6)
+        : 0;
+    const later = wait > 0 ? ` for ${wait} s more` : "";
+    return said(
+      {
+        moved: "has moved, not protected",
+        controls: "sits at the controls, not protected",
+        fight: `was in a fight, not protected${later}`,
+        settling: `not protected${later}`,
+      }[left.why],
+      "warning",
+    );
+  };
+  const tools = (s: Selection): ToolbarItem[] => {
+    const station = look?.stations.find(({ id }) => id === s.id),
+      decks =
+        station && place.kind !== "open" && place.id === s.id
+          ? stationDecks(station)
+          : undefined;
+    return [
+      {
+        id: "go",
+        label: "Go to",
+        icon: iconPainter("target-lock"),
+        text: true,
+        action: () =>
+          void (whereIs(s.kind, s.id)
+            ? goTo(s)
+            : findIn(s.kind, "", s.id)
+                .then(([f]) => f && goTo(f))
+                .catch(() => {})),
+      },
+      {
+        kind: "toggle",
+        id: "follow",
+        label: "Follow",
+        icon: iconPainter("locate"),
+        active: flight.following,
+        change: (on) => {
+          goTo(s);
+          flight.follow(on ? () => whereIs(s.kind, s.id) : undefined);
+          ui.invalidate();
+        },
+      },
+      {
+        kind: "toggle",
+        id: "rooms",
+        label: "Roofs off",
+        icon: iconPainter("eye"),
+        active: inside,
+        change: toggleInside,
+      },
+      {
+        id: "copy",
+        label: "Copy the ID",
+        icon: iconPainter("copy"),
+        action: () => void navigator.clipboard?.writeText(s.id).catch(() => {}),
+      },
+      ...(decks && decks.decks.length > 1
+        ? [
+            {
+              kind: "group" as const,
+              id: "deck",
+              label: "Deck",
+              value: String(deck ?? decks.dock),
+              items: decks.decks.map((n) => ({
+                id: String(n),
+                label: `Deck ${n}`,
+                text: true,
+              })),
+              change: (n: string) => {
+                deck = Number(n);
+                flight.goTo({ z: decks.floorM(deck) });
+                host.changed("scene");
+                ui.invalidate();
+              },
+            },
+          ]
+        : []),
+    ];
+  };
+  const draw = () => {
+    seen = lookAround();
+    const many = flight.pose.halfExtent > 400;
+    drawDeveloperMarkers(
+      ui,
+      seen.flatMap((s) => {
+        const state =
+          selected?.id === s.id && selected.kind === s.kind
+            ? ("selected" as const)
+            : hovered?.id === s.id && hovered.kind === s.kind
+              ? ("hovered" as const)
+              : undefined;
+        const label = s.name || (state ? KIND_NAMES[s.kind][0] : "");
+        return label && (state || s.kind !== "person" || !many)
+          ? [
+              {
+                id: nodeId(s.kind, s.id),
+                label,
+                state,
+                ...{ x: s.x, y: s.y, size: Math.min(s.size, 400) },
+              },
+            ]
+          : [];
+      }),
+    );
+    const { x, y, halfExtent } = flight.pose,
+      age = look ? (performance.now() - lookedAt) / 1000 : Infinity;
+    screen.draw({
+      bar: {
+        workspaces: [
+          { id: "world", label: "World", icon: iconPainter("globe") },
+        ],
+        workspace: "world",
+        openWorkspace: () => {},
+        world: { label: "LIVE WORLD", tone: "danger" },
+        access: "You can look, not change",
+        search: openSearch,
+        leave: () => close(),
+      },
+      outliner: {
+        nodes: list.nodes,
+        total: list.total,
+        selected: selected && nodeId(selected.kind, selected.id),
+        select: selectNode,
+        goTo: (node) => {
+          selectNode(node);
+          if (selected) goTo(selected);
+        },
+        load,
+        status: look
+          ? undefined
+          : trouble
+            ? {
+                kind: "error",
+                title: "The world cannot be read",
+                detail: trouble,
+              }
+            : { kind: "loading", label: "Reading the world" },
+      },
+      inspector: selected && {
+        subject: {
+          id: selected.id,
+          name: selected.name,
+          kind: selected.detail
+            ? `${KIND_NAMES[selected.kind][0]} · ${selected.detail}`
+            : KIND_NAMES[selected.kind][0],
+          icon: KIND_ICONS[selected.kind],
+        },
+        tools: tools(selected),
+        pages: pages.length
+          ? pages
+          : [
+              {
+                id: "main",
+                label: "Main",
+                status: inspectTrouble
+                  ? {
+                      kind: "error",
+                      title: "The values cannot be read",
+                      detail: inspectTrouble,
+                    }
+                  : answer
+                    ? { kind: "empty", title: "Nothing is stored about this" }
+                    : { kind: "loading", label: "Reading the values" },
+              },
+            ],
+        close: () => select(undefined),
+      },
+      status: {
+        left: [
+          {
+            id: "camera",
+            icon: "crosshair",
+            label: "Camera",
+            value: `${(x / 1000).toFixed(2)}, ${(y / 1000).toFixed(2)} km`,
+            priority: 3,
+          },
+          {
+            id: "height",
+            label: "View",
+            value: `${distance(halfExtent * 2)} high`,
+            priority: 2,
+          },
+          ...(fetching || (place.kind !== "open" && !host.built())
+            ? [{ id: "building", label: "Rooms", value: "loading" }]
+            : []),
+        ],
+        right: [
+          safetyText(look?.left),
+          {
+            id: "age",
+            label: "Data",
+            value: !host.calls()
+              ? "no connection"
+              : age < 1
+                ? "live"
+                : age === Infinity
+                  ? "loading"
+                  : `${age.toFixed(0)} s old`,
+            tone: host.calls() && age < 1.5 ? "success" : "warning",
+          },
+        ],
+      },
+    });
+    palette.draw({
+      commands,
+      loading: searching,
+      placeholder: "Find a ship, station, person, item, place or command",
+      onQuery: find,
+    });
+  };
+
+  // ---------------------------------------------------------------- input
+  const release = () => flight.held.clear();
+  const keyDown = (e: KeyboardEvent) => {
+    const typing =
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLTextAreaElement;
+    // The canvas UI had this key first. What is left must not reach the game below.
+    if (!typing) e.stopImmediatePropagation();
+    if (e.code === "F8") {
+      e.preventDefault();
+      return close();
+    }
+    if (typing || ui.blocked() || e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = KEYS[e.code];
+    if (key) {
+      e.preventDefault();
+      flight.held.add(key);
+    } else if (e.repeat) return;
+    else if (e.key === "/") {
+      e.preventDefault();
+      openSearch();
+    } else if (e.code === "KeyV") toggleInside();
+    else if (e.code === "KeyF" && selected) {
+      if (flight.following) flight.follow(undefined);
+      else {
+        const s = selected;
+        goTo(s);
+        flight.follow(() => whereIs(s.kind, s.id));
+      }
+    } else if (e.code === "Escape") select(undefined);
+  };
+  const keyUp = (e: KeyboardEvent) => {
+    // The game hears it too: a key that was down when the tool opened has to come up there.
+    const key = KEYS[e.code];
+    if (key) flight.held.delete(key);
+  };
+  window.addEventListener("keydown", keyDown, true);
+  window.addEventListener("keyup", keyUp, true);
+  window.addEventListener("blur", release);
+
+  const canvas = overlay.canvas;
+  let press:
+    | {
+        id: number;
+        button: number;
+        x: number;
+        y: number;
+        fromX: number;
+        fromY: number;
+        moved: boolean;
+      }
+    | undefined;
+  const pointers = new Map<number, { x: number; y: number }>();
+  let pinch = 0;
+  const ground = (x: number, y: number) =>
+    renderer.freeCameraView.ground(x, y, flight.pose.z);
+  const spot = (e: { clientX: number; clientY: number }) => {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) / ui.scale,
+      y: (e.clientY - r.top) / ui.scale,
+    };
+  };
+  const hover = (next: Seen | undefined) => {
+    if (next?.id === hovered?.id && next?.kind === hovered?.kind) return;
+    hovered = next;
+    canvas.style.cursor = next ? "pointer" : "";
+    ui.invalidate();
+  };
+  // The canvas UI listens first and keeps every press on a panel for itself.
+  canvas.addEventListener("pointerdown", (e) => {
+    canvas.focus();
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pinch = 0;
+    press = {
+      ...{ id: e.pointerId, button: e.button, moved: false },
+      ...{ x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY },
+    };
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (pointers.has(e.pointerId))
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()],
+        far = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch)
+        flight.zoom(pinch / far, ground((a.x + b.x) / 2, (a.y + b.y) / 2));
+      pinch = far;
+      press = undefined;
+      return;
+    }
+    if (!press || press.id !== e.pointerId) {
+      const at = spot(e);
+      return hover(
+        ui.pointerBlocked() ? undefined : pickSeen(seen, at.x, at.y),
+      );
+    }
+    if (
+      !press.moved &&
+      Math.hypot(e.clientX - press.fromX, e.clientY - press.fromY) < 5
+    )
+      return;
+    press.moved = true;
+    if (press.button === 0) {
+      const from = ground(press.x, press.y),
+        to = ground(e.clientX, e.clientY);
+      if (from && to) flight.drag(from, to);
+    } else
+      flight.turn((press.x - e.clientX) * 0.006, (press.y - e.clientY) * 0.004);
+    press.x = e.clientX;
+    press.y = e.clientY;
+  });
+  const up = (e: PointerEvent) => {
+    pointers.delete(e.pointerId);
+    if (press?.id === e.pointerId) {
+      const { moved, button } = press;
+      press = undefined;
+      if (e.type === "pointerup" && !moved && button === 0) {
+        const at = spot(e),
+          hit = pickSeen(seen, at.x, at.y);
+        select(
+          hit && {
+            ...hit,
+            detail: "",
+            name: hit.name || KIND_NAMES[hit.kind][0],
+          },
+        );
+        if (hit) screen.outliner.reveal(nodeId(hit.kind, hit.id));
+      }
+    }
+  };
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("dblclick", () => {
+    if (selected && !ui.pointerBlocked()) goTo(selected);
+  });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      const lines = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1;
+      flight.zoom(
+        Math.exp(Math.max(-300, Math.min(300, e.deltaY * lines)) * 0.0016),
+        ground(e.clientX, e.clientY),
+      );
+    },
+    { passive: false },
+  );
+
+  // ---------------------------------------------------------------- run
+  let wasInside = false;
+  const tick = () => {
+    const now = performance.now();
+    void readWorld(now);
+    void settleAnchor(now);
+    void readSelected(now);
+    refreshList(now);
+    if (rooms() !== wasInside) {
+      wasInside = !wasInside;
+      host.changed("scene");
+    }
+  };
+  const begin = async () => {
+    const calls = host.calls();
+    if (!calls) return;
+    try {
+      await calls.enter();
+      systems = await findIn("system", "");
+      if (!systemId) {
+        systemId = systems[0]?.id ?? "";
+        stillAt = -Infinity;
+      }
+      listedAt = -Infinity;
+    } catch (error) {
+      if (DENIED.test(message(error)))
+        close("You do not have access to developer mode.");
+      else trouble = message(error);
+    }
+  };
+  ui.draw = draw;
+  ui.frameRevision = () => {
+    const p = flight.pose;
+    return `${p.x}:${p.y}:${p.z}:${p.halfExtent}:${p.alpha}:${p.beta}`;
+  };
+  renderer.setFreeCamera((seconds) => flight.step(seconds));
+  const timer = setInterval(tick, 50);
+  void begin().then(tick);
+  ui.invalidate();
+  return {
+    close,
+    /** The world list, the camera and the selection stay when the connection comes back. */
+    reconnected: () => void begin(),
+    store: feed.store as SharedWorldStore,
+    rocks: (): readonly SpaceBodyState[] => feed.rocks(),
+    /** Undefined: the game's own vessel stays as it is. */
+    vessel: (): { key: string; input: DeveloperVesselInput } | undefined =>
+      place.kind === "own"
+        ? undefined
+        : {
+            key:
+              place.kind === "open"
+                ? "developer:open"
+                : `developer:${place.id}:${place.kind === "ship" ? place.ship.revision : ""}`,
+            input: vesselInputOf(place, look?.stations ?? []),
+          },
+    /** The vessel that is built in full, so it is not drawn a second time from outside. */
+    builtVesselId: () => (place.kind === "open" ? undefined : place.id),
+    scene: (game: SceneState) =>
+      developerScene(game, place, look, {
+        built: host.built(),
+        rooms: rooms(),
+        deck,
+        at: flight.pose,
+      }),
+    /** For tests and reviews. */
+    state: (): {
+      place: string;
+      selected?: Selection;
+      pose: FreeCameraPose;
+      seen: readonly Seen[];
+    } => ({
+      place: place.kind,
+      selected,
+      pose: { ...flight.pose },
+      seen,
+    }),
+  };
+}
+export type DeveloperMode = ReturnType<typeof openDeveloperMode>;
