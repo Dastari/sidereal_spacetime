@@ -61,6 +61,7 @@ import { itemDefinitions } from "./item-definitions";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
+import { shipMotionOf } from "./ship-motion";
 export {
   ownTractorBeamLinkProjection,
   visibleTractorBeamLinkProjection,
@@ -177,9 +178,7 @@ function resolveActorPose(
   const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
   const deck = loc ? ctx.db.constructionDeck?.id.find(loc.deckId) : undefined;
   const admission = ctx.db.worldAdmission?.characterId.find(actor.id);
-  const motion = actor.shipId
-    ? ctx.db.shipWorldMotion?.shipId.find(actor.shipId)
-    : undefined;
+  const motion = actor.shipId ? shipMotionOf(ctx.db, actor.shipId) : undefined;
   return {
     mode: "aboard",
     systemId: admission?.systemId ?? motion?.systemId ?? "",

@@ -13,6 +13,7 @@ import {
 } from "./kit/display";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
+import { createSelect } from "./kit/choices/select";
 import { createWindowManager } from "./window-manager";
 
 export type FactionRow = {
@@ -75,6 +76,7 @@ export function createDiplomacy(
     page.scrollTo({ y: 0 });
     list.scrollTo({ y: 0 });
   }
+  const picker = createSelect(ui, "faction-choice");
   const choose = (id: string) => {
     selected = id;
     draft = undefined;
@@ -87,14 +89,14 @@ export function createDiplomacy(
       h = ui.pointerType === "touch" ? 44 : 38;
     const each = (r.w - gap * (rows.length - 1)) / rows.length;
     if (each < 118)
-      ui.select(
-        "faction-choice",
-        "Faction",
-        rows.map((f) => f.id),
-        row.id,
+      picker.draw(
         { ...r, h },
-        choose,
-        { format: (id) => rows.find((f) => f.id === id)?.name ?? id },
+        {
+          label: "Faction",
+          options: rows.map((f) => ({ value: f.id, label: f.name })),
+          value: row.id,
+          change: choose,
+        },
       );
     else
       rows.forEach((f, i) =>
@@ -365,7 +367,7 @@ export function createDiplomacy(
 const ID = "diplomacy";
 export function createFactionWindow(ui: CanvasUI, actions: FactionActions) {
   const panel = createDiplomacy(ui, actions, close);
-  const manager = createWindowManager(ui, { layout: "free" });
+  const manager = createWindowManager(ui);
   let open = false;
   function close() {
     open = false;

@@ -4,11 +4,7 @@ import {
   MEDICAL_MARK_SHARE,
   MEDICAL_MINT,
 } from "@sidereal/content/station-medical-mark";
-import type {
-  StationPlan,
-  StationPoint,
-  StationRect,
-} from "@sidereal/content/station-plan";
+import type { StationPlan } from "@sidereal/content/station-plan";
 import {
   berthCode,
   codeFrom,
@@ -22,12 +18,20 @@ import {
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
 import { drawSegmented } from "./kit/choices/toggles";
-import { prefersReducedMotion, pushControl } from "./kit/data/interaction";
+import { clamp, prefersReducedMotion } from "./kit/data/interaction";
 import { drawRowContent } from "./kit/data/list-row";
+import {
+  createMapView,
+  type MapArea,
+  type MapLine,
+  type MapMark,
+  type MapScene,
+  type MapView,
+} from "./kit/data/map-view";
 import { createVirtualList } from "./kit/data/virtual-list";
 import { drawButton } from "./kit/display/button";
-import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { alpha, chamfer, drawText, textWidth } from "./kit/display/text";
+import { drawIcon } from "./kit/display/icon";
+import { alpha, chamfer, drawText } from "./kit/display/text";
 import { drawSearchBox } from "./kit/forms/text-fields";
 import type { Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
@@ -130,19 +134,87 @@ export function guideSteps(plan: StationPlan, guide: StationGuide): string[] {
   return steps;
 }
 
-/** Same scale on every deck, so rooms stay put when the deck changes. */
-export function mapFit(r: Rect, plan: StationPlan, wing: string) {
+/** One deck of a wing for the map part. Every deck has the same bounds, so
+ * rooms stay put when the deck changes. */
+export function deckScene(plan: StationPlan, wing: string, deck: number) {
+  const color = new Map(plan.districts.map((d) => [d.id, d.color]));
+  const shown = plan.rooms.filter(
+    (room) => room.deck === deck && room.wing === wing && room.kind !== "void",
+  );
+  const known = new Set(shown.map((room) => room.id));
+  const areas = shown.map((room): MapArea => {
+    const [x0, y0, x1, y1] = room.rect,
+      open = room.access === "public",
+      code = shortCode(room);
+    return {
+      id: room.id,
+      name: room.name,
+      short: open ? code : undefined,
+      label: `${room.name}, ${code}`,
+      tone: open ? "open" : "quiet",
+      color: open ? color.get(room.district) : undefined,
+      press: open,
+      loops: [
+        [
+          [x0, y0],
+          [x1, y0],
+          [x1, y1],
+          [x0, y1],
+        ],
+      ],
+    };
+  });
+  const doors = plan.doors
+    .filter((d) => d.deck === deck && d.wing === wing && d.kind !== "window")
+    .map(({ at: [x, y], axis, width, kind }, i): MapLine => {
+      const half = width / 2;
+      return {
+        id: `door-${i}`,
+        look: "door",
+        color: alpha(kind === "staff" ? palette.gold : palette.text, 0.75),
+        points:
+          axis === "x"
+            ? [
+                [x - half, y],
+                [x + half, y],
+              ]
+            : [
+                [x, y - half],
+                [x, y + half],
+              ],
+      };
+    });
+  const marks: MapMark[] = [
+    ...plan.links
+      .filter(
+        (link) =>
+          link.wing === wing &&
+          link.kind !== "hoist" &&
+          link.stops.some((stop) => stop.deck === deck),
+      )
+      .map((link): MapMark => ({
+        id: `link-${link.id}`,
+        at: middle(link.rect),
+        label: link.kind === "stair" ? "Stairs" : "Lift",
+        icon: link.kind === "stair" ? "list-ordered" : "chevrons-up-down",
+        color: palette.text,
+      })),
+    ...plan.berths
+      .filter(
+        (berth) =>
+          known.has(berth.room) && berth.wing === wing && berth.kind !== "eva",
+      )
+      .map((berth): MapMark => ({
+        id: `berth-${berth.id}`,
+        at: berth.at,
+        label: `Berth ${berth.id}`,
+        text: berth.id,
+        push: berth.normal,
+        size: 18,
+      })),
+  ];
   const { bounds } = plan.wings.find((w) => w.id === wing)!;
-  const [x0, y0, x1, y1] = bounds;
-  // Berth numbers stand outside the hull, the longest is "REFIT".
-  const scale = Math.min((r.w - 100) / (x1 - x0), (r.h - 60) / (y1 - y0));
-  return {
-    scale,
-    point: ([x, y]: StationPoint): StationPoint => [
-      r.x + r.w / 2 + (x - (x0 + x1) / 2) * scale,
-      r.y + r.h / 2 - (y - (y0 + y1) / 2) * scale,
-    ],
-  };
+  return { bounds, areas, lines: doors, marks } satisfies MapScene;
 }
 
 type Item = MapPlace | { heading: string; district: string };
@@ -169,8 +241,11 @@ export function createStationMap(
   let owner: CanvasUI | undefined;
   let deck: number | undefined,
     chosen: string | undefined,
-    query = "",
-    zoom = 1;
+    query = "";
+  let view: MapView | undefined,
+    scene: ReturnType<typeof deckScene> | undefined,
+    sceneKey = "",
+    wing = "";
   let ways: StationWays | undefined,
     places: MapPlace[] = [],
     items: Item[] = [],
@@ -224,234 +299,62 @@ export function createStationMap(
     chosen = room;
     guideKey = "";
     const target = room && ways?.rooms.get(room);
-    if (target) deck = target.deck;
+    if (target) {
+      deck = target.deck;
+      // Zoomed in, the place you ask about comes to the middle.
+      if (view && !view.fitted) view.focus(middle(target.rect));
+    }
     owner?.invalidate();
   };
 
-  function drawMap(
-    ui: CanvasUI,
-    r: Rect,
-    state: StationMapState,
-    shown: number,
-  ) {
+  function drawMap(r: Rect, state: StationMapState, shown: number) {
     const { plan, here } = state;
-    const c = ui.ctx;
-    const district = new Map(plan.districts.map((d) => [d.id, d]));
+    const key = `${plan.id}/${here.wing}/${shown}`;
+    if (sceneKey !== key) {
+      // Another wing has its own frame, so an old view would show nothing.
+      if (wing !== here.wing) view!.fit();
+      wing = here.wing;
+      sceneKey = key;
+      scene = deckScene(plan, here.wing, shown);
+    }
     const target = chosen ? ways!.rooms.get(chosen) : undefined;
-    const base = mapFit(r, plan, here.wing);
-    // Zoomed in, the place you ask about stays in the middle.
-    const focus: StationPoint =
-      target?.deck === shown ? middle(target.rect) : here.at;
-    const middleOf: StationPoint = [r.x + r.w / 2, r.y + r.h / 2];
-    const centre = zoom > 1 ? base.point(focus) : middleOf;
-    const scale = base.scale * zoom;
-    const point = (p: StationPoint): StationPoint => {
-      const [x, y] = base.point(p);
-      return [
-        middleOf[0] + (x - centre[0]) * zoom,
-        middleOf[1] + (y - centre[1]) * zoom,
-      ];
-    };
-    const boxOf = ([x0, y0, x1, y1]: StationRect): Rect => {
-      const [x, y] = point([x0, y1]);
-      return { x, y, w: (x1 - x0) * scale, h: (y1 - y0) * scale };
-    };
-    ui.scrollRegion(r, () => {
-      c.save();
-      c.fillStyle = palette.well;
-      c.fillRect(r.x, r.y, r.w, r.h);
-      const rooms = plan.rooms.filter(
-        (room) =>
-          room.deck === shown &&
-          room.wing === here.wing &&
-          room.kind !== "void",
-      );
-      for (const room of rooms) {
-        const b = boxOf(room.rect);
-        const color = district.get(room.district)!.color;
-        const open = room.access === "public";
-        const on = room.id === chosen,
-          over = ui.hover === `station-map-room-${room.id}`;
-        c.fillStyle = open
-          ? alpha(color, on ? 0.55 : over ? 0.42 : 0.24)
-          : alpha(palette.muted, 0.09);
-        c.fillRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
-        c.strokeStyle = open
-          ? alpha(color, on ? 1 : 0.7)
-          : alpha(palette.muted, 0.3);
-        c.lineWidth = on ? 2.5 : 1.2;
-        c.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
-        if (open)
-          pushControl(ui, {
-            id: `station-map-room-${room.id}`,
-            label: room.name,
-            rect: b,
-            a11y: {
-              role: "button",
-              label: `${room.name}, ${shortCode(room)}`,
-              selected: on,
-            },
-            action: () => select(room.id),
-          });
-      }
-      // Doorways are gaps in the outlines.
-      for (const door of plan.doors) {
-        if (
-          door.deck !== shown ||
-          door.wing !== here.wing ||
-          door.kind === "window"
-        )
-          continue;
-        const [x, y] = point(door.at),
-          w = Math.max(4, door.width * scale - 2);
-        c.fillStyle = door.kind === "staff" ? palette.gold : palette.text;
-        c.globalAlpha = 0.75;
-        if (door.axis === "x") c.fillRect(x - w / 2, y - 1.5, w, 3);
-        else c.fillRect(x - 1.5, y - w / 2, 3, w);
-        c.globalAlpha = 1;
-      }
-      for (const link of plan.links)
-        if (
-          link.wing === here.wing &&
-          link.kind !== "hoist" &&
-          link.stops.some((s) => s.deck === shown)
-        ) {
-          const b = boxOf(link.rect),
-            size = Math.max(13, Math.min(22, 4 * scale));
-          const mark = {
-            x: b.x + b.w / 2 - size / 2,
-            y: b.y + b.h / 2 - size / 2,
-            w: size,
-            h: size,
-          };
-          c.fillStyle = palette.text;
-          c.fillRect(mark.x, mark.y, size, size);
+    const metre = 1 / view!.camera.scale,
+      width = clamp(metre, 3.5, 6),
+      size = clamp(4 * metre, 14, 22);
+    const way = (guide?.legs ?? [])
+      .filter((leg) => leg.deck === shown)
+      .map((leg, i): MapLine => ({
+        id: `way-${i}`,
+        look: "way",
+        color: palette.gold,
+        width,
+        points: leg.points,
+      }));
+    view!.draw(
+      r,
+      {
+        ...scene!,
+        lines: [...scene!.lines, ...way],
+        // Stairs and lifts shrink with the deck, so they never hide the rooms.
+        marks: scene!.marks.map((m) => (m.icon ? { ...m, size } : m)),
+        here: here.deck === shown ? { at: here.at } : undefined,
+      },
+      {
+        selected: chosen,
+        onSelect: select,
+        over: ({ pixel }) => {
+          if (target?.deck !== shown || target.id === here.room) return;
+          const [x, y] = pixel(middle(target.rect)),
+            size = 26;
           drawIcon(
-            ui,
-            mark,
-            link.kind === "stair" ? "list-ordered" : "chevrons-up-down",
-            {
-              color: "#0b1018",
-              tint: 0,
-            },
+            owner!,
+            { x: x - size / 2, y: y - size - 6, w: size, h: size },
+            "map-pin",
+            { color: palette.gold, glow: true },
           );
-        }
-      if (guide) drawWay(ui, guide, shown, point, scale);
-      // Names where they fit, else codes; they stay readable over the way.
-      for (const room of rooms) {
-        const b = boxOf(room.rect);
-        const short = shortCode(room);
-        const size = room.id === chosen ? 14 : 13;
-        const quiet = room.access !== "public";
-        const color = quiet ? palette.muted : palette.text;
-        const label =
-          textWidth(ui, room.name, size) + 8 < b.w && b.h > 18
-            ? room.name
-            : textWidth(ui, short, 12) + 4 < b.w && b.h > 14 && !quiet
-              ? short
-              : "";
-        if (label)
-          drawText(ui, label, b.x + b.w / 2, b.y + b.h / 2 - size * 0.6, {
-            size: label === short ? 12 : size,
-            color,
-            align: "center",
-          });
-      }
-      for (const berth of plan.berths) {
-        const room = plan.rooms.find((q) => q.id === berth.room)!;
-        if (
-          room.deck !== shown ||
-          berth.wing !== here.wing ||
-          berth.kind === "eva"
-        )
-          continue;
-        const [x, y] = point(berth.at);
-        const w = textWidth(ui, berth.id, 12) + 8;
-        const b = {
-          x: x + berth.normal[0] * (w / 2 + 3) - w / 2,
-          y: y - berth.normal[1] * 12 - 8,
-          w,
-          h: 16,
-        };
-        c.fillStyle = "#0b1018";
-        chamfer(ui, b, 4);
-        c.fill();
-        c.strokeStyle = palette.muted;
-        c.lineWidth = 1;
-        c.stroke();
-        drawText(ui, berth.id, b.x + w / 2, b.y + 1, {
-          size: 12,
-          align: "center",
-        });
-      }
-      if (here.deck === shown) drawHere(ui, point(here.at), r);
-      if (target?.deck === shown && target.id !== here.room) {
-        const [x, y] = point(middle(target.rect));
-        const size = 26;
-        drawIcon(
-          ui,
-          { x: x - size / 2, y: y - size - 6, w: size, h: size },
-          "map-pin",
-          {
-            color: palette.gold,
-            glow: true,
-          },
-        );
-      }
-      c.restore();
-    });
-  }
-  function drawWay(
-    ui: CanvasUI,
-    way: StationGuide,
-    shown: number,
-    point: (p: StationPoint) => StationPoint,
-    scale: number,
-  ) {
-    const c = ui.ctx;
-    for (const pass of ["edge", "line"] as const) {
-      c.beginPath();
-      for (const leg of way.legs) {
-        if (leg.deck !== shown) continue;
-        leg.points.forEach((p, i) => {
-          const [x, y] = point(p);
-          if (i) c.lineTo(x, y);
-          else c.moveTo(x, y);
-        });
-      }
-      c.lineJoin = c.lineCap = "round";
-      c.strokeStyle = pass === "edge" ? "#0b1018" : palette.gold;
-      c.lineWidth = pass === "edge" ? 8 : Math.max(3.5, Math.min(6, scale));
-      c.stroke();
-    }
-  }
-  function drawHere(ui: CanvasUI, [x, y]: StationPoint, r: Rect) {
-    const c = ui.ctx;
-    c.beginPath();
-    c.arc(x, y, 7, 0, Math.PI * 2);
-    c.fillStyle = palette.red;
-    c.fill();
-    c.strokeStyle = palette.text;
-    c.lineWidth = 2.5;
-    c.stroke();
-    if (!still()) {
-      // One slow ring; the frame is asked for only while the map is open.
-      const t = (performance.now() % 2400) / 2400;
-      c.beginPath();
-      c.arc(x, y, 8 + t * 14, 0, Math.PI * 2);
-      c.strokeStyle = alpha(palette.red, 0.8 * (1 - t));
-      c.lineWidth = 2;
-      c.stroke();
-      ui.wake(60);
-    }
-    const label = "You are here",
-      w = textWidth(ui, label, 14) + 16;
-    const left = x + 14 + w > r.x + r.w;
-    const b = { x: left ? x - 14 - w : x + 14, y: y - 12, w, h: 24 };
-    c.fillStyle = palette.red;
-    chamfer(ui, b, 6);
-    c.fill();
-    drawText(ui, label, b.x + 8, b.y + 4, { size: 14, color: "#0b1018" });
+        },
+      },
+    );
   }
 
   function drawDetail(ui: CanvasUI, r: Rect, state: StationMapState) {
@@ -536,50 +439,19 @@ export function createStationMap(
       ? { x: r.x, y: r.y + 44, w: r.w - side - 12, h: r.h - 44 }
       : { x: r.x, y: r.y + 44, w: r.w, h: Math.max(150, r.h * 0.38) };
     const bar = { x: map.x, y: r.y, w: map.w, h: 36 };
-    drawSegmented(
-      ui,
-      "station-map-deck",
-      { ...bar, w: bar.w - 88 },
-      {
-        label: "Deck",
-        value: String(shown),
-        options: decks.map((d) => ({
-          value: String(d),
-          label:
-            bar.w > 420 && d === here.deck ? `Deck ${d} · you` : `Deck ${d}`,
-        })),
-        change: (value) => {
-          deck = Number(value);
-          ui.invalidate();
-        },
+    drawSegmented(ui, "station-map-deck", bar, {
+      label: "Deck",
+      value: String(shown),
+      options: decks.map((d) => ({
+        value: String(d),
+        label: bar.w > 420 && d === here.deck ? `Deck ${d} · you` : `Deck ${d}`,
+      })),
+      change: (value) => {
+        deck = Number(value);
+        ui.invalidate();
       },
-    );
-    const icons: [string, KitIcon, string, number][] = [
-      ["out", "zoom-out", "Show less detail", zoom / 2],
-      ["in", "zoom-in", "Show more detail", zoom * 2],
-    ];
-    icons.forEach(([id, icon, label, next], i) =>
-      ui.button(
-        `station-map-zoom-${id}`,
-        label,
-        { x: bar.x + bar.w - 80 + i * 42, y: bar.y, w: 38, h: 36 },
-        () => {
-          zoom = next;
-          ui.invalidate();
-        },
-        {
-          disabled: next < 1 || next > 4,
-          content: ({ style }) =>
-            drawIcon(
-              ui,
-              { x: bar.x + bar.w - 71 + i * 42, y: bar.y + 8, w: 20, h: 20 },
-              icon,
-              { color: style.interactive ? palette.text : palette.muted },
-            ),
-        },
-      ),
-    );
-    drawMap(ui, map, state, shown);
+    });
+    drawMap(map, state, shown);
     const x = wide ? r.x + r.w - side : r.x,
       top = wide ? r.y : map.y + map.h + 10,
       detail = Math.min(196, Math.max(150, r.h * 0.3));
@@ -696,7 +568,16 @@ export function createStationMap(
     if (manager && owner === ui) return;
     manager?.closeContextMenu();
     owner = ui;
-    manager = createWindowManager(ui, { layout: "free" });
+    manager = createWindowManager(ui);
+    view = createMapView(ui, "station-map", {
+      label: "Station map",
+      limits: [0.04, 4],
+      // Berth numbers stand outside the hull; the longest is "REFIT".
+      margin: [50, 30],
+      side: 34,
+      areaId: (room) => `station-map-room-${room}`,
+      reducedMotion: still,
+    });
     list = createVirtualList<Item>(ui, "station-map-places", {
       label: "Places",
       reducedMotion: still,

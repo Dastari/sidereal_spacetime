@@ -80,6 +80,7 @@ import { shipsActivelyDocked } from "./eva-docking";
 import { effectsOf } from "./progression";
 import { rememberedSight, saveSight } from "./scanner-sight";
 import { drivesOf } from "./ship-running";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -922,7 +923,7 @@ export function stepPlatformDefense(
   hostile: (targetShipId: string) => boolean,
 ) {
   const { db } = ctx;
-  const source = db.shipWorldMotion.shipId.find(shipId);
+  const source = shipMotionOf(db, shipId);
   if (
     !source ||
     db.station.shipId.find(shipId)?.occupantId ||
@@ -957,7 +958,7 @@ export function stepPlatformDefense(
   const nearby: (typeof source)[] = [];
   const targets: { target: typeof source; distance: number }[] = [];
   let count = 0;
-  for (const row of db.shipWorldMotion.by_system.filter(source.systemId)) {
+  for (const row of shipMotionsIn(db, source.systemId)) {
     if (++count > SHARED_SYSTEM_MAX_SHIPS) return;
     if (row.shipId === shipId || row.systemId !== source.systemId) continue;
     nearby.push(row);
@@ -1580,20 +1581,20 @@ export function ownScannerContacts(ctx: ReadContext) {
 /** World step, after the contacts were measured: what the scanners of ships with players aboard
  * have in sight. Ships that nobody else is near have none. */
 export function syncScannerSight(ctx: Pick<Context, "db">) {
-  const { spaceContacts, scannerSight, shipWorldMotion } = ctx.db;
+  const { spaceContacts, scannerSight } = ctx.db;
   if (!spaceContacts || !scannerSight) return;
   const left = new Set([...scannerSight.iter()].map((row) => row.observerId));
   for (const { observerId, shipsJson } of [...spaceContacts.iter()]) {
     const ids = JSON.parse(shipsJson) as string[];
     if (ids.length < 2) continue;
-    const source = shipWorldMotion.shipId.find(observerId);
+    const source = shipMotionOf(ctx.db, observerId);
     const rig = source && readShipArmament(ctx, observerId);
     const scanners = rig?.arcs.filter(
       (arc) => arc.rangeM > 0 && rig.installed(arc.mount)?.sensor,
     );
     if (!source || !rig || !scanners?.length) continue;
     const others = ids.flatMap((id) => {
-      const row = id !== observerId && shipWorldMotion.shipId.find(id);
+      const row = id !== observerId && shipMotionOf(ctx.db, id);
       return row ? [row] : [];
     });
     saveSight(ctx.db, source, others, rig.doc, scanners);
@@ -1701,7 +1702,7 @@ export function ownScannerPlot(ctx: ReadContext) {
   }
   const echoes = [];
   let count = 0;
-  for (const row of ctx.db.shipWorldMotion.by_system.filter(source.systemId)) {
+  for (const row of shipMotionsIn(ctx.db, source.systemId)) {
     if (++count > SHARED_SYSTEM_MAX_SHIPS) return [];
     if (
       Math.hypot(row.x - source.x, row.y - source.y) <=
