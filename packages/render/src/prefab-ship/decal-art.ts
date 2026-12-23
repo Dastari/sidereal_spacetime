@@ -1,6 +1,6 @@
 /**
  * Decal masks for prefab ships (docs/shipyard_player_builder_design.md §12.4): white alpha masks
- * drawn on a 2D canvas (text, and procedural emblems: planet ring, skull, crystal, gear). One mask
+ * drawn on a 2D canvas (text, and procedural emblems: planet ring, skull, crystal, gear, lamp, eclipse). One mask
  * serves every theme; the ink colour is applied by the material.
  */
 import type { EmblemId } from "@sidereal/content/ship-prefab";
@@ -123,6 +123,69 @@ function gear(ctx: Ctx, cx: number, cy: number, r: number) {
   ctx.restore();
 }
 
+/** A lit lamp, its two beams and a row of checks under it. */
+function lamp(ctx: Ctx, cx: number, cy: number, r: number) {
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + s * r * 0.44, cy - r * 0.4);
+    ctx.lineTo(cx + s * r, cy - r * 0.72);
+    ctx.lineTo(cx + s * r, cy + r * 0.24);
+    ctx.lineTo(cx + s * r * 0.44, cy - r * 0.08);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const disc = (radius: number) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy - r * 0.24, r * radius, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  disc(0.36);
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-out";
+  disc(0.22);
+  ctx.restore();
+  disc(0.11);
+  for (let i = 0; i < 8; i++)
+    ctx.fillRect(
+      cx + r * (i * 0.2 - 0.8),
+      cy + r * (0.44 + (i % 2) * 0.2),
+      r * 0.2,
+      r * 0.2,
+    );
+}
+
+/** The planet and its ring, unlit: the lower half of the globe, a ring that is open at its high end
+ * and one mark straight below. */
+function eclipse(ctx: Ctx, cx: number, cy: number, r: number) {
+  const tilt = (-20 * Math.PI) / 180;
+  ctx.save();
+  ctx.translate(cx, cy - r * 0.1);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.66, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.rotate(tilt);
+  // Clear the upper half, down to a gap under the front of the ring.
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 1.2);
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.125, r, r * 0.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.lineWidth = r * 0.12;
+  const gap = (24 * Math.PI) / 180;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, r * 0.3, 0, gap, Math.PI * 2 - gap);
+  ctx.stroke();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + r * 0.67);
+  ctx.lineTo(cx + r * 0.105, cy + r * 0.83);
+  ctx.lineTo(cx, cy + r * 0.99);
+  ctx.lineTo(cx - r * 0.105, cy + r * 0.83);
+  ctx.closePath();
+  ctx.fill();
+}
+
 /** Draw an emblem mask centred in the canvas. */
 export function drawEmblemMask(
   ctx: Ctx,
@@ -134,6 +197,14 @@ export function drawEmblemMask(
   ctx.fillStyle = "#fff";
   ctx.strokeStyle = "#fff";
   const r = Math.min(w, h) * 0.42;
-  const draw = { planet, skull, crystal, gear, none: () => undefined }[emblem];
+  const draw = {
+    planet,
+    skull,
+    crystal,
+    gear,
+    lamp,
+    eclipse,
+    none: () => undefined,
+  }[emblem];
   draw(ctx, w / 2, h / 2, r);
 }

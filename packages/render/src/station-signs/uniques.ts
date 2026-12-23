@@ -1,0 +1,70 @@
+import { UNIQUE_FACTIONS } from "@sidereal/content/faction-uniques";
+import { signTextScale } from "@sidereal/content/station-sign-text";
+import type { StationFacing } from "@sidereal/content/station-wayfinding";
+import type { UniquesRack } from "@sidereal/sim/station-armoury";
+import { FACTION_SIGNS } from "./faction-marks";
+import { board, boardFacings } from "./overhead";
+import { signColor, type SignQuads } from "./quads";
+
+const WIDTH_M = 1.88,
+  HEIGHT_M = 0.42,
+  /** Over the guns, no higher than the rack: a board on top would hide the row
+   * behind it from the camera. */
+  BOTTOM_M = 2.07,
+  OUT_M = 0.2;
+const INK = signColor("#0b0e13"),
+  TEXT = signColor("#f4f7fa"),
+  QUIET = signColor("#8a949f");
+
+/** Name and mark of the faction at the head of its rack in the armoury. */
+export function uniquesSign(
+  out: SignQuads,
+  { piece, faction }: UniquesRack,
+  floorZ: number,
+  view: StationFacing,
+) {
+  if (!boardFacings(piece.rotationDeg, view).includes(view)) return;
+  const turn = (piece.rotationDeg * Math.PI) / 180;
+  const sign = faction && FACTION_SIGNS[faction],
+    color = sign ? signColor(sign.color) : QUIET;
+  const page = board(
+    out,
+    [
+      piece.at[0] + Math.sin(turn) * OUT_M,
+      piece.at[1] - Math.cos(turn) * OUT_M,
+    ],
+    floorZ + BOTTOM_M,
+    WIDTH_M,
+    HEIGHT_M,
+    view,
+    color,
+  );
+  if (!faction || !sign) {
+    page.text("RESERVED", 0, -0.07, 0.14, QUIET, { align: "center", layer: 1 });
+    return;
+  }
+  const size = HEIGHT_M - 0.1,
+    x = -WIDTH_M / 2 + 0.09 + size / 2;
+  page.mark("round", x, 0, size, size, color, 1);
+  page.mark(`faction-${sign.emblem}`, x, 0, size * 0.86, size * 0.86, INK, 2);
+  // Names of two words take two lines, so that they are all read from afar.
+  const lines = UNIQUE_FACTIONS[faction].name.toUpperCase().split(" "),
+    cap = lines.length > 1 ? 0.125 : 0.19,
+    left = x + size / 2 + 0.1,
+    space = WIDTH_M / 2 - 0.1 - left;
+  const scale = Math.min(
+    ...lines.map(
+      (line) => signTextScale(line, cap, "label", space, 0.5) ?? 0.5,
+    ),
+  );
+  lines.forEach((line, i) =>
+    page.text(
+      line,
+      left,
+      ((lines.length - 1) / 2 - i) * 0.17 - (cap * scale) / 2,
+      cap * scale,
+      TEXT,
+      { layer: 1 },
+    ),
+  );
+}

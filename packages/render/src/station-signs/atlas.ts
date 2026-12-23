@@ -7,6 +7,11 @@ import {
   pictureStrokes,
 } from "@sidereal/content/station-neon-strokes";
 import {
+  drawFactionEmblem,
+  FACTION_MARKS,
+  type FactionMark,
+} from "./faction-marks";
+import {
   signCharacters,
   signFontMetrics,
   type SignFont,
@@ -40,7 +45,8 @@ export type SignMark =
   | "up"
   | "badge"
   | "medical"
-  | "glow";
+  | "glow"
+  | FactionMark;
 /** "stencil" is the label font with bridges cut in it, for codes in paint. */
 export type SignFace = SignFont | "stencil";
 export interface SignAtlas {
@@ -64,7 +70,7 @@ const MARK = 160,
   ICON = 128;
 
 /** Marks are drawn in a 100 x 100 box, y down. */
-const marks: Record<SignMark, (c: Paint) => void> = {
+const marks: Record<Exclude<SignMark, FactionMark>, (c: Paint) => void> = {
   solid: (c) => c.fillRect(-10, -10, 120, 120),
   round: (c) => {
     c.beginPath();
@@ -228,7 +234,10 @@ export function drawSignAtlas(c: Paint): SignAtlas {
     1 - py / SIZE,
   ];
   const found = new Map<string, UvRect>();
-  for (const [name, draw] of Object.entries(marks)) {
+  const factions = FACTION_MARKS.map(
+    (name) => [name, (c: Paint) => drawFactionEmblem(c, name)] as const,
+  );
+  for (const [name, draw] of [...Object.entries(marks), ...factions]) {
     const at = cell(MARK, MARK);
     c.save();
     c.beginPath();

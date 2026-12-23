@@ -10,11 +10,18 @@ import {
   type ArmouryEntry,
   type ArmouryLook,
 } from "@sidereal/content/gear-sets";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import {
+  UNIQUE_FACTIONS,
+  type UniqueFaction,
+} from "@sidereal/content/faction-uniques";
+import {
   placedShopPieces,
+  placesOn,
   type ShopPiece,
   type ShopPlace,
+  type ShopSlot,
 } from "@sidereal/content/station-shop-pieces";
 import {
   stationFixtureSize,
@@ -92,10 +99,79 @@ const hands = (goods: readonly ArmouryGood[]) => {
 /** Bays along a locker island, and how deep it is. */
 const ISLAND_BAYS = 4;
 
+/** Gun racks in this paint belong to the factions' Uniques. */
+const UNIQUES_PAINT = "fit:dark";
+/** Two columns of four guns lying on their side, under the sign of the faction.
+ * The board of the rack leans back. */
+const UNIQUES_SLOTS: readonly ShopSlot[] = [1.71, 1.37, 1.03, 0.69].flatMap(
+  (heightM) =>
+    [-0.465, 0.465].map((x) => ({
+      at: [x, -0.14 + (heightM - 0.69) * 0.072] as [number, number],
+      heightM,
+      turnDeg: 0,
+      box: [0.9, 0.33, 0.22] as [number, number, number],
+      hold: "flat" as const,
+    })),
+);
+export interface UniquesRack {
+  piece: ShopPiece;
+  /** Nobody yet: kept for a faction that is still to come. */
+  faction?: UniqueFaction;
+}
+/** One rack for each faction, in the order of the furniture list. */
+export function uniquesRacks(
+  furnish: StationFurnish,
+  room: string,
+): UniquesRack[] {
+  const painted = new Set(
+    (furnish.rooms[room] ?? [])
+      .filter(([name]) => name === "rack.gun")
+      .flatMap((row, i) =>
+        row[5] === UNIQUES_PAINT ? [`${room}/rack.gun-${i + 1}`] : [],
+      ),
+  );
+  const factions = Object.keys(UNIQUE_FACTIONS) as UniqueFaction[];
+  return placedShopPieces(furnish, room)
+    .pieces.filter(({ id }) => painted.has(id))
+    .map((piece, i) => ({ piece, faction: factions[i] }));
+}
+/** The biggest guns of a faction hang highest, where nothing stands before them. */
+function hangUniques(
+  racks: readonly UniquesRack[],
+  looks: readonly ArmouryLook[],
+) {
+  const cells = ({ entries }: ArmouryLook) => {
+    const d = inventoryDefinition(entries[0]!.items[0]!);
+    return d ? d.width * d.height : 0;
+  };
+  const spots: { place: ShopPlace; goods: ArmouryGood[] }[] = [];
+  const left = new Set(looks);
+  const good = ({ id, name, entries }: ArmouryLook, part: "all" | "none") => ({
+    id,
+    name,
+    entries,
+    part,
+  });
+  for (const { piece, faction } of racks) {
+    const places = placesOn(piece, UNIQUES_SLOTS);
+    looks
+      .filter((l) => l.faction === faction)
+      .sort((a, b) => cells(b) - cells(a))
+      .slice(0, places.length)
+      .forEach((look, i) => {
+        spots.push({ place: places[i]!, goods: [good(look, "all")] });
+        left.delete(look);
+      });
+  }
+  // Never lost: without a rack or a hook of its own, the last one takes it in.
+  for (const look of left) spots.at(-1)?.goods.push(good(look, "none"));
+  return spots;
+}
+
 /**
  * Give everything a place on the furniture of the armoury: one-of-a-kind guns
  * in cases of their own, other long guns on the racks, small things in the
- * islands, sets on figures. When something new does not fit any more, the last
+ * islands, sets on figures, a faction's Uniques on its own rack. When something new does not fit any more, the last
  * place of its kind takes it in without showing it.
  */
 export function stockArmoury(
@@ -103,8 +179,11 @@ export function stockArmoury(
   room: string,
   looks: readonly ArmouryLook[] = armouryLooks(),
 ): { place: ShopPlace; goods: ArmouryGood[] }[] {
-  const { places } = placedShopPieces(furnish, room);
+  const { places } = placedShopPieces(furnish, room),
+    racksOfFactions = uniquesRacks(furnish, room),
+    taken = new Set(racksOfFactions.map(({ piece }) => piece.id));
   const spots = places
+    .filter(({ piece }) => !taken.has(piece))
     // The far side of an island shows nothing: the camera never looks there.
     .filter((p) => p.kind !== "island" || Math.abs(p.rotationDeg % 360) < 1)
     .map((place) => ({ place, goods: [] as ArmouryGood[] }));
@@ -138,7 +217,8 @@ export function stockArmoury(
       });
     }
   };
-  const as = (kind: ArmouryLook["as"]) => looks.filter((l) => l.as === kind);
+  const as = (kind: ArmouryLook["as"]) =>
+    looks.filter((l) => l.as === kind && !l.faction);
   const long = as("long");
   const cases = of("wall-case"),
     racks = of("rack");
@@ -157,7 +237,13 @@ export function stockArmoury(
     true,
   );
   put(as("figure"), of("mannequin"));
-  return spots;
+  return [
+    ...spots,
+    ...hangUniques(
+      racksOfFactions,
+      looks.filter((l) => l.faction),
+    ),
+  ];
 }
 
 /** The furniture of the armoury that holds nothing yet. */
@@ -189,6 +275,9 @@ export function armouryOf(station: CompiledStation) {
   const wing = plan.wings.find(({ id }) => id === room.wing)!,
     pieces = new Map(
       placedShopPieces(furnish, room.id).pieces.map((p) => [p.id, p]),
+    ),
+    factions = new Map(
+      uniquesRacks(furnish, room.id).map((r) => [r.piece.id, r.faction]),
     );
   for (const { place, goods } of stockArmoury(furnish, room.id)) {
     if (!goods.length) continue;
@@ -202,7 +291,8 @@ export function armouryOf(station: CompiledStation) {
         : piece.size;
     const along = place.kind === "island" ? place.at[0] : piece.at[0],
       sideways = Math.abs(piece.rotationDeg % 180) === 90;
-    const old = crates.get(id);
+    const old = crates.get(id),
+      faction = factions.get(piece.id);
     const all = [...(old?.goods ?? []), ...goods.map((g) => ({ ...g, place }))];
     crates.set(id, {
       id,
@@ -212,7 +302,7 @@ export function armouryOf(station: CompiledStation) {
       wing,
       at: [along, piece.at[1]],
       half: sideways ? [d / 2, w / 2] : [w / 2, d / 2],
-      label: hands(all),
+      label: faction ? `${UNIQUE_FACTIONS[faction].name} Uniques` : hands(all),
       goods: all,
       entries: all.flatMap((g) => g.entries),
     });

@@ -27,6 +27,7 @@ import {
   type FloorPrint,
   type StationFloor,
 } from "@sidereal/sim/station-floor-signs";
+import { ARMOURY_ROOM, uniquesRacks } from "@sidereal/sim/station-armoury";
 import { stationFurnishTags } from "@sidereal/sim/station-furnish-signs";
 import { stationFixtureSize } from "@sidereal/sim/station-structure";
 import {
@@ -67,6 +68,7 @@ import {
 } from "./overhead";
 import { SignQuads } from "./quads";
 import { routeMap } from "./route-map";
+import { uniquesSign } from "./uniques";
 import { roofPrint, wallPrint } from "./walls";
 
 export type { SignDoorState } from "./overhead";
@@ -393,6 +395,9 @@ export function createStationSigns(
           view,
           !shutGates.has(gate.id),
         );
+    if (id === ARMOURY_ROOM && furnish)
+      for (const rack of uniquesRacks(furnish, id))
+        uniquesSign(out, rack, z, view);
     const standing = [
       ...boards
         .filter((spec) => spec.room === id)

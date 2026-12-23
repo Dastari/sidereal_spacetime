@@ -4,14 +4,20 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
+import {
+  factionUnique,
+  UNIQUE_FACTIONS,
+} from "@sidereal/content/faction-uniques";
 import { armouryLooks } from "@sidereal/content/gear-sets";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { placedShopPieces } from "@sidereal/content/station-shop-pieces";
 import { DRONE_TYPES } from "@sidereal/sim/drones";
 import {
   armouryOf,
   armourySpare,
   stockArmoury,
+  uniquesRacks,
 } from "@sidereal/sim/station-armoury";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
@@ -49,12 +55,49 @@ test("everything of the game stands in the armoury, once, and can be seen", () =
   expect(
     goods.flatMap((g) => g.entries.flatMap((e) => e.items)).sort(),
   ).toEqual(INVENTORY_DEFINITIONS.map((d) => d.id).sort());
-  expect(goods.filter((g) => g.part === "none")).toEqual([]);
-  expect(goods.map((g) => g.id).filter((id) => !models.has(id))).toEqual([]);
-  expect(DRONE_TYPES.filter((t) => !models.has(`drone:${t}`))).toEqual([]);
+  expect(
+    goods.filter((g) => g.part === "none").map((g) => g.id),
+    "No free place in the armoury for these. Add stands, lockers or racks in armoury() of " +
+      "scripts/art_library/station_furnish/rooms.py and run dress.py there",
+  ).toEqual([]);
+  expect(
+    [...goods.map((g) => g.id), ...DRONE_TYPES.map((t) => `drone:${t}`)].filter(
+      (id) => !models.has(id),
+    ),
+    "The armoury has no model of these yet. Whoever merges new items runs " +
+      "`npx tsx scripts/art_library/station_armoury/bake.ts` and packs the new goods.glb for CI " +
+      "(assets/ci/lfs-objects-r001.json); nothing has to change in the code",
+  ).toEqual([]);
   expect(armouryGoods(station, models)).toHaveLength(
     goods.length + DRONE_TYPES.length,
   );
+});
+
+test("each faction has its eight Uniques on one rack, and two racks are free", () => {
+  const racks = uniquesRacks(station.furnish!, "armoury"),
+    crates = armouryOf(station);
+  expect(racks).toHaveLength(Object.keys(UNIQUE_FACTIONS).length + 2);
+  for (const { piece, faction } of racks) {
+    const crate = crates.get(piece.id);
+    if (!faction) {
+      expect(crate).toBeUndefined();
+      continue;
+    }
+    expect(crate!.label).toBe(`${UNIQUE_FACTIONS[faction].name} Uniques`);
+    expect(crate!.entries).toHaveLength(8);
+    for (const { id } of crate!.entries)
+      expect(factionUnique(id)?.faction).toBe(faction);
+    // Each on a hook of its own.
+    expect(new Set(crate!.goods.map(({ place }) => place.slot)).size).toBe(8);
+  }
+});
+
+test("figures have places to spare for the next clothes", () => {
+  const stands = placedShopPieces(station.furnish!, "armoury").pieces.filter(
+      ({ kind }) => kind === "mannequin",
+    ).length,
+    figures = armouryLooks().filter(({ as }) => as === "figure").length;
+  expect(stands - figures).toBeGreaterThanOrEqual(6);
 });
 
 test("something new gets a place by itself, and is never lost when all is full", () => {
@@ -78,13 +121,16 @@ test("something new gets a place by itself, and is never lost when all is full",
 test("a gun has a shining back behind it, a free place a plate", () => {
   const spare = armourySpare(station),
     fittings = armouryFittings(station);
+  const signed = new Set(
+    uniquesRacks(station.furnish!, "armoury").map(({ piece }) => piece.id),
+  );
   expect(fittings.filter(({ id }) => id === "reserved")).toHaveLength(
-    spare.length,
+    spare.filter(({ id }) => !signed.has(id)).length,
   );
   const guns = new Set(
     [...armouryOf(station).values()].flatMap(({ goods }) =>
       goods
-        .filter(({ place }) => place.hold === "upright")
+        .filter(({ place }) => ["rack", "wall-case"].includes(place.kind))
         .map(({ place }) => place.piece),
     ),
   );
@@ -139,7 +185,7 @@ test("the room draws them all in a few meshes, within its share of triangles", (
   expect(meshes.length).toBeLessThanOrEqual(20);
   expect(
     meshes.reduce((sum, m) => sum + m.getTotalIndices() / 3, 0),
-  ).toBeLessThan(200_000);
+  ).toBeLessThan(260_000);
 });
 
 test("the models are asked for once, when the room is first seen", async () => {
