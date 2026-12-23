@@ -20930,6 +20930,18 @@
           "bytes": 3072328
         }
       ]
+    },
+    {
+      "path": "assets/ci/crew-anims-r002-lfs.tar.xz",
+      "bytes": 145968,
+      "sha256": "b4f47d0b16f5ab853efa84805a2c83a55d77bc6c6c28bf7b445011e64d3caf4b",
+      "status": "Crew animations for the first picture, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "42f08fc24b0ca4e3b7d2e3cc08247a1cb38d83b15a5eed3e103732bbbbe7ca24",
+          "bytes": 389968
+        }
+      ]
     }
   ]
 }
