@@ -9,9 +9,10 @@ import {
   type StageLayout,
 } from "@sidereal/render/character-stage-layout";
 import { uiTheme } from "@sidereal/ui/theme";
-import { createComponentGallery } from "./component-gallery";
+import { createKitGalleryWindow } from "./kit/gallery";
 import { createScrollArea } from "./kit/data/scroll-area";
 import {
+  clampLines,
   drawAddSlot,
   drawButton,
   drawCrewSlot,
@@ -34,10 +35,21 @@ import {
   createEntryEditor,
   randomLook,
 } from "./entry-editor";
-import { entryLayout, entryScale, type EntryLayout } from "./entry-layout";
+import {
+  entryLayout,
+  entryLoadingLayout,
+  entryScale,
+  type EntryLayout,
+  type EntryLoadingLayout,
+} from "./entry-layout";
+import {
+  drawLoadBar,
+  loadBarHeight,
+  loadPercent,
+} from "./kit/display/load-bar";
 import type { GlassMediaSource } from "./glass-media";
 import { vitalColors } from "./kit/charts/colors";
-import { drawMasthead, drawStages } from "./glass-controls";
+import { drawMasthead } from "./glass-controls";
 import { drawInventoryIcon } from "./inventory";
 import { contains, type Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
@@ -84,10 +96,7 @@ export type EntryState =
     }
   | {
       kind: "loading";
-      stage: string;
-      shipName: string;
       error: string;
-      awaitingShip: boolean;
       /** The connection dropped after the characters were on screen. */
       reconnecting?: boolean;
       /** Entering can still be called off. */
@@ -104,6 +113,18 @@ export type EntryState =
       accountName?: string;
     }
   | { kind: "world" };
+/** Between the lower edge of a name plate and that of its platform, in pixels of
+ * the painting. */
+const NAME_ABOVE_FLOOR = 26;
+export type EntryProgress = {
+  /** 0 to 1, over everything from sign-in to the first picture. */
+  fraction: number;
+  /** What happens now, in a few words. */
+  label: string;
+  detail?: string;
+  /** It takes so long that the player may want to start again. */
+  stuck?: boolean;
+};
 export type EntryActions = {
   readService?: () => CanvasServiceView | undefined;
   account?: () => void;
@@ -113,6 +134,8 @@ export type EntryActions = {
   enter: () => void;
   /** Leave the loading screen and return to the characters. */
   cancel?: () => void;
+  /** How far the way into the game is; read again for every picture. */
+  progress?: () => EntryProgress;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
   create: (name: string, look: CrewAppearance) => Promise<boolean>;
@@ -136,14 +159,6 @@ export type EntryCast = {
 };
 export const NEW_CHARACTER = "new-character";
 
-const phases: Record<string, string> = {
-  connecting: "Connecting to server",
-  ship: "Loading ship",
-  environment: "Loading environment",
-  crew: "Loading character",
-  equipment: "Loading equipped items",
-  finishing: "Rendering first frame",
-};
 const { colors } = uiTheme;
 const slotName = (slot: string) =>
   slot.replaceAll("-", " ").replace(/^./, (letter) => letter.toUpperCase());
@@ -159,7 +174,7 @@ export function createCanvasEntryUI(
     label:
       "Sidereal entry. F6 focuses controls. Tab moves between controls. Enter activates the focused control.",
   });
-  const gallery = createComponentGallery(ui, () => {
+  const gallery = createKitGalleryWindow(ui, () => {
     location.assign(location.pathname);
   });
   if (new URLSearchParams(location.search).get("ui") === "gallery")
@@ -436,6 +451,14 @@ export function createCanvasEntryUI(
       c.fillStyle = g;
       c.fillRect(0, Math.min(y0, y1), w, Math.abs(y1 - y0));
     };
+    if (state.kind === "loading") {
+      // The words under the character need a dark ground.
+      const edge = l.region.h,
+        from = edge - Math.min(90, h * 0.09);
+      shade(from, edge, 0, 1);
+      c.fillStyle = colors.background;
+      c.fillRect(0, edge - 1, w, h - edge + 1);
+    }
     if (l.shape === "tall") {
       shade(0, 70, 0.86, 0);
       const edge = l.region.h;
@@ -637,6 +660,8 @@ export function createCanvasEntryUI(
     const clip =
       l.shape === "tall" ? l.region : { x: 0, y: 0, w: ui.width, h: l.bar.y };
     const visible = l.free;
+    const behindBar = (r: Rect) =>
+      state.kind === "loading" && r.y + r.h > visible.y + visible.h + 9;
     ui.ctx.save();
     ui.ctx.beginPath();
     ui.ctx.rect(clip.x, clip.y, clip.w, clip.h);
@@ -681,10 +706,12 @@ export function createCanvasEntryUI(
         drawNamePlate(ui, r, {
           ...label,
           emphasis: spot.focus,
-          // Out of sight mid-move, where a plate would cross the arrow buttons.
-          opacity: live
-            ? spot.shown * Math.max(0, Math.abs(spot.focus * 4 - 2) - 1)
-            : 0,
+          // Out of sight mid-move, where a plate would cross the arrow buttons
+          // or the numbers of the loading bar.
+          opacity:
+            live && !behindBar(r)
+              ? spot.shown * Math.max(0, Math.abs(spot.focus * 4 - 2) - 1)
+              : 0,
         });
       }
     ui.ctx.restore();
@@ -1278,34 +1305,22 @@ export function createCanvasEntryUI(
     );
   }
 
-  /** Sign-in and loading: one card, everything behind it stays visible. */
-  function drawCard(
-    l: EntryLayout,
-    state: EntryState & { kind: "sign-in" | "loading" },
-  ) {
-    const login = state.kind === "sign-in";
+  /** Sign-in: one card, everything behind it stays visible. */
+  function drawCard(l: EntryLayout, state: EntryState & { kind: "sign-in" }) {
     const pad = l.shape === "short" ? 16 : 26;
     const w =
       l.shape === "tall"
         ? Math.min(460, ui.width - l.margin * 2)
         : Math.min(420, Math.max(l.left.w, 340));
-    const buttons = login
-      ? 1 + (state.development ? 1 : 0)
-      : (state.error ? 1 : 0) + (state.cancellable ? 1 : 0);
+    const buttons = 1 + (state.development ? 1 : 0);
     const lines = state.error
       ? Math.min(4, ui.wrap(state.error, w - pad * 2, 15, "body").length)
       : 0;
-    const h =
-      pad * 2 +
-      74 +
-      lines * 21 +
-      (lines ? 10 : 0) +
-      buttons * 54 +
-      (login ? 42 : state.error ? 0 : 34);
+    const h = pad * 2 + 74 + lines * 21 + (lines ? 10 : 0) + buttons * 54 + 42;
     const x = l.shape === "tall" ? (ui.width - w) / 2 : l.left.x;
     const y =
       l.shape === "tall"
-        ? Math.min(ui.height - h - 24, ui.height * (login ? 0.46 : 0.6))
+        ? Math.min(ui.height - h - 24, ui.height * 0.46)
         : l.shape === "short"
           ? Math.max(48, (ui.height - h) / 2 + 14)
           : Math.max(l.left.y, (ui.height - h) * 0.46);
@@ -1313,21 +1328,8 @@ export function createCanvasEntryUI(
     ui.panel(r, true);
     const ix = r.x + pad,
       iw = r.w - pad * 2;
-    const title = login
-      ? "Sign in"
-      : state.error
-        ? "Loading failed"
-        : state.reconnecting
-          ? "Reconnecting"
-          : state.shipName || "Loading game";
-    const message = login
-      ? "Continue with your Dastari account."
-      : state.reconnecting && !state.error
-        ? "Connection lost. Trying again."
-        : state.awaitingShip
-          ? "Loading your character"
-          : (phases[state.stage] ?? "Loading game");
-    drawText(ui, title, ix, r.y + pad - 4, {
+    const message = "Continue with your Dastari account.";
+    drawText(ui, "Sign in", ix, r.y + pad - 4, {
       size: 30,
       color: palette.text,
       width: iw,
@@ -1357,63 +1359,105 @@ export function createCanvasEntryUI(
       });
       cy += 54;
     };
-    if (login) {
-      button(
-        "sign-in",
-        state.pending
-          ? "Opening sign-in"
-          : state.ready
-            ? "Sign in"
-            : "Preparing sign-in",
-        actions.signIn,
-        {
-          variant: "primary",
-          disabled: !state.ready,
-          pending: state.pending || !state.ready,
-        },
-      );
-      if (state.development)
-        button("development", "Development character", actions.development, {
-          disabled: state.pending,
-        });
-      ui.paragraph(
-        "New here? You can register on the sign-in page.",
-        { x: ix, y: cy + 4, w: iw, h: 40 },
-        14,
-      );
-    } else {
-      if (state.error)
-        button("retry-loading", "Retry", actions.retry, {
-          variant: "primary",
-          icon: "rotate-ccw",
-        });
-      else {
-        const known = Object.keys(phases);
-        const at = known.indexOf(state.stage);
-        drawStages(
-          ui,
-          { x: ix, y: cy + 2, w: iw, h: 7 },
-          known,
-          state.awaitingShip || state.reconnecting ? "" : state.stage,
-          false,
-        );
-        if (!state.awaitingShip && !state.reconnecting && at >= 0)
-          ui.text(
-            `Step ${at + 1} of ${known.length}`,
-            ix,
-            cy + 16,
-            14,
-            palette.blue,
-            iw,
-          );
-        cy += 40;
-      }
-      if (state.cancellable)
-        button("cancel-loading", "Back", back, { icon: "chevron-left" });
-    }
+    button(
+      "sign-in",
+      state.pending
+        ? "Opening sign-in"
+        : state.ready
+          ? "Sign in"
+          : "Preparing sign-in",
+      actions.signIn,
+      {
+        variant: "primary",
+        disabled: !state.ready,
+        pending: state.pending || !state.ready,
+      },
+    );
+    if (state.development)
+      button("development", "Development character", actions.development, {
+        disabled: state.pending,
+      });
+    ui.paragraph(
+      "New here? You can register on the sign-in page.",
+      { x: ix, y: cy + 4, w: iw, h: 40 },
+      14,
+    );
     canvas.setAttribute(
       "aria-description",
-      `${title}. ${message}. ${state.error}`,
+      `Sign in. ${message}. ${state.error}`,
+    );
+  }
+
+  /** The way into the game: one bar under the character, for its whole length. */
+  function drawProgress(
+    l: EntryLoadingLayout,
+    state: EntryState & { kind: "loading" },
+  ) {
+    const now = actions.progress?.() ?? { fraction: 0, label: "Loading game" };
+    const { progress: r, compact } = l;
+    const stopped = !!state.error;
+    const buttons: [string, string, () => void, KitButtonOptions][] = [];
+    if (state.cancellable)
+      buttons.push(["cancel-loading", "Back", back, { icon: "chevron-left" }]);
+    if (stopped || now.stuck)
+      buttons.push([
+        "retry-loading",
+        "Retry",
+        actions.retry,
+        { variant: stopped ? "primary" : undefined, icon: "rotate-ccw" },
+      ]);
+    // In a low window the buttons stand beside the second line.
+    const bw = compact ? 104 : 150,
+      bh = compact ? 34 : 42,
+      gap = 12;
+    const row = buttons.length * (bw + gap) - gap;
+    drawLoadBar(
+      ui,
+      { x: r.x, y: r.y, w: r.w, h: loadBarHeight(compact) },
+      {
+        fraction: now.fraction,
+        label: stopped ? "Loading stopped" : now.label,
+        detail: stopped ? undefined : now.detail,
+        stopped,
+        compact,
+      },
+    );
+    if (stopped) {
+      const size = compact ? 13 : 15;
+      const w = compact ? r.w - row - 14 : r.w;
+      clampLines(ui, state.error, w, 2, size).lines.forEach((line, i) =>
+        drawText(
+          ui,
+          line,
+          compact ? r.x : r.x + r.w / 2,
+          r.y + (compact ? 45 : 101) + i * (size + 4),
+          { size, align: compact ? "left" : "center", width: w },
+        ),
+      );
+    }
+    buttons.forEach(([id, label, run, options], i) =>
+      drawButton(
+        ui,
+        id,
+        label,
+        {
+          x:
+            (compact ? r.x + r.w - row : r.x + (r.w - row) / 2) +
+            i * (bw + gap),
+          y: r.y + r.h - bh,
+          w: bw,
+          h: bh,
+        },
+        run,
+        { uppercase: true, ...options },
+      ),
+    );
+    // Told in steps of ten, so a screen reader is not kept talking.
+    canvas.setAttribute(
+      "aria-description",
+      stopped
+        ? `Loading stopped. ${state.error}`
+        : `${now.label}. ${Math.floor(loadPercent(now.fraction) / 10) * 10}%`,
     );
   }
 
@@ -1497,12 +1541,16 @@ export function createCanvasEntryUI(
       spread: Math.max(0.5, Math.min(1, l.free.w / (crew.w * scale))),
       platforms: Math.max(3, roster.length),
     });
+    // On a very wide screen the painting makes the character taller than the room
+    // above the loading bar. It then moves up until its name is clear of the bar.
+    const over = (subject.h * scale - l.free.h) / 2 - NAME_ABOVE_FLOOR * scale;
+    const up = state.kind === "loading" ? Math.max(0, over) : 0;
     layout.aim(
       { w: ui.width, h: ui.height },
       // The crew stands around the centre character, not around the plate's middle.
       fitPlate(
         l.region,
-        l.free,
+        { ...l.free, y: l.free.y - up },
         subject === crew ? { ...crew, x: 836 - crew.w / 2 } : subject,
       ),
     );
@@ -1514,11 +1562,17 @@ export function createCanvasEntryUI(
     if (state.kind === "world") return;
     stageArea = undefined;
     sync(state);
-    const l = entryLayout(
-      ui.width,
-      ui.height,
-      state.kind === "character" && mode !== "select",
-    );
+    const loading =
+      state.kind === "loading"
+        ? entryLoadingLayout(ui.width, ui.height)
+        : undefined;
+    const l =
+      loading ??
+      entryLayout(
+        ui.width,
+        ui.height,
+        state.kind === "character" && mode !== "select",
+      );
     const id = centreId(state);
     aim(l, state, id);
     drawBackdrop(l, state);
@@ -1531,9 +1585,9 @@ export function createCanvasEntryUI(
       drawBrand(l, "");
       if (state.kind === "loading") {
         drawStage(l, state, id);
+        drawProgress(loading!, state);
         if (!state.cancellable) drawSignOut(l);
-      }
-      drawCard(l, state);
+      } else drawCard(l, state);
       return;
     }
     const character = roster.find((c) => c.id === id);

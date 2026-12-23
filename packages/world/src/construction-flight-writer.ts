@@ -6,6 +6,7 @@ import {
   PREFAB_FLIGHT_DEFINITION,
   planPrefabConstructionFlight,
 } from "@sidereal/sim/prefab-flight";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 
 export type PrefabConstructionFlightPlan = ReturnType<
   typeof planPrefabConstructionFlight
@@ -26,14 +27,14 @@ export function insertQualifiedFlightPlan(
     throw Error("Owned qualified flight instance required");
   if (
     ctx.db.ship.id.find(plan.instanceId) ||
-    ctx.db.shipWorldMotion.shipId.find(plan.instanceId) ||
+    shipMotionOf(ctx.db, plan.instanceId) ||
     ctx.db.constructionFlightBinding.shipId.find(plan.instanceId)
   )
     throw Error("Flight already installed");
   // Explicit-at trusted prefab placements must obey the same capacity as reserveBerth.
   // Every canonical motion insertion is either this writer or joinSharedSystem's berth path.
   let admitted = 0;
-  for (const _ of ctx.db.shipWorldMotion.by_system.filter(plan.motion.systemId))
+  for (const _ of shipMotionsIn(ctx.db, plan.motion.systemId))
     if (++admitted >= SHARED_SYSTEM_MAX_SHIPS)
       throw Error("Shared contact island is full");
   const ids = [

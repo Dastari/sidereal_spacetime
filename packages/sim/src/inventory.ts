@@ -249,6 +249,28 @@ export function placeInventoryItem(
   );
   return result.items;
 }
+/**
+ * Where a thing may go when the player has not chosen a place: the worn pack,
+ * the pockets, then any other worn bag. Never a bag that is packed inside
+ * another one: whoever looks for the thing would not find it (#652).
+ */
+export function automaticStorage(
+  { items, containers }: InventorySnapshot,
+  pocketsId: string | undefined,
+): string[] {
+  const worn = new Map(
+    items.filter((i) => i.equipmentSlot).map((i) => [i.id, i.equipmentSlot]),
+  );
+  const rank = (c: GridContainer) =>
+    worn.get(c.parentItemId) === "back" ? 0 : c.id === pocketsId ? 1 : 2;
+  return containers
+    .filter(
+      (c) =>
+        c.kind === "grid" && (c.id === pocketsId || worn.has(c.parentItemId)),
+    )
+    .sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1))
+    .map((c) => c.id);
+}
 /** Finds a legal complete move, including payload/nesting/carry checks. */
 export function firstInventoryPlacement(
   snapshot: InventorySnapshot,

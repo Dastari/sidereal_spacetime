@@ -1,0 +1,688 @@
+import { drawGlassFocusRing } from "../../glass-focus";
+import type { Rect } from "../../layout";
+import type { CanvasKey, CanvasUI } from "../../toolkit";
+import { palette } from "../../toolkit";
+import { drawIconButton } from "../display/button";
+import { drawIcon, type KitIcon } from "../display/icon";
+import { alpha, chamfer, drawText, textWidth } from "../display/text";
+import {
+  clamp,
+  ownsKeyboard,
+  prefersReducedMotion,
+  pushControl,
+  targetSize,
+} from "./interaction";
+
+/** Metres in one flat frame, +X east and +Y north. */
+export type MapPoint = readonly [x: number, y: number];
+/** The place in the middle of the view, and metres per pixel. */
+export interface MapCamera {
+  x: number;
+  y: number;
+  scale: number;
+}
+export interface MapArea {
+  readonly id: string;
+  /** Closed outlines. An outline inside another cuts a hole. */
+  readonly loops: readonly (readonly MapPoint[])[];
+  readonly color?: string;
+  /** open: a place people can go. quiet: shown, but not for them. hull and
+   * plate: the vessel around the places. */
+  readonly tone?: "open" | "quiet" | "hull" | "plate";
+  readonly name?: string;
+  /** Printed where the name has no room. */
+  readonly short?: string;
+  /** Spoken name. Left out, `name` is spoken. */
+  readonly label?: string;
+  readonly press?: boolean;
+}
+export interface MapLine {
+  readonly id: string;
+  readonly points: readonly MapPoint[];
+  readonly color: string;
+  readonly width?: number;
+  readonly dash?: readonly number[];
+  readonly dim?: boolean;
+  /** way: the route to walk, over everything but the names. door: a gap in a
+   * wall. under: beneath the other lines, for walls. */
+  readonly look?: "line" | "way" | "door" | "under";
+}
+export interface MapMark {
+  readonly id: string;
+  readonly at: MapPoint;
+  readonly label: string;
+  readonly icon?: KitIcon;
+  readonly text?: string;
+  readonly color?: string;
+  readonly size?: number;
+  /** The mark stands off its place this way, for a number outside a wall. */
+  readonly push?: MapPoint;
+  readonly press?: boolean;
+  /** At the other end of a line of the chosen mark. */
+  readonly linked?: boolean;
+}
+export interface MapScene {
+  /** What "show all" fits: west, south, east, north. */
+  readonly bounds: readonly [number, number, number, number];
+  /** Metres per square. Left out, there is no grid. */
+  readonly grid?: number;
+  readonly areas?: readonly MapArea[];
+  readonly lines?: readonly MapLine[];
+  readonly marks?: readonly MapMark[];
+  /** Marks that fall on each other step aside, each with a line to its place. */
+  readonly spread?: boolean;
+  /** Captions over the map, in pixels, that spread marks stay out of. */
+  readonly keepClear?: readonly Rect[];
+  readonly here?: {
+    readonly at: MapPoint;
+    readonly facing?: number;
+    readonly label?: string;
+  };
+}
+/** The view of this frame, for a caller that paints more than the scene. */
+export interface MapFrame {
+  readonly rect: Rect;
+  readonly camera: Readonly<MapCamera>;
+  readonly pixel: (p: MapPoint) => MapPoint;
+  readonly place: (x: number, y: number) => MapPoint;
+}
+export interface MapViewProps {
+  readonly selected?: string;
+  readonly onSelect?: (id: string) => void;
+  /** A press beside every mark and area, with the place under it. */
+  readonly onPlace?: (at: MapPoint, x: number, y: number) => void;
+  /** Right button, Enter, or a tap on a touch screen, which has no such button. */
+  readonly onMenu?: (at: MapPoint, x: number, y: number) => void;
+  /** Painted on the paper, under the scene. */
+  readonly under?: (frame: MapFrame) => void;
+  /** Painted over the scene. */
+  readonly over?: (frame: MapFrame) => void;
+  /** The caller's tools and labels cover these places. */
+  readonly tools?: false | { readonly bottom?: number };
+}
+
+type XY = { x: number; y: number };
+export const mapPixel = (v: MapCamera, r: Rect, p: XY) => ({
+  x: r.x + r.w / 2 + (p.x - v.x) / v.scale,
+  y: r.y + r.h / 2 - (p.y - v.y) / v.scale,
+});
+export const mapPlace = (v: MapCamera, r: Rect, p: XY) => ({
+  x: v.x + (p.x - r.x - r.w / 2) * v.scale,
+  y: v.y - (p.y - r.y - r.h / 2) * v.scale,
+});
+/** Zoom about one pixel, which keeps its place. */
+export function zoomCamera(
+  v: MapCamera,
+  r: Rect,
+  p: XY,
+  ratio: number,
+  limits: readonly [min: number, max: number],
+): MapCamera {
+  const anchor = mapPlace(v, r, p);
+  const scale = clamp(v.scale * ratio, limits[0], limits[1]);
+  const k = scale / v.scale;
+  return {
+    x: anchor.x + (v.x - anchor.x) * k,
+    y: anchor.y + (v.y - anchor.y) * k,
+    scale,
+  };
+}
+/** Between two views, with an even zoom about one fixed place. */
+export function easeCamera(
+  from: MapCamera,
+  to: MapCamera,
+  progress: number,
+): MapCamera {
+  const t = 1 - (1 - clamp(progress, 0, 1)) ** 3;
+  if (t === 1) return { ...to };
+  const scale = from.scale * (to.scale / from.scale) ** t;
+  const k =
+    to.scale === from.scale
+      ? t
+      : (scale - from.scale) / (to.scale - from.scale);
+  return {
+    scale,
+    x: from.x + k * (to.x - from.x),
+    y: from.y + k * (to.y - from.y),
+  };
+}
+
+/** The dark ground of every map. */
+export const MAP_PAPER = "#04101e";
+/** The middle of an outline's box, and its size in metres. */
+function extent(loops: MapArea["loops"]) {
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity;
+  for (const loop of loops)
+    for (const [x, y] of loop) {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+  return { x0, y0, x1, y1 };
+}
+
+/**
+ * One map for a ship's systems, a station's decks and a solar system. It pans
+ * and zooms, and it draws places, lines and marks in metres. It knows nothing
+ * of decks, wings or orbits: the caller chooses what to show, and turns every
+ * wing into the same frame first.
+ */
+export function createMapView(
+  ui: CanvasUI,
+  id: string,
+  options: {
+    readonly label: string;
+    /** Metres per pixel at the closest and the furthest view. */
+    readonly limits: readonly [min: number, max: number];
+    /** Pixels kept free around the scene when it is fitted, or beside it and
+     * above and below it. */
+    readonly margin?: number | readonly [x: number, y: number];
+    /** More of them on the right, where the zoom buttons stand. */
+    readonly side?: number;
+    /** Ids of the controls for places. Left out, they start with `id`. */
+    readonly areaId?: (id: string) => string;
+    readonly markId?: (id: string) => string;
+    readonly reducedMotion?: () => boolean;
+  },
+) {
+  const still = options.reducedMotion ?? prefersReducedMotion,
+    areaId = options.areaId ?? ((key: string) => `${id}-area-${key}`),
+    markId = options.markId ?? ((key: string) => `${id}-mark-${key}`);
+  let camera: MapCamera = { x: 0, y: 0, scale: 1 };
+  let box: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  let bounds: MapScene["bounds"] = [0, 0, 1, 1];
+  /** Fitted until someone moves the map, so a resize keeps it whole. */
+  let fitted = true;
+  let glide:
+    { at: number; from: MapCamera; to: MapCamera; ms: number } | undefined;
+  const [closest, furthest] = options.limits;
+
+  const whole = (): MapCamera => {
+    const [x0, y0, x1, y1] = bounds,
+      margin = options.margin ?? 24,
+      [padX, padY] = typeof margin === "number" ? [margin, margin] : margin,
+      side = options.side ?? 0;
+    const scale = clamp(
+      Math.max(
+        (x1 - x0) / Math.max(1, box.w - 2 * padX - side),
+        (y1 - y0) / Math.max(1, box.h - 2 * padY),
+      ),
+      closest,
+      furthest,
+    );
+    return {
+      x: (x0 + x1 + side * scale) / 2,
+      y: (y0 + y1) / 2,
+      scale,
+    };
+  };
+  const go = (to: MapCamera, ms = 180) => {
+    if (still() || !box.w) {
+      camera = to;
+      glide = undefined;
+    } else glide = { at: performance.now(), from: { ...camera }, to, ms };
+    ui.invalidate();
+  };
+  const pan = (dx: number, dy: number) => {
+    fitted = false;
+    glide = undefined;
+    camera = {
+      ...camera,
+      x: camera.x - dx * camera.scale,
+      y: camera.y + dy * camera.scale,
+    };
+    ui.invalidate();
+  };
+  const zoom = (
+    ratio: number,
+    at: XY = { x: box.x + box.w / 2, y: box.y + box.h / 2 },
+  ) => {
+    fitted = false;
+    const target = (glide?.to.scale ?? camera.scale) * ratio;
+    go(zoomCamera(camera, box, at, target / camera.scale, options.limits));
+  };
+  const fit = () => {
+    fitted = true;
+    go(whole(), 340);
+  };
+  const key = (e: CanvasKey) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !ownsKeyboard(ui)) return false;
+    const step = 60;
+    const moves: Record<string, () => void> = {
+      ArrowLeft: () => pan(step, 0),
+      ArrowRight: () => pan(-step, 0),
+      ArrowUp: () => pan(0, step),
+      ArrowDown: () => pan(0, -step),
+      "+": () => zoom(0.7),
+      "=": () => zoom(0.7),
+      "-": () => zoom(1 / 0.7),
+      Home: fit,
+      "0": fit,
+    };
+    const run = moves[e.key];
+    run?.();
+    return !!run;
+  };
+
+  function drawGrid(frame: MapFrame, metres: number) {
+    // Squares that would be too small to count merge into larger ones.
+    const step =
+      (metres * Math.max(1, Math.ceil((14 * camera.scale) / metres))) /
+      camera.scale;
+    const c = ui.ctx,
+      { rect: r } = frame,
+      [ox, oy] = frame.pixel([0, 0]);
+    const first = (from: number, origin: number) =>
+      from + ((((origin - from) % step) + step) % step);
+    c.strokeStyle = alpha(palette.line, 0.16);
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let x = first(r.x, ox); x < r.x + r.w; x += step) {
+      c.moveTo(x, r.y);
+      c.lineTo(x, r.y + r.h);
+    }
+    for (let y = first(r.y, oy); y < r.y + r.h; y += step) {
+      c.moveTo(r.x, y);
+      c.lineTo(r.x + r.w, y);
+    }
+    c.stroke();
+  }
+  function trace(frame: MapFrame, points: readonly MapPoint[]) {
+    points.forEach((p, i) => {
+      const [x, y] = frame.pixel(p);
+      if (i) ui.ctx.lineTo(x, y);
+      else ui.ctx.moveTo(x, y);
+    });
+  }
+  function drawArea(frame: MapFrame, area: MapArea, on: boolean) {
+    const c = ui.ctx,
+      tone = area.tone ?? "open",
+      vessel = tone === "hull" || tone === "plate";
+    const color =
+      area.color ??
+      (tone === "quiet" || tone === "plate" ? palette.muted : palette.blue);
+    const over = !!area.press && ui.hover === areaId(area.id);
+    c.beginPath();
+    for (const loop of area.loops) {
+      trace(frame, loop);
+      c.closePath();
+    }
+    c.fillStyle = alpha(
+      color,
+      vessel ? 0.2 : tone === "quiet" ? 0.09 : on ? 0.55 : over ? 0.42 : 0.24,
+    );
+    c.fill("evenodd");
+    c.strokeStyle = alpha(
+      color,
+      tone === "quiet" ? 0.3 : tone === "plate" ? 0.45 : on ? 1 : 0.7,
+    );
+    c.lineWidth = on ? 2.5 : vessel ? 1.7 : 1.2;
+    c.stroke();
+    if (!area.press) return;
+    const e = extent(area.loops);
+    const [x, y] = frame.pixel([e.x0, e.y1]);
+    pushControl(ui, {
+      id: areaId(area.id),
+      label: area.label ?? area.name ?? area.id,
+      rect: {
+        x,
+        y,
+        w: (e.x1 - e.x0) / camera.scale,
+        h: (e.y1 - e.y0) / camera.scale,
+      },
+      a11y: {
+        role: "button",
+        label: area.label ?? area.name ?? area.id,
+        selected: on,
+      },
+      action: () => props?.onSelect?.(area.id),
+      drag: pan,
+      drop: () => {},
+      key,
+      wheel,
+    });
+  }
+  function drawLine(frame: MapFrame, line: MapLine, edge = false) {
+    const c = ui.ctx;
+    c.beginPath();
+    trace(frame, line.points);
+    c.lineJoin = c.lineCap = "round";
+    c.globalAlpha = line.dim ? 0.55 : 1;
+    if (edge) {
+      c.strokeStyle = MAP_PAPER;
+      c.lineWidth = 8;
+      c.stroke();
+      c.globalAlpha = 1;
+      return;
+    }
+    c.setLineDash([...(line.dash ?? [])]);
+    c.strokeStyle = line.color;
+    c.lineWidth =
+      line.width ?? (line.look === "way" ? 4 : line.look === "door" ? 3 : 1.7);
+    c.stroke();
+    c.setLineDash([]);
+    c.globalAlpha = 1;
+  }
+  function drawName(frame: MapFrame, area: MapArea, on: boolean) {
+    if (!area.name && !area.short) return;
+    const e = extent(area.loops);
+    const w = (e.x1 - e.x0) / camera.scale,
+      h = (e.y1 - e.y0) / camera.scale,
+      size = on ? 14 : 13;
+    const text =
+      area.name && h > 18 && textWidth(ui, area.name, size) + 8 < w
+        ? area.name
+        : area.short && h > 14 && textWidth(ui, area.short, 12) + 4 < w
+          ? area.short
+          : "";
+    if (!text) return;
+    const [x, y] = frame.pixel([(e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2]);
+    drawText(ui, text, x, y - size * 0.6, {
+      size: text === area.name ? size : 12,
+      align: "center",
+      color: area.tone === "quiet" ? palette.muted : palette.text,
+    });
+  }
+
+  /** Every mark's box. Crowded marks look for the nearest free place. */
+  function placeMarks(frame: MapFrame, scene: MapScene) {
+    const taken: Rect[] = [...(scene.keepClear ?? [])];
+    const metre = 1 / camera.scale,
+      r = frame.rect;
+    return (scene.marks ?? []).map((mark) => {
+      const [ax, ay] = frame.pixel(mark.at);
+      const h = mark.size ?? clamp(metre * 0.85, 25, 34);
+      const w = mark.icon
+        ? h
+        : Math.max(h, textWidth(ui, mark.text ?? "", 13) + 10);
+      const [px, py] = mark.push ?? [0, 0];
+      const cx = ax + px * (w / 2 + 3),
+        cy = ay - py * (h / 2 + 3);
+      const at = (dx: number, dy: number): Rect => ({
+        x: clamp(cx - w / 2 + dx, r.x, Math.max(r.x, r.x + r.w - w)),
+        y: clamp(cy - h / 2 + dy, r.y, Math.max(r.y, r.y + r.h - h)),
+        w,
+        h,
+      });
+      const free = (q: Rect) =>
+        taken.every(
+          (t) =>
+            q.x >= t.x + t.w + 2 ||
+            t.x >= q.x + q.w + 2 ||
+            q.y >= t.y + t.h + 2 ||
+            t.y >= q.y + q.h + 2,
+        );
+      const inside =
+        ax >= r.x - w &&
+        ax <= r.x + r.w + w &&
+        ay >= r.y - h &&
+        ay <= r.y + r.h + h;
+      let spot: Rect = { x: cx - w / 2, y: cy - h / 2, w, h };
+      if (scene.spread && inside) {
+        spot = at(0, 0);
+        search: for (let ring = 0; ring <= 5; ring++)
+          for (let dy = -ring; dy <= ring; dy++)
+            for (let dx = -ring; dx <= ring; dx++) {
+              if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+              const test = at(dx * (w + 4), dy * (h + 4));
+              if (free(test)) {
+                spot = test;
+                break search;
+              }
+            }
+        taken.push(spot);
+      }
+      return { mark, spot, ax, ay, inside };
+    });
+  }
+  function drawMark(
+    { mark, spot, ax, ay }: ReturnType<typeof placeMarks>[number],
+    on: boolean,
+  ) {
+    const c = ui.ctx,
+      cx = spot.x + spot.w / 2,
+      cy = spot.y + spot.h / 2,
+      key = markId(mark.id);
+    const over = !!mark.press && ui.hover === key;
+    const color = mark.color ?? palette.blue;
+    if (!mark.push && Math.hypot(ax - cx, ay - cy) > 1) {
+      c.strokeStyle = on ? palette.text : alpha(palette.muted, 0.8);
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(ax, ay);
+      c.lineTo(cx, cy);
+      c.stroke();
+    }
+    chamfer(ui, spot, 5);
+    c.fillStyle = MAP_PAPER;
+    c.fill();
+    c.fillStyle = alpha(color, on ? 0.5 : over ? 0.34 : 0.16);
+    c.fill();
+    c.strokeStyle = on
+      ? palette.text
+      : over || mark.linked
+        ? color
+        : alpha(color, 0.65);
+    c.lineWidth = on || mark.linked ? 2 : 1;
+    c.stroke();
+    const ink = on || over ? palette.text : color;
+    if (mark.icon) {
+      const s = Math.round(spot.h * 0.64);
+      drawIcon(ui, { x: cx - s / 2, y: cy - s / 2, w: s, h: s }, mark.icon, {
+        color: ink,
+      });
+    } else if (mark.text)
+      drawText(ui, mark.text, cx, cy - 8, {
+        size: 13,
+        align: "center",
+        color: on || over ? palette.text : mark.color ? ink : palette.text,
+      });
+  }
+  function drawHere(frame: MapFrame, here: NonNullable<MapScene["here"]>) {
+    const c = ui.ctx,
+      [x, y] = frame.pixel(here.at),
+      r = frame.rect;
+    if (here.facing !== undefined) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(-here.facing);
+      c.beginPath();
+      c.moveTo(0, -17);
+      c.lineTo(6, -7);
+      c.lineTo(-6, -7);
+      c.closePath();
+      c.fillStyle = palette.red;
+      c.fill();
+      c.restore();
+    }
+    c.beginPath();
+    c.arc(x, y, 7, 0, Math.PI * 2);
+    c.fillStyle = palette.red;
+    c.fill();
+    c.strokeStyle = palette.text;
+    c.lineWidth = 2.5;
+    c.stroke();
+    if (!still()) {
+      // One slow ring. It asks for frames only while the map is on screen.
+      const t = (performance.now() % 2400) / 2400;
+      c.beginPath();
+      c.arc(x, y, 8 + t * 14, 0, Math.PI * 2);
+      c.strokeStyle = alpha(palette.red, 0.8 * (1 - t));
+      c.lineWidth = 2;
+      c.stroke();
+      ui.wake(60);
+    }
+    const label = here.label ?? "You are here",
+      w = textWidth(ui, label, 14) + 16;
+    const b = {
+      x: x + 14 + w > r.x + r.w ? x - 14 - w : x + 14,
+      y: y - 12,
+      w,
+      h: 24,
+    };
+    c.fillStyle = palette.red;
+    chamfer(ui, b, 6);
+    c.fill();
+    drawText(ui, label, b.x + 8, b.y + 4, { size: 14, color: MAP_PAPER });
+  }
+
+  let props: MapViewProps | undefined;
+  const wheel = (dy: number) => {
+    if (dy) zoom(1.4 ** clamp(dy / 100, -2, 2), ui.pointerPosition());
+    return true;
+  };
+  return {
+    get camera(): Readonly<MapCamera> {
+      return camera;
+    },
+    /** It shows the whole scene, and nobody moved it since. */
+    get fitted() {
+      return fitted;
+    },
+    /** A move is under way, so every frame must be painted. */
+    get moving() {
+      return !!glide;
+    },
+    zoom,
+    fit,
+    /** Move to a place. Without a scale the zoom stays. */
+    focus(at: MapPoint, scale = camera.scale, ms = 340) {
+      fitted = false;
+      go({ x: at[0], y: at[1], scale: clamp(scale, closest, furthest) }, ms);
+    },
+    /** Show this view at once, and glide on to another if one is given. */
+    start(from: MapCamera, to?: MapCamera, ms = 440) {
+      fitted = false;
+      camera = { ...from };
+      glide = undefined;
+      if (to && !still())
+        glide = { at: performance.now(), from: { ...from }, to, ms };
+      else if (to) camera = { ...to };
+      ui.invalidate();
+    },
+    draw(r: Rect, scene: MapScene, p: MapViewProps = {}) {
+      props = p;
+      box = r;
+      bounds = scene.bounds;
+      if (glide) {
+        const t = (performance.now() - glide.at) / glide.ms;
+        camera = easeCamera(glide.from, glide.to, t);
+        if (t >= 1) glide = undefined;
+        else ui.wake(60);
+      } else if (fitted) camera = whole();
+      const view = { ...camera };
+      const frame: MapFrame = {
+        rect: r,
+        camera: view,
+        pixel: ([x, y]) => [
+          r.x + r.w / 2 + (x - view.x) / view.scale,
+          r.y + r.h / 2 - (y - view.y) / view.scale,
+        ],
+        place: (x, y) => [
+          view.x + (x - r.x - r.w / 2) * view.scale,
+          view.y - (y - r.y - r.h / 2) * view.scale,
+        ],
+      };
+      const c = ui.ctx;
+      ui.scrollRegion(r, () => {
+        c.save();
+        c.fillStyle = MAP_PAPER;
+        c.fillRect(r.x, r.y, r.w, r.h);
+        pushControl(ui, {
+          id: `${id}-plot`,
+          label: options.label,
+          rect: r,
+          drag: pan,
+          // A pan must never also press what is under the pointer.
+          drop: () => {},
+          key,
+          wheel,
+          cursor: "grab",
+          action: (e) => e && p.onPlace?.(frame.place(e.x, e.y), e.x, e.y),
+          actionsOnActivate: !!p.onMenu,
+          context: (e) => {
+            // The keyboard names the plot's corner; the middle is what it shows.
+            const [x, y] =
+              e.x < r.x + r.w ? [e.x, e.y] : [r.x + r.w / 2, r.y + r.h / 2];
+            p.onMenu?.(frame.place(x, y), x, y);
+          },
+        });
+        if (scene.grid) drawGrid(frame, scene.grid);
+        p.under?.(frame);
+        const areas = scene.areas ?? [],
+          lines = scene.lines ?? [];
+        const chosen = areas.find((a) => a.id === p.selected);
+        for (const area of areas)
+          if (area !== chosen) drawArea(frame, area, false);
+        if (chosen) drawArea(frame, chosen, true);
+        // A way in pieces gets all its dark edge first, so no joint shows.
+        for (const look of ["under", "door", "line", "edge", "way"])
+          for (const line of lines)
+            if ((line.look ?? "line") === (look === "edge" ? "way" : look))
+              drawLine(frame, line, look === "edge");
+        for (const area of areas) drawName(frame, area, area === chosen);
+        const marks = placeMarks(frame, scene).filter((m) => m.inside);
+        marks.sort(
+          (a, b) =>
+            Number(a.mark.id === p.selected) - Number(b.mark.id === p.selected),
+        );
+        for (const placed of marks) {
+          const { mark, spot } = placed,
+            on = mark.id === p.selected,
+            key_ = markId(mark.id);
+          drawMark(placed, on);
+          if (!mark.press) continue;
+          pushControl(ui, {
+            id: key_,
+            label: mark.label,
+            rect: spot,
+            a11y: { role: "button", label: mark.label, selected: on },
+            action: () => p.onSelect?.(mark.id),
+            drag: pan,
+            drop: () => {},
+            key,
+            wheel,
+          });
+          if (ui.focus === key_ && ui.keyboard)
+            drawGlassFocusRing(ui, spot, { inset: -3 });
+        }
+        if (scene.here) drawHere(frame, scene.here);
+        p.over?.(frame);
+        c.restore();
+      });
+      if (p.tools !== false) {
+        const s = targetSize(ui, 34),
+          x = r.x + r.w - s - 10,
+          y = r.y + r.h - 10 - (p.tools?.bottom ?? 0);
+        const tools: [string, KitIcon, string, () => void, boolean][] = [
+          ["in", "zoom-in", "Zoom in", () => zoom(0.5), view.scale <= closest],
+          [
+            "out",
+            "zoom-out",
+            "Zoom out",
+            () => zoom(2),
+            view.scale >= furthest,
+          ],
+          ["fit", "fullscreen", "Show all", fit, false],
+        ];
+        tools.forEach(([name, icon, label, run, off], i) =>
+          drawIconButton(
+            ui,
+            `${id}-${name}`,
+            icon,
+            label,
+            { x, y: y - (tools.length - i) * (s + 4) + 4, w: s, h: s },
+            run,
+            { variant: "secondary", disabled: off },
+          ),
+        );
+      }
+      return frame;
+    },
+  };
+}
+export type MapView = ReturnType<typeof createMapView>;

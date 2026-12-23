@@ -1,0 +1,18 @@
+{
+  "schema": "sidereal.crew-anims.v1",
+  "revision": "anims-r001",
+  "status": "the same poses as the source",
+  "sourceRevision": "refit-r002",
+  "sourceSha256": "41afc89188f72aae36114590b257bd7245944827f639acd5f4194629026ffead",
+  "packs": {
+    "anim/crew-anims.glb": {
+      "sha256": "b5277a46abb1d7d70c96664ea3117d861781c404609865220c50a9531785853e",
+      "bytes": 3072328
+    }
+  },
+  "counts": {
+    "channels": 23424,
+    "kept": 6634,
+    "held": 2411
+  }
+}

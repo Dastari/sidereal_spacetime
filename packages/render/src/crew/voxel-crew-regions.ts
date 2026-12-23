@@ -413,3 +413,20 @@ export function createCrewRegionalLayers(meshes: readonly AbstractMesh[]) {
     },
   };
 }
+
+/** Keep only these regions of a garment. False when nothing of it is left. */
+export function cutToRegions(
+  meshes: readonly AbstractMesh[],
+  regions: readonly string[],
+) {
+  for (const mesh of meshes)
+    if (mesh instanceof Mesh) {
+      const indices = [...partitionCrewTriangles(mesh, true)]
+        .filter(([region]) => regions.includes(region))
+        .flatMap(([, bucket]) => bucket);
+      mesh.makeGeometryUnique();
+      if (!indices.length) mesh.setEnabled(false);
+      else mesh.setIndices(indices);
+    }
+  return meshes.some((mesh) => mesh.isEnabled(false) && mesh.getTotalIndices());
+}

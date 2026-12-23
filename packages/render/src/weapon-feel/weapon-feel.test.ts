@@ -11,6 +11,7 @@ import {
   BATON,
   defineLegend,
   flightSeconds,
+  swingFeel,
   WEAPON_FEEL_IDS,
   type HitMaterial,
   type WeaponFeel,
@@ -274,6 +275,26 @@ describe("the server's result", () => {
     ]);
     expect(heard.map((e) => e.kind)).toContain("charge");
     expect(heard.map((e) => e.kind)).not.toContain("casing");
+  });
+
+  it("gas leaves on both sides of any weapon that has vents or a cylinder", () => {
+    const pieces = (flash: object, base = "plasma.pistol") => {
+      const player = createFeelPlayer(scene, ship);
+      vi.spyOn(Math, "random").mockReturnValue(0.5);
+      player.shot(
+        shot(base, {
+          feel: defineLegend("legend.x", { base, over: { flash } }),
+        }),
+      );
+      const { core } = player.stats();
+      player.dispose();
+      return core;
+    };
+    const plain = pieces({ sideM: 0 });
+    expect(pieces({ sideM: 0.3 })).toBe(plain + 2);
+    expect(pieces({ sideM: 0, gap: { backM: 0.3, lengthM: 0.3 } })).toBe(
+      plain + 2,
+    );
   });
 
   it("a broken listener stops neither the effects nor other listeners", () => {
@@ -577,6 +598,16 @@ describe("stun gun, baton and grenade", () => {
     tick(40);
     expect(nearest).toBeGreaterThan(15);
     expect(nearest).toBeLessThan(40);
+  });
+  it("the blade lands when the baton does, in its own colour", () => {
+    const { player, heard, kinds } = listen();
+    const blade = swingFeel("legend-cb1-shearline")!;
+    player.swing({ ...close, shooterId: "a" }, blade);
+    tick(Math.ceil(BATON.contactS * 60) - 2);
+    expect(kinds()).toEqual(["swing"]);
+    tick(3);
+    expect(heard.at(-1)).toMatchObject({ kind: "impact", profile: BATON.id });
+    expect(blade.color).not.toBe(BATON.color);
   });
   it("a swing at nothing strikes nothing", () => {
     const { player, kinds } = listen();
