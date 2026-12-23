@@ -179,9 +179,7 @@ describe("details of things on a station", () => {
     const door = station.decks
         .get(2)!
         .openings.find(
-          (o) =>
-            /^sliding$/.test(o.kind) &&
-            o.rooms.every((r) => r),
+          (o) => /^sliding$/.test(o.kind) && o.rooms.every((r) => r),
         )!,
       id = stationThingId("door", door.id),
       state = (rows: object[]) =>
