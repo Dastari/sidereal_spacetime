@@ -593,6 +593,28 @@ describe("before and after the roster", () => {
       f.ui.dispose();
     }
   });
+  it.each(SIZES)(
+    "keeps the name clear of the loading bar at %i x %i",
+    (width, height) => {
+      const f = create(width, height, chosen(crew("a")), { stage: readyStage });
+      f.settle();
+      f.setUnpainted({ kind: "loading", error: "", cancellable: true });
+      f.actions.progress = () => ({ fraction: 0.34, label: "Loading" });
+      const clear = () => {
+        const name = f.text.find((t) => t.value === "Name a"),
+          number = f.text.find((t) => t.value === "34%")!;
+        if (name) expect(number.y - name.y).toBeGreaterThan(24);
+        return !!name;
+      };
+      do {
+        f.paint();
+        clear();
+      } while (f.ui.layout.moving);
+      expect(clear()).toBe(true);
+      expect(f.ui.layout.frameRect().y).toBeGreaterThanOrEqual(0);
+      f.ui.dispose();
+    },
+  );
   it("forgets drafts and characters after signing out", () => {
     const f = create(1366, 768, chosen(crew("a")));
     f.press("new-character");

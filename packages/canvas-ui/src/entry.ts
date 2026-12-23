@@ -113,6 +113,9 @@ export type EntryState =
       accountName?: string;
     }
   | { kind: "world" };
+/** Between the lower edge of a name plate and that of its platform, in pixels of
+ * the painting. */
+const NAME_ABOVE_FLOOR = 26;
 export type EntryProgress = {
   /** 0 to 1, over everything from sign-in to the first picture. */
   fraction: number;
@@ -657,6 +660,8 @@ export function createCanvasEntryUI(
     const clip =
       l.shape === "tall" ? l.region : { x: 0, y: 0, w: ui.width, h: l.bar.y };
     const visible = l.free;
+    const behindBar = (r: Rect) =>
+      state.kind === "loading" && r.y + r.h > visible.y + visible.h + 9;
     ui.ctx.save();
     ui.ctx.beginPath();
     ui.ctx.rect(clip.x, clip.y, clip.w, clip.h);
@@ -701,10 +706,12 @@ export function createCanvasEntryUI(
         drawNamePlate(ui, r, {
           ...label,
           emphasis: spot.focus,
-          // Out of sight mid-move, where a plate would cross the arrow buttons.
-          opacity: live
-            ? spot.shown * Math.max(0, Math.abs(spot.focus * 4 - 2) - 1)
-            : 0,
+          // Out of sight mid-move, where a plate would cross the arrow buttons
+          // or the numbers of the loading bar.
+          opacity:
+            live && !behindBar(r)
+              ? spot.shown * Math.max(0, Math.abs(spot.focus * 4 - 2) - 1)
+              : 0,
         });
       }
     ui.ctx.restore();
@@ -1534,12 +1541,16 @@ export function createCanvasEntryUI(
       spread: Math.max(0.5, Math.min(1, l.free.w / (crew.w * scale))),
       platforms: Math.max(3, roster.length),
     });
+    // On a very wide screen the painting makes the character taller than the room
+    // above the loading bar. It then moves up until its name is clear of the bar.
+    const over = (subject.h * scale - l.free.h) / 2 - NAME_ABOVE_FLOOR * scale;
+    const up = state.kind === "loading" ? Math.max(0, over) : 0;
     layout.aim(
       { w: ui.width, h: ui.height },
       // The crew stands around the centre character, not around the plate's middle.
       fitPlate(
         l.region,
-        l.free,
+        { ...l.free, y: l.free.y - up },
         subject === crew ? { ...crew, x: 836 - crew.w / 2 } : subject,
       ),
     );
