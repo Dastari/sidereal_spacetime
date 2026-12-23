@@ -8,7 +8,11 @@ import {
   type DroneConsoleState,
 } from "./drone-console";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
-import { drawStationLiftPanel, drawStationWayNotice } from "./station-lift";
+import {
+  drawStationLiftPanel,
+  drawStationStaffButton,
+  drawStationWayNotice,
+} from "./station-lift";
 
 const SCORES: DroneConsoleState["scores"] = [
   ["Sample one", true, 300, 66, 45, 3, 33.4, 31.3],
@@ -108,7 +112,8 @@ const lift: KitPage = {
   id: "lift",
   title: "Lift and doors",
   create: (ui) => {
-    let called = 1;
+    let called = 1,
+      shut = false;
     return ({ area }) =>
       drawSpecimens(ui, area, [
         {
@@ -143,7 +148,7 @@ const lift: KitPage = {
             for (const [i, notice] of (
               [
                 { kind: "staff-only" },
-                { kind: "locked" },
+                { kind: "no-power", way: "door" },
                 { kind: "gate", reasons: ["weapon-drawn"] },
               ] as const
             ).entries())
@@ -151,6 +156,22 @@ const lift: KitPage = {
                 ui,
                 { ...r, y: r.y + i * 66, h: 58 },
                 notice,
+              );
+          },
+        },
+        {
+          label: "What staff can press at a door and a gate",
+          height: 90,
+          draw: (r) => {
+            for (const [i, kind] of (["door", "gate"] as const).entries())
+              drawStationStaffButton(
+                ui,
+                { x: r.x, y: r.y + i * 50, w: 170, h: 40 },
+                { kind, id: "gallery", shut },
+                (_, next) => {
+                  shut = next;
+                  ui.invalidate();
+                },
               );
           },
         },

@@ -6,6 +6,9 @@ Reads the pinned refit animations and writes them as a revision of their own. A 
 is dropped; the client knows the rest pose from the same file (crew-clip-rest.ts). A track that holds one other value keeps
 one key. Every key that is left is byte for byte the authored one. Each clip keeps one track over its full length, because the
 length of a clip is read from its keys.
+
+A second, small file holds only the clips a body can need in its first picture. The client loads that one first and the whole
+file after it.
 """
 import argparse
 import hashlib
@@ -19,6 +22,12 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "refit-r002"
 REVISION = "anims-r001"
 FILE = "anim/crew-anims.glb"
+FIRST_REVISION = "anims-r002"
+FIRST_FILE = "anim/crew-anims-first.glb"
+# Standing, walking and sitting, with empty hands or any weapon, and the two rests outside a ship.
+FIRST = {"idle", "walk", "run", "sprint", "walk_back", "strafe_left", "strafe_right", "crouch_idle", "crouch_walk",
+         "sit", "sit_idle", "ZeroG_Prone", "Maglock_Idle"}
+FIRST_ARMED = (".idle_armed", ".walk_armed")
 RUNTIME = ROOT / "assets/runtime/crew"
 OUTPUT = ROOT / "packages/content/src/crew-anims.catalog.json"
 WIDTH = {"SCALAR": 1, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -38,7 +47,11 @@ def away(path, values, value):
     return 4 * np.arcsin(np.clip(chord / 2, 0, 1)).max()
 
 
-def slim(data):
+def is_first(name):
+    return name in FIRST or name.endswith(FIRST_ARMED)
+
+
+def slim(data, wanted=lambda name: True):
     size = struct.unpack_from("<I", data, 12)[0]
     doc, binary = json.loads(data[20:20 + size]), data[28 + size:]
 
@@ -67,7 +80,7 @@ def slim(data):
 
     counts = {"channels": 0, "kept": 0, "held": 0}
     animations = []
-    for clip in doc["animations"]:
+    for clip in filter(lambda clip: wanted(clip["name"]), doc["animations"]):
         end = max(float(read(s["input"])[-1, 0]) for s in clip["samplers"])
         rows = []
         for channel in clip["channels"]:
@@ -115,6 +128,10 @@ def main():
     check = parser.parse_args().check
     source = (RUNTIME / SOURCE / FILE).read_bytes()
     data, counts = slim(source)
+    first, _ = slim(source, is_first)
+    size = struct.unpack_from("<I", first, 12)[0]
+    clips = [clip["name"] for clip in json.loads(first[20:20 + size])["animations"]]
+    assert FIRST <= set(clips)
     catalog = json.dumps({
         "schema": "sidereal.crew-anims.v1",
         "revision": REVISION,
@@ -123,16 +140,20 @@ def main():
         "sourceSha256": hashlib.sha256(source).hexdigest(),
         "packs": {FILE: {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}},
         "counts": counts,
+        "first": {"revision": FIRST_REVISION, "file": FIRST_FILE, "sha256": hashlib.sha256(first).hexdigest(),
+                  "bytes": len(first), "clips": clips},
     }, indent=2) + "\n"
-    target = RUNTIME / REVISION / FILE
+    targets = {RUNTIME / REVISION / FILE: data, RUNTIME / FIRST_REVISION / FIRST_FILE: first}
     if check:
-        assert target.read_bytes() == data, "the animation file is not what this script makes"
+        for target, made in targets.items():
+            assert target.read_bytes() == made, f"{target.name} is not what this script makes"
         assert json.loads(OUTPUT.read_text()) == json.loads(catalog), "the catalogue is out of date"
     else:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        for target, made in targets.items():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(made)
         OUTPUT.write_text(catalog)
-    print(len(source), "->", len(data), counts)
+    print(len(source), "->", len(data), counts, "first", len(first))
 
 
 if __name__ == "__main__":

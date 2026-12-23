@@ -293,8 +293,35 @@ function openRoofs(plan: StationPlan) {
     });
 }
 
-/** Huge hangar numbers, and the station's name with its badge. */
-export function stationRoofPrints(plan: StationPlan): RoofPrint[] {
+/** Every rectangle that reaches as far as it can without touching a hole. */
+function largestWithout(
+  rect: StationRect,
+  holes: readonly StationRect[],
+): StationRect[] {
+  const hole = holes.find(
+    ([a, b, c, d]) => a < rect[2] && c > rect[0] && b < rect[3] && d > rect[1],
+  );
+  if (!hole) return [rect];
+  const [x0, y0, x1, y1] = rect,
+    [a, b, c, d] = hole;
+  return (
+    [
+      [x0, y0, a, y1],
+      [c, y0, x1, y1],
+      [x0, y0, x1, b],
+      [x0, d, x1, y1],
+    ] as StationRect[]
+  )
+    .filter(([p, q, r, s]) => r - p > 1 && s - q > 1)
+    .flatMap((part) => largestWithout(part, holes));
+}
+
+/** Huge hangar numbers, and the station's name with its badge. The name keeps
+ * off what is `taken` on a roof: codes, wing frame. */
+export function stationRoofPrints(
+  plan: StationPlan,
+  taken: readonly { room: string; rect: StationRect }[] = [],
+): RoofPrint[] {
   const roofs = openRoofs(plan);
   const out: RoofPrint[] = [];
   const fit = (
@@ -337,19 +364,26 @@ export function stationRoofPrints(plan: StationPlan): RoofPrint[] {
     });
     return true;
   };
-  const taken = new Set<string>();
+  const numbered = new Set<string>();
   for (const berth of plan.berths) {
     if (berth.kind !== "bay") continue;
     const roof = roofs.find((r) => r.room.id === berth.room)!;
     if (add("berth", `roof/${berth.id}`, berth.id, roof.room, roof.free, 0))
-      taken.add(berth.room);
+      numbered.add(berth.room);
   }
   // The name where it can be largest; the badge stands in front of it.
   const name = plan.name.toUpperCase();
   const best = roofs
-    .filter(({ room }) => !taken.has(room.id))
+    .filter(({ room }) => !numbered.has(room.id))
     .flatMap(({ room, free }) =>
-      free.map((f) => ({ room, f, cap: fit(name, f, 1.5).cap })),
+      free
+        .flatMap((f) =>
+          largestWithout(
+            f,
+            taken.filter((t) => t.room === room.id).map(({ rect }) => rect),
+          ),
+        )
+        .map((f) => ({ room, f, cap: fit(name, f, 1.5).cap })),
     )
     .sort((a, b) => b.cap - a.cap)[0];
   if (best) add("name", "roof/name", name, best.room, [best.f], 1.5);

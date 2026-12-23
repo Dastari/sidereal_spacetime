@@ -134,3 +134,27 @@ it("leaves the small name out where a shelf would hide it", () => {
     bare: true,
   });
 });
+
+it("moves the station's name off the codes on its roof", () => {
+  const nameOf = (taken?: Parameters<typeof stationRoofPrints>[1]) =>
+      stationRoofPrints(plan, taken).find((p) => p.kind === "name")!,
+    free = nameOf(),
+    [x, y] = free.at,
+    rect: [number, number, number, number] = [
+      x + free.width / 2 - 4,
+      y - 3,
+      x + free.width / 2 + 2,
+      y + 3,
+    ],
+    moved = nameOf([{ room: free.room, rect }]);
+  if (moved.room === free.room)
+    expect(
+      moved.at[0] + moved.width / 2 < rect[0] ||
+        moved.at[0] - moved.width / 2 > rect[2] ||
+        moved.at[1] + moved.depth / 2 < rect[1] ||
+        moved.at[1] - moved.depth / 2 > rect[3],
+    ).toBe(true);
+  expect(moved.cap).toBeLessThanOrEqual(free.cap);
+  // Codes on another roof change nothing.
+  expect(nameOf([{ room: "h1", rect }])).toEqual(free);
+});
