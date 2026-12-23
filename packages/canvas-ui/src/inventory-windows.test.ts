@@ -20,7 +20,7 @@ import {
   characterEquipmentFromInventory,
   INVENTORY_DEFINITIONS,
 } from "@sidereal/content/inventory";
-import { drawnGood } from "@sidereal/content/contraband";
+import { provision } from "@sidereal/content/provisions";
 import { itemModel } from "@sidereal/content/item-models";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -1099,7 +1099,7 @@ test("no item tooltip while dragging, nor after the drop until the pointer moves
 test("each shipped revision has a non-empty image crop, including legacy aliases", () => {
   // Food and drink are drawn in code (provision-icons.ts).
   const urls = new Set(
-    INVENTORY_DEFINITIONS.filter((d) => !drawnGood(d.id)).map(inventoryIconUrl),
+    INVENTORY_DEFINITIONS.filter((d) => !provision(d.id)).map(inventoryIconUrl),
   );
   expect(new Set(Object.keys(iconCrops))).toEqual(urls);
   for (const [left, top, right, bottom] of Object.values(iconCrops)) {

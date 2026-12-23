@@ -42,8 +42,8 @@ export function tradeBlock(
   if (view.closed) return view.closed;
   if (!offer.left) return "No more today";
   if (!view.sells) return offer.carried ? undefined : "None on you";
-  if (view.credits === undefined) return "Wallet unavailable";
-  return view.credits < offer.price ? "Not enough credits" : undefined;
+  if (view.balance === undefined) return "Wallet unavailable";
+  return view.balance < offer.price ? "Not enough credits" : undefined;
 }
 
 /** A slot in a machine, or a locker with a false back: one good, one button. */

@@ -5,10 +5,10 @@ import {
   type ContrabandView,
   createContrabandWindow,
 } from "./contraband-window";
+import { inventoryIconUrl } from "./inventory";
 import { itemDetails } from "./item-details";
 import { kitFixture } from "./kit/test-fixture";
 import { clockText, createLawWindow, type LawView } from "./law-window";
-import { drawProvisionIcon } from "./provision-icons";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -56,8 +56,8 @@ describe("a hidden place", () => {
   });
   it.each([
     [true, { connected: false }],
-    [true, { credits: 19 }],
-    [true, { credits: undefined }],
+    [true, { balance: 19 }],
+    [true, { balance: undefined }],
     [true, { closed: "Nothing here now" }],
     [true, { pending: true }],
     [true, { offers: sample(0, 0) }],
@@ -96,7 +96,7 @@ describe("the Common Watch", () => {
     expect(f.actions.answer.mock.calls).toEqual([["pay"], ["wait"]]);
   });
   it("always leaves the wait to who cannot pay", () => {
-    const f = law(3, { credits: 2 });
+    const f = law(3, { balance: 2 });
     f.click("law-pay");
     expect(f.actions.answer).not.toHaveBeenCalled();
     f.click("law-wait");
@@ -146,8 +146,9 @@ describe("the bottle", () => {
       ["Footprint", "1 × 2"],
     ]);
   });
-  it("has a picture drawn in code", () => {
-    const { ui } = kitFixture();
-    expect(drawProvisionIcon(ui, { x: 0, y: 0, w: 40, h: 80 }, ID)).toBe(true);
+  it("has a picture of its own model", () => {
+    expect(inventoryIconUrl(inventoryDefinition(ID)!)).toMatch(
+      /\/icons\/bilgefire\.png\?v=/,
+    );
   });
 });

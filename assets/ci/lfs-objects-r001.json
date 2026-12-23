@@ -25299,6 +25299,26 @@
           "bytes": 7814
         }
       ]
+    },
+    {
+      "path": "assets/ci/field-bottle-r001-lfs.tar.xz",
+      "bytes": 15040,
+      "sha256": "e9b79c9e91e5ecf8ace570ec541399e2dd15e0b94cc15922a8088cc3a32df950",
+      "status": "Bilgefire bottle and its picture (#718), approved by the owner on 2026-12-24; CI hydration only",
+      "objects": [
+        {
+          "sha256": "77c38915bf3f64d618eed2ee7793a49a8069b0430774523206ea3162855752be",
+          "bytes": 10709
+        },
+        {
+          "sha256": "7acd8206cbc2b7b7c620fff61086dbf7e2706f6c2d62ff8ab9f74f584bea908c",
+          "bytes": 30876
+        },
+        {
+          "sha256": "dcd7d32e8ccd16fac044f9f2c70ad0babd2c524e07accc68ec85e490c6e4317b",
+          "bytes": 16812
+        }
+      ]
     }
   ]
 }

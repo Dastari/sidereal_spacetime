@@ -37,6 +37,40 @@
       },
       "fixedGlow": true
     },
+    "item.bilgefire": {
+      "files": {
+        "lod0": {
+          "file": "field/bilgefire.glb",
+          "sha256": "7acd8206cbc2b7b7c620fff61086dbf7e2706f6c2d62ff8ab9f74f584bea908c",
+          "bytes": 30876,
+          "tris": 351
+        },
+        "lod1": {
+          "file": "field/bilgefire.lod1.glb",
+          "sha256": "dcd7d32e8ccd16fac044f9f2c70ad0babd2c524e07accc68ec85e490c6e4317b",
+          "bytes": 16812,
+          "tris": 155
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#434b56",
+        "metal": "#959da6",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "suit_primary": "#efe3c4",
+        "accent": "#b3261e",
+        "emit": "#ff8a1a",
+        "emit_b": "#ff7a10"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "plastic_dark",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
     "item.baton": {
       "class": "melee",
       "two_handed": false,

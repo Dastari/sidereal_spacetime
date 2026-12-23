@@ -19,7 +19,7 @@ const front = {
 } as const;
 /** A hidden place with local money. Nothing here reaches the game. */
 export function sampleContraband(ui: Redraw, sells: boolean) {
-  let credits = 180,
+  let balance = 180,
     left = 6,
     carried = sells ? 0 : 4;
   const view = (): ContrabandView => ({
@@ -28,7 +28,7 @@ export function sampleContraband(ui: Redraw, sells: boolean) {
     sign: sells ? "SECOND SLOT" : "FALSE BACK",
     icon: sells ? "bowl" : "door",
     accent: "amber",
-    credits,
+    balance,
     sells,
     offers: [{ definition: BOTTLE, price: sells ? 20 : 48, left, carried }],
   });
@@ -36,7 +36,7 @@ export function sampleContraband(ui: Redraw, sells: boolean) {
     view,
     actions: {
       trade(_: string, price: number) {
-        credits += sells ? -price : price;
+        balance += sells ? -price : price;
         carried += sells ? 1 : -1;
         left--;
         ui.invalidate();
@@ -56,7 +56,7 @@ export function sampleLaw(ui: Redraw, finds: number, waiting = false) {
     sign: stage === "done" ? "FREE TO GO" : "CONTRABAND",
     icon: "shield",
     accent: "cyan",
-    credits: 260,
+    balance: 260,
     waiting: stage === "waiting",
     goods: [{ definition: BOTTLE, count: 3 }],
     finds,

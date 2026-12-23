@@ -7,7 +7,8 @@ import { CHARACTER_COMPONENT_SETS } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
 import { factionUnique, type UniqueFaction } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
-import { drawnGood } from "./contraband";
+import { isContraband } from "./contraband";
+import { provision } from "./provisions";
 import { shipPart } from "./ship-part-items";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS } from "./weapons";
@@ -95,7 +96,7 @@ export interface ArmouryEntry {
 }
 /** Crated ship parts, food and contraband are goods, not gear to try. */
 export const isArmouryGear = ({ id }: InventoryDefinition) =>
-  !shipPart(id) && !drawnGood(id);
+  !shipPart(id) && !provision(id) && !isContraband(id);
 /** Each weapon, set, tool and ammunition type once. */
 export const ARMOURY_ENTRIES: readonly ArmouryEntry[] = (() => {
   const worn = GEAR_SETS.map((set): ArmouryEntry => {

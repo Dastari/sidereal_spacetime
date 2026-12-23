@@ -61,7 +61,7 @@ export function lawLines(view: LawView): readonly string[] {
 export function answerBlock(view: LawView, choice: LawAnswer) {
   if (!view.connected) return "Offline";
   if (!view.here) return "Go to Security or Arrivals";
-  if (choice === "pay" && (view.credits ?? 0) < view.fine)
+  if (choice === "pay" && (view.balance ?? 0) < view.fine)
     return "Not enough credits";
   return undefined;
 }

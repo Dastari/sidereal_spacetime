@@ -9,7 +9,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
-import { drawnGood } from "@sidereal/content/contraband";
+import { provision } from "@sidereal/content/provisions";
 import { stationFurnishKit } from "../station-furnish/game-furnish";
 
 const wardrobe = (d: InventoryDefinition) =>
@@ -47,7 +47,6 @@ const FOOD_COLORS: Readonly<Record<string, readonly [string, string]>> = {
   "drink-water": ["#8fd0f2", "#2f6fc0"],
   "drink-citrus-fizz": ["#f2a52e", "#e8edf2"],
   "drink-ring-tonic": ["#9a5fd0", "#e8edf2"],
-  "contraband-bilgefire": ["#ff7a1c", "#2c2f3c"],
 };
 const PLAIN = ["#8d93a3", "#4a5064"] as const;
 
@@ -83,7 +82,7 @@ export async function standIn(
   const name = `shop-stand-in:${d.id}`;
   const cloth = foldedColors(d);
   const [body, second] = cloth ?? FOOD_COLORS[d.id] ?? PLAIN;
-  const shape = cloth ? "fold" : (drawnGood(d.id)?.shape ?? "box");
+  const shape = cloth ? "fold" : (provision(d.id)?.shape ?? "box");
   const kit = await stationFurnishKit().catch(() => undefined);
   // Clear glass would hide the drink: goods share one solid material.
   const parts = kit?.piece(`good.${shape}`)?.lods[0]?.solid ?? [];

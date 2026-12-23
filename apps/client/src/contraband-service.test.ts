@@ -103,7 +103,7 @@ it.each([true, false])("sends one trade (sells: %s)", async (sells) => {
   openContrabandService(w.connection, w.host);
   expect(windows.read()).toMatchObject({
     sells,
-    credits: 90,
+    balance: 90,
     offers: [{ price: 20, left: 3, carried: 1 }],
   });
   windows.actions.trade(BILGEFIRE, 20);

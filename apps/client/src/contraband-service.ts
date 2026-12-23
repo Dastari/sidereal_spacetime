@@ -11,11 +11,13 @@ import {
   LAW_ROOMS,
   substance,
 } from "@sidereal/content/contraband";
+import { CREDITS } from "@sidereal/content/currencies";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import type { DbConnection } from "@sidereal/net";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { createOrders } from "./station-shop-service";
+import { purse } from "./wallet-service";
 
 /**
  * Contraband and the law in the client (#718). The server sends an offer only to
@@ -28,17 +30,10 @@ interface Host {
   inventory(): InventoryState;
 }
 const first = <T>(rows: Iterable<T>): T | undefined => [...rows][0];
-function purse(connection: DbConnection) {
-  const { db } = connection,
-    actor = activeCharacter(db),
-    wallet = [...db.ownCharacterWallet.iter()].find(
-      (w) => w.characterId === actor?.id,
-    );
-  return {
-    credits: wallet ? Number(wallet.credits) : undefined,
-    connected: connection.isActive && !!actor?.connected,
-  };
-}
+const front = (connection: DbConnection) => ({
+  balance: purse(connection, CREDITS)?.balance,
+  connected: connection.isActive && !!activeCharacter(connection.db)?.connected,
+});
 
 /** What "use" does beside a hidden place, or for a person the Watch waits for. */
 export function contrabandPrompt(
@@ -65,7 +60,7 @@ export function openContrabandService(connection: DbConnection, host: Host) {
   function read(): ContrabandView {
     const rows = [...db.ownContrabandOffers.iter()],
       items = host.inventory().items;
-    const state = { ...purse(connection), ...orders.state() };
+    const state = { ...front(connection), ...orders.state() };
     // They walked away: what they saw stays on the screen, out of reach.
     if (!rows.length)
       return {
@@ -169,7 +164,7 @@ export function openLawService(
       counted = { left: row.waitLeftMs, at: now() };
     const gone = waiting ? Math.min(1_500, now() - counted.at) : 0;
     return {
-      ...purse(connection),
+      ...front(connection),
       ...orders.state(),
       name: LAW.name,
       sign: waiting ? "PLEASE WAIT" : row ? "CONTRABAND" : "FREE TO GO",

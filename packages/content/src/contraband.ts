@@ -1,6 +1,5 @@
 import type { InventoryDefinition } from "./inventory";
 import type { ItemStat } from "./item-rolls";
-import { provision } from "./provisions";
 
 /**
  * Forbidden substances and what the Common Watch does about them (#718, wiki
@@ -20,8 +19,6 @@ export interface Substance {
   readonly massKg: number;
   /** Credits. A fine counts from this, not from what somebody paid. */
   readonly value: number;
-  /** Drawn in code until its own model is approved. */
-  readonly shape: "bottle";
   readonly boostMs: number;
   /** Percent, like the stats of gear, and within the same limits. */
   readonly boost: SubstanceFigures;
@@ -40,7 +37,6 @@ export const SUBSTANCES: readonly Substance[] = [
     height: 2,
     massKg: 1.2,
     value: 40,
-    shape: "bottle",
     boostMs: 90_000,
     boost: { stun: 50, recovery: 50 },
     comedownMs: 240_000,
@@ -68,8 +64,6 @@ export const CONTRABAND_DEFINITIONS: readonly InventoryDefinition[] =
     assetId: "supply-crate",
     role,
   }));
-/** Small goods without a model of their own: drawn in code everywhere. */
-export const drawnGood = (id: string) => provision(id) ?? substance(id);
 
 /** Who takes offence, and in which words. */
 export const LAW = {
