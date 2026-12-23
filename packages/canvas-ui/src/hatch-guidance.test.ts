@@ -1,5 +1,10 @@
 import { it, expect } from "vitest";
-import { hatchHighlight, hatchRevision, hatchLayout } from "./hatch-guidance";
+import {
+  hatchHighlight,
+  hatchOffScreen,
+  hatchRevision,
+  hatchLayout,
+} from "./hatch-guidance";
 const cue = { x: 600, y: 300, dx: -30, dy: 40, status: "Locked" };
 it("places the approach on the outward side of a rotated hatch at HUD scale", () => {
   expect(hatchLayout(cue, 1.5, 600, 400)).toMatchObject({
@@ -28,4 +33,19 @@ it("sweeps from far to near and completes on the hatch before repeating", () => 
       expect(hatchHighlight(index, 0)).toBe(0);
     }
   }
+});
+
+it("points to the nearest hatch that opens only when none is on the screen", () => {
+  const open = { ...cue, status: "Open", x: -200, y: 200, distance: 14 },
+    far = { ...open, x: 2000, distance: 30 },
+    locked = { ...open, status: "Locked", distance: 3 };
+  expect(hatchOffScreen([far, locked, open], 2, 400, 200)).toEqual({
+    dx: -300,
+    dy: 0,
+    distance: 14,
+  });
+  expect(
+    hatchOffScreen([open, { ...far, x: 300, y: 100 }], 2, 400, 200),
+  ).toBeUndefined();
+  expect(hatchOffScreen([locked], 2, 400, 200)).toBeUndefined();
 });

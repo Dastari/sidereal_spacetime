@@ -59,6 +59,7 @@ import {
 } from "./tactical-map";
 import {
   drawHatchGuidance,
+  hatchOffScreen,
   hatchRevision,
   type HatchCue,
 } from "./hatch-guidance";
@@ -964,6 +965,15 @@ export function createGameUI(
         dy: (Math.cos(a) * dx - Math.sin(a) * dy) * scale,
         distance: Math.hypot(dx, dy),
       });
+    }
+    if (showHatches() && !markers.some((m) => m.kind === "airlock")) {
+      const way = hatchOffScreen(
+        actions.hatchGuidance?.() ?? [],
+        ui.scale,
+        ui.width,
+        ui.height,
+      );
+      if (way) markers.push({ kind: "airlock", label: "Hatch", ...way });
     }
     const { framed, edge } = resolveMarkers(
       markers,
