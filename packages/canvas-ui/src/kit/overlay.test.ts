@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createKitGallery, createKitGalleryWindow } from "./gallery";
+import { createKitGallery } from "./gallery";
+import { createKitGalleryWindow } from "./gallery-window";
 import { drawSpecimens } from "./gallery-page";
 import { kitFixture } from "./test-fixture";
 
@@ -419,7 +420,7 @@ test("the gallery switches pages, scrolls and reflows at phone width", () => {
   }
 });
 
-test("the gallery opens as a window and gives the screen its own settings back", () => {
+test("the gallery opens as a window and gives the screen its own settings back", async () => {
   const f = kitFixture(1000, 600);
   const closed = vi.fn(),
     own = () => false;
@@ -429,7 +430,7 @@ test("the gallery opens as a window and gives the screen its own settings back",
   f.paint();
   expect(gallery.isOpen()).toBe(false);
   expect(gallery.scroll(40)).toBe(false);
-  gallery.open();
+  await gallery.open();
   f.paint();
   expect(f.has("kit-close")).toBe(true);
   expect(f.ui.reducedMotion?.()).toBe(true);
@@ -437,4 +438,23 @@ test("the gallery opens as a window and gives the screen its own settings back",
   expect(gallery.isOpen()).toBe(false);
   expect(closed).toHaveBeenCalledOnce();
   expect(f.ui.reducedMotion).toBe(own);
+});
+
+test("a gallery closed while it downloads stays closed", async () => {
+  const f = kitFixture(1000, 600);
+  const closed = vi.fn(),
+    own = () => false;
+  f.ui.reducedMotion = own;
+  const gallery = createKitGalleryWindow(f.ui, closed);
+  const opened = gallery.open();
+  expect(gallery.isOpen()).toBe(true);
+  expect(gallery.draw()).toBe(false);
+  gallery.close();
+  await opened;
+  expect(gallery.isOpen()).toBe(false);
+  expect(gallery.draw()).toBe(false);
+  expect(closed).toHaveBeenCalledOnce();
+  expect(f.ui.reducedMotion).toBe(own);
+  await gallery.open();
+  expect(gallery.draw()).toBe(true);
 });

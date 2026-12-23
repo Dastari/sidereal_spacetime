@@ -18,11 +18,11 @@ import {
 } from "@sidereal/sim/construction-collision";
 import {
   STATION_BODY_RADIUS_M,
-  STATION_ENTRY_RANGE_M,
   stationDeckElevation,
   stationDistanceM,
   wingToStation,
 } from "@sidereal/sim/station-structure";
+import { shuttleStop } from "@sidereal/sim/station-shuttle";
 import { freeStationSpot } from "@sidereal/sim/station-walk";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { activeCharacterFor } from "./active-character";
@@ -397,55 +397,30 @@ export const poseOf = (host: Pick<Host, "x" | "y" | "heading">) => ({
   heading: host.heading,
   omega: 0,
 });
-/**
- * "Go to the station" from your own ship nearby. A stand-in for docking: the
- * docking lane admits through a berth with `placeOnStation` instead.
- */
-export function enterStation(ctx: Context, args: { stationId: string }) {
-  const { db } = ctx,
-    actor = activeCharacterFor(db, ctx.sender),
-    host = db.stationPlanHost.stationId.find(args.stationId);
-  if (!actor?.connected) throw new SenderError("Character unavailable");
-  if (!host || !stationKnownTo(db, host, ctx.sender))
-    throw new SenderError("No such station");
-  if (actor.shipId === host.stationId) return;
-  requireFree(ctx, actor);
-  const access = ownedDeckAccess(ctx, actor, actor.shipId),
-    location = db.constructionLocation.characterId.find(actor.id);
-  if (!access || location?.instanceId !== actor.shipId)
-    throw new SenderError("Go from aboard your own ship");
-  if (
-    access.motion.systemId !== host.systemId ||
-    distanceToStation(ctx.db, host, access.motion) > STATION_ENTRY_RANGE_M
-  )
-    fail("Fly closer to the station first");
-  const station = stationStructureFor(ctx.db, host)!,
-    { plan } = station;
-  // Arrivals come in through the first collar with room behind it.
-  for (const berth of plan.berths.filter(({ kind }) => kind === "collar")) {
-    const wing = plan.wings.find(({ id }) => id === berth.wing)!,
-      [x, y] = wingToStation(wing, [
-        berth.at[0] - berth.normal[0] * 2,
-        berth.at[1] - berth.normal[1] * 2,
-      ]);
-    if (
-      placeOnStation(ctx, actor.id, host.stationId, {
-        deck: station.rooms.get(berth.room)!.deck,
-        x,
-        y,
-      })
-    )
-      return;
-  }
-  fail("The arrivals area is full");
+/** People used to be put on a station from their ship. A page that still offers it is told how to
+ * come aboard now (#772). */
+export function enterStation(_ctx: Context, _args: { stationId: string }) {
+  fail(
+    "Dock at the station, or cross over in a space suit. Reload the page if you do not see how",
+  );
 }
-/** Back to the deck of the ship you came from. */
+/** The shuttle from a berth board of the station to the deck of the ship you came from. */
 export function leaveStation(ctx: Context) {
   const { db } = ctx,
     actor = activeCharacterFor(db, ctx.sender),
     visit = actor && db.stationVisit.characterId.find(actor.id);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   if (!visit) return;
+  const host = db.stationPlanHost.stationId.find(visit.stationId),
+    plan = host && stationStructureFor(db, host)?.plan;
+  // Without a plan there is no board to go to, and nobody may be stuck.
+  if (
+    plan &&
+    !shuttleStop(plan, { deck: visit.deck, x: actor.localX, y: actor.localY })
+  )
+    fail(
+      "The shuttle to your ship leaves from the berth boards. Reload the page if you do not see it there",
+    );
   requireFree(ctx, actor);
   if (!returnToShip(ctx, actor.id))
     fail("Your ship has no room for you, or is not there any more");

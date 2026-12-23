@@ -40,6 +40,13 @@ import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { headingOf, rotate } from "@sidereal/sim/eva";
+import {
+  hatchFront,
+  hatchOffsets,
+  stationChamber,
+  stationHatches,
+} from "@sidereal/sim/station-airlock";
 import {
   STATION_DOCKING,
   berthFrame,
@@ -70,8 +77,15 @@ import {
 import { turnWalk } from "./walk-floor";
 import { stepEva, tryStepOut } from "./eva";
 import { useStationAirlock } from "./station-airlock";
-import { placeCharacter, stepStationActor } from "./station-plan-host";
+import { stepStationHatches, visibleStationHatches } from "./station-hatches";
+import {
+  enterStation,
+  leaveStation,
+  placeCharacter,
+  stepStationActor,
+} from "./station-plan-host";
 import { stationPassages } from "./station-passages";
+import { stationPlace, stationSight } from "./station-visit";
 import { isCompartmentSealed } from "./compartment-pressure";
 import { mockTable } from "./station-test-tables";
 
@@ -150,11 +164,17 @@ function fixture() {
     stationVisit: ["characterId", { by_station: "stationId" }],
     stationBerthClaim: ["shipId", { by_station: "stationId" }],
     stationBerthState: ["key", { by_station: "stationId" }],
+    stationHatch: ["key", { by_station: "stationId" }],
+    armouryCopy: ["itemId", { by_character: "characterId" }],
     stationBeamJob: ["containerId", { by_ship: "shipId" }],
   };
   const db: any = {};
   for (const [name, [key, indexes]] of Object.entries(tables))
     db[name] = mockTable(key, indexes);
+  db.stationBerthClaim.berthKey = {
+    find: (key: string) =>
+      [...db.stationBerthClaim.iter()].find((row) => row.berthKey === key),
+  };
   db.stationPlanHost.insert({
     stationId: STATION,
     planId: plan.id,
@@ -316,6 +336,8 @@ function fixture() {
         const ctx = context(Identity.fromString("9".repeat(64)));
         stepStationBerths(ctx);
         stepShipLogic(ctx);
+        stepStationHatches(ctx);
+        stepEva(ctx);
       }
     },
     at: (who: { shipId: string }) => {
@@ -821,103 +843,391 @@ describe("the operator puts somebody in a room", () => {
   });
 });
 
-describe("an airlock of the station for people in suits", () => {
-  const south = plan.berths.find(({ id }) => id === "EVA-S")!;
-  /** Their ship is parked south of the hull; they stand in Freight Street. */
-  function visitor() {
-    const f = fixture(),
-      who = f.install(1, { x: 95, y: -70, heading: 2.25 });
+describe("a hatch without a ship is an airlock (#772)", () => {
+  const OPERATOR = Identity.fromString("9".repeat(64));
+  const hatchOf = (id: string) => plan.berths.find((b) => b.id === id)!;
+  /** Their ship is parked away from the hull; they stand in front of a hatch. */
+  function visitor(berthId = "EVA-S", f = fixture(), n = 1) {
+    const hatch = hatchOf(berthId),
+      frame = berthFrame(plan, hatch),
+      { endM } = stationChamber(hatch.kind),
+      who = f.install(n, { x: 95 + 40 * n, y: -70, heading: 2.25 });
     f.db.constructionPilotSeat.characterId.delete(who.id);
-    placeCharacter(f.context(Identity.fromString("9".repeat(64)), true), {
-      operationId: "op-visitor",
+    placeCharacter(f.context(OPERATOR, true), {
+      operationId: `op-visitor-${n}`,
       characterId: who.id,
       stationId: STATION,
-      roomId: "street",
+      roomId: hatch.room,
     });
     const actor = () => f.db.character.id.find(who.id),
-      stand = (x: number, y: number) =>
-        Object.assign(actor(), { localX: x, localY: y }),
+      /** Metres along the wall and out from it. */
+      stand = (out: number, side = 0) =>
+        Object.assign(actor(), {
+          localX: frame.at[0] + frame.along[0] * side + frame.out[0] * out,
+          localY: frame.at[1] + frame.along[1] * side + frame.out[1] * out,
+        }),
       use = () =>
         useStationAirlock(f.context(who.owner), { stationId: STATION }),
       body = () => f.db.evaBody.characterId.find(who.id),
+      ashore = () => !!f.db.stationVisit.characterId.find(who.id),
       wear = () => {
         for (const { id, slot } of CREW_WARDROBE.filter(
           (item) => item.set === EVA_SUIT_SET,
         ))
           f.db.inventoryItem.insert({
-            id,
+            id: `${n}-${id}`,
             characterId: who.id,
             definitionId: `wardrobe-${id}`,
             equipmentSlot: slot,
           });
+      },
+      phase = () => f.db.stationHatch.key.find(`${STATION}/${berthId}`)?.phase,
+      /** Where they are, on foot or floating. */
+      place = () => {
+        let at: [number, number] = [actor().localX, actor().localY];
+        if (body()) {
+          const dx = body().x - HOST.x,
+            dy = body().y - HOST.y,
+            c = Math.cos(HOST.heading),
+            s = Math.sin(HOST.heading);
+          at = [dx * c + dy * s, dy * c - dx * s];
+        }
+        return hatchOffsets(frame, at);
+      },
+      walk = (out: number, seconds: number) => {
+        for (let i = 0; i < seconds * 20; i++) {
+          stepStationActor(
+            f.context(who.owner),
+            { ...actor() },
+            { dx: frame.out[0] * out, dy: frame.out[1] * out, sprint: false },
+            0.05,
+          );
+          f.run(0.05);
+        }
+      },
+      /** The longest way they go in one step, over this time. */
+      longestStep = (seconds: number) => {
+        let most = 0,
+          last = place();
+        for (let i = 0; i < seconds * 20; i++) {
+          f.run(0.05);
+          const now = place();
+          most = Math.max(
+            most,
+            Math.hypot(now.side - last.side, now.out - last.out),
+          );
+          last = now;
+        }
+        return most;
       };
-    return { f, who, actor, stand, use, body, wear };
+    return {
+      f,
+      who,
+      hatch,
+      endM,
+      actor,
+      stand,
+      use,
+      body,
+      ashore,
+      wear,
+      phase,
+      place,
+      walk,
+      longestStep,
+    };
   }
 
-  it("lets a person in a suit out, who floats free and comes back in", () => {
-    const { f, who, actor, stand, use, body, wear } = visitor();
-    wear();
-    stand(59, 30);
-    expect(use).toThrow("Go to the airlock first");
-    stand(58, south.at[1] + 1.2);
-    use();
-    expect(f.db.stationVisit.characterId.find(who.id)).toBeUndefined();
-    expect(actor().shipId).toBe(who.shipId);
-    expect(body()).toMatchObject({
-      phase: "free",
-      systemId: "sol",
-      exitShipId: who.shipId,
-      deckId: `${who.shipId}:deck`,
-    });
-    const outside = () => {
-      const dx = body().x - HOST.x,
-        dy = body().y - HOST.y,
-        c = Math.cos(HOST.heading),
-        s = Math.sin(HOST.heading);
-      return [dx * c + dy * s, dy * c - dx * s];
-    };
-    for (let i = 0; i < 60; i++) {
-      f.run(0.05);
-      stepEva(f.context(who.owner));
-    }
-    // Through the hatch, not through the wall beside it, and at rest again.
-    expect(outside()[0]).toBeCloseTo(59, 3);
-    expect(outside()[1]).toBeLessThan(18.4);
-    expect(outside()[1]).toBeGreaterThan(15);
-    expect(Math.hypot(body().vx, body().vy)).toBeLessThan(0.1);
-    use();
-    expect(body()).toBeUndefined();
-    expect(actor().shipId).toBe(STATION);
-    expect(actor().localY).toBeGreaterThan(20.5);
-    // The parked ship is still theirs to return to.
-    expect(f.db.stationVisit.characterId.find(who.id)).toMatchObject({
-      returnShipId: who.shipId,
-      deck: 2,
-    });
+  it.each(stationHatches(plan).map(({ id }) => id))(
+    "lets somebody in a suit walk into the chamber at %s, float out and come back, without a jump",
+    (id) => {
+      const v = visitor(id);
+      v.wear();
+      v.stand(-2);
+      v.f.run(0.1);
+      expect(v.phase()).toBe("open");
+      v.walk(1, 3);
+      // As far as the shut outer door, on their own feet.
+      expect(v.place().out).toBeGreaterThan(v.endM - 0.7);
+      expect(v.place().out).toBeLessThan(v.endM);
+      v.use();
+      expect(v.phase()).toBe("venting");
+      // Both doors are shut now.
+      expect([
+        ...stationPassages(v.f.context(OPERATOR), STATION).doors,
+      ]).toEqual([]);
+      const step = v.longestStep(2.9);
+      expect(step).toBe(0);
+      expect(v.ashore()).toBe(true);
+      expect(v.longestStep(4)).toBeLessThan(0.12);
+      expect(v.ashore()).toBe(false);
+      expect(v.actor().shipId).toBe(v.who.shipId);
+      expect(v.body()).toMatchObject({
+        phase: "free",
+        exitShipId: v.who.shipId,
+      });
+      // Out through the middle of the door, just outside, looking out.
+      const { side, out } = v.place();
+      expect(Math.abs(side)).toBeLessThan(0.3);
+      expect(out).toBeGreaterThan(v.endM + 0.7);
+      expect(out).toBeLessThan(v.endM + 3.4);
+      const { out: normal } = berthFrame(plan, v.hatch);
+      expect(v.body().heading).toBeCloseTo(
+        headingOf(rotate(normal, HOST.heading)),
+        6,
+      );
+      v.f.run(6);
+      expect(v.phase()).toBeUndefined();
+
+      v.use();
+      expect(v.longestStep(9)).toBeLessThan(0.3);
+      expect(v.body()).toBeUndefined();
+      expect(v.ashore()).toBe(true);
+      expect(v.f.db.stationVisit.characterId.find(v.who.id)).toMatchObject({
+        returnShipId: v.who.shipId,
+        deck: 2,
+      });
+      expect(v.phase()).toBe("open");
+      v.walk(-1, 3);
+      expect(v.place().out).toBeLessThan(-1);
+      v.stand(-10);
+      v.f.run(3);
+      expect(v.phase()).toBeUndefined();
+    },
+  );
+
+  it("opens to nobody without a suit, and says what to do", () => {
+    const v = visitor();
+    v.stand(-1);
+    v.f.run(0.2);
+    expect(v.phase()).toBeUndefined();
+    expect(v.use).toThrow("space suit first, or have your ship dock here");
+    v.stand(-6);
+    expect(v.use).toThrow("Go to the airlock first");
+    // A test suit goes back to its case at the door, so it is no suit.
+    v.wear();
+    for (const { id } of [...v.f.db.inventoryItem.iter()])
+      v.f.db.armouryCopy.insert({ itemId: id, characterId: v.who.id });
+    v.stand(-1);
+    v.f.run(0.2);
+    expect(v.phase()).toBeUndefined();
+    expect(v.use).toThrow("your own sealed space suit");
   });
 
-  it("keeps people in without a suit, and out while they are fast, towed or far", () => {
-    const { f, who, stand, use, body, wear } = visitor();
-    stand(59, south.at[1] + 1.2);
-    expect(use).toThrow("Put on a sealed space suit first");
-    wear();
-    use();
-    const at = { ...body() };
-    Object.assign(body(), { vx: 4 });
-    expect(use).toThrow("Slow down first");
-    Object.assign(body(), { vx: 0 });
-    f.db.evaTetherLink.insert({
-      id: who.id,
-      sourceOwner: who.owner,
+  it("does not let the air out while somebody without a suit is in the chamber", () => {
+    const v = visitor("N1"),
+      other = visitor("N1", v.f, 2);
+    v.wear();
+    v.stand(2);
+    other.stand(2, 1);
+    v.f.run(0.1);
+    expect(v.phase()).toBe("open");
+    expect(v.use).toThrow("no sealed space suit");
+    other.stand(0, 1);
+    expect(v.use).toThrow("Somebody stands in the door");
+    other.wear();
+    other.stand(2, 1);
+    v.use();
+    // Together they go out, side by side.
+    v.f.run(7);
+    expect(v.body()).toBeDefined();
+    expect(other.body()).toBeDefined();
+  });
+
+  it("takes a page from before along that asks from in front of the hatch", () => {
+    const v = visitor();
+    v.wear();
+    v.stand(-1.2);
+    v.use();
+    expect(v.place().out).toBeGreaterThan(0.6);
+    v.f.run(6);
+    expect(v.body()).toBeDefined();
+  });
+
+  it("stays shut to space while a ship has the hatch, for its crew and for others", () => {
+    const f = fixture(),
+      pilot = dock(f, 5, "N2"),
+      v = visitor("N2", f);
+    v.wear();
+    v.stand(-1);
+    f.run(0.1);
+    expect(v.use).toThrow("Another ship is docked here");
+    expect(v.phase()).toBeUndefined();
+    // The visitor's own ship, once it is at the hatch: walk.
+    const visit = f.db.stationVisit.characterId.find(v.who.id);
+    visit.returnShipId = pilot.shipId;
+    expect(v.use).toThrow("Walk through");
+    visit.returnShipId = v.who.shipId;
+    // A reservation and a closed berth.
+    const next = f.install(6, poseAt("N3", 40));
+    f.ask(next, "N3");
+    const w = visitor("N3", f, 3);
+    w.wear();
+    w.stand(-1);
+    expect(w.use).toThrow("A ship is coming");
+    f.cancel(next);
+    f.close("N3");
+    expect(w.use).toThrow("closed this hatch");
+  });
+
+  it("gives the air back when a ship arrives in the middle", () => {
+    const f = fixture(),
+      v = visitor("N2", f);
+    v.wear();
+    v.stand(2);
+    f.run(0.1);
+    v.use();
+    f.run(1);
+    const who = dock(f, 5, "N2");
+    expect(f.claim(who).phase).toBe("docked");
+    expect(v.ashore()).toBe(true);
+    expect(v.body()).toBeUndefined();
+    expect(v.phase()).toBeUndefined();
+    // They stand on the ship's walkway and can walk off it.
+    v.walk(-1, 3);
+    expect(v.place().out).toBeLessThan(-0.5);
+  });
+
+  it("does not leave anybody without a ship, or gone, in the open chamber", () => {
+    for (const spoil of ["ship", "away", "suit"] as const) {
+      const v = visitor("L1");
+      v.wear();
+      v.stand(2);
+      v.f.run(0.1);
+      v.use();
+      v.f.run(1.5);
+      if (spoil === "ship") v.f.db.gameShipAccess.shipId.delete(v.who.shipId);
+      if (spoil === "away") v.actor().connected = false;
+      if (spoil === "suit")
+        v.f.db.inventoryItem.id.delete([...v.f.db.inventoryItem.iter()][0].id);
+      v.f.run(0.1);
+      expect(v.phase()).toBe("filling");
+      v.f.run(6);
+      expect(v.ashore()).toBe(true);
+      expect(v.body()).toBeUndefined();
+      // Back online the door opens for them again.
+      v.actor().connected = true;
+      v.f.run(0.1);
+      expect(v.phase()).toBe("open");
+      if (spoil === "ship") expect(v.use).toThrow("not there any more");
+    }
+  });
+
+  it("shuts the outer door behind somebody whose connection is lost outside", () => {
+    const v = visitor();
+    v.wear();
+    v.stand(2);
+    v.f.run(0.1);
+    v.use();
+    v.f.run(3.2);
+    expect(v.body()).toBeDefined();
+    v.actor().connected = false;
+    v.f.run(14);
+    expect(v.phase()).toBeUndefined();
+    expect(v.place().out).toBeGreaterThan(v.endM);
+  });
+
+  it("takes nobody in who is fast, tied, far away or not allowed to know", () => {
+    const v = visitor();
+    v.wear();
+    v.stand(2);
+    v.use();
+    v.f.run(12);
+    const at = { ...v.body() };
+    Object.assign(v.body(), { vx: 4 });
+    expect(v.use).toThrow("Slow down first");
+    Object.assign(v.body(), { vx: 0 });
+    v.f.db.evaTetherLink.insert({
+      id: v.who.id,
+      sourceOwner: v.who.owner,
       targetId: "x",
       systemId: "sol",
     });
-    expect(use).toThrow("tether");
-    f.db.evaTetherLink.id.delete(who.id);
-    Object.assign(body(), { x: at.x + 9 });
-    expect(use).toThrow("Float to the airlock first");
-    Object.assign(body(), at);
-    f.db.stationPlanHost.stationId.find(STATION).stage = "testers";
-    expect(use).toThrow("No such station");
+    expect(v.use).toThrow("tether");
+    v.f.db.evaTetherLink.id.delete(v.who.id);
+    Object.assign(v.body(), { x: at.x + 9 });
+    expect(v.use).toThrow("Float to the airlock first");
+    Object.assign(v.body(), at);
+    v.f.db.stationPlanHost.stationId.find(STATION).stage = "testers";
+    expect(v.use).toThrow("No such station");
+    expect(visibleStationHatches(v.f.context(v.who.owner))).toEqual([]);
+  });
+
+  it("keeps the chamber solid from outside while its door is shut", () => {
+    const v = visitor();
+    v.wear();
+    v.stand(2);
+    v.use();
+    v.f.run(12);
+    const { out } = berthFrame(plan, v.hatch),
+      c = Math.cos(HOST.heading),
+      s = Math.sin(HOST.heading);
+    for (let i = 0; i < 60; i++) {
+      Object.assign(v.body(), {
+        vx: -(out[0] * c - out[1] * s) * 2,
+        vy: -(out[0] * s + out[1] * c) * 2,
+      });
+      v.f.run(0.05);
+    }
+    expect(v.place().out).toBeGreaterThan(v.endM + 0.2);
+  });
+
+  it("shows a hatch in use to everybody who may see the station, without names", () => {
+    const v = visitor();
+    v.wear();
+    v.stand(2);
+    v.f.run(0.1);
+    v.use();
+    expect(visibleStationHatches(v.f.context(v.who.owner))).toEqual([
+      {
+        key: `${STATION}/EVA-S`,
+        stationId: STATION,
+        berthId: "EVA-S",
+        phase: "venting",
+        direction: "out",
+        sinceMicros: expect.any(BigInt),
+        revision: expect.any(BigInt),
+      },
+    ]);
+  });
+
+  it("shows people in the chamber to the room only while the inner door is open", () => {
+    const f = fixture(),
+      a = visitor("N1", f),
+      b = visitor("N1", f, 2),
+      c = visitor("N1", f, 3),
+      sees = (who: typeof a, other: typeof a) => {
+        const ctx = f.context(who.who.owner);
+        return stationSight(ctx, stationPlace(ctx, who.actor())!).seesPerson(
+          stationPlace(ctx, other.actor())!,
+        );
+      };
+    for (const v of [a, b]) v.wear();
+    a.stand(2);
+    b.stand(2, 1);
+    c.stand(-3);
+    f.run(0.1);
+    expect([sees(a, b), sees(a, c), sees(c, a)]).toEqual([true, true, true]);
+    a.use();
+    f.run(1);
+    expect(a.phase()).toBe("venting");
+    expect([sees(a, b), sees(a, c), sees(c, a)]).toEqual([true, false, false]);
+  });
+
+  it("sends a shuttle from the berth boards only, and puts nobody on the station", () => {
+    const v = visitor("N2"),
+      leave = () => leaveStation(v.f.context(v.who.owner)),
+      board = plan.fixtures.find(({ kind }) => kind === "berth-board")!;
+    v.stand(-1);
+    expect(leave).toThrow("berth boards");
+    Object.assign(v.actor(), { localX: board.at[0], localY: board.at[1] - 2 });
+    leave();
+    expect(v.ashore()).toBe(false);
+    expect(v.actor().shipId).toBe(v.who.shipId);
+    expect(() =>
+      enterStation(v.f.context(v.who.owner), { stationId: STATION }),
+    ).toThrow("Dock at the station");
+    expect(v.ashore()).toBe(false);
+    expect(hatchFront(plan, v.hatch)[1]).toBeLessThan(v.hatch.at[1]);
   });
 });
