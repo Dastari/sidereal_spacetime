@@ -59,6 +59,7 @@ import type {
   ShipMotionRow,
   BodyMotionRow,
 } from "./shared-world";
+import { shipMotionsIn, writeShipMotion } from "./ship-motion";
 interface Actor {
   id: string;
   owner: Identity;
@@ -218,10 +219,7 @@ export function stepSharedWorld(
     };
   }
   hooks.compileDirty();
-  const storedShips = limited(
-    ctx.db.shipWorldMotion.by_system.filter(systemId),
-    60,
-  );
+  const storedShips = limited(shipMotionsIn(ctx.db, systemId), 60);
   const descriptions = limited(
     ctx.db.systemBody.by_system.filter(systemId),
     SOLAR_SYSTEM_BODY_LIMIT,
@@ -535,7 +533,7 @@ export function stepSharedWorld(
     const ship = shipRows.get(body.id),
       rock = rockRows.get(body.id);
     if (ship)
-      ctx.db.shipWorldMotion.shipId.update({
+      writeShipMotion(ctx.db, {
         ...ship,
         ...motion,
         serverTick: sampleTick > ship.serverTick ? sampleTick : ship.serverTick,

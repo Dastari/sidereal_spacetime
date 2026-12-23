@@ -132,3 +132,81 @@ it("paints again only when something readable changes", () => {
   expect(dockingRevision({ ...base, rangeM: 646 })).not.toBe(a);
   expect(dockingRevision(undefined)).toBe("");
 });
+
+it("keeps every button inside the panel in a small window", () => {
+  const place = (id: string) =>
+    /^N/.test(id) ? "The Wharf" : /^L/.test(id) ? "Liner gates" : id;
+  const every = [..."N1 N2 N3 N4 L1 L2 H1 H2 H3 ORE REFIT C1".split(" ")].map(
+    (id) => ({ id, place: place(id) }),
+  );
+  const cargo = { aboard: 4, waiting: 0, flying: 0, stored: 12 };
+  const faults: string[] = [];
+  // The room left over the readings: 1280 x 720 and 960 x 540 give 264; 220 is a window 500 high.
+  for (const [w, h] of [
+    [936, 264],
+    [924, 256],
+    [820, 220],
+    [366, 420],
+    [1398, 520],
+  ] as const)
+    for (const pointerType of ["mouse", "touch"] as const) {
+      const panel = createDockingPanel();
+      const paint = (change: Partial<DockingPanelState>) => {
+        const at: { id: string; x: number; y: number; w: number; h: number }[] =
+          [];
+        const runs = new Map<string, () => void>();
+        const ui = serviceTestUi({
+          button: ((
+            id: string,
+            _label: string,
+            r: { x: number; y: number; w: number; h: number },
+            run: () => void,
+          ) => {
+            at.push({ id, ...r });
+            runs.set(id, run);
+          }) as never,
+        });
+        Object.assign(ui, { pointerType });
+        const r = panel.draw(
+          ui,
+          { x: 12, y: 100, w, h },
+          { ...base, free: every, ...change },
+          {
+            requestBerth: vi.fn(),
+            cancelBerth: vi.fn(),
+            leaveBerth: vi.fn(),
+            moveCargo: vi.fn(),
+            stopCargo: vi.fn(),
+          },
+          vi.fn(),
+        );
+        for (const [i, b] of at.entries()) {
+          const inside =
+            b.x >= r.x &&
+            b.y >= r.y &&
+            b.x + b.w <= r.x + r.w + 0.01 &&
+            b.y + b.h <= r.y + r.h &&
+            r.h <= h &&
+            r.w <= w;
+          const covered = at
+            .slice(0, i)
+            .some(
+              (o) =>
+                o.x < b.x + b.w - 0.01 &&
+                b.x < o.x + o.w - 0.01 &&
+                o.y < b.y + b.h &&
+                b.y < o.y + o.h,
+            );
+          if (!inside || covered)
+            faults.push(`${b.id} ${w}x${h} ${pointerType}`);
+        }
+        return { at, runs };
+      };
+      paint({}).runs.get("dock-ask")!();
+      expect(paint({}).at).toHaveLength(13);
+      paint({ error: "No berth is free that fits this ship right now." });
+      paint({ phase: "docked", berthId: "C1", cargo });
+      paint({ phase: "docked", berthId: "C1", cargo, error: "Stand clear." });
+    }
+  expect(faults).toEqual([]);
+});

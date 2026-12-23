@@ -19,6 +19,7 @@ import { bootProfiles, type BootProfile } from "./crew-boot-profile";
 import { createCrewGaze } from "./crew-gaze";
 import { createHeadCut } from "./crew-visor";
 import { createCrewStride, type StrideInput } from "./crew-stride";
+import { clipRestOf } from "./crew-clip-rest";
 import {
   createMedkitClip,
   isMedkitClip,
@@ -804,6 +805,7 @@ export async function createVoxelCrewVisual(
     }
     const source = studyClips.get(name);
     if (!source) return undefined;
+    clipRestOf(studyAnimationSource!).complete(source);
     const clone = source.clone(
       source.name,
       (target: { name?: string }) =>

@@ -97,7 +97,7 @@ test("explicit personal colours survive the style pass and unrelated tools keep 
   expect(handheldPalette(crewItem("scanner"), authored)).toBe(authored);
 });
 
-test("an outfit colours only the shell and accents of a tool, and nothing of a medkit", () => {
+test("an outfit colours only the shell and accents of a tool, and nothing of medical gear", () => {
   const look = {
     suit: "#7a2a40",
     trim: "#c7ccd6",
@@ -122,8 +122,8 @@ test("an outfit colours only the shell and accents of a tool, and nothing of a m
     ])
       expect(worn[slot], `${id} ${slot}`).toBe(own[slot]);
   }
-  // Anyone must know a medkit at a glance, whatever suit holds it.
-  for (const id of ["medkit-ampoule", "medkit", "medkit-cuff"]) {
+  // Anyone must know medical gear at a glance, whatever suit holds it.
+  for (const id of ["medkit-ampoule", "medkit", "medkit-cuff", "medgun"]) {
     const worn = studyItemPalette(look, crewItem(id));
     expect(worn, id).toMatchObject({
       ...CREW_STUDY.items[studyItemKey(id)].palette,

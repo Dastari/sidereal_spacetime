@@ -540,7 +540,7 @@ export function createShopWindow(
     figure?.release();
     figure = undefined;
     owner = ui;
-    manager = createWindowManager(ui, { layout: "free" });
+    manager = createWindowManager(ui);
     shelf = createScrollArea(ui, "shop-shelf", { label: "goods" });
     about = createScrollArea(ui, "shop-about", { label: "item details" });
     amount = createQuantityPicker(ui, "shop-quantity");

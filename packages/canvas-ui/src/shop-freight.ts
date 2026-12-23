@@ -145,7 +145,7 @@ export function createFreightWindow(
     draw(ui: CanvasUI) {
       if (owner !== ui) {
         owner = ui;
-        manager = createWindowManager(ui, { layout: "free" });
+        manager = createWindowManager(ui);
       }
       const view = read();
       const w = Math.min(560, ui.width - 16),

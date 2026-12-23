@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { entryLayout, entryScale } from "./entry-layout";
+import { entryLayout, entryLoadingLayout, entryScale } from "./entry-layout";
+import { loadBarHeight } from "./kit/display";
 import type { Rect } from "./layout";
 
 const SIZES = [
@@ -42,6 +43,18 @@ describe.each(SIZES)("entry layout at %i x %i", (width, height, shape) => {
     expect(overlap(l.free, l.left)).toBe(false);
     expect(overlap(l.free, l.right)).toBe(false);
     expect(l.free.w).toBeGreaterThan(width >= 1000 ? 300 : 200);
+  });
+  it("puts the loading bar in the middle below the character", () => {
+    const { progress, free, region, compact } = entryLoadingLayout(w, h);
+    expect(progress.x + progress.w / 2).toBeCloseTo(w / 2);
+    expect(progress.x).toBeGreaterThanOrEqual(0);
+    expect(progress.y + progress.h).toBeLessThanOrEqual(h);
+    // Room for the bar with its lines, and a button under or beside them.
+    expect(progress.h).toBeGreaterThanOrEqual(loadBarHeight(compact));
+    expect(progress.w).toBeGreaterThan(Math.min(340, w * 0.8));
+    expect(overlap(free, progress)).toBe(false);
+    expect(free.h).toBeGreaterThan(200);
+    expect(region.y + region.h).toBeGreaterThanOrEqual(free.y + free.h);
   });
 });
 

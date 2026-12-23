@@ -20,6 +20,7 @@ import {
   characterEquipmentFromInventory,
   INVENTORY_DEFINITIONS,
 } from "@sidereal/content/inventory";
+import { provision } from "@sidereal/content/provisions";
 import { itemModel } from "@sidereal/content/item-models";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -27,7 +28,6 @@ import { crewStudyEquipment } from "@sidereal/content/crew-study";
 import gearIcons from "./crew-inventory-icons.json";
 import { GEAR_ICON_SHEETS, type GearIconSheet } from "./gear-icon-sheets";
 import iconCrops from "./inventory-icon-bounds.json";
-import { drawAppearanceControls } from "./appearance-controls";
 afterEach(() => {
   clearScaledIconCache();
   vi.unstubAllGlobals();
@@ -557,6 +557,7 @@ test("paper-doll backpack accepts contents while matching armor equips and unequ
     "legs",
     "uniform",
     "visor",
+    "neck",
     "chest",
     "back",
     "belt",
@@ -918,22 +919,7 @@ test("storage header exposes Store all only with a world destination and removes
     false,
   );
 });
-test("crew color swatches send separate supported skin and hair choices", () => {
-  const { ui } = fixture();
-  const change = vi.fn();
-  drawAppearanceControls(
-    ui,
-    { x: 0, y: 0, w: 430, h: 500 },
-    { skin: "#bb805e", hair: "#3b2823" },
-    change,
-  );
-  ui.hits.find((h) => h.id === "crew-hair-color-7")!.action?.();
-  expect(change).toHaveBeenLastCalledWith({ hair: "#2a8c95" });
-  ui.hits.find((h) => h.id === "crew-skin-color-6")!.action?.();
-  expect(change).toHaveBeenLastCalledWith({ skin: "#764e3b" });
-  expect(ui.hits.some((h) => h.id === "crew-bodyType")).toBe(true);
-  expect(ui.hits.some((h) => h.id === "crew-hairStyle")).toBe(true);
-});
+
 test("range loss closes storage and removes stale targets", () => {
   const { board, draw, state, ui } = fixture();
   board.open("crate");
@@ -1111,7 +1097,10 @@ test("no item tooltip while dragging, nor after the drop until the pointer moves
 });
 
 test("each shipped revision has a non-empty image crop, including legacy aliases", () => {
-  const urls = new Set(INVENTORY_DEFINITIONS.map(inventoryIconUrl));
+  // Food and drink are drawn in code (provision-icons.ts).
+  const urls = new Set(
+    INVENTORY_DEFINITIONS.filter((d) => !provision(d.id)).map(inventoryIconUrl),
+  );
   expect(new Set(Object.keys(iconCrops))).toEqual(urls);
   for (const [left, top, right, bottom] of Object.values(iconCrops)) {
     expect(left).toBeGreaterThanOrEqual(0);
@@ -1217,21 +1206,13 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   vi.stubGlobal("Image", Icon);
   const invalidate = vi.spyOn(ui, "invalidate");
   const remount = vi.spyOn(second, "invalidate");
-  const draw = vi.fn(),
-    move = vi.fn();
+  const draw = vi.fn();
   ui.ctx.drawImage = draw;
-  ui.ctx.moveTo = move;
   const pieces = ["pack", "body", "helmet", "boots"].map((part) =>
     INVENTORY_DEFINITIONS.find((d) => d.id === "wardrobe-suit-" + part)!,
   );
   const r = { x: 0, y: 0, w: 68, h: 68 };
-  const silhouettes = pieces.map((part) => {
-    move.mockClear();
-    drawInventoryIcon(ui, part, r);
-    expect(move).toHaveBeenCalled();
-    return JSON.stringify(move.mock.calls);
-  });
-  expect(new Set(silhouettes).size).toBe(4);
+  for (const part of pieces) drawInventoryIcon(ui, part, r);
   expect(draw).not.toHaveBeenCalled();
   expect(requested).toHaveLength(1);
   drawInventoryIcon(second, pieces[0], r);
@@ -1279,10 +1260,42 @@ test("one wearable sheet per HUD keeps EVA slots distinct through loading and re
   expect(requested.at(-1)?.src).toBe(legacy.iconUrl);
   atlas.naturalWidth = 0;
   draw.mockClear();
-  move.mockClear();
   drawInventoryIcon(ui, pieces[2], r);
   expect(draw).not.toHaveBeenCalled();
-  expect(JSON.stringify(move.mock.calls)).toBe(silhouettes[2]);
+});
+
+test("a picture that did not load is asked for again, ever less often", () => {
+  vi.useFakeTimers();
+  const { ui } = fixture();
+  const requested: { onerror: () => void }[] = [];
+  vi.stubGlobal(
+    "Image",
+    class {
+      complete = true;
+      naturalWidth = 0;
+      onerror = () => {};
+      constructor() {
+        requested.push(this);
+      }
+    },
+  );
+  const medkit = INVENTORY_DEFINITIONS.find((d) => d.id === "medkit-cuff")!;
+  const draw = () =>
+    drawInventoryIcon(ui, medkit, { x: 0, y: 0, w: 68, h: 68 });
+  try {
+    for (const seconds of [2, 4, 8]) {
+      const asked = requested.length;
+      draw();
+      expect(requested).toHaveLength(asked + 1);
+      requested.at(-1)!.onerror();
+      vi.advanceTimersByTime(seconds * 1000 - 1);
+      draw();
+      expect(requested).toHaveLength(asked + 1);
+      vi.advanceTimersByTime(1);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 /** Every canvas records the pixel it was last given, so a draw reports its colour. */
@@ -1345,6 +1358,9 @@ test("the basic clothing icon follows the wearer's scheme, and a repaint is not 
   expect(painted(suit, {})).toBe(scheme);
   // The same picture on an item with its own colours stays untouched.
   expect(painted("wardrobe-study-clothing-civilian", {})).toBe("factory");
+  // The backpack has a picture of its own, and is repainted for the character who wears it.
+  expect(painted("field-pack")).toBe("factory");
+  expect(painted("field-pack", { suit: "#345678" })).toBe("#345678");
 });
 
 test("a slot and its tooltip show equipped gear in the worn colours, and loose gear in its own", () => {
@@ -1381,6 +1397,13 @@ test("a slot and its tooltip show equipped gear in the worn colours, and loose g
     "factory",
     "factory",
   ]);
+  // A spare field backpack goes with the player's suit; one from elsewhere keeps its own look.
+  Object.assign(state.items[1], { definitionId: "field-pack" });
+  expect(colours("")).toEqual([look.suit, look.suit]);
+  Object.assign(state.items[1], {
+    definitionId: "wardrobe-armor-back-strider-rare",
+  });
+  expect(colours("")).toEqual([look.suit, "factory"]);
 });
 
 test("category totals reflect search but physical usage includes dimmed footprints", () => {

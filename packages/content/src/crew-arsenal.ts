@@ -10,6 +10,7 @@ import clothing from "./crew-arsenal-clothing.catalog.json";
 import looks from "./crew-arsenal-looks.catalog.json";
 import standard from "./crew-arsenal-standard.catalog.json";
 import epics from "./crew-arsenal-epics.catalog.json";
+import epicPacks from "./crew-arsenal-epics-packs.catalog.json";
 
 /**
  * Clothing and armour made after the pinned crew study. Each art lane owns one catalogue here, with
@@ -42,6 +43,9 @@ export type ArsenalPart = StudyPart & {
   underPalette?: Readonly<Record<string, string>>;
   /** A pack that rises behind the head: long hair is worn tucked in. */
   highPack?: boolean;
+  /** Folder of its own for a model that changed after its catalogue was released, so that no
+   * browser shows the old one under the same address. */
+  revision?: string;
 };
 export interface ArsenalCatalogue {
   /** Folder below /assets/crew that holds the fitted packs. */
@@ -54,6 +58,8 @@ export const ARSENAL_CATALOGUES: readonly ArsenalCatalogue[] = [
   looks as unknown as ArsenalCatalogue,
   clothing as unknown as ArsenalCatalogue,
   epics as unknown as ArsenalCatalogue,
+  // Packs of those sets remodelled so that a long gun hangs beside them.
+  epicPacks as unknown as ArsenalCatalogue,
 ];
 export const ARSENAL_PARTS: Readonly<Record<string, ArsenalPart>> =
   Object.assign({}, ...ARSENAL_CATALOGUES.map((c) => c.parts));
@@ -63,7 +69,7 @@ const PACKS: ReadonlyMap<string, string> = new Map(
     Object.values(c.parts).flatMap((part) =>
       Object.values(part.files).map(({ file }): [string, string] => [
         file,
-        `/assets/crew/${c.revision}/${file.replace(/[@#]/g, "-")}.pack`,
+        `/assets/crew/${part.revision ?? c.revision}/${file.replace(/[@#]/g, "-")}.pack`,
       ]),
     ),
   ),
@@ -91,7 +97,9 @@ export interface ArsenalWearable extends StudyWearable {
 export const ARSENAL_WEARABLES: readonly ArsenalWearable[] = Object.entries(
   ARSENAL_PARTS,
 ).map(([part, { slot, label, set, weight }]) => {
-  const comparable = `${CLASS_REFERENCE[weight]}-${slot === "uniform" ? "chest" : slot}`;
+  // No crew set has neckwear. It is as big and heavy as the cap of its weight class.
+  const like = slot === "uniform" ? "chest" : slot === "neck" ? "helmet" : slot;
+  const comparable = `${CLASS_REFERENCE[weight]}-${like}`;
   const reference = characterComponent(comparable);
   if (!reference) throw new Error(`Arsenal part ${part} has no comparable`);
   const { massKg, grid } = slot === "uniform" ? UNIFORM : reference;
@@ -105,7 +113,7 @@ export const ARSENAL_WEARABLES: readonly ArsenalWearable[] = Object.entries(
     study: { id: part },
     iconUrl: characterComponentImageUrl(comparable),
     set,
-    ...(slot === "uniform" ? {} : { comparable }),
+    ...(like === slot ? { comparable } : {}),
   };
 });
 

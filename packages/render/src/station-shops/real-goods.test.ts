@@ -22,7 +22,11 @@ beforeEach(() => {
   scene.useRightHandedSystem = true;
   const bytes = (url: string) =>
     new Uint8Array(
-      readFileSync(url.replace("/assets/", "assets/runtime/").split("?")[0]!),
+      readFileSync(
+        decodeURIComponent(
+          url.replace("/assets/", "assets/runtime/").split("?")[0]!,
+        ),
+      ),
     );
   const load = SceneLoader.LoadAssetContainerAsync.bind(SceneLoader);
   vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(

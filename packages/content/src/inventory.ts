@@ -73,7 +73,8 @@ interface HandheldCatalogItem {
 const HANDHELD_ITEMS = (
   handheldCatalog as unknown as { items: readonly HandheldCatalogItem[] }
 ).items;
-const HANDHELD_ASSET_BASE = (handheldCatalog as { assetBase: string })
+/** Folder of the first set of handhelds. Its pictures are gone; saved items can still name them. */
+export const HANDHELD_ASSET_BASE = (handheldCatalog as { assetBase: string })
   .assetBase;
 const HANDHELD_REVISION = (handheldCatalog as { revision: string }).revision;
 /** Inventory grid icon of an r001 handheld (rendered at its footprint aspect). */

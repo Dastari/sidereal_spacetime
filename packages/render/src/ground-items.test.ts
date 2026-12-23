@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -9,6 +9,8 @@ import {
   INVENTORY_DEFINITIONS,
   REPAIR_STOCK_ITEM_IDS,
 } from "@sidereal/content/inventory";
+import { PROVISIONS } from "@sidereal/content/provisions";
+import type { CrewAppearance } from "./crew/appearance";
 import {
   createGroundItems,
   groundItemMeshUrl,
@@ -43,8 +45,12 @@ describe("ground item meshes", () => {
     expect(byId("ammo-mag-sidearm")).toBe(
       "/assets/crew/field-items-r001/field/mag_sidearm.lod1.glb",
     );
-    expect(new Set(REPAIR_STOCK_ITEM_IDS.map(byId))).toEqual(
-      new Set(["/assets/crew/field-items-r001/field/repair_box.lod1.glb"]),
+    // Every part of a repair drone can be told apart on the floor.
+    expect(REPAIR_STOCK_ITEM_IDS.map(byId)).toEqual(
+      REPAIR_STOCK_ITEM_IDS.map(
+        (id) =>
+          `/assets/crew/field-items-r001/field/part_${id.replace(/-/g, "_")}.lod1.glb`,
+      ),
     );
   });
 
@@ -126,6 +132,89 @@ describe("ground item meshes", () => {
       ground.dispose();
       scene.dispose();
       engine.dispose();
+    }
+  });
+
+  it("loads a dropped backpack again when the viewer paints their suit, and nothing else", () => {
+    vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(
+      () => new Promise(() => {}),
+    );
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    const engine = new NullEngine(),
+      scene = new Scene(engine);
+    let look: CrewAppearance = { suit: "#ffffff" };
+    const ground = createGroundItems(
+      scene,
+      new TransformNode("ship", scene),
+      () => look,
+    );
+    try {
+      const rows = ["field-pack", "wardrobe-armor-back-strider-rare"].map(
+        (id) => ({
+          id,
+          definitionId: id,
+          localX: 0,
+          localY: 0,
+          reachable: true,
+        }),
+      );
+      const nodes = () => {
+        ground.update(rows, true);
+        return rows.map((r) =>
+          scene.getTransformNodeByName("ground-item:" + r.id),
+        );
+      };
+      const [pack, other] = nodes();
+      look = { ...look, weapon: "pistol", equippedComponents: {} };
+      expect(nodes()).toEqual([pack, other]);
+      look = { ...look, suit: "#2f55a8" };
+      const [again, same] = nodes();
+      expect(again).not.toBe(pack);
+      expect(pack!.isDisposed()).toBe(true);
+      expect(same).toBe(other);
+    } finally {
+      ground.dispose();
+      scene.dispose();
+      engine.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows dropped food and drink as on the shelf of a shop", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async (url: string) => new Response(readFileSync(file(url))),
+    );
+    const engine = new NullEngine(),
+      scene = new Scene(engine);
+    const ground = createGroundItems(scene, new TransformNode("ship", scene));
+    try {
+      const rows = PROVISIONS.map(({ id }) => ({
+        id,
+        definitionId: id,
+        localX: 0,
+        localY: 0,
+        reachable: true,
+      }));
+      ground.update(rows, true);
+      const meshes = (id: string) =>
+        scene
+          .getTransformNodeByName("ground-item:" + id)!
+          .getChildMeshes()
+          .filter((m) => m.getTotalVertices() > 0);
+      await vi.waitFor(
+        () => {
+          for (const { id } of rows) expect(meshes(id), id).not.toEqual([]);
+        },
+        { timeout: 20_000 },
+      );
+      ground.update([], true);
+      expect(scene.meshes).toEqual([]);
+    } finally {
+      ground.dispose();
+      scene.dispose();
+      engine.dispose();
+      vi.unstubAllGlobals();
     }
   });
 });

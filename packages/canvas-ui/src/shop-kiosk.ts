@@ -168,7 +168,7 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
     draw(ui: CanvasUI) {
       if (owner !== ui) {
         owner = ui;
-        manager = createWindowManager(ui, { layout: "free" });
+        manager = createWindowManager(ui);
       }
       const view = read();
       const w = Math.min(460, ui.width - 16),
