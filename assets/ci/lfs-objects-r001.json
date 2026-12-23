@@ -20821,13 +20821,13 @@
     },
     {
       "path": "assets/ci/station-armoury-r001-lfs.tar.xz",
-      "bytes": 2392500,
-      "sha256": "002c645cbc029221f5ad5957f141618d94639efa84b8e67b1d9bf954e82ba7a2",
+      "bytes": 2449016,
+      "sha256": "d4010167981b029929b9fe97b63ac703d4cf539812ebe1bf613afc964925d503",
       "status": "Simplified copies of the game's own item models for the armoury of #490; CI hydration only",
       "objects": [
         {
-          "sha256": "627c199b19e0162febd0e648324a2b43ff4cd7ac3e746bf72b04fcc8ce715478",
-          "bytes": 12855832
+          "sha256": "fff3ac92982f463d856913a3bf4c2c76cb8c330e48ed4272c9824ddc020b7b0c",
+          "bytes": 13095632
         }
       ]
     },
@@ -21288,6 +21288,78 @@
         {
           "sha256": "e56ce4a952fe5d2765ef2a6e5dae5acd9e5e32cd500a6dc3e27b0bf8317d7889",
           "bytes": 103464
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/field-goods-r002-lfs.tar.xz",
+      "bytes": 213932,
+      "sha256": "bd1b0055b6f0188cc171fde7a960483087b5f6df7349f8a5c8f70da9d03a2304",
+      "status": "Item models and pictures of copper and nickel goods (#698); CI hydration only. Owner review pending.",
+      "objects": [
+        {
+          "sha256": "06f24d923029ec982d2f2533ae1a94997a4a31d8d35cf9c2e533481620c971b5",
+          "bytes": 98160
+        },
+        {
+          "sha256": "2149910ac4e221d777ad494b49ccbac6bfef7a0eb1b2c5be7b7335777a09b8c9",
+          "bytes": 42296
+        },
+        {
+          "sha256": "2cbae84fccbf7c7e46932501f8f6d43337815a6a2e4afa83a64f4c1b81688e72",
+          "bytes": 6163
+        },
+        {
+          "sha256": "2da9940ca0d2bf12bd2262e888995daabcba8c183b9c29f748af56e02b1daac2",
+          "bytes": 102824
+        },
+        {
+          "sha256": "31e4396be3f1fb5876bd203df88fd0fb01e015335fab6645ca2265d44d8df498",
+          "bytes": 23912
+        },
+        {
+          "sha256": "3e9ba0ac2df32e71cdaae3973b081244a75bc9f8ba4b868c37a53720baa9d96c",
+          "bytes": 38988
+        },
+        {
+          "sha256": "42ca3debf30c2e35777ca29d83aaae062f451491a7ef5ffabdcb0a7bdf2d824c",
+          "bytes": 63540
+        },
+        {
+          "sha256": "60ad54ff8ae8d608eadbb1b829d26b82832a76774054d76b91b3c5949ffc7f5e",
+          "bytes": 8086
+        },
+        {
+          "sha256": "95886139a3ab1408d5f78c1ec920d44fe80028bd1095666460c282e13efdd9d8",
+          "bytes": 37796
+        },
+        {
+          "sha256": "98069fd2a245465094f48df2c7f435d78decd521df042dfe5f7ae6d048064cfe",
+          "bytes": 9493
+        },
+        {
+          "sha256": "9e6df963166332be361395767e4888958a349e630463bfd125c6936a6902ef9b",
+          "bytes": 22698
+        },
+        {
+          "sha256": "9f42a195129178748d08527f1b29b60a7be3f83a25c7bb799bd0721326b5e8bf",
+          "bytes": 132792
+        },
+        {
+          "sha256": "b76e38355d5bf225b716f02ee1599be5550e10d3ddbdd268949bd13b5ec9641d",
+          "bytes": 17103
+        },
+        {
+          "sha256": "ddc07fe335457e527ba83bed901a4ce995f5a1ec23bbd90c4aabcb9ab6245339",
+          "bytes": 141228
+        },
+        {
+          "sha256": "de5926ec7e3254a5fc76faf0be34a832b19f4e61d22f537d04be33c23db35301",
+          "bytes": 8302
+        },
+        {
+          "sha256": "ff24202bb802178ce7002c82271eca079f3a367ea6d5e24be06fe2c2aeb5ba1b",
+          "bytes": 18862
         }
       ]
     },
@@ -22459,6 +22531,22 @@
         {
           "sha256": "dc7a99490d0e2427ff920ed613c205bc2a917a1d9b062a848c966035beabd060",
           "bytes": 79480
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/crew-medical-r002-lfs.tar.xz",
+      "bytes": 111720,
+      "sha256": "1c99a4d522535a5caa1d60d5d98ea225c42dcb093ae16313c22105fc320c0460",
+      "status": "Medic cap at head width, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "4d74fc72879fb9202815c351ab0b678304f5bdf87fa7d08c01e40b590d53fbab",
+          "bytes": 56136
+        },
+        {
+          "sha256": "a9ee2ddb5327512aac0dcc065dc2860ac9a603c805edd167a828d44674b1fd9d",
+          "bytes": 105471
         }
       ]
     },

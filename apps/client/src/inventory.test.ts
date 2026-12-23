@@ -125,8 +125,8 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
       ownReachableCargoSlotPolicies: table([]),
       ownReachableCargoContainers: table(cargo),
       ownShipCargoContainers: table([
-        { id: "cargo-root", baseZm: 1.5, x: 8, y: 2 },
-        { id: "hidden", baseZm: 2, x: 8, y: 2 },
+        { id: "a-far-one", shipId: "ship", label: "Case", x: 4, y: 0.5 },
+        { id: "cargo-root", shipId: "ship", label: "Case", x: 8, y: 2 },
       ]),
       ownReachableCargoItems: table(contents),
     },
@@ -147,7 +147,7 @@ test("reachable cargo preserves actual nested liquid payload and drops revoked c
     parentItemId: "",
   });
   expect(inventoryView(connection, true).containers.map((c) => c.name)).toEqual(
-    ["Fuel", "+1.5m · 8, 2 · Case"],
+    ["Fuel", "Case 2"],
   );
   cargo.length = 0;
   contents.length = 0;

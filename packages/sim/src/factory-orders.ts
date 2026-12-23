@@ -1,0 +1,308 @@
+/** What a machine on a line is told to make, how much, and what that asks of the
+ * belts and crates around it (#698). Rules only: the server decides who may
+ * give an order, and moves the goods that come back. */
+import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
+import type { Bill, Product } from "@sidereal/content/industry-core";
+import type { FloorPort } from "./conveyor-layout";
+import type { Network } from "./conveyor-network";
+import type { Floor, FloorState } from "./factory-floor";
+import type { Plant } from "./factory";
+
+export type Order = {
+  /** 0: until somebody stops it. */
+  batches: number;
+  done: number;
+  paused?: boolean;
+  /** Stopped before its end. The batch in the machine is still finished. */
+  stopped?: boolean;
+};
+/** Most batches in one order. */
+export const MAX_BATCHES = 9999;
+
+/** Whether another batch may begin. A machine without an entry runs without end,
+ * as lines did before there were orders. */
+export const orderOpen = (order: Order | undefined) =>
+  !order || (!order.stopped && (!order.batches || order.done < order.batches));
+/** Whether the machine works: a batch that has begun is always finished. */
+export const orderRuns = (order: Order | undefined, plant: Plant) =>
+  !order?.paused && (!!plant.job || orderOpen(order));
+
+/** Slots a load can go to next, in one piece or the one after it. */
+const after = (net: Network, s: number) => {
+  const { piece, local, next } = net.slots[s];
+  return net.pieces[piece].kind === "buffer" && !local ? [s + 1] : next;
+};
+/** Machine and crate ports that can be reached from a slot. Filters of sorters
+ * are not looked at. */
+function sinksFrom(net: Network, start: number): FloorPort[] {
+  const seen = new Set([start]);
+  const out: FloorPort[] = [];
+  for (const s of seen) {
+    const { sink } = net.slots[s];
+    if (sink !== undefined) out.push(net.sinks[sink]);
+    for (const to of after(net, s)) seen.add(to);
+  }
+  return out;
+}
+type Route = { from: FloorPort; to: FloorPort[] };
+const known = new WeakMap<Network, Route[]>();
+/** Where the goods of each outlet can end up. */
+function routesOf(net: Network): Route[] {
+  let routes = known.get(net);
+  if (!routes) {
+    routes = net.slots.flatMap(({ source }, s) =>
+      source === undefined
+        ? []
+        : [{ from: net.sources[source], to: sinksFrom(net, s) }],
+    );
+    known.set(net, routes);
+  }
+  return routes;
+}
+/** Zero for the first belt of a crate or a machine. */
+const laneOf = (port: FloorPort) =>
+  Number(port.name.split("_")[port.ownerKind === "store" ? 1 : 2] ?? 1) - 1;
+
+/** Goods that this crate gives out, or that can still arrive in it: what the
+ * machines before it make, hold and made last, and what lies on the way. */
+export function goodsOfStore(
+  net: Network,
+  state: Pick<FloorState, "plants" | "belts"> & {
+    bins: Record<string, { lanes?: string[][] }>;
+  },
+  storeId: string,
+): string[] {
+  const goods = new Set(state.bins[storeId]?.lanes?.flat());
+  const arrives = (port: FloorPort) => port.owner === storeId;
+  for (const { from, to } of routesOf(net)) {
+    if (!to.some(arrives)) continue;
+    if (from.ownerKind === "store")
+      for (const id of state.bins[from.owner]?.lanes?.[laneOf(from)] ?? [])
+        goods.add(id);
+    else {
+      const { target, job, output } = state.plants[from.owner];
+      goods.add(target);
+      if (job) goods.add(job.product);
+      for (const id in output) if (output[id]) goods.add(id);
+    }
+  }
+  net.slots.forEach((_, s) => {
+    const load = state.belts.loads[s];
+    if (load && !goods.has(load.product) && sinksFrom(net, s).some(arrives))
+      goods.add(load.product);
+  });
+  net.pieces.forEach(({ id, first }) => {
+    const held = state.belts.buffers[id];
+    if (held?.length && sinksFrom(net, first).some(arrives))
+      for (const { product } of held) goods.add(product);
+  });
+  return [...goods];
+}
+
+type Plan = {
+  /** What each outlet of a crate must give, by store and lane. */
+  lanes: { store: string; lane: number; product: string }[];
+};
+/** How the belts of a machine would bring the parts of a product, or why they
+ * cannot. Each belt carries one kind of goods. */
+function planFor(
+  { net, state, catalog }: Floor,
+  machineId: string,
+  product: Product | undefined,
+  isItem: (id: string) => boolean,
+): Plan | string {
+  const plant = state.plants[machineId];
+  const recipe = product?.recipe;
+  if (!plant || !product || recipe?.facility !== plant.facility)
+    return "This machine cannot make that";
+  const nameOf = (id: string) => (catalog.get(id)?.name ?? id).toLowerCase();
+  const { bufferUnits } = FACTORY_PROFILES[plant.facility];
+  if (transportFor(product) !== "belt" || !isItem(product.id))
+    return "A belt cannot take that away";
+  const parts: string[] = [];
+  for (const id of Object.keys(recipe.inputs).sort()) {
+    const via = transportFor(catalog.get(id)!);
+    if (via === "belt" && isItem(id)) parts.push(id);
+    else if (
+      !(state.layout.tanks ?? []).some(
+        (t) => t.machine === machineId && state.tanks[t.id]?.product === id,
+      )
+    )
+      return `Nothing brings ${nameOf(id)} to this machine`;
+  }
+  if (
+    recipe.output > bufferUnits ||
+    Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) > bufferUnits
+  )
+    return "One batch is too large for this machine";
+  const routes = routesOf(net);
+  const ports = net.sinks
+    .filter(({ owner }) => owner === machineId)
+    .sort((a, b) => laneOf(a) - laneOf(b));
+  if (parts.length > ports.length)
+    return `Needs ${parts.length} belts, one for each part`;
+  const lanes: Plan["lanes"] = [];
+  for (const [i, port] of ports.entries()) {
+    if (!parts.length) break;
+    const part = parts[i % parts.length];
+    const feeds = routes.filter(({ to }) => to.includes(port));
+    if (!feeds.length) return "A belt to this machine starts nowhere";
+    for (const { from, to } of feeds) {
+      if (from.ownerKind === "machine") {
+        if (state.plants[from.owner].target !== part)
+          return "Another machine feeds this one";
+        continue;
+      }
+      const lane = laneOf(from);
+      const same = lanes.find((l) => l.store === from.owner && l.lane === lane);
+      if (same && same.product !== part)
+        return `Needs ${parts.length} belts, one for each part`;
+      // What this machine leaves would lie in front of the other one for ever.
+      const others = to.filter(
+        (p) => p.ownerKind === "machine" && p.owner !== machineId,
+      );
+      if (
+        others.some(
+          ({ owner }) =>
+            !catalog.get(state.plants[owner].target)?.recipe?.inputs[part],
+        )
+      )
+        return "The same belt feeds another machine";
+      if (!same) lanes.push({ store: from.owner, lane, product: part });
+    }
+  }
+  return { lanes };
+}
+
+/** Why a machine cannot make this where it stands. Undefined when it can. */
+export function orderLimit(
+  floor: Floor,
+  machineId: string,
+  productId: string,
+  isItem: (id: string) => boolean,
+): string | undefined {
+  const plan = planFor(floor, machineId, floor.catalog.get(productId), isItem);
+  return typeof plan === "string" ? plan : undefined;
+}
+
+const put = (bill: Bill, id: string, n: number) => {
+  if (n > 0) bill[id] = (bill[id] ?? 0) + n;
+};
+/** Loads that nothing in front of them takes any more, off the belts. */
+function clearBelts({ net, state, catalog }: Floor): Bill {
+  const cleared: Bill = {};
+  const useless = (s: number, product: string) => {
+    const to = sinksFrom(net, s);
+    // An open belt end is somebody's building site, not a wrong order.
+    return (
+      to.length > 0 &&
+      !to.some(
+        ({ owner, ownerKind }) =>
+          ownerKind === "store" ||
+          !!catalog.get(state.plants[owner].target)?.recipe?.inputs[product],
+      )
+    );
+  };
+  state.belts.loads.forEach((load, s) => {
+    if (!load || !useless(s, load.product)) return;
+    put(cleared, load.product, 1);
+    state.belts.loads[s] = null;
+    state.belts.from[s] = s;
+  });
+  net.pieces.forEach(({ id, first }) => {
+    const held = state.belts.buffers[id];
+    if (!held?.length) return;
+    state.belts.buffers[id] = held.filter(({ product }) => {
+      if (!useless(first, product)) return true;
+      put(cleared, product, 1);
+      return false;
+    });
+  });
+  return cleared;
+}
+
+/** Goods that go back into a crate, because the new order has no use for them. */
+export type Returned = { store?: string; goods: Bill };
+/**
+ * Give a machine a new order. Throws an Error that a player can read when it
+ * cannot be. The caller puts `returned` into its crate or undoes everything.
+ */
+export function startOrder(
+  floor: Floor,
+  machineId: string,
+  productId: string,
+  batches: number,
+  isItem: (id: string) => boolean,
+): Returned {
+  const { state, catalog, net } = floor;
+  const plant = state.plants[machineId];
+  if (!plant) throw Error("No such machine");
+  if (!Number.isSafeInteger(batches) || batches < 0 || batches > MAX_BATCHES)
+    throw Error("Choose between 1 and " + MAX_BATCHES + " batches");
+  const plan = planFor(floor, machineId, catalog.get(productId), isItem);
+  if (typeof plan === "string") throw Error(plan);
+  if (orderOpen(state.orders?.[machineId])) throw Error("Stop its order first");
+  if (plant.job) throw Error("The last batch is not finished yet");
+
+  const { inputs } = catalog.get(productId)!.recipe!;
+  const goods: Bill = {};
+  if (plant.target !== productId) {
+    for (const [id, n] of Object.entries(plant.staged?.inputs ?? {}))
+      put(goods, id, n);
+    delete plant.staged;
+    for (const [id, n] of Object.entries(plant.input)) {
+      const keep = Math.min(n, inputs[id] ?? 0);
+      put(goods, id, n - keep);
+      if (keep) plant.input[id] = keep;
+      else delete plant.input[id];
+    }
+    plant.target = productId;
+    const stores = new Set(plan.lanes.map(({ store }) => store));
+    for (const id of stores) {
+      const { lanes = [] } = state.bins[id];
+      // An outlet without a belt gives nothing, whatever it once offered.
+      state.bins[id].lanes = lanes.map((offer, lane) =>
+        net.sources.some((p) => p.owner === id && laneOf(p) === lane)
+          ? offer
+          : [],
+      );
+    }
+    for (const { store, lane, product } of plan.lanes)
+      state.bins[store].lanes![lane] = [product];
+    for (const [id, n] of Object.entries(clearBelts(floor))) put(goods, id, n);
+  }
+  state.orders = { ...state.orders, [machineId]: { batches, done: 0 } };
+  state.status[machineId] = "idle";
+  const store = routesOf(net).find(
+    ({ from, to }) =>
+      from.ownerKind === "store" && to.some(({ owner }) => owner === machineId),
+  )?.from.owner;
+  return { store, goods };
+}
+
+/** Pause, resume or stop the order of a machine. */
+export function changeOrder(
+  { state }: Floor,
+  machineId: string,
+  change: "pause" | "resume" | "stop",
+) {
+  const plant = state.plants[machineId];
+  if (!plant) throw Error("No such machine");
+  const { paused, ...order } = state.orders?.[machineId] ?? {
+    batches: 0,
+    done: 0,
+  };
+  if (!orderOpen(order) && !plant.job) throw Error("It has no order");
+  state.orders = {
+    ...state.orders,
+    [machineId]:
+      change === "pause"
+        ? { ...order, paused: true }
+        : change === "stop"
+          ? { ...order, stopped: true }
+          : order,
+  };
+  if (change === "pause") state.status[machineId] = "paused";
+  else if (state.status[machineId] === "paused")
+    state.status[machineId] = plant.job ? "working" : "idle";
+}

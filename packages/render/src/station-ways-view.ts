@@ -34,10 +34,12 @@ import {
   liftCabin,
   liftLanding,
   liftLandingDoors,
+  pitWalls,
   scannerGate,
   stairSteps,
   stairWell,
   type DoorLamp,
+  type StationPits,
   type TowardsCamera,
   type WayBox,
   type WayTone,
@@ -213,6 +215,7 @@ export interface StationDeckLook {
   landings: { shaft: StationShaft; called: boolean }[];
   flights: StationStair[];
   wells: StationStair[];
+  pits: StationPits;
   gates: { gate: StationGate; state: StationGateState | undefined }[];
   camera: TowardsCamera;
   /** Rooms in view; without it all are. */
@@ -287,7 +290,7 @@ export function stationWayBoxes(
       const still = new Boxes("still", scene, node, materials),
         moving = new Boxes("moving", scene, node, materials);
       return {
-        still: ({ doors, landings, flights, wells, gates, camera }) =>
+        still: ({ doors, landings, flights, wells, pits, gates, camera }) =>
           still.set([
             ...doors.flatMap(({ way, lamp, low }) => [
               ...doorPortal(way, lamp, low),
@@ -298,6 +301,13 @@ export function stationWayBoxes(
             ),
             ...flights.flatMap(stairSteps),
             ...wells.flatMap(stairWell),
+            ...pits.stairs.flatMap((stair) => [
+              ...stairSteps(stair),
+              ...pitWalls(stair.link, pitchM, camera, stair),
+            ]),
+            ...pits.shafts.flatMap(({ link }) =>
+              pitWalls(link, pitchM, camera),
+            ),
             ...gates.flatMap(({ gate, state }) => scannerGate(gate, state)),
           ]),
         moving: ({ doors, landings, camera }) =>
@@ -417,6 +427,13 @@ export function createStationWaysView(
         link: { stops: { deck: number; room: string }[] },
         deck: number,
       ) => link.stops.find((s) => s.deck === deck)?.room;
+      /** Does one look down on this deck of a stair or shaft, from the deck above
+       * through the hole in its floor, without its own room in view? */
+      const fromAbove = (
+        link: { stops: { deck: number; room: string }[] },
+        deck: number,
+      ) =>
+        deck < shown! && !seen(stop(link, deck)) && seen(stop(link, deck + 1));
       for (const level of decks) {
         const { deck } = level;
         if (level.node.isEnabled(false) !== deck <= shown) {
@@ -436,6 +453,14 @@ export function createStationWaysView(
           wells = stairs.filter(
             (s) => s.upper === deck && seen(stop(s.link, deck)),
           ),
+          pits: StationPits = {
+            stairs: stairs.filter(
+              (s) => s.lower === deck && fromAbove(s.link, deck),
+            ),
+            shafts: shafts.filter(
+              (s) => s.spec.decks.includes(deck) && fromAbove(s.link, deck),
+            ),
+          },
           scanners = gates.filter(
             (g) =>
               g.deck === deck &&
@@ -459,6 +484,8 @@ export function createStationWaysView(
           ...flights.map((s) => s.link.id),
           "^",
           ...wells.map((s) => s.link.id),
+          "v",
+          ...[...pits.stairs, ...pits.shafts].map((s) => s.link.id),
           ...scanners.map((g) => {
             const state = live.gate(g.id);
             return `${g.id}${state?.shows}${state?.closed}`;
@@ -479,6 +506,7 @@ export function createStationWaysView(
             })),
             flights,
             wells,
+            pits,
             gates: scanners.map((gate) => ({
               gate,
               state: live.gate(gate.id),
@@ -541,7 +569,7 @@ export function createStationWaysView(
           (stationShownDeck(ways, z) <= shown! &&
             (lift.phase === "moving"
               ? seen(...s.link.stops.map(({ room }) => room))
-              : seen(stop(s.link, lift.to)))) ||
+              : seen(stop(s.link, lift.to)) || fromAbove(s.link, lift.to))) ||
           (rides(s.link) && Math.abs(z - focus.height) < 0.5),
       );
       const key = drawn

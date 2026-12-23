@@ -546,8 +546,17 @@ export function createStationDrones(
         },
       };
     },
-    /** Free distance along a level ray in the station frame, for an aim line. */
-    beam(x: number, y: number, dx: number, dy: number, range: number) {
+    /** Free distance over the ground along a ray in the station frame, for an
+     * aim line. `z` and `rise`: its height, and how much it climbs a metre. */
+    beam(
+      x: number,
+      y: number,
+      dx: number,
+      dy: number,
+      range: number,
+      z?: number,
+      rise = 0,
+    ) {
       let best: number | undefined;
       for (const p of shown) {
         if (p.wreck) continue;
@@ -556,7 +565,36 @@ export function createStationDrones(
           r = DRONES[p.type].radiusM;
         if (along <= 0 || off >= r) continue;
         const hit = along - Math.sqrt(r * r - off * off);
+        // Over or under it, by the same measure as the server.
+        if (
+          z !== undefined &&
+          Math.abs(z + rise * (hit + r) - p.z) > reachUp(p)
+        )
+          continue;
         if (hit < (best ?? range)) best = Math.max(0, hit);
+      }
+      return best;
+    },
+    /** Way along the cursor's ray to the drone under it, to its middle, so that
+     * a shot which goes that far has met it. `z` from the floor. */
+    cursor(
+      [x, y, z]: readonly [number, number, number],
+      [dx, dy, dz]: readonly [number, number, number],
+    ) {
+      const flat = dx * dx + dy * dy;
+      let best: number | undefined;
+      if (flat < 1e-9) return best;
+      for (const p of shown) {
+        if (p.wreck) continue;
+        const at = ((p.x - x) * dx + (p.y - y) * dy) / flat;
+        if (
+          at > 0 &&
+          at < (best ?? Infinity) &&
+          Math.hypot(x + dx * at - p.x, y + dy * at - p.y) <
+            DRONES[p.type].radiusM &&
+          Math.abs(z + dz * at - p.z) <= reachUp(p)
+        )
+          best = at;
       }
       return best;
     },
@@ -579,4 +617,6 @@ export function createStationDrones(
     },
   };
 }
+/** Half the height at which a shot still meets a drone. */
+const reachUp = ({ type }: DronePose) => DRONES[type].halfHeightM + 0.1;
 export type StationDrones = ReturnType<typeof createStationDrones>;

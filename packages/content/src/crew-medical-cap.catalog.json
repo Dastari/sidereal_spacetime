@@ -1,0 +1,41 @@
+{
+  "schema": "sidereal.crew-addition.v1",
+  "revision": "medical-r002",
+  "status": "released for the owner to test",
+  "studyRevision": "study-v2-r003",
+  "studyCommit": "b50fc654f45417d169ecb7431d60171bed7a0e05",
+  "sourceBlendSha256": "a9ee2ddb5327512aac0dcc065dc2860ac9a603c805edd167a828d44674b1fd9d",
+  "parts": {
+    "headwear.nurse_cap": {
+      "slot": "helmet",
+      "palette": {
+        "suit_primary": "#d6d0e4",
+        "accent": "#1c7f72",
+        "emit_b": "#2ff0a4",
+        "dark": "#2a2438"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": "cap",
+      "files": {
+        "all": {
+          "file": "parts/headwear/headwear.nurse_cap_field@all.glb",
+          "sha256": "4d74fc72879fb9202815c351ab0b678304f5bdf87fa7d08c01e40b590d53fbab",
+          "bytes": 56136,
+          "tris": 546
+        }
+      },
+      "ownGlow": true
+    }
+  },
+  "packs": {
+    "parts/headwear/headwear.nurse_cap_field@all.glb": {
+      "source": "4d74fc72879fb9202815c351ab0b678304f5bdf87fa7d08c01e40b590d53fbab",
+      "sha256": "c47d9e9379e77cd9fb5ffa84fdec9c234fce76db6144074ed20431c006c67812",
+      "bytes": 9607
+    }
+  }
+}
