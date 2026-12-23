@@ -5,6 +5,7 @@ import {
   vaultCurve,
   vaultLengthM,
   vaultSeconds,
+  vaultSteps,
   vaultSwings,
   type Vault,
 } from "@sidereal/sim/vault";
@@ -157,6 +158,118 @@ function climb(v: Vault): Moves {
     feet: { R: foot(0, 1), L: foot(0.04, -1) },
     hands: { R: hold, L: hold },
     knees: [1, 0.4],
+  };
+}
+
+/** Up on both hands, one step across the top, and down running out. */
+function stride(v: Vault): Moves {
+  const h = v.heightM,
+    length = vaultLengthM(v),
+    first = v.highNearM + 0.22,
+    second = Math.max(first + 0.15, v.highFarM - 0.2),
+    base = climb(v),
+    top = h + ANKLE;
+  return {
+    ...base,
+    hips: c([
+      [0, 0.5],
+      [0.15, 0.4],
+      [0.33, h + 0.2],
+      [0.48, h + 0.4],
+      [0.6, h + 0.42],
+      [0.74, h + 0.2],
+      [0.88, 0.45],
+      [1, 0.5],
+    ]),
+    lead: c([
+      [0, 0],
+      [0.15, -0.15],
+      [0.3, -0.08],
+      [0.5, 0],
+      [0.88, -0.02],
+      [1, 0],
+    ]),
+    pitch: c([
+      [0, 0.05],
+      [0.15, 0.08],
+      [0.3, 0.65],
+      [0.46, 0.4],
+      [0.62, 0.2],
+      [0.86, 0.3],
+      [1, 0],
+    ]),
+    feet: {
+      R: {
+        ...base.feet.R,
+        along: c([
+          [0, 0.02],
+          [0.18, 0.02],
+          [0.28, v.nearM - 0.16],
+          [0.38, first],
+          [0.55, first],
+          [0.68, second + 0.15],
+          [0.77, v.farM + 0.16],
+          [0.88, length + 0.02],
+          [1, length + 0.02],
+        ]),
+        up: c([
+          [0, ANKLE],
+          [0.14, ANKLE],
+          [0.3, top + 0.08],
+          [0.38, top],
+          [0.55, top],
+          [0.64, top + 0.12],
+          [0.77, top - 0.05],
+          [0.88, ANKLE],
+          [1, ANKLE],
+        ]),
+        tip: c([
+          [0, 0],
+          [0.16, 0.1],
+          [0.26, 0.5],
+          [0.38, 0],
+          [0.5, 0],
+          [0.6, 0.5],
+          [0.8, 0.1],
+          [0.88, 0],
+          [1, 0],
+        ]),
+      },
+      L: {
+        ...base.feet.L,
+        along: c([
+          [0, 0.02],
+          [0.27, 0.02],
+          [0.37, v.nearM - 0.16],
+          [0.52, second],
+          [0.68, second],
+          [0.79, v.farM + 0.14],
+          [0.91, length - 0.05],
+          [1, length - 0.05],
+        ]),
+        up: c([
+          [0, ANKLE],
+          [0.25, ANKLE],
+          [0.38, top + 0.1],
+          [0.52, top],
+          [0.67, top],
+          [0.73, top + 0.04],
+          [0.8, top * 0.75],
+          [0.91, ANKLE],
+          [1, ANKLE],
+        ]),
+        tip: c([
+          [0, 0],
+          [0.25, 0.2],
+          [0.34, 0.6],
+          [0.5, 0],
+          [0.62, 0],
+          [0.72, 0.6],
+          [0.94, 0],
+          [1, 0],
+        ]),
+      },
+    },
   };
 }
 
@@ -380,7 +493,11 @@ export function createCrewVault(
       if (vault.over !== shown || !moves) {
         shown = vault.over;
         moves =
-          shown.quick || vaultSwings(shown) ? leap(shown) : climb(shown);
+          shown.quick || vaultSwings(shown)
+            ? leap(shown)
+            : vaultSteps(shown)
+              ? stride(shown)
+              : climb(shown);
       }
       const whole = vaultSeconds(shown),
         t = Math.min(whole, Math.max(0, vault.seconds)),

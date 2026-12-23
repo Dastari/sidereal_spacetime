@@ -62,13 +62,15 @@ function indexOf(deck: CompiledStationDeck): Index {
             b,
             halfWidthM: kind === "rail" ? 0.05 : STATION_WALL_HALF_M,
           })),
-          obstacles: deck.blockers.map(({ id, kind, polygon, heightM }) => ({
-            id,
-            definitionId: kind,
-            vertices: polygon,
-            // A hole in the floor has no top.
-            ...(heightM > 0 && { topM: heightM }),
-          })),
+          obstacles: deck.blockers.map(
+            ({ id, kind, polygon, heightM, notOver }) => ({
+              id,
+              definitionId: kind,
+              vertices: polygon,
+              // A hole in the floor has no top. Without one nothing is climbed over.
+              ...(heightM > 0 && !notOver && { topM: heightM }),
+            }),
+          ),
           openings: deck.openings,
           links: deck.links.map((link) => ({
             key: stationLinkKey(link.id, deck.deck),

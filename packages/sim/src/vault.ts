@@ -54,13 +54,20 @@ export const vaultLengthM = (v: Vault) =>
 /** Too thin on top to stand on, as the back of a couch: the legs swing over it. */
 export const vaultSwings = (v: Vault) =>
   !v.quick && v.highFarM - v.highNearM < 0.45;
+/** Too deep for one move: with a step on the top. */
+export const vaultSteps = (v: Vault) =>
+  !v.quick && !vaultSwings(v) && v.farM - v.nearM > 1.4;
 
 /** Seconds from the first step to standing on the other side. */
 export function vaultSeconds(v: Vault) {
   const over = v.farM - v.nearM;
   return v.quick
-    ? Math.min(0.85, Math.max(0.6, vaultLengthM(v) / 3.7))
-    : (vaultSwings(v) ? 0.85 : 1.02) + 0.15 * Math.min(1.2, over);
+    ? Math.min(
+        0.85 + 0.2 * Math.max(0, over - 1.3),
+        Math.max(0.6, vaultLengthM(v) / 3.7),
+      )
+    : (vaultSwings(v) ? 0.85 : vaultSteps(v) ? 1.15 : 1.02) +
+        0.15 * Math.min(2, over);
 }
 
 /** Metres along the way at a share `u` (0 to 1) of that time. */
@@ -76,6 +83,16 @@ export function vaultAlong(v: Vault, u: number): number {
       [0.2, Math.max(0.03, v.nearM - 0.32)],
       [0.52, (v.nearM + v.farM) / 2],
       [0.78, v.farM + 0.12],
+      [1, length],
+    ])(u);
+  if (vaultSteps(v))
+    return vaultCurve([
+      [0, 0],
+      [0.18, Math.max(0.02, v.nearM - 0.24)],
+      [0.38, v.highNearM + 0.2],
+      [0.62, v.highFarM - 0.1],
+      [0.78, v.farM + 0.1],
+      [0.9, length - 0.05],
       [1, length],
     ])(u);
   const on = Math.min(0.28, (v.highFarM - v.highNearM) / 2);

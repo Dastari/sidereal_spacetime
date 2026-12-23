@@ -1,5 +1,8 @@
 import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
-import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+import {
+  KEYSTONE_FURNISH,
+  STATION_FURNISH_NOT_OVER,
+} from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { describe, expect, it } from "vitest";
 import { BODY_HEIGHT_M, MUZZLE_HEIGHT_M } from "./body";
@@ -7,7 +10,9 @@ import type {
   DeckCollisionFrame,
   DeckObstacle,
 } from "./construction-collision";
-import { COVER_HEIGHT_M, findVault, VAULTABLE } from "./cover";
+import { COVER_HEIGHT_M, findVault, VAULTABLE, vaultableDepthM } from "./cover";
+import { compileStation } from "./station-structure";
+import { stationDeckFrame } from "./station-walk";
 
 const box = (
   id: string,
@@ -111,11 +116,46 @@ describe("what can be gone over", () => {
       findVault(deck([cover(), box("b", [-3, 1.5, 3, 3], 2)]), at, 0, false),
     ).toBeUndefined();
     expect(
-      findVault(deck([cover()]), at, 0, false, [{ x: 0.3, y: 1.5 }]),
+      findVault(deck([cover()]), at, 0, false, [
+        { x: 0.3, y: 1.5 },
+        { x: -0.5, y: 1.5 },
+      ]),
     ).toBeUndefined();
     expect(
       findVault(deck([cover()]), at, 0, false, [{ x: 2, y: 1.5 }]),
     ).toBeDefined();
+  });
+  it("bends a little to land beside a chair or a person", () => {
+    const chair = box("chair", [-0.35, 1.1, 0.35, 1.8], 0.82),
+      over = findVault(deck([cover(1, 0.9), chair]), at, 0, false)!;
+    expect(Math.abs(over.toX)).toBeGreaterThan(0.6);
+    expect(Math.abs(over.toX)).toBeLessThan(0.75);
+    expect(over.toY).toBeGreaterThan(1.35);
+    expect(
+      findVault(deck([cover()]), at, 0, false, [{ x: 0.3, y: 1.5 }])!.toX,
+    ).toBeLessThan(-0.15);
+  });
+  it("lands where the client saw it land, from the way it asked for", () => {
+    const frame = deck([
+      cover(1, 0.9),
+      box("chair", [-0.35, 1.1, 0.35, 1.8], 0.82),
+    ]);
+    for (const look of [-0.4, 0.4]) {
+      const own = findVault(frame, at, look, false)!;
+      expect(Math.sign(own.toX)).toBe(Math.sign(look));
+      const way = Math.atan2(own.toX - own.fromX, own.toY - own.fromY),
+        server = findVault(frame, { x: 0.02, y: -0.45 }, way, false, [], 0.25)!;
+      expect(
+        Math.hypot(server.toX - own.toX, server.toY - own.toY),
+      ).toBeLessThan(0.1);
+    }
+  });
+  it("goes over low things that are deeper, as couches back to back", () => {
+    const over = (depth: number, topM: number, quick = false) =>
+      findVault(deck([cover(depth, topM)]), { x: 0, y: -1 }, 0, quick);
+    expect(over(1.98, 0.82, true)?.quick).toBe(true);
+    expect(over(1.98, 0.95, true)).toBeUndefined();
+    expect(over(2.1, 0.82, true)).toBeUndefined();
   });
   it("never passes a wall, a railing or a shut door", () => {
     for (const y of [-0.05, 0.5, 1.05])
@@ -157,24 +197,95 @@ describe("things made as cover", () => {
     expect(COVER_HEIGHT_M).toBeLessThan(MUZZLE_HEIGHT_M);
     expect(COVER_HEIGHT_M).toBeLessThanOrEqual(VAULTABLE.highestM);
   });
-  // A little too high to go over, although they look like cover. New pieces belong at the
-  // standard height; take one away from here when it is changed.
-  it("lists the furniture that just misses it", () => {
-    const missed = new Set(
-      Object.values(KEYSTONE_FURNISH.blockers)
-        .flat()
-        .map((b) => b[4])
-        .filter(nearly),
-    );
-    expect([...missed].sort()).toEqual([
-      1.25, // Weapon and armour display cases.
-      1.28, // A crate on a belt.
-      1.3, // Kitchen counters.
+  /** Every size a piece of furniture has on Keystone: along, deep and high. */
+  const furniture = new Map<string, [number, number, number][]>();
+  for (const [room, rows] of Object.entries(KEYSTONE_FURNISH.rooms))
+    for (const [piece, x, y, z] of rows)
+      for (const [bx, by, w, d, h] of KEYSTONE_FURNISH.blockers[room] ?? [])
+        if (z < 0.05 && Math.hypot(bx - x, by - y) < 0.05) {
+          const sizes = furniture.get(piece) ?? [];
+          if (!sizes.some((s) => `${s}` === `${[w, d, h]}`))
+            furniture.set(piece, [...sizes, [w, d, h]]);
+        }
+  /** By how much a thing is not to be gone over, metres; empty when it is. */
+  const misses = (deepM: number, heightM: number) =>
+    [
+      heightM < VAULTABLE.lowestM && `${heightM} is too low`,
+      heightM > VAULTABLE.highestM &&
+        `${(heightM - VAULTABLE.highestM).toFixed(2)} too high`,
+      deepM > vaultableDepthM(heightM) &&
+        `${(deepM - vaultableDepthM(heightM)).toFixed(2)} too deep`,
+    ]
+      .filter(Boolean)
+      .join(", ");
+  it("lets everything common be climbed over by its measured size", () => {
+    const answer = (piece: string) =>
+      furniture.get(piece)!.map(([w, d, h]) => misses(Math.min(w, d), h));
+    for (const piece of [
+      "hero.mid.2", // Service counters.
+      "till.mid.2",
+      "bar.mid.2",
+      "seat.row.3", // Couches.
+      "booth.seat",
+      "bench.2",
+      "table.cafe",
+      "table.long",
+      "table.low",
+      "desk.office",
+      "console.desk.2",
+      "planter.box.2",
+      "crate.l",
+      "crate.medical",
+      "barrel",
+      "pipe.straight",
+      "range.table.2",
+      "bed.medical",
+    ])
+      expect(answer(piece), piece).toContain("");
+  });
+  // Low enough to look like something to climb over, but too high or too deep. New pieces
+  // belong inside the limits; take one away from here when it is changed.
+  it("lists the furniture that misses it, and by how much", () => {
+    const missed = [...furniture].flatMap(([piece, sizes]) => {
+      const [w, d, h] = sizes[0]!,
+        by = misses(Math.min(w, d), h);
+      return by && h <= MUZZLE_HEIGHT_M + 0.1 && !piece.startsWith("rug.")
+        ? [`${piece}: ${by}`]
+        : [];
+    });
+    expect(missed.sort()).toEqual([
+      "island: 0.05 too high, 0.10 too deep",
+      "kitchen.prep.2: 0.10 too high",
+      "stand.part.4: 2.00 too deep",
+      "table.council: 0.40 too deep",
     ]);
     expect(
       Object.values(CARGO_CONTAINER_SPECS)
         .filter((c) => nearly(c.heightM))
         .map((c) => c.sizeClass),
     ).toEqual(["suit-propellant-tank"]);
+  });
+  it("keeps bodies off the few pieces that have a reason", () => {
+    const station = compileStation(KEYSTONE_PLAN, KEYSTONE_FURNISH);
+    for (const [piece, reason] of Object.entries(STATION_FURNISH_NOT_OVER)) {
+      expect(reason).toMatch(/\w+ \w+/);
+      // Only what its size would allow needs to be on the list.
+      const sizes = furniture.get(piece)!;
+      expect(
+        sizes.some(([w, d, h]) => !misses(Math.min(w, d), h)),
+        piece,
+      ).toBe(true);
+    }
+    const closed = [...station.decks.values()]
+        .flatMap((d) => d.blockers)
+        .filter((b) => b.notOver),
+      rows = Object.values(KEYSTONE_FURNISH.rooms)
+        .flat()
+        .filter(([piece]) => piece in STATION_FURNISH_NOT_OVER);
+    expect(closed.length).toBeGreaterThanOrEqual(rows.length);
+    const walked = stationDeckFrame(station, "s", closed[0]!.deck, {
+      doors: new Set(),
+    })!.obstacles.find((o) => o.id === closed[0]!.id);
+    expect(walked!.topM).toBeUndefined();
   });
 });

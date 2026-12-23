@@ -451,13 +451,10 @@ async function main() {
         set: string;
         weapon?: string;
         from: [number, number];
-        /** The solid thing on the way north or south: its two sides and its top. */
-        edge: [number, number];
-        heightM: number;
         steps: (
           | { go: [number, number]; pace?: "walk" | "sprint" | "crouch" }
           | { wait: number; crouched?: boolean; aim?: number }
-          | { over: "climb" | "leap" }
+          | { over: "climb" | "leap"; bearing: number }
         )[];
       },
       _mode: string,
@@ -468,8 +465,13 @@ async function main() {
         await import("@sidereal/content/character-components");
       const { SPRINT_SPEED_MPS, WALK_SPEED_MPS } =
         await import("@sidereal/sim");
-      const { VAULT_LANDING_M, vaultSeconds } =
-        await import("@sidereal/sim/vault");
+      const { vaultSeconds } = await import("@sidereal/sim/vault");
+      const { findVault } = await import("@sidereal/sim/cover");
+      const { stationDeckFrame } = await import("@sidereal/sim/station-walk");
+      // The same solid things and the same question as in the game.
+      const solid = stationDeckFrame(station, "arena-review", deck, {
+        doors: new Set(),
+      })!;
       zoomTo(take.zoom ?? 1);
       caption = take.caption ?? "";
       ui!.invalidate();
@@ -532,20 +534,14 @@ async function main() {
           aiming = undefined;
         } else {
           crouched = false;
-          const north = at[1] < take.edge[0],
-            sign = north ? 1 : -1,
-            near = north ? take.edge[0] : take.edge[1],
-            far = north ? take.edge[1] : take.edge[0],
-            over = {
-              fromX: at[0],
-              fromY: at[1],
-              toX: at[0],
-              toY: far + sign * VAULT_LANDING_M[s.over],
-              nearM: Math.abs(near - at[1]),
-              farM: Math.abs(far - at[1]),
-              heightM: take.heightM,
-              quick: s.over === "leap",
-            };
+          const over = findVault(
+            solid,
+            { x: at[0], y: at[1] },
+            (s.bearing * Math.PI) / 180,
+            s.over === "leap",
+          );
+          if (!over || over.quick !== (s.over === "leap"))
+            throw new Error(`${clip}: no ${s.over} from ${at.join(", ")}`);
           world.beginVault(over);
           const frames = Math.ceil(vaultSeconds(over) * 60);
           for (let i = 0; i < frames; i++) {

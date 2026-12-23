@@ -125,7 +125,13 @@ describe("going over cover", () => {
   });
   test("is refused in the open, onto a person, and somewhere else than asked", () => {
     expect(() => over(0, { bearing: Math.PI, sprint: false })).toThrow(/way/);
-    expect(() => over(0, undefined, [{ x, y: low[3] + 0.6 }])).toThrow(/way/);
+    expect(() =>
+      over(
+        0,
+        undefined,
+        [x - 0.4, x + 0.4].map((at) => ({ x: at, y: low[3] + 0.6 })),
+      ),
+    ).toThrow(/way/);
     expect(() => over(0, { bearing: NaN, sprint: false })).toThrow(/input/);
     put(0, { x, y: low[1] - 3 });
     expect(() => over(0)).toThrow(/way/);

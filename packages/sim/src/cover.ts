@@ -18,7 +18,14 @@ export const VAULTABLE = Object.freeze({
   lowestM: 0.3,
   highestM: 1.2,
   deepestM: 1.3,
+  /** What is no higher than a counter may be deeper, as two couches back to back. */
+  low: { highestM: 0.9, deepestM: 2 },
 });
+/** So deep a thing of this height may be. */
+export const vaultableDepthM = (heightM: number) =>
+  heightM <= VAULTABLE.low.highestM + 1e-6
+    ? VAULTABLE.low.deepestM
+    : VAULTABLE.deepestM;
 type Point = readonly [number, number];
 type Place = { x: number; y: number };
 
@@ -33,6 +40,8 @@ const BODY_M = 0.3;
 const GAP_M = 0.3;
 /** Room between the landing place and the middle of anybody there. */
 const PERSON_M = 0.6;
+/** Where the floor straight behind is taken, as by a chair, the way over bends a little: radians. */
+const BENDS = [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36];
 
 /** Metres along a ray at which it enters and leaves a convex polygon. */
 function through(
@@ -180,7 +189,42 @@ export function findVault(
     });
   }
   if (!best) return undefined;
-  const { near, dx, dy } = best;
+  const way = (bend: number, quick: boolean) =>
+    wayOver(frame, around, from, best!, bend, quick, people);
+  // To the side it looks at first. The client asks along its own way, so both find the same.
+  const side = best.dx * lookY - best.dy * lookX < -1e-6 ? -1 : 1;
+  for (const quick of sprinting && best.near >= LEAP_RUN_M - slackM
+    ? [true, false]
+    : [false]) {
+    if (!quick && best.near > REACH_M.climb + slackM) continue;
+    // Beside a chair behind a counter, sooner than over both.
+    let deep: Vault | undefined;
+    for (const bend of BENDS) {
+      const over = way(bend * side, quick);
+      if (over && over.farM - over.nearM <= VAULTABLE.deepestM + 0.1)
+        return over;
+      deep ??= over;
+    }
+    if (deep) return deep;
+  }
+  return undefined;
+}
+
+/** One way over, or undefined where there is no room for it. */
+function wayOver(
+  frame: DeckCollisionFrame,
+  around: readonly DeckObstacle[],
+  from: Place,
+  square: { near: number; dx: number; dy: number },
+  bend: number,
+  quick: boolean,
+  people: Iterable<Place>,
+): Vault | undefined {
+  const c = Math.cos(bend),
+    s = Math.sin(bend),
+    dx = square.dx * c - square.dy * s,
+    dy = square.dy * c + square.dx * s,
+    near = square.near / c;
   // Everything on that way, as one thing.
   const way = around
     .flatMap((o) => {
@@ -203,44 +247,41 @@ export function findVault(
   const high = gone.filter(({ topM }) => topM > heightM - 0.05),
     highNearM = Math.min(...high.map(({ part }) => part[0])),
     highFarM = Math.max(...high.map(({ part }) => part[1]));
-  if (far - near > VAULTABLE.deepestM + 1e-6 || !vaultableHeight(heightM))
+  if (
+    far - near > vaultableDepthM(heightM) / c + 1e-6 ||
+    !vaultableHeight(heightM)
+  )
     return undefined;
   const ownEdge = (id: string) =>
     id.startsWith("obstacle:") || around.some((o) => id.startsWith(`${o.id}:`));
-  const over = (quick: boolean): Vault | undefined => {
-    const length = far + VAULT_LANDING_M[quick ? "leap" : "climb"],
-      to: [number, number] = [from.x + dx * length, from.y + dy * length];
-    if (
-      !canOccupyDeck(
-        frame,
-        { shipId: frame.shipId, deckId: frame.deckId, position: to },
-        BODY_M,
-      ) ||
-      // Stairs and lifts are walked.
-      (frame.pace &&
-        (frame.pace(from.x, from.y) !== 1 || frame.pace(...to) !== 1)) ||
-      frame.segments.some(
-        (s) => !ownEdge(s.id) && crosses([from.x, from.y], to, s),
-      )
+  const length = far + VAULT_LANDING_M[quick ? "leap" : "climb"],
+    to: [number, number] = [from.x + dx * length, from.y + dy * length];
+  if (
+    !canOccupyDeck(
+      frame,
+      { shipId: frame.shipId, deckId: frame.deckId, position: to },
+      BODY_M,
+    ) ||
+    // Stairs and lifts are walked.
+    (frame.pace &&
+      (frame.pace(from.x, from.y) !== 1 || frame.pace(...to) !== 1)) ||
+    frame.segments.some(
+      (edge) => !ownEdge(edge.id) && crosses([from.x, from.y], to, edge),
     )
-      return undefined;
-    for (const p of people)
-      if (Math.hypot(p.x - to[0], p.y - to[1]) < PERSON_M) return undefined;
-    return {
-      fromX: from.x,
-      fromY: from.y,
-      toX: to[0],
-      toY: to[1],
-      nearM: near,
-      farM: far,
-      heightM,
-      highNearM,
-      highFarM,
-      quick,
-    };
+  )
+    return undefined;
+  for (const p of people)
+    if (Math.hypot(p.x - to[0], p.y - to[1]) < PERSON_M) return undefined;
+  return {
+    fromX: from.x,
+    fromY: from.y,
+    toX: to[0],
+    toY: to[1],
+    nearM: near,
+    farM: far,
+    heightM,
+    highNearM,
+    highFarM,
+    quick,
   };
-  return (
-    (sprinting && near >= LEAP_RUN_M - slackM ? over(true) : undefined) ??
-    (near <= REACH_M.climb + slackM ? over(false) : undefined)
-  );
 }

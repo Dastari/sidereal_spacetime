@@ -75,6 +75,12 @@ describe("a body going over an obstacle", () => {
     ["swings over a low wall", vaultOf(false, 0.4, 0.2, COVER_HEIGHT_M)],
     ["swings over a couch from the front", couch(false, 0.45, false)],
     ["swings over a couch from behind", couch(false, 0.4, true)],
+    ["steps over a pair of couches", vaultOf(false, 0.4, 1.98, 0.82)],
+    [
+      "steps over their backs",
+      { ...vaultOf(false, 0.4, 1.98, 0.8), highNearM: 1.04, highFarM: 1.74 },
+    ],
+    ["leaps over a pair of couches", vaultOf(true, 1, 1.98, 0.82)],
     ["leaps over a couch", couch(true, 1, false)],
     ["steps over a bench", vaultOf(false, 0.4, 0.8, 0.3)],
     ["leaps over a deep bench", vaultOf(true, 1.1, 1.2, 1)],
