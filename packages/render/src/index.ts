@@ -262,6 +262,7 @@ import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
+import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
 import { createStationVessel, type StationVessel } from "./station/vessel";
 import type { ShopStock } from "./station-shops/attach";
@@ -2366,11 +2367,13 @@ async function buildWorld(
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
+    const insideStation =
+      vesselPresented && state.interior && !state.eva && !focusedBodyId
+        ? stationVessel?.inside(state)
+        : undefined;
     if (
       surround.update(
-        vesselPresented && state.interior && !state.eva && !focusedBodyId
-          ? stationVessel?.inside(state)
-          : undefined,
+        insideStation,
         vesselRoot,
         camera,
         firstFrame ? Infinity : dt,
@@ -2392,13 +2395,13 @@ async function buildWorld(
       vy: state.vy ?? 0,
       viewHalfExtent: camera.radius * Math.tan(camera.fov / 2),
       dustParallax: !focusedBodyId && !state.interior,
-      deckDust: !focusedBodyId && state.interior,
+      deckDust: !focusedBodyId && state.interior && !insideStation,
       aspect,
       dt,
-      enabled: !state.grid && !surround.complete,
+      enabled: !state.grid && !surround.skyless,
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
-      bodies,
+      bodies: insideStation ? bodiesFromStation(bodies) : bodies,
     });
     debugFeatures.afterFrame();
     localGlow.sync();
@@ -2497,6 +2500,7 @@ async function buildWorld(
       sharedShips?.runningDark?.(),
       state.reducedMotion,
     );
+    remoteShips?.group.setEnabled(!surround.complete);
     if (
       shipLightBars.update(
         remoteShips?.hulls() ?? [],
@@ -2513,6 +2517,7 @@ async function buildWorld(
         displayed,
         frameStarted / 1000,
         state.reducedMotion,
+        surround.complete ? "none" : insideStation ? "docked" : "all",
       )
     ) {
       fastSnapshot?.invalidate();

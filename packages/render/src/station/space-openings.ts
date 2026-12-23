@@ -9,8 +9,9 @@ export interface SpaceOpening {
   /** Ends on the floor, station frame; space is to the right going from a to b. */
   a: StationPoint;
   b: StationPoint;
-  /** Height of the floor there. */
+  /** Height of the floor there, and of the top edge. */
   floor: number;
+  top: number;
   /** A way out shuts; a window does not. */
   way: boolean;
 }
@@ -31,6 +32,14 @@ export function stationSpaceOpenings(
   open: ReadonlySet<string>,
 ): SpaceOpening[] {
   const found: SpaceOpening[] = [];
+  const { clearHeightM, deckPitchM } = station.plan,
+    topOf = (room: string, floor: number) =>
+      floor +
+      Math.max(
+        clearHeightM,
+        (station.rooms.get(room)?.storeys ?? 1) * deckPitchM -
+          (deckPitchM - clearHeightM),
+      );
   for (const { walls, openings, elevationM } of station.decks.values()) {
     for (const { id, kind, glass, a, b, rooms } of walls) {
       const way = kind === "curtain";
@@ -43,6 +52,7 @@ export function stationSpaceOpenings(
         a: left ? a : b,
         b: left ? b : a,
         floor: elevationM,
+        top: way ? topOf(room, elevationM) : elevationM + clearHeightM,
         way,
       });
     }
@@ -59,6 +69,7 @@ export function stationSpaceOpenings(
         a: left ? a : b,
         b: left ? b : a,
         floor: elevationM,
+        top: elevationM + clearHeightM,
         way: true,
       });
     }
@@ -107,3 +118,18 @@ export function stationSpaceRooms(
     ];
   });
 }
+
+/** Black starts this far below the dock deck in front of an opening, so that a
+ * docked ship is seen and what lies under it is not. */
+export const BELOW_SHIPS_M = 5;
+/** Rocks stay away from a player on a station, but for those far below, which
+ * only the glass shows. */
+export const bodiesFromStation = <
+  B extends { kind: string; height: number; radius: number },
+>(
+  bodies: readonly B[],
+): readonly B[] =>
+  bodies.filter(
+    ({ kind, height, radius }) =>
+      kind !== "asteroid" || height + radius < -BELOW_SHIPS_M - 1,
+  );
