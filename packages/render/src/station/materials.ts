@@ -5,6 +5,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPlan, StationRoom } from "@sidereal/content/station-plan";
+import { stationSections } from "@sidereal/sim/station-sections";
 import {
   STATION_FIXED_PAINT_ROW,
   STATION_LAMP_GAIN,
@@ -20,6 +21,8 @@ import {
   STATION_PAINT_SET_ROW,
   STATION_PALETTE_ROWS as ROWS,
   STATION_SLOTS,
+  STATION_TABLE_BLOCKS,
+  STATION_TABLE_ROWS,
   type StationSlot,
 } from "./geometry";
 
@@ -95,20 +98,39 @@ function roomPaints(plan: StationPlan) {
   }
   return out;
 }
-/** Row of the paint table for the inside of a room. */
+/** Block of the paint table for a power section; 0 for one that has none. */
+function sectionBlock(plan: StationPlan, section?: string) {
+  const at = [...(stationSections(plan)?.sections.keys() ?? [])].findIndex(
+    (id) => id === section,
+  );
+  return at + 1 < STATION_TABLE_BLOCKS ? at + 1 : 0;
+}
+/** Row of the paint table for the inside of a room, in the block of its power
+ * section. */
 export function stationRoomRow(
   plan: StationPlan,
-  { district, factionId }: Pick<StationRoom, "district" | "factionId">,
+  {
+    id,
+    district,
+    factionId,
+  }: Pick<StationRoom, "district" | "factionId"> & { id?: string },
 ) {
+  const block =
+    ROWS *
+    sectionBlock(
+      plan,
+      id === undefined ? id : stationSections(plan)?.ofRoom.get(id),
+    );
   const faction = stationKitFaction(factionId),
     own = faction
       ? roomPaints(plan).findIndex(
           (p) => p.district === district && p.faction === faction,
         )
       : -1;
-  return own < 0
-    ? stationPaletteRow(plan, district)
-    : plan.districts.length + own;
+  return (
+    block +
+    (own < 0 ? stationPaletteRow(plan, district) : plan.districts.length + own)
+  );
 }
 const kitRow = (faction: StationKitFaction, district: string): StationKitRow =>
   stationIsWorks(district) ? `works:${faction}` : `public:${faction}`;
@@ -121,9 +143,10 @@ export function createStationMaterials(
   /** Whose colours the walls, stripes and light lines wear. */
   factionId?: string,
 ) {
-  const albedo = new Uint8Array(COLUMNS * ROWS * 4),
-    emissive = new Uint8Array(COLUMNS * ROWS * 4),
-    finish = new Uint8Array(COLUMNS * ROWS * 4);
+  const BLOCK = COLUMNS * ROWS * 4;
+  const albedo = new Uint8Array(COLUMNS * STATION_TABLE_ROWS * 4),
+    emissive = new Uint8Array(COLUMNS * STATION_TABLE_ROWS * 4),
+    finish = new Uint8Array(COLUMNS * STATION_TABLE_ROWS * 4);
   for (let row = 0; row < ROWS; row++) {
     const colors = paints(plan.districts[row]?.color ?? "#c9d6e8");
     STATION_SLOTS.forEach((slot, column) => {
@@ -162,11 +185,14 @@ export function createStationMaterials(
   );
   for (const [paint, row] of Object.entries(STATION_FIXED_PAINT_ROW))
     wear(paint as StationKitRow, row);
+  for (let block = 1; block < STATION_TABLE_BLOCKS; block++)
+    for (const data of [albedo, emissive, finish])
+      data.copyWithin(block * BLOCK, 0, BLOCK);
   const table = (data: Uint8Array, name: string) => {
     const texture = RawTexture.CreateRGBATexture(
       data,
       COLUMNS,
-      ROWS,
+      STATION_TABLE_ROWS,
       scene,
       false,
       false,
@@ -201,13 +227,21 @@ export function createStationMaterials(
   clear.roughness = 0.15;
   clear.alpha = 0.22;
   clear.backFaceCulling = false;
-  const paint = albedo.slice(),
-    glow = emissive.slice();
-  return {
-    solid,
-    clear,
-    /** Light one row differently. Cheap: two small textures. */
-    light(row: number, how: StationLighting) {
+  const paint = albedo.slice(0, BLOCK),
+    glow = emissive.slice(0, BLOCK);
+  /** One block, lit in one way; made when it is first asked for. */
+  const blocks = new Map<
+    StationLighting,
+    { albedo: Uint8Array; emissive: Uint8Array }
+  >([["mains", { albedo: paint, emissive: glow }]]);
+  function blockOf(how: StationLighting) {
+    let block = blocks.get(how);
+    if (block) return block;
+    blocks.set(
+      how,
+      (block = { albedo: paint.slice(), emissive: glow.slice() }),
+    );
+    for (let row = 0; row < ROWS; row++) {
       const kit = worn.get(row),
         kitLamps =
           kit && how === "emergency"
@@ -224,21 +258,35 @@ export function createStationMaterials(
                 : undefined,
           part = slot.endsWith("_mid") ? 0.4 : slot.endsWith("_low") ? 0.12 : 1;
         for (let i = 0; i < 3; i++) {
-          albedo[texel + i] =
-            paint[texel + i]! * (how === "emergency" ? EMERGENCY.paint[i]! : 1);
-          emissive[texel + i] = kitLamps
+          if (how === "emergency")
+            block!.albedo[texel + i] = paint[texel + i]! * EMERGENCY.paint[i]!;
+          block!.emissive[texel + i] = kitLamps
             ? kitLamps[column * 4 + i]!
             : how === "emergency" && lamp
               ? EMERGENCY[lamp][i]! * part
               : glow[texel + i]! * (how === "low" && lamp ? LOW_LAMPS : 1);
         }
       });
+    }
+    return block;
+  }
+  return {
+    solid,
+    clear,
+    /** Light one power section differently: its rooms with all that stands in
+     * them. Cheap: two small textures. */
+    light(section: string, how: StationLighting) {
+      const at = sectionBlock(plan, section) * BLOCK;
+      if (!at) return;
+      const block = blockOf(how);
+      albedo.set(block.albedo, at);
+      emissive.set(block.emissive, at);
       colors.update(albedo);
       lamps.update(emissive);
     },
     /** The colour a lamp throws, linear, its strongest part 1. */
     lampColor(slot: StationSlot, row: number): [number, number, number] {
-      const at = (row * COLUMNS + STATION_SLOTS.indexOf(slot)) * 4,
+      const at = ((row % ROWS) * COLUMNS + STATION_SLOTS.indexOf(slot)) * 4,
         [r, g, b] = [0, 1, 2].map((k) => (glow[at + k]! / 255) ** 2.2),
         top = Math.max(r!, g!, b!, 1e-3);
       return [r! / top, g! / top, b! / top];
