@@ -4,6 +4,7 @@ import {
   door,
   edge,
   face,
+  lockLogic,
   module,
   opening,
   polygonTiles,
@@ -152,8 +153,8 @@ export const RJ_MARAUDER = prefab({
       "wing",
       polygonTiles([
         [6, -2],
-        [10, -2],
-        [12, 0],
+        [9, -2],
+        [11, 0],
         [6, 0],
       ]),
     ),
@@ -182,7 +183,7 @@ export const RJ_MARAUDER = prefab({
   edges: [
     door("d-eng", [4, 3], [4, 5], "door.blast"),
     door("d-armory", [5, 3], [7, 3], "door.blast"),
-    door("d-cargo", [10, 3], [12, 3]),
+    door("d-cargo", [10, 3], [12, 3], "door.blast"),
     door("d-lock", [15, 3], [17, 3], "door.airlock"),
     door("d-crew", [5, 5], [7, 5]),
     door("d-mess", [10, 5], [12, 5], "door.sliding"),
@@ -222,6 +223,24 @@ export const RJ_MARAUDER = prefab({
     armed("flak", "turret", "MD", [15, 3], "fore", "flak-cannon.sm"),
     armed("sensor", "fixed", "SM", [12, 1], "fore", "sensor-dish.sm"),
   ],
+  logic: lockLogic({
+    cargo: {
+      inner: "d-cargo",
+      outer: "cargo-door",
+      normal: "starboard",
+      hullButton: [11.5, 0],
+      hallButton: [12.5, 3],
+      hallNormal: "port",
+    },
+    personnel: {
+      inner: "d-lock",
+      outer: "lock",
+      normal: "starboard",
+      hullButton: [14.5, 0],
+      hallButton: [17.5, 3],
+      hallNormal: "port",
+    },
+  }),
   markings: { name: "MARAUDER", number: "RJ-66", emblem: "skull" },
 });
 
@@ -229,7 +248,10 @@ export const RJ_MARAUDER = prefab({
 // Revision 3 (2026-09-29, FLIGHT-IFCS; owner: "The side cannons on the ships need to go"): the
 // port/starboard-boresight fixed roof guns (broadside side cannons) are removed, and two bow quad RCS
 // blocks join the single stern cluster, which alone gave the IFCS no pure yaw couple.
-RJ_MARAUDER.revision = 4;
+// Revision 5 (#527): the cargo door and the airlock work; the hold is the cargo lock. The side
+// plate ends 1 m earlier, so that the outside button of the cargo door has bare hull. Ships of
+// revision 4 stay as they are until an operator upgrades them.
+RJ_MARAUDER.revision = 5;
 
 /** Large: jawed pirate carrier with twin salvage pods. */
 export const RJ_MAW = prefab({

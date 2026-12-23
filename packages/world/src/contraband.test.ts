@@ -124,6 +124,8 @@ function fixture() {
     constructionFlightBinding: table("shipId"),
     tractorBeam: table("characterId"),
     medkitUse: table("characterId"),
+    characterCurrency: table("id", mine),
+    currencyChange: table("id", mine),
     inventoryItem: table("id", mine),
     inventoryContainer: table("id", {
       ...mine,
@@ -230,15 +232,15 @@ function fixture() {
     }),
     credits: () => Number(db.characterWallet.characterId.find("me")?.credits),
     pay(credits: number) {
+      const old = db.characterWallet.characterId.find("me");
       const row = {
         characterId: "me",
         owner,
         credits: BigInt(credits),
-        revision: 1n,
+        revision: (old?.revision ?? 0n) + 1n,
         updatedMicros: 0n,
       };
-      if (db.characterWallet.characterId.find("me"))
-        db.characterWallet.characterId.update(row);
+      if (old) db.characterWallet.characterId.update(row);
       else db.characterWallet.insert(row);
     },
     goods: () =>
@@ -567,6 +569,10 @@ describe("arrest", () => {
         .iter()
         .filter((r: any) => r.kind === "law-fine"),
     ).toEqual([expect.objectContaining({ creditsDelta: -30n })]);
+    // The wallet says what each change was for.
+    expect(
+      f.db.currencyChange.iter().map((r: any) => [r.reason, r.delta]),
+    ).toEqual([...Array(3).fill(["contraband-buy", -20n]), ["law-fine", -30n]]);
   });
   it("keeps the goods in the bag until the answer: not dropped, drunk or put away", () => {
     caught();

@@ -131,6 +131,9 @@ export const GAME_VIEW_KEYS = [
   "ownContrabandOffers",
   "ownLawCase",
   "ownSubstanceState",
+  "ownCurrencies",
+  "ownCurrencyChanges",
+  "ownJobs",
 ] as const;
 
 export function gameViewKeys(constructionReview = false) {

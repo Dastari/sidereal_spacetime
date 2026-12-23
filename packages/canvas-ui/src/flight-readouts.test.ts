@@ -99,3 +99,29 @@ it("keeps two airlock markers off the instruments and off each other", () => {
     }
   expect(covered).toEqual([]);
 });
+
+it("says what to do at an objective, inside the view and clear of the others", () => {
+  const objective = {
+    kind: "objective",
+    dx: 10,
+    dy: 0,
+    distance: 900,
+    lines: ["Patrol point 2 of 4", "Slow below 50 m/s"],
+  } as const;
+  const other = { kind: "waypoint", dx: 10, dy: 0.1, distance: 50 } as const;
+  for (const [w, h] of [
+    [1280, 720],
+    [844, 390],
+  ] as const) {
+    const [a, b] = edgeLayout(w, h, [objective, other]).map(markerBounds);
+    expect(a!.x).toBeGreaterThanOrEqual(0);
+    expect(a!.x + a!.w).toBeLessThanOrEqual(w);
+    expect(a!.y + a!.h).toBeLessThanOrEqual(h);
+    const apart =
+      a!.y + a!.h <= b!.y ||
+      b!.y + b!.h <= a!.y ||
+      a!.x + a!.w <= b!.x ||
+      b!.x + b!.w <= a!.x;
+    expect(apart).toBe(true);
+  }
+});

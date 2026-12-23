@@ -8,7 +8,11 @@ const CHECK_MS = 5 * 60_000,
   /** Nothing else has to happen for this long before the message shows. */
   CALM_MS = 3_000,
   LATER_MS = 30 * 60_000,
-  LOOK_MS = 500;
+  LOOK_MS = 500,
+  /** A lost connection is often a release. It asks this often then, */
+  OUTAGE_MS = 10_000,
+  /** and this long after, for a page that follows its world. */
+  AFTER_MS = 2 * 60_000;
 
 /** The program files that a page names, or nothing for any other page. */
 export const programOf = (page: string) =>
@@ -25,7 +29,8 @@ export type ReleaseWatchOptions = {
   hidden: () => boolean;
   /** Flying, fighting, loading or in a window. */
   busy: () => boolean;
-  show: (later: () => void) => { dispose: () => void };
+  /** `interrupted`: the connection had dropped, so the player has seen it happen. */
+  show: (later: () => void, interrupted: boolean) => { dispose: () => void };
   now?: () => number;
 };
 export function createReleaseWatch(options: ReleaseWatchOptions) {
@@ -34,7 +39,10 @@ export function createReleaseWatch(options: ReleaseWatchOptions) {
   let asked = now(),
     asking = false,
     newer = false,
-    disposed = false;
+    disposed = false,
+    lost = false,
+    interrupted = false,
+    alertUntil = -Infinity;
   let calmSince: number | undefined,
     quietUntil = -Infinity;
   let shown: { dispose: () => void } | undefined;
@@ -48,13 +56,16 @@ export function createReleaseWatch(options: ReleaseWatchOptions) {
   };
   const look = () => {
     if (disposed) return;
-    if (!newer || options.busy()) {
+    if (lost || now() < alertUntil) void check(OUTAGE_MS);
+    // While it lasts, the outage has its own message. After it a helm or a
+    // fight is no reason to wait: the old page may not fit the new world.
+    if (!newer || lost || (options.busy() && !interrupted)) {
       calmSince = undefined;
       return hide();
     }
     calmSince ??= now();
     if (shown || now() - calmSince < CALM_MS || now() < quietUntil) return;
-    shown = options.show(later);
+    shown = options.show(later, interrupted);
   };
   /** `rest` is how long ago the last question must be. */
   const check = async (rest = REST_MS) => {
@@ -67,6 +78,7 @@ export function createReleaseWatch(options: ReleaseWatchOptions) {
       const live = programOf((await options.read()) ?? "");
       // Anything but the page of the game says nothing, such as an error page.
       if (live) newer = live !== own;
+      if (newer && (lost || now() < alertUntil)) interrupted = true;
     } catch {
       // No connection. The next check asks again.
     } finally {
@@ -77,6 +89,16 @@ export function createReleaseWatch(options: ReleaseWatchOptions) {
   return {
     check,
     look,
+    get newer() {
+      return newer;
+    },
+    /** The connection to the world dropped, or is back. */
+    outage(on: boolean) {
+      lost = on;
+      alertUntil = on ? Infinity : now() + AFTER_MS;
+      void check(0);
+      look();
+    },
     dispose() {
       disposed = true;
       hide();
@@ -107,12 +129,18 @@ export function watchForRelease(
   window.addEventListener("vite:preloadError", missing);
   const checking = setInterval(() => void watch.check(CHECK_MS), REST_MS),
     looking = setInterval(watch.look, LOOK_MS);
-  return () => {
-    window.removeEventListener("focus", back);
-    document.removeEventListener("visibilitychange", back);
-    window.removeEventListener("vite:preloadError", missing);
-    clearInterval(checking);
-    clearInterval(looking);
-    watch.dispose();
+  return {
+    outage: watch.outage,
+    get newer() {
+      return watch.newer;
+    },
+    dispose() {
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("vite:preloadError", missing);
+      clearInterval(checking);
+      clearInterval(looking);
+      watch.dispose();
+    },
   };
 }

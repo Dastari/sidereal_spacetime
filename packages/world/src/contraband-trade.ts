@@ -10,14 +10,16 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { isContraband } from "@sidereal/content/contraband";
+import { CREDITS } from "@sidereal/content/currencies";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { contactAt, countTrade, leftToday, noteReach } from "./contraband";
 import { transaction } from "./inventory";
 import { requireNoCase } from "./law-case";
 import { spendItemUnit } from "./medkit-use";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
-import { deliver, settle } from "./station-shops";
+import { deliver } from "./station-shops";
 import { stationPlace } from "./station-visit";
+import { changeMoney } from "./wallet";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Mutation = { expectedRevision: bigint; operationId: string };
@@ -65,7 +67,6 @@ export function buyContraband(
       args.expectedPrice,
     );
     const price = BigInt(offer.price);
-    const wallet = settle(ctx, a.actor, -price);
     const itemId = deliver(
       ctx,
       a,
@@ -73,6 +74,13 @@ export function buyContraband(
       1,
       `contraband:${receipt.id}`,
     );
+    const wallet = changeMoney(ctx, a.actor, {
+      currency: CREDITS,
+      delta: -price,
+      reason: "contraband-buy",
+      operationId,
+      ref: itemId,
+    });
     countTrade(ctx, a.actor.id, contact, offer);
     noteReach(ctx, a.actor, contact);
     writeStationReceipt(ctx, {
@@ -120,7 +128,13 @@ export function sellContraband(
       "sold",
     );
     markShipFlightDirty(ctx, a.actor.shipId);
-    const wallet = settle(ctx, a.actor, price);
+    const wallet = changeMoney(ctx, a.actor, {
+      currency: CREDITS,
+      delta: price,
+      reason: "contraband-sell",
+      operationId,
+      ref: item.id,
+    });
     countTrade(ctx, a.actor.id, contact, offer);
     noteReach(ctx, a.actor, contact);
     writeStationReceipt(ctx, {

@@ -28,6 +28,9 @@ export async function stationShopSmoke(
       tables.ownCharacterWallet,
       tables.ownInventoryState,
       tables.ownInventoryItems,
+      tables.ownCurrencies,
+      tables.ownCurrencyChanges,
+      tables.ownJobs,
     ]);
   await wait(() => applied, "shop views");
   const shop = stationShop("kiosk-2")!;
@@ -99,6 +102,39 @@ export async function stationShopSmoke(
   await c.reducers.buyShopItem(drink);
   const spent = price("medkit") + price("drink-water");
   await wait(() => credits() === 25_000n - spent, "the drink is paid once");
+  // Each change is written down once, with what was paid.
+  await wait(
+    () => [...c.db.ownCurrencyChanges.iter()].length === 3,
+    "the record of the wallet",
+  );
+  assert.deepEqual(
+    [...c.db.ownCurrencyChanges.iter()]
+      .sort((a, b) => Number(a.createdMicros - b.createdMicros))
+      .map((r) => [r.currency, r.reason, r.delta]),
+    [
+      ["credits", "test-allowance", 25_000n],
+      ["credits", "shop-buy", -price("medkit")],
+      ["credits", "shop-buy", -price("drink-water")],
+    ],
+  );
+  // A patrol is handed out and paid at its own counter only, and nobody grants themselves money.
+  const job = { jobId: "patrol-federation", operationId: `${run}-job` };
+  await assert.rejects(c.reducers.takeStationJob(job), /counter/);
+  await assert.rejects(c.reducers.claimStationJob(job), /counter/);
+  await assert.rejects(
+    c.reducers.dropStationJob({ jobId: job.jobId }),
+    /no such job/,
+  );
+  await assert.rejects(
+    c.reducers.operatorGrantCurrency({
+      operationId: `${run}-grant`,
+      characterId: "me",
+      currency: "chits:federation",
+      amount: 5n,
+    }),
+  );
+  assert.equal(c.db.ownJobs.count(), 0n);
+  assert.equal(c.db.ownCurrencies.count(), 0n);
   assert.equal(carried("medkit"), medkits + 1);
   assert.equal(carried("drink-water"), 1);
   return { spent: Number(spent), servedOnce: true };

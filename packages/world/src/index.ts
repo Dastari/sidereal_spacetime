@@ -541,6 +541,9 @@ import * as law from "./law";
 import * as lawAnswer from "./law-answer";
 import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
+import * as stationJobs from "./station-jobs";
+import * as wallet from "./wallet";
+import * as walletTables from "./wallet-tables";
 import {
   ownResaleOfferProjection,
   ownStationFreightProjection,
@@ -1048,6 +1051,9 @@ const db = schema(
     lawCase: contrabandTables.lawCase,
     contrabandDemand: contrabandTables.contrabandDemand,
     contrabandReach: contrabandTables.contrabandReach,
+    characterCurrency: walletTables.characterCurrency,
+    currencyChange: walletTables.currencyChange,
+    characterJob: walletTables.characterJob,
     characterProgress,
     characterSkill,
     characterTalent,
@@ -2184,6 +2190,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       }
       walkFor(ctx, actor.id, held, pay.walk);
     }
+    if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n)
+      stationJobs.stepStationJobs(ctx);
     tractorBeam.stepTractorBeams(ctx);
     salvage.expireSalvageContainers(ctx);
     // A position that an operator changed with SQL shows within a second.
@@ -4813,6 +4821,43 @@ export const leaveInterview = db.reducer(
 export const claimTestAllowance = db.reducer(
   { operationId: t.string() },
   auth.gameAction(alive(stationShops.claimTestAllowance), true),
+);
+/** What a character has beside credits, the latest changes of all their money, and their jobs. */
+export const ownCurrencies = db.view(
+  { name: "own_currencies", public: true },
+  t.array(walletTables.ownCurrencyProjection),
+  auth.gameView(wallet.ownCurrencies),
+);
+export const ownCurrencyChanges = db.view(
+  { name: "own_currency_changes", public: true },
+  t.array(walletTables.ownCurrencyChangeProjection),
+  auth.gameView(wallet.ownCurrencyChanges),
+);
+export const ownJobs = db.view(
+  { name: "own_jobs", public: true },
+  t.array(walletTables.ownJobProjection),
+  auth.gameView(stationJobs.ownJobs),
+);
+export const takeStationJob = db.reducer(
+  { jobId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationJobs.takeStationJob), true),
+);
+export const claimStationJob = db.reducer(
+  { jobId: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationJobs.claimStationJob), true),
+);
+export const dropStationJob = db.reducer(
+  { jobId: t.string() },
+  auth.gameAction(alive(stationJobs.dropStationJob), true),
+);
+export const operatorGrantCurrency = db.reducer(
+  {
+    operationId: t.string(),
+    characterId: t.string(),
+    currency: t.string(),
+    amount: t.u64(),
+  },
+  wallet.operatorGrantCurrency,
 );
 export const setStationShopOpen = db.reducer(
   { stationId: t.string(), shopId: t.string(), open: t.bool() },

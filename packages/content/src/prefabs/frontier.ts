@@ -4,6 +4,7 @@ import {
   door,
   edge,
   face,
+  lockLogic,
   module,
   opening,
   polygonTiles,
@@ -89,7 +90,6 @@ export const IND_MULE = prefab({
     door("d-lock", [14, 6], [16, 6], "door.airlock"),
     door("d-lounge", [18, 6], [20, 6]),
     door("d-cab", [20, 4], [20, 6], "door.sliding"),
-    edge("h-bay", [14, 0], [14, 4], "wall.half"),
   ],
   mounts: [
     face("rcs-bow-p", "rcs.sm", "port", [22.5, 8]),
@@ -128,11 +128,31 @@ export const IND_MULE = prefab({
     armed("pd", "turret", "MD", [10, 1], "fore", "point-defense.sm"),
     armed("sensor", "fixed", "SM", [23, 4.5], "fore", "sensor-dish.sm"),
   ],
+  logic: lockLogic({
+    cargo: {
+      inner: "d-bay",
+      outer: "cargo-door",
+      normal: "starboard",
+      hullButton: [19.5, 0],
+      hallButton: [18.5, 4],
+      hallNormal: "port",
+    },
+    personnel: {
+      inner: "d-lock",
+      outer: "lock",
+      normal: "port",
+      hullButton: [16.5, 10],
+      hallButton: [16.5, 6],
+      hallNormal: "starboard",
+    },
+  }),
   markings: { name: "MULE", number: "FG-208", emblem: "gear" },
 });
 
 // Revision 2 (2026-09-29): weapons and sensors on roof mount tiles, engines only aft/side.
-IND_MULE.revision = 3;
+// Revision 4 (#527): the cargo door and the airlock work; the cargo bay is the cargo lock,
+// so the half wall to the workshop became a full one that holds air.
+IND_MULE.revision = 4;
 
 /** Medium crystalline alien: faceted shard hull with 1:2 crystal spikes. */
 export const CRY_SHARD = prefab({

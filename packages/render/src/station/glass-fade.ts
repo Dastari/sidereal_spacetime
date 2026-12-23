@@ -1,16 +1,15 @@
 /**
  * The change behind the glass of a hall. From far away a shallow stage set
  * stands behind the panes; near by it is the real hall. The set dissolves over
- * the hall that is already drawn behind it, so nothing jumps.
+ * the hall that is already drawn behind it, so nothing jumps. The roof of a
+ * hangar goes in the same way, over the bay under it.
  */
-import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-
 export const GLASS_FADE_MS = 700;
 
 /** What is drawn of one hall. */
 export interface GlassParts {
   /** The stage set. */
-  far?: Pick<AbstractMesh, "visibility" | "setEnabled">;
+  far?: { visibility: number; setEnabled(shown: boolean): void };
   /** The clear panes and the real hall. */
   near(shown: boolean): void;
 }

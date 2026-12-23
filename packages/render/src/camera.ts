@@ -2,6 +2,14 @@
 export const cameraAlpha = (heading: number, interior: boolean, orbit = 0) =>
   interior ? Math.PI - heading + orbit : Math.PI / 2;
 
+/** In EVA the turn is kept against the stars: 0 is north up, whatever the ship does. */
+export const evaCameraAlpha = (turn: number) => Math.PI / 2 + turn;
+/** The turn that carries a view through a hatch without moving it, either way. */
+export const evaTurnFromDeck = (heading: number, orbit: number) =>
+  angleDelta(Math.PI / 2, cameraAlpha(heading, true, orbit));
+export const deckOrbitFromEva = (heading: number, turn: number) =>
+  angleDelta(cameraAlpha(heading, true), evaCameraAlpha(turn));
+
 /** First turn of the deck camera on a ship: behind it, a little to one side. */
 export const SHIP_ORBIT = 0.45;
 /**

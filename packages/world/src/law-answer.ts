@@ -9,6 +9,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { LAW } from "@sidereal/content/contraband";
+import { CREDITS } from "@sidereal/content/currencies";
 import { LAW_REFUSALS, lawAnswer } from "@sidereal/sim/contraband";
 import { activeCharacterFor } from "./active-character";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -19,8 +20,8 @@ import { spendItemUnit } from "./medkit-use";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { placeInStationRoom, requireFree } from "./station-plan-host";
 import { leaveStationSeat } from "./station-seats";
-import { settle } from "./station-shops";
 import { stationPlace } from "./station-visit";
+import { changeMoney, moneyOf } from "./wallet";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
@@ -55,7 +56,7 @@ export function answerLaw(
     const refusal = lawAnswer(
       row,
       args.choice,
-      ctx.db.characterWallet.characterId.find(a.actor.id)?.credits ?? 0n,
+      moneyOf(ctx.db, a.actor.id, CREDITS).balance,
     );
     if (refusal) fail(LAW_REFUSALS[refusal]);
     if (args.choice === "wait") {
@@ -74,7 +75,15 @@ export function answerLaw(
     if (goods.length) markShipFlightDirty(ctx, a.actor.shipId);
 
     const fine = args.choice === "pay" ? BigInt(row.fine) : 0n;
-    const wallet = fine ? settle(ctx, a.actor, -fine) : undefined;
+    const wallet = fine
+      ? changeMoney(ctx, a.actor, {
+          currency: CREDITS,
+          delta: -fine,
+          reason: "law-fine",
+          operationId,
+          ref: stationId,
+        })
+      : undefined;
     if (args.choice === "wait") {
       if (
         !placeInStationRoom(ctx, a.actor.id, stationId, rooms.wait) ||

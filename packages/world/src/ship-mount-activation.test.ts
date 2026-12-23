@@ -717,6 +717,7 @@ function serviceFixture(prefab = prefabById("rj.m.marauder")!) {
     filter: () => db.stationCommerceReceipt.values.values(),
   };
   db.characterWallet = rows("characterId");
+  db.currencyChange = rows("id");
   db.characterWallet.insert({
     characterId: f.actor.id,
     owner,
