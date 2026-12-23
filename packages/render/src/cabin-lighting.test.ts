@@ -179,10 +179,14 @@ test("a dark ship's rooms fall to low blue light and only people get a thin rim"
     scene = new Scene(e);
   const wall = CreateBox("wall", {}, scene),
     crew = CreateBox("crew", {}, scene),
-    mate = CreateBox("mate", {}, scene);
+    mate = CreateBox("mate", {}, scene),
+    door = CreateBox("access-door:port:leaf", {}, scene);
   wall.metadata = { sheltered: true };
-  const scope = cabinLighting(scene, []);
-  scope.structure([wall]);
+  door.metadata = { role: "equipment", authoredAccessDoor: { id: "port" } };
+  const sun = new DirectionalLight("sun", Vector3.Down(), scene);
+  const lit = () => door.lightSources.map((l) => l.name);
+  const scope = cabinLighting(scene, [sun]);
+  scope.structure([wall, door]);
   scope.actors([crew]);
   scope.update(true);
   scope.dim(0);
@@ -196,7 +200,18 @@ test("a dark ship's rooms fall to low blue light and only people get a thin rim"
   scope.actors([crew, mate]);
   scope.update(true);
   expect(mate.lightSources.map((l) => l.name)).toContain("cabin-rim");
+  // The outer doors follow the room. Otherwise they stand in full sun between dark walls.
+  expect(lit()).toEqual(["cabin-ceiling"]);
+  // Also after a walk outside.
+  const parked = scope.detachStructure();
+  scope.update(true);
+  expect(lit()).toEqual(["sun"]);
+  scope.attachStructure(parked);
+  scope.update(true);
+  expect(lit()).toEqual(["cabin-ceiling"]);
   scope.dim(0);
+  scope.update(true);
+  expect(lit()).toEqual(["sun"]);
   expect(fill.intensity).toBe(normal);
   expect(scene.getLightByName("cabin-rim")!.isEnabled()).toBe(false);
   scene.dispose();

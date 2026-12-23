@@ -24,6 +24,9 @@ export function cabinReceiver(m: AbstractMesh) {
     m.name.includes(":batch:deck|")
   );
 }
+/** Outer doors belong to the hull and take the sun. In the dark they would stand bright
+ * between blue walls, so there they are lit like the room. */
+const outerDoor = (m: AbstractMesh) => !!m.metadata?.authoredAccessDoor;
 
 export interface ParkedCabinLighting {
   dispose(): void;
@@ -31,6 +34,7 @@ export interface ParkedCabinLighting {
 
 type ParkedCabinState = {
   deck: AbstractMesh[];
+  doors: AbstractMesh[];
   copies: Map<PBRMaterial, PBRMaterial>;
   originals: Map<AbstractMesh, PBRMaterial>;
   covered: Set<AbstractMesh>;
@@ -92,6 +96,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       rim.direction.set(-forward.x, -DARK_ROOM.rim.lift, -forward.z);
     }
     if (amount === darkness) return;
+    if (!amount !== !darkness) dirty = true;
     darkness = amount;
     fill.intensity = toDark(normal.intensity, DARK_ROOM.fillIntensity, amount);
     Color3.LerpToRef(normal.sky, night.sky, amount, fill.diffuse);
@@ -101,6 +106,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     rim.setEnabled(amount > 0);
   }
   for (const light of exterior) light.excludeWithLayerMask |= COVERED;
+  let doors: AbstractMesh[] = [];
   let deck: AbstractMesh[] = [],
     deckSet = new Set<AbstractMesh>(),
     crew: AbstractMesh[] = [];
@@ -179,7 +185,9 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     visible = next;
     const receivers = new Set(
       next
-        ? [...deck, ...crew].filter((m) => !m.isDisposed() && m.layerMask !== 0)
+        ? [...deck, ...crew, ...(darkness ? doors : [])].filter(
+            (m) => !m.isDisposed() && m.layerMask !== 0,
+          )
         : [],
     );
     // Hardware instances draw with their source material and light list.
@@ -257,6 +265,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     structure(meshes: AbstractMesh[]) {
       release();
       deck = meshes.filter(cabinReceiver);
+      doors = meshes.filter((m) => outerDoor(m) && !cabinReceiver(m));
       deckSet = new Set(deck);
       dirty = true;
     },
@@ -286,13 +295,16 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       const parkedCopies = copies;
       const parkedOriginals = originals;
       const parkedDeck = deck;
+      const parkedDoors = doors;
       copies = new Map();
       originals = new Map();
       deck = [];
+      doors = [];
       deckSet = new Set();
       dirty = true;
       const state: ParkedCabinState = {
         deck: parkedDeck,
+        doors: parkedDoors,
         copies: parkedCopies,
         originals: parkedOriginals,
         covered: parkedCovered,
@@ -305,6 +317,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
           state.covered.clear();
           state.finish.clear();
           state.deck.length = 0;
+          state.doors.length = 0;
         },
       };
       return state;
@@ -313,6 +326,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       const state = parked as ParkedCabinState;
       release();
       deck = state.deck;
+      doors = state.doors;
       deckSet = new Set(deck);
       copies = state.copies;
       originals = state.originals;
