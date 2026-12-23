@@ -47,7 +47,9 @@ import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
+import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
+import { stationGunOrigins } from "../station-gun-origins";
 import { stationShieldFields } from "../station-shield-field";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
@@ -859,6 +861,11 @@ export function createStationDockingView(scene: Scene) {
         id.slice(id.indexOf("/") + 1),
       );
       return field && { root: station.root, field };
+    },
+    /** For shots of `station:<id>`, while the station is drawn. */
+    mounts(id: string): StationMounts | undefined {
+      if (!station || id !== `station:${stationId}`) return;
+      return { root: station.root, mounts: stationGunOrigins(station.plan) };
     },
     dispose() {
       station?.dispose();

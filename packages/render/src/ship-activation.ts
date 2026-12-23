@@ -60,13 +60,19 @@ export type MountChargeEvent = {
 };
 type Target = {
   root: TransformNode;
-  doc: ShipPrefabDocumentV1;
-  catalog: PrefabComponentCatalog;
   activeMounts?(
     ids: ReadonlySet<string>,
     headings: ReadonlyMap<string, number>,
     kicks?: ReadonlyMap<string, number>,
   ): void;
+};
+type ShipTarget = Target & {
+  doc: ShipPrefabDocumentV1;
+  catalog: PrefabComponentCatalog;
+};
+/** A station names the places of its guns itself. */
+export type StationMounts = Target & {
+  mounts: ReadonlyMap<string, MountOrigin>;
 };
 export type MountFrame = {
   /** World XY at the render origin. */
@@ -75,7 +81,7 @@ export type MountFrame = {
   aim?: ReadonlyMap<string, number>;
   round?: RoundEmitter;
   /** Hidden roof mounts still have world-space muzzle locations on deck. */
-  cabin?: Target;
+  cabin?: ShipTarget;
   pixelsPerM?: number;
   charges?: readonly MountChargeEvent[];
   missiles?: readonly MissileEvent[];
@@ -83,8 +89,10 @@ export type MountFrame = {
   shieldImpacts?: readonly ShieldImpactEvent[];
   /** The field of a station's wing, by the id its impacts carry. */
   stationField?: (id: string) => StationField | undefined;
+  /** The guns of a station, by the id its shots carry. */
+  stationMounts?: (id: string) => StationMounts | undefined;
 };
-type Origin = {
+export type MountOrigin = {
   x: number;
   y: number;
   z: number;
@@ -110,7 +118,12 @@ const CYAN = 0x22ceff;
 // Use the same authored lens centres as Atlas, measured in the local
 // frame before the yaw joint. The roof axis is -Z. Keep rotary PDC
 // streaks on their hub; individual rotating sub-barrels are subpixel.
-function muzzleSockets(id: string, deck: number, y: number, tip: number) {
+export function muzzleSockets(
+  id: string,
+  deck: number,
+  y: number,
+  tip: number,
+) {
   const envelope = prefabComponentDefinition(id)?.mount.envelopeM;
   if (
     !envelope ||
@@ -133,7 +146,7 @@ function mountOrigins(
   const arcs = new Map(
     prefabMountArcs(doc, catalog).map((arc) => [arc.mount, arc]),
   );
-  const origins = new Map<string, Origin>();
+  const origins = new Map<string, MountOrigin>();
   for (const obj of prefabShipObjects(doc, catalog)) {
     if (obj.attach !== "top" || !obj.componentId) continue;
     const arc = arcs.get(obj.sourceId);
@@ -182,7 +195,7 @@ type Pulse = {
 };
 type Burst = {
   event: MountEvent;
-  origin: Origin;
+  origin: MountOrigin;
   root: TransformNode | undefined;
   type: ReturnType<typeof pattern>;
   start: number;
@@ -591,7 +604,7 @@ function drawBurst(
 function drawCharge(
   batch: CombatBatch,
   charge: MountChargeEvent,
-  origin: Origin,
+  origin: MountOrigin,
   sockets: readonly Vector3[],
   root: TransformNode,
   now: number,
@@ -697,7 +710,10 @@ export function createMountEffects(scene: Scene) {
   let previousOwn: string | undefined,
     initialized = false;
   let batch: CombatBatch | undefined;
-  function layout(target: Target) {
+  function layout(
+    target: ShipTarget | StationMounts,
+  ): ReadonlyMap<string, MountOrigin> {
+    if ("mounts" in target) return target.mounts;
     const { doc, catalog } = target;
     let entry = origins.get(doc);
     if (entry?.catalog !== catalog) {
@@ -714,12 +730,14 @@ export function createMountEffects(scene: Scene) {
     update(
       events: readonly MountEvent[],
       own: string | undefined,
-      resolve: (id: string) => Target | undefined,
+      resolveShip: (id: string) => ShipTarget | undefined,
       now: number,
       reduced: boolean,
       wallMs = Date.now(),
       frame: MountFrame = { x: 0, y: 0 },
     ) {
+      const resolve = (id: string) =>
+        id.startsWith("station:") ? frame.stationMounts?.(id) : resolveShip(id);
       local.active.clear();
       local.kicks.clear();
       if (own !== previousOwn || reduced) {
@@ -956,7 +974,7 @@ export function createMountEffects(scene: Scene) {
               ? frame.stationField?.(id)
               : frame.cabin && id === own
                 ? frame.cabin
-                : resolve(id),
+                : resolveShip(id),
           now,
           wallMs,
           batch,

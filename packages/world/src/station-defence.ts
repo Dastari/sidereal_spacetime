@@ -293,3 +293,23 @@ export function visibleStationShieldImpacts(ctx: ViewContext) {
     });
   });
 }
+
+/** Shots of the stations that the sender knows, and the barrel each came from.
+ * In the rows of ship mounts, with `station:<id>` in place of a ship. */
+export const visibleStationTraces = (ctx: ViewContext) =>
+  visibleStations(ctx).flatMap(({ stationId }) => [
+    ...ctx.db.shipMountTrace.by_ship.filter(PREFIX + stationId),
+  ]);
+export const visibleStationBarrels = (ctx: ViewContext) =>
+  visibleStations(ctx).flatMap(({ stationId }) =>
+    [...ctx.db.shipWeaponCycle.by_ship.filter(PREFIX + stationId)].map(
+      ({ key, shipId, mountId, sequence, component, barrelMask }) => ({
+        key,
+        shipId,
+        mountId,
+        sequence,
+        component,
+        barrelMask,
+      }),
+    ),
+  );

@@ -2409,6 +2409,7 @@ async function buildWorld(
           ordnanceImpacts: state.ordnanceImpacts ?? [],
           shieldImpacts: state.shieldImpacts ?? [],
           stationField: docks.field,
+          stationMounts: docks.mounts,
           pixelsPerM:
             engine.getRenderHeight() /
             (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2)),

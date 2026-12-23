@@ -2666,12 +2666,18 @@ export const visibleShipMountActivations = db.view(
 export const visibleShipMountTraces = db.view(
   { name: "visible_ship_mount_traces", public: true },
   t.array(mountTraceProjection),
-  auth.gameView(shipMountActivations.visibleShipMountTraces),
+  auth.gameView((ctx) => [
+    ...shipMountActivations.visibleShipMountTraces(ctx),
+    ...stationDefence.visibleStationTraces(ctx),
+  ]),
 );
 export const visibleShipBarrels = db.view(
   { name: "visible_ship_barrels", public: true },
   t.array(shipBarrelProjection),
-  auth.gameView(shipMountActivations.visibleShipBarrels),
+  auth.gameView((ctx) => [
+    ...shipMountActivations.visibleShipBarrels(ctx),
+    ...stationDefence.visibleStationBarrels(ctx),
+  ]),
 );
 export const visibleShipRailCharges = db.view(
   { name: "visible_ship_rail_charges", public: true },

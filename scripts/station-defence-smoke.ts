@@ -206,6 +206,13 @@ export async function stationDefenceSmoke(
     await sleep(300);
     const fired = JSON.stringify(shots());
     assert.deepEqual(victims(), [one.actor().shipId]);
+    // Those who know the station see its shots.
+    const seen = (p: StationPlayer) =>
+      [...p.c.db.visibleShipMountTraces.iter()].filter(
+        ({ shipId, hit }) => hit && shipId === `station:${STATION}`,
+      ).length;
+    await wait(() => seen(one) > 0, "the shots of the station are seen");
+    assert.equal(seen(stranger), 0);
     await sleep(3000);
     assert.equal(JSON.stringify(shots()), fired, "a gun that is off fires");
     return {
