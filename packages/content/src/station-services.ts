@@ -35,7 +35,7 @@ export interface StationEquipment {
   mount: "floor" | "hull" | "roof";
   at: StationPoint;
   quarterTurns: 0 | 1 | 2 | 3;
-  /** Width, depth and height, as in the catalogue. Roof parts of a station may be built larger. */
+  /** Width, depth and height, as in the catalogue. */
   size: [number, number, number];
   /** Board that feeds it, or that it feeds. */
   board: string;

@@ -47,9 +47,12 @@ export const SHIP_COMPONENT_CATALOG_ID = "ship-components-v1";
  *   (outward and both ways along the face) and each nozzle acts at its exit point; main-drive
  *   reversers act at the drive's nozzle exit. Stats are unchanged from revision 3; the flight
  *   compiler (`prefab-flight.ts`, `PREFAB_QUAD_RCS_CATALOG_REVISION`) reads the revision.
+ * - 5 (2026-12-23, #806; one building system: size and power limit a part, not the word station):
+ *   adds the XXL roof parts, everything else as in revision 4. Keystone reads it. Ships stay on 4
+ *   until there is a hull class and a place in the shipyard for XXL parts.
  */
 export const SHIP_COMPONENT_CATALOG_REVISION = 4;
-export const SHIP_COMPONENT_CATALOG_REVISIONS = [1, 2, 3, 4] as const;
+export const SHIP_COMPONENT_CATALOG_REVISIONS = [1, 2, 3, 4, 5] as const;
 export type ShipComponentCatalogRevision =
   (typeof SHIP_COMPONENT_CATALOG_REVISIONS)[number];
 /** Art-library revision directory that holds the exported component GLBs. */
@@ -1883,6 +1886,70 @@ const beaconSpec: KindSpec = {
   notes: "Long-range comm/data relay; not a detection sensor.",
 };
 
+// ----------------------------------------------------------------- XXL (roof)
+/** Parts for the open roof of a large vessel. For now each is worth exactly the
+ * smaller parts it takes the place of, so nothing changes in balance. */
+const roofField = (
+  spec: KindSpec,
+  name: string,
+  [w, d, h]: readonly [number, number, number],
+  values: Partial<KindSpec>,
+): KindSpec => ({
+  ...spec,
+  name,
+  sizes: ["XXL"],
+  sockets: ["top"],
+  cells: () => [w, d],
+  envelope: () => topMount(w, d, h),
+  revision: () => 5,
+  kitKey: undefined,
+  ...values,
+});
+const XXL_SPECS: readonly KindSpec[] = [
+  // Two solar arrays MD.
+  roofField(solarSpec, "Solar field", [16, 16, 2], {
+    massKg: [320],
+    hp: [160],
+    power: { idle: [0], active: [0], peak: [0], generation: [70] },
+    cost: [4600],
+    buildTimeS: [180],
+  }),
+  // Four radiator panels LG.
+  roofField(radiatorSpec, "Radiator bank", [16, 16, 3], {
+    massKg: [2400],
+    hp: [800],
+    armor: [1],
+    heat: { idle: [0], active: [0], rejection: [1600] },
+    coolantThroughLps: [64],
+    cost: [26400],
+    buildTimeS: [960],
+  }),
+  // One radar array LG.
+  roofField(radarSpec, "Great radar", [16, 16, 12], {
+    clearance: undefined,
+    massKg: [950],
+    hp: [260],
+    power: { idle: [6], active: [60] },
+    heat: { idle: [2], active: [20] },
+    data: { demandKbps: [1600], slotsUsed: [1] },
+    stats: () => sensor("radar", 8000, 360),
+    cost: [15000],
+    buildTimeS: [480],
+    techTier: [3],
+  }),
+  // One relay beacon MD.
+  roofField(beaconSpec, "Relay mast group", [8, 8, 16], {
+    massKg: [180],
+    hp: [90],
+    power: { idle: [2], active: [15] },
+    heat: { idle: [1], active: [5] },
+    data: { demandKbps: [200] },
+    stats: () => sensor("relay", 0, 360, 0, 60000),
+    cost: [3400],
+    buildTimeS: [120],
+  }),
+];
+
 // ------------------------------------------------------------------- utility
 const tool = (t: NonNullable<ShipComponentDefinition["tool"]>) => ({ tool: t });
 const tractorSpec: KindSpec = {
@@ -2578,6 +2645,7 @@ const specsFor = (rev: number): readonly KindSpec[] => [
   coreSpec,
   ...consoleSpecs,
   bunkSpec,
+  ...(rev >= 5 ? XXL_SPECS : []),
 ];
 
 /** XL propulsion is rear-only (grammar rule, design doc r006). */

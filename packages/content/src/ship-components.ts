@@ -34,14 +34,17 @@ import {
 } from "./scu-footprints";
 
 export const SHIP_COMPONENT_SCHEMA = "sidereal.ship-components.v1" as const;
-export const SHIP_SIZE_CLASSES = ["SM", "MD", "LG", "XL"] as const;
+export const SHIP_SIZE_CLASSES = ["SM", "MD", "LG", "XL", "XXL"] as const;
 export type ShipSizeClass = (typeof SHIP_SIZE_CLASSES)[number];
-/** Whole-cell hardpoint edge length in metres (1 m build cells). */
+/** Whole-cell hardpoint edge length in metres (1 m build cells). XXL parts stand
+ * on open roof of a large vessel, without a frame; each names its own cells, up
+ * to this many. */
 export const SHIP_SIZE_CELLS: Readonly<Record<ShipSizeClass, number>> = {
   SM: 1,
   MD: 2,
   LG: 3,
   XL: 4,
+  XXL: 16,
 };
 export const shipSizeRank = (s: ShipSizeClass): number =>
   SHIP_SIZE_CLASSES.indexOf(s);
