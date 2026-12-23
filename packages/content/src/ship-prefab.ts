@@ -102,6 +102,12 @@ export const EMBLEM_IDS = [
   "gear",
   "lamp",
   "eclipse",
+  "shield",
+  "helix",
+  "hook",
+  "leaf",
+  "crescent",
+  "sun",
   "none",
 ] as const;
 export type EmblemId = (typeof EMBLEM_IDS)[number];

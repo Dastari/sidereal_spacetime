@@ -21,6 +21,7 @@ import {
 } from "@sidereal/sim/station-armoury";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { armourySources } from "../../../../scripts/art_library/station_armoury/sources";
 import {
   armouryFittings,
   armouryGoods,
@@ -34,9 +35,12 @@ const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!;
 const engine = new NullEngine(),
   scene = new Scene(engine);
 scene.useRightHandedSystem = true;
-let models: GoodModels;
+let models: GoodModels, file: Buffer;
+const AGAIN =
+  "Whoever merges items runs `npx tsx scripts/art_library/station_armoury/bake.ts` and then " +
+  "`python3 scripts/art_library/station_armoury/pack.py`; nothing has to change in the code";
 beforeAll(async () => {
-  const file = readFileSync(
+  file = readFileSync(
     new URL(
       "../../../../assets/runtime/station/armoury-r001/goods.glb",
       import.meta.url,
@@ -64,13 +68,24 @@ test("everything of the game stands in the armoury, once, and can be seen", () =
     [...goods.map((g) => g.id), ...DRONE_TYPES.map((t) => `drone:${t}`)].filter(
       (id) => !models.has(id),
     ),
-    "The armoury has no model of these yet. Whoever merges new items runs " +
-      "`npx tsx scripts/art_library/station_armoury/bake.ts` and then " +
-      "`python3 scripts/art_library/station_armoury/pack.py`; nothing has to change in the code",
+    "The armoury has no model of these yet. " + AGAIN,
   ).toEqual([]);
   expect(armouryGoods(station, models)).toHaveLength(
     goods.length + DRONE_TYPES.length,
   );
+});
+
+test("no model in the armoury is older than the item it shows", () => {
+  const { nodes } = JSON.parse(
+      file.subarray(20, 20 + file.readUInt32LE(12)).toString(),
+    ) as { nodes: { name: string; extras?: { source?: string } }[] },
+    baked = new Map(nodes.map((n) => [n.name, n.extras?.source]));
+  expect(
+    Object.entries(armourySources())
+      .filter(([id, source]) => baked.has(id) && baked.get(id) !== source)
+      .map(([id]) => id),
+    "These items have a newer model than the armoury shows. " + AGAIN,
+  ).toEqual([]);
 });
 
 test("each faction has its eight Uniques on one rack, and two racks are free", () => {
