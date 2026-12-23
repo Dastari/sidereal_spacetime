@@ -212,6 +212,7 @@ import { stancesOf } from "./crew-stance";
 import {
   seatOnStation,
   shipSeatChoice,
+  ownSeat,
   stationSeatAction,
 } from "./station-seat";
 import {
@@ -1426,12 +1427,12 @@ export default function App({
     ready && actor?.connected && c ? [...c.db.ownInteractions.iter()] : [];
   const couch = interactions.find((row) => row.seatedByYou);
   const constructionSeat =
-    c && ready && constructionVisit
-      ? [...c.db.ownConstructionSeat.iter()].find(
-          (row) =>
-            row.characterId === actor?.id &&
-            row.instanceId === constructionVisit.instanceId &&
-            row.deckId === constructionVisit.deckId,
+    c && ready
+      ? ownSeat(
+          c.db.ownConstructionSeat.iter(),
+          actor?.id,
+          stationVisit,
+          constructionVisit,
         )
       : undefined;
   // In space their row still holds the last place aboard, often beside the seat.
