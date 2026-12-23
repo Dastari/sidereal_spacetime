@@ -97,8 +97,8 @@ it("puts a medkit in the hand only while it is used, and changes nothing else", 
     crewAppearance: { weapon: "rifle", suit: "#123456" } as never,
     heldItem: "rifle-r001",
   };
-  expect(medkitInHand(look, false)).toBe(look);
-  expect(medkitInHand(look, true)).toEqual({
+  expect(medkitInHand(look, undefined)).toBe(look);
+  expect(medkitInHand(look, "medkit")).toEqual({
     crewAppearance: { weapon: expect.any(String), suit: "#123456" },
     heldItem: "medkit",
   });
@@ -107,6 +107,8 @@ it("puts a medkit in the hand only while it is used, and changes nothing else", 
     appearance: look.crewAppearance,
     heldItem: "rifle-r001",
   };
-  expect(crewWithMedkit(mate, new Set(["me"]))).toBe(mate);
-  expect(crewWithMedkit(mate, new Set(["mate"])).heldItem).toBe("medkit");
+  expect(crewWithMedkit(mate, new Map([["me", "medkit"]]))).toBe(mate);
+  // everyone sees the kind that is really in use
+  for (const kind of ["medkit", "medkit-ampoule", "medkit-cuff"])
+    expect(crewWithMedkit(mate, new Map([["mate", kind]])).heldItem).toBe(kind);
 });

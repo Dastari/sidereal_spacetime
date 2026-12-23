@@ -17,6 +17,7 @@ import {
   stationEscapes,
   stationSigns,
   stationWays,
+  type StationDoorSign,
   type StationFacing,
   type StationGuide,
 } from "@sidereal/content/station-wayfinding";
@@ -24,14 +25,18 @@ import {
   FACING_DIR,
   stationFloor,
   type FloorPrint,
+  type StationFloor,
 } from "@sidereal/sim/station-floor-signs";
+import { stationFurnishTags } from "@sidereal/sim/station-furnish-signs";
 import { stationFixtureSize } from "@sidereal/sim/station-structure";
 import {
   stationRoofPrints,
-  stationWallPrints,
+  wallPrintsOf,
 } from "@sidereal/sim/station-wall-signs";
 import { setMeshRole } from "../mesh-roles";
+import { stationHasBand } from "../station-kit/paints";
 import { createSignAtlas, createWearTexture } from "./atlas";
+import { furnishTag } from "./furniture";
 import { floorBand, floorPrint, floorRuns } from "./floor";
 import {
   createNeonGlow,
@@ -86,8 +91,12 @@ export interface StationSignsOptions {
   wallFace?: number;
   /** From a room's floor to the top of its roof plates, for each storey. */
   roofHeight?: number;
+  /** Whose station it is. */
+  factionId?: string;
   /** Loose furniture; the words on the floor keep off it. */
   furnish?: StationFurnish;
+  /** The furniture is drawn as well: it gets its numbers. */
+  furnished?: boolean;
 }
 
 /** Turned to the camera, prints for two ways of walking say the same twice. */
@@ -134,7 +143,9 @@ export function createStationSigns(
     cutWallHeight = STATION_CUT_WALL_M,
     wallFace = 0.17,
     roofHeight = plan.deckPitchM + 0.28,
+    factionId,
     furnish,
+    furnished = false,
   }: StationSignsOptions = {},
 ) {
   const { texture, atlas } = createSignAtlas(scene);
@@ -160,18 +171,27 @@ export function createStationSigns(
   panel.backFaceCulling = false;
   panel.forceDepthWrite = true;
 
-  const floor = stationFloor(plan, furnish);
-  const wallPrints = stationWallPrints(plan);
+  const layouts = new Map<0 | 1 | undefined, StationFloor>();
+  /** Words lie along the picture, so a camera from the side has its own places. */
+  const layoutFor = (view: StationFacing | undefined) => {
+    const lay = view === undefined ? undefined : ((view % 2) as 0 | 1);
+    let layout = layouts.get(lay);
+    if (!layout) layouts.set(lay, (layout = stationFloor(plan, furnish, lay)));
+    return layout;
+  };
+  const floor = layoutFor(floorFaces === "view" ? 0 : undefined);
+  const wallPrints = wallPrintsOf(plan, furnish);
+  const tags = furnish && furnished ? stationFurnishTags(plan, furnish) : [];
   const overhead = stationSigns(plan);
   const boards = plan.fixtures.some((f) => f.kind === "berth-board")
     ? stationBerthBoards(plan, stationWays(plan))
     : [];
   const gates = plan.fixtures.filter((f) => f.kind === "scanner-gate");
-  const shutGates = new Set<string>();
+  let shutGates: ReadonlySet<string> = new Set();
   let berths: ReadonlyMap<string, BerthNow> = new Map();
   const doors = stationDoorSigns(plan).filter((d) => d.kind !== "arch");
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
-  const doorStates = new Map<string, SignDoorState>();
+  const doorStates = new Map<StationDoorSign, SignDoorState>();
   const pitch = plan.deckPitchM;
   const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
   const shown = new Set<string>();
@@ -276,13 +296,13 @@ export function createStationSigns(
       floor.runs.filter((run) => run.room === room),
       z,
     );
-    for (const print of view === undefined
-      ? floor.prints.filter((p) => p.room === room)
-      : onceEach(
-          floor.prints.filter((p) => p.room === room),
-          view,
-        ))
+    const prints = layoutFor(view).prints.filter((p) => p.room === room);
+    for (const print of view === undefined ? prints : onceEach(prints, view))
       floorPrint(out, print, z, view);
+    // The numbers on lockers and desks are paint too: no mesh of their own.
+    for (const tag of tags)
+      if (tag.room === room)
+        furnishTag(out, tag, z - PAINT_HEIGHT_M, view ?? facing);
     return meshOf(out, `station-floor-signs-${room}`, paint, -1000);
   }
   /** Print on the far wall, the one the camera looks at. */
@@ -291,7 +311,13 @@ export function createStationSigns(
     const z = (rooms.get(id)!.deck - 2) * pitch;
     for (const print of wallPrints)
       if (print.room === id && print.facing === view)
-        wallPrint(out, print, z, wallFace);
+        wallPrint(
+          out,
+          print,
+          z,
+          wallFace,
+          stationHasBand(rooms.get(id)!.factionId ?? factionId),
+        );
     return meshOf(out, `station-wall-signs-${id}`, paint, -950);
   }
   let roof: Mesh | undefined;
@@ -329,7 +355,9 @@ export function createStationSigns(
     }
   }
   const iconOf = (room: string) => roomIcon(rooms.get(room)!);
-  function buildPanels(id: string, view: StationFacing) {
+  /** How far the signs of a mesh had faded when it was made again. */
+  const faded = new Map<string, number[]>();
+  function buildPanels(id: string, view: StationFacing, key: string) {
     const out = new SignQuads(atlas);
     const room = rooms.get(id)!;
     const z = (room.deck - 2) * pitch;
@@ -404,11 +432,17 @@ export function createStationSigns(
           cutWallHeight,
           neonWidths.get(door.door) ?? 0,
           iconOf(door.to),
-          door.access === "staff"
-            ? "staff"
-            : (doorStates.get(door.door) ?? "open"),
+          door.access === "staff" ? "staff" : (doorStates.get(door) ?? "open"),
           wallLow(id, door.facing),
         );
+    // A sign that hides somebody stays see-through while its news changes.
+    for (const [i, level] of (faded.get(key) ?? []).entries()) {
+      const part = covers[i];
+      if (!part) break;
+      part.level = level;
+      for (let v = part.from; v < part.to; v++) out.colors[v * 4 + 3] = level;
+    }
+    faded.delete(key);
     const mesh = meshOf(out, `station-signs-${id}`, panel, 0, true);
     if (mesh && covers.length)
       fades.set(mesh, { covers, colors: new Float32Array(out.colors) });
@@ -462,7 +496,10 @@ export function createStationSigns(
       const walls = wallKey(room);
       const wanted = [
         [`${room}/floor/${view ?? "walker"}`, () => build(room, view)],
-        [`${room}/panel/${facing}/${walls}`, () => buildPanels(room, facing)],
+        [
+          `${room}/panel/${facing}/${walls}`,
+          (key: string) => buildPanels(room, facing, key),
+        ],
         // Print goes with the wall it is on.
         ...(wallLow(room, facing)
           ? []
@@ -475,7 +512,7 @@ export function createStationSigns(
       ] as const;
       if (on)
         for (const [key, make] of wanted)
-          if (!meshes.has(key)) meshes.set(key, make());
+          if (!meshes.has(key)) meshes.set(key, make(key));
       for (const [name, mesh] of meshes)
         if (name.startsWith(`${room}/`))
           mesh?.setEnabled(on && wanted.some(([key]) => key === name));
@@ -495,6 +532,12 @@ export function createStationSigns(
   function repaint(room: string) {
     for (const [name, mesh] of meshes)
       if (name.startsWith(`${room}/panel/`)) {
+        const parts = mesh && fades.get(mesh);
+        if (parts?.covers.some(({ level }) => level < 1))
+          faded.set(
+            name,
+            parts.covers.map(({ level }) => level),
+          );
         mesh?.dispose();
         meshes.delete(name);
       }
@@ -532,19 +575,29 @@ export function createStationSigns(
       cuts.set(key, low);
       stale.add(room);
     },
-    /** What a door lets visitors do now. Unknown doors count as open. */
-    setDoorState(door: string, state: SignDoorState) {
-      if ((doorStates.get(door) ?? "open") === state) return;
-      doorStates.set(door, state);
-      for (const sign of doors) if (sign.door === door) repaint(sign.from);
-    },
-    /** A scanner gate lets people through (green) or not (red). */
-    setGate(id: string, open: boolean) {
-      if (open !== shutGates.has(id)) return;
-      if (open) shutGates.delete(id);
-      else shutGates.add(id);
-      const gate = gates.find((g) => g.id === id);
-      if (gate) repaint(gate.room);
+    /**
+     * What the doors and scanner gates do now. `doorShut` is asked for each side
+     * of a door: from inside a locked room people may still leave.
+     */
+    setWays({
+      doorShut,
+      gateShut,
+    }: {
+      doorShut: (door: string, from: string) => boolean;
+      gateShut: (gate: string) => boolean;
+    }) {
+      for (const sign of doors) {
+        const state = doorShut(sign.door, sign.from) ? "locked" : "open";
+        if ((doorStates.get(sign) ?? "open") === state) continue;
+        doorStates.set(sign, state);
+        repaint(sign.from);
+      }
+      const shut = new Set(
+        gates.filter(({ id }) => gateShut(id)).map((g) => g.id),
+      );
+      for (const { id, room } of gates)
+        if (shut.has(id) !== shutGates.has(id)) repaint(room);
+      shutGates = shut;
     },
     /** The berths now, from the docking lane; the boards show them. */
     setBerths(list: readonly BerthNow[]) {

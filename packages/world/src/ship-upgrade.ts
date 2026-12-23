@@ -110,6 +110,7 @@ import { constructionCollision } from "./construction-doors";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
+import { settleShip } from "./ship-running";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -149,6 +150,9 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipSystemsDirty", "shipId"],
   ["shipPowerState", "shipId"],
   ["shipPowerLevel", "shipId"],
+  ["shipRunning", "shipId"],
+  ["shipCharge", "shipId"],
+  ["shipRunningOrder", "shipId"],
   ["shipBurnerShown", "shipId"],
   ["shipFuelShown", "shipId"],
   ["shipTanksShown", "shipId"],
@@ -1048,6 +1052,8 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
   const oldStation = ctx.db.station.shipId.find(S);
   if (oldStation) flightIdentityBySource.set("station", oldStation.id);
 
+  // The kept tanks and batteries get their contents back before the small rows go.
+  settleShip(ctx.db, S);
   // 1. Archive and delete the rebuilt ship rows (containers, items and bindings stay).
   for (const [table, column] of UPGRADE_REBUILT_SHIP_TABLES)
     for (const row of rowsWhere(ctx.db, table, (r) => r[column] === S)) {

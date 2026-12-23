@@ -158,6 +158,9 @@ for name, build, paint, note in (
                 p.use(x, -0.76, 0, "customer")
                 p.use(x, 0.78, 180, "staff")
             p.socket("top.1", 0, 0, TOP, [w - 0.1, 0.7])
+            # Goods on show stand at the customer's edge.
+            z = TOP + 0.015 * (name == "bar")
+            p.goods(*[(i + 0.5 - w / 2, -0.15, z, (0.6, 0.45, 0.4)) for i in range(w)])
 
         return make
 

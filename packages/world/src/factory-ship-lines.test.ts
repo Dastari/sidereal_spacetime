@@ -1,5 +1,5 @@
 /** A production line in the hold of a player's Bastion (#565). */
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import * as worldModule from "./index";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import {
@@ -12,6 +12,9 @@ import { FED_BASTION_PIN } from "./prefab-ship-pins";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { prefabShipSpawner } from "./ship-assign";
 import { LINE_ABOARD } from "./factory-floor-space";
+
+// Whole ships are built and flown here, on machines that may be busy.
+vi.setConfig({ testTimeout: 30_000 });
 
 const HOUR = 3_600_000_000n;
 type Module = typeof worldModule;
@@ -129,7 +132,7 @@ beforeEach(() => {
   put(owner, 0, 0);
   place();
   pass(1_000_000n);
-}, 60_000);
+});
 
 /** Everywhere a person can walk from the ore crate, in steps of 25 cm. */
 function ground() {
@@ -330,7 +333,7 @@ test("it fits a Bastion with its repair bay and all its crates", () => {
   pass(1_000_000n);
   pass(HOUR);
   expect([crate("ore"), crate("goods")]).toEqual([0, 48]);
-}, 60_000);
+});
 
 test("a guest takes ingots only with cargo access", () => {
   const { session } = owner;

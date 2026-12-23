@@ -19,7 +19,11 @@ import { bootProfiles, type BootProfile } from "./crew-boot-profile";
 import { createCrewGaze } from "./crew-gaze";
 import { createHeadCut } from "./crew-visor";
 import { createCrewStride, type StrideInput } from "./crew-stride";
-import { createMedkitClip, isMedkitClip } from "./crew-medkit-clips";
+import {
+  createMedkitClip,
+  isMedkitClip,
+  medkitClipSeconds,
+} from "./crew-medkit-clips";
 import { createCrewUse } from "./crew-use";
 import { CREW_GAITS } from "@sidereal/content/crew-gaits";
 import { setPbrLightBudget, GAME_PBR_LIGHT_LIMIT } from "../pbr-light-budget";
@@ -1699,12 +1703,12 @@ export async function createVoxelCrewVisual(
     /** Play a gesture once, over its own time or stretched to `lastsS` seconds. */
     play(action: VoxelCrewAction, lastsS?: number) {
       if (operatorPose || options.mannequin) return;
-      const clip = CREW_STUDY.clips[action];
-      startOneShot(
-        action,
-        lastMotion,
-        lastsS && clip ? clip.frames / clip.fps / lastsS : 1,
-      );
+      const clip = resolveClip(action);
+      const study = CREW_STUDY.clips[clip];
+      const ownS = isMedkitClip(clip)
+        ? medkitClipSeconds(clip)
+        : study && study.frames / study.fps;
+      startOneShot(clip, lastMotion, lastsS && ownS ? ownS / lastsS : 1);
     },
     /** Break an action off. The body goes back to what it was doing. */
     stop(action: VoxelCrewAction) {
