@@ -1372,15 +1372,17 @@ export function dressShip(
           y1 <= cy - hh * k - gap,
       );
     if (clear(x, y, 1, -1e-6)) return { x, y, k: 1 };
+    // The frame along a higher part of the hull stands over the plate beside it.
+    const FRAME_M = 0.45;
     const onPlate = (cx: number, cy: number, k: number) => {
       const n = Math.ceil((hw * k) / 0.2);
       for (let i = -n; i <= n; i++)
         for (const j of [-1, 0, 1]) {
-          const px = cx + (hw * k * i) / n,
-            py = cy + hh * k * j;
+          const at = (edge: number) =>
+            [cx + ((hw * k + edge) * i) / n, cy + (hh * k + edge) * j] as const;
           if (
-            !insideOutline(w.outline!, px, py) ||
-            otherCovers(w, px, py, top, Infinity)
+            !insideOutline(w.outline!, ...at(0)) ||
+            otherCovers(w, ...at(FRAME_M), top, Infinity)
           )
             return false;
         }
