@@ -274,6 +274,7 @@ export function createStationVessel(
         doors: state.stationWays?.doors,
         gates: state.stationWays?.gates,
         berths: state.stationBerths,
+        light: lights.rooms(),
       });
       return (
         signs.update(

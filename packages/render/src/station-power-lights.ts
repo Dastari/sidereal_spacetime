@@ -13,6 +13,13 @@ import {
   type StationMaterials,
 } from "./station/materials";
 
+/** `shown` is what the lamps of a room do at this moment, through the flicker;
+ * `level` is what they settle on. */
+export interface StationRoomLight {
+  shown: StationLighting;
+  level: StationLighting;
+}
+
 const FLICKER_S = 0.9;
 /** Lit parts of the flicker, in seconds. */
 const FLASHES = [
@@ -39,11 +46,18 @@ export function createStationPowerLights(
   const lamps = new Map(
     [...rows.keys()].map((id) => [
       id,
-      { goal: "mains" as StationLighting, shown: "mains", left: 0 },
+      {
+        goal: "mains" as StationLighting,
+        shown: "mains" as StationLighting,
+        left: 0,
+      },
     ]),
   );
   let first = true;
+  let byRoom: ReadonlyMap<string, StationRoomLight> = new Map();
   return {
+    /** The light of each room; the same object while nothing changes. */
+    rooms: () => byRoom,
     /** Rooms that show emergency lamps only at this moment. */
     dark: (): ReadonlySet<string> =>
       new Set(
@@ -57,13 +71,15 @@ export function createStationPowerLights(
       dt: number,
       still = false,
     ): boolean {
-      let changed = false;
+      let changed = false,
+        moved = first;
       for (const [id, lamp] of lamps) {
         const level = states.find((s) => s.sectionId === id)?.level ?? "mains",
           goal = level === "off" ? "emergency" : level;
         if (goal !== lamp.goal) {
           const dark = goal === "emergency" || lamp.goal === "emergency";
           lamp.goal = goal;
+          moved = true;
           lamp.left =
             first || still || !dark || !Number.isFinite(dt) ? 0 : FLICKER_S;
         } else if (lamp.left) lamp.left = Math.max(0, lamp.left - dt);
@@ -78,6 +94,13 @@ export function createStationPowerLights(
         changed = true;
       }
       first = false;
+      if (moved || changed)
+        byRoom = new Map(
+          [...(sections?.ofRoom ?? [])].map(([room, id]) => {
+            const { shown, goal } = lamps.get(id)!;
+            return [room, { shown, level: goal }];
+          }),
+        );
       return changed;
     },
   };
