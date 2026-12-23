@@ -86,6 +86,14 @@ const ROUTES = {
     [0.6, { aim: 0 }],
     [0.6, { vy: W1, aim: 0 }],
   ],
+  // Past a production line and back to its smelter (--query line=bastion-iron).
+  line: [
+    [1.5, rest],
+    [2.5, { vy: T1 }],
+    [2, rest],
+    [2.5, { vy: -T1 }],
+    [1.5, rest],
+  ],
   // Up to 16 degrees above level, on the spot and then on the move.
   "aim-up": [
     [0.6, { aim: 0, pitch: 0 }],

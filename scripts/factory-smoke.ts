@@ -61,7 +61,7 @@ export async function shipFactorySmoke(
     await wait(() => !!line(), "the line aboard");
     await wait(() => JSON.parse(line()!.stateJson).powered, "power aboard");
     const first = line()!;
-    await sleep(20_000);
+    await sleep(26_000);
     await reducers.lookAtFactory({});
     await wait(() => line()!.savedMicros > first.savedMicros, "brought to now");
     const now = line()!;
