@@ -153,6 +153,42 @@ const setup = (glowMasks: () => readonly Mesh[] = () => []) => {
 };
 
 describe("drawing only the rooms a visitor is shown", () => {
+  it("holds the glow masks from its first frame until their lists are whole again", () => {
+    const mesh = batch("shared", [2, 6]);
+    const calls: [boolean, number][] = [];
+    const scope = createInteriorScope(scene, {
+      root,
+      instanceId: "ship",
+      deckId: "deck",
+      documentJson,
+      glowMasks: () => [],
+      holdGlowMasks: (on) => calls.push([on, triangles(mesh)]),
+      setFittings: () => {},
+    })!;
+    const frame = (visibleRooms?: string[]) =>
+      scope.frame({
+        scope: visibleRooms && {
+          instanceId: "ship",
+          deckId: "deck",
+          visibleRooms,
+        },
+        interior: true,
+        x: 2,
+        y: 2,
+        dt: 0.1,
+      });
+    frame();
+    frame(["a"]);
+    frame(["a"]);
+    expect(triangles(mesh)).toBe(2);
+    expect(calls).toEqual([[true, 4]]);
+    frame();
+    expect(calls).toEqual([
+      [true, 4],
+      [false, 4],
+    ]);
+  });
+
   it("shortens shared batches and drops whole ones from the frame", () => {
     const shared = batch("shared", [2, 6, 10]);
     const far = batch("far", [6, 10]);

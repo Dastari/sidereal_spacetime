@@ -1003,6 +1003,10 @@ export function createShipGlowOccluders(
     get proxies() {
       return proxies as readonly Mesh[];
     },
+    /** While on, `proxies` keep every triangle in its place, however far the camera is. */
+    holdExact(on: boolean) {
+      thinner?.hold(on);
+    },
     get retained() {
       return retained as readonly AbstractMesh[];
     },

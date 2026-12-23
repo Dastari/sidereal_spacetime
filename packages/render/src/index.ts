@@ -1792,6 +1792,7 @@ async function buildWorld(
         prefab: prefabBinding?.doc,
         onCover: (mesh) => view.setRoomCover?.(mesh),
         glowMasks: () => view.glowMasks?.() ?? [],
+        holdGlowMasks: (on) => view.holdGlowMasks?.(on),
         setFittings: (shown) => view.setFittings?.(shown),
         cratePosition: (id) => {
           const row = state.shipCargoContainers?.find((r) => r.id === id);

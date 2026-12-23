@@ -59,6 +59,8 @@ export interface PrefabShipViewHandle {
   ): void;
   /** Merged glow masks drawn now. A rebuild replaces the array. */
   glowMasks?(): readonly Mesh[];
+  /** While on, the glow masks are not swapped for lighter ones in the distance. */
+  holdGlowMasks?(on: boolean): void;
   /** The closed cover over hidden rooms: no lamp under it may glow through. */
   setRoomCover?(mesh: AbstractMesh | undefined): void;
   /** Which interior doors and buttons are drawn, by ship-local place; all when absent. */
@@ -511,6 +513,7 @@ export async function loadPrefabShipPresentation(
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
       glowMasks: () => glowBatches.proxies,
+      holdGlowMasks: (on) => glowBatches.holdExact(on),
       setRoomCover(mesh) {
         if (roomCover === mesh || disposed) return;
         roomCover = mesh;

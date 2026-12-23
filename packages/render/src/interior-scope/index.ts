@@ -66,6 +66,8 @@ export function createInteriorScope(
     /** The closed cover, or none: it hides the halo of whatever is under it. */
     onCover?: (mesh: Mesh | undefined) => void;
     glowMasks: () => readonly Mesh[];
+    /** The masks must keep their triangles for as long as this scope cuts them by room. */
+    holdGlowMasks?: (on: boolean) => void;
     /** Doors and wall panels draw their own instances. Called when their filter changes. */
     setFittings: (
       shown: ((x: number, y: number) => boolean) | undefined,
@@ -136,6 +138,7 @@ export function createInteriorScope(
     fittings = -1;
     covers.clear();
     cull.restore(viewChanged);
+    input.holdGlowMasks?.(false);
     input.setFittings(undefined);
     last.clear();
     // The next visit starts from the server's answer, not from a fade.
@@ -166,6 +169,7 @@ export function createInteriorScope(
       if (!next.scope || !next.interior) return stop(!next.interior);
       const started = !active;
       active = true;
+      if (started) input.holdGlowMasks?.(true);
       // A row for the deck just left says nothing about this one.
       const current =
         next.scope.instanceId === input.instanceId &&
