@@ -135,6 +135,8 @@
     "./station-hosting": "./src/station-hosting.ts",
     "./station-sections": "./src/station-sections.ts",
     "./station-shields": "./src/station-shields.ts",
+    "./station-defence": "./src/station-defence.ts",
+    "./station-guns": "./src/station-guns.ts",
     "./station-power": "./src/station-power.ts",
     "./station-armoury": "./src/station-armoury.ts",
     "./station-arena": "./src/station-arena.ts",

@@ -2727,6 +2727,9 @@ export type OwnStationRole = __Infer<typeof OwnStationRole>;
 export const OwnStationVisit = __t.object("OwnStationVisit", {});
 export type OwnStationVisit = __Infer<typeof OwnStationVisit>;
 
+export const OwnStationWarnings = __t.object("OwnStationWarnings", {});
+export type OwnStationWarnings = __Infer<typeof OwnStationWarnings>;
+
 export const OwnStations = __t.object("OwnStations", {});
 export type OwnStations = __Infer<typeof OwnStations>;
 
@@ -4388,6 +4391,15 @@ export const StationAdmissionStatus = __t.object("StationAdmissionStatus", {
 });
 export type StationAdmissionStatus = __Infer<typeof StationAdmissionStatus>;
 
+export const StationAttacker = __t.object("StationAttacker", {
+  id: __t.string(),
+  stationId: __t.string(),
+  shipId: __t.string(),
+  sinceMicros: __t.u64(),
+  untilMicros: __t.u64(),
+});
+export type StationAttacker = __Infer<typeof StationAttacker>;
+
 export const StationBeamJob = __t.object("StationBeamJob", {
   containerId: __t.string(),
   emitterKey: __t.string(),
@@ -5050,6 +5062,16 @@ export const StationVisitorAdmission = __t.object("StationVisitorAdmission", {
   revision: __t.u64(),
 });
 export type StationVisitorAdmission = __Infer<typeof StationVisitorAdmission>;
+
+export const StationWarning = __t.object("StationWarning", {
+  stationId: __t.string(),
+  shipId: __t.string(),
+  markMicros: __t.u64(),
+  hostileMicros: __t.u64(),
+  untilMicros: __t.u64(),
+  armed: __t.bool(),
+});
+export type StationWarning = __Infer<typeof StationWarning>;
 
 export const StorageBinding = __t.object("StorageBinding", {
   id: __t.string(),

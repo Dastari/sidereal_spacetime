@@ -140,6 +140,7 @@ import {
   drawStationLiftPanel,
   drawStationStaffButton,
   drawStationWayNotice,
+  stationWayNotice,
   stationLiftPanelHeight,
   type StationLiftPanelState,
   type StationStaffControl,
@@ -308,7 +309,8 @@ export type GameUIState = {
   interactionPrompt?: string;
   /** On a station: the panel of the lift the player stands in. */
   stationLift?: StationLiftPanelState;
-  /** On a station: why the door or gate in front stays shut. */
+  /** On a station: why the door or gate in front stays shut. At the helm: that
+   * a station holds this ship for an attacker. */
   stationNotice?: StationWayNotice;
   /** On a station, for its staff: the lock or gate in reach. */
   stationStaff?: StationStaffControl;
@@ -990,7 +992,11 @@ export function createGameUI(
       ";" +
       reticleRevision(framed, ui.width, ui.height) +
       ";" +
-      edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|");
+      edge.map((p) => Math.round(p.x) + "," + Math.round(p.y)).join("|") +
+      // The seconds of a station's warning.
+      (state.stationNotice?.kind === "attacker"
+        ? stationWayNotice(state.stationNotice).text
+        : "");
     if (showHatches())
       return cue + hatchRevision(actions.hatchGuidance?.() ?? []);
     if (menu || kitGallery.isOpen() || actions.readService?.()) return "";

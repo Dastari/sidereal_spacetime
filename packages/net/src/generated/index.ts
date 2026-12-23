@@ -366,6 +366,7 @@ import OwnStationFreightRow from "./own_station_freight_table";
 import OwnStationPowerRow from "./own_station_power_table";
 import OwnStationRoleRow from "./own_station_role_table";
 import OwnStationVisitRow from "./own_station_visit_table";
+import OwnStationWarningsRow from "./own_station_warnings_table";
 import OwnStationsRow from "./own_stations_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
 import OwnSystemMapsRow from "./own_system_maps_table";
@@ -1225,6 +1226,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationVisitRow),
+  ownStationWarnings: __table({
+    name: 'own_station_warnings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationWarningsRow),
   ownStations: __table({
     name: 'own_stations',
     indexes: [

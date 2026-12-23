@@ -547,6 +547,9 @@ import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
 import * as stationPower from "./station-power";
 import * as stationPowerTables from "./station-power-tables";
+import * as stationDefenceTables from "./station-defence-tables";
+import * as stationDefence from "./station-defence";
+import { stepStationGuns } from "./station-guns";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
 import * as stationAirlock from "./station-airlock";
@@ -1010,6 +1013,7 @@ const db = schema(
     stationPowerDevice: stationPowerTables.stationPowerDevice,
     stationPowerFault: stationPowerTables.stationPowerFault,
     stationSectionPower: stationPowerTables.stationSectionPower,
+    stationAttacker: stationDefenceTables.stationAttacker,
     stationRoomPolicy,
     stationVisitorAdmission,
     stationContainerPolicy,
@@ -2037,6 +2041,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (count) dropJets(ctx.db, target.id);
     }
     stationPlan.stepStations(ctx);
+    stationDefence.stepStationDefence(ctx);
+    stepStationGuns(ctx);
     const connected: { id: string }[] = [];
     for (const actor of ctx.db.character.iter()) {
       // Every write already did this; it also covers a row an operator changed with SQL.
@@ -2705,12 +2711,18 @@ export const visibleShipMountActivations = db.view(
 export const visibleShipMountTraces = db.view(
   { name: "visible_ship_mount_traces", public: true },
   t.array(mountTraceProjection),
-  auth.gameView(shipMountActivations.visibleShipMountTraces),
+  auth.gameView((ctx) => [
+    ...shipMountActivations.visibleShipMountTraces(ctx),
+    ...stationDefence.visibleStationTraces(ctx),
+  ]),
 );
 export const visibleShipBarrels = db.view(
   { name: "visible_ship_barrels", public: true },
   t.array(shipBarrelProjection),
-  auth.gameView(shipMountActivations.visibleShipBarrels),
+  auth.gameView((ctx) => [
+    ...shipMountActivations.visibleShipBarrels(ctx),
+    ...stationDefence.visibleStationBarrels(ctx),
+  ]),
 );
 export const visibleShipRailCharges = db.view(
   { name: "visible_ship_rail_charges", public: true },
@@ -2730,7 +2742,10 @@ export const visibleOrdnanceImpacts = db.view(
 export const visibleShieldImpacts = db.view(
   { name: "visible_shield_impacts", public: true },
   t.array(visibleShieldImpactsProjection),
-  auth.gameView(shields.visibleShieldImpacts),
+  auth.gameView((ctx) => [
+    ...shields.visibleShieldImpacts(ctx),
+    ...stationDefence.visibleStationShieldImpacts(ctx),
+  ]),
 );
 export const ownScannerPlot = db.view(
   { name: "own_scanner_plot", public: true },
@@ -4429,6 +4444,11 @@ export const ownStationPower = db.view(
   { name: "own_station_power", public: true },
   t.array(stationPowerTables.ownStationPowerProjection),
   auth.gameView(stationPower.ownStationPower),
+);
+export const ownStationWarnings = db.view(
+  { name: "own_station_warnings", public: true },
+  t.array(stationDefenceTables.ownStationWarningProjection),
+  auth.gameView(stationDefence.ownStationWarnings),
 );
 export const setStationSwitch = db.reducer(
   { targetId: t.string(), on: t.bool(), expectedRevision: t.u64() },
