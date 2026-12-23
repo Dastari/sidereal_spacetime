@@ -284,6 +284,13 @@ export function crewStudyPartFile(
 }
 
 /** Only known equipped items are mapped. A partial role chest does not visually grant trousers. */
+/** Three items of the first crew. The helmets get shapes without a visor: a visor would make them
+ * vacuum helmets (`eva-rating.ts`). */
+const FIRST_CREW: Readonly<Record<string, StudyPartRequest>> = {
+  "legacy-armor-expedition-chest": { id: "armor.chest.t1" },
+  "legacy-helmet-explorer-helmet": { id: "headwear.hardhat_lamp" },
+  "legacy-helmet-standard-helmet": { id: "headwear.salvage_hardhat" },
+};
 export function crewStudyEquipment(
   slot: string,
   id: string,
@@ -296,6 +303,7 @@ export function crewStudyEquipment(
   const key = id.replace(/^crew-/, "");
   const component = characterComponent(key);
   if (!wardrobe && (!component || component.slot !== slot)) return undefined;
+  if (Object.hasOwn(FIRST_CREW, key)) return FIRST_CREW[key];
   const role =
     slot === "visor" && wearerRole === "scientist"
       ? "scientist"

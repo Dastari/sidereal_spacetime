@@ -167,11 +167,12 @@ export async function bake(revision?: string) {
     while (outfit.pending)
       await new Promise((resolve) => setTimeout(resolve, 1));
     if (outfit.armour[slot] !== part) throw Error("Missing garment " + id);
-    // Meshes carry the name of their model, which a faction's issue shares with a released piece.
-    const visible = Object.values(outfit.armour).map(
-      (name) =>
-        /([^/]+)@/.exec(crewStudyPartFile(name, false)!.file)?.[1] ?? name,
-    );
+    // Meshes carry the name of their model, which a faction's issue shares with a released piece,
+    // or the name of the part when only the file was renamed.
+    const visible = Object.values(outfit.armour).flatMap((name) => [
+      name,
+      /([^/]+)@/.exec(crewStudyPartFile(name, false)!.file)?.[1] ?? name,
+    ]);
     const meshes = crew.root.getChildMeshes().filter((m) => {
       if (!m.getTotalVertices()) return false;
       m.isVisible = visible.some((name) =>

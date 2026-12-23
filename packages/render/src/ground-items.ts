@@ -28,8 +28,6 @@ export type GroundItemLabel = GroundItem & { x: number; y: number };
 export function groundItemMeshUrl(d: InventoryDefinition): string {
   const url = wornModel(d)?.url ?? itemModel(d)?.far;
   if (url) return url;
-  // Three old armour pieces that nobody can wear any more keep their own mesh.
-  if (d.characterComponentId) return d.iconUrl!.replace(".png", ".glb");
   return "/assets/equipment/" + d.assetId + ".glb";
 }
 async function loadGroundItem(
