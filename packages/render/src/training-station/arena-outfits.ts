@@ -128,7 +128,9 @@ export const arenaOutfits: readonly Choice[] = [
       return kit(
         ARSENAL_GROUPS[revision] ?? "New armour",
         id,
-        `${setName(set, part.family)} · ${arsenalMark(part) ?? capital(part.quality)}`,
+        part.issue
+          ? setName(set, part.family)
+          : `${setName(set, part.family)} · ${arsenalMark(part) ?? capital(part.quality)}`,
         ARSENAL_KITS[id],
       );
     }),
