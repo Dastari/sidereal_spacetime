@@ -21,7 +21,9 @@ function open(
   const f = kitFixture(...size);
   vi.stubGlobal("Image", class {});
   const sample = sampleShop(f.ui, shopId);
-  const state = { ...patch };
+  const state: { -readonly [K in keyof ShopView]?: ShopView[K] } = {
+    ...patch,
+  };
   const actions = {
     buy: vi.fn(),
     sell: vi.fn(),
@@ -34,8 +36,96 @@ function open(
     : createShopWindow(read, actions);
   f.ui.draw = () => window.draw(f.ui);
   f.paint();
-  return { ...f, window, actions, state };
+  return {
+    ...f,
+    window,
+    actions,
+    state,
+    shopJobs: () => read().jobs ?? [],
+  };
 }
+
+describe("quartermaster", () => {
+  const said = (f: ReturnType<typeof open>) => {
+    const drawn: string[] = [];
+    f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+    f.paint();
+    return drawn.join(" | ");
+  };
+  const quartermaster = (
+    patch: Partial<ShopView> = {},
+    size?: [number, number],
+  ) => {
+    const f = open("orion-quartermaster", size, patch);
+    const shop = f.window as ReturnType<typeof createShopWindow>;
+    return { ...f, shop };
+  };
+  it("shows price, balance, what opens next and what is bound", () => {
+    const f = quartermaster({ allowance: true });
+    f.shop.show("postern-ballistic");
+    const text = said(f);
+    expect(text).not.toMatch(/test credits/i);
+    expect(text).toMatch(/185 Chits/);
+    expect(text).toMatch(/620 Chits earned here in all/);
+    expect(text).toMatch(/More goods at 1,000/);
+    expect(text).toMatch(/It binds to you when you buy it/);
+    expect(text).toMatch(/Buy for \d+ Chits/);
+    expect(text).not.toMatch(/Sell/);
+    f.click("shop-buy");
+    expect(f.actions.buy.mock.calls[0]).toMatchObject([
+      "postern-ballistic",
+      1,
+      expect.any(Number),
+      "uncommon",
+    ]);
+  });
+  it("keeps a shelf shut until enough was earned", () => {
+    const f = quartermaster({
+      balance: 2_000,
+      faction: { name: "Orion Crest", earned: 0 },
+    });
+    f.shop.show("postern-ballistic");
+    f.paint();
+    f.click("Rare");
+    expect(said(f)).toMatch(/Opens at 250/);
+    f.click("shop-buy");
+    expect(f.actions.buy).not.toHaveBeenCalled();
+    f.state.faction = { name: "Orion Crest", earned: 250 };
+    f.paint();
+    f.click("shop-buy");
+    expect(f.actions.buy).toHaveBeenCalledTimes(1);
+  });
+  it("hands out a patrol and pays for it, and asks before giving up", () => {
+    for (const size of [
+      [1280, 720],
+      [360, 640],
+    ] as [number, number][]) {
+      const f = quartermaster({}, size);
+      const jobs = { take: vi.fn(), claim: vi.fn(), drop: vi.fn() };
+      Object.assign(f.actions, { jobs });
+      const [job] = f.shopJobs();
+      const id = job!.id;
+      f.click("Jobs");
+      f.click(`shop-job-${id}`);
+      expect(jobs.take).toHaveBeenCalledWith(id);
+      f.state.jobs = [{ ...job!, state: "active", pointsDone: 1 }];
+      expect(said(f)).toMatch(/Point 2 of 4 is next/);
+      f.click(`shop-job-drop-${id}`);
+      expect(jobs.drop).not.toHaveBeenCalled();
+      f.click(`shop-job-drop-${id}`);
+      expect(jobs.drop).toHaveBeenCalledWith(id);
+      f.state.jobs = [{ ...job!, state: "done", pointsDone: 4 }];
+      f.paint();
+      f.click(`shop-job-${id}`);
+      expect(jobs.claim).toHaveBeenCalledWith(id);
+      f.state.jobs = [{ ...job!, state: "waiting", waitMin: 7 }];
+      f.paint();
+      f.click(`shop-job-${id}`);
+      expect(jobs.take).toHaveBeenCalledTimes(1);
+      expect(said(f)).toMatch(/Ready in 7 min/);
+    }
+  });
+});
 
 describe("full shop", () => {
   it("buys the chosen good at the price shown", () => {
@@ -98,7 +188,7 @@ describe("full shop", () => {
     expect(said()).not.toMatch(/You are level/);
   });
   it("buys several of a stacking good and never more than the wallet allows", () => {
-    const f = open("weapons", undefined, { credits: 40 });
+    const f = open("weapons", undefined, { balance: 40 });
     // As when the player walks up to the magazines.
     (f.window as ReturnType<typeof createShopWindow>).show("ammo-mag-carbine");
     f.paint();
@@ -113,7 +203,7 @@ describe("full shop", () => {
     );
   });
   it("says why a good cannot be bought and does not send an order", () => {
-    const f = open("weapons", undefined, { credits: 10 });
+    const f = open("weapons", undefined, { balance: 10 });
     const buy = f.find("shop-buy");
     expect(buy.disabled).toBe(true);
     f.click("shop-buy");
@@ -225,7 +315,7 @@ describe("kiosk", () => {
 });
 describe("shop sums", () => {
   const view = (patch: Partial<ShopView>) =>
-    ({ connected: true, credits: 100, buyLimit: 20, ...patch }) as ShopView;
+    ({ connected: true, balance: 100, buyLimit: 20, ...patch }) as ShopView;
   const good = {
     definition: {} as InventoryDefinition,
     quality: "common" as const,
@@ -236,9 +326,9 @@ describe("shop sums", () => {
   it("limits by shelf, wallet and one order", () => {
     expect(affordable(view({}), good)).toBe(2);
     expect(affordable(view({}), { ...good, left: 9 })).toBe(3);
-    expect(affordable(view({ credits: 9999 }), { ...good, left: 90 })).toBe(20);
+    expect(affordable(view({ balance: 9999 }), { ...good, left: 90 })).toBe(20);
     expect(buyBlock(view({}), { ...good, left: 0 })).toBe("Sold out");
-    expect(buyBlock(view({ credits: 5 }), good)).toBe("Not enough credits");
+    expect(buyBlock(view({ balance: 5 }), good)).toBe("Not enough credits");
     expect(buyBlock(view({ closed: "Shut" }), good)).toBe("Shut");
     expect(buyBlock(view({}), good)).toBeUndefined();
   });

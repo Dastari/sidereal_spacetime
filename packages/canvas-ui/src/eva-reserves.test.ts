@@ -145,3 +145,8 @@ it("includes missing modular coverage and stops offering an already protected re
     }),
   ).toBe(false);
 });
+
+it("full health in items that add part of a point never reads above the limit", () => {
+  const [health] = evaMeters(undefined, { health: 108.4, maxHealth: 108.4 });
+  expect(health).toMatchObject({ current: 108, max: 108 });
+});

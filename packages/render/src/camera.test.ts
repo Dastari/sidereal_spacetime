@@ -10,6 +10,9 @@ import {
 } from "@babylonjs/core";
 import {
   cameraAlpha,
+  deckOrbitFromEva,
+  evaCameraAlpha,
+  evaTurnFromDeck,
   dragOrbit,
   screenToDeck,
   angleDelta,
@@ -361,4 +364,21 @@ test("dragging right carries the near edge of the deck to screen right", () => {
     scene.dispose();
     engine.dispose();
   }
+});
+
+test("a hatch does not turn the view, going out or coming in", () => {
+  for (const heading of [0, 1.3, -2.8])
+    for (const orbit of [0.45, STATION_ORBIT, 3]) {
+      const deck = cameraAlpha(heading, true, orbit);
+      const turn = evaTurnFromDeck(heading, orbit);
+      expect(angleDelta(deck, evaCameraAlpha(turn))).toBeCloseTo(0, 9);
+      // The ship may have turned meanwhile. The picture still does not.
+      const back = cameraAlpha(
+        heading + 0.6,
+        true,
+        deckOrbitFromEva(heading + 0.6, turn),
+      );
+      expect(angleDelta(evaCameraAlpha(turn), back)).toBeCloseTo(0, 9);
+    }
+  expect(evaCameraAlpha(0)).toBe(cameraAlpha(1.3, false));
 });

@@ -63,6 +63,7 @@ import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
 import ClaimStarterKitReducer from "./claim_starter_kit_reducer";
+import ClaimStationJobReducer from "./claim_station_job_reducer";
 import ClaimTestAllowanceReducer from "./claim_test_allowance_reducer";
 import ClearDronesReducer from "./clear_drones_reducer";
 import CloseStationGateReducer from "./close_station_gate_reducer";
@@ -75,6 +76,7 @@ import DestroyInventoryItemReducer from "./destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DiscardDefinitionDraftReducer from "./discard_definition_draft_reducer";
 import DropInventoryItemReducer from "./drop_inventory_item_reducer";
+import DropStationJobReducer from "./drop_station_job_reducer";
 import EditShipFurnishingReducer from "./edit_ship_furnishing_reducer";
 import EditShipServiceFeedthroughReducer from "./edit_ship_service_feedthrough_reducer";
 import EditShipServiceRouteReducer from "./edit_ship_service_route_reducer";
@@ -127,6 +129,7 @@ import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reduc
 import OperatorCheckItemRollsReducer from "./operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "./operator_damage_factory_machine_reducer";
 import OperatorFitShipStoresReducer from "./operator_fit_ship_stores_reducer";
+import OperatorGrantCurrencyReducer from "./operator_grant_currency_reducer";
 import OperatorImportContentSeedReducer from "./operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet_reducer";
 import OperatorInstallSentinelReducer from "./operator_install_sentinel_reducer";
@@ -234,6 +237,7 @@ import StepStationConveyorTickReducer from "./step_station_conveyor_tick_reducer
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import SwitchConstructionReviewReducer from "./switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
+import TakeStationJobReducer from "./take_station_job_reducer";
 import TransferBetweenContainersReducer from "./transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "./transfer_inventory_item_reducer";
 import TransferLiquidReducer from "./transfer_liquid_reducer";
@@ -292,6 +296,8 @@ import OwnConstructionStairEgressGeometryRow from "./own_construction_stair_egre
 import OwnConstructionStairWalksRow from "./own_construction_stair_walks_table";
 import OwnConstructionTraversalLinksRow from "./own_construction_traversal_links_table";
 import OwnConstructionTraversalsRow from "./own_construction_traversals_table";
+import OwnCurrenciesRow from "./own_currencies_table";
+import OwnCurrencyChangesRow from "./own_currency_changes_table";
 import OwnDockedBoardingRequestsRow from "./own_docked_boarding_requests_table";
 import OwnEditReceiptsRow from "./own_edit_receipts_table";
 import OwnEvaAirlockCycleRow from "./own_eva_airlock_cycle_table";
@@ -314,6 +320,7 @@ import OwnItemBindingsRow from "./own_item_bindings_table";
 import OwnItemDefinitionPinsRow from "./own_item_definition_pins_table";
 import OwnItemEffectsRow from "./own_item_effects_table";
 import OwnItemRollsRow from "./own_item_rolls_table";
+import OwnJobsRow from "./own_jobs_table";
 import OwnMapShipsRow from "./own_map_ships_table";
 import OwnMedkitUseRow from "./own_medkit_use_table";
 import OwnMissileLockRow from "./own_missile_lock_table";
@@ -699,6 +706,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnConstructionTraversalsRow),
+  ownCurrencies: __table({
+    name: 'own_currencies',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnCurrenciesRow),
+  ownCurrencyChanges: __table({
+    name: 'own_currency_changes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnCurrencyChangesRow),
   ownDockedBoardingRequests: __table({
     name: 'own_docked_boarding_requests',
     indexes: [
@@ -853,6 +874,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnItemRollsRow),
+  ownJobs: __table({
+    name: 'own_jobs',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnJobsRow),
   ownMapShips: __table({
     name: 'own_map_ships',
     indexes: [
@@ -1635,6 +1663,7 @@ const reducersSchema = __reducers(
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
   __reducerSchema("claim_starter_kit", ClaimStarterKitReducer),
+  __reducerSchema("claim_station_job", ClaimStationJobReducer),
   __reducerSchema("claim_test_allowance", ClaimTestAllowanceReducer),
   __reducerSchema("clear_drones", ClearDronesReducer),
   __reducerSchema("close_station_gate", CloseStationGateReducer),
@@ -1647,6 +1676,7 @@ const reducersSchema = __reducers(
   __reducerSchema("detach_eva_tether", DetachEvaTetherReducer),
   __reducerSchema("discard_definition_draft", DiscardDefinitionDraftReducer),
   __reducerSchema("drop_inventory_item", DropInventoryItemReducer),
+  __reducerSchema("drop_station_job", DropStationJobReducer),
   __reducerSchema("edit_ship_furnishing", EditShipFurnishingReducer),
   __reducerSchema("edit_ship_service_feedthrough", EditShipServiceFeedthroughReducer),
   __reducerSchema("edit_ship_service_route", EditShipServiceRouteReducer),
@@ -1699,6 +1729,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_check_item_rolls", OperatorCheckItemRollsReducer),
   __reducerSchema("operator_damage_factory_machine", OperatorDamageFactoryMachineReducer),
   __reducerSchema("operator_fit_ship_stores", OperatorFitShipStoresReducer),
+  __reducerSchema("operator_grant_currency", OperatorGrantCurrencyReducer),
   __reducerSchema("operator_import_content_seed", OperatorImportContentSeedReducer),
   __reducerSchema("operator_install_faction_fleet", OperatorInstallFactionFleetReducer),
   __reducerSchema("operator_install_sentinel", OperatorInstallSentinelReducer),
@@ -1806,6 +1837,7 @@ const reducersSchema = __reducers(
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("switch_construction_review", SwitchConstructionReviewReducer),
   __reducerSchema("take_all_inventory_items", TakeAllInventoryItemsReducer),
+  __reducerSchema("take_station_job", TakeStationJobReducer),
   __reducerSchema("transfer_between_containers", TransferBetweenContainersReducer),
   __reducerSchema("transfer_inventory_item", TransferInventoryItemReducer),
   __reducerSchema("transfer_liquid", TransferLiquidReducer),

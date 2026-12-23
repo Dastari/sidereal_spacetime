@@ -287,6 +287,41 @@ describe("SpacetimeDB 2.19 automatic reconnect integration", () => {
     expect(onAuthExpired).not.toHaveBeenCalled();
   });
 
+  it("hands over to a new connection before the SDK replays without proof", async () => {
+    const token = makeJwt({
+      iss: "https://auth.dastari.net/realms/dastari",
+      sub: "pilot-1",
+      exp: 5000,
+    });
+    const fake = makeFakeBuilder();
+    const bindProof = vi.fn(async () => {});
+    const onStatus = vi.fn();
+    const onSessionEstablished = vi.fn();
+    const connection = buildReconnectingConnection({
+      builder: fake.builder,
+      origin: "wss://game.example.test",
+      database: "world",
+      auth: { kind: "oidc", token },
+      replaceOnReconnect: true,
+      bindProof,
+      onStatus,
+      onSessionEstablished,
+    });
+    const disconnect = vi.spyOn(connection, "disconnect");
+    fake.emitConnect(IDENTITY_A, token, CONN_ID_1);
+    await flush();
+    fake.emitDisconnect(new Error("dropped"), 1, 1000);
+    fake.emitAutoReconnect(IDENTITY_A, token, CONN_ID_2);
+    // In the same step: the SDK sends its replay right after this callback.
+    expect(disconnect).toHaveBeenCalledOnce();
+    await flush();
+    expect(onStatus).toHaveBeenLastCalledWith("offline", RECONNECTING_MESSAGE, {
+      token,
+    });
+    expect(bindProof).toHaveBeenCalledOnce();
+    expect(onSessionEstablished).toHaveBeenCalledOnce();
+  });
+
   it("retries proof once with a refreshed token after 401/403 and terminates if still rejected", async () => {
     const token1 = makeJwt({
       iss: "https://auth.dastari.net/realms/dastari",

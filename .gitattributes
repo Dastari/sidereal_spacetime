@@ -35,3 +35,5 @@ assets/source/ship-kit/orbital-r001/orbital.kit.gz -filter -diff -merge -text
 assets/runtime/environment/*.webp -filter -diff -merge -text
 # Pictures of ship parts, a few kilobytes each: ordinary Git for the same reason.
 assets/runtime/ship-components/icons-r001/*.webp -filter -diff -merge -text
+# Pictures of money, for the same reason.
+assets/runtime/currencies/r001/*.webp -filter -diff -merge -text

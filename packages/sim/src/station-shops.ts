@@ -61,6 +61,8 @@ export type ShopRefusal =
   | "bad-quantity"
   | "price-changed"
   | "sold-out"
+  | "locked"
+  | "at-war"
   | "too-expensive";
 export const SHOP_REFUSAL_TEXT: Readonly<Record<ShopRefusal, string>> = {
   closed: "This shop is closed",
@@ -69,8 +71,15 @@ export const SHOP_REFUSAL_TEXT: Readonly<Record<ShopRefusal, string>> = {
   "bad-quantity": `Buy between 1 and ${SHOP_BUY_LIMIT} at a time`,
   "price-changed": "The price has changed",
   "sold-out": "There are not that many left",
+  locked: "Earn more Chits first: this shelf is not open to you yet",
+  "at-war": "This faction does not deal with you while you are at war",
   "too-expensive": "Not enough credits",
 };
+/** The same words with the money of this shop. */
+export const shopRefusalText = (shop: StationShop, reason: ShopRefusal) =>
+  shop.faction && reason === "too-expensive"
+    ? "Not enough Chits"
+    : SHOP_REFUSAL_TEXT[reason];
 export function quotePurchase(input: {
   shop: StationShop;
   definitionId: string;
@@ -78,7 +87,10 @@ export function quotePurchase(input: {
   quantity: number;
   expectedUnitPrice: bigint;
   shelf: ShelfRow | undefined;
-  credits: bigint;
+  /** What the customer has in the money of the shop. */
+  balance: bigint;
+  /** Chits earned from this faction in all. */
+  earned?: bigint;
   nowMicros: bigint;
 }):
   | { ok: true; offer: ShopOffer; total: bigint; shelf: ShelfRow }
@@ -89,6 +101,7 @@ export function quotePurchase(input: {
     (o) => o.definitionId === input.definitionId && o.quality === input.quality,
   );
   if (!offer) return no("not-sold");
+  if ((input.earned ?? 0n) < BigInt(offer.opensAt ?? 0)) return no("locked");
   const { quantity } = input;
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > SHOP_BUY_LIMIT)
     return no("bad-quantity");
@@ -97,7 +110,7 @@ export function quotePurchase(input: {
   const shelf = shelfNow(input.shelf, offer, input.nowMicros);
   if (shelf.quantity < quantity) return no("sold-out");
   const total = BigInt(offer.price) * BigInt(quantity);
-  if (input.credits < total) return no("too-expensive");
+  if (input.balance < total) return no("too-expensive");
   return {
     ok: true,
     offer,
@@ -136,9 +149,10 @@ export function resalePrice(
   );
   return price > 0 ? BigInt(price) : undefined;
 }
-/** A shop buys back what it deals in; a kiosk buys nothing. */
+/** A shop buys back what it deals in; a kiosk and a quartermaster buy nothing. */
 export const shopTakesBack = (shop: StationShop, d: InventoryDefinition) =>
   shop.kind !== "kiosk" &&
+  !shop.faction &&
   !shop.closed &&
   shop.sells.some(
     (rule) =>
