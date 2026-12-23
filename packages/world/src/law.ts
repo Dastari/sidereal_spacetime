@@ -31,12 +31,10 @@ import { placeInStationRoom } from "./station-plan-host";
 import { leaveStationSeat } from "./station-seats";
 import {
   stationPeople,
-  stationPlace,
   stationPlaceOf,
-  stationReach,
   stationStructureOf,
 } from "./station-visit";
-import { watchFloors } from "./station-watch";
+import { securitySees, watchFloors } from "./station-watch";
 import { cutBoost } from "./substances";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -208,7 +206,7 @@ function patrolScans(
   stationId: string,
   station: CompiledStation,
 ) {
-  const byDeck = new Map<number, { x: number; y: number }[]>();
+  const byDeck = new Map<number, { id: string; x: number; y: number }[]>();
   const dronesOn = (deck: number) => {
     let list = byDeck.get(deck);
     if (!list) {
@@ -225,13 +223,10 @@ function patrolScans(
       (d) => Math.hypot(d.x - p.x, d.y - p.y) <= PATROL_SCAN_M,
     );
     if (!near.length || !carriedContraband(ctx.db, p.body.id).length) continue;
-    const place = stationPlace(ctx, p.body);
-    // Not through a wall or a shut door.
+    // Only by a drone that sees them: not from behind, not through a wall. A
+    // camera sees them too, but has no scanner.
     if (
-      place &&
-      near.some(({ x, y }) =>
-        stationReach(ctx, place, { deck: p.deck, x, y }, PATROL_SCAN_M),
-      )
+      securitySees(ctx, p.body.id).some((w) => near.some((d) => d.id === w.id))
     )
       scan(ctx, p.body, stationId, "patrol");
   }
