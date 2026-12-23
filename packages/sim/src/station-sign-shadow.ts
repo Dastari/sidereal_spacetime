@@ -9,6 +9,7 @@ import type {
 import { layoutSignRows } from "@sidereal/content/station-sign-layout";
 import { SIGN_CELL } from "@sidereal/content/station-sign-text";
 import {
+  SIGN_PAD_M,
   stationDoorSigns,
   stationSigns,
   type StationDoorSign,
@@ -26,7 +27,6 @@ import { stationFixtureSize } from "./station-structure";
 /** Underside of an overhead sign, and the top of the beam that holds it. */
 export const SIGN_BOTTOM_M = 2.45;
 export const SIGN_FRAME_M = 2.6;
-export const SIGN_PAD_M = 0.14;
 export const SIGN_WALL_SIDE_M = 0.4;
 /** Walls between the camera and the player are cut to this height. */
 export const STATION_CUT_WALL_M = 1.1;
@@ -278,7 +278,9 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
       ],
     });
 
-  for (const sign of stationSigns(plan)) {
+  for (const sign of stationSigns(plan).flatMap((s) =>
+    s.second ? [s, s.second] : [s],
+  )) {
     const { at, width, height } = overheadBox(sign, rooms.get(sign.room)!.rect);
     const top = SIGN_BOTTOM_M + height;
     if (sign.across[0] % 2 === 0) add(sign, at, width, SIGN_BOTTOM_M, top);

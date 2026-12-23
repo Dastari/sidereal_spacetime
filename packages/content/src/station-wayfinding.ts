@@ -1,4 +1,8 @@
-import { mainLines } from "./station-sign-rules";
+import {
+  mainLines,
+  SECOND_BOARD_ROOMS,
+  STATION_SIGN_RULES,
+} from "./station-sign-rules";
 import type {
   StationAccess,
   StationBerth,
@@ -340,6 +344,8 @@ export interface StationSign {
   cellWidth: number;
   /** One list for each side the panel can be turned to. */
   faces: readonly [SignFace, SignFace, SignFace, SignFace];
+  /** A board at a right angle beside it, on the same frame, with its own rows. */
+  second?: StationSign;
 }
 
 export function signArrow(
@@ -368,6 +374,8 @@ export const SIGN_LINES = { 1: 4, 2: 3 } as const;
 export const SIGN_MOST_LINES = { 1: 5, 2: 4 } as const;
 /** Widest a panel with one column may be, where the passage allows it. */
 const SINGLE_PANEL_M = 5.2;
+/** Edge of a panel outside its columns. */
+export const SIGN_PAD_M = 0.14;
 /** Clear floor left beside a panel's frame. */
 const PANEL_SIDE_M = 0.4;
 
@@ -382,7 +390,7 @@ export function stationSigns(
     letter: d.letter,
     color: d.color,
   });
-  return plan.fixtures.filter(isOverheadSign).map((fixture) => {
+  const signOf = (fixture: StationFixture): StationSign => {
     const place: WayPlace = fixture;
     const here = ways.rooms.get(fixture.room);
     const entries: (Draft & {
@@ -510,6 +518,32 @@ export function stationSigns(
       columns,
       cellWidth,
       faces: [face(0), face(1), face(2), face(3)],
+    };
+  };
+  return plan.fixtures.filter(isOverheadSign).map((fixture) => {
+    const sign = signOf(fixture);
+    if (!SECOND_BOARD_ROOMS.has(sign.room) || sign.across[0] !== 1) return sign;
+    const [x0, , x1] = ways.rooms.get(sign.room)!.rect,
+      [x, y] = sign.at;
+    // All on the same side, so those in one street stay as far apart as their
+    // signs; on the other side only where the street ends too soon.
+    const { secondBoardM, secondBoardLeastM } = STATION_SIGN_RULES;
+    const half = SIGN_CELL.width + SIGN_PAD_M,
+      [lo, hi] = [x0 + half + PANEL_SIDE_M, x1 - half - PANEL_SIDE_M];
+    const west = Math.max(lo, x - secondBoardM - half),
+      at =
+        x - west >= secondBoardLeastM + half
+          ? west
+          : Math.min(hi, x + secondBoardM + half);
+    if (Math.abs(at - x) < secondBoardLeastM + half) return sign;
+    return {
+      ...sign,
+      second: signOf({
+        ...fixture,
+        id: `${sign.id}/second`,
+        at: [at, y],
+        rotationDeg: 0,
+      }),
     };
   });
 }
