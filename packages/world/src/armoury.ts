@@ -1,5 +1,5 @@
 /**
- * The station armoury (#490): crates that never run empty, filled from the item
+ * The station armoury (#490): cases that never run empty, filled from the item
  * catalogue. What a player takes is a test copy. It works like the real item
  * and disappears when they leave the station; it can never become a real one.
  */
@@ -114,9 +114,9 @@ export function takeFromArmoury(
         FIXTURE_REACH_M,
       )
     )
-      throw new SenderError("Step up to an armoury crate");
+      throw new SenderError("Step up to a case of the armoury");
     const entry = crate.entries.find(({ id }) => id === args.entryId);
-    if (!entry) throw new SenderError("That is not in this crate");
+    if (!entry) throw new SenderError("That is not in this case");
     const mine = new Set(
       [...ctx.db.armouryCopy.by_character.filter(a.actor.id)].map(
         (c) => ctx.db.inventoryItem.id.find(c.itemId)?.definitionId,
@@ -239,7 +239,7 @@ export function takeFromArmoury(
   });
 }
 
-/** Put every test item back in its crate. */
+/** Put every test item back in its case. */
 export function returnTestItems(
   ctx: Context,
   args: { expectedRevision: bigint; operationId: string },
@@ -253,7 +253,7 @@ export function returnTestItems(
 }
 
 /**
- * Take back what a character took from the crates, wherever it is now, and
+ * Take back what a character took from the cases, wherever it is now, and
  * every test item it holds. A real item inside a test pack is moved out first;
  * when it fits nowhere the pack stays, still marked, until the next time.
  */

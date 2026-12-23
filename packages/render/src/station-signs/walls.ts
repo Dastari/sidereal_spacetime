@@ -15,6 +15,8 @@ const INK = signColor("#14181d"),
 
 /** Middle of the plain part of a wall panel, 1.4 to 3.2 m above the floor. */
 const PRINT_Z = 2.37;
+/** The same above a checker band, which ends at 2.12 m, or above shelves. */
+const HIGH_PRINT_Z = 2.83;
 /** Dark stencil print on the pale upper panels of a wall. */
 export function wallPrint(
   out: SignQuads,
@@ -22,32 +24,61 @@ export function wallPrint(
   floorZ: number,
   /** From the middle of the wall to the face it is printed on. */
   face: number,
+  /** The wall has a checker band: the print stands above it, a size smaller. */
+  band = false,
 ) {
   const [fx, fy] = FACING_DIR[print.facing];
+  const high = band || print.high;
+  const k = high ? WALL_PRINT.high : 1;
   const page = new SignPage(
     out,
-    [print.at[0] - fx * face, print.at[1] - fy * face, floorZ + PRINT_Z],
+    [
+      print.at[0] - fx * face,
+      print.at[1] - fy * face,
+      floorZ + (high ? HIGH_PRINT_Z : PRINT_Z),
+    ],
     [fy, -fx, 0],
     [0, 0, 1],
   );
-  const left = -print.width / 2;
+  const left = (-print.width / 2) * k;
   if (print.kind === "station") {
-    const b = WALL_PRINT.badge;
+    const b = WALL_PRINT.badge * k;
     page.mark("badge", left + b / 2, 0, b, b, INK);
-    page.text(print.name.toUpperCase(), left + b + 0.3, 0.02, 0.62, INK);
-    page.mark("slashes", left + b + 0.95, -0.4, 1.3, 0.34, SLASH);
+    page.text(
+      print.name.toUpperCase(),
+      left + b + 0.3 * k,
+      0.02 * k,
+      0.62 * k,
+      INK,
+    );
+    page.mark(
+      "slashes",
+      left + b + 0.95 * k,
+      -0.4 * k,
+      1.3 * k,
+      0.34 * k,
+      SLASH,
+    );
     return;
   }
   const code = print.code!;
-  const width = signTextWidth(code, WALL_PRINT.code, "label");
-  const mark = print.medical ? WALL_PRINT.mark : 0,
-    before = mark && mark + WALL_PRINT.gap;
-  const start = -(width + 1.9 + before) / 2 + before;
+  const cap = WALL_PRINT.code * k,
+    width = signTextWidth(code, cap, "label");
+  const mark = print.medical ? WALL_PRINT.mark * k : 0,
+    before = mark && mark + WALL_PRINT.gap * k;
+  const start = -(width + 1.9 * k + before) / 2 + before;
   if (mark)
-    page.mark("medical", start - before + mark / 2, 0.26, mark, mark, TEAL);
-  page.text(code, start, -0.32, WALL_PRINT.code, INK, { font: "stencil" });
-  page.mark("slashes", start + width + 1.15, 0.26, 1.5, 0.8, SLASH);
-  page.text(print.name.toUpperCase(), 0, -0.95, WALL_PRINT.name, INK, {
+    page.mark("medical", start - before + mark / 2, 0.26 * k, mark, mark, TEAL);
+  page.text(code, start, -0.32 * k, cap, INK, { font: "stencil" });
+  page.mark(
+    "slashes",
+    start + width + 1.15 * k,
+    0.26 * k,
+    1.5 * k,
+    0.8 * k,
+    SLASH,
+  );
+  page.text(print.name.toUpperCase(), 0, -0.95 * k, WALL_PRINT.name * k, INK, {
     align: "center",
   });
 }

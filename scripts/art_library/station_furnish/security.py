@@ -69,7 +69,7 @@ def belt(p, x0, x1, w=0.82):
     p.box("metal", (x0, x1), (-y + 0.02, y - 0.02), (0.10, BELT - 0.10), 0.012, shade=GRAPHITE * 1.3)
     for s in (-1, 1):
         a, b = sorted((s * y, s * (y - 0.075)))
-        p.box("primary", (x0, x1), (a, b), (BELT - 0.16, BELT + 0.035), 0.018, 2)
+        p.box("primary", (x0, x1), (a, b), (BELT - 0.16, BELT + 0.035), 0.018)
     for side in (0, 1):
         with p.at((x0 + x1) / 2 * (1), 0, 0, pi * side):
             h = (x1 - x0) / 2
@@ -82,7 +82,7 @@ def belt(p, x0, x1, w=0.82):
     for i in range(n):
         x = x0 + (x1 - x0) * (i + 0.5) / n
         with p.at(x, 0, BELT - 0.035, 0, pi / 2):
-            p.lathe("metal", [(0.036, -y + 0.08), (0.036, y - 0.08)], (0, 0), 8, shade=0.75)
+            p.lathe("metal", [(0.036, -y + 0.08), (0.036, y - 0.08)], (0, 0), 6, shade=0.75)
 
 
 @fitting("scan.belt.2", (2, 1, 0.8), "Roller belt for trays, runs along X", "security")

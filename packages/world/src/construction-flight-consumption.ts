@@ -1,8 +1,45 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { SystemActuatorConsumption } from "@sidereal/sim/system-space";
+import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
+import { SIDE, burnsOf, saveBurns } from "./ship-running";
 
 type Context = Pick<ReducerCtx<InferSchema<typeof world>>, "db">;
+type Burn = { id: string; newtonSeconds: number };
+/** IFCS reports delivered impulse by fitting, including reversers and RCS nozzles. Add up those of
+ * one physical drive; its sideways nozzles apart, because they have their own rating. */
+function byDrive(
+  db: Pick<Context["db"], "constructionFlightFitting">,
+  shipId: string,
+  burns: readonly Burn[],
+) {
+  const byId = new Map(burns.map((b) => [b.id, b.newtonSeconds]));
+  const sums = new Map<string, number>();
+  for (const fitting of db.constructionFlightFitting.by_ship.filter(shipId)) {
+    const impulse = byId.get(fitting.id),
+      source = fitting.sourceDeviceId,
+      mount = prefabSourceMountId(source);
+    if (impulse === undefined || !mount) continue;
+    const side = source.endsWith("#port") || source.endsWith("#starboard"),
+      key = "mount:" + mount + (side ? SIDE : "");
+    sums.set(key, (sums.get(key) ?? 0) + impulse);
+  }
+  return sums;
+}
+/** What the engines of a ship did in the last step in which one fired: newton-seconds by power
+ * device, sideways nozzles under their own key. */
+export function lastBurn(db: Context["db"], shipId: string) {
+  const sample = burnsOf(db, shipId);
+  if (sample) return sample;
+  // A ship that has not flown since these figures got their own row (#558).
+  const old = db.constructionFlightConsumption.shipId.find(shipId);
+  return (
+    old && {
+      tick: old.sampleTick,
+      burns: byDrive(db, shipId, JSON.parse(old.actuatorsJson) as Burn[]),
+    }
+  );
+}
 /** The next power solve accounts for this tick's delivered impulse once.
  * Idle ticks leave the latest nonzero sample stamped. */
 export function recordFlightConsumption(
@@ -43,29 +80,24 @@ export function recordFlightConsumption(
     );
     if (compiled?.status !== "ready")
       throw Error("Compiled flight consumption required");
-    const row = {
-      shipId: sample.bodyId,
-      sampleTick,
-      compiledRevision: compiled.revision,
-      inputHash: compiled.inputHash,
-      actuatorsJson: JSON.stringify(sample.actuators),
-    };
-    const old = ctx.db.constructionFlightConsumption.shipId.find(sample.bodyId);
-    if (old && old.sampleTick >= sampleTick) {
+    const burns = byDrive(ctx.db, sample.bodyId, sample.actuators);
+    const old = lastBurn(ctx.db, sample.bodyId);
+    if (old && old.tick >= sampleTick) {
       if (
-        old.sampleTick === sampleTick &&
-        old.inputHash === row.inputHash &&
-        old.compiledRevision === row.compiledRevision &&
-        old.actuatorsJson === row.actuatorsJson
+        old.tick === sampleTick &&
+        [...burns].every(
+          ([key, n]) => (old.burns.get(key) ?? 0) === Math.fround(n),
+        )
       )
         continue;
       throw Error("Flight consumption sample conflict");
     }
-    pending.push({ old, row });
+    pending.push({ shipId: sample.bodyId, burns });
   }
   // Validate the whole bounded sample before any writes, even in test adapters.
-  for (const { old, row } of pending) {
-    if (old) ctx.db.constructionFlightConsumption.shipId.update(row);
-    else ctx.db.constructionFlightConsumption.insert(row);
+  for (const { shipId, burns } of pending) {
+    saveBurns(ctx.db, shipId, sampleTick, burns);
+    if (ctx.db.constructionFlightConsumption.shipId.find(shipId))
+      ctx.db.constructionFlightConsumption.shipId.delete(shipId);
   }
 }

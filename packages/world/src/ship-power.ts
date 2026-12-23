@@ -44,10 +44,18 @@ import { emptyWindow } from "./simulation-stats";
 import { lastStepMicros, STEP_MICROS } from "./world-clock";
 import {
   dropPowerLevel,
+  isDark,
   powerLevelFor,
   syncPowerLevels,
 } from "./ship-power-level";
 import { shownFuel, shownTanks, syncFuel } from "./shown-figures";
+import {
+  devicesOf,
+  saveCharge,
+  saveFigures,
+  settleCharge,
+  withFigures,
+} from "./ship-running";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -115,8 +123,13 @@ function reconcile(
   policy: "issue" | "compile" | "legacy",
 ) {
   let changed = false;
+  /** Before the first change: which devices store energy is about to be another list. */
+  const change = () => {
+    if (!changed) settleCharge(ctx.db, shipId);
+    changed = true;
+  };
   const devices = powerDevices(compiled.input);
-  const old = [...ctx.db.shipPowerDevice.by_ship.filter(shipId)];
+  const old = devicesOf(ctx.db, shipId);
   const seen = new Set<string>();
   for (const d of devices) {
     const identity = `${catalog}/${d.definition}`;
@@ -129,7 +142,7 @@ function reconcile(
     if (found) {
       seen.add(found.id);
       if (found.definition !== identity || found.energyJ > d.capacityJ) {
-        changed = true;
+        change();
         ctx.db.shipPowerDevice.id.update({
           ...found,
           definition: identity,
@@ -138,7 +151,7 @@ function reconcile(
       }
       continue;
     }
-    changed = true;
+    change();
     const id = ctx.newUuidV4().toString();
     seen.add(id);
     const performance = compiled.input.performance?.[d.id] ?? 1;
@@ -179,11 +192,11 @@ function reconcile(
   }
   for (const row of old)
     if (!seen.has(row.id)) {
-      changed = true;
+      change();
       retire(ctx, row);
     }
   if (changed) syncFuel(ctx.db, shipId);
-  return changed ? [...ctx.db.shipPowerDevice.by_ship.filter(shipId)] : old;
+  return changed ? devicesOf(ctx.db, shipId) : old;
 }
 function retire(
   ctx: Context,
@@ -407,17 +420,16 @@ export function replaceInstalledPowerDevice(
   mountId: string,
   expectedDeviceId: string,
 ) {
-  const installed = ctx.db.shipPowerDevice.id.find(expectedDeviceId);
-  if (
-    !installed ||
-    installed.shipId !== shipId ||
-    installed.mountId !== mountId
-  )
+  const installed = devicesOf(ctx.db, shipId).find(
+    (device) => device.id === expectedDeviceId,
+  );
+  if (installed?.mountId !== mountId)
     throw Error("Power device replacement revision mismatch");
   const pinned = pinnedShip(ctx, shipId);
   const compiled = compile(ctx, pinned);
   if (!compiled.input.components.some((p) => p.id === mountId))
     throw Error("Installed power mount required");
+  settleCharge(ctx.db, shipId);
   retire(ctx, installed);
   reconcile(ctx, shipId, pinned.binding.catalog, compiled, "compile");
   invalidate(
@@ -693,13 +705,23 @@ export function stepShipPower(ctx: Context) {
     );
     for (const state of result.devices) {
       const old = installed.find((r) => r.id === state.uuid)!;
-      if (old.energyJ !== state.energyJ || old.running !== state.running)
+      if (old.running !== state.running)
         ctx.db.shipPowerDevice.id.update({
           ...old,
           energyJ: state.energyJ,
           running: state.running,
         });
     }
+    const stores = new Set(
+      devices.filter((d) => d.capacityJ > 0).map((d) => d.id),
+    );
+    saveCharge(
+      ctx.db,
+      shipId,
+      result.devices
+        .filter((state) => stores.has(state.id) || state.energyJ > 0)
+        .map((state) => ({ id: state.uuid, energyJ: state.energyJ })),
+    );
     const supply = Object.fromEntries(
       devices.map((d) => [
         d.id,
@@ -808,6 +830,7 @@ export function stepShipPower(ctx: Context) {
       supplyJson,
       networksJson: JSON.stringify(result.networks),
     };
+    saveFigures(ctx.db, shipId, next);
     if (!previous || !sameSolve(previous, next)) {
       written.add(shipId);
       if (previous) ctx.db.shipPowerState.shipId.update(next);
@@ -834,18 +857,16 @@ export function stepShipPower(ctx: Context) {
     written,
   );
 }
-/** Everything a consumer reads except when it was solved. */
+/** Everything a consumer reads except when it was solved and the totals, which are in
+ * `ship_running`. What each network moved is part of the totals. */
 function sameSolve(a: StateRow, b: StateRow) {
   return (
     a.instanceRevision === b.instanceRevision &&
     a.inputHash === b.inputHash &&
-    a.energyJ === b.energyJ &&
-    a.generationW === b.generationW &&
-    a.demandW === b.demandW &&
+    isDark(a) === isDark(b) &&
     a.brownout === b.brownout &&
     a.corePowered === b.corePowered &&
-    a.supplyJson === b.supplyJson &&
-    a.networksJson === b.networksJson
+    a.supplyJson === b.supplyJson
   );
 }
 function solvedTickOf(row: { tick: bigint }, fleetTick: bigint) {
@@ -929,7 +950,7 @@ function matchedSolve(
   const timed = (stored: StateRow): StateRow => {
     const fleet = fleetSolve(ctx.db)!;
     return {
-      ...stored,
+      ...withFigures(ctx.db, stored),
       tick: solvedTickOf(stored, fleet.tick),
       solvedMicros:
         stored.tick >= fleet.tick ? stored.solvedMicros : fleet.micros,
@@ -1159,7 +1180,7 @@ export function ownShipPower(ctx: ReadContext) {
 }
 export function ownShipPowerDevices(ctx: ReadContext) {
   return [...readableShips(ctx)].flatMap((shipId) =>
-    [...ctx.db.shipPowerDevice.by_ship.filter(shipId)].map(
+    devicesOf(ctx.db, shipId).map(
       ({ id, mountId, definition, energyJ, running }) => ({
         id,
         shipId,

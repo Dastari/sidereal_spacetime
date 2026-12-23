@@ -42,8 +42,9 @@ export const shipPowerClock = table(
     solvedMicros: t.u64().default(0n),
   },
 );
-/** Last fixed-step solve that changed something; `tick` and `solvedMicros` belong to that
- * change. Read it through `currentShipPower`, which supplies the effective solve time. */
+/** Last fixed-step solve that changed the grid: what is supplied, dark or short. `tick` and
+ * `solvedMicros` belong to that change, and so do the totals and `networksJson`. Read it through
+ * `currentShipPower`, which supplies the totals and the time of the last solve (#558). */
 export const shipPowerState = table(
   { name: "ship_power_state" },
   {
@@ -62,7 +63,8 @@ export const shipPowerState = table(
   },
 );
 
-/** One reservoir per installed tank UUID. Compiling a ship cannot refill it. */
+/** One reservoir per installed tank UUID. Compiling a ship cannot refill it. What is in it now is in
+ * `ship_running`: read it with `tanksOf` (#558). */
 export const shipPropellant = table(
   {
     name: "ship_propellant",
