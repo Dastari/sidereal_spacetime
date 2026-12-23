@@ -304,6 +304,7 @@ export function factionIssueCatalogues(
               }
             : {}),
           issue: faction,
+          modelOf: base,
           ...(issue.bands[piece] ? { check: issue.bands[piece] } : {}),
         };
       }

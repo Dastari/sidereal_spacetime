@@ -1,6 +1,7 @@
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import ROOM from "./crew-neckwear.json";
 
@@ -36,7 +37,8 @@ export function neckwearWidth(neck: string, worn: readonly string[]) {
   const model = neckwearModel(neck);
   let width = 0;
   for (const id of worn) {
-    const needed = coversNeck(id) ? null : room[id]?.[model];
+    const measured = ARSENAL_PARTS[id]?.modelOf ?? id;
+    const needed = coversNeck(id) ? null : room[measured]?.[model];
     if (needed === null) return null;
     width = Math.max(width, needed ?? 0);
   }
