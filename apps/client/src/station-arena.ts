@@ -15,6 +15,7 @@ import {
   placeFixture,
   type PlacedFixture,
 } from "@sidereal/sim/station-armoury";
+import { stationRacks } from "@sidereal/sim/station-racks";
 import {
   hostedStation,
   type CompiledStation,
@@ -70,12 +71,13 @@ export function stationFixtureAction(
     if (away !== undefined && away <= reach) [best, reach] = [f, away];
   }
   if (!best) return undefined;
-  const crate = armouryOf(station).get(best.id);
+  // What hangs in a rack changes, so it goes by its own name, as its window does.
+  const rack = stationRacks(station).get(best.id);
   return {
     id: best.id,
-    service: crate ? "armoury" : "drones",
+    service: rack ? "armoury" : "drones",
     label:
-      crate?.label ??
+      rack?.name ??
       (best.kind === "damage-board" ? "Damage board" : "Drone console"),
   };
 }

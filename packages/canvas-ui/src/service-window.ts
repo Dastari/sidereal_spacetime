@@ -123,13 +123,17 @@ export function drawServiceChoice(
   }
   icon?.(ui, { x: r.x + 8, y: r.y + (r.h - thumb) / 2, w: thumb, h: thumb });
   const compact = w < 258;
+  // The words on the right ("In your backpack") get the room they need, up to half the row.
+  const badgeWidth = compact
+    ? w
+    : Math.min(w / 2, Math.max(72, textWidth(ui, badge, 14) + 1));
   ui.text(
     text,
     x,
     r.y + (compact ? 4 : 9),
     16,
     disabled ? palette.muted : palette.text,
-    compact ? w : w - 78,
+    compact ? w : w - badgeWidth - 6,
   );
   ui.ctx.save();
   if (!compact) ui.ctx.textAlign = "right";
@@ -139,7 +143,7 @@ export function drawServiceChoice(
     r.y + (compact ? 23 : 10),
     14,
     disabled ? palette.muted : palette.blue,
-    compact ? w : 72,
+    badgeWidth,
   );
   ui.ctx.restore();
   ui.text(

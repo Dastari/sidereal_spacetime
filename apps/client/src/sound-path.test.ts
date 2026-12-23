@@ -287,7 +287,7 @@ it("runs the machines of a line, dull once their room is shut and the server is 
     layoutJson: JSON.stringify(design.layout),
     stateJson: saveLine(floor),
     stockJson: JSON.stringify(floor.state.bins),
-    ...{ savedMicros: 1_000_000n, cratesJson: "{}" },
+    ...{ savedMicros: 1_000_000n, cratesJson: "{}", mayOrder: false },
   };
   const mix = () => update.mock.lastCall![0];
   // Never seen: a visitor is not told that something runs in there.

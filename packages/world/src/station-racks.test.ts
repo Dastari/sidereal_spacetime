@@ -9,6 +9,7 @@ import {
   stationRacks,
 } from "@sidereal/sim/station-racks";
 import { stationStructure } from "@sidereal/sim/station-structure";
+import { compartmentAtmosphereId } from "./airlock-field";
 import { insertShipStock } from "./ship-cargo-operator";
 import { itemDefinitions } from "./item-definitions";
 import {
@@ -466,6 +467,34 @@ describe("a suit stand", () => {
       /What is in your backpack does not fit.*Nothing was changed/,
     );
     expect(state()).toEqual(before);
+  });
+
+  test("nobody changes clothes where there is no air", () => {
+    worn(rhea, "field-pack");
+    const stand = open(rhea, STAND),
+      compartmentId = "main",
+      id = compartmentAtmosphereId(STATION, compartmentId),
+      air = (pressureKpa: number) =>
+        world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+          ctx.db.prefabCompartmentAtmosphere.id.delete(id);
+          ctx.db.prefabCompartmentAtmosphere.insert({
+            id,
+            shipId: STATION,
+            compartmentId,
+            pressureKpa,
+            vented: false,
+            powered: true,
+            revision: 1n,
+            updatedMicros: 0n,
+          });
+        }),
+      before = items(rhea);
+    air(0);
+    expect(() => swap(rhea, stand)).toThrow(/no air here/);
+    expect(items(rhea)).toEqual(before);
+    air(101);
+    swap(rhea, stand);
+    expect(items(rhea)).not.toEqual(before);
   });
 });
 

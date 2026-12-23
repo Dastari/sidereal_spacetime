@@ -223,6 +223,18 @@ export function createStationVessel(
         ? undefined
         : view.beamClip(shipRoot, deck, origin, direction, range);
     },
+    /** Distance along the cursor's ray to what is drawn there and stops a shot. */
+    cursor(
+      shipRoot: TransformNode,
+      deckId: string | undefined,
+      origin: Vector3,
+      direction: Vector3,
+    ) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined
+        ? undefined
+        : view.cursor(shipRoot, deck, origin, direction);
+    },
     wall(deckId: string | undefined, ...way: Parameters<WallQuery>) {
       const deck = deckOf({ constructionDeckId: deckId });
       return deck === undefined ? undefined : view.wall(deck, ...way);

@@ -31,6 +31,7 @@ import {
   createStationGeometry,
   type StationGlow,
   type StationSink,
+  type StationSlot,
 } from "./station/geometry";
 import { movedStationGlows, stationGlowCards } from "./station/glow-cards";
 import { stationRoomRow, type StationMaterials } from "./station/materials";
@@ -40,6 +41,7 @@ import { stationKitPieces } from "./station-kit/kit-pieces";
 import { leafPanels, plainRun, portalFor } from "./station-kit/runs";
 import {
   faces,
+  pitSides,
   sidesOf,
   stairWellRuns,
   type DoorLamp,
@@ -82,7 +84,17 @@ const STOREY_M = 5,
   WALL_M = 4;
 /** From the middle of a wall to a button post in front of it. */
 const BUTTON_OUT_M = 0.42;
+/** How far a kit wall stands out from its line. */
+const WALL_DEEP_M = 0.17;
+/** Of a lamp of the light line round a pit; one for every 2 m. */
+const PIT_WATTS = 1.2;
 
+/** Light left at this height of a pit `deep` metres deep: all of it at the top,
+ * little at the bottom, so it reads as depth and not as a hole. */
+const pitLight = (deep: number) => (z: number) => {
+  const up = Math.min(1, Math.max(0, z / deep));
+  return 0.22 + 0.78 * up ** 1.2;
+};
 /** Turn that makes a piece look along `normal`. */
 const turnTo = ([x, y]: StationPoint) => Math.atan2(x, -y);
 const nearest = (sizes: readonly number[], length: number) =>
@@ -383,6 +395,86 @@ function wayPieces(kit: StationKit) {
       );
     }
   }
+  /** The walls of a pit, their light line under the floor above, and at the foot
+   * of a stair the way out into the dark. */
+  function pitWalls(
+    sink: StationSink,
+    link: StationShaft["link"],
+    deep: number,
+    camera: TowardsCamera,
+    stair?: StationStair,
+  ) {
+    // Just under the floor of the deck above, which hides the backs.
+    const top = deep - 0.04;
+    for (const { axis, line, from, to, normal, wayOut } of pitSides(
+      link,
+      camera,
+      stair,
+    )) {
+      const long = to - from,
+        [nx, ny] = normal,
+        own = side(
+          sink,
+          [axis, line + normal[axis ? 0 : 1]! * WALL_DEEP_M, from, to],
+          [-nx, -ny],
+        );
+      if (wayOut) {
+        const wide = nearest([2, 3, 4], long);
+        kit.stamp(own, `face.portal.arch.${wide}`, 0, 0, 0, 0, {
+          stretch: [long / wide, 0.5, 1],
+        });
+        own.box("secondary", [0, -WALL_DEEP_M, WALL_M], [long, 0, top], {
+          skip: "bud",
+        });
+        // The floor goes on beyond it, a few steps into the dark.
+        [1, 0.7, 0.42, 0.18].forEach((share, i) =>
+          pieces.floor(sinking(own, () => share).at(0, i, 0), {
+            w: long,
+            d: 1,
+            bay: false,
+          }),
+        );
+      } else
+        for (const { id, at, stretch } of plainRun("face.tall", long))
+          kit.stamp(own, id, at, 0, 0, 0, {
+            stretch: [stretch, 1, top / STOREY_M],
+          });
+      own.box(
+        "emit_b_mid",
+        [0.1, -WALL_DEEP_M - 0.05, top - 0.3],
+        [long - 0.1, -WALL_DEEP_M, top - 0.24],
+        { skip: "blr" },
+      );
+      for (let at = 1; at < long; at += 2)
+        own.lamp?.([at, -WALL_DEEP_M - 0.3, top - 0.3], PIT_WATTS, "emit_b");
+    }
+  }
+  /** A stair whose lower room is not drawn, seen from its top. */
+  function stairPit(
+    sink: StationSink,
+    stair: StationStair,
+    camera: TowardsCamera,
+    layer: StationKitLayer,
+  ) {
+    const falling = sinking(sink, pitLight(stair.rise));
+    flight(falling, stair, camera, layer);
+    if (layer === "solid")
+      pitWalls(falling, stair.link, stair.rise, camera, stair);
+  }
+  /** A storey of a shaft below the deck one stands on. */
+  function shaftPit(
+    sink: StationSink,
+    shaft: StationShaft,
+    deck: number,
+    deep: number,
+    camera: TowardsCamera,
+  ) {
+    const falling = sinking(sink, pitLight(deep)),
+      [x0, y0, x1, y1] = shaft.link.rect;
+    pitWalls(falling, shaft.link, deep, camera);
+    if (deck === shaft.spec.decks[0])
+      falling.box("metal", [x0, y0, -0.1], [x1, y1, 0], { skip: "dfblr" });
+  }
   /** One storey of a shaft. */
   function landing(
     sink: StationSink,
@@ -503,6 +595,8 @@ function wayPieces(kit: StationKit) {
     airlock,
     flight,
     well,
+    stairPit,
+    shaftPit,
     landing,
     callButton,
     scanner,
@@ -680,7 +774,7 @@ export function stationWaysKit(
       const stop = (shaft: { link: StationShaft["link"] }) =>
         rowOf(shaft.link.stops.find((s) => s.deck === deck)?.room);
       return {
-        still({ doors, landings, flights, wells, gates, camera, rooms }) {
+        still({ doors, landings, flights, wells, pits, gates, camera, rooms }) {
           const airlocks = doors.filter(
               ({ way }) => way.door.kind === "airlock",
             ),
@@ -693,6 +787,8 @@ export function stationWaysKit(
             ...flights.map((s) => s.link.id),
             "^",
             ...wells.map((s) => s.link.id),
+            "v",
+            ...[...pits.stairs, ...pits.shafts].map((s) => s.link.id),
             ...gates.map(({ gate }) => gate.id),
           ].join();
           if (key !== solidKey) {
@@ -722,6 +818,17 @@ export function stationWaysKit(
                 pieces.flight(painted(stop(stair)), stair, camera, layer);
               for (const stair of wells)
                 pieces.well(painted(stop(stair)), stair, layer);
+              for (const stair of pits.stairs)
+                pieces.stairPit(painted(stop(stair)), stair, camera, layer);
+              if (layer === "solid")
+                for (const shaft of pits.shafts)
+                  pieces.shaftPit(
+                    painted(stop(shaft)),
+                    shaft,
+                    deck,
+                    plan.deckPitchM,
+                    camera,
+                  );
               for (const { gate } of gates)
                 pieces.scanner(
                   painted(
@@ -880,4 +987,52 @@ function dimmed(sink: StationSink, share: number): StationSink {
     glow: undefined,
     at: (...place) => dimmed(sink.at(...place), share),
   };
+}
+/** The same sink with less light the lower a thing stands: `share` of a height in
+ * the frame of the first sink. Glowing paint knows three strengths, then it is out. */
+function sinking(
+  sink: StationSink,
+  share: (z: number) => number,
+  up = 0,
+): StationSink {
+  const left = (z: number) => share(up + z);
+  return {
+    ...sink,
+    box: (slot, from, to, { shade = 1, skip } = {}) => {
+      const middle = left((from[2] + to[2]) / 2);
+      sink.box(fainter(slot, middle), from, to, {
+        shade: shade * middle,
+        skip,
+      });
+    },
+    plate: (slot, points, z, shade = 1) =>
+      sink.plate(fainter(slot, left(z)), points, z, shade * left(z)),
+    mesh: (part) => {
+      const { positions } = part,
+        count = positions.length / 3;
+      let sum = 0;
+      const shades = Array.from({ length: count }, (_, i) => {
+        const z = positions[i * 3 + 2]!;
+        sum += z;
+        return (part.shades?.[i] ?? 1) * left(z);
+      });
+      sink.mesh({
+        ...part,
+        slot: fainter(part.slot, left(count ? sum / count : 0)),
+        shades,
+      });
+    },
+    lamp: (at, watts, ...paint) =>
+      sink.lamp?.(at, watts * left(at[2]), ...paint),
+    glow: undefined,
+    at: (x, y, z = 0, turn) => sinking(sink.at(x, y, z, turn), share, up + z),
+  };
+}
+/** Glowing paint with this share of its light. */
+function fainter(slot: StationSlot, share: number): StationSlot {
+  const lamp = /^emit_[ab]/.exec(slot)?.[0] as "emit_a" | "emit_b" | undefined;
+  if (!lamp) return slot;
+  const steps = [lamp, `${lamp}_mid`, `${lamp}_low`, "dark"] as const,
+    fall = share > 0.7 ? 0 : share > 0.45 ? 1 : share > 0.15 ? 2 : 3;
+  return steps[Math.max(fall, steps.indexOf(slot as (typeof steps)[number]))]!;
 }

@@ -1006,6 +1006,7 @@ const db = schema(
     factoryStore: factoryTables.factoryStore,
     factoryWake: factoryTables.factoryWake,
     factoryLoad: factoryTables.factoryLoad,
+    factoryOrder: factoryTables.factoryOrder,
     stationPower: stationPowerTables.stationPower,
     stationPowerDevice: stationPowerTables.stationPowerDevice,
     stationPowerFault: stationPowerTables.stationPowerFault,
@@ -4447,6 +4448,19 @@ export const lookAtFactory = db.reducer(
   {},
   auth.gameAction(alive(factoryLines.lookAtFactory), true),
 );
+export const orderFactoryMachine = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+    productId: t.string(),
+    batches: t.u32(),
+  },
+  auth.gameAction(alive(factoryLines.orderFactoryMachine), true),
+);
+export const changeFactoryOrder = db.reducer(
+  { lineId: t.string(), machineId: t.string(), change: t.string() },
+  auth.gameAction(alive(factoryLines.changeFactoryOrder), true),
+);
 export const wakeFactoryLine = db.reducer(
   { onSchedule: factoryTables.factoryWake },
   { wake: factoryTables.factoryWake.rowType },
@@ -4469,6 +4483,15 @@ export const operatorSupplyFactoryLine = db.reducer(
     quantity: t.u32(),
   },
   factoryLines.supplyFactoryLine,
+);
+export const operatorSetFactoryCratePolicy = db.reducer(
+  {
+    operationId: t.string(),
+    lineId: t.string(),
+    storeId: t.string(),
+    policy: t.string(),
+  },
+  factoryLines.setFactoryCratePolicy,
 );
 export const operatorDamageFactoryMachine = db.reducer(
   {

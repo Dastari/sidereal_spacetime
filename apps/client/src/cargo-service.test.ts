@@ -687,7 +687,7 @@ it("shares occupied floor feedback between room coordinates and the drag preview
   dispose();
 });
 
-it("distinguishes identical accessible cases by grid and height without guessing hidden placements", () => {
+it("distinguishes identical accessible cases by name, grid and height without guessing hidden placements", () => {
   const { data, paint, openStorage, press, dispose } = onDeck();
   data.ownShipCargoContainers.push({ ...hold, id: "upper", baseZm: 1 });
   data.ownReachableCargoContainers.push({
@@ -699,7 +699,7 @@ it("distinguishes identical accessible cases by grid and height without guessing
     "Cold storage. Floor. Open  ·  Grid 2, 1",
   );
   expect(rows.get("cargo-open-upper")).toContain(
-    "Cold storage. +1 m. Open  ·  Grid 2, 1",
+    "Cold storage 2. +1 m. Open  ·  Grid 2, 1",
   );
   data.ownShipCargoContainers.pop();
   expect(paint().descriptions.get("cargo-open-upper")).toBe(

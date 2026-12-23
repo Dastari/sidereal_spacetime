@@ -56,7 +56,6 @@ import {
   type StationContainerTransferPolicy,
   type StationRoomAccessPolicy,
 } from "@sidereal/sim/station-hosting";
-import { requireBedEquipmentClearance } from "./construction-interactions";
 import { requireItemLevel, settleWornHealth } from "./item-gear";
 import { bindPickedUp, bindWorn, requireBoundMove } from "./item-binding";
 import {
@@ -66,6 +65,7 @@ import {
 import { constructionCollision } from "./construction-doors";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { clearAim } from "./combat";
+import { isAirUnsafe } from "./compartment-pressure";
 import { recordItemMove } from "./lifecycle";
 import { itemDefinitions } from "./item-definitions";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -791,6 +791,15 @@ export function equipScopedCargoItem(
 }
 
 export function exchangeSuitLocker(ctx: Context, request: SuitLockerRequest) {
+  const actor = actorFor(ctx);
+  // A ship's suit locker is there for a hull without air. A stand of a station
+  // holds ordinary clothes, and one press would take the player's suit off.
+  if (
+    actor &&
+    isRackContainer(request.sourceContainerId) &&
+    isAirUnsafe(ctx, actor.id)
+  )
+    fail("There is no air here. Change clothes where you can breathe");
   executeScopedEquip(ctx, { ...request, exchangeSuit: true });
 }
 
@@ -817,13 +826,6 @@ function executeScopedEquip(ctx: Context, request: ScopedEquipIntent) {
   const result = equipScopedCargo(repo, request);
   if (!result.ok) fail(result.error.code + ": " + result.error.message);
   if (!result.replay) {
-    if (
-      actor &&
-      (result.equippedSlot === "back" ||
-        result.equippedSlot === "belt" ||
-        result.equippedSlot === "suit")
-    )
-      requireBedEquipmentClearance(ctx, actor.id);
     assertCargoStackMass(ctx, affectedRoots);
     for (const id of affectedRoots) {
       const root = ctx.db.inventoryContainerScope.containerId.find(id);

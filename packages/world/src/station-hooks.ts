@@ -8,6 +8,7 @@ import type { StationPowerLevel } from "@sidereal/sim/station-sections";
 import type world from "./index";
 import { stepStationPower } from "./station-power";
 import { eraseTestItems } from "./armoury";
+import { leaveStationSeat } from "./station-seats";
 import { leaveArena, stepStationDrones } from "./drones";
 import { linesSectionPower } from "./factory-station-power";
 import { leaveWatch, stepStationWatch } from "./station-watch";
@@ -24,12 +25,13 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
 }
 
 /** Just before a visit ends, while the character still stands on the station:
- * armoury test gear goes back. */
+ * they get up, and armoury test gear goes back. */
 export function onStationLeave(
   ctx: Context,
   characterId: string,
   _stationId: string,
 ) {
+  leaveStationSeat(ctx, characterId);
   eraseTestItems(ctx, characterId);
   leaveArena(ctx, characterId);
   leaveWatch(ctx, characterId);

@@ -396,7 +396,8 @@ export function createWindowManager(
         const prevPress = hit.press;
         hit.press = () => {
           if (!isTop(win.id)) focus(win.id);
-          prevPress?.();
+          // A scroll area keeps its touch panning on the hit itself.
+          prevPress?.call(hit);
         };
       }
       windowHits.set(win.id, owned);

@@ -43,6 +43,10 @@ it("offers each case, the consoles and the board from beside them", () => {
     expect(action?.service, id).toBe("armoury");
     expect(armouryOf(hosted).get(action!.id)!.room).toBe(crate.room);
   }
+  // What hangs in a rack changes, so the prompt does not name it.
+  expect(stationFixtureAction(beside("armoury/rack.gun-1"))?.label).toBe(
+    "Gun rack",
+  );
   const near = (deck: number, x: number, y: number) =>
     stationFixtureAction({ station, deck, x, y })?.label;
   expect(near(2, 114, 46.2)).toBe("Drone console");

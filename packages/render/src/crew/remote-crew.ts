@@ -15,6 +15,7 @@ import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import { setMeshRole } from "../mesh-roles";
 import { evaTetherMount } from "../eva/eva-tethers";
 import type { CrewAppearance } from "./appearance";
+import type { SeatContact } from "./seat-presentation";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import type { VisorEvent } from "./crew-visor";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
@@ -46,7 +47,7 @@ export interface RemoteCrewState {
   seated: boolean;
   /** Authored seat view direction from the admitted prefab (Babylon yaw). */
   seatFacing?: number;
-  seatContact?: { lift: number; lean: number; footSupport: number };
+  seatContact?: SeatContact;
   dead: boolean;
   aimActive: boolean;
   aimAngle: number;
@@ -485,11 +486,12 @@ export function createRemoteCrew(
           entry.label?.setEnabled(false);
           continue;
         }
-        crew.setSeatContact(state.seated ? state.seatContact : undefined);
+        const seat = state.seated ? state.seatContact : undefined;
+        crew.setSeatContact(seat && !seat.use ? seat : undefined);
         crew.root.position.set(
-          d.x,
-          d.z + (state.seated ? (state.seatContact?.lift ?? 0) : 0),
-          -d.y,
+          seat?.at?.x ?? d.x,
+          d.z + (seat?.lift ?? 0),
+          -(seat?.at?.y ?? d.y),
         );
         crew.root.rotation.y = d.yaw;
         if (state.eva) {
@@ -520,7 +522,8 @@ export function createRemoteCrew(
           speed: state.eva ? undefined : gait.speed,
           moving: state.eva ? state.eva.walking : d.moving,
           travelYaw: d.travelYaw,
-          seated: state.seated,
+          seated: state.seated && !seat?.use,
+          use: seat?.use,
           sprinting: state.sprinting && d.moving,
           combat: state.aimActive,
           secondaryHandOccupied: state.secondaryHandOccupied,

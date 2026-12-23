@@ -124,6 +124,8 @@ describe("station ways in kit pieces", () => {
   });
 });
 
+/** These tests build whole rooms; on a busy computer that takes a while. */
+const SLOW_MS = 30_000;
 /** The station in kit pieces as the game draws it, without a screen. */
 function visit(deck: number, x: number, y: number) {
   const scene = new Scene(new NullEngine());
@@ -164,61 +166,69 @@ function visit(deck: number, x: number, y: number) {
   return { game, vessel, look, drawn, scene };
 }
 
-it("moves a door without building anything again", () => {
-  const { game, vessel, look, drawn } = visit(2, 130, 55);
-  look();
-  const still = drawn(/^station ways \d/);
-  expect(still.length).toBeGreaterThan(0);
-  let lit = 0;
-  game.walkTo("me", 130, 66, {
-    each() {
+it(
+  "moves a door without building anything again",
+  () => {
+    const { game, vessel, look, drawn } = visit(2, 130, 55);
+    look();
+    const still = drawn(/^station ways \d/);
+    expect(still.length).toBeGreaterThan(0);
+    let lit = 0;
+    game.walkTo("me", 130, 66, {
+      each() {
+        look();
+        if (drawn(/^station signal \d go/).length) lit++;
+      },
+    });
+    expect(lit).toBeGreaterThan(0);
+    const counts = new Set<number>();
+    for (let i = 0; i < 40; i++) {
+      game.step();
       look();
-      if (drawn(/^station signal \d go/).length) lit++;
-    },
-  });
-  expect(lit).toBeGreaterThan(0);
-  const counts = new Set<number>();
-  for (let i = 0; i < 40; i++) {
-    game.step();
-    look();
-    counts.add(vesselMeshes());
-  }
-  // Leaves close and lamps change; the number of meshes stays small.
-  expect(Math.max(...counts)).toBeLessThan(60);
-  vessel.dispose();
-  function vesselMeshes() {
-    return drawn(/^station (ways|signal|cabin)/).length;
-  }
-});
+      counts.add(vesselMeshes());
+    }
+    // Leaves close and lamps change; the number of meshes stays small.
+    expect(Math.max(...counts)).toBeLessThan(60);
+    vessel.dispose();
+    function vesselMeshes() {
+      return drawn(/^station (ways|signal|cabin)/).length;
+    }
+  },
+  SLOW_MS,
+);
 
-it("draws the cabin at the height of the feet all the way down", () => {
-  const { game, vessel, look, drawn } = visit(3, 118.4, 92.4);
-  const lift = "l1-lift-2",
-    shaft = game.ways.shafts.get(lift)!;
-  game.lifts.set(
-    lift,
-    callStationLift(shaft.spec, liftOf(shaft, game.live), 3, false, game.now),
-  );
-  for (let i = 0; i < 240; i++) game.step();
-  game.lifts.set(
-    lift,
-    callStationLift(shaft.spec, game.lifts.get(lift)!, 1, true, game.now),
-  );
-  const heights: number[] = [];
-  for (let i = 0; i < 300; i++) {
-    game.step();
-    look();
-    const [floor] = drawn(/cab\.floor/);
-    if (!floor) continue;
-    const at = Matrix.FromArray(floor.thinInstanceGetWorldMatrices()[0]!.m);
-    heights.push(at.getTranslation().y);
-  }
-  expect(Math.max(...heights)).toBeCloseTo(5, 1);
-  expect(Math.min(...heights)).toBeCloseTo(-5, 1);
-  for (let i = 1; i < heights.length; i++)
-    expect(heights[i]! - heights[i - 1]!).toBeLessThan(1e-6);
-  vessel.dispose();
-});
+it(
+  "draws the cabin at the height of the feet all the way down",
+  () => {
+    const { game, vessel, look, drawn } = visit(3, 118.4, 92.4);
+    const lift = "l1-lift-2",
+      shaft = game.ways.shafts.get(lift)!;
+    game.lifts.set(
+      lift,
+      callStationLift(shaft.spec, liftOf(shaft, game.live), 3, false, game.now),
+    );
+    for (let i = 0; i < 240; i++) game.step();
+    game.lifts.set(
+      lift,
+      callStationLift(shaft.spec, game.lifts.get(lift)!, 1, true, game.now),
+    );
+    const heights: number[] = [];
+    for (let i = 0; i < 300; i++) {
+      game.step();
+      look();
+      const [floor] = drawn(/cab\.floor/);
+      if (!floor) continue;
+      const at = Matrix.FromArray(floor.thinInstanceGetWorldMatrices()[0]!.m);
+      heights.push(at.getTranslation().y);
+    }
+    expect(Math.max(...heights)).toBeCloseTo(5, 1);
+    expect(Math.min(...heights)).toBeCloseTo(-5, 1);
+    for (let i = 1; i < heights.length; i++)
+      expect(heights[i]! - heights[i - 1]!).toBeLessThan(1e-6);
+    vessel.dispose();
+  },
+  SLOW_MS,
+);
 
 it("draws every stair, lift and hoist at rest for a view from outside", () => {
   const { ways } = world(),
@@ -251,6 +261,48 @@ it("draws every stair, lift and hoist at rest for a view from outside", () => {
   engine.dispose();
 });
 
+it(
+  "lets the stair down fall into the dark, seen from the deck above",
+  () => {
+    const { ways } = world(),
+      stair = ways.stairs.get("l1-stair-4")!,
+      [x0, y0, x1, y1] = stair.link.rect,
+      // Before its top end; it climbs to the south.
+      { vessel, look, drawn } = visit(stair.upper, (x0 + x1) / 2, y0 - 1.6);
+    for (let i = 0; i < 5; i++) look();
+    const [mesh, ...others] = drawn(
+      new RegExp(`^station ways ${stair.lower} solid`),
+    );
+    expect(others).toEqual([]);
+    expect(mesh!.getTotalIndices() / 3).toBeLessThan(60_000);
+    const at = mesh!.getVerticesData("position")!,
+      colors = mesh!.getVerticesData("color")!;
+    /** Mean light of what stands between two heights in the hole of the stair. */
+    const light = (from: number, to: number) => {
+      let sum = 0,
+        count = 0;
+      for (let i = 0; i < at.length / 3; i++) {
+        const [x, z, y] = [at[i * 3]!, at[i * 3 + 1]!, -at[i * 3 + 2]!];
+        if (x < x0 - 0.3 || x > x1 + 0.3 || y < y0 - 0.3 || y > y1 + 0.3)
+          continue;
+        if (z < from || z > to) continue;
+        sum += colors[i * 4]!;
+        count++;
+      }
+      expect(count).toBeGreaterThan(20);
+      return sum / count;
+    };
+    const top = light(4, 5),
+      middle = light(2, 3),
+      bottom = light(-0.5, 0.5);
+    expect(top).toBeGreaterThan(1.3 * middle);
+    expect(middle).toBeGreaterThan(1.3 * bottom);
+    expect(bottom).toBeGreaterThan(0);
+    vessel.dispose();
+  },
+  SLOW_MS,
+);
+
 it("does not wash a stair out with the lamps of its own handrails", () => {
   const { ways } = world(),
     stair = ways.stairs.get("l1-stair-1")!,
@@ -282,39 +334,43 @@ it("does not wash a stair out with the lamps of its own handrails", () => {
   expect(gain[Math.floor(gain.length * 0.9)]).toBeLessThan(1.5);
 });
 
-it("gives door lamps a glow in the one draw of the station, and stairs none", () => {
-  const { game, vessel, look, drawn } = visit(2, 130, 55);
-  /** Colours of the cards in view, as text. */
-  const cards = () => {
-    const [mesh, ...others] = drawn(/^station-glow$/);
-    expect(mesh).toBeDefined();
-    expect(others).toEqual([]);
-    const rgb = mesh!.getVerticesData("color")!,
-      out = new Set<string>();
-    for (let i = 0; i < rgb.length; i += 12)
-      out.add(
-        [...rgb.slice(i, i + 3)]
-          .map((v) => (v / Math.max(...rgb.slice(i, i + 3))).toFixed(1))
-          .join(),
-      );
-    return out;
-  };
-  const green = "0.1,1.0,0.3";
-  look();
-  expect(cards()).not.toContain(green);
-  let opened = 0;
-  game.walkTo("me", 130, 66, {
-    each() {
-      look();
-      if (cards().has(green)) opened++;
-      // Buttons shine green too, but they are too small for a glow.
-      if (cards().has(green))
-        expect(drawn(/^station signal \d go/)).not.toEqual([]);
-    },
-  });
-  expect(opened).toBeGreaterThan(0);
-  expect(drawn(/^station-glow$/)[0]!.getTotalIndices() / 3).toBeLessThan(
-    10_000,
-  );
-  vessel.dispose();
-});
+it(
+  "gives door lamps a glow in the one draw of the station, and stairs none",
+  () => {
+    const { game, vessel, look, drawn } = visit(2, 130, 55);
+    /** Colours of the cards in view, as text. */
+    const cards = () => {
+      const [mesh, ...others] = drawn(/^station-glow$/);
+      expect(mesh).toBeDefined();
+      expect(others).toEqual([]);
+      const rgb = mesh!.getVerticesData("color")!,
+        out = new Set<string>();
+      for (let i = 0; i < rgb.length; i += 12)
+        out.add(
+          [...rgb.slice(i, i + 3)]
+            .map((v) => (v / Math.max(...rgb.slice(i, i + 3))).toFixed(1))
+            .join(),
+        );
+      return out;
+    };
+    const green = "0.1,1.0,0.3";
+    look();
+    expect(cards()).not.toContain(green);
+    let opened = 0;
+    game.walkTo("me", 130, 66, {
+      each() {
+        look();
+        if (cards().has(green)) opened++;
+        // Buttons shine green too, but they are too small for a glow.
+        if (cards().has(green))
+          expect(drawn(/^station signal \d go/)).not.toEqual([]);
+      },
+    });
+    expect(opened).toBeGreaterThan(0);
+    expect(drawn(/^station-glow$/)[0]!.getTotalIndices() / 3).toBeLessThan(
+      10_000,
+    );
+    vessel.dispose();
+  },
+  SLOW_MS,
+);

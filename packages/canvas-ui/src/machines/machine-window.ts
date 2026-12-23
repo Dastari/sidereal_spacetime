@@ -93,6 +93,8 @@ export function machineWindowSize(
   };
 }
 
+const LAST_BATCH = "The last batch is not finished yet.";
+
 /** Whether the goods for one batch are at hand, for the recipe list. */
 export function recipeReady(v: MachineView, p: Product) {
   if (connectionLimit(v, p)) return false;
@@ -134,6 +136,8 @@ export function createMachineWindow(
   const recipes = createVirtualList<Product>(ui, `${id}-recipes`, {
     label: "Recipes",
   });
+  /** What is being typed as the number of batches, which may be nothing yet. */
+  let typed: string | undefined;
   let picking = false,
     query = "",
     readyOnly = false,
@@ -160,8 +164,11 @@ export function createMachineWindow(
           : "Change recipe";
       const icon: KitIcon = picking ? "chevron-left" : "list-ordered";
       const w = buttonWidth(ui, label, { icon });
+      const ordered = !!a.stop && !!v.order?.active;
       const busy =
-        v.remainingMs !== undefined || v.inputs.some((i) => i.staged > 0);
+        ordered ||
+        v.remainingMs !== undefined ||
+        v.inputs.some((i) => i.staged > 0);
       drawButton(
         ui,
         `${id}-change`,
@@ -171,9 +178,13 @@ export function createMachineWindow(
         {
           icon,
           disabled: !picking && (busy || !!v.pending),
-          reason: busy
-            ? "Finish or cancel the current batch first."
-            : undefined,
+          reason: ordered
+            ? "Stop its order first."
+            : a.stop && busy
+              ? LAST_BATCH
+              : busy
+                ? "Finish or cancel the current batch first."
+                : undefined,
         },
       );
       right -= w + 10;
@@ -209,9 +220,16 @@ export function createMachineWindow(
 
   function strip(v: MachineView, a: MachineActions): StateStripProps {
     const look = MACHINE_STATES[v.state];
-    const batch = v.order?.active
-      ? `Batch ${Math.min(v.order.batches, v.order.done + 1)} of ${v.order.batches}`
-      : undefined;
+    const o = v.order;
+    const batch = !o
+      ? undefined
+      : !o.active
+        ? "The last batch. Then the machine waits for an order."
+        : !o.endless
+          ? `Batch ${number(Math.min(o.batches, o.done + 1))} of ${number(o.batches)}`
+          : o.done
+            ? `Batch ${number(o.done + 1)}. It goes on until somebody stops it.`
+            : undefined;
     const progress =
       v.remainingMs === undefined ? undefined : machineProgress(v);
     if (v.pending)
@@ -265,15 +283,20 @@ export function createMachineWindow(
         progress: progress ?? 1,
       };
     }
+    const name = inSentence(v.output.item.name);
+    const made = o?.done
+      ? `Made ${number(o.done * v.output.batch)} × ${name}. `
+      : "";
     return {
       icon: "clock",
       tone: "neutral",
-      title: "Ready",
-      // Connected machines have no Start button. They run while they are on.
+      title: made ? "The order is done" : "Ready",
       text:
-        a.start && v.size === "sm"
-          ? `Press Start to make ${v.output.batch * (v.order?.batches ?? 1)} × ${inSentence(v.output.item.name)}.`
-          : "Everything for the next batch is here.",
+        a.start && o
+          ? `${made}Press Start to make ${o.endless ? "" : number(v.output.batch * o.batches) + " × "}${name}${o.endless ? " until you stop it" : ""}.`
+          : o && !o.active
+            ? `${made}The machine waits for an order.`
+            : "Everything for the next batch is here.",
       progress,
     };
   }
@@ -1193,44 +1216,97 @@ export function createMachineWindow(
           disabled: busy,
           reason: "Returns the materials of the current batch.",
         });
+      if (a.stop)
+        end("stop", "Stop", "close", a.stop, {
+          disabled: !!v.pending || v.state === "locked",
+          description: "Finishes the batch in the machine first",
+        });
     } else if (o && a.start) {
       const limit = o.limit ?? o.batches;
-      end(
-        "start",
-        "Start",
-        "play",
-        a.start,
-        {
-          disabled: busy || limit < 1 || o.batches > limit,
-          variant: "primary",
-          reason: limit < 1 ? v.stop?.title : undefined,
-        },
-        112,
-      );
-      if (a.setBatches) {
+      const last = !!a.stop && v.remainingMs !== undefined;
+      const none = limit < 1 && !o.endless;
+      const blocked = busy || none || last;
+      const start = {
+        icon: "play",
+        disabled:
+          blocked || (!o.endless && !(o.batches >= 1 && o.batches <= limit)),
+        variant: "primary",
+        reason: last ? LAST_BATCH : none ? v.stop?.title : undefined,
+      } as const;
+      const { y } = r;
+      if (r.h > h) {
+        // A narrow window: how much above, Start across the whole width below.
+        drawButton(
+          ui,
+          `${id}-start`,
+          "Start",
+          { x, y: r.y + r.h - h, w: right - x, h },
+          a.start,
+          start,
+        );
+      } else end("start", "Start", "play", a.start, start, 112);
+      if (a.setBatches && !o.endless) {
         const w = Math.min(154, right - x);
-        const box = { x: right - w, y: r.y, w, h };
+        // Hundreds of batches are typed; a few are stepped.
+        const typing = limit > 20;
         drawStepper(
           ui,
           `${id}-batches`,
-          box,
+          { x: right - w, y, w, h },
           o.batches,
           1,
           Math.max(1, limit),
-          a.setBatches,
+          (n) => {
+            typed = undefined;
+            a.setBatches!(n);
+          },
           {
             label: "batches",
-            disabled: busy || limit < 1,
+            disabled: blocked,
+            input: typing
+              ? {
+                  value: typed ?? String(o.batches),
+                  change: (text) => {
+                    typed = text.replace(/\D/g, "");
+                    const n = Number(typed);
+                    if (n >= 1 && n <= limit) a.setBatches!(n);
+                    ui.invalidate();
+                  },
+                  maxLength: String(limit).length,
+                }
+              : undefined,
           },
         );
         right -= w + 10;
         const label = "Batches";
-        if (right - x > textWidth(ui, label, 15) + 4)
-          drawText(ui, label, right, r.y + (h - 16) / 2, {
+        if (right - x > textWidth(ui, label, 15) + (a.setEndless ? 160 : 4)) {
+          drawText(ui, label, right, y + (h - 16) / 2, {
             size: 15,
             color: palette.muted,
             align: "right",
           });
+          right -= textWidth(ui, label, 15) + 14;
+        }
+      }
+      if (a.setEndless) {
+        const label = "Until stopped";
+        const w = Math.min(
+          right - x,
+          buttonWidth(ui, label, { icon: "repeat", size: "lg" }),
+        );
+        drawToggleButton(
+          ui,
+          `${id}-endless`,
+          label,
+          !!o.endless,
+          { x: right - w, y, w, h },
+          a.setEndless,
+          {
+            icon: "repeat",
+            disabled: blocked && !none,
+            description: "Goes on for as long as goods arrive",
+          },
+        );
       }
     }
   }
@@ -1497,9 +1573,13 @@ export function createMachineWindow(
       }
       const controls = !!(
         (a.setOn && v.on !== undefined) ||
-        (v.order && (v.order.active ? a.pause || a.cancel : a.start))
+        (v.order && (v.order.active ? a.pause || a.cancel || a.stop : a.start))
       );
-      const dockH = controls ? controlHeight(ui, "lg") : 0;
+      const rows =
+        mode === "tall" && a.setEndless && a.start && !v.order?.active ? 2 : 1;
+      const dockH = controls
+        ? controlHeight(ui, "lg") * rows + 8 * (rows - 1)
+        : 0;
       const bottom = rect.y + rect.h - (dockH ? dockH + gap : 0);
       const says = strip(v, a);
       const lower = mode === "short" && controls && !v.refused;
