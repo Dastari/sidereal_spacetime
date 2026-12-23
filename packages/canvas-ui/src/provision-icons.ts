@@ -1,9 +1,10 @@
-import { provision, PROVISIONS } from "@sidereal/content/provisions";
+import { drawnGood, SUBSTANCES } from "@sidereal/content/contraband";
+import { PROVISIONS } from "@sidereal/content/provisions";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "./layout";
 import type { CanvasUI } from "./toolkit";
 
-export const provisionIconIds = PROVISIONS.map((p) => p.id);
+export const provisionIconIds = [...PROVISIONS, ...SUBSTANCES].map((p) => p.id);
 /** Wrapper and content colours of one product; the outline is the same for all. */
 const INK: Readonly<Record<string, readonly [pack: string, food: string]>> = {
   "food-noodle-bowl": ["#d8554b", "#ffd98a"],
@@ -16,11 +17,13 @@ const INK: Readonly<Record<string, readonly [pack: string, food: string]>> = {
   "drink-water": ["#bfe9ff", "#5fb8ee"],
   "drink-citrus-fizz": ["#ffb23e", "#fff3c4"],
   "drink-ring-tonic": ["#e2e9ff", "#b58cff"],
+  // Drawn until the bottle of its own is approved (#718).
+  "contraband-bilgefire": ["#ff9a1f", "#c8202c"],
 };
 
-/** Food and drink, drawn on a 48-unit board so a small slot stays readable. */
+/** Food, drink and contraband, drawn on a 48-unit board so a small slot stays readable. */
 export function drawProvisionIcon(ui: CanvasUI, r: Rect, id: string): boolean {
-  const item = provision(id);
+  const item = drawnGood(id);
   const ink = INK[id];
   if (!item || !ink || !(r.w > 0) || !(r.h > 0)) return false;
   const [pack, food] = ink;

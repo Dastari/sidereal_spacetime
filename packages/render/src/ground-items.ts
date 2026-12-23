@@ -8,7 +8,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
-import { provision } from "@sidereal/content/provisions";
+import { drawnGood } from "@sidereal/content/contraband";
 import { looseLook, type CrewAppearance } from "./crew/appearance";
 import { loadWornItem } from "./crew/worn-item-view";
 import { placeItemModel } from "./item-model-view";
@@ -28,7 +28,7 @@ export type GroundItem = {
 export type GroundItemLabel = GroundItem & { x: number; y: number };
 /** Runtime GLB drawn for a dropped item; food and drink are drawn in code. */
 export function groundItemMeshUrl(d: InventoryDefinition): string | undefined {
-  if (provision(d.id)) return undefined;
+  if (drawnGood(d.id)) return undefined;
   const url = wornModel(d)?.url ?? itemModel(d)?.far;
   if (url) return url;
   // Three old armour pieces that nobody can wear any more keep their own mesh.
@@ -59,7 +59,7 @@ async function loadGroundItem(
 ) {
   const worn = wornModel(d);
   if (worn) return loadWornItem(scene, d, worn, own);
-  if (provision(d.id)) return loadProvision(scene, d);
+  if (drawnGood(d.id)) return loadProvision(scene, d);
   const asset = await SceneLoader.LoadAssetContainerAsync(
     "",
     groundItemMeshUrl(d)!,

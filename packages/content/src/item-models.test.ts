@@ -9,7 +9,7 @@ import { INVENTORY_DEFINITIONS } from "./inventory";
 import { itemModel, itemModelIcon } from "./item-models";
 import partIconCatalog from "./ship-part-icons.catalog.json";
 import { shipPart } from "./ship-part-items";
-import { provision } from "./provisions";
+import { drawnGood } from "./contraband";
 import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 
@@ -30,7 +30,7 @@ describe("one model per item", () => {
     const without = modelled.filter(({ m }) => !m).map(({ d }) => d);
     expect(
       without.filter(
-        (d) => !d.wardrobeId && !d.characterComponentId && !provision(d.id),
+        (d) => !d.wardrobeId && !d.characterComponentId && !drawnGood(d.id),
       ),
     ).toEqual([]);
   });

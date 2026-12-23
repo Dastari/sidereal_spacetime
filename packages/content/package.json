@@ -22,6 +22,7 @@
     "./ship-part-items": "./src/ship-part-items.ts",
     "./station-shop-keepers": "./src/station-shop-keepers.ts",
     "./provisions": "./src/provisions.ts",
+    "./contraband": "./src/contraband.ts",
     "./station-furnish": "./src/station-furnish.ts",
     "./station-medical-mark": "./src/station-medical-mark.ts",
     "./station-berth-board": "./src/station-berth-board.ts",
