@@ -1,14 +1,15 @@
 /**
  * Machines and belts on the server (#565) over a real websocket: an operator
  * sets up the iron line on Keystone's Works floor, it makes ingots while nobody
- * looks, a client works out the same moment as the server, damage stops it, and
- * a person carries ingots away. `drone-smoke.ts factory` runs it alone.
+ * looks, a client works out the same moment as the server, damage and a power
+ * cut stop it, and a person carries ingots away. `drone-smoke.ts factory` runs it alone.
  */
 import assert from "node:assert/strict";
 import { manufacturingCatalog } from "../packages/content/src/manufacturing";
 import { tables } from "../packages/net/src/generated";
 import { createLiveLine } from "../packages/sim/src/factory-line-client";
 import { lineDesign } from "../packages/sim/src/factory-line-designs";
+import { stationBreakerId } from "../packages/sim/src/station-power";
 import { stationStructure } from "../packages/sim/src/station-structure";
 import { stationPlayer, type placeKeystone } from "./station-smoke";
 
@@ -142,6 +143,26 @@ export async function factorySmoke(
       () => !JSON.parse(line()!.stateJson).broken?.length,
       "repair shows",
     );
+
+    // The breaker of the Works stops the line by itself, and starts it again.
+    const breaker = (off: boolean) =>
+      operate(
+        "operator_set_station_fault",
+        op + (off ? "-dark" : "-light"),
+        stationId,
+        "off",
+        stationBreakerId("works"),
+        off,
+      );
+    const running = () => JSON.parse(line()!.stateJson);
+    breaker(true);
+    await wait(() => running().powered === false, "no power");
+    const paused = running().plants.smelter;
+    await sleep(3000);
+    await reducers.lookAtFactory({});
+    assert.deepEqual(running().plants.smelter, paused);
+    breaker(false);
+    await wait(() => running().powered === true, "power again");
 
     // Take a stack of ingots out of the crate into the pack.
     const [goodsX, goodsY] = design.crates.find(
