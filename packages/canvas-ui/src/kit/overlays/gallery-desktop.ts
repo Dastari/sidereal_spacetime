@@ -44,8 +44,8 @@ const desktop: KitPage = {
   id: "desktop",
   title: "Window desktop",
   create(ui) {
-    const manager = createWindowManager(ui, { layout: "free", dockId: "dock" });
-    const place = manager.desktop!;
+    const manager = createWindowManager(ui, { dockId: "dock" });
+    const place = manager.desktop;
     const switcher = createWindowSwitcher(ui, "windows");
     const toasts = createToasts(ui, "desk-toasts");
     let tab = "power",

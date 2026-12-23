@@ -20877,13 +20877,13 @@
     },
     {
       "path": "assets/ci/station-armoury-r001-lfs.tar.xz",
-      "bytes": 1774116,
-      "sha256": "bdc35df9a8c30cef238631ff31cd72b1533b33998cb4bfe48a7dde073b64f174",
+      "bytes": 1779648,
+      "sha256": "bc54ca7a757b40cf53e820c6016283640008a8d4b917cbe6f84428ca6ac2141c",
       "status": "Simplified copies of the game's own item models for the armoury of #490; CI hydration only",
       "objects": [
         {
-          "sha256": "3d77109eea1f8fd124b0e0e769456fdb5e00130e7af11d0c04d4a9486fa809a6",
-          "bytes": 9418324
+          "sha256": "ff604cd00fcf58bdaf10b9139da9370263700513b78d3a40387debfd22dd9a63",
+          "bytes": 9370980
         }
       ]
     },
@@ -20916,6 +20916,134 @@
         {
           "sha256": "e686a8b1252e7ba19de83d255b3fe433c5978758d820f7f39d5fdadc7d229de2",
           "bytes": 364856
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/field-pack-r002-lfs.tar.xz",
+      "bytes": 37824,
+      "sha256": "f7f20ebacb29c7fad5e5946801ca5ef45bcf4b56ecaac908634f7454ad989f6a",
+      "status": "Field pack icon rendered from the worn model, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "035464b8dd5c53f8539f5307d5492a7824c12fdc2a5fff5ff3eb6fa6b4d082c3",
+          "bytes": 37838
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/crew-anims-r001-lfs.tar.xz",
+      "bytes": 827280,
+      "sha256": "d62a036d16eaf65f0a81baf3d3fa3fea2443c7930f1ae5a4630ed3c8db27d5fa",
+      "status": "Crew animations without still tracks, provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "b5277a46abb1d7d70c96664ea3117d861781c404609865220c50a9531785853e",
+          "bytes": 3072328
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/field-parts-r001-lfs.tar.xz",
+      "bytes": 97236,
+      "sha256": "51692bfade4fac5101d549abb2af0176222f70847b4f7a58f023edae7fe8456a",
+      "status": "Repair-drone and patch-kit parts of #636; CI hydration only",
+      "objects": [
+        {
+          "sha256": "0485e5a95ead9178142acc4ee1d22368ba11656b83a2bb1f8399ec3fbb6e2775",
+          "bytes": 16508
+        },
+        {
+          "sha256": "0fb7e4dbdd2c3ffa5e4c2b9658cde66f8a5ac4b5960fa3120ce057c0db572f76",
+          "bytes": 31508
+        },
+        {
+          "sha256": "14c4d44929656849b86f6275793dbdf060ef1ab7c2c5c2fd68a7b509380bf81b",
+          "bytes": 3207
+        },
+        {
+          "sha256": "2a876de67a7ca514acca04394576653fb87a91828042773c260477bf2044eb55",
+          "bytes": 8448
+        },
+        {
+          "sha256": "2d651f8cfa7c98bec331a9c7aa6e61aac1c644ab6e08a4b72b454640a04ccdd1",
+          "bytes": 21060
+        },
+        {
+          "sha256": "3a798642250176f32725facee437f96837787360ec3c91118ad746a598c7941d",
+          "bytes": 28260
+        },
+        {
+          "sha256": "436b6c486860226e5eaabe2589cac28d7829e720a8a7c8f3460d7a8beede36c5",
+          "bytes": 19400
+        },
+        {
+          "sha256": "4e007001fc888339535e16ee979463f31ad833da316520240b9f6c471cb03681",
+          "bytes": 8866
+        },
+        {
+          "sha256": "4f6a250853d8fd516b5995afb1e9e60ffcc441f86e6a6ce18b29fe0be79025a6",
+          "bytes": 8434
+        },
+        {
+          "sha256": "62602c414653c0bb7455b4dd6e4f27804cb71bd6f1f24ca94640e992b5cab940",
+          "bytes": 5576
+        },
+        {
+          "sha256": "64d1f5d7bd4e82d08d5b7ef285755476c81c15d80f70c7b0335f899528d08715",
+          "bytes": 16512
+        },
+        {
+          "sha256": "7f202e74fb3c8f2c5ed8e1ef2e96d960a4834ddbdcb93ffce1c015d238df0718",
+          "bytes": 39956
+        },
+        {
+          "sha256": "8613932300fbb3e809319f31dd673f98973d30891e1b3fcdb2f1bce1fc2742a2",
+          "bytes": 27400
+        },
+        {
+          "sha256": "88d4aba4575907a567ee5198338a5a3a7fefe6cb71be7f2e72e590165d400af8",
+          "bytes": 33984
+        },
+        {
+          "sha256": "89b0e3be9a274f1fdd3a70e05d2a69b04aa1d482810fdb796b1593d7b70a8cd3",
+          "bytes": 15560
+        },
+        {
+          "sha256": "9e51da0ac7b19e716ba379529f94e9421e065abc8d8cbd2a7c4aaa97cde79185",
+          "bytes": 34256
+        },
+        {
+          "sha256": "bbde47f643c8787950a71c6d6a045839cadaf46032497a759c1a07d05bbf5fbf",
+          "bytes": 30412
+        },
+        {
+          "sha256": "ca43e3231be5e4d8d564366c8a74ff5461ce19b516ad6c973017196b3486ebbd",
+          "bytes": 41120
+        },
+        {
+          "sha256": "d57499f3eae4ed5b495e68cc1e0d257b3b67902ce0ef10078416e8c9658a3ff2",
+          "bytes": 101020
+        },
+        {
+          "sha256": "d70370d5882ed295074878afbea65c4c54270ef84ff0f143551d79e0dc80cce5",
+          "bytes": 73076
+        },
+        {
+          "sha256": "d988591333eee313a955fac73942bb404de8b75e201a04f19ed0299fc5ea2a0e",
+          "bytes": 7738
+        },
+        {
+          "sha256": "df37f6b7693202193b401a710d9f4bf51b4bfb9a0d260e82809ed10e86109142",
+          "bytes": 6684
+        },
+        {
+          "sha256": "f18f2c345b814ff08067e8b9e895fb7df18f1c55708d3d279d8a77f1fcbc4995",
+          "bytes": 28796
+        },
+        {
+          "sha256": "f679a75bd07c60d61f4f79b1075d97c69f2644fb9b5033d7c71ecea038275015",
+          "bytes": 6599
         }
       ]
     }
