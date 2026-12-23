@@ -1,6 +1,6 @@
 import { AtlasBar } from "./AtlasShell";
 import { useEffect, useRef, useState } from "react";
-import { mountKitGallery } from "@sidereal/canvas-ui";
+import { mountKitGallery } from "@sidereal/canvas-ui/kit";
 import { ArrowUpRight, RotateCcw } from "lucide-react";
 
 export default function InterfaceGallery({

@@ -71,7 +71,7 @@ import {
 import { drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
 import { logicalUiScale } from "@sidereal/ui/theme";
-import { createKitGalleryWindow } from "./kit/gallery";
+import { createKitGalleryWindow } from "./kit/gallery-window";
 import { onboardingCopy } from "./onboarding-copy";
 import { COMBAT_CURSOR } from "./combat-cursor";
 import {
@@ -2458,7 +2458,6 @@ export function createGameUI(
   };
 }
 export { mountRackInventory, type RackInventoryState } from "./rack-inventory";
-export { mountKitGallery } from "./kit/gallery";
 export {
   drawSlot,
   drawTransferSlot,
