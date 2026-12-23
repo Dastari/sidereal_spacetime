@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { stationStructure } from "../packages/sim/src/station-structure";
+import { shuttleStop } from "../packages/sim/src/station-shuttle";
 import { WAY_TO_THE_PANEL } from "./station-power-smoke";
-import { putAboard } from "./station-smoke";
+import { putAboard, SHUTTLE_STOP } from "./station-smoke";
 import { roundFurniture } from "./station-smoke-route";
 
 const station = stationStructure("keystone", 1)!;
@@ -70,4 +71,22 @@ it("a way planned from the old place is the wrong way of release 19", () => {
   expect(route.some(([x, y]) => Math.hypot(x - 177.25, y - 92.36) < 0.01)).toBe(
     true,
   );
+});
+
+it("the shuttle stop is within reach of a berth board, also for who stops a little short", () => {
+  const [x, y] = SHUTTLE_STOP;
+  expect(station.roomAt(2, x, y)?.id).toBe("wharf");
+  for (let turn = 0; turn < 8; turn++) {
+    const at = {
+      deck: 2,
+      x: x + 0.8 * Math.cos((turn * Math.PI) / 4),
+      y: y + 0.8 * Math.sin((turn * Math.PI) / 4),
+    };
+    expect(shuttleStop(station.plan, at)?.id, JSON.stringify(at)).toBeDefined();
+  }
+  // And they get there from anywhere in the hall.
+  for (const from of [70, 100, 143, 178, 210]) {
+    const end = roundFurniture(station, 2, [from, 132], [x, y]).at(-1)!;
+    expect(Math.hypot(end[0] - x, end[1] - y), `${from}`).toBeLessThan(0.3);
+  }
 });

@@ -159,7 +159,7 @@ export async function putAboard(
   }, `${p.actor().name} in ${roomId} of the station`);
 }
 /** In front of the berth board in the Wharf, where the shuttle is called. */
-export const SHUTTLE_STOP = [128, 132] as const;
+export const SHUTTLE_STOP = [124, 132.5] as const;
 /** By the shuttle back to their ship. */
 export async function shuttleHome(
   operator: Operator,
