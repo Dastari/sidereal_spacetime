@@ -1800,6 +1800,15 @@ export const FactoryLoad = __t.object("FactoryLoad", {
 });
 export type FactoryLoad = __Infer<typeof FactoryLoad>;
 
+export const FactoryOrder = __t.object("FactoryOrder", {
+  id: __t.string(),
+  lineId: __t.string(),
+  characterId: __t.string(),
+  productId: __t.string(),
+  seenMicros: __t.u64(),
+});
+export type FactoryOrder = __Infer<typeof FactoryOrder>;
+
 export const FactoryPowerTurn = __t.object("FactoryPowerTurn", {
   atMicros: __t.u64(),
   on: __t.bool(),
@@ -5476,6 +5485,7 @@ export const VisibleFactoryLine = __t.object("VisibleFactoryLine", {
   stockJson: __t.string(),
   savedMicros: __t.u64(),
   cratesJson: __t.string(),
+  mayOrder: __t.bool(),
 });
 export type VisibleFactoryLine = __Infer<typeof VisibleFactoryLine>;
 

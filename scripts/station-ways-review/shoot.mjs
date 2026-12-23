@@ -2,6 +2,7 @@
  *
  *   node scripts/station-ways-review/shoot.mjs --out=DIR [--name=walk] [--query=view=watcher]
  *     [--size=1280x720] [--fps=20] [--from=0] [--to=40] [--stills=1,5.5,9] [--outside=x,y,halfHeight] [--budget=600]
+ *     [--landings=ID,ID or all] one picture before each way down, from the deck above
  *
  * The page advances by exact steps, so a slow computer films the same walk. */
 import { execFileSync, spawn } from "node:child_process";
@@ -32,7 +33,7 @@ const out = flags.out ?? "output/station-ways",
   [width, height] = (flags.size ?? "1280x720").split("x").map(Number);
 const base = `http://127.0.0.1:${port}/index.html`,
   frames = `${out}/${name}-frames`;
-mkdirSync(stills ? out : frames, { recursive: true });
+mkdirSync(stills || flags.landings ? out : frames, { recursive: true });
 let server;
 if (!(await up(base))) {
   server = spawn(
@@ -90,7 +91,9 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await send("Page.navigate", { url: `${base}?${flags.query ?? ""}` });
+  await send("Page.navigate", {
+    url: `${base}?${flags.query ?? ""}${flags.landings ? "&stand" : ""}`,
+  });
   for (
     const start = Date.now();
     !(await evaluate("!!window.review?.ready()"));
@@ -102,7 +105,28 @@ try {
   let shot = 0;
   const began = Date.now(),
     spent = () => (Date.now() - began) / 1000;
-  for (let i = 1; i / fps <= to; i++) {
+  const jpeg = async (file) => {
+    const { data } = await send("Page.captureScreenshot", {
+      format: "jpeg",
+      quality: 92,
+    });
+    writeFileSync(file, Buffer.from(data, "base64"));
+  };
+  if (flags.landings) {
+    const wanted = flags.landings.split(",");
+    let time = 0.1;
+    for (const { id, deck, x, y } of await evaluate("review.landings()")) {
+      if (flags.landings !== "all" && !wanted.some((w) => id.startsWith(w)))
+        continue;
+      await evaluate(`review.stand(${deck},${x},${y})`);
+      // Enough steps for the rooms around to be built and the doors to settle.
+      for (let i = 0; i < 24; i++)
+        await evaluate(`review.frame(${(time += 0.05)})`);
+      await jpeg(`${out}/${name}-${id}.jpg`);
+      console.log(id, "draws", await evaluate("review.draws()"));
+    }
+  }
+  for (let i = 1; !flags.landings && i / fps <= to; i++) {
     if (spent() > budget) {
       console.log("Out of time after", i / fps, "seconds of the walk");
       break;
@@ -113,18 +137,12 @@ try {
     await evaluate(`review.frame(${time})`);
     const { step, of } = await evaluate("review.route()");
     const still = stills?.some((s) => Math.abs(s - i / fps) < 0.5 / fps);
-    if (still || (!stills && i / fps >= from)) {
-      const { data } = await send("Page.captureScreenshot", {
-        format: "jpeg",
-        quality: 92,
-      });
-      writeFileSync(
+    if (still || (!stills && i / fps >= from))
+      await jpeg(
         still
           ? `${out}/${name}-${String(i / fps).padStart(5, "0")}.jpg`
           : `${frames}/${String(shot++).padStart(4, "0")}.jpg`,
-        Buffer.from(data, "base64"),
       );
-    }
     if (step >= of) {
       console.log("The walk ended after", i / fps, "seconds");
       break;
@@ -133,11 +151,7 @@ try {
   if (flags.outside) {
     const [x, y, half] = flags.outside.split(",").map(Number);
     console.log("outside", await evaluate(`review.outside(${x},${y},${half})`));
-    const { data } = await send("Page.captureScreenshot", {
-      format: "jpeg",
-      quality: 92,
-    });
-    writeFileSync(`${out}/${name}-outside.jpg`, Buffer.from(data, "base64"));
+    await jpeg(`${out}/${name}-outside.jpg`);
   }
   console.log("Drawn in", Math.round(spent()), "seconds");
   console.log(
@@ -153,7 +167,7 @@ try {
   await sleep(200);
   rmSync(profile, { recursive: true, force: true });
 }
-if (!stills) {
+if (!stills && !flags.landings) {
   execFileSync("ffmpeg", [
     "-v",
     "error",

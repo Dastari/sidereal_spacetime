@@ -142,7 +142,8 @@ describe("station shops", () => {
           issue && id === "wardrobe-" + part.replaceAll(".", "-"),
       ),
     );
-    expect(issued).toHaveLength(48);
+    // 48 uniforms and suits, and the ten worn Uniques.
+    expect(issued).toHaveLength(58);
     expect(FACTION_UNIQUES).toHaveLength(96);
     const never = [
       ...issued.map((d) => d.id),

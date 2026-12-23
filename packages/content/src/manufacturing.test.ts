@@ -4,6 +4,7 @@ import { FACTORY_PROFILES, transportFor } from "./factory";
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { FACTORY_GOODS_IDS } from "./factory-goods";
+import { isFactionSignature } from "./faction-signatures";
 import { factionUnique } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
@@ -22,7 +23,11 @@ describe("industrial catalogue", () => {
       [
         "item",
         INVENTORY_DEFINITIONS.filter(
-          (d) => !factionUnique(d.id) && !isContraband(d.id) && !shipPart(d.id),
+          (d) =>
+            !factionUnique(d.id) &&
+            !isFactionSignature(d.id) &&
+            !isContraband(d.id) &&
+            !shipPart(d.id),
         ),
       ],
       ["component", buildShipComponentCatalog().components],
@@ -165,4 +170,13 @@ it("assigns distinct stock and plant models and exposes compatible glTF ports", 
     for (const name of expected)
       expect(ports.has(name), facility + " " + name).toBe(true);
   }
+});
+
+it("has no recipe for what a faction gives out only once", () => {
+  const made = INVENTORY_DEFINITIONS.filter((d) =>
+    catalog.has("item:" + d.id),
+  ).map((d) => d.id);
+  expect(made).toContain("wardrobe-armor-back-canopy-rare");
+  expect(made.filter(isFactionSignature)).toEqual([]);
+  expect(made.filter((id) => factionUnique(id))).toEqual([]);
 });

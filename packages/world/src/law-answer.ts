@@ -18,6 +18,7 @@ import { carriedContraband, caseAt } from "./law-case";
 import { spendItemUnit } from "./medkit-use";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { placeInStationRoom, requireFree } from "./station-plan-host";
+import { leaveStationSeat } from "./station-seats";
 import { settle } from "./station-shops";
 import { stationPlace } from "./station-visit";
 
@@ -57,7 +58,10 @@ export function answerLaw(
       ctx.db.characterWallet.characterId.find(a.actor.id)?.credits ?? 0n,
     );
     if (refusal) fail(LAW_REFUSALS[refusal]);
-    if (args.choice === "wait") requireFree(ctx, a.actor);
+    if (args.choice === "wait") {
+      leaveStationSeat(ctx, a.actor.id);
+      requireFree(ctx, a.actor);
+    }
 
     const goods = carriedContraband(ctx.db, a.actor.id),
       cause = {
@@ -104,6 +108,7 @@ export function leaveInterview(ctx: Context) {
   if (!actor?.connected || !place || !rooms) fail("You are not waiting");
   const row = openCaseOf(ctx, actor.id, place.stationId);
   if (row.stage !== "waiting") fail("You are not waiting");
+  leaveStationSeat(ctx, actor.id);
   requireFree(ctx, actor);
   if (!letOut(ctx, actor.id, place.stationId, rooms))
     fail("No free floor outside. Try again soon");

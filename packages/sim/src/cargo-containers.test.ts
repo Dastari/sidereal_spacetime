@@ -6,6 +6,7 @@ import {
   DEFAULT_DECK_CLEAR_HEIGHT_M,
   cargoContainerSpec,
   cargoFootprintForRotation,
+  crateNames,
   findStackedCargoAbove,
   findStackedCargoBelow,
   hasClearCargoApproachToFootprint,
@@ -953,5 +954,31 @@ describe("validateCargoTransfer", () => {
         ),
       ).toBeLessThanOrEqual(1.8);
     }
+  });
+});
+
+describe("crate names (#692)", () => {
+  const crate = (id: string, label: string, shipId = "ship") => ({
+    id,
+    shipId,
+    label,
+  });
+  const named = (rows: ReturnType<typeof crate>[]) =>
+    Object.fromEntries(crateNames(rows));
+  it("numbers crates of one ship that share a label, in any order of rows", () => {
+    const rows = [
+      crate("c", "Parts"),
+      crate("a", "Parts"),
+      crate("b", "Fuel"),
+      crate("d", "Parts", "other"),
+    ];
+    const names = { a: "Parts", b: "Fuel", c: "Parts 2", d: "Parts" };
+    expect(named(rows)).toEqual(names);
+    expect(named(rows.reverse())).toEqual(names);
+  });
+  it("skips a number that is already a label", () => {
+    expect(
+      named([crate("a", "Parts"), crate("b", "Parts"), crate("c", "Parts 2")]),
+    ).toEqual({ a: "Parts", b: "Parts 3", c: "Parts 2" });
   });
 });

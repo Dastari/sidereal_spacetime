@@ -11,7 +11,72 @@ import {
   CREW_STUDY_SEATED_PELVIS_REAR_M,
   CREW_STUDY_PILOT_CHAIR,
 } from "@sidereal/content/crew-study";
-import { prefabBedSeats } from "@sidereal/sim/prefab-seats";
+import { prefabBedSeats, prefabSofaSeats } from "@sidereal/sim/prefab-seats";
+import { stationBedSide, stationSeatAt } from "@sidereal/sim/station-seats";
+import type { CompiledStation } from "@sidereal/sim/station-structure";
+import { seatHasPackRoom } from "@sidereal/content/seating";
+import type { VoxelCrewUse } from "./crew-use";
+
+/** How a sitting or lying body is drawn. Presentation only. */
+export interface SeatContact {
+  lift: number;
+  lean: number;
+  footSupport: number;
+  forward?: number;
+  footForward?: number;
+  /** The common seated or lying pose; the numbers above are for the helm's chair. */
+  use?: VoxelCrewUse;
+  /** Where the body is drawn, when that is not its own place: in a ship's bed. */
+  at?: { x: number; y: number };
+}
+export type SeatPresentation = SeatContact & { facing: number };
+/** A soft cushion higher than the pose allows gives way under the sitter. */
+const CUSHION_GIVES_M = 0.05,
+  SOFT_SEAT_M = 0.42;
+/** `contact` for a body that sits in the common pose. */
+const using = (
+  use: VoxelCrewUse,
+  facing: number,
+  at?: { x: number; y: number },
+): SeatPresentation => ({
+  facing,
+  lift: 0,
+  lean: 0,
+  footSupport: 0,
+  use,
+  ...(at && { at }),
+});
+/** The seat of a station under a person who sits at this place. */
+export function stationSeatPresentation(
+  station: CompiledStation | undefined,
+  deck: number,
+  x: number,
+  y: number,
+): SeatPresentation | undefined {
+  const seat = station && stationSeatAt(station, deck, x, y);
+  if (!seat) return undefined;
+  const { spec, heightM: height, facing } = seat;
+  if (spec.pose === "lie")
+    return using(
+      {
+        kind: "bed",
+        height,
+        edge: spec.edge ?? 0.4,
+        side: spec.entry === "foot" ? 0 : stationBedSide(station, seat),
+      },
+      facing,
+    );
+  return using(
+    {
+      kind: "bench",
+      height,
+      behind: -(spec.front ?? 0),
+      backrest: !seatHasPackRoom(spec),
+      rest: spec.rest,
+    },
+    facing,
+  );
+}
 import { dressShip } from "@sidereal/sim/ship-dresser";
 
 type CachedChair = {
@@ -31,6 +96,7 @@ type CachedSeatEntry = {
   catalog: PrefabComponentCatalog;
   furnishings: FurnishingOverrides | undefined;
   beds: ReturnType<typeof prefabBedSeats>;
+  sofas: ReturnType<typeof prefabSofaSeats>;
   chairs: CachedChair[];
 };
 
@@ -107,6 +173,7 @@ function seatLayoutFor(ship: {
     catalog: ship.catalog,
     furnishings: ship.furnishings,
     beds,
+    sofas: prefabSofaSeats(ship.doc, ship.catalog, ship.furnishings),
     chairs,
   };
   if (entries.length >= 8) entries.shift();
@@ -126,30 +193,41 @@ export function prefabSeatPresentation(
     | undefined,
   x: number,
   y: number,
-):
-  | {
-      facing: number;
-      lift: number;
-      lean: number;
-      footSupport: number;
-      forward?: number;
-      footForward?: number;
-    }
-  | undefined {
+): SeatPresentation | undefined {
   if (!ship) return undefined;
   const cached = seatLayoutFor(ship);
   const bed = cached.beds.find(
     (bed) => Math.hypot(bed.seatX - x, bed.seatY - y) < 1e-4,
   );
-  const underside = CREW_STUDY_SEATED_PELVIS_UNDERSIDE_M * CREW_STUDY_SCALE;
-  // A 35-degree spine perch clears the lower bunk's upper berth; existing leg IK holds soles.
-  if (bed)
-    return {
-      facing: bed.facing,
-      lift: bed.supportHeight - underside,
-      lean: bed.supportHeight === 0.375 ? (-35 * Math.PI) / 180 : 0,
-      footSupport: 0,
-    };
+  if (bed?.lie) {
+    const { lie } = bed;
+    // Left of the way the feet point, or right of it.
+    const left =
+      -Math.cos(lie.facing) * (x - lie.x) - Math.sin(lie.facing) * (y - lie.y);
+    return using(
+      {
+        kind: "bed",
+        height: bed.supportHeight,
+        edge: lie.edge,
+        side: left < 0 ? -1 : 1,
+      },
+      lie.facing,
+      lie,
+    );
+  }
+  const sofa = cached.sofas.find(
+    (place) => Math.hypot(place.seatX - x, place.seatY - y) < 1e-4,
+  );
+  if (sofa?.sofa)
+    return using(
+      {
+        kind: "bench",
+        height: Math.min(sofa.supportHeight - CUSHION_GIVES_M, SOFT_SEAT_M),
+        behind: -sofa.sofa.front,
+        backrest: !seatHasPackRoom(sofa.sofa),
+      },
+      sofa.facing,
+    );
   // Legacy authored Wayfarer has its own integrated command station, not this native chair.
   if (ship.doc.authoredGameplay) return undefined;
   const chair = cached.chairs.find((c) => Math.hypot(c.x - x, c.y - y) < 1e-4);

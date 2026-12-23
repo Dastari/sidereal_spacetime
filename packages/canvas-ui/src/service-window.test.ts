@@ -16,8 +16,13 @@ it.each([188, 276, 386])(
       run: vi.fn(),
     };
     const ctx = { save() {}, restore() {}, textAlign: "left" };
+    const measureWidth = (_: string, value: string) => value.length * 7;
     text.mockImplementation(() => aligned.push(ctx.textAlign === "right"));
-    drawServiceChoice({ ctx, button, text } as unknown as CanvasUI, r, choice);
+    drawServiceChoice(
+      { ctx, button, text, measureWidth } as unknown as CanvasUI,
+      r,
+      choice,
+    );
     expect(button).toHaveBeenCalledExactlyOnceWith(
       "locker",
       "",
@@ -53,6 +58,7 @@ function thumbnailFixture() {
   const ui = {
     button: vi.fn(),
     text: vi.fn(),
+    measureWidth: (_: string, value: string) => value.length * 7,
     invalidate: vi.fn(),
     ctx: new Proxy(
       { drawImage },
@@ -165,4 +171,23 @@ it("gives a choice's own drawing the picture's place, and leaves it out when nar
   expect(ui.text.mock.calls[0]![1]).toBeGreaterThanOrEqual(64);
   paint(180);
   expect(icon).toHaveBeenCalledOnce();
+});
+
+it("shows where a taken item is in full, and shortens the name before it", () => {
+  const { ui } = thumbnailFixture();
+  drawServiceChoice(
+    ui as unknown as CanvasUI,
+    { x: 0, y: 0, w: 432, h: 64 },
+    {
+      id: "a",
+      text: "PS-16 Scour",
+      badge: "In your backpack",
+      detail: "Close range",
+      icon: vi.fn(),
+      run: vi.fn(),
+    },
+  );
+  const [name, badge] = ui.text.mock.calls;
+  expect(badge![5]).toBeGreaterThanOrEqual(16 * 7);
+  expect(name![1] + name![5]).toBeLessThan(badge![1] - badge![5]);
 });

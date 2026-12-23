@@ -1,4 +1,5 @@
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
+import { rockInStation } from "./station-rocks";
 import { bodiesChanged, placedCellOf } from "./ship-place";
 import { activeCharacterFor } from "./active-character";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
@@ -374,6 +375,7 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
       ship.systemId !== admission.systemId
     )
       continue;
+    const inStation = rockInStation(ctx.db, ctx.sender, ship.systemId);
     // In a view the cell is known without the position, which is read only near a rock.
     for (const cell of neighboringSpatialCells(
       placedCellOf(ship)?.() ?? spatialCell(ship),
@@ -383,7 +385,7 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
         BigInt(cell.cellX),
         BigInt(cell.cellY),
       ])) {
-        if (withinSpaceDiscovery(ship, rock))
+        if (withinSpaceDiscovery(ship, rock) && !inStation(rock))
           result.push({
             id: rock.id,
             systemId: rock.systemId,

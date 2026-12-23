@@ -1,7 +1,7 @@
 /**
  * The Common Watch and contraband (#718): scans, the case that a find opens, and
- * the interview room. How a person answers is in law-answer.ts. Nobody is shot at for goods; station-watch.ts answers
- * attacks, and nothing here touches it.
+ * the interview room. How a person answers is in law-answer.ts. Nobody is shot at
+ * for goods; station-watch.ts answers attacks, and nothing here touches it.
  *
  * A scan that finds nothing writes one private row and tells nobody. Chances and
  * places are in contraband-places.ts, which the browser never gets.
@@ -28,6 +28,7 @@ import { forgetReach, lookForContacts } from "./contraband";
 import { nothingIsLost } from "./drones";
 import { carriedContraband, caseAt, loadOf } from "./law-case";
 import { placeInStationRoom } from "./station-plan-host";
+import { leaveStationSeat } from "./station-seats";
 import {
   stationPeople,
   stationPlace,
@@ -256,6 +257,8 @@ export function letOut(
   stationId: string,
   rooms: { answer: readonly string[]; wait: string },
 ) {
+  // The room has chairs, and nobody is taken away sitting.
+  leaveStationSeat(ctx, characterId);
   return rooms.answer.some(
     (room) =>
       placeInStationRoom(ctx, characterId, stationId, room) &&

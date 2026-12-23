@@ -159,11 +159,11 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     surround.update(
       {
         station: stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
-        visible: new Set(["wharf", "h1"]),
+        visible: new Set(["wharf", "h1", "atrium"]),
         open: new Set(),
       },
       new TransformNode("station", scene),
-      scene.activeCamera!,
+      scene.activeCamera as ArcRotateCamera,
       Infinity,
     );
     const result = await compileScene(scene);

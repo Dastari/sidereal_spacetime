@@ -3,7 +3,6 @@ import {
   synchronizeLegacyInventory,
 } from "./scoped-inventory-authority";
 import { packArmorIssue } from "@sidereal/sim/armor-issue";
-import { requireBedEquipmentClearance } from "./construction-interactions";
 import { LAB_STORAGE_FIXTURES } from "../../content/src/storage-fixtures";
 import { CABIN_PARTITIONS } from "../../content/src/interior";
 import { interactionLineOfSight } from "../../sim/src/interactions";
@@ -513,8 +512,6 @@ export function equip(
     slot = a.defs.item(item).equipSlot;
   if (!slot) fail("Item cannot be equipped");
   if ((item.quantity ?? 1) > 1) fail("Split stack before equipping");
-  if (slot === "back" || slot === "belt")
-    requireBedEquipmentClearance(ctx, a.actor.id);
   if (item.equipmentSlot === slot) return;
   requireItemLevel(ctx, a.actor.id, item);
   const previous = a.data.items.find((i) => i.equipmentSlot === slot);

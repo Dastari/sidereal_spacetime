@@ -475,6 +475,9 @@ export const OPERATOR_ITEM_KITS: Readonly<Record<string, readonly string[]>> = {
   ).map((d) => d.id),
   ammunition: [...AMMO_ITEM_IDS, "power-cell"],
 };
+/** Whether goods exist as an item that a person or a crate can hold. */
+export const isInventoryItem = (id: string) =>
+  INVENTORY_DEFINITIONS.some((definition) => definition.id === id);
 export function inventoryDefinition(id: string): InventoryDefinition {
   const found = INVENTORY_DEFINITIONS.find(
     (definition) => definition.id === id,

@@ -18,6 +18,7 @@ import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { shopOffers, stationShop } from "@sidereal/content/station-shops";
+import { stationSeatsInReach } from "@sidereal/sim/station-seats";
 import { damageCharacter, stepDamage } from "./combat-damage";
 import { ownContrabandOffers } from "./contraband";
 import { buyContraband, sellContraband } from "./contraband-trade";
@@ -32,6 +33,7 @@ import {
 } from "./lifecycle-test-tables";
 import { issuePersonalKit } from "./personal-kit";
 import { beforeStationWalk, onStationLeave } from "./station-hooks";
+import { stationSeatObject } from "./station-seats";
 import { buyShopItem } from "./station-shops";
 import { stationPlaceOf } from "./station-visit";
 import { figuresNow, ownSubstanceState, stepSubstances } from "./substances";
@@ -611,6 +613,38 @@ describe("arrest", () => {
     expect(f.case()).toBeUndefined();
     expect(f.room()).toBe("security");
     expect(f.gear()).toBe(gear);
+  });
+  it("gets a person up from a chair first, at the end and when they stop", () => {
+    const sit = () => {
+      const room = stationPlaceOf(f.ctx, "me")!,
+        steps = [-2, -1, 0, 1, 2],
+        seat = steps
+          .flatMap((dx) => steps.map((dy) => [dx, dy] as const))
+          .flatMap(([dx, dy]) =>
+            stationSeatsInReach(room.station, {
+              deck: room.deck,
+              x: room.x + dx,
+              y: room.y + dy,
+            }),
+          )
+          .find((at) => at.room === "interview")!;
+      f.db.couchSeat.insert({
+        characterId: "me",
+        objectId: stationSeatObject(STATION, seat.id),
+      });
+    };
+    caught(2);
+    f.answer("wait");
+    sit();
+    leaveInterview(f.ctx);
+    expect(f.db.couchSeat.count()).toBe(0n);
+    expect(f.room()).toBe("security");
+    f.answer("wait");
+    sit();
+    f.run(125_000);
+    expect(f.case()).toBeUndefined();
+    expect(f.db.couchSeat.count()).toBe(0n);
+    expect(f.room()).toBe("security");
   });
   it("counts no time logged out or while the server is down", () => {
     caught(2);
