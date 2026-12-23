@@ -2,6 +2,8 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import type { User } from "oidc-client-ts";
 import type { GamePresentation } from "./App";
+import { mountNotice } from "@sidereal/canvas-ui/notice";
+import { watchForRelease } from "./new-release";
 import { stageCharacters } from "./character-roster";
 import { authManager, authOrigin, gameAuthentication } from "./auth";
 import {
@@ -450,10 +452,34 @@ export function startCanvasClient(parent: HTMLElement) {
       }
     }
   })();
+  const stopWatching = watchForRelease({
+    busy: () =>
+      state.kind === "world"
+        ? !presentation || presentation.busy()
+        : state.kind === "loading" ||
+          signInPending ||
+          (state.kind === "character" && !!state.busy),
+    show: (later) =>
+      mountNotice({
+        title: "New version ready",
+        text: "Reload to play it. You stay where you are.",
+        icon: "rotate",
+        actions: [
+          {
+            id: "reload",
+            label: "Reload",
+            action: () => location.reload(),
+            variant: "primary",
+          },
+        ],
+        dismiss: later,
+      }),
+  });
   return {
     snapshot: () => ui.snapshot(),
     dispose() {
       if (disposed) return;
+      stopWatching();
       disposeStage();
       disposed = true;
       lifetime.abort();
