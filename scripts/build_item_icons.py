@@ -6,10 +6,12 @@ Each picture is pinned to the checksum of the GLB it shows (packages/content/src
 fails when a model changes and its picture does not. Run scripts/build_inventory_icon_bounds.py afterwards.
 """
 from concurrent.futures import ProcessPoolExecutor
+import gzip
 import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -23,11 +25,13 @@ OUT = ROOT / "assets/runtime/crew/field-items-r001/icons"
 CELL_PX = 96
 SAMPLES = 3
 # Degrees to turn a model so that its best side shows; hand items show their left side.
-TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "cargo_box": 62, "shield_pack": -30}
+TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "cargo_box": 62, "shield_pack": -30, "field_pack": -66}
 # Held upright in the fist, but longer than they are tall in the bag: laid down with the top forward.
 LAID = {"baton", "flashlight", "wrench", "utility_cutter"}
 TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+# Fittings that the wearer's colours never reach (packages/render/src/crew/crew-flightline.ts).
+FITTINGS = {"graphite": "#212038", "steel": "#8887a5", "ivory": "#edeaf9", "brass": "#ffc359", "signal": "#48cafa", "reflection": "#709be9"}
 SLOT = {"primary": "suit_primary", "secondary": "suit_secondary", "emit_a": "emit"}
 
 
@@ -35,23 +39,28 @@ def wanted():
     """Every model that some item takes its picture from, with its colours and bag cells."""
     return json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
         import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
-        import {itemModel} from './packages/content/src/item-models';
+        import {itemModel, wornModel} from './packages/content/src/item-models';
+        import {CREW_STUDY} from './packages/content/src/crew-study';
         import {gunItem} from './packages/content/src/gun-items';
         import {CREW_ITEMS} from './packages/content/src/crew-items';
         import {handheldPalette} from './packages/render/src/equipment/handheld-style';
         const out = {};
         for (const d of INVENTORY_DEFINITIONS) {
           const m = itemModel(d);
-          if (!m?.key || m.packed || out[m.key] || gunItem(d.id)) continue;  // Our own guns ship their own pictures.
+          if (!m || m.packed || out[m.key] || gunItem(d.id)) continue;  // Our own guns ship their own pictures.
           const item = CREW_ITEMS.find(i => i.id === d.crewItemId);
           const cells = item ? item.grid : d;
-          out[m.key] = {url: m.near, palette: (item && handheldPalette(item)) ?? {}, cells: [cells.width, cells.height]};
+          const worn = !m.item && wornModel(d);
+          const palette = worn ? CREW_STUDY.parts[worn.part].palette : item && handheldPalette(item);
+          out[m.key] = {url: m.near, palette: palette ?? {}, cells: [cells.width, cells.height]};
         }
         console.log(JSON.stringify(out));"""], cwd=ROOT))
 
 
 def triangles(path):
     raw = path.read_bytes()
+    if raw[:2] == b"\x1f\x8b":  # The parts that are worn ship compressed.
+        raw = gzip.decompress(raw)
     n = struct.unpack("<I", raw[12:16])[0]
     g, data = json.loads(raw[20:20 + n]), raw[28 + n:]
 
@@ -77,7 +86,10 @@ def triangles(path):
             pos, nor = read(at["POSITION"]) @ m[:3, :3].T + m[:3, 3], read(at["NORMAL"]) @ m[:3, :3].T
             shade = read(at["COLOR_0"])[:, 0] if "COLOR_0" in at else np.ones(len(pos))
             tri = read(p["indices"]).reshape(-1, 3).astype(int)
-            out.append((pos[tri], nor[tri], shade[tri], g["materials"][p["material"]]))
+            material = g["materials"][p["material"]]
+            spans = material.get("extras", {}).get("crewPaint")
+            paint = np.repeat([name for name, _ in spans], [n for _, n in spans])[tri] if spans else None
+            out.append((pos[tri], nor[tri], shade[tri], material, paint))
         for child in node.get("children", []):
             walk(child, m)
 
@@ -89,6 +101,10 @@ def triangles(path):
 def spin(axis, degrees):
     c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
     return np.array([[1, 0, 0], [0, c, -s], [0, s, c]] if axis == "x" else [[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def linear(colour):
+    return np.array([(int(colour[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)])
 
 
 def picture(key, path, palette, cells):
@@ -104,13 +120,16 @@ def picture(key, path, palette, cells):
     colour, depth = np.zeros((h, w, 3)), np.full((h, w), 1e9)
     unit = lambda v: np.array(v) / np.linalg.norm(v)  # noqa: E731
     key_light, fill = unit([-0.45, -0.65, 0.75]), unit([0.7, -0.5, 0.1])
-    for q, (_, normal, shade, material) in zip(placed, parts):
-        slot, pbr = material["name"].split(":")[1].split("@")[0], material["pbrMetallicRoughness"]
+    for q, (_, normal, shade, material, paint) in zip(placed, parts):
+        slot, pbr = re.split("[:.]", material["name"])[1].split("@")[0], material["pbrMetallicRoughness"]
         base, glow = np.array(pbr.get("baseColorFactor", [1, 1, 1, 1])[:3]), np.array(material.get("emissiveFactor", [0, 0, 0]))
         named = palette.get(SLOT.get(slot, slot))
         if named:
-            base = np.array([(int(named[i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5)])
+            base = linear(named)
             glow = base if glow.any() else glow
+        if paint is not None:
+            names, which = np.unique(paint, return_inverse=True)
+            base = np.array([linear({**FITTINGS, **palette}.get(name, "#ffffff")) for name in names])[which.reshape(paint.shape)]
         n, metal = axes(normal), pbr.get("metallicFactor", 0)
         light = 0.34 + 0.22 * n[..., 2] + 1.05 * np.clip(n @ key_light, 0, 1) + 0.3 * np.clip(n @ fill, 0, 1)
         spec = (0.55 if metal else 0.12) * np.clip(n @ unit(key_light + [0, -1, 0]), 0, 1) ** 18
