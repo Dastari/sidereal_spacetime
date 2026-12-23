@@ -130,7 +130,7 @@ def interview():
 
 def secoff():
     r = Room("secoff")
-    r.put("rug.3", 3.6, 2.6)
+    r.put("rug.3", 4.0, 2.6)
     r.desk(3.8, 3.4, 0)
     r.put("chair.cafe", 3.6, 2.2, 180)
     r.wall("e", 0.7, ["rack.gun", "locker.row.2"])
@@ -970,7 +970,7 @@ def hq():
 def library():
     r = Room("library", "fit:warm")
     r.put("rug.6", 13.4, 3.4)
-    r.put("rug.3", 3.6, 2.6)
+    r.put("rug.3", 4.0, 2.6)
     for y in (7.0, 9.6, 12.2):
         for x in (3.0, 5.05, 13.0, 15.05):
             s = r.put("shelf.office", x, y)

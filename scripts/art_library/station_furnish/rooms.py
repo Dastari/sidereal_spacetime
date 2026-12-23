@@ -679,7 +679,7 @@ def hotel():
     r.on(run[3], "top.1", "top.lamp")
     r.on(run[0], "top.1", "top.trays")
     r.put("chair.desk", 2.4, 10.0, 90)
-    r.wall("w", 1.0, ["rack.luggage.2", "rack.luggage.2", "bag.case"])
+    r.wall("w", 0.8, ["locker.row.2", "locker.row.2"])
     for i, x in enumerate(r.wall("w", 7.6, ["shelf.office", "board.pods.2", "shelf.linen.2", "shelf.office"])):
         if i in (0, 3):
             r.fill(x, "clothes", "clothes", "books")
@@ -700,8 +700,8 @@ def hotel():
     r.tree(12.0, 12.4)
     r.tree(18.0, 13.4)
     r.wall("s", 13.0, ["rack.news", 0.3, "bin.sort"])
-    # Lockers for the day by the stair, and the common table where the guests eat what the machines sell.
-    r.wall("n", 0.4, ["locker.row.2"] * 3)
+    # Shoes stay low under the cut wall, by the common table where the guests eat what the machines sell.
+    r.wall("n", 0.9, ["rack.luggage.2", "rack.luggage.2", 0.2, "bag.case"])  # low: the name of the hotel is above
     for x in (25.4, 34.6, 40.6):
         r.wall("s", x, ["rack.shoes.2"])
     for x in (28.0, 33.0, 38.0):
