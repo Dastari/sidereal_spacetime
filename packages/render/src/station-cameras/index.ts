@@ -20,7 +20,12 @@ import {
   STATION_CAMERAS_URL,
   type CameraPose,
 } from "./models";
-import { noticedNow, shownAreas, type StationWatchState } from "./shown";
+import {
+  isNews,
+  noticedNow,
+  shownAreas,
+  type StationWatchState,
+} from "./shown";
 
 export { STATION_CAMERAS_URL } from "./models";
 export {
@@ -162,8 +167,11 @@ export function attachStationCameras(
       if (!latest?.watch || latest.deck === undefined) return undefined;
       const { nowMs, watch } = latest;
       return watch.notices
-        .map((n) => ({
-          ...noticedNow(n, nowMs),
+        .map((n) => ({ n, now: noticedNow(n, nowMs) }))
+        .filter(({ n, now }) => isNews(n, now, watch.conduct))
+        .sort((a, b) => b.now.level - a.now.level)
+        .map(({ n, now }) => ({
+          ...now,
           seen: n.seen,
           by:
             n.watcherKind === "camera"
@@ -171,8 +179,7 @@ export function attachStationCameras(
               : n.watcherKind === "keeper"
                 ? ("person" as const)
                 : ("drone" as const),
-        }))
-        .sort((a, b) => b.level - a.level)[0];
+        }))[0];
     },
     dispose() {
       disposed = true;

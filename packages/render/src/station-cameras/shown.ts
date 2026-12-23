@@ -58,6 +58,12 @@ export const noticedNow = (n: OwnNotice, nowMs: number): Noticed => {
   };
 };
 
+/** In an open fight in the arena everybody knows where everybody is: no news,
+ * and a red floor would hide the fight. Sneaking there is another matter. */
+export const isNews = (n: OwnNotice, now: Noticed, conduct: Conduct) =>
+  now.level > 0 &&
+  (n.group !== "arena" || now.stage !== "alerted" || !!conduct.crouched);
+
 export interface SeenArea {
   watcher: Watcher;
   /** How far it sees this player now. */
@@ -80,7 +86,7 @@ export function shownAreas(
   const by = new Map<string, Noticed>();
   for (const n of watch.notices) {
     const now = noticedNow(n, nowMs);
-    if (n.seen && now.level > 0) by.set(n.watcherId, now);
+    if (n.seen && isNews(n, now, watch.conduct)) by.set(n.watcherId, now);
   }
   const careful = !!watch.conduct.crouched;
   if (!careful && !by.size) return [];

@@ -78,6 +78,21 @@ test("a floor stays calm until the player sneaks or is being noticed", () => {
   ).toEqual(["far", "near"]);
 });
 
+test("an open fight in the arena paints no red floor", () => {
+  const seen = notice({ group: "arena", level: 1, alerted: true }),
+    count = (conduct: StationWatchState["conduct"], n = seen) =>
+      shownAreas(
+        [cam("far", 60)],
+        watch({ notices: [n], conduct }),
+        { x: 0, y: 0 },
+        1_000,
+      ).length;
+  expect(count({})).toBe(0);
+  expect(count({ crouched: true })).toBe(1);
+  expect(count({}, { ...seen, group: "security" })).toBe(1);
+  expect(count({}, { ...seen, level: 0.4, alerted: false })).toBe(1);
+});
+
 test("attention runs on between two messages, and a slow clock hides nothing", () => {
   expect(noticedNow(notice(), 2_000).level).toBeCloseTo(0.5);
   expect(noticedNow(notice(), 2_000).stage).toBe("suspicious");
