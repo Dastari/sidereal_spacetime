@@ -35,6 +35,11 @@
       "model": "c039ed92aa79338ffe0f8267ef333e72ea4b2266b01f54c354d5c2945c7f2bc0",
       "cells": [1, 1]
     },
+    "item.field_pack": {
+      "sha256": "486f22d5f60187cb2c7f3428e75ab36e0d1f8db0ce4869aadace45400b3f9b34",
+      "model": "602ce6c4651e26f678642b2908cc9aa18a8ea1c1d38f81e8af5fab72c4060392",
+      "cells": [3, 4]
+    },
     "item.flashlight": {
       "sha256": "3e82332e2492b68ae20923364bab6e67ef9a71fa9c49fc0c7f557fb5a8412d8b",
       "model": "ffd2bcc4d6bfa5e2007ddf06fb492c7e5ef8eb34a06f84d0b9a8f9528f733a31",
