@@ -5,6 +5,7 @@
  */
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
+  GOODS_SHELF_KIND,
   isSuitLockerKind,
   slotRule,
   WEAPON_RACK_KIND,
@@ -25,7 +26,8 @@ export function bayView(
   policy: ContainerSlotPolicy | null | undefined,
 ): BayView | undefined {
   if (!policy) return undefined;
-  if (policy.fixtureKind === WEAPON_RACK_KIND) return "rack";
+  if ([WEAPON_RACK_KIND, GOODS_SHELF_KIND].includes(policy.fixtureKind))
+    return "rack";
   return isSuitLockerKind(policy.fixtureKind) ? "stand" : undefined;
 }
 
@@ -40,10 +42,11 @@ const WORDS = 118;
 /** Down the body on the left, what goes over it on the right. */
 const STAND: readonly (readonly [string, string])[] = [
   ["helmet", "visor"],
-  ["chest", "shoulders"],
-  ["uniform", "back"],
-  ["gloves", "belt"],
-  ["legs", "boots"],
+  ["neck", "shoulders"],
+  ["chest", "back"],
+  ["uniform", "belt"],
+  ["legs", "gloves"],
+  ["boots", ""],
 ];
 const standIcon = (slot: string) =>
   (slot === "uniform" ? "shirt" : `equipment-${slot}`) as KitIcon;

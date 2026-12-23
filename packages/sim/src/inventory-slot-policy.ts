@@ -42,7 +42,11 @@ export interface ContainerSlotPolicy {
   readonly schema: typeof CONTAINER_SLOT_POLICY_SCHEMA;
   readonly fixtureKind: string;
   readonly maxItemsPerSlot: 1;
-  readonly maxQuantityPerSlot: 1;
+  /** One thing in each place. A shelf also takes a stack. */
+  readonly maxQuantityPerSlot: number;
+  /** A suit stand changes only these body slots, and any other it holds something
+   * for. Without it the whole outfit changes places. */
+  readonly swapSlots?: readonly string[];
   readonly allowedDefinitionIds?: readonly string[];
   readonly allowedCategories?: readonly string[];
   readonly allowedEquipSlots?: readonly string[];
@@ -113,45 +117,63 @@ export function buildSuitLockerPolicy(
 }
 
 export const WEAPON_RACK_KIND = "weapon-rack";
-/** The hooks of a rack in rows, as they hang on the wall. A place takes one
- * kind of weapon, and is as large as the largest of that kind. */
-export function buildWeaponRackPolicy(
-  rows: readonly (readonly RackKind[])[],
-  /** Guns stand on end, muzzle up. */
-  upright = false,
-): DisplayFixturePreset {
+export const GOODS_SHELF_KIND = "goods-shelf";
+/** A stack on a shelf may be as large as the largest of the game. */
+export const SHELF_STACK = 999;
+/** One place in a row: its size in cells, and what may go there. */
+export type PlaceSpec = Omit<ContainerSlotSpec, "slotId" | "x" | "y">;
+
+/** Places in rows, as they are on the furniture. */
+export function buildPlacesPolicy(
+  fixtureKind: string,
+  rows: readonly (readonly PlaceSpec[])[],
+  maxQuantityPerSlot = 1,
+): Omit<DisplayFixturePreset, "maxMassKg"> {
   let width = 0,
     y = 0;
   const slots: ContainerSlotSpec[] = [];
   for (const row of rows) {
-    let x = 0,
-      height = 0;
-    for (const kind of row) {
-      const long = RACK_KINDS[kind],
-        size = upright ? { width: long.height, height: long.width } : long;
-      slots.push({
-        slotId: `place-${slots.length + 1}`,
-        x,
-        y,
-        width: size.width,
-        height: size.height,
-        allowedKinds: [kind],
-      });
-      x += size.width;
-      height = Math.max(height, size.height);
+    let x = 0;
+    for (const place of row) {
+      slots.push({ slotId: `place-${slots.length + 1}`, x, y, ...place });
+      x += place.width;
     }
     width = Math.max(width, x);
-    y += height;
+    y += Math.max(...row.map(({ height }) => height));
   }
   const policy: ContainerSlotPolicy = {
     schema: CONTAINER_SLOT_POLICY_SCHEMA,
-    fixtureKind: WEAPON_RACK_KIND,
+    fixtureKind,
     maxItemsPerSlot: 1,
-    maxQuantityPerSlot: 1,
+    maxQuantityPerSlot,
     slots,
   };
   validateContainerSlotPolicy(policy, { width, height: y });
-  return { width, height: y, maxMassKg: 20 * slots.length, policy };
+  return { width, height: y, policy };
+}
+/** A place on a rack takes these kinds of weapon, and is as large as the largest. */
+export function rackPlace(
+  kinds: readonly RackKind[],
+  /** Guns stand on end, muzzle up. */
+  upright = false,
+): PlaceSpec {
+  const width = Math.max(...kinds.map((kind) => RACK_KINDS[kind].width)),
+    height = Math.max(...kinds.map((kind) => RACK_KINDS[kind].height));
+  return {
+    ...(upright ? { width: height, height: width } : { width, height }),
+    allowedKinds: kinds,
+  };
+}
+/** The hooks of a rack in rows, one kind of weapon for each. */
+export function buildWeaponRackPolicy(
+  rows: readonly (readonly RackKind[])[],
+  upright = false,
+): DisplayFixturePreset {
+  const rack = buildPlacesPolicy(
+    WEAPON_RACK_KIND,
+    rows.map((row) => row.map((kind) => rackPlace([kind], upright))),
+  );
+  return { ...rack, maxMassKg: 20 * rack.policy.slots.length };
 }
 /** "Long guns only", or nothing for a place that takes anything. */
 export function slotRule(slot: ContainerSlotSpec): string | undefined {
@@ -198,10 +220,16 @@ export function validateContainerSlotPolicy(
   ) {
     throw new Error("Invalid container slot policy schema or fixtureKind");
   }
-  if (policy.maxItemsPerSlot !== 1 || policy.maxQuantityPerSlot !== 1) {
-    throw new Error(
-      "Container slot policy requires 1 item UUID and quantity 1 per slot",
-    );
+  if (
+    policy.maxItemsPerSlot !== 1 ||
+    !Number.isInteger(policy.maxQuantityPerSlot) ||
+    policy.maxQuantityPerSlot < 1 ||
+    policy.maxQuantityPerSlot > SHELF_STACK
+  ) {
+    throw new Error("Container slot policy requires 1 item UUID per slot");
+  }
+  if (policy.swapSlots !== undefined && !validStringList(policy.swapSlots)) {
+    throw new Error("Invalid container slot policy swapSlots");
   }
   if (
     policy.allowedDefinitionIds !== undefined &&
