@@ -126,8 +126,9 @@ const POST_LINE_M = { from: 1.13, to: 3.32, half: 0.02, out: 0.136 } as const;
 /** A post ends a little over the panes beside it. */
 const POST_OVER = 1.004;
 /** From the edge of a hoist to the middle of its posts, 0.1 m to each side: in
- * the corner of a room their backs end inside the walls. */
-const HOIST_IN_M = 0.104;
+ * the corner of a room their backs end inside the walls. A millimetre more or
+ * less puts a face or a bevel in the plane of a wall (station-ways-planes). */
+const HOIST_IN_M = 0.1049;
 /** A rail round a well may end in a cut wall of its own height, or in a rail of
  * the room (room-mesh: 4 and 7 mm), or cross one of its own at a corner. */
 const WELL_OVER_M = [0.0055, 0.0085] as const;

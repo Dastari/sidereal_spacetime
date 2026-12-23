@@ -148,6 +148,7 @@ const places: Place[] = ALL
       before("l2-goods-lift-6", 2),
       before("cargo-lift-1", 2), // at the landing zone of the cargo bay
       before("hoist-98-102", 2), // in the corner of a room
+      before("hoist-152-60", 1), // in a corner where the wall across ends
       before("l3-lift-9", 1), // hoists beside each other are near
       inside("exchange"), // a counter that belongs to two rooms
     ];
