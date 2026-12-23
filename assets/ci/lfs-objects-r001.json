@@ -20877,13 +20877,13 @@
     },
     {
       "path": "assets/ci/station-armoury-r001-lfs.tar.xz",
-      "bytes": 1779648,
-      "sha256": "bc54ca7a757b40cf53e820c6016283640008a8d4b917cbe6f84428ca6ac2141c",
+      "bytes": 1775088,
+      "sha256": "87a5728e499cbe08935553ebaf260049793fd51a98537cd5656e90e45ae444a4",
       "status": "Simplified copies of the game's own item models for the armoury of #490; CI hydration only",
       "objects": [
         {
-          "sha256": "ff604cd00fcf58bdaf10b9139da9370263700513b78d3a40387debfd22dd9a63",
-          "bytes": 9370980
+          "sha256": "7ca8a2a09a2954b95537da480dcc36e61af9db5885316cb85f1c97ae9cd2e9e7",
+          "bytes": 9395876
         }
       ]
     },
