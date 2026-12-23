@@ -33,6 +33,8 @@ export interface GunLook {
   readonly mark: number;
   /** A faction id; empty for the gun's own colours. */
   readonly skin: string;
+  /** Wears a silencer (`silencers.ts`). */
+  readonly silenced?: boolean;
 }
 export const PLAIN_LOOK: GunLook = Object.freeze({ mark: 0, skin: "" });
 
@@ -46,10 +48,15 @@ export const isGunLook = (definitionId: string, { mark, skin }: GunLook) =>
   (mark === 0 || (GUN_MARKS as readonly number[]).includes(mark)) &&
   (skin === "" || (gunSkins(definitionId) as readonly string[]).includes(skin));
 
-/** A look as text, such as `2.riftjack`; empty for a gun drawn as it always was. */
-export function gunLookKey({ mark, skin }: GunLook) {
+const SILENCED = "quiet";
+/** A look as text, such as `2.riftjack` or `3..quiet`; empty for a gun drawn as it always was. */
+export function gunLookKey({ mark, skin, silenced }: GunLook) {
   const m = mark || PLAIN_MARK;
-  return m === PLAIN_MARK && !skin ? "" : `${m}.${skin}`;
+  return silenced
+    ? `${m}.${skin}.${SILENCED}`
+    : m === PLAIN_MARK && !skin
+      ? ""
+      : `${m}.${skin}`;
 }
 /** What the item card says about a look: "Mk 2" and whose colours it wears. */
 export const gunLookText = (look: { mark?: number; skin?: string }) => ({
@@ -57,8 +64,14 @@ export const gunLookText = (look: { mark?: number; skin?: string }) => ({
   colours: look.skin ? (GUN_SKIN_NAMES[look.skin as GunSkin] ?? "") : "",
 });
 export function readGunLook(key: string | undefined): GunLook {
-  const [mark, skin = ""] = (key ?? "").split(".");
-  return key ? { mark: Number(mark), skin } : PLAIN_LOOK;
+  const [mark, skin = "", part] = (key ?? "").split(".");
+  return key
+    ? {
+        mark: Number(mark),
+        skin,
+        ...(part === SILENCED && { silenced: true }),
+      }
+    : PLAIN_LOOK;
 }
 /** Equipment documents carry the look of the gun in the hand beside its id, under this name. */
 export const HAND_LOOK = "hand:look";

@@ -498,6 +498,7 @@ import {
 import * as inventory from "./inventory";
 import * as inventoryOperations from "./inventory-operations";
 import * as inventoryConsumables from "./inventory-consumables";
+import { fitSilencer } from "./silencers";
 import * as inventoryLiquids from "./inventory-liquids";
 import {
   shipCargoContainer,
@@ -2291,6 +2292,16 @@ export const useInventoryItem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(inventoryConsumables.useInventoryItem), true),
+);
+/** Put a silencer on a gun; an empty `silencerId` takes the one it has off. */
+export const fitGunSilencer = db.reducer(
+  {
+    gunId: t.string(),
+    silencerId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(fitSilencer), true),
 );
 /** Additive (#470): stop the player's own running medkit use. The medkit is kept. */
 export const cancelMedkitUse = db.reducer(

@@ -120,6 +120,7 @@ test(
         // An older weapon has no marks and no skins.
         mark: 0,
         skin: "",
+        silenced: false,
       },
     ]);
     const bob = world.connectDevPlayer("bob-rolls");

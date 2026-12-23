@@ -5,7 +5,7 @@ import type {
 } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
 import { findCrewItem } from "@sidereal/content/crew-items";
-import { weaponFeelId } from "@sidereal/content/weapon-feel";
+import { heardWeapon, weaponFeelId } from "@sidereal/content/weapon-feel";
 import { weaponSound } from "@sidereal/content/weapon-sound";
 import {
   splitProfile,
@@ -42,6 +42,11 @@ function sendsHandling(s: SceneState, heldItem?: string | null) {
   if (!s.weaponAudio || !s.interior || s.eva) return false;
   const item = findCrewItem(heldItem);
   return !!item && !!weaponFeelId(item);
+}
+/** The weapon in the player's hand as it sounds: with a silencer on it, another one. */
+function ownWeapon(s: SceneState, { weaponDefinitionId: id }: Feedback) {
+  const item = id ? findCrewItem(s.heldItem) : undefined;
+  return id && item ? heardWeapon(item, id) : id;
 }
 const quick = new Set(["pistol", "heavy-pistol", "smg"]);
 /** Reload steps at the times the hand moves the magazine, cell or shell (crew-reload-hand.ts). */
@@ -386,7 +391,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       }),
     );
     // Prepare the weapon in hand, and again where the way it rings changes.
-    const hand = meta.weaponDefinitionId ?? "";
+    const hand = ownWeapon(s, meta) ?? "";
     const where = !!eva;
     if (hand !== armed || where !== armedOutside) {
       if (hand !== armed) {
@@ -629,7 +634,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
           audio.weapon({
             kind: "part",
             part: "dry",
-            profile: weaponProfileOf(meta.weaponDefinitionId),
+            profile: weaponProfileOf(ownWeapon(s, meta)),
             characterId: s.selfCharacterId,
           });
       } else play(empty ? "empty" : "error");
@@ -645,9 +650,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       audio.weapon({
         kind: "shot",
         profile: weaponProfileOf(
-          meta.weaponDefinitionId ??
-            findCrewItem(s.heldItem)?.id ??
-            s.combat.itemId,
+          ownWeapon(s, meta) ?? findCrewItem(s.heldItem)?.id ?? s.combat.itemId,
         ),
         characterId: s.selfCharacterId,
       });
@@ -677,7 +680,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
         audio.weapon({
           kind: "part",
           part: "equip",
-          profile: weaponProfileOf(meta.weaponDefinitionId),
+          profile: weaponProfileOf(ownWeapon(s, meta)),
           characterId: s.selfCharacterId,
         });
     }

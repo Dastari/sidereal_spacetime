@@ -23,6 +23,9 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { bindPoseEquipment } from "./pose-anchors";
 import { crewStudyItem, crewStudyUrl } from "@sidereal/content/crew-study";
+import { silencerModel } from "@sidereal/content/item-models";
+import { readGunLook } from "@sidereal/content/gun-looks";
+import { attachSilencer } from "./silencer";
 import { handheldPalette, styleHandheld } from "./handheld-style";
 import { paintGunPattern } from "./gun-pattern";
 import { studyMaterials } from "../crew/crew-study-materials";
@@ -54,18 +57,35 @@ export async function createVoxelItemVisual(
   const item = crewItem(itemId);
   const studyItem = crewStudyItem(item);
   if (!studyItem) throw new Error(`No model for ${item.id}`);
-  const container = await SceneLoader.LoadAssetContainerAsync(
-    "",
-    options.source ?? crewStudyUrl(studyItem.files[options.lod ?? "lod0"].file),
-    scene,
-    undefined,
-    ".glb",
-  );
-  for (const material of container.materials)
+  const lod = options.lod ?? "lod0",
+    fitted = readGunLook(item.look).silenced
+      ? silencerModel(item.id)
+      : undefined;
+  const [container, silencer] = await Promise.all([
+    SceneLoader.LoadAssetContainerAsync(
+      "",
+      options.source ?? crewStudyUrl(studyItem.files[lod].file),
+      scene,
+      undefined,
+      ".glb",
+    ),
+    fitted
+      ? SceneLoader.LoadAssetContainerAsync(
+          "",
+          lod === "lod0" ? fitted.near : fitted.far,
+          scene,
+          undefined,
+          ".glb",
+        )
+      : undefined,
+  ]);
+  const materials = [...container.materials, ...(silencer?.materials ?? [])];
+  for (const material of materials)
     if (material instanceof PBRMaterial)
       setPbrLightBudget(material, GAME_PBR_LIGHT_LIMIT);
   const registry = studyMaterials(
-    container.materials,
+    materials,
+    // A silencer wears the colours of the gun.
     handheldPalette(item, item.look ? studyItem.palette : undefined),
     studyItem.families,
   );
@@ -85,6 +105,8 @@ export async function createVoxelItemVisual(
       node.rotationQuaternion = Quaternion.Identity();
     }
   for (const node of container.rootNodes) node.parent = root;
+  // Shots leave from its tip.
+  const tip = silencer && attachSilencer(container, silencer);
   const imported = container.rootNodes[0];
   // Some compact props use one hand for carry and two for close poses.
   // The active study clip's supportIK windows own contact, including release.
@@ -115,9 +137,9 @@ export async function createVoxelItemVisual(
   const poseItem = item.poseProfile ? toEquipmentPoseItem(item) : undefined;
   let disposed = false;
   const socketWorld = (name: CrewItemSocketName) => {
-    const node = container.transformNodes.find(
-      (node) => node.name === `socket.${name}`,
-    );
+    const node =
+      (name === "muzzle" && tip) ||
+      container.transformNodes.find((node) => node.name === `socket.${name}`);
     if (disposed || !node) return undefined;
     const world = node.computeWorldMatrix(true);
     return {
@@ -163,6 +185,7 @@ export async function createVoxelItemVisual(
       if (disposed) return;
       disposed = true;
       if (sightObserver) scene.onBeforeRenderObservable.remove(sightObserver);
+      silencer?.dispose();
       container.dispose();
       root.dispose();
     },

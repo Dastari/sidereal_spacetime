@@ -18,6 +18,7 @@ import { provision } from "./provisions";
 import { REPAIR_PART_PRICE, shipPartPrice } from "./goods-prices";
 import { SHIP_AMMO_DEFINITIONS, shipAmmoPrice } from "./ship-ammunition";
 import { shipPart } from "./ship-part-items";
+import { silencerItem, SILENCERS } from "./silencers";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS, weaponMode } from "./weapons";
 
@@ -41,6 +42,7 @@ export type ShopGoods =
   | "eva"
   | "bag"
   | "ammo"
+  | "gun-part"
   | "medical"
   | "tool"
   | "utility"
@@ -169,6 +171,7 @@ export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
   if (SHIP_AMMO.has(d.id)) return "ship-ammo";
   if (REPAIR_STOCK_ITEM_IDS.includes(d.id)) return "repair";
   if (AMMO_ITEM_IDS.includes(d.id) || d.id === "power-cell") return "ammo";
+  if (silencerItem(d.id)) return "gun-part";
   if (d.category === "weapon") {
     const weapon = LAB_WEAPONS[d.id];
     const mode = weapon && weaponMode(weapon);
@@ -201,6 +204,7 @@ const FIXED_PRICE: Readonly<Record<string, number>> = {
   medgun: 380,
   "resource-canister": 60,
   "patch-kit": 45,
+  ...Object.fromEntries(SILENCERS.map(({ id, price }) => [id, price])),
   // Twice their value in the recipe list (#750), so making them is worth it.
   "iron-ingot": 4,
   "copper-cathode": 4,
@@ -249,6 +253,7 @@ const FULL_STOCK: Readonly<Record<ShopGoods, number>> = {
   eva: 3,
   bag: 3,
   ammo: 40,
+  "gun-part": 3,
   medical: 12,
   tool: 5,
   utility: 5,
@@ -417,6 +422,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
       { section: "Heavy", goods: ["heavy"], maxLevel: 10 },
       { section: "Melee and thrown", goods: ["melee", "thrown"], maxLevel: 10 },
       { section: "Ammunition", goods: ["ammo"] },
+      { section: "Gun parts", goods: ["gun-part"] },
     ],
     markup: 1,
   },
@@ -550,6 +556,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
         goods: ["sidearm", "rifle", "close", "heavy"],
       },
       { section: "Ammunition", goods: ["ammo"] },
+      { section: "Gun parts", goods: ["gun-part"] },
     ],
     markup: 1.1,
   },

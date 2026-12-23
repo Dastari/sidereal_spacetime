@@ -6,6 +6,7 @@ import { CREW_STUDY_SCALE } from "@sidereal/content/crew-study";
 import type { ItemModel } from "@sidereal/content/item-models";
 import { fitStudyHeldProp, studyHandScale } from "./crew/voxel-held-item";
 import { studyMaterials } from "./crew/crew-study-materials";
+import { attachSilencer } from "./equipment/silencer";
 import { paintGunPattern } from "./equipment/gun-pattern";
 import { handheldPalette, styleHandheld } from "./equipment/handheld-style";
 
@@ -18,10 +19,12 @@ export function placeItemModel(
   asset: AssetContainer,
   model: ItemModel,
   crewItemId?: string,
+  /** The loaded file of `model.silencer`, for a gun that wears one. */
+  silencer?: AssetContainer,
 ) {
   const crewItem = findCrewItem(crewItemId);
   studyMaterials(
-    asset.materials,
+    [...asset.materials, ...(silencer?.materials ?? [])],
     crewItem &&
       handheldPalette(
         crewItem,
@@ -37,6 +40,10 @@ export function placeItemModel(
   }
   const root = new TransformNode("item-model", scene);
   for (const node of asset.rootNodes) node.parent = root;
+  if (silencer) {
+    attachSilencer(asset, silencer);
+    root.onDisposeObservable.addOnce(() => silencer.dispose());
+  }
   if (crewItem) {
     fitStudyHeldProp(root, crewArmedClass(crewItem), studyHandScale(crewItem));
     root.scaling.scaleInPlace(CREW_STUDY_SCALE);

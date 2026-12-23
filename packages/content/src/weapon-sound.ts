@@ -5,6 +5,7 @@ import {
   militaryGunReload,
   type GunItem,
 } from "./military-guns";
+import { SILENCED_GUN_IDS, silencedId } from "./silencers";
 import type { WeaponDamage, WeaponFamily } from "./weapon-feel";
 
 /** Families that have a recorded suppressed shot. */
@@ -103,6 +104,25 @@ export const WEAPON_SOUNDS: Readonly<Record<string, WeaponSound>> = {
   },
 };
 
+/** The same guns with a silencer on, by `silencedId`. */
+const WITH_SILENCER: Readonly<Record<string, WeaponSound>> = Object.fromEntries(
+  SILENCED_GUN_IDS.map((id) => {
+    const { profile, ...own } = WEAPON_SOUNDS[id];
+    return [
+      silencedId(id),
+      {
+        ...own,
+        profile: profile as `ballistic.${SuppressedFamily}`,
+        suppressed: true,
+      },
+    ];
+  }),
+);
 export function weaponSound(id: string | null | undefined) {
-  return id && Object.hasOwn(WEAPON_SOUNDS, id) ? WEAPON_SOUNDS[id] : undefined;
+  if (!id) return undefined;
+  return Object.hasOwn(WEAPON_SOUNDS, id)
+    ? WEAPON_SOUNDS[id]
+    : Object.hasOwn(WITH_SILENCER, id)
+      ? WITH_SILENCER[id]
+      : undefined;
 }

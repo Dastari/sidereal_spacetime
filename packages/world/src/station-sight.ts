@@ -7,6 +7,7 @@
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { GUN_ITEMS } from "@sidereal/content/gun-items";
+import { silencerFor } from "@sidereal/content/silencers";
 import type { PrefabBeamModel } from "@sidereal/sim/prefab-beam";
 import {
   beamAround,
@@ -38,6 +39,7 @@ import {
 import { aimIsFresh } from "@sidereal/sim/combat";
 import { activeCharacterFor } from "./active-character";
 import { bodyInStance } from "./crew-stance";
+import { hasSilencer } from "./gun-looks";
 import { stationPassages } from "./station-passages";
 import { stationPower } from "./station-power";
 import { stationPlaceOf } from "./station-visit";
@@ -56,7 +58,20 @@ const SHOT_SHOWS_MS = 1_000;
 const SILENCED: ReadonlySet<string> = new Set(
   GUN_ITEMS.filter(({ silenced }) => silenced).map(({ id }) => id),
 );
-export const isSilenced = (definitionId: string) => SILENCED.has(definitionId);
+/** Is the gun this person fires a quiet one: made that way, or with a silencer on it? */
+export const firesQuietly = (
+  ctx: Context,
+  characterId: string,
+  definitionId: string,
+) =>
+  SILENCED.has(definitionId) ||
+  (!!silencerFor(definitionId) &&
+    [...ctx.db.inventoryItem.by_character.filter(characterId)].some(
+      (item) =>
+        item.equipmentSlot === "hand" &&
+        item.definitionId === definitionId &&
+        hasSilencer(ctx.db, item),
+    ));
 const nowMs = (ctx: Context) =>
   Number(ctx.timestamp.microsSinceUnixEpoch) / 1000;
 const mm = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -91,7 +106,7 @@ export function conductOf(
     dark,
     ...(shot?.shotMicros &&
       now - shot.shotMicros < BigInt(SHOT_SHOWS_MS) * 1000n && {
-        fired: isSilenced(shot.definitionId)
+        fired: firesQuietly(ctx, body.id, shot.definitionId)
           ? ("quiet" as const)
           : ("loud" as const),
       }),
