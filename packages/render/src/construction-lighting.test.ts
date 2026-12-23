@@ -8,6 +8,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createConstructionLighting } from "./construction-instance";
+import { registerOwnedShadowCasterBank } from "./shadow-transform-refresh";
 
 test("construction shadow depth covers full casters independently of camera zoom", () => {
   const engine = new NullEngine(),
@@ -227,6 +228,52 @@ test("stationary construction shadow map uses RENDER_ONCE and refreshes on caste
     expect(reset.mock.calls.length).toBe(afterReplace + 1);
     frame();
     expect(reset.mock.calls.length).toBe(afterReplace + 1);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("an unseen actor part that moves neither redraws the shadow nor shifts its projection", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.activeCamera = new FreeCamera("camera", new Vector3(0, 5, -10), scene);
+  const ship = new TransformNode("ship", scene);
+  const hull = CreateBox("hull", { size: 10 }, scene);
+  hull.parent = ship;
+  registerOwnedShadowCasterBank(ship, [hull]);
+  const pack = CreateBox("pack", {}, scene);
+  pack.setEnabled(false);
+  const lighting = createConstructionLighting(scene, [hull]);
+  lighting.addActor([pack]);
+  const shadow = lighting.primaryLight.getShadowGenerator() as ShadowGenerator;
+  const reset = vi.spyOn(shadow.getShadowMap()!, "resetRefreshCounter");
+  const frame = () => {
+    scene.incrementRenderId();
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    return shadow.getTransformMatrix().clone();
+  };
+  try {
+    const first = frame();
+    const drawn = reset.mock.calls.length;
+    // Far outside the hull: a projection fitted to it would differ.
+    pack.position.x = 40;
+    expect(frame().equals(first)).toBe(true);
+    expect(reset).toHaveBeenCalledTimes(drawn);
+    // Drawn again for the hull: now the hidden part is covered at its new place.
+    ship.position.y = 1;
+    const second = frame();
+    expect(reset).toHaveBeenCalledTimes(drawn + 1);
+    expect(second.equals(first)).toBe(false);
+    expect(pack.getBoundingInfo().boundingBox.centerWorld.x).toBeCloseTo(40);
+    // Its appearance redraws, and from then on its movement does.
+    pack.setEnabled(true);
+    frame();
+    expect(reset).toHaveBeenCalledTimes(drawn + 2);
+    pack.position.x = 30;
+    frame();
+    expect(reset).toHaveBeenCalledTimes(drawn + 3);
+    expect(pack.getBoundingInfo().boundingBox.centerWorld.x).toBeCloseTo(30);
   } finally {
     scene.dispose();
     engine.dispose();

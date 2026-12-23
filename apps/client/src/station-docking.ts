@@ -156,7 +156,8 @@ export function stationDockingScene(
       row.state !== "assigned",
   );
   const status = traffic(db, host.stationId, shipId);
-  const within = inside || !!visit;
+  const within = inside || !!visit,
+    hatches = hatchesOf(db, host.stationId);
   return {
     revision: [
       host.stationId,
@@ -166,6 +167,7 @@ export function stationDockingScene(
       ...[...db.visibleStationBerths.iter()].map(
         (row) => row.key + row.state + row.revision,
       ),
+      ...hatches.map((row) => row.berthId + row.phase + row.revision),
     ].join("|"),
     stationId: host.stationId,
     plan,
@@ -178,11 +180,17 @@ export function stationDockingScene(
       collarM,
       shiftM,
     })),
+    hatches: hatches.map(({ berthId, phase }) => ({ berthId, phase })),
     cargo: cargoOf(db, host.stationId),
     inside: within,
     berths: visit ? berthsForWalker(db, host, plan) : undefined,
   };
 }
+
+const hatchesOf = (db: Db, stationId: string) =>
+  [...db.visibleStationHatches.iter()].filter(
+    (row) => row.stationId === stationId,
+  );
 
 let walked: { key: string; berths: BerthPassages } | undefined;
 /** Collars and ships in the bays for the player's own steps, by the rule the server walks by. */
@@ -234,8 +242,14 @@ function berthsForWalker(db: Db, host: Host, plan: StationPlan) {
       open,
     });
   }
-  const key = keys.join("|");
-  if (walked?.key !== key) walked = { key, berths: berthPassages(plan, held) };
+  const airlocks = new Set(
+    hatchesOf(db, host.stationId)
+      .filter(({ phase }) => phase === "open")
+      .map(({ berthId }) => berthId),
+  );
+  const key = [...keys, "/", ...[...airlocks].sort()].join("|");
+  if (walked?.key !== key)
+    walked = { key, berths: berthPassages(plan, held, airlocks) };
   return walked.berths;
 }
 
@@ -274,10 +288,15 @@ function freeBerths(
   return offers;
 }
 
-/** The ship is held at a berth: people walk across, so no other way over is offered. */
+/** The ship is held where people walk across, so no other way over is offered. */
 export function atStationBerth(db: Db): boolean {
-  const phase = around(db)?.claim?.phase;
-  return !!phase && berthHoldsShip(phase);
+  const near = around(db),
+    claim = near?.claim;
+  return (
+    !!claim &&
+    berthHoldsShip(claim.phase) &&
+    near.plan.berths.find(({ id }) => id === claim.berthId)?.kind !== "cargo"
+  );
 }
 
 /** The pilot's crates at the cargo bay that holds the ship. */
