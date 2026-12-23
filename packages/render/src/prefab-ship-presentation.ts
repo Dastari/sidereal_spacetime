@@ -13,6 +13,8 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { helmDetail } from "./prefab-ship/helm-detail";
+import { createShipShutters } from "./prefab-ship/shutters";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -432,9 +434,24 @@ export async function loadPrefabShipPresentation(
         0,
       ),
     );
+    const shutters = createShipShutters(
+      view.root,
+      SHIP_THEMES[doc.theme].slots,
+      (meshes) => {
+        rig.include(meshes);
+        for (const { material } of meshes)
+          if (material instanceof PBRMaterial)
+            material.directIntensity = GAME_SHIP_DIRECT;
+      },
+    );
+    cleanups.push(() => shutters.dispose());
     const handle: PrefabShipViewHandle = {
-      updateSystems: (state, now, reduced) =>
-        systems(state, now, reduced, interior),
+      updateSystems(state, now, reduced) {
+        const changed = systems(state, now, reduced, interior);
+        // The panes belong to the view from outside.
+        if (!interior) shutters.update(controls.dark ?? 0);
+        return changed;
+      },
       darkRooms: () => controls.darkRooms ?? 0,
       setFlightScale: detail?.update,
       setDormant(dormant) {
