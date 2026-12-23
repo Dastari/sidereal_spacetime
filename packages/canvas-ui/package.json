@@ -15,6 +15,7 @@
     "./ship-systems": "./src/ship-systems.ts",
     "./entry": "./src/entry.ts",
     "./training": "./src/training.ts",
+    "./training-retry": "./src/training-retry.ts",
     "./service-window": "./src/service-window.ts",
     "./shop-parts": "./src/shop-parts.ts",
     "./shop-window": "./src/shop-window.ts",

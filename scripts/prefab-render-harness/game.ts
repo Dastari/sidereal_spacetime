@@ -23,6 +23,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { visitorRooms } from "./visitor-rooms";
 import { createPerformanceProbe } from "./performance-probe";
+import { sceneSurface } from "../../packages/canvas-ui/src/scene-surface";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { createDiagnosticsUI } from "../../packages/canvas-ui/src/diagnostics";
 
@@ -462,7 +463,7 @@ async function main() {
     const overlay = document.createElement("canvas");
     overlay.style.cssText = "position:fixed;inset:0;width:100%;height:100%";
     document.body.appendChild(overlay);
-    const ui = new CanvasUI(overlay, scene!);
+    const ui = new CanvasUI(overlay, sceneSurface(scene!));
     const panel = createDiagnosticsUI(
       ui,
       (enabled) => world.getDiagnostics(enabled),

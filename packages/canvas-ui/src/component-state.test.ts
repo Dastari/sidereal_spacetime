@@ -28,6 +28,7 @@ vi.mock("@babylonjs/core/Layers/layer", () => ({
   },
 }));
 import { CanvasUI } from "./toolkit";
+import { sceneSurface } from "./scene-surface";
 import { uiTheme } from "@sidereal/ui/theme";
 import {
   canvasControlState,
@@ -63,7 +64,7 @@ test("repainted pending state prevents a held pointer from invoking a stale acti
   };
   const ui = new CanvasUI(
     canvas as unknown as HTMLCanvasElement,
-    scene as never,
+    sceneSurface(scene as never),
   );
   const action = vi.fn(),
     rect = { x: 0, y: 0, w: 120, h: 44 };

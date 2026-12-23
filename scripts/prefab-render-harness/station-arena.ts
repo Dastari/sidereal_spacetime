@@ -43,6 +43,8 @@ interface Press {
 async function main() {
   const { createWorld } = await import("@sidereal/render");
   const { CanvasUI } = await import("../../packages/canvas-ui/src/toolkit");
+  const { sceneSurface } =
+    await import("../../packages/canvas-ui/src/scene-surface");
   const { drawText } =
     await import("../../packages/canvas-ui/src/kit/display/text");
   const { drawStationWayNotice } =
@@ -87,7 +89,7 @@ async function main() {
     blocksCameraInput: () => !zooming,
     onLoadError: (m) => (failed = m),
     onScene: (scene) => {
-      ui = new CanvasUI(canvas, scene);
+      ui = new CanvasUI(canvas, sceneSurface(scene));
       counts = new SceneInstrumentation(scene);
     },
   });
