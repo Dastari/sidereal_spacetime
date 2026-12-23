@@ -1,3 +1,5 @@
+import { createContextNotice } from "../../context-notice";
+import { drawButton } from "../display/button";
 import { drawSpecimens, type KitPage } from "../gallery-page";
 import { createActivityFeed, type FeedEvent } from "./activity-feed";
 import { crew, crewNames, sequence } from "./fixtures";
@@ -120,6 +122,8 @@ export const feedPage: KitPage = {
     const wide = createLeaderboard(ui, "salvage-wide", {
       label: "Top salvage crews",
     });
+    const passing = createContextNotice(ui);
+    let hatch = true;
     const next = sequence(4);
     let score = 184_200;
     const entries: LeaderboardEntry[] = Array.from({ length: 240 }, (_, i) => {
@@ -213,6 +217,33 @@ export const feedPage: KitPage = {
             wide: true,
             draw: (r) => {
               wide.draw(r, { entries: entries.slice(0, 8), own: "r2" });
+            },
+          },
+          {
+            label: "Notice that goes away after five seconds",
+            height: 130,
+            draw: (r) => {
+              passing.draw(
+                hatch
+                  ? {
+                      title: "Outer hatch open",
+                      lines: ["Walk out, or use the panel to go back in."],
+                      seconds: 5,
+                    }
+                  : undefined,
+                r,
+              );
+              if (!hatch) ui.wake(1);
+              hatch = true;
+              drawButton(
+                ui,
+                "notice-again",
+                "Show again",
+                { x: r.x, y: r.y + 86, w: 130, h: 36 },
+                () => {
+                  hatch = false;
+                },
+              );
             },
           },
         ],

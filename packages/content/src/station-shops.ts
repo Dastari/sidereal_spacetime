@@ -119,7 +119,8 @@ const isShopModel = (d: InventoryDefinition) =>
 
 /** What kind of goods an item is. Undefined: no shop carries it. */
 export function shopGoods(d: InventoryDefinition): ShopGoods | undefined {
-  if (RETIRED(d)) return undefined;
+  // A faction hands its uniforms out to its own people.
+  if (RETIRED(d) || arsenalPart(d)?.issue) return undefined;
   const wearable = d.wardrobeId ? crewWardrobeItem(d.wardrobeId) : undefined;
   if (wearable)
     // Armour that also seals stays armour; the EVA shop has the suits made for it.

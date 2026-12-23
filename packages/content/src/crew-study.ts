@@ -7,6 +7,7 @@ import guns2 from "./military-guns-r002.catalog.json";
 import legends from "./legendary-guns.catalog.json";
 import looks from "./gun-looks.catalog.json";
 import { PLAIN_MARK, readGunLook } from "./gun-looks";
+import uniques from "./faction-uniques.catalog.json";
 import type { WeaponLights } from "./weapon-lights";
 import evaPack from "./crew-eva-pack.catalog.json";
 import fieldItems from "./field-items.catalog.json";
@@ -72,6 +73,23 @@ export const MILITARY_GUN_CATALOG = {
   items: { ...guns.items, ...guns2.items },
 };
 export const LEGENDARY_GUN_CATALOG = legends;
+/** Colours and light keys are listed once in the file: a faction shares the first, a weapon class the second. */
+export const FACTION_UNIQUE_CATALOG = {
+  revision: uniques.revision,
+  items: Object.fromEntries(
+    Object.entries(uniques.items).map(([id, item]) => [
+      id,
+      {
+        ...item,
+        ownColours: true,
+        families: uniques.families,
+        palette:
+          uniques.palettes[item.palette as keyof typeof uniques.palettes],
+        lights: uniques.lights[item.lights] as unknown as WeaponLights,
+      },
+    ]),
+  ),
+};
 /** Game-owned parts beside the pinned study, each with a revision of its own. Provisional. */
 export const CREW_EVA_PACK = evaPack;
 /** The same helmets with a visor that opens. */
@@ -93,6 +111,7 @@ export const CREW_STUDY = {
     ...guns.items,
     ...guns2.items,
     ...legends.items,
+    ...FACTION_UNIQUE_CATALOG.items,
     ...fieldItems.items,
   },
   parts: {
@@ -149,7 +168,7 @@ export const CREW_FIRST_ANIMS_URL = `/assets/crew/${anims.first.revision}/${anim
 const GUN_CATALOGS: readonly {
   revision: string;
   items: Record<string, { files: Record<string, StudyFile> }>;
-}[] = [guns, guns2, legends];
+}[] = [guns, guns2, legends, uniques];
 const LOOK_MODELS: Readonly<
   Record<string, Readonly<Record<string, Record<string, StudyFile>>>>
 > = looks.models;

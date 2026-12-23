@@ -1,9 +1,11 @@
+import { factionUnique } from "./faction-uniques";
 import { FACTORY_PROFILES, refineryRuns } from "./factory";
 import {
   INVENTORY_DEFINITIONS,
   REPAIR_STOCK_ITEM_IDS,
   type InventoryDefinition,
 } from "./inventory";
+import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
@@ -392,6 +394,10 @@ export function manufacturingCatalog() {
     );
   }
   for (const item of INVENTORY_DEFINITIONS) {
+    // Ore and metal are products already, with recipes of their own.
+    if (FACTORY_GOODS_IDS.includes(item.id)) continue;
+    // A Unique has one source, and it is not a factory.
+    if (factionUnique(item.id)) continue;
     // A crated ship part is the ship component below, not a second product.
     if (shipPart(item.id)) continue;
     // A production run makes a box of ammunition. The item itself is still

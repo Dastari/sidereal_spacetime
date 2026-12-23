@@ -5,6 +5,7 @@ import {
   gunCarriers,
   type GunFaction,
 } from "./faction-guns";
+import { UNIQUE_FACTIONS } from "./faction-uniques";
 import {
   GUN_SKINS,
   gunLookKey,
@@ -33,6 +34,16 @@ describe("faction guns", () => {
           `${faction} ${kind}`,
         ).toBe(kind);
     }
+  });
+  it("is the table the faction Uniques are made from", () => {
+    expect(Object.keys(UNIQUE_FACTIONS).sort()).toEqual([...factions].sort());
+    for (const faction of factions)
+      expect(
+        Object.keys(UNIQUE_FACTIONS[faction].guns)
+          .map((gun) => `${gun}-ballistic`)
+          .sort(),
+        faction,
+      ).toEqual(Object.values(FACTION_GUNS[faction]).sort());
   });
   it("uses every military gun, and no two factions carry the same set", () => {
     for (const { id } of MILITARY_GUNS)

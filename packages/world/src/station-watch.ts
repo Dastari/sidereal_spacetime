@@ -1,0 +1,377 @@
+/**
+ * The Common Watch on stations (server side of `@sidereal/sim/station-watch`):
+ * who attacked somebody, who is warned, who sees the patrol, and the patrol's
+ * own step. Its drones are `station_drone` rows on a floor of their own; shots
+ * at them and what players see of them go through drones.ts.
+ */
+import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import type world from "./index";
+import { WATCH_BEATS, type WatchBeat } from "@sidereal/content/station-watch";
+import {
+  DRONE_STEP_MS,
+  DRONE_WRECK_MS,
+  newDrone,
+  type DroneType,
+} from "@sidereal/sim/drones";
+import {
+  compileBeat,
+  NO_CASE,
+  stepPatrol,
+  WATCH_DEFENCE_MS,
+  WATCH_RETURN_MS,
+  watchCalms,
+  watchHarm,
+  type WatchCase,
+  type WatchStage,
+} from "@sidereal/sim/station-watch";
+import {
+  stationToWing,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
+import { isDead } from "./combat-damage";
+import {
+  arenaAround,
+  changed,
+  fieldsOf,
+  stateOf,
+  writeStep,
+  type Arena,
+  type DroneRow,
+} from "./drones";
+import {
+  stationPeople,
+  stationPlaceOf,
+  stationSight,
+  stationStructureOf,
+} from "./station-visit";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type PersonRow = NonNullable<
+  ReturnType<Context["db"]["watchPerson"]["characterId"]["find"]>
+>;
+interface Floor extends Arena {
+  beat: WatchBeat;
+}
+
+const MARK = "/watch:";
+const nowMs = (ctx: Context) =>
+  Number(ctx.timestamp.microsSinceUnixEpoch) / 1000;
+/** Who sees the patrol is looked up this often. The time of the last look is not
+ * a row, so that a hall nobody looks at costs no writes. If it is lost, the next
+ * step looks again. */
+const LOOK_MS = 300;
+const looked = new Map<string, number>();
+
+const floors = new WeakMap<CompiledStation, Floor[]>();
+function floorsOf(station: CompiledStation) {
+  let list = floors.get(station);
+  if (!list) {
+    const beats = Object.hasOwn(WATCH_BEATS, station.plan.id)
+      ? WATCH_BEATS[station.plan.id]!
+      : [];
+    list = beats
+      // A plan may have changed since the beat was written.
+      .filter((b) =>
+        b.rooms.every((id) => station.rooms.get(id)?.deck === b.deck),
+      )
+      .map((beat) => ({
+        beat,
+        model: compileBeat(station, beat),
+        wing: station.plan.wings.find(({ id }) => id === beat.wing)!,
+      }));
+    floors.set(station, list);
+  }
+  return list;
+}
+const keyOf = (stationId: string, beat: WatchBeat) =>
+  stationId + MARK + beat.id;
+export const isWatch = (arenaId: string) => arenaId.includes(MARK);
+export const watchFloor = (station: CompiledStation, arenaId: string) =>
+  floorsOf(station).find((f) => arenaId.endsWith(MARK + f.beat.id));
+export const watchFloors = (
+  station: CompiledStation,
+  stationId: string,
+  deck: number,
+) =>
+  floorsOf(station)
+    .filter((f) => f.beat.deck === deck)
+    .map((f) => keyOf(stationId, f.beat));
+
+// ------------------------------------------------------------------- incidents
+
+const caseOf = (row: PersonRow): WatchCase => ({
+  stage: row.stage as WatchStage,
+  sinceMs: row.sinceMs,
+  harmMs: row.harmMs,
+});
+function savePerson(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+  patch: Partial<PersonRow>,
+) {
+  const old = ctx.db.watchPerson.characterId.find(characterId),
+    body = ctx.db.character.id.find(characterId);
+  if (!body) return;
+  const base: PersonRow =
+    old?.stationId === stationId
+      ? old
+      : {
+          characterId,
+          owner: body.owner,
+          stationId,
+          sees: "",
+          ...NO_CASE,
+          hurtBy: "",
+          hurtMs: 0,
+        };
+  const row = { ...base, owner: body.owner, ...patch };
+  if (!old) ctx.db.watchPerson.insert(row);
+  else if (
+    old.stationId !== stationId ||
+    !old.owner.isEqual(body.owner) ||
+    changed(old, { ...row, owner: old.owner })
+  )
+    ctx.db.watchPerson.characterId.update(row);
+}
+/** The Watch only knows what happens in front of it. */
+function onBeat(ctx: Context, characterId: string) {
+  const place = stationPlaceOf(ctx, characterId);
+  return place?.room &&
+    floorsOf(place.station).some(
+      (f) => f.beat.deck === place.deck && f.beat.rooms.includes(place.room!),
+    )
+    ? place
+    : undefined;
+}
+function charge(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+  against: "person" | "drone",
+) {
+  const row = ctx.db.watchPerson.characterId.find(characterId);
+  savePerson(
+    ctx,
+    characterId,
+    stationId,
+    watchHarm(
+      row?.stationId === stationId ? caseOf(row) : NO_CASE,
+      against,
+      nowMs(ctx),
+    ),
+  );
+}
+/** A drone of the Watch was hit. */
+export function attackedWatch(ctx: Context, characterId: string) {
+  const place = stationPlaceOf(ctx, characterId);
+  if (place) charge(ctx, characterId, place.stationId, "drone");
+}
+/** One person did damage to another. Call it for every hit that hurt. */
+export function attackedPerson(
+  ctx: Context,
+  attackerId: string,
+  victimId: string,
+) {
+  if (attackerId === victimId || !ctx.db.watchPerson) return;
+  const place = onBeat(ctx, attackerId) ?? onBeat(ctx, victimId);
+  // The arena has rules of its own.
+  if (!place || arenaAround(ctx, attackerId)) return;
+  const now = nowMs(ctx),
+    { stationId } = place;
+  const recent = (id: string, by: string) => {
+    const row = ctx.db.watchPerson.characterId.find(id);
+    return row?.stationId === stationId &&
+      row.hurtBy === by &&
+      now - row.hurtMs < WATCH_DEFENCE_MS
+      ? row
+      : undefined;
+  };
+  // Whoever was hit first is defending themselves.
+  if (recent(attackerId, victimId)) return;
+  const running = recent(victimId, attackerId);
+  if (!running || now - running.hurtMs > 1_000)
+    savePerson(ctx, victimId, stationId, { hurtBy: attackerId, hurtMs: now });
+  charge(ctx, attackerId, stationId, "person");
+}
+export function leaveWatch(ctx: Context, characterId: string) {
+  ctx.db.watchPerson?.characterId.delete(characterId);
+}
+
+// ------------------------------------------------------------------------ step
+
+/** Once per world step for a station with people on it. */
+export function stepStationWatch(ctx: Context, stationId: string) {
+  const station = stationStructureOf(ctx, stationId);
+  if (!station || !ctx.db.watchPerson) return;
+  for (const floor of floorsOf(station))
+    stepFloor(ctx, stationId, station, floor);
+}
+function stepFloor(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  floor: Floor,
+) {
+  const { beat, model, wing } = floor,
+    arenaId = keyOf(stationId, beat),
+    now = nowMs(ctx);
+  let open = ctx.db.droneArena.arenaId.find(arenaId);
+  if (!open)
+    open = ctx.db.droneArena.insert({
+      arenaId,
+      stationId,
+      roomId: beat.rooms[0]!,
+      deck: beat.deck,
+      steppedMs: 0,
+      usedMs: now,
+      sent: 0,
+      revision: 1n,
+    });
+  const since = now - open.steppedMs;
+  // The world steps twice as often as drones do.
+  if (since < DRONE_STEP_MS - 5) return;
+  const last = looked.get(arenaId) ?? 0;
+  if (now >= last + LOOK_MS || now < last) {
+    looked.set(arenaId, now);
+    look(ctx, stationId, station, beat);
+  }
+
+  const people = [...ctx.db.watchPerson.by_station.filter(stationId)];
+  // Nobody looks and nobody is wanted: the patrol waits where it is.
+  const quiet = !people.some((p) => p.stage || p.sees.includes(`,${beat.id},`));
+  const rows = [...ctx.db.stationDrone.by_arena.filter(arenaId)];
+  if (quiet && rows.length) return;
+  const sent = replace(ctx, arenaId, floor, rows, open.sent, now);
+  ctx.db.droneArena.arenaId.update({ ...open, steppedMs: now, sent });
+
+  const warned: { id: string; x: number; y: number }[] = [],
+    answered: typeof warned = [];
+  for (const row of people) {
+    if (!row.stage) continue;
+    const next = isDead(ctx, row.characterId)
+      ? NO_CASE
+      : watchCalms(caseOf(row), now);
+    savePerson(ctx, row.characterId, stationId, next);
+    const place = next.stage && onBeat(ctx, row.characterId);
+    if (
+      !place ||
+      place.stationId !== stationId ||
+      !ctx.db.character.id.find(row.characterId)?.connected ||
+      !beat.rooms.includes(place.room!)
+    )
+      continue;
+    const [x, y] = stationToWing(wing, [place.x, place.y]);
+    (next.stage === "answered" ? answered : warned).push({
+      id: row.characterId,
+      x,
+      y,
+    });
+  }
+  const step = stepPatrol(
+    model,
+    beat,
+    rows.map((r) => stateOf(r, floor)),
+    { warned, answered },
+    now,
+    // After a pause a drone still moves one ordinary step.
+    Math.min(since, 2 * DRONE_STEP_MS),
+  );
+  writeStep(ctx, rows, step, floor);
+}
+/** Who can see into the rooms of a beat, and who has gone. */
+function look(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  beat: WatchBeat,
+) {
+  const mark = `,${beat.id},`;
+  for (const p of stationPeople(ctx, stationId)) {
+    const old = ctx.db.watchPerson.characterId.find(p.body.id),
+      had = old?.stationId === stationId ? old.sees : "";
+    let now = false;
+    if (p.body.connected) {
+      const room = station.roomAt(p.deck, p.x, p.y)?.id;
+      now = !!room && beat.rooms.includes(room);
+      if (!now) {
+        const place = stationPlaceOf(ctx, p.body.id),
+          sight = place && stationSight(ctx, place);
+        now = !!sight && beat.rooms.some((id) => sight.seesRoom(id));
+      }
+    }
+    if (now === had.includes(mark)) continue;
+    savePerson(ctx, p.body.id, stationId, {
+      sees: now ? had + mark : had.replace(mark, ""),
+    });
+  }
+}
+/** Bring in the patrol, and a new drone for each one that was destroyed. */
+function replace(
+  ctx: Context,
+  arenaId: string,
+  floor: Floor,
+  rows: DroneRow[],
+  sent: number,
+  now: number,
+) {
+  const { beat, model } = floor;
+  for (const [i, type] of beat.drones.entries()) {
+    const groupId = `${arenaId}#${i}`,
+      at = rows.findIndex((r) => r.groupId === groupId),
+      old = rows[at];
+    if (
+      old &&
+      (old.intent !== "dead" ||
+        now < old.intentUntil - DRONE_WRECK_MS + WATCH_RETURN_MS)
+    )
+      continue;
+    const id = ctx.newUuidV4().toString(),
+      [x, y] = model.pads[i]!;
+    const drone = newDrone(
+      id,
+      type as DroneType,
+      beat.level,
+      { x, y },
+      { behaviour: "strafe", fire: "off", armour: 0 },
+      now,
+      parseInt(id.replace(/-/g, "").slice(0, 8), 16),
+    );
+    const row: DroneRow = {
+      ...fieldsOf(drone, floor),
+      arenaId,
+      groupId,
+      number: ++sent,
+      bornMs: now,
+      woundedMs: 0,
+      raysJson: "[]",
+      hitSequence: 0,
+    };
+    if (old) ctx.db.stationDrone.id.delete(old.id);
+    ctx.db.stationDrone.insert(row);
+    if (old) rows[at] = row;
+    else rows.push(row);
+  }
+  return sent;
+}
+
+// ------------------------------------------------------------------------ view
+
+/** What the caller may know of the Watch from where they stand. */
+export function watchSees(ctx: ReadContext) {
+  const own = [...(ctx.db.watchPerson?.by_owner.filter(ctx.sender) ?? [])].find(
+    (p) => p.sees,
+  );
+  if (!own) return undefined;
+  return {
+    floors: own.sees
+      .split(",")
+      .filter(Boolean)
+      .map((id) => own.stationId + MARK + id),
+    notice: own.stage,
+    alarm: [...ctx.db.watchPerson.by_station.filter(own.stationId)].some(
+      (p) => p.stage,
+    ),
+  };
+}

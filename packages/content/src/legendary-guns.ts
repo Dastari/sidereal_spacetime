@@ -24,6 +24,7 @@ export const LEGENDARY_GUNS: readonly GunItem[] = [
     hold: "smg",
     massKg: 2.6,
     fxProfile: "ballistic.smg",
+    silenced: true,
     art: "legendary-guns-r001",
   },
   {

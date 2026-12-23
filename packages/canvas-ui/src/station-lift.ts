@@ -140,7 +140,9 @@ export type StationWayNotice =
   | { kind: "locked" }
   | { kind: "no-power"; way: "door" | "lift" | "airlock" }
   | { kind: "gate"; reasons: readonly string[] }
-  | { kind: "gate-closed" };
+  | { kind: "gate-closed" }
+  /** The Common Watch warns this person, or answers their attack. */
+  | { kind: "watch"; stage: "warned" | "answered" };
 const REASONS: Record<string, string> = {
   "weapon-drawn": "Put your weapon away",
   wanted: "You are wanted here",
@@ -167,6 +169,14 @@ export function stationWayNotice(notice: StationWayNotice): {
       };
     case "gate-closed":
       return { title: "Gate closed", text: "Use a gate with a green arrow" };
+    case "watch":
+      return {
+        title: "Common Watch",
+        text:
+          notice.stage === "warned"
+            ? "Stop. Attack again and we return fire"
+            : "Hold your fire and we hold ours",
+      };
     case "gate":
       return {
         title: "Stop",

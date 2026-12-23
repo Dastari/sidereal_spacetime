@@ -951,6 +951,18 @@ describe("a maker's own colour and heat vent", () => {
     }
   });
 
+  it("draws a silenced shot without flame, sparks or light on the deck", () => {
+    const id = "unique.covert-palisade";
+    const loud = weaponFeel("ballistic.sniper-rifle");
+    const quiet = weaponFeel(id);
+    // The first frame, before anything has landed: only the flash counts.
+    const [a, b] = [loud, quiet].map((feel) =>
+      lightOf(film({ ...feel, smoke: { ...feel.smoke, wisps: 0 } })[0]!),
+    );
+    expect(b).toBeGreaterThan(0);
+    expect(b! / a!).toBeLessThan(0.1);
+  });
+
   it("vents once after the last shot, and again only when it has cooled", () => {
     const feel = defineLegend("legend.x", {
       base: "ballistic.smg",

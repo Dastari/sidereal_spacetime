@@ -8,6 +8,8 @@ import { BOW_HOSTS } from "./bow-fixtures";
  * a static SceneState stands the crew at the ship centre.
  *
  * Query: ?prefab=<id>&interior=1|0&inspect=1 (3/4 flight camera)&x=&y= (crew, ship metres)
+ * &visitor=1: the crew is a visitor who sees only the rooms the server would list from that place;
+ *   any other value is the owner. window.__prefabMove(x, y) walks them and answers again.
  * Sets window.__prefabReady once the world has rendered a few frames; __prefabError on failure;
  * __prefabMetrics = [{ id, meshes, drawCalls }].
  */
@@ -19,7 +21,9 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { visitorRooms } from "./visitor-rooms";
 import { createPerformanceProbe } from "./performance-probe";
+import { sceneSurface } from "../../packages/canvas-ui/src/scene-surface";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { createDiagnosticsUI } from "../../packages/canvas-ui/src/diagnostics";
 
@@ -301,6 +305,28 @@ async function main() {
       },
     });
   }
+  if (q.has("visitor")) {
+    const rooms = visitorRooms(construction, doc);
+    const answer = () => {
+      state.interiorScope =
+        q.get("visitor") === "1"
+          ? {
+              instanceId: construction.layout.id,
+              deckId: "deck-0",
+              visibleRooms: rooms(state.localX, state.localY),
+            }
+          : undefined;
+    };
+    answer();
+    Object.assign(window, {
+      __prefabMove: (x: number, y: number) => {
+        state.localX = x;
+        state.localY = y;
+        answer();
+        world.update({ ...state });
+      },
+    });
+  }
   world.update(state);
   window.__prefabWorld = world;
   // Review hook: shots can re-issue the state with extra fields (e.g. airlockCycle).
@@ -437,7 +463,7 @@ async function main() {
     const overlay = document.createElement("canvas");
     overlay.style.cssText = "position:fixed;inset:0;width:100%;height:100%";
     document.body.appendChild(overlay);
-    const ui = new CanvasUI(overlay, scene!);
+    const ui = new CanvasUI(overlay, sceneSurface(scene!));
     const panel = createDiagnosticsUI(
       ui,
       (enabled) => world.getDiagnostics(enabled),

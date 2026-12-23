@@ -20,6 +20,8 @@ export interface WeaponLights {
 export const LAMP_CHANNEL: Readonly<Record<string, string>> = {
   emit_a: "emit",
   emit_b: "emit_b",
+  /** Second lamp of a faction that has two. */
+  emit_c: "emit_c",
   heat: "heat",
 };
 export const LAMP_MAX = 4;

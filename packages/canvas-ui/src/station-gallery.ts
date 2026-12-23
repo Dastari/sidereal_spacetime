@@ -143,13 +143,15 @@ const lift: KitPage = {
         },
         {
           label: "What a closed door says",
-          height: 206,
+          height: 338,
           draw: (r) => {
             for (const [i, notice] of (
               [
                 { kind: "staff-only" },
                 { kind: "no-power", way: "door" },
                 { kind: "gate", reasons: ["weapon-drawn"] },
+                { kind: "watch", stage: "warned" },
+                { kind: "watch", stage: "answered" },
               ] as const
             ).entries())
               drawStationWayNotice(

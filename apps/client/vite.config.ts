@@ -1,4 +1,5 @@
 import { crewPublicAssets } from "../../scripts/crew-public-assets";
+import { listGameFiles } from "../../scripts/game-files";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
@@ -24,7 +25,15 @@ const config = JSON.parse(
 };
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
-  plugins: [react(), crewPublicAssets()],
+  plugins: [
+    react(),
+    crewPublicAssets(),
+    listGameFiles([
+      "/apps/client/src/game-root.ts",
+      "/render/src/character-stage.ts",
+      "/canvas-ui/src/entry-character.ts",
+    ]),
+  ],
   resolve: {
     alias: [
       {
@@ -89,10 +98,11 @@ export default defineConfig({
           includeDependenciesRecursively: false,
           groups: [
             {
-              name: "babylon-initial",
+              // What the 3D parts share, in one file and not in dozens.
+              name: "babylon-shared",
               test: /\/@babylonjs\//,
-              tags: ["$initial"],
-              priority: 30,
+              minShareCount: 4,
+              priority: 5,
             },
             {
               name: "babylon-wgsl",

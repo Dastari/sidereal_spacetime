@@ -135,7 +135,7 @@ function pilotOf(ctx: Context) {
 
 // ------------------------------------------------------------------ claims
 
-const freshClaim = (
+export const freshClaim = (
   ctx: Context,
   shipId: string,
   characterId: string,
@@ -170,7 +170,11 @@ const freshClaim = (
   expiresMicros: 0n,
   revision: 1n,
 });
-function reserve(ctx: Context, claim: BerthClaim, fit: BerthFit): BerthClaim {
+export function reserve(
+  ctx: Context,
+  claim: BerthClaim,
+  fit: BerthFit,
+): BerthClaim {
   return {
     ...claim,
     berthKey: `${claim.stationId}/${fit.berthId}`,
@@ -220,7 +224,7 @@ function pilotWaits(
     ctx.db.stationBerthClaim.shipId.update({ ...claim, expiresMicros: ends });
   return here ? "here" : "absent";
 }
-const fitOf = (
+export const fitOf = (
   plan: StationPlan,
   claim: Pick<BerthClaim, "berthId">,
   ship: ShipDockProfile,
@@ -230,7 +234,7 @@ const fitOf = (
 };
 
 /** Another ship stands where this one would be held, with or without a reservation. */
-function obstructed(
+export function obstructed(
   ctx: Context,
   host: Host,
   fit: BerthFit,
