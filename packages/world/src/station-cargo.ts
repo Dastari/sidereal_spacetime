@@ -73,7 +73,7 @@ import {
   type ShipPrefabBinding,
 } from "./ship-logic";
 import { berthClaimOf, type BerthClaim } from "./station-berths";
-import { stationPowered } from "./station-hooks";
+import { stationPowered } from "./station-power";
 import { stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";

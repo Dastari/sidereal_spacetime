@@ -21050,6 +21050,18 @@
           "bytes": 466220
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-systems-r001-lfs.tar.xz",
+      "bytes": 23644,
+      "sha256": "da2f52d0d0deb66d1538ce7a23e575410edbc4b2dd35a4ac3bde63de7703ecc3",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "48948c2056c2823671d5ea27b9e6c07cba0a385249b6f02f74c4e31dceb19afc",
+          "bytes": 597648
+        }
+      ]
     }
   ]
 }

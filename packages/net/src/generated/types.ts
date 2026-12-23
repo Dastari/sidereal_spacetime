@@ -2556,6 +2556,9 @@ export type OwnStationConveyorLanes = __Infer<typeof OwnStationConveyorLanes>;
 export const OwnStationConveyorParcels = __t.object("OwnStationConveyorParcels", {});
 export type OwnStationConveyorParcels = __Infer<typeof OwnStationConveyorParcels>;
 
+export const OwnStationPower = __t.object("OwnStationPower", {});
+export type OwnStationPower = __Infer<typeof OwnStationPower>;
+
 export const OwnStationRole = __t.object("OwnStationRole", {});
 export type OwnStationRole = __Infer<typeof OwnStationRole>;
 
@@ -4667,6 +4670,83 @@ export const StationPlanHost = __t.object("StationPlanHost", {
 });
 export type StationPlanHost = __Infer<typeof StationPlanHost>;
 
+export const StationPower = __t.object("StationPower", {
+  stationId: __t.string(),
+  revision: __t.u64(),
+  mode: __t.string(),
+  solvedMicros: __t.u64(),
+  generationW: __t.f64(),
+  availableW: __t.f64(),
+  demandW: __t.f64(),
+  services: __t.string(),
+  dueMicros: __t.u64(),
+});
+export type StationPower = __Infer<typeof StationPower>;
+
+export const StationPowerDevice = __t.object("StationPowerDevice", {
+  id: __t.string(),
+  stationId: __t.string(),
+  deviceId: __t.string(),
+  energyJ: __t.f64(),
+  rateW: __t.f64(),
+  running: __t.bool(),
+  supply: __t.f64(),
+});
+export type StationPowerDevice = __Infer<typeof StationPowerDevice>;
+
+export const StationPowerDeviceReading = __t.object("StationPowerDeviceReading", {
+  id: __t.string(),
+  energyJ: __t.f64(),
+  rateW: __t.f64(),
+  running: __t.bool(),
+  supply: __t.f64(),
+});
+export type StationPowerDeviceReading = __Infer<typeof StationPowerDeviceReading>;
+
+export const StationPowerFault = __t.object("StationPowerFault", {
+  id: __t.string(),
+  stationId: __t.string(),
+  kind: __t.string(),
+  targetId: __t.string(),
+  sinceMicros: __t.u64(),
+});
+export type StationPowerFault = __Infer<typeof StationPowerFault>;
+
+export const StationPowerFaultReading = __t.object("StationPowerFaultReading", {
+  kind: __t.string(),
+  id: __t.string(),
+});
+export type StationPowerFaultReading = __Infer<typeof StationPowerFaultReading>;
+
+export const StationPowerSectionReading = __t.object("StationPowerSectionReading", {
+  id: __t.string(),
+  level: __t.string(),
+  reason: __t.string(),
+  demandW: __t.f64(),
+  suppliedW: __t.f64(),
+});
+export type StationPowerSectionReading = __Infer<typeof StationPowerSectionReading>;
+
+export const StationPowerStatus = __t.object("StationPowerStatus", {
+  stationId: __t.string(),
+  revision: __t.u64(),
+  mode: __t.string(),
+  solvedMicros: __t.u64(),
+  generationW: __t.f64(),
+  availableW: __t.f64(),
+  demandW: __t.f64(),
+  get devices() {
+    return __t.array(StationPowerDeviceReading);
+  },
+  get sections() {
+    return __t.array(StationPowerSectionReading);
+  },
+  get faults() {
+    return __t.array(StationPowerFaultReading);
+  },
+});
+export type StationPowerStatus = __Infer<typeof StationPowerStatus>;
+
 export const StationRole = __t.object("StationRole", {
   characterId: __t.string(),
   stationId: __t.string(),
@@ -4692,6 +4772,28 @@ export const StationRoomPolicy = __t.object("StationRoomPolicy", {
   updatedMicros: __t.u64(),
 });
 export type StationRoomPolicy = __Infer<typeof StationRoomPolicy>;
+
+export const StationSectionInView = __t.object("StationSectionInView", {
+  sectionId: __t.string(),
+  stationId: __t.string(),
+  level: __t.string(),
+  motion: __t.bool(),
+  sinceMicros: __t.u64(),
+});
+export type StationSectionInView = __Infer<typeof StationSectionInView>;
+
+export const StationSectionPower = __t.object("StationSectionPower", {
+  id: __t.string(),
+  stationId: __t.string(),
+  sectionId: __t.string(),
+  level: __t.string(),
+  motion: __t.bool(),
+  sinceMicros: __t.u64(),
+  reason: __t.string(),
+  demandW: __t.f64(),
+  suppliedW: __t.f64(),
+});
+export type StationSectionPower = __Infer<typeof StationSectionPower>;
 
 export const StationTester = __t.object("StationTester", {
   owner: __t.identity(),
@@ -5234,6 +5336,9 @@ export type VisibleStationInstances = __Infer<typeof VisibleStationInstances>;
 
 export const VisibleStationLifts = __t.object("VisibleStationLifts", {});
 export type VisibleStationLifts = __Infer<typeof VisibleStationLifts>;
+
+export const VisibleStationSections = __t.object("VisibleStationSections", {});
+export type VisibleStationSections = __Infer<typeof VisibleStationSections>;
 
 export const VisibleStations = __t.object("VisibleStations", {});
 export type VisibleStations = __Infer<typeof VisibleStations>;

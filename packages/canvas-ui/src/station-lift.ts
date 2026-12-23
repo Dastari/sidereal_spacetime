@@ -19,6 +19,8 @@ export interface StationLiftPanelState {
   called: readonly number[];
   /** More people than it carries: it waits with open doors. */
   full?: boolean;
+  /** No power: it stands open at a deck and its buttons are dark. */
+  dead?: boolean;
 }
 const ROW = 46,
   HEAD = 40,
@@ -27,6 +29,7 @@ const ROW = 46,
 export function stationLiftStatus(state: StationLiftPanelState): string {
   if (state.phase === "moving")
     return `${state.to > state.at ? "Up" : state.to < state.at ? "Down" : "Arriving"} · Deck ${state.to}`;
+  if (state.dead) return "No power";
   if (state.full) return "Too many people";
   if (state.phase === "closing") return "Doors closing";
   return `Deck ${state.at}`;
@@ -44,7 +47,9 @@ export function drawStationLiftPanel(
   const stops = [...state.stops].sort((a, b) => b.deck - a.deck),
     r = { ...area, h: stationLiftPanelHeight(stops.length) },
     moving = state.phase === "moving";
-  drawPlate(ui, r, { accent: state.full ? palette.gold : palette.blue });
+  drawPlate(ui, r, {
+    accent: state.full || state.dead ? palette.gold : palette.blue,
+  });
   const status = drawText(
     ui,
     stationLiftStatus(state),
@@ -53,7 +58,7 @@ export function drawStationLiftPanel(
     {
       size: 14,
       align: "right",
-      color: state.full ? palette.gold : palette.muted,
+      color: state.full || state.dead ? palette.gold : palette.muted,
       width: r.w - 70,
     },
   );
@@ -78,12 +83,14 @@ export function drawStationLiftPanel(
       () => choose(deck),
       {
         selected: called,
-        disabled: here,
-        description: here
-          ? "You are on this deck"
-          : called
-            ? "The lift will stop here"
-            : `Go to deck ${deck}`,
+        disabled: here || state.dead,
+        description: state.dead
+          ? "No power. Use the stairs"
+          : here
+            ? "You are on this deck"
+            : called
+              ? "The lift will stop here"
+              : `Go to deck ${deck}`,
       },
     );
   });
@@ -131,6 +138,7 @@ export function drawStationStaffButton(
 export type StationWayNotice =
   | { kind: "staff-only" }
   | { kind: "locked" }
+  | { kind: "no-power"; way: "door" | "lift" | "airlock" }
   | { kind: "gate"; reasons: readonly string[] }
   | { kind: "gate-closed" };
 const REASONS: Record<string, string> = {
@@ -147,6 +155,16 @@ export function stationWayNotice(notice: StationWayNotice): {
       return { title: "Staff only", text: "You may not open this door" };
     case "locked":
       return { title: "Locked", text: "Station staff can unlock this door" };
+    case "no-power":
+      return {
+        title: "No power",
+        text:
+          notice.way === "lift"
+            ? "Use the stairs"
+            : notice.way === "airlock"
+              ? "Crank once to shut the other door, again to open this one"
+              : "Turn the crank to move this door",
+      };
     case "gate-closed":
       return { title: "Gate closed", text: "Use a gate with a green arrow" };
     case "gate":
@@ -167,10 +185,11 @@ export function drawStationWayNotice(
   notice: StationWayNotice,
 ) {
   const { title, text } = stationWayNotice(notice);
-  drawPlate(ui, r, { accent: palette.red, passive: true });
+  const accent = notice.kind === "no-power" ? palette.gold : palette.red;
+  drawPlate(ui, r, { accent, passive: true });
   drawText(ui, title, r.x + 14, r.y + 9, {
     size: 16,
-    color: palette.red,
+    color: accent,
     width: r.w - 28,
   });
   drawText(ui, text, r.x + 14, r.y + 31, {

@@ -723,12 +723,6 @@ export function hostedStation(
 export const stationStructure = (planId: string, revision: number) =>
   hostedStation({ stationId: "", planId, planRevision: revision });
 
-/** Something on a station that needs power. The id is a door, link or room. */
-export interface StationPowerUse {
-  kind: "door" | "lift" | "light" | "beam";
-  id: string;
-}
-
 /** The direction the wall under a joint runs along. */
 function jointAxis(room: StationRoom, at: StationPoint): "x" | "y" {
   if (at[1] === room.rect[1] || at[1] === room.rect[3]) return "x";

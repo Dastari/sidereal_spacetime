@@ -183,6 +183,7 @@ import {
 } from "./container-selection";
 import { prefabSeatPresentation } from "./seated-presentation";
 import { stationAction } from "./station-visit";
+import { openStationPowerService } from "./station-power-service";
 import {
   mapKioskNear,
   openStationMap,
@@ -633,6 +634,12 @@ export default function App({
         }
         case "atmosphere":
           return openAtmosphereService(
+            connection,
+            closeServicePanel,
+            invalidate,
+          );
+        case "station-power":
+          return openStationPowerService(
             connection,
             closeServicePanel,
             invalidate,
@@ -1307,6 +1314,7 @@ export default function App({
             (row) =>
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
+          sections: c.db.visibleStationSections.iter(),
         })
       : undefined;
   const onStationWays =
@@ -2915,6 +2923,8 @@ export default function App({
     } else if (live.current.mapKioskId) openServicePanel("station-map");
     else if (live.current.stationWay && current) {
       const way = live.current.stationWay;
+      if (way.kind === "power-console")
+        return openServicePanel("station-power");
       void perform(() =>
         way.kind === "lift"
           ? current.reducers.callStationLift({ liftId: way.id, deck: way.deck })

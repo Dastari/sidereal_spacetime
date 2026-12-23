@@ -10,6 +10,7 @@ import {
   stationStructure,
 } from "../packages/sim/src/station-structure";
 import { nextSequence } from "./native-starter-smoke";
+import { stationPowerSmoke } from "./station-power-smoke";
 import { roundFurniture } from "./station-smoke-route";
 import { stationWaysSmoke } from "./station-ways-smoke";
 
@@ -32,6 +33,8 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
       tables.visibleStationDoors,
       tables.visibleStationLifts,
       tables.visibleStationGates,
+      tables.visibleStationSections,
+      tables.ownStationPower,
     ]);
   await wait(
     () =>
@@ -274,7 +277,8 @@ export async function stationSmoke(
       [b!.at()[0], wharf[1] + 2],
       [wharf[0], wharf[1] + 1.5],
     ]);
-    const ways = await stationWaysSmoke(a!, b!, stranger!, wait);
+    const { liftId, ...ways } = await stationWaysSmoke(a!, b!, stranger!, wait);
+    const power = await stationPowerSmoke(a!, b!, stranger!, liftId, wait);
     for (const p of [a!, b!]) {
       await p.c.reducers.leaveStation({});
       await wait(
@@ -290,6 +294,7 @@ export async function stationSmoke(
       hiddenFromStrangers: true,
       doorHidesRoom: true,
       ...ways,
+      ...power,
     };
   } finally {
     for (const p of players) p.c.disconnect();

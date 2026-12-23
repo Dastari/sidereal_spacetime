@@ -172,5 +172,9 @@ export async function stationWaysSmoke(
   await wait(() => visit().linkId === "" && visit().z === 0, "One steps out");
   assert.equal(stranger.c.db.visibleStationLifts.count(), 0n);
   assert.equal(stranger.c.db.visibleStationDoors.count(), 0n);
-  return { stairHeights: climb.length, liftHidesRiders: true };
+  return {
+    liftId: id,
+    stairHeights: climb.length,
+    liftHidesRiders: true,
+  };
 }

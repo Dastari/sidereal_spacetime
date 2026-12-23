@@ -11,6 +11,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 # FURNISH_PLAN checks the same furniture against a plan that is still on its way.
 PLAN = json.loads(Path(os.environ.get("FURNISH_PLAN") or HERE.parents[2] / "packages/content/src/station-keystone.v1.json").read_text())
+# The working machines and power consoles: content of the systems, drawn by the game as fixtures of the plan.
+SERVICES = json.loads((HERE.parents[2] / "packages/content/src/station-keystone-services.v1.json").read_text())
+PLAN["fixtures"] += [dict(e, kind="equipment:" + e["component"].split(".")[0], rotationDeg=90 * e["quarterTurns"]) for e in SERVICES["equipment"] if e["mount"] == "floor"]
+PLAN["fixtures"] += SERVICES["consoles"]
 ROOMS = {r["id"]: r for r in PLAN["rooms"]}
 # Built by build.py --glb; a draft of it can stand in while pieces change.
 FACTS = json.loads(Path(os.environ.get("FURNISH_PIECES", HERE / "pieces.json")).read_text())["pieces"]

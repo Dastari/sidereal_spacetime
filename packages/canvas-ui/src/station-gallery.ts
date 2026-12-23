@@ -148,7 +148,7 @@ const lift: KitPage = {
             for (const [i, notice] of (
               [
                 { kind: "staff-only" },
-                { kind: "locked" },
+                { kind: "no-power", way: "door" },
                 { kind: "gate", reasons: ["weapon-drawn"] },
               ] as const
             ).entries())

@@ -22,6 +22,7 @@ import {
   type StationMoment,
   type StationWaysState,
 } from "../station-ways-link";
+import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
   type AttachedStationSigns,
@@ -94,6 +95,7 @@ export function createStationVessel(
     options.kit &&
       stationWaysKit(scene, view.station.plan, options.kit, view.materials),
   );
+  const lights = createStationPowerLights(view.station.plan, view.materials);
   const armoury = attachStationArmoury(scene, view);
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
@@ -234,6 +236,13 @@ export function createStationVessel(
         rooms: look?.rooms,
       };
       let changed = view.update(frame);
+      const lit = lights.update(
+        state.stationWays?.sections ?? [],
+        dt,
+        state.reducedMotion,
+      );
+      if (lit) view.setDark(lights.dark());
+      changed = lit || changed;
       if (live) {
         const drawn = ways.draw(at, toCamera, view.rooms.visible);
         changed = view.addGlow(ways.glows()) || drawn || changed;

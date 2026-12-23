@@ -275,13 +275,14 @@ export function createStationView(
     from = Vector3.Zero(),
     along = Vector3.Zero();
 
-  let more: readonly Float32Array[] = [];
+  let more: readonly Float32Array[] = [],
+    dark: ReadonlySet<string> = new Set();
   /** Cards for every lamp in view, in the one mesh that draws them. */
   const light = () =>
     glow.set([
       ...[...visible].flatMap((id) => {
         const view = rooms.get(id);
-        if (!view) return [];
+        if (!view || dark.has(id)) return [];
         const low = shown.get(id)!;
         return [
           view.glow,
@@ -499,6 +500,11 @@ export function createStationView(
       more = cards;
       light();
       return true;
+    },
+    /** Rooms on emergency lamps: those are too weak for a soft edge. */
+    setDark(rooms: ReadonlySet<string>) {
+      dark = rooms;
+      light();
     },
     /** For measuring: what is drawn now. */
     stats() {

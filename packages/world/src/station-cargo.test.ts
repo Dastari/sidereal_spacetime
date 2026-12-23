@@ -16,7 +16,7 @@ vi.mock("./auth", () => ({
   canReadGame: () => true,
 }));
 const power = vi.hoisted(() => ({ off: new Set<string>() }));
-vi.mock("./station-hooks", async (original) => ({
+vi.mock("./station-power", async (original) => ({
   ...(await original<object>()),
   stationPowered: (_c: unknown, _s: string, use: { kind: string }) =>
     !power.off.has(use.kind),
