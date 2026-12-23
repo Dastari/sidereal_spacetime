@@ -112,7 +112,8 @@ function overlaps(solids: readonly Solid[]) {
         most = [3, 4, 5].map((k) => Math.min(a.box[k]!, b.box[k]!));
       if (least.some((v, k) => v > most[k]! + 0.001)) continue;
       for (const { a: one, b: two, areaM2, at } of flatOverlaps(
-        [a.faces, b.faces],
+        // The lamps of a room light each piece by itself, so one paint is no excuse.
+        [a.faces, { ...b.faces, paint: (c) => `${b.faces.paint?.(c)} too` }],
         {
           gapM: GAP_M,
           towards: CAMERA,
@@ -141,7 +142,7 @@ describe("furniture and fixtures", () => {
     const found = (x: number, paint: "metal" | "accent") =>
       overlaps([...at("a", 0, "metal"), ...at("b", x, paint)]);
     expect(found(0.3, "accent").length).toBeGreaterThan(0);
-    expect(found(0.3, "metal")).toEqual([]);
+    expect(found(0.3, "metal").length).toBeGreaterThan(0);
     expect(found(1.1, "accent")).toEqual([]);
   });
   it.each([false, true])(

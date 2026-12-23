@@ -748,14 +748,14 @@ def hotel():
     r.wall("n", 47.5, ["toilet.stall.1"] * 6 + [0.3, "laundry.2", "laundry.2"], gap=0)
     r.green(58.7, 21.2)
     for i in range(5):
-        r.put("shower.1", 50.2 + i * 1.02, 16.4)
-        r.put("shower.1", 50.2 + i * 1.02, 15.35, 180)
+        r.put("shower.1", 50.2 + i * 1.02, 16.4, 180)  # back to back
+        r.put("shower.1", 50.2 + i * 1.02, 15.35)
     for x in (50.6, 52.65):
-        r.put("wash.2", x, 12.0)
-        r.put("wash.2", x, 11.38, 180)
+        r.put("wash.2", x, 12.0, 180)
+        r.put("wash.2", x, 11.38)
     for y in (11.1, 13.15):
-        r.put("locker.row.2", 56.93, y, 270)
-        r.put("locker.row.2", 56.27, y, 90)
+        r.put("locker.row.2", 56.92, y, 90)
+        r.put("locker.row.2", 56.28, y, 270)
         r.put("bench.2", 59.2, y, 270)
     r.put("bin.sort", 56.6, 9.6)
     r.green(59.2, 9.2, "plant.fern")

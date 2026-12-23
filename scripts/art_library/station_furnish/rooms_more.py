@@ -1072,7 +1072,7 @@ def ware():
     colours = ("cargo:amber", "cargo:dark", "cargo:white", "cargo:blue", "cargo:dark", "cargo:amber", "cargo:red")
     n = 0
     for y in (6.0, 10.0, 26.0, 30.0, 34.0):
-        for x in [8 + 3.05 * i for i in range(6)] + [38 + 3.05 * i for i in range(6)]:
+        for x in [8 + 3.07 * i for i in range(6)] + [38 + 3.07 * i for i in range(6)]:
             s = r.put("rack.pallet.3", x, y)
             for k in range(1, 10):
                 n += 1
