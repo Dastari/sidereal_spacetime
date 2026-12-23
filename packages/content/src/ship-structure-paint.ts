@@ -16,6 +16,8 @@ export interface ShipStructurePaint {
   rooms: Record<ShipKitSlot, RGB>;
   /** The sunk deck between the plates of a roof. */
   slate: RGB;
+  /** The second colour in the shade: what lies behind and under the armour. */
+  deep: RGB;
   /** The coloured fields in the floor of large rooms and long halls. */
   floor: RGB;
   /** The window as seen from a room: its colour, and what it shines by itself. */
@@ -171,14 +173,16 @@ export function shipStructurePaint(theme: ShipThemeId): ShipStructurePaint {
         colour,
       ]),
     ) as Record<ShipKitSlot, RGB>,
-    { hull, rooms, floor, pane, parts = {} } = STRONG[theme];
+    { hull, rooms, floor, pane, parts = {} } = STRONG[theme],
+    outside = settle({ ...base, ...hull });
   return {
-    hull: settle({ ...base, ...hull }),
+    hull: outside,
     rooms: settle({ ...base, glass: hull.glass ?? base.glass, ...rooms }),
     // The second colour, darker and greyer.
     slate: (hull.secondary ?? base.secondary).map(
       (v, i) => 0.16 * v + [0.02, 0.0215, 0.027][i]!,
     ) as RGB,
+    deep: outside.secondary.map((v) => v * 0.42 + 0.0015) as RGB,
     floor,
     pane,
     parts,

@@ -60,6 +60,7 @@ class Tile:
         self.second = np.zeros((ny, nx))
         self.rough = np.full((ny, nx), 0.56)
         self.chips = 1.0
+        self.letters = False
 
     # Shapes: the distance to an edge in metres, negative inside.
     def rect(self, x0, y0, x1, y1, cut=0.0):
@@ -200,7 +201,9 @@ class Tile:
         self.dark *= 1 - self.on(d) * a
 
     def text(self, s, x, y, high, dark=0.85, k=0.8, anchor="lm"):
-        """Stencilled letters, `high` metres tall, worn like the paint round them."""
+        """Stencilled letters, `high` metres tall, worn like the paint round them. A
+        tile with letters is never turned: see `skin-map.ts`."""
+        self.letters = self.letters or k > 0
         px = self.px
         im = Image.new("L", self.H.shape[::-1], 0)
         ImageDraw.Draw(im).text(
@@ -320,14 +323,14 @@ def plate_a(t, v):
     if w >= 3 and h >= 2 and v % 2:
         # A quiet plate with a number.
         t.text(str(10 + 7 * v), w - 0.35, 0.42, 0.42, anchor="rm", k=0.75)
-        t.text("NO STEP", 0.34, h - 0.34, 0.09, k=0.65)
+        t.text("NO STEP", 0.34, h - 0.34, 0.09, k=0)
         for i in range(2):
             t.slot(w - 0.6 - i * 0.24, h - 0.62, w - 0.49 - i * 0.24, h - 0.3)
     elif w >= 3 and h >= 2:
         x, y = (2.5, 0.3) if w > 3 else (0.7, 0.3)
         t.hatch(x, y + (h > 2) * 1.15, x + 0.62, y + (h > 2) * 1.15 + 0.86)
         t.text("0" + str(3 + v), w - 0.3, h - 0.4, 0.17, anchor="rm")
-        t.text("NO STEP", 0.34, 0.3, 0.09, k=0.65)
+        t.text("NO STEP", 0.34, 0.3, 0.09, k=0)
     elif w >= 2 and h >= 2:
         t.hatch(0.62, 0.55, 1.38, 1.4)
     elif w >= 2:
@@ -346,7 +349,7 @@ def plate_b(t, v):
             t.louvre(w * 0.84 - 0.75, h * 0.8 - 0.52, w * 0.84 - 0.2, h * 0.8 - 0.16, 0.09, 0.05, "x", 0.03)
         x = w * 0.16 + 0.16
         t.slot(x, h * 0.24 + 0.14, x + 0.07, h * 0.24 + 0.42)
-        t.text("LIFT", w * 0.84 - 0.18, h * 0.24 + 0.14, 0.09, k=0.6, anchor="rm")
+        t.text("LIFT", w * 0.84 - 0.18, h * 0.24 + 0.14, 0.09, k=0, anchor="rm")
     else:
         t.hazard(0.3, h - 0.2, min(w - 0.3, 1.2), h - 0.14)
 
@@ -369,7 +372,7 @@ def plate_vent(t, v):
     t.louvre(x0, y0, x1, y1, 0.16, 0.09, "y")
     if w >= 3:
         t.hatch(w - 0.95, h * 0.3, w - 0.35, h * 0.3 + 0.75)
-        t.text("VENT", w - 0.95, h - 0.3, 0.1, k=0.7)
+        t.text("VENT", w - 0.95, h - 0.3, 0.1, k=0)
 
 
 def block(t, v):
@@ -389,7 +392,7 @@ def block(t, v):
     t.slot(w / 2 - 0.22, 0.32, w / 2 + 0.22, 0.4, 0.045)
     if h >= 2:
         t.louvre(w - 0.75, h * 0.42, w - 0.36, h * 0.42 + 0.5, 0.1, 0.04, "x", 0.03)
-        t.text("E-0" + str(v + 2), 0.38, h * 0.62, 0.2, dark=0.9, k=0.7)
+        t.text("E-0" + str(v + 2), 0.38, h * 0.62, 0.2, dark=0.9, k=0.7 if w >= 3 else 0)
 
 
 def deck(t, v):
@@ -812,7 +815,7 @@ def draw_tile(job):
         [np.clip(t.tone * 0.5, 0, 1), t.dark, t.second, np.clip(t.rough, 0.05, 1)], -1
     )
     ny, nx = round(h * ppm), round(w * ppm)
-    return [s.reshape(ny, SS, nx, SS, 4).mean((1, 3)) for s in (up, colour)]
+    return t.letters, [s.reshape(ny, SS, nx, SS, 4).mean((1, 3)) for s in (up, colour)]
 
 
 def main():
@@ -831,7 +834,7 @@ def main():
     table = {}
     with Pool(6) as pool:
         drawn = pool.map(draw_tile, [(i, ppm) for i in range(len(TILES))], chunksize=1)
-    for i, (up, colour) in enumerate(drawn):
+    for i, (letters, (up, colour)) in enumerate(drawn):
         name, w, h = TILES[i][:3]
         nx, ny = sizes[i]
         x, y = places[i]
@@ -839,7 +842,7 @@ def main():
             target[y - gap : y + ny + gap, x - gap : x + nx + gap] = np.pad(
                 source, ((gap, gap), (gap, gap), (0, 0)), mode="edge"
             )
-        table[name] = [round(n / size, 6) for n in (x, y, nx, ny)] + [w, h]
+        table[name] = [round(n / size, 6) for n in (x, y, nx, ny)] + [w, h, int(letters)]
     for name, source in (("relief", relief), ("paint", paint)):
         im = Image.fromarray(np.round(np.clip(source, 0, 1) * 255).astype(np.uint8)[::-1], "RGBA")
         im.save(a.out / f"{name}.png", optimize=True)

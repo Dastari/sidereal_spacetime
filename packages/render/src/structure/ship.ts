@@ -92,7 +92,9 @@ const LAMP = 1.6,
   HALO = 4;
 /** The dark frame of the ship, that the armour is bolted to. */
 const BEAM =
-  /^(deck\.|mount\.frame|roof\.(edge|clamp|bar)|hull\.(skirt|post|brow|bay|core))/;
+    /^(deck\.|mount\.frame|roof\.(edge|clamp|bar)|hull\.(skirt|post|brow|bay|rail|ledge|clamp))/,
+  /** What lies behind the armour. */
+  DEEP = /^hull\.(deep|core)/;
 /** Light of the lamps in a room, as the cool and the warm share of a vertex. */
 const REACH_M = 5,
   LAMP_SHARE = 0.35,
@@ -364,6 +366,7 @@ export function createShipStructure(
         hull,
         rooms,
         slate,
+        deep,
         floor,
         pane,
         parts: other,
@@ -402,7 +405,9 @@ export function createShipStructure(
               ? floor
               : !own && layer.zone === "outside" && BEAM.test(layer.part)
                 ? slate
-                : (layer.zone === "outside" ? hull : rooms)[worn],
+                : !own && layer.zone === "outside" && DEEP.test(layer.part)
+                  ? deep
+                  : (layer.zone === "outside" ? hull : rooms)[worn],
           alpha = finishAlpha(finishRow(FINISH[worn])),
           end = part.spans[i + 1]?.start ?? vertices;
         for (let v = start; v < end; v++) {

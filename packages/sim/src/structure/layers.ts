@@ -75,6 +75,8 @@ export interface StructureLayer {
   sunk?: number;
   /** Room the floor lies in, low and high corner: it is darker beside the walls. */
   within?: readonly [number, number, number, number];
+  /** Letters on it are read from the other side of the ship. */
+  turned?: boolean;
   /** Not drawn: "<" and ">" the two ends, "|" the sides. */
   skip?: string;
   /** Sides that lie against another layer and are not drawn, by first corner. */

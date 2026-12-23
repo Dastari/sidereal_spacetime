@@ -21,12 +21,11 @@ import {
   partsIn,
 } from "./outline";
 import { deckOf, sunkDeck } from "./roof-deck";
+import { RIM, rimOf } from "./rim";
 
 /** Heights over the roof, texels. */
 const PLATE = 5,
   HIGH = 8,
-  /** Texels that the rim covers, inside of the hull line. */
-  RIM = 9,
   /** Edges of thick plates: a wide chamfer that catches the light. */
   HEAVY: [number, number] = [0.9, 0.95];
 
@@ -427,6 +426,8 @@ function lay(
       skip: "<",
       soft: small && !strong ? [0.6, 0.8] : HEAVY,
       skin: kind,
+      // Numbers are read from the side of the ship they are nearer to.
+      turned: y + d / 2 > middle,
       box,
       shade,
     });
@@ -559,155 +560,6 @@ function seatFrames(pen: Pen, seats: readonly StructureMount[], top: number) {
   }
 }
 
-interface Rim {
-  length: number;
-  ends: Range;
-  top: number;
-  tall: boolean;
-  seed: string;
-  curve: ReturnType<typeof curveAt>;
-  /** Sides that meet in an inner corner cross: each has its own height. */
-  own: number;
-}
-/** Outline of a block of the rim, (across, up): it hangs over the side of the hull.
- * The beam lies `in` texels within the blocks, so that no two faces share a plane. */
-const rimBlock = (
-  top: number,
-  high: number,
-  out: number,
-  tall: boolean,
-  within = 0,
-): Pt2[] =>
-  tall
-    ? [
-        [0, top - 6 + within],
-        [RIM - 0.5 - within, top],
-        [RIM - 0.5 - within, top + high - 0.8],
-        [RIM - 1.3 - within, top + high],
-        [1.4 - out, top + high],
-        [-out, top + high - 1.7],
-        [-out, top - 5 + within],
-        [-out + 0.8, top - 6 + within],
-      ]
-    : [
-        [0, top - 2 + within],
-        [5.5 - within, top],
-        [5.5 - within, top + high - 0.5],
-        [5 - within, top + high],
-        [0.5 - out, top + high],
-        [-out, top + high - 1],
-        [-out, top - 2 + within],
-      ];
-/** The rim of the roof: heavy blocks of different height with dark gaps, no band. */
-function rimOf(pen: Pen, { length, ends, top, tall, seed, curve, own }: Rim) {
-  const strip = (
-    part: string,
-    slot: StructureSlot,
-    points: Pt2[],
-    u: Range,
-    skip: string,
-    shade: number,
-  ) =>
-    pen.strip(
-      part,
-      "frame",
-      slot,
-      points,
-      u,
-      [u[0] < 0.01 ? ends[0] : 0, u[1] > length - 0.01 ? ends[1] : 0],
-      { skip, shade, skin: "rail", hide: [0] },
-    );
-  // A dark beam under all of it closes the gaps.
-  strip(
-    "roof.edge",
-    "secondary",
-    rimBlock(top, tall ? 2 : 1, 1.5, tall, 0.35 + own),
-    [0, length],
-    "<>",
-    0.8,
-  );
-  if (curve) {
-    if (curve.plate % 2 === 0)
-      strip(
-        "roof.rim",
-        tall ? "primary" : "secondary",
-        rimBlock(
-          top,
-          (tall ? 6.7 : 3.3) + own,
-          (tall ? 4.4 : 3) + own,
-          tall,
-          own,
-        ),
-        [curve.first ? 0.6 : 0, length - (curve.last ? 0.6 : 0)],
-        `${curve.first ? "" : "<"}${curve.last ? "" : ">"}`,
-        1,
-      );
-    return;
-  }
-  if (length < 12) return;
-  const n = Math.max(1, Math.round(length / 44)),
-    first = Math.floor(hash01(seed) * 3);
-  for (let k = 0; k < n; k++) {
-    const a = Math.round((length * k) / n),
-      b = Math.round((length * (k + 1)) / n),
-      kind = (k + first) % 3,
-      // Between two blocks one sees the beam, a hand wide.
-      u: Range = [
-        k ? a + 1.3 : ends[0] ? 0 : 0.6,
-        k < n - 1 ? b - 1.3 : ends[1] ? length : length - 0.6,
-      ];
-    if (!tall) {
-      strip(
-        "roof.rim",
-        "secondary",
-        rimBlock(top, 3.3 + own, 3 + own, false, own),
-        u,
-        "",
-        1,
-      );
-      continue;
-    }
-    if (kind === 2 && b - a >= 28 && k && k < n - 1) {
-      // A low piece with a lamp: the rim opens here.
-      pen.box(
-        "roof.line",
-        "light",
-        "emit_a",
-        "up",
-        [Math.max(a + 8, (a + b) / 2 - 10), Math.min(b - 8, (a + b) / 2 + 10)],
-        [-1.2, 0],
-        [top + 2, top + 2.6],
-        { skip: "<" },
-      );
-      for (const m of [a + 2.2, b - 6.2])
-        pen.box(
-          "roof.clamp",
-          "frame",
-          "secondary",
-          "up",
-          [m, m + 4],
-          [-3, RIM - 1],
-          [top - 5, top + 4.35],
-          { skip: "<", soft: EDGE },
-        );
-      continue;
-    }
-    strip(
-      "roof.rim",
-      kind ? "secondary" : "primary",
-      rimBlock(
-        top,
-        (kind ? 5.3 : 7.5) + own,
-        (kind ? 3 : 4.6) + own,
-        true,
-        own,
-      ),
-      u,
-      "",
-      1 + (hash01(seed, k) - 0.5) * 0.1,
-    );
-  }
-}
 /** A band of checks along the long sides of the roof, two rows. */
 function checks(
   out: BuiltStructure,

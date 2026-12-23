@@ -98,12 +98,12 @@ describe("ship structure layers", () => {
         by.every((v) => Math.abs(v) < 0.5),
       );
     }
-    // Its armour stands out by six texels at most, and in by four.
+    // Its armour stands out by ten texels at most, and in by four.
     for (const layer of built.layers.filter(
       (l) => l.zone === "outside" && l.role === "plate",
     )) {
       const { low, high } = layerBounds(layer);
-      expect(low[0]!, layer.part).toBeGreaterThanOrEqual(-6);
+      expect(low[0]!, layer.part).toBeGreaterThanOrEqual(-10);
       expect(high[0]!, layer.part).toBeLessThanOrEqual(12 * 16 + 4);
     }
   });

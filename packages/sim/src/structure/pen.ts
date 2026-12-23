@@ -20,6 +20,7 @@ export interface Look {
   sunk?: number;
   box?: readonly [number, number, number, number];
   within?: readonly [number, number, number, number];
+  turned?: boolean;
 }
 /** Draws into one frame. */
 export class Pen {

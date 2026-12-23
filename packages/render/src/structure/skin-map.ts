@@ -18,11 +18,18 @@ interface Tile {
   /** Size in metres. */
   w: number;
   h: number;
+  /** It carries letters: it is never turned. */
+  letters: boolean;
 }
 const TILES = new Map<string, Tile[]>();
-for (const [name, [x, y, w, h, wide, high]] of Object.entries(table)) {
+for (const [name, [x, y, w, h, wide, high, letters]] of Object.entries(table)) {
   const family = name.slice(0, name.indexOf(".")),
-    tile: Tile = { at: [x!, y!, w!, h!], w: wide!, h: high! },
+    tile: Tile = {
+      at: [x!, y!, w!, h!],
+      w: wide!,
+      h: high!,
+      letters: !!letters,
+    },
     list = TILES.get(family);
   if (list) list.push(tile);
   else TILES.set(family, [tile]);
@@ -57,7 +64,10 @@ function choose(
   for (const tile of TILES.get(family) ?? [PLAIN])
     for (const quarter of up ? [false, true] : [false]) {
       const [a, b] = quarter ? [tile.h, tile.w] : [tile.w, tile.h],
-        by = Math.abs(Math.log(w / a)) + Math.abs(Math.log(h / b));
+        by =
+          Math.abs(Math.log(w / a)) +
+          Math.abs(Math.log(h / b)) +
+          (quarter && tile.letters ? 9 : 0);
       if (by < least - 0.02) {
         least = by;
         best = [];
@@ -127,7 +137,9 @@ export function skinOf(layer: StructureLayer): Skin {
       });
       return 0.38 + 0.62 * Math.min(1, Math.max(0, (near - 0.6) / layer.sunk));
     },
-    half = axis === "up" && hash01(seed, "turn") < 0.5;
+    half =
+      axis === "up" &&
+      (tile.letters ? !!layer.turned : hash01(seed, "turn") < 0.5);
   const edge = (u: number, below: number, light: number) =>
     [
       ...into(
