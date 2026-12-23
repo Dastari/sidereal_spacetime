@@ -30,6 +30,7 @@ export const GAME_VIEW_KEYS = [
   "visibleShipDockingLinks",
   "visibleStations",
   "ownStationVisit",
+  "ownStationRole",
   "visibleStationBerths",
   "ownStationBerth",
   "visibleStationCargo",
@@ -110,6 +111,11 @@ export const GAME_VIEW_KEYS = [
   "publishedItemDefinitions",
   "ownItemDefinitionPins",
   "componentCatalogSnapshots",
+  "ownCharacterWallet",
+  "visibleStationShops",
+  "visibleShopShelves",
+  "ownResaleOffers",
+  "ownStationFreight",
 ] as const;
 
 export function gameViewKeys(constructionReview = false) {

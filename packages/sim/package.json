@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./station-shops": "./src/station-shops.ts",
     "./supercruise": "./src/supercruise.ts",
     "./afterburner": "./src/afterburner.ts",
     "./station-keeping": "./src/station-keeping.ts",

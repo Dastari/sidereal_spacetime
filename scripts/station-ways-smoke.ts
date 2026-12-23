@@ -55,6 +55,10 @@ export async function stationWaysSmoke(
       [x, y - 1.6],
     ] as [number, number][];
   };
+  /** Straight out through the arch: a corner cut here ends at the wall beside it
+   * when the server answers late. */
+  const past = (gate: { a: readonly number[]; b: readonly number[] }) =>
+    [(gate.a[0]! + gate.b[0]!) / 2, y1 + 4] as [number, number];
   const [gateOne, gateTwo] = [...ways.gates.values()];
   /** From the Wharf's door to the gates, past the end of the berth board. */
   const hall = (p: StationPlayer) => {
@@ -79,6 +83,27 @@ export async function stationWaysSmoke(
   await one.walkTo([...hall(one), ...through(gateOne!)]);
   await wait(() => scanned, "the gate scans and lets One through");
 
+  // Staff know that they are staff, and close the gate behind them for a moment.
+  assert.deepEqual(
+    [...one.c.db.ownStationRole.iter()].map(({ role }) => role),
+    ["staff"],
+  );
+  assert.equal(stranger.c.db.ownStationRole.count(), 0n);
+  const gateClosed = () =>
+    [...one.c.db.visibleStationGates.iter()].some(
+      (g) => g.gateId === gateOne!.id && g.closed,
+    );
+  await assert.rejects(
+    stranger.c.reducers.closeStationGate({
+      gateId: gateOne!.id,
+      closed: true,
+    }),
+  );
+  await one.c.reducers.closeStationGate({ gateId: gateOne!.id, closed: true });
+  await wait(gateClosed, "the gate is closed");
+  await one.c.reducers.closeStationGate({ gateId: gateOne!.id, closed: false });
+  await wait(() => !gateClosed(), "the gate is open again");
+
   // Up the stair: every accepted height lies between the decks, never backwards.
   const heights: number[] = [];
   one.c.db.ownStationVisit.onInsert((_ctx, v) => heights.push(v.z));
@@ -92,6 +117,7 @@ export async function stationWaysSmoke(
   assert.equal(stair.link.up, "n");
   await Promise.all([
     one.walkTo([
+      past(gateOne!),
       [x1 + 4, y1 + 4],
       [x1 + 4, sy0 - 1.4],
       [middle, sy0 - 1.4],
@@ -101,6 +127,7 @@ export async function stationWaysSmoke(
     two.walkTo([
       ...hall(two),
       ...through(gateTwo!),
+      past(gateTwo!),
       [x1 + 4, y1 + 4],
       landing(2),
     ]),

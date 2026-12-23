@@ -127,9 +127,9 @@ class Room:
             a = radians(turn + (i * 360 / chairs))
             self.put("chair.cafe", x - 0.78 * sin(a), y + 0.78 * cos(a), turn + i * 360 / chairs)
 
-    def tree(self, x, y):
+    def tree(self, x, y, kind="tree.small"):
         p = self.put("planter.round", x, y)
-        self.on(p, "tree", "tree.small")
+        self.on(p, "tree", kind)
         for i in range(6):
             self.on(p, f"plant.{i + 1}", ("plant.fern", "plant.flowers")[i % 2], 60 * i)
 
@@ -306,7 +306,7 @@ def arrivals():
     r.put("kiosk.info", 36.2, 4.6, 0)
     r.put("bench.2", 32.2, 21.1)
     r.green(33.8, 21.2)
-    # West half: luggage lockers, seats and a second tree.
+    # West half: luggage lockers and seats; a low planter, because a tree would hide the departures board.
     r.wall("s", 1.6, ["locker.row.2", "locker.row.2", "locker.row.2", 0.4, "vend.drink", "vend.snack", 0.4, "bin.sort"])
     r.wall("s", 35.6, ["vend.drink", "vend.snack", 0.4, "locker.row.2", "locker.row.2", "locker.row.2"])
     for y in (5.2, 14.2):  # clear of who comes in from the Wharf
@@ -314,7 +314,7 @@ def arrivals():
         r.seats(14.4, y + 0.98, 180, 3)
     r.hedge(3.2, 14.6, 90)
     r.hedge(16.4, 14.6, 90, ("plant.flowers", "plant.big", "plant.flowers"))
-    r.tree(18.0, 6.0)
+    r.tree(18.0, 6.0, "plant.big")
     r.green(20.3, 20.9)
     r.green(50.9, 20.9, "plant.fern")
     r.green(50.9, 1.2)

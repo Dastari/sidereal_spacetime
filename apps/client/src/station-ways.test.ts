@@ -16,7 +16,10 @@ const at = (
   x: number,
   y: number,
   rows: Partial<
-    Pick<StationWaysInput, "doors" | "lifts" | "gates" | "sections" | "clock">
+    Pick<
+      StationWaysInput,
+      "doors" | "lifts" | "gates" | "staff" | "sections" | "clock"
+    >
   > = {},
 ) =>
   stationWaysView({
@@ -119,6 +122,48 @@ it("offers the button of a blast door while it is shut", () => {
     id: way.id,
   });
   expect(at(way.door.deck, p[0]!, p[1]!, rows(true)).action).toBeUndefined();
+});
+
+it("offers the lock of a door and the bar of a gate to staff only, close by", () => {
+  const way = ways.doorways.get("atrium--lobby")!,
+    spot = (off: number) => {
+      const p = [(way.a[0] + way.b[0]) / 2, (way.a[1] + way.b[1]) / 2];
+      p[1 - way.axis]! += off;
+      return p as [number, number];
+    };
+  const { deck } = way.door;
+  expect(at(deck, ...spot(1)).staff).toBeUndefined();
+  expect(at(deck, ...spot(1), { staff: true }).staff).toEqual({
+    kind: "door",
+    id: way.id,
+    shut: false,
+  });
+  expect(at(deck, ...spot(2), { staff: true }).staff).toBeUndefined();
+  const doors = [
+    {
+      wayId: way.id,
+      open: false,
+      fromOpen: 0,
+      sinceMicros: 1n,
+      locked: true,
+      refused: false,
+    },
+  ];
+  expect(at(deck, ...spot(1), { staff: true, doors }).staff?.shut).toBe(true);
+
+  const gate = [...ways.gates.values()][0]!,
+    x = (gate.a[0] + gate.b[0]) / 2,
+    y = gate.a[1] + 1;
+  expect(at(gate.deck, x, y).staff).toBeUndefined();
+  expect(at(gate.deck, x, y, { staff: true }).staff).toEqual({
+    kind: "gate",
+    id: gate.id,
+    shut: false,
+  });
+  const gates = [
+    { gateId: gate.id, closed: true, shows: "ready", sinceMicros: 1n },
+  ];
+  expect(at(gate.deck, x, y, { staff: true, gates }).staff?.shut).toBe(true);
 });
 
 const dark = (sinceMicros: bigint) =>

@@ -72,7 +72,7 @@ export const iconGroups: readonly {
   },
   {
     title: "Cargo and industry",
-    icons: `cargo crate container package canister gas-cylinder ore ingot mining smelter fabricator recycle drone crane wallet coins credits cart store receipt contract barcode qr-code grid`,
+    icons: `cargo crate container package canister gas-cylinder ore ingot mining smelter fabricator recycle drone crane wallet coins credits cart store bowl cup glass receipt contract barcode qr-code grid`,
   },
   {
     title: "Combat",
