@@ -24,22 +24,25 @@ const shifted = (by: number) =>
     ]),
   );
 
-test("players are offered every faction's colours except those of the Common Watch", () => {
+test("players are offered every faction's colours except the reserved ones", () => {
   expect(RESERVED_GEAR_SCHEMES.map(({ name }) => name)).toEqual([
     "Common Watch",
+    "Covert",
   ]);
-  expect(PLAYER_GEAR_SCHEMES).toHaveLength(Object.keys(SHIP_THEMES).length - 1);
-  expect(PLAYER_GEAR_SCHEMES.map(({ name }) => name)).not.toContain(
-    "Common Watch",
-  );
+  expect(PLAYER_GEAR_SCHEMES).toHaveLength(Object.keys(SHIP_THEMES).length - 2);
+  for (const { name } of RESERVED_GEAR_SCHEMES)
+    expect(PLAYER_GEAR_SCHEMES.map((s) => s.name)).not.toContain(name);
   expect(offeredThemes()).toHaveLength(PLAYER_GEAR_SCHEMES.length);
-  expect(offeredThemes("federation")).not.toContain("security");
+  for (const id of ["security", "covert"])
+    expect(offeredThemes("federation")).not.toContain(id);
   // A ship that has it already still shows what it has.
   expect(offeredThemes("security")).toContain("security");
   expect(offeredEmblems(EMBLEM_IDS)).toEqual(
-    EMBLEM_IDS.filter((id) => id !== "lamp"),
+    EMBLEM_IDS.filter((id) => id !== "lamp" && id !== "eclipse"),
   );
-  expect(offeredEmblems(EMBLEM_IDS, "lamp")).toEqual(EMBLEM_IDS);
+  expect(offeredEmblems(EMBLEM_IDS, "lamp")).toEqual(
+    EMBLEM_IDS.filter((id) => id !== "eclipse"),
+  );
 });
 
 test("the reserved colours are known also when they are a little different", () => {
@@ -58,4 +61,6 @@ test("one other colour, or one left as it came, is a look of one's own", () => {
   }
   for (const { paint } of PLAYER_GEAR_SCHEMES)
     expect(wearsReservedScheme(paint)).toBe(false);
+  for (const { paint } of RESERVED_GEAR_SCHEMES)
+    expect(wearsReservedScheme(paint)).toBe(true);
 });

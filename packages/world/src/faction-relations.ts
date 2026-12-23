@@ -13,6 +13,7 @@ import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+/** Every player gets this list. The covert faction is a rumour, so it is not in it. */
 const factions = new Map([
   ["federation", "Federation"],
   ["riftjack", "Riftjack"],

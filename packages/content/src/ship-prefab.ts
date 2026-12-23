@@ -94,6 +94,7 @@ export const SHIP_THEME_IDS = [
   "industrial",
   "crystalline",
   "security",
+  "covert",
 ] as const;
 export type ShipThemeId = (typeof SHIP_THEME_IDS)[number];
 export const EMBLEM_IDS = [

@@ -3,7 +3,7 @@
  * slot -> material table over the nine kit material slots. Geometry never changes per theme.
  * Colours are linear RGB. Federation, Riftjack and Aurelian come from the r004-r008
  * prototype; Industrial and Crystalline are new proposals. None of these five is approved art.
- * Security is the owner's choice of 2026-12-23.
+ * Security and Covert are the owner's choices of 2026-12-23.
  */
 import type { ShipKitSlot } from "./ship-kit";
 import type { EmblemId, ShipThemeId } from "./ship-prefab";
@@ -84,6 +84,8 @@ function theme(
     emitBStrength: number;
     glass: [number, number, number];
     glassAlpha?: number;
+    /** Where the plates are more matt or more satin than usual. */
+    roughness?: Partial<Record<keyof typeof PBR, number>>;
   },
   rest: Omit<ShipTheme, "id" | "label" | "slots">,
 ): ShipTheme {
@@ -92,7 +94,7 @@ function theme(
     colour: [number, number, number],
   ): ShipSlotMaterial => ({
     colour,
-    roughness: PBR[slot][0],
+    roughness: c.roughness?.[slot] ?? PBR[slot][0],
     metallic: PBR[slot][1],
     bump: PBR[slot][2],
   });
@@ -303,6 +305,35 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
         rows: 2,
         cell: { ship: 0.5, drone: 0.04, crew: 0.0625, station: 0.25 },
       },
+    },
+  ),
+  covert: theme(
+    "covert",
+    "Covert",
+    {
+      // Carbon: near-black grey, tone on tone. Satin edges carry the shape in the dark.
+      primary: [0.0437, 0.0482, 0.0578],
+      secondary: [0.0116, 0.0137, 0.0176],
+      accent: [0.0423, 0.0331, 0.0356],
+      trim: [0.0908, 0.107, 0.138],
+      metal: [0.178, 0.202, 0.238],
+      dark: [0.00335, 0.00368, 0.00478],
+      emitA: [0.275, 0.366, 0.462],
+      emitAStrength: 1.6,
+      emitB: [0.527, 0.191, 0.0452],
+      emitBStrength: 1.6,
+      glass: [0.00518, 0.00651, 0.00857],
+      glassAlpha: 0.62,
+      roughness: { primary: 0.62, secondary: 0.7, trim: 0.34 },
+    },
+    {
+      wear: 0,
+      wearColour: [0.02, 0.02, 0.022],
+      inkOnDark: [0.114, 0.133, 0.165],
+      inkOnLight: [0.0116, 0.0137, 0.0176],
+      defaultEmblem: "eclipse",
+      plume: [0.254, 0.0823, 0.0648],
+      reserved: true,
     },
   ),
 };

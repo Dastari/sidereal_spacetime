@@ -126,5 +126,13 @@
     "interior": "Pale desks and counters against navy walls. One row of checks at waist height marks a checkpoint, never a whole room.",
     "kit": "Navy cloth with a white check band across the chest and the lamp on the right shoulder. Pouches, straps and gloves stay plain.",
     "check": "The checks must read in black and white. A signal lamp is never red alone."
+  },
+  {
+    "id": "covert",
+    "name": "Covert",
+    "hull": "Near-black grey plates, tone on tone. Satin edges carry the shape. The emblem and number are one step lighter than the plate.",
+    "interior": "Dark walls with few, low lamps. Screens, door lamps and yellow safety lines stay as they are.",
+    "kit": "Dark shell over darker cloth, with satin edges and no lamps. One dull red belt buckle is the only colour.",
+    "check": "Neighbouring plates must differ in darkness, so a person or ship still reads without any glow."
   }
 ]

@@ -164,7 +164,99 @@ const COMMON_WATCH: FactionIssue = {
     },
   },
 };
-const ISSUES: readonly FactionIssue[] = [COMMON_WATCH];
+/** Released pieces in Carbon. The names say only the colour: players may meet these pieces, but no
+ * text for players names the people who wear them. */
+const COVERT: FactionIssue = {
+  faction: "covert",
+  revision: "arsenal-covert-r001",
+  suffix: "covert",
+  colours: {
+    shell: "#3b3e44",
+    core: "#1c1f24",
+    satin: "#555c68",
+    black: "#0b0c0f",
+    lens: "#101317",
+    buckle: "#6a2832",
+  },
+  // Steps of darkness instead of glow: every lamp is off, and the belt buckle is the only colour.
+  paint: {
+    "*": {
+      suit_primary: "shell",
+      suit_secondary: "core",
+      accent: "satin",
+      metal: "satin",
+      dark: "black",
+      emit: "black",
+      emit_b: "black",
+      visor: "lens",
+      glass: "lens",
+    },
+    uniform: {
+      suit_primary: "core",
+      suit_secondary: "black",
+      accent: "core",
+    },
+    legs: {
+      accent: "shell",
+    },
+    back: {
+      accent: "core",
+    },
+    shoulders: {
+      accent: "shell",
+    },
+    boots: {
+      accent: "core",
+    },
+    belt: {
+      suit_primary: "core",
+      accent: "buckle",
+    },
+  },
+  bands: {},
+  sets: {
+    "covert.plain": {
+      family: "carbon street clothes",
+      pieces: {
+        "uniform.garrison.uncommon": "Carbon street fatigues",
+        "wear.chest.garrison.uncommon": "Carbon street field jacket",
+        "wear.legs.garrison.uncommon": "Carbon street trousers",
+        "wear.belt.garrison.uncommon": "Carbon street webbing belt",
+        "wear.boots.garrison.uncommon": "Carbon street boots",
+        "wear.gloves.garrison.uncommon": "Carbon street gloves",
+        "wear.back.garrison.uncommon": "Carbon street haversack",
+        "wear.hat.dockhand.uncommon": "Carbon street knit cap",
+      },
+    },
+    "covert.light": {
+      family: "carbon light suit",
+      pieces: {
+        "armor.helmet.kite.uncommon": "Carbon light hood",
+        "armor.chest.orbit.uncommon": "Carbon light shell",
+        "armor.shoulders.strider.uncommon": "Carbon light swept guards",
+        "armor.legs.orbit.uncommon": "Carbon light leg armour",
+        "armor.back.orbit.uncommon": "Carbon light ring pack",
+        "belt.orbit.uncommon": "Carbon light belt",
+        "boots.orbit.uncommon": "Carbon light boots",
+        "gloves.orbit.uncommon": "Carbon light gauntlets",
+      },
+    },
+    "covert.heavy": {
+      family: "carbon heavy suit",
+      pieces: {
+        "armor.helmet.bulwark.uncommon": "Carbon heavy great helm",
+        "armor.chest.bulwark.uncommon": "Carbon heavy breast slabs",
+        "armor.shoulders.bulwark.uncommon": "Carbon heavy tower slabs",
+        "armor.legs.bulwark.uncommon": "Carbon heavy pillars",
+        "armor.back.bulwark.uncommon": "Carbon heavy slab reactor",
+        "belt.bulwark.uncommon": "Carbon heavy girdle",
+        "boots.bulwark.uncommon": "Carbon heavy stompers",
+        "gloves.bulwark.uncommon": "Carbon heavy box gauntlets",
+      },
+    },
+  },
+};
+const ISSUES: readonly FactionIssue[] = [COMMON_WATCH, COVERT];
 
 /** One catalogue for each faction, made from the released parts. */
 export function factionIssueCatalogues(
