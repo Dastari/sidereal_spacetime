@@ -296,6 +296,10 @@ def classify(path, crew):
         if revision == "legendary-guns-r001":
             code, title = stem.split("_")[1:]
             return "Equipment", "Firearms", f"{code.upper()} {title.title()}"
+        if revision == "faction-uniques-r001":
+            _, faction, chassis = stem.split("_")
+            house = {"industrial": "Frontier Industrial", "aegis": "Aegis Naval", "helix": "Helix Research", "corsair": "Corsair Salvage", "verdant": "Verdant Logistics", "umbra": "Umbra Syndicate", "security": "Common Watch", "covert": "", "aurelian": "Aurelian Synod", "crystalline": "Vitreous Choir"}
+            return "Equipment", "Firearms", f"{house.get(faction, faction.title())} {chassis.title()}".strip()  # players only hear rumours of the covert faction
         if revision == FIELD.split("/")[1]:
             return "Equipment", "Field equipment", name
         if revision == "items":
@@ -474,7 +478,7 @@ def icon_path(path, crew):
         icon = f"{FIELD}/icons/{path.stem}.png"
         if (RUNTIME / icon).is_file():
             return icon
-    if path.parent.as_posix() in ("crew/military-guns-r001/items", "crew/military-guns-r002/items", "crew/legendary-guns-r001/items"):
+    if path.parent.as_posix() in ("crew/military-guns-r001/items", "crew/military-guns-r002/items", "crew/legendary-guns-r001/items", "crew/faction-uniques-r001/items"):
         return f"{path.parent.parent.as_posix()}/icons/{path.stem.replace('_', '-')}.png"
     if path.parent.as_posix() == FIELD + "/field":
         return f"{FIELD}/icons/{path.stem}.png"

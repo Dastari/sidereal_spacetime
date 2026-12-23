@@ -7,6 +7,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { validateAppearanceJson } from "../../sim/src/appearance";
+import { takesReservedScheme } from "@sidereal/content/gear-schemes";
 import {
   CHARACTER_APPEARANCE_ENUMS,
   CHARACTER_APPEARANCE_COLORS,
@@ -29,6 +30,24 @@ export function ownAppearance(ctx: ReadContext) {
       },
   );
 }
+export function playerAppearanceJson(json: string) {
+  try {
+    return validateAppearanceJson(
+      json,
+      CHARACTER_APPEARANCE_ENUMS,
+      CHARACTER_APPEARANCE_COLORS,
+    );
+  } catch (error) {
+    throw new SenderError(
+      error instanceof Error ? error.message : "Invalid appearance",
+    );
+  }
+}
+/** A player cannot change to paint that a faction keeps for itself. */
+export function requireGearPaint(nextJson: string, beforeJson = "{}") {
+  if (takesReservedScheme(JSON.parse(nextJson), JSON.parse(beforeJson)))
+    throw new SenderError("These colours belong to a faction. Choose others");
+}
 export function setCharacterAppearance(
   ctx: Context,
   args: {
@@ -41,18 +60,7 @@ export function setCharacterAppearance(
   if (!actor?.connected) throw new SenderError("Connected character required");
   if (!/^[a-zA-Z0-9:_-]{1,80}$/.test(args.operationId))
     throw new SenderError("Invalid appearance operation ID");
-  let appearanceJson: string;
-  try {
-    appearanceJson = validateAppearanceJson(
-      args.appearanceJson,
-      CHARACTER_APPEARANCE_ENUMS,
-      CHARACTER_APPEARANCE_COLORS,
-    );
-  } catch (error) {
-    throw new SenderError(
-      error instanceof Error ? error.message : "Invalid appearance",
-    );
-  }
+  const appearanceJson = playerAppearanceJson(args.appearanceJson);
   const request = JSON.stringify([
     args.expectedRevision.toString(),
     appearanceJson,
@@ -67,6 +75,7 @@ export function setCharacterAppearance(
   const previous = ctx.db.characterAppearance.characterId.find(actor.id);
   if ((previous?.revision ?? 0n) !== args.expectedRevision)
     throw new SenderError("Appearance revision conflict");
+  requireGearPaint(appearanceJson, previous?.appearanceJson);
   const next = {
     characterId: actor.id,
     revision: args.expectedRevision + 1n,

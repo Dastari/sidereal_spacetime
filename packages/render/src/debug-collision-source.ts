@@ -8,6 +8,7 @@ import {
 import type { Point } from "@sidereal/content/ship-layout";
 import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
 import { cargoContainerCollision } from "@sidereal/sim/cargo-containers";
+import { withLines } from "@sidereal/sim/factory-line-designs";
 import {
   bindNativeAirlockPlan,
   nativeAirlockCollision,
@@ -44,6 +45,8 @@ export interface DebugCollisionAcceptedState {
   /** Every door worked by ship logic, by door id. An unlisted passage stays open. */
   logicDoors?: ReadonlyMap<string, boolean>;
   cargo?: readonly ShipCargoPlacement[];
+  /** Machines and belts by deck; the same map until they change. */
+  lines?: ReadonlyMap<string, readonly DeckObstacle[]>;
 }
 export interface DebugCollisionSourceResult {
   frames: readonly DeckCollisionFrame[];
@@ -152,6 +155,7 @@ export function createDebugCollisionSource(
   >();
   let document: ConstructionDocument | undefined;
   let lastKey = "",
+    lastLines: DebugCollisionAcceptedState["lines"],
     lastResult: DebugCollisionSourceResult | undefined;
   function compile(deckId: string) {
     document ??= JSON.parse(
@@ -256,14 +260,17 @@ export function createDebugCollisionSource(
             ? "; missing door pose: closed aperture only"
             : ""),
         frames: [
-          cargoContainerCollision(
-            {
-              ...frame,
-              obstacles: [...frame.obstacles, ...extra],
-              segments: [...frame.segments, ...obstacleSegments(extra)],
-            },
-            (state.cargo ?? []).filter((row) => row.deckId === deckId),
-            origin,
+          withLines(
+            cargoContainerCollision(
+              {
+                ...frame,
+                obstacles: [...frame.obstacles, ...extra],
+                segments: [...frame.segments, ...obstacleSegments(extra)],
+              },
+              (state.cargo ?? []).filter((row) => row.deckId === deckId),
+              origin,
+            ),
+            state.lines?.get(deckId) ?? [],
           ),
         ],
       };
@@ -287,8 +294,10 @@ export function createDebugCollisionSource(
           c.quarterTurns,
         ]),
       ]);
-      if (lastResult && key === lastKey) return lastResult;
+      if (lastResult && key === lastKey && lastLines === state.lines)
+        return lastResult;
       lastKey = key;
+      lastLines = state.lines;
       try {
         if (!input) return (lastResult = legacySource());
         requireSource(deckId, "No admitted collision deck");

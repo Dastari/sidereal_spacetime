@@ -26,6 +26,27 @@ const previewPatchedGeometries = new WeakSet<
   import("@babylonjs/core/Meshes/geometry").Geometry
 >();
 
+/** Meshes a visitor is not shown because their room is hidden. The merged masks still cover them:
+ * the room cull shortens those masks itself, so opening a door never rebuilds them. */
+const hiddenByRoom = new WeakSet<AbstractMesh>();
+export function setHiddenByRoom(mesh: AbstractMesh, hidden: boolean) {
+  if (hidden) hiddenByRoom.add(mesh);
+  else hiddenByRoom.delete(mesh);
+}
+
+/** Replace a geometry's index buffer with the same contents without rebuilding the masks. */
+export function keepGlowMask(
+  geometry: import("@babylonjs/core/Meshes/geometry").Geometry,
+  apply: () => void,
+) {
+  previewPatchedGeometries.add(geometry);
+  try {
+    apply();
+  } finally {
+    previewPatchedGeometries.delete(geometry);
+  }
+}
+
 /** Hide or restore one placement's triangles during a transient drag preview
  * without invalidating or rebuilding the whole ship's merged glow masks. */
 export function withGlowPreviewIndexPatch(
@@ -274,7 +295,7 @@ export function createShipGlowOccluders(
   function visibleForBake(m: AbstractMesh) {
     const bank = viewBank(m);
     return (
-      m.isVisible &&
+      (m.isVisible || hiddenByRoom.has(m)) &&
       (m.isEnabled(!bank) ||
         (parked && detail?.sources.has(m) && (!!bank || m.parent?.isEnabled())))
     );
@@ -981,6 +1002,10 @@ export function createShipGlowOccluders(
     update,
     get proxies() {
       return proxies as readonly Mesh[];
+    },
+    /** While on, `proxies` keep every triangle in its place, however far the camera is. */
+    holdExact(on: boolean) {
+      thinner?.hold(on);
     },
     get retained() {
       return retained as readonly AbstractMesh[];

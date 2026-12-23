@@ -224,8 +224,13 @@ const nativePieces = new Map(
 );
 // The starter courier is a different prefab from fed.s.wren-fleet. Match
 // its native aperture explicitly so edited or historical ships keep their kit.
+// The patrol ship of the Common Watch has the same hull and door.
+const STARTER_HULLS = new Map([
+  ["fed.s.wren", 10],
+  ["cw.s.patrol", 1],
+]);
 function starterAccessPort(doc: ShipPrefabDocumentV1) {
-  if (doc.id !== "fed.s.wren" || doc.revision !== 10) return;
+  if (STARTER_HULLS.get(doc.id) !== doc.revision) return;
   const openings = doc.mounts.filter((m) => m.attach === "edge");
   const door = openings[0];
   if (

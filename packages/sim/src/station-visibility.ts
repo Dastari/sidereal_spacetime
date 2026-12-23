@@ -62,6 +62,7 @@ export function stationVisibilityGraph(
             a,
             b,
             opaqueWhenClosed: portal === "door",
+            glass: portal === "glazed",
             roomIds: rooms,
           };
         }),
@@ -73,6 +74,7 @@ export function stationVisibilityGraph(
           a,
           b,
           opaqueWhenClosed: false,
+          glass: false,
           roomIds: rooms as [string, string],
         })),
     ],

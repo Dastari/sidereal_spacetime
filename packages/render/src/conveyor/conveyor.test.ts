@@ -20,7 +20,11 @@ import {
   STRAIGHT_LOOKS,
   rampHeight,
 } from "@sidereal/content/conveyor";
-import { MACHINE_SIZES, transportFor } from "@sidereal/content/factory";
+import {
+  MACHINE_SIZES,
+  machineModelPath,
+  transportFor,
+} from "@sidereal/content/factory";
 import { batchMesh, conveyorMaterials, crateShape } from "./assets";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 
@@ -282,7 +286,11 @@ test("machine heights used for clearance cover the exported machines", () => {
   const wrong: string[] = [];
   for (const [facility, height] of Object.entries(MACHINE_HEIGHT_M)) {
     const tops = MACHINE_SIZES.flatMap((size) => {
-      const file = `industry/r004/${facility}/federation-${size}.glb`;
+      const file = machineModelPath(
+        facility as keyof typeof MACHINE_HEIGHT_M,
+        "federation",
+        size,
+      );
       return existsSync(library + file) ? [heightOf(read(file))] : [];
     });
     const top = Math.max(...tops);

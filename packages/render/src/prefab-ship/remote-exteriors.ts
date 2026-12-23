@@ -925,6 +925,16 @@ export function createRemoteShipExteriors(
           activeMounts: entry.activeMounts,
         };
     },
+    /** Every ship drawn as a hull this frame, with its public design. */
+    *hulls() {
+      for (const { root, prototype, full, proxy } of entries.values())
+        if (
+          prototype?.nativeAccess &&
+          root.isEnabled() &&
+          (full?.isEnabled() || proxy?.isEnabled())
+        )
+          yield { root, doc: prototype.nativeAccess.doc };
+    },
     get nearbyReserveMs() {
       return nearbyReserveMs;
     },

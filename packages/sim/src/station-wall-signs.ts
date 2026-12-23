@@ -31,6 +31,8 @@ export interface WallPrint {
   medical?: boolean;
   /** Smaller and higher up: shelves or cases stand against the wall below. */
   high?: boolean;
+  /** Only the code: the things below would hide the small name under it. */
+  bare?: boolean;
 }
 export const WALL_PRINT = {
   code: 1.15,
@@ -42,16 +44,17 @@ export const WALL_PRINT = {
   /** Size of a print that stands high on the wall. */
   high: 0.68,
 } as const;
-/** Lower edge of a print, and of one high on the wall. */
+/** Lower edge of a print, of one high on the wall, and of the code alone there. */
 const PRINT_FOOT_M = 1.4,
-  HIGH_FOOT_M = 2.2;
+  HIGH_FOOT_M = 2.05,
+  BARE_FOOT_M = 2.6;
 /** How much higher a thing hides for each metre it stands nearer to the camera. */
 const VIEW_RISE = Math.SQRT1_2;
 /** Clear wall kept beside doors for their headers and lamps. */
 const DOOR_SIDE_M = 1.4;
 
 export const wallPrintWidth = (
-  p: Pick<WallPrint, "kind" | "code" | "name" | "medical">,
+  p: Pick<WallPrint, "kind" | "code" | "name" | "medical" | "bare">,
 ) =>
   p.kind === "station"
     ? WALL_PRINT.badge +
@@ -61,7 +64,9 @@ export const wallPrintWidth = (
         signTextWidth(p.code!, WALL_PRINT.code, "label") +
           1.9 +
           (p.medical ? WALL_PRINT.mark + WALL_PRINT.gap : 0),
-        signTextWidth(p.name.toUpperCase(), WALL_PRINT.name, "label"),
+        p.bare
+          ? 0
+          : signTextWidth(p.name.toUpperCase(), WALL_PRINT.name, "label"),
       );
 
 /** Free lengths of the wall on one side of a room, longest first. */
@@ -136,7 +141,17 @@ export function freeWall(
     }
   }
   for (const [a, b, c, d, height] of (foot && furnish?.high[room.id]) || [])
-    if (height > foot! + 0.2) block([a, b, c, d], height);
+    if (height > foot! + (foot! < HIGH_FOOT_M ? 0.2 : 0))
+      block([a, b, c, d], height);
+  // The top board of an open rack hides next to nothing, but the small name high
+  // on the wall stands just behind it.
+  if (foot && foot >= HIGH_FOOT_M)
+    for (const [x, y, w, d, top, turnDeg = 0] of furnish?.blockers[room.id] ??
+      []) {
+      const [hw, hd] =
+        Math.round(turnDeg / 90) % 2 ? [d / 2, w / 2] : [w / 2, d / 2];
+      if (top > foot) block([x - hw, y - hd, x + hw, y + hd], top);
+    }
   return { line, axis, spans: spans.sort((a, b) => b[1] - b[0] - a[1] + a[0]) };
 }
 
@@ -176,9 +191,10 @@ export function stationWallPrints(
         continue;
       const { line, axis, spans } = freeWall(plan, room, facing),
         open = freeWall(plan, room, facing, PRINT_FOOT_M, furnish).spans,
-        above = freeWall(plan, room, facing, HIGH_FOOT_M, furnish).spans;
+        above = freeWall(plan, room, facing, HIGH_FOOT_M, furnish).spans,
+        top = freeWall(plan, room, facing, BARE_FOOT_M, furnish).spans;
       const place = (
-        print: Pick<WallPrint, "kind" | "code" | "name" | "high">,
+        print: Pick<WallPrint, "kind" | "code" | "name" | "high" | "bare">,
         [a, b]: [number, number],
       ) => {
         const width =
@@ -201,6 +217,7 @@ export function stationWallPrints(
       const span =
         open.find((s) => place(own, s)) ??
         above.find((s) => place({ ...own, high: true }, s)) ??
+        top.find((s) => place({ ...own, high: true, bare: true }, s)) ??
         // Behind furniture only in a room without any clear wall.
         (seen && furnish ? undefined : spans.find((s) => place(own, s)));
       // The station's name only in public rooms with wall to spare.

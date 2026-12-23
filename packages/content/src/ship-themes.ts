@@ -2,7 +2,8 @@
  * Prefab ship themes (docs/shipyard_player_builder_design.md §12.2): a theme is only a
  * slot -> material table over the nine kit material slots. Geometry never changes per theme.
  * Colours are linear RGB. Federation, Riftjack and Aurelian come from the r004-r008
- * prototype; Industrial and Crystalline are new proposals. None is approved art.
+ * prototype; Industrial and Crystalline are new proposals. None of these five is approved art.
+ * Security and Covert are the owner's choices of 2026-12-23.
  */
 import type { ShipKitSlot } from "./ship-kit";
 import type { EmblemId, ShipThemeId } from "./ship-prefab";
@@ -45,8 +46,11 @@ export interface ShipTheme {
   defaultEmblem: EmblemId;
   /** Engine plume colour (presentation only). */
   plume: [number, number, number];
-  /** Pattern band on large outer plates; none of the current themes has one. */
+  /** Pattern band on large outer plates; only some factions have one. */
   pattern?: SurfacePattern;
+  /** Only the faction's own ships and issue wear it and show its emblem. Players
+   * cannot choose them. */
+  reserved?: true;
 }
 
 const PBR: Record<
@@ -80,6 +84,8 @@ function theme(
     emitBStrength: number;
     glass: [number, number, number];
     glassAlpha?: number;
+    /** Where the plates are more matt or more satin than usual. */
+    roughness?: Partial<Record<keyof typeof PBR, number>>;
   },
   rest: Omit<ShipTheme, "id" | "label" | "slots">,
 ): ShipTheme {
@@ -88,7 +94,7 @@ function theme(
     colour: [number, number, number],
   ): ShipSlotMaterial => ({
     colour,
-    roughness: PBR[slot][0],
+    roughness: c.roughness?.[slot] ?? PBR[slot][0],
     metallic: PBR[slot][1],
     bump: PBR[slot][2],
   });
@@ -210,7 +216,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       wearColour: [0.1, 0.1, 0.1],
       inkOnDark: [0.9, 0.8, 1.0],
       inkOnLight: [0.2, 0.08, 0.3],
-      defaultEmblem: "crystal",
+      defaultEmblem: "sun",
       plume: [0.85, 0.3, 1.0],
     },
   ),
@@ -266,6 +272,92 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       plume: [0.3, 1.0, 0.9],
     },
   ),
+  security: theme(
+    "security",
+    "Common Watch (security)",
+    {
+      // Near-black navy with white checks (owner choice 2026-12-23).
+      primary: [0.0123, 0.0152, 0.0242],
+      secondary: [0.00439, 0.00561, 0.00913],
+      accent: [0.855, 0.88, 0.913],
+      trim: [0.171, 0.195, 0.242],
+      metal: [0.266, 0.309, 0.381],
+      dark: [0.00304, 0.00402, 0.0075],
+      emitA: [0.807, 0.871, 1.0],
+      emitAStrength: 8,
+      emitB: [1.0, 0.44, 0.07],
+      emitBStrength: 7,
+      glass: [0.075, 0.24, 0.34],
+      glassAlpha: 0.28,
+    },
+    {
+      wear: 0,
+      wearColour: [0.05, 0.05, 0.055],
+      inkOnDark: [0.855, 0.88, 0.913],
+      inkOnLight: [0.007, 0.0103, 0.0222],
+      defaultEmblem: "lamp",
+      reserved: true,
+      plume: [0.55, 0.72, 1.0],
+      pattern: {
+        kind: "checker",
+        a: [0.896, 0.913, 0.93],
+        b: [0.00518, 0.00857, 0.0212],
+        rows: 2,
+        cell: { ship: 0.5, drone: 0.04, crew: 0.0625, station: 0.25 },
+      },
+    },
+  ),
+  covert: theme(
+    "covert",
+    "Covert",
+    {
+      // Carbon: near-black grey, tone on tone. Satin edges carry the shape in the dark.
+      primary: [0.0437, 0.0482, 0.0578],
+      secondary: [0.0116, 0.0137, 0.0176],
+      accent: [0.0423, 0.0331, 0.0356],
+      trim: [0.0908, 0.107, 0.138],
+      metal: [0.178, 0.202, 0.238],
+      dark: [0.00335, 0.00368, 0.00478],
+      emitA: [0.275, 0.366, 0.462],
+      emitAStrength: 1.6,
+      emitB: [0.527, 0.191, 0.0452],
+      emitBStrength: 1.6,
+      glass: [0.00518, 0.00651, 0.00857],
+      glassAlpha: 0.62,
+      roughness: { primary: 0.62, secondary: 0.7, trim: 0.34 },
+    },
+    {
+      wear: 0,
+      wearColour: [0.02, 0.02, 0.022],
+      inkOnDark: [0.114, 0.133, 0.165],
+      inkOnLight: [0.0116, 0.0137, 0.0176],
+      defaultEmblem: "eclipse",
+      plume: [0.254, 0.0823, 0.0648],
+      reserved: true,
+    },
+  ),
 };
+
+/** Themes that a player may choose, and the one that is chosen already. */
+export const offeredThemes = (current?: ShipThemeId) =>
+  (Object.keys(SHIP_THEMES) as ShipThemeId[]).filter(
+    (id) => id === current || !SHIP_THEMES[id].reserved,
+  );
+
+const RESERVED_EMBLEMS: ReadonlySet<EmblemId> = new Set(
+  Object.values(SHIP_THEMES)
+    .filter(({ reserved }) => reserved)
+    .map(({ defaultEmblem }) => defaultEmblem),
+);
+/** Does a ship show a faction's reserved paint or emblem? */
+export const wearsReservedLivery = (ship: {
+  theme: ShipThemeId;
+  markings: { emblem: EmblemId };
+}) =>
+  !!SHIP_THEMES[ship.theme]?.reserved ||
+  RESERVED_EMBLEMS.has(ship.markings.emblem);
+/** The emblems out of `all` that a player may choose, and the present one. */
+export const offeredEmblems = (all: readonly EmblemId[], current?: EmblemId) =>
+  all.filter((id) => id === current || !RESERVED_EMBLEMS.has(id));
 
 export const shipTheme = (id: ShipThemeId): ShipTheme => SHIP_THEMES[id];
