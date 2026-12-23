@@ -132,5 +132,11 @@ export class ShipFinishes extends MaterialPluginBase {
     };
   }
 }
+/** Babylon's clone leaves plugins like this one out, and the copy would be plain plastic. */
+export function cloneShipMaterial(source: PBRMaterial, name = source.name) {
+  const copy = source.clone(name);
+  if (hasShipFinishes(source)) new ShipFinishes(copy);
+  return copy;
+}
 export const hasShipFinishes = (material: PBRMaterial) =>
   !!material.pluginManager?.getPlugin("ShipFinishes");
