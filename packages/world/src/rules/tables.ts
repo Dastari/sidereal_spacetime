@@ -69,7 +69,8 @@ export const personNote = table(
 export const ruleHealth = table(
   { name: "rule_health", public: false },
   {
-    behaviourId: t.string().primaryKey(),
+    /** `<kind>:<id>` */
+    definition: t.string().primaryKey(),
     ref: t.string(),
     /** In a row. */
     failures: t.u32(),

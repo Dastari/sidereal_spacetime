@@ -90,12 +90,12 @@ export function stepReactions(ctx: Context, stationId: string) {
       try {
         if (react(ctx, one, characterId, stationId, signals, notices, now)) {
           fires++;
-          ruleWorked(ctx, one.id);
+          ruleWorked(ctx, one.ref);
         }
       } catch (e) {
         const state = ctx.db.ruleState.id.find(id)?.state;
         ctx.db.ruleState.id.delete(id);
-        ruleFailed(ctx, one.id, one.ref, e, { characterId, stationId, state });
+        ruleFailed(ctx, one.ref, e, { characterId, stationId, state });
       }
     }
   }

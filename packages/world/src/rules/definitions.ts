@@ -49,8 +49,10 @@ const AUTHORED = new Map<string, RunningBehaviour>(
     { id, ref: definitionRef("behaviour", id, 0), behaviour },
   ]),
 );
-const isStopped = (ctx: Context, id: string, ref: string) => {
-  const row = ctx.db.ruleHealth.behaviourId.find(id);
+/** `behaviour:<id>`, for every revision. */
+const nameOf = (ref: string) => ref.slice(0, ref.lastIndexOf("@"));
+const isStopped = (ctx: Context, ref: string) => {
+  const row = ctx.db.ruleHealth.definition.find(nameOf(ref));
   return !!row?.stopped && row.ref === ref;
 };
 /** All reactions of one kind of speaker that are switched on, always in the same order. */
@@ -64,17 +66,17 @@ export function runningBehaviours(
     const id = head.definitionId,
       ref = definitionRef("behaviour", id, head.currentRevision);
     all.delete(id);
-    if (isStopped(ctx, id, ref)) continue;
+    if (isStopped(ctx, ref)) continue;
     try {
       all.set(id, { id, ref, behaviour: behaviourOf(ctx, id, ref) });
     } catch (e) {
-      ruleFailed(ctx, id, ref, e);
+      ruleFailed(ctx, ref, e);
     }
   }
   return [...all.values()]
     .filter(
-      ({ id, ref, behaviour }) =>
-        behaviour.by === by && !behaviour.off && !isStopped(ctx, id, ref),
+      ({ ref, behaviour }) =>
+        behaviour.by === by && !behaviour.off && !isStopped(ctx, ref),
     )
     .sort((a, b) => (a.id < b.id ? -1 : 1))
     .slice(0, RULE_LIMITS.behaviours);
@@ -83,32 +85,33 @@ export function runningBehaviours(
 /** Counts a failure. The step of the world goes on without this definition. */
 export function ruleFailed(
   ctx: Context,
-  behaviourId: string,
   ref: string,
   error: unknown,
   about: { characterId?: string; stationId?: string; state?: string } = {},
 ) {
-  const old = ctx.db.ruleHealth.behaviourId.find(behaviourId),
+  const definition = nameOf(ref),
+    old = ctx.db.ruleHealth.definition.find(definition),
     failures = old?.ref === ref ? old.failures + 1 : 1,
     text = (error instanceof Error ? error.message : String(error)).slice(
       0,
       400,
     ),
     row = {
-      behaviourId,
+      definition,
       ref,
       failures,
       stopped: failures >= RULE_LIMITS.failures,
       error: text,
       atMicros: ctx.timestamp.microsSinceUnixEpoch,
     };
-  if (old) ctx.db.ruleHealth.behaviourId.update(row);
+  if (old) ctx.db.ruleHealth.definition.update(row);
   else ctx.db.ruleHealth.insert(row);
   writeTrace(ctx, { kind: "failed", ref, next: "", text, ...about });
 }
-export function ruleWorked(ctx: Context, behaviourId: string) {
-  if (ctx.db.ruleHealth.behaviourId.find(behaviourId))
-    ctx.db.ruleHealth.behaviourId.delete(behaviourId);
+export function ruleWorked(ctx: Context, ref: string) {
+  const definition = nameOf(ref);
+  if (ctx.db.ruleHealth.definition.find(definition))
+    ctx.db.ruleHealth.definition.delete(definition);
 }
 
 const TRACES_KEPT = 200;

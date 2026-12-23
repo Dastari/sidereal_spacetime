@@ -52,7 +52,7 @@ beforeEach(() => {
       by_character: "characterId",
     }),
     personNote: table("id", { by_character: "characterId" }),
-    ruleHealth: table("behaviourId"),
+    ruleHealth: table("definition"),
     ruleTrace: table("seq"),
     lawRecord: table("id"),
     constructionGrant: { by_principal: { filter: () => grants } },
@@ -345,7 +345,7 @@ describe("definitions", () => {
     until("told");
     w.run(2_000);
     expect(w.db.ruleHealth.iter()).toMatchObject([
-      { behaviourId: "broken", failures: 3, stopped: true },
+      { definition: "behaviour:broken", failures: 3, stopped: true },
     ]);
     const writes = w.db.ruleHealth.writes;
     w.run(2_000);
@@ -373,7 +373,7 @@ describe("definitions", () => {
     until("told");
     w.run(2_000);
     expect(w.db.ruleHealth.iter()).toMatchObject([
-      { behaviourId: "asks-level", stopped: true, error: "no table" },
+      { definition: "behaviour:asks-level", stopped: true, error: "no table" },
     ]);
   });
   test("why it fired is written down for editors only, and never without an end", () => {
