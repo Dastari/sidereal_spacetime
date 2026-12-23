@@ -117,10 +117,10 @@ try {
   };
   if (standing) {
     const wanted = flags.landings?.split(",") ?? ["at"],
-      [deck, x, y] = (flags.at ?? "").split(",").map(Number);
+      place = (flags.at ?? "").split(",").map(Number);
     let time = 0.1;
     for (const { id, deck, x, y } of flags.at
-      ? [{ id: "at", deck, x, y }]
+      ? [{ id: "at", deck: place[0], x: place[1], y: place[2] }]
       : await evaluate(`review.landings(${flags.off ?? ""})`)) {
       if (flags.landings !== "all" && !wanted.some((w) => id.startsWith(w)))
         continue;

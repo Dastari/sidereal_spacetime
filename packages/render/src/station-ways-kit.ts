@@ -323,14 +323,24 @@ function liftMark(
     [0.5, 0.18],
     [0.76, 0.44],
   ]);
-  sink.glow?.({
-    // Behind the board, so that it shines round it and leaves the arrows clear.
-    at: [0, 0.004 - out, z],
-    u: [half, 0, 0],
-    v: [0, 0, half],
-    round: false,
-    slot,
-  });
+  // Only the frame shines, so that the board stays dark behind the arrows.
+  const [long, thin, off] = [0.44 * size, 0.035 * size, 0.405 * size];
+  for (const way of [-off, off]) {
+    const light = { round: false, slot } as const,
+      y = face - 0.004;
+    sink.glow?.({
+      ...light,
+      at: [0, y, z + way],
+      u: [long, 0, 0],
+      v: [0, 0, thin],
+    });
+    sink.glow?.({
+      ...light,
+      at: [way, y, z],
+      u: [thin, 0, 0],
+      v: [0, 0, long],
+    });
+  }
 }
 
 /** The parts of a line along a link's edge where the rooms have nothing of their
