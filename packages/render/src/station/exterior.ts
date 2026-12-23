@@ -24,7 +24,10 @@ import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import { createStationGeometry, type StationGeometry } from "./geometry";
 import { stationFronts } from "./facades";
 import { stationRoomStyle, stationSeed } from "./layout";
+import { fadeableMaterial } from "./fade";
+import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
+import { stationCodeFields } from "./roof-fields";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
 import type { StationKitPaint } from "../station-kit/paints";
 import {
@@ -51,6 +54,8 @@ export interface StationRoofField {
   at: StationPoint;
   width: number;
   depth: number;
+  /** The letters stand above the roof, so its plates may be high. */
+  raised?: boolean;
 }
 /** Below this size on screen a station is drawn as its far version. */
 const FAR_PX = 90;
@@ -213,11 +218,12 @@ function buildExterior(
         bay: own,
         clear: fields
           .filter((field) => field.room === room.id)
-          .map(({ at, width, depth }) => [
+          .map(({ at, width, depth, raised }) => [
             at[0] - width / 2 - x0,
             at[1] - depth / 2 - y0,
             at[0] + width / 2 - x0,
             at[1] + depth / 2 - y0,
+            raised,
           ]),
       });
   }
@@ -428,10 +434,14 @@ export function createStationExteriors(
     /** Pieces still on their way: no station is drawn before they come. */
     pieces?:
       Partial<StationPieceSet> | (() => Promise<Partial<StationPieceSet>>);
-    /** Names on the roofs, which stay clear of machines. */
+    /** Names on the roofs, which stay clear of machines; the codes of the
+     * berths without it. */
     roofFields?: (plan: StationPlan) => readonly StationRoofField[];
     paintSets?: readonly StationKitPaint[];
     onError?: (error: unknown) => void;
+    /** How long the real hall behind the glass takes to come in; zero shows
+     * it at once. */
+    glassFadeMs?: number;
     /** Draws the people behind the glass, in the frame of the station. */
     crew?: (root: TransformNode) => StationCrew;
   } = {},
@@ -460,6 +470,8 @@ export function createStationExteriors(
     materials?: StationMaterials;
     structure?: CompiledStation;
     crew?: StationCrew;
+    /** The halls whose glass is changing. */
+    glass: ReturnType<typeof createGlassFade>;
     dispose(): void;
   }
   const entries = new Map<string, Entry>(),
@@ -484,6 +496,7 @@ export function createStationExteriors(
       root,
       structure,
       materials,
+      glass: createGlassFade(options.glassFadeMs ?? GLASS_FADE_MS),
       built:
         structure &&
         materials &&
@@ -493,7 +506,7 @@ export function createStationExteriors(
           structure,
           pieces,
           materials,
-          options.roofFields?.(structure.plan) ?? [],
+          (options.roofFields ?? stationCodeFields)(structure.plan),
           options.glow,
         ),
       dispose() {
@@ -503,14 +516,14 @@ export function createStationExteriors(
         materials?.dispose();
       },
     };
-    if (!structure)
-      options.onError?.(new Error(`Station plan ${key} cannot be drawn`));
+    if (materials) fadeableMaterial(materials.solid);
+    else options.onError?.(new Error(`Station plan ${key} cannot be drawn`));
     entries.set(pose.id, found);
     return found;
   }
   /** Swaps the glow for clear glass and the real room, by the server's rule. */
   function lookIn(
-    { root, structure, materials, built }: Entry,
+    { root, structure, materials, built, glass }: Entry,
     at: StationPoint,
   ) {
     if (!structure || !materials || !built || !pieces) return false;
@@ -532,11 +545,21 @@ export function createStationExteriors(
         );
         if (room) rooms.set(id, room);
       }
-    for (const [id, { node }] of rooms) node.setEnabled(next.has(id));
-    for (const [id, { glow, clear }] of panes) {
-      glow?.setEnabled(!next.has(id));
-      clear?.setEnabled(next.has(id));
-    }
+    const now = performance.now();
+    for (const id of new Set([...seen, ...next]))
+      if (seen.has(id) !== next.has(id))
+        glass.show(
+          id,
+          {
+            far: panes.get(id)?.glow,
+            near(shown) {
+              panes.get(id)?.clear?.setEnabled(shown);
+              rooms.get(id)?.node.setEnabled(shown);
+            },
+          },
+          next.has(id),
+          now,
+        );
     root.computeWorldMatrix(true);
     return true;
   }
@@ -594,6 +617,9 @@ export function createStationExteriors(
         const vx = viewer.x - pose.x,
           vy = viewer.y - pose.y;
         if (!far && lookIn(own, [vx * c + vy * s, vy * c - vx * s]))
+          changed = true;
+        // A station that has just come into view starts as it is.
+        if (own.glass.step(known ? performance.now() : Infinity))
           changed = true;
         if (built.glow.sync()) changed = true;
         const open = openRoofs.get(pose.id);

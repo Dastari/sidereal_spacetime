@@ -218,20 +218,30 @@ def _(p):
 
 
 # ---- large forms for wide roofs: streets that divide a roof into fields, and one big thing per field -------------
-@piece("roof.armour.dark.8x8", (8, 8, 1), "Very large plate in the faction's second colour with a pale tray inside")
-def _(p):
-    slab(p, "metal", 0.06, 0.06, 7.94, 7.94, 0.95, 0, 0.16, 0.04, GRAPHITE * 1.5)
-    slab(p, "secondary", 0.18, 0.18, 7.82, 7.82, 0.92, 0.14, 0.50, 0.10)
-    slab(p, "primary", 1.10, 1.10, 6.90, 6.90, 0.60, 0.48, 0.66, 0.07, WEATHERED * 1.12)
-    rivets(p, [(x, y) for x in (0.62, 7.38) for y in (2.0, 4, 6.0)], 0.502)
+def big_plate(p, slot, w, d, shade=1.0, lift=0.0):
+    """One plate as large as it can be: a wide soft edge, two long seams, nothing else."""
+    cut = 0.62 if min(w, d) < 8 else 0.95
+    slab(p, "metal", 0.06, 0.06, w - 0.06, d - 0.06, cut, 0, 0.16, 0.04, GRAPHITE * 1.5)
+    slab(p, slot, 0.18, 0.18, w - 0.18, d - 0.18, cut - 0.03, 0.14, 0.46 + lift, 0.10, shade)
+    z = 0.462 + lift
+    if w >= 16:
+        p.flat("dark", [(w / 2 - 0.05, 0.4), (w / 2 + 0.05, 0.4), (w / 2 + 0.05, d - 0.4), (w / 2 - 0.05, d - 0.4)], 0, 0, z, "top")
+    if d >= 16:
+        p.flat("dark", [(0.4, d / 2 - 0.05), (w - 0.4, d / 2 - 0.05), (w - 0.4, d / 2 + 0.05), (0.4, d / 2 + 0.05)], 0, 0, z, "top")
 
 
-for w, d in ((8, 4), (4, 8), (4, 4)):
+for tone, slot, note in (("dark", "secondary", "in the faction's second colour"), ("steel", "metal", "in graphite")):
+    for w, d in ((16, 8), (8, 16), (8, 8), (8, 4), (4, 8), (4, 4)):
 
-    @piece(f"roof.armour.dark.{w}x{d}", (w, d, 1), "Plate in the faction's second colour")
+        @piece(f"roof.armour.{tone}.{w}x{d}", (w, d, 1), f"Roof plate {note}")
+        def _(p, w=w, d=d, slot=slot):
+            big_plate(p, slot, w, d, 1.0 if slot == "secondary" else GRAPHITE * 2.4)
+
+for w, d in ((16, 16), (16, 8), (8, 16)):
+
+    @piece(f"roof.armour.{w}x{d}", (w, d, 1), "Giant armour plate with a single seam")
     def _(p, w=w, d=d):
-        slab(p, "metal", 0.06, 0.06, w - 0.06, d - 0.06, 0.62, 0, 0.16, 0.05, GRAPHITE * 1.5)
-        slab(p, "secondary", 0.18, 0.18, w - 0.18, d - 0.18, 0.60, 0.14, 0.46, 0.09)
+        big_plate(p, "primary", w, d, WEATHERED)
 
 
 @piece("roof.armour.mark.8x8", (8, 8, 1), "Very large armour plate with a broad field in the faction's colour")
@@ -395,3 +405,69 @@ def _(p):
         p.face("secondary", q if s > 0 else q[::-1])
     p.box("secondary", (0.9, 7.1), (1.66, 2.34), (high - 0.04, high + 0.10), 0.04, 1, skip="d")
     p.light(4, -0.1, 1.9, "interior", 30, 0.6)
+
+
+# ---- landmarks: one on each very large roof, seen from as far as the station itself ------------------------------
+@piece("roof.landmark.turbine", (16, 12, 6), "Two great turbines in one armoured housing", ("light",))
+def _(p):
+    slab(p, "metal", 0.2, 0.2, 15.8, 11.8, 1.8, 0, 0.35, 0.08, GRAPHITE * 1.4)
+    slab(p, "primary", 0.9, 0.9, 15.1, 11.1, 1.7, 0.3, 2.4, 0.08, WEATHERED * 1.15)
+    slab(p, "secondary", 0.6, 0.6, 15.4, 11.4, 1.8, 2.3, 3.5, 0.18)
+    for x in (4.35, 11.65):
+        fan(p, x, 6.2, 3.0, 3.6)
+        slab(p, "secondary", x - 0.5, 6.2 - 0.35, x + 0.5, 6.2 + 0.35, 0.2, 3.9, 4.25, 0.06)
+    louvre_front(p, 2.4, 6.6, 0.55, 2.0, 0.88, 4)
+    louvre_front(p, 9.4, 13.6, 0.55, 2.0, 0.88, 4)
+    for i in range(3):
+        x = 7.05 + i * 0.62
+        p.flat("accent", [(x, 1.1), (x + 0.36, 1.1), (x + 0.86, 2.5), (x + 0.50, 2.5)], 0, 0, 3.505, "top")
+    p.box("accent", (0.62, 15.38), (0.52, 0.7), (2.68, 2.95), 0, skip="dblr")
+    bar_lamp(p, 7.2, 8.8, 1.7, 0.86)
+    p.light(8, -0.4, 1.8, "emit_b", 40, 0.6)
+
+
+@piece("roof.landmark.dish", (12, 12, 8), "Great tracking dish, ten metres across, on an armoured turntable", ("light",))
+def _(p):
+    slab(p, "metal", 0.3, 0.3, 11.7, 11.7, 2.6, 0, 0.35, 0.08, GRAPHITE * 1.4)
+    slab(p, "secondary", 1.2, 1.2, 10.8, 10.8, 2.6, 0.3, 1.1, 0.14)
+    p.lathe("primary", [(3.4, 1.05), (3.4, 1.55), (3.1, 1.80), (0, 1.80)], (6, 6), 28, shade=WEATHERED * 1.15, sharp=0.5)
+    for side in (-1, 1):
+        p.prism("secondary", [(4.6, 1.7), (7.4, 1.7), (6.5, 4.2), (5.5, 4.2)], 6 + side * 1.9 - 0.35, 6 + side * 1.9 + 0.35, "x", 0.1, 1)
+    with p.at(6, 6.1, 3.9, 0, 0.62):
+        n = 20 if p.lod else 36
+        p.lathe("primary", [(0.0, 0.0), (2.2, 0.28), (4.2, 1.05), (5.0, 1.55)], (0, 0), n, shade=WEATHERED * 1.5, sharp=0.2)
+        p.lathe("secondary", [(5.0, 1.55), (5.12, 1.40), (4.3, 0.75), (2.2, -0.15), (0, -0.4)], (0, 0), n, sharp=0.2)
+        p.lathe("accent", [(4.98, 1.60), (5.16, 1.62), (5.16, 1.38)], (0, 0), n)
+        for a in range(3):
+            t = 2 * pi * a / 3 + pi / 2
+            p.tube("metal", [(3.9 * cos(t), 3.9 * sin(t), 1.0), (0, 0, 4.3)], 0.10, 6, shade=0.6)
+        p.cylinder("accent", (0, 0), 0.42, (4.0, 4.7), 12, 0.06)
+    for x, y in ((1.8, 1.8), (10.2, 1.8)):
+        p.box("emit_b", (x - 0.35, x + 0.35), (y - 0.06, y + 0.06), (1.10, 1.17), 0, skip="d")
+    p.light(6, 0.4, 1.8, "emit_b", 30, 0.6)
+
+
+@piece("roof.landmark.garden", (16, 12, 5), "Glasshouse: beds of green under a long vault of ribs, warm light inside", ("light",))
+def _(p):
+    slab(p, "metal", 0.2, 0.2, 15.8, 11.8, 1.4, 0, 0.30, 0.06, GRAPHITE * 1.4)
+    slab(p, "primary", 0.7, 0.7, 15.3, 11.3, 1.3, 0.25, 1.15, 0.12, WEATHERED * 1.2)
+    p.box("in.dark", (1.6, 14.4), (1.7, 10.3), (1.10, 1.18), 0, skip="d")
+    p.box("in.lamp", (1.8, 14.2), (5.75, 6.25), (1.16, 1.22), 0, skip="d", shade=0.8)
+    for row, y in enumerate((2.6, 4.6, 7.4, 9.4)):
+        p.box("in.plant", (1.9, 14.1), (y - 0.80, y + 0.80), (1.16, 1.46), 0, skip="d", shade=0.42)
+        count = 6 if p.lod else 9
+        for i in range(count):
+            x = 2.5 + i * 11.0 / (count - 1)
+            r = 0.70 + 0.22 * ((i * 5 + row * 3) % 4) / 3
+            z = 1.35 + r * 0.75
+            p.lathe("in.plant", [(0, z - r * 0.8), (r, z - r * 0.1), (r * 0.72, z + r * 0.62), (0, z + r * 0.85)], (x, y), 7, shade=0.75 + 0.14 * ((i + row * 2) % 4), sharp=0.2)
+    half, high = 4.55, 2.6
+    curve = lambda t: (6 - half * cos(pi * t), 1.15 + high * sin(pi * t))
+    for i in range(9):
+        x = 1.5 + i * 13.0 / 8
+        p.tube("secondary", [(x, *curve(k / 8)) for k in range(9)], 0.13 if i % 4 else 0.24, 6, caps=False)
+    for t in (0.22, 0.5, 0.78):
+        y, z = curve(t)
+        p.tube("secondary", [(1.5, y, z), (14.5, y, z)], 0.10 if t != 0.5 else 0.2, 6, caps=False)
+    for x in (4.0, 12.0):
+        p.light(x, 6, 3.2, "interior", 60, 1.0)

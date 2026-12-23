@@ -60,4 +60,16 @@ describe("roofs", () => {
       expect(far / (60 * 40)).toBeLessThan(4);
     }
   });
+  it("keeps the plates under letters free of machines", () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const at = [22, 30, 28, 36, true] as const,
+        tiles = roofTiles(60, 40, seed, false, [at]),
+        under = tiles.filter((tile) => {
+          const [a, b, c, e] = cells(tile);
+          return a < at[2] && c > at[0] && b < at[3] && e > at[1];
+        });
+      expect(under.length).toBeGreaterThan(0);
+      for (const { id } of under) expect(id).toContain("roof.armour.dark.");
+    }
+  });
 });

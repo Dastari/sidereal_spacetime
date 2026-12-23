@@ -515,7 +515,7 @@ const roof: StationPiece<{
   room: string;
   bay: boolean;
   /** Where a name is painted, x0, y0, x1, y1: low and flat, no machines. */
-  clear?: readonly StationRect[];
+  clear?: readonly (readonly [...StationRect, raised?: boolean])[];
 }> = (sink, { w, d, bay }) => {
   sink.box("metal", [0, 0, -0.6], [w, d, 0], { skip: "d", shade: 0.55 });
   const inset = Math.min(1, w / 8, d / 8);

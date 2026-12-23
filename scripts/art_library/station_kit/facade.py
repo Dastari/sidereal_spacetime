@@ -280,7 +280,7 @@ for n in (1, 2):
         q = ring(0.95)
         for a, b in zip(q, q[1:]):
             if abs(a[0] - b[0]) + abs(a[1] - b[1]) > 0.05:
-                p.face("glass", [(*a, FOOT), (*b, FOOT), (*b, head(n)), (*a, head(n))])
+                film(p, [(*a, FOOT), (*b, FOOT), (*b, head(n)), (*a, head(n))])
         for x, y in q[1:3]:
             p.prism("secondary", [(x + 0.09 * cos(pi / 4 + i * pi / 2 - pi / 8), y + 0.09 * sin(pi / 4 + i * pi / 2 - pi / 8)) for i in range(4)], FOOT - 0.05, head(n) + 0.05, "z", 0, skip_ends="01")
         room_corner(p, n)
@@ -315,6 +315,14 @@ class behind:
 
     def __exit__(self, *_):
         self.p.part = ""
+
+
+def film(p, points):
+    """A pane in front of the real hall: a faint warm film, not the cool glass of a ship, so that the hall keeps the
+    colour its stage set had from afar."""
+    p.part = "clear"
+    p.face("in.lamp", points, shade=0.5)
+    p.part = ""
 
 
 def shop(p, x0, x1, z0, z1, kind):
@@ -445,7 +453,7 @@ for n in (1, 2):
 
         @block(f"glass.{w}", w, n, "one pane from the base to the cornice with a slim post")
         def _(p, n, w=w):
-            p.face("glass", [(0, GLASS, FOOT), (w, GLASS, FOOT), (w, GLASS, head(n)), (0, GLASS, head(n))])
+            film(p, [(0, GLASS, FOOT), (w, GLASS, FOOT), (w, GLASS, head(n)), (0, GLASS, head(n))])
             p.box("secondary", (-0.05, 0.05), (GLASS - 0.07, GLASS + 0.16), (FOOT - 0.02, head(n) + 0.02), 0, skip="dub")
             p.box("metal", (0, w), (GLASS - 0.10, GLASS + 0.10), (FOOT, FOOT + 0.10), 0, skip="lrdb", shade=STEEL)
             p.box("metal", (0, w), (GLASS - 0.10, GLASS + 0.10), (head(n) - 0.10, head(n)), 0, skip="lrub", shade=STEEL)

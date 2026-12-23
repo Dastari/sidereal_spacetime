@@ -41,7 +41,7 @@ GROUPS = {
     "facade": ("facade.",),
     "roof": ("roof.deck", "roof.armour", "roof.sheet", "roof.repair", "roof.bay", "roof.radiator", "roof.tanks", "roof.walk", "roof.lamp", "roof.mount",
              "roof.turret.tower", "roof.glass", "roof.dome.quarter", "roof.trench", "roof.vent", "roof.machine", "roof.hatch", "roof.skylight",
-             "roof.mast", "roof.dish", "roof.pipe", "roof.street", "roof.house", "roof.cooler", "roof.ridge"),
+             "roof.mast", "roof.dish", "roof.pipe", "roof.street", "roof.house", "roof.cooler", "roof.ridge", "roof.landmark"),
     "docks": ("dock.", "truss.", "platform.", "aerial.", "sign.frame.", "joint.collar"),
     "services": ("service.", "riser.", "tray.", "plinth.", "battery.rack", "breaker.box"),
 }

@@ -153,7 +153,10 @@ it("shows the real hall behind the new glass from near by, and its stage set fro
   const { engine, scene } = setup(),
     camera = new FreeCamera("c", new Vector3(134, 60, -190), scene),
     pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 },
-    outside = createStationExteriors(scene, { pieces: stationKitPieces(kit) }),
+    outside = createStationExteriors(scene, {
+      pieces: stationKitPieces(kit),
+      glassFadeMs: 0,
+    }),
     drawn = (x: number, y: number) => {
       outside.update([pose], { x: 0, y: 0 }, undefined, camera, 720, { x, y });
       return scene.meshes

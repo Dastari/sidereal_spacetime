@@ -497,14 +497,20 @@ export function stationKitPieces(
             ROOF_DECK * (0.85 + 0.3 * tone()),
           );
         }
-      for (const { id, x, y, z, stretch } of roofTiles(w, d, seed, bay, clear))
+      for (const { id, x, y, z, stretch, shade = 1 } of roofTiles(
+        w,
+        d,
+        seed,
+        bay,
+        clear,
+      ))
         for (const layer of ["solid", "glow"] as const)
           kit.stamp(sink, id, x, y, z, 0, {
             stretch,
             lod: options.hullLod,
             layer,
             shade: id.startsWith("roof.armour")
-              ? 0.94 + 0.22 * tone()
+              ? shade * (0.98 + 0.08 * tone())
               : undefined,
           });
       if (bay && Math.min(w, d) >= 6)

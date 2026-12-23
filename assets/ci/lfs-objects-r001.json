@@ -20889,13 +20889,17 @@
     },
     {
       "path": "assets/ci/station-kit-r001-lfs.tar.xz",
-      "bytes": 660808,
-      "sha256": "fbec5329a96a772c5abc77cf2061821b4499da583f04df1879d5fdbc10ef3876",
+      "bytes": 688996,
+      "sha256": "a8420934779b6a642e3acab68febe95fdecb0cfe0fd64667f82c13de0c64e6d0",
       "status": "Station kit r001 for #490; look approved as a direction, not final art; CI hydration only",
       "objects": [
         {
-          "sha256": "20330cc82fd6b90db0a3a3679cd7c16da2b8dff35edf6230313811ed7b16dc50",
+          "sha256": "03455c907faf2c2e4284c7eba2d16527f357b0c5bd3cd6f1a7dd3a9505ea42be",
           "bytes": 1564320
+        },
+        {
+          "sha256": "2a27473a42b8ec3c523f0c86f13c8839870301263e4628562a47446c52d5ce48",
+          "bytes": 1296336
         },
         {
           "sha256": "73c9290bf65c2f53f8b501edde946ebb1e9251abb431191469a3462cae9ff8bf",
@@ -20908,10 +20912,6 @@
         {
           "sha256": "8135de9269113a05b208800c2ec0270951d77a4149faed0bcc1cd32aaf7f794b",
           "bytes": 283856
-        },
-        {
-          "sha256": "ee3504103302aa6034261ca3e0ed966d67d26509985942e3585e92ce4eccd6d8",
-          "bytes": 1003272
         },
         {
           "sha256": "f1efaa227e6289ea1b4d6676f28aa4ab05654c157765f84c03a3446b469a0f07",

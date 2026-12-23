@@ -2,33 +2,61 @@
  * streets. Pure: the same room always has the same roof. */
 import { kitRandom } from "./runs";
 
+export type RoofClear = readonly [
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  raised?: boolean,
+];
 export interface KitRoofTile {
   id: string;
   x: number;
   y: number;
   z: number;
   stretch: [number, number, number];
+  /** Lighter or darker than the piece was made. */
+  shade?: number;
 }
 type Cells = readonly [i: number, j: number, columns: number, rows: number];
-/** Neighbouring fields never have the same theme; every other one is calm. */
-const THEMES = [
-  "house",
-  "calm",
-  "lights",
-  "dark",
-  "cooler",
-  "calm",
-  "mark",
+/** What stands in a field, and the paint of its plates. Neighbours differ in
+ * both; every other field is calm. */
+const FIELDS = [
+  { theme: "house", tone: "pale" },
+  { theme: "calm", tone: "dark" },
+  { theme: "lights", tone: "mid" },
+  { theme: "calm", tone: "steel" },
+  { theme: "cooler", tone: "pale" },
+  { theme: "calm", tone: "mid" },
+  { theme: "mark", tone: "steel" },
 ] as const;
+type Field = {
+  theme: (typeof FIELDS)[number]["theme"];
+  tone: keyof typeof SHADE;
+};
+const SHADE = { pale: 1.2, mid: 0.88, dark: 1, steel: 1 } as const;
+/** One on each very large roof: cells it needs. */
+const LANDMARKS = [
+  ["roof.landmark.turbine", 4, 3],
+  ["roof.landmark.garden", 4, 3],
+  ["roof.landmark.dish", 3, 3],
+] as const;
+const LANDMARK_ROOF_M2 = 900;
 
-/** Fields of three to six cells with a street of one cell between them. */
-function divide(cells: number): (readonly [from: number, count: number])[] {
-  const fields = cells < 8 ? 1 : Math.max(2, Math.round((cells + 1) / 6)),
-    free = cells - (fields - 1);
-  let at = 0;
-  return Array.from({ length: fields }, (_, i) => {
-    const count =
-        Math.floor((free * (i + 1)) / fields) - Math.floor((free * i) / fields),
+/** Wide and narrow fields in turn, with a street of one cell between them. */
+function divide(cells: number, wideFirst: boolean) {
+  const fields = cells < 8 ? 1 : Math.max(2, Math.round((cells + 1) / 7)),
+    free = cells - (fields - 1),
+    share = Array.from({ length: fields }, (_, i) =>
+      i % 2 === (wideFirst ? 0 : 1) ? 1.9 : 1,
+    ),
+    total = share.reduce((a, b) => a + b, 0);
+  let at = 0,
+    sum = 0;
+  return share.map((part) => {
+    const before = Math.round((sum / total) * free);
+    sum += part;
+    const count = Math.round((sum / total) * free) - before,
       field = [at, count] as const;
     at += count + 1;
     return field;
@@ -44,8 +72,9 @@ export function roofTiles(
   d: number,
   seed: number,
   bay = false,
-  /** Fields for a name to be read from space: low plates, no machines. */
-  clear: readonly (readonly [number, number, number, number])[] = [],
+  /** Where letters are to be read from space: dark plates, no machines. Low
+   * ones, but for letters that stand well above the roof. */
+  clear: readonly RoofClear[] = [],
 ): KitRoofTile[] {
   const random = kitRandom(seed),
     out: KitRoofTile[] = [],
@@ -83,8 +112,8 @@ export function roofTiles(
           if (used.has((j + b) * columns + i + a)) return false;
       return true;
     },
-    put = (id: string, i: number, j: number, n = 1, m = 1) => {
-      if (!free(i, j, n, m)) return false;
+    put = (id: string, i: number, j: number, n = 1, m = 1, shade = 1) => {
+      if (i + n > columns || j + m > rows || !free(i, j, n, m)) return false;
       for (let a = 0; a < n; a++)
         for (let b = 0; b < m; b++) used.add((j + b) * columns + i + a);
       if (id === "vents") {
@@ -107,20 +136,26 @@ export function roofTiles(
           y: y0 + j * 4,
           z: 0,
           stretch: [1, 1, 1],
+          ...(shade !== 1 && { shade }),
         });
       return true;
     };
-  for (let j = 0; j < rows; j++)
-    for (let i = 0; i < columns; i++) {
-      const x = x0 + i * 4,
-        y = y0 + j * 4;
-      if (
-        clear.some(([a, b, c, e]) => a < x + 4 && c > x && b < y + 4 && e > y)
-      )
-        put("roof.bay.4x4", i, j);
-    }
-  const across = divide(columns),
-    up = divide(rows),
+  for (const [a, b, c, e, raised] of clear) {
+    const from = (at: number, zero: number) =>
+        Math.max(0, Math.floor((at - zero) / 4 + 1e-6)),
+      to = (at: number, zero: number, most: number) =>
+        Math.min(most, Math.ceil((at - zero) / 4 - 1e-6)),
+      [i, j] = [from(a, x0), from(b, y0)],
+      [n, m] = [to(c, x0, columns) - i, to(e, y0, rows) - j];
+    if (n <= 0 || m <= 0) continue;
+    // One dark pad under the letters, whatever the field round it is.
+    if (raised) fill([i, j, n, m], { theme: "calm", tone: "dark" });
+    else
+      for (let y = j; y < j + m; y++)
+        for (let x = i; x < i + n; x++) put("roof.bay.4x4", x, y);
+  }
+  const across = divide(columns, random() < 0.5),
+    up = divide(rows, random() < 0.5),
     isStreet = (fields: typeof across, at: number) =>
       !fields.some(([from, count]) => at >= from && at < from + count);
   // Along a strip of one row a street would only be a gap.
@@ -131,18 +166,37 @@ export function roofTiles(
       else if (alongX) put("roof.street.x.4", i, j);
       else if (alongY) put(rows > 1 ? "roof.street.y.4" : "vents", i, j);
     }
-  const start = Math.floor(random() * THEMES.length);
-  up.forEach(([j, m], fj) =>
-    across.forEach(([i, n], fi) => {
-      const field: Cells = [i, j, n, m];
-      const theme = THEMES[(start + fi + 3 * fj) % THEMES.length]!;
-      feature(theme, field);
-      fill(field, theme === "dark");
-    }),
-  );
+  const start = Math.floor(random() * FIELDS.length),
+    fields = up.flatMap(([j, m], fj) =>
+      across.map(([i, n], fi) => ({
+        cells: [i, j, n, m] as Cells,
+        look: FIELDS[(start + fi + 3 * fj) % FIELDS.length]!,
+      })),
+    );
+  if (w * d >= LANDMARK_ROOF_M2) landmark();
+  for (const { cells, look } of fields) {
+    feature(look, cells);
+    fill(cells, look);
+  }
   return out;
 
-  function feature(theme: (typeof THEMES)[number], [i, j, n, m]: Cells) {
+  /** In the largest field that has room for it. */
+  function landmark() {
+    const first = (seed >>> 4) % LANDMARKS.length;
+    for (const { cells } of [...fields].sort(
+      (a, b) => b.cells[2] * b.cells[3] - a.cells[2] * a.cells[3],
+    ))
+      for (let k = 0; k < LANDMARKS.length; k++) {
+        const [id, a, b] = LANDMARKS[(first + k) % LANDMARKS.length]!,
+          [i, j, n, m] = cells;
+        if (n < a || m < b) continue;
+        // In pairs off the edge, so that large plates fit beside it.
+        const x = i + 2 * Math.floor((n - a) / 4),
+          y = j + 2 * Math.floor((m - b) / 4);
+        if (put(id, x, y, a, b)) return;
+      }
+  }
+  function feature({ theme }: Field, [i, j, n, m]: Cells) {
     if (n * m < 2) return;
     // Off the middle by whole pairs, so that large plates fit beside it.
     const wide = n >= 2,
@@ -166,40 +220,27 @@ export function roofTiles(
           put("roof.cooler.8x4", a, y, 2, 1);
       else put("roof.radiator.4x4", i, j);
       put(random() < 0.5 ? "roof.tanks.4x4" : "roof.machine.4x4", i + n - 1, j);
-    } else if (theme === "dark" || theme === "mark") {
-      if (large)
-        for (let y = b; y + 1 < j + m && y < b + 4; y += 2)
-          put(`roof.armour.${theme}.8x8`, a, y, 2, 2);
-      else if (wide) put("roof.armour.dark.8x4", a, j, 2, 1);
-      else put("roof.armour.dark.4x8", i, j, 1, 2);
+    } else if (theme === "mark") {
+      if (large) put("roof.armour.mark.8x8", a, b, 2, 2);
+      else put(`roof.armour.dark.${wide ? "8x4" : "4x4"}`, a, j, wide ? 2 : 1);
     }
   }
-  /** The largest plates first, small ones only where nothing else fits. A dark
-   * field is framed by plates in the faction's second colour. */
-  function fill([i0, j0, n, m]: Cells, dark: boolean) {
-    for (const [id, a, b] of [
-      ["roof.armour.8x8", 2, 2],
-      [dark ? "roof.armour.dark.8x4" : "roof.armour.8x4", 2, 1],
-      [dark ? "roof.armour.dark.4x8" : "roof.armour.4x8", 1, 2],
-    ] as const)
+  /** The largest plates first, small ones only where nothing else fits. */
+  function fill([i0, j0, n, m]: Cells, { tone }: Field) {
+    const paint = tone === "dark" || tone === "steel" ? `${tone}.` : "";
+    for (const [size, a, b] of [
+      ["16x16", 4, 4],
+      ["16x8", 4, 2],
+      ["8x16", 2, 4],
+      ["8x8", 2, 2],
+      ["8x4", 2, 1],
+      ["4x8", 1, 2],
+      ["4x4", 1, 1],
+    ] as const) {
+      if (paint && size === "16x16") continue;
       for (let j = j0; j + b <= j0 + m; j++)
-        for (let i = i0; i + a <= i0 + n; i++) put(id, i, j, a, b);
-    for (let j = j0; j < j0 + m; j++)
-      for (let i = i0; i < i0 + n; i++) {
-        const roll = random();
-        put(
-          roll < 0.4 && !dark
-            ? "roof.armour.4x4"
-            : roll < 0.6 || dark
-              ? "roof.armour.dark.4x4"
-              : roll < 0.75
-                ? "roof.sheet.4x4"
-                : roll < 0.9
-                  ? "roof.armour.split.4x4"
-                  : "roof.repair.4x4",
-          i,
-          j,
-        );
-      }
+        for (let i = i0; i + a <= i0 + n; i++)
+          put(`roof.armour.${paint}${size}`, i, j, a, b, SHADE[tone]);
+    }
   }
 }
