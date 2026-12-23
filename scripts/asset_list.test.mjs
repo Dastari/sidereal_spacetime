@@ -91,3 +91,23 @@ test("an address with the hash is kept for good, but only with the right bytes",
   );
   assert.equal(await cache(""), REVALIDATE);
 });
+
+test("every kind of file the game loads can be kept", async (t) => {
+  for (const kind of ["bin", "glb", "json", "png", "webp", "hdr", "snp"]) {
+    const folder = await built(t, { [`assets/thing.${kind}`]: kind });
+    const middleware = assetDelivery(folder);
+    const answer = await new Promise((done) => {
+      const server = createServer((req, res) =>
+        middleware(req, res, () => res.writeHead(404).end()),
+      ).listen(0, "127.0.0.1", () =>
+        done(
+          fetch(
+            `http://127.0.0.1:${server.address().port}/assets/thing.${kind}?v=${hash(kind)}`,
+          ).finally(() => server.close()),
+        ),
+      );
+    });
+    assert.equal(answer.headers.get("cache-control"), IMMUTABLE, kind);
+    assert.equal(await answer.text(), kind);
+  }
+});
