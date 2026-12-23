@@ -2482,6 +2482,7 @@ export function createInventoryUI(
       container.slotPolicy?.slots.length ?? container.width * container.height,
       "",
       "grid",
+      !!view,
     );
     if (stackMeters) y += 40;
     drawCapacity(
