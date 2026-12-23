@@ -41,14 +41,14 @@
       "files": {
         "lod0": {
           "file": "field/bilgefire.glb",
-          "sha256": "7acd8206cbc2b7b7c620fff61086dbf7e2706f6c2d62ff8ab9f74f584bea908c",
-          "bytes": 30876,
+          "sha256": "9c5ec5fac5f3d8d92a2efa5f6d409968a554d82701e22ce94bc0b1d31e8fd55c",
+          "bytes": 30964,
           "tris": 351
         },
         "lod1": {
           "file": "field/bilgefire.lod1.glb",
-          "sha256": "dcd7d32e8ccd16fac044f9f2c70ad0babd2c524e07accc68ec85e490c6e4317b",
-          "bytes": 16812,
+          "sha256": "9142237313a81df73ab809d81a1cd00aa16e3f3603c06cf9577aaed3244f9828",
+          "bytes": 16900,
           "tris": 155
         }
       },

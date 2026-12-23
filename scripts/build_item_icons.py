@@ -25,7 +25,7 @@ OUT = ROOT / "assets/runtime/crew/field-items-r001/icons"
 CELL_PX = 96
 SAMPLES = 3
 # Degrees to turn a model so that its best side shows; hand items show their left side.
-TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "cargo_box": 62, "shield_pack": -30, "field_pack": -66, "part_flight_controller": 150, "part_patch_kit": -30, "part_weld_head": -20, "part_iron_ingot": -40, "part_nickel_ingot": -40, "part_copper_cathode": -40, "bilgefire": 86}
+TURN = {"scanner": 118, "repair_box": 62, "ammo_box": 62, "ship_pd": 62, "ship_flak": 62, "ship_cannon": 62, "ship_rail": 62, "ship_missile": 62, "ship_torpedo": 62, "data_pad": -90, "drone": 62, "cargo_box": 62, "shield_pack": -30, "field_pack": -66, "part_flight_controller": 150, "part_patch_kit": -30, "part_weld_head": -20, "part_iron_ingot": -40, "part_nickel_ingot": -40, "part_copper_cathode": -40, "bilgefire": -94}
 # Flat things are looked at from higher up than the usual 14 degrees, or only their edge would show.
 TILT = {"part_drone_frame": 42, "part_flight_controller": 40, "part_alloy_sheet": 32, "part_pressure_seal": 42, "part_patch_kit": 42, "part_weld_head": 24, "part_battery_cell": 20, "part_microdrive": 20, "part_iron_ingot": 34, "part_iron_ore": 24, "part_nickel_ingot": 34, "part_copper_cathode": 34, "part_copper_ore": 24, "part_nickel_ore": 24, "bilgefire": 28}
 # Clear parts are left out of a picture, except where they hold the model together: the neck of a bottle.
