@@ -561,8 +561,8 @@ describe("station shops", () => {
     });
     it("fill up a stack of missiles before starting another", () => {
       dock();
-      f.buy("guns-and-shields", "ship-ammo-missile-std", 3, 50);
-      f.buy("guns-and-shields", "ship-ammo-missile-std", 2, 50);
+      f.buy("guns-and-shields", "ship-ammo-missile-std", 3, 340);
+      f.buy("guns-and-shields", "ship-ammo-missile-std", 2, 340);
       expect(
         f.items("ship-ammo-missile-std").map((i: any) => i.quantity),
       ).toEqual([5]);
