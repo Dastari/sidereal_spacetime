@@ -41,6 +41,7 @@ import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { headingOf, rotate } from "@sidereal/sim/eva";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
   hatchFront,
   hatchOffsets,
@@ -995,6 +996,37 @@ describe("a hatch without a ship is an airlock (#772)", () => {
       expect(v.phase()).toBeUndefined();
     },
   );
+
+  it("carries somebody through the door who rides in the frame of a ship close by", () => {
+    const v = visitor("N1"),
+      { at, along, out } = berthFrame(plan, v.hatch),
+      c = Math.cos(HOST.heading),
+      s = Math.sin(HOST.heading),
+      [x, y] = [0, 1].map((i) => at[i]! + along[i]! * 34 + out[i]! * 10);
+    // Their own ship at the next berth, found by its place in space.
+    const ships = v.f.db.shipWorldMotion,
+      ship = Object.assign(ships.shipId.find(v.who.shipId), {
+        x: HOST.x + x! * c - y! * s,
+        y: HOST.y + x! * s + y! * c,
+      }),
+      { cellX, cellY } = spatialCell(ship);
+    ships.by_cell.filter = ([, i, j]: bigint[]) =>
+      i === BigInt(cellX) && j === BigInt(cellY) ? [ship] : [];
+    v.wear();
+    v.stand(2);
+    v.use();
+    v.f.run(12);
+    expect(v.phase()).toBeUndefined();
+    expect(v.place().out).toBeGreaterThan(v.endM + 0.7);
+    expect(v.body()).toMatchObject({
+      phase: "local",
+      anchorShipId: v.who.shipId,
+    });
+    v.use();
+    expect(v.longestStep(9)).toBeLessThan(0.3);
+    expect(v.body()).toBeUndefined();
+    expect(v.ashore()).toBe(true);
+  });
 
   it("opens to nobody without a suit, and says what to do", () => {
     const v = visitor();
