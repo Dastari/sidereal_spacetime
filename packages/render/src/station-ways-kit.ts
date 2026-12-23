@@ -113,6 +113,10 @@ const PANE_BANDS_M = [
   ] as const,
   PANE_HALF_M = 0.09,
   LIFT_HEAD_M = { glass: 3.37, goods: 3.67 };
+/** Signs on a lift: how large and how high, on a cut side and on a whole one. */
+const MARK_M = { cut: 0.68, cutZ: 0.62, whole: 1.1, wholeZ: 2 } as const;
+/** Lines of light on a whole post, metres of a full storey. */
+const POST_LINE_M = { from: 1.13, to: 3.32, half: 0.02, out: 0.136 } as const;
 /** A post ends a little over the panes beside it. */
 const POST_OVER = 1.004;
 /** From the edge of a hoist to the middle of its posts, 0.1 m to each side: in
@@ -260,6 +264,65 @@ export function cabinStamps(
       });
   }
   return stamps;
+}
+
+/** People see the colour of the faction's lines, goods the warm one. */
+const liftLight = (shaft: StationShaft) =>
+  shaft.link.kind === "goods-lift" ? "emit_b" : "emit_a";
+/** The sign for lifts on a dark board that looks to -Y: a frame with an arrow up
+ * and one down, as on the signs of the station. */
+function liftMark(
+  sink: StationSink,
+  size: number,
+  z: number,
+  out: number,
+  slot: "emit_a" | "emit_b",
+) {
+  const half = size / 2,
+    face = -out - 0.03;
+  sink.box("dark", [-half, face, z - half], [half, -out, z + half], {
+    skip: "b",
+  });
+  // Shares of the board, as in the picture of the sign (station-signs/atlas).
+  const flat = (points: readonly (readonly [number, number])[]) =>
+    sink.mesh({
+      slot,
+      positions: points.flatMap(([u, v]) => [
+        (u - 0.5) * size,
+        face - 0.004,
+        z + (v - 0.5) * size,
+      ]),
+      normals: points.flatMap(() => [0, -1, 0]),
+      indices: points.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3],
+    });
+  const box = (u0: number, v0: number, u1: number, v1: number) =>
+    flat([
+      [u0, v0],
+      [u1, v0],
+      [u1, v1],
+      [u0, v1],
+    ]);
+  box(0.06, 0.06, 0.94, 0.13);
+  box(0.06, 0.87, 0.94, 0.94);
+  box(0.06, 0.13, 0.13, 0.87);
+  box(0.87, 0.13, 0.94, 0.87);
+  flat([
+    [0.24, 0.56],
+    [0.76, 0.56],
+    [0.5, 0.82],
+  ]);
+  flat([
+    [0.24, 0.44],
+    [0.5, 0.18],
+    [0.76, 0.44],
+  ]);
+  sink.glow?.({
+    at: [0, face - 0.004, z],
+    u: [half, 0, 0],
+    v: [0, 0, half],
+    round: false,
+    slot,
+  });
 }
 
 /** The parts of a line along a link's edge where the rooms have nothing of their
@@ -550,6 +613,51 @@ function wayPieces(kit: StationKit) {
     if (deck === shaft.spec.decks[0])
       falling.box("metal", [x0, y0, -0.1], [x1, y1, 0], { skip: "dfblr" });
   }
+  /** The sign of a lift where a camera on that side looks: outside on a cut side,
+   * inside on the side across. So one of them shows from everywhere. */
+  function liftMarks(
+    sink: StationSink,
+    shaft: StationShaft,
+    [axis, line, from, to]: readonly [0 | 1, number, number, number],
+    [nx, ny]: StationPoint,
+    near: boolean,
+    camera: TowardsCamera,
+    {
+      walled,
+      door,
+    }: { walled: boolean; door?: { a: StationPoint; b: StationPoint } },
+  ) {
+    const across = faces([-nx, -ny], camera);
+    if (walled ? !across : !near && !across) return;
+    let at = (from + to) / 2,
+      size: number = near ? MARK_M.cut : MARK_M.whole,
+      z: number = near ? MARK_M.cutZ : MARK_M.wholeZ,
+      out = walled ? WALL_DEEP_M + 0.01 : 0.11;
+    if (door && near) {
+      // Beside the frame of the door, on the wider pane.
+      const [start, a, b, end] = [
+          from + POST_CAP_M.half,
+          door.a[axis] - 0.24,
+          door.b[axis] + 0.24,
+          to - POST_CAP_M.half,
+        ],
+        room = Math.max(a - start, end - b);
+      if (room < 0.35) return;
+      at = a - start >= end - b ? (start + a) / 2 : (b + end) / 2;
+      size = Math.min(size, room - 0.04);
+    } else if (door) {
+      // Before the head of the door.
+      z = LIFT_HEAD_M[glazing(shaft)] - 0.2;
+      out = 0.215;
+    }
+    liftMark(
+      side(sink, [axis, line, at, at], near ? [nx, ny] : [-nx, -ny]),
+      size,
+      z,
+      out,
+      liftLight(shaft),
+    );
+  }
   /** One storey of a shaft. */
   function landing(
     sink: StationSink,
@@ -602,6 +710,18 @@ function wayPieces(kit: StationKit) {
               layer,
               stretch: [1, 1, tall * POST_OVER],
             });
+            // A line of light on each face of the post, between its collars.
+            if (layer === "solid")
+              for (const [w, d] of [
+                [POST_LINE_M.half, POST_LINE_M.out],
+                [POST_LINE_M.out, POST_LINE_M.half],
+              ] as const)
+                sink.box(
+                  liftLight(shaft),
+                  [x - w, y - d, POST_LINE_M.from * tall],
+                  [x + w, y + d, POST_LINE_M.to * tall],
+                  { skip: w < d ? "udlr" : "udfb" },
+                );
             continue;
           }
           kit.stamp(sink, "lift.post.low", x, y, 0, 0, { layer });
@@ -613,8 +733,29 @@ function wayPieces(kit: StationKit) {
               [x + half, y + half, to],
             );
         }
+    if (layer === "solid" && !hoist)
+      for (const each of sidesOf(shaft.link.rect)) {
+        const [, axis, line, from, to, normal] = each;
+        if (!sides.some(([name]) => name === each[0]))
+          liftMarks(
+            sink,
+            shaft,
+            [axis, line, from, to],
+            normal,
+            false,
+            camera,
+            {
+              walled: true,
+            },
+          );
+      }
     for (const [name, axis, line, from, to, normal] of sides) {
       const near = faces(normal, camera);
+      if (layer === "solid" && !hoist)
+        liftMarks(sink, shaft, [axis, line, from, to], normal, near, camera, {
+          walled: false,
+          door: door?.side === name ? door : undefined,
+        });
       if (hoist) {
         const prefix = door?.side === name ? "hoist.hatch" : "hoist.side";
         for (const { id, at, stretch } of plainRun(prefix, to - from, [2, 1]))
