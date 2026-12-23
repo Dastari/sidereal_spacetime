@@ -1,10 +1,11 @@
 /**
  * Plain black around the rooms in view while the player is inside a station.
- * One full screen quad follows the line of sight of every pixel: black where it
- * leaves the rooms in view, clear where it looks at the space in front of an outer
- * window or a way out. Its depth is that of the point where
- * the sight leaves the last room, so it covers the sky, ships and planets behind
- * the walls and nothing inside them.
+ * One full screen quad follows the line of sight of every pixel. It is clear only
+ * where that goes out through glass that is drawn, or through an open mouth, and
+ * black everywhere else, also where a wall in front of the camera is cut low.
+ * Its depth is that of the point where the sight leaves the last room, so it
+ * covers what lies behind the walls and nothing inside them. In front of a window
+ * or a way out it lies lower, so that a docked ship stands there on black.
  */
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -15,9 +16,12 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import type { StationPoint } from "@sidereal/content/station-plan";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
+import { stationWallIsLow } from "./layout";
 import {
+  BELOW_SHIPS_M,
   stationSpaceOpenings,
   stationSpacePits,
   stationSpaceRooms,
@@ -38,6 +42,10 @@ const ROOMS = 32,
   WALL_M = 0.6,
   /** Signs stand above the walls. */
   ABOVE_M = 3,
+  /** From the glass to the middle of a gate beside it. */
+  GATE_M = 2,
+  /** How far out a docked ship reaches. */
+  SHIP_M = 75,
   /** Going out, ships and the station itself are there at once and the far sky fades in. */
   NEARBY_M = 260;
 
@@ -68,8 +76,9 @@ void main() {
   for (int i=0;i<${ROOMS};i++) {
     if (float(i)>=counts.x) break;
     vec4 place = roomPlace[i], size = roomSize[i];
-    vec2 from = eye.xz-place.xy, u = place.zw, v = vec2(-u.y,u.x);
-    vec3 p = vec3(dot(from,u),eye.y,dot(from,v));
+    // Not "from": WebGPU keeps that word for itself.
+    vec2 start = eye.xz-place.xy, u = place.zw, v = vec2(-u.y,u.x);
+    vec3 p = vec3(dot(start,u),eye.y,dot(start,v));
     vec3 d = vec3(dot(dir.xz,u),dir.y,dot(dir.xz,v));
     d += vec3(lessThan(abs(d),vec3(1e-5)))*2e-5;
     vec3 t0 = (vec3(-size.x,size.z,-size.y)-p)/d, t1 = (vec3(size.x,size.w,size.y)-p)/d;
@@ -88,6 +97,7 @@ void main() {
       leaves = max(leaves,(size.w-eye.y)/dir.y);
   }
   float clear = 0.0;
+  float ships = 0.0, below = 0.0;
   for (int i=0;i<${OPENINGS};i++) {
     if (float(i)>=counts.y) break;
     vec4 ends = openingEnds[i], size = openingSize[i];
@@ -95,15 +105,27 @@ void main() {
     float width = length(along);
     along /= width;
     vec2 out2 = vec2(-along.y,along.x);
+    // Out through the glass, as the last thing the sight does in the station.
+    float outward = dot(dir.xz,out2);
+    if (size.w>0.5&&outward>0.0) {
+      float t = dot(ends.xy-eye.xz,out2)/outward;
+      vec3 hit = eye+dir*t;
+      float u = dot(hit.xz-ends.xy,along);
+      if (t>0.0&&hit.y>size.x&&hit.y<size.z&&u>0.0&&u<width
+        &&dot(eye.xz+dir.xz*leaves-ends.xy,out2)<1.2) clear = max(clear,size.y);
+    }
     // The floor in front of the opening, a little wider with the distance.
     vec2 at = eye.xz+dir.xz*((size.x-eye.y)/dir.y)-ends.xy;
     float away = dot(at,out2), side = abs(dot(at,along)-width*0.5)-width*0.5;
-    if (dir.y<0.0&&away>0.0)
-      clear = max(clear,size.y*(1.0-smoothstep(-0.5,1.0+away*0.1,side-away*0.35)));
+    if (dir.y<0.0&&away>0.0&&away<${SHIP_M.toFixed(1)}&&side<${GATE_M.toFixed(1)}+away*0.35&&size.y>0.5) {
+      ships = 1.0;
+      below = min(below,size.x);
+    }
   }
   float alpha = look.x*(1.0-clear);
   if (alpha<0.002) discard;
   float reach = leaves>0.0 ? leaves : look.w;
+  if (ships>0.0) reach = max(reach,(below-${BELOW_SHIPS_M.toFixed(1)}-eye.y)/dir.y);
   float depth = look.z;
   if (reach>0.0) {
     vec4 at = toClip*vec4(eye+dir*reach,1.0);
@@ -124,11 +146,12 @@ export function createStationSurround(scene: Scene) {
     rooms = 0,
     pits = 0;
   /** How far each opening has faded in. */
-  let openings: (SpaceOpening & { shown: number })[] = [];
+  let openings: (SpaceOpening & { shown: number; drawn: boolean })[] = [];
   const local = new Matrix(),
     toClip = new Matrix(),
     fromClip = new Matrix(),
     eye = new Vector3(),
+    player = new Vector3(),
     look = new Vector4(),
     counts = new Vector3();
   const build = () => {
@@ -242,20 +265,32 @@ export function createStationSurround(scene: Scene) {
     material!.setArray4(
       "openingSize",
       fill(
-        openings.flatMap(({ floor, shown }) => [floor, shown, 0, 0]),
+        openings.flatMap(({ floor, top, shown, drawn }) => [
+          floor,
+          shown,
+          top,
+          drawn ? 1 : 0,
+        ]),
         OPENINGS,
       ),
     );
   }
 
   return {
+    /** Before the rooms show, so that no picture waits for the shader. */
+    prepare() {
+      if (mesh) return;
+      const cover = build();
+      material!.isReady(cover);
+    },
     /** `inside` is undefined anywhere but inside a station; the same sets while
      * nothing changes. `dt` Infinity: the first look, nothing fades. True when
      * the picture changed other than by the camera. */
     update(
       inside: StationInside | undefined,
       root: TransformNode,
-      camera: Camera,
+      /** It looks at the player. */
+      camera: Camera & { target: Vector3 },
       dt: number,
       reducedMotion = false,
     ): boolean {
@@ -271,6 +306,26 @@ export function createStationSurround(scene: Scene) {
         setRooms(inside);
         changed = true;
       }
+      // Both in the station frame.
+      root.computeWorldMatrix(true).invertToRef(local);
+      Vector3.TransformCoordinatesToRef(camera.globalPosition, local, eye);
+      Vector3.TransformCoordinatesToRef(camera.target, local, player);
+      const away = Math.hypot(eye.x - player.x, eye.z - player.z) || 1,
+        toCamera: StationPoint = [
+          (eye.x - player.x) / away,
+          (player.z - eye.z) / away,
+        ],
+        isDrawn = ({ a, b }: SpaceOpening) => {
+          const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          return !stationWallIsLow(
+            {
+              normal: [(a[1] - b[1]) / length, (b[0] - a[0]) / length],
+              at: a,
+            },
+            [player.x, -player.z],
+            toCamera,
+          );
+        };
       if (inside) {
         dark = Math.min(1, dark + step);
         const now = stationSpaceOpenings(
@@ -282,6 +337,7 @@ export function createStationSurround(scene: Scene) {
         const next = now.slice(0, OPENINGS).map((opening) => ({
           ...opening,
           shown: Math.min(1, (shown.get(opening.id)?.shown ?? 0) + step),
+          drawn: isDrawn(opening),
         }));
         // A lock that shuts fades; a room that is gone takes its windows along.
         for (const old of openings)
@@ -296,8 +352,10 @@ export function createStationSurround(scene: Scene) {
         if (
           next.length !== openings.length ||
           next.some(
-            ({ id, shown }, i) =>
-              id !== openings[i]!.id || shown !== openings[i]!.shown,
+            ({ id, shown, drawn }, i) =>
+              id !== openings[i]!.id ||
+              shown !== openings[i]!.shown ||
+              drawn !== openings[i]!.drawn,
           )
         ) {
           openings = next;
@@ -316,13 +374,9 @@ export function createStationSurround(scene: Scene) {
       scene.clearColor = inside ? black : outside;
       if (mesh!.isEnabled() !== dark > 0) mesh!.setEnabled(dark > 0);
       if (dark) {
-        root
-          .computeWorldMatrix(true)
-          .multiplyToRef(camera.getViewMatrix(), local);
+        root.getWorldMatrix().multiplyToRef(camera.getViewMatrix(), local);
         local.multiplyToRef(camera.getProjectionMatrix(), toClip);
         toClip.invertToRef(fromClip);
-        root.getWorldMatrix().invertToRef(local);
-        Vector3.TransformCoordinatesToRef(camera.globalPosition, local, eye);
         material!
           .setMatrix("toClip", toClip)
           .setMatrix("fromClip", fromClip)
@@ -340,9 +394,13 @@ export function createStationSurround(scene: Scene) {
       }
       return changed || dark !== before;
     },
-    /** Nothing of space can be seen, so it need not be drawn. */
+    /** Nothing outside can be seen, so it need not be drawn. */
     get complete() {
       return dark === 1 && !openings.length;
+    },
+    /** No glass or mouth shows the sky; a docked ship may still be seen. */
+    get skyless() {
+      return dark === 1 && !openings.some(({ drawn }) => drawn);
     },
     get openings(): readonly SpaceOpening[] {
       return openings;

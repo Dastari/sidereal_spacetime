@@ -163,7 +163,7 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
         open: new Set(),
       },
       new TransformNode("station", scene),
-      scene.activeCamera!,
+      scene.activeCamera as ArcRotateCamera,
       Infinity,
     );
     const result = await compileScene(scene);
