@@ -135,6 +135,31 @@ const stationMaterials = new Map<
   ReturnType<typeof createStationMaterials>
 >();
 const belts = conveyorMaterials(scene);
+/** One piece out of a file that holds many. The shipyard keeps thousands of
+ * pieces in one file; loading them all would draw them on top of each other. */
+async function onePiece(file: string, name: string) {
+  const answer = await fetch(`/assets/${file}`);
+  if (!answer.ok) throw Error(`${file}: ${answer.status}`);
+  const bytes = new Uint8Array(await answer.arrayBuffer()),
+    from = 20 + new DataView(bytes.buffer).getUint32(12, true),
+    doc = JSON.parse(new TextDecoder().decode(bytes.subarray(20, from)));
+  const roots = (doc.scenes[doc.scene ?? 0].nodes as number[]).filter(
+    (i) => doc.nodes[i].name === name,
+  );
+  if (roots.length !== 1) throw Error(`${name}: ${roots.length} in ${file}`);
+  doc.scenes[doc.scene ?? 0].nodes = roots;
+  let text = JSON.stringify(doc);
+  text += " ".repeat((4 - (new TextEncoder().encode(text).length % 4)) % 4);
+  const json = new TextEncoder().encode(text),
+    out = new Uint8Array(20 + json.length + bytes.length - from),
+    head = new DataView(out.buffer);
+  out.set(bytes.subarray(0, 20));
+  head.setUint32(8, out.length, true);
+  head.setUint32(12, json.length, true);
+  out.set(json, 20);
+  out.set(bytes.subarray(from), 20 + json.length);
+  return out;
+}
 /** Everything of one entry hangs under the node that comes back. */
 async function place(entry: Entry): Promise<TransformNode> {
   const root = new TransformNode(entry.id, scene);
@@ -144,7 +169,16 @@ async function place(entry: Entry): Promise<TransformNode> {
     for (const node of asset.rootNodes) node.parent = root;
     return asset;
   };
-  const load = () => LoadAssetContainerAsync(`/assets/${entry.file}`, scene);
+  const load = async () =>
+    entry.from === "ship" && entry.node
+      ? LoadAssetContainerAsync(
+          await onePiece(entry.file!, entry.node),
+          scene,
+          {
+            pluginExtension: ".glb",
+          },
+        )
+      : LoadAssetContainerAsync(`/assets/${entry.file}`, scene);
   if (entry.from === "station") {
     const faction = entry.faction ?? "federation";
     if (!stationMaterials.has(faction))
