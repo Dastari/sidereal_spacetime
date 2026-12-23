@@ -492,6 +492,7 @@ export function manufacturingCatalog() {
         MD: "fabricator_md",
         LG: "fabricator_lg",
         XL: "drydock",
+        XXL: "drydock",
       } as const
     )[c.sizeClass];
     const inputs =
@@ -505,7 +506,7 @@ export function manufacturingCatalog() {
       )[c.id] ?? parts[c.kind];
     if (!inputs) throw Error("Missing manufacturing family " + c.kind);
     const frame =
-      c.sizeClass === "XL"
+      c.sizeClass === "XL" || c.sizeClass === "XXL"
         ? "citadel-armor"
         : c.sizeClass === "LG"
           ? "titanium-alloy"

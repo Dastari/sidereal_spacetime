@@ -18,14 +18,15 @@ export interface KitRoofTile {
   shade?: number;
 }
 type Cells = readonly [i: number, j: number, columns: number, rows: number];
-/** What stands in a field, and the paint of its plates. Neighbours differ in
+/** What stands in a field, and the paint of its plates. Radiators, solar panels and
+ * aerials are not here: those are real, and come from the services of the station. Neighbours differ in
  * both; every other field is calm. */
 const FIELDS = [
   { theme: "house", tone: "pale" },
   { theme: "calm", tone: "dark" },
   { theme: "lights", tone: "mid" },
   { theme: "calm", tone: "steel" },
-  { theme: "cooler", tone: "pale" },
+  { theme: "tanks", tone: "pale" },
   { theme: "calm", tone: "mid" },
   { theme: "mark", tone: "steel" },
 ] as const;
@@ -38,7 +39,6 @@ const SHADE = { pale: 1.2, mid: 0.88, dark: 1, steel: 1 } as const;
 const LANDMARKS = [
   ["roof.landmark.turbine", 4, 3],
   ["roof.landmark.garden", 4, 3],
-  ["roof.landmark.dish", 3, 3],
 ] as const;
 const LANDMARK_ROOF_M2 = 900;
 
@@ -62,6 +62,39 @@ function divide(cells: number, wideFirst: boolean) {
   });
 }
 
+/** The cells of a roof, for one plate of 4 m each: how many, the size of one,
+ * and where the first begins. */
+export function roofCells(w: number, d: number, bay = false) {
+  // Room for the lip of the outer wall on every side.
+  const edge = Math.min(w, d) >= 6 ? 1 : 0,
+    columns = Math.floor((w - 2 * edge) / 4),
+    rows = Math.floor((d - 2 * edge) / 4),
+    // The plates of a hangar are stretched a little to fill it from lip to lip.
+    cw = bay && columns ? (w - 2 * edge) / columns : 4,
+    cd = bay && rows ? (d - 2 * edge) / rows : 4;
+  return {
+    columns,
+    rows,
+    cw,
+    cd,
+    x0: (w - columns * cw) / 2,
+    y0: (d - rows * cd) / 2,
+  };
+}
+export type RoofCells = ReturnType<typeof roofCells>;
+/** The cells that a place on the roof touches: the first, and how many. */
+export function cellsUnder(
+  { columns, rows, cw, cd, x0, y0 }: RoofCells,
+  [a, b, c, e]: RoofClear,
+): Cells {
+  const from = (at: number, cell: number) =>
+      Math.max(0, Math.floor(at / cell + 1e-6)),
+    to = (at: number, cell: number, most: number) =>
+      Math.min(most, Math.ceil(at / cell - 1e-6)),
+    [i, j] = [from(a - x0, cw), from(b - y0, cd)];
+  return [i, j, to(c - x0, cw, columns) - i, to(e - y0, cd, rows) - j];
+}
+
 /** What lies flat enough to be looked over. */
 const FLAT = /^(vents$|roof\.(armour|street|bay|deck)\.)/;
 
@@ -76,25 +109,18 @@ export function roofTiles(
   bay = false,
   /** Where letters are to be read from space: dark plates, no machines. */
   clear: readonly RoofClear[] = [],
+  /** Where something else stands: the bare deck, without plates. */
+  taken: readonly RoofClear[] = [],
 ): KitRoofTile[] {
   const random = kitRandom(seed),
     out: KitRoofTile[] = [],
-    // Room for the lip of the outer wall on every side.
-    edge = Math.min(w, d) >= 6 ? 1 : 0,
-    columns = Math.floor((w - 2 * edge) / 4),
-    rows = Math.floor((d - 2 * edge) / 4);
+    cells = roofCells(w, d, bay),
+    { columns, rows, cw, cd, x0, y0 } = cells;
   if (!columns || !rows)
     return [
       { id: "roof.deck.4", x: 0, y: 0, z: 0, stretch: [w / 4, d / 4, 1] },
     ];
-  // The plates of a hangar are stretched a little to fill it from lip to lip.
-  const fit = bay
-      ? [(w - 2 * edge) / columns / 4, (d - 2 * edge) / rows / 4]
-      : [1, 1],
-    [cw, cd] = [4 * fit[0]!, 4 * fit[1]!],
-    x0 = (w - columns * cw) / 2,
-    y0 = (d - rows * cd) / 2,
-    used = new Set<number>(),
+  const used = new Set<number>(),
     // The camera looks from the south: a machine there would hide the letters.
     low = new Set<number>(),
     free = (i: number, j: number, n: number, m: number) => {
@@ -130,18 +156,28 @@ export function roofTiles(
           x: x0 + i * cw,
           y: y0 + j * cd,
           z: 0,
-          stretch: [fit[0]!, fit[1]!, 1],
+          stretch: [cw / 4, cd / 4, 1],
           ...(shade !== 1 && { shade }),
         });
       return true;
     };
-  for (const [a, b, c, e] of clear) {
-    const from = (at: number, cell: number) =>
-        Math.max(0, Math.floor(at / cell + 1e-6)),
-      to = (at: number, cell: number, most: number) =>
-        Math.min(most, Math.ceil(at / cell - 1e-6)),
-      [i, j] = [from(a - x0, cw), from(b - y0, cd)],
-      [n, m] = [to(c - x0, cw, columns) - i, to(e - y0, cd, rows) - j];
+  for (const place of taken) {
+    const [i, j, n, m] = cellsUnder(cells, place);
+    for (let a = 0; a < n; a++)
+      for (let b = 0; b < m; b++) used.add((j + b) * columns + i + a);
+  }
+  // Behind something large, one piece of a street would lead nowhere.
+  const built = new Set(used),
+    isStump = (i: number, j: number, alongX: boolean) => {
+      const at = alongX ? i : j,
+        last = (alongX ? columns : rows) - 1,
+        next = [at - 1, at + 1].filter((n) => n >= 0 && n <= last),
+        isBuilt = (n: number) =>
+          built.has(alongX ? j * columns + n : n * columns + i);
+      return next.some(isBuilt) && next.every(isBuilt);
+    };
+  for (const place of clear) {
+    const [i, j, n, m] = cellsUnder(cells, place);
     if (n <= 0 || m <= 0) continue;
     if (j) for (let a = 0; a < n; a++) low.add((j - 1) * columns + i + a);
     // One dark pad under the letters, whatever the field round it is.
@@ -161,6 +197,7 @@ export function roofTiles(
     for (let i = 0; i < columns; i++) {
       const [alongY, alongX] = [isStreet(across, i), isStreet(up, j)];
       if (alongY && alongX) put("roof.street.cross", i, j);
+      else if ((alongX || alongY) && isStump(i, j, alongX)) continue;
       else if (alongX) put("roof.street.x.4", i, j);
       else if (alongY) put(rows > 1 ? "roof.street.y.4" : "vents", i, j);
     }
@@ -180,7 +217,7 @@ export function roofTiles(
 
   /** In the largest field that has room for it. */
   function landmark() {
-    const first = (seed >>> 4) % LANDMARKS.length;
+    const first = (seed >>> 5) % LANDMARKS.length;
     for (const { cells } of [...fields].sort(
       (a, b) => b.cells[2] * b.cells[3] - a.cells[2] * a.cells[3],
     ))
@@ -204,7 +241,6 @@ export function roofTiles(
     if (theme === "house") {
       if (n >= 3 && m >= 3) put("roof.house.8x8", a, b, 2, 2);
       else if (wide) put("roof.house.8x4", a, j, 2, 1);
-      put("vents", i + n - 1, j + m - 1);
     } else if (theme === "lights") {
       if (!wide) put("roof.skylight.4x4", i, j);
       // Roof windows in rows, a plate wide apart.
@@ -212,12 +248,9 @@ export function roofTiles(
         for (let y = j; y < j + m && y < j + 3; y += 2)
           for (let x = i; x + 1 < i + n && x < i + 4; x += 2)
             put("roof.ridge.8x4", x, y, 2, 1);
-    } else if (theme === "cooler") {
-      if (wide)
-        for (let y = b; y < Math.min(b + 2, j + m); y++)
-          put("roof.cooler.8x4", a, y, 2, 1);
-      else put("roof.radiator.4x4", i, j);
-      put(random() < 0.5 ? "roof.tanks.4x4" : "roof.machine.4x4", i + n - 1, j);
+    } else if (theme === "tanks") {
+      // Only where they have room; a small roof stays calm.
+      if (wide && n * m >= 9) put("roof.tanks.8x4", a, b, 2, 1);
     } else if (theme === "mark") {
       if (large) put("roof.armour.mark.8x8", a, b, 2, 2);
       else put(`roof.armour.dark.${wide ? "8x4" : "4x4"}`, a, j, wide ? 2 : 1);

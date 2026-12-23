@@ -2,8 +2,8 @@
   "schema": "sidereal.station-services.v1",
   "planId": "keystone",
   "planRevision": 1,
-  "revision": 4,
-  "catalog": "ship-components-v1@4",
+  "revision": 6,
+  "catalog": "ship-components-v1@5",
   "sections": [
     {
       "id": "works",
@@ -564,132 +564,54 @@
     },
     {
       "id": "solar-1",
-      "component": "solar-array.md",
-      "name": "Starter solar panel 1",
+      "component": "solar-array.xxl",
+      "name": "Solar field 1",
       "wing": "main",
       "deck": 3,
-      "room": "quarters",
+      "room": "office",
       "mount": "roof",
-      "at": [90, 96],
+      "at": [93, 115],
       "quarterTurns": 0,
-      "size": [2, 2, 0.65],
+      "size": [16, 16, 2],
       "board": "main-a"
     },
     {
       "id": "solar-2",
-      "component": "solar-array.md",
-      "name": "Starter solar panel 2",
+      "component": "solar-array.xxl",
+      "name": "Solar field 2",
       "wing": "main",
       "deck": 3,
-      "room": "hotel",
+      "room": "office",
       "mount": "roof",
-      "at": [200, 116],
+      "at": [109, 115],
       "quarterTurns": 0,
-      "size": [2, 2, 0.65],
+      "size": [16, 16, 2],
       "board": "main-b"
     },
     {
       "id": "radiator-1",
-      "component": "radiator.lg",
-      "name": "Radiator 1",
+      "component": "radiator.xxl",
+      "name": "Radiator bank 1",
       "wing": "main",
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [166, 112],
+      "at": [174, 115],
       "quarterTurns": 0,
-      "size": [3, 3, 1.2],
+      "size": [16, 16, 3],
       "board": "main-a"
     },
     {
       "id": "radiator-2",
-      "component": "radiator.lg",
-      "name": "Radiator 2",
+      "component": "radiator.xxl",
+      "name": "Radiator bank 2",
       "wing": "main",
       "deck": 3,
       "room": "hotel",
       "mount": "roof",
-      "at": [172, 112],
+      "at": [190, 115],
       "quarterTurns": 0,
-      "size": [3, 3, 1.2],
-      "board": "main-a"
-    },
-    {
-      "id": "radiator-3",
-      "component": "radiator.lg",
-      "name": "Radiator 3",
-      "wing": "main",
-      "deck": 3,
-      "room": "hotel",
-      "mount": "roof",
-      "at": [178, 112],
-      "quarterTurns": 0,
-      "size": [3, 3, 1.2],
-      "board": "main-a"
-    },
-    {
-      "id": "radiator-4",
-      "component": "radiator.lg",
-      "name": "Radiator 4",
-      "wing": "main",
-      "deck": 3,
-      "room": "hotel",
-      "mount": "roof",
-      "at": [184, 112],
-      "quarterTurns": 0,
-      "size": [3, 3, 1.2],
-      "board": "main-a"
-    },
-    {
-      "id": "radiator-5",
-      "component": "radiator.lg",
-      "name": "Radiator 5",
-      "wing": "main",
-      "deck": 3,
-      "room": "hotel",
-      "mount": "roof",
-      "at": [166, 122],
-      "quarterTurns": 0,
-      "size": [3, 3, 1.2],
-      "board": "main-b"
-    },
-    {
-      "id": "radiator-6",
-      "component": "radiator.lg",
-      "name": "Radiator 6",
-      "wing": "main",
-      "deck": 3,
-      "room": "hotel",
-      "mount": "roof",
-      "at": [172, 122],
-      "quarterTurns": 0,
-      "size": [3, 3, 1.2],
-      "board": "main-b"
-    },
-    {
-      "id": "radiator-7",
-      "component": "radiator.lg",
-      "name": "Radiator 7",
-      "wing": "main",
-      "deck": 3,
-      "room": "hotel",
-      "mount": "roof",
-      "at": [178, 122],
-      "quarterTurns": 0,
-      "size": [3, 3, 1.2],
-      "board": "main-b"
-    },
-    {
-      "id": "radiator-8",
-      "component": "radiator.lg",
-      "name": "Radiator 8",
-      "wing": "main",
-      "deck": 3,
-      "room": "hotel",
-      "mount": "roof",
-      "at": [184, 122],
-      "quarterTurns": 0,
-      "size": [3, 3, 1.2],
+      "size": [16, 16, 3],
       "board": "main-b"
     },
     {
@@ -700,7 +622,7 @@
       "deck": 2,
       "room": "h1",
       "mount": "roof",
-      "at": [8.5, 119.5],
+      "at": [7.5, 103.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -710,10 +632,10 @@
       "component": "shield-emitter.lg",
       "name": "Shield emitter 2",
       "wing": "main",
-      "deck": 1,
-      "room": "hopper",
-      "mount": "hull",
-      "at": [18.5, 20],
+      "deck": 2,
+      "room": "ore",
+      "mount": "roof",
+      "at": [17.5, 22.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-works"
@@ -726,7 +648,7 @@
       "deck": 2,
       "room": "h3",
       "mount": "roof",
-      "at": [30.5, 54.5],
+      "at": [29.5, 64.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -739,7 +661,7 @@
       "deck": 2,
       "room": "h2",
       "mount": "roof",
-      "at": [32.5, 88.5],
+      "at": [33.5, 92.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -752,7 +674,7 @@
       "deck": 2,
       "room": "h1",
       "mount": "roof",
-      "at": [33.5, 117.5],
+      "at": [27.5, 128.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -762,10 +684,10 @@
       "component": "shield-emitter.lg",
       "name": "Shield emitter 6",
       "wing": "main",
-      "deck": 1,
-      "room": "hopper",
-      "mount": "hull",
-      "at": [40.5, 20],
+      "deck": 2,
+      "room": "ore",
+      "mount": "roof",
+      "at": [50.5, 22.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-works"
@@ -775,11 +697,11 @@
       "component": "shield-emitter.lg",
       "name": "Shield emitter 7",
       "wing": "main",
-      "deck": 1,
-      "room": "cargolift",
-      "mount": "hull",
-      "at": [64, 140.5],
-      "quarterTurns": 1,
+      "deck": 2,
+      "room": "cargo",
+      "mount": "roof",
+      "at": [60.5, 139.5],
+      "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
     },
@@ -790,8 +712,8 @@
       "wing": "main",
       "deck": 2,
       "room": "mess",
-      "mount": "hull",
-      "at": [71.5, 20],
+      "mount": "roof",
+      "at": [71.5, 23.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -803,8 +725,8 @@
       "wing": "main",
       "deck": 2,
       "room": "gunsmith",
-      "mount": "hull",
-      "at": [102.5, 0],
+      "mount": "roof",
+      "at": [103.5, 3.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -829,8 +751,8 @@
       "wing": "main",
       "deck": 2,
       "room": "range",
-      "mount": "hull",
-      "at": [117.5, 0],
+      "mount": "roof",
+      "at": [119.5, 3.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -842,8 +764,8 @@
       "wing": "main",
       "deck": 2,
       "room": "range",
-      "mount": "hull",
-      "at": [153.5, 0],
+      "mount": "roof",
+      "at": [152.5, 3.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -868,8 +790,8 @@
       "wing": "main",
       "deck": 2,
       "room": "vacuum",
-      "mount": "hull",
-      "at": [174.5, 0],
+      "mount": "roof",
+      "at": [175.5, 2.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -882,7 +804,7 @@
       "deck": 2,
       "room": "refit",
       "mount": "roof",
-      "at": [191.5, 44.5],
+      "at": [191.5, 50.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-ships"
@@ -895,7 +817,7 @@
       "deck": 2,
       "room": "wharf",
       "mount": "roof",
-      "at": [193.5, 133.5],
+      "at": [192.5, 134.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-arrivals"
@@ -907,9 +829,9 @@
       "wing": "main",
       "deck": 2,
       "room": "drones",
-      "mount": "hull",
-      "at": [196, 21.5],
-      "quarterTurns": 1,
+      "mount": "roof",
+      "at": [192.5, 21.5],
+      "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
     },
@@ -934,7 +856,7 @@
       "deck": 3,
       "room": "zenith",
       "mount": "roof",
-      "at": [215.5, 101.5],
+      "at": [216.5, 102.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-market"
@@ -945,12 +867,38 @@
       "name": "Shield emitter 20",
       "wing": "main",
       "deck": 2,
-      "room": "refitgal",
-      "mount": "hull",
-      "at": [220, 57.5],
-      "quarterTurns": 1,
+      "room": "refit",
+      "mount": "roof",
+      "at": [217.5, 51.5],
+      "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-ships"
+    },
+    {
+      "id": "radar-1",
+      "component": "radar-array.xxl",
+      "name": "Great radar 1",
+      "wing": "main",
+      "deck": 3,
+      "room": "fcontrol",
+      "mount": "roof",
+      "at": [75, 90],
+      "quarterTurns": 0,
+      "size": [16, 16, 12],
+      "board": "board-freight"
+    },
+    {
+      "id": "beacon-1",
+      "component": "relay-beacon.xxl",
+      "name": "Relay mast group 1",
+      "wing": "main",
+      "deck": 3,
+      "room": "zenith",
+      "mount": "roof",
+      "at": [210, 69],
+      "quarterTurns": 0,
+      "size": [8, 8, 16],
+      "board": "board-market"
     },
     {
       "id": "C1-beam-1",
@@ -1834,56 +1782,14 @@
       "channel": "coolant",
       "from": "main-a",
       "to": "radiator-1",
-      "trunk": "MD"
+      "trunk": "LG"
     },
     {
-      "id": "coolant:main-a:radiator-2",
+      "id": "coolant:main-b:radiator-2",
       "channel": "coolant",
-      "from": "main-a",
+      "from": "main-b",
       "to": "radiator-2",
-      "trunk": "MD"
-    },
-    {
-      "id": "coolant:main-a:radiator-3",
-      "channel": "coolant",
-      "from": "main-a",
-      "to": "radiator-3",
-      "trunk": "MD"
-    },
-    {
-      "id": "coolant:main-a:radiator-4",
-      "channel": "coolant",
-      "from": "main-a",
-      "to": "radiator-4",
-      "trunk": "MD"
-    },
-    {
-      "id": "coolant:main-b:radiator-5",
-      "channel": "coolant",
-      "from": "main-b",
-      "to": "radiator-5",
-      "trunk": "MD"
-    },
-    {
-      "id": "coolant:main-b:radiator-6",
-      "channel": "coolant",
-      "from": "main-b",
-      "to": "radiator-6",
-      "trunk": "MD"
-    },
-    {
-      "id": "coolant:main-b:radiator-7",
-      "channel": "coolant",
-      "from": "main-b",
-      "to": "radiator-7",
-      "trunk": "MD"
-    },
-    {
-      "id": "coolant:main-b:radiator-8",
-      "channel": "coolant",
-      "from": "main-b",
-      "to": "radiator-8",
-      "trunk": "MD"
+      "trunk": "LG"
     },
     {
       "id": "power:board-freight:emitter-1",
@@ -2306,6 +2212,41 @@
       "trunk": "SM"
     },
     {
+      "id": "power:board-freight:radar-1",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "radar-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-freight:radar-1",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "radar-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-b:radar-1",
+      "channel": "coolant",
+      "from": "main-b",
+      "to": "radar-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-market:beacon-1",
+      "channel": "power",
+      "from": "board-market",
+      "to": "beacon-1",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-market:beacon-1",
+      "channel": "data",
+      "from": "board-market",
+      "to": "beacon-1",
+      "trunk": "SM"
+    },
+    {
       "id": "power:board-freight:C1-beam-1",
       "channel": "power",
       "from": "board-freight",
@@ -2440,19 +2381,19 @@
           "id": "gun-1-laser",
           "component": "laser-cannon.lg",
           "name": "Laser turret 1",
-          "at": [-2.3, 0.4]
+          "at": [-3, 1]
         },
         {
           "id": "gun-1-cannon",
           "component": "autocannon.lg",
           "name": "Autocannon turret 1",
-          "at": [2.3, 0.4]
+          "at": [2, 1]
         },
         {
           "id": "gun-1-defence",
           "component": "point-defense.md",
           "name": "Point defence 1",
-          "at": [0, -2.8]
+          "at": [-0.5, -2.5]
         },
         {
           "id": "gun-1-magazine",
@@ -2472,19 +2413,19 @@
           "id": "gun-2-laser",
           "component": "laser-cannon.lg",
           "name": "Laser turret 2",
-          "at": [-2.3, 0.4]
+          "at": [-3, 1]
         },
         {
           "id": "gun-2-cannon",
           "component": "autocannon.lg",
           "name": "Autocannon turret 2",
-          "at": [2.3, 0.4]
+          "at": [2, 1]
         },
         {
           "id": "gun-2-defence",
           "component": "point-defense.md",
           "name": "Point defence 2",
-          "at": [0, -2.8]
+          "at": [-0.5, -2.5]
         },
         {
           "id": "gun-2-magazine",
@@ -2504,19 +2445,19 @@
           "id": "gun-3-laser",
           "component": "laser-cannon.lg",
           "name": "Laser turret 3",
-          "at": [-2.3, 0.4]
+          "at": [-3, 1]
         },
         {
           "id": "gun-3-cannon",
           "component": "autocannon.lg",
           "name": "Autocannon turret 3",
-          "at": [2.3, 0.4]
+          "at": [2, 1]
         },
         {
           "id": "gun-3-defence",
           "component": "point-defense.md",
           "name": "Point defence 3",
-          "at": [0, -2.8]
+          "at": [-0.5, -2.5]
         },
         {
           "id": "gun-3-magazine",
@@ -2568,19 +2509,19 @@
           "id": "gun-5-laser",
           "component": "laser-cannon.lg",
           "name": "Laser turret 5",
-          "at": [-2.3, 0.4]
+          "at": [-3, 1]
         },
         {
           "id": "gun-5-cannon",
           "component": "autocannon.lg",
           "name": "Autocannon turret 5",
-          "at": [2.3, 0.4]
+          "at": [2, 1]
         },
         {
           "id": "gun-5-defence",
           "component": "point-defense.md",
           "name": "Point defence 5",
-          "at": [0, -2.8]
+          "at": [-0.5, -2.5]
         },
         {
           "id": "gun-5-magazine",
@@ -2600,19 +2541,19 @@
           "id": "gun-6-laser",
           "component": "laser-cannon.lg",
           "name": "Laser turret 6",
-          "at": [-2.3, 0.4]
+          "at": [-3, 1]
         },
         {
           "id": "gun-6-cannon",
           "component": "autocannon.lg",
           "name": "Autocannon turret 6",
-          "at": [2.3, 0.4]
+          "at": [2, 1]
         },
         {
           "id": "gun-6-defence",
           "component": "point-defense.md",
           "name": "Point defence 6",
-          "at": [0, -2.8]
+          "at": [-0.5, -2.5]
         },
         {
           "id": "gun-6-magazine",

@@ -1,4 +1,5 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { PickingInfo } from "@babylonjs/core/Collisions/pickingInfo";
 import { Constants } from "@babylonjs/core/Engines/constants";
@@ -278,4 +279,50 @@ export function createCombatPicker(scene: Scene) {
     accepts: (mesh: AbstractMesh) => boolean,
     maxDistance?: number,
   ) => pick(ray, accepts, maxDistance).pickedPoint ?? undefined;
+}
+
+/** Whether a ray with a unit direction meets a mesh before `maxDistance`. For
+ * looks only: a large batch is indexed once and later small edits are missed. */
+export function createBlockedTest() {
+  const inverse = Matrix.Identity(),
+    ray = Ray.Zero(),
+    local = Ray.Zero(),
+    offset = Vector3.Zero();
+  return (
+    mesh: AbstractMesh,
+    origin: Vector3,
+    direction: Vector3,
+    maxDistance: number,
+  ) => {
+    if (mesh.skeleton || mesh.hasThinInstances) return false;
+    ray.origin.copyFrom(origin);
+    ray.direction.copyFrom(direction);
+    ray.length = maxDistance;
+    // Babylon's own sphere test takes the centre in the space of the mesh.
+    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+    centerWorld.subtractToRef(origin, offset);
+    const along = Vector3.Dot(offset, direction),
+      reach = radiusWorld * radiusWorld;
+    if (offset.lengthSquared() > reach)
+      if (along < 0 || offset.lengthSquared() - along * along > reach)
+        return false;
+    const p = mesh.getVerticesData("position"),
+      indices = mesh.getIndices();
+    if (!p || !indices) return false;
+    mesh.computeWorldMatrix(false).invertToRef(inverse);
+    Ray.TransformToRef(ray, inverse, local);
+    Vector3.TransformNormalToRef(direction, inverse, offset);
+    const limit = maxDistance * offset.length();
+    if (indices.length < indexedFrom)
+      return (
+        nearestTriangle(local, p, indices, 0, indices.length, limit) < limit
+      );
+    const key = (mesh as InstancedMesh).sourceMesh ?? mesh;
+    let index = cache.get(key);
+    if (index?.p !== p || index.indices !== indices) {
+      index = buildIndex(p, indices);
+      cache.set(key, index);
+    }
+    return nearestIndexed(local, index, limit) < limit;
+  };
 }

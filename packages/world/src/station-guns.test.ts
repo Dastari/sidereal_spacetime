@@ -167,10 +167,15 @@ describe("station guns", () => {
     expect(new Set(strikes.map(({ kind }) => kind))).toEqual(
       new Set(["thermal", "kinetic", "pdc"]),
     );
-    // A large laser gives a pulse of 220 every two seconds, as on a ship.
-    expect(strikes.find(({ kind }) => kind === "thermal")!.amount).toBeCloseTo(
-      220,
-    );
+    // A large laser gives a pulse of 220 every two seconds, as on a ship, and
+    // less from a battery that is far away.
+    expect(
+      Math.max(
+        ...strikes
+          .filter(({ kind }) => kind === "thermal")
+          .map(({ amount }) => amount),
+      ),
+    ).toBeCloseTo(220);
     const [laser] = shotsOf("gun-4-laser");
     expect(laser.sequence).toBeGreaterThanOrEqual(2n);
     expect(laser.sequence).toBeLessThanOrEqual(3n);

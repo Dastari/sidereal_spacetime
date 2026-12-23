@@ -1,6 +1,6 @@
 /**
  * What ships see of a station's docks (issue #490): rows of lamps to the large cargo bays, status lamps
- * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, the guns on their arms, and placeholders for shield pylons. Everything is
+ * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, and the guns. Everything is
  * placed from the station plan. Rules for signals and brightness: `@sidereal/sim/station-lanes`.
  */
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
@@ -15,8 +15,8 @@ import {
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
+import { STATION_ARM_TOP_M } from "@sidereal/content/station-services";
 import {
-  STATION_DOCKING,
   berthFrame,
   collarExtension,
   shipBerths,
@@ -49,12 +49,20 @@ import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
-import { STATION_ARM_TOP_M, stationGunOrigins } from "../station-gun-origins";
+import { stationGunOrigins } from "../station-gun-origins";
 import { stationShieldFields } from "../station-shield-field";
+import type { StationKit } from "../station-kit/kit-file";
+import { stationKitOrNone } from "../station-kit/game-kit";
+import {
+  berthNode,
+  clampHand,
+  createBerthKit,
+  createCollar,
+} from "./berth-kit";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { createStationGuns } from "./guns";
-import { createHatch, outerDoor, type HatchNow } from "./hatch";
+import { createHatch, type HatchNow } from "./hatch";
 import { CODE_FONT_PX, CODE_ROW_PX, stationRoofCodes } from "./roof-codes";
 import { solidBuilder, solidMaterial } from "./solids";
 
@@ -70,6 +78,8 @@ export interface StationDockingState {
   revision: string;
   stationId: string;
   plan: StationPlan;
+  /** Whose colours the berths and the guns wear. */
+  factionId?: string;
   pose: StationPose;
   traffic: BerthTraffic;
   viewer?: LaneViewer;
@@ -80,6 +90,8 @@ export interface StationDockingState {
   cargo?: { rows: readonly StationCargoRow[]; serverSeconds: number };
   /** The viewer walks on the station or in a ship: roofs and roof signs are away. */
   inside: boolean;
+  /** False when the viewer knows that no gun of the station can shoot. */
+  gunsPowered?: boolean;
   /** For the walker on the station; the same object while nothing changes. */
   berths?: BerthPassages;
 }
@@ -320,13 +332,16 @@ export function stationLights(plan: StationPlan) {
   }
   for (const item of plan.outside ?? [])
     if (item.kind === "shield-pylon")
-      add(flat(GlowShape.Lamp, item.at, 7, PYLON_M + 0.6), PYLON, 0.9, {
+      add(flat(GlowShape.Lamp, item.at, 7, PYLON_GLOW_M), PYLON, PYLON_LEVEL, {
         kind: "steady",
       });
   return { quads, lights };
 }
 const GATE_POST_M = 7,
-  PYLON_M = 5;
+  /** The light of a shield pylon: its height, and how bright it is. The pylon
+   * itself belongs to the outside of the station. */
+  PYLON_GLOW_M = 4.75,
+  PYLON_LEVEL = 0.9;
 
 /** Height of the roof over a point, above the dock deck. */
 export function roofHeight(plan: StationPlan, at: StationPoint) {
@@ -358,7 +373,6 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
   for (const { at, up, berthId } of berthLamps(plan))
     if (plan.berths.find(({ id }) => id === berthId)!.kind === "cargo")
       s.drum([at[0], at[1], up - 0.2], 0.55, 0.3, DARK, 8, 0.45);
-    else s.box([at[0], at[1], -1], [1.2, 1.2, up + 1], DARK);
   for (const { at, big } of laneLamps(plan))
     s.drum([at[0], at[1], 0], big ? 0.9 : 0.6, 0.7, DARK, 6, big ? 0.7 : 0.45);
   for (const { at, dir, halfM } of laneGates(plan)) {
@@ -381,8 +395,10 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
   for (const item of plan.outside ?? []) {
     const [x, y] = item.at;
     if (item.kind === "turret") {
-      const mount = item.mount ?? item.at,
-        dx = mount[0] - x,
+      // On the roof a gun stands on its own mounts.
+      const { mount } = item;
+      if (!mount) continue;
+      const dx = mount[0] - x,
         dy = mount[1] - y,
         l = Math.hypot(dx, dy) || 1,
         aim = ((item.rotationDeg ?? 0) * Math.PI) / 180,
@@ -401,180 +417,11 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
         YELLOW,
         dir,
       );
-    } else if (item.kind === "shield-pylon") {
-      s.drum([x, y, -3], 2.6, 3, DARK, 12, 1.8);
-      s.drum([x, y, 0], 1.2, PYLON_M, STEEL, 12, 0.9);
     }
   }
   const mesh = s.build("station-dock-solids", scene, material);
   mesh.parent = root;
   return { mesh, material };
-}
-
-const { porchDepthM, porchHalfM, tubeHalfM, collarMinM } = STATION_DOCKING;
-const TUBE_WALL_M = 2.3;
-
-/** One collar at its wall: a fixed porch, a sleeve that comes out, and two clamp arms. */
-function createCollar(
-  scene: Scene,
-  root: TransformNode,
-  material: ReturnType<typeof solidMaterial>,
-  frame: ReturnType<typeof berthFrame>,
-  berthId: string,
-) {
-  // Local frame: x along the wall, y away from it.
-  const node = new TransformNode(`collar-${berthId}`, scene);
-  node.parent = root;
-  node.position.set(frame.at[0], 0, -frame.at[1]);
-  node.rotation.y = Math.atan2(frame.along[1], frame.along[0]);
-  let meshes: { base: Mesh; sleeve: Mesh; arms: Mesh; roofs: Mesh[] };
-  let key = "shut",
-    length: number = collarMinM;
-  const span = () => (length - porchDepthM) / 2;
-  /** `shut`: the outer door of the empty hatch is part of the porch. */
-  function build(collarM: number, shift: number, shut: boolean) {
-    length = collarM;
-    const lo = Math.min(0, shift) - porchHalfM,
-      hi = Math.max(0, shift) + porchHalfM,
-      w = tubeHalfM + 0.2,
-      seg = span(),
-      made = (name: string, s: ReturnType<typeof solidBuilder>) => {
-        const mesh = s.build(`collar-${berthId}-${name}`, scene, material);
-        mesh.parent = node;
-        return mesh;
-      };
-    const base = solidBuilder();
-    base.box(
-      [(lo + hi) / 2, porchDepthM / 2, -0.4],
-      [hi - lo + 0.5, porchDepthM, 0.36],
-      STEEL,
-    );
-    for (const x of [lo, hi])
-      base.box([x, porchDepthM / 2, 0], [0.3, porchDepthM, TUBE_WALL_M], STEEL);
-    for (const [a, b] of [
-      [lo, shift - w],
-      [shift + w, hi],
-    ] as const)
-      if (b > a)
-        base.box(
-          [(a + b) / 2, porchDepthM, 0],
-          [b - a, 0.3, TUBE_WALL_M],
-          STEEL,
-        );
-    const tube = (
-      s: ReturnType<typeof solidBuilder>,
-      from: number,
-      half: number,
-      floor: number,
-    ) => {
-      s.box([shift, from + seg / 2, floor - 0.3], [half * 2, seg, 0.28], DARK);
-      for (const side of [-1, 1])
-        s.box(
-          [shift + side * half, from + seg / 2, 0],
-          [0.18, seg, TUBE_WALL_M],
-          STEEL,
-        );
-      for (const [y, hex] of [
-        [from + 0.12, YELLOW],
-        [from + seg - 0.12, YELLOW],
-      ] as const)
-        for (const side of [-1, 1])
-          s.box(
-            [shift + side * (half + 0.12), y, -0.1],
-            [0.2, 0.3, TUBE_WALL_M + 0.2],
-            hex,
-          );
-    };
-    tube(base, porchDepthM, w + 0.2, 0);
-    if (shut) outerDoor(base, 0, porchDepthM + seg - 0.02, tubeHalfM + 0.1);
-    const sleeve = solidBuilder();
-    tube(sleeve, porchDepthM, w, 0.02);
-    const arms = solidBuilder();
-    for (const side of [-1, 1]) {
-      const x = shift + side * (w + 1.5);
-      arms.box([x, collarM / 2 - 0.4, 0.3], [0.7, collarM - 0.8, 0.7], STEEL);
-      arms.box([x, collarM - 0.7, 0], [1.5, 0.6, 1.3], YELLOW);
-    }
-    const lid = solidBuilder();
-    lid.box(
-      [(lo + hi) / 2, porchDepthM / 2, TUBE_WALL_M],
-      [hi - lo + 0.5, porchDepthM + 0.3, 0.3],
-      PALE,
-    );
-    lid.box(
-      [shift, porchDepthM + seg / 2, TUBE_WALL_M],
-      [w * 2 + 0.7, seg, 0.25],
-      YELLOW,
-    );
-    const sleeveLid = solidBuilder();
-    sleeveLid.box(
-      [shift, porchDepthM + seg / 2, TUBE_WALL_M - 0.05],
-      [w * 2 + 0.3, seg, 0.22],
-      YELLOW,
-    );
-    const roofs = [made("lid", lid), made("sleeve-lid", sleeveLid)];
-    meshes = {
-      base: made("base", base),
-      sleeve: made("sleeve", sleeve),
-      arms: made("arms", arms),
-      roofs,
-    };
-    roofs[1]!.parent = meshes.sleeve;
-  }
-  const drop = () => {
-    for (const mesh of [
-      ...meshes.roofs,
-      meshes.sleeve,
-      meshes.arms,
-      meshes.base,
-    ])
-      mesh.dispose();
-  };
-  build(length, 0, true);
-  return {
-    /** `reach`: clamp arms, `out`: sleeve, both 0 to 1. */
-    set(
-      ship: DockedShipState | undefined,
-      reach: number,
-      out: number,
-      roofs: boolean,
-      /** People use it as an airlock: its outer door moves by itself. */
-      used = false,
-    ): boolean {
-      let changed = false;
-      const next = ship
-        ? `${ship.collarM}:${ship.shiftM}`
-        : used
-          ? "used"
-          : "shut";
-      if (next !== key) {
-        key = next;
-        drop();
-        build(ship?.collarM ?? collarMinM, ship?.shiftM ?? 0, next === "shut");
-        changed = true;
-      }
-      // Local y points to render -z.
-      meshes.sleeve.position.z = -out * span();
-      meshes.arms.scaling.z = Math.max(0.05, reach);
-      // An idle collar is only its porch, so that a quiet dock costs little.
-      const draws = [
-        [meshes.sleeve, out > 0],
-        [meshes.arms, reach > 0],
-        [meshes.roofs[0]!, roofs],
-        [meshes.roofs[1]!, roofs && out > 0],
-      ] as const;
-      for (const [mesh, on] of draws)
-        if (mesh.isEnabled(false) !== on) {
-          mesh.setEnabled(on);
-          changed = true;
-        }
-      return changed;
-    },
-    dispose() {
-      drop();
-      node.dispose();
-    },
-  };
 }
 
 /** Berth numbers over the collars, gate signs and HOLD marks: one texture, one draw. */
@@ -709,7 +556,10 @@ const hatchLevel = (
       : 0.7 + 0.3 * Math.sin(seconds * 5)
     : 1;
 
-function createStation(scene: Scene, plan: StationPlan) {
+function createStation(
+  scene: Scene,
+  { plan, factionId }: Pick<StationDockingState, "plan" | "factionId">,
+) {
   const root = new TransformNode("station-docking", scene);
   // Crates also stand inside, in the cargo hall; the rest is outside.
   const outside = new TransformNode("station-dock-outside", scene);
@@ -719,33 +569,54 @@ function createStation(scene: Scene, plan: StationPlan) {
   const solids = placeSolids(plan, scene, outside);
   const numbers = createNumbers(plan, scene, outside);
   const cargo = createStationCargo(scene, root);
-  const guns = createStationGuns(scene, root, plan);
-  const collars = new Map(
-    shipBerths(plan)
-      .filter(({ kind }) => !berthOpensToSpace(kind))
-      .map((berth) => [
-        berth.id,
-        createCollar(
-          scene,
-          outside,
-          solids.material,
-          berthFrame(plan, berth),
-          berth.id,
-        ),
-      ]),
-  );
-  const hatches = new Map(
-    stationHatches(plan).map((hatch) => [
-      hatch.id,
-      createHatch(
-        scene,
-        outside,
-        solids.material,
-        berthFrame(plan, hatch),
-        hatch,
-      ),
-    ]),
-  );
+  const guns = createStationGuns(scene, root, plan, factionId);
+  /** Collars, gates and hatches, once the kit's pieces are there. */
+  let berths: ReturnType<typeof createBerths> | undefined;
+  const createBerths = (pieces: StationKit) => {
+    const kit = createBerthKit(scene, outside, pieces, plan, factionId);
+    const collars = shipBerths(plan)
+        .filter(({ kind }) => !berthOpensToSpace(kind))
+        .map((berth) => ({
+          berth,
+          view: createCollar(
+            scene,
+            outside,
+            kit,
+            berthFrame(plan, berth),
+            berth.id,
+          ),
+        })),
+      hatches = stationHatches(plan).map((berth) => ({
+        berth,
+        view: createHatch(scene, outside, kit, berthFrame(plan, berth), berth),
+      }));
+    // What the lamps beside collars, gates and hangars stand on.
+    const lamps = new TransformNode("station-berth-lamps", scene);
+    lamps.parent = outside;
+    const posts = berthLamps(plan).flatMap(({ berthId, at }, i) => {
+      const berth = plan.berths.find(({ id }) => id === berthId)!,
+        { along, out } = berthFrame(plan, berth);
+      if (berth.kind === "cargo") return [];
+      const back: StationPoint = [at[0] - out[0] * 0.3, at[1] - out[1] * 0.3],
+        node = berthNode(`berth-lamp-${i}`, scene, lamps, {
+          at: back,
+          along,
+          out,
+        });
+      return [kit.part(`berth-lamp-post-${i}`, node, "hand", "far", clampHand)];
+    });
+    return {
+      collars,
+      hatches,
+      lamps,
+      dispose() {
+        for (const { view } of [...collars, ...hatches]) view.dispose();
+        for (const post of posts) post.dispose();
+        lamps.dispose();
+        kit.dispose();
+      },
+    };
+  };
   let clock: number | undefined;
   // The clock of each berth's phase starts when this client first sees it. A phase that was already
   // there when the station came into view counts as finished.
@@ -768,6 +639,7 @@ function createStation(scene: Scene, plan: StationPlan) {
   return {
     root,
     plan,
+    factionId,
     guns,
     /** True when draws were added or removed. */
     update(
@@ -775,13 +647,18 @@ function createStation(scene: Scene, plan: StationPlan) {
       seconds: number,
       reduced: boolean,
       sight: DockSight,
+      pieces: StationKit | undefined,
     ) {
       let changed = false;
+      if (pieces) berths ??= createBerths(pieces);
+      // From space the same version as the rest of the hull.
+      const detail = state.inside ? "near" : "far";
       for (const [node, on] of [
         [outside, sight !== "none"],
         [solids.mesh, sight === "all"],
+        [berths?.lamps, sight === "all"],
       ] as const)
-        if (node.isEnabled(false) !== on) {
+        if (node && node.isEnabled(false) !== on) {
           node.setEnabled(on);
           changed = true;
         }
@@ -834,7 +711,10 @@ function createStation(scene: Scene, plan: StationPlan) {
         glow.set(light.quad, color, seen ? level * light.gain : 0);
       }
       glow.flush();
-      if (guns.update(seconds, reduced)) changed = true;
+      const gunsSeen =
+        sight !== "all" ? "none" : state.inside ? "struts" : "all";
+      if (guns.update(seconds, reduced, state.gunsPowered, gunsSeen))
+        changed = true;
       if (
         cargo.update(
           plan,
@@ -843,8 +723,9 @@ function createStation(scene: Scene, plan: StationPlan) {
         )
       )
         changed = true;
-      for (const [berthId, collar] of collars) {
-        const ship = state.ships.find((s) => s.berthId === berthId),
+      for (const { berth, view } of berths?.collars ?? []) {
+        const berthId = berth.id,
+          ship = state.ships.find((s) => s.berthId === berthId),
           t = ship ? seconds - (seen.get(berthId)?.since ?? 0) : 0;
         const reach = !ship
           ? 0
@@ -856,20 +737,26 @@ function createStation(scene: Scene, plan: StationPlan) {
                 ? Math.max(0, 1 - Math.max(0, t - 1.5))
                 : 0;
         if (
-          collar.set(
+          view.set(
             ship,
             reach,
             ship ? collarExtension(ship.phase, t) : 0,
             !state.inside && !phases.has(berthId),
             phases.has(berthId),
+            detail,
           )
         )
           changed = true;
       }
-      for (const [berthId, hatch] of hatches) {
-        const ship = state.ships.some((held) => held.berthId === berthId);
+      for (const { berth, view } of berths?.hatches ?? []) {
+        const ship = state.ships.some((held) => held.berthId === berth.id);
         if (
-          hatch.set(ship ? undefined : phases.get(berthId), sight === "all", dt)
+          view.set(
+            ship ? undefined : phases.get(berth.id),
+            sight === "all",
+            dt,
+            detail,
+          )
         )
           changed = true;
       }
@@ -882,8 +769,7 @@ function createStation(scene: Scene, plan: StationPlan) {
         level: glow.level(quad),
       })),
     dispose() {
-      for (const collar of collars.values()) collar.dispose();
-      for (const hatch of hatches.values()) hatch.dispose();
+      berths?.dispose();
       numbers?.dispose();
       cargo.dispose();
       guns.dispose();
@@ -897,8 +783,13 @@ function createStation(scene: Scene, plan: StationPlan) {
 }
 
 /** Keeps the docks of the station near the viewer in the space scene. */
-export function createStationDockingView(scene: Scene) {
-  let station: ReturnType<typeof createStation> | undefined,
+export function createStationDockingView(
+  scene: Scene,
+  /** Asked for at the first station in view; the berths appear when it is there. */
+  loadKit: () => Promise<StationKit | undefined> = stationKitOrNone,
+) {
+  let kit: StationKit | undefined,
+    station: ReturnType<typeof createStation> | undefined,
     stationId = "",
     clock = 0;
   return {
@@ -915,7 +806,12 @@ export function createStationDockingView(scene: Scene) {
         Math.hypot(state.pose.x - origin.x, state.pose.y - origin.y) <
           VISIBLE_M;
       let changed = false;
-      if (station && (!near || station.plan !== state.plan)) {
+      if (
+        station &&
+        (!near ||
+          station.plan !== state.plan ||
+          station.factionId !== state.factionId)
+      ) {
         station.dispose();
         station = undefined;
         changed = true;
@@ -924,7 +820,11 @@ export function createStationDockingView(scene: Scene) {
       stationId = state.stationId;
       clock = seconds;
       if (!station) {
-        station = createStation(scene, state.plan);
+        station = createStation(scene, state);
+        if (!kit)
+          void loadKit().then((loaded) => {
+            kit = loaded;
+          });
         changed = true;
       }
       station.root.position.set(
@@ -933,7 +833,9 @@ export function createStationDockingView(scene: Scene) {
         origin.y - state.pose.y,
       );
       station.root.rotation.y = state.pose.heading;
-      return station.update(state, seconds, reducedMotion, sight) || changed;
+      return (
+        station.update(state, seconds, reducedMotion, sight, kit) || changed
+      );
     },
     levels: () => station?.levels() ?? [],
     /** For shield impacts: `station:<id>/<wing>`, while the station is drawn. */
@@ -951,7 +853,7 @@ export function createStationDockingView(scene: Scene) {
       return {
         root,
         mounts: stationGunOrigins(plan),
-        activeMounts: (_, headings) => guns.aim(headings, clock),
+        activeMounts: (active, headings) => guns.aim(active, headings, clock),
       };
     },
     dispose() {

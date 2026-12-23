@@ -136,7 +136,7 @@ function stampMoving(
 /** Width of the piece `planter.ring`. */
 const RING_M = 7.2;
 
-/** Machines of the station's power, air and shields: the ship components. */
+/** Machines of the station's power, air and shields. */
 const SYSTEMS = [
   "reactor",
   "battery",

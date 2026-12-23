@@ -35,6 +35,7 @@ import { AUTO_DOOR_APPROACH_M } from "@sidereal/sim/interior-visibility";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
 import { slotMaterial } from "./materials";
 import { setMeshRole } from "../mesh-roles";
+import { staysSolid } from "../see-player";
 import type { GlbGeometry } from "./glb-library";
 
 type P2 = [number, number];
@@ -514,6 +515,7 @@ export function createPrefabDoors(
       m.isPickable = false;
       m.alwaysSelectAsActiveMesh = true;
       setMeshRole(m, "equipment");
+      staysSolid(m);
       meshes.set(slot, m);
     }
     return m;

@@ -19910,8 +19910,8 @@
     },
     {
       "path": "assets/ci/station-kit-r001-lfs.tar.xz",
-      "bytes": 689432,
-      "sha256": "2642be72b000dfe2cdb0e8f2ce25a95b2d9c6f3628e10b7d1ff8f63fa9ad1e32",
+      "bytes": 762528,
+      "sha256": "9ca12e71377d9a758e4a063fd91ddc291028ca89ff501a9e243304b6cf2d92eb",
       "status": "Station kit r001 for #490; look approved as a direction, not final art; CI hydration only",
       "objects": [
         {
@@ -19919,8 +19919,8 @@
           "bytes": 1564320
         },
         {
-          "sha256": "73c9290bf65c2f53f8b501edde946ebb1e9251abb431191469a3462cae9ff8bf",
-          "bytes": 1063672
+          "sha256": "3a6b3aaaddf88259bab2d176664b40c41d91c09b4bc3267e87d7845688c97fe0",
+          "bytes": 1630584
         },
         {
           "sha256": "7ffdd38432a6814b06812fb152de414c9a7a3b90a065c2013c7356feab0783fc",
@@ -19931,8 +19931,8 @@
           "bytes": 283856
         },
         {
-          "sha256": "d2ae62f6fc0f164cf8fb6c50d87c9bfa6d3bad3aa9bbfea5a0b626e62d441ca1",
-          "bytes": 1296336
+          "sha256": "9cf1c160a90b45d6cbf39776d981823cc32e0f65f1f10f48f0e0d63636bc6038",
+          "bytes": 1220508
         },
         {
           "sha256": "f1efaa227e6289ea1b4d6676f28aa4ab05654c157765f84c03a3446b469a0f07",
@@ -25217,11 +25217,15 @@
       ]
     },
     {
-      "path": "assets/ci/station-furnish-r004-lfs.tar.xz",
-      "bytes": 1111136,
-      "sha256": "ae11c7813fa6862c12d358df219406e3c2e7b20d8849e9ba250c9bf6339d86e6",
+      "path": "assets/ci/station-furnish-r005-lfs.tar.xz",
+      "bytes": 1178620,
+      "sha256": "490c6223fe4b1b5b386737be8649283f27cf00bcd6972c78da38755f33d5a5d1",
       "status": "provisional, not owner-approved; CI-only runtime fixtures",
       "objects": [
+        {
+          "sha256": "0cdf330194afd3d17dae1e6e556be81b0c0c04a2086b41816e92a4bbb69d9f54",
+          "bytes": 821752
+        },
         {
           "sha256": "0ef4cfa5b223e90c58929d29c1200d608c08317b0dccd1486604e27dfc3c0e37",
           "bytes": 254272
@@ -25287,10 +25291,6 @@
           "bytes": 234344
         },
         {
-          "sha256": "e916b4d67b81e7b56bfc36b4adbfe16f12dd9c92f5f4a34d06e8046e4ebf6b9b",
-          "bytes": 692228
-        },
-        {
           "sha256": "ed4e3c62ea38b5a6a3dcdce2f63f9082501dad2f5caf90e4434256076be34bba",
           "bytes": 181852
         },
@@ -25337,6 +25337,94 @@
         {
           "sha256": "bc86b3a7bdd368e79b43705aefdfb856875ca6e29150a09de6d4527ea3c3b9f9",
           "bytes": 10590
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/gun-kit-r001-lfs.tar.xz",
+      "bytes": 61608,
+      "sha256": "0706811fe379b65ff05cb33f637ffbc077165c7cd02fb8b1f6ffb6e73f425f90",
+      "status": "Gun kit in the look the owner approved on 2026-12-23, final models provisional; CI hydration only",
+      "objects": [
+        {
+          "sha256": "1961001b830a8d4276ab11d4055c75e34e1adfd712d9400c5124f0e91d515974",
+          "bytes": 9576
+        },
+        {
+          "sha256": "1a15a56ece869e69d28874948b66c7845cb1aede7c3ae2f27db7d1cfd42090e1",
+          "bytes": 14160
+        },
+        {
+          "sha256": "2fadcb66bd3e53a1af7a420da5da99cb60e301bb9220312a61a47b9e68896226",
+          "bytes": 63568
+        },
+        {
+          "sha256": "365bf87842db994c350b8d279e6379387381fdfc9248a00919462b1e97e4a0b6",
+          "bytes": 13560
+        },
+        {
+          "sha256": "3b9c4cddb16c9c7263f13c70294e96fbe25def814ad598c6f3814be6ded1025e",
+          "bytes": 87616
+        },
+        {
+          "sha256": "49474a39f2d7e9107f7e6b4e96e9458f72eddfc93bf531ce51b7e6a00d35c689",
+          "bytes": 8796
+        },
+        {
+          "sha256": "4bdced624c0d9a719d34361cd34d9f016da6732782a6aba9e0c28e7bb8698f56",
+          "bytes": 45304
+        },
+        {
+          "sha256": "60c90629cdf43208ddb36394050644af7acaac6e0f0c9ac3f86d720125b5df79",
+          "bytes": 3868
+        },
+        {
+          "sha256": "71c9bbdc7dac325c35b2a2351949146fa0cb141049ea4e8344a33a523261c220",
+          "bytes": 7796
+        },
+        {
+          "sha256": "91967ab72cacb3568904a24343d47e7530f7a5ce31ea1ece473c3362f3adefb5",
+          "bytes": 7112
+        },
+        {
+          "sha256": "9ab0fe3c16fb5b4c431cc2d72867507474f3cab0ae5a07af5496dab3914cd49a",
+          "bytes": 8012
+        },
+        {
+          "sha256": "a1ed4f73a0c23308224240d6ec29591ed25044440a3ff1a86a8d3a515508aad4",
+          "bytes": 19588
+        },
+        {
+          "sha256": "aa857cc5a82d755a0af8a1268bd73d32d5521fdfb381245387ae79ebada3a670",
+          "bytes": 8312
+        },
+        {
+          "sha256": "d447cf2414d8372b3ecfb11ac9e4656389c60c4abad5b7a71b3c6cb8f6f2382e",
+          "bytes": 30624
+        },
+        {
+          "sha256": "d9e80f4d6532204b940784dfb3bace391a1bc3ab77021ffb2a84be2316d28b50",
+          "bytes": 7304
+        },
+        {
+          "sha256": "e00bff8a703af95316694a497b6afa4fa9e477e9d3762360de8306922d00aab2",
+          "bytes": 8424
+        },
+        {
+          "sha256": "f1016d19ce0e8f0be3239b992cf8d9c654d3bdef20782312d6cfbb3f53787430",
+          "bytes": 22832
+        },
+        {
+          "sha256": "f103ef5b76fce77d7a168512816bfc62a1133e0718bb69c1567be67af353957b",
+          "bytes": 41684
+        },
+        {
+          "sha256": "f151268f658a41eeddba434a53c221b7c6e7620c573e8f9d4a82a142b0f1441f",
+          "bytes": 9164
+        },
+        {
+          "sha256": "f5daec69464c893239fcb28df3be32f02d0ceafccc40efbac1b3f9673682a922",
+          "bytes": 103848
         }
       ]
     },

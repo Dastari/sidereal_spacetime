@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { SHIELD_SECTORS } from "./combat-damage";
+import { hullEdgeDistance } from "./eva";
+import { STATION_STRIKE_REACH_M } from "./station-defence";
 import { stationHullModel } from "./station-hull";
 import {
   compileStationPower,
@@ -68,6 +70,21 @@ describe("station shields", () => {
       outline.map(({ wing, at }) => stationShieldAt(field, wing, at)!.sector),
     );
     expect(sectors.size).toBe(SHIELD_SECTORS);
+  });
+  it("stand on the roof, where a hit on the wall can reach every emitter", () => {
+    const model = stationHullModel(compileStation(KEYSTONE_PLAN));
+    const emitters = KEYSTONE_SERVICES.equipment.filter(({ component }) =>
+      component.startsWith("shield-emitter."),
+    );
+    expect(emitters.length).toBeGreaterThan(0);
+    for (const { id, mount, at } of emitters) {
+      expect(mount, id).toBe("roof");
+      // The foot covers three whole tiles.
+      for (const v of at) expect(v % 1, id).toBe(0.5);
+      expect(hullEdgeDistance(model, at)!.distance, id).toBeLessThanOrEqual(
+        STATION_STRIKE_REACH_M,
+      );
+    }
   });
   it("have the strength of their ship generators", () => {
     const { banks } = shields(),

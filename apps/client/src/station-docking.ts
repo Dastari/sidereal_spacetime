@@ -171,6 +171,11 @@ export function stationDockingScene(
     ].join("|"),
     stationId: host.stationId,
     plan,
+    factionId: host.factionId,
+    // Only who is marked by the station hears of its guns.
+    gunsPowered: ![...db.ownStationWarnings.iter()].some(
+      (row) => row.stationId === host.stationId && !row.armed,
+    ),
     pose: { x: host.x, y: host.y, heading: host.heading },
     traffic: status,
     viewer: claim ? { phase: claim.phase, berthId: claim.berthId } : undefined,

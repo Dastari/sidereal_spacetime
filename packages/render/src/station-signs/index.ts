@@ -1,7 +1,6 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -31,6 +30,7 @@ import {
   wallPrintsOf,
 } from "@sidereal/sim/station-wall-signs";
 import { setMeshRole } from "../mesh-roles";
+import { alwaysOpens } from "../see-player";
 import type { StationRoomLight } from "../station-power-lights";
 import type { StationLighting } from "../station/materials";
 import { stationHasBand } from "../station-kit/paints";
@@ -60,8 +60,6 @@ import {
   gateSign,
   neonBoardPlace,
   overheadSign,
-  signHides,
-  type SignCover,
   type SignDoorState,
 } from "./overhead";
 import { frontOnly, SignQuads } from "./quads";
@@ -362,68 +360,24 @@ export function createStationSigns(
   }
   let roof: Mesh | undefined;
   /** One mesh for every hanging sign, header and door plate of a room. */
-  type Fade = {
-    cover: SignCover;
-    from: number;
-    to: number;
-    level: number;
-    want: number;
-  };
-  /** Signs that turn see-through while they hide somebody. */
-  const fades = new Map<Mesh, { covers: Fade[]; colors: Float32Array }>();
-  let lastFade = 0;
-  function fade(seconds: number, still: boolean) {
-    const step = still ? 1 : Math.min(1, (seconds - lastFade) * 6);
-    lastFade = seconds;
-    for (const [mesh, { covers, colors }] of fades) {
-      if (mesh.isDisposed()) {
-        fades.delete(mesh);
-        continue;
-      }
-      if (!mesh.isEnabled()) continue;
-      let changed = false;
-      for (const part of covers) {
-        const move = part.want - part.level;
-        if (Math.abs(move) < 0.004) continue;
-        part.level =
-          Math.abs(move) < 0.02 ? part.want : part.level + move * step;
-        for (let v = part.from; v < part.to; v++)
-          colors[v * 4 + 3] = part.level;
-        changed = true;
-      }
-      if (changed) mesh.updateVerticesData(VertexBuffer.ColorKind, colors);
-    }
-  }
   const iconOf = (room: string) => roomIcon(rooms.get(room)!);
-  /** How far the signs of a mesh had faded when it was made again. */
-  const faded = new Map<string, number[]>();
-  function buildPanels(id: string, key: string) {
+  function buildPanels(id: string) {
     const out = new SignQuads(atlas);
     const room = rooms.get(id)!;
     const z = (room.deck - 2) * pitch;
     const color = districts.get(room.district)!.color;
-    const covers: Fade[] = [];
-    for (const sign of overhead.flatMap((s) =>
-      s.room !== id ? [] : s.second ? [s, s.second] : [s],
-    )) {
-      const from = out.colors.length / 4;
-      const cover = overheadSign(
-        out,
-        sign,
-        room.rect,
-        z,
-        color,
-        iconOf,
-        floor.frames.get(sign.id),
-      );
-      covers.push({
-        cover,
-        from,
-        to: out.colors.length / 4,
-        level: 1,
-        want: 1,
-      });
-    }
+    for (const sign of overhead)
+      if (sign.room === id)
+        for (const one of sign.second ? [sign, sign.second] : [sign])
+          overheadSign(
+            out,
+            one,
+            room.rect,
+            z,
+            color,
+            iconOf,
+            floor.frames.get(one.id),
+          );
     for (const gate of gates)
       if (gate.room === id)
         gateSign(
@@ -434,35 +388,14 @@ export function createStationSigns(
         );
     if (id === ARMOURY_ROOM && furnish)
       for (const rack of uniquesRacks(furnish, id)) uniquesSign(out, rack, z);
-    const standing = [
-      ...boards
-        .filter((spec) => spec.room === id)
-        .flatMap((spec) =>
-          boardFacings(spec.rotationDeg).map(
-            (side) => () =>
-              berthBoard(out, spec, side, z, color, plan.name, berths),
-          ),
-        ),
-      ...plan.fixtures
-        .filter((f) => f.kind === "route-map" && f.room === id)
-        .flatMap((spec) =>
-          boardFacings(spec.rotationDeg).map(
-            (side) => () =>
-              routeMap(out, plan, floor.lines, spec, side, z, color),
-          ),
-        ),
-    ];
-    for (const draw of standing) {
-      const from = out.colors.length / 4;
-      const cover = draw();
-      covers.push({
-        cover,
-        from,
-        to: out.colors.length / 4,
-        level: 1,
-        want: 1,
-      });
-    }
+    for (const spec of boards)
+      if (spec.room === id)
+        for (const side of boardFacings(spec.rotationDeg))
+          berthBoard(out, spec, side, z, color, plan.name, berths);
+    for (const spec of plan.fixtures)
+      if (spec.kind === "route-map" && spec.room === id)
+        for (const side of boardFacings(spec.rotationDeg))
+          routeMap(out, plan, floor.lines, spec, side, z, color);
     const { ranges, add } = wallRanges(out);
     for (const door of doors)
       if (door.from === id)
@@ -476,23 +409,14 @@ export function createStationSigns(
               cutHeight: cutWallHeight,
             }),
           );
-    // A sign that hides somebody stays see-through while its news changes.
-    for (const [i, level] of (faded.get(key) ?? []).entries()) {
-      const part = covers[i];
-      if (!part) break;
-      part.level = level;
-      for (let v = part.from; v < part.to; v++) out.colors[v * 4 + 3] = level;
-    }
-    faded.delete(key);
     const mesh = meshOf(
       out,
       `station-signs-${id}`,
       panels[shownIn(id)],
       0,
-      true,
+      ranges.length > 0,
     );
-    if (mesh && covers.length)
-      fades.set(mesh, { covers, colors: new Float32Array(out.colors) });
+    if (mesh) alwaysOpens(mesh);
     if (mesh && ranges.length)
       hung.set(mesh, createWallParts(mesh, out.positions, ranges));
     return mesh;
@@ -547,13 +471,17 @@ export function createStationSigns(
         [`${room}/paint`, buildPaint],
         [`${room}/panel`, buildPanels],
       ] as const) {
-        if (on && !meshes.has(key)) meshes.set(key, make(room, key));
+        if (on && !meshes.has(key)) meshes.set(key, make(room));
         const mesh = meshes.get(key);
         if (!mesh) continue;
         if (mesh.isEnabled() !== on) mesh.setEnabled(on);
         if (on && hung.get(mesh)?.show(state)) changed = true;
       }
-      if (on && !neons.has(room)) neons.set(room, buildNeon(room));
+      if (on && !neons.has(room)) {
+        const made = buildNeon(room);
+        neons.set(room, made);
+        for (const mesh of made?.meshes ?? []) alwaysOpens(mesh);
+      }
       const neon = neons.get(room);
       for (const mesh of neon?.meshes ?? []) mesh.setEnabled(on);
       if (on && neon?.setWalls(state)) changed = true;
@@ -566,12 +494,6 @@ export function createStationSigns(
   function repaint(room: string) {
     const name = `${room}/panel`,
       mesh = meshes.get(name);
-    const parts = mesh && fades.get(mesh);
-    if (parts?.covers.some(({ level }) => level < 1))
-      faded.set(
-        name,
-        parts.covers.map(({ level }) => level),
-      );
     if (mesh) hung.delete(mesh);
     mesh?.dispose();
     if (meshes.delete(name)) swapped = true;
@@ -711,14 +633,6 @@ export function createStationSigns(
       )
         restate();
     },
-    /** Where people stand in the rooms in view, so no sign hides them. */
-    setPeople(people: readonly StationPoint[]) {
-      for (const { covers } of fades.values())
-        for (const part of covers)
-          part.want = people.some((p) => signHides(part.cover, p, toCamera))
-            ? 0.1
-            : 1;
-    },
     /**
      * Once a frame. `still` holds every tube steady: pass it for reduced
      * motion or reduced flashing. True when meshes came or went.
@@ -727,7 +641,6 @@ export function createStationSigns(
       flush();
       for (const [room, neon] of neons)
         if (shown.has(room)) neon?.update(seconds, still);
-      fade(seconds, still);
       guideLine?.update(seconds, still);
       escape?.update(seconds, still);
       const changed = swapped;

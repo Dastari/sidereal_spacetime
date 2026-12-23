@@ -43,8 +43,8 @@ export type MountEvent = {
   distanceM?: number;
   hit?: boolean;
   componentId?: string;
-  /** Matched by ship, mount and accepted sequence. Bits 0,1,2 are
-   * lower left, lower right and raised centre respectively. */
+  /** Matched by ship, mount and accepted sequence. A bit for each barrel, in the
+   * order of the muzzles of its model. */
   barrelMask?: number;
 };
 /** A live server charge. Its sequence is the discharge it will become. */
@@ -174,6 +174,12 @@ function mountOrigins(
     });
   }
   return { catalog, origins };
+}
+
+/** The muzzles of the barrels that fired; the first one for a barrel the model lacks. */
+export function firedMuzzles<T>(sockets: readonly T[], mask: number): T[] {
+  const fired = sockets.filter((_, i) => mask & (1 << i));
+  return fired.length ? fired : sockets.slice(0, 1);
 }
 
 function pattern(id: string) {
@@ -840,7 +846,7 @@ export function createMountEffects(scene: Scene) {
           const mask =
             (event.barrelMask ?? 0) & 7 ||
             1 << Number((event.sequence > 0n ? event.sequence - 1n : 0n) % 3n);
-          b.sockets = sockets.filter((_, i) => mask & (1 << i));
+          b.sockets = firedMuzzles(sockets, mask);
         } else if (type === "flak" || type === "rail") {
           b.sockets = [
             sockets[Number((event.sequence - 1n) % BigInt(sockets.length))],

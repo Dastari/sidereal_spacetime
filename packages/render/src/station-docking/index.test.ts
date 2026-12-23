@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationCratePose } from "./cargo";
 import {
   createStationDockingView,
@@ -10,7 +14,51 @@ import {
   type StationDockingState,
 } from "./index";
 
+const kit = createStationKit(
+  ["structure", "docks"].flatMap((group) => {
+    const file = readFileSync(
+      new URL(
+        `../../../../assets/runtime/station/kit-r001/${group}.glb`,
+        import.meta.url,
+      ),
+    );
+    return readStationKitFile(
+      file.buffer.slice(
+        file.byteOffset,
+        file.byteOffset + file.byteLength,
+      ) as ArrayBuffer,
+    );
+  }),
+);
 let engine: NullEngine, scene: Scene;
+/** The docks once the pieces of their berths are loaded. */
+async function dockingView(first = state()) {
+  const view = createStationDockingView(scene, () => Promise.resolve(kit));
+  view.update(first, origin, 0);
+  await Promise.resolve();
+  return view;
+}
+/** Everything that draws: an instance's own source is not to be seen. */
+const drawn = () =>
+  scene.meshes.filter((m) => m.isEnabled() && m.isVisible).map((m) => m.name);
+const part = (name: string) => scene.getTransformNodeByName(name)!;
+/** Between which points a part lies in the frame of its berth, by its triangles. */
+function span(name: string, berth: string) {
+  scene.transformNodes.forEach((node) => node.computeWorldMatrix(true));
+  const wall = part(berth).getWorldMatrix().clone().invert(),
+    low = new Vector3(Infinity, Infinity, Infinity),
+    high = low.scale(-1);
+  for (const mesh of part(name).getChildMeshes()) {
+    const at = (mesh as InstancedMesh).sourceMesh.getVerticesData("position")!,
+      to = mesh.computeWorldMatrix(true).multiply(wall);
+    for (let i = 0; i < at.length; i += 3) {
+      const p = Vector3.TransformCoordinates(Vector3.FromArray(at, i), to);
+      low.minimizeInPlace(p);
+      high.maximizeInPlace(p);
+    }
+  }
+  return { low, high };
+}
 beforeEach(() => {
   engine = new NullEngine();
   scene = new Scene(engine);
@@ -34,33 +82,38 @@ const state = (
 });
 const origin = { x: 900, y: 400 };
 
-it("places the docks beside the ship and takes them away again", () => {
-  const view = createStationDockingView(scene);
-  expect(view.update(state(), origin, 0)).toBe(true);
+it("places the docks beside the ship and takes them away again", async () => {
+  const view = createStationDockingView(scene, () => Promise.resolve(kit)),
+    now = state();
+  expect(view.update(now, origin, 0)).toBe(true);
+  // The berths come with the kit's files.
+  expect(drawn().some((name) => name.startsWith("collar-"))).toBe(false);
+  await Promise.resolve();
+  expect(view.update(now, origin, 0)).toBe(true);
+  expect(view.update(now, origin, 0)).toBe(false);
   const root = scene.getTransformNodeByName("station-docking")!;
   expect([root.position.x, root.position.z, root.rotation.y]).toEqual([
     100, -100, 0.4,
   ]);
-  // A quiet dock: lights, solids, and two draws per collar.
-  expect(scene.meshes.filter((m) => m.isEnabled()).length).toBeLessThan(20);
+  // A quiet dock: lights and solids, and one draw for all berths of a kind.
+  const shown = scene.meshes.filter((m) => m.isEnabled() && m.isVisible),
+    draws = new Set(
+      shown.map((m) => (m instanceof InstancedMesh ? m.sourceMesh : m)),
+    );
+  expect(draws.size).toBeLessThan(14);
   expect(scene.meshes.some((m) => m.metadata?.role === undefined)).toBe(false);
-  const triangles = scene.meshes.reduce(
-    (sum, m) => sum + m.getTotalIndices() / 3,
-    0,
-  );
+  const triangles = shown.reduce((sum, m) => sum + m.getTotalIndices() / 3, 0);
   expect(triangles).toBeLessThan(40_000);
   expect(view.update(undefined, origin, 1)).toBe(true);
   expect(scene.meshes).toHaveLength(0);
   expect(scene.materials).toHaveLength(0);
 });
 
-it("draws no guns, pylons and lamps for a player on the station", () => {
-  const view = createStationDockingView(scene),
-    now = state({ inside: true });
+it("draws no guns, pylons and lamps for a player on the station", async () => {
+  const now = state({ inside: true }),
+    view = await dockingView(now);
   view.update(now, origin, 0);
-  const drawn = () =>
-      scene.meshes.filter((mesh) => mesh.isEnabled()).map(({ name }) => name),
-    lit = () => view.levels().filter(({ level }) => level > 0).length;
+  const lit = () => view.levels().filter(({ level }) => level > 0).length;
   const outside = drawn(),
     lamps = lit();
   expect(outside).toContain("station-dock-solids");
@@ -68,7 +121,7 @@ it("draws no guns, pylons and lamps for a player on the station", () => {
   expect(view.update(now, origin, 0, false, "docked")).toBe(true);
   expect(drawn()).toEqual(
     outside.filter(
-      (name) => name !== "station-dock-solids" && !name.startsWith("hatch-"),
+      (name) => !/^(station-dock-solids|hatch-|berth-lamp-)/.test(name),
     ),
   );
   expect(drawn().some((name) => name.startsWith("collar-"))).toBe(true);
@@ -85,7 +138,7 @@ it("draws no guns, pylons and lamps for a player on the station", () => {
 });
 
 it("runs green to a cargo bay, amber on hold, and stands still with reduced motion", () => {
-  const view = createStationDockingView(scene);
+  const view = createStationDockingView(scene, () => Promise.resolve(kit));
   const calm = state();
   view.update(calm, origin, 0);
   expect(new Set(view.levels().map(({ signal }) => signal))).toEqual(
@@ -116,7 +169,7 @@ it("runs green to a cargo bay, amber on hold, and stands still with reduced moti
 });
 
 it("shows a ship on its way to a collar only the two lamps of its frame and the gate", () => {
-  const view = createStationDockingView(scene);
+  const view = createStationDockingView(scene, () => Promise.resolve(kit));
   view.update(
     state({
       viewer: { phase: "assigned", berthId: "N2" },
@@ -148,29 +201,44 @@ it("takes the roof off the hangar of a pilot who is near it", () => {
   expect([...openHangar(state({ pose }), near)]).toEqual([]);
 });
 
-it("brings the collar out once the clamps hold the ship", () => {
-  const view = createStationDockingView(scene);
+it("brings the collar out once the clamps hold the ship", async () => {
+  const view = await dockingView();
   const at = (phase: string) =>
     state({ ships: [{ berthId: "N2", phase, collarM: 9, shiftM: 1 }] });
   view.update(state(), origin, 0);
-  const sleeve = () => scene.getMeshByName("collar-N2-sleeve")!;
+  const sleeve = () => part("collar-N2-sleeve"),
+    /** How far from the wall a part ends. */
+    reach = (name: string) => span(name, "collar-N2").high.z;
   view.update(at("clamping"), origin, 1);
   expect(sleeve().isEnabled()).toBe(false);
   const docked = at("docked");
   view.update(docked, origin, 5);
   view.update(docked, origin, 6);
   expect(sleeve().isEnabled()).toBe(true);
-  expect(sleeve().position.z).toBeGreaterThan(-3);
+  expect(sleeve().position.z).toBeLessThan(3);
   view.update(docked, origin, 9);
-  expect(sleeve().position.z).toBeCloseTo(-3, 6);
+  expect(sleeve().position.z).toBeCloseTo(3, 6);
+  // The walkway meets the ship's door; the pads of the clamps stop short of it.
+  expect(reach("collar-N2-sleeve")).toBeCloseTo(9, 1);
+  expect(reach("collar-N2-hand-0")).toBeCloseTo(8.6, 1);
+  expect(reach("collar-N2-base")).toBeLessThan(6.2);
+  expect(part("collar-N2-lid").isEnabled()).toBe(true);
   view.update(state({ ...at("docked"), inside: true }), origin, 10);
-  expect(scene.getMeshByName("collar-N2-lid")!.isEnabled()).toBe(false);
+  expect(part("collar-N2-lid").isEnabled()).toBe(false);
+  // Nothing goes over the heads of those who walk through.
+  for (const name of ["collar-N2-base", "collar-N2-sleeve"])
+    expect(span(name, "collar-N2").high.y).toBeLessThan(2.8);
 });
 
-it("runs a hatch as an airlock: its outer door opens only with the air out (#772)", () => {
-  const view = createStationDockingView(scene),
-    drawn = () =>
-      scene.meshes.filter((mesh) => mesh.isEnabled()).map(({ name }) => name),
+it("runs a hatch as an airlock: its outer door opens only with the air out (#772)", async () => {
+  const view = await dockingView(),
+    parts = () => [
+      ...new Set(
+        drawn()
+          .filter((name) => name.startsWith("hatch-"))
+          .map((name) => name.split(":")[0]!),
+      ),
+    ],
     at = (seconds: number, phase?: string, berthId = "N2", ships = 0) =>
       view.update(
         state({
@@ -185,13 +253,18 @@ it("runs a hatch as an airlock: its outer door opens only with the air out (#772
         false,
         "docked",
       ),
-    door = (id = "N2") => scene.getMeshByName(`hatch-${id}-door`)!;
+    door = (id = "N2") => part(`hatch-${id}-door`);
   at(0);
-  expect(drawn().some((name) => name.startsWith("hatch-"))).toBe(false);
+  expect(parts()).toEqual([]);
   expect(at(1, "open")).toBe(true);
-  expect(drawn()).toContain("hatch-N2-door");
+  expect(parts()).toContain("hatch-N2-door");
   at(2, "venting");
   expect(door().scaling.x).toBe(1);
+  // Shut, it fills the end of the fixed walkway.
+  const shut = span("hatch-N2-door", "hatch-N2");
+  expect(shut.low.x).toBeCloseTo(-1.35, 1);
+  expect(shut.high.x).toBeCloseTo(1.35, 1);
+  expect((shut.low.z + shut.high.z) / 2).toBeCloseTo(4.4, 1);
   at(5, "space");
   at(6, "space");
   expect(door().scaling.x).toBeCloseTo(0.1);
@@ -203,16 +276,41 @@ it("runs a hatch as an airlock: its outer door opens only with the air out (#772
   expect(door().isEnabled()).toBe(false);
   // A suit lock has walls of its own, and no lid while somebody is in it.
   at(10, "venting", "EVA");
-  expect(drawn()).toEqual(
+  expect(parts()).toEqual(
     expect.arrayContaining(["hatch-EVA-body", "hatch-EVA-door"]),
   );
-  expect(drawn()).not.toContain("hatch-EVA-quiet");
+  expect(parts()).not.toContain("hatch-EVA-quiet");
   // In space a quiet lock is one piece.
   view.update(state(), origin, 11);
-  expect(drawn().filter((name) => name.startsWith("hatch-"))).toEqual([
-    "hatch-EVA-quiet",
-    "hatch-EVA-S-quiet",
-  ]);
+  expect(parts()).toEqual(["hatch-EVA-quiet", "hatch-EVA-S-quiet"]);
+});
+
+it("draws berths of one size from the same meshes and drops them after use", async () => {
+  const view = await dockingView(),
+    at = (...berths: string[]) =>
+      view.update(
+        state({
+          ships: berths.map((berthId) => ({
+            berthId,
+            phase: "docked",
+            collarM: 8,
+            shiftM: 0,
+          })),
+        }),
+        origin,
+        1,
+      ),
+    sources = () =>
+      scene.meshes.filter((m) => m.name.startsWith("berth-source:")).length;
+  at();
+  const quiet = sources();
+  at("N2");
+  const one = sources();
+  expect(one).toBeGreaterThan(quiet);
+  at("N2", "N3", "L1");
+  expect(sources()).toBe(one);
+  at();
+  expect(sources()).toBe(quiet);
 });
 
 it("finds the top of the building for the roof numbers", () => {
@@ -251,7 +349,7 @@ it("draws a crate where the server's own path has it", () => {
   expect(end.y).toBeCloseTo(rest.pose.y, 5);
   expect(rest.emitter).toBeUndefined();
   // One draw for all beams, and none once the crates are down.
-  const view = createStationDockingView(scene);
+  const view = createStationDockingView(scene, () => Promise.resolve(kit));
   const beams = () => scene.getMeshByName("station-cargo-beams");
   view.update(state(), origin, 0);
   expect(beams()).toBeNull();
