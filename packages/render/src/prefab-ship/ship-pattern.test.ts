@@ -14,6 +14,7 @@ import {
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { fleetAsset } from "./fleet-test-assets";
 import { createPrefabShipView } from "./ship-view";
+import { MOLDED_FINISH_KEY, moldedImageProcessing } from "../molded-plastic";
 import { compactExterior } from "./compact-exterior";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "../surface-pattern";
@@ -64,6 +65,7 @@ beforeAll(() => {
   themes["test-checks"] = { ...base, pattern: checks };
   themes["test-other"] = {
     ...base,
+    gloss: 0.3,
     pattern: { ...checks, a: [0, 1, 0], b: [0, 0, 0] },
   };
 });
@@ -184,6 +186,25 @@ it("keeps two ships with different patterns apart, and switches with the theme",
   two.view.dispose();
 }, 60_000);
 
+it("dulls the paint of a theme that asks for it, and nothing else", async () => {
+  const { view, meshes } = await build("test-other");
+  const gloss = () => {
+    const seen = { paint: new Set<number>(), rest: new Set<number>() };
+    for (const { material, metadata } of meshes)
+      if (metadata?.authoredStudy && material instanceof PBRMaterial)
+        seen[
+          material.metadata?.[MOLDED_FINISH_KEY]?.startsWith("plastic")
+            ? "paint"
+            : "rest"
+        ].add(material.metallicF0Factor);
+    return { paint: [...seen.paint], rest: [...seen.rest] };
+  };
+  expect(gloss()).toEqual({ paint: [0.3], rest: [1] });
+  view.setTheme("federation");
+  expect(gloss()).toEqual({ paint: [1], rest: [1] });
+  view.dispose();
+}, 60_000);
+
 it("adds nothing to a ship whose theme has no pattern", async () => {
   const { view, meshes } = await build("federation");
   expect(meshes.some((m) => m.isVerticesDataPresent(PATTERN_ATTRIBUTE))).toBe(
@@ -192,18 +213,28 @@ it("adds nothing to a ship whose theme has no pattern", async () => {
   view.dispose();
 }, 60_000);
 
-it("shows a far hull the average of the two colours", () => {
+it("keeps the squares when a hull is simplified for other players", () => {
   const boxes = Array.from({ length: 8 }, (_, i) => {
     const box = CreateBox(`far-${i}`, {}, scene);
     box.material = new PBRMaterial(`far-${i}`, scene);
     return box;
   });
-  new PatternPaint(boxes[0].material as PBRMaterial, checks);
-  const marks = new Float32Array(boxes[0].getTotalVertices() * 3);
-  marks[2] = 2;
-  boxes[0].setVerticesData(PATTERN_ATTRIBUTE, marks, false, 3);
-  const { colors } = compactExterior(boxes)!.surface;
-  expect(Array.from(colors.slice(0, 8))).toEqual([
-    0.5, 0.5, 0.5, 1, 1, 1, 1, 1,
+  expect(compactExterior(boxes)!.surface.paintwork).toBeUndefined();
+  new PatternPaint(boxes[3].material as PBRMaterial, checks);
+  const count = boxes[0].getTotalVertices() * 3;
+  const marks = new Float32Array(count).map((_, i) => i % 3);
+  boxes[3].setVerticesData(PATTERN_ATTRIBUTE, marks, false, 3);
+  const { mesh, surface } = compactExterior(boxes)!;
+  const kept = mesh.getVerticesData(PATTERN_ATTRIBUTE)!;
+  expect(kept).toHaveLength(8 * count);
+  expect(Array.from(kept).slice(3 * count, 4 * count)).toEqual([...marks]);
+  expect(kept.slice(0, 3 * count).some(Boolean)).toBe(false);
+  expect(colours(mesh.material as PBRMaterial).patternA).toEqual([
+    1, 0.5, 0, 1,
   ]);
+  expect(surface.paintwork!.pattern).toBe(checks);
+  // Dark paint stays blue only with the grading of the close model.
+  expect((mesh.material as PBRMaterial).imageProcessingConfiguration).toBe(
+    moldedImageProcessing(scene),
+  );
 });

@@ -1,3 +1,5 @@
+import type { SurfacePattern } from "@sidereal/content/ship-themes";
+
 /** Bake the static, opaque part of a public exterior in ship space (Y up).
  * Preserve paint at a finer resolution than the solid envelope. Three axis
  * projections supply both depth extrema and six directional colour tiles.
@@ -6,6 +8,8 @@ export type HullSurface = {
   positions: Float32Array;
   colors: Float32Array;
   indices: Uint32Array;
+  /** A two-colour pattern and its marks on the vertices (`patternAt`). */
+  paintwork?: { pattern: SurfacePattern; marks: Float32Array };
 };
 /** Flight paint already shares a ship-local frame. Concatenate on the worker
  * so turns and camera motion never enter the bake or stall on a vertex walk. */
@@ -47,7 +51,27 @@ const axes = [
 const encode = (c: number) =>
   Math.round(255 * Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2));
 
-export function bakeHull({ positions: p, colors, indices }: HullSurface) {
+/** The square of a painted plate at a point of a triangle, or nothing on plain paint. */
+function squareAt(
+  { pattern, marks }: NonNullable<HullSurface["paintwork"]>,
+  [a, b, c]: readonly number[],
+  [w, t, s]: readonly number[],
+) {
+  const rows = marks[3 * a + 2];
+  if (!rows || marks[3 * b + 2] !== rows || marks[3 * c + 2] !== rows) return;
+  const at = (k: number) =>
+    w * marks[3 * a + k] + t * marks[3 * b + k] + s * marks[3 * c + k];
+  const up = at(1);
+  if (up < 0 || up > rows) return;
+  return (Math.floor(at(0)) + Math.floor(up)) % 2 ? pattern.a : pattern.b;
+}
+
+export function bakeHull({
+  positions: p,
+  colors,
+  indices,
+  paintwork,
+}: HullSurface) {
   const lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) {
@@ -97,11 +121,19 @@ export function bakeHull({ positions: p, colors, indices }: HullSurface) {
           if (front) near[h] = z;
           if (back) far[h] = z;
           const offset = 4 * ((j + PAD) * WIDTH + d * TILE + k + PAD);
+          const square =
+            paintwork &&
+            squareAt(
+              paintwork,
+              [indices[i], indices[i + 1], indices[i + 2]],
+              [w, t, s],
+            );
           for (let channel = 0; channel < 3; channel++) {
             const value = encode(
-              w * colors[indices[i] * 4 + channel] +
-                t * colors[indices[i + 1] * 4 + channel] +
-                s * colors[indices[i + 2] * 4 + channel],
+              square?.[channel] ??
+                w * colors[indices[i] * 4 + channel] +
+                  t * colors[indices[i + 1] * 4 + channel] +
+                  s * colors[indices[i + 2] * 4 + channel],
             );
             if (front) pixels[offset + channel] = value;
             if (back) pixels[offset + 4 * TILE * WIDTH + channel] = value;
