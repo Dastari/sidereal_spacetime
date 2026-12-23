@@ -2,7 +2,10 @@ import { recoverConstructionPilotsForGrant } from "./construction-pilot-authorit
 import { recoverConstructionSeatsForGrant } from "./construction-interactions";
 import { currentComponentCatalog } from "./component-catalog";
 import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
-import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import {
+  isPrefabConstruction,
+  prefabConstructionDocument,
+} from "@sidereal/sim/prefab-construction";
 import {
   parseShipPrefabJson,
   validateShipPrefabDraft,
@@ -24,6 +27,7 @@ import {
   constructionOperation,
   requireConstructionGrant,
 } from "../../sim/src/construction-transactions";
+import { shipTheme } from "@sidereal/content/ship-themes";
 import type {
   ConstructionCapability,
   ConstructionGrant,
@@ -71,6 +75,27 @@ export function requireGrant(
   } catch (e) {
     throw new SenderError(String(e));
   }
+}
+function constructionAdmin(ctx: Context) {
+  const session = auth.requireGame(ctx),
+    payload = ctx.senderAuth.jwt?.fullPayload;
+  const realm = payload?.realm_access as { roles?: unknown } | undefined;
+  return (
+    session.kind === "oidc" &&
+    Array.isArray(realm?.roles) &&
+    realm.roles.includes("sidereal-construction-admin")
+  );
+}
+/** A faction can keep its ship paint for itself. Players then cannot save, spawn
+ * or refit a ship in it; administrators can. */
+export function requireShipPaint(ctx: Context, documentJson: string) {
+  const doc: unknown = JSON.parse(documentJson);
+  if (
+    isPrefabConstruction(doc) &&
+    shipTheme(doc.prefab.document.theme)?.reserved &&
+    !constructionAdmin(ctx)
+  )
+    throw new SenderError("This ship paint belongs to a faction");
 }
 export function operation(
   ctx: Context,
@@ -132,14 +157,8 @@ export function setGrant(
     operationId: string;
   },
 ) {
-  const session = auth.requireGame(ctx),
-    payload = ctx.senderAuth.jwt?.fullPayload;
-  const realm = payload?.realm_access as { roles?: unknown } | undefined;
-  const administrator =
-    session.kind === "oidc" &&
-    Array.isArray(realm?.roles) &&
-    realm.roles.includes("sidereal-construction-admin");
-  if (!administrator) requireGrant(ctx, args.workspaceId, "grant.manage");
+  if (!constructionAdmin(ctx))
+    requireGrant(ctx, args.workspaceId, "grant.manage");
   if (
     !validId(args.workspaceId) ||
     !(
@@ -234,6 +253,7 @@ export function saveDraft(
   } catch (e) {
     throw new SenderError(String(e));
   }
+  requireShipPaint(ctx, snapshot.canonical);
   const op = operation(
     ctx,
     args.operationId,

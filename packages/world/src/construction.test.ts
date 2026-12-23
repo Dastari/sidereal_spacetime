@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
+import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { Identity } from "spacetimedb";
@@ -446,4 +447,24 @@ test("savePrefabDraft validates single- and multi-deck grammar drafts on the ser
     operationId: "pub-multi",
   });
   expect(ownBlueprints(f.a)).toHaveLength(1);
+});
+
+test("only an administrator can save a ship in the Common Watch's paint", () => {
+  const f = fixture();
+  f.grant(f.alice);
+  f.grant(f.bob);
+  const wren = prefabById("fed.s.wren")!;
+  const save = (ctx: typeof f.a, theme: ShipThemeId, draftId: string) =>
+    savePrefabDraft(ctx, {
+      workspaceId: "w",
+      draftId,
+      prefabJson: JSON.stringify({ ...wren, id: "custom.s.mine", theme }),
+      expectedRevision: 0n,
+      operationId: "save-" + draftId,
+    });
+  expect(() => save(f.b, "security", "watch")).toThrow(/belongs to a faction/);
+  expect(f.db.constructionDraft.rows).toEqual([]);
+  save(f.b, "riftjack", "mine");
+  save(f.a, "security", "watch");
+  expect(f.db.constructionDraft.rows).toHaveLength(2);
 });

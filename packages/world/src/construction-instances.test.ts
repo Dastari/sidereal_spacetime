@@ -1369,3 +1369,45 @@ test("persisted prefab.furnishings collide and allow walkaround on spawned playa
   ).toBe(true);
   expect(ownInstances(ctx)[0].furnishingsJson).toBe("{}");
 });
+
+test("a player cannot spawn a ship in the Common Watch's paint or refit one to it", () => {
+  const { ctx, args } = fixture();
+  ctx.senderAuth = { jwt: { fullPayload: {} } };
+  spawnBlueprint(ctx, args);
+  const [ship] = ownInstances(ctx);
+  ctx.db.constructionGrant.insert({
+    ...ctx.db.constructionGrant.rows[0],
+    id: "refit",
+    capability: "instance.refit",
+  });
+  ctx.db.constructionBlueprint.insert({
+    ...ctx.db.constructionBlueprint.rows[0],
+    id: "watch",
+    canonical: JSON.stringify({ prefab: { document: { theme: "security" } } }),
+  });
+  const before = JSON.stringify(ownInstances(ctx), (_, v) =>
+    typeof v === "bigint" ? `${v}` : v,
+  );
+  expect(() =>
+    spawnBlueprint(ctx, {
+      ...args,
+      blueprintId: "watch",
+      operationId: "watch",
+    }),
+  ).toThrow(/belongs to a faction/);
+  expect(() =>
+    refitInstance(ctx, {
+      instanceId: ship!.id,
+      blueprintId: "watch",
+      expectedBlueprintSha256: args.expectedSha256,
+      expectedInstanceRevision: 1n,
+      sourceDeckId: args.sourceDeckId,
+      operationId: "refit-watch",
+    }),
+  ).toThrow(/belongs to a faction/);
+  expect(
+    JSON.stringify(ownInstances(ctx), (_, v) =>
+      typeof v === "bigint" ? `${v}` : v,
+    ),
+  ).toBe(before);
+});

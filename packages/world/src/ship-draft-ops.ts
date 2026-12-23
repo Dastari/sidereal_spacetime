@@ -17,7 +17,12 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { operation, receipt, requireGrant } from "./construction";
+import {
+  operation,
+  receipt,
+  requireGrant,
+  requireShipPaint,
+} from "./construction";
 import { syncComponentSnapshots } from "./component-catalog-sync";
 import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
 import {
@@ -78,6 +83,7 @@ export function applyShipDraftOperation(
   }
   if (!isPrefabConstruction(priorDoc))
     throw new SenderError("Draft is not a ship prefab draft");
+  requireShipPaint(ctx, prior.documentJson);
 
   if (ctx.db.componentCatalogSnapshot) {
     syncComponentSnapshots(ctx.db);

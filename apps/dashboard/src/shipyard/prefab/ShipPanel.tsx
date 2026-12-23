@@ -2,10 +2,9 @@
 import { G } from "@sidereal/content/construction-grammar";
 import {
   EMBLEM_IDS,
-  SHIP_THEME_IDS,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { offeredThemes, SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { useEffect, useState } from "react";
 import { adoptMountRules, updateMarkings, updateMeta } from "./commands";
 import { labelFilter, markingFilter, SelectField, TextField } from "./fields";
@@ -151,7 +150,7 @@ export function ShipPanel({
       <section className="layout-section">
         <h2>Theme</h2>
         <div className="pf-themes" role="radiogroup" aria-label="Theme">
-          {SHIP_THEME_IDS.map((t) => (
+          {offeredThemes(doc.theme).map((t) => (
             <button
               key={t}
               role="radio"

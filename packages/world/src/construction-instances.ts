@@ -64,7 +64,12 @@ import {
   isPrefabConstruction,
   restorePrefabSourceIdentities,
 } from "@sidereal/sim/prefab-construction";
-import { requireGrant, operation, receipt } from "./construction";
+import {
+  requireGrant,
+  operation,
+  receipt,
+  requireShipPaint,
+} from "./construction";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** Construction test instances are static until approved physical definitions exist.
@@ -85,6 +90,7 @@ export function spawnBlueprint(
   requireGrant(ctx, blueprint.workspaceId, "instance.spawn");
   if (blueprint.sha256 !== args.expectedSha256)
     throw new SenderError("Blueprint SHA mismatch");
+  requireShipPaint(ctx, blueprint.canonical);
   const op = operation(
     ctx,
     args.operationId,
@@ -386,6 +392,7 @@ export function refitInstance(
   requireGrant(ctx, blueprint.workspaceId, "draft.read");
   if (blueprint.sha256 !== args.expectedBlueprintSha256)
     throw new SenderError("Blueprint SHA mismatch");
+  requireShipPaint(ctx, blueprint.canonical);
   const op = operation(
     ctx,
     args.operationId,

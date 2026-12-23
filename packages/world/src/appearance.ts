@@ -7,6 +7,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { validateAppearanceJson } from "../../sim/src/appearance";
+import { wearsReservedScheme } from "@sidereal/content/gear-schemes";
 import {
   CHARACTER_APPEARANCE_ENUMS,
   CHARACTER_APPEARANCE_COLORS,
@@ -29,6 +30,24 @@ export function ownAppearance(ctx: ReadContext) {
       },
   );
 }
+/** The look of a player's own character. It cannot wear a faction's reserved paint. */
+export function playerAppearanceJson(json: string) {
+  let clean: string;
+  try {
+    clean = validateAppearanceJson(
+      json,
+      CHARACTER_APPEARANCE_ENUMS,
+      CHARACTER_APPEARANCE_COLORS,
+    );
+  } catch (error) {
+    throw new SenderError(
+      error instanceof Error ? error.message : "Invalid appearance",
+    );
+  }
+  if (wearsReservedScheme(JSON.parse(clean)))
+    throw new SenderError("These colours belong to a faction. Choose others");
+  return clean;
+}
 export function setCharacterAppearance(
   ctx: Context,
   args: {
@@ -41,18 +60,7 @@ export function setCharacterAppearance(
   if (!actor?.connected) throw new SenderError("Connected character required");
   if (!/^[a-zA-Z0-9:_-]{1,80}$/.test(args.operationId))
     throw new SenderError("Invalid appearance operation ID");
-  let appearanceJson: string;
-  try {
-    appearanceJson = validateAppearanceJson(
-      args.appearanceJson,
-      CHARACTER_APPEARANCE_ENUMS,
-      CHARACTER_APPEARANCE_COLORS,
-    );
-  } catch (error) {
-    throw new SenderError(
-      error instanceof Error ? error.message : "Invalid appearance",
-    );
-  }
+  const appearanceJson = playerAppearanceJson(args.appearanceJson);
   const request = JSON.stringify([
     args.expectedRevision.toString(),
     appearanceJson,

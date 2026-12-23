@@ -18,6 +18,7 @@
     "./station-neon-strokes": "./src/station-neon-strokes.ts",
     "./station-sign-icons": "./src/station-sign-icons.ts",
     "./gear-sets": "./src/gear-sets.ts",
+    "./gear-schemes": "./src/gear-schemes.ts",
     "./station-shop-pieces": "./src/station-shop-pieces.ts",
     "./station-display": "./src/station-display.ts",
     "./station-layout": "./src/station-layout.ts",

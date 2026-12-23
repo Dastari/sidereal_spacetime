@@ -48,6 +48,8 @@ export interface ShipTheme {
   plume: [number, number, number];
   /** Pattern band on large outer plates; only some factions have one. */
   pattern?: SurfacePattern;
+  /** Only the faction's own ships and issue wear it. Players cannot choose it. */
+  reserved?: true;
 }
 
 const PBR: Record<
@@ -291,6 +293,7 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       inkOnDark: [0.855, 0.88, 0.913],
       inkOnLight: [0.007, 0.0103, 0.0222],
       defaultEmblem: "lamp",
+      reserved: true,
       plume: [0.55, 0.72, 1.0],
       pattern: {
         kind: "checker",
@@ -302,5 +305,11 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
     },
   ),
 };
+
+/** Themes that a player may choose, and the one that is chosen already. */
+export const offeredThemes = (current?: ShipThemeId) =>
+  (Object.keys(SHIP_THEMES) as ShipThemeId[]).filter(
+    (id) => id === current || !SHIP_THEMES[id].reserved,
+  );
 
 export const shipTheme = (id: ShipThemeId): ShipTheme => SHIP_THEMES[id];
