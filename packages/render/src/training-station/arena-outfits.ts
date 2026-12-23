@@ -121,20 +121,28 @@ export const arenaOutfits: readonly Choice[] = [
     );
   }),
   ...roles.filter((id) => id !== "marine").map(role),
-  ...ARSENAL_CATALOGUES.flatMap(({ parts, revision }) =>
-    [...new Set(Object.values(parts).map((part) => part.set))].map((set) => {
-      const part = Object.values(parts).find((part) => part.set === set)!;
-      const id = `arsenal-${set.replaceAll(".", "-")}`;
-      return kit(
-        // The list is long, so the best sets have a heading of their own.
-        part.quality === "legendary"
-          ? "Legendary armour"
-          : (ARSENAL_GROUPS[revision] ?? "New armour"),
-        id,
-        `${setName(set, part.family)} · ${arsenalMark(part) ?? capital(part.quality)}`,
-        ARSENAL_KITS[id],
-      );
-    }),
+  ...ARSENAL_CATALOGUES.flatMap(({ parts, revision }, i) =>
+    // A later catalogue may hold single remodelled pieces of an earlier set.
+    [...new Set(Object.values(parts).map((part) => part.set))]
+      .filter(
+        (set) =>
+          !ARSENAL_CATALOGUES.slice(0, i).some((earlier) =>
+            Object.values(earlier.parts).some((part) => part.set === set),
+          ),
+      )
+      .map((set) => {
+        const part = Object.values(parts).find((part) => part.set === set)!;
+        const id = `arsenal-${set.replaceAll(".", "-")}`;
+        return kit(
+          // The list is long, so the best sets have a heading of their own.
+          part.quality === "legendary"
+            ? "Legendary armour"
+            : (ARSENAL_GROUPS[revision] ?? "New armour"),
+          id,
+          `${setName(set, part.family)} · ${arsenalMark(part) ?? capital(part.quality)}`,
+          ARSENAL_KITS[id],
+        );
+      }),
   ),
   ...LEGACY_CREW_WARDROBE.filter(
     (item) => item.slot === "uniform" && !item.set,
