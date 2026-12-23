@@ -53,7 +53,17 @@
       "places": [
         [-0.49, -0.12, 180],
         [0.49, -0.12, 180]
-      ]
+      ],
+      "cushions": [[0], [1]],
+      "also": {
+        "name": "Booth",
+        "pose": "lie",
+        "height": 0.3,
+        "entry": "side",
+        "edge": 0.35,
+        "places": [[0, -0.1, 90]],
+        "cushions": [[0, 1]]
+      }
     },
     "bench.2": {
       "name": "Bench",
@@ -63,7 +73,17 @@
       "places": [
         [-0.5, 0, 180],
         [0.5, 0, 180]
-      ]
+      ],
+      "cushions": [[0], [1]],
+      "also": {
+        "name": "Bench",
+        "pose": "lie",
+        "height": 0.3,
+        "entry": "side",
+        "edge": 0.37,
+        "places": [[0, 0, 90]],
+        "cushions": [[0, 1]]
+      }
     },
     "chair.cafe": {
       "name": "Chair",
@@ -87,7 +107,10 @@
       "turns": true,
       "height": 0.54,
       "front": 0.195,
-      "rest": { "height": 0.2, "ahead": -0.03 },
+      "rest": {
+        "height": 0.2,
+        "ahead": -0.03
+      },
       "places": [[0, 0, 0]]
     },
     "stool.medical": {
@@ -134,7 +157,19 @@
       "height": 0.58,
       "entry": "side",
       "edge": 0.43,
-      "places": [[0, -0.25, 180]]
+      "places": [[0, -0.25, 180]],
+      "cushions": [[0, 1]],
+      "also": {
+        "name": "Medical bed",
+        "pose": "sit",
+        "height": 0.42,
+        "front": 0.17,
+        "places": [
+          [0.26, -0.62, 270],
+          [-0.26, -0.62, 90]
+        ],
+        "cushions": [[0], [1]]
+      }
     },
     "bunk.pod.2": {
       "name": "Sleeping pod",
@@ -145,7 +180,8 @@
       "places": [
         [0, 0.2, 180],
         [0, 0.15, 180, 1.63]
-      ]
+      ],
+      "lyingOnly": "A closed pod: there is no headroom to sit."
     }
   }
 }

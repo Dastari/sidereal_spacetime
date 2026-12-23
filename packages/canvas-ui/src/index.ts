@@ -306,6 +306,8 @@ export type GameUIState = {
   };
   objectMenuAt?: { x: number; y: number };
   interactionPrompt?: string;
+  /** Another way to use the same thing: to sit on a bed instead of lying down. */
+  otherPrompt?: string;
   /** Something chest-high stands before the player, with free floor behind it. */
   vaultPrompt?: boolean;
   /** On a station: the panel of the lift the player stands in. */
@@ -411,6 +413,8 @@ export type GameUIActions = FireActions &
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
     interact?: () => void;
+    /** What `otherPrompt` offers. */
+    interactOther?: () => void;
     /** Over what stands in the way. */
     vault?: () => void;
     chooseLiftDeck?: (liftId: string, deck: number) => void;
@@ -1684,29 +1688,41 @@ export function createGameUI(
             description: prompt === "Exit" ? "Leave seat" : undefined,
           },
         );
-      if (vaulting) {
-        // Above the key prompt, or in its place when there is none.
-        const wide = buttonWidth(ui, "Climb over", { hint: "Space" });
+      // Above the key prompt, or in its place when there is none.
+      let above = prompt ? 1 : 0;
+      const offer = (
+        id: string,
+        label: string,
+        hint: string,
+        action: () => void,
+      ) => {
+        const wide = buttonWidth(ui, label, { hint });
         drawButton(
           ui,
-          "vault",
-          "Climb over",
+          id,
+          label,
           {
             x: interaction.x + interaction.w - wide,
-            y: interaction.y - (prompt ? interaction.h + 6 : 0),
+            y: interaction.y - above++ * (interaction.h + 6),
             w: wide,
             h: interaction.h,
           },
-          () => currentActions.vault?.(),
+          action,
           {
-            hint: "Space",
+            hint,
             align: "center",
             fontSize: 16,
             disabled: !state.connected,
             reason: "Waiting for the connection.",
           },
         );
-      }
+      };
+      if (prompt && state.otherPrompt)
+        offer("other", state.otherPrompt, "X", () =>
+          currentActions.interactOther?.(),
+        );
+      if (vaulting)
+        offer("vault", "Climb over", "Space", () => currentActions.vault?.());
     }
     if (medkit)
       drawMedkitHud(ui, weapon, state.inventory?.medkit, {

@@ -19,6 +19,8 @@ export type VoxelCrewUse =
       backrest?: boolean;
       /** A high seat: where the feet stand, and how far before its front edge. */
       rest?: { height: number; ahead: number };
+      /** Something is close above, as an upper bunk: bent forward, clear of it. */
+      under?: boolean;
     }
   /** Lying on the back with the feet ahead: the top of the mattress, and the edge that one gets in
    * over. `side` is 1 on the left of the body, -1 on the right, 0 past the feet. */
@@ -220,6 +222,14 @@ export function createCrewUse(root: TransformNode, visual: TransformNode) {
           );
         }
         Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, upright);
+        if (shown?.kind === "bench" && shown.under) {
+          // About the hips, which stay on the seat.
+          turnBy(-DUCK * w, 0);
+          spin.multiplyToRef(upright, upright);
+          at.set(out.x, out.y + HIP_SITTING, out.z);
+          out.set(0, -HIP_SITTING, 0).rotateByQuaternionToRef(upright, out);
+          out.addInPlace(at);
+        }
         if (shown?.kind === "bed") {
           // Over sideways to the pillow while still at the edge, and from the side onto the back
           // further in: so the head stays below an upper bunk.

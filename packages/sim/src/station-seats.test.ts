@@ -5,6 +5,7 @@ import {
   SEATING_STANDARD,
   STATION_SEATS,
   seatHasPackRoom,
+  seatPlaceProblems,
   seatProblems,
 } from "@sidereal/content/seating";
 import { canOccupyDeck } from "./construction-collision";
@@ -88,6 +89,55 @@ test("everyone can sit down on Keystone's seats and get up again", () => {
   }
   expect(places.size).toBe(seats.length);
 }, 60_000);
+
+test("a bed is sat on by two or lain in by one, and so is a couch", () => {
+  const seats = [...allStationSeats(keystone)];
+  for (const kind of ["bed.medical", "bench.2", "booth.seat"]) {
+    const [first] = seats.filter(({ id }) => id.includes(`/${kind}-`)),
+      all = seats.filter(({ piece }) => piece === first!.piece),
+      lying = all.filter(({ spec }) => spec.pose === "lie"),
+      sitting = all.filter(({ spec }) => spec.pose === "sit");
+    expect([lying.length, sitting.length], kind).toEqual([1, 2]);
+    expect([...lying[0]!.shares].sort()).toEqual(
+      sitting.map(({ id }) => id).sort(),
+    );
+    for (const seat of sitting) expect(seat.shares).toEqual([lying[0]!.id]);
+    // Whoever was in it before the change is still on the same place.
+    expect(all[0]!.main && all[0]!.id.endsWith("/1")).toBe(true);
+    const from = {
+        deck: first!.deck,
+        ...stationSeatExits(keystone, first!)[0]!,
+      },
+      free = (on?: string) =>
+        stationSeatsInReach(keystone, from, ({ id }) => id === on)
+          .filter(({ piece }) => piece === first!.piece)
+          .map(({ spec }) => spec.pose);
+    expect(new Set(free())).toEqual(new Set(["sit", "lie"]));
+    expect(free(lying[0]!.id)).toEqual([]);
+    expect(free(sitting[0]!.id)).not.toContain("lie");
+  }
+});
+
+test("every piece one can sit or lie on declares all of its places", () => {
+  expect(
+    Object.entries(STATION_SEATS).flatMap(([id, seat]) =>
+      seatPlaceProblems(seat).map((problem) => `${id}: ${problem}`),
+    ),
+  ).toEqual([]);
+  // Of the kit: what is made to sit or lie on, by its name.
+  const missed = pieces
+    .filter(
+      ({ id }) =>
+        /^(seat|booth|bench|chair|stool|sofa|couch|bed|bunk)\./.test(id) &&
+        !STATION_SEATS[id],
+    )
+    .map(({ id }) => id);
+  expect(missed).toEqual([
+    "booth.guard", // A guard's glass cabin.
+    "seat.row.end", // The arm at the end of a row.
+    "bench.work.3", // A workbench.
+  ]);
+});
 
 test("no seat is taken through a wall, from another deck or from afar", () => {
   let tried = 0;
