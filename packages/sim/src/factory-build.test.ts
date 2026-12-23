@@ -131,7 +131,7 @@ test("a crate opens from its front and from the side, wherever it stands", () =>
   const near = ([x, y]: StationPoint, at: StationPoint) =>
     Math.hypot(x - at[0], y - at[1]) <= SCOPED_INVENTORY_LIMITS.reachM;
   // Against the end wall: the front looks along the wing to the door.
-  for (const turns of [0, 1]) {
+  for (const turns of [0, 1] as const) {
     const { access, problem } = wing().draft([
       { do: "crate", x: 2, y: 2, turns },
     ]);

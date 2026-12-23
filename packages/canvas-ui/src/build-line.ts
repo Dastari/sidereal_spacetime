@@ -29,6 +29,8 @@ export interface BuildLineState {
   readonly tone: "ok" | "problem" | "idle";
   /** What it costs and gives back. */
   readonly price: string;
+  /** What there is to pay with: carried, and in the crates of the room. */
+  readonly metal: string;
   /** More than the player carries. */
   readonly short?: boolean;
   readonly planned: boolean;
@@ -55,10 +57,10 @@ const HINTS: readonly (readonly [InputHint, string])[] = [
 /** Where the panels go. On a small screen the pieces lie above the plan. */
 export function buildLineLayout(view: Rect, tools: number) {
   const edge = view.w < 600 ? 8 : 16;
-  const wide = view.w >= 900 && view.h >= 120 + 58 * tools + 190;
+  const wide = view.w >= 900 && view.h >= 120 + 58 * tools + 224;
   const barW = Math.min(wide ? 700 : 720, view.w - 2 * edge);
   const stacked = barW < 560;
-  const barH = wide ? 106 : stacked ? 166 : 124;
+  const barH = wide ? 106 : stacked ? 196 : 124;
   const bar = {
     x: view.x + view.w - edge - barW,
     y: view.y + view.h - edge - barH,
@@ -72,7 +74,7 @@ export function buildLineLayout(view: Rect, tools: number) {
       x: view.x + view.w - edge - w,
       y: view.y + 30,
       w,
-      h: 58 + 22 + 58 * tools + 84,
+      h: 58 + 22 + 58 * tools + 118,
     };
     const list = Array.from({ length: tools }, (_, i) => ({
       x: panel.x + 14,
@@ -111,7 +113,7 @@ export function buildLineLayout(view: Rect, tools: number) {
     x: row.x,
     y: bar.y + 60,
     w: stacked ? row.w : row.w - 312,
-    h: 44,
+    h: stacked ? 78 : 60,
   };
   return { wide, stacked, panel: undefined, bar, list, buttons, text };
 }
@@ -124,7 +126,7 @@ export function drawBuildLine(
 ) {
   const state = read();
   const { tools, pending } = state;
-  const { wide, panel, bar, list, buttons, text } = buildLineLayout(
+  const { wide, stacked, panel, bar, list, buttons, text } = buildLineLayout(
     view,
     tools.length,
   );
@@ -138,13 +140,18 @@ export function drawBuildLine(
       { x: panel.x + 16, y: panel.y + 57, w: panel.w - 32, h: 0 },
       "Pieces",
     );
-    const note = clampLines(ui, state.note, panel.w - 32, 4, 13).lines;
-    note.forEach((line, i) =>
-      drawText(ui, line, panel.x + 16, list.at(-1)!.y + 62 + i * 17, {
-        size: 13,
-        color: palette.muted,
-      }),
-    );
+    let y = list.at(-1)!.y + 62;
+    for (const [text, most, color] of [
+      [state.metal, 3, palette.text],
+      [state.note, 3, palette.muted],
+    ] as const) {
+      const { lines } = clampLines(ui, text, panel.w - 32, most, 13);
+      for (const line of lines) {
+        drawText(ui, line, panel.x + 16, y, { size: 13, color });
+        y += 17;
+      }
+      y += 4;
+    }
   }
   drawPlate(ui, bar, { opacity: 0.94 });
   tools.forEach((tool, i) => {
@@ -222,6 +229,14 @@ export function drawBuildLine(
       width: text.w - 32,
     },
   );
+  if (!wide)
+    clampLines(ui, state.metal, text.w - 32, stacked ? 2 : 1, 12).lines.forEach(
+      (line, i) =>
+        drawText(ui, line, text.x + 32, text.y + 44 + i * 16, {
+          size: 12,
+          color: palette.muted,
+        }),
+    );
   const [turn, clear, build] = buttons;
   const press = (what: "turn" | "clear" | "build") => () => {
     const now = read();
@@ -253,7 +268,7 @@ export function drawBuildLine(
     icon: "check",
     pending,
     disabled: pending || !state.canBuild,
-    description: `${state.status.replace(/\.$/, "")}. ${state.price}`,
+    description: `${state.status.replace(/\.$/, "")}. ${state.price}. ${state.metal}`,
   });
   if (!wide) return;
   let x = bar.x + 18;

@@ -71,6 +71,8 @@ const goodsText = (bill: Bill) =>
     .filter(([, n]) => n > 0)
     .map(([id, n]) => `${n} ${goodsName(id, n)}`)
     .join(" and ");
+/** What anything here is paid with. */
+const METALS = Object.keys(addBills(Object.values(BUILD_PRICES)));
 const TOOLS: readonly BuildTool[] = [
   {
     id: "belt",
@@ -186,17 +188,17 @@ export function priceOf(
     const short = n - carried(id) - (crates[id] ?? 0);
     if (short > 0) missing[id] = short;
   }
-  const costs = Object.entries(due).map(
-    ([id, n]) =>
-      `${n} ${goodsName(id, n)} (${carried(id)} carried, ${crates[id] ?? 0} in crates here)`,
-  );
+  const has = (count: (id: string) => number) =>
+    goodsText(Object.fromEntries(METALS.map((id) => [id, count(id)]))) ||
+    "no metal";
+  const metal = `Carried: ${has(carried)}. In crates here: ${has((id) => crates[id] ?? 0)}.`;
   const text = [
-    costs.length ? "Costs " + costs.join(" and ") : "",
+    goodsText(due) && "Costs " + goodsText(due),
     goodsText(gain) && "Gives back " + goodsText(gain),
   ]
     .filter(Boolean)
     .join(". ");
-  return { text, missing: goodsText(missing) };
+  return { text, metal, missing: goodsText(missing) };
 }
 
 export function openBuildLineService(
@@ -481,6 +483,7 @@ export function openBuildLineService(
         status: now,
         tone: "idle",
         price: "",
+        metal: "",
         planned: false,
         canBuild: false,
       };
@@ -526,6 +529,7 @@ export function openBuildLineService(
       ...said,
       note: fits.get(now.room.id) ?? "",
       price: price.text,
+      metal: price.metal,
       short: !!price.missing,
       planned: edits.length > 0,
       canBuild: edits.length > 0 && !price.missing && !refused,

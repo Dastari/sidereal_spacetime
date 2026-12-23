@@ -191,7 +191,7 @@ it("plans a crate and a belt, and sends exactly that", async () => {
   t.over(true);
   t.point("pointermove", 1.5, 4.5);
   expect(t.said()).toBe(
-    "Fits: 2 belts and a crate. Costs 10 iron ingots (30 carried, 0 in crates here)",
+    "Fits: 2 belts and a crate. Costs 10 iron ingots. Carried: 30 iron ingots. In crates here: no metal.",
   );
   t.paint().get("build-commit")!.run();
   await Promise.resolve();
@@ -229,7 +229,7 @@ it("counts the metal in the crates of this room, after what is carried", () => {
   t.over(true);
   t.point("pointermove", 1.5, 4.5);
   expect(t.said()).toBe(
-    "Fits: 9 belts. Costs 9 iron ingots (5 carried, 4 in crates here)",
+    "Fits: 9 belts. Costs 9 iron ingots. Carried: 5 iron ingots. In crates here: 4 iron ingots.",
   );
   t.over(false);
   t.drag([2.5, 2.5]);
@@ -273,6 +273,7 @@ it("sets prices against what comes back", () => {
   const paid = { p1: { "iron-ingot": 16, "copper-cathode": 4 } };
   expect(priceOf(draft, paid, [])).toEqual({
     text: "Gives back 7 iron ingots and 4 copper cathodes",
+    metal: "Carried: no metal. In crates here: no metal.",
     missing: "",
   });
   expect(piecesText(["belt", "smelter", "belt", "crate"])).toBe(
