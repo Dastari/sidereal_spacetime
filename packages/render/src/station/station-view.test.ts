@@ -6,6 +6,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { stationFurnishWalls } from "@sidereal/content/station-furnish";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import {
   CLOSED_PASSAGES,
@@ -15,14 +16,17 @@ import { castPrefabBeam } from "@sidereal/sim/prefab-beam";
 import { stationBeamModel } from "@sidereal/sim/station-walk";
 import { createStationGeometry } from "./geometry";
 import { stationRoomLayout, stationWallIsLow } from "./layout";
-import { createStationPieces } from "./pieces";
+import { createStationPieces, type StationWallSpec } from "./pieces";
 import { createStationView } from "./station-view";
+import { createStationRoom } from "./room-mesh";
 import {
+  createStationMaterials,
   STATION_OUTSIDE_ROW,
   stationPaletteRow,
   stationRoomRow,
 } from "./materials";
 import { stationKitFaction } from "../station-kit/paints";
+import { wallRun } from "../station-kit/runs";
 import { createStationExteriors, stationRoofs } from "./exterior";
 
 const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
@@ -351,6 +355,30 @@ it("puts the frame of the cargo bay on its open wall, with a head at each beam",
   engine.dispose();
 });
 
+it("keeps a wall flat where the code of the room is printed on it", () => {
+  const { scene, root, engine } = setup();
+  const walls: StationWallSpec[] = [],
+    view = createStationView(scene, root, KEYSTONE, {
+      pieces: { wall: (_, spec) => void walls.push(spec) },
+    });
+  // In Weapons: "M2" on its north, east and west walls.
+  view.update({
+    deck: 2,
+    player: [92, 96],
+    toCamera: [0, -1],
+    people: [],
+    dt: Infinity,
+  });
+  const marked = walls.filter(({ low, plain }) => !low && plain?.length);
+  expect(marked.length).toBeGreaterThanOrEqual(3);
+  for (const { length, plain, seed, style } of marked)
+    for (const [from, to] of plain!)
+      for (const { id, at, length: n } of wallRun(length, seed!, style, plain))
+        if (at < to && at + n > from) expect(id).toMatch(/^face\.wall\.\d/);
+  view.dispose();
+  engine.dispose();
+});
+
 it("knows the face and material of an accepted hit on every deck", () => {
   const { scene, engine, root } = setup();
   const view = createStationView(scene, root, KEYSTONE);
@@ -407,5 +435,38 @@ it("knows the face and material of an accepted hit on every deck", () => {
     material: "floor",
   });
   view.dispose();
+  engine.dispose();
+});
+
+it("draws what hangs on a wall with that wall, so both are cut together", () => {
+  const { scene, root, engine } = setup();
+  const station = stationStructure("keystone", 1)!,
+    materials = createStationMaterials(scene, station.plan);
+  let hanging = 0;
+  for (const [room, rows] of Object.entries(station.furnish!.rooms)) {
+    const walls = stationFurnishWalls(station.furnish, room);
+    if (!walls.size) continue;
+    // Full walls are the only thing drawn in full detail before a player comes.
+    const withWall: number[] = [],
+      loose: number[] = [];
+    createStationRoom(
+      scene,
+      root,
+      station,
+      room,
+      createStationPieces({
+        dress: (_solid, _clear, { row, far }) =>
+          void (far ? loose : withWall).push(rows.indexOf(row)),
+      }),
+      materials,
+    );
+    expect(
+      withWall.sort((a, b) => a - b),
+      room,
+    ).toEqual([...walls.keys()].sort((a, b) => a - b));
+    expect(loose.length, room).toBe(rows.length - walls.size);
+    hanging += walls.size;
+  }
+  expect(hanging).toBeGreaterThan(100);
   engine.dispose();
 });

@@ -2,6 +2,7 @@ import { CHARACTER_COMPONENT_SETS } from "@sidereal/content/character-components
 import {
   ARSENAL_CATALOGUES,
   ARSENAL_KITS,
+  arsenalMark,
 } from "@sidereal/content/crew-arsenal";
 import {
   STARTER_CLOTHING,
@@ -129,14 +130,12 @@ export const arenaOutfits: readonly Choice[] = [
           ),
       )
       .map((set) => {
-        const { family, quality } = Object.values(parts).find(
-          (part) => part.set === set,
-        )!;
+        const part = Object.values(parts).find((part) => part.set === set)!;
         const id = `arsenal-${set.replaceAll(".", "-")}`;
         return kit(
           ARSENAL_GROUPS[revision] ?? "New armour",
           id,
-          `${setName(set, family)} · ${capital(quality)}`,
+          `${setName(set, part.family)} · ${arsenalMark(part) ?? capital(part.quality)}`,
           ARSENAL_KITS[id],
         );
       }),

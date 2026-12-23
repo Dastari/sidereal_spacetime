@@ -1,0 +1,157 @@
+{
+  "schema": "sidereal.crew-addition.v1",
+  "revision": "medical-r001",
+  "status": "released for the owner to test",
+  "studyRevision": "study-v2-r003",
+  "studyCommit": "b50fc654f45417d169ecb7431d60171bed7a0e05",
+  "sourceBlendSha256": "34377c046b5e5748ec591bb842dcb9e5ccb6bc5aa48915f454df3014cc4fa639",
+  "parts": {
+    "uniform.medic": {
+      "slot": "uniform",
+      "palette": {
+        "suit_primary": "#f4e8f4",
+        "suit_secondary": "#d3283f",
+        "dark": "#2a2438",
+        "metal": "#1b1922",
+        "emit": "#2ff0a4"
+      },
+      "families": {
+        "dark": "cloth",
+        "metal": "plastic_dark"
+      },
+      "covers": ["torso", "hips", "upperArms", "forearms", "legs"],
+      "files": {
+        "wide": {
+          "file": "parts/outfits/uniform.medic_mark@wide.glb",
+          "sha256": "7794194ae7f78fe24128404fb409b89f54ac60f3bf5dac470faa946a32ec8323",
+          "bytes": 359796,
+          "tris": 4368
+        },
+        "narrow": {
+          "file": "parts/outfits/uniform.medic_mark@narrow.glb",
+          "sha256": "e686a8b1252e7ba19de83d255b3fe433c5978758d820f7f39d5fdadc7d229de2",
+          "bytes": 364856,
+          "tris": 4430
+        }
+      },
+      "ownGlow": true
+    },
+    "headwear.medic_helmet": {
+      "slot": "helmet",
+      "palette": {
+        "suit_primary": "#cdc7de",
+        "accent": "#e02338",
+        "visor": "#2f6bff",
+        "emit": "#1a44ff",
+        "emit_b": "#2ff0a4",
+        "dark": "#2c2a44"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "accent": "plastic_colour",
+        "dark": "plastic_dark"
+      },
+      "covers": ["hair", "head", "neck"],
+      "hair_mode": "hidden",
+      "files": {
+        "all": {
+          "file": "parts/headwear/headwear.medic_helmet_mark@all.glb",
+          "sha256": "2458496a1aabb527a1aadff0f446fd4c44ed46d673e738231afcd0f84bc01552",
+          "bytes": 190952,
+          "tris": 2437
+        }
+      },
+      "ownGlow": true,
+      "visor": {
+        "nodes": ["part.visor"],
+        "style": "slide",
+        "seconds": 0.28,
+        "open": {
+          "part.visor": {
+            "rotateDeg": [57.0, 0, 0],
+            "translate": [0.0, 0.0, 0.0]
+          }
+        }
+      }
+    },
+    "headwear.nurse_cap": {
+      "slot": "helmet",
+      "palette": {
+        "suit_primary": "#d6d0e4",
+        "accent": "#1c7f72",
+        "emit_b": "#2ff0a4",
+        "dark": "#2a2438"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "accent": "plastic_colour"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/headwear/headwear.nurse_cap_mark@all.glb",
+          "sha256": "3d41a723b9ad39bd7c40b1fa9dbf9f4cee43366f551f7ec4beab93f08ce2fef1",
+          "bytes": 36468,
+          "tris": 294
+        }
+      },
+      "ownGlow": true
+    },
+    "back.medic": {
+      "slot": "back",
+      "palette": {
+        "suit_primary": "#f2e6f4",
+        "suit_secondary": "#e2d2e6",
+        "accent": "#d8283e",
+        "dark": "#232235",
+        "emit_b": "#ff3c0c",
+        "emit": "#2ff0a4"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "accent": "plastic_colour",
+        "dark": "plastic_dark"
+      },
+      "covers": [],
+      "hair_mode": null,
+      "files": {
+        "all": {
+          "file": "parts/armor/back.medic_mark@all.glb",
+          "sha256": "2a4412b48364f0f1b4fdc8656e0b528a20cedebdb5f589929cfebedf8a70866f",
+          "bytes": 100828,
+          "tris": 1040
+        }
+      },
+      "ownGlow": true
+    }
+  },
+  "packs": {
+    "parts/outfits/uniform.medic_mark@wide.glb": {
+      "source": "7794194ae7f78fe24128404fb409b89f54ac60f3bf5dac470faa946a32ec8323",
+      "sha256": "9db2aa58500ae4051f955b17b1c38994c0bb5e214d6c938ae5de7057e30ac663",
+      "bytes": 50129
+    },
+    "parts/outfits/uniform.medic_mark@narrow.glb": {
+      "source": "e686a8b1252e7ba19de83d255b3fe433c5978758d820f7f39d5fdadc7d229de2",
+      "sha256": "77eae150be327a732627c46e16e2f648efc9110b5b38bf900aacfbbea13f5b42",
+      "bytes": 50974
+    },
+    "parts/headwear/headwear.medic_helmet_mark@all.glb": {
+      "source": "2458496a1aabb527a1aadff0f446fd4c44ed46d673e738231afcd0f84bc01552",
+      "sha256": "81634bafd2e26d33e30d972676415b2a0a4e341ee5079abf4d342671945bfb4f",
+      "bytes": 28549
+    },
+    "parts/headwear/headwear.nurse_cap_mark@all.glb": {
+      "source": "3d41a723b9ad39bd7c40b1fa9dbf9f4cee43366f551f7ec4beab93f08ce2fef1",
+      "sha256": "c14924963a75437eaf42a4ef62b8045f61bfa1d4528353209316d955ff1c6e1c",
+      "bytes": 6853
+    },
+    "parts/armor/back.medic_mark@all.glb": {
+      "source": "2a4412b48364f0f1b4fdc8656e0b528a20cedebdb5f589929cfebedf8a70866f",
+      "sha256": "7c250e7c4ef7528acfd428c5f3e1d9f46b07aa3c6479c163292a9279760d5971",
+      "bytes": 14879
+    }
+  }
+}

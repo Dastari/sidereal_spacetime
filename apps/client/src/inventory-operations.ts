@@ -367,10 +367,10 @@ export function openInventoryOperations(
                   expectedRevision: revision,
                   operationId,
                 })
-                // A medkit is not used up yet: its two seconds only began.
+                // A medkit is not used up yet: its use only began.
                 .then(() =>
                   effect?.kind === "heal_self"
-                    ? "Using the medkit."
+                    ? "Using the " + name(item).toLowerCase() + "."
                     : undefined,
                 ),
             "",

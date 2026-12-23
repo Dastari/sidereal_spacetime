@@ -17,10 +17,9 @@ def main():
     urls = json.loads(subprocess.check_output([
         ROOT / "node_modules/.bin/tsx", "-e",
         """import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
-        import {supplyIconIds} from './packages/canvas-ui/src/supply-icons';
-        // Supply cases are painted by code and have no file.
-        console.log(JSON.stringify(INVENTORY_DEFINITIONS.filter(d => !supplyIconIds.includes(d.id)).map(d =>
-          d.iconUrl ?? '/assets/equipment/icons/' + encodeURIComponent(d.assetId) + '.png')))""",
+        import {itemModelIcon} from './packages/content/src/item-models';
+        console.log(JSON.stringify(INVENTORY_DEFINITIONS.map(d =>
+          itemModelIcon(d) ?? d.iconUrl ?? '/assets/equipment/icons/' + encodeURIComponent(d.assetId) + '.png')))""",
     ], cwd=ROOT))
     crops = {}
     for url in sorted(set(urls)):
