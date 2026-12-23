@@ -39,6 +39,7 @@ import {
 import { loadProgress } from "../load-progress";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
+import { castStationCursor, stationCursorBodies } from "./cursor";
 import { stationWallIsLow } from "./layout";
 import type { StationKitPaint } from "../station-kit/paints";
 import { createStationGlow } from "./glow-cards";
@@ -284,6 +285,15 @@ export function createStationView(
     key: "",
     model: undefined,
   };
+  /** What the cursor can point at, and where the player and the camera were. */
+  let pointed:
+    | {
+        key: string;
+        rooms: ReadonlySet<string>;
+        bodies: ReturnType<typeof stationCursorBodies>;
+      }
+    | undefined;
+  let looked: Pick<StationViewFrame, "player" | "toCamera"> | undefined;
   /** Faces for hits, per deck, with every door shut: a shot that passed an open
    * door does not end in it, and one that ended in it was stopped by it. */
   const surfaces = new Map<number, HitSurfaceQuery | undefined>();
@@ -471,6 +481,34 @@ export function createStationView(
       );
       return hit.kind === "none" ? undefined : hit.distanceM / flat;
     },
+    /** Distance along the cursor's ray to the first wall, door or piece of
+     * furniture that is drawn on a deck. Render-world in and out. */
+    cursor(
+      shipRoot: TransformNode,
+      deckNumber: number,
+      origin: Vector3,
+      direction: Vector3,
+    ) {
+      const elevation = station.decks.get(deckNumber)?.elevationM;
+      if (elevation === undefined || !looked) return undefined;
+      const key = `${deckNumber}:${doorKey()}`;
+      if (pointed?.key !== key || pointed.rooms !== visible)
+        pointed = {
+          key,
+          rooms: visible,
+          bodies: stationCursorBodies(station, deckNumber, passages, visible),
+        };
+      shipRoot.computeWorldMatrix(true).invertToRef(inverse);
+      Vector3.TransformCoordinatesToRef(origin, inverse, from);
+      Vector3.TransformNormalToRef(direction, inverse, along);
+      return castStationCursor(
+        pointed.bodies,
+        [from.x, -from.z, from.y - elevation],
+        [along.x, -along.z, along.y],
+        looked.player,
+        looked.toCamera,
+      );
+    },
     /** Level distance to the next wall or door on a deck, for loose pieces. */
     wall(deckNumber: number, ...way: Parameters<WallQuery>) {
       surfaceOf(deckNumber);
@@ -482,6 +520,7 @@ export function createStationView(
     },
     update(frame: StationViewFrame) {
       let changed = false;
+      looked = frame;
       passages = passagesOf(frame.people);
       const see = new Set(passages.doors);
       for (const [id, door] of doors) {
