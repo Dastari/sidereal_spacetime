@@ -41,7 +41,6 @@ export interface StationInside {
 }
 const ROOMS = 32,
   OPENINGS = 24,
-  SHIPS = 16,
   FADE_S = 0.4,
   /** Walls, and what hangs on their outer face. */
   WALL_M = 0.6,
@@ -55,6 +54,9 @@ const ROOMS = 32,
   /** Going out, ships and the station itself are there at once and the far sky fades in. */
   NEARBY_M = 260;
 
+/** Berths with a ship that are kept in view at once. */
+const SHIPS = 16;
+
 const vertexSource = `precision highp float;
 attribute vec3 position;
 uniform mat4 fromClip;
@@ -66,11 +68,11 @@ void main() {
 const fragmentSource = `precision highp float;
 varying vec4 vFar;
 uniform mat4 toClip;
+uniform vec4 shipPlace[${SHIPS}];
+uniform vec4 shipSize[${SHIPS}];
 uniform vec3 eye;
 uniform vec4 look; // black 0..1, half depth range, near depth, distance without rooms
 uniform vec2 counts;
-uniform vec4 shipPlace[${SHIPS}];
-uniform vec4 shipSize[${SHIPS}];
 uniform vec4 roomPlace[${ROOMS}];
 uniform vec4 roomSize[${ROOMS}];
 uniform vec4 openingEnds[${OPENINGS}];
