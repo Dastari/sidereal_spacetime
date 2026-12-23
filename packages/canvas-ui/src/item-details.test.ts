@@ -176,6 +176,11 @@ describe("item card", () => {
         /level|standard|rare|common|epic/i,
       );
   });
+  it("does not call a model standard issue: that means an item without a roll", () => {
+    const rifle = inventoryDefinition("rifle");
+    expect(rifle.role).toBe("Standard issue");
+    expect(itemDetails(rifle).label).toBe("Weapon");
+  });
   it("shows the level, the stats and the maker of a rolled gun, and its real figures", () => {
     const carbine = inventoryDefinition("carbine");
     const roll = {
