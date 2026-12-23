@@ -24,6 +24,11 @@ it("retains separate finishes, placement identities and repaints disjoint vertic
     expect(paintFamily(a, false)).toBeTruthy();
     expect(paintFamily(a, false)).toEqual(paintFamily(b, false));
     expect(paintFamily(a, true)).not.toEqual(paintFamily(b, false));
+    b.clearCoat.intensity = 0.18;
+    expect(paintFamily(a, false)).toEqual(paintFamily(b, false));
+    a.clearCoat.isEnabled = b.clearCoat.isEnabled = true;
+    expect(paintFamily(a, false)).not.toEqual(paintFamily(b, false));
+    a.clearCoat.isEnabled = b.clearCoat.isEnabled = false;
     b.roughness = 0.2;
     expect(paintFamily(a, false)).not.toEqual(paintFamily(b, false));
     b.name = "accent~yaw";
