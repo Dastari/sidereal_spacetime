@@ -185,6 +185,294 @@
   "/assets/crew/components/security-shoulders.png?revision=r002": [
     77, 138, 309, 246
   ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aegis-bulkhead.png": [
+    29, 9, 355, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aegis-casemate.png": [
+    39, 9, 345, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aegis-drover.png": [
+    14, 21, 274, 171
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aegis-outrider.png": [
+    22, 9, 362, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aegis-palisade.png": [
+    19, 19, 365, 173
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aegis-stockade.png": [
+    19, 12, 365, 180
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aegis-tenon.png": [
+    14, 16, 274, 177
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aegis-wicket.png": [
+    29, 9, 259, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aurelian-escarp.png": [
+    19, 9, 365, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aurelian-gantry.png": [
+    18, 9, 270, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aurelian-glacis.png": [
+    19, 10, 365, 182
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aurelian-parapet.png": [
+    19, 21, 365, 171
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aurelian-sally.png": [
+    52, 9, 332, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aurelian-sluice.png": [
+    55, 9, 329, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aurelian-tenon.png": [
+    15, 9, 273, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-aurelian-wicket.png": [
+    32, 9, 256, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-corsair-abutment.png": [
+    20, 9, 364, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-corsair-barbican.png": [
+    29, 9, 355, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-corsair-casemate.png": [
+    42, 9, 342, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-corsair-culvert.png": [
+    27, 9, 357, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-corsair-embrasure.png": [
+    19, 20, 365, 172
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-corsair-hasp.png": [
+    52, 9, 236, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-corsair-mandrel.png": [
+    32, 9, 256, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-corsair-turnstile.png": [
+    14, 23, 274, 169
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-covert-bastion.png": [
+    19, 21, 365, 171
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-covert-culvert.png": [
+    19, 16, 365, 176
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-covert-mandrel.png": [
+    19, 9, 269, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-covert-palisade.png": [
+    19, 26, 365, 166
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-covert-portcullis.png": [
+    19, 13, 365, 179
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-covert-postern.png": [
+    14, 17, 274, 175
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-covert-traverse.png": [
+    21, 9, 363, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-covert-turnstile.png": [
+    14, 33, 274, 159
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-crystalline-barbican.png": [
+    19, 12, 365, 180
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-crystalline-cairn.png": [
+    19, 13, 365, 179
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-crystalline-casemate.png": [
+    37, 9, 347, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-crystalline-drover.png": [
+    14, 21, 274, 171
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-crystalline-mandrel.png": [
+    36, 9, 252, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-crystalline-revet.png": [
+    27, 9, 357, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-crystalline-sally.png": [
+    46, 9, 338, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-crystalline-wicket.png": [
+    29, 9, 259, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-federation-drover.png": [
+    14, 17, 274, 175
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-federation-escarp.png": [
+    22, 9, 362, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-federation-portcullis.png": [
+    38, 9, 346, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-federation-postern.png": [
+    37, 9, 251, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-federation-redoubt.png": [
+    19, 15, 365, 177
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-federation-sally.png": [
+    55, 9, 329, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-federation-tenon.png": [
+    14, 12, 274, 180
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-federation-vantage.png": [
+    19, 21, 365, 171
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-helix-bastion.png": [
+    19, 12, 365, 180
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-helix-bulkhead.png": [
+    21, 9, 362, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-helix-gantry.png": [
+    20, 9, 268, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-helix-sally.png": [
+    54, 9, 330, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-helix-tenon.png": [
+    17, 9, 271, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-helix-traverse.png": [
+    44, 9, 340, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-helix-vantage.png": [
+    19, 21, 365, 171
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-helix-wicket.png": [
+    25, 9, 263, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-industrial-buttress.png": [
+    23, 9, 361, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-industrial-cairn.png": [
+    19, 10, 365, 182
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-industrial-culvert.png": [
+    30, 9, 354, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-industrial-gantry.png": [
+    20, 9, 268, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-industrial-glacis.png": [
+    19, 9, 365, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-industrial-hasp.png": [
+    60, 9, 228, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-industrial-revet.png": [
+    33, 9, 351, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-industrial-tenon.png": [
+    14, 9, 274, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-riftjack-abutment.png": [
+    19, 9, 365, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-riftjack-culvert.png": [
+    26, 9, 358, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-riftjack-embrasure.png": [
+    19, 21, 365, 171
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-riftjack-hasp.png": [
+    51, 9, 237, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-riftjack-mandrel.png": [
+    40, 9, 248, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-riftjack-redoubt.png": [
+    19, 17, 365, 175
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-riftjack-sluice.png": [
+    64, 9, 320, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-riftjack-turnstile.png": [
+    14, 23, 274, 169
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-security-bulkhead.png": [
+    40, 9, 344, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-security-gantry.png": [
+    20, 9, 268, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-security-glacis.png": [
+    26, 9, 358, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-security-mandrel.png": [
+    45, 9, 243, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-security-merlon.png": [
+    19, 19, 365, 173
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-security-outrider.png": [
+    36, 9, 348, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-security-postern.png": [
+    35, 9, 253, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-security-stockade.png": [
+    27, 9, 357, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-umbra-hasp.png": [
+    45, 9, 243, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-umbra-merlon.png": [
+    19, 23, 365, 169
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-umbra-outrider.png": [
+    22, 9, 362, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-umbra-portcullis.png": [
+    31, 9, 353, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-umbra-redoubt.png": [
+    19, 18, 365, 174
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-umbra-tenon.png": [
+    14, 15, 274, 177
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-umbra-traverse.png": [
+    39, 9, 344, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-umbra-turnstile.png": [
+    14, 25, 274, 167
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-verdant-bastion.png": [
+    19, 11, 365, 181
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-verdant-buttress.png": [
+    30, 9, 354, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-verdant-drover.png": [
+    14, 16, 274, 176
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-verdant-mandrel.png": [
+    47, 9, 241, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-verdant-outrider.png": [
+    29, 9, 355, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-verdant-parapet.png": [
+    19, 20, 365, 172
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-verdant-postern.png": [
+    28, 9, 259, 183
+  ],
+  "/assets/crew/faction-uniques-r001/icons/unique-verdant-stockade.png": [
+    22, 9, 362, 183
+  ],
   "/assets/crew/field-items-r001/icons/ammo_box.png?v=e17e1132": [
     45, 9, 243, 183
   ],

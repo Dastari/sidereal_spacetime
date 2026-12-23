@@ -282,6 +282,7 @@ test.each([true, false])(
 
 test("a Unique gun is epic, whatever old word its live id carries", () => {
   expect(itemRarity("legend-hr12-bailiff")).toBe("epic");
+  expect(itemRarity("unique-aegis-tenon")).toBe("epic");
   expect(itemRarity("wardrobe-epic-any")).toBe("epic");
   expect(itemRarity("wardrobe-legend-any")).toBe("legendary");
 });

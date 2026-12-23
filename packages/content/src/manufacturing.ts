@@ -1,3 +1,4 @@
+import { factionUnique } from "./faction-uniques";
 import { FACTORY_PROFILES, refineryRuns } from "./factory";
 import {
   INVENTORY_DEFINITIONS,
@@ -395,6 +396,8 @@ export function manufacturingCatalog() {
   for (const item of INVENTORY_DEFINITIONS) {
     // Ore and metal are products already, with recipes of their own.
     if (FACTORY_GOODS_IDS.includes(item.id)) continue;
+    // A Unique has one source, and it is not a factory.
+    if (factionUnique(item.id)) continue;
     // A crated ship part is the ship component below, not a second product.
     if (shipPart(item.id)) continue;
     // A production run makes a box of ammunition. The item itself is still

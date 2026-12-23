@@ -490,12 +490,19 @@ def armoury():
         for x in (4.2, 10.2, 21.8, 27.8):
             if (x, y) != (27.8, 27.3):  # the way in from the ready room
                 r.put("island", x, y)
-    for y in (4.6, 6.9, 9.2, 11.5, 13.8, 16.1, 18.4):
-        for i in range(15):
-            if i != 7:  # the way from the gunsmith's arch
-                r.put("stand.armour", 2 + 2 * i, y)
-    for x in (3.4, 7.4, 11.4, 20.6, 24.6):
-        r.put("stand.part.2", x, 2.35)
+    # The Uniques: a rack for each faction, side by side across the room, open in the middle. The paint tells
+    # station-armoury.ts which racks these are; the last two are for factions still to come.
+    for i in range(14):
+        r.put("rack.gun", 1.2 + 2 * i + (3.6 if i > 6 else 0), 17.7, 0, "fit:dark")
+    # Rows of ten figures on both sides of the way from the gunsmith's arch, nine more beside the drones.
+    for y in (5.4, 7.7, 10.0, 12.3, 14.6):
+        for i in range(10):
+            for x in (1.7 + 1.25 * i, 19.05 + 1.25 * i):
+                r.put("stand.armour", x, y)
+    for i in range(6):
+        r.put("stand.armour", 19.05 + 1.25 * i, 2.35)
+    for i in range(5):
+        r.put("stand.part.2", 1.9 + 2.55 * i, 2.35)
     r.put("shelf.office", 28.4, 0.5, 180)
     r.person("crew.a", 16.0, 6.8, 180)
     r.person("crew.b", 13.4, 25.8, 220)

@@ -5,6 +5,7 @@
  */
 import { CHARACTER_COMPONENT_SETS } from "./character-components";
 import { crewWardrobeItem, EVA_SUIT_SET } from "./crew-wardrobe";
+import { factionUnique, type UniqueFaction } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { provision } from "./provisions";
 import { shipPart } from "./ship-part-items";
@@ -142,6 +143,8 @@ export interface ArmouryLook {
   special: boolean;
   /** Too wide to share a shelf spot with another. */
   wide: boolean;
+  /** A faction's Unique: it hangs on the rack of its faction. */
+  faction?: UniqueFaction;
   entries: readonly ArmouryEntry[];
 }
 const LONG_CELLS = 4;
@@ -151,7 +154,8 @@ export function armouryLooks(
   const looks = new Map<string, ArmouryLook & { entries: ArmouryEntry[] }>();
   for (const entry of entries) {
     const name = entry.name.replace(GRADE, ""),
-      id = entry.id.replace(/\.(common|uncommon|superior|rare)$/, "");
+      id = entry.id.replace(/\.(common|uncommon|superior|rare)$/, ""),
+      faction = factionUnique(entry.id)?.faction;
     const same = looks.get(id);
     if (same) {
       same.entries.push(entry);
@@ -170,6 +174,7 @@ export function armouryLooks(
             : "small",
       special: entry.id.startsWith("legend-"),
       wide: cells > 2,
+      ...(faction && { faction }),
       entries: [entry],
     });
   }

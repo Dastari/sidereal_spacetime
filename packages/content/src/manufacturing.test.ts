@@ -3,6 +3,7 @@ import { FACTORY_PROFILES, transportFor } from "./factory";
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { FACTORY_GOODS_IDS } from "./factory-goods";
+import { factionUnique } from "./faction-uniques";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
@@ -16,8 +17,13 @@ const catalog = manufacturingCatalog();
 describe("industrial catalogue", () => {
   it("resolves all equipment, ammunition, armour and prefabs through working facilities", () => {
     for (const [prefix, items] of [
-      // Crated ship parts are made as the components below.
-      ["item", INVENTORY_DEFINITIONS.filter((d) => !shipPart(d.id))],
+      // Faction Uniques have no recipe. Crated ship parts are made as the components below.
+      [
+        "item",
+        INVENTORY_DEFINITIONS.filter(
+          (d) => !factionUnique(d.id) && !shipPart(d.id),
+        ),
+      ],
       ["component", buildShipComponentCatalog().components],
       ["ship", [...PREFAB_SHIPS, FED_SENTINEL]],
     ] as const)
