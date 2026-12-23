@@ -12,6 +12,8 @@ export const GAME_VIEW_KEYS = [
   "ownAuthoredFlightActuators",
   "ownAuthoredFlightPowerFittings",
   "ownShipSwitches",
+  "ownShipRunningDark",
+  "visibleShipsRunningDark",
   "ownRepairBays",
   "ownPassengerGrants",
   "ownPassengerVisit",

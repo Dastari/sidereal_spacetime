@@ -207,6 +207,7 @@ import SetFactionWarReducer from "./set_faction_war_reducer";
 import SetIntentReducer from "./set_intent_reducer";
 import SetMissileLockReducer from "./set_missile_lock_reducer";
 import SetRepairBayReducer from "./set_repair_bay_reducer";
+import SetRunningDarkReducer from "./set_running_dark_reducer";
 import SetShipAmmoTestReducer from "./set_ship_ammo_test_reducer";
 import SetShipDefenseReducer from "./set_ship_defense_reducer";
 import SetShipDeviceEnabledReducer from "./set_ship_device_enabled_reducer";
@@ -337,6 +338,7 @@ import OwnShipPowerRow from "./own_ship_power_table";
 import OwnShipPowerDevicesRow from "./own_ship_power_devices_table";
 import OwnShipPropellantRow from "./own_ship_propellant_table";
 import OwnShipRearmRow from "./own_ship_rearm_table";
+import OwnShipRunningDarkRow from "./own_ship_running_dark_table";
 import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table";
 import OwnShipServiceGraphStateRow from "./own_ship_service_graph_state_table";
 import OwnShipServiceRoutesRow from "./own_ship_service_routes_table";
@@ -396,6 +398,7 @@ import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_tab
 import VisibleShipMountTracesRow from "./visible_ship_mount_traces_table";
 import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
 import VisibleShipSystemEffectsRow from "./visible_ship_system_effects_table";
+import VisibleShipsRunningDarkRow from "./visible_ships_running_dark_table";
 import VisibleShopShelvesRow from "./visible_shop_shelves_table";
 import VisibleStationBerthsRow from "./visible_station_berths_table";
 import VisibleStationCargoRow from "./visible_station_cargo_table";
@@ -1050,6 +1053,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipRearmRow),
+  ownShipRunningDark: __table({
+    name: 'own_ship_running_dark',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipRunningDarkRow),
   ownShipServiceFeedthroughs: __table({
     name: 'own_ship_service_feedthroughs',
     indexes: [
@@ -1463,6 +1473,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipSystemEffectsRow),
+  visibleShipsRunningDark: __table({
+    name: 'visible_ships_running_dark',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipsRunningDarkRow),
   visibleShopShelves: __table({
     name: 'visible_shop_shelves',
     indexes: [
@@ -1724,6 +1741,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_intent", SetIntentReducer),
   __reducerSchema("set_missile_lock", SetMissileLockReducer),
   __reducerSchema("set_repair_bay", SetRepairBayReducer),
+  __reducerSchema("set_running_dark", SetRunningDarkReducer),
   __reducerSchema("set_ship_ammo_test", SetShipAmmoTestReducer),
   __reducerSchema("set_ship_defense", SetShipDefenseReducer),
   __reducerSchema("set_ship_device_enabled", SetShipDeviceEnabledReducer),

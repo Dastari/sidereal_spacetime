@@ -475,6 +475,8 @@ export interface WorldOptions {
           panels: ReadonlyMap<string, { state: string; light: string }>;
         }
       >;
+      /** `visible_ships_running_dark`: ships with their lamps out and their windows shut. */
+      runningDark?: () => ReadonlySet<string>;
     };
   };
   construction?: ConstructionRenderInput & { visitId?: string };
@@ -2334,6 +2336,7 @@ async function buildWorld(
       )
     )
       fastSnapshot?.invalidate();
+    deckLight.dim(prefabView?.darkRooms?.() ?? 0);
     // Per-actuator exhaust from the achieved allocation (own ship; FLIGHT-IFCS).
     prefabView?.updateExhaust(
       state.flightActuators ?? [],
@@ -2487,6 +2490,8 @@ async function buildWorld(
       sharedShips?.exhaust?.(),
       undefined,
       sharedShips?.exteriorLogic?.(),
+      sharedShips?.runningDark?.(),
+      state.reducedMotion,
     );
     if (
       shipLightBars.update(

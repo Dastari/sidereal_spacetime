@@ -40,6 +40,7 @@ export const CONTROL_GROUPS: readonly {
       ["KeyL", "Lock or release a missile target"],
       ["KeyR", "Reload the selected group from ship storage"],
       ["KeyT", "Return fire at recent attackers"],
+      ["KeyG", "Run dark. Weapons and shields off, heat builds up"],
     ],
     note: "W, A, S or D cancels cruise and autopilot.",
   },

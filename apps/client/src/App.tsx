@@ -21,6 +21,7 @@ import {
 import { chartHull, publishedChartHull } from "@sidereal/render/chart-hull";
 import { sentinelApproach } from "./faction-navigation";
 import type { MissileVariant } from "@sidereal/sim/ship-defense";
+import { weaponsCold } from "@sidereal/sim/running-dark";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { hostedStation, stationDeckId } from "@sidereal/sim/station-structure";
 import { helmLayout, helmTrigger } from "./helm-mounts";
@@ -493,6 +494,19 @@ export default function App({
     () =>
       createVersionedCache((conn: DbConnection | null) =>
         remoteExhaustByShip(conn?.db.visibleActuatorExhaust.iter() ?? []),
+      ),
+    [],
+  );
+  const runningDarkCache = useMemo(
+    () =>
+      createVersionedCache(
+        (conn: DbConnection | null) =>
+          new Set(
+            Array.from(
+              conn?.db.visibleShipsRunningDark.iter() ?? [],
+              (row) => row.shipId,
+            ),
+          ),
       ),
     [],
   );
@@ -2281,6 +2295,14 @@ export default function App({
                   lastDamage: 0,
                 })
               : undefined,
+          dark:
+            seated && c && ready && prefabShip
+              ? {
+                  row:
+                    c.db.ownShipRunningDark.shipId.find(actor.shipId) ??
+                    undefined,
+                }
+              : undefined,
           integrity: shipComponentIntegrity(
             actor.shipId,
             !!gameShipAccess,
@@ -2556,6 +2578,18 @@ export default function App({
       conn.reducers.setShipDefense({
         shipId: ship.id,
         enabled: !defense.enabled,
+      }),
+    );
+  };
+  const toggleDark = () => {
+    const { ship, uiState } = live.current;
+    const conn = connection.current;
+    const dark = uiState.shipHud?.dark;
+    if (!conn?.isActive || !ship || !dark || !uiState.seated) return;
+    void perform(() =>
+      conn.reducers.setRunningDark({
+        shipId: ship.id,
+        enabled: !dark.row?.dark,
       }),
     );
   };
@@ -3103,6 +3137,13 @@ export default function App({
                         getDomainRevisions(conn).exhaust,
                       );
                     },
+                    runningDark: () => {
+                      const conn = connection.current;
+                      return runningDarkCache.get(
+                        conn,
+                        getDomainRevisions(conn).shipLogic,
+                      );
+                    },
                     exteriorLogic: () => {
                       const conn = connection.current;
                       const revisions = getDomainRevisions(conn);
@@ -3295,6 +3336,7 @@ export default function App({
                     refresh((v) => v + 1);
                   },
                   defense: () => toggleDefense(),
+                  dark: () => toggleDark(),
                   cruise: () => toggleCruise(),
                   supercruise: () => {
                     if (!stopField()) requestField(true);
@@ -3980,6 +4022,7 @@ export default function App({
           ? {
               shipId: ship.id,
               revision: constructionInstance.revision,
+              dark: !!c.db.ownShipRunningDark.shipId.find(ship.id)?.dark,
               pressureWarnings: pressureWarnings(
                 ship.id,
                 c.db.ownShipAtmosphere.iter(),
@@ -4653,6 +4696,14 @@ export default function App({
         setError(group.blocked ?? "Leave cruise and autopilot before firing.");
         return;
       }
+      // The first shot from the dark only lights the ship up. Keep the trigger held
+      // until the weapons are warm.
+      const darkness = uiState.shipHud?.dark?.row;
+      if (
+        !darkness?.dark &&
+        weaponsCold(darkness, BigInt(Math.round(Date.now() * 1000)))
+      )
+        return;
       const { variant, warhead, lock } = live.current;
       const guided =
         variant !== "standard" &&
@@ -4676,6 +4727,7 @@ export default function App({
           const row = live.current.weaponRows.find((w) => w.mountId === id);
           if (
             row &&
+            !darkness?.dark &&
             (row.heatJ + row.heatPerShotJ > row.heatCapacityJ ||
               (row.energyPerShotJ && !row.powered))
           )
@@ -4775,6 +4827,11 @@ export default function App({
       if (e.code === "KeyT" && seated) {
         e.preventDefault();
         if (!e.repeat) toggleDefense();
+        return;
+      }
+      if (e.code === "KeyG" && seated) {
+        e.preventDefault();
+        if (!e.repeat) toggleDark();
         return;
       }
       if (e.code === "Space" && seated) {
