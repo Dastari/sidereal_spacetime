@@ -1,0 +1,75 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import components from "@sidereal/content/ship-components.v1.json";
+import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
+import { STATION_MACHINES } from "../station-furnish/furnish";
+import { readRuntimeKit } from "../station-furnish/furnish-test-kit";
+import { machineKitIds, machineKitPiece, machineKitUrl } from "./pieces";
+
+const file = (id: string) =>
+  new URL(
+    `../../../../assets/runtime/${machineKitUrl(id).replace("/assets/", "")}`,
+    import.meta.url,
+  );
+const component = (id: string) =>
+  components.components.find((c) => c.id === id)!;
+
+describe("machines of ships and stations", () => {
+  it("has one file for each machine, and no other", () => {
+    const folder = new URL(".", file(machineKitIds()[0]!));
+    expect(readdirSync(folder).sort()).toEqual(
+      machineKitIds()
+        .map((id) => machineKitPiece(id)!.file.file)
+        .sort(),
+    );
+  });
+
+  it("draws every machine that a station has", () => {
+    expect(STATION_MACHINES.filter((id) => !machineKitPiece(id))).toEqual([]);
+    // The game draws a machine by its family: the size must be the one in the station's list.
+    const family = (id: string) => id.split(".")[0]!,
+      drawn = new Map(STATION_MACHINES.map((id) => [family(id), id]));
+    const placed = KEYSTONE_SERVICES.equipment
+      .map(({ component }) => component)
+      .filter((id) => drawn.has(family(id)));
+    expect(new Set(placed)).toEqual(new Set(STATION_MACHINES));
+  });
+
+  it.each(machineKitIds())("%s is the component of that name", (id) => {
+    const { file: listed, triangles, size, ports } = machineKitPiece(id)!,
+      bytes = readFileSync(file(id)),
+      { mount, ports: wanted } = component(id);
+    expect(bytes.length).toBe(listed.bytes);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(
+      listed.sha256,
+    );
+    const [piece, ...more] = readRuntimeKit(machineKitUrl(id));
+    expect(more).toEqual([]);
+    expect(piece!.id).toBe(id);
+
+    const [low, high] = mount.envelopeM as [number[], number[]];
+    expect(size).toEqual(low.map((v, k) => +(high[k]! - v).toFixed(3)));
+    piece!.lods.forEach((layers, lod) => {
+      const parts = Object.values(layers).flat();
+      expect(parts.reduce((n, { indices }) => n + indices.length / 3, 0)).toBe(
+        triangles[lod],
+      );
+      for (const { positions } of parts)
+        positions.forEach((v, i) => {
+          expect(v).toBeGreaterThanOrEqual(low[i % 3]! - 0.005);
+          expect(v).toBeLessThanOrEqual(high[i % 3]! + 0.005);
+        });
+    });
+
+    // Lines under the floor must meet the machine: same place, same order.
+    expect(ports.map(({ at }) => at)).toEqual(
+      wanted.map(({ position }) => position.slice(0, 2)),
+    );
+    expect(ports.map(({ kind }) => kind)).toEqual(
+      wanted.map(({ channel }) =>
+        channel === "ventilation" ? "air" : channel,
+      ),
+    );
+  });
+});

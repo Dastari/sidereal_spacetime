@@ -85,7 +85,8 @@ function installDom() {
 export function stationUsage(root: string) {
   const folders = stationFolders(root);
   const structure = readKit(`${root}/assets/runtime/${folders.structure}`),
-    furnish = readKit(`${root}/assets/runtime/${folders.furnish}`);
+    furnish = readKit(`${root}/assets/runtime/${folders.furnish}`),
+    machines = readKit(`${root}/assets/runtime/${folders.machines}`);
   const inside: Uses = new Map(),
     outside: Uses = new Map();
   let into = inside,
@@ -107,7 +108,10 @@ export function stationUsage(root: string) {
     },
   });
   const plainKit = createStationKit(structure.pieces),
-    plainFurnish = createStationKit(furnish.pieces, stationFurnishRow),
+    plainFurnish = createStationKit(
+      [...furnish.pieces, ...machines.pieces],
+      stationFurnishRow,
+    ),
     kit = recorded(plainKit),
     goods = recorded(plainFurnish);
   // Direct reads: every loose piece of the plan, with its room.
@@ -184,6 +188,7 @@ export function stationUsage(root: string) {
   return {
     structure,
     furnish,
+    machines,
     plainKit,
     plainFurnish,
     inside,

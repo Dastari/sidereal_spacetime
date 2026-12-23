@@ -25218,14 +25218,10 @@
     },
     {
       "path": "assets/ci/station-furnish-r005-lfs.tar.xz",
-      "bytes": 1178620,
-      "sha256": "490c6223fe4b1b5b386737be8649283f27cf00bcd6972c78da38755f33d5a5d1",
+      "bytes": 1088924,
+      "sha256": "a6fa8221caaea507395bb7024f84b4d551e9fae601cec53b92b26c3b5b496daa",
       "status": "provisional, not owner-approved; CI-only runtime fixtures",
       "objects": [
-        {
-          "sha256": "0cdf330194afd3d17dae1e6e556be81b0c0c04a2086b41816e92a4bbb69d9f54",
-          "bytes": 821752
-        },
         {
           "sha256": "0ef4cfa5b223e90c58929d29c1200d608c08317b0dccd1486604e27dfc3c0e37",
           "bytes": 254272
@@ -26044,6 +26040,42 @@
         {
           "sha256": "c1a37c487dea6f52b2ecca5a5088021e0acada0774559533de82128a8c6208ae",
           "bytes": 53880
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/machine-kit-r001-lfs.tar.xz",
+      "bytes": 98912,
+      "sha256": "674fb1a0708f5ee6b5904ff7878b478dce1cbbd099d18af89398dbce55b97df1",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "006ef34a5b657fe1d9e9631adbbfe8751041877548582668007d2215f2e24aaf",
+          "bytes": 98828
+        },
+        {
+          "sha256": "432c2bdbf3b958059f289fa9642a8ef708b11a71817e343bb29bd0dab4aa4ba1",
+          "bytes": 82948
+        },
+        {
+          "sha256": "5682233b4a4a2a3d0b56daf4680082cb8dbfbf329a2c2cf2ab28466d564c1778",
+          "bytes": 109904
+        },
+        {
+          "sha256": "a7e6f68a229c79f6b3c5bca4f3aa483b70de678ceab720d1f830029e25b271cf",
+          "bytes": 93768
+        },
+        {
+          "sha256": "bcfa4430beddb75a5996af87cb7313e7c74599e75b1a1d79de856ed02f18e012",
+          "bytes": 141048
+        },
+        {
+          "sha256": "c6a460f04b7b992945b30f3028d3dedfd000dfe4e6b53edba5b0dd70406af847",
+          "bytes": 112860
+        },
+        {
+          "sha256": "e37807373ad9dd375dd12064ffc9600b6f28a1220dc2e69ac5e37a86074c82fe",
+          "bytes": 185716
         }
       ]
     }

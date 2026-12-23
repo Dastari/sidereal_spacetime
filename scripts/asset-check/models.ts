@@ -15,10 +15,11 @@ import {
   type MachineSize,
 } from "@sidereal/content/factory";
 import components from "../../packages/content/src/ship-components.v1.json";
+import { machineKitPiece } from "../../packages/render/src/machine-kit/pieces";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { stationFolders } from "./folders";
+import { MACHINE, stationFolders } from "./folders";
 import { FLEET_FILE, fleetId, fleetModels } from "./fleet";
 import {
   readStationKitFile,
@@ -199,6 +200,30 @@ export function modelsToCheck(
       ) as { pieces: { id: string; size: Point; collision: unknown[] }[] }
     ).pieces.map((piece) => [piece.id, piece]),
   );
+  for (const file of inFolder(station.machines)) {
+    const bytes = read(file);
+    if (!bytes) continue;
+    for (const piece of readStationKitFile(Uint8Array.from(bytes).buffer)) {
+      const { size, ports } = machineKitPiece(piece.id)!;
+      add({
+        id: MACHINE + piece.id,
+        kind: "furniture",
+        file,
+        triangles: () => stationTriangles(piece),
+        far: () => stationTriangles(piece, 1),
+        footprint: [size[0], size[1]],
+        stands: true,
+        ports: () =>
+          components.components
+            .find(({ id }) => id === piece.id)!
+            .ports.map(({ id, position }, i) => [
+              id,
+              ports[i] && [...ports[i].at, 0],
+              position as unknown as Point,
+            ]),
+      });
+    }
+  }
   for (const file of inFolder(station.furnish)) {
     const bytes = read(file);
     if (!bytes) continue;
