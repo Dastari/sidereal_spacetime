@@ -6,11 +6,11 @@
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
-import { acceptedPassengerAccess } from "./construction-passenger-access";
-import { acceptedStationVisitorAccess } from "./construction-passenger-views";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { stationPlace } from "./station-visit";
-import { reachableCargoItems } from "./scoped-inventory-authority";
+import { resolveInteriorVisibility } from "./interior-visibility";
+import { inspectableCargo } from "./scoped-inventory";
+import { readCargoBase } from "./scoped-inventory-authority";
 import { visibleGroundItemsView } from "./inventory-operations";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -48,8 +48,8 @@ export const itemPinProjection = t.row("VisibleItemDefinitionPin", {
   itemRevision: t.u64(),
   weaponRevision: t.u64(),
 });
-/** Explicit pins of the viewer's own characters' items and of cargo they can reach. Items without
- * a row pin revision 1 (created before X-2). */
+/** Explicit pins of the items the viewer can see, or would see beside a crate on their deck. Items
+ * without a row pin revision 1 (created before X-2). */
 export function ownItemDefinitionPins(ctx: ReadContext) {
   return [...visibleItemIds(ctx)].flatMap((itemId) => {
     const pin = ctx.db.inventoryItemPin.itemId.find(itemId);
@@ -65,46 +65,58 @@ export function ownItemDefinitionPins(ctx: ReadContext) {
       : [];
   });
 }
-/** Items of the viewer's own characters, cargo in reach and visible ground items. */
-export function visibleItemIds(
-  ctx: ReadContext,
-  cargo = () => reachableCargoItems(ctx).map((item) => item.id),
-) {
+/** Items of the viewer's own characters, in the crates of their deck, and visible ground items. */
+export function visibleItemIds(ctx: ReadContext) {
   const ids = new Set<string>();
   for (const character of activeCharacterListFor(ctx.db, ctx.sender))
     for (const item of ctx.db.inventoryItem.by_character.filter(character.id))
       ids.add(item.id);
-  for (const id of cargo()) ids.add(id);
+  for (const id of deckCargoItemIds(ctx)) ids.add(id);
   for (const item of visibleGroundItemsView(ctx)) ids.add(item.id);
   return ids;
 }
-/** Items in every crate on the deck the viewer is on and may look around in, near or far. It does
- * not read the position, so a view on it does not run at every step. */
-export function deckCargoItemIds(ctx: ReadContext) {
+/** Items in the crates of the viewer's deck, near or far, that would open for them. Aboard a ship
+ * that is not theirs, only crates in rooms they can see into. It does not read the position, so a
+ * view on it does not run at every step. */
+function deckCargoItemIds(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.shipId) return [];
   const station = stationPlace(ctx, actor),
-    deck =
+    deckId =
       station?.deckId ??
       ctx.db.constructionLocation.characterId.find(actor.id)?.deckId;
-  if (
-    !deck ||
-    (!station &&
-      !ownedGameShipAccess(ctx, actor.shipId, deck).readInterior &&
-      !acceptedPassengerAccess(ctx, actor.id).readInterior &&
-      !acceptedStationVisitorAccess(ctx, actor.id).readInterior)
-  )
-    return [];
-  return [
+  if (!deckId) return [];
+  const crates = [
     ...ctx.db.inventoryContainerScope.by_instance_deck.filter([
       actor.shipId,
-      deck,
+      deckId,
     ]),
-  ].flatMap((c) =>
-    c.rootContainerId === c.containerId && c.lifecycle === "active"
-      ? [...ctx.db.inventoryItemMembership.by_root.filter(c.containerId)].map(
-          (m) => m.itemId,
-        )
-      : [],
+  ].filter(
+    (c) => c.rootContainerId === c.containerId && c.lifecycle === "active",
+  );
+  if (!crates.length) return [];
+  let shown = crates;
+  if (station || !ownedGameShipAccess(ctx, actor.shipId, deckId).readInterior) {
+    const opens = inspectableCargo(readCargoBase(ctx));
+    if (!opens) return [];
+    shown = crates.filter((c) => opens(c.containerId));
+  }
+  if (!station && shown.length) {
+    const instance = ctx.db.constructionInstance.id.find(actor.shipId),
+      deck = ctx.db.constructionDeck.id.find(deckId);
+    if (!instance || !deck) return [];
+    const { isPointVisible } = resolveInteriorVisibility(
+      ctx,
+      actor,
+      instance,
+      deck,
+    );
+    // Where a person stands who opens it, so always inside its room.
+    shown = shown.filter((c) => isPointVisible(c.accessX, c.accessY));
+  }
+  return shown.flatMap((c) =>
+    [...ctx.db.inventoryItemMembership.by_root.filter(c.containerId)].map(
+      (m) => m.itemId,
+    ),
   );
 }

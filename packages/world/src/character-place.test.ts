@@ -219,7 +219,6 @@ describe("a scenario with an owner, a guest and a stranger", () => {
     const guest = [
       "currentInteriorCrew",
       "ownCharacters",
-      "ownItemDefinitionPins",
       "ownReachableCargoContainers",
       "ownReachableCargoItems",
       "ownReachableCargoSlotPolicies",
@@ -228,7 +227,6 @@ describe("a scenario with an owner, a guest and a stranger", () => {
       "currentInteriorCrew",
       "ownCharacters",
       "ownInteractions",
-      "ownItemDefinitionPins",
       "ownReachableCargoContainers",
       "ownReachableCargoItems",
       "ownReachableCargoSlotPolicies",
