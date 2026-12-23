@@ -1333,7 +1333,7 @@ export default function App({
       : undefined;
   const interactionPrompt =
     evaAction && (evaBody || !contextObject)
-      ? evaAction.label
+      ? (evaAction.step ?? evaAction.label)
       : contextObject
         ? interactionLabel(contextObject)
         : seated
