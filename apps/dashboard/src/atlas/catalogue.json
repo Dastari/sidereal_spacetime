@@ -24140,6 +24140,142 @@
     "icon": "/assets/crew/field-items-r001/icons/pack_scatter.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_alloy_sheet",
+    "name": "Part alloy sheet",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_alloy_sheet.glb",
+    "triangles": 378,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_alloy_sheet.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_battery_cell",
+    "name": "Part battery cell",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_battery_cell.glb",
+    "triangles": 614,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_battery_cell.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_drone_frame",
+    "name": "Part drone frame",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_drone_frame.glb",
+    "triangles": 1528,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_drone_frame.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_flight_controller",
+    "name": "Part flight controller",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_flight_controller.glb",
+    "triangles": 682,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_flight_controller.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_microdrive",
+    "name": "Part microdrive",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_microdrive.glb",
+    "triangles": 908,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_microdrive.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_patch_kit",
+    "name": "Part patch kit",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_patch_kit.glb",
+    "triangles": 526,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_patch_kit.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_pressure_seal",
+    "name": "Part pressure seal",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_pressure_seal.glb",
+    "triangles": 1290,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_a@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_pressure_seal.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_weld_head",
+    "name": "Part weld head",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_weld_head.glb",
+    "triangles": 666,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:emit_b@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_weld_head.png"
+  },
+  {
     "id": "crew/field-items-r001/field/power_cell",
     "name": "Power cell",
     "group": "Equipment",

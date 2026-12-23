@@ -2,10 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 import { ARSENAL_CATALOGUES } from "@sidereal/content/crew-arsenal";
-import {
-  INVENTORY_DEFINITIONS,
-  REPAIR_STOCK_ITEM_IDS,
-} from "@sidereal/content/inventory";
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { gunIconUrl, gunItem } from "@sidereal/content/gun-items";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
 import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
@@ -37,9 +34,6 @@ it.each([undefined, ...ARSENAL_CATALOGUES.map((c) => c.revision)])(
   },
 );
 
-// Shown as a supply box on the floor, with a picture of its contents, until they have models of
-// their own (issue 636). Remove them from here with that change.
-const BOXED: readonly string[] = REPAIR_STOCK_ITEM_IDS;
 // Old armour that no crew body can wear. It still has the mesh and the picture it was made with.
 const UNWEARABLE = [
   "crew-legacy-armor-expedition-chest",
@@ -56,7 +50,7 @@ it("gives every item a rendered picture of the model that is worn, held and drop
   const wrong: string[] = [];
   const fault = (id: string, what: string) => wrong.push(`${id}: ${what}`);
   for (const d of INVENTORY_DEFINITIONS) {
-    if (BOXED.includes(d.id) || UNWEARABLE.includes(d.id)) continue;
+    if (UNWEARABLE.includes(d.id)) continue;
     const model = itemModel(d),
       worn = wornModel(d),
       gun = gunItem(d.id),

@@ -61,8 +61,8 @@ describe("one model per item", () => {
 
   it("bakes each picture from the model it stands for", () => {
     for (const { d, m } of modelled) {
-      // A packed box shows its contents. Our own guns come with pictures of their own.
-      if (!m || m.packed || gunItem(d.id)) continue;
+      // Our own guns come with pictures of their own.
+      if (!m || gunItem(d.id)) continue;
       expect(m.icon, `${d.id} has no picture of its model`).toBeDefined();
       expect(sha(file(m.icon!)), d.id).toBe(icons[m.key].sha256);
       expect(
