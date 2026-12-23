@@ -14,6 +14,7 @@ import {
 } from "@sidereal/sim/factory-line-client";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { itemModelIcon } from "@sidereal/content/item-models";
 import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
 import {
   createFloorLine,
@@ -144,7 +145,8 @@ export function openMachineService(
     {
       art: (ui) => ({
         item: (id) => {
-          const url = inventoryDefinition(id)?.iconUrl;
+          const d = inventoryDefinition(id),
+            url = d && (itemModelIcon(d) ?? d.iconUrl);
           const image = url ? requestImage(ui, url) : undefined;
           return image?.complete && image.naturalWidth ? { image } : undefined;
         },

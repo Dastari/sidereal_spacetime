@@ -7,6 +7,7 @@ import { gunItem } from "./gun-items";
 import iconCatalog from "./item-icons.catalog.json";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { itemModel, itemModelIcon } from "./item-models";
+import { provision } from "./provisions";
 import { SHIP_AMMO_DEFINITIONS } from "./ship-ammunition";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 
@@ -22,10 +23,13 @@ const icons: Record<string, { sha256: string; model: string }> =
 const modelled = INVENTORY_DEFINITIONS.map((d) => ({ d, m: itemModel(d)! }));
 
 describe("one model per item", () => {
-  it("gives every item a model, except clothing drawn from the worn parts", () => {
+  // Clothing is drawn from the worn parts, food in code.
+  it("gives every item a model, except clothing and food", () => {
     const without = modelled.filter(({ m }) => !m).map(({ d }) => d);
     expect(
-      without.filter((d) => !d.wardrobeId && !d.characterComponentId),
+      without.filter(
+        (d) => !d.wardrobeId && !d.characterComponentId && !provision(d.id),
+      ),
     ).toEqual([]);
   });
 
@@ -50,19 +54,37 @@ describe("one model per item", () => {
     }
   });
 
+  it("shows an item from before its definition named a model as the model of today", () => {
+    for (const { d, m } of modelled) {
+      if (!d.crewItemId) continue;
+      const old = { ...d, crewItemId: undefined, iconUrl: undefined };
+      expect(itemModel(old)?.near, d.id).toBe(m.near);
+      expect(itemModelIcon(old), d.id).toBe(m.icon);
+    }
+  });
+
   it("bakes each picture from the model it stands for", () => {
     for (const { d, m } of modelled) {
-      // The backpack's picture is on the sheet of worn gear; a packed box shows its contents. Our
-      // own guns come with pictures of their own.
-      if (!m?.key || m.packed || gunItem(d.id)) continue;
+      // Our own guns come with pictures of their own.
+      if (!m || gunItem(d.id)) continue;
       expect(m.icon, `${d.id} has no picture of its model`).toBeDefined();
       expect(sha(file(m.icon!)), d.id).toBe(icons[m.key].sha256);
       expect(
         icons[m.key].model,
         `${d.id}: run scripts/build_item_icons.py`,
-      ).toBe(m.item!.files.lod0.sha256);
+      ).toBe(sha(file(m.near)));
       expect(itemModelIcon(d)).toBe(m.icon);
     }
+  });
+
+  it("never asks for a removed picture of the first set", () => {
+    // Saved items can carry the old address of their own or of another item.
+    const saved = "/assets/crew/items/r001/icons/grid/medkit.png?revision=r001";
+    for (const { d, m } of modelled)
+      if (m?.key && !gunItem(d.id))
+        expect(itemModelIcon({ ...d, iconUrl: saved }), d.id).toBe(m.icon);
+    const own = "/assets/crew/other/picture.png";
+    expect(itemModelIcon({ ...modelled[0].d, iconUrl: own })).toBeUndefined();
   });
 
   it("leaves no unused or second file beside the models", () => {

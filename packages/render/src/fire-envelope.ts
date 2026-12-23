@@ -1,12 +1,11 @@
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { arcAllows } from "@sidereal/content/ship-mount-tiles";
 import {
   mountDamageFactor,
   mountEffectiveRange,
   mountTraceRange,
   type MissileVariant,
 } from "@sidereal/sim/ship-defense";
-import type { PilotMount } from "./helm-aim";
+import { mountBears, type PilotMount } from "./helm-aim";
 
 type Point = { x: number; y: number };
 export type RadarContact = Point & { shipId: string; name: string };
@@ -47,11 +46,8 @@ export function fireEnvelope(
     }
     return origin;
   };
-  const bearing = cursor
-    ? Math.atan2(m.x - cursor.x, cursor.y - m.y)
-    : m.boresightRad;
   const distance = cursor ? Math.hypot(cursor.x - m.x, cursor.y - m.y) : 0;
-  const inside = arcAllows(m, bearing);
+  const inside = mountBears(m, cursor);
   const pointer = cursor && project(cursor.x, cursor.y);
   const sample = (radius: number) => {
     const n = Math.max(10, Math.ceil(m.arcDeg / 5));
@@ -78,8 +74,11 @@ export function fireEnvelope(
 }
 
 export type EnvelopeMount = PilotMount & { variant?: MissileVariant };
-/** One cone per selected mount. The first mount in arc owns the cursor
- * readout unless the caller pins the leading mount. */
+/** One cone per selected mount. The first mount that bears owns the cursor
+ * readout, unless the caller pins the leading mount. `bearing` counts the
+ * mounts that can fire at the cursor, so the readout never says the group
+ * cannot fire while one of its guns can. An all-round mount has no limits to
+ * draw: it shows only while it owns the readout. */
 export function fireEnvelopes(
   mounts: readonly EnvelopeMount[],
   pinned: boolean,
@@ -96,7 +95,38 @@ export function fireEnvelopes(
     return cone ? [cone] : [];
   });
   const main = pinned ? all[0] : (all.find((f) => f.inside) ?? all[0]);
-  return main && { ...main, others: all.filter((f) => f !== main) };
+  return (
+    main && {
+      ...main,
+      others: all.filter((f) => f !== main && f.edges.length > 0),
+      bearing: { count: all.filter((f) => f.inside).length, of: all.length },
+    }
+  );
+}
+
+export type LockRefusal = "Out of arc" | "Out of range";
+/** Why no selected launcher can lock this ship, by the server's own rule. The
+ * server also checks line of sight and sensors, so it may still refuse. */
+export function lockRefusal(
+  mounts: readonly EnvelopeMount[],
+  ship: Point & { heading: number },
+  target: Point,
+): LockRefusal | undefined {
+  const dx = target.x - ship.x,
+    dy = target.y - ship.y,
+    c = Math.cos(ship.heading),
+    s = Math.sin(ship.heading);
+  const local = { x: dx * c + dy * s, y: dy * c - dx * s };
+  const bearing = mounts.filter(
+    (m) => m.variant && m.variant !== "standard" && mountBears(m, local),
+  );
+  if (!bearing.length) return "Out of arc";
+  return bearing.some(
+    (m) =>
+      Math.hypot(local.x - m.x, local.y - m.y) <= mountTraceRange(m, m.variant),
+  )
+    ? undefined
+    : "Out of range";
 }
 
 export function projectContacts(
@@ -104,6 +134,7 @@ export function projectContacts(
   origin: Point,
   transform: Matrix,
   position: (id: string) => Vector3 | undefined,
+  refusal?: (contact: RadarContact) => LockRefusal | undefined,
 ) {
   const out = [];
   for (const contact of contacts) {
@@ -120,6 +151,7 @@ export function projectContacts(
       x: 0.5 + p.x / 2,
       y: 0.5 - p.y / 2,
       distance: Math.hypot(v.x, v.z),
+      refusal: refusal?.(contact),
     });
   }
   return out;

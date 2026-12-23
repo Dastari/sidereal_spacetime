@@ -5,6 +5,8 @@
  * metres (+X east, +Y north), also inside a turned wing, so nobody changes
  * coordinates when they walk through a joint.
  */
+import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   KEYSTONE_PLAN,
   berthOpensToSpace,
@@ -653,6 +655,32 @@ export function compileStation(
       });
     });
   }
+  // What a shop needs besides the furniture above: its person, and all of its
+  // shelves on a station without a furniture list.
+  for (const shop of STATION_SHOPS) {
+    if (shop.planId !== plan.id || !("room" in shop.place)) continue;
+    const layout = shopLayout({ plan, furnish }, shop);
+    for (const piece of layout?.pieces ?? []) {
+      if (piece.placed) continue;
+      const turn = (piece.rotationDeg * Math.PI) / 180,
+        c = Math.cos(turn),
+        s = Math.sin(turn),
+        [w, d, heightM] = piece.size;
+      decks.get(layout!.deck)!.blockers.push({
+        id: `shop:${piece.id}`,
+        deck: layout!.deck,
+        room: layout!.rooms[0]!,
+        kind: `shop-${piece.kind}`,
+        heightM,
+        polygon: corners([-w / 2, -d / 2, w / 2, d / 2]).map(([x, y]) =>
+          wingToStation(wings.get(layout!.wing)!, [
+            piece.at[0] + c * x - s * y,
+            piece.at[1] + s * x + c * y,
+          ]),
+        ),
+      });
+    }
+  }
 
   const roomAt = (deck: number, x: number, y: number) => {
     for (const wing of plan.wings) {
@@ -736,13 +764,6 @@ export function hostedStation(
 /** The compiled layout of a plan that ships with the game. */
 export const stationStructure = (planId: string, revision: number) =>
   hostedStation({ stationId: "", planId, planRevision: revision });
-
-/** Something on a station that needs power. The id is a door, link or room, or
- * the room a production line stands in. */
-export interface StationPowerUse {
-  kind: "door" | "lift" | "light" | "beam" | "machine";
-  id: string;
-}
 
 /** The direction the wall under a joint runs along. */
 function jointAxis(room: StationRoom, at: StationPoint): "x" | "y" {

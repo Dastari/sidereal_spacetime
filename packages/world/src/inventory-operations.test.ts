@@ -23,7 +23,7 @@ import {
   storeAll,
   groundItemsView,
 } from "./inventory-operations";
-import { equipItem } from "./inventory";
+import { equipItem, unequipItem } from "./inventory";
 import { validateInventory } from "@sidereal/sim/inventory";
 import {
   INVENTORY_DEFINITIONS,
@@ -536,4 +536,35 @@ test("backpack swap rechecks standing for fallback drop, proximity and ownership
     equipItem(f.ctx, { ...f.mutation(), itemId: "replacement" }),
   ).toThrow("unavailable");
   expect(inventorySnapshot(f)).toBe(before);
+});
+
+test("nothing is put into a bag that is packed inside another one by itself", () => {
+  const f = fixture();
+  // The spare bag's storage is listed first: the order of rows must not matter.
+  f.items.push(f.item("spare", "field-pack", "bag", 4, 0));
+  f.containers.unshift(f.grid("a-spare-bag", 8, 6, false, "spare"));
+  const at = (id: string) => f.items.find((i) => i.id === id)!;
+  f.items.push(f.item("cell", "power-cell", "crate"));
+  transferItem(f.ctx, { ...f.mutation(), itemId: "cell", containerId: "" });
+  expect(at("cell").containerId).toBe("bag");
+  // The gun in the hands goes back to the worn pack, from hands or by a swap.
+  equipItem(f.ctx, { ...f.mutation(), itemId: "gun" });
+  unequipItem(f.ctx, {
+    ...f.mutation(),
+    itemId: "gun",
+    destinationContainerId: "",
+  });
+  expect(at("gun")).toMatchObject({ containerId: "bag", equipmentSlot: "" });
+  f.items.push(f.item("pistol", "compact-pistol", "a-spare-bag"));
+  equipItem(f.ctx, { ...f.mutation(), itemId: "gun" });
+  equipItem(f.ctx, { ...f.mutation(), itemId: "pistol" });
+  expect(at("pistol").equipmentSlot).toBe("hand");
+  expect(["bag", "pockets"]).toContain(at("gun").containerId);
+  // Chosen by the player, a packed bag is a place like any other.
+  transferItem(f.ctx, {
+    ...f.mutation(),
+    itemId: "cell",
+    containerId: "a-spare-bag",
+  });
+  expect(at("cell").containerId).toBe("a-spare-bag");
 });

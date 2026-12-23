@@ -53,7 +53,7 @@ export function createMachineService(
       if (!manager || owner !== ui) {
         manager?.closeContextMenu();
         owner = ui;
-        manager = createWindowManager(ui, { layout: "free" });
+        manager = createWindowManager(ui);
         const art = options.art?.(ui);
         window = createMachineWindow(ui, "factory-machine", { art });
         overview = createLineOverview(ui, "factory-line", { art });

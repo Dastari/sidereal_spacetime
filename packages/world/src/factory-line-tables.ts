@@ -43,6 +43,10 @@ export const factoryRun = table(
     ...runColumns,
     /** When the line comes to rest by itself; 0 while nobody has worked it out. */
     restMicros: t.u64(),
+    /** Power that came or went after `savedMicros`, oldest first. */
+    turns: t.array(
+      t.object("FactoryPowerTurn", { atMicros: t.u64(), on: t.bool() }),
+    ),
   },
 );
 /** The crates of a line. Whoever changes one brings the line up to date first. */

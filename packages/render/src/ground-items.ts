@@ -3,12 +3,14 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
-import type { AssetContainer } from "@babylonjs/core/assetContainer";
+import { AssetContainer } from "@babylonjs/core/assetContainer";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
-import { itemModel } from "@sidereal/content/item-models";
-import { crewArmorAssetUrl, crewArmorPart } from "@sidereal/content/crew-armor";
-import { crewWardrobeItem } from "@sidereal/content/crew-wardrobe";
+import { itemModel, wornModel } from "@sidereal/content/item-models";
+import { provision } from "@sidereal/content/provisions";
+import { looseLook, type CrewAppearance } from "./crew/appearance";
+import { loadWornItem } from "./crew/worn-item-view";
 import { placeItemModel } from "./item-model-view";
 export type GroundItem = {
   id: string;
@@ -24,23 +26,65 @@ export type GroundItem = {
   elevationM?: number;
 };
 export type GroundItemLabel = GroundItem & { x: number; y: number };
-/** Runtime GLB drawn for a dropped item, or undefined for a label-only item. */
+/** Runtime GLB drawn for a dropped item; food and drink are drawn in code. */
 export function groundItemMeshUrl(d: InventoryDefinition): string | undefined {
-  const model = itemModel(d);
-  if (model) return model.far;
-  // Wardrobe armour shows its armour-v1 part; a folded uniform has no ground mesh (label only).
-  if (d.wardrobeId) {
-    const part = crewArmorPart(crewWardrobeItem(d.wardrobeId)?.part ?? "");
-    return part ? crewArmorAssetUrl(part) : undefined;
-  }
-  // Owned r008 armour items keep their published component mesh.
+  if (provision(d.id)) return undefined;
+  const url = wornModel(d)?.url ?? itemModel(d)?.far;
+  if (url) return url;
+  // Three old armour pieces that nobody can wear any more keep their own mesh.
   if (d.characterComponentId) return d.iconUrl!.replace(".png", ".glb");
   return "/assets/equipment/" + d.assetId + ".glb";
 }
+/** The same cup or bowl as on the shelf of a shop. */
+async function loadProvision(scene: Scene, d: InventoryDefinition) {
+  const { standIn } = await import("./station-shops/stand-ins");
+  const meshes = await standIn(scene, d);
+  const asset = new AssetContainer(scene);
+  const root = new TransformNode("item-model", scene);
+  const material = new PBRMaterial("ground-provision", scene);
+  material.metallic = 0.05;
+  material.roughness = 0.6;
+  for (const mesh of meshes) {
+    mesh.material = material;
+    mesh.parent = root;
+  }
+  asset.meshes.push(...meshes);
+  asset.materials.push(material);
+  return { asset, root };
+}
+async function loadGroundItem(
+  scene: Scene,
+  d: InventoryDefinition,
+  own?: CrewAppearance,
+) {
+  const worn = wornModel(d);
+  if (worn) return loadWornItem(scene, d, worn, own);
+  if (provision(d.id)) return loadProvision(scene, d);
+  const asset = await SceneLoader.LoadAssetContainerAsync(
+    "",
+    groundItemMeshUrl(d)!,
+    scene,
+    undefined,
+    ".glb",
+  );
+  const model = itemModel(d);
+  if (model)
+    return { asset, root: placeItemModel(scene, asset, model, d.crewItemId) };
+  asset.addAllToScene();
+  const root = new TransformNode("item-model", scene);
+  for (const node of asset.rootNodes) node.parent = root;
+  return { asset, root };
+}
+const LAID_DOWN = new Set(["uniform", "chest", "legs"]);
 const LABEL_OFFSET = new Vector3(0, 0.75, 0);
 
 /** Presentation only. Ground positions and item discovery are supplied by authority. */
-export function createGroundItems(scene: Scene, ship: TransformNode) {
+export function createGroundItems(
+  scene: Scene,
+  ship: TransformNode,
+  /** The look of the player at this screen. */
+  viewer?: () => CrewAppearance | undefined,
+) {
   const entries = new Map<
     string,
     {
@@ -55,7 +99,8 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
     }
   >();
   const labelWorld = new Vector3();
-  let disposed = false,
+  let own: CrewAppearance | undefined,
+    disposed = false,
     visible = false,
     updateStamp = 0;
   const remove = (id: string) => {
@@ -68,6 +113,18 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
   };
   function update(rows: readonly GroundItem[], shown: boolean) {
     visible = shown;
+    const look = viewer?.();
+    if (look !== own) {
+      for (const [id, { row }] of entries) {
+        const pack = { id: row.definitionId };
+        if (
+          JSON.stringify(looseLook(pack, look)) !==
+          JSON.stringify(looseLook(pack, own))
+        )
+          remove(id); // Loaded again below, in the new colours.
+      }
+      own = look;
+    }
     const stamp = ++updateStamp;
     const previousSize = entries.size;
     let matchedExisting = 0;
@@ -89,34 +146,15 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
           seenStamp: stamp,
         };
         entries.set(row.id, entry);
-        const url = groundItemMeshUrl(d);
         const owned = entry;
-        void (
-          url
-            ? SceneLoader.LoadAssetContainerAsync(
-                "",
-                url,
-                scene,
-                undefined,
-                ".glb",
-              )
-            : Promise.reject(new Error("no ground mesh"))
-        )
-          .then((asset) => {
+        void loadGroundItem(scene, d, own)
+          .then(({ asset, root: placement }) => {
             if (disposed || entries.get(row.id) !== owned) {
+              placement.dispose();
               asset.dispose();
               return;
             }
             owned.asset = asset;
-            const model = itemModel(d);
-            let placement: TransformNode;
-            if (model)
-              placement = placeItemModel(scene, asset, model, d.crewItemId);
-            else {
-              asset.addAllToScene();
-              placement = new TransformNode("item-model", scene);
-              for (const node of asset.rootNodes) node.parent = placement;
-            }
             placement.name = "ground-surface:" + row.id;
             const magazine = AMMO_ITEM_IDS.includes(d.id);
             // Larger than the one in the gun, so that it can be seen on a deck.
@@ -124,6 +162,13 @@ export function createGroundItems(scene: Scene, ship: TransformNode) {
             // Anything with a grip lies on its side, and so does a magazine.
             if (magazine || d.equipSlot === "hand")
               placement.rotation.z = Math.PI / 2;
+            // The outer side of a pack and the front of everything else show.
+            // Clothes lie on their back; standing up they look like a person.
+            if (wornModel(d) && d.equipSlot !== "back") {
+              placement.rotation.y = Math.PI;
+              if (LAID_DOWN.has(d.equipSlot!))
+                placement.rotation.x = Math.PI / 2;
+            }
             for (const mesh of placement.getChildMeshes())
               mesh.computeWorldMatrix(true);
             const bounds = placement.getHierarchyBoundingVectors(true);

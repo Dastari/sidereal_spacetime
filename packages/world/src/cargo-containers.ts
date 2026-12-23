@@ -991,7 +991,7 @@ function nestedMassOfItem(
   return mass;
 }
 
-function buildContainerState(
+export function buildContainerState(
   ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions>,
   access: ResolvedContainerAccess,

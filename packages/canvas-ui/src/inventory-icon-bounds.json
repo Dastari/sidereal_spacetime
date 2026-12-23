@@ -202,6 +202,9 @@
     60, 4, 132, 92
   ],
   "/assets/crew/field-items-r001/icons/drone.png?v=ec9079d1": [4, 18, 92, 78],
+  "/assets/crew/field-items-r001/icons/field_pack.png?v=035464b8": [
+    14, 24, 274, 360
+  ],
   "/assets/crew/field-items-r001/icons/flashlight.png?v=3e82332e": [
     9, 11, 183, 85
   ],
@@ -244,6 +247,36 @@
   ],
   "/assets/crew/field-items-r001/icons/pack_scatter.png?v=0adbac28": [
     4, 24, 92, 168
+  ],
+  "/assets/crew/field-items-r001/icons/part_alloy_sheet.png?v=d9885913": [
+    4, 10, 92, 86
+  ],
+  "/assets/crew/field-items-r001/icons/part_battery_cell.png?v=62602c41": [
+    16, 4, 80, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_drone_frame.png?v=f679a75b": [
+    4, 15, 92, 81
+  ],
+  "/assets/crew/field-items-r001/icons/part_flight_controller.png?v=4e007001": [
+    4, 6, 92, 90
+  ],
+  "/assets/crew/field-items-r001/icons/part_iron_ingot.png?v=04166878": [
+    4, 13, 92, 83
+  ],
+  "/assets/crew/field-items-r001/icons/part_iron_ore.png?v=ab9148fc": [
+    4, 8, 92, 88
+  ],
+  "/assets/crew/field-items-r001/icons/part_microdrive.png?v=df37f6b7": [
+    19, 4, 77, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_patch_kit.png?v=2a876de6": [
+    4, 8, 92, 88
+  ],
+  "/assets/crew/field-items-r001/icons/part_pressure_seal.png?v=4f6a2508": [
+    4, 14, 92, 82
+  ],
+  "/assets/crew/field-items-r001/icons/part_weld_head.png?v=14c4d449": [
+    4, 27, 92, 69
   ],
   "/assets/crew/field-items-r001/icons/pistol.png?v=9d41d1c8": [
     43, 9, 245, 183
@@ -504,16 +537,5 @@
   ],
   "/assets/crew/wardrobe/r001/icons/uniform-security.png?revision=r001": [
     62, 28, 194, 232
-  ],
-  "/assets/equipment/icons/utility-backpack.png": [48, 35, 202, 230],
-  "/assets/equipment/parts-r001/icons/alloy-sheet.png": [5, 12, 123, 116],
-  "/assets/equipment/parts-r001/icons/battery-cell.png": [23, 5, 105, 123],
-  "/assets/equipment/parts-r001/icons/drone-frame.png": [5, 27, 123, 101],
-  "/assets/equipment/parts-r001/icons/flight-controller.png": [5, 29, 123, 99],
-  "/assets/equipment/parts-r001/icons/iron-ingot.png": [5, 27, 123, 101],
-  "/assets/equipment/parts-r001/icons/iron-ore.png": [16, 5, 112, 123],
-  "/assets/equipment/parts-r001/icons/microdrive.png": [23, 5, 105, 123],
-  "/assets/equipment/parts-r001/icons/patch-kit.png": [5, 28, 123, 100],
-  "/assets/equipment/parts-r001/icons/pressure-seal.png": [5, 28, 123, 100],
-  "/assets/equipment/parts-r001/icons/weld-head.png": [5, 11, 123, 117]
+  ]
 }

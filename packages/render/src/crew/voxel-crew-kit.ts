@@ -17,7 +17,6 @@ import {
   resolveFaceFrames,
   resolveHeadLoadout,
   type HeadLoadout,
-  type SlotValues,
 } from "@sidereal/content/crew-heads";
 import { crewArmedClass, crewItem } from "@sidereal/content/crew-items";
 import {
@@ -34,14 +33,9 @@ import {
 } from "../equipment/voxel-items";
 import { setMeshRole } from "../mesh-roles";
 import type { createVoxelCrewVisual } from "./voxel-crew";
-import { loadRgbaImage, loadVerifiedRgbaImage } from "./voxel-face";
+import { loadRgbaImage } from "./voxel-face";
 import { tagCrewPart } from "../molded-plastic";
 import { headArtSources } from "./head-art-revision";
-import { bindHeadWornPalette, isTacticalTintedVisor } from "./head-palette";
-import {
-  verifiedCrewSourceBytes,
-  type VerifiedCrewSource,
-} from "./crew-asset-cache";
 
 type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 
@@ -185,29 +179,12 @@ export async function attachVoxelCrewHead(
   artRevision?: string,
   options: {
     deferActivation?: boolean;
-    verifiedSources?: ReadonlyMap<string, VerifiedCrewSource>;
-    verifiedAtlases?: ReadonlyMap<string, VerifiedCrewSource>;
-    /** Explicit new proposal only; independently owned worn slots, never person or uniform. */
-    wornSlots?: SlotValues;
-    /** Exact new proposal's authored tactical tinted visor only. */
-    navyTacticalVisor?: boolean;
   } = {},
 ) {
   const resolved = resolveHeadLoadout(loadout);
   const files = [...new Set(resolved.nodes.map((n) => n.file))];
   const wanted = new Set(resolved.nodes.map((n) => n.node));
-  let selected = options.verifiedSources
-    ? {
-        sources: new Map(
-          files.map((file) => {
-            const source = options.verifiedSources!.get(file);
-            if (!source) throw new Error("Operator head source unavailable");
-            return [file, verifiedCrewSourceBytes(source)] as const;
-          }),
-        ),
-        error: undefined as string | undefined,
-      }
-    : await headArtSources(files, artRevision);
+  let selected = await headArtSources(files, artRevision);
   let artError = selected.error;
   const load = async () => {
     const results = await Promise.allSettled(
@@ -234,41 +211,12 @@ export async function attachVoxelCrewHead(
   try {
     containers = await load();
   } catch (error) {
-    if (
-      options.verifiedSources ||
-      !artRevision ||
-      artRevision === "legacy" ||
-      artError
-    )
-      throw error;
+    if (!artRevision || artRevision === "legacy" || artError) throw error;
     artError = `character art renderer rejected candidate: ${String(error)}`;
     selected = await headArtSources(files, undefined);
     containers = await load();
   }
   if (artError) console.warn("character art review retained legacy", artError);
-  if (options.verifiedSources) {
-    const drawable = containers
-      .flatMap((container) => container.meshes)
-      .filter(
-        (mesh) => mesh.getTotalVertices() > 0 && !!mesh.getIndices()?.length,
-      );
-    for (const name of wanted) {
-      if (
-        !drawable.some((mesh) => {
-          for (
-            let node: import("@babylonjs/core/node").Node | null = mesh;
-            node;
-            node = node.parent
-          )
-            if (node.name === name) return true;
-          return false;
-        })
-      ) {
-        for (const container of containers) container.dispose();
-        throw new Error("Operator requested head geometry unavailable");
-      }
-    }
-  }
   let space: TransformNode;
   try {
     space = headSpaceNode(scene, crew);
@@ -277,8 +225,6 @@ export async function attachVoxelCrewHead(
     throw error;
   }
   space.setEnabled(false);
-  let wornPalette: ReturnType<typeof bindHeadWornPalette> | undefined;
-  let visorPalette: ReturnType<typeof bindHeadWornPalette> | undefined;
   try {
     for (const c of containers) {
       c.addAllToScene();
@@ -314,48 +260,6 @@ export async function attachVoxelCrewHead(
         else if (person[slot])
           m.albedoColor = Color3.FromHexString(person[slot]).toLinearSpace();
       }
-    if (options.wornSlots && !artError) {
-      const wornNodes = new Set(
-        resolved.nodes
-          .filter((node) => node.role === "helmet" || node.role === "visor")
-          .map((node) => node.node),
-      );
-      wornPalette = bindHeadWornPalette(
-        containers.flatMap((container) =>
-          container.meshes.filter((mesh) => {
-            for (
-              let node: import("@babylonjs/core/node").Node | null = mesh;
-              node;
-              node = node.parent
-            )
-              if (wornNodes.has(node.name)) return true;
-            return false;
-          }),
-        ),
-        options.wornSlots,
-      );
-    }
-    if (
-      options.navyTacticalVisor &&
-      !artError &&
-      resolved.nodes.some(isTacticalTintedVisor)
-    ) {
-      visorPalette = bindHeadWornPalette(
-        containers.flatMap((container) =>
-          container.meshes.filter((mesh) => {
-            for (
-              let node: import("@babylonjs/core/node").Node | null = mesh;
-              node;
-              node = node.parent
-            )
-              if (node.name === "visor.tactical.tinted") return true;
-            return false;
-          }),
-        ),
-        {},
-        { navyTacticalVisor: true },
-      );
-    }
     // Two v1 head-kit export defects, repaired at load (see ensureFaceCanvasUVs /
     // alignWindingToNormals): no TEXCOORD_0, so the pixel face sampled one texel (flat skin); and
     // triangle winding opposite to the (outward) normals on several parts, so double-sided lighting
@@ -367,17 +271,8 @@ export async function attachVoxelCrewHead(
           ensureFaceCanvasUVs(mesh, space);
       }
     let atlas: Awaited<ReturnType<typeof loadRgbaImage>> | undefined;
-    if (faceMaterial) {
-      if (options.verifiedSources) {
-        const descriptor = options.verifiedAtlases?.get(resolved.face.variant);
-        if (!descriptor)
-          throw new Error("Operator face map source unavailable");
-        atlas = await loadVerifiedRgbaImage(descriptor);
-      } else
-        atlas = await loadRgbaImage(crewFaceAtlasUrl(resolved.face.variant));
-    }
-    if (options.verifiedSources && (!faceMaterial || !atlas))
-      throw new Error("Operator face resource unavailable");
+    if (faceMaterial)
+      atlas = await loadRgbaImage(crewFaceAtlasUrl(resolved.face.variant));
     let active = false;
     let disposed = false;
     const activate = () => {
@@ -414,16 +309,12 @@ export async function attachVoxelCrewHead(
       dispose() {
         if (disposed) return;
         disposed = true;
-        visorPalette?.dispose();
-        wornPalette?.dispose();
         space.dispose();
         for (const c of containers) c.dispose();
         if (active) crew.setHiddenRegions([]);
       },
     };
   } catch (error) {
-    visorPalette?.dispose();
-    wornPalette?.dispose();
     space.dispose();
     for (const c of containers) c.dispose();
     throw error;
@@ -455,7 +346,6 @@ export async function equipVoxelCrewItem(
         localRotation: crew.study
           ? Quaternion.Identity()
           : crewItemHandSocketRotation(),
-        study: crew.study,
       },
     ),
     cls ? loadArmedClips(scene, crew) : undefined,

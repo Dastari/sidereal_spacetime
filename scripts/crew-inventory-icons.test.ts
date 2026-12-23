@@ -1,7 +1,20 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 import { ARSENAL_CATALOGUES } from "@sidereal/content/crew-arsenal";
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import { gunIconUrl, gunItem } from "@sidereal/content/gun-items";
+import itemIcons from "../packages/content/src/item-icons.catalog.json";
+import { itemModel, wornModel } from "@sidereal/content/item-models";
+import { provision } from "@sidereal/content/provisions";
 import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
+import {
+  gearPicture,
+  inventoryIconUrl,
+} from "../packages/canvas-ui/src/inventory";
+import { schemeColours } from "../packages/render/src/crew/appearance";
+import { wornItemPalette } from "../packages/render/src/crew/worn-item-view";
+import { groundItemMeshUrl } from "../packages/render/src/ground-items";
 import {
   gearIconPlan,
   gearIconSource,
@@ -24,3 +37,77 @@ it.each([undefined, ...ARSENAL_CATALOGUES.map((c) => c.revision)])(
     expect(icons.source, rebuild).toBe(source);
   },
 );
+
+// Old armour that no crew body can wear. It still has the mesh and the picture it was made with.
+const UNWEARABLE = [
+  "crew-legacy-armor-expedition-chest",
+  "crew-legacy-helmet-explorer-helmet",
+  "crew-legacy-helmet-standard-helmet",
+];
+
+it("gives every item a rendered picture of the model that is worn, held and dropped", () => {
+  const plans = new Map(
+    [undefined, ...ARSENAL_CATALOGUES.map((c) => c.revision)].map(
+      (revision) => [revision, gearIconPlan(revision)],
+    ),
+  );
+  const wrong: string[] = [];
+  const fault = (id: string, what: string) => wrong.push(`${id}: ${what}`);
+  for (const d of INVENTORY_DEFINITIONS) {
+    // Food and drink are drawn in code, in the bag and on the floor.
+    if (UNWEARABLE.includes(d.id) || provision(d.id)) continue;
+    const model = itemModel(d),
+      worn = wornModel(d),
+      gun = gunItem(d.id),
+      sheet = gearPicture(d)?.sheet,
+      url = inventoryIconUrl(d);
+    // Worn pieces of a sheet: the tests above tie the sheet to these models.
+    if (sheet) {
+      const row = plans.get(sheet.catalogue)!.rows[sheet.cells[d.id]];
+      if (row?.part !== worn?.part) fault(d.id, "picture of another worn part");
+    }
+    // Baked from the model file, which `item-models.test.ts` checks by checksum.
+    else if (model?.icon) {
+      if (url !== model.icon) fault(d.id, "does not use its baked picture");
+    } else if (gun) {
+      if (url !== gunIconUrl(gun)) fault(d.id, "picture of another gun");
+      if (!model?.near.startsWith(`/assets/crew/${gun.art}/`))
+        fault(d.id, "picture and model are of different sets");
+    } else fault(d.id, "has no picture of its own model");
+    if (!sheet && !existsSync(runtime(url.split("?")[0])))
+      fault(d.id, "missing " + url);
+    const dropped = groundItemMeshUrl(d)!;
+    if (dropped !== (worn ? worn.url : model?.far))
+      fault(d.id, "lies on the floor as another model");
+    if (!existsSync(runtime(decodeURIComponent(dropped))))
+      fault(d.id, "missing " + dropped);
+    if (worn && model && model.near !== worn.url)
+      fault(d.id, "is pictured as another model than the one worn");
+  }
+  expect(wrong).toEqual([]);
+});
+
+it("shows the backpack of a new character in the colours of the suit they start with", () => {
+  const { suit } = schemeColours({});
+  const pack = INVENTORY_DEFINITIONS.find((d) => d.id === "field-pack")!;
+  expect(wornItemPalette(pack, wornModel(pack)!).suit_primary).toBe(suit);
+  expect(
+    itemIcons.items["item.field_pack"].suit,
+    "run: python3 scripts/build_item_icons.py field_pack",
+  ).toBe(suit);
+  // Any other pack is known by its own colours.
+  const other = INVENTORY_DEFINITIONS.find(
+    (d) => d.id === "wardrobe-armor-back-strider-rare",
+  )!;
+  expect(wornItemPalette(other, wornModel(other)!).suit_primary).not.toBe(suit);
+  // Whoever looks at a dropped one sees it in their own suit colours, if they chose any.
+  const palette = (d: typeof pack) =>
+    wornItemPalette(d, wornModel(d)!, { suit: "#f2f4f8" }).suit_primary;
+  expect(palette(pack)).toBe("#f2f4f8");
+  expect(palette(other)).toBe(
+    wornItemPalette(other, wornModel(other)!).suit_primary,
+  );
+  // On a character, the sheet's colour mask follows the wearer.
+  expect(gearPicture(pack)).toBeUndefined();
+  expect(gearPicture(pack, true)?.sheet.maskUrl).toBeDefined();
+});

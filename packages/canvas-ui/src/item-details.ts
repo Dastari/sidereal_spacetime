@@ -4,6 +4,8 @@ import {
   weaponCalibre,
   weaponMaxWholeShots,
 } from "@sidereal/content/weapon-ammunition";
+import { provision } from "@sidereal/content/provisions";
+import { shipPart } from "@sidereal/content/ship-part-items";
 import {
   ARSENAL_PARTS,
   type ArsenalWeight,
@@ -165,6 +167,8 @@ const ARSENAL_CLASS: Readonly<Record<ArsenalWeight, string>> = {
   medium: "Medium armour for general duty.",
   heavy: "Heavy armour with the thickest plates.",
 };
+const NECKWEAR =
+  "Neckwear, worn with any hat and hidden under a sealed helmet. No armour or pressure rating.";
 function arsenalDescription(d: InventoryDefinition) {
   const part = crewWardrobeItem(d.wardrobeId ?? "")?.study?.id;
   const arsenal = part ? ARSENAL_PARTS[part] : undefined;
@@ -173,9 +177,11 @@ function arsenalDescription(d: InventoryDefinition) {
   const what =
     slot === "back"
       ? "A pack with secured compartments."
-      : family === "liner"
-        ? "A soft suit liner that shows at the joints under armour. No armour or pressure rating."
-        : ARSENAL_CLASS[weight];
+      : slot === "neck"
+        ? NECKWEAR
+        : family === "liner"
+          ? "A soft suit liner that shows at the joints under armour. No armour or pressure rating."
+          : ARSENAL_CLASS[weight];
   return `${what} Compatible with either body type.`;
 }
 
@@ -187,6 +193,10 @@ export function itemDescription(d: InventoryDefinition) {
       WEAPON_CALIBRES[supply.calibreId].label +
       " equipment. One pack refills one magazine."
     );
+  const eatable = provision(d.id);
+  if (eatable) return eatable.about;
+  if (shipPart(d.id))
+    return `${d.role}. Too heavy to carry: it travels in the cargo containers of a ship.`;
   const rating = evaRating(d.id);
   if (rating && d.equipSlot === "uniform")
     return "Wear in the uniform slot with a sealed helmet and EVA jetpack for vacuum protection.";
@@ -212,6 +222,9 @@ export function itemDescription(d: InventoryDefinition) {
         ? `${article(d.role ?? d.category)} item. You can hold it, but it has no action yet.`
         : `${d.role ?? sentence(d.category)}.`
       : undefined) ??
+    (d.equipSlot === "neck"
+      ? `${NECKWEAR} Fits either body type.`
+      : undefined) ??
     (d.equipSlot === "uniform"
       ? "Crew jumpsuit, worn under armour. Fits either body type."
       : undefined) ??
@@ -230,11 +243,14 @@ export function itemDetails(
 ) {
   const category = itemCategory(d);
   /** Category line of the detail panel: the item's own data where it has a family. */
+  const plain = provision(d.id) ?? shipPart(d.id);
   const label = d.category
     ? HANDHELD_LABELS[d.category] + (d.role ? " · " + d.role : "")
-    : category;
+    : plain
+      ? d.role!
+      : category;
   const effect = supplyEffect(d.id);
-  const usable = !d.category || !!weapon || !!effect;
+  const usable = (!d.category && !plain) || !!weapon || !!effect;
   const description = itemDescription(d);
   const values: [string, string][] = effect
     ? [
@@ -259,17 +275,19 @@ export function itemDetails(
           ["Contents", d.reservoir.liquidType],
         ]
       : (weaponStats(d.id, weapon) ??
-        (d.category
-          ? [
-              ["Use", "Not yet usable"],
-              ["Hold", d.twoHanded ? "Two hands" : "One hand"],
-            ]
-          : d.storage
+        (plain
+          ? [["Use", "Not yet usable"]]
+          : d.category
             ? [
-                ["Grid capacity", d.storage.width + " × " + d.storage.height],
-                ["Payload", d.storage.maxMassKg + " kg"],
+                ["Use", "Not yet usable"],
+                ["Hold", d.twoHanded ? "Two hands" : "One hand"],
               ]
-            : []));
+            : d.storage
+              ? [
+                  ["Grid capacity", d.storage.width + " × " + d.storage.height],
+                  ["Payload", d.storage.maxMassKg + " kg"],
+                ]
+              : []));
   if (!weapon) {
     if (d.equipSlot) values.push(["Equipment slot", d.equipSlot]);
     values.push(["Footprint", d.width + " × " + d.height]);

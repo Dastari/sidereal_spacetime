@@ -32,9 +32,9 @@ import {
   lowRun,
   plainRun,
   portalFor,
-  roofTiles,
   wallRun,
 } from "./runs";
+import { roofTiles } from "./roof-tiles";
 
 const folder = new URL(
   "../../../../assets/runtime/station/kit-r001/",
@@ -280,10 +280,8 @@ describe("station hull", () => {
           x < field[2] && x + w > field[0] && y < field[3] && y + d > field[1]
         );
       });
-    expect(over.length).toBeGreaterThan(8);
-    expect(new Set(over.map(({ id }) => id))).toEqual(
-      new Set(["roof.bay.4x4"]),
-    );
+    expect(over.length).toBeGreaterThan(1);
+    for (const { id } of over) expect(id).toContain("roof.armour.dark.");
   });
   it("draws glass in its three parts over the same length", () => {
     expect(

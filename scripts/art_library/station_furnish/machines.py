@@ -173,3 +173,12 @@ for _name, _w, _h, _note in (
 @fitting("machine.reactor", (4.4, 4.8, 3.8), "Station reactor: the game's large ship reactor, a quarter bigger", "machines")
 def _(p):
     machine(p, PARTS / "reactor.lg.glb", 1.25, 0.055, (4000, 2000))
+
+
+# The working machines of the station: the large ship components of the services list, at their own size. The game
+# draws them where that list puts them (stationFurnishFixtures); no room places them.
+for _name, _size, _note in (
+    ("reactor", (3.8, 3.8, 3.2), "Large reactor"), ("battery", (1.8, 1.8, 1.8), "Large battery bank"), ("fuel-tank", (2.9, 2.9, 1.5), "Large fuel tank"),
+    ("coolant-pump", (1.8, 0.9, 1.4), "Large cooling pump"), ("shield-generator", (2.8, 2.8, 2.4), "Large shield generator"),
+    ("life-support", (1.8, 1.8, 2.2), "Large air plant"), ("computer-core", (1.8, 0.9, 2.1), "Large computer")):
+    fitting("system." + _name, _size, _note + ": the game's ship component", "systems")(lambda p, n=_name: machine(p, PARTS / f"{n}.lg.glb", most=(4000, 2000)))

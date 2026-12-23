@@ -32,6 +32,7 @@ export const WIPED_SHIP_TABLES = [
   "ship",
   "station",
   "shipWorldMotion",
+  "shipMotion",
   "shipPlace",
   "shipCell",
   "spaceContacts",

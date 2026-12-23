@@ -46,7 +46,12 @@ import {
 } from "./ship-service-routes";
 import { allocateShipChannelViaRoutes } from "@sidereal/sim/ship-service-routes";
 import { emptyWindow } from "./simulation-stats";
-import { lastStepMicros, STEP_MICROS } from "./world-clock";
+import {
+  lastStepMicros,
+  saveStepWindow,
+  STEP_MICROS,
+  stepWindow,
+} from "./world-clock";
 import {
   dropPowerLevel,
   isDark,
@@ -61,6 +66,7 @@ import {
   settleCharge,
   withFigures,
 } from "./ship-running";
+import { shipMotionsIn } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -465,9 +471,7 @@ export function stepShipPower(ctx: Context) {
   };
   const last = fleetSolve(ctx.db) ?? { tick: 0n, micros: 0n };
   const admitted = [];
-  for (const motion of ctx.db.shipWorldMotion.by_system.filter(
-    SHARED_SYSTEM_SEED.systemId,
-  )) {
+  for (const motion of shipMotionsIn(ctx.db, SHARED_SYSTEM_SEED.systemId)) {
     admitted.push(motion);
     if (admitted.length > SHARED_SYSTEM_MAX_SHIPS) break;
   }
@@ -906,10 +910,9 @@ export function fleetSolve(db: ReadContext["db"]) {
 /** The fleet solve is part of this world step. The end of the step writes the same row
  * again with its statistics, which costs nothing extra in one transaction. */
 function stampWorldStep(db: Db, now: bigint) {
-  const window = db.simulationWindow.id.find(0);
-  if (!window) db.simulationWindow.insert(emptyWindow(now, 0));
-  else if (window.last !== now)
-    db.simulationWindow.id.update({ ...window, last: now });
+  const window = stepWindow(db);
+  if (window?.last !== now)
+    saveStepWindow(db, window ? { ...window, last: now } : emptyWindow(now, 0));
 }
 /** Remove a solve. The marker keeps its tick, so a later solve neither repeats this
  * tick nor loses the flight impulse that still has to be paid for. */
@@ -1013,7 +1016,7 @@ function solveAge(
     // On a busy server a command waits while a later step commits (#230). The state is
     // then newer than the command, not older. Only the stamp of the last world step proves
     // that; after a clock was set back it lies before the solve and nothing is accepted.
-    const last = ctx.db.simulationWindow?.id.find(0)?.last;
+    const last = lastStepMicros(ctx.db);
     if (last === undefined || last / 50_000n !== row.tick) return "future";
     return age < -COMMAND_LIFE_MICROS ? "late-command" : "fresh";
   }

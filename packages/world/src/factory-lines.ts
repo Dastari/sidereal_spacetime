@@ -49,7 +49,6 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { layoutOf } from "./factory-floor-space";
-import { wakeAt } from "./factory-timer";
 import { shipLinesPowered } from "./factory-power";
 import { constructionCollision } from "./construction-doors";
 import { cargoOnGround, stowCrates } from "./factory-stow";
@@ -58,7 +57,9 @@ import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { prefabBindingOf } from "./combat-damage";
-import { stationPowered } from "./station-hooks";
+import { stationLinePowered } from "./factory-station-power";
+import { wakeAt } from "./factory-timer";
+import { stepStationPower } from "./station-power";
 import {
   stationPeople,
   stationPlace,
@@ -251,11 +252,10 @@ const stockJson = ({ state }: Floor) =>
       ]),
     ),
   );
-/** Power of the place now, or undefined while a ship works out its own. Later a
- * station says when it changed as well, as a ship does (factory-power.ts). */
+/** Power of the place now, or undefined while a ship works out its own. */
 const powered = (ctx: Context, line: LineRow) =>
   readStationDeckId(line.deckId)
-    ? stationPowered(ctx, line.instanceId, { kind: "machine", id: line.id })
+    ? stationLinePowered(ctx, line)
     : shipLinesPowered(ctx, line.instanceId);
 /** Tell the ship what its line draws. A line that has come to rest draws nothing;
  * one that waits for power goes on asking for it. */
@@ -272,6 +272,26 @@ function syncLoad(ctx: Context, line: LineRow, on: boolean) {
   else ctx.db.factoryLoad.insert(row);
 }
 
+/** Run a floor from one moment to another. Power that came or went on the way
+ * counts from its own moment on. What the step budget leaves stays for later. */
+function replay(floor: Floor, run: RunRow, now: bigint) {
+  const turns = [...run.turns];
+  let at = run.savedMicros;
+  let budget = STEP_BUDGET;
+  for (;;) {
+    const [turn] = turns;
+    const until = turn && turn.atMicros < now ? turn.atMicros : now;
+    const ticks = ticksBetween(at, until);
+    const done = advanceFloor(floor, ticks, { budget });
+    at += BigInt(done.ticks) * TICK_MICROS;
+    budget -= done.steps;
+    if (done.ticks < ticks) return { at, turns, behind: true };
+    if (!turn) return { at, turns, behind: false };
+    floor.state.powered = turn.on;
+    turns.shift();
+  }
+}
+
 /**
  * Bring a line up to now, then let `change` alter it. A line whose saved state
  * cannot be read is left alone: its crates still open, and the log says why.
@@ -283,14 +303,17 @@ export function settleLine(
   change?: (floor: Floor) => void,
 ): Floor | undefined {
   const line = ctx.db.factoryLine.id.find(lineId);
+  if (!line) return undefined;
+  // Nobody counts the power of an empty station. This notes each change on the
+  // line, with its time.
+  if (readStationDeckId(line.deckId)) stepStationPower(ctx, line.instanceId);
   const run = ctx.db.factoryRun.lineId.find(lineId);
-  if (!line || !run) return undefined;
+  if (!run) return undefined;
   let open: ReturnType<typeof openLine>;
-  let covered: number;
-  const ticks = ticksBetween(run.savedMicros, nowOf(ctx));
+  let done: ReturnType<typeof replay>;
   try {
     open = openLine(ctx, line, run);
-    covered = advanceFloor(open.floor, ticks).ticks;
+    done = replay(open.floor, run, nowOf(ctx));
   } catch (error) {
     console.error(`Factory line ${lineId} cannot go on: ${String(error)}`);
     return undefined;
@@ -298,20 +321,25 @@ export function settleLine(
   const { defs, floor, stock, crates } = open;
   for (const [id, crate] of crates)
     writeCrate(ctx, defs, crate, stock[id]!.stock, floor.state.bins[id]!.stock);
-  const on = powered(ctx, line) ?? floor.state.powered;
-  const turned = floor.state.powered !== on;
-  floor.state.powered = on;
+  const { at, turns, behind } = done;
+  let turned = turns.length < run.turns.length;
+  if (!behind) {
+    // The same already, unless a new plan put the room into another section.
+    const on = powered(ctx, line) ?? floor.state.powered;
+    turned ||= floor.state.powered !== on;
+    floor.state.powered = on;
+  }
   change?.(floor);
-  const behind = covered < ticks;
   ctx.db.factoryRun.lineId.update({
     lineId,
     stateJson: saveLine(floor),
     stockJson: stockJson(floor),
-    savedMicros: run.savedMicros + BigInt(covered) * TICK_MICROS,
+    savedMicros: at,
+    turns,
     restMicros: change || turned || behind ? 0n : run.restMicros,
   });
   if (change || turned || behind) wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
-  syncLoad(ctx, line, on);
+  syncLoad(ctx, line, floor.state.powered);
   return floor;
 }
 
@@ -442,7 +470,8 @@ export function lookAtFactory(ctx: Context) {
   for (const line of linesInView(ctx)) {
     const run = ctx.db.factoryRun.lineId.find(line.id);
     if (!run || nowOf(ctx) - run.savedMicros < 1_000_000n) continue;
-    const resting = run.restMicros && run.savedMicros >= run.restMicros;
+    const resting =
+      run.restMicros && run.savedMicros >= run.restMicros && !run.turns.length;
     if (
       resting &&
       JSON.parse(run.stateJson).powered === (powered(ctx, line) ?? true)
@@ -684,6 +713,7 @@ export function placeFactoryLine(
       stockJson: "{}",
       savedMicros: nowOf(ctx),
       restMicros: 0n,
+      turns: [],
     });
     spot.makeRoom?.();
     settleLine(ctx, id, () => {});

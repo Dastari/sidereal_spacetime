@@ -111,6 +111,7 @@ import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { settleShip } from "./ship-running";
+import { settleShipMotion, shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -563,7 +564,7 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   const S = args.shipId;
   const ship = ctx.db.ship.id.find(S);
   const instance = ctx.db.constructionInstance.id.find(S);
-  const motion = ctx.db.shipWorldMotion.shipId.find(S);
+  const motion = shipMotionOf(ctx.db, S);
   const access = ctx.db.gameShipAccess.shipId.find(S);
   if (!ship || !instance || !motion || !access)
     fail("Ship, construction instance, motion and game-ship access required");
@@ -1054,6 +1055,7 @@ export function upgradePrefabShip(ctx: Context, args: UpgradePrefabShipArgs) {
 
   // The kept tanks and batteries get their contents back before the small rows go.
   settleShip(ctx.db, S);
+  settleShipMotion(ctx.db, S);
   // 1. Archive and delete the rebuilt ship rows (containers, items and bindings stay).
   for (const [table, column] of UPGRADE_REBUILT_SHIP_TABLES)
     for (const row of rowsWhere(ctx.db, table, (r) => r[column] === S)) {

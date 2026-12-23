@@ -46,7 +46,7 @@ def rows(changes):
 
 def commit(name, stamp, inserts, deletes):
     call = bytes([len(name)]) + name.encode() + bytes(48) + struct.pack('<q', stamp)
-    payload = bytes([0xA0]) + struct.pack('<I', len(call)) + call + rows(inserts) + rows(deletes)
+    payload = bytes([0xA0]) + struct.pack('<I', len(call)) + call + rows(inserts) + rows(deletes) + b'\0'
     return growth.COMMIT.pack(0, 0, 1, len(payload)) + payload + b'crc!'
 
 
@@ -103,6 +103,20 @@ class LogGrowth(unittest.TestCase):
         self.segment(0, commit('step_world', START, {9: [b'\x01\x02']}, {}))
         report = growth.recent(growth.segments(self.log.parent), self.schema, START)
         self.assertEqual(report['unreadBytes'], report['bytes'])
+
+    def test_rows_from_before_a_table_changed_are_reported_not_guessed(self):
+        def before(name):  # the table had only its text then
+            return struct.pack('<I', len(name)) + name.encode()
+        new = [update('step_world', START + i * SECOND, 4097, ship(1, 'a'), ship(1, 'b')) for i in (3, 4)]
+        for name in ('', 'a', 'Wren', 'x' * 300):
+            old = [update('step_world', START + i * SECOND, 4097, before(name), before(name)) for i in range(3)]
+            self.segment(0, *old, *new)
+            report = growth.recent(growth.segments(self.log.parent), self.schema, START)
+            self.assertEqual(report['steps'], 5)
+            self.assertEqual(report['unreadBytes'], sum(map(len, old)))
+            table = report['tables']['step_world']['ship']
+            self.assertEqual(table['rowChanges'], 4)
+            self.assertEqual(table['bytesPerCall'], 2 * len(ship(1, 'a')) + 2 * 5)
 
     def test_a_commit_that_is_still_being_written_is_left_out(self):
         whole = update('step_world', START, 4097, ship(1, 'a'), ship(1, 'b'))
