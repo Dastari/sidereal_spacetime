@@ -406,6 +406,7 @@ export interface StationPits {
   stairs: StationStair[];
   shafts: StationShaft[];
 }
+const NEAR_CUT_M = 0.4;
 /** Sides of a pit that the camera sees from inside, and what stands there: a wall,
  * or the way out at the foot of a stair. Under the top end of a stair are steps. */
 export function pitSides(
@@ -419,14 +420,20 @@ export function pitSides(
       ([side, , , , , normal]) =>
         !faces(normal, camera) && side !== stair?.link.up,
     )
-    .map(([side, axis, line, from, to, normal]) => ({
-      axis,
-      line,
-      from,
-      to,
-      normal,
-      wayOut: side === foot,
-    }));
+    .map(([side, axis, line, from, to, normal]) => {
+      // Next to an open near side a wall ends a little early: the floor above
+      // hides that part, but past the edge of the deck one would see its end.
+      const cut = (sign: number) =>
+        faces(axis === 0 ? [sign, 0] : [0, sign], camera) ? NEAR_CUT_M : 0;
+      return {
+        axis,
+        line,
+        from: from + cut(-1),
+        to: to - cut(1),
+        normal,
+        wayOut: side === foot,
+      };
+    });
 }
 /** The walls of a pit, plain. The way out at the foot of a stair stays open. */
 export const pitWalls = (

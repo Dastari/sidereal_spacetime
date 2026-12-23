@@ -427,7 +427,7 @@ function wayPieces(kit: StationKit) {
           skip: "bud",
         });
         // The floor goes on beyond it, a few steps into the dark.
-        [0.5, 0.32, 0.18, 0.07].forEach((share, i) =>
+        [1, 0.7, 0.42, 0.18].forEach((share, i) =>
           pieces.floor(sinking(own, () => share).at(0, i, 0), {
             w: long,
             d: 1,
@@ -443,7 +443,7 @@ function wayPieces(kit: StationKit) {
         "emit_b_mid",
         [0.1, -WALL_DEEP_M - 0.05, top - 0.3],
         [long - 0.1, -WALL_DEEP_M, top - 0.24],
-        { skip: "b" },
+        { skip: "blr" },
       );
       for (let at = 1; at < long; at += 2)
         own.lamp?.([at, -WALL_DEEP_M - 0.3, top - 0.3], PIT_WATTS, "emit_b");
