@@ -13,6 +13,7 @@ import {
   type HeadProfile,
   type StockProfile,
 } from "./crew-worn-profile";
+import { createFlightNeck } from "./crew-flight-neck";
 import { wornBack, type SlungPose, type WornBack } from "./crew-sling";
 import { createSlingArms } from "./crew-sling-arms";
 import { bootProfiles, type BootProfile } from "./crew-boot-profile";
@@ -383,7 +384,14 @@ export async function createVoxelCrewVisual(
     boots = undefined;
     headgear = undefined;
     backStale = true;
+    flightNeck?.forget();
   };
+  const flightNeck =
+    study && !options.mannequin
+      ? createFlightNeck(joints, container.skeletons[0], () =>
+          root.getChildMeshes(),
+        )
+      : undefined;
   let heldStock: StockProfile | undefined;
   const heldMotion = study
     ? createHeldMotion(
@@ -610,6 +618,7 @@ export async function createVoxelCrewVisual(
       slingArms?.restore();
       hairMotion?.restore();
       gaze?.restore();
+      flightNeck?.restore();
       followThrough?.restore();
       stride?.restore();
       const spine = joints.get("spine");
@@ -656,6 +665,9 @@ export async function createVoxelCrewVisual(
       proneWeight,
       // The stride's own lean already sits near the limit of the neck; packs rise behind the head.
       stride ? 0.2 : undefined,
+    );
+    flightNeck?.update(
+      m.eva?.phase === "free" && !m.eva.cycling && !m.dead && !m.downed,
     );
     if (gaze)
       gaze.update({
