@@ -2,11 +2,14 @@
  * for somebody aboard, their ship for somebody ashore. It is made ready before they walk through. */
 import type { DbConnection } from "@sidereal/net";
 import type { VesselAhead } from "@sidereal/render";
+import type { StationPoint } from "@sidereal/content/station-plan";
+import { stationHatches } from "@sidereal/sim/station-airlock";
 import { berthDoorstep } from "@sidereal/sim/station-doorstep";
-import { berthHoldsShip } from "@sidereal/sim/station-docking";
+import { berthHoldsShip, worldToStation } from "@sidereal/sim/station-docking";
 import {
   hostedStation,
   stationDockDeck,
+  type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 
@@ -20,6 +23,55 @@ export interface Boarding {
   files: boolean;
   ahead?: NonNullable<VesselAhead>;
 }
+type Host = NonNullable<
+  ReturnType<DbConnection["db"]["visibleStations"]["stationId"]["find"]>
+>;
+const stationAhead = (
+  host: Host,
+  station: CompiledStation,
+  berthId: string,
+  [x, y]: StationPoint,
+) => ({
+  key: JSON.stringify([host.stationId, host.revision.toString(), berthId]),
+  ahead: {
+    input: {
+      station: {
+        id: host.stationId,
+        planId: host.planId,
+        planRevision: host.planRevision,
+        factionId: host.factionId,
+      },
+    },
+    at: { deck: stationDockDeck(station.plan), x, y, heading: host.heading },
+  },
+});
+/** The room behind the nearest hatch for somebody who floats in front of a station (#772). */
+function floatingAhead(
+  db: DbConnection["db"],
+  characterId: string,
+): Boarding | undefined {
+  const body = [...db.ownEvaBody.iter()].find(
+    (row) => row.characterId === characterId,
+  );
+  if (!body) return;
+  let best: Boarding | undefined,
+    least = NEAR_HATCH_M;
+  for (const host of db.visibleStations.iter()) {
+    const station = host.systemId === body.systemId && hostedStation(host);
+    if (!station) continue;
+    const at = worldToStation(host, [body.x, body.y]);
+    for (const { id } of stationHatches(station.plan)) {
+      const point = berthDoorstep(station, id),
+        metres = point
+          ? Math.hypot(point[0] - at[0], point[1] - at[1])
+          : Infinity;
+      if (!point || metres >= least) continue;
+      least = metres;
+      best = { files: true, ...stationAhead(host, station, id, point) };
+    }
+  }
+  return best;
+}
 /** The inside of a ship as the player last saw it. */
 export type ShipInside = NonNullable<
   NonNullable<VesselAhead>["input"]["construction"]
@@ -31,6 +83,8 @@ export function boardingAhead(
 ): Boarding | undefined {
   const actor = activeCharacter(db);
   if (!actor?.connected) return;
+  const inside = floatingAhead(db, actor.id);
+  if (inside) return inside;
   const visit = [...db.ownStationVisit.iter()].find(
       (row) => row.characterId === actor.id && row.stationId === actor.shipId,
     ),
@@ -47,30 +101,7 @@ export function boardingAhead(
   if (!point) return files.files ? { key: "files", ...files } : undefined;
   const [x, y] = point;
   if (!visit)
-    return {
-      key: JSON.stringify([
-        host.stationId,
-        host.revision.toString(),
-        claim.berthId,
-      ]),
-      ...files,
-      ahead: {
-        input: {
-          station: {
-            id: host.stationId,
-            planId: host.planId,
-            planRevision: host.planRevision,
-            factionId: host.factionId,
-          },
-        },
-        at: {
-          deck: stationDockDeck(station.plan),
-          x,
-          y,
-          heading: host.heading,
-        },
-      },
-    };
+    return { ...files, ...stationAhead(host, station, claim.berthId, point) };
   if (left?.instanceId !== shipId) return { key: "files", ...files };
   const begin = Math.hypot(actor.localX - x, actor.localY - y) < NEAR_HATCH_M;
   return {

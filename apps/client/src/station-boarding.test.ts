@@ -23,6 +23,8 @@ function world(o: {
   phase?: string;
   ashore?: readonly number[];
   connected?: boolean;
+  /** Floating here, in the station frame. */
+  floats?: readonly [number, number];
 }) {
   const [localX, localY] = o.ashore ?? [0, 0];
   const claim = { shipId: "wren", stationId: "keystone", berthId: "N2" };
@@ -36,6 +38,19 @@ function world(o: {
         localY,
       },
     ]),
+    ownEvaBody: table(
+      "characterId",
+      o.floats
+        ? [
+            {
+              characterId: "me",
+              systemId: "sol",
+              x: o.floats[0] * Math.cos(0.6) - o.floats[1] * Math.sin(0.6),
+              y: o.floats[0] * Math.sin(0.6) + o.floats[1] * Math.cos(0.6),
+            },
+          ]
+        : [],
+    ),
     ownStationVisit: table(
       "characterId",
       o.ashore
@@ -52,6 +67,9 @@ function world(o: {
         planId: "keystone",
         planRevision: 1,
         factionId: "federation",
+        systemId: "sol",
+        x: 0,
+        y: 0,
         heading: 0.6,
         revision: 7n,
       },
@@ -107,4 +125,17 @@ it("does not take another ship for the one at the berth", () => {
   const ashore = world({ phase: "docked", ashore: doorstep });
   for (const left of [undefined, { ...ship, instanceId: "heron" }])
     expect(boardingAhead(ashore, left)).toEqual({ key: "files", files: true });
+});
+
+it("makes the room behind the nearest hatch ready for somebody who floats there (#772)", () => {
+  const south = berthDoorstep(stationStructure("keystone", 1)!, "EVA-S")!;
+  const near = boardingAhead(world({ floats: [59, 5] }))!;
+  expect(near.files).toBe(true);
+  expect(near.ahead).toMatchObject({
+    input: { station: { id: "keystone" } },
+    at: { deck: 2, x: south[0], y: south[1], heading: 0.6 },
+  });
+  // The same while they drift about.
+  expect(boardingAhead(world({ floats: [62, 0] }))!.key).toBe(near.key);
+  expect(boardingAhead(world({ floats: [59, -60] }))).toBeUndefined();
 });

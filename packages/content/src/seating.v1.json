@@ -162,8 +162,12 @@
       "also": {
         "name": "Medical bed",
         "pose": "sit",
-        "height": 0.42,
+        "height": 0.56,
         "front": 0.17,
+        "rest": {
+          "height": 0.22,
+          "ahead": 0.05
+        },
         "places": [
           [0.26, -0.62, 270],
           [-0.26, -0.62, 90]
