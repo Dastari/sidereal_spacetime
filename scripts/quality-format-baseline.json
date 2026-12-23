@@ -146,7 +146,6 @@
   "scripts/art_library/capture_character_compact.js": "ff55801270d5f96708cc9d4823a57f7fae170d71b3236a7f12909935f2301ec2",
   "scripts/art_library/capture_character_desktop.js": "aa30de06cf0d7622ecb9014ff01aeeb439e9c0bf4f73091e79936f04fa16302b",
   "scripts/art_library/capture_character_final.js": "3bdaf92f157dfa0464e132f081fb3af2bbb0d6de0512cb28680fcc1c109004e6",
-  "scripts/art_library/capture_character_frame_gallery.js": "03f77450c60a05269e4c097c517ac1d8bfdf1fa746b3c6f30111fbcdc310c7ec",
   "scripts/art_library/capture_character_inventory.js": "f0fe2ad3d53d6c169ad04179dc40293f22f0043819d9ceeedd9c352fe3c3158c",
   "scripts/art_library/capture_character_isolated.js": "2b08080d096a108579e2e77fa65f50d682d0833b8f9112b6197acfc157e74775",
   "scripts/art_library/capture_character_refined.js": "577ec3c364de715a5ff0977704dce440eda2e57ab9da53de9aea3bc18eca590d",
