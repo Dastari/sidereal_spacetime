@@ -557,6 +557,7 @@ import * as droneTables from "./drones-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
 import * as factoryBuilding from "./factory-building";
+import * as buildingMetal from "./building-metal";
 import * as factoryLines from "./factory-lines";
 import * as factoryTables from "./factory-line-tables";
 import * as stationWays from "./station-ways";
@@ -4460,6 +4461,11 @@ export const changeFactoryOrder = db.reducer(
   auth.gameAction(alive(factoryLines.changeFactoryOrder), true),
 );
 /** Build and take away pieces of a line in a cargo room, all of them or none (#699). */
+export const ownBuildingMetal = db.view(
+  { name: "own_building_metal", public: true },
+  t.array(factoryTables.buildingMetalProjection),
+  auth.gameView(buildingMetal.ownBuildingMetal),
+);
 export const buildFactoryLine = db.reducer(
   {
     roomId: t.string(),

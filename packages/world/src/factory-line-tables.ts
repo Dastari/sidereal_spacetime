@@ -100,6 +100,16 @@ export const factoryBuild = table(
     paidJson: t.string(),
   },
 );
+/** Metal for building, in the crates of the deck that somebody stands on. */
+export const buildingMetalProjection = t.row("CrateWithMetal", {
+  containerId: t.string().primaryKey(),
+  deckId: t.string(),
+  /** Middle of the crate, in metres of the ship. */
+  x: t.f64(),
+  y: t.f64(),
+  /** `{"iron-ingot":12}` */
+  goodsJson: t.string(),
+});
 /** What a line aboard a ship draws, for the power solve of that ship: a small row,
  * so that the solve never reads the line itself. 0 while the line rests. */
 export const factoryLoad = table(

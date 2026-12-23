@@ -22637,6 +22637,22 @@
           "bytes": 105471
         }
       ]
+    },
+    {
+      "path": "assets/ci/conveyor-stock-r002-lfs.tar.xz",
+      "bytes": 883788,
+      "sha256": "4d16bae39906341f15568f51de6edfe13bf23424d47c88485b2f3bd36bb41c2c",
+      "status": "Belt goods without letters, lighter iron and nickel; CI hydration only",
+      "objects": [
+        {
+          "sha256": "38febfcbdecb88e74c6e9b44e0c4cdd3107f0f4c184cb203678759321722eb0b",
+          "bytes": 3205980
+        },
+        {
+          "sha256": "c4ffca4c80e60a7c3d49ba886438053e40b24426ad361233a1573d7d1cb6054b",
+          "bytes": 3158184
+        }
+      ]
     }
   ]
 }

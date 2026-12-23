@@ -100,8 +100,6 @@ async function buildSmoke(
       .filter((item) => item.definitionId === id)
       .reduce((sum, item) => sum + item.quantity, 0);
   const line = (id: string) => db.visibleFactoryLines.id.find(id)!;
-  const made = (id: string): number =>
-    JSON.parse(line(madeBy).stockJson).goods.stock[id] ?? 0;
 
   // The guns and tools of a new player weigh too much beside a smelter.
   await reducers.claimStarterKit({});
@@ -120,28 +118,27 @@ async function buildSmoke(
     );
   }
 
-  // 24 ingots, then a batch of copper.
-  const smelter = { lineId: madeBy, machineId: "smelter" };
-  await until("24 ingots", () => made("iron-ingot") >= 24);
-  await reducers.changeFactoryOrder({ ...smelter, change: "stop" });
-  await until(
-    "the last batch done",
-    () => !JSON.parse(line(madeBy).stateJson).plants.smelter.job,
-  );
-  await reducers.orderFactoryMachine({
-    ...smelter,
-    productId: "copper-cathode",
-    batches: 1,
-  });
-  operate(
-    "operator_supply_factory_line",
-    `copper-${Date.now()}`,
-    madeBy,
-    "ore",
-    "copper-ore",
-    30,
-  );
-  await until("copper", () => made("copper-cathode") >= 8);
+  // Metal from an operator, as long as no shop sells it.
+  for (const [id, n] of [
+    ["iron-ingot", 24],
+    ["copper-cathode", 8],
+  ] as const)
+    operate(
+      "operator_supply_factory_line",
+      `metal-${id}-${Date.now()}`,
+      madeBy,
+      "goods",
+      id,
+      n,
+    );
+  let ready = false;
+  p.c
+    .subscriptionBuilder()
+    .onApplied(() => (ready = true))
+    .subscribe([tables.ownBuildingMetal]);
+  await wait(() => ready, "metal in the crates");
+  const [seen] = [...db.ownBuildingMetal.iter()];
+  assert(JSON.parse(seen!.goodsJson)["iron-ingot"] >= 24);
 
   const take = async (store: string, id: string, atLeast: number) => {
     const crateId = `${madeBy}/${store}`;

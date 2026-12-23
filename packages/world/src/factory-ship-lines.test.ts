@@ -263,6 +263,31 @@ test("the owner takes ingots and ore; a stranger sees and takes nothing", () => 
   expect(() => take(stranger, "goods")).toThrow();
 });
 
+test("an operator puts metal for building into the crate for what is made", () => {
+  const metal = (definitionId: string, quantity: number) =>
+    operator("operatorSupplyFactoryLine", {
+      lineId: line,
+      storeId: "goods",
+      definitionId,
+      quantity,
+    });
+  metal("iron-ingot", 60);
+  metal("copper-cathode", 8);
+  metal("copper-cathode", 4);
+  expect(crate("goods")).toBe(72);
+  expect(() => metal("alloy-sheet", 1)).toThrow("does not take");
+  const [row] = (worldModule.ownBuildingMetal as any)(
+    world.harness.viewContext(owner.session.auth),
+  );
+  expect(JSON.parse(row.goodsJson)).toEqual({
+    "iron-ingot": 60,
+    "copper-cathode": 12,
+  });
+  supply(20);
+  pass(120_000_000n);
+  expect(crate("goods")).toBeGreaterThan(72);
+});
+
 test("the ship keeps its line: no second one, no refit, no removal with goods in it", () => {
   expect(place).toThrow("already there");
   supply(8);

@@ -140,7 +140,9 @@ const buildLine: KitPage = {
       note: "A whole line fits into this room.",
       status: planned ? "Fits: 1 belt and a crate" : "Choose a piece",
       tone: planned ? "ok" : "idle",
-      price: planned ? "Costs 9 of your 24 iron ingots" : "",
+      price: planned
+        ? "Costs 24 iron ingots (10 carried, 30 in crates here) and 4 copper cathodes (4 carried, 0 in crates here)"
+        : "",
       planned,
       canBuild: planned,
       pending: false,

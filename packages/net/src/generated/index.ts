@@ -271,6 +271,7 @@ import OwnAuthoredFlightFittingsRow from "./own_authored_flight_fittings_table";
 import OwnAuthoredFlightPhysicsRow from "./own_authored_flight_physics_table";
 import OwnAuthoredFlightPowerFittingsRow from "./own_authored_flight_power_fittings_table";
 import OwnAuthoredFlightsRow from "./own_authored_flights_table";
+import OwnBuildingMetalRow from "./own_building_metal_table";
 import OwnCargoCarriersRow from "./own_cargo_carriers_table";
 import OwnCargoGridsRow from "./own_cargo_grids_table";
 import OwnCarriedInventoryRevisionsRow from "./own_carried_inventory_revisions_table";
@@ -548,6 +549,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnAuthoredFlightsRow),
+  ownBuildingMetal: __table({
+    name: 'own_building_metal',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnBuildingMetalRow),
   ownCargoCarriers: __table({
     name: 'own_cargo_carriers',
     indexes: [

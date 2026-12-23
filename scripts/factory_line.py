@@ -3,8 +3,12 @@
 
   factory_line.py place   PLACE_ID [--design keystone-iron]
   factory_line.py supply  PLACE_ID --quantity 1200 [--store ore --item iron-ore]
+  factory_line.py metal   PLACE_ID [--design bastion-iron]
   factory_line.py policy  PLACE_ID --store ore --policy staff_only
   factory_line.py remove  PLACE_ID
+
+metal puts 100 iron ingots and 24 copper cathodes into the crate for what the line makes, enough
+to build two small lines (#699), until a shop sells them.
 
 Designs: keystone-iron for the station, bastion-iron for a ship of the kind fed.l.bastion.
 
@@ -17,10 +21,12 @@ import uuid
 
 from ship_wipe import call, ledger, require_operation_id
 
+BUILDING_METAL = {'iron-ingot': 100, 'copper-cathode': 24}
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('action', choices=('place', 'supply', 'policy', 'remove'))
+    parser.add_argument('action', choices=('place', 'supply', 'metal', 'policy', 'remove'))
     parser.add_argument('place', help='Station id, for example keystone, or ship id')
     parser.add_argument('--design', default='keystone-iron')
     parser.add_argument('--store', default='ore')
@@ -45,6 +51,11 @@ def main(argv=None):
     elif args.action == 'supply':
         call(args.server, args.database, 'operator_supply_factory_line', operation, line, args.store, args.item,
              args.quantity)
+    elif args.action == 'metal':
+        for item, quantity in BUILDING_METAL.items():
+            call(args.server, args.database, 'operator_supply_factory_line', f'{operation}-{item}', line, 'goods',
+                 item, quantity)
+        operation = f'{operation}-{item}'
     elif args.action == 'policy':
         call(args.server, args.database, 'operator_set_factory_crate_policy', operation, line, args.store, args.policy)
     else:

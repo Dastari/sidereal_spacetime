@@ -253,7 +253,7 @@ export function drawBuildLine(
     icon: "check",
     pending,
     disabled: pending || !state.canBuild,
-    description: `${state.status}. ${state.price}`,
+    description: `${state.status.replace(/\.$/, "")}. ${state.price}`,
   });
   if (!wide) return;
   let x = bar.x + 18;

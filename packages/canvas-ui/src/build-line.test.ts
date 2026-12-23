@@ -26,7 +26,7 @@ function open(
     note: "A whole line fits into this room.",
     status: "Fits: 1 belt",
     tone: "ok" as const,
-    price: "Costs 1 of your 5 iron ingots",
+    price: "Costs 1 iron ingot (5 carried, 0 in crates here)",
     planned: true,
     canBuild: true,
     pending: false,

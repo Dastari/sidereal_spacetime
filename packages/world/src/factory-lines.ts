@@ -14,6 +14,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
 import type { Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
@@ -241,6 +242,18 @@ function writeCrate(
       }
     if (change) throw new Error("Line made more than its crate can hold");
   }
+}
+
+/** Take so many of these goods out of a crate that holds them. */
+export function takeFromCrate(
+  ctx: Context,
+  containerId: string,
+  id: string,
+  quantity: number,
+) {
+  const defs = itemDefinitions(ctx);
+  const crate = crateOf(ctx, defs, containerId);
+  writeCrate(ctx, defs, crate, { [id]: quantity }, { [id]: 0 });
 }
 
 // ------------------------------------------------------------------ the state
@@ -1060,7 +1073,9 @@ export function supplyFactoryLine(
         ({ storeId }) => storeId === args.storeId,
       );
       const bin = now.state.bins[args.storeId];
-      if (!store || !bin?.lanes?.flat().includes(args.definitionId))
+      // A crate for what the machines make takes metal for building as well.
+      const takes = bin?.lanes?.flat() ?? FACTORY_GOODS_IDS;
+      if (!store || !bin || !takes.includes(args.definitionId))
         return fail("This crate does not take these goods");
       added = Math.min(
         args.quantity,

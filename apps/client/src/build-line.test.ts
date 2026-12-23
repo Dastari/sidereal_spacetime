@@ -66,15 +66,31 @@ function setup(ingots = 30) {
     ],
   };
   const buildFactoryLine = vi.fn(async (_: object) => {});
+  const unsubscribe = vi.fn();
   const connection = {
     isActive: true,
     db: new Proxy(
       {},
       {
-        get: (_, name: string) => ({ iter: () => (data[name] ?? []).values() }),
+        get: (_, name: string) => ({
+          iter: () => (data[name] ?? []).values(),
+          onInsert() {},
+          onUpdate() {},
+          onDelete() {},
+          removeOnInsert() {},
+          removeOnUpdate() {},
+          removeOnDelete() {},
+        }),
       },
     ),
     reducers: { buildFactoryLine },
+    subscriptionBuilder: () => {
+      const builder = {
+        onApplied: () => builder,
+        subscribe: () => ({ isActive: () => true, unsubscribe }),
+      };
+      return builder;
+    },
   } as unknown as DbConnection;
   const events = new Map<string, (e: object) => void>();
   const listen = {
@@ -175,7 +191,7 @@ it("plans a crate and a belt, and sends exactly that", async () => {
   t.over(true);
   t.point("pointermove", 1.5, 4.5);
   expect(t.said()).toBe(
-    "Fits: 2 belts and a crate. Costs 10 of your 30 iron ingots",
+    "Fits: 2 belts and a crate. Costs 10 iron ingots (30 carried, 0 in crates here)",
   );
   t.paint().get("build-commit")!.run();
   await Promise.resolve();
@@ -193,6 +209,33 @@ it("plans a crate and a belt, and sends exactly that", async () => {
   t.service.dispose();
   expect(t.planLine.mock.lastCall).toEqual([undefined]);
   expect(t.events.size).toBe(0);
+});
+
+it("counts the metal in the crates of this room, after what is carried", () => {
+  const t = setup(5);
+  const crate = (x: number, goodsJson: string) => ({
+    containerId: String(x),
+    deckId: "deck",
+    x,
+    y: room.y0 + 1,
+    goodsJson,
+  });
+  t.data.ownBuildingMetal = [
+    crate(room.x0 + 1, '{"iron-ingot":4}'),
+    crate(room.x0 - 9, '{"iron-ingot":90}'),
+  ];
+  t.paint().get("build-tool-belt")!.run();
+  t.drag([1.5, 2.5], [1.5, 10.5]);
+  t.over(true);
+  t.point("pointermove", 1.5, 4.5);
+  expect(t.said()).toBe(
+    "Fits: 9 belts. Costs 9 iron ingots (5 carried, 4 in crates here)",
+  );
+  t.over(false);
+  t.drag([2.5, 2.5]);
+  t.over(true);
+  t.point("pointermove", 1.5, 4.5);
+  expect(t.said()).toContain("You need 1 iron ingot more");
 });
 
 it("says what is missing and what cannot be, and sends neither", () => {

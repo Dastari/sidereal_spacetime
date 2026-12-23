@@ -1354,6 +1354,15 @@ export const CouchSeat = __t.object("CouchSeat", {
 });
 export type CouchSeat = __Infer<typeof CouchSeat>;
 
+export const CrateWithMetal = __t.object("CrateWithMetal", {
+  containerId: __t.string(),
+  deckId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  goodsJson: __t.string(),
+});
+export type CrateWithMetal = __Infer<typeof CrateWithMetal>;
+
 export const CrewPresentation = __t.object("CrewPresentation", {
   characterId: __t.string(),
   shipId: __t.string(),
@@ -2341,6 +2350,9 @@ export type OwnAuthoredFlightPowerFittings = __Infer<typeof OwnAuthoredFlightPow
 
 export const OwnAuthoredFlights = __t.object("OwnAuthoredFlights", {});
 export type OwnAuthoredFlights = __Infer<typeof OwnAuthoredFlights>;
+
+export const OwnBuildingMetal = __t.object("OwnBuildingMetal", {});
+export type OwnBuildingMetal = __Infer<typeof OwnBuildingMetal>;
 
 export const OwnCargoCarriers = __t.object("OwnCargoCarriers", {});
 export type OwnCargoCarriers = __Infer<typeof OwnCargoCarriers>;

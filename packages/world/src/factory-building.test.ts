@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { Bill } from "@sidereal/content/industry-core";
 import { prefabById } from "@sidereal/content/prefabs";
 import { buildRooms, type BuildEdit } from "@sidereal/sim/factory-build";
+import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import * as worldModule from "./index";
 import { LINE_ABOARD } from "./factory-floor-space";
@@ -113,6 +114,73 @@ function pass(micros: bigint) {
       });
   world.stepWorldTicks(21);
 }
+/** A stack out of the pack into a crate, from in front of it. */
+function stow(definitionId: string, containerId: string) {
+  const scope = db().inventoryContainerScope.containerId.find(containerId)!;
+  const stack = [...db().inventoryItem.by_character.filter(owner.id)].find(
+    (item) => item.definitionId === definitionId,
+  )!;
+  const from = db().inventoryContainerScope.containerId.find(
+    stack.containerId,
+  )!;
+  const row = db().inventoryContainer.id.find(containerId)!;
+  const inside = [
+    ...db().inventoryItemMembership.by_container.filter(containerId),
+  ].length;
+  put(owner, scope.accessX, scope.accessY);
+  as(owner, "transferScopedCargoItem", {
+    operationId: op(),
+    itemId: stack.id,
+    sourceContainerId: stack.containerId,
+    destinationContainerId: containerId,
+    x: inside % row.width,
+    y: Math.floor(inside / row.width),
+    rotated: false,
+    expectedItemRevision: db().inventoryItemMembership.itemId.find(stack.id)!
+      .revision,
+    expectedSourceRevision: from.revision,
+    expectedDestinationRevision: scope.revision,
+    expectedCharacterRevision: revision(owner),
+  });
+}
+/** A cargo crate of the player on the deck, at a place in metres of the ship. */
+function deckCrate(at: [number, number]) {
+  const [x, y] = shipToPlanMetres(prefabById("fed.l.bastion")!)(at);
+  const known = new Set(
+    [...db().shipCargoContainer.by_ship.filter(shipId)].map(({ id }) => id),
+  );
+  for (let i = 0; ; i++)
+    try {
+      as(owner, "placeCargoContainer", {
+        shipId,
+        deckId: db().constructionInstance.id.find(shipId)!.spawnDeckId,
+        sizeClass: "cargo-crate-small",
+        x: Math.floor(x) - (i % 3),
+        y: Math.floor(y) - Math.floor(i / 3),
+        quarterTurns: 0,
+        label: "",
+        expectedRevision: db().ship.id.find(shipId)!.revision,
+        operationId: op(),
+      });
+      break;
+    } catch (error) {
+      if (i > 20) throw error;
+    }
+  return [...db().shipCargoContainer.by_ship.filter(shipId)].find(
+    ({ id }) => !known.has(id),
+  )!.id;
+}
+const holds = (containerId: string) =>
+  [...db().inventoryItemMembership.by_container.filter(containerId)].reduce(
+    (n, { itemId }) => n + (db().inventoryItem.id.find(itemId)!.quantity ?? 1),
+    0,
+  );
+const metalSeenBy = ({ session }: Player) =>
+  (
+    (worldModule.ownBuildingMetal as any)(
+      world.harness.viewContext(session.auth),
+    ) as { containerId: string; goodsJson: string }[]
+  ).map(({ containerId, goodsJson }) => [containerId, JSON.parse(goodsJson)]);
 const SMELTER: BuildEdit = { do: "smelter", x: 1.5, y: 5.5, turns: 1 };
 const ORE: BuildEdit[] = [
   { do: "crate", x: 2, y: 2, turns: 1 },
@@ -282,35 +350,72 @@ test("a crate with goods in it stays, and an old picture of the line is refused"
     ...db().factoryStore.by_line.filter(lineRow()!.id),
   ][0]!;
   expect(() => build(GOODS, owner, { seenJson: "" })).toThrow("changed");
-  const scope = db().inventoryContainerScope.containerId.find(containerId)!;
   give(owner, { "iron-ore": 4 });
-  const stack = [...db().inventoryItem.by_character.filter(owner.id)].find(
-    ({ definitionId }) => definitionId === "iron-ore",
-  )!;
-  const from = db().inventoryContainerScope.containerId.find(
-    stack.containerId,
-  )!;
-  put(owner, scope.accessX, scope.accessY);
-  as(owner, "transferScopedCargoItem", {
-    operationId: op(),
-    itemId: stack.id,
-    sourceContainerId: stack.containerId,
-    destinationContainerId: containerId,
-    x: 0,
-    y: 0,
-    rotated: false,
-    expectedItemRevision: db().inventoryItemMembership.itemId.find(stack.id)!
-      .revision,
-    expectedSourceRevision: from.revision,
-    expectedDestinationRevision: scope.revision,
-    expectedCharacterRevision: revision(owner),
-  });
+  stow("iron-ore", containerId);
   expect(() => build([{ do: "take", x: 2, y: 2 }])).toThrow(
     "Take the goods out of the crate",
   );
   // The belts beside it may go.
   build([{ do: "take", x: 1, y: 3 }]);
   expect(carried(owner)).toEqual({ "iron-ingot": 2 });
+});
+
+test("crates in the room pay for what the pack does not hold", () => {
+  strip(owner);
+  const [door] = buildRooms(
+    prefabById("fed.l.bastion")!,
+    prefabComponentCatalogFor("ship-components-v1@4"),
+  ).find(({ id }) => id === ROOM)!.doors;
+  const enter = () =>
+    put(owner, (door!.x0 + door!.x1) / 2, (door!.y0 + door!.y1) / 2);
+  const here = deckCrate([9, 1]);
+  const next = deckCrate([-8, 1]);
+  for (const [id, crate] of [
+    ["iron-ingot", here],
+    ["iron-ingot", here],
+    ["copper-cathode", here],
+    ["iron-ingot", next],
+  ] as const) {
+    give(owner, { [id]: 10 });
+    stow(id, crate);
+  }
+  expect(new Map(metalSeenBy(owner) as [string, Bill][])).toEqual(
+    new Map([
+      [here, { "iron-ingot": 20, "copper-cathode": 10 }],
+      [next, { "iron-ingot": 10 }],
+    ]),
+  );
+
+  // Carried metal goes first: 5 of 16, then 11 out of the crate.
+  give(owner, { "iron-ingot": 5 });
+  enter();
+  build([SMELTER]);
+  expect([carried(owner), holds(here), holds(next)]).toEqual([{}, 15, 10]);
+  // 9 iron ingots are left here. The crate in the other wing does not count.
+  expect(() => build([...ORE, ...GOODS])).toThrow("You need 9 iron ingots");
+  expect([holds(here), holds(next)]).toEqual([15, 10]);
+
+  // A crate of the line itself pays too, and the line knows what is left in it.
+  give(owner, { "iron-ingot": 2 });
+  build(ORE);
+  expect([carried(owner), holds(here)]).toEqual([{}, 8]);
+  const { containerId } = [
+    ...db().factoryStore.by_line.filter(lineRow()!.id),
+  ][0]!;
+  give(owner, { "iron-ingot": 10 });
+  stow("iron-ingot", containerId);
+  enter();
+  build([{ do: "belt", from: [1, 6], to: [1, 9] }]);
+  expect(holds(here) + holds(containerId)).toBe(15);
+  pass(1_000_000n);
+  const run = db().factoryRun.lineId.find(lineRow()!.id)!;
+  expect(run.stockJson.match(/"iron-ingot":(\d+)/)?.[1] ?? "0").toBe(
+    String(holds(containerId)),
+  );
+
+  const session = world.connectDevPlayer("metal-stranger");
+  const { characterId } = world.enterPlayer(session, "Stranger");
+  expect(metalSeenBy({ session, id: characterId })).toEqual([]);
 });
 
 test("only in the room, on free floor, and never by a stranger", () => {

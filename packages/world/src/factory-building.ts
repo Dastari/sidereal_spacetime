@@ -33,6 +33,7 @@ import {
   handTake,
 } from "@sidereal/sim/factory-orders";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import { payFromCrates } from "./building-metal";
 import { canAccessShipCargo } from "./cargo-containers";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
@@ -231,15 +232,13 @@ export function buildFactoryLine(
     for (const { id, kind } of added) paid[id] = BUILD_PRICES[kind];
     const lost = Object.keys(goods).find((id) => !isInventoryItem(id));
     if (lost) fail("Stop its order and let the machine run empty first");
-    changePack(
-      ctx,
-      a,
-      addBills([
-        ...back,
-        ...added.map(({ kind }) => minus(BUILD_PRICES[kind])),
-      ]),
-      "factory-building",
-    );
+    const change = addBills([
+      ...back,
+      ...added.map(({ kind }) => minus(BUILD_PRICES[kind])),
+    ]);
+    // Carried metal first, then the crates in this room.
+    const left = payFromCrates(ctx, a, room, deckId, change);
+    changePack(ctx, a, left, "factory-building");
     if (
       !layout.pieces.length &&
       !layout.machines.length &&

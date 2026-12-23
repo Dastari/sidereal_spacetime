@@ -1,6 +1,6 @@
-"""Small belt models of raw and refined stock, draft r001.
+"""Small belt models of raw and refined stock, draft r002.
 
-    blender -b -t 2 --python-exit-code 1 -P scripts/art_library/conveyor/stock_r001.py -- part/parts
+    blender -b -t 2 --python-exit-code 1 -P scripts/art_library/conveyor/stock_r002.py -- part/parts
 
 Reduces the industry r002 stock models to one mesh with vertex colours each, scaled
 to fit a belt slot. `part/parts` builds a share of the list into its own file, so
@@ -14,7 +14,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 ROOT = Path.cwd() / "assets/art-library"
-OUT = ROOT / "conveyor/r001"
+OUT = ROOT / "conveyor/r002"
 FIT = 0.36
 HEIGHT = 0.34
 TRIANGLES = 520
@@ -45,6 +45,10 @@ STACKED = {
 stainless-steel titanium-alloy alnico tungsten-steel duralumin copper-nickel cobalt-superalloy voidsteel
 aetherium-alloy gravimetal phase-nickel sunforged-alloy neutronium-laminate copper-cathode""".split()
 }
+# As light as the pictures in the inventory; the castings themselves are darker.
+BRIGHT = {"iron-ingot": (0.36, 0.40, 0.45), "nickel-ingot": (0.62, 0.57, 0.45)}
+# Punched letters are far too small to read on a belt, so they take the colour of the metal.
+LETTERS = "Punch oxide"
 part, parts = (int(n) for n in sys.argv[sys.argv.index("--") + 1].split("/"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 paint = bpy.data.materials.new("stock")
@@ -89,9 +93,16 @@ for name in IDS[part::parts]:
         o.data.transform(world)
         o.matrix_world = Matrix()
         layer = o.data.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+        skin = next(
+            (i for i, m in enumerate(o.data.materials) if not m.name.startswith(LETTERS)), 0
+        )
         for p in o.data.polygons:
-            node = o.data.materials[p.material_index].node_tree.nodes["Principled BSDF"]
+            letter = o.data.materials[p.material_index].name.startswith(LETTERS)
+            material = o.data.materials[skin if letter else p.material_index]
+            node = material.node_tree.nodes["Principled BSDF"]
             rgb = paint_of(node)
+            if name in BRIGHT and "assay" not in material.name:
+                rgb = Vector(BRIGHT[name])
             # Dark metals keep their hue but must stand off the dark belt.
             if name in STACKED and 0.08 < max(rgb) < 0.32:
                 rgb = rgb * (0.32 / max(rgb))

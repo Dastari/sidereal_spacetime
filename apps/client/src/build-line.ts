@@ -13,7 +13,7 @@ import type { Heading } from "@sidereal/content/conveyor";
 import type { Bill } from "@sidereal/content/industry-core";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import type { StationPoint } from "@sidereal/content/station-plan";
-import type { DbConnection } from "@sidereal/net";
+import { tables, type DbConnection } from "@sidereal/net";
 import type { LinePlan } from "@sidereal/render";
 import { planRun, type FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
@@ -158,11 +158,13 @@ function alone(edit: BuildEdit): Partial<FactoryLayout> {
 }
 
 type Mine = readonly { definitionId: string; quantity: number }[];
-/** What the plan costs, against what the player carries. */
+/** What the plan costs, against what the player carries and what lies in the
+ * crates of this room. Carried metal is used first. */
 export function priceOf(
   draft: BuildDraft,
   paid: Record<string, Bill>,
   mine: Mine,
+  crates: Bill = {},
 ) {
   const back = addBills(draft.removed.map((id) => paid[id] ?? {}));
   const due: Bill = {};
@@ -180,10 +182,13 @@ export function priceOf(
       .filter(({ definitionId }) => definitionId === id)
       .reduce((sum, { quantity }) => sum + quantity, 0);
   const missing: Bill = {};
-  for (const [id, n] of Object.entries(due))
-    if (carried(id) < n) missing[id] = n - carried(id);
+  for (const [id, n] of Object.entries(due)) {
+    const short = n - carried(id) - (crates[id] ?? 0);
+    if (short > 0) missing[id] = short;
+  }
   const costs = Object.entries(due).map(
-    ([id, n]) => `${n} of your ${carried(id)} ${goodsName(id, 2)}`,
+    ([id, n]) =>
+      `${n} ${goodsName(id, n)} (${carried(id)} carried, ${crates[id] ?? 0} in crates here)`,
   );
   const text = [
     costs.length ? "Costs " + costs.join(" and ") : "",
@@ -483,7 +488,16 @@ export function openBuildLineService(
     const { draft, hover, problem, plan } = planned(now);
     show(plan);
     const { added, removed } = draft!;
-    const price = priceOf(draft!, now.paid, carriedStacks(db));
+    const price = priceOf(
+      draft!,
+      now.paid,
+      carriedStacks(db),
+      addBills(
+        [...db.ownBuildingMetal.iter()]
+          .filter((c) => c.deckId === now.deckId && inBox(now.room, c.x, c.y))
+          .map((c) => JSON.parse(c.goodsJson) as Bill),
+      ),
+    );
     const wants = [
       added.length ? piecesText(added.map(({ kind }) => kind)) : "",
       removed.length
@@ -597,6 +611,17 @@ export function openBuildLineService(
     else return;
     stop(e);
   };
+  // Asked for only while the window is open: the server looks into every crate.
+  const metal = connection
+    .subscriptionBuilder()
+    .onApplied(() => {
+      if (disposed) metal.unsubscribe();
+      else invalidate();
+    })
+    .subscribe([tables.ownBuildingMetal]);
+  db.ownBuildingMetal.onInsert(invalidate);
+  db.ownBuildingMetal.onUpdate(invalidate);
+  db.ownBuildingMetal.onDelete(invalidate);
   canvas.addEventListener("pointerdown", down, true);
   canvas.addEventListener("pointermove", move, true);
   canvas.addEventListener("pointerup", up, true);
@@ -608,6 +633,10 @@ export function openBuildLineService(
     display: createBuildLineView(state, close),
     dispose() {
       disposed = true;
+      if (metal.isActive()) metal.unsubscribe();
+      db.ownBuildingMetal.removeOnInsert(invalidate);
+      db.ownBuildingMetal.removeOnUpdate(invalidate);
+      db.ownBuildingMetal.removeOnDelete(invalidate);
       lost();
       canvas.removeEventListener("pointerdown", down, true);
       canvas.removeEventListener("pointermove", move, true);
