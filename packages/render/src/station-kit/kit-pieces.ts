@@ -65,6 +65,7 @@ type Kinds =
   | "roofEdge"
   | "front"
   | "pylon"
+  | "gunPlatform"
   | "roofItem"
   | "cargoBay";
 
@@ -76,8 +77,10 @@ export const KIT_ROOF_ITEMS: Readonly<Record<string, string>> = {
   "radar-array.xxl": "roof.equip.radar.xxl",
   "relay-beacon.xxl": "roof.equip.beacon.xxl",
 };
-/** Where the arm leaves the platform of a pylon, and the length of its piece. */
-const PYLON_ARM = { from: 3, step: 1.8 } as const;
+/** Platforms that stand off the hull: where the arm leaves them. */
+const PLATFORMS = { "platform.pylon": 3, "platform.gun": 5.3 } as const,
+  /** Length of one piece of an arm. */
+  ARM_STEP_M = 1.8;
 /** Walls whose lower plates, bare metal in the kit file, wear the colour of the
  * faction's frames: where the plates stand, and how light the paint is. */
 const PAINTED = /^face\.(wall|low|window|glass)\./;
@@ -282,6 +285,25 @@ export function stationKitPieces(
       x += width(letter);
     }
   };
+  function platform(
+    sink: StationSink,
+    id: keyof typeof PLATFORMS,
+    armM: number,
+  ) {
+    const lod = options.hullLod,
+      from = PLATFORMS[id],
+      // From under the rim to a little way into the wall.
+      length = armM - from + 0.3,
+      count = Math.max(1, Math.round(length / ARM_STEP_M)),
+      step = length / count;
+    kit.stamp(sink, id, 0, 0, 0, 0, { lod });
+    for (let i = 0; i < count; i++)
+      kit.stamp(sink, `${id}.arm`, 0, from + i * step, 0, 0, {
+        lod,
+        stretch: [1, step / ARM_STEP_M, 1],
+      });
+  }
+
   return {
     floor(sink, spec) {
       const { w, d, bay, seed, style, walls = [], street } = spec,
@@ -488,24 +510,8 @@ export function stationKitPieces(
       const id = KIT_ROOF_ITEMS[component];
       if (id) kit.stamp(sink, id, 0, 0, 0, 0, { lod: options.hullLod });
     },
-    pylon(sink, { armM }) {
-      const lod = options.hullLod;
-      // From under the rim to a little way into the wall.
-      const length = armM - PYLON_ARM.from + 0.3,
-        count = Math.max(1, Math.round(length / PYLON_ARM.step)),
-        step = length / count;
-      kit.stamp(sink, "platform.pylon", 0, 0, 0, 0, { lod });
-      for (let i = 0; i < count; i++)
-        kit.stamp(
-          sink,
-          "platform.pylon.arm",
-          0,
-          PYLON_ARM.from + i * step,
-          0,
-          0,
-          { lod, stretch: [1, step / PYLON_ARM.step, 1] },
-        );
-    },
+    pylon: (sink, { armM }) => platform(sink, "platform.pylon", armM),
+    gunPlatform: (sink, { armM }) => platform(sink, "platform.gun", armM),
     /** Outside of a glass wall: tall panes, a rib where two groups meet. */
     hullGlass(sink, { length, part, seed }) {
       for (const { id, at, stretch } of glassRun(length, seed))
