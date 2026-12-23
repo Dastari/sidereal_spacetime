@@ -4,6 +4,7 @@
  * whole room. Nothing here knows what a piece is.
  */
 import type { Scene } from "@babylonjs/core/scene";
+import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 
@@ -104,6 +105,8 @@ const softened = (light: number) => {
   const room = to - from;
   return (from + room * (1 - Math.exp((from - light) / room))) / light;
 };
+/** Long walls, floors and roofs are cut into meshes of about this length. */
+export const STATION_PART_M = 24;
 /** A lamp lights nothing beyond this distance, metres. */
 const LAMP_REACH_M = 8;
 const LAMP_GAIN = 0.34;
@@ -125,6 +128,12 @@ export interface StationGeometry extends StationSink {
   /** Vertex colours as they stand, four numbers each. */
   shades(): readonly number[];
   build(name: string, scene: Scene): Mesh | undefined;
+  /**
+   * The same picture in meshes of about `STATION_PART_M` each way, so the
+   * camera leaves out what is far from the view. `turn` is the direction of the
+   * cuts, radians. The first mesh has the plain name, the others `name#1`...
+   */
+  buildParts(name: string, scene: Scene, turn?: number): Mesh[];
 }
 
 /** `palette` is the row of the paint table: one row for each district. */
@@ -137,6 +146,85 @@ export function createStationGeometry(palette: number): StationGeometry {
     indices: number[] = [],
     lamps: StationLamp[] = [],
     glows: StationGlow[] = [];
+
+  /** One mesh of some of the triangles, with only the corners they use. */
+  function meshOf(name: string, scene: Scene, part: readonly number[]) {
+    if (!part.length) return undefined;
+    const at = new Map<number, number>(),
+      index = part.map((corner) => {
+        let own = at.get(corner);
+        if (own === undefined) at.set(corner, (own = at.size));
+        return own;
+      }),
+      pick = (from: readonly number[], size: number) => {
+        const out = new Float32Array(at.size * size);
+        for (const [corner, own] of at)
+          for (let k = 0; k < size; k++)
+            out[own * size + k] = from[corner * size + k]!;
+        return out;
+      };
+    const mesh = new Mesh(name, scene),
+      data = new VertexData();
+    data.positions = pick(positions, 3);
+    data.normals = pick(normals, 3);
+    data.uvs = pick(uvs, 2);
+    // The second UV set picks the paint: column is the slot, row the district.
+    data.uvs2 = pick(paints, 2).map(
+      (value, i) =>
+        (value + 0.5) /
+        (i % 2 ? STATION_PALETTE_ROWS : STATION_PALETTE_COLUMNS),
+    );
+    data.colors = pick(colors, 4);
+    data.indices =
+      at.size < 65_536 ? new Uint16Array(index) : new Uint32Array(index);
+    data.applyToMesh(mesh);
+    mesh.isPickable = false;
+    // By its box, not only by its sphere: the sphere round a long low wall
+    // reaches far into views that show none of it.
+    mesh.cullingStrategy = AbstractMesh.CULLINGSTRATEGY_STANDARD;
+    return mesh;
+  }
+  /** The triangles by where their middle is, in a frame turned by `turn`. */
+  function partsOf(turn: number) {
+    const c = Math.cos(turn),
+      s = Math.sin(turn),
+      middles: [number, number][] = [];
+    const least = [Infinity, Infinity],
+      most = [-Infinity, -Infinity];
+    for (let i = 0; i < indices.length; i += 3) {
+      let x = 0,
+        y = 0;
+      for (let k = i; k < i + 3; k++) {
+        x += positions[indices[k]! * 3]! / 3;
+        y -= positions[indices[k]! * 3 + 2]! / 3;
+      }
+      const at: [number, number] = [x * c + y * s, y * c - x * s];
+      middles.push(at);
+      for (const k of [0, 1] as const) {
+        least[k] = Math.min(least[k]!, at[k]);
+        most[k] = Math.max(most[k]!, at[k]);
+      }
+    }
+    const steps = [0, 1].map((k) =>
+        Math.max(1, Math.round((most[k]! - least[k]!) / STATION_PART_M)),
+      ),
+      parts = new Map<number, number[]>();
+    middles.forEach((at, i) => {
+      const [u, v] = [0, 1].map((k) =>
+          Math.min(
+            steps[k]! - 1,
+            Math.floor(
+              ((at[k]! - least[k]!) / (most[k]! - least[k]! || 1)) * steps[k]!,
+            ),
+          ),
+        ),
+        key = v! * steps[0]! + u!;
+      let part = parts.get(key);
+      if (!part) parts.set(key, (part = []));
+      part.push(indices[i * 3]!, indices[i * 3 + 1]!, indices[i * 3 + 2]!);
+    });
+    return [...parts].sort(([a], [b]) => a - b).map(([, part]) => part);
+  }
 
   function sink(ox: number, oy: number, oz: number, turn: number): StationSink {
     const c = Math.cos(turn),
@@ -403,29 +491,11 @@ export function createStationGeometry(palette: number): StationGeometry {
         for (let k = 0; k < 3; k++) colors[(v / 3) * 4 + k]! *= sum[k]! * soft;
       }
     },
-    build(name, scene) {
-      if (!indices.length) return undefined;
-      const mesh = new Mesh(name, scene),
-        data = new VertexData();
-      data.positions = new Float32Array(positions);
-      data.normals = new Float32Array(normals);
-      data.uvs = new Float32Array(uvs);
-      // The second UV set picks the paint: column is the slot, row the district.
-      data.uvs2 = new Float32Array(
-        paints.map(
-          (value, i) =>
-            (value + 0.5) /
-            (i % 2 ? STATION_PALETTE_ROWS : STATION_PALETTE_COLUMNS),
-        ),
+    build: (name, scene) => meshOf(name, scene, indices),
+    buildParts(name, scene, turn = 0) {
+      return partsOf(turn).map((part, i) =>
+        meshOf(i ? `${name}#${i}` : name, scene, part)!,
       );
-      data.colors = new Float32Array(colors);
-      data.indices =
-        positions.length / 3 < 65_536
-          ? new Uint16Array(indices)
-          : new Uint32Array(indices);
-      data.applyToMesh(mesh);
-      mesh.isPickable = false;
-      return mesh;
     },
   };
 }

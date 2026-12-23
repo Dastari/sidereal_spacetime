@@ -285,6 +285,78 @@ test("a medkit heals after 2 s, is used up only then, and the next waits 20 s", 
   expect(f.db.medkitUse.characterId.find("me").itemId).toBe("kit2");
 });
 
+test.each([
+  ["medkit-ampoule", 25, 1n, 10n],
+  ["medkit", 50, 2n, 20n],
+  ["medkit-cuff", 75, 3n, 30n],
+] as const)(
+  "%s restores %i health after its own use time and wait",
+  (kind, heal, use, wait) => {
+    const f = fixture(10);
+    const kit = f.db.inventoryItem.id.find("kit");
+    f.db.inventoryItem.id.update({ ...kit, definitionId: kind });
+    f.use();
+    f.tick((100n + use) * S - 1n);
+    expect(f.health()).toBe(10);
+    f.tick((100n + use) * S);
+    expect(f.health()).toBe(10 + heal);
+    expect(f.db.inventoryItem.id.find("kit")).toBeUndefined();
+    expect(ownMedkitView(f.ctx)[0]).toMatchObject({
+      readyMicros: (100n + use + wait) * S,
+      outcome: "healed",
+      healed: heal,
+    });
+  },
+);
+
+test("one wait covers every kind, and a smaller kit cannot shorten it", () => {
+  const f = fixture(10);
+  const become = (id: string, definitionId: string) =>
+    f.db.inventoryItem.id.update({
+      ...f.db.inventoryItem.id.find(id),
+      definitionId,
+    });
+  become("kit", "medkit-cuff");
+  become("kit2", "medkit-ampoule");
+  f.use();
+  f.tick(103n * S);
+  expect(f.health()).toBe(85);
+  f.at(114n * S); // the ampoule's own 10 s would be over
+  expect(() => f.use("kit2")).toThrow("Next medkit in 19 s");
+  f.at(133n * S);
+  f.patch("characterVitals", {
+    health: 10,
+    lastDamageMicros: 133n * S,
+    checkpointMicros: 133n * S,
+  });
+  f.use("kit2");
+  f.tick(134n * S);
+  expect(f.health()).toBe(35);
+  // now the ampoule was used last, so its wait counts
+  expect(ownMedkitView(f.ctx)[0]!.readyMicros).toBe(144n * S);
+});
+
+test("no kind starts at full health, and none is spent by dying during its use", () => {
+  for (const kind of ["medkit-ampoule", "medkit-cuff"]) {
+    const full = fixture(100);
+    const set = (f: typeof full) =>
+      f.db.inventoryItem.id.update({
+        ...f.db.inventoryItem.id.find("kit"),
+        definitionId: kind,
+      });
+    set(full);
+    expect(() => full.use()).toThrow("Health is already full");
+    const f = fixture(40);
+    set(f);
+    f.use();
+    f.patch("characterVitals", { state: "dead", health: 0 });
+    f.tick(103n * S);
+    expect(f.outcome()).toBe("died");
+    expect(f.db.inventoryItem.id.find("kit")).toBeDefined();
+    expect(ownMedkitView(f.ctx)[0]!.readyMicros).toBe(0n);
+  }
+});
+
 test("a hit during use neither stops nor delays the heal", () => {
   const f = fixture();
   f.use();

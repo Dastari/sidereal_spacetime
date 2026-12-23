@@ -120,6 +120,25 @@ function clearMotion(
   const actor = ctx.db.character.id.find(characterId);
   if (actor?.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
 }
+/** The last message accepted under a lease. While somebody steers, only their `input` row counts it
+ * (#558); the lease and the cursor hold the number from when the lease began. */
+function lastSequence(
+  ctx: Pick<InputControlContext, "db">,
+  lease: InputControlLease,
+) {
+  const sequence = ctx.db.input.characterId.find(lease.characterId)?.sequence;
+  return sequence !== undefined && sequence > lease.sequence
+    ? sequence
+    : lease.sequence;
+}
+/** Before a lease ends: its connection keeps the number, so an old message stays old. */
+function park(ctx: Pick<InputControlContext, "db">, lease: InputControlLease) {
+  const cursors = ctx.db.inputControlCursor.connectionId,
+    cursor = cursors.find(lease.connectionId),
+    sequence = lastSequence(ctx, lease);
+  if (cursor && same(cursor.owner, lease.owner) && cursor.sequence < sequence)
+    cursors.update({ ...cursor, sequence });
+}
 /** Explicit focus/user intent only; idle setIntent must never call this. */
 export function claimInputControl(ctx: InputControlContext): InputControlLease {
   const actor = caller(ctx);
@@ -131,7 +150,10 @@ export function claimInputControl(ctx: InputControlContext): InputControlLease {
     same(prior.owner, ctx.sender) &&
     prior.connectionId === connectionId
   )
-    return prior;
+    return { ...prior, sequence: lastSequence(ctx, prior) };
+  if (prior) park(ctx, prior);
+  for (const held of ctx.db.inputControl.by_connection.filter(connectionId))
+    park(ctx, held);
   const cursor = ctx.db.inputControlCursor.connectionId.find(connectionId);
   if (cursor && !same(cursor.owner, ctx.sender))
     throw new SenderError("Connection character changed; reconnect required");
@@ -181,7 +203,7 @@ export function canRecordInput(
     same(actor.owner, ctx.sender) &&
     same(lease.owner, ctx.sender) &&
     lease.connectionId === connectionId &&
-    sequence > lease.sequence &&
+    sequence > lastSequence(ctx, lease) &&
     live(ctx, ctx.sender, connectionId)
   );
 }
@@ -193,12 +215,12 @@ export function recordInput(
   sequence: bigint,
 ): boolean {
   if (!canRecordInput(ctx, characterId, sequence)) return false;
-  const updated = {
-    ...ctx.db.inputControl.characterId.find(characterId)!,
-    sequence,
-  };
-  ctx.db.inputControl.characterId.update(updated);
-  ctx.db.inputControlCursor.connectionId.update(updated);
+  const motion = ctx.db.input.characterId.find(characterId);
+  if (motion) ctx.db.input.characterId.update({ ...motion, sequence });
+  else {
+    const lease = ctx.db.inputControl.characterId.find(characterId)!;
+    ctx.db.inputControl.characterId.update({ ...lease, sequence });
+  }
   return true;
 }
 /** Release any input-control lease held for a specific character (used on character switch). */
@@ -208,6 +230,7 @@ export function releaseInputControlForCharacter(
 ): boolean {
   const lease = ctx.db.inputControl?.characterId?.find(characterId);
   if (!lease) return false;
+  park(ctx, lease);
   ctx.db.inputControl.characterId.delete(characterId);
   clearMotion(ctx as InputControlContext, characterId);
   return true;
@@ -219,6 +242,7 @@ export function releaseInputControl(ctx: InputControlContext): number {
   let released = 0;
   for (const lease of ctx.db.inputControl.by_connection.filter(connectionId)) {
     if (!same(lease.owner, ctx.sender)) continue;
+    park(ctx, lease);
     ctx.db.inputControl.characterId.delete(lease.characterId);
     clearMotion(ctx, lease.characterId);
     released++;
@@ -251,6 +275,7 @@ export function consumeInputControl(
     live(ctx, lease.owner, lease.connectionId)
   )
     return true;
+  park(ctx, lease);
   ctx.db.inputControl.characterId.delete(characterId);
   clearMotion(ctx, characterId);
   return false;
