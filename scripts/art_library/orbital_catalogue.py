@@ -293,6 +293,11 @@ def classify(path, crew):
             return "Crew", category, title + (" · " + variant if variant else "")
         if revision in ("military-guns-r001", "military-guns-r002"):
             return "Equipment", "Firearms", name
+        if revision == "gun-looks-r001":
+            gun, mark = name.rsplit(" mk", 1)
+            return "Equipment", "Firearms", f"{gun} · Mk {mark}"
+        if revision == "displays":
+            return "Interiors", "Racks and stands", name
         if revision == "legendary-guns-r001":
             code, title = stem.split("_")[1:]
             return "Equipment", "Firearms", f"{code.upper()} {title.title()}"
@@ -304,20 +309,21 @@ def classify(path, crew):
             return "Equipment", "Field equipment", name
         if revision == "items":
             return "Equipment", "Effects" if parent == "fx" else "Field equipment", name
-        return (
-            "Crew",
-            {
-                "components": "Character components",
-                "armor-v1": "Armor modules",
-                "heads": "Heads and accessories",
-                "refit-r002": "Refit clothing",
-                "eva-pack-r001": "Armor",
-                "visors-r001": "Headwear",
-                "medical-r001": "Medic clothing",
-                "medical-r002": "Medic clothing",
-            }.get(revision, "Character rigs"),
-            name,
-        )
+        category = {
+            "components": "Character components",
+            "armor-v1": "Armor modules",
+            "heads": "Heads and accessories",
+            "refit-r002": "Refit clothing",
+            "eva-pack-r001": "Armor",
+            "visors-r001": "Headwear",
+            "medical-r001": "Medic clothing",
+            "medical-r002": "Medic clothing",
+            "voxel": "Character rigs",
+        }.get(revision)
+        # No catch-all: 93 guns and six racks once went to "Character rigs" unseen.
+        if not category:
+            raise ValueError(f"Unclassified asset {path}")
+        return "Crew", category, name
     if family == "ship-study":
         if revision == "template-authored-r001":
             category = {
@@ -481,6 +487,8 @@ def icon_path(path, crew):
             return icon
     if path.parent.as_posix() in ("crew/military-guns-r001/items", "crew/military-guns-r002/items", "crew/legendary-guns-r001/items", "crew/faction-uniques-r001/items"):
         return f"{path.parent.parent.as_posix()}/icons/{path.stem.replace('_', '-')}.png"
+    if path.parent.as_posix() == "crew/gun-looks-r001/items":
+        return f"crew/gun-looks-r001/icons/{path.stem.replace('_', '-')}.webp"
     if path.parent.as_posix() == FIELD + "/field":
         return f"{FIELD}/icons/{path.stem}.png"
 
