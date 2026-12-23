@@ -16,6 +16,7 @@ import {
   HANDLING,
   STUN_GUN,
   weaponFeel,
+  heardWeapon,
   weaponFeelId,
   type HitMaterial,
   type WeaponFeel,
@@ -166,6 +167,19 @@ export function createCombatFx(
     armed.set(id, { hand, joints, held });
     return hand;
   };
+  const itemOf = (id: string | null): CrewItemDefinition | undefined => {
+    try {
+      return id ? crewItem(id) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  /** What fired. An action names the model; the gun in the hand also has its look, and its silencer. */
+  const firedItem = (action: CombatActionState) => {
+    const item = itemOf(action.crewItemId),
+      held = itemOf(bodyOf(action.characterId)?.held?.itemId ?? null);
+    return item && held?.id === item.id ? held : item;
+  };
   const feelOf = (
     item: CrewItemDefinition,
     action: CombatActionState,
@@ -174,23 +188,19 @@ export function createCombatFx(
       options.look?.(action) ?? weaponFeelId(item, action.definitionId);
     return id ? weaponFeel(id) : undefined;
   };
+  const heard = (action: CombatActionState) => {
+    const id = action.definitionId || action.crewItemId || undefined,
+      item = id && firedItem(action);
+    return item ? heardWeapon(item, id) : id;
+  };
   /** The weapon a listener hears. A look that replaces its own brings its own sound. */
   const weaponId = (action: CombatActionState) =>
-    options.look?.(action)
-      ? undefined
-      : action.definitionId || action.crewItemId || undefined;
+    options.look?.(action) ? undefined : heard(action);
   const toShip = (world: Vector3) =>
     Vector3.TransformCoordinates(
       world,
       Matrix.Invert(shipRoot.computeWorldMatrix(true)),
     );
-  const itemOf = (id: string | null): CrewItemDefinition | undefined => {
-    try {
-      return id ? crewItem(id) : undefined;
-    } catch {
-      return undefined;
-    }
-  };
   const inShip = (world: { position: Vector3; direction: Vector3 }) => ({
     position: toShip(world.position),
     direction: Vector3.TransformNormal(
@@ -228,7 +238,7 @@ export function createCombatFx(
   };
 
   const shot = (action: CombatActionState, entry: Seen) => {
-    const item = itemOf(action.crewItemId);
+    const item = firedItem(action);
     const body = bodyOf(action.characterId);
     if (!item) return;
     body?.held?.playItem("fire");
@@ -503,7 +513,7 @@ export function createCombatFx(
           entry.reload = action.reloadSequence;
           const body = bodyOf(action.characterId);
           body?.held?.reload();
-          const item = itemOf(action.crewItemId);
+          const item = firedItem(action);
           const feel = item && feelOf(item, action);
           if (feel && body)
             fx.feel.reload(

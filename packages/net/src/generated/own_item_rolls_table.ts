@@ -19,4 +19,5 @@ export default __t.row({
   makerName: __t.string().name("maker_name"),
   mark: __t.u8(),
   skin: __t.string(),
+  silenced: __t.bool(),
 });

@@ -27,6 +27,7 @@ export interface ItemRollView {
   /** Mark and skin of a gun (`gun-looks.ts`). */
   readonly mark?: number;
   readonly skin?: string;
+  readonly silenced?: boolean;
   readonly effects?: readonly ItemEffect[];
 }
 export interface ItemPresentationSource {
@@ -51,7 +52,14 @@ export function itemDefinitionOf(
 }
 const rolledLook = (instance: ItemInstanceRef) => {
   const roll = instance.id ? source?.roll?.(instance) : undefined;
-  return roll && gunLookKey({ mark: roll.mark ?? 0, skin: roll.skin ?? "" });
+  return (
+    roll &&
+    gunLookKey({
+      mark: roll.mark ?? 0,
+      skin: roll.skin ?? "",
+      silenced: roll.silenced,
+    })
+  );
 };
 const looked = new WeakMap<
   InventoryDefinition,

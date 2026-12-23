@@ -10,6 +10,7 @@ import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { isContraband } from "./contraband";
 import { provision } from "./provisions";
 import { shipPart } from "./ship-part-items";
+import { silencerItem } from "./silencers";
 import { AMMO_ITEM_IDS } from "./weapon-ammunition";
 import { LAB_WEAPONS } from "./weapons";
 
@@ -138,8 +139,8 @@ export interface ArmouryLook {
   id: string;
   name: string;
   /** A long gun hangs or stands on end, a small thing lies in a bay, clothes
-   * and armour are worn by a figure. */
-  as: "long" | "small" | "figure";
+   * and armour are worn by a figure, a part for a gun has a place on the shelf. */
+  as: "long" | "small" | "figure" | "part";
   /** One of a kind: gets a case of its own. */
   special: boolean;
   /** Too wide to share a shelf spot with another. */
@@ -170,9 +171,11 @@ export function armouryLooks(
       as:
         entry.items.length > 2 || first?.equipSlot === "uniform"
           ? "figure"
-          : entry.group === "weapon" && cells >= LONG_CELLS
-            ? "long"
-            : "small",
+          : first && silencerItem(first.id)
+            ? "part"
+            : entry.group === "weapon" && cells >= LONG_CELLS
+              ? "long"
+              : "small",
       special: entry.id.startsWith("legend-"),
       wide: cells > 2,
       ...(faction && { faction }),

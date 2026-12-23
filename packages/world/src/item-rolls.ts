@@ -31,6 +31,7 @@ import {
 import { rollGunLook } from "@sidereal/sim/gun-looks";
 import { ITEM_EFFECT_REVISION } from "@sidereal/content/item-effects";
 import { rollEffects } from "@sidereal/sim/item-effects";
+import { hasSilencer } from "./gun-looks";
 import { bindPickedUp } from "./item-binding";
 import { itemDefinitions, commitPin } from "./item-definitions";
 import { deckCargoItemIds, visibleItemIds } from "./item-definition-views";
@@ -143,6 +144,7 @@ export function createRoll(ctx: Context, request: RollRequest) {
     seed,
     rolledMicros: ctx.timestamp.microsSinceUnixEpoch,
     ...rollGunLook(seed, definitionId, source),
+    silencerId: "",
   });
 }
 /** The item is gone for good, with its roll and its owner. Its receipt stays. */
@@ -161,6 +163,7 @@ export const itemRollProjection = t.row("VisibleItemRoll", {
   makerName: t.string(),
   mark: t.u8(),
   skin: t.string(),
+  silenced: t.bool(),
 });
 /** Rolls of the items the viewer can see, or would see beside a crate on their deck: this view must
  * not run at every step. Never the seed, the event or the maker's id. */
@@ -179,6 +182,7 @@ export function ownItemRolls(ctx: ReadContext) {
               makerName: r.makerName,
               mark: r.mark,
               skin: r.skin,
+              silenced: hasSilencer(ctx.db, { id: itemId, ...r }),
             },
           ]
         : [];

@@ -51,6 +51,7 @@ import { changeMoney, moneyOf } from "./wallet";
 import { isTestCopy } from "./armoury";
 import { access, transaction } from "./inventory";
 import { commitPin } from "./item-definitions";
+import { hasSilencer } from "./gun-looks";
 import { rollOf } from "./item-gear";
 import { createRoll } from "./item-rolls";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -481,6 +482,8 @@ function resaleOf(
       a.data.items.some((i) => i.containerId === own.id)
     )
       return { refusal: "Empty it first" };
+  if (hasSilencer(ctx.db, item))
+    return { refusal: "Take the silencer off first" };
   const d = a.defs.find(item);
   const source = ctx.db.inventoryItemPin.itemId.find(item.id)?.source;
   const credits = d && resalePrice(d, source, rollOf(ctx.db, item));

@@ -104,6 +104,7 @@ import FireShipMountAtReducer from "./fire_ship_mount_at_reducer";
 import FireWeaponReducer from "./fire_weapon_reducer";
 import FireWeaponAtReducer from "./fire_weapon_at_reducer";
 import FireWeaponWithAimReducer from "./fire_weapon_with_aim_reducer";
+import FitGunSilencerReducer from "./fit_gun_silencer_reducer";
 import GrantShipPassengerReducer from "./grant_ship_passenger_reducer";
 import GrantStationCreditsReducer from "./grant_station_credits_reducer";
 import HostStationInstanceReducer from "./host_station_instance_reducer";
@@ -1759,6 +1760,7 @@ const reducersSchema = __reducers(
   __reducerSchema("fire_weapon", FireWeaponReducer),
   __reducerSchema("fire_weapon_at", FireWeaponAtReducer),
   __reducerSchema("fire_weapon_with_aim", FireWeaponWithAimReducer),
+  __reducerSchema("fit_gun_silencer", FitGunSilencerReducer),
   __reducerSchema("grant_ship_passenger", GrantShipPassengerReducer),
   __reducerSchema("grant_station_credits", GrantStationCreditsReducer),
   __reducerSchema("host_station_instance", HostStationInstanceReducer),

@@ -28,7 +28,8 @@ import type { CharacterEquipmentSlot } from "./character-components";
 import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { PROVISIONS } from "./provisions";
 import { shipAmmoItemId } from "./ship-ammunition";
-import { splitLook } from "./gun-looks";
+import { gunLookKey, readGunLook, splitLook } from "./gun-looks";
+import { SILENCERS, silencerFor, silencerModelKey } from "./silencers";
 import { shipPart } from "./ship-part-items";
 
 export interface ItemModel {
@@ -39,6 +40,8 @@ export interface ItemModel {
   /** Picture of this model, or of the ship part in the crate. Absent for a picture that is not baked yet. */
   icon?: string;
   item?: StudyItem;
+  /** A silencer on its muzzle. */
+  silencer?: { near: string; far: string };
 }
 
 /** Items that are never held, by the model that shows them. Hand magazines have the shape of the ones
@@ -59,6 +62,9 @@ const GOODS = new Map<string, { key: string }>([
   [shipAmmoItemId("missile-std"), { key: "item.ship_missile" }],
   [shipAmmoItemId("torpedo-hvy"), { key: "item.ship_torpedo" }],
   ["contraband-bilgefire", { key: "item.bilgefire" }],
+  ...SILENCERS.map(
+    ({ id, size }) => [id, { key: silencerModelKey(size) }] as const,
+  ),
   ...PROVISIONS.map(
     ({ id }) => [id, { key: `item.${id.replace(/-/g, "_")}` }] as const,
   ),
@@ -128,12 +134,17 @@ export function itemModel(d: {
       ? CREW_STUDY.items[key]
       : undefined;
   if (!key || !item) return undefined;
+  const { silenced, ...plain } = readGunLook(look),
+    // The picture in the bag is that of the bare gun.
+    pictured = gunLookKey(plain),
+    silencer = silenced && silencerModel(crewItemId);
   return {
+    ...(silencer && { silencer }),
     key,
     near: crewStudyUrl(item.files.lod0.file),
     far: crewStudyUrl(item.files.lod1.file),
-    icon: look
-      ? gunLookIconUrl({ id: crewItemId, look })
+    icon: pictured
+      ? gunLookIconUrl({ id: crewItemId, look: pictured })
       : part && PART_ICONS[part.id]
         ? partIconUrl(part.id)
         : ICONS[key]
@@ -141,6 +152,18 @@ export function itemModel(d: {
           : undefined,
     item,
   };
+}
+
+/** The model of the silencer that fits a gun. */
+export function silencerModel(gunId: string) {
+  const fits = silencerFor(gunId),
+    files = fits && CREW_STUDY.items[silencerModelKey(fits.size)]?.files;
+  return (
+    files && {
+      near: crewStudyUrl(files.lod0.file),
+      far: crewStudyUrl(files.lod1.file),
+    }
+  );
 }
 
 const CODE = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d.iconUrl]));
