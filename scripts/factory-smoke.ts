@@ -7,16 +7,231 @@
 import assert from "node:assert/strict";
 import { manufacturingCatalog } from "../packages/content/src/manufacturing";
 import { tables } from "../packages/net/src/generated";
+import { prefabById } from "../packages/content/src/prefabs";
+import { buildRooms, type BuildEdit } from "../packages/sim/src/factory-build";
+import { prefabComponentCatalogFor } from "../packages/sim/src/prefab-catalog";
 import { createLiveLine } from "../packages/sim/src/factory-line-client";
 import { lineDesign } from "../packages/sim/src/factory-line-designs";
 import { stationBreakerId } from "../packages/sim/src/station-power";
 import { stationStructure } from "../packages/sim/src/station-structure";
+import { STARTER_CATALOG } from "./native-starter-smoke";
 import { stationPlayer, type placeKeystone } from "./station-smoke";
 
 type Client = Parameters<typeof stationPlayer>[0];
 type Wait = Parameters<typeof stationPlayer>[1];
 type Operator = Parameters<typeof placeKeystone>[0];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+type Connection = Awaited<ReturnType<typeof stationPlayer>>["c"];
+const CARRIED = [
+  tables.ownReachableCargoContainers,
+  tables.ownReachableCargoItems,
+  tables.ownInventoryState,
+  tables.ownInventoryItems,
+  tables.ownInventoryContainers,
+  tables.ownCarriedInventoryRevisions,
+];
+
+/** A stack out of a crate into the first free place that a person carries. */
+async function takeStack(
+  { db, reducers }: Connection,
+  crateId: string,
+  stack: { id: string; revision: bigint },
+) {
+  const revision = (id: string) =>
+    [...db.ownCarriedInventoryRevisions.iter()].find((r) => r.id === id)
+      ?.revision ?? 1n;
+  let refusal: unknown;
+  for (const pack of db.ownInventoryContainers.iter())
+    for (let y = 0; y < pack.height; y++)
+      for (let x = 0; x < pack.width; x++)
+        if (pack.kind === "grid")
+          try {
+            const from = [...db.ownReachableCargoContainers.iter()].find(
+              (c) => c.id === crateId,
+            )!;
+            return await reducers.transferScopedCargoItem({
+              operationId: crypto.randomUUID(),
+              itemId: stack.id,
+              expectedItemRevision: stack.revision,
+              sourceContainerId: crateId,
+              expectedSourceRevision: from.revision,
+              destinationContainerId: pack.id,
+              expectedDestinationRevision: revision(pack.id),
+              expectedCharacterRevision: [...db.ownInventoryState.iter()][0]!
+                .revision,
+              x,
+              y,
+              rotated: false,
+            });
+          } catch (error) {
+            refusal = error;
+          }
+  assert.fail(`nothing taken: ${String(refusal)}`);
+}
+
+/** The player builds with what that line makes (#699): a crate, then a smelter in
+ * the other cargo wing. It works by hand, and goes away again for its full price. */
+async function buildSmoke(
+  p: Awaited<ReturnType<typeof stationPlayer>>,
+  wait: Wait,
+  operate: (reducer: string, ...args: (string | number)[]) => void,
+  sql: (query: string) => void,
+  madeBy: string,
+) {
+  const { db, reducers } = p.c;
+  const put = (x: number, y: number) =>
+    sql(
+      `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${p.actor().id}'`,
+    );
+  const until = async (what: string, ready: () => boolean) => {
+    for (let i = 0; i < 90 && !ready(); i++) {
+      await sleep(1000);
+      await reducers.lookAtFactory({});
+    }
+    assert(ready(), what);
+  };
+  const order = () => ({
+    expectedRevision: [...db.ownInventoryState.iter()][0]!.revision,
+    operationId: crypto.randomUUID(),
+  });
+  const carried = (id: string) =>
+    [...db.ownInventoryItems.iter()]
+      .filter((item) => item.definitionId === id)
+      .reduce((sum, item) => sum + item.quantity, 0);
+  const line = (id: string) => db.visibleFactoryLines.id.find(id)!;
+  const made = (id: string): number =>
+    JSON.parse(line(madeBy).stockJson).goods.stock[id] ?? 0;
+
+  // The guns and tools of a new player weigh too much beside a smelter.
+  await reducers.claimStarterKit({});
+  await wait(() => db.ownInventoryItems.count() > 0n, "the starter kit");
+  for (;;) {
+    const item = [...db.ownInventoryItems.iter()].find((i) => !i.equipmentSlot);
+    if (!item) break;
+    await reducers.destroyInventoryItem({
+      itemId: item.id,
+      expectedRevision: order().expectedRevision,
+      operationId: crypto.randomUUID(),
+    });
+    await wait(
+      () => ![...db.ownInventoryItems.iter()].some((i) => i.id === item.id),
+      "thrown away",
+    );
+  }
+
+  // 24 ingots, then a batch of copper.
+  const smelter = { lineId: madeBy, machineId: "smelter" };
+  await until("24 ingots", () => made("iron-ingot") >= 24);
+  await reducers.changeFactoryOrder({ ...smelter, change: "stop" });
+  await until(
+    "the last batch done",
+    () => !JSON.parse(line(madeBy).stateJson).plants.smelter.job,
+  );
+  await reducers.orderFactoryMachine({
+    ...smelter,
+    productId: "copper-cathode",
+    batches: 1,
+  });
+  operate(
+    "operator_supply_factory_line",
+    `copper-${Date.now()}`,
+    madeBy,
+    "ore",
+    "copper-ore",
+    30,
+  );
+  await until("copper", () => made("copper-cathode") >= 8);
+
+  const take = async (store: string, id: string, atLeast: number) => {
+    const crateId = `${madeBy}/${store}`;
+    const { origin, crates } = lineDesign("bastion-iron")!;
+    const [x, y] = crates.find((crate) => crate.store === store)!.access;
+    put(origin[0] + x, origin[1] + y);
+    while (carried(id) < atLeast) {
+      const find = () =>
+        [...db.ownReachableCargoItems.iter()].find(
+          (i) => i.containerId === crateId && i.definitionId === id,
+        );
+      await wait(() => !!find(), `${id} in reach`);
+      const before = carried(id);
+      await takeStack(p.c, crateId, find()!);
+      await wait(() => carried(id) > before, `${id} in the pack`);
+    }
+  };
+  const doc = prefabById("fed.l.bastion")!;
+  const room = buildRooms(
+    doc,
+    prefabComponentCatalogFor(STARTER_CATALOG.revision),
+  ).find(({ id }) => id === "cargo-s")!;
+  const door = room.doors[0]!;
+  const lineId = `${p.actor().shipId}/built:${room.id}`;
+  let slowest = 0;
+  const build = async (edits: BuildEdit[]) => {
+    put((door.x0 + door.x1) / 2, (door.y0 + door.y1) / 2);
+    const began = Date.now();
+    await reducers.buildFactoryLine({
+      ...order(),
+      roomId: room.id,
+      seenJson: line(lineId)?.layoutJson ?? "",
+      editsJson: JSON.stringify(edits),
+    });
+    slowest = Math.max(slowest, Date.now() - began);
+  };
+  const crate = { do: "crate", x: 2, turns: 1 } as const;
+  const machine = { do: "smelter", x: 1.5, y: 5.5, turns: 1 } as const;
+  await take("goods", "iron-ingot", 10);
+  await assert.rejects(build([machine]), /more/);
+  assert.equal(carried("iron-ingot"), 10);
+  await build([{ ...crate, y: 2 }]);
+  await wait(() => carried("iron-ingot") === 2, "a crate for eight ingots");
+  await take("goods", "copper-cathode", 4);
+  await take("goods", "iron-ingot", 16);
+  const [iron, copper] = ["iron-ingot", "copper-cathode"].map(carried);
+  await build([machine]);
+  await wait(() => carried("iron-ingot") === iron! - 16, "a smelter, paid");
+  assert.equal(carried("copper-cathode"), copper! - 4);
+
+  // By hand, without a belt.
+  await take("ore", "iron-ore", 10);
+  const row = line(lineId);
+  const mine = {
+    lineId,
+    machineId: JSON.parse(row.layoutJson).machines[0].id as string,
+  };
+  put(row.x + 3.4, row.y + 5.5);
+  await wait(() => Math.abs(p.at()[1] - row.y - 5.5) < 0.1, "at the smelter");
+  await reducers.loadFactoryMachine({
+    ...order(),
+    ...mine,
+    productId: "iron-ore",
+    units: 10,
+  });
+  await reducers.orderFactoryMachine({
+    ...mine,
+    productId: "iron-ingot",
+    batches: 1,
+  });
+  await until(
+    "a batch made by hand",
+    () =>
+      JSON.parse(line(lineId).stateJson).orders?.[mine.machineId]?.done === 1,
+  );
+  const before = carried("iron-ingot");
+  await wait(
+    () => !JSON.parse(line(lineId).stateJson).plants[mine.machineId].job,
+    "the smelter at rest",
+  );
+  await reducers.unloadFactoryMachine({ ...order(), ...mine, slot: "out" });
+  await wait(() => carried("iron-ingot") === before + 8, "eight ingots");
+
+  // The full price comes back, and the crate stays.
+  await build([{ do: "take", x: 1, y: 5 }]);
+  await wait(() => carried("iron-ingot") === before + 24, "iron given back");
+  assert.equal(carried("copper-cathode"), copper);
+  assert.equal(JSON.parse(line(lineId).layoutJson).machines.length, 0);
+  return { builtAndTakenAway: true, slowestBuildMs: slowest };
+}
 
 /** A line in the hold of a new player's Bastion. The starter ship is a Bastion
  * while this runs; `restore` sets the usual one again. */
@@ -26,6 +241,7 @@ export async function shipFactorySmoke(
   operator: Operator,
   starter: (prefabId: string) => void,
   restore: () => void,
+  sql: (query: string) => void,
 ) {
   starter("fed.l.bastion");
   const p = await stationPlayer(client, wait, "Hold Check").finally(restore);
@@ -38,7 +254,7 @@ export async function shipFactorySmoke(
     p.c
       .subscriptionBuilder()
       .onApplied(() => (ready = true))
-      .subscribe([tables.visibleFactoryLines]);
+      .subscribe([tables.visibleFactoryLines, ...CARRIED]);
     await wait(() => ready, "factory view");
     const operate = (reducer: string, ...args: (string | number)[]) =>
       operator(reducer, ...args.map((arg) => JSON.stringify(arg)));
@@ -73,7 +289,11 @@ export async function shipFactorySmoke(
         .bins.goods!.stock,
       stock.goods.stock,
     );
-    return { placeMs, ingotsAboard: stock.goods.stock["iron-ingot"] };
+    return {
+      placeMs,
+      ingotsAboard: stock.goods.stock["iron-ingot"],
+      ...(await buildSmoke(p, wait, operate, sql, lineId)),
+    };
   } finally {
     p.c.disconnect();
   }
@@ -99,15 +319,7 @@ export async function factorySmoke(
     p.c
       .subscriptionBuilder()
       .onApplied(() => (ready = true))
-      .subscribe([
-        tables.visibleFactoryLines,
-        tables.ownReachableCargoContainers,
-        tables.ownReachableCargoItems,
-        tables.ownInventoryState,
-        tables.ownInventoryItems,
-        tables.ownInventoryContainers,
-        tables.ownCarriedInventoryRevisions,
-      ]);
+      .subscribe([tables.visibleFactoryLines, ...CARRIED]);
     await wait(() => ready, "factory views");
     await reducers.claimStarterKit({});
     await wait(() => db.ownInventoryContainers.count() > 0n, "a pack");
@@ -282,38 +494,7 @@ export async function factorySmoke(
       (i) => i.containerId === crateId && i.definitionId === "iron-ingot",
     )!;
     assert(stack, "ingots in the crate");
-    const revision = (id: string) =>
-      [...db.ownCarriedInventoryRevisions.iter()].find((r) => r.id === id)
-        ?.revision ?? 1n;
-    let taken = false,
-      refusal: unknown;
-    for (const pack of db.ownInventoryContainers.iter())
-      for (let y = 0; y < pack.height && !taken; y++)
-        for (let x = 0; x < pack.width && !taken; x++)
-          if (pack.kind === "grid")
-            try {
-              const from = [...db.ownReachableCargoContainers.iter()].find(
-                (c) => c.id === crateId,
-              )!;
-              await reducers.transferScopedCargoItem({
-                operationId: crypto.randomUUID(),
-                itemId: stack.id,
-                expectedItemRevision: stack.revision,
-                sourceContainerId: crateId,
-                expectedSourceRevision: from.revision,
-                destinationContainerId: pack.id,
-                expectedDestinationRevision: revision(pack.id),
-                expectedCharacterRevision: [...db.ownInventoryState.iter()][0]!
-                  .revision,
-                x,
-                y,
-                rotated: false,
-              });
-              taken = true;
-            } catch (error) {
-              refusal = error;
-            }
-    assert(taken, `no ingots taken: ${String(refusal)}`);
+    await takeStack(p.c, crateId, stack);
     await wait(
       () =>
         [...db.ownInventoryItems.iter()].some(

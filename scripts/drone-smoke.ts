@@ -483,8 +483,13 @@ async function alone() {
   else if (process.argv[2] === "factory") {
     // `factory again`: the station of an earlier run is still there.
     console.log(
-      await shipFactorySmoke(client, wait, operator, starter, () =>
-        starter(STARTER_PREFAB_ID),
+      await shipFactorySmoke(
+        client,
+        wait,
+        operator,
+        starter,
+        () => starter(STARTER_PREFAB_ID),
+        (query) => operatorSql(host, database, query),
       ),
     );
     if (process.argv[3] !== "again") await stationSmoke(client, wait, operator);
