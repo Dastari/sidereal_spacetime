@@ -10,26 +10,19 @@ import {
   ITEM_QUALITIES,
   ITEM_STATS,
   LINE_SPREAD,
-  MAGAZINE_MIN_SHOTS,
   QUALITY_BUDGET,
   QUALITY_ODDS,
   SLOT_SHARE,
-  uniqueQuality,
-  WEIGHT_FIRST_LEVEL,
   type ItemQuality,
   type ItemStat,
   type RollSource,
 } from "@sidereal/content/item-rolls";
-import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
-import {
-  LAB_WEAPONS,
-  weaponMode,
-  type WeaponDefinition,
-} from "@sidereal/content/weapons";
+import { rollModel, type RollModel } from "@sidereal/content/roll-models";
+import type { WeaponDefinition } from "@sidereal/content/weapons";
 import { weaponMaxWholeShots } from "@sidereal/content/weapon-ammunition";
-import { armorRatingForDefinition, ARMOR_SLOT_WEIGHTS } from "./combat-damage";
 import { createSeededPrng } from "./salvage";
 
+export { rollModel, type RollModel };
 export type StatPoints = Partial<Record<ItemStat, number>>;
 /** What a roll adds to its model. */
 export interface ItemRoll {
@@ -37,71 +30,6 @@ export interface ItemRoll {
   readonly itemLevel: number;
   readonly points: StatPoints;
 }
-export interface RollModel {
-  readonly slot: string;
-  readonly main: ItemStat;
-  /** The secondary stats this model can get. */
-  readonly pool: readonly ItemStat[];
-  readonly firstLevel: number;
-}
-
-const DEFINITIONS = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d]));
-const models = new Map<string, RollModel | undefined>();
-/** What a model can roll, or undefined when it cannot: stacks, tools without rules and Uniques. */
-export function rollModel(definitionId: string): RollModel | undefined {
-  if (!models.has(definitionId)) models.set(definitionId, model(definitionId));
-  return models.get(definitionId);
-}
-function model(definitionId: string): RollModel | undefined {
-  const d = DEFINITIONS.get(definitionId),
-    slot = d?.equipSlot;
-  if (
-    !d ||
-    !slot ||
-    (d.maxStack ?? 1) > 1 ||
-    !Object.hasOwn(SLOT_SHARE, slot) ||
-    uniqueQuality(definitionId)
-  )
-    return;
-  if (slot === "hand") {
-    const w = LAB_WEAPONS[definitionId];
-    if (!w || weaponMode(w) === "thrown") return;
-    const pool: ItemStat[] = ["health", "recovery", "medicine", "stun"];
-    if (w.reloadMs) {
-      pool.push("reload");
-      if (weaponMaxWholeShots(w.capacity, w.shotCost) >= MAGAZINE_MIN_SHOTS)
-        pool.push("magazine");
-    }
-    return { slot, main: "damage", pool, firstLevel: 1 };
-  }
-  if (!d.wardrobeId && !d.characterComponentId) return;
-  const rating = armorRatingForDefinition(definitionId, slot),
-    tier = rating / (ARMOR_SLOT_WEIGHTS[slot] || 1),
-    weight =
-      rating <= 0
-        ? "none"
-        : tier < 1.5
-          ? "light"
-          : tier < 2
-            ? "medium"
-            : "heavy";
-  return {
-    slot,
-    main: "health",
-    // A full heavy set already stands at the armour limit: more would do nothing.
-    pool: [
-      ...(weight === "light" || weight === "medium"
-        ? (["armour"] as const)
-        : []),
-      "recovery",
-      "medicine",
-      "stun",
-      "blast",
-    ],
-    firstLevel: WEIGHT_FIRST_LEVEL[weight],
-  };
-}
-
 export const requiredLevel = (itemLevel: number) =>
   Math.min(ITEM_LEVELS.maxRequired, itemLevel);
 /** The level an item gets: whole, within bounds, and not below its weight class. */
@@ -124,6 +52,10 @@ export function rollQuality(unit: number, source: RollSource): ItemQuality {
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100;
+const basePoints = (m: RollModel, itemLevel: number) =>
+  SLOT_SHARE[m.slot] * (ITEM_LEVELS.basePoints + itemLevel);
+const mainPoints = (m: RollModel, itemLevel: number, quality: ItemQuality) =>
+  cents(basePoints(m, itemLevel) * QUALITY_BUDGET[quality].main);
 /** The whole roll of one item. The same seed always gives the same item. */
 export function rollItem(
   seed: string,
@@ -139,7 +71,7 @@ export function rollItem(
   const q = quality ?? drawn,
     itemLevel = settledItemLevel(m, level, source),
     budget = QUALITY_BUDGET[q],
-    base = SLOT_SHARE[m.slot] * (ITEM_LEVELS.basePoints + itemLevel);
+    base = basePoints(m, itemLevel);
   const pool = [...m.pool],
     picked: ItemStat[] = [];
   while (picked.length < budget.lines && pool.length)
@@ -147,11 +79,30 @@ export function rollItem(
   const weights = picked.map(() => 1 + (next() * 2 - 1) * LINE_SPREAD),
     whole = weights.reduce((a, b) => a + b, 0),
     share = base * budget.line * budget.lines;
-  const points: StatPoints = { [m.main]: cents(base * budget.main) };
+  const points: StatPoints = { [m.main]: mainPoints(m, itemLevel, q) };
   picked.forEach((stat, i) => {
     points[stat] = cents((share * weights[i]) / whole);
   });
   return { quality: q, itemLevel, points };
+}
+
+/** What is certain before an item is made in this quality: its level and main stat, and how many more
+ * stats it draws. A shop shows this. */
+export function promisedRoll(
+  definitionId: string,
+  level: number,
+  source: RollSource,
+  quality: ItemQuality,
+): (ItemRoll & { readonly more: number }) | undefined {
+  const m = rollModel(definitionId);
+  if (!m) return;
+  const itemLevel = settledItemLevel(m, level, source);
+  return {
+    quality,
+    itemLevel,
+    points: { [m.main]: mainPoints(m, itemLevel, quality) },
+    more: Math.min(QUALITY_BUDGET[quality].lines, m.pool.length),
+  };
 }
 
 /** What points buy, in the unit of the stat, to one decimal: what the card shows is what counts. */

@@ -1,5 +1,6 @@
+import { QUALITY_PRICE, uniqueQuality } from "@sidereal/content/item-rolls";
+import type { ItemRoll } from "./item-rolls";
 import {
-  isUniqueGun,
   basePrice,
   SHOP_BUY_LIMIT,
   SHOP_RESTOCK_MS,
@@ -114,18 +115,24 @@ const ISSUED = new Set<string>([
 ]);
 export const SHOP_ITEM_SOURCE = "shop";
 
-/** Credits a shop pays for one, or undefined when no shop takes it. */
+/** Credits a shop pays for one, or undefined when no shop takes it. The price follows the item's own
+ * quality and level; standard issue counts as common of level 1. */
 export function resalePrice(
   d: InventoryDefinition,
   source: string | undefined,
+  roll?: Pick<ItemRoll, "quality" | "itemLevel">,
 ): bigint | undefined {
   const goods = shopGoods(d);
-  if (!goods || isUniqueGun(d)) return undefined;
+  if (!goods || uniqueQuality(d.id)) return undefined;
   // A stack mixes units of different origin, so goods the game also hands out
   // free or in ship crates are never bought back as stacks.
   if ((d.maxStack ?? 1) > 1) return undefined;
   if (ISSUED.has(d.id) && source !== SHOP_ITEM_SOURCE) return undefined;
-  const price = Math.floor(basePrice(d) * SHOP_SELL_SHARE);
+  const price = Math.floor(
+    basePrice(d, () => roll?.itemLevel) *
+      QUALITY_PRICE[roll?.quality ?? "common"] *
+      SHOP_SELL_SHARE,
+  );
   return price > 0 ? BigInt(price) : undefined;
 }
 /** A shop buys back what it deals in; a kiosk buys nothing. */

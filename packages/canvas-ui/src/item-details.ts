@@ -337,6 +337,8 @@ export interface ItemCardOptions {
   readonly itemId?: string;
   /** Its roll, where it is not one of the player's items. */
   readonly roll?: ItemRollView;
+  /** Not made yet: lines after the certain figures of `roll`. */
+  readonly promise?: readonly string[];
   readonly icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
   readonly weapon?: WeaponDefinition;
   readonly quantity?: number;
@@ -399,7 +401,7 @@ export function itemCard(
     64,
     name.length * 23 + 22 + (rarity ? 19 : 0) + (own ? 19 : 0),
   );
-  const effects = (own?.effects ?? []).flatMap(
+  const effects = [...(own?.effects ?? []), ...(options.promise ?? [])].flatMap(
     (text) => clampLines(ui, text, inner, 2, 15, "label").lines,
   );
   const effectsH = effects.length ? effects.length * 21 + 13 : 0;

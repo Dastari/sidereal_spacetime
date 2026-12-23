@@ -32,6 +32,7 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import { recordLifecycleEvent } from "./lifecycle";
 import { effectsOf } from "./progression";
 import { wornFigures } from "./item-gear";
+import { forgetRoll } from "./item-rolls";
 import {
   legacyInventorySnapshot,
   synchronizeLegacyInventory,
@@ -229,6 +230,7 @@ export function spendItemUnit(
     ctx.db.inventoryItemPin.itemId.delete(item.id);
   if (ctx.db.weaponEnergy?.itemId.find(item.id))
     ctx.db.weaponEnergy.itemId.delete(item.id);
+  forgetRoll(ctx, item.id);
   if (ctx.db.inventoryHotbar)
     for (const h of ctx.db.inventoryHotbar.by_character.filter(
       item.characterId,
