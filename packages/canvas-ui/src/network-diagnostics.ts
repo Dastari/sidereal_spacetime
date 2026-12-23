@@ -1,8 +1,12 @@
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
-import { drawGlassTabBar } from "./glass-controls";
 import type { GameUIState } from "./index";
-import { clampWindow, type Rect } from "./layout";
-import { drawMetrics, drawTraces } from "./telemetry";
+import {
+  createInstrumentWindow,
+  minute,
+  reading,
+  type Instrument,
+} from "./instruments";
+import type { Fact } from "./kit/data/facts";
 import { type CanvasUI, palette as p } from "./toolkit";
 
 export type SimulationStats = {
@@ -49,236 +53,247 @@ type Sample = NetworkReading & {
 };
 const tabs = ["Overview", "Motion", "Simulation", "Inputs", "Frames"] as const;
 type Tab = (typeof tabs)[number];
-const buttons = tabs.map((id, i) => ({
-  id,
-  label: id.toUpperCase(),
-  compactLabel: ["All", "Feed", "Sim", "Input", "FPS"][i],
-}));
-const format = (v?: number, unit = "", digits = 1) =>
-  v === undefined || !Number.isFinite(v) ? "—" : v.toFixed(digits) + unit;
-const ms = (n?: number) => format(n, " ms");
-const hz = (n?: number) => format(n, " Hz");
-const count = (n?: number) => format(n, "", 0);
-type Row = [string, string, string?];
+const ms = (n?: number) => reading(n, "ms");
+const hz = (n?: number) => reading(n, "Hz");
+const count = (n?: number) => reading(n, "", 0);
 type Series = [string, (d: Sample) => number | undefined, string];
+/** A line breaks where samples are further apart than this. */
+const GAP = 750;
+const sources = { ship: "Ship", passenger: "Passenger", eva: "EVA" };
 
-function charts(d: Sample) {
+/** The colour of a value is the colour of its line. */
+function cards(
+  d: Sample,
+  history: readonly Sample[],
+  tab: Tab,
+): readonly (readonly Instrument[])[] {
   const sim = d.server;
-  const expected = 1000 / d.slotMs;
-  const warn = (n = 0) => (n ? p.gold : p.text);
   const frame = d.renderer;
-  const sample = (
+  const warn = (n = 0) => (n ? "warning" : undefined);
+  const quiet = (d.age ?? 0) >= 250;
+  const card = (
     title: string,
     unit: string,
-    rows: Row[],
+    facts: readonly Fact[],
     series: Series[],
-  ) => ({ title, unit, rows, series });
-  const delivery = sample(
-    "MOTION DELIVERY",
-    "ms",
-    [
-      ["Latest interval", ms(d.interval), p.blue],
-      ["Expected per tick", ms(d.slotMs), p.green],
-      ["95th percentile", ms(d.p95), p.gold],
-      ["Mean timing error", ms(d.jitter)],
-      ["Last motion age", ms(d.age), (d.age ?? 0) >= 250 ? p.gold : p.text],
-    ],
-    [
+  ): Instrument => ({
+    id: title.toLowerCase().replace(/ /g, "-"),
+    title,
+    facts: tab === "Overview" ? facts.slice(0, 3) : facts,
+    chart: minute(
+      history,
+      title,
+      unit,
+      GAP,
+      series.map(([label, value, color]) => ({ label, value, color })),
+    ),
+  });
+  const delivery = () =>
+    card(
+      "Motion delivery",
+      "ms",
       [
-        "Delivery",
-        (s) => ((s.age ?? Infinity) < 250 ? s.interval : undefined),
-        p.blue,
+        { label: "Latest interval", value: ms(d.interval), tone: "primary" },
+        { label: "Expected per tick", value: ms(d.slotMs), tone: "success" },
+        { label: "95th percentile", value: ms(d.p95), tone: "warning" },
+        { label: "Mean timing error", value: ms(d.jitter) },
+        {
+          label: "Last motion age",
+          value: ms(d.age),
+          tone: quiet ? "warning" : undefined,
+        },
       ],
-      ["95th pct.", (s) => s.p95, p.gold],
-      ["Expected", (s) => s.slotMs, p.green],
-    ],
-  );
-  const ticks = sample(
-    "SERVER STAMPS",
-    "ticks",
-    [
-      ["Delivered", hz(d.hz)],
-      ["Latest tick delta", count(d.ticks), p.blue],
-      ["Unseen slots", count(d.gaps), warn(d.gaps)],
-      ["Pauses ≥ 250 ms", count(d.stalls), warn(d.stalls)],
-      ["Older stamps · session", count(d.regressions)],
-    ],
-    [
       [
-        "Tick delta",
-        (s) => ((s.age ?? Infinity) < 250 ? s.ticks : undefined),
-        p.blue,
+        [
+          "Delivery",
+          (s) => ((s.age ?? Infinity) < 250 ? s.interval : undefined),
+          p.blue,
+        ],
+        ["95th percentile", (s) => s.p95, p.gold],
+        ["Expected", (s) => s.slotMs, p.green],
       ],
-      ["Unseen · 10 s", (s) => s.gaps, p.gold],
-    ],
-  );
-  const server = sample(
-    "SIMULATION RATE",
-    "Hz",
-    [
-      ["Server ticks", hz(sim?.tickHz), p.blue],
-      ["Physics steps", hz(sim?.physicsHz), p.gold],
-      ["Expected", hz(expected), p.green],
-      ["Bodies", count(sim?.bodies)],
-      ["Impacts", count(sim?.impacts)],
-    ],
-    [
-      ["Expected", (s) => 1000 / s.slotMs, p.green],
-      ["Ticks", (s) => s.server?.tickHz, p.blue],
-      ["Physics", (s) => s.server?.physicsHz, p.gold],
-    ],
-  );
-  const scheduler = sample(
-    "SERVER SCHEDULER",
-    "ms",
-    [
-      ["Mean interval", ms(sim?.meanMs), p.blue],
-      ["Peak interval", ms(sim?.peakMs), p.gold],
-      ["Missed ticks", count(sim?.missedTicks), warn(sim?.missedTicks)],
+    );
+  const ticks = () =>
+    card(
+      "Server stamps",
+      "ticks",
       [
-        "Overloaded steps",
-        count(sim?.overloadedSteps),
-        warn(sim?.overloadedSteps),
+        { label: "Delivered", value: hz(d.hz) },
+        { label: "Latest tick delta", value: count(d.ticks), tone: "primary" },
+        { label: "Unseen slots", value: count(d.gaps), tone: warn(d.gaps) },
+        {
+          label: "Pauses of 250 ms or more",
+          value: count(d.stalls),
+          tone: warn(d.stalls),
+        },
+        { label: "Older stamps, session", value: count(d.regressions) },
       ],
-      ["Report age", ms(d.reportAge)],
-    ],
-    [
-      ["Mean", (s) => s.server?.meanMs, p.blue],
-      ["Peak", (s) => s.server?.peakMs, p.gold],
-      ["Expected", (s) => s.slotMs, p.green],
-    ],
-  );
-  const ack = sample(
-    "INPUT ROUND TRIP",
-    "ms",
-    [
-      ["Latest reply", ms(d.ack), p.blue],
-      ["95th percentile", ms(d.ack95), p.gold],
-      ["In flight", count(d.pending)],
-      ["Oldest pending", ms(d.oldest)],
-      ["Transport ping", "Unavailable", p.muted],
-    ],
-    [
       [
-        "Reply",
-        (s) => ((s.ackAge ?? Infinity) < 250 ? s.ack : undefined),
-        p.blue,
+        [
+          "Tick delta",
+          (s) => ((s.age ?? Infinity) < 250 ? s.ticks : undefined),
+          p.blue,
+        ],
+        ["Unseen, 10 s", (s) => s.gaps, p.gold],
       ],
-      ["95th pct.", (s) => s.ack95, p.gold],
-      ["Oldest", (s) => s.oldest, p.green],
-    ],
-  );
-  const queue = sample(
-    "MOVEMENT REQUESTS",
-    "calls",
-    [
-      ["Pending", count(d.pending), p.blue],
-      ["Accepted · 10 s", count(d.accepted)],
-      ["Failed · 10 s", count(d.rejected), warn(d.rejected)],
-    ],
-    [
-      ["Pending", (s) => s.pending, p.blue],
-      ["Failed · 10 s", (s) => s.rejected, p.gold],
-    ],
-  );
-  const frames = sample(
-    "CLIENT FRAMES",
-    "ms",
-    [
-      ["Frame rate", format(d.meanFrame && 1000 / d.meanFrame, " FPS", 0)],
-      ["Mean interval", ms(d.meanFrame), p.blue],
-      ["Longest interval", ms(d.peakFrame), p.gold],
-    ],
-    [
-      ["Mean", (s) => s.meanFrame, p.blue],
-      ["Longest", (s) => s.peakFrame, p.gold],
-    ],
-  );
-  const rendering = sample(
-    "RENDER TIMING",
-    "ms",
-    [
-      ["Frame CPU", ms(frame?.frameCpuMs)],
-      ["Client update", ms(frame?.updateCpuMs), p.blue],
-      ["Scene CPU", ms(frame?.renderCpuMs), p.gold],
-      ["GPU", ms(frame?.gpuFrameMs), p.green],
-    ],
-    [
-      ["Update", (s) => s.renderer?.updateCpuMs, p.blue],
-      ["Render", (s) => s.renderer?.renderCpuMs, p.gold],
-      ["GPU", (s) => s.renderer?.gpuFrameMs, p.green],
-    ],
-  );
+    );
+  const server = () =>
+    card(
+      "Simulation rate",
+      "Hz",
+      [
+        { label: "Server ticks", value: hz(sim?.tickHz), tone: "primary" },
+        { label: "Physics steps", value: hz(sim?.physicsHz), tone: "warning" },
+        { label: "Expected", value: hz(1000 / d.slotMs), tone: "success" },
+        { label: "Bodies", value: count(sim?.bodies) },
+        { label: "Impacts", value: count(sim?.impacts) },
+      ],
+      [
+        ["Ticks", (s) => s.server?.tickHz, p.blue],
+        ["Physics", (s) => s.server?.physicsHz, p.gold],
+        ["Expected", (s) => 1000 / s.slotMs, p.green],
+      ],
+    );
+  const scheduler = () =>
+    card(
+      "Server scheduler",
+      "ms",
+      [
+        { label: "Mean interval", value: ms(sim?.meanMs), tone: "primary" },
+        { label: "Peak interval", value: ms(sim?.peakMs), tone: "warning" },
+        {
+          label: "Missed ticks",
+          value: count(sim?.missedTicks),
+          tone: warn(sim?.missedTicks),
+        },
+        {
+          label: "Overloaded steps",
+          value: count(sim?.overloadedSteps),
+          tone: warn(sim?.overloadedSteps),
+        },
+        { label: "Report age", value: ms(d.reportAge) },
+      ],
+      [
+        ["Mean", (s) => s.server?.meanMs, p.blue],
+        ["Peak", (s) => s.server?.peakMs, p.gold],
+        ["Expected", (s) => s.slotMs, p.green],
+      ],
+    );
+  const ack = () =>
+    card(
+      "Input round trip",
+      "ms",
+      [
+        { label: "Latest reply", value: ms(d.ack), tone: "primary" },
+        { label: "95th percentile", value: ms(d.ack95), tone: "warning" },
+        { label: "Oldest pending", value: ms(d.oldest), tone: "success" },
+        { label: "In flight", value: count(d.pending) },
+        { label: "Transport ping", value: "Unavailable" },
+      ],
+      [
+        [
+          "Reply",
+          (s) => ((s.ackAge ?? Infinity) < 250 ? s.ack : undefined),
+          p.blue,
+        ],
+        ["95th percentile", (s) => s.ack95, p.gold],
+        ["Oldest", (s) => s.oldest, p.green],
+      ],
+    );
+  const queue = () =>
+    card(
+      "Movement requests",
+      "calls",
+      [
+        { label: "Pending", value: count(d.pending), tone: "primary" },
+        { label: "Accepted, 10 s", value: count(d.accepted) },
+        {
+          label: "Failed, 10 s",
+          value: count(d.rejected),
+          tone: warn(d.rejected),
+        },
+      ],
+      [
+        ["Pending", (s) => s.pending, p.blue],
+        ["Failed, 10 s", (s) => s.rejected, p.gold],
+      ],
+    );
+  const frames = () =>
+    card(
+      "Client frames",
+      "ms",
+      [
+        {
+          label: "Frame rate",
+          value: reading(d.meanFrame && 1000 / d.meanFrame, "FPS", 0),
+        },
+        { label: "Mean interval", value: ms(d.meanFrame), tone: "primary" },
+        { label: "Longest interval", value: ms(d.peakFrame), tone: "warning" },
+      ],
+      [
+        ["Mean", (s) => s.meanFrame, p.blue],
+        ["Longest", (s) => s.peakFrame, p.gold],
+      ],
+    );
+  const rendering = () =>
+    card(
+      "Render timing",
+      "ms",
+      [
+        {
+          label: "Client update",
+          value: ms(frame?.updateCpuMs),
+          tone: "primary",
+        },
+        { label: "Scene CPU", value: ms(frame?.renderCpuMs), tone: "warning" },
+        { label: "GPU", value: ms(frame?.gpuFrameMs), tone: "success" },
+        { label: "Frame CPU", value: ms(frame?.frameCpuMs) },
+      ],
+      [
+        ["Update", (s) => s.renderer?.updateCpuMs, p.blue],
+        ["Render", (s) => s.renderer?.renderCpuMs, p.gold],
+        ["GPU", (s) => s.renderer?.gpuFrameMs, p.green],
+      ],
+    );
   return {
-    Overview: [delivery, server, ack, frames],
-    Motion: [delivery, ticks],
-    Simulation: [server, scheduler],
-    Inputs: [ack, queue],
-    Frames: [frames, rendering],
-  };
+    Overview: () => [
+      [delivery(), ack()],
+      [server(), frames()],
+    ],
+    Motion: () => [[delivery()], [ticks()]],
+    Simulation: () => [[server()], [scheduler()]],
+    Inputs: () => [[ack()], [queue()]],
+    Frames: () => [[frames()], [rendering()]],
+  }[tab]();
 }
 const notes = {
   Overview:
-    "60 s history  /  Percentiles cover 10 s. A dash means the measurement is unavailable.",
+    "Percentiles cover 10 s. A dash means the measurement is not available.",
   Motion:
-    "Unseen slots may reflect batched updates or idle motion. Timing error compares delivery with elapsed server slots.",
+    "Unseen slots can be batched updates or no motion. Timing error compares delivery with the server slots.",
   Simulation:
     "Each report covers 20 scheduled updates. Physics counts completed steps. Intervals include waiting.",
   Inputs:
-    "Round trip includes server processing and client scheduling. The SDK does not report transport ping.",
+    "Round trip includes server work and client scheduling. The network library reports no ping.",
   Frames:
-    "Frame intervals include waiting. CPU and GPU counters are collected while diagnostics are open.",
+    "Intervals include waiting. CPU and GPU times are only measured while this window is open.",
 };
-const compactNotes = {
-  Overview: "60 s history  /  — unavailable",
-  Motion: "Unseen slots include batched updates.",
-  Simulation: "Rates over 20 scheduled updates.",
-  Inputs: "Replies include processing time.",
-  Frames: "Intervals include waiting.",
-};
-
-function drawChart(
-  ui: CanvasUI,
-  r: Rect,
-  card: ReturnType<typeof charts>["Overview"][number],
-  history: Sample[],
-  overview: boolean,
-) {
-  ui.panel(r);
-  ui.ctx.fillStyle = p.blue;
-  ui.ctx.fillRect(r.x + 8, r.y + 9, 2, 14);
-  ui.text(card.title, r.x + 16, r.y + 7, 15, p.text, r.w - 22);
-  const body = { x: r.x + 10, y: r.y + 30, w: r.w - 20, h: r.h - 40 };
-  const rows = overview ? card.rows.slice(0, 3) : card.rows;
-  const height = Math.min(rows.length * 32, body.h * 0.44);
-  if (body.h < 97) {
-    drawMetrics(ui, body, rows);
-    return;
-  }
-  drawMetrics(ui, { ...body, h: height }, rows);
-  const now = history.at(-1)!.time;
-  drawTraces(
-    ui,
-    { ...body, y: body.y + height + 6, h: body.h - height - 6 },
-    card.series.map(([label, value, color]) => ({
-      label,
-      color,
-      points: history.map((s) => ({
-        x: (s.time - now) / 1000,
-        y: value(s) ?? NaN,
-      })),
-    })),
-    { start: -60, end: 0, unit: card.unit, gap: 0.75 },
-  );
-}
 
 export function createNetworkDiagnostics(
   ui: CanvasUI,
   renderer: (enabled: boolean) => RenderDiagnostics | undefined,
 ) {
-  let open = false,
-    tab: Tab = "Overview",
-    position: Rect | undefined;
+  let tab: Tab = "Overview";
+  const panel = createInstrumentWindow(ui, "network-info", {
+    w: 1390,
+    h: 900,
+    tabId: "network-tab",
+    onClose: () => close(),
+  });
+  let open = false;
+  /** The cards of the newest sample, so moving the pointer rebuilds nothing. */
+  let built:
+    { latest: Sample; tab: Tab; columns: ReturnType<typeof cards> } | undefined;
   const history: Sample[] = [];
   let lastFrame = 0,
     peak = 0,
@@ -287,6 +302,7 @@ export function createNetworkDiagnostics(
   function close() {
     if (!open) return;
     open = false;
+    panel.hide();
     renderer(false);
     ui.focus = "";
     ui.keyboard = false;
@@ -353,6 +369,7 @@ export function createNetworkDiagnostics(
       if (!history.length) return false;
       open = true;
       tab = "Overview";
+      panel.show();
       ui.focus = "";
       ui.invalidate();
       return true;
@@ -367,107 +384,30 @@ export function createNetworkDiagnostics(
       if (!open || !latest) return false;
       ui.modal = true;
       ui.setWorldCursor("default");
-      const w = Math.min(1390, ui.width - 16),
-        h = Math.min(900, ui.height - 16);
-      const r = clampWindow(
-        {
-          x: position?.x ?? (ui.width - w) / 2,
-          y: position?.y ?? (ui.height - h) / 2,
-          w,
-          h,
-        },
-        ui.width,
-        ui.height,
-      );
-      const source =
-        latest.source === "eva"
-          ? "EVA"
-          : latest.source === "passenger"
-            ? "PASSENGER"
-            : "SHIP";
-      ui.windowFrame(
-        "network-info",
-        w < 570
-          ? "NETWORK   /   " + source
-          : "NETWORK DIAGNOSTICS   /   " + source,
-        r,
-        true,
-        (dx, dy) => {
-          position = clampWindow(
-            { ...r, x: r.x + dx, y: r.y + dy },
-            ui.width,
-            ui.height,
-          );
-          ui.invalidate();
-        },
-        close,
-      );
-      drawGlassTabBar(
-        ui,
-        "network-tab",
-        { x: r.x + 12, y: r.y + 51, w: Math.min(875, w - 24), h: 29 },
-        buttons,
+      const quiet = (latest.age ?? Infinity) >= 250;
+      if (built?.latest !== latest || built.tab !== tab)
+        built = { latest, tab, columns: cards(latest, history, tab) };
+      panel.draw({
+        title: "Network · " + sources[latest.source],
+        icon: "network",
+        tabs: tabs.map((id) => ({ id, label: id })),
         tab,
-        (next) => {
-          tab = next;
+        change: (next) => {
+          tab = next as Tab;
           ui.invalidate();
         },
-      );
-      if (w >= 1110) {
-        const quiet = (latest.age ?? Infinity) >= 250;
-        const label =
-          latest.age === undefined
-            ? "Awaiting motion"
-            : quiet
-              ? "Quiet · " + ms(latest.age)
-              : "Receiving · " + hz(latest.hz);
-        ui.text(
-          label,
-          r.x + 908,
-          r.y + 57,
-          15,
-          quiet ? p.gold : p.green,
-          w - 924,
-        );
-      }
-      const area = { x: r.x + 12, y: r.y + 89, w: w - 24, h: h - 124 };
-      const cards = charts(latest)[tab];
-      const columns = area.w < 590 && cards.length === 2 ? 1 : 2;
-      const width = (area.w + 9) / columns - 9,
-        height = (area.h + 9) / (cards.length / columns) - 9;
-      if (height < 112 || width < 138)
-        ui.text(
-          "Increase window size or reduce UI scale",
-          area.x,
-          area.y,
-          14,
-          p.gold,
-          area.w,
-        );
-      else
-        cards.forEach((card, i) =>
-          drawChart(
-            ui,
-            {
-              x: area.x + (i % columns) * (width + 9),
-              y: area.y + Math.floor(i / columns) * (height + 9),
-              w: width,
-              h: height,
-            },
-            card,
-            history,
-            tab === "Overview",
-          ),
-        );
-      ui.text(
-        (w < 836 ? compactNotes : notes)[tab],
-        r.x + 15,
-        r.y + h - 24,
-        13,
-        p.muted,
-        w - 118,
-      );
-      ui.text("F4   Close", r.x + w - 84, r.y + h - 24, 14, p.blue);
+        columns: built.columns,
+        note: notes[tab],
+        reading: {
+          text:
+            latest.age === undefined
+              ? "Waiting for motion"
+              : quiet
+                ? "Quiet · " + ms(latest.age)
+                : "Receiving · " + hz(latest.hz),
+          color: quiet ? p.gold : p.green,
+        },
+      });
       return true;
     },
   };

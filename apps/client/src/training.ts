@@ -16,12 +16,10 @@ import {
 } from "@sidereal/render/training-station";
 import {
   createTrainingHud,
-  trainingGroups,
   type TrainingAction,
 } from "@sidereal/canvas-ui/training";
 import { mountCanvasOverlay } from "@sidereal/canvas-ui/canvas-overlay";
 
-const groups = trainingGroups(arenaOutfits);
 const kit = Array.from(practiceItems, ([id, item]) => ({
   id,
   label: item.name,
@@ -61,11 +59,12 @@ export function startPractice(parent: HTMLElement) {
   const look = () => ({
     ...uniform,
     equipmentItem: practiceItems.get(settings.selected)?.crewItemId,
+    visorOpen: !!settings.visorOpen,
   });
   let appearance = look();
   function change(next: Partial<Settings>) {
     settings = { ...settings, ...next };
-    if (next.selected) appearance = look();
+    if (next.selected || "visorOpen" in next) appearance = look();
     stage?.configure(settings, appearance);
     ui.invalidate();
   }
@@ -107,6 +106,9 @@ export function startPractice(parent: HTMLElement) {
             secondaryHandOccupied: !settings.secondaryHandOccupied,
             combat: true,
           });
+        break;
+      case "visor":
+        if (reading?.visor) change({ visorOpen: !settings.visorOpen });
         break;
       case "speed":
         change({ targetRate: Number(value) });
@@ -170,13 +172,14 @@ export function startPractice(parent: HTMLElement) {
         : "Exploration  ·  " + (settings.crouching ? "Crouched" : "Standing");
       return {
         kit,
-        groups,
+        outfits: arenaOutfits,
         lanes,
         ...settings,
         crouch: settings.crouching,
         flashlight: canCarryFlashlight(settings.selected)
           ? !!settings.secondaryHandOccupied
           : undefined,
+        visor: reading?.visor ? !!settings.visorOpen : undefined,
         worn: reading?.worn ?? "original",
         rate: settings.targetRate,
         targets: reading?.hp ?? [],
@@ -301,6 +304,7 @@ export function startPractice(parent: HTMLElement) {
         KeyV: "combat",
         KeyE: "use",
         KeyR: "reload",
+        KeyH: "visor",
       };
       if (bindings[e.code]) choose(bindings[e.code]);
       else if (

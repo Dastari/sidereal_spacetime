@@ -370,9 +370,7 @@ describe("pilot-intent-guard (#230)", () => {
   it("accepts a command that waited behind a world step, and names one whose input expired", () => {
     const waited = (micros: bigint, step = 1_000_000n) => {
       const f = makeFixture(1_000_000n - micros);
-      (f.ctx.db as any).simulationWindow = makeTable("id", [
-        { id: 0, last: step },
-      ]);
+      (f.ctx.db as any).worldStep = makeTable("id", [{ id: 0, last: step }]);
       return f;
     };
     for (const micros of [50_001n, 85_000n, 207_000n, 300_000n])
@@ -421,7 +419,7 @@ describe("pilot-intent-guard (#230)", () => {
     const at = (nowMicros: bigint, stepMicros: bigint) => {
       const f = makeFixture(nowMicros);
       f.tables.shipPowerClock.rows[0]!.lastTick = stepMicros / 50_000n;
-      (f.ctx.db as any).simulationWindow = makeTable("id", [
+      (f.ctx.db as any).worldStep = makeTable("id", [
         { id: 0, last: stepMicros },
       ]);
       return f;
@@ -444,7 +442,7 @@ describe("pilot-intent-guard (#230)", () => {
 
     // Without the exact step time the tick boundary is used. It can only expire earlier.
     const unknown = at(step + 63_001n, step);
-    unknown.ctx.db.simulationWindow.rows.length = 0;
+    unknown.ctx.db.worldStep.rows.length = 0;
     expect(prefabPowerReady(unknown.ctx, unknown.shipId)).toBe(false);
     for (const f of [live, expired, unknown]) expect(f.totalWrites()).toBe(0);
   });
