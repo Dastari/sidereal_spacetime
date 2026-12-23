@@ -1100,6 +1100,26 @@ it.each(LONG)(
 );
 
 it.each(LONG)(
+  "keeps the head of a crouched body clear of a slung %s",
+  async (gun) => {
+    CREW_SIDE_MOUNT.on = false;
+    for (const set of ["marine", "captain", "none"]) {
+      const d = await dressed(set, gun);
+      for (const speed of [0, 0.6 * WALK_SPEED_MPS]) {
+        for (let i = 0; i < 40; i++) d.step(0, speed, { crouching: true });
+        const gap = itemGap(d, ["head", "pelvis", "thigh.R", "thigh.L"]);
+        for (let i = 0; i < 24; i++) {
+          d.step(0, speed, { crouching: true });
+          if (i % 6 === 0) expect(gap(), set).toBeGreaterThan(0.01);
+        }
+      }
+      d.dispose();
+    }
+  },
+  30000,
+);
+
+it.each(LONG)(
   "hangs a larger %s beside a pack of the usual width, clear of the arm",
   async (gun) => {
     CREW_SIDE_MOUNT.on = true;
@@ -1114,13 +1134,14 @@ it.each(LONG)(
     expect(h.gap).toBeGreaterThan(0);
     // In line with the arms, and the heaviest gun hardly past them.
     expect(h.out).toBeLessThan(16.6);
-    const gap = itemGap(d, ["upper_arm.R", "forearm.R", "hand.R", "head"]);
     for (const [speed, more] of [
       [WALK_SPEED_MPS, {}],
       [SPRINT_SPEED_MPS, SPRINT],
       [0.6 * WALK_SPEED_MPS, { crouching: true }],
     ] as const) {
       for (let i = 0; i < 30; i++) d.step(0, speed, more);
+      // It slides down the back of a body that ducks.
+      const gap = itemGap(d, ["upper_arm.R", "forearm.R", "hand.R", "head"]);
       for (let i = 0; i < 40; i++) {
         d.step(0, speed, more);
         if (i % 4 === 0) expect(gap()).toBeGreaterThan(0.015);

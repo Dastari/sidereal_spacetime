@@ -1557,6 +1557,10 @@ export async function createVoxelCrewVisual(
       const fps = group.targetedAnimations[0]?.animation.framePerSecond || 60;
       return { clip, seconds: (group.getCurrentFrame() - group.from) / fps };
     },
+    /** How far it is down behind cover, 0 to 1. */
+    get ducked() {
+      return stride?.ducked ?? 0;
+    },
     /** On its feet, with both arms free to put something away. */
     get upright() {
       const m = lastMotion;

@@ -931,6 +931,10 @@ export function createCrewStride(
     get phase() {
       return phase;
     },
+    /** How far the body is down behind cover, 0 to 1. */
+    get ducked() {
+      return clamp(ducking.x, 0, 1);
+    },
     get travelling() {
       return moving;
     },
