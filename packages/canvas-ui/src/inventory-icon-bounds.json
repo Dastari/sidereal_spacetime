@@ -542,6 +542,12 @@
   "/assets/crew/field-items-r001/icons/part_battery_cell.png?v=62602c41": [
     16, 4, 80, 92
   ],
+  "/assets/crew/field-items-r001/icons/part_copper_cathode.png?v=de5926ec": [
+    4, 11, 92, 85
+  ],
+  "/assets/crew/field-items-r001/icons/part_copper_ore.png?v=60ad54ff": [
+    16, 4, 80, 92
+  ],
   "/assets/crew/field-items-r001/icons/part_drone_frame.png?v=f679a75b": [
     4, 15, 92, 81
   ],
@@ -556,6 +562,12 @@
   ],
   "/assets/crew/field-items-r001/icons/part_microdrive.png?v=df37f6b7": [
     19, 4, 77, 92
+  ],
+  "/assets/crew/field-items-r001/icons/part_nickel_ingot.png?v=2cbae84f": [
+    4, 14, 92, 82
+  ],
+  "/assets/crew/field-items-r001/icons/part_nickel_ore.png?v=98069fd2": [
+    5, 4, 91, 92
   ],
   "/assets/crew/field-items-r001/icons/part_patch_kit.png?v=2a876de6": [
     4, 8, 92, 88

@@ -1700,6 +1700,142 @@
         "visor": "visor"
       },
       "fixedGlow": true
+    },
+    "item.part_copper_ore": {
+      "files": {
+        "lod0": {
+          "file": "field/part_copper_ore.glb",
+          "sha256": "06f24d923029ec982d2f2533ae1a94997a4a31d8d35cf9c2e533481620c971b5",
+          "bytes": 98160,
+          "tris": 1048
+        },
+        "lod1": {
+          "file": "field/part_copper_ore.lod1.glb",
+          "sha256": "3e9ba0ac2df32e71cdaae3973b081244a75bc9f8ba4b868c37a53720baa9d96c",
+          "bytes": 38988,
+          "tris": 334
+        }
+      },
+      "palette": {
+        "dark": "#2f2219",
+        "suit_secondary": "#1f5a52",
+        "metal": "#3f8f83",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#cc7a3c",
+        "accent": "#ffb364"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_copper_cathode": {
+      "files": {
+        "lod0": {
+          "file": "field/part_copper_cathode.glb",
+          "sha256": "9f42a195129178748d08527f1b29b60a7be3f83a25c7bb799bd0721326b5e8bf",
+          "bytes": 132792,
+          "tris": 1400
+        },
+        "lod1": {
+          "file": "field/part_copper_cathode.lod1.glb",
+          "sha256": "2149910ac4e221d777ad494b49ccbac6bfef7a0eb1b2c5be7b7335777a09b8c9",
+          "bytes": 42296,
+          "tris": 420
+        }
+      },
+      "palette": {
+        "dark": "#241a17",
+        "suit_secondary": "#241a17",
+        "metal": "#c9693a",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#f09a62",
+        "accent": "#241a17"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_nickel_ore": {
+      "files": {
+        "lod0": {
+          "file": "field/part_nickel_ore.glb",
+          "sha256": "ddc07fe335457e527ba83bed901a4ce995f5a1ec23bbd90c4aabcb9ab6245339",
+          "bytes": 141228,
+          "tris": 1636
+        },
+        "lod1": {
+          "file": "field/part_nickel_ore.lod1.glb",
+          "sha256": "42ca3debf30c2e35777ca29d83aaae062f451491a7ef5ffabdcb0a7bdf2d824c",
+          "bytes": 63540,
+          "tris": 524
+        }
+      },
+      "palette": {
+        "dark": "#1a211b",
+        "suit_secondary": "#3c4541",
+        "metal": "#6b7a70",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#5f9455",
+        "accent": "#a5e08f"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
+    },
+    "item.part_nickel_ingot": {
+      "files": {
+        "lod0": {
+          "file": "field/part_nickel_ingot.glb",
+          "sha256": "2da9940ca0d2bf12bd2262e888995daabcba8c183b9c29f748af56e02b1daac2",
+          "bytes": 102824,
+          "tris": 1196
+        },
+        "lod1": {
+          "file": "field/part_nickel_ingot.lod1.glb",
+          "sha256": "95886139a3ab1408d5f78c1ec920d44fe80028bd1095666460c282e13efdd9d8",
+          "bytes": 37796,
+          "tris": 359
+        }
+      },
+      "palette": {
+        "dark": "#1d2025",
+        "suit_secondary": "#1d2025",
+        "metal": "#a39b86",
+        "glass": "#a8d8cc",
+        "visor": "#0b131c",
+        "emit": "#35c4ff",
+        "emit_b": "#ffa53a",
+        "suit_primary": "#d3c9ae",
+        "accent": "#6fae72"
+      },
+      "families": {
+        "suit_primary": "plastic",
+        "suit_secondary": "plastic_dark",
+        "dark": "rubber",
+        "visor": "visor"
+      },
+      "fixedGlow": true
     }
   }
 }
