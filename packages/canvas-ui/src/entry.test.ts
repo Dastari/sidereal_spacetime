@@ -577,6 +577,19 @@ describe("before and after the roster", () => {
       expect(f.shown("Joining the game")).toBe(true);
       f.press("retry-loading");
       expect(f.actions.retry).toHaveBeenCalledOnce();
+      // The message is clear of the words over it and of the buttons.
+      f.set({
+        kind: "loading",
+        error:
+          "The file hull.glb (station parts) did not arrive. Check your connection and try again.",
+        cancellable: true,
+      });
+      const at = (word: string) => f.text.find((t) => t.value.includes(word))!;
+      const title = at("Loading stopped"),
+        message = at("The file hull.glb");
+      expect(message.y - title.y).toBeGreaterThanOrEqual(20);
+      if (f.control("retry-loading")!.rect.x < message.x)
+        expect(at("BACK").y - message.y).toBeGreaterThan(20);
       f.ui.dispose();
     }
   });

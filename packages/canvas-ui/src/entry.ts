@@ -12,6 +12,7 @@ import { uiTheme } from "@sidereal/ui/theme";
 import { createComponentGallery } from "./component-gallery";
 import { createScrollArea } from "./kit/data/scroll-area";
 import {
+  clampLines,
   drawAddSlot,
   drawButton,
   drawCrewSlot,
@@ -1415,13 +1416,16 @@ export function createCanvasEntryUI(
       },
     );
     if (stopped) {
-      const y = r.y + (compact ? 42 : 92);
+      const size = compact ? 13 : 15;
       const w = compact ? r.w - row - 14 : r.w;
-      ui.paragraph(
-        state.error,
-        { x: r.x, y, w, h: compact ? 32 : 36 },
-        compact ? 13 : 15,
-        palette.text,
+      clampLines(ui, state.error, w, 2, size).lines.forEach((line, i) =>
+        drawText(
+          ui,
+          line,
+          compact ? r.x : r.x + r.w / 2,
+          r.y + (compact ? 45 : 101) + i * (size + 4),
+          { size, align: compact ? "left" : "center", width: w },
+        ),
       );
     }
     buttons.forEach(([id, label, run, options], i) =>
