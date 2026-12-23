@@ -239,6 +239,17 @@ export function validateContainerSlotPolicy(
   }
 }
 
+/** A suit locker stored before a body slot existed gains that place. The others stay put. */
+function completeSuitLocker(policy: ContainerSlotPolicy): ContainerSlotPolicy {
+  if (!isSuitLockerKind(policy.fixtureKind)) return policy;
+  const missing = buildSuitLockerPolicy(policy.fixtureKind).policy.slots.filter(
+    ({ slotId }) => !policy.slots.some((slot) => slot.slotId === slotId),
+  );
+  return missing.length
+    ? { ...policy, slots: [...policy.slots, ...missing] }
+    : policy;
+}
+
 /** Fail-closed parser for persisted server-side policy JSON. */
 export function parseContainerSlotPolicy(
   policyJson: string,
@@ -250,8 +261,10 @@ export function parseContainerSlotPolicy(
   } catch {
     throw new Error("Invalid container slot policy JSON");
   }
-  const policy = parsed as ContainerSlotPolicy;
-  validateContainerSlotPolicy(policy, containerBounds);
+  const stored = parsed as ContainerSlotPolicy;
+  validateContainerSlotPolicy(stored, containerBounds);
+  const policy = completeSuitLocker(stored);
+  if (policy !== stored) validateContainerSlotPolicy(policy, containerBounds);
   return policy;
 }
 

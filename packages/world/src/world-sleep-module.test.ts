@@ -16,6 +16,12 @@ import {
   pressDoor,
   sendGoods,
 } from "./station-ways";
+import {
+  allShipMotions,
+  shipMotionOf,
+  type ShipMotionRow,
+} from "./ship-motion";
+import { stepWindow } from "./world-clock";
 import { coast } from "./world-drift";
 
 /** Times between schedule calls in ms. Uneven, as on a busy server. */
@@ -78,9 +84,10 @@ function busyWorld() {
       operationId: "sleep-supply-1",
     });
     const cell = (n: number) => BigInt(Math.floor(n / 512));
-    const ship = ctx.db.shipWorldMotion.shipId.find(far)!;
+    const ship = shipMotionOf<ShipMotionRow>(ctx.db, far)!;
     ctx.db.shipWorldMotion.shipId.update({
       ...ship,
+      motionId: 0,
       ...{ x: FAR, y: -FAR, vx: 3.3, vy: -1.7, omega: 0.011, heading: 0.4 },
       ...{ cellX: cell(FAR), cellY: cell(-FAR) },
     });
@@ -131,6 +138,9 @@ type World = Pick<ReturnType<typeof busyWorld>, "db">;
 /** Tables and fields that only say when something was written. */
 const BOOKKEEPING = new Set([
   "simulationWindow",
+  "worldStep",
+  // Read with the wide row.
+  "shipMotion",
   "simulationSample",
   "worldDrift",
   "shipPowerClock",
@@ -162,7 +172,7 @@ function plain(value: unknown, skip: string[] = []) {
 function rockNow(db: World["db"], id: string) {
   const row = db.bodyWorldMotion.bodyId.find(id)!,
     waits = db.worldDrift.id.find(id),
-    steps = db.simulationWindow.id.find(0)!.physicsSteps;
+    steps = stepWindow(db)!.physicsSteps;
   const motion = waits ? coast({ ...row }, steps - waits.step) : row;
   return { ...motion, cellX: 0n, cellY: 0n };
 }
@@ -171,14 +181,18 @@ function everything({ db }: World) {
   const all: Record<string, unknown[]> = {};
   for (const [name, table] of Object.entries(db)) {
     if (BOOKKEEPING.has(name)) continue;
-    const rows = [...(table as { iter(): Iterable<object> }).iter()].map(
-      (row) =>
-        plain(
-          name === "bodyWorldMotion"
-            ? rockNow(db, (row as { bodyId: string }).bodyId)
-            : row,
-          STAMPS[name],
-        ),
+    const stored = (table as { iter(): Iterable<object> }).iter();
+    const rows = [
+      ...(name === "shipWorldMotion"
+        ? allShipMotions<ShipMotionRow>(db)
+        : stored),
+    ].map((row) =>
+      plain(
+        name === "bodyWorldMotion"
+          ? rockNow(db, (row as { bodyId: string }).bodyId)
+          : row,
+        STAMPS[name],
+      ),
     );
     if (rows.length)
       all[name] = rows.sort((a, b) =>
@@ -270,7 +284,7 @@ function stationWorld() {
       );
   };
   w.harness.withReducerTx(w.operatorAuth, (ctx) => {
-    const { systemId } = [...ctx.db.shipWorldMotion.iter()][0]!;
+    const { systemId } = [...allShipMotions<ShipMotionRow>(ctx.db)][0]!;
     ctx.db.stationPlanHost.insert({
       stationId: STATION,
       planId: "keystone",
@@ -410,7 +424,7 @@ describe("a world with nobody online (#501)", () => {
           )!;
           ctx.db.character.id.update({ ...actor, shipId });
         });
-      const row = () => ({ ...w.db.shipWorldMotion.shipId.find(w.far)! });
+      const row = () => ({ ...shipMotionOf<ShipMotionRow>(w.db, w.far)! });
       const isExact = () => {
         for (let i = 0; i < 3; i++) {
           const before = row();
@@ -515,14 +529,14 @@ describe("a world with nobody online (#501)", () => {
           const claim = (shipId: string, n: number, phase: string) => {
             const at = { x: 5_000 + n * 200, y: 5_300, vx: 10, vy: 3 };
             saveShipMotion(ctx.db, {
-              ...ctx.db.shipWorldMotion.shipId.find(shipId)!,
+              ...shipMotionOf<ShipMotionRow>(ctx.db, shipId)!,
               ...at,
               ...{ heading: 0.2, omega: 0 },
               ...{ cellX: BigInt(Math.floor(at.x / 512)), cellY: 10n },
             });
             const from = motionInStation(
               ctx.db.stationPlanHost.stationId.find(STATION)!,
-              ctx.db.shipWorldMotion.shipId.find(shipId)!,
+              shipMotionOf<ShipMotionRow>(ctx.db, shipId)!,
             );
             ctx.db.stationBerthClaim.insert({
               ...{ shipId, stationId: STATION, wantedBerthId: "", phase },
@@ -549,7 +563,7 @@ describe("a world with nobody online (#501)", () => {
             claim: plain(claim),
             // Without a claim the ship coasts on, and its row may wait again.
             motion: plain(
-              db.shipWorldMotion.shipId.find(claim.shipId),
+              shipMotionOf<ShipMotionRow>(db, claim.shipId),
               STAMPS.shipWorldMotion,
             ),
           }));

@@ -33,6 +33,7 @@ import {
 } from "./hud";
 import { drawIcon, type KitIcon } from "./icon";
 import { autoGrid, createStack, row, wrapRow } from "./layout";
+import { drawLoadBar, loadBarHeight } from "./load-bar";
 import { drawLoading, drawSkeleton } from "./loading";
 import {
   createCarousel,
@@ -513,6 +514,38 @@ const loading = page(
   (ui) =>
     ({ area }) =>
       drawSpecimens(ui, area, [
+        {
+          label: "Long wait",
+          height: loadBarHeight(),
+          draw: (r) =>
+            drawLoadBar(ui, r, {
+              fraction: ui.still() ? 0.62 : (performance.now() / 12000) % 1,
+              label: "Downloading station parts",
+              detail: "12.4 of 38.0 MB · 6.2 MB/s · 4 s left",
+            }),
+        },
+        {
+          label: "Long wait, low window",
+          height: loadBarHeight(true),
+          draw: (r) =>
+            drawLoadBar(ui, r, {
+              fraction: 0.41,
+              label: "Building Market Row",
+              detail: "3 of 7 rooms",
+              compact: true,
+            }),
+        },
+        {
+          label: "Long wait, stopped",
+          height: loadBarHeight(),
+          draw: (r) =>
+            drawLoadBar(ui, r, {
+              fraction: 0.41,
+              label: "Loading stopped",
+              detail: "Station parts did not arrive",
+              stopped: true,
+            }),
+        },
         ...(["spinner", "dots", "bar", "orbit"] as const).map((kind, i) => ({
           label: kind[0].toUpperCase() + kind.slice(1),
           height: 96,

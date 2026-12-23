@@ -2,30 +2,56 @@ import type { Scene } from "@babylonjs/core/scene";
 
 /** Long enough for slow shader compilers, short enough that nobody waits for a fault. */
 export const FIRST_FRAME_PATIENCE_MS = 20_000;
+/** One long frame says that the computer was busy, not that a part is broken. */
+const LONGEST_FRAME_MS = 1000;
 
-/** What the scene still waits for, by name. */
+/** What the scene still waits for, by name: its meshes, else what is left. */
 export function unreadyParts(scene: Scene) {
   const names = scene.meshes
     .filter((mesh) => mesh.subMeshes?.length && !mesh.isReady(true))
     .map((mesh) => mesh.name);
+  if (scene.getWaitingItemsCount()) names.push("files");
+  if (!scene.getEngine().areAllEffectsReady()) names.push("shaders");
   return [...new Set(names)];
 }
 
 /** The game shows itself once everything is ready. One part that never gets ready must
- * not keep the player out: after a while the world opens without it. */
+ * not keep the player out: when nothing more gets ready for a while, the world opens
+ * without it. */
 export function createFirstFrameGate(
-  scene: Pick<Scene, "isReady" | "meshes">,
+  scene: Pick<Scene, "isReady">,
   patienceMs = FIRST_FRAME_PATIENCE_MS,
+  unready: () => readonly string[] = () => unreadyParts(scene as Scene),
 ) {
-  let since: number | undefined;
+  let last: number | undefined,
+    lookedAt = -Infinity,
+    waited = 0,
+    most = 0,
+    fewest = Infinity,
+    parts: readonly string[] = [];
+  /** Looked up twice a second at most. */
+  const look = (nowMs: number) => {
+    if (nowMs - lookedAt <= 500) return;
+    lookedAt = nowMs;
+    parts = unready();
+    most = Math.max(most, parts.length);
+    if (parts.length < fewest) waited = 0;
+    fewest = Math.min(fewest, parts.length);
+  };
   return {
+    /** For the loading screen: names of what is not ready, and the share that is. */
+    waiting(nowMs: number) {
+      look(nowMs);
+      return { parts, part: most ? 1 - parts.length / most : 0 };
+    },
     open(nowMs: number) {
       if (scene.isReady()) return true;
-      since ??= nowMs;
-      if (nowMs - since < patienceMs) return false;
-      const parts = unreadyParts(scene as Scene);
+      waited += Math.min(nowMs - (last ?? nowMs), LONGEST_FRAME_MS);
+      last = nowMs;
+      look(nowMs);
+      if (waited < patienceMs) return false;
       console.warn(
-        `The world opens although parts are not ready: ${parts.slice(0, 12).join(", ") || "unknown"}${parts.length > 12 ? ` and ${parts.length - 12} more` : ""}`,
+        `Shown although parts are not ready: ${parts.slice(0, 12).join(", ") || "unknown"}${parts.length > 12 ? ` and ${parts.length - 12} more` : ""}`,
       );
       return true;
     },
