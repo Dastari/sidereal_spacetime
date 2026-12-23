@@ -90,6 +90,16 @@ export const factoryOrder = table(
     seenMicros: t.u64(),
   },
 );
+/** What was paid for each piece that a player built (#699), to give it back when
+ * they take the piece away. A line that an operator placed has none. */
+export const factoryBuild = table(
+  { name: "factory_build", public: false },
+  {
+    lineId: t.string().primaryKey(),
+    /** Bills by piece: `{"p1":{"iron-ingot":1}}`. */
+    paidJson: t.string(),
+  },
+);
 /** What a line aboard a ship draws, for the power solve of that ship: a small row,
  * so that the solve never reads the line itself. 0 while the line rests. */
 export const factoryLoad = table(
@@ -111,4 +121,8 @@ export const factoryLineProjection = t.row("VisibleFactoryLine", {
   cratesJson: t.string(),
   /** This person may give its machines orders. */
   mayOrder: t.bool(),
+  /** This person may build on it, and use the hand slots of its machines. */
+  mayUse: t.bool(),
+  /** What was paid for its pieces, see `factory_build`; for those who may use it. */
+  paidJson: t.string(),
 });

@@ -30,6 +30,10 @@ import {
   type MachineSpot,
   type StoreSpot,
 } from "./conveyor-layout";
+import {
+  cargoContainerSpec,
+  cargoFootprintForRotation,
+} from "./cargo-containers";
 import { emptyLayout } from "./factory-floor-demo";
 import { lineBoxes } from "./factory-line-designs";
 import { prefabToShipMetres } from "./prefab-construction";
@@ -136,6 +140,31 @@ const gapTo = ({ x0, y0, x1, y1 }: Box, x: number, y: number) =>
 const overlap = (a: Box, b: Box) =>
   a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
+/** The ground under deck crates, which people must still reach. */
+export const cargoBoxes = (
+  doc: ShipPrefabDocumentV1,
+  crates: readonly {
+    sizeClass: string;
+    x: number;
+    y: number;
+    quarterTurns: number;
+    baseZM?: number;
+  }[],
+): Box[] =>
+  crates.flatMap(({ sizeClass, x, y, quarterTurns, baseZM }) => {
+    const spec = cargoContainerSpec(sizeClass);
+    const size = spec && cargoFootprintForRotation(spec, quarterTurns);
+    if (!size || baseZM) return [];
+    const at = prefabToShipMetres(doc);
+    const [a, b] = [at([x, y]), at([x + size.width, y + size.height])];
+    return {
+      x0: Math.min(a[0], b[0]),
+      y0: Math.min(a[1], b[1]),
+      x1: Math.max(a[0], b[0]),
+      y1: Math.max(a[1], b[1]),
+    };
+  });
+
 /** The layout a room starts with, or the standing line with the room around it. */
 export function roomLayout(
   room: BuildRoom,
@@ -203,8 +232,6 @@ export function createBuildSite(input: {
   people: readonly StationPoint[];
   /** Things that people must still reach: crates, lockers, stations. */
   things?: readonly Box[];
-  /** The number of the next new piece. */
-  next?: number;
   /** Pieces of other lines of this ship. */
   elsewhere?: { machines: number; belts: number };
 }) {
@@ -323,7 +350,13 @@ export function createBuildSite(input: {
    * cannot be. */
   function draft(edits: readonly BuildEdit[]): BuildDraft {
     let layout: FactoryLayout = { ...start, taken };
-    let next = input.next ?? 1;
+    // Above every number in use, so that nothing old is taken for something new.
+    let next =
+      1 +
+      Math.max(
+        0,
+        ...idsOf(start).map((id) => Number(/^p(\d+)$/.exec(id)?.[1] ?? 0)),
+      );
     const newId = () => "p" + next++;
     let problem: string | undefined;
     for (const edit of edits) {

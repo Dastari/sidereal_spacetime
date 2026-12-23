@@ -556,6 +556,7 @@ import * as drones from "./drones";
 import * as droneTables from "./drones-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
+import * as factoryBuilding from "./factory-building";
 import * as factoryLines from "./factory-lines";
 import * as factoryTables from "./factory-line-tables";
 import * as stationWays from "./station-ways";
@@ -1003,6 +1004,7 @@ const db = schema(
     factoryWake: factoryTables.factoryWake,
     factoryLoad: factoryTables.factoryLoad,
     factoryOrder: factoryTables.factoryOrder,
+    factoryBuild: factoryTables.factoryBuild,
     stationPower: stationPowerTables.stationPower,
     stationPowerDevice: stationPowerTables.stationPowerDevice,
     stationPowerFault: stationPowerTables.stationPowerFault,
@@ -4456,6 +4458,40 @@ export const orderFactoryMachine = db.reducer(
 export const changeFactoryOrder = db.reducer(
   { lineId: t.string(), machineId: t.string(), change: t.string() },
   auth.gameAction(alive(factoryLines.changeFactoryOrder), true),
+);
+/** Build and take away pieces of a line in a cargo room, all of them or none (#699). */
+export const buildFactoryLine = db.reducer(
+  {
+    roomId: t.string(),
+    editsJson: t.string(),
+    /** The layout the player saw, empty for a room without a line. */
+    seenJson: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(factoryBuilding.buildFactoryLine), true),
+);
+/** The hand slots of a small machine (#699). */
+export const loadFactoryMachine = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+    productId: t.string(),
+    units: t.u32(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(factoryBuilding.loadFactoryMachine), true),
+);
+export const unloadFactoryMachine = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+    slot: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(factoryBuilding.unloadFactoryMachine), true),
 );
 export const wakeFactoryLine = db.reducer(
   { onSchedule: factoryTables.factoryWake },
