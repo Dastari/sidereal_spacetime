@@ -58,6 +58,10 @@ function world(shopId: string, patch: Record<string, unknown[]> = {}) {
     ownProgress: rows([{ experience: 0n }]),
     ownStationFreight: rows(),
     ownStationBerth: rows(),
+    visibleStations: rows([
+      { stationId: "s1", planId: "keystone", planRevision: 1 },
+    ]),
+    visibleStationSections: rows(),
     ownShips: rows([{ id: "wren", name: "Morning Star" }]),
     ownCharacterWallet: rows([
       { characterId: "me", credits: 900n, revision: 1n },
@@ -367,4 +371,33 @@ it("lists what waits at this station and loads it into the ship docked here", as
   );
   await settled();
   expect(windows.read().notice.text).toMatch(/Loaded RCS/);
+});
+it("says why a shop serves nobody, in its window and where the player stands", () => {
+  const shut = (level?: string) => {
+    const w = world("weapons", {
+      visibleStationShops: [
+        { stationId: "s1", planId: "keystone", shopId: "weapons", open: false },
+      ],
+      visibleStationSections: level
+        ? [{ stationId: "s1", sectionId: "market", level, motion: true }]
+        : [],
+    });
+    const station = stationStructure("keystone", 1)!;
+    const layout = shopLayout(station, stationShop("weapons")!)!;
+    const wing = station.plan.wings.find((x) => x.id === layout.wing)!;
+    const [x, y] = wingToStation(wing, layout.desks[0]!.at);
+    return [
+      windows.read().closed,
+      shopPrompt(w.connection, station, { deck: layout.deck, x, y }, NOW),
+    ];
+  };
+  expect(shut()).toEqual([
+    "Closed",
+    { panel: "shop:weapons", label: expect.stringMatching(/: Closed$/) },
+  ]);
+  for (const level of ["low", "emergency"])
+    expect(shut(level)).toEqual([
+      "No power",
+      { panel: "shop:weapons", label: expect.stringMatching(/: No power$/) },
+    ]);
 });

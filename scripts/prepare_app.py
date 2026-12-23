@@ -32,6 +32,7 @@ PUBLISHED_RUNTIME = (
     "planets",
     "voxels",
     "ship-components/r004",
+    "ship-components/icons-r001",
     "ship-kit/r002",
     "ship-objects/r001",
     "ship-objects/freight-r001",

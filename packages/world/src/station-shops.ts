@@ -53,6 +53,7 @@ import { isShipOperator } from "./ship-operator";
 import { deliverFreight, loadFreight } from "./station-freight";
 import { spendItemUnit } from "./medkit-use";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
+import { stationPower } from "./station-power";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -96,15 +97,26 @@ function servedAt(
   if (!shop) fail("Go to the counter first");
   return { place, shop };
 }
-const isOpen = (
-  ctx: Pick<ReadContext, "db">,
+/** Why a shop serves nobody now. Shops are the first to go without when a
+ * section of the station has too little power. */
+function shutReason(
+  ctx: ReadContext,
   place: ShopPlace,
   shop: StationShop,
-) =>
-  !shop.closed &&
-  (ctx.db.stationShopState.shopKey.find(shopKeyOf(place.stationId, shop.id))
-    ?.open ??
-    true);
+): "closed" | "no-power" | undefined {
+  const row = ctx.db.stationShopState.shopKey.find(
+    shopKeyOf(place.stationId, shop.id),
+  );
+  if (shop.closed || row?.open === false) return "closed";
+  const [room] = shopLayout(place, shop)?.rooms ?? [];
+  return room && stationPower(ctx, place.stationId).room(room).level !== "mains"
+    ? "no-power"
+    : undefined;
+}
+function requireOpen(ctx: Context, place: ShopPlace, shop: StationShop) {
+  const shut = shutReason(ctx, place, shop);
+  if (shut) fail(SHOP_REFUSAL_TEXT[shut]);
+}
 
 /** Change a wallet by a signed amount inside the caller's transaction. */
 function settle(
@@ -382,10 +394,10 @@ export function buyShopItem(
       args.shopId,
       args.definitionId,
     );
+    requireOpen(ctx, place, shop);
     const now = ctx.timestamp.microsSinceUnixEpoch;
     const quote = quotePurchase({
       shop,
-      open: isOpen(ctx, place, shop),
       definitionId: args.definitionId,
       quality: args.quality,
       quantity: args.quantity,
@@ -473,7 +485,7 @@ export function sellShopItem(
     );
     if (receipt.replay) return;
     const { place, shop } = servedAt(ctx, a.actor, args.shopId);
-    if (!isOpen(ctx, place, shop)) fail(SHOP_REFUSAL_TEXT.closed);
+    requireOpen(ctx, place, shop);
     const item = a.data.items.find((i) => i.id === args.itemId);
     if (!item || !a.carriedContainer(item.containerId))
       fail("You are not carrying that");
@@ -544,7 +556,7 @@ export function loadStationFreight(
   const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
   const { place, shop } = servedAt(ctx, actor, FREIGHT_SHOP_ID);
-  if (!isOpen(ctx, place, shop)) fail("The Freight exchange is closed");
+  requireOpen(ctx, place, shop);
   loadFreight(ctx, actor, place.stationId, args, receipt.id);
   writeStationReceipt(ctx, {
     id: receipt.id,
@@ -641,7 +653,7 @@ export function visibleStationShops(ctx: ReadContext) {
     stationId: seen!.place.stationId,
     planId: shop.planId,
     shopId: shop.id,
-    open: isOpen(ctx, seen!.place, shop),
+    open: !shutReason(ctx, seen!.place, shop),
     testCredits: hasTestCredits(ctx, seen!.place),
   }));
 }
