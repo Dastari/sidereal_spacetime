@@ -311,6 +311,16 @@ describe("who the station takes for an attacker", () => {
     ctx.timestamp.microsSinceUnixEpoch += 10n * SECOND;
     gun("gun-4-cannon", true);
     expect(warnings(tester)[0]!.hostileMicros).toBe(T + 65n * SECOND);
+    // Without a working computer nobody aims the guns, so they are no threat.
+    const computers = ["core-1", "core-2"];
+    for (const id of computers) gun(id, false);
+    expect(warnings(tester)[0]!.armed).toBe(false);
+    ctx.timestamp.microsSinceUnixEpoch += 10n * SECOND;
+    gun(computers[0]!, true);
+    expect(warnings(tester)[0]).toMatchObject({
+      armed: true,
+      hostileMicros: T + 85n * SECOND,
+    });
   });
 
   it("forgets after two quiet minutes, and writes nothing until then", () => {

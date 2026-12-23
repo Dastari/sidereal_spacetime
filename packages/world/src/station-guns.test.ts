@@ -209,6 +209,27 @@ describe("station guns", () => {
     expect(strikes).toEqual([]);
   });
 
+  it("warn again when the power comes back during a fight", () => {
+    ship("raider", ahead(150));
+    attack();
+    gunsOn();
+    pass(8);
+    // The computers were without power; the network finds its way back just now.
+    for (const id of ["core-1", "core-2"]) {
+      const row = ctx.db.stationPowerDevice.id.find(`keystone/${id}`);
+      ctx.db.stationPowerDevice.id.update({ ...row, supply: 0 });
+    }
+    pass(3);
+    strikes.length = 0;
+    const row = ctx.db.stationPower.stationId.find("keystone"),
+      now = ctx.timestamp.microsSinceUnixEpoch;
+    ctx.db.stationPower.stationId.update({ ...row, dueMicros: now });
+    pass(4.9);
+    expect(strikes).toEqual([]);
+    pass(2);
+    expect(strikes.length).toBeGreaterThan(0);
+  });
+
   it("do not shoot through a ship that only passes", () => {
     ship("raider", ahead(150));
     ship("trader", ahead(40));

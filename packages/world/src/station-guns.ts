@@ -26,7 +26,7 @@ import { isShipDestroyed } from "./combat-damage";
 import { fieldAround, resolve, type WeaponRig } from "./ship-mount-activation";
 import { shipMotionsIn } from "./ship-motion";
 import { stationStructureFor } from "./station-plans";
-import { stepStationPower } from "./station-power";
+import { FULL_SUPPLY, stepStationPower } from "./station-power";
 import { poseOf } from "./station-plan-host";
 import { isShipLockedInTransit } from "./transit-gate";
 
@@ -34,26 +34,19 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Mark = NonNullable<
   ReturnType<Context["db"]["stationAttacker"]["id"]["find"]>
 >;
-/** Part of its demand that a machine needs. All of it, as on ships; the network
- * solver may be a rounding error short. */
-const FULL = 0.999;
 /** Not a ship: the shot counts only if it meets a missile. */
 const ORDNANCE = "ordnance";
 
 /** Once per world step. A station at peace costs nothing. */
 export function stepStationGuns(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch,
-    hostile = new Map<string, Mark[]>();
+    hostile = new Set<string>();
   for (const mark of ctx.db.stationAttacker?.iter() ?? [])
-    if (attackerState(mark, now) === "hostile")
-      hostile.set(mark.stationId, [
-        ...(hostile.get(mark.stationId) ?? []),
-        mark,
-      ]);
-  for (const [stationId, marks] of hostile) defend(ctx, stationId, marks);
+    if (attackerState(mark, now) === "hostile") hostile.add(mark.stationId);
+  for (const stationId of hostile) defend(ctx, stationId);
 }
 
-function defend(ctx: Context, stationId: string, marks: readonly Mark[]) {
+function defend(ctx: Context, stationId: string) {
   const { db } = ctx,
     now = ctx.timestamp.microsSinceUnixEpoch,
     host = db.stationPlanHost.stationId.find(stationId),
@@ -77,6 +70,11 @@ function defend(ctx: Context, stationId: string, marks: readonly Mark[]) {
     stepStationPower(ctx, stationId)?.row.mode !== "combat"
   )
     return;
+  // Read after the power: if that has just come back, everybody is warned again.
+  const marks: Mark[] = [
+    ...db.stationAttacker.by_station.filter(stationId),
+  ].filter((mark) => attackerState(mark, now) === "hostile");
+  if (!marks.length) return;
 
   const supply = new Map(
       [...db.stationPowerDevice.by_station.filter(stationId)].map((d) => [
@@ -89,7 +87,8 @@ function defend(ctx: Context, stationId: string, marks: readonly Mark[]) {
         .filter(({ kind }) => kind === "off" || kind === "broken")
         .map(({ targetId }) => targetId),
     ),
-    ready = (id: string) => !dead.has(id) && (supply.get(id) ?? 0) >= FULL;
+    ready = (id: string) =>
+      !dead.has(id) && (supply.get(id) ?? 0) >= FULL_SUPPLY;
   if (
     !services.equipment.some(
       ({ id, component }) =>

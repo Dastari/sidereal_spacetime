@@ -133,19 +133,27 @@ export function stationPowered(
     : power.supply(id) >= 0.5;
 }
 
-/** Is a gun of the station switched on? Until then nobody has to fear them. */
+/** Part of its demand that a gun or a computer needs. All of it, as on ships; the
+ * network solver may be a rounding error short. */
+export const FULL_SUPPLY = 0.999;
+/** Could a gun of the station shoot now? One needs its power and a working station
+ * computer. What is switched off, broken or not delivered yet gets no power. */
 export function stationArmed(
   ctx: PowerContext,
   station: CompiledStation,
   stationId: string,
 ): boolean {
-  const { stationPowerDevice, stationPowerFault } = ctx.db;
-  return [...(netOf(station)?.guns ?? [])].some(
-    (id) =>
-      // A gun that was never delivered here is not there yet.
-      stationPowerDevice?.id.find(keyOf(stationId, id)) &&
-      !stationPowerFault?.id.find(`${stationId}/off/${id}`) &&
-      !stationPowerFault?.id.find(`${stationId}/broken/${id}`),
+  const net = netOf(station),
+    works = (id: string) =>
+      (ctx.db.stationPowerDevice?.id.find(keyOf(stationId, id))?.supply ?? 0) >=
+      FULL_SUPPLY;
+  return (
+    !!net &&
+    [...net.guns].some(works) &&
+    net.services.equipment.some(
+      ({ id, component }) =>
+        component.startsWith("computer-core.") && works(id),
+    )
   );
 }
 
@@ -198,6 +206,9 @@ function save(
 ) {
   const { db } = ctx,
     changes: { sectionId: string; level: StationPowerLevel; at: bigint }[] = [];
+  const station = stationStructureOf(ctx, stationId),
+    armed = () => !!station && stationArmed(ctx, station, stationId),
+    wasArmed = armed();
   const put = <T extends { id: string }>(
     table: {
       id: { find(id: string): T | null; update(row: T): T };
@@ -224,6 +235,16 @@ function save(
       supply: solve.supply[deviceId] ?? 1,
     });
   }
+  // The guns wake, by a switch or because the power is back: whoever is marked is
+  // warned before the first shot.
+  if (!wasArmed && armed())
+    for (const mark of [
+      ...(db.stationAttacker?.by_station.filter(stationId) ?? []),
+    ])
+      db.stationAttacker.id.update({
+        ...mark,
+        sinceMicros: ctx.timestamp.microsSinceUnixEpoch,
+      });
   for (const [sectionId, s] of solve.sections) {
     const id = keyOf(stationId, sectionId),
       old = db.stationSectionPower.id.find(id);
@@ -263,12 +284,11 @@ function save(
   if (db.stationPower.stationId.find(stationId))
     db.stationPower.stationId.update(row);
   else db.stationPower.insert(row);
-  const plan = stationStructureOf(ctx, stationId)?.plan;
-  if (plan)
+  if (station)
     syncStationShields(
       ctx,
       stationId,
-      stationShields(plan, net, read(ctx, row), solve),
+      stationShields(station.plan, net, read(ctx, row), solve),
     );
   // Last, so that whoever listens reads the station as it is now.
   changes.sort((p, q) => Number(p.at - q.at));
@@ -430,14 +450,6 @@ export function changeStationFault(
     state = read(ctx, row),
     now = ctx.timestamp.microsSinceUnixEpoch;
   if (!!db.stationPowerFault.id.find(id) === set) return false;
-  const guns = net.guns.has(targetId) ? [...net.guns] : [],
-    armed = () =>
-      guns.some(
-        (gun) =>
-          !db.stationPowerFault.id.find(`${stationId}/off/${gun}`) &&
-          !db.stationPowerFault.id.find(`${stationId}/broken/${gun}`),
-      ),
-    wasArmed = armed();
   const changed = new Set(state[kind]);
   if (set) {
     changed.add(targetId);
@@ -452,12 +464,6 @@ export function changeStationFault(
     changed.delete(targetId);
     db.stationPowerFault.id.delete(id);
   }
-  // The first gun wakes: whoever is marked is warned before it shoots.
-  if (!wasArmed && armed())
-    for (const mark of [
-      ...(db.stationAttacker?.by_station.filter(stationId) ?? []),
-    ])
-      db.stationAttacker.id.update({ ...mark, sinceMicros: now });
   const { solve } = changeStationPower(
     net,
     state,
