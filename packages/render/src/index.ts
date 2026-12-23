@@ -2409,6 +2409,7 @@ async function buildWorld(
         vesselPresented ? dt : Infinity,
         // Half of the time when frames are slow for other reasons.
         Math.max(STATION_SLICE_MS, Math.min(250, engine.getDeltaTime() / 2)),
+        lastPicture.active,
       )
     ) {
       fastSnapshot?.invalidate();

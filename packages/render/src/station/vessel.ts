@@ -263,6 +263,8 @@ export function createStationVessel(
       camera: Camera & { alpha: number },
       dt: number,
       sliceMs?: number,
+      /** Rooms come and go at once. */
+      sudden?: boolean,
     ) {
       const deck = deckOf(state);
       if (deck === undefined) return false;
@@ -280,6 +282,7 @@ export function createStationVessel(
         dt,
         sliceMs,
         rooms: look?.rooms,
+        sudden,
       };
       let changed = view.update(frame);
       const lit = lights.update(
