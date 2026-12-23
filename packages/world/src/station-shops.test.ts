@@ -91,6 +91,7 @@ function fixture() {
     itemRoll: table("itemId"),
     itemOrigin: table("eventKey"),
     itemRollChain: table("id"),
+    itemBinding: table("itemId", mine),
     stationFreight: table("id", mine),
     stationBerthClaim: table("shipId", { by_station: "stationId" }),
     ship: table("id"),
@@ -335,6 +336,14 @@ describe("station shops", () => {
     expect(visibleShopShelves(f.ctx)).toMatchObject([
       { quality: "common", quantity: 3 },
     ]);
+  });
+  it("never buys a bound item, and says why", () => {
+    f.buy("weapons", "rifle", 1, 720);
+    const rifle = f.items("rifle")[0];
+    f.db.itemBinding.insert({ itemId: rifle.id, characterId: "me" });
+    expect(ownResaleOffers(f.ctx)).toEqual([]);
+    expect(() => f.sell("weapons", rifle.id, 288n)).toThrow(/bound to you/);
+    expect(f.items("rifle")).toHaveLength(1);
   });
   it("never pays for a free test item, nor adds bought goods to one", () => {
     const mark = (itemId: string) =>

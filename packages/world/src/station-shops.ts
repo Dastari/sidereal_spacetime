@@ -442,6 +442,8 @@ function resaleOf(
 ): { credits: bigint } | { refusal: string } {
   if (isTestCopy(ctx, item.id))
     return { refusal: "Free test items cannot be sold" };
+  if (ctx.db.itemBinding?.itemId.find(item.id))
+    return { refusal: "This item is bound to you, so no shop can buy it" };
   if (item.equipmentSlot) return { refusal: "Take it off first" };
   for (const own of a.data.containers.filter((c) => c.parentItemId === item.id))
     if (
