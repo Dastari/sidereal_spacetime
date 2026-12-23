@@ -101,10 +101,10 @@ const UNIQUE_SETS: Readonly<Record<string, ItemQuality>> = {
   thunderhead: "legendary",
   anglermaw: "legendary",
 };
-/** The quality of a Unique, or undefined for a model that anyone can wear. The live ids of the
- * Unique guns start with `legend-`, although they are epic. */
+/** The quality of a Unique, or undefined for a model that anyone can wear. The ids of Unique guns
+ * start with `legend-` or, for the guns of a faction, `unique-`. All of them are epic. */
 export function uniqueQuality(definitionId: string): ItemQuality | undefined {
-  if (definitionId.startsWith("legend-")) return "epic";
+  if (/^(legend|unique)-/.test(definitionId)) return "epic";
   const set = /^wardrobe-(?:epic|legend)-([a-z0-9]+)-/.exec(definitionId)?.[1];
   return set && Object.hasOwn(UNIQUE_SETS, set) ? UNIQUE_SETS[set] : undefined;
 }
