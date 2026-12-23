@@ -1,0 +1,157 @@
+/**
+ * A plan station as a target of ship weapons (#490). It joins the ships that a
+ * beam, shell or missile can meet, under the id `station:<id>`. A hit goes to the
+ * shield of that wing and then to the installed equipment behind the place.
+ * Walls and floors do not break. Only people who know the station can hit it.
+ */
+import type { Identity } from "spacetimedb";
+import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import {
+  componentDamageState,
+  componentHitDamage,
+} from "@sidereal/sim/combat-damage";
+import type { Contact } from "@sidereal/sim/ship-defense";
+import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
+import { stationHullModel } from "@sidereal/sim/station-hull";
+import {
+  stationDistanceM,
+  stationToWing,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
+import type world from "./index";
+import { poseOf, stationKnownTo } from "./station-plan-host";
+import { stationStructureFor } from "./station-plans";
+import { changeStationFault, stationShieldsNow } from "./station-power";
+import { strikeStationShield } from "./station-shield-rows";
+
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type P2 = [number, number];
+const PREFIX = "station:";
+/** Farther than any ship weapon reaches. */
+const NEAR_M = 10_000;
+/** Equipment this close to the struck place takes what the shield lets through. */
+export const STATION_STRIKE_REACH_M = 4;
+
+export const isStationContact = (id: string) => id.startsWith(PREFIX);
+
+/** Stations of a system that weapons fired by `owner` can meet near a point. */
+export function stationContacts(
+  { db }: Pick<Context, "db">,
+  systemId: string,
+  owner: Identity | undefined,
+  near: { x: number; y: number },
+): (Contact & { omega: number })[] {
+  if (!db.stationPlanHost || !owner) return [];
+  return [...db.stationPlanHost.by_system.filter(systemId)].flatMap((host) => {
+    if (host.stage === "off" || !stationKnownTo(db, host, owner)) return [];
+    const station = stationStructureFor(db, host);
+    if (!station || stationDistanceM(host, near, station) > NEAR_M) return [];
+    return [
+      {
+        shipId: PREFIX + host.stationId,
+        ...poseOf(host),
+        vx: 0,
+        vy: 0,
+        omega: 0,
+        hull: stationHullModel(station),
+      },
+    ];
+  });
+}
+
+/** `local`: station frame, metres. The answer has the shape of a ship's strike. */
+export function applyStationStrike(
+  ctx: Context,
+  contactId: string,
+  local: P2,
+  amount: number,
+  kind: string,
+  outward: P2 = local,
+) {
+  const stationId = contactId.slice(PREFIX.length),
+    host = ctx.db.stationPlanHost.stationId.find(stationId),
+    station = host && stationStructureFor(ctx.db, host);
+  if (!station || host.stage === "off") return "Blocked";
+  const { plan } = station;
+  // The wing whose bounds are nearest: a hit lies on its outline.
+  const [wing] = plan.wings
+    .map((wing) => {
+      const [x, y] = stationToWing(wing, local),
+        [x0, y0, x1, y1] = wing.bounds;
+      return {
+        wing,
+        d: Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)),
+      };
+    })
+    .sort((a, b) => a.d - b.d);
+  const now = stationShieldsNow(ctx, stationId);
+  if (!wing || !now)
+    return { damage: 0, offsetM: 0, structural: 0, cell: undefined };
+  const { physical, offsetM } = strikeStationShield(
+    ctx,
+    stationId,
+    wing.wing.id,
+    now.shields,
+    local,
+    amount,
+    kind,
+    outward,
+  );
+  const damage =
+    physical > 0
+      ? damageEquipment(ctx, stationId, wing.wing, now, local, physical)
+      : 0;
+  return { damage, offsetM, structural: 0, cell: undefined };
+}
+
+function damageEquipment(
+  ctx: Context,
+  stationId: string,
+  wing: Parameters<typeof wingToStation>[0],
+  { net, broken }: NonNullable<ReturnType<typeof stationShieldsNow>>,
+  [x, y]: P2,
+  physical: number,
+): number {
+  const [hit] = net.services.equipment
+    .filter((e) => e.wing === wing.id && !broken.has(e.id))
+    .map((e) => {
+      const [ex, ey] = wingToStation(wing, e.at);
+      return { e, d: Math.hypot(ex - x, ey - y) };
+    })
+    .filter(({ d }) => d <= STATION_STRIKE_REACH_M)
+    .sort((a, b) => a.d - b.d || (a.e.id < b.e.id ? -1 : 1));
+  if (!hit) return 0;
+  const catalog = shipComponentCatalogFor(net.services.catalog),
+    { hp: fullHp, armor } = catalog.components.find(
+      ({ id }) => id === hit.e.component,
+    )!.integrity;
+  const table = ctx.db.shipComponentDamage,
+    shipId = PREFIX + stationId,
+    objectId = `equipment:${hit.e.id}`,
+    id = `${shipId}|${objectId}`,
+    row = table.id.find(id),
+    maxHp = row?.maxHp ?? fullHp,
+    before = row?.hp ?? maxHp,
+    hp = Math.max(0, before - componentHitDamage(physical, armor));
+  if (hp === before) return 0;
+  const state = componentDamageState(hp, maxHp, catalog.damageStates),
+    next = {
+      id,
+      shipId,
+      objectId,
+      componentId: hit.e.component,
+      catalog: net.services.catalog,
+      hp,
+      maxHp,
+      state: state.state,
+      performance: state.performance,
+      revision: (row?.revision ?? 0n) + 1n,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    };
+  if (row) table.id.update(next);
+  else table.insert(next);
+  // From here the power network knows it: lights, lifts and shields follow.
+  if (state.state === "destroyed")
+    changeStationFault(ctx, stationId, "broken", hit.e.id, true);
+  return before - hp;
+}

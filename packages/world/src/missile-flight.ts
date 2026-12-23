@@ -32,6 +32,11 @@ import type { ShipMotionRow } from "./shared-world";
 import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { applyShipStrike } from "./ship-strike";
+import {
+  applyStationStrike,
+  isStationContact,
+  stationContacts,
+} from "./station-defence";
 import { isShipLockedInTransit } from "./transit-gate";
 import { isShipDestroyed } from "./combat-damage";
 import { shipMotionsIn } from "./ship-motion";
@@ -293,18 +298,24 @@ function detonate(
           ? 0.72
           : 1
         : (cluster ? 0.8 : 0.5) * (1 - distance / row.radiusM);
-    const strike = applyShipStrike(
-      ctx,
-      row.shipId,
-      ship.shipId,
-      local,
-      power * splash,
-      row.payload === "emp" ? "emp" : "explosive",
-      "missile:" + row.id + ":" + ship.shipId,
-      ship === contact.victim
-        ? rotate([-row.vx, -row.vy], -ship.heading)
-        : undefined,
-    );
+    const amount = power * splash,
+      damageKind = row.payload === "emp" ? "emp" : "explosive",
+      outward =
+        ship === contact.victim
+          ? rotate([-row.vx, -row.vy], -ship.heading)
+          : undefined;
+    const strike = isStationContact(ship.shipId)
+      ? applyStationStrike(ctx, ship.shipId, local, amount, damageKind, outward)
+      : applyShipStrike(
+          ctx,
+          row.shipId,
+          ship.shipId,
+          local,
+          amount,
+          damageKind,
+          "missile:" + row.id + ":" + ship.shipId,
+          outward,
+        );
     if (typeof strike === "string") continue;
     if (ship === contact.victim) offset = strike.offsetM;
     damage += strike.damage;
@@ -364,7 +375,17 @@ export function stepMissileFlights(ctx: Context) {
     const vx = (heading.vx * speed) / engine.top,
       vy = (heading.vy * speed) / engine.top;
     const seconds = Math.min(dt, (row.rangeM - row.travelM) / speed);
-    const contact = sweep(row, field, vx, vy, seconds, dt);
+    // A station is there only for those who know it.
+    const stations = stationContacts(
+        ctx,
+        row.systemId,
+        ctx.db.ship?.id.find(row.shipId)?.owner,
+        row,
+      ),
+      met = stations.length
+        ? { ...field, ships: [...field.ships, ...stations] }
+        : field;
+    const contact = sweep(row, met, vx, vy, seconds, dt);
     const elapsed = seconds * contact.fraction;
     const next = {
       ...row,
@@ -380,7 +401,7 @@ export function stepMissileFlights(ctx: Context) {
       continue;
     }
     const offset = contact.hit
-      ? detonate(ctx, next, field, contact, dt - elapsed)
+      ? detonate(ctx, next, met, contact, dt - elapsed)
       : 0;
     const { id, shipId, mountId, sequence, systemId, payload, radiusM } = next;
     impacts.insert({

@@ -32,6 +32,10 @@ import {
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
 import {
+  stationShields,
+  type StationShields,
+} from "@sidereal/sim/station-shields";
+import {
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
@@ -42,6 +46,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { onStationSectionPower } from "./station-hooks";
+import { syncStationShields } from "./station-shield-rows";
 import {
   stationPlaceOf,
   stationStructureOf,
@@ -241,6 +246,13 @@ function save(
   if (db.stationPower.stationId.find(stationId))
     db.stationPower.stationId.update(row);
   else db.stationPower.insert(row);
+  const plan = stationStructureOf(ctx, stationId)?.plan;
+  if (plan)
+    syncStationShields(
+      ctx,
+      stationId,
+      stationShields(plan, net, read(ctx, row), solve),
+    );
   // Last, so that whoever listens reads the station as it is now.
   changes.sort((p, q) => Number(p.at - q.at));
   for (const { sectionId, level, at } of changes)
@@ -324,6 +336,34 @@ export function stepStationPower(ctx: Context, stationId: string) {
       },
       steps.map(({ atS, sections }) => ({ atMicros: moment(atS), sections })),
     ),
+  };
+}
+/** What holds the station's fields now, for a hit on its hull. */
+export function stationShieldsNow(
+  ctx: Context,
+  stationId: string,
+):
+  | {
+      net: StationPowerNet;
+      broken: ReadonlySet<string>;
+      shields: StationShields;
+    }
+  | undefined {
+  const current = stepStationPower(ctx, stationId),
+    plan = stationStructureOf(ctx, stationId)?.plan;
+  if (!current || !plan) return undefined;
+  const { net, row } = current,
+    state = read(ctx, row),
+    supply = Object.fromEntries(
+      [...ctx.db.stationPowerDevice.by_station.filter(stationId)].map((d) => [
+        d.deviceId,
+        d.supply,
+      ]),
+    );
+  return {
+    net,
+    broken: state.broken,
+    shields: stationShields(plan, net, state, { supply }),
   };
 }
 /** Switch, cut, break or mend one thing now. False: it already was so. */

@@ -41,6 +41,11 @@ import {
 } from "@sidereal/sim/ship-mounts";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { applyShipStrike, readState, save, type State } from "./ship-strike";
+import {
+  applyStationStrike,
+  isStationContact,
+  stationContacts,
+} from "./station-defence";
 import { mountDisabled } from "./ship-shields";
 import { spawnMissiles, visibleMissiles, type Payload } from "./missile-flight";
 import {
@@ -292,6 +297,7 @@ function contactsFor(ctx: Context, rig: Rig, actorId: string) {
     const other = shipPrefabBinding(ctx.db, s.shipId);
     if (other) contacts.push({ ...s, hull: other.eva });
   }
+  contacts.push(...stationContacts(ctx, source.systemId, actor.owner, source));
   const scenery = visibleBodyMotion(observer).flatMap((b) => {
     if (b.systemId !== source.systemId) return [];
     const body = ctx.db.systemBody.id.find(b.bodyId);
@@ -550,16 +556,29 @@ function resolve(
   } else if (hit) {
     const victim = field!.contacts.find((c) => c.shipId === hit.shipId)!;
     const direction = field!.source.heading + heading - victim.heading;
-    const result = applyShipStrike(
-      ctx,
-      shipId,
-      hit.shipId,
-      hit.local,
-      shot.damagePerShot * mountDamageFactor(arc, trace!.distanceM, variant),
-      pd ? "pdc" : flak ? "flak" : weapon.damageType,
-      "helm:" + key + ":" + sequence,
-      [Math.sin(direction), -Math.cos(direction)],
-    );
+    const amount =
+        shot.damagePerShot * mountDamageFactor(arc, trace!.distanceM, variant),
+      damageKind = pd ? "pdc" : flak ? "flak" : weapon.damageType,
+      outward: [number, number] = [Math.sin(direction), -Math.cos(direction)];
+    const result = isStationContact(hit.shipId)
+      ? applyStationStrike(
+          ctx,
+          hit.shipId,
+          hit.local,
+          amount,
+          damageKind,
+          outward,
+        )
+      : applyShipStrike(
+          ctx,
+          shipId,
+          hit.shipId,
+          hit.local,
+          amount,
+          damageKind,
+          "helm:" + key + ":" + sequence,
+          outward,
+        );
     if (typeof result === "string") return result;
     damage = result.damage;
     offsetM = result.offsetM;
@@ -991,6 +1010,14 @@ export function stepPlatformDefense(
     }
     contacts.push({ ...row, hull: binding.eva });
   }
+  contacts.push(
+    ...stationContacts(
+      ctx,
+      source.systemId,
+      db.ship?.id.find(shipId)?.owner,
+      source,
+    ),
+  );
   const scenery: NonNullable<Field>["scenery"] = [];
   count = 0;
   for (const row of db.bodyWorldMotion.by_system.filter(source.systemId)) {
