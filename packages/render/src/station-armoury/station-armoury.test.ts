@@ -65,8 +65,8 @@ test("everything of the game stands in the armoury, once, and can be seen", () =
       (id) => !models.has(id),
     ),
     "The armoury has no model of these yet. Whoever merges new items runs " +
-      "`npx tsx scripts/art_library/station_armoury/bake.ts` and packs the new goods.glb for CI " +
-      "(assets/ci/lfs-objects-r001.json); nothing has to change in the code",
+      "`npx tsx scripts/art_library/station_armoury/bake.ts` and then " +
+      "`python3 scripts/art_library/station_armoury/pack.py`; nothing has to change in the code",
   ).toEqual([]);
   expect(armouryGoods(station, models)).toHaveLength(
     goods.length + DRONE_TYPES.length,
