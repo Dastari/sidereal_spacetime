@@ -66,7 +66,7 @@ it("covers the room, its outer walls, the edge of its floor and what hangs above
     expect(high).toBeGreaterThan(to + STATION_WALL_HALF_M);
     expect(high).toBeLessThan(to + 0.3);
   }
-  expect(minimumWorld.y).toBeCloseTo(-1);
+  expect(minimumWorld.y).toBeCloseTo(-1, 1);
   expect(maximumWorld.y).toBeGreaterThan(4);
 });
 it("leaves the wall to a room that shows alone", () => {
@@ -76,6 +76,6 @@ it("leaves the wall to a room that shows alone", () => {
     { minimumWorld, maximumWorld } = (mesh.computeWorldMatrix(true),
     mesh.getBoundingInfo()).boundingBox;
   // North is -z. The south wall has nothing behind it.
-  expect(minimumWorld.z).toBeCloseTo(-54);
+  expect(minimumWorld.z).toBeCloseTo(-54, 1);
   expect(maximumWorld.z).toBeGreaterThan(-46 + STATION_WALL_HALF_M);
 });

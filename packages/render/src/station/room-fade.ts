@@ -17,8 +17,10 @@ import { stationSpaceRooms } from "./space-openings";
 export const ROOM_FADE_S = 0.25;
 /** Signs stand this far above the walls. */
 const ABOVE_M = 0.6;
+/** Off the planes of walls, ways and floors: a surface in one of them flickers. */
+const OFF_PLANE_M = 0.007;
 /** The outer face of a wall, with its trim, stands this far outside the room. */
-const OUTSIDE_M = 0.2;
+const OUTSIDE_M = 0.2 + OFF_PLANE_M;
 
 export function createRoomFade(
   scene: Scene,
@@ -88,7 +90,10 @@ export function createRoomFade(
           )[0]!,
           top = to + ABOVE_M,
           // The edge of the floor shows below a room at the end of a deck.
-          bottom = from - (station.plan.deckPitchM - station.plan.clearHeightM),
+          bottom =
+            from -
+            (station.plan.deckPitchM - station.plan.clearHeightM) -
+            OFF_PLANE_M,
           [c, s] = [Math.cos(angle), Math.sin(angle)],
           deck = station.rooms.get(id)!.deck,
           at = (u: number, v: number) =>
@@ -102,7 +107,7 @@ export function createRoomFade(
                 deck,
                 ...(axis ? at(t, out) : at(out, t)),
               );
-              if (beyond && next.has(beyond.id)) return 0;
+              if (beyond && next.has(beyond.id)) return OFF_PLANE_M;
             }
             return OUTSIDE_M;
           },
