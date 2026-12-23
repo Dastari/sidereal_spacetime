@@ -58,6 +58,12 @@ test("a wall in front of the player opens in about a fifth of a second and close
   expect(run(3).strength).toBe(1);
   expect(run(18).strength).toBe(0);
 });
+test("a wall right beside the player opens too, one right behind them does not", () => {
+  const wall = box("wall", [8, 3, 0.1], [0, 1.5, 0.4]);
+  expect(run(20).strength).toBe(1);
+  wall.position.z = -0.4;
+  expect(run(25).strength).toBe(0);
+});
 test("the ground, people, doors and low walls never open it", () => {
   const ground = CreateGround("floor", { width: 20, height: 20 }, scene);
   ground.material = new PBRMaterial("floor", scene);

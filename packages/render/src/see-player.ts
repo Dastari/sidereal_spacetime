@@ -23,8 +23,10 @@ const OPEN_M = 0.7,
   EASE_S = 0.2,
   /** Middle of the body over its feet. */
   MIDDLE_M = 0.95,
-  /** Parts this near to the body do not stand in front of it. */
-  CLEAR_M = 0.45,
+  /** What stands in front of the upright body is this much nearer to the camera
+   * along the floor. The slope of the view does not count: the foot of a wall
+   * beside the player hides their legs. */
+  AHEAD_M = 0.2,
   /** Dots per picture pixel are the same on every screen. */
   DOT_CSS_PX = 4;
 /** Where a ray must reach the camera: across the view and up from the feet. No
@@ -133,12 +135,13 @@ if (${circle}.w > 0.0) {
   ${set("float", "spFar", "length(spWay)")}
   ${set("vec3", "spAt", `${place}.xyz - ${circle}.xyz`)}
   ${set("float", "spNear", "dot(spAt, spWay) / spFar")}
-  if (spNear > ${CLEAR_M} && spNear < spFar) {
+  ${set("float", "spAhead", "dot(spAt.xz, normalize(spWay.xz))")}
+  if (spAhead > ${AHEAD_M} && spNear < spFar) {
     ${set("float", "spOff", "length(spAt - spWay * (spNear / spFar)) * spFar / (spFar - spNear)")}
     ${set(
       "float",
       "spOpen",
-      `${circle}.w * (1.0 - smoothstep(${OPEN_M}, ${SEE_PLAYER_RADIUS_M}, spOff)) * smoothstep(${CLEAR_M}, ${CLEAR_M + 0.2}, spNear) * smoothstep(${0.25 - MIDDLE_M}, ${0.5 - MIDDLE_M}, spAt.y)`,
+      `${circle}.w * (1.0 - smoothstep(${OPEN_M}, ${SEE_PLAYER_RADIUS_M}, spOff)) * smoothstep(${AHEAD_M}, ${AHEAD_M + 0.1}, spAhead) * smoothstep(${0.25 - MIDDLE_M}, ${0.5 - MIDDLE_M}, spAt.y)`,
     )}
     ${set("vec2", "spCell", `fract(${v2}(${pixel}.x + ${pixel}.y, ${pixel}.x - ${pixel}.y) * 0.7071 / ${dots}.x) - ${v2}(0.5)`)}
     if (spOpen > 0.01 && dot(spCell, spCell) > 0.5 * (1.0 - ${1 - LEFT} * spOpen)) { discard; }
@@ -176,14 +179,11 @@ export function createSeePlayer(scene: Scene) {
     from.x += (-way.z / flat) * across;
     from.z += (way.x / flat) * across;
     eye.subtractToRef(from, way);
-    const length = way.length();
-    if (length <= CLEAR_M) return;
+    const length = way.length(),
+      clear = (AHEAD_M * length) / (Math.hypot(way.x, way.z) || 1);
+    if (length <= clear) return;
     way.scaleInPlace(1 / length);
-    from.addInPlaceFromFloats(
-      way.x * CLEAR_M,
-      way.y * CLEAR_M,
-      way.z * CLEAR_M,
-    );
+    from.addInPlaceFromFloats(way.x * clear, way.y * clear, way.z * clear);
     const drawn = scene.getActiveMeshes();
     let hit = false;
     for (let i = 0; i < drawn.length && !hit; i++) {
@@ -193,7 +193,7 @@ export function createSeePlayer(scene: Scene) {
         mesh.visibility > 0.5 &&
         (mesh.metadata?.seePlayer ||
           !mesh.material?.needAlphaBlendingForMesh(mesh)) &&
-        blocked(mesh, from, way, length - CLEAR_M);
+        blocked(mesh, from, way, length - clear);
     }
     hits[next] = hit;
     next = (next + 1) % POINTS.length;
