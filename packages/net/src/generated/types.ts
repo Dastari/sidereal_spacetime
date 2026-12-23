@@ -28,7 +28,7 @@ export type ActiveCharacterStatus = __Infer<typeof ActiveCharacterStatus>;
 export const ActiveEffect = __t.object("ActiveEffect", {
   id: __t.string(),
   targetId: __t.string(),
-  drone: __t.bool(),
+  arenaId: __t.string(),
   effect: __t.string(),
   sourceId: __t.string(),
   weaponId: __t.string(),

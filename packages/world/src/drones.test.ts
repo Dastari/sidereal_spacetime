@@ -90,7 +90,7 @@ function world() {
     stationDrone: table("id", { by_arena: "arenaId", by_group: "groupId" }),
     itemEffect: table("itemId"),
     itemRoll: table("itemId"),
-    activeEffect: table("id", { by_target: "targetId" }),
+    activeEffect: table("id", { by_target: "targetId", by_arena: "arenaId" }),
     droneScore: table("id", { by_arena: "arenaId" }),
     droneBoard: table("arenaId"),
     arenaFighter: table("characterId", { by_owner: "owner" }),
@@ -572,8 +572,10 @@ test("the large effect of the Scour stuns the drones around the target, with a p
   ).toEqual([target.id, near.id].sort());
   // It is kept under the shooter, but nobody is told who that is.
   expect(effects("groundfault")[0].id).toBe("c1|groundfault");
-  const seen = visibleActiveEffects({ db: w.db } as never, undefined, [target]);
-  expect(JSON.stringify(seen, (_, v) => String(v))).toBeTruthy();
+  const seen = visibleActiveEffects({ db: w.db } as never, undefined, [
+    target.arenaId,
+  ]);
+  expect(seen).toHaveLength(3);
   expect(seen.map((e) => e.id).join()).not.toContain("c1");
   // The pause outlives the target.
   w.db.stationDrone.id.delete(target.id);

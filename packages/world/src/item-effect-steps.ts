@@ -116,7 +116,7 @@ export function stepItemEffects(ctx: Context) {
     // A pause of the one who caused it outlives the target.
     const gone = !row.id.startsWith(row.targetId + "|")
       ? false
-      : row.drone
+      : row.arenaId
         ? !ctx.db.stationDrone.id.find(row.targetId)
         : isDead(ctx, row.targetId);
     if (gone || row.readyMicros <= now) {
@@ -129,7 +129,7 @@ export function stepItemEffects(ctx: Context) {
       ...row,
       stepMicros: next > row.untilMicros ? 0n : next,
     });
-    if (row.drone) {
+    if (row.arenaId) {
       const by = ctx.db.character.id.find(row.sourceId);
       hitDrone(ctx, {
         droneId: row.targetId,

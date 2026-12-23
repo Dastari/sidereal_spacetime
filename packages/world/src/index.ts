@@ -3100,7 +3100,7 @@ export const visibleActiveEffects = db.view(
     itemEffects.visibleActiveEffects(
       ctx,
       passengerViews.visibleInteriorBodies(ctx),
-      drones.visibleDrones(ctx),
+      drones.arenasInSight(ctx),
     ),
   ),
 );
