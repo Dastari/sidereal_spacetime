@@ -1338,7 +1338,9 @@ export default function App({
             row.deckId === constructionVisit.deckId,
         )
       : undefined;
+  // In space their row still holds the last place aboard, often beside the seat.
   const nearStation =
+    !evaBody &&
     (!constructionScene.active || authoredFlight.admitted) &&
     !!actor &&
     !!station &&
@@ -2604,6 +2606,7 @@ export default function App({
     evaAction,
     evaPhase: evaView?.phase,
     evaFrameHeading: 0,
+    evaInShipFrame: false,
     evaSuitMode: "hold",
     evaBeaconAvailable: false,
     shipHeading: 0,
@@ -2655,6 +2658,7 @@ export default function App({
         ? evaBody.localHeading
         : evaBody.heading
       : 0,
+    evaInShipFrame: !!evaView?.local,
     evaSuitMode: evaSuitRow?.mode ?? "hold",
     evaBeaconAvailable:
       !!evaBody && (evaBody.stranded || evaBody.returnEndsMicros > 0n),
@@ -4861,6 +4865,12 @@ export default function App({
           mode,
           live.current.evaFrameHeading,
           blocked,
+          (h, v) =>
+            view.current?.screenToDeck(
+              h,
+              v,
+              live.current.evaInShipFrame ? undefined : 0,
+            ) ?? { dx: 0, dy: 0 },
         );
         const { facing, active: facingActive } = steering;
         transmitter.offer(c, steering.intent, false);
@@ -5146,6 +5156,11 @@ export default function App({
         e.preventDefault();
         suitInput.toggle(live.current.evaSuitMode);
         send();
+        return;
+      }
+      if (e.code === "KeyO" && !e.repeat && !seated) {
+        e.preventDefault();
+        view.current?.straightenView();
         return;
       }
       if (e.code === "KeyJ" && !e.repeat && seated) {
