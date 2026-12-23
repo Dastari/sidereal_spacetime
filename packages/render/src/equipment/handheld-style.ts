@@ -46,7 +46,7 @@ const styles = new Map([
     "rail-rifle",
     finish("plasma", "#b2a6ea", "#322251", "#a956f1", ENERGY_COLOR.plasma, 2),
   ],
-  ["stun-gun", finish("arc", "#d2e7ab", "#214742", "#4fdeb1", SHOCK_COLOR, 1)],
+  ["stun-gun", finish("arc", "#2f4a6e", "#434b56", "#e2b32a", SHOCK_COLOR, 0)],
 ]);
 
 export function handheldStyle(item: CrewItemDefinition) {
@@ -58,7 +58,8 @@ export function handheldPalette(
   authored?: Readonly<Record<string, string>>,
 ) {
   const style = handheldStyle(item);
-  return style
+  // The stun gun's model brings its own colours; its style only lights the effects.
+  return style && style.family !== "arc"
     ? {
         ...authored,
         suit_primary: style.shell,
@@ -80,7 +81,7 @@ export function styleHandheld(
   item: CrewItemDefinition,
 ) {
   const style = handheldStyle(item);
-  if (!style) return;
+  if (!style || style.family === "arc") return;
   let strip: RawTexture | undefined;
   for (const mesh of container.meshes) {
     const material = mesh.material;

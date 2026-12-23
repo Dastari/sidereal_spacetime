@@ -65,6 +65,11 @@ export interface FlashFeel {
   sideM: number;
   /** Gas escaping sideways behind the muzzle, as at a revolver's cylinder. */
   gap?: { backM: number; lengthM: number };
+  /**
+   * Second colour, a maker's own: the outer part of the flash and every other spark. The middle, the
+   * round and the hit keep `color`, which says what the weapon does. It recolours light, it adds none.
+   */
+  accent?: string;
   /** Light pooled on the deck under the muzzle. Not a scene light. */
   pool: { radiusM: number; power: number };
 }
@@ -142,7 +147,16 @@ export interface WeaponFeel {
   /** Muzzle smoke per shot, and how long it hangs. */
   smoke: { wisps: number; sizeM: number; lifeS: number };
   /** Barrel heat: `perShot` of 1, cooling to nothing in `coolS`; vents glow above `showAt`. */
-  heat: { perShot: number; coolS: number; showAt: number };
+  heat: {
+    perShot: number;
+    coolS: number;
+    showAt: number;
+    /**
+     * Lets its heat out at the item's `socket.vent`, in this many small breaths, when the shooter
+     * stops while it is above `showAt`; once per cooling down.
+     */
+    vent?: { puffs: number };
+  };
   recoil: RecoilFeel;
   /** Camera nudge for the shooter's own shots, metres at the view target. */
   kick: { metres: number; settleS: number };

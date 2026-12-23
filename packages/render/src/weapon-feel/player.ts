@@ -5,6 +5,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import {
   flightSeconds,
   SURFACE_FEEL,
+  type EjectFeel,
   type HitMaterial,
   type ImpactFeel,
   type ProjectileFeel,
@@ -15,8 +16,9 @@ import {
 import { weaponSound } from "@sidereal/content/weapon-sound";
 import type { ManagedLocalLight } from "../local-light-budget";
 import type { WeaponEvent, WeaponEventListener } from "../weapon-events";
-import { createFeelBatch, Shape } from "./batch";
+import { createFeelBatch, Part, Shape } from "./batch";
 import { createCloseEffects, type CloseShot } from "./close-effects";
+import { createDroneEffects, type DroneBreak } from "./drone-effects";
 import { createRandom } from "./impulse";
 import { flashReduced, weaponFeelSettings } from "./settings";
 
@@ -33,6 +35,12 @@ export const FEEL_CAPS = {
   reducedAmbient: 40,
   reducedSolids: 16,
 } as const;
+/** Heat a barrel loses each second. */
+const COOLING = 0.5;
+/** This long after a shot its shooter has stopped firing. */
+const STOPPED_S = 0.35;
+/** Heat let out of a gun that has one of these vents. */
+const HEAT_PUFF = { sizeM: [0.055, 0.055], speedMps: 1.7, lifeS: 0.5 } as const;
 /** Moments waiting to be shown. */
 const PENDING_CAP = 192;
 /** Total burst light before the whole scene is turned down, so massed fire never whites out. */
@@ -60,6 +68,8 @@ export interface FeelShot {
   muzzle: FeelPose & { follow?: () => FeelPose | undefined };
   /** Casing or vent exit. Falls back to a point beside the grip. */
   eject?: () => FeelPose | undefined;
+  /** Heat vent of the weapon that fired. Without it nothing vents. */
+  vent?: () => FeelPose | undefined;
   rays: readonly FeelRay[];
 }
 
@@ -118,8 +128,10 @@ export interface Particle {
   age: number;
   delay: number;
   seed: number;
-  /** Counts toward scene exposure. */
+  /** Turned down with the scene's exposure. */
   bright: boolean;
+  /** Counts toward that exposure. */
+  counted: boolean;
   /** Light lying on a surface; switched by the local light budget. */
   pool: 0 | 1 | 2;
   anchor?: Anchor;
@@ -189,6 +201,12 @@ interface Shooter {
   heat: number;
   streak: number;
   last: number;
+  /** Heat lost each second. */
+  cooling: number;
+  /** A hot weapon waiting for its shooter to stop. */
+  vent?: { at: number; run: () => void };
+  /** It has vented; not again until it has cooled down to this. */
+  vented?: number;
 }
 
 /** How a hit burns: as its round does, or as an arc. */
@@ -236,12 +254,16 @@ export interface EffectKit {
     color: { r: number; g: number; b: number },
     deck: number,
     speed?: number,
+    /** 1 is a crumb of a centimetre or two; bigger parts also lie longer. */
+    size?: number,
   ): void;
   /** Fewer, steadier flashes were asked for. */
   calm(): boolean;
 }
 
 const BRASS = new Color3(0.86, 0.6, 0.24);
+const STEAM = new Color3(0.72, 0.73, 0.78);
+const luma = (c: Color3) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 /** Chip and dust colours, ready to draw. */
 const SURFACE_COLOR = Object.fromEntries(
   Object.entries(SURFACE_FEEL).map(([id, f]) => [
@@ -311,6 +333,7 @@ export function createFeelPlayer(
     delay: 0,
     seed: 0,
     bright: false,
+    counted: true,
     pool: 0,
     anchor: undefined,
     ahead: 0,
@@ -403,7 +426,7 @@ export function createFeelPlayer(
     color: { r: number; g: number; b: number },
     init: Partial<Particle>,
     hanging = false,
-  ) {
+  ): Particle | undefined {
     if (hanging && settings.reducedMotion) return;
     const slot = hanging
       ? take(ambient, reduced() ? FEEL_CAPS.reducedAmbient : FEEL_CAPS.ambient)
@@ -417,6 +440,7 @@ export function createFeelPlayer(
     slot.g = color.g;
     slot.b = color.b;
     slot.seed = random();
+    return slot;
   }
   /** Piece counts drop with the reduced setting but never to nothing. */
   const some = (n: number) => {
@@ -451,6 +475,51 @@ export function createFeelPlayer(
     dz: pose.direction.z,
   });
 
+  /** Heat let out of the weapon: a few breaths, and the light inside for a moment. */
+  function puff(
+    { position: at, direction: out }: FeelPose,
+    e: Pick<EjectFeel, "sizeM" | "speedMps" | "lifeS">,
+    count: number,
+    heat: number,
+    color: Color3,
+    breath = Color3.Lerp(color, Color3.White(), 0.45),
+  ) {
+    for (let i = 0; i < count; i++)
+      add(
+        Shape.Smoke,
+        breath,
+        {
+          fade: Fade.Puff,
+          hot: 0,
+          x: at.x,
+          y: at.y,
+          z: at.z,
+          vx: out.x * e.speedMps + spread(0.16),
+          vy: out.y * e.speedMps + 0.25 + random() * 0.3,
+          vz: out.z * e.speedMps + spread(0.16),
+          drag: 3.4,
+          size: e.sizeM[0] * (1 + random() * 0.5),
+          grow: 3.2,
+          life: e.lifeS * (0.8 + random() * 0.5),
+          delay: i * 0.03,
+          power: 0.36,
+          roll: random() * 6.28,
+        },
+        true,
+      );
+    add(Shape.Glow, color, {
+      fade: Fade.Linear,
+      hot: 0.35,
+      x: at.x,
+      y: at.y,
+      z: at.z,
+      size: 0.09 + 0.09 * Math.min(1, heat),
+      tall: 1,
+      life: e.lifeS * 0.7,
+      power: 0.55,
+    });
+  }
+
   function eject(
     s: LiveShot,
     pose: FeelPose,
@@ -472,42 +541,7 @@ export function createFeelPlayer(
     });
     if (e.kind === "vent") {
       const count = 1 + some(s.feel.family === "sniper-rifle" ? 4 : 1.2 * k);
-      const pale = Color3.Lerp(s.color, Color3.White(), 0.45);
-      for (let i = 0; i < count; i++)
-        add(
-          Shape.Smoke,
-          pale,
-          {
-            fade: Fade.Puff,
-            hot: 0,
-            x: at.x,
-            y: at.y,
-            z: at.z,
-            vx: out.x * e.speedMps + spread(0.16),
-            vy: out.y * e.speedMps + 0.25 + random() * 0.3,
-            vz: out.z * e.speedMps + spread(0.16),
-            drag: 3.4,
-            size: e.sizeM[0] * (1 + random() * 0.5),
-            grow: 3.2,
-            life: e.lifeS * (0.8 + random() * 0.5),
-            delay: i * 0.03,
-            power: 0.36,
-            roll: random() * 6.28,
-          },
-          true,
-        );
-      // The open vent shows the light inside for a moment.
-      add(Shape.Glow, s.color, {
-        fade: Fade.Linear,
-        hot: 0.35,
-        x: at.x,
-        y: at.y,
-        z: at.z,
-        size: 0.09 + 0.09 * Math.min(1, heat),
-        tall: 1,
-        life: e.lifeS * 0.7,
-        power: 0.55,
-      });
+      puff(pose, e, count, heat, s.color);
       return;
     }
     if (e.kind === "none") return;
@@ -556,6 +590,25 @@ export function createFeelPlayer(
     const white = s.color;
     // Each burst differs. In a stream only some shots flare fully, so single shots stay visible.
     const size = f.sizeM * dim * (0.82 + random() * 0.4);
+    const accent = f.accent ? Color3.FromHexString(f.accent) : undefined;
+    // A lighter colour may not make a brighter flash.
+    const level = accent ? Math.min(1, luma(white) / luma(accent)) : 1;
+    /** Part of the flash itself: whole, or its outer part in the second colour. */
+    const light = (shape: Shape, init: Partial<Particle>) => {
+      if (!accent) return void add(shape, white, init);
+      const middle = add(shape + Part.Middle, white, init);
+      const outer = add(shape + Part.Outer, accent, {
+        ...init,
+        power: (init.power ?? 1) * level,
+        // The middle already counts for the whole shape.
+        counted: false,
+      });
+      if (middle && outer) outer.seed = middle.seed;
+    };
+    const spark = (i: number, init: Partial<Particle>) =>
+      accent && i % 2 === 0
+        ? add(Shape.Spark, accent, { ...init, power: level })
+        : add(Shape.Spark, white, init);
     const jet = (length: number, width: number, hot: number, power = 1) =>
       add(Shape.Plume, white, {
         ...shared,
@@ -588,7 +641,7 @@ export function createFeelPlayer(
     if (f.sideM) sideways(f.sideM, 0.03, 0.35);
     if (f.gap) sideways(f.gap.lengthM, f.gap.backM, 0);
     if (f.shape === "burst") {
-      add(Shape.Flame, white, {
+      light(Shape.Flame, {
         ...shared,
         hot: 1,
         ahead: size * 0.25,
@@ -601,7 +654,7 @@ export function createFeelPlayer(
       // Burning grains out of the barrel.
       for (let i = some(f.sparks * dim); i > 0; i--) {
         const v = 5 + random() * 8;
-        add(Shape.Spark, white, {
+        spark(i, {
           hot: 1,
           x: anchor.x,
           y: anchor.y,
@@ -618,7 +671,7 @@ export function createFeelPlayer(
         });
       }
     } else if (f.shape === "lens")
-      add(Shape.Flare, white, {
+      light(Shape.Flare, {
         ...shared,
         hot: 1,
         size: size * 2.2,
@@ -627,7 +680,7 @@ export function createFeelPlayer(
       });
     else {
       // The coils dump forward: a hard discharge and embers, no ball.
-      add(Shape.Flame, white, {
+      light(Shape.Flame, {
         ...shared,
         hot: 0.9,
         ahead: size * 0.2,
@@ -638,7 +691,7 @@ export function createFeelPlayer(
       });
       jet(f.plumeM * dim * (0.85 + random() * 0.4), f.plumeM * 0.17, 0.9);
       for (let i = some(f.sparks * dim); i > 0; i--)
-        add(Shape.Spark, white, {
+        spark(i, {
           hot: 0.7,
           x: anchor.x,
           y: anchor.y,
@@ -654,7 +707,7 @@ export function createFeelPlayer(
           fade: Fade.Linear,
         });
     }
-    add(Shape.Glow, white, {
+    light(Shape.Glow, {
       ...shared,
       hot: ballistic ? 0.25 : 0,
       size: f.sizeM * (ballistic ? 2.1 : 2.4) * dim,
@@ -722,6 +775,7 @@ export function createFeelPlayer(
     color: { r: number; g: number; b: number },
     deck: number,
     speed = 1,
+    big = 1,
   ) {
     for (let i = count; i > 0; i--) {
       const c = take(
@@ -739,10 +793,11 @@ export function createFeelPlayer(
       c.vz = (away.z + spread(0.8)) * (1 + random() * 1.6) * speed;
       c.qx = c.qy = c.qz = 0;
       c.qw = 1;
-      c.wx = spread(24);
-      c.wy = spread(24);
-      c.wz = spread(24);
-      c.radius = 0.006 + random() * 0.011;
+      const turns = 24 / Math.sqrt(big);
+      c.wx = spread(turns);
+      c.wy = spread(turns);
+      c.wz = spread(turns);
+      c.radius = (0.006 + random() * 0.011) * big;
       c.length = c.radius * (1.6 + random() * 2);
       const shade = 0.75 + random() * 0.4;
       c.r = color.r * shade;
@@ -752,7 +807,7 @@ export function createFeelPlayer(
       c.bounces = 0;
       c.rest = false;
       c.age = 0;
-      c.life = 0.8 + random() * 0.5;
+      c.life = (0.8 + random() * 0.5) * Math.min(3, big);
     }
   }
   const n = new Vector3(),
@@ -1324,7 +1379,14 @@ export function createFeelPlayer(
       (options.timeScale ?? 1);
     clock += dt;
     for (const [id, who] of shooters) {
-      who.heat = Math.max(0, who.heat - dt * 0.5);
+      who.heat = Math.max(0, who.heat - dt * who.cooling);
+      if (who.vented !== undefined && who.heat <= who.vented)
+        who.vented = undefined;
+      if (who.vent && clock >= who.vent.at) {
+        const { run } = who.vent;
+        who.vent = undefined;
+        run();
+      }
       if (clock - who.last > 4) shooters.delete(id);
     }
     for (let i = pending.length - 1; i >= 0; i--)
@@ -1342,7 +1404,7 @@ export function createFeelPlayer(
       for (const q of pool)
         if (q.live) {
           const p = stepParticle(q, dt);
-          if (q.bright && !q.pool) bright += p * q.size;
+          if (q.bright && q.counted && !q.pool) bright += p * q.size;
         }
     for (const c of solids) if (c.live) stepSolid(c, dt);
     exposure = Math.min(1, EXPOSURE_BUDGET / Math.max(bright, 0.001));
@@ -1405,11 +1467,43 @@ export function createFeelPlayer(
       shooterId,
       weaponId,
     };
-    const who = shooters.get(shooterId) ?? { heat: 0, streak: 0, last: -9 };
+    const who: Shooter = shooters.get(shooterId) ?? {
+      heat: 0,
+      streak: 0,
+      last: -9,
+      cooling: COOLING,
+    };
+    const pause = clock - who.last;
     shooters.set(shooterId, who);
     who.streak = clock - who.last < 0.2 ? who.streak + 1 : 0;
     who.last = clock;
     who.heat = Math.min(1.2, who.heat + feel.heat.perShot);
+    const { vent, showAt, coolS } = feel.heat;
+    // Heat that is let out follows the gun's own numbers; elsewhere it only adds shimmer.
+    who.cooling = vent ? 1 / coolS : COOLING;
+    const exit = input.vent;
+    // Every shot puts the vent off; a gun that is slow by nature is waited for a little longer.
+    who.vent =
+      vent && exit && who.heat > showAt && who.vented === undefined
+        ? {
+            at:
+              clock +
+              (pause < 1.3 ? Math.max(STOPPED_S, pause * 1.6) : STOPPED_S),
+            run() {
+              const pose = exit();
+              if (!pose) return;
+              who.vented = showAt / 2;
+              puff(
+                pose,
+                HEAT_PUFF,
+                Math.min(6, Math.max(1, Math.round(vent.puffs))),
+                1,
+                s.color,
+                feel.damage === "ballistic" ? STEAM : undefined,
+              );
+            },
+          }
+        : undefined;
     // Sustained fire settles to smaller flashes with a full one every third shot.
     const streaming = Math.min(1, who.streak / 5);
     const dim = who.streak % 3 === 0 ? 1 : 1 - 0.38 * streaming;
@@ -1579,7 +1673,7 @@ export function createFeelPlayer(
     pending.push({ at: clock + seconds, run });
     if (pending.length > PENDING_CAP) pending.shift();
   };
-  const effects = createCloseEffects({
+  const kit: EffectKit = {
     add,
     some,
     spread,
@@ -1594,7 +1688,9 @@ export function createFeelPlayer(
     anchor: anchorAt,
     pieces,
     calm: () => flashReduced(settings) || settings.reducedMotion,
-  });
+  };
+  const effects = createCloseEffects(kit),
+    droneLoses = createDroneEffects(kit);
   const gone = () => disposed || parent.isDisposed() || scene.isDisposed;
 
   function dispose() {
@@ -1623,6 +1719,8 @@ export function createFeelPlayer(
       void (gone() || effects.fuse(shooterId, at, deck)),
     blast: (shooterId: string, at: Vector3, deck: number, radiusM: number) =>
       void (gone() || effects.blast(shooterId, at, deck, radiusM)),
+    /** Parts come off an arena drone, as `createDroneHits` tells it. */
+    droneLoss: (event: DroneBreak) => void (gone() || droneLoses(event)),
     /**
      * A gun handled without firing: an empty trigger, drawn, or put away. `pose` is where it is.
      */
