@@ -144,7 +144,8 @@ export function createKioskWindow(read: () => ShopView, actions: ShopActions) {
           : `Buy for ${creditText(good.price)}`
         : "Buy",
       { x: r.x, y: r.y + r.h - buyH, w: r.w, h: buyH },
-      () => good && actions.buy(good.definition.id, 1, good.price),
+      () =>
+        good && actions.buy(good.definition.id, 1, good.price, good.quality),
       {
         variant: "primary",
         pending: view.pending,
