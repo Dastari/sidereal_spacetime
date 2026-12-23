@@ -14,6 +14,8 @@ import {
 import {
   castCircleBeam,
   castEvaHullBeam,
+  hullSurfaceAt,
+  prefabHull,
   type CircleBeamTarget,
   type EvaShipModel,
   type P2,
@@ -21,6 +23,7 @@ import {
   shipToWorld,
   worldToShip,
 } from "./eva";
+import { barrelHeight, clearsOwnHull } from "./own-hull";
 import type { PrefabShipObject } from "./prefab-deck-objects";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "./spatial-cells";
 /** The pinned Marauder's dorsal ring used a fixed LG frame before the
@@ -154,6 +157,20 @@ export function mountDamageFactor(
     MISSILE_VARIANTS.find((v) => v.id === variant)!.damageFactor
   );
 }
+/** The hull of the gun's own ship and its barrels over the datum. */
+function ownHullOf(
+  doc: ShipPrefabDocumentV1,
+  arc: PrefabMountArc,
+): NonNullable<PrefabMountArc["own"]> {
+  const hull = prefabHull(doc),
+    kind = doc.mountTiles?.find(({ id }) => id === arc.tile)?.kind ?? "fixed";
+  return {
+    hull,
+    heightM:
+      (hullSurfaceAt({ hull }, mountOrigin(doc, arc)) ?? 0) +
+      barrelHeight(arc.component, kind),
+  };
+}
 /** The same hull openings, wings and notches as the EVA model. Scenery wins ties. */
 export function traceMount(
   source: ShipPose,
@@ -177,7 +194,20 @@ export function traceMount(
       distanceM = edge.distanceM;
     }
   }
-  return { distanceM, hit, blocked: !!body && !hit };
+  // Over its own roofs, but not through what stands higher on its own vessel.
+  const own = arc.own ?? (doc && ownHullOf(doc, arc));
+  if (
+    own &&
+    !clearsOwnHull(
+      own.hull,
+      mountOrigin(doc, arc),
+      own.heightM,
+      [-Math.sin(heading), Math.cos(heading)],
+      distanceM,
+    )
+  )
+    return { distanceM: 0, hit: undefined, blocked: false, ownHull: true };
+  return { distanceM, hit, blocked: !!body && !hit, ownHull: false };
 }
 /** Resolve the surface contact to the closest surviving component footprint.
  * Prefer exterior fittings on equal distance. Keep interior IDs private. */

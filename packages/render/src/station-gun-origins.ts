@@ -4,12 +4,10 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
-import { stationBatteries } from "@sidereal/sim/station-guns";
+import { gunFloorM, stationBatteries } from "@sidereal/sim/station-guns";
 import { gunKitPiece, gunMuzzles, turretFor } from "./gun-kit";
 import { muzzleSockets, type MountOrigin } from "./ship-activation";
 
-/** Top of a turret arm's platform, metres. */
-export const STATION_ARM_TOP_M = 1.9;
 const cache = new WeakMap<StationPlan, ReadonlyMap<string, MountOrigin>>();
 
 export function stationGunOrigins(
@@ -20,13 +18,14 @@ export function stationGunOrigins(
   const services = stationServicesOf(plan.id, plan.revision),
     batteries = services ? stationBatteries(plan, services) : [];
   origins = new Map(
-    batteries.flatMap(({ guns }) =>
+    batteries.flatMap(({ arm, guns }) =>
       guns.flatMap(
         ({ mount, component, at, boresightRad }): [string, MountOrigin][] => {
           const box = prefabComponentDefinition(component)?.mount.envelopeM;
           if (!box) return [];
           const [min, max] = box,
-            deck = STATION_ARM_TOP_M,
+            place = plan.outside?.find(({ id }) => id === arm),
+            deck = place ? gunFloorM(plan, place) : 0,
             // The gun of the kit on its ring; a weapon that the kit lacks by its box.
             foot =
               deck +

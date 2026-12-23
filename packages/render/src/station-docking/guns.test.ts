@@ -89,6 +89,23 @@ it("lights its lamps by what it does", async () => {
   expect(turn()).toBeCloseTo(0, 2);
 });
 
+it("goes with the roof it stands on, and with the platform of its strut", async () => {
+  const guns = make(),
+    drawn = (seen: "all" | "struts" | "none") => {
+      guns.update(0, false, true, seen);
+      return scene.transformNodes.filter(
+        (node) => node.name.endsWith(":frame") && node.isEnabled(false),
+      ).length;
+    };
+  await settle();
+  // Six batteries of three guns; one of them stands on a strut.
+  expect(drawn("all")).toBe(18);
+  expect(drawn("struts")).toBe(3);
+  expect(drawn("none")).toBe(0);
+  expect(drawn("all")).toBe(18);
+  guns.dispose();
+});
+
 it("leaves nothing behind when the station goes before its models arrive", async () => {
   const guns = make();
   guns.dispose();

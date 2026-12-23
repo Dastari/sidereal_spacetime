@@ -1,6 +1,6 @@
 /**
  * What ships see of a station's docks (issue #490): rows of lamps to the large cargo bays, status lamps
- * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, the guns on their arms, and placeholders for shield pylons. Everything is
+ * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, the guns, and placeholders for shield pylons. Everything is
  * placed from the station plan. Rules for signals and brightness: `@sidereal/sim/station-lanes`.
  */
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
@@ -15,6 +15,7 @@ import {
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
+import { STATION_ARM_TOP_M } from "@sidereal/content/station-services";
 import {
   STATION_DOCKING,
   berthFrame,
@@ -49,7 +50,7 @@ import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
-import { STATION_ARM_TOP_M, stationGunOrigins } from "../station-gun-origins";
+import { stationGunOrigins } from "../station-gun-origins";
 import { stationShieldFields } from "../station-shield-field";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
@@ -393,8 +394,10 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
   for (const item of plan.outside ?? []) {
     const [x, y] = item.at;
     if (item.kind === "turret") {
-      const mount = item.mount ?? item.at,
-        dx = mount[0] - x,
+      // On the roof a gun stands on its own mounts.
+      const { mount } = item;
+      if (!mount) continue;
+      const dx = mount[0] - x,
         dy = mount[1] - y,
         l = Math.hypot(dx, dy) || 1,
         aim = ((item.rotationDeg ?? 0) * Math.PI) / 180,
@@ -797,7 +800,10 @@ function createStation(
         glow.set(light.quad, color, seen ? level * light.gain : 0);
       }
       glow.flush();
-      if (guns.update(seconds, reduced, state.gunsPowered)) changed = true;
+      const gunsSeen =
+        sight !== "all" ? "none" : state.inside ? "struts" : "all";
+      if (guns.update(seconds, reduced, state.gunsPowered, gunsSeen))
+        changed = true;
       if (
         cargo.update(
           plan,

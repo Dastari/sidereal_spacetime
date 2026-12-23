@@ -1,5 +1,5 @@
 /**
- * The guns on the arms of a station (#490), from the kit that ships and stations share.
+ * The guns on the roof and the struts of a station (#490), from the kit that ships and stations share.
  * Which weapon a mount has comes from the station's services.
  *
  * Every part is an instance of one mesh for its weapon, distance and lamps, so all guns
@@ -11,6 +11,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPlan } from "@sidereal/content/station-plan";
+import { STATION_ARM_TOP_M } from "@sidereal/content/station-services";
 import {
   createGunMaterials,
   gunKitPiece,
@@ -72,6 +73,8 @@ export function createStationGuns(
     id: string;
     component: string;
     mount?: string;
+    /** Hidden with the roof while the player is inside. */
+    onRoof: boolean;
     nodes: Readonly<Record<GunKitNode, TransformNode>>;
     turn: number;
     to: number;
@@ -107,6 +110,7 @@ export function createStationGuns(
       id,
       component,
       mount,
+      onRoof: at.deck !== STATION_ARM_TOP_M,
       nodes: { frame, yaw, pitch, barrel, spin },
       turn: 0,
       to: 0,
@@ -207,8 +211,14 @@ export function createStationGuns(
         gun.shotAt = seconds;
       }
     },
-    /** True while something changed or moves. `powered`: false when no gun can shoot. */
-    update(seconds: number, reduced: boolean, powered = true): boolean {
+    /** True while something changed or moves. `powered`: false when no gun can shoot.
+     * `seen`: all from space, only those on struts while the roof is not drawn. */
+    update(
+      seconds: number,
+      reduced: boolean,
+      powered = true,
+      seen: "all" | "struts" | "none" = "all",
+    ): boolean {
       const dt = Math.min(0.1, Math.max(0, seconds - (last ?? seconds)));
       last = seconds;
       let changed = false;
@@ -216,6 +226,11 @@ export function createStationGuns(
         across = scene.getEngine().getRenderHeight();
       for (const gun of guns.values()) {
         const { yaw, pitch, barrel, spin, frame } = gun.nodes;
+        const drawn = seen === "all" || (seen === "struts" && !gun.onRoof);
+        if (frame.isEnabled(false) !== drawn) {
+          frame.setEnabled(drawn);
+          changed = true;
+        }
         const back = seconds - gun.shotAt > REST_AFTER_S;
         if (back) gun.to = 0;
         if (camera) {

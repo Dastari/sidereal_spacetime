@@ -1,8 +1,8 @@
 /**
- * The guns on a station's turret arms (#490): ship weapons with the ship's own
+ * The guns of a station, on its roof or on struts (#490): ship weapons with the ship's own
  * range, arc, turning speed, heat and ammunition. Which component stands where
  * comes from the station's services list; what it looks like is not known here.
- * An arm is one battery: its guns draw on the magazines of that arm. Pure.
+ * What stands together is one battery: its guns draw on its own magazines. Pure.
  */
 import type {
   ShipComponentCatalog,
@@ -11,14 +11,25 @@ import type {
 import { mountArc } from "@sidereal/content/ship-mount-tiles";
 import type { MountSizeId } from "@sidereal/content/construction-grammar";
 import type { PrefabMountArc } from "@sidereal/content/ship-prefab";
-import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import type {
+  StationOutsideItem,
+  StationPlan,
+  StationPoint,
+} from "@sidereal/content/station-plan";
 import {
   STATION_ARM_HEAD_M,
+  STATION_ARM_TOP_M,
   type StationServices,
 } from "@sidereal/content/station-services";
-import type { EvaShipModel, P2 } from "./eva";
+import {
+  hullSurfaceAt,
+  type EvaHullPart,
+  type EvaShipModel,
+  type P2,
+} from "./eva";
+import { barrelHeight } from "./own-hull";
 import { shipComponentCatalogFor } from "./prefab-ship-systems";
-import { STATION_ROOF_M, stationHullModel } from "./station-hull";
+import { STATION_ROOF_M, stationHullModel, stationRoofs } from "./station-hull";
 import {
   stationToWing,
   wingToStation,
@@ -46,7 +57,10 @@ export function stationBatteries(
     wings = new Map(plan.wings.map((wing) => [wing.id, wing]));
   batteries = (services.arms ?? []).map(({ id: arm }) => {
     const on = services.equipment.filter((e) => e.arm === arm),
-      aim = plan.outside?.find(({ id }) => id === arm)?.rotationDeg ?? 0;
+      place = plan.outside?.find(({ id }) => id === arm),
+      aim = place?.rotationDeg ?? 0,
+      hull = stationRoofs(plan),
+      floorM = place ? gunFloorM(plan, place) : 0;
     const components = new Map(
       on.map((e) => [
         e.id,
@@ -81,6 +95,10 @@ export function stationBatteries(
             category: "weapon",
             at: [origin[0], origin[1]],
             origin: [origin[0], origin[1]],
+            own: {
+              hull,
+              heightM: floorM + barrelHeight(component.id, "turret"),
+            },
             rangeM: weapon.rangeM,
             linked: 1,
           },
@@ -92,14 +110,25 @@ export function stationBatteries(
   return batteries;
 }
 
+/** What a battery stands on: the platform of its strut, or the roof. Metres over
+ * the deck that ships dock at. */
+export const gunFloorM = (
+  plan: StationPlan,
+  { at, mount }: Pick<StationOutsideItem, "at" | "mount">,
+) =>
+  mount
+    ? STATION_ARM_TOP_M
+    : (hullSurfaceAt({ hull: stationRoofs(plan) as EvaHullPart[] }, at) ?? 0);
+
 /** The arm whose platform a hit in the station frame lies on. */
 export const stationArmAt = (
   plan: StationPlan,
   [x, y]: readonly [number, number],
 ) =>
   plan.outside?.find(
-    ({ kind, at }) =>
+    ({ kind, at, mount }) =>
       kind === "turret" &&
+      !!mount &&
       Math.hypot(at[0] - x, at[1] - y) <= STATION_ARM_HEAD_M + 0.05,
   );
 
@@ -111,7 +140,7 @@ export function stationTargetModel(station: CompiledStation): EvaShipModel {
   if (model) return model;
   const hull = stationHullModel(station),
     heads = (station.plan.outside ?? []).filter(
-      ({ kind }) => kind === "turret",
+      ({ kind, mount }) => kind === "turret" && !!mount,
     );
   model = {
     ...hull,

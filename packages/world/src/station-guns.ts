@@ -20,7 +20,6 @@ import {
   stationGunMayShoot,
 } from "@sidereal/sim/station-defence";
 import { stationBatteries, stationLaserJ } from "@sidereal/sim/station-guns";
-import { stationHullModel } from "@sidereal/sim/station-hull";
 import type world from "./index";
 import { isShipDestroyed } from "./combat-damage";
 import { fieldAround, resolve, type WeaponRig } from "./ship-mount-activation";
@@ -123,14 +122,9 @@ function defend(ctx: Context, stationId: string) {
     );
   if (!targets.length && !missiles.length) return;
   let field: ReturnType<typeof fieldAround> | null = null;
-  const look = () => {
-    if (field === null) {
-      field = fieldAround(ctx, source, nearby);
-      // Its own walls are in the way as well.
-      field?.contacts.push({ ...source, hull: stationHullModel(station) });
-    }
-    return field;
-  };
+  // Its own walls are in the way as well: every gun brings them along.
+  const look = () =>
+    field === null ? (field = fieldAround(ctx, source, nearby)) : field;
 
   for (const battery of armed) {
     const rig: WeaponRig = {

@@ -4246,25 +4246,26 @@
     {
       "id": "turret-1",
       "kind": "turret",
-      "at": [6, 146],
-      "mount": [14, 132],
-      "rotationDeg": 138,
-      "holdFire": { "lanes": ["cargo", "people"], "berths": ["C1"] }
+      "at": [60, 77],
+      "rotationDeg": 180,
+      "holdFire": {
+        "lanes": ["cargo"],
+        "berths": ["C1"],
+        "moorings": ["mooring-1"]
+      }
     },
     {
       "id": "turret-2",
       "kind": "turret",
-      "at": [4, 8],
-      "mount": [16, 20],
-      "rotationDeg": 223,
+      "at": [60, 41],
+      "rotationDeg": 270,
       "holdFire": { "moorings": ["mooring-1"] }
     },
     {
       "id": "turret-3",
       "kind": "turret",
-      "at": [212, 12],
-      "mount": [196, 18],
-      "rotationDeg": 320,
+      "at": [190, 5],
+      "rotationDeg": 270,
       "holdFire": { "moorings": ["mooring-1"] }
     },
     {
@@ -4277,17 +4278,15 @@
     {
       "id": "turret-5",
       "kind": "turret",
-      "at": [74, 6],
-      "mount": [84, 14],
-      "rotationDeg": 252,
+      "at": [185, 133],
+      "rotationDeg": 90,
       "holdFire": { "moorings": ["mooring-1"] }
     },
     {
       "id": "turret-6",
       "kind": "turret",
-      "at": [204, -14],
-      "mount": [194, 0],
-      "rotationDeg": 297,
+      "at": [120, 133],
+      "rotationDeg": 90,
       "holdFire": { "moorings": ["mooring-1"] }
     },
     { "id": "shield-pylon-1", "kind": "shield-pylon", "at": [-10, 122] },
