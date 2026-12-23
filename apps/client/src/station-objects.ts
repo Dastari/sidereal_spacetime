@@ -259,7 +259,9 @@ export function stationObjectDetails(
               ),
             ).filter((seat) => seat.id.startsWith(`${id}/`))
           : undefined;
-      const seat = STATION_SEATS[kind];
+      const seat = STATION_SEATS[kind],
+        // What it is made for, or the other way to use it when only that is free.
+        place = seats?.find(({ main }) => main) ?? seats?.[0];
       return details(text, wingToStation(wingOf(room.wing), [x, y]), {
         room: roomId,
         stats: [
@@ -269,10 +271,13 @@ export function stationObjectDetails(
         use:
           seat && !input.seated
             ? {
-                label: seat.pose === "lie" ? "Lie down" : "Sit down",
-                now: seats?.[0] && {
+                label:
+                  (place?.spec ?? seat).pose === "lie"
+                    ? "Lie down"
+                    : "Sit down",
+                now: place && {
                   kind: "sit",
-                  objectId: `${spot.station.stationId}/seat/${seats[0].id}`,
+                  objectId: `${spot.station.stationId}/seat/${place.id}`,
                 },
               }
             : armouryPiece(roomId, kind)

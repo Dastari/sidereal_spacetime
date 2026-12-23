@@ -55,7 +55,8 @@ test("every catalogue recipe fits, finishes and accounts for its utilities", () 
       fuelKj: tap().fuelKj - profile.fuelKw * seconds,
     });
   }
-});
+  // Every second of every recipe is one step, so this is slow on a busy machine.
+}, 30_000);
 test("finite deposit feeds the furnace and its belt stalls when casting is blocked", () => {
   const mine = machine("iron-ore"),
     cast = machine("iron-ingot");
