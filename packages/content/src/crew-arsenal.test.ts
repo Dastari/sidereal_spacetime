@@ -77,8 +77,9 @@ it("gives the four qualities of a piece the same weight and size", () => {
 it("names the four shapes of a piece Mk 1 to Mk 4, and never by quality", () => {
   for (const [id, part] of Object.entries(ARSENAL_PARTS)) {
     const mark = arsenalMark(part);
+    // Bespoke designs and what a faction issues come in one shape.
     expect(mark === undefined, id).toBe(
-      !!part.issue || /^(epic|legendary)$/.test(part.quality),
+      /^(epic|legendary)$/.test(part.quality) || !!part.issue,
     );
     if (part.issue)
       expect(part.label, id).not.toMatch(/common|rare|superior|Mk/i);
