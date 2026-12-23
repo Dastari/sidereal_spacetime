@@ -41,14 +41,20 @@ export async function watchSmoke(
       assert.equal(d.paint, "security");
       assert.equal(d.signal, "patrol");
     }
-    const from = drones().map(({ x, y }) => [x, y]);
-    await sleep(3_000);
-    assert(
-      drones().some(
-        (d, i) => Math.hypot(d.x - from[i]![0]!, d.y - from[i]![1]!) > 1,
-      ),
+    // By id: a busy computer steps the world late, so this waits for the way
+    // flown and not for a time. The simulation test checks the speed.
+    const from = new Map(drones().map((d) => [d.id, d] as const)),
+      since = Date.now();
+    await wait(
+      () =>
+        drones().some((d) => {
+          const old = from.get(d.id);
+          return old && Math.hypot(d.x - old.x, d.y - old.y) > 1;
+        }),
       "the patrol moves",
     );
+    const movedMs = Date.now() - since;
+    await sleep(1_000);
     assert.equal(notice(), "", "a gun in hand is no attack");
     const full = health();
 
@@ -101,6 +107,7 @@ export async function watchSmoke(
     return {
       warned: true,
       answered: true,
+      movedMs,
       health: health(),
       parked: await parkSmoke(p, wait, operator, stationId),
     };
