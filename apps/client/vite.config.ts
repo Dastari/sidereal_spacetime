@@ -30,6 +30,7 @@ export default defineConfig({
     crewPublicAssets(),
     listGameFiles([
       "/apps/client/src/game-root.ts",
+      "/packages/render/src/index.ts",
       "/render/src/character-stage.ts",
       "/canvas-ui/src/entry-character.ts",
     ]),
@@ -40,8 +41,9 @@ export default defineConfig({
         // All 2,911 repository GLBs are glTF 2.0. Narrowing the barrel import
         // drops glTF 1.0, KHR_interactivity (flowGraph), MSFT_audio_emitter
         // (webAudio) and KHR_gaussian_splatting from the client bundle without
-        // altering explicit `/2.0/Extensions/...` imports.
-        find: /^@babylonjs\/loaders\/glTF$/,
+        // altering explicit `/2.0/Extensions/...` imports. The `/2.0` barrel
+        // registers the same extensions, so it is narrowed as well.
+        find: /^@babylonjs\/loaders\/glTF(\/2\.0)?$/,
         replacement: fileURLToPath(
           new URL("../../packages/render/src/gltf2-loader.ts", import.meta.url),
         ),

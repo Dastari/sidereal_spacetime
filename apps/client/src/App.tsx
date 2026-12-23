@@ -235,6 +235,8 @@ import {
 } from "./station-factory";
 import {
   airlockBearings,
+  airlockCycleNow,
+  hatchesNow,
   stationAirlockAction,
   stationHatchCues,
 } from "./station-airlock";
@@ -1441,19 +1443,14 @@ export default function App({
   const onStationWays =
     ready && actor?.connected && acceptedInterior && !seated;
   // Out of a station in a suit, or in from space.
+  const hatches =
+    c && actor ? hatchesNow(c.db, stationVisit?.returnShipId) : undefined;
   const stationAirlock =
     ready && actor?.connected && (evaBody || onStationWays)
       ? stationAirlockAction({
           stations: stationRows,
-          here:
-            !evaBody && stationVisit && stationHere
-              ? {
-                  station: stationHere,
-                  deck: stationVisit.deck,
-                  x: actor.localX,
-                  y: actor.localY,
-                }
-              : undefined,
+          hatches: hatches!,
+          here: evaBody ? undefined : spotHere,
           body: evaBody,
           suited: evaSuitCheck(wornGear).ready,
         })
@@ -1463,19 +1460,9 @@ export default function App({
     (ready && actor?.connected && acceptedInterior && !seated
       ? (stationWays?.action ??
         // At a berth you walk between the ship and the station.
-        (c && atStationBerth(c.db)
-          ? undefined
-          : stationAction({
-              here: stationVisit &&
-                stationHere && {
-                  station: stationHere,
-                  deck: stationVisit.deck,
-                  x: actor.localX,
-                  y: actor.localY,
-                },
-              ship: ownedVesselId ? ship : undefined,
-              stations: stationRows,
-            })))
+        (spotHere && c && !atStationBerth(c.db)
+          ? stationAction(spotHere)
+          : undefined))
       : undefined);
   stationSpot.current =
     ready && actor?.connected && acceptedInterior && stationVisit && stationHere
@@ -2538,6 +2525,7 @@ export default function App({
       c && ready && actor?.connected && evaBody
         ? airlockBearings({
             stations: stationRows,
+            hatches: hatches!,
             body: evaBody,
             home: ship,
           })
@@ -3203,9 +3191,7 @@ export default function App({
           ? current.reducers.useStationAirlock({ stationId: way.stationId })
           : way.kind === "door"
             ? current.reducers.pressStationDoor({ doorId: way.id })
-            : way.kind === "enter"
-              ? current.reducers.enterStation({ stationId: way.stationId })
-              : current.reducers.leaveStation({}),
+            : current.reducers.leaveStation({}),
     );
   };
   /** The button in the details of a thing on a station. */
@@ -4503,11 +4489,18 @@ export default function App({
                 motions: c.db.visibleShipMotion.iter(),
                 descriptions: c.db.visibleShipDescriptions.iter(),
               }),
-              ...stationHatchCues(stationRows, evaBody, evaShipPose),
+              ...stationHatchCues(stationRows, evaBody, evaShipPose, hatches!),
             ]
           : [],
       eva: evaView ?? null,
-      airlockCycle: null,
+      airlockCycle: hatches
+        ? airlockCycleNow({
+            stations: stationRows,
+            hatches,
+            here: evaBody ? undefined : spotHere,
+            body: evaBody,
+          })
+        : null,
       shipLogic: deliverInterior
         ? {
             ...logicDoors,
