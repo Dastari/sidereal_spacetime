@@ -4,7 +4,11 @@
  * places on the loose furniture of the plan, never rows of their own.
  */
 import { insidePolygon } from "@sidereal/content/construction-grammar";
-import { STATION_SEATS, type SeatSpec } from "@sidereal/content/seating";
+import {
+  STATION_SEATS,
+  seatsShareCushion,
+  type SeatPose,
+} from "@sidereal/content/seating";
 import {
   canOccupyDeck,
   deckLineOfSight,
@@ -24,7 +28,13 @@ export interface StationSeat {
   id: string;
   room: string;
   deck: number;
-  spec: SeatSpec;
+  spec: SeatPose;
+  /** The piece, `<room>/<piece>-<n>`. */
+  piece: string;
+  /** What the piece is made for; the other way to use it comes second. */
+  main: boolean;
+  /** Places that need a cushion of this one: taken with it, and in its way when taken. */
+  shares: readonly string[];
   x: number;
   y: number;
   /** The way the sitter looks, or the feet of a lying body point: 0 is +Y,
@@ -86,34 +96,57 @@ function indexOf(station: CompiledStation): Index {
       const turn = (turnDeg * Math.PI) / 180,
         c = Math.cos(turn),
         s = Math.sin(turn);
-      spec.places.forEach(([sx, sy, faceDeg, height = spec.height], i) => {
+      const pieceId = `${roomId}/${piece}-${n}`,
+        made: { seat: StationSeat; pose: SeatPose; at: number }[] = [];
+      /** `side` -1 puts a place that is given for the side to +X on the other one. */
+      const place = (pose: SeatPose, at: number, side: 1 | -1) => {
+        const [sx, sy, faceDeg, height = pose.height] = pose.places[at]!;
         const [x, y] = wingToStation(wing, [
-          px + c * sx - s * sy,
-          py + s * sx + c * sy,
+          px + c * sx * side - s * sy,
+          py + s * sx * side + c * sy,
         ]);
-        let facing = ((wing.angleDeg + turnDeg + faceDeg) * Math.PI) / 180;
+        let facing =
+          ((wing.angleDeg + turnDeg + faceDeg * side) * Math.PI) / 180;
         if (
-          spec.turns &&
+          pose.turns &&
           !facesCounter(station, room.deck, x, y, facing) &&
           facesCounter(station, room.deck, x, y, facing + Math.PI)
         )
           facing += Math.PI;
         const seat: StationSeat = {
-          id: `${roomId}/${piece}-${n}/${i + 1}`,
+          id: `${pieceId}/${made.length + 1}`,
           room: roomId,
           deck: room.deck,
-          spec,
+          spec: pose,
+          piece: pieceId,
+          main: pose === spec,
+          shares: [],
           x,
           y,
           facing,
           heightM: pz + height,
         };
+        made.push({ seat, pose, at });
+        return seat;
+      };
+      spec.places.forEach((_, i) => place(spec, i, 1));
+      const { also } = spec;
+      if (also) {
+        const bed = made[0]!.seat;
+        // One sits on the side of a bed that is free to get in over.
+        const side = also.pose === "sit" ? stationBedSide(station, bed) : 1;
+        also.places.forEach((_, i) => place(also, i, side));
+      }
+      for (const { seat, pose, at } of made) {
+        seat.shares = made
+          .filter((other) => seatsShareCushion(pose, at, other.pose, other.at))
+          .map((other) => other.seat.id);
         index!.byId.set(seat.id, seat);
-        const key = cellOf(seat.deck, x, y);
+        const key = cellOf(seat.deck, seat.x, seat.y);
         const cell = index!.cells.get(key);
         if (cell) cell.push(seat);
         else index!.cells.set(key, [seat]);
-      });
+      }
     }
   }
   return index;
@@ -174,6 +207,20 @@ export function canTakeStationSeat(
     stationSeatExits(station, seat).length > 0
   );
 }
+/** Whether a body on a place of the piece leaves no room on this one. */
+export function stationSeatTaken(
+  station: CompiledStation,
+  seat: StationSeat,
+  occupied: (seat: StationSeat) => boolean,
+) {
+  return (
+    occupied(seat) ||
+    seat.shares.some((id) => {
+      const other = stationSeat(station, id);
+      return !!other && occupied(other);
+    })
+  );
+}
 /** Free seats in reach, nearest first. */
 export function stationSeatsInReach(
   station: CompiledStation,
@@ -183,7 +230,11 @@ export function stationSeatsInReach(
   const away = (seat: StationSeat) =>
     Math.hypot(seat.x - from.x, seat.y - from.y);
   return [...around(station, from.deck, from.x, from.y)]
-    .filter((seat) => !taken(seat) && canTakeStationSeat(station, seat, from))
+    .filter(
+      (seat) =>
+        !stationSeatTaken(station, seat, taken) &&
+        canTakeStationSeat(station, seat, from),
+    )
     .sort((a, b) => away(a) - away(b));
 }
 

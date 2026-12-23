@@ -1,6 +1,11 @@
 import { isFactionSignature } from "./faction-signatures";
 import { factionUnique } from "./faction-uniques";
-import { FACTORY_PROFILES, refineryRuns } from "./factory";
+import {
+  FACTORY_PROFILES,
+  MACHINE_SIZES,
+  machineModelPath,
+  refineryRuns,
+} from "./factory";
 import {
   INVENTORY_DEFINITIONS,
   REPAIR_STOCK_ITEM_IDS,
@@ -10,6 +15,14 @@ import { FACTORY_GOODS_IDS } from "./factory-goods";
 import { buildShipComponentCatalog } from "./ship-components-source";
 import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS } from "./prefabs/index";
+import {
+  CONSTRUCTION_GRAMMAR,
+  placedTilePolygon,
+  signedArea,
+} from "./construction-grammar";
+import type { ShipPrefabDocumentV1 } from "./ship-prefab";
+import { shipPartPrice } from "./goods-prices";
+import { uniqueQuality } from "./item-rolls";
 
 import {
   FACILITIES,
@@ -168,9 +181,6 @@ guidance flight-controller microdrive power-stage
 missile-body guidance pressure-vessel warhead liquid-hydrogen
 reactor-stack field-coil pressure-vessel heat-exchanger
 launch-rail bearing servo logic-board
-hull-tile steel steel pressure-seal
-roof-tile duralumin pressure-seal
-deck-tile steel reinforced-polymer
 bulkhead steel pressure-seal fiberglass`,
 };
 const parts: Record<string, string> = {
@@ -225,6 +235,44 @@ const parts: Record<string, string> = {
   "crew-bunk": "reinforced-polymer pressure-bladder",
 };
 const REPAIR_STOCK_ITEM_ID_SET = new Set(REPAIR_STOCK_ITEM_IDS);
+/** One square metre of ship, in the weights of the flight rules (`massPerM2`, `FLOOR_KG_PER_M2`):
+ * roof and hull together are the 120 kg of a full deck, the deck tile is the 40 kg floor on it. */
+const SHIP_TILES = {
+  "hull-tile": { massKg: 80, parts: "steel steel pressure-seal" },
+  "roof-tile": { massKg: 40, parts: "duralumin pressure-seal" },
+  "deck-tile": { massKg: 40, parts: "steel reinforced-polymer" },
+} as const;
+/** Tiles of a whole ship. Lower classes, as wings and side pods, weigh less for each square metre and
+ * so count as part of a tile. Inner walls and doors are built in place and are not in here. */
+function shipTiles(hull: ShipPrefabDocumentV1): Bill {
+  let shellKg = 0,
+    floorM2 = 0;
+  for (const volume of hull.volumes) {
+    // Tiles of a volume never overlap, so their areas add up.
+    const area = volume.tiles.reduce(
+      (sum, tile) => sum + signedArea(placedTilePolygon(tile)),
+      0,
+    );
+    const { massPerM2, walkable } =
+      CONSTRUCTION_GRAMMAR.heightClasses[volume.height];
+    shellKg += area * massPerM2 * 1000;
+    if (walkable) floorM2 += area;
+  }
+  const shell = Math.ceil(
+    shellKg / (SHIP_TILES["hull-tile"].massKg + SHIP_TILES["roof-tile"].massKg),
+  );
+  return {
+    "deck-tile": Math.ceil(floorM2),
+    "roof-tile": shell,
+    "hull-tile": shell,
+  };
+}
+/** What is found or given, and never made: every Unique, and the named armour sets. */
+const neverMade = (id: string) =>
+  uniqueQuality(id) !== undefined ||
+  !!factionUnique(id) ||
+  isFactionSignature(id) ||
+  /^wardrobe-(epic|legend)-/.test(id);
 function personalParts(item: InventoryDefinition) {
   const { id } = item;
   if (REPAIR_STOCK_ITEM_ID_SET.has(id)) return id;
@@ -361,6 +409,8 @@ export function manufacturingCatalog() {
       );
     }
   }
+  for (const [id, { massKg, parts }] of Object.entries(SHIP_TILES))
+    recipe(id, "fabricator_md", bill(parts, massKg), model(id), massKg);
   for (const [id, r] of Object.entries(REPAIR_RECIPES)) {
     const drone = id === "repair-drone";
     recipe(
@@ -385,26 +435,35 @@ export function manufacturingCatalog() {
             ? 3
             : 2;
     const contents = FACTORY_PROFILES[facility].frame;
-    recipe(
-      "plant:" + facility,
-      "drydock",
-      bill("steel " + contents, size * 150),
-      model(facility),
-      size * 150,
-      title(facility),
-    );
+    const inputs = bill("steel " + contents, size * 150);
+    // One size larger is one lane more, and every lane is a whole SM machine.
+    for (const [i, machineSize] of MACHINE_SIZES.entries()) {
+      const lanes = i + 1;
+      recipe(
+        "plant:" + facility + (i ? ":" + machineSize : ""),
+        "drydock",
+        Object.fromEntries(
+          Object.entries(inputs).map(([id, units]) => [id, units * lanes]),
+        ),
+        i
+          ? "assets/art-library/" +
+              machineModelPath(facility, "federation", machineSize)
+          : model(facility),
+        size * 150 * lanes,
+        title(facility) + (i ? " " + machineSize.toUpperCase() : ""),
+      );
+    }
   }
   for (const item of INVENTORY_DEFINITIONS) {
     // Ore and metal are products already, with recipes of their own.
     if (FACTORY_GOODS_IDS.includes(item.id)) continue;
-    // A Unique has one source, and it is not a factory.
-    if (factionUnique(item.id) || isFactionSignature(item.id)) continue;
+    if (neverMade(item.id)) continue;
     // A crated ship part is the ship component below, not a second product.
     if (shipPart(item.id)) continue;
-    // A production run makes a box of ammunition. The item itself is still
-    // a single round or magazine so counts match the inventory catalogue.
-    const ammo = item.id.includes("ammo");
-    const output = ammo && item.massKg < 10 ? 10 : 1;
+    // A production run makes a box of ammunition or a tray of food. The item
+    // itself is still a single one so counts match the inventory catalogue.
+    const batched = /ammo|^(food|drink)-/.test(item.id);
+    const output = batched && item.massKg < 10 ? 10 : 1;
     const facility =
       item.massKg >= 300
         ? "fabricator_lg"
@@ -456,13 +515,13 @@ export function manufacturingCatalog() {
       c.art.glb ?? model(c.id),
       c.massKg,
       c.name,
-      c.economy.costCredits,
+      shipPartPrice(c),
       c.economy.buildTimeS,
     );
   }
   for (const hull of [...PREFAB_SHIPS, FED_SENTINEL]) {
-    const n = hull.volumes.reduce((sum, v) => sum + v.tiles.length, 0);
-    const inputs: Bill = { "deck-tile": n, "roof-tile": n, "hull-tile": n };
+    const inputs = shipTiles(hull);
+    const n = inputs["hull-tile"]!;
     for (const mount of hull.mounts) {
       const id = "component:" + mount.component;
       inputs[id] = (inputs[id] ?? 0) + 1;

@@ -274,8 +274,8 @@ export function editShipFurnishing(
     seatBinding = ctx.db.constructionInteractionBinding.objectId.find(seatId);
   if (
     args.action !== "snap" &&
-    // A sofa has places of its own after the first.
-    (["", ":2", ":3"].some((place) =>
+    // A sofa has places of its own after the first, and a bed has two on its edge.
+    (["", ":2", ":3", ":edge-1", ":edge-2"].some((place) =>
       ctx.db.couchSeat.objectId.find(seatId + place),
     ) ||
       seatBinding?.recoveryRequested)

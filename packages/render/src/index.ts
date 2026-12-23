@@ -329,6 +329,8 @@ export type SceneState = {
   stations?: readonly StationPose[];
   /** Shop shelves there that are not full. */
   shopStock?: readonly ShopStock[];
+  /** Places in the racks where something else hangs than the station keeps. */
+  rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
   stationGuide?: StationGuide;
   /** Which ship is at which berth, for the boards of the station. */
@@ -2409,6 +2411,7 @@ async function buildWorld(
         vesselPresented ? dt : Infinity,
         // Half of the time when frames are slow for other reasons.
         Math.max(STATION_SLICE_MS, Math.min(250, engine.getDeltaTime() / 2)),
+        lastPicture.active,
       )
     ) {
       fastSnapshot?.invalidate();

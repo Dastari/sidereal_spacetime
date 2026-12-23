@@ -66,7 +66,15 @@ const LEAN = (18 * Math.PI) / 180;
 const opposite = (facing: StationFacing) => ((facing + 2) % 4) as StationFacing;
 
 /** What a door lets you do now. Colour, word and picture say it together. */
-export type SignDoorState = "open" | "locked" | "staff";
+export type SignDoorState =
+  | "open"
+  | "locked"
+  | "staff"
+  /** A shop that cannot trade: its section lacks power, or it is shut. */
+  | "no-power"
+  | "closed"
+  /** The way out of such a shop. */
+  | "way-out";
 const STATE: Record<
   SignDoorState,
   { color: Rgba; word: string; short: string }
@@ -78,6 +86,13 @@ const STATE: Record<
     word: "AUTHORISED CREW ONLY",
     short: "CREW ONLY",
   },
+  "no-power": {
+    color: signColor("#f2b52c"),
+    word: "NO POWER",
+    short: "NO POWER",
+  },
+  closed: { color: QUIET, word: "CLOSED", short: "CLOSED" },
+  "way-out": { color: signColor("#46d17a"), word: "WAY OUT", short: "EXIT" },
 };
 
 /** A flat box standing at `at` and facing a reader who looks along `facing`. */
@@ -553,7 +568,12 @@ export function doorSign(
       1,
     );
     page.text(code, x, 0.02, 0.4, TEXT, { align: "center", layer: 1 });
-    page.text(short, x, -0.34, 0.2, lamp, { align: "center", layer: 1 });
+    // The longer words a little smaller, clear of the edge and the divider.
+    const size = Math.min(
+      0.2,
+      (0.2 * (NEON_CODE_M - 0.24)) / signTextWidth(short, 0.2, "label"),
+    );
+    page.text(short, x, -0.34, size, lamp, { align: "center", layer: 1 });
     return;
   }
   if (low) {
