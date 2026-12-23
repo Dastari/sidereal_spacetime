@@ -1,3 +1,4 @@
+import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { neonStrokes } from "@sidereal/content/station-neon-strokes";
 import type {
   StationFixture,
@@ -109,6 +110,53 @@ export interface SignShadow {
   deck: number;
   rect: StationRect;
 }
+
+/** Height of the frame around a lift or hoist, and of a flight of stairs. */
+const LIFT_M = 3.4,
+  FLIGHT_M = 4;
+/** Things away from the middle of the picture lean outwards, more the higher. */
+const LEAN = 0.2;
+
+/**
+ * Floor behind lifts, stairs going up, kiosks and high furniture. Words keep
+ * off it if they find another place; most of them move out of it as one walks.
+ */
+export function tallShadows(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): SignShadow[] {
+  const out: SignShadow[] = [];
+  const add = (
+    { id, wing, deck }: { id: string; wing: string; deck: number },
+    [x0, , x1, y1]: readonly number[],
+    top: number,
+  ) =>
+    out.push({
+      sign: id,
+      wing,
+      deck,
+      rect: [x0 - top * LEAN, y1, x1 + top * LEAN, y1 + top * Math.SQRT2],
+    });
+  for (const { id, wing, kind, rect, stops } of plan.links) {
+    const top = Math.max(...stops.map(({ deck }) => deck));
+    for (const { deck } of stops)
+      if (kind !== "stair" || deck < top)
+        add({ id, wing, deck }, rect, kind === "stair" ? FLIGHT_M : LIFT_M);
+  }
+  for (const f of plan.fixtures) {
+    const size = stationFixtureSize(f);
+    if (!size || size[2] < TALL_M || f.kind === "tree") continue;
+    const [w, d] =
+      Math.round(f.rotationDeg / 90) % 2 ? [size[1], size[0]] : size;
+    const [x, y] = f.at;
+    add(f, [x - w / 2, y - d / 2, x + w / 2, y + d / 2], size[2]);
+  }
+  for (const room of plan.rooms)
+    for (const [x0, y0, x1, y1, top] of furnish?.high[room.id] ?? [])
+      add({ ...room, id: `high/${room.id}` }, [x0, y0, x1, y1], top);
+  return out;
+}
+
 export function stationSignShadows(plan: StationPlan): SignShadow[] {
   const rooms = new Map(plan.rooms.map((r) => [r.id, r]));
   const out: SignShadow[] = [];

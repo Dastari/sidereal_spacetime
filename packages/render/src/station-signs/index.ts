@@ -189,7 +189,12 @@ export function createStationSigns(
   const gates = plan.fixtures.filter((f) => f.kind === "scanner-gate");
   let shutGates: ReadonlySet<string> = new Set();
   let berths: ReadonlyMap<string, BerthNow> = new Map();
-  const doors = stationDoorSigns(plan).filter((d) => d.kind !== "arch");
+  const allDoors = stationDoorSigns(plan);
+  const neonDoors = stationNeons(plan, allDoors);
+  /** An open arch has no sign of its own, unless a shop's neon hangs over it. */
+  const doors = allDoors.filter(
+    (d) => d.kind !== "arch" || neonDoors.some(({ door }) => door === d),
+  );
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
   const doorStates = new Map<StationDoorSign, SignDoorState>();
   const pitch = plan.deckPitchM;
@@ -203,7 +208,7 @@ export function createStationSigns(
     neonMaterials = createNeonMaterials(scene, glow);
   const neons = new Map<string, ReturnType<typeof createNeonRoom>>();
   const dark = new Set<string>();
-  const neonPlaces = stationNeons(plan, doors).map(({ fixture, door }) => ({
+  const neonPlaces = neonDoors.map(({ fixture, door }) => ({
     fixture,
     door,
     color:
@@ -219,8 +224,9 @@ export function createStationSigns(
     ([0, 1, 2, 3] as const).map((f) => (wallLow(room, f) ? 1 : 0)).join("");
   const neonSize = ({ fixture, door }: (typeof neonPlaces)[number]) =>
     sizeOfNeon(fixture, door.name);
+  /** By the sign, not the door: seen from inside the shop there is no neon. */
   const neonWidths = new Map(
-    neonPlaces.map((place) => [place.door.door, neonSize(place).width]),
+    neonPlaces.map((place) => [place.door, neonSize(place).width]),
   );
   function buildNeon(room: string, view: StationFacing) {
     const signs = neonPlaces
@@ -430,7 +436,7 @@ export function createStationSigns(
           view,
           z,
           cutWallHeight,
-          neonWidths.get(door.door) ?? 0,
+          neonWidths.get(door) ?? 0,
           iconOf(door.to),
           door.access === "staff" ? "staff" : (doorStates.get(door) ?? "open"),
           wallLow(id, door.facing),

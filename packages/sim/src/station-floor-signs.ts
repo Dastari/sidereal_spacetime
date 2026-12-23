@@ -24,7 +24,7 @@ import {
   signFontMetrics,
   signTextWidth,
 } from "@sidereal/content/station-sign-text";
-import { stationSignShadows } from "./station-sign-shadow";
+import { stationSignShadows, tallShadows } from "./station-sign-shadow";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { stationFixtureSize } from "./station-structure";
 
@@ -505,6 +505,8 @@ export function stationFloor(
     plan.doors.some(
       (d) =>
         (d.a === room.id || d.b === room.id) &&
+        // The low leaf of a closed door hides as much as the wall.
+        d.kind === "arch" &&
         d.axis === "x" &&
         d.at[1] === room.rect[1] &&
         x0 > d.at[0] - d.width / 2 &&
@@ -608,6 +610,13 @@ export function stationFloor(
       shadows.filter((s) => inRoom(room, s)).map((s) => s.rect),
     ]),
   );
+  const behindTall = new Map<string, StationRect[]>();
+  const tall = tallShadows(plan, furnish);
+  for (const room of rooms)
+    behindTall.set(
+      room.id,
+      tall.filter((s) => inRoom(room, s)).map((s) => s.rect),
+    );
   type Wish = Omit<
     FloorPrint,
     "at" | "width" | "depth" | "scale" | "wing" | "deck" | "field" | "laid"
@@ -638,18 +647,21 @@ export function stationFloor(
       if (!list) known.set(key, (list = spots(size).map((at) => ({ at }))));
       return list;
     };
-    for (const hidden of [false, true])
+    // Behind something tall before fewer words; behind the low wall only when
+    // no shorter print fits either.
+    for (const tries of [[0, 1], [2]] as const)
       for (const { drop = [], name = wish.name, scales: sizes } of [
         { scales },
         ...shorter,
       ] as Shorter[]) {
         const less = { ...wish, name };
         for (const key of drop) delete less[key];
-        // A narrower field, or none, before a smaller or shorter print.
-        for (const field of hasField(wish) ? [FLOOR_FIELD_M, 0.2, 0] : [0]) {
-          const print = placeOne(less, once, sizes, hidden, field);
-          if (print) return print;
-        }
+        for (const worse of tries)
+          // A narrower field, or none, before a smaller or shorter print.
+          for (const field of hasField(wish) ? [FLOOR_FIELD_M, 0.2, 0] : [0]) {
+            const print = placeOne(less, once, sizes, worse, field);
+            if (print) return print;
+          }
       }
     missing.push(wish.id);
     return undefined;
@@ -658,7 +670,7 @@ export function stationFloor(
     wish: Wish,
     spots: (size: [number, number]) => Spot[],
     scales: readonly number[],
-    hidden: boolean,
+    worse: 0 | 1 | 2,
     field: number,
   ) => {
     const room = roomById.get(wish.room)!;
@@ -681,7 +693,7 @@ export function stationFloor(
           box[2] - field,
           box[3] - field,
         ];
-        if (!free(room, box, hidden)) {
+        if (!free(room, box, worse === 2)) {
           spot.bad = !free(room, words, true);
           continue;
         }
@@ -689,6 +701,8 @@ export function stationFloor(
           spot.bad = true;
           continue;
         }
+        if (!worse && behindTall.get(room.id)!.some((rect) => hit(words, rect)))
+          continue;
         take({ wing: room.wing, deck: room.deck, rect: box });
         const { wing, deck } = room;
         const print = {

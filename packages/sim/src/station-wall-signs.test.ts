@@ -107,12 +107,12 @@ it("keeps the standing boards clear of doors, stairs and other things", () => {
 it("puts a room's code where no lift, kiosk or shelf hides it from above", () => {
   const covered = prints
     .filter((p) => p.kind === "room")
-    .filter(({ room, facing, at, width, high }) => {
+    .filter(({ room, facing, at, width, high, bare }) => {
       const { axis, spans } = freeWall(
         plan,
         rooms.get(room)!,
         facing,
-        high ? 2.2 : 1.4,
+        bare ? 2.6 : high ? 2.2 : 1.4,
         KEYSTONE_FURNISH,
       );
       return !spans.some(
@@ -120,4 +120,15 @@ it("puts a room's code where no lift, kiosk or shelf hides it from above", () =>
       );
     });
   expect(covered.map(({ id }) => id)).toEqual([]);
+});
+
+it("leaves the small name out where a shelf would hide it", () => {
+  const bare = prints.filter((p) => p.bare);
+  expect(bare.length).toBeGreaterThan(0);
+  expect(bare.every((p) => p.high && p.code)).toBe(true);
+  // The weapon shop: its cases reach 2.4 m, and the name would start at 2.2 m.
+  expect(prints.find((p) => p.id === "room/guns/0")).toMatchObject({
+    high: true,
+    bare: true,
+  });
 });
