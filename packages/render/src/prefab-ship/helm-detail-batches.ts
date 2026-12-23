@@ -177,9 +177,7 @@ function compatible(mesh: Mesh, bank: TransformNode) {
     m.environmentIntensity,
     m.specularIntensity,
     m.indexOfRefraction,
-    m.clearCoat.isEnabled,
-    m.clearCoat.intensity,
-    m.clearCoat.roughness,
+    m.clearCoat.isEnabled && [m.clearCoat.intensity, m.clearCoat.roughness],
     m.reflectionTexture?.getInternalTexture()?.uniqueId ??
       m.reflectionTexture?.uniqueId,
     solid && m.uniqueId,

@@ -434,3 +434,38 @@ it("draws each moving part's plain surfaces as one mesh in one shared material",
     [...m.parts.values()].reduce((n, p) => n + p.meshes, 0);
   expect(count(after)).toBeLessThan(count(before));
 }, 30000);
+
+it("draws the plates of each floor area once", async () => {
+  serveAssets();
+  const scene = makeScene();
+  configureShipBatches(scene);
+  const view = await createPrefabShipView(scene, prefabById("fed.s.wren")!, {
+    catalog: defaultPrefabComponentCatalog(),
+    view: "deck",
+    parent: new TransformNode("test", scene),
+  });
+  try {
+    const floors = new Map<string, Set<string>[]>();
+    for (const mesh of view.root.getChildMeshes()) {
+      const study = mesh.metadata?.authoredStudy;
+      const material = mesh.material as PBRMaterial;
+      if (!mesh.isEnabled() || !study) continue;
+      const ranges = study.placementRanges as {
+        role: string;
+        material: string;
+      }[];
+      if (!ranges.some((r) => r.role === "floor")) continue;
+      expect(hasShipFinishes(material)).toBe(false);
+      const list = floors.get(study.receiverRegion) ?? [];
+      list.push(new Set(ranges.map((r) => r.material)));
+      floors.set(study.receiverRegion, list);
+    }
+    expect(floors.size).toBeGreaterThan(0);
+    for (const list of floors.values()) expect(list).toHaveLength(1);
+    expect(
+      [...floors.values()].some(([m]) => m.has("deck") && m.has("trim")),
+    ).toBe(true);
+  } finally {
+    view.dispose();
+  }
+}, 30000);

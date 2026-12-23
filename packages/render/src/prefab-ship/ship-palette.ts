@@ -61,9 +61,11 @@ export function paintFamily(material: PBRMaterial, coated: boolean) {
     material.unlit,
     material.environmentIntensity,
     material.directIntensity,
-    material.clearCoat.isEnabled,
-    material.clearCoat.intensity,
-    material.clearCoat.roughness,
+    // The settings of a coat that is off make no difference.
+    material.clearCoat.isEnabled && [
+      material.clearCoat.intensity,
+      material.clearCoat.roughness,
+    ],
     finish ? null : material.metallic,
     finish ? null : material.roughness,
   ]);
