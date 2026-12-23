@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import {
+  setItemPresentationSource,
+  weaponDefinitionOf,
+} from "@sidereal/content/item-presentation";
+import { rolledWeapon } from "@sidereal/sim/item-rolls";
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
+import { kitFixture } from "./kit/test-fixture";
 import { ITEM_CARD_WIDTH, itemCard, itemDetails } from "./item-details";
 import { CanvasUI } from "./toolkit";
 import { iconAngle } from "./inventory";
@@ -163,16 +170,94 @@ describe("item card", () => {
       lines: text.mock.calls.map(([line]) => String(line)),
     };
   };
-  it("shows only what the server sends, with room kept for a level and effects", () => {
-    const now = painted({});
-    expect(now.lines.join(" ")).not.toMatch(/level|rare|common|epic/i);
-    const later = painted({
-      level: "Item level 12",
-      effects: ["Heals 10% faster"],
+  it("claims no level or quality for a model or a stack", () => {
+    for (const options of [{}, { itemId: "a-real-medkit" }])
+      expect(painted(options).lines.join(" ")).not.toMatch(
+        /level|standard|rare|common|epic/i,
+      );
+  });
+  it("does not call a model standard issue: that means an item without a roll", () => {
+    const rifle = inventoryDefinition("rifle");
+    expect(rifle.role).toBe("Standard issue");
+    expect(itemDetails(rifle).label).toBe("Weapon");
+  });
+  it("shows the level, the stats and the maker of a rolled gun, and its real figures", () => {
+    const carbine = inventoryDefinition("carbine");
+    const roll = {
+      quality: "epic" as const,
+      itemLevel: 34,
+      points: { damage: 54.6, reload: 12.6, health: 12.6 },
+      makerName: "Kit",
+    };
+    const card = (itemId?: string) => {
+      const text = vi.fn();
+      const ui = Object.assign(kitFixture(600, 600).ui, { text, panels: [] });
+      const drawn = itemCard(ui, carbine, ITEM_CARD_WIDTH, {
+        icon: () => {},
+        itemId,
+        weapon: weaponDefinitionOf({ id: itemId, definitionId: "carbine" }),
+      });
+      drawn.draw({ x: 0, y: 0, w: ITEM_CARD_WIDTH, h: drawn.height });
+      return text.mock.calls.map(([line]) => String(line));
+    };
+    setItemPresentationSource({
+      hold: ({ id }) => (id === "mine" ? "bound" : undefined),
+      roll: ({ id }) => (id === "rolled" || id === "mine" ? roll : undefined),
+      item: () => carbine,
+      weapon: ({ id }) =>
+        rolledWeapon(LAB_WEAPONS.carbine!, id === "rolled" ? roll : undefined),
     });
-    expect(later.lines).toContain("Item level 12");
-    expect(later.lines).toContain("Heals 10% faster");
-    expect(later.height).toBeGreaterThan(now.height);
+    try {
+      expect(card("rolled")).toEqual(
+        expect.arrayContaining([
+          "Epic",
+          "Item level 34 · Needs level 34",
+          "+13.7% damage",
+          "+4.2% faster reload",
+          "+0.6 health",
+          "8",
+          "Made by",
+          "Kit",
+          "Binds to you when you put it on",
+        ]),
+      );
+      expect(card("mine")).toContain("Bound to you");
+      const plain = card("plain");
+      expect(plain).toEqual(expect.arrayContaining(["Standard issue", "7"]));
+      expect(plain).not.toContain("Epic");
+      expect(plain.join()).not.toMatch(/[Bb]inds|Bound/);
+      expect(card()).not.toContain("Standard issue");
+    } finally {
+      setItemPresentationSource(null);
+    }
+  });
+  it("splits a card that is too tall for a phone lying flat", () => {
+    const roll = {
+      quality: "legendary" as const,
+      itemLevel: 34,
+      points: { damage: 60, reload: 9, health: 9, stun: 9, medicine: 9 },
+      makerName: "",
+    };
+    setItemPresentationSource({
+      roll: () => roll,
+      item: () => undefined,
+      weapon: () => LAB_WEAPONS.carbine,
+    });
+    try {
+      const { ui } = kitFixture(844, 390),
+        carbine = inventoryDefinition("carbine"),
+        options = {
+          icon: () => {},
+          itemId: "rolled",
+          weapon: LAB_WEAPONS.carbine,
+        },
+        card = (split: boolean) =>
+          itemCard(ui, carbine, ITEM_CARD_WIDTH * 2, options, 374, split);
+      expect(card(false).height).toBeGreaterThan(374);
+      expect(card(true).height).toBeLessThanOrEqual(374);
+    } finally {
+      setItemPresentationSource(null);
+    }
   });
   it("gives the mass of the whole stack and shortens the text to fit", () => {
     const stack = painted({ quantity: 4 });

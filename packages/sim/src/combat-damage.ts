@@ -17,16 +17,18 @@ import {
   SHIP_COMPONENT_CATALOG_REVISION,
   SHIP_COMPONENT_CATALOG_REVISIONS,
 } from "@sidereal/content/ship-components-source";
-import { characterComponent } from "@sidereal/content/character-components";
-import { crewArmorPart } from "@sidereal/content/crew-armor";
-import { crewWardrobeItem, evaRating } from "@sidereal/content/crew-wardrobe";
-import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import { armorRatingForDefinition } from "@sidereal/content/armor-rating";
 import {
   weaponCalibre,
   type WeaponCalibreSpec,
 } from "@sidereal/content/weapon-ammunition";
 import { beamDirection } from "./prefab-beam";
 import { catalogBaseRevision } from "./component-catalogs";
+
+export {
+  ARMOR_SLOT_WEIGHTS,
+  armorRatingForDefinition,
+} from "@sidereal/content/armor-rating";
 
 export const CHARACTER_MAX_HEALTH = 100;
 /** A dead character respawns automatically this long after dying. */
@@ -44,54 +46,6 @@ export const CHARACTER_HIT_RADIUS_M = 0.3;
  */
 export const MAX_CHARACTER_ARMOR_MITIGATION = 0.6;
 
-/**
- * Provisional per-slot Tier-1 (light) combat mitigation weights for protective armor slots.
- * Non-armor slots (`hand`, `back`, `visor`, `uniform`) carry 0 weight unless an item carries an
- * explicit rated EVA pressure-suit rating (`wardrobe-suit-body`).
- */
-export const ARMOR_SLOT_WEIGHTS: Readonly<Record<string, number>> = {
-  chest: 0.1,
-  helmet: 0.05,
-  legs: 0.05,
-  shoulders: 0.04,
-  boots: 0.03,
-  gloves: 0.02,
-  belt: 0.01,
-};
-
-/** Provisional tier multipliers over `ARMOR_SLOT_WEIGHTS` (T1 light, T2 standard, T3 heavy). */
-const ARMOR_TIER_MULTIPLIERS: Readonly<Record<1 | 2 | 3, number>> = {
-  1: 1,
-  2: 1.75,
-  3: 2.3,
-};
-
-/** Modest light combat protection granted by rated EVA / pressure hardware (tier 1 * 0.5). */
-const EVA_LIGHT_PROTECTION_FACTOR = 0.5;
-
-/**
- * Explicit conservative combat armor tiers for legacy `crew-<id>` (`CHARACTER_COMPONENTS`)
- * armored archetypes. Ordinary flightsuit/command/science/mechanic/engineer attire and all
- * visors/backpacks remain strictly 0.
- */
-const LEGACY_ARCHETYPE_ARMOR_TIER: Readonly<Record<string, 1 | 2 | 3>> = {
-  marine: 3,
-  security: 2,
-  recon: 1,
-  salvage: 1,
-  medic: 1,
-};
-
-const LEGACY_ARMORED_COMPONENT_TIER: Readonly<Record<string, 1 | 2 | 3>> = {
-  "legacy-armor-expedition-chest": 1,
-  "legacy-helmet-explorer-helmet": 1,
-  "legacy-helmet-standard-helmet": 1,
-};
-
-const INVENTORY_DEFINITION_BY_ID = new Map(
-  INVENTORY_DEFINITIONS.map((d) => [d.id, d] as const),
-);
-
 const round4 = (v: number) => Math.round(v * 1e4) / 1e4 + 0;
 
 export interface EquippedArmorItem {
@@ -106,84 +60,15 @@ export interface CharacterArmorMitigation {
   pieces: number;
 }
 
-/** The rating of a crew set piece, from the tier of its archetype. */
-function componentRating(id: string, equippedSlot: string): number {
-  const component = characterComponent(id);
-  if (!component || component.slot !== equippedSlot) return 0;
-  const slotWeight = ARMOR_SLOT_WEIGHTS[equippedSlot] ?? 0;
-  const tier =
-    LEGACY_ARMORED_COMPONENT_TIER[component.id] ??
-    LEGACY_ARCHETYPE_ARMOR_TIER[component.archetype];
-  if (slotWeight <= 0 || !tier) return 0;
-  return round4(slotWeight * ARMOR_TIER_MULTIPLIERS[tier]);
-}
-
-/**
- * Resolve a single equipped item's provisional combat damage mitigation rating.
- * Fail-closed: unknown definitions, mismatched/empty slots, ordinary uniforms/clothing,
- * RP accessories (`STUDY_RP_WEARABLES`), backpacks and handhelds always return `0`.
- */
-export function armorRatingForDefinition(
-  definitionId: string,
-  equippedSlot: string,
-): number {
-  if (!definitionId || !equippedSlot) return 0;
-  const def = INVENTORY_DEFINITION_BY_ID.get(definitionId);
-  if (!def || def.equipSlot !== equippedSlot) return 0;
-
-  if (def.wardrobeId) {
-    const w = crewWardrobeItem(def.wardrobeId);
-    if (!w || w.slot !== equippedSlot) return 0;
-
-    // Arsenal pieces protect exactly like the crew piece of their weight class.
-    if (w.comparable) return componentRating(w.comparable, equippedSlot);
-
-    const slotWeight = ARMOR_SLOT_WEIGHTS[equippedSlot] ?? 0;
-
-    // 1. Explicit armour-v1 part with tier >= 1 in a protective armor slot.
-    //    `tier === 0` (department uniforms, civilian clothing) and non-armor slots (backpacks) yield 0.
-    if (w.part && slotWeight > 0) {
-      const part = crewArmorPart(w.part);
-      if (part && part.slot === equippedSlot && part.tier !== 0) {
-        return round4(slotWeight * ARMOR_TIER_MULTIPLIERS[part.tier]);
-      }
-    }
-
-    // 2. Explicit study armored EVA hardware (e.g. `armor.chest.t3`, `armor.helmet.t2`, `armor.helmet.t1`).
-    //    `t0` study clothing has tier 0 and yields strictly 0.
-    if (w.study && slotWeight > 0 && w.set) {
-      const match = /^armor\.([a-z]+)\.t([1-3])$/.exec(w.study.id);
-      if (match && match[1] === equippedSlot) {
-        const tier = Number(match[2]) as 1 | 2 | 3;
-        return round4(slotWeight * ARMOR_TIER_MULTIPLIERS[tier]);
-      }
-    }
-
-    // 3. Rated EVA / pressure hardware (never RP wearables or ordinary clothing):
-    //    modest light protection equivalent to tier 1 * 0.5 for that slot.
-    const rated = !!evaRating(w.id);
-    if (rated && equippedSlot === "uniform") {
-      return round4(ARMOR_SLOT_WEIGHTS.chest * EVA_LIGHT_PROTECTION_FACTOR);
-    }
-    if (slotWeight > 0 && rated) {
-      return round4(slotWeight * EVA_LIGHT_PROTECTION_FACTOR);
-    }
-
-    return 0;
-  }
-
-  return def.characterComponentId
-    ? componentRating(def.characterComponentId, equippedSlot)
-    : 0;
-}
-
 /**
  * Deterministic total combat damage mitigation across equipped items.
  * Fail-closed: deduplicates by `equipmentSlot` (at most one piece per slot counts),
  * sums positive slot ratings, clamps to `[0, MAX_CHARACTER_ARMOR_MITIGATION]`, and rounds to 4 decimals.
+ * `rolled` is the armour stat of the worn items, as a fraction; the same limit holds for the sum.
  */
 export function characterArmorMitigation(
   equipped: Iterable<EquippedArmorItem>,
+  rolled = 0,
 ): CharacterArmorMitigation {
   const seenSlots = new Set<string>();
   let total = 0;
@@ -201,7 +86,7 @@ export function characterArmorMitigation(
     }
   }
   const mitigation = round4(
-    Math.max(0, Math.min(MAX_CHARACTER_ARMOR_MITIGATION, total)),
+    Math.max(0, Math.min(MAX_CHARACTER_ARMOR_MITIGATION, total + rolled)),
   );
   return { mitigation, pieces };
 }
@@ -271,6 +156,7 @@ const finite = (v: number) => Number.isFinite(v) && v >= 0;
 export function settledVitals(
   v: CharacterVitals,
   now: bigint,
+  perSecond = REGEN_PER_SECOND,
 ): CharacterVitals {
   if (!finite(v.health) || !(v.maxHealth > 0)) throw Error("Invalid vitals");
   if (v.state === "dead") return v;
@@ -284,7 +170,7 @@ export function settledVitals(
     ...v,
     health: Math.min(
       v.maxHealth,
-      v.health + (Number(now - regenFrom) / 1e6) * REGEN_PER_SECOND,
+      v.health + (Number(now - regenFrom) / 1e6) * perSecond,
     ),
     checkpointMicros: now,
   };

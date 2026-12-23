@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
+import { setItemPresentationSource } from "@sidereal/content/item-presentation";
 import {
   INVENTORY_DEFINITIONS,
   inventoryDefinition,
@@ -13,7 +14,7 @@ import { alpha } from "./kit/display/text";
 import { drawSlot, SLOT_ACCEPT } from "./slot-grid";
 import { palette } from "./toolkit";
 
-const HELMET = "wardrobe-legend-longwatch-helmet";
+const HELMET = "wardrobe-legend-moonmoth-helmet";
 const box = { x: 10, y: 10, w: 60, h: 60 };
 const frame = (rarity: keyof typeof ITEM_RARITY_PALETTES) =>
   alpha(ITEM_RARITY_PALETTES[rarity].edge, 0.85);
@@ -33,23 +34,47 @@ function strokes(draw: (ui: ReturnType<typeof kitFixture>["ui"]) => void) {
   return { ui, seen };
 }
 
-test("every arsenal piece has the rarity of its own quality", () => {
-  for (const [part, { quality }] of Object.entries(ARSENAL_PARTS))
-    expect([part, itemRarity("wardrobe-" + part.replaceAll(".", "-"))]).toEqual(
-      [part, quality === "superior" ? "epic" : quality],
-    );
-  // The older crew wardrobe has no quality, so it claims none.
-  const arsenal = new Set(
-    Object.keys(ARSENAL_PARTS).map((p) => "wardrobe-" + p.replaceAll(".", "-")),
+test("only a Unique has a quality of its own; any other model has that of its item", () => {
+  const unique = INVENTORY_DEFINITIONS.map((d) => d.id).filter(
+    (id) => itemRarity(id) !== "common",
   );
-  for (const { id } of INVENTORY_DEFINITIONS)
-    if (id.startsWith("wardrobe-") && !arsenal.has(id))
-      expect([id, itemRarity(id)]).toEqual([id, "common"]);
-  // A Unique gun is always epic.
+  const sets = Object.entries(ARSENAL_PARTS).filter(([part]) =>
+    unique.includes("wardrobe-" + part.replaceAll(".", "-")),
+  );
+  // 16 themed sets, and the one piece of each of the ten factions.
+  expect(new Set(sets.map(([, { set }]) => set)).size).toBe(26);
+  for (const [part, { quality }] of sets)
+    expect(itemRarity("wardrobe-" + part.replaceAll(".", "-"))).toBe(quality);
+  expect(unique.filter((id) => !/^(wardrobe|legend|unique)-/.test(id))).toEqual(
+    [],
+  );
+  expect(unique.filter((id) => id.startsWith("unique-"))).toHaveLength(96);
+  // The military sets are ordinary models.
+  for (const id of [
+    "wardrobe-legend-longwatch-helmet",
+    "wardrobe-armor-chest-cordon-security",
+    "wardrobe-armor-helmet-bulwark-covert",
+    "iron-ingot",
+    "carbine",
+  ])
+    expect(itemRarity(id)).toBe("common");
   expect(itemRarity("legend-br71-treeline")).toBe("epic");
-  expect(itemRarity("alloy-sheet")).toBe("common");
+  expect(itemRarity("unique-aegis-tenon")).toBe("epic");
   expect(rarityLabel("alloy-sheet", ", ")).toBe("");
   expect(rarityLabel(HELMET, ", ")).toBe(", Legendary");
+
+  setItemPresentationSource({
+    roll: ({ id }) =>
+      id === "mine"
+        ? { quality: "rare", itemLevel: 9, points: {}, makerName: "" }
+        : undefined,
+    item: () => undefined,
+    weapon: () => undefined,
+  });
+  expect(itemRarity("carbine", "mine")).toBe("rare");
+  expect(rarityLabel("carbine", ", ", "mine")).toBe(", Rare");
+  expect(itemRarity("carbine", "other")).toBe("common");
+  setItemPresentationSource(null);
 });
 
 test("a slot frames its item in the rarity colour", () => {

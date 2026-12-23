@@ -892,6 +892,11 @@ const viewer = (ctx: ReadContext) =>
     (f) => f.sees || f.atConsole,
   );
 
+/** The arenas whose drones the viewer sees. It reads no drone. */
+export function arenasInSight(ctx: ReadContext) {
+  const v = viewer(ctx);
+  return [...(v?.sees ? [v.arenaId] : []), ...(watchSees(ctx)?.floors ?? [])];
+}
 /** Drones, only for who can see into the arena from where they stand. */
 export function visibleDrones(ctx: ReadContext) {
   const v = viewer(ctx),

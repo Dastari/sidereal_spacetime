@@ -43,6 +43,7 @@ import {
 } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
 import { commitPin, itemDefinitions } from "./item-definitions";
+import { forgetRoll } from "./item-rolls";
 import {
   archiveJson,
   priorOperation,
@@ -744,6 +745,7 @@ export function removeFactoryLine(
         fail("Empty the bags in the crates first");
       for (const { itemId } of members) {
         db.inventoryItem.id.delete(itemId);
+        forgetRoll(ctx, itemId);
         db.inventoryItemPin.itemId.delete(itemId);
         db.inventoryItemMembership.itemId.delete(itemId);
       }
