@@ -28,8 +28,9 @@ export const WATCH_BEATS: Readonly<Record<string, readonly WatchBeat[]>> = {
       level: 5,
       round: [
         [117, 108.8],
-        [144, 108.8],
-        [144, 117.2],
+        // West of the seats at the east end.
+        [137.4, 108.8],
+        [137.4, 117.2],
         [117, 117.2],
         // Back past the berth board, which stands across the west end.
         [128.5, 117.2],
