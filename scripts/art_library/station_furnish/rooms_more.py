@@ -334,6 +334,7 @@ def ready():
     r.put("console.end", 10.5, 1.25, 180)
     r.put("bench.2", 2.0, 6.2)
     r.put("bench.2", 9.8, 6.4)
+    r.wall("w", 0.9, ["screen.wall.1"])
     r.person("crew.b", 6.6, 3.4, 60)
     r.person("sit.a", 2.0, 5.6, 0)
     return r
@@ -474,6 +475,28 @@ def flift():
     r = Room("flift")
     r.wall("n", 5.4, ["cabinet.power", "cabinet.power", 0.4, "crate.stack.c", 0.4, "bench.2", 0.4, "locker.row.2"])
     r.person("crew.a", 12.0, 9.0, 0)
+    return r
+
+
+def cargo():
+    """The big cargo bay: crates land on its floor, so everything stands along the back wall and beside the lifts."""
+    r = Room("cargo", window=(22, 0, 46, 12))
+    r.wall("s", 2.2, ["cabinet.power", "cabinet.power", 0.5, "locker.row.2", "locker.row.2", "locker.row.2", 0.5, "bench.2", 0.5,
+                      "bench.work.3", 0.3, "cart.tool"])
+    r.wall("s", 22.6, ["bench.2", 0.4, "vend.drink", "vend.snack", 0.3, "bin.sort", 0.5, "locker.row.2", "locker.row.2", 0.5, "cabinet.power"])
+    r.wall("e", 6.4, ["locker.row.2", 0.3, "bin.sort"])
+    for y in (4.2, 7.4):
+        r.put("barrel", 0.9, y)
+        r.put("barrel", 0.9, y + 0.75, 40, "cargo:amber")
+    r.person("crew.b", 33.6, 1.6, 200)
+    return r
+
+
+def cargolift():
+    """Below the bay: the lifts open to the west, the way to the Warehouse is the south door."""
+    r = Room("cargolift")
+    r.wall("e", 3.2, ["cabinet.power", 0.3, "locker.row.2", "locker.row.2", 0.4, "bin.sort"])
+    r.person("crew.b", 4.6, 4.2, 180)
     return r
 
 
@@ -1220,7 +1243,7 @@ def shield():
 
 SCENES = dict(wharf=wharf, lounge=lounge, liner=liner, eva=eva, interview=interview, secoff=secoff, promw=promw, evashop=evashop, row=row,
               powershop=powershop, mounts=mounts, paintshop=paintshop, hall=hall, refitgal=refitgal, refit=refit, lobby=lobby, ready=ready,
-              gunsmith=gunsmith, vacuum=vacuum, drones=drones, street=street, exchange=exchange, fcheck=fcheck, vault=vault, flift=flift,
+              gunsmith=gunsmith, vacuum=vacuum, drones=drones, street=street, exchange=exchange, fcheck=fcheck, vault=vault, flift=flift, cargo=cargo, cargolift=cargolift,
               mess=mess, h1=h1, h2=h2, h3=h3, ore=ore, ring=ring, council=council, director=director, quarters=quarters, guild=guild,
               fcontrol=fcontrol, westgal=westgal, eastgal=eastgal, canteen=canteen, zenith=zenith, view=view, dcontrol=dcontrol, hq=hq,
               library=library, hopper=hopper, refinery=refinery, ware=ware, recycle=recycle, lifth=lifth, wlock=wlock, belts=belts,
