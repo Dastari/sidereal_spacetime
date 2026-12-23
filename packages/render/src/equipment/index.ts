@@ -1,6 +1,5 @@
 export type { EquipmentAimSource, GripBasis } from "./anchors";
 export {
-  applyCrewItemTheme,
   createVoxelItemFx,
   createVoxelItemVisual,
   crewItemHandSocketRotation,

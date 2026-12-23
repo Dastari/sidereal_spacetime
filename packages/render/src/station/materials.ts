@@ -54,6 +54,21 @@ const paints = (district: string): Record<StationSlot, Paint> => ({
   emit_b_mid: read("#ff9d3a", 0.4),
   emit_b_low: read("#ff9d3a", 0.15),
 });
+/** How a row of the table is lit: all of it, without the machines and signs, or
+ * by emergency lamps only. */
+export type StationLighting = "mains" | "low" | "emergency";
+/** Of rows without a kit paint; the kit brings its own emergency lamps. */
+const EMERGENCY = {
+  /** What is left of a painted surface: warm, and still enough to walk by. */
+  paint: [0.44, 0.35, 0.28],
+  /** Door frames and edges of the floor show the way out. */
+  emit_a: [120, 58, 14],
+  emit_b: [255, 120, 28],
+  /** The stripe along the walls lights up and leads to the doors. */
+  accent: [150, 70, 16],
+} as const;
+/** Machines and signs are off; the lamps burn at half. */
+const LOW_LAMPS = 0.73;
 /** Row of the outside: hull, roofs and docks. */
 export const STATION_OUTSIDE_ROW = STATION_PAINT_SET_ROW - 1;
 /** Row of the paint table for a district. */
@@ -126,7 +141,9 @@ export function createStationMaterials(
     });
   }
   /** Rows painted by the kit; districts keep a row each, to be lit alone. */
+  const worn = new Map<number, StationKitRow | StationKitPaint>();
   const wear = (paint: StationKitRow | StationKitPaint, row: number) => {
+    worn.set(row, paint);
     const tables = stationKitTables([paint]),
       at = row * COLUMNS * 4;
     albedo.set(tables.albedo, at);
@@ -184,13 +201,45 @@ export function createStationMaterials(
   clear.roughness = 0.15;
   clear.alpha = 0.22;
   clear.backFaceCulling = false;
+  const paint = albedo.slice(),
+    glow = emissive.slice();
   return {
     solid,
     clear,
+    /** Light one row differently. Cheap: two small textures. */
+    light(row: number, how: StationLighting) {
+      const kit = worn.get(row),
+        kitLamps =
+          kit && how === "emergency"
+            ? stationKitTables([kit], "emergency").emissive
+            : undefined;
+      STATION_SLOTS.forEach((slot, column) => {
+        const texel = (row * COLUMNS + column) * 4,
+          lamp = slot.startsWith("emit_a")
+            ? "emit_a"
+            : slot.startsWith("emit_b")
+              ? "emit_b"
+              : slot === "accent" && how === "emergency"
+                ? "accent"
+                : undefined,
+          part = slot.endsWith("_mid") ? 0.4 : slot.endsWith("_low") ? 0.12 : 1;
+        for (let i = 0; i < 3; i++) {
+          albedo[texel + i] =
+            paint[texel + i]! * (how === "emergency" ? EMERGENCY.paint[i]! : 1);
+          emissive[texel + i] = kitLamps
+            ? kitLamps[column * 4 + i]!
+            : how === "emergency" && lamp
+              ? EMERGENCY[lamp][i]! * part
+              : glow[texel + i]! * (how === "low" && lamp ? LOW_LAMPS : 1);
+        }
+      });
+      colors.update(albedo);
+      lamps.update(emissive);
+    },
     /** The colour a lamp throws, linear, its strongest part 1. */
     lampColor(slot: StationSlot, row: number): [number, number, number] {
       const at = (row * COLUMNS + STATION_SLOTS.indexOf(slot)) * 4,
-        [r, g, b] = [0, 1, 2].map((k) => (emissive[at + k]! / 255) ** 2.2),
+        [r, g, b] = [0, 1, 2].map((k) => (glow[at + k]! / 255) ** 2.2),
         top = Math.max(r!, g!, b!, 1e-3);
       return [r! / top, g! / top, b! / top];
     },

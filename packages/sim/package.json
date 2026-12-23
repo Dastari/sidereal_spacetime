@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./station-shops": "./src/station-shops.ts",
     "./supercruise": "./src/supercruise.ts",
     "./afterburner": "./src/afterburner.ts",
     "./station-keeping": "./src/station-keeping.ts",
@@ -127,6 +128,9 @@
     "./ship-voxel-damage": "./src/ship-voxel-damage.ts",
     "./station-conveyor": "./src/station-conveyor.ts",
     "./station-hosting": "./src/station-hosting.ts",
+    "./station-sections": "./src/station-sections.ts",
+    "./station-shields": "./src/station-shields.ts",
+    "./station-power": "./src/station-power.ts",
     "./station-armoury": "./src/station-armoury.ts",
     "./station-arena": "./src/station-arena.ts",
     "./station-watch": "./src/station-watch.ts",
