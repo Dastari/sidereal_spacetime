@@ -1,6 +1,6 @@
 import { AtlasBar } from "./AtlasShell";
 import { useEffect, useRef, useState } from "react";
-import { mountComponentGallery } from "@sidereal/canvas-ui";
+import { mountKitGallery } from "@sidereal/canvas-ui";
 import { ArrowUpRight, RotateCcw } from "lucide-react";
 
 export default function InterfaceGallery({
@@ -20,14 +20,14 @@ export default function InterfaceGallery({
     const node = dialog.current!;
     node.showModal();
     const target = canvas.current!;
-    const dispose = mountComponentGallery(target, close);
+    const gallery = mountKitGallery(target, close);
     const observer = new ResizeObserver(() =>
       setSize(target.clientWidth + " × " + target.clientHeight),
     );
     observer.observe(target);
     return () => {
       observer.disconnect();
-      dispose();
+      gallery.dispose();
       node.close();
     };
   }, [close]);

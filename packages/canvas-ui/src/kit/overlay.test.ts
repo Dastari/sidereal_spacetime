@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { createKitGallery } from "./gallery";
+import { createKitGallery, createKitGalleryWindow } from "./gallery";
 import { drawSpecimens } from "./gallery-page";
 import { kitFixture } from "./test-fixture";
 
@@ -417,4 +417,24 @@ test("the gallery switches pages, scrolls and reflows at phone width", () => {
     expect(f.has("two-button")).toBe(true);
     expect(gallery.overflow()).toBe(0);
   }
+});
+
+test("the gallery opens as a window and gives the screen its own settings back", () => {
+  const f = kitFixture(1000, 600);
+  const closed = vi.fn(),
+    own = () => false;
+  f.ui.reducedMotion = own;
+  const gallery = createKitGalleryWindow(f.ui, closed, () => true);
+  f.ui.draw = () => void gallery.draw();
+  f.paint();
+  expect(gallery.isOpen()).toBe(false);
+  expect(gallery.scroll(40)).toBe(false);
+  gallery.open();
+  f.paint();
+  expect(f.has("kit-close")).toBe(true);
+  expect(f.ui.reducedMotion?.()).toBe(true);
+  f.click("kit-close");
+  expect(gallery.isOpen()).toBe(false);
+  expect(closed).toHaveBeenCalledOnce();
+  expect(f.ui.reducedMotion).toBe(own);
 });

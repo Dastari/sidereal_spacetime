@@ -6,6 +6,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import {
+  CREW_ANIMS,
   CREW_REFIT,
   CREW_STUDY,
   crewStudyUrl,
@@ -153,7 +154,10 @@ describe("provisional game-owned crew refit", () => {
         }
       }
       expect(after.equals(before), `${file}: unedited bytes`).toBe(true);
-      expect(crewStudyUrl(file)).toContain(`/${CREW_REFIT.revision}/`);
+      // The animations are loaded from a smaller file made from this one.
+      const { revision } =
+        file === CREW_STUDY.animation.file ? CREW_ANIMS : CREW_REFIT;
+      expect(crewStudyUrl(file)).toContain(`/${revision}/`);
     }
     expect(crewStudyUrl("parts/groom/groom.twin_tails@all#full.glb")).toContain(
       `/${CREW_STUDY.revision}/`,

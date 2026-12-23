@@ -32,6 +32,7 @@ import {
   type StationPerson,
   type StationViewFrame,
 } from "./station-view";
+import type { StationInside } from "./surround";
 
 interface StationSceneState {
   constructionDeckId?: string;
@@ -96,6 +97,7 @@ export function createStationVessel(
   const armoury = attachStationArmoury(scene, view);
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
+    signsLeft = !globalThis.document?.fonts,
     disposed = false;
   // Letters are drawn once, so they wait for their typefaces.
   void globalThis.document?.fonts?.ready.then(() => {
@@ -107,6 +109,7 @@ export function createStationVessel(
         furnished: !!options.pieces?.dress,
       });
     } catch (error) {
+      signsLeft = true;
       console.warn("station signs unavailable", error);
     }
   });
@@ -153,6 +156,15 @@ export function createStationVessel(
      * in the middle of a stair. */
     walkPlace: (state: StationSceneState) =>
       live ? state.stationWays!.visit : undefined,
+    /** What the player sees from inside; undefined when they are not in it. */
+    inside: (state: StationSceneState): StationInside | undefined =>
+      deckOf(state) === undefined
+        ? undefined
+        : {
+            station: view.station,
+            visible: view.rooms.visible,
+            open: view.open,
+          },
     /** The floor under the body where it is drawn now. */
     standing(displayed: Displayed) {
       return live
@@ -194,12 +206,16 @@ export function createStationVessel(
       const deck = deckOf({ constructionDeckId: deckId });
       return deck === undefined ? undefined : view.surface(deck, ...hit);
     },
-    /** `dt` Infinity: the first look, with doors already where they belong. */
+    /** The first look at the rooms and signs is complete. */
+    settled: () => view.settled() && (signs !== undefined || signsLeft),
+    /** `dt` Infinity: the first look, with doors already where they belong.
+     * With `sliceMs` it stops after that time and goes on in the next frame. */
     update(
       state: StationSceneState,
       displayed: Displayed,
       camera: Camera & { alpha: number },
       dt: number,
+      sliceMs?: number,
     ) {
       const deck = deckOf(state);
       if (deck === undefined) return false;
@@ -214,6 +230,7 @@ export function createStationVessel(
         toCamera,
         people: people(state, displayed, deck),
         dt,
+        sliceMs,
         rooms: look?.rooms,
       };
       let changed = view.update(frame);

@@ -1,0 +1,109 @@
+/** Where space can be seen from inside a station, worked out from the plan. No GPU here. */
+import type { StationPoint } from "@sidereal/content/station-plan";
+import { stationToWing } from "@sidereal/sim/station-structure";
+import type { CompiledStation } from "@sidereal/sim/station-structure";
+
+/** An outer window, or a way out: the mouth of a hangar, an open lock or collar. */
+export interface SpaceOpening {
+  id: string;
+  /** Ends on the floor, station frame; space is to the right going from a to b. */
+  a: StationPoint;
+  b: StationPoint;
+  /** Height of the floor there. */
+  floor: number;
+  /** A way out shuts; a window does not. */
+  way: boolean;
+}
+/** The space a visible room takes up. */
+export interface SpaceRoom {
+  center: StationPoint;
+  half: StationPoint;
+  angle: number;
+  from: number;
+  to: number;
+}
+
+/** Everything that opens to space in the rooms in view. */
+export function stationSpaceOpenings(
+  station: CompiledStation,
+  visible: ReadonlySet<string>,
+  /** Openings and berths that are open now. */
+  open: ReadonlySet<string>,
+): SpaceOpening[] {
+  const found: SpaceOpening[] = [];
+  for (const { walls, openings, elevationM } of station.decks.values()) {
+    for (const { id, kind, glass, a, b, rooms } of walls) {
+      const way = kind === "curtain";
+      if (!way && !glass) continue;
+      const [left, right] = rooms,
+        room = left ?? right;
+      if (!room || (left && right) || !visible.has(room)) continue;
+      found.push({
+        id,
+        a: left ? a : b,
+        b: left ? b : a,
+        floor: elevationM,
+        way,
+      });
+    }
+    for (const { id, kind, a, b, rooms } of openings) {
+      if (kind !== "berth" || !open.has(id) || !visible.has(rooms[0])) continue;
+      const room = station.rooms.get(rooms[0])!.polygon,
+        [x, y] = room.reduce(
+          ([x, y], p) => [x + p[0] / room.length, y + p[1] / room.length],
+          [0, 0],
+        ),
+        left = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) > 0;
+      found.push({
+        id,
+        a: left ? a : b,
+        b: left ? b : a,
+        floor: elevationM,
+        way: true,
+      });
+    }
+  }
+  return found;
+}
+
+/** The rooms in view as boxes: floor to above the highest thing that hangs on a wall. */
+export function stationSpaceRooms(
+  station: CompiledStation,
+  visible: ReadonlySet<string>,
+): SpaceRoom[] {
+  const { wings, clearHeightM, deckPitchM } = station.plan;
+  return [...visible].flatMap((id) => {
+    const room = station.rooms.get(id),
+      elevation = room && station.decks.get(room.deck)?.elevationM;
+    if (!room || elevation === undefined) return [];
+    const wing = wings.find(({ id }) => id === room.wing)!,
+      angle = (wing.angleDeg * Math.PI) / 180,
+      points = room.polygon.map((p) => stationToWing(wing, p)),
+      [x, y] = [0, 1].map((i) => points.map((p) => p[i]!)) as [
+        number[],
+        number[],
+      ],
+      [x0, x1, y0, y1] = [
+        Math.min(...x),
+        Math.max(...x),
+        Math.min(...y),
+        Math.max(...y),
+      ],
+      [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2],
+      [c, s] = [Math.cos(angle), Math.sin(angle)];
+    return [
+      {
+        center: [
+          wing.origin[0] + c * cx - s * cy,
+          wing.origin[1] + s * cx + c * cy,
+        ],
+        half: [(x1 - x0) / 2, (y1 - y0) / 2],
+        angle,
+        from: elevation,
+        to:
+          elevation +
+          Math.max(clearHeightM, ((room.storeys ?? 1) - 1) * deckPitchM),
+      },
+    ];
+  });
+}

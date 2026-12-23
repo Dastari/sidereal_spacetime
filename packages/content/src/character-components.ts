@@ -11,6 +11,8 @@ export const CHARACTER_EQUIPMENT_SLOTS = [
   "back",
   /** Voxel-crew wardrobe: the full-body suit layer (department uniform); no r008 component. */
   "uniform",
+  /** Scarves, shawls and bows (#568). Worn with any headwear, and only for looks. */
+  "neck",
 ] as const;
 export type CharacterEquipmentSlot = (typeof CHARACTER_EQUIPMENT_SLOTS)[number];
 export type EquipmentSlot = CharacterEquipmentSlot | "hand";

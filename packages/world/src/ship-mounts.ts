@@ -54,6 +54,7 @@ import {
   resolveShipComponentIdForItem,
   validateComponentForMountFrame,
 } from "@sidereal/sim/ship-mounts";
+import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -194,7 +195,7 @@ function requireAuthorizedShipActor(ctx: Context, shipId: string) {
     ) {
       distM = 0;
     } else {
-      const motion = ctx.db.shipWorldMotion?.shipId.find(shipId);
+      const motion = shipMotionOf(ctx.db, shipId);
       const pose = motion ?? ship;
       if (
         pose &&

@@ -20,6 +20,7 @@ import { createConstructionStandingSupport } from "./construction-standing-suppo
 import { commitFlightCharacter } from "./construction-flight-dirty";
 import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
+import { shipMotionOf } from "./ship-motion";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Visit = Infer<typeof constructionPassengerVisit.rowType>;
 const rawStandingSupport = createConstructionStandingSupport();
@@ -252,8 +253,8 @@ export function boardShipPassenger(
     b = ctx.db.constructionFlightBinding.shipId.find(g.shipId),
     ship = ctx.db.ship.id.find(g.shipId),
     deck = ctx.db.constructionDeck.id.find(g.deckId);
-  const sm = ctx.db.shipWorldMotion.shipId.find(a.shipId),
-    tm = ctx.db.shipWorldMotion.shipId.find(g.shipId);
+  const sm = shipMotionOf(ctx.db, a.shipId),
+    tm = shipMotionOf(ctx.db, g.shipId);
   if (
     !i ||
     !b ||
@@ -405,7 +406,7 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
     s = ctx.db.ship.id.find(v.sourceShipId),
     b = ctx.db.gameShipAccess.shipId.find(v.sourceShipId),
     d = ctx.db.constructionDeck.id.find(v.sourceDeckId),
-    motion = ctx.db.shipWorldMotion.shipId.find(v.sourceShipId);
+    motion = shipMotionOf(ctx.db, v.sourceShipId);
   if (
     !a ||
     !l ||

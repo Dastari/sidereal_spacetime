@@ -22,6 +22,7 @@ import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import "@babylonjs/loaders/glTF";
 import { G } from "@sidereal/content/construction-grammar";
+import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import {
   characterEquipmentFromInventory,
   INVENTORY_DEFINITIONS,
@@ -131,6 +132,8 @@ interface Cue {
   every?: number;
   stowed?: boolean;
   dry?: boolean;
+  /** Cut to another view. */
+  camera?: Take["camera"];
 }
 interface Take {
   cues: Cue[];
@@ -411,9 +414,9 @@ async function main() {
       });
       return;
     }
-    const melee = item === "baton";
+    const melee = LAB_WEAPONS[item]?.mode === "melee";
     const reach = melee ? 1.8 : item === "stun-gun" ? 12 : 60;
-    const rays = item === "shotgun" ? 8 : 1;
+    const rays = LAB_WEAPONS[item]?.mode === "pellets" ? 8 : 1;
     const points = Array.from({ length: rays }, (_, i) => {
       const a = angle + (rays > 1 ? (i / (rays - 1) - 0.5) * 0.18 : 0);
       const slope = melee ? 0 : (height - 1.3) / far;
@@ -465,6 +468,7 @@ async function main() {
       if (cue.look !== undefined) look = cue.look || undefined;
       if (cue.stowed !== undefined) stowed = cue.stowed;
       if (cue.dry) combat.dry("me");
+      if (cue.camera) view({ ...take, camera: cue.camera });
       if (cue.shots) {
         run.left = cue.shots;
         run.next = t;
