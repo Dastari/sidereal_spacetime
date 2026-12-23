@@ -1,6 +1,6 @@
 /**
  * What ships see of a station's docks (issue #490): rows of lamps to the large cargo bays, status lamps
- * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, and the guns on their arms. Everything is
+ * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, and the guns. Everything is
  * placed from the station plan. Rules for signals and brightness: `@sidereal/sim/station-lanes`.
  */
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
@@ -15,6 +15,7 @@ import {
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
+import { STATION_ARM_TOP_M } from "@sidereal/content/station-services";
 import {
   STATION_DOCKING,
   berthFrame,
@@ -49,7 +50,7 @@ import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
 import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
-import { STATION_ARM_TOP_M, stationGunOrigins } from "../station-gun-origins";
+import { stationGunOrigins } from "../station-gun-origins";
 import { stationShieldFields } from "../station-shield-field";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
@@ -77,6 +78,10 @@ export interface StationDockingState {
   cargo?: { rows: readonly StationCargoRow[]; serverSeconds: number };
   /** The viewer walks on the station or in a ship: roofs and roof signs are away. */
   inside: boolean;
+  /** Whose colours its guns wear. */
+  factionId?: string;
+  /** False when the viewer knows that no gun of the station can shoot. */
+  gunsPowered?: boolean;
   /** For the walker on the station; the same object while nothing changes. */
   berths?: BerthPassages;
 }
@@ -392,8 +397,10 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
   for (const item of plan.outside ?? []) {
     const [x, y] = item.at;
     if (item.kind === "turret") {
-      const mount = item.mount ?? item.at,
-        dx = mount[0] - x,
+      // On the roof a gun stands on its own mounts.
+      const { mount } = item;
+      if (!mount) continue;
+      const dx = mount[0] - x,
         dy = mount[1] - y,
         l = Math.hypot(dx, dy) || 1,
         aim = ((item.rotationDeg ?? 0) * Math.PI) / 180,
@@ -697,7 +704,10 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   };
 }
 
-function createStation(scene: Scene, plan: StationPlan) {
+function createStation(
+  scene: Scene,
+  { plan, factionId }: Pick<StationDockingState, "plan" | "factionId">,
+) {
   const root = new TransformNode("station-docking", scene);
   // Crates also stand inside, in the cargo hall; the rest is outside.
   const outside = new TransformNode("station-dock-outside", scene);
@@ -707,7 +717,7 @@ function createStation(scene: Scene, plan: StationPlan) {
   const solids = placeSolids(plan, scene, outside);
   const numbers = createNumbers(plan, scene, outside);
   const cargo = createStationCargo(scene, root);
-  const guns = createStationGuns(scene, root, plan);
+  const guns = createStationGuns(scene, root, plan, factionId);
   const collars = new Map(
     shipBerths(plan)
       .filter(({ kind }) => !berthOpensToSpace(kind))
@@ -743,6 +753,7 @@ function createStation(scene: Scene, plan: StationPlan) {
   return {
     root,
     plan,
+    factionId,
     guns,
     /** True when draws were added or removed. */
     update(
@@ -789,7 +800,10 @@ function createStation(scene: Scene, plan: StationPlan) {
         glow.set(light.quad, color, seen ? level * light.gain : 0);
       }
       glow.flush();
-      if (guns.update(seconds, reduced)) changed = true;
+      const gunsSeen =
+        sight !== "all" ? "none" : state.inside ? "struts" : "all";
+      if (guns.update(seconds, reduced, state.gunsPowered, gunsSeen))
+        changed = true;
       if (
         cargo.update(
           plan,
@@ -861,7 +875,12 @@ export function createStationDockingView(scene: Scene) {
         Math.hypot(state.pose.x - origin.x, state.pose.y - origin.y) <
           VISIBLE_M;
       let changed = false;
-      if (station && (!near || station.plan !== state.plan)) {
+      if (
+        station &&
+        (!near ||
+          station.plan !== state.plan ||
+          station.factionId !== state.factionId)
+      ) {
         station.dispose();
         station = undefined;
         changed = true;
@@ -870,7 +889,7 @@ export function createStationDockingView(scene: Scene) {
       stationId = state.stationId;
       clock = seconds;
       if (!station) {
-        station = createStation(scene, state.plan);
+        station = createStation(scene, state);
         changed = true;
       }
       station.root.position.set(
@@ -897,7 +916,7 @@ export function createStationDockingView(scene: Scene) {
       return {
         root,
         mounts: stationGunOrigins(plan),
-        activeMounts: (_, headings) => guns.aim(headings, clock),
+        activeMounts: (active, headings) => guns.aim(active, headings, clock),
       };
     },
     dispose() {

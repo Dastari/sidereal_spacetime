@@ -2,7 +2,7 @@
   "schema": "sidereal.station-services.v1",
   "planId": "keystone",
   "planRevision": 1,
-  "revision": 4,
+  "revision": 5,
   "catalog": "ship-components-v1@4",
   "sections": [
     {
@@ -700,7 +700,7 @@
       "deck": 2,
       "room": "h1",
       "mount": "roof",
-      "at": [7.5, 120.5],
+      "at": [7.5, 103.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -752,7 +752,7 @@
       "deck": 2,
       "room": "h1",
       "mount": "roof",
-      "at": [42.5, 116.5],
+      "at": [27.5, 128.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -778,7 +778,7 @@
       "deck": 2,
       "room": "cargo",
       "mount": "roof",
-      "at": [61.5, 140.5],
+      "at": [60.5, 139.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -934,7 +934,7 @@
       "deck": 3,
       "room": "zenith",
       "mount": "roof",
-      "at": [215.5, 102.5],
+      "at": [216.5, 102.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-market"
@@ -2440,19 +2440,19 @@
           "id": "gun-1-laser",
           "component": "laser-cannon.lg",
           "name": "Laser turret 1",
-          "at": [-2.3, 0.4]
+          "at": [-3, 1]
         },
         {
           "id": "gun-1-cannon",
           "component": "autocannon.lg",
           "name": "Autocannon turret 1",
-          "at": [2.3, 0.4]
+          "at": [2, 1]
         },
         {
           "id": "gun-1-defence",
           "component": "point-defense.md",
           "name": "Point defence 1",
-          "at": [0, -2.8]
+          "at": [-0.5, -2.5]
         },
         {
           "id": "gun-1-magazine",
@@ -2472,19 +2472,19 @@
           "id": "gun-2-laser",
           "component": "laser-cannon.lg",
           "name": "Laser turret 2",
-          "at": [-2.3, 0.4]
+          "at": [-3, 1]
         },
         {
           "id": "gun-2-cannon",
           "component": "autocannon.lg",
           "name": "Autocannon turret 2",
-          "at": [2.3, 0.4]
+          "at": [2, 1]
         },
         {
           "id": "gun-2-defence",
           "component": "point-defense.md",
           "name": "Point defence 2",
-          "at": [0, -2.8]
+          "at": [-0.5, -2.5]
         },
         {
           "id": "gun-2-magazine",
@@ -2504,19 +2504,19 @@
           "id": "gun-3-laser",
           "component": "laser-cannon.lg",
           "name": "Laser turret 3",
-          "at": [-2.3, 0.4]
+          "at": [-3, 1]
         },
         {
           "id": "gun-3-cannon",
           "component": "autocannon.lg",
           "name": "Autocannon turret 3",
-          "at": [2.3, 0.4]
+          "at": [2, 1]
         },
         {
           "id": "gun-3-defence",
           "component": "point-defense.md",
           "name": "Point defence 3",
-          "at": [0, -2.8]
+          "at": [-0.5, -2.5]
         },
         {
           "id": "gun-3-magazine",
@@ -2568,19 +2568,19 @@
           "id": "gun-5-laser",
           "component": "laser-cannon.lg",
           "name": "Laser turret 5",
-          "at": [-2.3, 0.4]
+          "at": [-3, 1]
         },
         {
           "id": "gun-5-cannon",
           "component": "autocannon.lg",
           "name": "Autocannon turret 5",
-          "at": [2.3, 0.4]
+          "at": [2, 1]
         },
         {
           "id": "gun-5-defence",
           "component": "point-defense.md",
           "name": "Point defence 5",
-          "at": [0, -2.8]
+          "at": [-0.5, -2.5]
         },
         {
           "id": "gun-5-magazine",
@@ -2600,19 +2600,19 @@
           "id": "gun-6-laser",
           "component": "laser-cannon.lg",
           "name": "Laser turret 6",
-          "at": [-2.3, 0.4]
+          "at": [-3, 1]
         },
         {
           "id": "gun-6-cannon",
           "component": "autocannon.lg",
           "name": "Autocannon turret 6",
-          "at": [2.3, 0.4]
+          "at": [2, 1]
         },
         {
           "id": "gun-6-defence",
           "component": "point-defense.md",
           "name": "Point defence 6",
-          "at": [0, -2.8]
+          "at": [-0.5, -2.5]
         },
         {
           "id": "gun-6-magazine",

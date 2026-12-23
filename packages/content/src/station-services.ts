@@ -188,8 +188,9 @@ export const stationServiceFixtures = (
   ...services.consoles,
 ];
 
-/** Radius of the platform at the end of a turret arm, metres. */
-export const STATION_ARM_HEAD_M = 4.6;
+/** Radius of the platform at the end of a turret arm and its top, metres. */
+export const STATION_ARM_HEAD_M = 4.6,
+  STATION_ARM_TOP_M = 1.9;
 const isServiceFixture = (kind: string) =>
   kind === "power-console" || kind.startsWith("equipment:");
 const duplicates = (ids: readonly string[]) =>

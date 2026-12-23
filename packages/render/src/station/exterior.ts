@@ -28,7 +28,7 @@ import { stationRoomStyle, stationSeed } from "./layout";
 import { createFadeIn, fadeableMaterial } from "./fade";
 import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
-import { stationRoofFields } from "./roof-fields";
+import { stationRoofBatteries, stationRoofFields } from "./roof-fields";
 import { createStationRoofPrint } from "./roof-print";
 import { createStationRoom, type StationRoomView } from "./room-mesh";
 import type { StationKitPaint } from "../station-kit/paints";
@@ -224,7 +224,8 @@ function* buildExterior(
   // Bays keep a roof of their own, so a ship flying in can look inside.
   const shell = createStationGeometry(STATION_OUTSIDE_ROW);
   const bayRoofs = new Map<string, StationGeometry>();
-  const pylons = stationRoofPylons(plan);
+  const pylons = stationRoofPylons(plan),
+    batteries = stationRoofBatteries(plan);
   for (const { room, rect } of stationRoofs(station)) {
     const own = room.kind === "bay";
     if (own && !bayRoofs.has(room.id))
@@ -264,7 +265,10 @@ function* buildExterior(
         clear: fields
           .filter((field) => isOnRoof(station, field, room))
           .map(rectOf),
-        taken: standing.map(rectOf),
+        taken: [
+          ...standing,
+          ...batteries.filter((field) => isOnRoof(station, field, room)),
+        ].map(rectOf),
       });
     for (const { at } of standing)
       pieces.pylon?.(

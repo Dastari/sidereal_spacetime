@@ -1,7 +1,8 @@
-/** Where something is written on the roofs: the codes of berths and airlocks,
- * the numbers of the hangars and the name of the station. */
+/** Where roofs are taken: by the codes of berths and airlocks, the numbers of the
+ * hangars, the name of the station, and what is mounted there. */
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
-import { stationToWing } from "@sidereal/sim/station-structure";
+import { stationServicesOf } from "@sidereal/content/station-services";
+import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
 import { stationRoofPrints } from "@sidereal/sim/station-wall-signs";
 import { stationRoofCodes } from "../station-docking/roof-codes";
 import type { StationRoofField } from "./exterior";
@@ -9,21 +10,29 @@ import type { StationRoofField } from "./exterior";
 /** Free round the letters of a code. */
 const MARGIN_M = 0.5;
 
+/** The highest room under a point of the station, and the point on its wing. */
+function roofUnder(plan: StationPlan, at: StationPoint) {
+  return plan.rooms
+    .flatMap((room) => {
+      const wing = plan.wings.find(({ id }) => id === room.wing)!,
+        [x, y] = stationToWing(wing, at),
+        [x0, y0, x1, y1] = room.rect;
+      return room.kind !== "void" && x > x0 && x < x1 && y > y0 && y < y1
+        ? [{ room, at: [x, y] as StationPoint, turn: wing.angleDeg }]
+        : [];
+    })
+    .sort(
+      // Over a hall of two storeys may lie a room of the upper deck.
+      (a, b) =>
+        b.room.deck + b.room.storeys - a.room.deck - a.room.storeys ||
+        b.room.deck - a.room.deck,
+    )[0];
+}
+
 function codeFields(plan: StationPlan): StationRoofField[] {
   return stationRoofCodes(plan).flatMap(({ at, width, cap }) => {
     // The highest roof there is the one that is painted.
-    const under = plan.rooms
-      .flatMap((room) => {
-        const wing = plan.wings.find(({ id }) => id === room.wing)!,
-          [x, y] = stationToWing(wing, at),
-          [x0, y0, x1, y1] = room.rect;
-        return room.kind !== "void" && x > x0 && x < x1 && y > y0 && y < y1
-          ? [{ room, at: [x, y] as StationPoint, turn: wing.angleDeg }]
-          : [];
-      })
-      .sort(
-        (a, b) => b.room.deck + b.room.storeys - a.room.deck - a.room.storeys,
-      )[0];
+    const under = roofUnder(plan, at);
     if (!under) return [];
     // The field lies along the wing, so it holds the letters at any angle.
     const [c, s] = [Math.cos, Math.sin].map((f) =>
@@ -41,14 +50,49 @@ function codeFields(plan: StationPlan): StationRoofField[] {
   });
 }
 
-/** The huge print, clear of the codes. */
+/** Free width of a battery, metres. */
+const BATTERY_M = 10;
+/** The same place as a field of the roof under it. */
+function mountField(plan: StationPlan, at: StationPoint, size: number) {
+  const under = roofUnder(plan, at);
+  return under
+    ? [{ room: under.room.id, at: under.at, width: size, depth: size }]
+    : [];
+}
+/** The guns that stand on a roof, without a strut. */
+export const stationRoofBatteries = (plan: StationPlan): StationRoofField[] =>
+  (plan.outside ?? []).flatMap(({ kind, mount, at }) =>
+    kind === "turret" && !mount ? mountField(plan, at, BATTERY_M) : [],
+  );
+/** Everything on a roof mount: guns, shield emitters, radiators. It stands on the
+ * bare deck; the raised plates of `stationRoofFields` are for letters only. */
+export const stationRoofMounts = (plan: StationPlan): StationRoofField[] => [
+  ...stationRoofBatteries(plan),
+  ...(stationServicesOf(plan.id, plan.revision)?.equipment ?? []).flatMap(
+    ({ mount, arm, at, size, wing }) =>
+      mount === "roof" && !arm
+        ? mountField(
+            plan,
+            wingToStation(
+              plan.wings.find(({ id }) => id === wing)!,
+              at,
+            ),
+            Math.max(size[0], size[1]),
+          )
+        : [],
+  ),
+];
+
+/** The huge print, clear of the codes and of the mounts. */
 export const stationPrintsBesideCodes = (plan: StationPlan) =>
   stationRoofPrints(
     plan,
-    codeFields(plan).map(({ room, at: [x, y], width, depth }) => ({
-      room,
-      rect: [x - width / 2, y - depth / 2, x + width / 2, y + depth / 2],
-    })),
+    [...codeFields(plan), ...stationRoofMounts(plan)].map(
+      ({ room, at: [x, y], width, depth }) => ({
+        room,
+        rect: [x - width / 2, y - depth / 2, x + width / 2, y + depth / 2],
+      }),
+    ),
   );
 
 export function stationRoofFields(plan: StationPlan): StationRoofField[] {

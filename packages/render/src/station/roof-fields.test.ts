@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import { shipBerths } from "@sidereal/sim/station-docking";
 import { stationRoofPrints } from "@sidereal/sim/station-wall-signs";
-import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { compileStation } from "@sidereal/sim/station-structure";
 import { cellsUnder, roofCells } from "../station-kit/roof-tiles";
 import { isOnRoof, stationRoofPylons, stationRoofs } from "./exterior";
-import { stationRoofFields } from "./roof-fields";
+import { stationRoofFields, stationRoofMounts } from "./roof-fields";
 
 it("knows the roof that carries each name and code", () => {
   const fields = stationRoofFields(KEYSTONE_PLAN),
@@ -75,4 +75,20 @@ it("stands every shield emitter on whole tiles of a roof, in one cell of its pla
       ).toBe(false);
     }
   }
+});
+
+it("gives no place on a roof to two things", () => {
+  const fields = [
+    ...stationRoofMounts(KEYSTONE_PLAN),
+    ...stationRoofFields(KEYSTONE_PLAN),
+  ];
+  fields.forEach((a, i) => {
+    for (const b of fields.slice(i + 1))
+      expect(
+        a.room !== b.room ||
+          Math.abs(a.at[0] - b.at[0]) >= (a.width + b.width) / 2 - 0.01 ||
+          Math.abs(a.at[1] - b.at[1]) >= (a.depth + b.depth) / 2 - 0.01,
+        `${a.room} ${a.at} and ${b.at}`,
+      ).toBe(true);
+  });
 });

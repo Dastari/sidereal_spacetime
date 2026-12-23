@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { SHIELD_SECTORS } from "./combat-damage";
+import { hullEdgeDistance } from "./eva";
+import { STATION_STRIKE_REACH_M } from "./station-defence";
 import { stationHullModel } from "./station-hull";
 import {
   compileStationPower,
@@ -53,6 +55,18 @@ const outline = stationHullModel(compileStation(KEYSTONE_PLAN)).hull.flatMap(
 );
 const bare = (field: ReturnType<typeof shields>) =>
   outline.filter(({ wing, at }) => !stationShieldAt(field, wing, at));
+it("stands every emitter on the roof, behind a wall that a hit can reach", () => {
+  const model = stationHullModel(compileStation(KEYSTONE_PLAN));
+  for (const { id, component, mount, at } of KEYSTONE_SERVICES.equipment) {
+    if (!component.startsWith("shield-emitter.")) continue;
+    expect(mount, id).toBe("roof");
+    // Whole tiles: it is three metres wide.
+    for (const v of at) expect(v % 1, id).toBe(0.5);
+    expect(hullEdgeDistance(model, at)!.distance, id).toBeLessThanOrEqual(
+      STATION_STRIKE_REACH_M,
+    );
+  }
+});
 const ids = (kind: string) =>
   KEYSTONE_SERVICES.equipment
     .filter(({ component }) => component.startsWith(kind))

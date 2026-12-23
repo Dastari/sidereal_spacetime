@@ -9,6 +9,7 @@ vi.mock("spacetimedb/server", () => {
     t: new Proxy({}, { get: () => () => chain }),
   };
 });
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { castEvaHullBeam } from "@sidereal/sim/eva";
 import {
@@ -179,6 +180,18 @@ describe("the station as a target", () => {
     expect(
       sectors().filter((s: any) => s.chargeHp === s.capacityHp).length,
     ).toBe(7);
+  });
+
+  it("reaches the guns that stand on the roof behind the wall", () => {
+    const { at } = KEYSTONE_PLAN.outside!.find(({ id }) => id === "turret-3")!,
+      guns = KEYSTONE_SERVICES.equipment
+        .filter(({ arm }) => arm === "turret-3")
+        .map(({ id }) => id);
+    // The laser stands nearest; then the others, though they are farther away.
+    let shots = 0;
+    while (broken().length < guns.length && shots++ < 600)
+      hit(400, "thermal", [at[0], 0]);
+    expect(broken().sort()).toEqual(guns.sort());
   });
 
   it("has no field without its generators, and a new one starts empty", () => {
