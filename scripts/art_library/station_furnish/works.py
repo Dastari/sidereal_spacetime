@@ -10,6 +10,8 @@ from goods import bottle
 def tank(p, r, h, sides):
     """Upright pressure tank: pale shell with steel hoops, domed head, ladder and a level gauge."""
     n = 6 if r > 1.2 else 4
+    if p.lod:
+        sides = 16
     for i in range(n):
         a = tau * i / n + pi / n
         with p.at(cos(a) * r * 0.82, sin(a) * r * 0.82, 0, a):
@@ -21,7 +23,8 @@ def tank(p, r, h, sides):
     hoops = max(2, round((h - dome - 0.6) / 1.0))
     for i in range(hoops + 1):
         z = 0.62 + (h - dome - 0.72) * i / hoops
-        p.lathe("metal", [(r, z - 0.045), (r + 0.03, z - 0.035), (r + 0.03, z + 0.035), (r, z + 0.045)], (0, 0), sides, shade=0.45, sharp=0.2)
+        hoop = [(r + 0.02, z - 0.045), (r + 0.02, z + 0.045)] if p.lod else [(r, z - 0.045), (r + 0.03, z - 0.035), (r + 0.03, z + 0.035), (r, z + 0.045)]
+        p.lathe("metal", hoop, (0, 0), sides, shade=0.45, sharp=0.2)
     z = 0.62 + (h - dome - 0.72) * 0.5
     p.lathe("accent", [(r + 0.006, z + 0.12), (r + 0.006, z + 0.30)], (0, 0), sides)
     p.lathe("metal", [(0.17, h - 0.03), (0.17, h + 0.08), (0.22, h + 0.09), (0.22, h + 0.13), (0, h + 0.13)], (0, 0), 12, shade=0.6)
@@ -270,7 +273,7 @@ def _(p):
         handle(p, 0.90, 1.14, z1 - 0.06, -0.36)
     p.box("metal", (-1.40, 0.60), (-0.30, 0.36), (0.22, 0.26), 0.006, shade=0.5)
     with p.pin("wood"):
-        p.box("primary", (-1.5, 1.5), (-0.44, 0.40), (0.84, 0.92), 0.014, 2)
+        p.box("primary", (-1.5, 1.5), (-0.44, 0.40), (0.84, 0.92), 0.014)
     p.box("metal", (-1.46, 1.46), (0.38, 0.44), (0.92, 1.86), 0.01, shade=GRAPHITE * 1.5)
     with p.pin("lamp"):
         p.box("emit_a", (-1.3, 1.3), (0.30, 0.33), (1.84, 1.87), 0)
@@ -279,18 +282,18 @@ def _(p):
     for i in range(6):
         x = -1.25 + i * 0.13
         L = 0.42 - i * 0.045
-        p.box("metal", (x - 0.018, x + 0.018), (y - 0.02, y), (1.68 - L, 1.68), 0.004, shade=0.9)
+        p.box("metal", (x - 0.018, x + 0.018), (y - 0.02, y), (1.68 - L, 1.68), 0, shade=0.9)
         p.flat("metal", ring(0.038, 8, 0, (x, 1.68)), 0, y - 0.022, shade=1.0)
         p.flat("metal", ring(0.030, 8, 0, (x, 1.68 - L)), 0, y - 0.022, shade=1.0)
     with p.pin("cargo:red"):
         for i in range(4):
             x = -0.32 + i * 0.12
-            p.box("primary", (x - 0.022, x + 0.022), (y - 0.03, y), (1.50, 1.64), 0.008)
+            p.box("primary", (x - 0.022, x + 0.022), (y - 0.03, y), (1.50, 1.64), 0)
             p.box("metal", (x - 0.007, x + 0.007), (y - 0.018, y - 0.004), (1.28, 1.50), 0, shade=1)
     for i in range(3):
         for j in range(2):
             with p.pin(("cargo:amber", "cargo:blue")[(i + j) % 2]):
-                p.prism("primary", [(y - 0.17, 1.12 + j * 0.24), (y - 0.17, 1.19 + j * 0.24), (y, 1.29 + j * 0.24), (y, 1.12 + j * 0.24)], 0.40 + i * 0.32, 0.68 + i * 0.32, "x", 0.008)
+                p.prism("primary", [(y - 0.17, 1.12 + j * 0.24), (y - 0.17, 1.19 + j * 0.24), (y, 1.29 + j * 0.24), (y, 1.12 + j * 0.24)], 0.40 + i * 0.32, 0.68 + i * 0.32, "x", 0)
     p.box("metal", (-1.22, -0.98), (-0.46, -0.22), (0.92, 1.04), 0.02, shade=0.5)
     p.box("metal", (-1.24, -0.96), (-0.52, -0.46), (0.94, 1.10), 0.012, shade=0.7)
     p.light(0, 0.0, 1.7, "cool", 9, 0.4)

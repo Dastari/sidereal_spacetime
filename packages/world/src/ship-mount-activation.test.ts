@@ -1875,7 +1875,14 @@ test("a Wren running its drives lights up beyond the parked signature and goes d
     actuatorsJson: JSON.stringify(drives),
   });
   let throttle = 0;
-  ctx.db.actuatorOutput = { id: { find: () => ({ throttle }) } };
+  const mounts = document.mounts.map((m) => m.id);
+  ctx.db.shipRunning = {
+    shipId: {
+      find: (key: string) =>
+        key === id && { ...running, throttles: mounts.map(() => throttle) },
+    },
+  };
+  ctx.db.shipRunningOrder = { shipId: { find: () => ({ drives: mounts }) } };
   expect(plot().echoes).toEqual([]);
   throttle = 1;
   expect(plot().echoes[0]).toMatchObject({ channel: "EM", y: 5700 });

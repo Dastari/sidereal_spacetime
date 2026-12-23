@@ -1,47 +1,35 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
-import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems";
 import { POWER_STEP_SECONDS, type PowerDevice } from "@sidereal/sim/ship-power";
 import { serviceStation } from "./ship-service-station";
 import { effectsOf } from "./progression";
 import { fuelIsShown, syncFuel } from "./shown-figures";
+import { SIDE, saveFuel, tanksOf, type Tank } from "./ship-running";
+import { lastBurn } from "./construction-flight-consumption";
 import { overdriveLoad, type OverdriveMode } from "@sidereal/sim/afterburner";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
-type Tank = NonNullable<ReturnType<Db["shipPropellant"]["id"]["find"]>>;
 
-/** IFCS reports delivered impulse by fitting, including reversers and RCS nozzles.
- * Fold back onto the physical drive before applying its rated load curve. */
+/** Physical drives take the impulse of all their nozzles before their rated load curve applies. */
 function delivered(
   db: Db,
   shipId: string,
   lastSolve: bigint,
   lateralRcsMultiplier = 1,
 ) {
-  const sample = db.constructionFlightConsumption.shipId.find(shipId);
+  const sample = lastBurn(db, shipId);
   const impulses = new Map<string, number>();
-  if (!sample || sample.sampleTick < lastSolve || !lastSolve) return impulses;
-  const byId = new Map<string, number>();
-  for (const a of JSON.parse(sample.actuatorsJson) as {
-    id: string;
-    newtonSeconds: number;
-  }[])
-    byId.set(a.id, a.newtonSeconds);
-  for (const fitting of db.constructionFlightFitting.by_ship.filter(shipId)) {
-    const impulse = byId.get(fitting.id);
-    if (!impulse) continue;
-    const id = prefabSourceMountId(fitting.sourceDeviceId);
-    if (!id) continue;
-    const key = "mount:" + id;
+  if (!sample || sample.tick < lastSolve || !lastSolve) return impulses;
+  for (const [key, impulse] of sample.burns) {
     // Convert the side nozzle to equivalent axial impulse before summing
     // cluster load. A half-throttle side burn must not saturate the meter.
-    const scale =
-      fitting.sourceDeviceId.endsWith("#port") ||
-      fitting.sourceDeviceId.endsWith("#starboard")
-        ? lateralRcsMultiplier
-        : 1;
-    impulses.set(key, (impulses.get(key) ?? 0) + impulse / scale);
+    const side = key.endsWith(SIDE),
+      id = side ? key.slice(0, -SIDE.length) : key;
+    impulses.set(
+      id,
+      (impulses.get(id) ?? 0) + impulse / (side ? lateralRcsMultiplier : 1),
+    );
   }
   return impulses;
 }
@@ -65,9 +53,7 @@ export function applyPropulsionLoad(
   const tanks = new Map<string, Tank>();
   const rates = new Map<string, { used: number; budget: number }>();
   const defs = new Map(compiled.input.catalog.components.map((d) => [d.id, d]));
-  const stores = new Map(
-    [...db.shipPropellant.by_ship.filter(shipId)].map((t) => [t.id, t]),
-  );
+  const stores = new Map(tanksOf(db, shipId).map((t) => [t.id, t]));
   let refilling: boolean | undefined;
   const mode = (db.shipAfterburner?.shipId.find(shipId)?.mode ??
     "") as OverdriveMode;
@@ -82,7 +68,7 @@ export function applyPropulsionLoad(
       // Pinned tanks that predate fuel accounting start at their former nominal load.
       const store = stores.get(device.id);
       changed ||= !store;
-      const row =
+      const row: Tank =
         store ??
         db.shipPropellant.insert({
           id: device.id,
@@ -98,14 +84,11 @@ export function applyPropulsionLoad(
         (refilling ??= !!serviceStation(db, shipId))
       )
         remainingL = Math.min(capacityL, remainingL + capacityL / 10);
-      const same = remainingL === row.remainingL && capacityL === row.capacityL;
-      changed ||= !same;
-      tanks.set(
-        d.id,
-        same
-          ? row
-          : db.shipPropellant.id.update({ ...row, capacityL, remainingL }),
-      );
+      changed ||= remainingL !== row.remainingL || capacityL !== row.capacityL;
+      const tank = { ...row, capacityL, remainingL };
+      if (capacityL !== row.capacityL) db.shipPropellant.id.update(tank);
+      stores.set(tank.id, tank);
+      tanks.set(d.id, tank);
     }
     const drive = part.propulsion;
     if (!drive || drive.thrustKn <= 0) continue;
@@ -144,21 +127,21 @@ export function applyPropulsionLoad(
       if (!tank) continue;
       const draw = Math.min(used, tank.remainingL);
       if (draw > 0) {
-        db.shipPropellant.id.update({
-          ...tank,
-          remainingL: tank.remainingL - draw,
-        });
+        tank.remainingL -= draw;
         changed = true;
       }
       used -= draw;
-      available += tank.remainingL - draw;
+      available += tank.remainingL;
     }
     // Reserve enough for one full step without charging undelivered thrust.
     for (const id of net.members)
       if (rates.has(id))
         supply.set(id, budget > 0 ? Math.min(1, available / budget) : 0);
   }
-  if (changed) syncFuel(db, shipId);
+  if (changed) {
+    saveFuel(db, shipId, [...stores.values()]);
+    syncFuel(db, shipId);
+  }
   return (d: PowerDevice, connected: number) =>
     d.definition.startsWith("ion-drive.")
       ? 1

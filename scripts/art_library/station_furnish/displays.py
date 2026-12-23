@@ -80,7 +80,8 @@ def _(p):
     glow(p, (-0.90, 0.90), (-0.14, -0.10), (2.262, 2.282))
     glow(p, (-0.90, 0.90), (-0.075, -0.045), (0.665, 0.685))
     p.light(0, -0.35, 1.9, "cool", 9, 0.2)
-    p.goods(*[(-0.76 + i * 0.304, -0.10, 0.70, (0.28, 1.5, 0.22), 0, "upright") for i in range(6)])
+    # A long gun at its real size takes two of the six rests.
+    p.goods(*[(x, -0.10, 0.70, (0.58, 1.5, 0.22), 0, "upright") for x in (-0.608, 0, 0.608)])
 
 
 @fitting("island", (4.8, 1.4, 1.25), "Glass locker island: pale chamfered shell, eight lit bays, sloped screen ends", "displays")

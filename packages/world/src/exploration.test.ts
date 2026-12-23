@@ -5,6 +5,7 @@ vi.mock("spacetimedb/server", async () => {
 });
 import { joinSharedSystem } from "./shared-world";
 import { fixture, owner, other } from "./shared-world-test-fixture";
+import { explorationPatches } from "@sidereal/sim/exploration";
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import {
   stepExploration,
@@ -119,4 +120,38 @@ test("travel sweeps the high-speed segment but does not reveal an arbitrary tele
   const old = count();
   observe(5300, 1000, 0);
   expect(count() - old).toBeLessThan(90);
+});
+
+test("a flight stores its place a few times a second and explores exactly what every step sees", () => {
+  // Fast, in a curve, through several chunks: 20 s at 300 m/s.
+  const path = Array.from({ length: 400 }, (_, i) => ({
+    x: 1000 + 3000 * Math.sin(i / 200),
+    y: 1000 + 3000 * (1 - Math.cos(i / 200)),
+  }));
+  const { db, observe } = setup();
+  let stored = 0;
+  const save = db.explorationCursor.characterId.update;
+  db.explorationCursor.characterId.update = (row: never) => {
+    stored++;
+    save(row);
+  };
+  const wanted = new Map<string, Set<number>>();
+  for (const { x, y } of path) {
+    observe(x, y, 300);
+    for (const { chunkX, chunkY, indices } of explorationPatches({ x, y })) {
+      const key = `${chunkX}/${chunkY}`;
+      wanted.set(key, wanted.get(key) ?? new Set());
+      for (const index of indices) wanted.get(key)!.add(index);
+    }
+  }
+  const explored = Object.fromEntries(
+    [...db.explorationChunk.rows.values()]
+      .filter((row: any) => row.level === 0)
+      .map((row: any) => [`${row.chunkX}/${row.chunkY}`, row.exploredCount]),
+  );
+  expect(explored).toEqual(
+    Object.fromEntries([...wanted].map(([key, cells]) => [key, cells.size])),
+  );
+  // One of 400 steps in five, after the first.
+  expect(stored).toBe(79);
 });

@@ -3,6 +3,7 @@ vi.mock("spacetimedb/server", async () => {
   const { t } = await import("spacetimedb");
   return { t, SenderError: class extends Error {} };
 });
+import { saveJets } from "./shown-figures";
 import { joinSharedSystem } from "./shared-world";
 import { fixture, owner, other } from "./shared-world-test-fixture";
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
@@ -233,18 +234,12 @@ describe("remote thruster exhaust (exterior-only, coarse)", () => {
         { id: "fit-a1b2-private", placedObjectId: "ship9:mount-main-c" },
       ]),
     });
-    const output = (id: string, throttle: number) =>
-      f.db.actuatorOutput.insert({
-        id: `ship2:${id}`,
-        shipId: "ship2",
-        actuatorId: id,
-        throttle,
-        tick: 1n,
-      });
-    output("fit-7c1e-private", 0.73);
-    output("fit-91aa-private", 0.2);
-    output("fit-0b3d-private", 0);
-    output("fit-55f0-private", 1);
+    saveJets(f.db, "ship2", [
+      { id: "fit-7c1e-private", throttle: 0.73 },
+      { id: "fit-91aa-private", throttle: 0.2 },
+      { id: "fit-0b3d-private", throttle: 0 },
+      { id: "fit-55f0-private", throttle: 1 },
+    ]);
     return f;
   }
 

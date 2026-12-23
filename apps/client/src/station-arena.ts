@@ -1,7 +1,7 @@
 /**
  * The Proving Ground in the client (#490): what the character can use from
  * where it stands, and the windows of the drone console and the armoury
- * crates. The server checks every request again.
+ * cases. The server checks every request again.
  */
 import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -43,32 +43,38 @@ const fixtures = new WeakMap<CompiledStation, readonly PlacedFixture[]>();
 function usable(station: CompiledStation) {
   let list = fixtures.get(station);
   if (!list) {
-    const crates = armouryOf(station);
-    list = station.plan.fixtures
-      .filter(
-        ({ kind, id }) =>
-          kind === "drone-console" || kind === "damage-board" || crates.has(id),
-      )
-      .map((f) => placeFixture(station.plan, f));
+    list = [
+      ...station.plan.fixtures
+        .filter(
+          ({ kind }) => kind === "drone-console" || kind === "damage-board",
+        )
+        .map((f) => placeFixture(station.plan, f)),
+      ...armouryOf(station).values(),
+    ];
     fixtures.set(station, list);
   }
   return list;
 }
 
-/** The console, board or crate next to the character, nearest first. */
+/** Metres to the side of a fixture, or undefined from another deck or room. */
+function distance(station: CompiledStation, f: PlacedFixture, h: StationSpot) {
+  if (f.deck !== h.deck || station.roomAt(h.deck, h.x, h.y)?.id !== f.room)
+    return undefined;
+  const side = fixtureSide(f, h.x, h.y);
+  return Math.hypot(side.x - h.x, side.y - h.y);
+}
+
+/** The console, board or case next to the character, nearest first. */
 export function stationFixtureAction(
   here: StationSpot | undefined,
 ): FixtureAction | undefined {
   const station = here && structureOf(here);
   if (!here || !station) return undefined;
-  const room = station.roomAt(here.deck, here.x, here.y)?.id;
   let best: PlacedFixture | undefined,
     reach = FIXTURE_REACH_M;
   for (const f of usable(station)) {
-    if (f.deck !== here.deck || f.room !== room) continue;
-    const side = fixtureSide(f, here.x, here.y),
-      away = Math.hypot(side.x - here.x, side.y - here.y);
-    if (away <= reach) [best, reach] = [f, away];
+    const away = distance(station, f, here);
+    if (away !== undefined && away <= reach) [best, reach] = [f, away];
   }
   if (!best) return undefined;
   const crate = armouryOf(station).get(best.id);
@@ -177,7 +183,7 @@ export function openArmouryService(
   invalidate: () => void,
   /** Read again for each picture: the character may walk away. */
   here: () => StationSpot | undefined,
-  /** The crate in use: with the window open, another one can be stepped up to. */
+  /** The case in use: with the window open, another one can be stepped up to. */
   open: () => string,
 ): Service {
   const { db, reducers } = connection,
@@ -191,7 +197,10 @@ export function openArmouryService(
       crateId = open(),
       station = spot && structureOf(spot),
       crate = station && armouryOf(station).get(crateId),
-      near = stationFixtureAction(spot)?.id === crateId;
+      // Its neighbours stand close: in reach is enough, as it is for the server.
+      near =
+        !!crate &&
+        (distance(station, crate, spot) ?? Infinity) <= FIXTURE_REACH_M;
     const testing = new Set([...db.ownTestItems.iter()].map((i) => i.itemId)),
       held = new Set(
         [...db.ownInventoryItems.iter()]
@@ -209,7 +218,7 @@ export function openArmouryService(
     else if (!near)
       rows.push({
         kind: "text",
-        text: "Step up to the crate to take something.",
+        text: "Step up to it to take something.",
         tone: "warning",
       });
     for (const entry of crate?.entries ?? []) {
@@ -257,8 +266,8 @@ export function openArmouryService(
     return {
       title:
         crate && crate.entries.length > 1
-          ? "Armoury crate"
-          : (crate?.label ?? "Armoury crate"),
+          ? "Armoury"
+          : (crate?.label ?? "Armoury"),
       rows,
       pending: false,
     };
