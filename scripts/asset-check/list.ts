@@ -14,7 +14,7 @@
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   PREFAB_SHIPS,
@@ -621,6 +621,38 @@ for (const [id, part] of Object.entries(CREW_STUDY.parts)) {
     item: own?.item,
   });
 }
+const crewFolder = "crew/study-v2-r003";
+add({
+  id: "crew.body",
+  kind: "Crew bodies",
+  source: "study:body",
+  files: [`${crewFolder}/${CREW_STUDY.body.file}`],
+  use: "used",
+  where: ["everybody"],
+});
+for (const file of files(`${crewFolder}/face`, ".png"))
+  add({
+    id: basename(file, ".png"),
+    kind: "Crew bodies",
+    source: "study:face",
+    files: [file],
+    use: "used",
+    where: ["character creation"],
+  });
+// Bodies, heads and armour from before the study.
+for (const folder of ["voxel", "heads", "components", "armor-v1", "items"])
+  for (const file of files(`crew/${folder}`)) {
+    if (rows.some((r) => r.files.includes(file))) continue;
+    add({
+      id: `first:${file.slice(5, -4)}`,
+      kind: "Crew bodies",
+      source: "first crew",
+      files: [file],
+      near: glbTriangles(file),
+      use: published.has(file) ? "ready" : "none",
+      where: [],
+    });
+  }
 
 // ------------------------------------------------- space, pictures and effects
 for (const body of json("packages/content/src/solar-system.json").bodies as {

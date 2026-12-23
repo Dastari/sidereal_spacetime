@@ -18,11 +18,7 @@ import { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/loaders/glTF";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
-import {
-  CREW_STUDY,
-  crewStudyUrl,
-  flightlineUrl,
-} from "@sidereal/content/crew-study";
+import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
@@ -239,10 +235,7 @@ async function place(entry: Entry): Promise<TransformNode> {
       files = part.files as Record<string, { file: string }>,
       { file } =
         files["male#full"] ?? files["all#full"] ?? Object.values(files)[0]!;
-    const asset = await loadFlightlinePart(
-      scene,
-      flightlineUrl(file) ?? crewStudyUrl(file),
-    );
+    const asset = await loadFlightlinePart(scene, file);
     studyMaterials(asset.materials, {}, part.families);
     adopt(asset);
   } else {

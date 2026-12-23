@@ -325,6 +325,15 @@ export function familyOf(row: Row): { family: string; title: string } {
     }
     return { family: "uniforms", title: "Uniforms of the first crew" };
   }
+  if (kind === "Crew bodies")
+    return id === "crew.body"
+      ? { family: "body", title: "Bodies, hands and heads" }
+      : source === "study:face"
+        ? { family: "faces", title: "Faces" }
+        : {
+            family: "first-crew",
+            title: "Bodies, heads and gear before the study",
+          };
   if (kind === "Hair and beards")
     return id.includes("beard") ||
       id.includes("facial") ||

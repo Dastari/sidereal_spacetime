@@ -59,11 +59,17 @@ session.on((m) => {
 await page("Runtime.enable");
 await page("Page.enable");
 const js = async (expression) => {
-  const r = await page("Runtime.evaluate", {
-    expression,
-    returnByValue: true,
-    awaitPromise: true,
-  });
+  // A page that loads again on its own never answers; go on with the next one.
+  const r = await Promise.race([
+    page("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    }),
+    sleep(300000).then(() => {
+      throw Error("no answer from the page in five minutes");
+    }),
+  ]);
   if (r.exceptionDetails)
     throw Error(r.exceptionDetails.exception?.description ?? expression);
   return r.result.value;
