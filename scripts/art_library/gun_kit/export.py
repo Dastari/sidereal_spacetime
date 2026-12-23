@@ -80,7 +80,7 @@ def main():
             writer = Tree()
             n = writer.tree(parts, sockets)
             file = out / f"{name}{'.lod1' if lod else ''}.glb"
-            writer.save(file, dict(schema="sidereal.gun-kit/1", slots=list(glb.SLOTS)))
+            writer.save(file, dict(schema="sidereal.gun-kit/1", slots=glb.slots(part[3] for part in parts)))
             raw = file.read_bytes()
             row["files"].append(dict(file=file.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()))
             row["triangles"].append(n)
