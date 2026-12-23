@@ -3,6 +3,7 @@ import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
 import { shipSystems } from "./prefab-ship/orbital-systems";
+import { usesShipStructure } from "./structure/switch";
 import { isWayfarerHullAccessProfile } from "@sidereal/content/hull-access-profile";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { isWayfarerAccessProfile } from "@sidereal/content/wayfarer-access-profile";
@@ -203,36 +204,44 @@ export async function loadPrefabShipPresentation(
       },
     );
     cleanups.push(() => exhaust.dispose());
-    const doors = isWayfarerHullAccessProfile(doc)
-      ? await (
-          await import("./prefab-ship/wayfarer-access-doors")
-        ).createWayfarerHullAccessDoors(
-          scene,
-          view.root,
-          doc,
-          catalog,
-          accessResolver!,
-        )
-      : isWayfarerAccessProfile(doc)
-        ? await (
-            await import("./prefab-ship/wayfarer-access-doors")
-          ).createWayfarerAccessDoors(scene, view.root, accessResolver!)
-        : accessResolver && usesFleetAccessDoors(doc)
-          ? await createFederationFleetAccessDoors(
+    const doors =
+      !visualVariant && !local && usesShipStructure(scene, doc)
+        ? (await import("./structure/doors")).createStructureDoors(
+            scene,
+            view.root,
+            doc,
+            catalog,
+          )
+        : isWayfarerHullAccessProfile(doc)
+          ? await (
+              await import("./prefab-ship/wayfarer-access-doors")
+            ).createWayfarerHullAccessDoors(
               scene,
               view.root,
               doc,
               catalog,
               accessResolver!,
             )
-          : createPrefabDoors(
-              scene,
-              view.root,
-              doc,
-              catalog,
-              doc.theme,
-              view.metrics().visualRevision !== undefined,
-            );
+          : isWayfarerAccessProfile(doc)
+            ? await (
+                await import("./prefab-ship/wayfarer-access-doors")
+              ).createWayfarerAccessDoors(scene, view.root, accessResolver!)
+            : accessResolver && usesFleetAccessDoors(doc)
+              ? await createFederationFleetAccessDoors(
+                  scene,
+                  view.root,
+                  doc,
+                  catalog,
+                  accessResolver!,
+                )
+              : createPrefabDoors(
+                  scene,
+                  view.root,
+                  doc,
+                  catalog,
+                  doc.theme,
+                  view.metrics().visualRevision !== undefined,
+                );
     cleanups.push(() => doors.dispose());
     if (scene.isDisposed || shipRoot.isDisposed())
       throw Error("Prefab presentation load cancelled");

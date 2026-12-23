@@ -19,6 +19,9 @@ const SOLID = [
 /** Names that other code looks up to light, spin or dim a part keep their own material. */
 const OWN = /^(emit_|scr_|SR_tex|glass|core|alarm|trace|ion|rotor|screen)/;
 
+/** Row of the finish table for a kind of surface; the first for one that has none. */
+export const finishRow = (family: SurfaceFamily) =>
+  Math.max(0, (SOLID as readonly SurfaceFamily[]).indexOf(family));
 /** Which row of the finish table a surface uses, or undefined if it needs its own material. */
 export function solidFinish(material: PBRMaterial, family: SurfaceFamily) {
   const row = (SOLID as readonly SurfaceFamily[]).indexOf(family);

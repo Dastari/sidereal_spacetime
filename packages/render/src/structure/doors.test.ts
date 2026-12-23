@@ -1,0 +1,121 @@
+import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { afterEach, expect, it } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import {
+  DOOR_TRAVEL_S,
+  doorInstancePoses,
+  prefabDoorSpecs,
+} from "../prefab-ship/doors";
+import { createStructureDoors } from "./doors";
+import { shipHasStructure } from "./switch";
+
+const catalog = defaultPrefabComponentCatalog(),
+  wren = prefabById("fed.s.wren")!,
+  jackal = prefabById("rj.s.jackal")!;
+const engines: NullEngine[] = [];
+afterEach(() => {
+  for (const e of engines.splice(0)) e.dispose();
+});
+function make(
+  doc: ShipPrefabDocumentV1,
+  options?: Parameters<typeof createStructureDoors>[4],
+) {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  return createStructureDoors(
+    scene,
+    new TransformNode("ship", scene),
+    doc,
+    catalog,
+    options,
+  );
+}
+const still = { nowMs: 0, actors: [] };
+
+it("has a leaf for every door of every ship", () => {
+  for (const doc of PREFAB_SHIPS.filter(shipHasStructure)) {
+    const doors = make(doc);
+    for (const spec of prefabDoorSpecs(doc, catalog))
+      expect(
+        doors
+          .meshes()
+          .flatMap((mesh) => doorInstancePoses(mesh, spec.id) ?? [])
+          .some((pose) => pose.determinant() > 0),
+        `${doc.id} ${spec.id}`,
+      ).toBe(true);
+    doors.dispose();
+  }
+}, 60_000);
+it("opens a room door for whoever comes near, in the usual time, into the wall", () => {
+  const doors = make(wren),
+    spec = prefabDoorSpecs(wren, catalog).find((d) => !d.exterior)!,
+    [x, y] = spec.center,
+    before = doors.instances(),
+    state = () => doors.doors().find((d) => d.id === spec.id)!.open;
+  doors.update({ ...still, actors: [{ x, y }], dt: DOOR_TRAVEL_S / 2 });
+  expect(state()).toBeCloseTo(0.5);
+  doors.update({ ...still, actors: [{ x, y }], dt: DOOR_TRAVEL_S });
+  expect(state()).toBe(1);
+  expect(doors.instances()).toBeLessThan(before);
+  doors.update({ ...still, dt: DOOR_TRAVEL_S });
+  expect(state()).toBe(0);
+  expect(doors.instances()).toBe(before);
+});
+it("keeps the leaves of a half open door inside its frame", () => {
+  const doors = make(wren),
+    spec = prefabDoorSpecs(wren, catalog).find((d) => !d.exterior)!;
+  doors.update({
+    ...still,
+    logic: new Map([[spec.id, true]]),
+    dt: DOOR_TRAVEL_S / 2,
+  });
+  for (const pose of doors
+    .meshes()
+    .flatMap((mesh) => doorInstancePoses(mesh, spec.id) ?? [])) {
+    if (!pose.determinant()) continue;
+    const m = pose.m,
+      half = Math.hypot(m[0]!, m[2]!) / 2,
+      // Along the door, from its middle.
+      away = Math.abs(
+        (m[12]! - spec.center[0]) * spec.along[0] +
+          (-m[14]! - spec.center[1]) * spec.along[1],
+      );
+    expect(away + half).toBeLessThanOrEqual(spec.span / 2 + 0.2);
+  }
+});
+it("opens an outer door by the ship's logic or by its airlock, never by a step beside it", () => {
+  for (const doc of [wren, jackal]) {
+    const doors = make(doc),
+      spec = prefabDoorSpecs(doc, catalog).find((d) => d.airlock)!,
+      [x, y] = spec.center,
+      open = () => doors.doors().find((d) => d.id === spec.id)!.open;
+    doors.update({ ...still, actors: [{ x, y }], dt: 9 });
+    expect(open(), doc.id).toBe(0);
+    doors.update({ ...still, logic: new Map([[spec.id, true]]), dt: 9 });
+    expect(open(), doc.id).toBe(1);
+    doors.dispose();
+  }
+});
+it("shows only outer doors from outside, and only the doors a visitor may see", () => {
+  const outside = make(wren, { exteriorOnly: true });
+  expect(outside.doors().length).toBe(
+    prefabDoorSpecs(wren, catalog).filter((d) => d.exterior).length,
+  );
+  const doors = make(wren),
+    all = doors.instances();
+  doors.setShown(() => false);
+  const few = doors.instances();
+  expect(few).toBeLessThan(all);
+  expect(few).toBeGreaterThan(0);
+  doors.setShown(undefined);
+  expect(doors.instances()).toBe(all);
+  doors.setView("flight");
+  expect(doors.instances()).toBeLessThan(all);
+});

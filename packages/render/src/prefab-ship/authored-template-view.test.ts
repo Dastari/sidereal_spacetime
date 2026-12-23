@@ -13,6 +13,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { configureShipStructure } from "../structure/switch";
 import { createPrefabShipView } from "./ship-view";
 import { getAuthoredAssetLightSources } from "../authored-asset-lighting";
 const runtime = fileURLToPath(
@@ -469,3 +470,68 @@ it("draws the plates of each floor area once", async () => {
     view.dispose();
   }
 }, 30000);
+
+it("puts the structure built from layers in the place of the kit's, and only with the switch", async () => {
+  const load = async (on: boolean, exteriorOnly = false) => {
+    serveAssets();
+    const scene = makeScene();
+    if (on)
+      configureShipStructure(
+        scene,
+        new URLSearchParams({ shipStructure: "new" }),
+      );
+    const view = await createPrefabShipView(scene, prefabById("fed.s.wren")!, {
+      catalog: defaultPrefabComponentCatalog(),
+      view: exteriorOnly ? "flight" : "deck",
+      parent: new TransformNode("ship", scene),
+      exteriorOnly,
+    });
+    const meshes = view.root.getChildMeshes(),
+      ranges = meshes.flatMap(
+        (m) =>
+          (m.metadata?.authoredStudy?.placementRanges ?? []) as {
+            role: string;
+            piece: string;
+          }[],
+      );
+    return {
+      view,
+      made: meshes.filter((m) => m.metadata?.shipStructure),
+      // Structure that comes from the kit.
+      kit: ranges.filter(
+        (r) =>
+          /^(floor|glass|hull|post|roof|wall)$/.test(r.role) &&
+          !r.piece.startsWith("hull.structure:"),
+      ).length,
+      equipment: ranges.filter((r) => r.role === "equipment").length,
+      frames: meshes.filter((m) => /canopy|airlock|int\.door/.test(m.name))
+        .length,
+    };
+  };
+  const old = await load(false),
+    now = await load(true),
+    outside = await load(true, true);
+  expect(old.made).toEqual([]);
+  expect(old.kit).toBeGreaterThan(0);
+  expect(now.kit).toBe(0);
+  expect(now.frames).toBe(0);
+  expect(now.equipment).toBeGreaterThan(0);
+  expect(now.view.metrics().triangles).toBeLessThan(
+    old.view.metrics().triangles / 2,
+  );
+  // Deck and flight, and from outside no trace of the rooms.
+  const shown = () =>
+    now.made.filter((m) => m.isEnabled()).map((m) => m.metadata.shipStructure);
+  expect(shown()).toContain("floor");
+  now.view.setView("flight");
+  expect(shown()).not.toContain("floor");
+  expect(shown()).toContain("hull");
+  expect(outside.made.map((m) => m.metadata.shipStructure)).not.toContain(
+    "floor",
+  );
+  expect(now.view.emissiveMeshes().filter((m) => now.made.includes(m)).length)
+    // Two kinds of lamp inside, one or two outside.
+    .toBeGreaterThanOrEqual(3);
+  now.view.dispose();
+  expect(now.made.every((m) => m.isDisposed())).toBe(true);
+}, 60_000);

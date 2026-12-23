@@ -17,6 +17,7 @@ import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { drawEmblemMask, drawTextMask } from "./decal-art";
 import { setMeshRole } from "../mesh-roles";
 import { applySurfaceFinish } from "../molded-plastic";
+import { FLAT_DECAL_LIFT_M, flatDecal } from "../structure/marks";
 
 /** Extra lift along the normal on top of the dresser's 4 mm, against z-fighting. */
 const LIFT = 0.0015;
@@ -54,8 +55,11 @@ export function decalInk(
   theme: ShipThemeId,
   decal: Pick<DecalPlacement, "kind" | "corners">,
   authored: boolean,
+  /** On a hull built from layers every mark has a dark plate behind it. */
+  layered = false,
 ): [number, number, number] {
   const t = SHIP_THEMES[theme];
+  if (layered) return t.inkOnDark;
   const backing =
     !authored && decalOnPlate(decal)
       ? t.slots.primary.colour
@@ -68,6 +72,8 @@ export interface DecalHandle {
   decal: DecalPlacement;
   /** Drawn on the authored hull, not the generated one. */
   authored: boolean;
+  /** Drawn on a hull built from layers (`structure/ship.ts`). */
+  layered: boolean;
   material: PBRMaterial;
   texture: DynamicTexture;
 }
@@ -79,6 +85,7 @@ export function buildDecals(
   dressed: DressedShip,
   theme: ShipThemeId,
   authored: boolean,
+  layered = false,
 ): DecalHandle[] {
   const out: DecalHandle[] = [];
   dressed.decals.forEach((d, i) => {
@@ -116,13 +123,17 @@ export function buildDecals(
     material.roughness = 0.55;
     // Pad-printed ink on the moulded panel: same finish and grading as the plate beneath it.
     applySurfaceFinish(material, "plastic-light");
+    // The smooth wings end closer to a mark: its clear part must not shine beyond them.
+    if (layered)
+      material.useRadianceOverAlpha = material.useSpecularOverAlpha = false;
     material.zOffset = -2;
     const mesh = new Mesh(`prefab-decal-${dressed.id}-${d.kind}-${i}`, scene);
     const n = d.normal;
+    const by = LIFT + (layered && flatDecal(d) ? FLAT_DECAL_LIFT_M : 0);
     const lift = (p: readonly number[]) => [
-      p[0] + n[0] * LIFT,
-      p[1] + n[1] * LIFT,
-      p[2] + n[2] * LIFT,
+      p[0] + n[0] * by,
+      p[1] + n[1] * by,
+      p[2] + n[2] * by,
     ];
     const vd = new VertexData();
     vd.positions = d.corners.flatMap(lift);
@@ -138,7 +149,7 @@ export function buildDecals(
     mesh.parent = parent;
     mesh.isPickable = false;
     setMeshRole(mesh, "hull");
-    const handle = { mesh, decal: d, authored, material, texture };
+    const handle = { mesh, decal: d, authored, layered, material, texture };
     applyDecalTheme(handle, theme);
     out.push(handle);
   });
@@ -147,7 +158,7 @@ export function buildDecals(
 
 export function applyDecalTheme(handle: DecalHandle, theme: ShipThemeId) {
   handle.material.albedoColor = new Color3(
-    ...decalInk(theme, handle.decal, handle.authored),
+    ...decalInk(theme, handle.decal, handle.authored, handle.layered),
   );
 }
 

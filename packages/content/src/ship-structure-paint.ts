@@ -14,6 +14,8 @@ export interface ShipStructurePaint {
   hull: Record<ShipKitSlot, RGB>;
   /** Walls, floors and doors of the rooms. */
   rooms: Record<ShipKitSlot, RGB>;
+  /** The coloured fields in the floor of large rooms and long halls. */
+  floor: RGB;
   /** The window as seen from a room: its colour, and what it shines by itself. */
   pane: { colour: RGB; shine: RGB; alpha: number };
   /** Parts of the structure that wear another slot than usual, and how much
@@ -21,6 +23,7 @@ export interface ShipStructurePaint {
   parts: Readonly<Record<string, readonly [slot: ShipKitSlot, shade: number]>>;
 }
 interface Strong {
+  floor: RGB;
   hull: Partial<Record<ShipKitSlot, RGB>>;
   rooms?: Partial<Record<ShipKitSlot, RGB>>;
   pane: ShipStructurePaint["pane"];
@@ -28,6 +31,7 @@ interface Strong {
 }
 const STRONG: Record<ShipThemeId, Strong> = {
   federation: {
+    floor: [0.02, 0.036, 0.17],
     hull: {
       secondary: [0.03, 0.043, 0.17],
       accent: [0.42, 0.012, 0.04],
@@ -40,6 +44,7 @@ const STRONG: Record<ShipThemeId, Strong> = {
     },
   },
   riftjack: {
+    floor: [0.13, 0.012, 0.012],
     hull: {
       primary: [0.2, 0.182, 0.17],
       secondary: [0.02, 0.0175, 0.0175],
@@ -61,6 +66,7 @@ const STRONG: Record<ShipThemeId, Strong> = {
     },
   },
   aurelian: {
+    floor: [0.07, 0.017, 0.2],
     hull: {
       primary: [0.62, 0.55, 0.72],
       secondary: [0.085, 0.022, 0.24],
@@ -74,6 +80,7 @@ const STRONG: Record<ShipThemeId, Strong> = {
     },
   },
   industrial: {
+    floor: [0.24, 0.115, 0.005],
     hull: {
       primary: [0.63, 0.37, 0.012],
       secondary: [0.05, 0.052, 0.062],
@@ -96,6 +103,7 @@ const STRONG: Record<ShipThemeId, Strong> = {
     },
   },
   crystalline: {
+    floor: [0.005, 0.1, 0.135],
     hull: {
       secondary: [0.008, 0.12, 0.17],
       accent: [0.005, 0.56, 0.62],
@@ -108,6 +116,7 @@ const STRONG: Record<ShipThemeId, Strong> = {
     },
   },
   security: {
+    floor: [0.01, 0.036, 0.17],
     hull: {
       primary: [0.006, 0.026, 0.165],
       secondary: [0.0035, 0.0085, 0.04],
@@ -123,6 +132,7 @@ const STRONG: Record<ShipThemeId, Strong> = {
     },
   },
   covert: {
+    floor: [0.035, 0.042, 0.06],
     hull: {},
     parts: { "floor.plate": ["metal", 1] },
     pane: {
@@ -132,6 +142,25 @@ const STRONG: Record<ShipThemeId, Strong> = {
     },
   },
 };
+/** Ships that wear the structure built from layers in the game. Empty: a ship is
+ * named here only after the owner has said yes to it. */
+const WEARS: ReadonlySet<string> = new Set<string>();
+export const shipWearsStructure = (id: string) => WEARS.has(id);
+/** The renderer lifts strong colours and leaves greys alone, so a large field of
+ * blue or red starts a little darker. */
+const LIFT = 0.3;
+const settle = (slots: Record<ShipKitSlot, RGB>) =>
+  Object.fromEntries(
+    Object.entries(slots).map(([slot, colour]) => {
+      const high = Math.max(...colour),
+        strength = high ? 1 - Math.min(...colour) / high : 0,
+        lamp = slot.startsWith("emit");
+      return [
+        slot,
+        lamp ? colour : colour.map((part) => part * (1 - LIFT * strength)),
+      ];
+    }),
+  ) as Record<ShipKitSlot, RGB>;
 /** What the structure of a ship with this theme looks like. */
 export function shipStructurePaint(theme: ShipThemeId): ShipStructurePaint {
   const base = Object.fromEntries(
@@ -140,10 +169,11 @@ export function shipStructurePaint(theme: ShipThemeId): ShipStructurePaint {
         colour,
       ]),
     ) as Record<ShipKitSlot, RGB>,
-    { hull, rooms, pane, parts = {} } = STRONG[theme];
+    { hull, rooms, floor, pane, parts = {} } = STRONG[theme];
   return {
-    hull: { ...base, ...hull },
-    rooms: { ...base, glass: hull.glass ?? base.glass, ...rooms },
+    hull: settle({ ...base, ...hull }),
+    rooms: settle({ ...base, glass: hull.glass ?? base.glass, ...rooms }),
+    floor,
     pane,
     parts,
   };

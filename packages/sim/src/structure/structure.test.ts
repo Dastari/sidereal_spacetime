@@ -5,7 +5,14 @@ import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { deriveInterior } from "@sidereal/content/ship-prefab";
-import { buildStructure, hullBlocks, wallLengths } from "./build";
+import {
+  buildStructure,
+  hullBlocks,
+  structureLeaves,
+  wallLengths,
+  type BuiltStructure,
+  type StructureInput,
+} from "./build";
 import { structureOfShip } from "./from-ship";
 import { areaOf, holds, insetOutline, partsIn } from "./outline";
 import {
@@ -16,7 +23,13 @@ import {
   sampleLayers,
 } from "./layers";
 
-const ALL = PREFAB_SHIPS.map(({ id }) => id);
+// The player's ships, and those that only others fly.
+const ALL = [
+  ...PREFAB_SHIPS.map(({ id }) => id),
+  "fed.s.sentinel",
+  "cw.s.patrol",
+  "cw.m.cutter",
+];
 const catalog = defaultPrefabComponentCatalog(),
   CUT = 32,
   ship = (id: string, cut?: number) => {
@@ -24,6 +37,38 @@ const catalog = defaultPrefabComponentCatalog(),
       input = structureOfShip(doc, catalog, 0, cut);
     return { doc, input, built: buildStructure(input) };
   };
+
+/** Half metres inside an outline that no base of a floor or roof covers. */
+function openPlaces(
+  { volumes }: StructureInput,
+  { layers }: BuiltStructure,
+  part: string,
+  z: number,
+  { outline } = volumes.find(({ rooms }) => rooms)!,
+) {
+  const bases = layers
+      .filter((layer) => layer.part === part)
+      .map((layer) => ({ layer, ...layerBounds(layer) })),
+    [xs, ys] = [outline.map((p) => p[0]), outline.map((p) => p[1])],
+    open: string[] = [];
+  for (let x = Math.min(...xs) + 0.25; x < Math.max(...xs); x += 0.5)
+    for (let y = Math.min(...ys) + 0.25; y < Math.max(...ys); y += 0.5) {
+      const [u, v] = [x * 16, y * 16];
+      if (
+        holds(outline, x, y) &&
+        !bases.some(
+          ({ layer, low, high }) =>
+            u > low[0]! &&
+            u < high[0]! &&
+            v > low[1]! &&
+            v < high[1]! &&
+            layerHolds(layer, u, v, z),
+        )
+      )
+        open.push(`${x},${y}`);
+    }
+  return open;
+}
 
 describe("ship structure layers", () => {
   it.each(ALL)("%s lies on the lattice, inside and outside", (id) => {
@@ -40,7 +85,8 @@ describe("ship structure layers", () => {
     // Two texels to each side of a room wall; lamps and paint stand out less
     // than one more.
     for (const layer of built.layers) {
-      if (!layer.run || layer.part === "door.sill") continue;
+      if (!layer.run || layer.zone === "outside") continue;
+      if (layer.part === "door.sill") continue;
       const { a, b } = built.runs.get(layer.run)!,
         { low, high } = layerBounds(layer),
         k = a[0] === b[0] ? 0 : 1,
@@ -112,56 +158,14 @@ describe("no way to look inside", () => {
   it.each(ALL)("%s has a roof over every place", (id) => {
     const { built, input } = ship(id);
     expect(layerErrors(built.layers)).toEqual([]);
-    for (const { outline, z } of input.volumes) {
-      const roofs = built.layers
-          .filter(({ part }) => part === "roof.base")
-          .map((layer) => ({ layer, ...layerBounds(layer) })),
-        [xs, ys] = [outline.map((p) => p[0]), outline.map((p) => p[1])],
-        open: string[] = [];
-      for (let x = Math.min(...xs) + 0.25; x < Math.max(...xs); x += 0.5)
-        for (let y = Math.min(...ys) + 0.25; y < Math.max(...ys); y += 0.5) {
-          const [u, v] = [x * 16, y * 16];
-          if (
-            holds(outline, x, y) &&
-            !roofs.some(
-              ({ layer, low, high }) =>
-                u > low[0]! &&
-                u < high[0]! &&
-                v > low[1]! &&
-                v < high[1]! &&
-                layerHolds(layer, u, v, z[1] - 0.5),
-            )
-          )
-            open.push(`${x},${y}`);
-        }
-      expect(open).toEqual([]);
-    }
+    for (const volume of input.volumes)
+      expect(
+        openPlaces(input, built, "roof.base", volume.z[1] - 0.5, volume),
+      ).toEqual([]);
   });
   it.each(ALL)("%s has a floor in every place", (id) => {
-    const { built, input } = ship(id, CUT),
-      { outline } = input.volumes.find(({ rooms }) => rooms)!,
-      floors = built.layers
-        .filter(({ part }) => part === "floor.base")
-        .map((layer) => ({ layer, ...layerBounds(layer) })),
-      [xs, ys] = [outline.map((p) => p[0]), outline.map((p) => p[1])],
-      open: string[] = [];
-    for (let x = Math.min(...xs) + 0.25; x < Math.max(...xs); x += 0.5)
-      for (let y = Math.min(...ys) + 0.25; y < Math.max(...ys); y += 0.5) {
-        const [u, v] = [x * 16, y * 16];
-        if (
-          holds(outline, x, y) &&
-          !floors.some(
-            ({ layer, low, high }) =>
-              u > low[0]! &&
-              u < high[0]! &&
-              v > low[1]! &&
-              v < high[1]! &&
-              layerHolds(layer, u, v, 1.5),
-          )
-        )
-          open.push(`${x},${y}`);
-      }
-    expect(open).toEqual([]);
+    const { built, input } = ship(id, CUT);
+    expect(openPlaces(input, built, "floor.base", 1.5)).toEqual([]);
   });
   it("has a piece over every outer door", () => {
     for (const id of ["fed.s.wren", "fed.l.bastion", "au.s.lumen"]) {
@@ -194,6 +198,126 @@ describe("no way to look inside", () => {
       const [[u, v]] = hull[(i + 1) % hull.length]!;
       expect(Math.hypot(x - u, y - v)).toBeLessThan(0.016);
     });
+  });
+});
+
+describe("a small station", () => {
+  // No engines, no bow, nothing but an outline, three rooms and what is mounted.
+  const station = (
+    [x, y]: [number, number],
+    [w, h]: [number, number],
+    corner: number,
+    wall: number,
+    deck: number,
+    cut?: number,
+  ): StructureInput => {
+    const [mx, my, x1, y1] = [x + w / 2, y + h / 2, x + w, y + h],
+      outline: [number, number][] = corner
+        ? [
+            [x + corner, y],
+            [x1 - corner, y],
+            [x1, y + corner],
+            [x1, y1 - corner],
+            [x1 - corner, y1],
+            [x + corner, y1],
+            [x, y1 - corner],
+            [x, y + corner],
+          ]
+        : [
+            [x, y],
+            [x1, y],
+            [x1, y1],
+            [x, y1],
+          ],
+      rooms: StructureInput["rooms"] = [
+        { id: "a", works: false, rect: [x, y, mx, my] },
+        { id: "b", works: true, rect: [mx, y, x1, my] },
+        { id: "c", works: true, rect: [x, my, x1, y1] },
+      ];
+    return {
+      id: "station.small",
+      deck,
+      floor: 3,
+      wall: cut ?? wall,
+      ...(cut !== undefined && { cut }),
+      volumes: [
+        { id: "main", outline, z: [0, wall + 4], rooms: true, glass: [] },
+      ],
+      rooms,
+      floors: rooms.flatMap(({ id, rect: [a, b, c, d] }) =>
+        Array.from({ length: (c - a) * (d - b) }, (_, i) => ({
+          cell: [a + (i % (c - a)), b + Math.floor(i / (c - a))] as [
+            number,
+            number,
+          ],
+          room: id,
+        })).filter(({ cell: [u, v] }) => holds(outline, u + 0.5, v + 0.5)),
+      ),
+      edges: [
+        { a: [mx, y], b: [mx, my - 3], kind: "full", rooms: ["a", "b"] },
+        { a: [mx, my - 1], b: [mx, my], kind: "full", rooms: ["a", "b"] },
+        { a: [x, my], b: [mx - 3, my], kind: "full", rooms: ["c", "a"] },
+        { a: [mx - 2, my], b: [mx, my], kind: "full", rooms: ["c", "a"] },
+        { a: [mx, my], b: [x1, my], kind: "glazed", rooms: ["c", "b"] },
+      ],
+      doors: [
+        { id: "wide", a: [mx, my - 3], b: [mx, my - 1], rooms: ["a", "b"] },
+        { id: "one", a: [mx - 3, my], b: [mx - 2, my], rooms: ["c", "a"] },
+      ],
+      mounts: [
+        { id: "dish", on: "roof", at: [mx - 1, my - 1], cells: [2, 2] },
+        { id: "dock", on: "side", at: [mx, y], cells: [2, 1], door: true },
+        { id: "arm", on: "side", at: [x1, my], cells: [2, 1], z: [20, 32] },
+      ],
+    };
+  };
+  const PLANS = [
+    // As high as a room of a ship, and as high as a hall of a station.
+    [[0, 0], [12, 12], 2, 37, 0],
+    [[-30, 17], [12, 12], 0, 64, 1],
+    [[5, -40], [8, 20], 2, 64, 2],
+    [[0, 0], [24, 24], 4, 64, 0],
+    [[0, 0], [14, 8], 1, 50, 0],
+  ] as [[number, number], [number, number], number, number, number][];
+  it.each(PLANS)("at %j, %j metres: closed, and on the lattice", (...plan) => {
+    for (const cut of [undefined, CUT]) {
+      const input = station(...plan, cut),
+        built = buildStructure(input);
+      expect(layerErrors(built.layers)).toEqual([]);
+      expect(
+        cut
+          ? openPlaces(input, built, "floor.base", 1.5)
+          : openPlaces(input, built, "roof.base", plan[3] + 3.5),
+      ).toEqual([]);
+      const highest = Math.max(
+        ...built.layers.map((layer) => layerBounds(layer).high[2]!),
+      );
+      expect(highest).toBeLessThanOrEqual(cut ?? plan[3] + 8);
+      expect(
+        new Set(structureLeaves(input).map(({ run }) => run)).size,
+      ).toBeGreaterThanOrEqual(cut ? 3 : 1);
+    }
+  });
+  it("has a roof that is the same from every side", () => {
+    const plates = buildStructure(
+        station([0, 0], [12, 12], 2, 64, 0),
+      ).layers.filter(
+        ({ part, role }) => part.startsWith("roof.") && role === "plate",
+      ),
+      ends = (k: 0 | 1, far: boolean) =>
+        plates
+          .filter((layer) => {
+            const { low, high } = layerBounds(layer),
+              at = (low[k]! + high[k]!) / 32;
+            return far ? at > 10 : at < 2;
+          })
+          .map(({ slot }) => slot);
+    for (const k of [0, 1] as const)
+      for (const far of [false, true]) {
+        expect(ends(k, far)).toContain("secondary");
+        expect(ends(k, far)).toContain("accent");
+        expect(ends(k, far)).not.toContain("primary");
+      }
   });
 });
 
@@ -246,6 +370,47 @@ describe("hollow curves", () => {
       expect(near).toBeGreaterThan(6.9);
       expect(near).toBeLessThan(10);
     }
+  });
+});
+
+describe("coloured floors", () => {
+  const fields = (id: string) => {
+    const { built, input } = ship(id, CUT);
+    return new Map(
+      input.rooms.map((room) => [
+        room,
+        built.layers
+          .filter((l) => l.part === "floor.field" && l.zone === room.id)
+          .map(layerBounds),
+      ]),
+    );
+  };
+  it.each(ALL)("%s wears its colour in large rooms and long halls", (id) => {
+    for (const [{ rect }, plates] of fields(id)) {
+      const [w, d] = [rect[2] - rect[0], rect[3] - rect[1]],
+        large = Math.min(w, d) >= 4 && w * d >= 24;
+      expect(plates.length > 0).toBe(large || Math.max(w, d) >= 10);
+      // A light border along the walls.
+      if (large)
+        for (const { low, high } of plates) {
+          expect(low[0]!).toBeGreaterThanOrEqual(rect[0] * 16 + 15.9);
+          expect(low[1]!).toBeGreaterThanOrEqual(rect[1] * 16 + 15.9);
+          expect(high[0]!).toBeLessThanOrEqual(rect[2] * 16 - 15.9);
+          expect(high[1]!).toBeLessThanOrEqual(rect[3] * 16 - 15.9);
+        }
+    }
+  });
+  it("leaves light ways across a very large hold", () => {
+    const [{ rect }, plates] = [...fields("fed.l.albatross-fleet")].find(
+        ([{ rect: r }]) => r[2] - r[0] === 20,
+      )!,
+      free = Array.from({ length: 18 }, (_, i) => rect[0] + 1 + i).filter(
+        (x) =>
+          !plates.some(
+            ({ low, high }) => low[0]! < x * 16 + 8 && high[0]! > x * 16 + 8,
+          ),
+      );
+    expect(free).toHaveLength(2);
   });
 });
 
