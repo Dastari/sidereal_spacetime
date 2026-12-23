@@ -13,7 +13,7 @@ def wharf():
         r.wall("n", x - 2.1, ["bench.2", "bench.2"])
         r.green(x - 2.9, 9.2, "plant.big")
         r.green(x + 2.9, 9.2, "plant.fern")
-    for x in (20.5, 36.0, 80.0, 99.0, 112.0, 128.0, 151.0):
+    for x in (20.5, 36.0, 80.6, 99.0, 112.0, 128.0, 151.0):
         r.wall("s", x - 1.05, [("vend.drink", "rack.news")[int(x) % 2], ("vend.snack", "bin.sort")[int(x) % 2]])
     for x in (15.0, 62.3, 76.2, 106.0, 118.0):
         r.put("bench.2", x, 1.0, 180)
@@ -213,7 +213,7 @@ def powershop():
     r.wall("e", 11.6, ["cabinet.power"] * 4)
     for s in r.wall("e", 3.0, ["shelf"] * 4):
         r.fill(s, *BOX)
-    r.green(1.0, 1.0)
+    r.green(0.8, 1.0)
     r.green(10.9, 1.0, "plant.sword")
     r.person("crew.b", 7.4, 13.2, 0)
     return r
@@ -334,7 +334,7 @@ def lobby():
     r.wall("s", 59.4, ["bench.2", "bench.2", 0.4, "locker.row.2"])
     r.green(1.1, 7.0)
     r.green(66.8, 7.0, "plant.fern")
-    r.green(18.6, 1.1, "plant.sword")
+    r.green(9.3, 1.1, "plant.sword")
     r.person("crew.c", 21.8, 1.0 + 2.2, 0)
     r.person("crew.b", 23.4, 0.9, 180)
     r.person("crew.a", 14.0, 6.0, 30)
@@ -346,7 +346,7 @@ def ready():
     r.wall("n", 0.9, ["rack.duty.2"])
     r.wall("n", 8.9, ["rack.duty.2"])
     r.wall("s", 0.9, ["locker.row.2"])
-    r.put("console.end", 10.5, 1.25, 180)
+    r.put("console.drone", 10.5, 1.25, 180)
     r.put("bench.2", 2.0, 6.2)
     r.put("bench.2", 9.8, 6.4)
     r.wall("w", 0.9, ["screen.wall.1"])
@@ -414,7 +414,7 @@ def street():
     r = Room("street", window=(0, 60, 10, 86))
     for y, k in ((108.5, "a"), (90.5, "b"), (88.0, "a"), (84.0, "c"), (55.2, "a"), (49.2, "b"), (38.0, "a"), (24.0, "b"), (21.4, "a")):
         r.wall("e", y - 1, ["crate.stack." + k])
-    for y in (81.0, 57.0, 19.0, 6.0):
+    for y in (81.0, 57.0, 19.4, 6.0):
         r.wall("e", y - 0.7, ["barrel.4"])
     for y in (105.0, 72.8, 41.0, 17.0):
         r.wall("e", y - 0.5, ["cabinet.power", "bin.sort"])
@@ -606,7 +606,8 @@ def ring():
         r.hedge(0.9, y + 3.4, 90)
     for y in (6.0, 14.0, 40.0, 46.0):
         r.wall("e", y, ["bench.2"])
-        r.hedge(47.1, y + 3.4, 90, ("plant.flowers", "plant.big", "plant.flowers"))
+        if y < 46:  # a tree stands in the corner
+            r.hedge(47.1, y + 3.4, 90, ("plant.flowers", "plant.big", "plant.flowers"))
     for x in (10.0, 16.0, 31.0, 37.0):
         r.wall("s", x, ["bench.2"])
         r.hedge(x - 1.4, 0.9)
@@ -614,8 +615,8 @@ def ring():
         r.hedge(x - 1.4, 51.1, 0, ("plant.flowers", "plant.big", "plant.flowers"))
     for x, y in ((2.45, 2.45), (45.55, 2.45), (45.55, 49.55)):
         r.tree(x, y)
-    r.wall("s", 34.0, ["vend.drink", "vend.snack"])
-    r.wall("n", 12.6, ["vend.drink", 0.2, "bin.sort"])
+    r.wall("s", 39.4, ["vend.drink", "vend.snack"])
+    r.wall("n", 18.4, ["vend.drink", 0.2, "bin.sort"])
     r.person("sit.a", 10.6, 1.0, 180)
     r.person("crew.a", 4.0, 9.4, 90)
     r.person("crew.c", 18.0, 3.6, 0)
@@ -906,7 +907,7 @@ def dcontrol():
     r.consoles(9.0, 8.8, 3, 180)
     r.wall("n", 1.0, ["locker.row.2", "shelf.office", "shelf.office", 0.3, "vend.drink"])
     r.wall("e", 4.2, ["cabinet.power"] * 3)
-    r.put("console.end", 10.5, 9.0, 90)
+    r.put("console.drone", 10.5, 9.0, 90)
     r.green(1.1, 15.6)
     r.wall("w", 6.4, ["bench.2"])
     r.person("sit.b", 6.0, 3.2, 0)
@@ -1162,7 +1163,7 @@ def factory():
     r.wall("w", 2.0, ["crate.stack.a", "crate.stack.b", 0.4, "barrel.4", "barrel.4", 0.6, "crate.stack.a", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.4, "cabinet.power", "cabinet.power"])
     r.wall("w", 43.6, ["locker.row.2", 0.4, "bench.work.3", 0.4, "crate.stack.b", 0.4, "tank.2"])
     r.wall("e", 2.0, ["tank.4", 0.3, "tank.4", 0.3, "tank.4", 0.5, "cabinet.power", "cabinet.power", 0.5, "crate.stack.a", "crate.stack.b", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.5, "crate.stack.a", 0.4, "barrel.4", "barrel.4", 0.5, "bench.work.3"])
-    r.wall("s", 2.0, ["crate.stack.b", "crate.stack.a", 1.0, "gantry.4", "gantry.4", "gantry.4", "gantry.4", 1.0, "crate.stack.a", "crate.stack.b", 1.0, "barrel.4", "barrel.4", 1.0, "hopper.4", 0.4, "hopper.4"])
+    r.wall("s", 2.0, ["crate.stack.b", 0.15, "crate.stack.a", 0.85, "gantry.4", "gantry.4", "gantry.4", "gantry.4", 1.0, "crate.stack.a", "crate.stack.b", 1.0, "barrel.4", "barrel.4", 1.0, "hopper.4", 0.4, "hopper.4"])
     for x, y in ((15.4, 45.4), (26.0, 46.0), (44.0, 46.0)):
         r.put("arm.loader", x, y, 180)
         r.put("cart.tool", x + 2.6, y + 1.4, 30, "cargo:red")

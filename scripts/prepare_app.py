@@ -40,7 +40,7 @@ PUBLISHED_RUNTIME = (
     "ship-logic/r001",
     "station/drones-r001",
     "station/kit-r001",
-    "station/furnish-r003",
+    "station/furnish-r004",
     "station/armoury-r001",
     "ship-access/r002",
     "wayfarer-access/r002",

@@ -100,13 +100,13 @@ for _w, _d in ((3, 2), (4, 3), (6, 4)):
     def _rug(p, w=_w, d=_d):
         """Flat carpet: a dark field in a paler border with cut corners; people walk over it."""
         o = cut_rect((-w / 2 + 0.05, w / 2 - 0.05), (-d / 2 + 0.05, d / 2 - 0.05), 0.35)
-        p.loft("accent", [(0, o), (0.012, o)], 0, 1, 0.5, (), "d")
-        for by, z, slot, shade in ((0.10, 0.014, "trim", 0.7), (0.15, 0.016, "secondary", 1.6), (0.42, 0.018, "secondary", 1.15)):
+        p.loft("accent", [(0, o), (0.018, o)], 0, 1, 0.5, (), "d")
+        for by, z, slot, shade in ((0.10, 0.020, "trim", 0.7), (0.15, 0.022, "secondary", 1.6), (0.42, 0.024, "secondary", 1.15)):
             i = inset(o, by)
             p.face(slot, [(x, y, z) for x, y in i], shade=shade)
         p.solid()
 
-    fitting(f"rug.{_w}", (_w, _d, 0.02), f"Carpet of {_w} x {_d} m for offices and lounges", "seating")(_rug)
+    fitting(f"rug.{_w}", (_w, _d, 0.03), f"Carpet of {_w} x {_d} m for offices and lounges", "seating")(_rug)
 
 
 @fitting("table.cafe", (1, 1, 0.75), "Square café table with cut corners", "seating")

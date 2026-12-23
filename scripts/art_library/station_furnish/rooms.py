@@ -220,7 +220,7 @@ def armour():
     r = Room("armour", "faction")
     for i in range(6):
         r.goods(r.north("stand.armour", 1.4 + i * 1.5, 1.0), [("suit:marine", "suit:salvage", "suit:scout")[i % 3]])
-    r.north("rail.clothes", 11.2, 0.6)
+    r.north("rail.clothes", 10.78, 0.6)
     r.north("locker.row.2", 12.8, 0.6)
     for i in range(6):
         s = r.east("shelf", 12.8 - i * 2.05, 0.6)
@@ -299,7 +299,7 @@ def arrivals():
     for i, kind in enumerate(("plant.fern", "plant.flowers", "plant.fern", "plant.flowers", "plant.fern", "plant.flowers")):
         r.on(p, f"plant.{i + 1}", kind, 60 * i)
     r.north("rack.news", 38.0, 0.6, "fit:warm")
-    r.north("bin.sort", 32.4, 0.5)
+    r.north("bin.sort", 30.5, 0.5)
     run = r.along(["hero.end.l", "hero.mid.2", "hero.end.r"], 29.0, 16.2)
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[0], "top.1", "top.trays")
@@ -319,8 +319,8 @@ def arrivals():
     r.green(50.9, 20.9, "plant.fern")
     r.green(50.9, 1.2)
     r.put("trolley", 47.6, 17.0, 90)
-    r.put("crate.m", 47.6, 16.7, 90, "cargo:blue", 0.315)
-    r.put("crate.s", 47.6, 17.5, 80, "cargo:amber", 0.315)
+    r.put("crate.m", 47.6, 16.55, 90, "cargo:blue", 0.315)
+    r.put("crate.s", 47.6, 17.48, 80, "cargo:amber", 0.315)
     r.person("crew.c", 31.0, 17.2, 0)
     r.person("crew.a", 33.6, 15.2, 200)
     r.person("crew.b", 36.0, 11.2, 140)
@@ -379,7 +379,7 @@ def noodles():
         r.on(s, "board.2", ("fill.bottles", "fill.food")[i % 2])
         r.on(s, "board.3", ("fill.food", "fill.bottles")[i % 2])
     for i in range(3):
-        y = 12.0 - i * 3.3
+        y = 12.0 - i * 3.4
         r.put("booth.seat", 2.4, y + 1.2, 0)
         r.put("booth.seat", 2.4, y - 1.2, 180)
         t = r.put("table.cafe", 2.0, y, 0)
@@ -416,7 +416,7 @@ def engines():
     r.put("drum.cable", 10.9, 1.4, 20, "cargo:amber")
     r.put("bench.2", 9.0, 1.3)
     r.green(1.0, 1.0)
-    r.green(7.8, 1.2, "plant.sword")
+    r.green(7.4, 1.2, "plant.sword")
     r.person("crew.a", 7.2, 13.4, 0)
     r.person("crew.c", 8.2, 9.8, 160)
     return r
@@ -526,7 +526,7 @@ def inspect():
     r.put("crate.m", 7.4, 15.4, 0, "cargo:amber", 0.73)
     r.put("crate.s", 13.3, 15.4, 10, "cargo:dark", 0.73)
     r.put("arm.loader", 16.2, 12.2, 200)
-    for i, (x, y, k) in enumerate(((2.0, 21.8, "a"), (4.4, 21.8, "b"), (6.8, 22.0, "a"), (15.6, 21.6, "b"), (18.0, 21.4, "a"), (18.2, 18.6, "b"))):
+    for i, (x, y, k) in enumerate(((2.0, 21.8, "a"), (4.4, 21.8, "b"), (6.8, 22.0, "a"), (15.6, 21.5, "b"), (18.0, 21.4, "a"), (18.2, 18.6, "b"))):
         r.put("crate.stack." + k, x, y, 90 * (i % 4))
     for i in range(3):
         r.put("cage.2", 9.6 + i * 2.05, 22.9)
@@ -584,7 +584,7 @@ def medical():
     # Treatment corner: a bench with trays, a trolley and the scanner table.
     for i in range(3):
         r.wall("w", 1.0 + i * 1.02, ["cabinet.medical"], "medical")
-    for x, y, z in ((9.3, 2.6, 0), (9.3, 3.55, 0), (9.3, 3.05, 0.85)):
+    for x, y, z in ((9.3, 2.55, 0), (9.3, 3.58, 0), (9.3, 3.05, 0.85)):
         r.put("crate.medical", x, y, 90, "medical", z)
     r.put("bed.medical", 5.0, 2.6, 90)
     r.put("monitor.medical", 3.4, 3.6, 30)
@@ -667,8 +667,8 @@ def hotel():
     # Pods.
     r.wall("n", 24.4, ["bunk.pod.2"] * 10)
     for i in range(8):
-        r.put("bunk.pod.2", 27.0 + i * 2.25, 13.5, 180)
-        r.put("bunk.pod.2", 27.0 + i * 2.25, 11.05, 0)
+        r.put("bunk.pod.2", 26.625 + i * 2.25, 13.5, 180)  # the hanging sign at 30 needs the gap between two
+        r.put("bunk.pod.2", 26.625 + i * 2.25, 11.05, 0)
     r.hedge(24.6, 11.0, 90)
     r.hedge(24.6, 13.4, 90, ("plant.flowers", "plant.big", "plant.flowers"))
     for y in (11.05, 13.5):  # shoes stay outside
@@ -754,8 +754,8 @@ def hotel():
         r.put("wash.2", x, 12.0)
         r.put("wash.2", x, 11.38, 180)
     for y in (11.1, 13.15):
-        r.put("locker.row.2", 56.9, y, 270)
-        r.put("locker.row.2", 56.28, y, 90)
+        r.put("locker.row.2", 56.93, y, 270)
+        r.put("locker.row.2", 56.27, y, 90)
         r.put("bench.2", 59.2, y, 270)
     r.put("bin.sort", 56.6, 9.6)
     r.green(59.2, 9.2, "plant.fern")
@@ -780,7 +780,7 @@ def silos():
     r.put("hopper.4", 9.0, 26.0)
     r.put("hopper.4", 9.0, 18.0)
     for i in range(7):
-        r.put("pipe.straight", 9.0, 9.4 + i, 90, "cargo:amber")
+        r.put("pipe.straight", 9.0, 9.5 + i, 90, "cargo:amber")
     r.put("pipe.pump", 9.0, 8.0, 90, "cargo:amber")
     r.wall("w", 3.0, ["cabinet.power"] * 3 + [0.5, "bench.work.3", 0.4, "locker.row.2"])
     r.wall("s", 26.0, ["crate.stack.a", "crate.stack.b", 1.0, "crate.stack.a"])

@@ -110,6 +110,7 @@ export function createStationVessel(
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     signsLeft = !globalThis.document?.fonts,
+    dark: ReadonlySet<string> = new Set(),
     disposed = false;
   // Letters are drawn once, so they wait for their typefaces.
   void globalThis.document?.fonts?.ready.then(() => {
@@ -239,6 +240,8 @@ export function createStationVessel(
       const deck = deckOf({ constructionDeckId: deckId });
       return deck === undefined ? undefined : view.surface(deck, ...hit);
     },
+    /** Rooms that have no more than emergency lamps at this moment. */
+    dark: () => dark,
     /** The first look at the rooms and signs is complete. */
     settled: () => view.settled() && (signs !== undefined || signsLeft),
     /** `dt` Infinity: the first look, with doors already where they belong.
@@ -273,7 +276,7 @@ export function createStationVessel(
         dt,
         state.reducedMotion,
       );
-      if (lit) view.setDark(lights.dark());
+      if (lit) view.setDark((dark = lights.dark()));
       changed = lit || changed;
       shops.look(frame.deck, [at.x, at.y]);
       if (live) {

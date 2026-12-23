@@ -40,6 +40,9 @@ import { createVoxelCrewOutfit } from "../../packages/render/src/crew/voxel-crew
 import { stationPiecesFromKit } from "../../packages/render/src/station-kit/game-kit";
 import { stationFurnishPaintSets } from "../../packages/render/src/station-furnish/furnish";
 import { attachStationArmoury } from "../../packages/render/src/station-armoury/goods";
+import { createArenaConsoles } from "../../packages/render/src/station-drones/console";
+import { droneModelUrl } from "../../packages/render/src/station-drones/scene";
+import type { StationVessel } from "../../packages/render/src/station/vessel";
 import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
 const params = new URLSearchParams(location.search);
@@ -109,6 +112,10 @@ interface Look {
   viewer?: [number, number];
   /** Ships made fast at a berth: prefab and berth. */
   ships?: [prefab: string, berth: string][];
+  /** Drones that stand in the arena, for the drone consoles. */
+  standing?: number;
+  /** Rooms without power. */
+  dark?: string[];
 }
 
 void (async () => {
@@ -144,6 +151,14 @@ void (async () => {
       paintSets,
     });
   const armoury = attachStationArmoury(scene, view);
+  let dark: ReadonlySet<string> = new Set();
+  const consoles = params.has("empty")
+      ? undefined
+      : createArenaConsoles(scene, root, { modelUrl: droneModelUrl("scout") }),
+    vessel = {
+      station: view,
+      dark: () => dark,
+    } as unknown as StationVessel;
   // Signs draw their letters once, so the typefaces come first.
   await loadCanvasFonts();
   const signs = params.has("nosigns")
@@ -242,6 +257,8 @@ void (async () => {
     outside = false,
     viewer: [vx, vy] = [1e4, 1e4],
     ships = [],
+    standing = 0,
+    dark: out = [],
   }: Look) {
     const a = (orbit * Math.PI) / 180,
       from = performance.now();
@@ -263,6 +280,8 @@ void (async () => {
       view.update(frame);
       signs?.update(frame, 0, true);
       shops?.look(deck, people[0]!);
+      view.setDark((dark = new Set(out)));
+      consoles?.update(vessel, { standing, wave: 1 }, 0.1);
     }
     await stand(crew, (deck - 2) * plan.deckPitchM);
     const hull = () =>
