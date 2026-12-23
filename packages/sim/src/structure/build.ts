@@ -1,0 +1,51 @@
+/**
+ * The calm look of ship structure as rules (issue #509): large quiet plates, a
+ * stripe in the faction's colour, one line of light. The input is plain rooms,
+ * edges and doors, so a station plan can feed it as well as a ship. All of it
+ * is layers on the 1/16 m lattice, see `layers.ts`.
+ */
+import {
+  type StructureInput,
+  type BuiltStructure,
+  type WallKind,
+} from "./input";
+import { walls, lining } from "./walls";
+import { wallEquipment } from "./wall-equipment";
+import { hullSides } from "./hull";
+import { floors } from "./floors";
+import { roof } from "./roof";
+export type * from "./input";
+export { fillTiles } from "./outline";
+export { hullBlocks } from "./hull";
+export { wallLengths } from "./walls";
+
+export function buildStructure(input: StructureInput): BuiltStructure {
+  const inside = input.cut !== undefined;
+  let equipment = new Map<string, WallKind>();
+  if (inside) {
+    // A first round finds the plates that are free.
+    const plan = empty();
+    for (const volume of input.volumes)
+      if (volume.rooms) lining(plan, input, volume);
+    walls(plan, input);
+    equipment = wallEquipment(plan.walls, input);
+  }
+  const out: BuiltStructure = { ...empty(), equipment };
+  for (const volume of input.volumes) {
+    hullSides(out, input, volume);
+    if (inside && volume.rooms) lining(out, input, volume);
+    else roof(out, input, volume);
+  }
+  if (inside) {
+    floors(out, input);
+    walls(out, input);
+  }
+  return out;
+}
+const empty = (): BuiltStructure => ({
+  layers: [],
+  lamps: [],
+  runs: new Map(),
+  walls: [],
+  equipment: new Map(),
+});
