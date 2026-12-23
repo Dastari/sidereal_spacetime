@@ -728,11 +728,11 @@ export interface StationPlanDocument {
 }
 
 /** Plans that ship with the game. */
-const PINNED: readonly StationPlanDocument[] = [
+export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
 ];
 export const pinnedStationPlan = (planId: string, revision: number) =>
-  PINNED.find(({ plan }) => plan.id === planId && plan.revision === revision);
+  PINNED_STATION_PLANS.find(({ plan }) => plan.id === planId && plan.revision === revision);
 
 const byPlan = new WeakMap<StationPlan, CompiledStation | "broken">();
 const byStation = new Map<string, CompiledStation | "broken">();

@@ -228,6 +228,7 @@ import {
   stationRoomHere,
   stationWayTo,
 } from "./station-map-service";
+import { reactionWarning } from "./reactions";
 import {
   openDroneService,
   stationFixtureAction,
@@ -3952,6 +3953,9 @@ export default function App({
                   },
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
+                  warning: () =>
+                    connection.current &&
+                    reactionWarning(connection.current.db),
                   inventory: {
                     openOperation: (section, id) =>
                       openServicePanel("inventory-operations", { section, id }),

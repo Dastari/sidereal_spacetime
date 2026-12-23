@@ -1,0 +1,68 @@
+/** What conditions may ask about a player (#879). Every answer comes from the code that owns it. */
+import type { InferSchema, ReducerCtx } from "spacetimedb/server";
+import type world from "../index";
+import {
+  chitsOf,
+  CHIT_FACTIONS,
+  currencyInfo,
+} from "@sidereal/content/currencies";
+import type { ChitFaction } from "@sidereal/content/currencies";
+import type { Facts } from "@sidereal/scripting/rules";
+import { levelProgress } from "@sidereal/sim/progression";
+import { factionDeals } from "../faction-relations";
+import { carriedItems, caseAt } from "../law-case";
+import { conductOf } from "../station-sight";
+import { stationPlaceOf } from "../station-visit";
+import { moneyOf } from "../wallet";
+
+export type Context = ReducerCtx<InferSchema<typeof world>>;
+export const nowMs = (ctx: Context) =>
+  Number(ctx.timestamp.microsSinceUnixEpoch) / 1000;
+export const noteKey = (personId: string, characterId: string, key: string) =>
+  `${personId}|${characterId}|${key}`;
+
+export function factsOf(
+  ctx: Context,
+  characterId: string,
+  stationId: string,
+  /** Whose memory `remembers` asks. */
+  personId: string,
+): Facts {
+  return {
+    weaponRaised: () => conductOf(ctx, { id: characterId }, false).armed,
+    room: () => stationPlaceOf(ctx, characterId)?.room,
+    wanted: () => !!caseAt(ctx.db, characterId, stationId),
+    itemCount: (id) =>
+      carriedItems(ctx.db, characterId, (d) => d === id).reduce(
+        (sum, i) => sum + (i.quantity ?? 1),
+        0,
+      ),
+    money: (id) => {
+      const currency = currencyInfo(id)?.id;
+      return currency
+        ? Number(moneyOf(ctx.db, characterId, currency).balance)
+        : 0;
+    },
+    level: () =>
+      levelProgress(
+        Number(
+          ctx.db.characterProgress.characterId.find(characterId)?.experience ??
+            0n,
+        ),
+      ).level,
+    earned: (faction) =>
+      Object.hasOwn(CHIT_FACTIONS, faction)
+        ? Number(
+            moneyOf(ctx.db, characterId, chitsOf(faction as ChitFaction))
+              .earned,
+          )
+        : 0,
+    atWar: (faction) => !factionDeals(ctx, characterId, faction),
+    note: (key) => {
+      const row = ctx.db.personNote.id.find(
+        noteKey(personId, characterId, key),
+      );
+      return row && { value: row.value, ageMs: nowMs(ctx) - row.atMs };
+    },
+  };
+}

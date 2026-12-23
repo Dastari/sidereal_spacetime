@@ -1,0 +1,437 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+vi.mock("spacetimedb/server", () => {
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    SenderError: class extends Error {},
+    Range: class {},
+    table: () => ({}),
+    t: new Proxy({}, { get: () => () => chain }),
+  };
+});
+vi.mock("../auth", () => ({ requireGame: () => {} }));
+vi.mock("../station-ways", async (original) => ({
+  ...(await original<object>()),
+  stepStationWaysFor: () => {},
+}));
+vi.mock("../station-power", () => ({
+  stepStationPower: () => {},
+  stationPower: () => ({
+    room: () => ({ level: "mains", sinceMicros: 0n }),
+    door: () => ({ level: "mains", sinceMicros: 0n }),
+    link: () => ({ level: "mains", sinceMicros: 0n }),
+    supply: () => 1,
+  }),
+}));
+vi.mock("../armoury", () => ({ eraseTestItems: () => {} }));
+import { REACTIONS } from "@sidereal/content/stories/reactions";
+import type { Behaviour } from "@sidereal/scripting/rules";
+import { validateDefinition } from "@sidereal/sim/content-definitions";
+import { damageCharacter } from "../combat-damage";
+import { visibleDrones } from "../drones";
+import { onStationLeave } from "../station-hooks";
+import { HALL, STATION, stationWorld, table } from "../station-test-world";
+import { attackedPerson } from "../station-watch";
+import {
+  adminAuthoredRules,
+  adminRuleTraces,
+  explainRule,
+  leaveOwner,
+  ownReactions,
+} from "./reactions";
+
+const ID = "raised-weapon";
+let w: ReturnType<typeof stationWorld>;
+beforeEach(() => {
+  w = stationWorld();
+  Object.assign(w.db, {
+    ruleState: table("id", {
+      by_owner: "owner",
+      by_station: "stationId",
+      by_character: "characterId",
+    }),
+    personNote: table("id", { by_character: "characterId" }),
+    ruleHealth: table("behaviourId"),
+    ruleTrace: table("seq"),
+    lawRecord: table("id"),
+    constructionGrant: { by_principal: { filter: () => grants } },
+  });
+  grants = [];
+  w.add(1, HALL);
+  w.run(2_000);
+});
+let grants: object[] = [];
+const aim = (n = 1, active = true) => {
+  const row = {
+    characterId: `c${n}`,
+    active,
+    angle: 0,
+    get updatedMicros() {
+      return w.ctx.timestamp.microsSinceUnixEpoch;
+    },
+  };
+  if (w.db.combatAim.characterId.find(row.characterId))
+    w.db.combatAim.characterId.update(row);
+  else w.db.combatAim.insert(row);
+};
+const now = () => Number(w.ctx.timestamp.microsSinceUnixEpoch) / 1000;
+const state = (n = 1) => w.db.ruleState.id.find(`${ID}|c${n}`)?.state;
+const line = (n = 1) => (ownReactions(w.as(n)) as any[])[0];
+const stage = (n = 1) =>
+  w.db.watchPerson.characterId.find(`c${n}`)?.stage ?? "";
+/** Run until a state is reached; how long it took, in milliseconds. */
+const until = (want: string | undefined, n = 1, limit = 30_000) => {
+  const from = now();
+  while (state(n) !== want) {
+    if (now() - from > limit) throw Error(`Still ${state(n)}, not ${want}`);
+    w.run(50);
+  }
+  return now() - from;
+};
+const move = (n: number, [x, y]: readonly [number, number]) =>
+  w.db.character.id.update({
+    ...w.db.character.id.find(`c${n}`),
+    localX: x,
+    localY: y,
+  });
+let revision = 0n;
+const publish = (payload: object, id = ID) => {
+  revision++;
+  const ref = `behaviour:${id}@${revision}`,
+    key = `behaviour:${id}`,
+    head = {
+      definitionKey: key,
+      kind: "behaviour",
+      definitionId: id,
+      currentRevision: revision,
+    };
+  w.db.contentDefinition.insert({
+    definitionRef: ref,
+    definitionKey: key,
+    kind: "behaviour",
+    payloadJson: JSON.stringify(payload),
+  });
+  if (w.db.contentDefinitionHead.definitionKey.find(key))
+    w.db.contentDefinitionHead.definitionKey.update(head);
+  else w.db.contentDefinitionHead.insert(head);
+  return ref;
+};
+const small = (over: Partial<Behaviour> = {}): Behaviour => ({
+  name: "Test",
+  by: "station-watch",
+  start: "calm",
+  states: {
+    calm: {
+      rules: [
+        {
+          on: "weapon-seen",
+          do: [{ do: "say", text: "Other words", tone: "calm" }],
+          go: "told",
+        },
+      ],
+    },
+    told: { rules: [{ on: "weapon-lowered", go: "calm" }] },
+  },
+  ...over,
+});
+
+describe("a raised weapon in the arrivals hall", () => {
+  test("a guard says so once, and the player has eight seconds", () => {
+    aim();
+    until("told");
+    const said = line();
+    expect(said).toMatchObject({
+      text: "No drawn weapons here. Put it away, please.",
+      tone: "warning",
+      untilMs: said.lineMs + 8_000,
+    });
+    expect(["patrol", "camera"]).toContain(said.speakerKind);
+    const writes = w.db.ruleState.writes;
+    w.run(7_000);
+    expect(state()).toBe("told");
+    expect(w.db.ruleState.writes).toBe(writes);
+    expect(stage()).toBe("");
+  });
+  test("put away in time: thanked, nothing held against them, and then forgotten", () => {
+    aim();
+    until("told");
+    aim(1, false);
+    expect(until("watched")).toBeLessThanOrEqual(250);
+    expect(line()).toMatchObject({ tone: "calm", untilMs: 0 });
+    expect(stage()).toBe("");
+    until("calm", 1, 61_000);
+    until(undefined);
+    expect(ownReactions(w.as(1))).toEqual([]);
+  });
+  test("ignored: a warning without a shot, and the patrol keeps looking until it is away", () => {
+    aim();
+    until("told");
+    expect(until("reported")).toBeLessThanOrEqual(8_300);
+    expect(line()).toMatchObject({ tone: "danger" });
+    w.run(1_000);
+    const notice = () => (visibleDrones(w.as(1)) as any[]).map((d) => d.notice);
+    expect(notice()).toEqual(["wary", "wary"]);
+    const shots = () =>
+      w.db.stationDrone.iter().map((d: any) => d.shotSequence);
+    const before = shots();
+    w.run(40_000);
+    expect(state()).toBe("reported");
+    expect(stage()).toBe("warned");
+    expect(shots()).toEqual(before);
+    aim(1, false);
+    until("watched");
+    w.run(11_000);
+    expect(stage()).toBe("");
+    expect(notice()).toEqual(["", ""]);
+  });
+  test("a moment out of sight neither ends nor restarts the countdown", () => {
+    aim();
+    until("told");
+    const said = line();
+    // Behind walls, with the weapon still up.
+    const visit = w.db.stationVisit.characterId.find("c1");
+    move(1, [10, 10]);
+    w.run(5_000);
+    expect(state()).toBe("told");
+    expect(line()).toEqual(said);
+    w.db.stationVisit.characterId.update(visit);
+    move(1, HALL);
+    until("reported", 1, 12_000);
+    // Gone for good: a guard lets it rest.
+    move(1, [10, 10]);
+    until(undefined, 1, 40_000);
+  });
+  test("the first shot after it is still a first attack", () => {
+    w.add(2, [136, 114]);
+    aim();
+    until("reported");
+    w.run(5_000);
+    damageCharacter(w.ctx, "c2", 5, { causationId: "t", actorId: "c1" });
+    attackedPerson(w.ctx, "c1", "c2");
+    expect(stage()).toBe("warned");
+    expect(w.db.watchPerson.characterId.find("c1").harmMs).toBeGreaterThan(0);
+    // From here on the Watch answers by its own rules, and nobody asks nicely.
+    w.run(400);
+    expect(state()).toBeUndefined();
+  });
+  test("told again within half an hour, a guard is shorter with them", () => {
+    aim();
+    until("told");
+    aim(1, false);
+    until("watched");
+    aim();
+    until("told");
+    expect(line().text).toBe("Again? Put the weapon away, Tester 1.");
+    expect(w.db.personNote.iter()).toMatchObject([
+      { personId: "keystone.watch", key: "told-weapon", value: 2 },
+    ]);
+  });
+  test("in the arena and the armoury a raised weapon is fine", () => {
+    const { rooms } = w.structure();
+    for (const id of ["arena", "armoury"]) {
+      const [x0, y0, x1, y1] = rooms.get(id)!.rect;
+      const c = w.db.stationVisit.characterId.find("c1");
+      w.db.stationVisit.characterId.update({ ...c, deck: rooms.get(id)!.deck });
+      move(1, [(x0 + x1) / 2, (y0 + y1) / 2]);
+      aim();
+      w.run(5_000);
+      expect(state()).toBeUndefined();
+    }
+  });
+  test("whoever defends themselves may keep the weapon up", () => {
+    w.add(2, [136, 114]);
+    damageCharacter(w.ctx, "c1", 5, { causationId: "t", actorId: "c2" });
+    attackedPerson(w.ctx, "c2", "c1");
+    aim();
+    w.run(15_000);
+    expect(state()).toBeUndefined();
+    until("told");
+  });
+});
+
+describe("several players", () => {
+  test("each has their own countdown and reads only their own line", () => {
+    w.add(2, [136, 114]);
+    aim(1);
+    until("told", 1);
+    w.run(4_000);
+    aim(2);
+    until("told", 2);
+    expect(line(1).lineMs).toBeLessThan(line(2).lineMs);
+    expect(ownReactions(w.as(1))).toHaveLength(1);
+    until("reported", 1);
+    expect(state(2)).toBe("told");
+    expect(ownReactions(w.as(3))).toEqual([]);
+  });
+  test("the view holds no state, no rule and no other person", () => {
+    aim();
+    until("told");
+    expect(Object.keys(line()).sort()).toEqual([
+      "id",
+      "lineMs",
+      "speakerId",
+      "speakerKind",
+      "text",
+      "tone",
+      "untilMs",
+    ]);
+  });
+});
+
+describe("it ends cleanly", () => {
+  beforeEach(() => {
+    aim();
+    until("told");
+  });
+  test("when they leave the station", () => {
+    onStationLeave(w.ctx, "c1", STATION);
+    expect(w.db.ruleState.iter()).toEqual([]);
+  });
+  test("when they go offline, and it begins anew when they are back", () => {
+    const body = w.db.character.id.find("c1");
+    leaveOwner(w.ctx, body.owner);
+    w.db.character.id.update({ ...body, connected: false });
+    w.run(20_000);
+    expect(state()).toBeUndefined();
+    expect(stage()).toBe("");
+    w.db.character.id.update(body);
+    until("told");
+  });
+  test("when they die", () => {
+    w.db.characterVitals.insert({
+      characterId: "c1",
+      health: 0,
+      state: "dead",
+      hitSequence: 0n,
+      lastHitDamage: 0,
+      lastDamageMicros: 0n,
+      checkpointMicros: 0n,
+    });
+    w.run(400);
+    expect(state()).toBeUndefined();
+  });
+});
+
+describe("definitions", () => {
+  test("the authored reactions pass the check of the editor", () => {
+    for (const [id, payload] of Object.entries(REACTIONS))
+      expect(validateDefinition("behaviour", id, payload)).toMatchObject({
+        ok: true,
+      });
+  });
+  test("a published one takes over, and a talk of the old one begins anew", () => {
+    aim();
+    until("told");
+    publish(small());
+    w.run(250);
+    expect(line().text).toBe("Other words");
+    publish(small({ off: true }));
+    w.run(250);
+    expect(state()).toBeUndefined();
+    w.run(5_000);
+    expect(state()).toBeUndefined();
+    // Retired: the authored one is back.
+    w.db.contentDefinitionHead.definitionKey.update({
+      ...w.db.contentDefinitionHead.definitionKey.find(`behaviour:${ID}`),
+      currentRevision: 0n,
+    });
+    until("told");
+    expect(line().text).toBe("Again? Put the weapon away, Tester 1.");
+  });
+  test("a broken one stops after three tries, and everything else goes on", () => {
+    publish({ ...small(), states: { calm: {} } }, "broken");
+    aim();
+    until("told");
+    w.run(2_000);
+    expect(w.db.ruleHealth.iter()).toMatchObject([
+      { behaviourId: "broken", failures: 3, stopped: true },
+    ]);
+    const writes = w.db.ruleHealth.writes;
+    w.run(2_000);
+    expect(w.db.ruleHealth.writes).toBe(writes);
+    until("reported");
+  });
+  test("one whose rule fails for a player is counted and leaves the others alone", () => {
+    publish(
+      small({
+        states: {
+          calm: {
+            rules: [
+              { on: "weapon-seen", when: { is: "level", atLeast: 2 }, go: "x" },
+            ],
+          },
+          x: { rules: [] },
+        },
+      }),
+      "asks-level",
+    );
+    w.db.characterProgress.characterId.find = () => {
+      throw Error("no table");
+    };
+    aim();
+    until("told");
+    w.run(2_000);
+    expect(w.db.ruleHealth.iter()).toMatchObject([
+      { behaviourId: "asks-level", stopped: true, error: "no table" },
+    ]);
+  });
+  test("why it fired is written down for editors only, and never without an end", () => {
+    aim();
+    until("told");
+    expect(adminRuleTraces(w.as(1))).toEqual([]);
+    expect(adminAuthoredRules(w.as(1))).toEqual([]);
+    expect(() =>
+      explainRule(w.as(1), { behaviourId: ID, characterId: "c1" }),
+    ).toThrow(/grant/);
+    grants = [
+      {
+        workspaceId: "definitions:behaviour",
+        capability: "definition.read",
+        revoked: false,
+        expiresMicros: 18446744073709551615n,
+      },
+    ];
+    expect(adminAuthoredRules(w.as(1))).toMatchObject([
+      { id: `behaviour:${ID}` },
+    ]);
+    explainRule(w.as(1), { behaviourId: ID, characterId: "c1" });
+    const [fired, asked] = adminRuleTraces(w.as(1)) as any[];
+    expect(fired).toMatchObject({ kind: "fired", state: "calm", next: "told" });
+    expect(fired.text).toContain("yes: Signal weapon-seen is here");
+    expect(fired.text).toContain("No note told-weapon");
+    expect(asked.text).toMatch(/In this state for [\d.]+ s, needs 8 s/);
+    for (let i = 0; i < 230; i++)
+      explainRule(w.as(1), { behaviourId: ID, characterId: "c1" });
+    expect(w.db.ruleTrace.iter()).toHaveLength(200);
+  });
+});
+
+test("a person who walks by costs no row and no write", () => {
+  w.run(10_000);
+  expect(w.db.ruleState.iter()).toEqual([]);
+  expect(w.db.ruleTrace.iter()).toEqual([]);
+});
+
+test("the browser never gets the stories, only the line that is said", () => {
+  const root = resolve(import.meta.dirname, "../../../.."),
+    folders = [
+      "apps/client/src",
+      ...["canvas-ui", "net", "render", "sim", "ui"].map(
+        (p) => `packages/${p}/src`,
+      ),
+    ].map((f) => join(root, f)),
+    files: string[] = [];
+  const walk = (folder: string) => {
+    for (const name of readdirSync(folder)) {
+      const path = join(folder, name);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (/(?<!\.test)\.tsx?$/.test(name)) files.push(path);
+    }
+  };
+  folders.forEach(walk);
+  expect(files.length).toBeGreaterThan(400);
+  expect(
+    files.filter((path) => readFileSync(path, "utf8").includes("/stories/")),
+  ).toEqual([]);
+}, 60_000);

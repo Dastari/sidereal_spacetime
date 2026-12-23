@@ -11,6 +11,7 @@ import {
   watchCalms,
   watchHarm,
   watchSignal,
+  watchWarns,
 } from "./station-watch";
 
 const beat = WATCH_BEATS.keystone![0]!;
@@ -62,13 +63,22 @@ describe("what counts as an attack", () => {
     expect(watchHarm(c, "person", 2_000).stage).toBe("answered");
   });
   test("ten quiet seconds stop the fire, ten more end the warning", () => {
-    const c = watchHarm(watchHarm(NO_CASE, "person", 0), "person", 2_000);
+    const c = watchHarm(watchHarm(NO_CASE, "person", 1_000), "person", 2_000);
     expect(watchCalms(c, 11_999)).toBe(c);
     const warned = watchCalms(c, 12_000);
     expect(warned.stage).toBe("warned");
     expect(watchCalms(warned, 21_999)).toBe(warned);
     expect(watchCalms(warned, 22_000)).toEqual(NO_CASE);
     expect(watchCalms(NO_CASE, 1e9)).toBe(NO_CASE);
+  });
+  test("a warning for a drawn weapon brings fire no nearer and hides no attack", () => {
+    const told = watchWarns(NO_CASE, 1_000);
+    expect(told).toMatchObject({ stage: "warned", harmMs: 0 });
+    // Long after it: still the first attack, which only warns.
+    const first = watchHarm(told, "person", 9_000);
+    expect(first).toEqual(watchHarm(NO_CASE, "person", 9_000));
+    expect(watchWarns(first, 9_500)).toBe(first);
+    expect(watchCalms(told, 11_000)).toEqual(NO_CASE);
   });
 });
 
