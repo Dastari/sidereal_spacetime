@@ -3954,8 +3954,9 @@ export default function App({
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
                   warning: () =>
-                    connection.current &&
-                    reactionWarning(connection.current.db),
+                    connection.current
+                      ? reactionWarning(connection.current.db)
+                      : undefined,
                   inventory: {
                     openOperation: (section, id) =>
                       openServicePanel("inventory-operations", { section, id }),
