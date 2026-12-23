@@ -64,7 +64,7 @@ export const CREW_FACE_MOODS: Readonly<Record<string, CrewFaceExpression>> = {
     iris: "open",
     brows: "raised",
     mouth: "smile",
-    under: "blush_strong",
+    under: "blush",
     over: "none",
   },
   worried: {
