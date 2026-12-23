@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -251,42 +251,26 @@ describe("crew voxel items r001", () => {
     ).toThrow(/unknown/);
   });
 
-  it("ships exported GLBs that match the manifest and the content data", () => {
+  it("ships only the effects and the armed clips, as the manifest says", () => {
     expect(manifest.contentSha256).toBe(
       createHash("sha256")
         .update(readFileSync(join(HERE, "crew-items-r001.json")))
         .digest("hex"),
     );
-    for (const item of CREW_ITEM_CATALOG.items) {
-      const entry = manifest.items.find(
-        (e: { id: string }) => e.id === item.id,
-      );
-      for (const lod of ["lod0", "lod1"] as const) {
-        const path = join(ASSETS, item.files[lod]);
-        expect(
-          createHash("sha256").update(readFileSync(path)).digest("hex"),
-        ).toBe(entry.files[lod].sha256);
-        const g = glbJson(path);
-        const names = new Set(g.nodes.map((n: { name: string }) => n.name));
-        expect(names.has(`item.${item.id}`)).toBe(true);
-        for (const socket of Object.keys(item.sockets))
-          expect(
-            names.has(`socket.${socket}`),
-            `${item.id} socket.${socket}`,
-          ).toBe(true);
-        for (const part of item.parts)
-          expect(names.has(`part.${part}`)).toBe(true);
-        expect(
-          (g.animations ?? []).map((a: { name: string }) => a.name).sort(),
-        ).toEqual(item.itemAnimations.map((a) => a.name).sort());
-        for (const m of g.materials) expect(m.name).toMatch(/^slot:[a-z_]+@/);
-      }
-      expect(entry.files.lod1.triangles).toBeLessThan(
-        entry.files.lod0.triangles,
-      );
+    expect(manifest.fx).toHaveLength(CREW_ITEM_FX.length);
+    for (const fx of CREW_ITEM_FX) {
+      const entry = manifest.fx.find((e: { id: string }) => e.id === fx.id);
+      expect(entry.file).toBe(fx.file);
+      expect(
+        createHash("sha256")
+          .update(readFileSync(join(ASSETS, fx.file)))
+          .digest("hex"),
+      ).toBe(entry.sha256);
     }
-    for (const fx of CREW_ITEM_FX)
-      expect(existsSync(join(ASSETS, fx.file))).toBe(true);
+    // The first item models went once every item had a new one.
+    expect(readdirSync(ASSETS).filter((f) => f.endsWith(".glb"))).toEqual([
+      "armed-actions.glb",
+    ]);
   });
 
   it("publishes a measured default hold on the CHAR-BODY v2 rig for every held item", () => {

@@ -5,10 +5,6 @@ import { Engine } from "@babylonjs/core/Engines/engine";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import {
-  verifiedCrewSourceBytes,
-  type VerifiedCrewSource,
-} from "./crew-asset-cache";
-import {
   FACE_DEFAULT_TINTS,
   composeFace,
   type FaceAtlas,
@@ -55,6 +51,7 @@ export function createVoxelFace(
   let texture: RawTexture | undefined;
   let lastKey = "";
   let uploads = 0;
+  let pixels: { size: number; rgba: Uint8Array } | undefined;
 
   const blinkSeq = () =>
     composer ? DEFAULT_BLINK : (atlas?.blink ?? DEFAULT_BLINK);
@@ -71,15 +68,15 @@ export function createVoxelFace(
     const key = JSON.stringify([s, tints, !!composer]);
     if (key === lastKey) return;
     lastKey = key;
-    const pixels = composer
+    const drawn = composer
       ? composer(s)
       : composeFace(atlas!, image!, s, tints);
     // RawTexture rows start at the bottom; the face canvas row 0 is the top.
-    const flipped = new Uint8Array(pixels.length);
-    const n = Math.round(Math.sqrt(pixels.length / 4));
+    const flipped = new Uint8Array(drawn.length);
+    const n = Math.round(Math.sqrt(drawn.length / 4));
     for (let r = 0; r < n; r++)
       flipped.set(
-        pixels.subarray(r * n * 4, (r + 1) * n * 4),
+        drawn.subarray(r * n * 4, (r + 1) * n * 4),
         (options.flipRows === false ? r : n - 1 - r) * n * 4,
       );
     if (!texture) {
@@ -98,6 +95,7 @@ export function createVoxelFace(
       material.albedoTexture = texture;
       material.albedoColor = Color3.White();
     } else texture.update(flipped);
+    pixels = { size: n, rgba: flipped };
     uploads++;
   };
 
@@ -185,6 +183,11 @@ export function createVoxelFace(
     get uploads() {
       return uploads;
     },
+    /** The face as last drawn, in the row order of its texture. Copy it from
+     * here: reading a texture back makes the page wait for the graphics card. */
+    get pixels() {
+      return pixels;
+    },
     dispose() {
       texture?.dispose();
       texture = undefined;
@@ -193,44 +196,6 @@ export function createVoxelFace(
 }
 
 /** Browser RGBA decode of a PNG (straight alpha, no colour conversion). */
-export async function loadVerifiedRgbaImage(
-  source: VerifiedCrewSource,
-): Promise<FaceAtlasImage> {
-  const bytes = verifiedCrewSourceBytes(source);
-  const bitmap = await createImageBitmap(
-    new Blob([Uint8Array.from(bytes).buffer], { type: "image/png" }),
-    {
-      premultiplyAlpha: "none",
-      colorSpaceConversion: "none",
-    },
-  );
-  try {
-    if (
-      !Number.isSafeInteger(bitmap.width) ||
-      !Number.isSafeInteger(bitmap.height) ||
-      bitmap.width <= 0 ||
-      bitmap.height <= 0 ||
-      bitmap.width > 8192 ||
-      bitmap.height > 8192
-    )
-      throw new Error("Operator face map dimensions unavailable");
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height),
-      ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Operator face map decoder unavailable");
-    ctx.drawImage(bitmap, 0, 0);
-    const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
-    if (data.length !== bitmap.width * bitmap.height * 4)
-      throw new Error("Operator face map pixels unavailable");
-    return {
-      width: bitmap.width,
-      height: bitmap.height,
-      data: new Uint8ClampedArray(data),
-    };
-  } finally {
-    bitmap.close();
-  }
-}
-
 export async function loadRgbaImage(url: string): Promise<FaceAtlasImage> {
   const blob = await (await fetch(url)).blob();
   const bitmap = await createImageBitmap(blob, {

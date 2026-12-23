@@ -79,6 +79,13 @@ export const visibleStationProjection = t.row("StationInView", {
   stage: t.string(),
   revision: t.u64(),
 });
+/** What the person may do on the station they are on. No row: a visitor. */
+export const ownStationRoleProjection = t.row("StationRole", {
+  characterId: t.string().primaryKey(),
+  stationId: t.string(),
+  /** staff: locks doors and closes gates. */
+  role: t.string(),
+});
 export const ownStationVisitProjection = t.row("StationVisitStatus", {
   characterId: t.string().primaryKey(),
   stationId: t.string(),

@@ -53,7 +53,7 @@ import {
   prefabBeamModel,
   type PrefabBeamModel,
 } from "@sidereal/sim/prefab-beam";
-import { createHitSurface } from "./hit-surface";
+import { createHitSurface, createWallQuery } from "./hit-surface";
 import { setMeshRole } from "./mesh-roles";
 
 /** Selection ids handed to the client are namespaced so they never collide with native parts. */
@@ -159,6 +159,7 @@ export function createPrefabBeamClip(
   };
   let designs: Map<string, string | null> | undefined;
   return Object.assign(clip, {
+    wall: createWallQuery(model),
     /** Face and material an accepted shot stopped at, read off the same structure. */
     surface: createHitSurface(model, (id) => {
       designs ??= new Map(
