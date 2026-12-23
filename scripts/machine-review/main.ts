@@ -4,6 +4,7 @@
  * ?fac=drydock&size=xl[&by=name]   the hardest recipe of a facility, for worst cases
  * ?line=running | dry | closed | broken | power[&open=glass][&card=oxide-1][&floor]
  *           the production line, a machine of it, or the card of one before it opens
+ * ?orders[=bastion-iron]  the window as the game opens it, with orders to give
  * ?page=cards | line | diagram     a page of the kit gallery
  * ?gallery=overlays/windows        a page inside the kit gallery
  * &art      pictures from MACHINE_ART (see vite.config.ts)
@@ -41,6 +42,8 @@ import {
   MACHINE_BENCHES,
   type MachineBenchId,
 } from "../../packages/canvas-ui/src/machines/samples";
+
+import { createOrdersDemo } from "./orders";
 
 const query = new URLSearchParams(location.search);
 let clock = 10_000;
@@ -204,8 +207,18 @@ const page = [...pages, graphPage].find((p) => p.id === pageId)?.create(ui);
 const gallery = query.has("gallery")
   ? createKitGallery(ui, () => {}, { initial: query.get("gallery") ?? "" })
   : undefined;
+const orders = query.has("orders")
+  ? createOrdersDemo(query.get("orders")!, () =>
+      query.has("clock") ? clock : Date.now(),
+    )
+  : undefined;
 ui.draw = () => {
   frame++;
+  if (orders) {
+    ui.ctx.fillStyle = "#0b1a30";
+    ui.ctx.fillRect(0, 0, ui.width, ui.height);
+    return orders.draw(ui);
+  }
   if (line) return drawLine();
   if (gallery) return gallery.draw();
   if (page) {

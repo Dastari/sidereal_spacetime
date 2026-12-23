@@ -25608,6 +25608,32 @@
     "icon": "/assets/crew/field-items-r001/icons/part_battery_cell.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_copper_cathode",
+    "name": "Part copper cathode",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_copper_cathode.glb",
+    "triangles": 1400,
+    "materials": ["slot:dark@orion", "slot:metal@orion", "slot:primary@orion"],
+    "icon": "/assets/crew/field-items-r001/icons/part_copper_cathode.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_copper_ore",
+    "name": "Part copper ore",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_copper_ore.glb",
+    "triangles": 1048,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_copper_ore.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_drone_frame",
     "name": "Part drone frame",
     "group": "Equipment",
@@ -25690,6 +25716,37 @@
       "slot:secondary@orion"
     ],
     "icon": "/assets/crew/field-items-r001/icons/part_microdrive.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_nickel_ingot",
+    "name": "Part nickel ingot",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_nickel_ingot.glb",
+    "triangles": 1196,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_nickel_ingot.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/part_nickel_ore",
+    "name": "Part nickel ore",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_nickel_ore.glb",
+    "triangles": 1636,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_nickel_ore.png"
   },
   {
     "id": "crew/field-items-r001/field/part_patch_kit",
@@ -32944,6 +33001,32 @@
     "category": "Factory machines",
     "path": "/assets/factory/industry/r004/smelter/federation-md.glb",
     "triangles": 6888,
+    "materials": [
+      "Active",
+      "Alarm",
+      "Brushed steel",
+      "Carbon",
+      "Copper",
+      "Enamel",
+      "Gunmetal",
+      "Hazard",
+      "Indigo",
+      "Marine",
+      "Output",
+      "Oxide",
+      "Plasma",
+      "Signal",
+      "Standby",
+      "Trim"
+    ]
+  },
+  {
+    "id": "factory/industry/r005/smelter/federation-sm",
+    "name": "Smelter · Small · Federation",
+    "group": "Interiors",
+    "category": "Factory machines",
+    "path": "/assets/factory/industry/r005/smelter/federation-sm.glb",
+    "triangles": 5676,
     "materials": [
       "Active",
       "Alarm",

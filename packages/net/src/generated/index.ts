@@ -58,6 +58,7 @@ import CancelMedkitUseReducer from "./cancel_medkit_use_reducer";
 import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
 import CancelStationBerthReducer from "./cancel_station_berth_reducer";
 import CaptureConstructionBlueprintReducer from "./capture_construction_blueprint_reducer";
+import ChangeFactoryOrderReducer from "./change_factory_order_reducer";
 import ChangeShipFlightFittingReducer from "./change_ship_flight_fitting_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
@@ -143,6 +144,7 @@ import OperatorRestoreSentinelReducer from "./operator_restore_sentinel_reducer"
 import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definitions_reducer";
 import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_reducer";
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
+import OperatorSetFactoryCratePolicyReducer from "./operator_set_factory_crate_policy_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
 import OperatorSetStarterPrefabReducer from "./operator_set_starter_prefab_reducer";
 import OperatorSetStationBerthClosedReducer from "./operator_set_station_berth_closed_reducer";
@@ -155,6 +157,7 @@ import OperatorSupplyFactoryLineReducer from "./operator_supply_factory_line_red
 import OperatorSupplyRepairBayReducer from "./operator_supply_repair_bay_reducer";
 import OperatorUpgradePrefabShipReducer from "./operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "./operator_wipe_player_ships_reducer";
+import OrderFactoryMachineReducer from "./order_factory_machine_reducer";
 import PickupGroundItemReducer from "./pickup_ground_item_reducer";
 import PlaceCargoContainerReducer from "./place_cargo_container_reducer";
 import PressShipButtonReducer from "./press_ship_button_reducer";
@@ -1592,6 +1595,7 @@ const reducersSchema = __reducers(
   __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
   __reducerSchema("cancel_station_berth", CancelStationBerthReducer),
   __reducerSchema("capture_construction_blueprint", CaptureConstructionBlueprintReducer),
+  __reducerSchema("change_factory_order", ChangeFactoryOrderReducer),
   __reducerSchema("change_ship_flight_fitting", ChangeShipFlightFittingReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
@@ -1677,6 +1681,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_resync_item_definitions", OperatorResyncItemDefinitionsReducer),
   __reducerSchema("operator_set_definition_grant", OperatorSetDefinitionGrantReducer),
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
+  __reducerSchema("operator_set_factory_crate_policy", OperatorSetFactoryCratePolicyReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),
   __reducerSchema("operator_set_starter_prefab", OperatorSetStarterPrefabReducer),
   __reducerSchema("operator_set_station_berth_closed", OperatorSetStationBerthClosedReducer),
@@ -1689,6 +1694,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_supply_repair_bay", OperatorSupplyRepairBayReducer),
   __reducerSchema("operator_upgrade_prefab_ship", OperatorUpgradePrefabShipReducer),
   __reducerSchema("operator_wipe_player_ships", OperatorWipePlayerShipsReducer),
+  __reducerSchema("order_factory_machine", OrderFactoryMachineReducer),
   __reducerSchema("pickup_ground_item", PickupGroundItemReducer),
   __reducerSchema("place_cargo_container", PlaceCargoContainerReducer),
   __reducerSchema("press_ship_button", PressShipButtonReducer),

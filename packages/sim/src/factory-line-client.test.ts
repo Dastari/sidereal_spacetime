@@ -37,6 +37,7 @@ function server() {
     ),
     savedMicros: START + BigInt(floor.state.tick) * TICK_MICROS,
     cratesJson: "{}",
+    mayOrder: true,
   });
   return { floor, row };
 }
