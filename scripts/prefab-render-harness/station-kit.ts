@@ -10,6 +10,7 @@ import { createPrefabShipView } from "@sidereal/render/prefab-ship";
 import { prefabEvaModel } from "@sidereal/sim/eva";
 import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
 import { hostedStation } from "@sidereal/sim/station-structure";
+import { stationSections } from "@sidereal/sim/station-sections";
 import {
   fanPlan,
   smallPlan,
@@ -117,7 +118,7 @@ interface Look {
   ships?: [prefab: string, berth: string][];
   /** Drones that stand in the arena, for the drone consoles. */
   standing?: number;
-  /** Rooms without power. */
+  /** Rooms without power; the whole power section of each goes dark. */
   dark?: string[];
 }
 
@@ -289,6 +290,11 @@ void (async () => {
       signs?.update(frame, 0, true);
       shops?.look(deck, people[0]!);
       view.setDark((dark = new Set(out)));
+      for (const [id, { rooms }] of stationSections(plan)?.sections ?? [])
+        view.materials.light(
+          id,
+          out.some((room) => rooms.includes(room)) ? "emergency" : "mains",
+        );
       consoles?.update(vessel, { standing, wave: 1 }, 0.1);
     }
     await stand(crew, (deck - 2) * plan.deckPitchM);

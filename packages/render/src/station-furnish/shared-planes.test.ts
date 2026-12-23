@@ -24,7 +24,7 @@ import {
 
 /** Two surfaces in one place show now one, now the other: they flicker (#768). */
 const folder = new URL(
-  "../../../../assets/runtime/station/furnish-r004/",
+  "../../../../assets/runtime/station/furnish-r005/",
   import.meta.url,
 );
 const kit = createStationKit(

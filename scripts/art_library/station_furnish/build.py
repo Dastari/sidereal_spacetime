@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
-import cargo, control, counters, displays, goods, green, habitat, living, machines, seating, security, works  # noqa: E402,E401,F401
+import cargo, control, counters, displays, goods, green, habitat, living, machines, seating, security, systems, works  # noqa: E402,E401,F401
 import pack  # noqa: E402
 from forms import FITTINGS  # noqa: E402
 from mathutils.geometry import tessellate_polygon  # noqa: E402
