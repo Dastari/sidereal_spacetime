@@ -197,6 +197,29 @@ export function chamberPull(
     f.out[1] * inward + f.along[1] * across,
   ];
 }
+/** Somebody who waits is held in front of the door until it opens, and in the chamber until it has
+ * shut, never faster than they are pulled in. Otherwise a ship that passes takes them along.
+ * Nothing when they have gone away. */
+export function chamberHold(
+  plan: StationPlan,
+  hatch: StationBerth,
+  at: StationPoint,
+  where: "outside" | "inside",
+): StationPoint | undefined {
+  const f = berthFrame(plan, hatch),
+    { side, out } = hatchOffsets(f, at),
+    { endM } = stationChamber(hatch.kind),
+    { sideM, outsideM, driftMs } = STATION_AIRLOCK;
+  if (Math.abs(side) > sideM + 1 || out < 0 || out > endM + outsideM + 1)
+    return;
+  const across = -2 * side,
+    outward = 2 * (endM + (where === "inside" ? -1 : 1) - out),
+    slower = Math.min(1, driftMs / (Math.hypot(across, outward) || 1));
+  return [
+    (f.out[0] * outward + f.along[0] * across) * slower,
+    (f.out[1] * outward + f.along[1] * across) * slower,
+  ];
+}
 /** A body this far from the outer door does not stop it (m). */
 const DOOR_CLEAR_M = 0.6;
 /** Nobody floats in the outer door, or in the chamber on their way out. */
