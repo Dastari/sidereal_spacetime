@@ -48,6 +48,8 @@ export type ArsenalPart = StudyPart & {
   highPack?: boolean;
   /** The faction whose people are issued it. It keeps that faction's colours on every wearer. */
   issue?: ShipThemeId;
+  /** The released piece whose model an issued piece is, for what is measured from the model. */
+  modelOf?: string;
   /** Where the faction's check pattern goes. */
   check?: CheckBand;
   /** Folder of its own for a model that changed after its catalogue was released, so that no
