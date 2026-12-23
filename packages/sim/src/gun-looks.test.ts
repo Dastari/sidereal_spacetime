@@ -18,9 +18,11 @@ it("draws every mark and every skin of a gun, always one that exists", () => {
   }
 });
 it("gives the same look for the same seed, own colours to crafted guns and nothing to other items", () => {
-  const roll = (source: "found" | "crafted", id = "revet-ballistic") =>
+  const roll = (source: "found" | "crafted" | "shop", id = "revet-ballistic") =>
     Array.from({ length: 40 }, (_, i) => rollGunLook(`s${i}`, id, source));
   expect(roll("found")).toEqual(roll("found"));
   expect(roll("crafted").every((l) => l.mark && !l.skin)).toBe(true);
+  // The shop window shows the usual look, so that is what the buyer gets.
+  expect(roll("shop").every((l) => !l.mark && !l.skin)).toBe(true);
   expect(roll("found", "medkit").every((l) => !l.mark && !l.skin)).toBe(true);
 });

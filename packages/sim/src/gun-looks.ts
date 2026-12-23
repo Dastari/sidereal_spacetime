@@ -10,7 +10,8 @@ import { createSeededPrng } from "./salvage";
 
 /**
  * The mark and skin of a new item. All four marks are equally likely. A found gun has its own colours or
- * those of a faction that carries it, equally likely; a crafted one has its own. Drawn from the item's seed
+ * those of a faction that carries it, equally likely; a crafted one has its own. A bought one looks as the
+ * shop window shows it: the usual look. Drawn from the item's seed
  * with a generator of its own, so that the stats of a seed stay what they are.
  */
 export function rollGunLook(
@@ -18,7 +19,7 @@ export function rollGunLook(
   definitionId: string,
   source: RollSource,
 ): GunLook {
-  if (!hasGunLooks(definitionId)) return PLAIN_LOOK;
+  if (source === "shop" || !hasGunLooks(definitionId)) return PLAIN_LOOK;
   const next = createSeededPrng(`${seed}\nlook`),
     pick = <T>(list: readonly T[]) => list[Math.floor(next() * list.length)];
   return {
