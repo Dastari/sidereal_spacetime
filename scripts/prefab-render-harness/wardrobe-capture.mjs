@@ -4,7 +4,7 @@
  *
  *   node scripts/prefab-render-harness/wardrobe-capture.mjs JOBS.json OUT [--port 5407] [--tile 360x560] [--backdrop r,g,b]
  *
- * JOBS: [{ name, body, wear: [inventory definition ids], hand?, hair?, views?: ["front"|"q"|"back"|"game"|"gameback"], poses?: [{ name, motion?, aim?, walk?, sprint?, visor?, ms?, view? }] }]
+ * JOBS: [{ name, body, wear: [inventory definition ids], hand?, hair?, views?: ["front"|"q"|"back"|"face"|"nape"|"game"|"gameback"], poses?: [{ name, motion?, aim?, walk?, sprint?, visor?, ms?, view? }] }]
  * Writes OUT/<name>_<view or pose>.png and OUT/metrics.json (triangles, draw calls, console problems).
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -27,6 +27,7 @@ const VIEWS = {
   backq: [Math.PI / 2 + 0.6, 1.36, 5.2, X, Y, 0.86],
   game: [-Math.PI / 4, 0.9553, 7.4, X, Y, 0.8],
   face: [-Math.PI / 2 + 0.7, 1.4, 2.1, X, Y, 1.42],
+  nape: [Math.PI / 2 + 0.7, 1.3, 2.1, X, Y, 1.42],
   gameback: [Math.PI * 0.75, 0.9553, 7.4, X, Y, 0.8],
 };
 const vite = await startHarness(PORT);

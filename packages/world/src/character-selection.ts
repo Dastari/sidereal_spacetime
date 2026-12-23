@@ -18,6 +18,7 @@ import * as inventory from "./inventory";
 import * as lifecycle from "./lifecycle";
 import { alignPilotLayout } from "./pilot-layout";
 import { giveStarterClothing } from "./personal-kit";
+import { moveWornNeckwear } from "./neckwear";
 import { isAwaitingShip } from "./ship-policy";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
 import { shipMotionOf } from "./ship-motion";
@@ -183,6 +184,8 @@ export function hydrateAndConnectCharacter(
     },
     { connected: target.connected },
   );
+  // First: nothing else may change the inventory while a worn item is in the wrong slot.
+  moveWornNeckwear(ctx, target.id);
   giveStarterClothing(ctx, target.id);
   if (isAwaitingShip(target)) {
     saveCharacter(ctx, { ...target, connected: true });

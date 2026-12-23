@@ -556,6 +556,7 @@ test("paper-doll backpack accepts contents while matching armor equips and unequ
     "legs",
     "uniform",
     "visor",
+    "neck",
     "chest",
     "back",
     "belt",

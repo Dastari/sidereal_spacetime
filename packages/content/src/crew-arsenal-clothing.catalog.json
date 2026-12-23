@@ -4563,7 +4563,7 @@
       }
     },
     "wear.bow.gala.common": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Gala neck bow Mk 1",
       "family": "gala",
       "set": "gala.common",
@@ -4589,7 +4589,7 @@
       }
     },
     "wear.bow.gala.rare": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Gala neck bow Mk 3",
       "family": "gala",
       "set": "gala.rare",
@@ -4616,7 +4616,7 @@
       }
     },
     "wear.bow.gala.superior": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Gala neck bow Mk 4",
       "family": "gala",
       "set": "gala.superior",
@@ -4644,7 +4644,7 @@
       }
     },
     "wear.bow.gala.uncommon": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Gala neck bow Mk 2",
       "family": "gala",
       "set": "gala.uncommon",
@@ -9558,10 +9558,10 @@
       "under": "uniform.undercity.uncommon"
     },
     "wear.neck.drifter.common": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Drifter neck cloth Mk 1",
       "family": "drifter",
-      "set": "drifter_neck.common",
+      "set": "drifter.common",
       "quality": "common",
       "weight": "cloth",
       "palette": {
@@ -9584,10 +9584,10 @@
       }
     },
     "wear.neck.drifter.rare": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Drifter neck cloth Mk 3",
       "family": "drifter",
-      "set": "drifter_neck.rare",
+      "set": "drifter.rare",
       "quality": "rare",
       "weight": "cloth",
       "palette": {
@@ -9611,10 +9611,10 @@
       }
     },
     "wear.neck.drifter.superior": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Drifter neck cloth Mk 4",
       "family": "drifter",
-      "set": "drifter_neck.superior",
+      "set": "drifter.superior",
       "quality": "superior",
       "weight": "cloth",
       "palette": {
@@ -9639,10 +9639,10 @@
       }
     },
     "wear.neck.drifter.uncommon": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Drifter neck cloth Mk 2",
       "family": "drifter",
-      "set": "drifter_neck.uncommon",
+      "set": "drifter.uncommon",
       "quality": "uncommon",
       "weight": "cloth",
       "palette": {
@@ -9666,10 +9666,10 @@
       }
     },
     "wear.scarf.layover.common": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Layover wrap scarf Mk 1",
       "family": "layover",
-      "set": "layover_neck.common",
+      "set": "layover.common",
       "quality": "common",
       "weight": "cloth",
       "palette": {
@@ -9692,10 +9692,10 @@
       }
     },
     "wear.scarf.layover.rare": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Layover wrap scarf Mk 3",
       "family": "layover",
-      "set": "layover_neck.rare",
+      "set": "layover.rare",
       "quality": "rare",
       "weight": "cloth",
       "palette": {
@@ -9720,10 +9720,10 @@
       }
     },
     "wear.scarf.layover.superior": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Layover wrap scarf Mk 4",
       "family": "layover",
-      "set": "layover_neck.superior",
+      "set": "layover.superior",
       "quality": "superior",
       "weight": "cloth",
       "palette": {
@@ -9749,10 +9749,10 @@
       }
     },
     "wear.scarf.layover.uncommon": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Layover wrap scarf Mk 2",
       "family": "layover",
-      "set": "layover_neck.uncommon",
+      "set": "layover.uncommon",
       "quality": "uncommon",
       "weight": "cloth",
       "palette": {
@@ -9777,7 +9777,7 @@
       }
     },
     "wear.shawl.homeport.common": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Homeport shawl Mk 1",
       "family": "homeport",
       "set": "homeport.common",
@@ -9803,7 +9803,7 @@
       }
     },
     "wear.shawl.homeport.rare": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Homeport shawl Mk 3",
       "family": "homeport",
       "set": "homeport.rare",
@@ -9832,7 +9832,7 @@
       }
     },
     "wear.shawl.homeport.superior": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Homeport shawl Mk 4",
       "family": "homeport",
       "set": "homeport.superior",
@@ -9862,7 +9862,7 @@
       }
     },
     "wear.shawl.homeport.uncommon": {
-      "slot": "helmet",
+      "slot": "neck",
       "label": "Homeport shawl Mk 2",
       "family": "homeport",
       "set": "homeport.uncommon",
