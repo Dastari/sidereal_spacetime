@@ -59,8 +59,26 @@ export class SignQuads {
       this.uvs2.push(x / 5.3, y / 5.3);
       this.colors.push(...color);
     });
-    this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    for (const [i, j] of [
+      [1, 2],
+      [2, 3],
+    ] as const) {
+      // A line folds over itself inside a sharp bend: that bit faces up too.
+      const folded = faces(corners[0]!, corners[i]!, corners[j]!, normal) < 0;
+      this.indices.push(base, base + (folded ? j : i), base + (folded ? i : j));
+    }
   }
+}
+
+/** Above zero if a, b, c run anticlockwise seen from where `n` points. */
+function faces(a: Vec3, b: Vec3, c: Vec3, n: Vec3) {
+  const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+    [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  return (
+    (uy * vz - uz * vy) * n[0] +
+    (uz * vx - ux * vz) * n[1] +
+    (ux * vy - uy * vx) * n[2]
+  );
 }
 
 /** A flat page to write on: its middle, and unit vectors to the right and up. */

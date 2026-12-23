@@ -62,7 +62,10 @@ export function ribbon(
       p[1] + m[1] * (offset - width / 2),
     ]);
   }
-  const uv = out.atlas.mark("solid");
+  // One point of the plain patch: there is no picture that could turn over.
+  const [u0, v0, u1, v1] = out.atlas.mark("solid"),
+    [u, v] = [(u0 + u1) / 2, (v0 + v1) / 2];
+  const uv = [u, v, u, v] as const;
   for (let i = 0; i + 1 < n; i++)
     out.quad(
       [

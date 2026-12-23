@@ -134,7 +134,7 @@ it("shows no print from behind, in any room, however the camera stands", () => {
       to: [-s * Math.cos(DOWN), Math.sin(DOWN), c * Math.cos(DOWN)],
     };
   });
-  const dot = (a: readonly number[], b: readonly number[]) =>
+  const dot = (a: ArrayLike<number>, b: ArrayLike<number>) =>
     a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
   const mirrored = new Set<string>(),
     lost = new Set<string>(),
