@@ -240,7 +240,7 @@ function fixture() {
 test("friendly fire: a crewmate on the same deck takes damage and dies at zero health", () => {
   const { db, ctx } = fixture();
   expect(characterTargets(ctx, { id: "pilot", shipId: "wren" })).toEqual([
-    { id: "mate", x: 0, y: 3 },
+    { id: "mate", x: 0, y: 3, topM: 1.75 },
   ]);
   const shooter = db.character.id.find("pilot");
   for (let i = 0; i < 6; i++)

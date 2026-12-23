@@ -203,6 +203,26 @@ export function clipAuthoredGeometry(
   return out;
 }
 
+/** Most tiles end exactly at their clip planes. Only the planes that take
+ * something away from the box of a placed piece are left, in the same frame. */
+export function cuttingPlanes(
+  piece: {
+    readonly boundsMin: readonly number[];
+    readonly boundsMax: readonly number[];
+  },
+  matrix: readonly (readonly number[])[],
+  planes: readonly ClipPlane[],
+) {
+  return planes.filter(([x, y, z, d]) => {
+    let nearest = x * matrix[0][3] + y * matrix[1][3] + z * matrix[2][3] + d;
+    for (let k = 0; k < 3; k++) {
+      const along = x * matrix[0][k] + y * matrix[1][k] + z * matrix[2][k];
+      nearest += along * (along > 0 ? piece.boundsMin : piece.boundsMax)[k];
+    }
+    return nearest < -1e-6 * Math.hypot(x, y, z);
+  });
+}
+
 /** Prefab +X fore/+Y port/+Z up planes into the standard ship-local renderer frame. */
 export function prefabClipPlanes(
   planes: readonly ClipPlane[],

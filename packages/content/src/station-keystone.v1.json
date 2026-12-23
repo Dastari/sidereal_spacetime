@@ -3670,7 +3670,7 @@
       "kind": "cover",
       "at": [125.0, 26.5],
       "rotationDeg": 0,
-      "size": [6, 1, 1],
+      "size": [6, 0.7, 1.1],
       "material": "metal"
     },
     {
@@ -3692,7 +3692,7 @@
       "kind": "cover",
       "at": [137.0, 38.5],
       "rotationDeg": 0,
-      "size": [6, 1, 1],
+      "size": [6, 0.7, 1.1],
       "material": "glass"
     },
     {
@@ -3714,7 +3714,7 @@
       "kind": "cover",
       "at": [153.5, 18.5],
       "rotationDeg": 0,
-      "size": [7, 1, 1],
+      "size": [7, 0.7, 1.1],
       "material": "metal"
     },
     {
@@ -3747,7 +3747,7 @@
       "kind": "cover",
       "at": [141.0, 45.5],
       "rotationDeg": 0,
-      "size": [6, 1, 1],
+      "size": [6, 0.7, 1.1],
       "material": "metal"
     },
     {

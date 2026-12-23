@@ -2,7 +2,9 @@
  * furnishing. The mask has its own colour target, independent of the scene's
  * WebGPU pre-pass attachments. No extra passes while inactive. */
 import type { Scene } from "@babylonjs/core/scene";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import "@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration";
+import "@babylonjs/core/Shaders/ShadersInclude/bonesVertex";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -10,10 +12,17 @@ import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 
+// People are drawn with a skeleton, and their outline follows it.
 const vertexSource = `precision highp float;
 attribute vec3 position;
-uniform mat4 worldViewProjection;
-void main() { gl_Position = worldViewProjection * vec4(position, 1.0); }`;
+#include<bonesDeclaration>
+uniform mat4 world;
+uniform mat4 viewProjection;
+void main() {
+  mat4 finalWorld = world;
+#include<bonesVertex>
+  gl_Position = viewProjection * finalWorld * vec4(position, 1.0);
+}`;
 const fragmentSource = `precision highp float;
 void main() { gl_FragColor = vec4(1.0); }`;
 
@@ -69,10 +78,10 @@ export function createObjectOutline(scene: Scene) {
     "object-outline-selected",
     scene,
     { vertexSource, fragmentSource },
-    { attributes: ["position"], uniforms: ["worldViewProjection"] },
+    { attributes: ["position"], uniforms: ["world", "viewProjection"] },
   );
   material.backFaceCulling = false;
-  let selected: Mesh | undefined;
+  let selected: readonly Mesh[] = [];
   let preview: readonly Mesh[] | undefined;
   let meshes: readonly Mesh[] = [];
   let valid = true;
@@ -131,7 +140,7 @@ export function createObjectOutline(scene: Scene) {
   });
   function sync() {
     for (const mesh of meshes) mask.setMaterialForRendering(mesh);
-    meshes = preview ?? (selected ? [selected] : []);
+    meshes = preview ?? selected;
     mask.renderList = [...meshes];
     if (!active()) return detach();
     for (const mesh of meshes) mask.setMaterialForRendering(mesh, material);
@@ -139,9 +148,15 @@ export function createObjectOutline(scene: Scene) {
       scene.customRenderTargets.push(mask);
   }
   return {
-    select(mesh?: Mesh) {
-      if (mesh === selected) return;
-      selected = mesh;
+    /** One mesh, or all the meshes of one thing. */
+    select(mesh?: Mesh | readonly Mesh[]) {
+      const next = !mesh ? [] : mesh instanceof Mesh ? [mesh] : mesh;
+      if (
+        next.length === selected.length &&
+        next.every((part, i) => part === selected[i])
+      )
+        return;
+      selected = next;
       if (!preview) sync();
     },
     preview(parts?: readonly Mesh[], allowed = true) {
@@ -158,7 +173,7 @@ export function createObjectOutline(scene: Scene) {
       return active();
     },
     dispose() {
-      selected = undefined;
+      selected = [];
       preview = undefined;
       sync();
       detach();

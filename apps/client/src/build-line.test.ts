@@ -174,17 +174,29 @@ function setup(ingots = 30) {
 it("plans a crate and a belt, and sends exactly that", async () => {
   const t = setup();
   t.paint().get("build-tool-crate")!.run();
-  t.events.get("keydown")!({
-    code: "KeyR",
-    stopImmediatePropagation() {},
-    preventDefault() {},
-  });
   t.point("pointermove", 2.1, 2.2);
   expect(t.said()).toContain("Choose a place");
   // It shows under the pointer before anything is chosen.
   expect(t.planLine.mock.lastCall![0]!.add.stores).toMatchObject([
     { x: 2, y: 2, turns: 1 },
   ]);
+  // It lies along the wing by itself, and turns from there.
+  for (const [shiftKey, turns] of [
+    [false, 2],
+    [true, 1],
+  ] as const) {
+    t.events.get("keydown")!({
+      code: "KeyR",
+      shiftKey,
+      stopImmediatePropagation() {},
+      preventDefault() {},
+    });
+    t.paint();
+    expect(t.planLine.mock.lastCall![0]!.add.stores[0]!.turns).toBe(turns);
+  }
+  // Beside the room nothing is wrong with the plan.
+  t.point("pointermove", -5, 2.2);
+  expect(t.said()).toContain("Choose a place");
   t.drag([2.1, 2.2]);
   t.paint().get("build-tool-belt")!.run();
   t.drag([1.5, 2.5], [1.5, 4.5]);

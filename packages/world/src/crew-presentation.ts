@@ -1,7 +1,9 @@
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
+import { HAND_LOOK } from "@sidereal/content/gun-looks";
 import { itemDefinitions } from "./item-definitions";
+import { itemLookKey } from "./gun-looks";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
@@ -18,7 +20,8 @@ export const crewPresentationProjection = t.row("CrewPresentation", {
   deckId: t.string(),
   /** The server-validated cosmetic appearance document (enumerated fields and palette colours). */
   appearanceJson: t.string(),
-  /** Equipped visual slots as `{ slot: definitionId }`; catalogue ids only, never item UUIDs. */
+  /** Equipped visual slots as `{ slot: definitionId }`, and the look of the gun in the hand as
+   * `hand:look`; catalogue ids only, never item UUIDs. */
   equipmentJson: t.string(),
   dead: t.bool(),
   seated: t.bool(),
@@ -42,13 +45,17 @@ export function visibleEquipment(
     id: string;
     definitionId: string;
   }) => InventoryDefinition | undefined,
+  db: Parameters<typeof itemLookKey>[0],
 ) {
   const out: Record<string, string> = {};
   for (const item of items) {
     if (!item.equipmentSlot) continue;
     const definition = definitionOf(item);
-    if (definition?.equipSlot === item.equipmentSlot)
+    if (definition?.equipSlot === item.equipmentSlot) {
       out[item.equipmentSlot] = definition.id;
+      const look = item.equipmentSlot === "hand" && itemLookKey(db, item);
+      if (look) out[HAND_LOOK] = look;
+    }
   }
   return out;
 }
@@ -86,6 +93,7 @@ export function visibleCrewPresentation(ctx: Context) {
         visibleEquipment(
           ctx.db.inventoryItem.by_character.filter(body.id),
           defs.find,
+          ctx.db,
         ),
       ),
       dead,

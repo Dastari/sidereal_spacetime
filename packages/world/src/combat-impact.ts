@@ -93,6 +93,8 @@ export function resolveShotImpact(
     angle,
     structure.distanceM,
     characterTargets(ctx, actor),
+    undefined,
+    slope,
   );
   const drone = droneInRay(
     ctx,

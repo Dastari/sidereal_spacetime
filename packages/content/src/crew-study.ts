@@ -5,6 +5,8 @@ import anims from "./crew-anims.catalog.json";
 import guns from "./military-guns.catalog.json";
 import guns2 from "./military-guns-r002.catalog.json";
 import legends from "./legendary-guns.catalog.json";
+import looks from "./gun-looks.catalog.json";
+import { PLAIN_MARK, readGunLook } from "./gun-looks";
 import uniques from "./faction-uniques.catalog.json";
 import type { WeaponLights } from "./weapon-lights";
 import evaPack from "./crew-eva-pack.catalog.json";
@@ -172,13 +174,22 @@ const GUN_CATALOGS: readonly {
   revision: string;
   items: Record<string, { files: Record<string, StudyFile> }>;
 }[] = [guns, guns2, legends, uniques];
-const GUN_FILES = new Map(
-  GUN_CATALOGS.flatMap(({ revision, items }) =>
+const LOOK_MODELS: Readonly<
+  Record<string, Readonly<Record<string, Record<string, StudyFile>>>>
+> = looks.models;
+const LOOK_SKINS: Readonly<Record<string, Readonly<Record<string, string>>>> =
+  looks.skins;
+const GUN_FILES = new Map([
+  ...Object.values(LOOK_MODELS)
+    .flatMap((marks) => Object.values(marks))
+    .flatMap((files) => Object.values(files))
+    .map((f) => [f.file, looks.revision] as const),
+  ...GUN_CATALOGS.flatMap(({ revision, items }) =>
     Object.values(items).flatMap(({ files }) =>
       Object.values(files).map((f) => [f.file, revision] as const),
     ),
   ),
-);
+]);
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
 export const crewStudyUrl = (file: string) => {
   const pack = arsenalPackUrl(file);
@@ -215,6 +226,37 @@ export function flightlineUrl(file: string) {
 /** Catalogue key of a crew item's model. */
 export const studyItemKey = (crewItemId: string) =>
   `item.${crewItemId === "medkit" ? "med_kit" : crewItemId.replace(/-/g, "_")}`;
+const looked = new Map<string, StudyItem>();
+/** The model and colours of a crew item in the look it has (`gun-looks.ts`). */
+export function crewStudyItem(item: {
+  id: string;
+  look?: string;
+}): StudyItem | undefined {
+  const key = studyItemKey(item.id),
+    plain = CREW_STUDY.items[key];
+  if (!plain || !item.look) return plain;
+  const name = `${key}~${item.look}`;
+  let found = looked.get(name);
+  if (!found) {
+    const { mark, skin } = readGunLook(item.look),
+      files = mark === PLAIN_MARK ? undefined : LOOK_MODELS[key]?.[mark],
+      paint = LOOK_SKINS[skin];
+    found = {
+      ...plain,
+      files: files ?? plain.files,
+      palette: { ...plain.palette, ...paint },
+      // Whoever carries it, a faction's gun keeps the colours of that faction.
+      ownColours: plain.ownColours || !!paint,
+    };
+    looked.set(name, found);
+  }
+  return found;
+}
+/** The bag picture of a gun with a look. */
+export const gunLookIconUrl = (item: { id: string; look: string }) => {
+  const { mark, skin } = readGunLook(item.look);
+  return `/assets/crew/${looks.revision}/icons/${item.id}.mk${mark}${skin && `.${skin}`}.webp`;
+};
 export type StudyPartRequest = { id: string; regions?: string[] };
 
 export function crewStudyPartFile(

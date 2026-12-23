@@ -1,3 +1,4 @@
+import { mainLines } from "./station-sign-rules";
 import type {
   StationAccess,
   StationBerth,
@@ -995,7 +996,7 @@ export function stationFloorLines(plan: StationPlan): {
         y >= y0 &&
         y <= y1,
     );
-  const drafts = plan.routes.map((route) => {
+  const routes = plan.routes.map((route) => {
     const wing = route.wing ?? plan.wings[0].id;
     const area = new Map(plan.rooms.map((r) => [r.id, r.district]));
     const home = (p: StationPoint) =>
@@ -1011,8 +1012,13 @@ export function stationFloorLines(plan: StationPlan): {
     const [first, last] = [home(route.points[0]), home(route.points.at(-1)!)];
     const points = route.points.map(([x, y]): StationPoint => [x, y]);
     if (first && !last) points.reverse();
-    return { ...route, wing, points, oneWay: first !== last };
+    return { ...route, wing, points, oneWay: first !== last, home };
   });
+  const drafts = mainLines(
+    routes,
+    plan.districts.find((d) => d.id === "atrium")?.id,
+    ({ home }, p) => home(p),
+  );
   // 1. Lines that share a corridor lie next to each other at one pitch.
   type Run = {
     draft: number;

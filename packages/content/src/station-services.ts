@@ -1,4 +1,5 @@
 import keystone from "./station-keystone-services.v1.json";
+import keystonePlan from "./station-keystone.v1.json";
 import type { StationFixture, StationPlan, StationPoint } from "./station-plan";
 
 /**
@@ -40,6 +41,26 @@ export interface StationEquipment {
   board: string;
   /** Behind the breaker of this section instead of straight on the board. */
   section?: string;
+  /** Stands on this turret arm outside the hull, and in no room. */
+  arm?: string;
+}
+/** What stands on a turret arm of the plan (`outside`, kind "turret"). Only which
+ * component stands where: what it looks like is not said here. */
+export interface StationArm {
+  /** The plan's id of the arm. */
+  id: string;
+  wing: string;
+  deck: number;
+  /** Board that feeds everything on it. */
+  board: string;
+  mounts: {
+    id: string;
+    /** Weapon or magazine of the ship component catalogue. */
+    component: string;
+    name: string;
+    /** Metres to the right and ahead of the middle, looking the way it aims. */
+    at: StationPoint;
+  }[];
 }
 /** A switchboard or a junction in the layer under the floor. */
 export interface StationServiceNode {
@@ -75,9 +96,71 @@ export interface StationServices {
   roomLoadKw: Record<string, number>;
   /** Switch panels: plan fixtures of kind "power-console". */
   consoles: StationFixture[];
+  /** Turret arms. Their mounts and lines are in `equipment` and `routes` too. */
+  arms?: StationArm[];
 }
 
-export const KEYSTONE_SERVICES = keystone as unknown as StationServices;
+/** The lists with everything on the turret arms, and its lines, in them. */
+export function withStationArms(
+  plan: Pick<StationPlan, "outside" | "wings">,
+  services: StationServices,
+): StationServices {
+  const equipment: StationEquipment[] = [],
+    routes: StationServiceRoute[] = [];
+  for (const arm of services.arms ?? []) {
+    const place = plan.outside?.find(({ id }) => id === arm.id),
+      wing = plan.wings.find(({ id }) => id === arm.wing);
+    if (!place || !wing) continue; // stationServicesErrors says so.
+    const aim = ((place.rotationDeg ?? 0) * Math.PI) / 180,
+      turn = (-wing.angleDeg * Math.PI) / 180;
+    for (const { at, ...mount } of arm.mounts) {
+      const [side, out] = at,
+        x =
+          place.at[0] +
+          side * Math.sin(aim) +
+          out * Math.cos(aim) -
+          wing.origin[0],
+        y =
+          place.at[1] -
+          side * Math.cos(aim) +
+          out * Math.sin(aim) -
+          wing.origin[1];
+      equipment.push({
+        ...mount,
+        wing: arm.wing,
+        deck: arm.deck,
+        room: "",
+        mount: "roof",
+        at: [
+          x * Math.cos(turn) - y * Math.sin(turn),
+          x * Math.sin(turn) + y * Math.cos(turn),
+        ],
+        quarterTurns: 0,
+        size: [0, 0, 0],
+        board: arm.board,
+        arm: arm.id,
+      });
+      // A large laser draws more than the smallest trunk carries.
+      routes.push({
+        id: `power:${arm.board}:${mount.id}`,
+        channel: "power",
+        from: arm.board,
+        to: mount.id,
+        trunk: "MD",
+      });
+    }
+  }
+  return {
+    ...services,
+    equipment: [...services.equipment, ...equipment],
+    routes: [...services.routes, ...routes],
+  };
+}
+
+export const KEYSTONE_SERVICES = withStationArms(
+  keystonePlan as unknown as StationPlan,
+  keystone as unknown as StationServices,
+);
 const ALL = [KEYSTONE_SERVICES];
 
 export const stationServicesOf = (planId: string, planRevision: number) =>
@@ -105,6 +188,8 @@ export const stationServiceFixtures = (
   ...services.consoles,
 ];
 
+/** Radius of the platform at the end of a turret arm, metres. */
+export const STATION_ARM_HEAD_M = 4.6;
 const isServiceFixture = (kind: string) =>
   kind === "power-console" || kind.startsWith("equipment:");
 const duplicates = (ids: readonly string[]) =>
@@ -149,9 +234,19 @@ export function stationServicesErrors(
       errors.push(`${id} has no switchboard`);
     if (!(breakerKw > 0)) errors.push(`${id} has no breaker rating`);
   }
+  for (const { id, wing, board, mounts } of services.arms ?? []) {
+    if (!plan.outside?.some((o) => o.id === id && o.kind === "turret"))
+      errors.push(`the plan has no turret arm ${id}`);
+    if (!plan.wings.some((w) => w.id === wing))
+      errors.push(`${id} is on a missing wing`);
+    if (!nodes.has(board)) errors.push(`${id} is on a missing board`);
+    for (const mount of mounts)
+      if (Math.hypot(...mount.at) > STATION_ARM_HEAD_M)
+        errors.push(`${mount.id} is beside ${id}`);
+  }
   for (const item of [
     ...services.nodes,
-    ...services.equipment,
+    ...services.equipment.filter(({ arm }) => !arm),
     ...services.consoles,
   ]) {
     const room = rooms.get(item.room);

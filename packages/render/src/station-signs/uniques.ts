@@ -1,9 +1,8 @@
 import { publicFactionName } from "@sidereal/content/faction-emblems";
 import { signTextScale } from "@sidereal/content/station-sign-text";
-import type { StationFacing } from "@sidereal/content/station-wayfinding";
 import type { UniquesRack } from "@sidereal/sim/station-armoury";
 import { FACTION_SIGNS } from "./faction-marks";
-import { board, boardFacings } from "./overhead";
+import { board, frontFacing } from "./overhead";
 import { signColor, type SignQuads } from "./quads";
 
 const WIDTH_M = 1.88,
@@ -23,9 +22,7 @@ export function uniquesSign(
   out: SignQuads,
   { piece, faction }: UniquesRack,
   floorZ: number,
-  view: StationFacing,
 ) {
-  if (!boardFacings(piece.rotationDeg, view).includes(view)) return;
   const turn = (piece.rotationDeg * Math.PI) / 180;
   const known = faction && FACTION_SIGNS[faction],
     sign = known?.secret ? undefined : known,
@@ -39,7 +36,7 @@ export function uniquesSign(
     floorZ + BOTTOM_M,
     WIDTH_M,
     HEIGHT_M,
-    view,
+    frontFacing(piece.rotationDeg),
     color,
     LEAN,
   );

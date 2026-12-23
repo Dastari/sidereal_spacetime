@@ -41,6 +41,7 @@ import { loadProgress } from "../load-progress";
 import { setMeshRole } from "../mesh-roles";
 import { createStationGeometry } from "./geometry";
 import { castStationCursor, stationCursorBodies } from "./cursor";
+import { createStationThings, type StationThingLook } from "./things";
 import { stationWallIsLow } from "./layout";
 import type { StationKitPaint } from "../station-kit/paints";
 import { createStationGlow } from "./glow-cards";
@@ -117,6 +118,8 @@ export function createStationView(
   input: StationInput,
   options: {
     pieces?: Partial<StationPieceSet>;
+    /** All of them, also those that other parts of the station draw. */
+    allPieces?: StationPieceSet;
     paintSets?: readonly StationKitPaint[];
     /** Live doors and links; until the ways lane brings them, people open doors. */
     passages?: (people: readonly StationPerson[]) => StationPassages;
@@ -292,9 +295,45 @@ export function createStationView(
         key: string;
         rooms: ReadonlySet<string>;
         bodies: ReturnType<typeof stationCursorBodies>;
+        /** Without the furniture. */
+        walls: ReturnType<typeof stationCursorBodies>;
       }
     | undefined;
   let looked: Pick<StationViewFrame, "player" | "toCamera"> | undefined;
+  const things = createStationThings(station, options.allPieces ?? pieces);
+  const pointedAt = (deckNumber: number) => {
+    const key = `${deckNumber}:${doorKey()}`;
+    if (pointed?.key !== key || pointed.rooms !== visible) {
+      const bodies = stationCursorBodies(
+        station,
+        deckNumber,
+        passages,
+        visible,
+      );
+      pointed = {
+        key,
+        rooms: visible,
+        bodies,
+        walls: bodies.filter(({ wall }) => wall),
+      };
+    }
+    return pointed;
+  };
+  /** A ray of the render world in the frame of a deck. */
+  function rayOnDeck(
+    shipRoot: TransformNode,
+    elevation: number,
+    origin: Vector3,
+    direction: Vector3,
+  ) {
+    shipRoot.computeWorldMatrix(true).invertToRef(inverse);
+    Vector3.TransformCoordinatesToRef(origin, inverse, from);
+    Vector3.TransformNormalToRef(direction, inverse, along);
+    return {
+      from: [from.x, -from.z, from.y - elevation],
+      along: [along.x, -along.z, along.y],
+    } as const;
+  }
   /** Faces for hits, per deck, with every door shut: a shot that passed an open
    * door does not end in it, and one that ended in it was stopped by it. */
   const surfaces = new Map<number, HitSurfaceQuery | undefined>();
@@ -323,6 +362,13 @@ export function createStationView(
     return query;
   };
   const doorKey = () => [...passages.doors].sort().join();
+  const thingLook = (): StationThingLook | undefined =>
+    looked && {
+      rooms: visible,
+      player: looked.player,
+      toCamera: looked.toCamera,
+      open: passages.doors,
+    };
   let walk: {
     key: string;
     extra?: StationPassages["extra"];
@@ -499,24 +545,56 @@ export function createStationView(
     ) {
       const elevation = station.decks.get(deckNumber)?.elevationM;
       if (elevation === undefined || !looked) return undefined;
-      const key = `${deckNumber}:${doorKey()}`;
-      if (pointed?.key !== key || pointed.rooms !== visible)
-        pointed = {
-          key,
-          rooms: visible,
-          bodies: stationCursorBodies(station, deckNumber, passages, visible),
-        };
-      shipRoot.computeWorldMatrix(true).invertToRef(inverse);
-      Vector3.TransformCoordinatesToRef(origin, inverse, from);
-      Vector3.TransformNormalToRef(direction, inverse, along);
+      const { bodies } = pointedAt(deckNumber),
+        ray = rayOnDeck(shipRoot, elevation, origin, direction);
       return castStationCursor(
-        pointed.bodies,
-        [from.x, -from.z, from.y - elevation],
-        [along.x, -along.z, along.y],
+        bodies,
+        ray.from,
+        ray.along,
         looked.player,
         looked.toCamera,
       );
     },
+    /** What stands under the cursor, for a look at it, and how far the walls
+     * let the eye go. Render-world in, `direction` of length one. */
+    thingAt(
+      shipRoot: TransformNode,
+      deckNumber: number,
+      origin: Vector3,
+      direction: Vector3,
+    ) {
+      const elevation = station.decks.get(deckNumber)?.elevationM;
+      if (elevation === undefined || !looked) return undefined;
+      const { walls } = pointedAt(deckNumber),
+        { from, along } = rayOnDeck(shipRoot, elevation, origin, direction),
+        { player, toCamera } = looked,
+        limit =
+          castStationCursor(walls, from, along, player, toCamera) ?? Infinity;
+      return {
+        deck: deckNumber,
+        elevationM: elevation,
+        from,
+        along,
+        limit,
+        hit: things.pick(from, along, thingLook()!, limit),
+      };
+    },
+    /** A thing that can be seen now, how it looks and where it stands. */
+    thing(id: string) {
+      const thing = things.find(id),
+        look = thingLook(),
+        shape = thing && look && things.shown(thing, look);
+      if (!shape) return undefined;
+      const { deck } = station.rooms.get(thing.rooms[0]!)!;
+      return {
+        thing,
+        shape,
+        elevationM: station.decks.get(deck)!.elevationM,
+      };
+    },
+    /** A few milliseconds of the first look at new rooms; true when done. */
+    thingsReady: (budgetMs: number) => things.prepare(visible, budgetMs),
+    thingStats: things.stats,
     /** Level distance to the next wall or door on a deck, for loose pieces. */
     wall(deckNumber: number, ...way: Parameters<WallQuery>) {
       surfaceOf(deckNumber);

@@ -332,7 +332,11 @@ export function openBuildLineService(
         belts: others.reduce((n, { layout }) => n + layout.pieces.length, 0),
       },
     });
-    if (place?.room.id !== room.id) edits = [];
+    if (place?.room.id !== room.id) {
+      edits = [];
+      // Machines begin with their belts along the room, not into its walls.
+      turns = room.y1 - room.y0 > room.x1 - room.x0 ? 1 : 0;
+    }
     if (mine)
       fits.set(
         room.id,
@@ -361,6 +365,8 @@ export function openBuildLineService(
   /** What a press at the pointer would do. */
   function hovered(now: Place, layout: FactoryLayout): BuildEdit | undefined {
     if (!pointer) return undefined;
+    // Beside the room it only means something while a belt is drawn.
+    if (!pressed && !inBox(now.room, ...pointer)) return undefined;
     const at = lineAt(now, pointer);
     const [x, y] = cell(at);
     if (tool === "take")
@@ -485,6 +491,7 @@ export function openBuildLineService(
         price: "",
         metal: "",
         planned: false,
+        plan: "",
         canBuild: false,
       };
     }
@@ -532,6 +539,7 @@ export function openBuildLineService(
       metal: price.metal,
       short: !!price.missing,
       planned: edits.length > 0,
+      plan: JSON.stringify([now.room.id, now.seenJson, edits]),
       canBuild: edits.length > 0 && !price.missing && !refused,
     };
   }

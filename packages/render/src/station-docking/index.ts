@@ -1,6 +1,6 @@
 /**
  * What ships see of a station's docks (issue #490): rows of lamps to the large cargo bays, status lamps
- * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, and placeholders for guns and shield pylons. Everything is
+ * in the frame of every berth, gates, hold rings, berth numbers, collars, clamps, force curtains, the guns on their arms, and placeholders for shield pylons. Everything is
  * placed from the station plan. Rules for signals and brightness: `@sidereal/sim/station-lanes`.
  */
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
@@ -47,8 +47,13 @@ import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
+import type { StationMounts } from "../ship-activation";
+import type { StationField } from "../ship-shield-wave";
+import { STATION_ARM_TOP_M, stationGunOrigins } from "../station-gun-origins";
+import { stationShieldFields } from "../station-shield-field";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
+import { createStationGuns } from "./guns";
 import { CODE_FONT_PX, CODE_ROW_PX, stationRoofCodes } from "./roof-codes";
 import { solidBuilder, solidMaterial } from "./solids";
 
@@ -394,19 +399,16 @@ function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
         dx / l,
         dy / l,
       ]);
-      s.drum([x, y, -2], 4.6, 4, DARK, 16, 4.2);
-      s.drum([x, y, 2], 3.4, 1.8, STEEL, 16, 2.6);
-      for (const side of [-1, 1])
-        s.box(
-          [
-            x + dir[0] * 4.5 - dir[1] * 1.1 * side,
-            y + dir[1] * 4.5 + dir[0] * 1.1 * side,
-            2.4,
-          ],
-          [7, 0.7, 0.7],
-          PALE,
-          dir,
-        );
+      // The platform; its guns are in guns.ts.
+      s.drum([x, y, -2], 5.4, STATION_ARM_TOP_M + 1.2, DARK, 8);
+      s.drum([x, y, STATION_ARM_TOP_M - 0.8], 5.6, 0.8, PALE, 8, 5.4);
+      s.drum([x, y, STATION_ARM_TOP_M - 0.1], 4.9, 0.1, STEEL, 8);
+      s.box(
+        [x + dir[0] * 4.2, y + dir[1] * 4.2, STATION_ARM_TOP_M],
+        [0.5, 2.6, 0.06],
+        YELLOW,
+        dir,
+      );
     } else if (item.kind === "shield-pylon") {
       s.drum([x, y, -3], 2.6, 3, DARK, 12, 1.8);
       s.drum([x, y, 0], 1.2, PYLON_M, STEEL, 12, 0.9);
@@ -705,6 +707,7 @@ function createStation(scene: Scene, plan: StationPlan) {
   const solids = placeSolids(plan, scene, outside);
   const numbers = createNumbers(plan, scene, outside);
   const cargo = createStationCargo(scene, root);
+  const guns = createStationGuns(scene, root, plan);
   const collars = new Map(
     shipBerths(plan)
       .filter(({ kind }) => !berthOpensToSpace(kind))
@@ -740,6 +743,7 @@ function createStation(scene: Scene, plan: StationPlan) {
   return {
     root,
     plan,
+    guns,
     /** True when draws were added or removed. */
     update(
       state: StationDockingState,
@@ -785,6 +789,7 @@ function createStation(scene: Scene, plan: StationPlan) {
         glow.set(light.quad, color, seen ? level * light.gain : 0);
       }
       glow.flush();
+      if (guns.update(seconds, reduced)) changed = true;
       if (
         cargo.update(
           plan,
@@ -827,6 +832,7 @@ function createStation(scene: Scene, plan: StationPlan) {
       for (const collar of collars.values()) collar.dispose();
       numbers?.dispose();
       cargo.dispose();
+      guns.dispose();
       glow.dispose();
       solids.mesh.dispose();
       solids.material.dispose();
@@ -838,7 +844,9 @@ function createStation(scene: Scene, plan: StationPlan) {
 
 /** Keeps the docks of the station near the viewer in the space scene. */
 export function createStationDockingView(scene: Scene) {
-  let station: ReturnType<typeof createStation> | undefined;
+  let station: ReturnType<typeof createStation> | undefined,
+    stationId = "",
+    clock = 0;
   return {
     /** `origin` is the world point at the scene's origin. True when draws were added or removed. */
     update(
@@ -859,6 +867,8 @@ export function createStationDockingView(scene: Scene) {
         changed = true;
       }
       if (!near) return changed;
+      stationId = state.stationId;
+      clock = seconds;
       if (!station) {
         station = createStation(scene, state.plan);
         changed = true;
@@ -872,6 +882,24 @@ export function createStationDockingView(scene: Scene) {
       return station.update(state, seconds, reducedMotion, sight) || changed;
     },
     levels: () => station?.levels() ?? [],
+    /** For shield impacts: `station:<id>/<wing>`, while the station is drawn. */
+    field(id: string): StationField | undefined {
+      if (!station || !id.startsWith(`station:${stationId}/`)) return;
+      const field = stationShieldFields(station.plan).get(
+        id.slice(id.indexOf("/") + 1),
+      );
+      return field && { root: station.root, field };
+    },
+    /** For shots of `station:<id>`, while the station is drawn. */
+    mounts(id: string): StationMounts | undefined {
+      if (!station || id !== `station:${stationId}`) return;
+      const { root, plan, guns } = station;
+      return {
+        root,
+        mounts: stationGunOrigins(plan),
+        activeMounts: (_, headings) => guns.aim(headings, clock),
+      };
+    },
     dispose() {
       station?.dispose();
       station = undefined;

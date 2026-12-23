@@ -76,7 +76,10 @@ def _(p):
                 p.tube("primary", [(x * 0.5, y * 0.5, 0.05), (x, y, z)], 0.006, 3, caps=False)
             for k in range(5):
                 b = tau * k / 5 + a
-                p.face("emit_a", [(x, y, z), (x + 0.055 * cos(b - 0.45), y + 0.055 * sin(b - 0.45), z + 0.022), (x + 0.075 * cos(b), y + 0.075 * sin(b), z + 0.015), (x + 0.055 * cos(b + 0.45), y + 0.055 * sin(b + 0.45), z + 0.022)])
+                petal = [(x, y, z), (x + 0.055 * cos(b - 0.45), y + 0.055 * sin(b - 0.45), z + 0.022), (x + 0.075 * cos(b), y + 0.075 * sin(b), z + 0.015), (x + 0.055 * cos(b + 0.45), y + 0.055 * sin(b + 0.45), z + 0.022)]
+                for half in ((petal[0], petal[1], petal[2]), (petal[0], petal[2], petal[3])):
+                    p.face("emit_a", half)
+                    p.face("emit_a", half[::-1])
             with p.fine():
                 p.lathe("accent", [(0.016, z), (0.012, z + 0.02), (0, z + 0.024)], (x, y), 5, shade=1.3)
     p.solid()
