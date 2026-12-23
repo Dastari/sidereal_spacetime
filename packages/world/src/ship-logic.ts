@@ -31,6 +31,7 @@ import {
   type LogicEvent,
 } from "@sidereal/sim/ship-logic";
 import {
+  LOGIC_PANEL_REACH_M,
   inDoorway,
   reachablePanel,
   shipLogicModel,
@@ -46,6 +47,7 @@ import {
   isRoomNameVisible,
   resolveInteriorVisibility,
 } from "./interior-visibility";
+import { reachNow } from "./seat-reach";
 import { hatchShipIds } from "./shared-world-views";
 import { stationWalkerInDoor } from "./station-berths";
 import { shipMotionOf } from "./ship-motion";
@@ -332,12 +334,9 @@ export function pressShipButton(
       throw new SenderError("Move closer to the button");
     if (panel.side !== "interior")
       throw new SenderError("That button is on the outside of the hull");
+    // Every button is an arm's length away, so it is the same from a seat.
     if (
-      ctx.db.couchSeat.characterId.find(actor.id) ||
-      ctx.db.constructionPilotSeat.characterId.find(actor.id)
-    )
-      throw new SenderError("Stand up first");
-    if (
+      reachNow(ctx, actor.id, "button", LOGIC_PANEL_REACH_M) === undefined ||
       reachablePanel(binding.logic, [actor.localX, actor.localY], "interior")
         ?.deviceId !== panel.deviceId
     )

@@ -152,7 +152,7 @@ describe("what the body is doing", () => {
         ],
         space,
       ),
-    ).toEqual(["E", "X", "Only from inside", "Only from inside"]);
+    ).toEqual(["E", "-", "Only from inside", "Only from inside"]);
     expect(why([offer("button", { outside: true })], standing)).toEqual([
       "Only from outside",
     ]);

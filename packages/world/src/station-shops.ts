@@ -61,6 +61,7 @@ import { deliverFreight, loadFreight } from "./station-freight";
 import { requireNoCase } from "./law-case";
 import { spendItemUnit } from "./medkit-use";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
+import { reachNow } from "./seat-reach";
 import { stationPower } from "./station-power";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
 
@@ -84,12 +85,16 @@ type Ware = { definitionId: string; quality: string };
 const stockIdOf = (stationId: string, shopId: string, ware: Ware) =>
   JSON.stringify([stationId, shopId, ware.definitionId, ware.quality]);
 
-function reachableShops(place: ShopPlace, definitionId?: string) {
+function reachableShops(
+  place: ShopPlace,
+  definitionId: string | undefined,
+  mostM: number,
+) {
   return STATION_SHOPS.filter((shop) => {
     if (shop.planId !== place.plan.id) return false;
     if (!place.visitor) return true;
     const layout = shopLayout(place, shop);
-    return !!layout && canReachShop(layout, place.visitor, definitionId);
+    return !!layout && canReachShop(layout, place.visitor, definitionId, mostM);
   });
 }
 type Customer = Parameters<typeof shopPlace>[1];
@@ -101,7 +106,11 @@ export function servedAt(
 ) {
   const place = shopPlace(ctx, actor);
   if (!place) fail("There is no shop here");
-  const shop = reachableShops(place, definitionId).find((s) => s.id === shopId);
+  const shop = reachableShops(
+    place,
+    definitionId,
+    reachNow(ctx, actor.id, "screen", Infinity) ?? -1,
+  ).find((s) => s.id === shopId);
   if (!shop) fail("Go to the counter first");
   requireNoCase(ctx.db, actor.id, place.stationId);
   return { place, shop };

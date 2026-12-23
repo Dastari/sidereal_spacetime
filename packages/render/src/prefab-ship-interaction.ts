@@ -34,6 +34,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { IndicesArray } from "@babylonjs/core/types";
+import type { ObjectBounds } from "./object-on-screen";
 import { createObjectOutline } from "./object-outline";
 import { G } from "@sidereal/content/construction-grammar";
 import {
@@ -750,6 +751,16 @@ export function createPrefabObjectPicker(
     },
     preview(id: string, refresh: () => void) {
       return id === selectedId ? selected.portrait(refresh) : undefined;
+    },
+    /** Its box in the frame of the ship, in scene axes. */
+    bounds(id: string): ObjectBounds | undefined {
+      const box = objects.find((o) => o.prefixedId === id)?.box;
+      return (
+        box && {
+          min: [box.min.x, box.min.y, box.min.z],
+          max: [box.max.x, box.max.y, box.max.z],
+        }
+      );
     },
     /** For review harnesses: screen-independent selection by plan object id. */
     objectIds: () => objects.map((o) => o.prefixedId),

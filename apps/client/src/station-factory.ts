@@ -4,7 +4,7 @@
  * server works out every change; this shows it.
  */
 import { lineDesign, machineGapM } from "@sidereal/sim/factory-line-designs";
-import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
+import { machineCells, type FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import type { Floor } from "@sidereal/sim/factory-floor";
 import type { LineStock } from "@sidereal/sim/factory-line";
 import {
@@ -35,6 +35,8 @@ import { requestImage } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
 import { carriedStacks } from "./carried-goods";
 import { createOperationId } from "./operation-id";
+import { stationThingId } from "@sidereal/content/station-things";
+import type { TipObject } from "./object-tip";
 import type { FixtureAction } from "./station-arena";
 
 const layouts = new Map<string, FactoryLayout>();
@@ -47,32 +49,50 @@ function layoutOf({ layoutJson }: Pick<FactoryLineRow, "layoutJson">) {
   return layout;
 }
 
-/** The machine next to the character, nearest first. */
-export function factoryAction(
-  here: { deckId: string; x: number; y: number } | undefined,
+/** The machines of the lines on a deck, with what each offers (#864). */
+export function machineTips(
+  here: { deckId: string; x: number; y: number },
   rows: Iterable<FactoryLineRow>,
-): FixtureAction | undefined {
-  if (!here) return undefined;
-  const { deckId } = here;
-  let best: FixtureAction | undefined,
-    reach = FIXTURE_REACH_M;
-  for (const row of rows) {
-    if (row.deckId !== deckId) continue;
-    for (const machine of layoutOf(row).machines) {
-      const away = machineGapM(layoutOf(row), machine.id, [
-        here.x - row.x,
-        here.y - row.y,
-      ]);
-      if (away > reach) continue;
-      reach = away;
-      best = {
-        id: `${row.id}#${machine.id}`,
-        service: "machine",
-        label: machineName(machine.facility, machine.size),
+): TipObject[] {
+  return [...rows].flatMap((row) => {
+    if (row.deckId !== here.deckId) return [];
+    const layout = layoutOf(row);
+    return layout.machines.map((machine): TipObject => {
+      const name = machineName(machine.facility, machine.size),
+        id = `${row.id}#${machine.id}`,
+        cells = machineCells(machine),
+        xs = cells.map((c) => row.x + c.x),
+        ys = cells.map((c) => row.y + c.y);
+      return {
+        id: stationThingId("machine", id),
+        name,
+        box: [
+          Math.min(...xs),
+          Math.min(...ys),
+          0,
+          Math.max(...xs) + 1,
+          Math.max(...ys) + 1,
+          1.4,
+        ],
+        offers: [
+          {
+            id: "open",
+            verb: "screen",
+            label: `Open ${name.toLowerCase()}`,
+            distanceM: machineGapM(layout, machine.id, [
+              here.x - row.x,
+              here.y - row.y,
+            ]),
+            reachM: FIXTURE_REACH_M,
+            run: {
+              kind: "fixture",
+              action: { id, service: "machine", label: name },
+            },
+          },
+        ],
       };
-    }
-  }
-  return best;
+    });
+  });
 }
 
 /** While somebody stands at a line, its crates are brought up to now this often.
