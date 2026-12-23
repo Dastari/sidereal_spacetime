@@ -1371,6 +1371,37 @@ export const CrewPresentation = __t.object("CrewPresentation", {
 });
 export type CrewPresentation = __Infer<typeof CrewPresentation>;
 
+export const CrewStance = __t.object("CrewStance", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  crouched: __t.bool(),
+  vaultMicros: __t.u64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  nearM: __t.f64(),
+  farM: __t.f64(),
+  heightM: __t.f64(),
+  quick: __t.bool(),
+});
+export type CrewStance = __Infer<typeof CrewStance>;
+
+export const CrewStanceReading = __t.object("CrewStanceReading", {
+  characterId: __t.string(),
+  crouched: __t.bool(),
+  vaultMicros: __t.u64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  nearM: __t.f64(),
+  farM: __t.f64(),
+  heightM: __t.f64(),
+  quick: __t.bool(),
+});
+export type CrewStanceReading = __Infer<typeof CrewStanceReading>;
+
 export const CurrentInteriorCrew = __t.object("CurrentInteriorCrew", {});
 export type CurrentInteriorCrew = __Infer<typeof CurrentInteriorCrew>;
 
@@ -5293,6 +5324,9 @@ export type VisibleComponentCatalogSnapshot = __Infer<typeof VisibleComponentCat
 
 export const VisibleCrewPresentation = __t.object("VisibleCrewPresentation", {});
 export type VisibleCrewPresentation = __Infer<typeof VisibleCrewPresentation>;
+
+export const VisibleCrewStance = __t.object("VisibleCrewStance", {});
+export type VisibleCrewStance = __Infer<typeof VisibleCrewStance>;
 
 export const VisibleDrone = __t.object("VisibleDrone", {
   id: __t.string(),

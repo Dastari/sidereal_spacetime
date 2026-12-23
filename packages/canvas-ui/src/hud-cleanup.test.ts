@@ -862,6 +862,24 @@ test("bank service controls follow available stores, wallet, proximity and teste
   expect(hit("reload")?.disabled).toBe(true);
 });
 
+test("climbing over is offered above the key prompt, or in its place", () => {
+  const vault = vi.fn();
+  const { ui, game, actions, draw, state } = hud();
+  const show = (next: Partial<GameUIState>) => {
+    game.update({ ...state, ...next }, { ...actions, vault });
+    draw();
+    return (id: string) => ui.hits.find((h) => h.id === id);
+  };
+  const both = show({ interactionPrompt: "Sit", vaultPrompt: true });
+  const over = both("vault")!,
+    sit = both("station")!.rect;
+  expect(over.rect.y + over.rect.h).toBeLessThanOrEqual(sit.y);
+  over.action!();
+  expect(vault).toHaveBeenCalledOnce();
+  expect(show({ vaultPrompt: true })("vault")!.rect.y).toBe(sit.y);
+  expect(show({ vaultPrompt: false })("vault")).toBeUndefined();
+});
+
 test("airlock timer repaints only on tenths, leaves E in charge and hides with menu", () => {
   const now = vi.spyOn(Date, "now").mockReturnValue(1000);
   try {

@@ -35,6 +35,8 @@ export type StrideInput = {
   travelYaw: number;
   /** Height of the floor under a point of the deck frame, where it is not level (stairs). */
   ground?: (x: number, z: number) => number;
+  /** Down behind cover: hips low, trunk over the knees, eyes ahead. */
+  ducked?: boolean;
 };
 
 /** Thighs and shins hinge about their own x. */
@@ -126,6 +128,25 @@ const FOOTING = 0.24,
   LEDGE = 0.03,
   OVERHANG = 0.08,
   SIGHT = 0.4;
+/** Ducked down: how high the hips are and how far behind the feet, standing and
+ * walking, and how far each part of the
+ * trunk leans over the knees, radians. The arms take the weapon along by less. */
+const DUCK = {
+  hips: 0.26,
+  back: 0.22,
+  striding: 0.07,
+  /** Least height of the middle of a knee: a lower one goes out to the side. */
+  knee: 0.15,
+  lean: {
+    pelvis: 0.35,
+    spine: 0.7,
+    chest: 0.92,
+    neck: 0.4,
+    head: -0.12,
+    arms: 0.3,
+    elbows: -0.55,
+  },
+};
 /** Closer to the deck than this counts as touching it. */
 const TOUCH = 0.005;
 
@@ -158,6 +179,8 @@ class Foot {
   offZ = new Spring();
   twist = new Spring();
   lift = new Spring();
+  /** How far the knee of a ducking body is turned out, radians. */
+  splay = new Spring();
   /** Seconds into a standing step, or -1. */
   step = -1;
   stepTime = 0.2;
@@ -252,6 +275,36 @@ export function createCrewStride(
     layer.find((l) => l.joint === joints.get(name))!,
   );
   const feet = LEGS.map((side) => new Foot(joints, side));
+  /** The parts that lean when ducking, each with the part that carries it. */
+  const leaning = (
+    [
+      ["spine", "pelvis", "spine"],
+      ["chest", "spine", "chest"],
+      ["neck", "chest", "neck"],
+      ["head", "neck", "head"],
+      ["shoulder.R", "chest", "arms"],
+      ["shoulder.L", "chest", "arms"],
+      ["upper_arm.R", "shoulder.R", "arms"],
+      ["upper_arm.L", "shoulder.L", "arms"],
+      ["forearm.R", "upper_arm.R", "elbows"],
+      ["forearm.L", "upper_arm.L", "elbows"],
+    ] as const
+  ).flatMap(([name, parent, by]) => {
+    const joint = joints.get(name);
+    return joint && joint.parent === joints.get(parent)
+      ? [
+          {
+            joint,
+            parent,
+            name,
+            by,
+            was: new Quaternion(),
+            now: new Quaternion(),
+          },
+        ]
+      : [];
+  });
+  const leant = new Map(leaning.map((l) => [l.name as string, l]));
   const legLayer = new Map(layer.map((l) => [l.joint, l]));
   const rootQ = rootNode.rotationQuaternion!.clone(),
     rootInv = rootQ.conjugate();
@@ -307,6 +360,9 @@ export function createCrewStride(
   }));
   let lending = false;
   const drop = new Spring(),
+    ducking = new Spring(),
+    /** How far the hips of a ducking body are behind its feet. */
+    seated = new Spring(),
     shift = new Spring(),
     facing = new Spring();
   const travelled = Vector3.Zero(),
@@ -844,6 +900,28 @@ export function createCrewStride(
     if (up > 0) f.lift.x += moving ? Math.min(up, dt * 5) : up;
   };
 
+  /** Lean the trunk over the knees. The eyes stay on the way ahead. */
+  const crouchDown = (weight: number) => {
+    const { lean } = DUCK;
+    const carried = (name: string) => leant.get(name)!;
+    for (const l of leaning) {
+      const parent = l.parent === "pelvis" ? pelvisQ : carried(l.parent).was;
+      parent.multiplyToRef(l.joint.rotationQuaternion!, l.was);
+    }
+    const over = (angle: number, q: Quaternion, out: Quaternion) => {
+      Quaternion.RotationAxisToRef(ACROSS, -angle * weight, q4);
+      return q4.multiplyToRef(q, out);
+    };
+    over(lean.pelvis, pelvisQ, pelvisQ);
+    rootInv.multiplyToRef(pelvisQ, pelvis.rotationQuaternion!);
+    for (const l of leaning) {
+      over(lean[l.by], l.was, l.now);
+      const parent = l.parent === "pelvis" ? pelvisQ : carried(l.parent).now;
+      parent.conjugateToRef(q3);
+      q3.multiplyToRef(l.now, l.joint.rotationQuaternion!);
+    }
+  };
+
   return {
     /** Playback rate of the travelling legs relative to their authored cycle; 0 at rest. */
     get playback() {
@@ -1232,6 +1310,15 @@ export function createCrewStride(
       // pulled straight and snap back.
       const outlook =
         swerved < SWERVE && dt > 0 ? Math.max(1, OUTLOOK / dt) : 1;
+      ducking.to(input.ducked ? 1 : 0, 0.07, dt);
+      const low = clamp(ducking.x, 0, 1);
+      if (low > 1e-4) {
+        pelvisAt.y -= Math.max(0, pelvisAt.y - DUCK.hips) * low;
+        seated.to(moving ? DUCK.striding : DUCK.back, 0.09, dt);
+        pelvisAt.z += seated.x * low;
+        crouchDown(low);
+        turn(pelvisAt, rootInv, pelvis.position);
+      }
       let sink = 0,
         side = 0;
       for (const f of feet) {
@@ -1516,6 +1603,7 @@ export function createCrewStride(
         const shape = boot[f.side];
         turn(f.thigh.position, pelvisQ, v1).addInPlace(pelvisAt);
         const hip = v1.clone();
+        let spread = false;
         const legRotation = (out: Quaternion, shinOut: Quaternion) => {
           f.ankle.subtractToRef(hip, v2);
           // Ease into full extension; a knee that runs out of leg all at once snaps.
@@ -1530,6 +1618,23 @@ export function createCrewStride(
           Vector3.CrossToRef(f.hinge, v2, v3);
           if (v3.lengthSquared() < 1e-6) v3.copyFromFloats(0, 0, -1);
           v3.normalize();
+          if (low > 0) {
+            // On a low body a trailing knee would go into the deck: it goes out to the side.
+            const under = DUCK.knee * low - (hip.y - f.base + v2.y * a);
+            const out =
+              v3.y * h < Math.min(under, -1e-4)
+                ? Math.acos(clamp(under / (h * v3.y), 0.25, 1))
+                : 0;
+            if (!spread) f.splay.to(out, 0.03, dt);
+            spread = true;
+            if (Math.abs(f.splay.x) > 1e-4) {
+              Vector3.CrossToRef(v2, v3, v4);
+              if (f.side === "L") v4.scaleInPlace(-1);
+              v3.scaleInPlace(Math.cos(f.splay.x)).addInPlace(
+                v4.scaleInPlace(Math.sin(f.splay.x)),
+              );
+            }
+          } else f.splay.set(0);
           // Knee and ankle in rig space.
           const knee = v2.scale(a).addInPlace(v3.scale(h));
           const ankle = v2.scale(dist);
@@ -1548,11 +1653,12 @@ export function createCrewStride(
         // roll with it instead, off the toe hinge going forward or onto its edge going sideways.
         let rolled = false;
         for (let pass = 0; pass < 3; pass++) {
-          let low = Infinity;
-          for (const p of shape.cuff) low = Math.min(low, turn(p, shinQ, v4).y);
-          low += turn(f.shin.position, thighQ, v4).y;
-          low += hip.y - f.base;
-          if (low >= -0.0004) break;
+          let cuff = Infinity;
+          for (const p of shape.cuff)
+            cuff = Math.min(cuff, turn(p, shinQ, v4).y);
+          cuff += turn(f.shin.position, thighQ, v4).y;
+          cuff += hip.y - f.base;
+          if (cuff >= -0.0004) break;
           // Lean of the shin over the deck, from ankle to knee.
           turn(f.foot.position, shinQ, v3).scaleInPlace(-1);
           v3.y = 0;
@@ -1566,7 +1672,7 @@ export function createCrewStride(
             arm = edge = out;
             v2.copyFrom(v4);
           }
-          const roll = Math.min(0.25, (-low * 1.1) / Math.max(0.045, arm));
+          const roll = Math.min(0.25, (-cuff * 1.1) / Math.max(0.045, arm));
           // Up crossed with the lean: turns the far side of the foot up.
           v4.copyFromFloats(v3.z, 0, -v3.x);
           Quaternion.RotationAxisToRef(v4, roll, q1);

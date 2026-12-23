@@ -1,0 +1,89 @@
+/**
+ * Over a chest-high obstacle: how long it takes, and where the body is on the way. The server puts
+ * the body on its landing place at once and keeps this record; everybody who sees it works out the
+ * same way across from it, so nothing is written while it lasts.
+ */
+export interface Vault {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  /** The obstacle on that way: metres from the start to its near and its far side, and its top. */
+  nearM: number;
+  farM: number;
+  heightM: number;
+  /** From a sprint: over in one leap on one hand. Otherwise climbed with both. */
+  quick: boolean;
+}
+
+/** Points of a curve through (time, value), without overshoot, as a function of time. */
+export function vaultCurve(keys: readonly (readonly [number, number])[]) {
+  const slope = keys.map(([t, v], i) => {
+    if (i === 0 || i === keys.length - 1) return 0;
+    const [t0, v0] = keys[i - 1]!,
+      [t1, v1] = keys[i + 1]!,
+      a = (v - v0) / (t - t0),
+      b = (v1 - v) / (t1 - t);
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  });
+  return (t: number) => {
+    let i = 1;
+    while (i < keys.length - 1 && t > keys[i]![0]) i++;
+    const [t0, v0] = keys[i - 1]!,
+      [t1, v1] = keys[i]!,
+      w = t1 - t0,
+      x = Math.min(1, Math.max(0, (t - t0) / w)),
+      y = x * x * (3 - 2 * x),
+      m0 = slope[i - 1]! * w,
+      m1 = slope[i]! * w;
+    return (
+      v0 + (v1 - v0) * y + m0 * x * (1 - x) * (1 - x) - m1 * x * x * (1 - x)
+    );
+  };
+}
+
+/** How far past the obstacle the body lands: on its feet, or running on. */
+export const VAULT_LANDING_M = { climb: 0.4, leap: 0.7 } as const;
+
+export const vaultLengthM = (v: Vault) =>
+  Math.hypot(v.toX - v.fromX, v.toY - v.fromY);
+
+/** Seconds from the first step to standing on the other side. */
+export function vaultSeconds(v: Vault) {
+  const over = v.farM - v.nearM;
+  return v.quick
+    ? Math.min(0.85, Math.max(0.6, vaultLengthM(v) / 3.7))
+    : 1.02 + 0.15 * Math.min(1.2, over);
+}
+
+/** Metres along the way at a share `u` (0 to 1) of that time. */
+export function vaultAlong(v: Vault, u: number): number {
+  const length = vaultLengthM(v);
+  if (u <= 0) return 0;
+  if (u >= 1) return length;
+  // A leap keeps the pace of the run.
+  if (v.quick) return length * u;
+  const on = Math.min(0.28, (v.farM - v.nearM) / 2);
+  return vaultCurve([
+    [0, 0],
+    [0.16, Math.max(0, v.nearM - 0.3) * 0.7],
+    [0.28, Math.max(0.02, v.nearM - 0.24)],
+    [0.47, v.nearM + on],
+    [0.62, v.farM - on + 0.01],
+    [0.74, v.farM + (length - v.farM) * 0.3],
+    [0.88, v.farM + (length - v.farM) * 0.85],
+    [1, length],
+  ])(u);
+}
+
+/** Where the body is, `seconds` after the start. */
+export function vaultPlace(v: Vault, seconds: number) {
+  const u = Math.min(1, Math.max(0, seconds / vaultSeconds(v))),
+    length = vaultLengthM(v) || 1,
+    s = vaultAlong(v, u) / length;
+  return {
+    u,
+    x: v.fromX + (v.toX - v.fromX) * s,
+    y: v.fromY + (v.toY - v.fromY) * s,
+  };
+}

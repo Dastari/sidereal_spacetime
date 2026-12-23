@@ -1317,6 +1317,7 @@ export function cargoContainerCollision(
     readonly x: number;
     readonly y: number;
     readonly quarterTurns: number;
+    readonly baseZM?: number;
   }[],
   prefabOriginM?: readonly [number, number],
 ): DeckCollisionFrame {
@@ -1339,6 +1340,7 @@ export function cargoContainerCollision(
       id,
       definitionId: `cargo-container:${spec.sizeClass}`,
       vertices,
+      topM: Math.max(0, row.baseZM ?? 0) + spec.heightM,
     });
     vertices.forEach((a, i) =>
       segments.push({

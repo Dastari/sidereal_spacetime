@@ -441,6 +441,125 @@ async function main() {
       warning = undefined;
       return { draws: counts!.drawCallsCounter.current };
     },
+    /** One body and a cover: it walks, ducks, aims and goes over, all from a list of steps. */
+    async cover(
+      clip: string,
+      take: {
+        zoom?: number;
+        caption?: string;
+        /** A ready made outfit by name, and the weapon in the hands. */
+        set: string;
+        weapon?: string;
+        from: [number, number];
+        /** The solid thing on the way north or south: its two sides and its top. */
+        edge: [number, number];
+        heightM: number;
+        steps: (
+          | { go: [number, number]; pace?: "walk" | "sprint" | "crouch" }
+          | { wait: number; crouched?: boolean; aim?: number }
+          | { over: "climb" | "leap" }
+        )[];
+      },
+      _mode: string,
+      options: { every?: number; settleMs?: number } = {},
+    ) {
+      clearInterval(pump);
+      const { CHARACTER_COMPONENT_SETS } =
+        await import("@sidereal/content/character-components");
+      const { SPRINT_SPEED_MPS, WALK_SPEED_MPS } =
+        await import("@sidereal/sim");
+      const { VAULT_LANDING_M, vaultSeconds } =
+        await import("@sidereal/sim/vault");
+      zoomTo(take.zoom ?? 1);
+      caption = take.caption ?? "";
+      ui!.invalidate();
+      const every = options.every ?? 4,
+        pace = { walk: WALK_SPEED_MPS, sprint: SPRINT_SPEED_MPS, crouch: 2.9 };
+      let at = [...take.from] as [number, number],
+        crouched = false,
+        aiming: number | undefined,
+        sprinting = false,
+        accepted: State["vault"],
+        time = 0,
+        shot = 0;
+      const step = async (still = false) => {
+        row = { ...rec.frames[0]!, at: [...at], drones: [], actions: [] };
+        world.update({
+          ...sceneOf(row),
+          crewAppearance: {
+            bodyType: "male",
+            weapon: "none",
+            equippedComponents: CHARACTER_COMPONENT_SETS[take.set],
+          } as never,
+          heldItem: take.weapon ?? null,
+          combat: {
+            drawn: !!take.weapon,
+            active: aiming !== undefined,
+            angle: aiming ?? 0,
+            range: 30,
+          } as State["combat"],
+          crouched,
+          sprinting,
+          vault: accepted,
+        });
+        tick(1000 / 60);
+        if (!still && time++ % every === 0) await shoot(clip, shot++);
+      };
+      const end = Date.now() + (options.settleMs ?? 8000);
+      while (Date.now() < end) {
+        await step(true);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      for (const s of take.steps) {
+        sprinting = false;
+        if ("go" in s) {
+          crouched = s.pace === "crouch";
+          sprinting = s.pace === "sprint";
+          const speed = pace[s.pace ?? "walk"] / 60;
+          for (let left = 1; left > 0;) {
+            const dx = s.go[0] - at[0],
+              dy = s.go[1] - at[1];
+            left = Math.hypot(dx, dy);
+            const k = Math.min(1, speed / (left || 1));
+            at = [at[0] + dx * k, at[1] + dy * k];
+            left -= speed;
+            await step();
+          }
+        } else if ("wait" in s) {
+          crouched = !!s.crouched;
+          aiming = s.aim;
+          for (let i = 0; i < s.wait * 60; i++) await step();
+          aiming = undefined;
+        } else {
+          crouched = false;
+          const north = at[1] < take.edge[0],
+            sign = north ? 1 : -1,
+            near = north ? take.edge[0] : take.edge[1],
+            far = north ? take.edge[1] : take.edge[0],
+            over = {
+              fromX: at[0],
+              fromY: at[1],
+              toX: at[0],
+              toY: far + sign * VAULT_LANDING_M[s.over],
+              nearM: Math.abs(near - at[1]),
+              farM: Math.abs(far - at[1]),
+              heightM: take.heightM,
+              quick: s.over === "leap",
+            };
+          world.beginVault(over);
+          const frames = Math.ceil(vaultSeconds(over) * 60);
+          for (let i = 0; i < frames; i++) {
+            // The server's answer, a tenth of a second later.
+            if (i === 6) {
+              accepted = { at: BigInt(time + 1), over };
+              at = [over.toX, over.toY];
+            }
+            await step();
+          }
+        }
+      }
+      return { frames: shot, draws: counts!.drawCallsCounter.current };
+    },
     ids: () => (ui!.invalidate(), tick(16), ui!.hits.map((h) => h.id)),
     show: (page: "setup" | "board") => {
       service = open(page);

@@ -69,6 +69,8 @@ import { shipFurnishingState } from "./ship-furnishings-tables";
 import { editShipFurnishing as editFurnishing } from "./ship-furnishings";
 import * as passengerViews from "./construction-passenger-views";
 import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migration";
+import * as crewStanceRules from "./crew-stance";
+import { crewStance } from "./crew-stance-tables";
 import * as crewPresentation from "./crew-presentation";
 import * as rosterEquipment from "./roster-equipment";
 import * as passengers from "./construction-passenger-authority";
@@ -1025,6 +1027,7 @@ const db = schema(
     characterActivity,
     characterPastPay,
     progressReceipt,
+    crewStance,
   },
   {
     env: {
@@ -1470,21 +1473,8 @@ export const setIntent = db.reducer(
       return;
     // While the world step is late, walk the outgoing command up to its replacement.
     // Heartbeats, turns and releases then neither lose nor invent walking time.
-    const lastStep = lastStepMicros(ctx.db);
-    // After a stall each command also settles part of the time still owed.
-    let { walk: due, owed: walkOwedMicros } = intentWalk(
-      lastStep,
-      command.updatedMicros,
-      command.walkOwedMicros,
-      ctx.timestamp.microsSinceUnixEpoch,
-      args.dx === command.dx && args.dy === command.dy,
-    );
-    if (args.dx === 0 && args.dy === 0) walkOwedMicros = 0n;
-    if (lastStep !== undefined && (due > 0n || walkOwedMicros > 0n)) {
-      if (!holdsWalk(ctx, actor, command)) walkOwedMicros = 0n;
-      else if (due > 0n)
-        walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
-    }
+    const walkOwedMicros = walkUpToNow(ctx, actor, command, args);
+    crewStanceRules.tidyStance(ctx, actor);
     const seat = ctx.db.station.shipId.find(actor.shipId);
     const onStair = !!ctx.db.constructionStairWalk.characterId.find(actor.id);
     // EVA: dx/dy are the jetpack direction and turn is the free-mode yaw torque (eva.ts).
@@ -1541,6 +1531,61 @@ export const setIntent = db.reducer(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   },
+);
+/** Down behind cover, or up again (#715). */
+export const setCrouch = db.reducer(
+  { crouched: t.bool() },
+  auth.gameAction(alive(crewStanceRules.setCrouch)),
+);
+/** Over what stands in the way (#714). `bearing`: where to, 0 along +Y and clockwise. */
+export const vault = db.reducer(
+  { bearing: t.f64(), sprint: t.bool() },
+  auth.gameAction(
+    alive((ctx, args: { bearing: number; sprint: boolean }) => {
+      const actor = activeCharacterFor(ctx.db, ctx.sender),
+        command = actor && ctx.db.input.characterId.find(actor.id);
+      if (
+        !actor ||
+        !command ||
+        !inputControl.consumeInputControl(ctx, actor.id) ||
+        ctx.db.couchSeat.characterId.find(actor.id) ||
+        ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id ||
+        eva.isInEva(ctx.db, actor.id)
+      )
+        throw new SenderError("Stand on a deck first");
+      const owed = walkUpToNow(ctx, actor, command, command);
+      if (owed !== command.walkOwedMicros)
+        ctx.db.input.characterId.update({ ...command, walkOwedMicros: owed });
+      crewStanceRules.vault(
+        ctx,
+        args,
+        (id, over) => {
+          const body = ctx.db.character.id.find(id)!,
+            still = { dx: 0, dy: 0, sprint: false };
+          if (!stationPlan.stepStationActor(ctx, body, still, 0, over))
+            constructionInstances.stepActor(
+              ctx,
+              body,
+              still,
+              createConstructionStairWorldHooks(ctx),
+              0,
+              ctx.timestamp,
+              over,
+            );
+          const landed = ctx.db.character.id.find(id);
+          if (landed) syncSight(ctx.db, landed);
+        },
+        (id) =>
+          combatDamage.characterTargets(ctx, { id, shipId: actor.shipId }),
+      );
+    }),
+    true,
+  ),
+);
+export const visibleCrewStance = db.view(
+  { name: "visible_crew_stance", public: true },
+  t.array(crewStanceRules.crewStanceProjection),
+  auth.gameView(crewStanceRules.visibleCrewStance),
 );
 export const useStation = db.reducer((ctx) => {
   auth.requireGame(ctx);
@@ -1658,6 +1703,29 @@ function shipDocked(
     ].some((l) => l.state === "docked")
   );
 }
+/** Walks the stored command up to this moment, before the next one or a vault takes its place.
+ * Answers with the walking time that is still owed after `next`. */
+function walkUpToNow(
+  ctx: WorldContext,
+  actor: Infer<typeof character.rowType>,
+  command: WalkCommand,
+  next: { dx: number; dy: number },
+) {
+  const lastStep = lastStepMicros(ctx.db);
+  // After a stall each command also settles part of the time still owed.
+  let { walk: due, owed } = intentWalk(
+    lastStep,
+    command.updatedMicros,
+    command.walkOwedMicros,
+    ctx.timestamp.microsSinceUnixEpoch,
+    next.dx === command.dx && next.dy === command.dy,
+  );
+  if (next.dx === 0 && next.dy === 0) owed = 0n;
+  if (lastStep === undefined || (due <= 0n && owed <= 0n)) return owed;
+  if (!holdsWalk(ctx, actor, command)) return 0n;
+  if (due > 0n) walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
+  return owed;
+}
 type WorldContext = Parameters<typeof constructionInstances.stepActor>[0];
 type WalkCommand = Infer<typeof input.rowType>;
 /** The actor may walk and the stored command asks for it, however old it is. */
@@ -1687,7 +1755,14 @@ function walkFor(
   poweredAt = ctx.timestamp,
 ) {
   const before = ctx.db.character.id.find(characterId);
-  walkSteps(ctx, characterId, command, micros, poweredAt);
+  const paid = crewStanceRules.walkInStance(
+    ctx.db,
+    characterId,
+    command,
+    micros,
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
+  walkSteps(ctx, characterId, paid.command, paid.micros, poweredAt);
   const after = ctx.db.character.id.find(characterId);
   if (
     after &&

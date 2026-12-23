@@ -98,6 +98,8 @@ const SUIT_M = 1;
 /** Steps of others: how far they carry, and how many at once. */
 const STEPS_HEARD_M = 14;
 const STEPS_AT_ONCE = 3;
+/** A crouched step is this much quieter. */
+const CROUCHED_STEP = 0.35;
 const strideOf = (sprinting?: boolean) => (sprinting ? 0.91 : 0.67);
 
 function propulsion(s: SceneState, meta: Feedback) {
@@ -234,7 +236,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
   }
   /** Everybody the server shows walks audibly; whom it hides stays silent. */
   function stepsOfOthers(s: SceneState) {
-    const steps: { id: string; place: WeaponPlace; fast: boolean }[] = [];
+    const steps: { id: string; place: WeaponPlace; loud: number }[] = [];
     const here = new Set<string>();
     for (const c of s.crewmates ?? []) {
       if (c.seated || c.dead || c.eva) continue;
@@ -248,21 +250,21 @@ export function createWorldSound(audio: Audio = gameAudio) {
           deck: onStation.deckAt(c.elevation),
         });
         if (place.distance < STEPS_HEARD_M)
-          steps.push({ id: c.id, place, fast: c.sprinting });
+          steps.push({
+            id: c.id,
+            place,
+            loud: c.sprinting ? 0.75 : 0.5 * (c.crouched ? CROUCHED_STEP : 1),
+          });
       }
       walkers.set(c.id, { x: c.localX, y: c.localY, gone });
     }
     for (const id of walkers.keys()) if (!here.has(id)) walkers.delete(id);
     steps.sort((a, b) => a.place.distance - b.place.distance);
-    for (const { id, place, fast } of steps.slice(0, STEPS_AT_ONCE))
-      play(
-        "step",
-        (fast ? 0.75 : 0.5) / (1 + place.distance / 4),
-        place.pan,
-        0,
-        1,
-        { muffle: place.muffle, who: id },
-      );
+    for (const { id, place, loud } of steps.slice(0, STEPS_AT_ONCE))
+      play("step", loud / (1 + place.distance / 4), place.pan, 0, 1, {
+        muffle: place.muffle,
+        who: id,
+      });
   }
   /** Someone else's round going past the listener. */
   function passing(
@@ -695,7 +697,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
         stride %= length;
         play(
           eva ? "magboot" : onStation.onStair() ? "grating" : "step",
-          s.sprinting ? 0.88 : 0.63,
+          s.sprinting ? 0.88 : 0.63 * (s.crouched ? CROUCHED_STEP : 1),
         );
       }
     } else stride = 0;
