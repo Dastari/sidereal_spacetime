@@ -3,11 +3,11 @@ import {
   militaryGunReload,
   type GunItem,
 } from "./military-guns";
-import type { WeaponDamage, WeaponFamily } from "./weapon-feel";
+import type { LegendFeel, WeaponDamage, WeaponFamily } from "./weapon-feel";
 
 /**
  * Faction Uniques: each faction's own version of eight standard guns, with its paint, barrel and lamps.
- * Looks only. Every gun fires, loads, weighs and packs like the standard gun it is made from, and no
+ * Looks only. Every gun hits, loads, weighs and packs like the standard gun it is made from, and no
  * special effect exists yet. Until Unique items have rules of their own (one source, once per player,
  * not tradeable) they come from operators only: never put them in a shop, a loot table or a recipe.
  * The models are in `faction-uniques.catalog.json`, which only the client reads; each has a
@@ -237,3 +237,39 @@ export const factionUnique = (id: string | null | undefined) =>
 /** Its parts move at the times of the standard gun. */
 export const factionUniqueReload = (g: FactionUnique) =>
   militaryGunReload(`${g.chassis}-ballistic`);
+
+/**
+ * How the barrel warms, by class. After about half a magazine without a pause the gun is hot
+ * (`showAt`); when the shooter then stops, it lets the heat out at its `socket.vent`. A single shot
+ * never does. Show only: heat has no rule behind it.
+ */
+const HEAT: Readonly<
+  Record<WeaponFamily, { perShot: number; coolS: number; puffs: number }>
+> = {
+  pistol: { perShot: 0.18, coolS: 2.5, puffs: 2 },
+  "heavy-pistol": { perShot: 0.26, coolS: 3, puffs: 3 },
+  smg: { perShot: 0.065, coolS: 2.5, puffs: 2 },
+  carbine: { perShot: 0.08, coolS: 2.5, puffs: 3 },
+  "assault-rifle": { perShot: 0.17, coolS: 3, puffs: 3 },
+  shotgun: { perShot: 0.32, coolS: 4, puffs: 4 },
+  "sniper-rifle": { perShot: 0.45, coolS: 5, puffs: 4 },
+  "heavy-gun": { perShot: 0.035, coolS: 4, puffs: 5 },
+};
+/** Each gun's firing profile: its class, the faction's second flash colour and the heat vent. */
+export const FACTION_UNIQUE_FEEL: Readonly<Record<string, LegendFeel>> =
+  Object.fromEntries(
+    FACTION_UNIQUES.map((g) => {
+      const base = g.fxProfile!;
+      const { puffs, ...heat } = HEAT[base.split(".")[1] as WeaponFamily];
+      return [
+        g.id.replace("unique-", "unique."),
+        {
+          base,
+          over: {
+            ...(g.flashAccent && { flash: { accent: g.flashAccent } }),
+            heat: { ...heat, showAt: 0.5, vent: { puffs } },
+          },
+        },
+      ];
+    }),
+  );

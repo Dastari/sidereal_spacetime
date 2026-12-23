@@ -3,10 +3,12 @@
  * or magazine numbers live here, and nothing here can delay or move a hit. The server accepts a
  * shot and its end points first; `packages/render/src/weapon-feel` then plays one of these.
  *
- * Ids are `<damage>.<family>` (for example `plasma.smg`) or `legend.<slug>`. A new weapon needs a
+ * Ids are `<damage>.<family>` (for example `plasma.smg`), `legend.<slug>` or `unique.<faction>-<gun>`. A new weapon needs a
  * row of data, never new code: a damage type gives the look, a family gives the weight and rhythm,
  * and a profile may override any field. An unknown id falls back (`weaponFeel`).
  */
+import { FACTION_UNIQUE_FEEL } from "./faction-uniques";
+
 export * from "./weapon-feel-surface";
 export * from "./weapon-feel-close";
 
@@ -894,7 +896,9 @@ export function weaponFeel(id: string | null | undefined): WeaponFeel {
     damage ? `${damage}.assault-rifle` : DEFAULT_WEAPON_FEEL,
   )!;
 }
-for (const [id, legend] of Object.entries(LEGEND_FEEL))
+/** Every gun with a row of its own: the legendary guns and the faction Uniques. */
+const OWN_FEEL = { ...LEGEND_FEEL, ...FACTION_UNIQUE_FEEL };
+for (const [id, legend] of Object.entries(OWN_FEEL))
   PROFILES.set(id, defineLegend(id, legend));
 
 export const WEAPON_FEEL_IDS: readonly string[] = [...PROFILES.keys()];
@@ -924,8 +928,8 @@ export function weaponFeelId(
   definitionId?: string,
 ): string | undefined {
   // A bespoke gun's own row; its `fxProfile` still names the class it sounds like.
-  const own = item.id.replace(/^legend-/, "legend.");
-  if (own !== item.id && Object.hasOwn(LEGEND_FEEL, own)) return own;
+  const own = item.id.replace(/^(legend|unique)-/, "$1.");
+  if (own !== item.id && Object.hasOwn(OWN_FEEL, own)) return own;
   return (
     item.fxProfile ??
     (definitionId ? TODAY[definitionId] : undefined) ??

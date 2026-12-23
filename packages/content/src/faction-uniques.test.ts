@@ -9,7 +9,7 @@ import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions
 import { manufacturingCatalog } from "./manufacturing";
 import { LAMP_CHANNEL } from "./weapon-lights";
 import { weaponCalibre } from "./weapon-ammunition";
-import { weaponFeel, weaponFeelId } from "./weapon-feel";
+import { flightSeconds, weaponFeel, weaponFeelId } from "./weapon-feel";
 import { weaponSound } from "./weapon-sound";
 import { LAB_WEAPONS } from "./weapons";
 
@@ -67,6 +67,43 @@ it("cannot be built in a factory", () => {
     expect(catalog.has("item:" + g.id), g.id).toBe(false);
 });
 
+it("fires like its class, with the faction's colour round the flash and a heat vent", () => {
+  for (const g of FACTION_UNIQUES) {
+    const feel = weaponFeel(weaponFeelId(crewItem(g.id), g.id));
+    expect(feel.id).toBe(g.id.replace("unique-", "unique."));
+    const plain = weaponFeel(g.fxProfile);
+    const { accent, ...flash } = feel.flash;
+    expect(accent, g.id).toBe(g.flashAccent);
+    expect({ ...feel, id: plain.id, flash, heat: plain.heat }).toEqual(plain);
+    // The look may differ; when the round arrives may not.
+    for (const metres of [2, 10, 40])
+      expect(flightSeconds(feel.projectile, metres)).toBe(
+        flightSeconds(plain.projectile, metres),
+      );
+  }
+});
+
+it("gets hot in steady fire well before the magazine is empty, never from one shot", () => {
+  for (const g of FACTION_UNIQUES) {
+    const { capacity, shotCost, cooldownMs } = LAB_WEAPONS[g.id]!;
+    const { perShot, coolS, showAt, vent } = weaponFeel(
+      weaponFeelId(crewItem(g.id), g.id),
+    ).heat;
+    expect(vent!.puffs).toBeGreaterThanOrEqual(1);
+    expect(vent!.puffs).toBeLessThanOrEqual(6);
+    let heat = perShot,
+      shots = 1;
+    expect(heat, g.id).toBeLessThan(showAt);
+    while (heat <= showAt && shots < 200) {
+      heat = Math.max(0, heat - cooldownMs / 1000 / coolS) + perShot;
+      shots++;
+    }
+    expect(shots / Math.floor(capacity / shotCost), g.id).toBeLessThanOrEqual(
+      2 / 3,
+    );
+  }
+});
+
 it("has a second flash colour for every faction but the silenced one", () => {
   for (const g of FACTION_UNIQUES) {
     if (g.faction === "covert") expect(g.flashAccent).toBeUndefined();
@@ -91,9 +128,7 @@ describe.each(FACTION_UNIQUES.map((g) => [g.id, g] as const))("%s", (id, g) => {
     expect(item.equipSlot).toBe("hand");
     expect([item.width, item.height]).toEqual([held.width, held.height]);
     expect(crewArmedClass(crewItem(id))).toBe(crewArmedClass(crewItem(g.hold)));
-    const feel = weaponFeelId(crewItem(id), id);
-    expect(feel).toBe(g.fxProfile);
-    expect(weaponFeel(feel!).id).toBe(feel);
+    expect(crewItem(id).fxProfile).toBe(g.fxProfile);
   });
 
   it("ships the pinned models with clips, muzzle, vent and keyed lamps, and an icon at its bag shape", () => {
