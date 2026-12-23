@@ -21,7 +21,6 @@ import {
   type SlotFilter,
   type SlotStack,
 } from "./slot-grid";
-import { drawSupplyIcon } from "./supply-icons";
 import { paintedIcon, paintKey } from "./gear-paint";
 import { drawGlassMedia } from "./glass-media";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
@@ -64,6 +63,7 @@ import {
   LIQUID_DENSITY_KG_PER_LITRE,
   type InventoryDefinition,
 } from "@sidereal/content/inventory";
+import { itemModelIcon } from "@sidereal/content/item-models";
 import {
   itemDefinitionOf,
   weaponDefinitionOf,
@@ -345,6 +345,8 @@ const iconBounds: Readonly<Record<string, readonly number[]>> = iconCrops;
 // must not wait for a callback attached to the previous (disposed) canvas.
 const inventoryIcons = new WeakMap<CanvasUI, Map<string, HTMLImageElement>>();
 export function inventoryIconUrl(d: InventoryDefinition) {
+  const model = itemModelIcon(d);
+  if (model) return model;
   if (d.iconUrl) return d.iconUrl;
   const wardrobe =
     d.wardrobeId ||
@@ -519,7 +521,6 @@ function icon(
   look?: CrewAppearance,
 ) {
   if (r.w <= 0 || r.h <= 0) return;
-  if (drawSupplyIcon(ui, r, d.id)) return;
   const garment = garments.get(d.id);
   const drawn =
     garment && (!d.iconUrl || d.iconUrl === garment.source)
@@ -638,17 +639,11 @@ function icon(
     c.strokeRect(-8, -27, 16, 7);
   } else {
     c.fillRect(-12, -19, 24, 38);
-    c.fillStyle = d.id === "medkit" ? "#80dab1" : "#3b839f";
+    c.fillStyle = "#3b839f";
     c.fillRect(-9, -13, 18, 25);
-    if (d.id === "medkit") {
-      c.fillStyle = "#edfff8";
-      c.fillRect(-2, -9, 4, 16);
-      c.fillRect(-8, -3, 16, 4);
-    } else {
-      c.fillStyle = palette.blue;
-      c.fillRect(-6, -8, 12, 3);
-      c.fillRect(-6, 1, 12, 3);
-    }
+    c.fillStyle = palette.blue;
+    c.fillRect(-6, -8, 12, 3);
+    c.fillRect(-6, 1, 12, 3);
   }
   c.restore();
 }

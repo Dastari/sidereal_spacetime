@@ -25,7 +25,18 @@ import {
   shipJetsShown,
   shipTanksShown,
 } from "./shown-figures-tables";
-import { dropJets, saveAfterburner, shownBurner } from "./shown-figures";
+import {
+  dropJets,
+  saveAfterburner,
+  shownBurner,
+  shownThrottles,
+} from "./shown-figures";
+import * as shipFigures from "./ship-running";
+import {
+  shipCharge,
+  shipRunning,
+  shipRunningOrder,
+} from "./ship-running-tables";
 import { checkSight, syncSight } from "./character-sight";
 import {
   fillPlaces,
@@ -819,6 +830,9 @@ const db = schema(
     shipPowerInstallation,
     shipPowerClock,
     shipPowerState,
+    shipRunning,
+    shipCharge,
+    shipRunningOrder,
     pilotLayoutReceipt,
     interactionObject,
     couchSeat,
@@ -1015,9 +1029,13 @@ export const ownActuatorOutputs = db.view(
   (ctx) =>
     !auth.canReadGame(ctx)
       ? []
-      : [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) => [
-          ...ctx.db.actuatorOutput.by_ship.filter(s.id),
-        ]),
+      : [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) => {
+          const throttleOf = shownThrottles(ctx.db, s.id);
+          return [...ctx.db.actuatorOutput.by_ship.filter(s.id)].map((row) => ({
+            ...row,
+            throttle: throttleOf(row.actuatorId),
+          }));
+        }),
 );
 export const ownSpaceBodies = db.view(
   { name: "own_space_bodies", public: true },
@@ -1278,7 +1296,7 @@ export const setAfterburner = db.reducer(
     const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor?.connected || !inputControl.recordInput(ctx, actor.id, sequence))
       return;
-    const current = ctx.db.shipAfterburner.shipId.find(actor.shipId);
+    const current = shipFigures.burnerOf(ctx.db, actor.shipId);
     if (!enabled) {
       if (current?.requested && current.characterId === actor.id)
         saveAfterburner(ctx.db, { ...current, requested: false });
@@ -1832,7 +1850,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         },
       },
       afterburner: {
-        read: (id) => ctx.db.shipAfterburner.shipId.find(id),
+        read: (id) => shipFigures.burnerOf(ctx.db, id),
         write: (row) => saveAfterburner(ctx.db, row),
         supplied: (id) => {
           const power = shipPower.currentShipPower(ctx, id);

@@ -14,7 +14,7 @@ import {
 /** Side of a square, metres. */
 const SQUARE_M = 12;
 /** Full detail up to here in the room of the player, and through a doorway. */
-const OWN_ROOM_M = 25;
+const OWN_ROOM_M = 20;
 const NEXT_ROOM_M = 8;
 /** What is near stays near this much longer, so nothing flickers at the edge. */
 const KEEP_M = 2;
@@ -25,6 +25,8 @@ export interface StationFurnitureItem {
   draw(solid: StationSink, clear: StationSink, far: boolean): void;
 }
 export interface StationFurniture {
+  /** Cards for the lamps of what is shown now, station frame. */
+  glows(): readonly Float32Array[];
   /**
    * Shows the right version of every square. Near meshes are made at most
    * `most` at a time; until then the far one stays. True when the picture
@@ -75,6 +77,7 @@ export function createStationFurniture(
   row: number,
   lampsOf: (geometry: StationGeometry) => void,
   finish: (geometry: StationGeometry, name: string, clear: boolean) => Mesh[],
+  glowOf: (geometry: StationGeometry) => Float32Array,
 ) {
   const lay = (drawn: readonly StationFurnitureItem[], far: boolean) => {
     const solid = createStationGeometry(row),
@@ -82,10 +85,13 @@ export function createStationFurniture(
     for (const item of drawn) item.draw(solid, clear, far);
     return { solid, clear };
   };
-  const build = ({ solid, clear }: ReturnType<typeof lay>, name: string) => [
-    ...finish(solid, name, false),
-    ...finish(clear, `${name}:glass`, true),
-  ];
+  const build = ({ solid, clear }: ReturnType<typeof lay>, name: string) => ({
+    meshes: [
+      ...finish(solid, name, false),
+      ...finish(clear, `${name}:glass`, true),
+    ],
+    glow: glowOf(solid),
+  });
   const laid = stationFurnitureSquares(items).map((square) => {
     const far = lay(square.items, true);
     lampsOf(far.solid);
@@ -97,10 +103,12 @@ export function createStationFurniture(
       drawn,
       name: `furniture:${i}`,
       far: build(far, `furniture:${i}:far`),
-      near: undefined as Mesh[] | undefined,
+      near: undefined as ReturnType<typeof build> | undefined,
       isNear: false,
     }));
     return {
+      glows: () =>
+        squares.map(({ far, near, isNear }) => (isNear ? near! : far).glow),
       update([x, y], own, most) {
         let changed = false;
         for (const square of squares) {
@@ -116,8 +124,8 @@ export function createStationFurniture(
             square.near = build(lay(square.drawn, false), square.name);
           }
           square.isNear = near;
-          for (const mesh of square.near!) mesh.setEnabled(near);
-          for (const mesh of square.far) mesh.setEnabled(!near);
+          for (const mesh of square.near!.meshes) mesh.setEnabled(near);
+          for (const mesh of square.far.meshes) mesh.setEnabled(!near);
           changed = true;
         }
         return changed;

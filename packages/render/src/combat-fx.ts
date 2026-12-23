@@ -270,7 +270,7 @@ export function createCombatFx(
           holder.dispose();
         },
       };
-      void createVoxelItemVisual(scene, holder, item.id)
+      void createVoxelItemVisual(scene, holder, item.id, { study: true })
         .then((visual) => {
           if (cancelled) return visual.dispose();
           node = visual.root;
@@ -340,6 +340,15 @@ export function createCombatFx(
             return pose && inShip(pose);
           }
         : undefined,
+      vent:
+        hand && feel.heat.vent
+          ? () => {
+              // It may have changed hands or been swapped while its shooter paused.
+              const pose =
+                body?.held?.itemId === item.id ? hand.vent() : undefined;
+              return pose && inShip(pose);
+            }
+          : undefined,
     });
     hand?.fire(feel);
     if (action.characterId === own && !weaponFeelSettings(scene).reducedMotion)

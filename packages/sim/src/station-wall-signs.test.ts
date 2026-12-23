@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
+import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import {
+  freeWall,
   ROOF_CAP_M,
   stationRoofPrints,
   stationWallPrints,
@@ -8,7 +10,7 @@ import {
 import { stationFixtureSize } from "./station-structure";
 
 const rooms = new Map(plan.rooms.map((r) => [r.id, r]));
-const prints = stationWallPrints(plan);
+const prints = stationWallPrints(plan, KEYSTONE_FURNISH);
 
 it("prints on free wall only: clear of doors, corners and each other", () => {
   expect(prints.length).toBeGreaterThan(100);
@@ -100,4 +102,22 @@ it("keeps the standing boards clear of doors, stairs and other things", () => {
     ].filter((o) => near(box, o.box, 1));
     expect([board.id, inWay.map(({ id }) => id)]).toEqual([board.id, []]);
   }
+});
+
+it("puts a room's code where no lift, kiosk or shelf hides it from above", () => {
+  const covered = prints
+    .filter((p) => p.kind === "room")
+    .filter(({ room, facing, at, width, high }) => {
+      const { axis, spans } = freeWall(
+        plan,
+        rooms.get(room)!,
+        facing,
+        high ? 2.2 : 1.4,
+        KEYSTONE_FURNISH,
+      );
+      return !spans.some(
+        ([a, b]) => a <= at[axis] - width / 2 && b >= at[axis] + width / 2,
+      );
+    });
+  expect(covered.map(({ id }) => id)).toEqual([]);
 });

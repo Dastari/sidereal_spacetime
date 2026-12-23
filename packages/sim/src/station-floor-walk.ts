@@ -1,6 +1,10 @@
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import { linkFront, middle } from "@sidereal/content/station-wayfinding";
-import { stationFloor, type StationFloor } from "./station-floor-signs";
+import {
+  nearestOn,
+  stationFloor,
+  type StationFloor,
+} from "./station-floor-signs";
 
 export interface FloorWalk {
   from: string;
@@ -72,7 +76,7 @@ export function walkByFloor(
         lines.includes(line.id)
       )
         continue;
-      const near = nearest(line.points, at);
+      const near = nearestOn(line.points, at);
       if (near.d > SEE_M || line.length - near.s < 1) continue;
       const label = floor.prints.some(
         (p) =>
@@ -164,29 +168,6 @@ export function walkByFloor(
 }
 const dist = (a: StationPoint, b: StationPoint) =>
   Math.hypot(a[0] - b[0], a[1] - b[1]);
-function nearest(points: readonly StationPoint[], [x, y]: StationPoint) {
-  let best = { d: Infinity, s: 0 },
-    run = 0;
-  for (let i = 0; i + 1 < points.length; i++) {
-    const [a, b] = [points[i], points[i + 1]],
-      l = dist(a, b);
-    if (!l) continue;
-    const t = Math.max(
-      0,
-      Math.min(
-        1,
-        ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (l * l),
-      ),
-    );
-    const d = Math.hypot(
-      a[0] + (b[0] - a[0]) * t - x,
-      a[1] + (b[1] - a[1]) * t - y,
-    );
-    if (d < best.d) best = { d, s: run + t * l };
-    run += l;
-  }
-  return best;
-}
 function along(points: readonly StationPoint[], s: number): StationPoint {
   for (let i = 0; i + 1 < points.length; i++) {
     const [a, b] = [points[i], points[i + 1]],
