@@ -208,6 +208,7 @@ import {
   type StationSpot,
   watchNotice,
 } from "./station-arena";
+import { openBuildLineService } from "./build-line";
 import {
   factoryAction,
   lookAtFactory,
@@ -410,7 +411,7 @@ export default function App({
       furnishingCancel.current?.();
       setFurnishingEdit(undefined);
       setPlacementState(undefined);
-      if (name === "cargo") setInterior(true);
+      if (name === "cargo" || name === "build-line") setInterior(true);
       setServicePanel(name);
     },
     [],
@@ -638,6 +639,18 @@ export default function App({
       error: setError,
       canvas: () => canvas.current,
     };
+    /** The deck under the pointer, for placing things on it. */
+    const deck = {
+      canvas: canvas.current,
+      renderer: () =>
+        live.current.canDeck &&
+        live.current.uiState.interior &&
+        !entryBlocked.current &&
+        !loadingRef.current
+          ? (view.current ?? undefined)
+          : undefined,
+      blocked: () => gui.current?.pointerBlocked() ?? true,
+    };
     function openService(connection: NonNullable<typeof c>) {
       const shop = shopOfPanel(servicePanel);
       if (shop)
@@ -661,20 +674,20 @@ export default function App({
           const drag = cargoDrag.current;
           cargoDrag.current = undefined;
           return openCargoService(connection, closeServicePanel, invalidate, {
+            ...deck,
             drag,
             reject: setError,
-            canvas: canvas.current,
-            renderer: () =>
-              live.current.canDeck &&
-              live.current.uiState.interior &&
-              !entryBlocked.current &&
-              !loadingRef.current
-                ? (view.current ?? undefined)
-                : undefined,
-            blocked: () => gui.current?.pointerBlocked() ?? true,
+            buildLine: () => setServicePanel("build-line"),
             openStorage: (id) => gui.current?.openContainer(id) ?? false,
           });
         }
+        case "build-line":
+          return openBuildLineService(
+            connection,
+            closeServicePanel,
+            invalidate,
+            deck,
+          );
         case "atmosphere":
           return openAtmosphereService(
             connection,
@@ -760,6 +773,7 @@ export default function App({
           "atmosphere",
           "inventory-operations",
           "cargo",
+          "build-line",
           "drones",
           "armoury",
           "machine",
