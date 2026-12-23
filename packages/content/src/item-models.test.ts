@@ -77,7 +77,7 @@ describe("one model per item", () => {
     // Saved items can carry the old address of their own or of another item.
     const saved = "/assets/crew/items/r001/icons/grid/medkit.png?revision=r001";
     for (const { d, m } of modelled)
-      if (m?.key && !m.packed && !gunItem(d.id))
+      if (m?.key && !gunItem(d.id))
         expect(itemModelIcon({ ...d, iconUrl: saved }), d.id).toBe(m.icon);
     const own = "/assets/crew/other/picture.png";
     expect(itemModelIcon({ ...modelled[0].d, iconUrl: own })).toBeUndefined();

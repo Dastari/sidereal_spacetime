@@ -1224,10 +1224,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.canopy.common@wide.glb",
@@ -1262,10 +1259,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.canopy.rare@wide.glb",
@@ -1301,10 +1295,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.canopy.superior@wide.glb",
@@ -1339,10 +1330,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.canopy.uncommon@wide.glb",
@@ -1377,10 +1365,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.cutlass.common@wide.glb",
@@ -1416,10 +1401,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.cutlass.rare@wide.glb",
@@ -1456,10 +1438,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.cutlass.superior@wide.glb",
@@ -1495,10 +1474,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.cutlass.uncommon@wide.glb",
@@ -1532,10 +1508,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.eclipse.common@wide.glb",
@@ -1570,10 +1543,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.eclipse.rare@wide.glb",
@@ -1609,10 +1579,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.eclipse.superior@wide.glb",
@@ -1647,10 +1614,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.eclipse.uncommon@wide.glb",
@@ -1685,10 +1649,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.foundry.common@wide.glb",
@@ -1724,10 +1685,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.foundry.rare@wide.glb",
@@ -1764,10 +1722,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.foundry.superior@wide.glb",
@@ -1803,10 +1758,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.foundry.uncommon@wide.glb",
@@ -1841,10 +1793,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.keel.common@wide.glb",
@@ -1881,10 +1830,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.keel.rare@wide.glb",
@@ -1921,10 +1867,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.keel.superior@wide.glb",
@@ -1960,10 +1903,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.keel.uncommon@wide.glb",
@@ -1997,10 +1937,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.lattice.common@wide.glb",
@@ -2036,10 +1973,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.lattice.rare@wide.glb",
@@ -2076,10 +2010,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.lattice.superior@wide.glb",
@@ -2114,10 +2045,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.lattice.uncommon@wide.glb",
@@ -2152,10 +2080,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.orbit.common@wide.glb",
@@ -2191,10 +2116,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.orbit.rare@wide.glb",
@@ -2231,10 +2153,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.orbit.superior@wide.glb",
@@ -2270,10 +2189,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.orbit.uncommon@wide.glb",
@@ -2308,10 +2224,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.scrapjack.common@wide.glb",
@@ -2348,10 +2261,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.scrapjack.rare@wide.glb",
@@ -2388,10 +2298,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.scrapjack.superior@wide.glb",
@@ -2427,10 +2334,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.scrapjack.uncommon@wide.glb",
@@ -2464,10 +2368,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.spiral.common@wide.glb",
@@ -2503,10 +2404,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.spiral.rare@wide.glb",
@@ -2543,10 +2441,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.spiral.superior@wide.glb",
@@ -2582,10 +2477,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.spiral.uncommon@wide.glb",
@@ -2620,10 +2512,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.sunspire.common@wide.glb",
@@ -2659,10 +2548,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.sunspire.rare@wide.glb",
@@ -2699,10 +2585,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.sunspire.superior@wide.glb",
@@ -2738,10 +2621,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "torso",
-        "upperArms"
-      ],
+      "covers": ["torso", "upperArms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.chest.sunspire.uncommon@wide.glb",
@@ -2774,9 +2654,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hair"
-      ],
+      "covers": ["hair"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -2805,9 +2683,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hair"
-      ],
+      "covers": ["hair"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -2837,9 +2713,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hair"
-      ],
+      "covers": ["hair"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -2868,9 +2742,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hair"
-      ],
+      "covers": ["hair"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -2901,29 +2773,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              64.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [64.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -2957,29 +2816,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              64.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [64.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3014,29 +2860,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              64.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [64.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3070,29 +2903,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              64.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [64.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3124,29 +2944,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              60.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [60.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3179,29 +2986,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              60.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [60.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3235,29 +3029,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              60.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [60.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3290,29 +3071,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              60.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [60.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3345,29 +3113,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              64.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [64.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3401,29 +3156,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              64.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [64.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3458,29 +3200,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              64.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [64.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3514,29 +3243,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              64.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [64.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3569,29 +3285,16 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              66.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [66.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3625,29 +3328,16 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              66.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [66.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3682,29 +3372,16 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              66.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [66.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3738,29 +3415,16 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              66.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [66.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3792,29 +3456,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              62.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3847,29 +3498,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              62.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3903,29 +3541,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              62.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -3958,29 +3583,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              62.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4013,29 +3625,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              62.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4068,29 +3667,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              62.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4124,29 +3710,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              62.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4179,29 +3752,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              62.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [62.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4234,29 +3794,16 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              60.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [60.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4290,29 +3837,16 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              60.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [60.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4347,29 +3881,16 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              60.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [60.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4403,29 +3924,16 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              60.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [60.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4455,9 +3963,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hair"
-      ],
+      "covers": ["hair"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -4487,9 +3993,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hair"
-      ],
+      "covers": ["hair"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -4520,9 +4024,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hair"
-      ],
+      "covers": ["hair"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -4551,9 +4053,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hair"
-      ],
+      "covers": ["hair"],
       "hair_mode": "hidden",
       "files": {
         "all": {
@@ -4583,29 +4083,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              58.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [58.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4638,29 +4125,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              58.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [58.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4694,29 +4168,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              58.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [58.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4749,29 +4210,16 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "head",
-        "hair"
-      ],
+      "covers": ["head", "hair"],
       "hair_mode": "hidden",
       "visor": {
-        "nodes": [
-          "part.visor"
-        ],
+        "nodes": ["part.visor"],
         "seconds": 0.3,
         "style": "hinge",
         "open": {
           "part.visor": {
-            "rotateDeg": [
-              58.0,
-              0,
-              0
-            ],
-            "translate": [
-              0,
-              0.0,
-              -0.0
-            ]
+            "rotateDeg": [58.0, 0, 0],
+            "translate": [0, 0.0, -0.0]
           }
         }
       },
@@ -4802,10 +4250,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.canopy.common@wide.glb",
@@ -4840,10 +4285,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.canopy.rare@wide.glb",
@@ -4879,10 +4321,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.canopy.superior@wide.glb",
@@ -4917,10 +4356,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.canopy.uncommon@wide.glb",
@@ -4954,10 +4390,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.cutlass.common@wide.glb",
@@ -4992,10 +4425,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.cutlass.rare@wide.glb",
@@ -5031,10 +4461,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.cutlass.superior@wide.glb",
@@ -5069,10 +4496,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.cutlass.uncommon@wide.glb",
@@ -5106,10 +4530,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.eclipse.common@wide.glb",
@@ -5144,10 +4565,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.eclipse.rare@wide.glb",
@@ -5183,10 +4601,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.eclipse.superior@wide.glb",
@@ -5221,10 +4636,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.eclipse.uncommon@wide.glb",
@@ -5259,10 +4671,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.foundry.common@wide.glb",
@@ -5298,10 +4707,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.foundry.rare@wide.glb",
@@ -5338,10 +4744,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.foundry.superior@wide.glb",
@@ -5377,10 +4780,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.foundry.uncommon@wide.glb",
@@ -5415,10 +4815,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.keel.common@wide.glb",
@@ -5454,10 +4851,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.keel.rare@wide.glb",
@@ -5494,10 +4888,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.keel.superior@wide.glb",
@@ -5532,10 +4923,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.keel.uncommon@wide.glb",
@@ -5569,10 +4957,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.lattice.common@wide.glb",
@@ -5607,10 +4992,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.lattice.rare@wide.glb",
@@ -5646,10 +5028,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.lattice.superior@wide.glb",
@@ -5684,10 +5063,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.lattice.uncommon@wide.glb",
@@ -5721,10 +5097,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.orbit.common@wide.glb",
@@ -5759,10 +5132,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.orbit.rare@wide.glb",
@@ -5798,10 +5168,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.orbit.superior@wide.glb",
@@ -5836,10 +5203,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.orbit.uncommon@wide.glb",
@@ -5873,10 +5237,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.scrapjack.common@wide.glb",
@@ -5912,10 +5273,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.scrapjack.rare@wide.glb",
@@ -5952,10 +5310,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.scrapjack.superior@wide.glb",
@@ -5991,10 +5346,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.scrapjack.uncommon@wide.glb",
@@ -6028,10 +5380,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.spiral.common@wide.glb",
@@ -6066,10 +5415,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.spiral.rare@wide.glb",
@@ -6105,10 +5451,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.spiral.superior@wide.glb",
@@ -6143,10 +5486,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.spiral.uncommon@wide.glb",
@@ -6181,10 +5521,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.sunspire.common@wide.glb",
@@ -6220,10 +5557,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.sunspire.rare@wide.glb",
@@ -6260,10 +5594,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.sunspire.superior@wide.glb",
@@ -6299,10 +5630,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hips",
-        "legs"
-      ],
+      "covers": ["hips", "legs"],
       "files": {
         "wide": {
           "file": "parts/arsenal/armor.legs.sunspire.uncommon@wide.glb",
@@ -9040,9 +8368,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.canopy.common@wide.glb",
@@ -9076,9 +8402,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.canopy.rare@wide.glb",
@@ -9114,9 +8438,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.canopy.superior@wide.glb",
@@ -9150,9 +8472,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.canopy.uncommon@wide.glb",
@@ -9184,9 +8504,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.cutlass.common@wide.glb",
@@ -9220,9 +8538,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.cutlass.rare@wide.glb",
@@ -9257,9 +8573,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.cutlass.superior@wide.glb",
@@ -9293,9 +8607,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.cutlass.uncommon@wide.glb",
@@ -9327,9 +8639,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.eclipse.common@wide.glb",
@@ -9363,9 +8673,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.eclipse.rare@wide.glb",
@@ -9400,9 +8708,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.eclipse.superior@wide.glb",
@@ -9436,9 +8742,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.eclipse.uncommon@wide.glb",
@@ -9470,9 +8774,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.foundry.common@wide.glb",
@@ -9506,9 +8808,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.foundry.rare@wide.glb",
@@ -9543,9 +8843,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.foundry.superior@wide.glb",
@@ -9579,9 +8877,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.foundry.uncommon@wide.glb",
@@ -9614,9 +8910,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.keel.common@wide.glb",
@@ -9650,9 +8944,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.keel.rare@wide.glb",
@@ -9687,9 +8979,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.keel.superior@wide.glb",
@@ -9723,9 +9013,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.keel.uncommon@wide.glb",
@@ -9757,9 +9045,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.lattice.common@wide.glb",
@@ -9793,9 +9079,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.lattice.rare@wide.glb",
@@ -9830,9 +9114,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.lattice.superior@wide.glb",
@@ -9866,9 +9148,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.lattice.uncommon@wide.glb",
@@ -9901,9 +9181,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.orbit.common@wide.glb",
@@ -9937,9 +9215,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.orbit.rare@wide.glb",
@@ -9975,9 +9251,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.orbit.superior@wide.glb",
@@ -10011,9 +9285,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.orbit.uncommon@wide.glb",
@@ -10046,9 +9318,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.scrapjack.common@wide.glb",
@@ -10083,9 +9353,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.scrapjack.rare@wide.glb",
@@ -10121,9 +9389,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.scrapjack.superior@wide.glb",
@@ -10158,9 +9424,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.scrapjack.uncommon@wide.glb",
@@ -10193,9 +9457,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.spiral.common@wide.glb",
@@ -10229,9 +9491,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.spiral.rare@wide.glb",
@@ -10267,9 +9527,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.spiral.superior@wide.glb",
@@ -10303,9 +9561,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.spiral.uncommon@wide.glb",
@@ -10337,9 +9593,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.sunspire.common@wide.glb",
@@ -10373,9 +9627,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.sunspire.rare@wide.glb",
@@ -10410,9 +9662,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.sunspire.superior@wide.glb",
@@ -10446,9 +9696,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "feet"
-      ],
+      "covers": ["feet"],
       "files": {
         "wide": {
           "file": "parts/arsenal/boots.sunspire.uncommon@wide.glb",
@@ -10481,10 +9729,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.canopy.common@wide.glb",
@@ -10519,10 +9764,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.canopy.rare@wide.glb",
@@ -10558,10 +9800,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.canopy.superior@wide.glb",
@@ -10596,10 +9835,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.canopy.uncommon@wide.glb",
@@ -10632,10 +9868,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.cutlass.common@wide.glb",
@@ -10670,10 +9903,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.cutlass.rare@wide.glb",
@@ -10709,10 +9939,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.cutlass.superior@wide.glb",
@@ -10747,10 +9974,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.cutlass.uncommon@wide.glb",
@@ -10783,10 +10007,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.eclipse.common@wide.glb",
@@ -10821,10 +10042,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.eclipse.rare@wide.glb",
@@ -10860,10 +10078,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.eclipse.superior@wide.glb",
@@ -10898,10 +10113,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.eclipse.uncommon@wide.glb",
@@ -10935,10 +10147,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.foundry.common@wide.glb",
@@ -10973,10 +10182,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.foundry.rare@wide.glb",
@@ -11012,10 +10218,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.foundry.superior@wide.glb",
@@ -11050,10 +10253,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.foundry.uncommon@wide.glb",
@@ -11087,10 +10287,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.keel.common@wide.glb",
@@ -11125,10 +10322,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.keel.rare@wide.glb",
@@ -11164,10 +10358,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.keel.superior@wide.glb",
@@ -11202,10 +10393,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.keel.uncommon@wide.glb",
@@ -11238,10 +10426,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.lattice.common@wide.glb",
@@ -11276,10 +10461,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.lattice.rare@wide.glb",
@@ -11315,10 +10497,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.lattice.superior@wide.glb",
@@ -11353,10 +10532,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.lattice.uncommon@wide.glb",
@@ -11389,10 +10565,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.orbit.common@wide.glb",
@@ -11427,10 +10600,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.orbit.rare@wide.glb",
@@ -11466,10 +10636,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.orbit.superior@wide.glb",
@@ -11504,10 +10671,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.orbit.uncommon@wide.glb",
@@ -11540,10 +10704,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.scrapjack.common@wide.glb",
@@ -11578,10 +10739,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.scrapjack.rare@wide.glb",
@@ -11617,10 +10775,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.scrapjack.superior@wide.glb",
@@ -11655,10 +10810,7 @@
         "metal": "plastic",
         "dark": "plastic_dark"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.scrapjack.uncommon@wide.glb",
@@ -11691,10 +10843,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.spiral.common@wide.glb",
@@ -11729,10 +10878,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.spiral.rare@wide.glb",
@@ -11768,10 +10914,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.spiral.superior@wide.glb",
@@ -11806,10 +10949,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.spiral.uncommon@wide.glb",
@@ -11843,10 +10983,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.sunspire.common@wide.glb",
@@ -11881,10 +11018,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.sunspire.rare@wide.glb",
@@ -11920,10 +11054,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.sunspire.superior@wide.glb",
@@ -11958,10 +11089,7 @@
         "metal": "plastic",
         "dark": "rubber"
       },
-      "covers": [
-        "hands",
-        "forearms"
-      ],
+      "covers": ["hands", "forearms"],
       "files": {
         "wide": {
           "file": "parts/arsenal/gloves.sunspire.uncommon@wide.glb",
