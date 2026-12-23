@@ -7,6 +7,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { createGroundItems } from "@sidereal/render/ground-items";
+import { sceneSurface } from "../../packages/canvas-ui/src/scene-surface";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import {
   drawGroundLoot,
@@ -56,7 +57,7 @@ let rows = [
   },
 ];
 items.update(rows, true);
-const ui = new CanvasUI(canvas, scene);
+const ui = new CanvasUI(canvas, sceneSurface(scene));
 ui.frameRevision = () => groundLootRevision(items.labels());
 let frames = 0,
   paints = 0;

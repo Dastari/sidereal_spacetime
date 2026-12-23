@@ -4,6 +4,7 @@ import { EngineStore } from "@babylonjs/core/Engines/engineStore";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { sceneSurface } from "../../packages/canvas-ui/src/scene-surface";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { openSystemsDesign } from "../../apps/client/src/systems-design";
 import { HULL_ACCESS_SOURCE } from "@sidereal/content/hull-access-profile";
@@ -18,7 +19,7 @@ document.body.appendChild(canvas);
 const engine = new Engine(canvas, true, { preserveDrawingBuffer: true });
 const scene = new Scene(engine);
 new FreeCamera("reference", new Vector3(0, 0, -10), scene);
-const ui = new CanvasUI(canvas, scene);
+const ui = new CanvasUI(canvas, sceneSurface(scene));
 let inspection: ReturnType<typeof openSystemsDesign> | undefined;
 const close = () => {
   inspection?.dispose();

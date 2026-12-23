@@ -3,6 +3,7 @@ import {
   MACHINE_CLIPS,
   MACHINE_SIZES,
   machineLayout,
+  machineModelPath,
   FACTORY_PROFILES,
   transportFor,
 } from "@sidereal/content/factory";
@@ -45,13 +46,12 @@ if (!target) {
               models: Object.fromEntries(
                 FACTORY_THEMES.map((theme) => [
                   theme,
-                  "assets/art-library/industry/r004/" +
-                    id +
-                    "/" +
-                    theme +
-                    "-" +
-                    size +
-                    ".glb",
+                  "assets/art-library/" +
+                    machineModelPath(
+                      id as keyof typeof FACTORY_PROFILES,
+                      theme,
+                      size,
+                    ),
                 ]),
               ),
             })),

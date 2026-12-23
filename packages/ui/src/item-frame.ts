@@ -442,11 +442,12 @@ export const ITEM_PRESENTATION: Readonly<
 };
 /** Arsenal ids name their set (`wardrobe-epic-…`, `wardrobe-legend-…`), are the
  * Unique of a faction (`wardrobe-unique-…`), or end in their quality. A superior piece is an
- * ordinary one with epic statistics. The `legend-…` guns are Uniques: one design from one source,
- * always of epic quality. Their live ids keep the old word. */
+ * ordinary one with epic statistics. The `legend-…` and `unique-…` guns are Uniques: one design
+ * from one source, always of epic quality. Their live ids keep the old word. */
 function arsenalRarity(definitionId: string): ItemRarity | undefined {
   if (definitionId.startsWith("wardrobe-legend-")) return "legendary";
-  if (/^(wardrobe-(epic|unique)|legend)-/.test(definitionId)) return "epic";
+  if (/^(wardrobe-epic|legend|(wardrobe-)?unique)-/.test(definitionId))
+    return "epic";
   const quality = /^wardrobe-.+-(uncommon|rare|superior)$/.exec(
     definitionId,
   )?.[1];

@@ -19,17 +19,29 @@ const box = (x: number, y: number): StationFurnitureItem => ({
       ? solid.at(x, y).drum("dark", [0, 0, 0], 1, 1, { sides: 3 })
       : solid.at(x, y).box("primary", [0, 0, 0], [1, 1, 1]),
 });
-const make = (items: StationFurnitureItem[]) =>
-  createStationFurniture(
-    items,
-    0,
-    () => {},
-    (geometry, name) => {
-      const mesh = geometry.build(name, scene);
-      return mesh ? [mesh] : [];
-    },
-    (geometry) => new Float32Array(geometry.triangles),
-  )();
+/** All steps at once. */
+function whole<T>(steps: Generator<unknown, T>) {
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+const make = (items: StationFurnitureItem[]) => {
+  const finish = whole(
+    createStationFurniture(
+      undefined,
+      items,
+      0,
+      () => {},
+      (geometry, name) => {
+        const mesh = geometry.build(name, scene);
+        return mesh ? [mesh] : [];
+      },
+      (geometry) => new Float32Array(geometry.triangles),
+    ),
+  );
+  return whole(finish());
+};
 const drawn = () =>
   scene.meshes
     .filter((mesh) => mesh.isEnabled())

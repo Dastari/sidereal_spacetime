@@ -1,6 +1,6 @@
 /**
  * Decal masks for prefab ships (docs/shipyard_player_builder_design.md §12.4): white alpha masks
- * drawn on a 2D canvas (text, and procedural emblems: planet ring, skull, crystal, gear, lamp). One mask
+ * drawn on a 2D canvas (text, and one procedural emblem for each faction). One mask
  * serves every theme; the ink colour is applied by the material.
  */
 import type { EmblemId } from "@sidereal/content/ship-prefab";
@@ -154,6 +154,194 @@ function lamp(ctx: Ctx, cx: number, cy: number, r: number) {
     );
 }
 
+/** The planet and its ring, unlit: the lower half of the globe, a ring that is open at its high end
+ * and one mark straight below. */
+function eclipse(ctx: Ctx, cx: number, cy: number, r: number) {
+  const tilt = (-20 * Math.PI) / 180;
+  ctx.save();
+  ctx.translate(cx, cy - r * 0.1);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.66, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.rotate(tilt);
+  // Clear the upper half, down to a gap under the front of the ring.
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 1.2);
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.125, r, r * 0.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.lineWidth = r * 0.12;
+  const gap = (24 * Math.PI) / 180;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, r * 0.3, 0, gap, Math.PI * 2 - gap);
+  ctx.stroke();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + r * 0.67);
+  ctx.lineTo(cx + r * 0.105, cy + r * 0.83);
+  ctx.lineTo(cx, cy + r * 0.99);
+  ctx.lineTo(cx - r * 0.105, cy + r * 0.83);
+  ctx.closePath();
+  ctx.fill();
+}
+
+type Points = readonly (readonly [number, number])[];
+/** A path in units of the emblem's radius, from its middle. */
+function path(ctx: Ctx, cx: number, cy: number, r: number, points: Points) {
+  ctx.beginPath();
+  for (const [x, y] of points) ctx.lineTo(cx + x * r, cy + y * r);
+}
+function cut(ctx: Ctx, draw: () => void) {
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-out";
+  draw();
+  ctx.restore();
+}
+
+/** A naval shield cut by two chevrons. */
+function shield(ctx: Ctx, cx: number, cy: number, r: number) {
+  path(ctx, cx, cy, r, [
+    [-0.72, -0.85],
+    [0.72, -0.85],
+    [0.72, 0.15],
+    [0, 0.95],
+    [-0.72, 0.15],
+  ]);
+  ctx.closePath();
+  ctx.fill();
+  cut(ctx, () => {
+    ctx.lineWidth = r * 0.13;
+    for (const y of [-0.28, 0.12]) {
+      path(ctx, cx, cy, r, [
+        [-0.8, y - 0.24],
+        [0, y + 0.34],
+        [0.8, y - 0.24],
+      ]);
+      ctx.stroke();
+    }
+  });
+}
+
+/** Two strands and four rungs. */
+function helix(ctx: Ctx, cx: number, cy: number, r: number) {
+  ctx.lineWidth = r * 0.17;
+  for (const side of [-1, 1]) {
+    path(
+      ctx,
+      cx,
+      cy,
+      r,
+      Array.from({ length: 33 }, (_, i) => [
+        side * 0.48 * Math.sin((i / 16) * Math.PI),
+        -0.92 + (1.84 * i) / 32,
+      ]),
+    );
+    ctx.stroke();
+  }
+  ctx.lineWidth = r * 0.09;
+  for (const y of [-0.62, -0.3, 0.3, 0.62]) {
+    path(ctx, cx, cy, r, [
+      [-0.36, y],
+      [0.36, y],
+    ]);
+    ctx.stroke();
+  }
+}
+
+/** A cargo hook under a ring. */
+function hook(ctx: Ctx, cx: number, cy: number, r: number) {
+  ctx.lineWidth = r * 0.16;
+  ctx.beginPath();
+  ctx.arc(cx, cy - r * 0.68, r * 0.2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = r * 0.2;
+  path(ctx, cx, cy, r, [
+    [0, -0.46],
+    [0, 0],
+    ...Array.from({ length: 21 }, (_, i) => {
+      const turn = (-0.5 + (i / 20) * 1.4) * Math.PI;
+      return [0.46 * Math.cos(turn), 0.44 + 0.44 * Math.sin(turn)] as const;
+    }),
+  ]);
+  ctx.stroke();
+  path(ctx, cx, cy, r, [
+    [-0.62, 0.62],
+    [-0.2, 0.5],
+    [-0.42, 0.14],
+  ]);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** One leaf, its midrib and four veins. */
+function leaf(ctx: Ctx, cx: number, cy: number, r: number) {
+  const half: Points = [
+    [0.42, -0.5],
+    [0.58, 0.02],
+    [0.4, 0.48],
+    [0.08, 0.72],
+    [0.08, 0.95],
+  ];
+  path(ctx, cx, cy, r, [
+    [0, -0.95],
+    ...half,
+    ...[...half].reverse().map(([x, y]) => [-x, y] as const),
+  ]);
+  ctx.closePath();
+  ctx.fill();
+  cut(ctx, () => {
+    ctx.lineWidth = r * 0.07;
+    const lines: Points[] = [
+      [
+        [0, -0.7],
+        [0, 0.7],
+      ],
+    ];
+    for (const y of [-0.12, 0.24])
+      for (const side of [-0.4, 0.4])
+        lines.push([
+          [0, y + 0.2],
+          [side, y - 0.12],
+        ]);
+    for (const points of lines) {
+      path(ctx, cx, cy, r, points);
+      ctx.stroke();
+    }
+  });
+}
+
+/** A crescent round a small dark sun. */
+function crescent(ctx: Ctx, cx: number, cy: number, r: number) {
+  const disc = (x: number, y: number, radius: number) => {
+    ctx.beginPath();
+    ctx.arc(cx + x * r, cy + y * r, radius * r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  disc(0, 0, 0.92);
+  cut(ctx, () => disc(0.24, -0.1, 0.72));
+  disc(0.26, -0.1, 0.3);
+}
+
+/** A sun with eight rays, long and short by turns. */
+function sun(ctx: Ctx, cx: number, cy: number, r: number) {
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.456, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = 0; i < 8; i++) {
+    const turn = (i / 4 - 0.5) * Math.PI;
+    const at = (angle: number, far: number) =>
+      [far * Math.cos(angle), far * Math.sin(angle)] as const;
+    path(ctx, cx, cy, r, [
+      at(turn - 0.3, 0.595),
+      at(turn, i % 2 ? 0.856 : 1.042),
+      at(turn + 0.3, 0.595),
+    ]);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
 /** Draw an emblem mask centred in the canvas. */
 export function drawEmblemMask(
   ctx: Ctx,
@@ -165,8 +353,20 @@ export function drawEmblemMask(
   ctx.fillStyle = "#fff";
   ctx.strokeStyle = "#fff";
   const r = Math.min(w, h) * 0.42;
-  const draw = { planet, skull, crystal, gear, lamp, none: () => undefined }[
-    emblem
-  ];
+  const draw = {
+    planet,
+    skull,
+    crystal,
+    gear,
+    lamp,
+    eclipse,
+    shield,
+    helix,
+    hook,
+    leaf,
+    crescent,
+    sun,
+    none: () => undefined,
+  }[emblem];
   draw(ctx, w / 2, h / 2, r);
 }

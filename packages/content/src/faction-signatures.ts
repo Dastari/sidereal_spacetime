@@ -1,4 +1,5 @@
 import type { ArsenalCatalogue, ArsenalPart } from "./crew-arsenal";
+import type { UniqueFaction } from "./faction-uniques";
 import models from "./crew-arsenal-signature.catalog.json";
 
 /**
@@ -109,9 +110,11 @@ const RECOLOURED = {
       dark: "#152229",
     },
   },
-} satisfies Record<string, Signature>;
+} satisfies Partial<Record<UniqueFaction, Signature>>;
 
-export type SignatureFaction = keyof typeof RECOLOURED | "federation" | "helix";
+/** Whether an inventory definition is one of the ten. */
+export const isFactionSignature = (definitionId: string) =>
+  definitionId.startsWith("wardrobe-unique-");
 
 /** The ten pieces as one catalogue. */
 export function signatureCatalogue(
@@ -126,7 +129,7 @@ export function signatureCatalogue(
       ...look,
       set: `unique.${faction}`,
       quality: "epic",
-      issue: faction as SignatureFaction,
+      issue: faction as UniqueFaction,
       modelOf: model,
       ratedWith: part.set,
     };

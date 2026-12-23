@@ -11,11 +11,8 @@ import looks from "./crew-arsenal-looks.catalog.json";
 import standard from "./crew-arsenal-standard.catalog.json";
 import epics from "./crew-arsenal-epics.catalog.json";
 import { factionIssueCatalogues, type CheckBand } from "./faction-issue";
-import {
-  SIGNATURE_MODELS,
-  signatureCatalogue,
-  type SignatureFaction,
-} from "./faction-signatures";
+import { SIGNATURE_MODELS, signatureCatalogue } from "./faction-signatures";
+import type { UniqueFaction } from "./faction-uniques";
 import type { ShipThemeId } from "./ship-prefab";
 import epicPacks from "./crew-arsenal-epics-packs.catalog.json";
 
@@ -52,7 +49,7 @@ export type ArsenalPart = StudyPart & {
   /** A pack that rises behind the head: long hair is worn tucked in. */
   highPack?: boolean;
   /** The faction whose people are issued it. It keeps that faction's colours on every wearer. */
-  issue?: ShipThemeId | SignatureFaction;
+  issue?: ShipThemeId | UniqueFaction;
   /** The released piece whose model an issued piece is, for what is measured from the model. */
   modelOf?: string;
   /** The set that decides what a single piece does in vacuum, where it is not its own. */

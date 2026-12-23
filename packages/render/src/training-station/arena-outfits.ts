@@ -77,6 +77,7 @@ const ARSENAL_GROUPS: Readonly<Record<string, string>> = {
   "arsenal-clothing-r001": "New clothing",
   "arsenal-epics-r001": "Epic armour",
   "arsenal-security-r001": "Common Watch",
+  "arsenal-covert-r001": "Carbon gear",
   "arsenal-signature-r001": "Faction Uniques",
 };
 /** "Drifter", or "Garrison beret" for a piece that is a set of its own. */

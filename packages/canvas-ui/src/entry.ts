@@ -8,8 +8,8 @@ import {
   STAGE_SUBJECTS,
   type StageLayout,
 } from "@sidereal/render/character-stage-layout";
+import { downloads } from "@sidereal/render/asset-downloads";
 import { uiTheme } from "@sidereal/ui/theme";
-import { createKitGalleryWindow } from "./kit/gallery";
 import { createScrollArea } from "./kit/data/scroll-area";
 import {
   clampLines,
@@ -29,12 +29,7 @@ import {
   type KitIcon,
   type Vital,
 } from "./kit/display";
-import {
-  CHARACTER_NAME_MAX,
-  characterNameProblem,
-  createEntryEditor,
-  randomLook,
-} from "./entry-editor";
+import { CHARACTER_NAME_MAX, characterNameProblem } from "./character-name";
 import {
   entryLayout,
   entryLoadingLayout,
@@ -50,7 +45,6 @@ import {
 import type { GlassMediaSource } from "./glass-media";
 import { vitalColors } from "./kit/charts/colors";
 import { drawMasthead } from "./glass-controls";
-import { drawInventoryIcon } from "./inventory";
 import { contains, type Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
 import { CanvasUI, palette, rgba } from "./toolkit";
@@ -164,6 +158,19 @@ const slotName = (slot: string) =>
   slot.replaceAll("-", " ").replace(/^./, (letter) => letter.toUpperCase());
 
 /** Sign-in, character selection, creation and loading, drawn over the 3D hangar. */
+let characterParts: typeof import("./entry-character") | undefined,
+  loadingParts: Promise<void> | undefined;
+/** Item pictures and the appearance editor know every item of the game, so they
+ * come when the player is signed in and not with the sign-in screen. */
+export const loadCharacterParts = () =>
+  (loadingParts ??= import("./entry-character").then(
+    (parts) => void (characterParts = parts),
+    (error: unknown) => {
+      loadingParts = undefined;
+      throw error;
+    },
+  ));
+
 export function createCanvasEntryUI(
   canvas: HTMLCanvasElement,
   read: () => EntryState,
@@ -174,11 +181,20 @@ export function createCanvasEntryUI(
     label:
       "Sidereal entry. F6 focuses controls. Tab moves between controls. Enter activates the focused control.",
   });
-  const gallery = createKitGalleryWindow(ui, () => {
-    location.assign(location.pathname);
-  });
+  let disposed = false;
+  let gallery:
+    | ReturnType<typeof import("./kit/gallery").createKitGalleryWindow>
+    | undefined;
   if (new URLSearchParams(location.search).get("ui") === "gallery")
-    gallery.open();
+    void import("./kit/gallery").then(({ createKitGalleryWindow }) => {
+      if (disposed) return;
+      gallery = createKitGalleryWindow(ui, () => {
+        location.assign(location.pathname);
+      });
+      gallery.open();
+    });
+  const drawItem = (item: InventoryDefinition, r: Rect, look: object) =>
+    characterParts?.drawInventoryIcon(ui, item, r, look);
   const reduced = () =>
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
     false;
@@ -191,9 +207,13 @@ export function createCanvasEntryUI(
     actions.stageChanged?.();
     ui.invalidate();
   };
-  const editor = createEntryEditor(ui, () => {
-    zoom = editor.closeUp ? 1 : 0;
-  });
+  let madeEditor:
+    | ReturnType<typeof import("./entry-character").createEntryEditor>
+    | undefined;
+  const editor = () =>
+    (madeEditor ??= characterParts?.createEntryEditor(ui, () => {
+      zoom = madeEditor?.closeUp ? 1 : 0;
+    }));
 
   let mode: "select" | "create" | "customize" = "select";
   let roster: readonly CharacterEntry[] = [];
@@ -212,7 +232,7 @@ export function createCanvasEntryUI(
     background = image;
     ui.invalidate();
   };
-  image.src = HANGAR_PLATE.url;
+  image.src = downloads.address(HANGAR_PLATE.url);
 
   const selectedId = (state: EntryState & { kind: "character" }) => {
     if (wanted && state.characters.some((c) => c.id === wanted)) return wanted;
@@ -259,7 +279,7 @@ export function createCanvasEntryUI(
   const show = (next: typeof mode) => {
     mode = next;
     zoom = 0;
-    editor.reset();
+    editor()?.reset();
     details.scrollTo({ y: 0 });
     ui.focus = "";
     castChanged();
@@ -338,7 +358,7 @@ export function createCanvasEntryUI(
     ui.invalidate();
   };
   const randomise = () => {
-    look = { ...look, ...randomLook() };
+    look = { ...look, ...characterParts?.randomLook() };
     castChanged();
   };
 
@@ -348,17 +368,17 @@ export function createCanvasEntryUI(
       ui.invalidate();
       return;
     }
-    if (gallery.scroll(delta)) return;
+    if (gallery?.scroll(delta)) return;
     if (x < 0) {
       if (mode === "select") details.scrollBy(0, delta);
-      else editor.page(delta);
+      else editor()?.page(delta);
     } else if (mode !== "select" && stageArea && contains(stageArea, x, y))
       zoomBy(-delta / 700);
   };
   ui.shortcut = (code) => {
     const state = read();
     if (
-      gallery.isOpen() ||
+      gallery?.isOpen() ||
       actions.readService?.() ||
       state.kind !== "character"
     )
@@ -381,7 +401,7 @@ export function createCanvasEntryUI(
   };
   ui.modal = true;
   ui.escape = () => {
-    if (gallery.isOpen()) {
+    if (gallery?.isOpen()) {
       gallery.close();
       return;
     }
@@ -392,7 +412,7 @@ export function createCanvasEntryUI(
   };
   // Name plates follow the characters, so a moving stage repaints every frame.
   ui.frameRevision = () => {
-    if (gallery.isOpen()) {
+    if (gallery?.isOpen()) {
       ui.scale = 1;
       return "";
     }
@@ -1085,8 +1105,7 @@ export function createCanvasEntryUI(
         const box = { x, y, w: side + 8, h: side };
         drawSurface(ui, box, { kind: "inset" });
         if (entry.definition)
-          drawInventoryIcon(
-            ui,
+          drawItem(
             entry.definition,
             { x: box.x + 5, y: box.y + 3, w: box.w - 10, h: box.h - 6 },
             character.appearance,
@@ -1129,8 +1148,7 @@ export function createCanvasEntryUI(
         };
         drawSurface(ui, box, { kind: "inset" });
         if (entry.definition)
-          drawInventoryIcon(
-            ui,
+          drawItem(
             entry.definition,
             { x: box.x + 9, y: box.y + 6, w: tw - 18, h: th - 34 },
             character.appearance,
@@ -1219,7 +1237,7 @@ export function createCanvasEntryUI(
       };
       let used = 0;
       if (creating) used = drawName(inner, state, true) + 8;
-      editor.draw(
+      editor()?.draw(
         { ...inner, y: inner.y + used, h: inner.h - used },
         look,
         edit,
@@ -1236,7 +1254,7 @@ export function createCanvasEntryUI(
         color: palette.blue,
         tracking: 1.2,
       });
-    editor.draw(
+    editor()?.draw(
       {
         x: l.left.x + pad,
         y: l.left.y + (head || pad) + (wide ? 6 : 0),
@@ -1486,7 +1504,11 @@ export function createCanvasEntryUI(
       shownSelection = "";
       name = "";
       look = original = {};
-    } else if (state.kind === "character") {
+      return;
+    }
+    if (!characterParts && !loadingParts)
+      void loadCharacterParts().then(ui.invalidate.bind(ui), () => undefined);
+    if (state.kind === "character") {
       const before = roster;
       roster = state.characters;
       if (
@@ -1557,7 +1579,7 @@ export function createCanvasEntryUI(
   }
 
   ui.draw = () => {
-    if (gallery.draw()) return;
+    if (gallery?.draw()) return;
     const state = read();
     if (state.kind === "world") return;
     stageArea = undefined;
@@ -1793,6 +1815,9 @@ export function createCanvasEntryUI(
         disabled,
       })),
     }),
-    dispose: () => ui.dispose(),
+    dispose() {
+      disposed = true;
+      ui.dispose();
+    },
   };
 }

@@ -6,6 +6,7 @@ import {
   MACHINE_CLIPS,
   MACHINE_SIZES,
   machineLayout,
+  machineModelPath,
 } from "./factory";
 type Glb = {
   nodes: {
@@ -28,12 +29,9 @@ test("every machine export preserves markers, physical scale progression and fiv
     for (const theme of FACTORY_THEMES) {
       let previous = 0;
       for (const size of MACHINE_SIZES) {
-        const path = id + "/" + theme + "-" + size + ".glb";
+        const path = machineModelPath(id, theme, size);
         const glb = readFileSync(
-          new URL(
-            "../../../assets/art-library/industry/r004/" + path,
-            import.meta.url,
-          ),
+          new URL("../../../assets/art-library/" + path, import.meta.url),
         );
         expect(glb.toString("utf8", 0, 4), path).toBe("glTF");
         const doc: Glb = JSON.parse(
@@ -84,6 +82,24 @@ test("every machine export preserves markers, physical scale progression and fiv
     }
   }
 }, 20000);
+
+test("a small machine has one belt each way beside its hand stacks, and no pipes", () => {
+  for (const id of Object.keys(FACILITIES) as Facility[]) {
+    const { ports } = machineLayout(id, "sm");
+    const names = ports
+      .filter((p) => ["solid", "fluid", "manual"].includes(p.kind))
+      .map((p) => p.name);
+    expect(names.sort(), id).toEqual([
+      "manual_in",
+      "manual_out",
+      ...(id === "extractor" ? [] : ["solid_in"]),
+      "solid_out",
+    ]);
+    // Belts meet every size at the same height.
+    for (const p of ports.filter((p) => p.kind === "solid"))
+      expect(p.position[2]).toBe(0.56);
+  }
+});
 
 test("a pipe inlet per lane stays clear of belts, taps and the pipe outlet", () => {
   for (const id of Object.keys(FACILITIES) as Facility[])

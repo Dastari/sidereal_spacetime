@@ -20,6 +20,7 @@ import {
   ARMOURY_ROOM,
   armouryOf,
   armourySpare,
+  uniquesRacks,
 } from "@sidereal/sim/station-armoury";
 import {
   type CompiledStation,
@@ -101,11 +102,14 @@ function seat(
   model: Partial<Record<Kind, VertexData>>,
   box: GoodsBox,
   upright: boolean,
+  /** Hangs on the board of a rack instead of leaning in a locker. */
+  hangs = false,
 ) {
   const { size, middle } = bounds(model),
     turn = upright ? size.x > size.y : size.y > size.x && size.y > box[1],
     [w, tall] = turn ? [size.y, size.x] : [size.x, size.y],
-    lean = !upright && size.z < tall * 0.6 ? leaning(tall, box[1]) : 0,
+    lean =
+      !upright && !hangs && size.z < tall * 0.6 ? leaning(tall, box[1]) : 0,
     h = tall * Math.cos(lean) + size.z * Math.sin(lean),
     d = tall * Math.sin(lean) + size.z * Math.cos(lean),
     scale = Math.min(1, box[0] / w, box[1] / h, box[2] / d);
@@ -119,7 +123,7 @@ function seat(
       Matrix.Translation(
         0,
         (h * scale) / 2,
-        upright ? 0 : (box[2] - d * scale) / 2,
+        upright || hangs ? 0 : (box[2] - d * scale) / 2,
       ),
     );
 }
@@ -162,10 +166,15 @@ function standing({ plan }: CompiledStation) {
 export function armouryFittings(station: CompiledStation): StandingGood[] {
   const { out, stand } = standing(station);
   if (!stand || !station.furnish) return out;
-  const spare = new Set(armourySpare(station).map(({ id }) => id));
+  const spare = new Set(armourySpare(station).map(({ id }) => id)),
+    signed = new Set(
+      uniquesRacks(station.furnish, ARMOURY_ROOM).map(({ piece }) => piece.id),
+    );
   for (const piece of placedShopPieces(station.furnish, ARMOURY_ROOM).pieces) {
-    const free = spare.has(piece.id),
-      id = free ? "reserved" : `back:${piece.kind}`,
+    const free = spare.has(piece.id);
+    // The sign of a faction's rack says so already.
+    if (free && signed.has(piece.id)) continue;
+    const id = free ? "reserved" : `back:${piece.kind}`,
       own = free ? PLATE_AT[piece.kind] : Matrix.Identity();
     if (own && FITTINGS.has(id)) stand(id, own, piece.at, 0, piece.rotationDeg);
   }
@@ -191,6 +200,7 @@ export function armouryGoods(
               model,
               shared ? [w * HALF, h, d] : [w, h, d],
               place.hold === "upright",
+              place.kind === "rack",
             ).multiply(
               Matrix.Translation(
                 shared ? ((part === "left" ? -1 : 1) * w) / 4 : 0,
@@ -283,24 +293,31 @@ export function attachStationArmoury(
 ) {
   let gone = false,
     loading: Promise<void> = Promise.resolve(),
-    meshes: Mesh[] | undefined,
+    models: ReturnType<typeof load> | undefined,
+    room: TransformNode | undefined,
+    meshes: Mesh[] = [],
     finishes: Record<Kind, PBRMaterial> | undefined;
+  const finish = () => {
+    if (finishes) return finishes;
+    const lit = new PBRMaterial("armoury-goods", scene),
+      glow = new PBRMaterial("armoury-goods-glow", scene);
+    lit.metallic = 0.25;
+    lit.roughness = 0.55;
+    setPbrLightBudget(lit, GAME_PBR_LIGHT_LIMIT);
+    glow.unlit = true;
+    return (finishes = { lit, glow });
+  };
   const stop = view.rooms.onVisible((rooms) => {
-    if (meshes || !rooms.has(ARMOURY_ROOM)) return;
+    if (!rooms.has(ARMOURY_ROOM)) return;
     const node = view.rooms.node(ARMOURY_ROOM);
-    if (!node) return;
+    // The room is released when the player is far away, and its goods with it.
+    if (!node || node === room) return;
+    room = node;
     meshes = [];
-    loading = load().then(
+    loading = (models ??= load()).then(
       (models) => {
-        if (gone) return;
-        const lit = new PBRMaterial("armoury-goods", scene),
-          glow = new PBRMaterial("armoury-goods-glow", scene);
-        lit.metallic = 0.25;
-        lit.roughness = 0.55;
-        setPbrLightBudget(lit, GAME_PBR_LIGHT_LIMIT);
-        glow.unlit = true;
-        finishes = { lit, glow };
-        meshes = drawArmouryGoods(scene, node, view.station, models, finishes);
+        if (gone || node !== room || node.isDisposed()) return;
+        meshes = drawArmouryGoods(scene, node, view.station, models, finish());
       },
       (error: unknown) => {
         // The cases stay empty; everything can still be taken.
@@ -314,7 +331,7 @@ export function attachStationArmoury(
     dispose() {
       gone = true;
       stop();
-      for (const mesh of meshes ?? []) mesh.dispose();
+      for (const mesh of meshes) mesh.dispose();
       finishes?.lit.dispose();
       finishes?.glow.dispose();
     },

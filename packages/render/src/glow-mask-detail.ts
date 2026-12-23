@@ -294,7 +294,8 @@ export function createMaskThinner(
   /** Both forms of every finished mask; one of them is on its mesh. */
   const looks = new Map<Mesh, { exact: Look; thin: Look }>();
   let far = false,
-    shown = false;
+    shown = false,
+    held = false;
   let waiting: Mesh[] = [],
     calm = 0,
     simplifier: Simplifier | undefined,
@@ -341,8 +342,20 @@ export function createMaskThinner(
     waiting = [];
     work = undefined;
   }
+  function choose(next: boolean) {
+    far = next;
+    if (far === shown) return;
+    shown = far;
+    for (const [mesh, { exact, thin }] of looks) show(mesh, far ? thin : exact);
+  }
   return {
     clear,
+    /** Keep the exact masks at any distance, from now on: somebody else shortens their triangle
+     * lists, room by room, and must not find other triangles in them. */
+    hold(on: boolean) {
+      held = on;
+      if (on) choose(false);
+    },
     /** New masks: what was begun for the old ones is dropped. */
     start(masks: readonly Mesh[]) {
       clear();
@@ -356,12 +369,7 @@ export function createMaskThinner(
     /** Once a frame. `busy`: parts of the masks are hidden for a moment. */
     step(busy: boolean) {
       if (busy || (!work && !waiting.length && !looks.size)) return;
-      far = pixel() >= (far ? EXACT_BELOW_M : THIN_FROM_M);
-      if (far !== shown) {
-        shown = far;
-        for (const [mesh, { exact, thin }] of looks)
-          show(mesh, far ? thin : exact);
-      }
+      choose(!held && pixel() >= (far ? EXACT_BELOW_M : THIN_FROM_M));
       if (!far || (!work && !waiting.length)) return;
       if (++calm < CALM_FRAMES) return;
       if (!simplifier) {

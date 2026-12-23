@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { sceneSurface } from "./scene-surface";
 import { CanvasUI } from "./toolkit";
 afterEach(() => {
   vi.restoreAllMocks();
@@ -32,7 +33,7 @@ it("composites the existing HUD only after camera effects, without a second laye
     removeEventListener: vi.fn(),
     style: {},
   } as unknown as HTMLCanvasElement;
-  const ui = new CanvasUI(canvas, scene),
+  const ui = new CanvasUI(canvas, sceneSurface(scene)),
     draw = vi.spyOn(ui.layer!, "render").mockImplementation(() => {});
   const component = scene._getComponent("Layer") as unknown as {
     _drawCameraForegroundWithPostProcessing(camera: FreeCamera): void;

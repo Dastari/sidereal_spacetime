@@ -18,5 +18,7 @@ export const characterSight = table(
     openDoors: t.string(),
     visibleRoomsJson: t.string(),
     visiblePortalsJson: t.string(),
+    /** Interior doors (JSON) that slide open because this body stands near them (#490). */
+    nearDoorsJson: t.string().default("[]"),
   },
 );

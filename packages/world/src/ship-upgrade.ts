@@ -29,6 +29,7 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { LINE_ABOARD } from "./factory-floor-space";
 import {
   readShipPrefab,
   type PrefabComponentCatalog,
@@ -193,6 +194,7 @@ export const UPGRADE_REFUSED_SHIP_TABLES = [
   ["constructionCargoGrid", "instanceId"],
   ["constructionCargoPlacement", "instanceId"],
   ["shipCargoContainer", "shipId"],
+  ["factoryLoad", "shipId"],
   ["constructionAtmosphere", "id"],
   ["constructionAirlock", "deck"],
   ["constructionNativePressure", "deck"],
@@ -208,6 +210,10 @@ export const UPGRADE_KEPT_SHIP_TABLES = [
   "spaceBody",
   "legacyBodyAlias",
   "instanceInventoryBinding",
+  // Only with a row in `factoryLine`, which refuses the upgrade.
+  "factoryRun",
+  "factoryStore",
+  "factoryWake",
 ] as const satisfies readonly (keyof Db)[];
 
 /** Cold instance customization is retained only after target geometry qualification. */
@@ -229,6 +235,7 @@ export const UPGRADE_PRESENCE_TABLES = [
 const UPGRADE_CLASSIFIED_TABLES = new Set<string>([
   ...UPGRADE_REBUILT_SHIP_TABLES.map(([t]) => t),
   ...UPGRADE_REFUSED_SHIP_TABLES.map(([t]) => t),
+  "factoryLine",
   ...UPGRADE_KEPT_SHIP_TABLES,
   ...UPGRADE_QUALIFIED_SHIP_TABLES,
   ...UPGRADE_PRESENCE_TABLES,
@@ -692,6 +699,8 @@ export function planPrefabUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
   )
     refuse("a seat is occupied");
   const deckIds = new Set(decks.map((d) => d.id));
+  if ([...(ctx.db.factoryLine?.by_instance.filter(S) ?? [])].length)
+    refuse(LINE_ABOARD);
   for (const [table, column] of UPGRADE_REFUSED_SHIP_TABLES) {
     const n = rowsWhere(ctx.db, table, (r) =>
       column === "deck" ? deckIds.has(r.deckId as string) : r[column] === S,

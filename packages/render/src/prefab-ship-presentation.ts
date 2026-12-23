@@ -39,6 +39,8 @@ import {
   type ShipExhaust,
 } from "./prefab-ship/exhaust";
 
+type PrefabDoors = import("./prefab-ship/doors").PrefabDoors;
+
 /** Game-side handle over the SHIPS-PREFABS dressed ship view. */
 export interface PrefabShipViewHandle {
   setFlightScale?(pixelsPerMetre: number): boolean;
@@ -55,6 +57,14 @@ export interface PrefabShipViewHandle {
       ReadonlyMap<string, { light: string; pressedMicros: number }> | undefined,
     nowMs: number,
   ): void;
+  /** Merged glow masks drawn now. A rebuild replaces the array. */
+  glowMasks?(): readonly Mesh[];
+  /** While on, the glow masks are not swapped for lighter ones in the distance. */
+  holdGlowMasks?(on: boolean): void;
+  /** The closed cover over hidden rooms: no lamp under it may glow through. */
+  setRoomCover?(mesh: AbstractMesh | undefined): void;
+  /** Which interior doors and buttons are drawn, by ship-local place; all when absent. */
+  setFittings?(shown: ((x: number, y: number) => boolean) | undefined): void;
   /** Door leaf states (review diagnostics). */
   doors(): { id: string; open: number; airlock: boolean }[];
   /** Server-authorized effects and joint angles relative to each socket. */
@@ -260,6 +270,10 @@ export async function loadPrefabShipPresentation(
     // housings, walls and hull plates do not bloom through them.
     const occluders = createGlowOccluders(glow);
     cleanups.push(() => occluders.dispose());
+    let surfaces: readonly AbstractMesh[] = [],
+      roomCover: AbstractMesh | undefined;
+    const setOccluders = () =>
+      occluders.set(roomCover ? [...surfaces, roomCover] : surfaces);
     // Shared molded light rig (cool fill + camera-relative rim), also lighting the crew.
     const rig = moldedLightRig(scene);
     const detail =
@@ -383,7 +397,8 @@ export async function loadPrefabShipPresentation(
       }
       for (const mesh of emissive) glowing.add(mesh);
       const opaque = meshes.filter((m) => !glowing.has(m));
-      occluders.set(opaque);
+      surfaces = opaque;
+      setOccluders();
       // Match the black-mask owner. Transparent non-emitters (decals,
       // lenses) must not re-enter as retained draws on the second list.
       glowBatches.set(
@@ -497,6 +512,18 @@ export async function loadPrefabShipPresentation(
       metrics: () => view.metrics(),
       updateDoors: (input) => doors.update(input),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
+      glowMasks: () => glowBatches.proxies,
+      holdGlowMasks: (on) => glowBatches.holdExact(on),
+      setRoomCover(mesh) {
+        if (roomCover === mesh || disposed) return;
+        roomCover = mesh;
+        setOccluders();
+      },
+      setFittings(shown) {
+        // One access profile has no plain interior leaves; its housings are ordinary batches.
+        (doors as Partial<Pick<PrefabDoors, "setShown">>).setShown?.(shown);
+        panels.setShown(shown);
+      },
       activeMounts(ids, headings, kicks) {
         controls.activeMounts = ids;
         controls.mountKicks = kicks;
