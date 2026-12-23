@@ -25,6 +25,7 @@ import {
   worldToShip,
   rotate,
   type P2,
+  type ShipPose,
 } from "@sidereal/sim/eva";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
@@ -56,7 +57,7 @@ const TTL = 1200000n;
 // damage remain private. All launch parameters come from the fitted weapon.
 export function spawnMissiles(
   ctx: Context,
-  source: ShipMotionRow,
+  source: ShipPose & { shipId: string; systemId: string },
   doc: ShipPrefabDocumentV1,
   arc: PrefabMountArc,
   heading: number,

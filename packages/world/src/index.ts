@@ -534,6 +534,7 @@ import * as stationPower from "./station-power";
 import * as stationPowerTables from "./station-power-tables";
 import * as stationDefenceTables from "./station-defence-tables";
 import * as stationDefence from "./station-defence";
+import { stepStationGuns } from "./station-guns";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
 import * as stationAirlock from "./station-airlock";
@@ -2000,6 +2001,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     stationPlan.stepStations(ctx);
     stationDefence.stepStationDefence(ctx);
+    stepStationGuns(ctx);
     const connected: { id: string }[] = [];
     for (const actor of ctx.db.character.iter()) {
       // Every write already did this; it also covers a row an operator changed with SQL.

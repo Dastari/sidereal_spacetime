@@ -11,9 +11,16 @@ import {
   componentHitDamage,
 } from "@sidereal/sim/combat-damage";
 import type { Contact } from "@sidereal/sim/ship-defense";
+import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { stationServicesOf } from "@sidereal/content/station-services";
 import { worldToShip } from "@sidereal/sim/eva";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
-import { stationHullModel } from "@sidereal/sim/station-hull";
+import {
+  stationArmAt,
+  stationBatteries,
+  stationTargetModel,
+  stationWingAt,
+} from "@sidereal/sim/station-guns";
 import { stationWingCentre } from "@sidereal/sim/station-shields";
 import {
   STATION_DEFENCE,
@@ -22,14 +29,17 @@ import {
 } from "@sidereal/sim/station-defence";
 import {
   stationDistanceM,
-  stationToWing,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { poseOf, stationKnownTo, visibleStations } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
-import { changeStationFault, stationShieldsNow } from "./station-power";
+import {
+  changeStationFault,
+  setStationMode,
+  stationShieldsNow,
+} from "./station-power";
 import { stationShieldKey, strikeStationShield } from "./station-shield-rows";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -62,7 +72,7 @@ export function stationContacts(
         vx: 0,
         vy: 0,
         omega: 0,
-        hull: stationHullModel(station),
+        hull: stationTargetModel(station),
       },
     ];
   });
@@ -82,24 +92,15 @@ export function applyStationStrike(
     station = host && stationStructureFor(ctx.db, host);
   if (!station || host.stage === "off") return "Blocked";
   const { plan } = station;
-  // The wing whose bounds are nearest: a hit lies on its outline.
-  const [wing] = plan.wings
-    .map((wing) => {
-      const [x, y] = stationToWing(wing, local),
-        [x0, y0, x1, y1] = wing.bounds;
-      return {
-        wing,
-        d: Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)),
-      };
-    })
-    .sort((a, b) => a.d - b.d);
+  const wing = stationWingAt(plan, local),
+    arm = stationArmAt(plan, local)?.id;
   const now = stationShieldsNow(ctx, stationId);
   if (!wing || !now)
     return { damage: 0, offsetM: 0, structural: 0, cell: undefined };
   const { physical, offsetM } = strikeStationShield(
     ctx,
     stationId,
-    wing.wing.id,
+    wing.id,
     now.shields,
     local,
     amount,
@@ -108,7 +109,7 @@ export function applyStationStrike(
   );
   const damage =
     physical > 0
-      ? damageEquipment(ctx, stationId, wing.wing, now, local, physical)
+      ? damageEquipment(ctx, stationId, wing, now, local, physical, arm)
       : 0;
   return { damage, offsetM, structural: 0, cell: undefined };
 }
@@ -120,14 +121,16 @@ function damageEquipment(
   { net, broken }: NonNullable<ReturnType<typeof stationShieldsNow>>,
   [x, y]: P2,
   physical: number,
+  /** The arm it hit: its guns are all in reach, and nothing in the hull is. */
+  arm?: string,
 ): number {
   const [hit] = net.services.equipment
-    .filter((e) => e.wing === wing.id && !broken.has(e.id))
+    .filter((e) => e.wing === wing.id && e.arm === arm && !broken.has(e.id))
     .map((e) => {
       const [ex, ey] = wingToStation(wing, e.at);
       return { e, d: Math.hypot(ex - x, ey - y) };
     })
-    .filter(({ d }) => d <= STATION_STRIKE_REACH_M)
+    .filter(({ d }) => arm || d <= STATION_STRIKE_REACH_M)
     .sort((a, b) => a.d - b.d || (a.e.id < b.e.id ? -1 : 1));
   if (!hit) return 0;
   const catalog = shipComponentCatalogFor(net.services.catalog),
@@ -217,17 +220,41 @@ export function markStationAttack(
     now = ctx.timestamp.microsSinceUnixEpoch,
     next = { id, stationId, shipId, ...markAttacker(old, now) };
   if (!old) table.insert(next);
+  if (!old || old.untilMicros <= now) setStationMode(ctx, stationId, "combat");
   // A burst does not write with every round: the mark lasts minutes.
-  else if (next.untilMicros - old.untilMicros >= 1_000_000n)
+  if (old && next.untilMicros - old.untilMicros >= 1_000_000n)
     table.id.update(next);
+}
+
+/** The last attacker is gone: back to work, and the magazines are filled from the
+ * stores of the station. */
+function standDown(ctx: Context, stationId: string) {
+  setStationMode(ctx, stationId, "industry");
+  const host = ctx.db.stationPlanHost.stationId.find(stationId),
+    plan = host && stationStructureFor(ctx.db, host)?.plan;
+  const services = plan && stationServicesOf(plan.id, plan.revision);
+  if (!services) return;
+  for (const { mounts } of stationBatteries(plan, services))
+    for (const { id } of mounts) {
+      const key = mountSlotKey(PREFIX + stationId, id);
+      if (ctx.db.shipReserve?.key.find(key)) ctx.db.shipReserve.key.delete(key);
+    }
 }
 
 /** Once per world step: forgets who has kept the peace long enough. */
 export function stepStationDefence(ctx: Context) {
   const table = ctx.db.stationAttacker,
     now = ctx.timestamp.microsSinceUnixEpoch;
-  for (const row of [...(table?.iter() ?? [])])
-    if (row.untilMicros <= now) table.id.delete(row.id);
+  const calm = new Set<string>();
+  for (const row of [...(table?.iter() ?? [])]) {
+    if (row.untilMicros > now) continue;
+    table.id.delete(row.id);
+    calm.add(row.stationId);
+  }
+  for (const stationId of calm) {
+    if (![...table.by_station.filter(stationId)].length)
+      standDown(ctx, stationId);
+  }
 }
 
 /** The warning on the screens of the ship that the sender is aboard. */

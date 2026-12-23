@@ -1321,6 +1321,8 @@ export interface PrefabMountArc extends MountArc {
   category: string;
   /** Plan position of the item (m, prefab frame). */
   at: [number, number];
+  /** The same place in the game frame, where no prefab gives it: stations. */
+  origin?: [number, number];
   rangeM: number;
   /** Linked items fire together; this is the number on the tile. */
   linked: number;

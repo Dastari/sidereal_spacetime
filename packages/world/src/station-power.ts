@@ -11,6 +11,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { STATION_DEFENCE } from "@sidereal/sim/station-defence";
 import type world from "./index";
 import {
   stationServicesOf,
@@ -267,6 +268,12 @@ function install(ctx: Context, stationId: string, net: StationPowerNet): Row {
     old = db.stationPower.stationId.find(stationId),
     now = ctx.timestamp.microsSinceUnixEpoch;
   const start = freshStationPower(net);
+  // Guns that nobody has seen here yet are delivered switched off.
+  const holding = STATION_DEFENCE.gunsStartOn
+    ? []
+    : [...net.guns].filter(
+        (id) => !db.stationPowerDevice.id.find(keyOf(stationId, id)),
+      );
   let state = start;
   if (old) {
     const equipment = new Set(net.services.equipment.map(({ id }) => id)),
@@ -286,7 +293,19 @@ function install(ctx: Context, stationId: string, net: StationPowerNet): Row {
       ),
     };
   }
-  const { solve } = changeStationPower(net, state, undefined, 0, {});
+  for (const targetId of holding) {
+    const id = `${stationId}/off/${targetId}`;
+    if (!db.stationPowerFault.id.find(id))
+      db.stationPowerFault.insert({
+        id,
+        stationId,
+        kind: "off",
+        targetId,
+        sinceMicros: now,
+      });
+  }
+  const off = new Set([...state.off, ...holding]);
+  const { solve } = changeStationPower(net, state, undefined, 0, { off });
   return save(ctx, net, stationId, solve, {
     revision: (old?.revision ?? 0n) + 1n,
     mode: state.mode,
@@ -410,6 +429,31 @@ export function changeStationFault(
     solvedMicros: now,
   });
   return true;
+}
+
+/** Action stations, or back to work: guns and shields draw what they need. */
+export function setStationMode(
+  ctx: Context,
+  stationId: string,
+  mode: "industry" | "combat",
+) {
+  const current = stepStationPower(ctx, stationId);
+  if (!current || current.row.mode === mode) return;
+  const { net, row } = current,
+    now = ctx.timestamp.microsSinceUnixEpoch;
+  const { solve } = changeStationPower(
+    net,
+    read(ctx, row),
+    nextOf(row),
+    secondsBetween(row.solvedMicros, now),
+    { mode },
+  );
+  // No switch was touched: whoever stands at a console may go on.
+  save(ctx, net, stationId, solve, {
+    revision: row.revision,
+    mode,
+    solvedMicros: now,
+  });
 }
 
 // ------------------------------------------------------------------- requests

@@ -15,7 +15,9 @@ export const STATION_DEFENCE: {
   readonly attackerS: number;
   /** Seconds between the warning and the first shot of the station. */
   readonly warningS: number;
-} = { inZone: "mark", attackerS: 120, warningS: 5 };
+  /** False: guns come switched off, and staff switch them on at a power console. */
+  readonly gunsStartOn: boolean;
+} = { inZone: "mark", attackerS: 120, warningS: 5, gunsStartOn: false };
 
 export interface StationAttacker {
   /** First offence of this fight; the warning starts here. */

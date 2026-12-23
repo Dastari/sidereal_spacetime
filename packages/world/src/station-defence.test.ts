@@ -56,7 +56,10 @@ beforeEach(() => {
     db: {
       stationPlanHost: table("stationId", { by_system: "systemId" }),
       stationTester: table("owner"),
-      stationAttacker: table("id", { by_ship: "shipId" }),
+      stationAttacker: table("id", {
+        by_ship: "shipId",
+        by_station: "stationId",
+      }),
       ship: table("id"),
       activeCharacterSession: table("owner"),
       character: table("id", { by_owner: "owner" }),
@@ -304,7 +307,9 @@ describe("who the station takes for an attacker", () => {
     ctx.timestamp.microsSinceUnixEpoch += SECOND;
     stepStationDefence(ctx);
     expect(marks()).toEqual([]);
+    // Back from action stations once, and then silence.
+    writes = 0;
     stepStationDefence(ctx);
-    expect(writes).toBe(1);
+    expect(writes).toBe(0);
   });
 });
