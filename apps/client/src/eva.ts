@@ -470,10 +470,17 @@ function panelAction(
     controller?.state === "pressurising"
   )
     return;
-  if (controller && (port === "open_inner" || port === "open_outer")) {
-    const target = logic.graph.wires.get(
-      `${controller.deviceId}.${port === "open_inner" ? "inner" : "outer"}`,
-    )?.[0]?.device;
+  const opens =
+    port === "open_inner"
+      ? "inner"
+      : port === "open_outer" ||
+          (port === "cycle" && controller?.state === "pressurised")
+        ? "outer"
+        : undefined;
+  // At a station or another ship the hatch stands open with air on both sides.
+  if (controller && opens) {
+    const target = logic.graph.wires.get(`${controller.deviceId}.${opens}`)?.[0]
+      ?.device;
     if (
       rows?.some(
         (row) => row.shipId === shipId && row.deviceId === target && row.open,
@@ -574,7 +581,10 @@ export function airlockNotice(
     )?.[0]?.device;
     if (inside && controller.state === "pressurised") {
       const outer = logic.doors.find((d) => d.deviceId === device);
-      if (outer && inDoorway(outer, at))
+      const open = rows.some(
+        (r) => r.shipId === shipId && r.deviceId === device && r.open,
+      );
+      if (outer && !open && inDoorway(outer, at))
         return {
           title: "Outer hatch closed",
           lines: [

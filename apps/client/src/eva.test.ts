@@ -411,6 +411,11 @@ describe("wall buttons (E)", () => {
       seconds: 5,
     });
     expect(notice([0, 0])).toBeUndefined();
+    // At a station's collar the hatch is open and the chamber keeps its air.
+    controller.state = "pressurised";
+    expect(notice([3.1, 0])).toBeUndefined();
+    expect(action()).toBeUndefined();
+    controller.state = "vacuum";
     expect(action()?.label).toBe("Open inner door");
     // Coming in: the button works in the hatch's doorway, but the hatch cannot close on a body.
     expect(action()).not.toHaveProperty("step");
