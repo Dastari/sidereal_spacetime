@@ -8,6 +8,7 @@ import {
 } from "@sidereal/content/station-plan";
 import {
   middle,
+  signArrow,
   shortCode,
   stationDoorSigns,
   stationFloorLines,
@@ -24,7 +25,15 @@ import {
   signFontMetrics,
   signTextWidth,
 } from "@sidereal/content/station-sign-text";
-import { stationSignShadows, tallShadows } from "./station-sign-shadow";
+import {
+  STATION_SIGN_RULES,
+  stationSignGaps,
+} from "@sidereal/content/station-sign-rules";
+import {
+  stationNeons,
+  stationSignShadows,
+  tallShadows,
+} from "./station-sign-shadow";
 import { wallPrintsOf } from "./station-wall-signs";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { stationFixtureSize } from "./station-structure";
@@ -47,8 +56,10 @@ export const FLOOR_ICON_M = 1.35;
 /** A name smaller than this cannot be read at normal play zoom. */
 export const FLOOR_LEAST_CAP_M = 0.52;
 
-export type FloorPrintKind =
-  "room" | "berth" | "way" | "door" | "deck" | "lane";
+/** "area" stands at the entrance of an area; "way" only at a junction where no
+ * hanging sign or line shows the way; "room" only where no board or wall names
+ * the room. */
+export type FloorPrintKind = "area" | "berth" | "way" | "deck" | "room";
 export interface FloorPrint {
   id: string;
   kind: FloorPrintKind;
@@ -58,8 +69,6 @@ export interface FloorPrint {
   /** Middle of the print, and the way the reader is walking. */
   at: StationPoint;
   facing: StationFacing;
-  /** Its words run along x (0) or along y (1). */
-  laid: 0 | 1;
   /** 1 is full size. */
   scale: number;
   width: number;
@@ -116,6 +125,8 @@ export interface SignFrame {
 /** The dark field a room code is painted on reaches this far past it. */
 export const FLOOR_FIELD_M = 0.42;
 
+/** The area in the middle of the station. */
+const HUB = "atrium";
 /** Paint stops this far from the middle of a wall, so nothing runs under it. */
 const WALL_GAP_M = 0.32;
 const PRINT_WALL_M = 0.55;
@@ -200,11 +211,11 @@ export function floorPrintSize(
   else if (print.kind === "way") line(0.8, cap);
   for (const stop of print.stops ?? [])
     line(1.5 + stop.tiles.length * 0.72, 0.85);
-  if (print.kind !== "deck" && print.kind !== "lane") line(1.8, 0.34);
+  if (print.kind !== "deck") line(1.8, 0.34);
   return [width, depth];
 }
 
-/** What does not depend on how the words lie, once for each plan. */
+/** What does not depend on the furniture, once for each plan. */
 const sharedParts = new WeakMap<
   StationPlan,
   ReturnType<typeof partsOf> | undefined
@@ -213,23 +224,55 @@ const partsOf = (plan: StationPlan) => ({
   ...stationFloorLines(plan),
   signs: stationSigns(plan),
   shadows: stationSignShadows(plan),
-  ways: stationWays(plan),
   doors: stationDoorSigns(plan),
 });
 
+/** The part of the floor that one normal view shows, and how much it may say. */
+const { words: MOST_WORDS, view: VIEW } = STATION_SIGN_RULES;
+/** What a print says: an area, a deck, or a place by its code. */
+export const floorWords = ({
+  kind,
+  tile,
+  code,
+  name,
+}: Pick<FloorPrint, "kind" | "tile" | "code" | "name">) =>
+  kind === "way" || kind === "area"
+    ? tile.district
+    : kind === "deck"
+      ? `deck ${code}`
+      : (code ?? name);
+/** Most points in one view that has `at` in it, `at` not counted. */
+export function mostInView(points: readonly StationPoint[], at: StationPoint) {
+  const near = points.filter(
+    ([x, y]) => Math.abs(x - at[0]) < VIEW[0] && Math.abs(y - at[1]) < VIEW[1],
+  );
+  let most = 0;
+  // Slide the view over the point: it matters only where a side meets a print.
+  for (const [x0] of [at, ...near])
+    for (const [, y0] of [at, ...near]) {
+      if (x0 > at[0] || y0 > at[1]) continue;
+      most = Math.max(
+        most,
+        near.filter(
+          ([x, y]) =>
+            x >= x0 && x < x0 + VIEW[0] && y >= y0 && y < y0 + VIEW[1],
+        ).length,
+      );
+    }
+  return most;
+}
+
 /**
- * Lines, words and bands. Words also keep off the furniture, if it is given.
- * @param lay the way all words run: 0 for a camera that looks north or south, 1
- * for east or west. Left out, each print lies across the way of its reader.
+ * Lines, words and bands. Each print lies across the way of the person it is
+ * for and never turns. Words also keep off the furniture, if it is given.
  */
 export function stationFloor(
   plan: StationPlan,
   furnish?: StationFurnish,
-  lay?: 0 | 1,
 ): StationFloor {
   let parts = sharedParts.get(plan);
   if (!parts) sharedParts.set(plan, (parts = partsOf(plan)));
-  const { lines, rings, signs, shadows, ways, doors } = parts;
+  const { lines, rings, signs, shadows, doors } = parts;
   const rooms = plan.rooms.filter((r) => r.kind !== "void");
   const roomById = new Map(plan.rooms.map((r) => [r.id, r]));
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
@@ -612,8 +655,7 @@ export function stationFloor(
     ]),
   );
   const behindTall = new Map<string, ReturnType<typeof tallShadows>>();
-  // Worked out for a camera that looks north.
-  const tall = lay === 1 ? [] : tallShadows(plan, furnish);
+  const tall = tallShadows(plan, furnish);
   for (const room of rooms)
     behindTall.set(
       room.id,
@@ -621,7 +663,7 @@ export function stationFloor(
     );
   type Wish = Omit<
     FloorPrint,
-    "at" | "width" | "depth" | "scale" | "wing" | "deck" | "field" | "laid"
+    "at" | "width" | "depth" | "scale" | "wing" | "deck" | "field"
   >;
   /** `bad`: not even the bare words fit here. */
   type Spot = { at: StationPoint; bad?: boolean };
@@ -648,6 +690,7 @@ export function stationFloor(
     scales: readonly number[],
     ...shorter: Shorter[],
   ];
+  type Tail = [scales: readonly number[], ...shorter: Shorter[]];
   const placeAt = (
     tries: readonly (0 | 1 | 2)[],
     wish: Wish,
@@ -688,15 +731,13 @@ export function stationFloor(
   ) => {
     const room = roomById.get(wish.room)!;
     const [w, d] = floorPrintSize(wish);
-    const laid = lay ?? ((wish.facing % 2) as 0 | 1);
+    const laid = wish.facing % 2;
     for (const scale of scales) {
       const width = w * scale,
         depth = d * scale;
       const x = (laid ? depth : width) / 2 + field,
         y = (laid ? width : depth) / 2 + field;
-      for (const spot of spots(
-        laid === wish.facing % 2 ? [width, depth] : [depth, width],
-      )) {
+      for (const spot of spots([width, depth])) {
         if (spot.bad) continue;
         const { at } = spot;
         const box: StationRect = [at[0] - x, at[1] - y, at[0] + x, at[1] + y];
@@ -728,7 +769,7 @@ export function stationFloor(
         const { wing, deck } = room;
         const print = {
           ...wish,
-          ...{ wing, deck, at, scale, width, depth, field, laid },
+          ...{ wing, deck, at, scale, width, depth, field },
         };
         prints.push(print);
         return print;
@@ -759,6 +800,40 @@ export function stationFloor(
         }
       return out.sort((p, q) => p.cost - q.cost).map(({ p }) => p);
     };
+
+  const inView = (wing: string, deck: number) =>
+    prints.filter((p) => p.wing === wing && p.deck === deck);
+  /** The same words can be read in the same view already. */
+  function said(wing: string, deck: number, at: StationPoint, wish: Wish) {
+    const key = floorWords(wish);
+    return inView(wing, deck).some(
+      (p) =>
+        floorWords(p) === key &&
+        Math.abs(p.at[0] - at[0]) < VIEW[0] &&
+        Math.abs(p.at[1] - at[1]) < VIEW[1],
+    );
+  }
+  /** Places words where a view has room for them, and leaves them out where it
+   * has not. True unless the floor itself has no room. */
+  const placeCalm = (wish: Wish, spots: Rest[0], ...rest: Tail) => {
+    const { wing, deck } = roomById.get(wish.room)!;
+    const others = inView(wing, deck).map(({ at }) => at);
+    let crowded = false;
+    const before = missing.length;
+    const print = place(
+      wish,
+      (size) =>
+        spots(size).filter((at) => {
+          const full =
+            mostInView(others, at) >= MOST_WORDS || said(wing, deck, at, wish);
+          crowded ||= full;
+          return !full;
+        }),
+      ...rest,
+    );
+    if (!print && crowded) missing.length = before;
+    return !!print || crowded;
+  };
 
   // Berth numbers, read on the way to the ship.
   for (const berth of plan.berths) {
@@ -791,28 +866,8 @@ export function stationFloor(
               ? [facing === 3 ? x1 - 7.5 - d / 2 : x0 + 7.5 + d / 2, c[1] + s]
               : [c[0] + s, facing === 2 ? y1 - 7.5 - d / 2 : y0 + 7.5 + d / 2],
           ),
-        [1.7, 1.4, 1, 0.8],
+        [1.2, 1, 0.8],
       );
-      for (const [i, s] of [-1, 0, 1].entries())
-        place(
-          {
-            id: `lane/${berth.id}/${i + 1}`,
-            kind: "lane",
-            room: room.id,
-            facing,
-            tile: tileOf(room),
-            code: String(i + 1),
-          },
-          () => {
-            const span = (facing % 2 ? y1 - y0 : x1 - x0) / 2 - 5.5;
-            return [0, 2, 4].map((e) =>
-              facing % 2
-                ? [facing === 3 ? x0 + 7 + e : x1 - 7 - e, c[1] + s * span]
-                : [c[0] + s * span, facing === 2 ? y0 + 7 + e : y1 - 7 - e],
-            );
-          },
-          [1, 0.8],
-        );
       continue;
     }
     place(
@@ -841,176 +896,112 @@ export function stationFloor(
     );
   }
 
-  // Names and arrows beside the lines: before and after every turn, and on.
-  const wayName = (line: StationFloorLine) =>
-    districts.get(line.tile.district)!.name;
-  type Stop = {
-    line: StationFloorLine;
-    s: number;
-    arrow: SignArrow;
-    must: boolean;
-  };
-  const stops: Stop[] = [];
-  for (const line of lines) {
-    const length = pathLength(line.corners);
-    const marks: Stop[] = [];
-    let s = 0;
-    for (let i = 1; i + 1 < line.corners.length; i++) {
-      const [a, p, b] = [
-        line.corners[i - 1],
-        line.corners[i],
-        line.corners[i + 1],
-      ];
-      s += Math.hypot(p[0] - a[0], p[1] - a[1]);
-      const turn = turnOf(a, p, b);
-      if (turn === 0) continue;
-      const last = marks.at(-1);
-      if (s > 4 && (!last || s - last.s > 5))
-        marks.push({ line, s: s - 3.2, arrow: turn, must: true });
-      if (length - s > 7)
-        marks.push({ line, s: s + 3.6, arrow: 0, must: true });
-    }
-    // Where another line ends on this one, people have to find the next name.
-    for (const other of lines) {
-      if (
-        other === line ||
-        other.wing !== line.wing ||
-        other.deck !== line.deck ||
-        other.tile.district !== line.tile.district
-      )
-        continue;
-      const { s, d } = nearestOn(line.corners, other.corners.at(-1)!);
-      if (d < 1.5 && s > 4 && length - s > 7)
-        marks.push({ line, s: s + 3.6, arrow: 0, must: true });
-    }
-    marks.unshift({ line, s: Math.min(1.6, length / 2), arrow: 0, must: true });
-    marks.sort((a, b) => a.s - b.s);
-    // On a long straight, again every so often.
-    const full: Stop[] = [];
-    for (const [i, mark] of marks.entries()) {
-      full.push(mark);
-      const next = marks[i + 1]?.s ?? length;
-      const gap = next - mark.s,
-        n = Math.floor(gap / 20);
-      for (let k = 1; k <= n; k++)
-        full.push({
-          line,
-          s: mark.s + (gap * k) / (n + 1),
-          arrow: 0,
-          must: false,
-        });
-    }
-    stops.push(...full);
-  }
-  const wayPrint = ({ line, s, arrow, must }: Stop) => {
-    const roomId = roomAt(line.wing, line.deck, pathAt(line.points, s).p)?.id;
-    const others = runs.filter(
-      (run) => run.room === roomId && run.line !== line.id,
-    );
-    /** How far to one side of a point each other line lies, nearest first. */
-    const crossed = new Map<string, number[]>();
-    const crossings = (p: StationPoint, [sx, sy]: Dir) => {
-      const key = [...p, sx, sy].join();
-      let found = crossed.get(key);
-      if (found) return found;
-      const end: StationPoint = [p[0] + sx * 20, p[1] + sy * 20];
-      const strip: StationRect = [
-        Math.min(p[0], end[0]),
-        Math.min(p[1], end[1]),
-        Math.max(p[0], end[0]),
-        Math.max(p[1], end[1]),
-      ];
-      found = others
-        .map(({ points }) => {
-          let near = Infinity;
-          for (let i = 1; i < points.length; i++) {
-            const [a, b] = [points[i - 1], points[i]];
-            if (!segmentHits(a, b, strip, 0.01)) continue;
-            // Along the way to the side, and across it.
-            const along = (q: StationPoint) =>
-              (q[0] - p[0]) * sx + (q[1] - p[1]) * sy;
-            const across = (q: StationPoint) =>
-              (q[0] - p[0]) * sy - (q[1] - p[1]) * sx;
-            const [ca, cb] = [across(a), across(b)];
-            near = Math.min(
-              near,
-              Math.abs(ca - cb) < 0.02
-                ? Math.max(0, Math.min(along(a), along(b)))
-                : along(a) + ((along(b) - along(a)) * ca) / (ca - cb),
-            );
-          }
-          return near;
-        })
-        .filter((d) => d < Infinity)
-        .sort((a, b) => a - b);
-      crossed.set(key, found);
-      return found;
-    };
-    const spots = (size: [number, number]) => {
-      const out: { p: StationPoint; cost: number }[] = [];
-      for (const slide of [
-        0, -0.8, 0.8, -1.6, 1.6, -2.6, 2.6, -3.8, 3.8, 5, 6.5, 8, 9.5,
-      ]) {
-        const { p, dir } = pathAt(line.points, s + slide);
-        const facing = facingOf(dir);
-        const [fx, fy] = FACING_DIR[facing];
-        for (const side of [1, -1]) {
-          const lines = crossings(p, [fy * side, -fx * side]);
-          for (let k = 0; k < 18; k++) {
-            const off = side * (size[0] / 2 + 0.36 + k * 0.35);
-            const at: StationPoint = [p[0] + fy * off, p[1] - fx * off];
-            // Best with no other line between the name and its own line.
-            const between = lines.filter((d) => d < Math.abs(off)).length;
-            out.push({
-              p: at,
-              cost: Math.abs(slide) * 0.5 + k * 0.35 + between * 1.2,
-            });
-          }
-        }
-      }
-      return out.sort((a, b) => a.cost - b.cost).map(({ p }) => p);
-    };
-    const { p, dir } = pathAt(line.points, s);
-    const room = roomAt(line.wing, line.deck, p);
-    if (!room) return;
-    const facing = facingOf(dir);
-    // Where all words run one way, prints for two ways of walking may say the same.
-    const same = (q: FloorPrint) =>
-      q.facing === facing
-        ? arrow === 0 || q.arrow === arrow
-        : lay !== undefined &&
-          ((q.facing - facing) * 2 + q.arrow! - arrow) % 8 === 0;
-    const near = (d: number) =>
-      prints.some(
-        (q) =>
-          q.kind === "way" &&
-          q.deck === line.deck &&
-          q.tile.district === line.tile.district &&
-          same(q) &&
-          Math.hypot(q.at[0] - p[0], q.at[1] - p[1]) < d,
-      );
-    if (near(must ? 5 : 12)) return;
-    const before = missing.length;
-    place(
-      {
-        id: `way/${line.id}/${Math.round(s)}`,
-        kind: "way",
-        room: room.id,
-        facing,
-        tile: line.tile,
-        name: wayName(line),
-        arrow,
-        line: line.id,
-      },
-      spots,
+  // A word with an arrow where ways part and nothing else shows the way on.
+  for (const { at, room, district, onward, wing, deck } of stationSignGaps(
+    plan,
+    stationWays(plan),
+    signs,
+    lines,
+  ).gaps) {
+    const facing = facingOf([onward.at[0] - at[0], onward.at[1] - at[1]]);
+    const d = districts.get(district)!;
+    const words = {
+      id: `way/${room}/${onward.id}/${district}`,
+      kind: "way",
+      room,
+      facing,
+      tile: { district, letter: d.letter, color: d.color },
+      name: d.name,
+      arrow: 0,
+    } as const;
+    if (said(wing, deck, at, words)) continue;
+    const print = place(
+      words,
+      ahead(at, facing, [1.5, 9], 6),
       [1, 0.85, 0.77],
-      // In a tight corner a shorter word. A letter alone says too little.
-      { name: wayName(line).split(" ")[0], scales: [1, 0.85, 0.77] },
+      { name: d.name.split(" ")[0], scales: [1, 0.85, 0.77] },
     );
-    // A repeat is welcome but nobody needs it.
-    if (!must) missing.length = before;
-  };
-  for (const stop of stops) if (stop.must) wayPrint(stop);
+    if (print) print.arrow = signArrow(print.at, onward.at, facing);
+  }
+
+  // The letter and name of each area, once on each deck, inside its entrance.
+  for (const deck of new Set(plan.rooms.map((room) => room.deck)))
+    for (const d of plan.districts) {
+      const inArea = (id: string) => {
+        const room = roomById.get(id)!;
+        return room.district === d.id && room.access === "public";
+      };
+      const entries: (Pick<Entry, "at" | "facing" | "width"> & {
+        wing: string;
+      })[] = doors
+        .filter(
+          (door) =>
+            door.deck === deck &&
+            inArea(door.to) &&
+            !inArea(door.from) &&
+            roomById.get(door.from)!.access === "public",
+        )
+        .sort(
+          (a, b) =>
+            Number(roomById.get(b.from)!.district === HUB) -
+              Number(roomById.get(a.from)!.district === HUB) ||
+            b.width - a.width,
+        )
+        .map((door) => ({ ...door, wing: roomById.get(door.to)!.wing }));
+      // Then the stairs and lifts, for a deck that is all one area.
+      for (const link of plan.links) {
+        const stop = link.stops.find((s) => s.deck === deck);
+        const open = stationLinkOpening(link, deck);
+        if (link.kind === "hoist" || !stop?.room || !inArea(stop.room) || !open)
+          continue;
+        entries.push({
+          wing: link.wing,
+          at: middleOf(open.a, open.b),
+          facing: sideFacing[open.side] as StationFacing,
+          width: 6,
+        });
+      }
+      const tile = { district: d.id, letter: d.letter, color: d.color };
+      const medical = isMedicalLetter(d.letter);
+      const before = missing.length;
+      for (const { wing, at, facing, width } of entries) {
+        const [fx, fy] = FACING_DIR[facing];
+        const room = rooms.find(
+          (r) =>
+            r.wing === wing &&
+            r.deck === deck &&
+            inArea(r.id) &&
+            inside([at[0] + fx, at[1] + fy], r.rect),
+        );
+        const spots = ahead(at, facing, [1.1, 9], Math.max(4, width));
+        // Across the way in; in a narrow passage along it.
+        const placed = [0, 1, 3].some(
+          (turn) =>
+            room &&
+            placeCalm(
+              {
+                id: `area/${d.id}/${deck}`,
+                kind: "area",
+                room: room.id,
+                facing: ((facing + turn) % 4) as StationFacing,
+                tile,
+                code: medical ? undefined : d.letter,
+                icon: medical ? "medical" : undefined,
+                name: d.name,
+              },
+              turn ? ([w, h]) => spots([h, w]) : spots,
+              [1, 0.85, 0.77],
+              ...(medical
+                ? []
+                : [{ drop: ["name"], scales: [1, 0.77, 0.6] } as Shorter]),
+            ),
+        );
+        if (!placed) continue;
+        missing.length = before;
+        break;
+      }
+      missing.length = Math.min(missing.length, before + 1);
+    }
 
   // Deck numbers in front of stairs and lifts.
   for (const sign of stationLinkSigns(plan)) {
@@ -1023,174 +1014,91 @@ export function stationFloor(
       (open.a[1] + open.b[1]) / 2,
     ];
     const facing = ((out + 2) % 4) as StationFacing;
-    place(
-      {
-        id: `deck/${sign.link}/${sign.deck}`,
-        kind: "deck",
-        room: sign.room,
-        facing,
-        tile: tileOf(roomById.get(sign.room)!),
-        code: String(sign.deck),
-        name: "Deck",
-        icon: undefined,
-        stops: sign.stops.map(({ deck, up, tiles }) => ({
-          deck,
-          up,
-          tiles: tiles.slice(0, 3),
-        })),
-      },
-      ahead(front, out as StationFacing, [0.85, 4], 5),
-      [0.9, 0.78],
+    const wish: Wish = {
+      id: `deck/${sign.link}/${sign.deck}`,
+      kind: "deck",
+      room: sign.room,
+      facing,
+      tile: tileOf(roomById.get(sign.room)!),
+      code: String(sign.deck),
+      name: "Deck",
+      icon: undefined,
+      stops: sign.stops.map(({ deck, up, tiles }) => ({
+        deck,
+        up,
+        tiles: tiles.slice(0, 3),
+      })),
+    };
+    const spots = ahead(front, out as StationFacing, [0.85, 4], 5);
+    const shorter: Shorter[] = [
       { drop: ["name"], scales: [0.78] },
       { drop: ["stops"], scales: [0.78] },
       { drop: ["stops", "name"], scales: [0.78, 0.6] },
-    );
-  }
-
-  // The same code outside each door, for people going past.
-  /** A board on the low wall in front of the player hides the floor behind it. */
-  const front = (d: StationDoorSign) => Number(d.facing === 2);
-  const nameDoor = (door: StationDoorSign) => {
-    const from = roomById.get(door.from)!;
-    const staff = door.access === "staff";
-    if (from.access === "staff" && !staff) return;
-    const back = ((door.facing + 2) % 4) as StationFacing;
+    ];
     const before = missing.length;
-    const to = roomById.get(door.to)!;
-    const wish: Wish = {
-      id: `door/${door.door}`,
-      kind: "door",
-      room: door.from,
-      facing: door.facing,
-      tile: door.tile,
-      code: staff ? undefined : shortCode(to),
-      name: staff ? "Staff" : to.name,
-      icon: staff ? "no-entry" : undefined,
-    };
-    const beside = Math.max(4, door.width / 2 + 3);
-    // The code stands over the door as well, so the name is worth more here.
-    const less: Shorter[] = staff
-      ? []
-      : [
-          { drop: ["code"], scales: [1, 0.85, 0.77] },
-          { drop: ["code"], name: shortRoom(to.name), scales: [0.85, 0.77] },
-        ];
-    // From the edge of the floor that the low wall hides, in small steps: two
-    // names may have to share a corner.
-    const near = lay !== 1 && front(door) ? NEAR_WALL_M : 1;
-    const spots = ahead(door.at, back, [near, 6], beside, 0.25);
-    const { code: _, ...name } = wish;
-    const print = staff
-      ? place(wish, spots, [0.77])
-      : (placeOpen(wish, spots, [0.77], ...less) ??
-        // Across the way from the door, with an arrow to it.
-        placeOpen(
-          { ...name, arrow: 0 },
-          ahead(door.at, back, [1, 10], door.width / 2 + 1),
-          [1, 0.85, 0.77],
-          { name: shortRoom(to.name), scales: [0.85, 0.77] },
-        ) ??
-        placeAt([2], wish, spots, [0.77], ...less) ??
-        // Else the code alone.
-        place(wish, spots, [], { drop: ["name"], scales: [0.77, 0.6] }));
-    // Staff doors carry their own sign; the floor one is a bonus.
-    if (print || staff || !ways.rooms.has(door.from)) missing.length = before;
-  };
-  // Those with the fewest places first: shops stand close together, and a door in
-  // a side wall has little floor before it that is as wide as its name.
-  const named = doors.filter((d) => d.kind !== "arch" && d.entrance);
-  const shop = ({ kind }: StationDoorSign) =>
-    kind === "glass" || kind === "counter";
-  for (const door of named.filter(shop).sort((a, b) => front(b) - front(a)))
-    nameDoor(door);
-
-  const walls = new Set(
-    (lay === 0 ? wallPrintsOf(plan, furnish) : [])
-      .filter((p) => p.kind === "room" && p.facing === 0)
-      .map((p) => p.room),
-  );
-  // Code and name in every room, turned to whoever walks in.
-  for (const room of rooms) {
-    const into = doors.filter((d) => d.to === room.id);
-    const walked = into.filter((d) => d.kind !== "counter");
-    const entries: Entry[] = walked.length ? walked : into;
-    // No door of its own: people come from another wing or off a ship.
-    if (!entries.length) entries.push(...openEntries(plan, room));
-    const publicWay = entries.filter((d) => d.access === "public");
-    const main = (publicWay.length ? publicWay : entries).sort(
-      (a, b) => Number(b.entrance) - Number(a.entrance) || b.width - a.width,
-    );
-    // One for each side people come from; small rooms need only one.
-    const sides = new Map<StationFacing, Entry>();
-    for (const door of main)
-      if (!sides.has(door.facing)) sides.set(door.facing, door);
-    const wanted =
-      area(room.rect) > 500
-        ? [...sides.values()]
-        : [...sides.values()].slice(0, 1);
-    if (room.kind === "bay") continue;
-    const security = /security/i.test(room.name);
-    let done = 0;
-    // Its wall says it too, where nothing but the back of a lift is left.
-    const nameRoom = walls.has(room.id) ? placeOpen : place;
-    for (const door of wanted) {
-      const [x0, y0, x1, y1] = room.rect;
-      // Where all words run one way, one print serves people from every side.
+    if (placeCalm(wish, spots, [0.78], ...shorter)) continue;
+    // In a narrow passage it lies along the way past, not across the way in.
+    for (const turn of [1, 3])
       if (
-        lay !== undefined &&
-        prints.some(
-          (p) =>
-            p.kind === "room" &&
-            p.room === room.id &&
-            Math.hypot(p.at[0] - door.at[0], p.at[1] - door.at[1]) < 24,
+        placeCalm(
+          { ...wish, facing: ((facing + turn) % 4) as StationFacing },
+          ([w, d]) => spots([d, w]),
+          [0.78],
+          ...shorter,
         )
-      )
-        continue;
-      const deep = door.axis === "x" ? y1 - y0 : x1 - x0,
-        wide = door.axis === "x" ? x1 - x0 : y1 - y0;
-      const before = missing.length;
-      const print = nameRoom(
-        {
-          id: `room/${room.id}/${door.facing}`,
-          kind: "room",
-          room: room.id,
-          facing: door.facing,
-          tile: tileOf(room),
-          code: shortCode(room),
-          name: room.name,
-          icon: security
-            ? "shield"
-            : isMedicalLetter(tileOf(room).letter)
-              ? "medical"
-              : undefined,
-        },
-        ahead(
-          door.at,
-          door.facing,
-          [1.1, Math.max(1.1, Math.min(16, deep - 3))],
-          wide,
-        ),
-        [1, 0.85, 0.77],
-        { drop: ["code"], scales: [1, 0.77] },
-        { drop: ["name"], scales: [0.77, 0.6] },
-      );
-      if (print) done++;
-      else if (done) missing.length = before;
-    }
+      ) {
+        missing.length = before;
+        break;
+      }
+    missing.length = Math.min(missing.length, before + 1);
   }
 
-  const side = (d: StationDoorSign) => Number(d.facing % 2 !== lay);
-  for (const door of named
-    .filter((d) => !shop(d))
-    // First those in the low wall: the floor just behind it is hidden.
-    .sort(
+  // A room's own name only where no board over a door and no wall says it.
+  const neons = new Set(stationNeons(plan, doors).map(({ door }) => door));
+  const named = new Set([
+    ...doors
+      .filter((d) => d.kind !== "arch" || neons.has(d))
+      .map(({ to }) => to),
+    ...wallPrintsOf(plan, furnish)
+      .filter((p) => p.kind === "room")
+      .map(({ room }) => room),
+    ...prints.filter((p) => p.kind === "berth").map(({ room }) => room),
+  ]);
+  for (const room of rooms) {
+    if (named.has(room.id)) continue;
+    const into = doors.filter((d) => d.to === room.id);
+    const entries: Entry[] = into.length ? into : openEntries(plan, room);
+    const [door] = entries.sort(
       (a, b) =>
-        (lay === 0 ? front(b) - front(a) : 0) ||
-        (lay === undefined ? 0 : side(b) - side(a)),
-    ))
-    nameDoor(door);
-  // Repeats of the names go where there is still room.
-  for (const stop of stops) if (!stop.must) wayPrint(stop);
+        Number(b.access === "public") - Number(a.access === "public") ||
+        b.width - a.width,
+    );
+    if (!door) continue;
+    const [x0, y0, x1, y1] = room.rect;
+    const deep = door.axis === "x" ? y1 - y0 : x1 - x0,
+      wide = door.axis === "x" ? x1 - x0 : y1 - y0;
+    placeCalm(
+      {
+        id: `room/${room.id}`,
+        kind: "room",
+        room: room.id,
+        facing: door.facing,
+        tile: tileOf(room),
+        code: shortCode(room),
+        name: room.name,
+        icon: isMedicalLetter(tileOf(room).letter) ? "medical" : undefined,
+      },
+      ahead(
+        door.at,
+        door.facing,
+        [1.1, Math.max(1.1, Math.min(16, deep - 3))],
+        wide,
+      ),
+      [0.85, 0.77],
+      { drop: ["code"], scales: [1, 0.77] },
+      { drop: ["name"], scales: [0.77, 0.6] },
+    );
+  }
   return { runs, prints, bands, lines, rings, frames, missing };
 }
 
@@ -1222,21 +1130,15 @@ function openEntries(plan: StationPlan, room: StationRoom): Entry[] {
   });
 }
 
-/** "Armour & suits" is "Armour" where the floor is short. */
-const shortRoom = (name: string) => name.replace(/^The /, "").split(" & ")[0];
-
 /** Room and berth codes are painted on a darker field of their own. */
 export const hasField = (print: Pick<FloorPrint, "kind">) =>
-  print.kind === "room" || print.kind === "berth";
+  print.kind === "room" || print.kind === "berth" || print.kind === "area";
 
 const area = ([x0, y0, x1, y1]: StationRect) => (x1 - x0) * (y1 - y0);
-const pathLength = (points: readonly StationPoint[]) =>
-  points
-    .slice(1)
-    .reduce(
-      (sum, p, i) => sum + Math.hypot(p[0] - points[i][0], p[1] - points[i][1]),
-      0,
-    );
+const middleOf = (a: StationPoint, b: StationPoint): StationPoint => [
+  (a[0] + b[0]) / 2,
+  (a[1] + b[1]) / 2,
+];
 export function pathAt(points: readonly StationPoint[], s: number) {
   let left = Math.max(0, s);
   for (let i = 0; i + 1 < points.length; i++) {
@@ -1255,44 +1157,8 @@ export function pathAt(points: readonly StationPoint[], s: number) {
   }
   return { p: points[0], dir: [0, 1] as Dir };
 }
-/** The point of a path closest to p: how far off, and how far along. */
-export function nearestOn(
-  points: readonly StationPoint[],
-  [x, y]: StationPoint,
-) {
-  let best = { d: Infinity, s: 0 },
-    run = 0;
-  for (let i = 0; i + 1 < points.length; i++) {
-    const [a, b] = [points[i], points[i + 1]],
-      l = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    if (!l) continue;
-    const t = Math.max(
-      0,
-      Math.min(
-        1,
-        ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (l * l),
-      ),
-    );
-    const d = Math.hypot(
-      a[0] + (b[0] - a[0]) * t - x,
-      a[1] + (b[1] - a[1]) * t - y,
-    );
-    if (d < best.d) best = { d, s: run + t * l };
-    run += l;
-  }
-  return best;
-}
 const facingOf = ([x, y]: Dir): StationFacing =>
   Math.abs(y) >= Math.abs(x) ? (y > 0 ? 0 : 2) : x > 0 ? 1 : 3;
-/** Which way a walker turns at p, in eighths clockwise; 0 for straight on. */
-function turnOf(a: StationPoint, p: StationPoint, b: StationPoint): SignArrow {
-  const before = Math.atan2(p[0] - a[0], p[1] - a[1]),
-    after = Math.atan2(b[0] - p[0], b[1] - p[1]);
-  const eighths = Math.round(((after - before) / Math.PI) * 4);
-  const turn = ((eighths % 8) + 8) % 8;
-  return (turn === 4 ? 0 : turn) as SignArrow;
-}
-
 /** Height on screen of a floor letter that points up the screen, in pixels. */
 export function floorCapPixels(
   capM: number,

@@ -10,7 +10,12 @@ import { INVENTORY_PHYSICAL_DEFINITIONS } from "./inventory-physical-definitions
 import { manufacturingCatalog } from "./manufacturing";
 import { LAMP_CHANNEL } from "./weapon-lights";
 import { weaponCalibre } from "./weapon-ammunition";
-import { flightSeconds, weaponFeel, weaponFeelId } from "./weapon-feel";
+import {
+  flightSeconds,
+  SHOCK_COLOR,
+  weaponFeel,
+  weaponFeelId,
+} from "./weapon-feel";
 import { weaponSound } from "./weapon-sound";
 import { LAB_WEAPONS } from "./weapons";
 
@@ -161,6 +166,19 @@ it("has a second flash colour for every faction but the silenced one", () => {
     expect(!!weaponSound(g.id)!.suppressed, g.id).toBe(
       g.faction === "covert" && g.hold !== "heavy-gun",
     );
+  }
+});
+
+it("keeps the flash away from the violet that means stunned", () => {
+  const hue = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const turn = Math.atan2(Math.sqrt(3) * (g! - b!), 2 * r! - g! - b!);
+    return (turn * 180) / Math.PI;
+  };
+  for (const g of FACTION_UNIQUES) {
+    if (!g.flashAccent) continue;
+    const apart = Math.abs(hue(g.flashAccent) - hue(SHOCK_COLOR));
+    expect(Math.min(apart, 360 - apart), g.id).toBeGreaterThan(28);
   }
 });
 

@@ -19,6 +19,7 @@ import { placeOnStation, stepStations } from "./station-plan-host";
 import {
   changeStationFault,
   ownStationPower,
+  setStationMode,
   setStationSwitch,
   stationPower,
   stationPowered,
@@ -212,7 +213,7 @@ describe("station power on the server", () => {
     expect(() => flip(market, true)).toThrow("power console");
     expect(ownStationPower(as(1))).toEqual([]);
     expect(ownStationPower(ctx)).toMatchObject([
-      { faults: [{ kind: "off", id: market }] },
+      { faults: expect.arrayContaining([{ kind: "off", id: market }]) },
     ]);
   });
 
@@ -360,7 +361,48 @@ describe("station power on the server", () => {
     db.stationPower.stationId.update({ ...row, services: "older" });
     changeStationFault(ctx, "keystone", "off", "reactor-1", false);
     const now = ownStationPower(ctx)[0]!;
-    expect(now.faults).toEqual([{ kind: "off", id: market }]);
+    expect(now.faults.filter(({ id }) => !id.startsWith("gun-"))).toEqual([
+      { kind: "off", id: market },
+    ]);
     expect(visibleStationSections(ctx)).toHaveLength(1);
+  });
+
+  it("delivers guns switched off, to a station that stands already too, and leaves them as staff set them", () => {
+    const guns = () =>
+      ownStationPower(ctx)[0]!
+        .faults.filter(({ kind, id }) => kind === "off" && /^gun-/.test(id))
+        .map(({ id }) => id);
+    atPanel(0);
+    tick();
+    expect(guns()).toHaveLength(18);
+    // A station of the release before: it has never heard of guns.
+    for (const table of [db.stationPowerFault, db.stationPowerDevice])
+      for (const row of [...table.iter()])
+        if (/gun-/.test(row.id)) table.id.delete(row.id);
+    const old = db.stationPower.stationId.find("keystone");
+    db.stationPower.stationId.update({ ...old, services: "older" });
+    tick();
+    expect(guns()).toHaveLength(18);
+    expect(visibleStationSections(ctx)).toEqual([]);
+    flip("gun-1-laser", true);
+    const now = db.stationPower.stationId.find("keystone");
+    db.stationPower.stationId.update({ ...now, services: "older" });
+    tick();
+    expect(guns()).toHaveLength(17);
+  });
+
+  it("keeps every room lit at action stations with all guns on", () => {
+    atPanel(0);
+    tick();
+    for (const row of [...db.stationPowerFault.iter()])
+      changeStationFault(ctx, "keystone", "off", row.targetId, false);
+    setStationMode(ctx, "keystone", "combat");
+    const row = ownStationPower(ctx)[0]!;
+    expect(row.sections.filter(({ level }) => level !== "mains")).toEqual([]);
+    const guns = row.devices.filter(({ id }) => /^gun-/.test(id));
+    expect(guns).toHaveLength(24);
+    for (const { id, supply } of guns) expect(supply, id).toBeCloseTo(1, 6);
+    setStationMode(ctx, "keystone", "industry");
+    expect(ownStationPower(ctx)[0]!.demandW).toBeLessThan(row.demandW);
   });
 });

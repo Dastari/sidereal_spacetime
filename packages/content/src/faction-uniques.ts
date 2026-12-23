@@ -114,7 +114,7 @@ export const UNIQUE_FACTIONS = {
   },
   umbra: {
     name: "Umbra Syndicate",
-    flashAccent: "#b36bff",
+    flashAccent: "#ff2496",
     guns: {
       hasp: "laser",
       tenon: "plasma",
@@ -171,7 +171,7 @@ export const UNIQUE_FACTIONS = {
   },
   crystalline: {
     name: "Vitreous Choir",
-    flashAccent: "#c07bff",
+    flashAccent: "#1fffd8",
     guns: {
       wicket: "laser",
       mandrel: "plasma",
@@ -190,7 +190,7 @@ export const UNIQUE_FACTIONS = {
     /** Players only hear rumours of it, so no item text may contain its name. */
     secret?: true;
     silenced?: true;
-    /** Second colour of the muzzle flash. A silenced gun has none. */
+    /** Second colour of the muzzle flash, never near violet: that says stunned. A silenced gun has none. */
     flashAccent?: string;
     /** Standard gun -> what this faction's version fires. */
     guns: Record<string, WeaponDamage>;

@@ -37,6 +37,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { saveCharacter } from "./character-place";
+import type { StepOver } from "./crew-stance";
 import { stationFrame, stationPeople, stationPlace } from "./station-visit";
 import { settleOnStation, stationPassages } from "./station-passages";
 import { stationStructureFor } from "./station-plans";
@@ -514,10 +515,12 @@ export function stepStationActor(
   actor: Actor,
   command: { dx: number; dy: number; sprint: boolean },
   seconds: number,
+  /** Asked instead of walking: a way over an obstacle. */
+  over?: StepOver,
 ): boolean {
   if (!ctx.db.stationVisit?.characterId.find(actor.id)) return false;
   const place = stationPlace(ctx, actor);
-  if (!place) return true;
+  if (!place || (over && place.visit.linkId)) return true;
   const position: [number, number] = [actor.localX, actor.localY],
     start = { shipId: place.stationId, deckId: place.deckId, position },
     frame = withoutPenetratedObstacles(
@@ -530,12 +533,16 @@ export function stepStationActor(
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     reach =
       ((command.sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) * seconds) / norm;
-  const [localX, localY] = walkDeckCircle(
-    frame,
-    start,
-    [command.dx * reach, command.dy * reach],
-    STATION_BODY_RADIUS_M,
-  ).position;
+  const to = over
+    ? over(frame, position)
+    : walkDeckCircle(
+        frame,
+        start,
+        [command.dx * reach, command.dy * reach],
+        STATION_BODY_RADIUS_M,
+      ).position;
+  if (!to) return true;
+  const [localX, localY] = to;
   const moved = localX !== actor.localX || localY !== actor.localY,
     sprinting = command.sprint && moved;
   if (moved || sprinting !== actor.sprinting)

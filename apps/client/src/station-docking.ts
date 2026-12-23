@@ -114,7 +114,7 @@ function around(db: Db) {
 
 /** The server's clock (s), read from the newest time in what it sent: at most a message behind. */
 const clock = { offset: -Infinity };
-function serverSeconds(times: Iterable<bigint>) {
+export function serverSeconds(times: Iterable<bigint>) {
   const here = performance.now() / 1000;
   for (const micros of times)
     clock.offset = Math.max(clock.offset, Number(micros) / 1e6 - here);

@@ -11,6 +11,7 @@ import type {
   StationPoint,
   StationRect,
 } from "@sidereal/content/station-plan";
+import { stationServicesOf } from "@sidereal/content/station-services";
 import {
   hostedStation,
   rectsWithout,
@@ -88,6 +89,17 @@ export function stationRoofs(station: CompiledStation): StationRoof[] {
     ).map((rect) => ({ room, rect }));
   });
 }
+
+/** The shield emitters that stand on a roof, each on its own whole tiles. */
+export const stationRoofPylons = (
+  plan: Pick<StationPlan, "id" | "revision">,
+): StationRoofField[] =>
+  (stationServicesOf(plan.id, plan.revision)?.equipment ?? []).flatMap(
+    ({ component, mount, room, at, size: [width, depth] }) =>
+      mount === "roof" && component.startsWith("shield-emitter.")
+        ? [{ room, at, width, depth }]
+        : [],
+  );
 
 /** The roof over the open upper storey of a hall belongs to that hall. */
 export function isOnRoof(
@@ -212,6 +224,7 @@ function* buildExterior(
   // Bays keep a roof of their own, so a ship flying in can look inside.
   const shell = createStationGeometry(STATION_OUTSIDE_ROW);
   const bayRoofs = new Map<string, StationGeometry>();
+  const pylons = stationRoofPylons(plan);
   for (const { room, rect } of stationRoofs(station)) {
     const own = room.kind === "bay";
     if (own && !bayRoofs.has(room.id))
@@ -221,7 +234,15 @@ function* buildExterior(
       size = { w: x1 - x0, d: y1 - y0 },
       elevation = station.decks.get(room.deck)!.elevationM,
       place = (geometry: StationGeometry) =>
-        geometry.at(origin[0], origin[1], elevation + top, angle).at(x0, y0);
+        geometry.at(origin[0], origin[1], elevation + top, angle).at(x0, y0),
+      standing = pylons.filter(
+        (pylon) =>
+          isOnRoof(station, pylon, room) &&
+          pylon.at[0] > x0 &&
+          pylon.at[0] < x1 &&
+          pylon.at[1] > y0 &&
+          pylon.at[1] < y1,
+      );
     if (room.roof === "glass") {
       pieces.roofGlass(place(shell), { ...size, part: "frame" });
       if (isOpen(room)) {
@@ -234,7 +255,7 @@ function* buildExterior(
         ...size,
         room: room.id,
         bay: own,
-        clear: fields
+        clear: [...fields, ...standing]
           .filter((field) => isOnRoof(station, field, room))
           .map(({ at, width, depth }) => [
             at[0] - width / 2 - x0,
@@ -243,6 +264,11 @@ function* buildExterior(
             at[1] + depth / 2 - y0,
           ]),
       });
+    for (const { at } of standing)
+      pieces.pylon?.(
+        place(own ? bayRoofs.get(room.id)! : shell).at(at[0] - x0, at[1] - y0),
+        {},
+      );
     yield;
   }
   // Between two wings lies a small piece in the shape of the angle.

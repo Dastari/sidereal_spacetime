@@ -1,4 +1,4 @@
-"""Platforms that stand off the hull on an arm, and what stands on them.
+"""Shield pylons and their two feet: a frame on whole roof tiles, or a platform that stands off the hull on an arm.
 
 `rim` and `arm` take their size, so guns and pylons share one look. A platform lies in the XY plane round the
 origin with its arm towards +Y; `top` is the height of its deck."""
@@ -6,6 +6,7 @@ origin with its arm towards +Y; `top` is the height of its deck."""
 from math import pi
 
 from hull import PALE
+from mathutils import Matrix
 from structure import GRAPHITE, STEEL, piece
 
 CUT = 0.42  # of the half width: how much the corners lose
@@ -73,9 +74,8 @@ PYLON_K = min(1.0, 0.42 + PYLON_R / 13.6)
 FIN = [(0.72, 0.02), (1.72, 0.02), (1.72, 0.42), (1.18, 1.15), (0.98, 3.10), (1.22, 3.72), (1.22, 4.02), (0.62, 4.02), (0.62, 0.6)]
 
 
-@piece("platform.pylon", (7, 7, 6), "Shield pylon on a small platform: four armour fins round three glowing coils, a lit head between four prongs", ("light",))
-def _(p):
-    rim(p, PYLON_R)
+def pylon(p):
+    """Four armour fins round three glowing coils, on a deck at 0: 5.7 m high, 3.8 m wide."""
     p.prism("secondary", cut_square(1.9), -0.14, 0.34, "z", 0.08, 1, skip_ends="0")
     # The core: dark, with three coils that glow between the fins.
     p.lathe("metal", [(0.62, 0.3), (0.62, 4.1), (0.0, 4.1)], (0, 0), 8, shade=GRAPHITE * 1.2)
@@ -99,8 +99,46 @@ def _(p):
         with p.at(turn=turn * pi / 2 + pi / 4):
             q = [(-1.42, 4.50), (-1.02, 4.50), (-0.96, 5.10), (-0.70, 5.62), (-0.86, 5.72), (-1.28, 5.22)]
             p.prism("primary", q, -0.15, 0.15, "x", 0.03, 1, PALE)
+
+
+@piece("platform.pylon", (7, 7, 6), "Shield pylon on a small platform: four armour fins round three glowing coils, a lit head between four prongs", ("light",))
+def _(p):
+    rim(p, PYLON_R)
+    pylon(p)
     p.light(0, 0, 6.2, "emit_a", 40, 0.6)
     p.light(0, -1.5, 2.0, "emit_a", 16, 0.4)
+
+
+def roof_frame(p, tiles=3, h=0.25):
+    """The fixed mount of the Gun Mount Standard, on a roof at 0: whole tiles, four pale shoes with a lamp, a round socket."""
+    half = tiles / 2
+    w, deep = half * 0.54, 0.15 * half + 0.08
+    p.prism("secondary", cut_square(half - 0.05, 0.36), 0, h * 0.72, "z", 0.05, 1, skip_ends="0")
+    for turn in range(4):
+        with p.at(turn=turn * pi / 2):
+            shoe = [(-w, half - deep), (w, half - deep), (w * 0.86, half - 0.02), (-w * 0.86, half - 0.02)]
+            p.prism("primary", shoe, 0.03, h - 0.03, "z", 0.035, 1, 0.95, skip_ends="0")
+            x, y, z = 0.15 * half + 0.05, half - 0.005, h * 0.36
+            p.face("emit_a", [(x, y, z), (-x, y, z), (-x, y, z + 0.09), (x, y, z + 0.09)])
+            if not p.lod:
+                with p.at(turn=pi / 4):
+                    d = half * 1.13
+                    p.box("metal", (-0.13, 0.13), (d - 0.34, d), (0.02, h * 0.86), 0, skip="d", shade=GRAPHITE * 1.3)
+    foot = 0.4 * tiles
+    p.lathe("metal", [(foot + 0.05, h * 0.6), (foot + 0.05, h - 0.02), (foot + 0.03, h), (0, h)], (0, 0), 24, shade=GRAPHITE * 1.3)
+
+
+ROOF_SCALE = 0.68  # 4.1 m with its frame, the size of the large shield emitter
+
+
+@piece("platform.pylon.roof", (3, 3, 4.14), "The same pylon on three by three roof tiles, in the mount frame that ships use", ("light",))
+def _(p):
+    roof_frame(p)
+    with p.at(z=0.23):
+        p.matrix = p.matrix @ Matrix.Scale(ROOF_SCALE, 4)
+        pylon(p)
+    p.light(0, 0, 4.5, "emit_a", 24, 0.5)
+    p.light(0, -1.2, 1.6, "emit_a", 9, 0.3)
 
 
 @piece("platform.pylon.arm", (3, 2, 1), "1.8 m of the arm from a pylon's platform to the hull, along +Y")

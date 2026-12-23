@@ -26,6 +26,7 @@ import {
   stationFurnitureSquares,
   type StationFurnitureItem,
 } from "../station/furniture";
+import { createStationPieces } from "../station/pieces";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import {
   STATION_FURNISH_PAINTS,
@@ -38,7 +39,7 @@ import {
 } from "./furnish";
 
 const folder = new URL(
-  "../../../../assets/runtime/station/furnish-r002/",
+  "../../../../assets/runtime/station/furnish-r003/",
   import.meta.url,
 );
 const kit = createStationKit(
@@ -241,7 +242,7 @@ describe("station furniture", () => {
       return geometry.triangles;
     };
     for (const fixture of KEYSTONE_PLAN.fixtures)
-      if (own[fixture.kind])
+      if (own[fixture.kind] && fixture.kind !== "drone-console")
         expect(count(own, fixture.kind, fixture), fixture.id).toBeGreaterThan(
           0,
         );
@@ -257,6 +258,34 @@ describe("station furniture", () => {
       "ammo",
     ])
       expect(stationFurnishRow(stationCratePaint(group)), group).toBeDefined();
+  });
+  it("draws one thing where the plan and the room both name one", () => {
+    const { fixture } = createStationPieces({
+        fixture: stationFurnishFixtures(kit),
+      }),
+      twice: string[] = [];
+    let consoles = 0;
+    for (const { room, at, rotationDeg, ...spec } of KEYSTONE_PLAN.fixtures) {
+      const own = (KEYSTONE_FURNISH.rooms[room] ?? []).filter(
+        ([, x, y]) => Math.hypot(x - at[0]!, y - at[1]!) < 0.1,
+      );
+      // The big tree grows out of its ring of seats.
+      if (!own.length || spec.kind === "tree") continue;
+      if (spec.kind === "drone-console") consoles++;
+      const drawn = createStationGeometry(0);
+      // A kind without a piece of its own is a plain block of one metre.
+      if (fixture[spec.kind])
+        fixture[spec.kind]!(drawn, {
+          ...spec,
+          size: stationFixtureSize({ room, at, rotationDeg, ...spec }) ?? [
+            1, 1, 1,
+          ],
+        });
+      if (!fixture[spec.kind] || drawn.triangles)
+        twice.push(`${spec.id} and ${own[0]![0]}`);
+    }
+    expect(twice).toEqual([]);
+    expect(consoles).toBe(2);
   });
   it("leaves doors, routes and fixtures of the plan free", () => {
     const station = stationStructure("keystone", 1)!;
@@ -366,8 +395,8 @@ describe("station furniture", () => {
   });
   it("stands beside the painted lines and words of the floor", () => {
     const { plan, furnish } = stationStructure("keystone", 1)!,
-      floor = stationFloor(plan, furnish, 0),
-      bare = new Set(stationFloor(plan, undefined, 0).missing),
+      floor = stationFloor(plan, furnish),
+      bare = new Set(stationFloor(plan).missing),
       covered: string[] = [];
     const over = (room: string, [x, y]: readonly [number, number], m: number) =>
       (furnish!.blockers[room] ?? []).some(([bx, by, w, d, , turnDeg = 0]) => {

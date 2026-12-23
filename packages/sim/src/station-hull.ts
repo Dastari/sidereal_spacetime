@@ -15,7 +15,7 @@ import { wingToStation, type CompiledStation } from "./station-structure";
 
 /** Thickness of the side walls of a bay. */
 const BAY_WALL_M = 0.5;
-const ROOF_M = 10;
+export const STATION_ROOF_M = 10;
 
 /** Bay space a ship can fly in: open on the side of its berth. */
 export function stationBaySpace(plan: StationPlan, wing: string) {
@@ -147,7 +147,7 @@ export function stationHullModel(station: CompiledStation): EvaShipModel {
       return {
         id: `${wing.id}/${i}`,
         outline: { outer: place(outer), holes: holes.map(place) },
-        roofM: ROOF_M,
+        roofM: STATION_ROOF_M,
       };
     }),
   );

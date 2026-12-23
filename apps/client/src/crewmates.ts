@@ -1,3 +1,4 @@
+import { HAND_LOOK } from "@sidereal/content/gun-looks";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { CombatActionState, RemoteCrewState } from "@sidereal/render";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -32,6 +33,18 @@ export interface CrewPresentationRow {
   shotStruck: boolean;
 }
 
+/** `{ slot: definitionId }` of a server view as worn items, the gun in the hand with its look. */
+export function equippedItems(worn: Record<string, unknown>) {
+  const { [HAND_LOOK]: look, ...slots } = worn;
+  return Object.entries(slots)
+    .filter((entry): entry is [string, string] => typeof entry[1] === "string")
+    .map(([equipmentSlot, definitionId]) =>
+      equipmentSlot === "hand" && typeof look === "string"
+        ? { equipmentSlot, definitionId, look }
+        : { equipmentSlot, definitionId },
+    );
+}
+
 function parseObject(json: string): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(json);
@@ -52,11 +65,8 @@ export function presentationLook(
   appearanceJson: string,
   equipmentJson: string,
 ) {
-  const items = Object.entries(parseObject(equipmentJson))
-    .filter((entry): entry is [string, string] => typeof entry[1] === "string")
-    .map(([equipmentSlot, definitionId]) => ({ equipmentSlot, definitionId }));
   return equipmentAppearance(
-    items,
+    equippedItems(parseObject(equipmentJson)),
     parseObject(appearanceJson) as CrewAppearance,
   );
 }

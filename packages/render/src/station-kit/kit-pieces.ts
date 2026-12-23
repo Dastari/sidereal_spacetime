@@ -436,9 +436,13 @@ export function stationKitPieces(
       stampFacadeCorner(kit, sink, front, layer, own);
     },
     pylon(sink, { armM }) {
-      const lod = options.hullLod,
-        // From under the rim to a little way into the wall.
-        length = armM - PYLON_ARM.from + 0.3,
+      const lod = options.hullLod;
+      if (armM === undefined) {
+        kit.stamp(sink, "platform.pylon.roof", 0, 0, 0, 0, { lod });
+        return;
+      }
+      // From under the rim to a little way into the wall.
+      const length = armM - PYLON_ARM.from + 0.3,
         count = Math.max(1, Math.round(length / PYLON_ARM.step)),
         step = length / count;
       kit.stamp(sink, "platform.pylon", 0, 0, 0, 0, { lod });

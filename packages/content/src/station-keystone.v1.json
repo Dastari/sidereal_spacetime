@@ -3670,7 +3670,7 @@
       "kind": "cover",
       "at": [125.0, 26.5],
       "rotationDeg": 0,
-      "size": [6, 1, 1],
+      "size": [6, 0.7, 1.1],
       "material": "metal"
     },
     {
@@ -3692,7 +3692,7 @@
       "kind": "cover",
       "at": [137.0, 38.5],
       "rotationDeg": 0,
-      "size": [6, 1, 1],
+      "size": [6, 0.7, 1.1],
       "material": "glass"
     },
     {
@@ -3714,7 +3714,7 @@
       "kind": "cover",
       "at": [153.5, 18.5],
       "rotationDeg": 0,
-      "size": [7, 1, 1],
+      "size": [7, 0.7, 1.1],
       "material": "metal"
     },
     {
@@ -3747,7 +3747,7 @@
       "kind": "cover",
       "at": [141.0, 45.5],
       "rotationDeg": 0,
-      "size": [6, 1, 1],
+      "size": [6, 0.7, 1.1],
       "material": "metal"
     },
     {
@@ -4289,42 +4289,6 @@
       "mount": [194, 0],
       "rotationDeg": 297,
       "holdFire": { "moorings": ["mooring-1"] }
-    },
-    {
-      "id": "shield-pylon-1",
-      "kind": "shield-pylon",
-      "at": [-8, 138],
-      "mount": [2, 132]
-    },
-    {
-      "id": "shield-pylon-2",
-      "kind": "shield-pylon",
-      "at": [3, 70],
-      "mount": [14, 70]
-    },
-    {
-      "id": "shield-pylon-3",
-      "kind": "shield-pylon",
-      "at": [100, -14],
-      "mount": [100, 0]
-    },
-    {
-      "id": "shield-pylon-4",
-      "kind": "shield-pylon",
-      "at": [150, -14],
-      "mount": [150, 0]
-    },
-    {
-      "id": "shield-pylon-5",
-      "kind": "shield-pylon",
-      "at": [234, 80],
-      "mount": [220, 80]
-    },
-    {
-      "id": "shield-pylon-6",
-      "kind": "shield-pylon",
-      "at": [117, 150],
-      "mount": [117, 138]
     },
     {
       "id": "mooring-1",

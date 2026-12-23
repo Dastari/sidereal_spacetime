@@ -2,7 +2,7 @@
   "schema": "sidereal.station-services.v1",
   "planId": "keystone",
   "planRevision": 1,
-  "revision": 3,
+  "revision": 4,
   "catalog": "ship-components-v1@4",
   "sections": [
     {
@@ -710,10 +710,10 @@
       "component": "shield-emitter.lg",
       "name": "Shield emitter 2",
       "wing": "main",
-      "deck": 1,
-      "room": "hopper",
-      "mount": "hull",
-      "at": [18.5, 20],
+      "deck": 2,
+      "room": "ore",
+      "mount": "roof",
+      "at": [18.5, 22.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-works"
@@ -726,7 +726,7 @@
       "deck": 2,
       "room": "h3",
       "mount": "roof",
-      "at": [30.5, 54.5],
+      "at": [30.5, 64.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -739,7 +739,7 @@
       "deck": 2,
       "room": "h2",
       "mount": "roof",
-      "at": [32.5, 88.5],
+      "at": [32.5, 92.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -752,7 +752,7 @@
       "deck": 2,
       "room": "h1",
       "mount": "roof",
-      "at": [33.5, 117.5],
+      "at": [39.5, 117.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -762,10 +762,10 @@
       "component": "shield-emitter.lg",
       "name": "Shield emitter 6",
       "wing": "main",
-      "deck": 1,
-      "room": "hopper",
-      "mount": "hull",
-      "at": [40.5, 20],
+      "deck": 2,
+      "room": "ore",
+      "mount": "roof",
+      "at": [48.5, 22.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-works"
@@ -775,11 +775,11 @@
       "component": "shield-emitter.lg",
       "name": "Shield emitter 7",
       "wing": "main",
-      "deck": 1,
-      "room": "cargolift",
-      "mount": "hull",
-      "at": [64, 140.5],
-      "quarterTurns": 1,
+      "deck": 2,
+      "room": "cargo",
+      "mount": "roof",
+      "at": [61.5, 140.5],
+      "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
     },
@@ -790,8 +790,8 @@
       "wing": "main",
       "deck": 2,
       "room": "mess",
-      "mount": "hull",
-      "at": [71.5, 20],
+      "mount": "roof",
+      "at": [71.5, 22.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -803,8 +803,8 @@
       "wing": "main",
       "deck": 2,
       "room": "gunsmith",
-      "mount": "hull",
-      "at": [102.5, 0],
+      "mount": "roof",
+      "at": [102.5, 2.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -829,8 +829,8 @@
       "wing": "main",
       "deck": 2,
       "room": "range",
-      "mount": "hull",
-      "at": [117.5, 0],
+      "mount": "roof",
+      "at": [118.5, 2.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -842,8 +842,8 @@
       "wing": "main",
       "deck": 2,
       "room": "range",
-      "mount": "hull",
-      "at": [153.5, 0],
+      "mount": "roof",
+      "at": [153.5, 2.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -868,8 +868,8 @@
       "wing": "main",
       "deck": 2,
       "room": "vacuum",
-      "mount": "hull",
-      "at": [174.5, 0],
+      "mount": "roof",
+      "at": [174.5, 2.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
@@ -882,7 +882,7 @@
       "deck": 2,
       "room": "refit",
       "mount": "roof",
-      "at": [191.5, 44.5],
+      "at": [191.5, 48.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-ships"
@@ -907,9 +907,9 @@
       "wing": "main",
       "deck": 2,
       "room": "drones",
-      "mount": "hull",
-      "at": [196, 21.5],
-      "quarterTurns": 1,
+      "mount": "roof",
+      "at": [193.5, 21.5],
+      "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-proving"
     },
@@ -946,9 +946,9 @@
       "wing": "main",
       "deck": 2,
       "room": "refitgal",
-      "mount": "hull",
-      "at": [220, 57.5],
-      "quarterTurns": 1,
+      "mount": "roof",
+      "at": [217.5, 57.5],
+      "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-ships"
     },
@@ -2427,6 +2427,200 @@
       "at": [152, 124],
       "rotationDeg": 180,
       "size": [2, 1.2, 1.1]
+    }
+  ],
+  "arms": [
+    {
+      "id": "turret-1",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-freight",
+      "mounts": [
+        {
+          "id": "gun-1-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 1",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-1-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 1",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-1-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 1",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-1-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 1",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-2",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-medical",
+      "mounts": [
+        {
+          "id": "gun-2-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 2",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-2-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 2",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-2-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 2",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-2-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 2",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-3",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-ships",
+      "mounts": [
+        {
+          "id": "gun-3-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 3",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-3-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 3",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-3-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 3",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-3-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 3",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-4",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-arrivals",
+      "mounts": [
+        {
+          "id": "gun-4-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 4",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-4-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 4",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-4-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 4",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-4-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 4",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-5",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-medical",
+      "mounts": [
+        {
+          "id": "gun-5-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 5",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-5-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 5",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-5-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 5",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-5-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 5",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-6",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-proving",
+      "mounts": [
+        {
+          "id": "gun-6-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 6",
+          "at": [-2.3, 0.4]
+        },
+        {
+          "id": "gun-6-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 6",
+          "at": [2.3, 0.4]
+        },
+        {
+          "id": "gun-6-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 6",
+          "at": [0, -2.8]
+        },
+        {
+          "id": "gun-6-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 6",
+          "at": [0, 0]
+        }
+      ]
     }
   ]
 }
