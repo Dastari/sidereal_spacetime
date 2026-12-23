@@ -89,6 +89,22 @@ export function stationRoofs(station: CompiledStation): StationRoof[] {
   });
 }
 
+/** The roof over the open upper storey of a hall belongs to that hall. */
+export function isOnRoof(
+  station: CompiledStation,
+  field: Pick<StationRoofField, "room">,
+  room: CompiledStationRoom,
+): boolean {
+  const under = station.rooms.get(field.room);
+  return (
+    field.room === room.id ||
+    (room.kind === "void" &&
+      under?.wing === room.wing &&
+      room.deck >= under.deck &&
+      room.deck < under.deck + under.storeys)
+  );
+}
+
 /**
  * What is painted large on the outside: the code of the room behind a wall, as
  * on its door, once for a room and on its longest wall. Short walls, one room in
@@ -219,7 +235,7 @@ function* buildExterior(
         room: room.id,
         bay: own,
         clear: fields
-          .filter((field) => field.room === room.id)
+          .filter((field) => isOnRoof(station, field, room))
           .map(({ at, width, depth }) => [
             at[0] - width / 2 - x0,
             at[1] - depth / 2 - y0,
@@ -228,6 +244,24 @@ function* buildExterior(
           ]),
       });
     yield;
+  }
+  // Between two wings lies a small piece in the shape of the angle.
+  for (const { id, deck, polygon } of station.rooms.values()) {
+    if (!id.startsWith("joint:")) continue;
+    const [x, y] = [0, 1].map(
+        (i) => polygon.reduce((sum, p) => sum + p[i]!, 0) / polygon.length,
+      ) as [number, number],
+      z = station.decks.get(deck)!.elevationM + top;
+    // Under the edges of the roofs on both sides.
+    shell.plate(
+      "metal",
+      polygon.map(([px, py]) => {
+        const far = 1 + 0.3 / Math.max(0.3, Math.hypot(px - x, py - y));
+        return [x + (px - x) * far, y + (py - y) * far];
+      }),
+      z,
+      0.3,
+    );
   }
   const sections = stationSections(station),
     isPublic = (room: CompiledStationRoom) =>

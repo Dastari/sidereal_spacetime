@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SHIP = (ROOT / "packages/content/src/ship-themes.ts").read_text()
-FACTIONS = ("federation", "riftjack", "aurelian", "industrial", "crystalline", "security")
+FACTIONS = ("federation", "riftjack", "aurelian", "industrial", "crystalline", "security", "covert")
 EMBLEM = dict(federation="planet", riftjack="skull", aurelian="crystal", industrial="gear", crystalline="crystal")
 
 
@@ -54,7 +54,7 @@ def faction(name):
 
 
 # How light the wall plates are, against the ship's paint: public rooms are never dark, works rooms always darker.
-PLATE = dict(public=dict(riftjack=2.0), works=dict(federation=0.86, riftjack=1.10, aurelian=0.86, industrial=0.92, crystalline=0.78, security=0.62))
+PLATE = dict(public=dict(riftjack=2.0, covert=1.6), works=dict(federation=0.86, riftjack=1.10, aurelian=0.86, industrial=0.92, crystalline=0.78, security=0.62, covert=0.85))
 
 # The light in works rooms is weak: frames and stripe are lighter paint there and look as strong as elsewhere.
 LIFT = {name: dict(secondary=1.9, accent=1.5) for name in ("federation", "riftjack", "aurelian", "industrial", "crystalline")}
@@ -86,6 +86,8 @@ def table(primary, secondary, accent, trim, metal, dark, emit_a, emit_b, a=3.0, 
 # The Common Watch (owner-approved 2026-12-23): near-white plates, navy frames, cool white lines, amber lamps.
 OWN = dict(security=table("#d5dae2", "#182033", "#1d2436", "#5b6880", "#8d97a6", "#080a10", "#cfe0ff", "#ffffff", 1.5, 3.2, "#3f536f"))
 OWN["security"]["emit_b"] = AMBER
+# Carbon (owner-approved 2026-12-23): dark grey, tone on tone, plates one step lighter than on its ships; faint grey-blue lines, low orange lamps.
+OWN["covert"] = table("#4a4f59", "#1c1f24", "#3a3335", "#545b69", "#757c86", "#0b0c0f", "#8fa3b5", "#c0793c", 1.0, 2.6, "#101317")
 
 FIXED = {
     **{f"sign:{k}": table("#eef3fb", "#10151f", c, "#c9d6e8", "#9aa3b5", "#05080f", c, "#ffffff", 0.85, 1.1) for k, c in AREAS.items()},

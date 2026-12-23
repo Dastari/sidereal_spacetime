@@ -9,6 +9,12 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { createPrefabShipView } from "@sidereal/render/prefab-ship";
 import { prefabEvaModel } from "@sidereal/sim/eva";
 import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
+import { hostedStation } from "@sidereal/sim/station-structure";
+import {
+  fanPlan,
+  smallPlan,
+  stretchedKeystone,
+} from "../../packages/render/src/station/sample-plans";
 import { isFederationFleet } from "../../packages/render/src/prefab-ship/federation-fleet-access";
 import { createStationDockingView } from "../../packages/render/src/station-docking";
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -35,7 +41,18 @@ import { attachStationArmoury } from "../../packages/render/src/station-armoury/
 import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
 const params = new URLSearchParams(location.search);
-const plan = KEYSTONE_PLAN;
+/** `?plan=` shows a station that nobody designed by hand. */
+const plan =
+  {
+    small: smallPlan,
+    fan: fanPlan,
+    large: () => stretchedKeystone(1.5, 1.25),
+  }[params.get("plan") ?? ""]?.() ?? KEYSTONE_PLAN;
+if (plan !== KEYSTONE_PLAN)
+  hostedStation(
+    { stationId: "keystone", planId: plan.id, planRevision: plan.revision },
+    () => ({ plan }),
+  );
 const engine = new Engine(
   document.getElementById("view") as HTMLCanvasElement,
   true,
@@ -162,7 +179,7 @@ void (async () => {
     catalog = defaultPrefabComponentCatalog(),
     moored: TransformNode[] = [];
   /** Ships where the server would put them, with the collar out. */
-  async function moor(ships: NonNullable<Look["ships"]>) {
+  async function moor(ships: NonNullable<Look["ships"]>, outside: boolean) {
     for (const place of moored.splice(0)) place.dispose();
     const docked = [];
     for (const [id, berthId] of ships) {
@@ -193,7 +210,7 @@ void (async () => {
       moored.push(place);
       docked.push({ berthId, phase: "docked", collarM, shiftM });
     }
-    const state = docked.length
+    const state = outside
       ? {
           revision: JSON.stringify(ships),
           stationId: "keystone",
@@ -258,7 +275,7 @@ void (async () => {
       await new Promise((done) => setTimeout(done, 50));
       hull();
     }
-    await moor(ships);
+    await moor(ships, outside);
     const builtMs = performance.now() - from;
     await armoury.ready();
     await scene.whenReadyAsync();

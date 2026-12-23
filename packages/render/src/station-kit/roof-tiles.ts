@@ -62,6 +62,9 @@ function divide(cells: number, wideFirst: boolean) {
   });
 }
 
+/** What lies flat enough to be looked over. */
+const FLAT = /^(vents$|roof\.(armour|street|bay|deck)\.)/;
+
 /**
  * A roof of w by d metres, deck at 0. What is left over at the far edges is
  * bare deck. `bay` gives the broad low plates of a hangar, clear for a number.
@@ -92,6 +95,8 @@ export function roofTiles(
     x0 = (w - columns * cw) / 2,
     y0 = (d - rows * cd) / 2,
     used = new Set<number>(),
+    // The camera looks from the south: a machine there would hide the letters.
+    low = new Set<number>(),
     free = (i: number, j: number, n: number, m: number) => {
       for (let a = 0; a < n; a++)
         for (let b = 0; b < m; b++)
@@ -100,6 +105,10 @@ export function roofTiles(
     },
     put = (id: string, i: number, j: number, n = 1, m = 1, shade = 1) => {
       if (i + n > columns || j + m > rows || !free(i, j, n, m)) return false;
+      if (!FLAT.test(id))
+        for (let a = 0; a < n; a++)
+          for (let b = 0; b < m; b++)
+            if (low.has((j + b) * columns + i + a)) return false;
       for (let a = 0; a < n; a++)
         for (let b = 0; b < m; b++) used.add((j + b) * columns + i + a);
       if (id === "vents") {
@@ -134,6 +143,7 @@ export function roofTiles(
       [i, j] = [from(a - x0, cw), from(b - y0, cd)],
       [n, m] = [to(c - x0, cw, columns) - i, to(e - y0, cd, rows) - j];
     if (n <= 0 || m <= 0) continue;
+    if (j) for (let a = 0; a < n; a++) low.add((j - 1) * columns + i + a);
     // One dark pad under the letters, whatever the field round it is.
     fill([i, j, n, m], { theme: "calm", tone: "dark" });
   }

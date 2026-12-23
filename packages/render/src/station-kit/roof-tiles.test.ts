@@ -70,6 +70,14 @@ describe("roofs", () => {
         });
       expect(under.length).toBeGreaterThan(0);
       for (const { id } of under) expect(id).toContain("roof.armour.dark.");
+      // Nor may a machine stand in front, as seen from the south.
+      for (const tile of tiles) {
+        const [a, , c, e] = cells(tile);
+        if (a < at[2] && c > at[0] && e > at[1] - 4 && e <= at[1])
+          expect(tile.id).not.toMatch(
+            /house|cooler|radiator|tank|machine|landmark|skylight|ridge/,
+          );
+      }
     }
   });
 });

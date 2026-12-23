@@ -74,10 +74,11 @@ describe("outside walls", () => {
         expect(gap, `${name} ${length}`).toBeLessThan(0.01);
         expect(twice, `${name} ${length}`).toBeLessThan(0.01);
       }
-      for (const { at, length: wide } of facade.parts) {
-        expect(at).toBeGreaterThan(-0.01);
-        expect(at + wide).toBeLessThan(length + 0.01);
-      }
+      const { parts } = facade;
+      expect(Math.min(...parts.map(({ at }) => at))).toBeGreaterThan(-0.01);
+      expect(
+        Math.max(...parts.map(({ at, length: wide }) => at + wide)),
+      ).toBeLessThan(length + 0.01);
     }
   });
   it("leaves no hole between the panels", () => {
