@@ -3,6 +3,7 @@ import {
   assignmentPresentation,
   awaitingDeckPresentation,
   createDeckViewRestoration,
+  viewSwitch,
 } from "./vessel-view";
 test("requests deck before graphics install, so the first ready frame has its final view", () => {
   const restore = createDeckViewRestoration();
@@ -39,6 +40,25 @@ test("preserves flight preference across an aboard document rebuild but restores
   expect(restore(undefined)).toBe(false);
   expect(restore("return")).toBe(true);
   expect(restore("return")).toBeUndefined();
+});
+test("stepping onto a station puts back the deck view; the way back to the ship keeps it", () => {
+  const restore = createDeckViewRestoration();
+  expect(restore("ship")).toBe(true);
+  // The pilot looks outside, gets up and walks over: no gap between the two.
+  expect(restore("station", "keystone")).toBe(true);
+  expect(restore("station, more of it", "keystone")).toBeUndefined();
+  expect(restore("ship")).toBeUndefined();
+  expect(restore("station", "keystone")).toBe(true);
+  expect(restore("other", "outpost")).toBe(true);
+});
+test("the view switch only gives a hint on foot in a station", () => {
+  const ship = { canDeck: true, blocked: false, onStation: false };
+  expect(viewSwitch(ship)).toBe("switch");
+  expect(viewSwitch({ ...ship, onStation: true })).toBe("hint");
+  for (const onStation of [false, true]) {
+    expect(viewSwitch({ ...ship, onStation, blocked: true })).toBeUndefined();
+    expect(viewSwitch({ ...ship, onStation, canDeck: false })).toBeUndefined();
+  }
 });
 test("revoked pending entry cannot restore a later exterior assembly", () => {
   const restore = createDeckViewRestoration();
