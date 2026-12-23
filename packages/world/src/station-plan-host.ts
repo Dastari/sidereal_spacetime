@@ -42,6 +42,7 @@ import { stationFrame, stationPeople, stationPlace } from "./station-visit";
 import { settleOnStation, stationPassages } from "./station-passages";
 import { stationStructureFor } from "./station-plans";
 import { beforeStationWalk, onStationLeave } from "./station-hooks";
+import { startOutlook } from "./station-outlook";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -341,6 +342,7 @@ export function placeOnStation(
     sprinting: false,
   });
   clearControls(ctx, characterId);
+  startOutlook(ctx, characterId);
   return true;
 }
 /** Put a character on free floor in a room, for example to wake up in Medical. */

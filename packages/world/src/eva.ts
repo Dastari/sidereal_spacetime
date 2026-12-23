@@ -2533,7 +2533,7 @@ export function visibleEvaBodies(ctx: ReadContext) {
       if (body.systemId !== admission.systemId) continue;
       if (
         body.characterId !== actor.id &&
-        !withinSpaceDiscovery(origin.point, body)
+        !(withinSpaceDiscovery(origin.point, body) && origin.sees(body))
       )
         continue;
       const character = ctx.db.character.id.find(body.characterId);

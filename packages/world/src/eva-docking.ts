@@ -1025,8 +1025,12 @@ export function visibleShipDockingLinks(ctx: ReadContext) {
     const motionA = shipMotionOf(ctx.db, row.shipAId);
     const motionB = shipMotionOf(ctx.db, row.shipBId);
     if (
-      (motionA && withinSpaceDiscovery(center, motionA)) ||
-      (motionB && withinSpaceDiscovery(center, motionB))
+      [motionA, motionB].some(
+        (motion) =>
+          motion &&
+          withinSpaceDiscovery(center, motion) &&
+          origin.seesShip(motion),
+      )
     ) {
       out.push(projectLink(row));
     }

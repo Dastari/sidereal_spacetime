@@ -5,6 +5,16 @@
  * the plan's own ids. Every base table is private.
  */
 import { table, t } from "spacetimedb/server";
+/** What of space somebody on a station sees (#797): `StationOutlook` as JSON. Written only by the
+ * world step (station-outlook.ts). */
+export const stationOutlook = table(
+  { name: "station_outlook", public: false },
+  {
+    characterId: t.string().primaryKey(),
+    stationId: t.string(),
+    outlookJson: t.string(),
+  },
+);
 
 /** A station placed in a system. It never moves. */
 export const stationPlanHost = table(

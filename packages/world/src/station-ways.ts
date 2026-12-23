@@ -20,6 +20,7 @@ import {
   OPEN_CHECKPOINT,
   type StationGateState,
 } from "@sidereal/sim/station-checkpoint";
+import { pointToSegmentDistance2D } from "@sidereal/sim/ship-service-routes";
 import { hatchBehind, hatchRoomId } from "@sidereal/sim/station-airlock";
 import type { StationDoorState } from "@sidereal/sim/station-door";
 import { berthDoorstep } from "@sidereal/sim/station-doorstep";
@@ -158,15 +159,33 @@ const wingPlaceOf = (
   at: { deck: number; x: number; y: number; visit: { linkId: string } },
 ): WingPlace | undefined => wingPlace(station, at, at.visit.linkId);
 
+/** The shut doors near somebody that may open as they walk on. */
+function doorsAhead(ctx: WaysContext, place: StationPlace, reachM: number) {
+  const { station, stationId, deck, x, y } = place,
+    live = stationLive(ctx, stationId);
+  return (station.decks.get(deck)?.openings ?? []).filter(
+    ({ id, kind, a, b }) =>
+      kind !== "berth" &&
+      pointToSegmentDistance2D(x, y, ...a, ...b) <= reachM &&
+      !live.door(id)?.locked,
+  );
+}
 /** Rooms a person can see: on a stair those of both decks, in a shut cabin none.
  * A little more than is drawn: also what a few steps would show. */
 export function stationRoomsInView(
   ctx: WaysContext,
   place: StationPlace,
+  /** Shut doors this near count as open. */
+  aheadM = 0,
 ): ReadonlySet<string> {
   const { station, stationId, x, y } = place;
   // Doors, and the hatches that are open.
-  const { doors } = stationPassages(ctx, stationId);
+  let { doors } = stationPassages(ctx, stationId);
+  if (aheadM)
+    doors = new Set([
+      ...doors,
+      ...doorsAhead(ctx, place, aheadM).map(({ id }) => id),
+    ]);
   const ways = stationWaysOf(station),
     link = place.visit.linkId;
   const stair = ways.stairs.get(link);
