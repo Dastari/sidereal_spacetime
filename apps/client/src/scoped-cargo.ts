@@ -127,7 +127,10 @@ export function planCargoMove(
 ) {
   const item = s.inventory.items.find((i) => i.id === itemId);
   if (!item) throw Error("Item is no longer available.");
-  if (!item.containerId)
+  // What is worn or in the hands counts as lying in the pockets, as it does on
+  // the server. A worn pack holds things, so it only changes places by a swap.
+  const from = item.containerId || (item.equipmentSlot && s.pocketsId);
+  if (!from || item.equipmentSlot === "back")
     throw Error("Stow the equipped item before moving it to cargo.");
   const revision = (kind: string, id: string) => {
     const row =
@@ -162,10 +165,7 @@ export function planCargoMove(
         .filter((c) => c.carried && c.kind === "grid")
         .sort((a, b) => Number(!a.parentItemId) - Number(!b.parentItemId))
         .map((c) => c.id);
-  const selectedRoots = new Set([
-    root(item.containerId),
-    ...candidates.map(root),
-  ]);
+  const selectedRoots = new Set([root(from), ...candidates.map(root)]);
   const subset = s.inventory.containers.filter(
     (c) => c.carried || selectedRoots.has(root(c.id)),
   );
@@ -219,8 +219,8 @@ export function planCargoMove(
   return {
     itemId,
     expectedItemRevision: revision("item", itemId),
-    sourceContainerId: item.containerId,
-    expectedSourceRevision: revision("container", item.containerId),
+    sourceContainerId: from,
+    expectedSourceRevision: revision("container", from),
     destinationContainerId: location.containerId,
     expectedDestinationRevision: revision("container", location.containerId),
     expectedCharacterRevision: BigInt(s.inventory.revision),

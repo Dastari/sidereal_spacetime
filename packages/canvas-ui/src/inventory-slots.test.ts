@@ -123,7 +123,18 @@ function fixture(
       shiftKey: false,
     });
   };
-  return { state, rack, item, draw, hit, ui, moveItem, swapOutfit, click };
+  return {
+    board,
+    state,
+    rack,
+    item,
+    draw,
+    hit,
+    ui,
+    moveItem,
+    swapOutfit,
+    click,
+  };
 }
 
 test("pointer at the far edge of a bay targets its origin and turns the pinned footprint", () => {
@@ -413,4 +424,28 @@ test("a suit stand has one button that swaps everything", () => {
   expect(f.hit("swap-outfit-rack").label).toBe("Swap with what I’m wearing");
   f.hit("swap-outfit-rack").action?.();
   expect(f.swapOutfit).toHaveBeenCalledExactlyOnceWith("rack");
+});
+
+test("a stand opens with the player's own things beside it, a plain box does not", () => {
+  const f = fixture("display-case", "scanner"),
+    { width, height, policy } = buildSuitLockerPolicy("suit-mannequin"),
+    open = (id: string) => {
+      while (f.board.isOpen()) f.board.close();
+      expect(f.board.openContainer(id, f.state)).toBe(true);
+      f.draw();
+      return f.ui.hits.map((h) => h.id);
+    };
+  Object.assign(f.rack, { width, height, slotPolicy: policy });
+  const beside = open("rack");
+  expect(beside).toContain("rack-title");
+  expect(beside).toContain("inventory-title");
+  const rack = f.hit("rack-surface").rect,
+    own = f.hit("inventory-surface").rect;
+  expect(own.x).toBeGreaterThanOrEqual(rack.x + rack.w);
+  // A narrow screen has room for one window.
+  f.ui.width = 1024;
+  expect(open("rack")).not.toContain("inventory-title");
+  f.ui.width = 1280;
+  f.rack.slotPolicy = undefined;
+  expect(open("rack")).not.toContain("inventory-title");
 });

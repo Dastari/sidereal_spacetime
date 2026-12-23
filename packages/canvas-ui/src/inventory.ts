@@ -3545,8 +3545,16 @@ export function createInventoryUI(
       return true;
     },
     openContainer(id: string, state: InventoryState) {
-      if (!state.containers.some((c) => c.id === id)) return false;
+      const container = state.containers.find((c) => c.id === id);
+      if (!container) return false;
       open(id);
+      // What goes on a rack or a stand comes from the player's own things.
+      if (
+        bayView(container.slotPolicy) &&
+        ui.width >= 1200 &&
+        !stack.has("inventory")
+      )
+        open("inventory");
       return true;
     },
     isOpen: (id?: string) =>
