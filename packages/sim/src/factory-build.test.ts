@@ -28,6 +28,7 @@ import {
   startOrder,
 } from "./factory-orders";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
+import { SCOPED_INVENTORY_LIMITS } from "./scoped-inventory";
 import { prefabWalkFrame } from "./prefab-construction";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -124,6 +125,25 @@ test("a whole line in one go: its price, its pieces and the ways to its crates",
   // The server gets the same answer from the text the client sends.
   const again = wing().draft(readBuildEdits(JSON.stringify(LINE)));
   expect(again.layout).toEqual(draft.layout);
+});
+
+test("a crate opens from its front and from the side, wherever it stands", () => {
+  const near = ([x, y]: StationPoint, at: StationPoint) =>
+    Math.hypot(x - at[0], y - at[1]) <= SCOPED_INVENTORY_LIMITS.reachM;
+  // Against the end wall: the front looks along the wing to the door.
+  for (const turns of [0, 1]) {
+    const { access, problem } = wing().draft([
+      { do: "crate", x: 2, y: 2, turns },
+    ]);
+    expect(problem).toBeUndefined();
+    const [at] = [...access.values()];
+    for (const from of [
+      [8, -8.5],
+      [6.6, -9.2],
+      [9.2, -8.5],
+    ] as StationPoint[])
+      expect([turns, from, near(at!, from)]).toEqual([turns, from, true]);
+  }
 });
 
 test("a built line waits for an order, then turns ore into ingots", () => {

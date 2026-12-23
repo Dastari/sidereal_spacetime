@@ -41,6 +41,7 @@ import {
 import { emptyLayout } from "./factory-floor-demo";
 import { lineBoxes } from "./factory-line-designs";
 import { prefabToShipMetres } from "./prefab-construction";
+import { SCOPED_INVENTORY_LIMITS } from "./scoped-inventory";
 
 // ------------------------------------------------------------ pieces and prices
 
@@ -411,17 +412,27 @@ export function createBuildSite(input: {
         return "Leave room to walk up to the machine.";
     for (const store of layout.stores) {
       const box = toShip(storeBox(store));
-      const middle: StationPoint = [
-        (box.x0 + box.x1) / 2,
-        (box.y0 + box.y1) / 2,
-      ];
-      const far = ([x, y]: StationPoint) =>
-        Math.hypot(x - middle[0], y - middle[1]);
-      const [best] = spots
-        .filter(([x, y]) => gapTo(box, x, y) <= ACCESS_M)
-        .sort((a, b) => far(a) - far(b) || a[1] - b[1] || a[0] - b[0]);
+      // The server measures reach from one spot: the one that serves most places
+      // beside the crate, and of equals the one people come to first.
+      const beside = spots.filter(([x, y]) => gapTo(box, x, y) <= ACCESS_M);
+      const serves = ([x, y]: StationPoint) =>
+        beside.filter(
+          (at) =>
+            Math.hypot(at[0] - x, at[1] - y) <= SCOPED_INVENTORY_LIMITS.reachM,
+        ).length;
+      const way = ([x, y]: StationPoint) =>
+        Math.min(...room.doors.map((door) => gapTo(door, x, y)));
+      const [best] = beside
+        .map((at) => ({ at, serves: serves(at), way: way(at) }))
+        .sort(
+          (a, b) =>
+            b.serves - a.serves ||
+            a.way - b.way ||
+            a.at[1] - b.at[1] ||
+            a.at[0] - b.at[0],
+        );
       if (!best) return "Leave room to walk up to the crate.";
-      access.set(store.id, best);
+      access.set(store.id, best.at);
     }
     return undefined;
   }
