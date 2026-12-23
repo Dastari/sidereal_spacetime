@@ -119,8 +119,8 @@ export function stationSpaceRooms(
   });
 }
 
-/** Black starts this far below the dock deck in front of an opening, so that a
- * docked ship is seen and what lies under it is not. */
+/** Black starts this far below the dock deck round a docked ship, so that the
+ * ship is seen and what lies under it is not. */
 export const BELOW_SHIPS_M = 5;
 /** Rocks stay away from a player on a station, but for those far below, which
  * only the glass shows. */
