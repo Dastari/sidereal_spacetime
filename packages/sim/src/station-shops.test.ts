@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import { ITEM_QUALITIES, type ItemQuality } from "@sidereal/content/item-rolls";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import {
   SHOP_RESTOCK_MS,
@@ -75,9 +76,25 @@ describe("shop rules", () => {
   it("never pays more for an item than any shop asks for it", () => {
     for (const s of STATION_SHOPS)
       for (const offer of shopOffers(s)) {
-        const back = resalePrice(def(offer.definitionId), "shop");
+        const back = resalePrice(
+          def(offer.definitionId),
+          "shop",
+          offer.level === undefined
+            ? undefined
+            : { quality: offer.quality, itemLevel: offer.level },
+        );
         if (back !== undefined) expect(back < BigInt(offer.price)).toBe(true);
       }
+  });
+  it("pays for quality and level, and takes standard issue as common of level 1", () => {
+    const rifle = def("rifle");
+    const pay = (quality: ItemQuality, itemLevel: number) =>
+      resalePrice(rifle, "x", { quality, itemLevel })!;
+    expect(resalePrice(rifle, "x")).toBe(pay("common", 1));
+    const steps = ITEM_QUALITIES.map((q) => pay(q, 1));
+    expect(steps).toEqual([...steps].sort((a, b) => Number(a - b)));
+    expect(new Set(steps).size).toBe(steps.length);
+    expect(pay("common", 11)).toBe(pay("common", 1) * 2n);
   });
   it("does not buy back what the game hands out free", () => {
     expect(resalePrice(def("scanner"), "created")).toBeUndefined();
@@ -94,6 +111,10 @@ describe("shop rules", () => {
     expect(resalePrice(unique, "x")).toBeUndefined();
     expect(
       resalePrice({ ...unique, id: "unique-aegis-tenon" }, "x"),
+    ).toBeUndefined();
+    // The themed armour sets are Uniques too, the others are not.
+    expect(
+      resalePrice(def("wardrobe-epic-kilnborn-chest"), "x"),
     ).toBeUndefined();
     expect(shopTakesBack(shop, def("wrench"))).toBe(false);
     expect(shopTakesBack(stationShop("kiosk-1")!, def("medkit"))).toBe(false);
