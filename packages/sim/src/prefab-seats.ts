@@ -50,8 +50,9 @@ export interface PrefabSeatDefinition {
 /** Way of looking for a direction in ship metres: 0 is fore, counter-clockwise. */
 const facingOf = (x: number, y: number) => Math.atan2(-x, y);
 /** Every bed the fleet draws has its pillow at -X and is got into from +Y (model metres). Heights
- * of the mattress above the deck as they are drawn: a bed is made smaller to fit its place. */
-const TOWARDS_HEAD = 0.08;
+ * of the mattress above the deck as they are drawn: a bed is made smaller to fit its place. The
+ * body lies a little towards the feet, so that hair and helmets clear the headboard. */
+const TOWARDS_FEET = 0.08;
 const BEDS = {
   /** A bunk of its own mount. */
   mount: { height: 0.48, edge: 0.47 },
@@ -112,7 +113,7 @@ export function prefabBedSeats(
             const yaw = furnishings[id]?.yaw ?? 0,
               [mx, my] = transformFurnishingPoint(
                 o,
-                [cx - TOWARDS_HEAD, cy],
+                [cx + TOWARDS_FEET, cy],
                 furnishings[id],
               );
             // Plan +X is fore, so the feet point fore.
@@ -189,8 +190,8 @@ export function prefabBedSeats(
           // Model +Y is the way out, so the pillow is a quarter turn to its left.
           const head = [-n[1], n[0]] as const;
           const [mx, my] = toShip([
-            cx + head[0] * TOWARDS_HEAD,
-            cy + head[1] * TOWARDS_HEAD,
+            cx - head[0] * TOWARDS_FEET,
+            cy - head[1] * TOWARDS_FEET,
           ]);
           return {
             x: mx,

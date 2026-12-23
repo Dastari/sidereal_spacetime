@@ -79,5 +79,9 @@ test("one lies on the mattress of a ship's bed, with the feet to its foot end", 
       // Within the bed, and square to the way one gets in.
       expect(Math.hypot(x - bed.x, y - bed.y)).toBeLessThan(0.1);
       expect(Math.abs(Math.cos(facing - bed.facing))).toBeLessThan(1e-6);
+      // The middle of the body is on the foot side of the middle of the bed.
+      expect(
+        (x - bed.x) * -Math.sin(facing) + (y - bed.y) * Math.cos(facing),
+      ).toBeCloseTo(0.08, 5);
     }
 });
